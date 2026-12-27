@@ -27,23 +27,20 @@ async function getKey(identity: string): Promise<CryptoKey> {
   });
 }
 
+export function hasUnboundLegacyDrafts(host: Instance): boolean {
+  try {
+    return localStorage.getItem("taomni.mobile.orchDrafts." + host.id) !== null;
+  } catch {
+    return false;
+  }
+}
+
 export async function loadDrafts(host: Instance): Promise<Drafts> {
   const id = name(host);
   await pending.get(id);
   if (volatile.has(id)) return volatile.get(id)!;
-  const oldKey = "taomni.mobile.orchDrafts." + host.id;
-  const legacy = localStorage.getItem(oldKey);
-  if (legacy) {
-    // Legacy entries have no dispatch or generation. Require explicit review before reuse.
-    const rows = Object.entries(JSON.parse(legacy)).filter(([, text]) => typeof text === "string");
-    const drafts = Object.fromEntries(rows.map(([k, text]) => [k, {
-      text: String(text), generation: "", dispatchId: "", revision: "",
-    }]));
-    const saved = saveDrafts(host, drafts);
-    localStorage.removeItem(oldKey);
-    await saved;
-    return drafts;
-  }
+  // Older records had no device or endpoint ownership. Reading them into
+  // the current account would disclose another pairing's private reply.
   const entry = localStorage.getItem("orch.reply.v2:" + id);
   if (!entry) return {};
   const { iv, data } = JSON.parse(entry);

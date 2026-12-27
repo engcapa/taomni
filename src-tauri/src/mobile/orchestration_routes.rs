@@ -4,12 +4,12 @@
 //! Git commits, host-authorized clone sources & proxy, immediate revocation, and raw-byte HMAC
 //! webhook ingress (R3-04, R3-05, CR-01, CR-12, CR-14 / TASK-19, 21b).
 
-use super::auth::DeviceCapability;
+use super::auth::{Auth, DeviceCapability};
 use super::orchestration_git::{
     isolated_literal_commit, resolve_authorized_workspace_target, resolve_host_clone_proxy,
     validate_clone_source, validate_commit_files,
 };
-use super::server::{ApiError, ApiResult, Service, authenticated};
+use super::server::{ApiError, ApiResult, Service};
 use crate::orchestration::automation_rt::{
     WEBHOOK_FRESHNESS_WINDOW_SECS, verify_webhook_hmac_sha256,
 };
@@ -27,6 +27,8 @@ use axum::{
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::net::SocketAddr;
+use std::path::{Path as StdPath, PathBuf};
+use std::sync::MutexGuard;
 
 const PERSON_VERIFY_MAX_AGE_SECS: i64 = 300;
 
@@ -41,22 +43,24 @@ pub(crate) fn require_trusted_transport(s: &Service, remote: SocketAddr) -> Resu
     Err("plaintext_transport_denied".into())
 }
 
-fn require_capability(
-    s: &Service,
+/// Keep authentication and capability checks under the same device lock. A
+/// revocation or a concurrent re-pair cannot slip between these decisions.
+fn lock_capability<'a>(
+    s: &'a Service,
     headers: &HeaderMap,
     cap: DeviceCapability,
-) -> Result<String, ApiError> {
-    let device_id = authenticated(s, headers)?;
-    let allowed = s
-        .runtime
-        .auth
-        .lock()
-        .map_err(|_| "auth_unavailable")?
-        .has_capability(&device_id, cap);
-    if !allowed {
+) -> Result<(MutexGuard<'a, Auth>, String), ApiError> {
+    let token = headers
+        .get(axum::http::header::AUTHORIZATION)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.strip_prefix("Bearer "))
+        .ok_or("unauthorized")?;
+    let mut auth = s.runtime.auth.lock().map_err(|_| "auth_unavailable")?;
+    let device_id = auth.authenticate(token).ok_or("unauthorized")?;
+    if !auth.has_capability(&device_id, cap) {
         return Err("capability_denied".into());
     }
-    Ok(device_id)
+    Ok((auth, device_id))
 }
 
 fn mobile_principal(device_id: &str, role: PrincipalRole) -> AuthenticatedPrincipal {
@@ -74,11 +78,9 @@ fn mobile_principal(device_id: &str, role: PrincipalRole) -> AuthenticatedPrinci
 }
 
 fn check_generation(s: &Service, expected: Option<&str>) -> Result<(), ApiError> {
-    if let Some(exp) = expected {
-        let cur = s.core.state().core.orchestration.service().generation();
-        if exp != cur {
-            return Err("generation_mismatch".into());
-        }
+    let current = s.core.state().core.orchestration.service().generation();
+    if expected != Some(current) {
+        return Err("generation_mismatch".into());
     }
     Ok(())
 }
@@ -89,11 +91,7 @@ pub async fn snapshot(
     headers: HeaderMap,
 ) -> ApiResult {
     require_trusted_transport(&s, remote)?;
-    let device_id = require_capability(&s, &headers, DeviceCapability::Observe)?;
-    let auth = s.runtime.auth.lock().map_err(|_| "auth_unavailable")?;
-    if !auth.exists(&device_id) || !auth.has_capability(&device_id, DeviceCapability::Observe) {
-        return Err("capability_denied".into());
-    }
+    let (auth, device_id) = lock_capability(&s, &headers, DeviceCapability::Observe)?;
     let service = s.core.state().core.orchestration.service();
     let label = format!("mobile:{device_id}");
     let mut snap = service.subscribe(&label).map_err(|e| e.message_key)?;
@@ -148,11 +146,7 @@ pub async fn events(
     Query(q): Query<EventsQuery>,
 ) -> ApiResult {
     require_trusted_transport(&s, remote)?;
-    let device_id = require_capability(&s, &headers, DeviceCapability::Observe)?;
-    let auth = s.runtime.auth.lock().map_err(|_| "auth_unavailable")?;
-    if !auth.exists(&device_id) || !auth.has_capability(&device_id, DeviceCapability::Observe) {
-        return Err("capability_denied".into());
-    }
+    let (auth, device_id) = lock_capability(&s, &headers, DeviceCapability::Observe)?;
     let req = OrchestrationRequest {
         protocol: ORCHESTRATION_PROTOCOL_V1.into(),
         request_id: format!("mob-ev-{}", uuid::Uuid::new_v4().simple()),
@@ -199,11 +193,7 @@ pub async fn answer(
     Json(body): Json<AnswerBody>,
 ) -> ApiResult {
     require_trusted_transport(&s, remote)?;
-    let device_id = require_capability(&s, &headers, DeviceCapability::Reply)?;
-    let auth = s.runtime.auth.lock().map_err(|_| "auth_unavailable")?;
-    if !auth.exists(&device_id) || !auth.has_capability(&device_id, DeviceCapability::Reply) {
-        return Err("capability_denied".into());
-    }
+    let (_auth, device_id) = lock_capability(&s, &headers, DeviceCapability::Reply)?;
     check_generation(&s, body.expected_generation.as_deref())?;
     let req = OrchestrationRequest {
         protocol: ORCHESTRATION_PROTOCOL_V1.into(),
@@ -262,14 +252,10 @@ pub async fn approve(
     if body.cached_offline {
         return Err("offline_approval_rejected".into());
     }
-    let device_id = require_capability(&s, &headers, DeviceCapability::Approve)?;
-    let auth = s.runtime.auth.lock().map_err(|_| "auth_unavailable")?;
-    if !auth.exists(&device_id) || !auth.has_capability(&device_id, DeviceCapability::Approve) {
-        return Err("capability_denied".into());
-    }
+    let (mut auth, device_id) = lock_capability(&s, &headers, DeviceCapability::Approve)?;
     check_generation(&s, body.expected_generation.as_deref())?;
 
-    let appr_meta: Option<(bool, String)> = s
+    let (is_person_only, actual_target) = s
         .core
         .state()
         .core
@@ -286,29 +272,22 @@ pub async fn approve(
                 .optional()
                 .map_err(|e| e.to_string())
         })
-        .ok()
-        .flatten();
-    if let Some((is_person_only, actual_target)) = appr_meta {
-        if let Some(ref exp_target) = body.expected_target_id {
-            if exp_target != &actual_target {
-                return Err("target_mismatch".into());
-            }
-        }
-        if is_person_only {
-            if s.core
-                .state()
-                .core
-                .orchestration
-                .service()
-                .is_vault_locked()
-            {
-                return Err("person_verification_required".into());
-            }
-            let verified =
-                auth.has_recent_person_verification(&device_id, PERSON_VERIFY_MAX_AGE_SECS);
-            if !verified {
-                return Err("person_verification_required".into());
-            }
+        .map_err(|_| "target_mismatch")?
+        .ok_or("target_mismatch")?;
+    // The preview display text is not the canonical approval target.
+    if body.expected_target_id.as_deref() != Some(actual_target.as_str()) {
+        return Err("target_mismatch".into());
+    }
+    if is_person_only {
+        if s.core
+            .state()
+            .core
+            .orchestration
+            .service()
+            .is_vault_locked()
+            || !auth.take_recent_person_verification(&device_id, PERSON_VERIFY_MAX_AGE_SECS)
+        {
+            return Err("person_verification_required".into());
         }
     }
 
@@ -369,6 +348,45 @@ pub struct WorkspaceOpBody {
     pub proxy_url: Option<String>,
 }
 
+fn workspace_target(s: &Service, raw: &str) -> Result<PathBuf, ApiError> {
+    let data_dir = s.core.state().core.orchestration.service().data_dir();
+    let roots = s.runtime.authorized_workspace_roots(data_dir);
+    resolve_authorized_workspace_target(raw, &roots)
+}
+
+fn recheck_workspace(
+    s: &Service,
+    body: &WorkspaceOpBody,
+    auth: &Auth,
+    device: &str,
+    epoch: i64,
+    target: &StdPath,
+) -> Result<(), ApiError> {
+    check_generation(s, body.expected_generation.as_deref())?;
+    if auth.handover_epoch(device) != Some(epoch) {
+        return Err("capability_denied".into());
+    }
+    if workspace_target(s, &body.target_dir)? != target {
+        return Err("path_denied".into());
+    }
+    Ok(())
+}
+
+fn publish_workspace(
+    staged: &StdPath,
+    target: &StdPath,
+    error: &'static str,
+) -> Result<(), ApiError> {
+    // A conflicting empty directory must NOT be replaced either.
+    crate::filebrowser::local_ops::rename_no_replace(staged, target).map_err(|e| {
+        if e.kind() == std::io::ErrorKind::AlreadyExists || target.symlink_metadata().is_ok() {
+            "workspace_already_exists".into()
+        } else {
+            error.into()
+        }
+    })
+}
+
 pub async fn workspace_op(
     State(s): State<Service>,
     ConnectInfo(remote): ConnectInfo<SocketAddr>,
@@ -376,7 +394,8 @@ pub async fn workspace_op(
     Json(body): Json<WorkspaceOpBody>,
 ) -> ApiResult {
     require_trusted_transport(&s, remote)?;
-    let device_id = require_capability(&s, &headers, DeviceCapability::Operate)?;
+    let (auth, device_id) = lock_capability(&s, &headers, DeviceCapability::Operate)?;
+    let epoch = auth.handover_epoch(&device_id).ok_or("capability_denied")?;
     check_generation(&s, body.expected_generation.as_deref())?;
     let data_dir = s.core.state().core.orchestration.service().data_dir();
     let authorized_roots = s.runtime.authorized_workspace_roots(data_dir);
@@ -424,7 +443,8 @@ pub async fn workspace_op(
             std::fs::create_dir_all(&staged).map_err(|_| "workspace_create_failed")?;
             WorktreeManager::run_safe_git(&staged, &["init", "-q", "-b", "main"])
                 .map_err(|_| "git_init_failed")?;
-            std::fs::rename(&staged, &target).map_err(|_| "workspace_create_failed")?;
+            recheck_workspace(&s, &body, &auth, &device_id, epoch, &target)?;
+            publish_workspace(&staged, &target, "workspace_create_failed")?;
             Ok(Json(json!({
                 "action": "create",
                 "targetDir": target,
@@ -451,35 +471,63 @@ pub async fn workspace_op(
                 .map_err(|_| "workspace_create_failed")?;
             let staged = tmp.path().join("repo");
 
+            // Staging is private and has a separate HOME. The clone never
+            // consumes host user's git config, credentials, hooks or SSH state.
+            let home = tmp.path().join("home");
+            std::fs::create_dir(&home).map_err(|_| "workspace_create_failed")?;
+            let https = safe_url.starts_with("https://");
             let mut cmd = std::process::Command::new("git");
             cmd.env_clear()
+                .env("HOME", &home)
+                .env("USERPROFILE", &home)
                 .env("PATH", "/usr/local/bin:/usr/bin:/bin")
                 .env("GIT_TERMINAL_PROMPT", "0")
                 .env("GIT_CONFIG_NOSYSTEM", "1")
+                .env("GIT_CONFIG_GLOBAL", home.join("no-config"))
+                .env("GIT_ALLOW_PROTOCOL", if https { "https" } else { "file" })
                 .args([
                     "-c",
                     "core.hooksPath=/dev/null",
                     "-c",
                     "core.fsmonitor=false",
                     "-c",
+                    "credential.helper=",
+                    "-c",
+                    "http.followRedirects=false",
+                    "-c",
                     "submodule.recurse=false",
                     "clone",
                     "--quiet",
+                    "--no-local",
+                    "--no-recurse-submodules",
                     "--",
                     &safe_url,
                     &staged.to_string_lossy(),
-                ]);
+                ])
+                .stdin(std::process::Stdio::null())
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null());
             if let Some(ref p) = host_proxy {
                 cmd.env("HTTPS_PROXY", p).env("HTTP_PROXY", p);
             }
-            let status = cmd.status().map_err(|_| "git_clone_failed")?;
+            // Linearize process creation with the device fence. Network I/O
+            // must not hold the global device lock; publishing is rechecked.
+            recheck_workspace(&s, &body, &auth, &device_id, epoch, &target)?;
+            let mut child = cmd
+                .current_dir(&home)
+                .spawn()
+                .map_err(|_| "git_clone_failed")?;
+            drop(auth);
+            let status = child.wait().map_err(|_| "git_clone_failed")?;
             if !status.success() {
                 return Err("git_clone_failed".into());
             }
-            if target.exists() {
-                return Err("workspace_already_exists".into());
+            let (auth, current_device) = lock_capability(&s, &headers, DeviceCapability::Operate)?;
+            if current_device != device_id {
+                return Err("capability_denied".into());
             }
-            std::fs::rename(&staged, &target).map_err(|_| "git_clone_failed")?;
+            recheck_workspace(&s, &body, &auth, &device_id, epoch, &target)?;
+            publish_workspace(&staged, &target, "git_clone_failed")?;
             Ok(Json(json!({
                 "action": "clone",
                 "targetDir": target,
@@ -512,6 +560,7 @@ pub async fn workspace_op(
                 .map(str::trim)
                 .filter(|s| !s.is_empty())
                 .ok_or("missing_commit_author")?;
+            recheck_workspace(&s, &body, &auth, &device_id, epoch, &target)?;
             let verified_files = validate_commit_files(&target, &body.files)?;
             let (head, committed_files) = isolated_literal_commit(
                 &target,
@@ -530,17 +579,8 @@ pub async fn workspace_op(
             })))
         }
         "handover" | "handover_accept" | "handover_reject" => {
-            let auth = s.runtime.auth.lock().map_err(|_| "auth_unavailable")?;
-            if !auth.exists(&device_id)
-                || !auth.has_capability(&device_id, DeviceCapability::Observe)
-                || !auth.has_capability(&device_id, DeviceCapability::Operate)
-            {
-                return Err("capability_denied".into());
-            }
+            recheck_workspace(&s, &body, &auth, &device_id, epoch, &target)?;
             let service = s.core.state().core.orchestration.service().clone();
-            if body.expected_generation.as_deref() != Some(service.generation()) {
-                return Err("generation_mismatch".into());
-            }
             let run_id = body
                 .run_id
                 .as_deref()
@@ -549,7 +589,6 @@ pub async fn workspace_op(
             if !target.is_dir() {
                 return Err("workspace_not_found".into());
             }
-            let epoch = auth.handover_epoch(&device_id).ok_or("capability_denied")?;
             if body.action != "handover" {
                 let id = body.handover_id.as_deref().ok_or("missing_handover_id")?;
                 let path = target.to_str().ok_or("path_denied")?;

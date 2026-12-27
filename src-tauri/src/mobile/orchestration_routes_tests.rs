@@ -238,6 +238,17 @@ async fn mobile_orchestration_enforces_r3_04_isolated_commit_host_clone_proxy_an
             .is_err()
     );
 
+    let missing_target = http
+        .post(format!("{base}/api/v1/orchestration/approve"))
+        .bearer_auth(&token)
+        .json(&json!({
+            "approvalId":appr_id, "expectedRevision":1, "expectedOwnerLabel":"main",
+            "expectedGeneration":orch_gen, "previewHash":hash, "decision":"allow"
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(missing_target.status(), 409);
     let r_ok = http
         .post(format!("{base}/api/v1/orchestration/approve"))
         .bearer_auth(&token)
@@ -254,6 +265,12 @@ async fn mobile_orchestration_enforces_r3_04_isolated_commit_host_clone_proxy_an
         .await
         .unwrap();
     assert_eq!(r_ok.status(), 200);
+    assert!(
+        !rt.auth
+            .lock()
+            .unwrap()
+            .take_recent_person_verification(&device_id, 300)
+    );
 
     // 3. R3-04: Unconfigured remote clone URL AND client-supplied proxyUrl MUST BE REJECTED (403)!
     let r_unauth_remote = http
@@ -261,6 +278,7 @@ async fn mobile_orchestration_enforces_r3_04_isolated_commit_host_clone_proxy_an
         .bearer_auth(&token)
         .json(&json!({
             "action": "clone",
+            "expectedGeneration": orch_gen,
             "targetDir": authorized_root.join("cloned-remote"),
             "repoUrl": "https://untrusted.example.com/evil/repo.git"
         }))
@@ -274,6 +292,7 @@ async fn mobile_orchestration_enforces_r3_04_isolated_commit_host_clone_proxy_an
         .bearer_auth(&token)
         .json(&json!({
             "action": "clone",
+            "expectedGeneration": orch_gen,
             "targetDir": authorized_root.join("cloned-proxy"),
             "repoUrl": "https://github.com/org/repo.git",
             "proxyUrl": "http://127.0.0.1:9999"
@@ -292,6 +311,7 @@ async fn mobile_orchestration_enforces_r3_04_isolated_commit_host_clone_proxy_an
         .bearer_auth(&token)
         .json(&json!({
             "action": "clone",
+            "expectedGeneration": orch_gen,
             "targetDir": existing,
             "repoUrl": "https://github.com/org/repo.git"
         }))
@@ -306,10 +326,19 @@ async fn mobile_orchestration_enforces_r3_04_isolated_commit_host_clone_proxy_an
 
     // 4. R3-04: Isolated literal commit MUST NOT commit pre-existing staged files AND MUST preserve them in real index!
     let ws = authorized_root.join("proj-a");
+    let missing_generation = http
+        .post(format!("{base}/api/v1/orchestration/workspace"))
+        .bearer_auth(&token)
+        .json(&json!({"action":"create","targetDir":ws}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(missing_generation.status(), 409);
+    assert!(!ws.exists());
     let r_create = http
         .post(format!("{base}/api/v1/orchestration/workspace"))
         .bearer_auth(&token)
-        .json(&json!({ "action": "create", "targetDir": ws }))
+        .json(&json!({ "action": "create", "targetDir": ws, "expectedGeneration":orch_gen }))
         .send()
         .await
         .unwrap();
@@ -338,6 +367,7 @@ async fn mobile_orchestration_enforces_r3_04_isolated_commit_host_clone_proxy_an
         .bearer_auth(&token)
         .json(&json!({
             "action": "commit",
+            "expectedGeneration": orch_gen,
             "targetDir": ws,
             "expectedHeadOid": "UNBORN",
             "files": ["*.txt"],
@@ -356,6 +386,7 @@ async fn mobile_orchestration_enforces_r3_04_isolated_commit_host_clone_proxy_an
         .bearer_auth(&token)
         .json(&json!({
             "action": "commit",
+            "expectedGeneration": orch_gen,
             "targetDir": ws,
             "expectedHeadOid": "UNBORN",
             "files": ["included.txt"],

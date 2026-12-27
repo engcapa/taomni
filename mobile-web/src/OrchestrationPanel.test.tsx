@@ -37,7 +37,8 @@ describe("Mobile OrchestrationPanel (TASK-19 / R3-05 / R3-13)", () => {
             previewHash: "h1",
             state: "open",
             personOnly: true,
-            preview: { target: "cb.ts", summary: "edit" },
+            targetId: "cb.ts",
+            preview: { target: "display-only-hint", summary: "edit" },
           },
         ],
         questions: [
@@ -198,4 +199,30 @@ it("accepts only the pending phone offer after online synchronization and verifi
   await waitFor(() => expect(screen.getByTestId("mobile-orch-handover-status")).toHaveTextContent("手机已接收"));
   expect(calls.mock.calls.filter(([url]) => String(url).endsWith("/workspace"))).toHaveLength(1);
   expect(screen.queryByTestId("mobile-orch-handover-accept")).toBeNull();
+});
+
+it("fails closed without the canonical approval target and clears a revoked view on reconnect", async () => {
+  const snapshot = {
+    snapshot: {
+      generation: "g1", watermarkSeq: "2",
+      runs: [], tasks: [], questions: [],
+      approvals: [{ id: "legacy", taskId: "t1", revision: "1", ownerLabel: "main",
+        previewHash: "h1", state: "open", personOnly: false, preview: { target: "only a hint" } }],
+    },
+    deviceCapabilities: { observe: true, reply: true, approve: true, operate: false },
+  };
+  let revoked = false;
+  const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
+    revoked
+      ? new Response(JSON.stringify({ error: "unauthorized" }), { status: 401 })
+      : new Response(JSON.stringify(snapshot)),
+  );
+  const view = render(<OrchestrationPanel instance={instance} online />);
+  expect(await screen.findByTestId("mobile-orch-approval-legacy")).toBeInTheDocument();
+  expect(screen.getByTestId("mobile-orch-allow-legacy")).toBeDisabled();
+  view.rerender(<OrchestrationPanel instance={instance} online={false} />);
+  revoked = true;
+  view.rerender(<OrchestrationPanel instance={instance} online />);
+  await waitFor(() => expect(screen.queryByTestId("mobile-orch-approval-legacy")).toBeNull());
+  expect(fetchMock.mock.calls.every(([url]) => String(url).endsWith("/snapshot"))).toBe(true);
 });

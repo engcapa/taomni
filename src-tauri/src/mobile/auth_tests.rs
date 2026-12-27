@@ -107,3 +107,34 @@ fn absolute_idle_expiry_and_stopping_invalidate_credentials() {
     auth.clear_ephemeral();
     assert!(auth.pair("phone", &code, None, "source").is_err());
 }
+
+#[test]
+fn person_verification_is_one_attempt_and_cannot_survive_restart_or_regrant() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("devices.json");
+    let mut auth = Auth::default();
+    auth.load(path.clone()).unwrap();
+    let code = auth.pairing_code();
+    let pair = auth.pair("phone", &code, None, "local").unwrap();
+    let id = auth.authenticate(pair["token"].as_str().unwrap()).unwrap();
+    assert!(auth.issue_person_verification_challenge(&id).is_err());
+    let approve = DeviceCapabilities {
+        approve: true,
+        ..DeviceCapabilities::default()
+    };
+    auth.set_capabilities(&id, approve.clone()).unwrap();
+    let challenge = auth.issue_person_verification_challenge(&id).unwrap();
+    auth.confirm_person_verification(&id, &challenge).unwrap();
+    assert!(auth.take_recent_person_verification(&id, 60));
+    assert!(!auth.take_recent_person_verification(&id, 60));
+    let challenge = auth.issue_person_verification_challenge(&id).unwrap();
+    auth.confirm_person_verification(&id, &challenge).unwrap();
+    let mut reopened = Auth::default();
+    reopened.load(path).unwrap();
+    assert!(!reopened.take_recent_person_verification(&id, 60));
+    auth.set_capabilities(&id, DeviceCapabilities::default())
+        .unwrap();
+    auth.set_capabilities(&id, approve).unwrap();
+    assert!(!auth.take_recent_person_verification(&id, 60));
+    assert!(auth.confirm_person_verification(&id, &challenge).is_err());
+}

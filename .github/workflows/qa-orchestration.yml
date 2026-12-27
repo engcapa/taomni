@@ -110,6 +110,8 @@ jobs:
           grep -F 'failed_audit_never_releases_a_grant_and_revocation_stays_fail_closed ... ok' ../evidence/unit-regressions.log
           grep -F 'independent_readonly_handle_denies_attachments_and_unbounded_work ... ok' ../evidence/unit-regressions.log
           grep -F 'same_path_replacement_invalidates_qualification_identity ... ok' ../evidence/unit-regressions.log
+          grep -F 'clone_origin_matches_exact_https_authority_and_path_boundary ... ok' ../evidence/unit-regressions.log
+          grep -F 'lookup_does_not_create_workspace_roots ... ok' ../evidence/unit-regressions.log
           grep -F 'managed_launch_plan_mounts_only_one_dispatch_and_honors_read_only ... ok' ../evidence/unit-regressions.log
           grep -E 'test result: ok\. [1-9][0-9]* passed; 0 failed;' ../evidence/unit-regressions.log
       - name: Exercise the matching CLI and real UDS with disposable protocol fixtures
@@ -161,6 +163,10 @@ jobs:
           cargo test --locked --lib phone_offer_and_revoke_bind_recipient_direction_generation_and_exact_receipt -- --test-threads=1 \
             2>&1 | tee ../evidence/mobile-receipt.log
           grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/mobile-receipt.log
+          cargo test --locked --lib person_verification_is_one_attempt_and_cannot_survive_restart_or_regrant -- --test-threads=1 \
+            2>&1 | tee ../evidence/mobile-verification.log
+          grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/mobile-verification.log
+
       - name: Preserve logs on success and failure
         if: always()
         uses: actions/upload-artifact@v4

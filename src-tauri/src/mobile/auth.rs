@@ -50,7 +50,7 @@ pub struct Device {
     pub capabilities: DeviceCapabilities,
     #[serde(default)]
     handover_epoch: i64,
-    #[serde(skip_serializing_if = "Option::is_none", default)]
+    #[serde(skip, default)]
     pub person_verified_at: Option<i64>,
 }
 
@@ -315,6 +315,10 @@ impl Auth {
         {
             dev.handover_epoch = dev.handover_epoch.checked_add(1).ok_or("epoch_overflow")?;
         }
+        if dev.capabilities.approve && !capabilities.approve {
+            dev.person_verified_at = None;
+            self.person_challenges.remove(id);
+        }
         dev.capabilities = capabilities;
         if let Err(error) = self.save() {
             self.devices = previous;
@@ -341,6 +345,12 @@ impl Auth {
         if !self.exists(id) {
             return Err("device_not_found".into());
         }
+        if !self.has_capability(id, DeviceCapability::Approve) {
+            return Err("capability_denied".into());
+        }
+        if let Some(device) = self.devices.iter_mut().find(|d| d.device_id == id) {
+            device.person_verified_at = None;
+        }
         let now = Instant::now();
         self.person_challenges.retain(|_, (_, until)| *until > now);
         let challenge = Uuid::new_v4().simple().to_string();
@@ -358,6 +368,9 @@ impl Auth {
         challenge_code: &str,
     ) -> Result<(), String> {
         self.synchronize_revocation();
+        if !self.has_capability(id, DeviceCapability::Approve) {
+            return Err("capability_denied".into());
+        }
         let trimmed = challenge_code.trim();
         if trimmed.is_empty() {
             return Err("person_verification_challenge_required".into());
@@ -374,7 +387,8 @@ impl Auth {
             .find(|d| d.device_id == id)
             .ok_or_else(|| "device_not_found".to_string())?;
         dev.person_verified_at = Some(chrono::Utc::now().timestamp());
-        self.save()
+        // This proof stays in this authentication process, never on disk.
+        Ok(())
     }
 
     /// Clear all mobile `person_verified_at` timestamps immediately (e.g. on Vault lock; R3-05).
@@ -386,13 +400,15 @@ impl Auth {
         let _ = self.save();
     }
 
-    pub fn has_recent_person_verification(&self, id: &str, max_age_secs: i64) -> bool {
+    /// One desktop verification authorizes at most one online person-only
+    /// attempt (including an uncertain/failed result), never a batch.
+    pub(crate) fn take_recent_person_verification(&mut self, id: &str, max_age_secs: i64) -> bool {
         let now = chrono::Utc::now().timestamp();
         self.devices
-            .iter()
-            .find(|d| d.device_id == id && valid(d, now))
-            .and_then(|d| d.person_verified_at)
-            .is_some_and(|ts| now.saturating_sub(ts) <= max_age_secs)
+            .iter_mut()
+            .find(|d| d.device_id == id && valid(d, now) && d.capabilities.approve)
+            .and_then(|d| d.person_verified_at.take())
+            .is_some_and(|ts| ts <= now && now - ts <= max_age_secs)
     }
 }
 

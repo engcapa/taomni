@@ -48,3 +48,16 @@
 本地：`cargo test --offline --locked --lib orchestration -- --test-threads=1` 161 passed / 0 failed / 11 ignored；`check:refactor`、QA gate audit、TC-AGENT-035 选例计划通过。R24 dev_contract 通过。本轮 Rust 功能开关不改变 Cargo.lock；无需改共享 manifest。未运行真实外部数据库或 browser/native。
 
 **未完成**：独立 Worker 连接生命周期/目标撤销、各服务目标的真实资格与只读查询分页导出、固定会话 SSH/终端及 SFTP 写、LSP/build 执行入口、跨域生产诊断移交的完整敏感数据闭环；现有 SQLite 连接采用打开前后身份复核，非完整抗恶意并发路径替换的 OS 隔离。非静态 WAL/journal 数据库需独立受控快照工作流，Windows/macOS 的文件身份还须真实跨目标验证。仅保留原有八类 SQL 的有限已连接桌面元数据读取和 Redis 窄释放，不谎报九个其他引擎的 Worker 实会话。
+
+## R26 · 手机与扩展体验（TASK-19、20a–d）
+
+| 核查项 | 实施与边界 | 验证 |
+|---|---|---|
+| 设备与审批 | 实际 HTTP bearer 与 capability 同锁核验；答复、审批、workspace 变更必须匹配当前 profile generation；批准使用数据库中的规范 targetId 而非预览展示值。本人证明仅进程内、单次尝试，重新签发、撤销 Approve、重启均失效 | 真实路由测试补缺省 generation/target 拒绝和单次证明，未执行该 HTTP 集成；本地 auth 纯单元测试 |
+| 手机草稿和恢复 | 已配对设备 AES-GCM 存储保持不变；旧版不绑定设备的明文草稿绝不迁入新的设备身份，原记录保留供用户人工处理。收到 unauthorized/capability_denied 清除当前内存快照及草稿显示，离线并不重放审批 | 两个移动 Vitest 文件，包含旧明文、规范目标、撤权及已有离线/双向接续断言 |
+| 真实 workspace 操作 | 路径校验不再创建目录；HTTPS 来源按协议、精确主机/端口/路径段授权；SSH 无独立身份时拒绝。create/clone 先在同父目录暂存，验证设备与代次后不覆盖发布；clone 启动在设备锁内，I/O 后复核。清除继承的 Git 环境、禁用个人配置、交互式凭据及重定向 | 根路径纯解析、来源负例单测；原真实 clone/commit 路由测试仍在托管工作流 |
+| QA | TC-MOBILE-003 保留 observe-only 原生回执要求，记录本轮其他证据的实际位置；F-MOBILE-1 文件清单、qa-orchestration 工作流更新。无新增 testid 控件，无 policy/dependencies 变化 | QA gate audit、带 native-release 的 TC-MOBILE-003 静态计划；未派发 |
+
+本地：Rust `--lib orchestration::` 155 passed / 0 failed / 11 ignored；`--lib mobile::auth` 6/6；`--lib mobile::orchestration_git::scope_tests` 2/2。移动 Vitest 8/8；`pnpm build`（两端）和其中 `check:refactor` 通过（69 wire commands、921 native commands、空 lint 例外基线）；QA gate audit 和选例计划通过。Rust 及 Vite 仍有既有未阻断告警。未在本机启动 browser/native QA 或手机真实路由综合场景。
+
+**未完成**：完整设备资源选择器、撤权即时中止已启动 clone 网络 I/O（本轮保证撤权后不能发布）、跨平台 Git 可执行文件解析/独立 SSH 授权、完整操作副作用持久化和 crash 对账。42 预设不因 UI 列出而视为已支持；未验证 PTY 及 ACP v2 仍拒绝派发。原 2/3 模型、checkpoint、保全及分步 PR 投影保持，真实三模型运行、GitHub 评论/Review/Checks 及推送/PR 未获账号与托管证据。

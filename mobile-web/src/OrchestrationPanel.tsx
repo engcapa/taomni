@@ -1,7 +1,7 @@
 import { WorkspaceActions } from "./WorkspaceActions";
-import { loadDrafts, saveDrafts, type ReplyDraft } from "./orchDrafts";
+import { hasUnboundLegacyDrafts, loadDrafts, saveDrafts, type ReplyDraft } from "./orchDrafts";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { errorText, request, type Instance } from "./api";
+import { ApiError, errorText, request, type Instance } from "./api";
 
 export interface MobileOrchCapabilities {
   observe: boolean;
@@ -19,6 +19,7 @@ export interface MobileOrchSnapshot {
     approvals: {
       id: string;
       taskId: string;
+      targetId?: string;
       revision: string;
       ownerLabel: string;
       previewHash: string;
@@ -45,6 +46,7 @@ function DevicePanel({ instance, online }: Props) {
   const [error, setError] = useState("");
   const [drafts, setDrafts] = useState<Record<string, ReplyDraft>>({});
   const [memoryOnly, setMemoryOnly] = useState(false);
+  const [legacyDrafts] = useState(() => hasUnboundLegacyDrafts(instance));
   const [synced, setSynced] = useState(false);
   const [sending, setSending] = useState(false);
   const seq = useRef(0);
@@ -69,6 +71,18 @@ function DevicePanel({ instance, online }: Props) {
       draft.dispatchId !== q.dispatchId || draft.revision !== q.revision);
   };
 
+  const handleError = useCallback((err: unknown) => {
+    if (err instanceof ApiError && ["unauthorized", "capability_denied"].includes(err.code)) {
+      latestSnapshot.current = false;
+      latest.current = {};
+      setData(null);
+      setDrafts({});
+      setSelectedRoot("");
+      setSynced(false);
+    }
+    setError(errorText(err));
+  }, []);
+
   const load = useCallback(() => {
     if (!online && latestSnapshot.current) {
       setSynced(false);
@@ -89,8 +103,8 @@ function DevicePanel({ instance, online }: Props) {
       setError("");
       const roots = res.authorizedWorkspaceRoots ?? [];
       setSelectedRoot((cur) => roots.includes(cur) ? cur : roots[0] ?? "");
-    }).catch((err) => { if (ticket === seq.current) setError(errorText(err)); });
-  }, [instance, online]);
+    }).catch((err) => { if (ticket === seq.current) handleError(err); });
+  }, [instance, online, handleError]);
 
   useEffect(() => {
     load();
@@ -122,7 +136,7 @@ function DevicePanel({ instance, online }: Props) {
       setStatusMsg("答复已提交");
       load();
     } catch (err) {
-      setError(errorText(err));
+      handleError(err);
     } finally {
       setSending(false);
     }
@@ -133,7 +147,7 @@ function DevicePanel({ instance, online }: Props) {
     decision: "allow" | "deny",
   ) => {
     // Strictly never queue or replay approvals while offline!
-    if (!online || !synced || sending || !caps.approve || !data) return;
+    if (!online || !synced || sending || !caps.approve || !data || !a.targetId) return;
     setSending(true);
     try {
       await request(instance, "/orchestration/approve", {
@@ -141,7 +155,7 @@ function DevicePanel({ instance, online }: Props) {
         expectedRevision: Number(a.revision),
         expectedOwnerLabel: a.ownerLabel,
         expectedGeneration: data.snapshot.generation,
-        expectedTargetId: a.preview?.target,
+        expectedTargetId: a.targetId,
         previewHash: a.previewHash,
         decision,
         cachedOffline: false,
@@ -149,7 +163,7 @@ function DevicePanel({ instance, online }: Props) {
       setStatusMsg(decision === "allow" ? "已批准" : "已拒绝");
       load();
     } catch (err) {
-      setError(errorText(err));
+      handleError(err);
     } finally {
       setSending(false);
     }
@@ -172,7 +186,7 @@ function DevicePanel({ instance, online }: Props) {
       load();
       setStatusMsg(`已请求接续至桌面端（${res.targetDir ?? effectiveTargetDir}）`);
     } catch (err) {
-      setError(errorText(err));
+      handleError(err);
     } finally {
       setSending(false);
     }
@@ -196,7 +210,7 @@ function DevicePanel({ instance, online }: Props) {
       else setStatusMsg("已拒绝手机接续请求。");
       load();
     } catch (err) {
-      setError(errorText(err));
+      handleError(err);
     } finally {
       setSending(false);
     }
@@ -221,6 +235,7 @@ function DevicePanel({ instance, online }: Props) {
         </p>
       )}
       {memoryOnly && <p role="alert">设备加密存储不可用，草稿仅在当前页面保留。</p>}
+      {legacyDrafts && <p role="alert">旧版草稿未绑定配对设备，已保留原数据但不自动读取，请由原持有人核对处理。</p>}
       {online && !synced && <button type="button" onClick={load}>重新同步</button>}
       {!online && (
         <p className="security-note" data-testid="mobile-orch-offline-guard">
@@ -258,13 +273,13 @@ function DevicePanel({ instance, online }: Props) {
 
       {openApprovals.map((a) => (
         <article key={a.id} className="card" data-testid={`mobile-orch-approval-${a.id}`}>
-          <strong>待审批：{a.preview?.target ?? a.taskId}</strong>
+          <strong>待审批：{a.targetId ?? "目标未确认，请刷新"}</strong>
           <p className="muted">{a.preview?.summary ?? ""}</p>
           <div className="heading-actions">
             <button
               type="button"
               data-testid={`mobile-orch-deny-${a.id}`}
-              disabled={!online || !synced || sending || !caps.approve}
+              disabled={!online || !synced || sending || !caps.approve || !a.targetId}
               onClick={() => void decideApproval(a, "deny")}
             >
               拒绝
@@ -273,7 +288,7 @@ function DevicePanel({ instance, online }: Props) {
               type="button"
               className="primary"
               data-testid={`mobile-orch-allow-${a.id}`}
-              disabled={!online || !synced || sending || !caps.approve}
+              disabled={!online || !synced || sending || !caps.approve || !a.targetId}
               onClick={() => void decideApproval(a, "allow")}
             >
               批准

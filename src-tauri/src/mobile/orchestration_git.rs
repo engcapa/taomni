@@ -23,27 +23,9 @@ pub(super) fn resolve_authorized_workspace_target(
     {
         return Err("path_denied".into());
     }
-    let mut existing = target.clone();
-    let mut tail = Vec::new();
-    while !existing.exists() {
-        let Some(name) = existing.file_name().map(ToOwned::to_owned) else {
-            return Err("path_denied".into());
-        };
-        tail.push(name);
-        let Some(parent) = existing.parent() else {
-            return Err("path_denied".into());
-        };
-        existing = parent.to_path_buf();
-    }
-    let canon_existing = std::fs::canonicalize(&existing).map_err(|_| "path_denied")?;
-    let mut resolved = canon_existing;
-    for part in tail.into_iter().rev() {
-        resolved.push(part);
-    }
-
+    let resolved = resolve_existing_ancestor(&target)?;
     for root in authorized_roots {
-        let _ = std::fs::create_dir_all(root);
-        let Ok(canon_root) = std::fs::canonicalize(root) else {
+        let Ok(canon_root) = resolve_existing_ancestor(root) else {
             continue;
         };
         if resolved.starts_with(&canon_root) && resolved != canon_root {
@@ -51,6 +33,30 @@ pub(super) fn resolve_authorized_workspace_target(
         }
     }
     Err("path_denied".into())
+}
+
+/// Pure resolution: even an inspect/denied request must not create roots.
+fn resolve_existing_ancestor(path: &StdPath) -> Result<PathBuf, ApiError> {
+    let mut existing = path.to_path_buf();
+    let mut tail = Vec::new();
+    loop {
+        match std::fs::symlink_metadata(&existing) {
+            Ok(meta) if meta.file_type().is_symlink() || !meta.is_dir() => {
+                return Err("path_denied".into());
+            }
+            Ok(_) => break,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                tail.push(existing.file_name().ok_or("path_denied")?.to_os_string());
+                existing = existing.parent().ok_or("path_denied")?.to_path_buf();
+            }
+            Err(_) => return Err("path_denied".into()),
+        }
+    }
+    let mut resolved = std::fs::canonicalize(&existing).map_err(|_| "path_denied")?;
+    for part in tail.into_iter().rev() {
+        resolved.push(part);
+    }
+    Ok(resolved)
 }
 
 /// Validate clone source strictly against host-configured origin allowlist OR local repo inside
@@ -71,30 +77,30 @@ pub(super) fn validate_clone_source(
         return Err("repo_source_denied".into());
     }
 
-    let is_remote = trimmed.starts_with("https://")
-        || trimmed.starts_with("ssh://")
-        || (trimmed.starts_with("git@") && trimmed.contains(':'));
-    if is_remote {
-        // Must match an explicit host-authorized origin prefix (rejecting arbitrary public/LAN URLs).
-        let authorized = allowed_origins.iter().any(|origin| {
-            let norm = origin.trim().trim_end_matches('/');
-            !norm.is_empty()
-                && (trimmed == norm
-                    || trimmed
-                        .strip_prefix(norm)
-                        .is_some_and(|rest| rest.starts_with('/') || rest.starts_with(':')))
-        });
+    // SSH requires a separately authorized identity. Never implicitly use
+    // the desktop account's SSH agent/config/known_hosts during phone clone.
+    if trimmed.starts_with("ssh://") || trimmed.starts_with("git@") {
+        return Err("repo_source_denied".into());
+    }
+    if trimmed.starts_with("https://") {
+        let requested = parse_clone_https(trimmed)?;
+        let authorized = allowed_origins
+            .iter()
+            .filter_map(|origin| parse_clone_https(origin).ok())
+            .any(|origin| {
+                let prefix = origin.path().trim_end_matches('/');
+                requested.host_str() == origin.host_str()
+                    && requested.port_or_known_default() == origin.port_or_known_default()
+                    && (requested.path() == prefix
+                        || requested
+                            .path()
+                            .strip_prefix(prefix)
+                            .is_some_and(|rest| rest.starts_with('/')))
+            });
         if !authorized {
             return Err("repo_source_denied".into());
         }
-        // Reject embedded username/password smuggling in HTTPS URLs.
-        if let Some(after_scheme) = trimmed.strip_prefix("https://") {
-            let authority = after_scheme.split('/').next().unwrap_or("");
-            if authority.contains('@') {
-                return Err("repo_source_denied".into());
-            }
-        }
-        return Ok(trimmed.to_string());
+        return Ok(requested.to_string());
     }
 
     // Local repo source: strip optional `file://`, then strictly verify it sits inside an authorized root.
@@ -112,6 +118,25 @@ pub(super) fn validate_clone_source(
         }
     }
     Err("repo_source_denied".into())
+}
+
+fn parse_clone_https(raw: &str) -> Result<url::Url, ApiError> {
+    // Reject ambiguous encodings and Git/URL normalization surprises.
+    if raw.contains(['%', '\\']) || raw.contains(char::is_whitespace) {
+        return Err("repo_source_denied".into());
+    }
+    let url = url::Url::parse(raw).map_err(|_| "repo_source_denied")?;
+    if url.scheme() != "https"
+        || url.host_str().is_none_or(str::is_empty)
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || url.query().is_some()
+        || url.fragment().is_some()
+        || raw.split('/').any(|p| matches!(p, "." | ".."))
+    {
+        return Err("repo_source_denied".into());
+    }
+    Ok(url)
 }
 
 /// Resolve proxy strictly from host configuration (`MobileRuntime` override or Settings default proxy).
@@ -189,6 +214,10 @@ fn run_git_env(cwd: &StdPath, envs: &[(&str, &str)], args: &[&str]) -> Result<St
         .current_dir(cwd)
         .env("PATH", "/usr/local/bin:/usr/bin:/bin")
         .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env(
+            "GIT_CONFIG_GLOBAL",
+            if cfg!(windows) { "NUL" } else { "/dev/null" },
+        )
         .env("GIT_NO_LAZY_FETCH", "1")
         .env("GIT_NO_REPLACE_OBJECTS", "1")
         .env("GIT_TERMINAL_PROMPT", "0")
@@ -373,4 +402,55 @@ pub(super) fn isolated_literal_commit(
     }
 
     Ok((new_commit, actual_changed))
+}
+
+#[cfg(test)]
+mod scope_tests {
+    use super::*;
+
+    #[test]
+    fn lookup_does_not_create_workspace_roots() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("not-created");
+        let target = root.join("project");
+        assert!(
+            resolve_authorized_workspace_target(
+                target.to_str().unwrap(),
+                std::slice::from_ref(&root)
+            )
+            .is_ok()
+        );
+        assert!(!root.exists());
+        let other = dir.path().join("unrelated").join("project");
+        assert!(
+            resolve_authorized_workspace_target(
+                other.to_str().unwrap(),
+                std::slice::from_ref(&root)
+            )
+            .is_err()
+        );
+        assert!(!other.exists());
+    }
+
+    #[test]
+    fn clone_origin_matches_exact_https_authority_and_path_boundary() {
+        let origins = vec!["https://example.invalid:8443/team".to_string()];
+        assert!(
+            validate_clone_source(
+                "https://example.invalid:8443/team/project.git",
+                &[],
+                &origins
+            )
+            .is_ok()
+        );
+        for source in [
+            "https://example.invalid/team/project.git",
+            "https://example.invalid:8443/team-other/project.git",
+            "https://username@example.invalid:8443/team/project.git",
+            "https://example.invalid:8443/team%2fproject.git",
+            "ssh://example.invalid/team/project.git",
+        ] {
+            assert!(validate_clone_source(source, &[], &origins).is_err());
+        }
+    }
 }

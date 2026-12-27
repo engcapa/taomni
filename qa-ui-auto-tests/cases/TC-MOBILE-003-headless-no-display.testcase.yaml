@@ -17,6 +17,8 @@ fixtures:
 timeout_sec: 120
 description: Launches the matching QA binary with DISPLAY and WAYLAND_DISPLAY removed. A separate disposable profile proves HTTP health/pair/events,
   profile exclusion and clean process/listener shutdown. A 390x844 Chromium context pairs against the actual embedded PWA and verifies the cached shell offline with an explicit stale-data notice, retained registration and automatic online recovery.
+  This case retains the observe-only device boundary; exact-generation approval and one-use human verification are exercised separately by the
+  real-route and auth regressions in qa-orchestration.yml.
 steps:
 - open: ${cfg.app.base_url}
 - vault_first_run: qa-mobile-headless-password

@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 import type { Instance } from "./api";
-import { loadDrafts, saveDrafts } from "./orchDrafts";
+import { hasUnboundLegacyDrafts, loadDrafts, saveDrafts } from "./orchDrafts";
 
 const host: Instance = {
   id: "draft-test", label: "Dev", deviceId: "phone-a", token: "auth-token", endpoint: "https://example.invalid",
@@ -63,12 +63,17 @@ it("encrypts queued edits under a non-extractable device key and refuses altered
   expect(localStorage.length).toBe(0);
 });
 
-it("migrates plaintext replies without silently binding them to a current question", async () => {
+it("does not disclose or delete device-unbound legacy plaintext drafts", async () => {
   await useDeviceStorage();
   const legacy = "taomni.mobile.orchDrafts." + host.id;
-  localStorage.setItem(legacy, JSON.stringify({ q: draft.text }));
-  const rows = await loadDrafts(host);
-  expect(rows.q).toEqual({ text: draft.text, generation: "", dispatchId: "", revision: "" });
-  expect(localStorage.getItem(legacy)).toBeNull();
-  expect(await loadDrafts(host)).toEqual(rows);
+  const original = JSON.stringify({ q: draft.text });
+  localStorage.setItem(legacy, original);
+  const other = { ...host, deviceId: "phone-b" };
+  expect(hasUnboundLegacyDrafts(other)).toBe(true);
+  expect(await loadDrafts(other)).toEqual({});
+  expect(await loadDrafts(host)).toEqual({});
+  expect(await saveDrafts(host, { q: { ...draft, text: "new paired reply" } })).toBe(true);
+  expect(await loadDrafts(other)).toEqual({});
+  expect((await loadDrafts(host)).q.text).toBe("new paired reply");
+  expect(localStorage.getItem(legacy)).toBe(original);
 });
