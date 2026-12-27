@@ -280,6 +280,20 @@ fn r3_01_r3_06_r3_12_revision_claimable_live_plugin_registry_cron_task_and_pr_po
     svc.attach_live_plugin_registry(reg);
     let h = human();
 
+    // The real attached registry is empty; do not substitute the static
+    // command allowlist or any fabricated installed modules.
+    let inventory = svc.execute(
+        &h,
+        OrchestrationRequest {
+            protocol: ORCHESTRATION_PROTOCOL_V1.into(),
+            request_id: "r28-real-inventory".into(),
+            command: "domain.execute".into(),
+            params: json!({"action":"plugin.list"}),
+        },
+    );
+    assert!(inventory.ok, "{inventory:?}");
+    assert_eq!(inventory.result.unwrap()["plugins"], json!([]));
+
     // R3-06: Live PluginRegistry attached -> plugin.invoke checks real registry (missing mail plugin denied!).
     let plug_resp = svc.execute(
         &h,

@@ -1,6 +1,7 @@
 //! Tests for P2 domain executors, hard-forbidden action guard, and verified resumable download (TASK-22a–d).
 
 use super::*;
+use sha2::{Digest, Sha256};
 
 #[test]
 fn hard_forbidden_and_p2_domains_enforce_all_security_gates() {
@@ -282,7 +283,14 @@ async fn verified_resumable_download_resumes_range_verifies_sha256_and_rejects_b
         let _ = axum::serve(listener, app).await;
     });
 
-    let dir = tempfile::tempdir().unwrap();
+    // Artifact directories must be private regardless of the test runner's umask.
+    let mut builder = tempfile::Builder::new();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        builder.permissions(std::fs::Permissions::from_mode(0o700));
+    }
+    let dir = builder.tempdir().unwrap();
     let partial = dir.path().join("model.part");
     let dest = dir.path().join("model.bin");
     std::fs::write(&partial, &payload[..12]).unwrap();

@@ -8,17 +8,37 @@ use super::delegate_mcp::{DelegateTaskInput, handle_internal_delegate_task};
 use super::dispatch_cmd::{DispatchHostContext, parse_params, req_str};
 use super::domain_auth::{
     authorize_domain_action, dispatch_has_public_code_egress, dispatch_has_unknown_mail_send,
-    require_approval_for_action, require_contained_in_worktree,
+    is_desktop_human, require_approval_for_action, require_contained_in_worktree,
 };
 use super::domain_p2::{
-    execute_media_and_mfa_action, execute_p2_infra_action, execute_personal_comms_action,
-    validate_sandbox_browser_navigation,
+    execute_media_and_mfa_action, execute_p2_infra_action, execute_p2_infra_action_scoped,
+    execute_personal_comms_action, validate_sandbox_browser_navigation,
 };
 use super::policy::{GrantScope, SensitivityLabel};
 use super::store::OrchestrationStore;
 use serde_json::{Value, json};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
+
+/// P2 filesystem operations must use the same strict component check as the
+/// final document write, including in-root links and existing parent paths.
+fn scoped_file_path(root: Option<&str>, candidate: &Path) -> Result<PathBuf, OrchestrationError> {
+    let denied = || {
+        OrchestrationError::new(
+            ErrorCode::ScopeDenied,
+            false,
+            "orch.error.pathOutsideWorktree",
+        )
+    };
+    let root = root.ok_or_else(denied)?;
+    let canonical = Path::new(root).canonicalize().map_err(|_| denied())?;
+    let relative = if candidate.is_absolute() {
+        candidate.strip_prefix(&canonical).map_err(|_| denied())?
+    } else {
+        candidate
+    };
+    super::local_document::edit_path(&canonical, relative)
+}
 
 #[allow(clippy::too_many_arguments)]
 pub(super) fn execute_p2_domain_command(
@@ -95,6 +115,92 @@ pub(super) fn execute_p2_domain_command(
                 )
             }
         }
+        "viewer.read" => {
+            authorize_domain_action(
+                grant,
+                action,
+                &[SensitivityLabel::Internal],
+                "local:workspace",
+                None,
+                host.vault_epoch,
+                now,
+            )?;
+            let relative = req_str(&req.params, "path")?;
+            let root = effective_root.ok_or_else(|| {
+                OrchestrationError::new(
+                    ErrorCode::ScopeDenied,
+                    false,
+                    "orch.error.worktreeNotBound",
+                )
+            })?;
+            let target = super::local_document::edit_path(Path::new(root), Path::new(&relative))?;
+            authorize_domain_action(
+                grant,
+                action,
+                &[SensitivityLabel::Internal],
+                "local:workspace",
+                Some(&target),
+                host.vault_epoch,
+                now,
+            )?;
+            authorize_domain_action(
+                grant,
+                "worktree:read",
+                &[SensitivityLabel::Public],
+                "local",
+                Some(&target),
+                host.vault_epoch,
+                now,
+            )?;
+            let max_bytes = match req.params.get("maxBytes") {
+                None => 128 * 1024,
+                Some(value) => value.as_u64().ok_or_else(|| {
+                    OrchestrationError::new(
+                        ErrorCode::InvalidInput,
+                        false,
+                        "orch.error.outputTooLarge",
+                    )
+                })?,
+            };
+            super::local_document::viewer_text(
+                Path::new(root),
+                &relative,
+                max_bytes,
+                host.vault_epoch,
+            )
+        }
+        "archive.list" => {
+            authorize_domain_action(
+                grant,
+                action,
+                &[SensitivityLabel::Internal],
+                "local:workspace",
+                None,
+                host.vault_epoch,
+                now,
+            )?;
+            let archive_path = req_str(&req.params, "archivePath")?;
+            let safe = scoped_file_path(effective_root, Path::new(&archive_path))?;
+            authorize_domain_action(
+                grant,
+                action,
+                &[SensitivityLabel::Internal],
+                "local:workspace",
+                Some(&safe),
+                host.vault_epoch,
+                now,
+            )?;
+            authorize_domain_action(
+                grant,
+                "worktree:read",
+                &[SensitivityLabel::Public],
+                "local",
+                Some(&safe),
+                host.vault_epoch,
+                now,
+            )?;
+            super::local_archive::list(&safe, host.vault_epoch)
+        }
         "document.edit" | "notes.write" | "archive.extract" | "dap.evaluate" | "tunnel.start" => {
             let dest = if matches!(action, "document.edit" | "notes.write" | "archive.extract") {
                 "local:workspace"
@@ -122,6 +228,17 @@ pub(super) fn execute_p2_domain_command(
                         "orch.error.worktreeNotBound",
                     )
                 })?;
+                let relative = req_str(&req.params, "path")?;
+                let safe = super::local_document::edit_path(Path::new(root), Path::new(&relative))?;
+                authorize_domain_action(
+                    grant,
+                    action,
+                    &[SensitivityLabel::Internal],
+                    dest,
+                    Some(&safe),
+                    host.vault_epoch,
+                    now,
+                )?;
                 if let Some(obj) = sanitized_params.as_object_mut() {
                     obj.insert("worktreeRoot".into(), json!(root));
                     obj.remove("rootDir");
@@ -129,18 +246,19 @@ pub(super) fn execute_p2_domain_command(
             } else if action == "archive.extract" {
                 let archive_path = req_str(&req.params, "archivePath")?;
                 let dest_dir = req_str(&req.params, "destDir")?;
-                let safe_archive = require_contained_in_worktree(
-                    principal,
-                    effective_root,
-                    Path::new(&archive_path),
-                    true,
-                )?;
-                let safe_dest = require_contained_in_worktree(
-                    principal,
-                    effective_root,
-                    Path::new(&dest_dir),
-                    false,
-                )?;
+                let safe_archive = scoped_file_path(effective_root, Path::new(&archive_path))?;
+                let safe_dest = scoped_file_path(effective_root, Path::new(&dest_dir))?;
+                for target in [&safe_archive, &safe_dest] {
+                    authorize_domain_action(
+                        grant,
+                        action,
+                        &[SensitivityLabel::Internal],
+                        dest,
+                        Some(target),
+                        host.vault_epoch,
+                        now,
+                    )?;
+                }
                 if let Some(obj) = sanitized_params.as_object_mut() {
                     obj.insert("archivePath".into(), json!(safe_archive.to_string_lossy()));
                     obj.insert("destDir".into(), json!(safe_dest.to_string_lossy()));
@@ -163,13 +281,60 @@ pub(super) fn execute_p2_domain_command(
                 now,
                 approval_id,
             )?;
-            execute_p2_infra_action(
+            let document = matches!(action, "document.edit" | "notes.write");
+            if !is_desktop_human(principal) && (document || action == "archive.extract") {
+                let field = if document {
+                    "expectedSha256"
+                } else {
+                    "expectedArchiveSha256"
+                };
+                let valid = sanitized_params[field].as_str().is_some_and(|v| {
+                    (document && v == "ABSENT")
+                        || (v.len() == 64 && v.bytes().all(|b| b.is_ascii_hexdigit()))
+                });
+                if !valid {
+                    return Err(OrchestrationError::new(
+                        ErrorCode::PreviewStale,
+                        false,
+                        "orch.error.previewStale",
+                    ));
+                }
+            }
+            let profile = if document {
+                Some(host.data_dir.as_deref().ok_or_else(|| {
+                    OrchestrationError::new(
+                        ErrorCode::ToolUnavailable,
+                        false,
+                        "orch.error.undoBackupFailed",
+                    )
+                })?)
+            } else {
+                None
+            };
+            let mut receipt = execute_p2_infra_action_scoped(
                 action,
                 &sanitized_params,
                 approved,
                 person_only_verified,
                 None,
-            )
+                profile,
+                host.vault_epoch,
+            )?;
+            if document && !is_desktop_human(principal) {
+                // The file is held by the Core, not a path handed to the worker.
+                if let Some(path) = receipt["undoBackupPath"]
+                    .as_str()
+                    .and_then(|p| Path::new(p).file_name())
+                    .and_then(|n| n.to_str())
+                    .map(str::to_owned)
+                {
+                    receipt["undoId"] = json!(path);
+                }
+                if let Some(obj) = receipt.as_object_mut() {
+                    obj.remove("undoBackupPath");
+                }
+            }
+            Ok(receipt)
         }
         "mail.search" | "mail.read" | "mail.draft" | "mail.send" | "calendar.list"
         | "contacts.search" => {

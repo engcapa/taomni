@@ -119,6 +119,19 @@ jobs:
           grep -F 'v13_keeps_legacy_deliveries_terminal_without_fabricating_digests ... ok' ../evidence/unit-regressions.log
           grep -F 'github_comment_cursors_keep_each_namespace_and_reject_duplicate_pages ... ok' ../evidence/unit-regressions.log
           grep -F 'cron_uses_field_minimum_and_repeated_dst_slot_is_canonical ... ok' ../evidence/unit-regressions.log
+          grep -F 'stale_precondition_does_not_touch_existing_content_or_legacy_backup ... ok' ../evidence/unit-regressions.log
+          grep -F 'linked_target_is_never_edited_or_backed_up ... ok' ../evidence/unit-regressions.log
+          grep -F 'production_undo_is_outside_the_worktree_and_missing_parent_is_untouched ... ok' ../evidence/unit-regressions.log
+          grep -F 'collision_or_late_bad_entry_leaves_no_partial_destination ... ok' ../evidence/unit-regressions.log
+          grep -F 'selected_entry_never_extracts_other_files ... ok' ../evidence/unit-regressions.log
+          grep -F 'backup_inside_writer_is_committed_scrubbed_and_never_overwrites ... ok' ../evidence/unit-regressions.log
+          grep -F 'backup_redaction_failure_leaves_no_published_copy ... ok' ../evidence/unit-regressions.log
+          grep -F 'range_requires_exact_bounded_suffix ... ok' ../evidence/unit-regressions.log
+          grep -F 'cancelled_before_transfer_does_not_touch_artifacts ... ok' ../evidence/unit-regressions.log
+          grep -F 'stable_permission_floor_rejects_prerelease_and_malformed_versions ... ok' ../evidence/unit-regressions.log
+          grep -F 'inventory_projection_never_exposes_host_paths_or_claims_rpc ... ok' ../evidence/unit-regressions.log
+          grep -F 'r3_01_r3_06_r3_12_revision_claimable_live_plugin_registry_cron_task_and_pr_poll_reject ... ok' ../evidence/unit-regressions.log
+          grep -F 'r5_03_domain_dispatch_unified_auth_blocks_missing_action_and_self_reported_grants ... ok' ../evidence/unit-regressions.log
           grep -E 'test result: ok\. [1-9][0-9]* passed; 0 failed;' ../evidence/unit-regressions.log
       - name: Exercise the matching CLI and real UDS with disposable protocol fixtures
         working-directory: src-tauri

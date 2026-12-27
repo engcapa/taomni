@@ -26,24 +26,36 @@ pub struct PluginLifecycleDrainReport {
 }
 
 fn semver_at_least(current: &str, minimum: &str) -> bool {
-    let parse = |s: &str| -> Option<(u64, u64, u64)> {
-        let core = s
-            .trim()
-            .strip_prefix('v')
-            .unwrap_or(s.trim())
-            .split('-')
-            .next()?;
+    fn stable(s: &str) -> Option<(u64, u64, u64)> {
+        let (core, build) = s.split_once('+').map_or((s, None), |(a, b)| (a, Some(b)));
+        if build.is_some_and(|v| {
+            v.split('.')
+                .any(|p| p.is_empty() || !p.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-'))
+        }) {
+            return None;
+        }
         let mut parts = core.split('.');
-        Some((
-            parts.next()?.parse().ok()?,
-            parts.next()?.parse().ok()?,
-            parts.next()?.parse().ok()?,
-        ))
-    };
-    match (parse(current), parse(minimum)) {
-        (Some(a), Some(b)) => a >= b,
-        _ => false,
+        let mut next = || {
+            let part = parts.next()?;
+            if part.is_empty()
+                || (part.len() > 1 && part.starts_with('0'))
+                || !part.bytes().all(|b| b.is_ascii_digit())
+            {
+                return None;
+            }
+            part.parse::<u64>().ok()
+        };
+        let version = (next()?, next()?, next()?);
+        if parts.next().is_some() {
+            return None;
+        }
+        Some(version)
     }
+    // Permission floor is a stable contract. Pre-release or malformed version
+    // strings cannot satisfy it by dropping a suffix.
+    stable(current)
+        .zip(stable(minimum))
+        .is_some_and(|(a, b)| a >= b)
 }
 
 /// Build the default Core-owned allowlist with explicit permission floors (§5.4 / TASK-23).
@@ -139,6 +151,33 @@ pub fn authorize_installed_plugin_command(
     Ok(mapping)
 }
 
+/// Project actual installed registry metadata without host paths, reasons,
+/// command payloads, keys, or a claim that a host RPC is bound to Fleet.
+pub(super) fn project_plugin_inventory(
+    records: &[PluginRecord],
+) -> Result<serde_json::Value, OrchestrationError> {
+    if records.len() > 128 {
+        return Err(OrchestrationError::new(
+            ErrorCode::OutputBlocked,
+            false,
+            "orch.error.outputTooLarge",
+        ));
+    }
+    let plugins = records
+        .iter()
+        .map(|record| {
+            json!({
+                "slug":record.manifest.slug,
+                "version":record.manifest.version,
+                "state":record.state,
+                "hasHost":record.manifest.entry.host.is_some(),
+                "fleetInvocationAvailable":false
+            })
+        })
+        .collect::<Vec<_>>();
+    Ok(json!({"plugins":plugins}))
+}
+
 /// Sync directly from a live `PluginRegistry` instance.
 pub fn authorize_from_live_registry(
     core_map: &mut CorePluginCommandRegistry,
@@ -166,28 +205,38 @@ pub fn on_plugin_disable_or_upgrade(
     now: i64,
 ) -> Result<PluginLifecycleDrainReport, OrchestrationError> {
     core_map.set_plugin_enabled(plugin_slug, false);
-    let target_prefix = format!("{plugin_slug}.%");
+    expire_plugin_approvals(store, plugin_slug, now)
+}
+
+pub(super) fn expire_plugin_approvals(
+    store: &mut OrchestrationStore,
+    plugin_slug: &str,
+    now: i64,
+) -> Result<PluginLifecycleDrainReport, OrchestrationError> {
+    let target_prefix = format!("{plugin_slug}.");
     let expired = store
         .conn
         .execute(
             "UPDATE approvals SET state = 'expired', version = version + 1
              WHERE state IN ('open', 'allowed') AND consumed_at IS NULL
-               AND (target_id = ?1 OR target_id LIKE ?2)",
+               AND (target_id = ?1 OR substr(target_id,1,length(?2)) = ?2)",
             rusqlite::params![plugin_slug, target_prefix],
         )
         .map_err(|e| store_err("expire plugin approvals", e))?;
-    let _ = store.append_event(
-        None,
-        plugin_slug,
-        1,
-        "plugin.revoked",
-        &json!({
-            "pluginSlug": plugin_slug,
-            "expiredApprovals": expired,
-            "dataPreserved": true
-        }),
-        now,
-    );
+    store
+        .append_event(
+            None,
+            plugin_slug,
+            1,
+            "plugin.revoked",
+            &json!({
+                "pluginSlug": plugin_slug,
+                "expiredApprovals": expired,
+                "dataPreserved": true
+            }),
+            now,
+        )
+        .map_err(|e| super::scheduler::store_msg_err(&e))?;
     Ok(PluginLifecycleDrainReport {
         plugin_slug: plugin_slug.into(),
         expired_approvals: expired,
@@ -198,6 +247,15 @@ pub fn on_plugin_disable_or_upgrade(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn stable_permission_floor_rejects_prerelease_and_malformed_versions() {
+        assert!(!semver_at_least("0.1.0-rc.1", "0.1.0"));
+        assert!(!semver_at_least("0.1.0.9", "0.1.0"));
+        assert!(!semver_at_least("00.1.0", "0.1.0"));
+        assert!(!semver_at_least("0.1.0+", "0.1.0"));
+        assert!(semver_at_least("0.1.0+signed.1", "0.1.0"));
+        assert!(semver_at_least("0.2.0", "0.1.0"));
+    }
     use crate::orchestration::approval::OperationPlan;
     use crate::orchestration::contract::{CreateRunParams, CreateTaskParams};
     use crate::plugin::{ModuleManifest, PluginEntry, PluginKind, PluginStatus, SnapshotMode};
@@ -245,6 +303,24 @@ mod tests {
             "previousVersion": null
         }))
         .unwrap()
+    }
+
+    #[test]
+    fn inventory_projection_never_exposes_host_paths_or_claims_rpc() {
+        let mut installed = sample_record(
+            "mail",
+            "0.1.0",
+            LifecycleState::Enabled,
+            Some("host/private-path"),
+            &["network.egress"],
+        );
+        installed.reason = Some("internal private reason".into());
+        let value = project_plugin_inventory(&[installed]).unwrap();
+        assert_eq!(value["plugins"][0]["slug"], "mail");
+        assert_eq!(value["plugins"][0]["hasHost"], true);
+        assert_eq!(value["plugins"][0]["fleetInvocationAvailable"], false);
+        assert!(!value.to_string().contains("private-path"));
+        assert!(!value.to_string().contains("internal private reason"));
     }
 
     #[test]
@@ -364,9 +440,9 @@ mod tests {
         store
             .create_approval(
                 &OperationPlan {
-                    run_id: rid,
-                    task_id: tid,
-                    dispatch_id: disp.dispatch_id,
+                    run_id: rid.clone(),
+                    task_id: tid.clone(),
+                    dispatch_id: disp.dispatch_id.clone(),
                     target_id: "mail.search".into(),
                     command: "mail.search".into(),
                     canonical_args: json!({}),
@@ -381,5 +457,38 @@ mod tests {
         let drain = on_plugin_disable_or_upgrade(&mut map, &mut store, "mail", 1_040).unwrap();
         assert_eq!(drain.expired_approvals, 1);
         assert!(drain.data_preserved);
+        let mut receipts = Vec::new();
+        for target in ["meter_v2.call", "meterav2.call"] {
+            let (id, _, _) = store
+                .create_approval(
+                    &OperationPlan {
+                        run_id: rid.clone(),
+                        task_id: tid.clone(),
+                        dispatch_id: disp.dispatch_id.clone(),
+                        target_id: target.into(),
+                        command: target.into(),
+                        canonical_args: json!({}),
+                        person_only: false,
+                        owner_label: "main".into(),
+                        preview: json!({"target":target}),
+                        expires_at_ms: Some(9_000),
+                    },
+                    1_050,
+                )
+                .unwrap();
+            receipts.push(id);
+        }
+        let isolated = expire_plugin_approvals(&mut store, "meter_v2", 1_060).unwrap();
+        assert_eq!(isolated.expired_approvals, 1);
+        let state = |id: &str| {
+            store
+                .conn
+                .query_row("SELECT state FROM approvals WHERE id=?1", [id], |r| {
+                    r.get::<_, String>(0)
+                })
+                .unwrap()
+        };
+        assert_eq!(state(&receipts[0]), "expired");
+        assert_eq!(state(&receipts[1]), "open");
     }
 }

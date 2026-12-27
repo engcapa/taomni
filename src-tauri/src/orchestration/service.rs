@@ -228,21 +228,20 @@ impl OrchestrationService {
         plugin_slug: &str,
         now: i64,
     ) -> Result<super::plugin_bridge::PluginLifecycleDrainReport, OrchestrationError> {
-        let mut reg = self
-            .plugin_registry
+        // Never hold the registry lock while acquiring the orchestration
+        // writer; dispatch authorization takes these in the opposite order.
+        self.plugin_registry
             .lock()
-            .unwrap_or_else(|e| e.into_inner());
+            .unwrap_or_else(|e| e.into_inner())
+            .set_plugin_enabled(plugin_slug, false);
         if self.read_only {
-            reg.set_plugin_enabled(plugin_slug, false);
             return Ok(super::plugin_bridge::PluginLifecycleDrainReport {
                 plugin_slug: plugin_slug.into(),
                 expired_approvals: 0,
                 data_preserved: true,
             });
         }
-        self.commit(|store| {
-            super::plugin_bridge::on_plugin_disable_or_upgrade(&mut reg, store, plugin_slug, now)
-        })
+        self.commit(|store| super::plugin_bridge::expire_plugin_approvals(store, plugin_slug, now))
     }
 
     /// Revoke open/unconsumed approvals and bump Vault epoch when Vault locks (§6.3 / TASK-07b / CR-07).

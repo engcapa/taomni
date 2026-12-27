@@ -175,6 +175,14 @@ fn r5_03_domain_dispatch_unified_auth_blocks_missing_action_and_self_reported_gr
             json!({ "action": "notes.write", "worktreeRoot": wt_dir.to_string_lossy(), "path": "n.md", "content": "hi" }),
         ),
         (
+            "viewer.read",
+            json!({"action":"viewer.read","path":"readme.txt"}),
+        ),
+        (
+            "archive.list",
+            json!({"action":"archive.list","archivePath":wt_dir.join("a.zip").to_string_lossy()}),
+        ),
+        (
             "archive.extract",
             json!({ "action": "archive.extract", "archivePath": wt_dir.join("a.zip").to_string_lossy(), "destDir": outside_dir.to_string_lossy() }),
         ),
@@ -270,7 +278,10 @@ fn r5_03_domain_dispatch_unified_auth_blocks_missing_action_and_self_reported_gr
             "browser.navigate",
             "ocr.recognize",
             "storage.presign",
-            "document.edit"
+            "document.edit",
+            "archive.list",
+            "archive.extract",
+            "viewer.read"
         ])
         .to_string();
         s.conn
@@ -295,7 +306,7 @@ fn r5_03_domain_dispatch_unified_auth_blocks_missing_action_and_self_reported_gr
         dispatch_id: claim.dispatch_id.clone(),
         target_id: "ticket.md".into(),
         command: "document.edit".into(),
-        canonical_args: json!({"action":"document.edit","worktreeRoot":wt_dir,"path":"ticket.md","content":"approved"}),
+        canonical_args: json!({"action":"document.edit","worktreeRoot":wt_dir,"path":"ticket.md","content":"approved","expectedSha256":"ABSENT"}),
         person_only: true,
         owner_label: "main".into(),
         preview: json!({"path":"ticket.md"}),
@@ -312,7 +323,7 @@ fn r5_03_domain_dispatch_unified_auth_blocks_missing_action_and_self_reported_gr
             id,
             "domain.execute",
             json!({
-                "action":"document.edit","path":"ticket.md","content":content,"approvalId":ticket
+                "action":"document.edit","path":"ticket.md","content":content,"expectedSha256":"ABSENT","approvalId":ticket
             }),
         )
     };
@@ -413,6 +424,136 @@ fn r5_03_domain_dispatch_unified_auth_blocks_missing_action_and_self_reported_gr
         storage_self_prefix.error.unwrap().code,
         ErrorCode::ScopeDenied
     );
+
+    // Core Viewer reads actual bounded text using the same live grant.
+    let view = |id: &str, path: &str, max: u64| {
+        exec(
+            &svc,
+            &worker,
+            id,
+            "domain.execute",
+            json!({"action":"viewer.read","path":path,"maxBytes":max}),
+        )
+    };
+    let viewed = view("r28-viewer", "readme.txt", 1024);
+    assert!(viewed.ok, "{viewed:?}");
+    let viewed = viewed.result.unwrap();
+    assert_eq!(viewed["content"], "inside worktree\n");
+    assert_eq!(viewed["sha256"].as_str().unwrap().len(), 64);
+    assert_eq!(
+        view("r28-viewer-limit", "readme.txt", 4)
+            .error
+            .unwrap()
+            .code,
+        ErrorCode::ScopeDenied
+    );
+    assert_eq!(
+        view("r28-viewer-outside", "../outside/readme.txt", 1024)
+            .error
+            .unwrap()
+            .code,
+        ErrorCode::ScopeDenied
+    );
+    std::fs::write(wt_dir.join(".private.md"), "not a viewer document").unwrap();
+    assert_eq!(
+        view("r28-viewer-private", ".private.md", 1024)
+            .error
+            .unwrap()
+            .code,
+        ErrorCode::ScopeDenied
+    );
+
+    // New listing uses the real archive bytes, the explicit worktree grant,
+    // and the same digest the extraction preview will require.
+    let archive_path = wt_dir.join("preview.zip");
+    {
+        use std::io::Write;
+        let mut zip = zip::ZipWriter::new(std::fs::File::create(&archive_path).unwrap());
+        zip.start_file("inside.txt", zip::write::SimpleFileOptions::default())
+            .unwrap();
+        zip.write_all(b"preview payload").unwrap();
+        zip.finish().unwrap();
+    }
+    let listed = exec(
+        &svc,
+        &worker,
+        "r28-archive-list",
+        "domain.execute",
+        json!({"action":"archive.list","archivePath":"preview.zip"}),
+    );
+    assert!(listed.ok, "{listed:?}");
+    let listing = listed.result.unwrap();
+    assert_eq!(listing["entries"][0]["path"], "inside.txt");
+    assert_eq!(listing["entries"][0]["bytes"], 15);
+    assert_eq!(listing["archiveSha256"].as_str().unwrap().len(), 64);
+    let outside = exec(
+        &svc,
+        &worker,
+        "r28-archive-outside",
+        "domain.execute",
+        json!({"action":"archive.list","archivePath":outside_dir.join("outside.zip").to_string_lossy()}),
+    );
+    assert_eq!(outside.error.unwrap().code, ErrorCode::ScopeDenied);
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(&archive_path, wt_dir.join("archive-alias.zip")).unwrap();
+        let alias = exec(
+            &svc,
+            &worker,
+            "r28-archive-alias",
+            "domain.execute",
+            json!({"action":"archive.list","archivePath":"archive-alias.zip"}),
+        );
+        assert_eq!(alias.error.unwrap().code, ErrorCode::ScopeDenied);
+    }
+    let archive_path = archive_path.canonicalize().unwrap();
+    let extract_dest = wt_dir.canonicalize().unwrap().join("extracted");
+    let canonical = json!({"action":"archive.extract", "archivePath":archive_path,
+        "destDir":extract_dest, "expectedArchiveSha256":listing["archiveSha256"]});
+    let plan = super::approval::OperationPlan {
+        run_id: run_id.clone(),
+        task_id: task_id.clone(),
+        dispatch_id: claim.dispatch_id.clone(),
+        target_id: extract_dest.to_string_lossy().into_owned(),
+        command: "archive.extract".into(),
+        canonical_args: canonical.clone(),
+        person_only: true,
+        owner_label: "main".into(),
+        preview: json!({"destDir":extract_dest,"archiveSha256":listing["archiveSha256"]}),
+        expires_at_ms: None,
+    };
+    let (aid, hash, _) = svc.commit(|s| s.create_approval(&plan, now_ms())).unwrap();
+    assert!(exec(&svc,&h,"r28-archive-human","approval.decide",json!({
+        "approvalId":aid,"expectedRevision":1,"expectedOwnerLabel":"main","previewHash":hash,"decision":"allow"
+    })).ok);
+    let mut params = canonical;
+    params["approvalId"] = json!(aid);
+    let mut wrong = params.clone();
+    wrong["destDir"] = json!(outside_dir.join("denied"));
+    assert!(
+        !exec(
+            &svc,
+            &worker,
+            "r28-archive-wrong-dest",
+            "domain.execute",
+            wrong
+        )
+        .ok
+    );
+    assert!(!outside_dir.join("denied").exists());
+    let extracted = exec(
+        &svc,
+        &worker,
+        "r28-archive-extract",
+        "domain.execute",
+        params.clone(),
+    );
+    assert!(extracted.ok, "{extracted:?}");
+    assert_eq!(
+        std::fs::read(extract_dest.join("inside.txt")).unwrap(),
+        b"preview payload"
+    );
+    assert!(!exec(&svc, &worker, "r28-archive-reuse", "domain.execute", params).ok);
 
     // 7. `document.edit` targeting outside worktree via forged `worktreeRoot` MUST BE DENIED!
     let doc_outside = exec(

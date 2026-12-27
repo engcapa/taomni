@@ -1,5 +1,6 @@
 //! SQLite persistence, backup coordination, and legacy migration for orchestration (§3.1, §11).
 
+mod backup;
 pub mod legacy_import;
 pub mod schema;
 mod upgrade;
@@ -301,52 +302,6 @@ impl OrchestrationStore {
                 params![json!(self.generation).to_string(), now],
             )
             .map_err(|e| super::scheduler::store_err("persist active_generation", e))?;
-        Ok(())
-    }
-
-    /// Consistent SQLite online backup (§11.3) — safe while WAL is active.
-    /// R4-02 / AC-17: Scrubs transient secrets and revokes active authorizations in the backup copy
-    /// so backups never carry plaintext tokens or restorable live credentials.
-    pub fn backup_to_path(&self, destination: &Path) -> Result<(), String> {
-        if let Some(parent) = destination.parent() {
-            std::fs::create_dir_all(parent)
-                .map_err(|e| format!("failed to create backup dir: {e}"))?;
-        }
-        let mut dst = Connection::open(destination)
-            .map_err(|e| format!("failed to open backup target: {e}"))?;
-        {
-            let backup = rusqlite::backup::Backup::new(&self.conn, &mut dst)
-                .map_err(|e| format!("failed to initialize sqlite backup: {e}"))?;
-            backup
-                .run_to_completion(100, std::time::Duration::from_millis(5), None)
-                .map_err(|e| format!("sqlite backup failed: {e}"))?;
-        }
-        let now = now_ms();
-        let _ = dst.execute(
-            "UPDATE idempotency_keys
-             SET receipt_json = json_set(json_remove(receipt_json, '$.token', '$.tokenOnce'), '$.tokenRedacted', json('true'))
-             WHERE receipt_json IS NOT NULL AND json_extract(receipt_json, '$.token') IS NOT NULL",
-            [],
-        );
-        let _ = dst.execute(
-            "UPDATE p3_external_mcp_grants SET revoked_at_ms = COALESCE(revoked_at_ms, ?1) WHERE revoked_at_ms IS NULL",
-            params![now],
-        );
-        let _ = dst.execute(
-            "UPDATE grants SET revoked_at = COALESCE(revoked_at, ?1) WHERE revoked_at IS NULL",
-            params![now],
-        );
-        let _ = dst.execute(
-            "UPDATE approvals SET state = 'expired', version = version + 1 WHERE consumed_at IS NULL AND state IN ('open', 'allowed')",
-            [],
-        );
-        dst.execute_batch(
-            "UPDATE approvals SET canonical_args_json=NULL;
-            UPDATE external_mcp_write_ops SET content_text='';
-            DELETE FROM mobile_handovers; DELETE FROM pr_delivery WHERE phase='preview';
-            PRAGMA wal_checkpoint(TRUNCATE); VACUUM; PRAGMA wal_checkpoint(TRUNCATE);",
-        )
-        .map_err(|e| format!("redact backup: {e}"))?;
         Ok(())
     }
 

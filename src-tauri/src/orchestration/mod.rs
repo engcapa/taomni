@@ -12,7 +12,8 @@ mod authority;
 pub mod automation;
 pub mod automation_loop;
 pub mod automation_rt;
-pub mod budget_reconcile;
+pub mod backup_domain;
+mod budget_reconcile;
 pub mod budget_store;
 pub mod cc_actor;
 mod cc_frame;
@@ -56,6 +57,8 @@ pub mod listener_win;
 pub(crate) mod live_reads;
 #[cfg(target_os = "linux")]
 mod local;
+mod local_archive;
+mod local_document;
 pub mod mailbox;
 mod mcp_recovery;
 mod mobile_handover;

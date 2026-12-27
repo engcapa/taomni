@@ -188,6 +188,60 @@ pub(super) fn execute_domain_command(
                 json!({ "written": true, "path": written.to_string_lossy(), "bytes": content.len() }),
             )
         }
+        "plugin.list" => {
+            authorize_domain_action(
+                &grant,
+                &action,
+                &[SensitivityLabel::Internal],
+                "local:desktop",
+                None,
+                host.vault_epoch,
+                now,
+            )?;
+            let live = host.live_plugins.as_ref().ok_or_else(|| {
+                OrchestrationError::new(
+                    ErrorCode::ToolUnavailable,
+                    false,
+                    "orch.error.pluginRegistryUnavailable",
+                )
+            })?;
+            let requested = req.params.get("pluginSlug").and_then(Value::as_str);
+            let records = if let Some(slug) = requested {
+                if slug.is_empty()
+                    || slug.len() > 128
+                    || !slug
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+                {
+                    return Err(OrchestrationError::new(
+                        ErrorCode::InvalidInput,
+                        false,
+                        "orch.error.invalidPluginSlug",
+                    ));
+                }
+                if !is_desktop_human(principal) {
+                    authorize_domain_action(
+                        &grant,
+                        &action,
+                        &[SensitivityLabel::Internal],
+                        &format!("plugin:slug:{slug}"),
+                        None,
+                        host.vault_epoch,
+                        now,
+                    )?;
+                }
+                live.get(slug).into_iter().collect::<Vec<_>>()
+            } else if is_desktop_human(principal) {
+                live.list()
+            } else {
+                return Err(OrchestrationError::new(
+                    ErrorCode::ScopeDenied,
+                    false,
+                    "orch.error.pluginTargetRequired",
+                ));
+            };
+            super::plugin_bridge::project_plugin_inventory(&records)
+        }
         "plugin.invoke" => {
             authorize_domain_action(
                 &grant,
@@ -362,98 +416,16 @@ pub(super) fn execute_domain_command(
                 }
             }
         }
-        "backup.status" => {
-            authorize_domain_action(
-                &grant,
-                "backup.status",
-                &[SensitivityLabel::Internal],
-                "local:desktop",
-                None,
-                host.vault_epoch,
-                now,
-            )?;
-            let dir = host.data_dir.as_ref().ok_or_else(|| {
-                OrchestrationError::new(
-                    ErrorCode::ToolUnavailable,
-                    false,
-                    "orch.error.backupDirUnavailable",
-                )
-            })?;
-            let db_file = dir.join("orchestration.db");
-            let backups_dir = dir.join("backups");
-            let backup_count = std::fs::read_dir(&backups_dir)
-                .map(|it| it.flatten().count())
-                .unwrap_or(0);
-            let db_bytes = std::fs::metadata(&db_file).map(|m| m.len()).unwrap_or(0);
-            Ok(json!({
-                "action": "backup.status",
-                "dbExists": db_file.is_file(),
-                "dbBytes": db_bytes,
-                "backupCount": backup_count
-            }))
-        }
-        "backup.trigger" => {
-            authorize_domain_action(
-                &grant,
-                "backup.trigger",
-                &[SensitivityLabel::Internal],
-                "local:desktop",
-                None,
-                host.vault_epoch,
-                now,
-            )?;
-            let dir = host.data_dir.as_ref().ok_or_else(|| {
-                OrchestrationError::new(
-                    ErrorCode::ToolUnavailable,
-                    false,
-                    "orch.error.backupDirUnavailable",
-                )
-            })?;
-            let canonical_args = json!({
-                "target": "orchestration.db",
-                "humanConfirmed": req.params.get("humanConfirmed").and_then(Value::as_bool).unwrap_or(false)
-            });
-            require_approval_for_action(
-                store,
-                principal,
-                "backup.trigger",
-                "orchestration.db",
-                &canonical_args,
-                false,
-                now,
-                approval_id,
-            )?;
-            let backups_dir = dir.join("backups");
-            std::fs::create_dir_all(&backups_dir).map_err(|_| {
-                OrchestrationError::new(
-                    ErrorCode::RuntimeUnavailable,
-                    false,
-                    "orch.error.backupFailed",
-                )
-            })?;
-            let dest = backups_dir.join(format!("orchestration-{now}.db"));
-            store.backup_to_path(&dest).map_err(|e| {
-                OrchestrationError::new(
-                    ErrorCode::RuntimeUnavailable,
-                    false,
-                    "orch.error.backupFailed",
-                )
-                .with_details(json!({ "reason": e }))
-            })?;
-            let bytes = std::fs::read(&dest).map_err(|_| {
-                OrchestrationError::new(
-                    ErrorCode::RuntimeUnavailable,
-                    false,
-                    "orch.error.backupFailed",
-                )
-            })?;
-            Ok(json!({
-                "action": "backup.trigger",
-                "backupPath": dest.to_string_lossy(),
-                "bytes": bytes.len(),
-                "sha256": hex::encode(Sha256::digest(&bytes))
-            }))
-        }
+        "backup.status" | "backup.trigger" => super::backup_domain::execute_backup_action(
+            store,
+            principal,
+            req,
+            &action,
+            &grant,
+            host,
+            now,
+            approval_id,
+        ),
         "ssh.exec" | "ssh.terminal.send" | "sftp.read" | "sftp.write" => {
             authorize_domain_action(
                 &grant,

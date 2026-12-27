@@ -78,3 +78,19 @@ QA：F-WS-6 新增 ledger/webhook 源文件映射；TC-AGENT-033 在现有 USD �
 本地：Vitest 16/16；`pnpm build` 两端通过，其中 `check:refactor` 保留 69 条 wire commands、921 native commands 和空 UI lint baseline；QA gate audit 通过、TC-AGENT-033/TC-MOBILE-003 native-release 计划完成。Rust 首次测试目标编译因新增游标测试的 `Debug` 约束失败，修补后首次完整执行 160 passed / 1 failed / 11 ignored，旧 SSH 迁移 fixture 暴露 v13 重复列问题。保持原回归，修复迁移逐列幂等校验及损坏旧 envelope 的终态处理；最终 `cargo test --offline --locked --lib orchestration:: -- --test-threads=1` 161 passed / 0 failed / 11 ignored（3m58s 编译、28.87s 测试）。未运行真实 GitHub、外部 Provider、browser/native。
 
 **未完成**：真实 Provider 账单/严格硬限额证据、跨账户真实价表与 resetAt 自动续订规则（本轮明确停止，要求人工续订）、完整触发器管理 UI/CLI 编辑体验、全生产 30s/2min PR 长跑/8/10 阈值同 SHA 托管验证、真实远端认证与未知写对账。预算预留非 Provider 硬上限，未取得可靠硬限额时不可将它标为严格。Webhook 新 envelope 与真实签发/反向代理接入仍需兼容验收。
+
+## R28 · 通用能力与插件（TASK-22a、23）
+
+| 核查项 | 生产调用链与限制 | 验证入口 |
+|---|---|---|
+| 文档与 Viewer | `document.edit`/`notes.write` 实际工作树文本编辑；2 MiB 上限、普通单链接文件、拒绝链路与缺失父目录，Worker 审批必须含原始全文件 SHA-256 或 `ABSENT`。现有文件保留私有独立 undo 快照（Unix profile；Windows 无已验证私有 ACL 时拒绝现有文件替换）。新增实际 Core `viewer.read`：ScopedRoot 打开、lossless codec、仅授权普通文本（128 KiB 输入/256 KiB wire，完整 SHA-256，拒绝隐藏路径/非文本格式和秘密标记）；不读取个人 Notes 数据库或调用登录态前端。 | `local_document` 本地实际文件回归；R5-03 wire 授权/内容/摘要/限量/越界、拒绝伪造和单次审批回归 |
+| ZIP | `archive.list` 真实有界快照、完整摘要、512 条/64 MiB 总量/16 MiB 单条、入口名/链接/设备/重名检查与输出过滤；提取需明确的规范源/目标工作树范围，Worker 精确绑定摘要及审批，一次性发布暂存目录且不替换已存在目的地。拒绝越界、已存在目标和不安全条目，失败不发布半成品。 | `local_archive` 实际 ZIP 单测、R5-03 实际 `domain.execute` 列表/提取/文件、篡改及票据重复使用拒绝 |
+| SQLite 备份 | 实际 `backup.status/trigger`，在 writer 事务内使用提交态只读连接，独占暂存、有限备份步进、scrub 失败整笔失败（包括 secret-only `tokenOnce`、待决审批、授权、移动移交、PR 预览/自动化）、secure_delete/VACUUM/quick_check、摘要与无覆盖发布。请求或审批派生唯一备份 ID；异常后同目标拒绝重复并提示未知结果；Worker 不返回 profile 绝对路径。 | `store::backup` 真实 WAL/备份字节、权限失效、不可覆盖及 scrub 错误回归；原备份迁移测试保留 |
+| 插件 | `plugin.list` 读取实际 Core registry，按 Worker 精确 `plugin:slug:<id>` + action 匹配，最多 128 条，投影仅版本/状态/host 能力，不泄露 host 路径，不宣称 RPC；版本必须稳定 SemVer 且满足命令权限下限，逐 slug 撤权用字面匹配并传播审计错误，去除 registry/writer 锁倒序。共享 manifest schema 不变。 | `plugin_bridge` 版本、有限清单及字面撤权测试，原 R3 live registry 回归 |
+| 模型下载底层 | 真实传输 helper：受信调用者提供 URL、明确代理或直连、非占位摘要及 private 目录；拒绝重定向、校验完整 Range/Content-Range/长度/64 GiB 上限，取消网络等待和分块写，流式校验成功才无覆盖发布，失败保留安全 partial。不注册为模型下载/运行工具；既有 bundled 模型有全零占位 SHA-256，不能作为 Fleet 资格证明。 | `domain_download` 解析/取消单测及原真实环回下载 Range/代理负例 |
+
+QA：F-WS-6 实际后端源文件映射、TC-AGENT-035 说明真实效应须由单元/托管后端链验证；现有预览层断言及全部 case 保留。qa-orchestration 要求实际执行上述回归；没有新 renderer 控件，不需 testid/policy/dependencies 改动。R27 提交后 `dev_contract` 通过。
+
+本地最终检查：`cargo test --offline --locked --lib orchestration:: -- --test-threads=1` **172 passed / 0 failed / 11 ignored**；初次缺 Sha256 显式导入已修正，第二次 171 passed / 1 failed / 11 ignored（原下载夹具受 `umask 0002` 影响不满足新私有目录要求），仅修正夹具权限后全量重跑通过，原代理/续传/校验断言不变。Fleet Vitest 16/16，`pnpm build` 移动和桌面构建以及 `check:refactor`（69 wire、921 native、990 implementation modules、6867 files、空 UI lint 基线）通过；触及 Rust 文件格式与 `git diff --check` 通过。全仓 `cargo fmt -- --check` 仍有此前 55 个未改文件的格式差异。QA gate audit 和 TC-AGENT-033/035 三端 native-release 静态计划（6 entries、0 gaps）通过；本轮无托管执行或签名回执。R27 提交后 dev_contract 通过。
+
+**未完成**：Core Notes 独立受限业务 session、实际 undo 恢复 UI/操作、非文本 Viewer 解析、文件/ZIP 在恶意并发路径替换时完整 OS 隔离与跨平台证明、S3/Azure 独立写 session/签名链接、DAP 和受限隧道、实际 `llm.chat`/可信模型清单/下载 job/proxy/IPC/UI/重启、真实 scoped plugin RPC/安装启停及离线签名。当前文档备份是快照，不宣称恢复按钮已接通。备份只尝试有限步进，完整 scrub/摘要总耗时尚非全程取消保证；待托管三端验证。

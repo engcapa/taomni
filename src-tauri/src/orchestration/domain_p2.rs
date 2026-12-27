@@ -18,7 +18,6 @@
 use super::contract::{ErrorCode, OrchestrationError};
 pub use super::domain_download::{DownloadReceipt, verified_resumable_download};
 use serde_json::{Value, json};
-use sha2::{Digest, Sha256};
 use std::collections::HashSet;
 use std::path::Path;
 #[cfg(test)]
@@ -85,6 +84,26 @@ pub fn execute_p2_infra_action(
     approval_confirmed: bool,
     person_only_verified: bool,
     allowed_bucket_prefix: Option<&str>,
+) -> Result<Value, OrchestrationError> {
+    execute_p2_infra_action_scoped(
+        action,
+        params,
+        approval_confirmed,
+        person_only_verified,
+        allowed_bucket_prefix,
+        None,
+        0,
+    )
+}
+
+pub(super) fn execute_p2_infra_action_scoped(
+    action: &str,
+    params: &Value,
+    approval_confirmed: bool,
+    person_only_verified: bool,
+    allowed_bucket_prefix: Option<&str>,
+    profile: Option<&Path>,
+    vault_epoch: u64,
 ) -> Result<Value, OrchestrationError> {
     check_hard_forbidden_action(action, params)?;
     match action {
@@ -166,79 +185,34 @@ pub fn execute_p2_infra_action(
                         "orch.error.missingField",
                     )
                 })?;
-            let resolved = super::controlled_exec::resolve_contained_path(
+            super::local_document::edit(
+                action,
                 Path::new(root),
                 Path::new(rel),
-                false,
-            )?;
-            let mut undo_backup_path = None;
-            if resolved.is_file() {
-                let mut backup = resolved.as_os_str().to_os_string();
-                backup.push(".taomni-undo");
-                let backup_path = std::path::PathBuf::from(backup);
-                std::fs::copy(&resolved, &backup_path).map_err(|_| {
-                    OrchestrationError::new(
-                        ErrorCode::RuntimeUnavailable,
-                        false,
-                        "orch.error.undoBackupFailed",
-                    )
-                })?;
-                undo_backup_path = Some(backup_path.to_string_lossy().into_owned());
-            }
-            if let Some(parent) = resolved.parent() {
-                std::fs::create_dir_all(parent).map_err(|_| {
-                    OrchestrationError::new(
-                        ErrorCode::RuntimeUnavailable,
-                        false,
-                        "orch.error.writeFailed",
-                    )
-                })?;
-            }
-            let tmp = tempfile::NamedTempFile::new_in(
-                resolved.parent().unwrap_or_else(|| Path::new(root)),
+                content,
+                params.get("expectedSha256").and_then(Value::as_str),
+                profile,
             )
-            .map_err(|_| {
-                OrchestrationError::new(
-                    ErrorCode::RuntimeUnavailable,
-                    false,
-                    "orch.error.writeFailed",
-                )
-            })?;
-            std::fs::write(tmp.path(), content.as_bytes()).map_err(|_| {
-                OrchestrationError::new(
-                    ErrorCode::RuntimeUnavailable,
-                    false,
-                    "orch.error.writeFailed",
-                )
-            })?;
-            tmp.persist(&resolved).map_err(|_| {
-                OrchestrationError::new(
-                    ErrorCode::RuntimeUnavailable,
-                    false,
-                    "orch.error.writeFailed",
-                )
-            })?;
-            let sha256 = hex::encode(Sha256::digest(content.as_bytes()));
-            Ok(json!({
-                "action": action,
-                "path": resolved.to_string_lossy(),
-                "bytesWritten": content.len(),
-                "sha256": sha256,
-                "undoBackupPath": undo_backup_path,
-                "undoAvailable": true
-            }))
         }
         "archive.extract" => {
-            if let Some(entry) = params.get("entryPath").and_then(Value::as_str) {
-                if entry.contains("..") || Path::new(entry).is_absolute() {
-                    return Err(OrchestrationError::new(
-                        ErrorCode::ScopeDenied,
-                        false,
-                        "orch.error.archiveSlipDenied",
-                    ));
-                }
+            if !approval_confirmed {
+                return Err(OrchestrationError::new(
+                    ErrorCode::HumanRequired,
+                    false,
+                    "orch.error.approvalRequired",
+                ));
             }
-            let archive_path = params
+            let selected = params.get("entryPath").and_then(Value::as_str);
+            // Reject an unsafe requested entry even when required file parameters
+            // are absent (the existing hard denial is preserved).
+            if selected.is_some_and(|p| p.contains("..") || Path::new(p).is_absolute()) {
+                return Err(OrchestrationError::new(
+                    ErrorCode::ScopeDenied,
+                    false,
+                    "orch.error.archiveSlipDenied",
+                ));
+            }
+            let raw = params
                 .get("archivePath")
                 .and_then(Value::as_str)
                 .ok_or_else(|| {
@@ -248,7 +222,7 @@ pub fn execute_p2_infra_action(
                         "orch.error.missingArchivePath",
                     )
                 })?;
-            let dest_dir = params
+            let dest = params
                 .get("destDir")
                 .and_then(Value::as_str)
                 .ok_or_else(|| {
@@ -258,96 +232,33 @@ pub fn execute_p2_infra_action(
                         "orch.error.missingDestDir",
                     )
                 })?;
-            let dest = Path::new(dest_dir);
-            std::fs::create_dir_all(dest).map_err(|_| {
-                OrchestrationError::new(
-                    ErrorCode::RuntimeUnavailable,
-                    false,
-                    "orch.error.archiveExtractFailed",
-                )
-            })?;
-            let file = std::fs::File::open(archive_path).map_err(|_| {
-                OrchestrationError::new(ErrorCode::NotFound, false, "orch.error.archiveNotFound")
-            })?;
-            let mut archive = zip::ZipArchive::new(file).map_err(|_| {
-                OrchestrationError::new(ErrorCode::InvalidInput, false, "orch.error.invalidArchive")
-            })?;
-            let mut extracted = Vec::new();
-            let mut total_bytes: u64 = 0;
-            for i in 0..archive.len() {
-                let mut entry = archive.by_index(i).map_err(|_| {
+            // Normalize the explicitly authorized destination parent. The
+            // implementation never creates missing parents or replaces a directory.
+            let dest = Path::new(dest);
+            let parent = dest
+                .parent()
+                .and_then(|p| p.canonicalize().ok())
+                .ok_or_else(|| {
                     OrchestrationError::new(
-                        ErrorCode::InvalidInput,
-                        false,
-                        "orch.error.invalidArchive",
-                    )
-                })?;
-                let raw_name = entry
-                    .name()
-                    .map_err(|_| {
-                        OrchestrationError::new(
-                            ErrorCode::InvalidInput,
-                            false,
-                            "orch.error.invalidArchive",
-                        )
-                    })?
-                    .to_string();
-                if raw_name.contains("..")
-                    || Path::new(&raw_name).is_absolute()
-                    || raw_name.starts_with('/')
-                {
-                    return Err(OrchestrationError::new(
                         ErrorCode::ScopeDenied,
                         false,
-                        "orch.error.archiveSlipDenied",
-                    ));
-                }
-                let out_path = super::controlled_exec::resolve_contained_path(
-                    dest,
-                    Path::new(&raw_name),
+                        "orch.error.pathOutsideWorktree",
+                    )
+                })?;
+            let dest = parent.join(dest.file_name().ok_or_else(|| {
+                OrchestrationError::new(
+                    ErrorCode::ScopeDenied,
                     false,
-                )?;
-                if entry.is_dir() {
-                    std::fs::create_dir_all(&out_path).map_err(|_| {
-                        OrchestrationError::new(
-                            ErrorCode::RuntimeUnavailable,
-                            false,
-                            "orch.error.archiveExtractFailed",
-                        )
-                    })?;
-                } else {
-                    if let Some(p) = out_path.parent() {
-                        std::fs::create_dir_all(p).map_err(|_| {
-                            OrchestrationError::new(
-                                ErrorCode::RuntimeUnavailable,
-                                false,
-                                "orch.error.archiveExtractFailed",
-                            )
-                        })?;
-                    }
-                    let mut out_file = std::fs::File::create(&out_path).map_err(|_| {
-                        OrchestrationError::new(
-                            ErrorCode::RuntimeUnavailable,
-                            false,
-                            "orch.error.archiveExtractFailed",
-                        )
-                    })?;
-                    let copied = std::io::copy(&mut entry, &mut out_file).map_err(|_| {
-                        OrchestrationError::new(
-                            ErrorCode::RuntimeUnavailable,
-                            false,
-                            "orch.error.archiveExtractFailed",
-                        )
-                    })?;
-                    total_bytes += copied;
-                    extracted.push(raw_name);
-                }
-            }
-            Ok(json!({
-                "extractedFiles": extracted,
-                "totalBytes": total_bytes,
-                "destDir": dest.to_string_lossy()
-            }))
+                    "orch.error.pathOutsideWorktree",
+                )
+            })?);
+            super::local_archive::extract(
+                Path::new(raw),
+                &dest,
+                selected,
+                params["expectedArchiveSha256"].as_str(),
+                vault_epoch,
+            )
         }
         "dap.evaluate" => {
             if !approval_confirmed {
