@@ -24,7 +24,7 @@ export interface OrchestrationResponse<T = Record<string, unknown>> {
 }
 
 export interface OrchestrationRun {
-  mobileHandover?: { id: string; targetDir: string; state: string; expires: number } | null;
+  mobileHandover?: { id: string; targetDir: string; state: string; expires: number; direction?: "desktop" | "mobile"; deviceId?: string } | null;
   id: string;
   projectId: string;
   baseRef: string;
@@ -304,7 +304,13 @@ export interface MobileStatusSummary {
 }
 
 export async function mobileListStatus(): Promise<MobileStatusSummary> {
-  return invoke<MobileStatusSummary>("mobile_status");
+  const value = await invoke<Omit<MobileStatusSummary, "devices"> & {
+    devices: (MobilePairedDevice & { device_id?: string })[];
+  }>("mobile_status");
+  const devices = Array.isArray(value.devices) ? value.devices.map((device) => ({
+    ...device, id: device.device_id ?? device.id,
+  })).filter((device) => Boolean(device.id)) : [];
+  return { ...value, devices };
 }
 
 export async function mobileSetDeviceCapabilities(

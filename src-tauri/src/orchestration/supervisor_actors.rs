@@ -23,6 +23,15 @@ pub(crate) enum WorkerActor {
 }
 
 impl WorkerActor {
+    pub(super) fn same_actor(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Claude(a), Self::Claude(b)) => Arc::ptr_eq(a, b),
+            (Self::Codex(a), Self::Codex(b)) => Arc::ptr_eq(a, b),
+            (Self::Acp(a), Self::Acp(b)) => Arc::ptr_eq(a, b),
+            _ => false,
+        }
+    }
+
     pub(crate) fn pending_permissions(&self) -> Vec<PendingPermission> {
         match self {
             Self::Claude(a) => a.pending_permissions(),
@@ -43,14 +52,7 @@ impl WorkerActor {
         match self {
             Self::Claude(a) => a.submit_prompt(text).await.map(|_| ()),
             Self::Codex(a) => a.start_turn(text).await.map(|_| ()),
-            Self::Acp(a) => {
-                let a_bg = a.clone();
-                let owned = text.to_string();
-                tokio::spawn(async move {
-                    a_bg.supervised_prompt(&owned).await;
-                });
-                Ok(())
-            }
+            Self::Acp(a) => a.submit_supervised_prompt(text).await,
         }
     }
 
@@ -63,11 +65,11 @@ impl WorkerActor {
             Self::Claude(a) => a.answer_permission(key, decision).await,
             Self::Codex(a) => a.answer_permission(key, decision).await,
             Self::Acp(a) => {
-                let opt = match decision {
-                    PermissionDecision::AllowOnce { .. } => "allow_once",
-                    PermissionDecision::DenyOnce { .. } => "reject_once",
-                };
-                a.answer_permission(key, opt, false).await
+                a.answer_once(
+                    key,
+                    matches!(decision, PermissionDecision::AllowOnce { .. }),
+                )
+                .await
             }
         }
     }
@@ -145,6 +147,13 @@ pub(crate) fn resolve_provider_model(
         ));
     }
     let lower = trimmed.to_ascii_lowercase();
+    if lower.starts_with("acp-v2") || lower.starts_with("acp v2") {
+        return Err(OrchestrationError::new(
+            ErrorCode::ToolUnavailable,
+            false,
+            "orch.error.unsupportedAgent",
+        ));
+    }
     let norm_model = explicit_model
         .map(str::trim)
         .filter(|s| !s.is_empty())
@@ -353,6 +362,8 @@ pub(crate) async fn spawn_and_submit_actor(
             extra_env.push(("TAOMNI_PROVIDER_RESUME".into(), "1".into()));
         }
     }
+    use super::provider_guard::FreshHome;
+    let fresh = FreshHome::from_env(&extra_env);
     match resolved.adapter {
         ResolvedAdapter::Codex => {
             let bin = codex_binary.unwrap_or("codex").to_string();
@@ -361,7 +372,7 @@ pub(crate) async fn spawn_and_submit_actor(
                 bin,
                 cwd,
                 claim.epoch as u64,
-                claim.attempt_seq as u64,
+                claim.epoch as u64,
                 resume_session_id.clone(),
                 resolved.model.clone(),
                 read_only,
@@ -381,11 +392,11 @@ pub(crate) async fn spawn_and_submit_actor(
                 )
                 .await;
             if let Err(e) = verify_session(opened, resume_session_id.as_deref()) {
-                let _ = a.stop().await;
+                FreshHome::after_failed_start(fresh.as_ref(), a.stop().await);
                 return Err(e);
             }
             if let Err(e) = a.start_turn(prompt).await {
-                let _ = a.stop().await;
+                FreshHome::after_failed_start(fresh.as_ref(), a.stop().await);
                 return Err(e);
             }
             Ok((WorkerActor::Codex(a), rx, resolved))
@@ -409,7 +420,7 @@ pub(crate) async fn spawn_and_submit_actor(
                     worktree_cwd: cwd,
                     requested_version: AcpProtocolVersion::V1,
                     attempt_epoch: claim.epoch as u64,
-                    context_generation: claim.attempt_seq as u64,
+                    context_generation: claim.epoch as u64,
                     proxy_url: config.proxy_url.clone(),
                     extra_env: acp_env,
                 })
@@ -420,14 +431,13 @@ pub(crate) async fn spawn_and_submit_actor(
                 .ensure_session(resume_session_id.as_deref(), &cwd_str)
                 .await;
             if let Err(e) = verify_session(opened, resume_session_id.as_deref()) {
-                let _ = a.stop().await;
+                FreshHome::after_failed_start(fresh.as_ref(), a.stop().await);
                 return Err(e);
             }
-            let a_bg = a.clone();
-            let prompt_bg = prompt.to_string();
-            tokio::spawn(async move {
-                a_bg.supervised_prompt(&prompt_bg).await;
-            });
+            if let Err(err) = a.submit_supervised_prompt(prompt).await {
+                FreshHome::after_failed_start(fresh.as_ref(), a.stop().await);
+                return Err(err);
+            }
             Ok((WorkerActor::Acp(a), rx, resolved))
         }
         ResolvedAdapter::ClaudeCode => {
@@ -435,7 +445,7 @@ pub(crate) async fn spawn_and_submit_actor(
                 config.claude_binary.clone(),
                 cwd,
                 claim.epoch as u64,
-                claim.attempt_seq as u64,
+                claim.epoch as u64,
                 resume_session_id,
                 resolved.model.as_deref(),
                 read_only,
@@ -457,7 +467,7 @@ pub(crate) async fn spawn_and_submit_actor(
                 })
                 .await;
                 if !matches!(verified, Ok(Ok(super::adapters::ResumeOutcome::Resumed))) {
-                    let _ = a.stop().await;
+                    FreshHome::after_failed_start(fresh.as_ref(), a.stop().await);
                     return Err(OrchestrationError::new(
                         ErrorCode::Conflict,
                         false,
@@ -466,7 +476,7 @@ pub(crate) async fn spawn_and_submit_actor(
                 }
             }
             if let Err(e) = a.submit_prompt(prompt).await {
-                let _ = a.stop().await;
+                FreshHome::after_failed_start(fresh.as_ref(), a.stop().await);
                 return Err(e);
             }
             Ok((WorkerActor::Claude(a), rx, resolved))
@@ -502,11 +512,13 @@ pub(crate) fn write_private_lease_file(
     }
     #[cfg(unix)]
     {
-        use super::provider_private::{ensure_private_directory, unavailable, write_private_file};
+        use super::provider_private::{
+            ensure_lease_root, ensure_private_directory, unavailable, write_private_file,
+        };
         std::fs::create_dir_all(base_dir).map_err(|_| unavailable())?;
         let base = base_dir.canonicalize().map_err(|_| unavailable())?;
         let leases = base.join(".leases");
-        ensure_private_directory(&leases)?;
+        ensure_lease_root(&leases)?;
         let dir = leases.join(dispatch_id);
         ensure_private_directory(&dir)?;
         let path = dir.join(format!("{dispatch_id}.lease"));

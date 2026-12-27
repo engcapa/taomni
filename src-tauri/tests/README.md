@@ -49,6 +49,32 @@ drive the real client handshake through them. No configuration needed.
 - `terminal::network::tests::socks5_handshake_with_username_password_auth`
 - `database::forward::tests::loopback_forward_bridges_through_socks5_to_target`
 
+## Agent orchestration (hosted execution boundary)
+
+Follow the repository's `AGENTS.md`: in the normal Fleet development workspace
+use the serial library checks
+(`cargo test --locked --lib orchestration -- --test-threads=1`) and compile the
+unified integration target with `cargo test --locked --test integration --no-run`.
+Run real cross-process, OS containment,
+native and installed-app tests in the hosted environment, not in the ordinary
+local suite. The library tests include disposable SQLite audit failure injection
+and protocol fixtures; neither constitutes a real provider or service receipt.
+
+The manual `qa-orchestration.yml` workflow verifies Linux namespace enforcement,
+builds the matching CLI, and executes the orchestration integration scenarios
+with disposable profiles and `TAOMNI_QA_CLI`. It selects each of the five
+CLI/UDS-dependent ignored library scenarios by its exact name and requires an
+individual successful test receipt. The scenarios exercise actual CLI/IPC with
+disposable protocol fixtures; they do not prove real provider compatibility.
+The ignored real Codex handshake
+requires a trusted, provisioned standalone native executable at
+`TAOMNI_QA_CODEX_BINARY`, enforced bubblewrap, and the private empty HOME. It
+must not discover the operator's CLI or use personal authentication. Absence
+of the prerequisite is BLOCKED, not a successful handshake. Real providers,
+SSH, mobile devices and other external integrations require separate authorized
+hosted acceptance. Details: [Agent delivery](../../docs-feature/taomni-agent-platform/delivery.md)
+and [hosted QA](../../qa-ui-auto-tests/ci/README.md).
+
 ## SocksCap xray-core tests
 
 `integration/sockscap_xray_core.rs` has two tiers. The config-generation and

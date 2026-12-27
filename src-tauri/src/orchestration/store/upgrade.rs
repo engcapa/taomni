@@ -79,3 +79,85 @@ pub(super) fn migrate_v10(conn: &Connection) -> Result<(), String> {
     .map_err(|e| e.to_string())?;
     tx.commit().map_err(|e| e.to_string())
 }
+
+pub(super) fn migrate_v11(conn: &Connection) -> Result<(), String> {
+    let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+    tx.execute_batch(
+        "ALTER TABLE mobile_handovers ADD COLUMN direction TEXT NOT NULL DEFAULT 'desktop'
+           CHECK(direction IN ('desktop','mobile'));
+         CREATE INDEX mobile_handovers_device ON mobile_handovers(device,state,generation);
+         PRAGMA user_version=11;",
+    )
+    .map_err(|e| format!("schema v11: {e}"))?;
+    tx.commit().map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+#[test]
+fn v11_preserves_existing_phone_to_desktop_receipts() {
+    let conn = Connection::open_in_memory().unwrap();
+    conn.execute_batch(
+        "CREATE TABLE mobile_handovers(id TEXT,device TEXT,state TEXT,generation TEXT);
+        INSERT INTO mobile_handovers VALUES('h','p','pending','g'); PRAGMA user_version=10;",
+    )
+    .unwrap();
+    migrate_v11(&conn).unwrap();
+    let direction: String = conn
+        .query_row(
+            "SELECT direction FROM mobile_handovers WHERE id='h'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(direction, "desktop");
+    assert!(
+        conn.execute("UPDATE mobile_handovers SET direction='invalid'", [])
+            .is_err()
+    );
+    assert_eq!(
+        conn.query_row("PRAGMA user_version", [], |r| r.get::<_, i32>(0))
+            .unwrap(),
+        11
+    );
+}
+
+pub(super) fn migrate_v12(conn: &Connection) -> Result<(), String> {
+    let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+    // Pre-upgrade pending offers cannot prove continuity of device authority.
+    tx.execute_batch(
+        "ALTER TABLE mobile_handovers ADD COLUMN device_epoch INTEGER NOT NULL DEFAULT 0;
+         UPDATE mobile_handovers SET state='revoked' WHERE state='pending';
+         PRAGMA user_version=12;",
+    )
+    .map_err(|e| format!("schema v12: {e}"))?;
+    tx.commit().map_err(|e| e.to_string())
+}
+
+#[test]
+fn v12_only_revokes_legacy_pending_handovers() {
+    let db = Connection::open_in_memory().unwrap();
+    db.execute_batch("CREATE TABLE mobile_handovers(id TEXT,state TEXT);
+        INSERT INTO mobile_handovers VALUES('offer','pending'),('done','accepted'),('declined','rejected');
+        PRAGMA user_version=11;").unwrap();
+    migrate_v12(&db).unwrap();
+    let states: Vec<(String, i64)> = db
+        .prepare("SELECT state,device_epoch FROM mobile_handovers ORDER BY rowid")
+        .unwrap()
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap();
+    assert_eq!(
+        states,
+        vec![
+            ("revoked".into(), 0),
+            ("accepted".into(), 0),
+            ("rejected".into(), 0)
+        ]
+    );
+    assert_eq!(
+        db.query_row("PRAGMA user_version", [], |r| r.get::<_, i32>(0))
+            .unwrap(),
+        12
+    );
+}

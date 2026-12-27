@@ -10,17 +10,19 @@ pub(super) fn handle_codex_notification(
 ) {
     {
         let st = shared.lock().unwrap_or_else(|e| e.into_inner());
-        if params["threadId"]
-            .as_str()
-            .is_some_and(|id| Some(id) != st.thread_id.as_deref())
-            || params
+        if matches!(method, "turn/completed" | "thread/tokenUsage/updated") {
+            let thread = params.get("threadId").and_then(Value::as_str);
+            let turn = params
                 .pointer("/turn/id")
                 .or_else(|| params.get("turnId"))
-                .and_then(Value::as_str)
-                .is_some_and(|id| Some(id) != st.active_turn_id.as_deref())
-            || (method == "turn/completed" && st.active_turn_id.is_none())
-        {
-            return;
+                .and_then(Value::as_str);
+            if st.thread_id.is_none()
+                || st.active_turn_id.is_none()
+                || thread != st.thread_id.as_deref()
+                || turn != st.active_turn_id.as_deref()
+            {
+                return;
+            }
         }
     }
     match method {
@@ -31,20 +33,20 @@ pub(super) fn handle_codex_notification(
                 .and_then(Value::as_str)
                 .unwrap_or("error:missing_status")
                 .to_string();
-            {
-                let mut st = shared.lock().unwrap_or_else(|e| e.into_inner());
-                st.active_turn_id = None;
-                st.pending_permissions.clear();
-            }
-            emit_codex(
-                shared,
-                events_tx,
-                epoch,
-                gen_id,
-                AdapterEvent::ForegroundEnded {
+            // Clear the active turn atomically with emitting its end.
+            let mut st = shared.lock().unwrap_or_else(|e| e.into_inner());
+            let env = AdapterEventEnvelope {
+                attempt_epoch: epoch,
+                context_generation: gen_id,
+                session_ref: st.thread_id.clone().unwrap_or_default(),
+                turn_ref: st.active_turn_id.take(),
+                source_seq: st.next_seq(),
+                event: AdapterEvent::ForegroundEnded {
                     stop_reason: status,
                 },
-            );
+            };
+            st.pending_permissions.clear();
+            let _ = events_tx.send(env);
         }
         "thread/tokenUsage/updated" => {
             if let Some(u) = params

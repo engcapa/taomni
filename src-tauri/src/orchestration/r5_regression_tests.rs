@@ -32,6 +32,9 @@ fn multiple_legacy_ssh_receipts_survive_upgrade_and_fence_starts() {
         ALTER TABLE p3_ssh_environments DROP COLUMN credential_vault_ref;
         ALTER TABLE p3_ssh_environments DROP COLUMN remote_executor_path;
         ALTER TABLE p3_ssh_environments DROP COLUMN remote_executor_contract;
+        DROP INDEX mobile_handovers_device;
+        ALTER TABLE mobile_handovers DROP COLUMN device_epoch;
+        ALTER TABLE mobile_handovers DROP COLUMN direction;
         PRAGMA user_version=6;
         INSERT INTO p3_ssh_environments VALUES('env','example',22,'worker','key','/repo',0,NULL,1,1);").unwrap();
     let insert =

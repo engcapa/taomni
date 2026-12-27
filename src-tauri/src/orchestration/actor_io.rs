@@ -8,7 +8,7 @@ use std::path::Path;
 use std::process::Stdio;
 use std::sync::{Arc, Mutex as StdMutex};
 use tokio::io::{AsyncBufRead, AsyncBufReadExt, BufReader};
-use tokio::process::{ChildStderr, Command};
+use tokio::process::ChildStderr;
 
 pub const MAX_STDERR_BYTES: usize = 16 * 1024;
 pub const MAX_STDOUT_LINE_BYTES: usize = 4 * 1024 * 1024;
@@ -55,13 +55,27 @@ pub enum LineRead {
     Eof,
 }
 
+/// Low-level command builder. Successful return transfers ownership of the
+/// prepared resources to the caller. Fleet actors retain the rollback guard
+/// through OS spawn with prepare_windowless_command instead.
 pub fn configure_windowless_command(
     binary: &str,
     args: &[String],
     worktree_cwd: &Path,
     proxy_url: Option<&str>,
     extra_env: &[(String, String)],
-) -> Result<Command, OrchestrationError> {
+) -> Result<tokio::process::Command, OrchestrationError> {
+    prepare_windowless_command(binary, args, worktree_cwd, proxy_url, extra_env)
+        .map(super::provider_guard::PreparedCommand::into_command)
+}
+
+pub(super) fn prepare_windowless_command(
+    binary: &str,
+    args: &[String],
+    worktree_cwd: &Path,
+    proxy_url: Option<&str>,
+    extra_env: &[(String, String)],
+) -> Result<super::provider_guard::PreparedCommand, OrchestrationError> {
     if !worktree_cwd.is_dir() {
         return Err(OrchestrationError::new(
             ErrorCode::InvalidInput,
@@ -76,7 +90,7 @@ pub fn configure_windowless_command(
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
 
-    #[cfg(unix)]
+    #[cfg(target_os = "linux")]
     {
         cmd.process_group(0);
     }
@@ -87,6 +101,13 @@ pub fn configure_windowless_command(
     }
 
     if let Some(proxy) = proxy_url.map(str::trim).filter(|s| !s.is_empty()) {
+        let parsed = url::Url::parse(proxy).map_err(|_| super::provider_private::unavailable())?;
+        if !matches!(parsed.scheme(), "http" | "https" | "socks5" | "socks5h")
+            || !parsed.username().is_empty()
+            || parsed.password().is_some()
+        {
+            return Err(super::provider_private::unavailable());
+        }
         cmd.env("HTTP_PROXY", proxy)
             .env("HTTPS_PROXY", proxy)
             .env("ALL_PROXY", proxy)

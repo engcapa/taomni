@@ -14,7 +14,7 @@ export interface MobileOrchSnapshot {
   snapshot: {
     generation: string;
     watermarkSeq: string;
-    runs: { mobileHandover?: { state: string; targetDir: string }; id: string; projectId: string; objective: string; state: string }[];
+    runs: { mobileHandover?: { id?: string; state: string; targetDir: string; direction?: "desktop" | "mobile" } | null; id: string; projectId: string; objective: string; state: string }[];
     tasks: { id: string; runId: string; title: string; state: string; branch: string }[];
     approvals: {
       id: string;
@@ -178,6 +178,30 @@ function DevicePanel({ instance, online }: Props) {
     }
   };
 
+  const decideHandover = async (run: MobileOrchSnapshot["snapshot"]["runs"][number], accepted: boolean) => {
+    const offer = run.mobileHandover;
+    if (!online || !synced || sending || !caps.operate || !data || !offer?.id || offer.direction !== "mobile" || offer.state !== "pending") return;
+    setSending(true);
+    setError("");
+    try {
+      const receipt = await request<{ id: string; runId: string; state: string; direction: string }>(
+        instance, "/orchestration/workspace", {
+          action: accepted ? "handover_accept" : "handover_reject", handoverId: offer.id,
+          runId: run.id, targetDir: offer.targetDir, expectedGeneration: data.snapshot.generation,
+        },
+      );
+      if (receipt.id !== offer.id || receipt.runId !== run.id || receipt.direction !== "mobile"
+        || receipt.state !== (accepted ? "accepted" : "rejected")) throw new Error("交接回执与原请求不符");
+      if (accepted) setStatusMsg("已接收手机接续请求，可在此继续监督。");
+      else setStatusMsg("已拒绝手机接续请求。");
+      load();
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setSending(false);
+    }
+  };
+
   return (
     <section className="card" data-testid="mobile-orchestration-panel">
       <div className="section-heading">
@@ -294,10 +318,18 @@ function DevicePanel({ instance, online }: Props) {
           </span>
           {caps.operate && run.mobileHandover && (
             <span role="status" data-testid="mobile-orch-handover-status">
-              {({ pending: "等待桌面确认", accepted: "桌面已接收", rejected: "桌面已拒绝", expired: "交接已过期" } as Record<string, string>)[run.mobileHandover.state]}
+              {(run.mobileHandover.direction === "mobile"
+                ? ({ pending: "桌面请求手机接续", accepted: "手机已接收", rejected: "手机已拒绝", expired: "交接已过期", revoked: "设备授权已撤销" } as Record<string, string>)
+                : ({ pending: "等待桌面确认", accepted: "桌面已接收", rejected: "桌面已拒绝", expired: "交接已过期", revoked: "设备授权已撤销" } as Record<string, string>))[run.mobileHandover.state] ?? "未知交接状态"}
               {" · "}{run.mobileHandover.targetDir}
             </span>
           )}
+          {caps.operate && run.mobileHandover?.direction === "mobile" && run.mobileHandover.state === "pending" && <>
+            <button type="button" className="primary" data-testid="mobile-orch-handover-accept"
+              disabled={!online || !synced || sending} onClick={() => void decideHandover(run, true)}>接收手机接续</button>
+            <button type="button" data-testid="mobile-orch-handover-reject"
+              disabled={!online || !synced || sending} onClick={() => void decideHandover(run, false)}>拒绝手机接续</button>
+          </>}
           {caps.operate && (
             <button
               type="button"

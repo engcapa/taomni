@@ -63,6 +63,7 @@ export function FleetTaskDetail({
   onResolveAnnotation,
 }: FleetTaskDetailProps) {
   const t = useT();
+  const [redisTarget, setRedisTarget] = useState<string | null>(null);
   const [editTask, setEditTask] = useState<string | null>(null);
   const [changesOnly, setChangesOnly] = useState(false);
   const [busyAction, setBusyAction] = useState<string | null>(null);
@@ -78,6 +79,8 @@ export function FleetTaskDetail({
   const canAnswer = question?.status === "open" && !questionExpired &&
     (!question.allowedResponders.length || question.allowedResponders.includes("human"));
   const label = useOrchestrationStore((s) => s.windowLabel);
+  const redisPlan = label === "main" && task?.requestedScope?.includes("redis.info_readonly")
+    ? JSON.stringify([generation, task.runId, task.id, task.revision]) : null;
   const draftKey = JSON.stringify([task?.id, task?.activeDispatchId, task?.review?.id]);
   const answerKey = JSON.stringify([task?.id, question?.dispatchId, question?.id, question?.revision]);
   const draft = useOrchestrationStore((s) => s.drafts[draftKey]);
@@ -250,6 +253,12 @@ export function FleetTaskDetail({
               <option value="edit">{t("orchestration.scopeEdit")}</option>
             </select>
           </label>}
+          {redisPlan && <label className="flex min-h-6 items-center gap-2">
+            <input className="taomni-checkbox" type="checkbox" data-testid="fleet-approve-redis-version"
+              checked={redisTarget === redisPlan} disabled={Boolean(busyAction)}
+              onChange={(event) => setRedisTarget(event.target.checked ? redisPlan : null)} />
+            {t("orchestration.approveRedisVersion")}
+          </label>}
           <div className="flex items-center gap-2">
             {run.leadAgent !== "Taomni Built-in" && (
               <Button
@@ -259,9 +268,10 @@ export function FleetTaskDetail({
                 disabled={!connected || Boolean(busyAction)}
                 onClick={() => {
                   setBusyAction("plan-approve");
-                  void approvePlan(run.id, "approve", run.projectId, run.baseRef,
-                    editTask === task.id && task.requestedScope?.includes("worktree:write")
-                      ? ["worktree:read", "worktree:write"] : ["worktree:read"]).finally(() => setBusyAction(null));
+                  const scope = ["worktree:read"];
+                  if (editTask === task.id && task.requestedScope?.includes("worktree:write")) scope.push("worktree:write");
+                  if (redisPlan && redisTarget === redisPlan) scope.push("redis.info_readonly");
+                  void approvePlan(run.id, "approve", run.projectId, run.baseRef, scope).finally(() => setBusyAction(null));
                 }}
               >
                 {t("orchestration.planApproveRun")}

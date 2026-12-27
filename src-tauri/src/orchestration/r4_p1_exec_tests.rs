@@ -136,7 +136,7 @@ for raw in sys.stdin:
             ok = ("TAIL_REQ_9981" in text) and ("IMPLEMENTED=TAIL_REQ_9981" in app_content)
             status = "completed" if ok else "failed"
             print(json.dumps({{"jsonrpc": "2.0", "id": rid, "result": {{"turn": {{"id": "turn-v1"}}}}}}), flush=True)
-            print(json.dumps({{"jsonrpc": "2.0", "method": "turn/completed", "params": {{"turn": {{"id": "turn-v1", "status": status}}}}}}), flush=True)
+            print(json.dumps({{"jsonrpc": "2.0", "method": "turn/completed", "params": {{"threadId":"thr-v","turn": {{"id": "turn-v1", "status": status}}}}}}), flush=True)
             break
         continue
     # Claude protocol (analyze / implement / review_revision)
@@ -531,7 +531,7 @@ for raw in sys.stdin:
         print(json.dumps({{"jsonrpc": "2.0", "id": rid, "result": {{"thread": {{"id": "thr-ro"}}}}}}), flush=True)
     elif m == "turn/start":
         print(json.dumps({{"jsonrpc": "2.0", "id": rid, "result": {{"turn": {{"id": "turn-ro-1"}}}}}}), flush=True)
-        print(json.dumps({{"jsonrpc": "2.0", "method": "turn/completed", "params": {{"turn": {{"id": "turn-ro-1", "status": "failed"}}}}}}), flush=True)
+        print(json.dumps({{"jsonrpc": "2.0", "method": "turn/completed", "params": {{"threadId":"thr-ro","turn": {{"id": "turn-ro-1", "status": "failed"}}}}}}), flush=True)
         break
 "#,
             log = sandbox_log.to_string_lossy().into_owned()

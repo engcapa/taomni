@@ -233,7 +233,7 @@ impl OrchestrationStore {
             .conn
             .prepare(
                 "SELECT id, project_id, base_ref, objective, lead_agent, policy_version, state, created_at,
-                 (SELECT json_object('id',h.id,'targetDir',h.target,'expires',h.expires,
+                 (SELECT json_object('id',h.id,'targetDir',h.target,'expires',h.expires,'direction',h.direction,'deviceId',h.device,
                    'state',CASE WHEN h.state='pending' AND h.expires<=?2 THEN 'expired' ELSE h.state END)
                   FROM mobile_handovers h WHERE h.generation=?1 AND h.run_id=runs.id
                   ORDER BY created DESC,rowid DESC LIMIT 1)

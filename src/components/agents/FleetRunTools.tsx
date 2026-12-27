@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useT } from "../../lib/i18n";
-import { orchestrationRequest, type OrchestrationRun, type OrchestrationTask } from "../../lib/orchestration/ipc";
+import { mobileListStatus, orchestrationRequest, type MobilePairedDevice, type OrchestrationRun, type OrchestrationTask } from "../../lib/orchestration/ipc";
 import { useOrchestrationStore } from "../../stores/orchestrationStore";
 import { Button } from "../ui/Button";
 import { Modal } from "../ui/Modal";
@@ -11,6 +11,7 @@ type Delivery = { id: string; preview: { title: string; step: string; head: stri
 type Budget = { blockReason?: string; limitNano: string; settledNano: string; reservedNano: string; unknownNano: string };
 type Preview = { headOid: string; branch: string; changedFiles: string[]; steps: { step: string }[] };
 type Checkpoint = { treeOid: string; skippedFiles: string[] };
+type GrantStatus = { key: string; state: "checking" | "pending" | "empty" | "unknown" };
 
 export function nanoUsd(input: string) {
   if (!/^\d{1,9}(\.\d{1,9})?$/.test(input)) return "";
@@ -27,11 +28,17 @@ function usd(nano: string) {
 const field = "w-full rounded border border-[var(--taomni-card-border)] bg-[var(--taomni-bg)] p-2 text-[var(--taomni-text)]";
 export function FleetRunTools({ run, task, onClose }: Props) {
   const t = useT();
-  const { generation, connected, tasks, refresh } = useOrchestrationStore();
+  const { generation, connected, tasks, windowLabel, refresh } = useOrchestrationStore();
   const [amount, setAmount] = useState("");
   const [turn, setTurn] = useState("");
   const [turnMode, setTurnMode] = useState("strict");
   const [session, setSession] = useState("");
+  const [grant, setGrant] = useState<GrantStatus>();
+  const [grantRefresh, setGrantRefresh] = useState(0);
+  const grantLookup = useRef(0);
+  const [devices, setDevices] = useState<MobilePairedDevice[]>([]);
+  const [offerDevice, setOfferDevice] = useState("");
+  const [deviceLoadFailed, setDeviceLoadFailed] = useState(false);
   const [delivery, setDelivery] = useState<Delivery>();
   const [deliveryTitle, setDeliveryTitle] = useState("");
   const title = deliveryTitle.trim();
@@ -56,6 +63,45 @@ export function FleetRunTools({ run, task, onClose }: Props) {
   const limitNano = nanoUsd(amount);
   const turnNano = nanoUsd(turn);
   const modelIds = models.split("\n").map((s) => s.trim()).filter(Boolean);
+  const validModels = (modelIds.length === 2 || modelIds.length === 3)
+    && new Set(modelIds.map((id) => id.toLowerCase())).size === modelIds.length;
+  const grantTarget = { targetSessionId: session.trim(), grantDispatchId: task.activeDispatchId,
+    grantRunId: runId, humanConfirmed: true };
+  const grantKey = JSON.stringify([generation, runId, task.activeDispatchId, session.trim()]);
+  const canGrant = task.requestedScope?.includes("redis.info_readonly");
+  useEffect(() => {
+    let active = true;
+    if (windowLabel === "main" && connected) {
+      void mobileListStatus().then((status) => {
+        if (!active) return;
+        setDevices(status.devices.filter((device) => device.capabilities?.observe && device.capabilities.operate));
+        setDeviceLoadFailed(false);
+      }).catch(() => { if (active) setDeviceLoadFailed(true); });
+    }
+    return () => { active = false; };
+  }, [generation, windowLabel, connected]);
+  useEffect(() => {
+    const lookup = ++grantLookup.current;
+    if (windowLabel !== "main" || !connected || !task.activeDispatchId || task.dispatchState !== "active" || !session.trim()) {
+      setGrant(undefined);
+      return;
+    }
+    setGrant({ key: grantKey, state: "checking" });
+    const applyStatus = (state: GrantStatus["state"]) => {
+      if (grantLookup.current === lookup && mounted.current) setGrant({ key: grantKey, state });
+    };
+    void orchestrationRequest<{ pending: boolean; expiresAtMs?: number }>("domain.execute", {
+      action: "session.grant.status", targetSessionId: session.trim(), grantDispatchId: task.activeDispatchId,
+      grantRunId: runId, humanConfirmed: true,
+    }).then((response) => {
+      applyStatus(response.ok && typeof response.result?.pending === "boolean"
+        ? response.result.pending ? "pending" : "empty" : "unknown");
+    }).catch(() => applyStatus("unknown"));
+    return () => { if (grantLookup.current === lookup) grantLookup.current += 1; };
+  }, [windowLabel, connected, generation, runId, task.activeDispatchId, task.dispatchState, session, grantKey, grantRefresh]);
+  const grantState = grant?.key === grantKey ? grant.state : undefined;
+  const grantPending = grantState === "pending";
+  const grantStatusUnknown = grantState === "unknown";
   const prKey = repoId + "#" + number;
   const trigger = "cron-" + runId;
   const group = tasks.filter((row) => row.runId === runId);
@@ -78,12 +124,12 @@ export function FleetRunTools({ run, task, onClose }: Props) {
         return;
       }
       setMessage(format(response.result));
-      if (command.startsWith("race.")) await refresh();
+      if (command.startsWith("race.") || command === "handover.decide") await refresh();
     } catch {
-      setError(t("orchestration.readFailure"));
+      if (mounted.current) setError(t("orchestration.readFailure"));
     } finally {
       pending.current = false;
-      setBusy(false);
+      if (mounted.current) setBusy(false);
     }
   };
   const receipt = (id: string) => t("orchestration.receipt", { id });
@@ -131,16 +177,49 @@ export function FleetRunTools({ run, task, onClose }: Props) {
             (r) => t("orchestration.balance", { limit: usd(r.limitNano), spent: usd(r.settledNano),
               reserved: usd(r.reservedNano), unknown: usd(r.unknownNano) }) + (r.blockReason ? " · " + t(r.blockReason === "orch.error.strictBudgetUnbounded" ? "orchestration.unbounded" : "orchestration.overLimit") : ""))}>{t("orchestration.checkLimit")}</Button>
         </div>
-        {task.activeDispatchId && task.dispatchState === "active" && <div>
+        {windowLabel === "main" && task.activeDispatchId && task.dispatchState === "active" && <div>
           <label>{t("orchestration.sessionId")}
-            <input className={field} value={session} onChange={(e) => setSession(e.target.value)} />
+            <input className={field} data-testid="fleet-grant-session" value={session} onChange={(e) => setSession(e.target.value)} />
           </label>
-          <Button disabled={!session.trim()} data-testid="fleet-grant-version"
-            onClick={() => void submit<{ version: string }>("domain.execute", { action: "redis.info_readonly",
-              targetSessionId: session.trim(), engine: "redis", grantDispatchId: task.activeDispatchId,
-              grantRunId: runId, humanConfirmed: true }, (r) => receipt(r.version))}>
-            {t("orchestration.grantVersion")}
+          {!canGrant && !grantPending && <p>{t("orchestration.grantScopeRequired")}</p>}
+          {grantStatusUnknown && <p role="status" data-testid="fleet-grant-status">{t("orchestration.grantStatusUnknown")}</p>}
+          <Button disabled={!session.trim() || grantState === undefined || grantState === "checking" || (grantState === "empty" && !canGrant)} data-testid="fleet-grant-version"
+            onClick={() => {
+              if (grantStatusUnknown) {
+                setGrant({ key: grantKey, state: "checking" });
+                setGrantRefresh((revision) => revision + 1);
+                return;
+              }
+              grantLookup.current += 1;
+              setGrant({ key: grantKey, state: "checking" });
+              const verify = () => { if (mounted.current) setGrantRefresh((revision) => revision + 1); };
+              if (grantPending) {
+                void submit<{ revoked: boolean }>("domain.execute", { ...grantTarget, action: "session.grant.revoke" },
+                  () => t("orchestration.grantRevoked")).finally(verify);
+              } else {
+                void submit<{ version: string }>("domain.execute", { ...grantTarget, action: "redis.info_readonly",
+                  engine: "redis" }, (r) => receipt(r.version)).finally(verify);
+              }
+            }}>
+            {t(grantStatusUnknown ? "orchestration.refresh" : grantPending ? "orchestration.revokeVersion" : "orchestration.grantVersion")}
           </Button>
+        </div>}
+        {windowLabel === "main" && <div className="space-y-1">
+          <label className="block">{t("orchestration.offerDevice")}
+            <select className="taomni-input w-full" data-testid="fleet-transfer-device" value={offerDevice}
+              onChange={(e) => setOfferDevice(e.target.value)}>
+              <option value="">{t("orchestration.chooseDevice")}</option>
+              {devices.map((device) => <option key={device.id} value={device.id}>{device.label}</option>)}
+            </select>
+          </label>
+          {deviceLoadFailed && <p role="alert">{t("orchestration.readFailure")}</p>}
+          <Button data-testid="fleet-transfer-offer" disabled={!devices.some((device) => device.id === offerDevice) || run.mobileHandover?.state === "pending"}
+            onClick={() => void submit<{ id: string }>("handover.decide", {
+              decision: "offer", deviceId: offerDevice, runId, targetDir: repoRoot,
+            }, (r) => receipt(r.id))}>{t("orchestration.offerTransfer")}</Button>
+          {run.mobileHandover?.direction === "mobile" && <p role="status">
+            {t("orchestration.mobileTransferReceipt", { id: run.mobileHandover.id, state: run.mobileHandover.state })}
+          </p>}
         </div>}
         <Button data-testid="fleet-capture" onClick={() => void submit<Checkpoint>("checkpoint.capture",
           { repoRoot, threadId: task.id, turnId: crypto.randomUUID() }, (r) => {
@@ -155,9 +234,9 @@ export function FleetRunTools({ run, task, onClose }: Props) {
         </div>}
         {ready && task.requestedScope?.includes("worktree:write") && run.state === "active" && <>
           <label className="block">{t("orchestration.models")}
-            <textarea className={field} rows={2} value={models} onChange={(e) => setModels(e.target.value)} />
+            <textarea className={field} data-testid="fleet-race-models" rows={3} value={models} onChange={(e) => setModels(e.target.value)} />
           </label>
-          <Button data-testid="fleet-race-create" disabled={!limitNano || modelIds.length !== 2 || new Set(modelIds).size !== 2}
+          <Button data-testid="fleet-race-create" disabled={!limitNano || !validModels}
             onClick={() => void submit<{ raceId: string }>("race.create",
               { runId, repoRoot, baseRef: task.baseCommit ?? baseRef, objective, models: modelIds, perModelBudgetNano: limitNano },
               (r) => receipt(r.raceId))}>{t("orchestration.raceStart")}</Button>

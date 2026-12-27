@@ -90,19 +90,36 @@ pub async fn snapshot(
 ) -> ApiResult {
     require_trusted_transport(&s, remote)?;
     let device_id = require_capability(&s, &headers, DeviceCapability::Observe)?;
-    let snap = s
-        .core
-        .state()
-        .core
-        .orchestration
-        .subscribe(format!("mobile:{device_id}"))
-        .map_err(|e| e.message_key)?;
-    let caps = s
-        .runtime
-        .auth
-        .lock()
-        .ok()
-        .and_then(|a| a.capabilities_for(&device_id));
+    let auth = s.runtime.auth.lock().map_err(|_| "auth_unavailable")?;
+    if !auth.exists(&device_id) || !auth.has_capability(&device_id, DeviceCapability::Observe) {
+        return Err("capability_denied".into());
+    }
+    let service = s.core.state().core.orchestration.service();
+    let label = format!("mobile:{device_id}");
+    let mut snap = service.subscribe(&label).map_err(|e| e.message_key)?;
+    // HTTP snapshots do not retain a Tauri subscription or an unbounded registry entry.
+    service.unsubscribe_window(&snap.subscription_id, &label);
+    let epoch = auth.handover_epoch(&device_id);
+    if let Some(runs) = snap.runs.as_array_mut() {
+        for run in runs {
+            let visible =
+                run["mobileHandover"]["id"]
+                    .as_str()
+                    .zip(epoch)
+                    .is_some_and(|(id, epoch)| {
+                        service
+                            .with_store(|store| Ok(store.visible_handover(id, &device_id, epoch)))
+                            .unwrap_or(false)
+                    });
+            if !visible {
+                run["mobileHandover"] = Value::Null;
+            } else if let Some(receipt) = run["mobileHandover"].as_object_mut() {
+                receipt.remove("deviceId");
+            }
+        }
+    }
+    let caps = auth.capabilities_for(&device_id);
+    drop(auth);
     let data_dir = s.core.state().core.orchestration.service().data_dir();
     let roots: Vec<String> = s
         .runtime
@@ -132,11 +149,16 @@ pub async fn events(
 ) -> ApiResult {
     require_trusted_transport(&s, remote)?;
     let device_id = require_capability(&s, &headers, DeviceCapability::Observe)?;
+    let auth = s.runtime.auth.lock().map_err(|_| "auth_unavailable")?;
+    if !auth.exists(&device_id) || !auth.has_capability(&device_id, DeviceCapability::Observe) {
+        return Err("capability_denied".into());
+    }
     let req = OrchestrationRequest {
         protocol: ORCHESTRATION_PROTOCOL_V1.into(),
         request_id: format!("mob-ev-{}", uuid::Uuid::new_v4().simple()),
         command: "events.since".into(),
         params: json!({
+            "_deviceEpoch": auth.handover_epoch(&device_id),
             "generation": q.generation,
             "afterSeq": q.after_seq.unwrap_or_else(|| "0".into())
         }),
@@ -178,6 +200,10 @@ pub async fn answer(
 ) -> ApiResult {
     require_trusted_transport(&s, remote)?;
     let device_id = require_capability(&s, &headers, DeviceCapability::Reply)?;
+    let auth = s.runtime.auth.lock().map_err(|_| "auth_unavailable")?;
+    if !auth.exists(&device_id) || !auth.has_capability(&device_id, DeviceCapability::Reply) {
+        return Err("capability_denied".into());
+    }
     check_generation(&s, body.expected_generation.as_deref())?;
     let req = OrchestrationRequest {
         protocol: ORCHESTRATION_PROTOCOL_V1.into(),
@@ -237,6 +263,10 @@ pub async fn approve(
         return Err("offline_approval_rejected".into());
     }
     let device_id = require_capability(&s, &headers, DeviceCapability::Approve)?;
+    let auth = s.runtime.auth.lock().map_err(|_| "auth_unavailable")?;
+    if !auth.exists(&device_id) || !auth.has_capability(&device_id, DeviceCapability::Approve) {
+        return Err("capability_denied".into());
+    }
     check_generation(&s, body.expected_generation.as_deref())?;
 
     let appr_meta: Option<(bool, String)> = s
@@ -274,12 +304,8 @@ pub async fn approve(
             {
                 return Err("person_verification_required".into());
             }
-            let verified = s
-                .runtime
-                .auth
-                .lock()
-                .map_err(|_| "auth_unavailable")?
-                .has_recent_person_verification(&device_id, PERSON_VERIFY_MAX_AGE_SECS);
+            let verified =
+                auth.has_recent_person_verification(&device_id, PERSON_VERIFY_MAX_AGE_SECS);
             if !verified {
                 return Err("person_verification_required".into());
             }
@@ -335,6 +361,8 @@ pub struct WorkspaceOpBody {
     pub author_email: Option<String>,
     #[serde(default)]
     pub run_id: Option<String>,
+    #[serde(default)]
+    pub handover_id: Option<String>,
     #[serde(default)]
     pub expected_generation: Option<String>,
     #[serde(default)]
@@ -501,7 +529,18 @@ pub async fn workspace_op(
                 "authorEmail": author_email
             })))
         }
-        "handover" => {
+        "handover" | "handover_accept" | "handover_reject" => {
+            let auth = s.runtime.auth.lock().map_err(|_| "auth_unavailable")?;
+            if !auth.exists(&device_id)
+                || !auth.has_capability(&device_id, DeviceCapability::Observe)
+                || !auth.has_capability(&device_id, DeviceCapability::Operate)
+            {
+                return Err("capability_denied".into());
+            }
+            let service = s.core.state().core.orchestration.service().clone();
+            if body.expected_generation.as_deref() != Some(service.generation()) {
+                return Err("generation_mismatch".into());
+            }
             let run_id = body
                 .run_id
                 .as_deref()
@@ -510,19 +549,40 @@ pub async fn workspace_op(
             if !target.is_dir() {
                 return Err("workspace_not_found".into());
             }
-            let service = s.core.state().core.orchestration.service().clone();
+            let epoch = auth.handover_epoch(&device_id).ok_or("capability_denied")?;
+            if body.action != "handover" {
+                let id = body.handover_id.as_deref().ok_or("missing_handover_id")?;
+                let path = target.to_str().ok_or("path_denied")?;
+                let decision = if body.action == "handover_accept" {
+                    "accepted"
+                } else {
+                    "rejected"
+                };
+                let receipt = service
+                    .commit(|store| {
+                        store.decide_phone_handover(
+                            &device_id,
+                            epoch,
+                            run_id,
+                            id,
+                            path,
+                            decision,
+                            now_ms(),
+                        )
+                    })
+                    .map_err(|_| "handover_target_conflict")?;
+                return Ok(Json(receipt));
+            }
             let request_id = service
                 .commit(|store| {
-                    store.request_mobile_handover(&device_id, run_id, &target, now_ms())
+                    store.request_mobile_handover(&device_id, epoch, run_id, &target, now_ms())
                 })
                 .map_err(|_| "handover_target_conflict")?;
-            s.runtime.events.publish(json!({
-                "type": "orchestration_handover",
-                "deviceId": device_id,
-                "runId": run_id,
-                "targetDir": target,
-                "generation": s.core.state().core.orchestration.service().generation()
-            }));
+            // Only a refresh hint belongs in the shared WebSocket replay buffer.
+            // The device-specific receipt comes from the authenticated snapshot.
+            s.runtime
+                .events
+                .publish(json!({"type":"orchestration_refresh"}));
             Ok(Json(json!({
                 "action": "handover",
                 "target": "desktop",

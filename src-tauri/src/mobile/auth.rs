@@ -48,6 +48,8 @@ pub struct Device {
     pub token_hash: String,
     #[serde(default)]
     pub capabilities: DeviceCapabilities,
+    #[serde(default)]
+    handover_epoch: i64,
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub person_verified_at: Option<i64>,
 }
@@ -196,6 +198,7 @@ impl Auth {
             last_used_at: chrono::Utc::now().timestamp(),
             token_hash: hash(&token),
             capabilities: DeviceCapabilities::default(),
+            handover_epoch: 0,
             person_verified_at: None,
         };
         let device_id = device.device_id.clone();
@@ -273,6 +276,18 @@ impl Auth {
         self.save()
     }
 
+    pub(crate) fn handover_epoch(&self, id: &str) -> Option<i64> {
+        self.devices
+            .iter()
+            .find(|d| {
+                d.device_id == id
+                    && d.capabilities.observe
+                    && d.capabilities.operate
+                    && self.exists(id)
+            })
+            .map(|d| d.handover_epoch)
+    }
+
     pub fn capabilities_for(&self, id: &str) -> Option<DeviceCapabilities> {
         self.devices
             .iter()
@@ -286,13 +301,26 @@ impl Auth {
         capabilities: DeviceCapabilities,
     ) -> Result<(), String> {
         self.synchronize_revocation();
+        let previous = self.devices.clone();
         let dev = self
             .devices
             .iter_mut()
             .find(|d| d.device_id == id)
             .ok_or_else(|| "device_not_found".to_string())?;
+        // Persist the fence in the same atomic device file as the capability
+        // loss. SQLite cleanup may fail independently or be interrupted.
+        if dev.capabilities.observe
+            && dev.capabilities.operate
+            && !(capabilities.observe && capabilities.operate)
+        {
+            dev.handover_epoch = dev.handover_epoch.checked_add(1).ok_or("epoch_overflow")?;
+        }
         dev.capabilities = capabilities;
-        self.save()
+        if let Err(error) = self.save() {
+            self.devices = previous;
+            return Err(error);
+        }
+        Ok(())
     }
 
     pub fn has_capability(&self, id: &str, cap: DeviceCapability) -> bool {
@@ -371,3 +399,28 @@ impl Auth {
 #[cfg(test)]
 #[path = "auth_tests.rs"]
 mod tests;
+
+#[test]
+fn regrant_after_restart_cannot_restore_old_handover_epoch() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("devices.json");
+    let mut auth = Auth::default();
+    auth.load(path.clone()).unwrap();
+    let code = auth.pairing_code();
+    let pair = auth.pair("test", &code, None, "127.0.0.1").unwrap();
+    let id = pair["device_id"].as_str().unwrap();
+    let allowed = DeviceCapabilities {
+        observe: true,
+        operate: true,
+        ..Default::default()
+    };
+    auth.set_capabilities(id, allowed).unwrap();
+    let old = auth.handover_epoch(id).unwrap();
+    auth.set_capabilities(id, DeviceCapabilities::default())
+        .unwrap();
+    assert_eq!(auth.handover_epoch(id), None);
+    let mut restarted = Auth::default();
+    restarted.load(path).unwrap();
+    restarted.set_capabilities(id, allowed).unwrap();
+    assert_ne!(restarted.handover_epoch(id).unwrap(), old);
+}

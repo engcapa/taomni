@@ -107,8 +107,8 @@ for raw in sys.stdin:
     elif m == "turn/start":
         print(json.dumps({"jsonrpc": "2.0", "id": rid, "result": {"turn": {"id": "turn-cx-native-1"}}}), flush=True)
         print(json.dumps({"jsonrpc": "2.0", "method": "thread/tokenUsage/updated",
-                          "params": {"usage": {"inputTokens": 2000, "cachedInputTokens": 0, "outputTokens": 400}}}), flush=True)
-        print(json.dumps({"jsonrpc": "2.0", "method": "turn/completed", "params": {"turn": {"id": "turn-cx-native-1", "status": "completed"}}}), flush=True)
+                          "params": {"threadId":"sess-cx-r409","turnId":"turn-cx-native-1","model":"gpt-5-codex","usage": {"inputTokens": 2000, "cachedInputTokens": 0, "outputTokens": 400}}}), flush=True)
+        print(json.dumps({"jsonrpc": "2.0", "method": "turn/completed", "params": {"threadId":"sess-cx-r409","turn": {"id": "turn-cx-native-1", "status": "completed"}}}), flush=True)
         break
 "#,
     );
@@ -681,7 +681,7 @@ for raw in sys.stdin:
             print(json.dumps({{"jsonrpc": "2.0", "id": rid, "result": {{"thread": {{"id": "thr-r410"}}}}}}), flush=True)
         elif m == "turn/start":
             print(json.dumps({{"jsonrpc": "2.0", "id": rid, "result": {{"turn": {{"id": "turn-1"}}}}}}), flush=True)
-            print(json.dumps({{"jsonrpc": "2.0", "method": "turn/completed", "params": {{"turn": {{"id": "turn-1", "status": "completed"}}}}}}), flush=True)
+            print(json.dumps({{"jsonrpc": "2.0", "method": "turn/completed", "params": {{"threadId":"thr-r410","turn": {{"id": "turn-1", "status": "completed"}}}}}}), flush=True)
             break
         elif m == "session/new":
             print(json.dumps({{"jsonrpc": "2.0", "id": rid, "result": {{"sessionId": "acp-r410"}}}}), flush=True)

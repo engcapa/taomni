@@ -1,0 +1,151 @@
+//! A pump belongs to one physical actor incarnation. A resident actor may
+//! span multiple dispatch epochs; a replacement must never inherit its cursor.
+use super::adapters::{AdapterEvent, AdapterEventEnvelope};
+use std::collections::HashSet;
+
+pub(super) struct ActorEventCursor {
+    launch_epoch: u64,
+    generation: u64,
+    last_seq: u64,
+    session: Option<String>,
+    turn: Option<String>,
+    ended_turns: HashSet<String>,
+}
+
+impl ActorEventCursor {
+    pub(super) fn new(launch_epoch: u64, generation: u64, session: Option<String>) -> Self {
+        Self {
+            launch_epoch,
+            generation,
+            last_seq: 0,
+            session,
+            turn: None,
+            ended_turns: HashSet::new(),
+        }
+    }
+
+    pub(super) fn accepts(&mut self, env: &AdapterEventEnvelope) -> bool {
+        if env.attempt_epoch != self.launch_epoch
+            || env.context_generation != self.generation
+            || env.source_seq <= self.last_seq
+        {
+            return false;
+        }
+        let transport_end = matches!(
+            env.event,
+            AdapterEvent::Disconnected { .. } | AdapterEvent::ProcessExited { .. }
+        );
+        if !transport_end {
+            if env.session_ref.is_empty() {
+                if matches!(env.event, AdapterEvent::Initialized { .. }) {
+                    self.last_seq = env.source_seq;
+                    return true;
+                }
+                return false;
+            }
+            match &self.session {
+                Some(session) if session != &env.session_ref => return false,
+                None => {}
+                _ => {}
+            }
+            if let AdapterEvent::PromptAccepted { turn_id } = &env.event {
+                if turn_id.is_empty()
+                    || env.turn_ref.as_ref() != Some(turn_id)
+                    || self.ended_turns.contains(turn_id)
+                    || self.turn.as_ref().is_some_and(|turn| turn != turn_id)
+                {
+                    return false;
+                }
+                self.turn = Some(turn_id.clone());
+            } else if let Some(turn) = env.turn_ref.as_ref() {
+                if turn.is_empty()
+                    || self.ended_turns.contains(turn)
+                    || self.turn.as_ref().is_some_and(|current| current != turn)
+                {
+                    return false;
+                }
+                self.turn = Some(turn.clone());
+            }
+            // Only initialization and transport lifecycle events may omit a
+            // turn. In particular, a permission or usage event without a
+            // matching turn must not change the current approval/bill.
+            if env.turn_ref.is_none() && !matches!(env.event, AdapterEvent::Initialized { .. }) {
+                return false;
+            }
+            if matches!(env.event, AdapterEvent::ForegroundEnded { .. }) {
+                let Some(ended) = self.turn.take() else {
+                    return false;
+                };
+                self.ended_turns.insert(ended);
+            }
+            if self.session.is_none() {
+                self.session = Some(env.session_ref.clone());
+            }
+        }
+        self.last_seq = env.source_seq;
+        true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn drops_replaced_actors_duplicate_sequences_wrong_sessions_and_ended_turns() {
+        let mut cursor = ActorEventCursor::new(3, 2, Some("s".into()));
+        let mut env = AdapterEventEnvelope {
+            attempt_epoch: 3,
+            context_generation: 2,
+            session_ref: "s".into(),
+            source_seq: 1,
+            turn_ref: Some("t1".into()),
+            event: AdapterEvent::PromptAccepted {
+                turn_id: "t1".into(),
+            },
+        };
+        assert!(cursor.accepts(&env));
+        assert!(!cursor.accepts(&env));
+        env.source_seq += 1;
+        env.event = AdapterEvent::ForegroundEnded {
+            stop_reason: "completed".into(),
+        };
+        assert!(cursor.accepts(&env));
+        env.source_seq += 1;
+        assert!(!cursor.accepts(&env));
+        env.turn_ref = Some("t2".into());
+        env.event = AdapterEvent::PromptAccepted {
+            turn_id: "t2".into(),
+        };
+        env.context_generation = 1;
+        assert!(!cursor.accepts(&env));
+        env.context_generation = 2;
+        env.session_ref = "other".into();
+        assert!(!cursor.accepts(&env));
+        env.session_ref = "s".into();
+        assert!(cursor.accepts(&env));
+        env.source_seq += 1;
+        env.event = AdapterEvent::ForegroundEnded {
+            stop_reason: "completed".into(),
+        };
+        assert!(cursor.accepts(&env));
+        env.source_seq += 1;
+        env.turn_ref = Some("t1".into());
+        assert!(!cursor.accepts(&env), "older completed turn was reused");
+        env.turn_ref = None;
+        env.event = AdapterEvent::RequiresAction {
+            request_id: serde_json::json!("late"),
+            tool_name: "Read".into(),
+            offered_options: vec!["allow_once".into()],
+        };
+        assert!(!cursor.accepts(&env));
+        env.turn_ref = Some("t3".into());
+        env.event = AdapterEvent::PromptAccepted {
+            turn_id: "other".into(),
+        };
+        assert!(!cursor.accepts(&env));
+        env.event = AdapterEvent::PromptAccepted {
+            turn_id: "t3".into(),
+        };
+        assert!(cursor.accepts(&env));
+    }
+}

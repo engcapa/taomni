@@ -49,8 +49,19 @@ impl ProcessContainment {
     }
 
     pub(crate) fn attach(&mut self, child: &Child) -> io::Result<()> {
-        self.process_group = Some(child.id() as libc::pid_t);
+        self.attach_pid(child.id())
+    }
+
+    pub(crate) fn attach_pid(&mut self, pid: u32) -> io::Result<()> {
+        self.process_group = Some(pid as libc::pid_t);
         Ok(())
+    }
+
+    pub(crate) fn is_empty(&self) -> io::Result<bool> {
+        self.process_group
+            .map(termination::owned_group_is_live)
+            .transpose()
+            .map(|live| live == Some(false))
     }
 
     pub(crate) fn terminate(&mut self) {

@@ -8,7 +8,7 @@
 //! - native permission <-> SQLite Approval ticket -> real ForegroundEnded idle -> artifact integrity verification
 //!   (quarantining on Partial/incomplete preservation!) -> stop with exit proof -> `confirm_stop` -> `Run.settled`.
 
-use super::actor_io::{PermissionDecision, PermissionKey, ProcessExitProof};
+use super::actor_io::{PendingPermission, PermissionDecision, PermissionKey, ProcessExitProof};
 use super::adapters::LivenessState;
 use super::approval::OperationPlan;
 use super::contract::{ErrorCode, OrchestrationError};
@@ -16,6 +16,7 @@ use super::scheduler::ClaimedDispatch;
 use super::service::OrchestrationService;
 use super::store::now_ms;
 use super::supervisor_actors::WorkerActor;
+use super::supervisor_events::ensure_current_event;
 use super::worktree_mgr::{ProvisionedWorktree, WorktreeManager};
 use rusqlite::params;
 use serde_json::json;
@@ -35,6 +36,7 @@ pub struct SupervisorConfig {
 
 pub(super) struct ActiveWorker {
     pub(super) claim: ClaimedDispatch,
+    pub(super) event_cursor: super::actor_event_cursor::ActorEventCursor,
     pub(super) agent_id: String,
     pub(super) actor: WorkerActor,
     pub(super) initial_rx:
@@ -43,6 +45,18 @@ pub(super) struct ActiveWorker {
     pub(super) lease_file: Option<PathBuf>,
     pub(super) approval_keys: HashMap<String, PermissionKey>,
     pub(super) pump_spawned: bool,
+}
+
+/// Hash the exact native request identity together with its original arguments.
+fn provider_permission_args(perm: &PendingPermission) -> serde_json::Value {
+    json!({
+        "actorGeneration": perm.key.actor_generation,
+        "requestId": perm.raw_request_id,
+        "session": perm.key.session_ref,
+        "turn": perm.key.turn_ref,
+        "toolCallId": perm.key.tool_call_id,
+        "input": perm.tool_input,
+    })
 }
 
 /// Manages active provider actors (Claude Code, Codex, ACP), scoped leases, worktrees, and scheduling ticks.
@@ -90,6 +104,14 @@ impl OrchestrationSupervisor {
 
     pub(crate) fn service(&self) -> &Arc<OrchestrationService> {
         &self.service
+    }
+
+    pub(super) async fn owns_actor(&self, dispatch_id: &str, actor: &WorkerActor) -> bool {
+        self.workers
+            .lock()
+            .await
+            .get(dispatch_id)
+            .is_some_and(|w| w.actor.same_actor(actor))
     }
 
     pub(crate) async fn worker_actor_and_agent(
@@ -171,7 +193,7 @@ impl OrchestrationSupervisor {
                 dispatch_id: dispatch_id.to_string(),
                 target_id: perm.tool_name.clone(),
                 command: format!("provider.{}", perm.tool_name),
-                canonical_args: perm.tool_input.clone(),
+                canonical_args: provider_permission_args(&perm),
                 person_only: false,
                 owner_label: owner_label.to_string(),
                 preview: json!({
@@ -181,9 +203,10 @@ impl OrchestrationSupervisor {
                 }),
                 expires_at_ms: Some(now_ms() + 300_000),
             };
-            let (appr_id, hash, _) = self
-                .service
-                .commit(|s| s.create_approval(&plan, now_ms()))?;
+            let (appr_id, hash, _) = self.service.commit(|s| {
+                ensure_current_event(s, dispatch_id, worker.claim.epoch)?;
+                s.create_approval(&plan, now_ms())
+            })?;
             worker.approval_keys.insert(appr_id.clone(), perm.key);
             opened.push((appr_id, hash));
         }
@@ -196,27 +219,53 @@ impl OrchestrationSupervisor {
         approval_id: &str,
         allow: bool,
     ) -> Result<(), OrchestrationError> {
-        let (actor, key) = {
-            let mut workers = self.workers.lock().await;
-            let Some(worker) = workers.get_mut(dispatch_id) else {
-                return Err(OrchestrationError::new(
-                    ErrorCode::NotFound,
-                    false,
-                    "orch.error.dispatchNotFound",
-                ));
-            };
-            let Some(key) = worker.approval_keys.remove(approval_id) else {
-                return Err(OrchestrationError::new(
+        let mut workers = self.workers.lock().await;
+        let worker = workers.get_mut(dispatch_id).ok_or_else(|| {
+            OrchestrationError::new(ErrorCode::NotFound, false, "orch.error.dispatchNotFound")
+        })?;
+        let key = worker
+            .approval_keys
+            .get(approval_id)
+            .cloned()
+            .ok_or_else(|| {
+                OrchestrationError::new(
                     ErrorCode::Conflict,
                     false,
                     "orch.error.permissionNotPending",
-                ));
-            };
-            (worker.actor.clone(), key)
-        };
+                )
+            })?;
+        let actor = worker.actor.clone();
+        let epoch = worker.claim.epoch;
+        let pending = actor
+            .pending_permissions()
+            .into_iter()
+            .find(|perm| perm.key == key)
+            .ok_or_else(|| {
+                OrchestrationError::new(
+                    ErrorCode::Conflict,
+                    false,
+                    "orch.error.permissionNotPending",
+                )
+            })?;
+        self.service.commit(|s| {
+            ensure_current_event(s, dispatch_id, epoch)?;
+            if allow {
+                s.consume_approval_bound(
+                    approval_id,
+                    &format!("provider.{}", pending.tool_name),
+                    &pending.tool_name,
+                    &provider_permission_args(&pending),
+                    Some(dispatch_id),
+                    false,
+                    now_ms(),
+                )?;
+            }
+            Ok(())
+        })?;
+        worker.approval_keys.remove(approval_id);
+        // Keep the captured actor from being replaced while relaying the
+        // bound answer. Never wait indefinitely on a failed native pipe.
         let decision = if allow {
-            self.service
-                .commit(|s| s.consume_approval(approval_id, now_ms()).map(|_| ()))?;
             PermissionDecision::AllowOnce {
                 updated_input: None,
             }
@@ -225,7 +274,25 @@ impl OrchestrationSupervisor {
                 message: "denied by supervisor approval".into(),
             }
         };
-        actor.answer_permission(&key, decision).await
+        let result = tokio::time::timeout(
+            std::time::Duration::from_secs(5),
+            actor.answer_permission(&key, decision),
+        )
+        .await
+        .unwrap_or_else(|_| {
+            Err(OrchestrationError::new(
+                ErrorCode::RuntimeUnavailable,
+                false,
+                "orch.error.providerWriteFailed",
+            ))
+        });
+        drop(workers);
+        if result.is_err() && self.owns_actor(dispatch_id, &actor).await {
+            let _ = self
+                .handle_abnormal_disconnect(dispatch_id, "provider_approval_delivery_unknown")
+                .await;
+        }
+        result
     }
 
     pub(crate) fn dispatch_state(&self, dispatch_id: &str) -> String {
@@ -303,6 +370,9 @@ impl OrchestrationSupervisor {
             );
             Ok(())
         });
+        if proof.confirmed_exited {
+            self.remove_terminal_provider_home(dispatch_id);
+        }
         Ok(proof)
     }
 
@@ -331,23 +401,55 @@ impl OrchestrationSupervisor {
     /// Remove a resident actor handle after clean hibernation exit while preserving worktree & session
     /// so a future wake can resume via Path B (`--resume` / `thread/resume`, R4-08).
     pub(crate) async fn detach_hibernated_worker(&self, dispatch_id: &str, exit_code: Option<i32>) {
-        self.preserve_resident_checkpoint(dispatch_id).await;
-        if let Some(w) = self.workers.lock().await.remove(dispatch_id) {
+        self.service.leases.revoke_for_dispatch(dispatch_id);
+        let worker = self.workers.lock().await.remove(dispatch_id);
+        let proof = if let Some(w) = worker {
             if let Some(ref f) = w.lease_file {
                 let _ = std::fs::remove_file(f);
             }
-            let _ = w.actor.stop().await;
-        }
-        let liveness = if exit_code.unwrap_or(0) == 0 {
-            "exited_recoverable"
+            let proof = w.actor.stop().await;
+            if proof.confirmed_exited
+                && let Some(ref wt) = w.worktree
+                && wt.worktree_path.exists()
+            {
+                let _ = self.worktrees.preserve_attempt_artifacts(
+                    &self.service,
+                    wt,
+                    &w.claim.task_id,
+                    dispatch_id,
+                    now_ms(),
+                );
+            }
+            Some(proof)
         } else {
-            "unverifiable"
+            None
         };
+        // EOF and an optional provider exit-code event are not OS proof. A
+        // hibernated session may be resumed only after the owned tree stopped
+        // cleanly. Unknown or nonzero exit must fence the old attempt.
+        if !proof
+            .as_ref()
+            .is_some_and(|p| p.confirmed_exited && p.exit_code == Some(0))
+            || exit_code.is_some_and(|code| code != 0)
+        {
+            let _ = self.service.commit(|s| {
+                s.abandon_dispatch(dispatch_id, now_ms())?;
+                s.conn.execute(
+                    "UPDATE sessions SET liveness='unverifiable', foreground_state='disconnected', updated_at=?2 WHERE dispatch_id=?1",
+                    params![dispatch_id, now_ms()],
+                ).map_err(|e| super::scheduler::store_err("fence unverified hibernation", e))?;
+                Ok(())
+            });
+            if proof.is_some_and(|p| p.confirmed_exited) {
+                self.remove_terminal_provider_home(dispatch_id);
+            }
+            return;
+        }
         let _ = self.service.commit(|s| {
             let _ = s.conn.execute(
                 "UPDATE sessions SET liveness = ?2, foreground_state = 'hibernated', updated_at = ?3
                  WHERE dispatch_id = ?1",
-                params![dispatch_id, liveness, now_ms()],
+                params![dispatch_id, "exited_recoverable", now_ms()],
             );
             // R5-05: Invalidate hibernated process's mailbox consumer generation on detach.
             s.rotate_mailbox_consumer(dispatch_id)?;
@@ -384,9 +486,9 @@ impl OrchestrationSupervisor {
             (
                 ProcessExitProof {
                     pid: None,
-                    confirmed_exited: true,
+                    confirmed_exited: false,
                     exit_code: None,
-                    liveness: LivenessState::ExitedReclaimed,
+                    liveness: LivenessState::Unverifiable,
                 },
                 None,
                 None,
@@ -420,6 +522,20 @@ impl OrchestrationSupervisor {
         }
 
         let now = now_ms();
+        if !proof.confirmed_exited {
+            // The process may still own the worktree and outstanding external
+            // effects. Use the canonical abandonment transaction (mailboxes,
+            // approvals, wake queue, reservation and quarantine), not settled.
+            self.service.commit(|s| {
+                s.abandon_dispatch(dispatch_id, now)?;
+                s.conn.execute(
+                    "UPDATE sessions SET liveness='unverifiable', foreground_state='disconnected', updated_at=?2 WHERE dispatch_id=?1",
+                    params![dispatch_id, now],
+                ).map_err(|e| super::scheduler::store_err("fence unverified exit", e))?;
+                Ok(())
+            })?;
+            return Ok(proof);
+        }
         let (disp_outcome, task_state, failure_reason, event_name, budget_outcome) =
             match outcome_kind {
                 "auth_required" => (
@@ -520,6 +636,10 @@ impl OrchestrationSupervisor {
             Ok(())
         });
 
+        if proof.confirmed_exited {
+            self.remove_terminal_provider_home(dispatch_id);
+        }
+
         // Clean up worktree ONLY on explicit cancellation when artifacts are 100% preserved;
         // preserve on disk for failure/auth/unexpected-exit recovery!
         if outcome_kind == "cancelled" && fully_preserved && proof.confirmed_exited {
@@ -541,11 +661,16 @@ impl OrchestrationSupervisor {
             // R3-07: Duplicate stop on an already settled/fenced dispatch is cleanly idempotent!
             let state = self.dispatch_state(dispatch_id);
             if matches!(state.as_str(), "settled" | "fenced") {
+                let confirmed = state == "settled";
                 return Ok(ProcessExitProof {
                     pid: None,
-                    confirmed_exited: true,
+                    confirmed_exited: confirmed,
                     exit_code: None,
-                    liveness: LivenessState::ExitedReclaimed,
+                    liveness: if confirmed {
+                        LivenessState::ExitedReclaimed
+                    } else {
+                        LivenessState::Unverifiable
+                    },
                 });
             }
             return Err(OrchestrationError::new(
@@ -602,6 +727,8 @@ impl OrchestrationSupervisor {
                     }
                 }
             }
+            // A failed settlement transaction cannot make this exited actor resumable.
+            self.remove_terminal_provider_home(dispatch_id);
             let run_id = worker.claim.run_id.clone();
             self.service.commit(|s| {
                 s.confirm_stop(dispatch_id, now_ms())?;
@@ -616,8 +743,24 @@ impl OrchestrationSupervisor {
                         .safe_cleanup(&self.service, &wt.worktree_id, &proof);
                 }
             }
+        } else {
+            self.service
+                .commit(|s| s.abandon_dispatch(dispatch_id, now_ms()).map(|_| ()))?;
         }
         Ok(proof)
+    }
+
+    pub(super) fn remove_terminal_provider_home(&self, dispatch_id: &str) {
+        #[cfg(target_os = "linux")]
+        if self.managed
+            && let Some(profile) = self.service.data_dir()
+        {
+            if let Err(e) = super::provider_home::remove_terminal_home(profile, dispatch_id) {
+                tracing::warn!(dispatch_id, key = %e.message_key, "Provider home cleanup requires review");
+            }
+        }
+        #[cfg(not(target_os = "linux"))]
+        let _ = dispatch_id;
     }
 
     pub async fn shutdown_all(&self) {
@@ -628,7 +771,15 @@ impl OrchestrationSupervisor {
                 if let Some(ref f) = worker.lease_file {
                     let _ = std::fs::remove_file(f);
                 }
-                let _ = worker.actor.stop().await;
+                let proof = worker.actor.stop().await;
+                // Detached hibernations are no longer in workers. On permanent
+                // service shutdown the next writer fences all live dispatches.
+                if proof.confirmed_exited
+                    && (self.service.is_frozen()
+                        || matches!(self.dispatch_state(&id).as_str(), "settled" | "fenced"))
+                {
+                    self.remove_terminal_provider_home(&id);
+                }
             }
         }
     }

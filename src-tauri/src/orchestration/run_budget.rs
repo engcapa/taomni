@@ -68,7 +68,11 @@ pub(super) fn launch_limit(spec: &Value) -> Option<String> {
     if spec["turnMode"] != "strict" {
         return None;
     }
-    let nano = spec["estimatedTurnNano"].as_str()?.parse::<u128>().ok()?;
+    let nano = spec["estimatedTurnNano"]
+        .as_str()?
+        .parse::<u128>()
+        .ok()
+        .filter(|n| *n > 0 && *n <= 999_999_999_999_999_999)?;
     Some(format!(
         "{}.{:09}",
         nano / 1_000_000_000,

@@ -211,11 +211,17 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
     const activeSlots = state.tasks.filter((t) => t.state === "running").length;
     const snapshot: OrchestrationSubscriptionSnapshot = {
       subscriptionId: `sub-browser-${Date.now()}`,
+      // Explicit browser-only renderer fixture. It does not simulate actual
+      // provider dispatch or mobile authority.
+      ...(new URLSearchParams(window.location.search).get("fleetFixture") === "run-tools"
+        ? { windowLabel: "main", capabilities: ["run.tools"] } : {}),
       generation: state.generation,
       watermarkSeq: String(state.seq),
       runs: state.runs.slice(),
       tasks: state.tasks.map((task) => ({
         ...task,
+        ...(new URLSearchParams(window.location.search).get("fleetFixture") === "run-tools" && task.id === "T-141"
+          ? { dispatchState: "active" as const, requestedScope: [...(task.requestedScope ?? []), "redis.info_readonly"] } : {}),
         slotHeld: task.state === "running",
         review: task.review ?? {
           id: task.id,
@@ -737,6 +743,12 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
         seq: String(state.seq),
         result: { events: [] },
       } as unknown as T;
+    }
+
+    if (command === "race.create" || command === "handover.decide" ||
+      (command === "domain.execute" && ["session.grant.status", "session.grant.revoke", "redis.info_readonly"].includes(String(params.action)))) {
+      return { ok: false, requestId, error: { code: "TOOL_UNAVAILABLE", retryable: false,
+        messageKey: "orch.error.previewOnly" } } as T;
     }
 
     const task = state.tasks.find((row) => row.id === params.taskId);

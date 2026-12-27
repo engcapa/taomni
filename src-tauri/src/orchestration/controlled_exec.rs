@@ -23,81 +23,69 @@ pub const DEFAULT_OUTPUT_BUDGET_BYTES: usize = 65_536;
 #[cfg(target_os = "linux")]
 pub fn probe_linux_bwrap_enforcement() -> PlatformIsolationProbe {
     let mut base = PlatformIsolationProbe::probe_current_host();
-    let Ok(bwrap) = which::which("bwrap") else {
-        return base;
-    };
+    use super::linux_sandbox::{BWRAP, base_args};
     let Ok(tmp) = tempfile::tempdir() else {
         return base;
     };
     let wt = tmp.path().join("wt");
-    let outside = tmp.path().join("outside");
-    if std::fs::create_dir_all(&wt).is_err() || std::fs::create_dir_all(&outside).is_err() {
+    // A same-name sibling can be created on the private /tmp tmpfs. Put the
+    // host marker inside an unmounted directory, like the native test below.
+    let secret_dir = tmp.path().join("outside");
+    let outside = secret_dir.join("marker");
+    if std::fs::create_dir_all(&wt).is_err()
+        || std::fs::create_dir(&secret_dir).is_err()
+        || std::fs::write(&outside, b"fixture").is_err()
+    {
         return base;
     }
     let inside_file = wt.join("ok.txt");
-    let outside_file = outside.join("escape.txt");
-
-    // 1) Positive: write inside bound worktree succeeds; negative: write outside fails (ro-bind).
-    let fs_script = format!(
-        "echo ok > '{}' && ! (echo nope > '{}' 2>/dev/null)",
-        inside_file.display(),
-        outside_file.display()
-    );
-    let fs_ok = std::process::Command::new(&bwrap)
+    // Use the actual production namespace/mount plan. The private marker must
+    // be unreadable, not merely read-only. Never send a probe to an external host.
+    let fs_ok = std::process::Command::new(BWRAP)
+        .env_clear()
+        .args(base_args(false))
+        .arg("--bind")
+        .arg(&wt)
+        .arg(&wt)
         .args([
-            "--ro-bind",
-            "/",
-            "/",
-            "--dev",
-            "/dev",
-            "--proc",
-            "/proc",
-            "--bind",
+            "--",
+            "/bin/sh",
+            "-c",
+            "printf ok > \"$1\" && [ ! -e \"$2\" ] && ! (printf nope > \"$2\") 2>/dev/null",
+            "probe",
         ])
-        .arg(&wt)
-        .arg(&wt)
-        .args(["--", "/bin/sh", "-c", &fs_script])
+        .arg(&inside_file)
+        .arg(&outside)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .status()
         .is_ok_and(|s| s.success())
-        && inside_file.is_file()
-        && !outside_file.exists();
-
-    // 2) Negative network isolation: inside --unshare-net, connecting to a non-loopback IP fails immediately.
-    let net_ok = std::process::Command::new(&bwrap)
-        .args([
-            "--ro-bind",
-            "/",
-            "/",
-            "--dev",
-            "/dev",
-            "--proc",
-            "/proc",
-            "--unshare-net",
-            "--",
-            "/bin/sh",
-            "-c",
-            "python3 -c \"import socket,sys; s=socket.socket(); s.settimeout(0.5); sys.exit(0 if s.connect_ex(('192.0.2.1', 80)) != 0 else 1)\"",
-        ])
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .is_ok_and(|s| s.success());
+        && std::fs::read(&inside_file).is_ok_and(|v| v == b"ok")
+        && std::fs::read(&outside).is_ok_and(|v| v == b"fixture");
+    let net_ok = (|| -> Option<bool> {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").ok()?;
+        let port = listener.local_addr().ok()?.port().to_string();
+        let status = std::process::Command::new(BWRAP)
+            .env_clear().args(base_args(false))
+            .args(["--", "/usr/bin/python3", "-c", "import socket,sys; s=socket.socket(); s.settimeout(0.5); sys.exit(0 if s.connect_ex(('127.0.0.1', int(sys.argv[1]))) != 0 else 1)"])
+            .arg(port).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null())
+            .status().ok()?;
+        Some(status.success())
+    })().unwrap_or(false);
 
     if fs_ok {
         base.filesystem_sandbox = CapabilityLevel::Supported;
-        base.notes
-            .push("verified Linux bwrap read-only root + worktree bind enforcement".into());
+        base.notes.push(
+            "verified Linux bwrap private mount namespace and worktree bind enforcement".into(),
+        );
     }
     if net_ok {
         base.network_isolation = CapabilityLevel::Supported;
         base.notes
             .push("verified Linux bwrap --unshare-net isolation".into());
     }
-    base.evidence_version = "probe.linux-bwrap.v1".into();
+    base.evidence_version = "probe.linux-bwrap.v2".into();
     base
 }
 
@@ -365,6 +353,59 @@ pub struct ControlledCommandResult {
     pub truncated: bool,
 }
 
+#[cfg(target_os = "linux")]
+fn sandbox_command(
+    worktree_root: &Path,
+    cwd: &Path,
+    req: &ControlledCommandRequest,
+) -> Result<Command, OrchestrationError> {
+    let canon_root = std::fs::canonicalize(worktree_root).map_err(|_| {
+        OrchestrationError::new(
+            ErrorCode::InvalidInput,
+            false,
+            "orch.error.invalidWorktreeCwd",
+        )
+    })?;
+    if !super::linux_sandbox::is_safe_worktree(&canon_root) {
+        return Err(OrchestrationError::new(
+            ErrorCode::ScopeDenied,
+            false,
+            "orch.error.invalidWorktreeCwd",
+        ));
+    }
+    let mut c = Command::new(super::linux_sandbox::BWRAP);
+    c.args(super::linux_sandbox::base_args(false))
+        .args([
+            "--dir",
+            "/home/worker",
+            "--setenv",
+            "HOME",
+            "/home/worker",
+            "--bind",
+        ])
+        .arg(&canon_root)
+        .arg(&canon_root)
+        .arg("--chdir")
+        .arg(cwd)
+        .arg("--")
+        .arg(&req.program)
+        .args(&req.args);
+    Ok(c)
+}
+
+#[cfg(not(target_os = "linux"))]
+fn sandbox_command(
+    _: &Path,
+    _: &Path,
+    _: &ControlledCommandRequest,
+) -> Result<Command, OrchestrationError> {
+    Err(OrchestrationError::new(
+        ErrorCode::ToolUnavailable,
+        false,
+        "orch.error.sandboxUnverified",
+    ))
+}
+
 /// Run an explicit program + argv inside `worktree_root` with env allowlist, optional real Linux
 /// `bwrap` sandbox, cancellation killing the process group, and secret-filtered bounded output.
 pub async fn run_controlled_command(
@@ -393,78 +434,39 @@ pub async fn run_controlled_command(
         Some(&cwd),
     )?;
 
-    let mut sandboxed = false;
-    let mut cmd = if req.require_sandbox {
-        #[cfg(target_os = "linux")]
-        {
-            let probe = probe_linux_bwrap_enforcement();
-            if probe.filesystem_sandbox != CapabilityLevel::Supported
-                || (!req.allow_network && probe.network_isolation != CapabilityLevel::Supported)
-            {
-                return Err(OrchestrationError::new(
-                    ErrorCode::ToolUnavailable,
-                    false,
-                    "orch.error.sandboxUnverified",
-                ));
-            }
-            let bwrap = which::which("bwrap").map_err(|_| {
-                OrchestrationError::new(
-                    ErrorCode::ToolUnavailable,
-                    false,
-                    "orch.error.sandboxUnverified",
-                )
-            })?;
-            let canon_root = std::fs::canonicalize(worktree_root).map_err(|_| {
-                OrchestrationError::new(
-                    ErrorCode::InvalidInput,
-                    false,
-                    "orch.error.invalidWorktreeCwd",
-                )
-            })?;
-            let mut c = Command::new(bwrap);
-            c.args([
-                "--ro-bind",
-                "/",
-                "/",
-                "--dev",
-                "/dev",
-                "--proc",
-                "/proc",
-                "--bind",
-            ])
-            .arg(&canon_root)
-            .arg(&canon_root);
-            if !req.allow_network {
-                c.arg("--unshare-net");
-            }
-            c.arg("--").arg(&req.program).args(&req.args);
-            sandboxed = true;
-            c
-        }
-        #[cfg(not(target_os = "linux"))]
-        {
-            return Err(OrchestrationError::new(
-                ErrorCode::ToolUnavailable,
-                false,
-                "orch.error.sandboxUnverified",
-            ));
-        }
-    } else {
-        let mut c = Command::new(&req.program);
-        c.args(&req.args);
-        c
-    };
-
+    // No naked command fallback. Sharing the host network cannot enforce a
+    // destination-specific grant, so this executor does not admit it.
+    if !req.require_sandbox || req.allow_network {
+        return Err(OrchestrationError::new(
+            ErrorCode::ScopeDenied,
+            false,
+            "orch.error.sandboxRequired",
+        ));
+    }
+    let mut cmd = sandbox_command(worktree_root, &cwd, req)?;
     cmd.env_clear()
         .current_dir(&cwd)
-        .env("PATH", "/usr/local/bin:/usr/bin:/bin")
+        .env("PATH", "/usr/bin:/bin")
+        .kill_on_drop(true)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    for (k, v) in &req.env_allowlist {
-        if !k.trim().is_empty() {
-            cmd.env(k, v);
+    let mut keys = std::collections::HashSet::new();
+    for (key, value) in &req.env_allowlist {
+        // Environment variables reach bubblewrap before namespace creation.
+        // Do not permit loader, interpreter, credential or PATH overrides.
+        if !matches!(
+            key.as_str(),
+            "LANG" | "LC_ALL" | "LC_CTYPE" | "TZ" | "TERM" | "CI"
+        ) || !keys.insert(key)
+        {
+            return Err(OrchestrationError::new(
+                ErrorCode::ScopeDenied,
+                false,
+                "orch.error.sandboxEnvironmentDenied",
+            ));
         }
+        cmd.env(key, value);
     }
     #[cfg(unix)]
     {
@@ -527,7 +529,11 @@ pub async fn run_controlled_command(
                 match read_bounded_line(&mut reader, &mut buf, cap).await {
                     Ok(LineRead::Line) => {
                         let s = String::from_utf8_lossy(&buf);
-                        out.push_str(&s[..s.len().min(cap - out.len())]);
+                        let mut end = s.len().min(cap - out.len());
+                        while end > 0 && !s.is_char_boundary(end) {
+                            end -= 1;
+                        }
+                        out.push_str(&s[..end]);
                     }
                     _ => break,
                 }
@@ -565,7 +571,7 @@ pub async fn run_controlled_command(
         exit_code,
         cancelled,
         timed_out,
-        sandboxed,
+        sandboxed: true,
         stdout: stdout_str,
         stderr: stderr_str,
         truncated,
@@ -596,8 +602,8 @@ mod tests {
         }
     }
 
-    #[tokio::test]
-    async fn controlled_exec_enforces_containment_secrets_cancel_and_linux_bwrap_sandbox() {
+    #[test]
+    fn controlled_files_enforce_containment_grants_and_secrets() {
         let dir = tempfile::tempdir().unwrap();
         let wt = dir.path().join("wt");
         let outside = dir.path().join("outside");
@@ -680,10 +686,22 @@ mod tests {
                 .code,
             ErrorCode::OutputBlocked
         );
+    }
 
+    #[tokio::test]
+    #[ignore = "requires a hosted native runner with working bubblewrap user/PID namespaces"]
+    async fn orchestration_native_controlled_exec_isolation_and_cancel() {
+        let dir = tempfile::tempdir().unwrap();
+        let wt = dir.path().join("wt");
+        let outside = dir.path().join("outside");
+        std::fs::create_dir_all(&wt).unwrap();
+        std::fs::create_dir_all(&outside).unwrap();
+        std::fs::write(outside.join("secret.txt"), "fixture").unwrap();
+        let grant = test_grant(&wt, 1);
+        let mut filter = EphemeralSecretFilter::new(1, vec![]);
         // Real Linux bwrap enforcement probe & sandboxed command execution.
         let probe = probe_linux_bwrap_enforcement();
-        if which::which("bwrap").is_ok() {
+        {
             assert_eq!(probe.filesystem_sandbox, CapabilityLevel::Supported);
             assert_eq!(probe.network_isolation, CapabilityLevel::Supported);
             let res = run_controlled_command(
@@ -696,7 +714,7 @@ mod tests {
                     args: vec![
                         "-c".into(),
                         format!(
-                            "echo sandboxed && ! (echo nope > '{}/x' 2>/dev/null)",
+                            "echo sandboxed && [ ! -e '{0}/secret.txt' ] && ! (echo nope > '{0}/x' 2>/dev/null)",
                             outside.display()
                         ),
                     ],
@@ -735,7 +753,7 @@ mod tests {
                 relative_cwd: ".".into(),
                 env_allowlist: vec![],
                 allow_network: false,
-                require_sandbox: false,
+                require_sandbox: true,
                 timeout_ms: 30_000,
                 max_output_bytes: 1024,
             },

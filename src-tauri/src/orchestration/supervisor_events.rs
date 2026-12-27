@@ -31,12 +31,22 @@ fn classify_stop_reason(stop_reason: &str) -> &'static str {
     }
 }
 
-fn default_model_for_provider(provider_instance: &str) -> &'static str {
-    match provider_instance {
-        "codex" => "gpt-5-codex",
-        "acp" => "gemini-2.5-pro",
-        _ => "claude-sonnet-4-5",
+fn stale_actor_event() -> OrchestrationError {
+    OrchestrationError::new(ErrorCode::Conflict, false, "orch.error.staleActorEvent")
+}
+
+pub(super) fn ensure_current_event(
+    store: &super::store::OrchestrationStore,
+    dispatch: &str,
+    epoch: i64,
+) -> Result<(), OrchestrationError> {
+    let valid:bool = store.conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM dispatches WHERE id=?1 AND epoch=?2 AND state IN ('starting','active','stopping') AND fenced_at IS NULL)",
+        params![dispatch,epoch], |r|r.get(0)).map_err(|e|super::scheduler::store_err("check actor event epoch",e))?;
+    if !valid {
+        return Err(stale_actor_event());
     }
+    Ok(())
 }
 
 impl OrchestrationSupervisor {
@@ -46,41 +56,48 @@ impl OrchestrationSupervisor {
         agent_id: &str,
         version: &str,
         session_ref: &str,
+        epoch: i64,
         now: i64,
-    ) {
+    ) -> Result<(), OrchestrationError> {
         if session_ref.trim().is_empty() {
-            return;
+            return Ok(());
         }
         let provider = canonical_provider_instance(agent_id);
-        let _ = self.service().commit(|s| {
-            s.conn
+        self.service().commit(|s| {
+            ensure_current_event(s, dispatch_id, epoch)?;
+            let changed = s.conn
                 .execute(
                     "INSERT INTO sessions
                      (id, dispatch_id, provider, version, profile_ref, native_session_ref,
                       workspace_identity, context_generation, submission, resume_strategy,
                       foreground_state, liveness, updated_at)
-                     VALUES (?1, ?2, ?3, ?4,
+                     SELECT ?1, ?2, ?3, ?4,
                          COALESCE((SELECT NULLIF(TRIM(json_extract(t.spec_json,'$.accountScope')),'')
-                         FROM tasks t JOIN dispatches d ON d.task_id=t.id WHERE d.id=?2),'default'), ?5, 'worktree' , 1, 'accepted', 'resume_or_resident', 'running', 'live', ?6)
+                         FROM tasks t JOIN dispatches d ON d.task_id=t.id WHERE d.id=?2),'default'), ?5, 'worktree', ?7, 'accepted', 'resume_or_resident', 'running', 'live', ?6
+                     WHERE EXISTS(SELECT 1 FROM dispatches WHERE id=?2 AND epoch=?7 AND state IN ('starting','active','stopping'))
                      ON CONFLICT(id) DO UPDATE SET
                        provider = excluded.provider, profile_ref = excluded.profile_ref,
-                       native_session_ref = excluded.native_session_ref,
-                       foreground_state = 'running',
-                       liveness = 'live',
-                       updated_at = excluded.updated_at",
+                       context_generation = excluded.context_generation,
+                       updated_at = excluded.updated_at
+                     WHERE sessions.native_session_ref = excluded.native_session_ref
+                       AND sessions.provider = excluded.provider",
                     params![
                         format!("sess-{dispatch_id}"),
                         dispatch_id,
                         provider,
                         version,
                         session_ref,
-                        now
+                        now,
+                        epoch,
                     ],
                 )
                 .map_err(|e| super::scheduler::store_err("upsert session ref", e))?;
+            if changed != 1 {
+                return Err(stale_actor_event());
+            }
             s.backfill_usage_dispatch_attribution(session_ref, dispatch_id, now)
                 .map(|_| ())
-        });
+        })
     }
 
     /// Process one actor event: persist session ref, bridge approvals, write canonical realtime
@@ -94,6 +111,30 @@ impl OrchestrationSupervisor {
         env: AdapterEventEnvelope,
         owner_label: &str,
     ) -> Result<(bool, Option<ProcessExitProof>), OrchestrationError> {
+        // Only the pump belonging to the currently retained physical actor
+        // may mutate the dispatch, even if an old task wakes after replacement.
+        let event_epoch = {
+            let mut workers = self.workers.lock().await;
+            let Some(worker) = workers.get_mut(dispatch_id) else {
+                return Ok((true, None));
+            };
+            if !worker.actor.same_actor(actor)
+                || worker.agent_id != agent_id
+                || !worker.event_cursor.accepts(&env)
+            {
+                return Ok((false, None));
+            }
+            worker.claim.epoch
+        };
+        let still_current = self.service().with_store(|store| {
+            store.conn.query_row(
+                "SELECT EXISTS(SELECT 1 FROM dispatches WHERE id=?1 AND epoch=?2 AND state IN ('starting','active','stopping') AND fenced_at IS NULL)",
+                params![dispatch_id, event_epoch], |row| row.get::<_, bool>(0),
+            ).map_err(|e| e.to_string())
+        }).unwrap_or(false);
+        if !still_current {
+            return Ok((true, None));
+        }
         match env.event {
             AdapterEvent::Initialized { version, .. } => {
                 self.persist_session_ref_and_backfill(
@@ -101,8 +142,9 @@ impl OrchestrationSupervisor {
                     agent_id,
                     &version,
                     &env.session_ref,
+                    event_epoch,
                     now_ms(),
-                );
+                )?;
                 Ok((false, None))
             }
             AdapterEvent::PromptAccepted { turn_id } => {
@@ -112,24 +154,34 @@ impl OrchestrationSupervisor {
                     agent_id,
                     "live",
                     &env.session_ref,
+                    event_epoch,
                     now,
-                );
+                )?;
                 // R5-07: Link the active budget reservation key (`turn-1` / `resume-N`) to both
                 // local and native turn IDs without conflating them with provider request IDs.
-                let _ = self.service().commit(|s| {
-                    let epoch: i64 = s
+                self.service().commit(|s| {
+                    ensure_current_event(s,dispatch_id,event_epoch)?;
+                    let epoch = event_epoch;
+                    let updated = s
                         .conn
-                        .query_row(
-                            "SELECT epoch FROM dispatches WHERE id = ?1",
-                            [dispatch_id],
-                            |r| r.get(0),
+                        .execute(
+                            "UPDATE sessions SET foreground_state='running', liveness='live'
+                         WHERE dispatch_id=?1 AND context_generation=?2 AND native_session_ref=?3",
+                            params![dispatch_id, epoch, env.session_ref],
                         )
-                        .unwrap_or(1);
+                        .map_err(|e| super::scheduler::store_err("accept current prompt", e))?;
+                    if updated != 1 {
+                        return Err(stale_actor_event());
+                    }
                     let res_turn = if epoch <= 1 {
                         "turn-1".to_string()
                     } else {
                         format!("resume-{epoch}")
                     };
+                    s.conn.execute(
+                        "UPDATE question_wakes SET status='delivered' WHERE dispatch_id=?1 AND status='delivering'",
+                        [dispatch_id],
+                    ).map_err(|e| super::scheduler::store_err("confirm provider wake", e))?;
                     s.record_reservation_turn_link(
                         dispatch_id,
                         &res_turn,
@@ -145,13 +197,12 @@ impl OrchestrationSupervisor {
                         None,
                         now,
                     )
-                });
+                })?;
                 Ok((false, None))
             }
             AdapterEvent::RequiresAction { .. } => {
-                let _ = self
-                    .sync_pending_permissions(dispatch_id, owner_label)
-                    .await;
+                self.sync_pending_permissions(dispatch_id, owner_label)
+                    .await?;
                 Ok((false, None))
             }
             AdapterEvent::UsageObserved {
@@ -171,8 +222,9 @@ impl OrchestrationSupervisor {
                     agent_id,
                     "live",
                     &env.session_ref,
+                    event_epoch,
                     now,
-                );
+                )?;
                 let (spec_raw, epoch): (String, i64) = self
                     .service()
                     .with_store(|s| {
@@ -204,7 +256,7 @@ impl OrchestrationSupervisor {
                     .filter(|m| !m.trim().is_empty())
                     .or_else(|| resolved.and_then(|r| r.model))
                     .or_else(|| explicit_model.map(ToOwned::to_owned))
-                    .unwrap_or_else(|| default_model_for_provider(&provider_instance).to_string());
+                    .unwrap_or_else(|| "unknown".to_string());
                 let account_scope = spec
                     .get("accountScope")
                     .and_then(Value::as_str)
@@ -214,6 +266,9 @@ impl OrchestrationSupervisor {
                     .to_string();
                 let effective_turn_id = native_turn_id.or_else(|| env.turn_ref.clone());
                 let local_turn_id = env.turn_ref.clone();
+                if epoch != event_epoch {
+                    return Ok((false, None));
+                }
                 let reservation_turn = if epoch <= 1 {
                     "turn-1".to_string()
                 } else {
@@ -231,7 +286,7 @@ impl OrchestrationSupervisor {
                         env.session_ref
                     ),
                     _ => format!(
-                        "rt:{provider_instance}:{account_scope}:{}:turn:{}:seq-{}",
+                        "rt:{provider_instance}:{account_scope}:{}:turn:{}:epoch-{event_epoch}:seq-{}",
                         env.session_ref,
                         effective_turn_id.as_deref().unwrap_or("none"),
                         env.source_seq
@@ -259,7 +314,8 @@ impl OrchestrationSupervisor {
                     observed_at_ms: now,
                     correction_reason: None,
                 };
-                if let Err(err) = self.service().commit(|s| {
+                self.service().commit(|s| {
+                    ensure_current_event(s, dispatch_id, event_epoch)?;
                     s.record_reservation_turn_link(
                         dispatch_id,
                         &reservation_turn,
@@ -276,9 +332,7 @@ impl OrchestrationSupervisor {
                         now,
                     )?;
                     s.upsert_canonical_usage(&rec, now)
-                }) {
-                    tracing::warn!(dispatch_id = %dispatch_id, key = %err.message_key, "Failed to persist realtime usage");
-                }
+                })?;
                 Ok((false, None))
             }
             AdapterEvent::ForegroundEnded { stop_reason } => {
@@ -296,7 +350,13 @@ impl OrchestrationSupervisor {
                     })
                     .unwrap_or(0);
                 if !actor.pending_permissions().is_empty() || open_approvals > 0 {
-                    return Ok((false, None));
+                    let proof = self
+                        .handle_abnormal_disconnect(
+                            dispatch_id,
+                            "provider_ended_with_pending_approval",
+                        )
+                        .await?;
+                    return Ok((true, Some(proof)));
                 }
                 let state = self.dispatch_state(dispatch_id);
                 if state == "stopping" {
@@ -349,13 +409,14 @@ impl OrchestrationSupervisor {
                                 // snapshot recoverable checkpoint immediately while keeping actor alive!
                                 self.preserve_resident_checkpoint(dispatch_id).await;
                             }
-                            let _ = self.service().commit(|s| {
-                                let _ = s.conn.execute(
+                            self.service().commit(|s| {
+                                ensure_current_event(s,dispatch_id,event_epoch)?;
+                                s.conn.execute(
                                     "UPDATE sessions SET foreground_state = 'idle', updated_at = ?2 WHERE dispatch_id = ?1",
                                     params![dispatch_id, now_ms()],
-                                );
+                                ).map_err(|e|super::scheduler::store_err("settle provider foreground",e))?;
                                 s.on_provider_idle(dispatch_id, now_ms()).map(|_| ())
-                            });
+                            })?;
                         }
                     }
                 }

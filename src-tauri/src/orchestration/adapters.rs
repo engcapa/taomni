@@ -97,6 +97,16 @@ pub enum CodexRpcFrame {
 }
 
 pub fn classify_codex_rpc_frame(frame: &Value) -> Result<CodexRpcFrame, OrchestrationError> {
+    if frame
+        .get("id")
+        .is_some_and(|id| !id.is_null() && !id.is_string() && !id.is_i64() && !id.is_u64())
+    {
+        return Err(OrchestrationError::new(
+            ErrorCode::InvalidInput,
+            false,
+            "orch.error.malformedRpcFrame",
+        ));
+    }
     let has_id = frame.get("id").is_some_and(|v| !v.is_null());
     let method = frame.get("method").and_then(Value::as_str);
     match (has_id, method) {
@@ -410,6 +420,36 @@ mod tests {
         assert_eq!(t2, " world");
         assert_eq!(f2, vec!["99;state=working"]);
 
-        assert_eq!(agent_catalog().len(), 42);
+        let entries = agent_catalog();
+        assert_eq!(entries.len(), 42);
+        let unique = entries
+            .iter()
+            .map(|entry| entry.id)
+            .collect::<std::collections::HashSet<_>>();
+        assert_eq!(unique.len(), 42);
+        let implemented = entries
+            .iter()
+            .filter(|entry| entry.support == CapabilityLevel::Supported)
+            .map(|entry| entry.id)
+            .collect::<std::collections::HashSet<_>>();
+        assert_eq!(
+            implemented,
+            std::collections::HashSet::from(["claude-code", "codex", "acp-gemini", "builtin-llm"])
+        );
+        for entry in entries
+            .iter()
+            .filter(|entry| entry.support == CapabilityLevel::Unverified)
+        {
+            assert!(
+                super::super::supervisor_actors::resolve_provider_model(entry.id, None).is_err(),
+                "{}",
+                entry.id
+            );
+            assert!(
+                super::super::supervisor_actors::resolve_provider_model(entry.name, None).is_err(),
+                "{}",
+                entry.name
+            );
+        }
     }
 }

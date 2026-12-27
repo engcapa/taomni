@@ -73,7 +73,7 @@ fn mobile_handover_and_staged_delivery_check_identity_drift_and_replay() {
     let run = plan.result.unwrap()["runId"].as_str().unwrap().to_owned();
     let now = now_ms();
     let offer = |device: &str, target: &Path| {
-        svc.commit(|s| s.request_mobile_handover(device, &run, target, now))
+        svc.commit(|s| s.request_mobile_handover(device, 0, &run, target, now))
     };
     assert!(offer("mobile", repo.parent().unwrap()).is_err());
     let id = offer("mobile", &repo).unwrap();
@@ -81,7 +81,32 @@ fn mobile_handover_and_staged_delivery_check_identity_drift_and_replay() {
     assert!(offer("second", &repo).is_err());
     let snapshot = svc.commit(|s| s.list_runs_json()).unwrap();
     assert_eq!(snapshot[0]["mobileHandover"]["state"], "pending");
-    let decide = json!({"decision":"accepted","runId":run,"id":id,"targetDir":repo});
+    let events = |device: &str, epoch: i64| {
+        let mut phone = h.clone();
+        phone.device_id = Some(device.into());
+        phone.audience = "mobile".into();
+        phone.channel = format!("mobile:{device}");
+        let response = exec(
+            &svc,
+            &phone,
+            &format!("events-{device}-{epoch}"),
+            "events.since",
+            json!({"generation":svc.generation(),"_deviceEpoch":epoch}),
+        );
+        assert!(response.ok, "{response:?}");
+        response.result.unwrap()["events"].clone()
+    };
+    let owner = events("mobile", 0);
+    assert!(owner.to_string().contains(&id));
+    for private in [events("second", 0), events("mobile", 1)] {
+        assert!(!private.to_string().contains(&id));
+        assert_eq!(
+            private.as_array().unwrap().len(),
+            owner.as_array().unwrap().len()
+        );
+    }
+    let decide =
+        json!({"_deviceEpoch":0,"decision":"accepted","runId":run,"id":id,"targetDir":repo});
     let other = AuthenticatedPrincipal::desktop_human("secondary", now);
     assert!(!exec(&svc, &other, "other", "handover.decide", decide.clone()).ok);
     assert!(exec(&svc, &h, "accept", "handover.decide", decide.clone()).ok);
@@ -162,10 +187,234 @@ fn mobile_handover_and_staged_delivery_check_identity_drift_and_replay() {
         Ok(())
     })
     .unwrap();
+    // Missing or unrelated origin must not create a proposal.
+    super::super::pr_revision::consume(&svc, now + 1);
+    assert_eq!(
+        svc.commit(|s| s.list_runs_json())
+            .unwrap()
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    git(&[
+        "remote",
+        "add",
+        "origin",
+        "https://github.com/other/repo.git",
+    ]);
+    super::super::pr_revision::consume(&svc, now + 1);
+    assert_eq!(
+        svc.commit(|s| s.list_runs_json())
+            .unwrap()
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    git(&[
+        "remote",
+        "set-url",
+        "origin",
+        "https://github.com/org/repo.git",
+    ]);
+    // Exactly one batch of older wakes has no local object. The real
+    // checkout behind #9 must still be proposed on the next sweep.
+    svc.commit(|s| {
+        s.conn
+            .execute(
+                "UPDATE pr_revision_queue SET wake_seq=99 WHERE pr_key='org/repo#9'",
+                [],
+            )
+            .unwrap();
+        for n in 10..42 {
+            let key = format!("org/repo#{n}");
+            s.open_pr_watch(
+                &key,
+                &run,
+                &task,
+                "github.com",
+                "org/repo",
+                n,
+                "missing",
+                "main",
+                now,
+            )?;
+            s.conn
+                .execute(
+                    "INSERT INTO pr_revision_queue(pr_key,head,wake_seq) VALUES(?1,'missing',?2)",
+                    rusqlite::params![key, n],
+                )
+                .unwrap();
+        }
+        Ok(())
+    })
+    .unwrap();
+    super::super::pr_revision::consume(&svc, now + 1);
+    assert_eq!(
+        svc.commit(|s| s.list_runs_json())
+            .unwrap()
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
     for _ in 0..2 {
         super::super::pr_revision::consume(&svc, now + 1);
     }
     let runs = svc.commit(|s| s.list_runs_json()).unwrap();
     assert_eq!(runs.as_array().unwrap().len(), 2);
     assert!(svc.commit(|s| s.claim_next(now_ms())).unwrap().is_none());
+    let revised = runs
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["id"] != run)
+        .unwrap()["id"]
+        .as_str()
+        .unwrap();
+    svc.commit(|s| s.supersede_pr_revision("org/repo#9", now + 2))
+        .unwrap();
+    assert!(
+        !exec(
+            &svc,
+            &h,
+            "stale-revision",
+            "run.approve",
+            json!({
+                "runId":revised,"decision":"approve","expectedProjectId":repo,"expectedBaseRef":head
+            })
+        )
+        .ok
+    );
+    assert!(svc.commit(|s| s.claim_next(now_ms())).unwrap().is_none());
+}
+
+#[test]
+fn phone_offer_and_revoke_bind_recipient_direction_generation_and_exact_receipt() {
+    let dir = tempfile::tempdir().unwrap();
+    let repo = dir.path().join("repo");
+    std::fs::create_dir(&repo).unwrap();
+    let repo = repo.canonicalize().unwrap();
+    init_git_repo(&repo);
+    let database = dir.path().join("store.sqlite");
+    let mut store = super::super::store::OrchestrationStore::open(&database, "first").unwrap();
+    let now = now_ms();
+    let (run, _, _) = store
+        .create_plan(
+            "human",
+            &super::super::contract::CreateRunParams {
+                project_id: repo.to_str().unwrap().into(),
+                base_ref: "main".into(),
+                lead_agent: "Codex".into(),
+                objective: "Review".into(),
+                policy_ref: None,
+            },
+            now,
+        )
+        .unwrap();
+    let human = human();
+    let target = repo.to_str().unwrap();
+    let offer = json!({"_deviceEpoch":0,"decision":"offer","deviceId":"phone-a","runId":run,"targetDir":target});
+    let (_, receipt, _, id) = store
+        .atomic(|s| s.decide_mobile_handover(&human, &offer, now))
+        .unwrap();
+    assert_eq!(receipt["direction"], "mobile");
+    store
+        .conn
+        .execute_batch(
+            "CREATE TEMP TRIGGER fail_revoke BEFORE UPDATE ON mobile_handovers
+        WHEN NEW.state='revoked' BEGIN SELECT RAISE(ABORT,'injected failure'); END;",
+        )
+        .unwrap();
+    assert!(
+        store
+            .atomic(|s| s.revoke_mobile_handovers("phone-a", now))
+            .is_err()
+    );
+    store
+        .conn
+        .execute_batch("DROP TRIGGER fail_revoke")
+        .unwrap();
+    assert!(!store.visible_handover(&id, "phone-a", 1));
+    assert!(
+        store
+            .decide_phone_handover("phone-a", 1, &run, &id, target, "accepted", now)
+            .is_err()
+    );
+    assert_eq!(
+        store
+            .atomic(|s| s.decide_mobile_handover(&human, &offer, now))
+            .unwrap()
+            .3,
+        id
+    );
+    assert!(
+        store
+            .request_mobile_handover("phone-a", 0, &run, &repo, now)
+            .is_err()
+    );
+    assert!(
+        store
+            .decide_phone_handover("phone-b", 0, &run, &id, target, "accepted", now)
+            .is_err()
+    );
+    assert!(
+        store
+            .decide_mobile_handover(
+                &human,
+                &json!({
+                    "_deviceEpoch":0,"decision":"accepted","id":id,"runId":run,"targetDir":target
+                }),
+                now
+            )
+            .is_err()
+    );
+    assert_eq!(
+        store
+            .atomic(|s| s.revoke_mobile_handovers("phone-a", now + 1))
+            .unwrap(),
+        1
+    );
+    assert!(
+        store
+            .decide_phone_handover("phone-a", 0, &run, &id, target, "accepted", now + 2)
+            .is_err()
+    );
+    let (_, _, _, id) = store
+        .atomic(|s| s.decide_mobile_handover(&human, &offer, now + 3))
+        .unwrap();
+    let receipt = store
+        .atomic(|s| s.decide_phone_handover("phone-a", 0, &run, &id, target, "accepted", now + 4))
+        .unwrap();
+    assert_eq!(receipt["state"], "accepted");
+    assert_eq!(
+        store
+            .atomic(|s| s.decide_phone_handover(
+                "phone-a",
+                0,
+                &run,
+                &id,
+                target,
+                "accepted",
+                now + 5
+            ))
+            .unwrap(),
+        receipt
+    );
+    assert!(
+        store
+            .decide_phone_handover("phone-a", 0, &run, &id, target, "rejected", now + 5)
+            .is_err()
+    );
+    let (_, _, _, id) = store
+        .atomic(|s| s.decide_mobile_handover(&human, &offer, now + 6))
+        .unwrap();
+    drop(store);
+    let mut store = super::super::store::OrchestrationStore::open(&database, "second").unwrap();
+    assert!(
+        store
+            .decide_phone_handover("phone-a", 0, &run, &id, target, "accepted", now + 7)
+            .is_err()
+    );
 }

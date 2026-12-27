@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Plus, ShieldAlert } from "lucide-react";
 import { useT } from "../../lib/i18n";
 import { orchestrationRequest, type P3SshEnvironment } from "../../lib/orchestration/ipc";
 import { Button } from "../ui/Button";
+import { useOrchestrationStore } from "../../stores/orchestrationStore";
 
 interface FleetP3SshPanelProps {
   connected: boolean;
@@ -13,6 +14,11 @@ const INPUT_CLASS =
 
 export function FleetP3SshPanel({ connected }: FleetP3SshPanelProps) {
   const t = useT();
+  const generation = useOrchestrationStore((state) => state.generation);
+  const current = useCallback(() => {
+    const state = useOrchestrationStore.getState();
+    return state.generation === generation && state.connected;
+  }, [generation]);
   const [envs, setEnvs] = useState<P3SshEnvironment[]>([]);
   const [envId, setEnvId] = useState("");
   const [host, setHost] = useState("");
@@ -25,16 +31,30 @@ export function FleetP3SshPanel({ connected }: FleetP3SshPanelProps) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const loadRevision = useRef(0);
   const load = useCallback(async () => {
-    if (!connected) return;
-    const res = await orchestrationRequest<{ environments?: P3SshEnvironment[] }>("ssh.env_list");
-    if (res.ok && res.result?.environments) {
+    const revision = ++loadRevision.current;
+    const isLatest = () => current() && revision === loadRevision.current;
+    if (!connected) { setEnvs([]); return; }
+    try {
+      const res = await orchestrationRequest<{ environments?: P3SshEnvironment[] }>("ssh.env_list");
+      if (!isLatest()) return;
+      if (!res.ok || !Array.isArray(res.result?.environments)) {
+        setEnvs([]);
+        setError(res.error?.messageKey ?? t("orchestration.readFailure"));
+        return;
+      }
       setEnvs(res.result.environments);
+      setError(null);
+    } catch {
+      if (isLatest()) { setEnvs([]); setError(t("orchestration.readFailure")); }
     }
-  }, [connected]);
+  }, [connected, current, t]);
 
   useEffect(() => {
+    setEnvs([]);
     void load();
+    return () => { loadRevision.current += 1; };
   }, [load]);
 
   const parsedPort = Number(port);
@@ -70,6 +90,7 @@ export function FleetP3SshPanel({ connected }: FleetP3SshPanelProps) {
         payload.remoteExecutorPath = executorPath.trim();
       }
       const res = await orchestrationRequest("ssh.env_register", payload);
+      if (!current()) return;
       if (!res.ok) {
         setError(res.error?.messageKey ?? "orch.error.invalidSshEnvironment");
         return;
@@ -82,6 +103,8 @@ export function FleetP3SshPanel({ connected }: FleetP3SshPanelProps) {
       setVaultRef("");
       setExecutorPath("");
       await load();
+    } catch {
+      if (current()) setError(t("orchestration.readFailure"));
     } finally {
       setSaving(false);
     }
@@ -92,6 +115,10 @@ export function FleetP3SshPanel({ connected }: FleetP3SshPanelProps) {
       data-testid="fleet-p3-ssh-panel"
       className="rounded border border-[var(--taomni-card-border)] bg-[var(--taomni-panel-bg)] p-2.5 space-y-2 text-xs"
     >
+      <div className="flex justify-end">
+        <Button data-testid="fleet-p3-ssh-refresh" disabled={!connected || saving}
+          onClick={() => void load()}>{t("orchestration.refresh")}</Button>
+      </div>
       <div className="grid grid-cols-3 gap-1.5">
         <input
           aria-label={t("orchestration.p3SshEnvId")}

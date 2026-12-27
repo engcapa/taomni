@@ -16015,6 +16015,13 @@ files:
 - src/components/agents/FleetRunTools.tsx
 - src/components/agents/FleetTransfers.tsx
 - src-tauri/src/orchestration/provider_guard.rs
+- src-tauri/src/orchestration/provider_home.rs
+- src-tauri/src/orchestration/provider_private.rs
+- src-tauri/src/orchestration/actor_process.rs
+- src-tauri/src/orchestration/linux_sandbox.rs
+- src-tauri/src/orchestration/actor_event_cursor.rs
+- src-tauri/src/orchestration/acp_permission_options.rs
+- src-tauri/src/orchestration/usage_scan_io.rs
 - src-tauri/src/orchestration/session_grants.rs
 - src-tauri/src/orchestration/run_budget.rs
 - src-tauri/src/orchestration/pr_delivery.rs
@@ -16089,6 +16096,12 @@ controls:
 - id: fleet-new-run-scope
   selector: '[data-testid="fleet-new-run-scope"]'
   kind: interactive
+- id: fleet-request-redis-version
+  selector: '[data-testid="fleet-request-redis-version"]'
+  kind: interactive
+- id: fleet-approve-redis-version
+  selector: '[data-testid="fleet-approve-redis-version"]'
+  kind: interactive
 - id: fleet-plan-grant
   selector: '[data-testid="fleet-plan-grant"]'
   kind: interactive
@@ -16107,6 +16120,12 @@ controls:
 - id: fleet-transfer-reject
   selector: '[data-testid="fleet-transfer-reject"]'
   kind: interactive
+- id: fleet-transfer-device
+  selector: '[data-testid="fleet-transfer-device"]'
+  kind: interactive
+- id: fleet-transfer-offer
+  selector: '[data-testid="fleet-transfer-offer"]'
+  kind: interactive
 - id: fleet-turn-limit
   selector: '[data-testid="fleet-turn-limit"]'
   kind: interactive
@@ -16116,6 +16135,12 @@ controls:
 - id: fleet-grant-version
   selector: '[data-testid="fleet-grant-version"]'
   kind: interactive
+- id: fleet-grant-session
+  selector: '[data-testid="fleet-grant-session"]'
+  kind: interactive
+- id: fleet-grant-status
+  selector: '[data-testid="fleet-grant-status"]'
+  kind: display
 - id: fleet-delivery
   selector: '[data-testid="fleet-delivery"]'
   kind: interactive
@@ -16163,6 +16188,9 @@ controls:
   kind: interactive
 - id: fleet-pr-preview
   selector: '[data-testid="fleet-pr-preview"]'
+  kind: interactive
+- id: fleet-race-models
+  selector: '[data-testid="fleet-race-models"]'
   kind: interactive
 - id: fleet-race-create
   selector: '[data-testid="fleet-race-create"]'
@@ -16430,6 +16458,9 @@ controls:
 - id: fleet-p3-ssh-executor-path
   selector: '[data-testid="fleet-p3-ssh-executor-path"]'
   kind: interactive
+- id: fleet-p3-ssh-refresh
+  selector: '[data-testid="fleet-p3-ssh-refresh"]'
+  kind: interactive
 - id: fleet-p3-ssh-register
   selector: '[data-testid="fleet-p3-ssh-register"]'
   kind: interactive
@@ -16466,6 +16497,9 @@ controls:
   kind: interactive
 - id: fleet-p3-im-template-repos
   selector: '[data-testid="fleet-p3-im-template-repos"]'
+  kind: interactive
+- id: fleet-p3-im-refresh
+  selector: '[data-testid="fleet-p3-im-refresh"]'
   kind: interactive
 - id: fleet-p3-im-save
   selector: '[data-testid="fleet-p3-im-save"]'
@@ -16508,6 +16542,9 @@ controls:
   selector: '[data-testid="fleet-p3-mcp-ttl-hours"]'
   kind: interactive
   optional: true
+- id: fleet-p3-mcp-refresh
+  selector: '[data-testid="fleet-p3-mcp-refresh"]'
+  kind: interactive
 - id: fleet-p3-mcp-issue
   selector: '[data-testid="fleet-p3-mcp-issue"]'
   kind: interactive
@@ -16655,6 +16692,8 @@ files:
   - mobile-web/src/WorkspaceActions.tsx
   - mobile-web/src/orchDrafts.ts
   - src-tauri/src/mobile/orchestration_routes.rs
+  - src-tauri/src/mobile/auth.rs
+  - src-tauri/src/mobile/settings.rs
   - mobile-web/src/SavedSessionsPanel.tsx
   - mobile-web/src/SessionResults.tsx
   - mobile-web/src/TerminalComposer.tsx
@@ -16690,6 +16729,12 @@ controls:
   - id: mobile-orch-handover-status
     selector: '[data-testid="mobile-orch-handover-status"]'
     kind: display
+  - id: mobile-orch-handover-accept
+    selector: '[data-testid="mobile-orch-handover-accept"]'
+    kind: interactive
+  - id: mobile-orch-handover-reject
+    selector: '[data-testid="mobile-orch-handover-reject"]'
+    kind: interactive
   - id: mobile-orch-folder
     selector: '[data-testid="mobile-orch-folder"]'
     kind: interactive

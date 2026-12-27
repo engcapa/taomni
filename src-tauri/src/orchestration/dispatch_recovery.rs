@@ -38,6 +38,10 @@ impl OrchestrationStore {
                 params![dispatch_id, now],
             )
             .map_err(|e| store_err("close questions on abandon", e))?;
+        self.conn.execute(
+            "UPDATE question_wakes SET status='delivery_unknown' WHERE dispatch_id=?1 AND status='delivering'",
+            [dispatch_id],
+        ).map_err(|e| store_err("fence unconfirmed wake", e))?;
         self.conn
             .execute(
                 "DELETE FROM resume_queue WHERE dispatch_id = ?1",

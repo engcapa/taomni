@@ -1,4 +1,4 @@
-//! Tests for windowless Codex `app-server --stdio` bidirectional actor (TASK-09b).
+//! Tests for the windowless Codex app-server stdio actor (TASK-09b).
 
 use super::*;
 use std::path::Path;
@@ -34,13 +34,13 @@ for raw in sys.stdin:
         # Turn 1 uses numeric server request ID; Turn 2 uses string server request ID!
         req_id = 700 + turn_n if turn_n == 1 else f"str-req-{turn_n}"
         fname = text.split(":",1)[1]
-        emit({"jsonrpc":"2.0","id":req_id,"method":"item/fileChange/requestApproval","params":{"itemId":f"item-{turn_n}","path":fname}})
+        emit({"jsonrpc":"2.0","id":req_id,"method":"item/fileChange/requestApproval","params":{"threadId":"th-codex-1","turnId":f"turn-{turn_n}","itemId":f"item-{turn_n}","path":fname}})
         resp = json.loads(sys.stdin.readline())
         assert resp["id"] == req_id, f"ID mismatch: {resp}"
         if resp["result"]["decision"] == "accept":
             with open(os.path.join(os.getcwd(), fname), "w") as fh:
                 fh.write("codex-wrote")
-        emit({"jsonrpc":"2.0","method":"turn/completed","params":{"turn":{"id":f"turn-{turn_n}","status":"completed"}}})
+        emit({"jsonrpc":"2.0","method":"turn/completed","params":{"threadId":"th-codex-1","turn":{"id":f"turn-{turn_n}","status":"completed"}}})
     elif m == "turn/interrupt":
         emit({"jsonrpc":"2.0","id":mid,"result":{}})
 "#;
@@ -158,15 +158,25 @@ async fn codex_actor_two_turns_string_and_numeric_ids_deny_write_and_resume_fail
     assert!(actor.stop().await.confirmed_exited);
 }
 
+#[cfg(target_os = "linux")]
 #[tokio::test]
+#[ignore = "hosted only: requires a provisioned native Codex binary and enforced Linux isolation"]
 async fn real_codex_binary_app_server_initialize_and_clean_stop() {
-    let Ok(codex_bin) = which::which("codex") else {
-        return;
-    };
-    let wt = tempfile::tempdir().unwrap();
+    // Never discover or run an operator's installed CLI or personal HOME in
+    // the ordinary unit suite. Missing prerequisites are not a passing probe.
+    let binary = PathBuf::from(
+        std::env::var_os("TAOMNI_QA_CODEX_BINARY")
+            .expect("provide a trusted standalone native Codex executable on the hosted runner"),
+    );
+    assert!(binary.is_absolute());
+    let codex_bin = binary.canonicalize().unwrap();
+    assert!(codex_bin.is_file());
+    let fixture = super::super::provider_guard::ManagedLaunchFixture::new();
+    let mut env = fixture.env.clone();
+    env.push(("TAOMNI_WORKTREE_READ_ONLY".into(), "1".into()));
     let actor = CodexActor::spawn(CodexLaunchPlan {
         binary: codex_bin.to_string_lossy().into_owned(),
-        worktree_cwd: wt.path().to_path_buf(),
+        worktree_cwd: fixture.cwd.clone(),
         attempt_epoch: 1,
         context_generation: 1,
         resume_thread_id: None,
@@ -175,9 +185,50 @@ async fn real_codex_binary_app_server_initialize_and_clean_stop() {
         sandbox: "read-only".into(),
         proxy_url: None,
         extra_args: vec![],
-        extra_env: vec![],
+        extra_env: env,
     })
     .await
     .unwrap();
     assert!(actor.stop().await.confirmed_exited);
+    super::super::provider_home::remove_terminal_home(&fixture.profile, "d").unwrap();
+}
+
+#[tokio::test]
+async fn decision_requires_completed_write_and_fails_on_broken_or_stalled_pipe() {
+    use tokio::io::AsyncReadExt;
+    let (tx, mut rx) = mpsc::unbounded_channel();
+    let answer = |tx: mpsc::UnboundedSender<OutboundFrame>| {
+        tokio::spawn(async move { write_decision(&tx, "allow".to_owned()).await })
+    };
+    let result = answer(tx.clone());
+    let frame = rx.recv().await.unwrap();
+    assert!(!result.is_finished());
+    let (mut pipe, mut peer) = tokio::io::duplex(16);
+    frame.write(&mut pipe).await.unwrap();
+    result.await.unwrap().unwrap();
+    let mut buf = [0; 6];
+    peer.read_exact(&mut buf).await.unwrap();
+    assert_eq!(&buf, b"allow\n");
+    drop(peer);
+    let result = answer(tx.clone());
+    assert!(rx.recv().await.unwrap().write(&mut pipe).await.is_err());
+    assert!(result.await.unwrap().is_err());
+
+    let result = answer(tx);
+    let frame = rx.recv().await.unwrap();
+    let (mut pipe, _peer) = tokio::io::duplex(1);
+    let write = frame.write(&mut pipe);
+    tokio::pin!(write);
+    assert!(
+        tokio::time::timeout(Duration::from_millis(10), &mut write)
+            .await
+            .is_err()
+    );
+    assert!(!result.is_finished());
+    result.abort();
+    let _ = result.await;
+    assert_eq!(
+        write.await.unwrap_err().kind(),
+        std::io::ErrorKind::Interrupted
+    );
 }

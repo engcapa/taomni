@@ -43,7 +43,7 @@ jobs:
       - name: Verify runner isolation prerequisites
         run: |
           { rustc -Vv; cargo -V; git --version; protoc --version; /usr/bin/bwrap --version; } | tee evidence/tools.txt
-          /usr/bin/bwrap --unshare-all --die-with-parent --cap-drop ALL --ro-bind /usr /usr \
+          /usr/bin/bwrap --unshare-all --unshare-user --unshare-pid --disable-userns --new-session --die-with-parent --cap-drop ALL --ro-bind /usr /usr \
             --ro-bind /lib /lib --ro-bind /lib64 /lib64 -- /usr/bin/true 2>&1 | tee evidence/namespace.log
       - name: Build embedded mobile assets and the matching CLI
         run: |
@@ -60,6 +60,63 @@ jobs:
           grep -F 'orchestration_provider_isolation_and_budget_recovery ... ok' ../evidence/integration.log
           grep -F 'orchestration_r4_long_objective_dag_artifacts_builtin_isolation_and_recovery ... ok' ../evidence/integration.log
           grep -E 'test result: ok\. [1-9][0-9]* passed; 0 failed; 0 ignored' ../evidence/integration.log
+      - name: Verify orchestration unit regressions in a serial isolated runner
+        working-directory: src-tauri
+        run: |
+          cargo test --locked --lib orchestration -- --test-threads=1 --show-output \
+            2>&1 | tee ../evidence/unit-regressions.log
+          grep -F 'failed_audit_never_releases_a_grant_and_revocation_stays_fail_closed ... ok' ../evidence/unit-regressions.log
+          grep -F 'managed_launch_plan_mounts_only_one_dispatch_and_honors_read_only ... ok' ../evidence/unit-regressions.log
+          grep -E 'test result: ok\. [1-9][0-9]* passed; 0 failed;' ../evidence/unit-regressions.log
+      - name: Exercise the matching CLI and real UDS with disposable protocol fixtures
+        working-directory: src-tauri
+        run: |
+          export TAOMNI_QA_CLI="$CARGO_TARGET_DIR/debug/taomni-cli"
+          test -x "$TAOMNI_QA_CLI"
+          for scenario in \
+            orchestration::cc_actor::d4_tests::d4_early_answer_holds_slot_runs_b_first_then_resumes_a_once \
+            orchestration::cc_actor::d4_tests::d4_late_answer_rotates_b_then_delivers_once_on_same_resident_process \
+            orchestration::cli_test::d6_cli_negative_matrix_rejects_wrong_profile_generation_epoch_audience_and_argv_token \
+            orchestration::cli_test::scoped_cli_pipe_status_question_and_revocation \
+            orchestration::p0a_tests::task05_08_09a_supervisor_lead_delegation_worktree_approval_and_settlement; do
+            logfile="../evidence/${scenario##*::}.log"
+            cargo test --locked --lib "$scenario" -- --exact --ignored --test-threads=1 --show-output \
+              2>&1 | tee "$logfile"
+            grep -F "test $scenario ... ok" "$logfile"
+            grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' "$logfile"
+          done
+      - name: Verify native controlled execution and cancellation
+        working-directory: src-tauri
+        run: |
+          cargo test --locked --lib orchestration_native_controlled_exec_isolation_and_cancel -- --ignored --test-threads=1 \
+            2>&1 | tee ../evidence/controlled-execution.log
+          grep -F 'orchestration_native_controlled_exec_isolation_and_cancel ... ok' ../evidence/controlled-execution.log
+          grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/controlled-execution.log
+      - name: Probe provisioned Codex app-server without login or network
+        if: vars.TAOMNI_QA_CODEX_BINARY != ''
+        env:
+          TAOMNI_QA_CODEX_BINARY: ${{ vars.TAOMNI_QA_CODEX_BINARY }}
+        working-directory: src-tauri
+        run: |
+          test -f "$TAOMNI_QA_CODEX_BINARY" && test -x "$TAOMNI_QA_CODEX_BINARY"
+          sha256sum "$TAOMNI_QA_CODEX_BINARY" > ../evidence/codex-binary.sha256
+          cargo test --locked --lib real_codex_binary_app_server_initialize_and_clean_stop -- --ignored --test-threads=1 \
+            2>&1 | tee ../evidence/codex-app-server.log
+          grep -F 'real_codex_binary_app_server_initialize_and_clean_stop ... ok' ../evidence/codex-app-server.log
+          grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/codex-app-server.log
+      - name: Record unavailable Codex probe prerequisite
+        if: vars.TAOMNI_QA_CODEX_BINARY == ''
+        run: |
+          printf '%s\n' 'BLOCKED: provision a trusted standalone Codex executable and set TAOMNI_QA_CODEX_BINARY for an isolated no-login probe.' > evidence/codex-app-server.blocked.txt
+      - name: Verify mobile handover receipts and authorization at the real routes
+        working-directory: src-tauri
+        run: |
+          cargo test --locked --lib mobile_orchestration_enforces_r3_04_isolated_commit_host_clone_proxy_and_r3_05_transport_and_challenge -- --test-threads=1 \
+            2>&1 | tee ../evidence/mobile-handover.log
+          grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/mobile-handover.log
+          cargo test --locked --lib phone_offer_and_revoke_bind_recipient_direction_generation_and_exact_receipt -- --test-threads=1 \
+            2>&1 | tee ../evidence/mobile-receipt.log
+          grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/mobile-receipt.log
       - name: Preserve logs on success and failure
         if: always()
         uses: actions/upload-artifact@v4

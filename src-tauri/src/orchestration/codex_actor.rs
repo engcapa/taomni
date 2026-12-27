@@ -1,4 +1,4 @@
-//! Windowless Codex `app-server --stdio` bidirectional JSON-RPC actor (§5.1 / TASK-09b).
+//! Windowless Codex `app-server --listen stdio://` bidirectional JSON-RPC actor (§5.1 / TASK-09b).
 //!
 //! Uses 3-way RPC framing (`classify_codex_rpc_frame`) so server requests (with either string
 //! or numeric JSON-RPC `id`) are NEVER dropped, replies on the exact original request ID,
@@ -6,10 +6,10 @@
 //! process group with OS exit proof on `stop()`.
 
 use super::actor_io::{
-    DEFAULT_STOP_GRACE_MS, LineRead, MAX_STDOUT_LINE_BYTES, PendingPermission, PermissionDecision,
-    PermissionKey, ProcessExitProof, configure_windowless_command, read_bounded_line,
-    spawn_bounded_stderr_drain, terminate_process_group,
+    LineRead, MAX_STDOUT_LINE_BYTES, PendingPermission, PermissionDecision, PermissionKey,
+    ProcessExitProof, prepare_windowless_command, read_bounded_line, spawn_bounded_stderr_drain,
 };
+use super::actor_process::ActorProcess;
 use super::adapters::{
     AdapterEvent, AdapterEventEnvelope, CodexRpcFrame, LivenessState, ResumeOutcome,
     classify_codex_rpc_frame,
@@ -22,7 +22,6 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex as StdMutex};
 use std::time::Duration;
 use tokio::io::{AsyncWriteExt, BufReader};
-use tokio::process::Child;
 use tokio::sync::{Mutex, broadcast, mpsc, oneshot};
 
 #[derive(Debug, Clone)]
@@ -42,12 +41,63 @@ pub struct CodexLaunchPlan {
 
 struct OutboundFrame {
     payload: String,
+    written: Option<oneshot::Sender<()>>,
+}
+
+impl OutboundFrame {
+    fn new(payload: String) -> Self {
+        Self {
+            payload,
+            written: None,
+        }
+    }
+
+    async fn write(self, pipe: &mut (impl tokio::io::AsyncWrite + Unpin)) -> std::io::Result<()> {
+        let send = async {
+            pipe.write_all(self.payload.as_bytes()).await?;
+            pipe.write_all(b"\n").await?;
+            pipe.flush().await
+        };
+        if let Some(mut ack) = self.written {
+            // Losing the waiter may leave a partial frame. Stop this writer and
+            // let the supervisor fence the actor, never retry on this stream.
+            tokio::select! {
+                biased;
+                _ = ack.closed() => return Err(std::io::ErrorKind::Interrupted.into()),
+                result = send => result?,
+            }
+            ack.send(()).map_err(|_| std::io::ErrorKind::Interrupted)?;
+        } else {
+            send.await?;
+        }
+        Ok(())
+    }
+}
+
+async fn write_decision(
+    tx: &mpsc::UnboundedSender<OutboundFrame>,
+    payload: String,
+) -> Result<(), OrchestrationError> {
+    let closed = || {
+        OrchestrationError::new(
+            ErrorCode::RuntimeUnavailable,
+            false,
+            "orch.error.codexWriterClosed",
+        )
+    };
+    let (written, receipt) = oneshot::channel();
+    tx.send(OutboundFrame {
+        payload,
+        written: Some(written),
+    })
+    .map_err(|_| closed())?;
+    receipt.await.map_err(|_| closed())
 }
 
 struct SharedCodex {
     thread_id: Option<String>,
     active_turn_id: Option<String>,
-    pending_rpc: HashMap<u64, oneshot::Sender<Result<Value, String>>>,
+    pending_rpc: HashMap<u64, (String, oneshot::Sender<Result<Value, String>>)>,
     pending_permissions: HashMap<PermissionKey, PendingPermission>,
     liveness: LivenessState,
     exit_code: Option<i32>,
@@ -65,8 +115,7 @@ pub struct CodexActor {
     attempt_epoch: u64,
     context_generation: u64,
     model: Option<String>,
-    pid: Option<u32>,
-    child: Arc<Mutex<Option<Child>>>,
+    child: Arc<Mutex<ActorProcess>>,
     control_tx: mpsc::UnboundedSender<OutboundFrame>,
     request_tx: mpsc::UnboundedSender<OutboundFrame>,
     events_tx: broadcast::Sender<AdapterEventEnvelope>,
@@ -81,11 +130,11 @@ pub struct CodexActor {
 impl CodexActor {
     pub async fn spawn(plan: CodexLaunchPlan) -> Result<Self, OrchestrationError> {
         let mut args = if plan.extra_args.is_empty() {
-            vec!["app-server".to_string(), "--stdio".to_string()]
+            vec!["app-server".into(), "--listen".into(), "stdio://".into()]
         } else {
             plan.extra_args.clone()
         };
-        let mut cmd = configure_windowless_command(
+        let mut cmd = prepare_windowless_command(
             &plan.binary,
             &args,
             &plan.worktree_cwd,
@@ -93,7 +142,7 @@ impl CodexActor {
             &plan.extra_env,
         )?;
         let _ = &mut args;
-        let mut child = cmd.spawn().map_err(|e| {
+        let mut child = ActorProcess::spawn(&mut cmd, &plan.extra_env).map_err(|e| {
             OrchestrationError::new(
                 ErrorCode::RuntimeUnavailable,
                 true,
@@ -101,7 +150,6 @@ impl CodexActor {
             )
             .with_details(json!({ "reason": e.to_string() }))
         })?;
-        let pid = child.id();
         let stdin = child.stdin.take().ok_or_else(|| {
             OrchestrationError::new(
                 ErrorCode::RuntimeUnavailable,
@@ -147,10 +195,7 @@ impl CodexActor {
                 if w_stopped.load(Ordering::Acquire) {
                     break;
                 }
-                if stdin.write_all(frame.payload.as_bytes()).await.is_err()
-                    || stdin.write_all(b"\n").await.is_err()
-                    || stdin.flush().await.is_err()
-                {
+                if frame.write(&mut stdin).await.is_err() {
                     break;
                 }
             }
@@ -197,37 +242,54 @@ impl CodexActor {
                         match frame {
                             CodexRpcFrame::Response { id, result, error } => {
                                 if let Some(num_id) = id.as_u64() {
-                                    let tx = {
-                                        let mut st =
-                                            r_shared.lock().unwrap_or_else(|e| e.into_inner());
-                                        // R4-09: Update thread_id & active_turn_id synchronously BEFORE reading the
-                                        // next stdout notification line so `thread/tokenUsage/updated` and
-                                        // `turn/completed` ALWAYS carry authoritative session_ref & turn_ref!
-                                        if error.is_none() && st.pending_rpc.contains_key(&num_id) {
-                                            if let Some(ref val) = result {
-                                                if let Some(tid) = val
-                                                    .pointer("/thread/id")
-                                                    .and_then(Value::as_str)
-                                                {
-                                                    if !tid.is_empty() {
-                                                        st.thread_id = Some(tid.to_string());
+                                    let pending = r_shared
+                                        .lock()
+                                        .unwrap_or_else(|e| e.into_inner())
+                                        .pending_rpc
+                                        .remove(&num_id);
+                                    if let Some((method, tx)) = pending {
+                                        if error.is_none() {
+                                            if let Some(ref value) = result {
+                                                let mut st = r_shared
+                                                    .lock()
+                                                    .unwrap_or_else(|e| e.into_inner());
+                                                if matches!(
+                                                    method.as_str(),
+                                                    "thread/start" | "thread/resume"
+                                                ) {
+                                                    if let Some(thread) = value
+                                                        .pointer("/thread/id")
+                                                        .and_then(Value::as_str)
+                                                        .filter(|s| !s.is_empty())
+                                                    {
+                                                        st.thread_id = Some(thread.to_string());
                                                     }
-                                                }
-                                                if let Some(turn_id) = val
-                                                    .pointer("/turn/id")
-                                                    .or_else(|| val.get("turnId"))
-                                                    .and_then(Value::as_str)
-                                                {
-                                                    if !turn_id.is_empty() {
-                                                        st.active_turn_id =
-                                                            Some(turn_id.to_string());
+                                                } else if method == "turn/start" {
+                                                    if let Some(turn) = value
+                                                        .pointer("/turn/id")
+                                                        .or_else(|| value.get("turnId"))
+                                                        .and_then(Value::as_str)
+                                                        .filter(|s| !s.is_empty())
+                                                    {
+                                                        st.active_turn_id = Some(turn.to_owned());
+                                                        let env = AdapterEventEnvelope {
+                                                            attempt_epoch: epoch,
+                                                            context_generation: gen_id,
+                                                            session_ref: st
+                                                                .thread_id
+                                                                .clone()
+                                                                .unwrap_or_default(),
+                                                            turn_ref: Some(turn.to_owned()),
+                                                            source_seq: st.next_seq(),
+                                                            event: AdapterEvent::PromptAccepted {
+                                                                turn_id: turn.to_owned(),
+                                                            },
+                                                        };
+                                                        let _ = r_events.send(env);
                                                     }
                                                 }
                                             }
                                         }
-                                        st.pending_rpc.remove(&num_id)
-                                    };
-                                    if let Some(tx) = tx {
                                         let res = if let Some(err) = error {
                                             Err(err.to_string())
                                         } else {
@@ -238,7 +300,11 @@ impl CodexActor {
                                 }
                             }
                             CodexRpcFrame::ServerRequest { id, method, params } => {
-                                if method.contains("requestApproval") {
+                                if matches!(
+                                    method.as_str(),
+                                    "item/commandExecution/requestApproval"
+                                        | "item/fileChange/requestApproval"
+                                ) {
                                     let id_str = id
                                         .as_str()
                                         .map(ToOwned::to_owned)
@@ -251,6 +317,22 @@ impl CodexActor {
                                     {
                                         let mut st =
                                             r_shared.lock().unwrap_or_else(|e| e.into_inner());
+                                        // Native approvals are valid only for this thread and
+                                        // active turn, and only the two known response contracts.
+                                        if st.thread_id.as_deref().is_none_or(|thread| {
+                                            params["threadId"].as_str() != Some(thread)
+                                        }) || st.active_turn_id.as_deref().is_none_or(|turn| {
+                                            params["turnId"].as_str() != Some(turn)
+                                        }) || tool_call_id.as_deref().is_none_or(str::is_empty)
+                                            || st
+                                                .pending_permissions
+                                                .values()
+                                                .any(|pending| pending.raw_request_id == id)
+                                        {
+                                            let payload = json!({"jsonrpc":"2.0","id":id,"error":{"code":-32602,"message":"unbound or duplicate approval request"}}).to_string();
+                                            let _ = r_ctrl.send(OutboundFrame::new(payload));
+                                            continue;
+                                        }
                                         let key = PermissionKey {
                                             actor_generation: gen_id,
                                             provider_request_id: id_str,
@@ -290,7 +372,7 @@ impl CodexActor {
                                         "error": { "code": -32601, "message": format!("unsupported method {method}") }
                                     })
                                     .to_string();
-                                    let _ = r_ctrl.send(OutboundFrame { payload: err_frame });
+                                    let _ = r_ctrl.send(OutboundFrame::new(err_frame));
                                 }
                             }
                             CodexRpcFrame::Notification { method, params } => {
@@ -304,7 +386,7 @@ impl CodexActor {
             }
             let unfinished = {
                 let mut st = r_shared.lock().unwrap_or_else(|e| e.into_inner());
-                for (_, tx) in st.pending_rpc.drain() {
+                for (_, (_, tx)) in st.pending_rpc.drain() {
                     let _ = tx.send(Err("codex stdout closed".into()));
                 }
                 st.pending_permissions.clear();
@@ -342,8 +424,7 @@ impl CodexActor {
             attempt_epoch: plan.attempt_epoch,
             context_generation: plan.context_generation,
             model: plan.model.clone(),
-            pid,
-            child: Arc::new(Mutex::new(Some(child))),
+            child: Arc::new(Mutex::new(child)),
             control_tx,
             request_tx,
             events_tx,
@@ -354,7 +435,14 @@ impl CodexActor {
             reader_task: Mutex::new(Some(reader_task)),
             writer_task: Mutex::new(Some(writer_task)),
         };
-        actor.initialize().await?;
+        if let Err(error) = actor.initialize().await {
+            use super::provider_guard::FreshHome;
+            FreshHome::after_failed_start(
+                FreshHome::from_env(&plan.extra_env).as_ref(),
+                actor.stop().await,
+            );
+            return Err(error);
+        }
         Ok(actor)
     }
 
@@ -365,11 +453,11 @@ impl CodexActor {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .pending_rpc
-            .insert(id, tx);
+            .insert(id, (method.to_owned(), tx));
         let payload =
             json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params }).to_string();
         self.request_tx
-            .send(OutboundFrame { payload })
+            .send(OutboundFrame::new(payload))
             .map_err(|_| {
                 OrchestrationError::new(
                     ErrorCode::RuntimeUnavailable,
@@ -377,7 +465,13 @@ impl CodexActor {
                     "orch.error.codexWriterClosed",
                 )
             })?;
-        match tokio::time::timeout(Duration::from_secs(15), rx).await {
+        let response = tokio::time::timeout(Duration::from_secs(15), rx).await;
+        self.shared
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .pending_rpc
+            .remove(&id);
+        match response {
             Ok(Ok(Ok(val))) => Ok(val),
             Ok(Ok(Err(msg))) => {
                 Err(
@@ -404,6 +498,7 @@ impl CodexActor {
             )
             .await?;
         let _ = self.control_tx.send(OutboundFrame {
+            written: None,
             payload: json!({ "jsonrpc": "2.0", "method": "initialized", "params": {} }).to_string(),
         });
         let ver = res
@@ -491,15 +586,24 @@ impl CodexActor {
     }
 
     pub async fn start_turn(&self, text: &str) -> Result<String, OrchestrationError> {
-        let thread_id = self
-            .shared
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .thread_id
-            .clone()
-            .ok_or_else(|| {
+        let thread_id = {
+            let st = self.shared.lock().unwrap_or_else(|e| e.into_inner());
+            if st.active_turn_id.is_some()
+                || st
+                    .pending_rpc
+                    .values()
+                    .any(|(method, _)| method == "turn/start")
+            {
+                return Err(OrchestrationError::new(
+                    ErrorCode::Conflict,
+                    false,
+                    "orch.error.turnAlreadyActive",
+                ));
+            }
+            st.thread_id.clone().ok_or_else(|| {
                 OrchestrationError::new(ErrorCode::Conflict, false, "orch.error.codexNoThread")
-            })?;
+            })?
+        };
         let res = self
             .send_rpc(
                 "turn/start",
@@ -522,15 +626,6 @@ impl CodexActor {
                 )
             })?
             .to_string();
-        emit_codex(
-            &self.shared,
-            &self.events_tx,
-            self.attempt_epoch,
-            self.context_generation,
-            AdapterEvent::PromptAccepted {
-                turn_id: turn_id.clone(),
-            },
-        );
         Ok(turn_id)
     }
 
@@ -570,15 +665,7 @@ impl CodexActor {
             "result": { "decision": dec }
         })
         .to_string();
-        self.control_tx
-            .send(OutboundFrame { payload })
-            .map_err(|_| {
-                OrchestrationError::new(
-                    ErrorCode::RuntimeUnavailable,
-                    false,
-                    "orch.error.codexWriterClosed",
-                )
-            })
+        write_decision(&self.control_tx, payload).await
     }
 
     pub async fn interrupt_turn(&self) -> Result<(), OrchestrationError> {
@@ -623,59 +710,31 @@ impl CodexActor {
             st.active_turn_id = None;
         }
         let _ = self.control_tx.send(OutboundFrame {
+            written: None,
             payload: String::new(),
         });
-        if let Some(h) = self.writer_task.lock().await.take() {
-            let _ = tokio::time::timeout(Duration::from_millis(400), h).await;
-        }
-        let mut exit_code = None;
-        let mut confirmed = false;
-        let mut guard = self.child.lock().await;
-        if let Some(mut c) = guard.take() {
-            match tokio::time::timeout(Duration::from_millis(DEFAULT_STOP_GRACE_MS), c.wait()).await
+        if let Some(mut h) = self.writer_task.lock().await.take() {
+            if tokio::time::timeout(Duration::from_millis(400), &mut h)
+                .await
+                .is_err()
             {
-                Ok(Ok(s)) => {
-                    exit_code = s.code();
-                    confirmed = true;
-                }
-                _ => {
-                    terminate_process_group(c.id());
-                    let _ = c.kill().await;
-                    if let Ok(Ok(s)) = tokio::time::timeout(Duration::from_secs(2), c.wait()).await
-                    {
-                        exit_code = s.code();
-                        confirmed = true;
-                    }
-                }
+                h.abort();
+                let _ = h.await;
             }
-        } else {
-            confirmed = true;
         }
-        drop(guard);
+        let proof = self.child.lock().await.stop().await;
         if let Some(h) = self.reader_task.lock().await.take() {
             let _ = tokio::time::timeout(Duration::from_secs(1), h).await;
         }
-        ProcessExitProof {
-            pid: self.pid,
-            exit_code,
-            confirmed_exited: confirmed,
-            liveness: if confirmed {
-                LivenessState::ExitedReclaimed
-            } else {
-                LivenessState::Unverifiable
-            },
-        }
+        proof
     }
 }
 
 impl Drop for CodexActor {
     fn drop(&mut self) {
         self.stopped.store(true, Ordering::Release);
-        if let Ok(mut guard) = self.child.try_lock() {
-            if let Some(mut c) = guard.take() {
-                terminate_process_group(c.id());
-                let _ = c.start_kill();
-            }
+        if let Ok(mut child) = self.child.try_lock() {
+            child.terminate_now();
         }
     }
 }
@@ -687,8 +746,8 @@ fn emit_codex(
     context_generation: u64,
     event: AdapterEvent,
 ) {
+    let mut st = shared.lock().unwrap_or_else(|e| e.into_inner());
     let env = {
-        let mut st = shared.lock().unwrap_or_else(|e| e.into_inner());
         let seq = st.next_seq();
         AdapterEventEnvelope {
             attempt_epoch,

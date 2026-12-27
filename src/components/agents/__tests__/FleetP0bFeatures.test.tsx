@@ -276,7 +276,7 @@ describe("Fleet P0b approval transfer, real diff review, usage ledger, and event
     snap.tasks[0].state = "ready";
     const mobileDevices = [
       {
-        id: "dev-phone-1",
+        device_id: "dev-phone-1",
         label: "Pixel QA",
         capabilities: { observe: true, reply: false, approve: false, operate: false },
         person_verified_at: null as number | null,
@@ -436,6 +436,32 @@ describe("Fleet P0b approval transfer, real diff review, usage ledger, and event
     const revokeBtn = await screen.findByTestId(/^fleet-p3-mcp-revoke-/);
     fireEvent.click(revokeBtn);
     await waitFor(() => expect(requests("mcp.grant_revoke")).toHaveLength(1));
+    await waitFor(() => expect(screen.queryByTestId(/^fleet-p3-mcp-revoke-/)).toBeNull());
+
+    // A failed status refresh must not masquerade as a stopped server or permit
+    // issuance based on stale status. A subsequent successful read restores it.
+    const original = invoke.getMockImplementation()!;
+    let failStatus = true;
+    invoke.mockImplementation(async (cmd, args) => {
+      if ((args?.request as Request)?.command === "mcp.server_status" && failStatus) {
+        failStatus = false;
+        throw new Error("disconnected");
+      }
+      return original(cmd, args);
+    });
+    fireEvent.change(screen.getByTestId("fleet-p3-mcp-subject"), { target: { value: "retry" } });
+    fireEvent.change(screen.getByTestId("fleet-p3-mcp-run-ids"), { target: { value: "run-billing-1" } });
+    fireEvent.click(screen.getByTestId("fleet-p3-mcp-refresh"));
+    await waitFor(() => {
+      expect(screen.getByTestId("fleet-p3-mcp-status")).not.toHaveTextContent("127.0.0.1:");
+      expect(screen.getByTestId("fleet-p3-mcp-issue")).toBeDisabled();
+    });
+    fireEvent.click(screen.getByTestId("fleet-p3-mcp-refresh"));
+    await waitFor(() => {
+      expect(screen.getByTestId("fleet-p3-mcp-status")).toHaveTextContent("127.0.0.1:");
+      expect(screen.getByTestId("fleet-p3-mcp-issue")).toBeEnabled();
+    });
+    expect(requests("mcp.grant_create")).toHaveLength(1);
   });
 });
 
@@ -500,7 +526,9 @@ it("binds a transfer decision to the exact offer and opens the corresponding run
   invoke.mockImplementation(async (cmd, args) => {
     if (cmd === "orchestration_subscribe") return snap;
     if ((args?.request as Request)?.command === "handover.decide") {
-      run.mobileHandover = null;
+      snap.runs = snap.runs.map((row) => row.id === run.id
+        ? { ...row, mobileHandover: { ...row.mobileHandover!, state: "accepted" } }
+        : row);
       return { ok: true, result: { id: "m1", state: "accepted", runId: run.id } };
     }
     return invokeOrchestration(cmd, args);
@@ -544,4 +572,127 @@ it("selects the reservation mode explicitly and cancels a reviewed commit withou
   fireEvent.click(screen.getByTestId("fleet-delivery-discard"));
   expect(requests("pr.delivery")[0].title).toBe("Reviewed title");
   expect(requests("pr.delivery").map((p) => p.mode)).toEqual(["preview"]);
+});
+
+it("offers a phone continuation to the selected authorized device and accepts three distinct models", async () => {
+  const snap = await snapshot();
+  snap.windowLabel = "main";
+  snap.capabilities = ["run.tools"];
+  snap.runs[0].state = "active";
+  snap.runs[0].leadAgent = "Codex";
+  snap.tasks[0].planOnly = false;
+  snap.tasks[0].requestedScope = ["worktree:read", "worktree:write"];
+  invoke.mockImplementation(async (cmd, args) => {
+    if (cmd === "orchestration_subscribe") return snap;
+    if (cmd === "mobile_status") return { enabled: true, address: null, devices: [
+      { device_id: "phone-a", label: "Observe only", capabilities: { observe: true, operate: false } },
+      { device_id: "phone-b", label: "Authorized phone", capabilities: { observe: true, operate: true } },
+    ] };
+    const request = args?.request as Request | undefined;
+    if (request?.command === "handover.decide") return { ok: true, result: { id: "offer-1" } };
+    if (request?.command === "race.create") return { ok: true, result: { raceId: "race-1" } };
+    return invokeOrchestration(cmd, args);
+  });
+  render(<AgentsPlatformView />);
+  fireEvent.click(await screen.findByTestId("fleet-run-tools"));
+  await screen.findByRole("option", { name: "Authorized phone" });
+  expect(screen.queryByRole("option", { name: "Observe only" })).toBeNull();
+  const offer = screen.getByTestId("fleet-transfer-offer");
+  expect(offer).toBeDisabled();
+  fireEvent.change(screen.getByTestId("fleet-transfer-device"), { target: { value: "phone-b" } });
+  fireEvent.click(offer);
+  await waitFor(() => expect(requests("handover.decide")).toEqual([{
+    decision: "offer", deviceId: "phone-b", runId: snap.runs[0].id, targetDir: snap.runs[0].projectId,
+  }]));
+  const race = screen.getByTestId("fleet-race-create");
+  const textarea = screen.getByLabelText(/Two or three model IDs|每行一个模型 ID/);
+  fireEvent.change(screen.getByTestId("fleet-limit"), { target: { value: "0.5" } });
+  fireEvent.change(textarea, { target: { value: "Codex\ncodex\nClaude Code" } });
+  expect(race).toBeDisabled();
+  fireEvent.change(textarea, { target: { value: "codex:gpt-5-codex\nclaude-code:claude-sonnet-4-5\nacp:gemini-2.5-pro" } });
+  expect(race).toBeEnabled();
+  fireEvent.click(race);
+  await waitFor(() => expect(requests("race.create")).toEqual([expect.objectContaining({
+    models: ["codex:gpt-5-codex", "claude-code:claude-sonnet-4-5", "acp:gemini-2.5-pro"], perModelBudgetNano: "500000000",
+  })]));
+});
+
+it("blocks grants when status is unknown and rechecks the exact target after share or revoke", async () => {
+  const snap = await snapshot();
+  snap.windowLabel = "main";
+  snap.capabilities = ["run.tools"];
+  snap.tasks[0].dispatchState = "active";
+  snap.tasks[0].requestedScope = ["redis.info_readonly"];
+  let statusAvailable = false;
+  let pending = false;
+  let revokeAuditFailed = false;
+  let resolveOld: ((value: unknown) => void) | undefined;
+  invoke.mockImplementation(async (cmd, args) => {
+    if (cmd === "orchestration_subscribe") return snap;
+    if (cmd === "mobile_status") return { enabled: false, address: null, devices: [] };
+    const request = args?.request as Request | undefined;
+    if (request?.command === "domain.execute") {
+      const action = request.params.action;
+      if (action === "session.grant.status") {
+        if (!statusAvailable) return { ok: false };
+        if (request.params.targetSessionId === "old-session") {
+          return new Promise((resolve) => { resolveOld = resolve; });
+        }
+        return { ok: true, result: { pending } };
+      }
+      if (action === "redis.info_readonly") {
+        pending = true;
+        return { ok: true, result: { version: "7.1" } };
+      }
+      if (action === "session.grant.revoke") {
+        pending = false;
+        return revokeAuditFailed ? { ok: false, error: { messageKey: "orch.error.storeBusy" } }
+          : { ok: true, result: { revoked: true } };
+      }
+    }
+    return invokeOrchestration(cmd, args);
+  });
+  render(<AgentsPlatformView />);
+  fireEvent.click(await screen.findByTestId("fleet-run-tools"));
+  const input = await screen.findByTestId("fleet-grant-session");
+  const button = screen.getByTestId("fleet-grant-version");
+  const share = /Share verified Redis version|一次性授权/;
+  const withdraw = /Withdraw Redis version grant|撤回 Redis 版本授权/;
+  expect(button).toBeDisabled();
+  fireEvent.change(input, { target: { value: "session-a" } });
+  await screen.findByTestId("fleet-grant-status");
+  expect(button).toHaveTextContent(/Refresh|刷新/);
+  fireEvent.click(button);
+  await screen.findByTestId("fleet-grant-status");
+  expect(requests("domain.execute").every((p) => p.action === "session.grant.status")).toBe(true);
+
+  statusAvailable = true;
+  fireEvent.change(input, { target: { value: "old-session" } });
+  await waitFor(() => expect(resolveOld).toBeDefined());
+  expect(button).toBeDisabled();
+  fireEvent.change(input, { target: { value: "session-b" } });
+  await waitFor(() => { expect(button).toBeEnabled(); expect(button).toHaveTextContent(share); });
+  await act(async () => { resolveOld?.({ ok: true, result: { pending: true } }); });
+  expect(button).toHaveTextContent(share);
+
+  fireEvent.click(button);
+  await waitFor(() => expect(button).toHaveTextContent(withdraw));
+  expect(requests("domain.execute").filter((p) => p.action === "redis.info_readonly")).toEqual([{
+    action: "redis.info_readonly", engine: "redis", humanConfirmed: true, targetSessionId: "session-b",
+    grantRunId: snap.runs[0].id, grantDispatchId: snap.tasks[0].activeDispatchId,
+  }]);
+  fireEvent.click(button);
+  await waitFor(() => { expect(button).toBeEnabled(); expect(button).toHaveTextContent(share); });
+  expect(requests("domain.execute").filter((p) => p.action === "session.grant.revoke")).toEqual([{
+    action: "session.grant.revoke", humanConfirmed: true, targetSessionId: "session-b",
+    grantRunId: snap.runs[0].id, grantDispatchId: snap.tasks[0].activeDispatchId,
+  }]);
+
+  fireEvent.click(button);
+  await waitFor(() => expect(button).toHaveTextContent(withdraw));
+  revokeAuditFailed = true;
+  fireEvent.click(button);
+  await waitFor(() => { expect(button).toBeEnabled(); expect(button).toHaveTextContent(share); });
+  expect(screen.getByRole("alert")).toHaveTextContent("orch.error.storeBusy");
+  expect(screen.queryByTestId("fleet-tools-result")).toBeNull();
 });

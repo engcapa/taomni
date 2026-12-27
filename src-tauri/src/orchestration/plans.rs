@@ -91,6 +91,16 @@ impl OrchestrationStore {
         input: &CreateRunParams,
         now: i64,
     ) -> Result<(String, String, u64)> {
+        self.create_scoped_plan(subject, input, false, now)
+    }
+
+    pub(super) fn create_scoped_plan(
+        &mut self,
+        subject: &str,
+        input: &CreateRunParams,
+        request_redis: bool,
+        now: i64,
+    ) -> Result<(String, String, u64)> {
         if input.lead_agent.trim().is_empty()
             || input.policy_ref.is_some()
             || input.objective.len() > 16384
@@ -134,11 +144,14 @@ impl OrchestrationStore {
                 ("verify", "Verify tests & diff review".to_owned()),
             ]
         };
-        let base_scope = if input.lead_agent == "Taomni Built-in" {
+        let mut base_scope = if input.lead_agent == "Taomni Built-in" {
             vec!["worktree:read".into()]
         } else {
             vec!["worktree:read".into(), "worktree:write".into()]
         };
+        if request_redis && input.lead_agent != "Taomni Built-in" {
+            base_scope.push("redis.info_readonly".into());
+        }
         for (phase, title) in steps {
             let params = CreateTaskParams {
                 run_id: run_id.clone(),
@@ -177,12 +190,15 @@ impl OrchestrationStore {
                 "orch.error.invalidApprovedScope",
             )
         };
-        if scope.len() > 2
-            || scope.first() == scope.get(1)
+        if scope.len() > 3
+            || scope.iter().collect::<std::collections::HashSet<_>>().len() != scope.len()
             || !scope.iter().any(|s| s == "worktree:read")
-            || scope
-                .iter()
-                .any(|s| !matches!(s.as_str(), "worktree:read" | "worktree:write"))
+            || scope.iter().any(|s| {
+                !matches!(
+                    s.as_str(),
+                    "worktree:read" | "worktree:write" | "redis.info_readonly"
+                )
+            })
         {
             return Err(invalid());
         }
@@ -364,6 +380,12 @@ impl OrchestrationStore {
                 }
                 if let Some(scope) = approved_scope {
                     self.narrow_plan_scope(run_id, scope)?;
+                } else if self.conn.query_row(
+                    "SELECT EXISTS(SELECT 1 FROM tasks t, json_each(t.requested_scope_json) a
+                     WHERE t.run_id=?1 AND json_extract(t.spec_json,'$.planOnly')=1 AND a.value='redis.info_readonly')",
+                    [run_id],|r|r.get::<_,bool>(0)
+                ).map_err(|e|store_err("check explicit Redis approval",e))? {
+                    return Err(OrchestrationError::new(ErrorCode::ScopeDenied,false,"orch.error.invalidApprovedScope"));
                 }
                 for tid in &planned_ids {
                     self.conn

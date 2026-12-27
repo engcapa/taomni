@@ -147,18 +147,18 @@ for raw in sys.stdin:
         if turn_n == 1:
             print(json.dumps({"jsonrpc": "2.0", "id": rid, "result": {"turn": {"id": "turn-cx-nat-1"}}}), flush=True)
             print(json.dumps({"jsonrpc": "2.0", "method": "thread/tokenUsage/updated",
-                              "params": {"turnId": "turn-cx-nat-1", "responseId": "resp_cx_1a", "model": "gpt-5-codex",
+                              "params": {"threadId":"sess-cx-r507","turnId": "turn-cx-nat-1", "responseId": "resp_cx_1a", "model": "gpt-5-codex",
                                          "usage": {"inputTokens": 400, "cachedInputTokens": 0, "outputTokens": 100}}}), flush=True)
             print(json.dumps({"jsonrpc": "2.0", "method": "thread/tokenUsage/updated",
-                              "params": {"turnId": "turn-cx-nat-1", "responseId": "resp_cx_1b", "model": "gpt-5-codex",
+                              "params": {"threadId":"sess-cx-r507","turnId": "turn-cx-nat-1", "responseId": "resp_cx_1b", "model": "gpt-5-codex",
                                          "usage": {"inputTokens": 600, "cachedInputTokens": 0, "outputTokens": 100}}}), flush=True)
-            print(json.dumps({"jsonrpc": "2.0", "method": "turn/completed", "params": {"turn": {"id": "turn-cx-nat-1", "status": "completed"}}}), flush=True)
+            print(json.dumps({"jsonrpc": "2.0", "method": "turn/completed", "params": {"threadId":"sess-cx-r507","turn": {"id": "turn-cx-nat-1", "status": "completed"}}}), flush=True)
         else:
             print(json.dumps({"jsonrpc": "2.0", "id": rid, "result": {"turn": {"id": "turn-cx-nat-2"}}}), flush=True)
             print(json.dumps({"jsonrpc": "2.0", "method": "thread/tokenUsage/updated",
-                              "params": {"turnId": "turn-cx-nat-2", "responseId": "resp_cx_2a", "model": "gpt-5-codex",
+                              "params": {"threadId":"sess-cx-r507","turnId": "turn-cx-nat-2", "responseId": "resp_cx_2a", "model": "gpt-5-codex",
                                          "usage": {"inputTokens": 800, "cachedInputTokens": 0, "outputTokens": 200}}}), flush=True)
-            print(json.dumps({"jsonrpc": "2.0", "method": "turn/completed", "params": {"turn": {"id": "turn-cx-nat-2", "status": "completed"}}}), flush=True)
+            print(json.dumps({"jsonrpc": "2.0", "method": "turn/completed", "params": {"threadId":"sess-cx-r507","turn": {"id": "turn-cx-nat-2", "status": "completed"}}}), flush=True)
 "#,
     );
 

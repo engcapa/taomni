@@ -250,6 +250,12 @@ async fn spawn_worker_pump(
                 .await
             {
                 tracing::warn!(dispatch_id = %dispatch_id, key = %err.message_key, "Initial pending permission sync failed");
+                if supervisor.owns_actor(&dispatch_id, &actor).await {
+                    let _ = supervisor
+                        .handle_abnormal_disconnect(&dispatch_id, "provider_permission_not_durable")
+                        .await;
+                }
+                return;
             }
         }
         loop {
@@ -258,6 +264,7 @@ async fn spawn_worker_pump(
                 res = rx.recv() => {
                     match res {
                         Ok(env) => {
+                            if !supervisor.owns_actor(&dispatch_id, &actor).await { break; }
                             match supervisor
                                 .handle_actor_event(&dispatch_id, &agent_id, &actor, env, "main")
                                 .await
@@ -266,15 +273,18 @@ async fn spawn_worker_pump(
                                 Ok((_, None)) => {}
                                 Err(err) => {
                                     tracing::warn!(dispatch_id = %dispatch_id, key = %err.message_key, "handle_actor_event returned error");
+                                    if supervisor.owns_actor(&dispatch_id,&actor).await {
+                                        let _ = supervisor.handle_abnormal_disconnect(&dispatch_id,"provider_event_not_durable").await;
+                                    }
+                                    break;
                                 }
                             }
                         }
                         Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {
-                            if !actor.pending_permissions().is_empty() {
-                                let _ = supervisor
-                                    .sync_pending_permissions(&dispatch_id, "main")
-                                    .await;
+                            if supervisor.owns_actor(&dispatch_id, &actor).await {
+                                let _ = supervisor.handle_abnormal_disconnect(&dispatch_id, "provider_event_gap").await;
                             }
+                            break;
                         }
                         Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
                     }

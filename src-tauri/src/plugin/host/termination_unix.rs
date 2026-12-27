@@ -11,6 +11,11 @@ mod macos;
 #[cfg(target_os = "macos")]
 use macos::group_has_live_processes;
 
+#[cfg(target_os = "macos")]
+pub(super) fn owned_group_is_live(group: libc::pid_t) -> io::Result<bool> {
+    group_has_live_processes(group)
+}
+
 pub(super) fn wait(
     child: &mut Child,
     group: Option<libc::pid_t>,

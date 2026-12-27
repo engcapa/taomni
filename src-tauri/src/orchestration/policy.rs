@@ -38,7 +38,7 @@ impl PlatformIsolationProbe {
     pub fn probe_current_host() -> Self {
         #[cfg(target_os = "linux")]
         {
-            let has_bwrap = which::which("bwrap").is_ok();
+            let has_bwrap = std::path::Path::new(super::linux_sandbox::BWRAP).is_file();
             let user_ns = std::fs::read_to_string("/proc/sys/kernel/unprivileged_userns_clone")
                 .map(|s| s.trim() == "1")
                 .unwrap_or(false);
@@ -54,10 +54,10 @@ impl PlatformIsolationProbe {
             }
             Self {
                 platform: format!("linux-{}", std::env::consts::ARCH),
-                process_tree_control: CapabilityLevel::Supported,
+                process_tree_control: CapabilityLevel::Unverified,
                 filesystem_sandbox: fs_level,
                 network_isolation: CapabilityLevel::Unverified,
-                evidence_version: "probe.v1".into(),
+                evidence_version: "probe.v2".into(),
                 notes,
             }
         }
@@ -65,12 +65,12 @@ impl PlatformIsolationProbe {
         {
             Self {
                 platform: "macos".into(),
-                process_tree_control: CapabilityLevel::Supported,
+                process_tree_control: CapabilityLevel::Unverified,
                 filesystem_sandbox: CapabilityLevel::Unverified,
                 network_isolation: CapabilityLevel::Unverified,
-                evidence_version: "probe.v1".into(),
+                evidence_version: "probe.v2".into(),
                 notes: vec![
-                    "macOS process groups do not constitute full filesystem/network sandbox".into(),
+                    "macOS owned process groups and parent-death watchdog are not a full filesystem/network sandbox; managed external actors remain disabled".into(),
                 ],
             }
         }
@@ -78,12 +78,12 @@ impl PlatformIsolationProbe {
         {
             Self {
                 platform: "windows-x86_64".into(),
-                process_tree_control: CapabilityLevel::Supported,
+                process_tree_control: CapabilityLevel::Unverified,
                 filesystem_sandbox: CapabilityLevel::Unverified,
                 network_isolation: CapabilityLevel::Unverified,
-                evidence_version: "probe.v1".into(),
+                evidence_version: "probe.v2".into(),
                 notes: vec![
-                    "Job Objects track lifecycle only; AppContainer/ACL must be verified".into(),
+                    "Windows suspended Job Object assignment covers process ownership only; AppContainer/ACL/network enforcement must be verified".into(),
                 ],
             }
         }

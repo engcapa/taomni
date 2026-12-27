@@ -202,7 +202,7 @@ pub(crate) fn create_multi_model_race_in_store_with_hook(
     now: i64,
     before_contestant_git: &dyn Fn(usize) -> Result<(), OrchestrationError>,
 ) -> Result<CreatedRace, OrchestrationError> {
-    if models.len() < 2 {
+    if !(2..=3).contains(&models.len()) {
         return Err(OrchestrationError::new(
             ErrorCode::InvalidInput,
             false,
@@ -219,7 +219,25 @@ pub(crate) fn create_multi_model_race_in_store_with_hook(
     // R4-10: Pre-validate ALL models BEFORE creating any SQLite or Git state!
     let mut resolved_models = Vec::with_capacity(models.len());
     for model in models {
-        resolved_models.push((model.clone(), resolve_provider_model(model, None)?));
+        let resolved = resolve_provider_model(model, None)?;
+        let duplicate = resolved_models.iter().any(
+            |(_, old): &(String, super::supervisor_actors::ResolvedProviderModel)| {
+                old.provider_instance == resolved.provider_instance
+                    && match (&old.model, &resolved.model) {
+                        (Some(left), Some(right)) => left.eq_ignore_ascii_case(right),
+                        // A provider-default model could resolve to any explicit model.
+                        _ => true,
+                    }
+            },
+        );
+        if duplicate {
+            return Err(OrchestrationError::new(
+                ErrorCode::InvalidInput,
+                false,
+                "orch.error.raceNeedsMultipleModels",
+            ));
+        }
+        resolved_models.push((model.clone(), resolved));
     }
     let canon_repo = std::fs::canonicalize(repo_root).map_err(|_| {
         OrchestrationError::new(ErrorCode::InvalidInput, false, "orch.error.invalidRepoRoot")

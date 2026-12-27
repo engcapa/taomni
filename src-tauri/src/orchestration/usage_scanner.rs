@@ -5,11 +5,12 @@ use super::contract::{ErrorCode, OrchestrationError};
 use super::scheduler::store_err;
 use super::store::OrchestrationStore;
 use super::usage_ledger::CanonicalUsageInput;
+use super::usage_scan_io::{ScanLine, open_log, read_line, single_link};
 use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
-use std::io::{Read, Seek, SeekFrom};
+use std::io::{BufReader, Read, Seek, SeekFrom};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -60,8 +61,9 @@ fn prefix_matches_previous(current_prefix_bytes: &[u8], stored_tag: &str) -> boo
     hex::encode(h.finalize()) == stored_tag
 }
 
-fn file_identity(path: &Path) -> Result<String, String> {
-    let meta = std::fs::symlink_metadata(path).map_err(|e| e.to_string())?;
+fn file_identity(path: &Path, meta: &std::fs::Metadata) -> Result<String, String> {
+    #[cfg(unix)]
+    let _ = path;
     #[cfg(unix)]
     {
         use std::os::unix::fs::MetadataExt;
@@ -112,14 +114,21 @@ pub fn scan_authorized_directory(
                 continue;
             }
             if meta.is_dir() {
-                stack.push(path);
+                if path.canonicalize().is_ok_and(|canonical| canonical == path) {
+                    stack.push(path);
+                }
+
                 continue;
             }
-            if path.extension().and_then(|e| e.to_str()) != Some("jsonl") {
+            if !meta.is_file()
+                || !single_link(&meta)
+                || path.extension().and_then(|e| e.to_str()) != Some("jsonl")
+            {
                 continue;
             }
             scan_single_jsonl(
                 store,
+                &canon_root,
                 &path,
                 account_scope,
                 provider_hint,
@@ -134,6 +143,7 @@ pub fn scan_authorized_directory(
 
 fn scan_single_jsonl(
     store: &mut OrchestrationStore,
+    root: &Path,
     path: &Path,
     account_scope: &str,
     provider_hint: &str,
@@ -141,16 +151,21 @@ fn scan_single_jsonl(
     now: i64,
     report: &mut ScanReport,
 ) -> Result<(), OrchestrationError> {
-    let fid = file_identity(path).map_err(|_| {
-        OrchestrationError::new(ErrorCode::RuntimeUnavailable, false, "orch.error.scanStat")
-    })?;
-    let mut file = std::fs::File::open(path).map_err(|_| {
+    let mut file = open_log(root, path).map_err(|_| {
         OrchestrationError::new(ErrorCode::RuntimeUnavailable, false, "orch.error.scanOpen")
     })?;
-    let file_len = file.metadata().map(|m| m.len()).unwrap_or(0);
+    let meta = file.metadata().map_err(|_| {
+        OrchestrationError::new(ErrorCode::RuntimeUnavailable, false, "orch.error.scanStat")
+    })?;
+    let fid = file_identity(path, &meta).map_err(|_| {
+        OrchestrationError::new(ErrorCode::RuntimeUnavailable, false, "orch.error.scanStat")
+    })?;
+    let file_len = meta.len();
     let mut prefix_buf = vec![0u8; file_len.min(256) as usize];
     if !prefix_buf.is_empty() {
-        let _ = file.read_exact(&mut prefix_buf);
+        file.read_exact(&mut prefix_buf).map_err(|_| {
+            OrchestrationError::new(ErrorCode::RuntimeUnavailable, false, "orch.error.scanOpen")
+        })?;
     }
     let current_prefix = sha256_prefix_tagged(&prefix_buf);
 
@@ -165,7 +180,7 @@ fn scan_single_jsonl(
         .optional()
         .map_err(|e| store_err("read scan cursor failed", e))?;
 
-    let (mut generation, mut offset, mut codex_cur) = match prev {
+    let (generation, mut offset, mut codex_cur) = match prev {
         Some((gen_n, off, pref, cum_json))
             if (off as u64) <= file_len
                 && (off == 0 || prefix_matches_previous(&prefix_buf, &pref)) =>
@@ -189,36 +204,42 @@ fn scan_single_jsonl(
     file.seek(SeekFrom::Start(offset)).map_err(|_| {
         OrchestrationError::new(ErrorCode::RuntimeUnavailable, false, "orch.error.scanSeek")
     })?;
-    let mut remaining = Vec::new();
-    let _ = file.read_to_end(&mut remaining);
+    let mut reader = BufReader::with_capacity(64 * 1024, file.take(file_len - offset));
+    let mut line_bytes = Vec::new();
     report.files_scanned += 1;
-
-    let mut pos = 0usize;
     let mut line_no = codex_cur.line_no;
-    while pos < remaining.len() {
-        if cancel.load(Ordering::Acquire) {
-            report.cancelled = true;
-            break;
-        }
-        let Some(rel_nl) = remaining[pos..].iter().position(|&b| b == b'\n') else {
-            // Half-line without trailing newline: defer until next scan!
-            report.partial_lines_deferred += 1;
-            break;
+    loop {
+        let (len, oversized) = match read_line(
+            &mut reader,
+            &mut line_bytes,
+            MAX_SCAN_LINE_BYTES,
+            cancel,
+        )
+        .map_err(|_| {
+            OrchestrationError::new(ErrorCode::RuntimeUnavailable, false, "orch.error.scanOpen")
+        })? {
+            ScanLine::Complete { len, oversized } => (len, oversized),
+            ScanLine::Partial => {
+                report.partial_lines_deferred += 1;
+                break;
+            }
+            ScanLine::Cancelled => {
+                report.cancelled = true;
+                break;
+            }
+            ScanLine::Eof => break,
         };
-        let line_bytes = &remaining[pos..pos + rel_nl];
-        pos += rel_nl + 1;
-        offset += (rel_nl + 1) as u64;
+        offset += len;
         line_no += 1;
         codex_cur.line_no = line_no;
-
-        if line_bytes.is_empty() {
-            continue;
-        }
-        if line_bytes.len() > MAX_SCAN_LINE_BYTES {
+        if oversized {
             report.malformed_lines_skipped += 1;
             continue;
         }
-        let Ok(val) = serde_json::from_slice::<Value>(line_bytes) else {
+        if line_bytes.is_empty() {
+            continue;
+        }
+        let Ok(val) = serde_json::from_slice::<Value>(&line_bytes) else {
             report.malformed_lines_skipped += 1;
             continue;
         };
@@ -245,7 +266,6 @@ fn scan_single_jsonl(
         }
     }
 
-    let _ = &mut generation;
     let cum_json = serde_json::to_string(&codex_cur).ok();
     store
         .conn
@@ -568,228 +588,5 @@ fn parse_codex_jsonl_entry(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use std::io::Write;
-
-    #[test]
-    fn scanner_handles_claude_dedupe_half_lines_codex_deltas_fork_suppression_and_rotation() {
-        let dir = tempfile::tempdir().unwrap();
-        let scan_dir = dir.path().join("transcripts");
-        std::fs::create_dir_all(&scan_dir).unwrap();
-        let claude_log = scan_dir.join("claude.jsonl");
-        let codex_log = scan_dir.join("codex.jsonl");
-
-        // Claude log: duplicate streaming snapshots + <synthetic> skip + advisor + trailing half-line!
-        let part1 = concat!(
-            r#"{"sessionId":"s1","requestId":"r1","timestampMs":1700000000000,"message":{"id":"m1","model":"claude-sonnet-4","usage":{"input_tokens":100,"cache_read_input_tokens":20,"cache_creation_input_tokens":5,"output_tokens":8}}}"#,
-            "\n",
-            r#"{"sessionId":"s1","requestId":"r1","timestampMs":1700000000500,"message":{"id":"m1","model":"claude-sonnet-4","usage":{"input_tokens":100,"cache_read_input_tokens":20,"cache_creation_input_tokens":4,"output_tokens":12,"advisor_usage":{"model":"claude-opus-4","input_tokens":10,"output_tokens":5}}}}"#,
-            "\n",
-            r#"{"sessionId":"s1","requestId":"rsyn","timestampMs":1700000000600,"message":{"id":"msyn","model":"<synthetic>","usage":{"input_tokens":999,"output_tokens":999}}}"#,
-            "\n",
-            r#"{"sessionId":"s1","requestId":"r2","timestampMs":1700000001000,"message":{"id":"m2","model":"claude-sonnet-4""#
-        );
-        std::fs::write(&claude_log, part1).unwrap();
-
-        // Codex log: cumulative deltas + fork-copy suppression + response_id dedupe.
-        let codex_lines = concat!(
-            r#"{"type":"token_count","session_id":"cx1","timestamp_ms":1700000002000,"info":{"total_token_usage":{"input_tokens":500,"cached_input_tokens":100,"output_tokens":50,"reasoning_output_tokens":20}}}"#,
-            "\n",
-            r#"{"type":"token_count","session_id":"cx1","timestamp_ms":1700000003000,"info":{"total_token_usage":{"input_tokens":800,"cached_input_tokens":200,"output_tokens":90,"reasoning_output_tokens":35}}}"#,
-            "\n",
-            r#"{"copied_from_fork":true,"response_id":"fork-ignore","usage":{"input_tokens":9999,"output_tokens":9999}}"#,
-            "\n",
-            r#"{"response_id":"resp-1","session_id":"cx1","timestamp_ms":1700000004000,"usage":{"input_tokens":200,"cached_input_tokens":50,"output_tokens":30,"reasoning_output_tokens":10}}"#,
-            "\n"
-        );
-        std::fs::write(&codex_log, codex_lines).unwrap();
-
-        let mut store = OrchestrationStore::open_in_memory("gen-usage").unwrap();
-        let cancel = AtomicBool::new(false);
-        let r1 = scan_authorized_directory(
-            &mut store,
-            &scan_dir,
-            "acct-1",
-            "auto",
-            &cancel,
-            1_700_000_010_000,
-        )
-        .unwrap();
-        assert_eq!(r1.partial_lines_deferred, 1);
-
-        // Append rest of half-line -> scanned cleanly on next pass without duplicating earlier lines.
-        let mut fh = std::fs::OpenOptions::new()
-            .append(true)
-            .open(&claude_log)
-            .unwrap();
-        writeln!(
-            fh,
-            r#","usage":{{"input_tokens":50,"output_tokens":10}}}}}}"#
-        )
-        .unwrap();
-        let r2 = scan_authorized_directory(
-            &mut store,
-            &scan_dir,
-            "acct-1",
-            "auto",
-            &cancel,
-            1_700_000_020_000,
-        )
-        .unwrap();
-        assert_eq!(r2.partial_lines_deferred, 0);
-        assert_eq!(r2.records_upserted, 1);
-
-        // Verify exact totals:
-        // Claude r1 primary: nc=100, cr=20, cw=5, out=12 -> 137; advisor: 10+5=15; r2: 50+10=60.
-        // Codex cum1: nc=400, cr=100, out=50; cum2 delta: nc=200, cr=100, out=40; resp-1: nc=150, cr=50, out=30.
-        // Total non_cached_input = 100+10+50+400+200+150 = 910; cache_read = 20+100+100+50 = 270; cw=5; out=12+5+10+50+40+30=147.
-        // Reasoning (35+10=45) is NOT added on top of output!
-        let summary = store
-            .query_usage_summary(None, None, None, 480, 1_700_000_030_000)
-            .unwrap();
-        assert_eq!(summary.total_non_cached_input, 910);
-        assert_eq!(summary.total_cache_read, 270);
-        assert_eq!(summary.total_cache_write, 5);
-        assert_eq!(summary.total_output, 147);
-        assert_eq!(summary.total_reasoning, 45);
-        assert_eq!(summary.total_tokens, 910 + 270 + 5 + 147);
-        assert_eq!(summary.advisor_record_count, 1);
-    }
-
-    #[test]
-    fn cr17_persists_codex_line_no_across_incremental_scans_rotation_and_reconciles_provisional() {
-        let dir = tempfile::tempdir().unwrap();
-        let scan_dir = dir.path().join("inc");
-        std::fs::create_dir_all(&scan_dir).unwrap();
-        let codex_log = scan_dir.join("codex-inc.jsonl");
-        let claude_log = scan_dir.join("claude-reconcile.jsonl");
-
-        // Pass 1: 1st cumulative line.
-        std::fs::write(
-            &codex_log,
-            concat!(
-                r#"{"type":"token_count","session_id":"cx-inc","timestamp_ms":1700000001000,"info":{"total_token_usage":{"input_tokens":100,"cached_input_tokens":20,"output_tokens":10,"reasoning_output_tokens":0}}}"#,
-                "\n"
-            ),
-        )
-        .unwrap();
-        let mut store = OrchestrationStore::open_in_memory("gen-cr17").unwrap();
-        let cancel = AtomicBool::new(false);
-        let p1 = scan_authorized_directory(
-            &mut store,
-            &scan_dir,
-            "acct",
-            "codex",
-            &cancel,
-            1_700_000_002_000,
-        )
-        .unwrap();
-        assert_eq!(p1.records_upserted, 1);
-
-        // Pass 2: incremental append — line_no MUST continue at 2 (not reset to 1 and overwrite line 1!).
-        let mut fh = std::fs::OpenOptions::new()
-            .append(true)
-            .open(&codex_log)
-            .unwrap();
-        writeln!(
-            fh,
-            r#"{{"type":"token_count","session_id":"cx-inc","timestamp_ms":1700000003000,"info":{{"total_token_usage":{{"input_tokens":250,"cached_input_tokens":50,"output_tokens":30,"reasoning_output_tokens":5}}}}}}"#
-        )
-        .unwrap();
-        drop(fh);
-        let p2 = scan_authorized_directory(
-            &mut store,
-            &scan_dir,
-            "acct",
-            "codex",
-            &cancel,
-            1_700_000_004_000,
-        )
-        .unwrap();
-        assert_eq!(p2.records_upserted, 1);
-
-        // Pass 3: file truncated/rotated with different prefix -> generation increments to 2, no collision!
-        std::fs::write(
-            &codex_log,
-            concat!(
-                r#"{"type":"token_count","session_id":"cx-rot","timestamp_ms":1700000005000,"info":{"total_token_usage":{"input_tokens":50,"cached_input_tokens":0,"output_tokens":10,"reasoning_output_tokens":0}}}"#,
-                "\n"
-            ),
-        )
-        .unwrap();
-        let p3 = scan_authorized_directory(
-            &mut store,
-            &scan_dir,
-            "acct",
-            "codex",
-            &cancel,
-            1_700_000_006_000,
-        )
-        .unwrap();
-        assert_eq!(p3.records_upserted, 1);
-
-        // Realtime provisional row followed by confirmed Claude JSONL for same (session, request_id)
-        // MUST reconcile into ONE confirmed row (zero double-counting!).
-        store
-            .upsert_canonical_usage(
-                &CanonicalUsageInput {
-                    record_key: "rt:s-rec:req-99".into(),
-                    source_kind: "realtime_provisional".into(),
-                    provider_instance: "claude-code".into(),
-                    account_scope: "acct".into(),
-                    model: "claude-sonnet-4".into(),
-                    session_id: "s-rec".into(),
-                    turn_id: None,
-                    request_id: Some("req-99".into()),
-                    dispatch_id: Some("d-1".into()),
-                    category: "primary".into(),
-                    non_cached_input: 100,
-                    cache_read: 10,
-                    cache_write_5m: 0,
-                    cache_write_1h: 0,
-                    output: 20,
-                    reasoning: 0,
-                    usage_quality: "provisional".into(),
-                    reported_cost_nano: None,
-                    observed_at_ms: 1_700_000_007_000,
-                    correction_reason: None,
-                },
-                1_700_000_007_000,
-            )
-            .unwrap();
-        std::fs::write(
-            &claude_log,
-            concat!(
-                r#"{"sessionId":"s-rec","requestId":"req-99","timestampMs":1700000007500,"message":{"id":"m99","model":"claude-sonnet-4","usage":{"input_tokens":120,"cache_read_input_tokens":15,"output_tokens":25}}}"#,
-                "\n"
-            ),
-        )
-        .unwrap();
-        scan_authorized_directory(
-            &mut store,
-            &scan_dir,
-            "acct",
-            "auto",
-            &cancel,
-            1_700_000_008_000,
-        )
-        .unwrap();
-
-        let summary = store
-            .query_usage_summary(None, None, None, 0, 1_700_000_009_000)
-            .unwrap();
-        // Codex pass1 (80+20+10=110) + pass2 delta (120+30+20=170) + pass3 rotated (50+10=60) = 340
-        // Reconciled Claude (120+15+25=160) counted ONCE (NOT 130+160=290!)
-        assert_eq!(summary.total_tokens, 340 + 160);
-        let rt_remaining: i64 = store
-            .conn
-            .query_row(
-                "SELECT COUNT(*) FROM usage_records WHERE source_kind = 'realtime_provisional'",
-                [],
-                |r| r.get(0),
-            )
-            .unwrap();
-        assert_eq!(rt_remaining, 0);
-    }
-}
+#[path = "usage_scanner_tests.rs"]
+mod tests;

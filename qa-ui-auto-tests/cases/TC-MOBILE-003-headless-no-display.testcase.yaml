@@ -61,10 +61,10 @@ verification:
     - {step: 5, expectation: Only a fully completed native and embedded-PWA probe writes a passing receipt.}
     results: [3, 5]
   - id: R3
-    requirement: Newly paired devices can observe Fleet but cannot transfer a run, see transfer receipts, create, clone or commit to a workspace.
+    requirement: Newly paired devices can observe Fleet but cannot offer, accept or reject a run transfer, see transfer receipts, create, clone or commit to a workspace.
     actions: [1, 3]
     checkpoints:
-    - {step: 6, expectation: The PWA received the live snapshot and offered no operate controls to the read-only device.}
+    - {step: 6, expectation: The PWA received the live snapshot and offered no operate controls or mobile-orch-handover-* controls (including accept/reject) to the read-only device.}
     results: [6]
   visual:
   - check: No GUI is created by headless.

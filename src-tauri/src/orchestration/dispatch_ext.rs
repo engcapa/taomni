@@ -422,6 +422,9 @@ pub(super) fn dispatch_extended_command(
                             "orch.error.watchNotFound",
                         ));
                     }
+                    if paused {
+                        store.supersede_pr_revision(&pr_key, now)?;
+                    }
                     return Ok((
                         store.watermark_seq().unwrap_or(0),
                         json!({"prKey":pr_key,"watching":!paused}),
@@ -444,6 +447,7 @@ pub(super) fn dispatch_extended_command(
                 .get("baseRef")
                 .and_then(Value::as_str)
                 .unwrap_or("main");
+            store.verify_watch_checkout(&run_id, &repo_id, &head_oid)?;
             store.open_pr_watch(
                 &pr_key, &run_id, &task_id, host, &repo_id, pr_number, &head_oid, base_ref, now,
             )?;

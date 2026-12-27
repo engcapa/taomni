@@ -171,3 +171,31 @@ it("shows the desktop response after reconnecting without replaying the request"
   await waitFor(() => expect(screen.getByTestId("mobile-orch-handover-status")).toHaveTextContent("桌面已接收"));
   expect(get.mock.calls.every(([url]) => String(url).endsWith("/orchestration/snapshot"))).toBe(true);
 });
+
+it("accepts only the pending phone offer after online synchronization and verifies the exact receipt", async () => {
+  const snapshot = () => ({
+    snapshot: { generation: "g2", watermarkSeq: "3", tasks: [], approvals: [], questions: [],
+      runs: [{ id: "r2", objective: "Review", projectId: "demo", state: "active",
+        mobileHandover: { id: "offer-2", state, targetDir: "/project/demo", direction: "mobile" } }] },
+    deviceCapabilities: { observe: true, operate: true }, authorizedWorkspaceRoots: ["/project"],
+  });
+  let state = "pending";
+  const calls = vi.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => {
+    if (String(url).endsWith("/snapshot")) return new Response(JSON.stringify(snapshot()));
+    expect(JSON.parse(String(init?.body))).toEqual({
+      action: "handover_accept", handoverId: "offer-2", runId: "r2", targetDir: "/project/demo",
+      expectedGeneration: "g2",
+    });
+    state = "accepted";
+    return new Response(JSON.stringify({ id: "offer-2", runId: "r2", state, direction: "mobile" }));
+  });
+  const view = render(<OrchestrationPanel instance={instance} online={false} />);
+  expect(await screen.findByTestId("mobile-orch-handover-accept")).toBeDisabled();
+  view.rerender(<OrchestrationPanel instance={instance} online />);
+  await waitFor(() => expect(screen.getByTestId("mobile-orch-handover-accept")).toBeEnabled());
+  expect(calls.mock.calls.every(([url]) => String(url).endsWith("/snapshot"))).toBe(true);
+  fireEvent.click(screen.getByTestId("mobile-orch-handover-accept"));
+  await waitFor(() => expect(screen.getByTestId("mobile-orch-handover-status")).toHaveTextContent("手机已接收"));
+  expect(calls.mock.calls.filter(([url]) => String(url).endsWith("/workspace"))).toHaveLength(1);
+  expect(screen.queryByTestId("mobile-orch-handover-accept")).toBeNull();
+});

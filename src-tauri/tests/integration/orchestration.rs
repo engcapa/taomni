@@ -32,7 +32,6 @@ pub(crate) fn req(id: &str, command: &str, params: Value) -> OrchestrationReques
     }
 }
 
-#[cfg(target_os = "linux")]
 pub(crate) fn init_disposable_git_repo(repo: &Path) {
     std::fs::create_dir_all(repo).unwrap();
     for args in [
@@ -238,21 +237,47 @@ fn orchestration_windowless_end_to_end_p0_p1_p2_flows() {
         );
         assert!(tr_fire.ok, "{tr_fire:?}");
 
-        let pr_open = orch.execute(
-            &human,
-            req(
-                "int-pr-1",
-                "pr.watch",
-                json!({
-                    "prKey": "org/repo#99",
-                    "runId": run_id,
-                    "taskId": task_id,
-                    "repoId": "org/repo",
-                    "prNumber": 99,
-                    "headOid": "abc123"
-                }),
-            ),
+        let repo = dir.path().join("watch");
+        init_disposable_git_repo(&repo);
+        assert!(
+            Command::new("git")
+                .current_dir(&repo)
+                .args(["remote", "add", "origin", "https://github.com/org/repo.git"])
+                .status()
+                .unwrap()
+                .success()
         );
+        let oid = Command::new("git")
+            .current_dir(&repo)
+            .args(["rev-parse", "HEAD"])
+            .output()
+            .unwrap();
+        assert!(oid.status.success());
+        let head = String::from_utf8(oid.stdout).unwrap();
+        let plan = orch.execute(&human,req("int-watch-plan","run.plan",json!({
+            "projectId":repo,"baseRef":"main","objective":"Review local commit","leadAgent":"Codex"
+        })));
+        assert!(plan.ok, "{plan:?}");
+        let pinned = plan.result.unwrap();
+        let watch = |key: &str, oid: &str| {
+            orch.execute(
+                &human,
+                req(
+                    key,
+                    "pr.watch",
+                    json!({
+                        "prKey": "org/repo#99",
+                        "runId": pinned["runId"],
+                        "taskId": pinned["taskId"],
+                        "repoId": "org/repo",
+                        "prNumber": 99,
+                        "headOid": oid
+                    }),
+                ),
+            )
+        };
+        assert!(!watch("int-pr-invalid", "abc123").ok);
+        let pr_open = watch("int-pr-1", head.trim());
         assert!(pr_open.ok, "{pr_open:?}");
 
         let forbid = orch.execute(

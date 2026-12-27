@@ -75,6 +75,18 @@ impl ObjectStorageSession {
         }
     }
 
+    pub(crate) async fn get_object_bounded(
+        &self,
+        bucket: &str,
+        key: &str,
+        limit: usize,
+    ) -> Result<Vec<u8>, String> {
+        match &self.handle {
+            OssHandle::S3(client) => client.get_object_bounded(bucket, key, limit).await,
+            OssHandle::Azure(client) => client.get_object_bounded(bucket, key, limit).await,
+        }
+    }
+
     pub async fn put_object_bytes(
         &self,
         bucket: &str,

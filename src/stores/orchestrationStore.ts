@@ -82,6 +82,7 @@ export interface OrchestrationUiState {
     baseRef: string;
     leadAgent: string;
     allowWrite?: boolean;
+    requestRedisVersion?: boolean;
   }) => Promise<boolean>;
   approvePlan: (
     runId: string,
@@ -266,14 +267,20 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
   setNewRunOpen: (newRunOpen) => set({ newRunOpen }),
   setSettingsOpen: (settingsOpen) => set({ settingsOpen }),
 
-  createRunWithTasks: async ({ objective, projectId, baseRef, leadAgent, allowWrite }) => {
+  createRunWithTasks: async ({ objective, projectId, baseRef, leadAgent, allowWrite, requestRedisVersion }) => {
     const trimmed = objective.trim();
     const trimmedProject = projectId.trim();
     if (!trimmed || !trimmedProject || !get().connected || !get().subscriptionId) return false;
     const generation = get().generation;
     const atomic = get().capabilities.includes("run.plan");
+    const requestedScope = ["worktree:read"];
+    if (allowWrite) requestedScope.push("worktree:write");
+    if (requestRedisVersion) {
+      if (!atomic || !get().capabilities.includes("run.tools") || get().windowLabel !== "main" || leadAgent === "Taomni Built-in") return false;
+      requestedScope.push("redis.info_readonly");
+    }
     const runResp = await orchestrationRequest<{ runId: string; taskId?: string }>(atomic ? "run.plan" : "run.create", {
-      ...(atomic ? { requestedScope: allowWrite ? ["worktree:read", "worktree:write"] : ["worktree:read"] } : {}),
+      ...(atomic ? { requestedScope } : {}),
       projectId: trimmedProject,
       baseRef: baseRef.trim() || "main",
       objective: trimmed,

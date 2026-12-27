@@ -5,10 +5,11 @@
 //! no background auto-respawn watchdog; explicit `--resume` verifies session match.
 
 use super::actor_io::{
-    DEFAULT_STOP_GRACE_MS, LineRead, MAX_STDOUT_LINE_BYTES, configure_windowless_command,
-    read_bounded_line, spawn_bounded_stderr_drain, terminate_process_group,
+    LineRead, MAX_STDOUT_LINE_BYTES, prepare_windowless_command, read_bounded_line,
+    spawn_bounded_stderr_drain,
 };
 pub use super::actor_io::{PendingPermission, PermissionDecision, PermissionKey, ProcessExitProof};
+use super::actor_process::ActorProcess;
 use super::adapters::{AdapterEvent, AdapterEventEnvelope, LivenessState, ResumeOutcome};
 use super::cc_frame::{SharedState, WriterFrame, emit_envelope, handle_stdout_frame};
 use super::contract::{ErrorCode, OrchestrationError};
@@ -18,7 +19,6 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex as StdMutex};
 use std::time::Duration;
 use tokio::io::{AsyncWriteExt, BufReader};
-use tokio::process::Child;
 use tokio::sync::{Mutex, broadcast, mpsc};
 
 /// Explicit launch parameters for a windowless Claude Code orchestration actor.
@@ -72,7 +72,7 @@ pub struct CcActor {
     context_generation: u64,
     expected_resume_id: Option<String>,
     pid: Option<u32>,
-    child: Arc<Mutex<Option<Child>>>,
+    child: Arc<Mutex<ActorProcess>>,
     control_tx: mpsc::UnboundedSender<WriterFrame>,
     prompt_tx: mpsc::UnboundedSender<WriterFrame>,
     events_tx: broadcast::Sender<AdapterEventEnvelope>,
@@ -87,14 +87,14 @@ pub struct CcActor {
 impl CcActor {
     pub async fn spawn(plan: CcLaunchPlan) -> Result<Self, OrchestrationError> {
         let args = plan.build_args();
-        let mut cmd = configure_windowless_command(
+        let mut cmd = prepare_windowless_command(
             &plan.binary,
             &args,
             &plan.worktree_cwd,
             plan.proxy_url.as_deref(),
             &plan.extra_env,
         )?;
-        let mut child = cmd.spawn().map_err(|e| {
+        let mut child = ActorProcess::spawn(&mut cmd, &plan.extra_env).map_err(|e| {
             OrchestrationError::new(
                 ErrorCode::RuntimeUnavailable,
                 true,
@@ -266,7 +266,7 @@ impl CcActor {
             context_generation,
             expected_resume_id,
             pid,
-            child: Arc::new(Mutex::new(Some(child))),
+            child: Arc::new(Mutex::new(child)),
             control_tx,
             prompt_tx,
             events_tx,
@@ -508,45 +508,13 @@ impl CcActor {
             let _ = tokio::time::timeout(Duration::from_millis(500), handle).await;
         }
 
-        let mut exit_code = None;
-        let mut confirmed_exited = false;
-        let mut child_guard = self.child.lock().await;
-        if let Some(mut child) = child_guard.take() {
-            let grace = Duration::from_millis(DEFAULT_STOP_GRACE_MS);
-            match tokio::time::timeout(grace, child.wait()).await {
-                Ok(Ok(status)) => {
-                    exit_code = status.code();
-                    confirmed_exited = true;
-                }
-                _ => {
-                    terminate_process_group(child.id());
-                    let _ = child.kill().await;
-                    if let Ok(Ok(status)) =
-                        tokio::time::timeout(Duration::from_secs(2), child.wait()).await
-                    {
-                        exit_code = status.code();
-                        confirmed_exited = true;
-                    }
-                }
-            }
-        } else {
-            confirmed_exited = true;
-            exit_code = self
-                .shared
-                .lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .exit_code;
-        }
-        drop(child_guard);
+        let proof = self.child.lock().await.stop().await;
+        let exit_code = proof.exit_code;
+        let liveness = proof.liveness;
 
         if let Some(handle) = self.reader_task.lock().await.take() {
             let _ = tokio::time::timeout(Duration::from_secs(1), handle).await;
         }
-        let liveness = if confirmed_exited {
-            LivenessState::ExitedReclaimed
-        } else {
-            LivenessState::Unverifiable
-        };
         {
             let mut st = self.shared.lock().unwrap_or_else(|e| e.into_inner());
             st.exit_code = exit_code;
@@ -559,23 +527,15 @@ impl CcActor {
             self.context_generation,
             AdapterEvent::ProcessExited { code: exit_code },
         );
-        ProcessExitProof {
-            pid: self.pid,
-            exit_code,
-            confirmed_exited,
-            liveness,
-        }
+        proof
     }
 }
 
 impl Drop for CcActor {
     fn drop(&mut self) {
         self.stopped.store(true, Ordering::Release);
-        if let Ok(mut guard) = self.child.try_lock() {
-            if let Some(mut child) = guard.take() {
-                terminate_process_group(child.id());
-                let _ = child.start_kill();
-            }
+        if let Ok(mut child) = self.child.try_lock() {
+            child.terminate_now();
         }
     }
 }

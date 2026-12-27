@@ -13,7 +13,7 @@ async fn orchestration_provider_isolation_and_budget_recovery() {
     std::fs::write(
         &provider,
         r#"#!/usr/bin/env python3
-import errno, os, pathlib, sys
+import errno, os, pathlib, sys, time
 home = pathlib.Path(os.environ["HOME"])
 assert str(home) == "/home/worker"
 assert os.environ["TAOMNI_WORKTREE_READ_ONLY"] == "1"
@@ -26,7 +26,16 @@ except OSError as exc:
     assert exc.errno in (errno.EROFS, errno.EACCES)
 else:
     raise AssertionError("worktree writable despite read-only approval")
-(home / "verified").write_text(os.environ["TAOMNI_AGENT_ID"])
+# Stop only after the test has recorded the evidence. A terminal HOME
+# is removed immediately on a confirmed process exit.
+marker = home / "verified"
+pending = home / "verified.tmp"
+pending.write_text(os.environ["TAOMNI_AGENT_ID"])
+pending.replace(marker)
+deadline = time.monotonic() + 4
+while marker.exists() and time.monotonic() < deadline:
+    time.sleep(0.02)
+assert not marker.exists()
 "#,
     )
     .unwrap();
@@ -93,12 +102,18 @@ else:
         assert!(client.execute(&human,req(&format!("recover-{scope}"),"budget.set",
             json!({"scopeKey":scope,"limitNano":"500000000","turnMode":"reserve","turnNano":"25000000"}))).ok);
     }
+    let mut observed = std::collections::HashSet::new();
     loop {
-        let observed = std::fs::read_dir(profile.join("provider-homes"))
-            .into_iter()
-            .flatten()
-            .filter_map(|entry| std::fs::read_to_string(entry.ok()?.path().join("verified")).ok())
-            .collect::<std::collections::HashSet<_>>();
+        let homes = profile.join("provider-homes");
+        if homes.exists() {
+            for entry in std::fs::read_dir(homes).unwrap() {
+                let marker = entry.unwrap().path().join("verified");
+                if let Ok(agent) = std::fs::read_to_string(&marker) {
+                    observed.insert(agent);
+                    std::fs::remove_file(marker).unwrap();
+                }
+            }
+        }
         if ["Claude Code", "Codex", "ACP · Gemini"]
             .iter()
             .all(|name| observed.contains(*name))

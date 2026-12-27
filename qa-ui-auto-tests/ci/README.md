@@ -54,6 +54,34 @@ remain separate acceptance evidence. Browser/native UI scenarios still run in
 the platforms workflow, including the mandatory crash suite; download each
 completed shard while other shards and builds are running.
 
+### Agent orchestration native evidence
+
+The independent, manual-only [QA Agent orchestration workflow](../../.github/workflows/qa-orchestration.yml)
+builds the matching Core and CLI on a disposable Ubuntu 24.04 runner. It records
+the checked-out SHA, runner image, CLI checksum, enforced bubblewrap prerequisites,
+serial library regressions, actual integration outcomes, controlled execution
+and cancellation, and mobile handover authorization. A failed namespace setup
+is a failure, not permission to run a provider on the host without isolation.
+Five otherwise ignored CLI/UDS scenarios run separately against the matching
+binary with exact test-name and one-passed receipts (early/late D4, D6 negative
+matrix, scoped CLI revocation, and the P0a supervision path). These use actual
+local IPC, but protocol fixtures, not a live cloud provider.
+The optional no-login Codex app-server handshake requires a trusted standalone
+native executable provisioned on the runner and an explicit repository variable
+`TAOMNI_QA_CODEX_BINARY` with its absolute path. The probe uses the same managed
+launch, private empty HOME, read-only worktree and network isolation as Fleet;
+it does not use a personal CLI or account. The workflow records its checksum
+and test log, or a BLOCKED prerequisite receipt. No cloud model turn or real
+account is verified by this probe.
+
+Collect `orchestration-linux-<sha>-<attempt>` and verify its raw logs and matching
+source/runner identity. These receipts supplement the three-platform UI cases
+(`TC-AGENT-001`–`035`, `TC-WS-011`, `TC-MOBILE-003` as applicable), not replace
+browser/native-release, `ui-contract`, full `crash-regression`, same-source
+signed coverage or real account/SSH/mobile-device checks. See the Agent [delivery
+ledger](../../docs-feature/taomni-agent-platform/delivery.md#progress) and
+the relevant case dependencies for the prerequisites not covered by this job.
+
 The workflow's collector starts after planning and prints each completed
 shard's raw case results. From a local checkout, start the same collector while
 planning or execution is still running. It uses the authenticated `gh` CLI,

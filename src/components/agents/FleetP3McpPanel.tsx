@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { KeyRound, Trash2, X } from "lucide-react";
 import { useT } from "../../lib/i18n";
 import {
@@ -7,6 +7,7 @@ import {
   type P3ExternalMcpStatus,
 } from "../../lib/orchestration/ipc";
 import { Button } from "../ui/Button";
+import { useOrchestrationStore } from "../../stores/orchestrationStore";
 
 interface FleetP3McpPanelProps {
   connected: boolean;
@@ -21,6 +22,11 @@ function splitCsv(raw: string): string[] {
 
 export function FleetP3McpPanel({ connected }: FleetP3McpPanelProps) {
   const t = useT();
+  const generation = useOrchestrationStore((state) => state.generation);
+  const current = useCallback(() => {
+    const state = useOrchestrationStore.getState();
+    return state.generation === generation && state.connected;
+  }, [generation]);
   const [status, setStatus] = useState<P3ExternalMcpStatus | null>(null);
   const [grants, setGrants] = useState<P3ExternalMcpGrant[]>([]);
   const [subject, setSubject] = useState("");
@@ -33,19 +39,38 @@ export function FleetP3McpPanel({ connected }: FleetP3McpPanelProps) {
   const [revokingId, setRevokingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const loadRevision = useRef(0);
   const load = useCallback(async () => {
-    if (!connected) return;
-    const [stRes, listRes] = await Promise.all([
-      orchestrationRequest<P3ExternalMcpStatus>("mcp.server_status"),
-      orchestrationRequest<{ grants?: P3ExternalMcpGrant[] }>("mcp.grant_list"),
-    ]);
-    if (stRes.ok && stRes.result) setStatus(stRes.result);
-    if (listRes.ok && listRes.result?.grants) setGrants(listRes.result.grants);
-  }, [connected]);
+    const revision = ++loadRevision.current;
+    const isLatest = () => current() && revision === loadRevision.current;
+    if (!connected) { setStatus(null); setGrants([]); return; }
+    try {
+      const [stRes, listRes] = await Promise.all([
+        orchestrationRequest<P3ExternalMcpStatus>("mcp.server_status"),
+        orchestrationRequest<{ grants?: P3ExternalMcpGrant[] }>("mcp.grant_list"),
+      ]);
+      if (!isLatest()) return;
+      if (!stRes.ok || !stRes.result || !listRes.ok || !Array.isArray(listRes.result?.grants)) {
+        setStatus(null);
+        setGrants([]);
+        setError(stRes.error?.messageKey ?? listRes.error?.messageKey ?? t("orchestration.readFailure"));
+        return;
+      }
+      setStatus(stRes.result);
+      setGrants(listRes.result.grants);
+      setError(null);
+    } catch {
+      if (isLatest()) { setStatus(null); setGrants([]); setError(t("orchestration.readFailure")); }
+    }
+  }, [connected, current, t]);
 
   useEffect(() => {
+    setStatus(null);
+    setGrants([]);
     void load();
+    return () => { loadRevision.current += 1; };
   }, [load]);
+  useEffect(() => { setTokenOnce(null); }, [generation, connected]);
 
   const parsedHours = Number(ttlHours);
   const parsedRuns = splitCsv(runIds);
@@ -53,6 +78,7 @@ export function FleetP3McpPanel({ connected }: FleetP3McpPanelProps) {
   const canIssue =
     connected &&
     !saving &&
+    status !== null &&
     !!subject.trim() &&
     (parsedRuns.length > 0 || parsedRoots.length > 0) &&
     Number.isFinite(parsedHours) &&
@@ -74,6 +100,7 @@ export function FleetP3McpPanel({ connected }: FleetP3McpPanelProps) {
         },
         ttlMs: Math.round(parsedHours * 3_600_000),
       });
+      if (!current()) return;
       if (!res.ok) {
         setError(res.error?.messageKey ?? "orch.error.invalidMcpScope");
         return;
@@ -85,6 +112,8 @@ export function FleetP3McpPanel({ connected }: FleetP3McpPanelProps) {
       setRunIds("");
       setProjectRoots("");
       await load();
+    } catch {
+      if (current()) setError(t("orchestration.readFailure"));
     } finally {
       setSaving(false);
     }
@@ -96,11 +125,14 @@ export function FleetP3McpPanel({ connected }: FleetP3McpPanelProps) {
     setError(null);
     try {
       const res = await orchestrationRequest("mcp.grant_revoke", { grantId });
+      if (!current()) return;
       if (!res.ok) {
         setError(res.error?.messageKey ?? "orch.error.mcpGrantNotFound");
         return;
       }
       await load();
+    } catch {
+      if (current()) setError(t("orchestration.readFailure"));
     } finally {
       setRevokingId(null);
     }
@@ -111,6 +143,10 @@ export function FleetP3McpPanel({ connected }: FleetP3McpPanelProps) {
       data-testid="fleet-p3-mcp-panel"
       className="rounded border border-[var(--taomni-card-border)] bg-[var(--taomni-panel-bg)] p-2.5 space-y-2 text-xs"
     >
+      <div className="flex justify-end">
+        <Button data-testid="fleet-p3-mcp-refresh" disabled={!connected || saving || Boolean(revokingId)}
+          onClick={() => void load()}>{t("orchestration.refresh")}</Button>
+      </div>
       <div
         data-testid="fleet-p3-mcp-status"
         className="flex items-center justify-between text-[var(--taomni-text-muted)]"
@@ -118,7 +154,7 @@ export function FleetP3McpPanel({ connected }: FleetP3McpPanelProps) {
         <span>
           {status?.running && status.address
             ? t("orchestration.p3McpRunning", { address: status.address })
-            : t("orchestration.p3McpStopped")}
+            : t(status ? "orchestration.p3McpStopped" : "orchestration.p3McpUnknown")}
         </span>
       </div>
 

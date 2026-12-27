@@ -21,6 +21,23 @@ impl S3Client {
         Ok(resp.bytes().await.map_err(net_err)?.to_vec())
     }
 
+    pub(crate) async fn get_object_bounded(
+        &self,
+        bucket: &str,
+        key: &str,
+        limit: usize,
+    ) -> Result<Vec<u8>, String> {
+        let bucket = self.bucket(bucket)?;
+        let url = bucket.get_object(Some(&self.creds), key).sign(SIGN_TTL);
+        let response = self
+            .http
+            .get(url)
+            .send()
+            .await
+            .map_err(|_| "Object preview failed")?;
+        crate::objectstorage::bounded_read::read_response(response, limit).await
+    }
+
     /// HEAD an object and build its metadata from the response headers.
     pub async fn head_object(&self, bucket: &str, key: &str) -> Result<ObjectMetadata, String> {
         let b = self.bucket(bucket)?;

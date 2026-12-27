@@ -71,8 +71,8 @@ for raw in sys.stdin:
             emit({"jsonrpc": "2.0", "id": req_id, "result": {"turn": {"id": "turn-1"}}})
             with open("app.txt", "a") as fh:
                 fh.write(f"codex-completed:{task_id}:{dispatch_id}\n")
-            emit({"jsonrpc": "2.0", "method": "thread/tokenUsage/updated", "params": {"usage": {"inputTokens": 45, "cachedInputTokens": 5, "outputTokens": 15}}})
-            emit({"jsonrpc": "2.0", "method": "turn/completed", "params": {"turn": {"id": "turn-1", "status": "completed"}}})
+            emit({"jsonrpc": "2.0", "method": "thread/tokenUsage/updated", "params": {"threadId":sid,"turnId":"turn-1","model":"gpt-5-codex","usage": {"inputTokens": 45, "cachedInputTokens": 5, "outputTokens": 15}}})
+            emit({"jsonrpc": "2.0", "method": "turn/completed", "params": {"threadId":sid,"turn": {"id": "turn-1", "status": "completed"}}})
             time.sleep(0.03)
             rev = current_rev(run_id, task_id)
             run_cli(["worker-done", "--task-id", task_id, "--dispatch-id", dispatch_id, "--revision", rev, "--outcome", "succeeded"])
@@ -703,15 +703,54 @@ async fn orchestration_r4_long_objective_dag_artifacts_builtin_isolation_and_rec
     }
 
     // Confirm exactly 3 external launches happened (all from the approved DAG Run, 0 from Built-in).
-    let launches: usize = std::fs::read_dir(&homes)
+    let history = data_dir.join("provider-history");
+    let expected: std::collections::BTreeSet<String> = client
+        .subscribe("main")
         .unwrap()
-        .map(|entry| {
-            std::fs::read_to_string(entry.unwrap().path().join("external_launches.log"))
-                .unwrap()
-                .lines()
-                .count()
-        })
-        .sum();
-    assert_eq!(launches, 3);
+        .tasks
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|t| t["runId"] == dag_run_id)
+        .map(|t| t["id"].as_str().unwrap().to_owned())
+        .collect();
+    assert_eq!(expected.len(), 3);
+    let archive_deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        // Settlement is committed before HOME cleanup. Await the archive,
+        // never keep a credential-bearing HOME alive for the assertion.
+        let mut launches = Vec::new();
+        if history.exists() {
+            for entry in std::fs::read_dir(&history).unwrap() {
+                let dir = entry.unwrap().path();
+                for provider in ["projects", "sessions"] {
+                    let log = dir.join(provider).join("external_launches.log");
+                    if log.is_file() {
+                        launches.extend(
+                            std::fs::read_to_string(log)
+                                .unwrap()
+                                .lines()
+                                .map(str::to_owned),
+                        );
+                    }
+                }
+            }
+        }
+        if launches.len() >= 3 && std::fs::read_dir(&homes).unwrap().next().is_none() {
+            assert_eq!(launches.len(), 3);
+            assert_eq!(
+                launches
+                    .into_iter()
+                    .collect::<std::collections::BTreeSet<_>>(),
+                expected
+            );
+            break;
+        }
+        assert!(
+            Instant::now() < archive_deadline,
+            "missing launch receipts or uncleared HOME: {launches:?}"
+        );
+        tokio::time::sleep(Duration::from_millis(40)).await;
+    }
     client.shutdown();
 }

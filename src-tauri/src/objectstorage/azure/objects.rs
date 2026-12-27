@@ -18,6 +18,19 @@ impl AzureClient {
         Ok(resp.bytes().await.map_err(net_err)?.to_vec())
     }
 
+    pub(crate) async fn get_object_bounded(
+        &self,
+        container: &str,
+        key: &str,
+        limit: usize,
+    ) -> Result<Vec<u8>, String> {
+        let url = self.build(&format!("{container}/{key}"), &[]);
+        let resp = self
+            .send(reqwest::Method::GET, url, None, &[], None)
+            .await?;
+        crate::objectstorage::bounded_read::read_response(resp, limit).await
+    }
+
     /// HEAD a blob and build its metadata from the response headers.
     pub async fn head_object(&self, container: &str, key: &str) -> Result<ObjectMetadata, String> {
         let url = self.build(&format!("{container}/{key}"), &[]);

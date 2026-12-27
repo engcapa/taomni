@@ -203,6 +203,64 @@ pub(super) fn remove_terminal_home(
     if home.symlink_metadata().is_ok() {
         private_directory(&homes)?;
         private_directory(&home)?;
+        // Only the provider-specific transcript directories are retained for
+        // opt-in usage reconciliation. Never keep the writable HOME as a
+        // resumable context, or copy the known credential/config directories.
+        if binding.symlink_metadata().is_ok() {
+            private_directory(&bindings)?;
+            private_file(&binding)?;
+            let owner: HomeBinding =
+                serde_json::from_slice(&std::fs::read(&binding).map_err(|_| unavailable())?)
+                    .map_err(|_| unavailable())?;
+            // Do not let a transcript collision or an unavailable archive
+            // keep the known credential copy around. Never follow a replaced
+            // credential parent outside this dispatch.
+            if let Some((dir, name)) = credential_target(&owner.provider) {
+                let parent = home.join(dir);
+                match parent.symlink_metadata() {
+                    Ok(meta)
+                        if meta.is_dir()
+                            && parent.canonicalize().map_err(|_| unavailable())? == parent =>
+                    {
+                        match std::fs::remove_file(parent.join(name)) {
+                            Ok(()) => {}
+                            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                            Err(_) => return Err(unavailable()),
+                        }
+                    }
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                    _ => return Err(unavailable()),
+                }
+            }
+            let paths: &[(&str, &str)] = match owner.provider.as_str() {
+                "claude-code" => &[(".claude/projects", "projects")],
+                "codex" => &[
+                    (".codex/sessions", "sessions"),
+                    (".codex/archived_sessions", "archived_sessions"),
+                ],
+                _ => &[],
+            };
+            for (relative, name) in paths {
+                let source = home.join(relative);
+                match source.symlink_metadata() {
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+                    Ok(m)
+                        if m.is_dir()
+                            && source.canonicalize().map_err(|_| unavailable())? == source => {}
+                    _ => return Err(unavailable()),
+                }
+                let archive_root = profile.join("provider-history");
+                ensure_private_directory(&archive_root)?;
+                let archive = archive_root.join(dispatch);
+                ensure_private_directory(&archive)?;
+                let target = archive.join(name);
+                if target.symlink_metadata().is_ok() {
+                    return Err(unavailable());
+                }
+                // Rename preserves file identity and thus existing scan cursors.
+                std::fs::rename(source, target).map_err(|_| unavailable())?;
+            }
+        }
         std::fs::remove_dir_all(&home).map_err(|_| unavailable())?;
     }
     if binding.symlink_metadata().is_ok() {
@@ -261,9 +319,24 @@ mod tests {
         assert!(prepare(&ctx).is_err());
         ctx.resume = false;
         let other = prepare(&ctx).unwrap();
+        let log_dir = home.join(".codex/sessions");
+        std::fs::create_dir(&log_dir).unwrap();
+        std::fs::write(log_dir.join("usage.jsonl"), b"fixture\n").unwrap();
         remove_terminal_home(profile, "d1").unwrap();
         assert!(!home.exists());
+        assert_eq!(
+            std::fs::read(profile.join("provider-history/d1/sessions/usage.jsonl")).unwrap(),
+            b"fixture\n"
+        );
+        assert!(!profile.join("provider-history/d1/auth.json").exists());
         assert!(other.exists());
+        std::fs::create_dir(other.join(".codex/sessions")).unwrap();
+        let second = profile.join("provider-history/d2");
+        ensure_private_directory(&second).unwrap();
+        std::fs::create_dir(second.join("sessions")).unwrap();
+        assert!(remove_terminal_home(profile, "d2").is_err());
+        assert!(!other.join(".codex/auth.json").exists());
+        assert!(other.join(".codex/sessions").is_dir());
         assert!(seed.join("credential.json").exists());
     }
 }

@@ -1,7 +1,8 @@
 //! Desktop Tauri IPC entry points for the orchestration runtime (§3.2).
 
 use crate::orchestration::contract::{
-    AuthenticatedPrincipal, OrchestrationRequest, OrchestrationResponse, SubscriptionSnapshot,
+    AuthenticatedPrincipal, ErrorCode, OrchestrationError, OrchestrationRequest,
+    OrchestrationResponse, SubscriptionSnapshot,
 };
 use crate::orchestration::store::now_ms;
 use crate::state::AppState;
@@ -22,7 +23,78 @@ pub async fn orchestration_request(
             Ok(None)
         };
     let service = state.core.orchestration.service().clone();
+    let mobile = state.legacy.mobile.clone();
     let response = tauri::async_runtime::spawn_blocking(move || {
+        if request.command == "handover.decide" && principal.channel == "desktop:main" {
+            use crate::mobile::auth::DeviceCapability;
+            let stale = || {
+                OrchestrationResponse::failure(
+                    &request.request_id,
+                    OrchestrationError::new(
+                        ErrorCode::PreviewStale,
+                        false,
+                        "orch.error.handoverStale",
+                    ),
+                    None,
+                )
+            };
+            // Serialize acceptance/offer with revocation and capability mutation at the host.
+            let Ok(auth) = mobile.auth.lock() else {
+                return stale();
+            };
+            let mut request = request.clone();
+            let device = if request.params["decision"] == "offer" {
+                let Some(device) = request.params["deviceId"].as_str() else {
+                    return stale();
+                };
+                let Some(target) = request.params["targetDir"].as_str() else {
+                    return stale();
+                };
+                let valid_root = std::fs::canonicalize(target).ok().is_some_and(|path| {
+                    mobile
+                        .authorized_workspace_roots(service.data_dir())
+                        .iter()
+                        .any(|root| path != *root && path.starts_with(root))
+                });
+                if !valid_root {
+                    return stale();
+                }
+                Some(device.to_owned())
+            } else if matches!(
+                request.params["decision"].as_str(),
+                Some("accepted" | "rejected")
+            ) {
+                let (Some(id), Some(run)) = (
+                    request.params["id"].as_str(),
+                    request.params["runId"].as_str(),
+                ) else {
+                    return stale();
+                };
+                service
+                    .with_store(|store| store.mobile_handover_device(id, run))
+                    .ok()
+                    .flatten()
+            } else {
+                return stale();
+            };
+            let Some(device) = device else { return stale() };
+            if !auth.exists(&device)
+                || !auth.has_capability(&device, DeviceCapability::Observe)
+                || !auth.has_capability(&device, DeviceCapability::Operate)
+            {
+                let _ = service.commit(|store| store.revoke_mobile_handovers(&device, now_ms()));
+                return stale();
+            }
+            let Some(epoch) = auth.handover_epoch(&device) else {
+                return stale();
+            };
+            request.params["_deviceEpoch"] = epoch.into();
+            return service.execute_with_settings_proxy(
+                &principal,
+                request,
+                resolved_settings_proxy,
+            );
+        }
         service.execute_with_settings_proxy(&principal, request, resolved_settings_proxy)
     })
     .await

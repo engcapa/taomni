@@ -60,6 +60,7 @@ impl IntoResponse for ApiError {
             | "workspace_already_exists"
             | "head_mismatch"
             | "generation_mismatch"
+            | "handover_target_conflict"
             | "target_mismatch"
             | "nothing_to_commit"
             | "commit_scope_mismatch"

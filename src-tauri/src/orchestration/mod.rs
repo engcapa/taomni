@@ -1,7 +1,10 @@
 //! Taomni Agent Orchestration Platform core runtime.
 
 pub mod acp_actor;
+mod acp_permission_options;
+mod actor_event_cursor;
 pub mod actor_io;
+mod actor_process;
 pub mod adapters;
 mod admission;
 pub mod approval;
@@ -45,6 +48,8 @@ pub mod github_pr;
 pub mod handoff;
 pub mod handoff_rt;
 pub mod ipc;
+#[cfg(target_os = "linux")]
+mod linux_sandbox;
 #[cfg(unix)]
 mod listener;
 pub mod listener_win;
@@ -132,6 +137,7 @@ pub mod usage;
 pub mod usage_ledger;
 mod usage_pricing_cmd;
 mod usage_reconcile;
+mod usage_scan_io;
 pub mod usage_scanner;
 #[cfg(test)]
 mod wire_flows_tests;

@@ -79,6 +79,7 @@ pub struct SubscriptionHandle {
 
 pub struct OrchestrationService {
     previews: Arc<super::preview_server::Previews>,
+    pub(super) pr_revision_cursor: Mutex<(i64, String)>,
     pub(super) session_grants: Mutex<super::session_grants::Grants>,
     pub(crate) live_reads: Option<super::live_reads::LiveReads>,
     pub(crate) leases: super::ipc::ProxyLeaseRegistry,
@@ -111,6 +112,7 @@ impl OrchestrationService {
         Ok(Self {
             previews: Default::default(),
             live_reads: None,
+            pr_revision_cursor: Mutex::default(),
             session_grants: Mutex::default(),
             leases: Default::default(),
             store: Mutex::new(store),
@@ -147,6 +149,7 @@ impl OrchestrationService {
         Ok(Self {
             previews: Default::default(),
             live_reads: None,
+            pr_revision_cursor: Mutex::default(),
             session_grants: Mutex::default(),
             leases: Default::default(),
             store: Mutex::new(store),
@@ -180,6 +183,7 @@ impl OrchestrationService {
         Ok(Self {
             previews: Default::default(),
             live_reads: None,
+            pr_revision_cursor: Mutex::default(),
             session_grants: Mutex::default(),
             leases: Default::default(),
             store: Mutex::new(store),
@@ -295,6 +299,9 @@ impl OrchestrationService {
         self.vault_locked.store(true, Ordering::Release);
         let new_epoch = self.vault_epoch.fetch_add(1, Ordering::AcqRel) + 1;
         self.previews.close();
+        if let Ok(mut grants) = self.session_grants.lock() {
+            grants.clear();
+        }
         let revoked_leases = self.leases.revoke_all();
         if self.read_only {
             return Ok(revoked_leases);
@@ -365,6 +372,9 @@ impl OrchestrationService {
     pub fn shutdown(&self) {
         self.frozen.store(true, Ordering::Release);
         self.previews.close();
+        if let Ok(mut grants) = self.session_grants.lock() {
+            grants.clear();
+        }
         if let Ok(mut subs) = self.subscriptions.lock() {
             subs.clear();
         }

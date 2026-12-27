@@ -11,6 +11,7 @@
 //! refs carried in `options_json`. See `memory/object-storage-feature.md`.
 
 pub mod azure;
+mod bounded_read;
 pub mod config;
 pub mod credentials;
 pub mod s3;

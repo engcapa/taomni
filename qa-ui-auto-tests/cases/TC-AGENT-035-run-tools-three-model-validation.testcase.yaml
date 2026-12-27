@@ -1,0 +1,116 @@
+id: TC-AGENT-035
+title: Fleet Run Tools validate model entries, paired phones, and unknown session-grant status
+description: Browser renderer validation only, using seeded task and device-list preview. It does not start a provider or create race worktrees. The preview fixture explicitly rejects dispatch, transfer, and session-grant requests so failure/recovery is observable without a native side effect. Native dispatch and exact grants are verified separately.
+modes: [browser]
+covers: [F-WS-6]
+fixtures: [reset_db]
+tags: [p0, agents, regression]
+timeout_sec: 90
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=run-tools
+- vault_first_run: qa-agent-035
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-run-tools"]'
+- wait_for: '[data-testid="fleet-race-models"]'
+- fill:
+    selector: '[data-testid="fleet-limit"]'
+    value: '0.5'
+- fill:
+    selector: '[data-testid="fleet-race-models"]'
+    value: "Codex\ncodex\nClaude Code"
+- assert_disabled: '[data-testid="fleet-race-create"]'
+- fill:
+    selector: '[data-testid="fleet-race-models"]'
+    value: "codex:gpt-5-codex\nclaude-code:claude-sonnet-4-5"
+- assert_enabled: '[data-testid="fleet-race-create"]'
+- fill:
+    selector: '[data-testid="fleet-race-models"]'
+    value: "codex:gpt-5-codex\nclaude-code:claude-sonnet-4-5\nacp:gemini-2.5-pro"
+- assert_enabled: '[data-testid="fleet-race-create"]'
+- click: '[data-testid="fleet-race-create"]'
+- assert_text:
+    selector: '[data-testid="fleet-tools-modal"] [role="alert"]'
+    contains: orch.error.previewOnly
+- fill:
+    selector: '[data-testid="fleet-race-models"]'
+    value: "codex:gpt-5-codex\nclaude-code:claude-sonnet-4-5\nacp:gemini-2.5-pro\nclaude-code:claude-opus-4-1"
+- assert_disabled: '[data-testid="fleet-race-create"]'
+- assert_disabled: '[data-testid="fleet-transfer-offer"]'
+- select_option:
+    selector: '[data-testid="fleet-transfer-device"]'
+    value: preview-trusted-phone
+- assert_enabled: '[data-testid="fleet-transfer-offer"]'
+- click: '[data-testid="fleet-transfer-offer"]'
+- assert_text:
+    selector: '[data-testid="fleet-tools-modal"] [role="alert"]'
+    contains: orch.error.previewOnly
+- select_option:
+    selector: '[data-testid="fleet-transfer-device"]'
+    value: ''
+- assert_disabled: '[data-testid="fleet-transfer-offer"]'
+- assert_disabled: '[data-testid="fleet-grant-version"]'
+- fill:
+    selector: '[data-testid="fleet-grant-session"]'
+    value: browser-preview-session
+- wait_for: '[data-testid="fleet-grant-status"]'
+- assert_enabled: '[data-testid="fleet-grant-version"]'
+- click: '[data-testid="fleet-grant-version"]'
+- wait_for: '[data-testid="fleet-grant-status"]'
+- assert_not_visible: '[data-testid="fleet-tools-result"]'
+- fill:
+    selector: '[data-testid="fleet-grant-session"]'
+    value: ''
+- assert_disabled: '[data-testid="fleet-grant-version"]'
+- click: '[data-testid="fleet-tools-close"]'
+- wait_for:
+    selector: '[data-testid="fleet-tools-modal"]'
+    state: hidden
+- assert_visible: '[data-testid="fleet-task-detail"]'
+- screenshot: tc-agent-035.png
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Validate model count and duplicate identifiers without dispatching a race.
+    ui_standard: [UI-BTN-01, UI-DLG-04, UI-PAT-06]
+    actions: [6, 7, 9, 10, 12, 14, 16, 18, 21, 23, 25, 36]
+    checkpoints:
+    - {step: 8, expectation: The model-entry field is visible in the Run Tools dialog.}
+    - {step: 11, expectation: Case-variant duplicate model IDs cannot start a race.}
+    - {step: 13, expectation: Two distinct models with a valid limit are allowed.}
+    - {step: 15, expectation: Three distinct models with the same limit are allowed.}
+    - {step: 17, expectation: Preview explicitly refuses native race execution and shows an error.}
+    - {step: 19, expectation: Four models exceed the supported count.}
+    - {step: 20, expectation: Phone transfer cannot start without a selected paired device.}
+    - {step: 22, expectation: The preview-authorized phone enables the transfer entry point.}
+    - {step: 24, expectation: A refused transfer produces an error instead of a success receipt.}
+    - {step: 26, expectation: Clearing the device prevents another transfer request.}
+    - {step: 37, expectation: Closing tools dismisses the dialog.}
+    - {step: 38, expectation: The original task remains visible.}
+    - {step: 40, expectation: No uncaught renderer errors.}
+    results: [8, 11, 13, 15, 17, 19, 20, 22, 24, 26, 37, 38, 40]
+  - id: R2
+    requirement: Unknown Redis session-grant status is not treated as permission to issue or revoke a grant.
+    ui_standard: [UI-BTN-01, UI-PAT-06]
+    actions: [28, 31, 34]
+    checkpoints:
+    - {step: 27, expectation: An empty session cannot be granted.}
+    - {step: 29, expectation: A refused status request shows an unknown-status message.}
+    - {step: 30, expectation: "Retry of status is allowed, not grant issuance."}
+    - {step: 32, expectation: The retry preserves unknown status.}
+    - {step: 33, expectation: A preview-only status retry produces no success receipt.}
+    - {step: 35, expectation: Clearing the target prevents another operation.}
+    results: [27, 29, 30, 32, 33, 35]
+  visual:
+  - check: Run Tools validation layout
+    method: manual
+    reason: Review current theme and screenshot for clipped controls and keyboard focus.
+  native:
+  - check: Native hosted run tools and device admission
+    method: not-applicable
+    reason: Native actions and side effects are covered by TC-AGENT-033 and the dedicated orchestration workflow, not this browser input-validation case.
+ui_standard: [UI-BTN-01, UI-DLG-04, UI-PAT-06]

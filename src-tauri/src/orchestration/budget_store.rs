@@ -432,6 +432,42 @@ impl OrchestrationStore {
                 active_scopes.push(candidate);
             }
         }
+        // Explicit strict mode is a contract, even in the absence of a
+        // configured aggregate policy. Invalid/missing ceilings or providers
+        // without a native limit must not fall back to unbounded launch.
+        if spec["turnMode"] == "strict" {
+            let agent: String = self
+                .conn
+                .query_row("SELECT agent_id FROM tasks WHERE id=?1", [task_id], |r| {
+                    r.get(0)
+                })
+                .map_err(|e| store_err("budget provider", e))?;
+            if !super::run_budget::supports_cap(&agent)
+                || super::run_budget::launch_limit(&spec).is_none()
+            {
+                let scope = active_scopes
+                    .first()
+                    .cloned()
+                    .unwrap_or_else(|| format!("run:{run_id}"));
+                let reason = "orch.error.strictBudgetUnbounded";
+                let inserted = self.conn.execute(
+                    "INSERT OR IGNORE INTO budget_blocks (task_id,run_id,scope_key,reason,blocked_at_ms) VALUES (?1,?2,?3,?4,?5)",
+                    params![task_id, run_id, scope, reason, now],
+                ).map_err(|e| store_err("strict budget block", e))?;
+                if inserted > 0 {
+                    self.append_event(
+                        Some(run_id),
+                        task_id,
+                        1,
+                        "budget.blocked",
+                        &json!({"scopeKey":scope,"taskId":task_id,"reason":reason}),
+                        now,
+                    )
+                    .map_err(|e| super::scheduler::store_msg_err(&e))?;
+                }
+                return Ok(false);
+            }
+        }
         if active_scopes.is_empty() {
             let _ = self
                 .conn
@@ -450,7 +486,7 @@ impl OrchestrationStore {
             });
         // R3-11: Default to strict when a budget policy is configured and estimate is missing
         // unless caller explicitly opted into `strictBudget: false` with a known non-zero estimate!
-        let strict = explicit_strict.unwrap_or(true);
+        let strict = spec["turnMode"] == "strict" || explicit_strict.unwrap_or(true);
         let est_nano = if spec["turnMode"] == "strict" {
             let agent: String = self
                 .conn

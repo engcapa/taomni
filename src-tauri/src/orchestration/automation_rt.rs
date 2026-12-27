@@ -593,6 +593,9 @@ impl OrchestrationStore {
                     params![pr_key, read_failures, if paused { 1 } else { 0 }, pause_reason, now],
                 )
                 .map_err(|e| store_err("update pr_watch read error", e))?;
+            if paused {
+                self.supersede_pr_revision(pr_key, now)?;
+            }
             return Ok(PrWatchTickResult {
                 woke: false,
                 paused,
@@ -615,6 +618,7 @@ impl OrchestrationStore {
                     params![pr_key, now],
                 )
                 .map_err(|e| store_err("terminate pr_watch", e))?;
+            self.supersede_pr_revision(pr_key, now)?;
             let _ = self
                 .append_event(
                     Some(&run_id),
@@ -677,6 +681,9 @@ impl OrchestrationStore {
             )
             .map_err(|e| store_err("update pr_watch tick", e))?;
 
+        if paused || woke {
+            self.supersede_pr_revision(pr_key, now)?;
+        }
         if woke {
             let wake_seq = self
                 .append_event(

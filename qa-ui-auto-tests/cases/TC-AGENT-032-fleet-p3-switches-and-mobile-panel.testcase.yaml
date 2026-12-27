@@ -164,6 +164,23 @@ steps:
     equals: 'false'
 - screenshot: tc-agent-032.png
 - assert_no_runtime_errors: null
+- click: '[data-testid="fleet-p3-ssh-switch"]'
+- wait_for: '[data-testid="fleet-p3-ssh-panel"]'
+- click: '[data-testid="fleet-p3-ssh-refresh"]'
+- wait_for: '[data-testid="fleet-p3-ssh-item-env-qa-1"]'
+- click: '[data-testid="fleet-p3-ssh-switch"]'
+- click: '[data-testid="fleet-p3-im-switch"]'
+- wait_for: '[data-testid="fleet-p3-im-panel"]'
+- click: '[data-testid="fleet-p3-im-refresh"]'
+- wait_for: '[data-testid="fleet-p3-im-item-pol-qa-1"]'
+- click: '[data-testid="fleet-p3-im-switch"]'
+- click: '[data-testid="fleet-p3-mcp-switch"]'
+- wait_for: '[data-testid="fleet-p3-mcp-panel"]'
+- click: '[data-testid="fleet-p3-mcp-refresh"]'
+- assert_visible: '[data-testid="fleet-p3-mcp-status"]'
+- assert_not_visible: '[data-testid="fleet-p3-mcp-token-once"]'
+- click: '[data-testid="fleet-p3-mcp-switch"]'
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -295,6 +312,17 @@ verification:
     - 67
     - 69
     - 71
+  - id: R3
+    requirement: Independently re-read saved SSH and IM lists and the MCP listener state without exposing a previously issued token.
+    ui_standard: [UI-BTN-01, UI-CHK-03]
+    actions: [72, 74, 76, 77, 79, 81, 82, 84, 87]
+    checkpoints:
+    - {step: 75, expectation: SSH refresh returns the previously registered environment.}
+    - {step: 80, expectation: IM refresh returns the persisted policy.}
+    - {step: 85, expectation: MCP refresh has a visible listener state.}
+    - {step: 86, expectation: No previously issued raw token reappears.}
+    - {step: 88, expectation: Re-reading status causes no uncaught IPC errors.}
+    results: [75, 80, 85, 86, 88]
   visual:
   - check: Layout, contrast and clipping
     method: manual

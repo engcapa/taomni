@@ -59,6 +59,38 @@ pub(super) fn ensure_private_directory(path: &Path) -> Result<(), OrchestrationE
     private_directory(path)
 }
 
+/// R12 created the shared .leases parent with the host umask and protected
+/// each individual lease directory. Upgrade only that legacy parent, using
+/// the owned directory descriptor, never chmod through a symlink.
+#[cfg(unix)]
+pub(super) fn ensure_lease_root(path: &Path) -> Result<(), OrchestrationError> {
+    use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
+    if path.file_name() != Some(".leases".as_ref()) {
+        return Err(unavailable());
+    }
+    if ensure_private_directory(path).is_ok() {
+        return Ok(());
+    }
+    if path.canonicalize().map_err(|_| unavailable())? != path {
+        return Err(unavailable());
+    }
+    let dir = std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW)
+        .open(path)
+        .map_err(|_| unavailable())?;
+    let metadata = dir.metadata().map_err(|_| unavailable())?;
+    if !metadata.is_dir()
+        || metadata.uid() != unsafe { libc::geteuid() }
+        || metadata.mode() & 0o022 != 0
+    {
+        return Err(unavailable());
+    }
+    dir.set_permissions(std::fs::Permissions::from_mode(0o700))
+        .map_err(|_| unavailable())?;
+    private_directory(path)
+}
+
 #[cfg(unix)]
 pub(super) fn write_private_file(path: &Path, contents: &[u8]) -> Result<(), OrchestrationError> {
     use std::io::Write;
@@ -103,5 +135,18 @@ mod tests {
         assert!(ensure_private_directory(&linked).is_err());
         std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755)).unwrap();
         assert!(ensure_private_directory(&dir).is_err());
+    }
+
+    #[test]
+    fn migrates_only_an_owned_non_writable_legacy_lease_parent() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().canonicalize().unwrap();
+        let leases = root.join(".leases");
+        std::fs::create_dir(&leases).unwrap();
+        std::fs::set_permissions(&leases, std::fs::Permissions::from_mode(0o755)).unwrap();
+        ensure_lease_root(&leases).unwrap();
+        private_directory(&leases).unwrap();
+        std::fs::set_permissions(&leases, std::fs::Permissions::from_mode(0o777)).unwrap();
+        assert!(ensure_lease_root(&leases).is_err());
     }
 }

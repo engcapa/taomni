@@ -6,11 +6,92 @@ use std::collections::HashSet;
 use std::path::Path;
 use tokio::process::Command;
 
+// Only the invocation that created a new HOME owns its rollback. A failed
+// resume must never delete another attempt's existing context.
+pub(super) struct PreparedCommand {
+    command: Command,
+    rollback: Rollback,
+}
+
+impl std::ops::Deref for PreparedCommand {
+    type Target = Command;
+    fn deref(&self) -> &Command {
+        &self.command
+    }
+}
+impl std::ops::DerefMut for PreparedCommand {
+    fn deref_mut(&mut self) -> &mut Command {
+        &mut self.command
+    }
+}
+impl PreparedCommand {
+    pub(super) fn into_command(mut self) -> Command {
+        self.rollback.0 = None;
+        self.command
+    }
+
+    pub(super) fn spawn(&mut self) -> std::io::Result<tokio::process::Child> {
+        let child = self.command.spawn()?;
+        // Ownership moves to the supervisor. After spawn an OS exit proof is mandatory.
+        self.rollback.0 = None;
+        Ok(child)
+    }
+}
+struct Rollback(Option<FreshHome>);
+impl Drop for Rollback {
+    fn drop(&mut self) {
+        if let Some(home) = self.0.take() {
+            home.cleanup();
+        }
+    }
+}
+
+pub(super) struct FreshHome {
+    profile: std::path::PathBuf,
+    dispatch: String,
+}
+impl FreshHome {
+    pub(super) fn from_env(env: &[(String, String)]) -> Option<Self> {
+        let get = |k: &str| {
+            env.iter()
+                .find(|(key, _)| key == k)
+                .map(|(_, v)| v.as_str())
+        };
+        if get("TAOMNI_MANAGED_PROVIDER") != Some("1") || get("TAOMNI_PROVIDER_RESUME").is_some() {
+            return None;
+        }
+        Some(Self {
+            profile: get("TAOMNI_PROFILE_DIR")?.into(),
+            dispatch: get("TAOMNI_DISPATCH_ID")?.into(),
+        })
+    }
+
+    fn cleanup(&self) {
+        #[cfg(target_os = "linux")]
+        if let Err(error) =
+            super::provider_home::remove_terminal_home(&self.profile, &self.dispatch)
+        {
+            tracing::warn!(key = %error.message_key, "Failed to roll back provider HOME");
+        }
+    }
+
+    pub(super) fn after_failed_start(
+        home: Option<&Self>,
+        proof: super::actor_io::ProcessExitProof,
+    ) {
+        if proof.confirmed_exited
+            && let Some(home) = home
+        {
+            home.cleanup();
+        }
+    }
+}
+
 pub(super) fn command(
     binary: &str,
     cwd: &Path,
     env: &[(String, String)],
-) -> Result<Command, OrchestrationError> {
+) -> Result<PreparedCommand, OrchestrationError> {
     let mut keys = HashSet::new();
     for (key, value) in env {
         if !keys.insert(key.as_str())
@@ -26,7 +107,10 @@ pub(super) fn command(
     let mut cmd = if managed {
         sandbox(binary, cwd, env)?
     } else {
-        Command::new(binary)
+        PreparedCommand {
+            command: Command::new(binary),
+            rollback: Rollback(None),
+        }
     };
     cmd.env_clear();
     #[cfg(unix)]
@@ -66,7 +150,11 @@ pub(super) fn command(
 }
 
 #[cfg(not(target_os = "linux"))]
-fn sandbox(_: &str, _: &Path, _: &[(String, String)]) -> Result<Command, OrchestrationError> {
+fn sandbox(
+    _: &str,
+    _: &Path,
+    _: &[(String, String)],
+) -> Result<PreparedCommand, OrchestrationError> {
     Err(denied())
 }
 
@@ -75,7 +163,7 @@ fn sandbox(
     binary: &str,
     cwd: &Path,
     env: &[(String, String)],
-) -> Result<Command, OrchestrationError> {
+) -> Result<PreparedCommand, OrchestrationError> {
     use super::provider_private::{private_directory, private_file, valid_dispatch_id};
     use std::os::unix::fs::{FileTypeExt, MetadataExt};
     use std::path::PathBuf;
@@ -96,23 +184,11 @@ fn sandbox(
     let root = cwd.canonicalize().map_err(|_| denied())?;
     let lease_dir = lease.parent().ok_or_else(denied)?;
     let lease_root = lease_dir.parent().ok_or_else(denied)?;
-    let system_paths = [
-        "/usr",
-        "/lib",
-        "/lib64",
-        "/bin",
-        "/etc",
-        "/proc",
-        "/dev",
-        "/sys",
-        "/home/worker",
-    ];
     let overlaps = |a: &Path, b: &Path| a.starts_with(b) || b.starts_with(a);
     if root != cwd
         || !profile.is_absolute()
         || profile.canonicalize().map_err(|_| denied())? != profile
-        || system_paths.iter().any(|p| overlaps(&root, Path::new(p)))
-        || root == Path::new("/tmp")
+        || !super::linux_sandbox::is_safe_worktree(&root)
         || profile.starts_with(&root)
         || !program.is_file()
         || program.starts_with(profile)
@@ -147,9 +223,14 @@ fn sandbox(
                 && m.mode() & 0o077 == 0
         })
         || overlaps(&root, &socket)
-        || ["provider-homes", "provider-bindings", "provider-login"]
-            .iter()
-            .any(|name| overlaps(&root, &profile.join(name)))
+        || [
+            "provider-homes",
+            "provider-bindings",
+            "provider-login",
+            "provider-history",
+        ]
+        .iter()
+        .any(|name| overlaps(&root, &profile.join(name)))
     {
         return Err(denied());
     }
@@ -165,7 +246,13 @@ fn sandbox(
             return Err(denied());
         }
     }
-    let network = std::env::var("TAOMNI_ORCH_PROVIDER_NETWORK").as_deref() == Ok("allow");
+    // Sharing the host network would also expose local listeners and arbitrary
+    // destinations. An operator login seed is not an egress grant. Until a
+    // destination-bound broker exists, never fall back to that legacy mode.
+    if std::env::var("TAOMNI_ORCH_PROVIDER_NETWORK").as_deref() == Ok("allow") {
+        return Err(denied());
+    }
+    let network = false;
     let read_only = get("TAOMNI_WORKTREE_READ_ONLY").is_ok();
     let home = super::provider_home::prepare(&super::provider_home::HomeContext {
         profile,
@@ -179,40 +266,8 @@ fn sandbox(
         resume: get("TAOMNI_PROVIDER_RESUME").is_ok(),
     })?;
     // A missing/disabled bubblewrap must fail launch. Never retry the naked program.
-    let mut cmd = Command::new("/usr/bin/bwrap");
-    cmd.args([
-        "--die-with-parent",
-        "--unshare-all",
-        "--unshare-user",
-        "--unshare-pid",
-        "--disable-userns",
-        "--new-session",
-        "--cap-drop",
-        "ALL",
-        "--proc",
-        "/proc",
-        "--dev",
-        "/dev",
-        "--tmpfs",
-        "/tmp",
-    ]);
-    if network {
-        cmd.arg("--share-net");
-    }
-    for src in [
-        "/usr",
-        "/lib",
-        "/lib64",
-        "/bin",
-        "/etc/ssl",
-        "/etc/resolv.conf",
-        "/etc/hosts",
-        "/etc/ld.so.cache",
-    ] {
-        if Path::new(src).exists() {
-            cmd.args(["--ro-bind", src, src]);
-        }
-    }
+    let mut cmd = Command::new(super::linux_sandbox::BWRAP);
+    cmd.args(super::linux_sandbox::base_args(network));
     for path in [lease_dir, &discovery, &socket] {
         cmd.arg("--ro-bind").arg(path).arg(path);
     }
@@ -248,7 +303,10 @@ fn sandbox(
         .arg(&root)
         .arg("--")
         .arg(program);
-    Ok(cmd)
+    Ok(PreparedCommand {
+        command: cmd,
+        rollback: Rollback(FreshHome::from_env(env)),
+    })
 }
 
 #[cfg(test)]
@@ -271,38 +329,73 @@ mod tests {
 }
 
 #[cfg(all(test, target_os = "linux"))]
+pub(super) struct ManagedLaunchFixture {
+    _listener: std::os::unix::net::UnixListener,
+    _temp: tempfile::TempDir,
+    pub(super) profile: std::path::PathBuf,
+    pub(super) lease: std::path::PathBuf,
+    pub(super) cwd: std::path::PathBuf,
+    pub(super) env: Vec<(String, String)>,
+}
+
+#[cfg(all(test, target_os = "linux"))]
+impl ManagedLaunchFixture {
+    pub(super) fn new() -> Self {
+        use super::supervisor_actors::write_private_lease_file;
+        use std::os::unix::fs::PermissionsExt;
+        use std::os::unix::net::UnixListener;
+        // tempfile's default directory mode depends on umask; use the same
+        // explicitly private endpoint requirements as the production listener.
+        let temp = tempfile::Builder::new()
+            .permissions(std::fs::Permissions::from_mode(0o700))
+            .tempdir_in("/tmp")
+            .unwrap();
+        let root = temp.path().canonicalize().unwrap();
+        let profile = root.join("profile");
+        let lease = write_private_lease_file(&profile, "d", "fixture").unwrap();
+        let endpoint = root.join("fleet.sock");
+        let listener = UnixListener::bind(&endpoint).unwrap();
+        std::fs::set_permissions(&endpoint, std::fs::Permissions::from_mode(0o600)).unwrap();
+        let record = super::ipc::DiscoveryRecord {
+            generation: "g".into(),
+            protocol: super::contract::ORCHESTRATION_PROTOCOL_V1.into(),
+            transport: "uds".into(),
+            endpoint: endpoint.display().to_string(),
+            instance_id: "instance".into(),
+        };
+        let discovery = profile.join("orchestration.discovery.json");
+        std::fs::write(&discovery, serde_json::to_vec(&record).unwrap()).unwrap();
+        std::fs::set_permissions(&discovery, std::fs::Permissions::from_mode(0o600)).unwrap();
+        let cwd = root.join("task");
+        std::fs::create_dir(&cwd).unwrap();
+        let env = vec![
+            ("TAOMNI_PROFILE_DIR".into(), profile.display().to_string()),
+            ("TAOMNI_LEASE_FILE".into(), lease.display().to_string()),
+            ("TAOMNI_DISPATCH_ID".into(), "d".into()),
+            ("TAOMNI_MANAGED_PROVIDER".into(), "1".into()),
+            ("TAOMNI_PROVIDER_INSTANCE".into(), "codex".into()),
+        ];
+        Self {
+            _listener: listener,
+            _temp: temp,
+            profile,
+            lease,
+            cwd,
+            env,
+        }
+    }
+}
+
+#[cfg(all(test, target_os = "linux"))]
 #[test]
 fn managed_launch_plan_mounts_only_one_dispatch_and_honors_read_only() {
-    use super::supervisor_actors::write_private_lease_file;
-    use std::os::unix::fs::PermissionsExt;
-    use std::os::unix::net::UnixListener;
-    let temp = tempfile::tempdir_in("/tmp").unwrap();
-    let profile = temp.path().join("profile");
-    let lease = write_private_lease_file(&profile, "d", "fixture").unwrap();
-    let endpoint = temp.path().join("fleet.sock");
-    let _listener = UnixListener::bind(&endpoint).unwrap();
-    std::fs::set_permissions(&endpoint, std::fs::Permissions::from_mode(0o600)).unwrap();
-    let record = super::ipc::DiscoveryRecord {
-        generation: "g".into(),
-        protocol: super::contract::ORCHESTRATION_PROTOCOL_V1.into(),
-        transport: "uds".into(),
-        endpoint: endpoint.display().to_string(),
-        instance_id: "instance".into(),
-    };
-    let discovery = profile.join("orchestration.discovery.json");
-    std::fs::write(&discovery, serde_json::to_vec(&record).unwrap()).unwrap();
-    std::fs::set_permissions(&discovery, std::fs::Permissions::from_mode(0o600)).unwrap();
-    let cwd = temp.path().join("task");
-    std::fs::create_dir(&cwd).unwrap();
-    let mut env = vec![
-        ("TAOMNI_PROFILE_DIR".into(), profile.display().to_string()),
-        ("TAOMNI_LEASE_FILE".into(), lease.display().to_string()),
-        ("TAOMNI_DISPATCH_ID".into(), "d".into()),
-        ("TAOMNI_MANAGED_PROVIDER".into(), "1".into()),
-        ("TAOMNI_PROVIDER_INSTANCE".into(), "codex".into()),
-    ];
+    let fixture = ManagedLaunchFixture::new();
+    let profile = &fixture.profile;
+    let lease = &fixture.lease;
+    let cwd = &fixture.cwd;
+    let mut env = fixture.env.clone();
     for flag in ["--bind", "--ro-bind"] {
-        let cmd = command("/usr/bin/true", &cwd, &env).unwrap();
+        let cmd = command("/usr/bin/true", cwd, &env).unwrap();
         let args = cmd.as_std().get_args().collect::<Vec<_>>();
         assert_eq!(cmd.as_std().get_program(), "/usr/bin/bwrap");
         assert!(!args.contains(&profile.as_os_str()));
@@ -312,12 +405,48 @@ fn managed_launch_plan_mounts_only_one_dispatch_and_honors_read_only() {
         );
         assert!(args.contains(&"--unshare-pid".as_ref()));
         assert!(args.contains(&"--disable-userns".as_ref()));
-        super::provider_home::remove_terminal_home(&profile, "d").unwrap();
+        super::provider_home::remove_terminal_home(profile, "d").unwrap();
         if flag == "--bind" {
             env.push(("TAOMNI_WORKTREE_READ_ONLY".into(), "1".into()));
         }
     }
     assert!(command("/usr/bin/true", lease.parent().unwrap(), &env).is_err());
     env.push(("TAOMNI_DISPATCH_ID".into(), "other".into()));
-    assert!(command("/usr/bin/true", &cwd, &env).is_err());
+    assert!(command("/usr/bin/true", cwd, &env).is_err());
+}
+
+#[cfg(all(test, target_os = "linux"))]
+#[test]
+fn failed_setup_removes_only_the_fresh_credential_copy() {
+    use super::provider_private::{ensure_private_directory, write_private_file};
+    let fixture = ManagedLaunchFixture::new();
+    let login = fixture.profile.join("provider-login");
+    ensure_private_directory(&login).unwrap();
+    let seed = login.join("codex");
+    ensure_private_directory(&seed).unwrap();
+    write_private_file(&seed.join("credential.json"), b"synthetic").unwrap();
+    let home = fixture.profile.join("provider-homes/d");
+    let fail = |env: &[(String, String)]| {
+        assert!(
+            super::actor_io::prepare_windowless_command(
+                "/usr/bin/true",
+                &[],
+                &fixture.cwd,
+                Some("invalid"),
+                env
+            )
+            .is_err()
+        );
+    };
+    fail(&fixture.env);
+    assert!(!home.exists());
+    assert!(!fixture.profile.join("provider-bindings/d.json").exists());
+    assert!(seed.join("credential.json").exists());
+    let prepared = command("/usr/bin/true", &fixture.cwd, &fixture.env).unwrap();
+    let mut resume = fixture.env.clone();
+    resume.push(("TAOMNI_PROVIDER_RESUME".into(), "1".into()));
+    fail(&resume);
+    assert!(home.join(".codex/auth.json").exists());
+    drop(prepared);
+    assert!(!home.exists());
 }

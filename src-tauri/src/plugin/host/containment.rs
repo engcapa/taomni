@@ -15,7 +15,7 @@ mod platform;
 #[path = "containment_windows.rs"]
 mod platform;
 
-pub(super) use platform::ProcessContainment;
+pub(crate) use platform::ProcessContainment;
 
 /// Sentinel argv[1] used by re-execed Unix plugin containment watchdogs.
 pub const PLUGIN_WATCHDOG_ARG: &str = "--plugin-watchdog";

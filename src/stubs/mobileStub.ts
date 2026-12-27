@@ -18,6 +18,16 @@ let status: Status = { enabled: false, address: null, failed_attempts: 0, device
 const pendingChallenges = new Map<string, string>();
 export async function mobileStub(command: string, args?: Record<string, unknown>) {
   if (command.startsWith("mobile_feishu_")) return feishuStub(command, args);
+  if (command === "mobile_status" && new URLSearchParams(window.location.search).get("fleetFixture") === "run-tools") {
+    // Isolated browser QA fixture for selector and error-state coverage only.
+    // No device is registered and no native listener or transfer is created.
+    return { ...structuredClone(status), devices: [
+      { id: "preview-observer", label: "QA observer", person_verified_at: null,
+        capabilities: { observe: true, reply: false, approve: false, operate: false } },
+      { id: "preview-trusted-phone", label: "QA paired phone", person_verified_at: null,
+        capabilities: { observe: true, reply: false, approve: false, operate: true } },
+    ] };
+  }
   if (command === "mobile_device_set_capabilities") {
     const dev = status.devices.find((d) => d.id === args?.deviceId);
     const caps = args?.capabilities as StubDevice["capabilities"];

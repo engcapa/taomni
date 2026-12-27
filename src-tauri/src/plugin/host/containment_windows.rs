@@ -56,7 +56,11 @@ impl ProcessContainment {
     }
 
     pub(crate) fn attach(&mut self, child: &Child) -> io::Result<()> {
-        let process = HANDLE(child.as_raw_handle());
+        self.attach_handle(child.as_raw_handle())
+    }
+
+    pub(crate) fn attach_handle(&mut self, raw: std::os::windows::io::RawHandle) -> io::Result<()> {
+        let process = HANDLE(raw);
         unsafe { AssignProcessToJobObject(self.job, process) }.map_err(io::Error::other)?;
         let status = unsafe { NtResumeProcess(process) };
         if status < 0 {
@@ -65,6 +69,21 @@ impl ProcessContainment {
             )));
         }
         Ok(())
+    }
+
+    pub(crate) fn is_empty(&self) -> io::Result<bool> {
+        let mut accounting = JOBOBJECT_BASIC_ACCOUNTING_INFORMATION::default();
+        unsafe {
+            QueryInformationJobObject(
+                Some(self.job),
+                JobObjectBasicAccountingInformation,
+                (&mut accounting as *mut JOBOBJECT_BASIC_ACCOUNTING_INFORMATION).cast(),
+                size_of::<JOBOBJECT_BASIC_ACCOUNTING_INFORMATION>() as u32,
+                None,
+            )
+        }
+        .map_err(io::Error::other)?;
+        Ok(accounting.ActiveProcesses == 0)
     }
 
     pub(crate) fn terminate(&mut self) {
@@ -89,18 +108,7 @@ impl ProcessContainment {
         }
         unsafe { TerminateJobObject(self.job, 1) }.map_err(io::Error::other)?;
         loop {
-            let mut accounting = JOBOBJECT_BASIC_ACCOUNTING_INFORMATION::default();
-            unsafe {
-                QueryInformationJobObject(
-                    Some(self.job),
-                    JobObjectBasicAccountingInformation,
-                    (&mut accounting as *mut JOBOBJECT_BASIC_ACCOUNTING_INFORMATION).cast(),
-                    size_of::<JOBOBJECT_BASIC_ACCOUNTING_INFORMATION>() as u32,
-                    None,
-                )
-            }
-            .map_err(io::Error::other)?;
-            if accounting.ActiveProcesses == 0 && child.try_wait()?.is_some() {
+            if self.is_empty()? && child.try_wait()?.is_some() {
                 self.terminate();
                 return Ok(());
             }

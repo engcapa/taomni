@@ -200,10 +200,12 @@ async fn r3_07_supervisor_start_failure_abnormal_disconnect_idempotent_stop_and_
     })
     .unwrap();
 
-    let _proof = sup
+    let proof = sup
         .handle_abnormal_disconnect(&claim2.dispatch_id, "unexpected_eof")
         .await
         .unwrap();
+    assert!(!proof.confirmed_exited);
+    assert_eq!(proof.liveness, super::adapters::LivenessState::Unverifiable);
     let (disp_state, sess_live, open_apprs): (String, String, i64) = svc
         .with_store(|s| {
             let ds: String = s
@@ -237,9 +239,13 @@ async fn r3_07_supervisor_start_failure_abnormal_disconnect_idempotent_stop_and_
     assert_eq!(sess_live, "unverifiable");
     assert_eq!(open_apprs, 0, "open approvals MUST expire on disconnect!");
 
-    // Duplicate `stop_and_settle` on already fenced dispatch is cleanly idempotent!
-    let dup = sup.stop_and_settle(&claim2.dispatch_id).await.unwrap();
-    assert!(dup.confirmed_exited);
+    // Duplicate stop is idempotent but cannot convert absence of an actor
+    // into proof that its process tree was reclaimed.
+    for _ in 0..2 {
+        let dup = sup.stop_and_settle(&claim2.dispatch_id).await.unwrap();
+        assert!(!dup.confirmed_exited);
+        assert_eq!(dup.liveness, super::adapters::LivenessState::Unverifiable);
+    }
 
     // 3. `RuntimeSupervisorHandle::stop()` terminates deterministically in bounded time (<2s).
     let loop_handle = RuntimeSupervisorHandle::start(

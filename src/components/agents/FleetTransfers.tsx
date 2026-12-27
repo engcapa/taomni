@@ -9,7 +9,7 @@ export function FleetTransfers() {
   const t = useT();
   const [sending, setSending] = useState(false);
   const [error, setError] = useState(false);
-  const run = runs.find((item) => item.mobileHandover?.state === "pending");
+  const run = runs.find((item) => item.mobileHandover?.state === "pending" && item.mobileHandover.direction !== "mobile");
   const offer = run?.mobileHandover;
   const task = tasks.find((row) => row.runId === run?.id);
   if (!offer || !run || windowLabel !== "main") return null;
@@ -24,8 +24,11 @@ export function FleetTransfers() {
       if (generation !== useOrchestrationStore.getState().generation) return;
       if (!res.ok || res.result?.id !== offer.id || res.result.runId !== run.id || res.result.state !== decision) {
         setError(true);
-      } else if (decision === "accepted" && task) {
-        selectTask(task.id);
+      } else if (decision === "accepted") {
+        const current = useOrchestrationStore.getState();
+        const currentRun = current.runs.find((row) => row.id === run.id);
+        const currentTask = current.tasks.find((row) => row.id === task?.id && row.runId === run.id);
+        if (currentRun?.mobileHandover?.id === offer.id && currentTask) selectTask(currentTask.id);
       }
       await refresh();
     } catch {

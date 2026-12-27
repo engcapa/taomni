@@ -157,28 +157,43 @@ pub async fn db_describe_table(
     catalog: Option<String>,
 ) -> Result<Vec<ColumnDescription>, String> {
     let session = get_session(&state, &session_id).await?;
-    match &session.handle {
-        DbHandle::MySql(pool) => sql::describe_table_mysql(pool, schema.as_deref(), &table).await,
-        DbHandle::StarRocks(pool) => {
-            sql::describe_table_mysql(pool, schema.as_deref(), &table).await
+    session.catalog_columns(schema, table, catalog).await
+}
+
+impl super::DbSession {
+    pub(crate) async fn catalog_columns(
+        &self,
+        schema: Option<String>,
+        table: String,
+        catalog: Option<String>,
+    ) -> Result<Vec<ColumnDescription>, String> {
+        match &self.handle {
+            DbHandle::MySql(pool) => {
+                sql::describe_table_mysql(pool, schema.as_deref(), &table).await
+            }
+            DbHandle::StarRocks(pool) => {
+                sql::describe_table_mysql(pool, schema.as_deref(), &table).await
+            }
+            DbHandle::Postgres(pool) => {
+                sql::describe_table_postgres(pool, schema.as_deref(), &table).await
+            }
+            DbHandle::PanWeiDB(client) => {
+                panwei::describe_table(client, schema.as_deref(), &table).await
+            }
+            DbHandle::Oracle(client) => {
+                oracle::describe_table(client, schema.as_deref(), &table).await
+            }
+            DbHandle::SqlServer(client) => {
+                sql::describe_table_sqlserver(client, schema.as_deref(), &table).await
+            }
+            DbHandle::ClickHouse(client) => {
+                clickhouse::describe_table(client, schema.as_deref(), &table).await
+            }
+            DbHandle::Presto(client) => {
+                presto::describe_table(client, catalog.as_deref(), schema.as_deref(), &table).await
+            }
+            DbHandle::Redis(_) => Err("Redis has no tables".into()),
         }
-        DbHandle::Postgres(pool) => {
-            sql::describe_table_postgres(pool, schema.as_deref(), &table).await
-        }
-        DbHandle::PanWeiDB(client) => {
-            panwei::describe_table(client, schema.as_deref(), &table).await
-        }
-        DbHandle::Oracle(client) => oracle::describe_table(client, schema.as_deref(), &table).await,
-        DbHandle::SqlServer(client) => {
-            sql::describe_table_sqlserver(client, schema.as_deref(), &table).await
-        }
-        DbHandle::ClickHouse(client) => {
-            clickhouse::describe_table(client, schema.as_deref(), &table).await
-        }
-        DbHandle::Presto(client) => {
-            presto::describe_table(client, catalog.as_deref(), schema.as_deref(), &table).await
-        }
-        DbHandle::Redis(_) => Err("Redis has no tables".into()),
     }
 }
 

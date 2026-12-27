@@ -3,7 +3,7 @@
 use super::actor_io::{PendingPermission, PermissionKey};
 use super::adapters::{AdapterEvent, AdapterEventEnvelope, LivenessState, ResumeOutcome};
 use serde_json::{Value, json};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex as StdMutex};
 use tokio::sync::{broadcast, mpsc};
 
@@ -16,6 +16,7 @@ pub(super) struct SharedState {
     pub(super) session_id: Option<String>,
     pub(super) active_turn_id: Option<String>,
     pub(super) pending_permissions: HashMap<PermissionKey, PendingPermission>,
+    seen_permission_ids: HashSet<String>,
     pub(super) liveness: LivenessState,
     pub(super) exit_code: Option<i32>,
     pub(super) resume_mismatch: Option<ResumeOutcome>,
@@ -29,6 +30,7 @@ impl SharedState {
             session_id: None,
             active_turn_id: None,
             pending_permissions: HashMap::new(),
+            seen_permission_ids: HashSet::new(),
             liveness: LivenessState::Live,
             exit_code: None,
             resume_mismatch: None,
@@ -50,8 +52,8 @@ pub(super) fn emit_envelope(
     context_generation: u64,
     event: AdapterEvent,
 ) {
+    let mut st = shared.lock().unwrap_or_else(|e| e.into_inner());
     let env = {
-        let mut st = shared.lock().unwrap_or_else(|e| e.into_inner());
         let seq = st.next_seq();
         AdapterEventEnvelope {
             attempt_epoch,
@@ -75,6 +77,18 @@ pub(super) fn handle_stdout_frame(
     control_tx: &mpsc::UnboundedSender<WriterFrame>,
 ) {
     let frame_type = val.get("type").and_then(Value::as_str).unwrap_or("");
+    if frame_type != "system" {
+        if let Some(session) = val.get("session_id").and_then(Value::as_str) {
+            let st = shared.lock().unwrap_or_else(|e| e.into_inner());
+            if st
+                .session_id
+                .as_deref()
+                .is_some_and(|expected| expected != session)
+            {
+                return;
+            }
+        }
+    }
     match frame_type {
         "system" => {
             if val.get("subtype").and_then(Value::as_str) == Some("init") {
@@ -132,9 +146,10 @@ pub(super) fn handle_stdout_frame(
             let turn_id = {
                 let mut st = shared.lock().unwrap_or_else(|e| e.into_inner());
                 st.emitted_assistant_usage_in_turn = false;
-                st.active_turn_id
-                    .clone()
-                    .unwrap_or_else(|| format!("turn-{attempt_epoch}"))
+                let Some(turn) = st.active_turn_id.clone() else {
+                    return;
+                };
+                turn
             };
             emit_envelope(
                 shared,
@@ -171,24 +186,61 @@ pub(super) fn handle_stdout_frame(
                     .and_then(Value::as_str)
                     .map(ToOwned::to_owned);
                 let tool_input = req.get("input").cloned().unwrap_or(json!({}));
-                {
+                let accepted = {
                     let mut st = shared.lock().unwrap_or_else(|e| e.into_inner());
-                    let key = PermissionKey {
-                        actor_generation: context_generation,
-                        provider_request_id: id_str,
-                        session_ref: st.session_id.clone().unwrap_or_default(),
-                        turn_ref: st.active_turn_id.clone(),
-                        tool_call_id,
-                    };
-                    st.pending_permissions.insert(
-                        key.clone(),
-                        PendingPermission {
-                            key,
-                            raw_request_id: raw_id.clone(),
-                            tool_name: tool_name.clone(),
-                            tool_input,
+                    if raw_id.as_str().is_none_or(str::is_empty)
+                        || st.session_id.is_none()
+                        || st.active_turn_id.is_none()
+                        || tool_call_id.as_deref().is_none_or(str::is_empty)
+                        || !st.seen_permission_ids.insert(id_str.clone())
+                    {
+                        // Never replace an outstanding native request, even
+                        // with the same ID and a different input or turn.
+                        st.pending_permissions.clear();
+                        false
+                    } else {
+                        let key = PermissionKey {
+                            actor_generation: context_generation,
+                            provider_request_id: id_str,
+                            session_ref: st.session_id.clone().unwrap_or_default(),
+                            turn_ref: st.active_turn_id.clone(),
+                            tool_call_id,
+                        };
+                        st.pending_permissions.insert(
+                            key.clone(),
+                            PendingPermission {
+                                key,
+                                raw_request_id: raw_id.clone(),
+                                tool_name: tool_name.clone(),
+                                tool_input,
+                            },
+                        );
+                        true
+                    }
+                };
+                if !accepted {
+                    let _ = control_tx.send(WriterFrame {
+                        payload: json!({
+                            "type": "control_response",
+                            "response": {
+                                "subtype": "error",
+                                "request_id": raw_id,
+                                "error": "unbound_or_reused_permission_request",
+                            }
+                        })
+                        .to_string(),
+                        ack: None,
+                    });
+                    emit_envelope(
+                        shared,
+                        events_tx,
+                        attempt_epoch,
+                        context_generation,
+                        AdapterEvent::Disconnected {
+                            reason: "unbound_or_reused_permission_request".into(),
                         },
                     );
+                    return;
                 }
                 emit_envelope(
                     shared,
@@ -347,18 +399,18 @@ pub(super) fn handle_stdout_frame(
             } else {
                 subtype.to_string()
             };
-            {
-                let mut st = shared.lock().unwrap_or_else(|e| e.into_inner());
-                st.active_turn_id = None;
-                st.pending_permissions.clear();
-            }
-            emit_envelope(
-                shared,
-                events_tx,
+            let mut st = shared.lock().unwrap_or_else(|e| e.into_inner());
+            let turn = st.active_turn_id.take();
+            st.pending_permissions.clear();
+            let env = AdapterEventEnvelope {
                 attempt_epoch,
                 context_generation,
-                AdapterEvent::ForegroundEnded { stop_reason },
-            );
+                session_ref: st.session_id.clone().unwrap_or_default(),
+                turn_ref: turn,
+                source_seq: st.next_seq(),
+                event: AdapterEvent::ForegroundEnded { stop_reason },
+            };
+            let _ = events_tx.send(env);
         }
         _ => {}
     }
@@ -413,4 +465,51 @@ fn emit_usage(
         return true;
     }
     false
+}
+
+#[cfg(test)]
+mod permission_tests {
+    use super::*;
+
+    #[test]
+    fn repeated_native_permission_id_never_rebinds_original_effect() {
+        let shared = Arc::new(StdMutex::new(SharedState::new()));
+        {
+            let mut st = shared.lock().unwrap();
+            st.session_id = Some("s1".into());
+            st.active_turn_id = Some("turn-1".into());
+        }
+        let (events, mut received) = broadcast::channel(8);
+        let (controls, mut replies) = mpsc::unbounded_channel();
+        let first = json!({
+            "type": "control_request", "request_id": "req-1", "session_id": "s1",
+            "request": {"subtype":"can_use_tool","tool_name":"Read","tool_use_id":"tool-1","input":{"file_path":"first"}}
+        });
+        handle_stdout_frame(&first, 1, 2, None, &shared, &events, &controls);
+        assert!(matches!(
+            received.try_recv().unwrap().event,
+            AdapterEvent::RequiresAction { .. }
+        ));
+        assert_eq!(shared.lock().unwrap().pending_permissions.len(), 1);
+        // A late duplicate with changed target must not replace the first
+        // prompt. No pending permission remains answerable.
+        let mut duplicate = first.clone();
+        duplicate["request"]["input"]["file_path"] = json!("different");
+        handle_stdout_frame(&duplicate, 1, 2, None, &shared, &events, &controls);
+        assert!(shared.lock().unwrap().pending_permissions.is_empty());
+        assert!(matches!(
+            received.try_recv().unwrap().event,
+            AdapterEvent::Disconnected { .. }
+        ));
+        let response: Value = serde_json::from_str(&replies.try_recv().unwrap().payload).unwrap();
+        assert_eq!(response["response"]["subtype"], "error");
+        // The same request ID cannot be resurrected on a later turn.
+        shared.lock().unwrap().active_turn_id = Some("turn-2".into());
+        handle_stdout_frame(&first, 1, 2, None, &shared, &events, &controls);
+        assert!(shared.lock().unwrap().pending_permissions.is_empty());
+        assert!(matches!(
+            received.try_recv().unwrap().event,
+            AdapterEvent::Disconnected { .. }
+        ));
+    }
 }

@@ -618,6 +618,8 @@ fn plan_scope_can_only_shrink_at_approval() {
     for (id, scope) in [
         ("e", json!(["worktree:read", "worktree:exec"])),
         ("w", json!(["worktree:read", "worktree:write"])),
+        ("redis", json!(["worktree:read", "redis.info_readonly"])),
+        ("duplicate", json!(["worktree:read", "worktree:read"])),
         ("malformed", json!(true)),
     ] {
         assert!(
@@ -718,13 +720,26 @@ fn scheduled_work_and_pr_watches_are_bound_to_their_owner_and_target() {
         Ok(())
     })
     .unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let repo = dir.path().canonicalize().unwrap();
+    init_git_repo(&repo);
+    assert!(
+        Command::new("git")
+            .current_dir(&repo)
+            .args(["remote", "add", "origin", "https://github.com/org/repo.git"])
+            .status()
+            .unwrap()
+            .success()
+    );
+    let head =
+        super::worktree_mgr::WorktreeManager::run_safe_git(&repo, &["rev-parse", "HEAD"]).unwrap();
     let plan = exec(
         &svc,
         &h,
         "plan",
         "run.plan",
         json!({
-            "projectId":"demo","objective":"Watch","baseRef":"main","leadAgent":"Codex"
+            "projectId":repo.to_string_lossy(),"objective":"Watch","baseRef":"main","leadAgent":"Codex"
         }),
     )
     .result
@@ -733,6 +748,12 @@ fn scheduled_work_and_pr_watches_are_bound_to_their_owner_and_target() {
         "runId":plan["runId"],"taskId":plan["taskId"],"headOid":"abc","host":"https://example.invalid"});
     assert!(!exec(&svc, &h, "foreign", "pr.watch", watch.clone()).ok);
     watch["host"] = json!("github.com");
+    assert!(!exec(&svc, &h, "unknown-head", "pr.watch", watch.clone()).ok);
+    watch["headOid"] = json!(head);
+    let mut wrong_repo = watch.clone();
+    wrong_repo["repoId"] = json!("org/other");
+    wrong_repo["prKey"] = json!("org/other#1");
+    assert!(!exec(&svc, &h, "wrong-repo", "pr.watch", wrong_repo).ok);
     assert!(exec(&svc, &h, "open", "pr.watch", watch.clone()).ok);
     for mode in ["pause", "resume"] {
         watch["mode"] = json!(mode);

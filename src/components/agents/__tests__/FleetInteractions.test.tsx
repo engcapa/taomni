@@ -378,6 +378,26 @@ describe("Fleet v1.2 decision and review contracts", () => {
     expect(fleet.getState().annotations).toEqual([]);
   });
 
+  it.each([false, true])("requests Redis separately from write access and enforces approval (%s)", async (allow) => {
+    invoke.mockResolvedValueOnce({ ...await snapshot(), windowLabel: "main", capabilities: ["run.plan", "run.tools"] });
+    await mount();
+    click("agents-dispatch-open");
+    edit("fleet-new-run-objective", "Read version");
+    edit("fleet-new-run-project", "app");
+    expect(byId("fleet-request-redis-version")).not.toBeChecked();
+    click("fleet-request-redis-version");
+    expect(byId("fleet-plan-scope")).toHaveTextContent("redis.info_readonly");
+    await act(async () => { click("fleet-new-run-submit"); });
+    expect(requests("run.plan")).toMatchObject([{ requestedScope: ["worktree:read", "redis.info_readonly"] }]);
+    const grant = await screen.findByTestId("fleet-approve-redis-version");
+    expect(grant).not.toBeChecked();
+    if (allow) fireEvent.click(grant);
+    await act(async () => { click("fleet-plan-approve"); });
+    expect(requests("run.approve")).toMatchObject([{
+      approvedScope: allow ? ["worktree:read", "redis.info_readonly"] : ["worktree:read"],
+    }]);
+  });
+
   it("uses one native run.plan request and never falls back after rejection", async () => {
     invoke.mockResolvedValueOnce({ ...await snapshot(), capabilities: ["run.plan"] });
     await mount();

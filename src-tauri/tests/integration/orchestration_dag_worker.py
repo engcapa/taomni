@@ -1,7 +1,11 @@
 #!/usr/bin/env python3
 import json, os, re, subprocess, sys, time
 
-LAUNCH_LOG = os.path.join(os.environ["HOME"], "external_launches.log")
+# Disposable fixture evidence follows the same transcript archival path as production.
+history = ".codex/sessions" if "app-server" in sys.argv else ".claude/projects"
+archive = os.path.join(os.environ["HOME"], history)
+os.makedirs(archive, exist_ok=True)
+LAUNCH_LOG = os.path.join(archive, "external_launches.log")
 assert os.environ["HOME"] == "/home/worker"
 assert "GITHUB_TOKEN" not in os.environ and "SSH_AUTH_SOCK" not in os.environ
 with open(LAUNCH_LOG, "a") as lf:
@@ -66,7 +70,7 @@ for raw in sys.stdin:
             prompt_text = msg["params"]["input"][0]["text"]
             emit({"jsonrpc": "2.0", "id": req_id, "result": {"turn": {"id": "turn-r4-1"}}})
             handle_prompt(prompt_text)
-            emit({"jsonrpc": "2.0", "method": "turn/completed", "params": {"turn": {"id": "turn-r4-1", "status": "completed"}}})
+            emit({"jsonrpc": "2.0", "method": "turn/completed", "params": {"threadId":sid,"turn": {"id": "turn-r4-1", "status": "completed"}}})
             time.sleep(0.03)
             rev = current_rev(run_id, task_id)
             run_cli(["worker-done", "--task-id", task_id, "--dispatch-id", dispatch_id, "--revision", rev, "--outcome", "succeeded"])

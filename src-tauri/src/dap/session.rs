@@ -57,6 +57,16 @@ impl DapSession {
 
     /// Send a DAP request and await its response (correlated by `seq`).
     pub async fn request(&self, command: &str, arguments: Value) -> Result<Value, String> {
+        self.request_with_timeout(command, arguments, REQUEST_TIMEOUT)
+            .await
+    }
+
+    async fn request_with_timeout(
+        &self,
+        command: &str,
+        arguments: Value,
+        timeout: std::time::Duration,
+    ) -> Result<Value, String> {
         let seq = self.next_seq();
         let message = json!({
             "seq": seq,
@@ -66,16 +76,19 @@ impl DapSession {
         });
         let (tx, rx) = oneshot::channel();
         self.pending.lock().await.insert(seq, tx);
-        self.write_message(&message).await?;
+        if let Err(err) = self.write_message(&message).await {
+            self.pending.lock().await.remove(&seq);
+            return Err(err);
+        }
         // Bound the wait: a wedged adapter must not hang the command forever.
         // On timeout, drop the pending slot so a late reply is discarded cleanly.
-        match tokio::time::timeout(REQUEST_TIMEOUT, rx).await {
+        match tokio::time::timeout(timeout, rx).await {
             Ok(result) => result.map_err(|_| "DAP session closed before response".to_string())?,
             Err(_) => {
                 self.pending.lock().await.remove(&seq);
                 Err(format!(
                     "debug adapter did not answer `{command}` within {}s",
-                    REQUEST_TIMEOUT.as_secs()
+                    timeout.as_secs()
                 ))
             }
         }
@@ -162,6 +175,37 @@ impl DapManager {
 
     pub(super) async fn insert(&self, session_id: String, session: Arc<DapSession>) {
         self.sessions.lock().await.insert(session_id, session);
+    }
+
+    pub(crate) async fn orchestration_thread_count(
+        &self,
+        session_id: &str,
+    ) -> Result<usize, String> {
+        let session = self
+            .get(session_id)
+            .await
+            .ok_or("debug session unavailable")?;
+        let response = session
+            .request_with_timeout("threads", json!({}), std::time::Duration::from_secs(3))
+            .await?;
+        if !self
+            .get(session_id)
+            .await
+            .is_some_and(|current| Arc::ptr_eq(&current, &session))
+        {
+            return Err("debug session changed".into());
+        }
+        response
+            .get("threads")
+            .and_then(Value::as_array)
+            .map(Vec::len)
+            .or_else(|| {
+                response
+                    .pointer("/body/threads")
+                    .and_then(Value::as_array)
+                    .map(Vec::len)
+            })
+            .ok_or_else(|| "malformed debug thread response".into())
     }
 
     pub(super) async fn get(&self, session_id: &str) -> Option<Arc<DapSession>> {

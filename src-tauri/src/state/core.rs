@@ -69,6 +69,7 @@ impl CoreState {
             sftp: Arc::downgrade(&sftp_sessions),
             storage: Arc::downgrade(&oss_sessions),
             lsp: Arc::downgrade(&lsp),
+            dap: Arc::downgrade(&dap),
             vault: Arc::downgrade(&vault),
             proxy_db: db.path().map(std::path::PathBuf::from),
         });

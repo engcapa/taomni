@@ -114,6 +114,29 @@ impl OrchestrationSupervisor {
         };
 
         self.service.leases.revoke_for_dispatch(&claim.dispatch_id);
+        let strict = serde_json::from_str::<Value>(&spec_raw)
+            .ok()
+            .is_some_and(|spec| spec["turnMode"] == "strict");
+        if strict {
+            let resident = self.workers.lock().await.remove(&claim.dispatch_id);
+            if let Some(worker) = resident {
+                if let Some(file) = worker.lease_file.as_ref() {
+                    let _ = std::fs::remove_file(file);
+                }
+                let proof = worker.actor.stop().await;
+                if !proof.confirmed_exited || proof.exit_code != Some(0) {
+                    self.finalize_wake_delivery(&wake_ids, "delivery_unknown");
+                    let _ = self
+                        .service
+                        .commit(|s| s.abandon_dispatch(&claim.dispatch_id, now_ms()));
+                    return Err(OrchestrationError::new(
+                        ErrorCode::EffectUnknown,
+                        false,
+                        "orch.error.resumeContextMissing",
+                    ));
+                }
+            }
+        }
         let lease = match self.service.leases.issue(
             format!("{role}:{}", claim.task_id),
             principal_role,
@@ -178,7 +201,7 @@ impl OrchestrationSupervisor {
                             }
                         }
                     }
-                    self.finalize_wake_delivery(&wake_ids, "delivered");
+                    // Await native PromptAccepted before confirming wakes.
                     return Ok(Some(claim));
                 }
                 Err(_) => {
@@ -309,18 +332,23 @@ impl OrchestrationSupervisor {
             super::run_budget::launch_limit(&resume_spec),
             read_only,
             cwd,
-            Some(resume_sid),
+            Some(resume_sid.clone()),
             &answer_prompt,
             extra_env,
         )
         .await
         {
             Ok((actor, rx, _resolved)) => {
-                self.finalize_wake_delivery(&wake_ids, "delivered");
+                // Await native PromptAccepted before confirming wakes.
                 self.workers.lock().await.insert(
                     claim.dispatch_id.clone(),
                     ActiveWorker {
                         claim: claim.clone(),
+                        event_cursor: super::actor_event_cursor::ActorEventCursor::new(
+                            claim.epoch as u64,
+                            claim.epoch as u64,
+                            Some(resume_sid),
+                        ),
                         agent_id,
                         actor,
                         initial_rx: Some(rx),
@@ -650,7 +678,7 @@ impl OrchestrationSupervisor {
                 Some(&lease_file),
                 provisioned.as_ref(),
                 Some(&actor),
-                &err,
+                &OrchestrationError::new(ErrorCode::EffectUnknown, false, &err.message_key),
             )
             .await;
             return Err(err);
@@ -660,6 +688,11 @@ impl OrchestrationSupervisor {
             claim.dispatch_id.clone(),
             ActiveWorker {
                 claim: claim.clone(),
+                event_cursor: super::actor_event_cursor::ActorEventCursor::new(
+                    claim.epoch as u64,
+                    claim.epoch as u64,
+                    None,
+                ),
                 agent_id,
                 actor,
                 initial_rx: Some(rx),
@@ -688,17 +721,28 @@ impl OrchestrationSupervisor {
             Some(a) => a.stop().await,
             None => ProcessExitProof {
                 pid: None,
-                confirmed_exited: true,
+                confirmed_exited: lease_file.is_none() || err.code == ErrorCode::ToolUnavailable,
                 exit_code: None,
-                liveness: LivenessState::ExitedReclaimed,
+                liveness: if lease_file.is_none() || err.code == ErrorCode::ToolUnavailable {
+                    LivenessState::ExitedReclaimed
+                } else {
+                    LivenessState::Unverifiable
+                },
             },
         };
         let _ = self.service.commit(|s| {
-            s.record_start_failure(&claim.dispatch_id, &err.message_key, now_ms())
-                .map(|_| ())
+            if proof.confirmed_exited && err.code != ErrorCode::EffectUnknown {
+                s.record_start_failure(&claim.dispatch_id, &err.message_key, now_ms())
+                    .map(|_| ())
+            } else {
+                s.abandon_dispatch(&claim.dispatch_id, now_ms()).map(|_| ())
+            }
         });
+        if actor.is_some() && proof.confirmed_exited {
+            self.remove_terminal_provider_home(&claim.dispatch_id);
+        }
         if let Some(wt) = provisioned {
-            if proof.confirmed_exited {
+            if proof.confirmed_exited && err.code != ErrorCode::EffectUnknown {
                 let _ = self
                     .worktrees
                     .safe_cleanup(&self.service, &wt.worktree_id, &proof);

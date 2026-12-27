@@ -3889,15 +3889,21 @@
 - `[data-testid="fleet-catalog-check"]` — interactive — F-WS-6.fleet-catalog-check
 - `[data-testid="fleet-catalog"]` — display — F-WS-6.fleet-catalog
 - `[data-testid="fleet-new-run-scope"]` — interactive — F-WS-6.fleet-new-run-scope
+- `[data-testid="fleet-request-redis-version"]` — interactive — F-WS-6.fleet-request-redis-version
+- `[data-testid="fleet-approve-redis-version"]` — interactive — F-WS-6.fleet-approve-redis-version
 - `[data-testid="fleet-plan-grant"]` — interactive — F-WS-6.fleet-plan-grant
 - `[data-testid="fleet-run-tools"]` — interactive — F-WS-6.fleet-run-tools
 - `[data-testid="fleet-tools-modal"]` — display — F-WS-6.fleet-tools-modal
 - `[data-testid="fleet-transfer"]` — display — F-WS-6.fleet-transfer
 - `[data-testid="fleet-transfer-accept"]` — interactive — F-WS-6.fleet-transfer-accept
 - `[data-testid="fleet-transfer-reject"]` — interactive — F-WS-6.fleet-transfer-reject
+- `[data-testid="fleet-transfer-device"]` — interactive — F-WS-6.fleet-transfer-device
+- `[data-testid="fleet-transfer-offer"]` — interactive — F-WS-6.fleet-transfer-offer
 - `[data-testid="fleet-turn-limit"]` — interactive — F-WS-6.fleet-turn-limit
 - `[data-testid="fleet-turn-mode"]` — interactive — F-WS-6.fleet-turn-mode
 - `[data-testid="fleet-grant-version"]` — interactive — F-WS-6.fleet-grant-version
+- `[data-testid="fleet-grant-session"]` — interactive — F-WS-6.fleet-grant-session
+- `[data-testid="fleet-grant-status"]` — display — F-WS-6.fleet-grant-status
 - `[data-testid="fleet-delivery"]` — interactive — F-WS-6.fleet-delivery
 - `[data-testid="fleet-delivery-title"]` — interactive — F-WS-6.fleet-delivery-title
 - `[data-testid="fleet-review-commit"]` — interactive — F-WS-6.fleet-review-commit
@@ -3914,6 +3920,7 @@
 - `[data-testid="fleet-capture"]` — interactive — F-WS-6.fleet-capture
 - `[data-testid="fleet-restore"]` — interactive — F-WS-6.fleet-restore
 - `[data-testid="fleet-pr-preview"]` — interactive — F-WS-6.fleet-pr-preview
+- `[data-testid="fleet-race-models"]` — interactive — F-WS-6.fleet-race-models
 - `[data-testid="fleet-race-create"]` — interactive — F-WS-6.fleet-race-create
 - `[data-testid="fleet-runtime-health"]` — display — F-WS-6.fleet-runtime-health
 - `[data-testid="fleet-tab-feed"]` — interactive — F-WS-6.fleet-tab-feed
@@ -4002,6 +4009,7 @@
 - `[data-testid="fleet-p3-ssh-root"]` — interactive — F-WS-6.fleet-p3-ssh-root
 - `[data-testid="fleet-p3-ssh-vault-ref"]` — interactive — F-WS-6.fleet-p3-ssh-vault-ref
 - `[data-testid="fleet-p3-ssh-executor-path"]` — interactive — F-WS-6.fleet-p3-ssh-executor-path
+- `[data-testid="fleet-p3-ssh-refresh"]` — interactive — F-WS-6.fleet-p3-ssh-refresh
 - `[data-testid="fleet-p3-ssh-register"]` — interactive — F-WS-6.fleet-p3-ssh-register
 - `[data-testid="fleet-p3-ssh-list"]` — display [optional] — F-WS-6.fleet-p3-ssh-list
 - `[data-testid^="fleet-p3-ssh-item-"]` — display — F-WS-6.fleet-p3-ssh-item
@@ -4014,6 +4022,7 @@
 - `[data-testid="fleet-p3-im-approvers"]` — interactive — F-WS-6.fleet-p3-im-approvers
 - `[data-testid="fleet-p3-im-templates"]` — interactive — F-WS-6.fleet-p3-im-templates
 - `[data-testid="fleet-p3-im-template-repos"]` — interactive — F-WS-6.fleet-p3-im-template-repos
+- `[data-testid="fleet-p3-im-refresh"]` — interactive — F-WS-6.fleet-p3-im-refresh
 - `[data-testid="fleet-p3-im-save"]` — interactive — F-WS-6.fleet-p3-im-save
 - `[data-testid="fleet-p3-im-list"]` — display [optional] — F-WS-6.fleet-p3-im-list
 - `[data-testid^="fleet-p3-im-item-"]` — display — F-WS-6.fleet-p3-im-item
@@ -4027,6 +4036,7 @@
 - `[data-testid="fleet-p3-mcp-run-ids"]` — interactive — F-WS-6.fleet-p3-mcp-run-ids
 - `[data-testid="fleet-p3-mcp-project-roots"]` — interactive — F-WS-6.fleet-p3-mcp-project-roots
 - `[data-testid="fleet-p3-mcp-ttl-hours"]` — interactive [optional] — F-WS-6.fleet-p3-mcp-ttl-hours
+- `[data-testid="fleet-p3-mcp-refresh"]` — interactive — F-WS-6.fleet-p3-mcp-refresh
 - `[data-testid="fleet-p3-mcp-issue"]` — interactive — F-WS-6.fleet-p3-mcp-issue
 - `[data-testid="fleet-p3-mcp-list"]` — display [optional] — F-WS-6.fleet-p3-mcp-list
 - `[data-testid^="fleet-p3-mcp-item-"]` — display — F-WS-6.fleet-p3-mcp-item
@@ -4071,6 +4081,8 @@
 - `[data-testid="mobile-orch-refresh"]` — interactive — F-MOBILE-1.mobile-orch-refresh
 - `[data-testid="mobile-orch-workspace-select"]` — interactive — F-MOBILE-1.mobile-orch-workspace-select
 - `[data-testid="mobile-orch-handover-status"]` — display — F-MOBILE-1.mobile-orch-handover-status
+- `[data-testid="mobile-orch-handover-accept"]` — interactive — F-MOBILE-1.mobile-orch-handover-accept
+- `[data-testid="mobile-orch-handover-reject"]` — interactive — F-MOBILE-1.mobile-orch-handover-reject
 - `[data-testid="mobile-orch-folder"]` — interactive — F-MOBILE-1.mobile-orch-folder
 - `[data-testid="mobile-orch-workspace-actions"]` — interactive — F-MOBILE-1.mobile-orch-workspace-actions
 - `[data-testid="mobile-orch-create"]` — interactive — F-MOBILE-1.mobile-orch-create

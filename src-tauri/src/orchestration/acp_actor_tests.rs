@@ -1,3 +1,4 @@
+use super::super::adapters::validate_acp_permission_choice;
 use super::*;
 use std::path::Path;
 
@@ -23,10 +24,10 @@ for raw in sys.stdin:
         txt = msg["params"]["prompt"][0]["text"]
         if txt.startswith("WRITE:"):
             fname = txt.split(":",1)[1]
-            emit({"jsonrpc":"2.0","id":"perm-acp-1","method":"session/request_permission","params":{"toolCall":{"toolCallId":"tc-1","title":"Write"},"options":[{"optionId":"allow_once"},{"optionId":"allow_always"},{"optionId":"reject_once"}]}})
+            emit({"jsonrpc":"2.0","id":"perm-acp-1","method":"session/request_permission","params":{"sessionId":"acp-s1","toolCall":{"toolCallId":"tc-1","title":"Write"},"options":[{"optionId":"once-47","kind":"allow_once"},{"optionId":"allow_once","kind":"allow_always"},{"optionId":"deny-12","kind":"reject_once"}]}})
             resp = json.loads(sys.stdin.readline())
             opt = resp["result"]["outcome"]["optionId"]
-            if opt == "allow_once":
+            if opt == "once-47":
                 with open(os.path.join(os.getcwd(), fname), "w") as fh:
                     fh.write("acp-wrote")
         emit({"jsonrpc":"2.0","id":mid,"result":{"stopReason":"end_turn"}})
@@ -116,7 +117,7 @@ async fn acp_v1_two_turns_resident_only_permission_guard_and_v2_mismatch_rejecti
         ErrorCode::ScopeDenied
     );
     actor
-        .answer_permission(&k1, "allow_once", false)
+        .answer_permission(&k1, "once-47", false)
         .await
         .unwrap();
     assert_eq!(prompt_task.await.unwrap().unwrap(), "end_turn");
@@ -138,7 +139,7 @@ async fn acp_v1_two_turns_resident_only_permission_guard_and_v2_mismatch_rejecti
     }
     let k2 = actor.pending_permissions()[0].key.clone();
     actor
-        .answer_permission(&k2, "reject_once", false)
+        .answer_permission(&k2, "deny-12", false)
         .await
         .unwrap();
     assert_eq!(prompt_task2.await.unwrap().unwrap(), "end_turn");

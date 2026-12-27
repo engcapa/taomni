@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Save } from "lucide-react";
 import { useT } from "../../lib/i18n";
 import { orchestrationRequest, type P3ImPolicy } from "../../lib/orchestration/ipc";
 import { Button } from "../ui/Button";
+import { useOrchestrationStore } from "../../stores/orchestrationStore";
 
 interface FleetP3ImPanelProps {
   connected: boolean;
@@ -29,6 +30,11 @@ function parseTemplateRepos(raw: string): Record<string, string> {
 
 export function FleetP3ImPanel({ connected }: FleetP3ImPanelProps) {
   const t = useT();
+  const generation = useOrchestrationStore((state) => state.generation);
+  const current = useCallback(() => {
+    const state = useOrchestrationStore.getState();
+    return state.generation === generation && state.connected;
+  }, [generation]);
   const [policies, setPolicies] = useState<P3ImPolicy[]>([]);
   const [policyId, setPolicyId] = useState("pol-feishu");
   const [platform, setPlatform] = useState("feishu");
@@ -40,16 +46,30 @@ export function FleetP3ImPanel({ connected }: FleetP3ImPanelProps) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const loadRevision = useRef(0);
   const load = useCallback(async () => {
-    if (!connected) return;
-    const res = await orchestrationRequest<{ policies?: P3ImPolicy[] }>("im.policy_list");
-    if (res.ok && res.result?.policies) {
+    const revision = ++loadRevision.current;
+    const isLatest = () => current() && revision === loadRevision.current;
+    if (!connected) { setPolicies([]); return; }
+    try {
+      const res = await orchestrationRequest<{ policies?: P3ImPolicy[] }>("im.policy_list");
+      if (!isLatest()) return;
+      if (!res.ok || !Array.isArray(res.result?.policies)) {
+        setPolicies([]);
+        setError(res.error?.messageKey ?? t("orchestration.readFailure"));
+        return;
+      }
       setPolicies(res.result.policies);
+      setError(null);
+    } catch {
+      if (isLatest()) { setPolicies([]); setError(t("orchestration.readFailure")); }
     }
-  }, [connected]);
+  }, [connected, current, t]);
 
   useEffect(() => {
+    setPolicies([]);
     void load();
+    return () => { loadRevision.current += 1; };
   }, [load]);
 
   const canSave = connected && !saving && !!policyId.trim() && !!platform.trim();
@@ -70,11 +90,14 @@ export function FleetP3ImPanel({ connected }: FleetP3ImPanelProps) {
         forwardBodyAndAttachments: false,
         enabled: true,
       });
+      if (!current()) return;
       if (!res.ok) {
         setError(res.error?.messageKey ?? "orch.error.invalidImPolicy");
         return;
       }
       await load();
+    } catch {
+      if (current()) setError(t("orchestration.readFailure"));
     } finally {
       setSaving(false);
     }
@@ -85,6 +108,10 @@ export function FleetP3ImPanel({ connected }: FleetP3ImPanelProps) {
       data-testid="fleet-p3-im-panel"
       className="rounded border border-[var(--taomni-card-border)] bg-[var(--taomni-panel-bg)] p-2.5 space-y-2 text-xs"
     >
+      <div className="flex justify-end">
+        <Button data-testid="fleet-p3-im-refresh" disabled={!connected || saving}
+          onClick={() => void load()}>{t("orchestration.refresh")}</Button>
+      </div>
       <div className="grid grid-cols-2 gap-1.5">
         <input
           aria-label={t("orchestration.p3ImPolicyId")}

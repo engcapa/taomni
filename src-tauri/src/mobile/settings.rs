@@ -110,13 +110,15 @@ pub async fn mobile_pairing_code(state: State<'_, AppState>) -> Result<String, S
 }
 #[tauri::command]
 pub fn mobile_revoke(device_id: String, state: State<'_, AppState>) -> Result<(), String> {
-    state
+    let mut auth = state
         .legacy
         .mobile
         .auth
         .lock()
-        .map_err(|_| "auth_unavailable")?
-        .revoke(&device_id)?;
+        .map_err(|_| "auth_unavailable")?;
+    auth.revoke(&device_id)?;
+    cancel_handover_receipts(&state, &device_id);
+    drop(auth);
     state
         .legacy
         .mobile
@@ -134,15 +136,53 @@ pub fn mobile_device_set_capabilities(
     capabilities: super::auth::DeviceCapabilities,
     state: State<'_, AppState>,
 ) -> Result<super::auth::DeviceCapabilities, String> {
-    state
+    let mut auth = state
         .legacy
         .mobile
         .auth
         .lock()
-        .map_err(|_| "auth_unavailable")?
-        .set_capabilities(&device_id, capabilities)?;
+        .map_err(|_| "auth_unavailable")?;
+    auth.set_capabilities(&device_id, capabilities)?;
+    if !capabilities.operate || !capabilities.observe {
+        cancel_handover_receipts(&state, &device_id);
+    } else if let Some(epoch) = auth.handover_epoch(&device_id) {
+        // Retry lost cleanup on regrant. New offers also retry after restart.
+        if state
+            .core
+            .orchestration
+            .service()
+            .commit(|store| {
+                store.revoke_stale_handovers(
+                    &device_id,
+                    Some(epoch),
+                    crate::orchestration::store::now_ms(),
+                )
+            })
+            .is_err()
+        {
+            tracing::warn!("Old transfer receipts remain fenced by device epoch");
+        }
+    }
+    drop(auth);
     state.legacy.mobile.devices_changed.notify_waiters();
     Ok(capabilities)
+}
+
+// Device revocation must not depend on the orchestration database being healthy.
+fn cancel_handover_receipts(state: &AppState, device: &str) {
+    if state
+        .core
+        .orchestration
+        .service()
+        .commit(|store| {
+            store.revoke_mobile_handovers(device, crate::orchestration::store::now_ms())
+        })
+        .is_err()
+    {
+        tracing::warn!(
+            "Mobile transfer receipt revocation deferred; device authority has been revoked"
+        );
+    }
 }
 
 /// Issue a single-use, 60-second desktop human verification challenge bound to `device_id` (R3-05).

@@ -116,7 +116,21 @@ pub(super) fn dispatch_command(
                 .map(|v| parse_params::<Vec<String>>(&v))
                 .transpose()?;
             let input: CreateRunParams = parse_params(&raw)?;
-            let (run_id, task_id, seq) = store.create_plan(&principal.subject, &input, now)?;
+            let redis = ceiling
+                .as_ref()
+                .is_some_and(|scope| scope.iter().any(|s| s == "redis.info_readonly"));
+            if redis
+                && (!super::domain_auth::is_desktop_human(principal)
+                    || principal.channel != "desktop:main")
+            {
+                return Err(OrchestrationError::new(
+                    ErrorCode::ScopeDenied,
+                    false,
+                    "orch.error.invalidApprovedScope",
+                ));
+            }
+            let (run_id, task_id, seq) =
+                store.create_scoped_plan(&principal.subject, &input, redis, now)?;
             if let Some(scope) = ceiling {
                 store.narrow_plan_scope(&run_id, &scope)?;
             }
@@ -155,6 +169,18 @@ pub(super) fn dispatch_command(
                 .get("approvedScope")
                 .map(parse_params::<Vec<String>>)
                 .transpose()?;
+            if approved_scope
+                .as_ref()
+                .is_some_and(|scope| scope.iter().any(|s| s == "redis.info_readonly"))
+                && (!super::domain_auth::is_desktop_human(principal)
+                    || principal.channel != "desktop:main")
+            {
+                return Err(OrchestrationError::new(
+                    ErrorCode::ScopeDenied,
+                    false,
+                    "orch.error.invalidApprovedScope",
+                ));
+            }
             let (count, seq) = store.approve_or_cancel_plan(
                 &run_id,
                 &principal.subject,
@@ -635,7 +661,27 @@ pub(super) fn dispatch_command(
                 .and_then(Value::as_str)
                 .and_then(|s| s.parse().ok())
                 .unwrap_or(0);
-            let events = store.events_since(&generation, after_seq, 200)?;
+            let mut events = store.events_since(&generation, after_seq, 200)?;
+            if principal.audience == "mobile" {
+                let owner = principal
+                    .device_id
+                    .as_deref()
+                    .zip(req.params["_deviceEpoch"].as_i64());
+                for event in &mut events {
+                    if event.event_type.starts_with("mobile.handover.")
+                        && !owner.is_some_and(|(device, epoch)| {
+                            store.visible_handover(&event.entity_id, device, epoch)
+                        })
+                    {
+                        // Advance the cursor across private events without revealing the receipt.
+                        event.event_type = "projection.invalidated".into();
+                        event.entity_id.clear();
+                        event.run_id = None;
+                        event.projection = Value::Null;
+                        event.revision = "0".into();
+                    }
+                }
+            }
             let seq = store.watermark_seq().unwrap_or(0);
             (seq, json!({ "events": events }), None, "events".to_string())
         }

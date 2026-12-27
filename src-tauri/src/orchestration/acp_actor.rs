@@ -8,14 +8,15 @@
 //! - v2: separate capability negotiation rejecting v1 masquerading; idle is driven by real-time
 //!   `state_update` notifications rather than v1 prompt return.
 
+use super::acp_permission_options::Options;
 use super::actor_io::{
-    DEFAULT_STOP_GRACE_MS, LineRead, MAX_STDOUT_LINE_BYTES, PendingPermission, PermissionKey,
-    ProcessExitProof, configure_windowless_command, read_bounded_line, spawn_bounded_stderr_drain,
-    terminate_process_group,
+    LineRead, MAX_STDOUT_LINE_BYTES, PendingPermission, PermissionKey, ProcessExitProof,
+    prepare_windowless_command, read_bounded_line, spawn_bounded_stderr_drain,
 };
+use super::actor_process::ActorProcess;
 use super::adapters::{
     AcpNegotiatedCapabilities, AcpProtocolVersion, AdapterEvent, AdapterEventEnvelope,
-    LivenessState, ResumeOutcome, negotiate_acp_capabilities, validate_acp_permission_choice,
+    ResumeOutcome, negotiate_acp_capabilities,
 };
 use super::contract::{ErrorCode, OrchestrationError};
 use serde_json::{Value, json};
@@ -25,7 +26,6 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex as StdMutex};
 use std::time::Duration;
 use tokio::io::{AsyncWriteExt, BufReader};
-use tokio::process::Child;
 use tokio::sync::{Mutex, broadcast, mpsc, oneshot};
 
 #[derive(Debug, Clone)]
@@ -40,11 +40,25 @@ pub struct AcpLaunchPlan {
     pub extra_env: Vec<(String, String)>,
 }
 
+struct AcpWrite {
+    payload: String,
+    flushed: Option<oneshot::Sender<bool>>,
+}
+impl From<String> for AcpWrite {
+    fn from(payload: String) -> Self {
+        Self {
+            payload,
+            flushed: None,
+        }
+    }
+}
+
 struct SharedAcp {
     session_id: Option<String>,
+    active_prompt: Option<u64>,
     capabilities: Option<AcpNegotiatedCapabilities>,
     pending_rpc: HashMap<u64, oneshot::Sender<Result<Value, String>>>,
-    pending_permissions: HashMap<PermissionKey, (PendingPermission, Vec<String>)>,
+    pending_permissions: HashMap<PermissionKey, (PendingPermission, Options)>,
     source_seq: u64,
 }
 
@@ -58,9 +72,8 @@ impl SharedAcp {
 pub struct AcpActor {
     attempt_epoch: u64,
     context_generation: u64,
-    pid: Option<u32>,
-    child: Arc<Mutex<Option<Child>>>,
-    writer_tx: mpsc::UnboundedSender<String>,
+    child: Arc<Mutex<ActorProcess>>,
+    writer_tx: mpsc::UnboundedSender<AcpWrite>,
     events_tx: broadcast::Sender<AdapterEventEnvelope>,
     shared: Arc<StdMutex<SharedAcp>>,
     stderr_tail: Arc<StdMutex<String>>,
@@ -72,14 +85,14 @@ pub struct AcpActor {
 
 impl AcpActor {
     pub async fn spawn(plan: AcpLaunchPlan) -> Result<Self, OrchestrationError> {
-        let mut cmd = configure_windowless_command(
+        let mut cmd = prepare_windowless_command(
             &plan.binary,
             &plan.args,
             &plan.worktree_cwd,
             plan.proxy_url.as_deref(),
             &plan.extra_env,
         )?;
-        let mut child = cmd.spawn().map_err(|e| {
+        let mut child = ActorProcess::spawn(&mut cmd, &plan.extra_env).map_err(|e| {
             OrchestrationError::new(
                 ErrorCode::RuntimeUnavailable,
                 true,
@@ -87,7 +100,6 @@ impl AcpActor {
             )
             .with_details(json!({ "reason": e.to_string() }))
         })?;
-        let pid = child.id();
         let stdin = child.stdin.take().ok_or_else(|| {
             OrchestrationError::new(
                 ErrorCode::RuntimeUnavailable,
@@ -107,10 +119,11 @@ impl AcpActor {
             spawn_bounded_stderr_drain(err_pipe, stderr_tail.clone());
         }
 
-        let (writer_tx, mut writer_rx) = mpsc::unbounded_channel::<String>();
+        let (writer_tx, mut writer_rx) = mpsc::unbounded_channel::<AcpWrite>();
         let (events_tx, _) = broadcast::channel::<AdapterEventEnvelope>(256);
         let shared = Arc::new(StdMutex::new(SharedAcp {
             session_id: None,
+            active_prompt: None,
             capabilities: None,
             pending_rpc: HashMap::new(),
             pending_permissions: HashMap::new(),
@@ -121,14 +134,17 @@ impl AcpActor {
         let w_stopped = stopped.clone();
         let writer_task = tokio::spawn(async move {
             let mut stdin = stdin;
-            while let Some(payload) = writer_rx.recv().await {
-                if w_stopped.load(Ordering::Acquire) {
+            while let Some(frame) = writer_rx.recv().await {
+                if w_stopped.load(Ordering::Acquire) || frame.payload.is_empty() {
                     break;
                 }
-                if stdin.write_all(payload.as_bytes()).await.is_err()
-                    || stdin.write_all(b"\n").await.is_err()
-                    || stdin.flush().await.is_err()
-                {
+                let ok = stdin.write_all(frame.payload.as_bytes()).await.is_ok()
+                    && stdin.write_all(b"\n").await.is_ok()
+                    && stdin.flush().await.is_ok();
+                if let Some(flushed) = frame.flushed {
+                    let _ = flushed.send(ok);
+                }
+                if !ok {
                     break;
                 }
             }
@@ -161,7 +177,7 @@ impl AcpActor {
                             let st = r_shared.lock().unwrap_or_else(|e| e.into_inner());
                             if st.session_id.as_deref() != Some(session) {
                                 if has_id {
-                                    let _=r_writer.send(json!({"jsonrpc":"2.0","id":val["id"],"error":{"code":-32602,"message":"session mismatch"}}).to_string());
+                                    let _=r_writer.send(json!({"jsonrpc":"2.0","id":val["id"],"error":{"code":-32602,"message":"session mismatch"}}).to_string().into());
                                 }
                                 continue;
                             }
@@ -191,20 +207,10 @@ impl AcpActor {
                                     .map(ToOwned::to_owned)
                                     .unwrap_or_else(|| raw_id.to_string());
                                 let params = val.get("params").cloned().unwrap_or(json!({}));
-                                let options: Vec<String> = params
-                                    .get("options")
-                                    .and_then(Value::as_array)
-                                    .map(|arr| {
-                                        arr.iter()
-                                            .filter_map(|o| {
-                                                o.get("optionId")
-                                                    .or_else(|| o.get("id"))
-                                                    .and_then(Value::as_str)
-                                                    .map(ToOwned::to_owned)
-                                            })
-                                            .collect()
-                                    })
-                                    .unwrap_or_default();
+                                let Some(options) = Options::parse(&params["options"]) else {
+                                    let _ = r_writer.send(json!({"jsonrpc":"2.0","id":raw_id,"error":{"code":-32602,"message":"invalid permission options"}}).to_string().into());
+                                    continue;
+                                };
                                 let tool_name = params
                                     .pointer("/toolCall/title")
                                     .and_then(Value::as_str)
@@ -216,11 +222,25 @@ impl AcpActor {
                                     .map(ToOwned::to_owned);
                                 {
                                     let mut st = r_shared.lock().unwrap_or_else(|e| e.into_inner());
+                                    if st
+                                        .session_id
+                                        .as_deref()
+                                        .is_none_or(|sid| params["sessionId"].as_str() != Some(sid))
+                                        || st.active_prompt.is_none()
+                                        || call_id.as_deref().is_none_or(str::is_empty)
+                                        || st
+                                            .pending_permissions
+                                            .values()
+                                            .any(|(p, _)| p.raw_request_id == raw_id)
+                                    {
+                                        let _ = r_writer.send(json!({"jsonrpc":"2.0","id":raw_id,"error":{"code":-32602,"message":"unbound or duplicate permission request"}}).to_string().into());
+                                        continue;
+                                    }
                                     let key = PermissionKey {
                                         actor_generation: gen_id,
                                         provider_request_id: id_str,
                                         session_ref: st.session_id.clone().unwrap_or_default(),
-                                        turn_ref: None,
+                                        turn_ref: st.active_prompt.map(|id| format!("acp-{id}")),
                                         tool_call_id: call_id,
                                     };
                                     st.pending_permissions.insert(
@@ -244,7 +264,7 @@ impl AcpActor {
                                     AdapterEvent::RequiresAction {
                                         request_id: raw_id,
                                         tool_name,
-                                        offered_options: options,
+                                        offered_options: options.ids(),
                                     },
                                 );
                             }
@@ -255,7 +275,7 @@ impl AcpActor {
                                     "error": { "code": -32601, "message": format!("unsupported ACP request {other}") }
                                 })
                                 .to_string();
-                                let _ = r_writer.send(err_resp);
+                                let _ = r_writer.send(err_resp.into());
                             }
                             (false, Some("session/state_update")) => {
                                 // ACP v2 state-driven idle signal (never mixed with v1 prompt return).
@@ -304,8 +324,7 @@ impl AcpActor {
         let actor = Self {
             attempt_epoch: plan.attempt_epoch,
             context_generation: plan.context_generation,
-            pid,
-            child: Arc::new(Mutex::new(Some(child))),
+            child: Arc::new(Mutex::new(child)),
             writer_tx,
             events_tx,
             shared,
@@ -315,46 +334,109 @@ impl AcpActor {
             reader_task: Mutex::new(Some(reader_task)),
             writer_task: Mutex::new(Some(writer_task)),
         };
-        actor.initialize(plan.requested_version).await?;
+        if let Err(error) = actor.initialize(plan.requested_version).await {
+            use super::provider_guard::FreshHome;
+            FreshHome::after_failed_start(
+                FreshHome::from_env(&plan.extra_env).as_ref(),
+                actor.stop().await,
+            );
+            return Err(error);
+        }
         Ok(actor)
     }
 
-    async fn send_rpc(&self, method: &str, params: Value) -> Result<Value, OrchestrationError> {
+    async fn write_frame(&self, payload: String) -> Result<(), OrchestrationError> {
+        let (tx, rx) = oneshot::channel();
+        self.writer_tx
+            .send(AcpWrite {
+                payload,
+                flushed: Some(tx),
+            })
+            .map_err(|_| {
+                OrchestrationError::new(
+                    ErrorCode::RuntimeUnavailable,
+                    false,
+                    "orch.error.acpWriterClosed",
+                )
+            })?;
+        if matches!(
+            tokio::time::timeout(Duration::from_secs(5), rx).await,
+            Ok(Ok(true))
+        ) {
+            Ok(())
+        } else {
+            Err(OrchestrationError::new(
+                ErrorCode::EffectUnknown,
+                false,
+                "orch.error.acpWriterClosed",
+            ))
+        }
+    }
+
+    async fn begin_rpc(
+        &self,
+        method: &str,
+        params: Value,
+    ) -> Result<(u64, oneshot::Receiver<Result<Value, String>>), OrchestrationError> {
         let id = self.next_id.fetch_add(1, Ordering::AcqRel);
         let (tx, rx) = oneshot::channel();
+        {
+            let mut st = self.shared.lock().unwrap_or_else(|e| e.into_inner());
+            if method == "session/prompt" {
+                if st.active_prompt.is_some() || self.stopped.load(Ordering::Acquire) {
+                    return Err(OrchestrationError::new(
+                        ErrorCode::Conflict,
+                        false,
+                        "orch.error.turnAlreadyActive",
+                    ));
+                }
+                st.active_prompt = Some(id);
+            }
+            st.pending_rpc.insert(id, tx);
+        }
+        let payload = json!({"jsonrpc":"2.0","id":id,"method":method,"params":params}).to_string();
+        if let Err(err) = self.write_frame(payload).await {
+            self.shared
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .pending_rpc
+                .remove(&id);
+            return Err(err);
+        }
+        Ok((id, rx))
+    }
+
+    async fn wait_rpc(
+        &self,
+        id: u64,
+        rx: oneshot::Receiver<Result<Value, String>>,
+        timeout_secs: u64,
+    ) -> Result<Value, OrchestrationError> {
+        let response = tokio::time::timeout(Duration::from_secs(timeout_secs), rx).await;
         self.shared
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .pending_rpc
-            .insert(id, tx);
-        let payload =
-            json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params }).to_string();
-        self.writer_tx.send(payload).map_err(|_| {
-            OrchestrationError::new(
-                ErrorCode::RuntimeUnavailable,
-                false,
-                "orch.error.acpWriterClosed",
-            )
-        })?;
-        match tokio::time::timeout(
-            Duration::from_secs(if method == "session/prompt" { 1800 } else { 15 }),
-            rx,
-        )
-        .await
-        {
-            Ok(Ok(Ok(val))) => Ok(val),
+            .remove(&id);
+        match response {
+            Ok(Ok(Ok(value))) => Ok(value),
             Ok(Ok(Err(msg))) => {
                 Err(
                     OrchestrationError::new(ErrorCode::Conflict, false, "orch.error.acpRpcError")
-                        .with_details(json!({ "reason": msg })),
+                        .with_details(json!({"reason":msg})),
                 )
             }
             _ => Err(OrchestrationError::new(
-                ErrorCode::RuntimeUnavailable,
-                true,
+                ErrorCode::EffectUnknown,
+                false,
                 "orch.error.acpRpcTimeout",
             )),
         }
+    }
+
+    async fn send_rpc(&self, method: &str, params: Value) -> Result<Value, OrchestrationError> {
+        let (id, rx) = self.begin_rpc(method, params).await?;
+        self.wait_rpc(id, rx, 15).await
     }
 
     async fn initialize(
@@ -469,105 +551,161 @@ impl AcpActor {
         Ok((sid, ResumeOutcome::Resumed))
     }
 
-    pub(super) async fn supervised_prompt(&self, text: &str) {
-        emit_acp(
-            &self.shared,
-            &self.events_tx,
-            self.attempt_epoch,
-            self.context_generation,
-            AdapterEvent::PromptAccepted {
-                turn_id: format!("acp-{}", self.next_id.load(Ordering::Acquire)),
-            },
-        );
-        if self.prompt(text).await.is_err() {
-            emit_acp(
-                &self.shared,
-                &self.events_tx,
-                self.attempt_epoch,
-                self.context_generation,
-                AdapterEvent::Disconnected {
-                    reason: "acp_prompt_unconfirmed".into(),
-                },
-            );
-        }
+    async fn begin_prompt(
+        &self,
+        text: &str,
+    ) -> Result<(u64, oneshot::Receiver<Result<Value, String>>), OrchestrationError> {
+        let sid = self
+            .shared
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .session_id
+            .clone()
+            .ok_or_else(|| {
+                OrchestrationError::new(ErrorCode::Conflict, false, "orch.error.acpNoSession")
+            })?;
+        self.begin_rpc(
+            "session/prompt",
+            json!({"sessionId":sid,"prompt":[{"type":"text","text":text}]}),
+        )
+        .await
+    }
+
+    pub(super) async fn submit_supervised_prompt(
+        self: &Arc<Self>,
+        text: &str,
+    ) -> Result<(), OrchestrationError> {
+        let (id, rx) = self.begin_prompt(text).await?;
+        let actor = self.clone();
+        tokio::spawn(async move {
+            if actor.finish_prompt(id, rx).await.is_err() {
+                emit_acp(
+                    &actor.shared,
+                    &actor.events_tx,
+                    actor.attempt_epoch,
+                    actor.context_generation,
+                    AdapterEvent::Disconnected {
+                        reason: "acp_prompt_unconfirmed".into(),
+                    },
+                );
+            }
+        });
+        Ok(())
     }
 
     pub async fn prompt(&self, text: &str) -> Result<String, OrchestrationError> {
-        let (sid, version) = {
-            let st = self.shared.lock().unwrap_or_else(|e| e.into_inner());
-            (
-                st.session_id.clone().ok_or_else(|| {
-                    OrchestrationError::new(ErrorCode::Conflict, false, "orch.error.acpNoSession")
-                })?,
-                st.capabilities
-                    .as_ref()
-                    .map(|c| c.version)
-                    .unwrap_or(AcpProtocolVersion::V1),
-            )
-        };
-        let res = self
-            .send_rpc(
-                "session/prompt",
-                json!({
-                    "sessionId": sid,
-                    "prompt": [{ "type": "text", "text": text }]
-                }),
-            )
-            .await?;
+        let (id, rx) = self.begin_prompt(text).await?;
+        self.finish_prompt(id, rx).await
+    }
+
+    async fn finish_prompt(
+        &self,
+        id: u64,
+        rx: oneshot::Receiver<Result<Value, String>>,
+    ) -> Result<String, OrchestrationError> {
+        let res = self.wait_rpc(id, rx, 1800).await?;
         let stop_reason = res
             .get("stopReason")
             .and_then(Value::as_str)
             .unwrap_or("error:missing_stop_reason")
             .to_string();
-        // Only ACP v1 concludes foreground work on prompt response; v2 waits for `state_update: idle`.
-        if version == AcpProtocolVersion::V1 {
-            emit_acp(
-                &self.shared,
-                &self.events_tx,
-                self.attempt_epoch,
-                self.context_generation,
-                AdapterEvent::ForegroundEnded {
-                    stop_reason: stop_reason.clone(),
-                },
-            );
+        let mut st = self.shared.lock().unwrap_or_else(|e| e.into_inner());
+        if st.active_prompt != Some(id) {
+            return Err(OrchestrationError::new(
+                ErrorCode::StaleRevision,
+                false,
+                "orch.error.staleActorGeneration",
+            ));
+        }
+        // ACP v1 has no independent prompt/start ACK. Only a valid native
+        // response confirms acceptance; the transport flush alone is not it.
+        let turn = format!("acp-{id}");
+        let mut events = vec![AdapterEvent::PromptAccepted {
+            turn_id: turn.clone(),
+        }];
+        if st
+            .capabilities
+            .as_ref()
+            .is_some_and(|caps| caps.version == AcpProtocolVersion::V1)
+        {
+            st.active_prompt = None;
+            st.pending_permissions.clear();
+            events.push(AdapterEvent::ForegroundEnded {
+                stop_reason: stop_reason.clone(),
+            });
+        }
+        for event in events {
+            let env = AdapterEventEnvelope {
+                attempt_epoch: self.attempt_epoch,
+                context_generation: self.context_generation,
+                session_ref: st.session_id.clone().unwrap_or_default(),
+                turn_ref: Some(turn.clone()),
+                source_seq: st.next_seq(),
+                event,
+            };
+            let _ = self.events_tx.send(env);
         }
         Ok(stop_reason)
     }
 
-    /// Answer a pending ACP permission strictly verifying offered option IDs and blocking automatic `allow_always`.
+    /// Resolve opaque ACP option IDs using the offered one-shot kinds.
+    pub(super) async fn answer_once(
+        &self,
+        key: &PermissionKey,
+        allow: bool,
+    ) -> Result<(), OrchestrationError> {
+        let choice = {
+            let st = self.shared.lock().unwrap_or_else(|e| e.into_inner());
+            st.pending_permissions
+                .get(key)
+                .and_then(|(_, options)| options.once(allow))
+                .map(str::to_owned)
+        };
+        match choice {
+            Some(id) => self.answer_permission(key, &id, false).await,
+            None if !allow => {
+                let (pending, _) = self
+                    .shared
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .pending_permissions
+                    .remove(key)
+                    .ok_or_else(|| {
+                        OrchestrationError::new(
+                            ErrorCode::Conflict,
+                            false,
+                            "orch.error.permissionNotPending",
+                        )
+                    })?;
+                self.write_frame(json!({"jsonrpc":"2.0","id":pending.raw_request_id,"result":{"outcome":{"outcome":"cancelled"}}}).to_string()).await
+            }
+            None => Err(OrchestrationError::new(
+                ErrorCode::ScopeDenied,
+                false,
+                "orch.error.acpOptionNotOffered",
+            )),
+        }
+    }
+
     pub async fn answer_permission(
         &self,
         key: &PermissionKey,
         option_id: &str,
-        user_explicitly_chose_always: bool,
+        _user_explicitly_chose_always: bool,
     ) -> Result<(), OrchestrationError> {
-        let (pending, offered) = self
-            .shared
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .pending_permissions
-            .remove(key)
-            .ok_or_else(|| {
+        let pending = {
+            let mut st = self.shared.lock().unwrap_or_else(|e| e.into_inner());
+            let (_, options) = st.pending_permissions.get(key).ok_or_else(|| {
                 OrchestrationError::new(
                     ErrorCode::Conflict,
                     false,
                     "orch.error.permissionNotPending",
                 )
             })?;
-        validate_acp_permission_choice(&offered, option_id, user_explicitly_chose_always)?;
-        let resp = json!({
-            "jsonrpc": "2.0",
-            "id": pending.raw_request_id,
-            "result": { "outcome": { "outcome": "selected", "optionId": option_id } }
-        })
-        .to_string();
-        self.writer_tx.send(resp).map_err(|_| {
-            OrchestrationError::new(
-                ErrorCode::RuntimeUnavailable,
-                false,
-                "orch.error.acpWriterClosed",
-            )
-        })
+            options.verify(option_id)?;
+            st.pending_permissions.remove(key).unwrap().0
+        };
+        self.write_frame(json!({"jsonrpc":"2.0","id":pending.raw_request_id,"result":{"outcome":{"outcome":"selected","optionId":option_id}}}).to_string()).await
     }
 
     pub fn pending_permissions(&self) -> Vec<PendingPermission> {
@@ -592,71 +730,38 @@ impl AcpActor {
     }
 
     pub async fn stop(&self) -> ProcessExitProof {
-        if let Some(sid) = self
+        let sid = self
             .shared
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .session_id
-            .clone()
-        {
-            let _ = self.writer_tx.send(
-                json!({ "jsonrpc": "2.0", "method": "session/cancel", "params": { "sessionId": sid } })
-                    .to_string(),
-            );
+            .clone();
+        if let Some(sid) = sid {
+            let _ = self
+                .write_frame(
+                    json!({"jsonrpc":"2.0","method":"session/cancel","params":{"sessionId":sid}})
+                        .to_string(),
+                )
+                .await;
         }
         self.stopped.store(true, Ordering::Release);
-        let _ = self.writer_tx.send(String::new());
+        let _ = self.writer_tx.send(String::new().into());
         if let Some(h) = self.writer_task.lock().await.take() {
             let _ = tokio::time::timeout(Duration::from_millis(400), h).await;
         }
-        let mut exit_code = None;
-        let mut confirmed = false;
-        let mut guard = self.child.lock().await;
-        if let Some(mut c) = guard.take() {
-            match tokio::time::timeout(Duration::from_millis(DEFAULT_STOP_GRACE_MS), c.wait()).await
-            {
-                Ok(Ok(s)) => {
-                    exit_code = s.code();
-                    confirmed = true;
-                }
-                _ => {
-                    terminate_process_group(c.id());
-                    let _ = c.kill().await;
-                    if let Ok(Ok(s)) = tokio::time::timeout(Duration::from_secs(2), c.wait()).await
-                    {
-                        exit_code = s.code();
-                        confirmed = true;
-                    }
-                }
-            }
-        } else {
-            confirmed = true;
-        }
-        drop(guard);
+        let proof = self.child.lock().await.stop().await;
         if let Some(h) = self.reader_task.lock().await.take() {
             let _ = tokio::time::timeout(Duration::from_secs(1), h).await;
         }
-        ProcessExitProof {
-            pid: self.pid,
-            exit_code,
-            confirmed_exited: confirmed,
-            liveness: if confirmed {
-                LivenessState::ExitedReclaimed
-            } else {
-                LivenessState::Unverifiable
-            },
-        }
+        proof
     }
 }
 
 impl Drop for AcpActor {
     fn drop(&mut self) {
         self.stopped.store(true, Ordering::Release);
-        if let Ok(mut guard) = self.child.try_lock() {
-            if let Some(mut c) = guard.take() {
-                terminate_process_group(c.id());
-                let _ = c.start_kill();
-            }
+        if let Ok(mut child) = self.child.try_lock() {
+            child.terminate_now();
         }
     }
 }
@@ -668,14 +773,14 @@ fn emit_acp(
     gen_id: u64,
     event: AdapterEvent,
 ) {
+    let mut st = shared.lock().unwrap_or_else(|e| e.into_inner());
     let env = {
-        let mut st = shared.lock().unwrap_or_else(|e| e.into_inner());
         let seq = st.next_seq();
         AdapterEventEnvelope {
             attempt_epoch: epoch,
             context_generation: gen_id,
             session_ref: st.session_id.clone().unwrap_or_default(),
-            turn_ref: None,
+            turn_ref: st.active_prompt.map(|id| format!("acp-{id}")),
             source_seq: seq,
             event,
         }

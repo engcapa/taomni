@@ -378,6 +378,182 @@ async fn mobile_orchestration_enforces_r3_04_isolated_commit_host_clone_proxy_an
         "pre-existing staged file must remain staged and NOT swept into mobile commit!"
     );
 
+    // R20: production HTTP accepts only the pinned recipient, direction and generation.
+    let orch = state.core.orchestration.service();
+    let root = ws.canonicalize().unwrap();
+    let (transfer_run, _, _) = orch
+        .commit(|store| {
+            store.create_plan(
+                "human",
+                &CreateRunParams {
+                    project_id: root.to_str().unwrap().into(),
+                    base_ref: "main".into(),
+                    objective: "Continue review".into(),
+                    lead_agent: "Codex".into(),
+                    policy_ref: None,
+                },
+                now_ms(),
+            )
+        })
+        .unwrap();
+    let actor = AuthenticatedPrincipal::desktop_human("main", now_ms());
+    let offer = || {
+        orch.execute(&actor,OrchestrationRequest{
+        protocol:ORCHESTRATION_PROTOCOL_V1.into(),request_id:uuid::Uuid::new_v4().to_string(),
+        command:"handover.decide".into(),
+        params:json!({"_deviceEpoch":0,"decision":"offer","deviceId":device_id,"runId":transfer_run,"targetDir":root}),
+    })
+    };
+    let offered = offer();
+    assert!(offered.ok, "{offered:?}");
+    let mut body = json!({"action":"handover_accept","targetDir":root,"runId":transfer_run,
+        "handoverId":offered.result.unwrap()["id"],"expectedGeneration":"old-gen"});
+    let endpoint = format!("{base}/api/v1/orchestration/workspace");
+    assert_eq!(
+        http.post(&endpoint)
+            .bearer_auth(&token)
+            .json(&body)
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        409
+    );
+    body["expectedGeneration"] = json!(orch_gen);
+    let other_token = {
+        let mut auth = rt.auth.lock().unwrap();
+        let code = auth.pairing_code();
+        let other = auth.pair("Other phone", &code, None, "127.0.0.1").unwrap();
+        auth.set_capabilities(
+            other["device_id"].as_str().unwrap(),
+            DeviceCapabilities {
+                observe: true,
+                operate: true,
+                reply: false,
+                approve: false,
+            },
+        )
+        .unwrap();
+        other["token"].as_str().unwrap().to_string()
+    };
+    let other_snapshot: Value = http
+        .get(format!("{base}/api/v1/orchestration/snapshot"))
+        .bearer_auth(&other_token)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let row = other_snapshot["snapshot"]["runs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["id"] == transfer_run)
+        .unwrap();
+    assert!(row["mobileHandover"].is_null());
+    for (bearer, visible) in [(&token, true), (&other_token, false)] {
+        let result: Value = http
+            .get(format!("{base}/api/v1/orchestration/events"))
+            .query(&[("generation", orch_gen.as_str())])
+            .bearer_auth(bearer)
+            .send()
+            .await
+            .unwrap()
+            .error_for_status()
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        let ticket = body["handoverId"].as_str().unwrap();
+        assert_eq!(result["events"].to_string().contains(ticket), visible);
+    }
+    assert_eq!(
+        http.post(&endpoint)
+            .bearer_auth(&other_token)
+            .json(&body)
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        409
+    );
+    let accepted = http
+        .post(&endpoint)
+        .bearer_auth(&token)
+        .json(&body)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(accepted.status(), 200);
+    let receipt: Value = accepted.json().await.unwrap();
+    assert_eq!(receipt["state"], "accepted");
+    assert_eq!(receipt["id"], body["handoverId"]);
+    let replay: Value = http
+        .post(&endpoint)
+        .bearer_auth(&token)
+        .json(&body)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(replay, receipt);
+    let second = offer();
+    assert!(second.ok, "{second:?}");
+    body["handoverId"] = second.result.unwrap()["id"].clone();
+    rt.auth
+        .lock()
+        .unwrap()
+        .set_capabilities(
+            &device_id,
+            DeviceCapabilities {
+                observe: true,
+                operate: false,
+                reply: true,
+                approve: true,
+            },
+        )
+        .unwrap();
+    assert_eq!(
+        http.post(&endpoint)
+            .bearer_auth(&token)
+            .json(&body)
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        403
+    );
+    // Simulate unavailable SQLite cleanup. A new capability grant must not
+    // make the pending receipt from the previous epoch usable again.
+    rt.auth
+        .lock()
+        .unwrap()
+        .set_capabilities(
+            &device_id,
+            DeviceCapabilities {
+                observe: true,
+                operate: true,
+                approve: true,
+                reply: true,
+            },
+        )
+        .unwrap();
+    assert_eq!(
+        http.post(&endpoint)
+            .bearer_auth(&token)
+            .json(&body)
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        409
+    );
+    orch.commit(|store| store.revoke_mobile_handovers(&device_id, now_ms()))
+        .unwrap();
+
     // 5. R3-05: Transport trust rejects LAN AND even CGNAT 100.64/10 when host TLS listener is false,
     //    and rejects spoofed headers; allows only loopback or host-verified TLS listener!
     let lan_addr: SocketAddr = "192.168.1.50:54321".parse().unwrap();
