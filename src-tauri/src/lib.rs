@@ -22,6 +22,7 @@ mod history_privacy;
 mod java_bundles;
 mod java_debug_adapter;
 mod java_test;
+mod links;
 pub mod linux_startup;
 #[cfg(target_os = "linux")]
 pub mod linux_webkit_launch;

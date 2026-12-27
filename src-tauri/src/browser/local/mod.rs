@@ -28,33 +28,19 @@ pub use session::{LocalService, local_caps, resolve_local_proxy, shutdown};
 
 use std::sync::OnceLock;
 
-/// Immutable rendering context for one token generation: URL root, bridge
-/// nonce and the script/network policy selected for the local tab.
-#[derive(Debug, Clone)]
-pub(crate) struct PreviewContext {
-    pub token: String,
-    pub nonce: String,
-    pub allow_network: bool,
-    pub allow_scripts: bool,
-    pub(super) associated: Option<(std::sync::Arc<associated::Associated>, String)>,
-    url_root: String,
-}
+pub(crate) use crate::viewer::local_html::context::PreviewContext;
 
+// Compatibility construction: the legacy host supplies its trusted protocol
+// origin while Core owns the generation context and response policy.
 impl PreviewContext {
     pub(crate) fn new(token: &str, nonce: &str, allow_network: bool, allow_scripts: bool) -> Self {
-        let url_root = format!("{}/{}/", protocol::origin(), token);
-        Self {
-            token: token.to_string(),
-            nonce: nonce.to_string(),
+        Self::for_origin(
+            protocol::origin(),
+            token,
+            nonce,
             allow_network,
             allow_scripts,
-            associated: None,
-            url_root,
-        }
-    }
-
-    pub(crate) fn url_root(&self) -> &str {
-        &self.url_root
+        )
     }
 }
 

@@ -1,27 +1,8 @@
 import type { TranslateFn } from "../../lib/i18n";
 
-// A searchable unit in the Settings panel. `id` doubles as the DOM anchor id
-// (see SettingsAnchor in SettingsPanel.tsx). `titleKeys` are i18n keys whose
-// resolved text is matched in the active locale, so search tracks whatever
-// language the UI is showing. `terms` are extra literal aliases (kept bilingual
-// where useful) for synonyms the visible labels don't contain.
-//
-// To make a newly-added settings panel searchable, add one entry here in the
-// same order it renders and wrap its markup in <SettingsAnchor id="...">.
-// Also place the entry id in the matching SETTINGS_GROUPS[].entryIds list.
-export interface SettingsSearchEntry {
-  id: string;
-  titleKeys: string[];
-  terms: string[];
-}
-
-// Collapsible group in the Settings panel. Order MUST match the render order
-// in SettingsPanel. `titleKey` is the group header shown when collapsed.
-export interface SettingsGroupDef {
-  id: string;
-  titleKey: string;
-  entryIds: string[];
-}
+import { buildSettingsEntryIndex, resolveSettingsAnchor, type SettingsSearchEntry, type SettingsGroupDef } from "./settingsCatalog";
+import { LEGACY_BROWSER_SETTINGS_ENTRIES, LEGACY_BROWSER_SETTINGS_ENTRY_IDS } from "./legacyBrowserSettingsCatalog";
+export type { SettingsSearchEntry, SettingsGroupDef } from "./settingsCatalog";
 
 // Order MUST match the render order in SettingsPanel so prev/next navigation
 // walks matches top-to-bottom.
@@ -176,49 +157,7 @@ export const SETTINGS_SEARCH_ENTRIES: SettingsSearchEntry[] = [
     titleKeys: ["settings.appProxyTitle"],
     terms: ["proxy", "socks", "socks5", "http proxy", "network", "vpn", "outbound", "代理", "网络", "出站"],
   },
-  {
-    id: "browser-links",
-    titleKeys: ["browserSettings.linkTargetTitle"],
-    terms: [
-      "browser", "web links", "link target", "link opening", "default browser", "system browser", "built-in browser",
-      "网站链接", "网页链接打开方式", "链接", "默认浏览器", "系统浏览器", "内置浏览器",
-    ],
-  },
-  {
-    id: "browser-search",
-    titleKeys: ["browserSettings.searchEngineTitle"],
-    terms: [
-      "search engine", "bing", "google", "duckduckgo", "custom search", "search template",
-      "搜索引擎", "搜索", "搜索模板", "自定义搜索",
-    ],
-  },
-  {id:"browser-identities",titleKeys:["browserSettings.security.identities"],terms:["identity","identity rules","domain rules","startup","身份","路由规则","域名规则","恢复启动"]},
-  {
-    id: "browser-network",
-    titleKeys: ["browserSettings.networkTitle"],
-    terms: [
-      "proxy", "socks", "socks5", "network", "outbound", "browser proxy", "direct connection",
-      "浏览器代理", "代理", "网络", "直连", "出站",
-    ],
-  },
-  {
-    id: "browser-data",
-    titleKeys: ["browserSettings.dataTitle"],
-    terms: [
-      "browsing data", "history", "clear history", "site data", "cache", "cookies", "download records", "restore list",
-      "浏览数据", "历史", "清空数据", "清除历史", "网站数据", "缓存", "下载记录", "恢复列表",
-    ],
-  },
-  {id:"browser-downloads",titleKeys:["browserSettings.security.downloads"],terms:["show completed downloads","finished downloads","已完成下载","下载记录"]},
-  {
-    id: "browser-local-html",
-    titleKeys: ["browserSettings.localHtmlTitle"],
-    terms: [
-      "local html", "html", "sandbox", "scripts", "local file", "html proxy", "migration",
-      "本地 HTML", "本地文件", "沙盒", "脚本", "代理", "迁移",
-    ],
-  },
-  {id:"browser-about",titleKeys:["browserSettings.security.about"],terms:["browser engine","process sandbox","tracking prevention","third-party cookies","webrtc","safe browsing","file chooser","autoplay","DNS","WebSocket","site process isolation","network coverage","跨站进程","网络覆盖","域名解析","native page controls","fullscreen","script dialogs","link destination","drag and drop","站点认证","自动播放","全屏","脚本对话框","文件选择","拖入文件","链接目标","浏览器引擎","网页沙箱","浏览保护","跟踪防护","第三方 Cookie","引擎版本"]},
+  ...LEGACY_BROWSER_SETTINGS_ENTRIES,
   {
     id: "mobile-service",
     titleKeys: ["mobileSettings.title", "mobileSettings.allowOpenSessions", "mobileSettings.allowScreenCapture", "mobileSettings.hostsTitle", "mobileSettings.allowAllHosts", "feishuSettings.title"],
@@ -350,7 +289,7 @@ export const SETTINGS_GROUPS: SettingsGroupDef[] = [
   {
     id: "browser",
     titleKey: "settings.groupBrowser",
-    entryIds: ["browser-links", "browser-search", "browser-identities", "browser-network", "browser-data", "browser-downloads", "browser-local-html", "browser-about"],
+    entryIds: LEGACY_BROWSER_SETTINGS_ENTRY_IDS,
   },
   {
     id: "ai",
@@ -375,16 +314,12 @@ export const SETTINGS_GROUPS: SettingsGroupDef[] = [
   },
 ];
 
-/** Map search-entry id → group id (built once from SETTINGS_GROUPS). */
-export const ENTRY_TO_GROUP: ReadonlyMap<string, string> = (() => {
-  const map = new Map<string, string>();
-  for (const group of SETTINGS_GROUPS) {
-    for (const entryId of group.entryIds) {
-      map.set(entryId, group.id);
-    }
-  }
-  return map;
-})();
+/** Map search-entry id → group id, validated against the active catalog. */
+export const ENTRY_TO_GROUP = buildSettingsEntryIndex(SETTINGS_SEARCH_ENTRIES, SETTINGS_GROUPS);
+
+export function resolveSettingsSection(id: string): string | undefined {
+  return resolveSettingsAnchor(ENTRY_TO_GROUP, id);
+}
 
 export function groupIdForEntry(entryId: string): string | undefined {
   return ENTRY_TO_GROUP.get(entryId);

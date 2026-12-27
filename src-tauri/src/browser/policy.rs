@@ -8,7 +8,7 @@
 use super::model::{BrowserError, DEFAULT_SEARCH_TEMPLATE, ErrorCode};
 use url::Url;
 
-pub const MAX_URL_LENGTH: usize = 16_384;
+pub use crate::links::MAX_URL_LENGTH;
 pub const MAX_SEARCH_TEMPLATE_LENGTH: usize = 2_048;
 pub const MAX_QUERY_LENGTH: usize = 2_048;
 
@@ -25,19 +25,10 @@ pub enum AddressDecision {
 /// non-HTTP(S) schemes, app-private origins and reserved local control
 /// endpoints are rejected; ordinary localhost development sites remain usable.
 pub fn validate_web_url(raw: &str) -> Result<Url, BrowserError> {
-    let trimmed = raw.trim();
-    if trimmed.is_empty() {
-        return Err(BrowserError::invalid_url("empty"));
-    }
-    if trimmed.chars().any(char::is_control) {
-        return Err(BrowserError::invalid_url("control"));
-    }
-    if trimmed.len() > MAX_URL_LENGTH {
-        return Err(BrowserError::invalid_url("too-long"));
-    }
-    let parsed = Url::parse(trimmed).map_err(|_| BrowserError::invalid_url("invalid"))?;
-    validate_parsed_url(&parsed)?;
-    Ok(parsed)
+    crate::links::validate_web_url(raw).map_err(|error| match error {
+        crate::links::LinkError::Invalid(detail) => BrowserError::invalid_url(detail),
+        crate::links::LinkError::Denied(detail) => BrowserError::policy_denied(detail),
+    })
 }
 
 /// Trusted native link hints must not copy a page-provided title, path, query
@@ -47,26 +38,6 @@ pub(crate) fn hover_origin(raw: &str) -> Option<String> {
     validate_web_url(raw)
         .ok()
         .map(|u| u.origin().ascii_serialization())
-}
-
-fn validate_parsed_url(parsed: &Url) -> Result<(), BrowserError> {
-    match parsed.scheme() {
-        "http" | "https" => {}
-        _ => return Err(BrowserError::invalid_url("unsupported-scheme")),
-    }
-    if !parsed.username().is_empty() || parsed.password().is_some() {
-        return Err(BrowserError::invalid_url("credentials"));
-    }
-    let Some(host) = parsed.host_str() else {
-        return Err(BrowserError::invalid_url("missing-host"));
-    };
-    if host.is_empty() {
-        return Err(BrowserError::invalid_url("missing-host"));
-    }
-    if is_reserved_address(parsed) {
-        return Err(BrowserError::policy_denied("reserved-address"));
-    }
-    Ok(())
 }
 
 pub use taomni_egress_forwarder::is_reserved_address;

@@ -57,11 +57,11 @@
 | [00A](#task-00a) | 入口、数据与兼容基线 | — | V-00 | R-01、R-02 | BLOCKED（历史签名样本与最终 Core-only 升级证据缺失） |
 | [00B](#task-00b) | 保留行为与旧断言台账 | 00A | V-01 | R-18 | PLANNED |
 | [01A](#task-01a) | Core 授权、退出和锁定 | 00A | V-03 | R-01 | IN_PROGRESS（`feat/browser-v2`，用户允许独立可实施工作；前置未验收） |
-| [01B](#task-01b) | 应用代理与其他消费者解耦 | 01A | V-03、V-14 | R-04 | IN_PROGRESS（`feat/browser-v2`，可独立实施；已取得 Windows 原生消费者回归；独立授权和前置未验收） |
-| [01C](#task-01c) | 独立本地预览与授权 | 00B | V-01、V-02 | R-03 | IN_PROGRESS（`feat/browser-v2`，本地权限与打开事务已抽取；Windows 原生回归已覆盖；前置与独立生命周期未完成） |
-| [01D](#task-01d) | 本地策略与备份兼容 | 01C | V-02、V-10 | R-02、R-03 | PLANNED |
-| [01E](#task-01e) | 链接、Browser 会话与旧远控入口 | 01A、01C、01D | V-02、V-03、V-16 | R-02、R-15 | PLANNED |
-| [01F](#task-01f) | Core Settings 与预览 UI | 01B、01C、01D、01E | V-01、V-02、V-13 | R-03 | PLANNED |
+| [01B](#task-01b) | 应用代理与其他消费者解耦 | 01A | V-03、V-14 | R-04 | IN_PROGRESS（`feat/browser-v2`，Core 代理写事务及共享 staged Book 所有权已抽取；前置、最终授权与验收未完成） |
+| [01C](#task-01c) | 独立本地预览与授权 | 00B | V-01、V-02 | R-03 | IN_PROGRESS（`feat/browser-v2`，本地文件、grant、资源根与关联集原语已抽取；独立会话、transport、前置未完成） |
+| [01D](#task-01d) | 本地策略与备份兼容 | 01C | V-02、V-10 | R-02、R-03 | IN_PROGRESS（`feat/browser-v2`，独立策略行与旧档兼容原语；生产迁移尚未接入、前置未验收） |
+| [01E](#task-01e) | 链接、Browser 会话与旧远控入口 | 01A、01C、01D | V-02、V-03、V-16 | R-02、R-15 | IN_PROGRESS（`feat/browser-v2`，Core URL 校验抽取、旧链接回归；默认询问与会话迁移未接入） |
+| [01F](#task-01f) | Core Settings 与预览 UI | 01B、01C、01D、01E | V-01、V-02、V-13 | R-03 | IN_PROGRESS（`feat/browser-v2`，Settings 目录与深链解析准备；保留旧页面，最终组及预览 UI 待前置） |
 | [01G](#task-01g) | 删除在线运行链并验证 Core-only | 01A～01F、01H | V-00、V-01、V-02、V-03、V-13 | R-01、R-04 | PLANNED |
 | [01H](#task-01h) | 抽取出口转发适配库 | 00A | V-03、V-09 | R-08 | IN_REVIEW（`feat/browser-v2`，Windows 实测通过；前置及托管未验收） |
 | [02A](#task-02a) | 原型供应链和签名包 | 00A | V-04 | R-05 | PLANNED |
@@ -126,7 +126,7 @@
 - **实施与交付**　R/proxy/mod.rs、proxy/editor/、ApplicationProxySettings.tsx、AppProxyPanel.tsx、useAppProxyLeaveReview.ts。保留会话、手工、测试、写回、凭据回滚，页面去除对 browserStore 的依赖。改应用代理前的受影响在线页面复核（`browser_app_proxy_preflight`）在旧浏览器存在期间保留，收进一个可拔除的适配点，由 01G 删除。
 - **qa-ui-auto 覆盖增强**　增强或承接 TC-BROWSER-019、TC-MODULES-019、TC-FILE-OPEN-038、TC-VOICE-003。拟补 `TC-BV2-004`（B+N，`TC-BV2-004-app-proxy-owner.testcase.yaml`）。
 - **新增步骤与通过条件**　无插件新装全局开关关闭。设应用代理并重启，保留配置；模拟写失败、过期草稿、Vault 锁定，旧值未变。验证 Markdown、模块下载及语音各自模式，浏览器未被启动。旧浏览器仍在且有跟随应用代理的页面时，改代理仍出现复核（TC-BROWSER-046 保持通过）。
-- **checkpoint**　前端应用代理页移除对 Browser Store 与预检命令的直接引用，集中到 `appProxyLegacyBridge.ts`，复核及失效原语抽到 `appProxyChange.ts`。原生新增 Core 原子配置更换及凭据回滚事务，保留旧运行时约束和可移除的 `legacy_application.rs`。TC-BV2-004 已注册，实际 Windows B 五项全通过，Rust 18 项、前端 41 项及后续 36 项通过；首次 B 新用例发现并修复预览重载丢配置的问题。Book/授权仍需继续解耦；实际 Windows Native 004/046、Markdown 038、模块 019 已通过（046 缩短隔离路径后复测），语音设置已有 B 实测；其余 Core-only 及原生语音验证待补；见 [checkpoint](development-checkpoints.md)，非 DONE。
+- **checkpoint**　前端应用代理页移除对 Browser Store 与预检命令的直接引用，集中到 `appProxyLegacyBridge.ts`，复核及失效原语抽到 `appProxyChange.ts`。原生新增 Core 原子配置更换及凭据回滚事务，保留旧运行时约束和可移除的 `legacy_application.rs`。TC-BV2-004 已注册，实际 Windows B 五项全通过，Rust 18 项、前端 41 项及后续 36 项通过；首次 B 新用例发现并修复预览重载丢配置的问题。后续将 staged opaque edit ID 的 Book 所有权迁入 Core 并由旧代理 editor 借用，随 profile/window/identity/Vault 生命周期清除；最终独立授权仍待验证；实际 Windows Native 004/046、Markdown 038、模块 019 已通过（046 缩短隔离路径后复测），语音设置已有 B 实测；其余 Core-only 及原生语音验证待补；见 [checkpoint](development-checkpoints.md)，非 DONE。
 
 <a id="task-01c"></a>
 ### TASK-01C　独立本地预览与授权
@@ -135,7 +135,7 @@
 - **实施与交付**　R/viewer/local_html/、viewer/loopback.rs、src/lib/openFile/localHtml.ts、workspaceOpenService.ts。按 §3.2 落实 grant、只读根、关联集、CSP、撤销及稳定文档引用。
 - **qa-ui-auto 覆盖增强**　增强或承接 TC-FILE-OPEN-005、TC-FILE-OPEN-006、TC-FILE-OPEN-023、TC-FILE-OPEN-049。拟补 `TC-BV2-005`（B+N，`TC-BV2-005-local-owner.testcase.yaml`）。
 - **新增步骤与通过条件**　从工作区、关联、邮件、临时副本和导出打开 HTML/HTM。CSS/SVG 可见，替换叶文件、越界资源、换窗、过期和快速重开均无串读。只读无保存覆盖，关闭回收，恢复不执行脚本。
-- **checkpoint**　Core `viewer/local_html` 持有文件身份、来源类型、授权根、大小及错误分类；`openFile/localHtml.ts` 持有供旧 provider 调用的打开事务。旧 grant 生命周期、显式恢复与 session/transport 仍待迁移。新增 61 步 TC-BV2-005，Windows Browser 6 项全部通过、54 项前端单测及生产构建通过；匹配 Release 实际 Windows N 005、旧文件 005/006/049/023 全通过（023 原生选择器首次失败后复测通过），Core 文件权限 5 项单测通过、旧 local 测试两处 Windows 断言待修复，见 [checkpoint](development-checkpoints.md)。IN_PROGRESS，非 DONE。
+- **checkpoint**　Core `viewer/local_html` 持有文件身份、来源类型、授权根、大小及错误分类；`openFile/localHtml.ts` 持有供旧 provider 调用的打开事务。后续已抽取 pending grant（单次、时效、owner/generation、附件转移）、资源根/临时文件校验、关联集及 CSP 原语，旧运行时作为过渡调用者；独立 session/transport 与显式恢复仍待迁移。新增 61 步 TC-BV2-005，Windows Browser 6 项全部通过、54 项前端单测及生产构建通过；匹配 Release 实际 Windows N 005、旧文件 005/006/049/023 全通过（023 原生选择器首次失败后复测通过），Core 文件权限 5 项单测通过、旧 local 测试两处 Windows 断言已调整并通过，本轮共 117 项 Rust 受影响及相邻回归通过（未放宽目录 pin 保护），见 [checkpoint](development-checkpoints.md)。IN_PROGRESS，非 DONE。
 
 <a id="task-01d"></a>
 ### TASK-01D　本地策略与备份兼容
@@ -144,6 +144,7 @@
 - **实施与交付**　R/session/db.rs、backup/engine.rs、backup/restore/、src/lib/browser/localHtmlPreferences.ts。迁白名单字段，隔离旧段，保留热备脱敏和 journal，禁止加载在线状态。新 Core profile 记录同时包含链接偏好字段，取值与迁移按设计 §3.4，由 01E 使用。
 - **qa-ui-auto 覆盖增强**　增强或承接 TC-BROWSER-048、TC-BROWSER-049、TC-FILE-OPEN-009。拟补 `TC-BV2-006`（N，`TC-BV2-006-legacy-restore.testcase.yaml`）。
 - **新增步骤与通过条件**　旧键、标记冲突、两身份、损坏值、写一半与重复恢复，禁用脚本不得开启。合法混合档恢复无关资料，明文历史或坏摘要零提交。原档未改，新备份无旧敏感行。
+- **checkpoint（独立准备）**　Core `viewer/local_html_policy.rs` 实现窄只读旧行、冲突/损坏拒绝、默认保守值、事务化首次初始化与 revision CAS；尚未接入生产 profile 读取或 schema 启用；`backup/legacy_browser.rs` 接管旧快照脱敏、归档类型校验与 history 加密条件，保留现有实际 restore hook。TC-BROWSER-049 扩充拒绝/恢复 marker、原档 digest 与 bookmark 断言；新的 TC-BV2-006 必须等待真实 Core-only 迁移。IN_PROGRESS，非 DONE。
 
 <a id="task-01e"></a>
 ### TASK-01E　链接、Browser 会话与旧远控入口
@@ -153,6 +154,7 @@
 - **qa-ui-auto 覆盖增强**　增强或承接 TC-BROWSER-009、TC-BROWSER-012、TC-BROWSER-033、TC-MOBILE-020、TC-MOBILE-021。TC-BROWSER-009 的默认内置浏览器断言改为默认询问。拟补 `TC-BV2-007`（B+N，`TC-BV2-007-link-routing.testcase.yaml`）。
 - **新增步骤与通过条件**　从签名 Mail 分离窗、终端、Notes、Notepad、Markdown、工作区触发链接，取消零启动，确认唯一接收。旧 label 重用无效。旧手机端请求与 IM 命令不打开网站，独立屏幕及输入仍按授权工作。
 - **Browser 会话与偏好断言**　升级含旧 `internal`、`system`、损坏值三种 profile，结果依次为询问、系统、询问且原值未覆盖。升级前建好的 Browser 会话在升级后名称、地址、分组不变；双击、命令面板、快速连接、工作区面板、导入导出往返各验一次，系统打开接收器每次确认只收一次，取消为零。Welcome 恢复不自动打开。Agent `session_open` 未获写授权时为零打开。
+- **checkpoint（独立准备）**　Core `links.rs` 持有普通 HTTP(S) URL 接纳与保留名称校验，旧 Browser 与移动入口映射原错误；策略记录包含未来 ask/system 值，尚未接入真实默认询问或保存会话分派。已添加 TC-BV2-007（54 步 B+N）明确外链取消、确认两次且各一次接收、原预览 owner 和 bytes 不变，Windows B 单 worker 实测通过（两次首次失败及复测见 checkpoint），本轮 Native 待测；保留旧 TC-BROWSER-009，不将其默认 internal 断言提前替换。IN_PROGRESS，非 DONE。
 
 <a id="task-01f"></a>
 ### TASK-01F　重整 Core Settings 与预览 UI
@@ -161,6 +163,7 @@
 - **实施与交付**　SettingsPanelView.tsx、settingsSearch.ts、FileOpenSettings.tsx、settingsNavigation.ts、i18n。按 §3.3 改组、搜索、旧深链和重置范围，移除本地 HTML 联网、代理与开发 origin 授权。
 - **qa-ui-auto 覆盖增强**　增强或承接 TC-BROWSER-008、TC-BROWSER-070、TC-BROWSER-071、TC-FILE-OPEN-009、TC-FILE-OPEN-010、TC-UIC-DLG-browser-local-proxy。拟补 `TC-BV2-008`（B+N，`TC-BV2-008-settings-core.testcase.yaml`）。
 - **新增步骤与通过条件**　用旧 ask 和自定义代理升级，搜索中英文 HTML、代理、链接。旧锚点到正确新组，无空页。启用脚本后远程资源仍零出网，桥消息不自动分派。取消外链、切换应用代理，脏稿不丢。
+- **checkpoint（独立准备）**　Settings catalog 校验唯一组与条目归属、旧 Browser 目录单独装配与旧锚点解析；未来 `web-links`/`file-open-local-html` 仅在有效目录中存在时解析，现有用户可见页面、旧组和顺序保持不变。46 项 settings/navigation 单测通过，最终原型 UI、真实迁移和联网策略移除仍待前置；TC-BV2-008 不提前伪造验收。IN_PROGRESS，非 DONE。
 
 <a id="task-01g"></a>
 ### TASK-01G　删除在线运行链并验证 Core-only

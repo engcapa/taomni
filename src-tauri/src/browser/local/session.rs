@@ -6,15 +6,14 @@
 //! generation, so stale capability URLs stop working immediately. At most
 //! 256 preview tab sessions may be active per profile.
 mod projects;
-use super::grant::{
-    self, GrantRecord, LocalGrant, LocalGrantSummary, LocalSource, MAX_PENDING_GRANTS,
-};
+use super::grant::{self, GrantRecord, LocalGrant, LocalGrantSummary, LocalSource};
 use super::runtime::{LocalOpened, LocalSession, build_root, opened_from_session, verify_entry};
 use super::transport::Network;
 use crate::browser::model::{BrowserError, BrowserLocalGrant, Caps, ErrorCode, MAX_LOCAL_PREVIEWS};
 use crate::browser::network::EgressMode;
 use crate::proxy::{AppProxyConfig, ResolvedProxy};
 use crate::runtime::paths::ProfilePaths;
+use crate::viewer::local_html::pending::PendingGrants;
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard, Weak};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -26,7 +25,7 @@ const PROXY_MODES: [&str; 3] = ["app", "custom", "none"];
 
 #[derive(Default)]
 struct ServiceInner {
-    grants: HashMap<String, GrantRecord>,
+    grants: PendingGrants,
     tabs: HashMap<String, Arc<LocalSession>>,
     profile_generation: Option<String>,
     next_document_generation: u64,
@@ -187,15 +186,13 @@ impl LocalService {
                 cancelled = purge_locked(&mut inner, &mut reg);
                 inner.profile_generation = Some(profile_generation.to_string());
             }
-            evict_expired_locked(&mut inner);
-            if inner.grants.len() >= MAX_PENDING_GRANTS {
+            if let Err(error) = inner.grants.insert(record, Instant::now()) {
                 drop(inner);
                 for session in &cancelled {
                     session.cancel_network();
                 }
-                return Err(grant::too_large("too-many-grants"));
+                return Err(error.into());
             }
-            inner.grants.insert(grant_id.clone(), record);
         }
         for session in &cancelled {
             session.cancel_network();
@@ -219,19 +216,15 @@ impl LocalService {
     ) -> Result<LocalGrantSummary, BrowserError> {
         grant::validate_owner_window(owner_window)?;
         let inner = lock_inner(&self.state);
-        let Some(record) = inner.grants.get(grant_id) else {
-            return Err(grant::stale("grant-unknown"));
-        };
-        if record.owner_window != owner_window {
-            return Err(grant::stale("grant-owner"));
-        }
-        if Instant::now() >= record.expires_at_instant {
-            return Err(grant::stale("grant-expired"));
-        }
-        if inner.profile_generation.as_deref() != Some(record.profile_generation.as_str()) {
-            return Err(grant::stale("grant-generation"));
-        }
-        Ok(record.summary())
+        inner
+            .grants
+            .peek(
+                grant_id,
+                owner_window,
+                inner.profile_generation.as_deref(),
+                Instant::now(),
+            )
+            .map_err(Into::into)
     }
 
     /// Move, rather than recreate, the original attachment capability. Preserve
@@ -250,28 +243,22 @@ impl LocalService {
             return Err(grant::policy("attachment-handoff-only"));
         }
         let mut inner = lock_inner(&self.state);
-        let record = inner
-            .grants
-            .get(id)
-            .ok_or_else(|| grant::stale("grant-unknown"))?;
-        if record.owner_window != caller
-            || record.source != LocalSource::MailAttachment
-            || record.request_id.as_deref() != Some(request_id)
-            || record.read_only_reason.is_none()
-        {
-            return Err(grant::policy("attachment-handoff-only"));
-        }
-        if Instant::now() >= record.expires_at_instant
-            || inner.profile_generation.as_deref() != Some(record.profile_generation.as_str())
-        {
-            return Err(grant::stale("grant-expired"));
-        }
-        let mut record = inner.grants.remove(id).expect("checked grant exists");
-        let token = new_token();
-        record.grant_id = token.clone();
-        record.owner_window = target.to_string();
-        inner.grants.insert(token.clone(), record);
-        Ok(token)
+        let ServiceInner {
+            grants,
+            profile_generation,
+            ..
+        } = &mut *inner;
+        grants
+            .transfer_attachment(
+                id,
+                caller,
+                target,
+                request_id,
+                profile_generation.as_deref(),
+                Instant::now(),
+                new_token,
+            )
+            .map_err(Into::into)
     }
 
     /// Consume the one-time grant and re-validate the real file identity.
@@ -283,22 +270,17 @@ impl LocalService {
         grant::validate_owner_window(owner_window)?;
         let record = {
             let mut inner = lock_inner(&self.state);
-            let Some(record) = inner.grants.get(grant_id) else {
-                return Err(grant::stale("grant-unknown"));
-            };
-            // A different owner window cannot burn or consume another window's
-            // grant; the rightful caller can still consume it once.
-            if record.owner_window != owner_window {
-                return Err(grant::stale("grant-owner"));
-            }
-            if Instant::now() >= record.expires_at_instant {
-                inner.grants.remove(grant_id);
-                return Err(grant::stale("grant-expired"));
-            }
-            if inner.profile_generation.as_deref() != Some(record.profile_generation.as_str()) {
-                return Err(grant::stale("grant-generation"));
-            }
-            inner.grants.remove(grant_id).expect("checked grant exists")
+            let ServiceInner {
+                grants,
+                profile_generation,
+                ..
+            } = &mut *inner;
+            grants.consume(
+                grant_id,
+                owner_window,
+                profile_generation.as_deref(),
+                Instant::now(),
+            )?
         };
         let root = build_root(&record)?;
         verify_entry(&root, &record.name, Some(&record.identity))?;
@@ -505,8 +487,7 @@ impl LocalService {
     /// local documents are unaffected.
     pub(crate) fn revoke_mail(&self) {
         let mut i = lock_inner(&self.state);
-        i.grants
-            .retain(|_, g| g.source != LocalSource::MailAttachment);
+        i.grants.revoke_source(LocalSource::MailAttachment);
         let removed = i
             .tabs
             .values()
@@ -528,11 +509,7 @@ impl LocalService {
     /// Window destroyed: drop every session and pending grant owned by it.
     pub fn close_window(&self, window_label: &str) -> usize {
         let mut inner = lock_inner(&self.state);
-        let before = inner.grants.len();
-        inner
-            .grants
-            .retain(|_, record| record.owner_window != window_label);
-        let mut removed_grants = before - inner.grants.len();
+        let mut removed_grants = inner.grants.revoke_owner(window_label);
         let ids: Vec<String> = inner
             .tabs
             .iter()
@@ -760,13 +737,6 @@ fn install_session(
     }
     reg.tokens.insert(session.token.clone(), session);
     old
-}
-
-fn evict_expired_locked(inner: &mut ServiceInner) {
-    let now = Instant::now();
-    inner
-        .grants
-        .retain(|_, record| now < record.expires_at_instant);
 }
 
 fn purge_locked(inner: &mut ServiceInner, reg: &mut Registry) -> Vec<Arc<LocalSession>> {

@@ -67,7 +67,7 @@ pub async fn open_browser(core: &Core, raw_url: &str) -> Result<BrowserOpenResul
     // (including their own development site). This is not a site permission
     // or authorization to contact a second local origin from webpage content.
     let parsed = normalize_browser_url(raw_url)?;
-    crate::browser::policy::validate_web_url(parsed.as_str())
+    crate::links::validate_web_url(parsed.as_str())
         .map_err(|_| "invalid_browser_url".to_string())?;
     #[cfg(test)]
     if let Some(driver) = core.state().legacy.mobile.desktop.test_driver() {

@@ -11,6 +11,7 @@ pub mod failure;
 pub mod feishu;
 mod job_lifecycle;
 pub mod jobs;
+pub(crate) mod legacy_browser;
 mod local_jobs;
 mod mail_snapshot;
 pub mod manifest;

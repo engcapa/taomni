@@ -1,30 +1,15 @@
 //! Live tab session runtime types: resource root, session projection and
 //! entry validation shared with `LocalService` operations.
 use super::PreviewContext;
-use super::grant::{self, FileIdentity, GrantRecord, GrantRoot, LocalSource};
+use super::grant::{FileIdentity, GrantRecord, LocalSource};
 use super::protocol::origin;
 use super::transport::Network;
-use crate::browser::model::{BrowserError, LOCAL_HTML_LIMIT, LocalPreview, LocalTabSnapshot};
-use crate::viewer::ScopedRoot;
-use std::fs;
+use crate::browser::model::{BrowserError, LocalPreview, LocalTabSnapshot};
+use crate::viewer::local_html::resource::{self, PreviewResourceRoot};
 use std::path::PathBuf;
 use std::sync::Arc;
 
-/// Filesystem root of one live resource session.
-#[derive(Debug)]
-pub(crate) enum SessionRoot {
-    /// Regular local/workspace document: pinned parent directory. Siblings
-    /// and subdirectories are readable through `ScopedRoot`, nothing else.
-    Directory(ScopedRoot),
-    Project {
-        scope: super::project::Authority,
-        dir: ScopedRoot,
-        entry: String,
-    },
-    /// Temporary copy (`remote-temp` / `mail-attachment`): only this exact
-    /// owned file may be requested, never its shared temp parent.
-    SingleFile { path: PathBuf, name: String },
-}
+pub(crate) type SessionRoot = PreviewResourceRoot<super::project::Authority>;
 
 pub(crate) struct LocalSession {
     pub token: String,
@@ -155,66 +140,13 @@ pub(crate) fn opened_from_session(session: &LocalSession) -> LocalOpened {
 }
 
 pub(crate) fn build_root(record: &GrantRecord) -> Result<SessionRoot, BrowserError> {
-    match &record.root {
-        GrantRoot::Directory { parent } => {
-            let scoped =
-                ScopedRoot::new(parent).map_err(|error| grant::map_access_error(&error))?;
-            Ok(SessionRoot::Directory(scoped))
-        }
-        GrantRoot::SingleFile => Ok(SessionRoot::SingleFile {
-            path: record.canonical_path.clone(),
-            name: record.name.clone(),
-        }),
-    }
+    resource::build_root(record).map_err(Into::into)
 }
 
-/// Re-validate that the entry file is still a readable regular HTML file at
-/// the pinned location, owned as a temp copy when applicable. When `expected`
-/// is supplied the metadata identity must still match; `reload` passes `None`
-/// and adopts the newly saved version.
 pub(crate) fn verify_entry(
     root: &SessionRoot,
     name: &str,
     expected: Option<&FileIdentity>,
 ) -> Result<FileIdentity, BrowserError> {
-    let file = match root {
-        SessionRoot::Project { dir, entry, .. } => {
-            dir.open(entry).map_err(|e| grant::map_access_error(&e))?
-        }
-        SessionRoot::Directory(scoped) => {
-            scoped.open(name).map_err(|e| grant::map_access_error(&e))?
-        }
-        SessionRoot::SingleFile { path, name: stored } => {
-            if stored.as_str() != name {
-                return Err(grant::policy("invalid-name"));
-            }
-            let leaf = fs::symlink_metadata(path).map_err(|error| grant::map_io_error(&error))?;
-            if grant::is_link_like(&leaf) {
-                return Err(grant::policy("symlink"));
-            }
-            if !leaf.is_file() {
-                return Err(grant::policy("not-regular"));
-            }
-            let canonical = path
-                .canonicalize()
-                .map_err(|error| grant::map_io_error(&error))?;
-            if &canonical != path {
-                return Err(grant::policy("symlink"));
-            }
-            if !crate::viewer::is_owned_temp(path) {
-                return Err(grant::policy("temp-not-owned"));
-            }
-            grant::open_entry(path)?
-        }
-    };
-    let identity = FileIdentity::from_open(&file)?;
-    if identity.len > LOCAL_HTML_LIMIT {
-        return Err(grant::too_large("html-too-large"));
-    }
-    if let Some(expected) = expected
-        && &identity != expected
-    {
-        return Err(grant::source_changed());
-    }
-    Ok(identity)
+    resource::verify_entry(root, name, expected).map_err(Into::into)
 }

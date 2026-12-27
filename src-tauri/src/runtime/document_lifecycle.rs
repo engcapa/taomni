@@ -108,6 +108,7 @@ impl PreparedDocumentExit {
             }
         }
         state.core.browser.shutdown(&self.app);
+        state.core.proxy_editor.clear();
         sites.finish(&self.app).await;
         Ok(())
     }
@@ -116,12 +117,14 @@ impl PreparedDocumentExit {
 /// Best-effort fallback for a platform exit without the normal worker.
 pub(crate) fn shutdown(app: &AppHandle, state: &AppState) {
     state.core.browser.shutdown(app);
+    state.core.proxy_editor.clear();
 }
 
 /// Keep credential-dependent operations covered and cancelled on the actual
 /// Vault lock boundary. Unlock only clears the lock veto; it does not reload.
 pub(crate) fn vault_locked(state: &AppState) {
     state.core.browser.on_vault_locked();
+    state.core.proxy_editor.clear();
 }
 
 pub(crate) fn vault_unlocked(state: &AppState, app: &AppHandle) {

@@ -89,6 +89,7 @@ def setup(ctx: Any) -> None:
             'Open controlled B</a><a id="external-public" href="https://example.test/from-local">'
             "Open public link</a></body></html>"
         ).encode("utf-8")
+        ctx.values["file_open_browser_link_sha"] = hashlib.sha256(files["browser-link.html"]).hexdigest()
     if ctx.case_id.startswith("TC-WS-ED-"):
         files["package.json"] = b'{"name":"atlas","version":"1.0.0"}\n'
         files["guide.mdown"] = b"# Atlas guide\n\n[Configuration](package.json)\n"

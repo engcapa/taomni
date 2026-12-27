@@ -8,16 +8,12 @@
 //! never use the shared temp directory as a root.
 
 use crate::browser::model::{BrowserError, ErrorCode};
+pub use crate::viewer::local_html::pending::LocalGrantSummary;
+pub(crate) use crate::viewer::local_html::pending::{GRANT_TTL_MS, GrantRecord};
 use crate::viewer::local_html::{self, PreviewAccessError, PreviewAccessKind};
 pub(crate) use crate::viewer::local_html::{
-    FileIdentity, GrantRoot, LocalSource, ValidatedEntry, is_link_like, object_key, open_entry,
+    FileIdentity, LocalSource, ValidatedEntry, is_link_like, object_key, open_entry,
 };
-use serde::Serialize;
-use std::path::PathBuf;
-use std::time::Instant;
-
-pub(crate) const GRANT_TTL_MS: u64 = 60_000;
-pub(crate) const MAX_PENDING_GRANTS: usize = 512;
 const MAX_REASON_LEN: usize = 256;
 const MAX_ID_LEN: usize = 128;
 
@@ -29,65 +25,10 @@ impl From<PreviewAccessError> for BrowserError {
             PreviewAccessKind::TooLarge => (ErrorCode::TooLarge, false),
             PreviewAccessKind::NotFound => (ErrorCode::NotFound, true),
             PreviewAccessKind::SourceChanged => (ErrorCode::SourceChanged, true),
+            PreviewAccessKind::StaleOwner => (ErrorCode::StaleOwner, true),
         };
         Self::new(code, retry).detail(error.detail)
     }
-}
-
-#[derive(Debug, Clone)]
-pub(crate) struct GrantRecord {
-    pub grant_id: String,
-    pub display_path: String,
-    pub canonical_path: PathBuf,
-    pub name: String,
-    pub source: LocalSource,
-    pub read_only_reason: Option<String>,
-    pub owner_window: String,
-    pub request_id: Option<String>,
-    pub profile_generation: String,
-    pub identity: FileIdentity,
-    pub root: GrantRoot,
-    pub expires_at: u64,
-    pub expires_at_instant: Instant,
-}
-
-impl GrantRecord {
-    pub(crate) fn identity_key(&self) -> String {
-        format!("{}#{}", self.display_path, self.identity.key())
-    }
-
-    pub(crate) fn summary(&self) -> LocalGrantSummary {
-        LocalGrantSummary {
-            grant_id: self.grant_id.clone(),
-            path: self.display_path.clone(),
-            name: self.name.clone(),
-            source: self.source.as_str().into(),
-            read_only_reason: self.read_only_reason.clone(),
-            owner_window: self.owner_window.clone(),
-            request_id: self.request_id.clone(),
-            expires_at: self.expires_at,
-            identity_key: self.identity_key(),
-        }
-    }
-}
-
-/// Public summary returned by `peek_grant` without consuming the grant.
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct LocalGrantSummary {
-    pub grant_id: String,
-    pub path: String,
-    pub name: String,
-    pub source: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub read_only_reason: Option<String>,
-    pub owner_window: String,
-    #[serde(skip)]
-    pub(crate) request_id: Option<String>,
-    pub expires_at: u64,
-    /// Canonical path plus metadata identity; non-secret and stable for one
-    /// on-disk version of the document.
-    pub identity_key: String,
 }
 
 /// Opaque consumed grant handed from `consume_grant` to `open`.
@@ -187,32 +128,9 @@ pub(crate) fn policy(detail: &str) -> BrowserError {
     BrowserError::new(ErrorCode::PolicyDenied, false).detail(detail)
 }
 
-pub(crate) fn unsupported(detail: &str) -> BrowserError {
-    BrowserError::new(ErrorCode::Unsupported, false).detail(detail)
-}
-
-pub(crate) fn too_large(detail: &str) -> BrowserError {
-    BrowserError::new(ErrorCode::TooLarge, false).detail(detail)
-}
-
-pub(crate) fn not_found(detail: &str) -> BrowserError {
-    BrowserError::new(ErrorCode::NotFound, true).detail(detail)
-}
-
-pub(crate) fn source_changed() -> BrowserError {
-    BrowserError::new(ErrorCode::SourceChanged, true).detail("source-changed")
-}
-
 pub(crate) fn stale(detail: &str) -> BrowserError {
     BrowserError::new(ErrorCode::StaleOwner, true).detail(detail)
 }
-pub(crate) fn map_io_error(error: &std::io::Error) -> BrowserError {
-    local_html::map_io_error(error).into()
-}
-pub(crate) fn map_access_error(error: &str) -> BrowserError {
-    local_html::map_access_error(error).into()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -231,6 +149,7 @@ mod tests {
             ),
             (PreviewAccessKind::TooLarge, ErrorCode::TooLarge, false),
             (PreviewAccessKind::NotFound, ErrorCode::NotFound, true),
+            (PreviewAccessKind::StaleOwner, ErrorCode::StaleOwner, true),
             (
                 PreviewAccessKind::SourceChanged,
                 ErrorCode::SourceChanged,

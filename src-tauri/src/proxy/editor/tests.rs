@@ -1,4 +1,41 @@
 use super::*;
+
+#[test]
+fn core_book_share_preserves_one_edit_owner_and_clears_all_clones() {
+    let core = BookOwner::default();
+    let adapter = core.clone();
+    let base = configured();
+    let owner = owner(Area::Application);
+    let view = core.lock().view(owner.clone(), &base, true);
+    let mut edit = edit(&view);
+    let staged = adapter
+        .lock()
+        .stage(&owner, &base, &edit.edit_id, "fixture".into())
+        .unwrap();
+    edit.password_change = Some(staged);
+    assert!(
+        core.lock()
+            .plan(&owner, &base, &edit)
+            .unwrap()
+            .secret
+            .is_some()
+    );
+    assert!(
+        BookOwner::default()
+            .lock()
+            .plan(&owner, &base, &edit)
+            .is_err()
+    );
+    core.clear();
+    assert_eq!(
+        adapter.lock().plan(&owner, &base, &edit).err().as_deref(),
+        Some("proxy-editor-stale")
+    );
+    assert_ne!(
+        adapter.lock().view(owner, &base, true).edit_id,
+        view.edit_id
+    );
+}
 fn owner(area: Area) -> Owner {
     Owner {
         area,

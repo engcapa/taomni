@@ -1,0 +1,375 @@
+//! One-time Core local preview grants. The caller owns synchronization with
+//! the live session table and profile generation, and validates the trusted
+//! caller and selected file before issuing a record. This book never opens a
+//! network connection, observes a Browser tab, or writes persistent state.
+use super::{FileIdentity, GrantRoot, LocalSource, PreviewAccessError, PreviewAccessKind};
+use serde::Serialize;
+use std::{collections::HashMap, path::PathBuf, time::Instant};
+
+pub(crate) const GRANT_TTL_MS: u64 = 60_000;
+const MAX_PENDING_GRANTS: usize = 512;
+
+#[derive(Debug, Clone)]
+pub(crate) struct GrantRecord {
+    pub grant_id: String,
+    pub display_path: String,
+    pub canonical_path: PathBuf,
+    pub name: String,
+    pub source: LocalSource,
+    pub read_only_reason: Option<String>,
+    pub owner_window: String,
+    pub request_id: Option<String>,
+    pub profile_generation: String,
+    pub identity: FileIdentity,
+    pub root: GrantRoot,
+    pub expires_at: u64,
+    pub expires_at_instant: Instant,
+}
+
+impl GrantRecord {
+    pub(crate) fn identity_key(&self) -> String {
+        format!("{}#{}", self.display_path, self.identity.key())
+    }
+
+    pub(crate) fn summary(&self) -> LocalGrantSummary {
+        LocalGrantSummary {
+            grant_id: self.grant_id.clone(),
+            path: self.display_path.clone(),
+            name: self.name.clone(),
+            source: self.source.as_str().into(),
+            read_only_reason: self.read_only_reason.clone(),
+            owner_window: self.owner_window.clone(),
+            request_id: self.request_id.clone(),
+            expires_at: self.expires_at,
+            identity_key: self.identity_key(),
+        }
+    }
+}
+
+/// Public summary returned by `peek_grant` without consuming the grant.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalGrantSummary {
+    pub grant_id: String,
+    pub path: String,
+    pub name: String,
+    pub source: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub read_only_reason: Option<String>,
+    pub owner_window: String,
+    #[serde(skip)]
+    pub(crate) request_id: Option<String>,
+    pub expires_at: u64,
+    /// Canonical path plus metadata identity; non-secret and stable for one
+    /// on-disk version of the document.
+    pub identity_key: String,
+}
+
+fn stale(detail: &'static str) -> PreviewAccessError {
+    PreviewAccessError::new(PreviewAccessKind::StaleOwner, detail)
+}
+
+#[derive(Default)]
+pub(crate) struct PendingGrants {
+    records: HashMap<String, GrantRecord>,
+}
+impl PendingGrants {
+    pub(crate) fn len(&self) -> usize {
+        self.records.len()
+    }
+
+    pub(crate) fn clear(&mut self) {
+        self.records.clear();
+    }
+
+    pub(crate) fn revoke_source(&mut self, source: LocalSource) {
+        self.records.retain(|_, r| r.source != source);
+    }
+
+    pub(crate) fn revoke_owner(&mut self, owner: &str) -> usize {
+        let before = self.len();
+        self.records.retain(|_, r| r.owner_window != owner);
+        before - self.len()
+    }
+
+    pub(crate) fn insert(
+        &mut self,
+        record: GrantRecord,
+        now: Instant,
+    ) -> Result<(), PreviewAccessError> {
+        self.records.retain(|_, r| now < r.expires_at_instant);
+        if self.len() >= MAX_PENDING_GRANTS {
+            return Err(super::too_large("too-many-grants"));
+        }
+        self.records.insert(record.grant_id.clone(), record);
+        Ok(())
+    }
+
+    pub(crate) fn peek(
+        &self,
+        id: &str,
+        owner: &str,
+        generation: Option<&str>,
+        now: Instant,
+    ) -> Result<LocalGrantSummary, PreviewAccessError> {
+        let record = self.records.get(id).ok_or_else(|| stale("grant-unknown"))?;
+        if record.owner_window != owner {
+            return Err(stale("grant-owner"));
+        }
+        if now >= record.expires_at_instant {
+            return Err(stale("grant-expired"));
+        }
+        if generation != Some(record.profile_generation.as_str()) {
+            return Err(stale("grant-generation"));
+        }
+        Ok(record.summary())
+    }
+
+    pub(crate) fn consume(
+        &mut self,
+        id: &str,
+        owner: &str,
+        generation: Option<&str>,
+        now: Instant,
+    ) -> Result<GrantRecord, PreviewAccessError> {
+        let record = self.records.get(id).ok_or_else(|| stale("grant-unknown"))?;
+        // A caller from another window may not consume or burn the grant.
+        if record.owner_window != owner {
+            return Err(stale("grant-owner"));
+        }
+        if now >= record.expires_at_instant {
+            self.records.remove(id);
+            return Err(stale("grant-expired"));
+        }
+        if generation != Some(record.profile_generation.as_str()) {
+            return Err(stale("grant-generation"));
+        }
+        Ok(self.records.remove(id).expect("checked grant exists"))
+    }
+
+    /// Move, rather than recreate, an authenticated attachment handoff. The
+    /// outer caller validates that caller and target are trusted window roles.
+    pub(crate) fn transfer_attachment(
+        &mut self,
+        id: &str,
+        caller: &str,
+        target: &str,
+        request_id: &str,
+        generation: Option<&str>,
+        now: Instant,
+        next_token: impl FnOnce() -> String,
+    ) -> Result<String, PreviewAccessError> {
+        let record = self.records.get(id).ok_or_else(|| stale("grant-unknown"))?;
+        if record.owner_window != caller
+            || record.source != LocalSource::MailAttachment
+            || record.request_id.as_deref() != Some(request_id)
+            || record.read_only_reason.is_none()
+        {
+            return Err(super::policy("attachment-handoff-only"));
+        }
+        if now >= record.expires_at_instant
+            || generation != Some(record.profile_generation.as_str())
+        {
+            return Err(stale("grant-expired"));
+        }
+        let mut record = self.records.remove(id).expect("checked grant exists");
+        let token = next_token();
+        record.grant_id = token.clone();
+        record.owner_window = target.to_string();
+        self.records.insert(token.clone(), record);
+        Ok(token)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Duration;
+
+    fn fixture(path: &std::path::Path, now: Instant, id: &str) -> GrantRecord {
+        let entry =
+            super::super::validate_entry(&path.to_string_lossy(), LocalSource::Local).unwrap();
+        GrantRecord {
+            grant_id: id.into(),
+            display_path: entry.display_path,
+            canonical_path: entry.canonical_path,
+            name: entry.name,
+            source: LocalSource::Local,
+            read_only_reason: None,
+            owner_window: "main".into(),
+            request_id: None,
+            profile_generation: "generation-a".into(),
+            identity: entry.identity,
+            root: entry.root,
+            expires_at: 1000,
+            expires_at_instant: now + Duration::from_secs(1),
+        }
+    }
+
+    fn file(directory: &tempfile::TempDir) -> PathBuf {
+        let path = directory.path().join("fixture.htm");
+        std::fs::write(&path, b"<p>fixture</p>").unwrap();
+        path
+    }
+
+    #[test]
+    fn stale_owner_and_generation_cannot_burn_a_live_grant() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = file(&directory);
+        let now = Instant::now();
+        let mut book = PendingGrants::default();
+        book.insert(fixture(&path, now, "id"), now).unwrap();
+        assert_eq!(
+            book.consume("id", "other", Some("generation-a"), now)
+                .unwrap_err()
+                .detail,
+            "grant-owner"
+        );
+        assert_eq!(
+            book.consume("id", "main", Some("generation-b"), now)
+                .unwrap_err()
+                .detail,
+            "grant-generation"
+        );
+        let summary = book.peek("id", "main", Some("generation-a"), now).unwrap();
+        assert_eq!(
+            summary.identity_key,
+            book.consume("id", "main", Some("generation-a"), now)
+                .unwrap()
+                .identity_key()
+        );
+        assert_eq!(
+            book.consume("id", "main", Some("generation-a"), now)
+                .unwrap_err()
+                .detail,
+            "grant-unknown"
+        );
+    }
+
+    #[test]
+    fn expiry_order_and_capacity_are_deterministic() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = file(&directory);
+        let now = Instant::now();
+        let mut book = PendingGrants::default();
+        let template = fixture(&path, now, "id");
+        for i in 0..MAX_PENDING_GRANTS {
+            let mut record = template.clone();
+            record.grant_id = i.to_string();
+            book.insert(record, now).unwrap();
+        }
+        assert_eq!(
+            book.insert(template.clone(), now).unwrap_err().detail,
+            "too-many-grants"
+        );
+        let expired = now + Duration::from_secs(1);
+        assert_eq!(
+            book.consume("0", "other", Some("generation-a"), expired)
+                .unwrap_err()
+                .detail,
+            "grant-owner"
+        );
+        assert_eq!(book.len(), MAX_PENDING_GRANTS);
+        assert_eq!(
+            book.peek("0", "main", Some("generation-a"), expired)
+                .unwrap_err()
+                .detail,
+            "grant-expired"
+        );
+        assert_eq!(
+            book.consume("0", "main", Some("generation-a"), expired)
+                .unwrap_err()
+                .detail,
+            "grant-expired"
+        );
+        let mut fresh = template;
+        fresh.expires_at_instant = expired + Duration::from_secs(1);
+        book.insert(fresh, expired).unwrap();
+        assert_eq!(book.len(), 1);
+    }
+
+    #[test]
+    fn attachment_move_preserves_receipt_and_rotates_owner_and_token() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = file(&directory);
+        let now = Instant::now();
+        let mut book = PendingGrants::default();
+        // The book receives already validated records. LocalService separately
+        // enforces the real registered-temp authority for an attachment.
+        let mut record = fixture(&path, now, "old");
+        record.owner_window = "plugin-mail".into();
+        record.source = LocalSource::MailAttachment;
+        record.root = GrantRoot::SingleFile;
+        record.request_id = Some("request".into());
+        record.read_only_reason = Some("mail-attachment".into());
+        let expected = record.identity_key();
+        book.insert(record, now).unwrap();
+        assert_eq!(
+            book.transfer_attachment(
+                "old",
+                "plugin-mail",
+                "main",
+                "other",
+                Some("generation-a"),
+                now,
+                || panic!("rejected handoff must not rotate token")
+            )
+            .unwrap_err()
+            .detail,
+            "attachment-handoff-only"
+        );
+        assert_eq!(
+            book.transfer_attachment(
+                "old",
+                "plugin-mail",
+                "main",
+                "request",
+                Some("generation-a"),
+                now,
+                || "new".into()
+            )
+            .unwrap(),
+            "new"
+        );
+        assert!(
+            book.peek("old", "plugin-mail", Some("generation-a"), now)
+                .is_err()
+        );
+        let receipt = book.peek("new", "main", Some("generation-a"), now).unwrap();
+        assert_eq!(receipt.identity_key, expected);
+        assert_eq!(receipt.expires_at, 1000);
+        assert_eq!(receipt.request_id.as_deref(), Some("request"));
+        assert_eq!(receipt.read_only_reason.as_deref(), Some("mail-attachment"));
+        assert!(
+            book.peek("new", "plugin-mail", Some("generation-a"), now)
+                .is_err()
+        );
+        let moved = book
+            .consume("new", "main", Some("generation-a"), now)
+            .unwrap();
+        assert!(matches!(moved.root, GrantRoot::SingleFile));
+        assert_eq!(moved.expires_at_instant, now + Duration::from_secs(1));
+    }
+
+    #[test]
+    fn selective_revoke_and_clear_do_not_cross_owners_or_sources() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = file(&directory);
+        let now = Instant::now();
+        let mut book = PendingGrants::default();
+        let a = fixture(&path, now, "a");
+        let mut b = fixture(&path, now, "b");
+        b.owner_window = "other".into();
+        let mut c = fixture(&path, now, "c");
+        c.source = LocalSource::MailAttachment;
+        for r in [a, b, c] {
+            book.insert(r, now).unwrap();
+        }
+        book.revoke_source(LocalSource::MailAttachment);
+        assert_eq!(book.len(), 2);
+        assert_eq!(book.revoke_owner("main"), 1);
+        assert!(book.peek("b", "other", Some("generation-a"), now).is_ok());
+        book.clear();
+        assert_eq!(book.len(), 0);
+    }
+}

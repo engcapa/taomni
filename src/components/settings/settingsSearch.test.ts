@@ -8,11 +8,37 @@ import {
   groupIdForEntry,
   matchingGroupIds,
   matchingIds,
+  resolveSettingsSection,
 } from "./settingsSearch";
+import { buildSettingsEntryIndex, resolveSettingsAnchor } from "./settingsCatalog";
 
 const t = (key: string) => key;
 
 describe("settingsSearch groups", () => {
+
+  it("validates exact ownership in a selectable catalog rather than silently overwriting groups", () => {
+    const entries = [{ id: "web-links", titleKeys: [], terms: [] }];
+    const group = { id: "general", titleKey: "general", entryIds: ["web-links"] };
+    expect(buildSettingsEntryIndex(entries, [group]).get("web-links")).toBe("general");
+    expect(() => buildSettingsEntryIndex([...entries, ...entries], [group])).toThrow("Duplicate settings entry");
+    expect(() => buildSettingsEntryIndex(entries, [group, group])).toThrow("Duplicate settings group");
+    expect(() => buildSettingsEntryIndex(entries, [group, { ...group, id: "browser" }])).toThrow("Multiple settings owners");
+    expect(() => buildSettingsEntryIndex(entries, [{ ...group, entryIds: ["unknown"] }])).toThrow("Unknown settings entry");
+    expect(() => buildSettingsEntryIndex(entries, [])).toThrow("Missing settings owner");
+  });
+
+  it("keeps live legacy anchors and relocates only to active Core controls", () => {
+    expect(resolveSettingsSection("browser-links")).toBe("browser-links");
+    expect(resolveSettingsSection("browser-local-html")).toBe("browser-local-html");
+    expect(resolveSettingsSection("web-links")).toBeUndefined();
+    const core = new Map([["web-links", "general"], ["file-open-local-html", "general"]]);
+    expect(resolveSettingsAnchor(core, "browser-links")).toBe("web-links");
+    expect(resolveSettingsAnchor(core, "browser-local-html")).toBe("file-open-local-html");
+    expect(resolveSettingsAnchor(core, "browser-network")).toBeUndefined();
+    expect(resolveSettingsAnchor(core, "browser-search")).toBeUndefined();
+    expect(resolveSettingsAnchor(new Map([["file-open", "general"]]), "browser-local-html")).toBeUndefined();
+  });
+
   it("maps every search entry to exactly one group", () => {
     const entryIds = SETTINGS_SEARCH_ENTRIES.map((e) => e.id);
     const grouped = SETTINGS_GROUPS.flatMap((g) => g.entryIds);

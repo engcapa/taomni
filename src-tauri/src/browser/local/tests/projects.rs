@@ -137,6 +137,15 @@ fn remembered_project_reopens_only_under_the_same_identity_and_directory_object(
             .is_none()
     );
     fresh.close_tab("first", OWNER).unwrap();
+    // On Windows an independent local preview pins its actual directory
+    // until that owner closes. Preserve that protection and only then test
+    // the remembered project's replacement-object rejection.
+    #[cfg(windows)]
+    {
+        assert!(fs::rename(&dir, p.path().join("retired")).is_err());
+        assert_eq!(fs::read(&file).unwrap(), b"report");
+    }
+    isolated.close_tab("same-name", OWNER).unwrap();
     fs::rename(&dir, p.path().join("retired")).unwrap();
     fs::create_dir(&dir).unwrap();
     fs::write(&file, "replacement").unwrap();

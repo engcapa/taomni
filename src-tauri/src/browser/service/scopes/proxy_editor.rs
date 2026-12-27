@@ -49,7 +49,7 @@ impl BrowserRuntime {
                 }
             }
         };
-        let mut r = self.registry.lock().unwrap_or_else(|e| e.into_inner());
+        let r = self.registry.lock().unwrap_or_else(|e| e.into_inner());
         let allowed = window == MAIN_WINDOW
             && !service.paths.private_browser()
             && !service.paths.remote_browser()
@@ -64,6 +64,9 @@ impl BrowserRuntime {
             identity: service.scoped_id().ok_or("proxy-editor-identity")?.into(),
             generation: r.generation.clone(),
         };
-        f(&mut r.proxy_editor, owner, &base, allowed)
+        // Registry -> shared Core book, preserving the existing owner/transition
+        // serialization with profile generation and Vault lock.
+        let mut book = self.proxy_editor.lock();
+        f(&mut book, owner, &base, allowed)
     }
 }

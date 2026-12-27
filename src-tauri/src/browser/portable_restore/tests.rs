@@ -105,7 +105,7 @@ fn session_snapshot_excludes_old_browser_rows_without_modifying_other_tables() {
         "CREATE TABLE unrelated(value TEXT);INSERT INTO unrelated VALUES('unchanged');",
     )
     .unwrap();
-    export::omit_legacy_snapshot_rows(&c).unwrap();
+    crate::backup::legacy_browser::omit_legacy_snapshot_rows(&c).unwrap();
     assert!(store::list_bookmarks(&c).unwrap().is_empty());
     assert_eq!(
         c.query_row("SELECT value FROM unrelated", [], |r| r.get::<_, String>(0))

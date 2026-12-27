@@ -55,7 +55,6 @@ struct Registry {
     routing: routing::RoutingState,
     module_access: taomni_browser_routing::module_grants::Book,
     lifecycle: lifecycle::LifecycleState,
-    proxy_editor: crate::proxy::editor::Book,
     proxy_reviews: taomni_browser_routing::change_review::ReviewBook,
     startup: Option<startup::Boot>,
     services: HashMap<String, Arc<BrowserService>>,
@@ -69,10 +68,20 @@ pub(crate) struct BrowserRuntime {
     owners: Owners,
     directory_gate: Arc<Mutex<()>>,
     transition: Mutex<()>,
+    proxy_editor: crate::proxy::editor::BookOwner,
 }
 
 impl BrowserRuntime {
+    #[cfg(test)]
     pub(crate) fn new(paths: ProfilePaths, generation: String) -> Self {
+        Self::with_editor_book(paths, generation, Default::default())
+    }
+
+    pub(crate) fn with_editor_book(
+        paths: ProfilePaths,
+        generation: String,
+        proxy_editor: crate::proxy::editor::BookOwner,
+    ) -> Self {
         let private_cleanup_pending = private::sweep_abandoned(&paths).is_err();
         if private_cleanup_pending {
             tracing::warn!(
@@ -90,6 +99,7 @@ impl BrowserRuntime {
             owners: Default::default(),
             directory_gate: Default::default(),
             transition: Mutex::new(()),
+            proxy_editor,
         }
     }
     fn scope(&self, id: &str) -> Result<Arc<BrowserService>, BrowserError> {
@@ -256,7 +266,7 @@ impl BrowserRuntime {
             reg.routing = Default::default();
             reg.module_access = Default::default();
             reg.lifecycle = Default::default();
-            reg.proxy_editor.clear();
+            self.proxy_editor.clear();
             reg.proxy_reviews = Default::default();
             reg.startup = None;
             self.owners
@@ -358,11 +368,8 @@ impl BrowserRuntime {
                     });
             service.browser_release(app, label, lease, epoch)?;
             if owned {
-                self.registry
-                    .lock()
-                    .unwrap_or_else(|e| e.into_inner())
-                    .proxy_editor
-                    .clear()
+                let _registry = self.registry.lock().unwrap_or_else(|e| e.into_inner());
+                self.proxy_editor.clear();
             }
         }
         Ok(())
@@ -455,11 +462,10 @@ impl BrowserRuntime {
                 BrowserError::new(ErrorCode::PolicyDenied, false).detail("identity-disabled")
             );
         }
-        self.registry
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .proxy_editor
-            .clear();
+        {
+            let _registry = self.registry.lock().unwrap_or_else(|e| e.into_inner());
+            self.proxy_editor.clear();
+        }
         let target = self.scope(id)?;
         // Existing inactive target groups have no layout; mounting does not
         // show their physical views before ownership is committed.
@@ -546,7 +552,7 @@ impl BrowserRuntime {
         let services = {
             let mut r = self.registry.lock().unwrap_or_else(|e| e.into_inner());
             r.vault_locked = true;
-            r.proxy_editor.clear();
+            self.proxy_editor.clear();
             r.services.values().cloned().collect::<Vec<_>>()
         };
         for s in services {

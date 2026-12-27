@@ -102,6 +102,23 @@ pub(crate) struct Planned {
 pub(crate) struct Book {
     slots: VecDeque<Slot>,
 }
+
+/// Profile-local Core owner of all opaque proxy edit IDs and staged secrets.
+/// The surviving legacy actor borrows the exact same book until its approval
+/// and scope adapters are removed. Never hold a Book guard while entering a
+/// legacy transition or registry lock.
+#[derive(Clone, Default)]
+pub(crate) struct BookOwner(Arc<std::sync::Mutex<Book>>);
+
+impl BookOwner {
+    pub(crate) fn lock(&self) -> std::sync::MutexGuard<'_, Book> {
+        self.0.lock().unwrap_or_else(|error| error.into_inner())
+    }
+
+    pub(crate) fn clear(&self) {
+        self.lock().clear();
+    }
+}
 fn error() -> String {
     "proxy-editor-stale".into()
 }

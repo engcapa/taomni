@@ -78,7 +78,14 @@ def setup(ctx: Any) -> None:
     ctx.values.update(backup_policy_path=str(root.parent / "backup_policy.json"), backup_control_path=str(root / "config.json"))
     if ctx.case_id == "TC-BROWSER-049":
         from .browser_portable import seed
-        seed(root.parent)
+        archive = seed(root.parent)
+        ctx.values.update(
+            legacy_archive_path=str(archive),
+            legacy_archive_sha=hashlib.sha256(archive.read_bytes()).hexdigest(),
+            restore_intent_path=str(root.parent / "restore_intent.json"),
+            pending_restore_path=str(root.parent / ".pending_restore"),
+            restore_journal_path=str(root.parent / "restore_journal.json"),
+        )
     if ctx.case_id == "TC-BACKUP-COMPAT-001":
         import shutil
         samples = Path(__file__).resolve().parents[6] / "src-tauri/tests/fixtures/backup"

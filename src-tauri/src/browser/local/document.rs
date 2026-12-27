@@ -8,26 +8,7 @@ use super::rewrite;
 use crate::workspace::viewer_io::decode_text_bytes;
 use tauri::utils::html2::{parse_doc, serialize_doc};
 
-pub(crate) fn csp(ctx: &PreviewContext) -> String {
-    let root = ctx.url_root();
-    // Even after opt-in the WebView cannot contact HTTP(S): every request must
-    // use the same token's native, strict proxy-aware GET transport.
-    let network = "";
-    let scripts = if ctx.allow_scripts {
-        format!("{root} 'unsafe-inline' 'unsafe-eval'{network}")
-    } else {
-        format!("'nonce-{}'", ctx.nonce)
-    };
-    // sandbox creates an opaque origin even if a renderer accidentally omits
-    // its sandbox attribute. It never grants same-origin, popups or top-nav.
-    format!(
-        "default-src 'none'; sandbox allow-scripts; script-src {scripts}; \
-         style-src {root} 'unsafe-inline'{network}; img-src {root} data: blob:{network}; \
-         media-src {root} data: blob:{network}; font-src {root} data:{network}; \
-         connect-src {root}{network}; frame-src 'none'; child-src 'none'; \
-         worker-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"
-    )
-}
+pub(crate) use crate::viewer::local_html::context::csp;
 
 pub(crate) fn document(bytes: &[u8], ctx: &PreviewContext) -> Result<Vec<u8>, String> {
     document_with_base(bytes, ctx, None)

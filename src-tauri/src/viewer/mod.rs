@@ -16,6 +16,9 @@ mod document_xml;
 mod drawio_frame;
 pub(crate) mod filesystem;
 pub(crate) mod local_html;
+// TASK-01D seam: activate the new owner only after preview/link cutover.
+#[allow(dead_code)]
+pub(crate) mod local_html_policy;
 pub(crate) mod loopback;
 pub(crate) mod markdown_images;
 pub(crate) mod media_stream;

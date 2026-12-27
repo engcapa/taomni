@@ -17,6 +17,7 @@ pub struct CoreState {
     pub terminal: TerminalRuntime,
     pub files: FileRuntime,
     pub(crate) document_edits: crate::viewer::document_commit::DocumentEdits,
+    pub(crate) proxy_editor: crate::proxy::editor::BookOwner,
     pub database: DatabaseRuntime,
     pub agent: AgentRuntime,
     /// Lazily initialized built-in browser service (no disk/WebKit until used).
@@ -38,13 +39,16 @@ impl CoreState {
         ));
         let lsp = Arc::new(crate::lsp::LspManager::with_sdk(sdk.clone()));
         let dap = Arc::new(crate::dap::DapManager::with_lsp(lsp.clone()));
-        let browser = crate::browser::BrowserRuntime::new(
+        let proxy_editor = crate::proxy::editor::BookOwner::default();
+        let browser = crate::browser::BrowserRuntime::with_editor_book(
             paths.clone(),
             profile.generation.as_str().to_string(),
+            proxy_editor.clone(),
         );
         Self {
             paths,
             document_edits: Default::default(),
+            proxy_editor,
             _profile: profile,
             tunnels: Arc::new(crate::tunnel::TunnelRegistry::new()),
             clipboard: Arc::new(Mutex::new(None)),

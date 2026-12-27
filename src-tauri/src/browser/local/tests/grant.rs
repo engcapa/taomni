@@ -36,7 +36,17 @@ fn grant_accepts_real_html_and_htm_files_only_with_canonical_identity() {
         )
         .unwrap();
     assert_eq!(grant.name, "page.html");
-    assert_eq!(grant.path, html.canonicalize().unwrap().to_str().unwrap());
+    // The grant exposes the sanitized display path, while the actual Core
+    // authority is bound to the canonical OS object (including Windows'
+    // extended-length prefix when used for handle operations).
+    assert_eq!(
+        grant.path,
+        crate::viewer::paths::display(&html.canonicalize().unwrap())
+    );
+    assert_eq!(
+        std::path::Path::new(&grant.path).canonicalize().unwrap(),
+        html.canonicalize().unwrap()
+    );
     assert_eq!(grant.source, "local");
     assert_eq!(grant.read_only_reason.as_deref(), Some("remote-temp"));
     let ttl = grant.expires_at.saturating_sub(now_ms());

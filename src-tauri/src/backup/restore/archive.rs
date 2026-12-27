@@ -155,10 +155,7 @@ pub(super) fn verified_archive_with_context(
             return Err(format!("Checksum mismatch for {name}"));
         }
         if let Some(bytes) = browser_payload {
-            let portable = crate::browser::portable_backup::parse(&bytes)?;
-            if portable.history_included && !manifest.encrypted {
-                return Err("Unprotected browser history is not accepted".into());
-            }
+            crate::backup::legacy_browser::validate_payload(&bytes, manifest.encrypted)?;
         }
         if let Some(kind) = plugin_entries.get(&name) {
             let declared_db = *kind == PluginDataFileKind::Sqlite;

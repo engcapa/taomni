@@ -1,6 +1,10 @@
 //! Core local preview file admission and stable handle identity.
 //! This module only grants file authority; browser tabs, profile storage and
 //! network policy remain outside it. Never follow a replacement leaf.
+pub(crate) mod associated;
+pub(crate) mod context;
+pub(crate) mod pending;
+pub(crate) mod resource;
 use crate::viewer::is_owned_temp;
 use crate::viewer::paths::{ScopedRoot, display, file_name};
 #[cfg(all(test, unix))]
@@ -27,6 +31,7 @@ pub(crate) enum PreviewAccessKind {
     TooLarge,
     NotFound,
     SourceChanged,
+    StaleOwner,
 }
 
 impl PreviewAccessError {

@@ -20,7 +20,7 @@ import { UI_FONTS } from "./panel/fonts";
 import { type SettingsSearchContextValue } from "./panel/search";
 import { SettingsPanelView } from "./panel/SettingsPanelView";
 import { revealSettingsSection } from "./panel/sectionReveal";
-import { defaultExpandedGroups, groupIdForEntry, matchingGroupIds, matchingIds, SETTINGS_GROUPS } from "./settingsSearch";
+import { defaultExpandedGroups, groupIdForEntry, matchingGroupIds, matchingIds, resolveSettingsSection, SETTINGS_GROUPS } from "./settingsSearch";
 
 function moduleCatalogEntry(record: PluginRecord): ModuleStoreCatalogEntry | null {
   const manifest = record.manifest;
@@ -113,9 +113,12 @@ export function SettingsPanel() {
 
   const focusSection = useCallback((detail: OpenSettingsSectionDetail) => {
     stopSectionReveal();
-    ensureGroupExpanded(detail.id);
+    // Preserve legacy and non-catalog anchors until the actual Core controls
+    // exist. A retired alias only resolves to a registered active target.
+    const id = resolveSettingsSection(detail.id) ?? detail.id;
+    ensureGroupExpanded(id);
     const dispose = revealSettingsSection({
-      resolveAnchor: () => anchorRefs.current.get(detail.id),
+      resolveAnchor: () => anchorRefs.current.get(id),
       maintainLayout: !detail.presetId,
       onReveal: () => { if (!detail.presetId) clearPendingSettingsSection(); },
     });
