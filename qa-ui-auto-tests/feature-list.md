@@ -23255,6 +23255,8 @@ TASK-P0 身份基础（AC-01 / V-01）：Core 在 `src-tauri/src/browser/identit
 
 TC-BROWSER-008 requires its original registered recipient and original case-owned record on Linux for cancellation, confirmation and delayed duplicate checks, even when the hosted report directory is relative. It also checks that local HTML distinguishes declared assets from a project directory and does not present the embedded WebView as verified offline.
 
+TC-BV2-002 (Browser V2 retained-flow baseline) exercises the global application proxy control with a case-owned loopback endpoint while a local HTML draft is dirty. Enabling and disabling the global configuration must preserve the same local document identity, the unsaved marker, blocked network policy display, and the original file hash. Reopening Settings verifies the saved control state and unchanged direct browser-identity mode. Browser and native modes have separate evidence; the local policy display alone does not prove native network egress.
+
 TC-BROWSER-068 and the browser identity/destructive-review UI contracts cover the responsive avatar, full accessible name, directional selection, modal layers and focus return.
 TC-BROWSER-067 uses the installed macOS AppKit Settings action to inspect the actual WebKit bundle/reputation boundary, independently of renderer-only choices.
 TC-BROWSER-065/066 distinguish a non-authoritative preview from a genuinely limited native Linux environment. The cancel-only oracle never switches off protection or grants consent. The same browser preview also checks that an observed host denial or missing graphical session offers neither consent nor a replay or external handoff; neither negative receipt verifies a functioning native Linux renderer.

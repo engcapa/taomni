@@ -1,0 +1,136 @@
+id: TC-BV2-002
+title: Global application proxy changes preserve the local HTML draft and document owner
+description: >-
+  TASK-00B / V-01 and TASK-01B / V-14 retained-flow baseline. Unlike TC-BROWSER-008 R7,
+  this exercises the actual global application proxy control, not the browser identity proxy mode.
+  With a run-owned local proxy endpoint and an unsaved HTML edit, both the enable and disable
+  transitions must preserve the same document owner, draft marker, blocked local-network policy and original bytes.
+  Browser execution verifies the renderer and its fixture; native execution verifies real application settings and local document state.
+modes: [browser, native]
+covers: [F-BROWSER-1, F-FILEOPEN-1, F-EXPLORER-1]
+fixtures: [reset_db, file_open_files, browser_site]
+tags: [p0, regression, browser, html, local, proxy]
+ui_standard: [UI-TAB-03, UI-DST-02, UI-FRM-04, UI-FBK-04]
+timeout_sec: 180
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-bv2-retained-flow
+- seed_storage: {key: taomni.fileOpen.preferences.v1, value: '{"htmlScripts":false,"htmlNetwork":"block"}'}
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-platform-view"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
+- press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- wait_for: '[data-testid="explorer-file-row"][data-name="report.html"]'
+- click: '[data-testid="explorer-file-row"][data-name="report.html"]'
+- wait_for: '[data-testid="explorer-file-row"][data-name="report.html"][aria-selected="true"]'
+- click: '[data-testid="explorer-cmd-open"]'
+- wait_for: '[data-testid="browser-workspace"]'
+- wait_for: '[data-testid="html-preview"][data-loaded="true"]'
+- assert_count: {selector: '[data-testid="browser-tab"][data-kind="local"]', equal: 1}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/report.html', sha256: '${fixture.file_open_html_sha}'}
+- record_browser_tabs: {label: bv2-original}
+- click: '[data-testid="html-mode-split"]'
+- wait_for: '[data-testid="html-source"] [data-testid="viewer-editor"] .cm-content'
+- click: '[data-testid="html-source"] .cm-content'
+- press: {selector: '[data-testid="html-source"] .cm-content', key: Control+End, macos_key: Meta+End}
+- type: '<!-- BV2_RETAINED_DRAFT -->'
+- wait_for: '[data-testid="html-dirty-banner"]'
+- assert_text: {selector: '[data-testid="html-source"]', contains: BV2_RETAINED_DRAFT}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/report.html', sha256: '${fixture.file_open_html_sha}'}
+- click: '[data-testid="ribbon-settings"]'
+- wait_for: '[data-testid="settings-panel"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: proxy}
+- wait_for: '[data-testid="app-proxy-enabled"][aria-checked="false"]'
+- click: '[data-testid="app-proxy-enabled"]'
+- wait_for: '[data-testid="app-proxy-enabled"][aria-checked="true"]'
+- wait_for: '[data-search-id="app-proxy"] input[aria-label="Port"]'
+- fill: {selector: '[data-search-id="app-proxy"] input[aria-label="Port"]', value: '${fixture.browser_site_proxy_app_port}'}
+- press: {selector: '[data-search-id="app-proxy"] input[aria-label="Port"]', key: Tab}
+- wait_for: '[data-testid="app-proxy-write-status"][role="status"][data-state="saved"][data-saved-port="${fixture.browser_site_proxy_app_port}"]'
+- fill: {selector: '[data-search-id="app-proxy"] input[aria-label="Proxy host"]', value: 127.0.0.1}
+- press: {selector: '[data-search-id="app-proxy"] input[aria-label="Proxy host"]', key: Enter}
+- click: '[data-testid="side-tab-browser"]'
+- wait_for: '[data-testid="html-preview"][data-loaded="true"]'
+- record_browser_tabs: {label: bv2-app-proxy-on}
+- assert_browser_tabs: {label: bv2-app-proxy-on, same_ids_as: bv2-original, kind_counts: {local: 1}, active_kind: local, unique_ids: true}
+- assert_text: {selector: '[data-testid="html-network-banner"]', contains: Network requests blocked}
+- assert_visible: '[data-testid="html-dirty-banner"]'
+- click: '[data-testid="html-mode-split"]'
+- wait_for: '[data-testid="html-source"] [data-testid="viewer-editor"] .cm-content'
+- assert_text: {selector: '[data-testid="html-source"]', contains: BV2_RETAINED_DRAFT}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/report.html', sha256: '${fixture.file_open_html_sha}'}
+- click: '[data-testid="ribbon-settings"]'
+- wait_for: '[data-testid="settings-panel"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: proxy}
+- wait_for: '[data-testid="app-proxy-enabled"][aria-checked="true"]'
+- assert_attribute: {selector: '[data-search-id="app-proxy"] input[aria-label="Port"]', name: value, equals: '${fixture.browser_site_proxy_app_port}'}
+- assert_attribute: {selector: '[data-search-id="app-proxy"] input[aria-label="Proxy host"]', name: value, equals: 127.0.0.1}
+- assert_visible: '[data-testid="browser-proxy-mode"]:has(option[value="none"]:checked)'
+- click: '[data-testid="app-proxy-enabled"]'
+- wait_for: '[data-testid="app-proxy-enabled"][aria-checked="false"]'
+- click: '[data-testid="side-tab-browser"]'
+- wait_for: '[data-testid="html-preview"][data-loaded="true"]'
+- record_browser_tabs: {label: bv2-app-proxy-off}
+- assert_browser_tabs: {label: bv2-app-proxy-off, same_ids_as: bv2-original, kind_counts: {local: 1}, active_kind: local, unique_ids: true}
+- assert_text: {selector: '[data-testid="html-network-banner"]', contains: Network requests blocked}
+- assert_visible: '[data-testid="html-dirty-banner"]'
+- click: '[data-testid="html-mode-split"]'
+- wait_for: '[data-testid="html-source"] [data-testid="viewer-editor"] .cm-content'
+- assert_text: {selector: '[data-testid="html-source"]', contains: BV2_RETAINED_DRAFT}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/report.html', sha256: '${fixture.file_open_html_sha}'}
+- assert_no_runtime_errors: null
+- screenshot: bv2-local-draft-unchanged.png
+- click: '[data-testid="ribbon-settings"]'
+- wait_for: '[data-testid="settings-panel"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: proxy}
+- wait_for: '[data-testid="app-proxy-enabled"][aria-checked="false"]'
+- assert_visible: '[data-testid="browser-proxy-mode"]:has(option[value="none"]:checked)'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: V-01-RETAINED
+    requirement: The actual global proxy enable/configure/disable sequence does not replace the local document owner, lose its unsaved draft, write original bytes or loosen the displayed blocked network policy.
+    ui_standard: [UI-TAB-03, UI-DST-02, UI-FBK-04]
+    actions: [13, 19, 23, 27, 31, 34, 37, 39, 45, 49, 56, 58, 64]
+    checkpoints:
+    - {step: 16, expectation: One local document is opened through the real Explorer entry.}
+    - {step: 17, expectation: The original file hash is unchanged before editing.}
+    - {step: 25, expectation: The unsaved draft marker is present.}
+    - {step: 26, expectation: Editing has not written the original file.}
+    - {step: 42, expectation: The same unique local tab remains the active owner after enabling global proxy.}
+    - {step: 43, expectation: The local preview still displays blocked network policy.}
+    - {step: 44, expectation: The dirty draft remains visible.}
+    - {step: 47, expectation: The original unsaved marker survives the first Settings round trip.}
+    - {step: 48, expectation: Enabling global proxy did not write the document.}
+    - {step: 61, expectation: Disabling the global proxy also preserves the original owner identity.}
+    - {step: 62, expectation: The local-network policy remains blocked.}
+    - {step: 63, expectation: The dirty banner remains visible.}
+    - {step: 66, expectation: The same unsaved marker survives both real global proxy changes.}
+    - {step: 67, expectation: The original file hash is still unchanged.}
+    - {step: 68, expectation: No runtime error occurs during the retained flow.}
+    results: [16, 17, 25, 26, 42, 43, 44, 47, 48, 61, 62, 63, 66, 67, 68]
+  - id: V-14-APP-PROXY
+    requirement: Global proxy settings explicitly enable and save the controlled endpoint, preserve it on reopen, then disable and persist that choice without changing the browser identity mode.
+    ui_standard: [UI-FRM-04, UI-FBK-04]
+    actions: [27, 29, 31, 34, 35, 37, 38, 49, 51, 56, 70, 72]
+    checkpoints:
+    - {step: 30, expectation: Global proxy initially explicitly disabled.}
+    - {step: 32, expectation: The global toggle becomes enabled.}
+    - {step: 36, expectation: A saved status binds the controlled proxy port.}
+    - {step: 52, expectation: Reopening Settings confirms the enabled state.}
+    - {step: 53, expectation: The persisted port matches the fixture.}
+    - {step: 54, expectation: The persisted host is loopback.}
+    - {step: 55, expectation: The separate browser identity route remains direct.}
+    - {step: 57, expectation: Global proxy is disabled again.}
+    - {step: 73, expectation: The disabled value persists after reopening Settings.}
+    - {step: 74, expectation: The separate browser identity route is still direct.}
+    - {step: 75, expectation: Settings round trips raise no runtime errors.}
+    results: [30, 32, 36, 52, 53, 54, 55, 57, 73, 74, 75]
+  visual:
+  - {check: Local draft remains visibly open after both transitions, method: manual, reason: Inspect the case screenshot; execution alone does not certify visual layout.}
+  native:
+  - {check: Actual local document and application proxy persistence, method: automated, reason: Native QA uses the real application and an isolated local endpoint.}
+  - {check: Network egress itself, method: external, reason: This case checks local policy display and ownership; actual route and zero-request isolation require the separate native recording cases.}
