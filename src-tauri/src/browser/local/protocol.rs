@@ -1,15 +1,14 @@
 //! Capability URL protocol for local HTML previews plus the macOS loopback
 //! preview route. Tokens are opaque, memory-resident capabilities bound to a
 //! live tab session; they are never caller-provided filesystem URLs.
-use super::grant::{FileIdentity, is_link_like};
-use super::runtime::{LocalSession, SessionRoot};
+use super::runtime::LocalSession;
 use super::{document, rewrite};
-use crate::viewer::local_html::capability;
 pub(crate) use crate::viewer::local_html::capability::{SCHEME, origin};
+use crate::viewer::local_html::{
+    capability,
+    resource::{self, PreparedResource},
+};
 use crate::viewer::loopback;
-use crate::viewer::paths::io_error;
-use crate::viewer::{HARD_BYTES, HARD_TEXT_BYTES};
-use std::fs;
 use std::sync::Arc;
 use tauri::http::{Method, Request, Response, StatusCode};
 
@@ -105,69 +104,19 @@ fn resolve_request(
 }
 
 fn serve_resource(session: &LocalSession, relative: &str) -> Result<Response<Vec<u8>>, String> {
-    if relative.starts_with("_net/") {
-        return Err("permission: Network resources require asynchronous transport".into());
-    }
-    let mut ctx = session.context();
-    let entry = relative == session.relative_entry();
-    let mut file = match session.root.as_ref() {
-        SessionRoot::Project { dir, .. } => dir.open(relative)?,
-        SessionRoot::Directory(root) => {
-            // The pinned root directory is traversed segment-by-segment with
-            // no-follow opens, so a renamed root or swapped leaf symlink is
-            // still resolved against the pinned inode, never a new path.
-            if !entry && !session.associated.allows(relative) {
-                return Err("permission: This file is not a declared preview asset".into());
-            }
-            ctx.associated = Some((session.associated.clone(), relative.to_owned()));
-            root.open(relative)?
-        }
-        SessionRoot::SingleFile { path, name } => {
-            if relative != name {
-                return Err("permission: Only the previewed file itself is available".into());
-            }
-            let leaf = fs::symlink_metadata(path)
-                .map_err(|error| io_error("stat preview entry", error))?;
-            if is_link_like(&leaf) {
-                return Err("permission: Symlinked preview entry is not allowed".into());
-            }
-            if !leaf.is_file() {
-                return Err("permission: Preview resource is not a regular file".into());
-            }
-            let canonical = path
-                .canonicalize()
-                .map_err(|error| io_error("resolve entry", error))?;
-            if &canonical != path {
-                return Err("permission: Temporary preview copy changed".into());
-            }
-            if !crate::viewer::is_owned_temp(path) {
-                return Err("permission: Temporary preview copy is no longer owned".into());
-            }
-            super::grant::open_entry(path)
-                .map_err(|_| "permission: Cannot open registered file".to_string())?
-        }
-    };
-    let metadata = file
-        .metadata()
-        .map_err(|error| io_error("stat resource", error))?;
-    if entry {
-        let identity = FileIdentity::from_open(&file)
-            .map_err(|_| "permission: Cannot verify document identity".to_string())?;
-        if identity != session.entry_identity {
-            return Err("permission: HTML source changed; reload the preview".into());
-        }
-    }
-    let path = session.resource_path(relative);
-    let mime = crate::viewer::mime(&path, &[]);
+    let PreparedResource {
+        bytes,
+        mime,
+        context: ctx,
+    } = resource::read_resource(
+        session.root.as_ref(),
+        session.relative_entry(),
+        &session.entry_identity,
+        &session.associated,
+        session.context(),
+        relative,
+    )?;
     let html = mime == "text/html";
-    let limit = if html { HARD_TEXT_BYTES } else { HARD_BYTES };
-    if metadata.len() > limit {
-        return Err("too_large: Preview resource exceeds size limit".into());
-    }
-    let bytes = crate::viewer::bounded_read(&mut file, limit)?;
-    if bytes.len() as u64 > limit {
-        return Err("too_large: Preview resource grew beyond size limit".into());
-    }
     let body = if html {
         document::document(&bytes, &ctx)?
     } else if mime == "text/css" {

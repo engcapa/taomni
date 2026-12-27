@@ -62,15 +62,6 @@ impl LocalSession {
         }
     }
 
-    pub(crate) fn resource_path(&self, relative: &str) -> PathBuf {
-        match self.root.as_ref() {
-            SessionRoot::Directory(root) | SessionRoot::Project { dir: root, .. } => {
-                root.path.join(relative)
-            }
-            SessionRoot::SingleFile { path, .. } => path.clone(),
-        }
-    }
-
     pub(crate) fn cancel_network(&self) {
         if let Some(network) = &self.network {
             network.cancel();
