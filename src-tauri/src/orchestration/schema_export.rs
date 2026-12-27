@@ -53,6 +53,7 @@ pub const COMMANDS: &[&str] = &[
     "pr.delivery",
     "handover.decide",
     "pr.watch",
+    "trigger.list",
     "trigger.register",
     "trigger.fire",
     "budget.status",

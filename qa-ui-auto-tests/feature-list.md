@@ -16025,6 +16025,7 @@ files:
 - src-tauri/src/orchestration/store/mod.rs
 - src/components/agents/FleetRunContext.tsx
 - src/components/agents/FleetRunTools.tsx
+- src/components/agents/FleetAutomationModal.tsx
 - src/components/agents/FleetDocxRead.tsx
 - src/components/agents/FleetTransfers.tsx
 - src-tauri/src/orchestration/provider_guard.rs
@@ -16059,6 +16060,7 @@ files:
 - src-tauri/src/orchestration/automation_loop.rs
 - src-tauri/src/orchestration/automation_rt.rs
 - src-tauri/src/orchestration/automation_budget.rs
+- src-tauri/src/orchestration/automation_management.rs
 - src-tauri/src/orchestration/webhook_delivery.rs
 - src-tauri/src/orchestration/run_budget.rs
 - src-tauri/src/orchestration/pr_delivery.rs
@@ -16148,6 +16150,33 @@ controls:
   kind: display
 - id: agents-dispatch-open
   selector: '[data-testid="agents-dispatch-open"]'
+  kind: interactive
+- id: fleet-automation-open
+  selector: '[data-testid="fleet-automation-open"]'
+  kind: interactive
+- id: fleet-automation-modal
+  selector: '[data-testid="fleet-automation-modal"]'
+  kind: display
+- id: fleet-automation-select
+  selector: '[data-testid="fleet-automation-select"]'
+  kind: interactive
+- id: fleet-automation-toggle
+  selector: '[data-testid="fleet-automation-toggle"]'
+  kind: interactive
+- id: fleet-automation-budget
+  selector: '[data-testid="fleet-automation-budget"]'
+  kind: display
+- id: fleet-automation-budget-read
+  selector: '[data-testid="fleet-automation-budget-read"]'
+  kind: interactive
+- id: fleet-automation-limit
+  selector: '[data-testid="fleet-automation-limit"]'
+  kind: interactive
+- id: fleet-automation-budget-save
+  selector: '[data-testid="fleet-automation-budget-save"]'
+  kind: interactive
+- id: fleet-automation-close
+  selector: '[data-testid="fleet-automation-close"]'
   kind: interactive
 - id: fleet-catalog-check
   selector: '[data-testid="fleet-catalog-check"]'
@@ -16808,6 +16837,7 @@ R40：`TC-AGENT-015` R4 验证取消计划历史明确说明不具备继续执�
 
 R43：`TC-AGENT-030` R5 增加清空 endpoint 后返回原筛选的可见结果，定向 store 回归检查交错响应不覆盖新状态；Core 复核持久化刷新路由版本、请求代次、实时 Vault 与不可变历史有效窗口。
 
+`TC-AGENT-035` R12 使用同一隔离内存 fixture 验证原 Run 已归档的独立触发器仍可从全局定时任务管理器选择、暂停/恢复、读取和更改自身聚合预算。真实已归档触发器的持久化、owner 隔离、周期续订及无人值守凭据准入由 Core 回归及托管证据独立验证。
 
 `TC-AGENT-035` R9 校验 Run Tools 预算日期、无权读取真实状态时不出现续订/同意/历史费用/迟到费用或伪造回执；R10 使用完全隔离的 `fleetFixture=budget-renewal` 内存合成账本，通过真实控件读取已结束周期、填写日期、明确确认、修改使旧同意失效、续订并重开核对保留的历史费用与迟到结转。挂载测试 `FleetBudgetCycles` 另校验精确 scope/周期、未决费用阻断、重读/修改后同意失效、迟到响应和匹配归档回执。R11 另对独立 `trigger:cron-<run>` 预算与原 Run 预算分别读取、续订及回查，切换身份必须重新读取状态。真实归档与预算结转由 Core 及托管证据独立验证。
 

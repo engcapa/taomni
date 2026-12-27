@@ -328,6 +328,7 @@ fn r3_01_r3_06_r3_12_revision_claimable_live_plugin_registry_cron_task_and_pr_po
                 template_objective: "Nightly audit".into(),
                 lead_agent: "Claude Code".into(),
                 base_ref: "main".into(),
+                required_credential_key: None,
             },
             now_ms(),
         )

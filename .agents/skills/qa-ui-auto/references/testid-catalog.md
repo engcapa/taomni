@@ -3886,6 +3886,15 @@
 - `[data-testid="open-tabs-filter"]` — interactive — F-WS-6.open-tabs-filter
 - `[data-testid="agents-platform-view"]` — display — F-WS-6.agents-platform-view
 - `[data-testid="agents-dispatch-open"]` — interactive — F-WS-6.agents-dispatch-open
+- `[data-testid="fleet-automation-open"]` — interactive — F-WS-6.fleet-automation-open
+- `[data-testid="fleet-automation-modal"]` — display — F-WS-6.fleet-automation-modal
+- `[data-testid="fleet-automation-select"]` — interactive — F-WS-6.fleet-automation-select
+- `[data-testid="fleet-automation-toggle"]` — interactive — F-WS-6.fleet-automation-toggle
+- `[data-testid="fleet-automation-budget"]` — display — F-WS-6.fleet-automation-budget
+- `[data-testid="fleet-automation-budget-read"]` — interactive — F-WS-6.fleet-automation-budget-read
+- `[data-testid="fleet-automation-limit"]` — interactive — F-WS-6.fleet-automation-limit
+- `[data-testid="fleet-automation-budget-save"]` — interactive — F-WS-6.fleet-automation-budget-save
+- `[data-testid="fleet-automation-close"]` — interactive — F-WS-6.fleet-automation-close
 - `[data-testid="fleet-catalog-check"]` — interactive — F-WS-6.fleet-catalog-check
 - `[data-testid="fleet-catalog"]` — display — F-WS-6.fleet-catalog
 - `[data-testid="fleet-new-run-scope"]` — interactive — F-WS-6.fleet-new-run-scope

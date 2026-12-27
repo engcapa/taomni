@@ -13,7 +13,7 @@ import type {
 } from "../../lib/orchestration/ipc";
 import { handleP3StubCommand, resetP3StubState } from "./orchestrationP3";
 import { usagePricingFixture, usageSummaryFixture } from "./orchestrationUsage";
-import { budgetRenewalFixtureActive, handleBudgetRenewalFixture, resetBudgetRenewalFixture } from "./orchestrationBudget";
+import { budgetRenewalFixtureActive, handleBudgetRenewalFixture, handleAutomationFixture, resetBudgetRenewalFixture } from "./orchestrationBudget";
 
 const SAMPLE_DIFF_LINES = [
   { line: 40, kind: "ctx" as const, text: "export async function handleCallback(event: PaymentEvent) {" },
@@ -277,6 +277,13 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
     const params = req.params ?? {};
     state.seq += 1;
     const now = Date.now();
+
+    const automationFixture = handleAutomationFixture(command, params, requestId);
+    if (automationFixture) return automationFixture as T;
+    if (command === "trigger.list") {
+      // No real automation jobs or external objects exist in browser preview.
+      return { ok: true, requestId, seq: String(state.seq), result: { triggers: [] } } as T;
+    }
 
     if (command === "run.plan") {
       const runId = `run-${state.seq}`;

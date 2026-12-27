@@ -12,6 +12,7 @@ mod authority;
 pub mod automation;
 mod automation_budget;
 pub mod automation_loop;
+mod automation_management;
 pub mod automation_rt;
 pub mod backup_domain;
 mod budget_actor_recovery;

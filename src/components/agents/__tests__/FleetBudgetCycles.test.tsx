@@ -243,3 +243,23 @@ describe("Fleet explicit budget period renewal", () => {
     expect(screen.queryByTestId("fleet-budget-renew")).toBeNull();
   });
 });
+
+it("manages an archived-origin schedule and its budget independently of Run task selection", async () => {
+  window.history.replaceState({}, "", "/?fleetFixture=budget-renewal");
+  render(<AgentsPlatformView />);
+  fireEvent.click(await screen.findByTestId("fleet-automation-open"));
+  fireEvent.change(await screen.findByTestId("fleet-automation-select"), { target: { value: "cron-archived-history" } });
+  expect(screen.getByTestId("fleet-automation-modal")).toHaveTextContent("retired-project");
+  fireEvent.click(screen.getByTestId("fleet-automation-toggle"));
+  await waitFor(() => expect(screen.getByTestId("fleet-automation-toggle")).toHaveTextContent("Resume schedule"));
+  fireEvent.click(screen.getByTestId("fleet-automation-budget-read"));
+  await waitFor(() => expect(screen.getByTestId("fleet-automation-budget")).toHaveTextContent("$2"));
+  fireEvent.change(screen.getByTestId("fleet-automation-limit"), { target: { value: "4" } });
+  fireEvent.click(screen.getByTestId("fleet-automation-budget-save"));
+  await screen.findByText("Saved · trigger:cron-archived-history");
+  expect(writes().at(-1)).toEqual({ scopeKey: "trigger:cron-archived-history", limitNano: "4000000000" });
+  fireEvent.click(screen.getByTestId("fleet-automation-budget-read"));
+  await waitFor(() => expect(screen.getByTestId("fleet-automation-budget")).toHaveTextContent("$4"));
+  fireEvent.click(screen.getByTestId("fleet-automation-toggle"));
+  await waitFor(() => expect(screen.getByTestId("fleet-automation-toggle")).toHaveTextContent("Disable schedule"));
+});

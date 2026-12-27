@@ -429,3 +429,39 @@ fn v16_preserves_legacy_pricing_window_and_rejects_history_rewrites() {
         1
     );
 }
+
+/// An observed token delta, request-level invoice line and process exit are
+/// not a verified final cost for a fenced turn. No legacy proof is fabricated.
+pub(super) fn migrate_v17(conn: &Connection) -> Result<(), String> {
+    let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+    tx.execute_batch(
+        "CREATE TABLE IF NOT EXISTS fenced_turn_final_costs (
+            dispatch_id TEXT NOT NULL REFERENCES dispatches(id) ON DELETE CASCADE,
+            reservation_turn_id TEXT NOT NULL,
+            provider_instance TEXT NOT NULL,
+            native_session_ref TEXT NOT NULL,
+            native_turn_id TEXT NOT NULL,
+            receipt_id TEXT NOT NULL,
+            revision INTEGER NOT NULL CHECK(revision>0),
+            amount_nano TEXT NOT NULL,
+            confirmed_at_ms INTEGER NOT NULL,
+            PRIMARY KEY(dispatch_id,reservation_turn_id),
+            UNIQUE(provider_instance,receipt_id),
+            UNIQUE(provider_instance,native_session_ref,native_turn_id)
+         );
+         PRAGMA user_version=17;",
+    )
+    .map_err(|e| format!("schema v17: {e}"))?;
+    tx.commit().map_err(|e| e.to_string())
+}
+
+/// Keep the schema dispatcher bounded as new migrations are added.
+pub(super) fn migrate_recent(conn: &Connection, version: i32) -> Result<(), String> {
+    if version < 16 {
+        migrate_v16(conn)?;
+    }
+    if version < 17 {
+        migrate_v17(conn)?;
+    }
+    Ok(())
+}

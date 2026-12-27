@@ -1,0 +1,153 @@
+import { useEffect, useRef, useState } from "react";
+import { useT } from "../../lib/i18n";
+import { orchestrationRequest, type AutomationTrigger } from "../../lib/orchestration/ipc";
+import { useOrchestrationStore } from "../../stores/orchestrationStore";
+import { Button } from "../ui/Button";
+import { Modal } from "../ui/Modal";
+import { nanoUsd } from "./FleetRunTools";
+import { completeBudgetPeriod, matchingRenewal, readableBudget, type Budget } from "./budgetPeriod";
+
+function usd(nano: string) {
+  const digits = nano.padStart(10, "0");
+  return (digits.slice(0, -9) + "." + digits.slice(-9)).replace(/\.?0+$/, "");
+}
+
+function IndependentBudget({ trigger, generation }: { trigger: AutomationTrigger; generation: string }) {
+  const t = useT();
+  const scopeKey = trigger.budgetScopeKey;
+  const editable = scopeKey === `trigger:${trigger.id}`;
+  const [budget, setBudget] = useState<Budget>();
+  const [limit, setLimit] = useState("");
+  const [date, setDate] = useState("");
+  const [consent, setConsent] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+  const active = useRef(false);
+  useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
+  const current = () => active.current && useOrchestrationStore.getState().generation === generation && useOrchestrationStore.getState().connected;
+  const limitNano = nanoUsd(limit);
+  const resetAtMs = date ? Date.parse(date) : NaN;
+  const validDate = Number.isSafeInteger(resetAtMs) && resetAtMs > Date.now() && resetAtMs <= 8_640_000_000_000_000;
+  const old = budget?.resetAtMs;
+  const expired = typeof old === "number" && old <= Date.now();
+  const fixed = typeof old === "number" && !expired;
+  const canRenew = !!scopeKey && !!budget && completeBudgetPeriod(budget, scopeKey) && budget.actorRecoveryRequired === false &&
+    !budget.previousPeriodUnresolved && budget.reservedNano === "0" && budget.unknownNano === "0" && validDate && typeof old === "number" && resetAtMs > old && !!limitNano;
+  async function request<T>(command: string, params: Record<string, unknown>, apply: (value: T) => void) {
+    if (busy || !current()) return;
+    setBusy(true); setError(""); setMessage(""); setConsent(false);
+    try {
+      const response = await orchestrationRequest<T>(command, params);
+      if (!current()) return;
+      if (!response.ok || !response.result) throw new Error(response.error?.messageKey ?? t("orchestration.readFailure"));
+      apply(response.result);
+    } catch (e) { if (current()) setError(e instanceof Error ? e.message : t("orchestration.readFailure")); }
+    finally { if (current()) setBusy(false); }
+  }
+  const read = () => {
+    setBudget(undefined);
+    if (!scopeKey) return;
+    void request<Budget>("budget.status", { scopeKey }, (value) => {
+      if (value.scopeKey !== scopeKey || !readableBudget(value, scopeKey)) throw new Error(t("orchestration.readFailure"));
+      setBudget(value);
+    });
+  };
+  const save = (renew: boolean) => {
+    if (!scopeKey || !editable || !limitNano || (renew && (!canRenew || !consent))) return;
+    setBudget(undefined);
+    const params = { scopeKey, limitNano, ...(renew ? { renewExpectedResetAtMs: old, resetAtMs } : !fixed && validDate ? { resetAtMs } : {}) };
+    void request<Budget>("budget.set", params, (value) => {
+      if (renew) {
+        if (typeof old !== "number" || !matchingRenewal(value, scopeKey, old, resetAtMs, limitNano)) throw new Error(t("orchestration.readFailure"));
+        setBudget(value); setDate(""); setMessage(t("orchestration.budgetRenewed"));
+      } else {
+        if (value.scopeKey !== scopeKey || value.limitNano !== limitNano) throw new Error(t("orchestration.readFailure"));
+        setMessage(t("orchestration.receipt", { id: scopeKey }));
+      }
+    });
+  };
+  return <section className="space-y-2 border-t border-[var(--taomni-card-border)] pt-3" data-testid="fleet-automation-budget">
+    <p>{t("orchestration.budgetTarget")} · {scopeKey ?? t("orchestration.automationInvalidBudget")}</p>
+    <Button data-testid="fleet-automation-budget-read" disabled={busy || !scopeKey} onClick={read}>{t("orchestration.checkLimit")}</Button>
+    {budget && <>
+      <p>{t("orchestration.balance", { limit: usd(budget.limitNano), spent: usd(budget.settledNano), reserved: usd(budget.reservedNano), unknown: usd(budget.unknownNano) })}</p>
+      {typeof old === "number" && <p>{t("orchestration.budgetResetAt", { time: new Date(old).toLocaleString() })}</p>}
+      {scopeKey && completeBudgetPeriod(budget, scopeKey) && <>
+        <p>{t("orchestration.budgetHistoricalSettled", { amount: usd(budget.historicalSettledNano!) })}</p>
+        <p>{t("orchestration.budgetLateCarry", { amount: usd(budget.lateSettledCarryNano!) })}</p>
+      </>}
+    </>}
+    {editable ? <fieldset className="space-y-2" disabled={busy}>
+      <label className="block">{t("orchestration.limitUsd")}<input data-testid="fleet-automation-limit" className="taomni-input w-full" inputMode="decimal" value={limit} onChange={(e) => { setLimit(e.target.value); setConsent(false); }} /></label>
+      <label className="block">{t("orchestration.budgetPeriodEnd")}<input className="taomni-input w-full" type="datetime-local" disabled={fixed} value={date} onChange={(e) => { setDate(e.target.value); setConsent(false); }} /></label>
+      {fixed && <p>{t("orchestration.budgetBoundaryFixed")}</p>}
+      {expired ? <>
+        <p>{t(canRenew ? "orchestration.budgetConsentRequired" : "orchestration.budgetPreviousPeriodUnresolved")}</p>
+        <label className="flex min-h-6 items-start gap-2"><input type="checkbox" className="taomni-checkbox" checked={consent} disabled={!canRenew} onChange={(e) => setConsent(e.target.checked)} />{t("orchestration.budgetPeriodConsent")}</label>
+        <Button disabled={!canRenew || !consent} onClick={() => save(true)}>{t("orchestration.budgetRenew")}</Button>
+      </> : <Button data-testid="fleet-automation-budget-save" disabled={!limitNano || (!!date && !validDate)} onClick={() => save(false)}>{t("orchestration.saveLimit")}</Button>}
+    </fieldset> : <p>{t("orchestration.automationRunBudget")}</p>}
+    {message && <p role="status">{message}</p>}{error && <p role="alert">{error}</p>}
+  </section>;
+}
+
+export function FleetAutomationModal({ onClose }: { onClose: () => void }) {
+  const t = useT();
+  const { generation, connected, windowLabel } = useOrchestrationStore();
+  const [rows, setRows] = useState<AutomationTrigger[]>([]);
+  const [selectedId, setSelectedId] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const serial = useRef(0);
+  const eligible = connected && windowLabel === "main";
+  const current = (request: number) => request === serial.current && useOrchestrationStore.getState().generation === generation && useOrchestrationStore.getState().connected;
+  const refresh = async () => {
+    const request = ++serial.current;
+    setBusy(true); setError(""); setRows([]);
+    const response = await orchestrationRequest<{ triggers: AutomationTrigger[] }>("trigger.list");
+    if (!current(request)) return;
+    const items = response.result?.triggers;
+    if (!response.ok || !Array.isArray(items) || items.some((row) => !row.id || typeof row.enabled !== "boolean" || !row.projectId)) {
+      setError(response.error?.messageKey ?? t("orchestration.readFailure")); setBusy(false); return;
+    }
+    setRows(items); setSelectedId((id) => items.some((row) => row.id === id) ? id : items[0]?.id ?? ""); setBusy(false);
+  };
+  useEffect(() => {
+    if (eligible) void refresh();
+    else { setRows([]); setSelectedId(""); }
+    return () => { serial.current++; };
+  }, [eligible, generation]);
+  const selected = rows.find((row) => row.id === selectedId);
+  const toggle = async () => {
+    if (!eligible || !selected || busy) return;
+    const request = ++serial.current;
+    const enabled = !selected.enabled;
+    setBusy(true); setError("");
+    const res = await orchestrationRequest<{ triggerId: string; enabled: boolean }>("trigger.register", { id: selected.id, enabled });
+    if (!current(request)) return;
+    if (!res.ok || res.result?.triggerId !== selected.id || res.result.enabled !== enabled) {
+      setRows([]); setError(res.error?.messageKey ?? t("orchestration.readFailure")); setBusy(false); return;
+    }
+    void refresh();
+  };
+  return <Modal title={t("orchestration.automationTitle")} testId="fleet-automation-modal" initialFocus='[data-testid="fleet-automation-close"]' onCancel={onClose} closeLabel={t("orchestration.settingsClose")}
+    footer={<Button data-testid="fleet-automation-close" onClick={onClose}>{t("orchestration.settingsClose")}</Button>}>
+    <div className="space-y-3 text-xs break-words text-[var(--taomni-text)]">
+      <Button disabled={!eligible || busy} onClick={() => void refresh()}>{t("orchestration.refresh")}</Button>
+      {!busy && !error && rows.length === 0 && <p>{t("orchestration.automationEmpty")}</p>}
+      {!!rows.length && <label className="block">{t("orchestration.automationSelect")}<select className="taomni-input w-full" data-testid="fleet-automation-select" value={selectedId} disabled={busy} onChange={(e) => setSelectedId(e.target.value)}>
+        {rows.map((row) => <option key={row.id} value={row.id}>{row.objective || row.id} · {row.id}</option>)}
+      </select></label>}
+      {selected && <>
+        <p>{selected.projectId} · {selected.kind} · {selected.schedule} · {selected.timezone}</p>
+        <p>{t(selected.enabled ? "orchestration.automationEnabled" : "orchestration.automationPaused")}</p>
+        {selected.blockedReason && <p>{selected.blockedReason}</p>}
+        {selected.credentialRequirementPending && <p>{t("orchestration.automationCredentialPending")}</p>}
+        <Button data-testid="fleet-automation-toggle" disabled={busy || !eligible} onClick={() => void toggle()}>{t(selected.enabled ? "orchestration.cronPause" : "orchestration.automationResume")}</Button>
+        {eligible && <IndependentBudget key={JSON.stringify([generation, selected.id, selected.budgetScopeKey])} generation={generation} trigger={selected} />}
+      </>}
+      {error && <p role="alert">{error}</p>}
+    </div>
+  </Modal>;
+}

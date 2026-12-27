@@ -533,6 +533,20 @@ fn r42_verified_fenced_exit_and_cost_reconciliation_are_independent() {
     let epoch = claim.epoch;
     let dispatch = claim.dispatch_id;
     s.mark_dispatch_active(&dispatch, 104).unwrap();
+    s.conn.execute(
+        "INSERT INTO sessions(id,dispatch_id,provider,version,profile_ref,native_session_ref,workspace_identity,updated_at)
+         VALUES('fenced-cost-session',?1,'claude-code','fixture','local-fixture','fixture-session','worktree',104)",
+        [&dispatch],
+    ).unwrap();
+    s.record_reservation_request_link(
+        &dispatch,
+        "turn-1",
+        Some("turn-1"),
+        Some("native-turn-1"),
+        Some("req-1"),
+        104,
+    )
+    .unwrap();
     let unverified = ProcessExitProof {
         pid: Some(123),
         exit_code: None,
@@ -592,36 +606,81 @@ fn r42_verified_fenced_exit_and_cost_reconciliation_are_independent() {
     drop(s);
     let mut s = OrchestrationStore::open(&file, "r42-exit").unwrap();
     assert!(s.has_fenced_exit_proof(&dispatch).unwrap());
-    // Canonical reported usage, not the process proof, resolves the charge.
-    s.upsert_canonical_usage(
-        &CanonicalUsageInput {
-            record_key: "r42-usage".into(),
-            source_kind: "claude_jsonl".into(),
-            provider_instance: "claude-code".into(),
-            account_scope: "local-fixture".into(),
-            model: "claude-sonnet-4".into(),
-            session_id: "fixture-session".into(),
-            turn_id: Some("turn-1".into()),
-            request_id: Some("req-1".into()),
-            dispatch_id: Some(dispatch.clone()),
-            category: "primary".into(),
-            non_cached_input: 10,
-            cache_read: 0,
-            cache_write_5m: 0,
-            cache_write_1h: 0,
-            output: 5,
-            reasoning: 0,
-            usage_quality: "confirmed".into(),
-            reported_cost_nano: Some(17),
-            observed_at_ms: 104,
-            correction_reason: None,
-        },
-        205,
-    )
-    .unwrap();
+    // Realtime/partial rows may establish an observed floor, not the final
+    // charge for the complete fenced turn. Even an exact priced request does
+    // not prove that no further billable requests existed.
+    let mut item = CanonicalUsageInput {
+        record_key: "r42-usage".into(),
+        source_kind: "realtime_provisional".into(),
+        provider_instance: "claude-code".into(),
+        account_scope: "local-fixture".into(),
+        model: "claude-sonnet-4".into(),
+        session_id: "fixture-session".into(),
+        turn_id: Some("turn-1".into()),
+        request_id: Some("req-1".into()),
+        dispatch_id: Some(dispatch.clone()),
+        category: "primary".into(),
+        non_cached_input: 10,
+        cache_read: 0,
+        cache_write_5m: 0,
+        cache_write_1h: 0,
+        output: 5,
+        reasoning: 0,
+        usage_quality: "provisional".into(),
+        reported_cost_nano: None,
+        observed_at_ms: 104,
+        correction_reason: None,
+    };
+    s.upsert_canonical_usage(&item, 205).unwrap();
+    assert_eq!(s.query_budget_status(scope).unwrap().unknown_nano, "20");
+    assert_eq!(s.query_budget_status(scope).unwrap().settled_nano, "0");
+    item.source_kind = "claude_jsonl".into();
+    item.usage_quality = "confirmed".into();
+    s.upsert_canonical_usage(&item, 206).unwrap();
+    assert_eq!(s.query_budget_status(scope).unwrap().unknown_nano, "20");
+    item.reported_cost_nano = Some(17);
+    s.upsert_canonical_usage(&item, 207).unwrap();
+    assert_eq!(s.query_budget_status(scope).unwrap().unknown_nano, "20");
+    assert!(
+        s.renew_budget_policy(&owner, scope, 200, 400, 100, 207)
+            .is_err()
+    );
+
+    // Simulate v16's previously released partial charge. Its old price
+    // window and ledger row are retained; reopening v17 restores the hold
+    // rather than manufacturing a final receipt from historical evidence.
+    s.conn.execute("UPDATE budget_reservations SET state='settled', settled_nano='17' WHERE dispatch_id=?1", [&dispatch]).unwrap();
+    s.conn
+        .execute_batch("DROP TABLE fenced_turn_final_costs; PRAGMA user_version=16;")
+        .unwrap();
+    drop(s);
+    let mut s = OrchestrationStore::open(&file, "r42-exit").unwrap();
+    assert_eq!(s.query_budget_status(scope).unwrap().unknown_nano, "20");
+    assert!(
+        s.renew_budget_policy(&owner, scope, 200, 400, 100, 208)
+            .is_err()
+    );
+
+    // A trusted complete turn receipt (not a process or request-level
+    // observation) is the only new evidence that releases this hold.
+    let mut receipt = super::budget_reconcile::VerifiedFencedTurnCost {
+        dispatch: &dispatch,
+        reservation_turn: "turn-1",
+        provider: "claude-code",
+        native_session: "fixture-session",
+        native_turn: "wrong-native-turn",
+        receipt_id: "fixture-final-invoice-item",
+        revision: 1,
+        amount_nano: 17,
+    };
+    assert!(s.record_verified_fenced_turn_cost(&receipt, 209).is_err());
+    assert_eq!(s.query_budget_status(scope).unwrap().unknown_nano, "20");
+    receipt.native_turn = "native-turn-1";
+    s.record_verified_fenced_turn_cost(&receipt, 210).unwrap();
+    s.record_verified_fenced_turn_cost(&receipt, 211).unwrap();
     assert_eq!(s.query_budget_status(scope).unwrap().settled_nano, "17");
     let latest = s
-        .renew_budget_policy(&owner, scope, 200, 400, 100, 206)
+        .renew_budget_policy(&owner, scope, 200, 400, 100, 212)
         .unwrap();
     assert_eq!(latest.historical_settled_nano, "17");
     assert_eq!(
@@ -634,4 +693,42 @@ fn r42_verified_fenced_exit_and_cost_reconciliation_are_independent() {
             .unwrap(),
         "fenced"
     );
+
+    receipt.revision = 2;
+    receipt.amount_nano = 22;
+    s.record_verified_fenced_turn_cost(&receipt, 213).unwrap();
+    let corrected = s.query_budget_status(scope).unwrap();
+    assert_eq!(corrected.historical_settled_nano, "22");
+    assert_eq!(corrected.late_settled_carry_nano, "5");
+    drop(s);
+    let mut s = OrchestrationStore::open(&file, "r42-exit").unwrap();
+    assert_eq!(
+        s.query_budget_status(scope)
+            .unwrap()
+            .late_settled_carry_nano,
+        "5"
+    );
+    receipt.revision = 1;
+    receipt.amount_nano = 17;
+    assert!(s.record_verified_fenced_turn_cost(&receipt, 214).is_err());
+    // A later, larger attributed partial charge contradicts the saved total.
+    // Restore the prior-cycle hold until a new final receipt resolves it.
+    item.reported_cost_nano = Some(25);
+    item.correction_reason = Some("provider-reconciliation".into());
+    s.upsert_canonical_usage(&item, 215).unwrap();
+    let unresolved = s.query_budget_status(scope).unwrap();
+    assert_eq!(unresolved.unknown_nano, "25");
+    assert!(unresolved.previous_period_unresolved);
+    assert!(
+        s.renew_budget_policy(&owner, scope, 400, 600, 100, 401)
+            .is_err()
+    );
+    receipt.revision = 3;
+    receipt.amount_nano = 30;
+    s.record_verified_fenced_turn_cost(&receipt, 402).unwrap();
+    let resolved = s.query_budget_status(scope).unwrap();
+    assert_eq!(resolved.unknown_nano, "0");
+    assert_eq!(resolved.historical_settled_nano, "30");
+    assert_eq!(resolved.late_settled_carry_nano, "13");
+    assert!(!resolved.previous_period_unresolved);
 }

@@ -13,6 +13,7 @@ pub(super) fn is_read_only_command(cmd: &str) -> bool {
             | "platform.probe"
             | "usage.summary"
             | "budget.status"
+            | "trigger.list"
             | "domain.probe"
             | "remote.settings_get"
             | "ssh.env_list"

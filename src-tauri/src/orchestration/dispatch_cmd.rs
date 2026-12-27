@@ -267,6 +267,23 @@ pub(super) fn dispatch_command(
             let seq = store.watermark_seq().unwrap_or(0);
             (seq, json!({ "runs": runs }), None, "runs".to_string())
         }
+        "trigger.list" => {
+            if principal.role != PrincipalRole::Human || !principal.channel.starts_with("desktop:")
+            {
+                return Err(OrchestrationError::new(
+                    ErrorCode::Unauthorized,
+                    false,
+                    "orch.error.roleDenied",
+                ));
+            }
+            let triggers = store.list_owned_automation_triggers(&principal.subject)?;
+            (
+                store.watermark_seq().unwrap_or(0),
+                json!({"triggers":triggers}),
+                None,
+                "automation-triggers".into(),
+            )
+        }
         "run.archive" => {
             let run_id = req_str(&req.params, "runId")?;
             let seq = store.archive_run(&run_id, now)?;

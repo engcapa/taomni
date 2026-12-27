@@ -318,10 +318,8 @@ impl OrchestrationStore {
             .conn
             .prepare(
                 "SELECT DISTINCT d.id FROM dispatches d
-                 JOIN usage_records u ON u.dispatch_id = d.id
-                 WHERE d.state = 'settled' OR (d.state='fenced' AND EXISTS(
-                     SELECT 1 FROM fenced_dispatch_exits x WHERE x.dispatch_id=d.id
-                 ))",
+                 WHERE (d.state = 'settled' AND EXISTS(SELECT 1 FROM usage_records u WHERE u.dispatch_id=d.id))
+                    OR (d.state='fenced' AND EXISTS(SELECT 1 FROM budget_reservations b WHERE b.dispatch_id=d.id))",
             )
             .and_then(|mut s| {
                 s.query_map([], |r| r.get::<_, String>(0))?

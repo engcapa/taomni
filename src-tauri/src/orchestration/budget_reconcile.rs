@@ -2,7 +2,7 @@
 //! reconciliation against the canonical usage ledger (split from `budget_store.rs`, R4-09).
 
 use super::budget_store::{invalid_ledger, parse_nano};
-use super::contract::OrchestrationError;
+use super::contract::{ErrorCode, OrchestrationError};
 use super::scheduler::store_err;
 use super::store::OrchestrationStore;
 use rusqlite::{OptionalExtension, params};
@@ -12,6 +12,10 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 #[derive(Default)]
 struct TurnCosts {
     known: HashMap<String, u128>,
+    // An attributed, provider-reported partial charge cannot exceed a
+    // verified final turn total. Estimates are not invoice contradictions.
+    reported: HashMap<String, u128>,
+    invalid_reported: HashSet<String>,
     uncertain: HashSet<String>,
     // Unattributed but priced usage must never be divided among unrelated turns.
     untagged: Option<u128>,
@@ -31,7 +35,15 @@ fn record_link(map: &mut HashMap<String, Option<String>>, key: String, turn: &st
 }
 
 impl TurnCosts {
-    fn resolved(mut self, turns: &BTreeSet<String>) -> Self {
+    fn resolved(mut self, turns: &BTreeSet<String>, fenced: bool) -> Self {
+        if fenced {
+            // No inference that the single remaining reservation absorbed
+            // unlinked usage: a fenced actor may have generated other requests.
+            if self.untagged_unknown || self.untagged.is_some() {
+                self.uncertain.extend(turns.iter().cloned());
+            }
+            return self;
+        }
         let missing: Vec<_> = turns
             .iter()
             .filter(|t| !self.known.contains_key(*t) && !self.uncertain.contains(*t))
@@ -77,7 +89,133 @@ impl TurnCosts {
     }
 }
 
+/// Only a trusted provider reconciliation path may construct this fact.
+/// It states the full turn total, not one request's reported cost. There is
+/// deliberately no wire command or synthetic fallback to manufacture it.
+pub(super) struct VerifiedFencedTurnCost<'a> {
+    pub dispatch: &'a str,
+    pub reservation_turn: &'a str,
+    pub provider: &'a str,
+    pub native_session: &'a str,
+    pub native_turn: &'a str,
+    pub receipt_id: &'a str,
+    pub revision: i64,
+    pub amount_nano: u128,
+}
+
+fn final_receipt_conflict() -> OrchestrationError {
+    OrchestrationError::new(
+        ErrorCode::Conflict,
+        false,
+        "orch.error.usageAttributionMismatch",
+    )
+}
+
 impl OrchestrationStore {
+    /// Internal receipt boundary for a provider's verified final turn total.
+    /// Exit and cost evidence are independent and may arrive in either order.
+    /// Same-ID corrections are monotonic and remain durable across restart.
+    pub(super) fn record_verified_fenced_turn_cost(
+        &mut self,
+        proof: &VerifiedFencedTurnCost<'_>,
+        now: i64,
+    ) -> Result<(), OrchestrationError> {
+        if self.conn.is_autocommit() {
+            return self.atomic(|s| s.record_verified_fenced_turn_cost(proof, now));
+        }
+        if proof.revision <= 0
+            || now < 0
+            || [
+                proof.dispatch,
+                proof.reservation_turn,
+                proof.provider,
+                proof.native_session,
+                proof.native_turn,
+                proof.receipt_id,
+            ]
+            .iter()
+            .any(|value| value.trim().is_empty() || value.len() > 1024)
+        {
+            return Err(final_receipt_conflict());
+        }
+        let bound: bool = self.conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM dispatches d JOIN sessions s ON s.dispatch_id=d.id
+             WHERE d.id=?1 AND d.state='fenced'
+               AND s.provider=?3 AND s.native_session_ref=?4
+               AND EXISTS(SELECT 1 FROM budget_reservations r
+                          WHERE r.dispatch_id=d.id AND r.turn_id=?2)
+               AND (EXISTS(SELECT 1 FROM reservation_request_links l
+                           WHERE l.dispatch_id=d.id AND l.reservation_turn_id=?2 AND l.native_turn_id=?5)
+                    OR EXISTS(SELECT 1 FROM reservation_turn_links l
+                              WHERE l.dispatch_id=d.id AND l.reservation_turn_id=?2 AND l.native_turn_id=?5))
+               AND NOT EXISTS(SELECT 1 FROM reservation_request_links l
+                              WHERE l.dispatch_id=d.id AND l.reservation_turn_id!=?2 AND l.native_turn_id=?5)
+               AND NOT EXISTS(SELECT 1 FROM reservation_turn_links l
+                              WHERE l.dispatch_id=d.id AND l.reservation_turn_id!=?2 AND l.native_turn_id=?5))",
+            params![proof.dispatch,proof.reservation_turn,proof.provider,proof.native_session,proof.native_turn],
+            |r|r.get(0),
+        ).map_err(|e| store_err("verify final turn cost binding",e))?;
+        if !bound {
+            return Err(final_receipt_conflict());
+        }
+        let previous: Option<(String,String,String,String,i64,String)> = self.conn.query_row(
+            "SELECT provider_instance,native_session_ref,native_turn_id,receipt_id,revision,amount_nano
+             FROM fenced_turn_final_costs WHERE dispatch_id=?1 AND reservation_turn_id=?2",
+            params![proof.dispatch,proof.reservation_turn],
+            |r| Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?,r.get(4)?,r.get(5)?)),
+        ).optional().map_err(|e|store_err("read final turn cost",e))?;
+        if let Some((provider, session, turn, receipt, revision, amount)) = previous {
+            if provider != proof.provider
+                || session != proof.native_session
+                || turn != proof.native_turn
+                || receipt != proof.receipt_id
+                || revision > proof.revision
+                || (revision == proof.revision && parse_nano(&amount)? != proof.amount_nano)
+            {
+                return Err(final_receipt_conflict());
+            }
+            if revision == proof.revision {
+                return self.reconcile_dispatch_budgets_from_ledger(proof.dispatch, now);
+            }
+        }
+        self.conn.execute(
+            "INSERT INTO fenced_turn_final_costs(dispatch_id,reservation_turn_id,provider_instance,native_session_ref,
+             native_turn_id,receipt_id,revision,amount_nano,confirmed_at_ms)
+             VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)
+             ON CONFLICT(dispatch_id,reservation_turn_id) DO UPDATE SET revision=excluded.revision,
+              amount_nano=excluded.amount_nano,confirmed_at_ms=excluded.confirmed_at_ms",
+            params![proof.dispatch,proof.reservation_turn,proof.provider,proof.native_session,proof.native_turn,
+                proof.receipt_id,proof.revision,proof.amount_nano.to_string(),now],
+        ).map_err(|e|store_err("persist final turn cost",e))?;
+        self.reconcile_dispatch_budgets_from_ledger(proof.dispatch, now)
+    }
+
+    fn fenced_final_cost(
+        &self,
+        dispatch: &str,
+        turn: &str,
+        costs: &TurnCosts,
+    ) -> Result<Option<u128>, OrchestrationError> {
+        if costs.untagged_unknown
+            || costs.untagged.is_some()
+            || costs.invalid_reported.contains(turn)
+            || !self.has_fenced_exit_proof(dispatch)?
+        {
+            return Ok(None);
+        }
+        let raw: Option<String> = self.conn.query_row(
+            "SELECT f.amount_nano FROM fenced_turn_final_costs f WHERE f.dispatch_id=?1 AND f.reservation_turn_id=?2
+            AND EXISTS(SELECT 1 FROM sessions s WHERE s.dispatch_id=f.dispatch_id AND s.provider=f.provider_instance AND s.native_session_ref=f.native_session_ref)
+            AND (EXISTS(SELECT 1 FROM reservation_request_links l WHERE l.dispatch_id=f.dispatch_id AND l.reservation_turn_id=f.reservation_turn_id AND l.native_turn_id=f.native_turn_id)
+              OR EXISTS(SELECT 1 FROM reservation_turn_links l WHERE l.dispatch_id=f.dispatch_id AND l.reservation_turn_id=f.reservation_turn_id AND l.native_turn_id=f.native_turn_id))
+            AND NOT EXISTS(SELECT 1 FROM reservation_request_links l WHERE l.dispatch_id=f.dispatch_id AND l.reservation_turn_id!=f.reservation_turn_id AND l.native_turn_id=f.native_turn_id)
+            AND NOT EXISTS(SELECT 1 FROM reservation_turn_links l WHERE l.dispatch_id=f.dispatch_id AND l.reservation_turn_id!=f.reservation_turn_id AND l.native_turn_id=f.native_turn_id)",
+            params![dispatch,turn], |r|r.get(0)
+        ).optional().map_err(|e|store_err("read verified final cost",e))?;
+        let total = raw.as_deref().map(parse_nano).transpose()?;
+        Ok(total.filter(|n| *n >= costs.reported.get(turn).copied().unwrap_or(0)))
+    }
+
     /// Persist a durable mapping between a budget reservation turn key (`turn-1` / `resume-N`)
     /// and provider-native `turn_id` / `request_id` so settlement matches exact turns (R4-09).
     pub fn record_reservation_turn_link(
@@ -138,6 +276,7 @@ impl OrchestrationStore {
     fn compute_dispatch_turn_costs(
         &self,
         dispatch_id: &str,
+        fenced: bool,
     ) -> Result<TurnCosts, OrchestrationError> {
         let mut stmt = self
             .conn
@@ -175,7 +314,7 @@ impl OrchestrationStore {
         let mut costs = TurnCosts::default();
         let mut stmt = self.conn.prepare(
             "SELECT turn_id,request_id,reported_cost_nano,estimated_cost_nano,price_quality,usage_quality,pricing_version,observed_at_ms,model,pricing_window_id,
-                    input_tokens,cache_read_tokens,cache_write_5m_tokens,cache_write_1h_tokens,output_tokens,reasoning_tokens
+                    input_tokens,cache_read_tokens,cache_write_5m_tokens,cache_write_1h_tokens,output_tokens,reasoning_tokens,source_kind
              FROM usage_records WHERE dispatch_id=?1"
         ).map_err(|e|store_err("read budget usage",e))?;
         let rows = stmt
@@ -199,6 +338,7 @@ impl OrchestrationStore {
                         r.get(14)?,
                         r.get(15)?,
                     ],
+                    r.get::<_, String>(16)?,
                 ))
             })
             .map_err(|e| store_err("query budget usage", e))?;
@@ -215,7 +355,17 @@ impl OrchestrationStore {
                 model,
                 pricing_window_id,
                 counts,
+                source,
             ) = row.map_err(|e| store_err("decode budget usage", e))?;
+            let reported_partial = if quality == "confirmed" && source != "realtime_provisional" {
+                reported.as_deref().and_then(|n| parse_nano(n).ok())
+            } else {
+                None
+            };
+            let invalid_reported = quality == "confirmed"
+                && source != "realtime_provisional"
+                && reported.is_some()
+                && reported_partial.is_none();
             let cost = if !matches!(quality.as_str(), "confirmed" | "provisional") {
                 None
             } else if let Some(raw) = reported {
@@ -272,10 +422,17 @@ impl OrchestrationStore {
             }
             match (candidates.into_iter().next(), cost) {
                 (Some(t), Some(n)) => {
+                    if let Some(reported) = reported_partial {
+                        let floor = costs.reported.entry(t.clone()).or_default();
+                        *floor = floor.checked_add(reported).ok_or_else(invalid_ledger)?;
+                    }
                     let prev = costs.known.entry(t).or_default();
                     *prev = prev.checked_add(n).ok_or_else(invalid_ledger)?;
                 }
                 (Some(t), None) => {
+                    if invalid_reported {
+                        costs.invalid_reported.insert(t.clone());
+                    }
                     costs.uncertain.insert(t);
                 }
                 (None, Some(n)) => {
@@ -292,7 +449,7 @@ impl OrchestrationStore {
                 }
             }
         }
-        Ok(costs.resolved(&turns))
+        Ok(costs.resolved(&turns, fenced))
     }
 
     /// Release only the unused *new* reservation after a failed resume CAS.
@@ -353,26 +510,34 @@ impl OrchestrationStore {
         if rows.is_empty() {
             return Ok(());
         }
-        let costs = self.compute_dispatch_turn_costs(dispatch_id)?;
-        let submitted: Option<String> = self
+        let dispatch: Option<(String, String)> = self
             .conn
             .query_row(
-                "SELECT submission FROM dispatches WHERE id=?1",
+                "SELECT submission,state FROM dispatches WHERE id=?1",
                 [dispatch_id],
-                |r| r.get(0),
+                |r| Ok((r.get(0)?, r.get(1)?)),
             )
             .optional()
             .map_err(|e| store_err("lookup budget submission", e))?;
+        let fenced = dispatch.as_ref().is_some_and(|d| d.1 == "fenced");
+        let submitted = dispatch.as_ref().map(|d| d.0.as_str());
+        let costs = self.compute_dispatch_turn_costs(dispatch_id, fenced)?;
         // Missing usage is unknown after submission, not the reservation or zero.
         // A proven unsubmitted attempt can release its unused reservation.
         for (scope, turn, state) in rows {
+            let known = if fenced {
+                self.fenced_final_cost(dispatch_id, &turn, &costs)?
+            } else {
+                costs.cost(&turn)
+            };
             let (actual, next) = match outcome {
                 "unknown" => (costs.floor(&turn), "unknown"),
-                "settled" | "cancelled" => match costs.cost(&turn) {
+                "settled" | "cancelled" => match known {
                     Some(n) => (n, "settled"),
                     None if outcome == "cancelled"
+                        && !fenced
                         && state == "reserved"
-                        && submitted.as_deref().is_none_or(|s| s == "prepared")
+                        && submitted.is_none_or(|s| s == "prepared")
                         && !costs.uncertain.contains(&turn)
                         && costs.untagged.is_none() =>
                     {
@@ -403,9 +568,7 @@ impl OrchestrationStore {
             )
             .optional()
             .map_err(|e| store_err("lookup dispatch for budget reconcile", e))?;
-        if state.as_deref() != Some("settled")
-            && !(state.as_deref() == Some("fenced") && self.has_fenced_exit_proof(dispatch_id)?)
-        {
+        if !matches!(state.as_deref(), Some("settled" | "fenced")) {
             return Ok(());
         }
         let mut stmt = self
@@ -426,12 +589,21 @@ impl OrchestrationStore {
         if rows.is_empty() {
             return Ok(());
         }
-        let costs = self.compute_dispatch_turn_costs(dispatch_id)?;
+        let fenced = state.as_deref() == Some("fenced");
+        let costs = self.compute_dispatch_turn_costs(dispatch_id, fenced)?;
         for (scope, turn, state, reserved, previous) in rows {
-            let (next, actual, floor) = if let Some(n) = costs.cost(&turn) {
+            let known = if fenced {
+                self.fenced_final_cost(dispatch_id, &turn, &costs)?
+            } else {
+                costs.cost(&turn)
+            };
+            let (next, actual, floor) = if let Some(n) = known {
                 ("settled", Some(n.to_string()), reserved)
             } else {
-                if state == "released" && !costs.uncertain.contains(&turn) {
+                if state == "released"
+                    && !costs.uncertain.contains(&turn)
+                    && (!fenced || !costs.known.contains_key(&turn))
+                {
                     continue;
                 }
                 let previous = previous

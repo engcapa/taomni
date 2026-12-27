@@ -4,6 +4,8 @@ const scopeKey = "run:run-billing-1";
 const expiredAt = Date.UTC(2020, 0, 1);
 
 const triggerScopeKey = "trigger:cron-run-billing-1";
+const archivedScopeKey = "trigger:cron-archived-history";
+let archivedEnabled = true;
 
 function seedBudget(target = scopeKey) {
   return {
@@ -16,6 +18,7 @@ function seedBudget(target = scopeKey) {
     historicalSettledNano: "1500000000",
     lateSettledCarryNano: "500000000",
     previousPeriodUnresolved: false,
+    actorRecoveryRequired: false,
     blocked: true,
     blockReason: "orch.error.budgetResetRequired" as string | undefined,
     closedPeriods: [{ previousResetAtMs: Date.UTC(2019, 0, 1), nextResetAtMs: expiredAt,
@@ -23,14 +26,31 @@ function seedBudget(target = scopeKey) {
   };
 }
 
-let budgets = new Map([ [scopeKey, seedBudget()], [triggerScopeKey, seedBudget(triggerScopeKey)] ]);
+function seedBudgets() {
+  return new Map([[scopeKey, seedBudget()], [triggerScopeKey, seedBudget(triggerScopeKey)],
+    [archivedScopeKey, { ...seedBudget(archivedScopeKey), resetAtMs: Date.UTC(2099, 0, 1), blocked: false, blockReason: undefined }]]);
+}
+let budgets = seedBudgets();
 
 export function resetBudgetRenewalFixture() {
-  budgets = new Map([ [scopeKey, seedBudget()], [triggerScopeKey, seedBudget(triggerScopeKey)] ]);
+  budgets = seedBudgets(); archivedEnabled = true;
 }
 
 export function budgetRenewalFixtureActive() {
   return new URLSearchParams(window.location.search).get("fleetFixture") === "budget-renewal";
+}
+
+export function handleAutomationFixture(command: string, params: Record<string, unknown>, requestId: string) {
+  if (!budgetRenewalFixtureActive()) return undefined;
+  if (command === "trigger.list") return { ok: true, requestId, result: { triggers: [
+    { id: "cron-run-billing-1", kind: "cron", projectId: "billing-api", timezone: "UTC", schedule: "0 9 * * *", objective: "Current recurring work", enabled: true, budgetScopeKey: triggerScopeKey, blockedReason: null, credentialRequirementPending: false },
+    { id: "cron-archived-history", kind: "cron", projectId: "retired-project", timezone: "UTC", schedule: "0 8 * * *", objective: "Archived origin", enabled: archivedEnabled, budgetScopeKey: archivedScopeKey, blockedReason: null, credentialRequirementPending: false },
+  ] } };
+  if (command === "trigger.register" && params.id === "cron-archived-history" && typeof params.enabled === "boolean" && Object.keys(params).length === 2) {
+    archivedEnabled = params.enabled;
+    return { ok: true, requestId, result: { triggerId: params.id, enabled: archivedEnabled } };
+  }
+  return undefined;
 }
 
 export function handleBudgetRenewalFixture(command: string, params: Record<string, unknown>, requestId: string) {
@@ -45,6 +65,10 @@ export function handleBudgetRenewalFixture(command: string, params: Record<strin
   // Model only the explicit renewal wire, not ordinary policy writes or any
   // provider behavior. Preserve the fixture ledger on every rejected receipt.
   const { renewExpectedResetAtMs, resetAtMs, limitNano } = params;
+  if (params.scopeKey === archivedScopeKey && Object.keys(params).length === 2 && typeof limitNano === "string" && /^[1-9]\d{0,17}$/.test(limitNano) && budget.resetAtMs > Date.now()) {
+    budgets.set(archivedScopeKey, { ...budget, limitNano });
+    return { ok: true, requestId, result: { scopeKey: archivedScopeKey, limitNano } };
+  }
   if (Object.keys(params).length !== 4 || renewExpectedResetAtMs !== budget.resetAtMs || budget.resetAtMs > Date.now()
     || typeof resetAtMs !== "number" || !Number.isSafeInteger(resetAtMs) || resetAtMs <= Date.now()
     || typeof limitNano !== "string" || !/^[1-9]\d{0,17}$/.test(limitNano)

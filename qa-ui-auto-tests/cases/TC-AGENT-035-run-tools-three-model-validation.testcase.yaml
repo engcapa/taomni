@@ -5,7 +5,7 @@ modes: [browser]
 covers: [F-WS-6]
 fixtures: [reset_db]
 tags: [p0, agents, regression]
-timeout_sec: 150
+timeout_sec: 180
 steps:
 - open: ${cfg.app.base_url}/?fleetFixture=run-tools
 - vault_first_run: qa-agent-035
@@ -300,6 +300,42 @@ steps:
     contains: $2.5
 - click: '[data-testid="fleet-tools-close"]'
 - assert_no_runtime_errors: null
+- click: '[data-testid="fleet-automation-open"]'
+- wait_for: '[data-testid="fleet-automation-select"]'
+- select_option:
+    selector: '[data-testid="fleet-automation-select"]'
+    value: cron-archived-history
+- assert_text:
+    selector: '[data-testid="fleet-automation-modal"]'
+    contains: retired-project
+- click: '[data-testid="fleet-automation-toggle"]'
+- wait_for: '[data-testid="fleet-automation-toggle"]'
+- assert_text:
+    selector: '[data-testid="fleet-automation-toggle"]'
+    contains: Resume schedule
+- click: '[data-testid="fleet-automation-budget-read"]'
+- assert_text:
+    selector: '[data-testid="fleet-automation-budget"]'
+    contains: trigger:cron-archived-history
+- fill:
+    selector: '[data-testid="fleet-automation-limit"]'
+    value: '4'
+- click: '[data-testid="fleet-automation-budget-save"]'
+- assert_text:
+    selector: '[data-testid="fleet-automation-budget"] [role="status"]'
+    contains: trigger:cron-archived-history
+- click: '[data-testid="fleet-automation-budget-read"]'
+- assert_text:
+    selector: '[data-testid="fleet-automation-budget"]'
+    contains: $4
+- click: '[data-testid="fleet-automation-toggle"]'
+- wait_for: '[data-testid="fleet-automation-toggle"]'
+- assert_text:
+    selector: '[data-testid="fleet-automation-toggle"]'
+    contains: Disable schedule
+- click: '[data-testid="fleet-automation-close"]'
+- assert_not_visible: '[data-testid="fleet-automation-modal"]'
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -466,6 +502,20 @@ verification:
     - {step: 187, expectation: The earlier Run renewal is unaffected.}
     - {step: 189, expectation: No uncaught renderer errors.}
     results: [171, 174, 175, 179, 181, 182, 184, 187, 189]
+  - id: R12
+    requirement: The independent schedule manager can discover an archived-origin trigger, pause and resume it, and update its own aggregate budget in the isolated browser fixture without a Run or Task selection.
+    ui_standard: [UI-BTN-01, UI-DLG-04, UI-INP-01, UI-SEL-01, UI-PAT-06]
+    actions: [190, 192, 194, 197, 199, 200, 202, 204, 207]
+    checkpoints:
+    - {step: 193, expectation: The archived-origin project is visible without selecting a Run.}
+    - {step: 196, expectation: The exact scheduled trigger has been paused.}
+    - {step: 198, expectation: The budget identifies the archived-origin trigger scope.}
+    - {step: 201, expectation: A matching aggregate-budget receipt is visible.}
+    - {step: 203, expectation: Re-reading the exact independent policy preserves the new limit.}
+    - {step: 206, expectation: The exact scheduled trigger has been resumed.}
+    - {step: 208, expectation: Closing dismisses the standalone manager.}
+    - {step: 209, expectation: No uncaught renderer errors.}
+    results: [193, 196, 198, 201, 203, 206, 208, 209]
   visual:
   - check: Run Tools validation layout
     method: manual

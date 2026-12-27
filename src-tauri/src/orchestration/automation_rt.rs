@@ -32,6 +32,8 @@ pub struct TriggerRegistration {
     pub template_objective: String,
     pub lead_agent: String,
     pub base_ref: String,
+    #[serde(default)]
+    pub required_credential_key: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -138,13 +140,31 @@ pub fn canonicalize_dst_cron_slot_utc_sec(
     Ok(zoned.timestamp().as_second())
 }
 
+/// No adapter currently proves an explicit template credential. Fail closed,
+/// including malformed historical configuration; only absence/null is unrestricted.
+pub(super) fn explicit_credentials_proven(cfg: &Value) -> bool {
+    cfg.is_object() && cfg.get("requiredCredentialKey").is_none_or(Value::is_null)
+}
+
 impl OrchestrationStore {
     pub fn register_automation_trigger(
         &mut self,
         reg: &TriggerRegistration,
         now: i64,
     ) -> Result<(), OrchestrationError> {
+        if reg
+            .required_credential_key
+            .as_ref()
+            .is_some_and(|key| key.trim().is_empty() || key.len() > 256)
+        {
+            return Err(OrchestrationError::new(
+                ErrorCode::InvalidInput,
+                false,
+                "orch.error.invalidTrigger",
+            ));
+        }
         let cfg = json!({
+            "requiredCredentialKey": reg.required_credential_key,
             "templateObjective": reg.template_objective,
             "leadAgent": reg.lead_agent,
             "baseRef": reg.base_ref
@@ -158,7 +178,10 @@ impl OrchestrationStore {
                  ON CONFLICT(id) DO UPDATE SET
                    timezone = excluded.timezone,
                    schedule = excluded.schedule,
-                   config_json = excluded.config_json,
+                   config_json = CASE WHEN json_extract(excluded.config_json,'$.requiredCredentialKey') IS NULL
+                       AND json_type(automation_triggers.config_json,'$.requiredCredentialKey') NOT IN ('null')
+                       THEN json_set(excluded.config_json,'$.requiredCredentialKey',json_extract(automation_triggers.config_json,'$.requiredCredentialKey'))
+                       ELSE excluded.config_json END,
                    last_slot_sec = CASE WHEN blocked_slot_sec IS NULL THEN last_slot_sec
                        ELSE MAX(COALESCE(last_slot_sec,blocked_slot_sec),blocked_slot_sec) END,
                    blocked_slot_sec = NULL, blocked_reason = NULL,
@@ -317,7 +340,8 @@ impl OrchestrationStore {
             .map_err(|e| super::scheduler::store_msg_err(&e))?;
             return Ok(TriggerFireOutcome::SkippedOverlap);
         }
-        let blocked = if !credentials_ok {
+        let cfg: Value = serde_json::from_str(&cfg_raw).unwrap_or(Value::Null);
+        let blocked = if !credentials_ok || !explicit_credentials_proven(&cfg) {
             Some((
                 "trigger.blocked_credentials",
                 TriggerFireOutcome::BlockedCredentials,
@@ -341,7 +365,6 @@ impl OrchestrationStore {
             }
             return Ok(outcome);
         }
-        let cfg: Value = serde_json::from_str(&cfg_raw).unwrap_or(Value::Null);
         let objective = cfg["templateObjective"]
             .as_str()
             .unwrap_or("Scheduled run")

@@ -162,9 +162,7 @@ pub(super) fn validate_claim(
         || config["leadAgent"].as_str() != Some(&lead)
         || (matches!(spec["kind"].as_str(), Some("cron" | "webhook"))
             && execution_agent.is_some_and(|agent| agent != lead))
-        || config
-            .get("requiredCredentialKey")
-            .is_some_and(|v| !v.is_null())
+        || !super::automation_rt::explicit_credentials_proven(&config)
     {
         return Err(denied());
     }

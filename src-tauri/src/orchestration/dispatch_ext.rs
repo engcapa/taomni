@@ -496,7 +496,8 @@ pub(super) fn dispatch_extended_command(
             Ok((
                 seq,
                 json!({ "triggerId": id, "registered": true, "budgetScopeKey": budget_scope,
-                    "budgetReady": store.evaluate_trigger_host_conditions(&id, host.vault_locked)?.budget_ok }),
+                    "budgetReady": store.evaluate_trigger_host_conditions(&id, host.vault_locked)?.budget_ok,
+                    "credentialReady": store.evaluate_trigger_host_conditions(&id, host.vault_locked)?.credentials_ok }),
                 None,
                 id,
             ))

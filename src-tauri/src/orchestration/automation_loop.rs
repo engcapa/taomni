@@ -99,13 +99,7 @@ impl OrchestrationStore {
         }
         // A settings marker is not a credential or a Vault lease. Until
         // an adapter proves an explicit required credential, block the template.
-        if cfg
-            .get("requiredCredentialKey")
-            .and_then(Value::as_str)
-            .is_some()
-        {
-            credentials_ok = false;
-        }
+        credentials_ok &= super::automation_rt::explicit_credentials_proven(&cfg);
         Ok(HostTriggerConditions {
             active_run_exists,
             credentials_ok,
@@ -351,6 +345,7 @@ mod tests {
                     template_objective: "Nightly check".into(),
                     lead_agent: "Claude Code".into(),
                     base_ref: "main".into(),
+                    required_credential_key: None,
                 },
                 now,
             )

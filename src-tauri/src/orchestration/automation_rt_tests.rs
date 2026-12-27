@@ -24,6 +24,7 @@ fn cron_dst_dedupe_webhook_raw_hmac_persistence_and_blocked_reasons() {
                 template_objective: "Nightly audit".into(),
                 lead_agent: "Claude Code".into(),
                 base_ref: "main".into(),
+                required_credential_key: None,
             },
             1_000,
         )
@@ -67,6 +68,7 @@ fn cron_dst_dedupe_webhook_raw_hmac_persistence_and_blocked_reasons() {
                 template_objective: "Pinned template".into(),
                 lead_agent: "Claude Code".into(),
                 base_ref: "release/v2".into(),
+                required_credential_key: None,
             },
             2_031,
         )
@@ -174,6 +176,7 @@ fn cron_overlap_consumes_slot_and_missed_block_never_fires_late() {
                 template_objective: "test".into(),
                 lead_agent: "Taomni Built-in".into(),
                 base_ref: "main".into(),
+                required_credential_key: None,
             },
             0,
         )
@@ -486,6 +489,7 @@ fn r42_trigger_claim_rechecks_live_account_and_template_bounds() {
         template_objective: "Check".into(),
         lead_agent: "Claude Code".into(),
         base_ref: "main".into(),
+        required_credential_key: None,
     };
     s.register_automation_trigger(&reg, 100).unwrap();
     s.set_budget_policy("trigger:r42-cron", 100, None, 100)
@@ -525,6 +529,7 @@ fn r42_trigger_claim_retains_fire_time_turn_contract() {
         template_objective: "Check".into(),
         lead_agent: "Claude Code".into(),
         base_ref: "main".into(),
+        required_credential_key: None,
     };
     s.register_automation_trigger(&reg, 100).unwrap();
     s.set_budget_policy("trigger:r42-turn", 100, None, 100)
@@ -612,6 +617,7 @@ fn r42_independent_cron_budget_renews_after_original_run_settles() {
         template_objective: "Check".into(),
         lead_agent: "Claude Code".into(),
         base_ref: "main".into(),
+        required_credential_key: None,
     };
     s.register_automation_trigger(&reg, 101).unwrap();
     s.conn.execute("UPDATE automation_triggers SET config_json=json_set(config_json,'$.estimatedTurnNano','10','$.turnMode','strict') WHERE id=?1", [&reg.id]).unwrap();
@@ -662,4 +668,56 @@ fn r42_independent_cron_budget_renews_after_original_run_settles() {
         s.query_budget_status(&origin_scope).unwrap().reserved_nano,
         "0"
     );
+}
+
+#[test]
+fn r46_explicit_credential_registration_is_persistent_and_fail_closed() {
+    use crate::orchestration::{
+        contract::{AuthenticatedPrincipal, ORCHESTRATION_PROTOCOL_V1, OrchestrationRequest},
+        service::OrchestrationService,
+        store::now_ms,
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let principal = AuthenticatedPrincipal::desktop_human("main", now_ms());
+    let svc = OrchestrationService::open_persistent(dir.path(), "credential-registration").unwrap();
+    let mut input = json!({"id":"credential-cron","projectId":"project","kind":"cron","timezone":"UTC",
+        "schedule":"* * * * *","templateObjective":"Check","leadAgent":"Claude Code","baseRef":"main",
+        "estimatedTurnNano":"10","turnMode":"reserve","requiredCredentialKey":"provider-account"});
+    let register = |id: &str, params: Value| {
+        svc.execute(
+            &principal,
+            OrchestrationRequest {
+                protocol: ORCHESTRATION_PROTOCOL_V1.into(),
+                request_id: id.into(),
+                command: "trigger.register".into(),
+                params,
+            },
+        )
+    };
+    let result = register("required", input.clone());
+    assert!(result.ok, "{result:?}");
+    assert_eq!(result.result.unwrap()["credentialReady"], false);
+    input
+        .as_object_mut()
+        .unwrap()
+        .remove("requiredCredentialKey");
+    assert!(register("omitted", input.clone()).ok);
+    input["requiredCredentialKey"] = json!(42);
+    assert!(!register("malformed", input).ok);
+    drop(svc);
+    let reopened =
+        OrchestrationService::open_persistent(dir.path(), "credential-reopened").unwrap();
+    reopened.commit(|s| {
+        let raw: String = s.conn.query_row("SELECT config_json FROM automation_triggers WHERE id='credential-cron'", [], |r|r.get(0)).unwrap();
+        assert_eq!(serde_json::from_str::<Value>(&raw).unwrap()["requiredCredentialKey"], "provider-account");
+        s.set_budget_policy("trigger:credential-cron", 100, None, now_ms())?;
+        assert!(!s.evaluate_trigger_host_conditions("credential-cron", false)?.credentials_ok);
+        assert_eq!(s.fire_cron_trigger("credential-cron", 1, false, true, true, now_ms())?, TriggerFireOutcome::BlockedCredentials);
+        assert_eq!(s.conn.query_row("SELECT COUNT(*) FROM runs", [], |r|r.get::<_,i64>(0)).unwrap(), 0);
+        // Historical malformed requirements are also fail-closed, not treated as absent.
+        s.conn.execute("UPDATE automation_triggers SET config_json=json_set(config_json,'$.requiredCredentialKey',7) WHERE id='credential-cron'", []).unwrap();
+        assert!(!s.evaluate_trigger_host_conditions("credential-cron", false)?.credentials_ok);
+        assert_eq!(s.fire_cron_trigger("credential-cron", 2, false, true, true, now_ms())?, TriggerFireOutcome::BlockedCredentials);
+        Ok(())
+    }).unwrap();
 }

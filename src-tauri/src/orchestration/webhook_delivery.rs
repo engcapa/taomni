@@ -177,7 +177,9 @@ impl OrchestrationStore {
                     "orch.error.webhookTimestampStale",
                 ));
             }
-            let (state, outcome) = if !credentials_ok {
+            let (state, outcome) = if !credentials_ok
+                || !super::automation_rt::explicit_credentials_proven(&cfg)
+            {
                 (
                     "blocked_credentials",
                     TriggerFireOutcome::BlockedCredentials,

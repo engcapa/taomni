@@ -1,5 +1,6 @@
+import { FleetAutomationModal } from "./FleetAutomationModal";
 import { FleetTransfers } from "./FleetTransfers";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Bot, Coins, ListChecks, Plus, Radio, RefreshCw, Settings } from "lucide-react";
 import { useT } from "../../lib/i18n";
 import { orchestrationListenEvents } from "../../lib/orchestration/ipc";
@@ -19,6 +20,7 @@ export function AgentsPlatformView({ docked = false }: { docked?: boolean } = {}
   const t = useT();
   const store = useOrchestrationStore();
   const showDetail = store.compactDetail;
+  const [automationOpen, setAutomationOpen] = useState(false);
 
   useEffect(() => {
     void useOrchestrationStore.getState().init();
@@ -165,6 +167,8 @@ export function AgentsPlatformView({ docked = false }: { docked?: boolean } = {}
             {t("orchestration.newRun")}
           </Button>
 
+          {store.windowLabel === "main" && <Button data-testid="fleet-automation-open" disabled={!store.connected} onClick={() => setAutomationOpen(true)}>{t("orchestration.automationTitle")}</Button>}
+
           <IconButton
             label={t("orchestration.refresh")}
             data-testid="fleet-refresh-btn"
@@ -249,6 +253,8 @@ export function AgentsPlatformView({ docked = false }: { docked?: boolean } = {}
           onSubmit={store.createRunWithTasks}
         />
       )}
+
+      {automationOpen && <FleetAutomationModal onClose={() => setAutomationOpen(false)} />}
 
       {store.settingsOpen && (
         <FleetSettingsModal

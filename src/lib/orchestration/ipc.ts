@@ -145,6 +145,19 @@ export interface OrchestrationSubscriptionSnapshot {
   };
 }
 
+export interface AutomationTrigger {
+  id: string;
+  kind: string;
+  projectId: string;
+  schedule: string;
+  timezone: string;
+  enabled: boolean;
+  objective: string;
+  budgetScopeKey: string | null;
+  blockedReason: string | null;
+  credentialRequirementPending: boolean;
+}
+
 function nextRequestId(prefix: string): string {
   return `${prefix}-${crypto.randomUUID()}`;
 }
