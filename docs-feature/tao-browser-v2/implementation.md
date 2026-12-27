@@ -54,7 +54,7 @@
 
 | 卡 | 标题 | 前置 | 验证 | 风险 | 状态 |
 |---|---|---|---|---|---|
-| [00A](#task-00a) | 入口、数据与兼容基线 | — | V-00 | R-01、R-02 | IN_PROGRESS (`feat/browser-v2`) |
+| [00A](#task-00a) | 入口、数据与兼容基线 | — | V-00 | R-01、R-02 | BLOCKED（历史签名样本与最终 Core-only 升级证据缺失） |
 | [00B](#task-00b) | 保留行为与旧断言台账 | 00A | V-01 | R-18 | PLANNED |
 | [01A](#task-01a) | Core 授权、退出和锁定 | 00A | V-03 | R-01 | PLANNED |
 | [01B](#task-01b) | 应用代理与其他消费者解耦 | 01A | V-03、V-14 | R-04 | PLANNED |
@@ -63,7 +63,7 @@
 | [01E](#task-01e) | 链接、Browser 会话与旧远控入口 | 01A、01C、01D | V-02、V-03、V-16 | R-02、R-15 | PLANNED |
 | [01F](#task-01f) | Core Settings 与预览 UI | 01B、01C、01D、01E | V-01、V-02、V-13 | R-03 | PLANNED |
 | [01G](#task-01g) | 删除在线运行链并验证 Core-only | 01A～01F、01H | V-00、V-01、V-02、V-03、V-13 | R-01、R-04 | PLANNED |
-| [01H](#task-01h) | 抽取出口转发适配库 | 00A | V-03、V-09 | R-08 | PLANNED |
+| [01H](#task-01h) | 抽取出口转发适配库 | 00A | V-03、V-09 | R-08 | IN_REVIEW（`feat/browser-v2`，Windows 实测通过；前置及托管未验收） |
 | [02A](#task-02a) | 原型供应链和签名包 | 00A | V-04 | R-05 | PLANNED |
 | [02B](#task-02b) | 控制端、主循环与沙箱对照 | 02A | V-04 | R-06 | PLANNED |
 | [02C](#task-02c) | 画面呈现与真实输入 | 02B | V-04 | R-07 | PLANNED |
@@ -97,7 +97,7 @@
 - **实施与交付**　R/browser/commands.rs、R/commands/mod.rs、scripts/refactor-contracts.mjs。逐个记录 48 条命令的 owner、调用者、权限、存储、替代与拒绝结果，核对候选 slug、历史签名目录及同名残留。另盘点：`session_type=Browser` 的全部调用点（设计 §3.4 表）、链接偏好 `link_target` 的读写方、身份规则（模块/精确主机/子域名）、`platform/proxy` 转发器及两个 browser crate 的引用方。
 - **qa-ui-auto 覆盖增强**　增强或承接 TC-BROWSER-005、TC-MODULES-045。拟补 `TC-BV2-001`（N，`TC-BV2-001-legacy-inventory.testcase.yaml`）。
 - **新增步骤与通过条件**　旧版 QA profile 建普通/临时记录与本地稿件，退出后留存脱敏清单。升级候选重开，旧网站请求为零、未自动安装，旧文件未删。同名目录不得自动认领。
-- **当前 checkpoint**　48 个 IPC 及主要相邻入口的静态盘点已提交；旧版真实升级、签名目录及隔离证据尚缺，保持 IN_PROGRESS。
+- **当前 checkpoint**　48 个 IPC 及主要相邻入口的静态盘点已提交。用户确认暂时没有历史签名包或旧 QA 目录，保留缺口并继续其余独立可实施工作。BLOCKED：缺少历史签名目录、旧版真实升级样本及最终 Core-only 升级证据；待补充相应隔离实测，不能视为 DONE 或解除 G-CEF-01。
 
 <a id="task-00b"></a>
 ### TASK-00B　保留行为与旧断言台账
@@ -177,7 +177,7 @@
 - **必须保留**　仅监听 127.0.0.1；每实例随机令牌和 407 认证；上游 HTTP Basic 与 SOCKS5 RFC 1929；目标域名交代理解析；保留地址拒绝；无直连回退；阻断型转发器语义；drop 即销毁；不记录目标、URL 和凭据。
 - **qa-ui-auto 覆盖**　内部重构，无用户流程变化，不新增 YAML，PR 说明原因。迁移现有 Rust 测试并保持断言；旧浏览器仍经它出网，由 TC-BROWSER-006、TC-BROWSER-073、TC-BROWSER-074、TC-BROWSER-075、TC-BROWSER-076 保护。
 - **通过条件**　`cargo test -p taomni-egress-forwarder` 与 `node scripts/modular-boundaries.mjs` 通过；crate 不依赖 tauri、Core 或任何插件；上述旧用例在 GitHub 上仍通过。
-- **前置准备 checkpoint**　已实现独立 `taomni-egress-forwarder`，Core 只保留路由/错误适配与旧引擎调用者。工作区 crate 12 项单测通过，共享库检查、`pnpm check:refactor`、改动文件格式通过；Windows 原版本 006/073/074 已实测通过，新源码匹配的 Core 单测和 QA Release 验证在推进中。未增 YAML（无用户流程变更）；075/076 是 macOS，本轮不执行。00A、托管回执及候选原生验证未闭环，仍非 DONE。
+- **checkpoint**　独立 `taomni-egress-forwarder` 已实现并提交。工作区 crate 12 项（locked/offline）、Core platform 87 项单测通过；共享库检查、`pnpm check:refactor`、改动文件格式通过。稳定源码匹配的 Windows QA Release 实测 006/073/074 全部通过，报告见 [checkpoint](development-checkpoints.md)。未增 YAML（无用户流程变更）；075/076、Linux 和托管本轮不执行。IN_REVIEW，00A 与后续全平台验收未闭环，仍非 DONE。
 
 ## 02 · 签名 CEF 原型
 
