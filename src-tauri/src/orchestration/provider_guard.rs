@@ -92,6 +92,42 @@ pub(super) fn command(
     cwd: &Path,
     env: &[(String, String)],
 ) -> Result<PreparedCommand, OrchestrationError> {
+    prepare_command(binary, cwd, env, None)
+}
+
+struct ResidentProof<'a> {
+    generation: &'a str,
+    instance: &'a str,
+    rotated_token: Option<&'a str>,
+}
+
+/// Reuse the precise lazy-resume admission path, with no process spawn and no
+/// fresh HOME creation. A resident actor must satisfy the same authority as
+/// a hibernated one before another turn can enter its existing context.
+pub(super) fn verify_resident_binding(
+    binary: &str,
+    cwd: &Path,
+    env: &[(String, String)],
+    generation: &str,
+    instance: &str,
+    rotated_token: Option<&str>,
+) -> Result<(), OrchestrationError> {
+    let proof = ResidentProof {
+        generation,
+        instance,
+        rotated_token,
+    };
+    // prepare_command enforces both managed and resume flags, so dropping
+    // the prepared plan cannot remove or mutate the existing provider HOME.
+    prepare_command(binary, cwd, env, Some(&proof)).map(|_| ())
+}
+
+fn prepare_command(
+    binary: &str,
+    cwd: &Path,
+    env: &[(String, String)],
+    resident: Option<&ResidentProof<'_>>,
+) -> Result<PreparedCommand, OrchestrationError> {
     let mut keys = HashSet::new();
     for (key, value) in env {
         if !keys.insert(key.as_str())
@@ -104,8 +140,11 @@ pub(super) fn command(
         }
     }
     let managed = keys.contains("TAOMNI_MANAGED_PROVIDER");
+    if resident.is_some() && (!managed || !keys.contains("TAOMNI_PROVIDER_RESUME")) {
+        return Err(denied());
+    }
     let mut cmd = if managed {
-        sandbox(binary, cwd, env)?
+        sandbox(binary, cwd, env, resident)?
     } else {
         PreparedCommand {
             command: Command::new(binary),
@@ -154,6 +193,7 @@ fn sandbox(
     _: &str,
     _: &Path,
     _: &[(String, String)],
+    _: Option<&ResidentProof<'_>>,
 ) -> Result<PreparedCommand, OrchestrationError> {
     Err(denied())
 }
@@ -163,6 +203,7 @@ fn sandbox(
     binary: &str,
     cwd: &Path,
     env: &[(String, String)],
+    resident: Option<&ResidentProof<'_>>,
 ) -> Result<PreparedCommand, OrchestrationError> {
     use super::provider_private::{private_directory, private_file, valid_dispatch_id};
     use std::os::unix::fs::{FileTypeExt, MetadataExt};
@@ -205,6 +246,23 @@ fn sandbox(
     private_directory(lease_root)?;
     private_directory(lease_dir)?;
     private_file(lease)?;
+    if let Some(token) = resident.and_then(|proof| proof.rotated_token) {
+        use std::io::Read;
+        use std::os::unix::fs::OpenOptionsExt;
+        let expected = zeroize::Zeroizing::new(format!("{token}\n"));
+        let file = std::fs::OpenOptions::new()
+            .read(true)
+            .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK | libc::O_CLOEXEC)
+            .open(lease)
+            .map_err(|_| denied())?;
+        let mut actual = zeroize::Zeroizing::new(Vec::new());
+        file.take(expected.len() as u64 + 1)
+            .read_to_end(&mut actual)
+            .map_err(|_| denied())?;
+        if actual.as_slice() != expected.as_bytes() {
+            return Err(denied());
+        }
+    }
     let discovery = profile.join("orchestration.discovery.json");
     private_file(&discovery)?;
     let record: super::ipc::DiscoveryRecord =
@@ -212,6 +270,9 @@ fn sandbox(
             .map_err(|_| denied())?;
     let socket = PathBuf::from(record.endpoint);
     if record.protocol != super::contract::ORCHESTRATION_PROTOCOL_V1
+        || resident.is_some_and(|proof| {
+            record.generation != proof.generation || record.instance_id != proof.instance
+        })
         || record.transport != "uds"
         || record.generation.is_empty()
         || record.instance_id.is_empty()
@@ -413,6 +474,83 @@ fn managed_launch_plan_mounts_only_one_dispatch_and_honors_read_only() {
     assert!(command("/usr/bin/true", lease.parent().unwrap(), &env).is_err());
     env.push(("TAOMNI_DISPATCH_ID".into(), "other".into()));
     assert!(command("/usr/bin/true", cwd, &env).is_err());
+}
+
+#[cfg(all(test, target_os = "linux"))]
+#[test]
+fn resident_followup_revalidates_identity_without_recreating_home() {
+    use super::provider_private::{ensure_private_directory, write_private_file};
+    use std::os::unix::fs::PermissionsExt;
+    let fixture = ManagedLaunchFixture::new();
+    let login = fixture.profile.join("provider-login");
+    ensure_private_directory(&login).unwrap();
+    let seed = login.join("codex");
+    ensure_private_directory(&seed).unwrap();
+    let credential = seed.join("credential.json");
+    write_private_file(&credential, b"fixture-first").unwrap();
+    let binary = fixture.profile.parent().unwrap().join("fixture-provider");
+    let binary_text = binary.to_str().unwrap();
+    std::fs::write(&binary, b"fixture executable").unwrap();
+    std::fs::set_permissions(&binary, std::fs::Permissions::from_mode(0o700)).unwrap();
+
+    // Keep the original prepared context owned; the resident gate must not
+    // start this file, rotate its credential or create missing contexts.
+    let initial = command(binary_text, &fixture.cwd, &fixture.env).unwrap();
+    let home = fixture.profile.join("provider-homes/d");
+    let mut resume = fixture.env.clone();
+    resume.push(("TAOMNI_PROVIDER_RESUME".into(), "1".into()));
+    let verify = |generation, instance, token| {
+        verify_resident_binding(
+            binary_text,
+            &fixture.cwd,
+            &resume,
+            generation,
+            instance,
+            token,
+        )
+    };
+    assert!(verify("g", "instance", Some("fixture")).is_ok());
+    assert!(verify("other", "instance", Some("fixture")).is_err());
+    assert!(verify("g", "different-instance", Some("fixture")).is_err());
+    assert!(verify("g", "instance", Some("different-token")).is_err());
+    assert!(
+        verify_resident_binding(
+            binary_text,
+            &fixture.cwd,
+            &fixture.env,
+            "g",
+            "instance",
+            None
+        )
+        .is_err()
+    );
+
+    let old_binary = binary.with_extension("previous");
+    std::fs::rename(&binary, &old_binary).unwrap();
+    std::fs::write(&binary, b"new executable").unwrap();
+    std::fs::set_permissions(&binary, std::fs::Permissions::from_mode(0o700)).unwrap();
+    assert!(verify("g", "instance", None).is_err());
+    std::fs::rename(&old_binary, &binary).unwrap();
+    assert!(verify("g", "instance", None).is_ok());
+
+    let old_worktree = fixture.cwd.with_extension("previous");
+    std::fs::rename(&fixture.cwd, &old_worktree).unwrap();
+    std::fs::create_dir(&fixture.cwd).unwrap();
+    assert!(verify("g", "instance", None).is_err());
+    std::fs::remove_dir(&fixture.cwd).unwrap();
+    std::fs::rename(&old_worktree, &fixture.cwd).unwrap();
+    assert!(verify("g", "instance", None).is_ok());
+
+    write_private_file(&credential, b"fixture-rotated").unwrap();
+    assert!(verify("g", "instance", None).is_err());
+    std::fs::remove_file(&credential).unwrap();
+    assert!(verify("g", "instance", None).is_err());
+    assert_eq!(
+        std::fs::read(home.join(".codex/auth.json")).unwrap(),
+        b"fixture-first"
+    );
+    assert!(fixture.profile.join("provider-bindings/d.json").exists());
+    drop(initial);
 }
 
 #[cfg(all(test, target_os = "linux"))]

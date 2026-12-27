@@ -16021,6 +16021,9 @@ files:
 - src/components/agents/FleetRunTools.tsx
 - src/components/agents/FleetTransfers.tsx
 - src-tauri/src/orchestration/provider_guard.rs
+- src-tauri/src/orchestration/supervisor_launch.rs
+- src-tauri/src/orchestration/supervisor_resident.rs
+- src-tauri/src/orchestration/supervisor_actors.rs
 - src-tauri/src/orchestration/provider_home.rs
 - src-tauri/src/orchestration/provider_private.rs
 - src-tauri/src/orchestration/actor_process.rs

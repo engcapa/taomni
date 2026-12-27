@@ -119,6 +119,7 @@ jobs:
           grep -F 'clone_origin_matches_exact_https_authority_and_path_boundary ... ok' ../evidence/unit-regressions.log
           grep -F 'lookup_does_not_create_workspace_roots ... ok' ../evidence/unit-regressions.log
           grep -F 'managed_launch_plan_mounts_only_one_dispatch_and_honors_read_only ... ok' ../evidence/unit-regressions.log
+          grep -F 'resident_followup_revalidates_identity_without_recreating_home ... ok' ../evidence/unit-regressions.log
           grep -F 'missing_usage_and_malformed_costs_never_release_reserved_budget_as_zero ... ok' ../evidence/unit-regressions.log
           grep -F 'expired_policy_and_integer_overflow_fail_closed_in_reserve_mode ... ok' ../evidence/unit-regressions.log
           grep -F 'cron_overlap_consumes_slot_and_missed_block_never_fires_late ... ok' ../evidence/unit-regressions.log
@@ -166,6 +167,7 @@ jobs:
           for scenario in \
             orchestration::cc_actor::d4_tests::d4_early_answer_holds_slot_runs_b_first_then_resumes_a_once \
             orchestration::cc_actor::d4_tests::d4_late_answer_rotates_b_then_delivers_once_on_same_resident_process \
+            orchestration::supervisor_launch::resident::tests::managed_resident_seed_rotation_fences_before_third_prompt \
             orchestration::cli_test::d6_cli_negative_matrix_rejects_wrong_profile_generation_epoch_audience_and_argv_token \
             orchestration::cli_test::scoped_cli_pipe_status_question_and_revocation \
             orchestration::p0a_tests::task05_08_09a_supervisor_lead_delegation_worktree_approval_and_settlement; do

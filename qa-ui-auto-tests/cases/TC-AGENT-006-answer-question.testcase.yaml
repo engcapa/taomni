@@ -1,6 +1,6 @@
 id: TC-AGENT-006
 title: Fleet question rejects blank input and retains the exact answer across task changes
-description: Browser preview with seeded tasks. This checks renderer behavior only.
+description: Browser preview with seeded tasks. This checks renderer behavior only. Hosted qa-orchestration separately verifies managed resident identity rotation and prevents a third provider prompt after synthetic seed replacement.
 modes:
 - browser
 covers:

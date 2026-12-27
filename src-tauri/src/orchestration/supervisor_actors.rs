@@ -23,6 +23,14 @@ pub(crate) enum WorkerActor {
 }
 
 impl WorkerActor {
+    pub(super) fn adapter(&self) -> ResolvedAdapter {
+        match self {
+            Self::Claude(_) => ResolvedAdapter::ClaudeCode,
+            Self::Codex(_) => ResolvedAdapter::Codex,
+            Self::Acp(_) => ResolvedAdapter::Acp,
+        }
+    }
+
     pub(super) fn same_actor(&self, other: &Self) -> bool {
         match (self, other) {
             (Self::Claude(a), Self::Claude(b)) => Arc::ptr_eq(a, b),
@@ -123,6 +131,20 @@ pub(crate) enum ResolvedAdapter {
     ClaudeCode,
     Codex,
     Acp,
+}
+impl ResolvedAdapter {
+    pub(super) fn binary<'a>(
+        self,
+        config: &'a SupervisorConfig,
+        codex: Option<&'a str>,
+        acp: Option<&'a str>,
+    ) -> &'a str {
+        match self {
+            Self::ClaudeCode => &config.claude_binary,
+            Self::Codex => codex.unwrap_or("codex"),
+            Self::Acp => acp.unwrap_or("gemini"),
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -350,6 +372,10 @@ pub(crate) async fn spawn_and_submit_actor(
     OrchestrationError,
 > {
     let resolved = resolve_provider_model(agent_id, explicit_model)?;
+    let binary = resolved
+        .adapter
+        .binary(config, codex_binary, acp_binary)
+        .to_owned();
     if extra_env
         .iter()
         .any(|(key, _)| key == "TAOMNI_MANAGED_PROVIDER")
@@ -366,10 +392,9 @@ pub(crate) async fn spawn_and_submit_actor(
     let fresh = FreshHome::from_env(&extra_env);
     match resolved.adapter {
         ResolvedAdapter::Codex => {
-            let bin = codex_binary.unwrap_or("codex").to_string();
             let cwd_str = cwd.to_string_lossy().into_owned();
             let plan = build_codex_launch_plan(
-                bin,
+                binary,
                 cwd,
                 claim.epoch as u64,
                 claim.epoch as u64,
@@ -402,7 +427,6 @@ pub(crate) async fn spawn_and_submit_actor(
             Ok((WorkerActor::Codex(a), rx, resolved))
         }
         ResolvedAdapter::Acp => {
-            let bin = acp_binary.unwrap_or("gemini").to_string();
             let cwd_str = cwd.to_string_lossy().into_owned();
             let mut args = vec!["--acp".into()];
             if let Some(ref m) = resolved.model {
@@ -415,7 +439,7 @@ pub(crate) async fn spawn_and_submit_actor(
             }
             let a = Arc::new(
                 AcpActor::spawn(AcpLaunchPlan {
-                    binary: bin,
+                    binary,
                     args,
                     worktree_cwd: cwd,
                     requested_version: AcpProtocolVersion::V1,
@@ -442,7 +466,7 @@ pub(crate) async fn spawn_and_submit_actor(
         }
         ResolvedAdapter::ClaudeCode => {
             let mut plan = build_claude_launch_plan(
-                config.claude_binary.clone(),
+                binary,
                 cwd,
                 claim.epoch as u64,
                 claim.epoch as u64,

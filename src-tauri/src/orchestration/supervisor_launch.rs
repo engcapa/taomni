@@ -19,6 +19,9 @@ use serde_json::Value;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
+#[path = "supervisor_resident.rs"]
+mod resident;
+
 fn is_scope_read_only(requested_scope_raw: &str) -> bool {
     let scopes: Vec<String> = serde_json::from_str(requested_scope_raw).unwrap_or_default();
     !scopes.iter().any(|s| s == "worktree:write")
@@ -114,6 +117,7 @@ impl OrchestrationSupervisor {
         };
 
         self.service.leases.revoke_for_dispatch(&claim.dispatch_id);
+        let had_resident = self.guard_resident_before_lease(&claim).await?;
         let strict = serde_json::from_str::<Value>(&spec_raw)
             .ok()
             .is_some_and(|spec| spec["turnMode"] == "strict");
@@ -175,21 +179,9 @@ impl OrchestrationSupervisor {
 
         // Path A: Resident actor still alive -> subscribe BEFORE follow-up so fast turn events
         // (`PromptAccepted`, `UsageObserved`, `ForegroundEnded`) are NEVER missed, then confirm `delivered`!
-        let resident = {
-            let mut workers = self.workers.lock().await;
-            if let Some(w) = workers.get_mut(&claim.dispatch_id) {
-                w.claim = claim.clone();
-                w.lease_file = Some(lease_file.clone());
-                let rx = if !w.pump_spawned {
-                    Some(w.actor.subscribe())
-                } else {
-                    None
-                };
-                Some((w.actor.clone(), rx))
-            } else {
-                None
-            }
-        };
+        let resident = self
+            .prepare_resident_followup(&claim, &lease_file, &lease.token, had_resident && !strict)
+            .await?;
         if let Some((actor, pre_rx)) = resident {
             match actor.submit_followup(&answer_prompt).await {
                 Ok(()) => {

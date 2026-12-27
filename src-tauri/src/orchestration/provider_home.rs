@@ -312,6 +312,9 @@ mod tests {
         ctx.read_only = false;
         assert!(prepare(&ctx).is_err());
         ctx.read_only = true;
+        ctx.network = true;
+        assert!(prepare(&ctx).is_err());
+        ctx.network = false;
         ctx.generation = "g2";
         assert!(prepare(&ctx).is_err());
         ctx.generation = "g1";
