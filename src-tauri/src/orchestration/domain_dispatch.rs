@@ -17,9 +17,8 @@ use super::controlled_exec::ControlledFileExecutor;
 use super::db_qualification::{authorize_db_operation, qualify_sqlite_read_only};
 use super::dispatch_cmd::{DispatchHostContext, req_str};
 use super::domain_auth::{
-    authorize_domain_action, is_desktop_human, open_sqlite_ro_with_identity,
-    require_approval_for_action, require_contained_in_worktree, resolve_caller_grant_and_root,
-    run_sqlite_ro_stmt,
+    authorize_domain_action, is_desktop_human, require_approval_for_action,
+    require_contained_in_worktree, resolve_caller_grant_and_root,
 };
 use super::domain_exec::{
     DomainExecutionContext, execute_ssh_domain_action, execute_utility_domain_action,
@@ -29,6 +28,7 @@ use super::domain_p2::check_hard_forbidden_action;
 use super::executor::{CaptureCursorRegistry, EphemeralSecretFilter};
 use super::plugin_bridge::authorize_from_live_registry;
 use super::policy::SensitivityLabel;
+use super::sqlite_readonly::{ScopedSqlite, query as run_sqlite_ro_stmt};
 use super::store::OrchestrationStore;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -248,6 +248,15 @@ pub(super) fn execute_domain_command(
                 host.vault_epoch,
                 now,
             )?;
+            // A Worker may not qualify its own target or reuse the main
+            // window's qualification as an independent session grant.
+            if !is_desktop_human(principal) {
+                return Err(OrchestrationError::new(
+                    ErrorCode::ScopeDenied,
+                    false,
+                    "orch.error.dbQualificationRequired",
+                ));
+            }
             let db_path = req_str(&req.params, "dbPath")?;
             let safe_db = require_contained_in_worktree(
                 principal,
@@ -300,13 +309,20 @@ pub(super) fn execute_domain_command(
                 Path::new(&db_path),
                 true,
             )?;
-            let (conn, live_identity) = open_sqlite_ro_with_identity(&safe_db)?;
-            let stored = store.lookup_db_qualification(&live_identity.target_fingerprint)?;
-            authorize_db_operation("sqlite", op, Some(&live_identity), stored.as_ref())?;
+            if op == "db.freeform_query" && !is_desktop_human(principal) {
+                return Err(OrchestrationError::new(
+                    ErrorCode::ScopeDenied,
+                    false,
+                    "orch.error.dbQualificationRequired",
+                ));
+            }
+            let db = ScopedSqlite::open(&safe_db)?;
+            let stored = store.lookup_db_qualification(&db.identity.target_fingerprint)?;
+            authorize_db_operation("sqlite", op, Some(&db.identity), stored.as_ref())?;
             match op {
                 // Fixed metadata operations ALWAYS run hardcoded backend SQL (NEVER caller SQL!).
                 "db.list_tables" => run_sqlite_ro_stmt(
-                    &conn,
+                    &db,
                     "SELECT name, type FROM sqlite_master WHERE type IN ('table', 'view') ORDER BY name",
                     None,
                 ),
@@ -323,15 +339,26 @@ pub(super) fn execute_domain_command(
                             "orch.error.invalidTableName",
                         ));
                     }
-                    run_sqlite_ro_stmt(
-                        &conn,
-                        "SELECT name, type, \"notnull\", dflt_value, pk FROM pragma_table_info(?1)",
-                        Some(&table_name),
-                    )
+                    let mut result = run_sqlite_ro_stmt(
+                        &db,
+                        &format!("PRAGMA table_info('{table_name}')"),
+                        None,
+                    )?;
+                    if let Some(columns) = result["columns"].as_array_mut() {
+                        columns.retain(|column| column != "cid");
+                    }
+                    if let Some(rows) = result["rows"].as_array_mut() {
+                        for row in rows {
+                            if let Some(object) = row.as_object_mut() {
+                                object.remove("cid");
+                            }
+                        }
+                    }
+                    Ok(result)
                 }
                 _ => {
                     let sql = req_str(&req.params, "sql")?;
-                    run_sqlite_ro_stmt(&conn, &sql, None)
+                    run_sqlite_ro_stmt(&db, &sql, None)
                 }
             }
         }

@@ -126,6 +126,7 @@ pub mod service;
 pub mod service_client;
 mod session_grants;
 pub mod spike;
+mod sqlite_readonly;
 pub mod store;
 pub mod supervisor;
 mod supervisor_actors;

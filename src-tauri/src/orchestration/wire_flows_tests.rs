@@ -449,6 +449,34 @@ fn r3_01_r3_06_r3_13_r3_15_plan_approval_race_handoff_ack_domain_and_pricing_rou
     assert!(post_q.ok, "{post_q:?}");
     assert_eq!(post_q.result.unwrap()["rows"][0]["label"], "paid");
 
+    // SQL authorization is enforced on the real domain.execute path, even
+    // after qualification. The caller cannot open another file or change
+    // the connection policy.
+    let refused = exec(
+        &svc,
+        &h,
+        "dom-db-policy",
+        "domain.execute",
+        json!({
+            "action":"db.query", "engine":"sqlite", "dbPath":sample_db,
+            "sql":"PRAGMA query_only=OFF"
+        }),
+    );
+    assert!(!refused.ok);
+    let sibling = sample_db.with_file_name("never-created.db");
+    let refused = exec(
+        &svc,
+        &h,
+        "dom-db-attach",
+        "domain.execute",
+        json!({
+            "action":"db.query", "engine":"sqlite", "dbPath":sample_db,
+            "sql":format!("ATTACH DATABASE '{}' AS other", sibling.display())
+        }),
+    );
+    assert!(!refused.ok);
+    assert!(!sibling.exists());
+
     let write_no_appr = exec(
         &svc,
         &h,

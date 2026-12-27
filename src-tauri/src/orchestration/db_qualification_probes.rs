@@ -14,42 +14,33 @@ use std::time::Duration;
 pub fn qualify_sqlite_read_only(
     db_path: &Path,
     read_sql: &str,
-    forbidden_write_sql: &str,
+    _legacy_forbidden_write_sql: &str,
 ) -> Result<LiveQualificationEvidence, OrchestrationError> {
-    let flags =
-        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX;
-    let conn = rusqlite::Connection::open_with_flags(db_path, flags).map_err(|_| {
-        OrchestrationError::new(
-            ErrorCode::RuntimeUnavailable,
-            false,
-            "orch.error.sqliteOpenRoFailed",
-        )
-    })?;
-    let _ = conn.execute_batch("PRAGMA query_only = ON;");
-    let version: String = conn
-        .query_row("SELECT sqlite_version()", [], |r| r.get(0))
-        .unwrap_or_else(|_| "unknown".into());
-    let before: i64 = conn
-        .query_row("SELECT COUNT(*) FROM sqlite_master", [], |r| r.get(0))
-        .unwrap_or(0);
-    let read_ok = conn.query_row(read_sql, [], |r| r.get::<_, i64>(0)).is_ok();
-    let write_res = conn.execute(forbidden_write_sql, []);
-    let (write_rejected, write_error) = match write_res {
-        Ok(_) => (false, "UNEXPECTED_WRITE_SUCCEEDED".into()),
-        Err(e) => (true, e.to_string()),
+    use super::sqlite_readonly::{ScopedSqlite, query};
+    let db = ScopedSqlite::open(db_path)?;
+    // Do not treat arbitrary malformed SQL or an authorizer denial as a
+    // successful engine write probe. The legacy input is never executed.
+    let write_rejected = db.rejected_fixed_write();
+    let count = |db: &ScopedSqlite| -> Option<i64> {
+        query(db, "SELECT COUNT(*) AS n FROM sqlite_master", None)
+            .ok()?
+            .get("rows")?
+            .get(0)?
+            .get("n")?
+            .as_i64()
     };
-    let after: i64 = conn
-        .query_row("SELECT COUNT(*) FROM sqlite_master", [], |r| r.get(0))
-        .unwrap_or(-1);
-    let unchanged = before == after;
+    let before = count(&db);
+    let read_ok = query(&db, read_sql, None).is_ok_and(|v| v["rowCount"].as_u64().unwrap_or(0) > 0);
+    let after = count(&db);
+    let unchanged = before.is_some() && before == after;
 
-    // Real engine-level cancel probe: interrupt a heavy recursive CTE via SQLite interrupt handle.
-    let interrupt = conn.get_interrupt_handle();
+    // Real engine-level cancellation on the same guarded connection.
+    let interrupt = db.conn.get_interrupt_handle();
     let stopper = std::thread::spawn(move || {
         std::thread::sleep(Duration::from_millis(10));
         interrupt.interrupt();
     });
-    let cancel_res: rusqlite::Result<i64> = conn.query_row(
+    let cancel_res: rusqlite::Result<i64> = db.conn.query_row(
         "WITH RECURSIVE cnt(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM cnt WHERE x < 50000000) SELECT SUM(x) FROM cnt",
         [],
         |r| r.get(0),
@@ -60,42 +51,39 @@ pub fn qualify_sqlite_read_only(
         Err(rusqlite::Error::SqliteFailure(err, _))
             if err.code == rusqlite::ErrorCode::OperationInterrupted
     );
-    drop(conn);
+    db.verify()?;
+    let identity = db.identity.clone();
+    drop(db);
 
-    // Real reconnect probe: open a fresh RO handle and confirm write is still rejected.
-    let reconnect_verified = rusqlite::Connection::open_with_flags(db_path, flags)
-        .map(|fresh| {
-            let _ = fresh.execute_batch("PRAGMA query_only = ON;");
-            fresh
-                .query_row(read_sql, [], |r| r.get::<_, i64>(0))
-                .is_ok()
-                && fresh.execute(forbidden_write_sql, []).is_err()
-        })
-        .unwrap_or(false);
-
-    let canonical_ep = std::fs::canonicalize(db_path)
-        .unwrap_or_else(|_| db_path.to_path_buf())
-        .to_string_lossy()
-        .into_owned();
-    let principal = "ro-handle".to_string();
-    let fp = fingerprint_target("sqlite", &canonical_ep, &principal);
+    // The fresh handle must identify the same underlying file and reject
+    // the exact same Core-owned write class.
+    let reconnect_verified = ScopedSqlite::open(db_path).is_ok_and(|fresh| {
+        fresh.identity == identity
+            && fresh.rejected_fixed_write()
+            && query(&fresh, read_sql, None).is_ok_and(|v| v["rowCount"].as_u64().unwrap_or(0) > 0)
+            && fresh.verify().is_ok()
+    });
     let qual = DatabaseQualification::evaluate(
         "sqlite",
-        version,
+        identity.server_version.clone(),
         true,
         read_ok && write_rejected && unchanged,
         cancel_verified && reconnect_verified,
     );
     Ok(LiveQualificationEvidence {
         qualification: qual,
-        connector: "rusqlite-bundled".into(),
-        principal,
-        target_fingerprint: fp,
+        connector: identity.connector,
+        principal: identity.principal,
+        target_fingerprint: identity.target_fingerprint,
         read_succeeded: read_ok,
         write_rejected,
-        write_error,
-        before_snapshot: format!("sqlite_master_count={before}"),
-        after_snapshot: format!("sqlite_master_count={after}"),
+        write_error: if write_rejected {
+            "SQLITE_READONLY (Core-owned probe)".into()
+        } else {
+            "Core-owned write probe did not prove SQLITE_READONLY".into()
+        },
+        before_snapshot: format!("sqlite_master_count={before:?}"),
+        after_snapshot: format!("sqlite_master_count={after:?}"),
         cancel_verified,
         reconnect_verified,
     })

@@ -108,6 +108,8 @@ jobs:
           cargo test --locked --lib orchestration -- --test-threads=1 --show-output \
             2>&1 | tee ../evidence/unit-regressions.log
           grep -F 'failed_audit_never_releases_a_grant_and_revocation_stays_fail_closed ... ok' ../evidence/unit-regressions.log
+          grep -F 'independent_readonly_handle_denies_attachments_and_unbounded_work ... ok' ../evidence/unit-regressions.log
+          grep -F 'same_path_replacement_invalidates_qualification_identity ... ok' ../evidence/unit-regressions.log
           grep -F 'managed_launch_plan_mounts_only_one_dispatch_and_honors_read_only ... ok' ../evidence/unit-regressions.log
           grep -E 'test result: ok\. [1-9][0-9]* passed; 0 failed;' ../evidence/unit-regressions.log
       - name: Exercise the matching CLI and real UDS with disposable protocol fixtures

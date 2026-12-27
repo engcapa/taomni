@@ -16040,6 +16040,8 @@ files:
 - src-tauri/src/orchestration/dispatch_ext.rs
 - src-tauri/src/orchestration/dispatch_cmd.rs
 - src-tauri/src/orchestration/domain_dispatch.rs
+- src-tauri/src/orchestration/sqlite_readonly.rs
+- src-tauri/src/orchestration/db_qualification_probes.rs
 - src-tauri/src/orchestration/domain_dispatch_p2.rs
 - src-tauri/src/orchestration/store/upgrade.rs
 - src/components/tao/home/DockRow.tsx

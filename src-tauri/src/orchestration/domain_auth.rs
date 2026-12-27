@@ -2,7 +2,6 @@
 //! identity helpers extracted from `domain_dispatch.rs` (R3-06, R3-09).
 
 use super::contract::{AuthenticatedPrincipal, ErrorCode, OrchestrationError, PrincipalRole};
-use super::db_qualification::{DbTargetIdentity, fingerprint_target};
 use super::policy::{GrantScope, SensitivityLabel};
 use super::store::OrchestrationStore;
 use rusqlite::OptionalExtension;
@@ -351,87 +350,6 @@ pub(super) fn dispatch_has_unknown_mail_send(
         )
         .map_err(|e| super::scheduler::store_err("check unknown mail send", e))?;
     Ok(cnt > 0)
-}
-
-pub(super) fn open_sqlite_ro_with_identity(
-    db_path: &Path,
-) -> Result<(rusqlite::Connection, DbTargetIdentity), OrchestrationError> {
-    let canon = std::fs::canonicalize(db_path).map_err(|_| {
-        OrchestrationError::new(ErrorCode::NotFound, false, "orch.error.sqliteOpenRoFailed")
-    })?;
-    let flags =
-        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX;
-    let conn = rusqlite::Connection::open_with_flags(&canon, flags).map_err(|_| {
-        OrchestrationError::new(
-            ErrorCode::RuntimeUnavailable,
-            false,
-            "orch.error.sqliteOpenRoFailed",
-        )
-    })?;
-    let _ = conn.execute_batch("PRAGMA query_only = ON;");
-    let server_version: String = conn
-        .query_row("SELECT sqlite_version()", [], |r| r.get(0))
-        .unwrap_or_else(|_| "unknown".into());
-    let principal = "ro-handle".to_string();
-    let fp = fingerprint_target("sqlite", &canon.to_string_lossy(), &principal);
-    Ok((
-        conn,
-        DbTargetIdentity {
-            engine: "sqlite".into(),
-            server_version,
-            connector: "rusqlite-bundled".into(),
-            principal,
-            target_fingerprint: fp,
-        },
-    ))
-}
-
-pub(super) fn run_sqlite_ro_stmt(
-    conn: &rusqlite::Connection,
-    sql: &str,
-    param_opt: Option<&str>,
-) -> Result<Value, OrchestrationError> {
-    let mut stmt = conn.prepare(sql).map_err(|e| {
-        OrchestrationError::new(ErrorCode::InvalidInput, false, "orch.error.sqlitePrepare")
-            .with_details(json!({ "reason": e.to_string() }))
-    })?;
-    let col_names: Vec<String> = stmt.column_names().iter().map(|s| s.to_string()).collect();
-    let mut rows_out = Vec::new();
-    let mut rows = match param_opt {
-        Some(p) => stmt.query([p]),
-        None => stmt.query([]),
-    }
-    .map_err(|e| {
-        OrchestrationError::new(
-            ErrorCode::ScopeDenied,
-            false,
-            "orch.error.sqliteQueryFailed",
-        )
-        .with_details(json!({ "reason": e.to_string() }))
-    })?;
-    while let Some(row) = rows.next().map_err(|_| {
-        OrchestrationError::new(ErrorCode::RuntimeUnavailable, false, "orch.error.sqliteRow")
-    })? {
-        if rows_out.len() >= 200 {
-            break;
-        }
-        let mut obj = serde_json::Map::new();
-        for (idx, name) in col_names.iter().enumerate() {
-            let val = match row.get_ref(idx) {
-                Ok(rusqlite::types::ValueRef::Null) => Value::Null,
-                Ok(rusqlite::types::ValueRef::Integer(i)) => json!(i),
-                Ok(rusqlite::types::ValueRef::Real(f)) => json!(f),
-                Ok(rusqlite::types::ValueRef::Text(b)) => {
-                    json!(String::from_utf8_lossy(b).into_owned())
-                }
-                Ok(rusqlite::types::ValueRef::Blob(b)) => json!(format!("<blob:{}B>", b.len())),
-                Err(_) => Value::Null,
-            };
-            obj.insert(name.clone(), val);
-        }
-        rows_out.push(Value::Object(obj));
-    }
-    Ok(json!({ "columns": col_names, "rows": rows_out, "rowCount": rows_out.len() }))
 }
 
 #[allow(clippy::too_many_arguments)]

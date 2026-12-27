@@ -35,3 +35,16 @@
 本地：Fleet P0b Vitest 16/16；`pnpm build`（移动与桌面）成功；`check:refactor` 通过（69 线命令、921 原生命令、空 UI lint baseline）；QA gate audit 与 TC-AGENT-030 选例计划通过。Rust `cargo test --offline --locked --lib orchestration -- --test-threads=1`：159 passed、0 failed、11 ignored（真实外部/隔离探针保留忽略），53.06s；未运行 browser/native 或实际账号请求。
 
 **未完成**：真实账号绑定及迟到账单更正的人工调解、完整独立 ACP v2 actor/实机双轮、隔离环境下的 Claude/Codex 真实出码、真实三任务 DAG 与跨窗口验收、长日志作业重启续接与占用写者改善，以及三端 CLI 安装升级卸载。取消信号不承诺回滚已经成功写入的批次；已有扫描游标仍是后续恢复的依据。候选歧义需明确对账才能继续导入，不将冲突当作零费用或已对账。
+
+## R25 · 真实业务域执行（TASK-16–18）
+
+| 核查项 | 实施与边界 | 验证 |
+|---|---|---|
+| SQLite 资格 | 生产 `domain.execute` 与资格测试统一使用 `ScopedSqlite`；实际新连接校验只读、query_only、defensive/trusted_schema 设置、文件身份及单链接。资格绑定规范路径和文件身份、连接器 `rusqlite-bundled-guarded-v2`；旧路径级资格不解锁替换后的文件 | 真实 SQLite 文件、固定 Core-owned DDL 返回 `SQLITE_READONLY`、interrupt 与重新连接 |
+| 真实读 | 只读 authorizer 限主数据库、固定安全函数及 table_info；拒绝 ATTACH、扩展、连接策略变更、写 SQL、无界递归；16 KiB SQL、200 行、128 列、512 KiB JSON、16 KiB 文本单元格、2 秒/VM 步数、无 WAL/journal 的静态文件 | 两项新增 SQLite 单测，原 `wire_flows_tests` 增实际 wire 上拒绝修改 PRAGMA/ATTACH 且不创建文件 |
+| 主体 | Worker 不可自行签发 SQLite 自由查询资格或借用桌面资格。固定目录操作仍须既有实际工作树/GrantScope；Worker 独立业务会话和逐目标撤权尚未完成 | 原跨主体、Redis 一次释放/撤权与权限矩阵回归 |
+| QA | F-WS-6 文件清单同步；原有 UI 控件、case ID、policy/dependencies 和 testid catalog 不变（本轮不增加桌面交互）。`qa-orchestration.yml` 要求两个真实读连接回归输出；保留 TC-AGENT-035 的预览层 session grant 与 TC-AGENT-033 的原生 Fleet 覆盖，**不将它们计为 SQLite 运行证据** | 托管 Linux 单测执行收据仍待新 SHA |
+
+本地：`cargo test --offline --locked --lib orchestration -- --test-threads=1` 161 passed / 0 failed / 11 ignored；`check:refactor`、QA gate audit、TC-AGENT-035 选例计划通过。R24 dev_contract 通过。本轮 Rust 功能开关不改变 Cargo.lock；无需改共享 manifest。未运行真实外部数据库或 browser/native。
+
+**未完成**：独立 Worker 连接生命周期/目标撤销、各服务目标的真实资格与只读查询分页导出、固定会话 SSH/终端及 SFTP 写、LSP/build 执行入口、跨域生产诊断移交的完整敏感数据闭环；现有 SQLite 连接采用打开前后身份复核，非完整抗恶意并发路径替换的 OS 隔离。非静态 WAL/journal 数据库需独立受控快照工作流，Windows/macOS 的文件身份还须真实跨目标验证。仅保留原有八类 SQL 的有限已连接桌面元数据读取和 Redis 窄释放，不谎报九个其他引擎的 Worker 实会话。
