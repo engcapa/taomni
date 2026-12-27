@@ -9,7 +9,7 @@
 
 **R31 增量（从 `5a22afdd4` 接续）**：详见 [最新问题整改](../../docs-issue/taomni-agent-platform-code-review-20261227-r31.md) 与 [分轮台账](rounds-31-39.md)。TASK-05/07a/07b/11/12/19b/20d/21a/21b/21c 及 AC-02/05/06/07/08/13/14 的运行时、权限、重试、预算/自动化和移动 clone 路径有修补；TASK-22a 下载底层及 AC-19 增加续传恢复保护。真实账户归属、实际外部 Provider、多域独立 session、系统隔离及签名发行依然是开发或验收缺口。R31-07 仅部分实现，不能将保守账户限额计作精准多账户 ledger；R31-10 不等同模型管理器，R31-11 不等同三端真机验收。以下历史矩阵仍保留未签收项；本轮没有新增 Agent 预设支持等级、DB 引擎资格或可派发个人域。
 
-**R32 增量（部分实施）**：TASK-03/06 的 Windows Named Pipe 生产入口现通过共享 Win32 token 检查双方 SID、登录 AuthenticationId LUID、session 和实际管道精确受保护 DACL，限制一个实例；实际 pipe writer token 在处理帧前复核，CLI 发送 lease 前复核服务端。Windows GNU CLI 交叉类型检查不是 Windows 原生执行。discovery 文件与根目录 ACL、AppContainer、macOS/Linux 隔离、真实 Provider 身份/协议仍待开发，AC-04/06 未签收。见 [分轮台账](rounds-31-39.md#4-r32-实际增量--windows-ipc)。
+**R32 增量（部分实施）**：TASK-03/06 的 Windows Named Pipe 生产入口现通过共享 Win32 token 检查双方 SID、登录 AuthenticationId LUID、session 和实际管道精确受保护 DACL，限制一个实例；实际 pipe writer token 在处理帧前复核，CLI 发送 lease 前复核服务端。Windows GNU CLI 交叉类型检查不是 Windows 原生执行。后续 Windows discovery 文件/受信根目录 ACL、新建私有 DACL、句柄相对原子替换与 CLI 实查已接入；完整 profile ACL、AppContainer、macOS/Linux 隔离、真实 Provider 身份/协议仍待开发，AC-04/06 未签收。见 [分轮台账](rounds-31-39.md#4-r32-实际增量--windows-ipc)。
 
 ## 1 · TASK 拆项复核
 
@@ -17,10 +17,10 @@
 |---|---|---|
 | 01 · Spike | Run/Task、单写者、无窗口入口与 WAL；R23 锁身份/普通文件、排他 listener；R30 容量测试 | D2 无 WebView 真实启动、第二 writer、清理，三端匹配 SHA 托管证据 |
 | 02 · Provider Spike | 原 CC 双向协议、单槽、询问/审批 | D3/D4 指定真实版本、已登录隔离账号、允许/拒绝、A/B/A 两回合与驻留恢复证据；隔离网络中介未完成 |
-| 03 · 故障/通信 Spike | 代次/epoch、故障核对、R23 UID/session transport；R30 还原刷新；R32 Windows 管道真实 SID/LUID/session 和实际 DACL 双向核验 | D5 真进程异常、D6 跨 SID/UID、D7 独立 provider 协议实证；完整隔离与 discovery/Profile ACL 仍待开发 |
+| 03 · 故障/通信 Spike | 代次/epoch、故障核对、R23 UID/session transport；R30 还原刷新；R32 Windows 管道真实 SID/LUID/session 和实际 DACL 双向核验、discovery 文件身份和实际 ACL | D5 真进程异常、D6 跨 SID/UID、D7 独立 provider 协议实证；完整隔离与其他 Profile 数据/租约 ACL 仍待开发 |
 | 04 · 运行时/契约 | 单 writer、CLI/事件；69 条命令，v13 DB，R24 `usage.scan_cancel` 跨 writer 取消 | 三端运行时及 ABI 验收；旧 Core 遇新 schema 不写，仍需正式升级/降版验证 |
 | 05 · 编排 | DAG/邮箱/阻塞/公平性、预算 scope、内部委派、真实持久化槽位与停止后释放 | 真三 Task 询问/拒绝/允许/二次改码、真实进程停止和重启恢复；1/3/5 actual Worker 性能 |
-| 06 · 身份/CLI | UID/登录 session 约束、实例发现、私有 proof/租约，严格拒绝代次/epoch；R32 Windows 管道身份与权限实查、驻留续轮前重新核验持久化绑定 | Windows discovery/profile ACL 与服务签名身份、CLI 原请求跨终态完整证明、三端安装/权限负例 |
+| 06 · 身份/CLI | UID/登录 session 约束、实例发现、私有 proof/租约，严格拒绝代次/epoch；R32 Windows 管道及 discovery 文件身份/权限实查、驻留续轮前重新核验持久化绑定 | 完整 Windows profile ACL 与服务签名身份、CLI 原请求跨终态完整证明、三端安装/权限负例 |
 | 07a · 授权 | 已有 grant/人类/worker 交集、Vault epoch，R25/26/27 逐动作复核；R30 完整祖先链、撤销/收窄/换代重放 fence 与最小回执 | 每个真实业务域独立 session/object 授权、出口和注销；不能沿用主窗口身份 |
 | 07b · 审批 | owner/preview hash/dispatch/budget/device generation 检查，R30 恢复时冻结 | 多窗口/IME、本人真实认证轮次与副作用并发实测；无 MFA broker |
 | 07c · OS 隔离 | Linux bwrap 断网、已知独立 HOME/退出证明，Windows Job/Named Pipe 与 macOS 停止证明保留 | Windows AppContainer 及目录完整 ACL、macOS 实际文件/网络隔离、Linux 受信目的端网络中介，均是开发缺口，不是仅缺凭据；缺项关闭 |
@@ -63,7 +63,7 @@
 | 01 | writer、实例发现、v13；还原冻结旧代次 | 无 WebView、桌面/headless 互斥、关闭/升级、三端原生无残留 |
 | 02 | 公平调度、单槽/1/3/5 容量、父子取消、预算 | 真三 Task 允许/拒绝/二轮改码，一槽 A/B/A、熔断 |
 | 03 | CC/Codex/ACP v1 状态机、严格 id/epoch、v2 禁降级 | 指定真实版本，两回合，原请求、断线和无重复/权限副作用 |
-| 04 | Unix UID/文件身份、Windows 首管道/双向实际 SID/LUID/session/DACL、CLI discovery、69 commands | Win 跨主体原生证明、discovery/Profile ACL、三端 CLI 负例、lease/argv/环境泄漏检查 |
+| 04 | Unix UID/文件身份、Windows 首管道/双向实际 SID/LUID/session/DACL、CLI discovery、69 commands | Win 跨主体/私有 discovery 原生证明、完整 Profile ACL、三端 CLI 负例、lease/argv/环境泄漏检查 |
 | 05 | 故障和 unknown、孤儿保全、R28/R30 no-overwrite/restore | 真四断点 kill/restart、资源和效果计数、对账/退出证明 |
 | 06 | grant/Vault/SQLite/目标绑定、严格不可用；全祖先链及当前授权回执重放检查、读取不存正文；MFA 无模拟成功 | AppContainer/macOS/Linux 网络隔离、逐域越权/出口/原生目标、副作用与缓存泄漏检查 |
 | 07 | 预览/owner/版本、手机精确目标/代次/单次证明 | 双窗口竞争/关闭并回、真机、IME、本人认证、超时无写 |

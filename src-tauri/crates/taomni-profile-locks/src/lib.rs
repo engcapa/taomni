@@ -11,6 +11,8 @@ mod wait;
 
 #[cfg(windows)]
 pub mod windows_identity;
+#[cfg(windows)]
+pub mod windows_private_files;
 
 pub use lease::{
     LegacyDesktopLease, LegacyUpgradeLease, PluginDataLease, ProfileRestoreLease,

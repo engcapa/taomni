@@ -62,28 +62,44 @@ pub fn write_named_pipe_discovery(
     pipe_name: &str,
 ) -> Result<PathBuf, String> {
     let record = profile_root.join("orchestration.discovery.json");
-    let mut tmp = tempfile::NamedTempFile::new_in(profile_root).map_err(|e| e.to_string())?;
-    serde_json::to_writer(
-        &mut tmp,
-        &DiscoveryRecord {
-            protocol: ORCHESTRATION_PROTOCOL_V1.into(),
-            generation: generation.into(),
-            instance_id: instance_id.into(),
-            endpoint: pipe_name.into(),
-            transport: "named_pipe".into(),
-        },
-    )
+    let bytes = serde_json::to_vec(&DiscoveryRecord {
+        protocol: ORCHESTRATION_PROTOCOL_V1.into(),
+        generation: generation.into(),
+        instance_id: instance_id.into(),
+        endpoint: pipe_name.into(),
+        transport: "named_pipe".into(),
+    })
     .map_err(|e| e.to_string())?;
-    tmp.persist(&record).map_err(|e| e.to_string())?;
+    #[cfg(windows)]
+    taomni_profile_locks::windows_private_files::write_private_atomic(&record, &bytes, true)
+        .map_err(|e| format!("unable to publish private Windows discovery: {e}"))?;
+    #[cfg(not(windows))]
+    {
+        use std::io::Write;
+        let mut tmp = tempfile::NamedTempFile::new_in(profile_root).map_err(|e| e.to_string())?;
+        tmp.write_all(&bytes).map_err(|e| e.to_string())?;
+        tmp.persist(&record).map_err(|e| e.to_string())?;
+    }
     Ok(record)
 }
 
 pub fn remove_owned_pipe_discovery(record: &Path, instance_id: &str) {
-    let owned = std::fs::read_to_string(record)
-        .ok()
-        .and_then(|raw| serde_json::from_str::<DiscoveryRecord>(&raw).ok())
-        .is_some_and(|parsed| parsed.instance_id == instance_id);
-    if owned {
+    let belongs_to_instance = |raw: &[u8]| {
+        serde_json::from_slice::<DiscoveryRecord>(raw)
+            .is_ok_and(|parsed| parsed.instance_id == instance_id)
+    };
+    #[cfg(windows)]
+    {
+        // Check the parsed record and mark that exact opened, verified file
+        // for deletion. Never delete a subsequently swapped path.
+        let _ = taomni_profile_locks::windows_private_files::remove_private_if(
+            record,
+            16 * 1024,
+            belongs_to_instance,
+        );
+    }
+    #[cfg(not(windows))]
+    if std::fs::read(record).is_ok_and(|raw| belongs_to_instance(&raw)) {
         let _ = std::fs::remove_file(record);
     }
 }
@@ -437,16 +453,17 @@ mod tests {
         use tokio::net::windows::named_pipe::{ClientOptions, ServerOptions};
         let identity = LogonIdentity::current().unwrap();
         let dir = tempfile::tempdir().unwrap();
-        let svc =
-            Arc::new(OrchestrationService::open_persistent(dir.path(), "native-win").unwrap());
-        let name = windows_pipe_name(dir.path(), svc.instance_id());
+        let profile = dir.path().join("profile");
+        taomni_profile_locks::windows_private_files::create_private_directory(&profile).unwrap();
+        let svc = Arc::new(OrchestrationService::open_persistent(&profile, "native-win").unwrap());
+        let name = windows_pipe_name(&profile, svc.instance_id());
         // First-instance collision must not publish a usable discovery record.
         let occupied = ServerOptions::new()
             .first_pipe_instance(true)
             .create(&name)
             .unwrap();
         assert!(WindowsPipeListener::start(&svc).is_err());
-        assert!(!dir.path().join("orchestration.discovery.json").exists());
+        assert!(!profile.join("orchestration.discovery.json").exists());
         drop(occupied);
         // A same-user server with a deliberately broad ACL is not trusted by
         // the CLI even though its OS token and session are correct.
@@ -465,8 +482,27 @@ mod tests {
         drop(broad_client);
         drop(broad);
 
+        let discovery = profile.join("orchestration.discovery.json");
+        let linked = profile.join("linked-discovery.json");
+        taomni_profile_locks::windows_private_files::write_private_atomic(
+            &discovery,
+            b"existing fixture",
+            false,
+        )
+        .unwrap();
+        std::fs::hard_link(&discovery, &linked).unwrap();
+        assert!(WindowsPipeListener::start(&svc).is_err());
+        assert_eq!(std::fs::read(&linked).unwrap(), b"existing fixture");
+        assert!(ClientOptions::new().open(&name).is_err());
+        std::fs::remove_file(&linked).unwrap();
+        std::fs::remove_file(&discovery).unwrap();
+
         let listener = WindowsPipeListener::start(&svc).unwrap();
-        let record = std::fs::read(dir.path().join("orchestration.discovery.json")).unwrap();
+        let record = taomni_profile_locks::windows_private_files::read_private(
+            &profile.join("orchestration.discovery.json"),
+            16 * 1024,
+        )
+        .unwrap();
         let discovered: DiscoveryRecord = serde_json::from_slice(&record).unwrap();
         assert_eq!(discovered.endpoint, name);
         for request_id in ["one", "two", "three"] {
@@ -541,20 +577,27 @@ mod tests {
         );
         drop(client);
         listener.stop();
-        assert!(!dir.path().join("orchestration.discovery.json").exists());
+        assert!(!profile.join("orchestration.discovery.json").exists());
         assert!(ClientOptions::new().open(&name).is_err());
     }
 
     #[test]
     fn windows_pipe_discovery_naming_and_envelope_roundtrip_work_portably() {
         let dir = tempfile::tempdir().unwrap();
-        let svc = Arc::new(OrchestrationService::open_persistent(dir.path(), "gen-win").unwrap());
-        let pipe = windows_pipe_name(dir.path(), svc.instance_id());
+        #[cfg(windows)]
+        let profile = {
+            let path = dir.path().join("profile");
+            taomni_profile_locks::windows_private_files::create_private_directory(&path).unwrap();
+            path
+        };
+        #[cfg(not(windows))]
+        let profile = dir.path().to_path_buf();
+        let svc = Arc::new(OrchestrationService::open_persistent(&profile, "gen-win").unwrap());
+        let pipe = windows_pipe_name(&profile, svc.instance_id());
         assert!(pipe.starts_with(r"\\.\pipe\taomni-orch-"));
 
-        let disc =
-            write_named_pipe_discovery(dir.path(), svc.generation(), svc.instance_id(), &pipe)
-                .unwrap();
+        let disc = write_named_pipe_discovery(&profile, svc.generation(), svc.instance_id(), &pipe)
+            .unwrap();
         let parsed: DiscoveryRecord =
             serde_json::from_str(&std::fs::read_to_string(&disc).unwrap()).unwrap();
         assert_eq!(parsed.transport, "named_pipe");

@@ -1,0 +1,182 @@
+use super::*;
+
+fn owned_root() -> (tempfile::TempDir, std::path::PathBuf) {
+    let disposable = tempfile::tempdir().unwrap();
+    let profile = disposable.path().join("profile");
+    create_private_directory(&profile).unwrap();
+    (disposable, profile)
+}
+
+fn file_with_acl(root: &ProfileDirectory, name: &str, sddl: &str, bytes: &[u8]) {
+    let descriptor = Descriptor::from_sddl(sddl).unwrap();
+    let mut file = root
+        .open_child(
+            name,
+            READ | WRITE | DELETE,
+            SHARE_READ,
+            CREATE,
+            Some(&descriptor),
+        )
+        .unwrap();
+    file.write_all(bytes).unwrap();
+    file.sync_all().unwrap();
+}
+
+#[test]
+fn private_leaf_names_reject_devices_streams_paths_and_trailing_aliases() {
+    for invalid in [
+        "",
+        ".",
+        "..",
+        "a/b",
+        "a\\b",
+        "record:stream",
+        "record.",
+        "record ",
+        "CON",
+        "COM1.txt",
+        "lpt9",
+        "NUL.json",
+    ] {
+        assert!(validate_name(invalid).is_err(), "{invalid}");
+    }
+    assert!(validate_name("orchestration.discovery.json").is_ok());
+    assert!(validate_name(".taomni-private-12-123-1.tmp").is_ok());
+}
+
+#[test]
+#[ignore = "hosted Windows only: real file owner/DACL, handle-relative rename and deletion"]
+fn native_private_discovery_file_protects_create_read_replace_and_remove() {
+    let (_disposable, profile) = owned_root();
+    let record = profile.join("orchestration.discovery.json");
+    write_private_atomic(&record, b"first", true).unwrap();
+    assert_eq!(read_private(&record, 10).unwrap(), b"first");
+    assert!(read_private(&record, 4).is_err());
+    assert!(write_private_atomic(&record, b"no-overwrite", false).is_err());
+    assert_eq!(read_private(&record, 10).unwrap(), b"first");
+    write_private_atomic(&record, b"second", true).unwrap();
+    assert_eq!(read_private(&record, 10).unwrap(), b"second");
+    assert!(!remove_private_if(&record, 10, |bytes| bytes == b"first").unwrap());
+    assert!(remove_private_if(&record, 10, |bytes| bytes == b"second").unwrap());
+    assert!(!record.exists());
+    assert!(!remove_private_if(&record, 10, |_| true).unwrap());
+    assert_eq!(std::fs::read_dir(&profile).unwrap().count(), 0);
+}
+
+#[test]
+#[ignore = "hosted Windows only: actual broader ACL, hardlink/reparse and directory ACL rejection"]
+fn native_discovery_rejects_broad_acl_links_and_untrusted_profile_without_touching_objects() {
+    use std::os::windows::fs::{symlink_dir, symlink_file};
+    let (disposable, profile) = owned_root();
+    let identity = LogonIdentity::current().unwrap();
+    let private_sddl = identity.private_file_sddl();
+    let root = ProfileDirectory::open(&profile, true).unwrap();
+    let legacy_read = private_sddl.clone() + "(A;;GR;;;WD)";
+    let legacy_write = private_sddl.clone() + "(A;;GW;;;WD)";
+    let record = profile.join("orchestration.discovery.json");
+    file_with_acl(
+        &root,
+        "orchestration.discovery.json",
+        &legacy_read,
+        b"old-read-only",
+    );
+    // Even a legacy file with read-only unrelated trustees is not a private
+    // routing record. Core may replace it because no unrelated trustee can
+    // mutate it, but CLI cannot use it as discovery before that replacement.
+    assert!(read_private(&record, 128).is_err());
+    write_private_atomic(&record, b"private", true).unwrap();
+    assert_eq!(read_private(&record, 128).unwrap(), b"private");
+    assert!(remove_private_if(&record, 128, |_| true).unwrap());
+    file_with_acl(
+        &root,
+        "orchestration.discovery.json",
+        &legacy_write,
+        b"old-writable",
+    );
+    assert!(read_private(&record, 128).is_err());
+    assert!(write_private_atomic(&record, b"must-not-replace", true).is_err());
+    assert!(remove_private_if(&record, 128, |_| true).is_err());
+    assert_eq!(std::fs::read(&record).unwrap(), b"old-writable");
+    std::fs::remove_file(&record).unwrap();
+
+    write_private_atomic(&record, b"private", true).unwrap();
+    let alias = profile.join("hardlink.json");
+    std::fs::hard_link(&record, &alias).unwrap();
+    assert!(read_private(&record, 128).is_err());
+    assert!(write_private_atomic(&record, b"must-not-replace", true).is_err());
+    assert!(remove_private_if(&record, 128, |_| true).is_err());
+    assert_eq!(std::fs::read(&alias).unwrap(), b"private");
+    std::fs::remove_file(&alias).unwrap();
+    let link = profile.join("reparse.json");
+    symlink_file(&record, &link).unwrap();
+    assert!(read_private(&link, 128).is_err());
+    assert!(write_private_atomic(&link, b"must-not-replace", true).is_err());
+    assert!(remove_private_if(&link, 128, |_| true).is_err());
+    assert_eq!(read_private(&record, 128).unwrap(), b"private");
+    std::fs::remove_file(&link).unwrap();
+    let root_link = disposable.path().join("profile-link");
+    symlink_dir(&profile, &root_link).unwrap();
+    assert!(read_private(&root_link.join("orchestration.discovery.json"), 128).is_err());
+    assert!(
+        write_private_atomic(
+            &root_link.join("orchestration.discovery.json"),
+            b"must-not-replace",
+            true
+        )
+        .is_err()
+    );
+    std::fs::remove_dir(&root_link).unwrap();
+    assert_eq!(read_private(&record, 128).unwrap(), b"private");
+    drop(root);
+
+    let unsafe_root = disposable.path().join("unsafe-profile");
+    create_directory_with_descriptor(&unsafe_root, &legacy_write).unwrap();
+    assert!(
+        write_private_atomic(
+            &unsafe_root.join("discovery.json"),
+            b"must-not-publish",
+            true
+        )
+        .is_err()
+    );
+    assert_eq!(std::fs::read_dir(&unsafe_root).unwrap().count(), 0);
+    // Explicitly unprotected but otherwise owner-only child must verify its
+    // actual inheritance parent, not trust a favorable snapshot alone.
+    let inherited_sddl = private_sddl.replace("D:P", "D:");
+    let unsafe_child = unsafe_root.join("unprotected-child");
+    create_directory_with_descriptor(&unsafe_child, &inherited_sddl).unwrap();
+    let child_handle = open_directory(&unsafe_child, false).unwrap();
+    assert_eq!(
+        identity.verified_profile_acl(child_handle.as_handle()),
+        Some(false)
+    );
+    assert!(
+        write_private_atomic(
+            &unsafe_child.join("discovery.json"),
+            b"must-not-publish",
+            true
+        )
+        .is_err()
+    );
+    assert_eq!(std::fs::read_dir(&unsafe_child).unwrap().count(), 0);
+    let safe_child = profile.join("unprotected-child");
+    create_directory_with_descriptor(&safe_child, &inherited_sddl).unwrap();
+    let safe_handle = open_directory(&safe_child, false).unwrap();
+    assert_eq!(
+        identity.verified_profile_acl(safe_handle.as_handle()),
+        Some(false)
+    );
+    write_private_atomic(&safe_child.join("discovery.json"), b"trusted-parent", true).unwrap();
+    assert_eq!(
+        read_private(&safe_child.join("discovery.json"), 128).unwrap(),
+        b"trusted-parent"
+    );
+    let readonly_trust = disposable.path().join("legacy-profile");
+    create_directory_with_descriptor(&readonly_trust, &legacy_read).unwrap();
+    let safe_legacy_record = readonly_trust.join("discovery.json");
+    write_private_atomic(&safe_legacy_record, b"protected", true).unwrap();
+    assert_eq!(
+        read_private(&safe_legacy_record, 128).unwrap(),
+        b"protected"
+    );
+}

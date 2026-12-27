@@ -4,12 +4,16 @@
 use super::{DiscoveryFile, PROTOCOL_V1, RequestProof};
 #[cfg(windows)]
 use std::fs::File;
+#[cfg(not(windows))]
 use std::fs::{Metadata, OpenOptions};
-use std::io::{self, Read};
+use std::io;
+#[cfg(not(windows))]
+use std::io::Read;
 use std::path::Path;
 
 const MAX_DISCOVERY_BYTES: u64 = 16 * 1024;
 
+#[cfg(not(windows))]
 fn regular_record(meta: &Metadata) -> bool {
     if !meta.is_file() || meta.len() > MAX_DISCOVERY_BYTES {
         return false;
@@ -22,16 +26,10 @@ fn regular_record(meta: &Metadata) -> bool {
             return false;
         }
     }
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::MetadataExt;
-        if meta.file_attributes() & 0x400 != 0 {
-            return false;
-        }
-    }
     true
 }
 
+#[cfg(not(windows))]
 pub(super) fn read_discovery(path: &Path) -> io::Result<String> {
     let named = path.symlink_metadata()?;
     if !regular_record(&named) {
@@ -43,11 +41,6 @@ pub(super) fn read_discovery(path: &Path) -> io::Result<String> {
     {
         use std::os::unix::fs::OpenOptionsExt;
         options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
-    }
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::OpenOptionsExt;
-        options.custom_flags(0x00200000); // FILE_FLAG_OPEN_REPARSE_POINT
     }
     let file = options.open(path)?;
     let opened = file.metadata()?;
@@ -68,6 +61,18 @@ pub(super) fn read_discovery(path: &Path) -> io::Result<String> {
         return Err(io::Error::other("discovery exceeds limit"));
     }
     Ok(raw)
+}
+
+#[cfg(windows)]
+pub(super) fn read_discovery(path: &Path) -> io::Result<String> {
+    // Read bytes only from an actual protected owner-only file within a
+    // verified local profile root, then independently validate the pipe peer.
+    let bytes = taomni_profile_locks::windows_private_files::read_private(
+        path,
+        MAX_DISCOVERY_BYTES as usize,
+    )?;
+    String::from_utf8(bytes)
+        .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "invalid discovery text"))
 }
 
 #[cfg(any(windows, test))]
@@ -233,6 +238,32 @@ mod tests {
             "inst-abc"
         ));
         assert!(!valid_pipe_name(r"C:\not-a-pipe", "inst-abc"));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    #[ignore = "hosted Windows only: actual ACL and hardlink discovery on the production CLI reader"]
+    fn cli_windows_discovery_reads_only_protected_private_record() {
+        use taomni_profile_locks::windows_private_files::{
+            create_private_directory, write_private_atomic,
+        };
+        let dir = std::env::temp_dir().join(format!("taomni-cli-test-{}", uuid::Uuid::new_v4()));
+        create_private_directory(&dir).unwrap();
+        let record = dir.join("orchestration.discovery.json");
+        let raw = r#"{"protocol":"taomni.orchestration.v1","generation":"g","instanceId":"inst-1","endpoint":"ignored","transport":"named_pipe"}"#;
+        write_private_atomic(&record, raw.as_bytes(), false).unwrap();
+        assert_eq!(read_discovery(&record).unwrap(), raw);
+        let alias = dir.join("alias.json");
+        std::fs::hard_link(&record, &alias).unwrap();
+        assert!(read_discovery(&record).is_err());
+        std::fs::remove_file(&alias).unwrap();
+        assert_eq!(read_discovery(&record).unwrap(), raw);
+        // Ordinary default-DACL data must not be accepted as trusted routing
+        // even if it happens to have the same JSON shape.
+        let legacy = dir.join("legacy.json");
+        std::fs::write(&legacy, raw).unwrap();
+        assert!(read_discovery(&legacy).is_err());
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[cfg(unix)]

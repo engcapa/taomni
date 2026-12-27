@@ -118,66 +118,82 @@ impl LogonIdentity {
     /// Inspect the security descriptor on the connected/open pipe handle,
     /// not the path or a caller's SDDL. No extra ACE or unprotected DACL.
     pub fn verify_pipe_dacl(&self, pipe: BorrowedHandle<'_>) -> bool {
-        let (mut owner, mut dacl, mut descriptor) = (null_mut(), null_mut(), null_mut());
-        let result = unsafe {
-            GetSecurityInfo(
-                pipe.as_raw_handle(),
-                SE_FILE_OBJECT,
-                OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION,
-                &mut owner,
-                null_mut(),
-                &mut dacl,
-                null_mut(),
-                &mut descriptor,
-            )
-        };
-        if result != 0 || descriptor.is_null() {
-            return false;
-        }
-        let descriptor = LocalAllocation(descriptor);
-        if owner.is_null() || dacl.is_null() || sid_string(owner).ok().as_ref() != Some(&self.sid) {
-            return false;
-        }
-        let (mut control, mut revision) = (0, 0);
-        if unsafe { GetSecurityDescriptorControl(descriptor.0, &mut control, &mut revision) } == 0
-            || control & SE_DACL_PROTECTED == 0
-        {
-            return false;
-        }
-        // SECURITY_DESCRIPTOR fields from kernel GetSecurityInfo are valid.
-        // ACL header: revision/reserved/size/ACE count/reserved.
-        let acl = dacl.cast::<u8>();
-        let acl_size = unsafe { u16::from_le_bytes([*acl.add(2), *acl.add(3)]) } as usize;
-        let count = unsafe { u16::from_le_bytes([*acl.add(4), *acl.add(5)]) };
-        if count != 1 || acl_size < 8 + 8 + 8 {
-            return false;
-        }
-        let mut ace = null_mut();
-        if unsafe { GetAce(dacl, 0, &mut ace) } == 0 || ace.is_null() {
-            return false;
-        }
-        let offset = (ace as usize).checked_sub(dacl as usize);
-        if !offset.is_some_and(|offset| offset >= 8 && offset <= acl_size - 16) {
-            return false;
-        }
-        let ace = ace.cast::<u8>();
-        let size = unsafe { u16::from_le_bytes([*ace.add(2), *ace.add(3)]) } as usize;
-        let mask =
-            unsafe { u32::from_le_bytes([*ace.add(4), *ace.add(5), *ace.add(6), *ace.add(7)]) };
-        if size < 16 || offset.unwrap() + size > acl_size
-            || unsafe { *ace } != 0 // ACCESS_ALLOWED_ACE_TYPE
-            || unsafe { *ace.add(1) } != 0 // no inherited/inheritable ACE
-            || !matches!(mask, FILE_GENERIC_READ_WRITE | GENERIC_READ_WRITE)
-        {
-            return false;
-        }
-        // ACCESS_ALLOWED_ACE SidStart at byte 8. Check the bounded SID
-        // before passing it to the OS conversion routine.
-        let count = unsafe { *ace.add(9) } as usize;
-        if 8 + 8 + count * 4 != size {
-            return false;
-        }
-        sid_string(unsafe { ace.add(8).cast() }).ok().as_ref() == Some(&self.sid)
+        self.exact_dacl(pipe, &[FILE_GENERIC_READ_WRITE, GENERIC_READ_WRITE])
+    }
+
+    pub(super) fn private_file_sddl(&self) -> String {
+        format!("O:{}D:P(A;;FA;;;{})", self.sid, self.sid)
+    }
+
+    pub(super) fn verify_private_file_dacl(&self, file: BorrowedHandle<'_>) -> bool {
+        // FILE_ALL_ACCESS or its equivalent GENERIC_ALL representation.
+        self.exact_dacl(file, &[0x001f_01ff, 0x1000_0000])
+    }
+
+    fn exact_dacl(&self, handle: BorrowedHandle<'_>, masks: &[u32]) -> bool {
+        actual_acl(handle).is_ok_and(|acl| {
+            acl.owner == self.sid
+                && acl.protected
+                && acl.entries.len() == 1
+                && acl.entries[0].kind == 0
+                && acl.entries[0].flags == 0
+                && masks.contains(&acl.entries[0].mask)
+                && acl.entries[0].sid == self.sid
+        })
+    }
+
+    /// A profile directory may retain its existing inherited permissions; do
+    /// not lower its existing ACL just to publish discovery. The actual
+    /// owner must be this SID and no untrusted trustee may mutate the object.
+    /// SYSTEM and local Administrators are part of the host trust boundary.
+    pub(super) fn verify_trusted_container_acl(&self, handle: BorrowedHandle<'_>) -> bool {
+        self.verified_profile_acl(handle).is_some()
+    }
+
+    /// The boolean is the actual DACL's protection bit. An unprotected root
+    /// also needs proof of the trusted inheritance chain up to a protected
+    /// ancestor (or the volume root) before it can be used.
+    pub(super) fn verified_profile_acl(&self, handle: BorrowedHandle<'_>) -> Option<bool> {
+        actual_acl(handle)
+            .ok()
+            .filter(|acl| self.trusted_container_acl(acl))
+            .map(|acl| acl.protected)
+    }
+
+    pub(super) fn verified_ancestor_acl(&self, handle: BorrowedHandle<'_>) -> Option<bool> {
+        actual_acl(handle)
+            .ok()
+            .filter(|acl| self.trusted_ancestor_acl(acl))
+            .map(|acl| acl.protected)
+    }
+
+    fn trusted_host_sid(&self, sid: &str) -> bool {
+        sid == self.sid || sid == "S-1-5-18" || sid == "S-1-5-32-544"
+    }
+
+    fn trusted_container_acl(&self, acl: &ActualAcl) -> bool {
+        acl.owner == self.sid && self.trustees_read_only(acl, 0)
+    }
+
+    fn trusted_ancestor_acl(&self, acl: &ActualAcl) -> bool {
+        // A volume/ancestor may permit creation of other children, such as
+        // the standard C:\ root granting create-folder to ordinary users.
+        // It may not permit outsiders to delete children or mutate owner,
+        // ACL, attributes or reparse state. SYSTEM/admin are host trust.
+        self.trusted_host_sid(&acl.owner) && self.trustees_read_only(acl, 2 | 4)
+    }
+
+    fn trustees_read_only(&self, acl: &ActualAcl, extra_allowed: u32) -> bool {
+        const SAFE_READ_TRAVERSE: u32 = 0xa012_00a9;
+        acl.entries.iter().all(|ace| {
+            // Standard deny ACEs cannot increase access. Inherit-only
+            // ACEs cannot affect this object's ACL; our new files carry
+            // a protected DACL and never inherit from the container.
+            ace.kind == 1
+                || ace.flags & 0x08 != 0
+                || self.trusted_host_sid(&ace.sid)
+                || ace.mask & !(SAFE_READ_TRAVERSE | extra_allowed) == 0
+        })
     }
     pub fn verify_peer(&self, pipe: BorrowedHandle<'_>, peer: PipePeer) -> bool {
         let pipe = pipe.as_raw_handle();
@@ -218,6 +234,92 @@ impl LogonIdentity {
         let token = unsafe { OwnedHandle::from_raw_handle(token) };
         token_identity(token.as_raw_handle()).is_ok_and(|identity| identity == *self)
     }
+}
+
+struct Ace {
+    kind: u8,
+    flags: u8,
+    mask: u32,
+    sid: String,
+}
+
+struct ActualAcl {
+    owner: String,
+    protected: bool,
+    entries: Vec<Ace>,
+}
+
+fn actual_acl(handle: BorrowedHandle<'_>) -> io::Result<ActualAcl> {
+    let bad = || io::Error::other("unverified owner or access control list");
+    let (mut owner, mut dacl, mut descriptor) = (null_mut(), null_mut(), null_mut());
+    let result = unsafe {
+        GetSecurityInfo(
+            handle.as_raw_handle(),
+            SE_FILE_OBJECT,
+            OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION,
+            &mut owner,
+            null_mut(),
+            &mut dacl,
+            null_mut(),
+            &mut descriptor,
+        )
+    };
+    if result != 0 || descriptor.is_null() {
+        return Err(bad());
+    }
+    let descriptor = LocalAllocation(descriptor);
+    if owner.is_null() || dacl.is_null() {
+        return Err(bad());
+    }
+    let owner = sid_string(owner)?;
+    let (mut control, mut revision) = (0, 0);
+    if unsafe { GetSecurityDescriptorControl(descriptor.0, &mut control, &mut revision) } == 0 {
+        return Err(bad());
+    }
+    // The ACL header and ACE pointers are returned by the OS. Check each
+    // bounded standard ACE before converting its SID. Unknown ACE types and
+    // unrecognized flag bits are not an authorization proof.
+    let acl = dacl.cast::<u8>();
+    let acl_size = unsafe { u16::from_le_bytes([*acl.add(2), *acl.add(3)]) } as usize;
+    let count = unsafe { u16::from_le_bytes([*acl.add(4), *acl.add(5)]) };
+    if count == 0 || acl_size < 24 || count as usize > (acl_size - 8) / 16 {
+        return Err(bad());
+    }
+    let mut entries = Vec::with_capacity(count as usize);
+    for index in 0..count {
+        let mut ace = null_mut();
+        if unsafe { GetAce(dacl, index as u32, &mut ace) } == 0 || ace.is_null() {
+            return Err(bad());
+        }
+        let offset = (ace as usize).checked_sub(dacl as usize).ok_or_else(bad)?;
+        if offset < 8 || offset > acl_size - 16 {
+            return Err(bad());
+        }
+        let ace = ace.cast::<u8>();
+        let kind = unsafe { *ace };
+        let flags = unsafe { *ace.add(1) };
+        let size = unsafe { u16::from_le_bytes([*ace.add(2), *ace.add(3)]) } as usize;
+        let mask =
+            unsafe { u32::from_le_bytes([*ace.add(4), *ace.add(5), *ace.add(6), *ace.add(7)]) };
+        if size < 16 || offset + size > acl_size || !matches!(kind, 0 | 1) || flags & !0x1f != 0 {
+            return Err(bad());
+        }
+        let sid_subauthorities = unsafe { *ace.add(9) } as usize;
+        if 16 + sid_subauthorities * 4 != size {
+            return Err(bad());
+        }
+        entries.push(Ace {
+            kind,
+            flags,
+            mask,
+            sid: sid_string(unsafe { ace.add(8).cast() })?,
+        });
+    }
+    Ok(ActualAcl {
+        owner,
+        protected: control & SE_DACL_PROTECTED != 0,
+        entries,
+    })
 }
 
 #[derive(Clone, Copy)]
@@ -364,6 +466,79 @@ fn sid_string(sid: *mut c_void) -> io::Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn trusted_profile_acl_rejects_other_owners_and_each_write_like_right() {
+        let identity = LogonIdentity {
+            sid: "S-1-5-21-1000".into(),
+            session: 1,
+            authentication_id: Luid { low: 4, high: 0 },
+        };
+        let mut acl = ActualAcl {
+            owner: identity.sid.clone(),
+            protected: false,
+            entries: vec![
+                Ace {
+                    kind: 0,
+                    flags: 0,
+                    sid: identity.sid.clone(),
+                    mask: 0x001f_01ff,
+                },
+                Ace {
+                    kind: 0,
+                    flags: 0x10,
+                    sid: "S-1-5-18".into(),
+                    mask: 0x001f_01ff,
+                },
+                Ace {
+                    kind: 0,
+                    flags: 0x10,
+                    sid: "S-1-5-32-544".into(),
+                    mask: 0x001f_01ff,
+                },
+                Ace {
+                    kind: 0,
+                    flags: 0x10,
+                    sid: "S-1-1-0".into(),
+                    mask: 0xa012_00a9,
+                },
+                Ace {
+                    kind: 0,
+                    flags: 0x08,
+                    sid: "S-1-3-0".into(),
+                    mask: 0x001f_01ff,
+                },
+            ],
+        };
+        assert!(identity.trusted_container_acl(&acl));
+        for right in [
+            2,
+            4,
+            0x10,
+            0x40,
+            0x100,
+            0x0001_0000,
+            0x0004_0000,
+            0x0008_0000,
+            0x1000_0000,
+            0x4000_0000,
+        ] {
+            acl.entries[3].mask = 0xa012_00a9 | right;
+            assert!(
+                !identity.trusted_container_acl(&acl),
+                "other trustee right {right:x}"
+            );
+        }
+        acl.entries[3].mask = 0xa012_00a9;
+        acl.owner = "S-1-5-21-1001".into();
+        assert!(!identity.trusted_container_acl(&acl));
+        assert!(!identity.trusted_ancestor_acl(&acl));
+        acl.owner = "S-1-5-18".into();
+        acl.entries[3].mask |= 4;
+        assert!(identity.trusted_ancestor_acl(&acl));
+        acl.entries[3].mask |= 0x0004_0000;
+        assert!(!identity.trusted_ancestor_acl(&acl));
+    }
+
     #[test]
     fn exact_logon_policy_distinguishes_user_session_and_authentication_id() {
         let same = LogonIdentity {

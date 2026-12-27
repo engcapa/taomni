@@ -16082,6 +16082,9 @@ files:
 - src-tauri/crates/taomni-cli/src/main.rs
 - src-tauri/crates/taomni-cli/Cargo.toml
 - src-tauri/crates/taomni-profile-locks/src/windows_identity.rs
+- src-tauri/crates/taomni-profile-locks/src/windows_private_files.rs
+- src-tauri/crates/taomni-profile-locks/src/windows_private_files_tests.rs
+- src-tauri/crates/taomni-profile-locks/src/lib.rs
 - src/layouts/main/MainLayoutView.tsx
 - src-tauri/src/orchestration/gates.rs
 - src-tauri/src/orchestration/mailbox.rs

@@ -35,7 +35,7 @@
 
 | 轮次 | 目标 / 依赖边界 | 状态 |
 |---|---|---|
-| R32 | 三端隔离、可信 Provider 网络、身份租约与真实协议 | 部分实现：Windows Named Pipe 双向 SID / logon LUID / session、精确受保护 DACL 及单实例检查；已有受管驻留 Provider 续轮前重验绑定；实际跨账户、discovery/profile ACL、AppContainer、macOS/Linux 隔离和真实 Provider 仍开放 |
+| R32 | 三端隔离、可信 Provider 网络、身份租约与真实协议 | 部分实现：Windows Named Pipe 双向 SID / logon LUID / session、精确受保护 DACL 及单实例检查；已有受管驻留 Provider 续轮前重验绑定；实际 discovery 文件/受信父目录 ACL 与句柄操作新增；跨账户、完整 profile ACL、AppContainer、macOS/Linux 隔离和真实 Provider 仍开放 |
 | R33 | 独立 Worker session、逐对象 DB/Redis/HBase、固定 SSH/terminal | 待开发；主窗口会话不能冒充 Worker 独立身份 |
 | R34 | 受控工作区执行、文件传输、LSP/Git、多源搜索及跨域交接 | 部分实现：Unix 受管链接工作树当前分支/HEAD 引用精确读取，Core/CLI/UI 接入；通用 build/test、其他 Git 动作、Windows、LSP/文件/移交仍待开发 |
 | R35 | 移动监督与接续、真实 Agent/PTY、子任务、竞速/checkpoint/PR | 待开发 |
@@ -81,3 +81,12 @@ R37 同路径真实 undo 的生产链复核：既有 `local_document::edit` 仅�
 本轮暂未达到完整 P0/P1/P2 开发结束条件：R31-07 真实付费身份仍仅部分完成；R32/R34/R36 为局部生产增量；R33/R35/R37/R38/R39 后续可编码的能力仍未完成。现有 19 域、42 预设、11 DB 与 TASK/AC 矩阵见 [最终审计](final-p0-p2-audit.md)；没有新增已验收 AC 或 Agent 预设执行资格。
 
 最终开发 SHA 的完整 `pnpm build` 返回 0，TypeScript、`check:refactor`、mobile Vite 和 desktop Vite 均完成；既有 Vite 导入兼容、分包大小及插件耗时提示保留。本轮未重跑全部 Vitest，R30 五项遗留按上文基线对照追踪，不把完整测试套件标为绿色。
+
+## 6. 接续开发 · R32 Windows discovery ACL 与文件身份
+
+从实际 HEAD `960933f2b` 继续，工作树初始干净。Core listener 和 taomni-cli 共用 `taomni-profile-locks/src/windows_private_files.rs` 与 `windows_identity.rs`。真实文件打开后验证当前用户 SID、DACL 保护、持久 ACL 本地卷、单链接及非重解析点；受信目录/祖先句柄检查，文件创建即施加精确私有 DACL，目录相对打开、替换和删除避免名称替换。兼容仅限可证明安全的旧记录，不静默覆盖不安全对象，不改动用户目录 ACL。CLI 在读取发现记录前采用相同验证，管道 SID/LUID/session 与实际权限检查不变。
+
+- `listener_win.rs`、`taomni-cli/src/transport_identity.rs`；共享 ACL 单元断言、native 私有记录生命周期、目录继承/链接/宽 ACL 拒绝以及实际 CLI 读取回归；TC-AGENT-013 和 Windows 托管工作流已接入，既有 case 注册及依赖不变。
+- 实际 CLI 与共享 crate 在隔离 Windows GNU target 的 `cargo check --locked --offline ... --tests` 通过；独立 listener 类型检查（Core stub）通过；改动 Rust 格式与 diff 检查通过。不是完整 Windows Core 构建、真实 Windows ACL 执行或已验收。
+- **未完成开发**：完整 profile DB/lock/proof/lease ACL、每次调用跨生命周期的 canonical 目录身份、真实签名主体、AppContainer/SID broker、macOS/Linux 网络与文件隔离；对不可信目录的明确拒绝仍可能因原有启动耦合阻断其他后台服务，需要独立恢复 UX。
+- **待托管验证**：真实 Windows ACL/链接生命周期、跨 SID、特殊卷、升级兼容与匹配源码回执。保留安全失效拒绝；未签收 TASK-03/06/07c，AC-04/06 仍开放。

@@ -47,7 +47,19 @@ jobs:
           cargo test --locked -p taomni-profile-locks exact_logon_policy_distinguishes_user_session_and_authentication_id 2>&1 | tee ../evidence/windows-logon-policy.log
           grep -F 'exact_logon_policy_distinguishes_user_session_and_authentication_id ... ok' ../evidence/windows-logon-policy.log
           grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/windows-logon-policy.log
+          cargo test --locked -p taomni-profile-locks trusted_profile_acl_rejects_other_owners_and_each_write_like_right 2>&1 | tee ../evidence/windows-profile-acl-policy.log
+          grep -F 'trusted_profile_acl_rejects_other_owners_and_each_write_like_right ... ok' ../evidence/windows-profile-acl-policy.log
+          grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/windows-profile-acl-policy.log
+          for scenario in native_private_discovery_file_protects_create_read_replace_and_remove native_discovery_rejects_broad_acl_links_and_untrusted_profile_without_touching_objects; do
+            logfile="../evidence/${scenario}.log"
+            cargo test --locked -p taomni-profile-locks "$scenario" -- --ignored --test-threads=1 2>&1 | tee "$logfile"
+            grep -F "$scenario ... ok" "$logfile"
+            grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' "$logfile"
+          done
           cargo test --locked -p taomni-cli 2>&1 | tee ../evidence/cli.log
+          cargo test --locked -p taomni-cli cli_windows_discovery_reads_only_protected_private_record -- --ignored --test-threads=1 2>&1 | tee ../evidence/windows-cli-discovery.log
+          grep -F 'cli_windows_discovery_reads_only_protected_private_record ... ok' ../evidence/windows-cli-discovery.log
+          grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/windows-cli-discovery.log
       - name: Preserve Windows IPC evidence
         if: always()
         uses: actions/upload-artifact@v4
