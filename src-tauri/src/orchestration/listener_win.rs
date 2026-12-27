@@ -1,4 +1,4 @@
-//! Windows Named Pipe IPC listener with explicit owner-only DACL, remote-client rejection,
+//! Windows Named Pipe IPC listener with exact user SID/logon identity, remote-client rejection,
 //! first-instance exclusivity, atomic discovery record, and clean shutdown (CR-15 / §3.3).
 //!
 //! Portable pipe-name & envelope validation helpers compile and are unit-tested on all platforms;
@@ -26,10 +26,6 @@ pub fn windows_pipe_name(profile_root: &Path, instance_id: &str) -> String {
         .collect();
     format!(r"\\.\pipe\taomni-orch-{}-{clean_inst}", &profile_hash[..16])
 }
-
-/// Owner-only SDDL DACL string: protected DACL granting Generic All strictly to Owner (`OW`),
-/// denying Everyone / Network / other local accounts (CR-15).
-pub const WINDOWS_OWNER_ONLY_SDDL: &str = "D:P(A;;GA;;;OW)";
 
 pub fn process_ipc_frame_bytes(
     service: &std::sync::Arc<OrchestrationService>,
@@ -106,6 +102,19 @@ pub async fn handle_framed_stream_with_cancel<S>(
 where
     S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin,
 {
+    handle_framed_stream_checked(service, stream, cancel, io_timeout, |_| true).await
+}
+
+async fn handle_framed_stream_checked<S>(
+    service: &std::sync::Arc<OrchestrationService>,
+    stream: &mut S,
+    cancel: &tokio_util::sync::CancellationToken,
+    io_timeout: std::time::Duration,
+    verify_writer: impl FnOnce(&S) -> bool,
+) -> bool
+where
+    S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin,
+{
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     let mut hdr = [0u8; 4];
     let hdr_ok = tokio::select! {
@@ -124,7 +133,7 @@ where
         _ = cancel.cancelled() => return false,
         res = tokio::time::timeout(io_timeout, stream.read_exact(&mut buf)) => matches!(res, Ok(Ok(_))),
     };
-    if !body_ok {
+    if !body_ok || !verify_writer(stream) {
         return false;
     }
     let Some(resp) = process_ipc_frame_bytes(service, &buf) else {
@@ -185,19 +194,36 @@ impl WindowsPipeListener {
                     }
                 };
                 rt.block_on(async move {
+                    use std::os::windows::io::AsHandle;
+                    use taomni_profile_locks::windows_identity::{LogonIdentity, PipePeer};
                     use tokio::net::windows::named_pipe::ServerOptions;
-                    let mut opts = ServerOptions::new();
-                    opts.first_pipe_instance(true).reject_remote_clients(true);
-                    // Hold the first instance for our entire listener lifetime.
-                    // Never close/recreate it between clients or advertise a
-                    // pipe that could not be created with the required DACL.
-                    let mut server = match create_owner_only_pipe(&opts, &pipe_bg) {
-                        Ok(server) => server,
+                    let identity = match LogonIdentity::current() {
+                        Ok(identity) => identity,
                         Err(e) => {
-                            let _ = ready_tx.send(Err(e.to_string()));
+                            let _ =
+                                ready_tx.send(Err(format!("pipe owner identity unavailable: {e}")));
                             return;
                         }
                     };
+                    let mut opts = ServerOptions::new();
+                    opts.first_pipe_instance(true)
+                        .reject_remote_clients(true)
+                        .max_instances(1);
+                    // Hold the first instance for our entire listener lifetime.
+                    // Never close/recreate it between clients or advertise a
+                    // pipe that could not be created with the required DACL.
+                    let mut server =
+                        match create_owner_only_pipe(&opts, &pipe_bg, &identity.pipe_sddl()) {
+                            Ok(server) => server,
+                            Err(e) => {
+                                let _ = ready_tx.send(Err(e.to_string()));
+                                return;
+                            }
+                        };
+                    if !identity.verify_pipe_dacl(server.as_handle()) {
+                        let _ = ready_tx.send(Err("named pipe ACL verification failed".into()));
+                        return;
+                    }
                     if cancel_bg.is_cancelled() {
                         let _ = ready_tx.send(Err("listener startup cancelled".into()));
                         return;
@@ -226,15 +252,23 @@ impl WindowsPipeListener {
                         };
                         match connected {
                             Ok(Ok(())) => {
-                                // The owner-only DACL and an app lease are
-                                // both required; a different interactive
-                                // logon session cannot consume that lease.
-                                if same_client_session(&server) {
-                                    let replied = handle_framed_stream_with_cancel(
+                                // The exact owner DACL, live peer identity,
+                                // effective writer identity and application
+                                // lease are all independent requirements.
+                                if identity.verify_peer(server.as_handle(), PipePeer::Client)
+                                    && identity.verify_pipe_dacl(server.as_handle())
+                                {
+                                    let replied = handle_framed_stream_checked(
                                         &svc,
                                         &mut server,
                                         &cancel_bg,
                                         WINDOWS_PIPE_FRAME_IO_TIMEOUT,
+                                        |pipe| {
+                                            identity.verify_peer(pipe.as_handle(), PipePeer::Client)
+                                                && identity.verify_pipe_dacl(pipe.as_handle())
+                                                && identity
+                                                    .verify_last_client_writer(pipe.as_handle())
+                                        },
                                     )
                                     .await;
                                     if replied {
@@ -341,31 +375,18 @@ unsafe extern "system" {
 #[link(name = "kernel32")]
 unsafe extern "system" {
     fn LocalFree(hmem: *mut core::ffi::c_void) -> *mut core::ffi::c_void;
-    fn GetNamedPipeClientSessionId(pipe: *mut core::ffi::c_void, session_id: *mut u32) -> i32;
-    fn GetCurrentProcessId() -> u32;
-    fn ProcessIdToSessionId(process_id: u32, session_id: *mut u32) -> i32;
-}
-
-#[cfg(windows)]
-fn same_client_session(pipe: &tokio::net::windows::named_pipe::NamedPipeServer) -> bool {
-    use std::os::windows::io::AsRawHandle;
-    let (mut client, mut own) = (0, 0);
-    unsafe {
-        GetNamedPipeClientSessionId(pipe.as_raw_handle(), &mut client) != 0
-            && ProcessIdToSessionId(GetCurrentProcessId(), &mut own) != 0
-            && client == own
-    }
 }
 
 #[cfg(windows)]
 fn create_owner_only_pipe(
     opts: &tokio::net::windows::named_pipe::ServerOptions,
     pipe_name: &str,
+    sddl: &str,
 ) -> std::io::Result<tokio::net::windows::named_pipe::NamedPipeServer> {
     use std::ffi::OsStr;
     use std::os::windows::ffi::OsStrExt;
 
-    let sddl_wide: Vec<u16> = OsStr::new(WINDOWS_OWNER_ONLY_SDDL)
+    let sddl_wide: Vec<u16> = OsStr::new(sddl)
         .encode_wide()
         .chain(std::iter::once(0))
         .collect();
@@ -410,8 +431,11 @@ mod tests {
     #[tokio::test]
     #[ignore = "requires hosted Windows named-pipe execution"]
     async fn native_pipe_publishes_only_live_endpoint_and_reuses_first_instance() {
+        use std::os::windows::io::AsHandle;
+        use taomni_profile_locks::windows_identity::{LogonIdentity, PipePeer};
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
         use tokio::net::windows::named_pipe::{ClientOptions, ServerOptions};
+        let identity = LogonIdentity::current().unwrap();
         let dir = tempfile::tempdir().unwrap();
         let svc =
             Arc::new(OrchestrationService::open_persistent(dir.path(), "native-win").unwrap());
@@ -424,6 +448,22 @@ mod tests {
         assert!(WindowsPipeListener::start(&svc).is_err());
         assert!(!dir.path().join("orchestration.discovery.json").exists());
         drop(occupied);
+        // A same-user server with a deliberately broad ACL is not trusted by
+        // the CLI even though its OS token and session are correct.
+        let test_sddl = identity.pipe_sddl().replace("GRGW", "GA");
+        let broad = create_owner_only_pipe(
+            ServerOptions::new()
+                .first_pipe_instance(true)
+                .max_instances(1),
+            &name,
+            &test_sddl,
+        )
+        .unwrap();
+        let broad_client = ClientOptions::new().open(&name).unwrap();
+        assert!(identity.verify_peer(broad_client.as_handle(), PipePeer::Server));
+        assert!(!identity.verify_pipe_dacl(broad_client.as_handle()));
+        drop(broad_client);
+        drop(broad);
 
         let listener = WindowsPipeListener::start(&svc).unwrap();
         let record = std::fs::read(dir.path().join("orchestration.discovery.json")).unwrap();
@@ -438,7 +478,12 @@ mod tests {
                     .create(&name)
                     .is_err()
             );
+            // A second server instance must be impossible even without
+            // first-instance checking (the same user could otherwise race).
+            assert!(ServerOptions::new().create(&name).is_err());
             let mut client = ClientOptions::new().open(&name).unwrap();
+            assert!(identity.verify_peer(client.as_handle(), PipePeer::Server));
+            assert!(identity.verify_pipe_dacl(client.as_handle()));
             let frame = json!({
                 "handshake": {"protocol": ORCHESTRATION_PROTOCOL_V1, "generation": svc.generation(),
                     "instanceId": svc.instance_id(), "capabilities": []},
@@ -466,6 +511,35 @@ mod tests {
             assert_eq!(reply["error"]["code"], "UNAUTHORIZED");
             drop(client);
         }
+        // Same process and session but anonymous writer. A process-token-
+        // only check would accept the frame; token identification must reject it.
+        tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+        let mut client = ClientOptions::new()
+            .security_qos_flags(0)
+            .open(&name)
+            .unwrap();
+        let frame = json!({
+            "handshake": {"protocol": ORCHESTRATION_PROTOCOL_V1, "generation": svc.generation(),
+                "instanceId":svc.instance_id(), "capabilities":[]},
+            "request":{"requestId":"anonymous-writer","command":"settings.get","params":{},
+                "protocol":ORCHESTRATION_PROTOCOL_V1},
+            "proof":{"requestId":"anonymous-writer","command":"settings.get","generation":svc.generation(),
+                "argsHash":hex::encode(Sha256::digest(b"{}"))}
+        });
+        let bytes = serde_json::to_vec(&frame).unwrap();
+        client
+            .write_all(&(bytes.len() as u32).to_be_bytes())
+            .await
+            .unwrap();
+        client.write_all(&bytes).await.unwrap();
+        let rejected = tokio::time::timeout(std::time::Duration::from_secs(5), client.read_u32())
+            .await
+            .expect("anonymous writer must be disconnected");
+        assert!(
+            rejected.is_err(),
+            "unidentified writer received an application response"
+        );
+        drop(client);
         listener.stop();
         assert!(!dir.path().join("orchestration.discovery.json").exists());
         assert!(ClientOptions::new().open(&name).is_err());
@@ -477,7 +551,6 @@ mod tests {
         let svc = Arc::new(OrchestrationService::open_persistent(dir.path(), "gen-win").unwrap());
         let pipe = windows_pipe_name(dir.path(), svc.instance_id());
         assert!(pipe.starts_with(r"\\.\pipe\taomni-orch-"));
-        assert_eq!(WINDOWS_OWNER_ONLY_SDDL, "D:P(A;;GA;;;OW)");
 
         let disc =
             write_named_pipe_discovery(dir.path(), svc.generation(), svc.instance_id(), &pipe)
@@ -592,6 +665,47 @@ mod tests {
         assert!(disc.exists());
         remove_owned_pipe_discovery(&disc, svc.instance_id());
         assert!(!disc.exists());
+    }
+
+    #[tokio::test]
+    async fn framed_stream_rejects_unverified_writer_before_ipc() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let dir = tempfile::tempdir().unwrap();
+        let svc =
+            Arc::new(OrchestrationService::open_persistent(dir.path(), "writer-check").unwrap());
+        let (mut client, mut server) = tokio::io::duplex(4096);
+        let frame = json!({
+            "handshake": {"protocol": ORCHESTRATION_PROTOCOL_V1, "generation": svc.generation(),
+                "instanceId":svc.instance_id(), "capabilities":[]},
+            "request":{"requestId":"verify-writer","command":"settings.get","params":{},
+                "protocol":ORCHESTRATION_PROTOCOL_V1},
+            "proof":{"requestId":"verify-writer","command":"settings.get","generation":svc.generation(),
+                "argsHash":hex::encode(Sha256::digest(b"{}"))}
+        });
+        let bytes = serde_json::to_vec(&frame).unwrap();
+        client
+            .write_all(&(bytes.len() as u32).to_be_bytes())
+            .await
+            .unwrap();
+        client.write_all(&bytes).await.unwrap();
+        let checked = std::cell::Cell::new(false);
+        let replied = handle_framed_stream_checked(
+            &svc,
+            &mut server,
+            &tokio_util::sync::CancellationToken::new(),
+            std::time::Duration::from_secs(1),
+            |_| {
+                checked.set(true);
+                false
+            },
+        )
+        .await;
+        assert!(checked.get());
+        assert!(!replied);
+        drop(server);
+        let mut buf = Vec::new();
+        client.read_to_end(&mut buf).await.unwrap();
+        assert!(buf.is_empty());
     }
 
     #[tokio::test]

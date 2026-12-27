@@ -9,6 +9,9 @@ mod lease;
 mod paths;
 mod wait;
 
+#[cfg(windows)]
+pub mod windows_identity;
+
 pub use lease::{
     LegacyDesktopLease, LegacyUpgradeLease, PluginDataLease, ProfileRestoreLease,
     ProfileStateLease, ProfileUseLease, VaultOperationLease,

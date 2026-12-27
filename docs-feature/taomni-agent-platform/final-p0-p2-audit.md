@@ -9,6 +9,8 @@
 
 **R31 增量（从 `5a22afdd4` 接续）**：详见 [最新问题整改](../../docs-issue/taomni-agent-platform-code-review-20261227-r31.md) 与 [分轮台账](rounds-31-39.md)。TASK-05/07a/07b/11/12/19b/20d/21a/21b/21c 及 AC-02/05/06/07/08/13/14 的运行时、权限、重试、预算/自动化和移动 clone 路径有修补；TASK-22a 下载底层及 AC-19 增加续传恢复保护。真实账户归属、实际外部 Provider、多域独立 session、系统隔离及签名发行依然是开发或验收缺口。R31-07 仅部分实现，不能将保守账户限额计作精准多账户 ledger；R31-10 不等同模型管理器，R31-11 不等同三端真机验收。以下历史矩阵仍保留未签收项；本轮没有新增 Agent 预设支持等级、DB 引擎资格或可派发个人域。
 
+**R32 增量（部分实施）**：TASK-03/06 的 Windows Named Pipe 生产入口现通过共享 Win32 token 检查双方 SID、登录 AuthenticationId LUID、session 和实际管道精确受保护 DACL，限制一个实例；实际 pipe writer token 在处理帧前复核，CLI 发送 lease 前复核服务端。Windows GNU CLI 交叉类型检查不是 Windows 原生执行。discovery 文件与根目录 ACL、AppContainer、macOS/Linux 隔离、真实 Provider 身份/协议仍待开发，AC-04/06 未签收。见 [分轮台账](rounds-31-39.md#4-r32-实际增量--windows-ipc)。
+
 ## 1 · TASK 拆项复核
 
 | TASK | 实际代码范围（含基线保留与本轮新增） | 仍未完成的开发或验收条件 |

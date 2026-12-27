@@ -16073,6 +16073,9 @@ files:
 - src-tauri/src/orchestration/listener_win.rs
 - src-tauri/src/orchestration/writer_lease.rs
 - src-tauri/crates/taomni-cli/src/transport_identity.rs
+- src-tauri/crates/taomni-cli/src/main.rs
+- src-tauri/crates/taomni-cli/Cargo.toml
+- src-tauri/crates/taomni-profile-locks/src/windows_identity.rs
 - src/layouts/main/MainLayoutView.tsx
 - src-tauri/src/orchestration/gates.rs
 - src-tauri/src/orchestration/mailbox.rs

@@ -1,6 +1,6 @@
 id: TC-AGENT-013
 title: Fleet native process restart retains planned tasks and concurrency settings
-description: Create a uniquely named run and change its slot limit. Restart the isolated app on the same QA profile, then verify a new write succeeds without losing the restored run. Same-profile restart remains covered here; generation-changing restore freezes old queued runs and automation and is verified separately by real SQLite regressions in qa-orchestration.yml.
+description: Create a uniquely named run and change its slot limit. Restart the isolated app on the same QA profile, then verify a new write succeeds without losing the restored run. Same-profile restart remains covered here; generation-changing restore freezes old queued runs and automation and is verified separately by real SQLite regressions in qa-orchestration.yml. Windows pipe exclusivity, exact user/logon identity, actual pipe ACL and anonymous-writer rejection require the separate hosted native IPC test in qa-orchestration.yml; this desktop case does not exercise the CLI transport.
 modes:
 - native
 covers:

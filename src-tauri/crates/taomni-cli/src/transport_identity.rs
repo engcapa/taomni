@@ -159,20 +159,14 @@ pub(super) fn verify_peer(stream: &std::os::unix::net::UnixStream) -> Result<(),
 
 #[cfg(windows)]
 pub(super) fn verify_peer(pipe: &File) -> Result<(), String> {
-    use std::os::windows::io::AsRawHandle;
-    #[link(name = "kernel32")]
-    unsafe extern "system" {
-        fn GetNamedPipeServerSessionId(pipe: *mut core::ffi::c_void, session: *mut u32) -> i32;
-        fn GetCurrentProcessId() -> u32;
-        fn ProcessIdToSessionId(pid: u32, session: *mut u32) -> i32;
-    }
-    let (mut remote, mut own) = (0, 0);
-    if unsafe {
-        GetNamedPipeServerSessionId(pipe.as_raw_handle(), &mut remote) == 0
-            || ProcessIdToSessionId(GetCurrentProcessId(), &mut own) == 0
-            || own != remote
-    } {
-        return Err("unable to verify runtime logon session".into());
+    use std::os::windows::io::AsHandle;
+    use taomni_profile_locks::windows_identity::{LogonIdentity, PipePeer};
+    let identity =
+        LogonIdentity::current().map_err(|_| "unable to determine local logon identity")?;
+    if !identity.verify_peer(pipe.as_handle(), PipePeer::Server)
+        || !identity.verify_pipe_dacl(pipe.as_handle())
+    {
+        return Err("unable to verify runtime peer logon identity".into());
     }
     Ok(())
 }

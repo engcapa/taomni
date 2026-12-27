@@ -31,7 +31,7 @@ jobs:
         run: |
           python .agents/skills/qa-ui-auto/scripts/ci_setup_protoc.py
           pnpm build:mobile
-      - name: Verify Windows pipe ownership and listener restart
+      - name: Verify Windows pipe SID, logon identity, DACL and listener restart
         run: |
           mkdir -p evidence
           git rev-parse HEAD | tee evidence/source.txt
@@ -44,6 +44,9 @@ jobs:
           cargo test --locked --lib mobile_clone_managed_process_cancel_revoke_and_reconcile -- --ignored --test-threads=1 2>&1 | tee ../evidence/mobile-clone.log
           grep -F 'mobile_clone_managed_process_cancel_revoke_and_reconcile ... ok' ../evidence/mobile-clone.log
           grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/mobile-clone.log
+          cargo test --locked -p taomni-profile-locks exact_logon_policy_distinguishes_user_session_and_authentication_id 2>&1 | tee ../evidence/windows-logon-policy.log
+          grep -F 'exact_logon_policy_distinguishes_user_session_and_authentication_id ... ok' ../evidence/windows-logon-policy.log
+          grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/windows-logon-policy.log
           cargo test --locked -p taomni-cli 2>&1 | tee ../evidence/cli.log
       - name: Preserve Windows IPC evidence
         if: always()

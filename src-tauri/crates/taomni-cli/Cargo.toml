@@ -14,3 +14,6 @@ uuid = { version = "1", features = ["v4"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+taomni-profile-locks = { path = "../taomni-profile-locks" }

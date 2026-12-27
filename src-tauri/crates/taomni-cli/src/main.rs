@@ -193,9 +193,14 @@ fn send_framed_request(endpoint: &str, payload: &Value) -> Result<Value, String>
 #[cfg(windows)]
 fn send_framed_request(endpoint: &str, payload: &Value) -> Result<Value, String> {
     use std::fs::OpenOptions;
+    use std::os::windows::fs::OpenOptionsExt;
+    use taomni_profile_locks::windows_identity::PIPE_SECURITY_IDENTIFICATION;
     let mut pipe = OpenOptions::new()
         .read(true)
         .write(true)
+        // Even a malicious same-user endpoint cannot impersonate the CLI
+        // with its privileges; the server may only identify the writer.
+        .security_qos_flags(PIPE_SECURITY_IDENTIFICATION)
         .open(endpoint)
         .map_err(|e| format!("failed to open Windows named pipe {endpoint}: {e}"))?;
     transport_identity::verify_peer(&pipe)?;
