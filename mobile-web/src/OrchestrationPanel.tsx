@@ -1,5 +1,5 @@
 import { WorkspaceActions } from "./WorkspaceActions";
-import { hasUnboundLegacyDrafts, loadDrafts, saveDrafts, type ReplyDraft } from "./orchDrafts";
+import { hasUnboundLegacyDrafts, isDraftPairingRevoked, loadDrafts, revokeDraftPairing, saveDrafts, watchDraftPairingRevoked, type ReplyDraft } from "./orchDrafts";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, errorText, request, type Instance } from "./api";
 
@@ -48,22 +48,36 @@ function DevicePanel({ instance, online }: Props) {
   const [memoryOnly, setMemoryOnly] = useState(false);
   const [legacyDrafts] = useState(() => hasUnboundLegacyDrafts(instance));
   const [synced, setSynced] = useState(false);
+  const [localDraftsOnly, setLocalDraftsOnly] = useState(false);
   const [sending, setSending] = useState(false);
   const seq = useRef(0);
+  const draftVersion = useRef(0);
+  const replyBlocked = useRef(false);
   const latestSnapshot = useRef(false);
   const latest = useRef(drafts);
   const [selectedRoot, setSelectedRoot] = useState("");
   const [statusMsg, setStatusMsg] = useState("");
 
-  const updateDraft = (q: Question, text: string) => {
-    if (!data) return;
-    const next = { ...latest.current };
-    if (text) {
-      next[q.id] = { text, dispatchId: q.dispatchId, revision: q.revision, generation: data.snapshot.generation };
-    } else delete next[q.id];
+  const storeDrafts = useCallback((next: Record<string, ReplyDraft>) => {
+    const version = ++draftVersion.current;
     latest.current = next;
     setDrafts(next);
-    void saveDrafts(instance, next).then((saved) => setMemoryOnly(!saved));
+    void saveDrafts(instance, next).then((saved) => {
+      if (draftVersion.current === version) setMemoryOnly(!saved);
+    });
+  }, [instance]);
+  const updateLocalDraft = (id: string, value: ReplyDraft | null) => {
+    if (replyBlocked.current) return;
+    const next = { ...latest.current };
+    if (value?.text) next[id] = value;
+    else delete next[id];
+    storeDrafts(next);
+  };
+  const updateDraft = (q: Question, text: string) => {
+    if (!data || data.deviceCapabilities?.reply !== true) return;
+    updateLocalDraft(q.id, text ? {
+      text, dispatchId: q.dispatchId, revision: q.revision, generation: data.snapshot.generation,
+    } : null);
   };
   const conflict = (q: Question) => {
     const draft = drafts[q.id];
@@ -71,45 +85,97 @@ function DevicePanel({ instance, online }: Props) {
       draft.dispatchId !== q.dispatchId || draft.revision !== q.revision);
   };
 
-  const handleError = useCallback((err: unknown) => {
-    if (err instanceof ApiError && ["unauthorized", "capability_denied"].includes(err.code)) {
+  const handleError = useCallback((err: unknown, replyAuthority = false) => {
+    if (err instanceof ApiError && ["unauthorized", "origin_denied", "capability_denied"].includes(err.code)) {
+      // A denied snapshot or reply, and any revoked pairing, must not leave
+      // drafts available on the next cold offline start. Other capabilities
+      // may be independently revoked; hide their stale view until resynced.
+      replyBlocked.current = true;
+      if (err.code !== "capability_denied") {
+        revokeDraftPairing(instance);
+        ++draftVersion.current;
+        latest.current = {};
+        setDrafts({});
+      } else if (replyAuthority) storeDrafts({});
+      else {
+        ++draftVersion.current;
+        latest.current = {};
+        setDrafts({});
+      }
       latestSnapshot.current = false;
-      latest.current = {};
       setData(null);
-      setDrafts({});
+      setLocalDraftsOnly(false);
       setSelectedRoot("");
+      setStatusMsg("");
       setSynced(false);
     }
     setError(errorText(err));
-  }, []);
+  }, [instance, storeDrafts]);
 
   const load = useCallback(() => {
+    if (isDraftPairingRevoked(instance)) {
+      handleError(new ApiError("unauthorized"));
+      return;
+    }
     if (!online && latestSnapshot.current) {
       setSynced(false);
       return;
     }
     const ticket = ++seq.current;
+    const version = draftVersion.current;
     setSynced(false);
-    void Promise.all([
-      request<MobileOrchSnapshot>(instance, "/orchestration/snapshot"),
-      loadDrafts(instance).catch(() => { setMemoryOnly(true); return {}; }),
-    ]).then(([res, saved]) => {
-      if (ticket !== seq.current) return;
+    const draftRead = loadDrafts(instance).catch(() => {
+      if (ticket === seq.current) setMemoryOnly(true);
+      return {};
+    });
+    const applyDrafts = (saved: Record<string, ReplyDraft>) => {
+      // Never overwrite a newer local edit with a result from an earlier
+      // storage read while waiting on the network.
+      if (version !== draftVersion.current) return;
       latest.current = saved;
       setDrafts(saved);
+    };
+    const showLocalOnly = async () => {
+      const saved = await draftRead;
+      if (ticket !== seq.current || replyBlocked.current) return;
+      applyDrafts(saved);
+      setLocalDraftsOnly(true);
+    };
+    if (!online && !navigator.onLine) {
+      void showLocalOnly();
+      return;
+    }
+    void Promise.all([request<MobileOrchSnapshot>(instance, "/orchestration/snapshot"), draftRead]).then(([res, saved]) => {
+      if (ticket !== seq.current) return;
+      if (isDraftPairingRevoked(instance)) {
+        handleError(new ApiError("unauthorized"));
+        return;
+      }
+      replyBlocked.current = res.deviceCapabilities?.reply !== true;
+      if (replyBlocked.current) storeDrafts({});
+      else applyDrafts(saved);
       latestSnapshot.current = true;
+      setLocalDraftsOnly(false);
       setData(res);
       setSynced(online);
       setError("");
       const roots = res.authorizedWorkspaceRoots ?? [];
       setSelectedRoot((cur) => roots.includes(cur) ? cur : roots[0] ?? "");
-    }).catch((err) => { if (ticket === seq.current) handleError(err); });
-  }, [instance, online, handleError]);
+    }).catch((err) => {
+      if (ticket !== seq.current) return;
+      handleError(err, true);
+      if (!online && err instanceof ApiError && err.code === "connection_failed") void showLocalOnly();
+    });
+  }, [instance, online, handleError, storeDrafts]);
 
   useEffect(() => {
     load();
     return () => { ++seq.current; };
   }, [load]);
+  useEffect(() => watchDraftPairingRevoked(instance, () => {
+    ++seq.current;
+    handleError(new ApiError("unauthorized"));
+  }), [instance, handleError]);
 
   const caps = data?.deviceCapabilities ?? { observe: true, reply: false, approve: false, operate: false };
   const roots = data?.authorizedWorkspaceRoots ?? [];
@@ -119,6 +185,9 @@ function DevicePanel({ instance, online }: Props) {
     ? root.replace(/[\\/]+$/, "") + (root.includes("\\") ? "\\" : "/") + folder : "";
   const openQuestions = (data?.snapshot.questions ?? []).filter((q) => q.status === "open");
   const openApprovals = (data?.snapshot.approvals ?? []).filter((a) => a.state === "open");
+  const unmatchedDrafts = localDraftsOnly || caps.reply
+    ? Object.entries(drafts).filter(([id]) => !openQuestions.some((q) => q.id === id))
+    : [];
 
   const submitAnswer = async (q: MobileOrchSnapshot["snapshot"]["questions"][number]) => {
     const body = (drafts[q.id]?.text ?? "").trim();
@@ -136,7 +205,7 @@ function DevicePanel({ instance, online }: Props) {
       setStatusMsg("答复已提交");
       load();
     } catch (err) {
-      handleError(err);
+      handleError(err, true);
     } finally {
       setSending(false);
     }
@@ -237,10 +306,34 @@ function DevicePanel({ instance, online }: Props) {
       {memoryOnly && <p role="alert">设备加密存储不可用，草稿仅在当前页面保留。</p>}
       {legacyDrafts && <p role="alert">旧版草稿未绑定配对设备，已保留原数据但不自动读取，请由原持有人核对处理。</p>}
       {online && !synced && <button type="button" onClick={load}>重新同步</button>}
+      {data && !caps.reply && <p role="status" className="security-note">此设备仅可查看问题，未授予答复权限。</p>}
       {!online && (
         <p className="security-note" data-testid="mobile-orch-offline-guard">
           离线可编辑草稿，重新连接后需核对目标并手动提交。
         </p>
+      )}
+      {unmatchedDrafts.length > 0 && (
+        <div className="card" data-testid="mobile-orch-local-drafts">
+          <strong>本机未核对草稿</strong>
+          <p className="security-note">只显示此配对保存的答复文字，原问题尚未核对。请连接后查看原目标；这里不可发送。</p>
+          {unmatchedDrafts.map(([id, draft]) => (
+            <article key={id} className="card">
+              <label>未核对的答复草稿（版本 {draft.revision}）
+                <textarea
+                  data-testid={`mobile-orch-local-draft-${id}`}
+                  rows={2}
+                  value={draft.text}
+                  disabled={sending || (online && !synced)}
+                  onChange={(e) => updateLocalDraft(id, { ...draft, text: e.target.value })}
+                />
+              </label>
+              <button type="button" data-testid={`mobile-orch-local-discard-${id}`}
+                disabled={sending || (online && !synced)} onClick={() => updateLocalDraft(id, null)}>
+                丢弃本机草稿
+              </button>
+            </article>
+          ))}
+        </div>
       )}
 
       {roots.length > 0 && caps.operate && (
@@ -307,7 +400,7 @@ function DevicePanel({ instance, online }: Props) {
           </div>}
           <textarea
             aria-label="答复草稿"
-            disabled={Boolean(conflict(q)) || sending || (online && !synced)}
+            disabled={!caps.reply || Boolean(conflict(q)) || sending || (online && !synced)}
             rows={2}
             data-testid={`mobile-orch-draft-${q.id}`}
             value={drafts[q.id]?.text ?? ""}

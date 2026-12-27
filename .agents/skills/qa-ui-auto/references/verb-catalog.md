@@ -891,3 +891,10 @@ the vault through desktop Settings; the peer independently records routing.
 | `assert_drawio_preview` | `live\|split` | Captures the rendered drawing in the browser or native WebView. Compares shapes, outlines, arrows and text pixels against the draw.io Desktop reference. Retains the original, actual, difference and comparison metrics. Uses the `markdown_drawio_roundtrip` fixture. |
 | `assert_drawio_roundtrip` | `download\|save` | Parses the browser download or native saved file independently and compares the editable sheet, cell geometry, style, label and edge endpoints with the original. Uses the `markdown_drawio_roundtrip` fixture. |
 | `control_wheel` | `{selector, direction: up\|down}` | Moves to the target and sends Control+wheel via Chromium input or a Linux X11 wheel event in the isolated native session. |
+
+`mobile_browser_probe: orchestration-drafts` (TC-MOBILE-022, browser) uses
+the production phone bundle, live browser AES-GCM/IndexedDB, and cached public
+shell with a deterministic orchestration HTTP peer. Verifies cold offline
+draft editing, exactly bound explicit reconnect submission, permission and
+pairing revocation; binds `${fixture.mobile_draft_receipt}`. No native
+listener, Provider, approval or real external write is claimed.

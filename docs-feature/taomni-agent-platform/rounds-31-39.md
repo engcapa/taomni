@@ -38,7 +38,7 @@
 | R32 | 三端隔离、可信 Provider 网络、身份租约与真实协议 | 部分实现：Windows Named Pipe 双向 SID / logon LUID / session、精确受保护 DACL 及单实例检查；已有受管驻留 Provider 续轮前重验绑定；实际 discovery 文件/受信父目录 ACL 与句柄操作新增；跨账户、完整 profile ACL、AppContainer、macOS/Linux 隔离和真实 Provider 仍开放 |
 | R33 | 独立 Worker session、逐对象 DB/Redis/HBase、固定 SSH/terminal | 待开发；主窗口会话不能冒充 Worker 独立身份 |
 | R34 | 受控工作区执行、文件传输、LSP/Git、多源搜索及跨域交接 | 部分实现：Unix 受管链接工作树当前分支/HEAD 引用精确读取，Core/CLI/UI 接入；通用 build/test、其他 Git 动作、Windows、LSP/文件/移交仍待开发 |
-| R35 | 移动监督与接续、真实 Agent/PTY、子任务、竞速/checkpoint/PR | 待开发 |
+| R35 | 移动监督与接续、真实 Agent/PTY、子任务、竞速/checkpoint/PR | 部分实现：手机冷离线恢复加密的配对草稿、仅本机编辑，重连按目标/version 核对及明确手动发送、已确认权限撤销清草稿、配对撤销持久围栏；其余原生适配和完整真机接续未完 |
 | R36 | 真实账户预算、价格/账单、Cron/Webhook/PR 与委派闭环 | 部分实现：跨 Run review revision 继承实际来源预算并在派发/恢复时检查所有来源 Run、组合/触发器预算；真多账户、价格账单、硬 cap、完整自动化仍待开发 |
 | R37 | 对象存储/文档/Viewer/DAP/隧道/本地模型与 scoped plugin RPC | 待开发 |
 | R38 | 个人域、独立无登录态浏览器、可信媒体选择与 MFA broker | 待开发；缺可靠隔离及本人授权时保持禁用 |
@@ -90,3 +90,11 @@ R37 同路径真实 undo 的生产链复核：既有 `local_document::edit` 仅�
 - 实际 CLI 与共享 crate 在隔离 Windows GNU target 的 `cargo check --locked --offline ... --tests` 通过；独立 listener 类型检查（Core stub）通过；改动 Rust 格式与 diff 检查通过。不是完整 Windows Core 构建、真实 Windows ACL 执行或已验收。
 - **未完成开发**：完整 profile DB/lock/proof/lease ACL、每次调用跨生命周期的 canonical 目录身份、真实签名主体、AppContainer/SID broker、macOS/Linux 网络与文件隔离；对不可信目录的明确拒绝仍可能因原有启动耦合阻断其他后台服务，需要独立恢复 UX。
 - **待托管验证**：真实 Windows ACL/链接生命周期、跨 SID、特殊卷、升级兼容与匹配源码回执。保留安全失效拒绝；未签收 TASK-03/06/07c，AC-04/06 仍开放。
+
+## 7. R35 · 手机冷启动离线草稿与已确认配对撤销
+
+- `mobile-web/src/OrchestrationPanel.tsx`：独立恢复此配对的 AES-GCM 本地草稿，不依赖成功获取 live snapshot，冷离线重开只显示本机未提交文字（不持久化旧问题/Run/审批或缓存允许决策），可编辑/丢弃未核对草稿，不提供发送；重连按 generation、dispatch 和 revision 核对，不自动绑定其他问题，版本冲突明确核对后仍须本人手动 Submit。旧请求的 storage read 不覆盖更晚的本地编辑。
+- `orchDrafts.ts`、`live.ts`、`InstanceView.tsx`：确认回复能力失效后清除该配对草稿，确认设备撤销（HTTP unauthorized/origin denied 或事件 socket 4001）后持久本机 tombstone、拒绝在途/后续保存并隐藏面板；其他标签页收到 tombstone 时封闭，重新配对新 device ID 自然隔离。浏览器存储不可用时仍只内存保留，无法承诺持久性；断网期间无法知道远端新撤销，恢复时必须重新核对。尚需单项 capability 变更主动通知及跨标签页并发能力失效证据。
+- 修复前新增两项挂载回归 2 failed / 6 passed（冷离线不显示、撤销后仍保留草稿）；相关实现后定向 5 个文件 34/34，再运行全部 `mobile-web/src` **22 文件 111/111**。原断言保留，新增真实 WebCrypto 单元 fixture、in-flight save 围栏、event 4001 与未打开面板时的已确认撤销回归。
+- TC-MOBILE-022：新的可执行浏览器 oracle 验证 production bundle、真实浏览器 AES-GCM/IndexedDB/service worker、冷启动不执行 API 变更、重连必须明确绑定与手动提交、撤销；仅 HTTP/WS 远端边界为确定性 fixture，不以此验收真实 Rust listener/真机。TC-MOBILE-003 保留，现有政策/依赖、feature list 与 catalog 同步。QA audit 1367 个唯一用例 / 0 错误 / 原有 10 orphan 未增加；browser/native 留托管，不执行远端 CI。
+- 仍未完成：单项能力撤销主动同步、自身真实移动接续/PR 工程链、三端真实 Provider/PTY/预设、赛车及 checkpoint 长期恢复。TASK-19a/19b、AC-07/08/13/18 保持开放。

@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 import type { Instance } from "./api";
-import { hasUnboundLegacyDrafts, loadDrafts, saveDrafts } from "./orchDrafts";
+import { hasUnboundLegacyDrafts, isDraftPairingRevoked, loadDrafts, revokeDraftPairing, saveDrafts } from "./orchDrafts";
 
 const host: Instance = {
   id: "draft-test", label: "Dev", deviceId: "phone-a", token: "auth-token", endpoint: "https://example.invalid",
@@ -76,4 +76,21 @@ it("does not disclose or delete device-unbound legacy plaintext drafts", async (
   expect(await loadDrafts(other)).toEqual({});
   expect((await loadDrafts(host)).q.text).toBe("new paired reply");
   expect(localStorage.getItem(legacy)).toBe(original);
+});
+
+it("fences a revoked pairing against in-flight and later writes without blocking a new pairing", async () => {
+  await useDeviceStorage();
+  const paired = { ...host, deviceId: "previous-pairing" };
+  expect(await saveDrafts(paired, { q: draft })).toBe(true);
+  const inFlight = saveDrafts(paired, { q: { ...draft, text: "late edit" } });
+  revokeDraftPairing(paired);
+  expect(await inFlight).toBe(false);
+  expect(isDraftPairingRevoked(paired)).toBe(true);
+  expect(await loadDrafts(paired)).toEqual({});
+  expect(await saveDrafts(paired, { q: draft })).toBe(false);
+  expect(Object.keys(localStorage).filter(key => key.startsWith("orch.reply.v2:"))).toEqual([]);
+  const repaired = { ...paired, deviceId: "new-pairing" };
+  expect(isDraftPairingRevoked(repaired)).toBe(false);
+  expect(await saveDrafts(repaired, { q: draft })).toBe(true);
+  expect(await loadDrafts(repaired)).toEqual({ q: draft });
 });

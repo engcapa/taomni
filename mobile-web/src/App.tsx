@@ -51,7 +51,7 @@ export function App() {
       {storageError && <p role="alert">{storageError}</p>}
       {route.view === "pair" ? <PairForm onCancel={() => back({ view: "instances" })} onPair={value => { persist([...instances.filter(v => v.id !== value.id), value]); navigate(pendingDesktop ? { view: "instance", instanceId: value.id, desktop: true } : { view: "instance", instanceId: value.id, ...(pendingLink ? { sessionId: pendingLink } : {}) }, "replace"); }} />
         : instance && route.view === "instance" ? <InstanceView
-          key={instance.id}
+          key={JSON.stringify([instance.id, instance.deviceId, instance.endpoint])}
           instance={instance}
           sessionId={route.sessionId}
           desktop={route.desktop}

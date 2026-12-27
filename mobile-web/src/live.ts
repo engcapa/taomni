@@ -5,10 +5,13 @@ import { record } from "./apiContracts";
 export interface Frame { type: string; [key: string]: unknown }
 const RETRY_DELAYS = [1000, 2000, 5000, 10000, 30000];
 
-export function useLive(instance: Instance, path: string, onFrame: (frame: Frame) => void, onStatus: (status: string) => void) {
+export function useLive(instance: Instance, path: string, onFrame: (frame: Frame) => void,
+  onStatus: (status: string) => void, onAuthorityLost?: () => void) {
   const callback = useRef(onFrame);
   const status = useRef(onStatus);
+  const authorityLost = useRef(onAuthorityLost);
   callback.current = onFrame; status.current = onStatus;
+  authorityLost.current = onAuthorityLost;
   const channel = useRef<WebSocket | null>(null);
   const restart = useRef<(() => void) | null>(null);
   const [canRetry, setCanRetry] = useState(false);
@@ -94,7 +97,7 @@ export function useLive(instance: Instance, path: string, onFrame: (frame: Frame
           socket = null;
           connecting = false;
           if (ended || event.code === 4004) { ended = true; status.current("终端已退出或关闭"); return; }
-          if (event.code === 4001) { denied = true; status.current("已被实例吊销，请重新配对"); return; }
+          if (event.code === 4001) { denied = true; status.current("已被实例吊销，请重新配对"); authorityLost.current?.(); return; }
           retry();
         };
         current.onerror = () => current.close();
@@ -102,7 +105,7 @@ export function useLive(instance: Instance, path: string, onFrame: (frame: Frame
         connecting = false;
         if (disposed) return;
         if (error instanceof ApiError && ["unauthorized", "origin_denied"].includes(error.code)) {
-          denied = true; status.current("配对已失效，请重新配对"); return;
+          denied = true; status.current("配对已失效，请重新配对"); authorityLost.current?.(); return;
         }
         if (error instanceof ApiError && ["gateway_auth_required", "invalid_api_response"].includes(error.code)) {
           paused = true; status.current("网关或 API 响应异常，请先完成网关登录再重试"); setCanRetry(true); return;

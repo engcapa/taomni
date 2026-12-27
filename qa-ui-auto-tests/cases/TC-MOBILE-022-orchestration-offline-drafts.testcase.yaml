@@ -1,0 +1,51 @@
+id: TC-MOBILE-022
+title: Phone recovers only its encrypted unsent drafts after cold offline reload
+covers: [F-MOBILE-1, F-WS-6]
+tags: [mobile, agents, recovery, p1]
+modes: [browser]
+fixtures: [mobile_web]
+timeout_sec: 180
+description: >-
+  Production PWA in an isolated phone-sized browser against the deterministic
+  HTTP/WS peer, with real WebCrypto, IndexedDB and service-worker shell.
+  Start from public pairing, edit a permitted draft, reload with the network
+  disconnected, edit only its local text, reconcile a changed question on
+  reconnect and explicitly send the exact new binding. A revoked reply or
+  pairing must clear its local draft and prevent stale cold-start recovery.
+  No external Provider, native listener or real approval is claimed.
+steps:
+- open: ${fixture.mobile_endpoint}
+- mobile_browser_probe: orchestration-drafts
+- assert_file_contains: {path: '${fixture.mobile_draft_receipt}', contains: '"passed": true'}
+- assert_file_contains: {path: '${fixture.mobile_draft_receipt}', contains: '"native_listener": false'}
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: A cold offline reload exposes editable local draft text only, not the previous remote question, approvals or a Send control; local persistence is encrypted with a non-exportable device key.
+    ui_standard: [UI-INP-01, UI-BTN-03]
+    actions: [1, 2]
+    checkpoints:
+    - {step: 2, expectation: 'Real browser storage and offline shell oracle asserts encrypted IndexedDB key and ciphertext, no API cache, local editing and no sensitive server snapshot or mutation replay.'}
+    - {step: 3, expectation: All browser assertions passed.}
+    results: [2, 3]
+  - id: R2
+    requirement: On reconnect, a changed version cannot be sent without explicit user rebind and Submit, while confirmed reply or device revocation removes the draft and blocks cold-start recovery.
+    ui_standard: [UI-BTN-03, UI-INP-01]
+    actions: [2]
+    checkpoints:
+    - {step: 2, expectation: 'Exactly one deliberate POST to the fixture contains current generation, dispatch, question and revision; no approval POST; revoked controls and local draft are absent or disabled.'}
+    - {step: 3, expectation: Passing receipt covers both revocation paths.}
+    - {step: 4, expectation: Receipt distinguishes browser from real native service.}
+    - {step: 5, expectation: No runtime errors.}
+    results: [2, 3, 4, 5]
+  visual:
+  - check: Narrow phone viewport and local draft label.
+    method: manual
+    reason: Review the retained offline screenshot for clipping and legibility.
+  native:
+  - check: Native listener, real device and capability-revocation race.
+    method: external
+    reason: Separate TC-MOBILE-003 and real-route hosted acceptance; this case uses a fixture peer.
+ui_standard: [UI-INP-01, UI-BTN-03]

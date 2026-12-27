@@ -3,12 +3,16 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { OpenStatus } from "./openSession";
-const mock = vi.hoisted(() => ({ request: vi.fn(), open: vi.fn() }));
-vi.mock("./live", () => ({ useLive: () => ({ send: vi.fn(), canRetry: false, retry: vi.fn() }) }));
+const mock = vi.hoisted(() => ({ request: vi.fn(), open: vi.fn(), authorityLost: null as (() => void) | null }));
+vi.mock("./live", () => ({ useLive: (_instance: unknown, _path: string, _onFrame: unknown, _onStatus: unknown, onAuthorityLost?: () => void) => {
+  mock.authorityLost = onAuthorityLost ?? null;
+  return { send: vi.fn(), canRetry: false, retry: vi.fn() };
+} }));
 vi.mock("./openSession", () => ({ openSession: mock.open }));
 vi.mock("./api", async original => ({ ...await original<typeof import("./api")>(), request: mock.request, loadInstances: () => [], saveInstances: vi.fn() }));
 import { ApiError } from "./api";
 import { InstanceView } from "./InstanceView";
+import { isDraftPairingRevoked, loadDrafts, saveDrafts } from "./orchDrafts";
 const instance = { id: "pc", deviceId: "phone", label: "PC", endpoint: "https://pc.example", token: "t" };
 const deferred = <T,>() => { let resolve!: (value: T) => void; let reject!: (error: Error) => void; const promise = new Promise<T>((yes, no) => { resolve = yes; reject = no; }); return { promise, resolve, reject }; };
 beforeEach(() => { mock.request.mockReset(); mock.open.mockReset(); mock.open.mockResolvedValue("term:qa-opened"); });
@@ -208,4 +212,17 @@ it("offers the desktop & browser entry when desktop_control is advertised and re
 
   rerender(<InstanceView instance={instance} desktop onSelect={vi.fn()} onOpenDesktop={onOpenDesktop} onCloseDesktop={vi.fn()} onCloseSession={vi.fn()} onBack={vi.fn()} />);
   expect(await screen.findByTestId("mobile-desktop-view")).toBeInTheDocument();
+});
+
+it("clears orchestration drafts when the instance event stream revokes a pairing even while its panel is closed", async () => {
+  const paired = { ...instance, deviceId: "revoked-owner" };
+  await saveDrafts(paired, { question: { text: "private unsent answer", generation: "g", revision: "1", dispatchId: "d" } });
+  mock.request.mockResolvedValue({ sessions: [], saved_sessions: [] });
+  render(<InstanceView instance={paired} onSelect={vi.fn()} onCloseSession={vi.fn()} onBack={vi.fn()} />);
+  expect(await screen.findByTestId("mobile-open-orchestration")).toBeEnabled();
+  act(() => mock.authorityLost?.());
+  expect(screen.getByTestId("mobile-open-orchestration")).toBeDisabled();
+  expect(screen.getByTestId("mobile-instance-error")).toHaveTextContent("配对已吊销");
+  expect(isDraftPairingRevoked(paired)).toBe(true);
+  expect(await loadDrafts(paired)).toEqual({});
 });

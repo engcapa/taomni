@@ -3064,7 +3064,8 @@
             "recovery",
             "cookie-gateway",
             "terminal-tools",
-            "desktop-enable-screen"
+            "desktop-enable-screen",
+            "orchestration-drafts"
           ]
         },
         "native_terminal_burst": {

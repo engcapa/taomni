@@ -16780,6 +16780,18 @@ controls:
   - id: mobile-orch-refresh
     selector: '[data-testid="mobile-orch-refresh"]'
     kind: interactive
+  - id: mobile-orch-local-drafts
+    selector: '[data-testid="mobile-orch-local-drafts"]'
+    kind: display
+    optional: true
+  - id: mobile-orch-local-draft-item
+    selector: '[data-testid^="mobile-orch-local-draft-"]'
+    kind: interactive
+    optional: true
+  - id: mobile-orch-local-discard-item
+    selector: '[data-testid^="mobile-orch-local-discard-"]'
+    kind: interactive
+    optional: true
   - id: mobile-orch-workspace-select
     selector: '[data-testid="mobile-orch-workspace-select"]'
     kind: interactive
@@ -17403,6 +17415,7 @@ controls:
 - TC-MOBILE-010 覆盖 Network 中移动服务／飞书设置中英文即时切换、翻译标题搜索、配对与草稿保持；TC-MOBILE-011 覆盖有限重连、手动按序列续接与任务／改动／文件独立过期标记。TC-MOBILE-003 另验证实际 native 缓存外壳离线提示与网络恢复。
 - Agent R26 mobile: orchestration mutations require the live generation and approval target, and revoked sessions clear their in-memory view. The real-route test in qa-orchestration verifies generation, target and one-use proof. TC-MOBILE-003 retains its independent observe-only native probe.
 - Agent R31 mobile: the existing clone control starts/cancels a host-managed job, the inspect control reconciles pending clone status; no new selectors. The hosted `mobile_clone_managed_process_cancel_revoke_and_reconcile` regression in qa-orchestration requires real Git, successful publication, durable lost-receipt recovery without replay, proxy socket closure, confirmed tree exit and staging cleanup. TC-MOBILE-003 independently preserves the observe-only boundary.
+- Agent R35 mobile: TC-MOBILE-022 exercises the production PWA with actual browser encryption, IndexedDB and service-worker offline reload, a deterministic orchestration peer, version-bound manual rebind/send, and confirmed reply/pairing revocation. It establishes browser behavior, not native listener or device/OS acceptance. TC-MOBILE-003 remains the separate real native offline shell and observe-only scenario.
 - TC-MOBILE-012（browser）与 TC-MOBILE-013（native）保护 SLB/Cookie 网关下的配对与白屏回归：同源 HttpOnly Cookie、独立 Bearer 权限、跨源不带 Cookie、HTML／不完整 JSON 的可恢复错误，以及网关登录过期后保留配对并恢复。两者均列入 crash-regression；native 使用 QA 内嵌生产手机 bundle、真实监听服务和 PTY 写入独立 marker，并断言桌面终端 pane/tab 与关闭服务后的存活状态，不以 browser peer 代替真实 native 副作用。运行结果以对应原始 receipt 和 runner 报告为准。
 
 ### P1 飞书 Agent 适配器 🟡

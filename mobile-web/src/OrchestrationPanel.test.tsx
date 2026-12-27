@@ -226,3 +226,65 @@ it("fails closed without the canonical approval target and clears a revoked view
   await waitFor(() => expect(screen.queryByTestId("mobile-orch-approval-legacy")).toBeNull());
   expect(fetchMock.mock.calls.every(([url]) => String(url).endsWith("/snapshot"))).toBe(true);
 });
+
+it("recovers only local reply drafts on a cold offline start and requires a fresh target on reconnect", async () => {
+  const paired = { ...instance, id: "cold-offline" };
+  let disconnected = false;
+  let revision = "1";
+  const question = { id: "q-cold", dispatchId: "dispatch-cold", status: "open", body: "Private remote question", revision };
+  const calls = vi.spyOn(globalThis, "fetch").mockImplementation(async () => {
+    if (disconnected) throw new TypeError("offline");
+    return new Response(JSON.stringify({
+      snapshot: { generation: "g1", watermarkSeq: "3", runs: [], tasks: [],
+        approvals: [{ id: "approval-cold", state: "open", targetId: "private target" }],
+        questions: [{ ...question, revision }] },
+      deviceCapabilities: { observe: true, reply: true, approve: true, operate: false },
+    }));
+  });
+  const first = render(<OrchestrationPanel instance={paired} online />);
+  fireEvent.change(await screen.findByTestId("mobile-orch-draft-q-cold"), { target: { value: "Unsent draft" } });
+  first.unmount();
+  disconnected = true;
+  const cold = render(<OrchestrationPanel instance={paired} online={false} />);
+  const field = await screen.findByTestId("mobile-orch-local-draft-q-cold");
+  expect(field).toHaveValue("Unsent draft");
+  expect(screen.queryByText(question.body)).toBeNull();
+  expect(screen.queryByTestId("mobile-orch-allow-approval-cold")).toBeNull();
+  expect(screen.queryByText("发送答复")).toBeNull();
+  fireEvent.change(field, { target: { value: "Edited offline" } });
+  disconnected = false;
+  revision = "2";
+  cold.rerender(<OrchestrationPanel instance={paired} online />);
+  await screen.findByText("沿用草稿");
+  expect(screen.getByTestId("mobile-orch-draft-q-cold")).toHaveValue("Edited offline");
+  expect(screen.getByTestId("mobile-orch-answer-q-cold")).toBeDisabled();
+  expect(calls.mock.calls.every(([url]) => String(url).endsWith("/snapshot"))).toBe(true);
+  fireEvent.click(screen.getByText("沿用草稿"));
+  expect(screen.getByTestId("mobile-orch-answer-q-cold")).toBeEnabled();
+});
+
+it("does not recover cached replies after confirmed device or reply-capability revocation", async () => {
+  const paired = { ...instance, id: "revoked-offline" };
+  let reply = true;
+  let disconnected = false;
+  const calls = vi.spyOn(globalThis, "fetch").mockImplementation(async () => {
+    if (disconnected) throw new TypeError("offline");
+    return new Response(JSON.stringify({
+      snapshot: { generation: "g1", watermarkSeq: "3", runs: [], tasks: [], approvals: [],
+        questions: [{ id: "q-revoked", dispatchId: "d", revision: "1", status: "open", body: "Question" }] },
+      deviceCapabilities: { observe: true, reply, approve: false, operate: false },
+    }));
+  });
+  const first = render(<OrchestrationPanel instance={paired} online />);
+  fireEvent.change(await screen.findByTestId("mobile-orch-draft-q-revoked"), { target: { value: "Do not retain" } });
+  reply = false;
+  fireEvent.click(screen.getByTestId("mobile-orch-refresh"));
+  await waitFor(() => expect(screen.getByTestId("mobile-orch-draft-q-revoked")).toHaveValue(""));
+  expect(screen.getByTestId("mobile-orch-draft-q-revoked")).toBeDisabled();
+  first.unmount();
+  disconnected = true;
+  render(<OrchestrationPanel instance={paired} online={false} />);
+  await screen.findByTestId("mobile-orch-error");
+  expect(screen.queryByTestId("mobile-orch-local-draft-q-revoked")).toBeNull();
+  expect(calls.mock.calls.every(([url]) => String(url).endsWith("/snapshot"))).toBe(true);
+});

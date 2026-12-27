@@ -181,11 +181,28 @@ it("stops requesting tickets for an exited or removed terminal", async () => {
 it("stops retrying a revoked cross-origin credential", async () => {
   vi.mocked(request).mockRejectedValue(new ApiError("origin_denied"));
   const status = vi.fn();
-  const { result, unmount } = renderHook(() => useLive(instance, "/events", () => {}, status));
+  const revoked = vi.fn();
+  const { result, unmount } = renderHook(() => useLive(instance, "/events", () => {}, status, revoked));
   await act(async () => { await vi.advanceTimersByTimeAsync(120000); });
   act(() => { result.current.retry(); window.dispatchEvent(new Event("online")); });
   expect(request).toHaveBeenCalledTimes(1);
   expect(result.current.canRetry).toBe(false);
   expect(status).toHaveBeenLastCalledWith("配对已失效，请重新配对");
+  expect(revoked).toHaveBeenCalledTimes(1);
+  unmount();
+});
+
+it("notifies the device owner only on an authoritative revocation close", async () => {
+  const revoked = vi.fn();
+  const { unmount } = renderHook(() => useLive(instance, "/events", () => {}, () => {}, revoked));
+  const first = await connect();
+  act(() => first.close());
+  expect(revoked).not.toHaveBeenCalled();
+  await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+  const second = await connect();
+  act(() => { second.readyState = 3; second.onclose?.({ code: 4001 }); });
+  expect(revoked).toHaveBeenCalledTimes(1);
+  await act(async () => { await vi.advanceTimersByTimeAsync(120000); });
+  expect(request).toHaveBeenCalledTimes(2);
   unmount();
 });

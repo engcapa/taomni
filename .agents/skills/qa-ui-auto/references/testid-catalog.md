@@ -4083,6 +4083,9 @@
 - `[data-testid="mobile-open-orchestration"]` — interactive — F-MOBILE-1.mobile-open-orchestration
 - `[data-testid="mobile-orchestration-panel"]` — display — F-MOBILE-1.mobile-orchestration-panel
 - `[data-testid="mobile-orch-refresh"]` — interactive — F-MOBILE-1.mobile-orch-refresh
+- `[data-testid="mobile-orch-local-drafts"]` — display [optional] — F-MOBILE-1.mobile-orch-local-drafts
+- `[data-testid^="mobile-orch-local-draft-"]` — interactive [optional] — F-MOBILE-1.mobile-orch-local-draft-item
+- `[data-testid^="mobile-orch-local-discard-"]` — interactive [optional] — F-MOBILE-1.mobile-orch-local-discard-item
 - `[data-testid="mobile-orch-workspace-select"]` — interactive — F-MOBILE-1.mobile-orch-workspace-select
 - `[data-testid="mobile-orch-handover-status"]` — display — F-MOBILE-1.mobile-orch-handover-status
 - `[data-testid="mobile-orch-handover-accept"]` — interactive — F-MOBILE-1.mobile-orch-handover-accept

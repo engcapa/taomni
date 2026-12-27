@@ -21,9 +21,19 @@ def mobile_browser_probe(ctx: StepContext, args: Any) -> None:
             raise StepError('desktop-enable-screen requires mobile_web fixture')
         state['screen_allowed'] = True
         return
-    if args not in ('touch-scroll', 'recovery', 'cookie-gateway', 'terminal-tools', 'desktop-enable-screen') or ctx.cfg['app']['mode'] != 'browser':
-        raise StepError('mobile_browser_probe requires browser mode and touch-scroll, recovery, cookie-gateway, terminal-tools or desktop-enable-screen')
+    if args not in ('touch-scroll', 'recovery', 'cookie-gateway', 'terminal-tools', 'desktop-enable-screen', 'orchestration-drafts') or ctx.cfg['app']['mode'] != 'browser':
+        raise StepError('mobile_browser_probe requires browser mode and touch-scroll, recovery, cookie-gateway, terminal-tools, desktop-enable-screen or orchestration-drafts')
     if ctx.dry_run:
+        return
+    if args == 'orchestration-drafts':
+        from ..deadline import BudgetedPage
+        from ..mobile_draft_probe import probe
+        page = ctx.page._target if isinstance(ctx.page, BudgetedPage) else ctx.page
+        browser = page.context.browser
+        if browser is None:
+            raise StepError('orchestration-drafts requires the existing runner Browser')
+        probe(ctx.values['mobile_endpoint'], ctx.case_dir, browser)
+        ctx.values['mobile_draft_receipt'] = str((ctx.case_dir / 'mobile-draft-receipt.json').resolve())
         return
     if args == 'terminal-tools':
         from ..deadline import BudgetedPage

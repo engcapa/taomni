@@ -8,6 +8,7 @@ import { openSession, type OpenTarget, type OpenStatus } from "./openSession";
 import { ConnectionAuthForm } from "./ConnectionAuthForm";
 import { DesktopView } from "./DesktopView";
 import { OrchestrationPanel } from "./OrchestrationPanel";
+import { isDraftPairingRevoked, revokeDraftPairing, watchDraftPairingRevoked } from "./orchDrafts";
 import { TaskView } from "./TaskView";
 import { TerminalView } from "./TerminalView";
 
@@ -37,12 +38,24 @@ export function InstanceView({ instance, sessionId, desktop, onSelect, onOpenDes
   const [openError, setOpenError] = useState("");
   const [openProgress, setOpenProgress] = useState<OpenStatus | null>(null);
   const [showOrchestration, setShowOrchestration] = useState(false);
+  const [pairingRevoked, setPairingRevoked] = useState(() => isDraftPairingRevoked(instance));
   const terminalSessions = useMemo(() => data.sessions.filter(session => session.kind === "terminal"), [data.sessions]);
   const generation = useRef(0);
   const abort = useRef<AbortController | null>(null);
   const openAbort = useRef<AbortController | null>(null);
   const known = useRef<Session | null>(null);
+  const revokePairing = useCallback(() => {
+    revokeDraftPairing(instance);
+    ++generation.current;
+    abort.current?.abort();
+    openAbort.current?.abort();
+    setPairingRevoked(true);
+    setShowOrchestration(false);
+    setError(errorText(new ApiError("unauthorized")));
+  }, [instance]);
+  useEffect(() => watchDraftPairingRevoked(instance, revokePairing), [instance, revokePairing]);
   const refresh = useCallback(() => {
+    if (isDraftPairingRevoked(instance)) { revokePairing(); return; }
     const current = ++generation.current;
     abort.current?.abort(); abort.current = new AbortController();
     void request<SessionList>(instance, "/sessions", undefined, abort.current.signal).then(value => {
@@ -53,8 +66,12 @@ export function InstanceView({ instance, sessionId, desktop, onSelect, onOpenDes
         saveInstances(saved);
       } catch { /* A storage failure must not interrupt a live connection. */ }
       setData(value); setError(""); setUpdated(new Date().toLocaleTimeString()); setRevision(v => v + 1);
-    }).catch(error => { if (current === generation.current) setError(errorText(error)); });
-  }, [instance]);
+    }).catch(error => {
+      if (current !== generation.current) return;
+      if (error instanceof ApiError && ["unauthorized", "origin_denied"].includes(error.code)) revokePairing();
+      else setError(errorText(error));
+    });
+  }, [instance, revokePairing]);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
     refresh();
@@ -64,7 +81,7 @@ export function InstanceView({ instance, sessionId, desktop, onSelect, onOpenDes
     if (["hello", "resync", "task_status", "file_changed", "session_changed"].includes(frame.type)) {
       if (!timer.current) timer.current = setTimeout(() => { timer.current = null; refresh(); }, 100);
     }
-  }, setStatus);
+  }, setStatus, revokePairing);
 
   const open = (target: OpenTarget, label: string) => {
     openAbort.current?.abort();
@@ -117,12 +134,12 @@ export function InstanceView({ instance, sessionId, desktop, onSelect, onOpenDes
       </div>}
       {opening && openProgress?.auth && <ConnectionAuthForm key={openProgress.auth.id} instance={instance} requestId={openProgress.request_id} challenge={openProgress.auth} onCancel={cancelOpen} />}
       <div className="section-heading"><h2>终端会话</h2><div className="heading-actions">
-        <button type="button" data-testid="mobile-open-orchestration" onClick={() => setShowOrchestration(v => !v)}>{showOrchestration ? "收起编排" : "编排监督"}</button>
+        <button type="button" data-testid="mobile-open-orchestration" disabled={pairingRevoked} onClick={() => setShowOrchestration(v => !v)}>{showOrchestration ? "收起编排" : "编排监督"}</button>
         {canDesktopControl && onOpenDesktop && <button data-testid="mobile-open-desktop" onClick={onOpenDesktop}>🖥 桌面与浏览器</button>}
         {canOpen && <button className="primary" data-testid="mobile-open-local" disabled={!!opening} onClick={() => open({ kind: "local" }, "本地终端")}>＋ 本地终端</button>}
         <button data-testid="mobile-refresh" onClick={refresh}>刷新</button>
       </div></div>
-      {showOrchestration && <OrchestrationPanel instance={instance} online={status === "已连接" && !error} />}
+      {showOrchestration && !pairingRevoked && <OrchestrationPanel instance={instance} online={status === "已连接" && !error} />}
       <SessionResults sessions={terminalSessions} searchText={terminalSearchText} listClassName="session-list" listTestId="mobile-sessions" testIdPrefix="mobile-sessions" searchLabel="搜索终端会话" placeholder="搜索名称或摘要" empty={<div className="card empty" data-testid="mobile-empty-sessions"><span>⌁</span><h3>暂时没有运行中的终端</h3><p className="muted">{canOpen ? "点“＋ 本地终端”或在下方打开已保存会话。" : "在桌面打开终端。headless 模式不会新建终端。"}</p></div>} renderItem={session => <button data-testid="mobile-session" data-session-kind={session.kind} className="session-card" key={session.id} onClick={() => onSelect(session.id)}>
         <span className={`session-icon ${session.kind}`}>{">_"}</span><span className="session-copy"><strong>{session.title}</strong><small>{session.summary || "展开日志 · 终端输出与输入"}</small></span><span className="badge">{statusText(session.status)}</span><span aria-hidden>›</span>
       </button>} />
