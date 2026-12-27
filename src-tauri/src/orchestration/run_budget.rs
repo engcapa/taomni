@@ -28,6 +28,13 @@ pub(super) fn configure(
         .as_str()
         .filter(|m| matches!(*m, "strict" | "reserve"))
         .ok_or_else(invalid)?;
+    // Permit explicit narrowing, not a replacement with a weaker contract.
+    super::automation_budget::validate_claim(
+        store,
+        run,
+        &json!({"estimatedTurnNano": amount.to_string(), "turnMode": mode}),
+        None,
+    )?;
     // Reconfigure only tasks that have no live actor. Existing reservations stay intact.
     let updated = store
         .conn
@@ -55,7 +62,12 @@ pub(super) fn configure(
 pub(super) fn status(store: &OrchestrationStore, scope: &str) -> Result<Value, OrchestrationError> {
     let budget = store.query_budget_status(scope)?;
     let previous_unresolved = budget.previous_period_unresolved;
+    let expired = budget
+        .reset_at_ms
+        .is_some_and(|deadline| deadline <= super::store::now_ms());
+    let actor_recovery = expired && store.budget_cycle_actor_recovery_required(scope)?;
     let mut result = json!(budget);
+    result["actorRecoveryRequired"] = json!(actor_recovery);
     result["closedPeriods"] = json!(store.budget_cycle_history(scope)?);
     let blocked: Option<String> = store
         .conn
@@ -67,10 +79,10 @@ pub(super) fn status(store: &OrchestrationStore, scope: &str) -> Result<Value, O
         )
         .optional()
         .map_err(|e| store_err("budget block reason", e))?;
-    let expired = result["resetAtMs"]
-        .as_i64()
-        .is_some_and(|deadline| deadline <= super::store::now_ms());
-    if previous_unresolved {
+    if actor_recovery {
+        result["blocked"] = json!(true);
+        result["blockReason"] = json!("orch.error.budgetActorRecoveryRequired");
+    } else if previous_unresolved {
         result["blocked"] = json!(true);
         result["blockReason"] = json!("orch.error.budgetPreviousPeriodUnresolved");
     } else if expired {

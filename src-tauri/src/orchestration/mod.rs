@@ -10,9 +10,11 @@ mod admission;
 pub mod approval;
 mod authority;
 pub mod automation;
+mod automation_budget;
 pub mod automation_loop;
 pub mod automation_rt;
 pub mod backup_domain;
+mod budget_actor_recovery;
 #[cfg(test)]
 mod budget_cycle_tests;
 mod budget_cycles;
@@ -107,9 +109,9 @@ mod provider_private;
 #[cfg(test)]
 mod r31_authorization_tests;
 #[cfg(test)]
-mod r40_authorization_tests;
-#[cfg(test)]
 mod r3_regression_tests;
+#[cfg(test)]
+mod r40_authorization_tests;
 #[cfg(test)]
 mod r4_p0_auth_handoff_tests;
 #[cfg(test)]

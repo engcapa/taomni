@@ -533,6 +533,44 @@ impl OrchestrationStore {
                 Some(&format!("trigger:{trigger}")),
             )?);
         }
+        // Recheck unattended financing against immutable occurrence identity,
+        // the live template and actual origin Run inside this very reservation
+        // transaction. Review descendants preserve their automation origin too.
+        let mut automation = false;
+        for bound_run in std::iter::once(run_id).chain(origin_scopes.iter().map(|o| o.run.as_str()))
+        {
+            match super::automation_budget::validate_claim(self, bound_run, &spec, Some(&agent)) {
+                Ok(Some(binding)) => {
+                    automation = true;
+                    active_scopes.extend(self.matching_budget_scopes(
+                        binding.scope.strip_prefix("run:"),
+                        &agent,
+                        &environment,
+                        Some(&binding.scope),
+                    )?);
+                    active_scopes.extend(self.matching_budget_scopes(
+                        Some(bound_run),
+                        &agent,
+                        &environment,
+                        Some(&format!("trigger:{}", binding.trigger)),
+                    )?);
+                }
+                Ok(None) => {}
+                Err(err) if err.code == ErrorCode::ScopeDenied => {
+                    if turn_id == "turn-1" {
+                        self.release_unstarted_budget_turn(task_id, "delegate-init", now)?;
+                    }
+                    // Bind this blocked occurrence to its known funding scope
+                    // so policy/template edits can wake it without busy looping.
+                    let scope = super::automation_budget::load_binding(self, bound_run)?
+                        .map(|b| b.scope)
+                        .unwrap_or_else(|| format!("run:{run_id}"));
+                    self.block_budget_task(run_id, task_id, &scope, &err.message_key, now)?;
+                    return Ok(false);
+                }
+                Err(err) => return Err(err),
+            }
+        }
         for origin in origin_scopes {
             // A follow-up can have a custom or inherited explicit key, but
             // that cannot replace the actual original Run and composite
@@ -563,6 +601,28 @@ impl OrchestrationStore {
         }
         active_scopes.sort_unstable();
         active_scopes.dedup();
+        // No provider-attested paid account is available in this adapter.
+        // It is not sufficient that the trigger preflight once passed: a
+        // later account-specific ceiling can make this actual execution
+        // ineligible. Never turn a reservation into account proof.
+        if automation {
+            if let Some(scope) = active_scopes
+                .iter()
+                .find(|scope| super::budget_scope::requires_account_attestation(scope))
+            {
+                if turn_id == "turn-1" {
+                    self.release_unstarted_budget_turn(task_id, "delegate-init", now)?;
+                }
+                self.block_budget_task(
+                    run_id,
+                    task_id,
+                    scope,
+                    "orch.error.delegateBudgetScopeDenied",
+                    now,
+                )?;
+                return Ok(false);
+            }
+        }
         // Explicit strict mode is a contract, even in the absence of a
         // configured aggregate policy. Invalid/missing ceilings or providers
         // without a native limit must not fall back to unbounded launch.

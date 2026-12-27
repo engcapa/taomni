@@ -261,6 +261,45 @@ steps:
 - assert_not_visible: '[data-testid="fleet-budget-renew"]'
 - click: '[data-testid="fleet-tools-close"]'
 - assert_no_runtime_errors: null
+- click: '[data-testid="fleet-run-tools"]'
+- select_option:
+    selector: '[data-testid="fleet-budget-target"]'
+    value: trigger
+- assert_not_visible: '[data-testid="fleet-budget-history"]'
+- click: '[data-testid="fleet-budget-read"]'
+- wait_for: '[data-testid="fleet-budget-history"]'
+- assert_text:
+    selector: '[data-testid="fleet-budget-history"]'
+    contains: $1.5
+- assert_text:
+    selector: '[data-testid="fleet-budget-late-carry"]'
+    contains: $0.5
+- fill:
+    selector: '[data-testid="fleet-limit"]'
+    value: '2'
+- fill:
+    selector: '[data-testid="fleet-budget-reset-date"]'
+    value: '2099-01-01T00:00'
+- click: '[data-testid="fleet-budget-renew-confirm"]'
+- assert_enabled: '[data-testid="fleet-budget-renew"]'
+- click: '[data-testid="fleet-budget-renew"]'
+- assert_text:
+    selector: '[data-testid="fleet-tools-result"]'
+    contains: New period saved; historical ledger retained.
+- assert_text:
+    selector: '[data-testid="fleet-budget-history"]'
+    contains: $2.5
+- select_option:
+    selector: '[data-testid="fleet-budget-target"]'
+    value: run
+- assert_not_visible: '[data-testid="fleet-budget-history"]'
+- click: '[data-testid="fleet-budget-read"]'
+- wait_for: '[data-testid="fleet-budget-history"]'
+- assert_text:
+    selector: '[data-testid="fleet-budget-history"]'
+    contains: $2.5
+- click: '[data-testid="fleet-tools-close"]'
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -412,6 +451,21 @@ verification:
     - {step: 166, expectation: Reopening does not expose a second renewal of the same period.}
     - {step: 168, expectation: No uncaught renderer errors.}
     results: [136, 137, 138, 139, 140, 143, 144, 146, 147, 149, 150, 153, 154, 155, 156, 157, 158, 160, 164, 165, 166, 168]
+  - id: R11
+    requirement: Independently select and renew the recurring schedule budget without applying the existing Run history to it, then verify the Run's own ledger is unchanged.
+    ui_standard: [UI-BTN-01, UI-CHK-01, UI-CHK-05, UI-DLG-04, UI-INP-01, UI-SEL-01, UI-PAT-06]
+    actions: [169, 170, 172, 176, 177, 178, 180, 183, 185, 188]
+    checkpoints:
+    - {step: 171, expectation: Switching identities requires fresh status; no Run ledger is reused.}
+    - {step: 174, expectation: The separate schedule ledger still has its own original $1.5 history.}
+    - {step: 175, expectation: The schedule's separate original carry remains $0.5.}
+    - {step: 179, expectation: Only explicit schedule-period confirmation enables renewal.}
+    - {step: 181, expectation: The matching synthetic schedule receipt is accepted.}
+    - {step: 182, expectation: The independently renewed schedule preserves its own closed costs.}
+    - {step: 184, expectation: Changing back to Run invalidates the schedule snapshot.}
+    - {step: 187, expectation: The earlier Run renewal is unaffected.}
+    - {step: 189, expectation: No uncaught renderer errors.}
+    results: [171, 174, 175, 179, 181, 182, 184, 187, 189]
   visual:
   - check: Run Tools validation layout
     method: manual
@@ -420,4 +474,4 @@ verification:
   - check: Native hosted run tools and device admission
     method: not-applicable
     reason: Native actions and side effects, including explicit period renewal and archived ledger reconciliation, require TC-AGENT-033 and the dedicated orchestration workflow; the isolated budget-renewal preview fixture is only an in-memory renderer projection. Stale receipt handling is additionally exercised by mounted FleetBudgetCycles tests.
-ui_standard: [UI-BTN-01, UI-CHK-01, UI-CHK-05, UI-DLG-04, UI-INP-01, UI-INP-02, UI-PAT-06]
+ui_standard: [UI-BTN-01, UI-CHK-01, UI-CHK-05, UI-DLG-04, UI-INP-01, UI-INP-02, UI-SEL-01, UI-PAT-06]

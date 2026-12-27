@@ -756,7 +756,7 @@ it("blocks grants when status is unknown and rechecks the exact target after sha
   expect(screen.queryByTestId("fleet-tools-result")).toBeNull();
 });
 
-it("binds recurring runs to the displayed Run budget and reports an unconfirmed budget", async () => {
+it("binds recurring runs to an independent budget and reports unconfirmed funding", async () => {
   const snap = await snapshot();
   snap.windowLabel = "main";
   snap.capabilities = ["run.tools"];
@@ -770,6 +770,9 @@ it("binds recurring runs to the displayed Run budget and reports an unconfirmed 
     if (request?.command === "trigger.register") {
       return { ok: true, result: { triggerId: request.params.id, budgetReady: false } };
     }
+    if (request?.command === "budget.set") {
+      return { ok: true, result: request.params };
+    }
     return invokeOrchestration(cmd, args);
   });
   render(<AgentsPlatformView />);
@@ -777,16 +780,21 @@ it("binds recurring runs to the displayed Run budget and reports an unconfirmed 
   const cron = screen.getByRole("button", { name: /Enable recurring runs|为此目标启用定时运行/ });
   fireEvent.change(screen.getByPlaceholderText("0 9 * * *"), { target: { value: "* * * * *" } });
   expect(cron).toBeDisabled();
+  const triggerScope = "trigger:cron-" + snap.runs[0].id;
+  fireEvent.change(screen.getByTestId("fleet-budget-target"), { target: { value: "trigger" } });
   fireEvent.change(screen.getByTestId("fleet-limit"), { target: { value: "1" } });
   fireEvent.change(screen.getByTestId("fleet-turn-limit"), { target: { value: "2" } });
   expect(cron).toBeDisabled();
   fireEvent.change(screen.getByTestId("fleet-turn-limit"), { target: { value: "0.25" } });
   fireEvent.change(screen.getByTestId("fleet-turn-mode"), { target: { value: "reserve" } });
   expect(cron).toBeEnabled();
+  fireEvent.click(screen.getByTestId("fleet-budget-set"));
+  await waitFor(() => expect(requests("budget.set")).toEqual([{ scopeKey: triggerScope, limitNano: "1000000000" }]));
+  await waitFor(() => expect(cron).toBeEnabled());
   fireEvent.click(cron);
   expect(await screen.findByTestId("fleet-tools-result")).toHaveTextContent("BlockedBudget");
   expect(requests("trigger.register")).toEqual([expect.objectContaining({
-    budgetScopeKey: "run:" + snap.runs[0].id, estimatedTurnNano: "250000000",
+    budgetScopeKey: triggerScope, estimatedTurnNano: "250000000",
     turnMode: "reserve", strictBudget: true,
   })]);
 });

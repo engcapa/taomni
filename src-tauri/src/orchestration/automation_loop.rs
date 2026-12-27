@@ -38,16 +38,16 @@ impl OrchestrationStore {
         vault_locked: bool,
         now: i64,
     ) -> Result<HostTriggerConditions, OrchestrationError> {
-        let row: Option<(String, String, String)> = self
+        let row: Option<(String, String, String, String)> = self
             .conn
             .query_row(
-                "SELECT project_id, kind, config_json FROM automation_triggers WHERE id = ?1",
+                "SELECT project_id, kind, config_json, owner FROM automation_triggers WHERE id = ?1",
                 [trigger_id],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
             )
             .optional()
             .map_err(|e| super::scheduler::store_err("lookup trigger project", e))?;
-        let Some((project_id, kind, cfg_raw)) = row else {
+        let Some((project_id, kind, cfg_raw, owner)) = row else {
             return Err(OrchestrationError::new(
                 ErrorCode::NotFound,
                 false,
@@ -73,7 +73,18 @@ impl OrchestrationStore {
         let mode = cfg["turnMode"].as_str();
         let bounded = mode == Some("reserve")
             || (mode == Some("strict") && super::run_budget::supports_cap(agent));
-        let budget_ok = if let Some(estimate) = estimate.filter(|_| bounded) {
+        let valid = match super::automation_budget::template_valid(
+            self,
+            trigger_id,
+            &owner,
+            &project_id,
+            &cfg,
+        ) {
+            Ok(()) => true,
+            Err(e) if e.code == ErrorCode::ScopeDenied => false,
+            Err(e) => return Err(e),
+        };
+        let budget_ok = if let Some(estimate) = estimate.filter(|_| bounded && valid) {
             self.automation_budget_available(budget_scope, &scope_key, agent, estimate, now)?
         } else {
             false

@@ -395,7 +395,9 @@ impl OrchestrationStore {
             )
             .optional()
             .map_err(|e| store_err("lookup dispatch for budget reconcile", e))?;
-        if state.as_deref() != Some("settled") {
+        if state.as_deref() != Some("settled")
+            && !(state.as_deref() == Some("fenced") && self.has_fenced_exit_proof(dispatch_id)?)
+        {
             return Ok(());
         }
         let mut stmt = self

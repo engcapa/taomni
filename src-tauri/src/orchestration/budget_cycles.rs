@@ -182,16 +182,12 @@ impl OrchestrationStore {
                     return Err(reset_required());
                 }
             }
-            // A policy installed after dispatch began can lack a hold, and
-            // inherited Run/trigger/account attribution is not yet proven.
-            // Conservatively require global actor quiescence in this initial
-            // terminal-only renewal; don't infer that an empty list is safe.
-            let live: bool = self.conn.query_row(
-                "SELECT EXISTS(SELECT 1 FROM dispatches d WHERE d.state IN ('starting','active','stopping','fenced')
-                 OR (d.submission='sent_unobserved' AND d.settled_at IS NULL))", [], |r| r.get(0),
-            ).map_err(|e|store_err("check billable live actors",e))?;
-            if live {
-                return Err(history_unresolved());
+            if self.budget_scope_has_unresolved_actor(scope)? {
+                return Err(OrchestrationError::new(
+                    ErrorCode::ScopeDenied,
+                    false,
+                    "orch.error.budgetActorRecoveryRequired",
+                ));
             }
             let old = self.query_budget_status(scope)?;
             if old.reset_at_ms != Some(expected) {

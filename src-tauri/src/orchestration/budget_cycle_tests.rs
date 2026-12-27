@@ -464,3 +464,174 @@ fn budget_cycle_renewal_rolls_back_archive_and_baselines_when_publish_fails() {
         Some(400)
     );
 }
+
+#[test]
+fn r42_unrelated_historical_fence_does_not_block_budget_renewal() {
+    let mut s = OrchestrationStore::open_in_memory("r42-fenced-scope").unwrap();
+    let principal = AuthenticatedPrincipal::desktop_human("main", 100);
+    s.conn.execute_batch("INSERT INTO runs(id,project_id,base_ref,objective,coordinator_principal,lead_agent,policy_version,state,created_at) VALUES('r','p','main','objective','human','codex','v1','active',1);
+        INSERT INTO tasks(id,run_id,title,agent_id,branch,spec_json,requested_scope_json,state,created_at,updated_at) VALUES('t','r','task','codex','main','{}','[]','failed',1,1);
+        INSERT INTO dispatches(id,task_id,attempt_seq,agent_id,environment_id,worktree_id,grant_set_id,state,submission,fenced_at,created_at) VALUES('d','t',1,'codex','local','wt','g','fenced','sent_unobserved',200,1);").unwrap();
+    s.set_budget_policy("source:claude-code", 100, Some(200), 100)
+        .unwrap();
+    s.set_budget_policy("source:codex", 100, Some(200), 100)
+        .unwrap();
+    assert!(
+        s.renew_budget_policy(&principal, "source:codex", 200, 400, 100, 201)
+            .is_err()
+    );
+    assert_eq!(
+        s.renew_budget_policy(&principal, "source:claude-code", 200, 400, 100, 201)
+            .unwrap()
+            .reset_at_ms,
+        Some(400)
+    );
+}
+
+#[test]
+fn r42_verified_fenced_exit_and_cost_reconciliation_are_independent() {
+    use super::{
+        actor_io::ProcessExitProof,
+        adapters::LivenessState,
+        contract::{CreateRunParams, CreateTaskParams},
+        usage_ledger::CanonicalUsageInput,
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("r42-recovery.db");
+    let mut s = OrchestrationStore::open(&file, "r42-exit").unwrap();
+    let scope = "source:claude-code";
+    let owner = AuthenticatedPrincipal::desktop_human("main", 100);
+    let (run, _) = s
+        .create_run(
+            "human",
+            &CreateRunParams {
+                project_id: "project".into(),
+                base_ref: "main".into(),
+                objective: "fixture".into(),
+                lead_agent: "Claude Code".into(),
+                policy_ref: None,
+            },
+            100,
+        )
+        .unwrap();
+    s.set_budget_policy(scope, 100, Some(200), 101).unwrap();
+    s.create_task(
+        &CreateTaskParams {
+            run_id: run,
+            title: "fixture".into(),
+            agent_id: "Claude Code".into(),
+            parent_task_id: None,
+            depends_on: vec![],
+            spec: json!({"estimatedTurnNano":"20","turnMode":"strict"}),
+            requested_scope: vec!["worktree:read".into()],
+            branch: None,
+        },
+        102,
+    )
+    .unwrap();
+    let claim = s.claim_next(103).unwrap().unwrap();
+    let epoch = claim.epoch;
+    let dispatch = claim.dispatch_id;
+    s.mark_dispatch_active(&dispatch, 104).unwrap();
+    let unverified = ProcessExitProof {
+        pid: Some(123),
+        exit_code: None,
+        confirmed_exited: false,
+        liveness: LivenessState::Unverifiable,
+    };
+    s.fence_stopped_actor(&dispatch, Some(epoch), &unverified, 105)
+        .unwrap();
+    assert_eq!(
+        s.stopped_actor_state(&dispatch, Some(epoch)).unwrap(),
+        "fenced"
+    );
+    assert_eq!(s.query_budget_status(scope).unwrap().unknown_nano, "20");
+    assert!(
+        s.renew_budget_policy(&owner, scope, 200, 400, 100, 201)
+            .is_err()
+    );
+    s.fence_stopped_actor(&dispatch, Some(epoch), &unverified, 202)
+        .unwrap();
+    assert!(!s.has_fenced_exit_proof(&dispatch).unwrap());
+    let exit = ProcessExitProof {
+        confirmed_exited: true,
+        liveness: LivenessState::ExitedReclaimed,
+        exit_code: Some(0),
+        ..unverified
+    };
+    assert!(
+        s.fence_stopped_actor(&dispatch, Some(epoch + 1), &exit, 203)
+            .is_err()
+    );
+    s.fence_stopped_actor(&dispatch, None, &exit, 203).unwrap();
+    assert!(!s.has_fenced_exit_proof(&dispatch).unwrap());
+    s.fence_stopped_actor(&dispatch, Some(epoch), &exit, 203)
+        .unwrap();
+    s.fence_stopped_actor(&dispatch, Some(epoch), &exit, 204)
+        .unwrap();
+    assert!(s.has_fenced_exit_proof(&dispatch).unwrap());
+    let receipt_time: i64 = s
+        .conn
+        .query_row(
+            "SELECT confirmed_at_ms FROM fenced_dispatch_exits WHERE dispatch_id=?1",
+            [&dispatch],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(receipt_time, 203);
+    assert_eq!(
+        s.stopped_actor_state(&dispatch, Some(epoch)).unwrap(),
+        "fenced"
+    );
+    assert_eq!(s.active_slot_count().unwrap(), 0);
+    assert_eq!(s.query_budget_status(scope).unwrap().unknown_nano, "20");
+    assert!(
+        s.renew_budget_policy(&owner, scope, 200, 400, 100, 204)
+            .is_err()
+    );
+    drop(s);
+    let mut s = OrchestrationStore::open(&file, "r42-exit").unwrap();
+    assert!(s.has_fenced_exit_proof(&dispatch).unwrap());
+    // Canonical reported usage, not the process proof, resolves the charge.
+    s.upsert_canonical_usage(
+        &CanonicalUsageInput {
+            record_key: "r42-usage".into(),
+            source_kind: "claude_jsonl".into(),
+            provider_instance: "claude-code".into(),
+            account_scope: "local-fixture".into(),
+            model: "claude-sonnet-4".into(),
+            session_id: "fixture-session".into(),
+            turn_id: Some("turn-1".into()),
+            request_id: Some("req-1".into()),
+            dispatch_id: Some(dispatch.clone()),
+            category: "primary".into(),
+            non_cached_input: 10,
+            cache_read: 0,
+            cache_write_5m: 0,
+            cache_write_1h: 0,
+            output: 5,
+            reasoning: 0,
+            usage_quality: "confirmed".into(),
+            reported_cost_nano: Some(17),
+            observed_at_ms: 104,
+            correction_reason: None,
+        },
+        205,
+    )
+    .unwrap();
+    assert_eq!(s.query_budget_status(scope).unwrap().settled_nano, "17");
+    let latest = s
+        .renew_budget_policy(&owner, scope, 200, 400, 100, 206)
+        .unwrap();
+    assert_eq!(latest.historical_settled_nano, "17");
+    assert_eq!(
+        s.conn
+            .query_row(
+                "SELECT state FROM dispatches WHERE id=?1",
+                [&dispatch],
+                |r| r.get::<_, String>(0)
+            )
+            .unwrap(),
+        "fenced"
+    );
+}

@@ -471,6 +471,27 @@ pub(super) fn dispatch_extended_command(
                 store.conn.execute("UPDATE automation_triggers SET config_json=json_set(config_json,'$.estimatedTurnNano',?2,'$.turnMode',?3) WHERE id=?1",
                     rusqlite::params![id,estimate.to_string(),mode]).map_err(|e|super::scheduler::store_err("bind trigger budget",e))?;
             }
+            if budget_scope != own_scope && req.params.get("estimatedTurnNano").is_some() {
+                let raw: String = store
+                    .conn
+                    .query_row(
+                        "SELECT config_json FROM automation_triggers WHERE id=?1",
+                        [&id],
+                        |r| r.get(0),
+                    )
+                    .map_err(|e| {
+                        super::scheduler::store_err("read automation origin contract", e)
+                    })?;
+                let config =
+                    serde_json::from_str(&raw).map_err(|_| super::automation_budget::denied())?;
+                super::automation_budget::template_valid(
+                    store,
+                    &id,
+                    &principal.subject,
+                    &reg.project_id,
+                    &config,
+                )?;
+            }
             let seq = store.watermark_seq().unwrap_or(0);
             Ok((
                 seq,

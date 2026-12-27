@@ -8,6 +8,9 @@
 //! - native permission <-> SQLite Approval ticket -> real ForegroundEnded idle -> artifact integrity verification
 //!   (quarantining on Partial/incomplete preservation!) -> stop with exit proof -> `confirm_stop` -> `Run.settled`.
 
+#[path = "supervisor_shutdown.rs"]
+mod shutdown;
+
 use super::actor_io::{PendingPermission, PermissionDecision, PermissionKey, ProcessExitProof};
 use super::adapters::LivenessState;
 use super::approval::OperationPlan;
@@ -319,12 +322,12 @@ impl OrchestrationSupervisor {
     ) -> Result<ProcessExitProof, OrchestrationError> {
         self.service.leases.revoke_for_dispatch(dispatch_id);
         let worker = self.workers.lock().await.remove(dispatch_id);
-        let (proof, run_id) = if let Some(w) = worker {
+        let (proof, run_id, epoch) = if let Some(w) = worker {
             if let Some(ref f) = w.lease_file {
                 let _ = std::fs::remove_file(f);
             }
             let p = w.actor.stop().await;
-            (p, Some(w.claim.run_id))
+            (p, Some(w.claim.run_id), Some(w.claim.epoch))
         } else {
             (
                 ProcessExitProof {
@@ -334,22 +337,16 @@ impl OrchestrationSupervisor {
                     liveness: LivenessState::Unverifiable,
                 },
                 None,
+                None,
             )
         };
         let recorded = self.service.commit(|s| {
-            let state: String = s
-                .conn
-                .query_row(
-                    "SELECT state FROM dispatches WHERE id=?1",
-                    [dispatch_id],
-                    |r| r.get(0),
-                )
-                .map_err(|e| super::scheduler::store_err("disconnect dispatch state", e))?;
+            let state = s.stopped_actor_state(dispatch_id, epoch)?;
+            let now = now_ms();
+            s.fence_stopped_actor(dispatch_id, epoch, &proof, now)?;
             if matches!(state.as_str(), "fenced" | "settled") {
                 return Ok(());
             }
-            let now = now_ms();
-            s.abandon_dispatch(dispatch_id, now)?;
             s.append_event(
                 run_id.as_deref(),
                 dispatch_id,
@@ -365,13 +362,13 @@ impl OrchestrationSupervisor {
             .map_err(|e| super::scheduler::store_msg_err(&e))?;
             Ok(())
         });
-        if proof.confirmed_exited {
-            self.remove_terminal_provider_home(dispatch_id);
-        }
         if recorded.is_err() {
             self.service.shutdown();
         }
         recorded?;
+        if proof.confirmed_exited {
+            self.remove_terminal_provider_home(dispatch_id);
+        }
         Ok(proof)
     }
 
@@ -426,21 +423,34 @@ impl OrchestrationSupervisor {
         // EOF and an optional provider exit-code event are not OS proof. A
         // hibernated session may be resumed only after the owned tree stopped
         // cleanly. Unknown or nonzero exit must fence the old attempt.
-        if !proof
-            .as_ref()
-            .is_some_and(|(p, _)| p.confirmed_exited && p.exit_code == Some(0))
-            || exit_code.is_some_and(|code| code != 0)
-        {
+        let Some((proof, epoch)) = proof else {
+            // No owned handle means no receipt. Preserve the existing fence.
             let _ = self
                 .service
                 .commit(|s| s.abandon_dispatch(dispatch_id, now_ms()).map(|_| ()));
-            if proof.is_some_and(|(p, _)| p.confirmed_exited) {
+            return;
+        };
+        if !proof.confirmed_exited
+            || proof.exit_code != Some(0)
+            || exit_code.is_some_and(|code| code != 0)
+        {
+            if self
+                .service
+                .commit(|s| s.fence_stopped_actor(dispatch_id, Some(epoch), &proof, now_ms()))
+                .is_err()
+            {
+                self.service.shutdown();
+                return;
+            }
+            if proof.confirmed_exited {
                 self.remove_terminal_provider_home(dispatch_id);
             }
             return;
         }
-        let Some((_, epoch)) = proof else { return };
         let recorded = self.service.commit(|s| {
+            if s.stopped_actor_state(dispatch_id, Some(epoch))? == "fenced" {
+                return s.record_fenced_exit(dispatch_id, &proof, now_ms());
+            }
             let changed = s.conn.execute(
                 "UPDATE sessions SET liveness='exited_recoverable',foreground_state='hibernated',updated_at=?3
                  WHERE dispatch_id=?1 AND context_generation=?2
@@ -477,12 +487,18 @@ impl OrchestrationSupervisor {
     ) -> Result<ProcessExitProof, OrchestrationError> {
         self.service.leases.revoke_for_dispatch(dispatch_id);
         let worker = self.workers.lock().await.remove(dispatch_id);
-        let (proof, run_id, task_id, wt_opt) = if let Some(w) = worker {
+        let (proof, run_id, task_id, wt_opt, epoch) = if let Some(w) = worker {
             if let Some(ref f) = w.lease_file {
                 let _ = std::fs::remove_file(f);
             }
             let p = w.actor.stop().await;
-            (p, Some(w.claim.run_id), Some(w.claim.task_id), w.worktree)
+            (
+                p,
+                Some(w.claim.run_id),
+                Some(w.claim.task_id),
+                w.worktree,
+                Some(w.claim.epoch),
+            )
         } else {
             (
                 ProcessExitProof {
@@ -491,6 +507,7 @@ impl OrchestrationSupervisor {
                     exit_code: None,
                     liveness: LivenessState::Unverifiable,
                 },
+                None,
                 None,
                 None,
                 None,
@@ -527,14 +544,8 @@ impl OrchestrationSupervisor {
             // The process may still own the worktree and outstanding external
             // effects. Use the canonical abandonment transaction (mailboxes,
             // approvals, wake queue, reservation and quarantine), not settled.
-            self.service.commit(|s| {
-                s.abandon_dispatch(dispatch_id, now)?;
-                s.conn.execute(
-                    "UPDATE sessions SET liveness='unverifiable', foreground_state='disconnected', updated_at=?2 WHERE dispatch_id=?1",
-                    params![dispatch_id, now],
-                ).map_err(|e| super::scheduler::store_err("fence unverified exit", e))?;
-                Ok(())
-            })?;
+            self.service
+                .commit(|s| s.fence_stopped_actor(dispatch_id, epoch, &proof, now))?;
             return Ok(proof);
         }
         let (disp_outcome, task_state, failure_reason, event_name, budget_outcome) =
@@ -544,22 +555,14 @@ impl OrchestrationSupervisor {
                     "failed",
                     "AUTH_REQUIRED",
                     "dispatch.auth_required",
-                    if proof.confirmed_exited {
-                        "settled"
-                    } else {
-                        "unknown"
-                    },
+                    "settled",
                 ),
                 "cancelled" => (
                     "cancelled",
                     "cancelled",
                     "INTERRUPTED",
                     "dispatch.interrupted",
-                    if proof.confirmed_exited {
-                        "settled"
-                    } else {
-                        "unknown"
-                    },
+                    "settled",
                 ),
                 "exited_without_done" => (
                     "failed",
@@ -573,52 +576,44 @@ impl OrchestrationSupervisor {
                     "failed",
                     stop_reason,
                     "dispatch.failed",
-                    if proof.confirmed_exited {
-                        "settled"
-                    } else {
-                        "unknown"
-                    },
+                    "settled",
                 ),
             };
-        let disp_state = if proof.confirmed_exited {
-            "settled"
-        } else {
-            "fenced"
-        };
-        let sess_liveness = if proof.confirmed_exited {
-            "exited_reclaimed"
-        } else {
-            "unverifiable"
-        };
-
-        let _ = self.service.commit(|s| {
-            let _ = s.conn.execute(
-                "UPDATE sessions SET liveness = ?2, foreground_state = ?3, updated_at = ?4
-                 WHERE dispatch_id = ?1",
-                params![dispatch_id, sess_liveness, outcome_kind, now],
-            );
-            let _ = s.conn.execute(
+        let settled = self.service.commit(|s| {
+            match s.stopped_actor_state(dispatch_id, epoch)?.as_str() {
+                "fenced" => {
+                    s.record_fenced_exit(dispatch_id, &proof, now)?;
+                    return Ok(false);
+                }
+                "settled" => return Ok(false),
+                _ => (),
+            }
+            use super::scheduler::store_err;
+            s.conn.execute(
+                "UPDATE sessions SET liveness='exited_reclaimed', foreground_state=?2, updated_at=?3
+                 WHERE dispatch_id=?1",
+                params![dispatch_id, outcome_kind, now],
+            ).map_err(|e| store_err("settle actor session", e))?;
+            s.conn.execute(
                 "UPDATE approvals SET state = 'expired', version = version + 1
                  WHERE dispatch_id = ?1 AND state IN ('open', 'allowed') AND consumed_at IS NULL",
                 [dispatch_id],
-            );
-            let _ = s.conn.execute(
-                "UPDATE dispatches SET state = ?2, outcome = ?3, slot_held = 0,
-                 settled_at = CASE WHEN ?2 = 'settled' THEN ?4 ELSE settled_at END,
-                 fenced_at = CASE WHEN ?2 = 'fenced' THEN ?4 ELSE fenced_at END
-                 WHERE id = ?1 AND state IN ('starting', 'active', 'stopping')",
-                params![dispatch_id, disp_state, disp_outcome, now],
-            );
+            ).map_err(|e| store_err("expire actor approvals", e))?;
+            s.conn.execute(
+                "UPDATE dispatches SET state='settled', outcome=?2, slot_held=0, settled_at=?3
+                 WHERE id=?1 AND state IN ('starting', 'active', 'stopping')",
+                params![dispatch_id, disp_outcome, now],
+            ).map_err(|e| store_err("settle terminal actor", e))?;
             if let Some(ref tid) = task_id {
-                let _ = s.conn.execute(
+                s.conn.execute(
                     "UPDATE tasks SET state = ?2, active_dispatch_id = NULL, failure_reason = ?3,
                      revision = revision + 1, updated_at = ?4
-                     WHERE id = ?1 AND state IN ('running', 'waiting_input')",
-                    params![tid, task_state, failure_reason, now],
-                );
+                     WHERE id = ?1 AND active_dispatch_id=?5 AND state IN ('running', 'waiting_input')",
+                    params![tid, task_state, failure_reason, now, dispatch_id],
+                ).map_err(|e| store_err("settle actor task", e))?;
             }
-            let _ = s.settle_dispatch_budgets(dispatch_id, budget_outcome, now);
-            let _ = s.append_event(
+            s.settle_dispatch_budgets(dispatch_id, budget_outcome, now)?;
+            s.append_event(
                 run_id.as_deref(),
                 dispatch_id,
                 1,
@@ -633,17 +628,14 @@ impl OrchestrationSupervisor {
                     "fullyPreserved": fully_preserved
                 }),
                 now,
-            );
-            Ok(())
-        });
+            ).map_err(|e| super::scheduler::store_msg_err(&e))?;
+            Ok(true)
+        })?;
 
-        if proof.confirmed_exited {
-            self.remove_terminal_provider_home(dispatch_id);
-        }
-
+        self.remove_terminal_provider_home(dispatch_id);
         // Clean up worktree ONLY on explicit cancellation when artifacts are 100% preserved;
         // preserve on disk for failure/auth/unexpected-exit recovery!
-        if outcome_kind == "cancelled" && fully_preserved && proof.confirmed_exited {
+        if settled && outcome_kind == "cancelled" && fully_preserved {
             if let Some(ref wt) = wt_opt {
                 let _ = self
                     .worktrees
@@ -684,9 +676,18 @@ impl OrchestrationSupervisor {
             let _ = std::fs::remove_file(f);
         }
         let proof = worker.actor.stop().await;
-        // A fenced attempt remains quarantined and keeps its accounting
-        // reservation even if the process is subsequently observed exiting.
-        if self.dispatch_state(dispatch_id) == "fenced" {
+        let epoch = Some(worker.claim.epoch);
+        let live = self.service.commit(|s| {
+            if matches!(
+                s.stopped_actor_state(dispatch_id, epoch)?.as_str(),
+                "fenced" | "settled"
+            ) {
+                s.fence_stopped_actor(dispatch_id, epoch, &proof, now_ms())?;
+                return Ok(false);
+            }
+            Ok(true)
+        })?;
+        if !live {
             if proof.confirmed_exited {
                 self.remove_terminal_provider_home(dispatch_id);
             }
@@ -736,17 +737,23 @@ impl OrchestrationSupervisor {
                     }
                 }
             }
-            // A failed settlement transaction cannot make this exited actor resumable.
-            self.remove_terminal_provider_home(dispatch_id);
             let run_id = worker.claim.run_id.clone();
-            self.service.commit(|s| {
+            let settled = self.service.commit(|s| {
+                if matches!(
+                    s.stopped_actor_state(dispatch_id, epoch)?.as_str(),
+                    "fenced" | "settled"
+                ) {
+                    s.fence_stopped_actor(dispatch_id, epoch, &proof, now_ms())?;
+                    return Ok(false);
+                }
                 s.confirm_stop(dispatch_id, now_ms())?;
                 s.settle_terminal_run(&run_id, now_ms())?;
-                Ok(())
+                Ok(true)
             })?;
+            self.remove_terminal_provider_home(dispatch_id);
             // R3-02: Only clean up worktree if artifacts are 100% complete & verified!
             if let Some(ref wt) = worker.worktree {
-                if fully_preserved {
+                if fully_preserved && settled {
                     let _ = self
                         .worktrees
                         .safe_cleanup(&self.service, &wt.worktree_id, &proof);
@@ -754,7 +761,7 @@ impl OrchestrationSupervisor {
             }
         } else {
             self.service
-                .commit(|s| s.abandon_dispatch(dispatch_id, now_ms()).map(|_| ()))?;
+                .commit(|s| s.fence_stopped_actor(dispatch_id, epoch, &proof, now_ms()))?;
         }
         Ok(proof)
     }
@@ -770,26 +777,5 @@ impl OrchestrationSupervisor {
         }
         #[cfg(not(target_os = "linux"))]
         let _ = dispatch_id;
-    }
-
-    pub async fn shutdown_all(&self) {
-        let ids: Vec<String> = self.workers.lock().await.keys().cloned().collect();
-        for id in ids {
-            if let Some(worker) = self.workers.lock().await.remove(&id) {
-                self.service.leases.revoke_for_dispatch(&id);
-                if let Some(ref f) = worker.lease_file {
-                    let _ = std::fs::remove_file(f);
-                }
-                let proof = worker.actor.stop().await;
-                // Detached hibernations are no longer in workers. On permanent
-                // service shutdown the next writer fences all live dispatches.
-                if proof.confirmed_exited
-                    && (self.service.is_frozen()
-                        || matches!(self.dispatch_state(&id).as_str(), "settled" | "fenced"))
-                {
-                    self.remove_terminal_provider_home(&id);
-                }
-            }
-        }
     }
 }

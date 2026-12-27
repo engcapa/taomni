@@ -301,3 +301,41 @@ pub(super) fn migrate_v14(conn: &Connection) -> Result<(), String> {
     PRAGMA user_version=14;").map_err(|e|format!("schema v14: {e}"))?;
     tx.commit().map_err(|e| e.to_string())
 }
+
+/// Persist fire-time financing independently of mutable task parameters and
+/// retain a separate receipt for verified process-tree exit after fencing.
+pub(super) fn migrate_v15(conn: &Connection) -> Result<(), String> {
+    let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+    tx.execute_batch("CREATE TABLE IF NOT EXISTS automation_run_budgets (
+        run_id TEXT PRIMARY KEY REFERENCES runs(id) ON DELETE CASCADE,
+        trigger_id TEXT NOT NULL,
+        scope_key TEXT NOT NULL,
+        estimated_nano TEXT,
+        turn_mode TEXT
+    );
+    CREATE TABLE IF NOT EXISTS fenced_dispatch_exits (
+        dispatch_id TEXT PRIMARY KEY REFERENCES dispatches(id) ON DELETE CASCADE,
+        confirmed_at_ms INTEGER NOT NULL, pid INTEGER
+    );
+    INSERT OR IGNORE INTO automation_run_budgets(run_id,trigger_id,scope_key,estimated_nano,turn_mode)
+        SELECT t.run_id,json_extract(t.spec_json,'$.triggerId'),
+               COALESCE(json_extract(t.spec_json,'$.budgetScopeKey'),'trigger:'||json_extract(t.spec_json,'$.triggerId')),
+               json_extract(t.spec_json,'$.estimatedTurnNano'),json_extract(t.spec_json,'$.turnMode')
+        FROM tasks t WHERE t.parent_task_id IS NULL AND json_valid(t.spec_json)
+          AND json_extract(t.spec_json,'$.kind') IN ('cron','webhook')
+          AND json_type(t.spec_json,'$.triggerId')='text';
+    -- These two Core-generated events already persisted actual actor.stop()
+    -- receipts. Only import a true exit result for the exact fenced Dispatch;
+    -- neither an unverified event nor a missing PID is an exit proof.
+    INSERT OR IGNORE INTO fenced_dispatch_exits(dispatch_id,confirmed_at_ms,pid)
+        SELECT d.id,MAX(e.created_at),NULL FROM dispatches d JOIN events e ON e.entity_id=d.id
+        WHERE d.state='fenced' AND e.created_at>=d.fenced_at
+          AND e.event_type IN ('dispatch.provider_binding_stopped','dispatch.disconnected_unverifiable')
+          AND json_valid(e.projection_json)
+          AND json_extract(e.projection_json,'$.dispatchId')=d.id
+          AND json_type(e.projection_json,'$.confirmedExited')='true' GROUP BY d.id;
+    UPDATE dispatches SET slot_held=0 WHERE state='fenced'
+        AND id IN (SELECT dispatch_id FROM fenced_dispatch_exits);
+    PRAGMA user_version=15;").map_err(|e|format!("schema v15: {e}"))?;
+    tx.commit().map_err(|e| e.to_string())
+}

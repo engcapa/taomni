@@ -3,9 +3,11 @@
 const scopeKey = "run:run-billing-1";
 const expiredAt = Date.UTC(2020, 0, 1);
 
-function seedBudget() {
+const triggerScopeKey = "trigger:cron-run-billing-1";
+
+function seedBudget(target = scopeKey) {
   return {
-    scopeKey,
+    scopeKey: target,
     resetAtMs: expiredAt,
     limitNano: "2000000000",
     settledNano: "1000000000",
@@ -21,10 +23,10 @@ function seedBudget() {
   };
 }
 
-let budget = seedBudget();
+let budgets = new Map([ [scopeKey, seedBudget()], [triggerScopeKey, seedBudget(triggerScopeKey)] ]);
 
 export function resetBudgetRenewalFixture() {
-  budget = seedBudget();
+  budgets = new Map([ [scopeKey, seedBudget()], [triggerScopeKey, seedBudget(triggerScopeKey)] ]);
 }
 
 export function budgetRenewalFixtureActive() {
@@ -35,7 +37,9 @@ export function handleBudgetRenewalFixture(command: string, params: Record<strin
   if (!budgetRenewalFixtureActive() || (command !== "budget.status" && command !== "budget.set")) return undefined;
   const rejected = (messageKey: string) => ({ ok: false, requestId,
     error: { code: "INVALID_INPUT", retryable: false, messageKey } });
-  if (params.scopeKey !== scopeKey) return rejected("orch.error.previewOnly");
+  if (typeof params.scopeKey !== "string") return rejected("orch.error.previewOnly");
+  const budget = budgets.get(params.scopeKey);
+  if (!budget) return rejected("orch.error.previewOnly");
   if (command === "budget.status") return { ok: true, requestId, result: structuredClone(budget) };
 
   // Model only the explicit renewal wire, not ordinary policy writes or any
@@ -49,8 +53,9 @@ export function handleBudgetRenewalFixture(command: string, params: Record<strin
   }
   const closedPeriod = { previousResetAtMs: budget.resetAtMs, nextResetAtMs: resetAtMs,
     previousLimitNano: budget.limitNano, closingSettledNano: budget.settledNano, closingLateCarryNano: budget.lateSettledCarryNano };
-  budget = { ...budget, resetAtMs, limitNano, settledNano: "0", lateSettledCarryNano: "0",
+  const renewed = { ...budget, resetAtMs, limitNano, settledNano: "0", lateSettledCarryNano: "0",
     historicalSettledNano: (BigInt(budget.historicalSettledNano) + BigInt(budget.settledNano)).toString(),
     blocked: false, blockReason: undefined, closedPeriods: [closedPeriod, ...budget.closedPeriods] };
-  return { ok: true, requestId, result: structuredClone(budget) };
+  budgets.set(params.scopeKey, renewed);
+  return { ok: true, requestId, result: structuredClone(renewed) };
 }

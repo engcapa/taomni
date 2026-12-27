@@ -17,6 +17,7 @@ export type Budget = {
   historicalSettledNano?: string;
   lateSettledCarryNano?: string;
   previousPeriodUnresolved?: boolean;
+  actorRecoveryRequired?: boolean;
   closedPeriods?: ClosedBudgetPeriod[];
 };
 
@@ -39,7 +40,9 @@ export function readableBudget(budget: Budget, scopeKey: string): boolean {
 export function completeBudgetPeriod(budget: Budget, scopeKey: string): boolean {
   return budget.scopeKey === scopeKey && readableBudget(budget, scopeKey)
     && validNano(budget.historicalSettledNano) && validNano(budget.lateSettledCarryNano)
-    && typeof budget.previousPeriodUnresolved === "boolean" && Array.isArray(budget.closedPeriods)
+    && typeof budget.previousPeriodUnresolved === "boolean"
+    && (budget.actorRecoveryRequired === undefined || typeof budget.actorRecoveryRequired === "boolean")
+    && Array.isArray(budget.closedPeriods)
     && budget.closedPeriods.length <= 20
     && budget.closedPeriods.every((period) => period && typeof period === "object" && validReset(period.previousResetAtMs)
       && validReset(period.nextResetAtMs) && period.nextResetAtMs > period.previousResetAtMs

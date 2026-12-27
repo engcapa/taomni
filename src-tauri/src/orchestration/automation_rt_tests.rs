@@ -472,3 +472,194 @@ fn pr_babysit_30s_2m_comment_only_10_progress_reset_8_read_failures_and_merge_te
         .unwrap();
     assert!(merged.terminated);
 }
+
+#[test]
+fn r42_trigger_claim_rechecks_live_account_and_template_bounds() {
+    let mut s = OrchestrationStore::open_in_memory("r42-budget").unwrap();
+    let reg = TriggerRegistration {
+        id: "r42-cron".into(),
+        kind: "cron".into(),
+        owner: "human".into(),
+        project_id: "r42-project".into(),
+        timezone: "UTC".into(),
+        schedule: "* * * * *".into(),
+        template_objective: "Check".into(),
+        lead_agent: "Claude Code".into(),
+        base_ref: "main".into(),
+    };
+    s.register_automation_trigger(&reg, 100).unwrap();
+    s.set_budget_policy("trigger:r42-cron", 100, None, 100)
+        .unwrap();
+    s.conn.execute("UPDATE automation_triggers SET config_json=json_set(config_json,'$.estimatedTurnNano','10','$.turnMode','strict') WHERE id='r42-cron'", []).unwrap();
+    let run_id = match s
+        .fire_cron_trigger(&reg.id, 1, false, true, true, 101)
+        .unwrap()
+    {
+        TriggerFireOutcome::CreatedRun { run_id } => run_id,
+        other => panic!("unexpected trigger outcome: {other:?}"),
+    };
+    // An account-conditioned policy installed after the occurrence was fired
+    // requires authenticated account attribution before unattended execution.
+    s.set_budget_policy("account:unverified", 100, None, 102)
+        .unwrap();
+    assert!(s.claim_next(103).unwrap().is_none());
+    assert_eq!(
+        s.query_budget_status("trigger:r42-cron")
+            .unwrap()
+            .reserved_nano,
+        "0"
+    );
+    assert_eq!(s.conn.query_row("SELECT COUNT(*) FROM dispatches d JOIN tasks t ON t.id=d.task_id WHERE t.run_id=?1", [&run_id], |r|r.get::<_,i64>(0)).unwrap(), 0);
+}
+
+#[test]
+fn r42_trigger_claim_retains_fire_time_turn_contract() {
+    let mut s = OrchestrationStore::open_in_memory("r42-turn").unwrap();
+    let reg = TriggerRegistration {
+        id: "r42-turn".into(),
+        kind: "cron".into(),
+        owner: "human".into(),
+        project_id: "r42-project".into(),
+        timezone: "UTC".into(),
+        schedule: "* * * * *".into(),
+        template_objective: "Check".into(),
+        lead_agent: "Claude Code".into(),
+        base_ref: "main".into(),
+    };
+    s.register_automation_trigger(&reg, 100).unwrap();
+    s.set_budget_policy("trigger:r42-turn", 100, None, 100)
+        .unwrap();
+    s.conn.execute("UPDATE automation_triggers SET config_json=json_set(config_json,'$.estimatedTurnNano','10','$.turnMode','strict') WHERE id='r42-turn'", []).unwrap();
+    let run = match s
+        .fire_cron_trigger(&reg.id, 1, false, true, true, 101)
+        .unwrap()
+    {
+        TriggerFireOutcome::CreatedRun { run_id } => run_id,
+        other => panic!("unexpected trigger outcome: {other:?}"),
+    };
+    // The regular budget editor may narrow the original unattended contract,
+    // but must not weaken its mode or increase its per-turn ceiling.
+    let scope = format!("run:{run}");
+    assert!(
+        super::super::run_budget::configure(
+            &mut s,
+            &scope,
+            100,
+            &json!({"turnNano":"10","turnMode":"reserve"})
+        )
+        .is_err()
+    );
+    assert!(
+        super::super::run_budget::configure(
+            &mut s,
+            &scope,
+            100,
+            &json!({"turnNano":"50","turnMode":"strict"})
+        )
+        .is_err()
+    );
+    super::super::run_budget::configure(
+        &mut s,
+        &scope,
+        100,
+        &json!({"turnNano":"5","turnMode":"strict"}),
+    )
+    .unwrap();
+    // A live template tightening after the occurrence was created also
+    // constrains admission, even if the old task's edit was valid.
+    s.conn.execute("UPDATE automation_triggers SET config_json=json_set(config_json,'$.estimatedTurnNano','4') WHERE id='r42-turn'", []).unwrap();
+    assert!(s.claim_next(102).unwrap().is_none());
+    super::super::run_budget::configure(
+        &mut s,
+        &scope,
+        100,
+        &json!({"turnNano":"4","turnMode":"strict"}),
+    )
+    .unwrap();
+    assert!(s.claim_next(103).unwrap().is_some());
+    assert_eq!(
+        s.query_budget_status("trigger:r42-turn")
+            .unwrap()
+            .reserved_nano,
+        "4"
+    );
+}
+
+#[test]
+fn r42_independent_cron_budget_renews_after_original_run_settles() {
+    use super::super::contract::{AuthenticatedPrincipal, CreateRunParams};
+    let mut s = OrchestrationStore::open_in_memory("r42-schedule-period").unwrap();
+    let (origin, _) = s
+        .create_run(
+            "human",
+            &CreateRunParams {
+                project_id: "r42-project".into(),
+                base_ref: "main".into(),
+                objective: "Original".into(),
+                lead_agent: "Claude Code".into(),
+                policy_ref: None,
+            },
+            100,
+        )
+        .unwrap();
+    let reg = TriggerRegistration {
+        id: format!("cron-{origin}"),
+        kind: "cron".into(),
+        owner: "human".into(),
+        project_id: "r42-project".into(),
+        timezone: "UTC".into(),
+        schedule: "* * * * *".into(),
+        template_objective: "Check".into(),
+        lead_agent: "Claude Code".into(),
+        base_ref: "main".into(),
+    };
+    s.register_automation_trigger(&reg, 101).unwrap();
+    s.conn.execute("UPDATE automation_triggers SET config_json=json_set(config_json,'$.estimatedTurnNano','10','$.turnMode','strict') WHERE id=?1", [&reg.id]).unwrap();
+    let scope = format!("trigger:{}", reg.id);
+    let origin_scope = format!("run:{origin}");
+    s.set_budget_policy(&origin_scope, 100, Some(200), 102)
+        .unwrap();
+    s.set_budget_policy(&scope, 100, Some(200), 102).unwrap();
+    assert!(
+        s.evaluate_trigger_host_conditions_at(&reg.id, false, 103)
+            .unwrap()
+            .active_run_exists
+    );
+    s.settle_terminal_run(&origin, 104).unwrap();
+    assert!(
+        !s.evaluate_trigger_host_conditions_at(&reg.id, false, 200)
+            .unwrap()
+            .budget_ok
+    );
+    let owner = AuthenticatedPrincipal::desktop_human("main", 201);
+    assert!(
+        s.renew_budget_policy(&owner, &origin_scope, 200, 400, 100, 201)
+            .is_err()
+    );
+    s.renew_budget_policy(&owner, &scope, 200, 400, 100, 201)
+        .unwrap();
+    let cond = s
+        .evaluate_trigger_host_conditions_at(&reg.id, false, 202)
+        .unwrap();
+    assert!(cond.budget_ok && !cond.active_run_exists && cond.credentials_ok);
+    let run_id = match s
+        .fire_cron_trigger(
+            &reg.id,
+            2,
+            cond.active_run_exists,
+            cond.credentials_ok,
+            cond.budget_ok,
+            202,
+        )
+        .unwrap()
+    {
+        TriggerFireOutcome::CreatedRun { run_id } => run_id,
+        other => panic!("unexpected trigger outcome: {other:?}"),
+    };
+    assert_eq!(s.claim_next(203).unwrap().unwrap().run_id, run_id);
+    assert_eq!(s.query_budget_status(&scope).unwrap().reserved_nano, "10");
+    assert_eq!(
+        s.query_budget_status(&origin_scope).unwrap().reserved_nano,
+        "0"
+    );
+}

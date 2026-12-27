@@ -186,6 +186,7 @@ impl OrchestrationStore {
         }
         self.conn.execute("UPDATE webhook_deliveries SET state='expired' WHERE trigger_id=?1 AND state IN ('blocked_credentials','blocked_budget')",[&reg.id])
             .map_err(|e|store_err("expire replaced webhook template",e))?;
+        super::automation_budget::wake_trigger_tasks(self, &reg.id)?;
         Ok(())
     }
 
@@ -206,6 +207,7 @@ impl OrchestrationStore {
             self.conn.execute("UPDATE webhook_deliveries SET state='expired' WHERE trigger_id=?1 AND state IN ('blocked_credentials','blocked_budget')",[trigger_id])
                 .map_err(|e|store_err("expire disabled webhook",e))?;
         }
+        super::automation_budget::wake_trigger_tasks(self, trigger_id)?;
         Ok(())
     }
 
@@ -256,6 +258,18 @@ impl OrchestrationStore {
         budget_ok: bool,
         now: i64,
     ) -> Result<TriggerFireOutcome, OrchestrationError> {
+        if self.conn.is_autocommit() {
+            return self.atomic(|s| {
+                s.fire_cron_trigger(
+                    trigger_id,
+                    canonical_utc_slot_sec,
+                    active_run_exists,
+                    credentials_ok,
+                    budget_ok,
+                    now,
+                )
+            });
+        }
         let row: Option<(String, String, String, i64, Option<i64>, Option<i64>, Option<String>)> = self
             .conn
             .query_row(
@@ -348,6 +362,7 @@ impl OrchestrationStore {
             },
             now,
         )?;
+        super::automation_budget::record_binding(self, &run_id, trigger_id, &cfg)?;
         // R3-12: Atomically create the executable Task alongside the Run so the supervisor
         // claims, executes, and settles it (never stranding an empty active Run!).
         let _ = self.create_task(

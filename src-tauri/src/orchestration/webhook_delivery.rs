@@ -198,6 +198,7 @@ impl OrchestrationStore {
                     },
                     now_ms,
                 )?;
+                super::automation_budget::record_binding(self, &run_id, trigger_id, &cfg)?;
                 self.create_task(&CreateTaskParams{
                     run_id:run_id.clone(),title:format!("[Webhook] {objective}"),agent_id:agent.into(),
                     parent_task_id:None,depends_on:vec![],

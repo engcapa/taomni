@@ -89,6 +89,18 @@ describe("Fleet explicit budget period renewal", () => {
     expect(await screen.findByTestId("fleet-budget-history")).toHaveTextContent("$2.5");
     expect(screen.getByTestId("fleet-budget-late-carry")).toHaveTextContent("$0");
     expect(screen.queryByTestId("fleet-budget-renew")).toBeNull();
+    // The schedule's persisted budget is an independent identity, not the
+    // now-renewed Run's ledger or an implicit transfer of its funding.
+    fireEvent.change(screen.getByTestId("fleet-budget-target"), { target: { value: "trigger" } });
+    expect(screen.queryByTestId("fleet-budget-history")).toBeNull();
+    await readBudget();
+    expect(screen.getByTestId("fleet-budget-history")).toHaveTextContent("$1.5");
+    proposePeriod();
+    fireEvent.click(screen.getByTestId("fleet-budget-renew-confirm"));
+    fireEvent.click(screen.getByTestId("fleet-budget-renew"));
+    expect(await screen.findByTestId("fleet-tools-result")).toHaveTextContent("New period saved");
+    expect(screen.getByTestId("fleet-budget-history")).toHaveTextContent("$2.5");
+    expect(writes().at(-1)).toMatchObject({ scopeKey: "trigger:cron-run-billing-1" });
   });
 
   it("can set an initial future boundary, but ordinary edits of a read current period never move it", async () => {
@@ -112,8 +124,10 @@ describe("Fleet explicit budget period renewal", () => {
   it("requires matching period history and fresh consent, preserves old charges and sends only the four renewal fields", async () => {
     const base = budgetFixture();
     let unresolved = true;
+    let exitUnverified = false;
     await mount(async (request) => {
-      if (request.command === "budget.status") return { ok: true, result: { ...base, previousPeriodUnresolved: unresolved } };
+      if (request.command === "budget.status") return { ok: true, result: { ...base, previousPeriodUnresolved: unresolved,
+        actorRecoveryRequired: exitUnverified } };
       return { ok: true, result: { ...base, ...request.params, settledNano: "0", historicalSettledNano: "2500000000", lateSettledCarryNano: "0",
         closedPeriods: [...base.closedPeriods, { previousResetAtMs: base.resetAtMs, nextResetAtMs: request.params.resetAtMs,
           previousLimitNano: base.limitNano, closingSettledNano: base.settledNano, closingLateCarryNano: base.lateSettledCarryNano }] } };
@@ -131,6 +145,12 @@ describe("Fleet explicit budget period renewal", () => {
     expect(writes()).toEqual([]);
 
     unresolved = false;
+    exitUnverified = true;
+    await readBudget();
+    expect(screen.getByTestId("fleet-budget-renew-confirm")).toBeDisabled();
+    expect(screen.getByTestId("fleet-budget-renew-status")).toHaveTextContent("without verified exit or complete accounting");
+    expect(writes()).toEqual([]);
+    exitUnverified = false;
     await readBudget();
     const consent = screen.getByTestId("fleet-budget-renew-confirm");
     const renew = screen.getByTestId("fleet-budget-renew");

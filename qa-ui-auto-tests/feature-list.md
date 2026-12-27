@@ -16045,11 +16045,14 @@ files:
 - src-tauri/src/orchestration/budget_scope.rs
 - src-tauri/src/orchestration/budget_store.rs
 - src-tauri/src/orchestration/budget_reconcile.rs
+- src-tauri/src/orchestration/budget_cycles.rs
+- src-tauri/src/orchestration/budget_actor_recovery.rs
 - src-tauri/src/orchestration/diff_review.rs
 - src-tauri/src/orchestration/revision_budget.rs
 - src-tauri/src/orchestration/delegate_mcp.rs
 - src-tauri/src/orchestration/automation_loop.rs
 - src-tauri/src/orchestration/automation_rt.rs
+- src-tauri/src/orchestration/automation_budget.rs
 - src-tauri/src/orchestration/webhook_delivery.rs
 - src-tauri/src/orchestration/run_budget.rs
 - src-tauri/src/orchestration/pr_delivery.rs
@@ -16266,6 +16269,10 @@ controls:
 - id: fleet-limit
   selector: '[data-testid="fleet-limit"]'
   kind: interactive
+- id: fleet-budget-target
+  selector: '[data-testid="fleet-budget-target"]'
+  kind: interactive
+  optional: true
 - id: fleet-budget-set
   selector: '[data-testid="fleet-budget-set"]'
   kind: interactive
@@ -16794,7 +16801,8 @@ Agents / Crew 各入口（Home、Agents 侧栏与 Ctrl/Cmd+K 命令面板）打�
 R40：`TC-AGENT-015` R4 验证取消计划历史明确说明不具备继续执行授权，不出现 Retry 或旧批准入口；Core 同时核对旧取消数据、过期 PR 修订计划、已批准执行失败后的新 attempt 与窄化 scope 保留，以及 Vault/epoch/冻结在 writer 等待中的变化。
 
 
-`TC-AGENT-035` R9 校验 Run Tools 预算日期、无权读取真实状态时不出现续订/同意/历史费用/迟到费用或伪造回执；R10 使用完全隔离的 `fleetFixture=budget-renewal` 内存合成账本，通过真实控件读取已结束周期、填写日期、明确确认、修改使旧同意失效、续订并重开核对保留的历史费用与迟到结转。挂载测试 `FleetBudgetCycles` 另校验精确 scope/周期、未决费用阻断、重读/修改后同意失效、迟到响应和匹配归档回执。真实归档与预算结转由 Core 及托管证据独立验证。
+
+`TC-AGENT-035` R9 校验 Run Tools 预算日期、无权读取真实状态时不出现续订/同意/历史费用/迟到费用或伪造回执；R10 使用完全隔离的 `fleetFixture=budget-renewal` 内存合成账本，通过真实控件读取已结束周期、填写日期、明确确认、修改使旧同意失效、续订并重开核对保留的历史费用与迟到结转。挂载测试 `FleetBudgetCycles` 另校验精确 scope/周期、未决费用阻断、重读/修改后同意失效、迟到响应和匹配归档回执。R11 另对独立 `trigger:cron-<run>` 预算与原 Run 预算分别读取、续订及回查，切换身份必须重新读取状态。真实归档与预算结转由 Core 及托管证据独立验证。
 
 工作区普通目录复用完整编辑器、LSP 与全局外观设置：`TC-WS-034`（browser），`TC-WS-035`（native、真实 Java LSP 与磁盘）。
 

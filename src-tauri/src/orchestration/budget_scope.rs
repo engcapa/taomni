@@ -14,6 +14,10 @@ use rusqlite::{OptionalExtension, params};
 
 pub(super) const LOCAL_ENV: &str = "local";
 
+pub(super) fn requires_account_attestation(scope: &str) -> bool {
+    scope.starts_with("account:") || scope.starts_with("acct:")
+}
+
 /// An unknown provider may match a provider policy; the actual launch adapter
 /// has a separate mandatory admission check. Source aliases are canonicalized
 /// consistently with the usage ledger.
@@ -187,7 +191,7 @@ impl OrchestrationStore {
             // An unattended trigger cannot rely on a user-asserted paid account.
             // Without independently attested identity, no account-specific
             // automation decision can be treated as confirmed funding.
-            if scope.starts_with("account:") || scope.starts_with("acct:") {
+            if requires_account_attestation(&scope) {
                 return Ok(false);
             }
             let status = self.query_budget_status(&scope)?;

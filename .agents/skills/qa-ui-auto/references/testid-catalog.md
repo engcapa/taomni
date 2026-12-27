@@ -3928,6 +3928,7 @@
 - `[data-testid="fleet-delivery-approve"]` — interactive — F-WS-6.fleet-delivery-approve
 - `[data-testid="fleet-delivery-discard"]` — interactive — F-WS-6.fleet-delivery-discard
 - `[data-testid="fleet-limit"]` — interactive — F-WS-6.fleet-limit
+- `[data-testid="fleet-budget-target"]` — interactive [optional] — F-WS-6.fleet-budget-target
 - `[data-testid="fleet-budget-set"]` — interactive — F-WS-6.fleet-budget-set
 - `[data-testid="fleet-budget-read"]` — interactive — F-WS-6.fleet-budget-read
 - `[data-testid="fleet-budget-reset-date"]` — interactive [optional] — F-WS-6.fleet-budget-reset-date
