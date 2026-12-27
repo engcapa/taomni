@@ -336,6 +336,28 @@ steps:
 - click: '[data-testid="fleet-automation-close"]'
 - assert_not_visible: '[data-testid="fleet-automation-modal"]'
 - assert_no_runtime_errors: null
+- click: '[data-testid="fleet-automation-open"]'
+- wait_for: '[data-testid="fleet-automation-select"]'
+- select_option:
+    selector: '[data-testid="fleet-automation-select"]'
+    value: cron-legacy-credential
+- assert_text:
+    selector: '[data-testid="fleet-automation-modal"]'
+    contains: This older registration does not prove whether credentials were required.
+- click: '[data-testid="fleet-automation-confirm-no-credential"]'
+- wait_for: '[data-testid="fleet-automation-toggle"]'
+- assert_text:
+    selector: '[data-testid="fleet-automation-toggle"]'
+    contains: Resume schedule
+- assert_not_visible: '[data-testid="fleet-automation-confirm-no-credential"]'
+- click: '[data-testid="fleet-automation-toggle"]'
+- wait_for: '[data-testid="fleet-automation-toggle"]'
+- assert_text:
+    selector: '[data-testid="fleet-automation-toggle"]'
+    contains: Disable schedule
+- click: '[data-testid="fleet-automation-close"]'
+- assert_not_visible: '[data-testid="fleet-automation-modal"]'
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -516,6 +538,18 @@ verification:
     - {step: 208, expectation: Closing dismisses the standalone manager.}
     - {step: 209, expectation: No uncaught renderer errors.}
     results: [193, 196, 198, 201, 203, 206, 208, 209]
+  - id: R13
+    requirement: An unknown historical credential intention requires explicit confirmation and pauses the schedule; resuming is a separate human action.
+    ui_standard: [UI-BTN-01, UI-DLG-04, UI-SEL-01, UI-PAT-06]
+    actions: [210, 212, 214, 218, 221]
+    checkpoints:
+    - {step: 213, expectation: The historical uncertainty is stated to the user.}
+    - {step: 216, expectation: Confirming absence of a required credential leaves the exact schedule paused.}
+    - {step: 217, expectation: The confirmed legacy review is no longer offered.}
+    - {step: 220, expectation: Explicitly resuming enables the reviewed schedule.}
+    - {step: 222, expectation: Closing dismisses the standalone manager.}
+    - {step: 223, expectation: No uncaught renderer errors.}
+    results: [213, 216, 217, 220, 222, 223]
   visual:
   - check: Run Tools validation layout
     method: manual

@@ -13,7 +13,7 @@
 
 ## 1 · TASK 拆项复核
 
-**R44–R47 增量（不改变全量未签收）**：TASK-06/07/09/14/21a/21c 对入口与 writer/commit 实时 Vault 代次、实际 actor handoff 与退出、移动 Git worktree/index/持久 operation、独立归档 trigger 管理、凭据准入、v17 fenced 全轮费用完整性、Settings 代理修订发布进行了接续修补。映射及验证边界见 [复审](../../docs-issue/taomni-agent-platform-code-review-ddf9b14ef.md) 与 [台账](rounds-44-47.md)。真实最终费用 receipt 的生产 connector 尚无，保守拒绝释放未知费用；真实三端、配对移动端、provider 账户、外部域及签名交付仍需适用证据。未关闭任何完整 AC，不扩大 P3。
+**R44–R47 增量（不改变全量未签收）**：TASK-06/07/09/14/21a/21c 对入口与 writer/commit 实时 Vault 代次、实际 actor handoff 与退出、移动 Git worktree/index/持久 operation、独立归档 trigger 管理、凭据准入、v17 fenced 全轮费用完整性、Settings 代理修订发布进行了接续修补。映射及验证边界见 [复审](../../docs-issue/taomni-agent-platform-code-review-ddf9b14ef.md) 与 [台账](rounds-44-47.md)。真实最终费用 receipt 的生产 connector 尚无，保守拒绝释放未知费用；真实三端、配对移动端、provider 账户、外部域及签名交付仍需适用证据。补充复核：旧缺失凭据意图需 owner 明确确认并保持暂停，再单独恢复；移动提交在 ref CAS 前保存候选 HEAD/真实索引摘要，并复核最终 HEAD/ref；迟到过时 actor 拒绝不暂停整个 Core。未关闭任何完整 AC，不扩大 P3。
 
 **R40–R43 增量证据**：在 `bc6e0b9d5` 基线之后，针对审批与 writer 权限、移动端授权/恢复、周期预算和价格一致性进行了十项复审整改，涉及 TASK-06/07/14/21 等。独立问题、生产实现、验证状态与遗留边界参见 [复审记录](../../docs-issue/taomni-agent-platform-code-review-bc6e0b9d5.md) 与 [分轮台账](rounds-40-43.md)。本节及下文不因这些风险降低而自动关闭 TASK 或 AC；未取得真实退出/付费账户/签发与跨端托管证据的能力继续保守阻塞。
 

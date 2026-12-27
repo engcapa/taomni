@@ -17,6 +17,7 @@ interface CommitReceipt {
   targetDir?: string;
   error?: string | null;
   result?: { headOid: string; committedFiles: string[]; authorName: string; authorEmail: string };
+  publication?: { branchRef: string; expectedHeadOid: string; candidateHeadOid: string; indexBeforeSha256?: string | null; indexAfterSha256: string };
 }
 
 function unresolved(status: CloneReceipt["status"] | "checking") {
@@ -195,7 +196,7 @@ export function WorkspaceActions({ instance, generation, target, origins, disabl
       case "succeeded": setResult("已提交 " + receipt.result!.headOid + " · " + receipt.result!.committedFiles.join("、")); setMessage(""); setPaths(""); break;
       case "failed": setResult("提交未完成。请重新读取基线。"); break;
       case "cancelled": setResult("已取消提交。请重新读取基线。"); break;
-      case "unknown": setResult("提交结果尚未确定，不能重复提交。请核对回执或在桌面确认。"); break;
+      case "unknown": setResult("提交结果尚未确定，不能重复提交。请核对回执或在桌面确认。" + (receipt.publication?.candidateHeadOid ? " 候选提交：" + receipt.publication.candidateHeadOid + " · " + receipt.publication.branchRef : "")); break;
     }
     setError(receipt.error ? errorText(new ApiError(receipt.error)) : "");
   };

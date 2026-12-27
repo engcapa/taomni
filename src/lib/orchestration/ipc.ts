@@ -156,6 +156,7 @@ export interface AutomationTrigger {
   budgetScopeKey: string | null;
   blockedReason: string | null;
   credentialRequirementPending: boolean;
+  credentialReviewRequired: boolean;
 }
 
 function nextRequestId(prefix: string): string {

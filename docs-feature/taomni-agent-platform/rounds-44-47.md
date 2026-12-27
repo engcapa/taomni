@@ -19,9 +19,9 @@
 | 02 | 精确 pending actor/dispatch/attempt/handoff，exit proof、slot | hosted managed Linux resident 拒绝；Windows/macOS 真实进程控制 |
 | 03 | strict、followup、未知启动，统一退出路径 | 实际 provider 失败/退出/重启，无法证明时继续 quarantine |
 | 04 | actual worktree index 排他、HEAD/ref/index 核验及非选中暂存 | linked/native worktree、并发 desktop/mobile 与 Windows 文件发布 |
-| 05 | blocking worker、持久 ID/receipt、status/cancel、未知禁止自动重放 | 实际掉线/重启/高延迟、未知操作的人工恢复流程 |
+| 05 | blocking worker、持久 ID/receipt、status/cancel、CAS 前候选 HEAD/ref/index 摘要、未知禁止自动重放 | 实际掉线/重启/高延迟、未知操作的人工恢复流程 |
 | 06 | 归档独立 Cron 全局 owner 管理、精确独立预算 | historical owner、三端真实 UI/host、实际续期验收 |
-| 07 | 显式 key 持久化，未证则拒绝触发、claim/resume | 产品可信 credential connector/账号身份（历史漏存不可推断） |
+| 07 | 显式 key/null 持久化、旧缺失禁止执行，owner 确认保持暂停并单独恢复；未证则拒绝触发、claim/resume | 产品可信 credential connector/账号身份（历史漏存不可推断） |
 | 08 | v17 独立完整费用证明；partial/unknown 保守；迟到及更正 | 真实提供商 full-turn final receipt 生产来源与跨账户/真实账单 |
 | 09 | Settings 保存代次与严格解析绑定整个价格 publication | 真 Settings native / 实际 proxy/session + 可信外部价表来源 |
 | 10 | 主 Agent 二次检查并修复上述关联缺陷 | 独立源码复审工具挂起；不可将未获得证据计为已通过 |
@@ -44,7 +44,7 @@
 | `ci plan --scope selected --case-ids TC-AGENT-030,TC-AGENT-032,TC-AGENT-033,TC-AGENT-035 --platforms linux,windows,macos --modes browser,native --native-release` | exit 0；6 组（各平台 browser 030/032/035，native 032/033），gaps=0、unreviewed=0；仅本地 plan |
 | `git diff --check ddf9b14ef HEAD` | exit 0；四轮本地 checkpoint，执行后工作树干净 |
 
-R47 后续精确 stale-rejection 复审补丁仅修改 supervisor_resident 与回归；上述检查匹配 fbc66d963，后续补丁重新核对格式、契约及 Rust 单测。完整 Rust 与全量 Vitest 尚在运行时不能把中间日志当作最终结果；实际结束/异常另行记录。
+R47 后续精确 stale-rejection 复审补丁仅修改 supervisor_resident 与回归；上述检查匹配 fbc66d963，后续补丁重新核对格式、契约及 Rust 单测。首次完整 Rust 测试构建未进入用例：并行 mobile-web 构建替换了哈希资源，生成 mobile_assets.rs 仍引用旧 index-BtgxHDVG.js，exit 101；后续必须先完成前端 build 再串行运行 Rust，期间不得重建资源。全量 Vitest、最终补丁的实际检查结束/异常另行记录，不把中间日志当作最终结果。
 
 ## 4 · 保持 BLOCKED / 未完成
 

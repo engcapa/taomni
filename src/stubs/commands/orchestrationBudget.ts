@@ -6,6 +6,8 @@ const expiredAt = Date.UTC(2020, 0, 1);
 const triggerScopeKey = "trigger:cron-run-billing-1";
 const archivedScopeKey = "trigger:cron-archived-history";
 let archivedEnabled = true;
+let legacyReviewed = false;
+let legacyEnabled = true;
 
 function seedBudget(target = scopeKey) {
   return {
@@ -33,7 +35,7 @@ function seedBudgets() {
 let budgets = seedBudgets();
 
 export function resetBudgetRenewalFixture() {
-  budgets = seedBudgets(); archivedEnabled = true;
+  budgets = seedBudgets(); archivedEnabled = true; legacyReviewed = false; legacyEnabled = true;
 }
 
 export function budgetRenewalFixtureActive() {
@@ -43,9 +45,17 @@ export function budgetRenewalFixtureActive() {
 export function handleAutomationFixture(command: string, params: Record<string, unknown>, requestId: string) {
   if (!budgetRenewalFixtureActive()) return undefined;
   if (command === "trigger.list") return { ok: true, requestId, result: { triggers: [
-    { id: "cron-run-billing-1", kind: "cron", projectId: "billing-api", timezone: "UTC", schedule: "0 9 * * *", objective: "Current recurring work", enabled: true, budgetScopeKey: triggerScopeKey, blockedReason: null, credentialRequirementPending: false },
-    { id: "cron-archived-history", kind: "cron", projectId: "retired-project", timezone: "UTC", schedule: "0 8 * * *", objective: "Archived origin", enabled: archivedEnabled, budgetScopeKey: archivedScopeKey, blockedReason: null, credentialRequirementPending: false },
+    { id: "cron-run-billing-1", kind: "cron", projectId: "billing-api", timezone: "UTC", schedule: "0 9 * * *", objective: "Current recurring work", enabled: true, budgetScopeKey: triggerScopeKey, blockedReason: null, credentialRequirementPending: false, credentialReviewRequired: false },
+    { id: "cron-archived-history", kind: "cron", projectId: "retired-project", timezone: "UTC", schedule: "0 8 * * *", objective: "Archived origin", enabled: archivedEnabled, budgetScopeKey: archivedScopeKey, blockedReason: null, credentialRequirementPending: false, credentialReviewRequired: false },
+    { id: "cron-legacy-credential", kind: "cron", projectId: "legacy-project", timezone: "UTC", schedule: "0 8 * * *", objective: "Older registration", enabled: legacyEnabled, budgetScopeKey: null, blockedReason: null, credentialRequirementPending: !legacyReviewed, credentialReviewRequired: !legacyReviewed },
   ] } };
+  if (command === "trigger.register" && params.id === "cron-legacy-credential" && params.confirmNoCredentialRequired === true && Object.keys(params).length === 2 && !legacyReviewed) {
+    legacyReviewed = true; legacyEnabled = false;
+    return { ok: true, requestId, result: {triggerId: params.id, enabled: false, credentialReady: true} };
+  }
+  if (command === "trigger.register" && params.id === "cron-legacy-credential" && typeof params.enabled === "boolean" && Object.keys(params).length === 2) {
+    legacyEnabled = params.enabled; return {ok: true, requestId, result: {triggerId: params.id, enabled: legacyEnabled}};
+  }
   if (command === "trigger.register" && params.id === "cron-archived-history" && typeof params.enabled === "boolean" && Object.keys(params).length === 2) {
     archivedEnabled = params.enabled;
     return { ok: true, requestId, result: { triggerId: params.id, enabled: archivedEnabled } };

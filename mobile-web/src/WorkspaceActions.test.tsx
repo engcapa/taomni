@@ -122,7 +122,7 @@ it("reconciles a lost commit receipt without replaying it after remount", async 
     if (body.action === "inspect") return new Response(JSON.stringify({ action: "inspect", headOid: "old" }));
     if (body.action === "commit") { id = body.operationId; throw new TypeError("connection lost"); }
     return new Response(JSON.stringify({ action: "commitJob", operationId: id, status: recovered ? "succeeded" : "unknown",
-      ...(recovered ? { result: { headOid: "new", committedFiles: ["a.txt"] } } : {}) }));
+      ...(recovered ? { result: { headOid: "new", committedFiles: ["a.txt"] } } : { publication: { candidateHeadOid: "candidate", branchRef: "refs/heads/main", expectedHeadOid: "old", indexAfterSha256: "a".repeat(64) } }) }));
   });
   const view = render(<Workspace />);
   fireEvent.click(screen.getByTestId("mobile-orch-inspect"));
@@ -133,6 +133,8 @@ it("reconciles a lost commit receipt without replaying it after remount", async 
   fireEvent.click(screen.getByTestId("mobile-orch-commit"));
   await screen.findByText("请核对提交回执后继续。");
   expect(screen.getByTestId("mobile-orch-inspect")).toBeDisabled();
+  await screen.findByText(/候选提交：candidate · refs\/heads\/main/);
+  expect(sent.filter((row) => row.action === "commit")).toHaveLength(1);
   view.unmount(); recovered = true; render(<Workspace />);
   await screen.findByText(/已提交 new/);
   expect(sent.filter((row) => row.action === "commit")).toHaveLength(1);

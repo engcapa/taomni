@@ -131,6 +131,17 @@ export function FleetAutomationModal({ onClose }: { onClose: () => void }) {
     }
     void refresh();
   };
+  const confirmLegacy = async () => {
+    if (!eligible || !selected?.credentialReviewRequired || busy) return;
+    const request = ++serial.current;
+    setBusy(true); setError("");
+    const res = await orchestrationRequest<{triggerId: string; enabled: boolean; credentialReady: boolean}>("trigger.register", { id: selected.id, confirmNoCredentialRequired: true });
+    if (!current(request)) return;
+    if (!res.ok || res.result?.triggerId !== selected.id || res.result.enabled !== false || res.result.credentialReady !== true) {
+      setRows([]); setError(res.error?.messageKey ?? t("orchestration.readFailure")); setBusy(false); return;
+    }
+    void refresh();
+  };
   return <Modal title={t("orchestration.automationTitle")} testId="fleet-automation-modal" initialFocus='[data-testid="fleet-automation-close"]' onCancel={onClose} closeLabel={t("orchestration.settingsClose")}
     footer={<Button data-testid="fleet-automation-close" onClick={onClose}>{t("orchestration.settingsClose")}</Button>}>
     <div className="space-y-3 text-xs break-words text-[var(--taomni-text)]">
@@ -143,8 +154,10 @@ export function FleetAutomationModal({ onClose }: { onClose: () => void }) {
         <p>{selected.projectId} · {selected.kind} · {selected.schedule} · {selected.timezone}</p>
         <p>{t(selected.enabled ? "orchestration.automationEnabled" : "orchestration.automationPaused")}</p>
         {selected.blockedReason && <p>{selected.blockedReason}</p>}
-        {selected.credentialRequirementPending && <p>{t("orchestration.automationCredentialPending")}</p>}
-        <Button data-testid="fleet-automation-toggle" disabled={busy || !eligible} onClick={() => void toggle()}>{t(selected.enabled ? "orchestration.cronPause" : "orchestration.automationResume")}</Button>
+        {selected.credentialReviewRequired && <><p>{t("orchestration.automationLegacyCredential")}</p>
+          <Button data-testid="fleet-automation-confirm-no-credential" disabled={busy || !eligible} onClick={() => void confirmLegacy()}>{t("orchestration.automationConfirmNoCredential")}</Button></>}
+        {!selected.credentialReviewRequired && selected.credentialRequirementPending && <p>{t("orchestration.automationCredentialPending")}</p>}
+        <Button data-testid="fleet-automation-toggle" disabled={busy || !eligible || (!selected.enabled && selected.credentialRequirementPending)} onClick={() => void toggle()}>{t(selected.enabled ? "orchestration.cronPause" : "orchestration.automationResume")}</Button>
         {eligible && <IndependentBudget key={JSON.stringify([generation, selected.id, selected.budgetScopeKey])} generation={generation} trigger={selected} />}
       </>}
       {error && <p role="alert">{error}</p>}

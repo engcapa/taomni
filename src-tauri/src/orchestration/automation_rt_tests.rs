@@ -702,6 +702,20 @@ fn r46_explicit_credential_registration_is_persistent_and_fail_closed() {
         .unwrap()
         .remove("requiredCredentialKey");
     assert!(register("omitted", input.clone()).ok);
+    assert!(
+        !register(
+            "false-confirmation",
+            json!({"id":"credential-cron","confirmNoCredentialRequired":true})
+        )
+        .ok
+    );
+    assert!(
+        !register(
+            "unverified-resume",
+            json!({"id":"credential-cron","enabled":true})
+        )
+        .ok
+    );
     input["requiredCredentialKey"] = json!(42);
     assert!(!register("malformed", input).ok);
     drop(svc);

@@ -141,9 +141,9 @@ pub fn canonicalize_dst_cron_slot_utc_sec(
 }
 
 /// No adapter currently proves an explicit template credential. Fail closed,
-/// including malformed historical configuration; only absence/null is unrestricted.
+/// including missing historical configuration: only an explicit persisted null is unrestricted.
 pub(super) fn explicit_credentials_proven(cfg: &Value) -> bool {
-    cfg.is_object() && cfg.get("requiredCredentialKey").is_none_or(Value::is_null)
+    cfg.is_object() && cfg.get("requiredCredentialKey").is_some_and(Value::is_null)
 }
 
 impl OrchestrationStore {

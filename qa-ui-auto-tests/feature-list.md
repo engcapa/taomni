@@ -16166,6 +16166,9 @@ controls:
 - id: fleet-automation-toggle
   selector: '[data-testid="fleet-automation-toggle"]'
   kind: interactive
+- id: fleet-automation-confirm-no-credential
+  selector: '[data-testid="fleet-automation-confirm-no-credential"]'
+  kind: interactive
 - id: fleet-automation-budget
   selector: '[data-testid="fleet-automation-budget"]'
   kind: display

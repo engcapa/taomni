@@ -1,6 +1,8 @@
 //! Durable, non-replayable asynchronous mobile Git commit intents and results.
 use super::{
-    orchestration_git::{isolated_literal_commit, run_git_env, validate_commit_files},
+    orchestration_git::{
+        CommitPublication, isolated_literal_commit, run_git_env, validate_commit_files,
+    },
     orchestration_workspace::WorkspaceMutation,
     server::{ApiError, Service},
 };
@@ -38,10 +40,12 @@ struct Receipt {
     status: String,
     error: Option<String>,
     result: Option<Value>,
+    #[serde(default)]
+    publication: Option<CommitPublication>,
 }
 impl Receipt {
     fn value(&self, id: &str, target: &Path) -> Value {
-        json!({"action":"commitJob","operationId":id,"targetDir":target,"status":self.status,"error":self.error,"result":self.result})
+        json!({"action":"commitJob","operationId":id,"targetDir":target,"status":self.status,"error":self.error,"result":self.result,"publication":self.publication})
     }
 }
 struct Record {
@@ -87,7 +91,7 @@ fn lookup(
 fn err(message: &str) -> OrchestrationError {
     OrchestrationError::new(ErrorCode::Conflict, false, message)
 }
-fn persist_terminal(
+fn persist_receipt(
     s: &Service,
     record: &Record,
     receipt: &Receipt,
@@ -96,7 +100,7 @@ fn persist_terminal(
     // mutation requested by a revoked device. Persist it even after revocation.
     s.core.state().core.orchestration.service().commit(|store| {
         let updated=store.conn.execute("UPDATE idempotency_keys SET state=?1,receipt_json=?2 WHERE generation=?3 AND principal_id=?4 AND command=?5 AND request_id=?6 AND entity_ref=?7 AND args_hash=?8 AND state='in_flight' AND json_extract(receipt_json,'$.nonce')=?9",
-            params![if receipt.status=="unknown"{"in_flight"}else{"committed"},serde_json::to_string(receipt).map_err(|_|err("commit_receipt_unavailable"))?,record.generation,record.owner,COMMAND,record.id,record.target_hash,record.hash,record.receipt.nonce]).map_err(|e|store_err("persist mobile commit result",e))?;
+            params![if matches!(receipt.status.as_str(),"unknown"|"running"|"cancelling"){"in_flight"}else{"committed"},serde_json::to_string(receipt).map_err(|_|err("commit_receipt_unavailable"))?,record.generation,record.owner,COMMAND,record.id,record.target_hash,record.hash,record.receipt.nonce]).map_err(|e|store_err("persist mobile commit result",e))?;
         if updated!=1{return Err(err("commit_receipt_unavailable"));} Ok(())
     })
 }
@@ -142,7 +146,7 @@ pub(super) fn start(
         }
         let mut active=s.runtime.commit_jobs.0.lock().map_err(|_|"commit_receipt_unavailable")?;
         if active.len()>=MAX_ACTIVE{return Err("commit_busy".into());}
-        let record=Record{generation:generation.into(),owner:format!("mobile-commit:{device}:{epoch}"),id:id.clone(),target_hash:target_hash.clone(),hash,state:"in_flight".into(),receipt:Receipt{nonce:uuid::Uuid::new_v4().to_string(),status:"running".into(),error:None,result:None}};
+        let record=Record{generation:generation.into(),owner:format!("mobile-commit:{device}:{epoch}"),id:id.clone(),target_hash:target_hash.clone(),hash,state:"in_flight".into(),receipt:Receipt{nonce:uuid::Uuid::new_v4().to_string(),status:"running".into(),error:None,result:None,publication:None}};
         s.core.state().core.orchestration.service().commit_for_request(COMMAND,vault_epoch,|store|{
             let unresolved:bool=store.conn.query_row("SELECT EXISTS(SELECT 1 FROM idempotency_keys WHERE command=?1 AND entity_ref=?2 AND state='in_flight')",params![COMMAND,record.target_hash],|r|r.get(0)).map_err(|e|store_err("check unresolved commit",e))?;
             if unresolved{return Err(err("commit_outcome_unresolved"));}
@@ -184,6 +188,11 @@ pub(super) fn start(
                 &intent.message,
                 &intent.author_name,
                 &intent.author_email,
+                |publication| {
+                    receipt.publication = Some(publication);
+                    persist_receipt(&s, &record, &receipt)
+                        .map_err(|_| "commit_receipt_unavailable".into())
+                },
             )?;
             Ok(
                 json!({"headOid":head,"committedFiles":committed,"authorName":intent.author_name,"authorEmail":intent.author_email}),
@@ -206,7 +215,7 @@ pub(super) fn start(
                 receipt.error = Some(error.0);
             }
         }
-        if persist_terminal(&s, &record, &receipt).is_err() {
+        if persist_receipt(&s, &record, &receipt).is_err() {
             tracing::warn!("Mobile commit terminal receipt unavailable; retain durable intent");
         }
     });

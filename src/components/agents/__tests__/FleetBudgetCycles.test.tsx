@@ -263,3 +263,19 @@ it("manages an archived-origin schedule and its budget independently of Run task
   fireEvent.click(screen.getByTestId("fleet-automation-toggle"));
   await waitFor(() => expect(screen.getByTestId("fleet-automation-toggle")).toHaveTextContent("Disable schedule"));
 });
+
+it("requires an explicit legacy credential confirmation and separate resume", async () => {
+  window.history.replaceState({}, "", "/?fleetFixture=budget-renewal");
+  render(<AgentsPlatformView />);
+  fireEvent.click(await screen.findByTestId("fleet-automation-open"));
+  fireEvent.change(await screen.findByTestId("fleet-automation-select"), { target: { value: "cron-legacy-credential" } });
+  expect(screen.getByTestId("fleet-automation-modal")).toHaveTextContent("This older registration does not prove whether credentials were required.");
+  fireEvent.click(screen.getByTestId("fleet-automation-confirm-no-credential"));
+  await waitFor(() => expect(screen.getByTestId("fleet-automation-toggle")).toHaveTextContent("Resume schedule"));
+  expect(screen.queryByTestId("fleet-automation-confirm-no-credential")).toBeNull();
+  const writes = () => invoke.mock.calls.map(([,args]) => args?.request as Request | undefined).filter((req) => req?.command === "trigger.register").map((req) => req?.params);
+  expect(writes()).toEqual([{id: "cron-legacy-credential", confirmNoCredentialRequired: true}]);
+  fireEvent.click(screen.getByTestId("fleet-automation-toggle"));
+  await waitFor(() => expect(screen.getByTestId("fleet-automation-toggle")).toHaveTextContent("Disable schedule"));
+  expect(writes()).toEqual([{id: "cron-legacy-credential", confirmNoCredentialRequired: true}, {id: "cron-legacy-credential", enabled: true}]);
+});

@@ -15,13 +15,13 @@ R40 的 Grant 祖先撤销与正常取消计划语义不改，安全停止仍可
 ## R45 · 移动 Git 工作区（04–05）
 
 - 04：不再用事先读取的旧 index 覆盖实际 index。基于真实 worktree 的 Git index.lock（含 linked worktree）以 create_new 排他占用，复制当时索引，校验选中文件 staged 项不与旧树/新树冲突；保留所有其他暂存项目。Compare-and-swap 更新精确 ref；检查 HEAD/branch/真实 index 在发布前后均未漂移。无法核实已更新 ref 或索引发布失败时报告 unknown，禁止重放。标准 Git 进程遵循 index.lock，直接篡改底层文件的恶意外部进程不在原子保证内。
-- 05：host blocking pool 执行长命令；提交前持久 idempotency intent 与 owner/operation UUID/目标 hash/指纹，状态查回与取消独立，重启发现未决 intent 只返回 unknown。同一目标未决阻止再试，不发布假的失败或成功；授权/撤销及实时能力由 WorkspaceMutation 保持，最终 Git CAS 后未知也不得重放。mobile sessionStorage 保存提交 ID、轮询和取消，不因 15 秒 HTTP 超时重新提交。新客户端/旧客户端契约严格；旧协议无 ID 被明确拒绝。未提供自动消除未知 intent 的人工 Git 修复工具。
+- 05：host blocking pool 执行长命令；提交前持久 idempotency intent 与 owner/operation UUID/目标 hash/指纹，状态查回与取消独立，重启发现未决 intent 只返回 unknown。同一目标未决阻止再试，不发布假的失败或成功；授权/撤销及实时能力由 WorkspaceMutation 保持，最终 Git CAS 后未知也不得重放。mobile sessionStorage 保存提交 ID、轮询和取消，不因 15 秒 HTTP 超时重新提交。新客户端/旧客户端契约严格；旧协议无 ID 被明确拒绝。补充复审：CAS 前在同一 operation 回执持久保存精确 branch/ref、旧/候选 HEAD 与前后 index SHA-256，发布索引后复核 HEAD/ref；未知 UI 显示候选提交供核对。仍未提供自动消除未知 intent 的人工 Git 修复工具。
 - R41 手机回复、clone 状态与取消保护保留。实际本地 HTTP/Git temp fixture 包含其他暂存内容与真实 index.lock 冲突；renderer 测试包含丢失响应后重开查回。物理设备断网/撤销、host crash、Windows 真实 index 文件原子发布需匹配 SHA 验收。
 
 ## R46 · 独立自动化与可信预算（06–08）
 
 - 06：新增只读 owner-scoped trigger.list 与全局 Scheduled work 管理入口，不依赖 Run selection/archived Run。现有 trigger.register enable 接线持久化暂停/恢复；独立预算 scope 严格匹配 trigger:<id>，只允许独立预算编辑/明确续期。历史 Run-bound scope 可看，不擅改原 Run 预算；owner 不明不重新分配。Schema/IPC/授权、浏览器独立合成 fixture 与控件不足覆盖补齐；真实已归档触发器仍需生产 native/后端证据。
-- 07：requiredCredentialKey 作为显式持久配置保留，再注册省略不擦除，malformed/non-null 未证要求在 host evaluate、直接 Cron/Webhook fire、claim/resume 都阻止。没有可信 connector 能证明该 key 时拒绝实际执行；明确显示 credentials pending，不伪造已验证的 Vault/账户证据。已有要求曾被历史实现静默丢弃的记录不可从缺失字段推断补回。
+- 07：requiredCredentialKey 作为显式持久配置保留，再注册省略不擦除，malformed/non-null 未证要求在 host evaluate、直接 Cron/Webhook fire、claim/resume 都阻止。没有可信 connector 能证明该 key 时拒绝实际执行；明确显示 credentials pending，不伪造已验证的 Vault/账户证据。已有要求曾被历史实现静默丢弃的记录不可从缺失字段推断补回；旧记录缺字段同样拒绝 fire/claim/resume，不默认为无凭据。仅 owner human 可明确确认无凭据（写入 JSON null 并保持暂停，单独恢复），或完整重新注册明确凭据要求。旧明确非空要求不可用确认操作擦除。
 - 08：SQLite v17 增加 fenced_turn_final_costs 与 provider 全 turn 收据唯一身份、精确 dispatch/reservation/session/native-turn 绑定以及版本单调。已确认每请求金额、临时/部分 usage 不等同全 turn 最终费用；只有可信全 turn 最终金额且已证退出才能解 hold；启动重新检查已 fenced 记录，恢复历史部分费用错误提前结算的未知 hold。保留旧金额 floor，迟到更正只计合法正差额（不把未知写零）。当前没有生产 Provider 的可信最终整轮费用 receipt adapter，保留未知、拒绝不具备证据的预算换代；这是明确开发/验收缺口，而不是已接通真实结算。单测覆盖真实临时库迁移、迟到确认/更正、重启及 archive scope。
 - R42 原独立 trigger policy、无关 scope 的 fence 不阻塞以及 actor/cost 独立规则保持；v17 不修改 v16 价表历史。
 
@@ -39,4 +39,4 @@ R40 的 Grant 祖先撤销与正常取消计划语义不改，安全停止仍可
 
 ## R47-10 · 二次审查与证据边界
 
-回看生产入口、事务、持久表、重启及前端：R40-01/R41-03/R41-04/R43-10 授权、回复、clone、历史价格窗口的既有合同不放宽；本轮复查增加 physical Vault transition fence、失败持久化仍停止精确 owned actor、strict handoff 失败和确定未创建 actor 的证明路径。复查时新增弹窗发现 Modal 初始焦点及合成预算展示断言问题，已对实际 UI/测试契约修正，抽出独立 locale 文件满足 800 行限制。三组子 Agent 的工作区读取工具反复挂起，改为独立设计摘录审核，不把它们的尝试计为独立源码阅读或执行证据。反馈的旧 actor 晚到事件与无条件 lease 撤销由主 Agent 核实：新增精确 dispatch/run/epoch lease 撤销和 worker map 同步检查真实 Actor 指针，旧回调不停止 replacement；新增 lease epoch 回归。继续核对 reject_resident 的最早失败分支：已过时 claim 不触发全局 shutdown，也不先移除可能被新 lease 复用的路径；补 actual persisted resume 状态与文件哨兵的定向 Rust 回归。Git ref CAS 确认 pin 到已核验具体分支、前后 HEAD/index、真实取消过程；ref/index 双效应仍保守 unknown，人工恢复工具缺失。归档 trigger 查询与 claim 实时 enabled/credential 复核、Settings 统一 save 路径和 v17 cost/exit 两谓词核实。后续复查结论及验证结果以台账为准。所有真实平台/真实账单、跨进程退出、配对手机、签名/安装和 release evidence 仍保持开放。
+回看生产入口、事务、持久表、重启及前端：R40-01/R41-03/R41-04/R43-10 授权、回复、clone、历史价格窗口的既有合同不放宽；本轮复查增加 physical Vault transition fence、失败持久化仍停止精确 owned actor、strict handoff 失败和确定未创建 actor 的证明路径。复查时新增弹窗发现 Modal 初始焦点及合成预算展示断言问题，已对实际 UI/测试契约修正，抽出独立 locale 文件满足 800 行限制。三组子 Agent 的工作区读取工具反复挂起，改为独立设计摘录审核，不把它们的尝试计为独立源码阅读或执行证据。反馈的旧 actor 晚到事件与无条件 lease 撤销由主 Agent 核实：新增精确 dispatch/run/epoch lease 撤销和 worker map 同步检查真实 Actor 指针，旧回调不停止 replacement；新增 lease epoch 回归。继续核对 reject_resident 的最早失败分支：已过时 claim 不触发全局 shutdown，也不先移除可能被新 lease 复用的路径；补 actual persisted resume 状态与文件哨兵的定向 Rust 回归。独立摘录复核 Git ref CAS 后仍存在 HEAD 漂移窗口，补精确 ref/HEAD 事后检查，以及更新 ref 前的持久候选提交、索引摘要。另由独立摘录复核发现历史缺失凭据可能被当作无要求，补显式 null/旧未知分离、owner 确认及单独恢复。ref/index 双效应仍保守 unknown，人工恢复工具缺失。归档 trigger 查询与 claim 实时 enabled/credential 复核、Settings 统一 save 路径和 v17 cost/exit 两谓词核实。后续复查结论及验证结果以台账为准。所有真实平台/真实账单、跨进程退出、配对手机、签名/安装和 release evidence 仍保持开放。

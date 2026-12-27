@@ -436,6 +436,12 @@ async fn mobile_orchestration_enforces_r3_04_isolated_commit_host_clone_proxy_an
     // removed by a second mobile operation. A selected staged version that
     // differs from both HEAD and the working file is also protected.
     let head = receipt["result"]["headOid"].as_str().unwrap();
+    assert_eq!(receipt["publication"]["candidateHeadOid"], head);
+    assert!(
+        receipt["publication"]["indexAfterSha256"]
+            .as_str()
+            .is_some_and(|s| s.len() == 64)
+    );
     let lock = ws.join(".git/index.lock");
     std::fs::write(&lock, b"other Git owns this lock").unwrap();
     let id = uuid::Uuid::new_v4().to_string();

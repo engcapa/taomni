@@ -370,6 +370,16 @@ fn tree_entry(
     Ok(Some((mode.into(), oid.into())))
 }
 
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct CommitPublication {
+    pub branch_ref: String,
+    pub expected_head_oid: String,
+    pub candidate_head_oid: String,
+    pub index_before_sha256: Option<String>,
+    pub index_after_sha256: String,
+}
+
 /// Commit STRICTLY the requested literal files using an isolated temporary `GIT_INDEX_FILE`
 /// initialized from `HEAD`, verify the resulting tree diff equals ONLY requested files,
 /// advance the branch via compare-and-swap `update-ref`, and preserve all OTHER pre-existing
@@ -382,6 +392,7 @@ pub(super) fn isolated_literal_commit(
     msg: &str,
     author_name: &str,
     author_email: &str,
+    before_publish: impl FnOnce(CommitPublication) -> Result<(), ApiError>,
 ) -> Result<(String, Vec<String>), ApiError> {
     let mut publication = IndexPublication::acquire(gate, target)?;
     let current_head = match run_git_env(gate, target, &[], &["rev-parse", "--verify", "HEAD"]) {
@@ -570,6 +581,23 @@ pub(super) fn isolated_literal_commit(
     publication.prepare(&shadow)?;
     publication.verify()?;
     check_head_and_branch(gate, target, &current_head, &branch_ref)?;
+    // Keep evidence of the exact proposed ref and index before the first
+    // irreversible operation. A crash or revoked result is manually
+    // inspectable, not an instruction to replay or reset the real worktree.
+    use sha2::{Digest, Sha256};
+    let shadow_bytes = std::fs::read(&shadow).map_err(|_| "git_commit_failed")?;
+    before_publish(CommitPublication {
+        branch_ref: branch_ref.clone(),
+        expected_head_oid: current_head.clone(),
+        candidate_head_oid: new_commit.clone(),
+        index_before_sha256: publication
+            .original
+            .as_ref()
+            .map(|data| hex::encode(Sha256::digest(data))),
+        index_after_sha256: hex::encode(Sha256::digest(&shadow_bytes)),
+    })?;
+    publication.verify()?;
+    check_head_and_branch(gate, target, &current_head, &branch_ref)?;
     // Branch CAS and index publication are two distinct effects; an unknown
     // result between them MUST keep the durable operation fence.
     let cas_old = if has_head {
@@ -588,6 +616,10 @@ pub(super) fn isolated_literal_commit(
     check_head_and_branch(gate, target, &new_commit, &branch_ref)
         .map_err(|_| "workspace_outcome_unresolved")?;
     gate.with_live(|| publication.publish())
+        .map_err(|_| "workspace_outcome_unresolved")?;
+    // update-ref from another process does not obey index.lock. Confirm the
+    // publication still belongs to the exact checked HEAD after the rename.
+    check_head_and_branch(gate, target, &new_commit, &branch_ref)
         .map_err(|_| "workspace_outcome_unresolved")?;
     gate.check().map_err(|_| "workspace_outcome_unresolved")?;
     Ok((new_commit, actual_changed))

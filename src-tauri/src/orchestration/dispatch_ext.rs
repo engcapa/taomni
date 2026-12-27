@@ -333,30 +333,10 @@ pub(super) fn dispatch_extended_command(
                 ));
             }
             let id = req_str(&req.params, "id")?;
-            if let Some(value) = req.params.get("enabled") {
-                let enabled = value.as_bool().ok_or_else(|| {
-                    OrchestrationError::new(
-                        ErrorCode::InvalidInput,
-                        false,
-                        "orch.error.invalidTrigger",
-                    )
-                })?;
-                let changed=store.conn.execute("UPDATE automation_triggers SET enabled=?1,updated_at_ms=?2 WHERE id=?3 AND owner=?4",
-                    rusqlite::params![enabled,now,id,principal.subject]).map_err(|e|super::scheduler::store_err("toggle trigger",e))?;
-                if changed != 1 {
-                    return Err(OrchestrationError::new(
-                        ErrorCode::NotFound,
-                        false,
-                        "orch.error.triggerNotFound",
-                    ));
-                }
-                store.set_trigger_enabled(&id, enabled, now)?;
-                return Ok((
-                    store.watermark_seq().unwrap_or(0),
-                    json!({"triggerId":id,"enabled":enabled}),
-                    None,
-                    id,
-                ));
+            if let Some(result) =
+                store.update_owned_automation_trigger(&principal.subject, &id, &req.params, now)?
+            {
+                return Ok((store.watermark_seq().unwrap_or(0), result, None, id));
             }
             if req.params.get("secret").is_some() {
                 return Err(OrchestrationError::new(

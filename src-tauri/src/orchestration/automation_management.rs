@@ -1,8 +1,116 @@
 //! The persisted automation trigger is an independent resource, not a child
 //! of the Run that originally registered it. No credential references leave Core.
-use super::{contract::OrchestrationError, scheduler::store_err, store::OrchestrationStore};
+use super::{
+    contract::{ErrorCode, OrchestrationError},
+    scheduler::store_err,
+    store::OrchestrationStore,
+};
 use serde_json::{Value, json};
 impl OrchestrationStore {
+    /// Legacy registration used to discard any declared credential key.
+    /// Missing is therefore not evidence of no requirement. A main human
+    /// must explicitly confirm no requirement or fully re-register an
+    /// explicit requirement. Confirmation pauses the trigger; no auto-fire.
+    pub(super) fn update_owned_automation_trigger(
+        &mut self,
+        owner: &str,
+        id: &str,
+        params: &Value,
+        now: i64,
+    ) -> Result<Option<Value>, OrchestrationError> {
+        if let Some(confirm) = params.get("confirmNoCredentialRequired") {
+            if confirm != &Value::Bool(true) || params.as_object().is_none_or(|o| o.len() != 2) {
+                return Err(OrchestrationError::new(
+                    ErrorCode::InvalidInput,
+                    false,
+                    "orch.error.invalidTrigger",
+                ));
+            }
+            let changed = self.conn.execute(
+                "UPDATE automation_triggers SET config_json=json_set(config_json,'$.requiredCredentialKey',json('null')), enabled=0, updated_at_ms=?3
+                WHERE id=?1 AND owner=?2 AND json_valid(config_json) AND json_type(config_json)='object' AND json_type(config_json,'$.requiredCredentialKey') IS NULL",
+                rusqlite::params![id,owner,now],
+            ).map_err(|e|store_err("confirm legacy trigger credential intention",e))?;
+            if changed != 1 {
+                return Err(OrchestrationError::new(
+                    ErrorCode::Conflict,
+                    false,
+                    "orch.error.invalidTrigger",
+                ));
+            }
+            self.set_trigger_enabled(id, false, now)?;
+            self.append_event(
+                None,
+                id,
+                1,
+                "trigger.credential_intention_confirmed",
+                &json!({"triggerId":id,"enabled":false}),
+                now,
+            )
+            .map_err(|e| super::scheduler::store_msg_err(&e))?;
+            return Ok(Some(
+                json!({"triggerId":id,"enabled":false,"credentialReady":true}),
+            ));
+        }
+        if let Some(value) = params.get("enabled") {
+            let enabled = value.as_bool().ok_or_else(|| {
+                OrchestrationError::new(ErrorCode::InvalidInput, false, "orch.error.invalidTrigger")
+            })?;
+            if params.as_object().is_none_or(|o| o.len() != 2) {
+                return Err(OrchestrationError::new(
+                    ErrorCode::InvalidInput,
+                    false,
+                    "orch.error.invalidTrigger",
+                ));
+            }
+            if enabled {
+                let raw = self
+                    .conn
+                    .query_row(
+                        "SELECT config_json FROM automation_triggers WHERE id=?1 AND owner=?2",
+                        rusqlite::params![id, owner],
+                        |r| r.get::<_, String>(0),
+                    )
+                    .map_err(|e| {
+                        store_err("check trigger credential requirement before resume", e)
+                    })?;
+                let cfg: Value = serde_json::from_str(&raw).unwrap_or(Value::Null);
+                if !super::automation_rt::explicit_credentials_proven(&cfg) {
+                    return Err(OrchestrationError::new(
+                        ErrorCode::InvalidInput,
+                        false,
+                        "orch.error.invalidTrigger",
+                    ));
+                }
+            }
+            let changed=self.conn.execute("UPDATE automation_triggers SET enabled=?1,updated_at_ms=?2 WHERE id=?3 AND owner=?4",
+                rusqlite::params![enabled,now,id,owner]).map_err(|e|store_err("toggle trigger",e))?;
+            if changed != 1 {
+                return Err(OrchestrationError::new(
+                    ErrorCode::NotFound,
+                    false,
+                    "orch.error.triggerNotFound",
+                ));
+            }
+            self.set_trigger_enabled(id, enabled, now)?;
+            return Ok(Some(json!({"triggerId":id,"enabled":enabled})));
+        }
+        if params.get("requiredCredentialKey").is_none() {
+            let unknown:bool = self.conn.query_row(
+                "SELECT EXISTS(SELECT 1 FROM automation_triggers WHERE id=?1 AND owner=?2 AND (NOT json_valid(config_json) OR json_type(config_json,'$.requiredCredentialKey') IS NULL))",
+                rusqlite::params![id,owner],|r|r.get(0)
+            ).map_err(|e|store_err("verify historical credential intention",e))?;
+            if unknown {
+                return Err(OrchestrationError::new(
+                    ErrorCode::InvalidInput,
+                    false,
+                    "orch.error.invalidTrigger",
+                ));
+            }
+        }
+        Ok(None)
+    }
+
     pub(super) fn list_owned_automation_triggers(
         &self,
         owner: &str,
@@ -27,7 +135,7 @@ impl OrchestrationStore {
             let cfg:Value=serde_json::from_str(&raw).unwrap_or(Value::Null);
             let own=format!("trigger:{id}");
             let scope=if cfg.is_object(){match cfg.get("budgetScopeKey") {None=>Some(own.as_str()),Some(v)=>v.as_str().filter(|s|*s==own||s.starts_with("run:"))}}else{None};
-            Ok(json!({"id":id,"kind":kind,"projectId":project,"timezone":timezone,"schedule":schedule,"objective":cfg["templateObjective"].as_str().unwrap_or_default(),"enabled":enabled,"budgetScopeKey":scope,"blockedReason":blocked,"credentialRequirementPending":!super::automation_rt::explicit_credentials_proven(&cfg)}))
+            Ok(json!({"id":id,"kind":kind,"projectId":project,"timezone":timezone,"schedule":schedule,"objective":cfg["templateObjective"].as_str().unwrap_or_default(),"enabled":enabled,"budgetScopeKey":scope,"blockedReason":blocked,"credentialRequirementPending":!super::automation_rt::explicit_credentials_proven(&cfg),"credentialReviewRequired":cfg.is_object()&&cfg.get("requiredCredentialKey").is_none()}))
         }).collect()
     }
 }
@@ -91,6 +199,48 @@ mod tests {
         assert_eq!(list["triggers"][0]["id"], id);
         assert_eq!(list["triggers"][0]["budgetScopeKey"], scope);
         assert_eq!(list["triggers"][0]["enabled"], true);
+        // A historical record may have lost a user-declared requirement. An absent
+        // key is not an authorization decision, including after reopening the DB.
+        svc.commit(|s| {
+            s.conn.execute("UPDATE automation_triggers SET config_json=json_remove(config_json,'$.requiredCredentialKey') WHERE id=?1", [&id]).unwrap();
+            assert!(!s.evaluate_trigger_host_conditions(&id,false)?.credentials_ok);
+            assert_eq!(s.fire_cron_trigger(&id, 1, false, true, true, now_ms())?, super::super::automation_rt::TriggerFireOutcome::BlockedCredentials);
+            Ok(())
+        }).unwrap();
+        assert_eq!(
+            send("trigger.list", "legacy", json!({})).result.unwrap()["triggers"][0]["credentialReviewRequired"],
+            true
+        );
+        assert!(
+            !send(
+                "trigger.register",
+                "unsafe-resume",
+                json!({"id":id,"enabled":true})
+            )
+            .ok
+        );
+        let confirmation = send(
+            "trigger.register",
+            "confirm-legacy",
+            json!({"id":id,"confirmNoCredentialRequired":true}),
+        );
+        assert!(confirmation.ok, "{confirmation:?}");
+        assert_eq!(
+            confirmation.result.unwrap(),
+            json!({"triggerId":id,"enabled":false,"credentialReady":true})
+        );
+        assert!(
+            !send(
+                "trigger.register",
+                "confirm-again",
+                json!({"id":id,"confirmNoCredentialRequired":true})
+            )
+            .ok
+        );
+        assert_eq!(
+            send("trigger.list", "reviewed", json!({})).result.unwrap()["triggers"][0]["credentialReviewRequired"],
+            false
+        );
         assert!(
             send(
                 "trigger.register",
