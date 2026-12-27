@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 import type { Instance } from "./api";
-import { hasUnboundLegacyDrafts, isDraftPairingRevoked, loadDrafts, recordDraftReplyAuthority, revokeDraftPairing, saveDrafts } from "./orchDrafts";
+import { currentDraftReplyEpoch, hasUnboundLegacyDrafts, isDraftPairingRevoked, loadDrafts, recordDraftReplyAuthority, revokeDraftPairing, saveDrafts } from "./orchDrafts";
 
 const host: Instance = {
   id: "draft-test", label: "Dev", deviceId: "phone-a", token: "auth-token", endpoint: "https://example.invalid",
@@ -106,10 +106,85 @@ it("reply loss and regrant fence pending encrypted edits without revoking the pa
   expect(await saveDrafts(own, { q: draft })).toBe(false);
   recordDraftReplyAuthority(own, "2", true);
   expect(await late).toBe(false);
+  // A stale view may invoke save *after* regrant, before its storage-event
+  // callback runs; that view still carries the epoch used to render its draft.
+  expect(await saveDrafts(own, { q: draft }, "0")).toBe(false);
   expect(await loadDrafts(own)).toEqual({});
   expect(await saveDrafts(own, { q: draft })).toBe(true);
   recordDraftReplyAuthority(own, "1", false); // An old socket/snapshot cannot erase the newer epoch.
   expect(await loadDrafts(own)).toEqual({ q: draft });
   expect(await loadDrafts(peer)).toEqual({ q: draft });
   expect(isDraftPairingRevoked(own)).toBe(false);
+});
+
+it("reconciles a newer durable denial after a tab could not persist its own marker", async () => {
+  const own = { ...host, deviceId: "marker-write-failed" };
+  const key = "orch.reply.authority.v2:" + JSON.stringify([own.endpoint, own.id, own.deviceId]);
+  const failedWrite = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+    throw new Error("storage temporarily unavailable");
+  });
+  try {
+    expect(recordDraftReplyAuthority(own, "1", true)).toBe(false);
+    expect(currentDraftReplyEpoch(own)).toBeNull();
+    expect(await saveDrafts(own, { q: draft })).toBe(false);
+  } finally { failedWrite.mockRestore(); }
+  // Another tab committed a newer denial while this tab had only a memory fence.
+  localStorage.setItem(key, JSON.stringify({ epoch: "2", allowed: false }));
+  expect(currentDraftReplyEpoch(own)).toBeNull();
+  expect(await saveDrafts(own, { q: draft }, "1")).toBe(false);
+  expect(await loadDrafts(own)).toEqual({});
+  // A late lower marker cannot reverse the denial already learned by this tab.
+  localStorage.setItem(key, JSON.stringify({ epoch: "1", allowed: true }));
+  expect(currentDraftReplyEpoch(own)).toBeNull();
+});
+
+it("retains the newest immutable fence across a racing older writer and cold module restart", async () => {
+  await useDeviceStorage();
+  const own = { ...host, deviceId: "immutable-epoch" };
+  const id = JSON.stringify([own.endpoint, own.id, own.deviceId]);
+  const marker = "orch.reply.authority.v2:" + id;
+  const entry = "orch.reply.v2:" + id;
+  expect(recordDraftReplyAuthority(own, "0", true)).toBe(true);
+  expect(await saveDrafts(own, { q: draft }, "0")).toBe(true);
+  const oldCiphertext = localStorage.getItem(entry)!;
+  recordDraftReplyAuthority(own, "1", false);
+  recordDraftReplyAuthority(own, "2", true);
+
+  // An independent old writer obtained epoch 0 before loss/regrant, then
+  // committed its delayed marker and ciphertext after the newer marker.
+  localStorage.setItem(marker + ":0:allow", "1");
+  localStorage.setItem(marker, JSON.stringify({ epoch: "0", allowed: true }));
+  localStorage.setItem(entry, oldCiphertext);
+  vi.resetModules();
+  const cold = await import("./orchDrafts");
+  expect(cold.currentDraftReplyEpoch(own)).toBe("2");
+  expect(await cold.loadDrafts(own)).toEqual({});
+  expect(await cold.saveDrafts(own, { q: draft }, "0")).toBe(false);
+});
+
+it("reclaims only the affected obsolete ciphertext on quota exhaustion and bounds epoch markers", async () => {
+  await useDeviceStorage();
+  const own = { ...host, deviceId: "quota-owner" };
+  const peer = { ...host, deviceId: "quota-peer" };
+  const id = JSON.stringify([own.endpoint, own.id, own.deviceId]);
+  const entry = "orch.reply.v2:" + id;
+  const prefix = "orch.reply.authority.v2:" + id + ":";
+  recordDraftReplyAuthority(own, "0", true);
+  expect(await saveDrafts(own, { q: draft }, "0")).toBe(true);
+  expect(await saveDrafts(peer, { q: draft })).toBe(true);
+  const write = Storage.prototype.setItem;
+  const quota = vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key, value) {
+    if (key.startsWith(prefix) && this.getItem(entry)) throw new DOMException("quota exceeded", "QuotaExceededError");
+    write.call(this, key, value);
+  });
+  try {
+    expect(recordDraftReplyAuthority(own, "1", false)).toBe(true);
+    expect(localStorage.getItem(entry)).toBeNull();
+    expect(currentDraftReplyEpoch(own)).toBeNull();
+    expect(await loadDrafts(peer)).toEqual({ q: draft });
+  } finally { quota.mockRestore(); }
+  for (let epoch = 2; epoch < 12; ++epoch) {
+    expect(recordDraftReplyAuthority(own, String(epoch), epoch % 2 === 0)).toBe(true);
+  }
+  expect(Object.keys(localStorage).filter(key => key.startsWith(prefix))).toEqual([prefix + "11:deny"]);
 });

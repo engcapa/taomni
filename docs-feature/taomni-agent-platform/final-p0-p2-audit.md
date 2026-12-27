@@ -39,7 +39,7 @@
 | 17b · workspace/Git/LSP | workspace.read/write、Git status/log/checkpoint/Diff、固定 LSP symbols/diagnostics 与有限数据库读 | 构建/测试/SDK、LSP definition/ref/rename/refactor、Git 其他操作以及可取消 bounded executor 统一接线未完 |
 | 17c · 搜索/通知/剪贴板 | 授权树 `search.local`、R30 `search.history` 授权 Run 的真实 transient FTS5 多元数据源、真实通知、本人确认 clipboard 写 | 持久 FTS5 多源（工作树/跨会话历史等）、完整隐私投影与取消/恢复；剪贴板读取永久禁止 |
 | 18 · 移交 | 既有脱敏 handoff.prepare/confirm/ack、收件人/代次、一次 Redis 版本票据 | 完整真实生产诊断 → 本人批准 → 独立代码任务 → 实际构建测试 → 远端交付；源正文不允许跨上下文 |
-| 19a · 手机 | 配对、设备级 capability/epoch、精确 generation/审批 target、一用证明、R35 确认配对撤销的持久草稿围栏、设备级主动通知/回复 epoch、旧快照停用及 UI 清除 | 真机能力选择/撤权并发、各端窗口与观察者，真实浏览器兼容 |
+| 19a · 手机 | 配对、设备级 capability/epoch、精确 generation/审批 target、一用证明、R35 确认配对撤销的持久草稿围栏、设备级主动通知/回复 epoch、跨标签不可覆盖代次标记、旧快照停用及 UI 清除 | 真机能力选择/撤权并发、各端窗口与观察者，真实浏览器兼容 |
 | 19b · 手机 | 设备加密草稿、R35 冷离线只恢复本机文字/手动重绑、旧匿名草稿隔离，create/clone 暂存授权发布、固定 HTTPS origin、已有关联 commit | SSH/各端 Git executable、安全 clone 即时网络取消、未知副作用对账、双向真机任务接续 |
 | 20a · 适配器 | 42 项目录、3 协议路径+1 本地检查；其余不可派发 | 37 PTY 独立隔离/可靠帧与退出、ACP v2、真实原生子任务投影未完 |
 | 20b · 竞速 | 既有 2/3 模型独立 worktree、checkpoint 和保全路径 | 真三 Provider/环境、安全恢复、未选树生命周期完整托管证据 |

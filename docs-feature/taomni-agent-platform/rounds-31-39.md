@@ -126,3 +126,7 @@ R37 同路径真实 undo 的生产链复核：既有 `local_document::edit` 仅�
 - `docx_projection.rs` 通过真实 ZIP 和 namespace XML 解析直接正文的普通段落；仅 `.docx`，限制 8MiB 压缩文件/2MiB XML/128KiB 文本；拒绝异常包、DTD/外部关系/脚本等，不能执行和取外部资源，不返回 Word 样式、嵌入对象/非直接正文的内容。`docx_read.rs` 从 Core 当前已获 `viewer.read_docx` / worktree:read 的 active Dispatch 绑定真实 Unix 根目录与相对文件，精确文件身份和摘要、重复授权核验；审计不记正文，结果不可重放。`domain_replay.rs` 在响应释放前再次检查实际选中的 Dispatch/Grant，即使主桌面 principal 没有自身 dispatchId，并在获取写者锁后核验 Vault epoch。Vault 锁定/转换/新 epoch 后清理桌面旧投影并忽略迟到回复，SQLite 私有审批预览同时隐藏；不能把 renderer 尚未收到的 native 状态当成即时跨窗口同步。
 - `FleetDocxRead.tsx` / FleetRunTools / 计划 UI 与 `viewer-docx --path` CLI 接入现有 `domain.execute`，浏览器 preview 不模拟文件内容，TC-AGENT-035 追加控件与真实授权路径；Rust 合成文档包 parser 以及实际 IPC、失效授权和释放前撤权回归。独立 parser 的实际 zip/quick_xml 单元 1/1；Fleet+移动定向 Vitest 24 文件 156/156；最新含 Vault 锁定/迟到回复的 FleetDocxRead 挂载回归 2/2；Core 单元未取得实际运行回执（同 R33 磁盘/链接错误）。
 - **开发未完**：Windows 受控目录与文件身份、完整 Word renderer/layout、notes 服务、同路径持久 undo、对象存储写入/签名、DAP/隧道/LLM 与插件 RPC；不扩大默认授权，TASK-22a / AC-19 不签收。
+
+### R35 追加独立回归 · 跨标签页旧草稿/权限持久化
+
+`orchDrafts.ts` / `OrchestrationPanel.tsx` 将显示中的 draft callbacks 与读取时代次绑定，拒绝过期 HTTP 即使旧 response 声称 reply=true；独立存储每 epoch/decision 的不可覆盖标记，扫描当前最大代次、同代拒绝优先，成功持久化后清除严格较旧标记。配额失败仅尝试清理自身已失效密文，后续仍失败则当前实例禁止旧草稿和未确认的权限；不会清除其他配对。存储完全拒绝持久化和删除时，冷离线新进程仍不能保证得知先前服务器撤权，必须重新联网核实。多进程浏览器真实执行待托管。补充旧回调、旧 HTTP、近同时跨标签、存储 marker 冲突、冷重启和 quota 失败测试；隔离源文件实际 Vitest 4 文件 39/39 与移动 TS 类型检查通过。

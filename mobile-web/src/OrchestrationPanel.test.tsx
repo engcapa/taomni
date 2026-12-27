@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { OrchestrationPanel } from "./OrchestrationPanel";
+import { loadDrafts, recordDraftReplyAuthority } from "./orchDrafts";
 import type { Instance } from "./api";
 
 const instance: Instance = {
@@ -287,4 +288,31 @@ it("does not recover cached replies after confirmed device or reply-capability r
   await screen.findByTestId("mobile-orch-error");
   expect(screen.queryByTestId("mobile-orch-local-draft-q-revoked")).toBeNull();
   expect(calls.mock.calls.every(([url]) => String(url).endsWith("/snapshot"))).toBe(true);
+});
+
+it("old UI callbacks cannot write or send an old draft after another tab loses and regains reply authority", async () => {
+  const paired = { ...instance, deviceId: "cross-tab-regrant" };
+  const snapshot = {
+    snapshot: { generation: "g", watermarkSeq: "1", runs: [], tasks: [], approvals: [],
+      questions: [{ id: "q", dispatchId: "d", revision: "1", body: "Question", status: "open" }] },
+    deviceCapabilities: { observe: true, reply: true, approve: false, operate: false },
+    deviceAuthorityRevision: "0", replyAuthorityEpoch: "0",
+  };
+  const calls = vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response(JSON.stringify(snapshot)));
+  render(<OrchestrationPanel instance={paired} online />);
+  const field = await screen.findByTestId("mobile-orch-draft-q");
+  fireEvent.change(field, { target: { value: "Old draft" } });
+  expect(screen.getByTestId("mobile-orch-answer-q")).toBeEnabled();
+  // Simulate the shared storage fence becoming durable before the asynchronous
+  // cross-tab storage notification is delivered to this already-rendered view.
+  recordDraftReplyAuthority(paired, "1", false);
+  recordDraftReplyAuthority(paired, "2", true);
+  fireEvent.change(field, { target: { value: "Late old-view edit" } });
+  fireEvent.click(screen.getByTestId("mobile-orch-answer-q"));
+  expect(await loadDrafts(paired)).toEqual({});
+  expect(calls.mock.calls.every(([url]) => String(url).endsWith("/snapshot"))).toBe(true);
+  // The HTTP response is now stale relative to the newer persisted epoch.
+  fireEvent.click(screen.getByTestId("mobile-orch-refresh"));
+  expect(await screen.findByTestId("mobile-orch-error")).toHaveTextContent("设备授权已变化");
+  expect(screen.queryByTestId("mobile-orch-draft-q")).toBeNull();
 });

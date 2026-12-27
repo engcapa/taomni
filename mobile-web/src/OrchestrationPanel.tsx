@@ -1,5 +1,5 @@
 import { WorkspaceActions } from "./WorkspaceActions";
-import { hasUnboundLegacyDrafts, isDraftPairingRevoked, loadDrafts, recordDraftReplyAuthority, revokeDraftPairing, saveDrafts, watchDraftPairingRevoked, type ReplyDraft } from "./orchDrafts";
+import { currentDraftReplyEpoch, hasUnboundLegacyDrafts, isDraftPairingRevoked, loadDrafts, recordDraftReplyAuthority, revokeDraftPairing, saveDrafts, watchDraftPairingRevoked, type ReplyDraft } from "./orchDrafts";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, errorText, request, type Instance } from "./api";
 
@@ -55,7 +55,13 @@ function DevicePanel({ instance, online, authorityChange = 0 }: Props) {
   const mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const [error, setError] = useState("");
-  const [drafts, setDrafts] = useState<Record<string, ReplyDraft>>({});
+  const [draftData, setDrafts] = useState<Record<string, ReplyDraft>>({});
+  // Bind UI callbacks to the epoch used to read these drafts, not the epoch
+  // a later storage-event/regrant might have committed in another tab.
+  const displayedEpoch = useRef<string | null>(null);
+  const draftEpoch = displayedEpoch.current;
+  const replyEpochCurrent = draftEpoch !== null && currentDraftReplyEpoch(instance) === draftEpoch;
+  const drafts = replyEpochCurrent ? draftData : {};
   const [memoryOnly, setMemoryOnly] = useState(false);
   const [legacyDrafts] = useState(() => hasUnboundLegacyDrafts(instance));
   const [synced, setSynced] = useState(false);
@@ -66,24 +72,25 @@ function DevicePanel({ instance, online, authorityChange = 0 }: Props) {
   const replyBlocked = useRef(false);
   const latestSnapshot = useRef(false);
   const latestSnapshotAuthority = useRef(authorityChange);
-  const latest = useRef(drafts);
+  const latest = useRef(draftData);
   const [selectedRoot, setSelectedRoot] = useState("");
   const [statusMsg, setStatusMsg] = useState("");
 
-  const storeDrafts = useCallback((next: Record<string, ReplyDraft>) => {
+  const storeDrafts = useCallback((next: Record<string, ReplyDraft>, expectedEpoch = displayedEpoch.current) => {
+    if (expectedEpoch === null || currentDraftReplyEpoch(instance) !== expectedEpoch) return;
     const version = ++draftVersion.current;
     latest.current = next;
     setDrafts(next);
-    void saveDrafts(instance, next).then((saved) => {
-      if (draftVersion.current === version) setMemoryOnly(!saved);
+    void saveDrafts(instance, next, expectedEpoch).then((saved) => {
+      if (draftVersion.current === version && mounted.current && currentDraftReplyEpoch(instance) === expectedEpoch) setMemoryOnly(!saved);
     });
   }, [instance]);
   const updateLocalDraft = (id: string, value: ReplyDraft | null) => {
-    if (!authorityCurrent || replyBlocked.current) return;
+    if (!authorityCurrent || replyBlocked.current || draftEpoch === null || currentDraftReplyEpoch(instance) !== draftEpoch) return;
     const next = { ...latest.current };
     if (value?.text) next[id] = value;
     else delete next[id];
-    storeDrafts(next);
+    storeDrafts(next, draftEpoch);
   };
   const updateDraft = (q: Question, text: string) => {
     if (!data || data.deviceCapabilities?.reply !== true) return;
@@ -143,22 +150,41 @@ function DevicePanel({ instance, online, authorityChange = 0 }: Props) {
       setError("");
     }
     const version = draftVersion.current;
+    const rejectStaleSnapshot = () => {
+      latestSnapshot.current = false;
+      replyBlocked.current = true;
+      ++draftVersion.current;
+      displayedEpoch.current = null;
+      latest.current = {};
+      setDrafts({});
+      setData(null);
+      setSnapshotAuthority(authorityChange);
+      setLocalDraftsOnly(false);
+      setSynced(false);
+      setError("设备授权已变化，请重新同步。");
+      // A stale snapshot is not evidence that a newer valid draft is revoked.
+      // Do not erase the other tab's newly authorized persistent entry.
+    };
     setSynced(false);
+    const readEpoch = currentDraftReplyEpoch(instance);
     const draftRead = loadDrafts(instance).catch(() => {
       if (current()) setMemoryOnly(true);
       return {};
     });
-    const applyDrafts = (saved: Record<string, ReplyDraft>) => {
-      // Never overwrite a newer local edit with a result from an earlier
-      // storage read while waiting on the network.
-      if (version !== draftVersion.current) return;
-      latest.current = saved;
-      setDrafts(saved);
+    const applyDrafts = (saved: Record<string, ReplyDraft>, epoch: string | null) => {
+      if (currentDraftReplyEpoch(instance) !== epoch) return false;
+      // Keep newer edits only within the same epoch. A different epoch always
+      // discards the old in-memory text, including late callbacks.
+      if (displayedEpoch.current === epoch && version !== draftVersion.current) return true;
+      displayedEpoch.current = epoch;
+      latest.current = epoch === null ? {} : saved;
+      setDrafts(latest.current);
+      return true;
     };
     const showLocalOnly = async () => {
       const saved = await draftRead;
       if (!current() || replyBlocked.current) return;
-      applyDrafts(saved);
+      if (!applyDrafts(saved, readEpoch)) return;
       setData(null);
       setSnapshotAuthority(authorityChange);
       setLocalDraftsOnly(true);
@@ -177,10 +203,11 @@ function DevicePanel({ instance, online, authorityChange = 0 }: Props) {
       // If the HTTP snapshot is newer than the notice, apply its reply epoch
       // first and then reread the local fence instead of showing pre-epoch drafts.
       if (typeof res.replyAuthorityEpoch === "string") {
-        recordDraftReplyAuthority(instance, res.replyAuthorityEpoch,
-          res.deviceCapabilities?.observe === true && !replyBlocked.current);
+        if (!recordDraftReplyAuthority(instance, res.replyAuthorityEpoch,
+          res.deviceCapabilities?.observe === true && !replyBlocked.current)) { rejectStaleSnapshot(); return; }
         if (replyBlocked.current) {
           ++draftVersion.current;
+          displayedEpoch.current = null;
           latest.current = {};
           setDrafts({});
           setMemoryOnly(false);
@@ -188,10 +215,13 @@ function DevicePanel({ instance, online, authorityChange = 0 }: Props) {
         else {
           const currentDrafts = await loadDrafts(instance).catch(() => ({}));
           if (!current()) return;
-          applyDrafts(currentDrafts);
+          if (!applyDrafts(currentDrafts, res.replyAuthorityEpoch)) { rejectStaleSnapshot(); return; }
         }
-      } else if (replyBlocked.current) storeDrafts({});
-      else applyDrafts(saved);
+      } else if (replyBlocked.current) {
+        // Legacy API has no epoch metadata; clear only the entry actually read.
+        storeDrafts({}, readEpoch);
+        displayedEpoch.current = null;
+      } else if (!applyDrafts(saved, readEpoch)) { rejectStaleSnapshot(); return; }
       latestSnapshot.current = true;
       latestSnapshotAuthority.current = authorityChange;
       setSnapshotAuthority(authorityChange);
@@ -222,7 +252,8 @@ function DevicePanel({ instance, online, authorityChange = 0 }: Props) {
     handleError(new ApiError("unauthorized"));
   }), [instance, handleError]);
 
-  const caps = data?.deviceCapabilities ?? { observe: true, reply: false, approve: false, operate: false };
+  const snapshotCaps = data?.deviceCapabilities ?? { observe: true, reply: false, approve: false, operate: false };
+  const caps = { ...snapshotCaps, reply: snapshotCaps.reply && replyEpochCurrent };
   const roots = data?.authorizedWorkspaceRoots ?? [];
   const [folder, setFolder] = useState("");
   const root = selectedRoot || roots[0] || "";
@@ -237,7 +268,8 @@ function DevicePanel({ instance, online, authorityChange = 0 }: Props) {
   const actionCurrent = () => mounted.current && authorityRef.current === authorityChange && !isDraftPairingRevoked(instance);
   const submitAnswer = async (q: MobileOrchSnapshot["snapshot"]["questions"][number]) => {
     const body = (drafts[q.id]?.text ?? "").trim();
-    if (!body || !online || !synced || sending || conflict(q) || !caps.reply || !data) return;
+    if (!body || !online || !synced || sending || conflict(q) || !caps.reply || !data ||
+        draftEpoch === null || currentDraftReplyEpoch(instance) !== draftEpoch) return;
     setSending(true);
     try {
       await request(instance, "/orchestration/answer", {
