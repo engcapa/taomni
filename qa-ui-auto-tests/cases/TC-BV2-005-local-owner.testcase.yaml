@@ -1,0 +1,118 @@
+id: TC-BV2-005
+title: Workspace HTML and HTM preview owners reuse independently and recover after final close
+description: >-
+  TASK-01C / V-01, V-02 preparatory retained-flow regression. A real
+  workspace project tree opens an HTML file with declared local CSS/image
+  resources, reopens the same document without duplicating its owner, opens
+  a separate .htm file, closes both and reopens the second source. Check
+  sandbox, blocked network and original bytes. Native uses package preview;
+  browser uses the fixture renderer. No claim of isolated final grant lifetime,
+  mail/remote attachment authority, symlink race or process-level isolation.
+modes: [browser, native]
+covers: [F-BROWSER-1, F-FILEOPEN-1, F-EXPLORER-1]
+fixtures: [reset_db, file_open_files]
+tags: [p0, regression, local, workspace, lifecycle]
+ui_standard: [UI-TAB-03, UI-SRF-01]
+timeout_sec: 240
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-bv2-local-owner
+- seed_storage: {key: taomni.platformWorkspaces.v1, value: '${fixture.file_open_workspace}'}
+- seed_storage: {key: taomni.fileOpen.preferences.v1, value: '{"htmlScripts":true,"htmlNetwork":"block"}'}
+- reload_window: null
+- click: '[data-testid="side-tab-sessions"]'
+- click: '[data-testid="nav-mode-workspaces"]'
+- wait_for: '[data-testid="code-workspace-tree"]'
+- click: '[data-testid="code-workspace-tree-view-selector"]'
+- click: '[data-testid="code-workspace-tree-view-project"]'
+- wait_for: '[data-testid="code-workspace-tree-file"][data-path="report.html"]'
+- right_click: '[data-testid="code-workspace-tree-file"][data-path="report.html"]'
+- click: '[data-testid="code-workspace-tree-open-taomni"]'
+- wait_for: '[data-testid="browser-workspace"]'
+- wait_for: '[data-testid="html-preview"][data-loaded="true"]'
+- assert_count: {selector: '[data-testid="browser-tab"][data-kind="local"]', equal: 1}
+- record_browser_tabs: {label: bv2-local-first}
+- assert_attribute: {selector: '[data-testid="html-frame"]', name: sandbox, equals: allow-scripts}
+- assert_text: {selector: '[data-testid="html-network-banner"]', contains: Network requests blocked}
+- click: '[data-testid="html-console-toggle"]'
+- assert_text: {selector: '[data-testid="html-console"]', contains: "FILE_OPEN_RESOURCES rgb(12, 34, 56) 1", timeout_sec: 20}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/report.html', sha256: '${fixture.file_open_html_sha}'}
+- click: '[data-testid="side-tab-sessions"]'
+- click: '[data-testid="nav-mode-workspaces"]'
+- wait_for: '[data-testid="code-workspace-tree-file"][data-path="report.html"]'
+- right_click: '[data-testid="code-workspace-tree-file"][data-path="report.html"]'
+- click: '[data-testid="code-workspace-tree-open-taomni"]'
+- wait_for: '[data-testid="browser-workspace"]'
+- wait_for: '[data-testid="html-preview"][data-loaded="true"]'
+- record_browser_tabs: {label: bv2-local-reused}
+- assert_browser_tabs: {label: bv2-local-reused, same_ids_as: bv2-local-first, kind_counts: {local: 1}, active_kind: local, unique_ids: true}
+- click: '[data-testid="side-tab-sessions"]'
+- click: '[data-testid="nav-mode-workspaces"]'
+- wait_for: '[data-testid="code-workspace-tree-file"][data-path="preview-owner.htm"]'
+- right_click: '[data-testid="code-workspace-tree-file"][data-path="preview-owner.htm"]'
+- click: '[data-testid="code-workspace-tree-open-taomni"]'
+- wait_for: '[data-testid="browser-workspace"]'
+- wait_for: '[data-testid="html-preview"][data-loaded="true"]'
+- record_browser_tabs: {label: bv2-local-htm}
+- assert_browser_tabs: {label: bv2-local-htm, preserve_ids_from: bv2-local-first, kind_counts: {local: 2}, active_kind: local, active_title_contains: preview-owner.htm, unique_ids: true}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/preview-owner.htm', equals: "<!doctype html><h1>Core preview owner</h1>"}
+- click: '[data-testid="browser-tab"][data-active="true"] [data-testid="browser-tab-close"]'
+- wait_for: '[data-testid="html-preview"][data-loaded="true"]'
+- record_browser_tabs: {label: bv2-local-after-close}
+- assert_browser_tabs: {label: bv2-local-after-close, same_ids_as: bv2-local-first, kind_counts: {local: 1}, active_kind: local, unique_ids: true}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/report.html', sha256: '${fixture.file_open_html_sha}'}
+- click: '[data-testid="browser-tab"][data-active="true"] [data-testid="browser-tab-close"]'
+- wait_for: '[data-testid="browser-home"]'
+- assert_count: {selector: '[data-testid="browser-tab"][data-kind="local"]', equal: 0}
+- click: '[data-testid="side-tab-sessions"]'
+- click: '[data-testid="nav-mode-workspaces"]'
+- wait_for: '[data-testid="code-workspace-tree-file"][data-path="preview-owner.htm"]'
+- right_click: '[data-testid="code-workspace-tree-file"][data-path="preview-owner.htm"]'
+- click: '[data-testid="code-workspace-tree-open-taomni"]'
+- wait_for: '[data-testid="browser-workspace"]'
+- wait_for: '[data-testid="html-preview"][data-loaded="true"]'
+- record_browser_tabs: {label: bv2-local-new}
+- assert_browser_tabs: {label: bv2-local-new, kind_counts: {local: 1}, active_kind: local, active_title_contains: preview-owner.htm, unique_ids: true}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/preview-owner.htm', equals: "<!doctype html><h1>Core preview owner</h1>"}
+- assert_no_runtime_errors: null
+- screenshot: bv2-workspace-html-owner.png
+verification:
+  review: reviewed
+  requirements:
+  - id: V-02-WORKSPACE-OWNER
+    requirement: Workspace local resources load in the isolated preview and repeated open reuses the same owner.
+    ui_standard: [UI-TAB-03, UI-SRF-01]
+    actions: [3, 4, 5, 7, 10, 12, 13, 20, 23, 26, 27]
+    checkpoints:
+    - {step: 15, expectation: 'The local preview loads.'}
+    - {step: 16, expectation: 'Exactly one local owner exists.'}
+    - {step: 18, expectation: 'The author document remains sandboxed.'}
+    - {step: 19, expectation: 'The preview reports blocked remote requests.'}
+    - {step: 21, expectation: 'The matching local CSS and image resources loaded.'}
+    - {step: 22, expectation: 'The opening operation did not alter the original HTML file.'}
+    - {step: 29, expectation: 'The repeated explicit open is loaded.'}
+    - {step: 31, expectation: 'Repeated opening reuses the exact original owner.'}
+    results: [15, 16, 18, 19, 21, 22, 29, 31]
+  - id: V-01-REOPEN-OWNER
+    requirement: A separate HTM document opens and closes without losing the original local owner; final close and reopen leave only the requested owner.
+    ui_standard: [UI-TAB-03, UI-SRF-01]
+    actions: [32, 35, 36, 42, 47, 50, 53, 54]
+    checkpoints:
+    - {step: 38, expectation: 'The HTM source loads.'}
+    - {step: 40, expectation: 'Two distinct local owners exist and the original survives.'}
+    - {step: 41, expectation: 'HTM original bytes are unchanged.'}
+    - {step: 43, expectation: 'The prior preview becomes available after closing HTM.'}
+    - {step: 45, expectation: 'The exact original HTML owner survives.'}
+    - {step: 46, expectation: 'Original HTML remains unchanged.'}
+    - {step: 48, expectation: 'The final close returns to the welcome surface.'}
+    - {step: 49, expectation: 'All local preview owners have closed.'}
+    - {step: 56, expectation: 'A new explicit HTM open loads.'}
+    - {step: 58, expectation: 'Only the requested HTM owner exists.'}
+    - {step: 59, expectation: 'HTM bytes remain unchanged after reopening.'}
+    - {step: 60, expectation: 'No runtime errors occurred.'}
+    results: [38, 40, 41, 43, 45, 46, 48, 49, 56, 58, 59, 60]
+  native:
+  - {check: Actual workspace file opening and native local preview, method: automated, reason: Native QA release drives real project tree and package preview.}
+  - {check: Other platform transport and full grant lifetime, method: external, reason: Separate native authority and platform tests must prove these boundaries.}
+  visual:
+  - {check: Local preview owner after reopen, method: manual, reason: Review the captured screenshot separately.}

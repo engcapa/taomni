@@ -16,23 +16,8 @@ import { ensureLegacyHtmlPreferencesMigrated } from "./localHtmlPreferences";
 import { documentPathKey } from "../openFile/pathIdentity";
 import { applyBrowserAction, useBrowserStore } from "../../stores/browserStore";
 
-export type LocalHtmlOpenSource = "local" | "remote-temp" | "mail-attachment" | "workspace";
-
-export interface OpenLocalHtmlRequest {
-  /** Canonical document identity (`documentPathKey`). */
-  documentKey: string;
-  /** Absolute path as given by the caller; Core re-validates the real path. */
-  path: string;
-  originalPath?: string;
-  source: LocalHtmlOpenSource;
-  readOnlyReason?: string;
-  requestId?: string;
-  workspaceId?: string;
-  /** Re-checked around the grant and request-open steps. */
-  stillCurrent?: () => boolean;
-  /** Explicit cancellation (e.g. a workspace request that was superseded). */
-  signal?: AbortSignal;
-}
+import { openLocalHtmlWithProvider, type LocalHtmlOpenSource, type OpenLocalHtmlRequest, type LocalHtmlFailure } from "../openFile/localHtml";
+export type { LocalHtmlOpenSource, OpenLocalHtmlRequest } from "../openFile/localHtml";
 
 export interface LocalHtmlOpenSuccess {
   kind: "opened" | "reused";
@@ -79,7 +64,7 @@ export function localHtmlErrorDetail(error: BrowserError | string): { detail: st
   }
 }
 
-function failureFrom(error: unknown, fallbackCode = "UNAVAILABLE"): LocalHtmlOpenOutcome {
+function failureFrom(error: unknown, fallbackCode = "UNAVAILABLE"): LocalHtmlFailure {
   const browserError = toBrowserError(error, fallbackCode as BrowserError["code"]);
   const { detail, detailId } = localHtmlErrorDetail(browserError);
   return { kind: "failed", code: browserError.code, detail, retryable: browserError.retryable, detailId };
@@ -129,69 +114,31 @@ export function setLocalHtmlTabWaitMsForTests(value: number): void {
   localTabWaitMs = value;
 }
 
-/**
- * Open (or reuse) a local HTML file in the built-in browser.
- *
- * Order: validity → `browser_local_grant` → validity → `browser_request_open`
- * (Core selects/reuses the local tab and routes the grant) → consume the grant
- * through the mounted store (`local.open`). A late/invalid request never writes
- * layout or recent entries; an unused grant expires on its own. Callers are
- * responsible for all bookkeeping after an `opened | reused` result.
+/** Legacy provider for the Core local HTML transaction. Only this adapter
+ * observes the old renderer store or uses the old grant/open IPC family.
+ * The Core transaction determines whether a result may be committed.
  */
 export async function openLocalHtml(request: OpenLocalHtmlRequest): Promise<LocalHtmlOpenOutcome> {
-  const path = request.path?.trim();
-  if (!path) return { kind: "failed", code: "NOT_FOUND", detail: "File path is empty", retryable: false };
-  const aborted = (): boolean => request.signal?.aborted === true;
-  if (aborted()) return { kind: "cancelled" };
-  if (request.stillCurrent?.() === false) return { kind: "stale" };
-  // Grant creation can overlap migration. Core snapshots the script policy
-  // when it consumes the grant, so do not race that operation with the write.
-  const migration = ensureLegacyHtmlPreferencesMigrated().catch(() => undefined);
-  let grantPath = path;
-  const requestId = request.requestId ?? (request.source === "mail-attachment" ? nextBrowserRequestId("open") : undefined);
-  try {
-    const grant = await browserLocalGrant({
-      path,
-      source: request.source,
-      ...(request.readOnlyReason ? { readOnlyReason: request.readOnlyReason } : {}),
-      ...(requestId ? { requestId } : {}),
-    });
-    if (!grant?.grantId) {
-      return { kind: "failed", code: "UNAVAILABLE", detail: "The local file could not be granted.", retryable: true };
-    }
-    grantPath = grant.path || path;
-    await migration;
-    if (aborted()) return { kind: "cancelled" };
-    if (request.stillCurrent?.() === false) {
-      // Grant is single-use and short-lived; an unused grant expires without a
-      // dedicated revoke command. No tab, layout or recent entry is written.
-      return { kind: "stale" };
-    }
-    const reusedBefore = Boolean(findLocalTab(useBrowserStore.getState().snapshot, grantPath, request.source));
-    const result = await openBrowserLocalGrant(grant.grantId, "local-html", requestId);
-    let tabId = result.tabId;
-    if (!tabId) {
-      // The target window may still be mounting (first browser mode entry).
-      // A focused detached window owns the tab; the operation reference stays
-      // stable even though this window cannot observe its local tab id.
-      const waitMs = result.disposition === "opened" || result.disposition === "queued" ? localTabWaitMs : 0;
-      tabId = await waitForLocalTab(grantPath, request.source, waitMs, request.stillCurrent);
-    }
-    if (aborted()) return { kind: "cancelled" };
-    if (request.stillCurrent?.() === false) return { kind: "stale" };
-    const reference = tabId ? `browser:${tabId}` : `browser:${result.operationId}`;
-    return {
-      kind: reusedBefore ? "reused" : "opened",
-      tabId: tabId ?? "",
-      reference,
-      disposition: result.disposition,
-      path: grantPath,
-      source: request.source,
-    };
-  } catch (error) {
-    if (toBrowserError(error).code === "CANCELLED") return { kind: "cancelled" };
-    return failureFrom(error);
-  }
+  const result = await openLocalHtmlWithProvider({
+    preparePolicy: ensureLegacyHtmlPreferencesMigrated,
+    nextRequestId: () => nextBrowserRequestId("open"),
+    grant: browserLocalGrant,
+    existingOwner: (path, source) => findLocalTab(useBrowserStore.getState().snapshot, path, source)?.id,
+    async open(grantId, requestId) {
+      const out = await openBrowserLocalGrant(grantId, "local-html", requestId);
+      return { ownerId: out.tabId, operationId: out.operationId, disposition: out.disposition };
+    },
+    waitForOwner: (path, source, disposition, current) => waitForLocalTab(
+      path, source, disposition === "opened" || disposition === "queued" ? localTabWaitMs : 0, current,
+    ),
+    reference: id => `browser:${id}`,
+    failure: error => toBrowserError(error).code === "CANCELLED" ? { kind: "cancelled" } : failureFrom(error),
+  }, request);
+  if (result.kind === "failed" || result.kind === "stale" || result.kind === "cancelled") return result;
+  return {
+    kind: result.kind, tabId: result.ownerId, reference: result.previewRef,
+    disposition: result.disposition, path: result.path, source: result.source,
+  };
 }
 
 /** Explicitly reopen a restored `needsOpen` local tab after re-granting the file. */

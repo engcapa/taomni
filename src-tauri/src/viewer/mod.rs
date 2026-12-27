@@ -15,6 +15,7 @@ mod document_xml;
 #[cfg(any(target_os = "macos", target_os = "windows", test))]
 mod drawio_frame;
 pub(crate) mod filesystem;
+pub(crate) mod local_html;
 pub(crate) mod loopback;
 pub(crate) mod markdown_images;
 pub(crate) mod media_stream;

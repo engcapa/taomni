@@ -23261,6 +23261,8 @@ TC-BV2-003 (Browser V2 Core exit approval) checks the real application menu exit
 
 TC-BV2-004 (Browser V2 application proxy/consumer ownership) verifies the global application toggle and loopback endpoint across the independent module store's custom, direct and application route selection and renderer reload. Each owner retains its own values; browser workspace selection stays absent. Separate native cases prove actual egress, process restart and denied writes.
 
+TC-BV2-005 (Browser V2 workspace local preview owner) opens a real case-owned HTML from the project tree, verifies the local CSS/image and sandbox, reopens the exact owner, then independently opens/closes a case-owned HTM and reopens after final close. Both original byte assertions and exact owner observations remain required; browser/native and process-level authorization evidence are separate.
+
 TC-BROWSER-068 and the browser identity/destructive-review UI contracts cover the responsive avatar, full accessible name, directional selection, modal layers and focus return.
 TC-BROWSER-067 uses the installed macOS AppKit Settings action to inspect the actual WebKit bundle/reputation boundary, independently of renderer-only choices.
 TC-BROWSER-065/066 distinguish a non-authoritative preview from a genuinely limited native Linux environment. The cancel-only oracle never switches off protection or grants consent. The same browser preview also checks that an observed host denial or missing graphical session offers neither consent nor a replay or external handoff; neither negative receipt verifies a functioning native Linux renderer.

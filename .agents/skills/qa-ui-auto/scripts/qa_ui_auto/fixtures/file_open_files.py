@@ -71,6 +71,10 @@ def setup(ctx: Any) -> None:
         "assets/local.css": b"#resource { color: rgb(12, 34, 56); }", "assets/pixel.png": PNG,
         "src/sample.ts": b"export const fileOpenSource = true;\n", "unsupported.bin": b"\x00\xff\x10",
     }
+    # The new local-preview case alone owns the additional HTM fixture; do not
+    # change Explorer contents or assumptions for any older file-open case.
+    if ctx.case_id == "TC-BV2-005":
+        files["preview-owner.htm"] = b"<!doctype html><h1>Core preview owner</h1>"
     browser_origin = ctx.values.get("browser_site_origin") if isinstance(ctx.values, dict) else None
     if isinstance(browser_origin, str) and browser_origin.startswith("http://127.0.0.1:"):
         files["browser-link.md"] = (
