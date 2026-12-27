@@ -160,37 +160,63 @@ impl WindowsPipeListener {
         let root = service.data_dir().ok_or("no profile")?;
         let instance_id = service.instance_id().to_owned();
         let pipe_name = windows_pipe_name(root, &instance_id);
-        let record =
-            write_named_pipe_discovery(root, service.generation(), &instance_id, &pipe_name)?;
+        let root = root.to_owned();
+        let record = root.join("orchestration.discovery.json");
 
         let cancel = tokio_util::sync::CancellationToken::new();
         let cancel_bg = cancel.clone();
         let weak = std::sync::Arc::downgrade(service);
         let pipe_bg = pipe_name.clone();
+        let instance_bg = instance_id.clone();
+        let generation = service.generation().to_owned();
+        let record_bg = record.clone();
+        let (ready_tx, ready_rx) = std::sync::mpsc::sync_channel::<Result<(), String>>(1);
         let handle = std::thread::Builder::new()
             .name("fleet-ipc-winpipe".into())
             .spawn(move || {
-                let Ok(rt) = tokio::runtime::Builder::new_current_thread()
+                let rt = match tokio::runtime::Builder::new_current_thread()
                     .enable_all()
                     .build()
-                else {
-                    return;
+                {
+                    Ok(rt) => rt,
+                    Err(e) => {
+                        let _ = ready_tx.send(Err(e.to_string()));
+                        return;
+                    }
                 };
                 rt.block_on(async move {
                     use tokio::net::windows::named_pipe::ServerOptions;
-                    let mut first = true;
+                    let mut opts = ServerOptions::new();
+                    opts.first_pipe_instance(true).reject_remote_clients(true);
+                    // Hold the first instance for our entire listener lifetime.
+                    // Never close/recreate it between clients or advertise a
+                    // pipe that could not be created with the required DACL.
+                    let mut server = match create_owner_only_pipe(&opts, &pipe_bg) {
+                        Ok(server) => server,
+                        Err(e) => {
+                            let _ = ready_tx.send(Err(e.to_string()));
+                            return;
+                        }
+                    };
+                    if cancel_bg.is_cancelled() {
+                        let _ = ready_tx.send(Err("listener startup cancelled".into()));
+                        return;
+                    }
+                    if let Err(e) =
+                        write_named_pipe_discovery(&root, &generation, &instance_bg, &pipe_bg)
+                    {
+                        let _ = ready_tx.send(Err(e));
+                        return;
+                    }
+                    if ready_tx.send(Ok(())).is_err() {
+                        remove_owned_pipe_discovery(&record_bg, &instance_bg);
+                        return;
+                    }
                     while !cancel_bg.is_cancelled() {
                         let Some(svc) = weak.upgrade() else { break };
                         if svc.is_frozen() {
                             break;
                         }
-                        let mut opts = ServerOptions::new();
-                        opts.first_pipe_instance(first).reject_remote_clients(true);
-                        first = false;
-                        let server = match create_owner_only_pipe(&opts, &pipe_bg) {
-                            Ok(s) => s,
-                            Err(_) => break,
-                        };
                         let connected = tokio::select! {
                             _ = cancel_bg.cancelled() => break,
                             res = tokio::time::timeout(
@@ -198,20 +224,61 @@ impl WindowsPipeListener {
                                 server.connect(),
                             ) => res,
                         };
-                        if let Ok(Ok(())) = connected {
-                            let mut s = server;
-                            let _ = handle_framed_stream_with_cancel(
-                                &svc,
-                                &mut s,
-                                &cancel_bg,
-                                WINDOWS_PIPE_FRAME_IO_TIMEOUT,
-                            )
-                            .await;
+                        match connected {
+                            Ok(Ok(())) => {
+                                // The owner-only DACL and an app lease are
+                                // both required; a different interactive
+                                // logon session cannot consume that lease.
+                                if same_client_session(&server) {
+                                    let replied = handle_framed_stream_with_cancel(
+                                        &svc,
+                                        &mut server,
+                                        &cancel_bg,
+                                        WINDOWS_PIPE_FRAME_IO_TIMEOUT,
+                                    )
+                                    .await;
+                                    if replied {
+                                        // DisconnectNamedPipe discards unread
+                                        // response bytes. Give the one-request
+                                        // client a bounded chance to read and
+                                        // close; never process a second frame.
+                                        use tokio::io::AsyncReadExt;
+                                        let mut unexpected = [0u8; 1];
+                                        tokio::select! {
+                                            _ = cancel_bg.cancelled() => {},
+                                            _ = tokio::time::timeout(
+                                                WINDOWS_PIPE_FRAME_IO_TIMEOUT,
+                                                server.read(&mut unexpected),
+                                            ) => {},
+                                        }
+                                    }
+                                }
+                                if server.disconnect().is_err() {
+                                    break;
+                                }
+                            }
+                            Ok(Err(_)) => break,
+                            Err(_) => {} // check freeze/cancellation without dropping the pipe
                         }
                     }
+                    remove_owned_pipe_discovery(&record_bg, &instance_bg);
                 });
             })
             .map_err(|e| e.to_string())?;
+
+        match ready_rx.recv_timeout(std::time::Duration::from_secs(5)) {
+            Ok(Ok(())) => {}
+            failure => {
+                cancel.cancel();
+                drop(ready_rx);
+                let _ = handle.join();
+                remove_owned_pipe_discovery(&record, &instance_id);
+                return Err(match failure {
+                    Ok(Err(e)) => e,
+                    _ => "named pipe listener failed to initialize".into(),
+                });
+            }
+        }
 
         Ok(Self {
             cancel,
@@ -274,6 +341,20 @@ unsafe extern "system" {
 #[link(name = "kernel32")]
 unsafe extern "system" {
     fn LocalFree(hmem: *mut core::ffi::c_void) -> *mut core::ffi::c_void;
+    fn GetNamedPipeClientSessionId(pipe: *mut core::ffi::c_void, session_id: *mut u32) -> i32;
+    fn GetCurrentProcessId() -> u32;
+    fn ProcessIdToSessionId(process_id: u32, session_id: *mut u32) -> i32;
+}
+
+#[cfg(windows)]
+fn same_client_session(pipe: &tokio::net::windows::named_pipe::NamedPipeServer) -> bool {
+    use std::os::windows::io::AsRawHandle;
+    let (mut client, mut own) = (0, 0);
+    unsafe {
+        GetNamedPipeClientSessionId(pipe.as_raw_handle(), &mut client) != 0
+            && ProcessIdToSessionId(GetCurrentProcessId(), &mut own) != 0
+            && client == own
+    }
 }
 
 #[cfg(windows)]
@@ -324,6 +405,71 @@ mod tests {
     use crate::orchestration::store::now_ms;
     use serde_json::json;
     use std::sync::Arc;
+
+    #[cfg(windows)]
+    #[tokio::test]
+    #[ignore = "requires hosted Windows named-pipe execution"]
+    async fn native_pipe_publishes_only_live_endpoint_and_reuses_first_instance() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        use tokio::net::windows::named_pipe::{ClientOptions, ServerOptions};
+        let dir = tempfile::tempdir().unwrap();
+        let svc =
+            Arc::new(OrchestrationService::open_persistent(dir.path(), "native-win").unwrap());
+        let name = windows_pipe_name(dir.path(), svc.instance_id());
+        // First-instance collision must not publish a usable discovery record.
+        let occupied = ServerOptions::new()
+            .first_pipe_instance(true)
+            .create(&name)
+            .unwrap();
+        assert!(WindowsPipeListener::start(&svc).is_err());
+        assert!(!dir.path().join("orchestration.discovery.json").exists());
+        drop(occupied);
+
+        let listener = WindowsPipeListener::start(&svc).unwrap();
+        let record = std::fs::read(dir.path().join("orchestration.discovery.json")).unwrap();
+        let discovered: DiscoveryRecord = serde_json::from_slice(&record).unwrap();
+        assert_eq!(discovered.endpoint, name);
+        for request_id in ["one", "two", "three"] {
+            // Leave the listener idle for longer than its prior polling loop.
+            tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+            assert!(
+                ServerOptions::new()
+                    .first_pipe_instance(true)
+                    .create(&name)
+                    .is_err()
+            );
+            let mut client = ClientOptions::new().open(&name).unwrap();
+            let frame = json!({
+                "handshake": {"protocol": ORCHESTRATION_PROTOCOL_V1, "generation": svc.generation(),
+                    "instanceId": svc.instance_id(), "capabilities": []},
+                "request": {"requestId":request_id,"command":"settings.get","params":{},
+                    "protocol":ORCHESTRATION_PROTOCOL_V1},
+                "proof": {"requestId":request_id,"command":"settings.get", "generation":svc.generation(),
+                    "argsHash":hex::encode(Sha256::digest(b"{}"))},
+            });
+            let bytes = serde_json::to_vec(&frame).unwrap();
+            let reply: Value = tokio::time::timeout(std::time::Duration::from_secs(5), async {
+                client
+                    .write_all(&(bytes.len() as u32).to_be_bytes())
+                    .await
+                    .unwrap();
+                client.write_all(&bytes).await.unwrap();
+                let length = client.read_u32().await.unwrap() as usize;
+                assert!((1..=MAX_IPC_FRAME_BYTES).contains(&length));
+                let mut bytes = vec![0; length];
+                client.read_exact(&mut bytes).await.unwrap();
+                serde_json::from_slice(&bytes).unwrap()
+            })
+            .await
+            .unwrap();
+            assert_eq!(reply["requestId"], request_id);
+            assert_eq!(reply["error"]["code"], "UNAUTHORIZED");
+            drop(client);
+        }
+        listener.stop();
+        assert!(!dir.path().join("orchestration.discovery.json").exists());
+        assert!(ClientOptions::new().open(&name).is_err());
+    }
 
     #[test]
     fn windows_pipe_discovery_naming_and_envelope_roundtrip_work_portably() {

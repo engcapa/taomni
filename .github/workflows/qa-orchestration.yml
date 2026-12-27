@@ -7,6 +7,48 @@ permissions:
   contents: read
 
 jobs:
+  windows-ipc:
+    runs-on: windows-2025
+    timeout-minutes: 120
+    env:
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+      CARGO_BUILD_JOBS: '2'
+      QA_OPERATION: build
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/qa-runtime
+        with:
+          mode: native
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Prepare protocol compiler and embedded mobile assets
+        run: |
+          python .agents/skills/qa-ui-auto/scripts/ci_setup_protoc.py
+          pnpm build:mobile
+      - name: Verify Windows pipe ownership and listener restart
+        run: |
+          mkdir -p evidence
+          git rev-parse HEAD | tee evidence/source.txt
+          test "$(cat evidence/source.txt)" = "$GITHUB_SHA"
+          printf '%s %s %s\n' "$ImageOS" "$ImageVersion" "$GITHUB_RUN_ID" > evidence/runner.txt
+          cd src-tauri
+          cargo test --locked --lib native_pipe_publishes_only_live_endpoint_and_reuses_first_instance -- --ignored --test-threads=1 2>&1 | tee ../evidence/window-pipe.log
+          grep -F 'native_pipe_publishes_only_live_endpoint_and_reuses_first_instance ... ok' ../evidence/window-pipe.log
+          grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/window-pipe.log
+          cargo test --locked -p taomni-cli 2>&1 | tee ../evidence/cli.log
+      - name: Preserve Windows IPC evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: orchestration-windows-${{ github.sha }}-${{ github.run_attempt }}
+          path: evidence/
+          if-no-files-found: error
   integration:
     runs-on: ubuntu-24.04
     timeout-minutes: 120

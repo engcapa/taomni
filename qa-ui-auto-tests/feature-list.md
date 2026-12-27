@@ -16044,6 +16044,9 @@ files:
 - src-tauri/src/orchestration/plans.rs
 - src-tauri/src/orchestration/admission.rs
 - src-tauri/src/orchestration/listener.rs
+- src-tauri/src/orchestration/listener_win.rs
+- src-tauri/src/orchestration/writer_lease.rs
+- src-tauri/crates/taomni-cli/src/transport_identity.rs
 - src/components/agents/FleetApproval.tsx
 - src/layouts/main/MainLayoutView.tsx
 - src-tauri/src/orchestration/gates.rs

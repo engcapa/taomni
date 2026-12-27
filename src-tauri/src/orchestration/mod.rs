@@ -143,5 +143,6 @@ pub mod usage_scanner;
 mod wire_flows_tests;
 pub mod worktree_mgr;
 pub mod worktrees;
+mod writer_lease;
 
 pub use service::{OrchestrationClient, OrchestrationService};

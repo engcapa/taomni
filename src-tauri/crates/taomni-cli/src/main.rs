@@ -10,6 +10,8 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use uuid::Uuid;
 
+mod transport_identity;
+
 const PROTOCOL_V1: &str = "taomni.orchestration.contract.v1";
 const MAX_BODY_FILE_BYTES: u64 = 512 * 1024;
 const MAX_FRAME_BYTES: usize = 1024 * 1024;
@@ -139,46 +141,20 @@ fn find_discovery(profile_dir: Option<&str>) -> Result<DiscoveryFile, String> {
         );
     };
     let disc_path = base.join("orchestration.discovery.json");
-    let raw = std::fs::read_to_string(&disc_path).map_err(|e| {
+    let raw = transport_identity::read_discovery(&disc_path).map_err(|e| {
         format!(
             "Taomni runtime discovery file not found at {}: {e}",
             disc_path.display()
         )
     })?;
-    serde_json::from_str(&raw).map_err(|e| format!("invalid discovery file: {e}"))
+    let discovery: DiscoveryFile =
+        serde_json::from_str(&raw).map_err(|_| "invalid discovery file".to_string())?;
+    transport_identity::validate_discovery(&discovery)?;
+    Ok(discovery)
 }
 
 fn persist_request_proof(proof: &RequestProof) {
-    let base = std::env::var_os("XDG_RUNTIME_DIR")
-        .map(PathBuf::from)
-        .unwrap_or_else(std::env::temp_dir)
-        .join("taomni-cli-proofs");
-    if std::fs::create_dir_all(&base).is_err() {
-        return;
-    }
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = std::fs::set_permissions(&base, std::fs::Permissions::from_mode(0o700));
-    }
-    let safe_id: String = proof
-        .request_id
-        .chars()
-        .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_'))
-        .take(128)
-        .collect();
-    if safe_id.is_empty() {
-        return;
-    }
-    let path = base.join(format!("{safe_id}.json"));
-    if let Ok(raw) = serde_json::to_vec(proof) {
-        let _ = std::fs::write(&path, raw);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600));
-        }
-    }
+    transport_identity::persist_private_proof(proof);
 }
 
 #[cfg(unix)]
@@ -188,6 +164,7 @@ fn send_framed_request(endpoint: &str, payload: &Value) -> Result<Value, String>
 
     let mut stream = UnixStream::connect(endpoint)
         .map_err(|e| format!("failed to connect to orchestration socket {endpoint}: {e}"))?;
+    transport_identity::verify_peer(&stream)?;
     let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
     let _ = stream.set_write_timeout(Some(Duration::from_secs(5)));
     let bytes = serde_json::to_vec(payload).map_err(|e| e.to_string())?;
@@ -221,6 +198,7 @@ fn send_framed_request(endpoint: &str, payload: &Value) -> Result<Value, String>
         .write(true)
         .open(endpoint)
         .map_err(|e| format!("failed to open Windows named pipe {endpoint}: {e}"))?;
+    transport_identity::verify_peer(&pipe)?;
     let bytes = serde_json::to_vec(payload).map_err(|e| e.to_string())?;
     if bytes.len() > MAX_FRAME_BYTES {
         return Err("request exceeds 1 MiB frame limit".to_string());

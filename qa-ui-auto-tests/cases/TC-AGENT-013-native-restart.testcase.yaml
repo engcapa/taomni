@@ -1,6 +1,6 @@
 id: TC-AGENT-013
 title: Fleet native process restart retains planned tasks and concurrency settings
-description: Create a uniquely named run and change its slot limit. Restart the isolated app on the same QA profile.
+description: Create a uniquely named run and change its slot limit. Restart the isolated app on the same QA profile, then verify a new write succeeds without losing the restored run.
 modes:
 - native
 covers:
@@ -90,6 +90,19 @@ steps:
     contains: / 2
 - screenshot: tc-agent-013.png
 - assert_no_runtime_errors: null
+- click: '[data-testid="fleet-settings-btn"]'
+- fill:
+    selector: '[data-testid="fleet-settings-slots-input"]'
+    value: '3'
+- click: '[data-testid="fleet-settings-save"]'
+- assert_not_visible: '[data-testid="fleet-settings-modal"]'
+- assert_text:
+    selector: '[data-testid="fleet-runtime-health"]'
+    contains: / 3
+- assert_count:
+    selector: '[data-testid^="fleet-task-item-"]'
+    equal: 1
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -164,6 +177,29 @@ verification:
     - 40
     - 41
     - 43
+  - id: R4
+    requirement: Restarted runtime owns a writable profile, not just a read-only snapshot.
+    ui_standard:
+    - UI-INP-05
+    - UI-LST-06
+    actions:
+    - 44
+    - 45
+    - 46
+    checkpoints:
+    - step: 47
+      expectation: Settings save completes after reacquiring the writer lease.
+    - step: 48
+      expectation: New persisted slot limit is visible.
+    - step: 49
+      expectation: Existing matching task is still present exactly once.
+    - step: 50
+      expectation: No uncaught runtime errors occur after restart and write.
+    results:
+    - 47
+    - 48
+    - 49
+    - 50
   visual:
   - check: Layout, contrast and clipping
     method: manual

@@ -9,66 +9,13 @@ use super::dispatch_cmd::{dispatch_command, is_read_only_command, req_str};
 use super::store::{OrchestrationStore, now_ms};
 use serde_json::json;
 use std::collections::HashMap;
-use std::fs::{File, OpenOptions};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use tokio::sync::broadcast;
 use uuid::Uuid;
 
-fn try_lock_exclusive(file: &File) -> bool {
-    file.try_lock().is_ok()
-}
-
-pub struct WriterLease {
-    _file: File,
-    path: PathBuf,
-}
-
-impl Drop for WriterLease {
-    fn drop(&mut self) {
-        // Explicitly release the open-file-description flock before close so
-        // concurrent fork()-before-execve child descriptors cannot briefly hold
-        // the single-writer lock across drop/reopen.
-        let _ = self._file.unlock();
-    }
-}
-
-impl WriterLease {
-    pub fn try_acquire(data_dir: &Path) -> Result<Self, OrchestrationError> {
-        std::fs::create_dir_all(data_dir).map_err(|e| {
-            OrchestrationError::new(ErrorCode::RuntimeUnavailable, true, "orch.error.dataDir")
-                .with_details(json!({ "reason": e.to_string() }))
-        })?;
-        let path = data_dir.join("orchestration.writer.lock");
-        let file = OpenOptions::new()
-            .create(true)
-            .read(true)
-            .write(true)
-            .truncate(false)
-            .open(&path)
-            .map_err(|e| {
-                OrchestrationError::new(
-                    ErrorCode::RuntimeUnavailable,
-                    true,
-                    "orch.error.writerLock",
-                )
-                .with_details(json!({ "reason": e.to_string() }))
-            })?;
-        if !try_lock_exclusive(&file) {
-            return Err(OrchestrationError::new(
-                ErrorCode::RuntimeUnavailable,
-                false,
-                "orch.error.writerBusy",
-            ));
-        }
-        Ok(Self { _file: file, path })
-    }
-
-    pub fn path(&self) -> &Path {
-        &self.path
-    }
-}
+pub use super::writer_lease::WriterLease;
 
 #[derive(Debug, Clone)]
 pub struct SubscriptionHandle {
