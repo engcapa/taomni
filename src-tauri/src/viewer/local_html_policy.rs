@@ -1,6 +1,7 @@
 //! Core-owned document policies, independent of legacy Browser runtime.
 //! The caller supplies validated read-only profile observations. No migration
 //! is invoked on startup until the independent preview and link owners exist.
+pub(crate) mod legacy_catalog;
 use rusqlite::{Connection, OptionalExtension, Result, TransactionBehavior, params};
 
 #[derive(Clone, Debug, PartialEq, Eq)]

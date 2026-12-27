@@ -4,28 +4,14 @@
 use super::grant::{FileIdentity, is_link_like};
 use super::runtime::{LocalSession, SessionRoot};
 use super::{document, rewrite};
+use crate::viewer::local_html::capability;
+pub(crate) use crate::viewer::local_html::capability::{SCHEME, origin};
 use crate::viewer::loopback;
-use crate::viewer::paths::{io_error, safe_relative};
+use crate::viewer::paths::io_error;
 use crate::viewer::{HARD_BYTES, HARD_TEXT_BYTES};
 use std::fs;
 use std::sync::Arc;
 use tauri::http::{Method, Request, Response, StatusCode};
-
-pub(crate) const SCHEME: &str = "taomni-preview";
-
-/// Public preview origin. Windows/Android map the custom scheme to
-/// `taomni-preview.localhost`; Linux uses the custom scheme directly; macOS
-/// uses the shared loopback listener with a random port and token because
-/// WKWebView refuses opaque sandbox iframes from custom schemes.
-pub(crate) fn origin() -> &'static str {
-    if cfg!(target_os = "macos") {
-        loopback::origin()
-    } else if cfg!(any(windows, target_os = "android")) {
-        "http://taomni-preview.localhost"
-    } else {
-        "taomni-preview://localhost"
-    }
-}
 
 pub fn register_protocol<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R> {
     super::ensure_registered();
@@ -110,45 +96,12 @@ fn resolve_request(
     request: &Request<Vec<u8>>,
     owner: Option<&str>,
 ) -> Result<(Arc<LocalSession>, String), String> {
-    let uri = request.uri();
-    let authority = uri.authority().map(|value| value.as_str()).unwrap_or("");
-    let scheme = uri.scheme_str().unwrap_or("");
-    let loopback_origin = loopback::is_origin_authority(scheme, authority);
-    if !((scheme == SCHEME && authority == "localhost")
-        || (matches!(scheme, "http" | "https") && authority == "taomni-preview.localhost")
-        || loopback_origin)
-    {
-        return Err("permission: Invalid preview origin".into());
-    }
-    let path = uri
-        .path()
-        .strip_prefix('/')
-        .ok_or("permission: Invalid preview path")?;
-    let (token, encoded_relative) = path
-        .split_once('/')
-        .ok_or("permission: Missing preview token")?;
-    if token.len() != 32 || !token.bytes().all(|byte| byte.is_ascii_hexdigit()) {
-        return Err("permission: Invalid preview token".into());
-    }
-    let session = super::session::lookup_token(token).ok_or("permission: Expired preview token")?;
-    // A loopback HTTP connection has no trustworthy WebView identity: when no
-    // owner is supplied the bearer token itself is the capability there. Any
-    // caller that does know the owner (scheme context or direct service) must
-    // match the exact owning WebView.
-    match owner {
-        Some(owner) => {
-            if owner != session.owner_window {
-                return Err("permission: Preview belongs to another webview".into());
-            }
-        }
-        None => {
-            if !loopback_origin {
-                return Err("permission: Preview belongs to another webview".into());
-            }
-        }
-    }
-    let relative = decode_relative(encoded_relative)?;
-    Ok((session, relative))
+    capability::resolve_request(
+        request,
+        owner,
+        super::session::lookup_token,
+        |session, owner| session.owner_window == owner,
+    )
 }
 
 fn serve_resource(session: &LocalSession, relative: &str) -> Result<Response<Vec<u8>>, String> {
@@ -278,48 +231,4 @@ fn error_response(status: StatusCode, message: &str) -> Response<Vec<u8>> {
         .header("Access-Control-Allow-Origin", "null")
         .body(message.as_bytes().to_vec())
         .unwrap()
-}
-
-/// Decode exactly one layer for filesystem lookup; literal `%` is valid while
-/// encoded separators/dot segments at further layers remain forbidden.
-fn decode_relative(path: &str) -> Result<String, String> {
-    let mut parts = Vec::new();
-    for part in path.split('/') {
-        if part.is_empty() {
-            return Err("permission: Empty resource path segment".into());
-        }
-        let bytes = part.as_bytes();
-        for index in 0..bytes.len() {
-            if bytes[index] == b'%'
-                && (index + 2 >= bytes.len()
-                    || !bytes[index + 1].is_ascii_hexdigit()
-                    || !bytes[index + 2].is_ascii_hexdigit())
-            {
-                return Err("permission: Malformed resource escape".into());
-            }
-        }
-        let decoded =
-            urlencoding::decode(part).map_err(|_| "permission: Invalid resource encoding")?;
-        if decoded == "." || decoded == ".." || decoded.contains(['/', '\\', ':', '\0']) {
-            return Err("permission: Resource traversal is forbidden".into());
-        }
-        // Decode exactly once for filesystem lookup. A literal '%' is valid;
-        // encoded separators/dot segments at further layers remain forbidden.
-        let mut nested = decoded.to_string();
-        for _ in 0..8 {
-            let next = urlencoding::decode(&nested)
-                .map_err(|_| "permission: Invalid nested escape")?
-                .into_owned();
-            if next == nested {
-                break;
-            }
-            if next == "." || next == ".." || next.contains(['/', '\\', ':', '\0']) {
-                return Err("permission: Layered resource traversal is forbidden".into());
-            }
-            nested = next;
-        }
-        safe_relative(&decoded)?;
-        parts.push(decoded.into_owned());
-    }
-    Ok(parts.join("/"))
 }

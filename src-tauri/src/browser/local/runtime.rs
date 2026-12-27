@@ -33,6 +33,18 @@ pub(crate) struct LocalSession {
     pub network: Option<Network>,
 }
 
+impl crate::viewer::local_html::sessions::LiveSession for LocalSession {
+    fn token(&self) -> &str {
+        &self.token
+    }
+    fn owner_window(&self) -> &str {
+        &self.owner_window
+    }
+    fn profile_generation(&self) -> &str {
+        &self.profile_generation
+    }
+}
+
 impl LocalSession {
     pub(crate) fn context(&self) -> PreviewContext {
         PreviewContext::new(

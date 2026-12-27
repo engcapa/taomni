@@ -2,9 +2,11 @@
 //! This module only grants file authority; browser tabs, profile storage and
 //! network policy remain outside it. Never follow a replacement leaf.
 pub(crate) mod associated;
+pub(crate) mod capability;
 pub(crate) mod context;
 pub(crate) mod pending;
 pub(crate) mod resource;
+pub(crate) mod sessions;
 use crate::viewer::is_owned_temp;
 use crate::viewer::paths::{ScopedRoot, display, file_name};
 #[cfg(all(test, unix))]

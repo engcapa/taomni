@@ -58,8 +58,8 @@
 | [00B](#task-00b) | 保留行为与旧断言台账 | 00A | V-01 | R-18 | PLANNED |
 | [01A](#task-01a) | Core 授权、退出和锁定 | 00A | V-03 | R-01 | IN_PROGRESS（`feat/browser-v2`，用户允许独立可实施工作；前置未验收） |
 | [01B](#task-01b) | 应用代理与其他消费者解耦 | 01A | V-03、V-14 | R-04 | IN_PROGRESS（`feat/browser-v2`，Core 代理写事务及共享 staged Book 所有权已抽取；前置、最终授权与验收未完成） |
-| [01C](#task-01c) | 独立本地预览与授权 | 00B | V-01、V-02 | R-03 | IN_PROGRESS（`feat/browser-v2`，本地文件、grant、资源根与关联集原语已抽取；独立会话、transport、前置未完成） |
-| [01D](#task-01d) | 本地策略与备份兼容 | 01C | V-02、V-10 | R-02、R-03 | IN_PROGRESS（`feat/browser-v2`，独立策略行与旧档兼容原语；生产迁移尚未接入、前置未验收） |
+| [01C](#task-01c) | 独立本地预览与授权 | 00B | V-01、V-02 | R-03 | IN_PROGRESS（`feat/browser-v2`，本地文件、grant、资源根、关联集、会话 book/token 索引及 capability 解析已由 Core 接管；独立 service/transport、前置未完成） |
+| [01D](#task-01d) | 本地策略与备份兼容 | 01C | V-02、V-10 | R-02、R-03 | IN_PROGRESS（`feat/browser-v2`，独立策略行、普通身份目录窄解析、旧档兼容原语；生产迁移尚未接入、前置未验收） |
 | [01E](#task-01e) | 链接、Browser 会话与旧远控入口 | 01A、01C、01D | V-02、V-03、V-16 | R-02、R-15 | IN_PROGRESS（`feat/browser-v2`，Core URL 校验抽取、旧链接回归；默认询问与会话迁移未接入） |
 | [01F](#task-01f) | Core Settings 与预览 UI | 01B、01C、01D、01E | V-01、V-02、V-13 | R-03 | IN_PROGRESS（`feat/browser-v2`，Settings 目录与深链解析准备；保留旧页面，最终组及预览 UI 待前置） |
 | [01G](#task-01g) | 删除在线运行链并验证 Core-only | 01A～01F、01H | V-00、V-01、V-02、V-03、V-13 | R-01、R-04 | PLANNED |
@@ -135,7 +135,7 @@
 - **实施与交付**　R/viewer/local_html/、viewer/loopback.rs、src/lib/openFile/localHtml.ts、workspaceOpenService.ts。按 §3.2 落实 grant、只读根、关联集、CSP、撤销及稳定文档引用。
 - **qa-ui-auto 覆盖增强**　增强或承接 TC-FILE-OPEN-005、TC-FILE-OPEN-006、TC-FILE-OPEN-023、TC-FILE-OPEN-049。拟补 `TC-BV2-005`（B+N，`TC-BV2-005-local-owner.testcase.yaml`）。
 - **新增步骤与通过条件**　从工作区、关联、邮件、临时副本和导出打开 HTML/HTM。CSS/SVG 可见，替换叶文件、越界资源、换窗、过期和快速重开均无串读。只读无保存覆盖，关闭回收，恢复不执行脚本。
-- **checkpoint**　Core `viewer/local_html` 持有文件身份、来源类型、授权根、大小及错误分类；`openFile/localHtml.ts` 持有供旧 provider 调用的打开事务。后续已抽取 pending grant（单次、时效、owner/generation、附件转移）、资源根/临时文件校验、关联集及 CSP 原语，旧运行时作为过渡调用者；独立 session/transport 与显式恢复仍待迁移。新增 61 步 TC-BV2-005，Windows Browser 6 项全部通过、54 项前端单测及生产构建通过；匹配 Release 实际 Windows N 005、旧文件 005/006/049/023 全通过（023 原生选择器首次失败后复测通过），Core 文件权限 5 项单测通过、旧 local 测试两处 Windows 断言已调整并通过，本轮共 117 项 Rust 受影响及相邻回归通过（未放宽目录 pin 保护），见 [checkpoint](development-checkpoints.md)。IN_PROGRESS，非 DONE。
+- **checkpoint**　Core `viewer/local_html` 持有文件身份、来源类型、授权根、大小及错误分类；`openFile/localHtml.ts` 持有供旧 provider 调用的打开事务。后续已抽取 pending grant（单次、时效、owner/generation、附件转移）、资源根/临时文件校验、关联集及 CSP 原语，旧运行时作为过渡调用者；进而将真实生产会话 owner、profile/document generation、资源 token 索引和 capability URL 解析迁至 Core `sessions.rs`/`capability.rs`，保留旧适配层现有锁序、异步完成后 revocation recheck 与网络取消。独立 service/transport 与显式恢复仍待迁移。新增 61 步 TC-BV2-005，Windows Browser 6 项全部通过、54 项前端单测及生产构建通过；匹配 Release 实际 Windows N 005、旧文件 005/006/049/023 全通过（023 原生选择器首次失败后复测通过），Core 文件权限 5 项单测通过、旧 local 测试两处 Windows 断言已调整并通过，本轮共 117 项 Rust 受影响及相邻回归通过（未放宽目录 pin 保护），见 [checkpoint](development-checkpoints.md)。本 checkpoint 75 项 Rust（含 44 个旧实际 adapter）和 7/7 Windows Browser 回归通过；匹配新 Release Native 待测。IN_PROGRESS，非 DONE。
 
 <a id="task-01d"></a>
 ### TASK-01D　本地策略与备份兼容
@@ -144,7 +144,7 @@
 - **实施与交付**　R/session/db.rs、backup/engine.rs、backup/restore/、src/lib/browser/localHtmlPreferences.ts。迁白名单字段，隔离旧段，保留热备脱敏和 journal，禁止加载在线状态。新 Core profile 记录同时包含链接偏好字段，取值与迁移按设计 §3.4，由 01E 使用。
 - **qa-ui-auto 覆盖增强**　增强或承接 TC-BROWSER-048、TC-BROWSER-049、TC-FILE-OPEN-009。拟补 `TC-BV2-006`（N，`TC-BV2-006-legacy-restore.testcase.yaml`）。
 - **新增步骤与通过条件**　旧键、标记冲突、两身份、损坏值、写一半与重复恢复，禁用脚本不得开启。合法混合档恢复无关资料，明文历史或坏摘要零提交。原档未改，新备份无旧敏感行。
-- **checkpoint（独立准备）**　Core `viewer/local_html_policy.rs` 实现窄只读旧行、冲突/损坏拒绝、默认保守值、事务化首次初始化与 revision CAS；尚未接入生产 profile 读取或 schema 启用；`backup/legacy_browser.rs` 接管旧快照脱敏、归档类型校验与 history 加密条件，保留现有实际 restore hook。TC-BROWSER-049 扩充拒绝/恢复 marker、原档 digest 与 bookmark 断言且 Windows 匹配 QA Release N 实测通过；TC-BROWSER-048、TC-BACKUP-COMPAT-001 与 TC-FILE-OPEN-009 实测通过；新的 TC-BV2-006 必须等待真实 Core-only 迁移。IN_PROGRESS，非 DONE。
+- **checkpoint（独立准备）**　Core `viewer/local_html_policy.rs` 实现窄只读旧行、冲突/损坏拒绝、默认保守值、事务化首次初始化与 revision CAS；并新增纯内存普通身份目录窄解析：仅列明 Active/Disabled 身份，默认 owner、重复/大小写别名、损坏/不可读证据保守拒绝；尚未接入生产 profile 读取或 schema 启用，不创建 SQLite 连接、不启动迁移；`backup/legacy_browser.rs` 接管旧快照脱敏、归档类型校验与 history 加密条件，保留现有实际 restore hook。TC-BROWSER-049 扩充拒绝/恢复 marker、原档 digest 与 bookmark 断言且 Windows 匹配 QA Release N 实测通过；TC-BROWSER-048、TC-BACKUP-COMPAT-001 与 TC-FILE-OPEN-009 实测通过；新的 TC-BV2-006 必须等待真实 Core-only 迁移。IN_PROGRESS，非 DONE。
 
 <a id="task-01e"></a>
 ### TASK-01E　链接、Browser 会话与旧远控入口

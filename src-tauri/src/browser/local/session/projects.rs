@@ -73,7 +73,7 @@ impl LocalService {
             .iter()
             .map(Authority::row)
             .collect::<Vec<_>>();
-        for s in i.tabs.values() {
+        for s in i.sessions.values() {
             if let SessionRoot::Project { scope, .. } = s.root.as_ref()
                 && !scope.remember
             {
@@ -139,7 +139,7 @@ impl LocalService {
         if rows.len() != before {
             project::save(&self.state.paths, &rows)?
         }
-        let affected=i.tabs.values().filter(|s|matches!(s.root.as_ref(),SessionRoot::Project{scope,..} if selected(&scope.row()))).cloned().collect::<Vec<_>>();
+        let affected=i.sessions.values().filter(|s|matches!(s.root.as_ref(),SessionRoot::Project{scope,..} if selected(&scope.row()))).cloned().collect::<Vec<_>>();
         Ok(affected
             .into_iter()
             .map(|s| rekey(&mut i, &s, s.base_root.clone()))
