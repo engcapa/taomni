@@ -118,6 +118,18 @@ steps:
     selector: '[data-testid="html-console"]'
     contains: FILE_OPEN_SCRIPT_OK
     timeout_sec: 20
+- assert_text:
+    selector: '[data-testid="html-console"]'
+    contains: FILE_OPEN_RESOURCES rgb(12, 34, 56) 1
+    timeout_sec: 20
+- assert_text:
+    selector: '[data-testid="html-console"]'
+    contains: FILE_OPEN_PARENT_BLOCKED
+    timeout_sec: 20
+- assert_text:
+    selector: '[data-testid="html-console"]'
+    contains: FILE_OPEN_NETWORK_BLOCKED
+    timeout_sec: 20
 - assert_file_open_bytes:
     path: ${fixture.file_open_root}/report.html
     sha256: ${fixture.file_open_html_sha}
@@ -192,8 +204,8 @@ verification:
     - 38
     - 40
     - 42
-    - 46
-    - 51
+    - 49
+    - 54
     checkpoints:
     - step: 28
       expectation: Mobile iframe actually measures 390 CSS px.
@@ -210,20 +222,26 @@ verification:
     - step: 44
       expectation: Refresh runs the real iframe script again.
     - step: 45
+      expectation: Refreshed iframe independently observes exact local CSS color and decoded PNG width after console clear.
+    - step: 46
+      expectation: Refreshed iframe still cannot access the parent DOM.
+    - step: 47
+      expectation: Refreshed iframe still observes default network refusal.
+    - step: 48
       expectation: Preview controls leave the entire HTML source unchanged.
-    - step: 50
-      expectation: Temporary allow shows its tag-scoped policy.
     - step: 53
-      expectation: Explicit block restores blocked policy.
-    - step: 54
-      expectation: The final blocked-policy session finishes loading before the screenshot is captured.
-    - step: 55
-      expectation: The real author script reruns after restoring blocked network policy.
+      expectation: Temporary allow shows its tag-scoped policy.
     - step: 56
-      expectation: The completed final session independently observes the exact local CSS color and decoded PNG width.
+      expectation: Explicit block restores blocked policy.
     - step: 57
+      expectation: The final blocked-policy session finishes loading before the screenshot is captured.
+    - step: 58
+      expectation: The real author script reruns after restoring blocked network policy.
+    - step: 59
+      expectation: The completed final session independently observes the exact local CSS color and decoded PNG width.
+    - step: 60
       expectation: HTML frame lifecycle has no uncaught runtime error.
-    - step: 49
+    - step: 52
       expectation: Allow-once preview uses the configured application proxy mode via scoped backend session.
     results:
     - 28
@@ -234,13 +252,16 @@ verification:
     - 41
     - 44
     - 45
-    - 50
+    - 46
+    - 47
+    - 48
     - 53
-    - 54
-    - 55
     - 56
     - 57
-    - 49
+    - 58
+    - 59
+    - 60
+    - 52
   visual:
   - check: Device toolbar/console/source pane layout
     method: automated
