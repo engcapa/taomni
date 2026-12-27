@@ -39,6 +39,9 @@ fn clone_marker_proves_only_the_exact_published_nonce() {
 }
 
 struct Fixture {
+    // Retain the actual runtime owner; dropping it shuts down live plugin
+    // admission even when no background listener was started.
+    _runtime: crate::runtime::ApplicationRuntime,
     _dir: tempfile::TempDir,
     service: Service,
     root: PathBuf,
@@ -98,6 +101,7 @@ impl Fixture {
             cancel: CancellationToken::new(),
         };
         Self {
+            _runtime: boot.runtime,
             _dir: dir,
             service,
             root,
@@ -524,6 +528,24 @@ async fn r41_regranted_device_can_reconcile_its_exact_prior_terminal_clone() {
     assert_eq!(status["status"], "cancelled");
     assert_eq!(status["operationId"], id);
     assert!(!target.exists());
+}
+
+#[test]
+fn r41_empty_vault_workspace_holds_real_profile_lease_until_publication() {
+    let fixture = Fixture::new();
+    let state = fixture.service.core.state();
+    assert!(!state.core.vault.is_initialized().unwrap());
+    let root = taomni_profile_locks::ProfileRoot::prepare(fixture._dir.path()).unwrap();
+    let fence = VaultFence::begin(
+        &fixture.service,
+        state.core.orchestration.service().vault_epoch(),
+        Instant::now() + Duration::from_secs(5),
+    )
+    .unwrap_or_else(|error| panic!("workspace guard failed: {}", error.0));
+    assert!(taomni_profile_locks::VaultOperationLease::try_write(&root).is_err());
+    assert!(fence.with_current(&fixture.service, || Ok(())).is_ok());
+    drop(fence);
+    assert!(taomni_profile_locks::VaultOperationLease::try_write(&root).is_ok());
 }
 
 #[tokio::test]

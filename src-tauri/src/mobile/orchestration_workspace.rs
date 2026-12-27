@@ -12,6 +12,7 @@ use std::{
     time::{Duration, Instant},
 };
 use taomni_plugin_services::{CoreOperationPermit, OperationKind};
+use taomni_profile_locks::VaultOperationLease;
 
 const TERMINATION_TIMEOUT: Duration = Duration::from_secs(5);
 const MAX_GIT_OUTPUT: u64 = 8 * 1024 * 1024;
@@ -22,6 +23,7 @@ const MAX_GIT_OUTPUT: u64 = 8 * 1024 * 1024;
 pub(super) struct VaultFence {
     epoch: u64,
     permit: Option<CoreOperationPermit>,
+    _empty_lease: Option<VaultOperationLease>,
 }
 
 impl VaultFence {
@@ -50,7 +52,21 @@ impl VaultFence {
         } else {
             None
         };
-        let fence = Self { epoch, permit };
+        let empty_lease = if permit.is_none() {
+            Some(
+                state
+                    .plugins
+                    .hold_empty_vault_workspace()
+                    .map_err(|_| "workspace_authority_changed")?,
+            )
+        } else {
+            None
+        };
+        let fence = Self {
+            epoch,
+            permit,
+            _empty_lease: empty_lease,
+        };
         fence.check(s)?;
         Ok(fence)
     }
@@ -65,6 +81,7 @@ impl VaultFence {
             Some(permit) => permit
                 .with_current(action)
                 .map_err(|_| ApiError::from("workspace_authority_changed"))?,
+            // The empty-Vault shared profile lease excludes initialization.
             None => action(),
         }
     }

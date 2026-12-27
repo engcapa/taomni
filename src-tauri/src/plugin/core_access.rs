@@ -6,6 +6,25 @@ use taomni_plugin_services::{AdmissionState, CoreOperationPermit, OperationKind}
 use taomni_profile_locks::{VaultOperationLease, WaitControl};
 
 impl PluginRegistry {
+    /// Local nonsecret workspaces also participate in profile Vault ownership
+    /// before first initialization. Do not mint a data-operation permit or
+    /// permit a concurrent exclusive initialization to cross publication.
+    pub(crate) fn hold_empty_vault_workspace(&self) -> Result<VaultOperationLease, String> {
+        let services = self
+            .services
+            .as_ref()
+            .ok_or("Vault services are unavailable")?;
+        let lease = VaultOperationLease::try_read(&services.root).map_err(|e| e.to_string())?;
+        if self.shutting_down.load(Ordering::Acquire)
+            || self.quiescence.load(Ordering::Acquire) != 0
+            || services.admission.state() != AdmissionState::Locked
+            || services.vault.is_initialized()?
+        {
+            return Err(crate::vault::ERR_VAULT_LOCKED.into());
+        }
+        Ok(lease)
+    }
+
     pub(crate) fn admit_core_operation(
         &self,
         kind: OperationKind,
