@@ -1,6 +1,6 @@
 # Browser V2 实施计划与 qa-ui-auto 任务卡
 
-[回到设计](../tao-browser-v2-design.md) · [Settings v1](settings-v1.drawio.png) · [开发 checkpoint 与验证记录](development-checkpoints.md)
+[回到设计](../tao-browser-v2-design.md) · [Settings v1](settings-v1.drawio.png) · [开发 checkpoint 与验证记录](development-checkpoints.md) · [48 个旧 IPC 与兼容入口](legacy-compatibility-inventory.md) · [70 个旧用例的迁移台账](legacy-qa-retention.md)
 
 **按任务看板的实际状态与 checkpoint 推进；未验收项仍是 UNRUN。** 这是产品开发和验证的交接清单。按依赖而非数字顺序执行。数字前两位对应父任务与 AC，V 编号限于 Browser V2。`R-xx` 是[附录 A](#risk-register) 的风险编号，只有实际验收才能关闭。
 
@@ -97,6 +97,7 @@
 - **实施与交付**　R/browser/commands.rs、R/commands/mod.rs、scripts/refactor-contracts.mjs。逐个记录 48 条命令的 owner、调用者、权限、存储、替代与拒绝结果，核对候选 slug、历史签名目录及同名残留。另盘点：`session_type=Browser` 的全部调用点（设计 §3.4 表）、链接偏好 `link_target` 的读写方、身份规则（模块/精确主机/子域名）、`platform/proxy` 转发器及两个 browser crate 的引用方。
 - **qa-ui-auto 覆盖增强**　增强或承接 TC-BROWSER-005、TC-MODULES-045。拟补 `TC-BV2-001`（N，`TC-BV2-001-legacy-inventory.testcase.yaml`）。
 - **新增步骤与通过条件**　旧版 QA profile 建普通/临时记录与本地稿件，退出后留存脱敏清单。升级候选重开，旧网站请求为零、未自动安装，旧文件未删。同名目录不得自动认领。
+- **当前 checkpoint**　48 个 IPC 及主要相邻入口的静态盘点已提交；旧版真实升级、签名目录及隔离证据尚缺，保持 IN_PROGRESS。
 
 <a id="task-00b"></a>
 ### TASK-00B　保留行为与旧断言台账
@@ -105,6 +106,7 @@
 - **实施与交付**　QA/cases、ci/policy.yaml、ci/dependencies.yaml、feature-list.md 与 security_matrix.py。对照 QA/cases 下 70 个 TC-BROWSER 用例逐步核查原断言，列保留、替代、产品确认退役和缺口。旧索引冻结。
 - **qa-ui-auto 覆盖增强**　增强或承接 TC-BROWSER-008、TC-FILE-OPEN-005、TC-WS-070。拟补 `TC-BV2-002`（B+N，`TC-BV2-002-retained-flow.testcase.yaml`）。
 - **新增步骤与通过条件**　改前执行可比较路径并保存失败。Explorer 打开 HTML、源码编辑、切换文档、取消批量关闭再打开，核对内容、草稿、活动 owner 和磁盘未误写。候选沿相同夹具复测。
+- **前置准备**　70 个旧 ID 的保留/替代/专属断言索引已列出，TC-BV2-002 已注册、Windows B 实测通过；待 00A 完成后正式逐步迁移审查，Native 不以 dry-run 代证。
 
 ## 01 · Core 解耦和旧链退役
 
@@ -115,6 +117,7 @@
 - **实施与交付**　R/browser/commands/origin.rs、runtime/shutdown.rs、vault/commands.rs、update.rs、commands/plugin.rs、useApplicationExit.ts。迁主窗校验和两阶段退出。MFA 与升级仅依赖 Core。
 - **qa-ui-auto 覆盖增强**　增强或承接 TC-BROWSER-008、TC-MODULES-042。拟补 `TC-BV2-003`（B+N，`TC-BV2-003-core-exit.testcase.yaml`）。
 - **新增步骤与通过条件**　带脏稿分别取消退出、更新、MFA 重启。另一窗口变更后旧批准失效，锁定立即中止敏感操作。拒绝时无落盘，重新保存后只重启一次，插件窗写全局设置失败。
+- **前置准备**　Core `windowing/origin.rs` 已独立持有真实主窗和 origin 校验，proxy 与 updater 消费同一边界；旧 Browser 专属标签和退出事务尚未迁移，不视为 01A 完成。
 
 <a id="task-01b"></a>
 ### TASK-01B　应用代理与其他消费者解耦

@@ -26,3 +26,23 @@
 ### Pending acceptance
 
 No current-source native receipt, real upgrade/recovery, installed CEF package, sandbox process evidence or hosted platform receipt has been produced. Prepare a matching isolated QA release before native validation. Establish the legacy command and old-case retention inventories before deleting old entries, and preserve all user data and adjacent consumers. Native execution must remain serial and isolated.
+
+## 2026-12-27 · Preparatory Core extraction and retained-flow QA
+
+- Static inventories: [48 exact legacy IPCs and compatibility entry points](legacy-compatibility-inventory.md), [70 case IDs / 153 authored requirements / 3567 original steps](legacy-qa-retention.md). The legacy cases remain registered and unchanged. These are migration indices, not completed per-step acceptance.
+- `26b6ddb48f0d09717d2edda04689f7dbda1fb3cf`: Core owns the application origin and exact main-shell admission logic in `src-tauri/src/windowing/origin.rs`. Browser, proxy editor, app proxy commands and updater reuse it. Existing admission and error boundaries remain unchanged. Legacy feature-specific control-window classifier, proxy transition and exit transactions still need migration. Add tests for denied file/about/credential origins and non-main labels.
+- `485b9e00393198432a9c9db148c2f6c151666e28`: add B+N `TC-BV2-002`, 75 steps, global application proxy on/configure/off while a local HTML draft is dirty; assert document identity, draft, source bytes, policy display, persisted global setting and independent direct identity. No native egress claim. CI policy, dependencies and feature list synchronized.
+
+| Validation | Local result |
+|---|---|
+| Windows actual browser candidate: TC-BV2-002, TC-BROWSER-008/011/019/061 and TC-FILE-OPEN-005 | **6 PASS, 0 FAIL, 0 SKIP**, 36.0 s, source stable, runner receipt emitted. |
+| CI plan selected TC-BV2-002 | B and N both selected, no native selection gap. |
+| Native dry-run TC-BV2-002 | Schema/action traceability checked, **UNRUN** as native execution. |
+| `qa_ui_auto audit --gate` | PASS; F-BROWSER-1 still 264/295 required controls; existing uncovered controls remain. |
+| Changed-file Rust formatting, `git diff --check`, `pnpm check:refactor` | PASS; full-tree fmt baseline has 104 vendored IronRDP hunks, zero non-vendor hunks. |
+| `cargo test --lib windowing::origin::tests --locked` | **2 PASS, 0 FAIL**, 2634 filtered out; existing compiler warnings. |
+| Isolated Windows QA release | Build still in progress; result must be verified before native execution. |
+
+Candidate B report: `qa-ui-auto-report/browser-v2/windows-browser/run-20261227-185607-835048500/`; `summary.md` SHA-256 `1af3a549cb76836993231c0ac582d8e101bc1566089091092d33738faa22376c`, `summary.json` SHA-256 `bd5135e584f802a75d3fdd036c6e2d27bd7805864ca467c28113514d3189944c`; checked against `receipt-run-20261227-185607-835048500` (exit 0). Native dry-run has no execution receipt. Source and test changes were present before the candidate browser run; the two checkpoint commits do not retrospectively turn it into a matching hosted release receipt.
+
+The 00A real upgrade and historical signature/catalog evidence remain missing. 00B and 01A preparation do not close the dependency or authorization gate. G-CEF-01 still requires signed isolated PoC, secured platform evidence and approved numeric performance thresholds; do not start full plugin product delivery before that gate.

@@ -1,0 +1,87 @@
+# TASK-00B — 旧 QA 断言保留与迁移台账
+
+静态索引源：基线 `be592bd48b9ac424d44b39ad0b4d41ca26e7854e` 的 `qa-ui-auto-tests/cases/TC-BROWSER-*.testcase.yaml`，以当前工作树读出的 70 个 ID、153 项 verification requirement、3567 个步骤为冻结索引。每个 requirement 后的数字是 YAML 中原 checkpoints 数；完整原始 expectation、step 和结果引用留在这些文件，不在此改写或删除。该表用于逐项迁移时重新核对原断言，**不能作为已完成的逐步骤验收**。后续任务必须将旧步骤对应到最终新精确用例/断言，并签收实际证据后才可退役专属断言。
+
+保 = Core 或相邻功能保留；转 = 等义插件实现复验；混 = 保留行为与更换实现/DEC 指定新行为同时存在；退原子项 = 仅旧引擎专属实现/断言可依 DEC 退役，必须保留列出的负例及独立新证据，不代表整个用例删除。未修改旧 70 个 YAML、CI 注册或 security matrix。不得批量 skip。
+
+Windows B 基线列来自实际 `run-20261227-184630-534277100`；斜线后的 PASS 是改后 `run-20261227-185607-835048500`。N 当前均 UNRUN（dry-run 不算 PASS）；macOS/Linux/hosted 均 UNRUN。原文件保持执行，详见 [开发 checkpoint](development-checkpoints.md)。
+
+| 原用例 ID | 模式 / step 数 | requirement ID（checkpoint 数） | 归属 / 任务 | 原行为、替代和需要保留的否定断言 | Windows B 基线 / 候选 |
+|---|---|---|---|---|---|
+| TC-BROWSER-001 | B+N / 84 | R1(4)、R2(11)、R3(10)、R4(15)、R5(4) | 转 / 01G/03D/04A | 无插件时旧在线入口不可到达；插件可用时恢复单组、主栏/菜单同一入口、无重复导航和原文档焦点。 | PASS |
+| TC-BROWSER-002 | B+N / 189 | R1(13)、R2(10)、R3(7)、R4(6)、R5(40)、R-STOP-HELD(7)、R-ADDRESS-ACK(4)、R-HISTORY-COMMIT(4) | 混 / 01A/01C/04A/04B | R5 的逐稿取消、已保存与未保存文件字节保留在 Core；其余导航、历史、真实 Stop、错误/弹窗与无效输入改 CEF。 | PASS |
+| TC-BROWSER-003 | N / 60 | R1(2)、R2(7)、R3(5)、R4(7)、V-02-P1(5) | 转 / 02B/02D/04B | 原生页面隔离、默认拒绝、错误恢复、合法子 frame、凭据 URL 零请求，全部以 CEF 实测复验。 | UNRUN |
+| TC-BROWSER-004 | N / 228 | R1(39)、R2(10)、R3(42) | 混 / 01A/01C/04A | 本地稿件取消/转移、原始 bytes、owner 保留；在线组/跨窗改 CEF。 | UNRUN |
+| TC-BROWSER-005 | N / 69 | R1(22)、R2(16) | 混 / 00A/01G/04A/07A | 旧站/图标零请求与档案保留先做；仅新插件明确恢复时按 active/deferred 加载，不能恢复旧引擎。 | UNRUN |
+| TC-BROWSER-006 | N / 170 | R1(30)、R2(23)、R-CANCEL-REVIEW(6)、R-REVIEWED-ROUTE(7) | 混 / 01B/01H/05B/05C | Core 编辑、取消、修订、持久化继续；真实代理 A/B、直连、系统环境代理旁路和失败无直连、流停止由 native CEF 测。 | UNRUN |
+| TC-BROWSER-007 | B+N / 70 | V-03-pending-owner(8)、V-03-owner-snapshot(2)、R1(3)、R2(9)、R-EXACT-OWNER(5)、R-SAVE-CHOICE(6) | 转 / 05D | 任务 owner、风险决策、文件选择取消无写、真实 hash 及完成状态，CEF 下载独立证据。 | PASS |
+| TC-BROWSER-008 | B+N / 269 | R1(8)、R2(7)、R3(10)、R4(14)、R5(22)、R6(27)、R7(15) | 保 / 01A/01C/01D/01F | 七项全部保留；R7 从旧身份代理切换改为 TC-BV2-002 的真实全局代理切换，但同样保留 draft/owner/文件字节和阻断策略。 | PASS / PASS |
+| TC-BROWSER-009 | B+N / 145 | R1(6)、R2(7)、R3(12)、R4(34) | 混 / 01E/04D | R1 默认 internal 改 ask（DEC-09）；R2/3 系统交付一次、一次性覆写、取消、键盘和 R4 原组去重/owner 仍需验证。 | PASS |
+| TC-BROWSER-010 | N / 173 | R1(11)、R2(8)、R3(7)、R4(29)、R-SITE-CONTEXT(5)、R-STORE-CONTINUITY(4) | 转 / 05A/05E | 历史、书签、取消、清除、cookie session 与持久区分；旧 WebView2/GTK 目录专属证明换 CEF 真实实例和隔离记录。 | UNRUN |
+| TC-BROWSER-011 | B+N / 122 | R1(9)、R2(5)、R3(4)、R4(21)、R5(10)、R-CANCEL-SETTLED(6) | 混 / 01A/01C/01F/04C | R4/R-CANCEL-SETTLED 本地脏稿保护；R1/R2/R3/R5 键盘、焦点、主题、无重复导航等转插件 UI 并实际输入。 | PASS / PASS |
+| TC-BROWSER-012 | N / 34 | R1(12) | 保 / 01E/04D | 加载/阅读签名邮件不得自动导航，插件可用或不可用均保持零打开。 | UNRUN |
+| TC-BROWSER-013 | N / 169 | V-06-qualified-transport(2)、V-05-active-name(2)、R1(12)、R2(24)、R3(33)、R-original-auth-setup(6) | 转 / 05B/05D | native capture 与 managed GET 区分、原始 response、取消、一次请求、range/validator、认证与旧文件不覆盖。 | UNRUN |
+| TC-BROWSER-014 | B / 78 | R1(18)、R2(20) | 转 / 04A/04C | 未提交地址、move/close 取消与确认，保留源页、Z-order 与原稿。 | PASS |
+| TC-BROWSER-015 | B / 67 | R1(17)、R2(17) | 混 / 02C/04A | 旧平台无 leave 能力的具体 WebView 口径退役；未知能力显示保守警告、取消不关闭及无重复移动保留。 | PASS |
+| TC-BROWSER-016 | N / 44 | R1(26) | 转 / 02C/04A/04C | 真实表单输入及 beforeunload；同 owner、输入、焦点、请求计数、取消、确认一次，不依赖原 WebKit 对话框。 | UNRUN |
+| TC-BROWSER-017 | N / 52 | R1(17) | 混 / 01C/04A | 本地文件 bytes/稿件保留；关闭 detached 的清理和不隐式移回在线组改插件。 | UNRUN |
+| TC-BROWSER-018 | N / 41 | V-02(19)、R-REVEAL-ORIGINAL(6) | 转 / 04A/04B/04C | 真实用户新窗口链接只开一页、表单和自动 popup 拒绝；原视图恢复与真实输入。 | UNRUN |
+| TC-BROWSER-019 | B / 69 | V-01-and-V-03(9)、V-04-source(8)、V-05-port-edit(4)、V-HOST(4)、V-SAVED-PORT(2) | 混 / 01B/01F/03D/05C | 默认 direct、可区分入口、来源页及方法提示；全局端口/主机输入及保存不变，代理分组按原型。 | PASS / PASS |
+| TC-BROWSER-020 | N / 51 | V-05-direct(9)、V-05-restart(6)、V-WRITE(4) | 混 / 01B/05B | 保持 direct 默认且 global proxy 改动不重载；CEF restart 及真实 origin 请求路径复验。 | UNRUN |
+| TC-BROWSER-021 | N / 71 | V-02(45) | 混 / 02B/04A/04B | WebView2 专属回调退役，真实原请求、用户授权、自动窗口默认拒绝以 CEF 回调验证。 | UNRUN |
+| TC-BROWSER-022 | B+N / 23 | V-04(12) | 转 / 04B | 一次允许不建立持久权限；真实来源、再次请求需确认。 | PASS |
+| TC-BROWSER-023 | B+N / 10 | V-01-default-identity(3)、V-01-directory-contract(1) | 混 / 00A/05A/07A | 旧数据不变；独立默认身份、去重、revision 与安全摘要走插件目录。 | PASS |
+| TC-BROWSER-024 | B+N / 10 | V-01-activate-window(3)、V-01-cross-window-events(1) | 转 / 03C/05A | 失败保持原窗口可用；租约/窗口限定、迟到/重复事件无副作用。 | PASS |
+| TC-BROWSER-025 | B+N / 10 | V-01-decision-contract(1)、V-01-capability-contract(2) | 转 / 03B/04B | 真实 pending、过期/身份变化/重复决策拒绝，不跨 subject；能力状态诚实。 | PASS |
+| TC-BROWSER-032 | N / 11 | V-11(4) | 保 / 01C | 真实 picker 取消无 grant，重读授权目录；声明资产范围重做。 | UNRUN |
+| TC-BROWSER-033 | N / 15 | V-12(5) | 保 / 01E/06A | 既有认证远控入口不能继承网页读取、屏幕访问或插件能力。若插件不可用给明确状态；仍须用户授权。 | UNRUN |
+| TC-BROWSER-036 | N / 50 | V-06-native-transport(6)、R1(2)、R2(3)、R3(4)、R4(6)、R-original-auth-setup(6) | 转 / 05D | 原始 response/GET/POST/一次 token/认证，四件 artifacts/hash 与独立请求计数；不 replay。 | UNRUN |
+| TC-BROWSER-037 | B+N / 22 | R1(3)、R2(5) | 转 / 05D | 风险名称原始来源以及新 offer 新同意，取消无 publish。 | PASS |
+| TC-BROWSER-038 | B / 19 | R1(6) | 转 / 05D | 冲突保留双方、编号同级，不覆盖。 | PASS |
+| TC-BROWSER-039 | B / 44 | R1(12) | 转 / 05B/05D | 暂停任务不因改出口静默 resume；拒绝/审批绑定任务。 | PASS |
+| TC-BROWSER-040 | B+N / 22 | R1(8) | 转 / 05A | 两个普通身份分别保持选中标签和独立数据。 | PASS |
+| TC-BROWSER-041 | N / 29 | R1(11) | 转 / 05A | 真实站点登录隔离，不能用 mock 代替。 | UNRUN |
+| TC-BROWSER-042 | B+N / 52 | R1(14)、R-DISCLOSURE-KEYS(9) | 转 / 04D/05A | 规则 canonical/唯一、精确 host/port，真实 Markdown 入口；展开折叠无写、Enter/Space。 | PASS |
+| TC-BROWSER-043 | B+N / 21 | R1(9) | 转 / 04A/05A | 只重新打开验证 URL，不传历史、grant、表单、登录。 | PASS |
+| TC-BROWSER-044 | B+N / 34 | R1(11)、R2(3) | 转 / 05A/05E | 退役影响审查/取消可逆、确认只影响目标、无新增授权。 | PASS |
+| TC-BROWSER-045 | B+N / 28 | R1(10) | 转 / 05A/05E | 选定可复制偏好独立，非继承权限/文件。 | PASS |
+| TC-BROWSER-046 | N / 87 | R1(21)、R-PORT(4)、R-HOST(3)、R-OWNER(11) | 混 / 01B/05B/05C | 全局事务及输入/保存/取消；scope 全量匿名影响、owner 改变失效，取消无请求；后台 CEF 实例真实覆盖。 | UNRUN |
+| TC-BROWSER-047 | N / 25 | R1(11) | 转 / 05A | 首次普通启动选择一次，恢复不跨身份。 | UNRUN |
+| TC-BROWSER-048 | B+N / 12 | R1(6) | 混 / 01D/05E | 备份边界保留历史 opt-in，配置取消撤销同意；旧档和插件私有档分离。 | PASS |
+| TC-BROWSER-049 | N / 32 | R1(14) | 转 / 05A/05E/07A | 恢复 portable 身份不继承旧网站 session/grant；匹配实际新签名目录。 | UNRUN |
+| TC-BROWSER-050 | N / 13 | R1(6) | 转 / 05A | 真实 private 独立窗、明确指示且普通主窗不变。 | UNRUN |
+| TC-BROWSER-051 | B / 10 | R1(5) | 转 / 05A | preview 不宣称真实 private storage，不静默用普通身份代替。 | PASS |
+| TC-BROWSER-052 | N / 24 | R1(8) | 转 / 05D | 发布失败保留原文件，fresh owner 审批，验证内容改名保存。 | UNRUN |
+| TC-BROWSER-053 | B+N / 13 | R1(6) | 转 / 03B/04D | 打开和关闭权限列表不增 grant、不暴露数据。 | PASS |
+| TC-BROWSER-054 | B / 17 | R1(5) | 转 / 03B/04D | 撤销具体签名模块权限，重读不恢复。 | PASS |
+| TC-BROWSER-055 | B+N / 20 | R1(11) | 转 / 04B | 只显示 committed origin，不暴露 path/query 或地址草稿；关闭不换 tab。 | PASS |
+| TC-BROWSER-056 | B+N / 32 | V-09(15) | 转 / 04B | origin negative permission 持久与 reset，下一请求独立。 | PASS |
+| TC-BROWSER-057 | N / 19 | V-09(6) | 混 / 04B | WebView2 实际通知回调换真实 CEF 请求，来源明确、拒绝到原操作。 | UNRUN |
+| TC-BROWSER-058 | B+N / 44 | V-10(18) | 转 / 05E | 身份/类别/时间的 review、取消不清、不同意不得扩大范围。 | PASS |
+| TC-BROWSER-059 | B / 17 | V-10(7) | 转 / 05E | preview 不冒充 native 清数据，retry 仅失败项扩大范围需同意。 | PASS |
+| TC-BROWSER-060 | B / 10 | V-11(6) | 保 / 01C | preview 不模拟 native 文件授权或目录列表。 | PASS |
+| TC-BROWSER-061 | B+N / 22 | V-03(8) | 混 / 01B/05C | Vault 凭据脱敏、保存/取消不返回值；应用代理与插件校验分责。 | PASS / PASS |
+| TC-BROWSER-062 | N / 30 | V-09(15) | 混 / 04B | WebView2 协议处理换 CEF 框架真实回调；参数隐去、源站+scheme 拒绝、独立撤销。 | UNRUN |
+| TC-BROWSER-063 | B+N / 33 | V-13(6)、V-14(8) | 混 / 01F/03D/05A/05C/05D | 旧七组选项明确由 Settings 原型的新分组替换；有效/未知安全数据、身份选择与下载显示 owner 仍保留。 | PASS |
+| TC-BROWSER-064 | B+N / 23 | V-02(5)、V-14(7) | 混 / 01E/04B/04D | 错误显示真实失败 origin；无自动 retry/system，显式 handoff 解释、Cancel 聚焦、取消无导航。 | PASS |
+| TC-BROWSER-065 | B / 29 | V-13(6)、R-UNVERIFIED-LAUNCH(13) | 退原子项 / 02B/01G/06A | 仅退役旧 Warning/exception UI 专属路径，preview 不能审批真实 sandbox；错误/缺显示不可伪造成功或提供不安全重试。 | PASS |
+| TC-BROWSER-066 | N / 16 | V-13(8) | 退原子项 / 02B/01G | 旧 GTK limited review 专属实现退役；使用真实 sandbox qualification，保证拒绝不给请求，不提供降级豁免。 | UNRUN |
+| TC-BROWSER-067 | N / 15 | V-13(6) | 退原子项 / 02B/03D/04C | WKWebView/AppKit 特定引擎读数切换为真 CEF；安装场景菜单、可验证 vs unknown 仍保留。 | UNRUN |
+| TC-BROWSER-068 | B / 29 | V-14(12) | 转 / 03D/04C/05A | 窄工具栏图标完整 accessible name、键盘切换或取消、恢复焦点。 | PASS |
+| TC-BROWSER-069 | B+N / 17 | V-04(6) | 混 / 01C/04B/05B | 用户明确导航与保留地址拒绝区分；不得把本地 HTML 开网变成授予本地 origin。 | PASS |
+| TC-BROWSER-070 | B+N / 24 | V-11(8) | 混 / 01C | 旧允许远程网络 origin 的机制退役；资源声明只授必要资源，默认拒绝、无隐式本地/远程授权、阻断与无请求保留。 | PASS |
+| TC-BROWSER-071 | N / 27 | V-11(7) | 混 / 01C | 远程 origin grant 审批入口撤去；拒绝非法 origin、稿件 owner 与原 grant/bytes 原样、零请求仍测试。 | UNRUN |
+| TC-BROWSER-072 | B+N / 25 | V-13(4)、V-14(4)、V-CURRENT-INSPECTOR(4) | 混 / 02B/03D/04B/04C | 旧物理适配器字段改 CEF 真实报告，未知不伪造；当前 owner toolbar 检查和显式关闭继续。 | PASS |
+| TC-BROWSER-073 | N / 51 | V-04(18)、V-VAULT(4) | 转 / 01H/05B/05C | Windows CEF HTTP 认证账户接受/无旁路；真实 listener 证据，Vault 必须由测试初始化。GTK 待单平台。 | UNRUN |
+| TC-BROWSER-074 | N / 52 | V-04(19)、V-VAULT(4) | 转 / 01H/05B/05C | Windows CEF 认证拒绝不旁路，真实记录器；Vault 无秘密披露。GTK 待独立验证。 | UNRUN |
+| TC-BROWSER-075 | N / 52 | V-04(19)、V-VAULT(4) | 转 / 01H/05B/05C | macOS 真实 CEF 替换 AppKit 认证证据；保持 Vault、账户、独立出口，无 Windows 代证。 | UNRUN |
+| TC-BROWSER-076 | N / 52 | V-04(19)、V-VAULT(4) | 转 / 01H/05B/05C | macOS 真实 CEF 拒绝无旁路，独立 Vault；本轮 UNRUN。 | UNRUN |
+| TC-BROWSER-077 | N / 10 | V-13(5) | 退原子项 / 02B/02E | Linux 旧 engine/SDK qualification 退役，真实 CEF sandbox 失败留 owner、零请求、无外部恢复/危险 retry。 | UNRUN |
+| TC-BROWSER-078 | B / 30 | R-RETRY(6)、R-CANCEL(6) | 转 / 05D | 错误 chooser 保留 offer；重试仅一次原任务，取消不创建额外传输。 | PASS |
+
+## 缺口与相邻验证
+
+- 新增 `TC-BV2-002`（B+N，75 steps）已注册原 QA policy 和 dependency graph。原 008 R7 是 Browser identity proxy，而 V-01/V-14 还需验证全局代理：实际切换、隔离 proxy endpoint、稳定 local 文档 ID、未保存 marker、文件原 hash、不解除本地 blocked policy、直接身份保持 direct；候选 Windows B 通过。Native 需要真实 Release，真正出口证据由独立代理用例提供。原 TC-BROWSER-008 保留。
+- TC-FILE-OPEN-005、006、TC-EXPLORER-013 与移动端 004/020/022 已基线 PASS；TC-FILE-OPEN-008 缺独立 POSIX SSH fixture，实际 SKIP，不能后移或取消相邻回归。
+- TC-WS-070、TC-MODULES-045/042、Agent 既有入口与真实旧版升级 TC-BV2-001 待匹配 build 和范围验证；后续必须补齐授权、退出、错误/取消以及真实 native 持久/网络/签名/OS 证据，不得将 renderer fixtures 当作原生。
+- 所有 70 条原用例仍保留原注册和规则。新插件 UI 的 feature/control ownership 与 security_matrix、UI contract registry 的变更在相应卡逐条迁移，不在基线先移除。00B 的逐步骤精确新旧映射和产品批准的退役审查仍未结束，不能标 DONE。

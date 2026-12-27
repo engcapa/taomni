@@ -1,0 +1,80 @@
+# TASK-00A — 旧 Browser IPC 与兼容入口盘点
+
+基线：`be592bd48b9ac424d44b39ad0b4d41ca26e7854e`，Windows `feat/browser-v2`。本清单基于当前源码、命令注册和真实 TS 调用路径的静态盘点；不是迁移完成或安全验收。对应设计 §3.4、DEC-04/08/09、任务 01A～01H、03～05、07A。
+
+## 1. 48 个旧 IPC
+
+`src-tauri/src/browser/commands.rs::handles` 中 48 个精确命令 ID，每项原所有者是 Core 内置 Browser；子文件相对于 `src-tauri/src/browser/commands/`，`commands.rs` 为其父文件。调用者列是生产 TS 的直接 IPC 调用位置（`ipc/` = `src/lib/ipc/`，`components/browser/` = `src/components/browser/`），不含 mock 和测试。行号为审查锚点，迁移时重新定位。
+
+最后列是**迁移验收目标**，不是现有命令的别名。01G 必须移除旧命令注册并验证旧调用不可达、无副作用；新功能必须经相应 Core 或签名插件接口实现。不得保留旧名字作隐式转发，也不得以移除旧 IPC 代替安全与相邻流程的重新验证。
+
+| 旧 IPC | Rust owner | TS 直接调用者 | 当前授权边界 | 持久/运行状态 | 替代任务与拒绝结果 |
+|---|---|---|---|---|---|
+| `browser_app_proxy_preflight` | `commands.rs:578` | `ipc/browser.ts:720` | 可信应用壳 | DB、代理编辑预检、旧 Browser 服务 | 01B；Core 代理不再依赖浏览器预检，拒绝不变更 |
+| `browser_apply` | `commands.rs:281` | `ipc/browser.ts:583` | 受信挂载 + lease/epoch、代理事务锁 | DB/Vault、会话操作与代理配置 | 01C/04A/05B；过期或不符 owner 拒绝 |
+| `browser_data_clear` | `commands.rs:545` | `ipc/browser.ts:646` | 可信应用壳 | DB、Vault、身份目录、清理决策 | 05E；不能删除非获授权数据 |
+| `browser_decision_resolve` | `identity_ipc.rs:70` | `ipc/browserIdentity.ts:169` | 可信应用壳 + 决策请求 | 服务的 pending 决策 | 04B/05A；拒绝不匹配或已消费的决策 |
+| `browser_download_pick_path` | `save_picker.rs:16` | `components/browser/BrowserDialogs.tsx:267`、`components/browser/BrowserOfferPicker.tsx:95` | 受信挂载 + lease/epoch、picker 重检 | 下载 UI 决策、目标路径 | 05D；取消、过期不发布 |
+| `browser_exit_cancel` | `commands.rs:246` | `ipc/browser.ts:699` | 可信应用壳 + operation | 退出事务 | 01A；取消无退出副作用 |
+| `browser_exit_commit` | `commands.rs:226` | `ipc/browser.ts:695` | 可信应用壳、仅 main + operation | 退出事务及决策 | 01A；变更后拒绝旧批准 |
+| `browser_exit_finalize_ack` | `commands.rs:261` | `ipc/browser.ts:704` | 可信应用壳 + operation/receipt | 窗口关闭确认 | 01A；不接受异 owner 或重复确认 |
+| `browser_exit_prepare` | `commands.rs:193` | `ipc/browser.ts:687` | 可信应用壳、仅 main | 退出事务、脏稿与临时关闭审查 | 01A；取消不退出、不写稿 |
+| `browser_identity_activate` | `identity_ipc.rs:43` | `ipc/browserIdentity.ts:157` | 受信挂载窗口 | DB、Vault、活动身份及租约 | 05A；不继承旧控制窗口，拒绝错误身份 |
+| `browser_identity_apply` | `identity_ipc.rs:18` | `ipc/browserIdentity.ts:144` | 可信应用壳 + 授权操作 | 目录、身份配置／修订 | 05A 身份编辑；拒绝过期或异身份操作 |
+| `browser_identity_cleanup` | `identity_ipc.rs:102` | `ipc/browserIdentity.ts:192` | 可信应用壳 | 身份清理状态及树 | 05A/05E；清理失败可见，不扩大权限 |
+| `browser_identity_download_display` | `identity_ipc.rs:216` | `ipc/browserIdentity.ts:195` | 受信挂载 + lease/epoch | DB、身份下载显示偏好 | 05D；只读写本身份，过期拒绝 |
+| `browser_identity_draft` | `identity_ipc.rs:117` | `ipc/browserIdentity.ts:193` | 受信挂载 + lease/epoch/tab | 活动 session 的脏稿状态 | 01C 本地稿；04A 插件标签；拒绝非 owner 快照 |
+| `browser_identity_impact` | `identity_ipc.rs:88` | `ipc/browserIdentity.ts:191` | 可信应用壳 | 身份目录及依赖影响 | 05A；无跨身份影响数据 |
+| `browser_identity_list` | `identity_ipc.rs:4` | `ipc/browserIdentity.ts:135` | 可信应用壳 | 身份目录（普通/临时资源范围） | 05A 独立身份；拒绝其他 owner 的目录 |
+| `browser_identity_reopen` | `identity_ipc.rs:148` | `ipc/browserIdentity.ts:188` | 受信挂载 + lease/epoch | DB、Vault、活动标签及身份 | 05A/04A；不自动重开旧网站 |
+| `browser_identity_startup` | `identity_ipc.rs:246` | `ipc/browserIdentity.ts:197` | 真实主窗 + lease/epoch | DB、Vault、启动选择 | 05A/07A；旧档不自动重放 |
+| `browser_link_target_read` | `commands.rs:530` | `ipc/browser.ts:655` | 受信链接调用者 | DB 窄接口：link_target、revision | 01E；默认 ask，失败不隐式系统分派 |
+| `browser_local_grant` | `commands.rs:382` | `ipc/browser.ts:607` | 受信链接调用者；Mail 附件特定门禁 | 本地文件 grant | 01C；保留附件及路径范围，越界拒绝 |
+| `browser_module_grants` | `module_approval.rs:151` | `ipc/browserIdentity.ts:207` | 真实主窗、重检 | 模块授予记录 | 03B/04D；签名、调用方、能力不符拒绝 |
+| `browser_open` | `commands.rs:119` | `ipc/browser.ts:568` | 受信挂载窗口 | DB/Vault、旧 Browser 窗口与会话 | 01C/03C；不自动安装/恢复旧页面 |
+| `browser_open_failed_system` | `recovery_ipc.rs:63` | `ipc/browserSecurity.ts:13` | 受信挂载 + 失败 subject | 失败导航及显式系统分派 | 01E/04D；无自动 fallback 或重复分派 |
+| `browser_popup_permissions` | `commands.rs:426` | `ipc/browser.ts:617` | 可信应用壳 | 当前服务弹窗授权 | 04B；拒绝越权、保留默认拒绝 |
+| `browser_preferences_read` | `commands.rs:449` | `ipc/browser.ts:623` | 可信应用壳 | DB、代理公开偏好（密钥脱敏） | 01D/01E、05C；不返回密钥 |
+| `browser_preferences_write` | `commands.rs:466` | `ipc/browser.ts:631` | 可信应用壳 + revision、操作复核 | DB/Vault、代理秘密、偏好事务 | 01D/01E、05C；冲突/拒绝不写 |
+| `browser_preview_network_origin` | `project_ipc.rs:71` | `ipc/browserProjects.ts:9` | 可信应用壳 + owner 重检 | 预览 origin grant | 01C/DEC-04 退役远程授权；保持零未授权请求 |
+| `browser_privacy_apply` | `privacy_ipc.rs:33` | `ipc/browserPrivacy.ts:46` | 可信应用壳 + review | 身份数据及清理回执 | 05E；跨范围取消或拒绝 |
+| `browser_privacy_review` | `privacy_ipc.rs:19` | `ipc/browserPrivacy.ts:44` | 可信应用壳 | 清理选择及 review | 05E；过期审查不得清理 |
+| `browser_privacy_targets` | `privacy_ipc.rs:6` | `ipc/browserPrivacy.ts:42` | 可信应用壳 | 身份范围可清理目标 | 05E；不泄漏其他身份 |
+| `browser_private_cleanup_status` | `identity_ipc.rs:307` | `ipc/browserIdentity.ts:203` | 受信挂载、仅 main | 临时清理状态 | 05A/05E；不得隐藏清理失败 |
+| `browser_private_open` | `identity_ipc.rs:273` | `ipc/browserIdentity.ts:200` | 受信挂载 | 临时身份及窗口预留 | 05A；不可用时不打开普通身份 |
+| `browser_private_review` | `identity_ipc.rs:291` | `ipc/browserIdentity.ts:201` | 受信挂载 + review token | 临时会话关闭状态 | 05A/01A；无痕未完成关闭不得当作完成 |
+| `browser_project_list` | `project_ipc.rs:9` | `ipc/browserProjects.ts:4` | 可信应用壳 | 本地项目授权目录 | 01C；仅显示当前授权 |
+| `browser_project_pick` | `project_ipc.rs:36` | `ipc/browserProjects.ts:6` | 可信应用壳 + picker + owner 重检 | 项目 grant（声明资源） | 01C；取消/过期不增加授权 |
+| `browser_project_revoke` | `project_ipc.rs:22` | `ipc/browserProjects.ts:5` | 可信应用壳 | 本地项目授权 | 01C；撤回后不能读原资源 |
+| `browser_release` | `commands.rs:366` | `ipc/browser.ts:598` | 受信挂载 + lease/epoch | 服务窗口租约 | 01C/03C；不释放其他 owner |
+| `browser_request_open` | `commands.rs:71` | `ipc/browser.ts:559` | 本地受信链接调用者、插件签名/范围 | DB/Vault、路由、请求队列 | 01C/01E/04D；未授权不打开、不回退 |
+| `browser_review_linux_sandbox` | `sandbox_ipc.rs:139` | `ipc/browserSecurity.ts:15` | 真实主窗、generation 重检 | 旧引擎沙箱 review | 02B/01G 退役旧引擎特例；不得放宽沙箱 |
+| `browser_route_answer` | `identity_ipc.rs:191` | `ipc/browserIdentity.ts:184` | 真实主窗 + 路由令牌 | DB/Vault、路由结果 | 01E/04D；过期、取消、不可用不分派 |
+| `browser_route_choices` | `identity_ipc.rs:177` | `ipc/browserIdentity.ts:183` | 真实主窗 | 身份路由选择 | 01E/04D、05A；默认询问 |
+| `browser_settings_scope` | `security_ipc.rs:25` | `ipc/browserSecurity.ts:10` | 真实主窗 + identity/generation/expected | 当前身份与下载显示及安全摘要 | 03D/05C/05D；失效身份不写 |
+| `browser_site_info` | `commands.rs:149` | `ipc/browserSite.ts:10` | 可信应用壳 + lease/epoch/navigation | 站点和当前安全状态 | 04B；错误导航不返回状态 |
+| `browser_site_rule_revoke` | `commands.rs:168` | `ipc/browserSite.ts:12` | 可信应用壳 + lease/epoch/nav/revision | 站点规则 | 04B；过期规则无修改 |
+| `browser_snapshot` | `commands.rs:349` | `ipc/browser.ts:594` | 受信挂载 + lease/epoch | 活动窗口 session 快照 | 01C/04A；不泄漏别的 session |
+| `browser_transfer_ack` | `transfer_ipc.rs:32` | `ipc/browser.ts:752` | 可信应用壳 + lease/epoch/transfer | 转移草稿和回执 | 01C/04A；禁止重复或丢稿 |
+| `browser_transfer_close_receipt` | `transfer_ipc.rs:6` | `ipc/browser.ts:762` | 可信应用壳 + lease/epoch/transfer | 关闭、转移回执 | 01A/01C、04A；不消费错误 owner |
+| `browser_transfer_take` | `transfer_ipc.rs:68` | `ipc/browser.ts:756` | 可信应用壳 + lease/epoch/transfer | 待交付的草稿 | 01C/04A；不跨 owner 泄漏 |
+
+### 2. Browser 会话和链接偏好
+
+- 数据模型：`src-tauri/src/session/models.rs`、`session/db.rs`；前端会话编辑器（`src/components/session/editor/serialization.ts`、`sessionPolicy.tsx`、`SessionConnectionFields.tsx`、`SessionEditorSections.tsx`、`reset.ts`、`useSessionEditorState.ts`），快速连接 `src/lib/quickConnect.ts`，能力模型 `src/lib/sessionCapabilities.ts`。继续允许建立/编辑 Browser 书签，端口 0、原始数据字段及 URL 拼接不变。
+- 打开链：`src/layouts/main/connectionQueue.ts`、`commandActions.ts`、`useShellSessionTabs.ts::openBrowserSession`、`sessionPolicy.tsx::browserUrlFromSession`、`useMainConnectionActions.ts`、`useMainWorkspaceOpening.ts`、`controlTools.ts`；`src/components/workspace/WorkspaceAdditionalSessionPane.tsx`。01E 统一 Core 链接服务，04D 插件可用才分派。
+- 导入导出：`src/lib/sessionImportExport/{model,shared}.ts`、后端 `src-tauri/src/session/db.rs` 与备份；保持内容往返，不将网页会话重放。Welcome 还原 `src-tauri/src/session/resume/{validation,legacy}.rs`、`resume.rs` 继续排除 Browser。Agent 入口 `src-tauri/src/agent/cc_bridge/mcp_http/{tools,scope}.rs`、`mcp_control/routes.rs`、`agent/safety.rs`、`cc_bridge/session_card.rs` 与前端 `src/components/agent/bridge/tools.tsx` 保留写授权；打开链接不附带网页访问能力。
+- `link_target` 读写：`browser/model/state.rs`、`browser/store.rs` 的 browser_preferences 表与 revision、`browser/preferences.rs` 校验和窄读、`browser/commands.rs` IPC；`browser/portable_backup.rs`、`browser/portable_restore.rs`、`proxy/editor/runtime.rs` 的脱敏视图。前端 `src/components/settings/BrowserSettingsPanel.tsx`、`settings/browser/{LinkSearchSections, browserPreferencesStore, defaults}`、`src/lib/browser/openWebLink.ts`、`src/lib/ipc/browser.ts`；测试 stub `src/stubs/commands/browserStubCommands.ts`。01D/01E 保持 system；internal/未设置改 ask；未知或读取失败仅当次 ask、不覆盖原档。插件不可用不默默回退；旧显式 internal 兼容为 plugin 意图，须确认。不自动授予身份/代理。
+- 当前身份路由：`browser/identity/{routes,directory,types}.rs`，规则含模块、精确主机、子域名；调用方/身份和 generation 在 `browser/commands/{identity_ipc,module_approval}.rs`、`browser/service/scopes/{module_access,startup}.rs`。05A/04D 在新接口中按相应范围重新验证；旧规则不直接产生可访问 CEF 权限。
+
+## 3. 出口和存储边界
+
+- 旧 `browser/platform/proxy/{mod,forward,upstream,limits,tests}.rs`；直接 Browser 调用路径 `browser/platform/{native_proxy,linux/mod,macos/mod}.rs`，Windows 平台另有导航、协议、资源 guard。01H 抽取可审计的转发库；01B 保留 Core config、Vault 与事务，05B 仅读受限快照。旧转发器不能成为允许绕过代理、直接出网或访问 Core 的通用渠道。
+- Workspace/Cargo 成员和根依赖：`src-tauri/Cargo.toml` 中 `taomni-browser-routing`、`taomni-browser-http1`（两者在 `src-tauri/crates/`）。routing 被旧策略、身份目录/规则、站点、popup、导航、Linux admission/macOS/Windows 等调用；http1 在 `browser/platform/proxy/forward.rs`、Linux fetch guard 等路径；`backup/restore/archive.rs` 亦有 browser crate 关联。01H/01G 需逐个消除旧 Core 引用，不能整库删除后再修编译。
+- 旧磁盘数据和迁移责任：`browser/{paths,store,preferences,portable_backup,portable_restore,history,crypto}.rs`、`browser/checkpoint/`、`browser/download/`、`browser/identity/` 与 `backup/restore/archive.rs`。01D 仅本地预览策略、链接与可移植记录的明确迁移，旧私有目录不自动读取、删除或认领；05A/05E/07A 独立签名插件的存储/备份与回退证据另行完成。退出和锁定事务仍由 Core 负责。
+
+## 4. 候选签名 slug 与缺证据项
+
+在当前工作树的 `src-tauri/plugins/`、`src-tauri/src/plugin/`、根 Cargo 清单和 `scripts/refactor-contracts.mjs` 检索 `tao-browser`/ `taomni-plugin-tao-browser`，未发现候选已注册插件或同名插件目录；该结论仅及当前受控源码，不证明历史发行包或用户目录安全。不得扫描真实用户档案。02A/03A/07A 以隔离样本验证候选签名清单、历史签名目录、同名非可信残留、插件不可用、旧档不动和零自动网站请求。
+
+待完成：TC-BV2-001 的真实旧版与候选升级隔离 profile，有普通/临时记录和稿件、比对文件及请求计数；旧签名包和同名残留验收；精确 SHA 的 hosted 验收（Windows 开发实测不能代替）。这些条件未满足，00A 不可 DONE。详见 [开发 checkpoint](development-checkpoints.md)。
