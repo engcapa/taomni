@@ -21,6 +21,9 @@ description: Launches the matching QA binary with DISPLAY and WAYLAND_DISPLAY re
   real-route and auth regressions in qa-orchestration.yml. R31 clone uses the same controls for start, cancellation and receipt reconciliation;
   the separate hosted managed clone regression proves actual Git publication, no replay after lost response, socket closure, process-tree exit and
   staging cleanup on both explicit cancellation and capability revocation. This observe-only case does not substitute for that native execution.
+  R35 additionally requires the separate hosted real-socket capability revision regression (qa-orchestration), proving that only the
+  affected paired device receives its current reply-authority fence and the shared event cursor is unchanged. This case retains its
+  original explicit observe-only and cached-shell assertions.
 steps:
 - open: ${cfg.app.base_url}
 - vault_first_run: qa-mobile-headless-password

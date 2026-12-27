@@ -1,5 +1,5 @@
 import { WorkspaceActions } from "./WorkspaceActions";
-import { hasUnboundLegacyDrafts, isDraftPairingRevoked, loadDrafts, revokeDraftPairing, saveDrafts, watchDraftPairingRevoked, type ReplyDraft } from "./orchDrafts";
+import { hasUnboundLegacyDrafts, isDraftPairingRevoked, loadDrafts, recordDraftReplyAuthority, revokeDraftPairing, saveDrafts, watchDraftPairingRevoked, type ReplyDraft } from "./orchDrafts";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, errorText, request, type Instance } from "./api";
 
@@ -30,19 +30,30 @@ export interface MobileOrchSnapshot {
     questions: { id: string; dispatchId: string; revision: string; body: string; status: string }[];
   };
   deviceCapabilities?: MobileOrchCapabilities;
+  deviceAuthorityRevision?: string;
+  replyAuthorityEpoch?: string;
   authorizedWorkspaceRoots?: string[];
   allowedCloneOrigins?: string[];
 }
 
-type Props = { instance: Instance; online: boolean };
+type Props = { instance: Instance; online: boolean; authorityChange?: number };
 type Question = MobileOrchSnapshot["snapshot"]["questions"][number];
 
 export function OrchestrationPanel(props: Props) {
   return <DevicePanel key={JSON.stringify([props.instance.id, props.instance.deviceId, props.instance.endpoint])} {...props} />;
 }
 
-function DevicePanel({ instance, online }: Props) {
-  const [data, setData] = useState<MobileOrchSnapshot | null>(null);
+function DevicePanel({ instance, online, authorityChange = 0 }: Props) {
+  const [snapshotData, setData] = useState<MobileOrchSnapshot | null>(null);
+  const [snapshotAuthority, setSnapshotAuthority] = useState(authorityChange);
+  // Render gating is synchronous with the notice; a passive effect cannot
+  // leave old approval/reply/operate controls enabled for one extra paint.
+  const authorityCurrent = snapshotAuthority === authorityChange;
+  const data = authorityCurrent ? snapshotData : null;
+  const authorityRef = useRef(authorityChange);
+  authorityRef.current = authorityChange;
+  const mounted = useRef(true);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const [error, setError] = useState("");
   const [drafts, setDrafts] = useState<Record<string, ReplyDraft>>({});
   const [memoryOnly, setMemoryOnly] = useState(false);
@@ -54,6 +65,7 @@ function DevicePanel({ instance, online }: Props) {
   const draftVersion = useRef(0);
   const replyBlocked = useRef(false);
   const latestSnapshot = useRef(false);
+  const latestSnapshotAuthority = useRef(authorityChange);
   const latest = useRef(drafts);
   const [selectedRoot, setSelectedRoot] = useState("");
   const [statusMsg, setStatusMsg] = useState("");
@@ -67,7 +79,7 @@ function DevicePanel({ instance, online }: Props) {
     });
   }, [instance]);
   const updateLocalDraft = (id: string, value: ReplyDraft | null) => {
-    if (replyBlocked.current) return;
+    if (!authorityCurrent || replyBlocked.current) return;
     const next = { ...latest.current };
     if (value?.text) next[id] = value;
     else delete next[id];
@@ -90,6 +102,7 @@ function DevicePanel({ instance, online }: Props) {
       // A denied snapshot or reply, and any revoked pairing, must not leave
       // drafts available on the next cold offline start. Other capabilities
       // may be independently revoked; hide their stale view until resynced.
+      ++seq.current;
       replyBlocked.current = true;
       if (err.code !== "capability_denied") {
         revokeDraftPairing(instance);
@@ -104,28 +117,35 @@ function DevicePanel({ instance, online }: Props) {
       }
       latestSnapshot.current = false;
       setData(null);
+      setSnapshotAuthority(authorityChange);
       setLocalDraftsOnly(false);
       setSelectedRoot("");
       setStatusMsg("");
       setSynced(false);
     }
     setError(errorText(err));
-  }, [instance, storeDrafts]);
+  }, [instance, storeDrafts, authorityChange]);
 
   const load = useCallback(() => {
     if (isDraftPairingRevoked(instance)) {
       handleError(new ApiError("unauthorized"));
       return;
     }
-    if (!online && latestSnapshot.current) {
+    if (!online && latestSnapshot.current && latestSnapshotAuthority.current === authorityChange) {
       setSynced(false);
       return;
     }
     const ticket = ++seq.current;
+    const current = () => mounted.current && ticket === seq.current && authorityRef.current === authorityChange;
+    if (latestSnapshotAuthority.current !== authorityChange) {
+      latestSnapshot.current = false;
+      setStatusMsg("");
+      setError("");
+    }
     const version = draftVersion.current;
     setSynced(false);
     const draftRead = loadDrafts(instance).catch(() => {
-      if (ticket === seq.current) setMemoryOnly(true);
+      if (current()) setMemoryOnly(true);
       return {};
     });
     const applyDrafts = (saved: Record<string, ReplyDraft>) => {
@@ -137,24 +157,44 @@ function DevicePanel({ instance, online }: Props) {
     };
     const showLocalOnly = async () => {
       const saved = await draftRead;
-      if (ticket !== seq.current || replyBlocked.current) return;
+      if (!current() || replyBlocked.current) return;
       applyDrafts(saved);
+      setData(null);
+      setSnapshotAuthority(authorityChange);
       setLocalDraftsOnly(true);
     };
     if (!online && !navigator.onLine) {
       void showLocalOnly();
       return;
     }
-    void Promise.all([request<MobileOrchSnapshot>(instance, "/orchestration/snapshot"), draftRead]).then(([res, saved]) => {
-      if (ticket !== seq.current) return;
+    void Promise.all([request<MobileOrchSnapshot>(instance, "/orchestration/snapshot"), draftRead]).then(async ([res, saved]) => {
+      if (!current()) return;
       if (isDraftPairingRevoked(instance)) {
         handleError(new ApiError("unauthorized"));
         return;
       }
       replyBlocked.current = res.deviceCapabilities?.reply !== true;
-      if (replyBlocked.current) storeDrafts({});
+      // If the HTTP snapshot is newer than the notice, apply its reply epoch
+      // first and then reread the local fence instead of showing pre-epoch drafts.
+      if (typeof res.replyAuthorityEpoch === "string") {
+        recordDraftReplyAuthority(instance, res.replyAuthorityEpoch,
+          res.deviceCapabilities?.observe === true && !replyBlocked.current);
+        if (replyBlocked.current) {
+          ++draftVersion.current;
+          latest.current = {};
+          setDrafts({});
+          setMemoryOnly(false);
+        }
+        else {
+          const currentDrafts = await loadDrafts(instance).catch(() => ({}));
+          if (!current()) return;
+          applyDrafts(currentDrafts);
+        }
+      } else if (replyBlocked.current) storeDrafts({});
       else applyDrafts(saved);
       latestSnapshot.current = true;
+      latestSnapshotAuthority.current = authorityChange;
+      setSnapshotAuthority(authorityChange);
       setLocalDraftsOnly(false);
       setData(res);
       setSynced(online);
@@ -162,11 +202,16 @@ function DevicePanel({ instance, online }: Props) {
       const roots = res.authorizedWorkspaceRoots ?? [];
       setSelectedRoot((cur) => roots.includes(cur) ? cur : roots[0] ?? "");
     }).catch((err) => {
-      if (ticket !== seq.current) return;
+      if (!current()) return;
+      if (latestSnapshotAuthority.current !== authorityChange) {
+        setData(null);
+        setSnapshotAuthority(authorityChange);
+        setLocalDraftsOnly(false);
+      }
       handleError(err, true);
       if (!online && err instanceof ApiError && err.code === "connection_failed") void showLocalOnly();
     });
-  }, [instance, online, handleError, storeDrafts]);
+  }, [instance, online, authorityChange, handleError, storeDrafts]);
 
   useEffect(() => {
     load();
@@ -185,10 +230,11 @@ function DevicePanel({ instance, online }: Props) {
     ? root.replace(/[\\/]+$/, "") + (root.includes("\\") ? "\\" : "/") + folder : "";
   const openQuestions = (data?.snapshot.questions ?? []).filter((q) => q.status === "open");
   const openApprovals = (data?.snapshot.approvals ?? []).filter((a) => a.state === "open");
-  const unmatchedDrafts = localDraftsOnly || caps.reply
+  const unmatchedDrafts = (localDraftsOnly && authorityCurrent) || caps.reply
     ? Object.entries(drafts).filter(([id]) => !openQuestions.some((q) => q.id === id))
     : [];
 
+  const actionCurrent = () => mounted.current && authorityRef.current === authorityChange && !isDraftPairingRevoked(instance);
   const submitAnswer = async (q: MobileOrchSnapshot["snapshot"]["questions"][number]) => {
     const body = (drafts[q.id]?.text ?? "").trim();
     if (!body || !online || !synced || sending || conflict(q) || !caps.reply || !data) return;
@@ -201,13 +247,14 @@ function DevicePanel({ instance, online }: Props) {
         expectedGeneration: data.snapshot.generation,
         body,
       });
+      if (!actionCurrent()) return;
       updateDraft(q, "");
       setStatusMsg("答复已提交");
       load();
     } catch (err) {
-      handleError(err, true);
+      if (actionCurrent()) handleError(err, true);
     } finally {
-      setSending(false);
+      if (mounted.current) setSending(false);
     }
   };
 
@@ -229,12 +276,13 @@ function DevicePanel({ instance, online }: Props) {
         decision,
         cachedOffline: false,
       });
+      if (!actionCurrent()) return;
       setStatusMsg(decision === "allow" ? "已批准" : "已拒绝");
       load();
     } catch (err) {
-      handleError(err);
+      if (actionCurrent()) handleError(err);
     } finally {
-      setSending(false);
+      if (mounted.current) setSending(false);
     }
   };
 
@@ -252,12 +300,13 @@ function DevicePanel({ instance, online }: Props) {
           runId,
         },
       );
+      if (!actionCurrent()) return;
       load();
       setStatusMsg(`已请求接续至桌面端（${res.targetDir ?? effectiveTargetDir}）`);
     } catch (err) {
-      handleError(err);
+      if (actionCurrent()) handleError(err);
     } finally {
-      setSending(false);
+      if (mounted.current) setSending(false);
     }
   };
 
@@ -273,15 +322,16 @@ function DevicePanel({ instance, online }: Props) {
           runId: run.id, targetDir: offer.targetDir, expectedGeneration: data.snapshot.generation,
         },
       );
+      if (!actionCurrent()) return;
       if (receipt.id !== offer.id || receipt.runId !== run.id || receipt.direction !== "mobile"
         || receipt.state !== (accepted ? "accepted" : "rejected")) throw new Error("交接回执与原请求不符");
       if (accepted) setStatusMsg("已接收手机接续请求，可在此继续监督。");
       else setStatusMsg("已拒绝手机接续请求。");
       load();
     } catch (err) {
-      handleError(err);
+      if (actionCurrent()) handleError(err);
     } finally {
-      setSending(false);
+      if (mounted.current) setSending(false);
     }
   };
 
@@ -293,19 +343,19 @@ function DevicePanel({ instance, online }: Props) {
           刷新
         </button>
       </div>
-      {error && (
+      {error && authorityCurrent && (
         <p className="error" role="alert" data-testid="mobile-orch-error">
           {error}
         </p>
       )}
-      {statusMsg && (
+      {statusMsg && authorityCurrent && (
         <p role="status" data-testid="mobile-orch-status">
           {statusMsg}
         </p>
       )}
       {memoryOnly && <p role="alert">设备加密存储不可用，草稿仅在当前页面保留。</p>}
       {legacyDrafts && <p role="alert">旧版草稿未绑定配对设备，已保留原数据但不自动读取，请由原持有人核对处理。</p>}
-      {online && !synced && <button type="button" onClick={load}>重新同步</button>}
+      {online && (!synced || !authorityCurrent) && <button type="button" disabled={sending} onClick={load}>重新同步</button>}
       {data && !caps.reply && <p role="status" className="security-note">此设备仅可查看问题，未授予答复权限。</p>}
       {!online && (
         <p className="security-note" data-testid="mobile-orch-offline-guard">

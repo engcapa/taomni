@@ -410,3 +410,63 @@ async fn two_viewers_share_real_pty_with_readonly_resize_control_and_replay() {
     assert!(!f.state.legacy.mobile.broker.terminals.lock().unwrap()[id].running);
     f.finish().await;
 }
+
+#[tokio::test]
+async fn devices_changed_notifies_only_the_own_device_without_advancing_event_cursor() {
+    use crate::mobile::auth::DeviceCapabilities;
+    let f = Fixture::new().await;
+    let (device, token) = f.pair().await;
+    let (_, other_token) = f.pair().await;
+    let mut ws = f.ws(&token, "/events").await;
+    let mut other_ws = f.ws(&other_token, "/events").await;
+    let initial = frame(&mut ws, "hello").await;
+    let other_initial = frame(&mut other_ws, "hello").await;
+    for hello in [initial, other_initial] {
+        assert_eq!(hello["revision"], "0");
+        assert_eq!(hello["replyEpoch"], "0");
+        assert_eq!(hello["replyAllowed"], true);
+    }
+    let rt = &f.state.legacy.mobile;
+    let before = rt.events.seq();
+    rt.auth
+        .lock()
+        .unwrap()
+        .set_capabilities(
+            &device,
+            DeviceCapabilities {
+                reply: false,
+                approve: true,
+                ..DeviceCapabilities::default()
+            },
+        )
+        .unwrap();
+    rt.devices_changed.notify_waiters();
+    let notice = frame(&mut ws, "orchestration_capabilities_changed").await;
+    assert_eq!(
+        notice,
+        json!({"type":"orchestration_capabilities_changed", "revision":"1", "replyEpoch":"1", "replyAllowed":false})
+    );
+    assert_eq!(rt.events.seq(), before);
+    rt.events
+        .publish(json!({"type":"task_status","task_id":"thread:scope-change","status":"running"}));
+    assert_eq!(frame(&mut ws, "task_status").await["seq"], before + 1);
+    // The other socket's next frame must be the shared event, not a leaked
+    // device notification; no sleeps or absence-only timeout assertion.
+    let message = tokio::time::timeout(std::time::Duration::from_secs(2), other_ws.next())
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap();
+    let Message::Text(text) = message else {
+        panic!("expected shared event")
+    };
+    let event: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(event["type"], "task_status");
+    assert_eq!(event["seq"], before + 1);
+    let snapshot = f.get(&token, "/orchestration/snapshot").await;
+    assert_eq!(snapshot["deviceCapabilities"]["reply"], false);
+    assert_eq!(snapshot["deviceCapabilities"]["approve"], true);
+    assert_eq!(snapshot["deviceAuthorityRevision"], "1");
+    assert_eq!(snapshot["replyAuthorityEpoch"], "1");
+    f.finish().await;
+}

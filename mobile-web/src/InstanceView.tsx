@@ -8,7 +8,7 @@ import { openSession, type OpenTarget, type OpenStatus } from "./openSession";
 import { ConnectionAuthForm } from "./ConnectionAuthForm";
 import { DesktopView } from "./DesktopView";
 import { OrchestrationPanel } from "./OrchestrationPanel";
-import { isDraftPairingRevoked, revokeDraftPairing, watchDraftPairingRevoked } from "./orchDrafts";
+import { isDraftPairingRevoked, recordDraftReplyAuthority, revokeDraftPairing, watchDraftPairingRevoked, watchDraftReplyAuthority } from "./orchDrafts";
 import { TaskView } from "./TaskView";
 import { TerminalView } from "./TerminalView";
 
@@ -38,6 +38,7 @@ export function InstanceView({ instance, sessionId, desktop, onSelect, onOpenDes
   const [openError, setOpenError] = useState("");
   const [openProgress, setOpenProgress] = useState<OpenStatus | null>(null);
   const [showOrchestration, setShowOrchestration] = useState(false);
+  const [authorityChange, setAuthorityChange] = useState(0);
   const [pairingRevoked, setPairingRevoked] = useState(() => isDraftPairingRevoked(instance));
   const terminalSessions = useMemo(() => data.sessions.filter(session => session.kind === "terminal"), [data.sessions]);
   const generation = useRef(0);
@@ -54,6 +55,9 @@ export function InstanceView({ instance, sessionId, desktop, onSelect, onOpenDes
     setError(errorText(new ApiError("unauthorized")));
   }, [instance]);
   useEffect(() => watchDraftPairingRevoked(instance, revokePairing), [instance, revokePairing]);
+  useEffect(() => watchDraftReplyAuthority(instance, () => {
+    setAuthorityChange(value => value + 1);
+  }), [instance]);
   const refresh = useCallback(() => {
     if (isDraftPairingRevoked(instance)) { revokePairing(); return; }
     const current = ++generation.current;
@@ -78,6 +82,19 @@ export function InstanceView({ instance, sessionId, desktop, onSelect, onOpenDes
     return () => { ++generation.current; abort.current?.abort(); openAbort.current?.abort(); if (timer.current) clearTimeout(timer.current); };
   }, [refresh]);
   const live = useLive(instance, "/events", frame => {
+    if (frame.type === "hello" && typeof frame.replyEpoch === "string" && typeof frame.replyAllowed === "boolean") {
+      recordDraftReplyAuthority(instance, frame.replyEpoch, frame.replyAllowed);
+      setAuthorityChange(value => value + 1);
+    }
+    if (frame.type === "orchestration_capabilities_changed") {
+      if (typeof frame.replyEpoch === "string" && typeof frame.replyAllowed === "boolean") {
+        recordDraftReplyAuthority(instance, frame.replyEpoch, frame.replyAllowed);
+      }
+      // Do not replace the connection or advance its event cursor; only the
+      // orchestration view is stale. Even a malformed notice forces a reread.
+      setAuthorityChange(value => value + 1);
+      return;
+    }
     if (["hello", "resync", "task_status", "file_changed", "session_changed"].includes(frame.type)) {
       if (!timer.current) timer.current = setTimeout(() => { timer.current = null; refresh(); }, 100);
     }
@@ -139,7 +156,7 @@ export function InstanceView({ instance, sessionId, desktop, onSelect, onOpenDes
         {canOpen && <button className="primary" data-testid="mobile-open-local" disabled={!!opening} onClick={() => open({ kind: "local" }, "本地终端")}>＋ 本地终端</button>}
         <button data-testid="mobile-refresh" onClick={refresh}>刷新</button>
       </div></div>
-      {showOrchestration && !pairingRevoked && <OrchestrationPanel instance={instance} online={status === "已连接" && !error} />}
+      {showOrchestration && !pairingRevoked && <OrchestrationPanel instance={instance} online={status === "已连接" && !error} authorityChange={authorityChange} />}
       <SessionResults sessions={terminalSessions} searchText={terminalSearchText} listClassName="session-list" listTestId="mobile-sessions" testIdPrefix="mobile-sessions" searchLabel="搜索终端会话" placeholder="搜索名称或摘要" empty={<div className="card empty" data-testid="mobile-empty-sessions"><span>⌁</span><h3>暂时没有运行中的终端</h3><p className="muted">{canOpen ? "点“＋ 本地终端”或在下方打开已保存会话。" : "在桌面打开终端。headless 模式不会新建终端。"}</p></div>} renderItem={session => <button data-testid="mobile-session" data-session-kind={session.kind} className="session-card" key={session.id} onClick={() => onSelect(session.id)}>
         <span className={`session-icon ${session.kind}`}>{">_"}</span><span className="session-copy"><strong>{session.title}</strong><small>{session.summary || "展开日志 · 终端输出与输入"}</small></span><span className="badge">{statusText(session.status)}</span><span aria-hidden>›</span>
       </button>} />

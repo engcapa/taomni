@@ -229,6 +229,14 @@ jobs:
           grep -F 'mobile_clone_managed_process_cancel_revoke_and_reconcile ... ok' ../evidence/mobile-clone.log
           grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/mobile-clone.log
           cargo test --locked --lib phone_offer_and_revoke_bind_recipient_direction_generation_and_exact_receipt -- --test-threads=1 \
+          cargo test --locked --lib capability_revision_is_device_specific_and_persists_reply_regrant_fence -- --test-threads=1 \
+            2>&1 | tee ../evidence/mobile-capability-revision.log
+          grep -F 'capability_revision_is_device_specific_and_persists_reply_regrant_fence ... ok' ../evidence/mobile-capability-revision.log
+          grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/mobile-capability-revision.log
+          cargo test --locked --lib devices_changed_notifies_only_the_own_device_without_advancing_event_cursor -- --test-threads=1 \
+            2>&1 | tee ../evidence/mobile-capability-notice.log
+          grep -F 'devices_changed_notifies_only_the_own_device_without_advancing_event_cursor ... ok' ../evidence/mobile-capability-notice.log
+          grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/mobile-capability-notice.log
             2>&1 | tee ../evidence/mobile-receipt.log
           grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/mobile-receipt.log
           cargo test --locked --lib person_verification_is_one_attempt_and_cannot_survive_restart_or_regrant -- --test-threads=1 \

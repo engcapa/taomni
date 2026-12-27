@@ -39,7 +39,7 @@
 | 17b · workspace/Git/LSP | workspace.read/write、Git status/log/checkpoint/Diff、固定 LSP symbols/diagnostics 与有限数据库读 | 构建/测试/SDK、LSP definition/ref/rename/refactor、Git 其他操作以及可取消 bounded executor 统一接线未完 |
 | 17c · 搜索/通知/剪贴板 | 授权树 `search.local`、R30 `search.history` 授权 Run 的真实 transient FTS5 多元数据源、真实通知、本人确认 clipboard 写 | 持久 FTS5 多源（工作树/跨会话历史等）、完整隐私投影与取消/恢复；剪贴板读取永久禁止 |
 | 18 · 移交 | 既有脱敏 handoff.prepare/confirm/ack、收件人/代次、一次 Redis 版本票据 | 完整真实生产诊断 → 本人批准 → 独立代码任务 → 实际构建测试 → 远端交付；源正文不允许跨上下文 |
-| 19a · 手机 | 配对、设备级 capability/epoch、精确 generation/审批 target、一用证明、R35 确认配对撤销的持久草稿围栏及 UI 清除 | 单项能力主动通知、真机能力选择/撤权并发、各端窗口与观察者，真实浏览器兼容 |
+| 19a · 手机 | 配对、设备级 capability/epoch、精确 generation/审批 target、一用证明、R35 确认配对撤销的持久草稿围栏、设备级主动通知/回复 epoch、旧快照停用及 UI 清除 | 真机能力选择/撤权并发、各端窗口与观察者，真实浏览器兼容 |
 | 19b · 手机 | 设备加密草稿、R35 冷离线只恢复本机文字/手动重绑、旧匿名草稿隔离，create/clone 暂存授权发布、固定 HTTPS origin、已有关联 commit | SSH/各端 Git executable、安全 clone 即时网络取消、未知副作用对账、双向真机任务接续 |
 | 20a · 适配器 | 42 项目录、3 协议路径+1 本地检查；其余不可派发 | 37 PTY 独立隔离/可靠帧与退出、ACP v2、真实原生子任务投影未完 |
 | 20b · 竞速 | 既有 2/3 模型独立 worktree、checkpoint 和保全路径 | 真三 Provider/环境、安全恢复、未选树生命周期完整托管证据 |
@@ -66,13 +66,13 @@
 | 04 | Unix UID/文件身份、Windows 首管道/双向实际 SID/LUID/session/DACL、CLI discovery、69 commands | Win 跨主体/私有 discovery 原生证明、完整 Profile ACL、三端 CLI 负例、lease/argv/环境泄漏检查 |
 | 05 | 故障和 unknown、孤儿保全、R28/R30 no-overwrite/restore | 真四断点 kill/restart、资源和效果计数、对账/退出证明 |
 | 06 | grant/Vault/SQLite/目标绑定、严格不可用；全祖先链及当前授权回执重放检查、读取不存正文；MFA 无模拟成功 | AppContainer/macOS/Linux 网络隔离、逐域越权/出口/原生目标、副作用与缓存泄漏检查 |
-| 07 | 预览/owner/版本、手机精确目标/代次/单次证明 | 双窗口竞争/关闭并回、真机、IME、本人认证、超时无写 |
+| 07 | 预览/owner/版本、手机精确目标/代次/单次证明、私有主动权限通知与旧回复 epoch 围栏 | 双窗口竞争/关闭并回、真机、IME、本人认证、超时无写 |
 | 08 | 五入口与 Run Tools、扫描取消、catalog 准入声明及旧代次清理 | 三端两语言/主题/字号/尺寸、快捷键/IME/分离窗口、真实断线 |
 | 09 | Diff 锚/工作树保全、ZIP/文档 no-overwrite 额外保护；R34 Unix 受管工作树精确分支/HEAD ref 与 base 比较 | 两仓并发、setup、锚点重命名与真实修订、原 index/未选树保全；完整 Git 真机及 Windows |
 | 10 | 有界双源 ledger、歧义拒绝、可取消扫描、未知 ≠ 0 | CC/Codex 实际日志/账单/真实账户/价格、轮转/fork、长扫描重启 |
 | 11 | SQLite 资格/只读身份和 8 SQL 固定目录，Redis 版号释放 | 全 11 引擎实例只读资格、取消/重连/禁写、逐对象独立 Worker |
 | 12 | handoff 预览/脱敏/收件人、代码/个人域互斥 | 实际生产诊断→独立代码任务→测试/交付，收件人变更/撤销拒绝及出站清单 |
-| 13 | v12、精确设备/target、加密草稿、clone 原子发布 | 授权/观察者真机、建项目/clone/commit/双向接续、撤权重连 |
+| 13 | v12、精确设备/target、加密草稿、设备独立 capability revision/回复 epoch、clone 原子发布 | 授权/观察者真机、建项目/clone/commit/双向接续、撤权重连 |
 | 14 | 多 scope unknown/80%/周期停止、Cron/DST、Webhook 防重放、PR head/三游标、祖先授权撤销挡住排队与恢复；R36 原始 Run 修订链真实预算约束 | 真实并发/成本、Webhook 真实入口/长跑，10/8/退避/恢复与 hard-cap |
 | 15 | 真实 registry 与稳定版本/权限、精准撤权，实际 inventory projection | 签名旧新目录/离线包/模块安装启停升级、真实 scoped host 操作与 drain |
 | 17 | v13 迁移、在线备份 scrub/check/no-overwrite，generation 冻结 | 旧数据升级两次、实际还原与重新授权、降版/卸载及三端签名 CLI |

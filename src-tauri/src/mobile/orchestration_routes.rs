@@ -116,7 +116,8 @@ pub async fn snapshot(
             }
         }
     }
-    let caps = auth.capabilities_for(&device_id);
+    let authority = auth.authority_for(&device_id).ok_or("unauthorized")?;
+    let caps = authority.capabilities;
     drop(auth);
     let data_dir = s.core.state().core.orchestration.service().data_dir();
     let roots: Vec<String> = s
@@ -128,6 +129,8 @@ pub async fn snapshot(
     Ok(Json(json!({
         "snapshot": snap,
         "deviceCapabilities": caps,
+        "deviceAuthorityRevision": authority.revision.to_string(),
+        "replyAuthorityEpoch": authority.reply_epoch.to_string(),
         "authorizedWorkspaceRoots": roots,
         "allowedCloneOrigins": s.runtime.allowed_clone_origins()
     })))

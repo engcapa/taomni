@@ -38,7 +38,7 @@
 | R32 | 三端隔离、可信 Provider 网络、身份租约与真实协议 | 部分实现：Windows Named Pipe 双向 SID / logon LUID / session、精确受保护 DACL 及单实例检查；已有受管驻留 Provider 续轮前重验绑定；实际 discovery 文件/受信父目录 ACL 与句柄操作新增；跨账户、完整 profile ACL、AppContainer、macOS/Linux 隔离和真实 Provider 仍开放 |
 | R33 | 独立 Worker session、逐对象 DB/Redis/HBase、固定 SSH/terminal | 待开发；主窗口会话不能冒充 Worker 独立身份 |
 | R34 | 受控工作区执行、文件传输、LSP/Git、多源搜索及跨域交接 | 部分实现：Unix 受管链接工作树当前分支/HEAD 引用精确读取，Core/CLI/UI 接入；通用 build/test、其他 Git 动作、Windows、LSP/文件/移交仍待开发 |
-| R35 | 移动监督与接续、真实 Agent/PTY、子任务、竞速/checkpoint/PR | 部分实现：手机冷离线恢复加密的配对草稿、仅本机编辑，重连按目标/version 核对及明确手动发送、已确认权限撤销清草稿、配对撤销持久围栏；其余原生适配和完整真机接续未完 |
+| R35 | 移动监督与接续、真实 Agent/PTY、子任务、竞速/checkpoint/PR | 部分实现：手机冷离线恢复加密的配对草稿、仅本机编辑，重连按目标/version 核对及明确手动发送、已确认权限撤销清草稿、配对撤销持久围栏、设备级 capability 主动通知与回复授权 epoch 围栏；其余原生适配和完整真机接续未完 |
 | R36 | 真实账户预算、价格/账单、Cron/Webhook/PR 与委派闭环 | 部分实现：跨 Run review revision 继承实际来源预算并在派发/恢复时检查所有来源 Run、组合/触发器预算；真多账户、价格账单、硬 cap、完整自动化仍待开发 |
 | R37 | 对象存储/文档/Viewer/DAP/隧道/本地模型与 scoped plugin RPC | 待开发 |
 | R38 | 个人域、独立无登录态浏览器、可信媒体选择与 MFA broker | 部分实现：现有桌面 HOTP 原子计数/持久防重复；Agent 真实目标绑定 MFA broker 与敏感域仍未完成，缺可靠隔离及本人授权时保持禁用 |
@@ -106,3 +106,10 @@ R37 同路径真实 undo 的生产链复核：既有 `local_document::edit` 仅�
 - 隔离真实 engine + API crate，复用仓库锁的精确依赖版本/校验，仓库未改动之外的合成 DB fixture。原 21/21；原代码套用新测试真实红测：错误密钥后计数被推进、导入溢出和外层事务入口错误；真实 WAL 双连接用 test-only SQLite trace 确定性重排，原代码两次返回计数 (2,2)，应为 (1,2)。修复后全 engine 26/26（5 项新增），无失败或忽略，`/tmp/taomni-r38-hotp-patched-rebuild.log` 真实重编通过。测试用合成 RFC 数据，未访问个人密钥。
 - TC-MFA-101 原 native 断言保留，解释实际独立计数/事务回归；托管 legacy-export Engine 的精确测试数同步为 26，policy/dependencies 及控件 ID 不变。本机未进行跨进程、签名模块、实际 MFA 登录。
 - **未完成开发**：真实 Agent target/round MFA broker、本人审批消费与凭据租约、恢复旧备份的跨代次计数防回滚、前端超大整数契约、真实 OCR/ASR/邮件/联系人/日历/独立浏览器。禁止 Agent 获得 OTP/URI/密钥；TASK-22d、AC-06/12/19 仍开放。
+
+## 9. R35 · 设备 capability 主动变更与回复代次
+
+- `mobile/auth.rs` 将每个设备的 capability revision 与 reply authority epoch 持久化；快速撤回再授权仍使旧草稿失效。`streams.rs` 在现有 hello 中发送当前设备自己的 revision/epoch，并在真实 WebSocket 后续发送该设备专属、无 seq 的权限变化通知；不推进共享事件游标，不向其他设备泄露变化，重放及 live delivery 前再核对。`orchestration_routes.rs` snapshot 同步返回权威值。
+- `InstanceView` / `OrchestrationPanel` 收到变化立即停用旧快照授权，重新读取真实 HTTP snapshot；新快照前不执行动作；在途异步旧回复不得覆盖有效草稿。`orchDrafts` 将加密草稿与 epoch 绑定，storage 变更清理其他标签页过期回复，保留旧无代次客户端的谨慎兼容，不在本机离线合成授权。
+- 新增实际 auth 持久化单元、真实 socket 私有通知/共享 cursor 回归，以及挂载 Vitest 和草稿存储回归；TC-MOBILE-003 原有步骤与 policy/dependencies 保留，新增生产入口测试在托管工作流逐项取证。最新定向 mobile 全套加 Fleet 两文件共 24 文件、156/156 通过；生产 `pnpm build` 完成，含 TypeScript 和 refactor gate。Rust 重编译中，真实 socket 与真机仍需托管；不得将本机测试或 fixture 视为 native 验收。
+- 完整跨环境手机权限选择、并发撤权/重连、真机任务工作区及双向接续尚待开发和验证。

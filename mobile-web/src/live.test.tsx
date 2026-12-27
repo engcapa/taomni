@@ -206,3 +206,21 @@ it("notifies the device owner only on an authoritative revocation close", async 
   expect(request).toHaveBeenCalledTimes(2);
   unmount();
 });
+
+it("passes a device capability notification without advancing the resumable event cursor", async () => {
+  const frames: Frame[] = [];
+  const { unmount } = renderHook(() => useLive(instance, "/events", frame => frames.push(frame), () => {}));
+  const first = await connect();
+  act(() => {
+    first.frame({ type: "hello", instance_id: "old", event_seq: 8 });
+    first.frame({ type: "task_status", seq: 9 });
+    first.frame({ type: "orchestration_capabilities_changed", revision: "1000", replyEpoch: "1", replyAllowed: false });
+    first.frame({ type: "task_status", seq: 10 });
+    first.close();
+  });
+  await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+  expect(new URL((await connect()).url).searchParams.get("after_seq")).toBe("10");
+  expect(frames.filter(f => f.type === "orchestration_capabilities_changed")).toHaveLength(1);
+  expect(frames.filter(f => f.type === "task_status").map(f => f.seq)).toEqual([9, 10]);
+  unmount();
+});

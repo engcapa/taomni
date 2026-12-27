@@ -50,8 +50,26 @@ pub struct Device {
     pub capabilities: DeviceCapabilities,
     #[serde(default)]
     handover_epoch: i64,
+    #[serde(default)]
+    capability_revision: u64,
+    #[serde(default)]
+    reply_epoch: u64,
     #[serde(skip, default)]
     pub person_verified_at: Option<i64>,
+}
+
+/// Only the authenticated device's capability fence; never any peer identity.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct DeviceAuthority {
+    pub capabilities: DeviceCapabilities,
+    pub revision: u64,
+    pub reply_epoch: u64,
+}
+
+impl DeviceAuthority {
+    pub fn reply_allowed(self) -> bool {
+        self.capabilities.observe && self.capabilities.reply
+    }
 }
 
 const TOKEN_LIFETIME: i64 = 90 * 86400;
@@ -199,6 +217,8 @@ impl Auth {
             token_hash: hash(&token),
             capabilities: DeviceCapabilities::default(),
             handover_epoch: 0,
+            capability_revision: 0,
+            reply_epoch: 0,
             person_verified_at: None,
         };
         let device_id = device.device_id.clone();
@@ -288,6 +308,20 @@ impl Auth {
             .map(|d| d.handover_epoch)
     }
 
+    pub(crate) fn authority_for(&self, id: &str) -> Option<DeviceAuthority> {
+        if !self.exists(id) {
+            return None;
+        }
+        self.devices
+            .iter()
+            .find(|d| d.device_id == id)
+            .map(|d| DeviceAuthority {
+                capabilities: d.capabilities,
+                revision: d.capability_revision,
+                reply_epoch: d.reply_epoch,
+            })
+    }
+
     pub fn capabilities_for(&self, id: &str) -> Option<DeviceCapabilities> {
         self.devices
             .iter()
@@ -307,6 +341,23 @@ impl Auth {
             .iter_mut()
             .find(|d| d.device_id == id)
             .ok_or_else(|| "device_not_found".to_string())?;
+        // A per-device revision also detects loss and regrant that coalesce
+        // before a WebSocket can wake. Advance reply epoch on both transitions
+        // so a late encrypted edit cannot be resurrected by a new grant.
+        let revision = if dev.capabilities != capabilities {
+            dev.capability_revision
+                .checked_add(1)
+                .ok_or("epoch_overflow")?
+        } else {
+            dev.capability_revision
+        };
+        let reply_epoch = if (dev.capabilities.observe && dev.capabilities.reply)
+            != (capabilities.observe && capabilities.reply)
+        {
+            dev.reply_epoch.checked_add(1).ok_or("epoch_overflow")?
+        } else {
+            dev.reply_epoch
+        };
         // Persist the fence in the same atomic device file as the capability
         // loss. SQLite cleanup may fail independently or be interrupted.
         if dev.capabilities.observe
@@ -319,6 +370,8 @@ impl Auth {
             dev.person_verified_at = None;
             self.person_challenges.remove(id);
         }
+        dev.capability_revision = revision;
+        dev.reply_epoch = reply_epoch;
         dev.capabilities = capabilities;
         if let Err(error) = self.save() {
             self.devices = previous;
@@ -439,4 +492,50 @@ fn regrant_after_restart_cannot_restore_old_handover_epoch() {
     restarted.load(path).unwrap();
     restarted.set_capabilities(id, allowed).unwrap();
     assert_ne!(restarted.handover_epoch(id).unwrap(), old);
+}
+
+#[test]
+fn capability_revision_is_device_specific_and_persists_reply_regrant_fence() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("devices.json");
+    let mut auth = Auth::default();
+    auth.load(path.clone()).unwrap();
+    let code = auth.pairing_code();
+    let a = auth.pair("A", &code, None, "127.0.0.1").unwrap();
+    let code = auth.pairing_code();
+    let b = auth.pair("B", &code, None, "127.0.0.1").unwrap();
+    let a = a["device_id"].as_str().unwrap();
+    let b = b["device_id"].as_str().unwrap();
+    let before = auth.authority_for(a).unwrap();
+    let peer = auth.authority_for(b).unwrap();
+    auth.set_capabilities(
+        a,
+        DeviceCapabilities {
+            approve: true,
+            ..before.capabilities
+        },
+    )
+    .unwrap();
+    let approved = auth.authority_for(a).unwrap();
+    assert_ne!(approved.revision, before.revision);
+    assert_eq!(approved.reply_epoch, before.reply_epoch);
+    auth.set_capabilities(
+        a,
+        DeviceCapabilities {
+            reply: false,
+            ..approved.capabilities
+        },
+    )
+    .unwrap();
+    auth.set_capabilities(a, approved.capabilities).unwrap();
+    let regranted = auth.authority_for(a).unwrap();
+    assert!(regranted.reply_allowed());
+    assert_ne!(regranted.reply_epoch, approved.reply_epoch);
+    assert_ne!(regranted.revision, approved.revision);
+    assert_eq!(auth.authority_for(b), Some(peer));
+    let mut restored = Auth::default();
+    restored.load(path).unwrap();
+    assert_eq!(restored.authority_for(a), Some(regranted));
+    restored.revoke(a).unwrap();
+    assert_eq!(restored.authority_for(a), None);
 }

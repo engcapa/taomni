@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 import type { Instance } from "./api";
-import { hasUnboundLegacyDrafts, isDraftPairingRevoked, loadDrafts, revokeDraftPairing, saveDrafts } from "./orchDrafts";
+import { hasUnboundLegacyDrafts, isDraftPairingRevoked, loadDrafts, recordDraftReplyAuthority, revokeDraftPairing, saveDrafts } from "./orchDrafts";
 
 const host: Instance = {
   id: "draft-test", label: "Dev", deviceId: "phone-a", token: "auth-token", endpoint: "https://example.invalid",
@@ -93,4 +93,23 @@ it("fences a revoked pairing against in-flight and later writes without blocking
   expect(isDraftPairingRevoked(repaired)).toBe(false);
   expect(await saveDrafts(repaired, { q: draft })).toBe(true);
   expect(await loadDrafts(repaired)).toEqual({ q: draft });
+});
+
+it("reply loss and regrant fence pending encrypted edits without revoking the pairing or peer drafts", async () => {
+  await useDeviceStorage();
+  const own = { ...host, deviceId: "scope-changed" };
+  const peer = { ...host, deviceId: "scope-unchanged" };
+  expect(await saveDrafts(own, { q: draft })).toBe(true);
+  expect(await saveDrafts(peer, { q: draft })).toBe(true);
+  const late = saveDrafts(own, { q: { ...draft, text: "late old-authority edit" } });
+  recordDraftReplyAuthority(own, "1", false);
+  expect(await saveDrafts(own, { q: draft })).toBe(false);
+  recordDraftReplyAuthority(own, "2", true);
+  expect(await late).toBe(false);
+  expect(await loadDrafts(own)).toEqual({});
+  expect(await saveDrafts(own, { q: draft })).toBe(true);
+  recordDraftReplyAuthority(own, "1", false); // An old socket/snapshot cannot erase the newer epoch.
+  expect(await loadDrafts(own)).toEqual({ q: draft });
+  expect(await loadDrafts(peer)).toEqual({ q: draft });
+  expect(isDraftPairingRevoked(own)).toBe(false);
 });

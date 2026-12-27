@@ -3,9 +3,12 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { OpenStatus } from "./openSession";
-const mock = vi.hoisted(() => ({ request: vi.fn(), open: vi.fn(), authorityLost: null as (() => void) | null }));
-vi.mock("./live", () => ({ useLive: (_instance: unknown, _path: string, _onFrame: unknown, _onStatus: unknown, onAuthorityLost?: () => void) => {
+import type { Frame } from "./live";
+const mock = vi.hoisted(() => ({ request: vi.fn(), open: vi.fn(), authorityLost: null as (() => void) | null, frame: null as ((frame: Frame) => void) | null, status: null as ((status: string) => void) | null }));
+vi.mock("./live", () => ({ useLive: (_instance: unknown, _path: string, onFrame: (frame: Frame) => void, onStatus: (status: string) => void, onAuthorityLost?: () => void) => {
   mock.authorityLost = onAuthorityLost ?? null;
+  mock.frame = onFrame;
+  mock.status = onStatus;
   return { send: vi.fn(), canRetry: false, retry: vi.fn() };
 } }));
 vi.mock("./openSession", () => ({ openSession: mock.open }));
@@ -224,5 +227,44 @@ it("clears orchestration drafts when the instance event stream revokes a pairing
   expect(screen.getByTestId("mobile-open-orchestration")).toBeDisabled();
   expect(screen.getByTestId("mobile-instance-error")).toHaveTextContent("配对已吊销");
   expect(isDraftPairingRevoked(paired)).toBe(true);
+  expect(await loadDrafts(paired)).toEqual({});
+});
+
+it("invalidates an open orchestration panel on capability change, then reads only fresh snapshot authority", async () => {
+  const paired = { ...instance, deviceId: "capability-notice-owner" };
+  const original = {
+    snapshot: { generation: "g", watermarkSeq: "1", runs: [], tasks: [],
+      approvals: [{ id: "a", taskId: "task", targetId: "target", revision: "1", ownerLabel: "me", previewHash: "hash", state: "open", personOnly: true, preview: {} }],
+      questions: [{ id: "q", dispatchId: "d", revision: "1", body: "Question", status: "open" }] },
+    deviceCapabilities: { observe: true, approve: true, reply: true, operate: true },
+    deviceAuthorityRevision: "0", replyAuthorityEpoch: "0",
+    authorizedWorkspaceRoots: ["/authorized"], allowedCloneOrigins: [],
+  };
+  const fresh = deferred<typeof original>();
+  let snapshots = 0;
+  mock.request.mockImplementation((_host, path) => path === "/orchestration/snapshot"
+    ? ++snapshots === 1 ? Promise.resolve(original) : fresh.promise
+    : Promise.resolve({ sessions: [], saved_sessions: [] }));
+  render(<InstanceView instance={paired} onSelect={vi.fn()} onCloseSession={vi.fn()} onBack={vi.fn()} />);
+  await act(async () => mock.status?.("已连接"));
+  fireEvent.click(await screen.findByTestId("mobile-open-orchestration"));
+  const approval = await screen.findByTestId("mobile-orch-allow-a");
+  expect(approval).toBeEnabled();
+  fireEvent.change(screen.getByTestId("mobile-orch-draft-q"), { target: { value: "private reply" } });
+  expect(screen.getByTestId("mobile-orch-answer-q")).toBeEnabled();
+  expect(screen.getByTestId("mobile-orch-workspace-select")).toBeInTheDocument();
+
+  act(() => mock.frame?.({ type: "orchestration_capabilities_changed", revision: "1", replyEpoch: "1", replyAllowed: false }));
+  expect(screen.queryByTestId("mobile-orch-allow-a")).toBeNull();
+  expect(screen.queryByTestId("mobile-orch-draft-q")).toBeNull();
+  expect(screen.queryByTestId("mobile-orch-workspace-select")).toBeNull();
+  expect(snapshots).toBe(2);
+  await act(async () => fresh.resolve({ ...original, deviceAuthorityRevision: "1", replyAuthorityEpoch: "1",
+    deviceCapabilities: { observe: true, approve: false, reply: false, operate: false } }));
+  expect(await screen.findByTestId("mobile-orch-allow-a")).toBeDisabled();
+  expect(screen.getByTestId("mobile-orch-draft-q")).toBeDisabled();
+  expect(screen.getByTestId("mobile-orch-draft-q")).toHaveValue("");
+  expect(screen.queryByTestId("mobile-orch-workspace-select")).toBeNull();
+  expect(isDraftPairingRevoked(paired)).toBe(false);
   expect(await loadDrafts(paired)).toEqual({});
 });

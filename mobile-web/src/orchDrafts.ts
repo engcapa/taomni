@@ -3,11 +3,55 @@ import type { Instance } from "./api";
 export type ReplyDraft = { text: string; generation: string; dispatchId: string; revision: string };
 type Drafts = Record<string, ReplyDraft>;
 const pending = new Map<string, Promise<void>>();
-const volatile = new Map<string, Drafts>();
+const volatile = new Map<string, { epoch: string; drafts: Drafts }>();
 const revoked = new Set<string>();
+type ReplyAuthority = { epoch: string; allowed: boolean };
+const replyAuthority = new Map<string, ReplyAuthority>();
+const unpersistedAuthority = new Set<string>();
+const legacyAuthority: ReplyAuthority = { epoch: "0", allowed: true };
 const name = (host: Instance) => JSON.stringify([host.endpoint, host.id, host.deviceId]);
 const encode = (s: string) => new TextEncoder().encode(s);
 const revokedKey = (id: string) => "orch.reply.revoked.v2:" + id;
+const authorityKey = (id: string) => "orch.reply.authority.v2:" + id;
+const validEpoch = (value: unknown): value is string => typeof value === "string" && /^(0|[1-9]\d{0,19})$/.test(value);
+function currentAuthority(id: string): ReplyAuthority {
+  if (unpersistedAuthority.has(id)) return replyAuthority.get(id) ?? { epoch: "0", allowed: false };
+  try {
+    const saved = localStorage.getItem(authorityKey(id));
+    if (saved) {
+      const value = JSON.parse(saved) as ReplyAuthority;
+      if (validEpoch(value.epoch) && typeof value.allowed === "boolean") return value;
+    }
+  } catch { /* Keep a live in-memory fence if storage is unavailable. */ }
+  return replyAuthority.get(id) ?? legacyAuthority;
+}
+function sameAuthority(id: string, expected: ReplyAuthority): boolean {
+  const current = currentAuthority(id);
+  return current.allowed && expected.allowed && current.epoch === expected.epoch;
+}
+
+// This notice is authenticated by the existing device WS or a fresh HTTP
+// snapshot. A capability downgrade is not a permanent pairing revocation.
+// Epoch changes fence late encryption and make regrant a new draft identity.
+export function recordDraftReplyAuthority(host: Instance, epoch: string, allowed: boolean): void {
+  if (!validEpoch(epoch) || isDraftPairingRevoked(host)) return;
+  const id = name(host);
+  const previous = currentAuthority(id);
+  // An older snapshot/socket in another tab must not overwrite a newer fence.
+  if (BigInt(epoch) < BigInt(previous.epoch) ||
+      (epoch === previous.epoch && !previous.allowed && allowed)) return;
+  const next = { epoch, allowed };
+  replyAuthority.set(id, next);
+  try {
+    localStorage.setItem(authorityKey(id), JSON.stringify(next));
+    unpersistedAuthority.delete(id);
+  } catch { unpersistedAuthority.add(id); }
+  if (!allowed || previous.epoch !== epoch || !previous.allowed) {
+    volatile.delete(id);
+    try { localStorage.removeItem("orch.reply.v2:" + id); }
+    catch { /* The epoch fence still prevents disclosure. */ }
+  }
+}
 
 // A device ID is minted anew on pairing. A known revoked pairing must never
 // resurrect its drafts, including after a cold restart or from another tab.
@@ -31,6 +75,14 @@ export function revokeDraftPairing(host: Instance): void {
 export function watchDraftPairingRevoked(host: Instance, onRevoked: () => void): () => void {
   const changed = (event: StorageEvent) => {
     if (event.key === revokedKey(name(host)) && event.newValue !== null) onRevoked();
+  };
+  window.addEventListener("storage", changed);
+  return () => window.removeEventListener("storage", changed);
+}
+
+export function watchDraftReplyAuthority(host: Instance, onChanged: () => void): () => void {
+  const changed = (event: StorageEvent) => {
+    if (event.key === authorityKey(name(host)) && event.newValue !== event.oldValue) onChanged();
   };
   window.addEventListener("storage", changed);
   return () => window.removeEventListener("storage", changed);
@@ -66,42 +118,48 @@ export function hasUnboundLegacyDrafts(host: Instance): boolean {
 
 export async function loadDrafts(host: Instance): Promise<Drafts> {
   const id = name(host);
+  const authority = currentAuthority(id);
   await pending.get(id);
-  if (isDraftPairingRevoked(host)) return {};
-  if (volatile.has(id)) return volatile.get(id)!;
+  if (isDraftPairingRevoked(host) || !sameAuthority(id, authority)) return {};
+  const live = volatile.get(id);
+  if (live?.epoch === authority.epoch) return live.drafts;
   // Older records had no device or endpoint ownership. Reading them into
   // the current account would disclose another pairing's private reply.
   const entry = localStorage.getItem("orch.reply.v2:" + id);
   if (!entry) return {};
-  const { iv, data } = JSON.parse(entry);
+  const { iv, data, replyEpoch } = JSON.parse(entry);
+  // Existing v2 entries have no epoch and belong only to initial authority.
+  if ((replyEpoch ?? "0") !== authority.epoch) return {};
   const clear = await crypto.subtle.decrypt({
-    name: "AES-GCM", iv: new Uint8Array(iv), additionalData: encode(id),
+    name: "AES-GCM", iv: new Uint8Array(iv), additionalData: encode(replyEpoch === undefined ? id : JSON.stringify([id, replyEpoch])),
   }, await getKey(id), new Uint8Array(data));
-  return isDraftPairingRevoked(host) ? {} : JSON.parse(new TextDecoder().decode(clear));
+  return isDraftPairingRevoked(host) || !sameAuthority(id, authority) ? {} : JSON.parse(new TextDecoder().decode(clear));
 }
 
 export function saveDrafts(host: Instance, drafts: Drafts): Promise<boolean> {
   const id = name(host);
-  if (isDraftPairingRevoked(host)) return Promise.resolve(false);
+  const authority = currentAuthority(id);
+  if (isDraftPairingRevoked(host) || !authority.allowed) return Promise.resolve(false);
   const key = "orch.reply.v2:" + id;
-  volatile.set(id, drafts);
+  const live = { epoch: authority.epoch, drafts };
+  volatile.set(id, live);
   const save = (pending.get(id) ?? Promise.resolve()).then(async () => {
     try {
-      if (isDraftPairingRevoked(host)) return false;
+      if (isDraftPairingRevoked(host) || !sameAuthority(id, authority)) return false;
       if (Object.keys(drafts).length === 0) {
         localStorage.removeItem(key);
       } else {
         const iv = crypto.getRandomValues(new Uint8Array(12));
         const data = await crypto.subtle.encrypt({
-          name: "AES-GCM", iv, additionalData: encode(id),
+          name: "AES-GCM", iv, additionalData: encode(JSON.stringify([id, authority.epoch])),
         }, await getKey(id), encode(JSON.stringify(drafts)));
-        if (isDraftPairingRevoked(host)) return false;
-        localStorage.setItem(key, JSON.stringify({ iv: [...iv], data: [...new Uint8Array(data)] }));
+        if (isDraftPairingRevoked(host) || !sameAuthority(id, authority)) return false;
+        localStorage.setItem(key, JSON.stringify({ replyEpoch: authority.epoch, iv: [...iv], data: [...new Uint8Array(data)] }));
       }
-      if (volatile.get(id) === drafts) volatile.delete(id);
+      if (volatile.get(id) === live) volatile.delete(id);
       return true;
     } catch {
-      try { localStorage.removeItem(key); } catch { /* Storage disabled. */ }
+      try { if (sameAuthority(id, authority)) localStorage.removeItem(key); } catch { /* Storage disabled. */ }
       return false;
     }
   });

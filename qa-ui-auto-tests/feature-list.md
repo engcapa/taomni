@@ -17447,6 +17447,7 @@ controls:
   - id: feishu-guide-toggle
     selector: '[data-testid="feishu-guide-toggle"]'
     kind: interactive
+- R35 capability updates: device-specific persistent revision and reply epoch; the actual Core event socket carries the initial values in hello and later private unsequenced change notifications. TC-MOBILE-003 retains its existing steps; the hosted real-socket `devices_changed_notifies_only_the_own_device_without_advancing_event_cursor` checks own-device delivery and retained shared cursor, with mounted tests guarding the stale panel and local encrypted draft.
   - id: feishu-guide
     selector: '[data-testid="feishu-guide"]'
     kind: display

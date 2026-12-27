@@ -1,4 +1,5 @@
 use super::{
+    auth::DeviceAuthority,
     pty_broker::Broker,
     server::{ApiError, Service, origin, origin_allowed},
 };
@@ -101,6 +102,45 @@ async fn send(socket: &mut WebSocket, event: Value) -> Result<(), ()> {
     .map_err(|_| ())?
     .map_err(|_| ())
 }
+// This is a per-socket control notification, not a global Event: no sequence
+// number, replay buffer, peer identity, content or other device's capabilities.
+fn authority(s: &Service, device: &str) -> Option<DeviceAuthority> {
+    s.runtime
+        .auth
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .authority_for(device)
+}
+async fn close_revoked(socket: &mut WebSocket) {
+    let _ = tokio::time::timeout(
+        Duration::from_secs(10),
+        socket.send(Message::Close(Some(axum::extract::ws::CloseFrame {
+            code: 4001,
+            reason: "device_revoked".into(),
+        }))),
+    )
+    .await;
+}
+async fn refresh_authority(
+    socket: &mut WebSocket,
+    s: &Service,
+    device: &str,
+    events_channel: bool,
+    previous: &mut Option<DeviceAuthority>,
+) -> bool {
+    let Some(current) = authority(s, device) else {
+        close_revoked(socket).await;
+        return false;
+    };
+    if events_channel && *previous != Some(current) {
+        if send(socket, json!({"type":"orchestration_capabilities_changed", "revision":current.revision.to_string(),
+            "replyEpoch":current.reply_epoch.to_string(), "replyAllowed":current.reply_allowed()})).await.is_err() {
+            return false;
+        }
+    }
+    *previous = Some(current);
+    true
+}
 async fn run(
     mut socket: WebSocket,
     s: Service,
@@ -110,13 +150,47 @@ async fn run(
     frames: Vec<Value>,
     event_seq: u64,
 ) {
+    // A ticket can be revoked between consumption and the actual upgrade.
+    let Some(initial_authority) = authority(&s, &device) else {
+        close_revoked(&mut socket).await;
+        return;
+    };
+    let mut previous_authority = Some(initial_authority);
+    let events_channel = terminal.is_none();
     let connection = uuid::Uuid::new_v4().to_string();
-    let hello = json!({"type":"hello", "instance_id":s.runtime.instance_id,"run_mode":s.core.mode(),"event_seq":event_seq, "device_id":device,"connection_id":connection});
+    let mut hello = json!({"type":"hello", "instance_id":s.runtime.instance_id,"run_mode":s.core.mode(),"event_seq":event_seq, "device_id":device,"connection_id":connection});
+    // Initial authority belongs to the existing hello frame so old clients
+    // retain the same replay ordering. Subsequent changes use a control frame.
+    if events_channel {
+        hello["revision"] = json!(initial_authority.revision.to_string());
+        hello["replyEpoch"] = json!(initial_authority.reply_epoch.to_string());
+        hello["replyAllowed"] = json!(initial_authority.reply_allowed());
+    }
     if send(&mut socket, hello).await.is_err() {
         return;
     }
+    if !refresh_authority(
+        &mut socket,
+        &s,
+        &device,
+        events_channel,
+        &mut previous_authority,
+    )
+    .await
+    {
+        return;
+    }
     for frame in frames {
-        if send(&mut socket, frame).await.is_err() {
+        if !refresh_authority(
+            &mut socket,
+            &s,
+            &device,
+            events_channel,
+            &mut previous_authority,
+        )
+        .await
+            || send(&mut socket, frame).await.is_err()
+        {
             return;
         }
     }
@@ -124,30 +198,26 @@ async fn run(
     heartbeat.tick().await;
     let mut last_in = Instant::now();
     let mut last_out = Instant::now();
-    loop {
-        if !s
-            .runtime
-            .auth
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .exists(&device)
+    'connection: loop {
+        // Register before reading the device fence. Notify::notify_waiters is
+        // not a durable queue; the stored revision closes missed-wakeup gaps.
+        let changed = s.runtime.devices_changed.notified();
+        tokio::pin!(changed);
+        changed.as_mut().enable();
+        if !refresh_authority(
+            &mut socket,
+            &s,
+            &device,
+            events_channel,
+            &mut previous_authority,
+        )
+        .await
         {
-            let _ = socket
-                .send(Message::Close(Some(axum::extract::ws::CloseFrame {
-                    code: 4001,
-                    reason: "device_revoked".into(),
-                })))
-                .await;
             break;
         }
         tokio::select! {
             _ = s.cancel.cancelled() => break,
-            _ = s.runtime.devices_changed.notified() => {
-                if !s.runtime.auth.lock().unwrap_or_else(|e| e.into_inner()).exists(&device) {
-                    let _ = socket.send(Message::Close(Some(axum::extract::ws::CloseFrame { code:4001, reason:"device_revoked".into() }))).await;
-                    break;
-                }
-            }
+            _ = &mut changed => continue,
             _ = heartbeat.tick() => {
                 if last_in.elapsed() > Duration::from_secs(90) { break; }
                 // A busy output-only viewer still needs an opportunity to ACK.
@@ -157,7 +227,11 @@ async fn run(
                 }
             }
             event = rx.recv() => match event {
-                Ok(event) => { if send(&mut socket, event).await.is_err() { break; } last_out = Instant::now(); }
+                Ok(event) => {
+                    if !refresh_authority(&mut socket, &s, &device, events_channel, &mut previous_authority).await
+                        || send(&mut socket, event).await.is_err() { break; }
+                    last_out = Instant::now();
+                }
                 Err(_) => break, // bounded backpressure: reconnect/resume, never silently skip
             },
             incoming = socket.next() => {
@@ -174,7 +248,10 @@ async fn run(
                     let Some(after) = value["after_seq"].as_u64() else { break; };
                     let frames = terminal.as_ref().map(|id| s.runtime.broker.resume(id, after))
                         .unwrap_or_else(|| s.runtime.events.resume(after));
-                    for frame in frames { if send(&mut socket, frame).await.is_err() { break; } }
+                    for frame in frames {
+                        if !refresh_authority(&mut socket, &s, &device, events_channel, &mut previous_authority).await
+                            || send(&mut socket, frame).await.is_err() { break 'connection; }
+                    }
                     continue;
                 }
                 let result = if let Some(id) = &terminal {
