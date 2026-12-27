@@ -56,7 +56,7 @@
 |---|---|---|---|---|---|
 | [00A](#task-00a) | 入口、数据与兼容基线 | — | V-00 | R-01、R-02 | BLOCKED（历史签名样本与最终 Core-only 升级证据缺失） |
 | [00B](#task-00b) | 保留行为与旧断言台账 | 00A | V-01 | R-18 | PLANNED |
-| [01A](#task-01a) | Core 授权、退出和锁定 | 00A | V-03 | R-01 | PLANNED |
+| [01A](#task-01a) | Core 授权、退出和锁定 | 00A | V-03 | R-01 | IN_PROGRESS（`feat/browser-v2`，用户允许独立可实施工作；前置未验收） |
 | [01B](#task-01b) | 应用代理与其他消费者解耦 | 01A | V-03、V-14 | R-04 | PLANNED |
 | [01C](#task-01c) | 独立本地预览与授权 | 00B | V-01、V-02 | R-03 | PLANNED |
 | [01D](#task-01d) | 本地策略与备份兼容 | 01C | V-02、V-10 | R-02、R-03 | PLANNED |
@@ -117,7 +117,7 @@
 - **实施与交付**　R/browser/commands/origin.rs、runtime/shutdown.rs、vault/commands.rs、update.rs、commands/plugin.rs、useApplicationExit.ts。迁主窗校验和两阶段退出。MFA 与升级仅依赖 Core。
 - **qa-ui-auto 覆盖增强**　增强或承接 TC-BROWSER-008、TC-MODULES-042。拟补 `TC-BV2-003`（B+N，`TC-BV2-003-core-exit.testcase.yaml`）。
 - **新增步骤与通过条件**　带脏稿分别取消退出、更新、MFA 重启。另一窗口变更后旧批准失效，锁定立即中止敏感操作。拒绝时无落盘，重新保存后只重启一次，插件窗写全局设置失败。
-- **前置准备**　Core `windowing/origin.rs` 已独立持有真实主窗和 origin 校验，proxy 与 updater 消费同一边界；旧 Browser 专属标签和退出事务尚未迁移，不视为 01A 完成。
+- **checkpoint**　Core `windowing/origin.rs` 持有真实主窗和 origin 校验；前端 `openFile/documentExitApproval.ts`、`documentExit.ts` 与原生 `runtime/document_lifecycle.rs` 抽取可回滚、显式 receipt、最终提交的退出边界，退出、更新、MFA 与 Vault 走该边界；旧 Browser 仍作为单一过渡参与者。新增 TC-BV2-003，Windows B 实测 4 项回归全通过，前端 57 项与 Rust 新增 2 项单测通过。Native 候选重建、真实 updater/MFA、跨窗批准失效、锁定与主窗拒绝证据仍待补齐；见 [checkpoint](development-checkpoints.md)，IN_PROGRESS，非 DONE。
 
 <a id="task-01b"></a>
 ### TASK-01B　应用代理与其他消费者解耦

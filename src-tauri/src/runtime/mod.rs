@@ -2,6 +2,7 @@
 pub(crate) mod bootstrap;
 pub(crate) mod desktop;
 pub(crate) mod diagnostic_log;
+pub(crate) mod document_lifecycle;
 pub(crate) mod generation;
 pub(crate) mod mail_maintenance;
 pub(crate) mod mfa_maintenance;

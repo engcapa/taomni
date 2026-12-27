@@ -3,13 +3,22 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Tab } from "../../types";
 import type { ConfirmDialogOptions } from "../../components/sidebar/ConfirmDialog";
 import { confirmViewerExit } from "../../lib/openFile/closeGuard";
-import { guardBrowserCloseBeforeExit } from "../../lib/browser/closeCoordinator";
+import {
+  finalizeBrowserExit,
+  guardBrowserCloseBeforeExit,
+  releaseBrowserExitGuard,
+  verifyBrowserExitGuard,
+} from "../../lib/browser/closeCoordinator";
 import { useExplorerStore } from "../../stores/explorerStore";
 import { useDocumentStore } from "../../stores/documentStore";
 import { useApplicationExit } from "./useApplicationExit";
 import { t } from "../../lib/i18n";
 
-const exitApp = vi.hoisted(() => vi.fn(() => Promise.resolve()));
+const exitApp = vi.hoisted(() => vi.fn((_operationId?: string) => Promise.resolve()));
+vi.mock("../../lib/openFile/exitDecisions", async (importOriginal) => ({
+  ...await importOriginal<typeof import("../../lib/openFile/exitDecisions")>(),
+  browserExitOperationId: () => "prepared-operation",
+}));
 const windowMocks = { onCloseRequested: vi.fn(() => Promise.resolve(() => undefined)) };
 
 vi.mock("@tauri-apps/api/window", () => ({
@@ -80,7 +89,7 @@ describe("useApplicationExit open-tab guard", () => {
     const { confirmAppExit, request } = exitProbe([], true);
     await act(async () => { await request(); });
     expect(confirmAppExit).not.toHaveBeenCalled();
-    expect(exitApp).toHaveBeenCalled();
+    expect(exitApp).toHaveBeenCalledWith("prepared-operation");
   });
 
   it.each(["browser-exit-window-timeout", "browser-exit-stale"])(
@@ -133,6 +142,25 @@ describe("useApplicationExit open-tab guard", () => {
     expect(guardBrowserCloseBeforeExit).toHaveBeenCalledOnce();
     expect(confirmViewerExit).not.toHaveBeenCalled();
     expect(confirmAppExit).not.toHaveBeenCalled();
+    expect(exitApp).not.toHaveBeenCalled();
+  });
+
+  it("releases a held document approval if the later application confirmation is cancelled", async () => {
+    const { request } = exitProbe([terminalTab()], false);
+    await act(async () => { request(); });
+    expect(guardBrowserCloseBeforeExit).toHaveBeenCalledOnce();
+    expect(releaseBrowserExitGuard).toHaveBeenCalledOnce();
+    expect(finalizeBrowserExit).not.toHaveBeenCalled();
+    expect(exitApp).not.toHaveBeenCalled();
+  });
+
+  it("rechecks a document approval before the native exit and releases it if stale", async () => {
+    vi.mocked(verifyBrowserExitGuard).mockReturnValueOnce(false);
+    const { request } = exitProbe([], true);
+    await act(async () => { request(); });
+    expect(verifyBrowserExitGuard).toHaveBeenCalledOnce();
+    expect(releaseBrowserExitGuard).toHaveBeenCalledOnce();
+    expect(finalizeBrowserExit).not.toHaveBeenCalled();
     expect(exitApp).not.toHaveBeenCalled();
   });
 

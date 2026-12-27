@@ -6,12 +6,7 @@ import { listQueryTabs } from "../../lib/queryRegistry";
 import { t as tr } from "../../lib/i18n";
 import { saveBackupSettingsBeforeExit } from "../../stores/backupSettingsStore";
 import { confirmViewerExit } from "../../lib/openFile/closeGuard";
-import {
-  finalizeBrowserExit,
-  guardBrowserCloseBeforeExit,
-  releaseBrowserExitGuard,
-  verifyBrowserExitGuard,
-} from "../../lib/browser/closeCoordinator";
+import { prepareDocumentExitApproval, type DocumentExitApproval } from "../../lib/openFile/documentExit";
 import { useExplorerStore } from "../../stores/explorerStore";
 import { useWorkspacePlatformStore } from "../../stores/workspacePlatformStore";
 
@@ -56,12 +51,12 @@ export function useApplicationExit(context: UseApplicationExitContext) {
     if (exitRequestInFlightRef.current) return;
     exitRequestInFlightRef.current = true;
     void (async () => {
-      // The browser exit preflight stays held across the remaining exit steps.
-      // Any later cancellation releases its guards and keeps every draft/page.
-      let browserExitHeld = false;
+      // Core owns the document-exit receipt across every remaining exit step.
+      // Cancellation releases the original participant and preserves its drafts.
+      let approval: DocumentExitApproval | null = null;
       try {
-        if (!(await guardBrowserCloseBeforeExit())) return;
-        browserExitHeld = true;
+        approval = await prepareDocumentExitApproval();
+        if (!approval) return;
         const openTabs = [
           ...tabsRef.current,
           ...useExplorerStore.getState().tabs,
@@ -79,12 +74,13 @@ export function useApplicationExit(context: UseApplicationExitContext) {
           listQueryTabs().map((entry) => entry.flushWorkspace?.()),
         );
         for (;;) {
-          if (typeof verifyBrowserExitGuard === "function" && !verifyBrowserExitGuard()) return;
+          if (!approval?.isCurrent()) return;
           try {
-            await exitApp();
+            await exitApp(approval.operationId());
             // Exit committed: only now release deferred discards.
-            browserExitHeld = false;
-            await finalizeBrowserExit();
+            const committed = approval;
+            approval = null;
+            await committed.finalize();
             return;
           } catch (error) {
             const reason = error instanceof Error ? error.message : String(error);
@@ -100,8 +96,11 @@ export function useApplicationExit(context: UseApplicationExitContext) {
           }
         }
       } finally {
-        if (browserExitHeld) await releaseBrowserExitGuard();
-        exitRequestInFlightRef.current = false;
+        try {
+          await approval?.release();
+        } finally {
+          exitRequestInFlightRef.current = false;
+        }
       }
     })();
   }, [confirmAppExit, confirmExitWithOpenTabs, exitRequestInFlightRef, tabsRef]);

@@ -462,12 +462,7 @@ pub async fn plugin_mfa_migrate_and_restart(
     master_password: String,
     operation_id: Option<String>,
 ) -> Result<(), String> {
-    if operation_id.is_none() {
-        app.state::<AppState>()
-            .core
-            .browser
-            .ensure_unguarded_safe()?;
-    }
+    crate::runtime::document_lifecycle::require_approval(&app, operation_id.as_deref())?;
     let request = zeroize::Zeroizing::new(master_password);
     let owner = app.clone();
     let handoff = tauri::async_runtime::spawn_blocking(move || {
