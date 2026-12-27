@@ -174,21 +174,34 @@ class CrashRegressionTests(unittest.TestCase):
         self.assertEqual(workflow["jobs"]["summarize"]["name"], "qa-ui-auto-platforms-result")
         self.assertNotIn("!inputs.quick", workflow["jobs"]["publish-issues"]["if"])
 
-    def test_failed_or_missing_case_summary_fails_all_scopes(self):
+    def test_completed_case_failures_do_not_fail_workflow_but_invalid_execution_does(self):
         jobs = yaml.safe_load((ROOT / ".github/workflows/qa-ui-auto-platforms.yml").read_text())["jobs"]
-        gate = next(s for s in jobs["summarize"]["steps"] if s.get("name") == "Require all planned cases to pass")
-        self.assertEqual(gate["if"], "needs.plan.result == 'success'")
-        for passed in (True, False, None):
-            with self.subTest(passed=passed), tempfile.TemporaryDirectory() as tmp:
-                directory = Path(tmp) / "qa-ui-auto-report"
+        gate = next(s for s in jobs["summarize"]["steps"] if s.get("name") == "Require complete QA execution evidence")
+        self.assertEqual(gate["if"], "always() && needs.plan.result == 'success'")
+        script = gate["run"].split("python - <<'PYTHON'\n", 1)[1].rsplit('PYTHON', 1)[0]
+        for summary, expected in (({"passed": True, "report_ok": True}, True),
+                                  ({"passed": False, "report_ok": True}, True),
+                                  ({"passed": False, "report_ok": False}, False),
+                                  ({"passed": True, "report_ok": False}, False),
+                                  ({"passed": True}, False), ({"report_ok": True}, False),
+                                  ({"passed": False, "report_ok": "true"}, False), (None, False)):
+            with self.subTest(summary=summary), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                directory = root / "qa-ui-auto-report"
                 directory.mkdir()
-                if passed is not None:
-                    (directory / "ci-summary.json").write_text(json.dumps({"passed": passed}))
-                # Execute the exact workflow gate: no substitute predicate.
-                command = gate["run"].replace("python -c", '"' + sys.executable + '" -c', 1)
-                result = subprocess.run(command, shell=True, cwd=tmp, capture_output=True,
-                                        env={**os.environ, "PYTHONUTF8": "1"})
-                self.assertEqual(result.returncode == 0, passed is True, result.stderr)
+                path = directory / "ci-summary.json"
+                step_summary = root / "step-summary.md"
+                if summary is not None:
+                    path.write_text(json.dumps(summary))
+                result = subprocess.run([sys.executable, '-B', '-c', script], cwd=tmp, capture_output=True,
+                                        env={**os.environ, "PYTHONUTF8": "1", "GITHUB_STEP_SUMMARY": str(step_summary)})
+                self.assertEqual(result.returncode == 0, expected, result.stderr)
+                if summary is not None:
+                    self.assertEqual(json.loads(path.read_text()), summary)
+                    text = step_summary.read_text(encoding='utf-8')
+                    self.assertEqual('Workflow execution: COMPLETE' in text, expected)
+                    self.assertEqual('All planned cases passed: YES' in text, summary.get('passed') is True)
+                    self.assertEqual(text, (directory / 'summary.md').read_text(encoding='utf-8'))
 
 
 if __name__ == "__main__":

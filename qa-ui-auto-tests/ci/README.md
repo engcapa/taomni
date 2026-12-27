@@ -638,11 +638,29 @@ Read the run's **qa-ui-auto-platforms-result** summary and download
 The UUID keeps multiple reusable calls within one caller isolated. The plan
 summary lists exact selected IDs, reasons and changed paths before execution. `selection.json` binds the selected commit, source,
 runner and case hashes. Raw runner summaries and receipts are not rewritten.
-Every scope requires `ci-summary.json.passed`. A failed or skipped planned
-case, missing evidence, native identity mismatch, failed setup or failed
-supporting job makes the final check fail. `build.log`, `runner.log`,
-`ci-outcome.json`, service/desktop readiness and screenshot metadata identify
-the failing phase. Each Actions run retains its original failures.
+The Actions execution status and the strict product test result are separate:
+
+- `ci-summary.json.report_ok` must be `true` for the workflow to succeed. The
+  planned shards must complete with valid evidence; missing results or receipts,
+  native identity mismatch, failed setup, or a failed supporting job still
+  makes the workflow fail.
+- `ci-summary.json.passed` is the strict all-cases result. A failed or recorded
+  skipped planned case remains non-passing and appears in the original reports,
+  counts and failure list, but does not alone fail a completed workflow. A
+  green Actions run does not certify QA acceptance or release readiness; those
+  decisions still require passing evidence and review of coverage gaps.
+
+Both statuses are shown in the final Actions job summary. `build.log`,
+`runner.log`, `ci-outcome.json`, service/desktop readiness and screenshot
+metadata identify the failing phase. Each Actions run retains its original
+failures.
+
+The Screenshot frontend packaging repair excludes unrelated Core `public/`
+assets from the signed module bundle. It does not change a product control,
+IPC or workflow, so no executable case definition changes are needed. The
+existing signed Screenshot OCR, recording, and update/rollback cases
+(`TC-MODULES-061`, `TC-MODULES-062`, `TC-MODULES-109`) retain their assertions;
+the artifact recovery contracts separately verify the build/cache boundary.
 
 Issue sync deduplicates
 by combination/case and updates the run link; it does not close issues from a

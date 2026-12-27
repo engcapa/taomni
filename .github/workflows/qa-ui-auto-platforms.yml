@@ -278,7 +278,7 @@ jobs:
       - run: python -m pip install pyyaml==6.0.2 jsonschema==4.25.1 numpy==2.4.4 Pillow==12.1.1
       - name: Validate QA tools
         if: inputs.scope != 'selected'
-        run: python -m unittest test_native_application_restart test_native_restore_relaunch test_native_application_shutdown test_native_process_group test_native_driver_lifecycle test_native_windows_integrity test_session_config test_credential_store test_credential_store_readiness test_ci_sharding test_ci_build_pipeline test_ci_native_artifact test_ci_selection test_ci_report test_ci_execute test_ci_desktop test_navigation test_ci_provenance test_ci_services test_ci_tcp_throttle test_ci_mysql test_ci_clickhouse test_ci_maven_warmup test_java_real_project test_vnc_required test_dev_contract test_rdp_encoder_tools test_mstsc_process test_native_fixture_cleanup test_native_webdriver_transport test_tauri_webdriver.NativeSessionTransportTest test_tauri_webdriver.NativeSessionFillTest test_tauri_webdriver.MacosDebuggerProcessTest test_host_clipboard test_folder_dialog test_folder_dialog_wayland test_folder_dialog_macos test_verification_workflow test_native_isolation.NativeIsolationTest test_native_reset_boundaries test_native_window_focus test_window_context test_updater_fixture test_native_app_menu test_mouse_steps test_native_assertions test_window_drag test_element_geometry test_screenshot_scenarios test_color_input test_drag_path test_screenshot_mask test_stage_screenshot_artifacts test_setup_screenshot_ocr
+        run: python -m unittest test_native_application_restart test_native_restore_relaunch test_native_application_shutdown test_native_process_group test_native_driver_lifecycle test_native_windows_integrity test_session_config test_credential_store test_credential_store_readiness test_ci_sharding test_ci_build_pipeline test_ci_native_artifact test_ci_selection test_ci_report test_ci_execute test_ci_desktop test_navigation test_ci_provenance test_ci_services test_ci_tcp_throttle test_ci_mysql test_ci_clickhouse test_ci_maven_warmup test_java_real_project test_vnc_required test_dev_contract test_rdp_encoder_tools test_mstsc_process test_native_fixture_cleanup test_native_webdriver_transport test_tauri_webdriver.NativeSessionTransportTest test_tauri_webdriver.NativeSessionFillTest test_tauri_webdriver.MacosDebuggerProcessTest test_host_clipboard test_folder_dialog test_folder_dialog_wayland test_folder_dialog_macos test_verification_workflow test_native_isolation.NativeIsolationTest test_native_reset_boundaries test_native_window_focus test_window_context test_updater_fixture test_native_app_menu test_mouse_steps test_native_assertions test_window_drag test_element_geometry test_screenshot_scenarios test_color_input test_drag_path test_screenshot_mask test_stage_screenshot_artifacts test_setup_screenshot_ocr test_native_observation_contract
       - name: Native pointer and SSH desktop fixture contracts
         if: inputs.scope != 'selected'
         run: python -m unittest test_native_pointer test_native_element_query test_ci_file_manager test_ci_x11_session test_ci_ssh_features test_runtime_errors test_native_resize_observer test_native_console test_terminal_burst_probe test_ci_windows_ssh_shell test_ci_windows_posix_ssh test_native_drag test_backup_cloud test_backup_journal test_browser_evidence test_keyboard_steps
@@ -301,6 +301,10 @@ jobs:
       - name: Browser and native language startup observer contracts
         if: inputs.scope != 'selected'
         run: node --test .agents/skills/qa-ui-auto/scripts/test_language_startup_observer.mjs .agents/skills/qa-ui-auto/scripts/test_native_language_startup_observer.mjs .agents/skills/qa-ui-auto/scripts/test_sdk_action_trace.mjs .agents/skills/qa-ui-auto/scripts/test_file_open_probe.mjs .agents/skills/qa-ui-auto/scripts/test_native_paced_input.mjs .agents/skills/qa-ui-auto/scripts/test_native_pointer_activation.mjs
+      - name: Native element state contracts
+        run: node --test .agents/skills/qa-ui-auto/scripts/test_native_element_state.cjs
+      - name: Generated source audit contract
+        run: node --test scripts/source-file-size.test.mjs
       - name: Wayland automation contracts
         if: inputs.scope != 'selected'
         run: python -m unittest test_wayland_tools test_multi_display test_ci_wayland_startup test_ci_wayland_capture test_screenshot_flash_sampler
@@ -365,6 +369,10 @@ jobs:
         run: python -m unittest test_crash_regressions test_ui_contract_gen test_ui_contrast
       - name: Hosted platform selection and dependency recovery contracts
         run: python -m unittest test_ci_selection.MacosRunnerSelectionTests test_ci_linux_apt test_browser_windows_target test_browser_windows_input test_browser_x11_target
+      - name: Voice fixture download recovery contracts
+        run: python -m unittest discover -s scripts -p test_voice_fixture.py
+      - name: Module artifact recovery contracts
+        run: python -m unittest discover -s scripts -p test_qa_artifact_recovery.py
       - name: Source paste and restore observation contracts
         run: python -m unittest test_fill_paste test_keyboard_steps test_native_contenteditable test_native_webdriver_transport test_native_restore_relaunch test_module_restore_observation test_module_restore_retained_observation
       - name: Official module artifact, trust boundary and lifecycle case contracts
@@ -1175,9 +1183,27 @@ jobs:
                   stream.write(text)
           sys.exit(bool(failures))
           PYTHON
-      - name: Require all planned cases to pass
-        if: needs.plan.result == 'success'
-        run: python -c "import json, sys; result = json.load(open('qa-ui-auto-report/ci-summary.json')); sys.exit(0 if result['passed'] else 1)"
+      - name: Require complete QA execution evidence
+        if: always() && needs.plan.result == 'success'
+        run: |
+          python - <<'PYTHON'
+          import json, os, pathlib, sys
+          root = pathlib.Path('qa-ui-auto-report')
+          result = json.loads((root / 'ci-summary.json').read_text(encoding='utf-8'))
+          execution_ok = result.get('report_ok') is True and isinstance(result.get('passed'), bool)
+          all_cases_passed = result.get('passed') is True
+          text = (
+              '\n## Final QA status\n\n'
+              f"- Workflow execution: {'COMPLETE' if execution_ok else 'INCOMPLETE'}\n"
+              f"- All planned cases passed: {'YES' if all_cases_passed else 'NO — review failures and skips'}\n"
+              '- A complete workflow is not an all-cases pass; inspect the original reports.\n'
+          )
+          print(text)
+          for target in (root / 'summary.md', pathlib.Path(os.environ['GITHUB_STEP_SUMMARY'])):
+              with target.open('a', encoding='utf-8') as stream:
+                  stream.write(text)
+          sys.exit(0 if execution_ok else 1)
+          PYTHON
       - uses: actions/upload-artifact@v4
         if: always()
         with:

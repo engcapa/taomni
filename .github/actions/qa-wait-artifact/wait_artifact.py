@@ -41,6 +41,10 @@ class Package(NamedTuple):
     caller: str
     signer: str
 
+    @property
+    def builder(self) -> str:
+        return self.signer.replace(" / Sign official ", " / Build unsigned ", 1)
+
 
 def packages(platform: str, key: str, capabilities: list[str]) -> list[Package]:
     os_name = PLATFORMS[platform]
@@ -60,7 +64,7 @@ def packages(platform: str, key: str, capabilities: list[str]) -> list[Package]:
 
 
 def producer_result(package: Package, jobs: list[dict]) -> str | None:
-    """Only the target signer or a failed shared prerequisite can block this package."""
+    """Only the target builder, signer or a shared prerequisite can block this package."""
     prefix = package.caller + " / "
     for job in jobs:
         name = job["name"]
@@ -71,11 +75,14 @@ def producer_result(package: Package, jobs: list[dict]) -> str | None:
             return conclusion
         if name == package.caller and conclusion in FAILED | {"skipped"}:
             return conclusion
-        # sign.needs includes the entire unsigned build matrix and shared frontends.
-        # Optional frontend jobs can be skipped. Sign matrix siblings are independent.
-        if name.startswith(prefix) and not name.startswith(prefix + "Sign official "):
-            if conclusion in FAILED:
-                return conclusion
+        if name == package.builder and conclusion in FAILED | {"skipped"}:
+            return conclusion
+        # Both build and sign matrices are independent by target. Shared source
+        # and frontend prerequisites still fail every affected target if broken.
+        if name.startswith((prefix + "Build unsigned ", prefix + "Sign official ")):
+            continue
+        if name.startswith(prefix) and conclusion in FAILED:
+            return conclusion
     return None
 
 
@@ -134,7 +141,8 @@ def wait_and_download(client: ShardArtifacts, required: list[Package], poll=30, 
             result = producer_result(package, jobs)
             if result == "success":
                 # The upload can finish after the artifact snapshot but before the jobs query.
-                if time.monotonic() - completed.setdefault(name, time.monotonic()) >= grace:
+                first_seen = completed.setdefault(name, time.monotonic())
+                if time.monotonic() - first_seen >= grace:
                     raise RuntimeError(f"{package.signer} succeeded but {name} is still absent")
             elif result:
                 raise RuntimeError(f"Producer for {name} ended with {result} ({package.caller})")
