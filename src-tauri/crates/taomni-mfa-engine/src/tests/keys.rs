@@ -133,7 +133,7 @@ fn legacy_store_without_a_check_verifies_its_first_ciphertext_before_binding() {
 fn fixed_v1_ciphertext_and_key_check_still_decrypt_without_rewriting() {
     // Independently generated AES-256-GCM vectors (Python cryptography), using
     // the original v1 account AAD, key-check AAD/plaintext and record layout.
-    let conn = connection();
+    let mut conn = connection();
     let ciphertext =
         hex::decode("22d185274e9502cc2d88e2adf79bc210fe9939584db2bae9c3126800cbfe8a59b6512975")
             .unwrap();
@@ -151,7 +151,7 @@ fn fixed_v1_ciphertext_and_key_check_still_decrypt_without_rewriting() {
         operations::codes(&conn, &key, None, 0).unwrap()[0].code,
         "755224"
     );
-    let next = operations::hotp_next(&conn, &key, "legacy-account-0001").unwrap();
+    let next = operations::hotp_next(&mut conn, &key, "legacy-account-0001").unwrap();
     assert_eq!((next.code.as_str(), next.counter), ("287082", 1));
     let sealed = store::get_sealed(&conn, "legacy-account-0001")
         .unwrap()

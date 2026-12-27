@@ -107,12 +107,48 @@ pub fn delete(conn: &Connection, id: &str) -> Result<(), String> {
     }
 }
 
-pub fn hotp_next(conn: &Connection, key: &DataKey, id: &str) -> Result<MfaCode, String> {
-    if !store::increment_counter(conn, id)? {
-        return Err(not_found());
+/// Standalone owner: only return a new code after an actual top-level commit.
+/// An unexpectedly lingering transaction (e.g. failed I/O rollback) must not
+/// be mistaken for the independently admitted host transaction.
+pub fn hotp_next(conn: &mut Connection, key: &DataKey, id: &str) -> Result<MfaCode, String> {
+    if !conn.is_autocommit() {
+        return Err("mfa database: HOTP standalone transaction required".into());
     }
-    let sealed = store::get_sealed(conn, id)?.ok_or_else(not_found)?;
+    let result = advance_hotp(conn, key, id)?;
+    if !conn.is_autocommit() {
+        return Err("mfa database: HOTP commit not confirmed".into());
+    }
+    Ok(result)
+}
+
+/// Transaction owner only: stage an advance inside the signed host's existing
+/// admission transaction. The owner must complete its post-operation check
+/// and COMMIT before exposing the result to IPC. No standalone fallback.
+pub fn hotp_next_in_transaction(
+    conn: &mut Connection,
+    key: &DataKey,
+    id: &str,
+) -> Result<MfaCode, String> {
+    if conn.is_autocommit() {
+        return Err("mfa database: HOTP outer transaction required".into());
+    }
+    advance_hotp(conn, key, id)
+}
+
+fn advance_hotp(conn: &mut Connection, key: &DataKey, id: &str) -> Result<MfaCode, String> {
+    // The first statement is an UPDATE, so separate connections cannot both
+    // generate from the same newly advanced counter. Failure to decrypt rolls
+    // back the savepoint instead of silently consuming or corrupting it.
+    let tx = conn.savepoint().map_err(|e| format!("mfa database: {e}"))?;
+    let sealed = store::advance_hotp_sealed(&tx, id)?.ok_or_else(not_found)?;
     let secret = store::open_secret(key, &sealed)?;
+    if !(otp::MIN_DIGITS..=otp::MAX_DIGITS).contains(&sealed.account.digits) {
+        return Err(crate::validation::invalid(
+            "digits",
+            "stored HOTP digits are invalid",
+        ));
+    }
+    tx.commit().map_err(|e| format!("mfa database: {e}"))?;
     Ok(store::code_for(&sealed.account, &secret, now_ms()))
 }
 

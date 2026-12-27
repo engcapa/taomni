@@ -127,7 +127,7 @@ jobs:
         run: |
           set -o pipefail
           cargo test --manifest-path src-tauri/Cargo.toml -p taomni-mfa-engine --lib --locked -- --test-threads=1 --nocapture 2>&1 | tee modular-export-evidence/mfa-engine-unit.log
-          python -c 'from pathlib import Path; assert "21 passed; 0 failed; 0 ignored" in Path("modular-export-evidence/mfa-engine-unit.log").read_text(), "Missing actual read-only and retained MFA engine contracts"'
+          python -c 'from pathlib import Path; assert "26 passed; 0 failed; 0 ignored" in Path("modular-export-evidence/mfa-engine-unit.log").read_text(), "Missing actual read-only and retained MFA engine contracts"'
       - name: Verify legacy exports with the original read-only Vault key
         env:
           TAOMNI_GATE_EVIDENCE_DIR: ${{ github.workspace }}/modular-export-evidence

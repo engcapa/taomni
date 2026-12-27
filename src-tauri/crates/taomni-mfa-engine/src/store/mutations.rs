@@ -1,6 +1,6 @@
 //! Metadata, order, usage, HOTP counters and explicit account reset.
 use super::{
-    accounts::{get_account, list_accounts},
+    accounts::{ACCOUNT_COLUMNS, SealedAccount, get_account, list_accounts, row_to_sealed},
     schema::sql_err,
 };
 use crate::{
@@ -8,7 +8,7 @@ use crate::{
     now_ms,
     validation::{MAX_ACCOUNT, MAX_GROUP, MAX_ISSUER, MAX_NOTE, clean_text, invalid},
 };
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, OptionalExtension, params};
 
 pub fn update_account(
     conn: &Connection,
@@ -76,15 +76,61 @@ pub fn reorder(conn: &mut Connection, ids: &[String]) -> Result<(), String> {
     tx.commit().map_err(sql_err)
 }
 
-/// Advance an HOTP counter. Returns `false` for unknown or non-HOTP accounts.
+// SQLite normally promotes overflowing integer arithmetic to REAL. Keep the
+// counter integer/nonnegative and bounded in the same UPDATE that advances it.
+const ADVANCE_HOTP_SQL: &str = "UPDATE mfa_accounts SET counter = counter + 1, updated_at = ?2 \
+    WHERE id = ?1 AND kind = 'hotp' AND typeof(counter) = 'integer' \
+    AND counter >= 0 AND counter < ?3";
+
+fn check_hotp_advance_miss(conn: &Connection, id: &str) -> Result<(), String> {
+    let account_exists: bool = conn
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM mfa_accounts WHERE id = ?1 AND kind = 'hotp')",
+            [id],
+            |row| row.get(0),
+        )
+        .map_err(sql_err)?;
+    if account_exists {
+        Err(invalid(
+            "counter",
+            "stored HOTP counter is invalid or exhausted",
+        ))
+    } else {
+        Ok(())
+    }
+}
+
+/// Advance an HOTP counter. Returns `false` for unknown or non-HOTP accounts;
+/// an invalid or exhausted stored counter is an error and is not changed.
 pub fn increment_counter(conn: &Connection, id: &str) -> Result<bool, String> {
-    conn.execute(
-        "UPDATE mfa_accounts SET counter = counter + 1, updated_at = ?2 \
-         WHERE id = ?1 AND kind = 'hotp'",
-        params![id, now_ms()],
-    )
-    .map(|n| n > 0)
-    .map_err(sql_err)
+    let changed = conn
+        .execute(ADVANCE_HOTP_SQL, params![id, now_ms(), i64::MAX])
+        .map_err(sql_err)?;
+    if changed == 0 {
+        check_hotp_advance_miss(conn, id)?;
+    }
+    Ok(changed == 1)
+}
+
+/// One statement changes the persisted counter and returns the exact sealed
+/// row for that advance. The caller must hold a savepoint/transaction until
+/// decryption succeeds and commit completes; never read it again separately.
+pub(crate) fn advance_hotp_sealed(
+    conn: &Connection,
+    id: &str,
+) -> Result<Option<SealedAccount>, String> {
+    let sealed = conn
+        .query_row(
+            &format!("{ADVANCE_HOTP_SQL} RETURNING {ACCOUNT_COLUMNS}, secret_ct, secret_nonce"),
+            params![id, now_ms(), i64::MAX],
+            row_to_sealed,
+        )
+        .optional()
+        .map_err(sql_err)?;
+    if sealed.is_none() {
+        check_hotp_advance_miss(conn, id)?;
+    }
+    Ok(sealed)
 }
 
 pub fn mark_used(conn: &Connection, id: &str) -> Result<Option<MfaAccount>, String> {

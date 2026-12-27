@@ -51,7 +51,7 @@
 | 22a · 能力补全 | R28 bounded 文档文件编辑/私有 undo 快照、Core Viewer 真实授权文本读取、真实 ZIP 目录/摘要与原子提取（R30 根句柄+私有暂存）、安全 backup、有限插件目录，模型传输底层（全零 digest 在 URL/文件/网络访问前拒绝） | Core Notes 数据库/非文本 Viewer/实际 undo、S3/Azure Worker 独立 scope/上传/删除/签名 GET、DAP/隧道、实际 llm.chat/模型管理、下载 UI/IPC/重启未完 |
 | 22b · 个人通信 | R29 grant 独立个人上下文（无代码工作树、未知出口或其他动作）、草稿/本人、跨 dispatch 未知发送阻断 | 邮件/日历/联系人实际 scoped adapter、附件和投影、发送副作用与核对未接通；未经本人批准不发送 |
 | 22c · 浏览器 | R29 profile/真实 Core 数据根/空目录/HTTPS 精确域与跳转等政策 | 独立浏览器 DOM 和网络中介、缓存/Cookie 隔离与截图引擎未实现，策略通过仍不可执行 |
-| 22d · 媒体/MFA | R29 本人及选择/本地优先/无明文门控；撤销无真实认证的模拟回执 | 窗口选择/本地 OCR/ASR host、实际 target/round MFA broker、HOTP 持久反重放及审计未实现，拒绝而非模拟成功 |
+| 22d · 媒体/MFA | R29 本人及选择/本地优先/无明文门控；撤销无真实认证的模拟回执；R38 现有桌面 HOTP 同事务原子计数及失败拒绝 | 窗口选择/本地 OCR/ASR host、实际 target/round MFA broker、Agent HOTP 一次消费及跨代次恢复防重放与审计未实现，拒绝而非模拟成功 |
 | 23 · 插件 | 实际 Core registry、最低稳定 SemVer/权限、精准撤权、受限真实 `plugin.list`；不改共享 schema | actual scoped RPC、签名/启停升级/离线包的 Fleet 权限、旧目录兼容与操作 drain 托管证据 |
 | 25 · 测试性能 | 局部真实文件/SQLite/回环单元，静态检查、原用例保留、1/3/5 slot store；R31 增加 2 个 Cron 控件且 catalog 已同步；验证记录见分轮 | 三端 browser/native、完整 crash-regression/ui-contract、真实 Worker 性能与托管 receipts 未取证；最新 Rust 回归及失败修复见分轮 |
 | 26 · 发行 | 69 wire/v13、旧数据/模块边界保留，拒绝无签名、无执行证明 | 未签发、未推送、未发布；三端包与 CLI 兼容、签名发行/G1–G11 未完成 |
@@ -98,7 +98,7 @@
 | 13 浏览器 | **探针** 实际 Core 私有数据根、独立空目录、HTTPS 精确允许域、跳转复核 | 非真实浏览器，未绑定 DOM engine/独立网络与 cache，open/navigate/snapshot/click/type/screenshot 不可执行；个人 Cookie 不复用 |
 | 14 截图/OCR/语音 | **策略门控** person-only、有效选择候选、local egress 与真实 Vault 锁 | 可信窗口/选区、local OCR/ASR host/选择内容范围及输出脱敏未接；不以请求参数冒充本人选择或采集结果 |
 | 15 隧道/代理/本地服务 | **受限接入** 回环 HTTP 固定纯文本预览 start/status/stop + TTL，非任意服务；实际 cron | 独立 tunnel.list/start/stop、SSH 受限隧道及安全取消未接通；公开绑定、高危服务、SocksCap 永久禁止 |
-| 16 Vault/MFA | **接入边界** Vault epoch/锁定撤权；**探针** MFA 本人、目标、认证轮次与禁空值 | 真实认证 broker、一次性 HOTP 增量/持久防重放未绑定，无成功模拟回执，无 secret/OTP/明文填入 Agent |
+| 16 Vault/MFA | **接入边界** Vault epoch/锁定撤权；**探针** MFA 本人、目标、认证轮次与禁空值；R38 实际桌面 HOTP 原子推进/持久防重复（非 Agent） | 真实认证 broker、Agent 一次授权与 HOTP 目标/轮次仍未绑定，无成功模拟回执，无 secret/OTP/明文填入 Agent |
 | 17 通知/剪贴板/备份/LLM | **接入** notification 实际事件、确认 clipboard.write_text、backup.status/trigger 安全一致性脱敏发布（区分缺失与未知状态，存在不代表完整性验证）；**底层** 验证下载（零 digest 拒绝） | `llm.chat` scoped 入口、模型目录/管理下载 UI/IPC/proxy/cancel/resume、通知/剪贴板各端实测；B-MODEL-DIGEST 3 个模型与 3 个平台 sidecar 缺真实可信摘要；clipboard.read 与 backup.restore/delete 禁止 |
 | 18 插件 | **接入受限** `plugin.list` 实际已安装 registry 投影（worker 仅授权 slug）；**探针** 启用/稳定版本/权限下限/精确撤权；保留 schema | `plugin.invoke` 无 scoped RPC，安装/启停/升级的 Fleet 审批及签名取证缺失，不能将 host 存在视为可执行 |
 | 19 WSL/串口/nettools | **未接通** | `wsl.list` 没有 Agent scoped 执行接口；串口/nettools 后端尚缺，保持禁用 |

@@ -9,7 +9,7 @@
 
 **R31–R39 接续（基线 `5a22afdd4`）**。本轮先处理 R31 的祖先授权、委派预算、写者时间、重试、自动化资金绑定、PR 计划、下载与手机 clone 评审问题。实际整改、测试与部分未完成项见 [R31 整改记录](../../docs-issue/taomni-agent-platform-code-review-20261227-r31.md) 及 [R31–R39 台账](rounds-31-39.md)。R31 的 Core 预算维度接线仍不具备 provider-attested 付费账户身份与真实发票归属；未接通的业务域、跨平台隔离及受控 Provider 不因风险修补而被签收。[逐项 TASK/AC、19 域、42 预设及 11 引擎审计](final-p0-p2-audit.md) 保持开放，按实际新增能力更新，不扩大 P3。
 
-R31 本地 checkpoint `7ae287b53`，`753ce1e95` 测试编译修正、`0091d7a55` 三项回归整改后定向 Rust 23/23 通过，integration 编译通过，D5 原跨进程回归待托管复测。R32 `322856b18` 补强真实 Windows 管道双向身份与权限检查（独立 Windows GNU CLI 交叉类型检查），并有驻留 Provider 续轮的绑定复核增量；R34 接入 Unix 当前受管工作树 branch/HEAD 引用，R36 补强跨 Run revision 的预算绑定；它们仅是部分生产接入，其他 R33–R39 开发仍未完成。R32 后续接续（基线 `960933f2b`）落实 Windows discovery 文件真实所有者/保护 ACL、持久 ACL 卷与受信目录句柄、原子发布及 CLI 读取复核；仅 Windows 目标交叉类型检查，真实 Windows 生命周期与完整 profile ACL 尚未签收。R35 冷离线只恢复设备加密答复草稿、重新连接手动核对并提交，已确认设备撤销持久清理；mobile-web 本地全套 111/111，TC-MOBILE-022 托管 browser 待执行，真实真机/权限并发及剩余开发未签收。所有 AC 仍开放。
+R31 本地 checkpoint `7ae287b53`，`753ce1e95` 测试编译修正、`0091d7a55` 三项回归整改后定向 Rust 23/23 通过，integration 编译通过，D5 原跨进程回归待托管复测。R32 `322856b18` 补强真实 Windows 管道双向身份与权限检查（独立 Windows GNU CLI 交叉类型检查），并有驻留 Provider 续轮的绑定复核增量；R34 接入 Unix 当前受管工作树 branch/HEAD 引用，R36 补强跨 Run revision 的预算绑定；它们仅是部分生产接入，其他 R33–R39 开发仍未完成。R32 后续接续（基线 `960933f2b`）落实 Windows discovery 文件真实所有者/保护 ACL、持久 ACL 卷与受信目录句柄、原子发布及 CLI 读取复核；仅 Windows 目标交叉类型检查，真实 Windows 生命周期与完整 profile ACL 尚未签收。R35 冷离线只恢复设备加密答复草稿、重新连接手动核对并提交，已确认设备撤销持久清理；mobile-web 本地全套 111/111，TC-MOBILE-022 托管 browser 待执行，真实真机/权限并发及剩余开发未签收。R38 现有桌面 HOTP 接入原子推进/持久防重复，独立实际 Engine 26/26（原代码确定性红测）；未新增 Agent OTP 或认证 broker、签名宿主未验收。所有 AC 仍开放。
 
 **2026-12-27 · R17–R22 增量与复审**。请求基线 `a36cb3469`，实际开工
 `8e23f648c`（保留后续仓库配置提交），首批 R17 本地提交 `b79d97900`。

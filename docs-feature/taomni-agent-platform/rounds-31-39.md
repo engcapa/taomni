@@ -41,7 +41,7 @@
 | R35 | 移动监督与接续、真实 Agent/PTY、子任务、竞速/checkpoint/PR | 部分实现：手机冷离线恢复加密的配对草稿、仅本机编辑，重连按目标/version 核对及明确手动发送、已确认权限撤销清草稿、配对撤销持久围栏；其余原生适配和完整真机接续未完 |
 | R36 | 真实账户预算、价格/账单、Cron/Webhook/PR 与委派闭环 | 部分实现：跨 Run review revision 继承实际来源预算并在派发/恢复时检查所有来源 Run、组合/触发器预算；真多账户、价格账单、硬 cap、完整自动化仍待开发 |
 | R37 | 对象存储/文档/Viewer/DAP/隧道/本地模型与 scoped plugin RPC | 待开发 |
-| R38 | 个人域、独立无登录态浏览器、可信媒体选择与 MFA broker | 待开发；缺可靠隔离及本人授权时保持禁用 |
+| R38 | 个人域、独立无登录态浏览器、可信媒体选择与 MFA broker | 部分实现：现有桌面 HOTP 原子计数/持久防重复；Agent 真实目标绑定 MFA broker 与敏感域仍未完成，缺可靠隔离及本人授权时保持禁用 |
 | R39 | TASK/AC/19 域/42 预设/11 DB 全量再核查、性能、迁移及发布 | 未开始；不得仅因轮次截止宣称 P2 全量完成 |
 
 ## 3. 验证及授权
@@ -98,3 +98,11 @@ R37 同路径真实 undo 的生产链复核：既有 `local_document::edit` 仅�
 - 修复前新增两项挂载回归 2 failed / 6 passed（冷离线不显示、撤销后仍保留草稿）；相关实现后定向 5 个文件 34/34，再运行全部 `mobile-web/src` **22 文件 111/111**。原断言保留，新增真实 WebCrypto 单元 fixture、in-flight save 围栏、event 4001 与未打开面板时的已确认撤销回归。
 - TC-MOBILE-022：新的可执行浏览器 oracle 验证 production bundle、真实浏览器 AES-GCM/IndexedDB/service worker、冷启动不执行 API 变更、重连必须明确绑定与手动提交、撤销；仅 HTTP/WS 远端边界为确定性 fixture，不以此验收真实 Rust listener/真机。TC-MOBILE-003 保留，现有政策/依赖、feature list 与 catalog 同步。QA audit 1367 个唯一用例 / 0 错误 / 原有 10 orphan 未增加；browser/native 留托管，不执行远端 CI。
 - 仍未完成：单项能力撤销主动同步、自身真实移动接续/PR 工程链、三端真实 Provider/PTY/预设、赛车及 checkpoint 长期恢复。TASK-19a/19b、AC-07/08/13/18 保持开放。
+
+## 8. R38 · 现有授权桌面 HOTP 原子推进与防重复
+
+真实既有 `mfa_hotp_next` 路径（`taomni-mfa-engine/operations.rs` / `store/{accounts,mutations}.rs`、签名 MFA host `plugins/mfa/src/commands.rs`）。原实现自提交递增再另行 SELECT，可使两个独立连接返回同一计数，错误密钥/nonce 仍推进、整数溢出或历史非法值归零。现通过受限 UPDATE RETURNING 取得同一精确 sealed row，校验、解密与结果在 savepoint/上层真实写事务内一致，提交失败不释放结果；独立调用必须真实 autocommit 边界，host 保留自身 BEGIN IMMEDIATE 与 COMMIT。拒绝不可表示的 SQLite 计数及错误类型，不回绕或由非法值归零。保持既有合法桌面 wire/授权流程，不新增 Agent 读取 OTP 的接口。
+
+- 隔离真实 engine + API crate，复用仓库锁的精确依赖版本/校验，仓库未改动之外的合成 DB fixture。原 21/21；原代码套用新测试真实红测：错误密钥后计数被推进、导入溢出和外层事务入口错误；真实 WAL 双连接用 test-only SQLite trace 确定性重排，原代码两次返回计数 (2,2)，应为 (1,2)。修复后全 engine 26/26（5 项新增），无失败或忽略，`/tmp/taomni-r38-hotp-patched-rebuild.log` 真实重编通过。测试用合成 RFC 数据，未访问个人密钥。
+- TC-MFA-101 原 native 断言保留，解释实际独立计数/事务回归；托管 legacy-export Engine 的精确测试数同步为 26，policy/dependencies 及控件 ID 不变。本机未进行跨进程、签名模块、实际 MFA 登录。
+- **未完成开发**：真实 Agent target/round MFA broker、本人审批消费与凭据租约、恢复旧备份的跨代次计数防回滚、前端超大整数契约、真实 OCR/ASR/邮件/联系人/日历/独立浏览器。禁止 Agent 获得 OTP/URI/密钥；TASK-22d、AC-06/12/19 仍开放。

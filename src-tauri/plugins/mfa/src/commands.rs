@@ -176,7 +176,9 @@ fn execute(
         Command::Update(id, patch) => serde_json::to_value(operations::update(conn, &id, &patch)?),
         Command::Delete(id) => serde_json::to_value(operations::delete(conn, &id)?),
         Command::Reorder(ids) => serde_json::to_value(operations::reorder(conn, &ids)?),
-        Command::HotpNext(id) => serde_json::to_value(operations::hotp_next(conn, key, &id)?),
+        Command::HotpNext(id) => {
+            serde_json::to_value(operations::hotp_next_in_transaction(conn, key, &id)?)
+        }
         Command::MarkUsed(id) => serde_json::to_value(operations::mark_used(conn, &id)?),
         Command::Prefs(prefs) => serde_json::to_value(operations::set_prefs(conn, &prefs)?),
         Command::Export(id, _) => serde_json::to_value(operations::export_uri(conn, key, &id)?),

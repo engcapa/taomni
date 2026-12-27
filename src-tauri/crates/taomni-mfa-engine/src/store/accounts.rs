@@ -5,17 +5,21 @@ use crate::{
     models::{MfaAccount, ValidAccount},
     now_ms,
     otp::{OtpAlgorithm, OtpKind},
+    validation::sqlite_counter,
 };
 use rusqlite::{Connection, OptionalExtension, params};
 use uuid::Uuid;
 use zeroize::Zeroizing;
 
-const ACCOUNT_COLUMNS: &str = "id, issuer, account_name, group_name, note, kind, algorithm, \
+pub(super) const ACCOUNT_COLUMNS: &str = "id, issuer, account_name, group_name, note, kind, algorithm, \
     digits, period, counter, pinned, sort_order, use_count, last_used_at, created_at, updated_at";
 
 fn row_to_account(row: &rusqlite::Row<'_>) -> rusqlite::Result<MfaAccount> {
     let kind: String = row.get(5)?;
     let algorithm: String = row.get(6)?;
+    let raw_counter: i64 = row.get(9)?;
+    let counter = u64::try_from(raw_counter)
+        .map_err(|_| rusqlite::Error::IntegralValueOutOfRange(9, raw_counter))?;
     Ok(MfaAccount {
         id: row.get(0)?,
         issuer: row.get(1)?,
@@ -26,7 +30,7 @@ fn row_to_account(row: &rusqlite::Row<'_>) -> rusqlite::Result<MfaAccount> {
         algorithm: OtpAlgorithm::parse(&algorithm).unwrap_or(OtpAlgorithm::Sha1),
         digits: row.get(7)?,
         period: row.get(8)?,
-        counter: row.get::<_, i64>(9)?.max(0) as u64,
+        counter,
         pinned: row.get::<_, i64>(10)? != 0,
         sort_order: row.get(11)?,
         use_count: row.get(12)?,
@@ -68,7 +72,7 @@ pub struct SealedAccount {
     pub nonce: Vec<u8>,
 }
 
-fn row_to_sealed(row: &rusqlite::Row<'_>) -> rusqlite::Result<SealedAccount> {
+pub(super) fn row_to_sealed(row: &rusqlite::Row<'_>) -> rusqlite::Result<SealedAccount> {
     Ok(SealedAccount {
         account: row_to_account(row)?,
         ciphertext: row.get(16)?,
@@ -150,6 +154,9 @@ pub fn insert_account(
     key: &DataKey,
     valid: &ValidAccount,
 ) -> Result<MfaAccount, String> {
+    // Also guard the lower-level public insertion API, whose ValidAccount
+    // value may have been constructed directly rather than by validate_input.
+    let counter = sqlite_counter(valid.counter)?;
     let id = Uuid::new_v4().to_string();
     let now = now_ms();
     let (ciphertext, nonce) = crypto::seal(key, &crypto::account_aad(&id), &valid.secret)?;
@@ -176,7 +183,7 @@ pub fn insert_account(
             valid.algorithm.as_str(),
             valid.digits,
             valid.period,
-            valid.counter as i64,
+            counter,
             ciphertext,
             nonce,
             fingerprint,

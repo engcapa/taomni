@@ -13364,6 +13364,7 @@ controls:
 - `TC-MFA-014` 在 browser/native 验证设置页修改主密码后保留同一账户、HOTP 计数与原密钥；旧密码不能解锁或导出，新密码恢复原验证码与 secret。浏览器只证明门禁，实际密钥重包由 native 验证。
 - `TC-MFA-016` 在 browser/native 验证单次导出仅授权当前账户、错误密码没有可见的 QR 或密钥、取消后重开会清除密码和错误，并验证两个账户各自的密钥和保留状态。
 - 账户校验、OTP、AES-GCM、key-check、事务导入和偏好存储由不依赖 Tauri/Vault 的 `taomni-mfa-engine` 提供；当前核心适配层仍持有连接和准入，独立 MFA 宿主尚未交付。`TC-MFA-015` 在 browser/native 验证重复拒绝、编辑/置顶、偏好重载、HOTP 连续性和取消/确认删除；native 使用真实 Vault 与 `mfa.db`，不把 browser stub 或 WebView reload 记作独立宿主或正常进程重启证据。
+- R38 desktop HOTP：`taomni-mfa-engine` 在真实 SQLite 事务内原子推进并读取同一计数，失败验证/解密/commit 不释放结果，拒绝溢出与无效持久值；保留既有授权 UI/wire 路径及 TC-MFA-101 native 断言。独立 Engine 并发、失败与持久化单元通过不等同签名宿主或 Agent 认证 broker 验收。
 
 ### 27.2 添加账户：密钥、截图、屏幕扫描与摄像头 ✅
 

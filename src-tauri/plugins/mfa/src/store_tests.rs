@@ -88,7 +88,7 @@ fn cancellation_before_outer_commit_rolls_back_hotp_preferences_and_import() {
     };
     let result = transaction(&mut conn, cancelled, |conn| {
         let key = Keys.load().unwrap().unwrap();
-        operations::hotp_next(conn, &key, &id).unwrap();
+        operations::hotp_next_in_transaction(conn, &key, &id).unwrap();
         operations::set_prefs(
             conn,
             &MfaPrefs {

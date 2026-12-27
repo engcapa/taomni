@@ -8,6 +8,10 @@ description: >-
   independent Python RFC 6238 code. After a WebView reload both accounts are
   read back from the encrypted mfa.db with the HOTP counter kept, and copying
   a code through the desktop clipboard path is announced.
+  Engine regressions separately exercise concurrent advances on independent
+  connections, decryption/commit rollback, invalid stored counters and signed
+  SQLite overflow; this authorized desktop code workflow is not an Agent MFA
+  broker or cross-authentication-round replay proof.
 covers: [F-MFA-1, F-MFA-2]
 tags: [mfa, native-boundary, p0]
 ui_standard: [UI-A11Y-01, UI-MNU-04]

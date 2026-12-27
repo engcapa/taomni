@@ -87,10 +87,10 @@ fn code_selection_hotp_next_and_export_preserve_existing_wire_contracts() {
     assert_eq!(current[0].code, "755224");
     assert_eq!(current[0].counter, 0);
     assert_eq!(current[0].valid_until_ms, None);
-    let next = operations::hotp_next(&conn, &key, &ids[0]).unwrap();
+    let next = operations::hotp_next(&mut conn, &key, &ids[0]).unwrap();
     assert_eq!((next.code.as_str(), next.counter), ("287082", 1));
     assert_eq!(
-        operations::hotp_next(&conn, &key, &added[1].id).unwrap_err(),
+        operations::hotp_next(&mut conn, &key, &added[1].id).unwrap_err(),
         ERR_NOT_FOUND
     );
     assert_eq!(
@@ -225,5 +225,261 @@ fn metadata_preferences_usage_order_and_deletion_keep_account_secrets_bound() {
     assert_eq!(
         operations::list(&conn).unwrap().accounts,
         vec![store::get_account(&conn, &added[1].id).unwrap().unwrap()]
+    );
+}
+
+#[test]
+fn hotp_advance_decrypt_failure_and_invalid_metadata_never_commit() {
+    let mut conn = connection();
+    let key = key();
+    let id = operations::add(&mut conn, &key, &[hotp_input("Fixture")], false)
+        .unwrap()
+        .added
+        .remove(0)
+        .id;
+    let before = store::get_account(&conn, &id).unwrap().unwrap();
+    let wrong_key = zeroize::Zeroizing::new([0x22; 32]);
+    assert_eq!(
+        operations::hotp_next(&mut conn, &wrong_key, &id).unwrap_err(),
+        ERR_KEY_MISMATCH
+    );
+    assert_eq!(store::get_account(&conn, &id).unwrap().unwrap(), before);
+    assert!(conn.is_autocommit());
+    let original = store::get_sealed(&conn, &id).unwrap().unwrap();
+    conn.execute(
+        "UPDATE mfa_accounts SET secret_nonce = zeroblob(12) WHERE id = ?1",
+        [&id],
+    )
+    .unwrap();
+    assert_eq!(
+        operations::hotp_next(&mut conn, &key, &id).unwrap_err(),
+        ERR_KEY_MISMATCH
+    );
+    assert_eq!(store::get_account(&conn, &id).unwrap().unwrap(), before);
+    conn.execute(
+        "UPDATE mfa_accounts SET secret_nonce = ?2, digits = 100 WHERE id = ?1",
+        rusqlite::params![id, original.nonce],
+    )
+    .unwrap();
+    assert!(
+        operations::hotp_next(&mut conn, &key, &id)
+            .unwrap_err()
+            .starts_with("MFA_INVALID_INPUT: digits")
+    );
+    assert_eq!(store::get_account(&conn, &id).unwrap().unwrap().counter, 0);
+    conn.execute("UPDATE mfa_accounts SET digits = 6 WHERE id = ?1", [&id])
+        .unwrap();
+    let next = operations::hotp_next(&mut conn, &key, &id).unwrap();
+    assert_eq!((next.code.as_str(), next.counter), ("287082", 1));
+}
+
+#[test]
+fn hotp_counter_signed_sqlite_bounds_and_corrupt_rows_fail_closed() {
+    let mut conn = connection();
+    let key = key();
+    let mut invalid = hotp_input("Fixture");
+    invalid.counter = i64::MAX as u64 + 1;
+    assert!(
+        operations::add(&mut conn, &key, &[invalid], false)
+            .unwrap_err()
+            .starts_with("MFA_INVALID_INPUT: counter")
+    );
+    assert_eq!(store::count_accounts(&conn).unwrap(), 0);
+    let mut invalid_direct = store::validate_input(&hotp_input("Fixture")).unwrap();
+    invalid_direct.counter = u64::MAX;
+    assert!(
+        store::insert_account(&conn, &key, &invalid_direct)
+            .unwrap_err()
+            .starts_with("MFA_INVALID_INPUT: counter")
+    );
+    let mut limit = hotp_input("Fixture");
+    limit.counter = i64::MAX as u64 - 1;
+    let id = operations::add(&mut conn, &key, &[limit], false)
+        .unwrap()
+        .added
+        .remove(0)
+        .id;
+    let terminal = operations::hotp_next(&mut conn, &key, &id).unwrap();
+    assert_eq!(terminal.counter, i64::MAX as u64);
+    assert_eq!(
+        terminal.code,
+        crate::otp::hotp(
+            b"12345678901234567890",
+            i64::MAX as u64,
+            6,
+            crate::otp::OtpAlgorithm::Sha1
+        )
+    );
+    let before = store::get_account(&conn, &id).unwrap().unwrap();
+    assert!(
+        operations::hotp_next(&mut conn, &key, &id)
+            .unwrap_err()
+            .starts_with("MFA_INVALID_INPUT: counter")
+    );
+    assert!(
+        store::increment_counter(&conn, &id)
+            .unwrap_err()
+            .starts_with("MFA_INVALID_INPUT: counter")
+    );
+    assert_eq!(store::get_account(&conn, &id).unwrap().unwrap(), before);
+    let raw: (String, i64) = conn
+        .query_row(
+            "SELECT typeof(counter), counter FROM mfa_accounts WHERE id=?1",
+            [&id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!(raw, ("integer".into(), i64::MAX));
+    // Previous overflowing/wrapped legacy data is not silently clamped to
+    // counter zero, and neither advance entrance mutates it.
+    for value in [
+        rusqlite::types::Value::Integer(-1),
+        rusqlite::types::Value::Real(9_223_372_036_854_775_808.0),
+    ] {
+        conn.execute(
+            "UPDATE mfa_accounts SET counter=?2 WHERE id=?1",
+            rusqlite::params![id, value],
+        )
+        .unwrap();
+        assert!(operations::codes(&conn, &key, None, 0).is_err());
+        assert!(
+            operations::hotp_next(&mut conn, &key, &id)
+                .unwrap_err()
+                .starts_with("MFA_INVALID_INPUT: counter")
+        );
+        assert!(store::increment_counter(&conn, &id).is_err());
+        let actual: rusqlite::types::Value = conn
+            .query_row("SELECT counter FROM mfa_accounts WHERE id=?1", [&id], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        assert_eq!(actual, value);
+    }
+}
+
+#[test]
+fn hotp_failed_commit_and_outer_rollback_leave_no_counter_advance() {
+    let mut conn = connection();
+    let key = key();
+    let id = operations::add(&mut conn, &key, &[hotp_input("Fixture")], false)
+        .unwrap()
+        .added
+        .remove(0)
+        .id;
+    // Fail the outermost savepoint's RELEASE/commit, not the UPDATE itself.
+    conn.execute_batch("PRAGMA foreign_keys=ON;
+        CREATE TABLE fixture_parents(id INTEGER PRIMARY KEY);
+        CREATE TABLE fixture_children(parent INTEGER REFERENCES fixture_parents(id) DEFERRABLE INITIALLY DEFERRED);
+        CREATE TRIGGER fixture_fail_commit AFTER UPDATE OF counter ON mfa_accounts BEGIN
+            INSERT INTO fixture_children VALUES(99);
+        END;").unwrap();
+    let before = store::get_account(&conn, &id).unwrap().unwrap();
+    assert!(operations::hotp_next(&mut conn, &key, &id).is_err());
+    assert!(conn.is_autocommit());
+    assert_eq!(store::get_account(&conn, &id).unwrap().unwrap(), before);
+    assert_eq!(
+        conn.query_row("SELECT COUNT(*) FROM fixture_children", [], |r| r
+            .get::<_, i64>(0))
+            .unwrap(),
+        0
+    );
+    conn.execute_batch("DROP TRIGGER fixture_fail_commit; BEGIN IMMEDIATE;")
+        .unwrap();
+    // The signed host's outer admission transaction remains in control:
+    // intermediate engine results are not exterior IPC receipts.
+    assert!(operations::hotp_next(&mut conn, &key, &id).is_err());
+    let staged = operations::hotp_next_in_transaction(&mut conn, &key, &id).unwrap();
+    assert_eq!(staged.counter, 1);
+    conn.execute_batch("ROLLBACK").unwrap();
+    assert_eq!(store::get_account(&conn, &id).unwrap().unwrap(), before);
+    assert!(operations::hotp_next_in_transaction(&mut conn, &key, &id).is_err());
+    let committed = operations::hotp_next(&mut conn, &key, &id).unwrap();
+    assert_eq!((committed.code.as_str(), committed.counter), ("287082", 1));
+}
+
+#[test]
+fn concurrent_hotp_advances_return_distinct_committed_counters_after_reopen() {
+    use std::{
+        fs,
+        path::PathBuf,
+        sync::{Arc, Barrier},
+        thread,
+        time::Duration,
+    };
+    struct Disposable(PathBuf);
+    impl Drop for Disposable {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+    let dir =
+        Disposable(std::env::temp_dir().join(format!("taomni-hotp-unit-{}", uuid::Uuid::new_v4())));
+    fs::create_dir(&dir.0).unwrap();
+    let db = dir.0.join("mfa.db");
+    let mut setup = store::open_db(&db).unwrap();
+    let key = key();
+    let id = operations::add(&mut setup, &key, &[hotp_input("Fixture")], false)
+        .unwrap()
+        .added
+        .remove(0)
+        .id;
+    drop(setup);
+    const THREADS: usize = 6;
+    const ADVANCES: usize = 12;
+    let connections: Vec<_> = (0..THREADS)
+        .map(|_| {
+            let conn = rusqlite::Connection::open(&db).unwrap();
+            conn.busy_timeout(Duration::from_secs(15)).unwrap();
+            conn
+        })
+        .collect();
+    let barrier = Arc::new(Barrier::new(THREADS));
+    let workers: Vec<_> = connections
+        .into_iter()
+        .map(|mut conn| {
+            let barrier = barrier.clone();
+            let id = id.clone();
+            thread::spawn(move || {
+                let key = super::fixtures::key();
+                barrier.wait();
+                (0..ADVANCES)
+                    .map(|_| operations::hotp_next(&mut conn, &key, &id).unwrap())
+                    .collect::<Vec<_>>()
+            })
+        })
+        .collect();
+    let mut advances: Vec<_> = workers
+        .into_iter()
+        .flat_map(|w| w.join().unwrap())
+        .collect();
+    advances.sort_by_key(|result| result.counter);
+    // Uniqueness is on moving factors, not six-digit strings (RFC collisions
+    // are possible for different factors). Every response corresponds to its
+    // own exact committed increment, never a later connection's snapshot.
+    for (index, result) in advances.iter().enumerate() {
+        let expected = index as u64 + 1;
+        assert_eq!(result.counter, expected);
+        assert_eq!(
+            result.code,
+            crate::otp::hotp(
+                b"12345678901234567890",
+                expected,
+                6,
+                crate::otp::OtpAlgorithm::Sha1
+            )
+        );
+    }
+    assert_eq!(advances.len(), THREADS * ADVANCES);
+    let mut reopened = rusqlite::Connection::open(&db).unwrap();
+    let final_counter = (THREADS * ADVANCES) as u64;
+    assert_eq!(
+        store::get_account(&reopened, &id).unwrap().unwrap().counter,
+        final_counter
+    );
+    assert_eq!(
+        operations::hotp_next(&mut reopened, &key, &id)
+            .unwrap()
+            .counter,
+        final_counter + 1
     );
 }

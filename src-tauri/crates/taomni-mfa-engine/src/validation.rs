@@ -16,6 +16,14 @@ pub(crate) fn invalid(field: &str, detail: &str) -> String {
     format!("{ERR_INVALID_INPUT}: {field}: {detail}")
 }
 
+/// SQLite INTEGER is signed even though the HOTP moving factor is u64.
+/// Reject values our existing database cannot represent, never wrap to a
+/// negative number that would later be interpreted as a reused counter.
+pub(crate) fn sqlite_counter(counter: u64) -> Result<i64, String> {
+    i64::try_from(counter)
+        .map_err(|_| invalid("counter", "exceeds the supported SQLite integer range"))
+}
+
 pub(crate) fn clean_text(value: &str, field: &str, max: usize) -> Result<String, String> {
     let trimmed = value.trim();
     if trimmed.chars().count() > max {
@@ -53,7 +61,10 @@ pub fn validate_input(input: &MfaAccountInput) -> Result<ValidAccount, String> {
         OtpKind::Hotp => default_period(),
     };
     let counter = match kind {
-        OtpKind::Hotp => input.counter,
+        OtpKind::Hotp => {
+            sqlite_counter(input.counter)?;
+            input.counter
+        }
         OtpKind::Totp => 0,
     };
     let secret =
