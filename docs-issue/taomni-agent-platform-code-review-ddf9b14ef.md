@@ -32,7 +32,7 @@ R40 的 Grant 祖先撤销与正常取消计划语义不改，安全停止仍可
 - 应用代理持久化写入统一经过 `AppProxyConfig::save` 的进程内修订门禁；在实际写入前更新代次，序列化写入与价格发布；真实 Settings 保存通过 Browser 既有 preflight，不绕过其用户确认。
 - Core 执行 `usage.pricing_refresh` 时使用与代理配置代次一起捕获的真实、严格解析结果（包括所选本地 proxy session、Vault 引用）；在持久化路由 admission、网络请求完成后的 publication 重新核对，门禁持有至 SQLite 外层事务提交。HTTP I/O 不持此锁。
 - 删除 desktop IPC 的无版本代理解析旁路；直接 store handler 不得单独执行远程刷新。明确 direct/custom 仍走各自路由，Settings 已禁用不自动采用进程环境代理。
-- 代次无需跨 Core 重启延续：网络请求不能跨进程存活；已有 routeRevision/refreshGeneration 与 v16 不可变历史窗口保持持久化，不重新定价旧账本。保存失败保守使在途观察失效；未对配置文件外部写入、独立 session/Vault 数据库直接编辑的 ABA 宣称原子版本保证，发布时仍复核当前解析结果。
+- 代次无需跨 Core 重启延续：网络请求不能跨进程存活；已有 routeRevision/refreshGeneration 与 v16 不可变历史窗口保持持久化，不重新定价旧账本。保存失败保守使在途观察失效；后续复审为真实 Session/Vault SQL 写入增加 owner 授权的同连接 data_version 与短非阻塞发布保护；非受控直接文件替换仍不在保证内。
 
 新增回归从实际 Core service wire 入口发起真实本地 HTTP（代理绝对请求目标），用临时真实 Settings 文件和 SQLite 检查独立修改、禁用、合法 session 模式切换、A→B→A、新旧响应乱序、custom 合法请求。保留原请求代次、Vault、清空端点及不可变价表回归。TC-AGENT-030 的原有 browser 流程不改，独立 Settings 控件与并发 Native Fleet 刷新须由同 SHA 托管 QA 取证。
 
@@ -50,3 +50,9 @@ R40 的 Grant 祖先撤销与正常取消计划语义不改，安全停止仍可
 - 只读 inspect 不再持设备锁等待 Git：与写过程共享有界 containment，短锁 admission、执行间持续复核及结束复核；保留 Vault 锁下合法只读 inspect。无 ID 的 status 在同工作树存在任意未决提交时返回 unknown，不泄露其他设备的回执。
 - 费用 proof 写入、重新读取均排除同一 reservation 的冲突 native-turn link、未能归属的空 native-turn link；保留追加历史，不只信任可被覆盖的 latest pointer。迟到关联恢复未知 hold，预算无法换代。临时 SQLite 查询复验确认 A 证明不能覆盖 B；补真实持久库回归，测试执行另列。
 - 已核查的来源仅限上述独立审查范围。完整 R40–R47 全量独立源码覆盖仍未建立；linked worktree 的外部 Git metadata 授权边界、unknown Git 的人工安全解锁、真实 provider receipt connector 保持开放。未将源码审查、合成 fixture 或本地 plan 等同于三端真实验收。
+
+### R47 最终补审：9f6bd4df6
+
+独立复核 R40-01 取消/失败的授权谱系撤回与成功委派、R41-03 Reply 交集/epoch/幂等、R41-04 历史 clone owner/op/target、R43-10 不可变历史价格窗口均保留。修复 blocking HTTP unknown 被 clone UI 误认未接受、清除 ID；capture epoch 贯穿 clone intent COMMIT，terminal receipt 独立。WorkspaceActions 最新五项通过，含 409 unknown/remount/no replay。
+
+Settings 引用的 Session/Vault 密码可在独立入口变更：同连接 SQLite data_version 观察真实源 DB、重解析后先由 Vault owner 在受权 permit/profile lease 下取得凭据 DB 非阻塞 BEGIN IMMEDIATE、再取得 Session DB 保留锁、最后 config 代次 gate；持到 orchestration COMMIT，期间不取得 VaultInner 或 Core DB 锁；网络期间不保留事务。非 Proxy 类型拒绝。真实 SQLite 试验证实 ABA 与短发布锁；新增 Rust 实库/loopback Session 和 Vault ABA 回归待实际执行。独立 Agent 逐文件再审没有发现直接锁序倒置。DB 级版本保守失效（无关记录修改可能需要显式重刷）；非受控文件替换、独立 profile quiesce/permit 与真实 hosted 平台验收仍开放。strict malformed proxy options 既有解析边界仍需后续收口。存储在真实 actor 退出后完全不可用时 proof 的可重试恢复仍为未完成故障边界。
