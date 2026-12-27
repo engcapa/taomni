@@ -9,7 +9,7 @@
 - R44: `93dd8e03c` — admission / writer / commit fence；驻留 actor、实际 handoff、退出 proof。
 - R45: `d124f1dee` — 真实 Git index.lock、CAS、保留并发暂存；持久化移动操作身份、结果、取消、未知禁止重放。
 - R46: `0754d8fb5` — 归档独立 Cron 管理、显式凭据闭合、v17 fenced 整轮费用证据。
-- R47: 本文所在的接续提交（价格路由版本、关联问题与交付台账）。
+- R47: `fbc66d963`（价格路由版本、关联问题与交付台账）。
 
 ## 2 · 逐项状态
 
@@ -29,6 +29,22 @@
 ## 3 · 证据状态（仅本地）
 
 已执行的中间快照：R44 入场授权 Rust 4/4；R47 pricing/Settings renderer 定向 29/29；mobile 定向 13/13 与新增 WorkspaceActions 4/4；Fleet 既有测试 23/23，新增 archived manager 所在 FleetBudgetCycles 7/7（修正金额断言后）。QA audit --gate 成功：required 3719、covered_required 2922，shallow 61、orphans 10，无 baseline 回退；不含 release-evidence gate。上述测试含重叠组，不求和，不声称真实 browser/native。最初 pnpm build 缺 initialFocus，修正后发现 locale 文件 809 行，已抽出独立 locale，继续最终验证。最终源码匹配的检查另附在本节。
+
+### 3.1 · 已取得的最终 R47 源码检查（`fbc66d963`）
+
+| 本地检查 | 实际结果 |
+|---|---|
+| `pnpm build` | 通过，含 tsc、mobile-web production、desktop Vite production；有既有 chunk/dynamic import 警告 |
+| `pnpm check:refactor`（构建内） | 通过，921 native commands / 274 facade exports / 29 events；992 implementation modules；6926 files；空 UI lint 例外基线；70 wire commands |
+| 定向 Vitest（7 files） | 51/51，通过；FleetBudgetCycles / FleetP0bFeatures / AppProxyPanel（含 queue）/ orchestrationPricing / WorkspaceActions / mobile OrchestrationPanel |
+| `pnpm test:tools` | 234 项，230 通过、4 skip、0 失败；最终提交后重跑 |
+| `rustfmt --check` changed files | 45/45 通过；全仓 `cargo fmt --all -- --check` exit 1，57 个既有非本轮文件仍有历史格式差异，与开工记录数量相同，不做全仓重排 |
+| `dev_contract --base ddf9b14ef --head HEAD` | exit 0，52 product files / 3 QA cases / 1 focused test file |
+| `audit --gate` | exit 0，required 3719、covered 2922、shallow 61、orphans 10；baseline 无倒退；未请求 release evidence |
+| `ci plan --scope selected --case-ids TC-AGENT-030,TC-AGENT-032,TC-AGENT-033,TC-AGENT-035 --platforms linux,windows,macos --modes browser,native --native-release` | exit 0；6 组（各平台 browser 030/032/035，native 032/033），gaps=0、unreviewed=0；仅本地 plan |
+| `git diff --check ddf9b14ef HEAD` | exit 0；四轮本地 checkpoint，执行后工作树干净 |
+
+完整 Rust 与全量 Vitest 尚在运行时不能把中间日志当作最终结果；实际结束/异常另行记录。
 
 ## 4 · 保持 BLOCKED / 未完成
 
