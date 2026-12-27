@@ -151,6 +151,8 @@ fn scrub_snapshot(target: &mut Connection, now: i64) -> Result<(), String> {
         "UPDATE idempotency_keys
           SET receipt_json=json_set(json_remove(receipt_json,'$.token','$.tokenOnce'),'$.tokenRedacted',json('true'))
           WHERE receipt_json IS NOT NULL AND (json_type(receipt_json,'$.token') IS NOT NULL OR json_type(receipt_json,'$.tokenOnce') IS NOT NULL);
+         UPDATE idempotency_keys SET receipt_json='{\"domainReceiptRedacted\":true}'
+          WHERE command='domain.execute' AND receipt_json IS NOT NULL;
          UPDATE approvals SET state='expired',version=version+1 WHERE consumed_at IS NULL AND state IN ('open','allowed');
          UPDATE approvals SET canonical_args_json=NULL;
          UPDATE external_mcp_write_ops SET content_text='';
@@ -168,6 +170,8 @@ fn scrub_snapshot(target: &mut Connection, now: i64) -> Result<(), String> {
     )
     .map_err(|e| format!("revoke backed up runtime grants: {e}"))?;
     suspend_automation(&tx).map_err(|e| format!("suspend backed up automation: {e}"))?;
+    tx.execute("UPDATE runs SET state='frozen' WHERE state='active'", [])
+        .map_err(|e| format!("freeze backed up runs: {e}"))?;
     tx.commit()
         .map_err(|e| format!("commit backup redaction: {e}"))?;
     target

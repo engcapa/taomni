@@ -11,6 +11,7 @@ interface Agent {
   tier: string;
   transport: string;
   support: Level;
+  executionBoundary?: "managed_prerequisites" | "local_inspection" | "not_dispatchable";
 }
 interface Probe {
   platform: string;
@@ -29,9 +30,29 @@ export function FleetAgentCapabilities({ selected }: { selected: string }) {
   const [probe, setProbe] = useState<Probe>();
   const [error, setError] = useState("");
   const version = useRef(0);
-  useEffect(() => () => { version.current++; }, [generation]);
+  useEffect(() => {
+    // Results and busy state belong to one live profile generation.
+    version.current++;
+    setBusy(false);
+    setOpen(false);
+    setAgents([]);
+    setProbe(undefined);
+    setError("");
+    return () => { version.current++; };
+  }, [generation, connected]);
   const level = (value: Level) => value === "supported" ? t("orchestration.supported")
     : value === "unsupported" ? t("orchestration.unsupported") : t("orchestration.unverified");
+  // Never turn a protocol-support flag, including an old Core's response,
+  // into a claim that this host can start an external provider.
+  const execution = (agent: Agent) => {
+    if (agent.executionBoundary === "local_inspection" || (!agent.executionBoundary && agent.transport === "builtin")) {
+      return t("orchestration.inspectOnly");
+    }
+    if (agent.executionBoundary === "managed_prerequisites" || (!agent.executionBoundary && agent.support === "supported")) {
+      return t("orchestration.managedPrerequisites");
+    }
+    return t("orchestration.notDispatchable");
+  };
   const load = async () => {
     if (!connected || busy) return;
     if (open) { setOpen(false); return; }
@@ -43,7 +64,8 @@ export function FleetAgentCapabilities({ selected }: { selected: string }) {
         orchestrationRequest<{ agents: Agent[] }>("agent.catalog"),
         orchestrationRequest<{ probe: Probe }>("platform.probe"),
       ]);
-      if (version.current !== ticket || useOrchestrationStore.getState().generation !== generation) return;
+      const current = useOrchestrationStore.getState();
+      if (version.current !== ticket || !current.connected || current.generation !== generation) return;
       const rows = catalog.ok ? catalog.result?.agents : null;
       const host = isolation.ok ? isolation.result?.probe : undefined;
       setAgents(Array.isArray(rows) ? rows : []);
@@ -76,8 +98,7 @@ export function FleetAgentCapabilities({ selected }: { selected: string }) {
         {agents.map((agent) => <li key={agent.id} aria-current={agent.name === selected || undefined}
           className="flex flex-wrap justify-between gap-1 px-2 py-1 aria-[current=true]:bg-[var(--taomni-selected)]">
           <span>{agent.name}</span>
-          <span>{agent.tier} · {agent.transport} · {agent.transport === "builtin"
-            ? t("orchestration.inspectOnly") : level(agent.support)}</span>
+          <span>{agent.tier} · {agent.transport} · {execution(agent)}</span>
         </li>)}
       </ul>}
     </div>}

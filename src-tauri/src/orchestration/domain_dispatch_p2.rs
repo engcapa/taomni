@@ -199,7 +199,14 @@ pub(super) fn execute_p2_domain_command(
                 host.vault_epoch,
                 now,
             )?;
-            super::local_archive::list(&safe, host.vault_epoch)
+            let root = effective_root.ok_or_else(|| {
+                OrchestrationError::new(
+                    ErrorCode::ScopeDenied,
+                    false,
+                    "orch.error.worktreeNotBound",
+                )
+            })?;
+            super::local_archive::list_scoped(Path::new(root), &safe, host.vault_epoch)
         }
         "document.edit" | "notes.write" | "archive.extract" | "dap.evaluate" | "tunnel.start" => {
             let dest = if matches!(action, "document.edit" | "notes.write" | "archive.extract") {
@@ -282,7 +289,7 @@ pub(super) fn execute_p2_domain_command(
                 approval_id,
             )?;
             let document = matches!(action, "document.edit" | "notes.write");
-            if !is_desktop_human(principal) && (document || action == "archive.extract") {
+            if document || action == "archive.extract" {
                 let field = if document {
                     "expectedSha256"
                 } else {
@@ -299,6 +306,35 @@ pub(super) fn execute_p2_domain_command(
                         "orch.error.previewStale",
                     ));
                 }
+            }
+            if action == "archive.extract" {
+                let root = effective_root.ok_or_else(|| {
+                    OrchestrationError::new(
+                        ErrorCode::ScopeDenied,
+                        false,
+                        "orch.error.worktreeNotBound",
+                    )
+                })?;
+                let profile = host.data_dir.as_deref().ok_or_else(|| {
+                    OrchestrationError::new(
+                        ErrorCode::ToolUnavailable,
+                        false,
+                        "orch.error.archivePrivateStageUnavailable",
+                    )
+                })?;
+                let archive_path = req_str(&sanitized_params, "archivePath")?;
+                let dest = req_str(&sanitized_params, "destDir")?;
+                let digest = req_str(&sanitized_params, "expectedArchiveSha256")?;
+                let selected = sanitized_params.get("entryPath").and_then(Value::as_str);
+                return super::local_archive::extract_scoped(
+                    Path::new(root),
+                    profile,
+                    Path::new(&archive_path),
+                    Path::new(&dest),
+                    selected,
+                    &digest,
+                    host.vault_epoch,
+                );
             }
             let profile = if document {
                 Some(host.data_dir.as_deref().ok_or_else(|| {

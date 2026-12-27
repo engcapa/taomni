@@ -209,19 +209,23 @@ export function resetOrchestrationStub(): void {
 export async function invokeOrchestration<T>(cmd: string, args: Record<string, unknown> = {}): Promise<T> {
   if (cmd === "orchestration_subscribe") {
     const activeSlots = state.tasks.filter((t) => t.state === "running").length;
+    const fixture = new URLSearchParams(window.location.search).get("fleetFixture");
     const snapshot: OrchestrationSubscriptionSnapshot = {
       subscriptionId: `sub-browser-${Date.now()}`,
       // Explicit browser-only renderer fixture. It does not simulate actual
       // provider dispatch or mobile authority.
-      ...(new URLSearchParams(window.location.search).get("fleetFixture") === "run-tools"
+      ...((fixture === "run-tools" || fixture === "frozen-run")
         ? { windowLabel: "main", capabilities: ["run.tools"] } : {}),
       generation: state.generation,
       watermarkSeq: String(state.seq),
-      runs: state.runs.slice(),
+      runs: state.runs.map((run) => fixture === "frozen-run" && run.id === "run-billing-1"
+        ? { ...run, state: "frozen" as const } : run),
       tasks: state.tasks.map((task) => ({
         ...task,
-        ...(new URLSearchParams(window.location.search).get("fleetFixture") === "run-tools" && task.id === "T-141"
+        ...(fixture === "run-tools" && task.id === "T-141"
           ? { dispatchState: "active" as const, requestedScope: [...(task.requestedScope ?? []), "redis.info_readonly"] } : {}),
+        ...(fixture === "frozen-run" && task.id === "T-141"
+          ? { state: "failed" as const, dispatchState: "fenced" as const, failureReason: "EXIT_UNVERIFIED" } : {}),
         slotHeld: task.state === "running",
         review: task.review ?? {
           id: task.id,

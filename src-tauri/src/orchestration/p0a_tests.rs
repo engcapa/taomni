@@ -282,7 +282,8 @@ fn task05_cross_run_round_robin_fairness_survives_restart() {
     };
 
     // Reopen store: Run 1 was claimed earlier than Run 2, so Run 1 goes next, then Run 2!
-    let mut reopened = super::store::OrchestrationStore::open(&db, "g2").unwrap();
+    // An ordinary restart preserves profile generation; changing it models a restore.
+    let mut reopened = super::store::OrchestrationStore::open(&db, "g1").unwrap();
     let c3 = reopened.claim_next(3_000).unwrap().unwrap();
     assert_eq!(c3.run_id, r1);
     let c4 = reopened.claim_next(3_000).unwrap().unwrap();

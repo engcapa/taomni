@@ -31,6 +31,9 @@ steps:
 - assert_text:
     selector: '[data-testid="fleet-catalog"]'
     contains: Codex
+- assert_text:
+    selector: '[data-testid="fleet-catalog"]'
+    contains: Requires managed isolation and credentials
 - click: '[data-testid="fleet-catalog-check"]'
 - wait_for:
     selector: '[data-testid="fleet-catalog"]'
@@ -198,22 +201,22 @@ verification:
     - UI-PAT-06
     actions:
     - 9
-    - 16
     - 17
     - 18
     - 19
-    - 22
+    - 20
+    - 23
     checkpoints:
-    - step: 20
-      expectation: Plan approval card renders for the planOnly preview task.
     - step: 21
+      expectation: Plan approval card renders for the planOnly preview task.
+    - step: 22
       expectation: Card displays the full objective bound to the run.
-    - step: 23
+    - step: 24
       expectation: Cancelling the plan settles the preview and hides the approval card.
     results:
-    - 20
     - 21
-    - 23
+    - 22
+    - 24
   - id: R2
     requirement: Request worktree write access on a bound plan then narrow the approval to read only.
     ui_standard:
@@ -221,31 +224,31 @@ verification:
     - UI-PAT-06
     - UI-SEL-01
     actions:
-    - 24
-    - 26
+    - 25
     - 27
     - 28
     - 29
     - 30
-    - 34
-    - 45
+    - 31
+    - 35
+    - 46
     checkpoints:
-    - step: 31
-      expectation: Second plan preview displays the approval card.
     - step: 32
-      expectation: Bound project path appears inside the preview card.
+      expectation: Second plan preview displays the approval card.
     - step: 33
+      expectation: Bound project path appears inside the preview card.
+    - step: 34
       expectation: The review card exposes the requested worktree write ceiling.
-    - step: 46
+    - step: 47
       expectation: Approving transitions the plan out of planOnly and hides the preview card.
-    - step: 69
+    - step: 70
       expectation: No uncaught renderer or promise errors occurred.
     results:
-    - 31
     - 32
     - 33
-    - 46
-    - 69
+    - 34
+    - 47
+    - 70
   - id: R3
     requirement: Run tools persist a fractional USD limit and read it back via the native ledger.
     ui_standard:
@@ -253,28 +256,28 @@ verification:
     - UI-DLG-04
     - UI-PAT-06
     actions:
-    - 35
-    - 37
-    - 38
-    - 40
-    - 43
-    checkpoints:
-    - step: 36
-      expectation: Run tools opens with the budget input.
-    - step: 39
-      expectation: The saved limit preserves all nine decimal places.
-    - step: 41
-      expectation: The ledger returns its independent USD breakdown.
-    - step: 42
-      expectation: The new run explicitly reports its unknown cost separately, rather than hiding unsettled costs.
-    - step: 44
-      expectation: Closing returns to the plan review.
-    results:
     - 36
+    - 38
     - 39
     - 41
-    - 42
     - 44
+    checkpoints:
+    - step: 37
+      expectation: Run tools opens with the budget input.
+    - step: 40
+      expectation: The saved limit preserves all nine decimal places.
+    - step: 42
+      expectation: The ledger returns its independent USD breakdown.
+    - step: 43
+      expectation: The new run explicitly reports its unknown cost separately, rather than hiding unsettled costs.
+    - step: 45
+      expectation: Closing returns to the plan review.
+    results:
+    - 37
+    - 40
+    - 42
+    - 43
+    - 45
   - id: R4
     requirement: The capability panel reads the native catalog before plan submission and can close without launching a task.
     ui_standard:
@@ -282,64 +285,67 @@ verification:
     - UI-DLG-04
     actions:
     - 11
-    - 14
+    - 15
     checkpoints:
     - step: 12
       expectation: The catalog displays the preview ACP adapter.
     - step: 13
-      expectation: The same result includes the supported Codex adapter.
-    - step: 15
+      expectation: The same result includes the Codex protocol adapter.
+    - step: 14
+      expectation: The catalog explicitly states that execution requires managed isolation and credentials.
+    - step: 16
       expectation: Closing the panel leaves the editable plan form open.
     results:
     - 12
     - 13
-    - 15
+    - 14
+    - 16
   - id: R5
     requirement: Reject a turn amount over the total and allow an explicit reservation within the limit.
     ui_standard: [UI-BTN-01, UI-SEL-01]
-    actions: [47, 49, 50, 52, 53]
+    actions: [48, 50, 51, 53, 54]
     checkpoints:
-    - {step: 48, expectation: The separate per-turn input appears.}
-    - {step: 51, expectation: Saving is disabled for two dollars against one.}
-    - {step: 54, expectation: Reservation mode allows a quarter dollar.}
-    results: [48, 51, 54]
+    - {step: 49, expectation: The separate per-turn input appears.}
+    - {step: 52, expectation: Saving is disabled for two dollars against one.}
+    - {step: 55, expectation: Reservation mode allows a quarter dollar.}
+    results: [49, 52, 55]
   - id: R6
     requirement: Review staged changes on an isolated Git branch and cancel once before separately approving the commit.
     ui_standard: [UI-BTN-01, UI-DLG-04]
-    actions: [55, 57, 58, 60, 62, 64, 66]
+    actions: [56, 58, 59, 61, 63, 65, 67]
     checkpoints:
-    - {step: 56, expectation: Commit review requires a separate title.}
-    - {step: 59, expectation: The exact staged path is visible before approval.}
-    - {step: 61, expectation: Discard closes the preview.}
-    - {step: 63, expectation: The staged changes are still available on the reviewed branch.}
-    - {step: 65, expectation: The commit receipt closes the preview after successful native Git execution.}
-    - {step: 67, expectation: Closing tools returns to the selected task.}
-    results: [56, 59, 61, 63, 65, 67]
+    - {step: 57, expectation: Commit review requires a separate title.}
+    - {step: 60, expectation: The exact staged path is visible before approval.}
+    - {step: 62, expectation: Discard closes the preview.}
+    - {step: 64, expectation: The staged changes are still available on the reviewed branch.}
+    - {step: 66, expectation: The commit receipt closes the preview after successful native Git execution.}
+    - {step: 68, expectation: Closing tools returns to the selected task.}
+    results: [57, 60, 62, 64, 66, 68]
   - id: R7
     requirement: The native Run Tools transfer selector must not offer a continuation to an unpaired device.
     ui_standard: [UI-BTN-01, UI-DLG-04, UI-SEL-01]
-    actions: [70, 74]
+    actions: [71, 75]
     checkpoints:
-    - {step: 71, expectation: The paired-device selector is present in the real main window.}
-    - {step: 72, expectation: No authorized phone is selected so sending is disabled.}
-    - {step: 73, expectation: An isolated profile has only the empty-device placeholder.}
-    - {step: 75, expectation: Closing returns to the current task.}
-    - {step: 76, expectation: No runtime errors in the transfer controls.}
-    results: [71, 72, 73, 75, 76]
+    - {step: 72, expectation: The paired-device selector is present in the real main window.}
+    - {step: 73, expectation: No authorized phone is selected so sending is disabled.}
+    - {step: 74, expectation: An isolated profile has only the empty-device placeholder.}
+    - {step: 76, expectation: Closing returns to the current task.}
+    - {step: 77, expectation: No runtime errors in the transfer controls.}
+    results: [72, 73, 74, 76, 77]
   - id: R8
     requirement: Request Redis version access without write access and verify independent approval and keyboard cancellation.
     ui_standard: [UI-CHK-01, UI-CHK-02, UI-CHK-03, UI-KEY-06]
-    actions: [77, 79, 80, 81, 82, 84, 87, 89, 91]
+    actions: [78, 80, 81, 82, 83, 85, 88, 90, 92]
     checkpoints:
-    - {step: 78, expectation: Redis version access starts unchecked.}
-    - {step: 83, expectation: The preview includes the requested action.}
-    - {step: 85, expectation: The persisted native plan includes the requested scope.}
-    - {step: 86, expectation: Requesting the action did not approve it.}
-    - {step: 88, expectation: Clicking the approval checkbox selects it.}
-    - {step: 90, expectation: Space removes approval.}
-    - {step: 92, expectation: Cancelling closes the preview.}
-    - {step: 93, expectation: No runtime errors occurred.}
-    results: [78, 83, 85, 86, 88, 90, 92, 93]
+    - {step: 79, expectation: Redis version access starts unchecked.}
+    - {step: 84, expectation: The preview includes the requested action.}
+    - {step: 86, expectation: The persisted native plan includes the requested scope.}
+    - {step: 87, expectation: Requesting the action did not approve it.}
+    - {step: 89, expectation: Clicking the approval checkbox selects it.}
+    - {step: 91, expectation: Space removes approval.}
+    - {step: 93, expectation: Cancelling closes the preview.}
+    - {step: 94, expectation: No runtime errors occurred.}
+    results: [79, 84, 86, 87, 89, 91, 93, 94]
   visual:
   - check: Layout, contrast and clipping
     method: manual

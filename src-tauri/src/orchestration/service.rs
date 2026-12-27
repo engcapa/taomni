@@ -689,13 +689,41 @@ impl OrchestrationService {
             previews: self.previews.clone(),
             usage_scan_cancel: scan_job.as_ref().map(|job| job.token()),
         };
+        let verify_domain_epoch = || {
+            if request.command == "domain.execute" {
+                if self.is_frozen() {
+                    return Err(OrchestrationError::new(
+                        ErrorCode::RuntimeUnavailable,
+                        false,
+                        "orch.error.runtimeShuttingDown",
+                    ));
+                }
+                if self.is_vault_locked() || self.vault_epoch() != host_ctx.vault_epoch {
+                    return Err(OrchestrationError::new(
+                        ErrorCode::VaultLocked,
+                        false,
+                        "orch.error.vaultEpochChanged",
+                    ));
+                }
+            }
+            Ok(())
+        };
         let result = self.commit(|store| {
+            // The snapshot above may have been taken before waiting for the
+            // writer. Recheck the live epoch while holding the authority lock.
+            verify_domain_epoch()?;
             super::admission::authorize(store, principal, &request)?;
             dispatch_command(store, principal, &request, now, pin, &host_ctx)
         });
         drop(scan_job);
         match result {
             Ok((seq, result, next)) => {
+                // Do not release even a fresh domain result if Vault locks
+                // while its operation holds the writer. The commit/fence
+                // remains durable; denial does not retry or undo an effect.
+                if let Err(err) = verify_domain_epoch() {
+                    return OrchestrationResponse::failure(request.request_id, err, None);
+                }
                 OrchestrationResponse::success(request.request_id, seq, result, next)
             }
             Err(err) => OrchestrationResponse::failure(request.request_id, err, None),

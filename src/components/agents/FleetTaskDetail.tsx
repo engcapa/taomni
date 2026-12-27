@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent } from "react";
+import { useEffect, useState, type KeyboardEvent } from "react";
 import {
   AlertTriangle,
   GitBranch,
@@ -75,8 +75,15 @@ export function FleetTaskDetail({
   const markReviewViewed = useOrchestrationStore((s) => s.markReviewViewed);
   const approvePlan = useOrchestrationStore((s) => s.approvePlan);
   const run = useOrchestrationStore((s) => s.runs.find((row) => row.id === task?.runId));
+  const frozen = run?.state === "frozen";
+  useEffect(() => { if (frozen) setToolTarget(""); }, [frozen]);
+  const canMutateCurrentRun = () => {
+    const current = useOrchestrationStore.getState();
+    return current.connected && current.generation === generation &&
+      current.runs.some((row) => row.id === task?.runId && row.state !== "frozen");
+  };
   const questionExpired = useDeadline(question?.deadlineAtMs);
-  const canAnswer = question?.status === "open" && !questionExpired &&
+  const canAnswer = !frozen && question?.status === "open" && !questionExpired &&
     (!question.allowedResponders.length || question.allowedResponders.includes("human"));
   const label = useOrchestrationStore((s) => s.windowLabel);
   const redisPlan = label === "main" && task?.requestedScope?.includes("redis.info_readonly")
@@ -105,11 +112,11 @@ export function FleetTaskDetail({
   const allTaskAnnotations = annotations.filter((a) => a.taskId === task.id);
   const taskAnnotations = allTaskAnnotations.filter((a) => a.snapshotId === task.review?.id);
   const canStop = task.dispatchState !== "stopping" && task.dispatchState !== "fenced" && (task.state === "running" || task.state === "waiting_input");
-  const canRetry = !task.retryBlocked && task.failureReason !== "EFFECT_UNKNOWN" && task.uiKind !== "unknown" &&
+  const canRetry = !frozen && !task.retryBlocked && task.failureReason !== "EFFECT_UNKNOWN" && task.uiKind !== "unknown" &&
     (task.state === "failed" || task.state === "circuit_broken" || task.state === "cancelled");
 
   const handleApproval = async (decision: "allow" | "deny") => {
-    if (!connected || !approval || busyAction || approval.ownerLabel !== label) return;
+    if (!canMutateCurrentRun() || !approval || busyAction || approval.ownerLabel !== label) return;
     setBusyAction(decision);
     try {
       await onDecideApproval(approval, decision);
@@ -119,7 +126,7 @@ export function FleetTaskDetail({
   };
 
   const handleAnswer = async () => {
-    if (!connected || !canAnswer || !question || busyAction || !answerText.trim()) return;
+    if (!canMutateCurrentRun() || !canAnswer || !question || busyAction || !answerText.trim()) return;
     setBusyAction("answer");
     try {
       const ok = await onAnswerQuestion(question, answerText);
@@ -130,11 +137,11 @@ export function FleetTaskDetail({
   };
 
   const handleSelectLine = (lineNum: number, shiftKey: boolean) => {
-    write(draftKey, noteText, shiftKey ? selStart : lineNum, lineNum);
+    if (!frozen) write(draftKey, noteText, shiftKey ? selStart : lineNum, lineNum);
   };
 
   const handleAddNote = () => {
-    if (!connected || !noteText.trim() || !task.review || busyAction) return;
+    if (!canMutateCurrentRun() || !noteText.trim() || !task.review || busyAction) return;
     const result = onAddAnnotation(task.id, task.review.path, selStart, selEnd, noteText);
     if (typeof result === "boolean") {
       if (result) setNoteText("");
@@ -173,9 +180,9 @@ export function FleetTaskDetail({
           {(task.summary || task.progressNote) && <p className="text-xs text-[var(--taomni-text-muted)]">{task.summary || task.progressNote}</p>}
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
-          {hasTools && label === "main" && run && <>
+          {hasTools && label === "main" && run && !frozen && <>
             <Button disabled={!connected} data-testid="fleet-run-tools"
-              onClick={() => setToolTarget(JSON.stringify([generation, run.id, task.id]))}>
+              onClick={() => { if (canMutateCurrentRun()) setToolTarget(JSON.stringify([generation, run.id, task.id])); }}>
               {t("orchestration.runTools")}
             </Button>
             {toolTarget === JSON.stringify([generation, run.id, task.id]) &&
@@ -196,7 +203,7 @@ export function FleetTaskDetail({
             <Button
               disabled={!connected}
               data-testid="fleet-task-retry"
-              onClick={() => void onRetryTask(task.id)}
+              onClick={() => { if (canMutateCurrentRun()) void onRetryTask(task.id); }}
               className="inline-flex items-center gap-1 px-2.5 py-1 text-xs"
             >
               <RotateCcw className="size-3" />
@@ -205,6 +212,10 @@ export function FleetTaskDetail({
           )}
         </div>
       </div>
+
+      {frozen && <p role="status" className="text-xs text-[var(--taomni-warning-text)]">
+        {t("orchestration.restoredRunFrozen")}
+      </p>}
 
       {task.review && <SectionTabs className="flex gap-4 border-b border-[var(--taomni-card-border)]" aria-label={t("orchestration.thread")}>
         {([false, true] as const).map((changes) => (
@@ -267,6 +278,7 @@ export function FleetTaskDetail({
                 busy={busyAction === "plan-approve"}
                 disabled={!connected || Boolean(busyAction)}
                 onClick={() => {
+                  if (!canMutateCurrentRun()) return;
                   setBusyAction("plan-approve");
                   const scope = ["worktree:read"];
                   if (editTask === task.id && task.requestedScope?.includes("worktree:write")) scope.push("worktree:write");
@@ -283,6 +295,7 @@ export function FleetTaskDetail({
               busy={busyAction === "plan-cancel"}
               disabled={!connected || Boolean(busyAction)}
               onClick={() => {
+                if (!canMutateCurrentRun()) return;
                 setBusyAction("plan-cancel");
                 void approvePlan(run.id, "cancel", run.projectId, run.baseRef).finally(() => setBusyAction(null));
               }}
@@ -292,7 +305,7 @@ export function FleetTaskDetail({
           </div>
         </section>
       )}
-      {approval && <FleetApproval approval={approval} branch={task.branch} busy={busyAction} decide={handleApproval} />}
+      {approval && <fieldset disabled={frozen} className="min-w-0"><FleetApproval approval={approval} branch={task.branch} busy={busyAction} decide={handleApproval} readOnly={frozen} /></fieldset>}
 
       {question && (
         <section
@@ -371,8 +384,8 @@ export function FleetTaskDetail({
             <Button
               variant="primary"
               data-testid="fleet-handoff-approve"
-              disabled={!task.handoff?.recipient || !task.handoff.fields.length}
-              onClick={() => onConfirmHandoff(task.id)}
+              disabled={frozen || !task.handoff?.recipient || !task.handoff.fields.length}
+              onClick={() => { if (canMutateCurrentRun()) onConfirmHandoff(task.id); }}
             >
               {t("orchestration.handoffApprove")}
             </Button>
@@ -419,6 +432,7 @@ export function FleetTaskDetail({
 
       </div>
       {task.review && (
+        <fieldset disabled={frozen} className="min-w-0">
         <FleetDiffReview
           task={task}
           review={task.review}
@@ -428,16 +442,17 @@ export function FleetTaskDetail({
           rangeMax={rangeMax}
           noteText={noteText}
           busyAction={busyAction}
-          connected={connected}
+          connected={connected && !frozen}
           onSelectLine={handleSelectLine}
           onNoteChange={setNoteText}
           onSubmitChord={submitChord}
           onAddNote={handleAddNote}
-          onSendBatch={() => onSendAnnotations(task.id)}
-          onDiscard={discard}
-          onResolve={onResolveAnnotation}
-          onMarkViewed={(sid, blob) => void markReviewViewed(sid, blob)}
+          onSendBatch={() => { if (canMutateCurrentRun()) onSendAnnotations(task.id); }}
+          onDiscard={(id) => { if (canMutateCurrentRun()) void discard(id); }}
+          onResolve={(id) => { if (canMutateCurrentRun()) onResolveAnnotation(id); }}
+          onMarkViewed={(sid, blob) => { if (canMutateCurrentRun()) void markReviewViewed(sid, blob); }}
         />
+        </fieldset>
       )}
       </fieldset>
     </div>

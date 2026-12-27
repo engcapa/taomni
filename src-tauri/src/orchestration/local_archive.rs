@@ -1,10 +1,13 @@
 //! ZIP extraction stages a bounded, inert directory tree and publishes it
 //! atomically without clobbering any existing destination.
 use super::contract::{ErrorCode, OrchestrationError};
-use super::local_document::{denied, regular_file};
+#[cfg(test)]
+use super::local_document::regular_file;
+use super::local_document::{denied, file_identity};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::collections::HashSet;
+use std::fs::File;
 use std::io::{Cursor, Read};
 use std::path::{Path, PathBuf};
 
@@ -60,18 +63,33 @@ fn entry_path(raw: &str) -> Result<PathBuf, OrchestrationError> {
     Ok(out)
 }
 
-fn snapshot(
-    archive_path: &Path,
+fn snapshot_file(
+    file: File,
 ) -> Result<(zip::ZipArchive<Cursor<Vec<u8>>>, String), OrchestrationError> {
-    let (file, meta) = regular_file(archive_path)?;
+    let meta = file
+        .metadata()
+        .map_err(|_| denied("orch.error.fileIdentityUnverified"))?;
+    let identity = file_identity(&file)?;
+    if !meta.is_file() {
+        return Err(denied("orch.error.fileIdentityUnverified"));
+    }
     if meta.len() > MAX_ARCHIVE_BYTES {
         return Err(denied("orch.error.outputTooLarge"));
     }
     let mut bytes = Vec::new();
-    file.take(MAX_ARCHIVE_BYTES + 1)
+    (&file)
+        .take(MAX_ARCHIVE_BYTES + 1)
         .read_to_end(&mut bytes)
         .map_err(|_| invalid())?;
-    if bytes.len() as u64 != meta.len() || bytes.len() as u64 > MAX_ARCHIVE_BYTES {
+    let after = file
+        .metadata()
+        .map_err(|_| denied("orch.error.fileIdentityUnverified"))?;
+    if bytes.len() as u64 != meta.len()
+        || bytes.len() as u64 > MAX_ARCHIVE_BYTES
+        || file_identity(&file)? != identity
+        || after.len() != meta.len()
+        || after.modified().ok() != meta.modified().ok()
+    {
         return Err(denied("orch.error.fileIdentityUnverified"));
     }
     let digest = hex::encode(Sha256::digest(&bytes));
@@ -101,10 +119,61 @@ fn checked_entry<R: Read>(
     Ok((raw, rel))
 }
 
-/// Actual bounded archive preview. Return the immutable input digest so an
-/// exact extraction approval can bind to what the caller inspected.
-pub(super) fn list(archive_path: &Path, vault_epoch: u64) -> Result<Value, OrchestrationError> {
-    let (mut archive, digest) = snapshot(archive_path)?;
+type ArchiveSnapshot = (zip::ZipArchive<Cursor<Vec<u8>>>, String);
+
+fn scoped_relative(root: &Path, path: &Path) -> Result<String, OrchestrationError> {
+    let relative = path
+        .strip_prefix(root)
+        .map_err(|_| denied("orch.error.pathOutsideWorktree"))?;
+    let parts = relative
+        .components()
+        .map(|part| match part {
+            std::path::Component::Normal(name) => name
+                .to_str()
+                .filter(|v| !v.contains(['\\', ':', '\0']))
+                .map(str::to_owned)
+                .ok_or_else(|| denied("orch.error.pathOutsideWorktree")),
+            _ => Err(denied("orch.error.pathOutsideWorktree")),
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    if parts.is_empty() {
+        return Err(denied("orch.error.pathOutsideWorktree"));
+    }
+    Ok(parts.join("/"))
+}
+
+fn scoped_snapshot(
+    scope: &crate::viewer::ScopedRoot,
+    path: &Path,
+) -> Result<ArchiveSnapshot, OrchestrationError> {
+    let relative = scoped_relative(&scope.path, path)?;
+    let file = scope
+        .open(&relative)
+        .map_err(|_| denied("orch.error.fileIdentityUnverified"))?;
+    snapshot_file(file)
+}
+
+/// Read with the existing Core Viewer directory handle, not a checked name
+/// reopened through an unpinned parent. The input digest covers the snapshot.
+pub(super) fn list_scoped(
+    root: &Path,
+    archive_path: &Path,
+    vault_epoch: u64,
+) -> Result<Value, OrchestrationError> {
+    let scope = crate::viewer::ScopedRoot::new(root)
+        .map_err(|_| denied("orch.error.pathOutsideWorktree"))?;
+    list_snapshot(scoped_snapshot(&scope, archive_path)?, vault_epoch)
+}
+
+#[cfg(test)]
+fn list(archive_path: &Path, vault_epoch: u64) -> Result<Value, OrchestrationError> {
+    list_snapshot(snapshot_file(regular_file(archive_path)?.0)?, vault_epoch)
+}
+
+fn list_snapshot(
+    (mut archive, digest): ArchiveSnapshot,
+    vault_epoch: u64,
+) -> Result<Value, OrchestrationError> {
     let mut seen = HashSet::new();
     let mut entries = Vec::new();
     let mut total = 0_u64;
@@ -130,6 +199,71 @@ pub(super) fn list(archive_path: &Path, vault_epoch: u64) -> Result<Value, Orche
     Ok(result)
 }
 
+/// The stage is outside the mounted worktree. Do not silently fall back to
+/// a weaker stage on a host without verified profile-private storage.
+#[cfg(unix)]
+fn private_stage(profile: &Path, worktree: &Path) -> Result<PathBuf, OrchestrationError> {
+    let root = profile
+        .canonicalize()
+        .map_err(|_| failed())?
+        .join("archive-staging");
+    if root.starts_with(worktree) || worktree.starts_with(&root) {
+        return Err(denied("orch.error.pathOutsideWorktree"));
+    }
+    super::provider_private::ensure_private_directory(&root)?;
+    Ok(root)
+}
+#[cfg(not(unix))]
+fn private_stage(_profile: &Path, _worktree: &Path) -> Result<PathBuf, OrchestrationError> {
+    Err(OrchestrationError::new(
+        ErrorCode::ToolUnavailable,
+        false,
+        "orch.error.archivePrivateStageUnavailable",
+    ))
+}
+
+/// Actual production path: capture source and pin destination parents via
+/// Core ScopedRoot. A cross-filesystem rename fails without a partial copy.
+pub(super) fn extract_scoped(
+    root: &Path,
+    profile: &Path,
+    archive_path: &Path,
+    dest: &Path,
+    selected: Option<&str>,
+    expected: &str,
+    vault_epoch: u64,
+) -> Result<Value, OrchestrationError> {
+    let scope = crate::viewer::ScopedRoot::new(root)
+        .map_err(|_| denied("orch.error.pathOutsideWorktree"))?;
+    let destination = scoped_relative(&scope.path, dest)?;
+    let snapshot = scoped_snapshot(&scope, archive_path)?;
+    let directory = private_stage(profile, &scope.path)?;
+    extract_snapshot(
+        snapshot,
+        dest,
+        &directory,
+        selected,
+        Some(expected),
+        vault_epoch,
+        |payload| {
+            let parent = payload.parent().ok_or_else(failed)?;
+            let stage = crate::viewer::ScopedRoot::new(parent).map_err(|_| failed())?;
+            stage
+                .rename_into("payload", &scope, &destination)
+                .map_err(|e| {
+                    if e.kind() == std::io::ErrorKind::AlreadyExists {
+                        collision()
+                    } else {
+                        failed()
+                    }
+                })
+        },
+    )
+}
+
+/// Compatibility for disposable local unit fixtures only. Production domain
+/// dispatch always uses extract_scoped with a host-derived private stage.
+#[cfg(test)]
 pub(super) fn extract(
     archive_path: &Path,
     dest: &Path,
@@ -137,7 +271,6 @@ pub(super) fn extract(
     expected: Option<&str>,
     vault_epoch: u64,
 ) -> Result<Value, OrchestrationError> {
-    let selected = selected.map(entry_path).transpose()?;
     let parent = dest
         .parent()
         .ok_or_else(|| denied("orch.error.pathOutsideWorktree"))?;
@@ -145,13 +278,44 @@ pub(super) fn extract(
     if canon != parent || dest.file_name().is_none() {
         return Err(denied("orch.error.pathOutsideWorktree"));
     }
+    extract_snapshot(
+        snapshot_file(regular_file(archive_path)?.0)?,
+        dest,
+        &canon,
+        selected,
+        expected,
+        vault_epoch,
+        |payload| {
+            if parent.canonicalize().ok().as_deref() != Some(canon.as_path()) {
+                return Err(denied("orch.error.fileIdentityUnverified"));
+            }
+            crate::filebrowser::local_ops::rename_no_replace(payload, dest).map_err(|e| {
+                if e.kind() == std::io::ErrorKind::AlreadyExists || dest.symlink_metadata().is_ok()
+                {
+                    collision()
+                } else {
+                    failed()
+                }
+            })
+        },
+    )
+}
+
+fn extract_snapshot(
+    (mut archive, digest): ArchiveSnapshot,
+    dest: &Path,
+    stage_dir: &Path,
+    selected: Option<&str>,
+    expected: Option<&str>,
+    vault_epoch: u64,
+    publish: impl FnOnce(&Path) -> Result<(), OrchestrationError>,
+) -> Result<Value, OrchestrationError> {
+    let selected = selected.map(entry_path).transpose()?;
     match dest.symlink_metadata() {
         Ok(_) => return Err(collision()),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
         Err(_) => return Err(failed()),
     }
-    // The same immutable snapshot and path checks back preview and execution.
-    let (mut archive, digest) = snapshot(archive_path)?;
     if expected.is_some_and(|d| !d.eq_ignore_ascii_case(&digest)) {
         return Err(OrchestrationError::new(
             ErrorCode::PreviewStale,
@@ -161,7 +325,7 @@ pub(super) fn extract(
     }
     let tmp = tempfile::Builder::new()
         .prefix(".taomni-archive-")
-        .tempdir_in(&canon)
+        .tempdir_in(stage_dir)
         .map_err(|_| failed())?;
     let stage = tmp.path().join("payload");
     std::fs::create_dir(&stage).map_err(|_| failed())?;
@@ -216,16 +380,7 @@ pub(super) fn extract(
             "orch.error.archiveEntryNotFound",
         ));
     }
-    if parent.canonicalize().ok().as_deref() != Some(canon.as_path()) {
-        return Err(denied("orch.error.fileIdentityUnverified"));
-    }
-    crate::filebrowser::local_ops::rename_no_replace(&stage, dest).map_err(|e| {
-        if e.kind() == std::io::ErrorKind::AlreadyExists || dest.symlink_metadata().is_ok() {
-            collision()
-        } else {
-            failed()
-        }
-    })?;
+    publish(&stage)?;
     Ok(json!({"extractedFiles":files,"totalBytes":total,"destDir":dest.to_string_lossy()}))
 }
 
@@ -300,6 +455,49 @@ mod tests {
         assert_eq!(
             std::fs::read_to_string(dest.join("sub/second.txt")).unwrap(),
             "payload"
+        );
+    }
+    #[cfg(unix)]
+    #[test]
+    fn scoped_archive_stages_privately_and_refuses_aliased_source_or_destination() {
+        let dir = tempfile::tempdir().unwrap();
+        let base = dir.path().canonicalize().unwrap();
+        let root = base.join("worktree");
+        let profile = base.join("profile");
+        let outside = base.join("outside");
+        for path in [&root, &profile, &outside] {
+            std::fs::create_dir(path).unwrap();
+        }
+        let archive = root.join("input.zip");
+        fixture(&archive, &["good.txt"]);
+        std::os::unix::fs::symlink(&archive, root.join("link.zip")).unwrap();
+        std::os::unix::fs::symlink(&outside, root.join("link-dir")).unwrap();
+        assert!(list_scoped(&root, &root.join("link.zip"), 1).is_err());
+        assert!(private_stage(&root, &root).is_err());
+        assert!(!root.join("archive-staging").exists());
+        let listed = list_scoped(&root, &archive, 1).unwrap();
+        let digest = listed["archiveSha256"].as_str().unwrap();
+        assert!(
+            extract_scoped(
+                &root,
+                &profile,
+                &archive,
+                &root.join("link-dir/bad"),
+                None,
+                digest,
+                1
+            )
+            .is_err()
+        );
+        assert!(!outside.join("bad").exists());
+        let dest = root.join("out");
+        assert!(extract_scoped(&root, &profile, &archive, &dest, None, digest, 1).is_ok());
+        assert_eq!(std::fs::read(dest.join("good.txt")).unwrap(), b"payload");
+        assert_eq!(
+            std::fs::read_dir(profile.join("archive-staging"))
+                .unwrap()
+                .count(),
+            0
         );
     }
 }

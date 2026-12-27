@@ -137,6 +137,9 @@ pub(super) fn resolve_caller_grant_and_root(
             "orch.error.grantRevokedOrExpired",
         ));
     }
+    // A leaf grant cannot outlive, expand, or detach from any of its
+    // ancestors. The immediate SQL ceiling alone is not a recursive proof.
+    super::grant_lineage::dispatch_binding(store, &run_id, did, now)?;
     let g_actions: BTreeSet<String> = serde_json::from_str::<Vec<String>>(&g_actions_raw)
         .unwrap_or_default()
         .into_iter()

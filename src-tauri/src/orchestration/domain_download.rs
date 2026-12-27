@@ -216,7 +216,10 @@ pub async fn verified_resumable_download(
     cancel: &AtomicBool,
 ) -> Result<DownloadReceipt, OrchestrationError> {
     check_cancel(cancel)?;
-    if expected_sha256.len() != 64 || !expected_sha256.bytes().all(|b| b.is_ascii_hexdigit()) {
+    if expected_sha256.len() != 64
+        || !expected_sha256.bytes().all(|b| b.is_ascii_hexdigit())
+        || expected_sha256.bytes().all(|b| b == b'0')
+    {
         return Err(error(
             ErrorCode::InvalidInput,
             "orch.error.invalidDownloadChecksum",
@@ -409,6 +412,31 @@ mod tests {
         .await
         .unwrap_err();
         assert_eq!(err.code, ErrorCode::Conflict);
+        assert!(!dest.exists());
+        assert_eq!(fs::read(partial).unwrap(), b"resume");
+    }
+
+    #[tokio::test]
+    async fn placeholder_digest_is_rejected_before_any_transfer_or_file_access() {
+        let dir = tempfile::tempdir().unwrap();
+        let dest = dir.path().join("model");
+        let partial = dir.path().join("model.part");
+        fs::write(&partial, b"resume").unwrap();
+        // A deliberately invalid URL proves the published digest is checked
+        // before even validating the transfer source or touching the partial.
+        let err = verified_resumable_download(
+            "not-an-artifact-url",
+            &dest,
+            &partial,
+            &"0".repeat(64),
+            None,
+            true,
+            &AtomicBool::new(false),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(err.code, ErrorCode::InvalidInput);
+        assert_eq!(err.message_key, "orch.error.invalidDownloadChecksum");
         assert!(!dest.exists());
         assert_eq!(fs::read(partial).unwrap(), b"resume");
     }

@@ -296,6 +296,7 @@ pub(super) fn delegation_grant(
             "orch.error.grantRequired",
         ));
     };
+    super::grant_lineage::live_binding(store, &caller.run_id, &id, now)?;
     let parse = |s: &str| serde_json::from_str::<Vec<String>>(s).unwrap_or_default();
     let actions = parse(&raw);
     if !actions.iter().any(|a| a == "delegate.task")
@@ -342,5 +343,6 @@ pub(super) fn mint_dispatch_grant(
             "orch.error.grantRevokedOrExpired",
         ));
     }
+    super::grant_lineage::live_binding(store, run, id, now)?;
     Ok(())
 }

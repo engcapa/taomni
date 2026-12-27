@@ -137,6 +137,20 @@ jobs:
           grep -F 'media_admission_never_claims_capture_or_local_engine_without_person ... ok' ../evidence/unit-regressions.log
           grep -F 'personal_context_rejects_code_worktrees_and_unclassified_destinations ... ok' ../evidence/unit-regressions.log
           grep -F 'unresolved_mail_effect_is_not_cleared_by_new_actor_or_dispatch ... ok' ../evidence/unit-regressions.log
+          grep -F 'generation_change_freezes_queued_work_and_revokes_automation_not_history ... ok' ../evidence/unit-regressions.log
+          grep -F 'backup_frozen_run_never_claims_even_if_profile_generation_is_reused ... ok' ../evidence/unit-regressions.log
+          grep -F 'slot_capacity_one_three_five_never_reuses_unconfirmed_worker_slot ... ok' ../evidence/unit-regressions.log
+          grep -F 'scoped_archive_stages_privately_and_refuses_aliased_source_or_destination ... ok' ../evidence/unit-regressions.log
+          grep -F 'undo_storage_never_falls_inside_the_authorized_worktree ... ok' ../evidence/unit-regressions.log
+          grep -F 'history_fts_indexes_only_bound_run_metadata ... ok' ../evidence/unit-regressions.log
+          grep -F 'backup_inventory_distinguishes_missing_from_unsafe_storage ... ok' ../evidence/unit-regressions.log
+          grep -F 'grant_lineage_denies_revoked_ancestor_and_scope_expansion ... ok' ../evidence/unit-regressions.log
+          grep -F 'revoked_grant_ancestor_blocks_queued_descendant_without_starving_another_task ... ok' ../evidence/unit-regressions.log
+          grep -F 'domain_receipt_replay_rechecks_live_authority_and_never_persists_read_body ... ok' ../evidence/unit-regressions.log
+          grep -F 'legacy_domain_receipts_are_scrubbed_but_keep_the_duplicate_fence ... ok' ../evidence/unit-regressions.log
+          grep -F 'placeholder_digest_is_rejected_before_any_transfer_or_file_access ... ok' ../evidence/unit-regressions.log
+          grep -F 'preview_serves_only_confirmed_text_and_dies_on_lock ... ok' ../evidence/unit-regressions.log
+          grep -F 'acp_v1_v2_split_and_osc_incremental_parser_and_catalog_42 ... ok' ../evidence/unit-regressions.log
           grep -E 'test result: ok\. [1-9][0-9]* passed; 0 failed;' ../evidence/unit-regressions.log
       - name: Exercise the matching CLI and real UDS with disposable protocol fixtures
         working-directory: src-tauri

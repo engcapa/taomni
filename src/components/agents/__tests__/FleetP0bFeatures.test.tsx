@@ -544,7 +544,9 @@ it("shows the native catalog and host probe without dispatching unverified adapt
     if (cmd === "orchestration_subscribe") return snap;
     const request = args?.request as Request | undefined;
     if (request?.command === "agent.catalog") return { ok: true, result: { agents: [
-      { id: "p", name: "Preview only", tier: "tier3", transport: "pty", support: "unverified" },
+      { id: "p", name: "Preview only", tier: "tier3", transport: "pty", support: "unverified", executionBoundary: "not_dispatchable" },
+      { id: "codex", name: "Codex", tier: "tier1", transport: "json_rpc", support: "supported", executionBoundary: "managed_prerequisites" },
+      { id: "builtin-llm", name: "Taomni Built-in", tier: "tier1", transport: "builtin", support: "supported", executionBoundary: "local_inspection" },
     ] } };
     if (request?.command === "platform.probe") return { ok: true, result: { probe: {
       platform: "linux", evidenceVersion: "probe.test", processTreeControl: "supported",
@@ -557,6 +559,9 @@ it("shows the native catalog and host probe without dispatching unverified adapt
   fireEvent.click(await screen.findByTestId("fleet-catalog-check"));
   const catalog = await screen.findByTestId("fleet-catalog");
   expect(catalog).toHaveTextContent("Preview only");
+  expect(catalog).toHaveTextContent("Not dispatchable");
+  expect(catalog).toHaveTextContent("Requires managed isolation and credentials");
+  expect(catalog).toHaveTextContent("Local inspection only");
   expect(catalog).toHaveTextContent("probe.test");
   expect(screen.getByTestId("fleet-new-run-agent")).not.toHaveTextContent("Preview only");
   expect(requests("run.plan")).toHaveLength(0);

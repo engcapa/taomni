@@ -268,7 +268,7 @@ pub(super) fn edit(
         .map_err(|_| failed("orch.error.writeFailed"))?;
     let undo = if let Some((original, meta, id, old_bytes)) = initial {
         let backup_directory = match profile {
-            Some(profile) => private_undo_directory(profile)?,
+            Some(profile) => private_undo_directory(profile, root)?,
             None => parent.to_path_buf(),
         };
         let mut backup = tempfile::Builder::new()
@@ -325,16 +325,25 @@ pub(super) fn edit(
 /// where a profile-private directory is not proven, existing-file edits
 /// cannot claim recoverability and must fail before replacement.
 #[cfg(unix)]
-fn private_undo_directory(profile: &Path) -> Result<PathBuf, OrchestrationError> {
+fn private_undo_directory(profile: &Path, worktree: &Path) -> Result<PathBuf, OrchestrationError> {
     let root = profile
         .canonicalize()
         .map_err(|_| failed("orch.error.undoBackupFailed"))?
         .join("document-undo");
+    let worktree = worktree
+        .canonicalize()
+        .map_err(|_| denied("orch.error.pathOutsideWorktree"))?;
+    if root.starts_with(&worktree) || worktree.starts_with(&root) {
+        return Err(denied("orch.error.pathOutsideWorktree"));
+    }
     super::provider_private::ensure_private_directory(&root)?;
     Ok(root)
 }
 #[cfg(not(unix))]
-fn private_undo_directory(_profile: &Path) -> Result<PathBuf, OrchestrationError> {
+fn private_undo_directory(
+    _profile: &Path,
+    _worktree: &Path,
+) -> Result<PathBuf, OrchestrationError> {
     Err(OrchestrationError::new(
         ErrorCode::ToolUnavailable,
         false,
@@ -462,5 +471,31 @@ mod tests {
             .is_err()
         );
         assert!(!root.join("missing").exists());
+    }
+    #[cfg(unix)]
+    #[test]
+    fn undo_storage_never_falls_inside_the_authorized_worktree() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        std::fs::write(root.join("notes.md"), "old").unwrap();
+        let expected = hex::encode(Sha256::digest(b"old"));
+        assert_eq!(
+            edit(
+                "document.edit",
+                root,
+                Path::new("notes.md"),
+                "new",
+                Some(&expected),
+                Some(root)
+            )
+            .unwrap_err()
+            .code,
+            ErrorCode::ScopeDenied
+        );
+        assert_eq!(
+            std::fs::read_to_string(root.join("notes.md")).unwrap(),
+            "old"
+        );
+        assert!(!root.join("document-undo").exists());
     }
 }

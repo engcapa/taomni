@@ -17,10 +17,11 @@ export function useDeadline(deadline?: number | null) {
   return expired;
 }
 
-export function FleetApproval({ approval, branch, busy, decide }: {
+export function FleetApproval({ approval, branch, busy, decide, readOnly = false }: {
   approval: OrchestrationApproval;
   branch: string;
   busy: string | null;
+  readOnly?: boolean;
   decide: (decision: "allow" | "deny") => Promise<void>;
 }) {
   const t = useT();
@@ -71,8 +72,11 @@ export function FleetApproval({ approval, branch, busy, decide }: {
               <p role="status">{t("orchestration.ownerOnly", { label: approval.ownerLabel })}</p>
               <Button
                 data-testid="fleet-approval-transfer"
-                disabled={!connected || busy !== null}
-                onClick={() => void transferOwner(approval.id)}
+                disabled={readOnly || !connected || busy !== null}
+                onClick={() => {
+                  const current = useOrchestrationStore.getState();
+                  if (!readOnly && current.connected && current.runs.some((run) => run.id === approval.runId && run.state !== "frozen")) void transferOwner(approval.id);
+                }}
                 className="px-2 py-0.5 text-ui-small"
               >
                 {t("orchestration.approvalTransferHere")}
@@ -81,11 +85,11 @@ export function FleetApproval({ approval, branch, busy, decide }: {
           )}
           <div className="flex flex-wrap justify-end gap-2">
             <Button variant="danger" data-testid="fleet-approval-deny" busy={busy === "deny"}
-              disabled={busy !== null || !owner} onClick={() => void decide("deny")}>
+              disabled={readOnly || busy !== null || !owner} onClick={() => { if (!readOnly) void decide("deny"); }}>
               {t("orchestration.approvalDeny")}
             </Button>
             <Button variant="primary" data-testid="fleet-approval-allow" busy={busy === "allow"}
-              disabled={busy !== null || !owner || !valid} onClick={() => void decide("allow")}>
+              disabled={readOnly || busy !== null || !owner || !valid} onClick={() => { if (!readOnly) void decide("allow"); }}>
               {t("orchestration.approvalAllowOnce")}
             </Button>
           </div>

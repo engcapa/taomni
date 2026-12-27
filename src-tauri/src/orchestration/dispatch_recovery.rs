@@ -129,6 +129,16 @@ impl OrchestrationStore {
                 "orch.error.retryBlocked",
             ));
         }
+        let frozen: bool = self.conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM tasks t JOIN runs r ON r.id=t.run_id WHERE t.id=?1 AND r.state='frozen')",[task_id],|r|r.get(0),
+        ).map_err(|e|store_err("retry run authorization",e))?;
+        if frozen {
+            return Err(OrchestrationError::new(
+                ErrorCode::ProfileChanged,
+                false,
+                "orch.error.restoreReauthorizationRequired",
+            ));
+        }
         let ready_seq = self.next_ready_seq()?;
         self.conn
             .execute(

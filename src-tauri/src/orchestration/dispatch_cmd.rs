@@ -70,6 +70,15 @@ pub(super) fn dispatch_command(
     if req.command == "im.ingest" {
         store.authorize_im_ingest(principal, &parse_params(&req.params)?)?;
     }
+    // Domain authority is mutable even within one authenticated dispatch. Do
+    // not let a committed request ID bypass revocation or a narrowed scope.
+    let domain_binding = if req.command == "domain.execute" {
+        Some(super::domain_replay::current_binding(
+            store, principal, req, host, now,
+        )?)
+    } else {
+        None
+    };
     if mutating {
         match store.idempotency_check(
             &format!("{}:{}", principal.channel, principal.subject),
@@ -79,6 +88,10 @@ pub(super) fn dispatch_command(
             now,
         )? {
             IdempotencyCheck::Cached(val) => {
+                let val = match &domain_binding {
+                    Some(binding) => super::domain_replay::release(binding, val)?,
+                    None => val,
+                };
                 if req.command == "domain.execute"
                     && matches!(
                         req.params["action"].as_str(),
@@ -708,7 +721,15 @@ pub(super) fn dispatch_command(
     };
 
     if mutating {
-        let receipt_to_store = sanitize_receipt_for_idempotency(&req.command, &result);
+        let sanitized = sanitize_receipt_for_idempotency(&req.command, &result);
+        let receipt_to_store = match &domain_binding {
+            Some(binding) => super::domain_replay::protect(
+                binding,
+                req.params["action"].as_str().unwrap_or_default(),
+                &sanitized,
+            ),
+            None => sanitized,
+        };
         store.idempotency_commit(
             &format!("{}:{}", principal.channel, principal.subject),
             &req.command,

@@ -175,6 +175,10 @@ fn r5_03_domain_dispatch_unified_auth_blocks_missing_action_and_self_reported_gr
             json!({ "action": "notes.write", "worktreeRoot": wt_dir.to_string_lossy(), "path": "n.md", "content": "hi" }),
         ),
         (
+            "search.history",
+            json!({"action":"search.history","runId":run_id,"query":"Domain"}),
+        ),
+        (
             "viewer.read",
             json!({"action":"viewer.read","path":"readme.txt"}),
         ),
@@ -281,7 +285,8 @@ fn r5_03_domain_dispatch_unified_auth_blocks_missing_action_and_self_reported_gr
             "document.edit",
             "archive.list",
             "archive.extract",
-            "viewer.read"
+            "viewer.read",
+            "search.history"
         ])
         .to_string();
         s.conn
@@ -548,11 +553,21 @@ fn r5_03_domain_dispatch_unified_auth_blocks_missing_action_and_self_reported_gr
         "domain.execute",
         params.clone(),
     );
-    assert!(extracted.ok, "{extracted:?}");
-    assert_eq!(
-        std::fs::read(extract_dest.join("inside.txt")).unwrap(),
-        b"preview payload"
-    );
+    #[cfg(unix)]
+    {
+        assert!(extracted.ok, "{extracted:?}");
+        assert_eq!(
+            std::fs::read(extract_dest.join("inside.txt")).unwrap(),
+            b"preview payload"
+        );
+    }
+    #[cfg(not(unix))]
+    {
+        // Production private stage cannot be proven on this host yet, so no
+        // weaker per-worktree extraction may be substituted.
+        assert_eq!(extracted.error.unwrap().code, ErrorCode::ToolUnavailable);
+        assert!(!extract_dest.exists());
+    }
     assert!(!exec(&svc, &worker, "r28-archive-reuse", "domain.execute", params).ok);
 
     // 7. `document.edit` targeting outside worktree via forged `worktreeRoot` MUST BE DENIED!
@@ -570,6 +585,59 @@ fn r5_03_domain_dispatch_unified_auth_blocks_missing_action_and_self_reported_gr
     );
     assert!(!doc_outside.ok);
     assert_eq!(doc_outside.error.unwrap().code, ErrorCode::ScopeDenied);
+
+    // Actual FTS5 history uses a separate exact Run destination, never a caller corpus or implicit file grant.
+    let query = |id: &str, principal: &AuthenticatedPrincipal, target: &str, confirmed: bool| {
+        exec(
+            &svc,
+            principal,
+            id,
+            "domain.execute",
+            json!({"action":"search.history","runId":target,"query":"Domain authz","humanConfirmed":confirmed,"corpus":["fake"]}),
+        )
+    };
+    assert_eq!(
+        query("r30-history-no-dest", &worker, &run_id, false)
+            .error
+            .unwrap()
+            .code,
+        ErrorCode::ScopeDenied
+    );
+    svc.commit(|s| {
+        let dest = json!(["local:desktop", format!("history:run:{run_id}")]).to_string();
+        s.conn
+            .execute(
+                "UPDATE grants SET destinations_json=?2 WHERE dispatch_id=?1",
+                params![claim.dispatch_id, dest],
+            )
+            .unwrap();
+        Ok(())
+    })
+    .unwrap();
+    let history = query("r30-history", &worker, &run_id, false);
+    assert!(history.ok, "{history:?}");
+    assert!(
+        history.result.unwrap()["hits"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|h| h["source"] == "run" && h["entityId"] == run_id)
+    );
+    assert_eq!(
+        query("r30-history-other", &worker, "other-run", false)
+            .error
+            .unwrap()
+            .code,
+        ErrorCode::ScopeDenied
+    );
+    assert_eq!(
+        query("r30-history-human-unconfirmed", &h, &run_id, false)
+            .error
+            .unwrap()
+            .code,
+        ErrorCode::HumanRequired
+    );
+    assert!(query("r30-history-human", &h, &run_id, true).ok);
 
     // 8. Even when `confidential` + `local:personal` ARE granted in DB, mixing with public egress
     //    (`cloud:llm` in DB destinations) MUST deny `mail.search` even if caller sends `dispatchHasPublicCodeEgress: false`!

@@ -15997,6 +15997,7 @@ files:
 - src/components/agents/comingSoon.ts
 - src/components/agents/FleetFeedList.tsx
 - src/components/agents/FleetTaskDetail.tsx
+- src/components/agents/FleetApproval.tsx
 - src/components/agents/FleetDiffReview.tsx
 - src/components/agents/FleetUsageView.tsx
 - src/components/agents/FleetNewRunModal.tsx
@@ -16010,6 +16011,11 @@ files:
 - src-tauri/src/orchestration/service.rs
 - src-tauri/src/orchestration/approval.rs
 - src-tauri/src/orchestration/dispatch.rs
+- src-tauri/src/orchestration/dispatch_recovery.rs
+- src-tauri/src/orchestration/adapters.rs
+- src-tauri/src/orchestration/fleet_search.rs
+- src-tauri/src/orchestration/grant_lineage.rs
+- src-tauri/src/orchestration/domain_replay.rs
 - src-tauri/src/orchestration/store/mod.rs
 - src/components/agents/FleetRunContext.tsx
 - src/components/agents/FleetRunTools.tsx
@@ -16060,7 +16066,6 @@ files:
 - src-tauri/src/orchestration/listener_win.rs
 - src-tauri/src/orchestration/writer_lease.rs
 - src-tauri/crates/taomni-cli/src/transport_identity.rs
-- src/components/agents/FleetApproval.tsx
 - src/layouts/main/MainLayoutView.tsx
 - src-tauri/src/orchestration/gates.rs
 - src-tauri/src/orchestration/mailbox.rs

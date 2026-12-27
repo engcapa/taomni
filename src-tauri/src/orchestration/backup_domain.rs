@@ -9,6 +9,59 @@ use super::store::OrchestrationStore;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
+fn backup_status(dir: &std::path::Path) -> Result<Value, OrchestrationError> {
+    use std::fs::{self, Metadata};
+    use std::io::ErrorKind;
+    let unavailable = || {
+        OrchestrationError::new(
+            ErrorCode::RuntimeUnavailable,
+            false,
+            "orch.error.backupStatusUnavailable",
+        )
+    };
+    let inspect = |path: &std::path::Path| -> Result<Option<Metadata>, OrchestrationError> {
+        match fs::symlink_metadata(path) {
+            Ok(meta) => Ok(Some(meta)),
+            Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
+            Err(_) => Err(unavailable()),
+        }
+    };
+    let db = inspect(&dir.join("orchestration.db"))?;
+    if db.as_ref().is_some_and(|m| !m.is_file()) {
+        return Err(unavailable());
+    }
+    let backups = dir.join("backups");
+    let mut count = 0_u64;
+    let mut scanned = 0_u64;
+    if let Some(meta) = inspect(&backups)? {
+        if !meta.is_dir() {
+            return Err(unavailable());
+        }
+        for entry in fs::read_dir(&backups).map_err(|_| unavailable())? {
+            let entry = entry.map_err(|_| unavailable())?;
+            scanned += 1;
+            if scanned > 10_000 {
+                return Err(OrchestrationError::new(
+                    ErrorCode::OutputBlocked,
+                    false,
+                    "orch.error.outputTooLarge",
+                ));
+            }
+            if entry.path().extension() == Some("db".as_ref()) {
+                // A regular named artifact can be counted, but not declared
+                // verified or restorable purely from its presence.
+                if !entry.file_type().map_err(|_| unavailable())?.is_file() {
+                    return Err(unavailable());
+                }
+                count += 1;
+            }
+        }
+    }
+    Ok(
+        json!({"action":"backup.status", "dbExists":db.is_some(), "dbBytes":db.map_or(0,|m|m.len()), "backupCount":count}),
+    )
+}
+
 pub(super) fn execute_backup_action(
     store: &mut OrchestrationStore,
     principal: &AuthenticatedPrincipal,
@@ -37,27 +90,7 @@ pub(super) fn execute_backup_action(
                     "orch.error.backupDirUnavailable",
                 )
             })?;
-            let db_file = dir.join("orchestration.db");
-            let backups_dir = dir.join("backups");
-            let backup_count = std::fs::read_dir(&backups_dir)
-                .map(|it| {
-                    it.flatten()
-                        .filter(|entry| {
-                            entry.path().extension() == Some("db".as_ref())
-                                && entry.file_type().is_ok_and(|ty| ty.is_file())
-                        })
-                        .count()
-                })
-                .unwrap_or(0);
-            let db_meta = std::fs::symlink_metadata(&db_file)
-                .ok()
-                .filter(|m| m.is_file());
-            Ok(json!({
-                "action": "backup.status",
-                "dbExists": db_meta.is_some(),
-                "dbBytes": db_meta.map_or(0, |m| m.len()),
-                "backupCount": backup_count
-            }))
+            backup_status(dir)
         }
         "backup.trigger" => {
             authorize_domain_action(
@@ -161,5 +194,37 @@ pub(super) fn execute_backup_action(
             false,
             "orch.error.backupFailed",
         )),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn backup_inventory_distinguishes_missing_from_unsafe_storage() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        assert_eq!(backup_status(root).unwrap()["backupCount"], 0);
+        std::fs::write(root.join("backups"), "not a directory").unwrap();
+        assert_eq!(
+            backup_status(root).unwrap_err().code,
+            ErrorCode::RuntimeUnavailable
+        );
+        std::fs::remove_file(root.join("backups")).unwrap();
+        std::fs::create_dir(root.join("backups")).unwrap();
+        std::fs::write(root.join("backups/item.db"), "file presence only").unwrap();
+        std::fs::write(root.join("orchestration.db"), "data").unwrap();
+        let status = backup_status(root).unwrap();
+        assert_eq!(status["backupCount"], 1);
+        assert_eq!(status["dbBytes"], 4);
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(root.join("backups/item.db"), root.join("backups/alias.db"))
+                .unwrap();
+            assert_eq!(
+                backup_status(root).unwrap_err().code,
+                ErrorCode::RuntimeUnavailable
+            );
+        }
     }
 }

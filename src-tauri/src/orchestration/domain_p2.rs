@@ -247,13 +247,25 @@ pub(super) fn execute_p2_infra_action_scoped(
                     "orch.error.pathOutsideWorktree",
                 )
             })?);
-            super::local_archive::extract(
+            #[cfg(test)]
+            return super::local_archive::extract(
                 Path::new(raw),
                 &dest,
                 selected,
                 params["expectedArchiveSha256"].as_str(),
                 vault_epoch,
-            )
+            );
+            #[cfg(not(test))]
+            {
+                let _ = (raw, dest, vault_epoch);
+                // The real dispatcher must bind a host-derived worktree and
+                // private profile stage. No path-only production fallback.
+                Err(OrchestrationError::new(
+                    ErrorCode::ToolUnavailable,
+                    false,
+                    "orch.error.archivePrivateStageUnavailable",
+                ))
+            }
         }
         "dap.evaluate" => {
             if !approval_confirmed {

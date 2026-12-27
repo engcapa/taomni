@@ -477,6 +477,24 @@ pub(super) fn execute_domain_command(
             )?;
             Ok(json!({ "result": val, "cursorId": cursor.cursor_id }))
         }
+        "search.history" => {
+            authorize_domain_action(
+                &grant,
+                &action,
+                &[SensitivityLabel::Internal],
+                "local:desktop",
+                None,
+                host.vault_epoch,
+                now,
+            )?;
+            super::fleet_search::search_authorized(
+                store,
+                principal,
+                &grant,
+                &req.params,
+                host.vault_epoch,
+            )
+        }
         "search.local" => {
             authorize_domain_action(
                 &grant,

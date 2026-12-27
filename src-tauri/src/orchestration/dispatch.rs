@@ -71,7 +71,18 @@ impl OrchestrationStore {
                 .collect::<rusqlite::Result<Vec<_>>>()
             })
             .map_err(|e| store_err("query resume queue failed", e))?;
-        let resume_cutoff = resume_candidates.first().map_or(i64::MAX, |row| row.4);
+        let mut permitted_resumes = Vec::with_capacity(resume_candidates.len());
+        for candidate in resume_candidates {
+            if super::grant_lineage::still_live(super::grant_lineage::dispatch_binding(
+                self,
+                &candidate.1,
+                &candidate.3,
+                now,
+            ))? {
+                permitted_resumes.push(candidate);
+            }
+        }
+        let resume_cutoff = permitted_resumes.first().map_or(i64::MAX, |row| row.4);
 
         let ready_candidates: Vec<(String, String, String, String, i64, i64)> = self
             .conn
@@ -128,6 +139,9 @@ impl OrchestrationStore {
 
         // In single-slot timeline (§4.2): queued ready task B claims before A resumes if B was already queued.
         for (task_id, run_id, agent_id, branch, attempt_count, revision) in ready_candidates {
+            if !super::grant_lineage::pending_delegation_valid(self, &run_id, &task_id, now)? {
+                continue;
+            }
             let attempt_seq = attempt_count + 1;
             let dispatch_id = format!("disp-{}", Uuid::new_v4().simple());
             if !self.reserve_dispatch_budget_if_configured(
@@ -223,7 +237,7 @@ impl OrchestrationStore {
             }));
         }
 
-        for (rq_id, run_id, task_id, dispatch_id, _, prev_epoch) in resume_candidates {
+        for (rq_id, run_id, task_id, dispatch_id, _, prev_epoch) in permitted_resumes {
             let resume_turn = format!("resume-{}", prev_epoch + 1);
             if !self.reserve_dispatch_budget_if_configured(
                 &run_id,

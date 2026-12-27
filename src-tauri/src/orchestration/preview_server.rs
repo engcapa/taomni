@@ -248,5 +248,20 @@ fn preview_serves_only_confirmed_text_and_dies_on_lock() {
     svc.on_vault_locked(super::store::now_ms()).unwrap();
     assert!(TcpStream::connect(("127.0.0.1", port)).is_err());
     svc.on_vault_unlocked();
-    assert_eq!(svc.execute(&actor, req).result.unwrap()["running"], false);
+    // A committed start request is fenced, not an authorization receipt
+    // that survives a Vault epoch change. Reconcile under a fresh request.
+    let old = svc.execute(&actor, req.clone());
+    assert_eq!(old.error.unwrap().code, ErrorCode::Unauthorized);
+    assert!(old.result.is_none());
+    let status = svc.execute(
+        &actor,
+        OrchestrationRequest {
+            request_id: "reconcile-after-unlock".into(),
+            params: json!({"action":"server.status","serverId":result["serverId"]}),
+            ..req
+        },
+    );
+    assert!(status.ok, "{status:?}");
+    assert_eq!(status.result.unwrap()["running"], false);
+    assert!(TcpStream::connect(("127.0.0.1", port)).is_err());
 }

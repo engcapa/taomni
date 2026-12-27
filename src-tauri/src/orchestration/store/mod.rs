@@ -2,6 +2,8 @@
 
 mod backup;
 pub mod legacy_import;
+#[cfg(test)]
+mod restore_tests;
 pub mod schema;
 mod upgrade;
 
@@ -195,8 +197,8 @@ impl OrchestrationStore {
                 "SELECT generation, principal_id, command, request_id, entity_ref, receipt_json
                  FROM idempotency_keys
                  WHERE receipt_json IS NOT NULL
-                   AND (command = 'mcp.grant_create' OR receipt_json LIKE '%\"token\"%')
-                   AND json_extract(receipt_json, '$.token') IS NOT NULL",
+                   AND (json_type(receipt_json, '$.token') IS NOT NULL
+                     OR json_type(receipt_json, '$.tokenOnce') IN ('text','object','array'))",
             )
             .and_then(|mut stmt| {
                 stmt.query_map([], |r| {
@@ -242,6 +244,8 @@ impl OrchestrationStore {
                     .map_err(|e| super::scheduler::store_err("revoke leaked mcp grant", e))?;
             }
         }
+        super::domain_replay::redact_legacy(self)
+            .map_err(|e| super::scheduler::store_err("redact historical domain receipts", e))?;
         Ok(())
     }
 
@@ -275,24 +279,47 @@ impl OrchestrationStore {
                 super::scheduler::store_err("revoke mismatched generation mcp grants", e)
             })?;
 
-        if let Some(prev) = prev_gen {
-            if prev != self.generation {
-                // Generation changed (e.g., backup restore): expire active runtime grants & approvals.
-                self.conn
-                    .execute(
-                        "UPDATE grants SET revoked_at = COALESCE(revoked_at, ?1) WHERE revoked_at IS NULL",
-                        params![now],
-                    )
-                    .map_err(|e| super::scheduler::store_err("revoke grants on generation change", e))?;
-                self.conn
-                    .execute(
-                        "UPDATE approvals SET state = 'expired', version = version + 1
-                         WHERE consumed_at IS NULL AND state IN ('open', 'allowed')",
-                        [],
-                    )
-                    .map_err(|e| {
-                        super::scheduler::store_err("expire approvals on generation change", e)
-                    })?;
+        if prev_gen.as_deref() != Some(self.generation.as_str()) {
+            // A missing/unreadable legacy generation is not a proof that any
+            // active authorization belongs to this profile. Fresh stores have
+            // no such rows, while old or restored ones require reauthorization.
+            self.conn
+                .execute(
+                    "UPDATE grants SET revoked_at=COALESCE(revoked_at,?1) WHERE revoked_at IS NULL",
+                    params![now],
+                )
+                .map_err(|e| {
+                    super::scheduler::store_err("revoke grants on generation change", e)
+                })?;
+            self.conn.execute_batch(
+                "UPDATE approvals SET state='expired',version=version+1,canonical_args_json=NULL
+                   WHERE consumed_at IS NULL AND state IN ('open','allowed');
+                 UPDATE mobile_handovers SET state='revoked' WHERE state='pending';
+                 DELETE FROM pr_delivery WHERE phase='preview';"
+            ).map_err(|e|super::scheduler::store_err("invalidate transient authorization on generation change",e))?;
+            backup::suspend_automation(&self.conn)
+                .map_err(|e| super::scheduler::store_err("suspend old automation", e))?;
+            let frozen = self
+                .conn
+                .prepare("SELECT id FROM runs WHERE state='active'")
+                .and_then(|mut stmt| {
+                    stmt.query_map([], |r| r.get::<_, String>(0))?
+                        .collect::<rusqlite::Result<Vec<_>>>()
+                })
+                .map_err(|e| super::scheduler::store_err("list restored runs", e))?;
+            self.conn
+                .execute("UPDATE runs SET state='frozen' WHERE state='active'", [])
+                .map_err(|e| super::scheduler::store_err("freeze restored runs", e))?;
+            for run in frozen {
+                self.append_event(
+                    Some(&run),
+                    &run,
+                    1,
+                    "run.frozen",
+                    &json!({"runId":run,"reason":"generation_changed"}),
+                    now,
+                )
+                .map_err(|e| super::scheduler::store_msg_err(&e))?;
             }
         }
         self.conn

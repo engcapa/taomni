@@ -257,6 +257,15 @@ impl IncrementalOscParser {
     }
 }
 
+/// Protocol implementation and executable readiness are deliberately distinct.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum AgentExecutionBoundary {
+    ManagedPrerequisites,
+    LocalInspection,
+    NotDispatchable,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentCatalogEntry {
@@ -265,6 +274,7 @@ pub struct AgentCatalogEntry {
     pub tier: &'static str,
     pub transport: &'static str,
     pub support: CapabilityLevel,
+    pub execution_boundary: AgentExecutionBoundary,
 }
 
 /// Curated 42-agent catalog with explicit support level declarations (O9 / AC-18).
@@ -314,6 +324,13 @@ pub fn agent_catalog() -> Vec<AgentCatalogEntry> {
             tier,
             transport,
             support,
+            execution_boundary: if transport == "builtin" {
+                AgentExecutionBoundary::LocalInspection
+            } else if support == CapabilityLevel::Supported {
+                AgentExecutionBoundary::ManagedPrerequisites
+            } else {
+                AgentExecutionBoundary::NotDispatchable
+            },
         })
         .collect();
     let extended: [(&str, &str); 37] = [
@@ -362,6 +379,7 @@ pub fn agent_catalog() -> Vec<AgentCatalogEntry> {
             tier: "tier3",
             transport: "pty",
             support: CapabilityLevel::Unverified,
+            execution_boundary: AgentExecutionBoundary::NotDispatchable,
         });
     }
     entries
@@ -427,6 +445,28 @@ mod tests {
             .map(|entry| entry.id)
             .collect::<std::collections::HashSet<_>>();
         assert_eq!(unique.len(), 42);
+        assert_eq!(
+            entries
+                .iter()
+                .filter(|a| a.execution_boundary == AgentExecutionBoundary::ManagedPrerequisites)
+                .count(),
+            3
+        );
+        assert_eq!(
+            entries
+                .iter()
+                .filter(|a| a.execution_boundary == AgentExecutionBoundary::LocalInspection)
+                .count(),
+            1
+        );
+        assert_eq!(
+            entries
+                .iter()
+                .filter(|a| a.execution_boundary == AgentExecutionBoundary::NotDispatchable)
+                .count(),
+            38
+        );
+
         let implemented = entries
             .iter()
             .filter(|entry| entry.support == CapabilityLevel::Supported)

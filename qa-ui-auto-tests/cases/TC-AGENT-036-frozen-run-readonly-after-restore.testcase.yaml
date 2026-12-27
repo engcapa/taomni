@@ -1,0 +1,66 @@
+id: TC-AGENT-036
+title: Restored frozen Run retains read-only history and fences stale actions
+description: Browser renderer fixture only. A frozen Run contains an old approval and open question to exercise stale projection guards, not an actual restore or provider. Real SQLite generation changes, backup freezing and scheduler fences are tested in the dedicated orchestration workflow. Existing controls must not authorize new effects from the stale snapshot.
+modes: [browser]
+covers: [F-WS-6]
+fixtures: [reset_db]
+tags: [p0, agents, regression]
+timeout_sec: 90
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=frozen-run
+- vault_first_run: qa-agent-036
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- assert_text:
+    selector: '[data-testid="fleet-task-detail"]'
+    contains: This Run is frozen after restore
+- assert_not_visible: '[data-testid="fleet-run-tools"]'
+- assert_not_visible: '[data-testid="fleet-task-retry"]'
+- assert_visible: '[data-testid="fleet-approval-card"]'
+- assert_disabled: '[data-testid="fleet-approval-allow"]'
+- click: '[data-testid="fleet-changes"]'
+- assert_visible: '[data-testid="fleet-diff-review"]'
+- assert_disabled: '[data-testid="fleet-diff-viewed-toggle"]'
+- assert_disabled: '[data-testid="fleet-diff-note-input"]'
+- click: '[data-testid="fleet-task-item-T-142"]'
+- assert_text:
+    selector: '[data-testid="fleet-task-detail"]'
+    contains: This Run is frozen after restore
+- assert_visible: '[data-testid="fleet-question-card"]'
+- assert_disabled: '[data-testid="fleet-question-submit"]'
+- assert_visible: '[data-testid="fleet-task-stop"]'
+- screenshot: tc-agent-036.png
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Frozen restored actions cannot create new effects; prior authority and diff history remain inspectable.
+    ui_standard: [UI-BTN-01, UI-PAT-06]
+    actions: [4, 6, 12, 16]
+    checkpoints:
+    - {step: 7, expectation: The user sees the reason the recovered Run cannot continue.}
+    - {step: 8, expectation: Run Tools cannot open for a frozen Run.}
+    - {step: 9, expectation: A failed task cannot be retried under restored authorization.}
+    - {step: 10, expectation: The old approval remains inspectable.}
+    - {step: 11, expectation: The old approval cannot be accepted.}
+    - {step: 13, expectation: The historical diff is readable.}
+    - {step: 14, expectation: Viewing history cannot mutate the old review receipt.}
+    - {step: 15, expectation: The old diff cannot receive new annotations.}
+    - {step: 17, expectation: The frozen warning remains visible after switching tasks.}
+    - {step: 18, expectation: The historical question remains visible.}
+    - {step: 19, expectation: An old question cannot resume execution.}
+    - {step: 20, expectation: A presented live or waiting process retains the stop entry point for damage limitation.}
+    - {step: 22, expectation: No uncaught renderer errors.}
+    results: [7, 8, 9, 10, 11, 13, 14, 15, 17, 18, 19, 20, 22]
+  visual:
+  - check: Restored Run warning and history
+    method: manual
+    reason: Inspect both themes, wrapping, and read-only action state.
+  native:
+  - check: Generation-changing restore and actual runtime authorization
+    method: not-applicable
+    reason: Renderer-only fixture; SQLite writer and backup freeze are checked by store regressions and hosted platform restore still requires matching receipts.
+ui_standard: [UI-BTN-01, UI-PAT-06]

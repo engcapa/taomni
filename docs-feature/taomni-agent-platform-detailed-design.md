@@ -120,6 +120,8 @@ CREATE UNIQUE INDEX open_question ON questions(dispatch_id) WHERE status='open';
 
 握手先交换 `protocol,capabilities,generation,instanceId`，连接绑定主体、设备、角色和可访问 Run。应用请求不接受 `from,role,personOnly,answerer` 等自报权限。失败为 `ok:false,error:{code,retryable,messageKey,details?},requestId,next`，details 只用已脱敏字段。原生 provider JSON-RPC 的 request ID 与本文 requestId 独立。
 
+R30 实际 `domain.execute` 回执契约：在幂等检查之前复核当前 grant，并沿有界父授权链逐层检查撤销、有效期、版本、epoch 与动作/标签/出口包含关系。已知副作用仅持久化最小回执，绑定 profile generation、受认证主体/dispatch、当前 Vault epoch 及完整授权摘要。授权变更或缺少旧回执绑定返回 `UNAUTHORIZED`（`orch.error.domainReplayAuthorizationChanged`），不得重复执行。数据读取不保存正文或原查询结果；同 requestId 返回 `CONFLICT`（`orch.error.domainReadReplayRequiresNewRequest`），调用方须明确发出新读取以重新校验。旧裸域回执与备份副本仅保留幂等 fence；不以回执存在证明当前仍有权读取或执行。获得写者锁后和返回任何业务结果前（含首次响应）复核 Vault epoch；锁定或 epoch 变化时不释放结果、不自动重试，已提交效果仍需独立对账。回环预览锁定时停止，解锁后原启动请求不能续用旧回执；需新 status 请求查证停止。实际长时副作用的中途取消及外部未知结果仍以各协议执行器的效果账本为准。
+
 | 目标命令族 | 传入 / 结果 | 约束及错误 |
 |---|---|---|
 | `run.create/show/archive` | projectId、baseRef、objective、lead、policyRef → runId、resolvedBase | agent 不可提高用户上限。活动时归档 `RUN_BUSY` |
