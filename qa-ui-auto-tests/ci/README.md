@@ -657,6 +657,16 @@ Both statuses are shown in the final Actions job summary. `build.log`,
 metadata identify the failing phase. Each Actions run retains its original
 failures.
 
+The four frontend Vitest shards retain the original log plus the global selection,
+each shard's queued module IDs, terminal case results, raw exit codes and run
+identity. The aggregate requires disjoint shard selections whose union matches
+the global selection and reports planned, reported and unrun module counts. Verified
+product assertion failures and recorded skips make the strict `passed` result
+false without failing execution. An interrupted run, missing or overlapping
+shard, collection or suite-setup error, unhandled error, non-assertion error,
+or mismatched exit/result still fails the infrastructure gate. Other supporting
+build and QA-tool contracts remain strict; local `pnpm test` is unchanged.
+
 The Screenshot frontend packaging repair excludes unrelated Core `public/`
 assets from the signed module bundle. It does not change a product control,
 IPC or workflow, so no executable case definition changes are needed. The

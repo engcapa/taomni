@@ -380,6 +380,8 @@ jobs:
         run: python -m unittest discover -s scripts -p test_voice_fixture.py
       - name: Module artifact recovery contracts
         run: python -m unittest discover -s scripts -p test_qa_artifact_recovery.py
+      - name: Frontend unit execution evidence contracts
+        run: python -m unittest discover -s scripts -p test_qa_frontend_unit_evidence.py
       - name: Source paste and restore observation contracts
         run: python -m unittest test_fill_paste test_keyboard_steps test_native_contenteditable test_native_webdriver_transport test_native_restore_relaunch test_module_restore_observation test_module_restore_retained_observation
       - name: Official module artifact, trust boundary and lifecycle case contracts
@@ -1100,10 +1102,19 @@ jobs:
             node --test scripts/ui-standard-lint.test.mjs scripts/terminal-webgl-backport.test.mjs scripts/zmodem-frames.test.mjs scripts/zmodem-pacing.test.mjs scripts/qa-zmodem-workflow.test.mjs
           } 2>&1 | tee qa-build-output/frontend-unit-contracts.log
       - name: Frontend Vitest unit regressions
+        env:
+          QA_VITEST_HEAD: ${{ needs.plan.outputs.head }}
+          QA_VITEST_SHARD: ${{ matrix.shard }}
+          QA_VITEST_RECEIPT: qa-build-output/vitest-receipt.json
         run: |
           set -o pipefail
           mkdir -p qa-build-output
-          pnpm exec vitest run --shard=${{ matrix.shard }}/4 2>&1 | tee -a qa-build-output/frontend-unit-contracts.log
+          set +e
+          pnpm exec vitest run --shard=${{ matrix.shard }}/4 --reporter=default --reporter=./scripts/qa-vitest-reporter.mjs 2>&1 | tee -a qa-build-output/frontend-unit-contracts.log
+          statuses=("${PIPESTATUS[@]}")
+          set -e
+          printf '{"runner_exit":%s,"log_exit":%s}\n' "${statuses[0]}" "${statuses[1]}" > qa-build-output/vitest-execution.json
+          python scripts/qa_frontend_unit_evidence.py verify --root qa-build-output --head "$QA_VITEST_HEAD" --run-id "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT" --shard "$QA_VITEST_SHARD"
       - name: Retain frontend contract logs
         if: always()
         uses: actions/upload-artifact@v4
@@ -1111,6 +1122,16 @@ jobs:
           name: frontend-unit-contracts-shard-${{ matrix.shard }}-${{ needs.plan.outputs.artifact_key }}
           path: qa-build-output/frontend-unit-contracts.log
           if-no-files-found: warn
+          retention-days: 14
+      - name: Retain frontend unit execution receipts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-frontend-unit-shard-${{ matrix.shard }}-${{ needs.plan.outputs.artifact_key }}
+          path: |
+            qa-build-output/vitest-receipt.json
+            qa-build-output/vitest-execution.json
+          if-no-files-found: error
           retention-days: 14
 
   summarize:
@@ -1163,6 +1184,11 @@ jobs:
           QA_SUMMARY_JSON: qa-ui-auto-report/ci-summary.json
           QA_SUMMARY_MD: qa-ui-auto-report/summary.md
         run: node scripts/qa-zmodem-workflow.mjs verify
+      - name: Verify and merge frontend Vitest execution receipts
+        if: always() && needs.plan.result == 'success' && (github.event_name == 'schedule' || inputs.scope != 'selected')
+        env:
+          QA_VITEST_HEAD: ${{ needs.plan.outputs.head }}
+        run: python scripts/qa_frontend_unit_evidence.py merge --root qa-ui-auto-report --head "$QA_VITEST_HEAD" --run-id "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT"
       - name: Include supporting job results
         if: always() && needs.plan.result == 'success'
         env:
