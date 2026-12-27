@@ -44,7 +44,7 @@
 | `ci plan --scope selected --case-ids TC-AGENT-030,TC-AGENT-032,TC-AGENT-033,TC-AGENT-035 --platforms linux,windows,macos --modes browser,native --native-release` | exit 0；6 组（各平台 browser 030/032/035，native 032/033），gaps=0、unreviewed=0；仅本地 plan |
 | `git diff --check ddf9b14ef HEAD` | exit 0；四轮本地 checkpoint，执行后工作树干净 |
 
-完整 Rust 与全量 Vitest 尚在运行时不能把中间日志当作最终结果；实际结束/异常另行记录。
+R47 后续精确 stale-rejection 复审补丁仅修改 supervisor_resident 与回归；上述检查匹配 fbc66d963，后续补丁重新核对格式、契约及 Rust 单测。完整 Rust 与全量 Vitest 尚在运行时不能把中间日志当作最终结果；实际结束/异常另行记录。
 
 ## 4 · 保持 BLOCKED / 未完成
 

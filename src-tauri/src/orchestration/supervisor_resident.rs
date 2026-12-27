@@ -184,9 +184,8 @@ impl OrchestrationSupervisor {
             &claim.run_id,
             claim.epoch as u64,
         );
-        if let Some(lease) = rotation {
-            let _ = std::fs::remove_file(lease);
-        }
+        // Do not remove a path reused by a newer lease before validating
+        // the persisted claim. The owned worker cleanup removes its own file.
         // Fence the full Grant lineage before waiting for OS exit, so other
         // already-running descendants cannot use the invalid parent's grant
         // while its process tree is being stopped.
@@ -214,8 +213,15 @@ impl OrchestrationSupervisor {
             .map_err(|e| store_msg_err(&e))?;
             Ok(())
         });
-        if fenced.is_err() {
+        if let Err(failure) = &fenced {
+            // A delayed rejection of a superseded claim is not a store
+            // failure. Leave newer dispatch authority and the service intact.
+            if failure.message_key == "orch.error.dispatchNotLive" {
+                return failure.clone();
+            }
             self.service.shutdown();
+        } else if let Some(lease) = rotation {
+            let _ = std::fs::remove_file(lease);
         }
         // Even if persisting the fence failed, stop and drop the actual
         // owned actor. The existing disconnect path performs exit-proof-
@@ -322,6 +328,94 @@ mod tests {
     };
     use super::*;
     use std::{fs, os::unix::fs::PermissionsExt, sync::Arc, time::Duration};
+
+    #[tokio::test]
+    async fn r44_stale_rejection_does_not_shutdown_or_remove_replacement_lease() {
+        let dir = tempfile::tempdir().unwrap();
+        let service = Arc::new(OrchestrationService::open_in_memory("stale-reject").unwrap());
+        let (old, next) = service
+            .commit(|s| {
+                let (run, _) = s.create_run(
+                    "human",
+                    &CreateRunParams {
+                        project_id: "repo".into(),
+                        base_ref: "main".into(),
+                        objective: "handoff".into(),
+                        lead_agent: "Claude Code".into(),
+                        policy_ref: None,
+                    },
+                    100,
+                )?;
+                s.create_task(
+                    &CreateTaskParams {
+                        run_id: run,
+                        title: "work".into(),
+                        agent_id: "Claude Code".into(),
+                        parent_task_id: None,
+                        depends_on: vec![],
+                        spec: serde_json::json!({}),
+                        requested_scope: vec!["worktree:read".into()],
+                        branch: None,
+                    },
+                    101,
+                )?;
+                let old = s.claim_next(102)?.unwrap();
+                s.mark_dispatch_active(&old.dispatch_id, 103)?;
+                let (question, _) = s.ask_question(
+                    &AskQuestionParams {
+                        dispatch_id: old.dispatch_id.clone(),
+                        question_id: None,
+                        body: "Continue?".into(),
+                        allowed_responders: vec!["human".into()],
+                        deadline_ms: None,
+                    },
+                    104,
+                )?;
+                s.on_provider_idle(&old.dispatch_id, 105)?;
+                s.answer_question(
+                    "human",
+                    &AnswerQuestionParams {
+                        question_id: question,
+                        dispatch_id: old.dispatch_id.clone(),
+                        revision: "1".into(),
+                        body: "yes".into(),
+                    },
+                    106,
+                )?;
+                let next = s.claim_next(107)?.unwrap();
+                assert!(next.resumed);
+                Ok((old, next))
+            })
+            .unwrap();
+        let supervisor = OrchestrationSupervisor::fixture(
+            service.clone(),
+            SupervisorConfig {
+                claude_binary: "unused".into(),
+                cli_binary: None,
+                worktree_base_dir: dir.path().to_path_buf(),
+                default_repo_root: None,
+                proxy_url: None,
+            },
+        );
+        let lease_path = dir.path().join("replacement-lease");
+        fs::write(&lease_path, b"replacement").unwrap();
+        let error = supervisor
+            .reject_resident(&old, Some(&lease_path), missing())
+            .await;
+        assert_eq!(error.message_key, "orch.error.dispatchNotLive");
+        assert!(!service.is_frozen());
+        assert_eq!(fs::read(&lease_path).unwrap(), b"replacement");
+        service
+            .with_store(|s| {
+                assert_eq!(
+                    s.stopped_actor_state(&next.dispatch_id, Some(next.epoch))
+                        .unwrap(),
+                    "active"
+                );
+                Ok(())
+            })
+            .unwrap();
+    }
 
     #[tokio::test]
     #[ignore = "hosted Linux only: managed bubblewrap process, disposable UDS and synthetic credentials"]
