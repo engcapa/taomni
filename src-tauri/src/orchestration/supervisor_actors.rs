@@ -349,6 +349,37 @@ pub(crate) fn build_codex_launch_plan(
     }
 }
 
+/// The actor may have started even if the adapter cannot confirm the prompt.
+/// Carry the actual stop proof separately from the launch error.
+pub(crate) struct ActorLaunchFailure {
+    pub error: OrchestrationError,
+    pub exit: Option<ProcessExitProof>,
+}
+impl From<OrchestrationError> for ActorLaunchFailure {
+    fn from(error: OrchestrationError) -> Self {
+        Self { error, exit: None }
+    }
+}
+impl ActorLaunchFailure {
+    fn stopped(
+        error: OrchestrationError,
+        exit: ProcessExitProof,
+        prompt_may_have_been_sent: bool,
+        fresh: Option<&super::provider_guard::FreshHome>,
+    ) -> Self {
+        super::provider_guard::FreshHome::after_failed_start(fresh, exit.clone());
+        let error = if prompt_may_have_been_sent {
+            OrchestrationError::new(ErrorCode::EffectUnknown, false, &error.message_key)
+        } else {
+            error
+        };
+        Self {
+            error,
+            exit: Some(exit),
+        }
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn spawn_and_submit_actor(
     config: &SupervisorConfig,
@@ -369,7 +400,7 @@ pub(crate) async fn spawn_and_submit_actor(
         broadcast::Receiver<AdapterEventEnvelope>,
         ResolvedProviderModel,
     ),
-    OrchestrationError,
+    ActorLaunchFailure,
 > {
     let resolved = resolve_provider_model(agent_id, explicit_model)?;
     let binary = resolved
@@ -417,12 +448,20 @@ pub(crate) async fn spawn_and_submit_actor(
                 )
                 .await;
             if let Err(e) = verify_session(opened, resume_session_id.as_deref()) {
-                FreshHome::after_failed_start(fresh.as_ref(), a.stop().await);
-                return Err(e);
+                return Err(ActorLaunchFailure::stopped(
+                    e,
+                    a.stop().await,
+                    false,
+                    fresh.as_ref(),
+                ));
             }
             if let Err(e) = a.start_turn(prompt).await {
-                FreshHome::after_failed_start(fresh.as_ref(), a.stop().await);
-                return Err(e);
+                return Err(ActorLaunchFailure::stopped(
+                    e,
+                    a.stop().await,
+                    true,
+                    fresh.as_ref(),
+                ));
             }
             Ok((WorkerActor::Codex(a), rx, resolved))
         }
@@ -455,12 +494,20 @@ pub(crate) async fn spawn_and_submit_actor(
                 .ensure_session(resume_session_id.as_deref(), &cwd_str)
                 .await;
             if let Err(e) = verify_session(opened, resume_session_id.as_deref()) {
-                FreshHome::after_failed_start(fresh.as_ref(), a.stop().await);
-                return Err(e);
+                return Err(ActorLaunchFailure::stopped(
+                    e,
+                    a.stop().await,
+                    false,
+                    fresh.as_ref(),
+                ));
             }
             if let Err(err) = a.submit_supervised_prompt(prompt).await {
-                FreshHome::after_failed_start(fresh.as_ref(), a.stop().await);
-                return Err(err);
+                return Err(ActorLaunchFailure::stopped(
+                    err,
+                    a.stop().await,
+                    true,
+                    fresh.as_ref(),
+                ));
             }
             Ok((WorkerActor::Acp(a), rx, resolved))
         }
@@ -491,17 +538,25 @@ pub(crate) async fn spawn_and_submit_actor(
                 })
                 .await;
                 if !matches!(verified, Ok(Ok(super::adapters::ResumeOutcome::Resumed))) {
-                    FreshHome::after_failed_start(fresh.as_ref(), a.stop().await);
-                    return Err(OrchestrationError::new(
-                        ErrorCode::Conflict,
+                    return Err(ActorLaunchFailure::stopped(
+                        OrchestrationError::new(
+                            ErrorCode::Conflict,
+                            false,
+                            "orch.error.resumeContextMissing",
+                        ),
+                        a.stop().await,
                         false,
-                        "orch.error.resumeContextMissing",
+                        fresh.as_ref(),
                     ));
                 }
             }
             if let Err(e) = a.submit_prompt(prompt).await {
-                FreshHome::after_failed_start(fresh.as_ref(), a.stop().await);
-                return Err(e);
+                return Err(ActorLaunchFailure::stopped(
+                    e,
+                    a.stop().await,
+                    true,
+                    fresh.as_ref(),
+                ));
             }
             Ok((WorkerActor::Claude(a), rx, resolved))
         }

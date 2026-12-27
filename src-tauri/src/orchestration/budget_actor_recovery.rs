@@ -3,12 +3,62 @@
 use super::actor_io::ProcessExitProof;
 use super::adapters::LivenessState;
 use super::contract::{ErrorCode, OrchestrationError};
-use super::scheduler::{store_err, store_msg_err};
+use super::scheduler::{ClaimedDispatch, store_err, store_msg_err};
 use super::store::OrchestrationStore;
 use rusqlite::params;
 use serde_json::{Value, json};
 
+pub(super) fn is_resume_handoff(old: &ClaimedDispatch, new: &ClaimedDispatch) -> bool {
+    new.resumed
+        && old.dispatch_id == new.dispatch_id
+        && old.task_id == new.task_id
+        && old.run_id == new.run_id
+        && old.attempt_seq == new.attempt_seq
+        && old.epoch.checked_add(1) == Some(new.epoch)
+}
+
 impl OrchestrationStore {
+    pub(super) fn verify_stopped_claim(
+        &self,
+        claim: &ClaimedDispatch,
+    ) -> Result<(), OrchestrationError> {
+        let valid: bool = self.conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM dispatches d JOIN tasks t ON t.id=d.task_id WHERE d.id=?1 AND t.id=?2 AND t.run_id=?3 AND d.attempt_seq=?4 AND d.epoch=?5)",
+            params![claim.dispatch_id,claim.task_id,claim.run_id,claim.attempt_seq,claim.epoch], |r|r.get(0)
+        ).map_err(|e|store_err("verify stopped claim",e))?;
+        if !valid {
+            return Err(OrchestrationError::new(
+                ErrorCode::Conflict,
+                false,
+                "orch.error.dispatchNotLive",
+            ));
+        }
+        Ok(())
+    }
+
+    /// The old actor may prove exit for the new epoch only with its exact
+    /// supervisor-owned pending handoff and the persisted resume event.
+    pub(super) fn verify_stopped_handoff(
+        &self,
+        old: &ClaimedDispatch,
+        new: &ClaimedDispatch,
+    ) -> Result<(), OrchestrationError> {
+        self.verify_stopped_claim(new)?;
+        let valid = is_resume_handoff(old,new) && self.conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM events WHERE entity_id=?1 AND event_type='dispatch.resumed'
+             AND json_extract(projection_json,'$.taskId')=?2 AND json_extract(projection_json,'$.epoch')=?3)",
+            params![new.dispatch_id,new.task_id,new.epoch],|r|r.get::<_,bool>(0)
+        ).map_err(|e|store_err("verify resident handoff event",e))?;
+        if !valid {
+            return Err(OrchestrationError::new(
+                ErrorCode::Conflict,
+                false,
+                "orch.error.dispatchNotLive",
+            ));
+        }
+        Ok(())
+    }
+
     pub(super) fn budget_cycle_actor_recovery_required(
         &self,
         scope: &str,
@@ -285,5 +335,124 @@ impl OrchestrationStore {
             // period ledger. Unknown/reserved amounts still block renewal.
         }
         Ok(false)
+    }
+}
+
+#[cfg(test)]
+mod r44_tests {
+    use super::*;
+    use crate::orchestration::contract::{
+        AnswerQuestionParams, AskQuestionParams, CreateRunParams, CreateTaskParams,
+    };
+    #[test]
+    fn r44_only_exact_persisted_resident_handoff_can_reclaim_new_epoch() {
+        let mut s = OrchestrationStore::open_in_memory("r44-handoff").unwrap();
+        let (run, _) = s
+            .create_run(
+                "human",
+                &CreateRunParams {
+                    project_id: "repo".into(),
+                    base_ref: "main".into(),
+                    objective: "handoff".into(),
+                    lead_agent: "Claude Code".into(),
+                    policy_ref: None,
+                },
+                100,
+            )
+            .unwrap();
+        s.create_task(
+            &CreateTaskParams {
+                run_id: run.clone(),
+                title: "work".into(),
+                agent_id: "Claude Code".into(),
+                parent_task_id: None,
+                depends_on: vec![],
+                spec: json!({}),
+                requested_scope: vec!["worktree:read".into()],
+                branch: None,
+            },
+            101,
+        )
+        .unwrap();
+        let old = s.claim_next(102).unwrap().unwrap();
+        s.mark_dispatch_active(&old.dispatch_id, 103).unwrap();
+        let (q, _) = s
+            .ask_question(
+                &AskQuestionParams {
+                    dispatch_id: old.dispatch_id.clone(),
+                    question_id: None,
+                    body: "Continue?".into(),
+                    allowed_responders: vec!["human".into()],
+                    deadline_ms: None,
+                },
+                104,
+            )
+            .unwrap();
+        s.on_provider_idle(&old.dispatch_id, 105).unwrap();
+        s.answer_question(
+            "human",
+            &AnswerQuestionParams {
+                question_id: q,
+                dispatch_id: old.dispatch_id.clone(),
+                revision: "1".into(),
+                body: "yes".into(),
+            },
+            106,
+        )
+        .unwrap();
+        let new = s.claim_next(107).unwrap().unwrap();
+        assert!(new.resumed);
+        assert!(is_resume_handoff(&old, &new));
+        assert!(
+            s.stopped_actor_state(&old.dispatch_id, Some(old.epoch))
+                .is_err()
+        );
+        let mut wrong = old.clone();
+        wrong.attempt_seq += 1;
+        assert!(s.verify_stopped_handoff(&wrong, &new).is_err());
+        let mut wrong = new.clone();
+        wrong.epoch += 1;
+        assert!(s.verify_stopped_handoff(&old, &wrong).is_err());
+        s.verify_stopped_handoff(&old, &new).unwrap();
+        // This is a store-proof contract test, not OS process evidence.
+        let unknown = ProcessExitProof {
+            pid: None,
+            exit_code: None,
+            confirmed_exited: false,
+            liveness: LivenessState::Unverifiable,
+        };
+        s.fence_stopped_actor(&new.dispatch_id, Some(new.epoch), &unknown, 108)
+            .unwrap();
+        assert!(!s.has_fenced_exit_proof(&new.dispatch_id).unwrap());
+        assert_eq!(
+            s.conn
+                .query_row(
+                    "SELECT slot_held FROM dispatches WHERE id=?1",
+                    [&new.dispatch_id],
+                    |r| r.get::<_, i64>(0)
+                )
+                .unwrap(),
+            1
+        );
+        let proof = ProcessExitProof {
+            pid: Some(42),
+            exit_code: Some(1),
+            confirmed_exited: true,
+            liveness: LivenessState::ExitedReclaimed,
+        };
+        s.verify_stopped_handoff(&old, &new).unwrap();
+        s.fence_stopped_actor(&new.dispatch_id, Some(new.epoch), &proof, 109)
+            .unwrap();
+        assert!(s.has_fenced_exit_proof(&new.dispatch_id).unwrap());
+        assert_eq!(
+            s.conn
+                .query_row(
+                    "SELECT slot_held FROM dispatches WHERE id=?1",
+                    [&new.dispatch_id],
+                    |r| r.get::<_, i64>(0)
+                )
+                .unwrap(),
+            0
+        );
     }
 }

@@ -54,12 +54,13 @@ errors.push(...cliContractErrors(cliRs, schemaCommands, [
 ]));
 
 // CR-20: Verify EVERY wire command in schema_export.rs::COMMANDS has an explicit Rust dispatch handler
-// across dispatch_cmd.rs, dispatch_ext.rs, and service.rs (no unimplemented/ghost wire commands!).
+// across dispatch_cmd.rs, dispatch_ext.rs, and the service request lifecycle (no unimplemented/ghost wire commands!).
 const dispatchSources = [
   read("src-tauri/src/orchestration/dispatch_cmd.rs"),
   read("src-tauri/src/orchestration/dispatch_ext.rs"),
   read("src-tauri/src/orchestration/p3_dispatch.rs"),
   read("src-tauri/src/orchestration/service.rs"),
+  read("src-tauri/src/orchestration/service_execute.rs"),
 ].join("\n");
 const implemented = new Set();
 for (const m of dispatchSources.matchAll(/(?:"([a-z]+\.[a-z_]+)"(?:\s*\|\s*"([a-z]+\.[a-z_]+)")*\s*=>|request\.command\s*==\s*"([a-z]+\.[a-z_]+)")/g)) {

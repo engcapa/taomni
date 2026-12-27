@@ -57,6 +57,17 @@ impl CoreState {
             disabled.shutdown();
             disabled
         });
+        // A persisted Vault starts locked after Core restart. Do not admit
+        // orchestration writes while actual Vault authority is unavailable.
+        if !orch_service.is_frozen() {
+            if let Err(error) = orch_service.initialize_vault_authority(&vault) {
+                tracing::error!(
+                    ?error,
+                    "Could not initialize orchestration Vault authority; disabling Fleet"
+                );
+                orch_service.shutdown();
+            }
+        }
         // R5-08: Wire production Vault-backed `RusshRemoteTransport` on CoreState startup!
         orch_service.attach_ssh_transport(Arc::new(
             crate::orchestration::p3_ssh_transport::RusshRemoteTransport::with_vault(vault.clone()),

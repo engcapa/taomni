@@ -50,6 +50,7 @@ impl OrchestrationSupervisor {
         &self,
         claim: ClaimedDispatch,
     ) -> Result<Option<ClaimedDispatch>, OrchestrationError> {
+        let mut retired_proof: Option<ProcessExitProof> = None;
         // R3-07: Transition queued wakes to `delivering` (NOT `delivered`!) BEFORE sending so
         // failure/crash leaves them reconcilable without duplicate delivery!
         let (wake_ids, answer_prompt, role, agent_id, spec_raw, scope_raw) =
@@ -103,9 +104,7 @@ impl OrchestrationSupervisor {
         }) {
             Ok(v) => v,
             Err(err) => {
-                let _ = self
-                    .service
-                    .commit(|s| s.abandon_dispatch(&claim.dispatch_id, now_ms()).map(|_| ()));
+                self.fence_failed_resume(&claim, retired_proof.as_ref()).await?;
                 return Err(err);
             }
         };
@@ -122,17 +121,34 @@ impl OrchestrationSupervisor {
             .ok()
             .is_some_and(|spec| spec["turnMode"] == "strict");
         if strict {
-            let resident = self.workers.lock().await.remove(&claim.dispatch_id);
+            let resident = {
+                let mut workers = self.workers.lock().await;
+                if let Some(w) = workers.get(&claim.dispatch_id) {
+                    self.service
+                        .commit(|s| s.verify_stopped_handoff(&w.claim, &claim))?;
+                    if w.pending_resume.as_ref() != Some(&claim) {
+                        return Err(OrchestrationError::new(
+                            ErrorCode::Conflict,
+                            false,
+                            "orch.error.resumeContextMissing",
+                        ));
+                    }
+                }
+                workers.remove(&claim.dispatch_id)
+            };
             if let Some(worker) = resident {
                 if let Some(file) = worker.lease_file.as_ref() {
                     let _ = std::fs::remove_file(file);
                 }
                 let proof = worker.actor.stop().await;
-                if !proof.confirmed_exited || proof.exit_code != Some(0) {
+                let clean_exit = proof.confirmed_exited
+                    && proof.liveness == LivenessState::ExitedReclaimed
+                    && proof.exit_code == Some(0);
+                retired_proof = Some(proof);
+                if !clean_exit {
                     self.finalize_wake_delivery(&wake_ids, "delivery_unknown");
-                    let _ = self
-                        .service
-                        .commit(|s| s.abandon_dispatch(&claim.dispatch_id, now_ms()));
+                    self.fence_failed_resume(&claim, retired_proof.as_ref())
+                        .await?;
                     return Err(OrchestrationError::new(
                         ErrorCode::EffectUnknown,
                         false,
@@ -155,9 +171,8 @@ impl OrchestrationSupervisor {
             Ok(l) => l,
             Err(err) => {
                 self.finalize_wake_delivery(&wake_ids, "delivery_unknown");
-                let _ = self
-                    .service
-                    .commit(|s| s.abandon_dispatch(&claim.dispatch_id, now_ms()).map(|_| ()));
+                self.fence_failed_resume(&claim, retired_proof.as_ref())
+                    .await?;
                 return Err(err);
             }
         };
@@ -170,18 +185,26 @@ impl OrchestrationSupervisor {
             Err(err) => {
                 self.service.leases.revoke_for_dispatch(&claim.dispatch_id);
                 self.finalize_wake_delivery(&wake_ids, "delivery_unknown");
-                let _ = self
-                    .service
-                    .commit(|s| s.abandon_dispatch(&claim.dispatch_id, now_ms()).map(|_| ()));
+                self.fence_failed_resume(&claim, retired_proof.as_ref())
+                    .await?;
                 return Err(err);
             }
         };
 
         // Path A: Resident actor still alive -> subscribe BEFORE follow-up so fast turn events
         // (`PromptAccepted`, `UsageObserved`, `ForegroundEnded`) are NEVER missed, then confirm `delivered`!
-        let resident = self
+        let resident = match self
             .prepare_resident_followup(&claim, &lease_file, &lease.token, had_resident && !strict)
-            .await?;
+            .await
+        {
+            Ok(found) => found,
+            Err(error) => {
+                if let Some(proof) = retired_proof.as_ref() {
+                    self.fence_failed_resume(&claim, Some(proof)).await?;
+                }
+                return Err(error);
+            }
+        };
         if let Some((actor, pre_rx)) = resident {
             match actor.submit_followup(&answer_prompt).await {
                 Ok(()) => {
@@ -197,14 +220,12 @@ impl OrchestrationSupervisor {
                     return Ok(Some(claim));
                 }
                 Err(_) => {
-                    let _ = actor.stop().await;
-                    self.workers.lock().await.remove(&claim.dispatch_id);
+                    // The owned current actor is stopped by the shared fence path.
                     self.service.leases.revoke_for_dispatch(&claim.dispatch_id);
                     let _ = std::fs::remove_file(&lease_file);
                     self.finalize_wake_delivery(&wake_ids, "delivery_unknown");
-                    let _ = self
-                        .service
-                        .commit(|s| s.abandon_dispatch(&claim.dispatch_id, now_ms()).map(|_| ()));
+                    self.fence_failed_resume(&claim, retired_proof.as_ref())
+                        .await?;
                     return Err(OrchestrationError::new(
                         ErrorCode::EffectUnknown,
                         false,
@@ -245,9 +266,8 @@ impl OrchestrationSupervisor {
                 self.service.leases.revoke_for_dispatch(&claim.dispatch_id);
                 let _ = std::fs::remove_file(&lease_file);
                 self.finalize_wake_delivery(&wake_ids, "delivery_unknown");
-                let _ = self
-                    .service
-                    .commit(|s| s.abandon_dispatch(&claim.dispatch_id, now_ms()).map(|_| ()));
+                self.fence_failed_resume(&claim, retired_proof.as_ref())
+                    .await?;
                 return Err(OrchestrationError::new(
                     ErrorCode::Conflict,
                     false,
@@ -260,9 +280,8 @@ impl OrchestrationSupervisor {
             self.service.leases.revoke_for_dispatch(&claim.dispatch_id);
             let _ = std::fs::remove_file(&lease_file);
             self.finalize_wake_delivery(&wake_ids, "delivery_unknown");
-            let _ = self
-                .service
-                .commit(|s| s.abandon_dispatch(&claim.dispatch_id, now_ms()).map(|_| ()));
+            self.fence_failed_resume(&claim, retired_proof.as_ref())
+                .await?;
             return Err(OrchestrationError::new(
                 ErrorCode::Conflict,
                 false,
@@ -290,9 +309,8 @@ impl OrchestrationSupervisor {
                 self.service.leases.revoke_for_dispatch(&claim.dispatch_id);
                 let _ = std::fs::remove_file(&lease_file);
                 self.finalize_wake_delivery(&wake_ids, "delivery_unknown");
-                let _ = self
-                    .service
-                    .commit(|s| s.abandon_dispatch(&claim.dispatch_id, now_ms()).map(|_| ()));
+                self.fence_failed_resume(&claim, retired_proof.as_ref())
+                    .await?;
                 return Err(OrchestrationError::new(
                     ErrorCode::RuntimeUnavailable,
                     false,
@@ -336,6 +354,7 @@ impl OrchestrationSupervisor {
                     claim.dispatch_id.clone(),
                     ActiveWorker {
                         claim: claim.clone(),
+                        pending_resume: None,
                         event_cursor: super::actor_event_cursor::ActorEventCursor::new(
                             claim.epoch as u64,
                             claim.epoch as u64,
@@ -352,14 +371,14 @@ impl OrchestrationSupervisor {
                 );
                 Ok(Some(claim))
             }
-            Err(err) => {
+            Err(failure) => {
                 self.service.leases.revoke_for_dispatch(&claim.dispatch_id);
                 let _ = std::fs::remove_file(&lease_file);
                 self.finalize_wake_delivery(&wake_ids, "delivery_unknown");
-                let _ = self
-                    .service
-                    .commit(|s| s.abandon_dispatch(&claim.dispatch_id, now_ms()).map(|_| ()));
-                Err(err)
+                // Never use the old actor's proof after new spawn admission.
+                self.fence_failed_resume(&claim, failure.exit.as_ref())
+                    .await?;
+                Err(failure.error)
             }
         }
     }
@@ -638,16 +657,17 @@ impl OrchestrationSupervisor {
         .await
         {
             Ok(triple) => triple,
-            Err(err) => {
-                self.cleanup_failed_start(
+            Err(failure) => {
+                self.cleanup_failed_start_with_proof(
                     &claim,
                     Some(&lease_file),
                     provisioned.as_ref(),
                     None,
-                    &err,
+                    failure.exit,
+                    &failure.error,
                 )
                 .await;
-                return Err(err);
+                return Err(failure.error);
             }
         };
         if let Some(ref actual_model) = resolved_model.model {
@@ -680,6 +700,7 @@ impl OrchestrationSupervisor {
             claim.dispatch_id.clone(),
             ActiveWorker {
                 claim: claim.clone(),
+                pending_resume: None,
                 event_cursor: super::actor_event_cursor::ActorEventCursor::new(
                     claim.epoch as u64,
                     claim.epoch as u64,
@@ -695,62 +716,5 @@ impl OrchestrationSupervisor {
             },
         );
         Ok(Some(claim))
-    }
-
-    pub(super) async fn cleanup_failed_start(
-        &self,
-        claim: &ClaimedDispatch,
-        lease_file: Option<&Path>,
-        provisioned: Option<&ProvisionedWorktree>,
-        actor: Option<&WorkerActor>,
-        err: &OrchestrationError,
-    ) {
-        self.service.leases.revoke_for_dispatch(&claim.dispatch_id);
-        if let Some(lf) = lease_file {
-            let _ = std::fs::remove_file(lf);
-        }
-        let proof = match actor {
-            Some(a) => a.stop().await,
-            None => ProcessExitProof {
-                pid: None,
-                confirmed_exited: lease_file.is_none() || err.code == ErrorCode::ToolUnavailable,
-                exit_code: None,
-                liveness: if lease_file.is_none() || err.code == ErrorCode::ToolUnavailable {
-                    LivenessState::ExitedReclaimed
-                } else {
-                    LivenessState::Unverifiable
-                },
-            },
-        };
-        let _ = self.service.commit(|s| {
-            if proof.confirmed_exited && err.code != ErrorCode::EffectUnknown {
-                s.record_start_failure(&claim.dispatch_id, &err.message_key, now_ms())
-                    .map(|_| ())
-            } else {
-                s.abandon_dispatch(&claim.dispatch_id, now_ms()).map(|_| ())
-            }
-        });
-        if actor.is_some() && proof.confirmed_exited {
-            self.remove_terminal_provider_home(&claim.dispatch_id);
-        }
-        if let Some(wt) = provisioned {
-            if proof.confirmed_exited && err.code != ErrorCode::EffectUnknown {
-                let _ = self
-                    .worktrees
-                    .safe_cleanup(&self.service, &wt.worktree_id, &proof);
-            } else {
-                let _ = self.service.commit(|s| {
-                    s.conn
-                        .execute(
-                            "UPDATE worktrees SET quarantined = 1 WHERE id = ?1",
-                            [&wt.worktree_id],
-                        )
-                        .map_err(|e| {
-                            super::scheduler::store_err("quarantine failed start wt", e)
-                        })?;
-                    Ok(())
-                });
-            }
-        }
     }
 }

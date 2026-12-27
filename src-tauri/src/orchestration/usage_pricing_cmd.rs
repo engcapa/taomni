@@ -261,7 +261,7 @@ pub(super) fn execute_pricing_refresh_service(
     now: i64,
     requested_vault_epoch: u64,
 ) -> Result<(u64, Value, Option<&'static str>), OrchestrationError> {
-    let route = service.commit(|store| {
+    let route = service.commit_for_request(&req.command, requested_vault_epoch, |store| {
         verify_refresh_authority(service, requested_vault_epoch)?;
         super::admission::authorize(store, principal, req)?;
         let route = resolve_and_persist_pricing_route(
@@ -282,26 +282,27 @@ pub(super) fn execute_pricing_refresh_service(
             route.direct,
             url,
         );
-        let (seq, ver, count) = service.commit(|store| {
-            verify_refresh_authority(service, requested_vault_epoch)?;
-            super::admission::authorize(store, principal, req)?;
-            verify_current_route(store, &route)?;
-            let fetched = fetched?;
-            let ver = fetched
-                .first()
-                .map(|r| r.pricing_version.clone())
-                .ok_or_else(|| {
-                    OrchestrationError::new(
-                        ErrorCode::InvalidInput,
-                        false,
-                        "orch.error.invalidPricing",
-                    )
-                })?;
-            let count = fetched.len();
-            store.save_pricing_table(&ver, &fetched, super::store::now_ms())?;
-            verify_refresh_authority(service, requested_vault_epoch)?;
-            Ok((store.watermark_seq().unwrap_or(0), ver, count))
-        })?;
+        let (seq, ver, count) =
+            service.commit_for_request(&req.command, requested_vault_epoch, |store| {
+                verify_refresh_authority(service, requested_vault_epoch)?;
+                super::admission::authorize(store, principal, req)?;
+                verify_current_route(store, &route)?;
+                let fetched = fetched?;
+                let ver = fetched
+                    .first()
+                    .map(|r| r.pricing_version.clone())
+                    .ok_or_else(|| {
+                        OrchestrationError::new(
+                            ErrorCode::InvalidInput,
+                            false,
+                            "orch.error.invalidPricing",
+                        )
+                    })?;
+                let count = fetched.len();
+                store.save_pricing_table(&ver, &fetched, super::store::now_ms())?;
+                verify_refresh_authority(service, requested_vault_epoch)?;
+                Ok((store.watermark_seq().unwrap_or(0), ver, count))
+            })?;
         verify_refresh_authority(service, requested_vault_epoch)?;
         return Ok((
             seq,
@@ -317,7 +318,7 @@ pub(super) fn execute_pricing_refresh_service(
         ));
     }
 
-    let result = service.commit(|store| {
+    let result = service.commit_for_request(&req.command, requested_vault_epoch, |store| {
         verify_refresh_authority(service, requested_vault_epoch)?;
         super::admission::authorize(store, principal, req)?;
         verify_current_route(store, &route)?;

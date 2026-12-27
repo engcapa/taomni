@@ -1,0 +1,371 @@
+//! Wire request lifecycle: ingress authority, writer admission and commit publication.
+use super::OrchestrationService;
+use crate::orchestration as orch;
+use orch::command_authority::{
+    is_read_only_command, must_preserve_effect_receipt, verify_live_mutation,
+};
+use orch::contract::{
+    AuthenticatedPrincipal, ErrorCode, ORCHESTRATION_PROTOCOL_V1, OrchestrationError,
+    OrchestrationRequest, OrchestrationResponse, PrincipalRole,
+};
+use orch::dispatch_cmd::{dispatch_command, req_str};
+use orch::store::{OrchestrationStore, now_ms};
+use serde_json::json;
+
+impl OrchestrationService {
+    pub fn execute(
+        &self,
+        principal: &AuthenticatedPrincipal,
+        request: OrchestrationRequest,
+    ) -> OrchestrationResponse {
+        self.execute_with_settings_proxy(principal, request, Ok(None))
+    }
+
+    pub fn execute_with_settings_proxy(
+        &self,
+        principal: &AuthenticatedPrincipal,
+        request: OrchestrationRequest,
+        resolved_settings_proxy: Result<Option<String>, String>,
+    ) -> OrchestrationResponse {
+        let epoch = match self.capture_request_epoch(&request.command) {
+            Ok(epoch) => epoch,
+            Err(error) => return OrchestrationResponse::failure(request.request_id, error, None),
+        };
+        self.execute_at_epoch(principal, request, resolved_settings_proxy, epoch)
+    }
+
+    /// Only trusted transports supply this captured request epoch. Never
+    /// deserialize it from wire params or silently substitute a newer epoch.
+    pub(crate) fn execute_at_epoch(
+        &self,
+        principal: &AuthenticatedPrincipal,
+        request: OrchestrationRequest,
+        resolved_settings_proxy: Result<Option<String>, String>,
+        request_epoch: u64,
+    ) -> OrchestrationResponse {
+        if !request.params.is_object()
+            || request.request_id.trim().is_empty()
+            || request.request_id.chars().count() > 256
+        {
+            return OrchestrationResponse::failure(
+                request.request_id,
+                OrchestrationError::new(
+                    ErrorCode::InvalidInput,
+                    false,
+                    "orch.error.invalidRequest",
+                ),
+                None,
+            );
+        }
+        if request.protocol != ORCHESTRATION_PROTOCOL_V1 {
+            return OrchestrationResponse::failure(
+                request.request_id,
+                OrchestrationError::new(
+                    ErrorCode::InvalidInput,
+                    false,
+                    "orch.error.protocolMismatch",
+                ),
+                None,
+            );
+        }
+        if self.read_only && !is_read_only_command(&request.command) {
+            return OrchestrationResponse::failure(
+                request.request_id,
+                OrchestrationError::new(
+                    ErrorCode::Unauthorized,
+                    false,
+                    "orch.error.readOnlyClient",
+                ),
+                None,
+            );
+        }
+        if self.read_only {
+            let mut host_ctx = orch::dispatch_cmd::DispatchHostContext {
+                vault_locked: self.is_vault_locked(),
+                vault_epoch: self.vault_epoch(),
+                data_dir: self.data_dir.clone(),
+                resolved_settings_proxy: resolved_settings_proxy.clone(),
+                notification_limiter: self.notification_limiter.clone(),
+                core_plugins: self.plugin_registry.clone(),
+                live_plugins: self.live_plugin_registry(),
+                previews: self.previews.clone(),
+                usage_scan_cancel: None,
+            };
+            let res = self.store_guard().and_then(|mut store| {
+                host_ctx.vault_locked = self.is_vault_locked();
+                orch::admission::authorize(&store, principal, &request)?;
+                dispatch_command(&mut store, principal, &request, now_ms(), None, &host_ctx)
+            });
+            return match res {
+                Ok((seq, result, next)) => {
+                    OrchestrationResponse::success(request.request_id, seq, result, next)
+                }
+                Err(err) => OrchestrationResponse::failure(request.request_id, err, None),
+            };
+        }
+        if let Err(error) = verify_live_mutation(self, &request.command, request_epoch) {
+            return OrchestrationResponse::failure(request.request_id, error, None);
+        }
+        // Reject self-asserted authority fields in params (§3.2).
+        if let Some(obj) = request.params.as_object() {
+            for forbidden in ["from", "role", "personOnly", "answerer"] {
+                if obj.contains_key(forbidden) {
+                    return OrchestrationResponse::failure(
+                        request.request_id,
+                        OrchestrationError::new(
+                            ErrorCode::Unauthorized,
+                            false,
+                            "orch.error.selfAssertedAuthority",
+                        ),
+                        None,
+                    );
+                }
+            }
+        }
+        if request.command == "usage.scan_cancel" {
+            let result = orch::usage_scan_jobs::verify_owner(principal)
+                .and_then(|_| req_str(&request.params, "scanRequestId"))
+                .and_then(|id| self.scan_jobs.cancel(principal, &id));
+            return match result {
+                Ok(requested) => OrchestrationResponse {
+                    ok: true,
+                    request_id: request.request_id,
+                    // This is an in-memory signal, NOT a committed scan result.
+                    seq: None,
+                    result: Some(json!({"cancelRequested": requested})),
+                    error: None,
+                    next: None,
+                },
+                Err(err) => OrchestrationResponse::failure(request.request_id, err, None),
+            };
+        }
+        #[cfg(target_os = "linux")]
+        if request.command == "local.inspect"
+            && principal.role == PrincipalRole::Human
+            && principal.channel == "desktop:main"
+        {
+            return match req_str(&request.params, "runId")
+                .and_then(|run| self.inspect_at_epoch(&run, request_epoch))
+            {
+                Ok(seq) => OrchestrationResponse::success(
+                    request.request_id,
+                    seq,
+                    json!({"inspected":true}),
+                    None,
+                ),
+                Err(error) => OrchestrationResponse::failure(request.request_id, error, None),
+            };
+        }
+        // Resolve Git outside the SQLite writer. Only a main-window user may
+        // request local reads. A cached run remains replayable if the repo moved.
+        #[cfg(target_os = "linux")]
+        let pin = (request.command == "run.plan"
+            && request.params["leadAgent"] == "Taomni Built-in"
+            && principal.role == PrincipalRole::Human
+            && principal.channel == "desktop:main")
+            .then(|| self.prepare_inspection(&request.params, request_epoch));
+        #[cfg(not(target_os = "linux"))]
+        let pin = None;
+        let now = now_ms();
+        if request.command == "pr.delivery" {
+            return match self.delivery(principal, &request, request_epoch) {
+                Ok((seq, result)) => {
+                    OrchestrationResponse::success(request.request_id, seq, result, None)
+                }
+                Err(err) => OrchestrationResponse::failure(request.request_id, err, None),
+            };
+        }
+        if orch::sqlite_object_service::matches_request(principal, &request) {
+            return match self.read_sqlite_object(principal, &request, request_epoch) {
+                Ok((seq, result)) => {
+                    OrchestrationResponse::success(request.request_id, seq, result, None)
+                }
+                Err(err) => OrchestrationResponse::failure(request.request_id, err, None),
+            };
+        }
+        if orch::live_reads::matches_request(&request) {
+            return match self.read_live_session(principal, &request, request_epoch) {
+                Ok((seq, result)) => {
+                    OrchestrationResponse::success(request.request_id, seq, result, None)
+                }
+                Err(err) => OrchestrationResponse::failure(request.request_id, err, None),
+            };
+        }
+        if request.command == "mcp.server_status" {
+            let res = self.with_store(|s| {
+                orch::admission::authorize(s, principal, &request).map_err(|e| e.message_key)?;
+                let enabled = s.load_p3_switches().external_mcp_enabled;
+                let seq = s.watermark_seq().unwrap_or(0);
+                let addr = self.external_mcp_address();
+                Ok((
+                    seq,
+                    json!({
+                        "enabled": enabled,
+                        "running": addr.is_some(),
+                        "address": addr.map(|a| a.to_string())
+                    }),
+                ))
+            });
+            return match res {
+                Ok((seq, val)) => {
+                    OrchestrationResponse::success(request.request_id, seq, val, None)
+                }
+                Err(msg) => OrchestrationResponse::failure(
+                    request.request_id,
+                    OrchestrationError::new(ErrorCode::Unauthorized, false, msg),
+                    None,
+                ),
+            };
+        }
+        if matches!(
+            request.command.as_str(),
+            "ssh.exec_start" | "ssh.exec_renew" | "ssh.exec_reconcile"
+        ) {
+            return match orch::p3_dispatch::execute_ssh_verified_service(
+                self,
+                principal,
+                &request,
+                now,
+                request_epoch,
+            ) {
+                Ok((seq, result, next)) => {
+                    OrchestrationResponse::success(request.request_id, seq, result, next)
+                }
+                Err(err) => OrchestrationResponse::failure(request.request_id, err, None),
+            };
+        }
+        // R3-15: Persist validated pricing route before remote fetch & keep network I/O outside SQLite lock!
+        if request.command == "usage.pricing_refresh" {
+            if self.is_vault_locked() {
+                return OrchestrationResponse::failure(
+                    request.request_id,
+                    OrchestrationError::new(ErrorCode::VaultLocked, true, "orch.error.vaultLocked"),
+                    None,
+                );
+            }
+            return match orch::usage_pricing_cmd::execute_pricing_refresh_service(
+                self,
+                principal,
+                &request,
+                &resolved_settings_proxy,
+                now,
+                request_epoch,
+            ) {
+                Ok((seq, result, next)) => {
+                    OrchestrationResponse::success(request.request_id, seq, result, next)
+                }
+                Err(err) => OrchestrationResponse::failure(request.request_id, err, None),
+            };
+        }
+        let scan_job = if request.command == "usage.scan" {
+            match self.scan_jobs.begin(principal, &request.request_id) {
+                Ok(job) => {
+                    // Close the gap between the earlier admission checks and registration.
+                    if self.is_frozen() || self.is_vault_locked() {
+                        self.scan_jobs.cancel_all();
+                        let error = if self.is_vault_locked() {
+                            OrchestrationError::new(
+                                ErrorCode::VaultLocked,
+                                true,
+                                "orch.error.vaultLocked",
+                            )
+                        } else {
+                            OrchestrationError::new(
+                                ErrorCode::RuntimeUnavailable,
+                                false,
+                                "orch.error.runtimeShuttingDown",
+                            )
+                        };
+                        return OrchestrationResponse::failure(request.request_id, error, None);
+                    }
+                    Some(job)
+                }
+                Err(err) => return OrchestrationResponse::failure(request.request_id, err, None),
+            }
+        } else {
+            None
+        };
+        let mut host_ctx = orch::dispatch_cmd::DispatchHostContext {
+            vault_locked: self.is_vault_locked(),
+            vault_epoch: request_epoch,
+            data_dir: self.data_dir.clone(),
+            resolved_settings_proxy,
+            notification_limiter: self.notification_limiter.clone(),
+            core_plugins: self.plugin_registry.clone(),
+            live_plugins: self.live_plugin_registry(),
+            previews: self.previews.clone(),
+            usage_scan_cancel: scan_job.as_ref().map(|job| job.token()),
+        };
+        let verify_domain_epoch = || {
+            if request.command == "domain.execute" {
+                verify_live_mutation(self, &request.command, request_epoch)?;
+            }
+            Ok(())
+        };
+        let result = self.commit_for_request(&request.command, request_epoch, |store| {
+            // The snapshot above may have been taken before waiting for the
+            // writer. Recheck the live epoch under the writer.
+            verify_live_mutation(self, &request.command, request_epoch)?;
+            orch::admission::authorize(store, principal, &request)?;
+            verify_live_mutation(self, &request.command, request_epoch)?;
+            host_ctx.vault_locked = self.is_vault_locked();
+            let outcome = store.live_authorization(|store| {
+                dispatch_command(store, principal, &request, now_ms(), pin, &host_ctx)
+            })?;
+            Ok(outcome)
+        });
+        drop(scan_job);
+        match result {
+            Ok((seq, result, next)) => {
+                // Do not release even a fresh domain result if Vault locks
+                // while its operation holds the writer. The commit/fence
+                // remains durable; denial does not retry or undo an effect.
+                if let Err(err) = verify_domain_epoch() {
+                    return OrchestrationResponse::failure(request.request_id, err, None);
+                }
+                if let Err(err) = orch::domain_replay::verify_live_release(
+                    self,
+                    principal,
+                    &request,
+                    &result,
+                    host_ctx.vault_epoch,
+                    verify_domain_epoch,
+                ) {
+                    return OrchestrationResponse::failure(request.request_id, err, None);
+                }
+                OrchestrationResponse::success(request.request_id, seq, result, next)
+            }
+            Err(err) => OrchestrationResponse::failure(request.request_id, err, None),
+        }
+    }
+
+    /// Admission under the writer plus an authority guard held *through*
+    /// SQLite COMMIT. A revoked state-only mutation rolls back atomically.
+    /// Already-submitted non-SQLite effects keep their receipt, but stale
+    /// authority never releases their response or permits automatic replay.
+    pub(crate) fn commit_for_request<T>(
+        &self,
+        command: &str,
+        request_epoch: u64,
+        write: impl FnOnce(&mut OrchestrationStore) -> Result<T, OrchestrationError>,
+    ) -> Result<T, OrchestrationError> {
+        let mut commit_guard = None;
+        let mut release_denied = None;
+        let result = self.commit(|store| {
+            verify_live_mutation(self, command, request_epoch)?;
+            let value = write(store)?;
+            if must_preserve_effect_receipt(command) {
+                release_denied = verify_live_mutation(self, command, request_epoch).err();
+            } else if !is_read_only_command(command) {
+                commit_guard = Some(self.authority_guard(command, request_epoch)?);
+            }
+            Ok(value)
+        })?;
+        drop(commit_guard);
+        if let Some(error) = release_denied {
+            return Err(error);
+        }
+        verify_live_mutation(self, command, request_epoch)?;
+        Ok(result)
+    }
+}

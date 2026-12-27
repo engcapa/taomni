@@ -200,6 +200,14 @@ pub async fn answer(
     Json(body): Json<AnswerBody>,
 ) -> ApiResult {
     require_trusted_transport(&s, remote)?;
+    let request_epoch = s
+        .core
+        .state()
+        .core
+        .orchestration
+        .service()
+        .capture_request_epoch("question.answer")
+        .map_err(|e| e.message_key)?;
     let (auth, device_id) = lock_capability(&s, &headers, DeviceCapability::Reply)?;
     check_generation(&s, body.expected_generation.as_deref())?;
     let authority = auth.authority_for(&device_id).ok_or("unauthorized")?;
@@ -238,7 +246,13 @@ pub async fn answer(
         .state()
         .core
         .orchestration
-        .execute(&mobile_principal(&device_id, PrincipalRole::Human), req);
+        .service()
+        .execute_at_epoch(
+            &mobile_principal(&device_id, PrincipalRole::Human),
+            req,
+            Ok(None),
+            request_epoch,
+        );
     if !resp.ok {
         return Err(resp
             .error
@@ -277,6 +291,14 @@ pub async fn approve(
     if body.cached_offline {
         return Err("offline_approval_rejected".into());
     }
+    let request_epoch = s
+        .core
+        .state()
+        .core
+        .orchestration
+        .service()
+        .capture_request_epoch("approval.decide")
+        .map_err(|e| e.message_key)?;
     let (mut auth, device_id) = lock_capability(&s, &headers, DeviceCapability::Approve)?;
     check_generation(&s, body.expected_generation.as_deref())?;
 
@@ -336,7 +358,13 @@ pub async fn approve(
         .state()
         .core
         .orchestration
-        .execute(&mobile_principal(&device_id, PrincipalRole::Human), req);
+        .service()
+        .execute_at_epoch(
+            &mobile_principal(&device_id, PrincipalRole::Human),
+            req,
+            Ok(None),
+            request_epoch,
+        );
     if !resp.ok {
         return Err(resp
             .error
@@ -422,7 +450,16 @@ pub async fn workspace_op(
     Json(body): Json<WorkspaceOpBody>,
 ) -> ApiResult {
     require_trusted_transport(&s, remote)?;
-    let request_vault_epoch = s.core.state().core.orchestration.service().vault_epoch();
+    let core = s.core.state().core.orchestration.service();
+    let request_vault_epoch = if matches!(
+        body.action.as_str(),
+        "inspect" | "clone_status" | "clone_cancel"
+    ) {
+        core.vault_epoch()
+    } else {
+        core.capture_request_epoch("mobile.workspace.mutate")
+            .map_err(|e| e.message_key)?
+    };
     let (auth, device_id) = lock_capability(&s, &headers, DeviceCapability::Operate)?;
     let epoch = auth.handover_epoch(&device_id).ok_or("capability_denied")?;
     check_generation(&s, body.expected_generation.as_deref())?;
@@ -624,7 +661,7 @@ pub async fn workspace_op(
                     "rejected"
                 };
                 let receipt = service
-                    .commit(|store| {
+                    .commit_for_request("mobile.workspace.handover", request_vault_epoch, |store| {
                         store.decide_phone_handover(
                             &device_id,
                             epoch,
@@ -639,7 +676,7 @@ pub async fn workspace_op(
                 return Ok(Json(receipt));
             }
             let request_id = service
-                .commit(|store| {
+                .commit_for_request("mobile.workspace.handover", request_vault_epoch, |store| {
                     store.request_mobile_handover(&device_id, epoch, run_id, &target, now_ms())
                 })
                 .map_err(|_| "handover_target_conflict")?;

@@ -16011,6 +16011,7 @@ files:
 - src/lib/i18n/locales/orchestration.ts
 - src-tauri/src/commands/orchestration.rs
 - src-tauri/src/orchestration/service.rs
+- src-tauri/src/orchestration/service_execute.rs
 - src-tauri/src/orchestration/command_authority.rs
 - src-tauri/src/orchestration/r40_authorization_tests.rs
 - src-tauri/src/orchestration/lifecycle_tests.rs
@@ -16028,6 +16029,7 @@ files:
 - src/components/agents/FleetTransfers.tsx
 - src-tauri/src/orchestration/provider_guard.rs
 - src-tauri/src/orchestration/supervisor_launch.rs
+- src-tauri/src/orchestration/supervisor_exit.rs
 - src-tauri/src/orchestration/supervisor_resident.rs
 - src-tauri/src/orchestration/supervisor_actors.rs
 - src-tauri/src/orchestration/provider_home.rs

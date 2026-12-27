@@ -79,7 +79,8 @@ impl OrchestrationSupervisor {
         rotation: Option<(&Path, &str)>,
     ) -> Result<(), OrchestrationError> {
         let old = &worker.claim;
-        if old.dispatch_id != claim.dispatch_id
+        if worker.pending_resume.as_ref() != Some(claim)
+            || old.dispatch_id != claim.dispatch_id
             || old.run_id != claim.run_id
             || old.task_id != claim.task_id
             || old.attempt_seq != claim.attempt_seq
@@ -186,6 +187,7 @@ impl OrchestrationSupervisor {
         // already-running descendants cannot use the invalid parent's grant
         // while its process tree is being stopped.
         let fenced = self.service.commit(|s| {
+            s.verify_stopped_claim(claim)?;
             let state: String = s
                 .conn
                 .query_row(
@@ -214,9 +216,7 @@ impl OrchestrationSupervisor {
         // Even if persisting the fence failed, stop and drop the actual
         // owned actor. The existing disconnect path performs exit-proof-
         // gated cleanup, and never erases an unverified provider HOME.
-        let stopped = self
-            .handle_abnormal_disconnect(&claim.dispatch_id, "provider_resume_binding_changed")
-            .await;
+        let stopped = self.fence_failed_resume(claim, None).await;
         if let Err(failure) = fenced {
             return failure;
         }
@@ -286,6 +286,7 @@ impl OrchestrationSupervisor {
                         self.verify_resident(w, claim, ctx, Some((lease_file, token)))?;
                     }
                     w.claim = claim.clone();
+                    w.pending_resume = None;
                     w.lease_file = Some(lease_file.to_path_buf());
                     let rx = if !w.pump_spawned {
                         Some(w.actor.subscribe())
@@ -520,6 +521,22 @@ for raw in sys.stdin:
         assert!(
             exited,
             "advertise cleanup only after a real process-tree exit proof"
+        );
+        assert!(
+            !service.is_frozen(),
+            "a rejected resident does not shut down the scheduler"
+        );
+        assert!(
+            service
+                .with_store(|s| Ok(s.has_fenced_exit_proof(&dispatch).unwrap()
+                    && s.conn
+                        .query_row(
+                            "SELECT slot_held=0 FROM dispatches WHERE id=?1",
+                            [&dispatch],
+                            |r| r.get::<_, bool>(0)
+                        )
+                        .unwrap()))
+                .unwrap()
         );
         assert!(!home.exists());
         let archived = profile

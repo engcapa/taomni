@@ -8,6 +8,9 @@
 //! - native permission <-> SQLite Approval ticket -> real ForegroundEnded idle -> artifact integrity verification
 //!   (quarantining on Partial/incomplete preservation!) -> stop with exit proof -> `confirm_stop` -> `Run.settled`.
 
+#[path = "supervisor_exit.rs"]
+mod exit;
+
 #[path = "supervisor_shutdown.rs"]
 mod shutdown;
 
@@ -39,6 +42,7 @@ pub struct SupervisorConfig {
 
 pub(super) struct ActiveWorker {
     pub(super) claim: ClaimedDispatch,
+    pub(super) pending_resume: Option<ClaimedDispatch>,
     pub(super) event_cursor: super::actor_event_cursor::ActorEventCursor,
     pub(super) agent_id: String,
     pub(super) actor: WorkerActor,
@@ -134,8 +138,19 @@ impl OrchestrationSupervisor {
         if self.service.is_frozen() || self.service.is_read_only() {
             return Ok(None);
         }
-        let Some(claim) = self.service.commit(|s| s.claim_next(now_ms()))? else {
-            return Ok(None);
+        let claim = {
+            // Bind the actual resident actor while the writer advances its dispatch.
+            // No disconnect can remove that actor between the claim and its handoff.
+            let mut workers = self.workers.lock().await;
+            let Some(claim) = self.service.commit(|s| s.claim_next(now_ms()))? else {
+                return Ok(None);
+            };
+            if let Some(worker) = workers.get_mut(&claim.dispatch_id) {
+                if super::budget_actor_recovery::is_resume_handoff(&worker.claim, &claim) {
+                    worker.pending_resume = Some(claim.clone());
+                }
+            }
+            claim
         };
         if claim.resumed {
             self.launch_resumed_dispatch(claim).await
@@ -310,66 +325,6 @@ impl OrchestrationSupervisor {
                     .map_err(|e| e.to_string())
             })
             .unwrap_or_default()
-    }
-
-    /// Handle unexpected actor disconnect/exit while dispatch is still `starting`/`active` (R3-07):
-    /// revoke leases, expire open approvals, mark session unverifiable, fence/abandon dispatch,
-    /// and stop any leftover process tree cleanly without leaving dispatch stuck `active` forever!
-    pub(crate) async fn handle_abnormal_disconnect(
-        &self,
-        dispatch_id: &str,
-        reason: &str,
-    ) -> Result<ProcessExitProof, OrchestrationError> {
-        self.service.leases.revoke_for_dispatch(dispatch_id);
-        let worker = self.workers.lock().await.remove(dispatch_id);
-        let (proof, run_id, epoch) = if let Some(w) = worker {
-            if let Some(ref f) = w.lease_file {
-                let _ = std::fs::remove_file(f);
-            }
-            let p = w.actor.stop().await;
-            (p, Some(w.claim.run_id), Some(w.claim.epoch))
-        } else {
-            (
-                ProcessExitProof {
-                    pid: None,
-                    confirmed_exited: false,
-                    exit_code: None,
-                    liveness: LivenessState::Unverifiable,
-                },
-                None,
-                None,
-            )
-        };
-        let recorded = self.service.commit(|s| {
-            let state = s.stopped_actor_state(dispatch_id, epoch)?;
-            let now = now_ms();
-            s.fence_stopped_actor(dispatch_id, epoch, &proof, now)?;
-            if matches!(state.as_str(), "fenced" | "settled") {
-                return Ok(());
-            }
-            s.append_event(
-                run_id.as_deref(),
-                dispatch_id,
-                1,
-                "dispatch.disconnected_unverifiable",
-                &json!({
-                    "dispatchId": dispatch_id,
-                    "reason": reason,
-                    "confirmedExited": proof.confirmed_exited
-                }),
-                now,
-            )
-            .map_err(|e| super::scheduler::store_msg_err(&e))?;
-            Ok(())
-        });
-        if recorded.is_err() {
-            self.service.shutdown();
-        }
-        recorded?;
-        if proof.confirmed_exited {
-            self.remove_terminal_provider_home(dispatch_id);
-        }
-        Ok(proof)
     }
 
     /// Snapshot current worktree artifacts when a resident actor finishes a turn without `worker.done`

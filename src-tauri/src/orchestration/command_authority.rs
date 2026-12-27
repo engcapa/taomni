@@ -27,7 +27,12 @@ pub(super) fn requires_unlocked_vault(cmd: &str) -> bool {
     !is_read_only_command(cmd)
         && !matches!(
             cmd,
-            "worker.stop" | "worker.abandon" | "run.archive" | "mcp.grant_revoke"
+            "worker.stop"
+                | "worker.abandon"
+                | "run.archive"
+                | "mcp.grant_revoke"
+                | "usage.scan_cancel"
+                | "ssh.exec_disconnect"
         )
 }
 
@@ -65,16 +70,17 @@ pub(super) fn verify_live_mutation(
     Ok(())
 }
 
-/// These commands commit state only (no external execution or effect
-/// settlement). If authority changes during work under the writer, deny
-/// the whole atomic transition rather than publish it.
-pub(super) fn verify_state_commit(
-    service: &OrchestrationService,
-    command: &str,
-    request_epoch: u64,
-) -> Result<(), OrchestrationError> {
-    if matches!(command, "run.approve" | "trigger.fire" | "budget.set") {
-        verify_live_mutation(service, command, request_epoch)?;
-    }
-    Ok(())
+/// Commands whose dispatch may already have applied a non-SQLite effect.
+/// Their durable receipt must survive revocation during execution; the result
+/// is not released with stale authority. All other mutations are rollback-safe
+/// at the transaction boundary (including new, state-only wire commands).
+pub(super) fn must_preserve_effect_receipt(command: &str) -> bool {
+    matches!(
+        command,
+        "domain.execute"
+            | "checkpoint.capture"
+            | "checkpoint.restore"
+            | "race.create"
+            | "race.select"
+    )
 }

@@ -368,3 +368,143 @@ fn r40_reauthorization_does_not_accept_a_stale_request_epoch() {
     );
     assert!(approved.ok, "{approved:?}");
 }
+
+#[test]
+fn r44_locked_admission_is_rejected_without_waiting_for_the_writer() {
+    use std::sync::mpsc;
+    let svc = Arc::new(OrchestrationService::open_in_memory("r44-locked-entry").unwrap());
+    svc.on_vault_locked(now_ms()).unwrap();
+    let writer = svc.store_guard().unwrap();
+    let (send, receive) = mpsc::channel();
+    let worker = svc.clone();
+    let call = std::thread::spawn(move || {
+        let result = r40_request(
+            &worker,
+            "budget.set",
+            "locked-entry",
+            json!({
+                "scopeKey":"global","limitNano":"10000"
+            }),
+        );
+        send.send(result).unwrap();
+    });
+    // A lock-time request must return a denial while the writer is still held.
+    let response = receive.recv_timeout(Duration::from_secs(2));
+    drop(writer);
+    svc.on_vault_unlocked();
+    call.join().unwrap();
+    let response = response.expect("locked request attempted to queue behind the writer");
+    assert_eq!(response.error.unwrap().code, ErrorCode::VaultLocked);
+    svc.with_store(|s| {
+        assert!(
+            !s.conn
+                .query_row(
+                    "SELECT EXISTS(SELECT 1 FROM idempotency_keys WHERE request_id='locked-entry')",
+                    [],
+                    |r| r.get::<_, bool>(0)
+                )
+                .unwrap()
+        );
+        Ok(())
+    })
+    .unwrap();
+}
+
+#[test]
+fn r44_transport_admission_epoch_survives_blocking_pool_delay() {
+    let svc = OrchestrationService::open_in_memory("r44-transport").unwrap();
+    let old = svc.capture_request_epoch("budget.set").unwrap();
+    svc.on_vault_locked(now_ms()).unwrap();
+    assert_eq!(
+        svc.capture_request_epoch("budget.set").unwrap_err().code,
+        ErrorCode::VaultLocked
+    );
+    svc.on_vault_unlocked();
+    let response = svc.execute_at_epoch(
+        &AuthenticatedPrincipal::desktop_human("main", now_ms()),
+        OrchestrationRequest {
+            protocol: ORCHESTRATION_PROTOCOL_V1.into(),
+            request_id: "stale-transport".into(),
+            command: "budget.set".into(),
+            params: json!({"scopeKey":"global","limitNano":"10000"}),
+        },
+        Ok(None),
+        old,
+    );
+    assert_eq!(response.error.unwrap().code, ErrorCode::VaultLocked);
+    assert!(svc.capture_request_epoch("budget.set").is_ok());
+}
+
+#[test]
+fn r44_state_commit_rolls_back_after_revocation_but_keeps_external_receipt() {
+    use std::sync::mpsc;
+    for (command, receipt_survives) in [("settings.update", false), ("domain.execute", true)] {
+        let svc = Arc::new(OrchestrationService::open_in_memory("r44-commit").unwrap());
+        let epoch = svc.capture_request_epoch(command).unwrap();
+        let (ready_tx, ready_rx) = mpsc::channel();
+        let (finish_tx, finish_rx) = mpsc::channel();
+        let worker = svc.clone();
+        let call = std::thread::spawn(move || {
+            worker.commit_for_request(command, epoch, |store| {
+                store.conn.execute(
+                "INSERT INTO settings(key,value_json,updated_at) VALUES('r44-receipt','true',1)",
+                [],
+            ).unwrap();
+                ready_tx.send(()).unwrap();
+                finish_rx.recv_timeout(Duration::from_secs(2)).unwrap();
+                Ok(())
+            })
+        });
+        ready_rx.recv_timeout(Duration::from_secs(2)).unwrap();
+        let revoker = svc.clone();
+        let revoke = std::thread::spawn(move || revoker.on_vault_locked(now_ms()));
+        let deadline = std::time::Instant::now() + Duration::from_secs(2);
+        while !svc.is_vault_locked() {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "revocation waited for the writer"
+            );
+            std::thread::yield_now();
+        }
+        finish_tx.send(()).unwrap();
+        assert_eq!(
+            call.join().unwrap().unwrap_err().code,
+            ErrorCode::VaultLocked
+        );
+        revoke.join().unwrap().unwrap();
+        svc.with_store(|store| {
+            let persisted: bool = store
+                .conn
+                .query_row(
+                    "SELECT EXISTS(SELECT 1 FROM settings WHERE key='r44-receipt')",
+                    [],
+                    |r| r.get(0),
+                )
+                .unwrap();
+            assert_eq!(persisted, receipt_survives, "{command}");
+            Ok(())
+        })
+        .unwrap();
+    }
+}
+
+#[test]
+fn r44_bootstrap_preserves_empty_profile_but_fences_initialized_locked_vault() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("vault.db");
+    let vault = crate::vault::Vault::open(&path).unwrap();
+    let empty = OrchestrationService::open_in_memory("r44-empty-vault").unwrap();
+    empty.initialize_vault_authority(&vault).unwrap();
+    assert!(empty.capture_request_epoch("run.plan").is_ok());
+    vault.init("fixture-password").unwrap();
+    drop(vault);
+    let locked = crate::vault::Vault::open(&path).unwrap();
+    let svc = OrchestrationService::open_in_memory("r44-locked-vault").unwrap();
+    svc.initialize_vault_authority(&locked).unwrap();
+    assert_eq!(
+        svc.capture_request_epoch("run.plan").unwrap_err().code,
+        ErrorCode::VaultLocked
+    );
+    assert!(svc.capture_request_epoch("worker.stop").is_ok());
+    assert!(svc.capture_request_epoch("mcp.grant_revoke").is_ok());
+}
