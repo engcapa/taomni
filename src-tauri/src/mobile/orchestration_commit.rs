@@ -235,12 +235,16 @@ pub(super) fn status(
     }
     let id = operation.map(|v| op_id(Some(v))).transpose()?;
     let target_hash = target_hash(target)?;
-    let Some(mut record) = lookup(s, device, target, id.as_deref())? else {
+    let found = lookup(s, device, target, id.as_deref())?;
+    if found.is_none() || (id.is_none() && found.as_ref().is_some_and(|r| r.state != "in_flight")) {
         let unresolved=s.core.state().core.orchestration.service().with_store(|store|store.conn.query_row("SELECT EXISTS(SELECT 1 FROM idempotency_keys WHERE command=?1 AND entity_ref=?2 AND state='in_flight')",params![COMMAND,target_hash],|r|r.get::<_,bool>(0)).map_err(|e|e.to_string())).map_err(|_|"commit_receipt_unavailable")?;
-        return Ok(
-            json!({"action":"commitJob","operationId":id,"targetDir":target,"status":if unresolved{"unknown"}else{"idle"}}),
-        );
-    };
+        if unresolved || found.is_none() {
+            return Ok(
+                json!({"action":"commitJob","operationId":id,"targetDir":target,"status":if unresolved{"unknown"}else{"idle"}}),
+            );
+        }
+    }
+    let mut record = found.ok_or("commit_receipt_unavailable")?;
     if record.target_hash != target_hash {
         return Err("commit_request_mismatch".into());
     }

@@ -127,7 +127,13 @@ impl OrchestrationSupervisor {
                 old_epoch as u64,
             );
         }
-        let had_resident = self.guard_resident_before_lease(&claim).await?;
+        let had_resident = match self.guard_resident_before_lease(&claim).await {
+            Ok(found) => found,
+            Err(error) => {
+                self.finalize_wake_delivery(&wake_ids, "delivery_unknown");
+                return Err(error);
+            }
+        };
         let strict = serde_json::from_str::<Value>(&spec_raw)
             .ok()
             .is_some_and(|spec| spec["turnMode"] == "strict");
@@ -224,6 +230,7 @@ impl OrchestrationSupervisor {
         {
             Ok(found) => found,
             Err(error) => {
+                self.finalize_wake_delivery(&wake_ids, "delivery_unknown");
                 if let Some(proof) = retired_proof.as_ref() {
                     self.fence_failed_resume(&claim, Some(proof)).await?;
                 }

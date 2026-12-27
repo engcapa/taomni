@@ -315,17 +315,6 @@ pub fn handle_ipc_envelope(
             None,
         );
     };
-    let principal = match leases.verify(
-        token,
-        service.generation(),
-        service.instance_id(),
-        expected_audience,
-        None,
-        now_ms(),
-    ) {
-        Ok(p) => p,
-        Err(err) => return OrchestrationResponse::failure(req_id, err, None),
-    };
     let req: OrchestrationRequest = match envelope
         .get("request")
         .cloned()
@@ -346,7 +335,22 @@ pub fn handle_ipc_envelope(
             );
         }
     };
-    service.execute(&principal, req)
+    let captured_epoch = match service.capture_request_epoch(&req.command) {
+        Ok(epoch) => epoch,
+        Err(err) => return OrchestrationResponse::failure(req_id, err, None),
+    };
+    let principal = match leases.verify(
+        token,
+        service.generation(),
+        service.instance_id(),
+        expected_audience,
+        None,
+        now_ms(),
+    ) {
+        Ok(p) => p,
+        Err(err) => return OrchestrationResponse::failure(req_id, err, None),
+    };
+    service.execute_at_epoch(&principal, req, Ok(None), captured_epoch)
 }
 
 #[cfg(test)]

@@ -151,7 +151,18 @@ impl OrchestrationStore {
                AND NOT EXISTS(SELECT 1 FROM reservation_request_links l
                               WHERE l.dispatch_id=d.id AND l.reservation_turn_id!=?2 AND l.native_turn_id=?5)
                AND NOT EXISTS(SELECT 1 FROM reservation_turn_links l
-                              WHERE l.dispatch_id=d.id AND l.reservation_turn_id!=?2 AND l.native_turn_id=?5))",
+                              WHERE l.dispatch_id=d.id AND l.reservation_turn_id!=?2 AND l.native_turn_id=?5)
+               AND NOT EXISTS(SELECT 1 FROM reservation_request_links l
+                 WHERE l.dispatch_id=d.id AND l.reservation_turn_id=?2 AND l.native_turn_id!=?5
+                   AND (l.native_turn_id!='' OR NOT EXISTS(SELECT 1 FROM reservation_request_links x
+                     WHERE x.dispatch_id=l.dispatch_id AND x.reservation_turn_id=l.reservation_turn_id
+                       AND x.native_turn_id=?5 AND ((l.provider_request_id!='' AND x.provider_request_id=l.provider_request_id)
+                         OR (l.provider_request_id='' AND l.local_turn_id!='' AND x.local_turn_id=l.local_turn_id)))))
+               AND NOT EXISTS(SELECT 1 FROM reservation_turn_links l
+                 WHERE l.dispatch_id=d.id AND l.reservation_turn_id=?2 AND COALESCE(l.native_turn_id,'')!=?5
+                   AND (COALESCE(l.native_turn_id,'')!='' OR NOT EXISTS(SELECT 1 FROM reservation_request_links x
+                     WHERE x.dispatch_id=l.dispatch_id AND x.reservation_turn_id=l.reservation_turn_id
+                       AND x.native_turn_id=?5 AND l.native_request_id!='' AND x.provider_request_id=l.native_request_id))))",
             params![proof.dispatch,proof.reservation_turn,proof.provider,proof.native_session,proof.native_turn],
             |r|r.get(0),
         ).map_err(|e| store_err("verify final turn cost binding",e))?;
@@ -209,7 +220,18 @@ impl OrchestrationStore {
             AND (EXISTS(SELECT 1 FROM reservation_request_links l WHERE l.dispatch_id=f.dispatch_id AND l.reservation_turn_id=f.reservation_turn_id AND l.native_turn_id=f.native_turn_id)
               OR EXISTS(SELECT 1 FROM reservation_turn_links l WHERE l.dispatch_id=f.dispatch_id AND l.reservation_turn_id=f.reservation_turn_id AND l.native_turn_id=f.native_turn_id))
             AND NOT EXISTS(SELECT 1 FROM reservation_request_links l WHERE l.dispatch_id=f.dispatch_id AND l.reservation_turn_id!=f.reservation_turn_id AND l.native_turn_id=f.native_turn_id)
-            AND NOT EXISTS(SELECT 1 FROM reservation_turn_links l WHERE l.dispatch_id=f.dispatch_id AND l.reservation_turn_id!=f.reservation_turn_id AND l.native_turn_id=f.native_turn_id)",
+            AND NOT EXISTS(SELECT 1 FROM reservation_turn_links l WHERE l.dispatch_id=f.dispatch_id AND l.reservation_turn_id!=f.reservation_turn_id AND l.native_turn_id=f.native_turn_id)
+            AND NOT EXISTS(SELECT 1 FROM reservation_request_links l
+              WHERE l.dispatch_id=f.dispatch_id AND l.reservation_turn_id=f.reservation_turn_id AND l.native_turn_id!=f.native_turn_id
+                AND (l.native_turn_id!='' OR NOT EXISTS(SELECT 1 FROM reservation_request_links x
+                  WHERE x.dispatch_id=l.dispatch_id AND x.reservation_turn_id=l.reservation_turn_id
+                    AND x.native_turn_id=f.native_turn_id AND ((l.provider_request_id!='' AND x.provider_request_id=l.provider_request_id)
+                      OR (l.provider_request_id='' AND l.local_turn_id!='' AND x.local_turn_id=l.local_turn_id)))))
+            AND NOT EXISTS(SELECT 1 FROM reservation_turn_links l
+              WHERE l.dispatch_id=f.dispatch_id AND l.reservation_turn_id=f.reservation_turn_id AND COALESCE(l.native_turn_id,'')!=f.native_turn_id
+                AND (COALESCE(l.native_turn_id,'')!='' OR NOT EXISTS(SELECT 1 FROM reservation_request_links x
+                  WHERE x.dispatch_id=l.dispatch_id AND x.reservation_turn_id=l.reservation_turn_id
+                    AND x.native_turn_id=f.native_turn_id AND l.native_request_id!='' AND x.provider_request_id=l.native_request_id)))",
             params![dispatch,turn], |r|r.get(0)
         ).optional().map_err(|e|store_err("read verified final cost",e))?;
         let total = raw.as_deref().map(parse_nano).transpose()?;
@@ -231,6 +253,18 @@ impl OrchestrationStore {
         if nt.is_empty() && rq.is_empty() {
             return Ok(());
         }
+        if self.conn.is_autocommit() {
+            return self.atomic(|s| {
+                s.record_reservation_turn_link(
+                    dispatch_id,
+                    reservation_turn_id,
+                    native_turn_id,
+                    request_id,
+                    now,
+                )
+            });
+        }
+        // Keep all historical native identities, not just the latest pointer.
         self.conn
             .execute(
                 "INSERT INTO reservation_turn_links
@@ -242,7 +276,14 @@ impl OrchestrationStore {
                 params![dispatch_id, reservation_turn_id, nt, rq, now],
             )
             .map_err(|e| store_err("insert reservation turn link", e))?;
-        Ok(())
+        self.record_reservation_request_link(
+            dispatch_id,
+            reservation_turn_id,
+            None,
+            native_turn_id,
+            request_id,
+            now,
+        )
     }
 
     /// R5-07: Record distinct `(local_turn_id, native_turn_id, provider_request_id)` associations
@@ -262,7 +303,19 @@ impl OrchestrationStore {
         if lt.is_empty() && nt.is_empty() && rq.is_empty() {
             return Ok(());
         }
-        self.conn
+        if self.conn.is_autocommit() {
+            return self.atomic(|s| {
+                s.record_reservation_request_link(
+                    dispatch_id,
+                    reservation_turn_id,
+                    local_turn_id,
+                    native_turn_id,
+                    provider_request_id,
+                    now,
+                )
+            });
+        }
+        let changed = self.conn
             .execute(
                 "INSERT OR IGNORE INTO reservation_request_links
                  (dispatch_id, reservation_turn_id, local_turn_id, native_turn_id, provider_request_id, created_at_ms)
@@ -270,6 +323,10 @@ impl OrchestrationStore {
                 params![dispatch_id, reservation_turn_id, lt, nt, rq, now],
             )
             .map_err(|e| store_err("insert reservation request link", e))?;
+        if changed != 0 {
+            // A late link may contradict a previously accepted full-turn receipt.
+            self.reconcile_dispatch_budgets_from_ledger(dispatch_id, now)?;
+        }
         Ok(())
     }
 

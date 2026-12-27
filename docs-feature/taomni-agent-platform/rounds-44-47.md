@@ -53,3 +53,10 @@ R47 后续精确 stale-rejection 复审补丁仅修改 supervisor_resident 与�
 - B-MOBILE（真实配对、offline/online、撤权/host restart/索引与后台状态核对）；本地 renderer 和临时 HTTP/Git unit 不代替移动端证据。
 - B-PRICE（真实 Settings 代理切换与旧请求乱序、签名/可信价表）；本地回环 HTTP 只证明代码路径。
 - B-DELIVERY（原 P0–P2 全量 TASK/AC、19 域、42 适配器、11 DB 引擎、签名安装/升级以及真实账号证据继续开放）。逐项后续命令/runner 及证据格式按 delivery / final-p0-p2-audit。无推送、工作流触发、发布及真实外部对象操作。
+
+## 5 · 后续独立源码复审与本地补验
+
+- `42752c833` 仅文档验证台账；`de08f19fd` 修复迟到 resident reject；`1c11600b6` 持久化提交候选证据及历史凭据显式确认。
+- `1c11600b6` 快照定向 Vitest 7 files / 52 passed；`pnpm build` 完整通过（tsc/refactor/mobile/desktop）；testid-catalog、dev_contract、audit gate、CI plan、changed Rust fmt、git diff check 成功。全量 Vitest（启动于后续补丁之前）2 failed / 9104 passed / 23 skipped（9129），1096/1098 files passed；失败为基线已复现的 FeishuAdapterSettings 与 AsrPanel 独立代理用例，未放宽断言、未声称全量绿。
+- 三个独立 Agent 在工具恢复后成功只读源码复审，发现 IPC admission 顺序、terminal 回调 actor 竞态、shutdown pending 交接、Git inspect 长锁/无 ID 状态、同 reservation 多 native turn 费用证明风险，已继续修复；详细记录见复审文档。SQLite 实际内存查询对 receipt 写入/读取两谓词均验证冲突关联拒绝。最终 Rust 重新编译前先完成前端构建，避免先前哈希资源竞态。
+- 独立全量 review 与上述最新修复的测试仍以完成后的真实结果为准。未知 Git 人工解除 fence、linked worktree Git metadata 的外部授权证据与真实最终费用 connector 仍开放。明确不推送、不触发 hosted CI。

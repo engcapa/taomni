@@ -18,7 +18,6 @@ use crate::orchestration::contract::{
     AuthenticatedPrincipal, ORCHESTRATION_PROTOCOL_V1, OrchestrationRequest, PrincipalRole,
 };
 use crate::orchestration::store::now_ms;
-use crate::orchestration::worktree_mgr::WorktreeManager;
 use axum::{
     Json,
     body::Bytes,
@@ -480,30 +479,18 @@ fn workspace_op_blocking(
     let authorized_roots = s.runtime.authorized_workspace_roots(data_dir);
     let target = resolve_authorized_workspace_target(&body.target_dir, &authorized_roots)?;
 
-    if body.action.as_str() == "inspect" {
-        let top = WorktreeManager::run_safe_git(&target, &["rev-parse", "--show-toplevel"])
-            .map_err(|_| "workspace_not_repository")?;
-        if std::fs::canonicalize(top).map_err(|_| "path_denied")? != target {
-            return Err("workspace_not_repository".into());
-        }
-    }
     match body.action.as_str() {
         "inspect" => {
-            let oid = WorktreeManager::run_safe_git(&target, &["rev-parse", "--verify", "HEAD"])
-                .or_else(|_| {
-                    let branch = WorktreeManager::run_safe_git(&target, &["symbolic-ref", "HEAD"])
-                        .map_err(|_| "git_head_unavailable")?;
-                    let refs = WorktreeManager::run_safe_git(
-                        &target,
-                        &["for-each-ref", "--format=%(refname)"],
-                    )
-                    .map_err(|_| "git_head_unavailable")?;
-                    if refs.lines().any(|s| s == branch) {
-                        return Err("git_head_unavailable");
-                    }
-                    Ok("UNBORN".to_owned())
-                })
-                .map_err(|_: &str| "git_head_unavailable")?;
+            drop(auth);
+            let oid = WorkspaceMutation::inspect(
+                &s,
+                device_id,
+                epoch,
+                body.expected_generation
+                    .as_deref()
+                    .ok_or("generation_mismatch")?,
+                target.clone(),
+            )?;
             Ok(Json(
                 json!({"action":"inspect","targetDir":target,"headOid":oid}),
             ))

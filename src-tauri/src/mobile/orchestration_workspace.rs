@@ -120,7 +120,7 @@ pub(super) struct WorkspaceMutation {
     epoch: i64,
     generation: String,
     target: PathBuf,
-    fence: VaultFence,
+    fence: Option<VaultFence>,
     deadline: Instant,
     cancellation: Option<tokio_util::sync::CancellationToken>,
 }
@@ -141,7 +141,7 @@ impl WorkspaceMutation {
             epoch,
             target,
             generation: generation.to_owned(),
-            fence: VaultFence::begin(s, vault_epoch, deadline)?,
+            fence: Some(VaultFence::begin(s, vault_epoch, deadline)?),
             deadline,
             cancellation: None,
         };
@@ -159,7 +159,8 @@ impl WorkspaceMutation {
 
     fn check_locked(&self, auth: &Auth) -> Result<(), ApiError> {
         let core = self.service.core.state().core.orchestration.service();
-        if Instant::now() >= self.deadline
+        if self.service.cancel.is_cancelled()
+            || Instant::now() >= self.deadline
             || self
                 .cancellation
                 .as_ref()
@@ -179,7 +180,10 @@ impl WorkspaceMutation {
         {
             return Err("path_denied".into());
         }
-        self.fence.check(&self.service)
+        if let Some(fence) = &self.fence {
+            fence.check(&self.service)?;
+        }
+        Ok(())
     }
 
     /// Keep the device lock over a short admission/publication boundary, not
@@ -188,6 +192,13 @@ impl WorkspaceMutation {
         &self,
         action: impl FnOnce() -> Result<T, ApiError>,
     ) -> Result<T, ApiError> {
+        if self.fence.is_none() {
+            return Err("workspace_authority_changed".into());
+        }
+        self.with_checked(action)
+    }
+
+    fn with_checked<T>(&self, action: impl FnOnce() -> Result<T, ApiError>) -> Result<T, ApiError> {
         let auth = self
             .service
             .runtime
@@ -195,11 +206,61 @@ impl WorkspaceMutation {
             .lock()
             .map_err(|_| "workspace_authority_changed")?;
         self.check_locked(&auth)?;
-        self.fence.with_current(&self.service, action)
+        match &self.fence {
+            Some(fence) => fence.with_current(&self.service, action),
+            None => action(),
+        }
     }
 
     pub(super) fn check(&self) -> Result<(), ApiError> {
-        self.with_live(|| Ok(()))
+        self.with_checked(|| Ok(()))
+    }
+
+    /// Read-only inspect has no Vault-write permit (including while locked).
+    /// Only these fixed git queries can use the private read gate.
+    pub(super) fn inspect(
+        s: &Service,
+        device: String,
+        epoch: i64,
+        generation: &str,
+        target: PathBuf,
+    ) -> Result<String, ApiError> {
+        use super::orchestration_git::run_git_env;
+        let read = Self {
+            service: s.clone(),
+            device,
+            epoch,
+            generation: generation.into(),
+            target: target.clone(),
+            fence: None,
+            deadline: Instant::now() + Duration::from_secs(10),
+            cancellation: None,
+        };
+        let git = |args: &[&str]| run_git_env(&read, &target, &[], args);
+        let top = git(&["rev-parse", "--show-toplevel"]).map_err(|e| {
+            if e.0 == "git_commit_failed" {
+                "workspace_not_repository".into()
+            } else {
+                e
+            }
+        })?;
+        if std::fs::canonicalize(top).map_err(|_| "path_denied")? != target {
+            return Err("workspace_not_repository".into());
+        }
+        let oid = match git(&["rev-parse", "--verify", "HEAD"]) {
+            Ok(oid) => oid,
+            Err(e) if e.0 == "git_commit_failed" => {
+                let branch = git(&["symbolic-ref", "HEAD"])?;
+                let refs = git(&["for-each-ref", "--format=%(refname)"])?;
+                if refs.lines().any(|r| r == branch) {
+                    return Err("git_head_unavailable".into());
+                }
+                "UNBORN".into()
+            }
+            Err(e) => return Err(e),
+        };
+        read.check()?;
+        Ok(oid)
     }
 
     /// No unmanaged `Command::output`: check authority at spawn, during
@@ -210,6 +271,9 @@ impl WorkspaceMutation {
         mut command: Command,
         publishes: bool,
     ) -> Result<String, ApiError> {
+        if self.fence.is_none() && publishes {
+            return Err("workspace_authority_changed".into());
+        }
         let mut output = tempfile::tempfile().map_err(|_| "git_commit_failed")?;
         command
             .stdout(Stdio::from(
@@ -220,7 +284,7 @@ impl WorkspaceMutation {
             ManagedProcessContainment::prepare(&mut command).map_err(|_| "git_commit_failed")?;
         // On Windows the process starts suspended: keep the gate over attach
         // as well as spawn so a revoked request cannot resume an unowned child.
-        let (mut child, attached) = self.with_live(|| {
+        let (mut child, attached) = self.with_checked(|| {
             let child = command.spawn().map_err(|_| "git_commit_failed")?;
             let attached = containment.attach(&child).is_ok();
             Ok((child, attached))

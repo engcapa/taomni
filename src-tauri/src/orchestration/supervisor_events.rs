@@ -133,7 +133,22 @@ impl OrchestrationSupervisor {
             ).map_err(|e| e.to_string())
         }).unwrap_or(false);
         if !still_current {
-            return Ok((true, None));
+            // A genuine physical exit during the exact resident handoff still
+            // belongs to the old actor. Re-resolve ownership under the map lock.
+            if matches!(
+                &env.event,
+                AdapterEvent::ProcessExited { .. } | AdapterEvent::Disconnected { .. }
+            ) {
+                let proof = self
+                    .handle_abnormal_disconnect(
+                        dispatch_id,
+                        "exit_during_resident_handoff",
+                        Some(actor),
+                    )
+                    .await?;
+                return Ok((true, Some(proof)));
+            }
+            return Ok((false, None));
         }
         match env.event {
             AdapterEvent::Initialized { version, .. } => {
@@ -356,8 +371,10 @@ impl OrchestrationSupervisor {
                 }
                 let state = self.dispatch_state(dispatch_id);
                 if state == "stopping" {
-                    let proof = self.stop_and_settle(dispatch_id).await?;
-                    return Ok((true, Some(proof)));
+                    let proof = self
+                        .stop_owned_event(dispatch_id, actor, Some(event_epoch))
+                        .await?;
+                    return Ok((true, proof));
                 }
                 if state == "active" {
                     match classify_stop_reason(&stop_reason) {
@@ -367,15 +384,23 @@ impl OrchestrationSupervisor {
                                     dispatch_id,
                                     "auth_required",
                                     &stop_reason,
+                                    actor,
+                                    event_epoch,
                                 )
                                 .await?;
-                            return Ok((true, Some(proof)));
+                            return Ok((true, proof));
                         }
                         "failed" => {
                             let proof = self
-                                .handle_actor_terminal_outcome(dispatch_id, "failed", &stop_reason)
+                                .handle_actor_terminal_outcome(
+                                    dispatch_id,
+                                    "failed",
+                                    &stop_reason,
+                                    actor,
+                                    event_epoch,
+                                )
                                 .await?;
-                            return Ok((true, Some(proof)));
+                            return Ok((true, proof));
                         }
                         "cancelled" => {
                             let proof = self
@@ -383,9 +408,11 @@ impl OrchestrationSupervisor {
                                     dispatch_id,
                                     "cancelled",
                                     &stop_reason,
+                                    actor,
+                                    event_epoch,
                                 )
                                 .await?;
-                            return Ok((true, Some(proof)));
+                            return Ok((true, proof));
                         }
                         _ => {
                             let has_open_question: bool = self
@@ -421,7 +448,7 @@ impl OrchestrationSupervisor {
             AdapterEvent::Disconnected { reason } => {
                 let state = self.dispatch_state(dispatch_id);
                 let proof = if state == "stopping" {
-                    Some(self.stop_and_settle(dispatch_id).await?)
+                    self.stop_owned_event(dispatch_id, actor, None).await?
                 } else if matches!(state.as_str(), "active" | "starting") {
                     self.preserve_resident_checkpoint(dispatch_id).await;
                     Some(
@@ -436,7 +463,7 @@ impl OrchestrationSupervisor {
             AdapterEvent::ProcessExited { code } => {
                 let state = self.dispatch_state(dispatch_id);
                 let proof = if state == "stopping" {
-                    Some(self.stop_and_settle(dispatch_id).await?)
+                    self.stop_owned_event(dispatch_id, actor, None).await?
                 } else if matches!(state.as_str(), "active" | "starting") {
                     let (slot_held, has_open_q): (i64, bool) = self
                         .service()
@@ -462,18 +489,19 @@ impl OrchestrationSupervisor {
                         .unwrap_or((1, false));
                     if slot_held == 0 && has_open_q {
                         // Hibernated cleanly while awaiting human/coordinator answer; future wake resumes via session_ref.
-                        self.detach_hibernated_worker(dispatch_id, code).await;
+                        self.detach_hibernated_worker(dispatch_id, code, actor, event_epoch)
+                            .await;
                         None
                     } else if slot_held == 0 {
                         // Resident actor had ended turn without `worker.done` and now exited!
-                        Some(
-                            self.handle_actor_terminal_outcome(
-                                dispatch_id,
-                                "exited_without_done",
-                                &format!("exited_without_worker_done:{code:?}"),
-                            )
-                            .await?,
+                        self.handle_actor_terminal_outcome(
+                            dispatch_id,
+                            "exited_without_done",
+                            &format!("exited_without_worker_done:{code:?}"),
+                            actor,
+                            event_epoch,
                         )
+                        .await?
                     } else {
                         self.preserve_resident_checkpoint(dispatch_id).await;
                         Some(
@@ -522,8 +550,7 @@ impl OrchestrationSupervisor {
         }
         let state = self.dispatch_state(dispatch_id);
         if state == "stopping" {
-            let proof = self.stop_and_settle(dispatch_id).await?;
-            return Ok(Some(proof));
+            return self.stop_owned_event(dispatch_id, &actor, None).await;
         }
         Ok(None)
     }

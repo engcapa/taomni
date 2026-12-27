@@ -731,4 +731,35 @@ fn r42_verified_fenced_exit_and_cost_reconciliation_are_independent() {
     assert_eq!(resolved.historical_settled_nano, "30");
     assert_eq!(resolved.late_settled_carry_nano, "13");
     assert!(!resolved.previous_period_unresolved);
+    // A later association with another native turn invalidates the single-turn
+    // receipt even if that second turn has no usage record yet.
+    s.record_reservation_request_link(
+        &dispatch,
+        "turn-1",
+        Some("turn-1"),
+        Some("native-turn-2"),
+        Some("req-2"),
+        403,
+    )
+    .unwrap();
+    assert!(
+        s.query_budget_status(scope)
+            .unwrap()
+            .previous_period_unresolved
+    );
+    assert_ne!(s.query_budget_status(scope).unwrap().unknown_nano, "0");
+    receipt.revision = 4;
+    receipt.amount_nano = 100;
+    assert!(s.record_verified_fenced_turn_cost(&receipt, 404).is_err());
+    assert!(
+        s.renew_budget_policy(&owner, scope, 400, 600, 100, 405)
+            .is_err()
+    );
+    drop(s);
+    let s = OrchestrationStore::open(&file, "r42-exit").unwrap();
+    assert!(
+        s.query_budget_status(scope)
+            .unwrap()
+            .previous_period_unresolved
+    );
 }

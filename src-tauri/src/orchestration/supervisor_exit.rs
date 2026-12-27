@@ -11,7 +11,7 @@ use super::{ActiveWorker, OrchestrationSupervisor};
 use serde_json::json;
 use std::path::Path;
 
-fn unavailable() -> ProcessExitProof {
+pub(super) fn unavailable() -> ProcessExitProof {
     ProcessExitProof {
         pid: None,
         confirmed_exited: false,
@@ -20,7 +20,7 @@ fn unavailable() -> ProcessExitProof {
     }
 }
 
-fn verify_owner(
+pub(super) fn verify_owner(
     s: &super::super::store::OrchestrationStore,
     worker: &ActiveWorker,
 ) -> Result<i64, OrchestrationError> {
