@@ -61,7 +61,7 @@ it("starts one managed clone, exposes explicit cancellation and reconciles a ter
   expect(screen.getByTestId("mobile-orch-create")).toBeEnabled();
 });
 
-it("does not replay a clone after its response is lost and checks the exact operation after remount", async () => {
+it.each(["connection lost", "workspace_outcome_unresolved"])("does not replay a clone after %s and checks the exact operation after remount", async (failure) => {
   let operationId: string | null = null;
   const sent: Array<Record<string, unknown>> = [];
   let recovered = false;
@@ -70,6 +70,7 @@ it("does not replay a clone after its response is lost and checks the exact oper
     sent.push(body);
     if (body.action === "clone") {
       operationId = body.operationId;
+      if (failure === "workspace_outcome_unresolved") return new Response(JSON.stringify({error:failure}), {status:409});
       throw new TypeError("connection lost");
     }
     return new Response(JSON.stringify({

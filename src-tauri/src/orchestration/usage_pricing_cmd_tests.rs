@@ -63,6 +63,14 @@ fn service_with_settings(
     path: std::path::PathBuf,
     proxy_db: Option<std::path::PathBuf>,
 ) -> Arc<OrchestrationService> {
+    service_with_settings_vault(path, proxy_db, Weak::new())
+}
+
+fn service_with_settings_vault(
+    path: std::path::PathBuf,
+    proxy_db: Option<std::path::PathBuf>,
+    vault: Weak<crate::vault::Vault>,
+) -> Arc<OrchestrationService> {
     let mut service = OrchestrationService::open_in_memory("settings-race").unwrap();
     service.live_reads = Some(super::super::live_reads::LiveReads {
         db: Weak::new(),
@@ -70,7 +78,7 @@ fn service_with_settings(
         sftp: Weak::new(),
         lsp: Weak::new(),
         dap: Weak::new(),
-        vault: Weak::new(),
+        vault,
         proxy_db,
         settings_proxy_path: path,
     });
@@ -153,6 +161,66 @@ fn r47_settings_proxy_save_clear_switch_and_aba_reject_late_price_without_new_re
                 [], |row| row.get(0)).unwrap();
             assert!(!published, "{change}");
             Ok(())
+        }).unwrap();
+    }
+}
+
+#[test]
+fn r47_settings_proxy_dependency_session_and_vault_aba_reject_late_price() {
+    for change in ["session", "credential"] {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("proxy.json");
+        let db_path = dir.path().join("sessions.sqlite");
+        let db = rusqlite::Connection::open(&db_path).unwrap();
+        crate::session::db::init_db(&db).unwrap();
+        let (port, seen, release, server) = delayed_pricing_proxy("old-dependent-route");
+        let mut config = manual_proxy(port);
+        let mut vault = None;
+        let mut entry = None;
+        if change == "session" {
+            db.execute("INSERT INTO sessions(id,name,session_type,host,port,created_at,updated_at) VALUES ('linked','Linked Proxy','Proxy','127.0.0.1',?1,1,1)",[port]).unwrap();
+            config.mode = "session".into();
+            config.session_id = "linked".into();
+        } else {
+            let owner =
+                Arc::new(crate::vault::Vault::open(&dir.path().join("vault.sqlite")).unwrap());
+            owner.init("fixture-only-master-password").unwrap();
+            let stored = owner.put("proxy", "local fixture", "a").unwrap();
+            config.username = "fixture".into();
+            config.password_ref = stored.reference;
+            entry = Some(stored.id);
+            vault = Some(owner);
+        }
+        config.save(&path).unwrap();
+        let service = service_with_settings_vault(
+            path.clone(),
+            Some(db_path),
+            vault.as_ref().map(Arc::downgrade).unwrap_or_default(),
+        );
+        let old = start_pricing_refresh(service.clone(), "settings-dependent", settings_params());
+        seen.recv_timeout(Duration::from_secs(3)).unwrap();
+        if change == "session" {
+            let original = crate::session::db::get_session(&db, "linked").unwrap();
+            let mut edited = original.clone();
+            edited.port = if port == 1 { 2 } else { 1 };
+            crate::session::db::save_session(&db, &edited).unwrap();
+            crate::session::db::save_session(&db, &original).unwrap();
+        } else {
+            let owner = vault.as_ref().unwrap();
+            let id = entry.as_deref().unwrap();
+            owner.update(id, "b").unwrap();
+            owner.update(id, "a").unwrap();
+        }
+        release.send(()).unwrap();
+        assert_eq!(
+            old.join().unwrap().error.unwrap().code,
+            ErrorCode::Conflict,
+            "{change}"
+        );
+        server.join().unwrap();
+        service.with_store(|store|{
+            let exists:bool=store.conn.query_row("SELECT EXISTS(SELECT 1 FROM usage_pricing_table WHERE pricing_version='old-dependent-route')",[],|r|r.get(0)).unwrap();
+            assert!(!exists,"{change}");Ok(())
         }).unwrap();
     }
 }

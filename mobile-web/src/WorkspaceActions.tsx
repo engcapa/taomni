@@ -160,7 +160,7 @@ export function WorkspaceActions({ instance, generation, target, origins, disabl
       // A definite HTTP rejection was not an accepted start. Network or
       // invalid-response failures are ambiguous: retain the ID, never replay.
       if (action === "clone" && err instanceof ApiError &&
-          !["connection_failed", "invalid_api_response", "request_failed", "clone_receipt_unavailable"].includes(err.code)) {
+          !["connection_failed", "invalid_api_response", "request_failed", "clone_receipt_unavailable", "workspace_outcome_unresolved"].includes(err.code)) {
         rememberClone(cloneKey, null);
         setOperationId(null);
         setCloneState("failed");

@@ -143,3 +143,57 @@ fn access_error(error: CoreServiceError) -> String {
         other => other.kind().to_string(),
     }
 }
+
+/// Only this Vault owner may establish a route-dependency observation on its
+/// actual SQLite connection path. The independent observer reads no secrets.
+pub(crate) struct VaultRouteRevision {
+    revision: crate::runtime::sqlite_revision::SqliteRevision,
+    owner: std::sync::Weak<Vault>,
+}
+pub(crate) struct VaultRoutePublication<'a> {
+    _db: crate::runtime::sqlite_revision::SqlitePublication<'a>,
+    _permit: Option<CoreOperationPermit>,
+}
+impl Vault {
+    pub(crate) fn observe_route_revision(
+        self: &std::sync::Arc<Self>,
+    ) -> Result<VaultRouteRevision, String> {
+        let revision = self.with_sensitive_data(OperationKind::ReadData, |inner| {
+            let path = inner
+                .conn
+                .path()
+                .filter(|p| !p.is_empty())
+                .ok_or("Vault route revision unavailable")?;
+            crate::runtime::sqlite_revision::SqliteRevision::observe(std::path::Path::new(path))
+        })?;
+        Ok(VaultRouteRevision {
+            revision,
+            owner: std::sync::Arc::downgrade(self),
+        })
+    }
+}
+impl VaultRouteRevision {
+    pub(crate) fn check_current(&self) -> Result<(), String> {
+        self.revision.check_current()
+    }
+    pub(crate) fn lock_current(&self) -> Result<VaultRoutePublication<'_>, String> {
+        let vault = self
+            .owner
+            .upgrade()
+            .ok_or("Vault route revision unavailable")?;
+        let permit = vault
+            .data_access
+            .get()
+            .map(|access| access.admit(OperationKind::ReadData))
+            .transpose()?;
+        // No access to VaultInner or decrypt calls after reserving the DB.
+        let db = self.revision.lock_current()?;
+        if let Some(permit) = &permit {
+            permit.check_current().map_err(access_error)?;
+        }
+        Ok(VaultRoutePublication {
+            _db: db,
+            _permit: permit,
+        })
+    }
+}

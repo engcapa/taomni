@@ -304,6 +304,7 @@ pub(super) fn start(
     if binding.generation != generation || !binding.device_live(&auth) {
         return Err("clone_revoked".into());
     }
+    binding.vault_epoch = request_vault_epoch;
     binding.vault_fence = Some(Arc::new(fence));
     binding.recheck(s, &source)?;
     if requested_id.is_none() {
@@ -355,7 +356,7 @@ pub(super) fn start(
         .core
         .orchestration
         .service()
-        .commit(|store| {
+        .commit_for_request(COMMAND, request_vault_epoch, |store| {
             binding.recheck(s, &source).map_err(|message| {
                 OrchestrationError::new(ErrorCode::Unauthorized, false, message)
             })?;

@@ -286,10 +286,10 @@ pub(super) fn execute_pricing_refresh_service(
     )
 }
 
-fn lock_settings_route(
+fn lock_settings_route<'a>(
     route: &ResolvedPricingRoute,
-    binding: Option<&SettingsProxySnapshot>,
-) -> Result<Option<CurrentSettingsProxyRoute>, OrchestrationError> {
+    binding: Option<&'a SettingsProxySnapshot>,
+) -> Result<Option<CurrentSettingsProxyRoute<'a>>, OrchestrationError> {
     if route.proxy_mode != "settings" {
         return Ok(None);
     }

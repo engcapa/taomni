@@ -269,6 +269,9 @@ pub fn resolve_session_proxy_with_db(
 fn session_proxy_config(db: &rusqlite::Connection, id: &str) -> Result<AppProxyConfig, String> {
     let session = crate::session::db::get_session(db, id)
         .map_err(|e| format!("proxy session not found: {e}"))?;
+    if session.session_type != crate::session::models::SessionType::Proxy {
+        return Err("Selected session is not a proxy".into());
+    }
     let opts: serde_json::Value = serde_json::from_str(&session.options_json).unwrap_or_default();
     Ok(AppProxyConfig {
         enabled: true,

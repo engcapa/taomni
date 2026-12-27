@@ -11,6 +11,7 @@ pub(crate) mod paths;
 pub(crate) mod profile;
 mod reaper;
 pub(crate) mod shutdown;
+pub(crate) mod sqlite_revision;
 pub(crate) mod tasks;
 
 use crate::{orchestration::OrchestrationClient, plugin::PluginRegistry, state::AppState};

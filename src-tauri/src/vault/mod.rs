@@ -11,7 +11,7 @@ mod passwords;
 pub mod plugin_access;
 pub use commands::*;
 pub(crate) use core_access::MfaKeyAction;
-pub(crate) use data_access::VaultDataAccess;
+pub(crate) use data_access::{VaultDataAccess, VaultRoutePublication, VaultRouteRevision};
 pub(crate) use document_drafts::PDF_DRAFT_ENVELOPE_BYTES;
 
 #[cfg(test)]
