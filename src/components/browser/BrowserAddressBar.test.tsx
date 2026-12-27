@@ -350,6 +350,39 @@ describe("BrowserAddressBar", () => {
     expect(input).toHaveValue("draft.example/late");
   });
 
+  it("adopts a late return draft after replacing the lease while the actual input stays focused", async () => {
+    const blank = makeTab({ phase: "blank", committedUrl: null, navId: 0 });
+    render(<BrowserAddressBar tab={blank} />);
+    const input = screen.getByTestId("browser-address");
+    await waitFor(() => expect(input).toHaveFocus());
+    fireEvent.change(input, { target: { value: "old-owner.example" } });
+    expect(input).toHaveValue("old-owner.example");
+
+    // React keeps the same DOM input, so the lease transition triggers no
+    // focus event. Never project the outgoing owner's text into the new lease.
+    act(() => useBrowserStore.setState({ leaseId: "lease-2", epoch: 2, addressDrafts: {} }));
+    expect(input).toHaveFocus();
+    expect(input).toHaveValue("");
+    act(() => useBrowserStore.getState().setAddressDraft(blank.id, "https://draft.example/s07"));
+    fireEvent.click(input);
+    expect(input).toHaveValue("https://draft.example/s07");
+    expect(actionsOf("navigate")).toHaveLength(0);
+  });
+
+  it("reads only the newly active tab's stored draft when its input retains focus", async () => {
+    const view = render(<BrowserAddressBar tab={makeTab()} />);
+    const input = screen.getByTestId("browser-address");
+    act(() => input.focus());
+    fireEvent.change(input, { target: { value: "first-tab.example" } });
+    const next = makeTab({ id: "tab-2", phase: "blank", committedUrl: null, navId: 0 });
+    act(() => useBrowserStore.getState().setAddressDraft(next.id, "second-tab.example"));
+    view.rerender(<BrowserAddressBar tab={next} />);
+    expect(input).toHaveFocus();
+    expect(input).toHaveValue("second-tab.example");
+    expect(useBrowserStore.getState().addressDrafts["tab-1"]).toBe("first-tab.example");
+    expect(actionsOf("navigate")).toHaveLength(0);
+  });
+
   it("claims an occupied blank placeholder on first input", async () => {
     setupStore();
     const blank = makeTab({ phase: "blank", committedUrl: null, navId: 0 });

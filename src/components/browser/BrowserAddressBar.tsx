@@ -166,10 +166,14 @@ export function BrowserAddressBar({ tab, compact = false }: BrowserAddressBarPro
     return () => window.clearTimeout(timer);
   }, [draft, focused]);
 
-  // Reset edit state when the active tab changes.
+  // Reset the old edit at the ownership boundary, not the actual DOM focus.
+  // Reattach can reuse an already-focused input without another focus event.
+  // In that case initialize from the current owner's draft (or its display
+  // address); the late-handoff effect below can still adopt an incoming draft.
   useEffect(() => {
-    setFocused(false);
-    setDraft("");
+    const hasInputFocus = inputRef.current !== null && document.activeElement === inputRef.current;
+    setFocused(hasInputFocus);
+    setDraft(hasInputFocus ? useBrowserStore.getState().addressDrafts[tabId] ?? displayValue : "");
     setError(null);
     setSelectedIndex(-1);
     setSuggestionsOpen(false);
