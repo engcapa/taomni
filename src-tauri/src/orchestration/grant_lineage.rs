@@ -60,7 +60,8 @@ pub(super) fn live_binding(
                 "SELECT g.parent_grant_id,g.resource_version,g.epoch,g.expires_at,g.revoked_at,
                     g.actions_json,g.labels_json,g.destinations_json,
                     g.dispatch_id IS NOT NULL AND
-                        (d.id IS NULL OR d.fenced_at IS NOT NULL OR d.state='fenced')
+                        (d.id IS NULL OR d.fenced_at IS NOT NULL OR d.state='fenced'
+                         OR (d.state='settled' AND d.outcome IS NOT 'succeeded'))
                  FROM grants g LEFT JOIN dispatches d ON d.id=g.dispatch_id AND d.grant_set_id=g.id
                  WHERE g.id=?1 AND g.run_id=?2",
                 params![current, run_id],

@@ -270,6 +270,15 @@ fn r40_approved_plan_failure_retains_narrowed_scope_on_retry() {
                 now_ms(),
             )?;
             s.confirm_stop(&first.dispatch_id, now_ms())?;
+            assert!(
+                super::grant_lineage::dispatch_binding(
+                    s,
+                    &first.run_id,
+                    &first.dispatch_id,
+                    now_ms()
+                )
+                .is_err()
+            );
             Ok(first)
         })
         .unwrap();
@@ -295,6 +304,42 @@ fn r40_approved_plan_failure_retains_narrowed_scope_on_retry() {
         assert!(
             super::grant_lineage::dispatch_binding(s, &first.run_id, &first.dispatch_id, now_ms())
                 .is_err()
+        );
+        Ok(())
+    })
+    .unwrap();
+}
+
+#[test]
+fn r40_failed_start_cannot_keep_or_reopen_its_grant() {
+    let svc = OrchestrationService::open_in_memory("g").unwrap();
+    let plan = r40_plan(&svc, "plan");
+    let run = plan["runId"].as_str().unwrap();
+    let approved = r40_request(
+        &svc,
+        "run.approve",
+        "approve",
+        json!({
+            "runId": run, "decision": "approve", "approvedScope": ["worktree:read"]
+        }),
+    );
+    assert!(approved.ok, "{approved:?}");
+    svc.commit(|s| {
+        let first = s.claim_next(now_ms())?.unwrap();
+        assert!(
+            super::grant_lineage::dispatch_binding(s, run, &first.dispatch_id, now_ms()).is_ok()
+        );
+        assert_eq!(
+            s.record_start_failure(&first.dispatch_id, "transient_start_failure", now_ms())?,
+            "ready"
+        );
+        assert!(
+            super::grant_lineage::dispatch_binding(s, run, &first.dispatch_id, now_ms()).is_err()
+        );
+        let next = s.claim_next(now_ms())?.unwrap();
+        assert_ne!(first.dispatch_id, next.dispatch_id);
+        assert!(
+            super::grant_lineage::dispatch_binding(s, run, &next.dispatch_id, now_ms()).is_ok()
         );
         Ok(())
     })

@@ -612,6 +612,9 @@ impl OrchestrationSupervisor {
                     params![tid, task_state, failure_reason, now, dispatch_id],
                 ).map_err(|e| store_err("settle actor task", e))?;
             }
+            // Every outcome handled here is non-successful; only normal
+            // successful settlement may preserve asynchronous delegation.
+            super::grant_lineage::revoke_dispatch_lineage(s, dispatch_id, now)?;
             s.settle_dispatch_budgets(dispatch_id, budget_outcome, now)?;
             s.append_event(
                 run_id.as_deref(),

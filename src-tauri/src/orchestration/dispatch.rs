@@ -398,6 +398,9 @@ impl OrchestrationStore {
         reason: &str,
         now: i64,
     ) -> Result<String, OrchestrationError> {
+        if self.conn.is_autocommit() {
+            return self.atomic(|store| store.record_start_failure(dispatch_id, reason, now));
+        }
         let (task_id, run_id, streak): (String, String, i64) = self
             .conn
             .query_row(
@@ -466,6 +469,7 @@ impl OrchestrationStore {
                 ],
             )
             .map_err(|e| store_err("update task after start failure", e))?;
+        super::grant_lineage::revoke_dispatch_lineage(self, dispatch_id, now)?;
         self.append_event(
             Some(&run_id),
             &task_id,
@@ -575,6 +579,9 @@ impl OrchestrationStore {
         dispatch_id: &str,
         now: i64,
     ) -> Result<(Vec<String>, u64), OrchestrationError> {
+        if self.conn.is_autocommit() {
+            return self.atomic(|store| store.confirm_stop(dispatch_id, now));
+        }
         let row: Option<(String, String, String, Option<String>)> = self
             .conn
             .query_row(
@@ -642,6 +649,12 @@ impl OrchestrationStore {
             )
             .map_err(|e| store_err("settle task failed", e))?;
 
+        // Only a successful settlement may retain the limited lineage used
+        // by already-authorized asynchronous descendants. Failed or cancelled
+        // attempts cannot authorize new work, including after a human retries.
+        if final_task_state != "completed" {
+            super::grant_lineage::revoke_dispatch_lineage(self, dispatch_id, now)?;
+        }
         let mut promoted = Vec::new();
         if final_task_state == "completed" {
             let mut stmt = self
