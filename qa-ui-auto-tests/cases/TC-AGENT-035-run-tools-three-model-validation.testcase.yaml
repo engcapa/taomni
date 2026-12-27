@@ -90,6 +90,15 @@ steps:
 - assert_visible: '[data-testid="fleet-task-detail"]'
 - screenshot: tc-agent-035.png
 - assert_no_runtime_errors: null
+- click: '[data-testid="fleet-run-tools"]'
+- assert_enabled: '[data-testid="fleet-branch-read"]'
+- click: '[data-testid="fleet-branch-read"]'
+- assert_text:
+    selector: '[data-testid="fleet-tools-modal"] [role="alert"]'
+    contains: orch.error.previewOnly
+- assert_not_visible: '[data-testid="fleet-tools-result"]'
+- click: '[data-testid="fleet-tools-close"]'
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -134,6 +143,16 @@ verification:
     - {step: 42, expectation: A valid estimate and explicit reserve mode enable registration.}
     - {step: 44, expectation: Preview reports refused automation rather than a success receipt.}
     results: [37, 39, 42, 44]
+  - id: R4
+    requirement: The owned-branch read uses the selected active dispatch and unavailable browser preview does not fabricate Git provenance.
+    ui_standard: [UI-BTN-01, UI-DLG-04, UI-PAT-06]
+    actions: [50, 52, 55]
+    checkpoints:
+    - {step: 51, expectation: The selected active task offers a branch read.}
+    - {step: 53, expectation: Preview rejects real Git access with a visible error.}
+    - {step: 54, expectation: There is no fabricated branch receipt.}
+    - {step: 56, expectation: Closing tools leaves no runtime errors.}
+    results: [51, 53, 54, 56]
   visual:
   - check: Run Tools validation layout
     method: manual

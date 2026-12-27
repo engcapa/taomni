@@ -48,6 +48,7 @@ pub mod effects;
 pub mod executor;
 mod fleet_search;
 pub mod gates;
+mod git_branch_read;
 pub mod github_pr;
 mod grant_lineage;
 pub mod handoff;

@@ -154,6 +154,8 @@ jobs:
           grep -F 'grant_lineage_denies_revoked_ancestor_and_scope_expansion ... ok' ../evidence/unit-regressions.log
           grep -F 'revoked_grant_ancestor_blocks_queued_descendant_without_starving_another_task ... ok' ../evidence/unit-regressions.log
           grep -F 'domain_receipt_replay_rechecks_live_authority_and_never_persists_read_body ... ok' ../evidence/unit-regressions.log
+          grep -F 'git_branch_reads_actual_owned_ref_and_denies_wrong_target_revocation_and_replay ... ok' ../evidence/unit-regressions.log
+          grep -F 'git_branch_denies_foreign_head_linked_metadata_and_quarantine ... ok' ../evidence/unit-regressions.log
           grep -F 'legacy_domain_receipts_are_scrubbed_but_keep_the_duplicate_fence ... ok' ../evidence/unit-regressions.log
           grep -F 'placeholder_digest_is_rejected_before_any_transfer_or_file_access ... ok' ../evidence/unit-regressions.log
           grep -F 'preview_serves_only_confirmed_text_and_dies_on_lock ... ok' ../evidence/unit-regressions.log
@@ -170,6 +172,7 @@ jobs:
             orchestration::supervisor_launch::resident::tests::managed_resident_seed_rotation_fences_before_third_prompt \
             orchestration::cli_test::d6_cli_negative_matrix_rejects_wrong_profile_generation_epoch_audience_and_argv_token \
             orchestration::cli_test::scoped_cli_pipe_status_question_and_revocation \
+            orchestration::git_branch_read::tests::git_branch_real_linked_worktree \
             orchestration::p0a_tests::task05_08_09a_supervisor_lead_delegation_worktree_approval_and_settlement; do
             logfile="../evidence/${scenario##*::}.log"
             cargo test --locked --lib "$scenario" -- --exact --ignored --test-threads=1 --show-output \

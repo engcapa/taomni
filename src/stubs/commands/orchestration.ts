@@ -763,7 +763,7 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
     }
 
     if (command === "race.create" || command === "handover.decide" || command === "trigger.register" ||
-      (command === "domain.execute" && ["session.grant.status", "session.grant.revoke", "redis.info_readonly"].includes(String(params.action)))) {
+      (command === "domain.execute" && ["session.grant.status", "session.grant.revoke", "redis.info_readonly", "git.branch"].includes(String(params.action)))) {
       return { ok: false, requestId, error: { code: "TOOL_UNAVAILABLE", retryable: false,
         messageKey: "orch.error.previewOnly" } } as T;
     }

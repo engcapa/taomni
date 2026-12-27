@@ -16056,6 +16056,7 @@ files:
 - src-tauri/src/orchestration/dispatch_ext.rs
 - src-tauri/src/orchestration/dispatch_cmd.rs
 - src-tauri/src/orchestration/domain_dispatch.rs
+- src-tauri/src/orchestration/git_branch_read.rs
 - src-tauri/src/orchestration/sqlite_readonly.rs
 - src-tauri/src/orchestration/db_qualification_probes.rs
 - src-tauri/src/orchestration/domain_dispatch_p2.rs
@@ -16140,6 +16141,9 @@ controls:
   kind: interactive
 - id: fleet-run-tools
   selector: '[data-testid="fleet-run-tools"]'
+  kind: interactive
+- id: fleet-branch-read
+  selector: '[data-testid="fleet-branch-read"]'
   kind: interactive
 - id: fleet-tools-modal
   selector: '[data-testid="fleet-tools-modal"]'

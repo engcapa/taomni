@@ -3893,6 +3893,7 @@
 - `[data-testid="fleet-approve-redis-version"]` — interactive — F-WS-6.fleet-approve-redis-version
 - `[data-testid="fleet-plan-grant"]` — interactive — F-WS-6.fleet-plan-grant
 - `[data-testid="fleet-run-tools"]` — interactive — F-WS-6.fleet-run-tools
+- `[data-testid="fleet-branch-read"]` — interactive — F-WS-6.fleet-branch-read
 - `[data-testid="fleet-tools-modal"]` — display — F-WS-6.fleet-tools-modal
 - `[data-testid="fleet-transfer"]` — display — F-WS-6.fleet-transfer
 - `[data-testid="fleet-transfer-accept"]` — interactive — F-WS-6.fleet-transfer-accept

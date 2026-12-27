@@ -104,6 +104,14 @@ pub(super) fn execute_domain_command(
     let cursors = CaptureCursorRegistry::default();
 
     match action.as_str() {
+        "git.branch" => super::git_branch_read::read_branch(
+            store,
+            principal,
+            &req.params,
+            &grant,
+            host.vault_epoch,
+            now,
+        ),
         "workspace.read" | "git.status" | "git.log" | "lsp.symbols" | "lsp.diagnostics" => {
             authorize_domain_action(
                 store,

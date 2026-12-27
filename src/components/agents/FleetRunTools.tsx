@@ -11,6 +11,7 @@ type Delivery = { id: string; preview: { title: string; step: string; head: stri
 type Budget = { blockReason?: string; resetAtMs?: number | null; limitNano: string; settledNano: string; reservedNano: string; unknownNano: string };
 type Preview = { headOid: string; branch: string; changedFiles: string[]; steps: { step: string }[] };
 type Checkpoint = { treeOid: string; skippedFiles: string[] };
+type BranchRef = { runId: string; taskId: string; dispatchId: string; branch: string; headOid: string; baseCommit: string };
 type GrantStatus = { key: string; state: "checking" | "pending" | "empty" | "unknown" };
 
 export function nanoUsd(input: string) {
@@ -50,6 +51,7 @@ export function FleetRunTools({ run, task, onClose }: Props) {
   const [number, setNumber] = useState("");
   const [schedule, setSchedule] = useState("");
   const [message, setMessage] = useState("");
+  const [messageScope, setMessageScope] = useState<string>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const pending = useRef(false);
@@ -68,6 +70,7 @@ export function FleetRunTools({ run, task, onClose }: Props) {
   const grantTarget = { targetSessionId: session.trim(), grantDispatchId: task.activeDispatchId,
     grantRunId: runId, humanConfirmed: true };
   const grantKey = JSON.stringify([generation, runId, task.activeDispatchId, session.trim()]);
+  const branchKey = JSON.stringify([generation, runId, run.state, task.id, task.activeDispatchId, task.dispatchState]);
   const canGrant = task.requestedScope?.includes("redis.info_readonly");
   useEffect(() => {
     let active = true;
@@ -112,6 +115,7 @@ export function FleetRunTools({ run, task, onClose }: Props) {
     pending.current = true;
     setBusy(true);
     setMessage("");
+    setMessageScope(undefined);
     setError("");
     try {
       const response = await orchestrationRequest<T>(command, params);
@@ -121,6 +125,9 @@ export function FleetRunTools({ run, task, onClose }: Props) {
         setError(key === "orch.error.deliveryChanged" ? t("orchestration.deliveryChanged")
           : key === "orch.error.deliveryUnconfirmed" ? t("orchestration.deliveryUnknown")
           : key === "orch.error.deliveryUnavailable" ? t("orchestration.deliveryUnavailable")
+          : params.action === "git.branch" && (key === "orch.error.branchIdentityChanged" || key === "orch.error.worktreeNotBound")
+            ? t("orchestration.branchReadChanged")
+          : params.action === "git.branch" && key === "orch.error.branchReadUnsupported" ? t("orchestration.branchReadUnsupported")
           : key ?? t("orchestration.readFailure"));
         return;
       }
@@ -181,6 +188,19 @@ export function FleetRunTools({ run, task, onClose }: Props) {
               + (r.blockReason ? " · " + t(r.blockReason === "orch.error.strictBudgetUnbounded" ? "orchestration.unbounded"
                 : r.blockReason === "orch.error.budgetResetRequired" ? "orchestration.budgetResetRequired" : "orchestration.overLimit") : ""))}>{t("orchestration.checkLimit")}</Button>
         </div>
+        {windowLabel === "main" && run.state === "active" && task.dispatchState === "active" && task.activeDispatchId && (
+          <Button data-testid="fleet-branch-read"
+            onClick={() => void submit<BranchRef>("domain.execute", {
+              action: "git.branch", runId, taskId: task.id, dispatchId: task.activeDispatchId,
+            }, (r) => {
+              if (r.runId !== runId || r.taskId !== task.id || r.dispatchId !== task.activeDispatchId ||
+                  !r.branch || !/^[0-9a-f]{40}$/.test(r.headOid) || !/^[0-9a-f]{40}$/.test(r.baseCommit)) {
+                throw new Error("Invalid branch receipt");
+              }
+              setMessageScope(branchKey);
+              return t("orchestration.branchRefState", { branch: r.branch, head: r.headOid, base: r.baseCommit });
+            })}>{t("orchestration.inspectBranch")}</Button>
+        )}
         {windowLabel === "main" && task.activeDispatchId && task.dispatchState === "active" && <div>
           <label>{t("orchestration.sessionId")}
             <input className={field} data-testid="fleet-grant-session" value={session} onChange={(e) => setSession(e.target.value)} />
@@ -307,7 +327,7 @@ export function FleetRunTools({ run, task, onClose }: Props) {
             (r) => receipt(r.triggerId))}>{t("orchestration.cronPause")}</Button>
         </div>}
       </fieldset>
-      {message && <p role="status" data-testid="fleet-tools-result">{message}</p>}
+      {message && (!messageScope || messageScope === branchKey) && <p role="status" data-testid="fleet-tools-result">{message}</p>}
       {error && <p role="alert">{error}</p>}
     </div>
   </Modal>;
