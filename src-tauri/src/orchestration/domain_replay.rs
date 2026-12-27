@@ -141,13 +141,16 @@ pub(super) fn verify_live_release(
         return Ok(());
     }
     let docx = req.params["action"] == super::docx_read::ACTION;
-    if !docx && principal.dispatch_id.is_none() {
+    let file_stat = req.params["action"] == super::file_stat::ACTION;
+    if !docx && !file_stat && principal.dispatch_id.is_none() {
         return Ok(());
     }
     let store = service.store_guard()?;
     let now = super::store::now_ms();
     if docx {
         super::docx_read::verify_release(&store, principal, &req.params, result, vault_epoch, now)?;
+    } else if file_stat {
+        super::file_stat::verify_release(&store, principal, &req.params, result, vault_epoch, now)?;
     } else if let (Some(run), Some(dispatch)) = (&principal.run_id, &principal.dispatch_id) {
         super::grant_lineage::dispatch_binding(&store, run, dispatch, now)?;
     }

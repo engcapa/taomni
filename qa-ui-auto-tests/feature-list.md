@@ -16061,6 +16061,10 @@ files:
 - src-tauri/src/orchestration/dispatch_cmd.rs
 - src-tauri/src/orchestration/domain_dispatch.rs
 - src-tauri/src/orchestration/git_branch_read.rs
+- src-tauri/src/orchestration/file_stat.rs
+- src-tauri/src/orchestration/file_stat_tests.rs
+- src/components/agents/FleetFileStat.tsx
+- src/components/agents/__tests__/FleetFileStat.test.tsx
 - src-tauri/src/orchestration/sqlite_readonly.rs
 - src-tauri/src/orchestration/sqlite_object_projection.rs
 - src-tauri/src/orchestration/sqlite_object_service.rs
@@ -16180,6 +16184,24 @@ controls:
   kind: display
 - id: fleet-docx-result
   selector: '[data-testid="fleet-docx-result"]'
+  kind: display
+- id: fleet-request-file-stat
+  selector: '[data-testid="fleet-request-file-stat"]'
+  kind: interactive
+- id: fleet-approve-file-stat
+  selector: '[data-testid="fleet-approve-file-stat"]'
+  kind: interactive
+- id: fleet-file-stat-path
+  selector: '[data-testid="fleet-file-stat-path"]'
+  kind: interactive
+- id: fleet-file-stat-read
+  selector: '[data-testid="fleet-file-stat-read"]'
+  kind: interactive
+- id: fleet-file-stat-error
+  selector: '[data-testid="fleet-file-stat-error"]'
+  kind: display
+- id: fleet-file-stat-result
+  selector: '[data-testid="fleet-file-stat-result"]'
   kind: display
 - id: fleet-tools-modal
   selector: '[data-testid="fleet-tools-modal"]'

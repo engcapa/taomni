@@ -168,6 +168,11 @@ jobs:
           grep -F 'domain_receipt_replay_rechecks_live_authority_and_never_persists_read_body ... ok' ../evidence/unit-regressions.log
           grep -F 'git_branch_reads_actual_owned_ref_and_denies_wrong_target_revocation_and_replay ... ok' ../evidence/unit-regressions.log
           grep -F 'git_branch_denies_foreign_head_linked_metadata_and_quarantine ... ok' ../evidence/unit-regressions.log
+          grep -F 'file_stat_returns_live_metadata_not_contents_and_requires_current_exact_scope ... ok' ../evidence/unit-regressions.log
+          grep -F 'file_stat_rejects_escape_hidden_linked_and_nonregular_leaf_and_root_replacement ... ok' ../evidence/unit-regressions.log
+          grep -F 'file_stat_named_source_recheck_rejects_replaced_leaf_or_parent ... ok' ../evidence/unit-regressions.log
+          grep -F 'file_stat_plan_scope_requires_explicit_main_request_and_approval ... ok' ../evidence/unit-regressions.log
+          grep -F 'file_stat_release_rechecks_selected_authority_after_result_generation ... ok' ../evidence/unit-regressions.log
           grep -F 'docx_projection_decodes_actual_text_and_rejects_untrusted_package_envelopes ... ok' ../evidence/unit-regressions.log
           grep -F 'docx_wire_requires_current_explicit_scope_owned_root_and_fresh_read ... ok' ../evidence/unit-regressions.log
           grep -F 'docx_release_rechecks_human_selected_attempt_after_result_was_generated ... ok' ../evidence/unit-regressions.log

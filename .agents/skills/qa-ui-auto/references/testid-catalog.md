@@ -3902,6 +3902,12 @@
 - `[data-testid="fleet-docx-read"]` — interactive — F-WS-6.fleet-docx-read
 - `[data-testid="fleet-docx-error"]` — display — F-WS-6.fleet-docx-error
 - `[data-testid="fleet-docx-result"]` — display — F-WS-6.fleet-docx-result
+- `[data-testid="fleet-request-file-stat"]` — interactive — F-WS-6.fleet-request-file-stat
+- `[data-testid="fleet-approve-file-stat"]` — interactive — F-WS-6.fleet-approve-file-stat
+- `[data-testid="fleet-file-stat-path"]` — interactive — F-WS-6.fleet-file-stat-path
+- `[data-testid="fleet-file-stat-read"]` — interactive — F-WS-6.fleet-file-stat-read
+- `[data-testid="fleet-file-stat-error"]` — display — F-WS-6.fleet-file-stat-error
+- `[data-testid="fleet-file-stat-result"]` — display — F-WS-6.fleet-file-stat-result
 - `[data-testid="fleet-tools-modal"]` — display — F-WS-6.fleet-tools-modal
 - `[data-testid="fleet-transfer"]` — display — F-WS-6.fleet-transfer
 - `[data-testid="fleet-transfer-accept"]` — interactive — F-WS-6.fleet-transfer-accept

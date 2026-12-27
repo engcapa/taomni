@@ -5,6 +5,7 @@ import { useOrchestrationStore } from "../../stores/orchestrationStore";
 import { Button } from "../ui/Button";
 import { Modal } from "../ui/Modal";
 import { FleetDocxRead } from "./FleetDocxRead";
+import { FleetFileStat } from "./FleetFileStat";
 
 type Props = { run: OrchestrationRun; task: OrchestrationTask; onClose: () => void };
 type Delivery = { id: string; preview: { title: string; step: string; head: string; tree: string;
@@ -204,6 +205,9 @@ export function FleetRunTools({ run, task, onClose }: Props) {
         )}
         {windowLabel === "main" && run.state === "active" && task.dispatchState === "active" && task.activeDispatchId && task.requestedScope?.includes("viewer.read_docx") &&
           <FleetDocxRead key={branchKey} run={run} task={task} />}
+        {windowLabel === "main" && run.state === "active" && task.dispatchState === "active" && task.activeDispatchId &&
+          task.requestedScope?.includes("fs.stat") && task.requestedScope?.includes("worktree:read") &&
+          <FleetFileStat key={"file-stat:" + branchKey} run={run} task={task} />}
         {windowLabel === "main" && task.activeDispatchId && task.dispatchState === "active" && <div>
           <label>{t("orchestration.sessionId")}
             <input className={field} data-testid="fleet-grant-session" value={session} onChange={(e) => setSession(e.target.value)} />

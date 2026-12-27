@@ -132,12 +132,7 @@ pub(super) fn dispatch_command(
             let optional_scope: Vec<String> = ceiling
                 .iter()
                 .flatten()
-                .filter(|s| {
-                    matches!(
-                        s.as_str(),
-                        "redis.info_readonly" | "db.describe_table" | "viewer.read_docx"
-                    )
-                })
+                .filter(|s| super::plans::is_optional_plan_scope(s))
                 .cloned()
                 .collect();
             if !optional_scope.is_empty()
@@ -191,12 +186,9 @@ pub(super) fn dispatch_command(
                 .map(parse_params::<Vec<String>>)
                 .transpose()?;
             if approved_scope.as_ref().is_some_and(|scope| {
-                scope.iter().any(|s| {
-                    matches!(
-                        s.as_str(),
-                        "redis.info_readonly" | "db.describe_table" | "viewer.read_docx"
-                    )
-                })
+                scope
+                    .iter()
+                    .any(|s| super::plans::is_optional_plan_scope(s))
             }) && (!super::domain_auth::is_desktop_human(principal)
                 || principal.channel != "desktop:main")
             {

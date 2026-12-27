@@ -451,6 +451,26 @@ describe("Fleet v1.2 decision and review contracts", () => {
     }]);
   });
 
+  it.each([false, true])("requests file metadata explicitly and narrows approval (%s)", async (allow) => {
+    invoke.mockResolvedValueOnce({ ...await snapshot(), windowLabel: "main", capabilities: ["run.plan", "run.tools"] });
+    await mount();
+    click("agents-dispatch-open");
+    edit("fleet-new-run-objective", "Inspect file metadata");
+    edit("fleet-new-run-project", "app");
+    expect(byId("fleet-request-file-stat")).not.toBeChecked();
+    click("fleet-request-file-stat");
+    expect(byId("fleet-plan-scope")).toHaveTextContent("fs.stat");
+    await act(async () => { click("fleet-new-run-submit"); });
+    expect(requests("run.plan")).toMatchObject([{ requestedScope: ["worktree:read", "fs.stat"] }]);
+    const grant = await screen.findByTestId("fleet-approve-file-stat");
+    expect(grant).not.toBeChecked();
+    if (allow) fireEvent.click(grant);
+    await act(async () => { click("fleet-plan-approve"); });
+    expect(requests("run.approve")).toMatchObject([{
+      approvedScope: allow ? ["worktree:read", "fs.stat"] : ["worktree:read"],
+    }]);
+  });
+
   it("does not silently truncate fractional or out-of-range slot counts", async () => {
     await mount();
     click("fleet-settings-btn");

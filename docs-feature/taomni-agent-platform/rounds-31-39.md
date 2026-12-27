@@ -37,7 +37,7 @@
 |---|---|---|
 | R32 | 三端隔离、可信 Provider 网络、身份租约与真实协议 | 部分实现：Windows Named Pipe 双向 SID / logon LUID / session、精确受保护 DACL 及单实例检查；已有受管驻留 Provider 续轮前重验绑定；实际 discovery 文件/受信父目录 ACL 与句柄操作新增；跨账户、完整 profile ACL、AppContainer、macOS/Linux 隔离和真实 Provider 仍开放 |
 | R33 | 独立 Worker session、逐对象 DB/Redis/HBase、固定 SSH/terminal | 部分实现：Unix Core 工作树中的静态 SQLite 普通表结构独立读取，一次精确桌面本人审批、实时撤权、CLI；远程 11 引擎、独立身份与固定会话未完成 |
-| R34 | 受控工作区执行、文件传输、LSP/Git、多源搜索及跨域交接 | 部分实现：Unix 受管链接工作树当前分支/HEAD 引用精确读取，Core/CLI/UI 接入；通用 build/test、其他 Git 动作、Windows、LSP/文件/移交仍待开发 |
+| R34 | 受控工作区执行、文件传输、LSP/Git、多源搜索及跨域交接 | 部分实现：Unix 受管链接工作树当前分支/HEAD 引用精确读取，Core/CLI/UI 接入；Unix 工作树内单普通文件 `fs.stat` 真实元数据投影；通用 build/test、其他 Git 动作、Windows、LSP/文件/移交仍待开发 |
 | R35 | 移动监督与接续、真实 Agent/PTY、子任务、竞速/checkpoint/PR | 部分实现：手机冷离线恢复加密的配对草稿、仅本机编辑，重连按目标/version 核对及明确手动发送、已确认权限撤销清草稿、配对撤销持久围栏、设备级 capability 主动通知与回复授权 epoch 围栏；其余原生适配和完整真机接续未完 |
 | R36 | 真实账户预算、价格/账单、Cron/Webhook/PR 与委派闭环 | 部分实现：跨 Run review revision 继承实际来源预算并在派发/恢复时检查所有来源 Run、组合/触发器预算；真多账户、价格账单、硬 cap、完整自动化仍待开发 |
 | R37 | 对象存储/文档/Viewer/DAP/隧道/本地模型与 scoped plugin RPC | 部分实现：权限明确收窄的 Unix DOCX 直接正文段落文本读取、Core/CLI/UI 和真实 ZIP/XML 解析；完整 Word Viewer、文档撤销和其他业务域未完成 |
@@ -130,3 +130,13 @@ R37 同路径真实 undo 的生产链复核：既有 `local_document::edit` 仅�
 ### R35 追加独立回归 · 跨标签页旧草稿/权限持久化
 
 `orchDrafts.ts` / `OrchestrationPanel.tsx` 将显示中的 draft callbacks 与读取时代次绑定，拒绝过期 HTTP 即使旧 response 声称 reply=true；独立存储每 epoch/decision 的不可覆盖标记，扫描当前最大代次、同代拒绝优先，成功持久化后清除严格较旧标记。配额失败仅尝试清理自身已失效密文，后续仍失败则当前实例禁止旧草稿和未确认的权限；不会清除其他配对。存储完全拒绝持久化和删除时，冷离线新进程仍不能保证得知先前服务器撤权，必须重新联网核实。多进程浏览器真实执行待托管。补充旧回调、旧 HTTP、近同时跨标签、存储 marker 冲突、冷重启和 quota 失败测试；隔离源文件实际 Vitest 4 文件 39/39 与移动 TS 类型检查通过。
+
+## 12. R34 · 单文件真实元数据
+
+Core `file_stat.rs` / `viewer/paths.rs` 使用持有真实 Core 登记 worktree 的根与父目录句柄执行 Unix `fstatat` nofollow，精确相对普通文件，拒绝隐藏元目录、符号链接、硬链接、特殊文件/设备、路径跨树；不打开内容、不枚举、不返回绝对路径、inode/owner。限定 active/真实 lineage、`fs.stat` 和 worktree:read 双授权，实际选择的 attempt 与 Vault epoch 发布前再核验，不持久化结果回执正文。只返回 sizeBytes/mtime 的精确十进制字符串。
+
+CLI `file-stat`、计划 request/approve 独立默认未选、`FleetFileStat` 真实 IPC/预览拒绝；UI-INP-08 例外为不枚举外部目录，提供明确 relative path 输入及 Enter/IME 守卫。TC-AGENT-035 增加 R7/R8 保留既有断言，五个 Core regression + 一项 CLI parser 测试进入 hosted workflow。独立源代码 UI 45/45，实际 Rust ScopedRoot 文件系统 fixture 1/1，独立 TS 类型检查通过；新增 Vault 锁定后旧元数据/迟到回执不显示之定向红测 1 failed / 1 passed 后调整 UI，实际工作树两文件 45/45 通过（包含 Vault 复测）。不能替代真实 Core/CLI/原生 QA。Windows 仍 fail-closed，不扩展读内容、写/移动/删除、目录列举、SFTP/FTP、build/test；TASK-17a/b 和 AC-09 未签收。
+
+### 先前 R33/R35/R37 真实 Core 编译回执
+
+磁盘恢复后无原 target cache，使用 `CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0 CARGO_BUILD_JOBS=3 cargo check --offline --locked --tests` 完整重新编译：exit 0，12m51s，含 lib tests 与 integration（只编译）。没有替代先前失败的实际单元链接，也没有原生/真实跨进程执行。

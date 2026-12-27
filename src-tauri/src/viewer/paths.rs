@@ -64,6 +64,31 @@ pub(crate) struct ScopedRoot {
     directory: File,
 }
 
+/// Metadata snapshot for a single named regular file. Identity fields are
+/// internal-only, used to reject replacement/changes before disclosure.
+#[cfg(unix)]
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct ScopedRegularFileStat {
+    device: u64,
+    inode: u64,
+    mode: u32,
+    size: u64,
+    modified_seconds: i64,
+    modified_nanos: i64,
+    changed_seconds: i64,
+    changed_nanos: i64,
+}
+
+#[cfg(unix)]
+impl ScopedRegularFileStat {
+    pub(crate) fn size_bytes(&self) -> u64 {
+        self.size
+    }
+    pub(crate) fn modified_at_unix_ms(&self) -> i128 {
+        i128::from(self.modified_seconds) * 1000 + i128::from(self.modified_nanos) / 1_000_000
+    }
+}
+
 impl ScopedRoot {
     /// Pin an already-authorized absolute Unix root without canonicalizing
     /// through a replacement symlink. Every component must be a directory.
@@ -120,6 +145,68 @@ impl ScopedRoot {
             .into_string()
             .map_err(|_| "permission: invalid resource name")?;
         Ok((Self { path, directory }, leaf))
+    }
+
+    /// Inspect an exact leaf relative to the pinned parent without opening it;
+    /// e.g. a FIFO, device, or symlink has no opportunity to run/open.
+    #[cfg(unix)]
+    pub(crate) fn stat_regular_leaf_exact_unix(
+        &self,
+        leaf: &str,
+    ) -> Result<ScopedRegularFileStat, String> {
+        use std::os::{fd::AsRawFd, unix::fs::MetadataExt};
+        let name = std::ffi::CString::new(file_name(leaf)?)
+            .map_err(|_| "permission: Invalid resource name")?;
+        let mut stat = std::mem::MaybeUninit::<libc::stat>::uninit();
+        // SAFETY: the held directory fd and C string stay live during fstatat;
+        // a zero return initializes stat. The leaf itself is never followed.
+        let result = unsafe {
+            libc::fstatat(
+                self.directory.as_raw_fd(),
+                name.as_ptr(),
+                stat.as_mut_ptr(),
+                libc::AT_SYMLINK_NOFOLLOW,
+            )
+        };
+        if result != 0 {
+            return Err(io_error("stat scoped leaf", io::Error::last_os_error()));
+        }
+        let stat = unsafe { stat.assume_init() };
+        let parent = self
+            .directory
+            .metadata()
+            .map_err(|e| io_error("stat scoped parent", e))?;
+        if stat.st_mode & libc::S_IFMT != libc::S_IFREG
+            || stat.st_nlink != 1
+            || stat.st_size < 0
+            || stat.st_dev as u64 != parent.dev()
+        {
+            return Err("permission: Scoped leaf must be a single-link regular file on the parent filesystem".into());
+        }
+        Ok(ScopedRegularFileStat {
+            device: stat.st_dev as u64,
+            inode: stat.st_ino as u64,
+            mode: stat.st_mode as u32,
+            size: stat.st_size as u64,
+            modified_seconds: stat.st_mtime as i64,
+            modified_nanos: stat.st_mtime_nsec as i64,
+            changed_seconds: stat.st_ctime as i64,
+            changed_nanos: stat.st_ctime_nsec as i64,
+        })
+    }
+
+    #[cfg(unix)]
+    pub(crate) fn stat_contains_device_exact_unix(
+        &self,
+        stat: &ScopedRegularFileStat,
+    ) -> Result<bool, String> {
+        use std::os::unix::fs::MetadataExt;
+        Ok(self
+            .directory
+            .metadata()
+            .map_err(|e| io_error("stat scoped root", e))?
+            .dev()
+            == stat.device)
     }
 
     /// Check absence relative to the held parent, without following symlinks.

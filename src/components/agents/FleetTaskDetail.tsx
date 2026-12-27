@@ -66,6 +66,7 @@ export function FleetTaskDetail({
   const [redisTarget, setRedisTarget] = useState<string | null>(null);
   const [sqliteTarget, setSqliteTarget] = useState<string | null>(null);
   const [docxTarget, setDocxTarget] = useState<string | null>(null);
+  const [fileStatTarget, setFileStatTarget] = useState<string | null>(null);
   const [editTask, setEditTask] = useState<string | null>(null);
   const [changesOnly, setChangesOnly] = useState(false);
   const [busyAction, setBusyAction] = useState<string | null>(null);
@@ -95,6 +96,8 @@ export function FleetTaskDetail({
   const sqlitePlan = label === "main" && task?.requestedScope?.includes("db.describe_table")
     ? JSON.stringify([generation, task.runId, task.id, task.revision]) : null;
   const docxPlan = label === "main" && task?.requestedScope?.includes("viewer.read_docx")
+    ? JSON.stringify([generation, task.runId, task.id, task.revision]) : null;
+  const fileStatPlan = label === "main" && task?.requestedScope?.includes("fs.stat")
     ? JSON.stringify([generation, task.runId, task.id, task.revision]) : null;
   const draftKey = JSON.stringify([task?.id, task?.activeDispatchId, task?.review?.id]);
   const answerKey = JSON.stringify([task?.id, question?.dispatchId, question?.id, question?.revision]);
@@ -294,6 +297,12 @@ export function FleetTaskDetail({
               onChange={(event) => setDocxTarget(event.target.checked ? docxPlan : null)} />
             {t("orchestration.approveDocxRead")}
           </label>}
+          {fileStatPlan && <label className="flex min-h-6 items-center gap-2">
+            <input className="taomni-checkbox" type="checkbox" data-testid="fleet-approve-file-stat"
+              checked={fileStatTarget === fileStatPlan} disabled={Boolean(busyAction)}
+              onChange={(event) => setFileStatTarget(event.target.checked ? fileStatPlan : null)} />
+            {t("orchestration.approveFileStat")}
+          </label>}
           <div className="flex items-center gap-2">
             {run.leadAgent !== "Taomni Built-in" && (
               <Button
@@ -309,6 +318,7 @@ export function FleetTaskDetail({
                   if (redisPlan && redisTarget === redisPlan) scope.push("redis.info_readonly");
                   if (sqlitePlan && sqliteTarget === sqlitePlan) scope.push("db.describe_table");
                   if (docxPlan && docxTarget === docxPlan) scope.push("viewer.read_docx");
+                  if (fileStatPlan && fileStatTarget === fileStatPlan) scope.push("fs.stat");
                   void approvePlan(run.id, "approve", run.projectId, run.baseRef, scope).finally(() => setBusyAction(null));
                 }}
               >

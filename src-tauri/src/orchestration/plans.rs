@@ -12,6 +12,13 @@ use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 use uuid::Uuid;
 
+pub(super) fn is_optional_plan_scope(scope: &str) -> bool {
+    matches!(
+        scope,
+        "redis.info_readonly" | "db.describe_table" | "viewer.read_docx" | "fs.stat"
+    )
+}
+
 fn looks_like_filesystem_path(raw: &str) -> bool {
     let t = raw.trim();
     t.starts_with('/')
@@ -153,12 +160,7 @@ impl OrchestrationStore {
             base_scope.extend(
                 optional_scope
                     .iter()
-                    .filter(|scope| {
-                        matches!(
-                            scope.as_str(),
-                            "redis.info_readonly" | "db.describe_table" | "viewer.read_docx"
-                        )
-                    })
+                    .filter(|scope| is_optional_plan_scope(scope))
                     .cloned(),
             );
         }
@@ -200,18 +202,12 @@ impl OrchestrationStore {
                 "orch.error.invalidApprovedScope",
             )
         };
-        if scope.len() > 5
+        if scope.len() > 6
             || scope.iter().collect::<std::collections::HashSet<_>>().len() != scope.len()
             || !scope.iter().any(|s| s == "worktree:read")
             || scope.iter().any(|s| {
-                !matches!(
-                    s.as_str(),
-                    "worktree:read"
-                        | "worktree:write"
-                        | "redis.info_readonly"
-                        | "db.describe_table"
-                        | "viewer.read_docx"
-                )
+                !matches!(s.as_str(), "worktree:read" | "worktree:write")
+                    && !is_optional_plan_scope(s)
             })
         {
             return Err(invalid());
@@ -396,7 +392,7 @@ impl OrchestrationStore {
                     self.narrow_plan_scope(run_id, scope)?;
                 } else if self.conn.query_row(
                     "SELECT EXISTS(SELECT 1 FROM tasks t, json_each(t.requested_scope_json) a
-                     WHERE t.run_id=?1 AND json_extract(t.spec_json,'$.planOnly')=1 AND a.value IN ('redis.info_readonly','db.describe_table','viewer.read_docx'))",
+                     WHERE t.run_id=?1 AND json_extract(t.spec_json,'$.planOnly')=1 AND a.value IN ('redis.info_readonly','db.describe_table','viewer.read_docx','fs.stat'))",
                     [run_id],|r|r.get::<_,bool>(0)
                 ).map_err(|e|store_err("check explicit domain approval",e))? {
                     return Err(OrchestrationError::new(ErrorCode::ScopeDenied,false,"orch.error.invalidApprovedScope"));

@@ -35,7 +35,7 @@
 | 14b · 用量 UI | 双 provider 投影、九位精度、取消、未知与周期结束清晰 | 真实发票/账户/fork/轮转对照，不以模拟费用签收 |
 | 15 · CLI 随包 | 既有 CLI 打包及契约、R23 跨主体发现约束 | 安装/同版本配对/升级/回滚/卸载保护 PATH、三端签名包实际验证 |
 | 16 · DB | R25 SQLite 独立只读连接/身份/authorizer/时限/限制；八种 SQL 桌面已连目录、Redis 版本；R33 Unix 当前工作树静态 SQLite 普通表的独立有界 schema 投影，精确本人一次审批/撤权与 CLI | 11 类逐实例/版本/只读身份与取消重连；远程独立 Worker session、完整对象级权限、DDL/stats/分页导出缺失；未获资格禁自由 SQL |
-| 17a · session/terminal/SSH/SFTP | 工作树受控执行器、主窗口固定会话读、SFTP 限读；P3 远端原路径不扩展 | P1 独立固定会话 SSH exec/PTY/cancel、SFTP/FTP 写入、传输/审批/逐目标撤权实际入口未完 |
+| 17a · session/terminal/SSH/SFTP | 工作树受控执行器、主窗口固定会话读、SFTP 限读；R34 Unix 明确相对普通文件的 `fs.stat` 真实有界元数据；P3 远端原路径不扩展 | P1 独立固定会话 SSH exec/PTY/cancel、SFTP/FTP 写入、传输/审批/逐目标撤权实际入口未完 |
 | 17b · workspace/Git/LSP | workspace.read/write、Git status/log/checkpoint/Diff、固定 LSP symbols/diagnostics 与有限数据库读 | 构建/测试/SDK、LSP definition/ref/rename/refactor、Git 其他操作以及可取消 bounded executor 统一接线未完 |
 | 17c · 搜索/通知/剪贴板 | 授权树 `search.local`、R30 `search.history` 授权 Run 的真实 transient FTS5 多元数据源、真实通知、本人确认 clipboard 写 | 持久 FTS5 多源（工作树/跨会话历史等）、完整隐私投影与取消/恢复；剪贴板读取永久禁止 |
 | 18 · 移交 | 既有脱敏 handoff.prepare/confirm/ack、收件人/代次、一次 Redis 版本票据 | 完整真实生产诊断 → 本人批准 → 独立代码任务 → 实际构建测试 → 远端交付；源正文不允许跨上下文 |
@@ -68,7 +68,7 @@
 | 06 | grant/Vault/SQLite/目标绑定、严格不可用；全祖先链及当前授权回执重放检查、读取不存正文；MFA 无模拟成功 | AppContainer/macOS/Linux 网络隔离、逐域越权/出口/原生目标、副作用与缓存泄漏检查 |
 | 07 | 预览/owner/版本、手机精确目标/代次/单次证明、私有主动权限通知与旧回复 epoch 围栏 | 双窗口竞争/关闭并回、真机、IME、本人认证、超时无写 |
 | 08 | 五入口与 Run Tools、扫描取消、catalog 准入声明及旧代次清理 | 三端两语言/主题/字号/尺寸、快捷键/IME/分离窗口、真实断线 |
-| 09 | Diff 锚/工作树保全、ZIP/文档 no-overwrite 额外保护；R34 Unix 受管工作树精确分支/HEAD ref 与 base 比较 | 两仓并发、setup、锚点重命名与真实修订、原 index/未选树保全；完整 Git 真机及 Windows |
+| 09 | Diff 锚/工作树保全、ZIP/文档 no-overwrite 额外保护；R34 Unix 受管工作树精确分支/HEAD ref 与 base 比较、单普通文件元数据 | 两仓并发、setup、锚点重命名与真实修订、原 index/未选树保全；完整 Git 真机及 Windows |
 | 10 | 有界双源 ledger、歧义拒绝、可取消扫描、未知 ≠ 0 | CC/Codex 实际日志/账单/真实账户/价格、轮转/fork、长扫描重启 |
 | 11 | SQLite 资格/只读身份和 8 SQL 固定目录，Redis 版号释放；R33 明确单表审批/独立静态 schema 投影 | 全 11 引擎实例只读资格、取消/重连/禁写、逐对象独立 Worker |
 | 12 | handoff 预览/脱敏/收件人、代码/个人域互斥 | 实际生产诊断→独立代码任务→测试/交付，收件人变更/撤销拒绝及出站清单 |
@@ -85,7 +85,7 @@
 |---|---|---|
 | 1 会话管理 | **受限** `live_reads` 主窗口已连对象；Redis 版本一次票据和目标级 revoke/status | 通用 session.list/get/create/duplicate/quick_connect 及独立 worker session；production 修改/删除禁止，秘密永不返回 |
 | 2 终端/SSH | **底层** `run_controlled_command` Linux 隔离执行器且断网；P3 远端保留但不属于本次 | P1 固定 SSH exec/PTY/尾部/capture/端口转发独立身份未接通；工作区命令入口缺失；无可靠隔离不启动 |
-| 3 文件/SFTP/FTP | **接入** 工作树限制读/原子写；**受限** 已连接主窗口 SFTP 顶层/小 UTF-8 read | 根句柄逐组件与同 UID 恶意竞争残余；通用 fs stat/移动/删除、SFTP 上传/下载/写、FTP scope/取消未全接入 |
+| 3 文件/SFTP/FTP | **接入** 工作树限制读/原子写、R34 Unix 当前 worktree 明确授权 `fs.stat` 非枚举无内容元数据；**受限** 已连接主窗口 SFTP 顶层/小 UTF-8 read | 根句柄逐组件与同 UID 恶意竞争残余；通用目录/跨平台 stat、移动/删除、SFTP 上传/下载/写、FTP scope/取消未全接入 |
 | 4 代码工作区 | **接入** workspace.read、worktree.write、授权树搜索、隔离 Git 工作树 | `workspace.build/test`/语言 SDK 与本地命令的统一授权入口、树和跨平台沙箱未完 |
 | 5 LSP/DAP | **受限** 主窗口 symbols/diagnostics、DAP 线程数量 | definition/references/refactor/rename dry-run、受控 DAP 启停/断点/step/variables/evaluate 未接通 |
 | 6 Git/PR/CI | **接入** status/log、Diff/Review、checkout/checkpoint/race、分步交付；R34 Unix 受管链接树精确当前分支/HEAD 引用读取，不启动 Git、不声称对象验证；PR watcher 三类评论 API 读取需可信连接 | blame/branch list/write/stash/rebase 等通用域、Windows 与其他 ref layout 未完整；实际 PR review/comment/checks/logs、push/create 及未知写核对待真实凭据和适配；禁止自主 `pr.merge` |

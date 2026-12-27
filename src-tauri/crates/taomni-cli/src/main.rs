@@ -23,6 +23,7 @@ Pass --lease-stdin and supply the scoped lease on an inherited private pipe. Nev
 Commands:
 - `taomni-cli orchestration status --lease-stdin --json`
 - `taomni-cli orchestration redis-version --session-id <id> --lease-stdin --json` consumes a single version snapshot released by the desktop for this worker.
+- `taomni-cli orchestration file-stat --path <worktree-relative-file> --lease-stdin --json` inspects one regular file without reading its contents (Unix; requires fs.stat and worktree:read).
 - `taomni-cli orchestration git-branch --lease-stdin --json` reads only the live worker's registered branch and current HEAD reference (supported Unix linked worktrees; requires git.branch scope).
 - `taomni-cli orchestration viewer-docx --path <worktree-relative-docx> --lease-stdin --json` reads bounded direct body paragraph text, not the whole rendered DOCX; requires viewer.read_docx and worktree:read (Unix).
 - `taomni-cli orchestration sqlite-describe --db-path <worktree-relative-path> --table <name> [--approval-id <id>] --lease-stdin --json` requests a one-time SQLite table-metadata approval without reading rows; after the desktop approves the exact projection, supply the returned approval ID.
@@ -232,6 +233,12 @@ fn parse_subcommand(
 ) -> Result<(&'static str, Value), (&'static str, String)> {
     match subcmd {
         "status" => Ok(("settings.get", json!({}))),
+        "file-stat" => {
+            let path = flag_value(args, "--path")
+                .filter(|path| !path.is_empty() && path.len() <= 1024)
+                .ok_or(("cli.missingPath", "missing or invalid --path".into()))?;
+            Ok(("domain.execute", json!({"action":"fs.stat","path":path})))
+        }
         "git-branch" => Ok(("domain.execute", json!({"action":"git.branch"}))),
         "viewer-docx" => {
             let path = flag_value(args, "--path")
@@ -682,4 +689,13 @@ fn viewer_docx_command_binds_only_relative_document_path() {
         p,
         json!({"action":"viewer.read_docx","path":"docs/report.docx"})
     );
+}
+
+#[test]
+fn file_stat_command_selects_only_relative_path() {
+    assert!(parse_subcommand("file-stat", &[]).is_err());
+    let (command, args) =
+        parse_subcommand("file-stat", &["--path".into(), "docs/report.md".into()]).unwrap();
+    assert_eq!(command, "domain.execute");
+    assert_eq!(args, json!({"action":"fs.stat","path":"docs/report.md"}));
 }

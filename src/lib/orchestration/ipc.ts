@@ -356,3 +356,14 @@ export function openFleetFeed(options?: OpenFleetFeedOptions): void {
     );
   }
 }
+
+/** Metadata-only projection for domain.execute/fs.stat. Decimal strings preserve exact integers. */
+export interface OrchestrationFileStatProjection {
+  action: "fs.stat";
+  runId: string;
+  taskId: string;
+  dispatchId: string;
+  kind: "regular-file";
+  sizeBytes: string;
+  modifiedAtUnixMs: string;
+}
