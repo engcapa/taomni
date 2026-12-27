@@ -9,7 +9,7 @@
 
 **R31–R39 接续（基线 `5a22afdd4`）**。本轮先处理 R31 的祖先授权、委派预算、写者时间、重试、自动化资金绑定、PR 计划、下载与手机 clone 评审问题。实际整改、测试与部分未完成项见 [R31 整改记录](../../docs-issue/taomni-agent-platform-code-review-20261227-r31.md) 及 [R31–R39 台账](rounds-31-39.md)。R31 的 Core 预算维度接线仍不具备 provider-attested 付费账户身份与真实发票归属；未接通的业务域、跨平台隔离及受控 Provider 不因风险修补而被签收。[逐项 TASK/AC、19 域、42 预设及 11 引擎审计](final-p0-p2-audit.md) 保持开放，按实际新增能力更新，不扩大 P3。
 
-R31 本地 checkpoint `7ae287b53`，后续测试编译修正仍须核验。R32 已补强真实 Windows 管道双向身份与权限检查（独立 Windows GNU CLI 交叉类型检查），不代表完整 OS 沙箱、discovery ACL 或 Provider 适配；R33–R39 尚未完成开发。所有 AC 仍开放。
+R31 本地 checkpoint `7ae287b53`，`753ce1e95` 测试编译修正、`0091d7a55` 三项回归整改后定向 Rust 23/23 通过，integration 编译通过，D5 原跨进程回归待托管复测。R32 `322856b18` 补强真实 Windows 管道双向身份与权限检查（独立 Windows GNU CLI 交叉类型检查），并有驻留 Provider 续轮的绑定复核增量；R34 接入 Unix 当前受管工作树 branch/HEAD 引用，R36 补强跨 Run revision 的预算绑定；它们仅是部分生产接入，其他 R33–R39 开发仍未完成。所有 AC 仍开放。
 
 **2026-12-27 · R17–R22 增量与复审**。请求基线 `a36cb3469`，实际开工
 `8e23f648c`（保留后续仓库配置提交），首批 R17 本地提交 `b79d97900`。

@@ -129,6 +129,7 @@ pub mod races;
 #[cfg(all(test, target_os = "linux"))]
 mod recovery_tests;
 pub mod reviews;
+mod revision_budget;
 mod run_budget;
 pub mod scheduler;
 pub mod schema_export;

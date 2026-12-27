@@ -17,14 +17,14 @@
 |---|---|---|
 | 01 · Spike | Run/Task、单写者、无窗口入口与 WAL；R23 锁身份/普通文件、排他 listener；R30 容量测试 | D2 无 WebView 真实启动、第二 writer、清理，三端匹配 SHA 托管证据 |
 | 02 · Provider Spike | 原 CC 双向协议、单槽、询问/审批 | D3/D4 指定真实版本、已登录隔离账号、允许/拒绝、A/B/A 两回合与驻留恢复证据；隔离网络中介未完成 |
-| 03 · 故障/通信 Spike | 代次/epoch、故障核对、R23 UID/session transport；R30 还原刷新 | D5 真进程异常、D6 跨 SID/UID、D7 独立 provider 协议实证；Windows 真实服务身份与完整隔离仍待开发 |
+| 03 · 故障/通信 Spike | 代次/epoch、故障核对、R23 UID/session transport；R30 还原刷新；R32 Windows 管道真实 SID/LUID/session 和实际 DACL 双向核验 | D5 真进程异常、D6 跨 SID/UID、D7 独立 provider 协议实证；完整隔离与 discovery/Profile ACL 仍待开发 |
 | 04 · 运行时/契约 | 单 writer、CLI/事件；69 条命令，v13 DB，R24 `usage.scan_cancel` 跨 writer 取消 | 三端运行时及 ABI 验收；旧 Core 遇新 schema 不写，仍需正式升级/降版验证 |
 | 05 · 编排 | DAG/邮箱/阻塞/公平性、预算 scope、内部委派、真实持久化槽位与停止后释放 | 真三 Task 询问/拒绝/允许/二次改码、真实进程停止和重启恢复；1/3/5 actual Worker 性能 |
-| 06 · 身份/CLI | UID/登录 session 约束、实例发现、私有 proof/租约，严格拒绝代次/epoch | Windows ACL 与服务签名身份、CLI 原请求跨终态完整证明、三端安装/权限负例 |
+| 06 · 身份/CLI | UID/登录 session 约束、实例发现、私有 proof/租约，严格拒绝代次/epoch；R32 Windows 管道身份与权限实查、驻留续轮前重新核验持久化绑定 | Windows discovery/profile ACL 与服务签名身份、CLI 原请求跨终态完整证明、三端安装/权限负例 |
 | 07a · 授权 | 已有 grant/人类/worker 交集、Vault epoch，R25/26/27 逐动作复核；R30 完整祖先链、撤销/收窄/换代重放 fence 与最小回执 | 每个真实业务域独立 session/object 授权、出口和注销；不能沿用主窗口身份 |
 | 07b · 审批 | owner/preview hash/dispatch/budget/device generation 检查，R30 恢复时冻结 | 多窗口/IME、本人真实认证轮次与副作用并发实测；无 MFA broker |
 | 07c · OS 隔离 | Linux bwrap 断网、已知独立 HOME/退出证明，Windows Job/Named Pipe 与 macOS 停止证明保留 | Windows AppContainer 及目录完整 ACL、macOS 实际文件/网络隔离、Linux 受信目的端网络中介，均是开发缺口，不是仅缺凭据；缺项关闭 |
-| 08 · Git/工作树效果 | 命名隔离树、Git ref/树 OID、checkpoint/保全、未知结果、不覆盖，R28 本地文件/归档 | setup 审核实际执行，完整三端孤儿核对、真实取消/资源回收，保留而非盲删 |
+| 08 · Git/工作树效果 | 命名隔离树、Git ref/树 OID、checkpoint/保全、未知结果、不覆盖，R28 本地文件/归档；R34 当前 Unix 受管工作树分支/HEAD 引用及 base OID 核验（非对象完整性） | setup 审核实际执行，完整三端孤儿核对、真实取消/资源回收，保留而非盲删；Windows/reftable、分支其他动作尚未接通 |
 | 09a · Claude Code | stream_json 协议/turn 权限适配，严格 cap 能力条件，旧聊天保留 | 已登录受管真实两回合、决策/退出/恢复、硬限额真账单；跨平台隔离链 |
 | 09b · Codex | JSON-RPC typed id、thread/turn、批准一次，reserve（非硬 cap） | 真实 app-server 版本双回合、断流/恢复、请求与账单一致性 |
 | 10 · ACP | v1 协商/session/permission；v2 明确不降级/不派发 | 至少一个真实 v1 登录/驻留/load；**ACP v2 独立 actor 未实施完** |
@@ -45,7 +45,7 @@
 | 20b · 竞速 | 既有 2/3 模型独立 worktree、checkpoint 和保全路径 | 真三 Provider/环境、安全恢复、未选树生命周期完整托管证据 |
 | 20c · portable handoff | 既有两步 handoff/receiver 证明，R26 mobile 移交与权限复查 | 跨上下文投影、真实后续执行与回执全链、外部受信验证 |
 | 20d · PR/CI | 分步 review/commit/push/create、旧 head 验证，R27 三组真实评论轮询读路径 | 真实有权 GitHub PR review/comment/checks/logs 用户入口及未知写入核对未完；无外部写权限、不自动合并 |
-| 21a · 预算 | 多 scope 原子预留、检查溢出、未知费用不归零、精确 80%、周期到期 fail-closed、父子求交 | 多账户真实发票、价格/周期续订与严格硬 cap；不能将 reserve 宣称硬限额 |
+| 21a · 预算 | 多 scope 原子预留、检查溢出、未知费用不归零、精确 80%、周期到期 fail-closed、父子求交；R36 持久化原始 Run 修订链预算与派发时原子匹配 | 多账户真实发票、价格/周期续订与严格硬 cap；不能将 reserve 宣称硬限额 |
 | 21b · 自动化 | Cron/DST/重叠/漏跑、签名 envelope/时间窗/限流、阻塞/恢复，PR 三游标/head/退避 | 真实服务 Webhook 兼容签发、长跑/10/8 阈值托管，完整运行时/UI/CLI 设置与异常对账 |
 | 21c · 内部委派 | 真实 `delegate.task` 父子范围、同 Run/账号、原子创建预留/接管、级联取消；R30 全祖先 scope/expiry/revoke 复核，跳过不合规候选 | 真 Provider 父子并发/取消、预算和工具投影多层原生证据 |
 | 22a · 能力补全 | R28 bounded 文档文件编辑/私有 undo 快照、Core Viewer 真实授权文本读取、真实 ZIP 目录/摘要与原子提取（R30 根句柄+私有暂存）、安全 backup、有限插件目录，模型传输底层（全零 digest 在 URL/文件/网络访问前拒绝） | Core Notes 数据库/非文本 Viewer/实际 undo、S3/Azure Worker 独立 scope/上传/删除/签名 GET、DAP/隧道、实际 llm.chat/模型管理、下载 UI/IPC/重启未完 |
@@ -63,17 +63,17 @@
 | 01 | writer、实例发现、v13；还原冻结旧代次 | 无 WebView、桌面/headless 互斥、关闭/升级、三端原生无残留 |
 | 02 | 公平调度、单槽/1/3/5 容量、父子取消、预算 | 真三 Task 允许/拒绝/二轮改码，一槽 A/B/A、熔断 |
 | 03 | CC/Codex/ACP v1 状态机、严格 id/epoch、v2 禁降级 | 指定真实版本，两回合，原请求、断线和无重复/权限副作用 |
-| 04 | Unix UID/文件身份、Windows 首管道/session、CLI discovery、69 commands | Win SID/DACL/进程身份、三端 CLI 负例、lease/argv/环境泄漏检查 |
+| 04 | Unix UID/文件身份、Windows 首管道/双向实际 SID/LUID/session/DACL、CLI discovery、69 commands | Win 跨主体原生证明、discovery/Profile ACL、三端 CLI 负例、lease/argv/环境泄漏检查 |
 | 05 | 故障和 unknown、孤儿保全、R28/R30 no-overwrite/restore | 真四断点 kill/restart、资源和效果计数、对账/退出证明 |
 | 06 | grant/Vault/SQLite/目标绑定、严格不可用；全祖先链及当前授权回执重放检查、读取不存正文；MFA 无模拟成功 | AppContainer/macOS/Linux 网络隔离、逐域越权/出口/原生目标、副作用与缓存泄漏检查 |
 | 07 | 预览/owner/版本、手机精确目标/代次/单次证明 | 双窗口竞争/关闭并回、真机、IME、本人认证、超时无写 |
 | 08 | 五入口与 Run Tools、扫描取消、catalog 准入声明及旧代次清理 | 三端两语言/主题/字号/尺寸、快捷键/IME/分离窗口、真实断线 |
-| 09 | Diff 锚/工作树保全、ZIP/文档 no-overwrite 额外保护 | 两仓并发、setup、锚点重命名与真实修订、原 index/未选树保全 |
+| 09 | Diff 锚/工作树保全、ZIP/文档 no-overwrite 额外保护；R34 Unix 受管工作树精确分支/HEAD ref 与 base 比较 | 两仓并发、setup、锚点重命名与真实修订、原 index/未选树保全；完整 Git 真机及 Windows |
 | 10 | 有界双源 ledger、歧义拒绝、可取消扫描、未知 ≠ 0 | CC/Codex 实际日志/账单/真实账户/价格、轮转/fork、长扫描重启 |
 | 11 | SQLite 资格/只读身份和 8 SQL 固定目录，Redis 版号释放 | 全 11 引擎实例只读资格、取消/重连/禁写、逐对象独立 Worker |
 | 12 | handoff 预览/脱敏/收件人、代码/个人域互斥 | 实际生产诊断→独立代码任务→测试/交付，收件人变更/撤销拒绝及出站清单 |
 | 13 | v12、精确设备/target、加密草稿、clone 原子发布 | 授权/观察者真机、建项目/clone/commit/双向接续、撤权重连 |
-| 14 | 多 scope unknown/80%/周期停止、Cron/DST、Webhook 防重放、PR head/三游标、祖先授权撤销挡住排队与恢复 | 真实并发/成本、Webhook 真实入口/长跑，10/8/退避/恢复与 hard-cap |
+| 14 | 多 scope unknown/80%/周期停止、Cron/DST、Webhook 防重放、PR head/三游标、祖先授权撤销挡住排队与恢复；R36 原始 Run 修订链真实预算约束 | 真实并发/成本、Webhook 真实入口/长跑，10/8/退避/恢复与 hard-cap |
 | 15 | 真实 registry 与稳定版本/权限、精准撤权，实际 inventory projection | 签名旧新目录/离线包/模块安装启停升级、真实 scoped host 操作与 drain |
 | 17 | v13 迁移、在线备份 scrub/check/no-overwrite，generation 冻结 | 旧数据升级两次、实际还原与重新授权、降版/卸载及三端签名 CLI |
 | 18 | 42 项逐项边界、代次/连接结果失效、2/3 竞速、portable handoff、分步 PR | 38 未验证不可派发、实际原生子任务、三模型与恢复、Remote PR 独立审批/未知效果 |
@@ -88,7 +88,7 @@
 | 3 文件/SFTP/FTP | **接入** 工作树限制读/原子写；**受限** 已连接主窗口 SFTP 顶层/小 UTF-8 read | 根句柄逐组件与同 UID 恶意竞争残余；通用 fs stat/移动/删除、SFTP 上传/下载/写、FTP scope/取消未全接入 |
 | 4 代码工作区 | **接入** workspace.read、worktree.write、授权树搜索、隔离 Git 工作树 | `workspace.build/test`/语言 SDK 与本地命令的统一授权入口、树和跨平台沙箱未完 |
 | 5 LSP/DAP | **受限** 主窗口 symbols/diagnostics、DAP 线程数量 | definition/references/refactor/rename dry-run、受控 DAP 启停/断点/step/variables/evaluate 未接通 |
-| 6 Git/PR/CI | **接入** status/log、Diff/Review、checkout/checkpoint/race、分步交付；PR watcher 三类评论 API 读取需可信连接 | blame/branch/stash/rebase 等通用域未完整；实际 PR review/comment/checks/logs、push/create 及未知写核对待真实凭据和适配；禁止自主 `pr.merge` |
+| 6 Git/PR/CI | **接入** status/log、Diff/Review、checkout/checkpoint/race、分步交付；R34 Unix 受管链接树精确当前分支/HEAD 引用读取，不启动 Git、不声称对象验证；PR watcher 三类评论 API 读取需可信连接 | blame/branch list/write/stash/rebase 等通用域、Windows 与其他 ref layout 未完整；实际 PR review/comment/checks/logs、push/create 及未知写核对待真实凭据和适配；禁止自主 `pr.merge` |
 | 7 数据库 | **接入受限** SQLite 静态只读具名文件；**受限** 8 SQL 已连会话固定 table/column | 独立 Worker、Catalog/index/stats/DDL/分页/取消与重连的各 engine 资格；资格缺失自由 SQL 关闭 |
 | 8 Redis/HBase | **受限** Redis 公共版号、一次独立票据与撤销 | Redis keys/get/set/del、HBase catalog/get/scan 未接；禁止任意命令/shell；无生产写 |
 | 9 搜索与本地数据 | **接入受限** `search.local` 实际授权树查找、有界/现有脱敏；`search.history` 独立精确 Run scope 或本人 coordinator 确认，FTS5 检索实际 Run/Task/事件元数据，仅返回 entity 引用 | 持久 FTS5 全部数据来源/跨会话历史、完整来源授权及秘密检测/出口投影、取消/索引迁移 |

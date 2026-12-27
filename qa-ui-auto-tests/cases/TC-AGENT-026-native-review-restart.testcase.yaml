@@ -1,6 +1,6 @@
 id: TC-AGENT-026
 title: Fleet restores a sent plan note and excludes a discarded one across process restart
-description: Use only the saved plan projection and the local task mailbox. Verify the exact task, text and note state.
+description: Use only the saved plan projection and the local task mailbox. Verify the exact task, text and note state. Core's separate revision-budget regressions in qa-orchestration.yml exercise settled Run follow-up creation, restored funding scope, multi-Run ceilings and blocked/re-authorized dispatch. This plan-only native UI case does not launch a provider or claim budget-executor evidence.
 modes:
 - native
 covers:

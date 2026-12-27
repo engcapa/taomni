@@ -420,6 +420,20 @@ impl OrchestrationStore {
                 },
             )
             .map_err(|e| store_err("lookup run for followup", e))?;
+        let spec = super::revision_budget::bind_new_followup(
+            self,
+            settled_task_id,
+            &json!({
+                "kind": "review_revision",
+                "originRunId": run_id,
+                "originTaskId": settled_task_id,
+                "objective": run_objective,
+                "snapshotId": snapshot_id,
+                "batchId": batch_id,
+                "planOnly": false
+            }),
+            run_state != "active",
+        )?;
         let (target_run_id, parent_task_id) = if run_state == "active" {
             (run_id.clone(), Some(settled_task_id.to_string()))
         } else {
@@ -453,15 +467,7 @@ impl OrchestrationStore {
                 agent_id,
                 parent_task_id,
                 depends_on: vec![],
-                spec: json!({
-                    "kind": "review_revision",
-                    "originRunId": run_id,
-                    "originTaskId": settled_task_id,
-                    "objective": run_objective,
-                    "snapshotId": snapshot_id,
-                    "batchId": batch_id,
-                    "planOnly": false
-                }),
+                spec,
                 requested_scope: scope,
                 branch: Some(format!("{branch}-rev")),
             },

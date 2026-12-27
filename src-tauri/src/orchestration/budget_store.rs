@@ -530,6 +530,28 @@ impl OrchestrationStore {
                 Err(err) => return Err(err),
             }
         }
+        let (revision_bound, origin_scopes) =
+            match super::revision_budget::bind_for_dispatch(self, task_id, run_id, &spec) {
+                Ok(bound) => bound,
+                Err(err) if err.code == ErrorCode::ScopeDenied => {
+                    if turn_id == "turn-1" {
+                        self.release_unstarted_budget_turn(task_id, "delegate-init", now)?;
+                    }
+                    let scope = format!("run:{run_id}");
+                    self.block_budget_task(run_id, task_id, &scope, &err.message_key, now)?;
+                    return Ok(false);
+                }
+                Err(err) => return Err(err),
+            };
+        if revision_bound != spec {
+            self.conn
+                .execute(
+                    "UPDATE tasks SET spec_json=?2 WHERE id=?1",
+                    params![task_id, revision_bound.to_string()],
+                )
+                .map_err(|e| store_err("bind revision origin budget", e))?;
+            spec = revision_bound;
+        }
         let environment = self.dispatch_budget_environment(task_id, dispatch_id)?;
         let explicit = spec["budgetScopeKey"].as_str();
         let mut active_scopes =
@@ -552,6 +574,34 @@ impl OrchestrationStore {
                 &environment,
                 Some(&format!("trigger:{trigger}")),
             )?);
+        }
+        for origin in origin_scopes {
+            // A follow-up can have a custom or inherited explicit key, but
+            // that cannot replace the actual original Run and composite
+            // dimensions. Use Core's durable revision lineage, never caller
+            // originRunId/trigger assertions.
+            active_scopes.extend(self.matching_budget_scopes(
+                Some(&origin.run),
+                &agent,
+                &environment,
+                Some(&origin.explicit),
+            )?);
+            if let Some(original_run) = origin.explicit.strip_prefix("run:") {
+                active_scopes.extend(self.matching_budget_scopes(
+                    Some(original_run),
+                    &agent,
+                    &environment,
+                    Some(&origin.explicit),
+                )?);
+            }
+            if let Some(trigger) = origin.trigger {
+                active_scopes.extend(self.matching_budget_scopes(
+                    Some(&origin.run),
+                    &agent,
+                    &environment,
+                    Some(&format!("trigger:{trigger}")),
+                )?);
+            }
         }
         active_scopes.sort_unstable();
         active_scopes.dedup();

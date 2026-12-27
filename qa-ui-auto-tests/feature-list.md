@@ -16040,6 +16040,8 @@ files:
 - src-tauri/src/orchestration/budget_scope.rs
 - src-tauri/src/orchestration/budget_store.rs
 - src-tauri/src/orchestration/budget_reconcile.rs
+- src-tauri/src/orchestration/diff_review.rs
+- src-tauri/src/orchestration/revision_budget.rs
 - src-tauri/src/orchestration/delegate_mcp.rs
 - src-tauri/src/orchestration/automation_loop.rs
 - src-tauri/src/orchestration/automation_rt.rs

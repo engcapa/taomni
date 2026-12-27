@@ -26,7 +26,8 @@
 - QA catalog 新增两个稳定 Cron 控件 ID；`audit --gate` 通过，原有十项 orphan 未增长。38 个选定 case 三平台 browser/native-release CI plan 生成 9 个执行条目 / 0 gaps / 0 unreviewed；该计划不代表用例实际运行。
 - Rust 合并初次编译发现 E0502（委派 turnMode 借用），已修复。R31 本地源码 checkpoint `7ae287b53`；随后测试构建报 `ApiError` 缺少 `Debug`（两处测试已修正、不修改错误契约）以及与移动前端生成资源同时构建导致的旧 `include_bytes` 资产路径失效（前端生产构建已结束）。最终复审后的 Rust 单元与 integration 编译仍须实际取证，不以 checkpoint/旧编译替代。
 - 后续提交 `753ce1e95` 修正移动测试类型，`322856b18` 为独立 R32 IPC 增量。`cargo check --offline --locked --test integration` 返回 0（只编译）。合并 Rust 回归 211 passed / 3 failed / 11 ignored；预算、授权、委派、PR 与 IPC 定向项通过；另对精确 mobile clone cancel/deadline 两项运行已编译 unit 二进制，2/2 通过。三项失败不可当作通过：两个下载测试默认临时目录受本机 umask=0002 影响被生产规则拒绝，改为明确私有 fixture 并新增组可写拒绝负例；旧 D5 用例（宽筛选误纳入既有跨进程测试）暴露 Frozen Run 遮蔽 EffectUnknown 的回归，恢复错误优先级并新增纯 SQLite 状态保持测试，不修改 D5 原断言；不再本地执行 D5，留托管复测。修正后的定向套件正在复测。
-- 提交后 `dev_contract --base origin/main --head HEAD` 返回 0；R32 对应静态审核 1366 个唯一用例、0 个错误、catalog 检查通过，TC-AGENT-013 计划成功。未派发远端工作流。
+- 修复提交 `0091d7a55` 后定向真实 Rust unit 回归 **23 passed / 0 failed / 0 ignored**（`domain_download::tests`、`r31_authorization_tests`、`budget_store::r31_tests`、`delegate_mcp::ordinary_creation_budget_tests`、精确两项 clone 测试及 IPC writer 负例）。保留先前 3 个失败实测记录；D5 跨进程原用例本机不重跑。
+- 提交后 `dev_contract --base origin/main --head HEAD` 返回 0；R32 对应静态审核 1366 个唯一用例、0 个错误、catalog 检查通过，TC-AGENT-013 计划成功。R32 的 `check:refactor`、38 个 case / 9 个条目 / 0 gaps / 0 unreviewed 计划再次通过。未派发远端工作流。
 
 ## 2. 后续工作包及验收状态
 
@@ -34,11 +35,11 @@
 
 | 轮次 | 目标 / 依赖边界 | 状态 |
 |---|---|---|
-| R32 | 三端隔离、可信 Provider 网络、身份租约与真实协议 | 部分实现：Windows Named Pipe 双向 SID / logon LUID / session、精确受保护 DACL 及单实例检查；实际跨账户、discovery/profile ACL、AppContainer、macOS/Linux 隔离和 Provider 仍开放 |
+| R32 | 三端隔离、可信 Provider 网络、身份租约与真实协议 | 部分实现：Windows Named Pipe 双向 SID / logon LUID / session、精确受保护 DACL 及单实例检查；已有受管驻留 Provider 续轮前重验绑定；实际跨账户、discovery/profile ACL、AppContainer、macOS/Linux 隔离和真实 Provider 仍开放 |
 | R33 | 独立 Worker session、逐对象 DB/Redis/HBase、固定 SSH/terminal | 待开发；主窗口会话不能冒充 Worker 独立身份 |
-| R34 | 受控工作区执行、文件传输、LSP/Git、多源搜索及跨域交接 | 待开发 |
+| R34 | 受控工作区执行、文件传输、LSP/Git、多源搜索及跨域交接 | 部分实现：Unix 受管链接工作树当前分支/HEAD 引用精确读取，Core/CLI/UI 接入；通用 build/test、其他 Git 动作、Windows、LSP/文件/移交仍待开发 |
 | R35 | 移动监督与接续、真实 Agent/PTY、子任务、竞速/checkpoint/PR | 待开发 |
-| R36 | 真实账户预算、价格/账单、Cron/Webhook/PR 与委派闭环 | 待开发；R31 风险修补不等同真实账户对账；旧 Run 已结算后 `diff_review.rs` 创建跨 Run revision 需重新绑定/审批来源 Run 专属预算 |
+| R36 | 真实账户预算、价格/账单、Cron/Webhook/PR 与委派闭环 | 部分实现：跨 Run review revision 继承实际来源预算并在派发/恢复时检查所有来源 Run、组合/触发器预算；真多账户、价格账单、硬 cap、完整自动化仍待开发 |
 | R37 | 对象存储/文档/Viewer/DAP/隧道/本地模型与 scoped plugin RPC | 待开发 |
 | R38 | 个人域、独立无登录态浏览器、可信媒体选择与 MFA broker | 待开发；缺可靠隔离及本人授权时保持禁用 |
 | R39 | TASK/AC/19 域/42 预设/11 DB 全量再核查、性能、迁移及发布 | 未开始；不得仅因轮次截止宣称 P2 全量完成 |
@@ -49,6 +50,16 @@
 
 ## 4. R32 实际增量 · Windows IPC
 
-`taomni-profile-locks::windows_identity` 读取真实 Win32 OS access token，绑定 user SID、AuthenticationId LUID 与 session。`listener_win.rs` 通过当前 SID 建立受保护的精确 GR/GW DACL、单实例限制及远程拒绝，校验实际管道权限和连线进程身份，在消费帧前另核验实际 writer token 并同步撤回 impersonation；`taomni-cli::transport_identity` 在发送任何 lease 数据之前用相同身份/实际 DACL 门槛验证服务端，使用 identification-only 安全 QoS。跨 RunAs/不同 logon 可能被有意拒绝。托管原生命名管道测试保留原断言并加入 GA ACL、匿名 writer 与 secondary instance 负例；真正不同 SID/LUID 的 fixture 尚无证据。复制实际 CLI、shared crate 及仓库锁文件至隔离临时环境的 Windows GNU `cargo check --offline --target x86_64-pc-windows-gnu -p taomni-cli --tests` 成功；完整 Windows Core 构建/真实原生执行未做。discovery 文件和 profile 目录 ACL、Windows AppContainer/restricted SID broker、macOS 隔离、Linux 可信网络中介、驻留 Provider 身份绑定复核与 ACP v2 均是未完成开发，不因此项身份补强而签收 TASK-03/06/07c 或 AC-04/06。
+`taomni-profile-locks::windows_identity` 读取真实 Win32 OS access token，绑定 user SID、AuthenticationId LUID 与 session。`listener_win.rs` 通过当前 SID 建立受保护的精确 GR/GW DACL、单实例限制及远程拒绝，校验实际管道权限和连线进程身份，在消费帧前另核验实际 writer token 并同步撤回 impersonation；`taomni-cli::transport_identity` 在发送任何 lease 数据之前用相同身份/实际 DACL 门槛验证服务端，使用 identification-only 安全 QoS。跨 RunAs/不同 logon 可能被有意拒绝。托管原生命名管道测试保留原断言并加入 GA ACL、匿名 writer 与 secondary instance 负例；真正不同 SID/LUID 的 fixture 尚无证据。复制实际 CLI、shared crate 及仓库锁文件至隔离临时环境的 Windows GNU `cargo check --offline --target x86_64-pc-windows-gnu -p taomni-cli --tests` 成功；完整 Windows Core 构建/真实原生执行未做。discovery 文件和 profile 目录 ACL、Windows AppContainer/restricted SID broker、macOS 隔离、Linux 可信网络中介、驻留 Provider 的持续凭据监测与 ACP v2 均是未完成开发，不因此项身份补强而签收 TASK-03/06/07c 或 AC-04/06。
 
 R33 源码调查发现现有数据库桌面连接不可复用为 Worker 独立身份；Redis ACL WHOAMI 不能证明命令/对象权限或取消，不能只靠成功 GET 签收。后续优先独立 PostgreSQL 保存会话、最小权限角色、验证 TLS、对象级授权与固定目录读取、绑定 backend PID/开始时间的取消及明确 egress/用户审批；当前尚未实施，不列为外部环境阻塞。
+
+## 5. R32 / R34 / R36 后续真实增量（合并验证）
+
+- **R32 受管驻留 Provider**：`supervisor_resident.rs`、`supervisor_launch.rs`、`provider_guard.rs`、`provider_home.rs`、`supervisor_actors.rs`；轮换 lease 前及提交续轮前复用真实 resume 绑定核验（Core generation/instance、dispatch/epoch、Grant 祖先、工作树、可执行文件、登录种子、网络/读写限制、新 lease 的真实角色和主体）。失败先撤销 lease/事务 fence 后停止既有 actor，只有实际退出证明才处理 HOME；未知保留。已登记合成种子轮换 hosted Linux bwrap/UDS/真实进程第三轮拒绝用例与确定性本地 unit；TC-AGENT-006 原断言保留。未完成持续 Provider 凭据监测、真实付费账号证明及三种 OS 隔离网络中介。
+- **R34 Git 当前分支引用**：`git_branch_read.rs`、`domain_dispatch.rs`、CLI `git-branch`、`FleetRunTools`。仅当前 active Run/Task/Dispatch 的 Core 登记 Unix linked worktree，授权前后复核、无 shell/网络/写入、限长 nofollow 文件句柄、精确 Core 分支与引用、稳定重复快照；拒绝其他 ref、symlink/hardlink、quarantine、stale/expired Grant、reftable。只报告实际 HEAD 引用与 base OID 的比较，不声称 Git commit 对象存在或完整性，也不支持 Windows/bare/reftable/分支修改。浏览器 preview 返回不可用而非捏造成功；TC-AGENT-035 新控件和原生真实 Git fixture 纳入托管。`FleetBranchRead` 定向 Vitest 1/1 通过，其他验证单列。
+- **R36 跨 Run 预算继承**：`revision_budget.rs`、`diff_review.rs`、`budget_store.rs`；从 Core 持久化 `revision_origins` / parentage 解析实际完整来源，不允许 caller `originRunId` 或账户标签作为权威；创建 revision 前继承估算/模式/显式域，真实 claim/resume 追加所有实际历史来源 Run、组合及触发器策略，来源资金不明或不足时阻塞，保留合法未融资的待办而不启动 actor。新增连续 revision/旧缺估算/伪报来源回归并同步 TC-AGENT-026。没有供应商付费账户登录证明、真实发票及跨账号硬限额，不因此项增量签收 TASK-21a/21b/21c、AC-10/14。
+
+R35、R37、R38、R39 未实现上述新增范围以外的功能；仍需继续逐项开发，不能将这些列为仅缺外部验证的 BLOCKED。
+
+R37 同路径真实 undo 的生产链复核：既有 `local_document::edit` 仅写入私有旧字节快照，缺少快照与目标根/父路径 inode、编辑后版本与摘要、授权主体的持久绑定及崩溃阶段；简单 rename 可能覆盖编辑之后的外部更新。下一步需先实现持久 undo 记录/精确 person-only 授权、句柄锚定的 no-clobber hold/publish 与未知对账，再开放实际撤销 UI/CLI。未将旧快照或恢复副本视为同路径 undo，也未放宽现有文件权限。

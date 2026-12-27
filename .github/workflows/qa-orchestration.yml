@@ -156,6 +156,9 @@ jobs:
           grep -F 'domain_receipt_replay_rechecks_live_authority_and_never_persists_read_body ... ok' ../evidence/unit-regressions.log
           grep -F 'git_branch_reads_actual_owned_ref_and_denies_wrong_target_revocation_and_replay ... ok' ../evidence/unit-regressions.log
           grep -F 'git_branch_denies_foreign_head_linked_metadata_and_quarantine ... ok' ../evidence/unit-regressions.log
+          grep -F 'settled_review_revision_cannot_escape_origin_run_or_composite_budget ... ok' ../evidence/unit-regressions.log
+          grep -F 'legacy_followup_without_estimate_waits_for_real_funding_and_rechecks_origin ... ok' ../evidence/unit-regressions.log
+          grep -F 'a_revision_cannot_replace_its_core_bound_origin_with_self_reported_run ... ok' ../evidence/unit-regressions.log
           grep -F 'legacy_domain_receipts_are_scrubbed_but_keep_the_duplicate_fence ... ok' ../evidence/unit-regressions.log
           grep -F 'placeholder_digest_is_rejected_before_any_transfer_or_file_access ... ok' ../evidence/unit-regressions.log
           grep -F 'preview_serves_only_confirmed_text_and_dies_on_lock ... ok' ../evidence/unit-regressions.log
