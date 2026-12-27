@@ -81,7 +81,7 @@ Windows B 基线列来自实际 `run-20261227-184630-534277100`；斜线后的 P
 
 ## 缺口与相邻验证
 
-- 新增 `TC-BV2-002`（B+N，75 steps）已注册原 QA policy 和 dependency graph。原 008 R7 是 Browser identity proxy，而 V-01/V-14 还需验证全局代理：实际切换、隔离 proxy endpoint、稳定 local 文档 ID、未保存 marker、文件原 hash、不解除本地 blocked policy、直接身份保持 direct；候选 Windows B 通过。Native 需要真实 Release，真正出口证据由独立代理用例提供。原 TC-BROWSER-008 保留。
+- 新增 `TC-BV2-002`（B+N，75 steps）已注册原 QA policy 和 dependency graph。原 008 R7 是 Browser identity proxy，而 V-01/V-14 还需验证全局代理：实际切换、隔离 proxy endpoint、稳定 local 文档 ID、未保存 marker、文件原 hash、不解除本地 blocked policy、直接身份保持 direct；候选 Windows B、匹配 QA Release 的实际 N 均通过；真正出口证据仍由独立代理用例提供。原 TC-BROWSER-008 保留。
 - TC-FILE-OPEN-005、006、TC-EXPLORER-013 与移动端 004/020/022 已基线 PASS；TC-FILE-OPEN-008 缺独立 POSIX SSH fixture，实际 SKIP，不能后移或取消相邻回归。
 - TC-WS-070、TC-MODULES-045/042、Agent 既有入口与真实旧版升级 TC-BV2-001 待匹配 build 和范围验证；后续必须补齐授权、退出、错误/取消以及真实 native 持久/网络/签名/OS 证据，不得将 renderer fixtures 当作原生。
 - 所有 70 条原用例仍保留原注册和规则。新插件 UI 的 feature/control ownership 与 security_matrix、UI contract registry 的变更在相应卡逐条迁移，不在基线先移除。00B 的逐步骤精确新旧映射和产品批准的退役审查仍未结束，不能标 DONE。

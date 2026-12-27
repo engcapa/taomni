@@ -106,7 +106,7 @@
 - **实施与交付**　QA/cases、ci/policy.yaml、ci/dependencies.yaml、feature-list.md 与 security_matrix.py。对照 QA/cases 下 70 个 TC-BROWSER 用例逐步核查原断言，列保留、替代、产品确认退役和缺口。旧索引冻结。
 - **qa-ui-auto 覆盖增强**　增强或承接 TC-BROWSER-008、TC-FILE-OPEN-005、TC-WS-070。拟补 `TC-BV2-002`（B+N，`TC-BV2-002-retained-flow.testcase.yaml`）。
 - **新增步骤与通过条件**　改前执行可比较路径并保存失败。Explorer 打开 HTML、源码编辑、切换文档、取消批量关闭再打开，核对内容、草稿、活动 owner 和磁盘未误写。候选沿相同夹具复测。
-- **前置准备**　70 个旧 ID 的保留/替代/专属断言索引已列出，TC-BV2-002 已注册、Windows B 实测通过；待 00A 完成后正式逐步迁移审查，Native 不以 dry-run 代证。
+- **前置准备**　70 个旧 ID 的保留/替代/专属断言索引已列出，TC-BV2-002 已注册、Windows B 和匹配 QA Release 的 N 实测通过；待 00A 完成后正式逐步迁移审查。
 
 ## 01 · Core 解耦和旧链退役
 

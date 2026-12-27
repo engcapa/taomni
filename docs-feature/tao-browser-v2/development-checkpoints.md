@@ -41,8 +41,11 @@ No current-source native receipt, real upgrade/recovery, installed CEF package, 
 | `qa_ui_auto audit --gate` | PASS; F-BROWSER-1 still 264/295 required controls; existing uncovered controls remain. |
 | Changed-file Rust formatting, `git diff --check`, `pnpm check:refactor` | PASS; full-tree fmt baseline has 104 vendored IronRDP hunks, zero non-vendor hunks. |
 | `cargo test --lib windowing::origin::tests --locked` | **2 PASS, 0 FAIL**, 2634 filtered out; existing compiler warnings. |
-| Isolated Windows QA release | Build still in progress; result must be verified before native execution. |
+| Isolated Windows QA release | PASS: built com.taomni.app.qa; `native_build.py --release --check` returned `reusable: true`, `reason: inputs match`, no changed inputs (631.9 s). |
+| Actual Windows Native TC-BV2-002 | **1 PASS, 0 FAIL, 0 SKIP**, 32.7 s, source stable, actual execution receipt. |
 
 Candidate B report: `qa-ui-auto-report/browser-v2/windows-browser/run-20261227-185607-835048500/`; `summary.md` SHA-256 `1af3a549cb76836993231c0ac582d8e101bc1566089091092d33738faa22376c`, `summary.json` SHA-256 `bd5135e584f802a75d3fdd036c6e2d27bd7805864ca467c28113514d3189944c`; checked against `receipt-run-20261227-185607-835048500` (exit 0). Native dry-run has no execution receipt. Source and test changes were present before the candidate browser run; the two checkpoint commits do not retrospectively turn it into a matching hosted release receipt.
+
+Actual N report: `qa-ui-auto-report/browser-v2/windows-native/run-20261227-190443-034712900/`; `summary.json` SHA-256 `b2c77e71bad9f07e97c6c56823bdb0e8773d72bca86d9c328d23a2f02346fb7c`, `summary.md` SHA-256 `b7860f91414202edfd2e9904f438002e4237d1effc7889f09f89b469480eebb0`; both match `receipt-run-20261227-190443-034712900` (native runner exit 0). QA binary SHA-256 `3c68dd795e364268173e91f50ba0006b215605adea31dd0b2309ab0bf09810da`, source fingerprint `63c70558922e2baea92f56c4c6712370d8147cc168a75a4b91c50dc9b856caa0`. The owned native driver returned normal cleanup and the actual local draft/proxy setting assertions passed. This case does not independently measure site egress. A larger serial native run for the unchanged old cases is in progress.
 
 The 00A real upgrade and historical signature/catalog evidence remain missing. 00B and 01A preparation do not close the dependency or authorization gate. G-CEF-01 still requires signed isolated PoC, secured platform evidence and approved numeric performance thresholds; do not start full plugin product delivery before that gate.
