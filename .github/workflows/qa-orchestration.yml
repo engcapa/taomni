@@ -133,7 +133,25 @@ jobs:
           grep -F 'managed_launch_plan_mounts_only_one_dispatch_and_honors_read_only ... ok' ../evidence/unit-regressions.log
           grep -F 'resident_followup_revalidates_identity_without_recreating_home ... ok' ../evidence/unit-regressions.log
           grep -F 'missing_usage_and_malformed_costs_never_release_reserved_budget_as_zero ... ok' ../evidence/unit-regressions.log
+          grep -F 'fixed_point_overflow_and_non_usd_are_not_zero_cost ... ok' ../evidence/unit-regressions.log
+          grep -F 'malformed_pricing_and_reused_version_preserve_previous_table ... ok' ../evidence/unit-regressions.log
+          grep -F 'stale_and_unverified_price_never_release_holds_but_reported_cost_can_settle ... ok' ../evidence/unit-regressions.log
+          grep -F 'unverified_model_family_estimate_is_not_a_settlement_reference ... ok' ../evidence/unit-regressions.log
+          grep -F 'pricing_endpoint_validation_rejects_invalid_scheme_credentials_and_fragment ... ok' ../evidence/unit-regressions.log
+          grep -F 'invalid_pricing_route_preserves_last_valid_route_and_db_failure_is_not_ignored ... ok' ../evidence/unit-regressions.log
+          grep -F 'conflicting_model_observations_cannot_reprice_a_canonical_request ... ok' ../evidence/unit-regressions.log
+          grep -F 'late_correction_keeps_original_pricing_snapshot ... ok' ../evidence/unit-regressions.log
+          grep -F 'pricing_before_reference_effective_time_is_unknown ... ok' ../evidence/unit-regressions.log
+          grep -F 'settlement_rejects_estimate_inconsistent_with_persisted_model_and_tokens ... ok' ../evidence/unit-regressions.log
+          grep -F 'usage_summary_keeps_model_and_source_totals_and_pricing_gaps_on_wire ... ok' ../evidence/unit-regressions.log
           grep -F 'expired_policy_and_integer_overflow_fail_closed_in_reserve_mode ... ok' ../evidence/unit-regressions.log
+          grep -F 'manual_budget_cycle_renewal_preserves_history_and_late_unknown_holds ... ok' ../evidence/unit-regressions.log
+          grep -F 'explicit_budget_cycle_wire_rejects_stale_or_other_window_and_keeps_original_deadline ... ok' ../evidence/unit-regressions.log
+          grep -F 'legacy_mixed_period_and_encoded_composite_renewal_never_rewrite_history ... ok' ../evidence/unit-regressions.log
+          grep -F 'budget_cycle_backup_and_reopen_preserve_closed_history ... ok' ../evidence/unit-regressions.log
+          grep -F 'manual_budget_cycle_refuses_billable_live_dispatch_without_reservation_and_frozen_run ... ok' ../evidence/unit-regressions.log
+          grep -F 'historical_cycle_cost_changes_count_positive_deltas_without_negative_credit_or_turn_replay ... ok' ../evidence/unit-regressions.log
+          grep -F 'budget_cycle_renewal_rolls_back_archive_and_baselines_when_publish_fails ... ok' ../evidence/unit-regressions.log
           grep -F 'cron_overlap_consumes_slot_and_missed_block_never_fires_late ... ok' ../evidence/unit-regressions.log
           grep -F 'v13_keeps_legacy_deliveries_terminal_without_fabricating_digests ... ok' ../evidence/unit-regressions.log
           grep -F 'github_comment_cursors_keep_each_namespace_and_reject_duplicate_pages ... ok' ../evidence/unit-regressions.log

@@ -192,7 +192,8 @@ impl OrchestrationStore {
             }
             let status = self.query_budget_status(&scope)?;
             let limit = parse_nano(&status.limit_nano)?;
-            if status.reset_at_ms.is_some_and(|reset| reset <= now)
+            if status.previous_period_unresolved
+                || status.reset_at_ms.is_some_and(|reset| reset <= now)
                 || parse_nano(&status.total_committed_nano)?
                     .checked_add(estimate)
                     .is_none_or(|needed| needed > limit)

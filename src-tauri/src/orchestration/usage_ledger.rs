@@ -2,17 +2,18 @@
 //! DST-safe daily bucketing, and proxy-aware price refresh (§8 / T6–T8 / TASK-14a, 14b).
 
 use super::contract::{ErrorCode, OrchestrationError};
+use super::pricing_table::{self, PricingSnapshot};
 use super::scheduler::store_err;
 use super::store::OrchestrationStore;
-use super::usage::{ModelPriceRate, TokenUsage, calculate_cost, format_nano_usd_4dp};
+use super::usage::format_nano_usd_4dp;
 use chrono::{DateTime, FixedOffset, Utc};
 use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
-pub const DEFAULT_PRICING_VERSION: &str = "taomni-builtin-2026-12-25";
-pub const PRICING_TTL_MS: i64 = 24 * 3600 * 1000;
+pub use super::pricing_fetch::refresh_pricing_via_route;
+pub use super::pricing_table::{DEFAULT_PRICING_VERSION, PRICING_TTL_MS, default_pricing_rates};
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -45,6 +46,8 @@ pub struct UsageSummaryReport {
     pub timezone_offset_minutes: i32,
     pub pricing_version: String,
     pub pricing_stale: bool,
+    #[serde(default)]
+    pub pricing_unverified: bool,
     pub total_non_cached_input: u64,
     pub total_cache_read: u64,
     pub total_cache_write: u64,
@@ -61,55 +64,6 @@ pub struct UsageSummaryReport {
     pub daily_buckets: Vec<Value>,
     pub by_model: Vec<Value>,
     pub by_source: Vec<Value>,
-}
-
-pub fn default_pricing_rates() -> Vec<ModelPriceRate> {
-    vec![
-        ModelPriceRate {
-            model_id: "claude-sonnet-4".into(),
-            pricing_version: DEFAULT_PRICING_VERSION.into(),
-            currency: "USD".into(),
-            input_nano_per_token: 3_000,
-            cache_read_nano_per_token: Some(300),
-            cache_write_nano_per_token: Some(3_750),
-            output_nano_per_token: 15_000,
-        },
-        ModelPriceRate {
-            model_id: "claude-opus-4".into(),
-            pricing_version: DEFAULT_PRICING_VERSION.into(),
-            currency: "USD".into(),
-            input_nano_per_token: 15_000,
-            cache_read_nano_per_token: Some(1_500),
-            cache_write_nano_per_token: Some(18_750),
-            output_nano_per_token: 75_000,
-        },
-        ModelPriceRate {
-            model_id: "gpt-5-codex".into(),
-            pricing_version: DEFAULT_PRICING_VERSION.into(),
-            currency: "USD".into(),
-            input_nano_per_token: 1_250,
-            cache_read_nano_per_token: Some(125),
-            cache_write_nano_per_token: None,
-            output_nano_per_token: 10_000,
-        },
-        ModelPriceRate {
-            model_id: "gemini-2.5-pro".into(),
-            pricing_version: DEFAULT_PRICING_VERSION.into(),
-            currency: "USD".into(),
-            input_nano_per_token: 1_250,
-            cache_read_nano_per_token: Some(310),
-            cache_write_nano_per_token: None,
-            output_nano_per_token: 10_000,
-        },
-    ]
-}
-
-fn find_rate<'a>(rates: &'a [ModelPriceRate], model: &str) -> Option<&'a ModelPriceRate> {
-    let lower = model.to_lowercase();
-    rates.iter().find(|r| {
-        let key = r.model_id.to_lowercase();
-        lower == key || lower.starts_with(&key) || lower.contains(&key)
-    })
 }
 
 /// R4-09: Normalize provider instance identifiers across realtime actors ("Claude Code", "Codex",
@@ -151,53 +105,6 @@ pub(crate) fn canonical_provider_instance(raw: &str) -> String {
 }
 
 impl OrchestrationStore {
-    pub fn save_pricing_table(
-        &mut self,
-        version: &str,
-        rates: &[ModelPriceRate],
-        fetched_at_ms: i64,
-    ) -> Result<(), OrchestrationError> {
-        let raw = serde_json::to_string(rates).map_err(|_| {
-            OrchestrationError::new(ErrorCode::InvalidInput, false, "orch.error.invalidPricing")
-        })?;
-        self.conn
-            .execute(
-                "INSERT INTO usage_pricing_table(pricing_version, fetched_at_ms, stale_after_ms, rates_json)
-                 VALUES (?1, ?2, ?3, ?4)
-                 ON CONFLICT(pricing_version) DO UPDATE SET
-                   fetched_at_ms = excluded.fetched_at_ms,
-                   stale_after_ms = excluded.stale_after_ms,
-                   rates_json = excluded.rates_json",
-                params![version, fetched_at_ms, fetched_at_ms + PRICING_TTL_MS, raw],
-            )
-            .map_err(|e| store_err("save pricing table failed", e))?;
-        Ok(())
-    }
-
-    pub fn load_latest_pricing(&self, now: i64) -> (String, bool, Vec<ModelPriceRate>) {
-        let row: Option<(String, i64, String)> = self
-            .conn
-            .query_row(
-                "SELECT pricing_version, stale_after_ms, rates_json FROM usage_pricing_table
-                 ORDER BY fetched_at_ms DESC LIMIT 1",
-                [],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
-            )
-            .optional()
-            .ok()
-            .flatten();
-        if let Some((ver, stale_after, raw)) = row {
-            if let Ok(rates) = serde_json::from_str::<Vec<ModelPriceRate>>(&raw) {
-                return (ver, now > stale_after, rates);
-            }
-        }
-        (
-            DEFAULT_PRICING_VERSION.into(),
-            false,
-            default_pricing_rates(),
-        )
-    }
-
     /// Upsert one canonical usage record keyed by `record_key` (T6/T7).
     /// Duplicate observations for the same request merge channel-wise via MAX, upgrade
     /// `provisional -> confirmed`, and NEVER double-count realtime + transcript copies.
@@ -302,6 +209,29 @@ impl OrchestrationStore {
             }
         }
 
+        // A cross-source match represents the same billable request. Bind the
+        // model and price snapshot to its first record (also when a confirmed
+        // observation replaces the provisional record key).
+        let prior_pricing = if existing.is_some() {
+            let key = reconciled_provisional_key
+                .as_deref()
+                .unwrap_or(&target_record_key);
+            let prior: (String, Option<String>, i64, String) = self.conn.query_row(
+                "SELECT model,pricing_version,observed_at_ms,price_quality FROM usage_records WHERE record_key=?1",
+                [key], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+            ).map_err(|e| store_err("lookup usage pricing provenance", e))?;
+            if !prior.0.eq_ignore_ascii_case(&input.model) {
+                return Err(OrchestrationError::new(
+                    ErrorCode::Conflict,
+                    false,
+                    "orch.error.usageAttributionMismatch",
+                ));
+            }
+            Some(prior)
+        } else {
+            None
+        };
+
         // Account labels are not attested identities. A provider/session/request
         // collision under a reused label cannot transfer an existing usage record
         // to a different dispatch and reduce that dispatch's settled cost floor.
@@ -396,26 +326,53 @@ impl OrchestrationStore {
             effective_dispatch_id = self.resolve_usage_dispatch_id(input)?;
         }
 
-        let (pricing_ver, _, rates) = self.load_latest_pricing(now);
-        let tok = TokenUsage {
-            input_tokens: nc_in.saturating_add(c_read),
-            cached_input_tokens: c_read,
-            cache_write_tokens: cw_5m.saturating_add(cw_1h),
-            output_tokens: out_tok,
-            reasoning_output_tokens: reas_tok,
+        // Preserve the canonical version and observation timestamp when
+        // repricing corrected token counts. An old, unknown version cannot be
+        // silently replaced by the currently configured price table.
+        let snapshot: Option<PricingSnapshot> = match &prior_pricing {
+            Some((_, version, _, _)) => version
+                .as_deref()
+                .and_then(|v| self.pricing_snapshot_for_version(v)),
+            None => Some(self.latest_pricing_snapshot()),
         };
-        let (price_quality, est_nano) = match find_rate(&rates, &input.model) {
-            Some(rate) => {
-                let est = calculate_cost(&tok, rate);
-                (
-                    if est.used_cache_fallback {
-                        "estimated_fallback"
-                    } else {
-                        "priced"
-                    },
-                    Some(est.total_nano_usd.to_string()),
-                )
-            }
+        let observed_at = prior_pricing
+            .as_ref()
+            .map_or(input.observed_at_ms, |prior| prior.2);
+        let prior_quality = prior_pricing.as_ref().map(|prior| prior.3.as_str());
+        let pricing_ver = match &prior_pricing {
+            Some((_, version, _, _)) => version.clone(),
+            None => snapshot.as_ref().map(|s| s.version.clone()),
+        };
+        let counts = [nc_in, c_read, cw_5m, cw_1h, out_tok, reas_tok];
+        // SQLite INTEGER is signed. Never wrap a provider count or merged channel.
+        if counts.iter().any(|n| *n > i64::MAX as u64) {
+            return Err(OrchestrationError::new(
+                ErrorCode::InvalidInput,
+                false,
+                "orch.error.invalidPricing",
+            ));
+        }
+        let estimate = snapshot
+            .as_ref()
+            .and_then(|s| s.estimate(&input.model, counts).map(|est| (s, est)));
+        let (price_quality, est_nano) = match estimate {
+            Some((s, est)) => (
+                if prior_quality == Some("stale_price")
+                    || !s.valid_at(observed_at)
+                    || (prior_quality.is_none() && !s.valid_at(now))
+                {
+                    "stale_price"
+                } else if prior_quality == Some("unverified_price")
+                    || s.reference_rate_at(&input.model, observed_at).is_none()
+                {
+                    "unverified_price"
+                } else if est.used_cache_fallback {
+                    "estimated_fallback"
+                } else {
+                    "priced"
+                },
+                Some(est.total_nano_usd.to_string()),
+            ),
             None => ("missing_price", None),
         };
 
@@ -468,7 +425,7 @@ impl OrchestrationStore {
                     reported_nano,
                     est_nano,
                     pricing_ver,
-                    input.observed_at_ms,
+                    observed_at,
                     input.correction_reason,
                     now,
                 ],
@@ -500,7 +457,8 @@ impl OrchestrationStore {
         tz_offset_minutes: i32,
         now: i64,
     ) -> Result<UsageSummaryReport, OrchestrationError> {
-        let (pricing_version, pricing_stale, _) = self.load_latest_pricing(now);
+        let (pricing_version, pricing_stale, rates) = self.load_latest_pricing(now);
+        let pricing_unverified = !pricing_table::is_reference(&pricing_version, &rates);
         let offset = FixedOffset::east_opt(tz_offset_minutes.clamp(-14 * 60, 14 * 60) * 60)
             .unwrap_or_else(|| FixedOffset::east_opt(0).unwrap());
 
@@ -510,7 +468,7 @@ impl OrchestrationStore {
                 "SELECT model, source_kind, category, input_tokens, cache_read_tokens,
                         cache_write_5m_tokens, cache_write_1h_tokens, output_tokens,
                         reasoning_tokens, usage_quality, price_quality, reported_cost_nano,
-                        estimated_cost_nano, observed_at_ms
+                        estimated_cost_nano, observed_at_ms, pricing_version
                  FROM usage_records
                  WHERE (?1 IS NULL OR observed_at_ms >= ?1)
                    AND (?2 IS NULL OR observed_at_ms <= ?2)
@@ -530,8 +488,8 @@ impl OrchestrationStore {
         let mut ambiguous_count = 0usize;
         let mut advisor_count = 0usize;
 
-        let mut daily: BTreeMap<String, (u64, u128)> = BTreeMap::new();
-        let mut by_model: BTreeMap<String, (u64, u128, usize)> = BTreeMap::new();
+        let mut daily: BTreeMap<String, ([u64; 6], u128)> = BTreeMap::new();
+        let mut by_model: BTreeMap<String, (u64, u128, usize, usize)> = BTreeMap::new();
         let mut by_source: BTreeMap<String, (u64, usize)> = BTreeMap::new();
 
         let rows = stmt
@@ -551,6 +509,7 @@ impl OrchestrationStore {
                     r.get::<_, Option<String>>(11)?,
                     r.get::<_, Option<String>>(12)?,
                     r.get::<_, i64>(13)?,
+                    r.get::<_, Option<String>>(14)?,
                 ))
             })
             .map_err(|e| store_err("iterate usage rows failed", e))?;
@@ -571,6 +530,7 @@ impl OrchestrationStore {
                 rep,
                 est,
                 ts,
+                version,
             ) = row;
             let cw = cw5.saturating_add(cw1h);
             // Total tokens = non_cached_input + cache_read + cache_write + output (reasoning is subset of output!).
@@ -590,7 +550,13 @@ impl OrchestrationStore {
             if cat == "advisor" {
                 advisor_count += 1;
             }
-            if p_qual == "missing_price" {
+            let parsed_estimate = est.as_deref().and_then(|s| s.parse::<u128>().ok());
+            let pricing_gap = !matches!(p_qual.as_str(), "priced" | "estimated_fallback")
+                || parsed_estimate.is_none()
+                || version.as_deref().and_then(|version| {
+                    self.reference_cost_at(version, &model, ts, [nc_in, cr, cw5, cw1h, out_t, reas])
+                }) != parsed_estimate;
+            if pricing_gap {
                 pricing_gap_count += 1;
             }
             let est_val = est
@@ -609,14 +575,21 @@ impl OrchestrationStore {
                 .with_timezone(&offset)
                 .format("%Y-%m-%d")
                 .to_string();
-            let d_entry = daily.entry(day_key).or_insert((0, 0));
-            d_entry.0 = d_entry.0.saturating_add(row_tokens);
+            let d_entry = daily.entry(day_key).or_insert(([0; 6], 0));
+            for (total, value) in d_entry
+                .0
+                .iter_mut()
+                .zip([nc_in, cr, cw, out_t, reas, row_tokens])
+            {
+                *total = total.saturating_add(value);
+            }
             d_entry.1 = d_entry.1.saturating_add(est_val);
 
-            let m_entry = by_model.entry(model).or_insert((0, 0, 0));
+            let m_entry = by_model.entry(model).or_insert((0, 0, 0, 0));
             m_entry.0 = m_entry.0.saturating_add(row_tokens);
             m_entry.1 = m_entry.1.saturating_add(est_val);
             m_entry.2 += 1;
+            m_entry.3 += usize::from(pricing_gap);
 
             let s_entry = by_source.entry(source).or_insert((0, 0));
             s_entry.0 = s_entry.0.saturating_add(row_tokens);
@@ -632,6 +605,7 @@ impl OrchestrationStore {
             timezone_offset_minutes: tz_offset_minutes,
             pricing_version,
             pricing_stale,
+            pricing_unverified,
             total_non_cached_input: total_in,
             total_cache_read: total_cr,
             total_cache_write: total_cw,
@@ -647,74 +621,28 @@ impl OrchestrationStore {
             advisor_record_count: advisor_count,
             daily_buckets: daily
                 .into_iter()
-                .map(|(day, (tokens, nano))| {
-                    json!({ "day": day, "tokens": tokens, "estimatedUsd": format_nano_usd_4dp(nano) })
+                .map(|(day, ([nc_in, cr, cw, out_t, reas, tokens], nano))| {
+                    json!({ "day": day, "date": day, "tokens": tokens, "totalTokens": tokens,
+                        "nonCachedInput": nc_in, "cacheRead": cr, "cacheWrite": cw,
+                        "output": out_t, "reasoning": reas, "estimatedNanoUsd": nano.to_string(),
+                        "estimatedUsd": format_nano_usd_4dp(nano) })
                 })
                 .collect(),
             by_model: by_model
                 .into_iter()
-                .map(|(model, (tokens, nano, records))| {
-                    json!({ "model": model, "tokens": tokens, "records": records, "estimatedUsd": format_nano_usd_4dp(nano) })
+                .map(|(model, (tokens, nano, records, gaps))| {
+                    json!({ "model": model, "tokens": tokens, "totalTokens": tokens,
+                        "records": records, "estimatedUsd": format_nano_usd_4dp(nano),
+                        "estimatedNanoUsd": nano.to_string(), "estimatedDisplayUsd": format_nano_usd_4dp(nano),
+                        "pricingGaps": gaps })
                 })
                 .collect(),
             by_source: by_source
                 .into_iter()
                 .map(|(source, (tokens, records))| {
-                    json!({ "source": source, "tokens": tokens, "records": records })
+                    json!({ "source": source, "tokens": tokens, "totalTokens": tokens, "records": records })
                 })
                 .collect(),
         })
     }
-}
-
-/// Proxy-aware pricing refresh contract (§10.3 / TASK-14a):
-/// When an explicit proxy URL is configured, failures NEVER silently fall back to direct!
-pub fn refresh_pricing_via_route(
-    proxy_url: Option<&str>,
-    direct_mode: bool,
-    endpoint_url: &str,
-) -> Result<Vec<ModelPriceRate>, OrchestrationError> {
-    let mut builder =
-        reqwest::blocking::Client::builder().timeout(std::time::Duration::from_secs(5));
-    if direct_mode {
-        builder = builder.no_proxy();
-    } else if let Some(proxy) = proxy_url.map(str::trim).filter(|s| !s.is_empty()) {
-        let p = reqwest::Proxy::all(proxy).map_err(|e| {
-            OrchestrationError::new(
-                ErrorCode::RuntimeUnavailable,
-                false,
-                "orch.error.invalidProxy",
-            )
-            .with_details(json!({ "reason": e.to_string() }))
-        })?;
-        builder = builder.proxy(p);
-    }
-    let client = builder.build().map_err(|e| {
-        OrchestrationError::new(
-            ErrorCode::RuntimeUnavailable,
-            true,
-            "orch.error.proxyClientBuild",
-        )
-        .with_details(json!({ "reason": e.to_string() }))
-    })?;
-    let resp = client.get(endpoint_url).send().map_err(|e| {
-        OrchestrationError::new(
-            ErrorCode::RuntimeUnavailable,
-            true,
-            "orch.error.pricingProxyFailed",
-        )
-        .with_details(json!({ "reason": e.to_string(), "directFallbackUsed": false }))
-    })?;
-    if !resp.status().is_success() {
-        return Err(OrchestrationError::new(
-            ErrorCode::RuntimeUnavailable,
-            true,
-            "orch.error.pricingHttpFailed",
-        )
-        .with_details(json!({ "status": resp.status().as_u16() })));
-    }
-    resp.json::<Vec<ModelPriceRate>>().map_err(|e| {
-        OrchestrationError::new(ErrorCode::InvalidInput, false, "orch.error.invalidPricing")
-            .with_details(json!({ "reason": e.to_string() }))
-    })
 }

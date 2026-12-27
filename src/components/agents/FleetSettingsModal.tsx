@@ -92,7 +92,7 @@ export function FleetSettingsModal({ maxConcurrentSlots, onClose, onSave }: Flee
       await refreshUsagePricing({
         proxyMode,
         proxyUrl: proxyMode === "custom" ? customProxyUrl.trim() : undefined,
-        endpointUrl: endpointUrl.trim() || undefined,
+        endpointUrl: endpointUrl.trim(),
       });
     } finally {
       setRefreshingPricing(false);

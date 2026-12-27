@@ -1,0 +1,56 @@
+// Explicit browser-only Run Tools fixture. The normal preview denies budget
+// commands; this in-memory path cannot debit, dispatch or contact a provider.
+const scopeKey = "run:run-billing-1";
+const expiredAt = Date.UTC(2020, 0, 1);
+
+function seedBudget() {
+  return {
+    scopeKey,
+    resetAtMs: expiredAt,
+    limitNano: "2000000000",
+    settledNano: "1000000000",
+    reservedNano: "0",
+    unknownNano: "0",
+    historicalSettledNano: "1500000000",
+    lateSettledCarryNano: "500000000",
+    previousPeriodUnresolved: false,
+    blocked: true,
+    blockReason: "orch.error.budgetResetRequired" as string | undefined,
+    closedPeriods: [{ previousResetAtMs: Date.UTC(2019, 0, 1), nextResetAtMs: expiredAt,
+      previousLimitNano: "2000000000", closingSettledNano: "1000000000", closingLateCarryNano: "0" }],
+  };
+}
+
+let budget = seedBudget();
+
+export function resetBudgetRenewalFixture() {
+  budget = seedBudget();
+}
+
+export function budgetRenewalFixtureActive() {
+  return new URLSearchParams(window.location.search).get("fleetFixture") === "budget-renewal";
+}
+
+export function handleBudgetRenewalFixture(command: string, params: Record<string, unknown>, requestId: string) {
+  if (!budgetRenewalFixtureActive() || (command !== "budget.status" && command !== "budget.set")) return undefined;
+  const rejected = (messageKey: string) => ({ ok: false, requestId,
+    error: { code: "INVALID_INPUT", retryable: false, messageKey } });
+  if (params.scopeKey !== scopeKey) return rejected("orch.error.previewOnly");
+  if (command === "budget.status") return { ok: true, requestId, result: structuredClone(budget) };
+
+  // Model only the explicit renewal wire, not ordinary policy writes or any
+  // provider behavior. Preserve the fixture ledger on every rejected receipt.
+  const { renewExpectedResetAtMs, resetAtMs, limitNano } = params;
+  if (Object.keys(params).length !== 4 || renewExpectedResetAtMs !== budget.resetAtMs || budget.resetAtMs > Date.now()
+    || typeof resetAtMs !== "number" || !Number.isSafeInteger(resetAtMs) || resetAtMs <= Date.now()
+    || typeof limitNano !== "string" || !/^[1-9]\d{0,17}$/.test(limitNano)
+    || budget.previousPeriodUnresolved || budget.reservedNano !== "0" || budget.unknownNano !== "0") {
+    return rejected("orch.error.budgetResetRequired");
+  }
+  const closedPeriod = { previousResetAtMs: budget.resetAtMs, nextResetAtMs: resetAtMs,
+    previousLimitNano: budget.limitNano, closingSettledNano: budget.settledNano, closingLateCarryNano: budget.lateSettledCarryNano };
+  budget = { ...budget, resetAtMs, limitNano, settledNano: "0", lateSettledCarryNano: "0",
+    historicalSettledNano: (BigInt(budget.historicalSettledNano) + BigInt(budget.settledNano)).toString(),
+    blocked: false, blockReason: undefined, closedPeriods: [closedPeriod, ...budget.closedPeriods] };
+  return { ok: true, requestId, result: structuredClone(budget) };
+}

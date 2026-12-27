@@ -6,11 +6,11 @@ import { Button } from "../ui/Button";
 import { Modal } from "../ui/Modal";
 import { FleetDocxRead } from "./FleetDocxRead";
 import { FleetFileStat } from "./FleetFileStat";
+import { completeBudgetPeriod, matchingRenewal, readableBudget, type Budget } from "./budgetPeriod";
 
 type Props = { run: OrchestrationRun; task: OrchestrationTask; onClose: () => void };
 type Delivery = { id: string; preview: { title: string; step: string; head: string; tree: string;
   root: string; base: string; branch: string; baseOid: string; repoId: string; files: string[] } };
-type Budget = { blockReason?: string; resetAtMs?: number | null; limitNano: string; settledNano: string; reservedNano: string; unknownNano: string };
 type Preview = { headOid: string; branch: string; changedFiles: string[]; steps: { step: string }[] };
 type Checkpoint = { treeOid: string; skippedFiles: string[] };
 type BranchRef = { runId: string; taskId: string; dispatchId: string; branch: string; headOid: string; baseCommit: string };
@@ -35,6 +35,9 @@ export function FleetRunTools({ run, task, onClose }: Props) {
   const [amount, setAmount] = useState("");
   const [turn, setTurn] = useState("");
   const [turnMode, setTurnMode] = useState("strict");
+  const [budgetSnapshot, setBudgetSnapshot] = useState<{ key: string; budget: Budget }>();
+  const [budgetReset, setBudgetReset] = useState("");
+  const [renewConfirmed, setRenewConfirmed] = useState(false);
   const [session, setSession] = useState("");
   const [grant, setGrant] = useState<GrantStatus>();
   const [grantRefresh, setGrantRefresh] = useState(0);
@@ -66,6 +69,28 @@ export function FleetRunTools({ run, task, onClose }: Props) {
   const scopeKey = "run:" + runId;
   const limitNano = nanoUsd(amount);
   const turnNano = nanoUsd(turn);
+  const budgetKey = JSON.stringify([generation, runId, run.state, windowLabel, connected]);
+  const currentBudgetKey = useRef(budgetKey);
+  currentBudgetKey.current = budgetKey;
+  const observedBudget = budgetSnapshot?.key === budgetKey ? budgetSnapshot.budget : undefined;
+  const oldReset = observedBudget?.resetAtMs;
+  const expiredBudget = typeof oldReset === "number" && oldReset <= Date.now();
+  const fixedBoundary = typeof oldReset === "number" && !expiredBudget;
+  const nextReset = budgetReset ? Date.parse(budgetReset) : NaN;
+  const validNextReset = Number.isSafeInteger(nextReset) && nextReset > Date.now()
+    && nextReset <= 8_640_000_000_000_000;
+  const canEditPeriod = windowLabel === "main" && run.state === "active";
+  const renewalKnown = !!observedBudget && completeBudgetPeriod(observedBudget, scopeKey);
+  const renewalBlocked = !renewalKnown ? "orchestration.budgetStatusRequired"
+    : observedBudget.previousPeriodUnresolved || observedBudget.reservedNano !== "0" || observedBudget.unknownNano !== "0"
+      ? "orchestration.budgetPreviousPeriodUnresolved"
+      : !validNextReset || typeof oldReset !== "number" || nextReset <= oldReset ? "orchestration.budgetRenewalDateRequired"
+      : !limitNano ? "orchestration.budgetRenewalLimitRequired" : undefined;
+  useEffect(() => {
+    setBudgetSnapshot(undefined);
+    setBudgetReset("");
+    setRenewConfirmed(false);
+  }, [budgetKey]);
   const modelIds = models.split("\n").map((s) => s.trim()).filter(Boolean);
   const validModels = (modelIds.length === 2 || modelIds.length === 3)
     && new Set(modelIds.map((id) => id.toLowerCase())).size === modelIds.length;
@@ -112,21 +137,28 @@ export function FleetRunTools({ run, task, onClose }: Props) {
   const cronBudgetValid = !!turnNano && (!limitNano || BigInt(turnNano) <= BigInt(limitNano));
   const group = tasks.filter((row) => row.runId === runId);
   const ready = !task.planOnly && run.leadAgent !== "Taomni Built-in";
-  const submit = async <T,>(command: string, params: Record<string, unknown>, format: (data: T) => string) => {
+  const submit = async <T,>(command: string, params: Record<string, unknown>, format: (data: T) => string,
+    stillCurrent: () => boolean = () => true) => {
     if (pending.current || !connected) return;
     pending.current = true;
     setBusy(true);
+    if (command !== "budget.status" && command !== "budget.set") {
+      setBudgetSnapshot(undefined);
+      setRenewConfirmed(false);
+    }
     setMessage("");
     setMessageScope(undefined);
     setError("");
     try {
       const response = await orchestrationRequest<T>(command, params);
-      if (!mounted.current || generation !== useOrchestrationStore.getState().generation) return;
+      if (!mounted.current || generation !== useOrchestrationStore.getState().generation || !stillCurrent()) return;
       if (!response.ok || !response.result) {
         const key = response.error?.messageKey;
         setError(key === "orch.error.deliveryChanged" ? t("orchestration.deliveryChanged")
           : key === "orch.error.deliveryUnconfirmed" ? t("orchestration.deliveryUnknown")
           : key === "orch.error.deliveryUnavailable" ? t("orchestration.deliveryUnavailable")
+          : key === "orch.error.budgetResetRequired" ? t("orchestration.budgetResetRequired")
+          : key === "orch.error.budgetPreviousPeriodUnresolved" ? t("orchestration.budgetPreviousPeriodUnresolved")
           : params.action === "git.branch" && (key === "orch.error.branchIdentityChanged" || key === "orch.error.worktreeNotBound")
             ? t("orchestration.branchReadChanged")
           : params.action === "git.branch" && key === "orch.error.branchReadUnsupported" ? t("orchestration.branchReadUnsupported")
@@ -136,13 +168,44 @@ export function FleetRunTools({ run, task, onClose }: Props) {
       setMessage(format(response.result));
       if (command.startsWith("race.") || command === "handover.decide") await refresh();
     } catch {
-      if (mounted.current) setError(t("orchestration.readFailure"));
+      if (mounted.current && stillCurrent()) setError(t("orchestration.readFailure"));
     } finally {
       pending.current = false;
       if (mounted.current) setBusy(false);
     }
   };
   const receipt = (id: string) => t("orchestration.receipt", { id });
+  const invalidateBudget = () => { setBudgetSnapshot(undefined); setRenewConfirmed(false); };
+  const currentBudget = () => currentBudgetKey.current === budgetKey;
+  const readBudget = () => {
+    if (pending.current) return;
+    invalidateBudget();
+    void submit<Budget>("budget.status", { scopeKey }, (r) => {
+      if (!readableBudget(r, scopeKey)) throw new Error("Invalid budget status");
+      if (r.scopeKey === scopeKey) setBudgetSnapshot({ key: budgetKey, budget: r });
+      if (typeof r.resetAtMs === "number" && r.resetAtMs > Date.now()) setBudgetReset("");
+      setMessageScope(budgetKey);
+      return t("orchestration.balance", { limit: usd(r.limitNano), spent: usd(r.settledNano),
+        reserved: usd(r.reservedNano), unknown: usd(r.unknownNano) }) + (r.resetAtMs != null
+          ? " · " + t("orchestration.budgetResetAt", { time: new Date(r.resetAtMs).toLocaleString() }) : "")
+        + (r.blockReason ? " · " + t(r.blockReason === "orch.error.strictBudgetUnbounded" ? "orchestration.unbounded"
+          : r.blockReason === "orch.error.budgetResetRequired" ? "orchestration.budgetResetRequired"
+          : r.blockReason === "orch.error.budgetPreviousPeriodUnresolved" ? "orchestration.budgetPreviousPeriodUnresolved" : "orchestration.overLimit") : "");
+    }, currentBudget);
+  };
+  const renewBudget = () => {
+    if (pending.current || !canEditPeriod || !expiredBudget || renewalBlocked || !renewConfirmed
+      || typeof oldReset !== "number" || nextReset <= Date.now()) return;
+    // No consent is reusable after a failed, ambiguous, or stale response.
+    invalidateBudget();
+    void submit<Budget>("budget.set", { scopeKey, limitNano, resetAtMs: nextReset, renewExpectedResetAtMs: oldReset }, (r) => {
+      if (!matchingRenewal(r, scopeKey, oldReset, nextReset, limitNano)) throw new Error("Invalid budget renewal receipt");
+      setBudgetSnapshot({ key: budgetKey, budget: r });
+      setBudgetReset("");
+      setMessageScope(budgetKey);
+      return t("orchestration.budgetRenewed");
+    }, currentBudget);
+  };
   const review = (step: string) => submit<Delivery>("pr.delivery", {
     mode: "preview", step, runId, title: step === "push" ? "push" : title, repoId,
   }, (r) => { setDelivery(r); return receipt(r.id); });
@@ -167,29 +230,55 @@ export function FleetRunTools({ run, task, onClose }: Props) {
       <fieldset className="space-y-3" disabled={busy || !connected}>
         <label className="block">{t("orchestration.limitUsd")}
           <input className={field} data-testid="fleet-limit" inputMode="decimal" value={amount}
-            onChange={(e) => setAmount(e.target.value)} />
+            onChange={(e) => { setAmount(e.target.value); setRenewConfirmed(false); }} />
         </label>
         <label className="block">{t("orchestration.turnUsd")}
-          <input className={field} data-testid="fleet-turn-limit" value={turn} inputMode="decimal"
-            onChange={(e) => setTurn(e.target.value)} />
+          <input className={field} data-testid="fleet-turn-limit" value={turn} inputMode="decimal" disabled={expiredBudget}
+            onChange={(e) => { setTurn(e.target.value); setRenewConfirmed(false); }} />
         </label>
         <select className="taomni-input w-full" aria-label={t("orchestration.turnUsd")}
-          data-testid="fleet-turn-mode" value={turnMode} onChange={(e) => setTurnMode(e.target.value)}>
+          data-testid="fleet-turn-mode" value={turnMode} disabled={expiredBudget}
+          onChange={(e) => { setTurnMode(e.target.value); setRenewConfirmed(false); }}>
           <option value="strict">{t("orchestration.strictCap")}</option>
           <option value="reserve">{t("orchestration.reserveCap")}</option>
         </select>
         <p>{t(turnMode === "reserve" ? "orchestration.reserveCap" : "orchestration.unbounded")}</p>
         <div className="flex flex-wrap gap-2">
-          <Button data-testid="fleet-budget-set" disabled={!limitNano || Boolean(turn && (!turnNano || BigInt(turnNano) > BigInt(limitNano))) || (!turn && turnMode === "reserve")}
-            onClick={() => void submit<{ limitNano: string }>("budget.set", { scopeKey, limitNano, ...(turnNano ? { turnNano, turnMode } : {}) },
-              (r) => receipt("$" + usd(r.limitNano)))}>{t("orchestration.saveLimit")}</Button>
-          <Button data-testid="fleet-budget-read" onClick={() => void submit<Budget>("budget.status", { scopeKey },
-            (r) => t("orchestration.balance", { limit: usd(r.limitNano), spent: usd(r.settledNano),
-              reserved: usd(r.reservedNano), unknown: usd(r.unknownNano) }) + (r.resetAtMs != null
-                ? " · " + t("orchestration.budgetResetAt", { time: new Date(r.resetAtMs).toLocaleString() }) : "")
-              + (r.blockReason ? " · " + t(r.blockReason === "orch.error.strictBudgetUnbounded" ? "orchestration.unbounded"
-                : r.blockReason === "orch.error.budgetResetRequired" ? "orchestration.budgetResetRequired" : "orchestration.overLimit") : ""))}>{t("orchestration.checkLimit")}</Button>
+          <Button data-testid="fleet-budget-set" disabled={!limitNano || expiredBudget || (budgetReset !== "" && !validNextReset) || Boolean(turn && (!turnNano || BigInt(turnNano) > BigInt(limitNano))) || (!turn && turnMode === "reserve")}
+            onClick={() => {
+              invalidateBudget();
+              void submit<{ scopeKey: string; limitNano: string }>("budget.set", { scopeKey, limitNano, ...(turnNano ? { turnNano, turnMode } : {}),
+                ...(canEditPeriod && !fixedBoundary && validNextReset ? { resetAtMs: nextReset } : {}) }, (r) => {
+                if (r.scopeKey !== scopeKey || r.limitNano !== limitNano) throw new Error("Invalid budget limit receipt");
+                setBudgetReset("");
+                setMessageScope(budgetKey);
+                return receipt("$" + usd(r.limitNano));
+              }, currentBudget);
+            }}>{t("orchestration.saveLimit")}</Button>
+          <Button data-testid="fleet-budget-read" onClick={readBudget}>{t("orchestration.checkLimit")}</Button>
         </div>
+        {canEditPeriod && <div className="space-y-2">
+          <label className="block">{t("orchestration.budgetPeriodEnd")}
+            <input type="datetime-local" className="taomni-input w-full" data-testid="fleet-budget-reset-date"
+              disabled={fixedBoundary} value={budgetReset} onChange={(e) => { setBudgetReset(e.target.value); setRenewConfirmed(false); }} />
+          </label>
+          {fixedBoundary && <p>{t("orchestration.budgetBoundaryFixed")}</p>}
+          {!observedBudget && <p>{t("orchestration.budgetStatusRequired")}</p>}
+          {renewalKnown && <>
+            <p data-testid="fleet-budget-history">{t("orchestration.budgetHistoricalSettled", { amount: usd(observedBudget.historicalSettledNano!) })}</p>
+            <p data-testid="fleet-budget-late-carry">{t("orchestration.budgetLateCarry", { amount: usd(observedBudget.lateSettledCarryNano!) })}</p>
+          </>}
+          {expiredBudget && <>
+            <p>{t("orchestration.budgetRenewalOnly")}</p>
+            <p data-testid="fleet-budget-renew-status" role="status">{t(renewalBlocked ?? (renewConfirmed ? "orchestration.budgetRenewalReady" : "orchestration.budgetConsentRequired"))}</p>
+            <label className="flex min-h-6 items-start gap-2">
+              <input className="taomni-checkbox" type="checkbox" data-testid="fleet-budget-renew-confirm"
+                disabled={!!renewalBlocked} checked={renewConfirmed} onChange={(e) => setRenewConfirmed(e.target.checked)} />
+              {t("orchestration.budgetPeriodConsent")}
+            </label>
+            <Button data-testid="fleet-budget-renew" disabled={!!renewalBlocked || !renewConfirmed} onClick={renewBudget}>{t("orchestration.budgetRenew")}</Button>
+          </>}
+        </div>}
         {windowLabel === "main" && run.state === "active" && task.dispatchState === "active" && task.activeDispatchId && (
           <Button data-testid="fleet-branch-read"
             onClick={() => void submit<BranchRef>("domain.execute", {
@@ -334,8 +423,8 @@ export function FleetRunTools({ run, task, onClose }: Props) {
             (r) => receipt(r.triggerId))}>{t("orchestration.cronPause")}</Button>
         </div>}
       </fieldset>
-      {message && (!messageScope || messageScope === branchKey) && <p role="status" data-testid="fleet-tools-result">{message}</p>}
-      {error && <p role="alert">{error}</p>}
+      {message && (!messageScope || messageScope === branchKey || messageScope === budgetKey) && <p role="status" data-testid="fleet-tools-result">{message}</p>}
+      {error && <p role="alert" data-testid="fleet-tools-error">{error}</p>}
     </div>
   </Modal>;
 }

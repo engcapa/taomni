@@ -53,7 +53,10 @@ pub(super) fn configure(
 }
 
 pub(super) fn status(store: &OrchestrationStore, scope: &str) -> Result<Value, OrchestrationError> {
-    let mut result = json!(store.query_budget_status(scope)?);
+    let budget = store.query_budget_status(scope)?;
+    let previous_unresolved = budget.previous_period_unresolved;
+    let mut result = json!(budget);
+    result["closedPeriods"] = json!(store.budget_cycle_history(scope)?);
     let blocked: Option<String> = store
         .conn
         .query_row(
@@ -67,7 +70,10 @@ pub(super) fn status(store: &OrchestrationStore, scope: &str) -> Result<Value, O
     let expired = result["resetAtMs"]
         .as_i64()
         .is_some_and(|deadline| deadline <= super::store::now_ms());
-    if expired {
+    if previous_unresolved {
+        result["blocked"] = json!(true);
+        result["blockReason"] = json!("orch.error.budgetPreviousPeriodUnresolved");
+    } else if expired {
         result["blocked"] = json!(true);
         result["blockReason"] = json!("orch.error.budgetResetRequired");
     } else if let Some(reason) = blocked {

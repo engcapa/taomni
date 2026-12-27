@@ -16269,6 +16269,30 @@ controls:
 - id: fleet-budget-read
   selector: '[data-testid="fleet-budget-read"]'
   kind: interactive
+- id: fleet-budget-reset-date
+  selector: '[data-testid="fleet-budget-reset-date"]'
+  kind: interactive
+  optional: true # main desktop Run Tools for an active Run
+- id: fleet-budget-renew-confirm
+  selector: '[data-testid="fleet-budget-renew-confirm"]'
+  kind: interactive
+  optional: true # exact expired period; mounted FleetBudgetCycles verifies consent
+- id: fleet-budget-renew
+  selector: '[data-testid="fleet-budget-renew"]'
+  kind: interactive
+  optional: true # exact expired period; positive renewal requires a Core receipt
+- id: fleet-budget-renew-status
+  selector: '[data-testid="fleet-budget-renew-status"]'
+  kind: display
+  optional: true # expired period blocked/ready reason
+- id: fleet-budget-history
+  selector: '[data-testid="fleet-budget-history"]'
+  kind: display
+  optional: true # complete authoritative period status
+- id: fleet-budget-late-carry
+  selector: '[data-testid="fleet-budget-late-carry"]'
+  kind: display
+  optional: true # complete authoritative period status
 - id: fleet-cron-schedule
   selector: '[data-testid="fleet-cron-schedule"]'
   kind: interactive
@@ -16280,6 +16304,10 @@ controls:
 - id: fleet-tools-result
   selector: '[data-testid="fleet-tools-result"]'
   kind: display
+- id: fleet-tools-error
+  selector: '[data-testid="fleet-tools-error"]'
+  kind: display
+  optional: true # only on refused or malformed Run Tools responses
 - id: fleet-tools-close
   selector: '[data-testid="fleet-tools-close"]'
   kind: interactive
@@ -16481,6 +16509,14 @@ controls:
 - id: usage-pricing-refresh
   selector: '[data-testid="usage-pricing-refresh"]'
   kind: interactive
+- id: usage-pricing-stale-banner
+  selector: '[data-testid="usage-pricing-stale-banner"]'
+  kind: display
+  optional: true # only for stale or unverified price tables
+- id: usage-pricing-retry
+  selector: '[data-testid="usage-pricing-retry"]'
+  kind: interactive
+  optional: true # only when the pricing warning is displayed
 - id: fleet-diff-viewed-toggle
   selector: '[data-testid="fleet-diff-viewed-toggle"]'
   kind: interactive
@@ -16750,6 +16786,10 @@ controls:
 
 Agents / Crew 各入口（Home、Agents 侧栏与 Ctrl/Cmd+K 命令面板）打开 Fleet Feed 编排工作台，支持新建运行、审批与问答、Diff 评审标注、运行时并发槽位设置与用量费用面板；全局 Ctrl/Cmd+K 命令面板仍可检索工作区、会话与工具动作并执行跳转。
 
+`TC-AGENT-030` 保留用量范围、来源、代理与扫描流程，并通过独立 `fleetFixture=usage-pricing` 验证价表来源未验证的提示、未知总额/模型价格、独立 provider reported cost 及重试和清空价格 endpoint 后恢复刷新。价表来源未验证或过期的提示复用原 pricing banner；Core 独立回归验证响应上限/版本/币种/溢出与未知预算保留、provider reported cost 迟到结转、无参数重试与显式清空路由的差异；浏览器估算展示不证明真实外部价格或账单身份。现有 policy/dependencies 中的精确 ID 保持不变。
+
+
+`TC-AGENT-035` R9 校验 Run Tools 预算日期、无权读取真实状态时不出现续订/同意/历史费用/迟到费用或伪造回执；R10 使用完全隔离的 `fleetFixture=budget-renewal` 内存合成账本，通过真实控件读取已结束周期、填写日期、明确确认、修改使旧同意失效、续订并重开核对保留的历史费用与迟到结转。挂载测试 `FleetBudgetCycles` 另校验精确 scope/周期、未决费用阻断、重读/修改后同意失效、迟到响应和匹配归档回执。真实归档与预算结转由 Core 及托管证据独立验证。
 
 工作区普通目录复用完整编辑器、LSP 与全局外观设置：`TC-WS-034`（browser），`TC-WS-035`（native、真实 Java LSP 与磁盘）。
 

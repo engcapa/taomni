@@ -1,6 +1,6 @@
 id: TC-AGENT-030
 title: Fleet usage range/source filters, pricing refresh, and authorized directory scan controls
-description: Browser preview verifies P0b usage ledger controls, the opt-in scan receipt and its persistence across reopening Settings. Native log IO and cancellation are separate Rust/hosted assertions.
+description: Browser preview verifies P0b usage ledger controls, the unverified price warning and unknown grand total, the opt-in scan receipt and its persistence across reopening Settings. Native log IO, cancellation, bounded/validated pricing and budget settlement are separate Rust/hosted assertions.
 modes:
 - browser
 covers:
@@ -13,7 +13,7 @@ tags:
 - regression
 timeout_sec: 100
 steps:
-- open: ${cfg.app.base_url}
+- open: ${cfg.app.base_url}/?fleetFixture=usage-pricing
 - vault_first_run: qa-agent-030
 - wait_for: '[data-testid="welcome-panel"]'
 - click: '[data-testid="nav-mode-home"]'
@@ -36,6 +36,27 @@ steps:
     contains: gpt-5-codex
 - click: '[data-testid="usage-pricing-refresh"]'
 - assert_visible: '[data-testid="usage-total-usd"]'
+- assert_pattern:
+    selector: '[data-testid="usage-total-usd"]'
+    regex: '—$'
+- assert_text_equals:
+    selector: '[data-testid="fleet-usage-view"] tbody tr td:last-child'
+    equals: '—'
+- assert_text:
+    selector: '[data-testid="usage-pricing-stale-banner"]'
+    contains: 'This price source is unverified'
+- assert_text:
+    selector: '[data-testid="fleet-usage-view"]'
+    contains: 'Provider reported: $0.6000'
+- assert_solid_text_contrast:
+    selector: '[data-testid="usage-pricing-stale-banner"]'
+    minimum: 4.5
+    composite_ancestors: true
+- click: '[data-testid="usage-pricing-retry"]'
+- assert_enabled: '[data-testid="usage-pricing-retry"]'
+- assert_pattern:
+    selector: '[data-testid="usage-total-usd"]'
+    regex: '—$'
 - click: '[data-testid="fleet-settings-btn"]'
 - wait_for: '[data-testid="fleet-settings-modal"]'
 - fill:
@@ -71,6 +92,21 @@ steps:
     name: value
     equals: /tmp/qa-authorized-logs
 - assert_no_runtime_errors: null
+- fill:
+    selector: '[data-testid="fleet-settings-pricing-endpoint"]'
+    value: https://pricing.example.invalid/fixture.json
+- click: '[data-testid="fleet-settings-pricing-refresh"]'
+- assert_enabled: '[data-testid="fleet-settings-pricing-refresh"]'
+- fill:
+    selector: '[data-testid="fleet-settings-pricing-endpoint"]'
+    value: ''
+- click: '[data-testid="fleet-settings-pricing-refresh"]'
+- assert_enabled: '[data-testid="fleet-settings-pricing-refresh"]'
+- assert_attribute:
+    selector: '[data-testid="fleet-settings-pricing-endpoint"]'
+    name: value
+    equals: ''
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -96,6 +132,29 @@ verification:
     - 12
     - 14
     - 16
+  - id: R4
+    requirement: Unverified pricing is distinguished from settled charges, preserving unknown totals and reported costs even after refreshing the preview fixture.
+    ui_standard:
+    - UI-FND-03a
+    - UI-I18N-01
+    - UI-BTN-01
+    actions: [13, 15, 22]
+    checkpoints:
+    - step: 17
+      expectation: The grand total remains unknown for a pricing gap.
+    - step: 18
+      expectation: The selected model's estimate is not displayed as a known price when evidence is unverified.
+    - step: 19
+      expectation: The translated warning identifies the unverified source independently of expiry.
+    - step: 20
+      expectation: A separate provider-reported amount remains visible.
+    - step: 21
+      expectation: Warning text has at least 4.5 to 1 contrast against its painted background.
+    - step: 23
+      expectation: Retry is enabled again after refresh.
+    - step: 24
+      expectation: Refresh never turns the fixture's unverified price into a known total.
+    results: [17, 18, 19, 20, 21, 23, 24]
   - id: R2
     requirement: Opt-in usage directory scan reports recordsUpserted accurately and Settings/Custom/Direct proxy routing controls work inside Runtime Settings.
     ui_standard:
@@ -103,45 +162,59 @@ verification:
     - UI-INP-03
     - UI-SEL-01
     actions:
-    - 17
-    - 19
-    - 20
-    - 23
     - 25
-    - 26
     - 27
+    - 28
+    - 31
+    - 33
+    - 34
+    - 35
     checkpoints:
-    - step: 18
+    - step: 26
       expectation: Settings dialog opens with scan and route controls.
-    - step: 22
+    - step: 30
       expectation: Directory scan reports 2 records imported matching Rust recordsUpserted.
-    - step: 24
+    - step: 32
       expectation: Selecting custom proxy mode reveals the feature-specific proxy URL input.
-    - step: 29
+    - step: 37
       expectation: No uncaught renderer or promise errors occurred.
     results:
-    - 18
-    - 22
-    - 24
-    - 29
+    - 26
+    - 30
+    - 32
+    - 37
   - id: R3
     requirement: Closing Settings with the keyboard does not discard the import receipt or the selected directory; reopening restores both.
     ui_standard: [UI-PAT-09, UI-KEY-01, UI-BTN-04]
-    actions: [30, 32]
+    actions: [38, 40]
     checkpoints:
-    - step: 31
+    - step: 39
       expectation: Escape dismisses only the Settings dialog.
-    - step: 34
+    - step: 42
       expectation: The previous fixture scan receipt is still visible.
-    - step: 35
+    - step: 43
       expectation: The authorized directory is retained without starting another scan.
-    - step: 36
+    - step: 44
       expectation: Reopening does not cause a renderer or promise error.
-    results: [31, 34, 35, 36]
+    results: [39, 42, 43, 44]
+  - id: R5
+    requirement: An explicitly cleared pricing endpoint remains blank and refresh is available again; the Rust route test separately verifies clearing the saved endpoint while omission preserves retries.
+    ui_standard: [UI-INP-01, UI-BTN-04]
+    actions: [45, 46, 48, 49]
+    checkpoints:
+    - step: 47
+      expectation: Refresh finishes after setting an explicit preview endpoint.
+    - step: 50
+      expectation: Refresh finishes after clearing the endpoint.
+    - step: 51
+      expectation: The cleared input remains blank.
+    - step: 52
+      expectation: No renderer or promise error occurred.
+    results: [47, 50, 51, 52]
   visual:
   - check: Layout, contrast and clipping
     method: manual
-    reason: Review retained screenshot in current window and theme.
+    reason: Review retained screenshot in current window and theme; both themes and UI font-size 10/18 endpoints remain separate visual checks.
   native:
   - check: Real SQLite usage ledger and file scanner
     method: external
@@ -155,3 +228,6 @@ ui_standard:
 - UI-PAT-09
 - UI-KEY-01
 - UI-BTN-04
+- UI-FND-03a
+- UI-I18N-01
+- UI-INP-01

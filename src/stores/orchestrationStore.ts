@@ -731,8 +731,8 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
       if (proxyMode === "custom" && opts.proxyUrl?.trim()) {
         params.proxyUrl = opts.proxyUrl.trim();
       }
-      if (opts.endpointUrl?.trim()) {
-        params.endpointUrl = opts.endpointUrl.trim();
+      if (opts.endpointUrl !== undefined) {
+        params.endpointUrl = opts.endpointUrl.trim() || null;
       }
     }
     const resp = await orchestrationRequest("usage.pricing_refresh", params);

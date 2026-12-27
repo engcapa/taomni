@@ -174,7 +174,8 @@ impl OrchestrationStore {
         }
         let mut costs = TurnCosts::default();
         let mut stmt = self.conn.prepare(
-            "SELECT turn_id,request_id,reported_cost_nano,estimated_cost_nano,price_quality,usage_quality
+            "SELECT turn_id,request_id,reported_cost_nano,estimated_cost_nano,price_quality,usage_quality,pricing_version,observed_at_ms,model,
+                    input_tokens,cache_read_tokens,cache_write_5m_tokens,cache_write_1h_tokens,output_tokens,reasoning_tokens
              FROM usage_records WHERE dispatch_id=?1"
         ).map_err(|e|store_err("read budget usage",e))?;
         let rows = stmt
@@ -186,18 +187,47 @@ impl OrchestrationStore {
                     r.get::<_, Option<String>>(3)?,
                     r.get::<_, String>(4)?,
                     r.get::<_, String>(5)?,
+                    r.get::<_, Option<String>>(6)?,
+                    r.get::<_, i64>(7)?,
+                    r.get::<_, String>(8)?,
+                    [
+                        r.get::<_, i64>(9)?,
+                        r.get(10)?,
+                        r.get(11)?,
+                        r.get(12)?,
+                        r.get(13)?,
+                        r.get(14)?,
+                    ],
                 ))
             })
             .map_err(|e| store_err("query budget usage", e))?;
         for row in rows {
-            let (turn, request, reported, estimated, price, quality) =
-                row.map_err(|e| store_err("decode budget usage", e))?;
+            let (
+                turn,
+                request,
+                reported,
+                estimated,
+                price,
+                quality,
+                pricing_version,
+                observed_at,
+                model,
+                counts,
+            ) = row.map_err(|e| store_err("decode budget usage", e))?;
             let cost = if !matches!(quality.as_str(), "confirmed" | "provisional") {
                 None
             } else if let Some(raw) = reported {
                 parse_nano(&raw).ok()
-            } else if price != "missing_price" {
-                estimated.as_deref().and_then(|n| parse_nano(n).ok())
+            } else if matches!(price.as_str(), "priced" | "estimated_fallback")
+                && counts.iter().all(|n| *n >= 0)
+            {
+                let expected = pricing_version.as_deref().and_then(|version| {
+                    self.reference_cost_at(version, &model, observed_at, counts.map(|n| n as u64))
+                });
+                estimated
+                    .as_deref()
+                    .and_then(|n| parse_nano(n).ok())
+                    .filter(|n| expected == Some(*n))
             } else {
                 None
             };

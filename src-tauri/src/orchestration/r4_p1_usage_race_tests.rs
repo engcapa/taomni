@@ -118,6 +118,14 @@ for raw in sys.stdin:
     let disp_cx: String;
     {
         let svc = Arc::new(OrchestrationService::open_persistent(&profile, "gen-r4-09").unwrap());
+        svc.commit(|s| {
+            s.save_pricing_table(
+                super::pricing_table::TEST_REFERENCE_VERSION,
+                &super::pricing_table::test_reference_rates(),
+                now_ms(),
+            )
+        })
+        .unwrap();
         let sup = OrchestrationSupervisor::fixture(
             svc.clone(),
             SupervisorConfig {

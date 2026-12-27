@@ -3930,9 +3930,16 @@
 - `[data-testid="fleet-limit"]` — interactive — F-WS-6.fleet-limit
 - `[data-testid="fleet-budget-set"]` — interactive — F-WS-6.fleet-budget-set
 - `[data-testid="fleet-budget-read"]` — interactive — F-WS-6.fleet-budget-read
+- `[data-testid="fleet-budget-reset-date"]` — interactive [optional] — F-WS-6.fleet-budget-reset-date
+- `[data-testid="fleet-budget-renew-confirm"]` — interactive [optional] — F-WS-6.fleet-budget-renew-confirm
+- `[data-testid="fleet-budget-renew"]` — interactive [optional] — F-WS-6.fleet-budget-renew
+- `[data-testid="fleet-budget-renew-status"]` — display [optional] — F-WS-6.fleet-budget-renew-status
+- `[data-testid="fleet-budget-history"]` — display [optional] — F-WS-6.fleet-budget-history
+- `[data-testid="fleet-budget-late-carry"]` — display [optional] — F-WS-6.fleet-budget-late-carry
 - `[data-testid="fleet-cron-schedule"]` — interactive [optional] — F-WS-6.fleet-cron-schedule
 - `[data-testid="fleet-cron-start"]` — interactive [optional] — F-WS-6.fleet-cron-start
 - `[data-testid="fleet-tools-result"]` — display — F-WS-6.fleet-tools-result
+- `[data-testid="fleet-tools-error"]` — display [optional] — F-WS-6.fleet-tools-error
 - `[data-testid="fleet-tools-close"]` — interactive — F-WS-6.fleet-tools-close
 - `[data-testid="fleet-capture"]` — interactive — F-WS-6.fleet-capture
 - `[data-testid="fleet-restore"]` — interactive — F-WS-6.fleet-restore
@@ -4000,6 +4007,8 @@
 - `[data-testid="usage-range-30d"]` — interactive — F-WS-6.usage-range-30d
 - `[data-testid="usage-source-filter"]` — interactive — F-WS-6.usage-source-filter
 - `[data-testid="usage-pricing-refresh"]` — interactive — F-WS-6.usage-pricing-refresh
+- `[data-testid="usage-pricing-stale-banner"]` — display [optional] — F-WS-6.usage-pricing-stale-banner
+- `[data-testid="usage-pricing-retry"]` — interactive [optional] — F-WS-6.usage-pricing-retry
 - `[data-testid="fleet-diff-viewed-toggle"]` — interactive — F-WS-6.fleet-diff-viewed-toggle
 - `[data-testid="fleet-approval-transfer"]` — interactive — F-WS-6.fleet-approval-transfer
 - `[data-testid="fleet-settings-scan-dir"]` — interactive — F-WS-6.fleet-settings-scan-dir

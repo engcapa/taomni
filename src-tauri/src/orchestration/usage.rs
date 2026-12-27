@@ -89,7 +89,10 @@ pub struct UsageRecord {
 
 /// Compute fixed-point cost; if cache read/write rates are unpublished, estimate using input rate
 /// and explicitly mark `used_cache_fallback = true, cache_savings_known = false` (§8).
-pub fn calculate_cost(tokens: &TokenUsage, rate: &ModelPriceRate) -> CostEstimate {
+pub fn calculate_cost(tokens: &TokenUsage, rate: &ModelPriceRate) -> Option<CostEstimate> {
+    if rate.currency != "USD" || tokens.cached_input_tokens > tokens.input_tokens {
+        return None;
+    }
     let non_cached = tokens.non_cached_input() as u128;
     let mut used_fallback = false;
     let cache_read_rate = match rate.cache_read_nano_per_token {
@@ -110,19 +113,20 @@ pub fn calculate_cost(tokens: &TokenUsage, rate: &ModelPriceRate) -> CostEstimat
             rate.input_nano_per_token
         }
     };
-    let total_nano_usd = non_cached * rate.input_nano_per_token
-        + (tokens.cached_input_tokens as u128) * cache_read_rate
-        + (tokens.cache_write_tokens as u128) * cache_write_rate
-        + (tokens.output_tokens as u128) * rate.output_nano_per_token;
+    let total_nano_usd = non_cached
+        .checked_mul(rate.input_nano_per_token)?
+        .checked_add((tokens.cached_input_tokens as u128).checked_mul(cache_read_rate)?)?
+        .checked_add((tokens.cache_write_tokens as u128).checked_mul(cache_write_rate)?)?
+        .checked_add((tokens.output_tokens as u128).checked_mul(rate.output_nano_per_token)?)?;
     let display_usd = format_nano_usd_4dp(total_nano_usd);
-    CostEstimate {
+    Some(CostEstimate {
         total_nano_usd,
         display_usd,
         currency: rate.currency.clone(),
         pricing_version: rate.pricing_version.clone(),
         used_cache_fallback: used_fallback,
         cache_savings_known: !used_fallback && rate.cache_read_nano_per_token.is_some(),
-    }
+    })
 }
 
 /// Half-up rounding to 4 decimal places (0.0001 USD = 100_000 nano-USD).
@@ -260,7 +264,7 @@ mod tests {
             reasoning_output_tokens: 0,
         };
         // 60k*3000 + 40k*300 + 10k*3750 + 20k*15000 = 180M + 12M + 37.5M + 300M = 529.5M nano = $0.5295
-        let est = calculate_cost(&usage, &rate);
+        let est = calculate_cost(&usage, &rate).unwrap();
         assert_eq!(est.total_nano_usd, 529_500_000);
         assert_eq!(est.display_usd, "0.5295");
         assert!(!est.used_cache_fallback);
@@ -272,9 +276,37 @@ mod tests {
             cache_write_nano_per_token: None,
             ..rate
         };
-        let est2 = calculate_cost(&usage, &fallback_rate);
+        let est2 = calculate_cost(&usage, &fallback_rate).unwrap();
         assert!(est2.used_cache_fallback);
         assert!(!est2.cache_savings_known);
+    }
+
+    #[test]
+    fn fixed_point_overflow_and_non_usd_are_not_zero_cost() {
+        let mut rate = ModelPriceRate {
+            model_id: "test".into(),
+            pricing_version: "v1".into(),
+            currency: "USD".into(),
+            input_nano_per_token: u128::MAX,
+            cache_read_nano_per_token: Some(1),
+            cache_write_nano_per_token: Some(1),
+            output_nano_per_token: 1,
+        };
+        let tokens = TokenUsage {
+            input_tokens: 2,
+            ..Default::default()
+        };
+        assert!(calculate_cost(&tokens, &rate).is_none());
+        rate.input_nano_per_token = u128::MAX / 2;
+        let tokens = TokenUsage {
+            input_tokens: 2,
+            output_tokens: 2,
+            ..Default::default()
+        };
+        assert!(calculate_cost(&tokens, &rate).is_none());
+        rate.input_nano_per_token = 1;
+        rate.currency = "EUR".into();
+        assert!(calculate_cost(&tokens, &rate).is_none());
     }
 
     #[test]

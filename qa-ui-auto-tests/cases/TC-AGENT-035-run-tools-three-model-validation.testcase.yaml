@@ -1,11 +1,11 @@
 id: TC-AGENT-035
-title: Fleet Run Tools validate model entries, recurring budgets, paired phones, and unknown session-grant status
-description: Browser renderer validation only, using seeded task and device-list preview. It does not start a provider or create race worktrees. The preview fixture explicitly rejects dispatch, recurring automation, transfer, and session-grant requests so failure/recovery is observable without a native side effect. Native dispatch and exact grants are verified separately. R28 Core Viewer text, archive, document, backup and plugin inventory are backend-only domain actions; their real filesystem, SQLite and registry regressions are required in qa-orchestration.yml. This renderer preview does not verify those effects. R29 explicitly retains unavailable status for unbound personal communications, browser, media, and MFA brokers; native negative admission tests run separately, not through the preview fixture. R30 backend regressions exercise exact Run-history FTS5 metadata access, scoped archive publication, recursive grant revocation before claim and receipt replay, no persistence of read bodies in idempotency receipts, and rejection of model digest placeholders before transfer; these are not renderer preview evidence. Scoped relative path exception EXC-FLEET-STAT-PATH preserves the root boundary without a host-wide chooser. Dedicated Unix Core regressions verify explicit path fs.stat metadata, stale grants, linked/nonregular files, replacement detection and CLI request shape; the browser case does not exercise actual filesystem metadata.
+title: Fleet Run Tools validate models, recurring budgets, explicit period renewal, paired phones, and unknown session grants
+description: Browser renderer validation only, using seeded task and device-list preview. It does not start a provider or create race worktrees. The preview fixture explicitly rejects dispatch, recurring automation, transfer, and session-grant requests so failure/recovery is observable without a native side effect. Native dispatch and exact grants are verified separately. R28 Core Viewer text, archive, document, backup and plugin inventory are backend-only domain actions; their real filesystem, SQLite and registry regressions are required in qa-orchestration.yml. This renderer preview does not verify those effects. R29 explicitly retains unavailable status for unbound personal communications, browser, media, and MFA brokers; native negative admission tests run separately, not through the preview fixture. R30 backend regressions exercise exact Run-history FTS5 metadata access, scoped archive publication, recursive grant revocation before claim and receipt replay, no persistence of read bodies in idempotency receipts, and rejection of model digest placeholders before transfer; these are not renderer preview evidence. Scoped relative path exception EXC-FLEET-STAT-PATH preserves the root boundary without a host-wide chooser. Dedicated Unix Core regressions verify explicit path fs.stat metadata, stale grants, linked/nonregular files, replacement detection and CLI request shape; the browser case does not exercise actual filesystem metadata. A separate in-memory budget fixture validates explicit period consent and retained historical charges; the ordinary preview still refuses real budget status, and no provider, ledger storage, or billing operation is performed.
 modes: [browser]
 covers: [F-WS-6]
 fixtures: [reset_db]
 tags: [p0, agents, regression]
-timeout_sec: 90
+timeout_sec: 150
 steps:
 - open: ${cfg.app.base_url}/?fleetFixture=run-tools
 - vault_first_run: qa-agent-035
@@ -179,6 +179,88 @@ steps:
 - click: '[data-testid="fleet-plan-approve"]'
 - assert_not_visible: '[data-testid="fleet-approve-file-stat"]'
 - assert_no_runtime_errors: null
+- click: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-run-tools"]'
+- wait_for: '[data-testid="fleet-budget-reset-date"]'
+- assert_not_visible: '[data-testid="fleet-budget-renew"]'
+- assert_not_visible: '[data-testid="fleet-budget-renew-confirm"]'
+- assert_not_visible: '[data-testid="fleet-budget-history"]'
+- click: '[data-testid="fleet-budget-read"]'
+- assert_text:
+    selector: '[data-testid="fleet-tools-error"]'
+    contains: orch.error.previewOnly
+- assert_not_visible: '[data-testid="fleet-tools-result"]'
+- assert_not_visible: '[data-testid="fleet-budget-renew"]'
+- assert_not_visible: '[data-testid="fleet-budget-renew-confirm"]'
+- assert_not_visible: '[data-testid="fleet-budget-history"]'
+- assert_not_visible: '[data-testid="fleet-budget-late-carry"]'
+- click: '[data-testid="fleet-tools-close"]'
+- assert_not_visible: '[data-testid="fleet-tools-modal"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=budget-renewal
+- wait_for: '[data-testid="home-open-agents"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-run-tools"]'
+- wait_for: '[data-testid="fleet-budget-reset-date"]'
+- click: '[data-testid="fleet-budget-read"]'
+- wait_for: '[data-testid="fleet-budget-renew"]'
+- assert_disabled: '[data-testid="fleet-budget-renew-confirm"]'
+- assert_text:
+    selector: '[data-testid="fleet-budget-renew-status"]'
+    contains: Choose a new period end
+- assert_text:
+    selector: '[data-testid="fleet-budget-history"]'
+    contains: $1.5
+- assert_text:
+    selector: '[data-testid="fleet-budget-late-carry"]'
+    contains: $0.5
+- assert_disabled: '[data-testid="fleet-budget-set"]'
+- fill:
+    selector: '[data-testid="fleet-limit"]'
+    value: '3'
+- fill:
+    selector: '[data-testid="fleet-budget-reset-date"]'
+    value: '2099-01-01T00:00'
+- assert_enabled: '[data-testid="fleet-budget-renew-confirm"]'
+- assert_disabled: '[data-testid="fleet-budget-renew"]'
+- click: '[data-testid="fleet-budget-renew-confirm"]'
+- wait_for: '[data-testid="fleet-budget-renew-confirm"]:checked'
+- assert_enabled: '[data-testid="fleet-budget-renew"]'
+- fill:
+    selector: '[data-testid="fleet-limit"]'
+    value: '4'
+- wait_for: '[data-testid="fleet-budget-renew-confirm"]:not(:checked)'
+- assert_disabled: '[data-testid="fleet-budget-renew"]'
+- click: '[data-testid="fleet-budget-renew-confirm"]'
+- click: '[data-testid="fleet-budget-renew"]'
+- assert_text:
+    selector: '[data-testid="fleet-tools-result"]'
+    contains: New period saved; historical ledger retained.
+- assert_not_visible: '[data-testid="fleet-budget-renew"]'
+- assert_not_visible: '[data-testid="fleet-budget-renew-confirm"]'
+- assert_text:
+    selector: '[data-testid="fleet-budget-history"]'
+    contains: $2.5
+- assert_text_equals:
+    selector: '[data-testid="fleet-budget-late-carry"]'
+    equals: 'Late historical charges carried into this period: $0'
+- assert_disabled: '[data-testid="fleet-budget-reset-date"]'
+- click: '[data-testid="fleet-tools-close"]'
+- assert_not_visible: '[data-testid="fleet-tools-modal"]'
+- click: '[data-testid="fleet-run-tools"]'
+- click: '[data-testid="fleet-budget-read"]'
+- wait_for: '[data-testid="fleet-budget-history"]'
+- assert_text:
+    selector: '[data-testid="fleet-budget-history"]'
+    contains: $2.5
+- assert_text_equals:
+    selector: '[data-testid="fleet-budget-late-carry"]'
+    equals: 'Late historical charges carried into this period: $0'
+- assert_not_visible: '[data-testid="fleet-budget-renew"]'
+- click: '[data-testid="fleet-tools-close"]'
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -284,6 +366,52 @@ verification:
     - {step: 109, expectation: No outstanding scope checkbox remains after approval.}
     - {step: 110, expectation: No uncaught renderer errors.}
     results: [99, 101, 103, 105, 107, 109, 110]
+  - id: R9
+    requirement: The period date field is available, but unavailable authoritative status never fabricates an expired budget, consent, historical charges or renewal receipt.
+    ui_standard: [UI-BTN-01, UI-DLG-04, UI-INP-01, UI-PAT-06]
+    actions: [111, 112, 117, 124]
+    checkpoints:
+    - {step: 113, expectation: The optional period date field is visible.}
+    - {step: 114, expectation: There is no renewal before reading authoritative status.}
+    - {step: 115, expectation: There is no consent before reading authoritative status.}
+    - {step: 116, expectation: No historical charges are fabricated before reading.}
+    - {step: 118, expectation: The preview explicitly refuses real budget status.}
+    - {step: 119, expectation: A failed status request produces no success receipt.}
+    - {step: 120, expectation: Renewal is still unavailable after the failed status request.}
+    - {step: 121, expectation: No consent can be fabricated after the failed status request.}
+    - {step: 122, expectation: Historical charges are absent after failure.}
+    - {step: 123, expectation: No late historical charges are fabricated.}
+    - {step: 125, expectation: Closing leaves no dialog.}
+    - {step: 126, expectation: No uncaught renderer errors.}
+    results: [113, 114, 115, 116, 118, 119, 120, 121, 122, 123, 125, 126]
+  - id: R10
+    requirement: In a separate synthetic ledger fixture, explicitly read an expired period, confirm a future boundary, invalidate consent after edits, renew, and verify retained historical charges after reopening the dialog. This is renderer-only evidence.
+    ui_standard: [UI-BTN-01, UI-CHK-01, UI-CHK-05, UI-DLG-04, UI-INP-01, UI-PAT-06]
+    actions: [127, 129, 131, 132, 134, 141, 142, 145, 148, 151, 152, 159, 161, 162, 167]
+    checkpoints:
+    - {step: 136, expectation: The checkbox is disabled before the next period is valid.}
+    - {step: 137, expectation: The disabled reason asks for a new future boundary.}
+    - {step: 138, expectation: The previous history has a separately displayed $1.5 settled amount.}
+    - {step: 139, expectation: A distinct $0.5 late historical carry is visible.}
+    - {step: 140, expectation: Ordinary budget updates cannot bypass an expired period.}
+    - {step: 143, expectation: The valid date and limit enable explicit consent.}
+    - {step: 144, expectation: Valid inputs alone cannot renew without consent.}
+    - {step: 146, expectation: The person can select consent.}
+    - {step: 147, expectation: The confirmed proposed period can be renewed.}
+    - {step: 149, expectation: Editing the limit invalidates consent.}
+    - {step: 150, expectation: Old consent cannot submit a changed limit.}
+    - {step: 153, expectation: A matching synthetic archive receipt produces a renewal success message.}
+    - {step: 154, expectation: Renewal is absent for the new period.}
+    - {step: 155, expectation: Consent is consumed.}
+    - {step: 156, expectation: Historical settled charges including the closed period remain $2.5.}
+    - {step: 157, expectation: The previously acknowledged late carry is no longer charged in the new period.}
+    - {step: 158, expectation: The active period boundary is fixed.}
+    - {step: 160, expectation: Closing removes the dialog.}
+    - {step: 164, expectation: Reopening and reading retains the synthetic historical ledger.}
+    - {step: 165, expectation: Reopening and reading retains the acknowledged zero carry.}
+    - {step: 166, expectation: Reopening does not expose a second renewal of the same period.}
+    - {step: 168, expectation: No uncaught renderer errors.}
+    results: [136, 137, 138, 139, 140, 143, 144, 146, 147, 149, 150, 153, 154, 155, 156, 157, 158, 160, 164, 165, 166, 168]
   visual:
   - check: Run Tools validation layout
     method: manual
@@ -291,5 +419,5 @@ verification:
   native:
   - check: Native hosted run tools and device admission
     method: not-applicable
-    reason: Native actions and side effects are covered by TC-AGENT-033 and the dedicated orchestration workflow, not this browser input-validation case.
-ui_standard: [UI-BTN-01, UI-DLG-04, UI-INP-01, UI-INP-02, UI-PAT-06]
+    reason: Native actions and side effects, including explicit period renewal and archived ledger reconciliation, require TC-AGENT-033 and the dedicated orchestration workflow; the isolated budget-renewal preview fixture is only an in-memory renderer projection. Stale receipt handling is additionally exercised by mounted FleetBudgetCycles tests.
+ui_standard: [UI-BTN-01, UI-CHK-01, UI-CHK-05, UI-DLG-04, UI-INP-01, UI-INP-02, UI-PAT-06]

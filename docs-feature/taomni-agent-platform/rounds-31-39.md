@@ -39,10 +39,10 @@
 | R33 | 独立 Worker session、逐对象 DB/Redis/HBase、固定 SSH/terminal | 部分实现：Unix Core 工作树中的静态 SQLite 普通表结构独立读取，一次精确桌面本人审批、实时撤权、CLI；远程 11 引擎、独立身份与固定会话未完成 |
 | R34 | 受控工作区执行、文件传输、LSP/Git、多源搜索及跨域交接 | 部分实现：Unix 受管链接工作树当前分支/HEAD 引用精确读取，Core/CLI/UI 接入；Unix 工作树内单普通文件 `fs.stat` 真实元数据投影；通用 build/test、其他 Git 动作、Windows、LSP/文件/移交仍待开发 |
 | R35 | 移动监督与接续、真实 Agent/PTY、子任务、竞速/checkpoint/PR | 部分实现：手机冷离线恢复加密的配对草稿、仅本机编辑，重连按目标/version 核对及明确手动发送、已确认权限撤销清草稿、配对撤销持久围栏、设备级 capability 主动通知与回复授权 epoch 围栏；其余原生适配和完整真机接续未完 |
-| R36 | 真实账户预算、价格/账单、Cron/Webhook/PR 与委派闭环 | 部分实现：跨 Run review revision 继承实际来源预算并在派发/恢复时检查所有来源 Run、组合/触发器预算；真多账户、价格账单、硬 cap、完整自动化仍待开发 |
+| R36 | 真实账户预算、价格/账单、Cron/Webhook/PR 与委派闭环 | 部分实现：跨 Run review revision 继承实际来源预算并在派发/恢复时检查所有来源 Run、组合/触发器预算；有界价表、checked 计价及过期/未验证估算不作结算，历史快照绑定；稳定 scope 的 v14 人工周期续订与迟到正差额；真多账户、价格账单、复合周期/在途、硬 cap、完整自动化仍待开发 |
 | R37 | 对象存储/文档/Viewer/DAP/隧道/本地模型与 scoped plugin RPC | 部分实现：权限明确收窄的 Unix DOCX 直接正文段落文本读取、Core/CLI/UI 和真实 ZIP/XML 解析；完整 Word Viewer、文档撤销和其他业务域未完成 |
 | R38 | 个人域、独立无登录态浏览器、可信媒体选择与 MFA broker | 部分实现：现有桌面 HOTP 原子计数/持久防重复；Agent 真实目标绑定 MFA broker 与敏感域仍未完成，缺可靠隔离及本人授权时保持禁用 |
-| R39 | TASK/AC/19 域/42 预设/11 DB 全量再核查、性能、迁移及发布 | 未开始；不得仅因轮次截止宣称 P2 全量完成 |
+| R39 | TASK/AC/19 域/42 预设/11 DB 全量再核查、性能、迁移及发布 | 已开展独立源码复审和具名开发优先队列，未完成全量性能/迁移/发行；不得仅因轮次截止宣称 P2 全量完成 |
 
 ## 3. 验证及授权
 
@@ -140,3 +140,22 @@ CLI `file-stat`、计划 request/approve 独立默认未选、`FleetFileStat` �
 ### 先前 R33/R35/R37 真实 Core 编译回执
 
 磁盘恢复后无原 target cache，使用 `CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0 CARGO_BUILD_JOBS=3 cargo check --offline --locked --tests` 完整重新编译：exit 0，12m51s，含 lib tests 与 integration（只编译）。没有替代先前失败的实际单元链接，也没有原生/真实跨进程执行。
+
+## 13. R36 · 价格输入可信度和未知预算结算
+
+`pricing_fetch.rs` 实际 proxy-aware HTTP、5s deadline、2MiB/4096 model 上限、不跟随 redirect、严格版本/币种/数值范围/重复模型拒绝，保持代理失败不直连。`pricing_table.rs` 校验自报版本不覆写历史价格或伪称内置价表；内置 2026-12-25 reference 真实 24h expiry，不因重启刷新时效；自定义 endpoint 只能提供显示估计，非可信账户或发票。`usage.rs` 使用 checked u128 和精确 token 关系，`usage_ledger.rs` / `budget_reconcile.rs` 从实际 `pricing_version/model/updated_at` 复核估算资格，过期、未验证、仅前缀匹配或溢出则不作为可靠成本释放 hold，当前合法真实 reported_cost 仍可优先结转。界面明确显示 unverified，兼容可选字段，不增加 wire 命令。
+
+实际生产源码与 SQLite 独立 harness 原实现 7 pass/4 fail（固定点溢出、空/错误价表、过期、lookalike model 错误释放 hold），整改后 **11/11**；实际 HTTP module 独立 type-check，不连接外部。TC-AGENT-030 保留原步骤，新增精确 hosted unit 检查；当前工作树 Fleet P0b Vitest 17/17 通过，QA audit gate 1367 unique、0 error、orphan 10 未增加。**还未开发完成**：可信现行价格发布/签名与实账户证明、真实 invoice/跨账期结转，旧周期归档与未知/在途策略、不依赖自报 profile 的多账户匹配及供应商严格硬 cap，内部 MCP 专用 transport；R31-07/21a-c/AC-10/14 仍开放。
+
+## 14. R39 · 独立最终源码审计（继续开发，不签收）
+
+[最终审计 §5.1](final-p0-p2-audit.md) 给出具名可实施任务与源码位置、依赖、已存在和必须新增的测试；R36 已解决其中价格输入/结算缺陷，不能替代账单身份/周期续订。继续优先解决周期续订、Profile 私有目录与真实系统隔离、Provider 客户端协议/真实权限、独立业务域连接器及跨上下文恢复、保留/清理和 1/3/5 真实 Worker 指标。外部条件只用于相应真实实例/平台/签名回执，代码缺口留在未完成开发分类。
+
+## 15. R36 接续 · 历史价格与人工闭合预算周期
+
+- 继续基线为 `f3a7e6180` 上保留的未提交 R36 实现。先复核历史账本：同一请求（包括实时与扫描合并）的 model 不得改变；迟到修正保留首次观察时间与定价版本，只用同一快照重新计算 token 金额。估算结算再次核验实际模型、观察有效区间与 checked 金额，不信任旧 `price_quality` 标签。自报 endpoint、过期价及无精确模型仍只供估算，实际 reported cost 优先，不主张账单账户证明。Native 汇总补齐日/模型/来源字段，保留旧别名；renderer 能安全显示旧 payload、未知费用和独立 reported cost。
+- 价格刷新在任何持久化/网络访问前校验 endpoint，保留有效路由，SQLite 持久化错误不再忽略；错误分类不输出 reqwest 原始 URL。原有 Settings/custom/direct 及失败不直连契约保留；显式清空 endpoint 与无参数重试分别处理，允许修复旧无效 URL。并发刷新路由变更后的迟到结果围栏仍待补强。
+- v14 为稳定且已配置的预算 scope 增加人工周期续期：仅本机主桌面 Human 提交精确 `renewExpectedResetAtMs`（已过期旧边界）与未来 `resetAtMs`，不改变 turn cap，不自动续期。不删除旧 `budget_reservations`，归档已闭合周期的限额、结算与警告状态；普通限额编辑不能擦除或改写旧截止时间。迁移保留 v13 数据，旧版本不可冒充可写新 schema。未决、在途或无法确认静止时拒绝续订；旧周期请求不可在新周期重新预留。正数迟到费用差额保守结转，旧未知费用再次阻断，负数修正不自动作新周期额度抵扣；新周期独立 80% 警告。尚不启用 composite scope 自动更名/替换，也不推断真实供应商账期。
+- Fleet Run Tools 暴露可选周期截止时间、明确读取/匹配 Core 旧周期、再次确认、历史实际结算和迟到差额、未决阻断及失败后重新核对；旧 Core 缺完整归档字段时只显示，不构造续期权限。TC-AGENT-030/035 对照 UI-FND-03a、UI-I18N-01、UI-INP-01、UI-CHK-01/02/03、UI-BTN-01/04 等；仅隔离浏览器 fixture 模拟显示与操作，不作真实财务或原生证据。
+- **实际本地验证（接续阶段）**：历史价格独立 SQLite 源码测试 16/16（新增 5 个红测原实现均失败），周期状态机与迁移独立 harness 9/9，组合当前实际源码 SQLite 23/23（含实际 usage upsert → reconcile → 迟到正差额/负差额无信用及精确额度）；harness 替换了非相关应用授权/HTTP/事件包装，不含真实 Core wire 或完整备份恢复。最终 Fleet 八文件定向 Vitest 80/80，`pnpm build`（含 check:refactor、桌面及 mobile）通过，追加 preview fixture 后 `pnpm exec tsc -b --pretty false` 再次通过；TC-AGENT-030/035 静态契约分别 52/168 步、5/10 条要求，catalog 重新生成，QA audit gate 1367 唯一 case、0 errors、shallow 62→61、orphan 10→10，三平台 browser CI 规划完成（未执行）。完整 Core `cargo check --offline --locked --tests` 首轮通过（6m02s），最终快照再次通过（9m51s），仅为编译证据，非 native 执行。全仓 `cargo fmt -- --check` 有 58 个未改文件差异，无本轮修改文件。
+- 真实钱包/供应商发票、可信现行签名价格、完整账户身份、供应商硬 cap 与跨账期在途自动处理仍待开发；托管 browser/native、真实跨平台安装/升级/回滚仍需 matching SHA 回执，不能将独立 fixture 或静态检查标为 TASK/AC 验收。

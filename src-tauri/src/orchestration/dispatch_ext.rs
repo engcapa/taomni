@@ -241,7 +241,68 @@ pub(super) fn dispatch_extended_command(
             let limit_nano: u128 = req_str(&req.params, "limitNano")?.parse().map_err(|_| {
                 OrchestrationError::new(ErrorCode::InvalidInput, false, "orch.error.invalidBudget")
             })?;
-            let reset_at = req.params.get("resetAtMs").and_then(Value::as_i64);
+            let reset_at = req
+                .params
+                .get("resetAtMs")
+                .filter(|v| !v.is_null())
+                .map(|v| {
+                    v.as_i64().ok_or_else(|| {
+                        OrchestrationError::new(
+                            ErrorCode::InvalidInput,
+                            false,
+                            "orch.error.invalidBudget",
+                        )
+                    })
+                })
+                .transpose()?;
+            if let Some(expected) = req.params.get("renewExpectedResetAtMs") {
+                let expected = expected.as_i64().ok_or_else(|| {
+                    OrchestrationError::new(
+                        ErrorCode::InvalidInput,
+                        false,
+                        "orch.error.invalidBudget",
+                    )
+                })?;
+                let next = reset_at.ok_or_else(|| {
+                    OrchestrationError::new(
+                        ErrorCode::InvalidInput,
+                        false,
+                        "orch.error.invalidBudget",
+                    )
+                })?;
+                // Renewal changes only the cycle, never the existing native
+                // turn cap/strictness or account/provider/env selectors.
+                if req.params.as_object().is_none_or(|p| {
+                    p.keys().any(|k| {
+                        !matches!(
+                            k.as_str(),
+                            "scopeKey" | "limitNano" | "resetAtMs" | "renewExpectedResetAtMs"
+                        )
+                    })
+                }) {
+                    return Err(OrchestrationError::new(
+                        ErrorCode::InvalidInput,
+                        false,
+                        "orch.error.invalidBudget",
+                    ));
+                }
+                if host.vault_locked {
+                    return Err(OrchestrationError::new(
+                        ErrorCode::VaultLocked,
+                        false,
+                        "orch.error.vaultEpochChanged",
+                    ));
+                }
+                store
+                    .renew_budget_policy(principal, &scope_key, expected, next, limit_nano, now)?;
+                let seq = store.watermark_seq().unwrap_or(0);
+                return Ok((
+                    seq,
+                    super::run_budget::status(store, &scope_key)?,
+                    None,
+                    scope_key,
+                ));
+            }
             super::run_budget::configure(store, &scope_key, limit_nano, &req.params)?;
             store.set_budget_policy(&scope_key, limit_nano, reset_at, now)?;
             let seq = store.watermark_seq().unwrap_or(0);

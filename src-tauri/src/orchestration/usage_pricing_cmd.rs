@@ -6,6 +6,7 @@ use super::contract::{
 use super::dispatch_cmd::DispatchHostContext;
 use super::service::OrchestrationService;
 use super::store::OrchestrationStore;
+use rusqlite::OptionalExtension;
 use serde_json::{Value, json};
 
 #[derive(Debug, Clone)]
@@ -34,16 +35,21 @@ pub(super) fn resolve_and_persist_pricing_route(
         ));
     }
 
-    let saved_route: Value = store
+    let saved_route: Option<String> = store
         .conn
         .query_row(
             "SELECT value_json FROM settings WHERE key = 'usage_pricing_route'",
             [],
             |r| r.get::<_, String>(0),
         )
-        .ok()
-        .and_then(|s| serde_json::from_str(&s).ok())
-        .unwrap_or(Value::Null);
+        .optional()
+        .map_err(|e| super::scheduler::store_err("read pricing route", e))?;
+    let saved_route: Value = match saved_route {
+        Some(raw) => serde_json::from_str(&raw).map_err(|_| {
+            OrchestrationError::new(ErrorCode::Conflict, false, "orch.error.invalidPricing")
+        })?,
+        None => Value::Null,
+    };
 
     let raw_mode = params
         .get("proxyMode")
@@ -90,20 +96,30 @@ pub(super) fn resolve_and_persist_pricing_route(
                 None
             }
         });
-    let endpoint: Option<String> = params
-        .get("endpointUrl")
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(ToOwned::to_owned)
-        .or_else(|| {
-            saved_route
-                .get("endpointUrl")
-                .and_then(Value::as_str)
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-                .map(ToOwned::to_owned)
-        });
+    // Omission is a retry of the saved route; an explicit null or empty
+    // string clears the endpoint so an invalid legacy route can be repaired.
+    let endpoint: Option<String> = match params.get("endpointUrl") {
+        None => saved_route
+            .get("endpointUrl")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToOwned::to_owned),
+        Some(Value::Null) => None,
+        Some(Value::String(url)) => Some(url.trim())
+            .filter(|s| !s.is_empty())
+            .map(ToOwned::to_owned),
+        Some(_) => {
+            return Err(OrchestrationError::new(
+                ErrorCode::InvalidInput,
+                false,
+                "orch.error.invalidPricing",
+            ));
+        }
+    };
+    if let Some(url) = &endpoint {
+        super::pricing_fetch::validated_endpoint(url)?;
+    }
 
     let direct = proxy_mode == "direct";
     let effective_proxy: Option<String> = match proxy_mode {
@@ -138,7 +154,7 @@ pub(super) fn resolve_and_persist_pricing_route(
     };
 
     // Persist validated route so subsequent empty-arg retries preserve custom proxy & endpoint!
-    let _ = store.conn.execute(
+    store.conn.execute(
         "INSERT INTO settings(key, value_json, updated_at) VALUES('usage_pricing_route', ?1, ?2)
          ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at",
         rusqlite::params![
@@ -150,7 +166,7 @@ pub(super) fn resolve_and_persist_pricing_route(
             .to_string(),
             now
         ],
-    );
+    ).map_err(|e| super::scheduler::store_err("persist pricing route", e))?;
 
     Ok(ResolvedPricingRoute {
         proxy_mode: proxy_mode.to_string(),
@@ -242,10 +258,11 @@ fn finish_builtin_or_preserve(
             [],
             |r| r.get(0),
         )
-        .unwrap_or(false);
+        .map_err(|e| super::scheduler::store_err("read persisted pricing table", e))?;
     if has_stored {
-        let (ver, _, rates) = store.load_latest_pricing(now);
-        Ok((ver, rates.len(), true))
+        let (ver, stale, rates) = store.load_latest_pricing(now);
+        let preserved_trusted = !stale && super::pricing_table::is_reference(&ver, &rates);
+        Ok((ver, rates.len(), preserved_trusted))
     } else {
         let rates = super::usage_ledger::default_pricing_rates();
         let ver = super::usage_ledger::DEFAULT_PRICING_VERSION.to_string();
@@ -299,4 +316,67 @@ pub(super) fn handle_usage_pricing_refresh(
         None,
         "pricing".to_string(),
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn invalid_pricing_route_preserves_last_valid_route_and_db_failure_is_not_ignored() {
+        let mut store = OrchestrationStore::open_in_memory("pricing-route").unwrap();
+        let human = AuthenticatedPrincipal::desktop_human("main", 100);
+        let valid = json!({
+            "proxyMode": "custom",
+            "proxyUrl": "http://127.0.0.1:1234",
+            "endpointUrl": "http://127.0.0.1:1235/pricing.json"
+        });
+        resolve_and_persist_pricing_route(&mut store, &human, &valid, &Ok(None), 100).unwrap();
+        let invalid =
+            json!({"proxyMode": "direct", "endpointUrl": "http://example.invalid/prices"});
+        assert_eq!(
+            resolve_and_persist_pricing_route(&mut store, &human, &invalid, &Ok(None), 101)
+                .unwrap_err()
+                .code,
+            ErrorCode::InvalidInput
+        );
+        let retry =
+            resolve_and_persist_pricing_route(&mut store, &human, &json!({}), &Ok(None), 102)
+                .unwrap();
+        assert_eq!(retry.proxy_mode, "custom");
+        assert_eq!(retry.endpoint.as_deref(), valid["endpointUrl"].as_str());
+        assert_eq!(retry.effective_proxy.as_deref(), valid["proxyUrl"].as_str());
+        // Recover an explicit clear without turning an omitted retry into direct mode.
+        let cleared = resolve_and_persist_pricing_route(
+            &mut store,
+            &human,
+            &json!({"endpointUrl": null}),
+            &Ok(None),
+            103,
+        )
+        .unwrap();
+        assert!(cleared.endpoint.is_none());
+        let empty_retry =
+            resolve_and_persist_pricing_route(&mut store, &human, &json!({}), &Ok(None), 104)
+                .unwrap();
+        assert_eq!(empty_retry.proxy_mode, "custom");
+        assert!(empty_retry.endpoint.is_none());
+        store
+            .conn
+            .execute_batch(
+                "CREATE TRIGGER reject_pricing_route_update BEFORE UPDATE ON settings
+             WHEN OLD.key='usage_pricing_route' BEGIN SELECT RAISE(ABORT, 'fixture'); END;",
+            )
+            .unwrap();
+        assert!(
+            resolve_and_persist_pricing_route(
+                &mut store,
+                &human,
+                &json!({"proxyMode": "direct"}),
+                &Ok(None),
+                105
+            )
+            .is_err()
+        );
+    }
 }

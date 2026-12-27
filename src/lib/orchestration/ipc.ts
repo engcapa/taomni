@@ -182,16 +182,20 @@ export interface UsageDailyBucket {
 export interface UsageModelBreakdown {
   model: string;
   records: number;
-  totalTokens: number;
-  estimatedNanoUsd: string;
-  estimatedDisplayUsd: string;
-  pricingGaps: number;
+  totalTokens?: number;
+  estimatedNanoUsd?: string;
+  estimatedDisplayUsd?: string;
+  pricingGaps?: number;
+  /** Older Core reports used these aliases, without per-model pricing evidence. */
+  tokens?: number;
+  estimatedUsd?: string;
 }
 
 export interface UsageSummaryReport {
   timezoneOffsetMinutes: number;
   pricingVersion: string;
   pricingStale: boolean;
+  pricingUnverified?: boolean;
   totalNonCachedInput: number;
   totalCacheRead: number;
   totalCacheWrite: number;

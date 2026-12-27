@@ -12,6 +12,8 @@ import type {
   OrchestrationTask,
 } from "../../lib/orchestration/ipc";
 import { handleP3StubCommand, resetP3StubState } from "./orchestrationP3";
+import { usagePricingFixture, usageSummaryFixture } from "./orchestrationUsage";
+import { budgetRenewalFixtureActive, handleBudgetRenewalFixture, resetBudgetRenewalFixture } from "./orchestrationBudget";
 
 const SAMPLE_DIFF_LINES = [
   { line: 40, kind: "ctx" as const, text: "export async function handleCallback(event: PaymentEvent) {" },
@@ -205,6 +207,7 @@ let state: StubState = createSeedState();
 export function resetOrchestrationStub(): void {
   state = createSeedState();
   resetP3StubState();
+  resetBudgetRenewalFixture();
 }
 
 export async function invokeOrchestration<T>(cmd: string, args: Record<string, unknown> = {}): Promise<T> {
@@ -224,6 +227,8 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
       // provider dispatch or mobile authority.
       ...((fixture === "run-tools" || fixture === "frozen-run")
         ? { windowLabel: "main", capabilities: fixture === "run-tools" ? ["run.tools", "run.plan"] : ["run.tools"] } : {}),
+      ...(usagePricingFixture() ? { capabilities: ["usage-ledger"] } : {}),
+      ...(budgetRenewalFixtureActive() ? { windowLabel: "main", capabilities: ["run.tools"] } : {}),
       generation: state.generation,
       watermarkSeq: String(state.seq),
       runs: state.runs.map((run) => fixture === "frozen-run" && run.id === "run-billing-1"
@@ -542,43 +547,11 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
     }
 
     if (command === "usage.summary") {
-      const source = typeof params.source === "string" ? params.source : "all";
-      const totalIn = source === "codex_jsonl" ? 10_000 : 27_300;
-      const totalOut = source === "codex_jsonl" ? 2_000 : 4_800;
       return {
         ok: true,
         requestId,
         seq: String(state.seq),
-        result: {
-          timezoneOffsetMinutes: Number(params.timezoneOffsetMinutes ?? 0),
-          pricingVersion: "taomni-builtin-2026-12-25",
-          pricingStale: false,
-          totalNonCachedInput: totalIn,
-          totalCacheRead: 12_000,
-          totalCacheWrite: 3_800,
-          totalOutput: totalOut,
-          totalReasoning: 0,
-          totalTokens: totalIn + 12_000 + 3_800 + totalOut,
-          knownEstimatedNanoUsd: "640000000",
-          knownEstimatedDisplayUsd: "0.6400",
-          knownReportedNanoUsd: "0",
-          knownReportedDisplayUsd: "0.0000",
-          pricingGapCount: 0,
-          ambiguousCount: 0,
-          advisorRecordCount: 0,
-          dailyBuckets: [],
-          byModel: [
-            {
-              model: source === "codex_jsonl" ? "gpt-5-codex" : "claude-sonnet-4",
-              records: 1,
-              totalTokens: totalIn + 12_000 + 3_800 + totalOut,
-              estimatedNanoUsd: "640000000",
-              estimatedDisplayUsd: "0.6400",
-              pricingGaps: 0,
-            },
-          ],
-          bySource: [{ source, records: 1, totalTokens: totalIn + 12_000 + 3_800 + totalOut }],
-        },
+        result: usageSummaryFixture(params),
       } as unknown as T;
     }
 
@@ -626,7 +599,7 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
         requestId,
         seq: String(state.seq),
         result: {
-          pricingVersion: "taomni-builtin-2026-12-25",
+          pricingVersion: usagePricingFixture() ? "qa-unverified-price" : "taomni-builtin-2026-12-25",
           modelCount: 4,
           proxyMode,
           directMode: proxyMode === "direct",
@@ -762,7 +735,11 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
       } as unknown as T;
     }
 
+    const budgetFixture = handleBudgetRenewalFixture(command, params, requestId);
+    if (budgetFixture) return budgetFixture as unknown as T;
+
     if (command === "race.create" || command === "handover.decide" || command === "trigger.register" ||
+      command === "budget.status" || command === "budget.set" ||
       (command === "domain.execute" && ["session.grant.status", "session.grant.revoke", "redis.info_readonly", "git.branch", "db.describe_table", "viewer.read_docx", "fs.stat"].includes(String(params.action)))) {
       return { ok: false, requestId, error: { code: "TOOL_UNAVAILABLE", retryable: false,
         messageKey: "orch.error.previewOnly" } } as T;

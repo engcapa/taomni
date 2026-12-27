@@ -1,0 +1,225 @@
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { getLocale, setLocale } from "../../../lib/i18n";
+import type { OrchestrationSubscriptionSnapshot } from "../../../lib/orchestration/ipc";
+import { useOrchestrationStore as fleet } from "../../../stores/orchestrationStore";
+import { invokeOrchestration, resetOrchestrationStub } from "../../../stubs/commands/orchestration";
+import { AgentsPlatformView } from "../AgentsPlatformView";
+import { FleetRunTools } from "../FleetRunTools";
+
+type Request = { command: string; params: Record<string, unknown> };
+const invoke = vi.hoisted(() => vi.fn<(cmd: string, args?: Record<string, unknown>) => Promise<unknown>>());
+vi.mock("@tauri-apps/api/core", () => ({ invoke }));
+vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => {}) }));
+const initialLocale = getLocale();
+const initialUrl = window.location.href;
+const scopeKey = "run:run-billing-1";
+const next = "2099-01-01T00:00";
+
+beforeEach(() => {
+  resetOrchestrationStub();
+  fleet.setState(fleet.getInitialState(), true);
+  invoke.mockReset().mockImplementation(invokeOrchestration);
+  setLocale("en");
+});
+
+afterEach(() => { cleanup(); setLocale(initialLocale); window.history.replaceState({}, "", initialUrl); });
+
+function budgetFixture() {
+  const old = Date.now() - 60_000;
+  return { scopeKey, limitNano: "1000000000", settledNano: "1000000000", reservedNano: "0", unknownNano: "0",
+    resetAtMs: old, previousPeriodUnresolved: false, historicalSettledNano: "1500000000", lateSettledCarryNano: "500000000",
+    closedPeriods: [{ previousResetAtMs: old - 86_400_000, nextResetAtMs: old, previousLimitNano: "2000000000",
+      closingSettledNano: "1000000000", closingLateCarryNano: "0" }] };
+}
+
+function writes() {
+  return invoke.mock.calls.flatMap(([cmd, args]) => {
+    const request = args?.request as Request | undefined;
+    return cmd === "orchestration_request" && request?.command === "budget.set" ? [request.params] : [];
+  });
+}
+
+async function mount(tools: (request: Request) => Promise<unknown>) {
+  const snap = await invokeOrchestration<OrchestrationSubscriptionSnapshot>("orchestration_subscribe");
+  snap.capabilities = ["run.tools"];
+  snap.windowLabel = "main";
+  invoke.mockImplementation(async (cmd, args) => {
+    if (cmd === "orchestration_subscribe") return snap;
+    const request = args?.request as Request | undefined;
+    if (request?.command.startsWith("budget.")) return tools(request);
+    return invokeOrchestration(cmd, args);
+  });
+  render(<AgentsPlatformView />);
+  fireEvent.click(await screen.findByTestId("fleet-run-tools"));
+}
+
+function proposePeriod() {
+  fireEvent.change(screen.getByTestId("fleet-limit"), { target: { value: "2" } });
+  fireEvent.change(screen.getByTestId("fleet-budget-reset-date"), { target: { value: next } });
+}
+
+async function readBudget() {
+  fireEvent.click(screen.getByTestId("fleet-budget-read"));
+  return screen.findByTestId("fleet-budget-renew");
+}
+
+describe("Fleet explicit budget period renewal", () => {
+  it("exercises the isolated browser receipt fixture while the ordinary preview refuses real budget operations", async () => {
+    const request = { requestId: "budget-preview-check", command: "budget.status", params: { scopeKey } };
+    expect(await invokeOrchestration("orchestration_request", { request })).toMatchObject({ ok: false,
+      error: { messageKey: "orch.error.previewOnly" } });
+    window.history.replaceState({}, "", "/?fleetFixture=budget-renewal");
+    render(<AgentsPlatformView />);
+    fireEvent.click(await screen.findByTestId("fleet-run-tools"));
+    await readBudget();
+    expect(screen.getByTestId("fleet-budget-renew-confirm")).toBeDisabled();
+    expect(screen.getByTestId("fleet-budget-history")).toHaveTextContent("$1.5");
+    expect(screen.getByTestId("fleet-budget-late-carry")).toHaveTextContent("$0.5");
+    proposePeriod();
+    fireEvent.click(screen.getByTestId("fleet-budget-renew-confirm"));
+    fireEvent.click(screen.getByTestId("fleet-budget-renew"));
+    expect(await screen.findByTestId("fleet-tools-result")).toHaveTextContent("New period saved; historical ledger retained.");
+    expect(screen.getByTestId("fleet-budget-history")).toHaveTextContent("$2.5");
+    expect(screen.getByTestId("fleet-budget-late-carry")).toHaveTextContent("$0");
+    fireEvent.click(screen.getByTestId("fleet-tools-close"));
+    await waitFor(() => expect(screen.queryByTestId("fleet-tools-modal")).toBeNull());
+    fireEvent.click(screen.getByTestId("fleet-run-tools"));
+    fireEvent.click(screen.getByTestId("fleet-budget-read"));
+    expect(await screen.findByTestId("fleet-budget-history")).toHaveTextContent("$2.5");
+    expect(screen.getByTestId("fleet-budget-late-carry")).toHaveTextContent("$0");
+    expect(screen.queryByTestId("fleet-budget-renew")).toBeNull();
+  });
+
+  it("can set an initial future boundary, but ordinary edits of a read current period never move it", async () => {
+    const initial = { ...budgetFixture(), resetAtMs: Date.parse(next), settledNano: "0", historicalSettledNano: "0",
+      lateSettledCarryNano: "0", closedPeriods: [] };
+    await mount(async (request) => request.command === "budget.status"
+      ? { ok: true, result: initial } : { ok: true, result: request.params });
+    proposePeriod();
+    fireEvent.click(screen.getByTestId("fleet-budget-set"));
+    await screen.findByTestId("fleet-tools-result");
+    expect(writes()).toEqual([{ scopeKey, limitNano: "2000000000", resetAtMs: Date.parse(next) }]);
+    fireEvent.click(screen.getByTestId("fleet-budget-read"));
+    await waitFor(() => expect(screen.getByTestId("fleet-budget-reset-date")).toBeDisabled());
+    expect(screen.queryByTestId("fleet-budget-renew")).toBeNull();
+    fireEvent.change(screen.getByTestId("fleet-limit"), { target: { value: "3" } });
+    fireEvent.click(screen.getByTestId("fleet-budget-set"));
+    await waitFor(() => expect(writes()).toHaveLength(2));
+    expect(writes()[1]).toEqual({ scopeKey, limitNano: "3000000000" });
+  });
+
+  it("requires matching period history and fresh consent, preserves old charges and sends only the four renewal fields", async () => {
+    const base = budgetFixture();
+    let unresolved = true;
+    await mount(async (request) => {
+      if (request.command === "budget.status") return { ok: true, result: { ...base, previousPeriodUnresolved: unresolved } };
+      return { ok: true, result: { ...base, ...request.params, settledNano: "0", historicalSettledNano: "2500000000", lateSettledCarryNano: "0",
+        closedPeriods: [...base.closedPeriods, { previousResetAtMs: base.resetAtMs, nextResetAtMs: request.params.resetAtMs,
+          previousLimitNano: base.limitNano, closingSettledNano: base.settledNano, closingLateCarryNano: base.lateSettledCarryNano }] } };
+    });
+    expect(screen.queryByTestId("fleet-budget-renew")).toBeNull();
+    expect(screen.queryByTestId("fleet-budget-history")).toBeNull();
+    proposePeriod();
+    await readBudget();
+    expect(screen.getByTestId("fleet-budget-set")).toBeDisabled();
+    expect(screen.getByTestId("fleet-turn-mode")).toBeDisabled();
+    expect(screen.getByTestId("fleet-budget-renew-confirm")).toBeDisabled();
+    expect(screen.getByTestId("fleet-budget-renew-status")).toHaveTextContent("Settle unresolved charges");
+    expect(screen.getByTestId("fleet-budget-history")).toHaveTextContent("$1.5");
+    expect(screen.getByTestId("fleet-budget-late-carry")).toHaveTextContent("$0.5");
+    expect(writes()).toEqual([]);
+
+    unresolved = false;
+    await readBudget();
+    const consent = screen.getByTestId("fleet-budget-renew-confirm");
+    const renew = screen.getByTestId("fleet-budget-renew");
+    expect(consent).not.toBeChecked();
+    expect(renew).toBeDisabled();
+    fireEvent.click(consent);
+    expect(renew).toBeEnabled();
+    fireEvent.change(screen.getByTestId("fleet-limit"), { target: { value: "3" } });
+    expect(consent).not.toBeChecked();
+    expect(renew).toBeDisabled();
+    fireEvent.click(consent);
+    fireEvent.change(screen.getByTestId("fleet-budget-reset-date"), { target: { value: "2099-02-01T00:00" } });
+    expect(renew).toBeDisabled();
+    fireEvent.change(screen.getByTestId("fleet-budget-reset-date"), { target: { value: next } });
+    fireEvent.click(consent);
+    fireEvent.click(renew);
+    expect(await screen.findByTestId("fleet-tools-result")).toHaveTextContent("New period saved; historical ledger retained.");
+    expect(screen.queryByTestId("fleet-budget-renew")).toBeNull();
+    expect(screen.getByTestId("fleet-budget-reset-date")).toBeDisabled();
+    expect(screen.getByTestId("fleet-budget-history")).toHaveTextContent("$2.5");
+    expect(screen.getByTestId("fleet-budget-late-carry")).toHaveTextContent("$0");
+    expect(writes()).toEqual([{ scopeKey, limitNano: "3000000000", resetAtMs: Date.parse(next), renewExpectedResetAtMs: base.resetAtMs }]);
+  });
+
+  it("rejects mismatched and incomplete status without fabricating consent or history", async () => {
+    const base = budgetFixture();
+    let status = { ...base, scopeKey: "run:other" } as Partial<typeof base>;
+    await mount(async () => ({ ok: true, result: status }));
+    proposePeriod();
+    fireEvent.click(screen.getByTestId("fleet-budget-read"));
+    await screen.findByTestId("fleet-tools-error");
+    expect(screen.queryByTestId("fleet-tools-result")).toBeNull();
+    expect(screen.queryByTestId("fleet-budget-renew-confirm")).toBeNull();
+    expect(screen.queryByTestId("fleet-budget-history")).toBeNull();
+
+    status = { ...base, closedPeriods: undefined };
+    const renew = await readBudget();
+    expect(renew).toBeDisabled();
+    expect(screen.getByTestId("fleet-budget-renew-confirm")).toBeDisabled();
+    expect(screen.getByTestId("fleet-budget-renew-status")).toHaveTextContent("Incomplete or unavailable history");
+    expect(screen.queryByTestId("fleet-budget-history")).toBeNull();
+    expect(writes()).toEqual([]);
+  });
+
+  it("clears consent after refused renewal or malformed success; requires a fresh explicit status and confirmation", async () => {
+    const base = budgetFixture();
+    let refuse = true;
+    await mount(async (request) => {
+      if (request.command === "budget.status") return { ok: true, result: base };
+      if (refuse) return { ok: false, error: { messageKey: "orch.error.budgetPreviousPeriodUnresolved" } };
+      // A matching scope/date echo without the old/new archive record is not a renewal receipt.
+      return { ok: true, result: { ...base, ...request.params, settledNano: "0" } };
+    });
+    proposePeriod();
+    await readBudget();
+    fireEvent.click(screen.getByTestId("fleet-budget-renew-confirm"));
+    fireEvent.click(screen.getByTestId("fleet-budget-renew"));
+    expect(await screen.findByTestId("fleet-tools-error")).toHaveTextContent("Settle unresolved charges");
+    expect(screen.queryByTestId("fleet-budget-renew-confirm")).toBeNull();
+    expect(screen.queryByTestId("fleet-tools-result")).toBeNull();
+    refuse = false;
+    const renew = await readBudget();
+    expect(renew).toBeDisabled();
+    expect(screen.getByTestId("fleet-budget-renew-confirm")).not.toBeChecked();
+    fireEvent.click(screen.getByTestId("fleet-budget-renew-confirm"));
+    fireEvent.click(renew);
+    await screen.findByTestId("fleet-tools-error");
+    expect(screen.queryByTestId("fleet-budget-renew")).toBeNull();
+    expect(screen.queryByTestId("fleet-tools-result")).toBeNull();
+    expect(writes()).toHaveLength(2);
+  });
+
+  it("discards a delayed read from another Run rather than applying its history to the new scope", async () => {
+    const snap = await invokeOrchestration<OrchestrationSubscriptionSnapshot>("orchestration_subscribe");
+    fleet.setState({ windowLabel: "main", generation: snap.generation, connected: true, tasks: snap.tasks });
+    let resolveRead: ((result: unknown) => void) | undefined;
+    invoke.mockImplementation(async (cmd, args) => {
+      if ((args?.request as Request | undefined)?.command === "budget.status") return new Promise((resolve) => { resolveRead = resolve; });
+      return invokeOrchestration(cmd, args);
+    });
+    const props = { run: snap.runs[0], task: snap.tasks[0], onClose: vi.fn() };
+    const view = render(<FleetRunTools {...props} />);
+    fireEvent.click(screen.getByTestId("fleet-budget-read"));
+    expect(screen.getByTestId("fleet-budget-read")).toBeDisabled();
+    view.rerender(<FleetRunTools {...props} run={snap.runs[1]} />);
+    await act(async () => resolveRead?.({ ok: true, result: budgetFixture() }));
+    await waitFor(() => expect(screen.getByTestId("fleet-budget-read")).toBeEnabled());
+    expect(screen.queryByTestId("fleet-tools-result")).toBeNull();
+    expect(screen.queryByTestId("fleet-budget-history")).toBeNull();
+    expect(screen.queryByTestId("fleet-budget-renew")).toBeNull();
+  });
+});

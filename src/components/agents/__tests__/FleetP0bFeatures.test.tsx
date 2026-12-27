@@ -190,6 +190,11 @@ describe("Fleet P0b approval transfer, real diff review, usage ledger, and event
     expect(screen.getByTestId("usage-total-usd")).toHaveTextContent("$0.0550");
     expect(screen.getByTestId("fleet-usage-view")).toHaveTextContent("$0.0600");
 
+    const current = fleet.getState().usageSummary!;
+    act(() => fleet.setState({ usageSummary: { ...current, pricingStale: false, pricingUnverified: true, pricingGapCount: 1 } }));
+    expect(screen.getByTestId("usage-pricing-stale-banner")).toHaveTextContent(/unverified|尚未验证/);
+    expect(screen.getByTestId("usage-total-usd")).not.toHaveTextContent("$0.0550");
+    expect(screen.getByTestId("fleet-usage-view")).toHaveTextContent("$0.0600");
     fireEvent.click(screen.getByTestId("usage-pricing-retry"));
     await waitFor(() => expect(requests("usage.pricing_refresh")).toHaveLength(1));
 
@@ -230,6 +235,10 @@ describe("Fleet P0b approval transfer, real diff review, usage ledger, and event
         && p.endpointUrl === "https://pricing.example.test/v1.json",
       )).toBe(true),
     );
+    await waitFor(() => expect(screen.getByTestId("fleet-settings-pricing-refresh")).toBeEnabled());
+    fireEvent.change(screen.getByTestId("fleet-settings-pricing-endpoint"), { target: { value: "" } });
+    fireEvent.click(screen.getByTestId("fleet-settings-pricing-refresh"));
+    await waitFor(() => expect(requests("usage.pricing_refresh").at(-1)).toMatchObject({ endpointUrl: null }));
   });
 
   it("CR-13: handoff confirmation performs strict prepare -> confirm with frozen previewHash and targetThread", async () => {

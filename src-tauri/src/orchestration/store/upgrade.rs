@@ -274,3 +274,30 @@ fn v13_keeps_legacy_deliveries_terminal_without_fabricating_digests() {
         .unwrap();
     assert_eq!(rows, vec![("fired".into(), None), ("expired".into(), None)]);
 }
+
+/// Explicitly closed budget periods are immutable; live reservations retain
+/// their original reset identity and can still receive legitimate late usage.
+pub(super) fn migrate_v14(conn: &Connection) -> Result<(), String> {
+    let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+    tx.execute_batch("CREATE TABLE IF NOT EXISTS budget_cycle_rollovers (
+        scope_key TEXT NOT NULL, previous_reset_at_ms INTEGER NOT NULL, next_reset_at_ms INTEGER NOT NULL,
+        previous_limit_nano TEXT NOT NULL, previous_warned_80 INTEGER NOT NULL CHECK(previous_warned_80 IN (0,1)),
+        closing_settled_nano TEXT NOT NULL, closing_late_carry_nano TEXT NOT NULL,
+        renewed_at_ms INTEGER NOT NULL, renewed_by TEXT NOT NULL,
+        PRIMARY KEY(scope_key,previous_reset_at_ms), UNIQUE(scope_key,next_reset_at_ms),
+        CHECK(previous_reset_at_ms<=renewed_at_ms AND renewed_at_ms<next_reset_at_ms)
+    );
+    CREATE TRIGGER IF NOT EXISTS budget_cycle_no_update BEFORE UPDATE ON budget_cycle_rollovers
+        BEGIN SELECT RAISE(ABORT,'immutable budget period'); END;
+    CREATE TRIGGER IF NOT EXISTS budget_cycle_no_delete BEFORE DELETE ON budget_cycle_rollovers
+        BEGIN SELECT RAISE(ABORT,'immutable budget period'); END;
+    CREATE TABLE IF NOT EXISTS budget_cycle_baselines (
+        scope_key TEXT NOT NULL, dispatch_id TEXT NOT NULL, turn_id TEXT NOT NULL,
+        next_reset_at_ms INTEGER NOT NULL, accounted_nano TEXT NOT NULL,
+        PRIMARY KEY(scope_key,dispatch_id,turn_id),
+        FOREIGN KEY(scope_key,next_reset_at_ms) REFERENCES budget_cycle_rollovers(scope_key,next_reset_at_ms),
+        FOREIGN KEY(scope_key,dispatch_id,turn_id) REFERENCES budget_reservations(scope_key,dispatch_id,turn_id)
+    );
+    PRAGMA user_version=14;").map_err(|e|format!("schema v14: {e}"))?;
+    tx.commit().map_err(|e| e.to_string())
+}

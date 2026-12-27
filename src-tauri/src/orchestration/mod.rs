@@ -13,6 +13,9 @@ pub mod automation;
 pub mod automation_loop;
 pub mod automation_rt;
 pub mod backup_domain;
+#[cfg(test)]
+mod budget_cycle_tests;
+mod budget_cycles;
 mod budget_reconcile;
 mod budget_scope;
 pub mod budget_store;
@@ -92,6 +95,8 @@ mod pr_delivery;
 mod pr_poll;
 mod pr_revision;
 mod preview_server;
+mod pricing_fetch;
+mod pricing_table;
 #[cfg(test)]
 mod protocol_vectors_tests;
 mod provider_guard;
@@ -153,6 +158,8 @@ pub mod supervisor_loop;
 pub mod usage;
 pub mod usage_ledger;
 mod usage_pricing_cmd;
+#[cfg(test)]
+mod usage_pricing_tests;
 mod usage_reconcile;
 mod usage_scan_io;
 mod usage_scan_jobs;

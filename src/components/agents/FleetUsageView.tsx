@@ -65,13 +65,18 @@ export function FleetUsageView({ tasks }: FleetUsageViewProps) {
   };
   const useLedger = Boolean(usageSummary && usageSummary.totalTokens > 0);
   const rows = useLedger && usageSummary
-    ? usageSummary.byModel.map((m) => ({
-        agent: m.model,
-        tasks: m.records,
-        tokens: m.totalTokens,
-        metered: true,
-        usd: m.pricingGaps > 0 ? "—" : m.estimatedDisplayUsd,
-      }))
+    ? usageSummary.byModel.map((m) => {
+        const tokens = m.totalTokens ?? m.tokens;
+        return {
+          agent: m.model,
+          tasks: m.records,
+          tokens: tokens ?? 0,
+          metered: typeof tokens === "number" && Number.isFinite(tokens) && tokens >= 0,
+          // Legacy Core rows do not carry per-model gap counts. Keep them
+          // readable, but don't promote an unknown estimate to a known price.
+          usd: m.pricingGaps === 0 && m.estimatedDisplayUsd ? m.estimatedDisplayUsd : "—",
+        };
+      })
     : Array.from(byAgent, ([agent, stat]) => ({
         agent,
         ...stat,
@@ -148,15 +153,19 @@ export function FleetUsageView({ tasks }: FleetUsageViewProps) {
         </div>
       </div>
 
-      {usageSummary?.pricingStale && (
+      {(usageSummary?.pricingStale || usageSummary?.pricingUnverified) && (
         <div
           role="status"
           data-testid="usage-pricing-stale-banner"
-          className="flex flex-wrap items-center justify-between gap-2 rounded border border-[var(--taomni-warning-border)] bg-[var(--taomni-warning-bg)] px-3 py-2 text-xs text-[var(--taomni-warning-text)]"
+          className="flex flex-wrap items-center justify-between gap-2 rounded border border-[var(--taomni-warning-border)] bg-[var(--taomni-warning-bg)] px-3 py-2 text-ui-small text-[var(--taomni-warning-text)]"
         >
-          <span className="inline-flex items-center gap-1.5">
-            <AlertTriangle className="size-3.5" />
-            {t("orchestration.usagePricingStale")}
+          <span className="inline-flex min-w-0 items-start gap-1.5">
+            <AlertTriangle className="size-3.5 shrink-0" />
+            <span>
+              {usageSummary?.pricingUnverified && t("orchestration.usagePricingUnverified")}
+              {usageSummary?.pricingUnverified && usageSummary?.pricingStale && " "}
+              {usageSummary?.pricingStale && t("orchestration.usagePricingStale")}
+            </span>
           </span>
           <Button
             data-testid="usage-pricing-retry"

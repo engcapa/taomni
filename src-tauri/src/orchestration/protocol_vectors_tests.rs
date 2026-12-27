@@ -293,7 +293,7 @@ fn spike_protocol_vectors_o6_o7_t3_t5_t6_t7_t8_t11_codex_and_acp() {
         cache_write_nano_per_token: Some(0),
         output_nano_per_token: 0,
     };
-    let est = calculate_cost(&merged, &zero_rate);
+    let est = calculate_cost(&merged, &zero_rate).unwrap();
     assert_eq!(est.total_nano_usd, 0);
     assert_eq!(est.display_usd, "0.0000");
     assert!(!est.used_cache_fallback);

@@ -12,7 +12,11 @@ use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-const POLICY_KEY: &str = "__policy__";
+pub(super) const POLICY_KEY: &str = "__policy__";
+
+fn zero_nano() -> String {
+    "0".into()
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -25,6 +29,12 @@ pub struct BudgetScopeStatus {
     pub total_committed_nano: String,
     pub utilization_pct: u32,
     pub warned_80: bool,
+    #[serde(default = "zero_nano")]
+    pub historical_settled_nano: String,
+    #[serde(default = "zero_nano")]
+    pub late_settled_carry_nano: String,
+    #[serde(default)]
+    pub previous_period_unresolved: bool,
     pub blocked: bool,
     pub reset_at_ms: Option<i64>,
 }
@@ -66,7 +76,7 @@ pub(super) fn parse_nano(s: &str) -> Result<u128, OrchestrationError> {
     s.parse().map_err(|_| invalid_ledger())
 }
 
-fn add(a: u128, b: u128) -> Result<u128, OrchestrationError> {
+pub(super) fn add(a: u128, b: u128) -> Result<u128, OrchestrationError> {
     a.checked_add(b).ok_or_else(invalid_ledger)
 }
 
@@ -80,7 +90,10 @@ impl OrchestrationStore {
         reset_at_ms: Option<i64>,
         now: i64,
     ) -> Result<(), OrchestrationError> {
-        let reset_at_ms = super::budget_scope::policy_reset(scope_key, reset_at_ms)?;
+        if self.conn.is_autocommit() {
+            return self.atomic(|s| s.set_budget_policy(scope_key, limit_nano, reset_at_ms, now));
+        }
+        let reset_at_ms = self.validate_budget_policy_update(scope_key, reset_at_ms, now)?;
         self.conn
             .execute(
                 "INSERT INTO budget_reservations
@@ -113,87 +126,6 @@ impl OrchestrationStore {
         Ok(())
     }
 
-    /// Compute persistent budget utilization across `settled`, `reserved`, and `unknown` rows.
-    pub fn query_budget_status(
-        &self,
-        scope_key: &str,
-    ) -> Result<BudgetScopeStatus, OrchestrationError> {
-        let policy: Option<(String, Option<i64>, i64)> = self
-            .conn
-            .query_row(
-                "SELECT limit_nano, reset_at_ms, warned_80 FROM budget_reservations
-                 WHERE scope_key = ?1 AND dispatch_id = ?2 AND turn_id = ?2",
-                params![scope_key, POLICY_KEY],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
-            )
-            .optional()
-            .map_err(|e| store_err("query budget policy", e))?;
-        let Some((limit_s, reset_at_ms, warned_i)) = policy else {
-            return Err(OrchestrationError::new(
-                ErrorCode::NotFound,
-                false,
-                "orch.error.budgetScopeNotFound",
-            ));
-        };
-        // Historical composite policies may have recorded the period in the
-        // scope key but omitted reset_at_ms. The encoded boundary is binding.
-        let reset_at_ms = super::budget_scope::policy_reset(scope_key, reset_at_ms)?;
-        let limit = parse_nano(&limit_s)?;
-        let mut stmt = self
-            .conn
-            .prepare(
-                "SELECT state, reserved_nano, settled_nano FROM budget_reservations
-                 WHERE scope_key = ?1 AND dispatch_id != ?2",
-            )
-            .map_err(|e| store_err("prepare budget sum", e))?;
-        let rows: Vec<(String, String, Option<String>)> = stmt
-            .query_map(params![scope_key, POLICY_KEY], |r| {
-                Ok((r.get(0)?, r.get(1)?, r.get(2)?))
-            })
-            .map_err(|e| store_err("query budget rows", e))?
-            .collect::<rusqlite::Result<_>>()
-            .map_err(|e| store_err("decode budget rows", e))?;
-
-        let mut settled = 0u128;
-        let mut reserved = 0u128;
-        let mut unknown = 0u128;
-        for (st, res_s, set_s) in rows {
-            let amount = parse_nano(&res_s)?;
-            match st.as_str() {
-                "settled" => {
-                    settled = add(
-                        settled,
-                        parse_nano(set_s.as_deref().ok_or_else(invalid_ledger)?)?,
-                    )?
-                }
-                "reserved" if set_s.is_none() => reserved = add(reserved, amount)?,
-                "unknown" if set_s.is_none() => unknown = add(unknown, amount)?,
-                "released" if set_s.as_deref() == Some("0") => {}
-                _ => return Err(invalid_ledger()),
-            }
-        }
-        let committed = add(add(settled, reserved)?, unknown)?;
-        // Percentage is presentation only. All admission/80% decisions below
-        // use exact integer comparisons and checked sums.
-        let pct = if limit == 0 {
-            100
-        } else {
-            (committed as f64 / limit as f64 * 100.0).min(u32::MAX as f64) as u32
-        };
-        Ok(BudgetScopeStatus {
-            scope_key: scope_key.to_string(),
-            limit_nano: limit.to_string(),
-            settled_nano: settled.to_string(),
-            reserved_nano: reserved.to_string(),
-            unknown_nano: unknown.to_string(),
-            total_committed_nano: committed.to_string(),
-            utilization_pct: pct,
-            warned_80: warned_i != 0,
-            blocked: committed >= limit,
-            reset_at_ms,
-        })
-    }
-
     /// Atomically reserve budget for `(scope_key, dispatch_id, turn_id)` before dispatch or resume.
     pub fn reserve_budget_turn(
         &mut self,
@@ -204,6 +136,18 @@ impl OrchestrationStore {
         strict_budget: bool,
         now: i64,
     ) -> Result<BudgetReservationReceipt, OrchestrationError> {
+        if self.conn.is_autocommit() {
+            return self.atomic(|s| {
+                s.reserve_budget_turn(
+                    scope_key,
+                    dispatch_id,
+                    turn_id,
+                    estimated_nano,
+                    strict_budget,
+                    now,
+                )
+            });
+        }
         let Some(est) = estimated_nano.filter(|n| *n > 0) else {
             // An aggregate policy is still a limit in reserve mode. Missing
             // or zero estimates are not free authorization.
@@ -215,13 +159,13 @@ impl OrchestrationStore {
         };
         let _ = strict_budget; // Strict native enforcement is validated at launch.
         // Idempotent replay on existing `(scope_key, dispatch_id, turn_id)` — never double-charges!
-        let existing: Option<(String, String)> = self
+        let existing: Option<(String, String, Option<i64>)> = self
             .conn
             .query_row(
-                "SELECT reserved_nano, state FROM budget_reservations
+                "SELECT reserved_nano, state, reset_at_ms FROM budget_reservations
                  WHERE scope_key = ?1 AND dispatch_id = ?2 AND turn_id = ?3",
                 params![scope_key, dispatch_id, turn_id],
-                |r| Ok((r.get(0)?, r.get(1)?)),
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
             )
             .optional()
             .map_err(|e| store_err("check existing reservation", e))?;
@@ -233,7 +177,21 @@ impl OrchestrationStore {
                 "orch.error.budgetResetRequired",
             ));
         }
-        if let Some((prev_res, prev_state)) = existing {
+        if status.previous_period_unresolved {
+            return Err(super::budget_cycles::history_unresolved());
+        }
+        if let Some((prev_res, prev_state, previous_reset)) = existing {
+            if previous_reset != status.reset_at_ms
+                && !self
+                    .closed_budget_periods(scope_key, status.reset_at_ms)?
+                    .is_empty()
+            {
+                return Err(OrchestrationError::new(
+                    ErrorCode::Conflict,
+                    false,
+                    "orch.error.budgetReservationConsumed",
+                ));
+            }
             if prev_state == "reserved" && parse_nano(&prev_res)? == est {
                 if parse_nano(&status.total_committed_nano)? > parse_nano(&status.limit_nano)? {
                     return Err(OrchestrationError::new(
@@ -687,6 +645,7 @@ impl OrchestrationStore {
                 "orch.error.budgetExceeded"
                     | "orch.error.strictBudgetUnbounded"
                     | "orch.error.budgetResetRequired"
+                    | "orch.error.budgetPreviousPeriodUnresolved"
             ) {
                 return Err(err);
             }
