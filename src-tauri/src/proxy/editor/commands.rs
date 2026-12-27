@@ -1,7 +1,8 @@
 //! No operation accepts a storage row ID, vault reference or arbitrary probe
 //! destination. Only the packaged, trusted main shell may edit or test.
 use super::{
-    runtime::{Writes, planned, state_db},
+    runtime::{planned, state_db},
+    writes::Writes,
     *,
 };
 use crate::{

@@ -57,7 +57,7 @@
 | [00A](#task-00a) | 入口、数据与兼容基线 | — | V-00 | R-01、R-02 | BLOCKED（历史签名样本与最终 Core-only 升级证据缺失） |
 | [00B](#task-00b) | 保留行为与旧断言台账 | 00A | V-01 | R-18 | PLANNED |
 | [01A](#task-01a) | Core 授权、退出和锁定 | 00A | V-03 | R-01 | IN_PROGRESS（`feat/browser-v2`，用户允许独立可实施工作；前置未验收） |
-| [01B](#task-01b) | 应用代理与其他消费者解耦 | 01A | V-03、V-14 | R-04 | PLANNED |
+| [01B](#task-01b) | 应用代理与其他消费者解耦 | 01A | V-03、V-14 | R-04 | IN_PROGRESS（`feat/browser-v2`，可独立实施；原生消费者及前置未验收） |
 | [01C](#task-01c) | 独立本地预览与授权 | 00B | V-01、V-02 | R-03 | PLANNED |
 | [01D](#task-01d) | 本地策略与备份兼容 | 01C | V-02、V-10 | R-02、R-03 | PLANNED |
 | [01E](#task-01e) | 链接、Browser 会话与旧远控入口 | 01A、01C、01D | V-02、V-03、V-16 | R-02、R-15 | PLANNED |
@@ -126,6 +126,7 @@
 - **实施与交付**　R/proxy/mod.rs、proxy/editor/、ApplicationProxySettings.tsx、AppProxyPanel.tsx、useAppProxyLeaveReview.ts。保留会话、手工、测试、写回、凭据回滚，页面去除对 browserStore 的依赖。改应用代理前的受影响在线页面复核（`browser_app_proxy_preflight`）在旧浏览器存在期间保留，收进一个可拔除的适配点，由 01G 删除。
 - **qa-ui-auto 覆盖增强**　增强或承接 TC-BROWSER-019、TC-MODULES-019、TC-FILE-OPEN-038、TC-VOICE-003。拟补 `TC-BV2-004`（B+N，`TC-BV2-004-app-proxy-owner.testcase.yaml`）。
 - **新增步骤与通过条件**　无插件新装全局开关关闭。设应用代理并重启，保留配置；模拟写失败、过期草稿、Vault 锁定，旧值未变。验证 Markdown、模块下载及语音各自模式，浏览器未被启动。旧浏览器仍在且有跟随应用代理的页面时，改代理仍出现复核（TC-BROWSER-046 保持通过）。
+- **checkpoint**　前端应用代理页移除对 Browser Store 与预检命令的直接引用，集中到 `appProxyLegacyBridge.ts`，复核及失效原语抽到 `appProxyChange.ts`。原生新增 Core 原子配置更换及凭据回滚事务，保留旧运行时约束和可移除的 `legacy_application.rs`。TC-BV2-004 已注册，实际 Windows B 五项全通过，Rust 18 项、前端 41 项及后续 36 项通过；首次 B 新用例发现并修复预览重载丢配置的问题。Book/授权仍需继续解耦；实际 N 004/046、Markdown、模块及语音验证待补齐；见 [checkpoint](development-checkpoints.md)，非 DONE。
 
 <a id="task-01c"></a>
 ### TASK-01C　独立本地预览与授权

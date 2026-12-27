@@ -12,6 +12,7 @@ use uuid::Uuid;
 use zeroize::Zeroizing;
 pub(crate) mod commands;
 pub(crate) mod runtime;
+pub(crate) mod writes;
 const MAX: usize = 128;
 const TTL: Duration = Duration::from_secs(15 * 60);
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

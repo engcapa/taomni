@@ -13,7 +13,9 @@
 //! HTTP client with [`ResolvedProxy::apply_to`] / [`ResolvedProxy::to_url`]
 //! rather than re-implementing proxy plumbing.
 
+mod application_change;
 pub(crate) mod editor;
+mod legacy_application;
 
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -96,12 +98,7 @@ impl AppProxyConfig {
     }
 
     pub fn save(&self, path: &PathBuf) -> std::io::Result<()> {
-        if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent)?;
-        }
-        let json = serde_json::to_string_pretty(self)
-            .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))?;
-        std::fs::write(path, json)
+        application_change::save_atomically(path, self)
     }
 }
 
@@ -359,20 +356,7 @@ pub async fn get_app_proxy_config(
     window: tauri::WebviewWindow,
     state: State<'_, AppState>,
 ) -> Result<editor::View, String> {
-    if !crate::browser::commands::control_shell_label(window.label())
-        || !crate::windowing::origin::local_origin_allowed(&app, &window)
-    {
-        return Err("proxy-editor-owner".into());
-    }
-    state.core.browser.sync_generation();
-    editor::runtime::state_db(&state, |db| {
-        editor::runtime::project(
-            &state.core.browser,
-            db,
-            window.label(),
-            editor::Area::Application,
-        )
-    })
+    legacy_application::project(&state, &app, &window)
 }
 #[tauri::command]
 pub async fn save_app_proxy_config(
@@ -385,28 +369,7 @@ pub async fn save_app_proxy_config(
     if !crate::windowing::origin::main_shell_allowed(&app, &window) {
         return Err("proxy-editor-owner".into());
     }
-    state.core.browser.sync_generation();
-    editor::runtime::state_db(&state, |db| {
-        let rt = &state.core.browser;
-        let area = editor::Area::Application;
-        let guard = rt.proxy_transition();
-        let p =
-            rt.with_editor_locked("main", db, area, true, |b, o, c, _| b.plan(&o, c, &config))?;
-        let mut writes = editor::runtime::Writes::prepare(&state.core.vault, p.secret)?;
-        let changed = rt.save_proxy_locked(
-            "main",
-            db,
-            &p.config,
-            &default_app_proxy_path(),
-            approval_token.as_deref(),
-        )?;
-        writes.keep();
-        drop(guard);
-        if changed {
-            rt.on_app_proxy_changed(db, &state.core.vault, &app)
-        }
-        editor::runtime::project(rt, db, "main", area)
-    })
+    legacy_application::save(&state, &app, &config, approval_token.as_deref())
 }
 
 /// Legacy display-only endpoint. Authentication is never sent to JS;

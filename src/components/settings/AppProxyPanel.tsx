@@ -4,8 +4,8 @@ import { reasonFor, messageKeys, type ProxyFeedback } from "./appProxyFeedback";
 import { AppProxyPortField } from "./AppProxyPortField";
 import {proxyChoices,stageProxyPassword,discardProxyPassword,testOwnedProxy,saveOwnedProxySession} from "../../lib/ipc/proxyEditor";
 import { useEffect, useId, useRef, useState } from "react";
-import { browserAppProxyPreflight } from "../../lib/ipc/browser";
-import { useAppProxyLeaveReview } from "./useAppProxyLeaveReview";
+import { prepareAppProxyChange } from "./appProxyChange";
+import { useLegacyAppProxyReview } from "./appProxyLegacyBridge";
 import { Network, Loader2 } from "lucide-react";
 import { getLocale, useT } from "../../lib/i18n";
 import {
@@ -89,7 +89,7 @@ export function AppProxyPanel({ value, onDraft, onSave, testHost = "www.google.c
   // A connection observation belongs to the exact edit visible when Test began.
   // An older successful field save must not erase a newer Test (and vice versa).
   const writeReceipt = useAppProxyWriteReceipt();
-  const reviewLeave = useAppProxyLeaveReview();
+  const reviewAdapter = useLegacyAppProxyReview();
   const testGeneration = useRef(0);
   const editorLive = useRef(true);
   const invalidateTest = () => {
@@ -216,47 +216,24 @@ export function AppProxyPanel({ value, onDraft, onSave, testHost = "www.google.c
           await onSave(next);
           return settle();
         }
-        let approvalToken: string | undefined;
-        const requirement = await browserAppProxyPreflight(next, committed);
-        if (seq !== persistSeq.current) {
-          // A later field arrived while validating this candidate. Recheck
+        const approval = await prepareAppProxyChange(
+          reviewAdapter, next, committed, () => seq === persistSeq.current,
+        );
+        if (approval.kind === "superseded-before-review") {
+          // A later field arrived during candidate validation. Recheck
           // the combined edit once, preserving newer values for the same key.
           pendingPatchRef.current = { ...patch, ...pendingPatchRef.current };
           return false;
         }
-        if (requirement?.token) approvalToken = requirement.token;
-        const hasImpact = Boolean(
-          requirement && (
-            (requirement.items?.length ?? 0) > 0
-            || (requirement.rebuildViews?.length ?? 0) > 0
-            || requirement.state === "unknown"
-          ),
-        );
-        if (requirement && hasImpact) {
-          const confirmed = await reviewLeave({
-            intent: "switch",
-            leave: requirement.items,
-            platformLeaveSupported: requirement.platformLeaveSupported,
-            generic: requirement.state === "unknown",
-            reloadCount: requirement.rebuildViews.length,
-          });
-          if (seq !== persistSeq.current) return false;
-          if (!confirmed) {
-            const text = t("browserSettings.proxySaveCancelled");
-            rollbackIfLatest(text);
-            if (seq === persistSeq.current) setMsg({ ok: false, reason: "cancelled", text });
-            return false;
-          }
-          const recheck = await browserAppProxyPreflight(next, committed);
-          if (seq !== persistSeq.current) return false;
-          if (
-            (recheck?.token ?? null) !== (requirement.token ?? null)
-            || (recheck?.rebuildViews ?? []).join(",") !== (requirement.rebuildViews ?? []).join(",")
-          ) {
-            throw new Error("proxy-preflight-stale");
-          }
+        if (approval.kind === "superseded-after-review") return false;
+        if (approval.kind === "cancelled") {
+          const text = t("browserSettings.proxySaveCancelled");
+          rollbackIfLatest(text);
+          if (seq === persistSeq.current) setMsg({ ok: false, reason: "cancelled", text });
+          return false;
         }
-        const saved=await saveAppProxyConfig(next, approvalToken);if(saved)next=saved;
+        const saved = await saveAppProxyConfig(next, approval.token);
+        if (saved) next = saved;
         window.dispatchEvent(new Event("taomni:app-proxy-saved"));
         return settle(saved);
       } catch (error) {
