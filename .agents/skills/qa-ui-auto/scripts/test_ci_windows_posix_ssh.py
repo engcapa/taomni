@@ -146,18 +146,31 @@ class PosixServiceOwnershipTest(TestCase):
     def test_workflow_provisions_an_isolated_posix_only_shard(self):
         root = Path(__file__).resolve().parents[4]
         workflow = yaml.safe_load((root / ".github/workflows/qa-ui-auto-entry.yml").read_text())
-        step = next(step for job in workflow["jobs"].values() for step in job.get("steps", [])
-                    if step.get("name") == "Prepare local service packages")
-        self.assertEqual(step["env"]["QA_CAPABILITIES"], "${{ toJSON(matrix.capabilities) }}")
-        self.assertIn("ci_services.py install", step["run"])
+        steps = workflow["jobs"]["entry"]["steps"]
+        by_name = {step.get("name"): step for step in steps}
+        ordinary = by_name["Prepare local service packages"]
+        serial = by_name["Prepare selected services in the clean serial macOS consumer"]
+        verify = by_name["Verify the exact serial macOS producer and shard"]
+        for step in (ordinary, serial):
+            self.assertEqual(step["env"]["QA_CAPABILITIES"], "${{ toJSON(matrix.capabilities) }}")
+            self.assertIn("ci_services.py install", step["run"])
+        self.assertIn("inputs.operation == 'run'", verify["env"]["QA_SERIAL_REQUESTED"])
+        self.assertIn("runner.os == 'macOS'", verify["env"]["QA_SERIAL_REQUESTED"])
+        self.assertLess(steps.index(verify), steps.index(ordinary))
+        self.assertLess(steps.index(verify), steps.index(serial))
+        self.assertEqual(serial["if"], "inputs.inline_macos_build")
         for capabilities in ({"ssh_posix"}, {"ssh", "ssh_posix"}, {"release", "display"}):
-            for operation in ("run", "build"):
-                with self.subTest(capabilities=capabilities, operation=operation):
-                    condition = re.sub(r"contains\(matrix.capabilities, '([^']+)'\)",
-                                       lambda match: str(match[1] in capabilities), step["if"])
-                    condition = condition.replace("inputs.operation", repr(operation))
-                    condition = condition.replace("&&", " and ").replace("||", " or ")
-                    self.assertEqual(eval(condition, {"__builtins__": {}}), operation == "run")
+            for operation in ("run", "build", "contracts"):
+                for inline in (False, True):
+                    with self.subTest(capabilities=capabilities, operation=operation, inline=inline):
+                        condition = re.sub(r"contains\(matrix.capabilities, '([^']+)'\)",
+                                           lambda match: str(match[1] in capabilities), ordinary["if"])
+                        condition = condition.replace("inputs.operation", repr(operation))
+                        condition = condition.replace("inputs.inline_macos_build", repr(inline))
+                        condition = re.sub(r"!(?!=)", " not ", condition)
+                        condition = condition.replace("&&", " and ").replace("||", " or ")
+                        self.assertEqual(eval(condition.strip(), {"__builtins__": {}}),
+                                         operation == "run" and not inline)
 
     def test_install_shares_cygwin_package_setup_but_keeps_normal_windows_ssh(self):
         for capabilities in ({"ssh_posix"}, {"ssh", "ssh_posix", "ssh_features"}):

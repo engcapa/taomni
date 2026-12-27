@@ -68,7 +68,7 @@ class BuildPipelineTests(unittest.TestCase):
         self.assertEqual(refactor_step['if'], 'matrix.shard == 1')
         self.assertIn('pnpm exec tsc -b', refactor_step['run'])
         self.assertIn('pnpm check:refactor', refactor_step['run'])
-        self.assertEqual(platforms['jobs']['execute-macos-native']['with']['max_parallel'], "${{ contains(needs.plan.outputs.macos_native_matrix, 'signed-') && needs.plan.outputs.has_macos_browser == 'true' && 2 || 4 }}")
+        self.assertEqual(platforms['jobs']['execute-macos-native']['with']['max_parallel'], "${{ contains(needs.plan.outputs.macos_native_matrix, 'signed-') && (needs.plan.outputs.has_macos_browser == 'true' && 1 || 2) || 4 }}")
         vitest_step = next(s for s in steps if s.get('name') == 'Frontend Vitest unit regressions')
         self.assertIn('pnpm exec vitest run --shard=${{ matrix.shard }}/4', vitest_step['run'])
         # No path filters: the final candidate must retain the complete frontend
@@ -384,7 +384,7 @@ class NightlyAndCachePipelineTests(unittest.TestCase):
         browser = jobs['execute-browser']['with']
         self.assertEqual(browser['matrix'], '${{ needs.plan.outputs.browser_matrix }}')
         macos = jobs['execute-macos-browser']
-        self.assertEqual(macos['with']['max_parallel'], "${{ contains(needs.plan.outputs.macos_native_matrix, 'signed-') && 2 || 3 }}")
+        self.assertEqual(macos['with']['max_parallel'], "${{ contains(needs.plan.outputs.macos_native_matrix, 'signed-') && 1 || 3 }}")
         self.assertEqual(macos['with']['matrix'], '${{ needs.plan.outputs.macos_browser_matrix }}')
         self.assertIn("needs.plan.outputs.has_macos_browser == 'true'", macos['if'])
         self.assertIn('taoffice-visio-browser-frontend', macos['needs'])
@@ -458,6 +458,29 @@ class NightlyAndCachePipelineTests(unittest.TestCase):
             self.assertEqual(call['vendor_cache'], '${{ inputs.vendor_cache }}', name)
         workflow_text = (ROOT / '.github/workflows/qa-ui-auto-platforms.yml').read_text()
         self.assertIn("vendor_cache: {type: string, default: 'true'}", workflow_text)
+
+    def test_independent_tool_contract_groups_run_after_a_prior_group_failure(self):
+        jobs = yaml.safe_load((ROOT / '.github/workflows/qa-ui-auto-platforms.yml').read_text())['jobs']
+        job = jobs['tool-contracts']
+        self.assertEqual(job['if'], "inputs.scope != 'selected'")
+        self.assertFalse(job.get('continue-on-error', False))
+        steps = job['steps']
+        deps = next(i for i, step in enumerate(steps) if step.get('id') == 'tool-deps')
+        node = next(i for i, step in enumerate(steps) if step.get('id') == 'tool-node')
+        self.assertLess(deps, node)
+        python_gate = "${{ !cancelled() && steps.tool-deps.outcome == 'success' }}"
+        node_gate = "${{ !cancelled() && steps.tool-node.outcome == 'success' }}"
+        self.assertEqual(steps[node]['if'], python_gate)
+        for index, step in enumerate(steps):
+            command = step.get('run', '')
+            if command.startswith('python -m unittest'):
+                self.assertLess(deps, index)
+                self.assertEqual(step['if'], python_gate)
+                self.assertFalse(step.get('continue-on-error', False))
+            elif command.startswith('node --test'):
+                self.assertLess(node, index)
+                self.assertEqual(step['if'], node_gate)
+                self.assertFalse(step.get('continue-on-error', False))
 
     def test_module_frontend_and_playwright_builds_are_cached(self):
         frontend = yaml.safe_load((ROOT / '.github/workflows/build-vnc-frontend.yml').read_text())

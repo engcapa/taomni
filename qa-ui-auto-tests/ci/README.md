@@ -264,8 +264,10 @@ and never compile the app. Local build-cache verification remains unchanged.
 Each platform releases its consumers as soon as its own producer completes.
 Each native shard checks its own signed packages in one batch with a shared
 three-hour deadline. With signed macOS inputs and browser work, both macOS
-matrices cap concurrency at two to leave one of five slots for producers in
-this run. Otherwise the native matrix allows four and browser allows three.
+matrices cap concurrency at one to leave three of five slots for producers in
+this run. With signed native inputs and no browser work, the native cap is two;
+otherwise the native matrix allows four and browser allows three. The caps do
+not remove shards or relax signed artifact validation.
 Other workflows share the same account capacity. Scheduled runs wait up to 20
 minutes for earlier same-workflow runs before planning (fail-open).
 Native matrices list longer estimated shards first. Rust RDP/dual-display
