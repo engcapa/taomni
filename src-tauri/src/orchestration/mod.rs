@@ -138,6 +138,7 @@ pub mod usage_ledger;
 mod usage_pricing_cmd;
 mod usage_reconcile;
 mod usage_scan_io;
+mod usage_scan_jobs;
 pub mod usage_scanner;
 #[cfg(test)]
 mod wire_flows_tests;

@@ -16022,6 +16022,9 @@ files:
 - src-tauri/src/orchestration/actor_event_cursor.rs
 - src-tauri/src/orchestration/acp_permission_options.rs
 - src-tauri/src/orchestration/usage_scan_io.rs
+- src-tauri/src/orchestration/usage_scan_jobs.rs
+- src-tauri/src/orchestration/usage_scanner.rs
+- src-tauri/src/orchestration/usage_reconcile.rs
 - src-tauri/src/orchestration/session_grants.rs
 - src-tauri/src/orchestration/run_budget.rs
 - src-tauri/src/orchestration/pr_delivery.rs
@@ -16393,6 +16396,10 @@ controls:
 - id: fleet-settings-scan-run
   selector: '[data-testid="fleet-settings-scan-run"]'
   kind: interactive
+- id: fleet-settings-scan-cancel
+  selector: '[data-testid="fleet-settings-scan-cancel"]'
+  kind: interactive
+  optional: true # only while the real import is running; deferred IPC mount test covers it
 - id: fleet-settings-scan-status
   selector: '[data-testid="fleet-settings-scan-status"]'
   kind: display

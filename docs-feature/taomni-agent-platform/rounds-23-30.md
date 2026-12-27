@@ -20,3 +20,18 @@
 本地：writer lease 单测 2/2，CLI 8/8，Node 22.18.0 / pnpm 10.30.0 的 `check:refactor`（68 条线命令、空 UI lint baseline）通过。QA `audit --gate` 通过，013/MOBILE-003 native-release 计划生成，workflow run 块经 YAML 与 `bash -n` 校验。未执行托管 Windows 探针或任何 browser/native 用例；本轮新增 Windows 路径尚未完整跨目标编译。
 
 **剩余开发缺口（不等于仅缺环境）**：Windows AppContainer/目录完整 ACL/可信服务程序身份，macOS 可靠文件与网络约束，Linux 受控目的端联网中介，跨终态原请求证明、完整三端隔离与恢复链。未证明的 Provider 组合仍 fail-closed；Job/进程组/登录 session 不等价于完整隔离或人类身份。Spike D1–D7、单槽/DAG、孤儿及还原既有实现需同 SHA 托管回执，未经验证不得签收。
+
+## R24 · Provider 与用户流程（TASK-09–15）
+
+本轮重点是已经接入真实账本的扫描链，而不是增加未验证 Provider 的可执行声明。
+
+| 核查项 | 实施与保留边界 | 验证入口 |
+|---|---|---|
+| 日志扫描取消 | 新增 profile 内单作业注册表，真实 `usage.scan_cancel` 按原扫描 requestId、已认证桌面主体及窗口发送取消信号；不等 SQLite 写锁，不伪造完成序号。扫描执行、审计及幂等回执仍由原请求负责；Vault 锁定和服务退出取消活动扫描。正式线命令增至 69 条 | `usage_scan_jobs`、真实 dispatch 取消与拒绝矩阵、schema contract |
+| 用量合并 | 请求和时间匹配必须唯一；遇到多条候选返回显式冲突并回滚导入，不任意选第一条或推进有争议游标 | `usage_reconcile` 歧义单测及旧的合法合并回归 |
+| UI | `FleetSettingsModal` 通过共享 store 保留原请求、目录、取消中/已取消/失败/成功状态，关闭设置后重新打开不重复执行，旧结果不能覆盖新请求。中英文标签、共用按钮，不提供虚假取消回执 | Vitest deferred IPC 测试；TC-AGENT-030 保留全部旧断言并增加扫描设置重新打开与原目录/状态断言 |
+| QA/契约 | schema/Rust/export/preview stub 同步；生成 testid catalog（仅新增可选的取消控件），F-AGENT-10 路径与 TC-AGENT-030 同步；原 policy/dependencies 中 030 的模式和资源继续适用 | `check:refactor`、目录审计及 selected CI plan |
+
+本地：Fleet P0b Vitest 16/16；`pnpm build`（移动与桌面）成功；`check:refactor` 通过（69 线命令、921 原生命令、空 UI lint baseline）；QA gate audit 与 TC-AGENT-030 选例计划通过。Rust `cargo test --offline --locked --lib orchestration -- --test-threads=1`：159 passed、0 failed、11 ignored（真实外部/隔离探针保留忽略），53.06s；未运行 browser/native 或实际账号请求。
+
+**未完成**：真实账号绑定及迟到账单更正的人工调解、完整独立 ACP v2 actor/实机双轮、隔离环境下的 Claude/Codex 真实出码、真实三任务 DAG 与跨窗口验收、长日志作业重启续接与占用写者改善，以及三端 CLI 安装升级卸载。取消信号不承诺回滚已经成功写入的批次；已有扫描游标仍是后续恢复的依据。候选歧义需明确对账才能继续导入，不将冲突当作零费用或已对账。

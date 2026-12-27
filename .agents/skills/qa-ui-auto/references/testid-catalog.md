@@ -3987,6 +3987,7 @@
 - `[data-testid="fleet-approval-transfer"]` — interactive — F-WS-6.fleet-approval-transfer
 - `[data-testid="fleet-settings-scan-dir"]` — interactive — F-WS-6.fleet-settings-scan-dir
 - `[data-testid="fleet-settings-scan-run"]` — interactive — F-WS-6.fleet-settings-scan-run
+- `[data-testid="fleet-settings-scan-cancel"]` — interactive [optional] — F-WS-6.fleet-settings-scan-cancel
 - `[data-testid="fleet-settings-scan-status"]` — display — F-WS-6.fleet-settings-scan-status
 - `[data-testid="fleet-settings-pricing-route"]` — interactive — F-WS-6.fleet-settings-pricing-route
 - `[data-testid="fleet-settings-pricing-proxy-url"]` — interactive — F-WS-6.fleet-settings-pricing-proxy-url

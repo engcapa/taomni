@@ -33,7 +33,22 @@ export interface DiffAnnotation {
   originalSnippet?: string | null;
 }
 
+interface UsageScanReport {
+  filesScanned: number;
+  recordsUpserted: number;
+  cancelled: boolean;
+}
+
+interface UsageScanState {
+  requestId: string;
+  directory: string;
+  phase: "running" | "cancelling" | "completed" | "cancelled" | "failed";
+  report?: UsageScanReport;
+  cancelFailed?: boolean;
+}
+
 export interface OrchestrationUiState {
+  usageScan: UsageScanState | null;
   syncedAt: number | null;
   capabilities: string[];
   windowLabel: string;
@@ -108,7 +123,8 @@ export interface OrchestrationUiState {
   discardAnnotation: (annotationId: string) => void;
   markReviewViewed: (snapshotId: string, reviewedBlob: string) => Promise<boolean>;
   fetchUsageSummary: (range?: UsageRange, source?: string) => Promise<UsageSummaryReport | null>;
-  scanUsageDirectory: (directory: string, provider?: string) => Promise<{ filesScanned: number; recordsUpserted: number } | null>;
+  scanUsageDirectory: (directory: string, provider?: string) => Promise<UsageScanReport | null>;
+  cancelUsageScan: () => Promise<boolean>;
   refreshUsagePricing: (opts?: {
     proxyMode?: "settings" | "custom" | "direct";
     proxyUrl?: string;
@@ -164,6 +180,7 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
   handoffConfirmedIds: [],
   reconciledTaskIds: [],
   usageSummary: null,
+  usageScan: null,
   usageRange: "7d",
   usageSource: "all",
   usageLoading: false,
@@ -186,7 +203,7 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
       if (changed) set({
         annotations: [], drafts: {}, handoffConfirmedIds: [], reconciledTaskIds: [], compactDetail: false,
         selectedTaskId: null, newRunOpen: false, settingsOpen: false, searchQuery: "", page: "feed", filter: "all",
-        usageSummary: null,
+        usageSummary: null, usageScan: null,
       });
       if (previous.subscriptionId !== snap.subscriptionId) void release(previous.subscriptionId);
       const prevSelected = get().selectedTaskId;
@@ -641,20 +658,50 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
 
   scanUsageDirectory: async (directory, provider = "auto") => {
     const trimmed = directory.trim();
-    if (!trimmed || !get().connected) return null;
-    const resp = await orchestrationRequest<{ filesScanned?: number; recordsUpserted?: number }>("usage.scan", {
+    const initial = get();
+    if (!trimmed || !initial.connected || initial.usageScan?.phase === "running"
+        || initial.usageScan?.phase === "cancelling") return null;
+    const requestId = `usage-scan-${crypto.randomUUID()}`;
+    const isCurrent = () => get().generation === initial.generation && get().usageScan?.requestId === requestId;
+    set({ usageScan: { requestId, directory: trimmed, phase: "running" } });
+    const resp = await orchestrationRequest<UsageScanReport>("usage.scan", {
       directory: trimmed,
       provider,
-    });
+    }, requestId);
+    if (!isCurrent()) return null;
     if (!resp.ok || !resp.result) {
-      set({ error: resp.error?.messageKey ?? "Usage scan failed" });
+      set({ error: resp.error?.messageKey ?? "Usage scan failed",
+        usageScan: { requestId, directory: trimmed, phase: "failed" } });
       return null;
     }
-    await get().fetchUsageSummary();
-    return {
+    const report = {
       filesScanned: Number(resp.result.filesScanned ?? 0),
       recordsUpserted: Number(resp.result.recordsUpserted ?? 0),
+      cancelled: resp.result.cancelled === true,
     };
+    set({ usageScan: { requestId, directory: trimmed,
+      phase: report.cancelled ? "cancelled" : "completed", report } });
+    await get().fetchUsageSummary();
+    return isCurrent() ? report : null;
+  },
+
+  cancelUsageScan: async () => {
+    const initial = get();
+    const scan = initial.usageScan;
+    if (!scan || scan.phase !== "running") return false;
+    set({ usageScan: { ...scan, phase: "cancelling", cancelFailed: false } });
+    const resp = await orchestrationRequest<{ cancelRequested: boolean }>("usage.scan_cancel", {
+      scanRequestId: scan.requestId,
+    });
+    const current = get();
+    if (initial.generation !== current.generation || current.usageScan?.requestId !== scan.requestId
+        || current.usageScan.phase !== "cancelling") return false;
+    if (!resp.ok || resp.result?.cancelRequested !== true) {
+      set({ usageScan: { ...scan, phase: "running", cancelFailed: true } });
+      return false;
+    }
+    // Keep the busy state until the original scan returns its committed report.
+    return true;
   },
 
   refreshUsagePricing: async (opts) => {

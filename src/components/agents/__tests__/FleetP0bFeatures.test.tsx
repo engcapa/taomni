@@ -105,6 +105,44 @@ describe("Fleet P0b approval transfer, real diff review, usage ledger, and event
     );
   });
 
+  it("keeps the running import across Settings reopen and waits for the original cancellation receipt", async () => {
+    let finishScan: ((result: unknown) => void) | undefined;
+    let scanId: string | undefined;
+    invoke.mockImplementation(async (cmd, args) => {
+      const request = args?.request as (Request & { requestId: string }) | undefined;
+      if (cmd === "orchestration_request" && request?.command === "usage.scan") {
+        scanId = request.requestId;
+        return new Promise((resolve) => { finishScan = resolve; });
+      }
+      if (cmd === "orchestration_request" && request?.command === "usage.scan_cancel") {
+        return { ok: true, requestId: request.requestId, result: { cancelRequested: true } };
+      }
+      return invokeOrchestration(cmd, args);
+    });
+    render(<AgentsPlatformView />);
+    await screen.findByTestId("fleet-settings-btn");
+    fireEvent.click(screen.getByTestId("fleet-settings-btn"));
+    fireEvent.change(screen.getByTestId("fleet-settings-scan-dir"), { target: { value: "/tmp/private-fixture" } });
+    fireEvent.click(screen.getByTestId("fleet-settings-scan-run"));
+    expect(await screen.findByTestId("fleet-settings-scan-cancel")).toBeEnabled();
+    expect(screen.getByTestId("fleet-settings-scan-run")).toBeDisabled();
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByTestId("fleet-settings-modal")).not.toBeInTheDocument());
+    fireEvent.click(screen.getByTestId("fleet-settings-btn"));
+    expect(screen.getByTestId("fleet-settings-scan-dir")).toHaveValue("/tmp/private-fixture");
+    expect(screen.getByTestId("fleet-settings-scan-run")).toBeDisabled();
+    fireEvent.click(screen.getByTestId("fleet-settings-scan-cancel"));
+    await waitFor(() => expect(requests("usage.scan_cancel")).toEqual([{ scanRequestId: scanId }]));
+    expect(screen.getByTestId("fleet-settings-scan-cancel")).toBeDisabled();
+    expect(screen.queryByTestId("fleet-settings-scan-status")).not.toBeInTheDocument();
+    expect(requests("usage.scan")).toHaveLength(1);
+    await act(async () => finishScan!({
+      ok: true, requestId: scanId, seq: "13", result: { filesScanned: 1, recordsUpserted: 2, cancelled: true },
+    }));
+    expect(await screen.findByTestId("fleet-settings-scan-status")).toHaveTextContent("Scan cancelled after 1 files (2 records imported)");
+    expect(screen.getByTestId("fleet-settings-scan-run")).toBeEnabled();
+  });
+
   it("queries usage.summary with range/source filters, shows stale pricing retry, and scans authorized dir", async () => {
     const snap = await snapshot();
     snap.capabilities = ["usage-ledger"];

@@ -1,11 +1,11 @@
 //! Cross-source usage reconciliation, dispatch attribution backfill, and restart budget sync
 //! extracted from `usage_ledger.rs` (R5-07 / R4-09).
 
-use super::contract::OrchestrationError;
+use super::contract::{ErrorCode, OrchestrationError};
 use super::scheduler::store_err;
 use super::store::OrchestrationStore;
 use super::usage_ledger::CanonicalUsageInput;
-use rusqlite::{OptionalExtension, params};
+use rusqlite::{Params, params};
 
 pub(super) type UsageExistingRow = (
     i64,
@@ -43,6 +43,39 @@ fn map_cross_source_row(
     ))
 }
 
+/// Never let SQLite's arbitrary first row resolve two possible observations
+/// into one billable request. The caller's transaction stays unchanged on
+/// ambiguity, including the file cursor; a later identity-backed repair can retry.
+fn unique_match(
+    conn: &rusqlite::Connection,
+    sql: &str,
+    args: impl Params,
+) -> Result<Option<(String, String, UsageExistingRow)>, OrchestrationError> {
+    let mut stmt = conn
+        .prepare(sql)
+        .map_err(|e| store_err("prepare usage match", e))?;
+    let mut rows = stmt
+        .query_map(args, map_cross_source_row)
+        .map_err(|e| store_err("query usage match", e))?;
+    let first = rows
+        .next()
+        .transpose()
+        .map_err(|e| store_err("read usage match", e))?;
+    if rows
+        .next()
+        .transpose()
+        .map_err(|e| store_err("read usage match", e))?
+        .is_some()
+    {
+        return Err(OrchestrationError::new(
+            ErrorCode::Conflict,
+            false,
+            "orch.error.usageReconciliationAmbiguous",
+        ));
+    }
+    Ok(first)
+}
+
 impl OrchestrationStore {
     /// Strict cross-source reconciliation (`realtime_provisional` <-> confirmed JSONL) (R5-07):
     /// - Rule 1: When `input.request_id` is `Some(rid)`, match exact `request_id = rid` first.
@@ -74,24 +107,19 @@ impl OrchestrationStore {
                  WHERE {source_filter}
                    AND provider_instance = ?1 AND account_scope = ?2
                    AND session_id = ?3 AND category = ?4 AND request_id = ?5
-                 ORDER BY observed_at_ms DESC LIMIT 1"
+                 ORDER BY observed_at_ms DESC LIMIT 2"
             );
-            if let Some(found) = self
-                .conn
-                .query_row(
-                    &exact_sql,
-                    params![
-                        input.provider_instance,
-                        input.account_scope,
-                        input.session_id,
-                        input.category,
-                        rid
-                    ],
-                    map_cross_source_row,
-                )
-                .optional()
-                .map_err(|e| store_err("reconcile usage by request_id", e))?
-            {
+            if let Some(found) = unique_match(
+                &self.conn,
+                &exact_sql,
+                params![
+                    input.provider_instance,
+                    input.account_scope,
+                    input.session_id,
+                    input.category,
+                    rid
+                ],
+            )? {
                 return Ok(Some(found));
             }
             // Legacy fallback: only match an existing row that has NO provider request_id (`request_id IS NULL`)
@@ -107,24 +135,20 @@ impl OrchestrationStore {
                    AND session_id = ?3 AND category = ?4
                    AND request_id IS NULL
                    AND (turn_id = ?5 OR (?6 IS NOT NULL AND turn_id = ?6))
-                 ORDER BY observed_at_ms DESC LIMIT 1"
+                 ORDER BY observed_at_ms DESC LIMIT 2"
             );
-            return self
-                .conn
-                .query_row(
-                    &legacy_sql,
-                    params![
-                        input.provider_instance,
-                        input.account_scope,
-                        input.session_id,
-                        input.category,
-                        rid,
-                        input.turn_id
-                    ],
-                    map_cross_source_row,
-                )
-                .optional()
-                .map_err(|e| store_err("reconcile usage by legacy null-request turn", e));
+            return unique_match(
+                &self.conn,
+                &legacy_sql,
+                params![
+                    input.provider_instance,
+                    input.account_scope,
+                    input.session_id,
+                    input.category,
+                    rid,
+                    input.turn_id
+                ],
+            );
         }
 
         if let Some(ref tid) = input.turn_id {
@@ -139,23 +163,19 @@ impl OrchestrationStore {
                    AND session_id = ?3 AND category = ?4
                    AND ((turn_id = ?5 AND (request_id IS NULL OR request_id = ?5))
                         OR (turn_id IS NULL AND request_id = ?5))
-                 ORDER BY observed_at_ms DESC LIMIT 1"
+                 ORDER BY observed_at_ms DESC LIMIT 2"
             );
-            return self
-                .conn
-                .query_row(
-                    &turn_sql,
-                    params![
-                        input.provider_instance,
-                        input.account_scope,
-                        input.session_id,
-                        input.category,
-                        tid
-                    ],
-                    map_cross_source_row,
-                )
-                .optional()
-                .map_err(|e| store_err("reconcile usage by turn_id", e));
+            return unique_match(
+                &self.conn,
+                &turn_sql,
+                params![
+                    input.provider_instance,
+                    input.account_scope,
+                    input.session_id,
+                    input.category,
+                    tid
+                ],
+            );
         }
 
         let session_sql = format!(
@@ -169,23 +189,20 @@ impl OrchestrationStore {
                AND session_id = ?3 AND category = ?4 AND model = ?5
                AND request_id IS NULL AND turn_id IS NULL
                AND ABS(observed_at_ms - ?6) <= 120000
-             ORDER BY ABS(observed_at_ms - ?6) ASC LIMIT 1"
+             ORDER BY ABS(observed_at_ms - ?6) ASC LIMIT 2"
         );
-        self.conn
-            .query_row(
-                &session_sql,
-                params![
-                    input.provider_instance,
-                    input.account_scope,
-                    input.session_id,
-                    input.category,
-                    input.model,
-                    input.observed_at_ms
-                ],
-                map_cross_source_row,
-            )
-            .optional()
-            .map_err(|e| store_err("reconcile usage by session", e))
+        unique_match(
+            &self.conn,
+            &session_sql,
+            params![
+                input.provider_instance,
+                input.account_scope,
+                input.session_id,
+                input.category,
+                input.model,
+                input.observed_at_ms
+            ],
+        )
     }
 
     /// Attribute only within provider, account and session. On reused sessions
@@ -313,5 +330,61 @@ impl OrchestrationStore {
             self.reconcile_dispatch_budgets_from_ledger(&did, now)?;
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn two_candidate_observations_are_not_arbitrarily_merged() {
+        let mut store = OrchestrationStore::open_in_memory("ambiguous-usage").unwrap();
+        let mut row = CanonicalUsageInput {
+            record_key: "rt-a".into(),
+            source_kind: "realtime_provisional".into(),
+            provider_instance: "codex".into(),
+            account_scope: "account".into(),
+            model: "gpt-5-codex".into(),
+            session_id: "session".into(),
+            turn_id: None,
+            request_id: Some("request".into()),
+            dispatch_id: None,
+            category: "primary".into(),
+            non_cached_input: 80,
+            cache_read: 0,
+            cache_write_5m: 0,
+            cache_write_1h: 0,
+            output: 20,
+            reasoning: 0,
+            usage_quality: "provisional".into(),
+            reported_cost_nano: None,
+            observed_at_ms: 10,
+            correction_reason: None,
+        };
+        store.upsert_canonical_usage(&row, 10).unwrap();
+        row.record_key = "rt-b".into();
+        store.upsert_canonical_usage(&row, 11).unwrap();
+        row.source_kind = "codex_jsonl".into();
+        row.record_key = "confirmed".into();
+        row.usage_quality = "confirmed".into();
+        let error = store
+            .atomic(|store| store.upsert_canonical_usage(&row, 12))
+            .unwrap_err();
+        assert_eq!(error.code, ErrorCode::Conflict);
+        assert_eq!(error.message_key, "orch.error.usageReconciliationAmbiguous");
+        let count: i64 = store
+            .conn
+            .query_row("SELECT count(*) FROM usage_records", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(count, 2);
+        let pending: i64 = store
+            .conn
+            .query_row(
+                "SELECT count(*) FROM usage_records WHERE source_kind='realtime_provisional'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(pending, 2);
     }
 }

@@ -1,6 +1,6 @@
 id: TC-AGENT-030
 title: Fleet usage range/source filters, pricing refresh, and authorized directory scan controls
-description: Browser preview verifying P0b usage ledger filter controls, pricing refresh action, and opt-in usage directory scan inside Settings.
+description: Browser preview verifies P0b usage ledger controls, the opt-in scan receipt and its persistence across reopening Settings. Native log IO and cancellation are separate Rust/hosted assertions.
 modes:
 - browser
 covers:
@@ -59,6 +59,18 @@ steps:
 - click: '[data-testid="fleet-settings-pricing-refresh"]'
 - screenshot: tc-agent-030.png
 - assert_no_runtime_errors: null
+- press: Escape
+- assert_not_visible: '[data-testid="fleet-settings-modal"]'
+- click: '[data-testid="fleet-settings-btn"]'
+- wait_for: '[data-testid="fleet-settings-modal"]'
+- assert_text:
+    selector: '[data-testid="fleet-settings-scan-status"]'
+    contains: '2 records imported'
+- assert_attribute:
+    selector: '[data-testid="fleet-settings-scan-dir"]'
+    name: value
+    equals: /tmp/qa-authorized-logs
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -112,6 +124,20 @@ verification:
     - 22
     - 24
     - 29
+  - id: R3
+    requirement: Closing Settings with the keyboard does not discard the import receipt or the selected directory; reopening restores both.
+    ui_standard: [UI-PAT-09, UI-KEY-01, UI-BTN-04]
+    actions: [30, 32]
+    checkpoints:
+    - step: 31
+      expectation: Escape dismisses only the Settings dialog.
+    - step: 34
+      expectation: The previous fixture scan receipt is still visible.
+    - step: 35
+      expectation: The authorized directory is retained without starting another scan.
+    - step: 36
+      expectation: Reopening does not cause a renderer or promise error.
+    results: [31, 34, 35, 36]
   visual:
   - check: Layout, contrast and clipping
     method: manual
@@ -126,3 +152,6 @@ ui_standard:
 - UI-INP-03
 - UI-PAT-06
 - UI-SEL-01
+- UI-PAT-09
+- UI-KEY-01
+- UI-BTN-04

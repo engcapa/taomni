@@ -53,9 +53,9 @@ export function FleetSettingsModal({ maxConcurrentSlots, onClose, onSave }: Flee
   const initialRoute = loadSavedPricingRoute();
   const [slotsText, setSlotsText] = useState(String(maxConcurrentSlots));
   const [saving, setSaving] = useState(false);
-  const [scanDir, setScanDir] = useState("");
-  const [scanStatus, setScanStatus] = useState<string | null>(null);
-  const [scanning, setScanning] = useState(false);
+  const usageScan = useOrchestrationStore((s) => s.usageScan);
+  const [scanDir, setScanDir] = useState(usageScan?.directory ?? "");
+  const scanning = usageScan?.phase === "running" || usageScan?.phase === "cancelling";
   const [proxyMode, setProxyMode] = useState<PricingProxyMode>(initialRoute.proxyMode);
   const [customProxyUrl, setCustomProxyUrl] = useState(initialRoute.proxyUrl);
   const [endpointUrl, setEndpointUrl] = useState(initialRoute.endpointUrl);
@@ -63,6 +63,7 @@ export function FleetSettingsModal({ maxConcurrentSlots, onClose, onSave }: Flee
 
   const connected = useOrchestrationStore((s) => s.connected);
   const scanUsageDirectory = useOrchestrationStore((s) => s.scanUsageDirectory);
+  const cancelUsageScan = useOrchestrationStore((s) => s.cancelUsageScan);
   const refreshUsagePricing = useOrchestrationStore((s) => s.refreshUsagePricing);
   const parsedSlots = Number(slotsText);
   const valid = Number.isInteger(parsedSlots) && parsedSlots >= 1 && parsedSlots <= 16;
@@ -78,23 +79,9 @@ export function FleetSettingsModal({ maxConcurrentSlots, onClose, onSave }: Flee
     }
   };
 
-  const handleScan = async () => {
+  const handleScan = () => {
     if (!scanDir.trim() || scanning || !connected) return;
-    setScanning(true);
-    setScanStatus(null);
-    try {
-      const report = await scanUsageDirectory(scanDir);
-      if (report) {
-        setScanStatus(
-          t("orchestration.usageScanDone", {
-            files: report.filesScanned,
-            records: report.recordsUpserted,
-          }),
-        );
-      }
-    } finally {
-      setScanning(false);
-    }
+    void scanUsageDirectory(scanDir);
   };
 
   const handleRefreshPricing = async () => {
@@ -158,28 +145,57 @@ export function FleetSettingsModal({ maxConcurrentSlots, onClose, onSave }: Flee
         <div className="border-t border-[var(--taomni-card-border)] pt-3 space-y-2">
           <div className="font-medium text-[var(--taomni-text)]">{t("orchestration.usageScanTitle")}</div>
           <p className="text-[var(--taomni-text-muted)]">{t("orchestration.usageScanHint")}</p>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <input
               data-testid="fleet-settings-scan-dir"
               type="text"
-              value={scanDir}
+              value={scanning ? usageScan.directory : scanDir}
+              readOnly={scanning}
+              autoComplete="off"
+              spellCheck={false}
               onChange={(e) => setScanDir(e.target.value)}
               placeholder={t("orchestration.usageScanPathPlaceholder")}
               aria-label={t("orchestration.usageScanTitle")}
-              className="flex-1 rounded border border-[var(--taomni-card-border)] bg-[var(--taomni-bg)] px-2 py-1.5 text-xs text-[var(--taomni-text)]"
+              className="flex-1 min-w-0 rounded border border-[var(--taomni-card-border)] bg-[var(--taomni-bg)] px-2 py-1.5 text-xs text-[var(--taomni-text)] taomni-mono"
             />
             <Button
               data-testid="fleet-settings-scan-run"
               busy={scanning}
               disabled={!scanDir.trim() || !connected}
-              onClick={() => void handleScan()}
+              onClick={handleScan}
             >
               {t("orchestration.usageScanRun")}
             </Button>
+            {scanning && (
+              <Button
+                data-testid="fleet-settings-scan-cancel"
+                busy={usageScan.phase === "cancelling"}
+                onClick={() => void cancelUsageScan()}
+              >
+                {t("orchestration.usageScanCancel")}
+              </Button>
+            )}
           </div>
-          {scanStatus && (
-            <p role="status" data-testid="fleet-settings-scan-status" className="text-[var(--taomni-success-text)]">
-              {scanStatus}
+          {scanning && (
+            <p role="status" className="text-[var(--taomni-text-muted)]">
+              {t(usageScan.phase === "cancelling" ? "orchestration.usageScanCancelling" : "orchestration.usageScanRunning")}
+            </p>
+          )}
+          {usageScan?.cancelFailed && (
+            <p role="alert" className="text-[var(--taomni-danger-text)]">{t("orchestration.usageScanCancelFailed")}</p>
+          )}
+          {usageScan?.phase === "failed" && (
+            <p role="alert" data-testid="fleet-settings-scan-status" className="text-[var(--taomni-danger-text)]">
+              {t("orchestration.usageScanFailed")}
+            </p>
+          )}
+          {usageScan?.report && (
+            <p role="status" data-testid="fleet-settings-scan-status"
+              className={usageScan.report.cancelled ? "text-[var(--taomni-text-muted)]" : "text-[var(--taomni-success-text)]"}>
+              {t(usageScan.report.cancelled ? "orchestration.usageScanCancelled" : "orchestration.usageScanDone", {
+                files: usageScan.report.filesScanned,
+                records: usageScan.report.recordsUpserted,
+              })}
             </p>
           )}
         </div>

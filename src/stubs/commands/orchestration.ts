@@ -575,8 +575,13 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
         ok: true,
         requestId,
         seq: String(state.seq),
-        result: { filesScanned: 1, recordsUpserted: 2 },
+        result: { filesScanned: 1, recordsUpserted: 2, cancelled: false },
       } as unknown as T;
+    }
+
+    if (command === "usage.scan_cancel") {
+      // Preview has no file scanner. The immediate fixture result is already complete.
+      return { ok: true, requestId, result: { cancelRequested: false } } as unknown as T;
     }
 
     if (command === "usage.pricing_refresh") {

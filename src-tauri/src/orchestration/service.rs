@@ -31,6 +31,7 @@ pub struct OrchestrationService {
     pub(crate) live_reads: Option<super::live_reads::LiveReads>,
     pub(crate) leases: super::ipc::ProxyLeaseRegistry,
     store: Mutex<OrchestrationStore>,
+    pub(super) scan_jobs: super::usage_scan_jobs::ScanJobs,
     instance_id: String,
     generation: String,
     data_dir: Option<PathBuf>,
@@ -63,6 +64,7 @@ impl OrchestrationService {
             session_grants: Mutex::default(),
             leases: Default::default(),
             store: Mutex::new(store),
+            scan_jobs: Default::default(),
             instance_id: format!("inst-{}", Uuid::new_v4().simple()),
             generation,
             data_dir: Some(data_dir.to_path_buf()),
@@ -100,6 +102,7 @@ impl OrchestrationService {
             session_grants: Mutex::default(),
             leases: Default::default(),
             store: Mutex::new(store),
+            scan_jobs: Default::default(),
             instance_id: format!("ro-{}", Uuid::new_v4().simple()),
             generation,
             data_dir: Some(data_dir.to_path_buf()),
@@ -134,6 +137,7 @@ impl OrchestrationService {
             session_grants: Mutex::default(),
             leases: Default::default(),
             store: Mutex::new(store),
+            scan_jobs: Default::default(),
             instance_id: format!("inst-{}", Uuid::new_v4().simple()),
             generation,
             data_dir: None,
@@ -244,6 +248,7 @@ impl OrchestrationService {
     /// Revoke open/unconsumed approvals and bump Vault epoch when Vault locks (§6.3 / TASK-07b / CR-07).
     pub fn on_vault_locked(&self, now: i64) -> Result<usize, OrchestrationError> {
         self.vault_locked.store(true, Ordering::Release);
+        self.scan_jobs.cancel_all();
         let new_epoch = self.vault_epoch.fetch_add(1, Ordering::AcqRel) + 1;
         self.previews.close();
         if let Ok(mut grants) = self.session_grants.lock() {
@@ -318,6 +323,7 @@ impl OrchestrationService {
     /// Stop admitting new dispatches and clear subscriptions during graceful shutdown (§2.2).
     pub fn shutdown(&self) {
         self.frozen.store(true, Ordering::Release);
+        self.scan_jobs.cancel_all();
         self.previews.close();
         if let Ok(mut grants) = self.session_grants.lock() {
             grants.clear();
@@ -490,6 +496,7 @@ impl OrchestrationService {
                 core_plugins: self.plugin_registry.clone(),
                 live_plugins: self.live_plugin_registry(),
                 previews: self.previews.clone(),
+                usage_scan_cancel: None,
             };
             let res = self.store_guard().and_then(|mut store| {
                 super::admission::authorize(&store, principal, &request)?;
@@ -528,6 +535,23 @@ impl OrchestrationService {
                     );
                 }
             }
+        }
+        if request.command == "usage.scan_cancel" {
+            let result = super::usage_scan_jobs::verify_owner(principal)
+                .and_then(|_| req_str(&request.params, "scanRequestId"))
+                .and_then(|id| self.scan_jobs.cancel(principal, &id));
+            return match result {
+                Ok(requested) => OrchestrationResponse {
+                    ok: true,
+                    request_id: request.request_id,
+                    // This is an in-memory signal, NOT a committed scan result.
+                    seq: None,
+                    result: Some(json!({"cancelRequested": requested})),
+                    error: None,
+                    next: None,
+                },
+                Err(err) => OrchestrationResponse::failure(request.request_id, err, None),
+            };
         }
         #[cfg(target_os = "linux")]
         if request.command == "local.inspect"
@@ -632,6 +656,34 @@ impl OrchestrationService {
                 Err(err) => OrchestrationResponse::failure(request.request_id, err, None),
             };
         }
+        let scan_job = if request.command == "usage.scan" {
+            match self.scan_jobs.begin(principal, &request.request_id) {
+                Ok(job) => {
+                    // Close the gap between the earlier admission checks and registration.
+                    if self.is_frozen() || self.is_vault_locked() {
+                        self.scan_jobs.cancel_all();
+                        let error = if self.is_vault_locked() {
+                            OrchestrationError::new(
+                                ErrorCode::VaultLocked,
+                                true,
+                                "orch.error.vaultLocked",
+                            )
+                        } else {
+                            OrchestrationError::new(
+                                ErrorCode::RuntimeUnavailable,
+                                false,
+                                "orch.error.runtimeShuttingDown",
+                            )
+                        };
+                        return OrchestrationResponse::failure(request.request_id, error, None);
+                    }
+                    Some(job)
+                }
+                Err(err) => return OrchestrationResponse::failure(request.request_id, err, None),
+            }
+        } else {
+            None
+        };
         let host_ctx = super::dispatch_cmd::DispatchHostContext {
             vault_locked: self.is_vault_locked(),
             vault_epoch: self.vault_epoch(),
@@ -642,11 +694,13 @@ impl OrchestrationService {
             core_plugins: self.plugin_registry.clone(),
             live_plugins: self.live_plugin_registry(),
             previews: self.previews.clone(),
+            usage_scan_cancel: scan_job.as_ref().map(|job| job.token()),
         };
         let result = self.commit(|store| {
             super::admission::authorize(store, principal, &request)?;
             dispatch_command(store, principal, &request, now, pin, &host_ctx)
         });
+        drop(scan_job);
         match result {
             Ok((seq, result, next)) => {
                 OrchestrationResponse::success(request.request_id, seq, result, next)

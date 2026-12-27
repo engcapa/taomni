@@ -86,6 +86,12 @@ pub fn scan_authorized_directory(
     cancel: &AtomicBool,
     now: i64,
 ) -> Result<ScanReport, OrchestrationError> {
+    if cancel.load(Ordering::Acquire) {
+        return Ok(ScanReport {
+            cancelled: true,
+            ..ScanReport::default()
+        });
+    }
     let canon_root = std::fs::canonicalize(authorized_dir).map_err(|_| {
         OrchestrationError::new(ErrorCode::InvalidInput, false, "orch.error.invalidScanDir")
     })?;
@@ -138,6 +144,7 @@ pub fn scan_authorized_directory(
             )?;
         }
     }
+    report.cancelled |= cancel.load(Ordering::Acquire);
     Ok(report)
 }
 
@@ -151,6 +158,10 @@ fn scan_single_jsonl(
     now: i64,
     report: &mut ScanReport,
 ) -> Result<(), OrchestrationError> {
+    if cancel.load(Ordering::Acquire) {
+        report.cancelled = true;
+        return Ok(());
+    }
     let mut file = open_log(root, path).map_err(|_| {
         OrchestrationError::new(ErrorCode::RuntimeUnavailable, false, "orch.error.scanOpen")
     })?;

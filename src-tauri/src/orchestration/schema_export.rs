@@ -40,6 +40,7 @@ pub const COMMANDS: &[&str] = &[
     "review.viewed",
     "usage.summary",
     "usage.scan",
+    "usage.scan_cancel",
     "usage.pricing_refresh",
     "handoff.prepare",
     "handoff.confirm",
