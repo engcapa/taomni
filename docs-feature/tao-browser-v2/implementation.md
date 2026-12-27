@@ -144,7 +144,7 @@
 - **实施与交付**　R/session/db.rs、backup/engine.rs、backup/restore/、src/lib/browser/localHtmlPreferences.ts。迁白名单字段，隔离旧段，保留热备脱敏和 journal，禁止加载在线状态。新 Core profile 记录同时包含链接偏好字段，取值与迁移按设计 §3.4，由 01E 使用。
 - **qa-ui-auto 覆盖增强**　增强或承接 TC-BROWSER-048、TC-BROWSER-049、TC-FILE-OPEN-009。拟补 `TC-BV2-006`（N，`TC-BV2-006-legacy-restore.testcase.yaml`）。
 - **新增步骤与通过条件**　旧键、标记冲突、两身份、损坏值、写一半与重复恢复，禁用脚本不得开启。合法混合档恢复无关资料，明文历史或坏摘要零提交。原档未改，新备份无旧敏感行。
-- **checkpoint（独立准备）**　Core `viewer/local_html_policy.rs` 实现窄只读旧行、冲突/损坏拒绝、默认保守值、事务化首次初始化与 revision CAS；尚未接入生产 profile 读取或 schema 启用；`backup/legacy_browser.rs` 接管旧快照脱敏、归档类型校验与 history 加密条件，保留现有实际 restore hook。TC-BROWSER-049 扩充拒绝/恢复 marker、原档 digest 与 bookmark 断言；新的 TC-BV2-006 必须等待真实 Core-only 迁移。IN_PROGRESS，非 DONE。
+- **checkpoint（独立准备）**　Core `viewer/local_html_policy.rs` 实现窄只读旧行、冲突/损坏拒绝、默认保守值、事务化首次初始化与 revision CAS；尚未接入生产 profile 读取或 schema 启用；`backup/legacy_browser.rs` 接管旧快照脱敏、归档类型校验与 history 加密条件，保留现有实际 restore hook。TC-BROWSER-049 扩充拒绝/恢复 marker、原档 digest 与 bookmark 断言且 Windows 匹配 QA Release N 实测通过；TC-BROWSER-048、TC-BACKUP-COMPAT-001 与 TC-FILE-OPEN-009 实测通过；新的 TC-BV2-006 必须等待真实 Core-only 迁移。IN_PROGRESS，非 DONE。
 
 <a id="task-01e"></a>
 ### TASK-01E　链接、Browser 会话与旧远控入口
@@ -154,7 +154,7 @@
 - **qa-ui-auto 覆盖增强**　增强或承接 TC-BROWSER-009、TC-BROWSER-012、TC-BROWSER-033、TC-MOBILE-020、TC-MOBILE-021。TC-BROWSER-009 的默认内置浏览器断言改为默认询问。拟补 `TC-BV2-007`（B+N，`TC-BV2-007-link-routing.testcase.yaml`）。
 - **新增步骤与通过条件**　从签名 Mail 分离窗、终端、Notes、Notepad、Markdown、工作区触发链接，取消零启动，确认唯一接收。旧 label 重用无效。旧手机端请求与 IM 命令不打开网站，独立屏幕及输入仍按授权工作。
 - **Browser 会话与偏好断言**　升级含旧 `internal`、`system`、损坏值三种 profile，结果依次为询问、系统、询问且原值未覆盖。升级前建好的 Browser 会话在升级后名称、地址、分组不变；双击、命令面板、快速连接、工作区面板、导入导出往返各验一次，系统打开接收器每次确认只收一次，取消为零。Welcome 恢复不自动打开。Agent `session_open` 未获写授权时为零打开。
-- **checkpoint（独立准备）**　Core `links.rs` 持有普通 HTTP(S) URL 接纳与保留名称校验，旧 Browser 与移动入口映射原错误；策略记录包含未来 ask/system 值，尚未接入真实默认询问或保存会话分派。已添加 TC-BV2-007（54 步 B+N）明确外链取消、确认两次且各一次接收、原预览 owner 和 bytes 不变，Windows B 单 worker 实测通过（两次首次失败及复测见 checkpoint），本轮 Native 待测；保留旧 TC-BROWSER-009，不将其默认 internal 断言提前替换。IN_PROGRESS，非 DONE。
+- **checkpoint（独立准备）**　Core `links.rs` 持有普通 HTTP(S) URL 接纳与保留名称校验，旧 Browser 与移动入口映射原错误；策略记录包含未来 ask/system 值，尚未接入真实默认询问或保存会话分派。已添加 TC-BV2-007（54 步 B+N）明确外链取消、确认两次且各一次接收、原预览 owner 和 bytes 不变，Windows B 单 worker 实测通过（两次首次失败及复测见 checkpoint），匹配 QA Release N 007/009/033 通过。TC-MOBILE-021 两次在真实页面加载 POST 缺失处失败，屏幕/输入后续断言未运行，明确保留缺口；保留旧 TC-BROWSER-009，不将其默认 internal 断言提前替换。IN_PROGRESS，非 DONE。
 
 <a id="task-01f"></a>
 ### TASK-01F　重整 Core Settings 与预览 UI
