@@ -67,11 +67,11 @@ TC-MODULES-080 的 hosted fixture 仍仅允许首次批准 pending 与 disable�
 
 以下目录/选择验证在候选提交前的工作树执行，不是 QA 执行回执。采用仓库已有 venv（Python 3.12.16），未安装依赖或改变环境配置。
 
-- `PYTHONPATH=.agents/skills/qa-ui-auto/scripts python3 -m qa_ui_auto.audit --gate`：退出 0，控制覆盖 gate 相对既有 baseline 无倒退。Required 2313→3677、covered required 2030→2877、shallow 62→61、orphans 10→10（全仓库 baseline 对比，不把增长归功于本修复）。未请求 release-evidence gate。
+- `PYTHONPATH=.agents/skills/qa-ui-auto/scripts python3 -m qa_ui_auto.audit --gate`：退出 0，控制覆盖 gate 相对既有 baseline 无倒退。Required 2313→3677、covered required 2030→2877、shallow 62→61、orphans 10→10（全仓库 baseline 对比，不把增长归功于本修复）。代码提交后用既有 Python 3.12 venv 复跑，结果相同。未请求 release-evidence gate。
 - `PYTHONPATH=.agents/skills/qa-ui-auto/scripts qa-ui-auto-report/_local/venv312/bin/python -m qa_ui_auto.ci plan --scope selected --event-name workflow_dispatch --exact-cases --case-ids TC-MODULES-007,TC-MODULES-012,TC-MODULES-073,TC-MODULES-080,TC-MODULES-082,TC-MODULES-085,TC-MODULES-108 --modes browser,native --native-release`：退出 0，计划无 capability gap；Linux 3、Windows 5、macOS 6 个 native case，28 个平台/模式不适用。签名 fixture 验证 candidate source SHA，不能用旧 binary 替代。
 - 同样的计划命令用 `--case-ids TC-MODULES-074,TC-MODULES-093,TC-MODULES-094`：退出 0，无 capability gap；三端各选择 2 browser + 1 native，共 9 个 case/平台/模式组合，9 个不适用。
 - 另用 `--case-ids TC-MODULES-094 --tags crash-regression --module-profile core-only --modes native --native-release`：退出 0，12 个 native shard、94 个 case/平台/模式组合、113 个不适用、0 gap；三端均明确选入 TC-MODULES-094，不依赖 signed-module 能力。core-only profile CLI 要求 crash-regression tag，不能省略。
-- 对工作树的 tracked/untracked 路径使用 `qa_ui_auto.dev_contract.evaluate()`、当前 case/policy catalog：退出 0，无 errors/warnings；正式 `dev_contract.py --base origin/main --head HEAD` 仍须在提交后执行。
+- 对工作树的 tracked/untracked 路径使用 `qa_ui_auto.dev_contract.evaluate()`、当前 case/policy catalog：退出 0，无 errors/warnings。代码提交 `04dc1b26d` 后正式运行 `PYTHONPATH=.agents/skills/qa-ui-auto/scripts qa-ui-auto-report/_local/venv312/bin/python -m qa_ui_auto.dev_contract --base origin/main --head HEAD`：退出 0，27 个 product files、1 个 QA case file。
 - 上述两个 plan 首次使用系统 Python 3.9，在 runner 模块的 PEP 604 类型联合语法处失败；改用现有 Python 3.12.16 venv 后成功。不修改 runner 以绕过错误。
 
 ### 候选本地单元与格式检查（联合修复分支）
@@ -94,6 +94,8 @@ TC-MODULES-080 的 hosted fixture 仍仅允许首次批准 pending 与 disable�
 | `node --test scripts/modular-boundaries.test.mjs scripts/release-modules-workflow.test.mjs`（使用既有 Python 3.12 venv） | 30 passed；另跑的 `scripts/release-workflow.test.mjs` 中 20 passed、2 在本机缺少 GNU `sha256sum` 时失败。首轮模块发布脚本因系统 Python 3.9 无 `tomllib` 失败，使用既有 venv 重跑通过；不改脚本或绕过散列校验。 |
 
 默认 Core 检查先遇到本机默认 C++ SDK 缺少 `utility`；临时设置已有 SDK 的 `CPLUS_INCLUDE_PATH` 后继续，因本机没有 CI 所要求的 MIT Kerberos 而在不相关的 `libgssapi`（`gss_*_iov` 导入）失败。使用已有 `protoc` 29.3、临时 SDK 路径，并仅关闭与 SocksCap 无关的 HBase Kerberos feature（保留 `voice-capture`）进行 `cargo check --offline --lib --no-default-features --features voice-capture`：**通过**（macOS Core，包括新的 bridge stop/诊断接口）。不修改依赖、Cargo feature 定义或系统环境。默认 feature 组合仍须在 CI 验证。
+
+使用相同的编译环境，在 `src-tauri/` 执行 `cargo test --offline --lib --no-default-features --features voice-capture sockscap::redirector::runtime::tests`（`CARGO_TARGET_DIR=target/qa-ui-auto`）：完整测试目标编译耗时约 15m37s，**8 passed / 0 failed**。随后在 Cargo 输出的同一已编译 test harness（`target/qa-ui-auto/debug/build/taomni/b17da6a05bd8faf2/out/taomni_lib-b17da6a05bd8faf2`）定向执行 `sockscap::redirector::diagnostic_log::tests`（**2 passed**）和 `sockscap::redirector::scope::tests`（**5 passed**）。在代码提交后重复调用 Cargo 会重新生成编译目标，故取消了重复构建并直接执行已成功生成的同一个测试 harness；不执行 harness 的其它、可能跨越系统/真实进程边界的测试。合计 15 个 Core 专项测试通过，没有安装、启动或停用真实 Provider。
 
 Core 与 SocksCap 模块独立发版。完整修复需要同一候选来源的新 Core 和新签名模块；本次协议兼容支持滚动升级，但只更新一个组件不能覆盖全部修复。候选不生成/替换生产签名包、不更新上游 Redirector 版本。
 
