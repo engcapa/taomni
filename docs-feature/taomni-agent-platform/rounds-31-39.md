@@ -63,3 +63,21 @@ R33 源码调查发现现有数据库桌面连接不可复用为 Worker 独立�
 R35、R37、R38、R39 未实现上述新增范围以外的功能；仍需继续逐项开发，不能将这些列为仅缺外部验证的 BLOCKED。
 
 R37 同路径真实 undo 的生产链复核：既有 `local_document::edit` 仅写入私有旧字节快照，缺少快照与目标根/父路径 inode、编辑后版本与摘要、授权主体的持久绑定及崩溃阶段；简单 rename 可能覆盖编辑之后的外部更新。下一步需先实现持久 undo 记录/精确 person-only 授权、句柄锚定的 no-clobber hold/publish 与未知对账，再开放实际撤销 UI/CLI。未将旧快照或恢复副本视为同路径 undo，也未放宽现有文件权限。
+
+## 6. 本地提交 / 最终检查
+
+| 提交 | 范围 |
+|---|---|
+| `7ae287b53` | R31 授权、预算、自动化、下载、移动、回归及台账 |
+| `753ce1e95` | R31 移动 clone 测试编译修正 |
+| `0091d7a55` | R31 实际失败后恢复 EffectUnknown 优先级及 private partial fixture |
+| `322856b18` | R32 Windows IPC 精确 SID/LUID/ACL 双向检查 |
+| `2b308e761` | R32 驻留 Provider 续轮真实身份绑定检查 |
+| `c390d3be2` | R34 Unix 受管链接工作树当前 branch/HEAD 引用 |
+| `a9e7358d3` | R36 跨 Run 修订预算继承与源约束 |
+
+最终开发源码（`a9e7358d3`）合并定向 `cargo test --offline --locked --lib` **24 passed / 0 failed / 0 ignored**，随后在同已编译 unit 二进制补跑准确 Provider/IPC/clone/普通委派六项 **6 passed / 0 failed / 0 ignored**（两次选例无重复，共 30 项）。`cargo check --offline --locked --test integration` 成功（只编译）。三项 Fleet Vitest 文件 **21/21**，移动端先前 8/8，CLI 在隔离锁文件副本的精确参数契约单测 1/1，`pnpm exec tsc -b` 与 `pnpm check:refactor` 通过；catalog 同步；QA audit gate 无 regressions、orphan 未增加。`dev_contract --base origin/main --head a9e7358d3` 通过；同 SHA 38 个 case、9 个分片、0 gaps、0 unreviewed 的静态 CI plan 通过。全仓格式检查仍有历史、非本轮修改的差异；`5a22afdd4..a9e7358d3` 全部变更 Rust 源文件定向 `rustfmt --check --config skip_children=true` 返回 0，完整差异 `git diff --check` 返回 0。真实 Git/Windows/Provider/跨进程用例保留并按环境执行，不以本机类型/单元/计划混称验收。
+
+本轮暂未达到完整 P0/P1/P2 开发结束条件：R31-07 真实付费身份仍仅部分完成；R32/R34/R36 为局部生产增量；R33/R35/R37/R38/R39 后续可编码的能力仍未完成。现有 19 域、42 预设、11 DB 与 TASK/AC 矩阵见 [最终审计](final-p0-p2-audit.md)；没有新增已验收 AC 或 Agent 预设执行资格。
+
+最终开发 SHA 的完整 `pnpm build` 返回 0，TypeScript、`check:refactor`、mobile Vite 和 desktop Vite 均完成；既有 Vite 导入兼容、分包大小及插件耗时提示保留。本轮未重跑全部 Vitest，R30 五项遗留按上文基线对照追踪，不把完整测试套件标为绿色。

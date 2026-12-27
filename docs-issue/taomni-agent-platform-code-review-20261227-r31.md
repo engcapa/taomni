@@ -23,3 +23,5 @@
 本轮严格仅本地 unit、contract、static、format、build；integration 仅编译。实际 browser/native、跨进程 QA、外部账号与签名验收均需同 SHA 的托管回执，不予签收；未推送或触发远端、不发布、不使用个人凭据。所有未实施业务域继续保持原 fail-closed 边界，P3 不扩展。
 
 具名测试结果和剩余工作包见 [R31–R39 台账](../docs-feature/taomni-agent-platform/rounds-31-39.md)。
+
+R31 实际 checkpoint `7ae287b53`，测试编译修正 `753ce1e95`，实际回归失败后修复 `0091d7a55`；修复后定向 Rust 23/23，后续最终开发源码再通过 30 项非重复定向 Rust unit（包含 R31/R32/R34/R36）。初次合并回归 211/3/11 保留，D5 原跨进程用例留托管复测。R31-04 integration 编译通过，实际执行无当前 SHA 托管证据；R31-07 无供应商付费账户证明，保持部分实施。上述结果不构成 P0/P1/P2 完成签收。
