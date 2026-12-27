@@ -227,6 +227,7 @@ export interface SocksCapDiagnostics {
   stats: StatsSnapshot;
   recoveryJournal: Record<string, unknown> | null;
   redirector: Record<string, unknown> | null;
+  moduleHostFailure?: Record<string, unknown>;
   manualRecoverySteps: string[];
 }
 

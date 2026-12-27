@@ -40,6 +40,34 @@ fn idle_heartbeats_keep_the_real_host_alive_and_stop_is_final() {
 
 #[test]
 #[ignore = "cross-process gate: execute only on GitHub hosted runners"]
+fn delayed_core_monitor_does_not_restart_a_healthy_host() {
+    let mut config = support::config();
+    // Allow a generous interval between probes on loaded hosted runners.
+    config.heartbeat_timeout = Duration::from_secs(3);
+    let heartbeat_timeout = config.heartbeat_timeout;
+    let mut process = support::start(config);
+    assert_eq!(process.tick(), HostTick::Healthy);
+    std::thread::sleep(heartbeat_timeout / 3);
+    assert_eq!(process.tick(), HostTick::Healthy);
+    // A successful FIFO RPC following a probe also drains its heartbeat reply.
+    let identity = process.invoke("hello/ping", None).unwrap();
+    assert_eq!(identity["enabled"], true);
+
+    // Simulate core lifecycle/discovery work delaying the monitor, not a hung
+    // child: no one calls tick or invokes requests during this interval.
+    std::thread::sleep(heartbeat_timeout + Duration::from_millis(300));
+    assert_eq!(process.tick(), HostTick::Healthy);
+    assert_eq!(process.state(), HostState::Running);
+    assert!(process.last_failure().is_none());
+    assert_eq!(process.invoke("hello/ping", None).unwrap(), identity);
+    process
+        .stop_confirmed(Instant::now() + Duration::from_secs(5))
+        .unwrap();
+    assert_eq!(process.state(), HostState::Stopped);
+}
+
+#[test]
+#[ignore = "cross-process gate: execute only on GitHub hosted runners"]
 fn returning_from_the_spawn_calling_thread_does_not_kill_the_host() {
     let mut process = std::thread::spawn(|| support::start(support::config()))
         .join()

@@ -3,6 +3,7 @@
 mod limits;
 
 mod bridge;
+mod bridge_stop;
 
 mod lifetime;
 

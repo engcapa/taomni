@@ -199,6 +199,10 @@ files:
   - src-tauri/src/plugin/network.rs
   - src-tauri/src/plugin/mod.rs
   - src-tauri/src/plugin/host.rs
+  - src-tauri/src/plugin/host/
+  - src-tauri/src/plugin/runtime.rs
+  - src-tauri/src/plugin/discovery.rs
+  - src-tauri/src/runtime/diagnostic_log.rs
   - src-tauri/src/plugin/install.rs
   - src-tauri/src/plugin/data_contract.rs
   - src-tauri/src/plugin/retained_data.rs
@@ -726,6 +730,8 @@ controls:
 -->
 
 模块化运行时的可选插件扫描、manifest 校验、前端 chunk 加载、宿主监督、版本目录安装状态机和单体升级 journal 已建立基础契约；LanChat 已从产品、迁移和备份范围删除，模块商店设置入口已接入 native registry 的明确状态和旧版本升级预检状态，下载服务和具体插件迁移仍按设计文档 M0–M3 逐批交付。升级预检按实际记录区分 RDP/VNC/Servers，`server_configs` 按小写 `rdp` / `vnc` 分别归属 `rdp-server` / `vnc-server`，其余配置保留 `servers`；空表和 SSH 会话不推荐模块。`TC-MODULES-028/029` 分别覆盖混合服务端真实 SQLite/IPC 和明确 browser 模型、三项 pending、原配置与正常重启；同模块的多类旧数据仅列一次推荐，`TC-MODULES-030/031` 覆盖 RDP/VNC 会话与 RDP pin 的两个推荐、三项独立 pending，以及 native 原 pin/session 字节、正常重启和 browser reload；`TC-MODULES-025/026` 分别覆盖真实只读/pending/restart 与明确 browser 模型；`TC-MODULES-027` 仅在 GitHub 安装固定哈希的正式 0.5.10 并运行两次，由旧 binary 创建 schema，再以合成 SSH/VNC 行验证候选核心预检和 pending。027 独立核对完整旧会话与实际历史 chat/WAL 字节；Windows 旧 GUI-subsystem 进程明确作为强停恢复输入，候选核心重启必须正常退出并精确确认单个 Settings tab。此用例不代表候选安装包替换、真实 MFA exporter、激活或回滚已经通过。核心启动、删除、模块商店与升级预检回归见 `TC-MODULES-001`–`TC-MODULES-005`；`TC-MODULES-006` 保留 browser/native 未可信离线包拒绝，`TC-MODULES-007` 用生产固定公钥和 GitHub 官方签名 artifact 验证真实安装、宿主调用、启禁、重开、重启重验、篡改拒绝与卸载，并用独立 OS 非阻塞锁检查真实宿主 writer lease 的持有/释放；core 退出后 profile lease 的归属由三端真实进程 gate 另行证明。`TC-MODULES-008` 验证核心便签跨 renderer reload 与 registry 同时可用，`TC-MODULES-009` 验证 native 正常退出重启后便签和 registry 恢复，并只读真实 profile metadata，断言正常重启保留同一 generation。`TC-MODULES-010` 覆盖默认卸载取消/确认、原始数据和定位记录跨正常重启保留、可信重装不改数据、显式删除及重开设置后的真实状态；定位记录不授予执行/密钥权限，备份路径只能位于自身 data 子树。`TC-MODULES-011` 通过真实禁用和卸载后的手工任务，独立核验 v2 模块归档、SQLite WAL、源数据不变及正常重启；它不代表运行中 snapshot 协议或三态原生还原通过。`TC-MODULES-012` 验证官方签名 SDK 宿主真实写入、持有 writer 锁时的两次运行中快照、释放后继续写入与正常重启后的数据；独立核验归档 SQLite/WAL、hash、generation 与源字节，仍不代表真实 MFA 迁出或 applied restore。新用例未执行前不代表成功证据。
+
+模块宿主心跳监督区分 Core 本身未获得调度和已发出探测但宿主持续未应答，仍保持真实进程退出、RPC 截止时间、权限失效、写锁和有界重启契约。TC-MODULES-073 覆盖空闲超过心跳超时后再次调用已启用的签名宿主；TC-MODULES-007/012/108 保留真实宿主生命周期、运行中快照和版本切换，TC-MODULES-094 保留三端无模块时的核心恢复入口。锁饥饿时间模型与持续未响应宿主判定由宿主单元测试覆盖，三端真实宿主进程由 QA Modular Upgrade Contracts 的 host gate 验证。
 
 动态前端基础接入主窗和独立 WebView：共享 React SDK、owner-scoped IPC、仅 locator 的保存恢复、启禁撤销、缺失占位和重试。`TC-MODULES-016` 验证官方签名 ESM/相对资源、真实 host 写入、非活动草稿、reload、分离窗启禁同步和回挂；`TC-MODULES-017` 以明确 browser-only model 覆盖同类 renderer 流程，不代表验签或原生存储；`TC-MODULES-018` 独立篡改已安装前端，验证原生协议拒绝、错误隔离及恢复原字节后重试。它们尚待 matching runner，不将 MFA 产品入口迁出或 TASK-007 全部验收记为完成。
 
@@ -9678,6 +9684,7 @@ files:
   - src/components/ElevationPasswordPrompt.tsx
   - src/lib/sockscap/
   - src-tauri/crates/taomni-sockscap-api/
+  - src-tauri/crates/taomni-redirector/
   - src-tauri/crates/taomni-module-settings/
   - src-tauri/plugins/sockscap/
   - src-tauri/src/sockscap/
@@ -9923,8 +9930,8 @@ controls:
 -->
 
 - 提供全局/按应用 TCP 路由、上游代理、GFWList、规则 dry-run、状态与流量统计的控制面板。
-- 启用 SocksCap 后，Tools 标签加载模块前端和样式，测试目标在独立宿主计算实际决策并显示命中的规则。TC-MODULES-073 核对旧配置与规则进入签名宿主，停用再启用后继续命中同一规则。TC-MODULES-074 在 Browser 从停用占位进入商店，在同一标签验证启用、试算、再次停用及恢复试算。TC-MODULES-108 覆盖签名 SocksCap 宿主两版本在线更新、握手失败回退、版本/runtime 清理与保留 Vault 上游重装。
-- TC-MODULES-080 从 macOS 原生面板启动针对单个程序的捕获，在等待系统批准时从商店停用。核对签名宿主、桥接进程、上游启动器、私有套接字、写锁和恢复记录。
+- 启用 SocksCap 后，Tools 标签加载模块前端和样式，测试目标在独立宿主计算实际决策并显示命中的规则。TC-MODULES-073 核对旧配置与规则进入签名宿主，空闲 12 秒后通过真实 Test Target 再次返回规则匹配并持有写锁，停用再启用后继续命中同一规则；不将此视为 PID 连续性或活动网络扩展的长稳证据。TC-MODULES-074 在 Browser 从停用占位进入商店，在同一标签验证启用、试算、再次停用及恢复试算。TC-MODULES-108 覆盖签名 SocksCap 宿主两版本在线更新、握手失败回退、版本/runtime 清理与保留 Vault 上游重装。
+- TC-MODULES-080 从 macOS 原生面板启动针对单个程序的捕获，在等待系统批准时从商店停用。核对签名宿主、桥接进程、上游启动器、私有套接字、写锁和恢复记录。桥接协议保留首次错误、单独记录清理结果并正确接收分段消息；不改变 Linux/Windows 捕获后端。TC-MODULES-080 仍只覆盖审批 pending，已批准且活动的 Provider 持续流量/断开/长稳场景须单独在获授权的签名 macOS 主机验证。
 - TC-MODULES-085 从 Windows 原生面板启动捕获，核对 WinDivert 损坏拒绝和提权辅助进程的宿主归属。停用后验证宿主退出、转发监听端口关闭和恢复日志清理，卸载后核对保留配置与版本目录。TC-MODULES-074 和 TC-MODULES-085 验证卸载后重新打开工具时显示安装入口，捕获启动按钮已移除。
 - TC-MODULES-081 从邮件地址簿新增联系人并停用模块，逐阶段核对签名宿主、模块邮箱库中的联系人和旧缓存。重新启用后从写信界面选择联系人，再从地址簿删除同一条记录。
 - TC-MODULES-083 从保存的账户打开附件，复核签名 Mail 模块写入的实际文件、关闭后删除的查看器副本及再次打开时的服务器请求数。TC-MAIL-STORAGE-01 核对该账户的附件缓存开关保存后恢复。
