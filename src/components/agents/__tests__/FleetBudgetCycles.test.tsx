@@ -253,13 +253,13 @@ it("manages an archived-origin schedule and its budget independently of Run task
   fireEvent.click(screen.getByTestId("fleet-automation-toggle"));
   await waitFor(() => expect(screen.getByTestId("fleet-automation-toggle")).toHaveTextContent("Resume schedule"));
   fireEvent.click(screen.getByTestId("fleet-automation-budget-read"));
-  await waitFor(() => expect(screen.getByTestId("fleet-automation-budget")).toHaveTextContent("$2"));
+  await waitFor(() => expect(screen.getByTestId("fleet-automation-budget")).toHaveTextContent("Limit 2 · Settled 1 · Reserved 0 · Unknown 0 (USD)"));
   fireEvent.change(screen.getByTestId("fleet-automation-limit"), { target: { value: "4" } });
   fireEvent.click(screen.getByTestId("fleet-automation-budget-save"));
   await screen.findByText("Saved · trigger:cron-archived-history");
   expect(writes().at(-1)).toEqual({ scopeKey: "trigger:cron-archived-history", limitNano: "4000000000" });
   fireEvent.click(screen.getByTestId("fleet-automation-budget-read"));
-  await waitFor(() => expect(screen.getByTestId("fleet-automation-budget")).toHaveTextContent("$4"));
+  await waitFor(() => expect(screen.getByTestId("fleet-automation-budget")).toHaveTextContent("Limit 4 · Settled 1 · Reserved 0 · Unknown 0 (USD)"));
   fireEvent.click(screen.getByTestId("fleet-automation-toggle"));
   await waitFor(() => expect(screen.getByTestId("fleet-automation-toggle")).toHaveTextContent("Disable schedule"));
 });

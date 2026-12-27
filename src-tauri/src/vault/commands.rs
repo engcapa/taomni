@@ -43,11 +43,14 @@ pub async fn vault_status(state: State<'_, AppState>) -> Result<VaultStatus, Str
 
 #[tauri::command]
 pub async fn vault_init(master_password: String, state: State<'_, AppState>) -> Result<(), String> {
+    let service = state.core.orchestration.service().clone();
+    let _transition = service.vault_command_transition.lock().await;
     let password = Zeroizing::new(master_password);
     transition(&state, move |plugins, vault| {
         plugins.initialize_vault(vault, &password)
     })
     .await?;
+    service.on_vault_unlocked();
     rebuild_router(&state).await
 }
 
@@ -57,6 +60,8 @@ pub async fn vault_unlock(
     app: tauri::AppHandle,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
+    let service = state.core.orchestration.service().clone();
+    let _transition = service.vault_command_transition.lock().await;
     let password = Zeroizing::new(master_password);
     transition(&state, move |plugins, vault| {
         plugins.unlock_vault(vault, &password)
@@ -77,14 +82,19 @@ pub async fn vault_unlock(
 
 #[tauri::command]
 pub async fn vault_lock(state: State<'_, AppState>) -> Result<(), String> {
+    let service = state.core.orchestration.service().clone();
+    let _transition = service.vault_command_transition.lock().await;
+    // Close orchestration admission before physical lock starts. Waiting
+    // mutations cannot enter during the UI/blocking-pool transition gap.
+    let fence_service = service.clone();
+    let fenced = tauri::async_runtime::spawn_blocking(move || {
+        fence_service.on_vault_locked(crate::orchestration::store::now_ms())
+    })
+    .await
+    .map_err(|error| error.to_string())?;
+    // Even a failed durable cleanup must not prevent physical lock; the
+    // orchestration service stays fail-closed and reports the failure.
     transition(&state, |plugins, vault| plugins.lock_vault(vault)).await?;
-    // Immediately revoke orchestration leases, bump vault epoch, expire unconsumed approvals,
-    // and clear mobile person-verification timestamps (CR-07, R3-05).
-    let _ = state
-        .core
-        .orchestration
-        .service()
-        .on_vault_locked(crate::orchestration::store::now_ms());
     if let Ok(mut auth) = state.legacy.mobile.auth.lock() {
         auth.clear_all_person_verifications();
     }
@@ -93,7 +103,8 @@ pub async fn vault_lock(state: State<'_, AppState>) -> Result<(), String> {
     // Cover browser pages immediately and abort credential-dependent work;
     // the user retries after unlocking.
     state.core.browser.on_vault_locked();
-    rebuild_router(&state).await
+    rebuild_router(&state).await?;
+    fenced.map(|_| ()).map_err(|error| error.message_key)
 }
 
 #[tauri::command]
@@ -102,6 +113,8 @@ pub async fn vault_change_master(
     new_password: String,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
+    let service = state.core.orchestration.service().clone();
+    let _transition = service.vault_command_transition.lock().await;
     let old = Zeroizing::new(old_password);
     let new = Zeroizing::new(new_password);
     transition(&state, move |plugins, vault| {

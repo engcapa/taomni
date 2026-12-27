@@ -349,6 +349,7 @@ impl OrchestrationSupervisor {
                         .handle_abnormal_disconnect(
                             dispatch_id,
                             "provider_ended_with_pending_approval",
+                            Some(actor),
                         )
                         .await?;
                     return Ok((true, Some(proof)));
@@ -424,7 +425,7 @@ impl OrchestrationSupervisor {
                 } else if matches!(state.as_str(), "active" | "starting") {
                     self.preserve_resident_checkpoint(dispatch_id).await;
                     Some(
-                        self.handle_abnormal_disconnect(dispatch_id, &reason)
+                        self.handle_abnormal_disconnect(dispatch_id, &reason, Some(actor))
                             .await?,
                     )
                 } else {
@@ -479,6 +480,7 @@ impl OrchestrationSupervisor {
                             self.handle_abnormal_disconnect(
                                 dispatch_id,
                                 &format!("unexpected_exit:{code:?}"),
+                                Some(actor),
                             )
                             .await?,
                         )

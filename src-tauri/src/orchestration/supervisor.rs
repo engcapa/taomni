@@ -307,7 +307,11 @@ impl OrchestrationSupervisor {
         drop(workers);
         if result.is_err() && self.owns_actor(dispatch_id, &actor).await {
             let _ = self
-                .handle_abnormal_disconnect(dispatch_id, "provider_approval_delivery_unknown")
+                .handle_abnormal_disconnect(
+                    dispatch_id,
+                    "provider_approval_delivery_unknown",
+                    Some(&actor),
+                )
                 .await;
         }
         result

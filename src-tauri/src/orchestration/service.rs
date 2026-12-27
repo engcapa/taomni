@@ -50,6 +50,8 @@ pub struct OrchestrationService {
     authority_gate: Mutex<()>,
     // Unlock cannot clear the admission veto before lock cleanup commits.
     vault_transition: Mutex<()>,
+    // Serialize physical desktop transitions with the logical admission veto.
+    pub(crate) vault_command_transition: tokio::sync::Mutex<()>,
     pub(crate) plugin_registry: Arc<Mutex<super::domain_gates::CorePluginCommandRegistry>>,
     live_plugin_registry: Mutex<Option<Arc<crate::plugin::PluginRegistry>>>,
     ssh_transport: Mutex<Arc<dyn super::p3_ssh_transport::SshRemoteTransport>>,
@@ -84,6 +86,7 @@ impl OrchestrationService {
             frozen: AtomicBool::new(false),
             authority_gate: Mutex::default(),
             vault_transition: Mutex::default(),
+            vault_command_transition: tokio::sync::Mutex::new(()),
             plugin_registry: Arc::new(Mutex::new(
                 super::plugin_bridge::default_core_plugin_registry(),
             )),
@@ -123,6 +126,7 @@ impl OrchestrationService {
             frozen: AtomicBool::new(false),
             authority_gate: Mutex::default(),
             vault_transition: Mutex::default(),
+            vault_command_transition: tokio::sync::Mutex::new(()),
             plugin_registry: Arc::new(Mutex::new(
                 super::plugin_bridge::default_core_plugin_registry(),
             )),
@@ -159,6 +163,7 @@ impl OrchestrationService {
             frozen: AtomicBool::new(false),
             authority_gate: Mutex::default(),
             vault_transition: Mutex::default(),
+            vault_command_transition: tokio::sync::Mutex::new(()),
             plugin_registry: Arc::new(Mutex::new(
                 super::plugin_bridge::default_core_plugin_registry(),
             )),

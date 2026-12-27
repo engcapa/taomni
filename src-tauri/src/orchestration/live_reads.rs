@@ -25,6 +25,7 @@ pub(crate) struct LiveReads {
     pub dap: Weak<crate::dap::DapManager>,
     pub vault: Weak<crate::vault::Vault>,
     pub proxy_db: Option<std::path::PathBuf>,
+    pub settings_proxy_path: std::path::PathBuf,
 }
 
 pub(super) fn matches_request(req: &OrchestrationRequest) -> bool {

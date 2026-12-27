@@ -274,7 +274,11 @@ async fn spawn_worker_pump(
                 tracing::warn!(dispatch_id = %dispatch_id, key = %err.message_key, "Initial pending permission sync failed");
                 if supervisor.owns_actor(&dispatch_id, &actor).await {
                     let _ = supervisor
-                        .handle_abnormal_disconnect(&dispatch_id, "provider_permission_not_durable")
+                        .handle_abnormal_disconnect(
+                            &dispatch_id,
+                            "provider_permission_not_durable",
+                            Some(&actor),
+                        )
                         .await;
                 }
                 return;
@@ -296,7 +300,7 @@ async fn spawn_worker_pump(
                                 Err(err) => {
                                     tracing::warn!(dispatch_id = %dispatch_id, key = %err.message_key, "handle_actor_event returned error");
                                     if supervisor.owns_actor(&dispatch_id,&actor).await {
-                                        let _ = supervisor.handle_abnormal_disconnect(&dispatch_id,"provider_event_not_durable").await;
+                                        let _ = supervisor.handle_abnormal_disconnect(&dispatch_id, "provider_event_not_durable", Some(&actor)).await;
                                     }
                                     break;
                                 }
@@ -304,7 +308,7 @@ async fn spawn_worker_pump(
                         }
                         Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {
                             if supervisor.owns_actor(&dispatch_id, &actor).await {
-                                let _ = supervisor.handle_abnormal_disconnect(&dispatch_id, "provider_event_gap").await;
+                                let _ = supervisor.handle_abnormal_disconnect(&dispatch_id, "provider_event_gap", Some(&actor)).await;
                             }
                             break;
                         }

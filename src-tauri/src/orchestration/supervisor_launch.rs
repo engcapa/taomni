@@ -115,26 +115,47 @@ impl OrchestrationSupervisor {
             PrincipalRole::Worker
         };
 
-        self.service.leases.revoke_for_dispatch(&claim.dispatch_id);
+        self.service.leases.revoke_for_dispatch_epoch(
+            &claim.dispatch_id,
+            &claim.run_id,
+            claim.epoch as u64,
+        );
+        if let Some(old_epoch) = claim.epoch.checked_sub(1) {
+            self.service.leases.revoke_for_dispatch_epoch(
+                &claim.dispatch_id,
+                &claim.run_id,
+                old_epoch as u64,
+            );
+        }
         let had_resident = self.guard_resident_before_lease(&claim).await?;
         let strict = serde_json::from_str::<Value>(&spec_raw)
             .ok()
             .is_some_and(|spec| spec["turnMode"] == "strict");
         if strict {
-            let resident = {
+            let checked = {
                 let mut workers = self.workers.lock().await;
-                if let Some(w) = workers.get(&claim.dispatch_id) {
-                    self.service
-                        .commit(|s| s.verify_stopped_handoff(&w.claim, &claim))?;
-                    if w.pending_resume.as_ref() != Some(&claim) {
-                        return Err(OrchestrationError::new(
-                            ErrorCode::Conflict,
-                            false,
-                            "orch.error.resumeContextMissing",
-                        ));
+                (|| {
+                    if let Some(w) = workers.get(&claim.dispatch_id) {
+                        self.service
+                            .commit(|s| s.verify_stopped_handoff(&w.claim, &claim))?;
+                        if w.pending_resume.as_ref() != Some(&claim) {
+                            return Err(OrchestrationError::new(
+                                ErrorCode::Conflict,
+                                false,
+                                "orch.error.resumeContextMissing",
+                            ));
+                        }
                     }
+                    Ok(workers.remove(&claim.dispatch_id))
+                })()
+            };
+            let resident = match checked {
+                Ok(worker) => worker,
+                Err(error) => {
+                    self.finalize_wake_delivery(&wake_ids, "delivery_unknown");
+                    self.fence_failed_resume(&claim, None).await?;
+                    return Err(error);
                 }
-                workers.remove(&claim.dispatch_id)
             };
             if let Some(worker) = resident {
                 if let Some(file) = worker.lease_file.as_ref() {
@@ -183,7 +204,11 @@ impl OrchestrationSupervisor {
         ) {
             Ok(f) => f,
             Err(err) => {
-                self.service.leases.revoke_for_dispatch(&claim.dispatch_id);
+                self.service.leases.revoke_for_dispatch_epoch(
+                    &claim.dispatch_id,
+                    &claim.run_id,
+                    claim.epoch as u64,
+                );
                 self.finalize_wake_delivery(&wake_ids, "delivery_unknown");
                 self.fence_failed_resume(&claim, retired_proof.as_ref())
                     .await?;
@@ -221,7 +246,11 @@ impl OrchestrationSupervisor {
                 }
                 Err(_) => {
                     // The owned current actor is stopped by the shared fence path.
-                    self.service.leases.revoke_for_dispatch(&claim.dispatch_id);
+                    self.service.leases.revoke_for_dispatch_epoch(
+                        &claim.dispatch_id,
+                        &claim.run_id,
+                        claim.epoch as u64,
+                    );
                     let _ = std::fs::remove_file(&lease_file);
                     self.finalize_wake_delivery(&wake_ids, "delivery_unknown");
                     self.fence_failed_resume(&claim, retired_proof.as_ref())
@@ -263,7 +292,11 @@ impl OrchestrationSupervisor {
         }) {
             Ok(pair) => pair,
             Err(_) => {
-                self.service.leases.revoke_for_dispatch(&claim.dispatch_id);
+                self.service.leases.revoke_for_dispatch_epoch(
+                    &claim.dispatch_id,
+                    &claim.run_id,
+                    claim.epoch as u64,
+                );
                 let _ = std::fs::remove_file(&lease_file);
                 self.finalize_wake_delivery(&wake_ids, "delivery_unknown");
                 self.fence_failed_resume(&claim, retired_proof.as_ref())
@@ -277,7 +310,11 @@ impl OrchestrationSupervisor {
         };
 
         let Some(resume_sid) = native_sid else {
-            self.service.leases.revoke_for_dispatch(&claim.dispatch_id);
+            self.service.leases.revoke_for_dispatch_epoch(
+                &claim.dispatch_id,
+                &claim.run_id,
+                claim.epoch as u64,
+            );
             let _ = std::fs::remove_file(&lease_file);
             self.finalize_wake_delivery(&wake_ids, "delivery_unknown");
             self.fence_failed_resume(&claim, retired_proof.as_ref())
@@ -306,7 +343,11 @@ impl OrchestrationSupervisor {
                 .join(&claim.run_id)
                 .join(&claim.dispatch_id);
             if std::fs::create_dir_all(&dir).is_err() {
-                self.service.leases.revoke_for_dispatch(&claim.dispatch_id);
+                self.service.leases.revoke_for_dispatch_epoch(
+                    &claim.dispatch_id,
+                    &claim.run_id,
+                    claim.epoch as u64,
+                );
                 let _ = std::fs::remove_file(&lease_file);
                 self.finalize_wake_delivery(&wake_ids, "delivery_unknown");
                 self.fence_failed_resume(&claim, retired_proof.as_ref())
@@ -372,7 +413,11 @@ impl OrchestrationSupervisor {
                 Ok(Some(claim))
             }
             Err(failure) => {
-                self.service.leases.revoke_for_dispatch(&claim.dispatch_id);
+                self.service.leases.revoke_for_dispatch_epoch(
+                    &claim.dispatch_id,
+                    &claim.run_id,
+                    claim.epoch as u64,
+                );
                 let _ = std::fs::remove_file(&lease_file);
                 self.finalize_wake_delivery(&wake_ids, "delivery_unknown");
                 // Never use the old actor's proof after new spawn admission.

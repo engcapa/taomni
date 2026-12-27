@@ -327,7 +327,7 @@ steps:
 - click: '[data-testid="fleet-automation-budget-read"]'
 - assert_text:
     selector: '[data-testid="fleet-automation-budget"]'
-    contains: $4
+    contains: "Limit 4 · Settled 1 · Reserved 0 · Unknown 0 (USD)"
 - click: '[data-testid="fleet-automation-toggle"]'
 - wait_for: '[data-testid="fleet-automation-toggle"]'
 - assert_text:

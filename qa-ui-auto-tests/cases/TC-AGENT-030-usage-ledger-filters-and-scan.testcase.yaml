@@ -237,6 +237,9 @@ verification:
   - check: Real SQLite usage ledger and file scanner
     method: external
     reason: Verified by Rust unit and integration suites plus isolated native QA runs.
+  - check: Delayed price response after independent Settings proxy save, disable, mode switch, and A-to-B-to-A change without another refresh; newer response remains authoritative.
+    method: external
+    reason: Dedicated R47 Core regression uses actual local proxy HTTP responses, persisted Settings writes and the price ledger. A matching hosted desktop test must additionally exercise the real Settings save control and concurrent Fleet refresh; this browser fixture cannot prove the native egress or SQLite boundary.
 ui_standard:
 - UI-BTN-01
 - UI-DLG-04

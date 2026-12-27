@@ -201,7 +201,7 @@ async fn r3_07_supervisor_start_failure_abnormal_disconnect_idempotent_stop_and_
     .unwrap();
 
     let proof = sup
-        .handle_abnormal_disconnect(&claim2.dispatch_id, "unexpected_eof")
+        .handle_abnormal_disconnect(&claim2.dispatch_id, "unexpected_eof", None)
         .await
         .unwrap();
     assert!(!proof.confirmed_exited);

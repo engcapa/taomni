@@ -402,7 +402,18 @@ pub(crate) async fn spawn_and_submit_actor(
     ),
     ActorLaunchFailure,
 > {
-    let resolved = resolve_provider_model(agent_id, explicit_model)?;
+    let resolved =
+        resolve_provider_model(agent_id, explicit_model).map_err(|error| ActorLaunchFailure {
+            error,
+            // Resolver runs before any process constructor. This is the only
+            // deterministic no-launch proof; adapter spawn errors remain unknown.
+            exit: Some(ProcessExitProof {
+                pid: None,
+                confirmed_exited: true,
+                exit_code: None,
+                liveness: super::adapters::LivenessState::ExitedReclaimed,
+            }),
+        })?;
     let binary = resolved
         .adapter
         .binary(config, codex_binary, acp_binary)

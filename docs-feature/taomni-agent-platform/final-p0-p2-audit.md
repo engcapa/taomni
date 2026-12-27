@@ -1,4 +1,4 @@
-# P0–P2 源码核查与未签收清单（R30 基线、R31–R43 局部开发增量）
+# P0–P2 源码核查与未签收清单（R30 基线、R31–R47 局部开发增量）
 
 基线：`91be7244e`（R22），分轮提交、实际验证与缺口见 [R23–R30 台账](rounds-23-30.md)。
 依据 [总体方案](../taomni-agent-platform-design.md) §5.2–5.4、§6–11、§14.0–14.3、附录 C；
@@ -12,6 +12,8 @@
 **R32 增量（部分实施）**：TASK-03/06 的 Windows Named Pipe 生产入口现通过共享 Win32 token 检查双方 SID、登录 AuthenticationId LUID、session 和实际管道精确受保护 DACL，限制一个实例；实际 pipe writer token 在处理帧前复核，CLI 发送 lease 前复核服务端。Windows GNU CLI 交叉类型检查不是 Windows 原生执行。后续 Windows discovery 文件/受信根目录 ACL、新建私有 DACL、句柄相对原子替换与 CLI 实查已接入；完整 profile ACL、AppContainer、macOS/Linux 隔离、真实 Provider 身份/协议仍待开发，AC-04/06 未签收。见 [分轮台账](rounds-31-39.md#4-r32-实际增量--windows-ipc)。
 
 ## 1 · TASK 拆项复核
+
+**R44–R47 增量（不改变全量未签收）**：TASK-06/07/09/14/21a/21c 对入口与 writer/commit 实时 Vault 代次、实际 actor handoff 与退出、移动 Git worktree/index/持久 operation、独立归档 trigger 管理、凭据准入、v17 fenced 全轮费用完整性、Settings 代理修订发布进行了接续修补。映射及验证边界见 [复审](../../docs-issue/taomni-agent-platform-code-review-ddf9b14ef.md) 与 [台账](rounds-44-47.md)。真实最终费用 receipt 的生产 connector 尚无，保守拒绝释放未知费用；真实三端、配对移动端、provider 账户、外部域及签名交付仍需适用证据。未关闭任何完整 AC，不扩大 P3。
 
 **R40–R43 增量证据**：在 `bc6e0b9d5` 基线之后，针对审批与 writer 权限、移动端授权/恢复、周期预算和价格一致性进行了十项复审整改，涉及 TASK-06/07/14/21 等。独立问题、生产实现、验证状态与遗留边界参见 [复审记录](../../docs-issue/taomni-agent-platform-code-review-bc6e0b9d5.md) 与 [分轮台账](rounds-40-43.md)。本节及下文不因这些风险降低而自动关闭 TASK 或 AC；未取得真实退出/付费账户/签发与跨端托管证据的能力继续保守阻塞。
 

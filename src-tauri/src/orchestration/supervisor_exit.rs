@@ -42,9 +42,24 @@ impl OrchestrationSupervisor {
         claim: &ClaimedDispatch,
         retired: Option<&ProcessExitProof>,
     ) -> Result<ProcessExitProof, OrchestrationError> {
-        self.service.leases.revoke_for_dispatch(&claim.dispatch_id);
+        self.service.leases.revoke_for_dispatch_epoch(
+            &claim.dispatch_id,
+            &claim.run_id,
+            claim.epoch as u64,
+        );
         let mut workers = self.workers.lock().await;
-        self.service.commit(|s| {
+        if let Some(w) = workers.get(&claim.dispatch_id) {
+            if w.pending_resume.as_ref() == Some(claim)
+                && super::super::budget_actor_recovery::is_resume_handoff(&w.claim, claim)
+            {
+                self.service.leases.revoke_for_dispatch_epoch(
+                    &w.claim.dispatch_id,
+                    &w.claim.run_id,
+                    w.claim.epoch as u64,
+                );
+            }
+        }
+        let fenced = self.service.commit(|s| {
             s.verify_stopped_claim(claim)?;
             if let Some(w) = workers.get(&claim.dispatch_id) {
                 if verify_owner(s, w)? != claim.epoch {
@@ -61,7 +76,23 @@ impl OrchestrationSupervisor {
                 &unavailable(),
                 now_ms(),
             )
-        })?;
+        });
+        if let Err(error) = &fenced {
+            // A persistence failure cannot release an owned process. Only
+            // stop a worker whose in-memory claim or exact pending handoff
+            // matches this attempt; a mismatched dispatch is never reclaimed.
+            let owned = workers.get(&claim.dispatch_id).is_some_and(|w| {
+                w.claim == *claim
+                    || (w.pending_resume.as_ref() == Some(claim)
+                        && super::super::budget_actor_recovery::is_resume_handoff(&w.claim, claim))
+            });
+            if error.message_key == "orch.error.dispatchNotLive"
+                || (!owned && (workers.contains_key(&claim.dispatch_id) || retired.is_none()))
+            {
+                return Err(error.clone());
+            }
+            self.service.shutdown();
+        }
         let proof = if let Some(w) = workers.remove(&claim.dispatch_id) {
             if let Some(file) = w.lease_file.as_ref() {
                 let _ = std::fs::remove_file(file);
@@ -70,11 +101,16 @@ impl OrchestrationSupervisor {
         } else {
             retired.cloned().unwrap_or_else(unavailable)
         };
-        self.service.commit(|s| {
+        let recorded = self.service.commit(|s| {
             s.verify_stopped_claim(claim)?;
             s.fence_stopped_actor(&claim.dispatch_id, Some(claim.epoch), &proof, now_ms())
-        })?;
+        });
         drop(workers);
+        if recorded.is_err() {
+            self.service.shutdown();
+        }
+        recorded?;
+        fenced?;
         if proof.confirmed_exited {
             self.remove_terminal_provider_home(&claim.dispatch_id);
         }
@@ -87,9 +123,17 @@ impl OrchestrationSupervisor {
         &self,
         dispatch_id: &str,
         reason: &str,
+        expected_actor: Option<&WorkerActor>,
     ) -> Result<ProcessExitProof, OrchestrationError> {
-        self.service.leases.revoke_for_dispatch(dispatch_id);
         let mut workers = self.workers.lock().await;
+        if expected_actor.is_some_and(|expected| {
+            !workers
+                .get(dispatch_id)
+                .is_some_and(|w| w.actor.same_actor(expected))
+        }) {
+            return Ok(unavailable());
+        }
+        self.service.leases.revoke_for_dispatch(dispatch_id);
         let worker = workers.remove(dispatch_id);
         let proof = if let Some(w) = &worker {
             if let Some(f) = &w.lease_file {
@@ -139,7 +183,11 @@ impl OrchestrationSupervisor {
         known_exit: Option<ProcessExitProof>,
         err: &OrchestrationError,
     ) {
-        self.service.leases.revoke_for_dispatch(&claim.dispatch_id);
+        self.service.leases.revoke_for_dispatch_epoch(
+            &claim.dispatch_id,
+            &claim.run_id,
+            claim.epoch as u64,
+        );
         if let Some(lf) = lease_file {
             let _ = std::fs::remove_file(lf);
         }

@@ -83,6 +83,7 @@ impl CoreState {
             dap: Arc::downgrade(&dap),
             vault: Arc::downgrade(&vault),
             proxy_db: db.path().map(std::path::PathBuf::from),
+            settings_proxy_path: crate::proxy::default_app_proxy_path(),
         });
         let orchestration = crate::orchestration::OrchestrationClient::new(Arc::new(orch_service));
         Self {

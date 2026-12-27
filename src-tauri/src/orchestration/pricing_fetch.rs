@@ -39,11 +39,10 @@ pub fn refresh_pricing_via_route(
 ) -> Result<Vec<ModelPriceRate>, OrchestrationError> {
     let endpoint = validated_endpoint(endpoint_url)?;
     let mut builder = reqwest::blocking::Client::builder()
+        .no_proxy()
         .timeout(std::time::Duration::from_secs(5))
         .redirect(reqwest::redirect::Policy::none());
-    if direct_mode {
-        builder = builder.no_proxy();
-    } else if let Some(proxy) = proxy_url.map(str::trim).filter(|s| !s.is_empty()) {
+    if !direct_mode && let Some(proxy) = proxy_url.map(str::trim).filter(|s| !s.is_empty()) {
         let p = reqwest::Proxy::all(proxy).map_err(|_| {
             OrchestrationError::new(
                 ErrorCode::RuntimeUnavailable,

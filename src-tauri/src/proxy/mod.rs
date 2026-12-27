@@ -20,6 +20,8 @@ use tauri::State;
 use crate::state::AppState;
 use crate::vault::Vault;
 
+pub(crate) mod route_revision;
+
 fn default_mode() -> String {
     "manual".into()
 }
@@ -99,7 +101,7 @@ impl AppProxyConfig {
         }
         let json = serde_json::to_string_pretty(self)
             .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))?;
-        std::fs::write(path, json)
+        route_revision::with_config_write(path, || std::fs::write(path, json))
     }
 }
 

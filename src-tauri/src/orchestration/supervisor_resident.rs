@@ -179,7 +179,11 @@ impl OrchestrationSupervisor {
         rotation: Option<&Path>,
         error: OrchestrationError,
     ) -> OrchestrationError {
-        self.service.leases.revoke_for_dispatch(&claim.dispatch_id);
+        self.service.leases.revoke_for_dispatch_epoch(
+            &claim.dispatch_id,
+            &claim.run_id,
+            claim.epoch as u64,
+        );
         if let Some(lease) = rotation {
             let _ = std::fs::remove_file(lease);
         }

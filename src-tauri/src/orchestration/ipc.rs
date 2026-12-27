@@ -169,6 +169,29 @@ impl ProxyLeaseRegistry {
         count
     }
 
+    /// Revoke only the exact dispatch/run/epoch admitted to this attempt.
+    /// A delayed old-actor failure must not revoke a replacement's lease.
+    pub(crate) fn revoke_for_dispatch_epoch(
+        &self,
+        dispatch_id: &str,
+        run_id: &str,
+        epoch: u64,
+    ) -> usize {
+        let mut guard = self.leases.lock().expect("lease registry poisoned");
+        let mut count = 0;
+        for lease in guard.values_mut() {
+            if !lease.revoked
+                && lease.dispatch_id.as_deref() == Some(dispatch_id)
+                && lease.run_id.as_deref() == Some(run_id)
+                && lease.epoch == epoch
+            {
+                lease.revoked = true;
+                count += 1;
+            }
+        }
+        count
+    }
+
     pub fn revoke_for_dispatch(&self, dispatch_id: &str) -> usize {
         let mut guard = self.leases.lock().expect("lease registry poisoned");
         let mut count = 0;
@@ -329,6 +352,38 @@ pub fn handle_ipc_envelope(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn r44_delayed_old_epoch_revoke_preserves_replacement_lease() {
+        let reg = ProxyLeaseRegistry::default();
+        let issue = |run: &str, epoch| {
+            reg.issue(
+                "worker",
+                PrincipalRole::Worker,
+                "g",
+                "i",
+                Some(run.into()),
+                Some("dispatch".into()),
+                epoch,
+                "cli",
+                1000,
+            )
+            .unwrap()
+        };
+        let old = issue("run", 7);
+        let replacement = issue("run", 8);
+        let other_run = issue("other", 7);
+        assert_eq!(reg.revoke_for_dispatch_epoch("dispatch", "run", 7), 1);
+        assert!(reg.verify(&old.token, "g", "i", "cli", None, 1001).is_err());
+        assert!(
+            reg.verify(&replacement.token, "g", "i", "cli", Some(8), 1001)
+                .is_ok()
+        );
+        assert!(
+            reg.verify(&other_run.token, "g", "i", "cli", Some(7), 1001)
+                .is_ok()
+        );
+    }
 
     #[test]
     fn lease_rejects_human_claim_wrong_audience_stale_epoch_and_revocation() {

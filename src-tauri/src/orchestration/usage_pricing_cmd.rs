@@ -6,6 +6,7 @@ use super::contract::{
 use super::dispatch_cmd::DispatchHostContext;
 use super::service::OrchestrationService;
 use super::store::OrchestrationStore;
+use crate::proxy::route_revision::{CurrentSettingsProxyRoute, SettingsProxySnapshot};
 use rusqlite::OptionalExtension;
 use serde_json::{Value, json};
 
@@ -261,6 +262,69 @@ pub(super) fn execute_pricing_refresh_service(
     now: i64,
     requested_vault_epoch: u64,
 ) -> Result<(u64, Value, Option<&'static str>), OrchestrationError> {
+    // All production transports (desktop, headless and CLI) reach this Core
+    // service. Never trust an earlier, unversioned desktop proxy resolution.
+    let (resolved, binding) = match service.live_reads.as_ref() {
+        Some(host) => match SettingsProxySnapshot::capture(
+            host.settings_proxy_path.clone(),
+            host.proxy_db.clone(),
+            host.vault.clone(),
+        ) {
+            Ok(snapshot) => (Ok(snapshot.resolved_url()), Some(snapshot)),
+            Err(reason) => (Err(reason), None),
+        },
+        None => (resolved_settings_proxy.clone(), None),
+    };
+    execute_pricing_refresh_bound(
+        service,
+        principal,
+        req,
+        &resolved,
+        binding.as_ref(),
+        now,
+        requested_vault_epoch,
+    )
+}
+
+fn lock_settings_route(
+    route: &ResolvedPricingRoute,
+    binding: Option<&SettingsProxySnapshot>,
+) -> Result<Option<CurrentSettingsProxyRoute>, OrchestrationError> {
+    if route.proxy_mode != "settings" {
+        return Ok(None);
+    }
+    match binding {
+        Some(binding) => binding
+            .lock_current()
+            .map(Some)
+            .map_err(|_| stale_refresh()),
+        // Internal no-network built-in refreshes need no proxy. Never send a
+        // Settings-mode HTTP request without a verified live route binding.
+        None if route.endpoint.is_none() => Ok(None),
+        None => Err(OrchestrationError::new(
+            ErrorCode::RuntimeUnavailable,
+            true,
+            "orch.error.settingsProxyResolveFailed",
+        )
+        .with_details(
+            json!({ "reason": "Settings proxy revision unavailable", "directFallbackUsed": false }),
+        )),
+    }
+}
+
+fn execute_pricing_refresh_bound(
+    service: &OrchestrationService,
+    principal: &AuthenticatedPrincipal,
+    req: &OrchestrationRequest,
+    resolved_settings_proxy: &Result<Option<String>, String>,
+    binding: Option<&SettingsProxySnapshot>,
+    now: i64,
+    requested_vault_epoch: u64,
+) -> Result<(u64, Value, Option<&'static str>), OrchestrationError> {
+    // Acquire the global proxy gate only after acquiring the writer; leave
+    // it alive until commit returns (the atomic transaction commits after
+    // its callback). Configuration saves never wait for a network request.
+    let mut admission_guard = None;
     let route = service.commit_for_request(&req.command, requested_vault_epoch, |store| {
         verify_refresh_authority(service, requested_vault_epoch)?;
         super::admission::authorize(store, principal, req)?;
@@ -271,9 +335,11 @@ pub(super) fn execute_pricing_refresh_service(
             resolved_settings_proxy,
             now,
         )?;
+        admission_guard = lock_settings_route(&route, binding)?;
         verify_refresh_authority(service, requested_vault_epoch)?;
         Ok(route)
     })?;
+    drop(admission_guard);
 
     if let Some(ref url) = route.endpoint {
         verify_refresh_authority(service, requested_vault_epoch)?;
@@ -282,11 +348,13 @@ pub(super) fn execute_pricing_refresh_service(
             route.direct,
             url,
         );
+        let mut publication_guard = None;
         let (seq, ver, count) =
             service.commit_for_request(&req.command, requested_vault_epoch, |store| {
                 verify_refresh_authority(service, requested_vault_epoch)?;
                 super::admission::authorize(store, principal, req)?;
                 verify_current_route(store, &route)?;
+                publication_guard = lock_settings_route(&route, binding)?;
                 let fetched = fetched?;
                 let ver = fetched
                     .first()
@@ -303,6 +371,7 @@ pub(super) fn execute_pricing_refresh_service(
                 verify_refresh_authority(service, requested_vault_epoch)?;
                 Ok((store.watermark_seq().unwrap_or(0), ver, count))
             })?;
+        drop(publication_guard);
         verify_refresh_authority(service, requested_vault_epoch)?;
         return Ok((
             seq,
@@ -318,10 +387,12 @@ pub(super) fn execute_pricing_refresh_service(
         ));
     }
 
+    let mut publication_guard = None;
     let result = service.commit_for_request(&req.command, requested_vault_epoch, |store| {
         verify_refresh_authority(service, requested_vault_epoch)?;
         super::admission::authorize(store, principal, req)?;
         verify_current_route(store, &route)?;
+        publication_guard = lock_settings_route(&route, binding)?;
         let (ver, count, preserved) = finish_builtin_or_preserve(store, super::store::now_ms())?;
         verify_refresh_authority(service, requested_vault_epoch)?;
         let seq = store.watermark_seq().unwrap_or(0);
@@ -338,6 +409,7 @@ pub(super) fn execute_pricing_refresh_service(
             None,
         ))
     })?;
+    drop(publication_guard);
     verify_refresh_authority(service, requested_vault_epoch)?;
     Ok(result)
 }
@@ -381,22 +453,16 @@ pub(super) fn handle_usage_pricing_refresh(
         &host.resolved_settings_proxy,
         now,
     )?;
-    let (ver, count, remote_fetched, preserved) = if let Some(ref url) = route.endpoint {
-        let fetched = super::usage_ledger::refresh_pricing_via_route(
-            route.effective_proxy.as_deref(),
-            route.direct,
-            url,
-        )?;
-        let v = fetched
-            .first()
-            .map(|r| r.pricing_version.clone())
-            .unwrap_or_else(|| format!("remote-{now}"));
-        store.save_pricing_table(&v, &fetched, now)?;
-        (v, fetched.len(), true, false)
-    } else {
-        let (v, c, p) = finish_builtin_or_preserve(store, now)?;
-        (v, c, false, p)
-    };
+    if route.endpoint.is_some() {
+        // Only the service entry may perform network I/O outside the writer
+        // and publish with the live authorization and Settings route fences.
+        return Err(OrchestrationError::new(
+            ErrorCode::RuntimeUnavailable,
+            false,
+            "orch.error.pricingRefreshSuperseded",
+        ));
+    }
+    let (ver, count, preserved) = finish_builtin_or_preserve(store, now)?;
     let seq = store.watermark_seq().unwrap_or(0);
     Ok((
         seq,
@@ -405,7 +471,7 @@ pub(super) fn handle_usage_pricing_refresh(
             "modelCount": count,
             "proxyMode": route.proxy_mode,
             "directMode": route.direct,
-            "remoteFetched": remote_fetched,
+            "remoteFetched": false,
             "preservedTrustedTable": preserved
         }),
         None,
@@ -414,212 +480,5 @@ pub(super) fn handle_usage_pricing_refresh(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn pricing_refresh_route_receipts_are_monotonic_and_bound_to_live_configuration() {
-        let mut store = OrchestrationStore::open_in_memory("pricing-route-fence").unwrap();
-        let human = AuthenticatedPrincipal::desktop_human("main", 100);
-        let first = resolve_and_persist_pricing_route(
-            &mut store,
-            &human,
-            &json!({"proxyMode":"direct","endpointUrl":"http://127.0.0.1:1234/first"}),
-            &Ok(None),
-            100,
-        )
-        .unwrap();
-        assert!(verify_current_route(&store, &first).is_ok());
-        let second =
-            resolve_and_persist_pricing_route(&mut store, &human, &json!({}), &Ok(None), 100)
-                .unwrap();
-        assert_eq!(second.route_revision, first.route_revision);
-        assert!(second.refresh_generation > first.refresh_generation);
-        assert!(verify_current_route(&store, &first).is_err());
-        assert!(verify_current_route(&store, &second).is_ok());
-        let changed = resolve_and_persist_pricing_route(
-            &mut store,
-            &human,
-            &json!({"endpointUrl":"http://127.0.0.1:1234/second"}),
-            &Ok(None),
-            100,
-        )
-        .unwrap();
-        assert!(changed.route_revision > second.route_revision);
-        assert!(verify_current_route(&store, &second).is_err());
-        let cleared = resolve_and_persist_pricing_route(
-            &mut store,
-            &human,
-            &json!({"endpointUrl":null}),
-            &Ok(None),
-            100,
-        )
-        .unwrap();
-        assert!(verify_current_route(&store, &changed).is_err());
-        assert!(verify_current_route(&store, &cleared).is_ok());
-    }
-
-    #[test]
-    fn pricing_refresh_authority_does_not_survive_vault_generation_change() {
-        let service = OrchestrationService::open_in_memory("pricing-epoch").unwrap();
-        let epoch = service.vault_epoch();
-        assert!(verify_refresh_authority(&service, epoch).is_ok());
-        service.on_vault_locked(1_000).unwrap();
-        assert!(verify_refresh_authority(&service, epoch).is_err());
-        service.on_vault_unlocked();
-        assert!(verify_refresh_authority(&service, epoch).is_err());
-        assert!(verify_refresh_authority(&service, service.vault_epoch()).is_ok());
-    }
-
-    #[test]
-    fn pricing_refresh_late_response_cannot_publish_after_route_or_authority_change() {
-        use std::io::{Read, Write};
-        use std::net::TcpListener;
-        use std::sync::{Arc, mpsc};
-        use std::time::Duration;
-
-        for revoke in [false, true] {
-            let service = Arc::new(OrchestrationService::open_in_memory("pricing-race").unwrap());
-            let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-            let address = listener.local_addr().unwrap();
-            let (request_seen, seen) = mpsc::channel();
-            let (release, released) = mpsc::channel();
-            let server = std::thread::spawn(move || {
-                let (mut stream, _) = listener.accept().unwrap();
-                stream
-                    .set_read_timeout(Some(Duration::from_secs(3)))
-                    .unwrap();
-                let mut header = Vec::new();
-                while !header.ends_with(b"\r\n\r\n") && header.len() < 16_384 {
-                    let mut byte = [0];
-                    stream.read_exact(&mut byte).unwrap();
-                    header.push(byte[0]);
-                }
-                assert!(header.ends_with(b"\r\n\r\n"));
-                request_seen.send(()).unwrap();
-                released.recv_timeout(Duration::from_secs(3)).unwrap();
-                let mut rates = super::super::pricing_table::default_pricing_rates();
-                for rate in &mut rates {
-                    rate.pricing_version = "late-fixture".into();
-                }
-                let body = serde_json::to_vec(&rates).unwrap();
-                write!(
-                    stream,
-                    "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
-                    body.len()
-                )
-                .unwrap();
-                stream.write_all(&body).unwrap();
-            });
-            let request = |id: &str, params: Value| OrchestrationRequest {
-                protocol: super::super::contract::ORCHESTRATION_PROTOCOL_V1.into(),
-                request_id: id.into(),
-                command: "usage.pricing_refresh".into(),
-                params,
-            };
-            let old_request = request(
-                "old",
-                json!({"proxyMode":"direct","endpointUrl":format!("http://{address}/prices")}),
-            );
-            let old_service = service.clone();
-            let old = std::thread::spawn(move || {
-                old_service.execute(
-                    &AuthenticatedPrincipal::desktop_human("main", super::super::store::now_ms()),
-                    old_request,
-                )
-            });
-            seen.recv_timeout(Duration::from_secs(3)).unwrap();
-            if revoke {
-                service
-                    .on_vault_locked(super::super::store::now_ms())
-                    .unwrap();
-                service.on_vault_unlocked();
-            } else {
-                let clear = service.execute(
-                    &AuthenticatedPrincipal::desktop_human("main", super::super::store::now_ms()),
-                    request("clear", json!({"proxyMode":"direct","endpointUrl":null})),
-                );
-                assert!(clear.ok, "{clear:?}");
-            }
-            release.send(()).unwrap();
-            let result = old.join().unwrap();
-            server.join().unwrap();
-            assert!(!result.ok);
-            let error = result.error.unwrap();
-            assert_eq!(
-                error.code,
-                if revoke {
-                    ErrorCode::VaultLocked
-                } else {
-                    ErrorCode::Conflict
-                }
-            );
-            service.with_store(|s| {
-                let late: bool = s.conn.query_row(
-                    "SELECT EXISTS(SELECT 1 FROM usage_pricing_table WHERE pricing_version='late-fixture')",
-                    [],|r|r.get(0),
-                ).unwrap();
-                assert!(!late);
-                Ok(())
-            }).unwrap();
-        }
-    }
-
-    #[test]
-    fn invalid_pricing_route_preserves_last_valid_route_and_db_failure_is_not_ignored() {
-        let mut store = OrchestrationStore::open_in_memory("pricing-route").unwrap();
-        let human = AuthenticatedPrincipal::desktop_human("main", 100);
-        let valid = json!({
-            "proxyMode": "custom",
-            "proxyUrl": "http://127.0.0.1:1234",
-            "endpointUrl": "http://127.0.0.1:1235/pricing.json"
-        });
-        resolve_and_persist_pricing_route(&mut store, &human, &valid, &Ok(None), 100).unwrap();
-        let invalid =
-            json!({"proxyMode": "direct", "endpointUrl": "http://example.invalid/prices"});
-        assert_eq!(
-            resolve_and_persist_pricing_route(&mut store, &human, &invalid, &Ok(None), 101)
-                .unwrap_err()
-                .code,
-            ErrorCode::InvalidInput
-        );
-        let retry =
-            resolve_and_persist_pricing_route(&mut store, &human, &json!({}), &Ok(None), 102)
-                .unwrap();
-        assert_eq!(retry.proxy_mode, "custom");
-        assert_eq!(retry.endpoint.as_deref(), valid["endpointUrl"].as_str());
-        assert_eq!(retry.effective_proxy.as_deref(), valid["proxyUrl"].as_str());
-        // Recover an explicit clear without turning an omitted retry into direct mode.
-        let cleared = resolve_and_persist_pricing_route(
-            &mut store,
-            &human,
-            &json!({"endpointUrl": null}),
-            &Ok(None),
-            103,
-        )
-        .unwrap();
-        assert!(cleared.endpoint.is_none());
-        let empty_retry =
-            resolve_and_persist_pricing_route(&mut store, &human, &json!({}), &Ok(None), 104)
-                .unwrap();
-        assert_eq!(empty_retry.proxy_mode, "custom");
-        assert!(empty_retry.endpoint.is_none());
-        store
-            .conn
-            .execute_batch(
-                "CREATE TRIGGER reject_pricing_route_update BEFORE UPDATE ON settings
-             WHEN OLD.key='usage_pricing_route' BEGIN SELECT RAISE(ABORT, 'fixture'); END;",
-            )
-            .unwrap();
-        assert!(
-            resolve_and_persist_pricing_route(
-                &mut store,
-                &human,
-                &json!({"proxyMode": "direct"}),
-                &Ok(None),
-                105
-            )
-            .is_err()
-        );
-    }
-}
+#[path = "usage_pricing_cmd_tests.rs"]
+mod tests;

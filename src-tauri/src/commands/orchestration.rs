@@ -15,6 +15,8 @@ pub async fn orchestration_request(
     request: OrchestrationRequest,
 ) -> Result<OrchestrationResponse, String> {
     let principal = AuthenticatedPrincipal::desktop_human(window.label(), now_ms());
+    // Pricing resolves Settings in the writer service, with the route revision
+    // captured alongside the actual resolved proxy (including saved sessions).
     let service = state.core.orchestration.service().clone();
     // Capture before the blocking pool or device lock can queue the request.
     let request_epoch = match service.capture_request_epoch(&request.command) {
@@ -27,12 +29,6 @@ pub async fn orchestration_request(
             ));
         }
     };
-    let resolved_settings_proxy: Result<Option<String>, String> =
-        if request.command == "usage.pricing_refresh" {
-            crate::proxy::resolve_default(&state).map(|opt| opt.map(|p| p.to_url()))
-        } else {
-            Ok(None)
-        };
     let mobile = state.legacy.mobile.clone();
     let response = tauri::async_runtime::spawn_blocking(move || {
         if request.command == "handover.decide" && principal.channel == "desktop:main" {
@@ -99,14 +95,9 @@ pub async fn orchestration_request(
                 return stale();
             };
             request.params["_deviceEpoch"] = epoch.into();
-            return service.execute_at_epoch(
-                &principal,
-                request,
-                resolved_settings_proxy,
-                request_epoch,
-            );
+            return service.execute_at_epoch(&principal, request, Ok(None), request_epoch);
         }
-        service.execute_at_epoch(&principal, request, resolved_settings_proxy, request_epoch)
+        service.execute_at_epoch(&principal, request, Ok(None), request_epoch)
     })
     .await
     .map_err(|e| e.to_string())?;

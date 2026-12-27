@@ -16009,6 +16009,7 @@ files:
 - src/components/sidebar/AgentsSidebar.tsx
 - src/stubs/commands/orchestration.ts
 - src/lib/i18n/locales/orchestration.ts
+- src/lib/i18n/locales/orchestrationAutomation.ts
 - src-tauri/src/commands/orchestration.rs
 - src-tauri/src/orchestration/service.rs
 - src-tauri/src/orchestration/service_execute.rs
@@ -16046,6 +16047,8 @@ files:
 - src-tauri/src/orchestration/usage_ledger.rs
 - src-tauri/src/orchestration/pricing_table.rs
 - src-tauri/src/orchestration/usage_pricing_cmd.rs
+- src-tauri/src/orchestration/usage_pricing_cmd_tests.rs
+- src-tauri/src/proxy/route_revision.rs
 - src-tauri/src/orchestration/usage_pricing_tests.rs
 - src-tauri/src/orchestration/supervisor_events.rs
 - src-tauri/src/orchestration/session_grants.rs
@@ -16836,6 +16839,9 @@ Agents / Crew 各入口（Home、Agents 侧栏与 Ctrl/Cmd+K 命令面板）打�
 R40：`TC-AGENT-015` R4 验证取消计划历史明确说明不具备继续执行授权，不出现 Retry 或旧批准入口；Core 同时核对旧取消数据、过期 PR 修订计划、已批准执行失败后的新 attempt 与窄化 scope 保留，以及 Vault/epoch/冻结在 writer 等待中的变化。
 
 R43：`TC-AGENT-030` R5 增加清空 endpoint 后返回原筛选的可见结果，定向 store 回归检查交错响应不覆盖新状态；Core 复核持久化刷新路由版本、请求代次、实时 Vault 与不可变历史有效窗口。
+
+R47：`TC-AGENT-030` 原有浏览器流程与精确控件保持不变；新增 native external 核对项，真实 Core 回环 HTTP 回归覆盖独立 Settings 保存/禁用/切换及 A→B→A 代次、旧响应与新响应乱序、显式自定义代理的合法请求。真实 Settings 控件与并发 Fleet 刷新的托管验收仍单独保留。
+
 
 `TC-AGENT-035` R12 使用同一隔离内存 fixture 验证原 Run 已归档的独立触发器仍可从全局定时任务管理器选择、暂停/恢复、读取和更改自身聚合预算。真实已归档触发器的持久化、owner 隔离、周期续订及无人值守凭据准入由 Core 回归及托管证据独立验证。
 
