@@ -170,6 +170,7 @@ async fn clone_cancel_uses_exact_receipt_and_never_an_implicit_latest_job() {
         epoch,
         target.clone(),
     )
+    .map_err(|error| error.0)
     .unwrap();
     let id = uuid::Uuid::new_v4().to_string();
     let receipt = Receipt {
@@ -269,7 +270,9 @@ fn queued_clone_deadline_is_checked_before_staging_or_spawning() {
         .unwrap()
         .handover_epoch(&fixture.device)
         .unwrap();
-    let binding = Binding::new(&fixture.service, fixture.device.clone(), epoch, target).unwrap();
+    let binding = Binding::new(&fixture.service, fixture.device.clone(), epoch, target)
+        .map_err(|error| error.0)
+        .unwrap();
     let token = CancellationToken::new();
     let mut receipt = Receipt {
         nonce: uuid::Uuid::new_v4().to_string(),
