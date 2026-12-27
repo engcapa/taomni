@@ -144,7 +144,7 @@
 - **实施与交付**　R/session/db.rs、backup/engine.rs、backup/restore/、src/lib/browser/localHtmlPreferences.ts。迁白名单字段，隔离旧段，保留热备脱敏和 journal，禁止加载在线状态。新 Core profile 记录同时包含链接偏好字段，取值与迁移按设计 §3.4，由 01E 使用。
 - **qa-ui-auto 覆盖增强**　增强或承接 TC-BROWSER-048、TC-BROWSER-049、TC-FILE-OPEN-009。拟补 `TC-BV2-006`（N，`TC-BV2-006-legacy-restore.testcase.yaml`）。
 - **新增步骤与通过条件**　旧键、标记冲突、两身份、损坏值、写一半与重复恢复，禁用脚本不得开启。合法混合档恢复无关资料，明文历史或坏摘要零提交。原档未改，新备份无旧敏感行。
-- **checkpoint（独立准备）**　Core `viewer/local_html_policy.rs` 实现窄只读旧行、冲突/损坏拒绝、默认保守值、事务化首次初始化与 revision CAS；并新增纯内存普通身份目录窄解析：仅列明 Active/Disabled 身份，默认 owner、重复/大小写别名、损坏/不可读证据保守拒绝；尚未接入生产 profile 读取或 schema 启用，不创建 SQLite 连接、不启动迁移；`backup/legacy_browser.rs` 接管旧快照脱敏、归档类型校验与 history 加密条件，保留现有实际 restore hook。TC-BROWSER-049 扩充拒绝/恢复 marker、原档 digest 与 bookmark 断言且 Windows 匹配 QA Release N 实测通过；TC-BROWSER-048、TC-BACKUP-COMPAT-001 与 TC-FILE-OPEN-009 实测通过；新的 TC-BV2-006 必须等待真实 Core-only 迁移。IN_PROGRESS，非 DONE。
+- **checkpoint（独立准备）**　Core `viewer/local_html_policy.rs` 实现窄只读旧行、冲突/损坏拒绝、默认保守值、事务化首次初始化与 revision CAS；并新增纯内存普通身份目录窄解析：仅列明 Active/Disabled 身份，默认 owner、重复/大小写别名、损坏/不可读证据保守拒绝；前端 `openFile/legacyDocumentEvidence.ts` 新增严格只读旧 marker 与 htmlScripts 标量证据，区分缺失/损坏/不可读、重复字段和已提交 owner/revision，已提交 marker 不再读取旧键，不传代理或凭据；26 项相关前端单测、tsc 与 refactor 门禁通过。两端尚未接入生产 profile 读取或 schema 启用，不创建 SQLite 连接、不启动迁移；`backup/legacy_browser.rs` 接管旧快照脱敏、归档类型校验与 history 加密条件，保留现有实际 restore hook。TC-BROWSER-049 扩充拒绝/恢复 marker、原档 digest 与 bookmark 断言且 Windows 匹配 QA Release N 实测通过；TC-BROWSER-048、TC-BACKUP-COMPAT-001 与 TC-FILE-OPEN-009 实测通过；新的 TC-BV2-006 必须等待真实 Core-only 迁移。IN_PROGRESS，非 DONE。
 
 <a id="task-01e"></a>
 ### TASK-01E　链接、Browser 会话与旧远控入口
