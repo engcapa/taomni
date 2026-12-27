@@ -125,35 +125,6 @@ on:
       nightly_sample_percent: {type: string, default: ''}
       vendor_cache: {type: string, default: 'true'}
       trusted_cache: {type: string, default: 'true'}
-  pull_request:
-    paths:
-      - 'src/**'
-      - 'mobile-web/**'
-      - 'src-tauri/build.rs'
-      - 'src-tauri/src/**'
-      - 'src-tauri/crates/**'
-      - 'src-tauri/plugins/**'
-      - 'package.json'
-      - 'pnpm-lock.yaml'
-      - 'pnpm-workspace.yaml'
-      - 'patches/**'
-      - 'vite.config.ts'
-      - 'src-tauri/Cargo.toml'
-      - 'src-tauri/Cargo.lock'
-      - 'src-tauri/tauri*.conf.json'
-      - 'src-tauri/capabilities/**'
-      - 'src-tauri/resources/**'
-      - 'public/**'
-      - 'index.html'
-      - 'tsconfig*.json'
-      - 'vite-plugins/**'
-      - 'qa-ui-auto-tests/**'
-      - '.agents/skills/qa-ui-auto/**'
-      - '.github/workflows/qa-ui-auto-platforms.yml'
-      - '.github/workflows/qa-ui-auto-entry.yml'
-      - '.github/actions/qa-branch-artifact/**'
-      - '.github/actions/qa-runtime/**'
-      - 'docs-feature/code-workspace-idea-parity/**'
   schedule:
     # 17:00 UTC Thu/Fri/Sat = 01:00 Beijing Fri/Sat/Sun (GitHub cron is UTC)
     - cron: '0 17 * * 4,5,6'
@@ -291,27 +262,8 @@ jobs:
           src/stores/sftpStore.test.ts
           src/lib/detachedSession.test.ts
 
-  development-case-contract:
-    name: Development case contract
-    if: github.event_name == 'pull_request' && inputs.scope == ''
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - run: python -m pip install pyyaml==6.0.2 jsonschema==4.25.1
-      - name: Check changed code has a QA case path
-        env:
-          QA_BASE: ${{ github.event.pull_request.base.sha }}
-          QA_HEAD: ${{ github.event.pull_request.head.sha }}
-        run: python .agents/skills/qa-ui-auto/scripts/qa_ui_auto/dev_contract.py --base "$QA_BASE" --head "$QA_HEAD"
-
   tool-contracts:
-    if: (github.event_name != 'pull_request' || inputs.scope != '') && inputs.scope != 'selected'
+    if: inputs.scope != 'selected'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -333,6 +285,8 @@ jobs:
       - name: Language startup process and observation contracts
         if: inputs.scope != 'selected'
         run: python -m unittest test_language_startup_observer test_sdk_startup_probe test_workspace_slow_sdk test_sdk_editor_input test_sdk_action_trace test_file_open_probe test_workspace_stage_trace test_project_tree_reveal test_browser_tracing test_workspace_tab_reveal test_native_contenteditable test_native_paced_input test_rdp_deferred_clipboard
+      - name: Signed input, duration and build cache contracts
+        run: python -m unittest test_qa_wait_artifact test_refresh_qa_durations test_ci_vendor_cache test_native_build_check test_frontend_cache
       - name: Linux package setup contracts
         run: python -m unittest test_ci_linux_setup test_ci_setup_protoc test_ci_cargo_artifact
       - uses: actions/setup-node@v4
@@ -423,7 +377,7 @@ jobs:
         id: plan
         env:
           QA_EXACT_CASES: ${{ inputs.exact_cases }}
-          QA_SCOPE: ${{ inputs.scope || github.event_name == 'pull_request' && 'selected' || github.event_name == 'schedule' && 'all' || 'smoke' }}
+          QA_SCOPE: ${{ inputs.scope || github.event_name == 'schedule' && 'all' || 'smoke' }}
           QA_BASE: ${{ inputs.base }}
           QA_PLATFORMS: ${{ inputs.platforms }}
           QA_MODES: ${{ inputs.modes }}
@@ -442,7 +396,7 @@ jobs:
           QA_NIGHT_LABEL: ${{ inputs.night_label }}
           QA_NIGHTLY_SAMPLE_PERCENT: ${{ inputs.nightly_sample_percent }}
           # Preserve automatic suites except for explicitly scoped manual diagnostics.
-          QA_TAGS: ${{ inputs.scope == '' && github.event_name == 'pull_request' && 'crash-regression,ui-contract' || (inputs.scope == 'selected' || inputs.scope == 'impacted') && !(github.event_name == 'workflow_dispatch' && inputs.scope == 'selected' && inputs.exact_cases && inputs.case_ids != '' && inputs.features == '' && inputs.tags == '') && format('{0},crash-regression,ui-contract', inputs.tags) || inputs.tags }}
+          QA_TAGS: ${{ (inputs.scope == 'selected' || inputs.scope == 'impacted') && !(github.event_name == 'workflow_dispatch' && inputs.scope == 'selected' && inputs.exact_cases && inputs.case_ids != '' && inputs.features == '' && inputs.tags == '') && format('{0},crash-regression,ui-contract', inputs.tags) || inputs.tags }}
         run: python -m qa_ui_auto.ci plan
       - name: Check whether Linux browser compatibility is the only signed Mail consumer
         id: browser_mail
@@ -928,7 +882,7 @@ jobs:
       head: ${{ needs.plan.outputs.head }}
       artifact_key: ${{ needs.plan.outputs.artifact_key }}
       operation: run
-      run_rdp_unit_contracts: ${{ github.event_name == 'schedule' || github.event_name == 'pull_request' || inputs.run_rdp_unit_contracts }}
+      run_rdp_unit_contracts: ${{ github.event_name == 'schedule' || inputs.run_rdp_unit_contracts }}
 
   # macOS shares five account-wide slots between the producer, native shards and
   # browser shards. Schedule browser separately with a smaller cap so native
@@ -945,12 +899,12 @@ jobs:
       && (!contains(needs.plan.outputs.macos_browser_matrix, 'taoffice-excel') || needs.taoffice-excel-browser-frontend.result == 'success') }}
     uses: ./.github/workflows/qa-ui-auto-entry.yml
     with:
-      max_parallel: 3
+      max_parallel: ${{ contains(needs.plan.outputs.macos_native_matrix, 'signed-') && 2 || 3 }}
       matrix: ${{ needs.plan.outputs.macos_browser_matrix }}
       head: ${{ needs.plan.outputs.head }}
       artifact_key: ${{ needs.plan.outputs.artifact_key }}
       operation: run
-      run_rdp_unit_contracts: ${{ github.event_name == 'schedule' || github.event_name == 'pull_request' || inputs.run_rdp_unit_contracts }}
+      run_rdp_unit_contracts: ${{ github.event_name == 'schedule' || inputs.run_rdp_unit_contracts }}
 
   build-linux:
     needs: plan
@@ -965,8 +919,8 @@ jobs:
       trusted_cache: ${{ inputs.trusted_cache }}
 
   execute-linux-native:
-    needs: [plan, build-linux, signed-modular-packages, signed-mfa-linux, signed-vnc-linux, signed-rdp-linux, signed-mail, signed-screenshot, signed-vnc-server, signed-servers, signed-voice, signed-sockscap, signed-taoffice-video, signed-taoffice-pdf, signed-taoffice-excel, signed-taoffice-word, signed-taoffice-project, signed-taoffice-ppt, signed-taoffice-visio, signed-calculator, signed-taoffice-image, signed-rdp-server-linux]
-    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.build-linux.result == 'success' && (needs.signed-modular-packages.result == 'success' || needs.signed-modular-packages.result == 'skipped') && (needs.signed-mfa-linux.result == 'success' || needs.signed-mfa-linux.result == 'skipped') && (needs.signed-vnc-linux.result == 'success' || needs.signed-vnc-linux.result == 'skipped') && (needs.signed-rdp-linux.result == 'success' || needs.signed-rdp-linux.result == 'skipped') && (needs.signed-mail.result == 'success' || needs.signed-mail.result == 'skipped') && (needs.signed-screenshot.result == 'success' || needs.signed-screenshot.result == 'skipped') && (needs.signed-vnc-server.result == 'success' || needs.signed-vnc-server.result == 'skipped') && (needs.signed-servers.result == 'success' || needs.signed-servers.result == 'skipped') && (needs.signed-voice.result == 'success' || needs.signed-voice.result == 'skipped') && (needs.signed-sockscap.result == 'success' || needs.signed-sockscap.result == 'skipped') && (needs.signed-taoffice-video.result == 'success' || needs.signed-taoffice-video.result == 'skipped') && (needs.signed-taoffice-pdf.result == 'success' || needs.signed-taoffice-pdf.result == 'skipped') && (needs.signed-taoffice-excel.result == 'success' || needs.signed-taoffice-excel.result == 'skipped') && (needs.signed-taoffice-word.result == 'success' || needs.signed-taoffice-word.result == 'skipped') && (needs.signed-taoffice-project.result == 'success' || needs.signed-taoffice-project.result == 'skipped') && (needs.signed-taoffice-ppt.result == 'success' || needs.signed-taoffice-ppt.result == 'skipped') && (needs.signed-taoffice-visio.result == 'success' || needs.signed-taoffice-visio.result == 'skipped') && (needs.signed-taoffice-image.result == 'success' || needs.signed-taoffice-image.result == 'skipped') && (needs.signed-calculator.result == 'success' || needs.signed-calculator.result == 'skipped') && (needs.signed-rdp-server-linux.result == 'success' || needs.signed-rdp-server-linux.result == 'skipped') && needs.plan.outputs.has_linux_native == 'true' }}
+    needs: [plan, build-linux]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.build-linux.result == 'success' && needs.plan.outputs.has_linux_native == 'true' }}
     uses: ./.github/workflows/qa-ui-auto-entry.yml
     with:
       matrix: ${{ needs.plan.outputs.linux_native_matrix }}
@@ -990,8 +944,8 @@ jobs:
       trusted_cache: ${{ inputs.trusted_cache }}
 
   execute-windows-native:
-    needs: [plan, build-windows, signed-modular-packages, signed-mfa-windows, signed-vnc-windows, signed-rdp-windows, signed-mail, signed-screenshot, signed-vnc-server, signed-servers, signed-voice, signed-sockscap, signed-taoffice-video, signed-taoffice-pdf, signed-taoffice-excel, signed-taoffice-word, signed-taoffice-project, signed-taoffice-ppt, signed-taoffice-visio, signed-calculator, signed-taoffice-image, signed-rdp-server-windows]
-    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.build-windows.result == 'success' && (needs.signed-modular-packages.result == 'success' || needs.signed-modular-packages.result == 'skipped') && (needs.signed-mfa-windows.result == 'success' || needs.signed-mfa-windows.result == 'skipped') && (needs.signed-vnc-windows.result == 'success' || needs.signed-vnc-windows.result == 'skipped') && (needs.signed-rdp-windows.result == 'success' || needs.signed-rdp-windows.result == 'skipped') && (needs.signed-mail.result == 'success' || needs.signed-mail.result == 'skipped') && (needs.signed-screenshot.result == 'success' || needs.signed-screenshot.result == 'skipped') && (needs.signed-vnc-server.result == 'success' || needs.signed-vnc-server.result == 'skipped') && (needs.signed-servers.result == 'success' || needs.signed-servers.result == 'skipped') && (needs.signed-voice.result == 'success' || needs.signed-voice.result == 'skipped') && (needs.signed-sockscap.result == 'success' || needs.signed-sockscap.result == 'skipped') && (needs.signed-taoffice-video.result == 'success' || needs.signed-taoffice-video.result == 'skipped') && (needs.signed-taoffice-pdf.result == 'success' || needs.signed-taoffice-pdf.result == 'skipped') && (needs.signed-taoffice-excel.result == 'success' || needs.signed-taoffice-excel.result == 'skipped') && (needs.signed-taoffice-word.result == 'success' || needs.signed-taoffice-word.result == 'skipped') && (needs.signed-taoffice-project.result == 'success' || needs.signed-taoffice-project.result == 'skipped') && (needs.signed-taoffice-ppt.result == 'success' || needs.signed-taoffice-ppt.result == 'skipped') && (needs.signed-taoffice-visio.result == 'success' || needs.signed-taoffice-visio.result == 'skipped') && (needs.signed-taoffice-image.result == 'success' || needs.signed-taoffice-image.result == 'skipped') && (needs.signed-calculator.result == 'success' || needs.signed-calculator.result == 'skipped') && (needs.signed-rdp-server-windows.result == 'success' || needs.signed-rdp-server-windows.result == 'skipped') && needs.plan.outputs.has_windows_native == 'true' }}
+    needs: [plan, build-windows]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.build-windows.result == 'success' && needs.plan.outputs.has_windows_native == 'true' }}
     uses: ./.github/workflows/qa-ui-auto-entry.yml
     with:
       matrix: ${{ needs.plan.outputs.windows_native_matrix }}
@@ -1014,12 +968,12 @@ jobs:
       trusted_cache: ${{ inputs.trusted_cache }}
 
   execute-macos-native:
-    needs: [plan, build-macos, signed-modular-packages, signed-mfa-macos, signed-vnc-macos, signed-rdp-macos, signed-mail, signed-screenshot, signed-vnc-server, signed-servers, signed-voice, signed-sockscap, signed-taoffice-video, signed-taoffice-pdf, signed-taoffice-excel, signed-taoffice-word, signed-taoffice-project, signed-taoffice-ppt, signed-taoffice-visio, signed-calculator, signed-taoffice-image, signed-rdp-server-macos]
-    if: ${{ !cancelled() && needs.plan.result == 'success' && (needs.build-macos.result == 'success' || (needs.plan.outputs.macos_inline == 'true' && needs.build-macos.result == 'skipped')) && (needs.signed-modular-packages.result == 'success' || needs.signed-modular-packages.result == 'skipped') && (needs.signed-mfa-macos.result == 'success' || needs.signed-mfa-macos.result == 'skipped') && (needs.signed-vnc-macos.result == 'success' || needs.signed-vnc-macos.result == 'skipped') && (needs.signed-rdp-macos.result == 'success' || needs.signed-rdp-macos.result == 'skipped') && (needs.signed-mail.result == 'success' || needs.signed-mail.result == 'skipped') && (needs.signed-screenshot.result == 'success' || needs.signed-screenshot.result == 'skipped') && (needs.signed-vnc-server.result == 'success' || needs.signed-vnc-server.result == 'skipped') && (needs.signed-servers.result == 'success' || needs.signed-servers.result == 'skipped') && (needs.signed-voice.result == 'success' || needs.signed-voice.result == 'skipped') && (needs.signed-sockscap.result == 'success' || needs.signed-sockscap.result == 'skipped') && (needs.signed-taoffice-video.result == 'success' || needs.signed-taoffice-video.result == 'skipped') && (needs.signed-taoffice-pdf.result == 'success' || needs.signed-taoffice-pdf.result == 'skipped') && (needs.signed-taoffice-excel.result == 'success' || needs.signed-taoffice-excel.result == 'skipped') && (needs.signed-taoffice-word.result == 'success' || needs.signed-taoffice-word.result == 'skipped') && (needs.signed-taoffice-project.result == 'success' || needs.signed-taoffice-project.result == 'skipped') && (needs.signed-taoffice-ppt.result == 'success' || needs.signed-taoffice-ppt.result == 'skipped') && (needs.signed-taoffice-visio.result == 'success' || needs.signed-taoffice-visio.result == 'skipped') && (needs.signed-taoffice-image.result == 'success' || needs.signed-taoffice-image.result == 'skipped') && (needs.signed-calculator.result == 'success' || needs.signed-calculator.result == 'skipped') && (needs.signed-rdp-server-macos.result == 'success' || needs.signed-rdp-server-macos.result == 'skipped') && needs.plan.outputs.has_macos_native == 'true' }}
+    needs: [plan, build-macos]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && (needs.build-macos.result == 'success' || (needs.plan.outputs.macos_inline == 'true' && needs.build-macos.result == 'skipped')) && needs.plan.outputs.has_macos_native == 'true' }}
     uses: ./.github/workflows/qa-ui-auto-entry.yml
     with:
-      # Run all 4 planned shards in one wave within GitHub's hosted macOS limit.
-      max_parallel: 4
+      # Keep one of five slots available to package builders while consumers wait.
+      max_parallel: ${{ contains(needs.plan.outputs.macos_native_matrix, 'signed-') && needs.plan.outputs.has_macos_browser == 'true' && 2 || 4 }}
       matrix: ${{ needs.plan.outputs.macos_inline == 'true' && needs.plan.outputs.macos_inline_matrix || needs.plan.outputs.macos_native_matrix }}
       inline_macos_build: ${{ needs.plan.outputs.macos_inline == 'true' }}
       vendor_cache: ${{ inputs.vendor_cache }}
@@ -1041,7 +995,7 @@ jobs:
       operation: contracts
       vendor_cache: ${{ inputs.vendor_cache }}
       trusted_cache: ${{ inputs.trusted_cache }}
-      run_rdp_unit_contracts: ${{ github.event_name == 'schedule' || github.event_name == 'pull_request' || inputs.run_rdp_unit_contracts }}
+      run_rdp_unit_contracts: ${{ github.event_name == 'schedule' || inputs.run_rdp_unit_contracts }}
 
   # Keep a live copy of each completed shard while the platform jobs are still
   # running.  The final summarize job remains the authoritative gate, but this
@@ -1088,7 +1042,7 @@ jobs:
     needs: plan
     if: >-
       inputs.scope == 'selected' && needs.plan.outputs.has_native == 'true' &&
-      github.event_name != 'pull_request' && github.event_name != 'schedule'
+      github.event_name != 'schedule'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -1103,7 +1057,7 @@ jobs:
   frontend-contracts:
     name: Frontend contracts (shard ${{ matrix.shard }}/4)
     needs: plan
-    if: github.event_name == 'pull_request' || github.event_name == 'schedule' || inputs.scope != 'selected'
+    if: github.event_name == 'schedule' || inputs.scope != 'selected'
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
@@ -1117,13 +1071,6 @@ jobs:
       - uses: ./.github/actions/qa-runtime
         with:
           mode: contracts
-      - name: Reject increased UI debt against the pull request base
-        if: matrix.shard == 1 && github.event_name == 'pull_request'
-        env:
-          QA_BASE: ${{ github.event.pull_request.base.sha }}
-        run: |
-          git fetch --no-tags --depth=1 origin "$QA_BASE"
-          node scripts/ui-standard-lint.mjs --base "$QA_BASE"
       - name: Frontend refactor and QA script unit contracts
         if: matrix.shard == 1
         run: |

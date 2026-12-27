@@ -70,7 +70,9 @@ class ShardingTests(unittest.TestCase):
                 [base], cases(base['selected_ids']), {'B': ['A']}, scope='selected',
                 costs={base['id']: {cid: 120 for cid in base['selected_ids']}},
             )
-            self.assertEqual(len(shards), 3)
+            # macOS keeps two release shards in selected scope so the
+            # combined build + test job count fits the macOS concurrency cap.
+            self.assertEqual(len(shards), 2 if platform == 'macos' else 3)
             self.assertEqual(len(builds), 1)
             self.assertTrue(all(s['workers'] == 1 for s in shards))
             dependent = next(s for s in shards if 'B' in s['selected_ids'])
@@ -134,3 +136,88 @@ class ShardingTests(unittest.TestCase):
                 schedule([entry(['A'])], cases(['A']), {}, scope='all', shards=shards)
         with self.assertRaisesRegex(ValueError, 'prerequisite'):
             schedule([entry(['A'])], cases(['A']), {'A':['B']}, scope='all', costs={})
+
+    def test_browser_auto_uses_weighted_wall_budget_and_platform_caps(self):
+        ids = [f'C{i}' for i in range(12)]
+        weights = {cid: 240 for cid in ids}
+        base = entry(ids, 'browser', platform='windows')
+        # 12 cases x 240 s = 2880 s; three workers and a 900 s target produce
+        # two parallel shards with workers clamped to the assigned case count.
+        shards, groups, _ = schedule([base], cases(ids), {}, scope='selected',
+                                     browser_workers=3, costs={base['id']: weights})
+        self.assertEqual(len(shards), 2)
+        self.assertTrue(all(s['workers'] == 3 for s in shards))
+        self.assertEqual(sum(len(s['selected_ids']) for s in shards), 12)
+        validate_partition(groups, shards)
+        heavy = entry(ids, 'browser', platform='windows')
+        heavy_shards, heavy_groups, _ = schedule([heavy], cases(ids), {}, scope='selected',
+                                                 browser_workers=3, costs={heavy['id']: {cid: 1200 for cid in ids}})
+        self.assertEqual(len(heavy_shards), 3)
+        validate_partition(heavy_groups, heavy_shards)
+        mac = entry(ids, 'browser', platform='macos')
+        mac_shards, mac_groups, _ = schedule([mac], cases(ids), {}, scope='selected',
+                                             browser_workers=3, costs={mac['id']: {cid: 1200 for cid in ids}})
+        self.assertEqual(len(mac_shards), 2)
+        validate_partition(mac_groups, mac_shards)
+
+    def test_browser_weight_fallback_uses_median_of_selected_known_costs(self):
+        ids = ['A', 'B', 'C']
+        base = entry(ids, 'browser', platform='linux')
+        # A and B are known at 10 s and 1000 s; C falls back to their median
+        # (505 s) instead of the old fixed 15 s default.
+        shards, _, _ = schedule([base], cases(ids), {}, scope='all', browser_workers=1,
+                                costs={base['id']: {'A': 10, 'B': 1000}})
+        self.assertAlmostEqual(sum(s['estimated_seconds'] for s in shards), 1515.0)
+        self.assertEqual(len(shards), 2)
+
+    def test_native_auto_respects_macos_selected_cap(self):
+        ids = [f'N{i}' for i in range(8)]
+        base = entry(ids)
+        shards, groups, _ = schedule([base], cases(ids), {}, scope='selected',
+                                     costs={base['id']: {cid: 600 for cid in ids}})
+        self.assertEqual(len(shards), 4)
+        mac = entry(ids, platform='macos')
+        mac_shards, mac_groups, _ = schedule([mac], cases(ids), {}, scope='selected',
+                                             costs={mac['id']: {cid: 600 for cid in ids}})
+        self.assertEqual(len(mac_shards), 2)
+        validate_partition(groups, shards)
+        validate_partition(mac_groups, mac_shards)
+
+    def test_weight_fallback_never_drops_below_mode_baseline(self):
+        ids = ['A', 'B', 'C']
+        base = entry(ids, 'native', platform='macos')
+        shards, _, _ = schedule([base], cases(ids), {}, scope='selected',
+                                costs={base['id']: {'A': 1, 'B': 2}})
+        self.assertAlmostEqual(sum(s['estimated_seconds'] for s in shards), 33.0)
+
+    def test_heavy_mixed_browser_buckets_and_explicit_shard_limits(self):
+        ids = ["ssh", "vnc", "prepare", "dependent", "independent", "other"]
+        by_id = cases(ids, {"ssh": ["ssh_required"], "vnc": ["vnc_required"]})
+        base = entry(ids, "browser")
+        for count, expected in [("auto", 3), ("1", 1), ("2", 2), ("8", 5)]:
+            shards, groups, _ = schedule([base], by_id, {"dependent": ["prepare"]}, scope="all",
+                                         browser_workers=4, shards=count,
+                                         costs={base["id"]: dict.fromkeys(ids, 4000)})
+            self.assertEqual(len(shards), expected)
+            validate_partition(groups, shards)
+            for item in shards:
+                assigned = item["selected_ids"]
+                self.assertEqual("prepare" in assigned, "dependent" in assigned)
+                if "prepare" in assigned:
+                    self.assertLess(assigned.index("prepare"), assigned.index("dependent"))
+                if set(assigned).intersection(ids[:4]):
+                    self.assertEqual(item["workers"], 1)
+                else:
+                    self.assertEqual(item["workers"], len(assigned))
+
+    def test_probe_is_required_by_shared_build_even_for_only_one_rdp_shard(self):
+        from native_build import module_build_options, recipe_identity
+        ids = ["plain", "probe"]
+        shards, _, builds = schedule([entry(ids)], cases(ids, {"probe": ["rdp_server_required"]}),
+                                     {}, scope="all", shards="2", costs={})
+        self.assertEqual(len(builds), 1)
+        self.assertEqual({s["build_id"] for s in shards}, {builds[0]["id"]})
+        self.assertEqual(sum("rdp" in s["capabilities"] for s in shards), 1)
+        with_probe = module_build_options(builds[0]["capabilities"])
+        self.assertTrue(with_probe["rdp_probe"])
+        self.assertNotEqual(recipe_identity(**with_probe), recipe_identity(**module_build_options([])))

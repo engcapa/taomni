@@ -1,8 +1,7 @@
 name: Windows SSH input protocol diagnostic
 
 on:
-  push:
-    branches: ['qa/ssh-input-probe/*']
+  workflow_dispatch:
 
 permissions:
   contents: read

@@ -42,7 +42,9 @@ class CredentialStoreTest(unittest.TestCase):
                 run.return_value = SimpleNamespace(stdout='probe\n')
                 credential_store.setup(ctx)
                 self.assertEqual(run.call_args_list[0].args[0],
-                                 ['dbus-update-activation-environment', 'XDG_DATA_HOME', 'XDG_CONFIG_HOME', 'XDG_CACHE_HOME'])
+                                 ['dbus-update-activation-environment',
+                                  'NEWMOB_DATA_DIR', 'NEWMOB_CONFIG_DIR', 'NEWMOB_CACHE_DIR',
+                                  'XDG_DATA_HOME', 'XDG_CONFIG_HOME', 'XDG_CACHE_HOME'])
                 self.assertIn('--replace', run.call_args_list[1].args[0])
                 self.assertIn('--daemonize', run.call_args_list[1].args[0])
                 self.assertEqual([c.args[0][1] for c in run.call_args_list[2:]], ['store','lookup','clear'])

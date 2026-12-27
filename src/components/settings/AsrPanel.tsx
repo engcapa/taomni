@@ -309,7 +309,7 @@ export function AsrPanel() {
             <option value="app">{t("voice.proxyApp")}</option><option value="custom">{t("voice.proxyCustom")}</option><option value="none">{t("aiSettings.codexProxyNone")}</option>
           </select>
         </label>
-        {downloadProxy.mode === "custom" && <AppProxyPanel value={downloadProxy.custom} onSave={async (custom) => setDownloadProxy((current) => current ? { ...current, custom } : current)} testHost="huggingface.co" />}
+        {downloadProxy.mode === "custom" && <AppProxyPanel value={downloadProxy.custom} onDraft={(custom) => setDownloadProxy((current) => current ? { ...current, custom } : current)} testHost="huggingface.co" />}
         <p className="text-[var(--taomni-text-muted)] leading-relaxed">{t("voice.proxyHelp")}</p>
         <button type="button" className="taomni-btn px-2 py-1" data-testid="asr-download-proxy-save" disabled={!proxyDirty} onClick={() => void select({ download_proxy: downloadProxy })}>{t("voice.proxySave")}</button>
         {proxyDirty && <p role="status">{t("voice.proxyUnsaved")}</p>}

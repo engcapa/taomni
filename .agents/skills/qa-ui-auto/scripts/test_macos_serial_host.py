@@ -62,9 +62,14 @@ class MacSerialHostTests(unittest.TestCase):
         self.assertIn("macos_inline",root["build-macos"]["if"])
         execute=root["execute-macos-native"]
         self.assertIn("build-macos.result == 'success'",execute["if"])
-        self.assertIn("build-macos.result == 'skipped'",execute["if"])
-        self.assertIn("signed-mail",execute["needs"])
-        self.assertIn("macos_inline",execute["with"]["inline_macos_build"])
+        self.assertIn("(needs.plan.outputs.macos_inline == 'true' && needs.build-macos.result == 'skipped')",execute["if"])
+        # The one-allocation mode preserves the invocation's Mail identity, but it
+        # now uses the same per-shard wait as ordinary native runs.
+        self.assertEqual(execute["needs"],["plan","build-macos"])
+        self.assertIn("signed-mail",root["summarize"]["needs"])
+        self.assertEqual(execute["with"]["matrix"],
+                         "${{ needs.plan.outputs.macos_inline == 'true' && needs.plan.outputs.macos_inline_matrix || needs.plan.outputs.macos_native_matrix }}")
+        self.assertEqual(execute["with"]["inline_macos_build"],"${{ needs.plan.outputs.macos_inline == 'true' }}")
         entry=yaml.safe_load((ROOT/".github/workflows/qa-ui-auto-entry.yml").read_text())
         self.assertEqual(entry["permissions"],{"contents":"read","actions":"read"})
         steps=entry["jobs"]["entry"]["steps"]
@@ -82,10 +87,19 @@ class MacSerialHostTests(unittest.TestCase):
         self.assertIn("qa-ui-auto-report/native-runtime",steps[get]["with"]["path"])
         clean=names.index("Start the serial macOS consumer from the clean pinned checkout")
         selection=names.index("Restore the original serial macOS selection")
-        mail=names.index("Restore the separate signed Mail package for the serial macOS consumer")
-        self.assertLess(upload,clean);self.assertLess(clean,selection);self.assertLess(selection,mail);self.assertLess(mail,get)
+        services=names.index("Prepare selected services in the clean serial macOS consumer")
+        select=names.index("Select this shard's invocation-signed module capabilities")
+        mail=names.index("Wait for this shard's signed modules")
+        self.assertLess(upload,clean);self.assertLess(clean,selection);self.assertLess(selection,services)
+        self.assertLess(services,select);self.assertLess(select,mail);self.assertLess(mail,get)
         self.assertEqual(steps[clean]["with"],{"ref":"${{ inputs.head }}","clean":True,"persist-credentials":False})
         self.assertEqual(steps[selection]["with"]["name"],"qa-selection-${{ inputs.artifact_key }}")
-        first_mail=next(s for s in steps if s.get("name","").endswith("production-signed Mail module"))
-        self.assertEqual(steps[mail]["with"],first_mail["with"])
+        self.assertEqual(steps[mail]["uses"],"./.github/actions/qa-wait-artifact")
+        self.assertEqual(steps[mail]["with"],{
+            "platform":"${{ steps.module_platform.outputs.platform }}",
+            "artifact-key":"${{ inputs.artifact_key }}",
+            "capabilities":"${{ steps.signed-capabilities.outputs.capabilities }}",
+        })
+        self.assertNotIn("!inputs.inline_macos_build",steps[mail]["if"])
+        self.assertNotIn("continue-on-error",steps[mail])
         self.assertEqual(steps[get]["uses"],"./.github/actions/qa-download-artifact")

@@ -4281,6 +4281,7 @@
 - `[data-testid="feishu-custom-proxy"]` — display — F-MOBILE-2.feishu-custom-proxy
 - `[data-testid="feishu-custom-route-mode-manual"]` — interactive — F-MOBILE-2.feishu-custom-route-mode-manual
 - `[data-testid="feishu-custom-route-host"]` — interactive — F-MOBILE-2.feishu-custom-route-host
+- `[data-testid="feishu-custom-route-port"]` — interactive — F-MOBILE-2.feishu-custom-route-port
 - `[data-testid="feishu-save"]` — interactive — F-MOBILE-2.feishu-save
 - `[data-testid="feishu-toggle"]` — interactive — F-MOBILE-2.feishu-toggle
 - `[data-testid="feishu-saved"]` — display — F-MOBILE-2.feishu-saved

@@ -46,6 +46,7 @@ for (const [modifier, raw] of [["Control", ""], ["Alt", ""], ["Meta", "
     const target = {
       dispatchEvent: (event) => { events.push(event); return true; },
       closest: () => null,
+      isConnected: true,
     };
     class SyntheticEvent {
       constructor(type, init) { Object.assign(this, init, { type, defaultPrevented: false }); }
@@ -76,12 +77,14 @@ for (const [modifier, raw] of [["Control", ""], ["Alt", ""], ["Meta", "
       keys[modifier] = type === "keyDown";
     }, keys, (_origin, x, y) => [x, y], () => target);
     const actual = events.filter((event) => event.type.startsWith("pointer"));
-    assert.deepEqual(actual.map((event) => event.type), ["pointermove", "pointerdown", "pointermove", "pointerup"]);
+    assert.deepEqual(actual.map((event) => event.type),
+      ["pointerover", "pointermove", "pointerdown", "pointermove", "pointerup"]);
     const flag = { Control: "ctrlKey", Alt: "altKey", Meta: "metaKey", Shift: "shiftKey" }[modifier];
     assert.ok(actual.every((event) => event[flag]), `${flag} must remain set through pointer-up`);
     assert.equal(keys[modifier], false, "the final key-up releases the modifier");
+    assert.equal(actual.at(-1).type, "pointerup");
     assert.equal(actual.at(-1).buttons, 0);
-    assert.equal(actual[1].buttons, 1);
+    assert.equal(actual.find((event) => event.type === "pointerdown").buttons, 1);
   });
 }
 

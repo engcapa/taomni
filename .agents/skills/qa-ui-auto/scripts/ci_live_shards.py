@@ -22,13 +22,16 @@ class GitHubArtifacts:
         self.run_id = run_id
         self._cached: dict[str, tuple[str, dict]] = {}
 
+    def request_timeout(self, seconds: int) -> float:
+        return seconds
+
     def _read(self, resource: str = "") -> dict:
         endpoint = f"repos/{self.repository}/actions/runs/{self.run_id}{resource}"
         command = ["gh", "api", "--include", endpoint]
         cached = self._cached.get(resource)
         if cached:
             command.extend(["--header", f"If-None-Match: {cached[0]}"])
-        response = subprocess.run(command, capture_output=True, timeout=120)
+        response = subprocess.run(command, capture_output=True, timeout=self.request_timeout(120))
         header, separator, body = response.stdout.partition(b"\r\n\r\n")
         if not separator:
             header, _, body = response.stdout.partition(b"\n\n")
@@ -67,7 +70,7 @@ class GitHubArtifacts:
         # forward an API Authorization header to the artifact storage host.
         result = subprocess.run(
             ["gh", "api", f"repos/{self.repository}/actions/artifacts/{artifact['id']}/zip"],
-            check=True, capture_output=True, timeout=180,
+            check=True, capture_output=True, timeout=self.request_timeout(180),
         )
         extract_archive(result.stdout, target)
 

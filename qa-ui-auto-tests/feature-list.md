@@ -16791,6 +16791,9 @@ controls:
   - id: feishu-custom-route-host
     selector: '[data-testid="feishu-custom-route-host"]'
     kind: interactive
+  - id: feishu-custom-route-port
+    selector: '[data-testid="feishu-custom-route-port"]'
+    kind: interactive
   - id: feishu-save
     selector: '[data-testid="feishu-save"]'
     kind: interactive

@@ -96,6 +96,10 @@ export function AppProxyPanel({ value, onDraft, onSave, testHost = "www.google.c
     testGeneration.current += 1;
     setMsg(current => current?.purpose === "test" ? null : current);
   };
+  const invalidateFeedback = () => {
+    testGeneration.current += 1;
+    setMsg(null);
+  };
   const cfgRef = useRef<AppProxyConfig | null>(cfg);
   cfgRef.current = cfg;
   const committedRef = useRef<AppProxyConfig | null>(value ?? null);
@@ -132,7 +136,13 @@ export function AppProxyPanel({ value, onDraft, onSave, testHost = "www.google.c
     return ()=>{live=false};
   },[Boolean(cfg),cfg?.editId,cfg?.projectionVersion]);
 
-  useEffect(() => { if (value) { committedRef.current = value; setCfg(value); } }, [value]);
+  useEffect(() => {
+    if (!value) return;
+    if (JSON.stringify(value) !== JSON.stringify(cfgRef.current)) invalidateFeedback();
+    committedRef.current = value;
+    setCfg(value);
+  }, [value]);
+  useEffect(() => { invalidateFeedback(); }, [testHost]);
 
   if (!cfg) {
     return <div role={msg?"alert":"status"} className="text-ui-body text-[var(--taomni-text-muted)]">{msg?.text??t("aiSettings.loading")}</div>;
@@ -144,10 +154,10 @@ export function AppProxyPanel({ value, onDraft, onSave, testHost = "www.google.c
   // cancelled optimistic edits can never become the baseline for a later patch.
   const persist = (patch: Partial<AppProxyConfig>): Promise<boolean> => {
     if (!editorLive.current) return Promise.resolve(false);
-    invalidateTest();
     const previousUi = cfgRef.current ?? committedRef.current ?? DEFAULT_CFG;
     if(previousUi.projectionVersion===1){
       if (!previousUi.editId) {
+        invalidateFeedback();
         setMsg({ ok: false, reason: "unavailable", text: t("browserSettings.proxySaveUnavailable") });
         return Promise.resolve(false);
       }
@@ -156,6 +166,8 @@ export function AppProxyPanel({ value, onDraft, onSave, testHost = "www.google.c
       if("password_ref" in patch)patch={...patch,passwordChange:patch.password_ref};
     }
     const nextUi = { ...previousUi, ...patch };
+    // A late save for the same draft must leave newer test feedback intact.
+    if (JSON.stringify(previousUi) !== JSON.stringify(nextUi)) invalidateFeedback();
     const seq = ++persistSeq.current;
     if (onDraft) {
       // Browser settings owns the draft. Submit and Cancel must see edits
@@ -175,6 +187,7 @@ export function AppProxyPanel({ value, onDraft, onSave, testHost = "www.google.c
     setCfg(nextUi);
     const rollbackIfLatest = (errorText?: string) => {
       if (seq !== persistSeq.current) return;
+      invalidateFeedback();
       writeReceipt.finish(writeTicket);
       lastPersistErrorRef.current = errorText ?? null;
       const committed = committedRef.current ?? DEFAULT_CFG;
@@ -351,7 +364,7 @@ export function AppProxyPanel({ value, onDraft, onSave, testHost = "www.google.c
   const handleTest = async () => {
     const generation = ++testGeneration.current;
     const publish = (ok: boolean, text: string) => {
-      if (generation === testGeneration.current) setMsg({ ok, text, purpose: "test" });
+      if (editorLive.current && generation === testGeneration.current) setMsg({ ok, text, purpose: "test" });
     };
     setTesting(true);
     setMsg(null);
@@ -632,7 +645,9 @@ export function AppProxyPanel({ value, onDraft, onSave, testHost = "www.google.c
                   value={password}
                   disabled={busy}
                   onChange={(e) => {
-                    persistedPasswordInputRef.current = null;createdSessionRef.current=null;
+                    persistedPasswordInputRef.current = null;
+                    createdSessionRef.current = null;
+                    invalidateFeedback();
                     setPassword(e.target.value);
                   }}
                 />

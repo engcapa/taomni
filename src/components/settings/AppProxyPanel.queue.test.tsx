@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { AppProxyPanel } from "./AppProxyPanel";
 const ipc = vi.hoisted(() => vi.fn());
@@ -44,7 +44,6 @@ it("B1 keeps the displayed and saved endpoints identical across an in-flight edi
 });
 
 it("B2 avoids a tokenless save when a port resolves to its original value", async () => {
-  const { act } = await import("@testing-library/react");
   renderPanel((command) => command === "browser_app_proxy_preflight" ? approved : null);
   const port = await screen.findByTestId("r6-port");
   await act(async () => {
@@ -112,4 +111,57 @@ it("B5 reuses a confirmed session and saved reference on switch retry", async ()
   expect(calls("proxy_editor_save_session")).toHaveLength(1);
   const id = "qa-choice";
   expect(calls("save_app_proxy_config").slice(1).map(([, a]) => a.config.sessionChange)).toEqual([id, id]);
+});
+
+it("invalidates connection feedback on the next proxy edit, including a pending test", async () => {
+  let complete!: (value: string) => void;
+  const pending = new Promise<string>((resolve) => { complete = resolve; });
+  let tests = 0;
+  renderPanel((command) => {
+    if (command === "proxy_editor_test") return ++tests === 1 ? "Connected to old" : pending;
+    return command === "browser_app_proxy_preflight" ? approved : null;
+  });
+  const host = await screen.findByTestId("r6-host");
+  fireEvent.click(screen.getByText("Test"));
+  expect(await screen.findByText("Connected to old")).toBeVisible();
+  fireEvent.change(host, { target: { value: "new" } });
+  expect(screen.queryByText("Connected to old")).toBeNull();
+  fireEvent.click(screen.getByText("Test"));
+  await waitFor(() => expect(tests).toBe(2));
+  fireEvent.change(screen.getByTestId("r6-password"), { target: { value: "changed" } });
+  await act(async () => complete("Late test result"));
+  expect(screen.queryByText("Late test result")).toBeNull();
+  expect(screen.getByText("Test")).toBeEnabled();
+});
+
+it("retains a newer connection result when the same draft finishes saving", async () => {
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => { release = resolve; });
+  renderPanel((command) => {
+    if (command === "save_app_proxy_config") return pending;
+    if (command === "proxy_editor_test") return "Connected to new";
+    return approved;
+  });
+  fireEvent.change(await screen.findByTestId("r6-host"), { target: { value: "new" } });
+  await waitFor(() => expect(calls("save_app_proxy_config")).toHaveLength(1));
+  fireEvent.click(screen.getByText("Test"));
+  expect(await screen.findByText("Connected to new")).toBeVisible();
+  await act(async () => release());
+  expect(screen.getByText("Connected to new")).toBeVisible();
+});
+
+it("clears the previous persistence failure on a successful retry", async () => {
+  let attempts = 0;
+  renderPanel((command) => {
+    if (command === "save_app_proxy_config" && ++attempts === 1) throw new Error("Save failed");
+    return command === "browser_app_proxy_preflight" ? approved : null;
+  });
+  const host = await screen.findByTestId("r6-host");
+  fireEvent.change(host, { target: { value: "first" } });
+  const failure = await screen.findByRole("alert");
+  expect(failure).toHaveAttribute("data-reason", "not-saved");
+  expect(failure).toHaveTextContent(/not saved/i);
+  fireEvent.change(host, { target: { value: "second" } });
+  await waitFor(() => expect(attempts).toBe(2));
+  expect(screen.queryByRole("alert")).toBeNull();
 });

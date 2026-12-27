@@ -2,10 +2,11 @@ name: e2e
 # qa-ui-auto end-to-end tests.
 #
 # Triggers:
-#   - pull_request (paths-filtered): ubuntu-only smoke (~6 min)
-#   - push to main: ubuntu + windows full sweep matrix
-#   - workflow_dispatch: ubuntu + windows; optional macOS smoke when
-#     include_macos=true (macOS is 10× billing — kept off automatic runs)
+#   - workflow_dispatch (manual only): ubuntu + windows; optional macOS smoke
+#     when include_macos=true (macOS is 10× billing — kept off automatic runs)
+#
+# Pull-request and push triggers are intentionally disabled: QA automation now
+# runs only through manual dispatches and the scheduled QA workflows.
 #
 # SSH/SFTP-required cases auto-skip via the runner's fixtures because no
 # QA_SSH_PASSWORD secret / reachable host is exposed in CI. That's by
@@ -13,20 +14,6 @@ name: e2e
 # locally or on a self-hosted runner.
 
 on:
-  pull_request:
-    branches: [main]
-    paths:
-      - 'src/**'
-      - 'src-tauri/**'
-      - 'tests/**'
-      - 'qa-ui-auto-tests/**'
-      - '.agents/skills/qa-ui-auto/**'
-      - 'vite-plugins/**'
-      - 'package.json'
-      - 'pnpm-lock.yaml'
-      - '.github/workflows/e2e.yml'
-  push:
-    branches: [main]
   workflow_dispatch:
     inputs:
       tag:
@@ -44,87 +31,17 @@ permissions:
   contents: read
 
 concurrency:
-  group: e2e-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: e2e-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
 
 defaults:
   run:
     shell: bash
 
 jobs:
-  # ── PR: ubuntu smoke only ───────────────────────────────────────────────
-  pr-smoke:
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    env:
-      DEV_PROXY_ALLOW_PRIVATE: "1"
-      ALLOW_PRIVATE_TARGETS: "1"
-    steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-        with: { version: 10 }
-      - uses: actions/setup-node@v4
-        with: { node-version: 22, cache: pnpm }
-      - uses: actions/setup-python@v5
-        with: { python-version: "3.12" }
-      - run: pnpm install --frozen-lockfile
-      - run: python -m pip install -r .agents/skills/qa-ui-auto/requirements-ci.txt
-      - uses: actions/cache@v4
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ hashFiles('.agents/skills/qa-ui-auto/requirements-ci.txt') }}
-          restore-keys: |
-            playwright-${{ runner.os }}-
-      - name: Install Playwright (cached, retry up to 3 times)
-        run: |
-          for attempt in 1 2 3; do
-            python -m playwright install --with-deps chromium && exit 0
-            echo "playwright install attempt $attempt failed; retrying"
-            sleep 5
-          done
-          exit 1
-      - name: Seed qa-ui-auto config from example
-        run: cp .agents/skills/qa-ui-auto/assets/qa-ui-auto.config.example.yaml qa-ui-auto-tests/qa-ui-auto.config.yaml
-      - name: Audit (lint + control gate + catalog freshness)
-        run: |
-          PYTHONPATH=.agents/skills/qa-ui-auto/scripts \
-            python -m qa_ui_auto.audit --gate
-      - name: Helper unit tests (background detach, native isolation)
-        run: |
-          PYTHONPATH=.agents/skills/qa-ui-auto/scripts \
-            python -m unittest test_background_job test_native_isolation
-      - name: Start Vite (background)
-        run: |
-          nohup pnpm dev > vite.log 2>&1 &
-          for i in $(seq 1 60); do
-            if curl -fs http://localhost:5000 > /dev/null; then
-              echo "vite up after ${i}s"; exit 0
-            fi
-            sleep 1
-          done
-          echo "vite failed to start in 60s; tail of vite.log:"; tail -80 vite.log; exit 1
-      - name: Run smoke
-        run: |
-          PYTHONPATH=.agents/skills/qa-ui-auto/scripts \
-            python -m qa_ui_auto.runner --mode browser --tag smoke --workers 4
-      - name: Execution coverage
-        if: always()
-        run: |
-          PYTHONPATH=.agents/skills/qa-ui-auto/scripts python -m qa_ui_auto status --tag smoke --json --output qa-ui-auto-report/status.json
-      - name: Upload report
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: qa-ui-auto-report-pr-smoke
-          path: |
-            qa-ui-auto-report/
-            vite.log
-          retention-days: 7
-
-  # ── push to main / workflow_dispatch: ubuntu + windows matrix ──────────
+  # ── workflow_dispatch: ubuntu + windows matrix ─────────────────────────
   full-matrix:
-    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch'
     # The full browser suite has grown beyond the original 20-minute budget.
     # Keep enough time for every case to finish so timeout is not reported as
     # a case failure.

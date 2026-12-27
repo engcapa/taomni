@@ -1,7 +1,5 @@
 name: QA Linux desktop preflight diagnostic
 on:
-  push:
-    branches: [fix/qa-linux-desktop-preflight-verify-20261010]
   workflow_dispatch:
 permissions:
   contents: read
