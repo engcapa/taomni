@@ -123,7 +123,9 @@ export function FleetTaskDetail({
   const allTaskAnnotations = annotations.filter((a) => a.taskId === task.id);
   const taskAnnotations = allTaskAnnotations.filter((a) => a.snapshotId === task.review?.id);
   const canStop = !archived && task.dispatchState !== "stopping" && task.dispatchState !== "fenced" && (task.state === "running" || task.state === "waiting_input");
-  const canRetry = (run?.state === "active" || run?.state === "settled") && !task.retryBlocked && task.failureReason !== "EFFECT_UNKNOWN" && task.uiKind !== "unknown" &&
+  const planCancelled = task.failureReason === "PLAN_CANCELLED_UNAPPROVED";
+  const pendingPlan = task.planOnly && (task.agentId !== "Taomni Built-in" || !task.attemptCount);
+  const canRetry = (run?.state === "active" || run?.state === "settled") && !task.retryBlocked && !planCancelled && !pendingPlan && task.failureReason !== "EFFECT_UNKNOWN" && task.uiKind !== "unknown" &&
     (task.state === "failed" || task.state === "circuit_broken" || task.state === "cancelled");
 
   const handleApproval = async (decision: "allow" | "deny") => {
@@ -214,7 +216,11 @@ export function FleetTaskDetail({
             <Button
               disabled={!connected}
               data-testid="fleet-task-retry"
-              onClick={() => { if (canMutateCurrentRun()) void onRetryTask(task.id); }}
+              onClick={() => {
+                const current = useOrchestrationStore.getState().tasks.find((row) => row.id === task.id);
+                if (canMutateCurrentRun() && current && current.revision === task.revision && !current.retryBlocked &&
+                    current.failureReason !== "PLAN_CANCELLED_UNAPPROVED") void onRetryTask(task.id);
+              }}
               className="inline-flex items-center gap-1 px-2.5 py-1 text-xs"
             >
               <RotateCcw className="size-3" />
@@ -226,6 +232,10 @@ export function FleetTaskDetail({
 
       {frozen && <p role="status" className="text-xs text-[var(--taomni-warning-text)]">
         {t("orchestration.restoredRunFrozen")}
+      </p>}
+
+      {planCancelled && <p role="status" className="text-xs text-[var(--taomni-warning-text)]">
+        {t("orchestration.cancelledPlanNoRetry")}
       </p>}
 
       {archived && <p role="status" className="text-xs text-[var(--taomni-warning-text)]">

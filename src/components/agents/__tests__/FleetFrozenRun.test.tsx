@@ -87,3 +87,13 @@ it("explicitly reopens a settled Run via retry, without reopening archived histo
   expect(screen.queryByTestId("fleet-task-retry")).not.toBeInTheDocument();
   expect(screen.getByTestId("fleet-diff-note-input")).toBeDisabled();
 });
+
+it("displays a cancelled preview as unapproved history without retry authority", async () => {
+  window.history.replaceState({}, "", "/?fleetFixture=cancelled-plan");
+  render(<AgentsPlatformView />);
+  fireEvent.click(await screen.findByTestId("fleet-task-item-T-143"));
+  expect(await screen.findByText(/This cancelled plan is not approved for further execution/)).toBeVisible();
+  expect(screen.queryByTestId("fleet-task-retry")).not.toBeInTheDocument();
+  expect(screen.queryByTestId("fleet-plan-approve")).not.toBeInTheDocument();
+  expect(fleet.getState().runs.find((run) => run.id === "run-billing-1")?.state).toBe("settled");
+});

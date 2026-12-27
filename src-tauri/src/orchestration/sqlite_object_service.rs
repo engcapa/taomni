@@ -215,10 +215,10 @@ impl OrchestrationService {
         &self,
         actor: &AuthenticatedPrincipal,
         req: &OrchestrationRequest,
+        epoch: u64,
     ) -> Result<(u64, Value), OrchestrationError> {
         super::domain_p2::check_hard_forbidden_action(ACTION, &req.params)?;
         let input = Input::parse(req)?;
-        let epoch = self.vault_epoch();
         let target_id = input.target_id();
         let check = |store: &OrchestrationStore, target: &Target| {
             if self.sqlite_target(store, actor, req, &input, epoch)? != *target {

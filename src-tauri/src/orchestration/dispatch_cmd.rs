@@ -1,5 +1,6 @@
 //! Command dispatch implementation for `OrchestrationService` (§3.2).
 
+use super::command_authority::{is_read_only_command, requires_unlocked_vault};
 use super::contract::{
     AckMailParams, AnswerQuestionParams, AskQuestionParams, AuthenticatedPrincipal,
     CreateRunParams, CreateTaskParams, ErrorCode, OrchestrationError, OrchestrationRequest,
@@ -8,26 +9,6 @@ use super::contract::{
 use super::scheduler::IdempotencyCheck;
 use super::store::OrchestrationStore;
 use serde_json::{Value, json};
-
-pub(super) fn is_read_only_command(cmd: &str) -> bool {
-    matches!(
-        cmd,
-        "run.list"
-            | "task.list"
-            | "events.since"
-            | "settings.get"
-            | "agent.catalog"
-            | "platform.probe"
-            | "usage.summary"
-            | "budget.status"
-            | "domain.probe"
-            | "remote.settings_get"
-            | "ssh.env_list"
-            | "im.policy_list"
-            | "mcp.grant_list"
-            | "mcp.server_status"
-    )
-}
 
 #[derive(Clone)]
 pub(super) struct DispatchHostContext {
@@ -54,13 +35,7 @@ pub(super) fn dispatch_command(
     let mutating = !is_read_only_command(&req.command);
     // R3-06: Vault lock blocks mutating creation/approval/execution commands with zero side effects,
     // while still permitting read-only queries and emergency safety stops/revocations.
-    if host.vault_locked
-        && mutating
-        && !matches!(
-            req.command.as_str(),
-            "worker.stop" | "worker.abandon" | "run.archive" | "mcp.grant_revoke"
-        )
-    {
+    if host.vault_locked && requires_unlocked_vault(&req.command) {
         return Err(OrchestrationError::new(
             ErrorCode::VaultLocked,
             true,

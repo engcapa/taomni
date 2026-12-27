@@ -1,11 +1,12 @@
 //! OrchestrationService, OS-level single-writer lock, and OrchestrationClient (§2.1, §2.2, §3.2).
 
+use super::command_authority::{is_read_only_command, verify_live_mutation, verify_state_commit};
 use super::contract::{
     AuthenticatedPrincipal, ErrorCode, HandshakeRequest, HandshakeResponse,
     ORCHESTRATION_PROTOCOL_V1, OrchestrationError, OrchestrationEvent, OrchestrationRequest,
     OrchestrationResponse, PrincipalRole, SubscriptionSnapshot,
 };
-use super::dispatch_cmd::{dispatch_command, is_read_only_command, req_str};
+use super::dispatch_cmd::{dispatch_command, req_str};
 use super::store::{OrchestrationStore, now_ms};
 use serde_json::json;
 use std::collections::HashMap;
@@ -491,7 +492,7 @@ impl OrchestrationService {
             );
         }
         if self.read_only {
-            let host_ctx = super::dispatch_cmd::DispatchHostContext {
+            let mut host_ctx = super::dispatch_cmd::DispatchHostContext {
                 vault_locked: self.is_vault_locked(),
                 vault_epoch: self.vault_epoch(),
                 data_dir: self.data_dir.clone(),
@@ -503,6 +504,7 @@ impl OrchestrationService {
                 usage_scan_cancel: None,
             };
             let res = self.store_guard().and_then(|mut store| {
+                host_ctx.vault_locked = self.is_vault_locked();
                 super::admission::authorize(&store, principal, &request)?;
                 dispatch_command(&mut store, principal, &request, now_ms(), None, &host_ctx)
             });
@@ -524,6 +526,7 @@ impl OrchestrationService {
                 None,
             );
         }
+        let request_epoch = self.vault_epoch();
         // Reject self-asserted authority fields in params (§3.2).
         if let Some(obj) = request.params.as_object() {
             for forbidden in ["from", "role", "personOnly", "answerer"] {
@@ -562,7 +565,9 @@ impl OrchestrationService {
             && principal.role == PrincipalRole::Human
             && principal.channel == "desktop:main"
         {
-            return match req_str(&request.params, "runId").and_then(|run| self.inspect(&run)) {
+            return match req_str(&request.params, "runId")
+                .and_then(|run| self.inspect_at_epoch(&run, request_epoch))
+            {
                 Ok(seq) => OrchestrationResponse::success(
                     request.request_id,
                     seq,
@@ -579,12 +584,12 @@ impl OrchestrationService {
             && request.params["leadAgent"] == "Taomni Built-in"
             && principal.role == PrincipalRole::Human
             && principal.channel == "desktop:main")
-            .then(|| self.prepare_inspection(&request.params));
+            .then(|| self.prepare_inspection(&request.params, request_epoch));
         #[cfg(not(target_os = "linux"))]
         let pin = None;
         let now = now_ms();
         if request.command == "pr.delivery" {
-            return match self.delivery(principal, &request) {
+            return match self.delivery(principal, &request, request_epoch) {
                 Ok((seq, result)) => {
                     OrchestrationResponse::success(request.request_id, seq, result, None)
                 }
@@ -592,7 +597,7 @@ impl OrchestrationService {
             };
         }
         if super::sqlite_object_service::matches_request(principal, &request) {
-            return match self.read_sqlite_object(principal, &request) {
+            return match self.read_sqlite_object(principal, &request, request_epoch) {
                 Ok((seq, result)) => {
                     OrchestrationResponse::success(request.request_id, seq, result, None)
                 }
@@ -600,7 +605,7 @@ impl OrchestrationService {
             };
         }
         if super::live_reads::matches_request(&request) {
-            return match self.read_live_session(principal, &request) {
+            return match self.read_live_session(principal, &request, request_epoch) {
                 Ok((seq, result)) => {
                     OrchestrationResponse::success(request.request_id, seq, result, None)
                 }
@@ -638,7 +643,11 @@ impl OrchestrationService {
             "ssh.exec_start" | "ssh.exec_renew" | "ssh.exec_reconcile"
         ) {
             return match super::p3_dispatch::execute_ssh_verified_service(
-                self, principal, &request, now,
+                self,
+                principal,
+                &request,
+                now,
+                request_epoch,
             ) {
                 Ok((seq, result, next)) => {
                     OrchestrationResponse::success(request.request_id, seq, result, next)
@@ -696,9 +705,9 @@ impl OrchestrationService {
         } else {
             None
         };
-        let host_ctx = super::dispatch_cmd::DispatchHostContext {
+        let mut host_ctx = super::dispatch_cmd::DispatchHostContext {
             vault_locked: self.is_vault_locked(),
-            vault_epoch: self.vault_epoch(),
+            vault_epoch: request_epoch,
             data_dir: self.data_dir.clone(),
             resolved_settings_proxy,
             notification_limiter: self.notification_limiter.clone(),
@@ -709,31 +718,22 @@ impl OrchestrationService {
         };
         let verify_domain_epoch = || {
             if request.command == "domain.execute" {
-                if self.is_frozen() {
-                    return Err(OrchestrationError::new(
-                        ErrorCode::RuntimeUnavailable,
-                        false,
-                        "orch.error.runtimeShuttingDown",
-                    ));
-                }
-                if self.is_vault_locked() || self.vault_epoch() != host_ctx.vault_epoch {
-                    return Err(OrchestrationError::new(
-                        ErrorCode::VaultLocked,
-                        false,
-                        "orch.error.vaultEpochChanged",
-                    ));
-                }
+                verify_live_mutation(self, &request.command, request_epoch)?;
             }
             Ok(())
         };
         let result = self.commit(|store| {
             // The snapshot above may have been taken before waiting for the
             // writer. Recheck the live epoch while holding the authority lock.
-            verify_domain_epoch()?;
+            verify_live_mutation(self, &request.command, request_epoch)?;
             super::admission::authorize(store, principal, &request)?;
-            store.live_authorization(|store| {
+            verify_live_mutation(self, &request.command, request_epoch)?;
+            host_ctx.vault_locked = self.is_vault_locked();
+            let outcome = store.live_authorization(|store| {
                 dispatch_command(store, principal, &request, now_ms(), pin, &host_ctx)
-            })
+            })?;
+            verify_state_commit(self, &request.command, request_epoch)?;
+            Ok(outcome)
         });
         drop(scan_job);
         match result {
@@ -745,7 +745,12 @@ impl OrchestrationService {
                     return OrchestrationResponse::failure(request.request_id, err, None);
                 }
                 if let Err(err) = super::domain_replay::verify_live_release(
-                    self, principal, &request, &result, host_ctx.vault_epoch, verify_domain_epoch,
+                    self,
+                    principal,
+                    &request,
+                    &result,
+                    host_ctx.vault_epoch,
+                    verify_domain_epoch,
                 ) {
                     return OrchestrationResponse::failure(request.request_id, err, None);
                 }

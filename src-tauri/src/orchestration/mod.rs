@@ -27,6 +27,7 @@ pub mod cli_install;
 #[cfg(all(test, target_os = "linux"))]
 mod cli_test;
 pub mod codex_actor;
+mod command_authority;
 pub mod contract;
 pub mod controlled_exec;
 pub mod db_qualification;
@@ -105,6 +106,8 @@ mod provider_home;
 mod provider_private;
 #[cfg(test)]
 mod r31_authorization_tests;
+#[cfg(test)]
+mod r40_authorization_tests;
 #[cfg(test)]
 mod r3_regression_tests;
 #[cfg(test)]

@@ -67,6 +67,17 @@ steps:
 - assert_not_visible: '[data-testid="fleet-task-retry"]'
 - assert_disabled: '[data-testid="fleet-diff-note-input"]'
 - assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=cancelled-plan
+- wait_for: '[data-testid="home-open-agents"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-143"]'
+- click: '[data-testid="fleet-task-item-T-143"]'
+- assert_text:
+    selector: '[data-testid="fleet-task-detail"]'
+    contains: This cancelled plan is not approved for further execution.
+- assert_not_visible: '[data-testid="fleet-task-retry"]'
+- assert_not_visible: '[data-testid="fleet-plan-approve"]'
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -136,6 +147,19 @@ verification:
     - {step: 47, expectation: Historical diff annotation is disabled.}
     - {step: 48, expectation: No runtime errors in the new workflow.}
     results: [34, 37, 39, 45, 46, 47, 48]
+  - id: R4
+    requirement: A cancelled unapproved plan remains visible without reopening or approving its historical tasks.
+    ui_standard:
+    - UI-BTN-03
+    - UI-BTN-05
+    - UI-PAT-06
+    actions: [51, 53]
+    checkpoints:
+    - {step: 54, expectation: The cancelled plan explains that executing a new plan requires separate approval.}
+    - {step: 55, expectation: Cancellation does not offer retry authority.}
+    - {step: 56, expectation: Cancelled preview cannot be approved as though still pending.}
+    - {step: 57, expectation: No runtime errors in the cancelled plan workflow.}
+    results: [54, 55, 56, 57]
   visual:
   - check: Layout, contrast and clipping
     method: manual

@@ -625,7 +625,9 @@ impl OrchestrationStore {
         let changed = self
             .conn
             .execute(
-                "UPDATE runs SET state='active',settled_at=NULL WHERE id=?1 AND state='settled'",
+                "UPDATE runs SET state='active',settled_at=NULL WHERE id=?1 AND state='settled'
+                 AND NOT EXISTS(SELECT 1 FROM tasks WHERE run_id=?1
+                      AND json_type(spec_json,'$.cancelledBy') IS NOT NULL)",
                 [run],
             )
             .map_err(|e| store_err("reopen settled run for retry", e))?;

@@ -48,6 +48,8 @@ impl OrchestrationStore {
                  JOIN runs r ON r.id = rq.run_id
                  WHERE ?1 IS NULL AND r.state = 'active' AND d.state = 'active' AND d.slot_held = 0
                    AND t.state IN ('running', 'waiting_input') AND t.active_dispatch_id=d.id
+                   AND json_type(t.spec_json,'$.cancelledBy') IS NULL
+                   AND COALESCE(json_extract(t.spec_json,'$.planOnly'),0)!=1
                    AND t.agent_id != 'Taomni Built-in' AND r.lead_agent != 'Taomni Built-in'
                    AND NOT EXISTS (SELECT 1 FROM gates g WHERE g.target_id=t.id AND g.state!='approved')
                    AND NOT EXISTS (SELECT 1 FROM budget_blocks bb WHERE bb.task_id=t.id)
@@ -93,6 +95,7 @@ impl OrchestrationStore {
                  JOIN runs r ON r.id = t.run_id
                  LEFT JOIN run_fairness rf ON rf.run_id = t.run_id
                  WHERE r.state = 'active' AND t.state = 'ready'
+                   AND json_type(t.spec_json,'$.cancelledBy') IS NULL
                    AND NOT EXISTS (
                        SELECT 1 FROM gates g WHERE g.target_id = t.id AND g.state != 'approved'
                    )

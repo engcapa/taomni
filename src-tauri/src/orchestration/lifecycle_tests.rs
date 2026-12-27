@@ -317,6 +317,12 @@ async fn mobile_handover_and_staged_delivery_check_identity_drift_and_replay() {
         )
         .ok
     );
+    let tasks = svc.commit(|s| s.list_tasks_json(Some(revised))).unwrap();
+    assert!(tasks.as_array().unwrap().iter().all(|task| {
+        task["state"] == "cancelled"
+            && task["retryBlocked"] == true
+            && task["failureReason"] == "PLAN_CANCELLED_UNAPPROVED"
+    }));
     assert!(svc.commit(|s| s.claim_next(now_ms())).unwrap().is_none());
 }
 

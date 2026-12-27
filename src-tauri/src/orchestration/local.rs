@@ -21,6 +21,7 @@ struct Inspection<'a> {
     source: PathBuf,
     objects: PathBuf,
     revision: String,
+    vault_epoch: u64,
 }
 
 impl Inspection<'_> {
@@ -31,6 +32,11 @@ impl Inspection<'_> {
         dispatch: &str,
         capture: bool,
     ) -> Result<String, OrchestrationError> {
+        super::command_authority::verify_live_mutation(
+            self.service,
+            "local.inspect",
+            self.vault_epoch,
+        )?;
         let mut cmd = Command::new("/usr/bin/git");
         cmd.env_clear()
             .current_dir(cwd)
@@ -77,7 +83,12 @@ impl Inspection<'_> {
                 Ok(Some(_)) => return Err(fail("orch.error.gitCheckFailed")),
                 Ok(None)
                     if Instant::now() < deadline
-                        && !self.service.is_frozen()
+                        && super::command_authority::verify_live_mutation(
+                            self.service,
+                            "local.inspect",
+                            self.vault_epoch,
+                        )
+                        .is_ok()
                         && (dispatch.is_empty() || self.service.inspection_active(dispatch)) =>
                 {
                     std::thread::sleep(Duration::from_millis(35));
@@ -109,6 +120,7 @@ impl Inspection<'_> {
         // Pin the first successfully resolved revision before checkout. A retry
         // must never silently inspect a different commit after the ref moved.
         self.service.commit(|store| {
+            super::command_authority::verify_live_mutation(self.service, "local.inspect", self.vault_epoch)?;
             let recorded = store.conn.execute(
                 "INSERT INTO worktrees(id,run_id,task_id,repo_root,worktree_path,branch,base_commit,owner_dispatch_id,created_at)
                  SELECT d.worktree_id,t.run_id,t.id,?1,?2,t.branch,?3,d.id,?4
@@ -162,7 +174,13 @@ impl OrchestrationService {
                 .unwrap_or(false)
     }
 
-    fn inspection(&self, source: &str, base: &str) -> Result<Inspection<'_>, OrchestrationError> {
+    fn inspection(
+        &self,
+        source: &str,
+        base: &str,
+        epoch: u64,
+    ) -> Result<Inspection<'_>, OrchestrationError> {
+        super::command_authority::verify_live_mutation(self, "local.inspect", epoch)?;
         let path = Path::new(source);
         if !path.is_absolute()
             || source.contains(':')
@@ -200,6 +218,7 @@ impl OrchestrationService {
             source,
             objects,
             revision: String::new(),
+            vault_epoch: epoch,
         };
         let revision = job.git(
             &job.source,
@@ -222,10 +241,11 @@ impl OrchestrationService {
     pub(crate) fn prepare_inspection(
         &self,
         params: &serde_json::Value,
+        epoch: u64,
     ) -> Result<(String, String), OrchestrationError> {
         let project = params["projectId"].as_str().unwrap_or_default().trim();
         let base = params["baseRef"].as_str().unwrap_or_default().trim();
-        let job = self.inspection(project, base)?;
+        let job = self.inspection(project, base, epoch)?;
         let root = job
             .source
             .to_str()
@@ -233,15 +253,26 @@ impl OrchestrationService {
         Ok((root.to_owned(), job.revision))
     }
 
+    #[cfg(test)]
     pub(crate) fn inspect(&self, run: &str) -> Result<u64, OrchestrationError> {
-        self.inspect_with_claim(run, |_| {})
+        self.inspect_at_epoch(run, self.vault_epoch())
+    }
+
+    pub(crate) fn inspect_at_epoch(
+        &self,
+        run: &str,
+        epoch: u64,
+    ) -> Result<u64, OrchestrationError> {
+        self.inspect_with_claim(run, epoch, |_| {})
     }
 
     fn inspect_with_claim(
         &self,
         run: &str,
+        epoch: u64,
         after_claim: impl Fn(&ClaimedDispatch),
     ) -> Result<u64, OrchestrationError> {
+        super::command_authority::verify_live_mutation(self, "local.inspect", epoch)?;
         let (source, base, root, pin) = self
             .with_store(|s| {
                 s.conn
@@ -262,7 +293,7 @@ impl OrchestrationService {
                     .map_err(|e| e.to_string())
             })
             .map_err(|_| fail("orch.error.invalidRun"))?;
-        let mut job = self.inspection(&source, &base)?;
+        let mut job = self.inspection(&source, &base, epoch)?;
         if job.revision != pin || job.source != Path::new(&root) {
             return Err(fail("orch.error.commitChanged"));
         }
@@ -278,6 +309,7 @@ impl OrchestrationService {
                 return Err(fail("orch.error.runtimeUnavailable"));
             }
             let next=self.commit(|store|{
+                super::command_authority::verify_live_mutation(self, "local.inspect", epoch)?;
                 let Some(claim)=store.claim_in_run(now_ms(),Some(run))? else{return Ok(None)};
                 let phase:String=store.conn.query_row("SELECT json_extract(spec_json,'$.phase') FROM tasks WHERE id=?1 AND agent_id='Taomni Built-in'",[&claim.task_id],|r|r.get(0))
                     .map_err(|e|store_err("inspection phase",e))?;
@@ -397,7 +429,7 @@ mod tests {
                 let run = &interrupted;
                 let service = &service;
                 let task = scope.spawn(move || {
-                    service.inspect_with_claim(run, |claim| {
+                    service.inspect_with_claim(run, service.vault_epoch(), |claim| {
                         if stage.fetch_add(1, std::sync::atomic::Ordering::Relaxed) == 1 {
                             claimed.send(claim.task_id.clone()).unwrap();
                             released.recv_timeout(timeout).unwrap();

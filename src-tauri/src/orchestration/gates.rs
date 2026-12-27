@@ -307,9 +307,15 @@ impl OrchestrationStore {
 
     pub fn list_tasks_json(&self, run_id: Option<&str>) -> Result<Value, OrchestrationError> {
         let sql = "SELECT t.id, t.run_id, t.parent_task_id, t.title, t.agent_id, t.branch, t.state, t.active_dispatch_id,
-             t.attempt_count, t.retry_failure_streak, t.failure_reason, t.progress_note, t.revision, t.created_at, t.updated_at,
+             t.attempt_count, t.retry_failure_streak,
+             CASE WHEN json_type(t.spec_json,'$.cancelledBy') IS NOT NULL OR
+                       (t.state='cancelled' AND COALESCE(json_extract(t.spec_json,'$.planOnly'),0)=1
+                        AND (t.agent_id!='Taomni Built-in' OR t.attempt_count=0))
+                  THEN 'PLAN_CANCELLED_UNAPPROVED' ELSE t.failure_reason END, t.progress_note, t.revision, t.created_at, t.updated_at,
              (SELECT operation_id FROM effects WHERE task_id=t.id AND state='unknown' ORDER BY created_at LIMIT 1),
-             EXISTS(SELECT 1 FROM worktrees WHERE task_id=t.id AND quarantined=1)
+             json_type(t.spec_json,'$.cancelledBy') IS NOT NULL
+               OR (COALESCE(json_extract(t.spec_json,'$.planOnly'),0)=1 AND (t.agent_id!='Taomni Built-in' OR t.attempt_count=0))
+               OR EXISTS(SELECT 1 FROM worktrees WHERE task_id=t.id AND quarantined=1)
                OR EXISTS(SELECT 1 FROM dispatches WHERE task_id=t.id AND state IN ('active','starting','stopping','fenced'))
                OR EXISTS(SELECT 1 FROM effects WHERE task_id=t.id AND state IN ('confirmed','unknown','prepared','dispatched'))
                OR EXISTS(SELECT 1 FROM task_deps td JOIN tasks dep ON dep.id=td.depends_on_task_id WHERE td.task_id=t.id AND dep.state!='completed'),

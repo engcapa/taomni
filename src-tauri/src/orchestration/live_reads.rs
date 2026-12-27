@@ -78,8 +78,8 @@ impl OrchestrationService {
         &self,
         principal: &AuthenticatedPrincipal,
         req: &OrchestrationRequest,
+        epoch: u64,
     ) -> Result<(u64, Value), OrchestrationError> {
-        let epoch = self.vault_epoch();
         let action = req_str(&req.params, "action")?;
         super::domain_p2::check_hard_forbidden_action(&action, &req.params)?;
         if principal.role == super::contract::PrincipalRole::Worker {

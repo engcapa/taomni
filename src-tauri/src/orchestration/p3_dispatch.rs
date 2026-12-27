@@ -50,6 +50,7 @@ pub(super) fn execute_ssh_verified_service(
     principal: &AuthenticatedPrincipal,
     req: &OrchestrationRequest,
     now: i64,
+    epoch: u64,
 ) -> Result<(u64, Value, Option<&'static str>), OrchestrationError> {
     if service.is_vault_locked() {
         return Err(OrchestrationError::new(
@@ -62,6 +63,7 @@ pub(super) fn execute_ssh_verified_service(
 
     // Atomic admission + idempotency check BEFORE touching SSH transport!
     let cached_or_proceed = service.commit(|store| {
+        super::command_authority::verify_live_mutation(service, &req.command, epoch)?;
         super::admission::authorize(store, principal, req)?;
         match store.idempotency_check(
             &principal_key,
@@ -86,7 +88,7 @@ pub(super) fn execute_ssh_verified_service(
         return Ok((seq, val, Some("idempotent_replay")));
     }
 
-    let outcome = execute_ssh_verified_inner(service, principal, req, &principal_key, now);
+    let outcome = execute_ssh_verified_inner(service, principal, req, &principal_key, now, epoch);
     if outcome.is_err() {
         clear_in_flight_idempotency(service, &principal_key, &req.command, &req.request_id);
     }
@@ -99,6 +101,7 @@ fn execute_ssh_verified_inner(
     req: &OrchestrationRequest,
     principal_key: &str,
     now: i64,
+    epoch: u64,
 ) -> Result<(u64, Value, Option<&'static str>), OrchestrationError> {
     let transport = service.ssh_transport();
     match req.command.as_str() {
@@ -118,6 +121,7 @@ fn execute_ssh_verified_inner(
             // R5-04: Persist stable `remote_execution_id` (`state='starting'`, `liveness='unverifiable'`)
             // + `effects` row atomically BEFORE touching live SSH transport, blocking concurrent duplicate starts!
             let (env, authoritative_epoch, remote_execution_id) = service.commit(|s| {
+                super::command_authority::verify_live_mutation(service, &req.command, epoch)?;
                 s.prepare_ssh_execution_start(
                     principal,
                     &env_id,
@@ -273,8 +277,10 @@ fn execute_ssh_verified_inner(
                 .and_then(Value::as_i64)
                 .unwrap_or(DEFAULT_SSH_LEASE_TTL_MS)
                 .clamp(5_000, MAX_SSH_LEASE_TTL_MS);
-            let (env, _run_id, _task_id, state, remote_cmd_id, cur_exp) =
-                service.commit(|s| s.lookup_ssh_execution_for_transport(&remote_execution_id))?;
+            let (env, _run_id, _task_id, state, remote_cmd_id, cur_exp) = service.commit(|s| {
+                super::command_authority::verify_live_mutation(service, &req.command, epoch)?;
+                s.lookup_ssh_execution_for_transport(&remote_execution_id)
+            })?;
             if env.frozen {
                 return Err(OrchestrationError::new(
                     ErrorCode::Conflict,
@@ -347,7 +353,10 @@ fn execute_ssh_verified_inner(
                 .and_then(Value::as_bool)
                 .unwrap_or(false);
             let (env, _run_id, _task_id, _state, remote_cmd_id, _cur_exp) =
-                service.commit(|s| s.lookup_ssh_execution_for_transport(&remote_execution_id))?;
+                service.commit(|s| {
+                    super::command_authority::verify_live_mutation(service, &req.command, epoch)?;
+                    s.lookup_ssh_execution_for_transport(&remote_execution_id)
+                })?;
 
             // NEVER trust caller-supplied `stopProof.verifiedStopped` or `hostFingerprint`!
             // Always query the trusted SSH transport for THIS exact remote execution!

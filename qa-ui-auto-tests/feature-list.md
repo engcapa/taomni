@@ -16010,6 +16010,9 @@ files:
 - src/lib/i18n/locales/orchestration.ts
 - src-tauri/src/commands/orchestration.rs
 - src-tauri/src/orchestration/service.rs
+- src-tauri/src/orchestration/command_authority.rs
+- src-tauri/src/orchestration/r40_authorization_tests.rs
+- src-tauri/src/orchestration/lifecycle_tests.rs
 - src-tauri/src/orchestration/approval.rs
 - src-tauri/src/orchestration/dispatch.rs
 - src-tauri/src/orchestration/dispatch_recovery.rs
@@ -16787,6 +16790,8 @@ controls:
 Agents / Crew 各入口（Home、Agents 侧栏与 Ctrl/Cmd+K 命令面板）打开 Fleet Feed 编排工作台，支持新建运行、审批与问答、Diff 评审标注、运行时并发槽位设置与用量费用面板；全局 Ctrl/Cmd+K 命令面板仍可检索工作区、会话与工具动作并执行跳转。
 
 `TC-AGENT-030` 保留用量范围、来源、代理与扫描流程，并通过独立 `fleetFixture=usage-pricing` 验证价表来源未验证的提示、未知总额/模型价格、独立 provider reported cost 及重试和清空价格 endpoint 后恢复刷新。价表来源未验证或过期的提示复用原 pricing banner；Core 独立回归验证响应上限/版本/币种/溢出与未知预算保留、provider reported cost 迟到结转、无参数重试与显式清空路由的差异；浏览器估算展示不证明真实外部价格或账单身份。现有 policy/dependencies 中的精确 ID 保持不变。
+
+R40：`TC-AGENT-015` R4 验证取消计划历史明确说明不具备继续执行授权，不出现 Retry 或旧批准入口；Core 同时核对旧取消数据、过期 PR 修订计划、已批准执行失败后的新 attempt 与窄化 scope 保留，以及 Vault/epoch/冻结在 writer 等待中的变化。
 
 
 `TC-AGENT-035` R9 校验 Run Tools 预算日期、无权读取真实状态时不出现续订/同意/历史费用/迟到费用或伪造回执；R10 使用完全隔离的 `fleetFixture=budget-renewal` 内存合成账本，通过真实控件读取已结束周期、填写日期、明确确认、修改使旧同意失效、续订并重开核对保留的历史费用与迟到结转。挂载测试 `FleetBudgetCycles` 另校验精确 scope/周期、未决费用阻断、重读/修改后同意失效、迟到响应和匹配归档回执。真实归档与预算结转由 Core 及托管证据独立验证。

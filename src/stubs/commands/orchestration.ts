@@ -213,12 +213,17 @@ export function resetOrchestrationStub(): void {
 export async function invokeOrchestration<T>(cmd: string, args: Record<string, unknown> = {}): Promise<T> {
   if (cmd === "orchestration_subscribe") {
     const fixture = new URLSearchParams(window.location.search).get("fleetFixture");
-    if ((fixture === "settled-retry" || fixture === "archived-run") && state.fixtureApplied !== fixture) {
+    if ((fixture === "settled-retry" || fixture === "archived-run" || fixture === "cancelled-plan") && state.fixtureApplied !== fixture) {
       state.fixtureApplied = fixture;
-      state.runs = state.runs.map((run) => run.id === "run-billing-1" ? { ...run, state: fixture === "settled-retry" ? "settled" : "archived" } : run);
+      state.runs = state.runs.map((run) => run.id === "run-billing-1" ? { ...run, state: fixture === "archived-run" ? "archived" : "settled" } : run);
       state.tasks = state.tasks.map((task) => task.runId === "run-billing-1"
-        ? { ...task, state: task.id === "T-143" ? "failed" : "completed", dispatchState: "settled",
-            activeDispatchId: null, failureReason: null, uiKind: "done" } : task);
+        ? fixture === "cancelled-plan"
+          ? { ...task, planOnly: false, state: "cancelled", dispatchState: null, attemptCount: 0,
+              activeDispatchId: null, failureReason: "PLAN_CANCELLED_UNAPPROVED", retryBlocked: true,
+              uiKind: "done" }
+          : { ...task, state: task.id === "T-143" ? "failed" : "completed", dispatchState: "settled",
+              activeDispatchId: null, failureReason: null, retryBlocked: false, uiKind: "done" }
+        : task);
     }
     const activeSlots = state.tasks.filter((t) => t.state === "running").length;
     const snapshot: OrchestrationSubscriptionSnapshot = {
@@ -339,6 +344,8 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
         for (const t of planned) {
           t.planOnly = false;
           t.state = "cancelled";
+          t.retryBlocked = true;
+          t.failureReason = "PLAN_CANCELLED_UNAPPROVED";
           t.uiKind = "done";
           t.revision = String(Number(t.revision) + 1);
         }
@@ -750,7 +757,7 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
       task.state = "cancelled";
       task.uiKind = "done";
       task.activeDispatchId = null;
-    } else if (task && command === "worker.retry" && ["failed", "cancelled", "circuit_broken"].includes(task.state) && !task.failureReason) {
+    } else if (task && command === "worker.retry" && ["failed", "cancelled", "circuit_broken"].includes(task.state) && !task.failureReason && !task.retryBlocked && !task.planOnly) {
       const run = state.runs.find((row) => row.id === task.runId);
       if (!run || (run.state !== "active" && run.state !== "settled") || new URLSearchParams(window.location.search).get("fleetFixture") === "frozen-run") {
         return { ok: false, requestId, error: { code: "CONFLICT", messageKey: "orch.error.runNotActive" } } as T;

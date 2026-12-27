@@ -193,6 +193,31 @@ impl OrchestrationStore {
         Ok((run_id, ids.remove(0), seq))
     }
 
+    /// The stored plan decision, not the terminal task status, is authoritative.
+    /// Built-in inspection is explicitly started locally and can retain planOnly
+    /// after a genuine attempt; an untouched preview never confers authority.
+    pub(super) fn verify_task_execution_approval(&self, task: &str) -> Result<()> {
+        let denied: bool = self
+            .conn
+            .query_row(
+                "SELECT json_type(spec_json,'$.cancelledBy') IS NOT NULL OR
+                 (COALESCE(json_extract(spec_json,'$.planOnly'),0)=1
+                  AND (agent_id!='Taomni Built-in' OR attempt_count=0))
+             FROM tasks WHERE id=?1",
+                [task],
+                |r| r.get(0),
+            )
+            .map_err(|e| store_err("check execution approval", e))?;
+        if denied {
+            return Err(OrchestrationError::new(
+                ErrorCode::Conflict,
+                false,
+                "orch.error.planAlreadyDecided",
+            ));
+        }
+        Ok(())
+    }
+
     /// Every stage must already permit the entire selected subset.
     pub(super) fn narrow_plan_scope(&mut self, run: &str, scope: &[String]) -> Result<()> {
         let invalid = || {
@@ -274,6 +299,19 @@ impl OrchestrationStore {
         approved_scope: Option<&[String]>,
         now: i64,
     ) -> Result<(usize, u64)> {
+        if self.conn.is_autocommit() {
+            return self.atomic(|store| {
+                store.approve_or_cancel_plan(
+                    run_id,
+                    subject,
+                    decision,
+                    expected_project_id,
+                    expected_base_ref,
+                    approved_scope,
+                    now,
+                )
+            });
+        }
         use rusqlite::OptionalExtension;
         let run_row: Option<(String, String, String, String, Option<String>, Option<String>)> = self
             .conn
@@ -435,7 +473,7 @@ impl OrchestrationStore {
                         .execute(
                             "UPDATE tasks
                              SET spec_json = json_set(spec_json, '$.planOnly', json('false'), '$.cancelledBy', ?2),
-                                 updated_at = ?3
+                                 failure_reason = 'PLAN_CANCELLED_UNAPPROVED', updated_at = ?3
                              WHERE id = ?1",
                             params![tid, subject, now],
                         )

@@ -246,6 +246,9 @@ impl OrchestrationStore {
                 "orch.error.taskNotRetryable",
             ));
         }
+        // Plan cancellation is a denial, not a failed approved execution.
+        // Check both pending and durable historical cancellation provenance.
+        self.verify_task_execution_approval(task_id)?;
         let unsafe_retry: bool = self
             .conn
             .query_row(
@@ -378,7 +381,11 @@ impl OrchestrationStore {
             self.release_unstarted_budget_turn(task_id, "delegate-init", now)?;
             self.conn
                 .execute(
-                    "UPDATE tasks SET state = 'cancelled', revision = revision + 1, updated_at = ?2 WHERE id = ?1",
+                    "UPDATE tasks SET state = 'cancelled', revision = revision + 1, updated_at = ?2,
+                     failure_reason = CASE WHEN COALESCE(json_extract(spec_json,'$.planOnly'),0)=1
+                        AND (agent_id!='Taomni Built-in' OR attempt_count=0)
+                        THEN 'PLAN_CANCELLED_UNAPPROVED' ELSE failure_reason END
+                     WHERE id = ?1",
                     params![task_id, now],
                 )
                 .map_err(|e| store_err("cancel unstarted task failed", e))?;

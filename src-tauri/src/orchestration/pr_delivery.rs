@@ -112,6 +112,7 @@ impl OrchestrationService {
         &self,
         actor: &AuthenticatedPrincipal,
         req: &OrchestrationRequest,
+        epoch: u64,
     ) -> Result<(u64, Value)> {
         if actor.channel != "desktop:main" || !super::domain_auth::is_desktop_human(actor) {
             return Err(OrchestrationError::new(
@@ -122,7 +123,6 @@ impl OrchestrationService {
         }
         let p = &req.params;
         let run = req_str(p, "runId")?;
-        let epoch = self.vault_epoch();
         let unlocked =
             || !self.is_frozen() && !self.is_vault_locked() && self.vault_epoch() == epoch;
         if !unlocked() {
@@ -150,6 +150,9 @@ impl OrchestrationService {
             binding["instance"] = json!(self.instance_id());
             let id = uuid::Uuid::new_v4().to_string();
             return self.commit(|s| {
+                if !unlocked() {
+                    return Err(stale());
+                }
                 s.conn
                     .execute(
                         "DELETE FROM pr_delivery WHERE phase='preview' AND expires<=?1",
