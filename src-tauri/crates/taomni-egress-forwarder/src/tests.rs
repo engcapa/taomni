@@ -4,8 +4,6 @@
 
 use super::forward::*;
 use super::*;
-use crate::browser::network::{EgressMode, ResolvedEgress};
-use crate::proxy::ResolvedProxy;
 use base64::Engine;
 use std::io::{Read, Write};
 use std::net::TcpStream;
@@ -15,18 +13,13 @@ use std::time::{Duration, Instant};
 
 const IO_TIMEOUT: Duration = Duration::from_secs(8);
 
-fn route(kind: &str, host: &str, port: u16, user: &str, pass: &str) -> ResolvedEgress {
-    ResolvedEgress {
-        mode: EgressMode::Custom,
-        proxy: Some(ResolvedProxy {
-            kind: kind.into(),
-            host: host.into(),
-            port,
-            username: user.into(),
-            password: pass.into(),
-        }),
-        label: "test".into(),
-        version: "test".into(),
+fn route<'a>(kind: &'a str, host: &'a str, port: u16, user: &'a str, pass: &'a str) -> Route<'a> {
+    Route::Proxy {
+        kind,
+        host,
+        port,
+        username: user,
+        password: pass,
     }
 }
 
@@ -519,9 +512,9 @@ fn shutdown_closes_listener_and_active_tunnel() {
 
 #[test]
 fn direct_route_creates_no_listener_and_invalid_routes_fail_closed() {
-    let direct = ResolvedEgress::direct(EgressMode::None);
+    let direct = Route::Direct;
     assert!(LocalProxyForwarder::start(&direct).unwrap().is_none());
-    assert!(UpstreamProxy::from_resolved(&direct).unwrap().is_none());
+    assert!(UpstreamProxy::from_route(&direct).unwrap().is_none());
 
     for bad in [
         route("ftp", "127.0.0.1", 8080, "", ""),
@@ -530,10 +523,8 @@ fn direct_route_creates_no_listener_and_invalid_routes_fail_closed() {
         route("http", "127.0.0.1", 0, "", ""),
     ] {
         let error = LocalProxyForwarder::start(&bad).err().expect("must fail");
-        assert_eq!(error.code, ErrorCode::ProxyFailed);
-        assert!(error.retryable);
-        assert!(error.message.is_none());
-        assert!(error.detail_id.as_deref().unwrap().starts_with("proxy-"));
+        assert!(error.detail_id().starts_with("proxy-"));
+        assert_eq!(error.to_string(), error.detail_id());
     }
 }
 

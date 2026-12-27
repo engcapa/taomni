@@ -11316,9 +11316,9 @@ dependencies = [
  "subtle",
  "taomni",
  "taomni-asr-models",
- "taomni-browser-http1",
  "taomni-browser-routing",
  "taomni-capture",
+ "taomni-egress-forwarder",
  "taomni-file-search",
  "taomni-file-uri",
  "taomni-local-servers-engine",
@@ -11482,6 +11482,19 @@ dependencies = [
  "tokio",
  "tokio-rustls 0.26.5",
  "tokio-util 0.7.20",
+]
+
+[[package]]
+name = "taomni-egress-forwarder"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "taomni-browser-http1",
+ "taomni-browser-routing",
+ "tokio",
+ "url",
+ "uuid",
+ "zeroize",
 ]
 
 [[package]]

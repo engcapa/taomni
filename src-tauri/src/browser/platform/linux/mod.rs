@@ -357,7 +357,7 @@ impl PlatformDriver {
         // Start the new forwarder (and validate the upstream) before changing
         // anything. Direct routes create no listener and no socket. On failure
         // the old route is left untouched and the caller keeps the gate closed.
-        let new_forwarder = LocalProxyForwarder::start(&route)?;
+        let new_forwarder = super::proxy::start(&route)?;
         let new_url = new_forwarder.as_ref().map(|forwarder| forwarder.url());
 
         // Swap the route state first so the WebKit `authenticate` handler for a
@@ -439,7 +439,7 @@ impl PlatformDriver {
                 // Prepared before mutating any state: if the sink cannot
                 // start, the old route state is left for the caller to fail
                 // closed via view destruction.
-                route_state.blocker = Some(BlockedForwarder::start()?);
+                route_state.blocker = Some(super::proxy::start_blocked()?);
             }
             let url = route_state
                 .blocker

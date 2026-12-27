@@ -50,7 +50,7 @@ pub(super) struct Lease {
 impl Lease {
     pub fn prepare(plan: Plan, route: &ResolvedEgress) -> Result<Self, BrowserError> {
         let (endpoint, forwarder) = if plan.authenticated {
-            let f = LocalProxyForwarder::start(route)?.ok_or_else(|| failed("proxy-route"))?;
+            let f = super::proxy::start(route)?.ok_or_else(|| failed("proxy-route"))?;
             let addr = f.addr();
             let endpoint =
                 Endpoint::parse("http", &addr.ip().to_string(), addr.port()).map_err(failed)?;
@@ -96,9 +96,10 @@ mod tests {
             }),
         };
         assert!(!format!("{:?}", r.proxy).contains("fixture-value"));
-        let upstream = super::super::proxy::UpstreamProxy::from_resolved(&r)
-            .unwrap()
-            .unwrap();
+        let upstream =
+            taomni_egress_forwarder::UpstreamProxy::from_route(&super::super::proxy::route(&r))
+                .unwrap()
+                .unwrap();
         assert!(!format!("{upstream:?}").contains("fixture-user"));
         let p = plan(&r).unwrap();
         assert!(p.authenticated);

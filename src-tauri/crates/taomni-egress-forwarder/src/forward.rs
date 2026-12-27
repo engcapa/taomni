@@ -6,7 +6,7 @@ use super::{
     CLIENT_GRACE, HEAD_TIMEOUT, MAX_HEAD_BYTES, ProxyToken, UpstreamKind, UpstreamProxy,
     basic_header,
 };
-use crate::browser::policy;
+use crate::is_reserved_address;
 use std::sync::Arc;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
@@ -94,7 +94,7 @@ pub(super) fn is_reserved_target(scheme: &str, host: &str, port: u16) -> bool {
     let Ok(url) = Url::parse(&format!("{scheme}://{}:{port}/", host_for_url(host))) else {
         return true;
     };
-    policy::is_reserved_address(&url)
+    is_reserved_address(&url)
 }
 
 /// Plain HTTP proxy request target. Only `http://` absolute URIs are accepted;

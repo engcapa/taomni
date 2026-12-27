@@ -177,6 +177,7 @@
 - **必须保留**　仅监听 127.0.0.1；每实例随机令牌和 407 认证；上游 HTTP Basic 与 SOCKS5 RFC 1929；目标域名交代理解析；保留地址拒绝；无直连回退；阻断型转发器语义；drop 即销毁；不记录目标、URL 和凭据。
 - **qa-ui-auto 覆盖**　内部重构，无用户流程变化，不新增 YAML，PR 说明原因。迁移现有 Rust 测试并保持断言；旧浏览器仍经它出网，由 TC-BROWSER-006、TC-BROWSER-073、TC-BROWSER-074、TC-BROWSER-075、TC-BROWSER-076 保护。
 - **通过条件**　`cargo test -p taomni-egress-forwarder` 与 `node scripts/modular-boundaries.mjs` 通过；crate 不依赖 tauri、Core 或任何插件；上述旧用例在 GitHub 上仍通过。
+- **前置准备 checkpoint**　已实现独立 `taomni-egress-forwarder`，Core 只保留路由/错误适配与旧引擎调用者。工作区 crate 12 项单测通过，共享库检查、`pnpm check:refactor`、改动文件格式通过；Windows 原版本 006/073/074 已实测通过，新源码匹配的 Core 单测和 QA Release 验证在推进中。未增 YAML（无用户流程变更）；075/076 是 macOS，本轮不执行。00A、托管回执及候选原生验证未闭环，仍非 DONE。
 
 ## 02 · 签名 CEF 原型
 
