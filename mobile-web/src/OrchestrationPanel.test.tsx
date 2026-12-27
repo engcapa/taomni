@@ -137,8 +137,8 @@ it("binds mobile commits to the inspected git HEAD, authorized folder, generatio
       deviceCapabilities: { observe: true, operate: true },
       authorizedWorkspaceRoots: ["/authorized"],
     }));
-    const { action } = JSON.parse(String(init?.body));
-    return new Response(JSON.stringify({ action, headOid: action === "inspect" ? "abc" : "def", committedFiles: ["a.txt"] }));
+    const { action, operationId } = JSON.parse(String(init?.body));
+    return new Response(JSON.stringify(action === "commit" ? { action: "commitJob", operationId, status: "succeeded", result: { headOid: "def", committedFiles: ["a.txt"] } } : { action, headOid: "abc" }));
   });
   render(<OrchestrationPanel instance={instance} online />);
   fireEvent.change(await screen.findByTestId("mobile-orch-folder"), { target: { value: "repo" } });
@@ -153,7 +153,7 @@ it("binds mobile commits to the inspected git HEAD, authorized folder, generatio
   await screen.findByText(/已提交 def/);
   expect(JSON.parse(String(fetchMock.mock.calls.at(-1)?.[1]?.body))).toEqual({
     action: "commit", targetDir: "/authorized/repo", files: ["a.txt"], authorName: "Dev",
-    authorEmail: "dev@example.invalid", expectedGeneration: "g2", expectedHeadOid: "abc", commitMessage: "Fix",
+    authorEmail: "dev@example.invalid", expectedGeneration: "g2", expectedHeadOid: "abc", commitMessage: "Fix", operationId: expect.any(String),
   });
   expect(screen.queryByText("仅提交以上文件")).toBeNull();
 });

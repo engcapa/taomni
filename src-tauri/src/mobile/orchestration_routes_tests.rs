@@ -12,6 +12,23 @@ use hmac::{Hmac, KeyInit, Mac};
 use sha2::Sha256;
 use std::sync::Arc;
 
+async fn wait_commit(
+    http: &reqwest::Client,
+    base: &str,
+    token: &str,
+    ws: &StdPath,
+    generation: &str,
+    id: &str,
+) -> Value {
+    tokio::time::timeout(std::time::Duration::from_secs(20),async {
+        loop {
+            let receipt:Value=http.post(format!("{base}/api/v1/orchestration/workspace")).bearer_auth(token).json(&json!({"action":"commit_status","targetDir":ws,"expectedGeneration":generation,"operationId":id})).send().await.unwrap().error_for_status().unwrap().json().await.unwrap();
+            if !matches!(receipt["status"].as_str(),Some("running"|"cancelling")){return receipt;}
+            tokio::time::sleep(std::time::Duration::from_millis(30)).await;
+        }
+    }).await.unwrap()
+}
+
 #[tokio::test]
 async fn mobile_orchestration_enforces_r3_04_isolated_commit_host_clone_proxy_and_r3_05_transport_and_challenge()
  {
@@ -381,6 +398,7 @@ async fn mobile_orchestration_enforces_r3_04_isolated_commit_host_clone_proxy_an
     assert_eq!(r_glob.status(), 403);
 
     // Commit ONLY `included.txt`: verify commit diff has ONLY `included.txt`, AND `pre_staged.txt` remains staged!
+    let operation_id = uuid::Uuid::new_v4().to_string();
     let r_commit = http
         .post(format!("{base}/api/v1/orchestration/workspace"))
         .bearer_auth(&token)
@@ -392,12 +410,17 @@ async fn mobile_orchestration_enforces_r3_04_isolated_commit_host_clone_proxy_an
             "files": ["included.txt"],
             "authorName": "Alice",
             "authorEmail": "alice@example.invalid",
-            "commitMessage": "isolated commit"
+            "commitMessage": "isolated commit", "operationId":operation_id
         }))
         .send()
         .await
         .unwrap();
     assert_eq!(r_commit.status(), 200);
+    let started: Value = r_commit.json().await.unwrap();
+    assert_eq!(started["status"], "running");
+    let receipt = wait_commit(&http, &base, &token, &ws, &orch_gen, &operation_id).await;
+    assert_eq!(receipt["status"], "succeeded", "{receipt:?}");
+    assert_eq!(receipt["result"]["committedFiles"], json!(["included.txt"]));
     let committed_files =
         WorktreeManager::run_safe_git(&ws, &["show", "--pretty=", "--name-only", "HEAD"]).unwrap();
     assert_eq!(committed_files.trim(), "included.txt");
@@ -407,6 +430,52 @@ async fn mobile_orchestration_enforces_r3_04_isolated_commit_host_clone_proxy_an
         still_staged.trim(),
         "pre_staged.txt",
         "pre-existing staged file must remain staged and NOT swept into mobile commit!"
+    );
+
+    // A legitimate concurrent desktop index lock must not be acquired or
+    // removed by a second mobile operation. A selected staged version that
+    // differs from both HEAD and the working file is also protected.
+    let head = receipt["result"]["headOid"].as_str().unwrap();
+    let lock = ws.join(".git/index.lock");
+    std::fs::write(&lock, b"other Git owns this lock").unwrap();
+    let id = uuid::Uuid::new_v4().to_string();
+    let mut request = json!({"action":"commit","expectedGeneration":orch_gen,"targetDir":ws,"expectedHeadOid":head,"files":["pre_staged.txt"],"authorName":"Alice","authorEmail":"alice@example.invalid","commitMessage":"lock conflict","operationId":id});
+    assert!(
+        http.post(format!("{base}/api/v1/orchestration/workspace"))
+            .bearer_auth(&token)
+            .json(&request)
+            .send()
+            .await
+            .unwrap()
+            .status()
+            .is_success()
+    );
+    let blocked = wait_commit(&http, &base, &token, &ws, &orch_gen, &id).await;
+    assert_eq!(blocked["error"], "index_conflict");
+    assert_eq!(std::fs::read(&lock).unwrap(), b"other Git owns this lock");
+    std::fs::remove_file(&lock).unwrap();
+    std::fs::write(ws.join("pre_staged.txt"), "new working copy\n").unwrap();
+    let id2 = uuid::Uuid::new_v4().to_string();
+    request["operationId"] = json!(id2);
+    assert!(
+        http.post(format!("{base}/api/v1/orchestration/workspace"))
+            .bearer_auth(&token)
+            .json(&request)
+            .send()
+            .await
+            .unwrap()
+            .status()
+            .is_success()
+    );
+    let blocked = wait_commit(&http, &base, &token, &ws, &orch_gen, &id2).await;
+    assert_eq!(blocked["error"], "index_conflict");
+    assert_eq!(
+        WorktreeManager::run_safe_git(&ws, &["rev-parse", "HEAD"]).unwrap(),
+        head
+    );
+    assert_eq!(
+        WorktreeManager::run_safe_git(&ws, &["show", ":pre_staged.txt"]).unwrap(),
+        "user-staged-before-mobile"
     );
 
     // R20: production HTTP accepts only the pinned recipient, direction and generation.

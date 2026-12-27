@@ -6,8 +6,8 @@
 
 use super::auth::{Auth, DeviceCapability};
 use super::orchestration_git::{
-    isolated_literal_commit, resolve_authorized_workspace_target, resolve_host_clone_proxy,
-    run_git_env, validate_clone_source, validate_commit_files,
+    resolve_authorized_workspace_target, resolve_host_clone_proxy, run_git_env,
+    validate_clone_source, validate_commit_files,
 };
 use super::orchestration_workspace::WorkspaceMutation;
 use super::server::{ApiError, ApiResult, Service};
@@ -453,13 +453,26 @@ pub async fn workspace_op(
     let core = s.core.state().core.orchestration.service();
     let request_vault_epoch = if matches!(
         body.action.as_str(),
-        "inspect" | "clone_status" | "clone_cancel"
+        "inspect" | "clone_status" | "clone_cancel" | "commit_status" | "commit_cancel"
     ) {
         core.vault_epoch()
     } else {
         core.capture_request_epoch("mobile.workspace.mutate")
             .map_err(|e| e.message_key)?
     };
+    tokio::task::spawn_blocking(move || {
+        workspace_op_blocking(s, headers, body, request_vault_epoch)
+    })
+    .await
+    .map_err(|_| "workspace_outcome_unresolved")?
+}
+
+fn workspace_op_blocking(
+    s: Service,
+    headers: HeaderMap,
+    body: WorkspaceOpBody,
+    request_vault_epoch: u64,
+) -> ApiResult {
     let (auth, device_id) = lock_capability(&s, &headers, DeviceCapability::Operate)?;
     let epoch = auth.handover_epoch(&device_id).ok_or("capability_denied")?;
     check_generation(&s, body.expected_generation.as_deref())?;
@@ -576,32 +589,23 @@ pub async fn workspace_op(
             .map(Json)
         }
         "commit" => {
-            let msg = body
-                .commit_message
-                .as_deref()
-                .map(str::trim)
-                .filter(|m| !m.is_empty())
-                .ok_or("missing_commit_message")?;
-            let expected_head = body
-                .expected_head_oid
-                .as_deref()
-                .map(str::trim)
-                .filter(|h| !h.is_empty())
-                .ok_or("head_mismatch")?;
-            let author_name = body
-                .author_name
-                .as_deref()
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-                .ok_or("missing_commit_author")?;
-            let author_email = body
-                .author_email
-                .as_deref()
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-                .ok_or("missing_commit_author")?;
+            let required = |value: Option<&str>, message: &'static str| {
+                value
+                    .map(str::trim)
+                    .filter(|v| !v.is_empty())
+                    .map(str::to_owned)
+                    .ok_or(message)
+            };
+            let intent = super::orchestration_commit::Intent {
+                expected_head: required(body.expected_head_oid.as_deref(), "head_mismatch")?,
+                files: validate_commit_files(&target, &body.files)?,
+                message: required(body.commit_message.as_deref(), "missing_commit_message")?,
+                author_name: required(body.author_name.as_deref(), "missing_commit_author")?,
+                author_email: required(body.author_email.as_deref(), "missing_commit_author")?,
+            };
+            recheck_workspace(&s, &body, &auth, &device_id, epoch, &target)?;
             drop(auth);
-            let gate = WorkspaceMutation::begin(
+            super::orchestration_commit::start(
                 &s,
                 device_id,
                 epoch,
@@ -609,37 +613,22 @@ pub async fn workspace_op(
                 body.expected_generation
                     .as_deref()
                     .ok_or("generation_mismatch")?,
-                target.clone(),
-            )?;
-            let top = run_git_env(&gate, &target, &[], &["rev-parse", "--show-toplevel"]).map_err(
-                |error| {
-                    if error.0 == "git_commit_failed" {
-                        "workspace_not_repository".into()
-                    } else {
-                        error
-                    }
-                },
-            )?;
-            if std::fs::canonicalize(top).map_err(|_| "path_denied")? != target {
-                return Err("workspace_not_repository".into());
-            }
-            let verified_files = validate_commit_files(&target, &body.files)?;
-            let (head, committed_files) = isolated_literal_commit(
-                &gate,
+                target,
+                body.operation_id.as_deref(),
+                intent,
+            )
+            .map(Json)
+        }
+        "commit_status" | "commit_cancel" => {
+            recheck_workspace(&s, &body, &auth, &device_id, epoch, &target)?;
+            super::orchestration_commit::status(
+                &s,
+                &device_id,
                 &target,
-                expected_head,
-                &verified_files,
-                msg,
-                author_name,
-                author_email,
-            )?;
-            Ok(Json(json!({
-                "action": "commit",
-                "headOid": head,
-                "committedFiles": committed_files,
-                "authorName": author_name,
-                "authorEmail": author_email
-            })))
+                body.operation_id.as_deref(),
+                body.action == "commit_cancel",
+            )
+            .map(Json)
         }
         "handover" | "handover_accept" | "handover_reject" => {
             recheck_workspace(&s, &body, &auth, &device_id, epoch, &target)?;

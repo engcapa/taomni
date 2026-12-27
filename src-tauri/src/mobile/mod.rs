@@ -14,6 +14,7 @@ mod headless_ops;
 pub mod listener_policy;
 pub use listener_policy::ListenerConfig;
 mod orchestration_clone;
+mod orchestration_commit;
 mod orchestration_git;
 pub mod orchestration_routes;
 mod orchestration_workspace;
@@ -79,6 +80,7 @@ pub struct MobileRuntime {
     pub allowed_clone_origins: Mutex<Vec<String>>,
     pub clone_proxy_override: Mutex<Option<String>>,
     pub(super) clone_jobs: orchestration_clone::ActiveClones,
+    pub(super) commit_jobs: orchestration_commit::ActiveCommits,
     pub tls_verified_listener: std::sync::atomic::AtomicBool,
     pub roots_changed: tokio::sync::Notify,
     pub desktop_available: std::sync::atomic::AtomicBool,
@@ -112,6 +114,7 @@ impl Default for MobileRuntime {
             allowed_clone_origins: Mutex::new(Vec::new()),
             clone_proxy_override: Mutex::new(None),
             clone_jobs: Default::default(),
+            commit_jobs: Default::default(),
             tls_verified_listener: std::sync::atomic::AtomicBool::new(false),
             profile_data: Mutex::new(None),
             roots_changed: tokio::sync::Notify::new(),

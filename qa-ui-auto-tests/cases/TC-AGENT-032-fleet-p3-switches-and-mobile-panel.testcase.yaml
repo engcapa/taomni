@@ -3,6 +3,7 @@ title: Fleet P3 default-OFF toggles, operational SSH/IM/MCP configuration panels
 description: Verify SSH, Bots/IM, and External MCP switches default OFF, toggle independently, expose operational registration/policy/grant management
   with one-time MCP token display & revocation, persist across Settings reopen, and render paired mobile device authorization controls cleanly
   in both browser and native modes.
+  R45 separately requires paired mobile HTTP evidence for persistent commit IDs, cancellation, status-only reconnect, Git index locking and competing staged contents; this desktop device authorization case does not perform those external mobile operations.
 modes:
 - browser
 - native

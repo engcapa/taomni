@@ -10,6 +10,15 @@ interface CloneReceipt {
   destinationExists?: boolean;
 }
 
+interface CommitReceipt {
+  action: "commitJob";
+  operationId: string | null;
+  status: CloneReceipt["status"];
+  targetDir?: string;
+  error?: string | null;
+  result?: { headOid: string; committedFiles: string[]; authorName: string; authorEmail: string };
+}
+
 function unresolved(status: CloneReceipt["status"] | "checking") {
   return ["running", "cancelling", "unknown", "checking"].includes(status);
 }
@@ -49,6 +58,12 @@ export function WorkspaceActions({ instance, generation, target, origins, disabl
     operationId ? "checking" : "idle",
   );
   const pendingClone = unresolved(cloneState);
+  // Keep the opaque ID across a Core generation change; status is bound to
+  // this pairing and target by the host, not to the old execution authority.
+  const commitKey = JSON.stringify(["mobile-commit", instance.id, instance.deviceId, target]);
+  const [commitId, setCommitId] = useState(() => savedClone(commitKey));
+  const [commitState, setCommitState] = useState<CommitReceipt["status"] | "checking">(commitId ? "checking" : "idle");
+  const pendingCommit = unresolved(commitState);
   const alive = useRef(true);
   const busy = useRef(false);
   useEffect(() => {
@@ -162,53 +177,108 @@ export function WorkspaceActions({ instance, generation, target, origins, disabl
   const files = paths.split("\n").filter(Boolean);
   const valid = files.length && files.every((f) => !f.startsWith("/") && !f.includes("\\") &&
     f.split("/").every((part) => part && ![".", "..", ".git"].includes(part)));
-  const run = async (action: "create" | "inspect" | "commit") => {
-    if (disabled || busy.current) return;
-    busy.current = true;
-    setSending(true);
-    setError("");
-    setResult("");
-    setHead("");
-    try {
-      const res = await request<{ action: string; headOid?: string; committedFiles?: string[] }>(
-        instance, "/orchestration/workspace", {
-          action, targetDir: target, expectedGeneration: generation,
-          ...(action === "commit" ? { authorName, authorEmail, commitMessage, files, expectedHeadOid: head } : {}),
-        });
-      if (!alive.current) return;
-      if (res.action !== action || (["inspect", "commit"].includes(action) && !res.headOid)) {
-        throw new Error("工作区回执不完整，请刷新后核对。");
-      }
-      if (action === "inspect") setHead(res.headOid!);
-      if (action === "commit") {
-        setResult("已提交 " + res.headOid + " · " + res.committedFiles?.join("、"));
-        setMessage("");
-        setPaths("");
-      }
-      if (action === "create") setResult("已准备工作区 " + target);
-    } catch (err) {
-      if (alive.current) setError(errorText(err));
-    } finally {
-      busy.current = false;
-      if (alive.current) setSending(false);
+  const applyCommit = (receipt: CommitReceipt, expected?: string | null) => {
+    if (receipt.action !== "commitJob" || (expected && receipt.operationId !== expected) ||
+        (receipt.targetDir && receipt.targetDir !== target) ||
+        !["idle", "running", "cancelling", "succeeded", "cancelled", "failed", "unknown"].includes(receipt.status) ||
+        (receipt.status === "succeeded" && (!receipt.result?.headOid || !Array.isArray(receipt.result.committedFiles)))) {
+      throw new Error("提交回执不完整，请核对结果。");
     }
+    if (!alive.current) return;
+    if (receipt.status === "idle") { rememberClone(commitKey, null); setCommitId(null); }
+    else if (receipt.operationId) { rememberClone(commitKey, receipt.operationId); setCommitId(receipt.operationId); }
+    setCommitState(receipt.status);
+    switch (receipt.status) {
+      case "idle": setResult("此目录没有待核对的提交任务。"); break;
+      case "running": setResult("正在提交指定文件…"); break;
+      case "cancelling": setResult("正在停止提交进程…"); break;
+      case "succeeded": setResult("已提交 " + receipt.result!.headOid + " · " + receipt.result!.committedFiles.join("、")); setMessage(""); setPaths(""); break;
+      case "failed": setResult("提交未完成。请重新读取基线。"); break;
+      case "cancelled": setResult("已取消提交。请重新读取基线。"); break;
+      case "unknown": setResult("提交结果尚未确定，不能重复提交。请核对回执或在桌面确认。"); break;
+    }
+    setError(receipt.error ? errorText(new ApiError(receipt.error)) : "");
+  };
+  useEffect(() => {
+    if (!commitId || disabled || !pendingCommit) return;
+    const abort = new AbortController();
+    let timer: ReturnType<typeof setTimeout>;
+    const poll = async () => {
+      try {
+        const receipt = await request<CommitReceipt>(instance, "/orchestration/workspace", {
+          action: "commit_status", targetDir: target, expectedGeneration: generation, operationId: commitId,
+        }, abort.signal);
+        if (abort.signal.aborted) return;
+        applyCommit(receipt, commitId);
+        if (["running", "cancelling"].includes(receipt.status)) timer = setTimeout(() => void poll(), 1500);
+      } catch (err) {
+        if (!abort.signal.aborted) { setCommitState("unknown"); setError(errorText(err)); }
+      }
+    };
+    timer = setTimeout(() => void poll(), 300);
+    return () => { abort.abort(); clearTimeout(timer); };
+  }, [commitId, disabled, pendingCommit, generation, target, instance.endpoint, instance.token]);
+
+  const commitAction = async (action: "commit" | "commit_status" | "commit_cancel") => {
+    if (disabled || busy.current || (action === "commit" && pendingCommit)) return;
+    busy.current = true; setSending(true); setError("");
+    let id = commitId;
+    try {
+      if (action === "commit") {
+        id = crypto.randomUUID(); rememberClone(commitKey, id); setCommitId(id); setCommitState("checking");
+        setResult("正在确认提交任务…"); setHead("");
+      }
+      const receipt = await request<CommitReceipt>(instance, "/orchestration/workspace", {
+        action, targetDir: target, expectedGeneration: generation, ...(id ? { operationId: id } : {}),
+        ...(action === "commit" ? { authorName, authorEmail, commitMessage, files, expectedHeadOid: head } : {}),
+      });
+      applyCommit(receipt, id);
+    } catch (err) {
+      if (!alive.current) return;
+      if (action === "commit" && err instanceof ApiError && err.code === "commit_outcome_unresolved") {
+        // Discover the prior receipt, never replace it with a new intent.
+        rememberClone(commitKey, null); setCommitId(null); setCommitState("unknown");
+      } else if (action === "commit" && err instanceof ApiError &&
+          !["connection_failed", "invalid_api_response", "request_failed", "commit_receipt_unavailable", "workspace_outcome_unresolved"].includes(err.code)) {
+        rememberClone(commitKey, null); setCommitId(null); setCommitState("failed");
+      } else { setCommitState("unknown"); }
+      setResult("请核对提交回执后继续。"); setError(errorText(err));
+    } finally { busy.current = false; if (alive.current) setSending(false); }
+  };
+  const run = async (action: "create" | "inspect") => {
+    if (disabled || busy.current) return;
+    busy.current = true; setSending(true); setError(""); setResult(""); setHead("");
+    try {
+      const res = await request<{ action: string; headOid?: string }>(instance, "/orchestration/workspace", {
+        action, targetDir: target, expectedGeneration: generation,
+      });
+      if (!alive.current) return;
+      if (res.action !== action || (action === "inspect" && !res.headOid)) throw new Error("工作区回执不完整，请刷新后核对。");
+      if (action === "inspect") setHead(res.headOid!);
+      if (action === "create") setResult("已准备工作区 " + target);
+    } catch (err) { if (alive.current) setError(errorText(err)); }
+    finally { busy.current = false; if (alive.current) setSending(false); }
   };
 
   return <details data-testid="mobile-orch-workspace-actions">
     <summary>管理工作区 · {target}</summary>
     <fieldset disabled={disabled}>
-      <button type="button" data-testid="mobile-orch-create" disabled={pendingClone} onClick={() => void run("create")}>新建 Git 仓库</button>
+      <button type="button" data-testid="mobile-orch-create" disabled={pendingClone || pendingCommit} onClick={() => void run("create")}>新建 Git 仓库</button>
       <p>可克隆授权目录内的仓库{origins.length > 0 && "或 " + origins.join("、")}</p>
-      <label>仓库地址<input value={repoUrl} disabled={pendingClone} onChange={(e) => setRepoUrl(e.target.value)} /></label>
+      <label>仓库地址<input value={repoUrl} disabled={pendingClone || pendingCommit} onChange={(e) => setRepoUrl(e.target.value)} /></label>
       <button type="button" data-testid="mobile-orch-clone"
-        disabled={cloneState === "cancelling" || cloneState === "checking"}
+        disabled={pendingCommit || cloneState === "cancelling" || cloneState === "checking"}
         onClick={() => void cloneAction(cloneState === "unknown" ? "clone_status" : pendingClone ? "clone_cancel" : repoUrl.trim() ? "clone" : "clone_status")}>
         {cloneState === "unknown" ? "核对克隆状态" : pendingClone ? "取消克隆" : repoUrl.trim() ? "克隆到此目录" : "核对克隆状态"}
       </button>
-      <button type="button" data-testid="mobile-orch-inspect"
+      <button type="button" data-testid="mobile-orch-inspect" disabled={pendingCommit}
         onClick={() => pendingClone ? void cloneAction("clone_status") : void run("inspect")}>
         {pendingClone ? "查询克隆回执" : "读取提交基线"}
       </button>
+      <button type="button" data-testid="mobile-orch-commit-status" disabled={commitState === "checking"}
+        onClick={() => void commitAction("commit_status")}>核对提交回执</button>
+      {commitState === "running" && <button type="button" data-testid="mobile-orch-commit-cancel"
+        onClick={() => void commitAction("commit_cancel")}>取消提交</button>}
       {head && <>
         <p>HEAD · {head}</p>
         <label>作者<input value={authorName} onChange={(e) => setName(e.target.value)} /></label>
@@ -216,8 +286,8 @@ export function WorkspaceActions({ instance, generation, target, origins, disabl
         <label>提交说明<input value={commitMessage} onChange={(e) => setMessage(e.target.value)} /></label>
         <label>相对路径，每行一个文件<textarea value={paths} onChange={(e) => setPaths(e.target.value)} /></label>
         <button type="button" data-testid="mobile-orch-commit"
-          disabled={pendingClone || !valid || !authorName.trim() || !authorEmail.trim() || !commitMessage.trim()}
-          onClick={() => void run("commit")}>仅提交以上文件</button>
+          disabled={pendingClone || pendingCommit || !valid || !authorName.trim() || !authorEmail.trim() || !commitMessage.trim()}
+          onClick={() => void commitAction("commit")}>仅提交以上文件</button>
       </>}
     </fieldset>
     {result && <p role="status">{result}</p>}

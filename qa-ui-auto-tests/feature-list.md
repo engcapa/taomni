@@ -16860,6 +16860,8 @@ files:
   - mobile-web/src/orchDrafts.ts
   - src-tauri/src/mobile/orchestration_routes.rs
   - src-tauri/src/mobile/orchestration_git.rs
+  - src-tauri/src/mobile/orchestration_workspace.rs
+  - src-tauri/src/mobile/orchestration_commit.rs
   - src-tauri/src/mobile/orchestration_clone.rs
   - src-tauri/src/mobile/orchestration_clone_command.rs
   - src-tauri/src/mobile/auth.rs
@@ -16935,6 +16937,14 @@ controls:
   - id: mobile-orch-commit
     selector: '[data-testid="mobile-orch-commit"]'
     kind: interactive
+  - id: mobile-orch-commit-status
+    selector: '[data-testid="mobile-orch-commit-status"]'
+    kind: interactive
+    optional: true  # mobile paired-device workflow; dedicated mobile renderer/HTTP regressions
+  - id: mobile-orch-commit-cancel
+    selector: '[data-testid="mobile-orch-commit-cancel"]'
+    kind: interactive
+    optional: true  # only during a live host commit, dedicated mobile renderer/HTTP regressions
   - id: mobile-offline-note
     selector: '[data-testid="mobile-offline-note"]'
     kind: display

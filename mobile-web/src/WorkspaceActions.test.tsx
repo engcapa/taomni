@@ -112,3 +112,29 @@ it("retires an exact missing operation only after a live Core status check, neve
   expect(screen.getByTestId("mobile-orch-create")).toBeEnabled();
   expect(sent).toHaveLength(1);
 });
+
+it("reconciles a lost commit receipt without replaying it after remount", async () => {
+  let id: string | undefined;
+  let recovered = false;
+  const sent: Array<Record<string, unknown>> = [];
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (_url, init) => {
+    const body = payload(init); sent.push(body);
+    if (body.action === "inspect") return new Response(JSON.stringify({ action: "inspect", headOid: "old" }));
+    if (body.action === "commit") { id = body.operationId; throw new TypeError("connection lost"); }
+    return new Response(JSON.stringify({ action: "commitJob", operationId: id, status: recovered ? "succeeded" : "unknown",
+      ...(recovered ? { result: { headOid: "new", committedFiles: ["a.txt"] } } : {}) }));
+  });
+  const view = render(<Workspace />);
+  fireEvent.click(screen.getByTestId("mobile-orch-inspect"));
+  await screen.findByText("HEAD · old");
+  for (const [label, value] of [["作者", "Dev"], ["邮箱", "dev@example.invalid"], ["提交说明", "Fix"], ["相对路径，每行一个文件", "a.txt"]]) {
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  }
+  fireEvent.click(screen.getByTestId("mobile-orch-commit"));
+  await screen.findByText("请核对提交回执后继续。");
+  expect(screen.getByTestId("mobile-orch-inspect")).toBeDisabled();
+  view.unmount(); recovered = true; render(<Workspace />);
+  await screen.findByText(/已提交 new/);
+  expect(sent.filter((row) => row.action === "commit")).toHaveLength(1);
+  expect(sent.filter((row) => row.action === "commit_status").every((row) => row.operationId === id)).toBe(true);
+});

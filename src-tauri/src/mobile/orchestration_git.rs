@@ -247,6 +247,129 @@ pub(super) fn run_git_env(
     gate.run_git(cmd, args.first() == Some(&"update-ref"))
 }
 
+/// Git's own worktree index lock serializes this publication with other
+/// mobile requests and normal desktop Git operations, including linked worktrees.
+struct IndexPublication {
+    index: PathBuf,
+    lock: PathBuf,
+    file: Option<std::fs::File>,
+    original: Option<Vec<u8>>,
+    published: bool,
+}
+impl IndexPublication {
+    fn acquire(gate: &WorkspaceMutation, target: &StdPath) -> Result<Self, ApiError> {
+        let index = PathBuf::from(run_git_env(
+            gate,
+            target,
+            &[],
+            &["rev-parse", "--path-format=absolute", "--git-path", "index"],
+        )?);
+        let parent = std::fs::canonicalize(index.parent().ok_or("path_denied")?)
+            .map_err(|_| "path_denied")?;
+        let index = parent.join(index.file_name().ok_or("path_denied")?);
+        let lock = index.with_file_name(format!(
+            "{}.lock",
+            index.file_name().ok_or("path_denied")?.to_string_lossy()
+        ));
+        let file = gate.with_live(|| {
+            std::fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&lock)
+                .map_err(|_| "index_conflict".into())
+        })?;
+        let mut publication = Self {
+            index,
+            lock,
+            file: Some(file),
+            original: None,
+            published: false,
+        };
+        publication.original = publication.read_index()?;
+        Ok(publication)
+    }
+    fn read_index(&self) -> Result<Option<Vec<u8>>, ApiError> {
+        match std::fs::symlink_metadata(&self.index) {
+            Ok(m) if m.is_file() && !m.file_type().is_symlink() && m.len() <= 128 * 1024 * 1024 => {
+                std::fs::read(&self.index)
+                    .map(Some)
+                    .map_err(|_| "index_conflict".into())
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            _ => Err("index_conflict".into()),
+        }
+    }
+    fn verify(&self) -> Result<(), ApiError> {
+        if self.read_index()? != self.original {
+            return Err("index_conflict".into());
+        }
+        Ok(())
+    }
+    fn prepare(&mut self, shadow: &StdPath) -> Result<(), ApiError> {
+        use std::io::Write;
+        let data = std::fs::read(shadow).map_err(|_| "git_commit_failed")?;
+        let file = self.file.as_mut().ok_or("index_conflict")?;
+        file.write_all(&data)
+            .and_then(|_| file.sync_all())
+            .map_err(|_| "git_commit_failed".into())
+    }
+    fn publish(mut self) -> Result<(), ApiError> {
+        self.verify()?;
+        drop(self.file.take());
+        std::fs::rename(&self.lock, &self.index).map_err(|_| "workspace_outcome_unresolved")?;
+        self.published = true;
+        Ok(())
+    }
+}
+impl Drop for IndexPublication {
+    fn drop(&mut self) {
+        drop(self.file.take());
+        if !self.published {
+            let _ = std::fs::remove_file(&self.lock);
+        }
+    }
+}
+
+fn check_head_and_branch(
+    gate: &WorkspaceMutation,
+    target: &StdPath,
+    head: &str,
+    branch: &str,
+) -> Result<(), ApiError> {
+    let current_branch = run_git_env(gate, target, &[], &["symbolic-ref", "HEAD"])?;
+    let current_head = match run_git_env(gate, target, &[], &["rev-parse", "--verify", "HEAD"]) {
+        Ok(v) => v,
+        Err(e) if e.0 == "git_commit_failed" => "UNBORN".into(),
+        Err(e) => return Err(e),
+    };
+    if current_branch != branch || current_head != head {
+        return Err("head_mismatch".into());
+    }
+    Ok(())
+}
+
+/// Compare the exact selected index entry with the old/new tree. A staged
+/// version distinct from both is another user's content, never overwrite it.
+fn tree_entry(
+    gate: &WorkspaceMutation,
+    target: &StdPath,
+    tree: &str,
+    path: &str,
+) -> Result<Option<(String, String)>, ApiError> {
+    let line = run_git_env(gate, target, &[], &["ls-tree", tree, "--", path])?;
+    if line.is_empty() {
+        return Ok(None);
+    }
+    let mut fields = line.split_whitespace();
+    let mode = fields.next().ok_or("index_conflict")?;
+    let kind = fields.next().ok_or("index_conflict")?;
+    let oid = fields.next().ok_or("index_conflict")?;
+    if kind != "blob" {
+        return Err("index_conflict".into());
+    }
+    Ok(Some((mode.into(), oid.into())))
+}
+
 /// Commit STRICTLY the requested literal files using an isolated temporary `GIT_INDEX_FILE`
 /// initialized from `HEAD`, verify the resulting tree diff equals ONLY requested files,
 /// advance the branch via compare-and-swap `update-ref`, and preserve all OTHER pre-existing
@@ -260,7 +383,8 @@ pub(super) fn isolated_literal_commit(
     author_name: &str,
     author_email: &str,
 ) -> Result<(String, Vec<String>), ApiError> {
-    let current_head = match run_git_env(gate, target, &[], &["rev-parse", "HEAD"]) {
+    let mut publication = IndexPublication::acquire(gate, target)?;
+    let current_head = match run_git_env(gate, target, &[], &["rev-parse", "--verify", "HEAD"]) {
         Ok(head) => head,
         Err(error) if error.0 == "git_commit_failed" => "UNBORN".into(),
         Err(error) => return Err(error),
@@ -386,66 +510,85 @@ pub(super) fn isolated_literal_commit(
         )?
     };
 
-    // Atomic CAS ref update: fails with `head_mismatch` if HEAD drifted concurrently!
+    // Prepare an entire new real index from the stable original. Only clean
+    // or already-matching selected entries may change. Other entries (and
+    // their flags) remain in the shadow index, which is published once.
+    let shadow = tmp.path().join("real-shadow.index");
+    let shadow_raw = shadow.to_str().ok_or("path_denied")?;
+    let shadow_env = [("GIT_INDEX_FILE", shadow_raw)];
+    if let Some(original) = &publication.original {
+        std::fs::write(&shadow, original).map_err(|_| "git_commit_failed")?;
+    } else {
+        run_git_env(gate, target, &shadow_env, &["read-tree", "--empty"])?;
+    }
+    for f in &actual_changed {
+        let staged = run_git_env(gate, target, &shadow_env, &["ls-files", "--stage", "--", f])?;
+        let index_entry = if staged.is_empty() {
+            None
+        } else {
+            let mut parts = staged.split_whitespace();
+            let mode = parts.next().ok_or("index_conflict")?;
+            let oid = parts.next().ok_or("index_conflict")?;
+            if parts.next() != Some("0") || staged.lines().count() != 1 {
+                return Err("index_conflict".into());
+            }
+            Some((mode.to_owned(), oid.to_owned()))
+        };
+        let old = if has_head {
+            tree_entry(gate, target, &current_head, f)?
+        } else {
+            None
+        };
+        let new = tree_entry(gate, target, &new_tree, f)?;
+        if index_entry != old && index_entry != new {
+            return Err("index_conflict".into());
+        }
+        if index_entry == new {
+            continue;
+        }
+        if let Some((mode, oid)) = new {
+            run_git_env(
+                gate,
+                target,
+                &shadow_env,
+                &[
+                    "update-index",
+                    "--add",
+                    "--cacheinfo",
+                    &format!("{mode},{oid},{f}"),
+                ],
+            )?;
+        } else {
+            run_git_env(
+                gate,
+                target,
+                &shadow_env,
+                &["update-index", "--force-remove", "--", f],
+            )?;
+        }
+    }
+    publication.prepare(&shadow)?;
+    publication.verify()?;
+    check_head_and_branch(gate, target, &current_head, &branch_ref)?;
+    // Branch CAS and index publication are two distinct effects; an unknown
+    // result between them MUST keep the durable operation fence.
     let cas_old = if has_head {
         current_head.as_str()
     } else {
         "0000000000000000000000000000000000000000"
     };
     gate.check()?;
-    if let Err(error) = run_git_env(
+    run_git_env(
         gate,
         target,
         &[],
         &["update-ref", &branch_ref, &new_commit, cas_old],
-    ) {
-        // Inspect only under still-live authority; an unprovable update is
-        // never reported as a safe retry. A known different ref preserves
-        // the explicit concurrent-HEAD conflict contract.
-        if let Ok(observed) =
-            run_git_env(gate, target, &[], &["rev-parse", "--verify", &branch_ref])
-        {
-            if observed != current_head && observed != new_commit {
-                return Err("head_mismatch".into());
-            }
-        }
-        return Err(error);
-    }
-
-    // Sync ONLY the committed literal paths in the real `.git/index` so all other pre-existing
-    // staged files remain completely untouched!
-    for f in &actual_changed {
-        let entry = Some(
-            run_git_env(gate, target, &[], &["ls-tree", &new_tree, "--", f])
-                .map_err(|_| "workspace_outcome_unresolved")?,
-        );
-        if let Some(line) = entry.filter(|s| !s.is_empty()) {
-            // Format: "<mode> <type> <oid>\t<path>"
-            let mut parts = line.split_whitespace();
-            if let (Some(mode), Some(_ty), Some(oid)) = (parts.next(), parts.next(), parts.next()) {
-                run_git_env(
-                    gate,
-                    target,
-                    &[],
-                    &[
-                        "update-index",
-                        "--add",
-                        "--cacheinfo",
-                        &format!("{mode},{oid},{f}"),
-                    ],
-                )
-                .map_err(|_| "workspace_outcome_unresolved")?;
-            }
-        } else {
-            run_git_env(
-                gate,
-                target,
-                &[],
-                &["update-index", "--force-remove", "--", f],
-            )
-            .map_err(|_| "workspace_outcome_unresolved")?;
-        }
-    }
+    )
+    .map_err(|_| "workspace_outcome_unresolved")?;
+    check_head_and_branch(gate, target, &new_commit, &branch_ref)
+        .map_err(|_| "workspace_outcome_unresolved")?;
+    gate.with_live(|| publication.publish())
+        .map_err(|_| "workspace_outcome_unresolved")?;
     gate.check().map_err(|_| "workspace_outcome_unresolved")?;
     Ok((new_commit, actual_changed))
 }

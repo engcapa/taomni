@@ -122,6 +122,7 @@ pub(super) struct WorkspaceMutation {
     target: PathBuf,
     fence: VaultFence,
     deadline: Instant,
+    cancellation: Option<tokio_util::sync::CancellationToken>,
 }
 
 impl WorkspaceMutation {
@@ -142,14 +143,28 @@ impl WorkspaceMutation {
             generation: generation.to_owned(),
             fence: VaultFence::begin(s, vault_epoch, deadline)?,
             deadline,
+            cancellation: None,
         };
         gate.check()?;
         Ok(gate)
     }
 
+    pub(super) fn with_cancellation(
+        mut self,
+        cancellation: tokio_util::sync::CancellationToken,
+    ) -> Self {
+        self.cancellation = Some(cancellation);
+        self
+    }
+
     fn check_locked(&self, auth: &Auth) -> Result<(), ApiError> {
         let core = self.service.core.state().core.orchestration.service();
         if Instant::now() >= self.deadline
+            || self
+                .cancellation
+                .as_ref()
+                .is_some_and(|token| token.is_cancelled())
+            || !auth.has_capability(&self.device, super::auth::DeviceCapability::Operate)
             || core.generation() != self.generation
             || auth.handover_epoch(&self.device) != Some(self.epoch)
         {

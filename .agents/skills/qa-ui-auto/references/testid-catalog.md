@@ -4120,6 +4120,8 @@
 - `[data-testid="mobile-orch-clone"]` — interactive — F-MOBILE-1.mobile-orch-clone
 - `[data-testid="mobile-orch-inspect"]` — interactive — F-MOBILE-1.mobile-orch-inspect
 - `[data-testid="mobile-orch-commit"]` — interactive — F-MOBILE-1.mobile-orch-commit
+- `[data-testid="mobile-orch-commit-status"]` — interactive [optional] — F-MOBILE-1.mobile-orch-commit-status
+- `[data-testid="mobile-orch-commit-cancel"]` — interactive [optional] — F-MOBILE-1.mobile-orch-commit-cancel
 - `[data-testid="mobile-offline-note"]` — display — F-MOBILE-1.mobile-offline-note
 - `[data-testid="mobile-instance-availability"]` — display — F-MOBILE-1.mobile-instance-availability
 - `[data-testid="mobile-control-warning"]` — display — F-MOBILE-1.mobile-control-warning
