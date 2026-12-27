@@ -1,8 +1,8 @@
 # Browser V2 实施计划与 qa-ui-auto 任务卡
 
-[回到设计](../tao-browser-v2-design.md) · [Settings v1](settings-v1.drawio.png)
+[回到设计](../tao-browser-v2-design.md) · [Settings v1](settings-v1.drawio.png) · [开发 checkpoint 与验证记录](development-checkpoints.md)
 
-**全部任务当前为 PLANNED / UNRUN，可按本文认领开发。** 这是产品开发和验证的交接清单，未指派具体开发者。按依赖而非数字顺序执行。数字前两位对应父任务与 AC，V 编号限于 Browser V2。`R-xx` 是[附录 A](#risk-register) 的风险编号，只有实际验收才能关闭。
+**按任务看板的实际状态与 checkpoint 推进；未验收项仍是 UNRUN。** 这是产品开发和验证的交接清单。按依赖而非数字顺序执行。数字前两位对应父任务与 AC，V 编号限于 Browser V2。`R-xx` 是[附录 A](#risk-register) 的风险编号，只有实际验收才能关闭。
 
 ## 0. 交接协议（接手前必读）
 
