@@ -6,7 +6,7 @@ modes: [native]
 native_platforms:
 - Linux
 - Windows
-fixtures: [reset_db, mobile_service]
+fixtures: [reset_db, mobile_service, mobile_browser_target]
 timeout_sec: 180
 description: >-
   Launch packaged native Taomni with isolated settings/DB, confirm remote screen capture starts

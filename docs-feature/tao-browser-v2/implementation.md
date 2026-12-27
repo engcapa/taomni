@@ -154,7 +154,7 @@
 - **qa-ui-auto 覆盖增强**　增强或承接 TC-BROWSER-009、TC-BROWSER-012、TC-BROWSER-033、TC-MOBILE-020、TC-MOBILE-021。TC-BROWSER-009 的默认内置浏览器断言改为默认询问。拟补 `TC-BV2-007`（B+N，`TC-BV2-007-link-routing.testcase.yaml`）。
 - **新增步骤与通过条件**　从签名 Mail 分离窗、终端、Notes、Notepad、Markdown、工作区触发链接，取消零启动，确认唯一接收。旧 label 重用无效。旧手机端请求与 IM 命令不打开网站，独立屏幕及输入仍按授权工作。
 - **Browser 会话与偏好断言**　升级含旧 `internal`、`system`、损坏值三种 profile，结果依次为询问、系统、询问且原值未覆盖。升级前建好的 Browser 会话在升级后名称、地址、分组不变；双击、命令面板、快速连接、工作区面板、导入导出往返各验一次，系统打开接收器每次确认只收一次，取消为零。Welcome 恢复不自动打开。Agent `session_open` 未获写授权时为零打开。
-- **checkpoint（独立准备）**　Core `links.rs` 持有普通 HTTP(S) URL 接纳与保留名称校验，旧 Browser 与移动入口映射原错误；策略记录包含未来 ask/system 值，尚未接入真实默认询问或保存会话分派。已添加 TC-BV2-007（54 步 B+N）明确外链取消、确认两次且各一次接收、原预览 owner 和 bytes 不变，Windows B 单 worker 实测通过（两次首次失败及复测见 checkpoint），匹配 QA Release N 007/009/033 通过。TC-MOBILE-021 两次在真实页面加载 POST 缺失处失败，屏幕/输入后续断言未运行，明确保留缺口；保留旧 TC-BROWSER-009，不将其默认 internal 断言提前替换。IN_PROGRESS，非 DONE。
+- **checkpoint（独立准备）**　Core `links.rs` 持有普通 HTTP(S) URL 接纳与保留名称校验，旧 Browser 与移动入口映射原错误；策略记录包含未来 ask/system 值，尚未接入真实默认询问或保存会话分派。已添加 TC-BV2-007（54 步 B+N）明确外链取消、确认两次且各一次接收、原预览 owner 和 bytes 不变，Windows B 单 worker 实测通过（两次首次失败及复测见 checkpoint），匹配 QA Release N 007/009/033 通过。TC-MOBILE-021 两次加载 POST 缺失失败后，复用已存在的 Windows 隔离站点启动夹具（未改产品策略），同一 Release 上 033/021 复测 2/2 实测通过，包含独立屏幕、真实 OS 输入及嵌入 Mobile Web；保留错误证据，此为旧入口基线行为、非最终移除验收；保留旧 TC-BROWSER-009，不将其默认 internal 断言提前替换。IN_PROGRESS，非 DONE。
 
 <a id="task-01f"></a>
 ### TASK-01F　重整 Core Settings 与预览 UI

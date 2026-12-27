@@ -161,7 +161,9 @@ def _finish_receipt(ctx, receipt):
 def setup_target(ctx):
     import os
     import platform
-    if platform.system() != "Windows" or ctx.case_id != "TC-BROWSER-033":
+    # Both Native desktop-remote cases need their owned Windows target origin
+    # registered before the application and WebView driver start.
+    if platform.system() != "Windows" or ctx.case_id not in {"TC-BROWSER-033", "TC-MOBILE-021"}:
         return
     from .fixtures.browser_route_origin import map_windows_fixture
     ctx.remote_target = _start_target_server()

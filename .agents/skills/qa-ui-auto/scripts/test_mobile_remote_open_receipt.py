@@ -1,8 +1,12 @@
 """Offline evidence and one-shot submission only. No mobile service or browser runs."""
 import http.client
 import json
+import os
+import tempfile
 import unittest
-from unittest.mock import patch
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
 
 from qa_ui_auto import mobile_desktop_remote as remote
 
@@ -28,6 +32,48 @@ class MobileOpenReceipt(unittest.TestCase):
                 self.assertEqual(saved, {'last_started_operation': 'open-managed-browser'})
                 for private in (endpoint, token, address):
                     self.assertNotIn(private, str(raised.exception) + json.dumps(saved))
+
+
+class OwnedWindowsTargetFixture(unittest.TestCase):
+    def test_only_two_native_remote_cases_map_the_owned_target_before_start(self):
+        for system, case_id, expected in (
+            ("Windows", "TC-BROWSER-033", True),
+            ("Windows", "TC-MOBILE-021", True),
+            ("Windows", "TC-MOBILE-020", False),
+            ("Linux", "TC-MOBILE-021", False),
+        ):
+            with self.subTest(system=system, case_id=case_id), tempfile.TemporaryDirectory() as directory:
+                ctx = SimpleNamespace(case_dir=directory, case_id=case_id)
+                target = (Mock(), object(), {})
+                original_path = os.environ.get("PATH", "")
+                with patch("platform.system", return_value=system), \
+                     patch.object(remote, "_start_target_server", return_value=target) as start, \
+                     patch("qa_ui_auto.fixtures.browser_route_origin.map_windows_fixture", return_value="http://browser.taomni.test:12345") as map_origin, \
+                     patch("qa_ui_auto.fixtures.browser_route_origin.restore_origin") as restore:
+                    try:
+                        remote.setup_target(ctx)
+                        if expected:
+                            start.assert_called_once_with()
+                            map_origin.assert_called_once_with(ctx, target[0])
+                            self.assertIs(ctx.remote_target, target)
+                            self.assertEqual(ctx.remote_origin, "http://browser.taomni.test:12345")
+                            driver_env = Path(directory) / "remote-driver-env"
+                            self.assertTrue(driver_env.is_dir())
+                            self.assertEqual(os.environ["PATH"], original_path + os.pathsep + str(driver_env.resolve()))
+                        else:
+                            start.assert_not_called()
+                            map_origin.assert_not_called()
+                            self.assertFalse(hasattr(ctx, "remote_target"))
+                    finally:
+                        remote.teardown_target(ctx)
+                    if expected:
+                        restore.assert_called_once_with(ctx)
+                        target[0].shutdown.assert_called_once_with()
+                        target[0].server_close.assert_called_once_with()
+                    else:
+                        restore.assert_not_called()
+                    self.assertFalse(hasattr(ctx, "remote_target"))
+                    self.assertEqual(os.environ.get("PATH", ""), original_path)
 
 
 class IndependentDocumentReceipt(unittest.TestCase):

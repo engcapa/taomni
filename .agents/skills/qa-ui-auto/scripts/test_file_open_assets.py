@@ -34,7 +34,21 @@ class FileOpenAssetsTests(unittest.TestCase):
         self.assertEqual((self.root / "unsafe.svg").read_bytes(), fixture.SVG.encode())
         self.assertGreater((self.root / "large.txt").stat().st_size, 5 * 1024 * 1024)
         self.assertEqual(hashlib.sha256((self.root / "assets/pixel.png").read_bytes()).hexdigest(), self.ctx.values["file_open_png_sha"])
-        self.assertEqual(json.loads(self.ctx.values["file_open_workspace"])["workspaces"][0]["rootFolders"][0]["path"], str(self.root))
+        # Workspace fixture paths use slash-normalized transport spelling.
+        self.assertEqual(json.loads(self.ctx.values["file_open_workspace"])["workspaces"][0]["rootFolders"][0]["path"], self.root.as_posix())
+
+    def test_case_owned_external_html_digest_matches_native_source(self):
+        self.assertNotIn("file_open_browser_link_sha", self.ctx.values)
+        ctx = SimpleNamespace(
+            cfg={"app": {"mode": "native"}}, values={"browser_site_origin": "http://127.0.0.1:12345"},
+            report_root=self.report, case_dir=self.report / "external", case_id="TC-BV2-007", worker_id=1,
+        )
+        fixture.setup(ctx)
+        path = Path(ctx.values["file_open_root"]) / "browser-link.html"
+        data = path.read_bytes()
+        self.assertIn(b"https://example.test/from-local", data)
+        self.assertEqual(ctx.values["file_open_browser_link_sha"], hashlib.sha256(data).hexdigest())
+        self.assertFalse((self.root / "browser-link.html").exists())
 
     def test_oracle_reads_host_bytes_exactly_and_retains_failed_receipt(self):
         oracle.native(self.ctx, {"path": str(self.root / "notes.txt"), "equals": fixture.TEXT})

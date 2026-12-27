@@ -3,6 +3,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import TestCase, main
 from unittest.mock import Mock, patch
+import hashlib
 import json
 import tempfile
 import sqlite3
@@ -26,6 +27,26 @@ class BackupCloudFixtureTest(TestCase):
             backup_cloud.setup(ctx)
         self.addCleanup(backup_cloud.teardown, ctx)
         return ctx
+
+    def test_portable_restore_fixture_records_original_archive_and_absent_markers(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            ctx = self.native(root, "TC-BROWSER-049")
+            archive = Path(ctx.values["legacy_archive_path"])
+            self.assertEqual(archive, root / "backups" / "portable-browser.taobak")
+            self.assertEqual(ctx.values["legacy_archive_sha"], hashlib.sha256(archive.read_bytes()).hexdigest())
+            for key, name in (
+                ("restore_intent_path", "restore_intent.json"),
+                ("pending_restore_path", ".pending_restore"),
+                ("restore_journal_path", "restore_journal.json"),
+            ):
+                self.assertEqual(Path(ctx.values[key]), root / name)
+                self.assertFalse(Path(ctx.values[key]).exists())
+            with zipfile.ZipFile(archive) as reader:
+                payload = json.loads(reader.read("browser/portable-v1.json"))
+                self.assertEqual(payload["identities"][0]["bookmarks"][0]["title"], "Portable bookmark")
+                self.assertFalse(payload["historyIncluded"])
+            backup_cloud.teardown(ctx)
 
     def test_native_authorization_polls_until_cancelled_without_issuing_tokens(self):
         with tempfile.TemporaryDirectory() as directory:
