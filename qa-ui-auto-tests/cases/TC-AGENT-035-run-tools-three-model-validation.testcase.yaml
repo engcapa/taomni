@@ -99,6 +99,44 @@ steps:
 - assert_not_visible: '[data-testid="fleet-tools-result"]'
 - click: '[data-testid="fleet-tools-close"]'
 - assert_no_runtime_errors: null
+- click: '[data-testid="fleet-run-tools"]'
+- assert_disabled: '[data-testid="fleet-docx-read"]'
+- fill:
+    selector: '[data-testid="fleet-docx-path"]'
+    value: '../report.docx'
+- assert_disabled: '[data-testid="fleet-docx-read"]'
+- fill:
+    selector: '[data-testid="fleet-docx-path"]'
+    value: 'docs/report.docx'
+- assert_enabled: '[data-testid="fleet-docx-read"]'
+- click: '[data-testid="fleet-docx-read"]'
+- assert_text:
+    selector: '[data-testid="fleet-docx-error"]'
+    contains: orch.error.previewOnly
+- assert_not_visible: '[data-testid="fleet-docx-result"]'
+- click: '[data-testid="fleet-tools-close"]'
+- assert_no_runtime_errors: null
+- click: '[data-testid="agents-dispatch-open"]'
+- fill:
+    selector: '[data-testid="fleet-new-run-objective"]'
+    value: 'Read scoped DOCX body'
+- fill:
+    selector: '[data-testid="fleet-new-run-project"]'
+    value: 'preview-docx-repo'
+- wait_for: '[data-testid="fleet-request-docx-read"]:not(:checked)'
+- click: '[data-testid="fleet-request-docx-read"]'
+- assert_text:
+    selector: '[data-testid="fleet-plan-scope"]'
+    contains: viewer.read_docx
+- click: '[data-testid="fleet-new-run-submit"]'
+- wait_for: '[data-testid="fleet-approve-docx-read"]:not(:checked)'
+- click: '[data-testid="fleet-approve-docx-read"]'
+- wait_for: '[data-testid="fleet-approve-docx-read"]:checked'
+- click: '[data-testid="fleet-approve-docx-read"]'
+- wait_for: '[data-testid="fleet-approve-docx-read"]:not(:checked)'
+- click: '[data-testid="fleet-plan-approve"]'
+- assert_not_visible: '[data-testid="fleet-approve-docx-read"]'
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -153,6 +191,31 @@ verification:
     - {step: 54, expectation: There is no fabricated branch receipt.}
     - {step: 56, expectation: Closing tools leaves no runtime errors.}
     results: [51, 53, 54, 56]
+  - id: R5
+    requirement: The scoped DOCX body projection rejects unsafe relative paths and browser preview never fabricates document contents.
+    ui_standard: [UI-BTN-01, UI-DLG-04, UI-PAT-06]
+    actions: [57, 59, 61, 63, 66]
+    checkpoints:
+    - {step: 58, expectation: Empty path cannot read a document.}
+    - {step: 60, expectation: Parent traversal cannot start a document read.}
+    - {step: 62, expectation: A relative DOCX path enables the explicit read.}
+    - {step: 64, expectation: Browser preview visibly rejects real document access.}
+    - {step: 65, expectation: No fabricated document projection is displayed.}
+    - {step: 67, expectation: Closing tools leaves no runtime errors.}
+    results: [58, 60, 62, 64, 65, 67]
+  - id: R6
+    requirement: DOCX body reading is opt-in, and a plan request does not silently approve the scope.
+    ui_standard: [UI-BTN-01, UI-DLG-04, UI-PAT-06]
+    actions: [68, 69, 70, 72, 74, 76, 78, 80]
+    checkpoints:
+    - {step: 71, expectation: The optional document scope is unchecked in a new plan.}
+    - {step: 73, expectation: Choosing the scope visibly changes the request ceiling.}
+    - {step: 75, expectation: The saved plan still requires express scope approval.}
+    - {step: 77, expectation: The person can explicitly select this scope.}
+    - {step: 79, expectation: The person can remove that consent before approving.}
+    - {step: 81, expectation: The plan approval returns without an outstanding scope checkbox.}
+    - {step: 82, expectation: No runtime errors.}
+    results: [71, 73, 75, 77, 79, 81, 82]
   visual:
   - check: Run Tools validation layout
     method: manual

@@ -7,6 +7,12 @@ use rusqlite::{OptionalExtension, params};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
+/// Durable marker set by Core, never supplied by an approval caller.
+pub(crate) fn is_main_only_event(event: &OrchestrationEvent) -> bool {
+    event.event_type == "domain.sqlite_metadata_read"
+        || (event.event_type.starts_with("approval.") && event.projection["desktopOnly"] == true)
+}
+
 impl OrchestrationStore {
     pub fn create_gate(
         &mut self,
@@ -189,20 +195,58 @@ impl OrchestrationStore {
         Ok(rows)
     }
 
+    /// Keep private events in the result sequence without exposing their payload
+    /// or identity. The marker survives deletion of the approval row; the SQL
+    /// fallback covers old events that predate the marker.
+    pub(super) fn redact_main_only_events(
+        &self,
+        events: &mut [OrchestrationEvent],
+    ) -> Result<(), OrchestrationError> {
+        for event in events {
+            let private = is_main_only_event(event)
+                || (event.event_type.starts_with("approval.")
+                    && self.conn.query_row(
+                        "SELECT EXISTS(SELECT 1 FROM approvals WHERE id=?1 AND command='db.describe_table')",
+                        [&event.entity_id], |r| r.get::<_, bool>(0),
+                    ).map_err(|e| store_err("verify approval event audience", e))?);
+            if private {
+                event.event_type = "projection.invalidated".into();
+                event.entity_id.clear();
+                event.run_id = None;
+                event.projection = Value::Null;
+                event.revision = "0".into();
+            }
+        }
+        Ok(())
+    }
+
     pub fn build_snapshot(
         &self,
         subscription_id: String,
+    ) -> Result<SubscriptionSnapshot, OrchestrationError> {
+        self.build_snapshot_for_window(subscription_id, "", false)
+    }
+
+    pub(super) fn build_snapshot_for_window(
+        &self,
+        subscription_id: String,
+        window_label: &str,
+        allow_main_private: bool,
     ) -> Result<SubscriptionSnapshot, OrchestrationError> {
         let watermark = self.watermark_seq().map_err(|e| store_msg_err(&e))?;
         let runs = self.list_runs_json()?;
         let mut tasks = self.list_tasks_json(None)?;
         let annotations = self.project_reviews(&mut tasks)?;
-        let approvals = self.list_approvals_json()?;
+        let approvals = self.list_approvals_for_window(
+            allow_main_private
+                && window_label == "main"
+                && !self.conn.is_readonly("main").unwrap_or(true),
+        )?;
         let questions = self.list_questions_json()?;
         let active_slots = self.active_slot_count()?;
         Ok(SubscriptionSnapshot {
             subscription_id,
-            window_label: String::new(),
+            window_label: window_label.to_owned(),
             annotations,
             capabilities: vec![
                 "run.plan".into(),
@@ -336,17 +380,22 @@ impl OrchestrationStore {
         Ok(Value::Array(items))
     }
 
+    /// Generic observers never receive main-window-only approval details.
     pub fn list_approvals_json(&self) -> Result<Value, OrchestrationError> {
+        self.list_approvals_for_window(false)
+    }
+
+    fn list_approvals_for_window(&self, main: bool) -> Result<Value, OrchestrationError> {
         let mut stmt = self
             .conn
             .prepare(
                 "SELECT id, run_id, task_id, dispatch_id, target_id, version, state, person_only,
                  owner_label, owner_revision, expires_at, preview_json, preview_hash, decision, reason, created_at
-                 FROM approvals ORDER BY created_at DESC",
+                 FROM approvals WHERE ?1 OR COALESCE(command,'') != 'db.describe_table' ORDER BY created_at DESC",
             )
             .map_err(|e| store_err("list approvals prepare failed", e))?;
         let items: Vec<Value> = stmt
-            .query_map([], |r| {
+            .query_map([main], |r| {
                 let raw: String = r.get(11)?;
                 let preview: Value = serde_json::from_str(&raw).unwrap_or(Value::Null);
                 let version: i64 = r.get(5)?;

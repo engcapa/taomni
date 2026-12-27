@@ -3,6 +3,7 @@ import { CheckCircle2, ShieldAlert } from "lucide-react";
 import { useT } from "../../lib/i18n";
 import type { OrchestrationApproval } from "../../lib/orchestration/ipc";
 import { useOrchestrationStore } from "../../stores/orchestrationStore";
+import { useVaultStore } from "../../stores/vaultStore";
 import { Button } from "../ui/Button";
 
 export function useDeadline(deadline?: number | null) {
@@ -28,13 +29,16 @@ export function FleetApproval({ approval, branch, busy, decide, readOnly = false
   const windowLabel = useOrchestrationStore((s) => s.windowLabel);
   const connected = useOrchestrationStore((s) => s.connected);
   const transferOwner = useOrchestrationStore((s) => s.transferApprovalOwner);
+  const vaultBlocked = useVaultStore((s) => s.state === "locked" || s.transitionPending || s.requiresUnlock);
   const owner = windowLabel === approval.ownerLabel;
   const elapsed = useDeadline(approval.expiresAtMs);
   const open = approval.state === "open";
   const expired = approval.state === "expired" || (open && elapsed);
   const preview = approval.preview;
+  const mainOnly = preview?.scope === "sqlite.table.metadata.once";
   const valid = !!approval.previewHash && !!preview && typeof preview.summary === "string" &&
     !!preview.summary.trim() && preview.target === approval.targetId && preview.branch === branch;
+  if (mainOnly && (vaultBlocked || !connected || windowLabel !== "main")) return null;
   return (
     <section data-testid="fleet-approval-card"
       className="space-y-3 overflow-hidden rounded border border-[var(--taomni-warning-border)] bg-[var(--taomni-panel-bg)] text-xs">
@@ -59,7 +63,8 @@ export function FleetApproval({ approval, branch, busy, decide, readOnly = false
       </dl>
       <div className="space-y-2 px-4 pb-3" data-testid="fleet-approval-impact">
         {valid ? <>
-          <p className="font-medium">{String(preview.summary)}</p>
+          <p className="font-medium break-all">{String(preview.summary)}</p>
+          {mainOnly && <p>{t("orchestration.approvalSqliteMetadataOnce")}</p>}
           {preview.scope === "file.edit.once" && <p>{t("orchestration.approvalScope")}</p>}
         </> : <p>{t("orchestration.noPreview")}</p>}
         <div className="flex flex-wrap items-center justify-between gap-2 text-[var(--taomni-text-muted)]">
@@ -70,7 +75,7 @@ export function FleetApproval({ approval, branch, busy, decide, readOnly = false
           {!owner && (
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p role="status">{t("orchestration.ownerOnly", { label: approval.ownerLabel })}</p>
-              <Button
+              {!mainOnly && <Button
                 data-testid="fleet-approval-transfer"
                 disabled={readOnly || !connected || busy !== null}
                 onClick={() => {
@@ -80,7 +85,7 @@ export function FleetApproval({ approval, branch, busy, decide, readOnly = false
                 className="px-2 py-0.5 text-ui-small"
               >
                 {t("orchestration.approvalTransferHere")}
-              </Button>
+              </Button>}
             </div>
           )}
           <div className="flex flex-wrap justify-end gap-2">

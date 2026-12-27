@@ -398,6 +398,26 @@ describe("Fleet v1.2 decision and review contracts", () => {
     }]);
   });
 
+  it.each([false, true])("requests SQLite metadata separately and independently narrows approval (%s)", async (allow) => {
+    invoke.mockResolvedValueOnce({ ...await snapshot(), windowLabel: "main", capabilities: ["run.plan", "run.tools"] });
+    await mount();
+    click("agents-dispatch-open");
+    edit("fleet-new-run-objective", "Read table metadata");
+    edit("fleet-new-run-project", "app");
+    expect(byId("fleet-request-sqlite-description")).not.toBeChecked();
+    click("fleet-request-sqlite-description");
+    expect(byId("fleet-plan-scope")).toHaveTextContent("db.describe_table");
+    await act(async () => { click("fleet-new-run-submit"); });
+    expect(requests("run.plan")).toMatchObject([{ requestedScope: ["worktree:read", "db.describe_table"] }]);
+    const grant = await screen.findByTestId("fleet-approve-sqlite-description");
+    expect(grant).not.toBeChecked();
+    if (allow) fireEvent.click(grant);
+    await act(async () => { click("fleet-plan-approve"); });
+    expect(requests("run.approve")).toMatchObject([{
+      approvedScope: allow ? ["worktree:read", "db.describe_table"] : ["worktree:read"],
+    }]);
+  });
+
   it("uses one native run.plan request and never falls back after rejection", async () => {
     invoke.mockResolvedValueOnce({ ...await snapshot(), capabilities: ["run.plan"] });
     await mount();
@@ -409,6 +429,26 @@ describe("Fleet v1.2 decision and review contracts", () => {
     expect(requests("run.plan")).toHaveLength(1);
     expect(requests("task.create")).toEqual([]);
     expect(byId("fleet-new-run-objective")).toHaveValue("Atomic write");
+  });
+
+  it.each([false, true])("requests DOCX projection explicitly and narrows approval (%s)", async (allow) => {
+    invoke.mockResolvedValueOnce({ ...await snapshot(), windowLabel: "main", capabilities: ["run.plan", "run.tools"] });
+    await mount();
+    click("agents-dispatch-open");
+    edit("fleet-new-run-objective", "Read document");
+    edit("fleet-new-run-project", "app");
+    expect(byId("fleet-request-docx-read")).not.toBeChecked();
+    click("fleet-request-docx-read");
+    expect(byId("fleet-plan-scope")).toHaveTextContent("viewer.read_docx");
+    await act(async () => { click("fleet-new-run-submit"); });
+    expect(requests("run.plan")).toMatchObject([{ requestedScope: ["worktree:read", "viewer.read_docx"] }]);
+    const grant = await screen.findByTestId("fleet-approve-docx-read");
+    expect(grant).not.toBeChecked();
+    if (allow) fireEvent.click(grant);
+    await act(async () => { click("fleet-plan-approve"); });
+    expect(requests("run.approve")).toMatchObject([{
+      approvedScope: allow ? ["worktree:read", "viewer.read_docx"] : ["worktree:read"],
+    }]);
   });
 
   it("does not silently truncate fractional or out-of-range slot counts", async () => {

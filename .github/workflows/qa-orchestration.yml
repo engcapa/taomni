@@ -168,6 +168,15 @@ jobs:
           grep -F 'domain_receipt_replay_rechecks_live_authority_and_never_persists_read_body ... ok' ../evidence/unit-regressions.log
           grep -F 'git_branch_reads_actual_owned_ref_and_denies_wrong_target_revocation_and_replay ... ok' ../evidence/unit-regressions.log
           grep -F 'git_branch_denies_foreign_head_linked_metadata_and_quarantine ... ok' ../evidence/unit-regressions.log
+          grep -F 'docx_projection_decodes_actual_text_and_rejects_untrusted_package_envelopes ... ok' ../evidence/unit-regressions.log
+          grep -F 'docx_wire_requires_current_explicit_scope_owned_root_and_fresh_read ... ok' ../evidence/unit-regressions.log
+          grep -F 'docx_release_rechecks_human_selected_attempt_after_result_was_generated ... ok' ../evidence/unit-regressions.log
+          grep -F 'sqlite_object_requires_exact_person_ticket_and_returns_real_projected_schema ... ok' ../evidence/unit-regressions.log
+          grep -F 'sqlite_object_reconnect_requires_unchanged_image_and_live_attempt ... ok' ../evidence/unit-regressions.log
+          grep -F 'sqlite_object_rejects_nonstatic_or_nonordinary_objects_and_cancelled_work ... ok' ../evidence/unit-regressions.log
+          grep -F 'sqlite_object_approval_is_private_to_main_and_preserves_other_events ... ok' ../evidence/unit-regressions.log
+          grep -F 'sqlite_source_fences_replaced_root_parent_and_sidecars ... ok' ../evidence/unit-regressions.log
+          grep -F 'sqlite_source_rejects_in_place_data_change_even_with_restored_mtime_and_length ... ok' ../evidence/unit-regressions.log
           grep -F 'settled_review_revision_cannot_escape_origin_run_or_composite_budget ... ok' ../evidence/unit-regressions.log
           grep -F 'legacy_followup_without_estimate_waits_for_real_funding_and_rechecks_origin ... ok' ../evidence/unit-regressions.log
           grep -F 'a_revision_cannot_replace_its_core_bound_origin_with_self_reported_run ... ok' ../evidence/unit-regressions.log
@@ -221,14 +230,6 @@ jobs:
       - name: Verify mobile handover receipts and authorization at the real routes
         working-directory: src-tauri
         run: |
-          cargo test --locked --lib mobile_orchestration_enforces_r3_04_isolated_commit_host_clone_proxy_and_r3_05_transport_and_challenge -- --test-threads=1 \
-            2>&1 | tee ../evidence/mobile-handover.log
-          grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/mobile-handover.log
-          cargo test --locked --lib mobile_clone_managed_process_cancel_revoke_and_reconcile -- --ignored --test-threads=1 \
-            2>&1 | tee ../evidence/mobile-clone.log
-          grep -F 'mobile_clone_managed_process_cancel_revoke_and_reconcile ... ok' ../evidence/mobile-clone.log
-          grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/mobile-clone.log
-          cargo test --locked --lib phone_offer_and_revoke_bind_recipient_direction_generation_and_exact_receipt -- --test-threads=1 \
           cargo test --locked --lib capability_revision_is_device_specific_and_persists_reply_regrant_fence -- --test-threads=1 \
             2>&1 | tee ../evidence/mobile-capability-revision.log
           grep -F 'capability_revision_is_device_specific_and_persists_reply_regrant_fence ... ok' ../evidence/mobile-capability-revision.log
@@ -237,6 +238,14 @@ jobs:
             2>&1 | tee ../evidence/mobile-capability-notice.log
           grep -F 'devices_changed_notifies_only_the_own_device_without_advancing_event_cursor ... ok' ../evidence/mobile-capability-notice.log
           grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/mobile-capability-notice.log
+          cargo test --locked --lib mobile_orchestration_enforces_r3_04_isolated_commit_host_clone_proxy_and_r3_05_transport_and_challenge -- --test-threads=1 \
+            2>&1 | tee ../evidence/mobile-handover.log
+          grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/mobile-handover.log
+          cargo test --locked --lib mobile_clone_managed_process_cancel_revoke_and_reconcile -- --ignored --test-threads=1 \
+            2>&1 | tee ../evidence/mobile-clone.log
+          grep -F 'mobile_clone_managed_process_cancel_revoke_and_reconcile ... ok' ../evidence/mobile-clone.log
+          grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/mobile-clone.log
+          cargo test --locked --lib phone_offer_and_revoke_bind_recipient_direction_generation_and_exact_receipt -- --test-threads=1 \
             2>&1 | tee ../evidence/mobile-receipt.log
           grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/mobile-receipt.log
           cargo test --locked --lib person_verification_is_one_attempt_and_cannot_survive_restart_or_regrant -- --test-threads=1 \

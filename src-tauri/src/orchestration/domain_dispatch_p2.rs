@@ -176,6 +176,9 @@ pub(super) fn execute_p2_domain_command(
                 host.vault_epoch,
             )
         }
+        "viewer.read_docx" => {
+            super::docx_read::read(store, principal, &req.params, host.vault_epoch, now)
+        }
         "archive.list" => {
             authorize_domain_action(
                 store,

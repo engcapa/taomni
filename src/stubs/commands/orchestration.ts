@@ -223,7 +223,7 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
       // Explicit browser-only renderer fixture. It does not simulate actual
       // provider dispatch or mobile authority.
       ...((fixture === "run-tools" || fixture === "frozen-run")
-        ? { windowLabel: "main", capabilities: ["run.tools"] } : {}),
+        ? { windowLabel: "main", capabilities: fixture === "run-tools" ? ["run.tools", "run.plan"] : ["run.tools"] } : {}),
       generation: state.generation,
       watermarkSeq: String(state.seq),
       runs: state.runs.map((run) => fixture === "frozen-run" && run.id === "run-billing-1"
@@ -231,7 +231,7 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
       tasks: state.tasks.map((task) => ({
         ...task,
         ...(fixture === "run-tools" && task.id === "T-141"
-          ? { dispatchState: "active" as const, requestedScope: [...(task.requestedScope ?? []), "redis.info_readonly"] } : {}),
+          ? { dispatchState: "active" as const, requestedScope: [...(task.requestedScope ?? []), "redis.info_readonly", "viewer.read_docx"] } : {}),
         ...(fixture === "frozen-run" && task.id === "T-141"
           ? { state: "failed" as const, dispatchState: "fenced" as const, failureReason: "EXIT_UNVERIFIED" } : {}),
         slotHeld: task.state === "running",
@@ -763,7 +763,7 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
     }
 
     if (command === "race.create" || command === "handover.decide" || command === "trigger.register" ||
-      (command === "domain.execute" && ["session.grant.status", "session.grant.revoke", "redis.info_readonly", "git.branch"].includes(String(params.action)))) {
+      (command === "domain.execute" && ["session.grant.status", "session.grant.revoke", "redis.info_readonly", "git.branch", "db.describe_table", "viewer.read_docx"].includes(String(params.action)))) {
       return { ok: false, requestId, error: { code: "TOOL_UNAVAILABLE", retryable: false,
         messageKey: "orch.error.previewOnly" } } as T;
     }

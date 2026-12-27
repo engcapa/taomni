@@ -190,6 +190,37 @@ steps:
     selector: '[data-testid="fleet-plan-approval-card"]'
     state: hidden
 - assert_no_runtime_errors: null
+- click: '[data-testid="agents-dispatch-open"]'
+- wait_for: '[data-testid="fleet-request-sqlite-description"]:not(:checked)'
+- fill:
+    selector: '[data-testid="fleet-new-run-objective"]'
+    value: Review exact SQLite metadata permission
+- fill:
+    selector: '[data-testid="fleet-new-run-project"]'
+    value: ${fixture.git_diff_repo}
+- fill:
+    selector: '[data-testid="fleet-new-run-base"]'
+    value: qa-base
+- click: '[data-testid="fleet-request-sqlite-description"]'
+- assert_text:
+    selector: '[data-testid="fleet-plan-scope"]'
+    contains: db.describe_table
+- click: '[data-testid="fleet-new-run-submit"]'
+- assert_text:
+    selector: '[data-testid="fleet-plan-approval-card"]'
+    contains: db.describe_table
+- wait_for: '[data-testid="fleet-approve-sqlite-description"]:not(:checked)'
+- click: '[data-testid="fleet-approve-sqlite-description"]'
+- wait_for: '[data-testid="fleet-approve-sqlite-description"]:checked'
+- press:
+    key: Space
+    selector: '[data-testid="fleet-approve-sqlite-description"]'
+- wait_for: '[data-testid="fleet-approve-sqlite-description"]:not(:checked)'
+- click: '[data-testid="fleet-plan-cancel"]'
+- wait_for:
+    selector: '[data-testid="fleet-plan-approval-card"]'
+    state: hidden
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -346,6 +377,20 @@ verification:
     - {step: 93, expectation: Cancelling closes the preview.}
     - {step: 94, expectation: No runtime errors occurred.}
     results: [79, 84, 86, 87, 89, 91, 93, 94]
+  - id: R9
+    requirement: SQLite table metadata scope is requested and reviewed separately, with no implicit grant.
+    ui_standard: [UI-CHK-01, UI-CHK-02, UI-CHK-03, UI-KEY-06]
+    actions: [95, 97, 98, 99, 100, 102, 105, 107, 109]
+    checkpoints:
+    - {step: 96, expectation: SQLite metadata request starts unchecked.}
+    - {step: 101, expectation: Preview contains the explicit metadata scope.}
+    - {step: 103, expectation: Persisted plan displays the requested scope.}
+    - {step: 104, expectation: Requesting scope did not approve it.}
+    - {step: 106, expectation: Selecting grants the permission ceiling for separate object approvals.}
+    - {step: 108, expectation: Space removes the independent approval.}
+    - {step: 110, expectation: Cancelling closes the preview.}
+    - {step: 111, expectation: No uncaught runtime errors.}
+    results: [96, 101, 103, 104, 106, 108, 110, 111]
   visual:
   - check: Layout, contrast and clipping
     method: manual

@@ -3891,9 +3891,17 @@
 - `[data-testid="fleet-new-run-scope"]` — interactive — F-WS-6.fleet-new-run-scope
 - `[data-testid="fleet-request-redis-version"]` — interactive — F-WS-6.fleet-request-redis-version
 - `[data-testid="fleet-approve-redis-version"]` — interactive — F-WS-6.fleet-approve-redis-version
+- `[data-testid="fleet-request-sqlite-description"]` — interactive — F-WS-6.fleet-request-sqlite-description
+- `[data-testid="fleet-approve-sqlite-description"]` — interactive — F-WS-6.fleet-approve-sqlite-description
 - `[data-testid="fleet-plan-grant"]` — interactive — F-WS-6.fleet-plan-grant
 - `[data-testid="fleet-run-tools"]` — interactive — F-WS-6.fleet-run-tools
 - `[data-testid="fleet-branch-read"]` — interactive — F-WS-6.fleet-branch-read
+- `[data-testid="fleet-request-docx-read"]` — interactive — F-WS-6.fleet-request-docx-read
+- `[data-testid="fleet-approve-docx-read"]` — interactive — F-WS-6.fleet-approve-docx-read
+- `[data-testid="fleet-docx-path"]` — interactive — F-WS-6.fleet-docx-path
+- `[data-testid="fleet-docx-read"]` — interactive — F-WS-6.fleet-docx-read
+- `[data-testid="fleet-docx-error"]` — display — F-WS-6.fleet-docx-error
+- `[data-testid="fleet-docx-result"]` — display — F-WS-6.fleet-docx-result
 - `[data-testid="fleet-tools-modal"]` — display — F-WS-6.fleet-tools-modal
 - `[data-testid="fleet-transfer"]` — display — F-WS-6.fleet-transfer
 - `[data-testid="fleet-transfer-accept"]` — interactive — F-WS-6.fleet-transfer-accept

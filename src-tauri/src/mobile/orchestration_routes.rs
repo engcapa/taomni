@@ -268,7 +268,8 @@ pub async fn approve(
             use rusqlite::OptionalExtension;
             st.conn
                 .query_row(
-                    "SELECT person_only, target_id FROM approvals WHERE id = ?1",
+                    "SELECT person_only, target_id FROM approvals WHERE id=?1
+                     AND COALESCE(command,'') != 'db.describe_table'",
                     [&body.approval_id],
                     |r| Ok((r.get::<_, i64>(0)? != 0, r.get::<_, String>(1)?)),
                 )

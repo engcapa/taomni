@@ -65,6 +65,90 @@ pub(crate) struct ScopedRoot {
 }
 
 impl ScopedRoot {
+    /// Pin an already-authorized absolute Unix root without canonicalizing
+    /// through a replacement symlink. Every component must be a directory.
+    #[cfg(unix)]
+    pub(crate) fn new_exact_unix(path: &Path) -> Result<Self, String> {
+        use std::os::unix::{ffi::OsStrExt, fs::OpenOptionsExt};
+        let relative = path
+            .strip_prefix("/")
+            .map_err(|_| "permission: Expected an absolute scoped root")?;
+        let mut directory = fs::OpenOptions::new()
+            .read(true)
+            .custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC)
+            .open("/")
+            .map_err(|error| io_error("open filesystem root", error))?;
+        if relative.as_os_str().is_empty() {
+            return Err("permission: Worktree root cannot be the filesystem root".into());
+        }
+        for part in relative.components() {
+            let Component::Normal(name) = part else {
+                return Err("permission: Unsafe scoped root component".into());
+            };
+            let name = std::ffi::CString::new(name.as_bytes())
+                .map_err(|_| "permission: Invalid scoped root component")?;
+            directory = open_at(&directory, &name, libc::O_RDONLY | libc::O_DIRECTORY, 0)
+                .map_err(|error| io_error("pin scoped root", error))?;
+        }
+        Ok(Self {
+            path: path.to_owned(),
+            directory,
+        })
+    }
+
+    #[cfg(unix)]
+    pub(crate) fn is_current_exact_unix(&self) -> Result<bool, String> {
+        let current = Self::new_exact_unix(&self.path)?;
+        let held = self
+            .directory
+            .try_clone()
+            .and_then(same_file::Handle::from_file)
+            .map_err(|error| io_error("identify open directory", error))?;
+        let current = same_file::Handle::from_file(current.directory)
+            .map_err(|error| io_error("identify current directory", error))?;
+        Ok(held == current)
+    }
+
+    /// Pin the exact leaf's parent beneath an already opened root. Subsequent
+    /// file and sidecar checks can use this same parent descriptor throughout.
+    #[cfg(unix)]
+    pub(crate) fn pin_parent_exact_unix(&self, relative: &str) -> Result<(Self, String), String> {
+        let relative = safe_relative(relative)?;
+        let (directory, leaf) = self.parent(&relative, false)?;
+        let path = self.path.join(relative.parent().unwrap_or(Path::new("")));
+        let leaf = leaf
+            .into_string()
+            .map_err(|_| "permission: invalid resource name")?;
+        Ok((Self { path, directory }, leaf))
+    }
+
+    /// Check absence relative to the held parent, without following symlinks.
+    /// Only ENOENT is absence; inaccessible or malformed names fail closed.
+    #[cfg(unix)]
+    pub(crate) fn absent_leaf_exact_unix(&self, leaf: &str) -> Result<bool, String> {
+        use std::os::fd::AsRawFd;
+        let name = std::ffi::CString::new(file_name(leaf)?)
+            .map_err(|_| "permission: Invalid resource name")?;
+        let mut stat = std::mem::MaybeUninit::<libc::stat>::uninit();
+        let rc = unsafe {
+            libc::fstatat(
+                self.directory.as_raw_fd(),
+                name.as_ptr(),
+                stat.as_mut_ptr(),
+                libc::AT_SYMLINK_NOFOLLOW,
+            )
+        };
+        if rc == 0 {
+            return Ok(false);
+        }
+        let err = io::Error::last_os_error();
+        if err.kind() == io::ErrorKind::NotFound {
+            Ok(true)
+        } else {
+            Err(io_error("check scoped resource absence", err))
+        }
+    }
+
     pub fn new(path: &Path) -> Result<Self, String> {
         let path = path
             .canonicalize()

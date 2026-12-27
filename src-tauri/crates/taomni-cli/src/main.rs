@@ -24,6 +24,8 @@ Commands:
 - `taomni-cli orchestration status --lease-stdin --json`
 - `taomni-cli orchestration redis-version --session-id <id> --lease-stdin --json` consumes a single version snapshot released by the desktop for this worker.
 - `taomni-cli orchestration git-branch --lease-stdin --json` reads only the live worker's registered branch and current HEAD reference (supported Unix linked worktrees; requires git.branch scope).
+- `taomni-cli orchestration viewer-docx --path <worktree-relative-docx> --lease-stdin --json` reads bounded direct body paragraph text, not the whole rendered DOCX; requires viewer.read_docx and worktree:read (Unix).
+- `taomni-cli orchestration sqlite-describe --db-path <worktree-relative-path> --table <name> [--approval-id <id>] --lease-stdin --json` requests a one-time SQLite table-metadata approval without reading rows; after the desktop approves the exact projection, supply the returned approval ID.
 - `taomni-cli orchestration task-list [--run-id <id>] --lease-stdin --json`
 - `taomni-cli orchestration task-create --run-id <id> --title <t> --agent <a> [--parent-task-id <id>] [--scope <s>] [--spec-file <p>] --lease-stdin --json`
 - `taomni-cli orchestration progress --task-id <id> --note <text> --lease-stdin --json`
@@ -231,6 +233,28 @@ fn parse_subcommand(
     match subcmd {
         "status" => Ok(("settings.get", json!({}))),
         "git-branch" => Ok(("domain.execute", json!({"action":"git.branch"}))),
+        "viewer-docx" => {
+            let path = flag_value(args, "--path")
+                .filter(|value| !value.is_empty() && value.len() <= 1024)
+                .ok_or(("cli.missingPath", "missing or invalid --path".into()))?;
+            Ok((
+                "domain.execute",
+                json!({"action":"viewer.read_docx","path":path}),
+            ))
+        }
+        "sqlite-describe" => {
+            let db_path = flag_value(args, "--db-path")
+                .filter(|value| !value.is_empty() && value.len() <= 512)
+                .ok_or(("cli.missingDbPath", "missing --db-path".into()))?;
+            let table = flag_value(args, "--table")
+                .filter(|value| !value.is_empty() && value.len() <= 128)
+                .ok_or(("cli.missingTable", "missing --table".into()))?;
+            let mut params = json!({"action":"db.describe_table","engine":"sqlite","dbPath":db_path,"tableName":table});
+            if let Some(approval) = flag_value(args, "--approval-id") {
+                params["approvalId"] = json!(approval);
+            }
+            Ok(("domain.execute", params))
+        }
         "redis-version" => {
             let session = flag_value(args, "--session-id")
                 .filter(|id| !id.trim().is_empty() && id.len() <= 256)
@@ -620,8 +644,42 @@ fn redis_version_requests_only_a_released_snapshot() {
 }
 
 #[test]
+fn sqlite_describe_requires_an_exact_path_and_table_and_supports_one_ticket() {
+    assert!(parse_subcommand("sqlite-describe", &[]).is_err());
+    let args = [
+        "--db-path",
+        "sample.sqlite3",
+        "--table",
+        "items",
+        "--approval-id",
+        "appr-1",
+    ]
+    .into_iter()
+    .map(str::to_owned)
+    .collect::<Vec<_>>();
+    let (command, params) = parse_subcommand("sqlite-describe", &args).unwrap();
+    assert_eq!(command, "domain.execute");
+    assert_eq!(
+        params,
+        json!({"action":"db.describe_table","engine":"sqlite","dbPath":"sample.sqlite3","tableName":"items","approvalId":"appr-1"})
+    );
+}
+
+#[test]
 fn git_branch_command_has_no_caller_selected_repository_or_ref() {
     let (cmd, p) = parse_subcommand("git-branch", &[]).unwrap();
     assert_eq!(cmd, "domain.execute");
     assert_eq!(p, json!({"action":"git.branch"}));
+}
+
+#[test]
+fn viewer_docx_command_binds_only_relative_document_path() {
+    assert!(parse_subcommand("viewer-docx", &[]).is_err());
+    let (cmd, p) =
+        parse_subcommand("viewer-docx", &["--path".into(), "docs/report.docx".into()]).unwrap();
+    assert_eq!(cmd, "domain.execute");
+    assert_eq!(
+        p,
+        json!({"action":"viewer.read_docx","path":"docs/report.docx"})
+    );
 }

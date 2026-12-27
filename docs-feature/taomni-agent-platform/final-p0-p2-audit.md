@@ -1,4 +1,4 @@
-# P0–P2 源码核查与未签收清单（R30 基线、R31 及 R32/R34/R36 局部增量）
+# P0–P2 源码核查与未签收清单（R30 基线、R31–R38 局部开发增量）
 
 基线：`91be7244e`（R22），分轮提交、实际验证与缺口见 [R23–R30 台账](rounds-23-30.md)。
 依据 [总体方案](../taomni-agent-platform-design.md) §5.2–5.4、§6–11、§14.0–14.3、附录 C；
@@ -7,7 +7,7 @@
 
 **验收结论：未达 P0/P1/P2 全量签收。** 下列“接入”只表示有实际生产调用链；“受限”表示仅列明的操作/主体可用；“探针”没有业务副作用；“未接通”不允许执行；“禁止”是设计永久禁止项。单元、构建、QA 审计/计划不是 hosted browser/native/签名验收。旧 SHA 的证据不能作为当前签收证据。TASK-24a/b/c、AC-16 属于 P3，不纳入本轮完成统计；既有外部 SSH、IM、MCP 回归保留，P1 固定会话 SSH 和 P2 内部委派仍在本范围。
 
-**R31 增量（从 `5a22afdd4` 接续）**：详见 [最新问题整改](../../docs-issue/taomni-agent-platform-code-review-20261227-r31.md) 与 [分轮台账](rounds-31-39.md)。TASK-05/07a/07b/11/12/19b/20d/21a/21b/21c 及 AC-02/05/06/07/08/13/14 的运行时、权限、重试、预算/自动化和移动 clone 路径有修补；TASK-22a 下载底层及 AC-19 增加续传恢复保护。真实账户归属、实际外部 Provider、多域独立 session、系统隔离及签名发行依然是开发或验收缺口。R31-07 仅部分实现，不能将保守账户限额计作精准多账户 ledger；R31-10 不等同模型管理器，R31-11 不等同三端真机验收。以下历史矩阵仍保留未签收项；本轮没有新增 Agent 预设支持等级、DB 引擎资格或可派发个人域。
+**R31 增量（从 `5a22afdd4` 接续）**：详见 [最新问题整改](../../docs-issue/taomni-agent-platform-code-review-20261227-r31.md) 与 [分轮台账](rounds-31-39.md)。TASK-05/07a/07b/11/12/19b/20d/21a/21b/21c 及 AC-02/05/06/07/08/13/14 的运行时、权限、重试、预算/自动化和移动 clone 路径有修补；TASK-22a 下载底层及 AC-19 增加续传恢复保护。真实账户归属、实际外部 Provider、多域独立 session、系统隔离及签名发行依然是开发或验收缺口。R31-07 仅部分实现，不能将保守账户限额计作精准多账户 ledger；R31-10 不等同模型管理器，R31-11 不等同三端真机验收。以下历史矩阵仍保留未签收项；本轮没有新增 Agent 预设支持等级、外部 DB 引擎资格或可派发个人域。
 
 **R32 增量（部分实施）**：TASK-03/06 的 Windows Named Pipe 生产入口现通过共享 Win32 token 检查双方 SID、登录 AuthenticationId LUID、session 和实际管道精确受保护 DACL，限制一个实例；实际 pipe writer token 在处理帧前复核，CLI 发送 lease 前复核服务端。Windows GNU CLI 交叉类型检查不是 Windows 原生执行。后续 Windows discovery 文件/受信根目录 ACL、新建私有 DACL、句柄相对原子替换与 CLI 实查已接入；完整 profile ACL、AppContainer、macOS/Linux 隔离、真实 Provider 身份/协议仍待开发，AC-04/06 未签收。见 [分轮台账](rounds-31-39.md#4-r32-实际增量--windows-ipc)。
 
@@ -34,7 +34,7 @@
 | 14a · 用量 | R24 真实 scan job/cancel、分来源去重、代理、R27 严格 ledger/未知/迟到 | 账户接入与真实 price table、完整 restart resume 作业调度/写者解耦、长日志实际吞吐 |
 | 14b · 用量 UI | 双 provider 投影、九位精度、取消、未知与周期结束清晰 | 真实发票/账户/fork/轮转对照，不以模拟费用签收 |
 | 15 · CLI 随包 | 既有 CLI 打包及契约、R23 跨主体发现约束 | 安装/同版本配对/升级/回滚/卸载保护 PATH、三端签名包实际验证 |
-| 16 · DB | R25 SQLite 独立只读连接/身份/authorizer/时限/限制；八种 SQL 桌面已连目录、Redis 版本 | 11 类逐实例/版本/只读身份与取消重连；独立 Worker session、对象级权限、DDL/stats/分页导出缺失；未获资格禁自由 SQL |
+| 16 · DB | R25 SQLite 独立只读连接/身份/authorizer/时限/限制；八种 SQL 桌面已连目录、Redis 版本；R33 Unix 当前工作树静态 SQLite 普通表的独立有界 schema 投影，精确本人一次审批/撤权与 CLI | 11 类逐实例/版本/只读身份与取消重连；远程独立 Worker session、完整对象级权限、DDL/stats/分页导出缺失；未获资格禁自由 SQL |
 | 17a · session/terminal/SSH/SFTP | 工作树受控执行器、主窗口固定会话读、SFTP 限读；P3 远端原路径不扩展 | P1 独立固定会话 SSH exec/PTY/cancel、SFTP/FTP 写入、传输/审批/逐目标撤权实际入口未完 |
 | 17b · workspace/Git/LSP | workspace.read/write、Git status/log/checkpoint/Diff、固定 LSP symbols/diagnostics 与有限数据库读 | 构建/测试/SDK、LSP definition/ref/rename/refactor、Git 其他操作以及可取消 bounded executor 统一接线未完 |
 | 17c · 搜索/通知/剪贴板 | 授权树 `search.local`、R30 `search.history` 授权 Run 的真实 transient FTS5 多元数据源、真实通知、本人确认 clipboard 写 | 持久 FTS5 多源（工作树/跨会话历史等）、完整隐私投影与取消/恢复；剪贴板读取永久禁止 |
@@ -48,7 +48,7 @@
 | 21a · 预算 | 多 scope 原子预留、检查溢出、未知费用不归零、精确 80%、周期到期 fail-closed、父子求交；R36 持久化原始 Run 修订链预算与派发时原子匹配 | 多账户真实发票、价格/周期续订与严格硬 cap；不能将 reserve 宣称硬限额 |
 | 21b · 自动化 | Cron/DST/重叠/漏跑、签名 envelope/时间窗/限流、阻塞/恢复，PR 三游标/head/退避 | 真实服务 Webhook 兼容签发、长跑/10/8 阈值托管，完整运行时/UI/CLI 设置与异常对账 |
 | 21c · 内部委派 | 真实 `delegate.task` 父子范围、同 Run/账号、原子创建预留/接管、级联取消；R30 全祖先 scope/expiry/revoke 复核，跳过不合规候选 | 真 Provider 父子并发/取消、预算和工具投影多层原生证据 |
-| 22a · 能力补全 | R28 bounded 文档文件编辑/私有 undo 快照、Core Viewer 真实授权文本读取、真实 ZIP 目录/摘要与原子提取（R30 根句柄+私有暂存）、安全 backup、有限插件目录，模型传输底层（全零 digest 在 URL/文件/网络访问前拒绝） | Core Notes 数据库/非文本 Viewer/实际 undo、S3/Azure Worker 独立 scope/上传/删除/签名 GET、DAP/隧道、实际 llm.chat/模型管理、下载 UI/IPC/重启未完 |
+| 22a · 能力补全 | R28 bounded 文档文件编辑/私有 undo 快照、Core Viewer 真实授权文本读取、真实 ZIP 目录/摘要与原子提取（R30 根句柄+私有暂存）、安全 backup、有限插件目录，模型传输底层（全零 digest 在 URL/文件/网络访问前拒绝）；R37 Unix worktree DOCX 直接正文段落真实文本读取、显式 scope 与 Core/CLI/UI | Core Notes 数据库/完整非文本 Viewer/实际 undo、S3/Azure Worker 独立 scope/上传/删除/签名 GET、DAP/隧道、实际 llm.chat/模型管理、下载 UI/IPC/重启未完 |
 | 22b · 个人通信 | R29 grant 独立个人上下文（无代码工作树、未知出口或其他动作）、草稿/本人、跨 dispatch 未知发送阻断 | 邮件/日历/联系人实际 scoped adapter、附件和投影、发送副作用与核对未接通；未经本人批准不发送 |
 | 22c · 浏览器 | R29 profile/真实 Core 数据根/空目录/HTTPS 精确域与跳转等政策 | 独立浏览器 DOM 和网络中介、缓存/Cookie 隔离与截图引擎未实现，策略通过仍不可执行 |
 | 22d · 媒体/MFA | R29 本人及选择/本地优先/无明文门控；撤销无真实认证的模拟回执；R38 现有桌面 HOTP 同事务原子计数及失败拒绝 | 窗口选择/本地 OCR/ASR host、实际 target/round MFA broker、Agent HOTP 一次消费及跨代次恢复防重放与审计未实现，拒绝而非模拟成功 |
@@ -70,14 +70,14 @@
 | 08 | 五入口与 Run Tools、扫描取消、catalog 准入声明及旧代次清理 | 三端两语言/主题/字号/尺寸、快捷键/IME/分离窗口、真实断线 |
 | 09 | Diff 锚/工作树保全、ZIP/文档 no-overwrite 额外保护；R34 Unix 受管工作树精确分支/HEAD ref 与 base 比较 | 两仓并发、setup、锚点重命名与真实修订、原 index/未选树保全；完整 Git 真机及 Windows |
 | 10 | 有界双源 ledger、歧义拒绝、可取消扫描、未知 ≠ 0 | CC/Codex 实际日志/账单/真实账户/价格、轮转/fork、长扫描重启 |
-| 11 | SQLite 资格/只读身份和 8 SQL 固定目录，Redis 版号释放 | 全 11 引擎实例只读资格、取消/重连/禁写、逐对象独立 Worker |
+| 11 | SQLite 资格/只读身份和 8 SQL 固定目录，Redis 版号释放；R33 明确单表审批/独立静态 schema 投影 | 全 11 引擎实例只读资格、取消/重连/禁写、逐对象独立 Worker |
 | 12 | handoff 预览/脱敏/收件人、代码/个人域互斥 | 实际生产诊断→独立代码任务→测试/交付，收件人变更/撤销拒绝及出站清单 |
 | 13 | v12、精确设备/target、加密草稿、设备独立 capability revision/回复 epoch、clone 原子发布 | 授权/观察者真机、建项目/clone/commit/双向接续、撤权重连 |
 | 14 | 多 scope unknown/80%/周期停止、Cron/DST、Webhook 防重放、PR head/三游标、祖先授权撤销挡住排队与恢复；R36 原始 Run 修订链真实预算约束 | 真实并发/成本、Webhook 真实入口/长跑，10/8/退避/恢复与 hard-cap |
 | 15 | 真实 registry 与稳定版本/权限、精准撤权，实际 inventory projection | 签名旧新目录/离线包/模块安装启停升级、真实 scoped host 操作与 drain |
 | 17 | v13 迁移、在线备份 scrub/check/no-overwrite，generation 冻结 | 旧数据升级两次、实际还原与重新授权、降版/卸载及三端签名 CLI |
 | 18 | 42 项逐项边界、代次/连接结果失效、2/3 竞速、portable handoff、分步 PR | 38 未验证不可派发、实际原生子任务、三模型与恢复、Remote PR 独立审批/未知效果 |
-| 19 | 真实有限域/策略探针诚实区分，下载底层严格校验/取消，不可用不注册 | 剩余域真实 connector、live tab scope、代理、下载 IPC 复用/断点、模块禁用时取消与清理 |
+| 19 | 真实有限域/策略探针诚实区分，下载底层严格校验/取消，R37 有界 DOCX 直接正文读取，不可用不注册 | 剩余域真实 connector、live tab scope、代理、下载 IPC 复用/断点、模块禁用时取消与清理 |
 
 ## 3 · §5.2 全部 19 域：实际动作、主体和剩余边界
 
@@ -89,11 +89,11 @@
 | 4 代码工作区 | **接入** workspace.read、worktree.write、授权树搜索、隔离 Git 工作树 | `workspace.build/test`/语言 SDK 与本地命令的统一授权入口、树和跨平台沙箱未完 |
 | 5 LSP/DAP | **受限** 主窗口 symbols/diagnostics、DAP 线程数量 | definition/references/refactor/rename dry-run、受控 DAP 启停/断点/step/variables/evaluate 未接通 |
 | 6 Git/PR/CI | **接入** status/log、Diff/Review、checkout/checkpoint/race、分步交付；R34 Unix 受管链接树精确当前分支/HEAD 引用读取，不启动 Git、不声称对象验证；PR watcher 三类评论 API 读取需可信连接 | blame/branch list/write/stash/rebase 等通用域、Windows 与其他 ref layout 未完整；实际 PR review/comment/checks/logs、push/create 及未知写核对待真实凭据和适配；禁止自主 `pr.merge` |
-| 7 数据库 | **接入受限** SQLite 静态只读具名文件；**受限** 8 SQL 已连会话固定 table/column | 独立 Worker、Catalog/index/stats/DDL/分页/取消与重连的各 engine 资格；资格缺失自由 SQL 关闭 |
+| 7 数据库 | **接入受限** SQLite 静态只读具名文件；R33 Unix Worker 精确本人一次审批的静态普通表结构独立投影；**受限** 8 SQL 已连会话固定 table/column | 远程独立 Worker、Catalog/index/stats/DDL/分页/取消与重连的各 engine 资格；资格缺失自由 SQL 关闭 |
 | 8 Redis/HBase | **受限** Redis 公共版号、一次独立票据与撤销 | Redis keys/get/set/del、HBase catalog/get/scan 未接；禁止任意命令/shell；无生产写 |
 | 9 搜索与本地数据 | **接入受限** `search.local` 实际授权树查找、有界/现有脱敏；`search.history` 独立精确 Run scope 或本人 coordinator 确认，FTS5 检索实际 Run/Task/事件元数据，仅返回 entity 引用 | 持久 FTS5 全部数据来源/跨会话历史、完整来源授权及秘密检测/出口投影、取消/索引迁移 |
 | 10 S3/Azure | **受限** 实际桌面连接 list bucket/list object/head/16KiB UTF-8 get | Worker bucket/prefix 精确独立会话、put/delete/短期 GET 签名链接、代理/取消/回执未接通 |
-| 11 笔记/文档/归档 | **接入受限** 授权工作树文本 notes.write/document.edit、私有 undo（Windows 旧文件无 ACL 证明拒绝）；`viewer.read` 实际 Core ScopedRoot、文本 codec、完整 SHA-256；`archive.list` 实字节摘要/条目，批准后原子不覆盖提取（R30 Core 根句柄和私有暂存，Windows ACL 未证则拒绝） | 不是 Core Notes 数据库服务；notes.search/read、非文本 Viewer 文档与实际 Undo UI/操作、各种格式、全面路径竞争隔离未完 |
+| 11 笔记/文档/归档 | **接入受限** 授权工作树文本 notes.write/document.edit、私有 undo（Windows 旧文件无 ACL 证明拒绝）；`viewer.read` 实际 Core ScopedRoot、文本 codec、完整 SHA-256；`archive.list` 实字节摘要/条目，批准后原子不覆盖提取（R30 Core 根句柄和私有暂存，Windows ACL 未证则拒绝）；R37 Unix 当前工作树 DOCX 直接正文段落文本，明确授权、实际 ZIP/XML、无外部资源 | 不是 Core Notes 数据库服务；notes.search/read、完整非文本 Viewer 文档与实际 Undo UI/操作、各种格式、全面路径竞争隔离未完 |
 | 12 邮件/日历/联系人 | **策略门控** Confidential/local:personal、代码/任意未知出口互斥、独立上下文、draft/person/跨 dispatch 未知发送阻断 | 所有实际 mail.search/read/draft/send、calendar list/create、contacts 未绑定 scoped connector；不输出个人正文，不发送 |
 | 13 浏览器 | **探针** 实际 Core 私有数据根、独立空目录、HTTPS 精确允许域、跳转复核 | 非真实浏览器，未绑定 DOM engine/独立网络与 cache，open/navigate/snapshot/click/type/screenshot 不可执行；个人 Cookie 不复用 |
 | 14 截图/OCR/语音 | **策略门控** person-only、有效选择候选、local egress 与真实 Vault 锁 | 可信窗口/选区、local OCR/ASR host/选择内容范围及输出脱敏未接；不以请求参数冒充本人选择或采集结果 |
@@ -107,7 +107,7 @@
 
 | engine policy | 当前 fleet 实际可用 | 自由查询 / 必需证据 |
 |---|---|---|
-| sqlite | 静态普通文件、独立只读连接，固定目录；仅桌面本次资格与查询、禁止 WAL/journal/链接、替换作废 | 本地真实文件单测；Worker 只限目录。WAL/跨平台受控快照/目录句柄证据未完成 |
+| sqlite | 静态普通文件、独立只读连接，固定目录；桌面资格查询；R33 Unix 当前 worktree 内通过独立内存只读 SQLite 投影特定普通表列及类型亲和性，一次精确本人授权；禁止 WAL/journal/链接、替换作废 | 已有 R25 实文件单测；R33 Core 新单元待实际运行（首次编译链接资源不足）。Worker 非任意查询，Windows、WAL 和全量跨平台快照/隔离未完成 |
 | postgres | 已连主窗口固定表/列目录 | 独立受限角色、真实 fixture 版本、写拒绝/取消/重连待本轮托管 |
 | panweidb | 同上（依实际驱动/连接） | 同上；具名实例与版本/账号欠缺 |
 | mysql（含 MariaDB） | 已连主窗口固定目录 | 独立 readonly 账号/目标 ACL/版本及当前 SHA 复测 |

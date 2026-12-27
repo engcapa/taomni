@@ -27,6 +27,7 @@ pub struct SubscriptionHandle {
 pub struct OrchestrationService {
     previews: Arc<super::preview_server::Previews>,
     pub(super) session_grants: Mutex<super::session_grants::Grants>,
+    pub(super) sqlite_object_read: Mutex<()>,
     pub(crate) live_reads: Option<super::live_reads::LiveReads>,
     pub(crate) leases: super::ipc::ProxyLeaseRegistry,
     store: Mutex<OrchestrationStore>,
@@ -59,6 +60,7 @@ impl OrchestrationService {
             previews: Default::default(),
             live_reads: None,
             session_grants: Mutex::default(),
+            sqlite_object_read: Mutex::default(),
             leases: Default::default(),
             store: Mutex::new(store),
             scan_jobs: Default::default(),
@@ -95,6 +97,7 @@ impl OrchestrationService {
             previews: Default::default(),
             live_reads: None,
             session_grants: Mutex::default(),
+            sqlite_object_read: Mutex::default(),
             leases: Default::default(),
             store: Mutex::new(store),
             scan_jobs: Default::default(),
@@ -128,6 +131,7 @@ impl OrchestrationService {
             previews: Default::default(),
             live_reads: None,
             session_grants: Mutex::default(),
+            sqlite_object_read: Mutex::default(),
             leases: Default::default(),
             store: Mutex::new(store),
             scan_jobs: Default::default(),
@@ -307,6 +311,14 @@ impl OrchestrationService {
         })
     }
 
+    pub(super) fn try_store_guard(
+        &self,
+    ) -> Result<std::sync::MutexGuard<'_, OrchestrationStore>, OrchestrationError> {
+        self.store.try_lock().map_err(|_| {
+            OrchestrationError::new(ErrorCode::StoreBusy, true, "orch.error.storeBusy")
+        })
+    }
+
     pub fn is_frozen(&self) -> bool {
         self.frozen.load(Ordering::Acquire)
     }
@@ -380,8 +392,11 @@ impl OrchestrationService {
         let store = self.store.lock().map_err(|_| {
             OrchestrationError::new(ErrorCode::StoreBusy, true, "orch.error.storePoisoned")
         })?;
-        let mut snapshot = store.build_snapshot(sub_id.clone())?;
-        snapshot.window_label = label.clone();
+        let snapshot = store.build_snapshot_for_window(
+            sub_id.clone(),
+            &label,
+            !self.read_only && !self.is_vault_locked(),
+        )?;
         if let Ok(mut subs) = self.subscriptions.lock() {
             subs.insert(
                 sub_id.clone(),
@@ -576,6 +591,14 @@ impl OrchestrationService {
                 Err(err) => OrchestrationResponse::failure(request.request_id, err, None),
             };
         }
+        if super::sqlite_object_service::matches_request(principal, &request) {
+            return match self.read_sqlite_object(principal, &request) {
+                Ok((seq, result)) => {
+                    OrchestrationResponse::success(request.request_id, seq, result, None)
+                }
+                Err(err) => OrchestrationResponse::failure(request.request_id, err, None),
+            };
+        }
         if super::live_reads::matches_request(&request) {
             return match self.read_live_session(principal, &request) {
                 Ok((seq, result)) => {
@@ -721,16 +744,10 @@ impl OrchestrationService {
                 if let Err(err) = verify_domain_epoch() {
                     return OrchestrationResponse::failure(request.request_id, err, None);
                 }
-                if request.command == "domain.execute" {
-                    if let (Some(run), Some(dispatch)) = (&principal.run_id, &principal.dispatch_id)
-                    {
-                        let live = self.store_guard().and_then(|store| {
-                            super::grant_lineage::dispatch_binding(&store, run, dispatch, now_ms())
-                        });
-                        if let Err(err) = live {
-                            return OrchestrationResponse::failure(request.request_id, err, None);
-                        }
-                    }
+                if let Err(err) = super::domain_replay::verify_live_release(
+                    self, principal, &request, &result, host_ctx.vault_epoch, verify_domain_epoch,
+                ) {
+                    return OrchestrationResponse::failure(request.request_id, err, None);
                 }
                 OrchestrationResponse::success(request.request_id, seq, result, next)
             }

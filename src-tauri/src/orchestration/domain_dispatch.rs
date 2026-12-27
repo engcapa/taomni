@@ -397,6 +397,14 @@ pub(super) fn execute_domain_command(
                     None,
                 ),
                 "db.describe_table" => {
+                    // Worker metadata must use the object-bound approval path in the service.
+                    if !is_desktop_human(principal) {
+                        return Err(OrchestrationError::new(
+                            ErrorCode::ScopeDenied,
+                            false,
+                            "orch.error.sqliteObjectDenied",
+                        ));
+                    }
                     let table_name = req_str(&req.params, "tableName")?;
                     if table_name.is_empty()
                         || !table_name

@@ -16020,6 +16020,7 @@ files:
 - src-tauri/src/orchestration/store/mod.rs
 - src/components/agents/FleetRunContext.tsx
 - src/components/agents/FleetRunTools.tsx
+- src/components/agents/FleetDocxRead.tsx
 - src/components/agents/FleetTransfers.tsx
 - src-tauri/src/orchestration/provider_guard.rs
 - src-tauri/src/orchestration/supervisor_launch.rs
@@ -16061,6 +16062,8 @@ files:
 - src-tauri/src/orchestration/domain_dispatch.rs
 - src-tauri/src/orchestration/git_branch_read.rs
 - src-tauri/src/orchestration/sqlite_readonly.rs
+- src-tauri/src/orchestration/sqlite_object_projection.rs
+- src-tauri/src/orchestration/sqlite_object_service.rs
 - src-tauri/src/orchestration/db_qualification_probes.rs
 - src-tauri/src/orchestration/domain_dispatch_p2.rs
 - src-tauri/src/orchestration/domain_p2.rs
@@ -16068,6 +16071,9 @@ files:
 - src-tauri/src/orchestration/backup_domain.rs
 - src-tauri/src/orchestration/store/backup.rs
 - src-tauri/src/orchestration/local_document.rs
+- src-tauri/src/orchestration/docx_projection.rs
+- src-tauri/src/orchestration/docx_read.rs
+- src-tauri/src/viewer/paths.rs
 - src-tauri/src/orchestration/local_archive.rs
 - src-tauri/src/orchestration/domain_download.rs
 - src-tauri/src/orchestration/plugin_bridge.rs
@@ -16142,6 +16148,12 @@ controls:
 - id: fleet-approve-redis-version
   selector: '[data-testid="fleet-approve-redis-version"]'
   kind: interactive
+- id: fleet-request-sqlite-description
+  selector: '[data-testid="fleet-request-sqlite-description"]'
+  kind: interactive
+- id: fleet-approve-sqlite-description
+  selector: '[data-testid="fleet-approve-sqlite-description"]'
+  kind: interactive
 - id: fleet-plan-grant
   selector: '[data-testid="fleet-plan-grant"]'
   kind: interactive
@@ -16151,6 +16163,24 @@ controls:
 - id: fleet-branch-read
   selector: '[data-testid="fleet-branch-read"]'
   kind: interactive
+- id: fleet-request-docx-read
+  selector: '[data-testid="fleet-request-docx-read"]'
+  kind: interactive
+- id: fleet-approve-docx-read
+  selector: '[data-testid="fleet-approve-docx-read"]'
+  kind: interactive
+- id: fleet-docx-path
+  selector: '[data-testid="fleet-docx-path"]'
+  kind: interactive
+- id: fleet-docx-read
+  selector: '[data-testid="fleet-docx-read"]'
+  kind: interactive
+- id: fleet-docx-error
+  selector: '[data-testid="fleet-docx-error"]'
+  kind: display
+- id: fleet-docx-result
+  selector: '[data-testid="fleet-docx-result"]'
+  kind: display
 - id: fleet-tools-modal
   selector: '[data-testid="fleet-tools-modal"]'
   kind: display
@@ -17417,6 +17447,7 @@ controls:
 - Agent R26 mobile: orchestration mutations require the live generation and approval target, and revoked sessions clear their in-memory view. The real-route test in qa-orchestration verifies generation, target and one-use proof. TC-MOBILE-003 retains its independent observe-only native probe.
 - Agent R31 mobile: the existing clone control starts/cancels a host-managed job, the inspect control reconciles pending clone status; no new selectors. The hosted `mobile_clone_managed_process_cancel_revoke_and_reconcile` regression in qa-orchestration requires real Git, successful publication, durable lost-receipt recovery without replay, proxy socket closure, confirmed tree exit and staging cleanup. TC-MOBILE-003 independently preserves the observe-only boundary.
 - Agent R35 mobile: TC-MOBILE-022 exercises the production PWA with actual browser encryption, IndexedDB and service-worker offline reload, a deterministic orchestration peer, version-bound manual rebind/send, and confirmed reply/pairing revocation. It establishes browser behavior, not native listener or device/OS acceptance. TC-MOBILE-003 remains the separate real native offline shell and observe-only scenario.
+- R35 capability updates: device-specific persistent revision and reply epoch; the actual Core event socket carries the initial values in hello and later private unsequenced change notifications. TC-MOBILE-003 retains its existing steps; the hosted real-socket `devices_changed_notifies_only_the_own_device_without_advancing_event_cursor` checks own-device delivery and retained shared cursor, with mounted tests guarding the stale panel and local encrypted draft.
 - TC-MOBILE-012（browser）与 TC-MOBILE-013（native）保护 SLB/Cookie 网关下的配对与白屏回归：同源 HttpOnly Cookie、独立 Bearer 权限、跨源不带 Cookie、HTML／不完整 JSON 的可恢复错误，以及网关登录过期后保留配对并恢复。两者均列入 crash-regression；native 使用 QA 内嵌生产手机 bundle、真实监听服务和 PTY 写入独立 marker，并断言桌面终端 pane/tab 与关闭服务后的存活状态，不以 browser peer 代替真实 native 副作用。运行结果以对应原始 receipt 和 runner 报告为准。
 
 ### P1 飞书 Agent 适配器 🟡
@@ -17447,7 +17478,6 @@ controls:
   - id: feishu-guide-toggle
     selector: '[data-testid="feishu-guide-toggle"]'
     kind: interactive
-- R35 capability updates: device-specific persistent revision and reply epoch; the actual Core event socket carries the initial values in hello and later private unsequenced change notifications. TC-MOBILE-003 retains its existing steps; the hosted real-socket `devices_changed_notifies_only_the_own_device_without_advancing_event_cursor` checks own-device delivery and retained shared cursor, with mounted tests guarding the stale panel and local encrypted draft.
   - id: feishu-guide
     selector: '[data-testid="feishu-guide"]'
     kind: display

@@ -129,10 +129,18 @@ pub(super) fn dispatch_command(
                 .map(|v| parse_params::<Vec<String>>(&v))
                 .transpose()?;
             let input: CreateRunParams = parse_params(&raw)?;
-            let redis = ceiling
-                .as_ref()
-                .is_some_and(|scope| scope.iter().any(|s| s == "redis.info_readonly"));
-            if redis
+            let optional_scope: Vec<String> = ceiling
+                .iter()
+                .flatten()
+                .filter(|s| {
+                    matches!(
+                        s.as_str(),
+                        "redis.info_readonly" | "db.describe_table" | "viewer.read_docx"
+                    )
+                })
+                .cloned()
+                .collect();
+            if !optional_scope.is_empty()
                 && (!super::domain_auth::is_desktop_human(principal)
                     || principal.channel != "desktop:main")
             {
@@ -143,7 +151,7 @@ pub(super) fn dispatch_command(
                 ));
             }
             let (run_id, task_id, seq) =
-                store.create_scoped_plan(&principal.subject, &input, redis, now)?;
+                store.create_scoped_plan(&principal.subject, &input, &optional_scope, now)?;
             if let Some(scope) = ceiling {
                 store.narrow_plan_scope(&run_id, &scope)?;
             }
@@ -182,11 +190,15 @@ pub(super) fn dispatch_command(
                 .get("approvedScope")
                 .map(parse_params::<Vec<String>>)
                 .transpose()?;
-            if approved_scope
-                .as_ref()
-                .is_some_and(|scope| scope.iter().any(|s| s == "redis.info_readonly"))
-                && (!super::domain_auth::is_desktop_human(principal)
-                    || principal.channel != "desktop:main")
+            if approved_scope.as_ref().is_some_and(|scope| {
+                scope.iter().any(|s| {
+                    matches!(
+                        s.as_str(),
+                        "redis.info_readonly" | "db.describe_table" | "viewer.read_docx"
+                    )
+                })
+            }) && (!super::domain_auth::is_desktop_human(principal)
+                || principal.channel != "desktop:main")
             {
                 return Err(OrchestrationError::new(
                     ErrorCode::ScopeDenied,
@@ -694,6 +706,13 @@ pub(super) fn dispatch_command(
                 .and_then(|s| s.parse().ok())
                 .unwrap_or(0);
             let mut events = store.events_since(&generation, after_seq, 200)?;
+            if !super::domain_auth::is_desktop_human(principal)
+                || principal.channel != "desktop:main"
+                || host.vault_locked
+                || store.conn.is_readonly("main").unwrap_or(true)
+            {
+                store.redact_main_only_events(&mut events)?;
+            }
             if principal.audience == "mobile" {
                 let owner = principal
                     .device_id

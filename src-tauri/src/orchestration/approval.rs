@@ -42,6 +42,13 @@ pub(crate) fn is_human_approval_principal_ref(p: &str) -> bool {
         || p.starts_with("mobile:")
 }
 
+fn mark_desktop_only(mut projection: Value, desktop_only: bool) -> Value {
+    if desktop_only {
+        projection["desktopOnly"] = json!(true);
+    }
+    projection
+}
+
 pub fn compute_preview_hash(plan: &OperationPlan) -> String {
     let material = json!({
         "dispatchId":plan.dispatch_id,"taskId":plan.task_id,"runId":plan.run_id,
@@ -141,13 +148,16 @@ impl OrchestrationStore {
                 &approval_id,
                 1,
                 "approval.opened",
-                &json!({
-                    "approvalId": approval_id,
-                    "taskId": plan.task_id,
-                    "ownerLabel": plan.owner_label,
-                    "previewHash": preview_hash,
-                    "personOnly": plan.person_only
-                }),
+                &mark_desktop_only(
+                    json!({
+                        "approvalId": approval_id,
+                        "taskId": plan.task_id,
+                        "ownerLabel": plan.owner_label,
+                        "previewHash": preview_hash,
+                        "personOnly": plan.person_only
+                    }),
+                    plan.command == "db.describe_table",
+                ),
                 now,
             )
             .map_err(|e| store_msg_err(&e))?;
@@ -165,7 +175,7 @@ impl OrchestrationStore {
             .conn
             .execute(
                 "UPDATE approvals SET owner_label = ?2, owner_revision = owner_revision + 1, version = version + 1
-                 WHERE id = ?1 AND state = 'open'",
+                 WHERE id = ?1 AND state = 'open' AND COALESCE(command,'') != 'db.describe_table'",
                 params![approval_id, new_owner_label],
             )
             .map_err(|e| store_err("transfer approval owner failed", e))?;
@@ -240,6 +250,28 @@ impl OrchestrationStore {
                 "orch.error.approvalNotFound",
             ));
         };
+        let sqlite_object: bool = self
+            .conn
+            .query_row(
+                "SELECT command='db.describe_table' FROM approvals WHERE id=?1",
+                [&input.approval_id],
+                |r| r.get::<_, Option<bool>>(0),
+            )
+            .map_err(|e| store_err("verify desktop object approval", e))?
+            .unwrap_or(false);
+        if sqlite_object
+            && (principal.role != PrincipalRole::Human
+                || principal.channel != "desktop:main"
+                || principal.subject != "desktop-human"
+                || principal.dispatch_id.is_some())
+        {
+            // A non-main principal cannot discover whether this private ID exists.
+            return Err(OrchestrationError::new(
+                ErrorCode::NotFound,
+                false,
+                "orch.error.approvalNotFound",
+            ));
+        }
         if person_only != 0 && principal.role != PrincipalRole::Human {
             return Err(OrchestrationError::new(
                 ErrorCode::HumanRequired,
@@ -335,11 +367,14 @@ impl OrchestrationStore {
                 &input.approval_id,
                 version + 1,
                 "approval.decided",
-                &json!({
-                    "approvalId": input.approval_id,
-                    "state": next_state,
-                    "decision": input.decision
-                }),
+                &mark_desktop_only(
+                    json!({
+                        "approvalId": input.approval_id,
+                        "state": next_state,
+                        "decision": input.decision
+                    }),
+                    sqlite_object,
+                ),
                 now,
             )
             .map_err(|e| store_msg_err(&e))?;

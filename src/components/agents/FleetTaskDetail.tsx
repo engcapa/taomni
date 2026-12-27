@@ -64,6 +64,8 @@ export function FleetTaskDetail({
 }: FleetTaskDetailProps) {
   const t = useT();
   const [redisTarget, setRedisTarget] = useState<string | null>(null);
+  const [sqliteTarget, setSqliteTarget] = useState<string | null>(null);
+  const [docxTarget, setDocxTarget] = useState<string | null>(null);
   const [editTask, setEditTask] = useState<string | null>(null);
   const [changesOnly, setChangesOnly] = useState(false);
   const [busyAction, setBusyAction] = useState<string | null>(null);
@@ -89,6 +91,10 @@ export function FleetTaskDetail({
     (!question.allowedResponders.length || question.allowedResponders.includes("human"));
   const label = useOrchestrationStore((s) => s.windowLabel);
   const redisPlan = label === "main" && task?.requestedScope?.includes("redis.info_readonly")
+    ? JSON.stringify([generation, task.runId, task.id, task.revision]) : null;
+  const sqlitePlan = label === "main" && task?.requestedScope?.includes("db.describe_table")
+    ? JSON.stringify([generation, task.runId, task.id, task.revision]) : null;
+  const docxPlan = label === "main" && task?.requestedScope?.includes("viewer.read_docx")
     ? JSON.stringify([generation, task.runId, task.id, task.revision]) : null;
   const draftKey = JSON.stringify([task?.id, task?.activeDispatchId, task?.review?.id]);
   const answerKey = JSON.stringify([task?.id, question?.dispatchId, question?.id, question?.revision]);
@@ -276,6 +282,18 @@ export function FleetTaskDetail({
               onChange={(event) => setRedisTarget(event.target.checked ? redisPlan : null)} />
             {t("orchestration.approveRedisVersion")}
           </label>}
+          {sqlitePlan && <label className="flex min-h-6 items-center gap-2">
+            <input className="taomni-checkbox" type="checkbox" data-testid="fleet-approve-sqlite-description"
+              checked={sqliteTarget === sqlitePlan} disabled={Boolean(busyAction)}
+              onChange={(event) => setSqliteTarget(event.target.checked ? sqlitePlan : null)} />
+            {t("orchestration.approveSqliteDescription")}
+          </label>}
+          {docxPlan && <label className="flex min-h-6 items-center gap-2">
+            <input className="taomni-checkbox" type="checkbox" data-testid="fleet-approve-docx-read"
+              checked={docxTarget === docxPlan} disabled={Boolean(busyAction)}
+              onChange={(event) => setDocxTarget(event.target.checked ? docxPlan : null)} />
+            {t("orchestration.approveDocxRead")}
+          </label>}
           <div className="flex items-center gap-2">
             {run.leadAgent !== "Taomni Built-in" && (
               <Button
@@ -289,6 +307,8 @@ export function FleetTaskDetail({
                   const scope = ["worktree:read"];
                   if (editTask === task.id && task.requestedScope?.includes("worktree:write")) scope.push("worktree:write");
                   if (redisPlan && redisTarget === redisPlan) scope.push("redis.info_readonly");
+                  if (sqlitePlan && sqliteTarget === sqlitePlan) scope.push("db.describe_table");
+                  if (docxPlan && docxTarget === docxPlan) scope.push("viewer.read_docx");
                   void approvePlan(run.id, "approve", run.projectId, run.baseRef, scope).finally(() => setBusyAction(null));
                 }}
               >

@@ -98,6 +98,8 @@ export interface OrchestrationUiState {
     leadAgent: string;
     allowWrite?: boolean;
     requestRedisVersion?: boolean;
+    requestSqliteDescription?: boolean;
+    requestDocxRead?: boolean;
   }) => Promise<boolean>;
   approvePlan: (
     runId: string,
@@ -284,7 +286,7 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
   setNewRunOpen: (newRunOpen) => set({ newRunOpen }),
   setSettingsOpen: (settingsOpen) => set({ settingsOpen }),
 
-  createRunWithTasks: async ({ objective, projectId, baseRef, leadAgent, allowWrite, requestRedisVersion }) => {
+  createRunWithTasks: async ({ objective, projectId, baseRef, leadAgent, allowWrite, requestRedisVersion, requestSqliteDescription, requestDocxRead }) => {
     const trimmed = objective.trim();
     const trimmedProject = projectId.trim();
     if (!trimmed || !trimmedProject || !get().connected || !get().subscriptionId) return false;
@@ -295,6 +297,14 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
     if (requestRedisVersion) {
       if (!atomic || !get().capabilities.includes("run.tools") || get().windowLabel !== "main" || leadAgent === "Taomni Built-in") return false;
       requestedScope.push("redis.info_readonly");
+    }
+    if (requestSqliteDescription) {
+      if (!atomic || !get().capabilities.includes("run.tools") || get().windowLabel !== "main" || leadAgent === "Taomni Built-in") return false;
+      requestedScope.push("db.describe_table");
+    }
+    if (requestDocxRead) {
+      if (!atomic || !get().capabilities.includes("run.tools") || get().windowLabel !== "main" || leadAgent === "Taomni Built-in") return false;
+      requestedScope.push("viewer.read_docx");
     }
     const runResp = await orchestrationRequest<{ runId: string; taskId?: string }>(atomic ? "run.plan" : "run.create", {
       ...(atomic ? { requestedScope } : {}),

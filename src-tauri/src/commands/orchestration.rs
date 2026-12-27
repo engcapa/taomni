@@ -127,12 +127,23 @@ pub async fn orchestration_subscribe(
                         break;
                     }
                     if event.generation == expected_gen {
+                        // The window notification is an invalidation signal only.
+                        // Do not disclose a main-only action type to detached windows.
+                        let event_type = if (window.label() != "main"
+                            || service.is_read_only()
+                            || service.is_vault_locked())
+                            && crate::orchestration::gates::is_main_only_event(&event)
+                        {
+                            "projection.invalidated"
+                        } else {
+                            event.event_type.as_str()
+                        };
                         let _ = window.emit(
                             "orchestration:event",
                             serde_json::json!({
                                 "generation": event.generation,
                                 "seq": event.seq,
-                                "eventType": event.event_type
+                                "eventType": event_type
                             }),
                         );
                     }

@@ -48,6 +48,13 @@ fn open_identity(path: &Path) -> Result<(File, String), OrchestrationError> {
         options.custom_flags(0x0020_0000).share_mode(1);
     }
     let file = options.open(path).map_err(|_| unavailable())?;
+    let id = file_identity(&file)?;
+    Ok((file, id))
+}
+
+/// Identity from the exact already-open regular file, never a second path
+/// lookup. The scoped object projection also uses this check.
+pub(super) fn file_identity(file: &File) -> Result<String, OrchestrationError> {
     let meta = file.metadata().map_err(|_| unavailable())?;
     if !meta.is_file() {
         return Err(denied());
@@ -81,13 +88,13 @@ fn open_identity(path: &Path) -> Result<(File, String), OrchestrationError> {
     };
     #[cfg(not(any(unix, windows)))]
     return Err(unavailable());
-    Ok((file, id))
+    Ok(id)
 }
 
 /// The old path-only qualification fingerprint deliberately cannot authorize a
 /// replacement file. Live WAL/journal files require an independent snapshot
 /// workflow, not an implicit read using a potentially writable sidecar.
-fn quiescent(path: &Path) -> Result<(), OrchestrationError> {
+pub(super) fn quiescent(path: &Path) -> Result<(), OrchestrationError> {
     for suffix in ["-wal", "-shm", "-journal"] {
         let mut sidecar = path.as_os_str().to_owned();
         sidecar.push(suffix);

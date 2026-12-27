@@ -127,6 +127,33 @@ pub(super) fn release(binding: &str, stored: Value) -> Result<Value, Orchestrati
     })
 }
 
+/// Last authority check for results carrying a live attempt's domain data.
+/// The epoch check runs after waiting for the writer again, not beforehand.
+pub(super) fn verify_live_release(
+    service: &super::service::OrchestrationService,
+    principal: &AuthenticatedPrincipal,
+    req: &OrchestrationRequest,
+    result: &Value,
+    vault_epoch: u64,
+    verify_epoch: impl FnOnce() -> Result<(), OrchestrationError>,
+) -> Result<(), OrchestrationError> {
+    if req.command != "domain.execute" {
+        return Ok(());
+    }
+    let docx = req.params["action"] == super::docx_read::ACTION;
+    if !docx && principal.dispatch_id.is_none() {
+        return Ok(());
+    }
+    let store = service.store_guard()?;
+    let now = super::store::now_ms();
+    if docx {
+        super::docx_read::verify_release(&store, principal, &req.params, result, vault_epoch, now)?;
+    } else if let (Some(run), Some(dispatch)) = (&principal.run_id, &principal.dispatch_id) {
+        super::grant_lineage::dispatch_binding(&store, run, dispatch, now)?;
+    }
+    verify_epoch()
+}
+
 /// Retain the idempotency fence, not historic data or stale authorization.
 pub(super) fn redact_legacy(store: &OrchestrationStore) -> rusqlite::Result<usize> {
     store.conn.execute(

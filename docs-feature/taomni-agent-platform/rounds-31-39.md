@@ -36,11 +36,11 @@
 | 轮次 | 目标 / 依赖边界 | 状态 |
 |---|---|---|
 | R32 | 三端隔离、可信 Provider 网络、身份租约与真实协议 | 部分实现：Windows Named Pipe 双向 SID / logon LUID / session、精确受保护 DACL 及单实例检查；已有受管驻留 Provider 续轮前重验绑定；实际 discovery 文件/受信父目录 ACL 与句柄操作新增；跨账户、完整 profile ACL、AppContainer、macOS/Linux 隔离和真实 Provider 仍开放 |
-| R33 | 独立 Worker session、逐对象 DB/Redis/HBase、固定 SSH/terminal | 待开发；主窗口会话不能冒充 Worker 独立身份 |
+| R33 | 独立 Worker session、逐对象 DB/Redis/HBase、固定 SSH/terminal | 部分实现：Unix Core 工作树中的静态 SQLite 普通表结构独立读取，一次精确桌面本人审批、实时撤权、CLI；远程 11 引擎、独立身份与固定会话未完成 |
 | R34 | 受控工作区执行、文件传输、LSP/Git、多源搜索及跨域交接 | 部分实现：Unix 受管链接工作树当前分支/HEAD 引用精确读取，Core/CLI/UI 接入；通用 build/test、其他 Git 动作、Windows、LSP/文件/移交仍待开发 |
 | R35 | 移动监督与接续、真实 Agent/PTY、子任务、竞速/checkpoint/PR | 部分实现：手机冷离线恢复加密的配对草稿、仅本机编辑，重连按目标/version 核对及明确手动发送、已确认权限撤销清草稿、配对撤销持久围栏、设备级 capability 主动通知与回复授权 epoch 围栏；其余原生适配和完整真机接续未完 |
 | R36 | 真实账户预算、价格/账单、Cron/Webhook/PR 与委派闭环 | 部分实现：跨 Run review revision 继承实际来源预算并在派发/恢复时检查所有来源 Run、组合/触发器预算；真多账户、价格账单、硬 cap、完整自动化仍待开发 |
-| R37 | 对象存储/文档/Viewer/DAP/隧道/本地模型与 scoped plugin RPC | 待开发 |
+| R37 | 对象存储/文档/Viewer/DAP/隧道/本地模型与 scoped plugin RPC | 部分实现：权限明确收窄的 Unix DOCX 直接正文段落文本读取、Core/CLI/UI 和真实 ZIP/XML 解析；完整 Word Viewer、文档撤销和其他业务域未完成 |
 | R38 | 个人域、独立无登录态浏览器、可信媒体选择与 MFA broker | 部分实现：现有桌面 HOTP 原子计数/持久防重复；Agent 真实目标绑定 MFA broker 与敏感域仍未完成，缺可靠隔离及本人授权时保持禁用 |
 | R39 | TASK/AC/19 域/42 预设/11 DB 全量再核查、性能、迁移及发布 | 未开始；不得仅因轮次截止宣称 P2 全量完成 |
 
@@ -113,3 +113,16 @@ R37 同路径真实 undo 的生产链复核：既有 `local_document::edit` 仅�
 - `InstanceView` / `OrchestrationPanel` 收到变化立即停用旧快照授权，重新读取真实 HTTP snapshot；新快照前不执行动作；在途异步旧回复不得覆盖有效草稿。`orchDrafts` 将加密草稿与 epoch 绑定，storage 变更清理其他标签页过期回复，保留旧无代次客户端的谨慎兼容，不在本机离线合成授权。
 - 新增实际 auth 持久化单元、真实 socket 私有通知/共享 cursor 回归，以及挂载 Vitest 和草稿存储回归；TC-MOBILE-003 原有步骤与 policy/dependencies 保留，新增生产入口测试在托管工作流逐项取证。最新定向 mobile 全套加 Fleet 两文件共 24 文件、156/156 通过；生产 `pnpm build` 完成，含 TypeScript 和 refactor gate。Rust 重编译中，真实 socket 与真机仍需托管；不得将本机测试或 fixture 视为 native 验收。
 - 完整跨环境手机权限选择、并发撤权/重连、真机任务工作区及双向接续尚待开发和验证。
+
+## 10. R33 · 静态 SQLite 逐对象 Worker 独立授权
+
+- `sqlite_object_projection.rs` / `sqlite_object_service.rs` / `sqlite_readonly.rs` 从真实当前 active Dispatch 对应 Core 登记的 Unix worktree，持有根/父目录与目标文件句柄，复核 inode、device、mtime/ctime、大小和 journal/WAL/SHM 等旁文件，拒绝链接、不普通或变化的文件。仅读取有限 16MiB 静态数据到独立内存只读 SQLite，返回显式 table 的列名和类型亲和性；拒绝行、视图/虚拟表、DDL/default 表达式及任意 SQL，3s 检查点、取消/Vault/Grant 及全祖先复核。不能避免内核卡死文件 I/O，也不代表完整数据库资源隔离。
+- Worker 需要 plan 明确加入 `db.describe_table` 和 worktree:read，并通过真实 CLI `sqlite-describe` / IPC domain.execute 申请；本人主桌面审批绑定目标、文件 SHA、表和投影；一次确认后由同一 Dispatch 消费。不使用桌面已有数据库 session。改变文件/权限/代次、失败或重复消费拒绝；结果不存正文、不重放，未知结果需重新审批。`approval.rs` / `gates.rs` / `commands/orchestration.rs` / mobile routes 隐藏其他窗口、移动端和只读 Core 的审批详情，保留事件 seq 并仅投影私有事件占位，不可由非本人主窗口消费。没有声称自由文本的完整跨域 DLP。
+- 桌面计划、申请/批准与状态 UI，CLI 参数及实际合成文件 Core 回归：命令精确权限/票据和独立真实 schema、身份变化/重连、取消/非普通对象、观察端隐私及两个根/源文件身份竞争。TC-AGENT-033 保留原测试并增加明确 opt-in，托管 workflow 将验证新增实际 unit。实际 Core Rust 首次编译到链接时文件系统满导致 ld Bus error，未执行单元；重新编译的结果另记。
+- **开发未完**：Windows 该路径、工作树登记当时持久 inode 绑定、其他数据库独立会话/凭据/网络、行查询/DDL/stats/pagination、跨平台撤权和真实实例资格；不能标记全 11 DB、TASK-16 或 AC-11 完成。
+
+## 11. R37 · 真实受控 DOCX 直接段落读取
+
+- `docx_projection.rs` 通过真实 ZIP 和 namespace XML 解析直接正文的普通段落；仅 `.docx`，限制 8MiB 压缩文件/2MiB XML/128KiB 文本；拒绝异常包、DTD/外部关系/脚本等，不能执行和取外部资源，不返回 Word 样式、嵌入对象/非直接正文的内容。`docx_read.rs` 从 Core 当前已获 `viewer.read_docx` / worktree:read 的 active Dispatch 绑定真实 Unix 根目录与相对文件，精确文件身份和摘要、重复授权核验；审计不记正文，结果不可重放。`domain_replay.rs` 在响应释放前再次检查实际选中的 Dispatch/Grant，即使主桌面 principal 没有自身 dispatchId，并在获取写者锁后核验 Vault epoch。Vault 锁定/转换/新 epoch 后清理桌面旧投影并忽略迟到回复，SQLite 私有审批预览同时隐藏；不能把 renderer 尚未收到的 native 状态当成即时跨窗口同步。
+- `FleetDocxRead.tsx` / FleetRunTools / 计划 UI 与 `viewer-docx --path` CLI 接入现有 `domain.execute`，浏览器 preview 不模拟文件内容，TC-AGENT-035 追加控件与真实授权路径；Rust 合成文档包 parser 以及实际 IPC、失效授权和释放前撤权回归。独立 parser 的实际 zip/quick_xml 单元 1/1；Fleet+移动定向 Vitest 24 文件 156/156；最新含 Vault 锁定/迟到回复的 FleetDocxRead 挂载回归 2/2；Core 单元未取得实际运行回执（同 R33 磁盘/链接错误）。
+- **开发未完**：Windows 受控目录与文件身份、完整 Word renderer/layout、notes 服务、同路径持久 undo、对象存储写入/签名、DAP/隧道/LLM 与插件 RPC；不扩大默认授权，TASK-22a / AC-19 不签收。
