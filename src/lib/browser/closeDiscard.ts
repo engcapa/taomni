@@ -9,6 +9,7 @@
 import { documentPathKey } from "../openFile/pathIdentity";
 import { useDocumentStore } from "../../stores/documentStore";
 import { useBrowserStore } from "../../stores/browserStore";
+import { observeOriginalCloseReceipt } from "./sourceReceiptRecovery";
 
 export type CloseDiscardIntentKind = "close" | "transfer" | "exit";
 
@@ -233,6 +234,7 @@ export function watchTransferSettlement(options: {
   sourceLeaseId?: string;
   sourceEpoch?: number;
   onSettled?: (receipt?: TransferCommittedReceipt) => void;
+  recoverEmptySource?: boolean;
   timeoutMs?: number;
 }): () => void {
   const { transferId, tabIds, intents } = options;
@@ -244,9 +246,11 @@ export function watchTransferSettlement(options: {
   cancelTransferSettlement(transferId);
   let done = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let stopReadback: (() => void) | undefined;
   const cleanup = (receipt?: TransferCommittedReceipt) => {
     if (done) return;
     done = true;
+    stopReadback?.();
     if (timer !== undefined) clearTimeout(timer);
     transferWatches.delete(transferId);
     settlementWatches.delete(`transfer:${transferId}`);
@@ -294,7 +298,19 @@ export function watchTransferSettlement(options: {
     cancel,
   });
   settlementWatches.set(`transfer:${transferId}`, cleanup);
-  timer = setTimeout(cleanup, options.timeoutMs ?? DISCARD_SETTLEMENT_TIMEOUT_MS);
+  const deadline = options.timeoutMs ?? DISCARD_SETTLEMENT_TIMEOUT_MS;
+  timer = setTimeout(cleanup, deadline);
+  if (options.recoverEmptySource && expectedSourceWindow && expectedSourceGroupId && expectedSourceLeaseId) {
+    const stillOwns = () => {
+      const current = useBrowserStore.getState();
+      return !done && current.status === "ready" && current.windowLabel === expectedSourceWindow
+        && current.groupId === expectedSourceGroupId && current.leaseId === expectedSourceLeaseId
+        && current.epoch === expectedSourceEpoch;
+    };
+    const envelope = { sourceWindow: expectedSourceWindow, groupId: expectedSourceGroupId, epoch: expectedSourceEpoch };
+    stopReadback = observeOriginalCloseReceipt({ transferId, leaseId: expectedSourceLeaseId, epoch: expectedSourceEpoch },
+      expectedSourceGroupId, stillOwns, (receipt) => handleBrowserTransferReceipt(receipt, envelope), deadline);
+  }
   const cached = transferReceiptCache.get(transferId);
   transferReceiptCache.delete(transferId);
   for (const candidate of cached ?? []) {

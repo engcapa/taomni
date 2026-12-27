@@ -1,3 +1,4 @@
+import { literalAddress } from "./literalAddress";
 /**
  * Address-bar input, URL and search policy (design §3.1).
  *
@@ -72,8 +73,8 @@ function isReservedHost(host: string): boolean {
 
 export function isReservedAddress(url: URL): boolean {
   if (isReservedHost(url.hostname)) return true;
-  const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "");
-  const loopback = host === "localhost" || host === "127.0.0.1" || host === "::1" || host.startsWith("127.");
+  const { invalid, loopback } = literalAddress(url.hostname);
+  if (invalid) return true;
   if (loopback && reservedLocalPorts.has(Number(url.port || (url.protocol === "http:" ? 80 : 443)))) return true;
   return false;
 }

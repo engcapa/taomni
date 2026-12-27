@@ -146,8 +146,9 @@ class BuildPipelineTests(unittest.TestCase):
         self.assertIn("matrix.mode == 'native'", waits[0]['if'])
         self.assertEqual(waits[0]['with'], {
             'platform': '${{ steps.module_platform.outputs.platform }}', 'artifact-key': '${{ inputs.artifact_key }}',
-            'capabilities': '${{ toJSON(matrix.capabilities) }}',
+            'capabilities': '${{ steps.signed-capabilities.outputs.capabilities }}',
         })
+        self.assertNotIn('continue-on-error', waits[0])
         self.assertEqual(jobs['native-contracts']['needs'], 'plan')
         self.assertIn('native-contracts', jobs['summarize']['needs'])
         self.assertIn('tool-contracts', jobs['summarize']['needs'])
@@ -181,6 +182,63 @@ class BuildPipelineTests(unittest.TestCase):
         self.assertIn('APPLE_CERTIFICATE', jobs['signed-rdp-server-macos']['secrets'])
         self.assertIn("contains(needs.plan.outputs.native_matrix, 'signed-module')", jobs['signed-modular-packages']['if'])
         self.assertNotIn('Validate QA tools', [s.get('name') for s in jobs['plan']['steps']])
+
+    def test_pinned_browser_mail_excludes_only_mail_from_the_invocation_wait(self):
+        jobs = yaml.safe_load((ROOT / '.github/workflows/qa-ui-auto-platforms.yml').read_text())['jobs']
+        plan = jobs['plan']
+        self.assertEqual(plan['outputs']['pinned_browser_mail'], '${{ steps.browser_mail.outputs.enabled }}')
+        pin_plan = next(step for step in plan['steps'] if step.get('id') == 'browser_mail')
+        self.assertEqual(pin_plan['run'], 'python -m qa_ui_auto.browser_mail plan qa-ui-auto-report/selection.json')
+        self.assertIn("needs.plan.outputs.pinned_browser_mail != 'true'", jobs['signed-mail']['if'])
+        linux = jobs['execute-linux-native']['with']
+        self.assertEqual(linux['pinned_browser_mail'], "${{ needs.plan.outputs.pinned_browser_mail == 'true' }}")
+        for platform in ('windows', 'macos'):
+            self.assertNotIn('pinned_browser_mail', jobs[f'execute-{platform}-native']['with'])
+
+        entry = yaml.safe_load((ROOT / '.github/workflows/qa-ui-auto-entry.yml').read_text())
+        steps = entry['jobs']['entry']['steps']
+        select = next(s for s in steps if s.get('id') == 'signed-capabilities')
+        wait = next(s for s in steps if s.get('uses') == './.github/actions/qa-wait-artifact')
+        pin = next(s for s in steps if s.get('name') == 'Fetch pinned production-signed Mail for Linux browser compatibility')
+        self.assertEqual(select['env']['QA_SIGNED_CAPABILITIES'], '${{ toJSON(matrix.capabilities) }}')
+        self.assertEqual(select['env']['QA_PINNED_BROWSER_MAIL'], '${{ inputs.pinned_browser_mail }}')
+        self.assertIn("inputs.operation == 'run'", select['if'])
+        self.assertIn("matrix.mode == 'native'", select['if'])
+        self.assertIn('inputs.pinned_browser_mail', pin['if'])
+        self.assertIn("matrix.mode == 'native'", pin['if'])
+        self.assertIn("inputs.operation == 'run'", pin['if'])
+        self.assertIn("contains(matrix.capabilities, 'signed-mail')", pin['if'])
+        self.assertEqual(pin['run'], 'python -m qa_ui_auto.browser_mail fetch qa-ui-auto-report/official-mail-input')
+        self.assertLess(steps.index(select), steps.index(wait))
+        self.assertLess(steps.index(pin), steps.index(wait))
+        self.assertNotIn('continue-on-error', select)
+        self.assertNotIn('continue-on-error', pin)
+        self.assertFalse(any(s.get('with', {}).get('path') == 'qa-ui-auto-report/official-mail-input' for s in steps))
+
+        script = select['run'].split('\n', 1)[1].rsplit('\nPY', 1)[0]
+        for pinned in ('false', 'true'):
+            for capabilities in (['display', 'signed-mail', 'signed-mfa', 'signed-taoffice-image'],
+                                 ['signed-rdp'], ['signed-mail'], []):
+                with self.subTest(pinned=pinned, capabilities=capabilities), tempfile.TemporaryDirectory() as directory:
+                    output = Path(directory) / 'output'
+                    env = dict(os.environ, QA_SIGNED_CAPABILITIES=json.dumps(capabilities),
+                               QA_PINNED_BROWSER_MAIL=pinned, GITHUB_OUTPUT=str(output))
+                    subprocess.run([sys.executable, '-B', '-c', script], env=env, check=True)
+                    key, raw = output.read_text().strip().split('=', 1)
+                    self.assertEqual(key, 'capabilities')
+                    self.assertEqual(json.loads(raw), [
+                        cap for cap in capabilities if not (pinned == 'true' and cap == 'signed-mail')
+                    ])
+
+    def test_exact_manual_failure_pairs_keep_their_original_capability_scope(self):
+        workflow = yaml.safe_load((ROOT / '.github/workflows/qa-ui-auto-platforms.yml').read_text())
+        inputs = workflow[True]['workflow_dispatch']['inputs']
+        self.assertIn('qa-retry-pairs-v1', inputs['base']['description'])
+        self.assertEqual(inputs['exact_cases']['type'], 'boolean')
+        plan = next(s for s in workflow['jobs']['plan']['steps'] if s.get('id') == 'plan')
+        self.assertEqual(plan['env']['QA_BASE'], '${{ inputs.base }}')
+        self.assertEqual(plan['env']['QA_EXACT_CASES'], '${{ inputs.exact_cases }}')
+        self.assertIn('inputs.exact_cases', plan['env']['QA_TAGS'])
 
     def test_rust_cache_prunes_targets_reusable_runtime_cache_replaces_raw_target_and_windows_contracts_decouple(self):
         entry = yaml.safe_load((ROOT / '.github/workflows/qa-ui-auto-entry.yml').read_text())

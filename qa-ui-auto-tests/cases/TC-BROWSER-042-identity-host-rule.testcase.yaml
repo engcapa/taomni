@@ -1,0 +1,237 @@
+id: TC-BROWSER-042
+title: A saved host/port rule routes a normal Markdown link to the specified identity
+description: 'AC-08: create an independent identity, save a normalized host+port rule, reject its duplicate, return to the default,
+  then click the real Markdown link. No direct IPC actions or website login assumptions.'
+modes:
+- browser
+- native
+covers:
+- F-BROWSER-1
+- F-FILEOPEN-1
+- F-WS-1
+tags:
+- p0
+- browser
+- identity
+fixtures:
+- reset_db
+- browser_site
+- file_open_files
+ui_standard:
+- UI-DLG-06
+- UI-FBK-04
+- UI-INP-06
+timeout_sec: 150
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-browser-042
+- click: '[data-testid="side-tab-browser"]'
+- wait_for: '[data-testid="browser-workspace"]'
+- click: '[data-testid="browser-identity"]'
+- fill:
+    selector: '[data-testid="browser-identity-name"]'
+    value: Work Rules
+- click: '[data-testid="browser-identity-create"]'
+- click: '[data-testid="browser-identity-option"][data-identity-name="Work Rules"]'
+- assert_text:
+    selector: '[data-testid="browser-identity"]'
+    contains: Work Rules
+- click: '[data-testid="browser-identity"]'
+- click: '[data-testid="browser-route-rules-label"]'
+- wait_for: '[data-testid="browser-route-rules"][open] [data-testid="browser-route-pattern"]'
+- assert_visible: '[data-testid="browser-route-pattern"]'
+- fill:
+    selector: '[data-testid="browser-route-pattern"]'
+    value: EXAMPLE.TEST.:443
+- click: '[data-testid="browser-route-save"]'
+- assert_text:
+    selector: '[data-testid="browser-route-row"]'
+    contains: example.test:443
+- fill:
+    selector: '[data-testid="browser-route-pattern"]'
+    value: example.test:443
+- click: '[data-testid="browser-route-save"]'
+- assert_visible: '[data-testid="browser-route-error"]'
+- assert_count:
+    selector: '[data-testid="browser-route-row"]'
+    equal: 1
+- press:
+    selector: '[data-testid="browser-route-rules"] > summary'
+    key: Enter
+- wait_for: '[data-testid="browser-route-rules"]:not([open]) > summary'
+- assert_not_visible: '[data-testid="browser-route-pattern"]'
+- assert_focus_on: '[data-testid="browser-route-rules"] > summary'
+- press:
+    selector: '[data-testid="browser-route-rules"] > summary'
+    key: Space
+- wait_for: '[data-testid="browser-route-rules"][open] [data-testid="browser-route-pattern"]'
+- assert_visible: '[data-testid="browser-route-pattern"]'
+- assert_count:
+    selector: '[data-testid="browser-route-row"]'
+    equal: 1
+- press:
+    selector: '[data-testid="browser-route-rules"] > summary'
+    key: Space
+- wait_for: '[data-testid="browser-route-rules"]:not([open]) > summary'
+- assert_not_visible: '[data-testid="browser-route-pattern"]'
+- assert_focus_on: '[data-testid="browser-route-rules"] > summary'
+- click: '[data-testid="browser-identity-option"][data-identity-name="Default"]'
+- assert_text:
+    selector: '[data-testid="browser-identity"]'
+    contains: Default
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-platform-view"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- press:
+    selector: '[data-testid="explorer-tab"][data-active="true"]'
+    key: Control+l
+    macos_key: Meta+l
+- fill:
+    selector: '[data-testid="explorer-address"]'
+    value: ${fixture.file_open_root}
+- press:
+    selector: '[data-testid="explorer-address"]'
+    key: Enter
+- wait_for: '[data-testid="explorer-file-row"][data-name="table.md"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="table.md"]'
+- wait_for: '[data-testid="markdown-editor"]'
+- assert_text:
+    selector: '[data-testid="markdown-editor"]'
+    contains: Live table
+- assert_visible: '[data-testid="markdown-editor"] a[href="https://example.test"]'
+- click: '[data-testid="markdown-editor"] a[href="https://example.test"]'
+- wait_for: '[data-testid="browser-workspace"]'
+- assert_text:
+    selector: '[data-testid="browser-identity"]'
+    contains: Work Rules
+- assert_visible: '[data-testid="browser-tab"][data-active="true"]'
+- eval_readonly:
+    expression: document.querySelector('[data-testid\u003d"browser-address"]').value.includes('example.test')
+    expect_truthy: true
+    timeout_sec: 10
+- assert_system_open:
+    url: https://example.test/
+    log: ${fixture.browser_site_system_log}
+    count: 0
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    ui_standard:
+    - UI-DLG-06
+    - UI-FBK-04
+    requirement: The exact host rule is canonical, unique and used by the real Markdown entry rather than the currently visible identity.
+    actions:
+    - 21
+    - 3
+    - 5
+    - 6
+    - 7
+    - 8
+    - 10
+    - 11
+    - 14
+    - 15
+    - 17
+    - 18
+    - 33
+    - 35
+    - 38
+    - 39
+    - 40
+    - 42
+    - 46
+    checkpoints:
+    - step: 23
+      expectation: Enter on the native disclosure closes it and the saved rule editor is no longer visible.
+    - step: 13
+      expectation: The routing pattern is rendered inside the expanded native disclosure before editing.
+    - step: 9
+      expectation: The new regular identity is selected.
+    - step: 16
+      expectation: The rule shows its canonical host and port.
+    - step: 19
+      expectation: Duplicate canonical input produces an actionable error.
+    - step: 20
+      expectation: Exactly one rule remains after the rejected save.
+    - step: 34
+      expectation: Default is active before the external Markdown link.
+    - step: 44
+      expectation: The source Markdown document is visibly open.
+    - step: 45
+      expectation: The real table link to the exact routed host is visible before clicking.
+    - step: 48
+      expectation: Opening the real Markdown link selects the saved Work identity.
+    - step: 49
+      expectation: The destination has an active tab.
+    - step: 50
+      expectation: The address field belongs to the requested example.test site.
+    - step: 51
+      expectation: No system-browser handoff occurred instead of the identity route.
+    - step: 52
+      expectation: No runtime errors occurred.
+    results:
+    - 23
+    - 13
+    - 9
+    - 16
+    - 19
+    - 20
+    - 34
+    - 44
+    - 45
+    - 48
+    - 49
+    - 50
+    - 51
+    - 52
+  - id: R-DISCLOSURE-KEYS
+    requirement: The original focused route summary supports Enter and Space; showing and hiding the same rule form
+      never saves, duplicates or removes the rule.
+    ui_standard:
+    - UI-INP-06
+    - UI-FBK-04
+    actions:
+    - 11
+    - 21
+    - 25
+    - 29
+    checkpoints:
+    - step: 22
+      expectation: The original Enter collapsed the details element.
+    - step: 23
+      expectation: The rule field is no longer visible.
+    - step: 24
+      expectation: The original summary still owns focus after Enter.
+    - step: 26
+      expectation: Space reopened the original route disclosure.
+    - step: 27
+      expectation: The real rule field is visible again.
+    - step: 28
+      expectation: Exactly one previously saved rule remains.
+    - step: 30
+      expectation: A second Space collapsed the same disclosure.
+    - step: 31
+      expectation: The field is hidden again.
+    - step: 32
+      expectation: Focus remains on the original summary.
+    results:
+    - 22
+    - 23
+    - 24
+    - 26
+    - 27
+    - 28
+    - 30
+    - 31
+    - 32
+  visual:
+  - check: The selected identity remains visible in the toolbar; the picker can be operated with the keyboard.
+    method: manual
+    reason: Actual platform accessibility and narrow-window appearance require maintained engine runs.
+  native:
+  - check: Real signed module, normal Markdown and disabled-target next steps on all three platforms.
+    method: manual
+    reason: This case drives the actual Markdown entry; TC-BROWSER-012 covers separate signed Mail package interoperability and remains
+      unexecuted.

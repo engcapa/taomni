@@ -1,3 +1,5 @@
+import {previewSiteRows} from "./browserStubSites";
+import { downloadOwner, pruneDownloadOwners, setDownloadOwner, windowDownloads } from "./browserStubDownloadOwners";
 /**
  * Browser-mode stub engine: simulated navigation, page side effects and
  * download task progression. Browser preview only — never native evidence.
@@ -54,7 +56,7 @@ interface NavOp {
   navId: number;
   requestedUrl: string;
   finalUrl: string;
-  failCode: "UNAVAILABLE" | null;
+  failure: {code: "POLICY_DENIED" | "TLS_FAILED" | "UNAVAILABLE"; detail: string; retryable: boolean} | null;
   kind: "push" | "replace" | "traverse" | "reload";
   historyIndex?: number;
 }
@@ -99,20 +101,32 @@ function navDelayMs(url: string): number {
   return DEFAULT_NAV_MS;
 }
 
-function failReasonFor(url: string, origin: string): "UNAVAILABLE" | null {
+function refusedBeforeLaunch(failure: NavOp["failure"]): boolean {
+  return failure?.detail === "sandbox-launch-host-denied" || failure?.detail === "sandbox-launch-display-unavailable";
+}
+
+function failReasonFor(url: string, origin: string): NavOp["failure"] {
   const sc = scenario();
   let parsed: URL;
   try {
     parsed = new URL(url);
   } catch {
-    return "UNAVAILABLE";
+    return {code:"UNAVAILABLE", detail:"network", retryable:true};
   }
+  if (sc.limitedProcess && parsed.origin === origin) {
+    // Only these authored preview fixtures simulate startup outcomes; no
+    // native flag, host privilege or real desktop process is changed.
+    if (parsed.pathname === "/qa-limited-sandbox") return {code:"POLICY_DENIED", detail:"sandbox-consent-required", retryable:true};
+    if (parsed.pathname === "/qa-sandbox-host-denied") return {code:"UNAVAILABLE", detail:"sandbox-launch-host-denied", retryable:false};
+    if (parsed.pathname === "/qa-sandbox-no-display") return {code:"UNAVAILABLE", detail:"sandbox-launch-display-unavailable", retryable:false};
+  }
+  if (parsed.origin==="https://rejected.invalid" && parsed.origin===sc.rejectedTlsOrigin) return {code:"TLS_FAILED", detail:"cert-untrusted", retryable:false};
   if (sc.closedPort && (parsed.hostname === "127.0.0.1" || parsed.hostname === "localhost") && parsed.port === String(sc.closedPort)) {
-    return "UNAVAILABLE";
+    return {code:"UNAVAILABLE", detail:"network", retryable:true};
   }
-  if (parsed.origin === origin && (sc.failPaths ?? []).includes(parsed.pathname)) return "UNAVAILABLE";
+  if (parsed.origin === origin && (sc.failPaths ?? []).includes(parsed.pathname)) return {code:"UNAVAILABLE", detail:"network", retryable:true};
   const page = resolveStubPage(url, sc);
-  if (page.kind === "unreachable") return "UNAVAILABLE";
+  if (page.kind === "unreachable") return {code:"UNAVAILABLE", detail:"network", retryable:true};
   return null;
 }
 
@@ -136,7 +150,7 @@ export function startNavigation(
     return;
   }
   const finalUrl = route === "/redirect" ? `${origin}/b` : href;
-  const failCode = failReasonFor(href, origin);
+  const failure = failReasonFor(href, origin);
 
   clearNavTimer(tab.id);
   clearSideTimers(tab.id);
@@ -153,15 +167,20 @@ export function startNavigation(
     navId,
     requestedUrl: href,
     finalUrl,
-    failCode,
+    failure,
     kind: options.kind,
     historyIndex: options.historyIndex,
   });
   bumpRevision(state);
   saveState(state);
   emitTab(state, label, tab);
-  logRequest(href);
+  if (!refusedBeforeLaunch(failure)) logRequest(href);
   if (route === "/slow") browserQa.requests.push({ url: `${origin}/slow`, ts: Date.now() });
+  if (validated.url.origin === origin && route === "/slow" && scenario().holdSlowDocumentUntilStop === true) {
+    // This preview fixture models an outstanding document, not a slow timer
+    // that can win the race against the user's real toolbar Stop action.
+    return;
+  }
   const timer = setTimeout(() => commitNavigation(tab.id, navId), navDelayMs(href));
   navTimers.set(tab.id, timer);
 }
@@ -177,12 +196,12 @@ function commitNavigation(tabId: string, navId: number): void {
   const { label, tab } = located;
   if (tab.navId !== navId || tab.phase !== "loading") return;
   const sc = scenario();
-  if (op.failCode) {
+  if (op.failure) {
     bumpRevision(state);
     tab.phase = "failed";
-    tab.error = browserError(op.failCode, true, "stub-network");
+    tab.error = browserError(op.failure.code, op.failure.retryable, op.failure.detail);
     tab.pendingUrl = op.requestedUrl;
-    tab.retry = { url: op.requestedUrl, method: "GET", replayable: true };
+    tab.retry = { url: op.requestedUrl, method: "GET", replayable: !refusedBeforeLaunch(op.failure) };
     saveState(state);
     emitTab(state, label, tab);
     browserQa.navigations.push({ url: op.requestedUrl, ts: Date.now(), failed: true } as never);
@@ -275,7 +294,8 @@ function schedulePageSideEffects(label: string, tabId: string, navId: number, ur
       if (!located || located.tab.navId !== navId) return;
       const request = nextId(state, "popup");
       const origin = scenarioOriginOf();
-      if (state.popupSites?.includes(origin)) {
+      const answer=previewSiteRows(state,origin).rows[0]; if(answer&&!answer.allow)return;
+      if (answer?.allow) {
         const target = createTab(state, {});
         appendTab(located.group, target);
         located.group.activeTabId = target.id;
@@ -318,22 +338,32 @@ export function pruneOffers(state: BrowserStubState): boolean {
   return true;
 }
 
-export function offerDownload(state: BrowserStubState, _label: string, tabId: string | undefined, url: string): void {
+export function offerDownload(state: BrowserStubState, label: string, tabId: string | undefined, url: string): void {
   const sc = scenario();
   const download = sc.download ?? { name: "browser-qa.bin", size: 8192 };
+  pruneOffers(state);
+  if (state.offers.length >= 10) {
+    emitNoticeDelta(state, label, { tabId, code: "download-pending-limit" });
+    return;
+  }
+  pruneDownloadOwners(state);
   const offerId = nextId(state, "offer");
+  setDownloadOwner(state, offerId, label);
   state.offers.push({
     offerId,
     tabId,
-    suggestedName: download.name,
+    sourceOrigin: new URL(url).origin,
+    suggestedName: download.name.replace(/[\p{Cf}\p{Cc}]/gu, ""),
     size: download.size ?? null,
-    mime: "application/octet-stream",
+    mime: download.mime ?? "application/octet-stream",
     kind: "managed-get",
     createdAt: Date.now(),
     expiresAt: Date.now() + 120_000,
   });
   state.offerMeta[offerId] = {
     existing: !!download.existing,
+    lowSpace: !!download.lowSpace,
+    routeRevision: state.routeRevision ?? 0,
     sha256: download.sha256,
     fail: download.fail,
     slowMs: download.slowMs,
@@ -356,7 +386,7 @@ export function startDownloadTask(state: BrowserStubState, offerId: string, path
     fileName,
     targetPath: path,
     tabId: offer.tabId,
-    displayHost: offer.tabId ? (() => { const found = findTab(state, offer.tabId!); return found?.tab.committedUrl ? new URL(found.tab.committedUrl).hostname : undefined; })() : undefined,
+    displayHost: offer.sourceOrigin ? new URL(offer.sourceOrigin).hostname : undefined,
     state: "connecting",
     receivedBytes: 0,
     totalBytes: offer.size ?? null,
@@ -374,6 +404,7 @@ export function startDownloadTask(state: BrowserStubState, offerId: string, path
     updatedAt: now,
     version: 1,
   };
+  setDownloadOwner(state, task.id, downloadOwner(state, offerId));
   state.downloads.unshift(task);
   state.offers = state.offers.filter((item) => item.offerId !== offerId);
   state.decisions = state.decisions.filter((item) => item.offerId !== offerId);
@@ -406,6 +437,12 @@ export function scheduleDownloadProgress(taskId: string): void {
     if (!current || (current.state !== "connecting" && current.state !== "downloading" && current.state !== "verifying")) {
       clearDownloadTimer(taskId);
       return;
+    }
+    if (current.state === "connecting") {
+      const active = next.downloads.filter(d => d.id !== current.id && (d.state === "downloading" || d.state === "verifying"));
+      if (active.length >= 5 || active.filter(d => d.displayHost === current.displayHost).length >= 3) {
+        downloadTimers.set(taskId, setTimeout(tick, Math.max(20, slow / steps))); return;
+      }
     }
     step += 1;
     const now = Date.now();
@@ -516,9 +553,7 @@ export function emitEmptySnapshot(state: BrowserStubState, label: string, groupI
       revision: state.revision,
       group: { id: groupId, windowLabel: label, activeTabId: null, tabs: [] },
       pendingRestore: label === "main" ? state.pendingRestore : null,
-      downloads: state.downloads,
-      offers: state.offers,
-      decisions: state.decisions,
+      ...windowDownloads(state, label),
     },
   };
   void emitTo(label, BROWSER_CHANGE_EVENT, change);

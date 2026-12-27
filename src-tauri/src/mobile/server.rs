@@ -325,6 +325,7 @@ async fn desktop_browser_open(
     Ok(Json(json!({
         "ok": opened.ok,
         "url": opened.url,
+        "persistent_sites":opened.persistent_sites,
         "window_id": opened.window_id,
         "title": opened.title,
         "screen_capture_enabled": s.runtime.desktop.screen_allowed(),

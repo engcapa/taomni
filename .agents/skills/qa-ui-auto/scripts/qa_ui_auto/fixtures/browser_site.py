@@ -20,6 +20,8 @@ from uuid import uuid4
 
 from . import browser_pages as pages
 from . import browser_http
+from . import gtk_link_observation
+from . import windows_handoff_observation
 from . import browser_route_origin
 from . import platform_workspace_root
 
@@ -52,10 +54,15 @@ def _setup(ctx):
         # inspector exemption): keep the origin on 127.0.0.2 so any accidental
         # environment-proxy fallback still routes through the system proxy.
         origin_host = "127.0.0.2"
-    servers = browser_http.BrowserServers(ctx.case_dir, nonce, origin_host=origin_host)
+    servers = browser_http.BrowserServers(ctx.case_dir, nonce, origin_host=origin_host,
+                                          hold_slow=native and ctx.case_id == "TC-BROWSER-002",
+                                          observe_store=native and ctx.case_id == "TC-BROWSER-010" and "reset_db" in getattr(ctx, "fixtures", ()))
     ctx.browser_site_servers = servers
     if native:
         browser_route_origin.configure_origin(ctx, servers)
+        if platform.system() == "Windows" and ctx.case_id == "TC-BROWSER-052":
+            from .browser_slow_transfer import DownloadBarrier
+            servers.download_barrier = DownloadBarrier()
     # A loopback port that is guaranteed closed: bound then released, so the
     # port is not listening when a navigation attempts to connect.
     closed = socket.socket()
@@ -101,6 +108,10 @@ def _setup(ctx):
     os.environ["TAOMNI_QA_SYSTEM_URL_LOG"] = str(system_log.resolve())
     ctx.browser_site_previous_system_log = previous_system_log
 
+    system = platform.system()
+    gtk_link_observation.arm(ctx, servers.origin, native=native, system=system)
+    windows_handoff_observation.arm(ctx, native=native, system=system)
+
     if native and ctx.case_id == "TC-BROWSER-018":
         ctx.browser_site_previous_popup_log = os.environ.get("TAOMNI_QA_POPUP_LOG")
         os.environ["TAOMNI_QA_POPUP_LOG"] = str((ctx.case_dir / "popup-evidence.jsonl").resolve())
@@ -118,12 +129,14 @@ def _setup(ctx):
                 "sha256": pages.PAYLOAD_META["download"]["sha256"],
                 # Enough transfer time for the stub pause/resume/cancel steps;
                 # never used as native timing evidence.
-                "slowMs": 1500,
+                "slowMs": 12000 if ctx.case_id == "TC-BROWSER-039" else 1500,
             },
             "closedPort": closed_port,
             "pages": {path: {"title": title, "heading": heading, "testid": testid}
                       for path, (title, heading, testid) in pages.PAGES.items()},
         }
+        if ctx.case_id == "TC-BROWSER-002":
+            scenario["holdSlowDocumentUntilStop"] = True
         # Browser-mode stub projection for the leave/reload confirmation case:
         # scenario knobs are read by browserStubClose.ts; native mode uses the
         # real Linux beforeunload probe or reports the platform fallback.
@@ -222,6 +235,8 @@ def _setup(ctx):
 
 
 def teardown(ctx):
+    gtk_link_observation.disarm(ctx)
+    windows_handoff_observation.disarm(ctx)
     browser_route_origin.restore_origin(ctx)
     servers = getattr(ctx, "browser_site_servers", None)
     if servers:

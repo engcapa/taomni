@@ -160,7 +160,7 @@ steps:
 - screenshot: browser-native-leave-probe.png
 - assert_no_runtime_errors: null
 verification:
-  review: pending
+  review: reviewed
   requirements:
   - id: R1
     ui_standard:

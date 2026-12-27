@@ -41,7 +41,8 @@ export async function applyBrowserLibraryOperation(operation: BrowserLibraryOper
 export async function readBrowserPreferences(): Promise<BrowserPreferences | null> {
   try {
     const result = await applyBrowserAction({ type: "preferences.read" });
-    const prefs = result.result as BrowserPreferences | undefined;
+    const data=result.result as {preferences?:BrowserPreferences}&Partial<BrowserPreferences>|undefined;
+    const prefs=data?.preferences??(data as BrowserPreferences|undefined);
     return prefs && typeof prefs.searchTemplate === "string" ? prefs : null;
   } catch {
     return null;

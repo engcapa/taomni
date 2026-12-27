@@ -1,3 +1,4 @@
+import {BrowserPrivacyClear} from "./BrowserPrivacyClear";
 import { useState } from "react";
 import { Database, Loader2 } from "lucide-react";
 import { Modal } from "../../ui/Modal";
@@ -158,6 +159,7 @@ export function BrowserDataSection() {
       description={t("browserSettings.dataHint")}
       icon={<Database className="h-4 w-4" />}
     >
+      <BrowserPrivacyClear/>
       <p data-testid="browser-data-retention" className="mb-3 text-ui-small text-[var(--taomni-text-muted)]">
         {t("browserSettings.dataHistoryNote")}
       </p>

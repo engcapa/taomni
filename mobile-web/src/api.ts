@@ -51,6 +51,8 @@ export interface DesktopWindow {
 export interface DesktopWindowsResponse { windows: DesktopWindow[]; screen_capture_enabled: boolean }
 export interface WindowInputResponse { ok: boolean; window_id: string; title: string }
 export interface BrowserOpenResponse {
+  /** Older hosts cannot attest that a separate native store is available. */
+  persistent_sites?: boolean;
   ok: boolean;
   url: string;
   window_id: string;

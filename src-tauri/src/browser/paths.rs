@@ -14,7 +14,10 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 pub fn browser_dir(paths: &ProfilePaths) -> PathBuf {
-    paths.data.join("browser")
+    paths
+        .browser_partition
+        .clone()
+        .unwrap_or_else(|| paths.data.join("browser"))
 }
 
 pub fn private_dir(paths: &ProfilePaths) -> PathBuf {
@@ -48,14 +51,8 @@ pub(crate) fn ensure_private_dir(
     paths: &ProfilePaths,
     sub: Option<&str>,
 ) -> Result<PathBuf, BrowserError> {
-    if !paths.data.is_dir() {
-        fs::create_dir_all(&paths.data).map_err(|_| BrowserError::storage("private-dir"))?;
-    }
-    let mut dir = paths.data.clone();
-    for component in ["browser", "private"] {
-        dir.push(component);
-        ensure_component(&dir)?;
-    }
+    let mut dir = private_dir(paths);
+    ensure_beneath(&paths.data, &dir, true)?;
     if let Some(sub) = sub {
         if sub.is_empty() || sub.contains('/') || sub.contains('\\') || sub == "." || sub == ".." {
             return Err(BrowserError::storage("private-dir"));
@@ -64,6 +61,43 @@ pub(crate) fn ensure_private_dir(
         ensure_component(&dir)?;
     }
     Ok(dir)
+}
+
+/// Validate every component under a trusted app root, including Windows
+/// reparse points. Inspection for deletion must not create a missing tree.
+pub(crate) fn ensure_beneath(
+    root: &Path,
+    destination: &Path,
+    create: bool,
+) -> Result<bool, BrowserError> {
+    let bad = || BrowserError::storage("private-dir");
+    let relative = destination.strip_prefix(root).map_err(|_| bad())?;
+    if relative
+        .components()
+        .any(|c| !matches!(c, std::path::Component::Normal(_)))
+    {
+        return Err(bad());
+    }
+    if create && !root.exists() {
+        fs::create_dir_all(root).map_err(|_| bad())?;
+    }
+    let mut current = root.to_owned();
+    let chain = std::iter::once(root.to_owned()).chain(relative.components().map(|c| {
+        current.push(c);
+        current.clone()
+    }));
+    for dir in chain {
+        if create {
+            ensure_component(&dir)?;
+        } else {
+            match fs::symlink_metadata(dir) {
+                Ok(m) if m.is_dir() && !is_link(&m) => {}
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+                _ => return Err(bad()),
+            }
+        }
+    }
+    Ok(true)
 }
 
 fn ensure_component(dir: &Path) -> Result<(), BrowserError> {

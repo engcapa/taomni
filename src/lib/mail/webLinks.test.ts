@@ -121,6 +121,7 @@ describe("mail web link host implementation", () => {
     expect(mocks.openWebLink).toHaveBeenCalledWith({
       href: "https://example.test/a",
       source: "mail",
+      moduleId: "taomni-plugin-mail",
       target: "internal",
       requestId: "r1",
     });

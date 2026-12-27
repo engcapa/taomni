@@ -113,7 +113,7 @@ impl BrowserService {
         db: &Connection,
         _ctx: &ActionCtx,
     ) -> Result<BrowserApplyResult, BrowserError> {
-        let bookmarks = store::list_bookmarks(db)?;
+        let bookmarks = self.settings(db, store::list_bookmarks)?;
         let revision = inner.session.revision;
         Ok(BrowserApplyResult::with_result(
             revision,
@@ -128,13 +128,13 @@ impl BrowserService {
         ctx: &ActionCtx,
         operation: &LibraryOperation,
     ) -> Result<BrowserApplyResult, BrowserError> {
-        let mutation = match operation {
-            LibraryOperation::Add { title, url } => store::add_bookmark(db, title, url)?,
+        let mutation = self.settings(db, |db| match operation {
+            LibraryOperation::Add { title, url } => store::add_bookmark(db, title, url),
             LibraryOperation::Update { id, title, url } => {
-                store::update_bookmark(db, id, title, url)?
+                store::update_bookmark(db, id, title, url)
             }
-            LibraryOperation::Remove { id } => store::remove_bookmark(db, id)?,
-        };
+            LibraryOperation::Remove { id } => store::remove_bookmark(db, id),
+        })?;
         inner.session.bump();
         self.push_snapshots_for_leases(inner);
         let revision = inner.session.revision;
@@ -193,13 +193,13 @@ impl BrowserService {
         action: &str,
         task_id: &str,
     ) -> Result<BrowserApplyResult, BrowserError> {
-        let _ = ctx;
         let manager = require_download(download)?;
+        Self::ensure_owner(manager.owner_for_task(task_id), &ctx.window, "task-owner")?;
         match action {
             "pause" => manager.pause(task_id)?,
-            "resume" => manager.resume(task_id)?,
+            "resume" => manager.resume_at(task_id, inner.admit_network())?,
             "cancel" => manager.cancel(task_id)?,
-            "retry" => manager.retry(task_id)?,
+            "retry" => manager.retry_at(task_id, inner.admit_network())?,
             "removeRecord" => manager.remove_record(task_id)?,
             "cleanup" => manager.cleanup(task_id)?,
             _ => {
@@ -223,8 +223,8 @@ impl BrowserService {
         download: Option<&Arc<DownloadManager>>,
         task_id: &str,
     ) -> Result<BrowserApplyResult, BrowserError> {
-        let _ = ctx;
         let manager = require_download(download)?;
+        Self::ensure_owner(manager.owner_for_task(task_id), &ctx.window, "task-owner")?;
         let Some(app) = app else {
             return Err(BrowserError::unavailable("app-unavailable"));
         };
@@ -252,7 +252,7 @@ impl BrowserService {
             return Err(stale("decision-owner"));
         }
         Self::ensure_owner(owner, &ctx.window, "decision-owner")?;
-        let outcome = manager.answer_with_outcome(decision_id, choice)?;
+        let outcome = manager.answer_at(decision_id, choice, Some(inner.admit_network()))?;
         let revision = inner.session.revision;
         Ok(BrowserApplyResult::with_result(
             revision,

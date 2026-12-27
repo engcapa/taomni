@@ -13,6 +13,8 @@
 //! HTTP client with [`ResolvedProxy::apply_to`] / [`ResolvedProxy::to_url`]
 //! rather than re-implementing proxy plumbing.
 
+pub(crate) mod editor;
+
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use tauri::State;
@@ -114,7 +116,7 @@ pub fn default_app_proxy_path() -> PathBuf {
 /// already-decrypted credentials. This is the shape every consuming module
 /// works with, so none of them need to know about config files, sessions, or
 /// the vault.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Clone, PartialEq)]
 pub struct ResolvedProxy {
     /// "http" | "socks5".
     pub kind: String,
@@ -123,6 +125,12 @@ pub struct ResolvedProxy {
     pub username: String,
     /// Plaintext password (already resolved from the vault); empty = no auth.
     pub password: String,
+}
+
+impl std::fmt::Debug for ResolvedProxy {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("ResolvedProxy([redacted])")
+    }
 }
 
 impl ResolvedProxy {
@@ -267,6 +275,9 @@ pub fn resolve_session_proxy_with_db(
 fn session_proxy_config(db: &rusqlite::Connection, id: &str) -> Result<AppProxyConfig, String> {
     let session = crate::session::db::get_session(db, id)
         .map_err(|e| format!("proxy session not found: {e}"))?;
+    if session.session_type != crate::session::models::SessionType::Proxy {
+        return Err("Invalid proxy session type".into());
+    }
     let opts: serde_json::Value = serde_json::from_str(&session.options_json).unwrap_or_default();
     Ok(AppProxyConfig {
         enabled: true,
@@ -343,44 +354,113 @@ pub fn resolve_strict_with_db(
 // ── Tauri commands ─────────────────────────────────────────────────────────
 
 #[tauri::command]
-pub async fn get_app_proxy_config(_state: State<'_, AppState>) -> Result<AppProxyConfig, String> {
-    Ok(AppProxyConfig::load(&default_app_proxy_path()))
+pub async fn get_app_proxy_config(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+    state: State<'_, AppState>,
+) -> Result<editor::View, String> {
+    if !crate::browser::commands::control_shell_label(window.label())
+        || !crate::browser::commands::local_origin_allowed(&app, &window)
+    {
+        return Err("proxy-editor-owner".into());
+    }
+    state.core.browser.sync_generation();
+    editor::runtime::state_db(&state, |db| {
+        editor::runtime::project(
+            &state.core.browser,
+            db,
+            window.label(),
+            editor::Area::Application,
+        )
+    })
 }
-
 #[tauri::command]
 pub async fn save_app_proxy_config(
-    config: AppProxyConfig,
+    config: editor::Edit,
     approval_token: Option<String>,
     app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
     state: State<'_, AppState>,
-) -> Result<(), String> {
-    let path = default_app_proxy_path();
-    let service = state.core.browser.service();
-    let db = state
-        .core
-        .db
-        .lock()
-        .map_err(|_| "Database unavailable".to_string())?;
-    if service.save_app_proxy_config_approved(&db, &config, &path, approval_token.as_deref())? {
-        state
-            .core
-            .browser
-            .on_app_proxy_changed(&db, &state.core.vault, &app);
+) -> Result<editor::View, String> {
+    if !crate::browser::commands::main_shell_allowed(&app, &window) {
+        return Err("proxy-editor-owner".into());
     }
-    Ok(())
+    state.core.browser.sync_generation();
+    editor::runtime::state_db(&state, |db| {
+        let rt = &state.core.browser;
+        let area = editor::Area::Application;
+        let guard = rt.proxy_transition();
+        let p =
+            rt.with_editor_locked("main", db, area, true, |b, o, c, _| b.plan(&o, c, &config))?;
+        let mut writes = editor::runtime::Writes::prepare(&state.core.vault, p.secret)?;
+        let changed = rt.save_proxy_locked(
+            "main",
+            db,
+            &p.config,
+            &default_app_proxy_path(),
+            approval_token.as_deref(),
+        )?;
+        writes.keep();
+        drop(guard);
+        if changed {
+            rt.on_app_proxy_changed(db, &state.core.vault, &app)
+        }
+        editor::runtime::project(rt, db, "main", area)
+    })
 }
 
-/// Resolved proxy URL for the frontend updater (and any JS-side consumer).
-/// Returns `None` for a direct connection. Any resolution error degrades to
-/// `None` so a misconfigured/locked proxy never blocks update checks.
+/// Legacy display-only endpoint. Authentication is never sent to JS;
+/// the updater resolves its actual route entirely in Core.
 #[tauri::command]
-pub async fn get_app_proxy_url(state: State<'_, AppState>) -> Result<Option<String>, String> {
-    Ok(resolve_default(&state).ok().flatten().map(|p| p.to_url()))
+pub async fn get_app_proxy_url(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+    state: State<'_, AppState>,
+) -> Result<Option<String>, String> {
+    if !crate::browser::commands::main_shell_allowed(&app, &window) {
+        return Err("Application proxy access denied".into());
+    }
+    let config = AppProxyConfig::load_strict(&default_app_proxy_path())?;
+    let db = state.core.db.lock().map_err(|_| "Database unavailable")?;
+    resolve_strict_with_db(&config, Some(&db), Some(&state.core.vault))?
+        .map(|proxy| display_proxy_url(&proxy))
+        .transpose()
+}
+
+fn display_proxy_url(proxy: &ResolvedProxy) -> Result<String, String> {
+    let mut endpoint = url::Url::parse(&proxy.to_url()).map_err(|_| "Proxy URL is invalid")?;
+    endpoint
+        .set_password(None)
+        .map_err(|_| "Proxy URL is invalid")?;
+    endpoint
+        .set_username("")
+        .map_err(|_| "Proxy URL is invalid")?;
+    endpoint.set_path("");
+    endpoint.set_query(None);
+    endpoint.set_fragment(None);
+    Ok(endpoint.to_string())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn display_endpoint_never_contains_authentication() {
+        let proxy = ResolvedProxy {
+            kind: "http".into(),
+            host: "127.0.0.1".into(),
+            port: 3128,
+            username: "test-user".into(),
+            password: "test-password".into(),
+        };
+        let endpoint = display_proxy_url(&proxy).unwrap();
+        let parsed = url::Url::parse(&endpoint).unwrap();
+        assert!(parsed.username().is_empty());
+        assert!(parsed.password().is_none());
+        assert_eq!(parsed.host_str(), Some("127.0.0.1"));
+        assert_eq!(parsed.port(), Some(3128));
+    }
 
     #[test]
     fn strict_settings_fail_closed_on_invalid_configuration_and_locked_credentials() {

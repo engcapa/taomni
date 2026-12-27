@@ -2,11 +2,11 @@
 
 use super::super::super::keymap::{self, KeyStroke};
 use super::super::PlatformInner;
-use super::super::state::{FindState, ViewRuntime, emit_event};
+use super::super::state::{FindState, ViewRuntime, emit_view_event, live_document_epoch};
 use crate::browser::driver::DriverEvent;
 use crate::browser::model::BrowserError;
 use gtk::prelude::*;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 use webkit2gtk::glib;
@@ -16,15 +16,29 @@ use webkit2gtk::*;
 // Keyboard adapter
 // ---------------------------------------------------------------------------
 
-pub(super) fn connect_keyboard(web_view: &WebView, inner: &Arc<PlatformInner>, tab_id: &str) {
+pub(super) fn connect_keyboard(
+    web_view: &WebView,
+    inner: &Arc<PlatformInner>,
+    tab_id: &str,
+    runtime: &Rc<RefCell<ViewRuntime>>,
+    retired: &Rc<Cell<bool>>,
+) {
     let inner = inner.clone();
     let tab_id = tab_id.to_string();
-    web_view.connect_key_press_event(move |_view, event| handle_key_press(&inner, &tab_id, event));
+    let runtime = runtime.clone();
+    let retired = retired.clone();
+    web_view.connect_key_press_event(move |_view, event| {
+        let Some(view_epoch) = live_document_epoch(&runtime, &retired) else {
+            return glib::Propagation::Proceed;
+        };
+        handle_key_press(&inner, &tab_id, view_epoch, event)
+    });
 }
 
 fn handle_key_press(
     inner: &Arc<PlatformInner>,
     tab_id: &str,
+    view_epoch: u64,
     event: &gtk::gdk::EventKey,
 ) -> glib::Propagation {
     if event.is_modifier() {
@@ -67,8 +81,9 @@ fn handle_key_press(
     };
     match keymap::command_for_stroke(&stroke) {
         Some(command) => {
-            emit_event(
+            emit_view_event(
                 inner,
+                view_epoch,
                 DriverEvent::Command {
                     tab_id: tab_id.to_string(),
                     command: command.to_string(),
@@ -89,6 +104,7 @@ pub(super) fn connect_find(
     inner: &Arc<PlatformInner>,
     tab_id: &str,
     runtime: &Rc<RefCell<ViewRuntime>>,
+    retired: &Rc<Cell<bool>>,
 ) {
     let Some(controller) = web_view.find_controller() else {
         return;
@@ -97,7 +113,11 @@ pub(super) fn connect_find(
         let inner = inner.clone();
         let tab_id = tab_id.to_string();
         let runtime = runtime.clone();
+        let retired = retired.clone();
         controller.connect_found_text(move |_controller, match_num| {
+            let Some(view_epoch) = live_document_epoch(&runtime, &retired) else {
+                return;
+            };
             let event = {
                 let mut state = runtime.borrow_mut();
                 state.find.current = match_num as i32;
@@ -110,14 +130,18 @@ pub(super) fn connect_find(
                     failed: false,
                 }
             };
-            emit_event(&inner, event);
+            emit_view_event(&inner, view_epoch, event);
         });
     }
     {
         let inner = inner.clone();
         let tab_id = tab_id.to_string();
         let runtime = runtime.clone();
+        let retired = retired.clone();
         controller.connect_failed_to_find_text(move |_controller| {
+            let Some(view_epoch) = live_document_epoch(&runtime, &retired) else {
+                return;
+            };
             let event = {
                 let mut state = runtime.borrow_mut();
                 state.find.failed = true;
@@ -130,14 +154,18 @@ pub(super) fn connect_find(
                     failed: true,
                 }
             };
-            emit_event(&inner, event);
+            emit_view_event(&inner, view_epoch, event);
         });
     }
     {
         let inner = inner.clone();
         let tab_id = tab_id.to_string();
         let runtime = runtime.clone();
+        let retired = retired.clone();
         controller.connect_counted_matches(move |_controller, count| {
+            let Some(view_epoch) = live_document_epoch(&runtime, &retired) else {
+                return;
+            };
             let event = {
                 let mut state = runtime.borrow_mut();
                 state.find.matches = count as i32;
@@ -149,7 +177,7 @@ pub(super) fn connect_find(
                     failed: state.find.failed,
                 }
             };
-            emit_event(&inner, event);
+            emit_view_event(&inner, view_epoch, event);
         });
     }
 }
@@ -200,12 +228,14 @@ pub(crate) fn clear_find(
     if let Some(controller) = view.find_controller() {
         controller.search_finish();
     }
-    {
+    let view_epoch = {
         let mut state = runtime.borrow_mut();
         state.find = FindState::default();
-    }
-    emit_event(
+        state.view_epoch
+    };
+    emit_view_event(
         inner,
+        view_epoch,
         DriverEvent::FindResult {
             tab_id: tab_id.to_string(),
             query: String::new(),

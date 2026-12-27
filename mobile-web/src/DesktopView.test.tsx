@@ -117,6 +117,7 @@ it("opens server browser URL, selects opened browser window, and sends window in
   fireEvent.change(screen.getByTestId("mobile-browser-url"), { target: { value: "http://127.0.0.1:3000" } });
   fireEvent.click(screen.getByTestId("mobile-browser-open"));
   expect(await screen.findByTestId("mobile-browser-status")).toHaveTextContent("http://127.0.0.1:3000");
+  expect(screen.getByTestId("mobile-browser-storage")).toHaveAttribute("data-state","unknown");
 
   await waitFor(() => {
     expect(screen.getByTestId("mobile-window-select")).toHaveValue("tauri:mobile-remote-browser");

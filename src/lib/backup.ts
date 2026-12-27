@@ -7,6 +7,7 @@ export interface BackupCustomOptions {
   includeNotes?: boolean;
   includeVault?: boolean;
   includeConfigs?: boolean;
+  includeBrowserHistory?:boolean;
   includeMail?: boolean;
   includeMailOriginals?: boolean;
   includeMailAttachments?: boolean;

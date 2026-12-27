@@ -10,6 +10,10 @@ def native_click(ctx, args):
     selector, options = _resolve_click(args)
     if "force" in options:
         raise StepError("Forced clicks are browser-only")
+    if not options:
+        from . import settings_x11_click
+        if settings_x11_click.handles(ctx.session, selector):
+            return settings_x11_click.click(ctx.session, selector)
     # WebKit can see adopted nodes via querySelector but cannot serialize
     # their element handles in the new browsing context. Hit-test the actual
     # child viewport and deliver a single W3C pointer action there.

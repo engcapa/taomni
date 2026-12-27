@@ -9,6 +9,19 @@
     "title",
     "steps"
   ],
+  "allOf": [
+    {
+      "if": {
+        "required": ["modes"],
+        "properties": {"modes": {"contains": {"const": "native"}}}
+      },
+      "then": {
+        "properties": {"steps": {"items": {
+          "properties": {"save_download_path": {"required": ["offer_media"]}}
+        }}}
+      }
+    }
+  ],
   "additionalProperties": false,
   "properties": {
     "id": {
@@ -149,6 +162,7 @@
           "explorer_files",
           "explorer_open_files",
           "file_open_files",
+          "html_system_handoff",
           "markdown_quality",
           "markdown_drawio",
           "markdown_drawio_roundtrip",
@@ -158,6 +172,10 @@
           "file_open_mail",
           "html_network_test",
           "browser_site",
+          "mobile_browser_target",
+        "browser_limited_process",
+        "browser_rejected_tls",
+        "browser_module_grant",
           "file_open_entries",
           "markdown_native",
           "file_open_raster",
@@ -210,7 +228,9 @@
           "rdp_baseline_required",
           "rdp_audio_required",
           "xrdp_server_required",
-          "browser_system_proxy"
+          "browser_system_proxy",
+          "browser_proxy_auth",
+          "mailto_association"
         ]
       },
       "uniqueItems": true
@@ -874,6 +894,9 @@
           "type": "null",
           "description": "Idempotent real active Explorer toolbar action: when preview hidden click cmd-preview once then require visible; never changes product state directly."
         },
+        "assert_linux_browser_sandbox_launch": {"type":"null","description":"Independently test a fixed ephemeral Linux renderer. Require matching live desktop evidence and exact controlled-origin count; no host policy changes or arbitrary input."},
+        "native_linux_html_origin": {"enum":["default","custom","none","invalid","slow"],"description":"Native GTK/AppKit/Windows review for the active TC-FILE-OPEN-009 fixture document and owned loopback listener (legacy verb name)."},
+        "native_keep_linux_sandbox_blocked": {"type":"null","description":"Linux native only: require the owned QA process and exact, cancel-focused GTK sandbox warning, then keep it blocked. Never grants exceptions."},
         "native_file_dialog": {
           "type": "object",
           "additionalProperties": false,
@@ -5285,6 +5308,21 @@
             }
           }
         },
+        "assert_held_navigation": {
+          "type": "string",
+          "enum": ["pending", "stopped"],
+          "description": "TC-BROWSER-002 only. The native fixture still owns the original withheld response at the observed Stop; preview verifies projected state only."
+        },
+        "assert_regular_store_continuity": {
+          "type": "string",
+          "enum": ["record", "compare"],
+          "description": "Native TC-BROWSER-010 only: compare reset application identity directory metadata across a clean restart. Linux/Windows additionally check the engine data directory identity without listing its contents. On Windows require the original SDK site release before its replacement binds. Does not prove a cookie."
+        },
+        "assert_html_system_handoff": {
+          "type": "string",
+          "enum": ["cancelled", "confirmed"],
+          "description": "Case-owned proof of original URL zero/one in browser preview; native real OS acknowledgement and Linux independent isolated recipient."
+        },
         "assert_system_open": {
           "type": "object",
           "additionalProperties": false,
@@ -5322,6 +5360,10 @@
                 "cancel"
               ]
             },
+            "offer_media": {
+              "description": "Required in native mode: expected media from the current owned browser_site fixture. No free-form source or window caption.",
+              "enum": ["binary", "html-utf8"]
+            },
             "path": {
               "type": "string",
               "minLength": 1
@@ -5336,6 +5378,10 @@
           ],
           "properties": {
             "path": {
+              "type": "string",
+              "minLength": 1
+            },
+            "origin_marker": {
               "type": "string",
               "minLength": 1
             },
@@ -5732,7 +5778,15 @@
         },
         "browser_complete_route": {
           "enum": ["custom", "app"],
-          "description": "Check a complete browser route change, requiring controlled consent on WKWebView and WebView2 and live application on WebKitGTK."
+          "description": "Verify the registered browser fixture route change: original review on WebView2 and on changed installed WKWebView routes, or warning-free live application on WebKitGTK. Settled settings alone are not network evidence."
+        },
+        "browser_download_barrier": {
+          "enum": ["ready", "hold", "release"],
+          "description": "Coordinate the real download and independent writer for TC-BROWSER-052."
+        },
+        "assert_download_barrier": {
+          "enum": ["held", "published"],
+          "description": "TC-BROWSER-052 real pause/resume or a bounded Windows original response hold. Verify publication and reject replay."
         },
         "browser_confirm_generic_leave": {
           "enum": ["switch", "close"],
@@ -5743,6 +5797,7 @@
           "additionalProperties": false,
           "description": "Mode-branching controlled-page click: browser mode clicks a simulated stub DOM control; native mode dispatches real OS pointer input at a fixture-known page target.",
           "properties": {
+            "linux_shift": { "type": "boolean" },
             "browser_selector": {
               "type": "string",
               "minLength": 1

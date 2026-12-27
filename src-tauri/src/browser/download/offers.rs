@@ -19,6 +19,8 @@ use crate::browser::policy;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
+pub(super) mod decisions;
+
 /// Request metadata handed to `create_offer`. Mirrors the native driver's
 /// `DownloadRequested` event without coupling the download service to the
 /// platform driver implementation.
@@ -116,6 +118,15 @@ impl DownloadManager {
         &self,
         request: DownloadRequest,
         owner_window: &str,
+    ) -> Result<Option<DownloadOffer>, BrowserError> {
+        self.create_offer_with_policy(request, owner_window, false)
+    }
+
+    pub(super) fn create_offer_with_policy(
+        &self,
+        request: DownloadRequest,
+        owner_window: &str,
+        anonymous_probe: bool,
     ) -> Result<Option<DownloadOffer>, BrowserError> {
         prune_expired(&self.inner);
         if self.inner.shutdown.load(Ordering::Acquire) {
@@ -253,6 +264,12 @@ impl DownloadManager {
         let offer = DownloadOffer {
             offer_id: uuid::Uuid::new_v4().to_string(),
             tab_id,
+            source_origin: expected_final_url
+                .as_deref()
+                .and_then(|s| url::Url::parse(s).ok())
+                .unwrap_or(parsed)
+                .origin()
+                .ascii_serialization(),
             suggested_name,
             size: request.size,
             mime: mime.clone(),
@@ -264,10 +281,13 @@ impl DownloadManager {
         let entry = OfferEntry {
             offer: offer.clone(),
             owner_window: owner.clone(),
+            _pending_slot: self.inner.budget.offer_slot()?,
+            risk_consent: None,
             prepared: PreparedOffer {
                 transport,
                 url,
                 expected_final_url,
+                anonymous_probe,
                 expected_mime: mime,
                 origin_method: Some(method),
                 digest_sha256,
@@ -314,6 +334,19 @@ impl DownloadManager {
         if self.inner.shutdown.load(Ordering::Acquire) {
             return Err(shutting_down());
         }
+        let _destination_gate = self
+            .inner
+            .budget
+            .destinations
+            .gate
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        // Cancellation must stay available even if another resting journal cannot be read.
+        let ext = if path.is_some_and(|p| !p.trim().is_empty()) {
+            self.inner.budget.destinations.snapshot(&self.inner)?
+        } else {
+            Default::default()
+        };
         let mut state = self.inner.lock_state();
         let Some(offer) = state.offer(offer_id) else {
             if state.was_consumed(offer_id) {
@@ -325,7 +358,7 @@ impl DownloadManager {
             return Err(not_found("offer-not-found"));
         };
         let owner = offer.owner_window.clone();
-        let cleaned_path = path.map(str::trim).filter(|value| !value.is_empty());
+        let cleaned_path = path.filter(|value| !value.trim().is_empty());
         let Some(path) = cleaned_path else {
             // Cancel without writing anything.
             let offer = take_offer(&mut state, offer_id);
@@ -349,111 +382,32 @@ impl DownloadManager {
             });
         };
         let resolved = publish::resolve_target(path)?;
-        let outcome = self.finish_choice_locked(&mut state, offer_id, resolved, overwrite, None)?;
+        // App-private scratch is disposable. Never place a user-selected
+        // completed artifact under it, including from an ordinary identity.
+        let scratch = self
+            .inner
+            .paths
+            .data
+            .join("browser")
+            .join("private-sessions");
+        if resolved.target.starts_with(&scratch)
+            || std::fs::canonicalize(&scratch).is_ok_and(|root| resolved.target.starts_with(root))
+        {
+            return Err(BrowserError::policy_denied("temporary-output-directory"));
+        }
+        let managed = self.inner.paths.data.join("browser");
+        let managed = managed.canonicalize().unwrap_or(managed);
+        if resolved.canonical_parent.starts_with(managed) {
+            return Err(BrowserError::policy_denied("download-target-private"));
+        }
+
+        // The compatibility flag is a renderer claim, not informed consent.
+        let _ = overwrite;
+        let outcome =
+            self.finish_choice_locked(&mut state, offer_id, resolved, false, None, &ext)?;
         drop(state);
         spawn_for_outcome(&self.inner, &outcome);
         Ok(outcome)
-    }
-
-    /// Answer a pending decision (`overwrite` decisions are the only kind the
-    /// manager currently creates). `"overwrite"` proceeds with the chosen
-    /// path; `"cancel"` removes the offer and decision; `"restart"`/`"cleanup"`
-    /// route to `retry`/`cleanup` for future decision kinds.
-    pub fn answer(&self, decision_id: &str, choice: &str) -> Result<(), BrowserError> {
-        self.answer_with_outcome(decision_id, choice).map(|_| ())
-    }
-
-    pub fn answer_with_outcome(
-        &self,
-        decision_id: &str,
-        choice: &str,
-    ) -> Result<ChooseOutcome, BrowserError> {
-        let _expired = prune_expired(&self.inner);
-        if self.inner.shutdown.load(Ordering::Acquire) {
-            return Err(shutting_down());
-        }
-        let choice = choice.trim().to_ascii_lowercase();
-        let mut state = self.inner.lock_state();
-        let Some(entry) = state.decision(decision_id).cloned() else {
-            return Err(not_found("decision-not-found"));
-        };
-        match entry.decision.kind.as_str() {
-            "overwrite" => {
-                let owner = entry.owner_window.clone();
-                let Some(offer_id) = entry.decision.offer_id.clone() else {
-                    return Err(not_found("decision-offer-missing"));
-                };
-                match choice.as_str() {
-                    "overwrite" => {
-                        if state.offer(&offer_id).is_none() {
-                            let _ = take_decision(&mut state, decision_id);
-                            emit_removals(&self.inner, &owner, None, vec![decision_id.to_owned()]);
-                            return Err(stale("offer-expired"));
-                        }
-                        let target_text = entry.target_path.to_string_lossy().into_owned();
-                        let resolved = publish::resolve_target(&target_text)?;
-                        let outcome = self.finish_choice_locked(
-                            &mut state,
-                            &offer_id,
-                            resolved,
-                            true,
-                            Some(decision_id.to_owned()),
-                        )?;
-                        drop(state);
-                        spawn_for_outcome(&self.inner, &outcome);
-                        return Ok(outcome);
-                    }
-                    "cancel" => {
-                        let offer = take_offer(&mut state, &offer_id);
-                        let engine_transfer = offer
-                            .as_ref()
-                            .and_then(|entry| entry.prepared.engine_transfer_id.clone());
-                        let decisions = take_decisions_for_offer(&mut state, &offer_id);
-                        state.remember_consumed(&offer_id);
-                        let decision_ids: Vec<String> = decisions
-                            .iter()
-                            .map(|entry| entry.decision.decision_id.clone())
-                            .collect();
-                        emit_removals(&self.inner, &owner, Some(offer_id.clone()), decision_ids);
-                        drop(state);
-                        self.inner.cancel_engine(engine_transfer.as_deref());
-                        return Ok(ChooseOutcome {
-                            cancelled: true,
-                            ..Default::default()
-                        });
-                    }
-                    _ => Err(unsupported("invalid-choice")),
-                }
-            }
-            "cleanup" | "restart" => {
-                let task_id = entry.decision.task_id.clone();
-                let owner = entry.owner_window.clone();
-                drop(state);
-                match (entry.decision.kind.as_str(), choice.as_str()) {
-                    ("cleanup", "cleanup") => {
-                        if let Some(id) = task_id.as_deref() {
-                            self.cleanup(id)?;
-                        }
-                    }
-                    ("restart", "restart") => {
-                        if let Some(id) = task_id.as_deref() {
-                            self.retry(id)?;
-                        }
-                    }
-                    (_, "cancel" | "keep") => {}
-                    _ => return Err(unsupported("invalid-choice")),
-                }
-                let mut state = self.inner.lock_state();
-                let _ = take_decision(&mut state, decision_id);
-                emit_removals(&self.inner, &owner, None, vec![decision_id.to_owned()]);
-                let _ = task_id;
-                Ok(ChooseOutcome {
-                    cancelled: choice == "cancel" || choice == "keep",
-                    ..Default::default()
-                })
-            }
-            _ => Err(unsupported("decision-kind")),
-        }
     }
 
     /// Shared tail of `choose`, `answer("overwrite")` and dedupe: assumes the
@@ -465,6 +419,7 @@ impl DownloadManager {
         resolved: ResolvedTarget,
         overwrite: bool,
         answered_decision: Option<String>,
+        external: &super::destinations::View,
     ) -> Result<ChooseOutcome, BrowserError> {
         let Some(offer) = state.offer(offer_id) else {
             return Err(stale("offer-expired"));
@@ -478,7 +433,8 @@ impl DownloadManager {
             .tasks
             .iter()
             .find(|entry| {
-                entry.record.dedupe_key == dedupe_key
+                entry.owner_window == owner
+                    && entry.record.dedupe_key == dedupe_key
                     && matches!(
                         entry.record.state,
                         DownloadState::Connecting
@@ -515,7 +471,6 @@ impl DownloadManager {
             self.inner.cancel_engine(engine_transfer.as_deref());
             let decision_ids: Vec<String> = decisions
                 .iter()
-                .filter(|d| Some(&d.decision.decision_id) != answered_decision.as_ref())
                 .map(|entry| entry.decision.decision_id.clone())
                 .collect();
             if task_owner == owner {
@@ -544,59 +499,45 @@ impl DownloadManager {
                 ..Default::default()
             });
         }
-        if resolved.target_identity.existed && !overwrite {
-            // Requires an explicit overwrite confirmation before any task
-            // exists. Keep the offer alive while the decision is pending.
-            let existing_decision = state
-                .decisions
-                .iter()
-                .find(|entry| entry.offer_id == offer_id)
-                .map(|entry| {
-                    (
-                        entry.decision.decision_id.clone(),
-                        entry.target_path.clone(),
-                    )
-                });
-            if let Some((decision_id, path)) = existing_decision {
-                if path == resolved.target {
-                    return Ok(ChooseOutcome {
-                        decision_id: Some(decision_id),
-                        ..Default::default()
-                    });
-                }
-                let _ = take_decision(state, &decision_id);
-                let mut delta = removal_delta(None, Some(decision_id));
-                delta.decision = None;
-                self.inner.emit(delta, Some(&owner));
-            }
-            let decision = DownloadDecision {
-                decision_id: uuid::Uuid::new_v4().to_string(),
-                kind: "overwrite".into(),
-                offer_id: Some(offer_id.to_owned()),
-                task_id: None,
-                file_name: Some(resolved.file_name.clone()),
-                target_path: Some(resolved.target.to_string_lossy().into_owned()),
-                message_code: Some("target-exists".into()),
-            };
-            let decision_id = decision.decision_id.clone();
-            state.decisions.push(DecisionEntry {
-                decision: decision.clone(),
-                owner_window: owner.clone(),
-                offer_id: offer_id.to_owned(),
-                target_path: resolved.target.clone(),
-                overwrite: true,
-            });
-            self.inner.emit(
-                DownloadDelta {
-                    decision: Some(decision),
-                    ..Default::default()
-                },
-                Some(&owner),
+        let reserved = external.conflict(&resolved)
+            || decisions::reserved_elsewhere(
+                state,
+                &resolved.target,
+                &resolved.dir_identity,
+                Some(offer_id),
+                None,
             );
-            return Ok(ChooseOutcome {
-                decision_id: Some(decision_id),
-                ..Default::default()
-            });
+        let risk = policy::download_risk(
+            &offer.offer.suggested_name,
+            &resolved.file_name,
+            offer.prepared.expected_mime.as_deref(),
+        );
+        let risk = super::quota::warning(
+            risk,
+            super::quota::low_space(&resolved.canonical_parent, &self.inner.paths.data),
+        );
+        let consent = (
+            resolved.target.clone(),
+            resolved.dir_identity.clone(),
+            resolved.target_identity.clone(),
+            risk.unwrap_or_default().to_owned(),
+        );
+        if let Some(reason) = risk.filter(|_| offer.risk_consent.as_ref() != Some(&consent)) {
+            return Ok(self.present_decision(state, offer_id, &owner, &resolved, "risk", reason));
+        }
+        if reserved || (resolved.target_identity.existed && !overwrite) {
+            return Ok(self.present_decision(
+                state,
+                offer_id,
+                &owner,
+                &resolved,
+                "overwrite",
+                if reserved {
+                    "target-reserved"
+                } else {
+                    "target-exists"
+                },
+            ));
         }
         self.create_task_locked(state, offer_id, resolved, overwrite, answered_decision)
     }
@@ -631,6 +572,7 @@ impl DownloadManager {
             tab_id: offer.offer.tab_id.clone(),
             display_host: offer.prepared.display_host.clone(),
             url: offer.prepared.url.clone(),
+            anonymous_probe: offer.prepared.anonymous_probe,
             expected_final_url: offer.prepared.expected_final_url.clone(),
             origin_method: offer.prepared.origin_method.clone(),
             engine_transfer_id: offer.prepared.engine_transfer_id.clone(),
@@ -645,7 +587,16 @@ impl DownloadManager {
             content_type: offer.prepared.expected_mime.clone(),
             content_encoding: None,
             expected_sha256: expected_digest.clone(),
-            digest_source: expected_digest.as_ref().map(|_| "request".to_owned()),
+            // An anonymous Core probe reports the representation's HTTP digest.
+            // Validate it on the first GET, then apply the normal response
+            // validator rules to a full restart. Caller-pinned hashes never move.
+            digest_source: expected_digest.as_ref().map(|_| {
+                if offer.prepared.anonymous_probe {
+                    "response".to_owned()
+                } else {
+                    "request".to_owned()
+                }
+            }),
             actual_sha256: None,
             checksum_kind: expected_digest.as_ref().map(|_| "sha-256".to_owned()),
             expected_total: None,

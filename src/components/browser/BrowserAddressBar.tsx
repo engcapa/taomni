@@ -1,5 +1,8 @@
+import { draftLocation, sameDraftLocation } from "../../lib/browser/addressHandoffOwnership";
+import { scheduleBlankTabFocus } from "./blankTabFocus";
+import { BrowserSiteInfo } from "./BrowserSiteInfo";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Bookmark as BookmarkIcon, Globe, History as HistoryIcon, Search, ShieldAlert } from "lucide-react";
+import { Bookmark as BookmarkIcon, History as HistoryIcon, Search, ShieldAlert } from "lucide-react";
 import { useT } from "../../lib/i18n";
 import {
   classifyAddressInput,
@@ -15,13 +18,12 @@ import {
   readBrowserBookmarks,
   readBrowserHistory,
   readBrowserPreferences,
-  runBrowserAction,
   useBrowserStore,
 } from "../../stores/browserStore";
 import { BROWSER_PREFERENCES_CHANGED_EVENT } from "../../lib/settingsNavigation";
 import { onBrowserLibraryChange } from "./bookmarks";
 import { onBrowserUiEvent } from "./browserCommands";
-import { navigateFromAddress } from "./navigateFromAddress";
+import { useAddressSubmission } from "./useAddressSubmission";
 
 export interface BrowserAddressBarProps {
   tab: BrowserTab;
@@ -60,11 +62,10 @@ export function BrowserAddressBar({ tab, compact = false }: BrowserAddressBarPro
   const tabId = tab.id;
   const displayValue = tab.pendingUrl ?? tab.committedUrl ?? "";
   const storedDraft = useBrowserStore((s) => s.addressDrafts[tabId]);
+  const ownerAtRender = draftLocation(useBrowserStore.getState());
   const inputRef = useRef<HTMLInputElement>(null);
   const composingRef = useRef(false);
-  const submittingRef = useRef(false);
-  const submission = useRef(0);
-  useEffect(() => () => { submission.current++; }, [tabId]);
+  const leaseId = useBrowserStore((s) => s.leaseId);
   const pendingSelectRef = useRef(false);
   const selectionFrame = useRef<number | null>(null);
   const cancelSelection = useCallback(() => {
@@ -84,7 +85,6 @@ export function BrowserAddressBar({ tab, compact = false }: BrowserAddressBarPro
   const [suggestionsOpen, setSuggestionsOpen] = useState(false);
   const historySeq = useRef(0);
   const lastAutoFocusRef = useRef<string | null>(null);
-  const claimedPlaceholdersRef = useRef<Set<string>>(new Set());
 
   const decision = useMemo(
     () => (draft.trim() ? classifyAddressInput(draft, searchTemplate) : null),
@@ -173,7 +173,7 @@ export function BrowserAddressBar({ tab, compact = false }: BrowserAddressBarPro
     setError(null);
     setSelectedIndex(-1);
     setSuggestionsOpen(false);
-  }, [tabId]);
+  }, [tabId, leaseId]);
 
   // A blank tab can take focus before the source has settled the transfer.
   // Only adopt a late handoff when the user has not started editing.
@@ -206,11 +206,10 @@ export function BrowserAddressBar({ tab, compact = false }: BrowserAddressBarPro
     const key = `${tab.id}:${tab.navId}`;
     if (lastAutoFocusRef.current === key) return;
     lastAutoFocusRef.current = key;
-    const frame = requestAnimationFrame(() => {
+    return scheduleBlankTabFocus(inputRef.current, () => {
       pendingSelectRef.current = true;
       inputRef.current?.focus();
     });
-    return () => cancelAnimationFrame(frame);
   }, [tab.id, tab.kind, tab.navId, tab.phase]);
 
   // Ctrl/Cmd+L and toolbar focus route.
@@ -241,23 +240,11 @@ export function BrowserAddressBar({ tab, compact = false }: BrowserAddressBarPro
     setSuggestionsOpen(false);
   };
 
-  const claimPlaceholder = async (id: string) => {
-    const first = await runBrowserAction({ type: "tab.claim", tabId: id });
-    if (first && !first.accepted) {
-      const stillOwned = useBrowserStore.getState().snapshot?.group.tabs.some((item) => item.id === id);
-      if (stillOwned) await runBrowserAction({ type: "tab.claim", tabId: id });
-    }
-  };
-
-  const navigateTo = (url: string) => {
-    submittingRef.current = true;
-    useBrowserStore.getState().setAddressDraft(tabId, null);
-    finishEditing();
-    inputRef.current?.blur();
-    const sequence = ++submission.current;
-    void navigateFromAddress(tab, url, () => sequence === submission.current);
-    useBrowserStore.getState().requestPageFocus();
-    void runBrowserAction({ type: "focus", target: "page", tabId: tab.id });
+  const navigation = useAddressSubmission(tab, inputRef, finishEditing);
+  const submitStatus = navigation.phase === "unconfirmed" || navigation.phase === "not-started";
+  const navigateTo = (url: string, text = draft) => {
+    closeSuggestions();
+    void navigation.submit(url, text);
   };
 
   const submit = () => {
@@ -277,11 +264,17 @@ export function BrowserAddressBar({ tab, compact = false }: BrowserAddressBarPro
     const item = suggestions[index];
     if (!item) return;
     setDraft(item.url);
-    navigateTo(item.url);
+    navigateTo(item.url, item.url);
   };
 
   const onEsc = (event: React.KeyboardEvent<HTMLInputElement>): boolean => {
     if (composingRef.current || event.nativeEvent.isComposing || event.keyCode === 229) return false;
+    if (navigation.phase !== "idle") {
+      event.preventDefault();
+      event.stopPropagation();
+      navigation.invalidate();
+      return true;
+    }
     if (showSuggestions) {
       event.preventDefault();
       event.stopPropagation();
@@ -311,9 +304,7 @@ export function BrowserAddressBar({ tab, compact = false }: BrowserAddressBarPro
 
   return (
     <div className="browser-address-shell" data-invalid={showError || undefined}>
-      <span className="browser-address-icon" aria-hidden="true">
-        {isInsecureHttp(displayValue) && !focused ? <ShieldAlert size={15} /> : <Globe size={15} />}
-      </span>
+      <BrowserSiteInfo tab={tab}/>
       <input
         ref={inputRef}
         className="browser-address-input"
@@ -326,13 +317,14 @@ export function BrowserAddressBar({ tab, compact = false }: BrowserAddressBarPro
         aria-autocomplete="list"
         aria-activedescendant={activeOptionId}
         aria-invalid={showError || undefined}
-        aria-describedby={showError ? "browser-address-error" : undefined}
+        aria-busy={navigation.phase === "pending" || undefined}
+        aria-describedby={showError ? "browser-address-error" : submitStatus ? "browser-address-submit-status" : undefined}
         spellCheck={false}
         autoComplete="off"
         placeholder={t("browser.addressPlaceholder")}
         value={focused ? draft : displayValue}
         onChange={(event) => {
-          submission.current++;
+          navigation.invalidate();
           cancelSelection();
           const value = event.target.value;
           setDraft(value);
@@ -341,15 +333,9 @@ export function BrowserAddressBar({ tab, compact = false }: BrowserAddressBarPro
           setSelectedIndex(-1);
           setSuggestionsOpen(true);
           useBrowserStore.getState().setAddressDraft(tabId, value);
-          if (value.trim() && tab.kind === "web" && tab.phase === "blank") {
-            const key = `${tab.id}:${tab.navId}`;
-            if (!claimedPlaceholdersRef.current.has(key)) {
-              claimedPlaceholdersRef.current.add(key);
-              void claimPlaceholder(tab.id);
-            }
-          }
+          if (value.trim()) navigation.claimOnEdit();
         }}
-        onCompositionStart={() => { cancelSelection(); composingRef.current = true; }}
+        onCompositionStart={() => { navigation.invalidate(); cancelSelection(); composingRef.current = true; }}
         onCompositionEnd={() => { composingRef.current = false; }}
         onFocus={() => {
           if (focused) return;
@@ -371,15 +357,19 @@ export function BrowserAddressBar({ tab, compact = false }: BrowserAddressBarPro
         }}
         onBlur={() => {
           cancelSelection();
-          if (submittingRef.current) {
-            submittingRef.current = false;
-            finishEditing();
-            return;
-          }
+          if (navigation.committing.current) return;
+          navigation.invalidate();
           if (focused) {
             const value = draft;
             const dirty = !!value.trim() && value !== displayValue;
-            useBrowserStore.getState().setAddressDraft(tabId, dirty ? value : null);
+            const live = useBrowserStore.getState();
+            const latest = live.addressDrafts[tabId];
+            // The native return may have written a newer draft before React
+            // renders it. A focus change is not a user edit or ownership claim.
+            if (sameDraftLocation(ownerAtRender, live) && latest === storedDraft
+              && (dirty || latest === value) && (dirty ? value : undefined) !== latest) {
+              live.setAddressDraft(tabId, dirty ? value : null);
+            }
           }
           setFocused(false);
           setError(null);
@@ -406,6 +396,7 @@ export function BrowserAddressBar({ tab, compact = false }: BrowserAddressBarPro
           if (event.key === "Enter") {
             event.preventDefault();
             event.stopPropagation();
+            if (event.repeat) return;
             if (showSuggestions && selectedIndex >= 0 && suggestions[selectedIndex]) {
               chooseSuggestion(selectedIndex);
             } else {
@@ -434,6 +425,11 @@ export function BrowserAddressBar({ tab, compact = false }: BrowserAddressBarPro
         <span className="browser-address-engine" data-testid="browser-search-engine">
           {engineLabel(searchTemplate, t)}
         </span>
+      )}
+      {submitStatus && !showError && (
+        <div className="browser-address-error" id="browser-address-submit-status" data-testid="browser-address-submit-status" data-state={navigation.phase} role="status">
+          {t(navigation.phase === "not-started" ? "browser.navigationNotStarted" : "browser.navigationUnconfirmed")}
+        </div>
       )}
       {showError && (
         <div className="browser-address-error" id="browser-address-error" data-testid="browser-address-error" role="alert">

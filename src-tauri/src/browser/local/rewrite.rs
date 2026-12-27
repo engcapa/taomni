@@ -10,6 +10,11 @@ pub(crate) fn reference(
     base: Option<&url::Url>,
     ctx: &PreviewContext,
 ) -> Result<String, String> {
+    if base.is_none()
+        && let Some((set, from)) = &ctx.associated
+    {
+        set.observe(from, value);
+    }
     if value.starts_with(ctx.url_root())
         || value.starts_with("data:")
         || value.starts_with("blob:")

@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { useMemo, useState } from "react";
 import { useT } from "../../lib/i18n";
 import { validateWebUrl } from "../../lib/browser/url";
 import type { BrowserError } from "../../lib/ipc/browser";
@@ -9,61 +10,15 @@ import {
   useBrowserStore,
   type BrowserBookmarkDialogState,
 } from "../../stores/browserStore";
-import { selectSaveFilePath } from "../../lib/ipc/files";
 import { Modal } from "../ui/Modal";
 import { Button } from "../ui/Button";
 import { emitBrowserLibraryChange } from "./bookmarks";
 
-const EMPTY_OFFERS: never[] = [];
+import { DownloadRouteDecision } from "./DownloadRouteDecision";
+import { BrowserOfferPicker, forgetOfferPrompt } from "./BrowserOfferPicker";
+export { BrowserOfferPicker, resetBrowserOfferPromptsForTests } from "./BrowserOfferPicker";
+
 const EMPTY_DECISIONS: never[] = [];
-
-/** Offers already handed to the OS save dialog in this window. */
-const handledOffers = new Set<string>();
-
-function forgetOfferPrompt(offerId: string | undefined): void {
-  if (offerId) handledOffers.delete(offerId);
-}
-
-export function resetBrowserOfferPromptsForTests(): void {
-  handledOffers.clear();
-}
-
-/**
- * Watches native download offers and asks for a save location through the
- * system save dialog. Cancelling immediately tells Core to drop the offer;
- * choosing a path sends `download.choose` and lets Core decide whether an
- * overwrite confirmation is required.
- */
-export function BrowserOfferPicker() {
-  const offers = useBrowserStore((s) => s.snapshot?.offers ?? EMPTY_OFFERS);
-  const decisions = useBrowserStore((s) => s.snapshot?.decisions ?? EMPTY_DECISIONS);
-
-  useEffect(() => {
-    for (const offer of offers) {
-      if (handledOffers.has(offer.offerId)) continue;
-      if (decisions.some((decision) => decision.offerId === offer.offerId)) continue;
-      handledOffers.add(offer.offerId);
-      void (async () => {
-        try {
-          const path = await selectSaveFilePath(offer.suggestedName);
-          await applyBrowserAction({ type: "download.choose", offerId: offer.offerId, path: path ?? null });
-        } catch {
-          // The choose failed (for example the offer expired). Drop it so the
-          // list does not keep a stale pending request.
-          await applyBrowserAction({ type: "download.choose", offerId: offer.offerId, path: null }).catch(() => undefined);
-        }
-      })();
-    }
-    // Offers that disappeared are forgotten so a later offer with the same id
-    // (only in tests) is not silently ignored.
-    const live = new Set(offers.map((offer) => offer.offerId));
-    for (const id of [...handledOffers]) {
-      if (!live.has(id) && !decisions.some((decision) => decision.offerId === id)) handledOffers.delete(id);
-    }
-  }, [offers, decisions]);
-
-  return null;
-}
 
 function BookmarkEditorDialog({ dialog }: { dialog: BrowserBookmarkDialogState }) {
   const t = useT();
@@ -289,17 +244,29 @@ function ClearBrowsingDataDialog() {
 function OverwriteDecisionDialog() {
   const t = useT();
   const decisions = useBrowserStore((s) => s.snapshot?.decisions ?? EMPTY_DECISIONS);
-  const decision = useMemo(() => decisions.find((item) => item.kind === "overwrite"), [decisions]);
-  const [busy, setBusy] = useState<"overwrite" | "keep" | "cancel" | null>(null);
+  const offerList = useBrowserStore((s) => s.snapshot?.offers);
+  const decision = useMemo(() => decisions.find(item => ["route", "overwrite", "risk", "publish-target"].includes(item.kind)), [decisions]);
+  const [busy, setBusy] = useState<"overwrite" | "keep" | "cancel" | "keep-both" | "allow-once" | "save-here" | null>(null);
   const [error, setError] = useState("");
 
-  if (!decision) return null;
+  if (!decision || decision.kind === "route") return null;
+  const risk = decision.kind === "risk";
+  const offer = offerList?.find((o) => o.offerId === decision.offerId);
+  const publish = decision.kind === "publish-target";
+  const newTarget = publish && decision.messageCode === "publish-new-target";
+  const unavailable = decision.messageCode === "target-unavailable";
+  const reserved = unavailable || decision.messageCode === "target-reserved";
 
-  const answer = async (choice: "overwrite" | "keep" | "cancel") => {
+  const answer = async (choice: "overwrite" | "keep" | "cancel" | "keep-both" | "allow-once" | "save-here") => {
     if (busy) return;
     setBusy(choice);
     setError("");
     try {
+      if (publish && choice === "keep") {
+        const {leaseId,epoch} = useBrowserStore.getState();
+        await invoke("browser_download_pick_path", {decisionId:decision.decisionId,leaseId,epoch,language:document.documentElement.lang.toLowerCase().startsWith("zh")?"zh":"en"});
+        return;
+      }
       await applyBrowserAction({ type: "download.answer", decisionId: decision.decisionId, choice });
       if (choice === "keep") forgetOfferPrompt(decision.offerId);
     } catch {
@@ -311,15 +278,22 @@ function OverwriteDecisionDialog() {
 
   return (
     <Modal
-      title={t("browser.downloadOverwriteTitle")}
-      testId="browser-overwrite-dialog"
+      title={t(risk ? "browser.downloadRiskTitle" : "browser.downloadOverwriteTitle")}
+      testId={risk ? "browser-download-risk-dialog" : "browser-overwrite-dialog"}
       initialFocus='[data-testid="browser-overwrite-cancel"]'
       onCancel={() => { if (!busy) void answer("cancel"); }}
       footer={(
         <>
-          <Button data-testid="browser-overwrite-replace" variant="danger" busy={busy === "overwrite"} disabled={busy !== null} onClick={() => void answer("overwrite")}>
-            {t("browser.downloadOverwriteReplace")}
+          {risk ? (
+            <Button data-testid="browser-download-risk-allow" variant="danger" disabled={busy !== null} onClick={() => void answer("allow-once")}>
+              {t("browser.downloadRiskAllow")}
+            </Button>
+          ) : <>
+          <Button data-testid="browser-keep-both" disabled={busy !== null} onClick={() => void answer("keep-both")}>{t("browser.downloadKeepBoth")}</Button>
+          <Button data-testid="browser-overwrite-replace" variant={newTarget ? "default" : "danger"} busy={busy === "overwrite" || busy === "save-here"} disabled={busy !== null || reserved} onClick={() => void answer(newTarget ? "save-here" : "overwrite")}>
+            {t(newTarget ? "browser.downloadPublishSave" : "browser.downloadOverwriteReplace")}
           </Button>
+          </>}
           <Button data-testid="browser-overwrite-keep" busy={busy === "keep"} disabled={busy !== null} onClick={() => void answer("keep")}>
             {t("browser.downloadOverwriteKeep")}
           </Button>
@@ -330,8 +304,12 @@ function OverwriteDecisionDialog() {
       )}
     >
       <p className="browser-dialog-note">
-        {t("browser.downloadOverwriteBody", { name: decision.fileName ?? decision.targetPath ?? "" })}
+        {t(risk ? (decision.messageCode === "download-low-space" ? "browser.downloadLowSpaceBody" : decision.messageCode === "download-risk-low-space" ? "browser.downloadRiskLowSpaceBody" : decision.messageCode === "download-type-mismatch" ? "browser.downloadMismatchBody" : "browser.downloadRiskBody")
+          : newTarget ? "browser.downloadPublishReview" : unavailable ? "browser.downloadUnsafeTarget" : reserved ? "browser.downloadReservedBody" : decision.messageCode === "target-changed" ? "browser.downloadChangedBody" : "browser.downloadOverwriteBody",
+          { name: decision.fileName ?? decision.targetPath ?? "" })}
       </p>
+      {publish && decision.warningCode && <p role="note">{t(decision.warningCode === "download-low-space" ? "browser.downloadLowSpaceBody" : decision.warningCode === "download-risk-low-space" ? "browser.downloadRiskLowSpaceBody" : decision.warningCode === "download-type-mismatch" ? "browser.downloadMismatchBody" : "browser.downloadRiskBody",{name:decision.fileName??""})}</p>}
+      {offer?.sourceOrigin && <p className="browser-dialog-note"><bdi dir="ltr">{offer.sourceOrigin}</bdi>{offer.mime ? ` · ${offer.mime}` : ""}</p>}
       {decision.targetPath && (
         <p className="browser-dialog-note"><bdi dir="ltr">{decision.targetPath}</bdi></p>
       )}
@@ -350,6 +328,7 @@ export function BrowserDialogs() {
       {bookmarkDialog && <BookmarkEditorDialog key={`${bookmarkDialog.mode}:${bookmarkDialog.bookmarkId ?? bookmarkDialog.url}`} dialog={bookmarkDialog} />}
       {clearDialogOpen && <ClearBrowsingDataDialog />}
       <OverwriteDecisionDialog />
+      <DownloadRouteDecision />
     </>
   );
 }

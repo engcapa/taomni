@@ -11,8 +11,15 @@
 //! script, and never falls back to direct egress when an explicit proxy route
 //! cannot be established.
 
+mod authentication;
+mod certificate;
 mod cookies;
+mod fetch_guard;
+mod history;
 mod leave_probe;
+mod main_document;
+mod proxy_challenge;
+mod security;
 mod site_ops;
 mod state;
 mod view;
@@ -31,7 +38,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::Duration;
 use tauri::AppHandle;
-use webkit2gtk::WebViewExt;
+use webkit2gtk::{BackForwardListExt, BackForwardListItemExt, WebViewExt};
 
 static NEXT_DRIVER_ID: AtomicU64 = AtomicU64::new(1);
 
@@ -44,9 +51,10 @@ struct RouteRuntime {
     /// Loopback sink kept alive while the network gate is closed.
     blocker: Option<BlockedForwarder>,
     proxy_url: Option<String>,
-    token: Option<ProxyToken>,
     configured: bool,
     blocked: bool,
+    route_key: Option<String>,
+    direct_route: Option<ResolvedEgress>,
 }
 
 /// Shared, `Send + Sync` driver data captured by main-thread closures.
@@ -62,6 +70,7 @@ pub(super) struct PlatformInner {
     /// `Some(detail)` when persistent cookie storage could not be configured;
     /// `caps` reports `persistent_sites: false` + a limitation instead of
     /// claiming persistent logins.
+    security: Arc<security::Proofs>,
     cookie_limitation: Mutex<Option<&'static str>>,
     pub layouts: Mutex<HashMap<String, WindowLayout>>,
     /// `WebView` raw pointer -> `tab_id`, used to attribute `download-started`
@@ -71,15 +80,39 @@ pub(super) struct PlatformInner {
 }
 
 impl PlatformInner {
+    fn admit_sandbox(&self) -> Result<(), BrowserError> {
+        self.security
+            .permit(!self.paths.private_browser() && !self.paths.remote_browser())
+    }
+
     fn emit(&self, event: DriverEvent) {
         let sink = self.sink.read().ok().and_then(|slot| slot.clone());
         if let Some(sink) = sink {
-            sink(event);
+            sink(None, event);
+        }
+    }
+
+    pub(super) fn emit_view(&self, view_epoch: u64, event: DriverEvent) {
+        let sink = self.sink.read().ok().and_then(|slot| slot.clone());
+        if let Some(sink) = sink {
+            sink(Some(view_epoch), event);
         }
     }
 
     fn app(&self) -> Option<AppHandle> {
         self.app.lock().ok().and_then(|slot| slot.clone())
+    }
+
+    pub(super) fn download_route_snapshot(&self) -> Option<(String, Option<String>)> {
+        let state = self.route.lock().ok()?;
+        if !state.configured || state.blocked {
+            return None;
+        }
+        Some((state.route_key.clone()?, state.proxy_url.clone()))
+    }
+
+    pub(super) fn download_route_key(&self) -> Option<String> {
+        self.download_route_snapshot().map(|(key, _)| key)
     }
 
     fn route_configured(&self) -> bool {
@@ -113,8 +146,25 @@ impl PlatformInner {
             .and_then(|state| state.proxy_url.clone())
     }
 
-    fn proxy_token(&self) -> Option<ProxyToken> {
-        self.route.lock().ok().and_then(|state| state.token.clone())
+    fn proxy_token_for(
+        &self,
+        tab: &str,
+        owner: &str,
+        binding: &crate::browser::download::origin::NativeDownloadBinding,
+        host: Option<&str>,
+        port: u32,
+        realm: &str,
+    ) -> Option<ProxyToken> {
+        let route = self.route.lock().ok()?;
+        if !route.configured
+            || route.blocked
+            || !binding.matches(self.id, tab, owner, route.route_key.as_deref()?)
+        {
+            return None;
+        }
+        let f = route.forwarder.as_ref()?;
+        (f.token().realm == realm && proxy_challenge::matches_listener(f.addr(), host, port))
+            .then(|| f.token().clone())
     }
 
     fn set_active_tab(&self, tab_id: &str) {
@@ -198,8 +248,15 @@ pub struct PlatformDriver {
 }
 
 impl PlatformDriver {
+    pub(crate) fn download_driver_id(&self) -> u64 {
+        self.inner.id
+    }
+
     pub fn new(paths: ProfilePaths) -> Self {
-        let (engine, available, unavailable_detail) = engine_info();
+        Self::with_engine_info(paths, engine_info())
+    }
+    fn with_engine_info(paths: ProfilePaths, info: (String, bool, Option<&'static str>)) -> Self {
+        let (engine, available, unavailable_detail) = info;
         let id = NEXT_DRIVER_ID.fetch_add(1, Ordering::Relaxed);
         Self {
             inner: Arc::new(PlatformInner {
@@ -211,6 +268,7 @@ impl PlatformDriver {
                 app: Mutex::new(None),
                 sink: RwLock::new(None),
                 route: Mutex::new(RouteRuntime::default()),
+                security: Default::default(),
                 cookie_limitation: Mutex::new(None),
                 layouts: Mutex::new(HashMap::new()),
                 view_keys: Mutex::new(HashMap::new()),
@@ -253,14 +311,22 @@ impl PlatformDriver {
             persistent_sites: cookie_limitation.is_none(),
             live_move: true,
             find: true,
-            // Native engine captures plus Core/download managed GET transfers.
-            download_kinds: vec!["managed-get".into(), "native-response".into()],
+            // Native intake captures the original response until complete
+            // redirect-chain proof can support a safe independent GET.
+            download_kinds: vec!["native-response".into()],
             engine: inner.engine.clone(),
             limitations,
+            capabilities: Vec::new(),
         }
     }
 
     #[allow(dead_code)]
+    pub(crate) fn sandbox_challenge(&self) -> Option<u64> {
+        self.inner.security.challenge()
+    }
+    pub(crate) fn accept_sandbox(&self, stamp: u64) -> bool {
+        self.inner.security.accept(stamp)
+    }
     pub fn engine_version(&self) -> String {
         self.inner.engine.clone()
     }
@@ -293,9 +359,6 @@ impl PlatformDriver {
         // the old route is left untouched and the caller keeps the gate closed.
         let new_forwarder = LocalProxyForwarder::start(&route)?;
         let new_url = new_forwarder.as_ref().map(|forwarder| forwarder.url());
-        let new_token = new_forwarder
-            .as_ref()
-            .map(|forwarder| forwarder.token().clone());
 
         // Swap the route state first so the WebKit `authenticate` handler for a
         // new forwarder challenge already sees the new token. The old forwarder
@@ -307,8 +370,10 @@ impl PlatformDriver {
                 .route
                 .lock()
                 .map_err(|_| BrowserError::unavailable("route"))?;
+            route_state.route_key =
+                Some(crate::browser::download::origin::NativeDownloadBinding::route_key(&route));
+            route_state.direct_route = route.is_direct().then(|| route.clone());
             route_state.proxy_url = new_url.clone();
-            route_state.token = new_token;
             route_state.configured = true;
             route_state.blocked = false;
             (
@@ -320,11 +385,19 @@ impl PlatformDriver {
         let applied = if let Some(app) = inner.app() {
             let apply_inner = inner.clone();
             let apply_url = new_url.clone();
+            let apply_key =
+                crate::browser::download::origin::NativeDownloadBinding::route_key(&route);
             run_on_main(&app, move || {
                 with_state(apply_inner.id, |state| {
                     state.network_blocked = false;
-                    if let Some(context) = state.context.as_ref() {
+                    if let Some(context) = state.context.as_mut() {
+                        if context.route_key != apply_key {
+                            for entry in state.views.values() {
+                                entry.runtime_mut().document_guard.invalidate_download();
+                            }
+                        }
                         state::apply_proxy_to_manager(&context.manager, apply_url.as_deref());
+                        context.route_key = apply_key;
                     }
                 });
             })
@@ -338,7 +411,6 @@ impl PlatformDriver {
             // half-applied route behind.
             if let Ok(mut route_state) = inner.route.lock() {
                 route_state.proxy_url = None;
-                route_state.token = None;
                 route_state.configured = false;
                 route_state.blocked = true;
                 let forwarder = route_state.forwarder.take();
@@ -356,6 +428,7 @@ impl PlatformDriver {
     /// only operation that clears the blocked state. Works without an attached
     /// GTK app (unit tests / never-opened browser) by swapping route state.
     pub fn block_network(&self) -> Result<(), BrowserError> {
+        self.inner.security.expire();
         let inner = self.inner.clone();
         let sink_url = {
             let mut route_state = inner
@@ -374,7 +447,6 @@ impl PlatformDriver {
                 .map(BlockedForwarder::url)
                 .unwrap_or_default();
             route_state.proxy_url = Some(url.clone());
-            route_state.token = None;
             route_state.configured = false;
             route_state.blocked = true;
             let old_forwarder = route_state.forwarder.take();
@@ -407,12 +479,19 @@ impl PlatformDriver {
                 *slot = Some(app.clone());
             }
         }
+        // A host can report "enabled" but fatally terminate WebKit during
+        // startup. Validate before touching a real profile or acquiring the
+        // main-thread registry; never continue on unknown or failed launch.
+        if let Some(cause) = crate::linux_webkit_launch::launch_refusal() {
+            return Err(BrowserError::unavailable(cause));
+        }
         let dispatch = app.clone();
         let main_app = app.clone();
         run_on_main(&dispatch, move || ensure_view_main(inner, main_app, spec))?
     }
 
-    pub fn navigate(&self, tab_id: &str, url: &str) -> Result<(), BrowserError> {
+    pub fn navigate(&self, tab_id: &str, url: &str, view_epoch: u64) -> Result<(), BrowserError> {
+        self.inner.admit_sandbox()?;
         self.ensure_available()?;
         if !self.inner.route_configured() {
             return Err(proxy_failed("route-unset"));
@@ -421,33 +500,66 @@ impl PlatformDriver {
         let inner = self.inner.clone();
         let tab = tab_id.to_string();
         let target = url.to_string();
+        let rebuild_app = app.clone();
         run_on_main(&app, move || -> Result<(), BrowserError> {
-            let view = with_state(
-                inner.id,
-                |state| -> Result<Option<webkit2gtk::WebView>, BrowserError> {
-                    let Some(entry) = state.views.get(&tab) else {
-                        return Err(not_found("tab"));
-                    };
-                    if entry.runtime().crashed {
-                        return Err(
-                            BrowserError::new(ErrorCode::EngineCrashed, true).detail("crashed")
-                        );
-                    }
-                    {
-                        let mut runtime = entry.runtime_mut();
-                        runtime.pending_nav = Some(PendingNav {
-                            uri: target.clone(),
-                            method: Some("GET".into()),
-                            user_gesture: false,
-                            is_redirect: false,
-                        });
-                        runtime.failed_load = false;
-                    }
-                    Ok(Some(entry.view.clone()))
-                },
-            )?;
-            if let Some(view) = view {
-                view.load_uri(&target);
+            enum Target {
+                View(webkit2gtk::WebView),
+                Rebuild(ViewSpec),
+            }
+            let action = with_state(inner.id, |state| -> Result<Target, BrowserError> {
+                let Some(entry) = state.views.get(&tab) else {
+                    return Err(not_found("tab"));
+                };
+                let (crashed, reusable, window_label, zoom) = {
+                    let runtime = entry.runtime();
+                    (
+                        runtime.crashed,
+                        runtime.reusable_on_route(
+                            inner.id,
+                            &tab,
+                            state.context.as_ref().map(|ctx| ctx.route_key.as_str()),
+                        ),
+                        runtime.window_label.clone(),
+                        runtime.zoom,
+                    )
+                };
+                if view_epoch < entry.runtime().view_epoch {
+                    return Err(BrowserError::stale_owner("view-epoch"));
+                }
+                if crashed {
+                    return Err(BrowserError::new(ErrorCode::EngineCrashed, true).detail("crashed"));
+                }
+                if !reusable {
+                    return Ok(Target::Rebuild(ViewSpec {
+                        tab_id: tab.clone(),
+                        window_label,
+                        url: target.clone(),
+                        zoom,
+                        view_epoch,
+                    }));
+                }
+                {
+                    let mut runtime = entry.runtime_mut();
+                    runtime.view_epoch = view_epoch;
+                    runtime.active_epoch = None;
+                    runtime.history.clear_selection();
+                    runtime.document_guard.prepare_web();
+                    runtime.document_guard.development_origin.issue(&target);
+                    runtime.pending_nav = Some(PendingNav {
+                        uri: target.clone(),
+                        method: Some("GET".into()),
+                        user_gesture: false,
+                        is_redirect: false,
+                    });
+                    runtime.failed_load = false;
+                }
+                Ok(Target::View(entry.view.clone()))
+            })?;
+            match action {
+                Target::View(view) => view.load_uri(&target),
+                Target::Rebuild(spec) => {
+                    ensure_view_main(inner.clone(), rebuild_app, spec)?;
+                }
             }
             Ok(())
         })?
@@ -480,6 +592,7 @@ impl PlatformDriver {
                     if entry.runtime().crashed {
                         return Ok(None);
                     }
+                    entry.runtime_mut().history.clear_selection();
                     Ok(Some(entry.view.clone()))
                 },
             )?;
@@ -491,6 +604,7 @@ impl PlatformDriver {
     }
 
     fn navigation_action(&self, tab_id: &str, action: &'static str) -> Result<(), BrowserError> {
+        self.inner.admit_sandbox()?;
         self.ensure_available()?;
         if !self.inner.route_configured() {
             return Err(proxy_failed("route-unset"));
@@ -499,27 +613,72 @@ impl PlatformDriver {
         let inner = self.inner.clone();
         let tab = tab_id.to_string();
         run_on_main(&app, move || -> Result<(), BrowserError> {
-            let view = with_state(
-                inner.id,
-                |state| -> Result<Option<webkit2gtk::WebView>, BrowserError> {
-                    let Some(entry) = state.views.get(&tab) else {
-                        return Err(not_found("tab"));
-                    };
-                    if entry.runtime().crashed {
-                        return Err(
-                            BrowserError::new(ErrorCode::EngineCrashed, true).detail("crashed")
-                        );
-                    }
-                    Ok(Some(entry.view.clone()))
-                },
-            )?;
-            if let Some(view) = view {
-                match action {
-                    "back" => view.go_back(),
-                    "forward" => view.go_forward(),
-                    "reload" => view.reload(),
-                    _ => {}
+            let (view, epoch) = with_state(inner.id, |state| {
+                let entry = state.views.get(&tab).ok_or_else(|| not_found("tab"))?;
+                if entry.runtime().crashed {
+                    return Err(BrowserError::new(ErrorCode::EngineCrashed, true).detail("crashed"));
                 }
+                if entry.runtime().document_guard.quarantined() {
+                    return Err(BrowserError::unavailable("view-quarantined"));
+                }
+                entry.runtime_mut().document_guard.prepare_web();
+                Ok((entry.view.clone(), entry.runtime().view_epoch))
+            })?;
+            if (action == "back" && !view.can_go_back())
+                || (action == "forward" && !view.can_go_forward())
+            {
+                return Err(BrowserError::unavailable("history-target-unavailable"));
+            }
+            // Retain both SDK items. A later list movement must never make us
+            // issue a different Back/Forward request by relative position.
+            let selected = if matches!(action, "back" | "forward") {
+                let list = view
+                    .back_forward_list()
+                    .ok_or_else(|| not_found("history-list"))?;
+                let target = if action == "back" {
+                    list.back_item()
+                } else {
+                    list.forward_item()
+                }
+                .ok_or_else(|| BrowserError::unavailable("history-target-unavailable"))?;
+                let current = list.current_item();
+                let from = current.as_ref().and_then(|i| i.uri());
+                let to = target.uri();
+                Some((current, from, target, to))
+            } else {
+                None
+            };
+            // SDK queries can reenter. Check the same original view and
+            // epoch again before retiring the previous document or issuing.
+            with_state(inner.id, |state| {
+                let entry = state.views.get(&tab).ok_or_else(|| not_found("tab"))?;
+                let mut rt = entry.runtime_mut();
+                if entry.view != view
+                    || rt.view_epoch != epoch
+                    || rt.crashed
+                    || rt.document_guard.quarantined()
+                {
+                    return Err(BrowserError::unavailable("navigation-owner-changed"));
+                }
+                rt.history.clear_selection();
+                if let Some((Some(current), Some(from), target, Some(to))) = &selected
+                    && rt.active_epoch == Some(epoch)
+                    && !rt.failed_load
+                    && rt.pending_nav.is_none()
+                    && rt.uri == from.as_str()
+                {
+                    rt.history
+                        .select(epoch, (current, from.as_str()), (target, to.as_str()));
+                }
+                rt.active_epoch = None;
+                Ok(())
+            })?;
+            if let Some((_, _, target, _)) = selected {
+                view.go_to_back_forward_list_item(&target);
+            } else if action == "reload" {
+                view.reload();
+            } else {
+                return Err(BrowserError::unavailable("navigation-action-unknown"));
             }
             Ok(())
         })?

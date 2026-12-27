@@ -3,6 +3,7 @@
 use super::{
     DownloadMetadata, InterceptionFacts, OBSERVATION_FRESHNESS, OBSERVATIONS, PendingDownload,
 };
+use crate::browser::download::observation::RedirectTargetEvidence;
 
 pub(super) fn capture(entry: &PendingDownload) -> Option<(InterceptionFacts, DownloadMetadata)> {
     let request = entry.request_fact.as_ref()?;
@@ -10,10 +11,12 @@ pub(super) fn capture(entry: &PendingDownload) -> Option<(InterceptionFacts, Dow
         let state = state.borrow();
         state.response_absent(
             &entry.tab,
+            &entry.origin,
             &entry.operation_key,
             entry.started_at_ms,
             OBSERVATION_FRESHNESS,
-        ) && !state.was_redirect_target(&entry.tab, &entry.operation_key)
+        ) && state.redirect_target_evidence(&entry.tab, &entry.origin, &entry.operation_key)
+            == RedirectTargetEvidence::NotTarget
     });
     if !absent || entry.request_unknown || !entry.operation_content_disposition {
         return None;

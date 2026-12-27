@@ -1,0 +1,43 @@
+id: TC-BROWSER-048
+title: Range editor requires separate consent to include ordinary browsing history
+description: AC-09/10. Configurations include portable ordinary preferences only; history remains optional even for full backups.
+covers: [F-BACKUP-1]
+tags: [backup, browser, privacy, p1]
+modes: [browser, native]
+fixtures: [reset_db, backup_cloud]
+timeout_sec: 150
+steps:
+- open: ${cfg.app.base_url}
+- click: '[data-testid="ribbon-settings"]'
+- click: '[data-testid="settings-group-toggle-backup"]'
+- assert_visible: '[data-testid="backup-global-categories"]'
+- assert_attribute: {selector: '[data-testid="backup-global-includeBrowserHistory"]', name: aria-checked, equals: 'false'}
+- set_check: {selector: '[data-testid="backup-global-includeConfigs"]', checked: false}
+- set_check: {selector: '[data-testid="backup-global-includeBrowserHistory"]', checked: true}
+- assert_attribute: {selector: '[data-testid="backup-global-includeConfigs"]', name: aria-checked, equals: 'true'}
+- assert_attribute: {selector: '[data-testid="backup-global-includeBrowserHistory"]', name: aria-checked, equals: 'true'}
+- set_check: {selector: '[data-testid="backup-global-includeConfigs"]', checked: false}
+- assert_attribute: {selector: '[data-testid="backup-global-includeBrowserHistory"]', name: aria-checked, equals: 'false'}
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: History is opt-in; selecting it requires configurations and removing configurations cancels history consent.
+    actions: [2, 3, 6, 7, 10]
+    checkpoints:
+    - {step: 4, expectation: Global category editor opens.}
+    - {step: 5, expectation: The original backup scope excludes private history.}
+    - {step: 8, expectation: Selecting history includes the portable configuration category.}
+    - {step: 9, expectation: History is selected only after explicit user action.}
+    - {step: 11, expectation: Removing configurations also removes history.}
+    - {step: 12, expectation: No runtime errors.}
+    results: [4, 5, 8, 9, 11, 12]
+  visual:
+  - check: The history choice and its encryption requirement remain readable using keyboard navigation and the compact layout.
+    method: manual
+    reason: Needs actual accessibility focus and layout evidence.
+  native:
+  - check: With an isolated temporary profile and a local backup destination, verify a locked vault or an unprotected history archive is refused; only explicitly included recent ordinary visits appear in the protected archive. Check that native site stores, remote/private data and user-saved files are absent.
+    method: manual
+    reason: The range editor cannot establish archive contents, disk isolation or Vault state.

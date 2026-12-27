@@ -26,6 +26,8 @@ import {
 import { LocalHtmlConsole } from "./LocalHtmlConsole";
 import { LocalHtmlExternalLinkDialog } from "./LocalHtmlExternalLinkDialog";
 import { LocalHtmlNeedsOpen } from "./LocalHtmlNeedsOpen";
+import {LocalNetworkAccess} from "./LocalNetworkAccess";
+import {LocalProjectAccess} from "./LocalProjectAccess";
 import { LocalHtmlStage } from "./LocalHtmlStage";
 import { LocalHtmlToolbar } from "./LocalHtmlToolbar";
 import {
@@ -218,9 +220,12 @@ function LocalHtmlContent({ tab, active }: LocalHtmlPaneProps) {
     return () => window.removeEventListener("taomni:browser-preferences-changed", onPolicy);
   }, []);
 
+  const lastProject=useRef(preview?.project?.id);
   // New token/url: rebuild the iframe, clear transient console/network error
   // state and keep only approved routes that remain valid in the new session.
   useEffect(() => {
+    const projectChanged=lastProject.current!==preview?.project?.id;
+    lastProject.current=preview?.project?.id;
     setFrameLoading(true);
     setFrameError("");
     setSessionError("");
@@ -232,9 +237,10 @@ function LocalHtmlContent({ tab, active }: LocalHtmlPaneProps) {
       const next = {
         ...current,
         lastToken: tokenKey,
-        consoleEntries: tokenChanged ? [] as LocalHtmlConsoleEntry[] : current.consoleEntries,
+        consoleEntries: tokenChanged && !projectChanged ? [] as LocalHtmlConsoleEntry[] : current.consoleEntries,
       };
       if (!session) return next;
+      if(projectChanged)return {...next,history:{entries:[entryPreviewRoute(session)],index:0}};
       let nextHistory: LocalHtmlHistory = pruneHtmlHistory(current.history, session);
       const activeRoute = current.history.entries[current.history.index] ?? "";
       // A stale route (file removed from the grant root, token rotated) falls
@@ -544,6 +550,8 @@ function LocalHtmlContent({ tab, active }: LocalHtmlPaneProps) {
         {!allowNetwork && <button type="button" className="fv-button" data-testid="html-network-allow" disabled={action !== "idle" || loading} onClick={() => void changeNetwork(true)}>{t("html.networkAllow")}</button>}
         {allowNetwork && <button type="button" className="fv-button" data-testid="html-network-block" disabled={action !== "idle"} onClick={() => void changeNetwork(false)}>{t("html.networkBlock")}</button>}
       </div>
+      {allowNetwork&&<LocalNetworkAccess key={preview?.token} tabId={tab.id} token={preview?.token} temporary={temporary} origin={preview?.developmentOrigin}/>}
+      <LocalProjectAccess tabId={tab.id} token={preview?.token} temporary={temporary} project={preview?.project} />
       {actionError && (
         <div className="html-network-error" role="alert" data-testid="html-action-error">
           <span>{actionError.message}</span>

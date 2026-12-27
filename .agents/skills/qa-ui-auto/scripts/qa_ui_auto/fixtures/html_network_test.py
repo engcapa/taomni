@@ -41,6 +41,11 @@ def page(phase: str, origin: str, nonce: str) -> str:
 <script>
 const phase={json.dumps(phase)}, endpoint={json.dumps(origin)}, nonce={json.dumps(nonce)};
 const marker=(name,value)=>console.log("HTML_QA "+name+" "+String(value));
+// Observe physical input on fixture controls without changing its handling.
+for(const type of ['pointerdown','pointerup'])addEventListener(type,event=>{{
+ const target=event.target instanceof Element ? event.target.closest('a[id],button[id]') : null;
+ marker('POINTER',type+' '+(target?.id||'background')+' '+String(event.isTrusted));
+}},true);
 const token=location.pathname.split('/')[1];
 const root=location.href.slice(0,location.href.lastIndexOf('/')+1);
 async function request(path,label){{try{{const response=await fetch(path);const text=await response.text();marker(label,response.status+" "+text.slice(0,80))}}catch(error){{marker(label,"BLOCKED")}}}}
@@ -156,7 +161,11 @@ class Servers:
 
             def do_CONNECT(self):
                 self.emit("forbidden-connect")
-                self.send_error(403, "No TLS tunnel in local fixture")
+                try:
+                    self.send_error(403, "No TLS tunnel in local fixture")
+                except (BrokenPipeError, ConnectionAbortedError, ConnectionResetError):
+                    # WebView2 may close the rejected tunnel before reading the body.
+                    self.close_connection = True
 
         for route in ("origin", "app", "custom"):
             server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)

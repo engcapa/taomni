@@ -32,6 +32,9 @@ pub(crate) enum WorkerMode {
     /// network request (resume of a publish-pending task or retry after a
     /// publication conflict).
     LocalPublish,
+    /// Explicit resume of a previously admitted native task. Only an
+    /// authenticated journal plus a complete private body can be imported.
+    ResumeEngine,
 }
 
 pub(crate) async fn run_worker(
@@ -40,15 +43,54 @@ pub(crate) async fn run_worker(
     control: Arc<TaskControl>,
     mode: WorkerMode,
 ) {
-    let transport = inner
+    let (transport, host, engine_id) = inner
         .lock_state()
         .task(&task_id)
-        .map(|entry| entry.record.transport)
+        .map(|v| {
+            (
+                v.record.transport,
+                v.record.display_host.clone().unwrap_or_default(),
+                v.record.engine_transfer_id.clone(),
+            )
+        })
         .unwrap_or_default();
+    // Acquire the per-host slot first: six requests to one site must not
+    // occupy all global slots while waiting for its own per-site limit.
+    let _admission = if mode != WorkerMode::LocalPublish {
+        let permit = tokio::select! {
+            biased;
+            _=control.cancel.cancelled()=>None,
+            _=control.pause.cancelled()=>None,
+            permits=inner.budget.admit(&host)=>Some(permits),
+        };
+        if permit.is_none() {
+            inner.cancel_engine(engine_id.as_deref());
+            stop_finalize(&inner, &task_id, &control);
+            finish_worker(&inner, &task_id, &control);
+            return;
+        }
+        permit
+    } else {
+        None
+    };
     match (mode, transport) {
         (WorkerMode::LocalPublish, _) => run_local_publish(&inner, &task_id, &control).await,
-        (WorkerMode::Normal, DownloadTransport::EngineManaged) => {
-            super::engine_transfer::run_engine(&inner, &task_id, &control).await
+        (WorkerMode::Normal | WorkerMode::ResumeEngine, DownloadTransport::EngineManaged) => {
+            super::engine_transfer::run_engine(
+                &inner,
+                &task_id,
+                &control,
+                mode == WorkerMode::ResumeEngine,
+            )
+            .await
+        }
+        (WorkerMode::ResumeEngine, DownloadTransport::ManagedGet) => {
+            finalize_needs_source(
+                &inner,
+                &task_id,
+                BrowserError::policy_denied("native-transfer-required"),
+                None,
+            );
         }
         (WorkerMode::Normal, DownloadTransport::ManagedGet) => {
             run_normal(&inner, &task_id, &control).await
@@ -230,6 +272,19 @@ async fn run_normal(inner: &Arc<Inner>, task_id: &str, control: &TaskControl) {
             return;
         }
     };
+    if !initial.route_version.is_empty() && initial.route_version != route.version {
+        // Egress changed after the picker/confirmation or while waiting for a
+        // slot. Do not update the recorded route and do not make a request.
+        update_task(inner, task_id, true, |record| {
+            record.state = DownloadState::Paused;
+            record.route_changed = true;
+            record.error = Some(
+                BrowserError::new(ErrorCode::ProxyFailed, true)
+                    .detail("route-confirmation-required"),
+            );
+        });
+        return;
+    }
     // 2. Inspect the existing partial before building the request.
     let Some(parent) = partial_parent(&initial) else {
         finalize_failed(
@@ -267,13 +322,14 @@ async fn run_normal(inner: &Arc<Inner>, task_id: &str, control: &TaskControl) {
         return;
     }
     // 3. Build the route-bound client and request.
-    let (client, guard): (reqwest::Client, RedirectGuard) = match http::build_client(&route) {
-        Ok(client) => client,
-        Err(error) => {
-            finalize_failed(inner, task_id, error, Some(offset), false, false);
-            return;
-        }
-    };
+    let (client, guard): (reqwest::Client, RedirectGuard) =
+        match http::build_client(&route, initial.anonymous_probe) {
+            Ok(client) => client,
+            Err(error) => {
+                finalize_failed(inner, task_id, error, Some(offset), false, false);
+                return;
+            }
+        };
     let mut request = client.get(&initial.url).header(ACCEPT_ENCODING, "identity");
     if offset > 0 {
         request = request.header(RANGE, format!("bytes={offset}-"));
@@ -312,7 +368,11 @@ async fn run_normal(inner: &Arc<Inner>, task_id: &str, control: &TaskControl) {
     // login page) means the bytes no longer describe the same resource.
     let final_url_key = response_final_url(&response);
     if let Some(expected) = initial.expected_final_url.as_deref() {
-        if final_url_key != expected {
+        if final_url_key != expected
+            || (initial.anonymous_probe
+                && (response.status().is_redirection()
+                    || response.headers().contains_key(reqwest::header::SET_COOKIE)))
+        {
             finalize_needs_source(
                 inner,
                 task_id,
@@ -374,7 +434,7 @@ async fn run_normal(inner: &Arc<Inner>, task_id: &str, control: &TaskControl) {
                 stop_finalize(inner, task_id, control);
                 return;
             }
-            let file = match publish::open_partial_fresh(&initial.partial_path, &parent, task_id) {
+            let file = match super::private_parts::open(&inner.paths, &initial, &parent, None) {
                 Ok(file) => file,
                 Err(error) => {
                     finalize_failed(inner, task_id, error, None, false, false);
@@ -425,11 +485,11 @@ async fn run_normal(inner: &Arc<Inner>, task_id: &str, control: &TaskControl) {
                 stop_finalize(inner, task_id, control);
                 return;
             }
-            let file = match publish::open_partial_append(
-                &initial.partial_path,
+            let file = match super::private_parts::open(
+                &inner.paths,
+                &initial,
                 &parent,
-                task_id,
-                append_offset,
+                Some(append_offset),
             ) {
                 Ok(file) => file,
                 Err(error) => {

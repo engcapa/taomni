@@ -29,3 +29,16 @@ it("preserves unlocked references and configured failure instead of falling back
   mock.getAppProxyConfig.mockRejectedValue(new Error("configured proxy unavailable"));
   await expect(prepareMobileProxy({ ...DEFAULT_NETWORK_SETTINGS, proxyKind: "app" }, true, ask)).rejects.toThrow("configured proxy unavailable");
 });
+
+it("keeps the protected application route native and does not fetch the saved proxy session",async()=>{
+ const network={...DEFAULT_NETWORK_SETTINGS,proxyKind:"app" as const,proxyUser:"old",proxyPass:"old",proxySessionId:"old"};
+ const safe={projectionVersion:1,enabled:true,mode:"session",hasSession:true,activeEndpoint:{host:"proxy.example",port:1080,kind:"socks5",needsPassword:true}};
+ mock.getAppProxyConfig.mockResolvedValue(safe);
+ const ask=vi.fn().mockResolvedValue(["one","two"]);
+ expect(await prepareMobileProxy(network,false,ask)).toMatchObject({proxyKind:"app",proxyUser:"",proxyPass:"",proxySessionId:""});
+ expect(ask).not.toHaveBeenCalled();
+ expect(await prepareMobileProxy(network,true,ask)).toMatchObject({proxyKind:"socks5",proxyHost:"proxy.example",proxyUser:"one",proxyPass:"two",proxySaveAuth:false});
+ expect(ask.mock.calls[0][2].map((p:{initial:string})=>p.initial)).toEqual(["",""]);expect(mock.getSession).not.toHaveBeenCalled();
+ mock.getAppProxyConfig.mockResolvedValue({...safe,activeEndpoint:undefined});
+ await expect(prepareMobileProxy(network,true,ask)).rejects.toThrow("configured_proxy_unavailable");
+});

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useT } from "../../lib/i18n";
 import { getAppPlatform, isTauriRuntime } from "../../lib/runtime";
@@ -15,6 +15,8 @@ import { startWindowDrag } from "../../lib/windowDrag";
 import { Button } from "../ui/Button";
 import { WindowControls } from "../window/WindowControls";
 import { WindowResizeHandles } from "../window/WindowResizeHandles";
+import { Modal } from "../ui/Modal";
+import { browserPrivateReview,type PrivateCloseReview } from "../../lib/ipc/browserIdentity";
 import { BrowserChrome } from "./BrowserChrome";
 
 export interface BrowserDetachedWindowProps {
@@ -33,17 +35,36 @@ export function BrowserDetachedWindow({ id }: BrowserDetachedWindowProps) {
   const platform = getAppPlatform();
   const isMac = platform === "macos";
   const route = detectBrowserRoute();
+  const isPrivate=useBrowserStore(s=>s.identityBinding?.context.kind==="private");
+  const identityName=useBrowserStore(s=>s.identityDirectory?.identities.find(x=>s.identityBinding?.context.kind==="regular"&&x.id===s.identityBinding.context.identityId)?.name);
+  const title=isPrivate?t("browser.privateLabel"):identityName?t("browser.detachedWindowTitle")+" · "+identityName:t("browser.detachedWindowTitle");
+  const [review,setReview]=useState<PrivateCloseReview|null>(null);
+  const [privateError,setPrivateError]=useState(false);
+  const requestClose=async()=>{
+    if(useBrowserStore.getState().identityBinding?.context.kind==="private"){
+      const r=await browserPrivateReview();
+      if(!r.approved){setReview(r);return {approved:false};}
+    }
+    return requestBrowserWindowClose();
+  };
+  const confirmPrivate=async()=>{
+    if(!review?.token)return;
+    const token=review.token;setReview(null);setPrivateError(false);
+    try { const r=await browserPrivateReview(token); if(r.approved)await requestBrowserWindowClose(); }
+    catch {setPrivateError(true);}
+  };
   const validRoute = !!route && route.id === id;
   const status = useBrowserStore((state) => state.status);
   const closingRef = useRef(false);
 
   useEffect(() => {
     const previous = document.title;
-    document.title = t("browser.detachedWindowTitle");
+    document.title = title;
+    if(isTauriRuntime()) void getCurrentWindow().setTitle(title).catch(()=>undefined);
     return () => {
       document.title = previous;
     };
-  }, [t]);
+  }, [title]);
 
   // R02/R05: Core holds a system close request for a mounted browser window
   // until the shell freezes the batch and resolves dirty local documents plus
@@ -66,7 +87,7 @@ export function BrowserDetachedWindow({ id }: BrowserDetachedWindowProps) {
       if (closingRef.current) return;
       closingRef.current = true;
       try {
-        await requestBrowserWindowClose();
+        await requestClose();
       } catch {
         /* commit can tear down the renderer during the IPC flush */
       } finally {
@@ -109,7 +130,7 @@ export function BrowserDetachedWindow({ id }: BrowserDetachedWindowProps) {
     } else {
       if (closingRef.current) return;
       closingRef.current = true;
-      void requestBrowserWindowClose()
+      void requestClose()
         .then((result) => {
           if (result.approved) return closeCurrentBrowserWindow().catch(() => undefined);
           return undefined;
@@ -143,13 +164,18 @@ export function BrowserDetachedWindow({ id }: BrowserDetachedWindowProps) {
           onMouseDown={startWindowDrag}
         >
           <span className="browser-detached-title" data-testid="browser-detached-title">
-            {t("browser.detachedWindowTitle")}
+            {title}
           </span>
           <span className="browser-detached-titlebar-spacer" />
           <WindowControls onClose={closeWindow} />
         </header>
       )}
       <BrowserChrome windowKind="detached" tabStripHost={null} />
+      {review && <Modal testId="browser-private-close-dialog" title={t("browser.privateCloseTitle")} initialFocus='[data-testid="browser-private-stay"]' onCancel={()=>setReview(null)}
+        footer={<><Button data-testid="browser-private-stay" onClick={()=>setReview(null)}>{t("browser.cancel")}</Button><Button variant="danger" data-testid="browser-private-end" onClick={()=>void confirmPrivate()}>{t("browser.privateEnd")}</Button></>}>
+        <p data-testid="browser-private-close-impact">{t("browser.privateCloseHint")} ({review.pending})</p>
+      </Modal>}
+      {privateError && <p role="alert">{t("browser.privateChanged")}</p>}
       <WindowResizeHandles />
     </main>
   );

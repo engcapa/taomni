@@ -245,7 +245,19 @@ fn plan_full(input: &AttemptInput<'_>, facts: &ResponseFacts<'_>) -> AttemptPlan
     // changed. Restart from zero and re-record the response identity.
     let mut identity = PlannedIdentity::from_recorded(recorded);
     let conflict = validators_conflict(recorded, facts.headers);
-    if let Some(actual) = digest {
+    // Only a response-derived hint follows a changed representation. A
+    // digest required by the native offer (including legacy unknown provenance)
+    // remains a condition for publication even when Range was ignored.
+    let pinned =
+        recorded.expected_sha256.is_some() && recorded.digest_source.as_deref() != Some("response");
+    if pinned {
+        if digest
+            .as_ref()
+            .is_some_and(|actual| Some(actual) != recorded.expected_sha256.as_ref())
+        {
+            return restart("digest-changed");
+        }
+    } else if let Some(actual) = digest {
         identity.expected_sha256 = Some(actual);
         identity.digest_source = Some("response".into());
     } else if conflict {

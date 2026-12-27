@@ -3,6 +3,7 @@
 use super::{BrowserService, EmitJob, Inner};
 use crate::browser::session::TransferState;
 use std::collections::HashMap;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 pub(super) struct Handoff {
@@ -20,6 +21,75 @@ pub(super) struct Handoff {
 }
 
 impl BrowserService {
+    /// Read an existing commit, never approve, acknowledge, or repeat a move.
+    /// The source group/lease was removed on commit: a newly bound source
+    /// window or a changed destination cannot take over this recovery path.
+    pub(crate) fn pending_source_close_receipt(
+        self: &Arc<Self>,
+        source: &str,
+        id: &str,
+        lease: &str,
+        epoch: u64,
+        group: &str,
+    ) -> Option<serde_json::Value> {
+        if !self.owns_event_window(source)
+            || [id, lease, group]
+                .iter()
+                .any(|v| v.is_empty() || v.len() > 128)
+        {
+            return None;
+        }
+        let inner = self.lock();
+        if inner.down
+            || inner.exiting
+            || inner.session.group_for_window(source).is_some()
+            || inner.session.active_lease_for(source).is_some()
+        {
+            return None;
+        }
+        let h = inner.handoffs.iter().find(|h| {
+            h.id == id
+                && h.source == source
+                && h.lease == lease
+                && h.epoch == epoch
+                && h.closing
+                && h.drafts.is_none()
+                && h.expires > Instant::now()
+        })?;
+        let target = inner.session.active_lease_for(&h.target)?;
+        let dst = inner.session.group(&h.group)?;
+        if target.lease_id != h.target_lease
+            || target.group_id != h.group
+            || dst.window_label != h.target
+            || h.moved.is_empty()
+            || !h
+                .moved
+                .iter()
+                .all(|id| dst.tabs.iter().any(|t| t.id == *id))
+        {
+            return None;
+        }
+        let terminal = super::super::close_guard::transfer_terminal(self, id)?;
+        if terminal.status != "committed"
+            || terminal.source_window != source
+            || terminal.source_lease_id != lease
+            || terminal.source_epoch != epoch
+            || terminal.source_group_id != group
+            || terminal.moved_tab_ids != h.moved
+            || !terminal.stay_tab_ids.is_empty()
+        {
+            return None;
+        }
+        let destination = h.target.clone();
+        drop(inner);
+        if !self.owns_event_window(source) || !self.owns_event_window(&destination) {
+            return None;
+        }
+        Some(super::super::session_transfer::terminal_response(
+            &terminal, true,
+        ))
+    }
+
     pub(crate) fn expire_handoffs(&self) {
         self.lock()
             .handoffs

@@ -44,12 +44,7 @@ pub(crate) enum GroupKind {
     Detached,
 }
 
-#[derive(Debug, Clone)]
-pub(crate) struct LayoutState {
-    pub rect: BrowserRect,
-    pub visible: bool,
-    pub seq: u64,
-}
+pub(crate) type LayoutState = super::layout_delivery::NativeLayout<BrowserRect>;
 
 #[derive(Debug, Clone)]
 pub(crate) struct GroupState {
@@ -426,19 +421,20 @@ impl SessionState {
         &self,
         canonical_path: &str,
         identity_key: Option<&str>,
+        source: Option<&str>,
     ) -> Option<(String, String)> {
         for group in &self.groups {
             for tab in &group.tabs {
                 let Some(local) = tab.local.as_ref() else {
                     continue;
                 };
-                if local.canonical_path != canonical_path {
+                if local.canonical_path != canonical_path
+                    || source.is_some_and(|source| local.source != source)
+                {
                     continue;
                 }
-                let identity_ok = match (local.identity_key.as_deref(), identity_key) {
-                    (Some(existing), Some(incoming)) => existing == incoming,
-                    _ => true,
-                };
+                let identity_ok = identity_key
+                    .is_none_or(|incoming| local.identity_key.as_deref() == Some(incoming));
                 if identity_ok {
                     return Some((group.window_label.clone(), tab.id.clone()));
                 }
@@ -451,24 +447,6 @@ impl SessionState {
 /// Convert one tab into a checkpoint entry. Blank tabs return `None`; the
 /// caller decides whether the tab is a restorable GET page, a local file
 /// reference or an explicitly unrestorable entry (never storing sensitive URLs).
-
-pub(crate) fn apply_layout(
-    group: &mut GroupState,
-    action: &LayoutAction,
-) -> Result<(), BrowserError> {
-    if !action.rect.is_valid() {
-        return Err(BrowserError::new(ErrorCode::PolicyDenied, false).detail("layout-rect"));
-    }
-    if action.layout_seq <= group.layout.as_ref().map(|state| state.seq).unwrap_or(0) {
-        return Ok(());
-    }
-    group.layout = Some(LayoutState {
-        rect: action.rect.clone(),
-        visible: action.visible,
-        seq: action.layout_seq,
-    });
-    Ok(())
-}
 
 /// Compute the new active tab after closing the tab at `closed_index`.
 pub(crate) fn successor_after_close(

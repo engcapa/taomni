@@ -33,11 +33,17 @@ pub(super) fn partial_present(record: &TaskRecord) -> bool {
     inspect_len(record).is_some()
 }
 
-fn cleanup_partial(record: &TaskRecord) -> bool {
+fn cleanup_partial(inner: &Inner, record: &TaskRecord) -> bool {
     let Some(parent) = partial_parent(record) else {
         return true;
     };
-    match publish::remove_partial(&record.partial_path, &parent, &record.id) {
+    match super::private_parts::remove(
+        &inner.paths,
+        &record.partial_path,
+        &parent,
+        &record.id,
+        record.dir_identity.as_ref(),
+    ) {
         Ok(_) => false,
         Err(_) => inspect_len(record).is_some(),
     }
@@ -145,7 +151,7 @@ pub(crate) fn finalize_cancelled(inner: &Arc<Inner>, task_id: &str) {
             return;
         };
         let actual = inspect_len(&entry.record);
-        let remaining = cleanup_partial(&entry.record);
+        let remaining = cleanup_partial(inner, &entry.record);
         let record = &mut entry.record;
         if let Some(actual) = actual {
             record.received_bytes = actual;

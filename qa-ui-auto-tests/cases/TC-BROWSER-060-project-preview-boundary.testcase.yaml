@@ -1,0 +1,42 @@
+id: TC-BROWSER-060
+title: Browser preview does not simulate native project-folder authority
+modes: [browser]
+covers: [F-BROWSER-1]
+tags: [p1, browser, local]
+ui_standard: [UI-FBK-04]
+fixtures: [reset_db]
+timeout_sec: 90
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-tc-browser-060
+- click: '[data-testid="ribbon-settings"]'
+- click: '[data-testid="settings-group-toggle-browser"]'
+- assert_visible: '[data-testid="browser-project-settings"]'
+- assert_visible: '[data-testid="browser-project-unavailable"]'
+- wait_for: '[data-testid="browser-project-add"]:disabled'
+- wait_for: '[data-testid="browser-project-list"]:disabled'
+- assert_count: {selector: '[data-testid="browser-project-row"]', equal: 0}
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: V-11
+    requirement: Preview explains the desktop-only authority and cannot pretend to approve or enumerate native directories.
+    ui_standard: [UI-FBK-04]
+    actions: [3, 4]
+    checkpoints:
+    - {step: 5, expectation: Current-identity project controls appear.}
+    - {step: 6, expectation: The native limitation is visible.}
+    - {step: 7, expectation: The native approval button is disabled.}
+    - {step: 8, expectation: The native list button is disabled.}
+    - {step: 9, expectation: No fabricated grants appear.}
+    - {step: 10, expectation: No runtime errors.}
+    results: [5, 6, 7, 8, 9, 10]
+  visual:
+  - check: Narrow settings widths wrap the file and network scope explanation without obscuring controls.
+    method: manual
+    reason: Browser fixture dimensions cannot establish every supported native font and DPI.
+  native:
+  - check: OS folder authorization and persisted physical directory identity.
+    method: manual
+    reason: A browser fixture cannot approve an operating-system directory. TC-BROWSER-032 exercises native chooser cancellation; positive native OS approval remains pending.

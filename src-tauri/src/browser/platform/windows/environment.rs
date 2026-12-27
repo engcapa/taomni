@@ -75,36 +75,34 @@ pub(super) fn supports_find(engine_version: &str) -> bool {
     version_at_least(version, (1, 0, 2903, 40))
 }
 
-/// Fixed browser arguments for a route. Direct mode never consults system or
-/// environment proxies; proxy routes send every target (including loopback)
-/// through the explicit proxy.
-pub(super) fn browser_arguments(proxy_url: Option<&str>) -> String {
-    let mut arguments =
-        String::from("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection");
-    match proxy_url {
-        Some(proxy) => {
-            arguments.push_str(" --proxy-server=");
-            arguments.push_str(proxy);
-            // Chromium bypasses loopback by default; an explicit route must
-            // also govern loopback targets (the Linux forwarder behaves so).
-            arguments.push_str(" --proxy-bypass-list=<-loopback>");
-        }
-        None => arguments.push_str(" --no-proxy-server"),
-    }
-    arguments
-}
+use super::super::windows_options::browser_arguments;
 
 /// Create the isolated profile environment on the UI thread.
 pub(super) fn create_environment(
     inner: &PlatformInner,
+    expected_key: &str,
 ) -> Result<ICoreWebView2Environment, BrowserError> {
     let route = inner.route_snapshot()?;
+    if route.installation != expected_key {
+        return Err(proxy_failed("route-changed"));
+    }
     let sites = SitePaths::for_profile(&inner.paths);
     sites.ensure()?;
-    let data_dir = windows::core::HSTRING::from(sites.data.to_string_lossy().to_string());
+    let data_dir = windows::core::HSTRING::from(sites.data.as_os_str());
     let options = CoreWebView2EnvironmentOptions::default();
+    let mut arguments = browser_arguments(route.proxy_url.as_deref());
+    // A reserved test hostname lets the isolated QA profile visit the ordinary
+    // web fixture without changing machine DNS or granting local-address access.
+    if inner
+        .app()
+        .is_some_and(|app| app.config().identifier == crate::QA_APP_ID)
+        && std::env::var_os("NEWMOB_DATA_DIR").is_some()
+        && let Ok(port) = std::env::var("TAOMNI_QA_BROWSER_SITE_PORT")
+    {
+        super::super::windows_options::map_fixture(&mut arguments, &port);
+    }
     unsafe {
-        options.set_additional_browser_arguments(browser_arguments(route.proxy_url.as_deref()));
+        options.set_additional_browser_arguments(arguments);
     }
     let (tx, rx) = mpsc::channel();
     let handler = CreateCoreWebView2EnvironmentCompletedHandler::create(Box::new(
@@ -127,7 +125,10 @@ pub(super) fn create_environment(
         .map_err(|_| BrowserError::unavailable("environment"))?;
     }
     match webview2_com::wait_with_pump(rx) {
-        Ok(Ok(environment)) => Ok(environment),
+        Ok(Ok(environment)) => {
+            super::store_binding::check_environment(&environment, &sites.data)?;
+            Ok(environment)
+        }
         _ => Err(BrowserError::unavailable("environment")),
     }
 }

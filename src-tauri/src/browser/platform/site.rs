@@ -1,20 +1,15 @@
 //! Profile-scoped website-data directory identity for the native browser.
 //!
-//! Site data lives under `<app-data>/browser/sites/<profile-id>/` (data) and
-//! `<app-cache>/browser/sites/<profile-id>/` (cache). The profile id is the
-//! first 16 hex characters of SHA-256 over the canonical application data
-//! directory, so two profiles (for example the production profile and an
-//! isolated QA `NEWMOB_DATA_DIR`) never share cookies, storage or caches. It
-//! is derived only from the data path — never from a remote URL or user input
-//! — and is independent of the trusted shell WebView's own data directory.
-//!
-//! The driver does not create these directories in `Driver::new`; they are
-//! created lazily on the first view and removed by `clear_site_data`.
+//! A regular identity owns its own engine data and cache. Legacy callers
+//! without a selected partition retain the old profile layout. WK store UUIDs
+//! use the same scope key as WebView2 and WebKitGTK data directories.
 
 use crate::browser::model::BrowserError;
 use crate::runtime::paths::ProfilePaths;
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
+
+use crate::browser::paths::ensure_beneath;
 
 pub const PROFILE_ID_LENGTH: usize = 16;
 
@@ -30,7 +25,9 @@ pub fn profile_id(data_dir: &Path) -> String {
 /// Directories used by the profile's isolated WebKit context.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SitePaths {
-    /// `<app-data>/browser/sites/<profile-id>`.
+    data_base: PathBuf,
+    cache_base: PathBuf,
+    /// Only this engine instance owns this root.
     pub root: PathBuf,
     /// WebKit `base-data-directory` (cookies, local storage, IndexedDB, ...).
     pub data: PathBuf,
@@ -40,31 +37,50 @@ pub struct SitePaths {
 
 impl SitePaths {
     pub fn for_profile(paths: &ProfilePaths) -> Self {
-        let id = profile_id(&paths.data);
-        let root = paths.data.join("browser").join("sites").join(&id);
+        let scope_key = paths.browser_partition.as_deref().unwrap_or(&paths.data);
+        let id = profile_id(scope_key);
+        let root = crate::browser::paths::sites_root(paths).join(&id);
         let data = root.join("data");
-        let cache = paths
-            .cache
-            .join("browser")
-            .join("sites")
-            .join(&id)
-            .join("cache");
-        Self { root, data, cache }
+        let (cache_base, cache) = if paths.browser_partition.is_some() {
+            (paths.data.clone(), root.join("cache"))
+        } else {
+            (
+                paths.cache.clone(),
+                paths
+                    .cache
+                    .join("browser")
+                    .join("sites")
+                    .join(id)
+                    .join("cache"),
+            )
+        };
+        Self {
+            data_base: paths.data.clone(),
+            cache_base,
+            root,
+            data,
+            cache,
+        }
     }
 
     /// Create the isolated data and cache roots (0700 on Unix). Failure is
     /// reported as `STORAGE_FAILED`; the view is not created with a shared or
     /// default directory.
     pub fn ensure(&self) -> Result<(), BrowserError> {
-        create_private_dir(&self.data)?;
-        create_private_dir(&self.cache)?;
+        ensure_beneath(&self.data_base, &self.data, true)?;
+        ensure_beneath(&self.cache_base, &self.cache, true)?;
         Ok(())
     }
 
     /// Remove the isolated site directories. Missing directories are fine.
     pub fn remove(&self) -> Result<(), BrowserError> {
-        remove_dir_if_present(&self.root)?;
-        if let Some(cache_root) = self.cache.parent() {
+        if ensure_beneath(&self.data_base, &self.root, false)? {
+            remove_dir_if_present(&self.root)?;
+        }
+        if let Some(cache_root) = self.cache.parent()
+            && cache_root != self.root
+            && ensure_beneath(&self.cache_base, cache_root, false)?
+        {
             remove_dir_if_present(cache_root)?;
         }
         Ok(())
@@ -73,26 +89,6 @@ impl SitePaths {
 
 fn storage_failed(detail: &str) -> BrowserError {
     BrowserError::storage(detail)
-}
-
-fn create_private_dir(path: &Path) -> Result<(), BrowserError> {
-    if path.is_dir() {
-        return Ok(());
-    }
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::DirBuilderExt;
-        let mut builder = std::fs::DirBuilder::new();
-        builder.recursive(true).mode(0o700);
-        builder
-            .create(path)
-            .map_err(|_| storage_failed("site-dir"))?;
-    }
-    #[cfg(not(unix))]
-    {
-        std::fs::create_dir_all(path).map_err(|_| storage_failed("site-dir"))?;
-    }
-    Ok(())
 }
 
 fn remove_dir_if_present(path: &Path) -> Result<(), BrowserError> {
@@ -120,6 +116,7 @@ mod tests {
             config: dir.join("config"),
             cache: dir.join("cache"),
             plugins: dir.join("data").join("plugins"),
+            browser_partition: None,
         }
     }
 

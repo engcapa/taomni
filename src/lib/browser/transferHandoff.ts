@@ -1,5 +1,6 @@
 import { useBrowserStore } from "../../stores/browserStore";
 import { browserTransferAck } from "../ipc/browser";
+import { markOutgoingDrafts, sameDraftLocation, stillOwnsOutgoingDraft } from "./addressHandoffOwnership";
 import { isTauriRuntime } from "../runtime";
 import { closeCurrentBrowserWindow, detectBrowserRoute } from "./browserWindow";
 import type { TransferCommittedReceipt } from "./closeDiscard";
@@ -13,15 +14,25 @@ export function finishBrowserHandoff(receipt: TransferCommittedReceipt): void {
     const text = state.addressDrafts[id];
     if (text && text.length <= 4096) drafts[id] = text;
   }
+  const sentIds = Object.keys(drafts);
+  const token = markOutgoingDrafts(state, sentIds);
   void browserTransferAck({ transferId, leaseId, epoch }, drafts).then((accepted) => {
     const current = useBrowserStore.getState();
-    if (!accepted || current.leaseId !== leaseId || current.epoch !== epoch) return;
-    for (const id of receipt.movedTabIds) {
-      if (current.addressDrafts[id] === state.addressDrafts[id]) current.setAddressDraft(id, null);
+    if (!accepted || !sameDraftLocation(current, token)) return;
+    for (const id of sentIds) {
+      const latest = useBrowserStore.getState();
+      if (stillOwnsOutgoingDraft(latest, id, token) && latest.addressDrafts[id] === drafts[id]) {
+        latest.setAddressDraft(id, null);
+      }
     }
-    if (!isTauriRuntime() && detectBrowserRoute() && !receipt.stayTabIds.length
-      && current.snapshot?.group.tabs.every((tab) => receipt.movedTabIds.includes(tab.id))) {
+    const settled = useBrowserStore.getState();
+    if (!isTauriRuntime() && sameDraftLocation(settled, token) && detectBrowserRoute() && !receipt.stayTabIds.length
+      && settled.snapshot?.group.tabs.every((tab) => receipt.movedTabIds.includes(tab.id))) {
       return closeCurrentBrowserWindow();
     }
-  }).catch(() => state.pushNotice({ code: "transfer-failed" }));
+  }).catch(() => {
+    const latest = useBrowserStore.getState();
+    if (sameDraftLocation(latest, token)) latest.pushNotice({ code: "transfer-failed" });
+  })
+    .finally(() => { token.active = false; });
 }

@@ -70,6 +70,23 @@ impl PlatformDriver {
     }
 }
 
+impl state::ViewRuntime {
+    /// The same native binding owns downloads and local proxy challenges.
+    /// Once invalidated, a view cannot be rebound to another route in place:
+    /// delayed work from the old page would inherit the new authority.
+    pub(super) fn reusable_on_route(&self, driver: u64, tab: &str, route: Option<&str>) -> bool {
+        !self.document_guard.quarantined()
+            && route.is_some_and(|key| {
+                self.document_guard
+                    .download_binding()
+                    .is_some_and(|binding| {
+                        binding.view_id() == self.view_id
+                            && binding.matches(driver, tab, &self.window_label, key)
+                    })
+            })
+    }
+}
+
 /// `load_uri` happens after the state borrow is released.
 pub(super) fn ensure_view_main(
     inner: Arc<PlatformInner>,
@@ -78,6 +95,7 @@ pub(super) fn ensure_view_main(
 ) -> Result<(), BrowserError> {
     state::ensure_window(&inner, &app, &spec.window_label)?;
     state::ensure_context(&inner)?;
+    inner.admit_sandbox()?;
     // Re-check the gate on the main thread: a concurrent `block_network` may
     // have closed the route between the driver's entry check and this closure.
     let blocked = with_state(inner.id, |state| state.network_blocked);
@@ -94,15 +112,34 @@ pub(super) fn ensure_view_main(
             // zoom and navigate only if a different URL was requested.
             if let Some(existing) = state.views.get(&tab_id) {
                 let crashed = existing.runtime().crashed;
-                if !crashed {
-                    if existing.window_label() != window_label {
-                        return Err(BrowserError::stale_owner("tab-window"));
-                    }
+                let route = state.context.as_ref().map(|ctx| ctx.route_key.as_str());
+                let reusable = existing
+                    .runtime()
+                    .reusable_on_route(inner.id, &tab_id, route);
+                let current_epoch = existing.runtime().view_epoch;
+                if spec.view_epoch < current_epoch {
+                    return Err(BrowserError::stale_owner("view-epoch"));
+                }
+                let epoch_changed = current_epoch != spec.view_epoch;
+                if existing.window_label() != window_label {
+                    return Err(BrowserError::stale_owner("tab-window"));
+                }
+                if !crashed && reusable {
                     let zoom = clamp_zoom(spec.zoom)?;
                     existing.view.set_zoom_level(zoom);
-                    existing.runtime_mut().zoom = zoom;
+                    {
+                        let mut runtime = existing.runtime_mut();
+                        runtime.zoom = zoom;
+                        if epoch_changed {
+                            runtime.view_epoch = spec.view_epoch;
+                            runtime.active_epoch = None;
+                            runtime.history.clear_selection();
+                            runtime.pending_nav = None;
+                            runtime.failed_load = false;
+                        }
+                    }
                     if !url.trim().is_empty() {
-                        let same = {
+                        let same = !epoch_changed && {
                             let runtime = existing.runtime();
                             runtime.uri == url
                                 || runtime
@@ -111,6 +148,13 @@ pub(super) fn ensure_view_main(
                                     .is_some_and(|pending| pending.uri == url)
                         };
                         if !same {
+                            existing.runtime_mut().history.clear_selection();
+                            existing.runtime_mut().document_guard.prepare_web();
+                            existing
+                                .runtime_mut()
+                                .document_guard
+                                .development_origin
+                                .issue(&url);
                             existing.runtime_mut().pending_nav = Some(PendingNav {
                                 uri: url.clone(),
                                 method: Some("GET".into()),
@@ -124,8 +168,10 @@ pub(super) fn ensure_view_main(
                     return Ok(None);
                 }
             }
-            // Remove a crashed (or stale) view before rebuilding.
+            // Remove a crashed/quarantined (or stale) view before rebuilding.
+            // Retire it before any synchronous teardown signal can fire.
             if let Some(stale) = state.views.remove(&tab_id) {
+                stale.retire();
                 stale.intentional.set(true);
                 if let Some(parent) = stale.view.parent() {
                     if let Some(fixed) = parent.downcast_ref::<gtk::Fixed>() {
@@ -140,10 +186,9 @@ pub(super) fn ensure_view_main(
             let context = state
                 .context
                 .as_ref()
-                .ok_or_else(|| BrowserError::unavailable("context"))?
-                .context
-                .clone();
-            let entry = view::build_view(&inner, &context, &spec)?;
+                .ok_or_else(|| BrowserError::unavailable("context"))?;
+            let entry =
+                view::build_view(&inner, &context.context, &spec, context.route_key.clone())?;
             let view = entry.view.clone();
             state.views.insert(tab_id.clone(), entry);
             if let Some(window) = state.windows.get_mut(&window_label) {
@@ -151,7 +196,10 @@ pub(super) fn ensure_view_main(
                     window.tabs.push(tab_id.clone());
                 }
             } else {
-                state.views.remove(&tab_id);
+                if let Some(entry) = state.views.remove(&tab_id) {
+                    entry.retire();
+                    entry.intentional.set(true);
+                }
                 return Err(not_found("window"));
             }
             // New views are parented to the window's GtkFixed while hidden and
@@ -178,6 +226,11 @@ pub(super) fn ensure_view_main(
             inner.set_active_tab(&tab_id);
             if !url.trim().is_empty() {
                 if let Some(entry) = state.views.get(&tab_id) {
+                    entry
+                        .runtime_mut()
+                        .document_guard
+                        .development_origin
+                        .issue(&url);
                     entry.runtime_mut().pending_nav = Some(PendingNav {
                         uri: url.clone(),
                         method: Some("GET".into()),
@@ -219,4 +272,29 @@ pub(super) fn clear_find_main(
         view::clear_find(&view, &runtime, inner, tab_id);
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::state::ViewRuntime;
+
+    #[test]
+    fn route_change_requires_fresh_view_without_reviving_the_previous_binding() {
+        let mut view = ViewRuntime::new("main", 1.0, 3);
+        view.document_guard
+            .bind_download(7, view.view_id, "tab", "main", "proxy:one".into());
+        let original = view.document_guard.download_binding().unwrap();
+        assert!(view.reusable_on_route(7, "tab", Some("proxy:one")));
+        assert!(!view.reusable_on_route(7, "tab", Some("proxy:two")));
+        assert!(!view.reusable_on_route(7, "other", Some("proxy:one")));
+        assert!(!view.reusable_on_route(7, "tab", None));
+        view.document_guard.invalidate_download();
+        assert!(!view.reusable_on_route(7, "tab", Some("proxy:one")));
+        let mut fresh = ViewRuntime::new("main", 1.0, 4);
+        fresh
+            .document_guard
+            .bind_download(7, fresh.view_id, "tab", "main", "proxy:two".into());
+        assert!(fresh.reusable_on_route(7, "tab", Some("proxy:two")));
+        assert!(!original.is_live());
+    }
 }

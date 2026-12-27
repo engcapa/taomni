@@ -6,34 +6,34 @@
 //! open engine windows, receive permissions, trigger native writes or navigate
 //! to reserved/unsupported targets.
 
-use super::super::decide::{
-    self, LoadFailureKind, NavigationVerdict, NewWindowAction, NewWindowVerdict, WindowNavType,
-};
+use super::super::decide::{self, LoadFailureKind, WindowNavType};
 use super::PlatformInner;
-use super::state::{self, PendingNav};
+use super::state;
 use crate::browser::driver::DriverEvent;
 use crate::browser::model::BrowserError;
-use crate::browser::policy;
 use objc2::rc::Retained;
-use objc2::runtime::{NSObject, ProtocolObject};
-use objc2::{DeclaredClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
-use objc2_foundation::{
-    NSArray, NSError, NSObjectProtocol, NSString, NSURL, NSURLRequest, NSURLResponse,
-};
+use objc2::runtime::NSObject;
+use objc2::{DeclaredClass, MainThreadMarker, MainThreadOnly, Message, define_class, msg_send};
+use objc2_foundation::{NSError, NSObjectProtocol, NSString, NSURLRequest};
 use objc2_web_kit::{
-    WKDownload, WKDownloadDelegate, WKFrameInfo, WKMediaCaptureType, WKNavigation,
-    WKNavigationAction, WKNavigationActionPolicy, WKNavigationDelegate, WKNavigationResponse,
-    WKNavigationResponsePolicy, WKOpenPanelParameters, WKPermissionDecision, WKSecurityOrigin,
-    WKUIDelegate, WKWebView, WKWebViewConfiguration, WKWindowFeatures,
+    WKDownload, WKNavigation, WKNavigationAction, WKNavigationActionPolicy, WKNavigationDelegate,
+    WKNavigationResponse, WKNavigationResponsePolicy, WKWebView,
 };
-use std::ptr::null_mut;
 use std::sync::Arc;
+
+mod document;
+mod intake;
+mod policy;
+mod ui;
+pub(super) use document::quarantine_unadmitted;
+use document::{emit_history, emit_title, refresh_page, reject_document};
+pub(in crate::browser::platform::macos) use ui::{DownloadDelegate, UiDelegate};
 
 // ---------------------------------------------------------------------------
 // Shared helpers
 // ---------------------------------------------------------------------------
 
-fn webview_url(webview: &WKWebView) -> String {
+pub(in crate::browser::platform::macos) fn webview_url(webview: &WKWebView) -> String {
     unsafe {
         webview
             .URL()
@@ -43,7 +43,7 @@ fn webview_url(webview: &WKWebView) -> String {
     }
 }
 
-fn action_request(action: &WKNavigationAction) -> Retained<NSURLRequest> {
+pub(super) fn action_request(action: &WKNavigationAction) -> Retained<NSURLRequest> {
     unsafe { action.request() }
 }
 
@@ -57,6 +57,27 @@ pub(super) fn request_url(request: &NSURLRequest) -> String {
 
 /// Observed native request method; `None` when the engine did not expose it.
 /// Callers must never substitute `GET` for a missing method.
+/// An inherited/opaque/unknown frame is not the visible top page. Use the
+/// native security origin (not the request URL or Referer) when available.
+pub(super) fn source_origin(action: &WKNavigationAction) -> Option<String> {
+    let frame = unsafe { action.sourceFrame() }?;
+    let origin = unsafe { frame.securityOrigin() };
+    let scheme = unsafe { origin.protocol() }.to_string();
+    if !matches!(scheme.as_str(), "http" | "https") {
+        return None;
+    }
+    let mut url = url::Url::parse(&format!("{scheme}://placeholder.invalid/")).ok()?;
+    let host = unsafe { origin.host() }.to_string();
+    if let Ok(ip) = host.trim_matches(['[', ']']).parse::<std::net::IpAddr>() {
+        url.set_ip_host(ip).ok()?;
+    } else {
+        url.set_host(Some(&host)).ok()?;
+    }
+    let port = u16::try_from(unsafe { origin.port() }).ok()?;
+    url.set_port((port != 0).then_some(port)).ok()?;
+    Some(url.origin().ascii_serialization())
+}
+
 pub(super) fn request_method_opt(request: &NSURLRequest) -> Option<String> {
     request
         .HTTPMethod()
@@ -75,15 +96,15 @@ pub(super) fn request_credentials(request: &NSURLRequest) -> bool {
         .any(|name| headers.objectForKey(&NSString::from_str(name)).is_some())
 }
 
-fn nav_type(action: &WKNavigationAction) -> objc2_web_kit::WKNavigationType {
+pub(super) fn nav_type(action: &WKNavigationAction) -> objc2_web_kit::WKNavigationType {
     unsafe { action.navigationType() }
 }
 
-fn is_gesture(nav: objc2_web_kit::WKNavigationType) -> bool {
+pub(super) fn is_gesture(nav: objc2_web_kit::WKNavigationType) -> bool {
     nav != objc2_web_kit::WKNavigationType::Other
 }
 
-fn window_nav_type(nav: objc2_web_kit::WKNavigationType) -> WindowNavType {
+pub(super) fn window_nav_type(nav: objc2_web_kit::WKNavigationType) -> WindowNavType {
     use objc2_web_kit::WKNavigationType;
     if nav == WKNavigationType::LinkActivated {
         WindowNavType::Link
@@ -91,39 +112,6 @@ fn window_nav_type(nav: objc2_web_kit::WKNavigationType) -> WindowNavType {
         WindowNavType::Form
     } else {
         WindowNavType::Other
-    }
-}
-
-fn emit_history(inner: &Arc<PlatformInner>, tab: &str, webview: &WKWebView) {
-    let (back, forward) = unsafe { (webview.canGoBack(), webview.canGoForward()) };
-    inner.emit(DriverEvent::HistoryChanged {
-        tab_id: tab.to_string(),
-        can_go_back: back,
-        can_go_forward: forward,
-    });
-}
-
-fn emit_title(inner: &Arc<PlatformInner>, tab: &str, webview: &WKWebView) {
-    let title = unsafe {
-        webview
-            .title()
-            .map(|value| value.to_string())
-            .unwrap_or_default()
-    };
-    let changed = state::with_view(inner.id, tab, |entry| {
-        if entry.runtime.last_title == title {
-            false
-        } else {
-            entry.runtime.last_title = title.clone();
-            true
-        }
-    })
-    .unwrap_or(false);
-    if changed {
-        inner.emit(DriverEvent::TitleChanged {
-            tab_id: tab.to_string(),
-            title,
-        });
     }
 }
 
@@ -136,7 +124,7 @@ fn map_ns_error(error: &NSError, blocked: bool, route_is_proxy: bool) -> Browser
         LoadFailureKind::Cancelled
     } else if code == -1001 {
         LoadFailureKind::Timeout
-    } else if (-1206..=-1200).contains(&code) {
+    } else if error.domain().to_string() == "NSURLErrorDomain" && (-1206..=-1200).contains(&code) {
         LoadFailureKind::Tls
     } else if code == -1002 {
         LoadFailureKind::UnknownProtocol
@@ -145,38 +133,126 @@ fn map_ns_error(error: &NSError, blocked: bool, route_is_proxy: bool) -> Browser
     } else {
         LoadFailureKind::Network
     };
-    decide::map_load_failure(kind, route_is_proxy)
+    let mapped = decide::map_load_failure(kind, route_is_proxy);
+    if mapped.code != crate::browser::model::ErrorCode::TlsFailed {
+        return mapped;
+    }
+    match code {
+        -1201 => mapped.detail("cert-date"),
+        -1202 | -1203 => mapped.detail("cert-untrusted"),
+        -1204 => mapped.detail("cert-not-yet-valid"),
+        -1205 | -1206 => mapped.detail("cert-client"),
+        _ => mapped,
+    }
 }
 
-fn fail_event(inner: &Arc<PlatformInner>, tab: &str, webview: &WKWebView, error: &NSError) {
-    let blocked = state::with_view(inner.id, tab, |entry| {
-        entry.runtime.failed_load = true;
-        std::mem::take(&mut entry.runtime.blocked_nav)
+fn fail_event(
+    inner: &Arc<PlatformInner>,
+    tab: &str,
+    webview: &WKWebView,
+    navigation: &WKNavigation,
+    error: &NSError,
+) {
+    let deferred = state::with_view(inner.id, tab, |entry| {
+        if !std::ptr::eq(&*entry.webview, webview)
+            || entry.runtime.crashed
+            || entry.runtime.document_guard.quarantined()
+        {
+            return None;
+        }
+        if entry.runtime.issuing {
+            // Synchronous failure before loadRequest returns its WKNavigation:
+            // bind the object to a logical id and defer until the returned
+            // object matches this exact identity.
+            let navigation_id = entry.resolve_or_register_failure(navigation)?;
+            if entry.runtime.deferred_failures.len() >= 8 {
+                entry.runtime.navigation.saturate();
+                return None;
+            }
+            entry
+                .runtime
+                .deferred_failures
+                .push((navigation_id, error.retain()));
+            return Some((true, 0));
+        }
+        // Unknown/never-admitted navigation objects are ignored (fail closed);
+        // no logical id or URL equality is invented for them.
+        let navigation_id = entry.navigation_object_id(navigation)?;
+        Some((false, navigation_id))
     })
-    .unwrap_or(false);
-    let mapped = map_ns_error(error, blocked, inner.route_is_proxy());
-    // During provisional failures WKWebView.URL can be nil or refer to the
-    // previous document. Preserve the validated failing target for Retry.
-    let mut url = error
+    .flatten();
+    let Some((deferred, navigation_id)) = deferred else {
+        return;
+    };
+    if deferred {
+        return;
+    }
+    fail_event_with_id(inner, tab, webview, navigation_id, error);
+}
+
+pub(super) fn fail_event_with_id(
+    inner: &Arc<PlatformInner>,
+    tab: &str,
+    webview: &WKWebView,
+    navigation_id: u64,
+    error: &NSError,
+) {
+    let reported = error
         .userInfo()
         .objectForKey(unsafe { objc2_foundation::NSURLErrorFailingURLStringErrorKey })
         .and_then(|value| {
             value
                 .downcast_ref::<NSString>()
                 .map(|text| text.to_string())
+        });
+    let Some((view_epoch, blocked, url)) =
+        state::with_view(inner.id, tab, |entry| -> Option<(u64, bool, String)> {
+            if !std::ptr::eq(&*entry.webview, webview)
+                || entry.runtime.crashed
+                || entry.runtime.document_guard.quarantined()
+            {
+                return None;
+            }
+            let current = entry.runtime.view_epoch;
+            let target = entry
+                .runtime
+                .navigation
+                .failing_target(current, Some(navigation_id), reported.as_deref())
+                .unwrap_or_default();
+            entry
+                .runtime
+                .response_expectations
+                .finish_navigation(navigation_id);
+            entry.runtime.navigation_ids.retire(navigation_id);
+            let view_epoch = entry
+                .runtime
+                .navigation
+                .accept_failure(current, Some(navigation_id))?;
+            entry.runtime.active_navigation = None;
+            entry.runtime.history.clear_selection();
+            entry.runtime.failed_load = true;
+            Some((
+                view_epoch,
+                std::mem::take(&mut entry.runtime.blocked_nav),
+                target,
+            ))
         })
-        .and_then(|target| decide::validate_target_url(&target).ok())
-        .unwrap_or_else(|| webview_url(webview));
-    if decide::validate_target_url(&url).is_err() {
-        url =
-            state::with_view(inner.id, tab, |entry| entry.runtime.uri.clone()).unwrap_or_default();
-    }
-    inner.emit(DriverEvent::LoadFailed {
-        tab_id: tab.to_string(),
-        url,
-        is_main_frame: true,
-        error: mapped,
-    });
+        .flatten()
+    else {
+        return;
+    };
+    let mapped = map_ns_error(error, blocked, inner.route_is_proxy());
+    // During provisional failures WKWebView.URL can be nil or refer to the
+    // previous document. Preserve the validated failing target for Retry.
+    inner.emit_view(
+        view_epoch,
+        DriverEvent::LoadFailed {
+            tab_id: tab.to_string(),
+            url,
+            is_main_frame: true,
+            error: mapped,
+        },
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -215,7 +291,9 @@ define_class!(
             // after it returns, provided this is still the registered view.
             dispatch2::DispatchQueue::main().exec_async(move || {
                 let current = state::with_view(inner.id, &tab, |entry| {
-                    (!entry.runtime.crashed && !entry.runtime.failed_load
+                    (!entry.runtime.crashed
+                        && !entry.runtime.failed_load
+                        && !entry.runtime.document_guard.quarantined()
                         && Retained::as_ptr(&entry.webview) as usize == identity)
                         .then(|| entry.webview.clone())
                 }).flatten();
@@ -234,7 +312,7 @@ define_class!(
             action: &WKNavigationAction,
             handler: &block2::Block<dyn Fn(WKNavigationActionPolicy)>,
         ) {
-            handle_navigation_policy(self, webview, action, handler);
+            policy::handle_navigation_policy(self, webview, action, handler);
         }
 
         #[unsafe(method(webView:decidePolicyForNavigationResponse:decisionHandler:))]
@@ -244,172 +322,291 @@ define_class!(
             response: &WKNavigationResponse,
             handler: &block2::Block<dyn Fn(WKNavigationResponsePolicy)>,
         ) {
-            handle_navigation_response(self, webview, response, handler);
+            policy::handle_navigation_response(self, webview, response, handler);
         }
 
         #[unsafe(method(webView:didStartProvisionalNavigation:))]
-        fn did_start(&self, webview: &WKWebView, _navigation: &WKNavigation) {
+        fn did_start(&self, webview: &WKWebView, navigation: &WKNavigation) {
             let inner = self.ivars().inner.clone();
             let tab = self.ivars().tab_id.clone();
-            let (url, method, gesture) = state::with_view(inner.id, &tab, |entry| {
-                entry.runtime.find_request = None;
-                let pending = entry.runtime.pending_nav.take();
-                entry.runtime.failed_load = false;
-                (
-                    pending
-                        .as_ref()
-                        .map(|nav| nav.uri.clone())
-                        .unwrap_or_else(|| webview_url(webview)),
-                    pending
-                        .as_ref()
-                        .map(|nav| nav.method.clone())
-                        .filter(|method| !method.is_empty()),
-                    pending
-                        .as_ref()
-                        .map(|nav| nav.user_gesture)
-                        .unwrap_or(false),
-                )
+            let fallback = webview_url(webview);
+            let started = state::with_view(inner.id, &tab, |entry| {
+                if !std::ptr::eq(&*entry.webview, webview)
+                    || entry.runtime.crashed
+                    || entry.runtime.document_guard.quarantined()
+                {
+                    return None;
+                }
+                if entry.runtime.issuing {
+                    let id = entry.register_navigation(navigation)?;
+                    if entry.runtime.deferred_starts.len() >= 8 {
+                        entry.runtime.navigation.saturate();
+                        return None;
+                    }
+                    entry.runtime.deferred_starts.push((id, fallback.clone()));
+                    return None;
+                }
+                entry.admit_started_navigation(navigation, &fallback)
             })
-            .unwrap_or_else(|| (webview_url(webview), None, false));
-            if let Ok(valid) = decide::validate_target_url(&url) {
-                inner.emit(DriverEvent::LoadStarted {
-                    tab_id: tab,
-                    url: valid,
-                    is_main_frame: true,
-                    method,
-                    user_gesture: gesture,
-                    is_redirect: false,
-                });
+            .flatten();
+            if started.is_none() && state::with_view(inner.id, &tab, |entry| {
+                std::ptr::eq(&*entry.webview, webview) && entry.runtime.navigation.is_saturated()
+                    && entry.navigation_object_id(navigation).is_none()
+            }).unwrap_or(false) {
+                quarantine_unadmitted(&inner, &tab, webview);
+                return;
+            }
+            if let Some(start) = started {
+                inner.emit_view(
+                    start.epoch,
+                    DriverEvent::LoadStarted {
+                        tab_id: tab,
+                        url: start.url,
+                        is_main_frame: true,
+                        method: start.method,
+                        user_gesture: start.user_gesture,
+                        is_redirect: false,
+                    },
+                );
             }
         }
 
         #[unsafe(method(webView:didReceiveServerRedirectForProvisionalNavigation:))]
-        fn did_redirect(&self, webview: &WKWebView, _navigation: &WKNavigation) {
+        fn did_redirect(&self, webview: &WKWebView, navigation: &WKNavigation) {
             let inner = self.ivars().inner.clone();
             let tab = self.ivars().tab_id.clone();
             let url = webview_url(webview);
+            let uri_key = state::navigation_uri_key(&url);
+            let epoch = state::with_view(inner.id, &tab, |entry| {
+                if !std::ptr::eq(&*entry.webview, webview)
+                    || entry.runtime.crashed
+                    || entry.runtime.document_guard.quarantined()
+                {
+                    return None;
+                }
+                let id = entry.navigation_object_id(navigation)?;
+                let epoch = entry.runtime.view_epoch;
+                if !entry
+                    .runtime
+                    .navigation
+                    .admit_redirect(epoch, id, Some(uri_key))
+                {
+                    return None;
+                }
+                entry.retain_active_navigation(navigation);
+                entry.runtime.history.redirected(id);
+                Some(epoch)
+            })
+            .flatten();
+            let Some(view_epoch) = epoch else {
+                return;
+            };
             if let Ok(valid) = decide::validate_target_url(&url) {
-                inner.emit(DriverEvent::LoadStarted {
-                    tab_id: tab,
-                    url: valid,
-                    is_main_frame: true,
-                    method: None,
-                    user_gesture: false,
-                    is_redirect: true,
-                });
+                inner.emit_view(
+                    view_epoch,
+                    DriverEvent::LoadStarted {
+                        tab_id: tab,
+                        url: valid,
+                        is_main_frame: true,
+                        method: None,
+                        user_gesture: false,
+                        is_redirect: true,
+                    },
+                );
             }
         }
 
         #[unsafe(method(webView:didCommitNavigation:))]
-        fn did_commit(&self, webview: &WKWebView, _navigation: &WKNavigation) {
+        fn did_commit(&self, webview: &WKWebView, navigation: &WKNavigation) {
             let inner = self.ivars().inner.clone();
             let tab = self.ivars().tab_id.clone();
             let url = webview_url(webview);
-            if let Ok(valid) = decide::validate_target_url(&url) {
-                state::with_view(inner.id, &tab, |entry| {
-                    entry.runtime.uri = valid.clone();
-                    entry.runtime.failed_load = false;
-                });
-                inner.emit(DriverEvent::UriChanged {
+            enum CommitOutcome {
+                Ignore,
+                Invalid,
+                Unadmitted,
+                Committed(u64, String),
+            }
+            let committed = state::with_view(inner.id, &tab, |entry| {
+                if !std::ptr::eq(&*entry.webview, webview)
+                    || entry.runtime.crashed
+                    || entry.runtime.document_guard.quarantined()
+                {
+                    return CommitOutcome::Ignore;
+                }
+                let Ok(valid) = decide::validate_target_url(&url) else {
+                    // Actual current top-level document is invalid: quarantine
+                    // independently of navigation-id/commit identity gates.
+                    return CommitOutcome::Invalid;
+                };
+                let Some(id) = entry.navigation_object_id(navigation) else {
+                    return if entry.runtime.navigation.is_saturated() { CommitOutcome::Unadmitted } else { CommitOutcome::Ignore };
+                };
+                let epoch = entry.runtime.view_epoch;
+                let Some(epoch) = entry.runtime.navigation.accept_commit(epoch, Some(id)) else {
+                    return CommitOutcome::Ignore;
+                };
+                entry.runtime.response_expectations.finish_navigation(id);
+                entry.retain_active_navigation(navigation);
+                entry.runtime.document_guard.development_origin.committed(&valid);
+                entry.runtime.document_guard.accept_web_document();
+                entry.runtime.uri = valid.clone();
+                entry.runtime.history.committed(webview, id, &valid);
+                entry.runtime.failed_load = false;
+                CommitOutcome::Committed(epoch, valid)
+            })
+            .unwrap_or(CommitOutcome::Ignore);
+            let (view_epoch, valid) = match committed {
+                CommitOutcome::Committed(epoch, valid) => (epoch, valid),
+                CommitOutcome::Invalid => {
+                    reject_document(&inner, &tab, webview, &url);
+                    return;
+                }
+                CommitOutcome::Unadmitted => { quarantine_unadmitted(&inner, &tab, webview); return; }
+                CommitOutcome::Ignore => return,
+            };
+            inner.emit_view(
+                view_epoch,
+                DriverEvent::UriChanged {
                     tab_id: tab.clone(),
                     url: valid.clone(),
                     is_main_frame: true,
-                });
-                inner.emit(DriverEvent::LoadCommitted {
+                },
+            );
+            inner.emit_view(
+                view_epoch,
+                DriverEvent::LoadCommitted {
                     tab_id: tab.clone(),
                     url: valid,
-                });
-                emit_history(&inner, &tab, webview);
-                emit_title(&inner, &tab, webview);
-            }
+                },
+            );
+            emit_history(&inner, &tab, webview);
+            emit_title(&inner, &tab, webview);
         }
 
         #[unsafe(method(webView:didFinishNavigation:))]
-        fn did_finish(&self, webview: &WKWebView, _navigation: &WKNavigation) {
+        fn did_finish(&self, webview: &WKWebView, navigation: &WKNavigation) {
             let inner = self.ivars().inner.clone();
             let tab = self.ivars().tab_id.clone();
             let url = webview_url(webview);
-            if let Ok(valid) = decide::validate_target_url(&url) {
-                inner.emit(DriverEvent::LoadFinished {
+            enum FinishOutcome {
+                Ignore,
+                Invalid,
+                Finished(u64, String),
+            }
+            let finished = state::with_view(inner.id, &tab, |entry| {
+                if !std::ptr::eq(&*entry.webview, webview)
+                    || entry.runtime.crashed
+                    || entry.runtime.document_guard.quarantined()
+                {
+                    return FinishOutcome::Ignore;
+                }
+                let Ok(valid) = decide::validate_target_url(&url) else {
+                    return FinishOutcome::Invalid;
+                };
+                let Some(id) = entry.navigation_object_id(navigation) else {
+                    return FinishOutcome::Ignore;
+                };
+                let epoch = entry.runtime.view_epoch;
+                let Some(epoch) = entry.runtime.navigation.accept_finish(epoch, Some(id)) else {
+                    return FinishOutcome::Ignore;
+                };
+                entry.runtime.response_expectations.finish_navigation(id);
+                entry.retain_active_navigation(navigation);
+                entry.runtime.document_guard.development_origin.committed(&valid);
+                entry.runtime.document_guard.accept_web_document();
+                entry.runtime.history.committed(webview, id, &valid);
+                FinishOutcome::Finished(epoch, valid)
+            })
+            .unwrap_or(FinishOutcome::Ignore);
+            let (view_epoch, valid) = match finished {
+                FinishOutcome::Finished(epoch, valid) => (epoch, valid),
+                FinishOutcome::Invalid => {
+                    reject_document(&inner, &tab, webview, &url);
+                    return;
+                }
+                FinishOutcome::Ignore => return,
+            };
+            inner.emit_view(
+                view_epoch,
+                DriverEvent::LoadFinished {
                     tab_id: tab.clone(),
                     url: valid,
-                });
-                emit_history(&inner, &tab, webview);
-                emit_title(&inner, &tab, webview);
-            }
+                },
+            );
+            emit_history(&inner, &tab, webview);
+            emit_title(&inner, &tab, webview);
         }
 
         #[unsafe(method(webView:didFailProvisionalNavigation:withError:))]
         fn did_fail_provisional(
             &self,
             webview: &WKWebView,
-            _navigation: &WKNavigation,
+            navigation: &WKNavigation,
             error: &NSError,
         ) {
-            fail_event(&self.ivars().inner, &self.ivars().tab_id, webview, error);
+            fail_event(
+                &self.ivars().inner,
+                &self.ivars().tab_id,
+                webview,
+                navigation,
+                error,
+            );
         }
 
         #[unsafe(method(webView:didFailNavigation:withError:))]
-        fn did_fail(&self, webview: &WKWebView, _navigation: &WKNavigation, error: &NSError) {
-            fail_event(&self.ivars().inner, &self.ivars().tab_id, webview, error);
+        fn did_fail(&self, webview: &WKWebView, navigation: &WKNavigation, error: &NSError) {
+            fail_event(
+                &self.ivars().inner,
+                &self.ivars().tab_id,
+                webview,
+                navigation,
+                error,
+            );
         }
 
         #[unsafe(method(webViewWebContentProcessDidTerminate:))]
-        fn process_terminated(&self, _webview: &WKWebView) {
+        fn process_terminated(&self, webview: &WKWebView) {
             let inner = self.ivars().inner.clone();
             let tab = self.ivars().tab_id.clone();
-            state::with_view(inner.id, &tab, |entry| {
+            let crashed = state::with_view(inner.id, &tab, |entry| {
+                if !std::ptr::eq(&*entry.webview, webview)
+                    || entry.runtime.crashed
+                    || entry.runtime.document_guard.quarantined()
+                {
+                    return None;
+                }
+                entry.runtime.document_guard.invalidate_download();
                 entry.runtime.crashed = true;
-            });
-            inner.emit(DriverEvent::ProcessTerminated { tab_id: tab });
+                Some(entry.runtime.view_epoch)
+            })
+            .flatten();
+            if let Some(view_epoch) = crashed {
+                inner.emit_view(view_epoch, DriverEvent::ProcessTerminated { tab_id: tab });
+            }
         }
 
         #[unsafe(method(webView:navigationAction:didBecomeDownload:))]
         fn action_became_download(
             &self,
-            _webview: &WKWebView,
-            _action: &WKNavigationAction,
+            webview: &WKWebView,
+            action: &WKNavigationAction,
             download: &WKDownload,
         ) {
-            attach_download_delegate(self, download);
+            intake::attach_action(self, webview, action, download);
         }
 
         #[unsafe(method(webView:navigationResponse:didBecomeDownload:))]
         fn response_became_download(
             &self,
-            _webview: &WKWebView,
-            _response: &WKNavigationResponse,
+            webview: &WKWebView,
+            response: &WKNavigationResponse,
             download: &WKDownload,
         ) {
-            attach_download_delegate(self, download);
+            intake::attach_response(self, webview, response, download);
         }
     }
 );
-
-fn refresh_page(inner: &Arc<PlatformInner>, tab: &str, view: &WKWebView) {
-    if unsafe { view.isLoading() } {
-        return;
-    }
-    let Ok(url) = decide::validate_target_url(&webview_url(view)) else {
-        return;
-    };
-    let changed = state::with_view(inner.id, tab, |entry| {
-        if entry.runtime.uri == url || entry.runtime.pending_nav.is_some() {
-            return false;
-        }
-        entry.runtime.uri = url.clone();
-        true
-    });
-    if changed == Some(true) {
-        inner.emit(DriverEvent::UriChanged {
-            tab_id: tab.to_string(),
-            url,
-            is_main_frame: true,
-        });
-        emit_history(inner, tab, view);
-    }
-    emit_title(inner, tab, view);
-}
 
 impl NavigationDelegate {
     pub(super) fn new(
@@ -424,351 +621,5 @@ impl NavigationDelegate {
             download_delegate,
         });
         unsafe { msg_send![super(delegate), init] }
-    }
-}
-
-fn attach_download_delegate(delegate: &NavigationDelegate, download: &WKDownload) {
-    let download_delegate = delegate.ivars().download_delegate.clone();
-    let proto = ProtocolObject::from_ref(&*download_delegate);
-    unsafe { download.setDelegate(Some(proto)) };
-}
-
-fn handle_navigation_policy(
-    delegate: &NavigationDelegate,
-    _webview: &WKWebView,
-    action: &WKNavigationAction,
-    handler: &block2::Block<dyn Fn(WKNavigationActionPolicy)>,
-) {
-    let inner = delegate.ivars().inner.clone();
-    let tab = delegate.ivars().tab_id.clone();
-    let request = action_request(action);
-    let uri = request_url(&request);
-    let method = request_method_opt(&request).unwrap_or_default();
-    let nav = nav_type(action);
-    let gesture = is_gesture(nav);
-    let should_download = action.respondsToSelector(sel!(shouldPerformDownload))
-        && unsafe { action.shouldPerformDownload() };
-    if inner.is_blocked() || !inner.route_configured() {
-        state::with_view(inner.id, &tab, |entry| {
-            entry.runtime.blocked_nav = true;
-            entry.runtime.pending_nav = None;
-        });
-        inner.emit(DriverEvent::PermissionDenied {
-            tab_id: tab,
-            kind: "network-blocked".to_string(),
-        });
-        unsafe { (*handler).call((WKNavigationActionPolicy::Cancel,)) };
-        return;
-    }
-    match decide::classify_navigation_url(&uri) {
-        NavigationVerdict::Allow => {
-            state::with_view(inner.id, &tab, |entry| {
-                entry.runtime.pending_nav = Some(PendingNav {
-                    uri: uri.clone(),
-                    method: method.clone(),
-                    user_gesture: gesture,
-                });
-                entry.runtime.failed_load = false;
-                entry.runtime.blocked_nav = false;
-            });
-            let policy = if should_download {
-                WKNavigationActionPolicy::Download
-            } else {
-                WKNavigationActionPolicy::Allow
-            };
-            unsafe { (*handler).call((policy,)) };
-        }
-        NavigationVerdict::AllowBlank => {
-            state::with_view(inner.id, &tab, |entry| {
-                entry.runtime.pending_nav = None;
-                entry.runtime.blocked_nav = false;
-            });
-            unsafe { (*handler).call((WKNavigationActionPolicy::Allow,)) };
-        }
-        NavigationVerdict::External { scheme } => {
-            state::with_view(inner.id, &tab, |entry| {
-                entry.runtime.pending_nav = None;
-                entry.runtime.blocked_nav = true;
-            });
-            inner.emit(DriverEvent::ExternalProtocol {
-                tab_id: tab,
-                scheme,
-            });
-            unsafe { (*handler).call((WKNavigationActionPolicy::Cancel,)) };
-        }
-        NavigationVerdict::Blocked { reason: _, kind } => {
-            state::with_view(inner.id, &tab, |entry| {
-                entry.runtime.pending_nav = None;
-                entry.runtime.blocked_nav = true;
-            });
-            inner.emit(DriverEvent::PermissionDenied {
-                tab_id: tab,
-                kind: kind.to_string(),
-            });
-            unsafe { (*handler).call((WKNavigationActionPolicy::Cancel,)) };
-        }
-    }
-}
-
-fn handle_navigation_response(
-    delegate: &NavigationDelegate,
-    _webview: &WKWebView,
-    response: &WKNavigationResponse,
-    handler: &block2::Block<dyn Fn(WKNavigationResponsePolicy)>,
-) {
-    let inner = delegate.ivars().inner.clone();
-    let tab = delegate.ivars().tab_id.clone();
-    let ns_response: Retained<NSURLResponse> = unsafe { response.response() };
-    let uri = ns_response
-        .URL()
-        .and_then(|url| url.absoluteString())
-        .map(|value| value.to_string())
-        .unwrap_or_default();
-    if inner.is_blocked() || !inner.route_configured() {
-        inner.emit(DriverEvent::PermissionDenied {
-            tab_id: tab,
-            kind: "network-blocked".to_string(),
-        });
-        unsafe { (*handler).call((WKNavigationResponsePolicy::Cancel,)) };
-        return;
-    }
-    if let Ok(parsed) = url::Url::parse(&uri) {
-        if matches!(parsed.scheme(), "http" | "https") && policy::is_reserved_address(&parsed) {
-            inner.emit(DriverEvent::PermissionDenied {
-                tab_id: tab,
-                kind: "navigation-blocked".to_string(),
-            });
-            unsafe { (*handler).call((WKNavigationResponsePolicy::Cancel,)) };
-            return;
-        }
-    }
-    if !unsafe { response.canShowMIMEType() } {
-        unsafe { (*handler).call((WKNavigationResponsePolicy::Download,)) };
-    } else {
-        unsafe { (*handler).call((WKNavigationResponsePolicy::Allow,)) };
-    }
-}
-
-// ---------------------------------------------------------------------------
-// Download delegate
-// ---------------------------------------------------------------------------
-
-pub(super) struct DownloadIvars {
-    pub inner: Arc<PlatformInner>,
-    pub tab_id: String,
-}
-
-define_class!(
-    #[unsafe(super(NSObject))]
-    #[thread_kind = MainThreadOnly]
-    #[ivars = DownloadIvars]
-    pub(super) struct DownloadDelegate;
-
-    unsafe impl NSObjectProtocol for DownloadDelegate {}
-
-    unsafe impl WKDownloadDelegate for DownloadDelegate {
-        #[unsafe(method(download:decideDestinationUsingResponse:suggestedFilename:completionHandler:))]
-        fn decide_destination(
-            &self,
-            download: &WKDownload,
-            response: &NSURLResponse,
-            suggested_filename: &NSString,
-            completion_handler: &block2::Block<dyn Fn(*mut NSURL)>,
-        ) {
-            dispatch_download(
-                self,
-                download,
-                response,
-                suggested_filename,
-                completion_handler,
-            );
-        }
-
-        #[unsafe(method(downloadDidFinish:))]
-        fn download_did_finish(&self, download: &WKDownload) {
-            super::downloads::mark_finished(download);
-        }
-
-        #[unsafe(method(download:didFailWithError:resumeData:))]
-        fn download_did_fail(
-            &self,
-            download: &WKDownload,
-            error: &NSError,
-            _resume_data: &objc2_foundation::NSData,
-        ) {
-            super::downloads::mark_failed(download, error);
-        }
-    }
-);
-
-impl DownloadDelegate {
-    pub(super) fn new(
-        inner: Arc<PlatformInner>,
-        tab_id: String,
-        mtm: MainThreadMarker,
-    ) -> Retained<Self> {
-        let delegate = mtm
-            .alloc::<Self>()
-            .set_ivars(DownloadIvars { inner, tab_id });
-        unsafe { msg_send![super(delegate), init] }
-    }
-}
-
-fn dispatch_download(
-    delegate: &DownloadDelegate,
-    download: &WKDownload,
-    response: &NSURLResponse,
-    suggested_filename: &NSString,
-    completion_handler: &block2::Block<dyn Fn(*mut NSURL)>,
-) {
-    let inner = &delegate.ivars().inner;
-    let tab = &delegate.ivars().tab_id;
-    let Some(request) = (unsafe { download.originalRequest() }) else {
-        // Without the original request no method/identity evidence exists;
-        // cancel the engine download rather than guessing a public GET.
-        unsafe { (*completion_handler).call((null_mut(),)) };
-        inner.emit(DriverEvent::PermissionDenied {
-            tab_id: tab.clone(),
-            kind: "download".to_string(),
-        });
-        return;
-    };
-    super::downloads::handle_download(
-        inner,
-        tab,
-        download,
-        &request,
-        response,
-        &suggested_filename.to_string(),
-        completion_handler,
-    );
-}
-
-// ---------------------------------------------------------------------------
-// UI delegate: new windows, media capture, file chooser
-// ---------------------------------------------------------------------------
-
-pub(super) struct UiIvars {
-    pub inner: Arc<PlatformInner>,
-    pub tab_id: String,
-}
-
-define_class!(
-    #[unsafe(super(NSObject))]
-    #[thread_kind = MainThreadOnly]
-    #[ivars = UiIvars]
-    pub(super) struct UiDelegate;
-
-    unsafe impl NSObjectProtocol for UiDelegate {}
-
-    unsafe impl WKUIDelegate for UiDelegate {
-        #[unsafe(method_id(webView:createWebViewWithConfiguration:forNavigationAction:windowFeatures:))]
-        fn create_web_view(
-            &self,
-            _webview: &WKWebView,
-            _configuration: &WKWebViewConfiguration,
-            action: &WKNavigationAction,
-            _window_features: &WKWindowFeatures,
-        ) -> Option<Retained<WKWebView>> {
-            handle_new_window(self, action);
-            None
-        }
-
-        #[unsafe(method(webView:requestMediaCapturePermissionForOrigin:initiatedByFrame:type:decisionHandler:))]
-        fn media_capture_permission(
-            &self,
-            _webview: &WKWebView,
-            _origin: &WKSecurityOrigin,
-            _frame: &WKFrameInfo,
-            capture_type: WKMediaCaptureType,
-            decision_handler: &block2::DynBlock<dyn Fn(WKPermissionDecision)>,
-        ) {
-            let kind = if capture_type == WKMediaCaptureType::Camera {
-                "camera"
-            } else if capture_type == WKMediaCaptureType::Microphone {
-                "microphone"
-            } else {
-                "camera-microphone"
-            };
-            self.ivars().inner.emit(DriverEvent::PermissionDenied {
-                tab_id: self.ivars().tab_id.clone(),
-                kind: kind.to_string(),
-            });
-            unsafe { (*decision_handler).call((WKPermissionDecision::Deny,)) };
-        }
-
-        #[unsafe(method(webView:runOpenPanelWithParameters:initiatedByFrame:completionHandler:))]
-        fn run_open_panel(
-            &self,
-            _webview: &WKWebView,
-            _parameters: &WKOpenPanelParameters,
-            _frame: &WKFrameInfo,
-            completion_handler: &block2::DynBlock<dyn Fn(*mut NSArray<NSURL>)>,
-        ) {
-            self.ivars().inner.emit(DriverEvent::PermissionDenied {
-                tab_id: self.ivars().tab_id.clone(),
-                kind: "file-chooser".to_string(),
-            });
-            unsafe { (*completion_handler).call((null_mut(),)) };
-        }
-    }
-);
-
-impl UiDelegate {
-    pub(super) fn new(
-        inner: Arc<PlatformInner>,
-        tab_id: String,
-        mtm: MainThreadMarker,
-    ) -> Retained<Self> {
-        let delegate = mtm.alloc::<Self>().set_ivars(UiIvars { inner, tab_id });
-        unsafe { msg_send![super(delegate), init] }
-    }
-}
-
-fn handle_new_window(delegate: &UiDelegate, action: &WKNavigationAction) {
-    let inner = &delegate.ivars().inner;
-    let tab = &delegate.ivars().tab_id;
-    let request = action_request(action);
-    let uri = request_url(&request);
-    let method = request_method_opt(&request).unwrap_or_default();
-    let nav = nav_type(action);
-    if inner.is_blocked() || !inner.route_configured() {
-        inner.emit(DriverEvent::NewWindowBlocked {
-            tab_id: tab.clone(),
-            url: uri,
-            reason: "network-blocked".to_string(),
-        });
-        return;
-    }
-    let verdict = decide::classify_new_window(&NewWindowAction {
-        uri,
-        method,
-        user_gesture: is_gesture(nav),
-        is_redirect: false,
-        nav_type: window_nav_type(nav),
-    });
-    match verdict {
-        NewWindowVerdict::Request {
-            url,
-            method,
-            user_gesture,
-        } => inner.emit(DriverEvent::NewWindowRequest {
-            tab_id: tab.clone(),
-            url,
-            method,
-            user_gesture,
-            // No engine window is created; opener-dependent navigation is not
-            // available to separate tabs.
-            opener: false,
-        }),
-        NewWindowVerdict::External { scheme } => inner.emit(DriverEvent::ExternalProtocol {
-            tab_id: tab.clone(),
-            scheme,
-        }),
-        NewWindowVerdict::Blocked { url, reason } => inner.emit(DriverEvent::NewWindowBlocked {
-            tab_id: tab.clone(),
-            url,
-            reason: reason.to_string(),
-        }),
     }
 }

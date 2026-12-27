@@ -15,8 +15,10 @@ import {
 } from "../../stores/browserStore";
 import { installBrowserShortcuts } from "../../lib/browser/browserShortcuts";
 import { Button } from "../ui/Button";
+import { BrowserIdentityRouting } from "./BrowserIdentityRouting";
 import { BrowserToolbar } from "./BrowserToolbar";
 import { BrowserSurface } from "./BrowserSurface";
+import { BrowserStartup } from "./BrowserStartup";
 import { BrowserPanels } from "./BrowserPanels";
 import { BrowserFindBar } from "./BrowserFindBar";
 import { BrowserCloseDialog } from "./BrowserCloseDialog";
@@ -49,6 +51,7 @@ function focusDom(selector: string): HTMLElement | null {
 export function BrowserChrome({ windowKind, tabStripHost }: BrowserChromeProps) {
   const t = useT();
   const status = useBrowserStore((s) => s.status);
+  const contextKey = useBrowserStore(s=>s.identityBinding?.context.contextId);
   const loadError = useBrowserStore((s) => s.loadError);
   const tab = useBrowserStore(selectActiveTab);
   const panel = useBrowserStore((s) => s.panel);
@@ -280,15 +283,17 @@ export function BrowserChrome({ windowKind, tabStripHost }: BrowserChromeProps) 
         </div>
       )}
       <BrowserToolbar tab={tab} />
+      {windowKind!=="detached"&&<BrowserStartup />}
       <div className="browser-content-row" ref={rowRef}>
-        <BrowserSurface narrow={narrow} panelOpen={panel !== null} />
-        {panel && <BrowserPanels panel={panel} narrow={narrow} onClose={() => { useBrowserStore.getState().setPanel(null); focusActivePage(); }} />}
+        <BrowserSurface key={contextKey} narrow={narrow} panelOpen={panel !== null} />
+        {panel && <BrowserPanels key={contextKey} panel={panel} narrow={narrow} onClose={() => { useBrowserStore.getState().setPanel(null); focusActivePage(); }} />}
         {find && tab?.kind === "web" && (
           <BrowserFindBar key={`${tab.id}:${tab.navId}`} tab={tab} onClose={closeFind} />
         )}
       </div>
       <BrowserNoticeStack />
-      <BrowserDialogs />
+      <BrowserIdentityRouting />
+      <BrowserDialogs key={contextKey} />
       {windowKind === "detached" && (
         <>
           <BrowserCloseDialog />

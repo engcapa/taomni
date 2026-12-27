@@ -4,16 +4,16 @@
 //! response (URL, status, headers) to the download delegate. Missing method or
 //! response facts are never inferred as a public GET; they stay engine-owned
 //! (single native response into a private temp file) or are rejected with a
-//! stable reason. Cookies are probed from the isolated data store before an
-//! anonymous replay is allowed; credential/one-time/POST/redirect downloads
-//! never issue a second request. Cookie names/values and header values are
-//! never logged or exposed to the renderer.
+//! stable reason. Original/final URL equality does not prove a complete
+//! redirect chain, so native responses stay engine-owned. No cookie probe
+//! or second request is issued. No cookie/header values enter the renderer.
 
 use super::super::super::download::classify::{
-    self, CookieScope, DownloadMetadata, DownloadPlan, InterceptionFacts,
+    self, DownloadMetadata, DownloadPlan, InterceptionFacts,
 };
 use super::super::super::download::engine;
 use super::super::decide;
+use super::super::navigation::{PolicyIntent, PolicyIntentTable, ViewOrigin};
 use super::PlatformInner;
 use super::delegates::{request_credentials, request_method_opt, request_url};
 use super::state;
@@ -23,27 +23,327 @@ use block2::RcBlock;
 use objc2::Message;
 use objc2::rc::Retained;
 use objc2_foundation::{
-    NSArray, NSHTTPCookie, NSHTTPURLResponse, NSProgressReporting, NSString, NSURL, NSURLRequest,
-    NSURLResponse,
+    NSHTTPURLResponse, NSProgressReporting, NSString, NSURL, NSURLRequest, NSURLResponse,
 };
-use objc2_web_kit::WKDownload;
+use objc2_web_kit::{WKDownload, WKNavigationAction, WKNavigationResponse, WKWebView};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::ptr::NonNull;
-use std::rc::Rc;
 use std::sync::Arc;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 thread_local! {
     /// Engine-managed captures keyed by opaque transfer id (main thread only).
     static CAPTURES: RefCell<HashMap<String, EngineCapture>> = RefCell::new(HashMap::new());
     /// Reverse lookup from `WKDownload` object address to transfer id.
     static CAPTURE_BY_DOWNLOAD: RefCell<HashMap<usize, String>> = RefCell::new(HashMap::new());
+    /// Pending download intakes bound to their exact origin view generation.
+    static INTAKE_ORIGINS: RefCell<HashMap<usize, DownloadIntake>> = RefCell::new(HashMap::new());
+    /// Policy-time action/response intake evidence keyed by native object address.
+    static ACTION_INTENTS: RefCell<PolicyIntentTable> = RefCell::new(PolicyIntentTable::default());
+    static RESPONSE_INTENTS: RefCell<PolicyIntentTable> = RefCell::new(PolicyIntentTable::default());
+    static ACTION_OBJECTS: RefCell<HashMap<u64, Retained<WKNavigationAction>>> =
+        RefCell::new(HashMap::new());
+    static RESPONSE_OBJECTS: RefCell<HashMap<u64, Retained<WKNavigationResponse>>> =
+        RefCell::new(HashMap::new());
+}
+
+#[derive(Clone)]
+pub(super) struct DownloadIntake {
+    pub tab_id: String,
+    pub origin: ViewOrigin,
+    // Preserve object identity until the destination callback consumes it.
+    _download: Retained<WKDownload>,
+}
+
+const POLICY_INTENT_TTL_MS: u64 = 30_000;
+
+fn now_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|value| value.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+pub(super) fn current_origin(
+    inner: &Arc<PlatformInner>,
+    tab: &str,
+    webview: &WKWebView,
+) -> Option<ViewOrigin> {
+    if inner.is_blocked() {
+        return None;
+    }
+    let snapshot = inner.route_snapshot().ok()?;
+    if snapshot.proxy.is_none() && super::environment::system_proxy_enabled() {
+        return None;
+    }
+    let route = snapshot.key;
+    state::with_view(inner.id, tab, |entry| {
+        if !std::ptr::eq(&*entry.webview, webview)
+            || entry.runtime.crashed
+            || entry.runtime.document_guard.quarantined()
+        {
+            return None;
+        }
+        let binding = entry.runtime.document_guard.download_binding()?;
+        binding
+            .matches(inner.id, tab, &entry.window_label, &route)
+            .then(|| ViewOrigin::download(binding))
+    })
+    .flatten()
+}
+
+fn insert_intake(download: &WKDownload, tab: &str, origin: ViewOrigin) -> bool {
+    INTAKE_ORIGINS.with(|origins| {
+        let mut origins = origins.borrow_mut();
+        if origins.len() >= 64 || origins.contains_key(&download_key(download)) {
+            return false;
+        }
+        origins.insert(
+            download_key(download),
+            DownloadIntake {
+                tab_id: tab.to_string(),
+                origin,
+                _download: download.retain(),
+            },
+        );
+        true
+    })
+}
+
+fn remove_action_objects(keys: &[u64]) {
+    if keys.is_empty() {
+        return;
+    }
+    ACTION_OBJECTS.with(|objects| {
+        let mut objects = objects.borrow_mut();
+        for key in keys {
+            objects.remove(key);
+        }
+    });
+}
+
+fn remove_response_objects(keys: &[u64]) {
+    if keys.is_empty() {
+        return;
+    }
+    RESPONSE_OBJECTS.with(|objects| {
+        let mut objects = objects.borrow_mut();
+        for key in keys {
+            objects.remove(key);
+        }
+    });
+}
+
+fn prune_action_intents(inner: &Arc<PlatformInner>, tab: &str) {
+    let now = now_ms();
+    let removed = ACTION_INTENTS.with(|intents| {
+        intents
+            .borrow_mut()
+            .prune(now, POLICY_INTENT_TTL_MS, |intent| {
+                intent.tab_id != tab || origin_valid(inner, tab, &intent.origin)
+            })
+    });
+    remove_action_objects(&removed);
+}
+
+fn prune_response_intents(inner: &Arc<PlatformInner>, tab: &str) {
+    let now = now_ms();
+    let removed = RESPONSE_INTENTS.with(|intents| {
+        intents
+            .borrow_mut()
+            .prune(now, POLICY_INTENT_TTL_MS, |intent| {
+                intent.tab_id != tab || origin_valid(inner, tab, &intent.origin)
+            })
+    });
+    remove_response_objects(&removed);
+}
+
+fn prune_all_policy_intents() {
+    let now = now_ms();
+    let removed_actions = ACTION_INTENTS.with(|intents| {
+        intents
+            .borrow_mut()
+            .prune(now, POLICY_INTENT_TTL_MS, |_| true)
+    });
+    remove_action_objects(&removed_actions);
+    let removed_responses = RESPONSE_INTENTS.with(|intents| {
+        intents
+            .borrow_mut()
+            .prune(now, POLICY_INTENT_TTL_MS, |_| true)
+    });
+    remove_response_objects(&removed_responses);
+}
+
+fn origin_valid_on(
+    inner: &Arc<PlatformInner>,
+    tab: &str,
+    webview: Option<&WKWebView>,
+    origin: &ViewOrigin,
+) -> bool {
+    if inner.is_blocked() {
+        return false;
+    }
+    let Ok(snapshot) = inner.route_snapshot() else {
+        return false;
+    };
+    if snapshot.proxy.is_none() && super::environment::system_proxy_enabled() {
+        return false;
+    }
+    let route = snapshot.key;
+    state::with_view(inner.id, tab, |entry| {
+        if webview.is_some_and(|webview| !std::ptr::eq(&*entry.webview, webview))
+            || entry.runtime.crashed
+            || entry.runtime.document_guard.quarantined()
+        {
+            return false;
+        }
+        let binding = entry.runtime.document_guard.download_binding();
+        binding
+            .as_ref()
+            .is_some_and(|binding| binding.matches(inner.id, tab, &entry.window_label, &route))
+            && origin.matches_download(binding)
+    })
+    .unwrap_or(false)
+}
+
+/// Record policy-time action intake evidence bound to the committed source
+/// document origin and exact retained action object.
+pub(super) fn remember_action_intent(
+    inner: &Arc<PlatformInner>,
+    tab: &str,
+    webview: &WKWebView,
+    key: usize,
+    request_key: &str,
+    origin: ViewOrigin,
+    action: &WKNavigationAction,
+) -> bool {
+    prune_action_intents(inner, tab);
+    if !origin_valid_on(inner, tab, Some(webview), &origin) {
+        return false;
+    }
+    let evicted = ACTION_INTENTS.with(|intents| {
+        intents.borrow_mut().record(
+            key as u64,
+            PolicyIntent {
+                tab_id: tab.to_string(),
+                origin,
+                request_key: request_key.to_string(),
+                created_at_ms: now_ms(),
+            },
+        )
+    });
+    remove_action_objects(&evicted);
+    ACTION_OBJECTS.with(|objects| {
+        objects.borrow_mut().insert(key as u64, action.retain());
+    });
+    true
+}
+
+pub(super) fn remember_response_intent(
+    inner: &Arc<PlatformInner>,
+    tab: &str,
+    webview: &WKWebView,
+    key: usize,
+    response_key: &str,
+    origin: ViewOrigin,
+    response: &WKNavigationResponse,
+) -> bool {
+    prune_response_intents(inner, tab);
+    if !origin_valid_on(inner, tab, Some(webview), &origin) {
+        return false;
+    }
+    let evicted = RESPONSE_INTENTS.with(|intents| {
+        intents.borrow_mut().record(
+            key as u64,
+            PolicyIntent {
+                tab_id: tab.to_string(),
+                origin,
+                request_key: response_key.to_string(),
+                created_at_ms: now_ms(),
+            },
+        )
+    });
+    remove_response_objects(&evicted);
+    RESPONSE_OBJECTS.with(|objects| {
+        objects.borrow_mut().insert(key as u64, response.retain());
+    });
+    true
+}
+
+/// Bind a didBecomeDownload intake from the policy-time action evidence. A
+/// missing/mismatched/stale intent fails closed; never take the current epoch.
+pub(super) fn bind_action_origin(
+    inner: &Arc<PlatformInner>,
+    tab: &str,
+    webview: &WKWebView,
+    key: usize,
+    request_key: &str,
+    download: &WKDownload,
+) -> bool {
+    let origin = ACTION_INTENTS.with(|intents| {
+        intents
+            .borrow_mut()
+            .take_valid(key as u64, tab, request_key, |origin| {
+                origin_valid_on(inner, tab, Some(webview), origin)
+            })
+    });
+    remove_action_objects(&[key as u64]);
+    let Some(origin) = origin else {
+        return false;
+    };
+    insert_intake(download, tab, origin)
+}
+
+pub(super) fn bind_response_origin(
+    inner: &Arc<PlatformInner>,
+    tab: &str,
+    webview: &WKWebView,
+    key: usize,
+    response_key: &str,
+    download: &WKDownload,
+) -> bool {
+    let origin = RESPONSE_INTENTS.with(|intents| {
+        intents
+            .borrow_mut()
+            .take_valid(key as u64, tab, response_key, |origin| {
+                origin_valid_on(inner, tab, Some(webview), origin)
+            })
+    });
+    remove_response_objects(&[key as u64]);
+    let Some(origin) = origin else {
+        return false;
+    };
+    insert_intake(download, tab, origin)
+}
+
+pub(super) fn take_origin(download: &WKDownload) -> Option<DownloadIntake> {
+    INTAKE_ORIGINS.with(|origins| origins.borrow_mut().remove(&download_key(download)))
+}
+
+/// Drop all pending policy/intake evidence for a destroyed native view.
+pub(super) fn forget_tab(tab: &str) {
+    let removed_actions = ACTION_INTENTS.with(|intents| intents.borrow_mut().forget_tab(tab));
+    remove_action_objects(&removed_actions);
+    let removed_responses = RESPONSE_INTENTS.with(|intents| intents.borrow_mut().forget_tab(tab));
+    remove_response_objects(&removed_responses);
+    INTAKE_ORIGINS.with(|origins| {
+        origins
+            .borrow_mut()
+            .retain(|_, intake| intake.tab_id != tab);
+    });
+}
+
+/// Re-check the physical view lease and actual route before any offer,
+/// rejection notice or engine capture is bound to the tab.
+pub(super) fn origin_valid(inner: &Arc<PlatformInner>, tab: &str, origin: &ViewOrigin) -> bool {
+    origin_valid_on(inner, tab, None, origin)
 }
 
 struct EngineCapture {
     download: Retained<WKDownload>,
     download_key: usize,
+    destination: Option<RcBlock<dyn Fn(*mut NSURL)>>,
     temp_path: PathBuf,
     state: EngineDownloadState,
     total: Option<u64>,
@@ -143,20 +443,25 @@ fn apply_plan(
     request_url: &str,
     suggested_name: &str,
     plan: DownloadPlan,
+    origin: &ViewOrigin,
     completion: RcBlock<dyn Fn(*mut NSURL)>,
 ) {
+    if !origin_valid(inner, tab, origin) {
+        cancel_completion(&completion);
+        return;
+    }
     match plan {
         DownloadPlan::Reject { reason } => {
             cancel_completion(&completion);
-            inner.emit(DriverEvent::DownloadRejected {
+            inner.emit(origin.wrap_download(DriverEvent::DownloadRejected {
                 tab_id: tab.to_string(),
                 url: request_url.to_string(),
                 reason: reason.to_string(),
-            });
+            }));
         }
         DownloadPlan::ManagedGet(facts) => {
             cancel_completion(&completion);
-            inner.emit(DriverEvent::DownloadRequested {
+            inner.emit(origin.wrap_download(DriverEvent::DownloadRequested {
                 tab_id: tab.to_string(),
                 method: facts.method,
                 suggested_name: suggested_name.to_string(),
@@ -170,7 +475,7 @@ fn apply_plan(
                 status: facts.status,
                 engine_transfer_id: None,
                 url: facts.url,
-            });
+            }));
         }
         DownloadPlan::EngineManaged { facts, .. } => {
             let transfer_id = uuid::Uuid::new_v4().to_string();
@@ -178,11 +483,11 @@ fn apply_plan(
                 Ok(path) => path,
                 Err(_) => {
                     cancel_completion(&completion);
-                    inner.emit(DriverEvent::DownloadRejected {
+                    inner.emit(origin.wrap_download(DriverEvent::DownloadRejected {
                         tab_id: tab.to_string(),
                         url: facts.url,
                         reason: "engine-unavailable".into(),
-                    });
+                    }));
                     return;
                 }
             };
@@ -192,6 +497,7 @@ fn apply_plan(
                 captures.borrow_mut().insert(
                     transfer_id.clone(),
                     EngineCapture {
+                        destination: Some(completion),
                         download: retained,
                         download_key: key,
                         temp_path: temp_path.clone(),
@@ -204,12 +510,9 @@ fn apply_plan(
             CAPTURE_BY_DOWNLOAD.with(|map| {
                 map.borrow_mut().insert(key, transfer_id.clone());
             });
-            // Let WebKit write only into the app-private engine temp; Core
-            // imports and publishes the file after verification.
-            let file_url =
-                NSURL::fileURLWithPath(&NSString::from_str(&temp_path.to_string_lossy()));
-            completion.call((Retained::as_ptr(&file_url) as *mut NSURL,));
-            inner.emit(DriverEvent::DownloadRequested {
+            // The destination callback remains unanswered until the real user
+            // confirms. A cancelled/expired offer completes it with nil.
+            inner.emit(origin.wrap_download(DriverEvent::DownloadRequested {
                 tab_id: tab.to_string(),
                 method: facts.method,
                 suggested_name: suggested_name.to_string(),
@@ -223,73 +526,9 @@ fn apply_plan(
                 status: facts.status,
                 engine_transfer_id: Some(transfer_id),
                 url: facts.url,
-            });
+            }));
         }
     }
-}
-
-fn probe_cookies_and_resolve(
-    inner: Arc<PlatformInner>,
-    tab: String,
-    download: Retained<WKDownload>,
-    suggested_name: String,
-    facts: InterceptionFacts,
-    metadata: DownloadMetadata,
-    completion: RcBlock<dyn Fn(*mut NSURL)>,
-) {
-    let Some(info) = state::store_get(inner.id) else {
-        // Identity could not be proven anonymous: never ManagedGet.
-        let plan = classify::plan_interception(&facts, None, &metadata, true);
-        apply_plan(
-            &inner,
-            &tab,
-            &download,
-            &facts.request_url,
-            &suggested_name,
-            plan,
-            completion,
-        );
-        return;
-    };
-    let cookie_store = unsafe { info.store.httpCookieStore() };
-    let probe_url = facts.request_url.clone();
-    let pending = Rc::new(RefCell::new(Some((
-        inner,
-        tab,
-        download,
-        suggested_name,
-        facts,
-        metadata,
-        completion,
-    ))));
-    let pending_for_block = Rc::clone(&pending);
-    let block = RcBlock::new(move |cookies: NonNull<NSArray<NSHTTPCookie>>| {
-        let list = unsafe { cookies.as_ref() };
-        let has_cookie = list.to_vec().iter().any(|cookie| {
-            let scope = CookieScope {
-                domain: cookie.domain().to_string(),
-                path: cookie.path().to_string(),
-                secure: cookie.isSecure(),
-            };
-            classify::cookie_applies_to_url(&scope, &probe_url)
-        });
-        let Some((inner, tab, download, suggested_name, facts, metadata, completion)) =
-            pending_for_block.borrow_mut().take()
-        else {
-            return;
-        };
-        let plan = classify::plan_interception(&facts, Some(has_cookie), &metadata, true);
-        apply_plan(
-            &inner,
-            &tab,
-            &download,
-            &facts.request_url,
-            &suggested_name,
-            plan,
-            completion,
-        );
-    });
-    unsafe { cookie_store.getAllCookies(&block) };
 }
 
 /// Handle `download:decideDestinationUsingResponse:suggestedFilename:...`.
@@ -300,51 +539,60 @@ pub(super) fn handle_download(
     request: &NSURLRequest,
     response: &NSURLResponse,
     suggested_filename: &str,
+    origin: ViewOrigin,
     completion_handler: &block2::Block<dyn Fn(*mut NSURL)>,
 ) {
     let completion = completion_handler.copy();
+    if !origin_valid(inner, tab, &origin) {
+        cancel_completion(&completion);
+        return;
+    }
     let uri = request_url(request);
     let Ok(url) = decide::validate_target_url(&uri) else {
         cancel_completion(&completion);
-        inner.emit(DriverEvent::PermissionDenied {
+        inner.emit(origin.wrap_download(DriverEvent::DownloadRejected {
             tab_id: tab.to_string(),
-            kind: "download".to_string(),
-        });
+            url: String::new(),
+            reason: "unsupported-response".into(),
+        }));
         return;
     };
     let suggested_name = decide::download_file_name(Some(suggested_filename), &url);
     let (mut facts, metadata) = observe_download(request, response);
     facts.request_url = url;
-    // Cheap pre-classification: rejections and non-anonymous requests need no
-    // cookie probe. Only a would-be anonymous public GET is probed.
-    match classify::plan_interception(&facts, Some(false), &metadata, true) {
-        DownloadPlan::ManagedGet(_) => {
-            let retained = download.retain();
-            probe_cookies_and_resolve(
-                Arc::clone(inner),
-                tab.to_string(),
-                retained,
-                suggested_name,
-                facts,
-                metadata,
-                completion,
-            );
-        }
-        plan => apply_plan(
-            inner,
-            tab,
-            download,
-            &facts.request_url,
-            &suggested_name,
-            plan,
-            completion,
-        ),
+    // A native response must expose its actual HTTP endpoint and status.
+    // Missing endpoint safety is not the same as missing replay proof.
+    if facts.status.is_none() || facts.final_url.is_none() {
+        cancel_completion(&completion);
+        inner.emit(origin.wrap_download(DriverEvent::DownloadRejected {
+            tab_id: tab.to_string(),
+            url: String::new(),
+            reason: "unsupported-response".into(),
+        }));
+        return;
     }
+    // WKDownload's original/final URLs do not prove the intermediate hops.
+    // Keep the native response without a cookie probe or a second request.
+    let plan = classify::plan_with_chain_evidence(&facts, None, &metadata, true, false);
+    apply_plan(
+        inner,
+        tab,
+        download,
+        &facts.request_url,
+        &suggested_name,
+        plan,
+        &origin,
+        completion,
+    );
 }
 
 /// `downloadDidFinish:` — the single native response is complete on disk.
 pub(super) fn mark_finished(download: &WKDownload) {
+    prune_all_policy_intents();
     let key = download_key(download);
+    INTAKE_ORIGINS.with(|origins| {
+        origins.borrow_mut().remove(&key);
+    });
     let Some(id) = CAPTURE_BY_DOWNLOAD.with(|map| map.borrow().get(&key).cloned()) else {
         return;
     };
@@ -379,7 +627,11 @@ fn failure_detail(error: &objc2_foundation::NSError) -> &'static str {
 
 /// `download:didFailWithError:resumeData:` — clear the capture for import.
 pub(super) fn mark_failed(download: &WKDownload, error: &objc2_foundation::NSError) {
+    prune_all_policy_intents();
     let key = download_key(download);
+    INTAKE_ORIGINS.with(|origins| {
+        origins.borrow_mut().remove(&key);
+    });
     let Some(id) = CAPTURE_BY_DOWNLOAD.with(|map| map.borrow().get(&key).cloned()) else {
         return;
     };
@@ -389,6 +641,28 @@ pub(super) fn mark_failed(download: &WKDownload, error: &objc2_foundation::NSErr
             capture.failure = Some(failure_detail(error).to_string());
         }
     });
+}
+
+pub(super) fn engine_accept(id: &str) -> Result<(), crate::browser::model::BrowserError> {
+    if CAPTURES.with(|r| r.borrow().get(id).is_some_and(|e| e.destination.is_none())) {
+        // The same admitted original response can be imported again locally.
+        // Never release a second deferral or request the bytes again.
+        return Ok(());
+    }
+    let result = CAPTURES.with(|captures| {
+        captures
+            .borrow_mut()
+            .get_mut(id)
+            .and_then(|e| e.destination.take().map(|d| (d, e.temp_path.clone())))
+    });
+    let Some((complete, path)) = result else {
+        return Err(crate::browser::model::BrowserError::unavailable(
+            "engine-transfer-missing",
+        ));
+    };
+    let url = NSURL::fileURLWithPath(&NSString::from_str(&path.to_string_lossy()));
+    complete.call((Retained::as_ptr(&url) as *mut NSURL,));
+    Ok(())
 }
 
 /// Snapshot one engine-managed capture on the main thread.
@@ -418,6 +692,12 @@ pub(super) fn engine_cancel(transfer_id: &str) {
         CAPTURE_BY_DOWNLOAD.with(|map| {
             map.borrow_mut().remove(&capture.download_key);
         });
+        INTAKE_ORIGINS.with(|origins| {
+            origins.borrow_mut().remove(&capture.download_key);
+        });
+        if let Some(destination) = capture.destination {
+            cancel_completion(&destination);
+        }
         unsafe { capture.download.cancel(None) };
         let _ = std::fs::remove_file(&capture.temp_path);
     }

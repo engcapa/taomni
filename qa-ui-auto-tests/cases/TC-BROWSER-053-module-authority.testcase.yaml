@@ -1,0 +1,49 @@
+id: TC-BROWSER-053
+title: Inspect module permissions without granting access
+description: AC-03. The ordinary shell exposes permission management, not credentials, attachment paths or pending data. Real signed Mail consent and system dialog behavior require the native cases below.
+modes: [browser, native]
+covers: [F-BROWSER-1]
+tags: [p0, browser, permissions]
+fixtures: [reset_db]
+ui_standard: [UI-FBK-04, UI-DLG-07]
+timeout_sec: 75
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-browser-053
+- click: '[data-testid="side-tab-browser"]'
+- wait_for: '[data-testid="browser-workspace"]'
+- click: '[data-testid="browser-identity"]'
+- wait_for: '[data-testid="browser-identity-dialog"]'
+- click: '[data-testid="browser-module-permissions"]'
+- wait_for: '[data-testid="browser-module-grant-list"][aria-busy="false"]'
+- assert_count: {selector: '[data-testid="browser-module-grant-row"]', equal: 0}
+- assert_not_visible: '[data-testid="browser-module-grant-revoke"]'
+- click: '[data-testid="browser-identity-close"]'
+- assert_not_visible: '[data-testid="browser-identity-dialog"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Before any controlled module action, inspecting or closing the permission list creates no grant and reveals no data.
+    ui_standard: [UI-FBK-04, UI-DLG-07]
+    actions: [3, 5, 7, 11]
+    checkpoints:
+    - {step: 6, expectation: The authentic ordinary identity menu is open.}
+    - {step: 8, expectation: Its permission list has finished loading.}
+    - {step: 9, expectation: There is no module authority in the empty profile.}
+    - {step: 10, expectation: There is no action on an unknown grant.}
+    - {step: 12, expectation: Closing management returns to the original browser.}
+    - {step: 13, expectation: No runtime errors occurred.}
+    results: [6, 8, 9, 10, 12, 13]
+  visual:
+  - check: When populated, rows distinguish module name, action, identity and session versus persistent scope; narrow layout and focus must remain usable.
+    method: manual
+    reason: Requires populated ordinary identities and a signed module.
+  native:
+  - check: Install and enable the existing signed Mail fixture as in TC-BROWSER-012. Prepare two ordinary identities A/B, then open a registered HTML mail attachment. Deny and Escape return no grant. Allow once authorizes only that request. Approve existing identities and persist, then repeat after upgrading the same module; no new prompt in A/B. A new C or new capability must still request approval. Revoke A; B remains independently authorized. Revoke while a read is delayed and verify no body is delivered.
+    method: manual
+    reason: Real module registration, file ownership, binary upgrade, trusted OS approval and a delayed response cannot be proven by the preview model; Rust units exercise the same permission boundaries.
+  - check: On each supported OS, approve a synthetic registered attachment and leave its read paused in the fixture. Select a different ordinary fixture file with identical displayed size and modification time. A stale grant must never deliver the second file; selecting it independently gives a new review. No real mail or personal files are used.
+    method: manual
+    reason: Volume and object identity are provided by the actual filesystem, not by the browser preview stub. A local Rust unit separately verifies distinct open handles with identical size and timestamp.

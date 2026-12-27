@@ -12,6 +12,9 @@ pub struct BackupCustomOptions {
     pub include_vault: bool,
     #[serde(default)]
     pub include_configs: bool,
+    /// Explicit only: full/config backups do not imply browsing history.
+    #[serde(default)]
+    pub include_browser_history: bool,
     #[serde(default)]
     pub include_mail: bool,
     /// Missing fields preserve the contents of legacy all-mail backups.

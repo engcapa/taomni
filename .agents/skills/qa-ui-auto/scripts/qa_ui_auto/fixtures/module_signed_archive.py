@@ -267,7 +267,17 @@ def setup_mail(ctx):
     manifest = Path(__file__).resolve().parents[6] / "src-tauri/plugins/mail/module.json"
     expected = json.loads(manifest.read_text(encoding="utf-8"))
     version, frontend = expected["version"], expected["entry"]["frontend"]
-    receipt, archive, signature, _ = load_artifact(Path(raw), source, platform_key(), "mail", version=version)
+    from .. import browser_mail
+    platform_id = platform_key()
+    pinned = browser_mail.release_input(Path(raw), ctx.case_id, platform_id)
+    package_source = source
+    if pinned:
+        release_receipt, _ = browser_mail.release_profile(platform_id)
+        package_source = release_receipt["sourceSha"]
+        version, frontend = release_receipt["version"], "frontend/index.js"
+    receipt, archive, signature, _ = load_artifact(Path(raw), package_source, platform_id, "mail", version=version)
+    if pinned:
+        receipt["testedCoreSourceSha"] = source
     host = "taomni-plugin-mail.exe" if platform.system() == "Windows" else "taomni-plugin-mail"
     with zipfile.ZipFile(archive) as package:
         with package.open(host) as binary:

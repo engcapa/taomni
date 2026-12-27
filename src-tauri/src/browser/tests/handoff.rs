@@ -71,6 +71,59 @@ fn last_page_waits_for_source_and_only_target_can_claim_text() {
         .unwrap();
     assert_eq!(value["status"], "committed");
     let id = value["transferId"].as_str().unwrap();
+    // Simulate loss at the notification boundary, not a fabricated commit:
+    // the real preceding transfer moved the tab and generated this receipt.
+    let first = h
+        .events()
+        .into_iter()
+        .find(|e| {
+            e.target == label
+                && e.payload["kind"] == "transfer"
+                && e.payload["delta"]["transferId"] == id
+                && e.payload["delta"]["status"] == "committed"
+        })
+        .unwrap();
+    let read = |window: &str, transfer: &str, lease: &str, epoch: u64, group: &str| {
+        h.service
+            .pending_source_close_receipt(window, transfer, lease, epoch, group)
+    };
+    let receipt = read(&label, id, &child.lease_id, child.epoch, &child.group_id).unwrap();
+    for key in [
+        "transferId",
+        "status",
+        "sourceWindow",
+        "sourceGroupId",
+        "sourceLeaseId",
+        "sourceEpoch",
+        "movedTabIds",
+        "stayTabIds",
+    ] {
+        assert_eq!(receipt[key], first.payload["delta"][key], "{key}");
+    }
+    assert!(read("main", id, &child.lease_id, child.epoch, &child.group_id).is_none());
+    assert!(
+        read(
+            &label,
+            "wrong",
+            &child.lease_id,
+            child.epoch,
+            &child.group_id
+        )
+        .is_none()
+    );
+    assert!(read(&label, id, "wrong", child.epoch, &child.group_id).is_none());
+    assert!(
+        read(
+            &label,
+            id,
+            &child.lease_id,
+            child.epoch + 1,
+            &child.group_id
+        )
+        .is_none()
+    );
+    assert!(read(&label, id, &child.lease_id, child.epoch, "other").is_none());
+    assert!(h.events().is_empty()); // Reading has not acknowledged or closed anything.
     let ack = |lease: &str| {
         h.service.acknowledge_transfer(
             &label,
@@ -85,6 +138,7 @@ fn last_page_waits_for_source_and_only_target_can_claim_text() {
     assert!(!ack("stale"));
     assert!(!h.service.lock().closing_windows.contains(&label));
     assert!(ack(&child.lease_id));
+    assert!(read(&label, id, &child.lease_id, child.epoch, &child.group_id).is_none());
     assert!(h.service.lock().closing_windows.contains(&label));
     assert!(!ack(&child.lease_id));
     assert_eq!(pending(&main.lease_id), [id]);

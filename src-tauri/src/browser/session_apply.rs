@@ -94,7 +94,7 @@ impl BrowserService {
             None
         };
         let prefs = if needs_prefs {
-            preferences::read_preferences(db).ok()
+            self.settings(db, preferences::read_preferences).ok()
         } else {
             None
         };
@@ -140,6 +140,26 @@ impl BrowserService {
                 Entered::Proceed(ctx) => ctx,
             };
             let result = match action {
+                BrowserAction::PermissionAnswer {
+                    tab_id,
+                    request,
+                    choice,
+                } => self.answer_site(&mut inner, &ctx, &tab_id, &request, choice),
+                BrowserAction::ProtocolDetails {
+                    tab_id,
+                    request,
+                    reveal,
+                } => {
+                    #[cfg(windows)]
+                    {
+                        self.protocol_details(&inner, &ctx, &tab_id, &request, reveal)
+                    }
+                    #[cfg(not(windows))]
+                    {
+                        let _ = (tab_id, request, reveal);
+                        Err(BrowserError::unavailable("original-protocol-request"))
+                    }
+                }
                 BrowserAction::PopupAnswer {
                     tab_id,
                     request,
@@ -310,10 +330,10 @@ impl BrowserService {
                     self.act_site_data_clear(&mut inner, app, db, vault, &ctx)
                 }
                 BrowserAction::PreferencesRead => {
-                    let prefs = preferences::read_preferences(db)?;
+                    let prefs = self.settings(db, preferences::read_preferences)?;
                     Ok(BrowserApplyResult::with_result(
                         inner.session.revision,
-                        serde_json::json!({ "preferences": prefs }),
+                        serde_json::json!({ "preferences": crate::proxy::editor::runtime::readonly_prefs(&prefs) }),
                     ))
                 }
                 BrowserAction::PreferencesWrite {
@@ -339,7 +359,7 @@ impl BrowserService {
                     if result.accepted {
                         Ok(BrowserApplyResult::with_result(
                             inner.session.revision,
-                            serde_json::json!({ "preferences": result.preferences }),
+                            serde_json::json!({ "preferences": result.preferences.as_ref().map(crate::proxy::editor::runtime::readonly_prefs) }),
                         ))
                     } else if let Some(leave_required) = result.leave_required {
                         Ok(BrowserApplyResult {
@@ -347,20 +367,20 @@ impl BrowserService {
                             revision: inner.session.revision,
                             operation_id: None,
                             result: Some(serde_json::json!({
-                                "preferences": result.preferences,
+                                "preferences": result.preferences.as_ref().map(crate::proxy::editor::runtime::readonly_prefs),
                                 "leaveRequired": leave_required,
                             })),
                         })
                     } else {
                         let mut conflict = BrowserApplyResult::conflict(inner.session.revision);
                         conflict.result = Some(serde_json::json!({
-                            "preferences": result.preferences,
+                            "preferences": result.preferences.as_ref().map(crate::proxy::editor::runtime::readonly_prefs),
                         }));
                         Ok(conflict)
                     }
                 }
                 BrowserAction::NetworkRead => {
-                    let value = Self::network_read_locked(&inner, db)?;
+                    let value = self.network_read_locked(&inner, db)?;
                     Ok(BrowserApplyResult::with_result(
                         inner.session.revision,
                         value,

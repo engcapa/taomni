@@ -206,6 +206,11 @@ pub(crate) fn emit_to_window_or_broadcast<B: EventBus + ?Sized>(
 /// window instead of falling back to a broadcast — and nobody would see it.
 fn forget_window_routes(app: &tauri::AppHandle, label: &str, title: &str) {
     let state = app.state::<crate::state::AppState>();
+    // Narrow browser cache cleanup for any caller window (including detached
+    // plugin windows whose deterministic label may be recreated later).
+    for service in state.core.browser.all_services() {
+        service.invalidate_open_request_caller(label);
+    }
     state.core.agent.pending_approvals.window_closed(
         app,
         &state.core.agent.thread_windows,

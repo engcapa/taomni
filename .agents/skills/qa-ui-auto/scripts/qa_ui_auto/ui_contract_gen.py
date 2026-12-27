@@ -43,7 +43,10 @@ def dialog_case(entry: dict) -> dict:
             "results": [n for n, _ in checks],
         })
 
-    step("wait_for", panel + '[role="dialog"][aria-modal="true"]')
+    role=entry.get("role","dialog")
+    if role not in {"dialog","alertdialog"}:
+        raise ValueError(f"{slug}: unsupported dialog role")
+    step("wait_for", panel + f'[role="{role}"][aria-modal="true"]')
     title = step("assert_labelledby_text", {"selector": panel, "equals": entry["heading"]})
     geometry = step("assert_element_geometry", {
         "selector": panel, "min_width": 1, "min_height": 1, "viewport_margin": 0,

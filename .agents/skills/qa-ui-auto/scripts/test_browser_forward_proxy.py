@@ -1,4 +1,5 @@
 """Exercise the local forward proxy against a disposable, owned origin."""
+import base64
 import http.client
 import json
 import socket
@@ -8,6 +9,7 @@ import unittest
 from urllib.parse import urlsplit
 
 from qa_ui_auto.fixtures.browser_http import BrowserServers
+from qa_ui_auto.fixtures.browser_proxy_auth import ACCOUNT, PASSWORD
 
 
 class BrowserForwardProxyTests(unittest.TestCase):
@@ -21,6 +23,51 @@ class BrowserForwardProxyTests(unittest.TestCase):
         client = http.client.HTTPConnection("127.0.0.1", self.servers.proxy_ports["app"], timeout=5)
         self.addCleanup(client.close)
         return client
+
+    def test_custom_proxy_requires_its_synthetic_pair_and_records_no_values(self):
+        self.check_custom_proxy_auth()
+
+    def check_custom_proxy_auth(self):
+        self.servers.custom_proxy_auth_required = True
+        expected = "Basic " + base64.b64encode(f"{ACCOUNT}:{PASSWORD}".encode()).decode()
+        for method in ("GET", "CONNECT"):
+            target = self.servers.origin + "/a" if method == "GET" else urlsplit(self.servers.origin).netloc
+            for supplied, status in [("Basic not-our-fixture", 407), (expected, 200)]:
+                with self.subTest(method=method, status=status):
+                    c = http.client.HTTPConnection("127.0.0.1", self.servers.proxy_ports["custom"], timeout=4)
+                    self.addCleanup(c.close)
+                    c.request(method, target, headers={"Proxy-Authorization": supplied})
+                    response = c.getresponse()
+                    self.assertEqual(response.status, status)
+                    if status == 407:
+                        self.assertEqual(response.getheader("Proxy-Authenticate"), 'Basic realm="owned-qa-proxy"')
+                    c.close()
+        raw = self.servers.log.read_text()
+        events = [json.loads(line) for line in raw.splitlines()]
+        for outcome in ("proxy-auth-accepted", "proxy-auth-denied"):
+            self.assertEqual(sum(e["event"] == outcome for e in events), 2)
+        self.assertEqual(sum(e["event"] == "request" and e.get("role") == "origin" for e in events), 1)
+        for private in [expected, ACCOUNT, PASSWORD, "not-our-fixture"]:
+            self.assertNotIn(private, raw)
+
+    def test_named_origin_auth_still_requires_the_custom_proxy(self):
+        self.servers.origin = f"http://qa-{'a' * 32}.test:{self.servers.origin_port}"
+        self.check_custom_proxy_auth()
+
+    def test_auth_fixture_records_but_never_serves_probe_content_to_a_direct_client(self):
+        self.servers.custom_proxy_auth_required = True
+        client = http.client.HTTPConnection("127.0.0.1", self.servers.origin_port, timeout=5)
+        self.addCleanup(client.close)
+        client.request("GET", "/probe-page?tag=contained")
+        response = client.getresponse()
+        self.assertEqual(response.status, 403)
+        self.assertEqual(response.getheader("Content-Type"), "text/plain")
+        self.assertEqual(response.read(), b"Selected route required.")
+        rows = [json.loads(line) for line in self.servers.log.read_text().splitlines()]
+        original = [r for r in rows if r["event"] == "request"]
+        self.assertEqual([(r["role"], r["via"], r["path"], r["status"]) for r in original],
+                         [("origin", "direct", "/probe-page", 403)])
+        self.assertFalse(any(r["event"].startswith("proxy-auth-") for r in rows))
 
     def test_connect_and_absolute_form_requests_are_attributed_by_both_listeners(self):
         for tunnel in [True, False]:
@@ -56,11 +103,20 @@ class BrowserForwardProxyTests(unittest.TestCase):
         self.servers.route_proxy_kind = "socks5"
         self.servers.origin = f"http://qa-{'a' * 32}.local:{self.servers.origin_port}"
 
+        def receive(sock: socket.socket, size: int) -> bytes:
+            # Winsock rejects MSG_WAITALL on sockets with a Python timeout.
+            data = bytearray()
+            while len(data) < size:
+                chunk = sock.recv(size - len(data))
+                self.assertTrue(chunk, "SOCKS5 response ended early")
+                data.extend(chunk)
+            return bytes(data)
+
         def handshake(authority: str) -> socket.socket:
             sock = socket.create_connection(("127.0.0.1", self.servers.proxy_ports["app"]), timeout=5)
             self.addCleanup(sock.close)
             sock.sendall(b"\x05\x01\x00")
-            self.assertEqual(sock.recv(2, socket.MSG_WAITALL), b"\x05\x00")
+            self.assertEqual(receive(sock, 2), b"\x05\x00")
             host, port = authority.rsplit(":", 1)
             host_bytes = host.encode("ascii")
             sock.sendall(b"\x05\x01\x00\x03" + bytes([len(host_bytes)]) + host_bytes
@@ -68,7 +124,7 @@ class BrowserForwardProxyTests(unittest.TestCase):
             return sock
 
         sock = handshake(urlsplit(self.servers.origin).netloc)
-        self.assertEqual(sock.recv(10, socket.MSG_WAITALL), b"\x05\x00\x00\x01\x00\x00\x00\x00\x00\x00")
+        self.assertEqual(receive(sock, 10), b"\x05\x00\x00\x01\x00\x00\x00\x00\x00\x00")
         sock.sendall(b"GET /probe?tag=socks HTTP/1.1\r\nHost: "
                      + urlsplit(self.servers.origin).netloc.encode() + b"\r\nConnection: close\r\n\r\n")
         response = b""
@@ -81,7 +137,7 @@ class BrowserForwardProxyTests(unittest.TestCase):
                                   and row["role"] == role and row["via"] == "app"
                                   and row["tag"] == "socks"]), 1)
         denied = handshake("other.invalid:1234")
-        self.assertEqual(denied.recv(2, socket.MSG_WAITALL), b"\x05\x02")
+        self.assertEqual(receive(denied, 2), b"\x05\x02")
 
 
 class BrowserRouteOriginTests(unittest.TestCase):
@@ -137,22 +193,33 @@ class BrowserRouteOriginTests(unittest.TestCase):
         with patch.object(origin.platform, "system", return_value="Darwin"), \
                 patch.object(origin.subprocess, "run") as run, \
                 patch.object(origin.socket, "getaddrinfo", return_value=[(0,0,0,0,("127.0.0.1",0))]), \
-                patch.dict(origin.os.environ, {"GITHUB_ACTIONS": "true", "RUNNER_ENVIRONMENT": "github-hosted"}):
+                patch.dict(origin.os.environ, {"GITHUB_ACTIONS": "true", "RUNNER_ENVIRONMENT": "self-hosted"}):
+            for case in ("006", "046", "075", "076"):
+                with self.subTest(case=case):
+                    ctx.case_id = "TC-BROWSER-" + case
+                    origin.os.environ["RUNNER_ENVIRONMENT"] = "self-hosted"
+                    origin.configure_origin(ctx, servers)
+                    run.assert_not_called()
+                    origin.os.environ["RUNNER_ENVIRONMENT"] = "github-hosted"
+                    origin.configure_origin(ctx, servers)
+                    self.assertEqual(servers.route_proxy_kind, "http")
+                    name = ctx.browser_site_loopback_alias
+                    self.assertRegex(name, r"^qa-[a-f0-9]{32}\.test$")
+                    self.assertEqual(servers.origin, f"http://{name}:8000")
+                    with patch.object(Path, "read_text", return_value=run.call_args.kwargs["input"]):
+                        origin.restore_origin(ctx)
+                    self.assertEqual(run.call_count, 2)
+                    self.assertFalse(hasattr(ctx, "browser_site_loopback_alias"))
+                    run.reset_mock()
+            ctx.case_id = "TC-BROWSER-052"
             origin.configure_origin(ctx, servers)
-            name = ctx.browser_site_loopback_alias
-            self.assertEqual(servers.route_proxy_kind, "http")
-            self.assertRegex(name, r"^qa-[a-f0-9]{32}\.test$")
-            self.assertEqual(servers.origin, f"http://{name}:8000")
-            with patch.object(Path, "read_text", return_value=run.call_args.kwargs["input"]):
-                origin.restore_origin(ctx)
-            self.assertEqual(run.call_count, 2)
-            self.assertFalse(hasattr(ctx, "browser_site_loopback_alias"))
+            run.assert_not_called()
 
-    def test_route_origin_fixture_does_not_affect_linux_windows_or_other_cases(self):
+    def test_route_origin_fixture_leaves_numeric_origins_unchanged(self):
         from types import SimpleNamespace
         from unittest.mock import patch
         from qa_ui_auto.fixtures import browser_route_origin as origin
-        for case_id, system in [("TC-BROWSER-006", "Linux"), ("TC-BROWSER-006", "Windows"),
+        for case_id, system in [("TC-BROWSER-006", "Linux"), ("TC-BROWSER-057", "Windows"),
                                 ("TC-BROWSER-001", "Darwin")]:
             with self.subTest(case_id=case_id, system=system):
                 ctx = SimpleNamespace(case_id=case_id)

@@ -5,17 +5,24 @@ use tauri::Manager;
 
 pub(crate) enum ExitAction {
     Quit(Option<String>),
-    Restart,
-    UpgradeMfa(super::mfa_restart::MfaRestart),
+    Restart(Option<String>),
+    UpgradeMfa(super::mfa_restart::MfaRestart, Option<String>),
 }
 
 pub(crate) async fn request(app: tauri::AppHandle, action: ExitAction) -> Result<(), String> {
     let quiet = std::sync::Mutex::new(None);
     let restarting = !matches!(&action, ExitAction::Quit(_));
     let approval = match &action {
-        ExitAction::Quit(id) => id.clone(),
-        _ => None,
+        ExitAction::Quit(id) | ExitAction::Restart(id) | ExitAction::UpgradeMfa(_, id) => {
+            id.clone()
+        }
     };
+    if approval.is_none() {
+        app.state::<AppState>()
+            .core
+            .browser
+            .ensure_unguarded_safe()?;
+    }
     let (completion, finished) = tokio::sync::oneshot::channel();
     app.state::<crate::app_exit::ExitGate>()
         .run(
@@ -33,8 +40,7 @@ pub(crate) async fn request(app: tauri::AppHandle, action: ExitAction) -> Result
                     .map_err(|error| error.to_string())?;
                 let state = app.state::<AppState>();
                 if let Some(operation) = approval.as_deref() {
-                    let service = state.core.browser.peek_service().ok_or("browser-exit-stale")?;
-                    service.recheck_exit(operation).await?;
+                    state.core.browser.recheck_exit(operation).await?;
                 }
                 state.core.browser.prepare_for_exit(&app, approval.as_deref())?;
                 *quiet.lock().expect("exit quiescence poisoned") = Some(guard);
@@ -47,14 +53,15 @@ pub(crate) async fn request(app: tauri::AppHandle, action: ExitAction) -> Result
                 let guard = quiet.lock().expect("exit quiescence poisoned").take();
                 tauri::async_runtime::spawn(async move {
                     let _guard = guard;
+                    // Bind to the live site engine while the approved original views still exist.
+                    // An aborted teardown drops and unregisters these passive observations.
+                    let sites = app.state::<AppState>().core.browser.observe_regular_user_exit(&app);
                     if let Err(error) = app.state::<ApplicationRuntime>()
                         .shutdown(&app.state::<AppState>())
                         .await
                     {
                         tracing::warn!(%error, "Application remains open after unconfirmed plugin teardown");
-                        if let Some(service) = app.state::<AppState>().core.browser.peek_service() {
-                            service.resume_after_refused_exit();
-                        }
+                        app.state::<AppState>().core.browser.resume_after_refused_exit();
                         app.state::<crate::app_exit::ExitGate>().refuse_teardown();
                         let _ = completion.send(Err(error));
                         return;
@@ -62,29 +69,14 @@ pub(crate) async fn request(app: tauri::AppHandle, action: ExitAction) -> Result
                     // Last fallible cleanup succeeded: let every window apply
                     // and acknowledge finalized browser discards before any
                     // window or native view is destroyed.
-                    let finalize = app
-                        .state::<AppState>()
-                        .core
-                        .browser
-                        .peek_service()
-                        .and_then(|service| service.request_exit_finalize().map(|op| (service, op)));
-                    if let Some((service, operation_id)) = finalize {
-                        let deadline = tokio::time::Instant::now() + std::time::Duration::from_millis(2500);
-                        while service.exit_finalize_pending(&operation_id)
-                            && tokio::time::Instant::now() < deadline
-                        {
-                            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
-                        }
-                        if service.exit_finalize_pending(&operation_id) {
-                            let pending = service.exit_finalize_pending_windows(&operation_id);
-                            tracing::warn!(
-                                operation = %operation_id,
-                                pending_windows = ?pending,
-                                "Browser exit finalized acknowledgement timed out; continuing teardown"
-                            );
-                        }
+                    let finalized = app.state::<AppState>().core.browser.finalize_actors();
+                    let deadline = tokio::time::Instant::now() + std::time::Duration::from_millis(2500);
+                    while finalized.iter().any(|(s, id)| s.exit_finalize_pending(id)) && tokio::time::Instant::now() < deadline {
+                        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
                     }
+                    for (s, id) in finalized { let pending = s.exit_finalize_pending_windows(&id); if !pending.is_empty() { tracing::warn!(pending_windows = pending.len(), "Browser final receipts timed out after confirmed teardown"); } }
                     app.state::<AppState>().core.browser.shutdown(&app);
+                    sites.finish(&app).await;
                     crate::webview_recovery::closing_all(&app);
                     app.state::<crate::app_exit::ExitGate>()
                         .allow_platform_exit();
@@ -93,11 +85,11 @@ pub(crate) async fn request(app: tauri::AppHandle, action: ExitAction) -> Result
                             let _ = completion.send(Ok(()));
                             app.exit(0);
                         }
-                        ExitAction::Restart => {
+                        ExitAction::Restart(_) => {
                             let _ = completion.send(Ok(()));
                             app.restart();
                         }
-                        ExitAction::UpgradeMfa(handoff) => match handoff.approve() {
+                        ExitAction::UpgradeMfa(handoff, _) => match handoff.approve() {
                             Ok(approval) => {
                                 app.manage(approval);
                                 let _ = completion.send(Ok(()));

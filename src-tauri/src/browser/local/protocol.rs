@@ -5,7 +5,7 @@ use super::grant::{FileIdentity, is_link_like};
 use super::runtime::{LocalSession, SessionRoot};
 use super::{document, rewrite};
 use crate::viewer::loopback;
-use crate::viewer::paths::{display, io_error, safe_relative};
+use crate::viewer::paths::{io_error, safe_relative};
 use crate::viewer::{HARD_BYTES, HARD_TEXT_BYTES};
 use std::fs;
 use std::sync::Arc;
@@ -52,6 +52,7 @@ pub(crate) async fn serve_async(
         return error_response(StatusCode::METHOD_NOT_ALLOWED, "permission: GET only");
     }
     let resolved = resolve_request(&request, owner.as_deref());
+    let previous = resolved.as_ref().ok().map(|(s, _)| s.clone());
     let result = match resolved {
         Ok((session, relative)) if relative.starts_with("_net/") => {
             if let Some(network) = &session.network {
@@ -71,6 +72,23 @@ pub(crate) async fn serve_async(
         }
         Err(error) => Err(error),
     };
+    // Recheck after disk/network completion. A revoked or moved token may
+    // not deliver even success bytes that were already in flight.
+    if let Some(original) = previous
+        && !resolve_request(&request, owner.as_deref())
+            .is_ok_and(|(current, _)| Arc::ptr_eq(&current, &original))
+    {
+        // Preserve the non-sensitive cancellation outcome for a closed
+        // in-flight request. No successful bytes or upstream error details
+        // may escape after the grant has been revoked or moved.
+        let reason = match &result {
+            Err(reason) if reason == "permission: HTML session was closed" => {
+                "permission: HTML session was closed"
+            }
+            _ => "permission: Preview authorization expired",
+        };
+        return error_response(StatusCode::FORBIDDEN, reason);
+    }
     result.unwrap_or_else(|error| protocol_error(&error))
 }
 
@@ -137,13 +155,18 @@ fn serve_resource(session: &LocalSession, relative: &str) -> Result<Response<Vec
     if relative.starts_with("_net/") {
         return Err("permission: Network resources require asynchronous transport".into());
     }
-    let ctx = session.context();
-    let entry = relative == session.entry_name.as_str();
+    let mut ctx = session.context();
+    let entry = relative == session.relative_entry();
     let mut file = match session.root.as_ref() {
+        SessionRoot::Project { dir, .. } => dir.open(relative)?,
         SessionRoot::Directory(root) => {
             // The pinned root directory is traversed segment-by-segment with
             // no-follow opens, so a renamed root or swapped leaf symlink is
             // still resolved against the pinned inode, never a new path.
+            if !entry && !session.associated.allows(relative) {
+                return Err("permission: This file is not a declared preview asset".into());
+            }
+            ctx.associated = Some((session.associated.clone(), relative.to_owned()));
             root.open(relative)?
         }
         SessionRoot::SingleFile { path, name } => {
@@ -167,14 +190,16 @@ fn serve_resource(session: &LocalSession, relative: &str) -> Result<Response<Vec
             if !crate::viewer::is_owned_temp(path) {
                 return Err("permission: Temporary preview copy is no longer owned".into());
             }
-            crate::viewer::open_regular(&display(path))?.1
+            super::grant::open_entry(path)
+                .map_err(|_| "permission: Cannot open registered file".to_string())?
         }
     };
     let metadata = file
         .metadata()
         .map_err(|error| io_error("stat resource", error))?;
     if entry {
-        let identity = FileIdentity::from_metadata(&metadata);
+        let identity = FileIdentity::from_open(&file)
+            .map_err(|_| "permission: Cannot verify document identity".to_string())?;
         if identity != session.entry_identity {
             return Err("permission: HTML source changed; reload the preview".into());
         }
@@ -198,6 +223,9 @@ fn serve_resource(session: &LocalSession, relative: &str) -> Result<Response<Vec
     } else {
         bytes
     };
+    if super::session::lookup_token(&session.token).is_none() {
+        return Err("permission: Expired preview token".into());
+    }
     Ok(success_response(
         body,
         if html {

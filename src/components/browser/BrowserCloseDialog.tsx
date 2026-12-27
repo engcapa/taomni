@@ -65,10 +65,11 @@ export function BrowserCloseDialog() {
         </Button>
         <Button
           data-testid="browser-close-cancel"
+          busy={prompt.pending === "cancel"}
           disabled={busy}
           onClick={() => submitBrowserCloseDecision("cancel")}
         >
-          {t("browser.closePrompt.cancel")}
+          {prompt.pending === "cancel" ? t("browser.closePrompt.cancelling") : t("browser.closePrompt.cancel")}
         </Button>
         <Button
           variant="primary"

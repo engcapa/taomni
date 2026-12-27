@@ -1,3 +1,4 @@
+import userEvent from "@testing-library/user-event";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { AppProxyPanel } from "./AppProxyPanel";
@@ -6,9 +7,9 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke: ipc }));
 afterEach(cleanup);
 it("retains application Settings persistence and its existing connection test", async () => {
   ipc.mockImplementation(async (command) => {
-    if (command === "get_app_proxy_config") return { enabled: true, mode: "manual", kind: "http", host: "old", port: 3128, session_id: "", username: "", password_ref: "" };
-    if (command === "list_sessions") return [];
-    if (command === "test_proxy_connection") return "Connected";
+    if (command === "get_app_proxy_config") return { projectionVersion:1,area:"application",editId:"editor-1",enabled: true, mode: "manual", kind: "http", host: "old", port: 3128, session_id: "", username: "", password_ref: "" };
+    if (command === "proxy_editor_options" || command==="list_sessions") return [];
+    if (command === "proxy_editor_test") return "Connected";
     return null;
   });
   render(<AppProxyPanel />);
@@ -16,11 +17,11 @@ it("retains application Settings persistence and its existing connection test", 
   await waitFor(() => expect(ipc).toHaveBeenCalledWith("save_app_proxy_config", { config: expect.objectContaining({ host: "proxy.local" }) }));
   fireEvent.click(screen.getByText("Test", { exact: true }));
   expect(await screen.findByText("Connected")).toBeVisible();
-  expect(ipc).toHaveBeenCalledWith("test_proxy_connection", expect.objectContaining({ testHost: "www.google.com" }));
+  expect(ipc).toHaveBeenCalledWith("proxy_editor_test",{area:"application",edit:expect.objectContaining({editId:"editor-1",host:"proxy.local"})});expect(ipc.mock.calls.some(([c])=>c==="test_proxy_connection")).toBe(false);
 });
 it("persists an embedded proxy without reading or overwriting application settings", async () => {
   ipc.mockClear();
-  ipc.mockImplementation(async (command) => command === "list_sessions" ? [] : null);
+  ipc.mockImplementation(async (command) => command === "proxy_editor_options" || command==="list_sessions" ? [] : null);
   const save = vi.fn().mockResolvedValue(undefined);
   render(<AppProxyPanel value={{ enabled: true, mode: "manual", kind: "http", host: "feature.proxy", port: 3128, username: "", password_ref: "vault:feature", session_id: "" }} onSave={save} />);
   fireEvent.change(screen.getByLabelText("Proxy host"), { target: { value: "independent.proxy" } });
@@ -31,9 +32,9 @@ it("persists an embedded proxy without reading or overwriting application settin
 it("review keeps the old proxy if protection cannot be checked", async () => {
   ipc.mockClear();
   ipc.mockImplementation(async (command) => {
-    if (command === "get_app_proxy_config") return { enabled: true, mode: "manual", kind: "http",
+    if (command === "get_app_proxy_config") return { projectionVersion:1,area:"application",editId:"editor-1",enabled: true, mode: "manual", kind: "http",
       host: "old", port: 3128, session_id: "", username: "", password_ref: "" };
-    if (command === "list_sessions") return [];
+    if (command === "proxy_editor_options" || command==="list_sessions") return [];
     if (command === "browser_app_proxy_preflight") throw new Error("not available");
     return null;
   });
@@ -47,9 +48,9 @@ it("round5 restores the last persisted proxy after two rapid edits", async () =>
   ipc.mockClear();
   let available = false;
   ipc.mockImplementation(async (command) => {
-    if (command === "get_app_proxy_config") return { enabled: true, mode: "manual",
+    if (command === "get_app_proxy_config") return { projectionVersion:1,area:"application",editId:"editor-1",enabled: true, mode: "manual",
       kind: "http", host: "old", port: 3128, session_id: "", username: "", password_ref: "" };
-    if (command === "list_sessions") return [];
+    if (command === "proxy_editor_options" || command==="list_sessions") return [];
     if (!available && command === "browser_app_proxy_preflight") throw new Error("preflight offline");
     return null;
   });
@@ -71,11 +72,11 @@ it("round5 restores the last persisted proxy after two rapid edits", async () =>
 it("round5 keeps the password if saving as a proxy session fails preflight", async () => {
   ipc.mockClear();
   ipc.mockImplementation(async (command) => {
-    if (command === "get_app_proxy_config") return { enabled: true, mode: "manual",
+    if (command === "get_app_proxy_config") return { projectionVersion:1,area:"application",editId:"editor-1",enabled: true, mode: "manual",
       kind: "http", host: "old", port: 3128, session_id: "", username: "", password_ref: "" };
-    if (command === "list_sessions") return [];
+    if (command === "proxy_editor_options" || command==="list_sessions") return [];
     if (command === "vault_status") return { state: "unlocked" };
-    if (command === "vault_put") return { reference: "vault:fake" };
+    if (command === "proxy_editor_stage") return "qa-secret-change";
     if (command === "browser_app_proxy_preflight") throw new Error("preflight offline");
     return null;
   });
@@ -89,4 +90,34 @@ it("round5 keeps the password if saving as a proxy session fails preflight", asy
   expect.soft(password).toHaveValue("qa-example");
   expect.soft(screen.queryByText("Proxy session saved")).toBeNull();
   expect(screen.queryByText(/preflight offline/)).not.toBeNull();
+});
+
+it("renders only credential presence and uses no general vault/session lookup when editing a protected route",async()=>{
+ ipc.mockClear();ipc.mockImplementation(async c=>c==="proxy_editor_options"?[]:null);
+ render(<AppProxyPanel value={{projectionVersion:1,area:"web",editId:"qa-editor",enabled:true,mode:"manual",kind:"http",host:"fixture",port:3128,username:"",password_ref:"",session_id:"",hasUsername:true,hasPassword:true}} onDraft={vi.fn()} testIdPrefix="protected"/>);
+ expect(await screen.findByTestId("proxy-credential-status")).toBeVisible();
+ expect(screen.getByTestId("protected-username")).toHaveValue("");expect(screen.getByTestId("protected-password")).toHaveValue("");
+ expect(ipc.mock.calls.map(([c])=>c)).not.toContain("list_sessions");expect(ipc.mock.calls.map(([c])=>c)).not.toContain("vault_get");
+});
+
+it("allows keyboard users to enable and disable the real application proxy through its named switch", async () => {
+  ipc.mockClear();
+  ipc.mockImplementation(async command => {
+    if (command === "get_app_proxy_config") return { projectionVersion:1,area:"application",editId:"editor",enabled:false,mode:"manual",kind:"http",host:"127.0.0.1",port:3128,username:"",password_ref:"",session_id:"" };
+    if (command === "proxy_editor_options") return [];
+    return null;
+  });
+  const user = userEvent.setup();
+  render(<AppProxyPanel/>);
+  const toggle = await screen.findByRole("switch", { name: "Enable application proxy" });
+  expect(toggle).not.toBeChecked();
+  expect(screen.queryByPlaceholderText("Proxy host")).not.toBeInTheDocument();
+  toggle.focus(); await user.keyboard("[Space]");
+  expect(toggle).toBeChecked();
+  expect(await screen.findByPlaceholderText("Proxy host")).toBeVisible();
+  await waitFor(() => expect(ipc).toHaveBeenCalledWith("save_app_proxy_config", expect.objectContaining({config:expect.objectContaining({enabled:true})})));
+  await user.keyboard("[Enter]");
+  expect(toggle).not.toBeChecked();
+  expect(screen.queryByPlaceholderText("Proxy host")).not.toBeInTheDocument();
+  await waitFor(() => expect(ipc).toHaveBeenCalledWith("save_app_proxy_config", expect.objectContaining({config:expect.objectContaining({enabled:false})})));
 });

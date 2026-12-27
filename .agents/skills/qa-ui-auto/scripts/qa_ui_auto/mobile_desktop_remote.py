@@ -46,7 +46,7 @@ _HTML = """<!doctype html>
 
 def _start_target_server():
     lock = threading.Lock()
-    state = {'loaded': 0, 'events': []}
+    state = {'document_gets': 0, 'loaded': 0, 'events': []}
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, format, *args):
@@ -59,6 +59,9 @@ def _start_target_server():
             self.send_header('Content-Length', str(len(raw)))
             self.end_headers()
             self.wfile.write(raw)
+            if self.path == '/':
+                with lock:
+                    state['document_gets'] += 1
 
         def do_POST(self):
             length = int(self.headers.get('Content-Length', '0') or '0')
@@ -80,17 +83,32 @@ def _start_target_server():
     return server, lock, state
 
 
+def _snapshot(lock, state):
+    with lock:
+        return {'document_gets': state['document_gets'], 'loaded': state['loaded'], 'events': list(state['events'])}
+
+
+def _target_counts(snapshot):
+    # Fixed counts only; never copy typed text, keys, endpoints or pairing material to a failure receipt.
+    return {'target_document_gets': snapshot['document_gets'],
+            'target_loaded_posts': snapshot['loaded'], 'target_event_posts': len(snapshot['events'])}
+
+
 def _wait_state(lock, state, predicate, message, timeout=15.0):
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
-        with lock:
-            snapshot = {'loaded': state['loaded'], 'events': list(state['events'])}
+        snapshot = _snapshot(lock, state)
         if predicate(snapshot):
             return snapshot
         time.sleep(0.05)
-    with lock:
-        snapshot = {'loaded': state['loaded'], 'events': list(state['events'])}
-    raise AssertionError(f'{message}: {snapshot!r}')
+    raise AssertionError(f'{message}: {_target_counts(_snapshot(lock, state))}')
+
+
+def _observe_document(lock, state, timeout=15.0):
+    # The original client load callback remains mandatory. An acknowledged open,
+    # a favicon, a document HTTP response or an isolated POST alone is not a pass.
+    return _wait_state(lock, state, lambda s: s['document_gets'] >= 1 and s['loaded'] >= 1,
+                       'Remote browser did not load target URL', timeout)
 
 
 def _focus_main_window(ctx):
@@ -109,11 +127,77 @@ def _focus_main_window(ctx):
             pass
 
 
+def _open_controlled_window(endpoint, device_token, target_url, receipt):
+    """One authenticated submission. Do not replay the open after uncertain delivery."""
+    receipt['last_started_operation'] = 'open-managed-browser'
+    try:
+        status, _, opened = mobile_wire.http(
+            endpoint, '/desktop/browser', device_token, {'url': target_url}, origin=endpoint,
+        )
+    except TimeoutError:
+        # Never include the endpoint, pairing code, device token or response body.
+        raise TimeoutError('Authenticated managed-browser open timed out before a native result') from None
+    assert status == 200 and isinstance(opened, dict) and opened.get('ok') is True, (
+        f'Managed-browser open failed (HTTP {status})'
+    )
+    receipt['last_completed_operation'] = 'open-managed-browser'
+    return opened
+
+
+def _finish_receipt(ctx, receipt):
+    """Retain this attempt, then bind its successful result to this case only."""
+    report = Path(ctx.case_dir).resolve()
+    owner = ctx.fixture_context
+    if owner is None or Path(owner.case_dir).resolve() != report:
+        raise ValueError('desktop-remote receipt requires its original case context')
+    path = report / 'mobile-desktop-remote-receipt.json'
+    # Never overwrite or adopt an earlier result, even for the same case.
+    with path.open('x', encoding='utf-8') as out:
+        out.write(json.dumps(receipt, indent=2) + '\n')
+    if receipt['passed'] is True:
+        owner.values['mobile_desktop_remote_receipt'] = str(path)
+
+
+def setup_target(ctx):
+    import os
+    import platform
+    if platform.system() != "Windows" or ctx.case_id != "TC-BROWSER-033":
+        return
+    from .fixtures.browser_route_origin import map_windows_fixture
+    ctx.remote_target = _start_target_server()
+    try:
+        ctx.remote_origin = map_windows_fixture(ctx, ctx.remote_target[0])
+        # The owned driver must inherit the current listener before launch.
+        ctx.remote_previous_path = os.environ.get("PATH", "")
+        empty = Path(ctx.case_dir).resolve() / "remote-driver-env"
+        empty.mkdir()
+        os.environ["PATH"] = ctx.remote_previous_path + os.pathsep + str(empty)
+    except Exception:
+        teardown_target(ctx)
+        raise
+
+
+def teardown_target(ctx):
+    import os
+    from .fixtures.browser_route_origin import restore_origin
+    if hasattr(ctx, "remote_previous_path"):
+        os.environ["PATH"] = ctx.remote_previous_path
+        del ctx.remote_previous_path
+    if hasattr(ctx, "remote_target"):
+        restore_origin(ctx)
+        server = ctx.remote_target[0]
+        del ctx.remote_target
+        server.shutdown()
+        server.server_close()
+
+
 def run(ctx, endpoint, pairing_code):
     report = Path(ctx.case_dir).resolve()
     receipt = {'passed': False, 'checks': [], 'window_count': 0, 'display_count': 0, 'event_count': 0}
-    server, lock, state = _start_target_server()
-    target_url = f'http://127.0.0.1:{server.server_address[1]}/'
+    fixture = getattr(ctx, "fixture_context", None)
+    owned = getattr(fixture, "remote_target", None)
+    server, lock, state = owned or _start_target_server()
+    target_url = fixture.remote_origin + "/" if owned else f'http://127.0.0.1:{server.server_address[1]}/'
     try:
         code_value = pairing_code.strip()
         status, _, pair_data = mobile_wire.http(
@@ -123,7 +207,7 @@ def run(ctx, endpoint, pairing_code):
             {'endpoint_label': 'qa-desktop-probe', 'pairing_code': code_value},
             origin=endpoint,
         )
-        assert status == 200 and pair_data and pair_data.get('token'), (status, pair_data)
+        assert status == 200 and pair_data and pair_data.get('token'), f'Pairing failed (HTTP {status})'
         token = pair_data['token']
 
         status, _, sessions = mobile_wire.http(endpoint, '/sessions', token, None, origin=endpoint)
@@ -136,11 +220,13 @@ def run(ctx, endpoint, pairing_code):
         assert status == 403 and (blocked or {}).get('error') == 'screen_capture_disabled', (status, blocked)
         receipt['checks'].append('screen-capture-blocked-until-settings-opt-in')
 
-        status, _, opened = mobile_wire.http(endpoint, '/desktop/browser', token, {'url': target_url}, origin=endpoint)
-        assert status == 200 and (opened or {}).get('ok') is True, (status, opened)
+        opened = _open_controlled_window(endpoint, token, target_url, receipt)
         assert opened.get('window_id') == 'tauri:mobile-remote-browser', opened
         assert opened.get('screen_capture_enabled') is False, opened
-        _wait_state(lock, state, lambda s: s['loaded'] >= 1, 'Remote browser did not load target URL')
+        assert isinstance(opened.get('persistent_sites'), bool), 'missing native storage capability'
+        receipt['browser_storage_capability_reported'] = True
+        receipt['persistent_sites'] = opened['persistent_sites']
+        _observe_document(lock, state)
 
         status, _, win_list = mobile_wire.http(endpoint, '/desktop/windows', token, None, origin=endpoint)
         assert status == 200, (status, win_list)
@@ -257,9 +343,9 @@ def run(ctx, endpoint, pairing_code):
         _focus_main_window(ctx)
         receipt['passed'] = True
     finally:
-        server.shutdown()
-        server.server_close()
-        (report / 'mobile-desktop-remote-receipt.json').write_text(
-            json.dumps(receipt, indent=2) + '\n', encoding='utf-8',
-        )
+        if not owned:
+            server.shutdown()
+            server.server_close()
+        receipt.update(_target_counts(_snapshot(lock, state)))
+        _finish_receipt(ctx, receipt)
     return ', '.join(receipt['checks'])

@@ -2,7 +2,13 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
 
-vi.mock("./layouts/MainLayout", () => ({ MainLayout: () => <div data-testid="main-layout" /> }));
+const desktopImports = vi.hoisted(() => ({ evaluated: 0 }));
+vi.mock("./layouts/MainLayout", () => {
+  desktopImports.evaluated += 1;
+  return { MainLayout: () => <div data-testid="main-layout" /> };
+});
+// Capture module evaluation separately from rendering, independently of test order.
+const importedBeforeRouting = desktopImports.evaluated;
 vi.mock("./components/browser/BrowserDetachedWindow", () => ({
   BrowserDetachedWindow: ({ id }: { id: string }) => (
     <div data-testid="browser-detached-window" data-window-id={id} />
@@ -67,9 +73,12 @@ afterEach(() => {
 
 describe("App route selection", () => {
   it("renders the lazy detached browser window for #browser=<id> without handoff or RDP approvals", async () => {
+    const previous = desktopImports.evaluated;
     setRoute("/#browser=abc12345");
     render(<App />);
     expect(await screen.findByTestId("browser-detached-window")).toHaveAttribute("data-window-id", "abc12345");
+    expect(importedBeforeRouting).toBe(0);
+    expect(desktopImports.evaluated).toBe(previous);
     expect(screen.queryByTestId("main-layout")).toBeNull();
     expect(screen.queryByTestId("rdp-approvals")).toBeNull();
     // Browser windows never use the generic localStorage handoff/reattach store.
@@ -88,6 +97,7 @@ describe("App route selection", () => {
     setRoute("/#browser=../escape");
     const { unmount } = render(<App />);
     expect(await screen.findByTestId("main-layout")).toBeInTheDocument();
+    expect(desktopImports.evaluated).toBe(1);
     expect(screen.getByTestId("rdp-approvals")).toBeInTheDocument();
     unmount();
 

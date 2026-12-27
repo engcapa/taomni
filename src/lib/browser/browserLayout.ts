@@ -6,15 +6,17 @@
  * dialog, tooltip, shell modal, OS-level layer) hides the native view
  * immediately and restores the latest rectangle once the last layer closes.
  */
-import { browserApply, nextBrowserRequestId, type BrowserRect } from "../ipc/browser";
+import { browserApply, nextBrowserRequestId, type BrowserApplyResult, type BrowserRect } from "../ipc/browser";
 import { useBrowserStore } from "../../stores/browserStore";
 
 let layoutSeq = 0;
 
-interface LayoutRequest {
+export interface BrowserSurfaceFrame {
   rect: BrowserRect;
   surfaceVisible: boolean;
 }
+type MeasureSurface = () => BrowserSurfaceFrame | null;
+type LayoutRequest = BrowserSurfaceFrame & { measure?: MeasureSurface };
 let layoutRequest: LayoutRequest | null = null;
 let lastSentLayout: { leaseId: string; epoch: number; rect: BrowserRect; visible: boolean } | null = null;
 
@@ -37,8 +39,18 @@ function rectOrZero(rect: BrowserRect | null | undefined): BrowserRect {
   return rect ?? { x: 0, y: 0, width: 0, height: 0 };
 }
 
+function acceptedLayout(reply: BrowserApplyResult): boolean {
+  if (!reply.accepted) return false;
+  if (reply.result === undefined) return true; // accepted-only preview/older renderer
+  return !!reply.result && typeof reply.result === "object" && "applied" in reply.result && reply.result.applied === true;
+}
+
 /** Send the latest layout when visibility, rect, occlusion or lease changed. */
 export function flushBrowserLayout(force = false): void {
+  deliverBrowserLayout(force, true);
+}
+
+function deliverBrowserLayout(force: boolean, mayRemeasure: boolean): void {
   const state = useBrowserStore.getState();
   if (!layoutRequest) return;
   if (state.status !== "ready" || !state.leaseId || !state.epoch) {
@@ -58,16 +70,40 @@ export function flushBrowserLayout(force = false): void {
     return;
   }
   layoutSeq += 1;
-  lastSentLayout = { leaseId: state.leaseId, epoch: state.epoch, rect, visible };
+  const attempt = { leaseId: state.leaseId, epoch: state.epoch, rect, visible };
+  const seq = layoutSeq;
+  const measure = layoutRequest.measure;
+  const activeId = state.snapshot?.group.activeTabId;
+  const originalNav = state.snapshot?.group.tabs.find((tab) => tab.id === activeId)?.navId;
+  lastSentLayout = attempt;
+  const notApplied = () => {
+    if (lastSentLayout !== attempt) return;
+    lastSentLayout = null;
+    if (!mayRemeasure || !measure || layoutRequest?.measure !== measure) return;
+    const stillOwned = () => {
+      const now = useBrowserStore.getState();
+      return !lastSentLayout && layoutSeq === seq && now.status === "ready" && now.leaseId === attempt.leaseId
+        && now.epoch === state.epoch && now.mountId === state.mountId && now.groupId === state.groupId
+        && now.windowLabel === state.windowLabel && now.identityBinding === state.identityBinding
+        && !now.identitySwitch && now.snapshot?.group.activeTabId === activeId
+        && now.snapshot?.group.tabs.find((tab) => tab.id === activeId)?.navId === originalNav
+        && !!layoutRequest && layoutRequest.measure === measure && effectiveLayoutVisible(layoutRequest.surfaceVisible) === visible;
+    };
+    requestAnimationFrame(() => {
+      if (!stillOwned()) return;
+      const measured = measure();
+      if (!measured || !stillOwned()) return;
+      layoutRequest = { ...measured, measure };
+      deliverBrowserLayout(false, false);
+    });
+  };
   void browserApply({
     leaseId: state.leaseId,
     epoch: state.epoch,
     requestId: nextBrowserRequestId("layout"),
     baseRevision: state.revision,
     action: { type: "layout", rect, visible, layoutSeq },
-  }).catch(() => {
-    // A layout frame lost to a closing lease is harmless; the next report retries.
-  });
+  }).then((reply) => { if (!acceptedLayout(reply)) notApplied(); }, notApplied);
 }
 
 /**
@@ -75,8 +111,8 @@ export function flushBrowserLayout(force = false): void {
  * combined here with occlusion, window visibility and lease state so any
  * overlay immediately hides the native view.
  */
-export function reportBrowserLayout(rect: BrowserRect | null, surfaceVisible: boolean): void {
-  layoutRequest = { rect: rectOrZero(rect), surfaceVisible };
+export function reportBrowserLayout(rect: BrowserRect | null, surfaceVisible: boolean, measure?: MeasureSurface): void {
+  layoutRequest = { rect: rectOrZero(rect), surfaceVisible, measure };
   flushBrowserLayout();
 }
 

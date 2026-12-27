@@ -1,0 +1,165 @@
+id: TC-BROWSER-078
+title: A rejected preview save choice stays recoverable until explicitly retried or cancelled
+description: AC-02 / AC-05. Use the real preview save dialog and its existing invalid filename rule. No injected failure,
+  direct store action, automatic download replay or native file claim.
+modes:
+- browser
+covers:
+- F-BROWSER-1
+tags:
+- p0
+- browser
+- downloads
+fixtures:
+- reset_db
+- browser_site
+ui_standard:
+- UI-FBK-04
+- UI-DLG-07
+timeout_sec: 120
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-browser-078
+- click: '[data-testid="side-tab-browser"]'
+- wait_for: '[data-testid="browser-workspace"]'
+- fill:
+    selector: '[data-testid="browser-address"]'
+    value: ${fixture.browser_site_origin}/
+- press:
+    selector: '[data-testid="browser-address"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="browser-tab"][data-active="true"]'
+    contains: Browser QA Home
+- browser_site_click:
+    browser_selector: '[data-testid="browser-site-link-download"]'
+    native_page: /
+    native_target: download
+- save_download_path:
+    action: choose
+    path: ${fixture.browser_site_download_dir}/unusable?.bin
+- wait_for: '[data-testid="browser-save-pick-error"]'
+- assert_text:
+    selector: '[data-testid="browser-save-pick-error"]'
+    contains: could not confirm your last choice
+- assert_count:
+    selector: '[data-testid="browser-save-pick-cancel"]:focus'
+    equal: 1
+- assert_browser_download:
+    path: ${fixture.browser_site_download_dir}/unusable?.bin
+    absent: true
+- click: '[data-testid="browser-save-pick-retry"]'
+- assert_visible: '[data-testid="text-input-dialog-input"]'
+- save_download_path:
+    action: choose
+    path: ${fixture.browser_site_download_dir}/recovered.bin
+- assert_browser_download:
+    path: ${fixture.browser_site_download_dir}/recovered.bin
+    sha256: ${fixture.browser_site_download_sha256}
+    size: ${fixture.browser_site_download_size}
+- assert_browser_download:
+    path: ${fixture.browser_site_download_dir}/unusable?.bin
+    absent: true
+- browser_site_click:
+    browser_selector: '[data-testid="browser-site-link-download"]'
+    native_page: /
+    native_target: download
+- save_download_path:
+    action: choose
+    path: ${fixture.browser_site_download_dir}/unusable?.bin
+- wait_for: '[data-testid="browser-save-pick-error"]'
+- assert_text:
+    selector: '[data-testid="browser-save-pick-error"]'
+    contains: could not confirm your last choice
+- click: '[data-testid="browser-save-pick-cancel"]'
+- assert_not_visible: '[data-testid="browser-save-pick-error"]'
+- click: '[data-testid="browser-downloads"]'
+- assert_count:
+    selector: '[data-testid="browser-download-task"]'
+    equal: 1
+- assert_text:
+    selector: '[data-testid="browser-download-task"]'
+    contains: recovered.bin
+- assert_browser_download:
+    path: ${fixture.browser_site_download_dir}/recovered.bin
+    sha256: ${fixture.browser_site_download_sha256}
+    size: ${fixture.browser_site_download_size}
+- assert_browser_download:
+    path: ${fixture.browser_site_download_dir}/unusable?.bin
+    absent: true
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R-RETRY
+    ui_standard:
+    - UI-DLG-07
+    - UI-FBK-04
+    requirement: A rejected filename is neither saved nor cancelled. Explicit retry opens a new chooser for the same
+      offer and only the newly chosen valid path is published in preview.
+    actions:
+    - 8
+    - 9
+    - 14
+    - 16
+    checkpoints:
+    - step: 11
+      expectation: The current Save choice review identifies an unconfirmed action.
+    - step: 12
+      expectation: Only the explicit cancellation button initially holds focus.
+    - step: 13
+      expectation: The rejected name has no preview file.
+    - step: 15
+      expectation: A fresh standard Save chooser is actually visible after retry.
+    - step: 17
+      expectation: The new name has the expected controlled projected length and digest.
+    - step: 18
+      expectation: Retry did not reuse or publish the previous invalid name.
+    results:
+    - 11
+    - 12
+    - 13
+    - 15
+    - 17
+    - 18
+  - id: R-CANCEL
+    ui_standard:
+    - UI-DLG-07
+    - UI-FBK-04
+    requirement: Cancelling a still-current failed choice leaves the first completed download intact and does not create
+      a second transfer.
+    actions:
+    - 19
+    - 20
+    - 23
+    - 25
+    checkpoints:
+    - step: 22
+      expectation: A separate second rejection leads to the same bounded review.
+    - step: 24
+      expectation: Explicit cancellation dismisses only its pending review.
+    - step: 26
+      expectation: Opening the real Downloads panel shows exactly one task.
+    - step: 27
+      expectation: That task retains the earlier accepted name.
+    - step: 28
+      expectation: Its projected file still matches the original controlled bytes.
+    - step: 29
+      expectation: The cancelled invalid target does not exist in preview.
+    results:
+    - 22
+    - 24
+    - 26
+    - 27
+    - 28
+    - 29
+  visual:
+  - check: The unconfirmed-save review is readable without its invalid path or private OS diagnostics.
+    method: manual
+    reason: Clipping, contrast and translated copy require visual review.
+  native:
+  - check: A real unavailable native chooser or unconfirmed Core reply must not silently cancel. Check the original owned
+      window, retry and an independent file receipt on qualified hosts.
+    method: manual
+    reason: Do not make a native chooser malfunction to manufacture this branch. TC-BROWSER-007 keeps real OS cancellation
+      and successful bytes; component tests separately cover thrown, missing and stale replies.

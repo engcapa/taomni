@@ -7,6 +7,17 @@ mod windows_update_relaunch;
 fn main() {
     let mut args = std::env::args_os().skip(1);
     let first = args.next();
+    #[cfg(target_os = "linux")]
+    if first.as_deref().and_then(std::ffi::OsStr::to_str)
+        == Some(taomni_lib::linux_webkit_launch::HELPER_ARG)
+    {
+        if args.next().is_some() {
+            std::process::exit(64);
+        }
+        // Same desktop defaults in this fresh process, before starting GTK.
+        unsafe { taomni_lib::linux_startup::prepare_desktop_environment() };
+        std::process::exit(taomni_lib::linux_webkit_launch::helper());
+    }
     if first.as_deref().and_then(std::ffi::OsStr::to_str) == Some(taomni_lib::PLUGIN_WATCHDOG_ARG) {
         std::process::exit(taomni_lib::run_plugin_watchdog(args));
     }

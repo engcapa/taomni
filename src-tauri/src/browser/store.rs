@@ -50,6 +50,8 @@ pub fn init_tables(conn: &Connection) -> rusqlite::Result<()> {
         CREATE INDEX IF NOT EXISTS idx_browser_bookmarks_created
             ON browser_bookmarks(created_at DESC);
 
+        CREATE TABLE IF NOT EXISTS browser_download_display (id INTEGER PRIMARY KEY CHECK(id=1),show_completed INTEGER NOT NULL DEFAULT 1 CHECK(show_completed IN(0,1)));
+        INSERT OR IGNORE INTO browser_download_display(id) VALUES(1);
         CREATE TABLE IF NOT EXISTS browser_preferences (
             id INTEGER PRIMARY KEY CHECK (id = 1),
             schema_version INTEGER NOT NULL DEFAULT {schema},

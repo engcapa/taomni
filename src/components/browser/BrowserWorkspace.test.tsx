@@ -1,3 +1,4 @@
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { BrowserWorkspace } from "./BrowserWorkspace";
@@ -9,6 +10,17 @@ import { resetBrowserStubForTests, STUB_STATE_KEY } from "../../stubs/commands/b
 import { resetBrowserStubTimersForTests } from "../../stubs/commands/browser";
 import { browserQa } from "../../stubs/commands/browserStubState";
 import { BROWSER_QA_SCENARIO_KEY } from "../../lib/browser/stubPage";
+
+vi.mock("../../lib/ipc/browserIdentity", async (importOriginal) => {
+  const actual=await importOriginal<typeof import("../../lib/ipc/browserIdentity")>();
+  const call=async(name:string,args:Record<string,unknown>={})=>(await import("../../stubs/commands/browser")).invokeBrowser(name,args);
+  return {...actual,
+    listenBrowserIdentityChanges:async(handler:(event:{revision:number})=>void)=>(await import("../../stubs/tauri-event")).listen<{revision:number}>(actual.BROWSER_IDENTITY_CHANGE_EVENT,event=>handler(event.payload)),
+    browserIdentityStartup:(leaseId:string,epoch:number,dismiss=false)=>call("browser_identity_startup",{leaseId,epoch,dismiss}),
+    browserDownloadDisplay:(leaseId:string,epoch:number,showCompleted?:boolean)=>call("browser_identity_download_display",{leaseId,epoch,showCompleted}),
+    browserIdentityImpact:(identityId:string,operation:string)=>call("browser_identity_impact",{identityId,operation}),browserIdentityDraft:(leaseId:string,epoch:number,tabId:string,present:boolean)=>call("browser_identity_draft",{leaseId,epoch,tabId,present}),
+    browserIdentityList:()=>call("browser_identity_list"),browserIdentityApply:(a:Record<string,unknown>)=>call("browser_identity_apply",{requestId:crypto.randomUUID(),...a}),browserIdentityActivate:(a:Record<string,unknown>)=>call("browser_identity_activate",a)};
+});
 
 const dialogMock = vi.hoisted(() => ({ selectSaveFilePath: vi.fn() }));
 
@@ -114,6 +126,125 @@ describe("BrowserWorkspace (main window, browser preview)", () => {
     document.body.innerHTML = "";
   });
 
+  it("explains that a preview cannot provide a private engine without opening a regular substitute",async()=>{
+    const {host}=renderWorkspace();await ready(host);
+    fireEvent.click(screen.getByTestId("browser-identity"));
+    fireEvent.click(await screen.findByTestId("browser-private-new"));
+    expect(await screen.findByTestId("browser-private-unavailable")).toHaveTextContent(/isolated desktop browser engine/i);
+    expect(useBrowserStore.getState().identityBinding?.context.kind).toBe("regular");
+    expect(screen.queryByTestId("browser-private-badge")).toBeNull();
+  });
+  it("starts a fresh workspace with a Core-provided ordinary identity chooser and safe cancel",async()=>{
+    const {loadState,saveState}=await import("../../stubs/commands/browserStubState");const saved=loadState();saved.startupMode="chooseIdentity";saveState(saved);
+    const {host}=renderWorkspace();await ready(host);await screen.findByTestId("browser-startup-dialog");expect(screen.getByTestId("browser-startup-option")).toHaveTextContent("Default");
+    fireEvent.click(screen.getByTestId("browser-startup-cancel"));await waitFor(()=>expect(screen.queryByTestId("browser-startup-dialog")).not.toBeInTheDocument());
+    expect(screen.getByTestId("browser-identity")).toHaveTextContent("Default");expect(browserQa.navigations).toHaveLength(0);
+  });
+  it("copies a selected display setting using the real downloads panel and toolbar create button",async()=>{
+    const {host}=renderWorkspace();await ready(host);
+    await waitFor(()=>expect(screen.getByTestId("browser-identity")).toHaveTextContent("Default"));
+    fireEvent.click(screen.getByTestId("browser-downloads"));const show=await screen.findByTestId("browser-download-show-completed");expect(show).toBeChecked();
+    fireEvent.click(show);await waitFor(()=>expect(show).not.toBeChecked());fireEvent.click(screen.getByTestId("browser-panel-close"));
+    fireEvent.click(screen.getByTestId("browser-identity"));fireEvent.change(screen.getByTestId("browser-identity-name"),{target:{value:"Copy UI"}});
+    const option=screen.getAllByTestId("browser-copy-category").find(el=>el.getAttribute("data-category")==="downloads")!;expect(option).not.toBeChecked();fireEvent.click(option);expect(option).toBeChecked();
+    fireEvent.click(screen.getByTestId("browser-identity-create"));fireEvent.click(await screen.findByTestId("browser-identity-option"));
+    await waitFor(()=>expect(screen.getByTestId("browser-identity")).toHaveTextContent("Copy UI"));fireEvent.click(screen.getByTestId("browser-downloads"));
+    await waitFor(()=>expect(screen.getByTestId("browser-download-show-completed")).not.toBeChecked());
+  });
+
+  it("reviews, cancels, disables, re-enables and deletes an unused identity from the same toolbar", async()=>{
+    const {host}=renderWorkspace();await ready(host);await waitFor(()=>expect(screen.getByTestId("browser-identity")).toHaveTextContent("Default"));
+    fireEvent.click(screen.getByTestId("browser-identity"));
+    fireEvent.change(screen.getByTestId("browser-identity-name"),{target:{value:"Review QA"}});fireEvent.click(screen.getByTestId("browser-identity-create"));
+    const option=await screen.findByTestId("browser-identity-option");const id=useBrowserStore.getState().identityDirectory!.identities.find(x=>x.name==="Review QA")!.id;
+    fireEvent.click(screen.getByTestId("browser-identity-management").querySelector("summary")!);
+    fireEvent.change(screen.getByTestId("browser-manage-target"),{target:{value:id}});
+    fireEvent.click(screen.getByTestId("browser-manage-disable"));
+    await screen.findByRole("alertdialog");expect(option).toBeEnabled();fireEvent.click(screen.getByTestId("browser-manage-cancel"));expect(option).toBeEnabled();
+    fireEvent.click(screen.getByTestId("browser-manage-disable"));fireEvent.click(await screen.findByTestId("browser-manage-confirm"));
+    await waitFor(()=>expect(option).toBeDisabled());fireEvent.click(screen.getByTestId("browser-manage-enable"));await waitFor(()=>expect(option).toBeEnabled());
+    fireEvent.click(screen.getByTestId("browser-manage-delete"));fireEvent.click(await screen.findByTestId("browser-manage-confirm"));
+    await waitFor(()=>expect(screen.queryByTestId("browser-identity-option")).not.toBeInTheDocument());expect(screen.getByTestId("browser-identity-current")).toHaveTextContent("Default");
+  });
+
+  it("uses the avatar keyboard entry, ignores composition, switches a focused option and cancels only the inner review",async()=>{
+    const {host}=renderWorkspace();await ready(host);const u=userEvent.setup();
+    const trigger=screen.getByTestId("browser-identity");await waitFor(()=>expect(trigger).toBeEnabled());
+    trigger.focus();await u.keyboard(" ");const current=await screen.findByTestId("browser-identity-current");expect(current).toHaveFocus();
+    await u.type(screen.getByTestId("browser-identity-name"),"Keyboard Work");await u.click(screen.getByTestId("browser-identity-create"));
+    const opt=await screen.findByTestId("browser-identity-option");current.focus();await u.keyboard("{ArrowDown}");expect(opt).toHaveFocus();
+    const ignored=new KeyboardEvent("keydown",{key:"Enter",bubbles:true,cancelable:true,isComposing:true});expect(opt.dispatchEvent(ignored)).toBe(false);expect(screen.getByTestId("browser-identity-dialog")).toBeVisible();
+    await u.keyboard("{Escape}");expect(trigger).toHaveFocus();
+    await u.keyboard("{Enter}");await u.keyboard("{ArrowDown}{Enter}");await waitFor(()=>expect(trigger).toHaveAccessibleName(/Keyboard Work/));
+    await u.click(trigger);await u.click(screen.getByTestId("browser-identity-management").querySelector("summary")!);
+    const id=useBrowserStore.getState().identityDirectory!.identities.find(x=>x.name==="Keyboard Work")!.id;
+    await u.selectOptions(screen.getByTestId("browser-manage-target"),id);const disable=screen.getByTestId("browser-manage-disable");await u.click(disable);
+    await screen.findByTestId("browser-manage-review");expect(screen.getByTestId("browser-manage-cancel")).toHaveFocus();
+    await u.keyboard("{Escape}");expect(screen.queryByTestId("browser-manage-review")).toBeNull();expect(screen.getByTestId("browser-identity-dialog")).toBeVisible();expect(disable).toHaveFocus();
+  });
+
+  it("opens an asynchronously prepared destructive review with Cancel enabled and keeps its parent intact", async () => {
+    const {host} = renderWorkspace(); await ready(host);
+    const u = userEvent.setup();
+    await u.click(screen.getByTestId("browser-identity"));
+    await u.type(screen.getByTestId("browser-identity-name"), "Pending review");
+    await u.click(screen.getByTestId("browser-identity-create"));
+    const option = await screen.findByTestId("browser-identity-option");
+    await u.click(screen.getByTestId("browser-identity-management").querySelector("summary")!);
+    const id = useBrowserStore.getState().identityDirectory!.identities.find(x => x.name === "Pending review")!.id;
+    await u.selectOptions(screen.getByTestId("browser-manage-target"), id);
+    const ipc = await import("../../lib/ipc/browserIdentity");
+    const original = ipc.browserIdentityImpact;
+    let resolve!: () => void;
+    const gate = new Promise<void>(done => { resolve = done; });
+    const impact = vi.spyOn(ipc, "browserIdentityImpact").mockImplementationOnce(async (...args) => {
+      await gate; return original(...args);
+    });
+    try {
+      const disable = screen.getByTestId("browser-manage-disable");
+      await u.click(disable);
+      expect(disable).toBeDisabled();
+      expect(screen.queryByRole("alertdialog")).toBeNull();
+      expect(impact).toHaveBeenCalledExactlyOnceWith(id, "disable");
+      await act(async () => { resolve(); await gate; });
+      const review = await screen.findByRole("alertdialog");
+      const cancel = within(review).getByTestId("browser-manage-cancel");
+      expect(cancel).toBeEnabled(); expect(cancel).toHaveFocus();
+      await u.keyboard("{Shift>}{Tab}{/Shift}");
+      expect(within(review).getByTestId("browser-manage-confirm")).toHaveFocus();
+      await u.keyboard("{Tab}"); expect(cancel).toHaveFocus();
+      await u.keyboard("{Escape}");
+      expect(screen.queryByRole("alertdialog")).toBeNull();
+      expect(screen.getByTestId("browser-identity-dialog")).toBeVisible();
+      expect(disable).toHaveFocus(); expect(option).toBeEnabled();
+      await u.click(disable);
+      const second = await screen.findByRole("alertdialog");
+      expect(within(second).getByTestId("browser-manage-cancel")).toHaveFocus();
+      await u.click(within(second).getByTestId("browser-manage-cancel"));
+      expect(disable).toHaveFocus(); expect(option).toBeEnabled();
+    } finally { impact.mockRestore(); }
+  });
+
+  it("creates an identity from the toolbar and switches back to the same original tab group", async () => {
+    const {host}=renderWorkspace();
+    await ready(host);
+    await waitFor(()=>expect(screen.getByTestId("browser-identity")).toHaveTextContent("Default"));
+    const first=useBrowserStore.getState().snapshot!.group;
+    const oldLease=useBrowserStore.getState().leaseId;
+    fireEvent.click(screen.getByTestId("browser-identity"));
+    fireEvent.change(screen.getByTestId("browser-identity-name"),{target:{value:"Work QA"}});
+    fireEvent.click(screen.getByTestId("browser-identity-create"));
+    const option=await screen.findByTestId("browser-identity-option");
+    fireEvent.click(option);
+    await waitFor(()=>expect(screen.getByTestId("browser-identity")).toHaveTextContent("Work QA"));
+    expect(useBrowserStore.getState().leaseId).not.toBe(oldLease);
+    expect(useBrowserStore.getState().snapshot!.group.id).not.toBe(first.id);
+    fireEvent.click(screen.getByTestId("browser-identity"));
+    fireEvent.click(await screen.findByTestId("browser-identity-option"));
+    await waitFor(()=>expect(screen.getByTestId("browser-identity")).toHaveTextContent("Default"));
+    expect(useBrowserStore.getState().snapshot!.group).toEqual(first);
+  });
+
   it("portals exactly one tab strip into the ControlBar host, auto-focuses the address bar and marks tabs", async () => {
     const { host } = renderWorkspace();
     await ready(host);
@@ -131,7 +262,7 @@ describe("BrowserWorkspace (main window, browser preview)", () => {
     expect(screen.queryByTestId("browser-module-install-prompt")).toBeNull();
   });
 
-  it.each(["same", "changed", "unknown"] as const)("handles a blank tab revision conflict with %s ownership", async (scenario) => {
+  it.each(["same", "changed", "unknown", "revision-only"] as const)("handles a blank tab revision conflict with %s ownership", async (scenario) => {
     const { host } = renderWorkspace();
     await ready(host);
     const original = useBrowserStore.getState().applyBrowserAction;
@@ -143,7 +274,12 @@ describe("BrowserWorkspace (main window, browser preview)", () => {
         if (scenario === "unknown") throw new Error("lost reply");
         const state = useBrowserStore.getState();
         const revision = state.revision + 1;
-        useBrowserStore.setState({ revision, epoch: state.epoch + Number(scenario === "changed") });
+        // The real store refreshes the *snapshot* on a conflict. Updating only
+        // its revision counter cannot prove the blank document is unchanged.
+        useBrowserStore.setState({
+          revision, epoch: state.epoch + Number(scenario === "changed"),
+          snapshot: scenario === "revision-only" || !state.snapshot ? state.snapshot : { ...state.snapshot, revision },
+        });
         return { accepted: false, revision };
       },
     });
@@ -286,8 +422,8 @@ describe("BrowserWorkspace (main window, browser preview)", () => {
     expect(within(host).getAllByTestId("browser-tab")).toHaveLength(1);
 
     fireEvent.click(screen.getByTestId("browser-more"));
-    await waitFor(() => expect(screen.getByTestId("browser-restore-session")).toBeInTheDocument());
-    fireEvent.click(screen.getByTestId("browser-restore-session"));
+    const restore = await within(await screen.findByTestId("browser-more-menu")).findByTestId("browser-restore-session");
+    fireEvent.click(restore);
     await waitFor(() => expect(within(host).getAllByTestId("browser-tab")).toHaveLength(2));
     // Only the active (last) entry loads; the other stays deferred until selected.
     await waitFor(() => expect(screen.getByTestId("browser-site-page-b")).toBeInTheDocument());
@@ -328,7 +464,7 @@ describe("BrowserWorkspace (main window, browser preview)", () => {
     await act(async () => {
       fireEvent.click(screen.getByTestId("browser-site-link-download"));
     });
-    await waitFor(() => expect(dialogMock.selectSaveFilePath).toHaveBeenCalledWith("browser-qa.bin"));
+    await waitFor(() => expect(dialogMock.selectSaveFilePath).toHaveBeenCalledWith("browser-qa.bin", undefined, "Save from http://127.0.0.1:41234 · application/octet-stream"));
     fireEvent.click(screen.getByTestId("browser-downloads"));
     await waitFor(() => expect(screen.getByTestId("browser-panel-downloads")).toBeInTheDocument());
     await waitFor(() => expect(screen.getByTestId("browser-download-task")).toBeInTheDocument());

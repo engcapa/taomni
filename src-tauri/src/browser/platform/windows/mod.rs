@@ -18,17 +18,31 @@
 //!   route is applied (`route-unset`) or while blocked (`network-blocked`).
 
 mod admission;
+mod authentication;
+mod dispatch;
 mod downloads;
 mod environment;
 mod handlers;
+mod navigation;
+mod navigation_actions;
 mod ops;
 mod popup;
 mod popup_probe;
+mod protocol;
+mod resource_guard;
+mod retire_handles;
+mod security;
 mod state;
+use dispatch::{dispatch_app, dispatch_window, window_hwnd, window_hwnd_raw};
+mod site_permissions;
+mod store_binding;
+pub(crate) mod store_release;
+mod store_release_event;
 mod view;
+mod view_guard;
 
 use super::decide::{WindowLayout, clamp_zoom};
-use super::proxy::{UpstreamKind, UpstreamProxy};
+use super::native_proxy::{self, Lease};
 use super::site::SitePaths;
 use crate::browser::driver::{
     DriverEvent, DriverSink, LeaveProbeOutcome, LeaveProtection, ViewSpec,
@@ -63,16 +77,13 @@ fn not_found(detail: &str) -> BrowserError {
 
 #[derive(Default)]
 struct RouteRuntime {
-    configured: bool,
-    /// Chromium proxy argument value (`http://host:port` / `socks5://host:port`)
-    /// or `None` for explicit direct mode.
-    proxy_url: Option<String>,
-    key: String,
+    lease: Option<Lease>,
 }
-
 pub(super) struct RouteSnapshot {
     pub proxy_url: Option<String>,
+    pub installation: String,
     pub key: String,
+    authenticated: bool,
 }
 
 #[derive(Default)]
@@ -105,7 +116,14 @@ impl PlatformInner {
     pub(super) fn emit(&self, event: DriverEvent) {
         let sink = self.sink.read().ok().and_then(|slot| slot.clone());
         if let Some(sink) = sink {
-            sink(event);
+            sink(None, event);
+        }
+    }
+
+    pub(super) fn emit_view(&self, view_epoch: u64, event: DriverEvent) {
+        let sink = self.sink.read().ok().and_then(|slot| slot.clone());
+        if let Some(sink) = sink {
+            sink(Some(view_epoch), event);
         }
     }
 
@@ -116,14 +134,14 @@ impl PlatformInner {
     pub(super) fn route_configured(&self) -> bool {
         self.route
             .lock()
-            .map(|route| route.configured)
+            .map(|route| route.lease.is_some())
             .unwrap_or(false)
     }
 
     pub(super) fn route_is_proxy(&self) -> bool {
         self.route
             .lock()
-            .map(|route| route.proxy_url.is_some())
+            .map(|route| route.lease.as_ref().is_some_and(|l| l.endpoint.is_some()))
             .unwrap_or(false)
     }
 
@@ -133,12 +151,15 @@ impl PlatformInner {
 
     pub(super) fn route_snapshot(&self) -> Result<RouteSnapshot, BrowserError> {
         let route = self.route.lock().map_err(|_| proxy_failed("route"))?;
-        if !route.configured {
-            return Err(proxy_failed("route-unset"));
-        }
+        let lease = route
+            .lease
+            .as_ref()
+            .ok_or_else(|| proxy_failed("route-unset"))?;
         Ok(RouteSnapshot {
-            proxy_url: route.proxy_url.clone(),
-            key: route.key.clone(),
+            proxy_url: lease.endpoint.as_ref().map(|e| e.url()),
+            key: lease.key.clone(),
+            installation: lease.installation_key(),
+            authenticated: lease.local().is_some(),
         })
     }
 
@@ -168,111 +189,11 @@ pub struct PlatformDriver {
     inner: Arc<PlatformInner>,
 }
 
-fn build_route(route: &ResolvedEgress) -> Result<(String, Option<String>), BrowserError> {
-    let scope = if route.is_direct() { "direct" } else { "proxy" };
-    let key = format!("{scope}:{}", route.version);
-    if route.is_direct() {
-        return Ok((key, None));
-    }
-    let upstream =
-        UpstreamProxy::from_resolved(route)?.ok_or_else(|| proxy_failed("proxy-route"))?;
-    if !upstream.username.is_empty() || !upstream.password.is_empty() {
-        // WebView2 exposes no supported proxy-auth hook for fixed environment
-        // arguments; reject fail-closed instead of losing credentials or
-        // bypassing the proxy.
-        return Err(proxy_failed("proxy-auth"));
-    }
-    let scheme = match upstream.kind {
-        UpstreamKind::Http => "http",
-        UpstreamKind::Socks5 => "socks5",
-    };
-    Ok((
-        key,
-        Some(format!("{scheme}://{}:{}", upstream.host, upstream.port)),
-    ))
-}
-
-fn window_hwnd_raw(app: &AppHandle, label: &str) -> Result<usize, BrowserError> {
-    let window = app
-        .get_webview_window(label)
-        .ok_or_else(|| not_found("window"))?;
-    let handle = window
-        .hwnd()
-        .map_err(|_| BrowserError::unavailable("window"))?;
-    Ok(handle.0 as usize)
-}
-
-fn window_hwnd(app: &AppHandle, label: &str) -> Result<HWND, BrowserError> {
-    window_hwnd_raw(app, label).map(|raw| HWND(raw as *mut core::ffi::c_void))
-}
-
-fn dispatch_on_ui<T: Send + 'static>(
-    app: &AppHandle,
-    ui_tid: u32,
-    f: impl FnOnce() -> Result<T, BrowserError> + Send + 'static,
-) -> Result<T, BrowserError> {
-    if unsafe { GetCurrentThreadId() } == ui_tid {
-        return f();
-    }
-    let (tx, rx) = mpsc::sync_channel::<Result<T, BrowserError>>(1);
-    app.run_on_main_thread(move || {
-        let _ = tx.send(f());
-    })
-    .map_err(|_| BrowserError::unavailable("main-thread"))?;
-    rx.recv_timeout(MAIN_THREAD_TIMEOUT)
-        .map_err(|_| BrowserError::unavailable("main-thread-timeout"))?
-}
-
-fn ui_thread_of_window(hwnd: HWND) -> u32 {
-    unsafe { GetWindowThreadProcessId(hwnd, None) }
-}
-
-fn dispatch_window<T: Send + 'static>(
-    app: &AppHandle,
-    inner: Arc<PlatformInner>,
-    label: String,
-    f: impl FnOnce() -> Result<T, BrowserError> + Send + 'static,
-) -> Result<T, BrowserError> {
-    let hwnd = window_hwnd(app, &label)?;
-    let tid = ui_thread_of_window(hwnd);
-    if tid == 0 {
-        return Err(BrowserError::unavailable("window"));
-    }
-    let _ = inner
-        .ui_thread
-        .compare_exchange(0, tid, Ordering::SeqCst, Ordering::SeqCst);
-    dispatch_on_ui(app, tid, f)
-}
-
-fn dispatch_app<T: Send + 'static>(
-    app: &AppHandle,
-    inner: Arc<PlatformInner>,
-    f: impl FnOnce() -> Result<T, BrowserError> + Send + 'static,
-) -> Result<T, BrowserError> {
-    let mut tid = inner.ui_thread.load(Ordering::SeqCst);
-    if tid == 0 {
-        if let Some(hwnd) = app
-            .webview_windows()
-            .values()
-            .find_map(|window| window.hwnd().ok())
-        {
-            tid = ui_thread_of_window(HWND(hwnd.0));
-            if tid != 0 {
-                let _ =
-                    inner
-                        .ui_thread
-                        .compare_exchange(0, tid, Ordering::SeqCst, Ordering::SeqCst);
-            }
-        }
-    }
-    if tid == 0 {
-        // No window exists yet; no UI-thread COM objects can exist either.
-        return f();
-    }
-    dispatch_on_ui(app, tid, f)
-}
-
 impl PlatformDriver {
+    pub(crate) fn download_driver_id(&self) -> u64 {
+        self.inner.id
+    }
+
     pub fn new(paths: ProfilePaths) -> Self {
         let (engine, available, unavailable_detail) = environment::engine_info();
         let id = NEXT_DRIVER_ID.fetch_add(1, Ordering::Relaxed);
@@ -312,11 +233,6 @@ impl PlatformDriver {
         let find_supported = environment::supports_find(&inner.engine);
         let mut limitations = vec![
             CapabilityLimitation {
-                capability: "proxy-auth".into(),
-                code: "UNSUPPORTED".into(),
-                detail_id: "windows-proxy-auth-unavailable".into(),
-            },
-            CapabilityLimitation {
                 capability: "leave-probe".into(),
                 code: "UNSUPPORTED".into(),
                 detail_id: "leave-probe-unsupported".into(),
@@ -340,9 +256,10 @@ impl PlatformDriver {
             persistent_sites: true,
             live_move: true,
             find: find_supported,
-            download_kinds: vec!["managed-get".into(), "native-response".into()],
+            download_kinds: vec!["native-response".into()],
             engine: inner.engine.clone(),
             limitations,
+            capabilities: Vec::new(),
         }
     }
 
@@ -382,11 +299,12 @@ impl PlatformDriver {
     }
 
     pub fn set_proxy(&self, route: ResolvedEgress) -> Result<(), BrowserError> {
-        let (key, proxy_url) = build_route(&route)?;
+        let plan = native_proxy::plan(&route)?;
+        let key = &plan.key;
         {
             let active = self.inner.env_key.lock().ok().and_then(|slot| slot.clone());
             if let Some(active) = active {
-                if active != key && self.inner.view_count.load(Ordering::SeqCst) > 0 {
+                if &active != key && self.inner.view_count.load(Ordering::SeqCst) > 0 {
                     // The environment's Chromium proxy flags are fixed at
                     // environment creation. Fail closed; Core blocks the old
                     // route, destroys views and retries `set_proxy`.
@@ -394,22 +312,40 @@ impl PlatformDriver {
                 }
             }
         }
-        {
-            let mut state = self.inner.route.lock().map_err(|_| proxy_failed("route"))?;
-            state.configured = true;
-            state.proxy_url = proxy_url;
-            state.key = key;
+        if !self.inner.is_blocked() && self.inner.route_key().ok().as_ref() == Some(key) {
+            return Ok(());
         }
+        let lease = Lease::prepare(plan, &route)?;
+        let old = self
+            .inner
+            .route
+            .lock()
+            .map_err(|_| proxy_failed("route"))?
+            .lease
+            .replace(lease);
+        drop(old);
         self.inner.blocked.store(false, Ordering::SeqCst);
         Ok(())
     }
 
     pub fn block_network(&self) -> Result<(), BrowserError> {
         self.inner.blocked.store(true, Ordering::SeqCst);
+        let retired = self
+            .inner
+            .route
+            .lock()
+            .map_err(|_| proxy_failed("route"))?
+            .lease
+            .take();
+        drop(retired);
         let inner = self.inner.clone();
-        if inner.view_count.load(Ordering::SeqCst) == 0 {
-            inner.clear_env_key();
-            return Ok(());
+        let cached = inner.env_key.lock().ok().map(|key| key.is_some());
+        if !super::windows_retirement::needs_ui_drain(
+            inner.view_count.load(Ordering::SeqCst),
+            inner.ui_thread.load(Ordering::SeqCst),
+            cached,
+        ) {
+            return Ok(()); // No UI thread, controller or cached environment was ever observed.
         }
         let Some(app) = inner.app() else {
             return Err(BrowserError::new(ErrorCode::Unavailable, true).detail("network-block"));
@@ -418,7 +354,10 @@ impl PlatformDriver {
         let result = dispatch_app(&app, inner.clone(), move || {
             ops::block_network_main(&run_inner)
         });
-        inner.clear_env_key();
+        // An unavailable UI thread is not proof the cached environment was retired.
+        if result.is_ok() {
+            inner.clear_env_key();
+        }
         result
     }
 
@@ -504,7 +443,7 @@ impl PlatformDriver {
         })
     }
 
-    pub fn navigate(&self, tab_id: &str, url: &str) -> Result<(), BrowserError> {
+    pub fn navigate(&self, tab_id: &str, url: &str, view_epoch: u64) -> Result<(), BrowserError> {
         self.ensure_available()?;
         self.ensure_live_route()?;
         let target = super::decide::validate_target_url(url)?;
@@ -521,7 +460,7 @@ impl PlatformDriver {
             .ok_or_else(|| not_found("tab"))?;
         let tab = tab_id.to_string();
         dispatch_window(&app, inner.clone(), label, move || {
-            view::navigate_main(&inner, &tab, &target)
+            view::navigate_main(&inner, &tab, &target, view_epoch)
         })
     }
 
@@ -541,7 +480,7 @@ impl PlatformDriver {
             .ok_or_else(|| not_found("tab"))?;
         let tab = tab_id.to_string();
         dispatch_window(&app, inner.clone(), label, move || {
-            view::navigation_action_main(&inner, &tab, action)
+            navigation_actions::navigation_action_main(&inner, &tab, action)
         })
     }
 

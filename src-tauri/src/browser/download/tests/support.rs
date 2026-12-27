@@ -628,9 +628,25 @@ impl Harness {
     }
 
     pub(crate) fn choose(&self, offer_id: &str, target: &Path, overwrite: bool) -> ChooseOutcome {
-        self.manager
-            .choose_with_outcome(offer_id, target.to_str(), overwrite)
-            .expect("choose")
+        let outcome = self
+            .manager
+            .choose_with_outcome(offer_id, target.to_str(), false)
+            .expect("choose");
+        if overwrite
+            && let Some(id) = outcome.decision_id.as_deref()
+            && self
+                .manager
+                .snapshot()
+                .2
+                .iter()
+                .any(|d| d.decision_id == id && d.kind == "overwrite")
+        {
+            return self
+                .manager
+                .answer_with_outcome(id, "overwrite")
+                .expect("confirm existing file");
+        }
+        outcome
     }
 
     /// Create an offer and choose a fresh target, returning the created task id.

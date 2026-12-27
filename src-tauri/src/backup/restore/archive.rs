@@ -14,14 +14,14 @@ fn archive_file(
     path: &Path,
     password: Option<&str>,
     context: &super::super::snapshot_context::SnapshotContext,
-) -> Result<File, String> {
+) -> Result<(File, bool), String> {
     context.check()?;
     let mut file = File::open(path).map_err(|e| e.to_string())?;
     let mut magic = [0u8; 13];
     let n = file.read(&mut magic).map_err(|e| e.to_string())?;
     file.seek(SeekFrom::Start(0)).map_err(|e| e.to_string())?;
     if !is_encrypted_bytes(&magic[..n]) {
-        return Ok(file);
+        return Ok((file, false));
     }
     let password = password.unwrap_or_default().trim();
     if password.is_empty() {
@@ -42,7 +42,7 @@ fn archive_file(
     decoded
         .seek(SeekFrom::Start(0))
         .map_err(|e| e.to_string())?;
-    Ok(decoded)
+    Ok((decoded, true))
 }
 
 const MAX_ARCHIVE_BYTES: u64 = 1024 * 1024 * 1024 * 1024;
@@ -56,10 +56,8 @@ pub(super) fn verified_archive_with_context(
     if std::fs::metadata(path).map_err(|e| e.to_string())?.len() > MAX_ARCHIVE_BYTES {
         return Err("Archive exceeds the supported 1 TiB limit".into());
     }
-    let encrypted =
-        super::super::crypto::is_encrypted_stream(File::open(path).map_err(|e| e.to_string())?);
-    let mut archive = ZipArchive::new(archive_file(path, password, context)?)
-        .map_err(|e| format!("Invalid archive: {e}"))?;
+    let (opened, encrypted) = archive_file(path, password, context)?;
+    let mut archive = ZipArchive::new(opened).map_err(|e| format!("Invalid archive: {e}"))?;
     if archive.len() > 1_000_000 {
         return Err("Too many archive entries".into());
     }
@@ -88,6 +86,11 @@ pub(super) fn verified_archive_with_context(
     let mut total = 0u64;
     for entry in &manifest.files {
         destination(Path::new("."), &manifest, &entry.path)?;
+        if entry.path == "browser/portable-v1.json"
+            && entry.size_bytes > taomni_browser_routing::portable::MAX_BYTES as u64
+        {
+            return Err("browser-backup-size".into());
+        }
         if !names.insert(entry.path.to_lowercase()) {
             return Err("Duplicate backup entry".into());
         }
@@ -127,6 +130,7 @@ pub(super) fn verified_archive_with_context(
         let mut hash = Sha256::new();
         let mut buffer = [0u8; 65536];
         let mut header = Vec::with_capacity(16);
+        let mut browser_payload = (name == "browser/portable-v1.json").then(Vec::new);
         let mut length = 0u64;
         loop {
             context.check()?;
@@ -142,10 +146,19 @@ pub(super) fn verified_archive_with_context(
             if header.len() < 16 {
                 header.extend_from_slice(&buffer[..n.min(16 - header.len())]);
             }
+            if let Some(bytes) = browser_payload.as_mut() {
+                bytes.extend_from_slice(&buffer[..n]);
+            }
             hash.update(&buffer[..n]);
         }
         if length != expected.size_bytes || hex::encode(hash.finalize()) != expected.sha256 {
             return Err(format!("Checksum mismatch for {name}"));
+        }
+        if let Some(bytes) = browser_payload {
+            let portable = crate::browser::portable_backup::parse(&bytes)?;
+            if portable.history_included && !manifest.encrypted {
+                return Err("Unprotected browser history is not accepted".into());
+            }
         }
         if let Some(kind) = plugin_entries.get(&name) {
             let declared_db = *kind == PluginDataFileKind::Sqlite;

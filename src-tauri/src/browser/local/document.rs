@@ -57,6 +57,13 @@ pub(crate) fn document_with_base(
     }
     // Static resources are routed before the parser can start loading them.
     for node in document.select("*").nodes() {
+        if base.is_none()
+            && node.node_name().is_some_and(|n| n.as_ref() == "a")
+            && let Some(value) = node.attr("href")
+            && let Some((set, from)) = &ctx.associated
+        {
+            set.observe(from, &value);
+        }
         for attribute in ["src", "poster", "background", "data"] {
             if let Some(value) = node.attr(attribute) {
                 let rewritten = rewrite::reference(&value, base, ctx)?;

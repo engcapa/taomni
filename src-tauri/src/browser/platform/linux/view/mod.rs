@@ -40,11 +40,16 @@
 //! This file constructs the WebView and wires the handlers together.
 
 mod admission;
+mod anonymous_save;
 mod download;
+mod fixture_link_trace;
 mod input;
 mod network;
+mod popup_refusal;
+mod resource_methods;
+mod trusted_link;
 
-pub(super) use download::connect_download_handler;
+pub(super) use download::{cancel_pending_downloads, connect_download_handler};
 pub(super) use input::{clear_find, run_find};
 
 use super::super::decide;
@@ -66,6 +71,7 @@ pub(super) fn build_view(
     inner: &Arc<PlatformInner>,
     context: &WebContext,
     spec: &ViewSpec,
+    route_key: String,
 ) -> Result<ViewEntry, BrowserError> {
     // A dedicated UserContentManager per view: no script message handlers, no
     // user scripts, no host bridge. Remote pages therefore cannot reach Tauri
@@ -77,26 +83,96 @@ pub(super) fn build_view(
         .build();
     if let Some(settings) = webkit2gtk::WebViewExt::settings(&web_view) {
         configure_settings(&settings);
+        let disabled = !settings.enables_webrtc();
+        if !disabled {
+            return Err(BrowserError::unavailable("webrtc-transport-unverified"));
+        }
+    } else {
+        return Err(BrowserError::unavailable("view-settings-unverified"));
     }
 
     let zoom = decide::clamp_zoom(spec.zoom)?;
-    let runtime = Rc::new(RefCell::new(ViewRuntime::new(&spec.window_label, zoom)));
+    let mut initial_runtime = ViewRuntime::new(&spec.window_label, zoom, spec.view_epoch);
+    initial_runtime.document_guard.bind_download(
+        inner.id,
+        initial_runtime.view_id,
+        &spec.tab_id,
+        &spec.window_label,
+        route_key,
+    );
+    let runtime = Rc::new(RefCell::new(initial_runtime));
     let intentional = Rc::new(std::cell::Cell::new(false));
+    let retired = Rc::new(std::cell::Cell::new(false));
     let tab_id = spec.tab_id.clone();
 
-    network::connect_policy(&web_view, inner, &tab_id, &runtime);
-    network::connect_load_handlers(&web_view, inner, &tab_id, &runtime);
-    network::connect_observers(&web_view, inner, &tab_id, &runtime);
-    admission::connect_create(&web_view, inner, &tab_id);
-    admission::connect_permissions(&web_view, inner, &tab_id);
-    admission::connect_authenticate(&web_view, inner, &tab_id);
+    let qa_link = std::env::var("TAOMNI_QA_JAMMY_FIXTURE_LINK")
+        .ok()
+        .and_then(|marker| {
+            let qa = inner
+                .app()
+                .is_some_and(|app| app.config().identifier == crate::QA_APP_ID);
+            let private_job = std::env::var("TAOMNI_QA_PRIVATE_JAMMY_A11Y").as_deref() == Ok("1")
+                && std::env::var("GITHUB_ACTIONS").as_deref() == Ok("true")
+                && std::env::var("RUNNER_ENVIRONMENT").as_deref() == Ok("github-hosted");
+            fixture_link_trace::Tracker::from_marker(qa, private_job, &marker).map(Rc::new)
+        });
+    network::connect_policy(
+        &web_view,
+        inner,
+        &tab_id,
+        &runtime,
+        &retired,
+        qa_link.clone(),
+    );
+    network::connect_load_handlers(&web_view, inner, &tab_id, &runtime, &retired);
+    network::connect_observers(&web_view, inner, &tab_id, &runtime, &retired);
+    trusted_link::connect(&web_view, inner, &tab_id, &runtime, &retired);
+    admission::connect_create(&web_view, inner, &tab_id, &runtime, &retired);
+    admission::connect_permissions(&web_view, inner, &tab_id, &runtime, &retired);
+    admission::connect_authenticate(&web_view, inner, &tab_id, &runtime, &retired);
     admission::connect_context_menu(&web_view);
-    admission::connect_termination(&web_view, inner, &tab_id, &runtime, &intentional);
-    input::connect_keyboard(&web_view, inner, &tab_id);
-    input::connect_find(&web_view, inner, &tab_id, &runtime);
+    admission::connect_termination(&web_view, inner, &tab_id, &runtime, &retired, &intentional);
+    input::connect_keyboard(&web_view, inner, &tab_id, &runtime, &retired);
+    input::connect_find(&web_view, inner, &tab_id, &runtime, &retired);
     super::leave_probe::connect_leave_probe(&web_view, &tab_id);
-    admission::connect_destroy(&web_view, inner, &tab_id, &intentional);
+    admission::connect_destroy(&web_view, inner, &tab_id, &retired, &intentional);
 
+    // GTK owns the tooltip. Use a native hit-test, never page text or injected
+    // JS. Display an HTTP(S) origin only, not a path, query, userinfo or title.
+    let hover_runtime = runtime.clone();
+    let hover_retired = retired.clone();
+    let hover_link = qa_link.clone();
+    web_view.connect_mouse_target_changed(move |view, hit, _| {
+        let uri = super::state::live_document_epoch(&hover_runtime, &hover_retired)
+            .and_then(|_| hit.link_uri());
+        if let Some(trace) = hover_link.as_ref()
+            && uri.is_some()
+        {
+            fixture_link_trace::log(trace.hover(
+                view.uri().as_deref(),
+                uri.as_deref(),
+                view.is_mapped(),
+            ));
+        }
+        let origin = uri.and_then(|uri| crate::browser::policy::hover_origin(&uri));
+        view.set_tooltip_text(origin.as_deref());
+    });
+    if let Some(trace) = qa_link {
+        let current = runtime.clone();
+        let gone = retired.clone();
+        web_view.connect_load_changed(move |view, event| {
+            if event == LoadEvent::Finished
+                && super::state::live_document_epoch(&current, &gone).is_some()
+            {
+                fixture_link_trace::log(trace.finished(view.uri().as_deref(), view.is_mapped()));
+            }
+        });
+    }
+    web_view.connect_load_changed(|view, event| {
+        if event == LoadEvent::Started {
+            view.set_tooltip_text(None);
+        }
+    });
     web_view.set_zoom_level(zoom);
     web_view.set_size_request(1, 1);
     web_view.set_no_show_all(true);
@@ -109,6 +185,7 @@ pub(super) fn build_view(
         view: web_view,
         runtime,
         intentional,
+        retired,
     })
 }
 
@@ -138,6 +215,7 @@ fn configure_settings(settings: &Settings) {
     settings.set_enable_page_cache(true);
     settings.set_enable_html5_database(true);
     settings.set_enable_html5_local_storage(true);
+    settings.set_media_playback_requires_user_gesture(true);
     settings.set_enable_mediasource(true);
     settings.set_enable_webgl(true);
     settings.set_enable_smooth_scrolling(true);

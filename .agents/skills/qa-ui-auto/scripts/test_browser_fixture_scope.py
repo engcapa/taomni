@@ -1,0 +1,51 @@
+"""Exercise the hosted browser worker's actual fixture setup, not a shaped context double."""
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import MagicMock, patch
+
+import yaml
+from qa_ui_auto import runner
+from qa_ui_auto.fixtures import html_system_handoff as handoff
+from qa_ui_auto.steps import StepError
+
+CASES = Path(__file__).resolve().parents[4] / "qa-ui-auto-tests/cases"
+
+
+class BrowserFixtureScope(unittest.TestCase):
+    def run_to_setup_boundary(self, declared):
+        source = yaml.safe_load(next(CASES.glob("TC-BROWSER-008-*.yaml")).read_text())
+        source["fixtures"] = declared
+        browser = MagicMock()
+        browser.pages = [MagicMock()]
+        browser.pages[0].url = "about:blank"
+        browser.pages[0].content.return_value = "<html></html>"
+        browser.pages[0].evaluate.return_value = None
+        def before_first_ui_action(ctx, _args):
+            self.assertIsInstance(ctx.fixtures, tuple)
+            self.assertEqual(tuple(declared), ctx.fixtures)
+            raise StepError("observed fixture boundary before first application action")
+        with tempfile.TemporaryDirectory() as tmp, patch.object(runner, "_browser_context", return_value=browser), \
+            patch.dict(runner.STEP_REGISTRY, {"open": before_first_ui_action}), \
+            patch.object(handoff, "native_isolation_env", side_effect=AssertionError("browser touched native state")):
+            return runner._run_browser_case_inner({
+                "case": source, "worker_id": 0, "report_root": tmp,
+                "cfg": {"app": {"mode": "browser", "base_url": "http://localhost:1420"}},
+                "env": {},
+            })
+
+    def test_original_fixture_chain_reaches_step_one_without_native_setup(self):
+        source = yaml.safe_load(next(CASES.glob("TC-BROWSER-008-*.yaml")).read_text())
+        result = self.run_to_setup_boundary(source["fixtures"])
+        self.assertEqual(result["status"], "failed")  # intentional probe; never evidence that case passed
+        self.assertEqual(result["failure"]["message"], "observed fixture boundary before first application action")
+        self.assertEqual((result["failure"]["step_index"], result["failure"]["verb"]), (1, "open"))
+        self.assertIn("fixtures_sec", result["timings"])
+
+    def test_missing_or_out_of_order_reset_is_refused_before_ui_and_os(self):
+        for names in (["file_open_files", "html_system_handoff"], ["html_system_handoff", "reset_db"]):
+            with self.subTest(names=names):
+                result = self.run_to_setup_boundary(names)
+                self.assertEqual(result["status"], "failed")
+                self.assertEqual((result["failure"]["step_index"], result["failure"]["verb"]), (0, "<setup>"))
+                self.assertIn("registered isolated HTML case", result["failure"]["message"])

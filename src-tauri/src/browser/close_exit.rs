@@ -4,6 +4,8 @@
 //! original window resolves its local docs and leave confirmations; the exit
 //! commits only after every window accepts.
 
+mod publish;
+
 use super::close_guard::{
     CloseGuard, CloseKind, DecisionOutcome, ExitBatch, ExitRequestEvent, ExitStatusEvent,
     ExitWindow, ExitWindowStatus, FrozenDoc, FrozenTab, dirty_json, freeze_tabs, item_json,
@@ -25,8 +27,16 @@ impl BrowserService {
         self: &Arc<Self>,
         docs: &[LocalDocSnapshot],
     ) -> Result<BrowserApplyResult, BrowserError> {
+        self.exit_prepare_scoped(docs, None, true)
+    }
+    pub(crate) fn exit_prepare_scoped(
+        self: &Arc<Self>,
+        docs: &[LocalDocSnapshot],
+        global: Option<&str>,
+        main_receipt: bool,
+    ) -> Result<BrowserApplyResult, BrowserError> {
         let mut inner = self.lock();
-        let result = self.act_exit_prepare(&mut inner, docs);
+        let result = self.act_exit_prepare(&mut inner, docs, global, main_receipt);
         drop(inner);
         self.flush();
         result
@@ -66,6 +76,8 @@ impl BrowserService {
         self: &Arc<Self>,
         inner: &mut Inner,
         docs: &[LocalDocSnapshot],
+        global: Option<&str>,
+        main_receipt: bool,
     ) -> Result<BrowserApplyResult, BrowserError> {
         if inner.down {
             return Err(BrowserError::unavailable("shutting-down"));
@@ -141,7 +153,7 @@ impl BrowserService {
             .as_ref()
             .map(|group| group.id.clone())
             .unwrap_or_default();
-        let mut operation_id = new_id("exit");
+        let mut operation_id = global.map(str::to_owned).unwrap_or_else(|| new_id("exit"));
         if let Some(group) = main_group.as_ref() {
             let tab_ids: Vec<String> = group.tabs.iter().map(|tab| tab.id.clone()).collect();
             main_tabs = freeze_tabs(inner, &group.id, &tab_ids)?;
@@ -152,7 +164,9 @@ impl BrowserService {
             } else {
                 LeaveProbe::allowed(true)
             };
-            operation_id = new_id("close");
+            if global.is_none() {
+                operation_id = new_id("close");
+            }
             main_guard = Some(CloseGuard {
                 operation_id: operation_id.clone(),
                 owner: MAIN_WINDOW.to_string(),
@@ -214,6 +228,7 @@ impl BrowserService {
             created_at: now,
             windows,
             leases: Self::exit_leases(inner),
+            main_receipt,
         };
         with_guards(self, |store| {
             if let Some(guard) = main_guard.clone() {
@@ -421,6 +436,17 @@ impl BrowserService {
         decisions: &[LocalDocDecision],
         confirmed_leave: &[String],
     ) -> Result<BrowserApplyResult, BrowserError> {
+        self.inspect_exit_commit(inner, operation_id, decisions, confirmed_leave, true)
+    }
+    /// Validate, but do not retire any actor's guard until all actors agree.
+    pub(crate) fn inspect_exit_commit(
+        self: &Arc<Self>,
+        inner: &mut Inner,
+        operation_id: &str,
+        decisions: &[LocalDocDecision],
+        confirmed_leave: &[String],
+        publish: bool,
+    ) -> Result<BrowserApplyResult, BrowserError> {
         let operation_id = operation_id.trim();
         let batch = with_guards(self, |store| {
             prune_expired(store, now_ms());
@@ -607,33 +633,9 @@ impl BrowserService {
                 .group(&guard.group_id)
                 .and_then(|group| group.active_tab_id.clone())
         });
-        inner.exit_finalize = Some(super::service::ExitFinalizeState {
-            operation_id: batch.operation_id.clone(),
-            windows: batch
-                .windows
-                .iter()
-                .filter(|w| w.window == MAIN_WINDOW || (w.has_lease && !w.tab_ids.is_empty()))
-                .map(|window| window.window.clone())
-                .collect(),
-            pending: Default::default(),
-            leases: batch.leases.clone(),
-            revision: batch.revision,
-            deadline: None,
-            phase: super::service::ExitFinalizePhase::Approved,
-        });
-        with_guards(self, |store| {
-            for window in &batch.windows {
-                store
-                    .close_guards
-                    .retain(|guard| !(guard.exit_batch && guard.owner == window.window));
-                store
-                    .window_holds
-                    .retain(|hold| hold.window != window.window);
-            }
-            store
-                .exit_batches
-                .retain(|candidate| candidate.operation_id != batch.operation_id);
-        });
+        if publish {
+            self.seal_exit_batch(inner, &batch);
+        }
         Ok(BrowserApplyResult::with_result(
             inner.session.revision,
             serde_json::json!({
@@ -663,12 +665,24 @@ impl BrowserService {
             "cancelled",
             "exit-cancelled",
         );
-        if inner
+        if let Some(state) = inner
             .exit_finalize
-            .as_ref()
-            .is_some_and(|state| state.operation_id == operation_id)
+            .take_if(|s| s.operation_id == operation_id)
         {
-            inner.exit_finalize = None;
+            for window in state.windows {
+                inner.outbox.push(EmitJob::ExitStatus {
+                    window: window.clone(),
+                    event: ExitStatusEvent {
+                        receipt_id: None,
+                        operation_id: operation_id.into(),
+                        window,
+                        source_window: MAIN_WINDOW.into(),
+                        status: "aborted".into(),
+                        reason: Some("exit-cancelled".into()),
+                        remaining: vec![],
+                    },
+                });
+            }
         }
         Ok(BrowserApplyResult::with_result(
             inner.session.revision,

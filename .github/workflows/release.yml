@@ -345,6 +345,9 @@ jobs:
       # Direct cargo tests run before Tauri exports minimumSystemVersion.
       # Keep native C/C++ dependencies on the same floor as the app bundle.
       MACOSX_DEPLOYMENT_TARGET: "10.15"
+      # The full TypeScript build exceeds the ~2 GB default V8 heap on the
+      # 7 GB arm64 macOS runners; match the 4 GB heap available elsewhere.
+      NODE_OPTIONS: --max-old-space-size=4096
 
     steps:
       - name: Checkout

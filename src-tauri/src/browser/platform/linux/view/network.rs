@@ -1,13 +1,29 @@
 //! Navigation/response policy, load-event mapping, URI/title/history
 //! observers and download interception for a native WebView.
+//!
+//! Lifecycle limitation: WebKitGTK 2.52 exposes no per-navigation identifier.
+//! Retired/rebuilt/quarantined views are blocked by the shared retired marker
+//! and Core view epoch, and Core advances that epoch on explicit navigation,
+//! rejection and rebuild. A late callback from an earlier navigation inside
+//! the same still-live view cannot be matched natively; that residual gap is
+//! recorded for native CI rather than claimed as complete isolation.
 
 use super::super::super::decide::{self, LoadFailureKind, NavigationVerdict};
+use super::super::super::navigation::is_invalid_top_level_document;
 use super::super::PlatformInner;
-use super::super::state::{PendingNav, ViewRuntime, emit_event};
+use super::super::state::{
+    PendingNav, ViewRuntime, emit_view_event, live_document_epoch, live_epoch,
+};
 use crate::browser::driver::DriverEvent;
 use crate::browser::policy;
+mod navigation_policy;
+use navigation_policy::navigation_policy;
+mod error_class;
+mod failure_signals;
+use error_class::classify_load_failure;
+use failure_signals::{handle_load_failed, handle_tls_failure};
 use gtk::prelude::*;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 use webkit2gtk::glib;
@@ -22,18 +38,23 @@ pub(super) fn connect_policy(
     inner: &Arc<PlatformInner>,
     tab_id: &str,
     runtime: &Rc<RefCell<ViewRuntime>>,
+    retired: &Rc<Cell<bool>>,
+    qa_link: Option<Rc<super::fixture_link_trace::Tracker>>,
 ) {
     let handler_inner = inner.clone();
     let handler_tab = tab_id.to_string();
     let handler_runtime = runtime.clone();
+    let handler_retired = retired.clone();
     web_view.connect_decide_policy(move |view, decision, decision_type| {
         handle_decide_policy(
             &handler_inner,
             &handler_tab,
             &handler_runtime,
+            &handler_retired,
             view,
             decision,
             decision_type,
+            qa_link.as_deref(),
         )
     });
 }
@@ -42,10 +63,42 @@ fn handle_decide_policy(
     inner: &Arc<PlatformInner>,
     tab_id: &str,
     runtime: &Rc<RefCell<ViewRuntime>>,
+    retired: &Rc<Cell<bool>>,
     view: &WebView,
     decision: &PolicyDecision,
     decision_type: PolicyDecisionType,
+    qa_link: Option<&super::fixture_link_trace::Tracker>,
 ) -> bool {
+    if retired.get() || inner.admit_sandbox().is_err() {
+        if matches!(
+            decision_type,
+            PolicyDecisionType::NavigationAction | PolicyDecisionType::Response
+        ) {
+            decision.ignore();
+            return true;
+        }
+        return false;
+    }
+    if runtime.borrow().document_guard.quarantined() {
+        if matches!(
+            decision_type,
+            PolicyDecisionType::NavigationAction | PolicyDecisionType::Response
+        ) {
+            decision.ignore();
+            return true;
+        }
+        return false;
+    }
+    let Some(view_epoch) = live_epoch(runtime, retired) else {
+        if matches!(
+            decision_type,
+            PolicyDecisionType::NavigationAction | PolicyDecisionType::Response
+        ) {
+            decision.ignore();
+            return true;
+        }
+        return false;
+    };
     match decision_type {
         PolicyDecisionType::NavigationAction => {
             let Some(nav_decision) = decision.downcast_ref::<NavigationPolicyDecision>() else {
@@ -61,30 +114,63 @@ fn handle_decide_policy(
                 .uri()
                 .map(|value| value.to_string())
                 .unwrap_or_default();
+            let (verdict, site, original) =
+                navigation_policy(runtime, view_epoch, &mut action, &request, &uri);
             let is_redirect = action.is_redirect();
-            match decide::classify_navigation_url(&uri) {
+            let check = match verdict {
+                NavigationVerdict::Allow if original => Some(true),
+                NavigationVerdict::Blocked {
+                    kind: "local-address-scope",
+                    ..
+                } if site.is_none() && !is_redirect => Some(false),
+                _ => None,
+            };
+            if let Some(explicit) = check
+                && super::super::fetch_guard::defer(
+                    view, decision, runtime, retired, view_epoch, &uri, explicit,
+                )
+            {
+                return true;
+            }
+            // Describe this already-computed verdict only. Never use a
+            // pointer/URI observation as authority to admit local traffic.
+            if let Some(trace) = qa_link
+                && super::super::state::live_document_epoch(runtime, retired).is_some()
+            {
+                use super::fixture_link_trace::{Disposition, log};
+                let disposition = match &verdict {
+                    NavigationVerdict::Allow | NavigationVerdict::AllowBlank => {
+                        Disposition::Allowed
+                    }
+                    NavigationVerdict::Blocked {
+                        kind: "local-address-scope",
+                        ..
+                    } => Disposition::ScopeDenied,
+                    _ => Disposition::Other,
+                };
+                log(trace.policy(
+                    view.uri().as_deref(),
+                    &uri,
+                    action.navigation_type() == NavigationType::LinkClicked,
+                    action.is_user_gesture(),
+                    site.as_deref(),
+                    disposition,
+                ));
+            }
+            match verdict {
                 NavigationVerdict::Allow => {
-                    // Capture the navigation action for LoadStarted; WebKit's
-                    // `uri()` is still the previous page at `STARTED` for link
-                    // navigations and exposes no method/gesture on load events.
-                    let method = request
-                        .http_method()
-                        .map(|value| value.to_ascii_uppercase());
-                    let user_gesture = action.is_user_gesture();
-                    runtime.borrow_mut().pending_nav = Some(PendingNav {
-                        uri,
-                        method,
-                        user_gesture,
-                        is_redirect,
-                    });
+                    // Policy is frame-agnostic: leave top-level active_epoch
+                    // and pending_nav untouched; top-level load-changed
+                    // Started sets active_epoch and consumes Core's pending.
                     false
                 }
                 NavigationVerdict::AllowBlank => false,
                 NavigationVerdict::External { scheme } => {
                     decision.ignore();
                     if !is_redirect {
-                        emit_event(
+                        emit_view_event(
                             inner,
+                            view_epoch,
                             DriverEvent::ExternalProtocol {
                                 tab_id: tab_id.to_string(),
                                 scheme,
@@ -99,8 +185,9 @@ fn handle_decide_policy(
                     // `load-failed` (policy change); only non-redirect blocks
                     // need an explicit notice.
                     if !is_redirect {
-                        emit_event(
+                        emit_view_event(
                             inner,
+                            view_epoch,
                             DriverEvent::PermissionDenied {
                                 tab_id: tab_id.to_string(),
                                 kind: kind.to_string(),
@@ -142,9 +229,13 @@ fn handle_decide_policy(
             decision.ignore();
             let current = view.uri().map(|value| value.to_string());
             if current.as_deref() == Some(uri.as_str()) {
+                let Some(epoch) = live_document_epoch(runtime, retired) else {
+                    return true;
+                };
                 runtime.borrow_mut().failed_load = true;
-                emit_event(
+                emit_view_event(
                     inner,
+                    epoch,
                     DriverEvent::LoadFailed {
                         tab_id: tab_id.to_string(),
                         url: uri,
@@ -171,47 +262,148 @@ pub(super) fn connect_load_handlers(
     inner: &Arc<PlatformInner>,
     tab_id: &str,
     runtime: &Rc<RefCell<ViewRuntime>>,
+    retired: &Rc<Cell<bool>>,
 ) {
     {
         let inner = inner.clone();
         let tab_id = tab_id.to_string();
         let runtime = runtime.clone();
+        let retired = retired.clone();
         web_view.connect_load_changed(move |view, event| {
-            handle_load_changed(&inner, &tab_id, &runtime, view, event);
+            handle_load_changed(&inner, &tab_id, &runtime, &retired, view, event);
         });
     }
     {
         let inner = inner.clone();
         let tab_id = tab_id.to_string();
         let runtime = runtime.clone();
-        web_view.connect_load_failed(move |view, _event, failing_uri, error| {
-            handle_load_failed(&inner, &tab_id, &runtime, view, failing_uri, error)
+        let retired = retired.clone();
+        web_view.connect_load_failed(move |view, event, failing_uri, error| {
+            handle_load_failed(
+                &inner,
+                &tab_id,
+                &runtime,
+                &retired,
+                view,
+                event,
+                failing_uri,
+                error,
+            )
         });
     }
     {
         let inner = inner.clone();
         let tab_id = tab_id.to_string();
         let runtime = runtime.clone();
+        let retired = retired.clone();
         web_view.connect_load_failed_with_tls_errors(
-            move |view, failing_uri, _certificate, _flags| {
-                handle_tls_failure(&inner, &tab_id, &runtime, view, failing_uri)
+            move |view, failing_uri, certificate, flags| {
+                handle_tls_failure(
+                    &inner,
+                    &tab_id,
+                    &runtime,
+                    &retired,
+                    view,
+                    failing_uri,
+                    certificate,
+                    flags,
+                )
             },
         );
     }
+    {
+        let inner = inner.clone();
+        let tab_id = tab_id.to_string();
+        let runtime = runtime.clone();
+        let retired = retired.clone();
+        web_view.connect_resource_load_started(move |view, resource, request| {
+            super::resource_methods::handle_resource_load_started(
+                &inner, &tab_id, &runtime, &retired, view, resource, request,
+            );
+        });
+    }
+}
+
+/// Quarantine the actual native view immediately. Its runtime (not the tab
+/// id) owns the token; Core's conditional destruction will never remove a
+/// rebuilt view or a new navigation.
+fn reject_document(
+    inner: &Arc<PlatformInner>,
+    tab_id: &str,
+    runtime: &Rc<RefCell<ViewRuntime>>,
+    retired: &Rc<Cell<bool>>,
+    view: &WebView,
+    uri: &str,
+) {
+    if retired.get() {
+        return;
+    }
+    let rejected = {
+        let mut state = runtime.borrow_mut();
+        match state.document_guard.reject(uri) {
+            Some(token) => Some((token, state.view_epoch)),
+            None => None,
+        }
+    };
+    if let Some((token, view_epoch)) = rejected {
+        view.hide();
+        emit_view_event(
+            inner,
+            view_epoch,
+            DriverEvent::DocumentRejected {
+                tab_id: tab_id.to_string(),
+                token,
+            },
+        );
+        view.stop_loading();
+    }
+}
+
+fn explicit_get(pending: Option<&PendingNav>) -> Option<&str> {
+    let pending = pending?;
+    (pending.method.as_deref() == Some("GET") && decide::validate_target_url(&pending.uri).is_ok())
+        .then_some(pending.uri.as_str())
+}
+
+fn awaiting_explicit_start(state: &ViewRuntime) -> bool {
+    state.active_epoch != Some(state.view_epoch)
+        && explicit_get(state.pending_nav.as_ref()).is_some()
 }
 
 fn handle_load_changed(
     inner: &Arc<PlatformInner>,
     tab_id: &str,
     runtime: &Rc<RefCell<ViewRuntime>>,
+    retired: &Rc<Cell<bool>>,
     view: &WebView,
     event: LoadEvent,
 ) {
+    let Some(view_epoch) = live_epoch(runtime, retired) else {
+        return;
+    };
     match event {
         LoadEvent::Started => {
-            let (url, method, user_gesture, is_redirect) = {
+            runtime.borrow_mut().history.clear_selection();
+            runtime.borrow_mut().active_epoch = Some(view_epoch);
+            // STARTED may expose either the previous or the new resource.
+            // Retain only the prior load's recorded resource as negative
+            // evidence; do not sample a potentially new resource as the old one.
+            let (url, method, method_known, user_gesture, is_redirect, method_conflict) = {
                 let mut state = runtime.borrow_mut();
+                if let Some(previous) = state
+                    .resource_methods
+                    .values()
+                    .next()
+                    .map(|(resource, _)| resource.clone())
+                {
+                    state.previous_main_resource = Some(previous);
+                }
+                state.resource_methods.clear();
+                state.resource_capture_open = true;
                 let pending = state.pending_nav.take();
+                state
+                    .main_document
+                    .started(view_epoch, explicit_get(pending.as_ref()));
                 state.failed_load = false;
                 state.tls_failure_pending = false;
                 let fallback = view
@@ -222,209 +414,247 @@ fn handle_load_changed(
                     .as_ref()
                     .map(|nav| nav.uri.clone())
                     .unwrap_or(fallback);
+                let pending_method = pending.as_ref().and_then(|nav| nav.method.as_deref());
+                let (method, method_known) =
+                    super::resource_methods::resolve_started_method(pending_method, None);
+                let method_conflict = pending.is_none();
+                let gesture = pending
+                    .as_ref()
+                    .map(|nav| nav.user_gesture)
+                    .unwrap_or(false);
+                let redirect = pending.as_ref().map(|nav| nav.is_redirect).unwrap_or(false);
+                state.top_method = method.clone();
+                state.top_method_known = method_known;
+                state.top_start_url = Some(url.clone());
+                state.top_start_gesture = gesture;
+                state.top_start_redirect = redirect;
                 (
                     url,
-                    pending.as_ref().and_then(|nav| nav.method.clone()),
-                    pending
-                        .as_ref()
-                        .map(|nav| nav.user_gesture)
-                        .unwrap_or(false),
-                    pending.as_ref().map(|nav| nav.is_redirect).unwrap_or(false),
+                    method,
+                    method_known,
+                    gesture,
+                    redirect,
+                    method_conflict,
                 )
             };
             if decide::validate_target_url(&url).is_ok() {
-                emit_event(
+                let Some(epoch) = live_document_epoch(runtime, retired) else {
+                    return;
+                };
+                runtime.borrow_mut().document_guard.begin_web();
+                emit_view_event(
                     inner,
+                    epoch,
                     DriverEvent::LoadStarted {
                         tab_id: tab_id.to_string(),
                         url,
                         is_main_frame: true,
-                        method,
+                        method: if method_known {
+                            method
+                        } else if method_conflict {
+                            Some("UNKNOWN".to_string())
+                        } else {
+                            None
+                        },
                         user_gesture,
                         is_redirect,
                     },
                 );
             }
-            emit_observable_changes(inner, tab_id, runtime, view);
+            emit_observable_changes(inner, tab_id, runtime, retired, view);
         }
         LoadEvent::Redirected => {
-            let (url, method, user_gesture) = {
+            if live_document_epoch(runtime, retired).is_none() {
+                return;
+            }
+            let main_uri = view
+                .main_resource()
+                .and_then(|main| main.uri())
+                .map(|value| value.to_string())
+                .filter(|value| !value.trim().is_empty());
+            let (url, method, method_known, user_gesture) = {
                 let mut state = runtime.borrow_mut();
+                state.main_document.redirected();
                 let pending = state.pending_nav.take();
                 let fallback = view
                     .uri()
                     .map(|value| value.to_string())
                     .unwrap_or_default();
-                (
-                    pending
-                        .as_ref()
-                        .map(|nav| nav.uri.clone())
-                        .unwrap_or(fallback),
-                    pending.as_ref().and_then(|nav| nav.method.clone()),
-                    pending
-                        .as_ref()
-                        .map(|nav| nav.user_gesture)
-                        .unwrap_or(false),
-                )
+                let pending_method = pending
+                    .as_ref()
+                    .and_then(|nav| nav.method.as_deref())
+                    .and_then(super::resource_methods::normalized_request_method);
+                let (method, method_known) = match pending_method {
+                    Some(method) => (Some(method), true),
+                    None => (state.top_method.clone(), state.top_method_known),
+                };
+                let url = pending
+                    .as_ref()
+                    .map(|nav| nav.uri.clone())
+                    .or(main_uri)
+                    .unwrap_or(fallback);
+                let gesture = pending
+                    .as_ref()
+                    .map(|nav| nav.user_gesture)
+                    .unwrap_or(state.top_start_gesture);
+                state.top_method = method.clone();
+                state.top_method_known = method_known;
+                state.top_start_url = Some(url.clone());
+                state.top_start_gesture = gesture;
+                state.top_start_redirect = true;
+                (url, method, method_known, gesture)
             };
             if decide::validate_target_url(&url).is_ok() {
-                emit_event(
+                let Some(epoch) = live_document_epoch(runtime, retired) else {
+                    return;
+                };
+                runtime.borrow_mut().document_guard.begin_web();
+                emit_view_event(
                     inner,
+                    epoch,
                     DriverEvent::LoadStarted {
                         tab_id: tab_id.to_string(),
                         url,
                         is_main_frame: true,
-                        method,
+                        method: if method_known { method } else { None },
                         user_gesture,
                         is_redirect: true,
                     },
                 );
             }
-            emit_observable_changes(inner, tab_id, runtime, view);
+            emit_observable_changes(inner, tab_id, runtime, retired, view);
         }
         LoadEvent::Committed => {
+            if live_epoch(runtime, retired).is_none() {
+                return;
+            }
             let url = view
                 .uri()
                 .map(|value| value.to_string())
                 .unwrap_or_default();
-            if decide::validate_target_url(&url).is_ok() {
-                emit_event(
+            let initial_blank_allowed = {
+                let mut state = runtime.borrow_mut();
+                state.main_document.committed();
+                state.document_guard.initial_blank_allowed()
+            };
+            if is_invalid_top_level_document(&url, initial_blank_allowed) {
+                // Actual current live top-level document is invalid: reject
+                // independently of admitted-document identity gates.
+                reject_document(inner, tab_id, runtime, retired, view, &url);
+                return;
+            }
+            if decide::validate_target_url(&url).is_err() {
+                return;
+            }
+            let Some(epoch) = live_document_epoch(runtime, retired) else {
+                return;
+            };
+            if inner.route_is_proxy() {
+                let status = view
+                    .main_resource()
+                    .and_then(|r| r.response())
+                    .map(|r| r.status_code());
+                let failure = failure_signals::proxy_commit_failure(
+                    &mut runtime.borrow_mut(),
+                    epoch,
+                    tab_id,
+                    &url,
+                    status,
+                );
+                if let Some(event) = failure {
+                    view.hide();
+                    emit_view_event(inner, epoch, event);
+                    view.stop_loading();
+                    return;
+                }
+            }
+            let item = view
+                .back_forward_list()
+                .and_then(|list| list.current_item());
+            let item = item.filter(|i| i.uri().as_deref() == Some(url.as_str()));
+            if live_document_epoch(runtime, retired) != Some(epoch) {
+                return;
+            }
+            let method = super::resource_methods::commit_method(runtime, view);
+            if let Some(item) = item {
+                runtime
+                    .borrow_mut()
+                    .history
+                    .commit(item, &url, method.as_deref());
+            }
+            runtime
+                .borrow_mut()
+                .document_guard
+                .development_origin
+                .committed(&url);
+            runtime.borrow_mut().document_guard.accept_web_document();
+            emit_view_event(
+                inner,
+                epoch,
+                DriverEvent::LoadCommittedWithMethod {
+                    tab_id: tab_id.to_string(),
+                    url,
+                    method,
+                },
+            );
+            emit_observable_changes(inner, tab_id, runtime, retired, view);
+        }
+        LoadEvent::Finished => {
+            if live_epoch(runtime, retired).is_none() {
+                return;
+            }
+            let raw_uri = view.uri().map(|uri| uri.to_string()).unwrap_or_default();
+            let (failed, absent) = {
+                let mut state = runtime.borrow_mut();
+                let absent = state.main_document.absent_at_finish(view_epoch, &raw_uri);
+                state.main_document.finished();
+                state.tls_failure_pending = false;
+                (std::mem::take(&mut state.failed_load), absent)
+            };
+            if !failed && !absent {
+                let url = raw_uri;
+                let initial_blank_allowed = runtime.borrow().document_guard.initial_blank_allowed();
+                if is_invalid_top_level_document(&url, initial_blank_allowed) {
+                    reject_document(inner, tab_id, runtime, retired, view, &url);
+                    return;
+                }
+                if decide::validate_target_url(&url).is_err() {
+                    return;
+                }
+                let Some(epoch) = live_document_epoch(runtime, retired) else {
+                    return;
+                };
+                runtime
+                    .borrow_mut()
+                    .document_guard
+                    .development_origin
+                    .committed(&url);
+                runtime.borrow_mut().document_guard.accept_web_document();
+                emit_view_event(
                     inner,
-                    DriverEvent::LoadCommitted {
+                    epoch,
+                    DriverEvent::LoadFinished {
                         tab_id: tab_id.to_string(),
                         url,
                     },
                 );
             }
-            emit_observable_changes(inner, tab_id, runtime, view);
-        }
-        LoadEvent::Finished => {
-            let failed = {
+            {
                 let mut state = runtime.borrow_mut();
-                state.tls_failure_pending = false;
-                std::mem::take(&mut state.failed_load)
-            };
-            if !failed {
-                let url = view
-                    .uri()
-                    .map(|value| value.to_string())
-                    .unwrap_or_default();
-                if decide::validate_target_url(&url).is_ok() {
-                    emit_event(
-                        inner,
-                        DriverEvent::LoadFinished {
-                            tab_id: tab_id.to_string(),
-                            url,
-                        },
-                    );
-                }
+                state.resource_methods.clear();
+                state.resource_capture_open = false;
+                state.previous_main_resource = view.main_resource();
+                state.top_method = None;
+                state.top_method_known = false;
+                state.top_start_url = None;
+                state.top_start_redirect = false;
             }
-            emit_observable_changes(inner, tab_id, runtime, view);
+            if !absent {
+                emit_observable_changes(inner, tab_id, runtime, retired, view);
+            }
         }
         _ => {}
     }
-}
-
-fn handle_load_failed(
-    inner: &Arc<PlatformInner>,
-    tab_id: &str,
-    runtime: &Rc<RefCell<ViewRuntime>>,
-    view: &WebView,
-    failing_uri: &str,
-    error: &glib::Error,
-) -> bool {
-    let tls_already_reported = {
-        let mut state = runtime.borrow_mut();
-        let pending = state.tls_failure_pending;
-        state.tls_failure_pending = false;
-        state.failed_load = true;
-        pending
-    };
-    if tls_already_reported {
-        return false;
-    }
-    let kind = classify_load_failure(error);
-    let mapped = decide::map_load_failure(kind, inner.route_is_proxy());
-    let url = if decide::validate_target_url(failing_uri).is_ok() {
-        failing_uri.to_string()
-    } else {
-        view.uri()
-            .map(|value| value.to_string())
-            .unwrap_or_default()
-    };
-    emit_event(
-        inner,
-        DriverEvent::LoadFailed {
-            tab_id: tab_id.to_string(),
-            url,
-            is_main_frame: true,
-            error: mapped,
-        },
-    );
-    false
-}
-
-fn handle_tls_failure(
-    inner: &Arc<PlatformInner>,
-    tab_id: &str,
-    runtime: &Rc<RefCell<ViewRuntime>>,
-    _view: &WebView,
-    failing_uri: &str,
-) -> bool {
-    {
-        let mut state = runtime.borrow_mut();
-        state.failed_load = true;
-        state.tls_failure_pending = true;
-    }
-    let url = if decide::validate_target_url(failing_uri).is_ok() {
-        failing_uri.to_string()
-    } else {
-        String::new()
-    };
-    // Never ignore a certificate/TLS error: no `allow_tls_certificate_for_host`
-    // exception is ever registered, and no HTTP downgrade is attempted.
-    emit_event(
-        inner,
-        DriverEvent::LoadFailed {
-            tab_id: tab_id.to_string(),
-            url,
-            is_main_frame: true,
-            error: decide::map_load_failure(LoadFailureKind::Tls, inner.route_is_proxy()),
-        },
-    );
-    // Return false so the default handler also fails the load (the follow-up
-    // `load-failed` is suppressed by `tls_failure_pending` above).
-    false
-}
-
-fn classify_load_failure(error: &glib::Error) -> LoadFailureKind {
-    if error.matches::<NetworkError>(NetworkError::Cancelled) {
-        return LoadFailureKind::Cancelled;
-    }
-    if error.matches::<PolicyError>(PolicyError::FrameLoadInterruptedByPolicyChange) {
-        return LoadFailureKind::Policy;
-    }
-    if error.domain() == PolicyError::quark() {
-        return LoadFailureKind::Policy;
-    }
-    if error.matches::<NetworkError>(NetworkError::UnknownProtocol) {
-        return LoadFailureKind::UnknownProtocol;
-    }
-    let message = error.message().to_ascii_lowercase();
-    if message.contains("timed out") || message.contains("timeout") {
-        return LoadFailureKind::Timeout;
-    }
-    if message.contains("proxy") {
-        return LoadFailureKind::Proxy;
-    }
-    if message.contains("tls")
-        || message.contains("certificate")
-        || message.contains("ssl")
-        || message.contains("handshake")
-    {
-        return LoadFailureKind::Tls;
-    }
-    LoadFailureKind::Network
 }
 
 // ---------------------------------------------------------------------------
@@ -436,21 +666,24 @@ pub(super) fn connect_observers(
     inner: &Arc<PlatformInner>,
     tab_id: &str,
     runtime: &Rc<RefCell<ViewRuntime>>,
+    retired: &Rc<Cell<bool>>,
 ) {
     {
         let inner = inner.clone();
         let tab_id = tab_id.to_string();
         let runtime = runtime.clone();
+        let retired = retired.clone();
         web_view.connect_uri_notify(move |view| {
-            emit_observable_changes(&inner, &tab_id, &runtime, view);
+            emit_observable_changes(&inner, &tab_id, &runtime, &retired, view);
         });
     }
     {
         let inner = inner.clone();
         let tab_id = tab_id.to_string();
         let runtime = runtime.clone();
+        let retired = retired.clone();
         web_view.connect_title_notify(move |view| {
-            emit_observable_changes(&inner, &tab_id, &runtime, view);
+            emit_observable_changes(&inner, &tab_id, &runtime, &retired, view);
         });
     }
 }
@@ -463,17 +696,42 @@ fn emit_observable_changes(
     inner: &Arc<PlatformInner>,
     tab_id: &str,
     runtime: &Rc<RefCell<ViewRuntime>>,
+    retired: &Rc<Cell<bool>>,
     view: &WebView,
 ) {
+    let Some(view_epoch) = live_epoch(runtime, retired) else {
+        return;
+    };
     let raw_uri = view
         .uri()
         .map(|value| value.to_string())
         .unwrap_or_default();
-    let uri = if decide::validate_target_url(&raw_uri).is_ok() {
-        Some(raw_uri)
-    } else {
-        None
+    let valid = decide::validate_target_url(&raw_uri).is_ok();
+    let initial_blank_allowed = {
+        let state = runtime.borrow();
+        if state.main_document.absent_observation(
+            view_epoch,
+            &raw_uri,
+            awaiting_explicit_start(&state),
+        ) {
+            // No address, title, history, or authority is published while the
+            // physical view has no committed document.
+            return;
+        }
+        state.document_guard.initial_blank_allowed()
     };
+    if !view.is_loading() && is_invalid_top_level_document(&raw_uri, initial_blank_allowed) {
+        reject_document(inner, tab_id, runtime, retired, view, &raw_uri);
+        return;
+    }
+    let Some(view_epoch) = live_document_epoch(runtime, retired) else {
+        return;
+    };
+    let quarantined = runtime.borrow().document_guard.quarantined();
+    if quarantined {
+        return;
+    }
+    let uri = valid.then_some(raw_uri);
     let title = view
         .title()
         .map(|value| value.to_string())
@@ -512,6 +770,6 @@ fn emit_observable_changes(
         }
     }
     for event in events {
-        emit_event(inner, event);
+        emit_view_event(inner, view_epoch, event);
     }
 }

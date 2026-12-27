@@ -50,6 +50,16 @@ fn owners_move_with_transfer_owner_for_offers_decisions_and_tasks() {
         })
         .expect("offer delta");
     assert_eq!(offer_delta.1, "browser-1");
+    assert!(harness.manager.snapshot_for_window("main").1.is_empty());
+    assert_eq!(
+        harness.manager.snapshot_for_window("browser-1").1,
+        vec![offer.clone()]
+    );
+    assert!(
+        harness
+            .manager
+            .delta_belongs_to("browser-1", &offer_delta.0)
+    );
 
     // Offer + pending decision move together.
     let decision_id = harness
@@ -60,7 +70,22 @@ fn owners_move_with_transfer_owner_for_offers_decisions_and_tasks() {
         harness.manager.owner_for_decision(&decision_id).as_deref(),
         Some("browser-1")
     );
+    assert_eq!(harness.manager.snapshot_for_window("main").2.len(), 0);
     assert_eq!(harness.manager.transfer_owner("browser-1", "main"), 2);
+    assert!(
+        !harness
+            .manager
+            .delta_belongs_to("browser-1", &offer_delta.0)
+    );
+    assert!(harness.manager.delta_belongs_to("main", &offer_delta.0));
+    assert_eq!(harness.manager.snapshot_for_window("main").2.len(), 1);
+    assert!(
+        harness
+            .manager
+            .snapshot_for_window("browser-1")
+            .1
+            .is_empty()
+    );
     assert_eq!(
         harness.manager.owner_for_offer(&offer.offer_id).as_deref(),
         Some("main")
@@ -70,6 +95,10 @@ fn owners_move_with_transfer_owner_for_offers_decisions_and_tasks() {
         Some("main")
     );
     assert_eq!(harness.manager.transfer_owner("browser-1", "main"), 0);
+    // Moving a prompt also moves its exclusive reservation. Only the
+    // transferred owner's cancellation frees that path for a different offer.
+    harness.manager.answer(&decision_id, "cancel").unwrap();
+    assert!(harness.manager.snapshot_for_window("main").2.is_empty());
 
     harness.clear_events();
     let body = body_of(800);
@@ -95,6 +124,11 @@ fn owners_move_with_transfer_owner_for_offers_decisions_and_tasks() {
     );
     let task = harness.wait_for_sync(&task_id, WAIT, |task| task.state == State::Completed);
     assert_eq!(task.id, task_id);
+    assert!(harness.manager.snapshot_for_window("main").0.is_empty());
+    assert_eq!(
+        harness.manager.snapshot_for_window("browser-2").0[0].id,
+        task_id
+    );
     // Every delta after the move went to browser-2.
     harness.clear_events();
     assert_eq!(harness.manager.transfer_owner("browser-2", "browser-9"), 1);
@@ -301,11 +335,13 @@ fn clear_records_drops_terminal_tasks_and_offers_but_keeps_in_flight() {
     let (failed_id, _) = harness.start(&server.url("/missing.bin"), dir.path(), "missing.bin");
     let _ = harness.wait_for_sync(&failed_id, WAIT, |task| task.state == State::Failed);
     // Paused in-flight task (kept).
-    let slow_body = body_of(60_000);
+    // Keep the stream open beyond WAIT even when the test thread is
+    // descheduled. Pausing still interrupts the actual network transfer.
+    let slow_body = body_of(4096 * 256);
     let slow_server = TestServer::start(slow_body);
     slow_server.set_default(Reply::resource_with(ResourceOptions {
         chunk_size: 4096,
-        chunk_delay_ms: 20,
+        chunk_delay_ms: 50,
         ..Default::default()
     }));
     let (paused_id, paused_target) =
@@ -340,7 +376,7 @@ fn clear_records_drops_terminal_tasks_and_offers_but_keeps_in_flight() {
     );
     assert!(completed_target.exists());
     assert!(!paused_target.exists());
-    // The paused task still resumes and publishes after the cleanup.
+    // The paused task is still journaled and can be cancelled after cleanup.
     let slow_server_done = harness.task(&paused_id).unwrap();
     assert_eq!(slow_server_done.state, State::Paused);
     let journal = crate::browser::download::journal::Journal::new(&harness.paths);

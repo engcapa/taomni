@@ -26,7 +26,10 @@ fn loopback_serves_active_tokens_and_rejects_bad_host_method_and_traversal() {
     assert_eq!(origin, format!("http://127.0.0.1:{port}"));
 
     let fixture = Fixture::new();
-    let path = fixture.html("index.html", "<h1>loopback ok</h1>");
+    let path = fixture.html(
+        "index.html",
+        "<h1>loopback ok</h1><link href='assets/app.css'>",
+    );
     fixture.write("assets/app.css", "h1{color:green}");
     let session = fixture.open_local("loopback-test", &path);
     let token = session.preview.token.clone();

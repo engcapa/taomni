@@ -1,0 +1,52 @@
+id: TC-BROWSER-057
+title: Deny the user's actual WebView2 notification permission request, inspect the decision, then reset it
+modes: [native]
+native_platforms: [Windows]
+covers: [F-BROWSER-1]
+fixtures: [reset_db, browser_site]
+tags: [p0, regression, privacy]
+ui_standard: [UI-DLG-07, UI-FBK-04]
+timeout_sec: 120
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-tc-browser-057
+- click: '[data-testid="side-tab-browser"]'
+- wait_for: '[data-testid="browser-workspace"]'
+- fill: {selector: '[data-testid="browser-address"]', value: '${fixture.browser_site_origin}/site-choice'}
+- press: {selector: '[data-testid="browser-address"]', key: Enter}
+- assert_text: {selector: '[data-testid="browser-tab"][data-active="true"]', contains: Site Choice}
+- browser_site_click: {native_page: /site-choice, native_target: notification-choice}
+- assert_text: {selector: '[data-testid="browser-notice"][data-notice-code="site-permission"]', contains: '${fixture.browser_site_origin}'}
+- click: '[data-testid="browser-popup-deny-always"]'
+- assert_text: {selector: '[data-testid="browser-tab"][data-active="true"]', contains: Notification denied}
+- click: '[data-testid="browser-site-info"]'
+- wait_for: '[data-testid="browser-site-rules"][data-rule-count="1"]'
+- assert_attribute: {selector: '[data-testid="browser-site-rules"]', name: data-rule-count, equals: '1'}
+- click: '[data-testid="browser-site-rule-revoke"]'
+- wait_for: '[data-testid="browser-site-rules"][data-rule-count="0"]'
+- assert_attribute: {selector: '[data-testid="browser-site-rules"]', name: data-rule-count, equals: '0'}
+- click: '[data-testid="browser-site-close"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: V-09
+    requirement: A foreground gesture on the actual loopback fixture produces an origin-specific prompt; rejection reaches the original engine operation, not a synthetic permission API.
+    ui_standard: [UI-DLG-07, UI-FBK-04]
+    actions: [3, 5, 6, 8, 10, 12, 15, 18]
+    checkpoints:
+    - {step: 7, expectation: The actual fixture document committed.}
+    - {step: 9, expectation: The original web request prompts with its exact origin.}
+    - {step: 11, expectation: The native page received a denied result.}
+    - {step: 14, expectation: One decision is recorded for this exact origin.}
+    - {step: 17, expectation: Reset removed the record.}
+    - {step: 19, expectation: No runtime errors.}
+    results: [7, 9, 11, 14, 17, 19]
+  native:
+  - check: Use a WebView2 runtime with PermissionRequestedEventArgs3, repeat with a controlled second port, switch tab or identity before responding, and compare the OS-blocked case. Do not display a notification, capture device input or change real OS privacy settings.
+    method: manual
+    reason: The original COM deferral, reset, engine caching, system veto and cross-origin separation cannot be established by a renderer preview. Older runtimes without per-request persistence control must fail closed.
+  visual:
+  - check: In a narrow window the five durations remain reachable with keyboard and the origin is readable.
+    method: manual
+    reason: The native view overlaps the live window, unlike the simulation.

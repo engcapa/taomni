@@ -144,7 +144,8 @@ class NativeSessionTransportTest(TestCase):
         session.execute.assert_called_with("return document.hasFocus();")
 
     def test_wayland_activation_verifies_desktop_even_when_document_is_focused(self):
-        session = NativeSession("http://driver.invalid", Path("/tmp/taomni"))
+        with patch.dict(os.environ, {"XDG_DATA_HOME": "/qa/isolated/data"}):
+            session = NativeSession("http://driver.invalid", Path("/tmp/taomni"))
         session.session_id = "session-1"
         session.request = Mock(side_effect=[{"title": "Taomni"}, "window-qa", None])
         session.execute = Mock(return_value=True)
@@ -157,7 +158,7 @@ class NativeSessionTransportTest(TestCase):
         connection.connect.assert_called_once_with("/qa/private/input.sock")
         request = json.loads(connection.sendall.call_args.args[0])
         self.assertEqual(request, {"command": "activate", "application": str(Path("/tmp/taomni").resolve()),
-                                   "title": "Taomni"})
+                                   "title": "Taomni", "data_home": "/qa/isolated/data"})
         session.request.assert_called_with("POST", "/session/session-1/window", {"handle": "window-qa"})
 
     def test_count_accepts_empty_but_rejects_invalid_driver_response(self):
@@ -887,11 +888,10 @@ class NativeKeysVerbTest(TestCase):
     def test_native_keys_waits_for_readiness_and_requires_consumed_keydown(self) -> None:
         session = Mock()
         session.application = Path("/tmp/taomni")
-        session.find.return_value = "popup"
         session.execute.side_effect = [
             True,
             None,
-            True,
+            {"found": True, "visible": True},
             True,
             {"stable": True, "stableMs": 200},
             [{"type": "keydown", "key": "ArrowDown", "defaultPrevented": True}],
@@ -918,10 +918,10 @@ class NativeKeysVerbTest(TestCase):
             self.assertIn("injected 1", result)
             listener_script = session.execute.call_args_list[1].args[0]
             self.assertIn("setTimeout", listener_script)
-            session.find.assert_called_with(
-                ".cm-tooltip-autocomplete:not(.cm-tooltip-autocomplete-disabled)",
-                timeout=0.5,
-            )
+            observation = session.execute.call_args_list[2].args[0]
+            self.assertIn('document.querySelector(".cm-tooltip-autocomplete:not(.cm-tooltip-autocomplete-disabled)")', observation)
+            self.assertIn("visible", observation)
+            session.find.assert_not_called()  # Presence and visibility must be from one document read.
             artifact = json.loads(
                 (case_dir / "native-key-observation.json").read_text(encoding="utf-8")
             )

@@ -1,6 +1,6 @@
 use serde_json::Value;
 use std::path::PathBuf;
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 
 pub use super::plugin_network::PluginDownloadProxyEndpoint;
 use crate::{
@@ -460,7 +460,14 @@ pub async fn plugin_mfa_migrate_and_restart(
     archive: Option<PathBuf>,
     signature: Option<PathBuf>,
     master_password: String,
+    operation_id: Option<String>,
 ) -> Result<(), String> {
+    if operation_id.is_none() {
+        app.state::<AppState>()
+            .core
+            .browser
+            .ensure_unguarded_safe()?;
+    }
     let request = zeroize::Zeroizing::new(master_password);
     let owner = app.clone();
     let handoff = tauri::async_runtime::spawn_blocking(move || {
@@ -481,7 +488,7 @@ pub async fn plugin_mfa_migrate_and_restart(
     .map_err(|error| error.to_string())??;
     crate::runtime::shutdown::request(
         app,
-        crate::runtime::shutdown::ExitAction::UpgradeMfa(handoff),
+        crate::runtime::shutdown::ExitAction::UpgradeMfa(handoff, operation_id),
     )
     .await
 }

@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any, Callable
 from urllib.parse import urlsplit
 
+from .browser_x11_client_geometry import read as _window_geometry, require_same as _require_same_client
 from .steps import StepError
 
 REQUESTS_KEYS = {
@@ -36,7 +37,7 @@ QUIESCENT_KEYS = {
     "timeout_sec", "log",
 }
 BROWSER_REQUESTS_KEYS = {"path", "url_contains", "count", "at_least", "at_most", "timeout_sec"}
-SITE_CLICK_KEYS = {"browser_selector", "native_page", "native_target", "settle_ms", "timeout_sec"}
+SITE_CLICK_KEYS = {"linux_shift", "browser_selector", "native_page", "native_target", "settle_ms", "timeout_sec"}
 SITE_TYPE_KEYS = {"native_page", "native_target", "keys", "click", "settle_ms", "timeout_sec"}
 
 
@@ -365,6 +366,7 @@ NATIVE_PAGE_STATE_JS = r"""
     address: addr ? addr.value : '',
     status: workspace ? workspace.getAttribute('data-status') : null,
     phase: tab ? tab.getAttribute('data-phase') : null,
+    tabId: tab ? tab.getAttribute('data-tab-id') : null,
     slot: r ? {x: r.x, y: r.y, width: r.width, height: r.height} : null,
     viewport: {width: innerWidth, height: innerHeight},
   };
@@ -384,19 +386,15 @@ def _wid_number(value: str) -> int:
     return int(text, 0) if text.lower().startswith("0x") else int(text, 0)
 
 
-def _window_geometry(window_id: str) -> dict[str, int]:
-    xres = _xdotool("getwindowgeometry", "--shell", window_id)
-    if xres.returncode:
-        raise StepError(f"browser_site_click: could not read window geometry: {xres.stderr.strip()}")
-    fields = dict(line.split("=", 1) for line in xres.stdout.splitlines() if "=" in line)
-    try:
-        return {name.lower(): int(fields[name]) for name in ("X", "Y", "WIDTH", "HEIGHT")}
-    except (KeyError, ValueError) as error:
-        raise StepError(f"browser_site_click: invalid window geometry output: {xres.stdout!r}") from error
-
-
 def _owned_window(application: Any, title: str) -> tuple[str, int]:
-    search = _xdotool("search", "--onlyvisible", "--name", "^" + re.escape(title) + "$")
+    # A GTK tooltip can disappear during XQueryTree. Discard partial output
+    # and repeat only the read. Never replay an input or reuse an old owner.
+    for attempt in range(3):
+        search = _xdotool("search", "--onlyvisible", "--name", "^" + re.escape(title) + "$")
+        if not search.returncode or "BadWindow" not in search.stderr or "X_QueryTree" not in search.stderr:
+            break
+        if attempt < 2:
+            time.sleep(.05)
     if search.returncode:
         raise StepError(f"browser_site_click: no visible native window titled {title!r}: {search.stderr.strip()}")
     owned: list[tuple[str, int]] = []
@@ -504,7 +502,7 @@ def _native_click(ctx: Any, args: dict) -> str:
     if not (0 <= vx < viewport["width"] and 0 <= vy < viewport["height"]):
         raise StepError(f"browser_site_click: computed viewport point ({vx},{vy}) is outside {viewport}")
     if system == "Darwin":
-        from .html_preview_observation import click_macos_viewport
+        from .browser_macos_original_main import click_checked
         current = urlsplit(str(state.get("address") or ""))
         if current.path != page or f"{current.scheme}://{current.netloc}" != origin:
             raise StepError("browser_site_click: controlled page changed before input")
@@ -514,7 +512,7 @@ def _native_click(ctx: Any, args: dict) -> str:
             "viewport_point": point, "dispatched": False, "passed": False,
         }
         try:
-            click_macos_viewport(ctx, point, receipt)
+            click_checked(ctx, point, receipt, state, NATIVE_PAGE_STATE_JS)
             receipt["passed"] = True
             return f"OS pointer clicked {page} target {target_name}"
         finally:
@@ -554,6 +552,20 @@ def _native_click(ctx: Any, args: dict) -> str:
         active = _xdotool("getactivewindow")
         if active.returncode or _wid_number(active.stdout) != _wid_number(window_id):
             raise StepError(f"browser_site_click: owned window did not become active (observed {active.stdout.strip()!r}, expected {window_id!r})")
+        _require_same_client(geometry, _window_geometry(window_id))
+        from .browser_x11_target import confirm, lookup, original_slot_point
+        from .fixtures.browser_pages import native_anchor_id
+        from .fixtures.gtk_link_observation import original_socket_case
+        anchor = native_anchor_id(page, target_name)
+        scope = original_slot_point(anchor, geometry, viewport, slot, root_x, root_y)
+        if scope is not None and not isinstance(state.get("tabId"), str):
+            raise StepError("browser_site_click: original active tab unavailable")
+        options = {"socket_child": True} if scope and original_socket_case(ctx, origin, page, target_name) else {}
+        observed = lookup(pid, title, geometry, anchor, audit=receipt, slot_point=scope, **options)
+        receipt["native_anchor_observation"] = observed[0]
+        if observed[1] is not None:
+            root_x, root_y = observed[1]
+            receipt["root_point"] = {"x": root_x, "y": root_y}
         # `xdotool mousemove --sync` can block forever on Xvfb when pointer
         # motion events are coalesced; issue the move and verify the resulting
         # location explicitly below instead.
@@ -572,7 +584,26 @@ def _native_click(ctx: Any, args: dict) -> str:
         if abs(actual[0] - root_x) > 1 or abs(actual[1] - root_y) > 1:
             raise StepError(f"browser_site_click: physical pointer at {actual}, expected {(root_x, root_y)}")
         receipt["pointer_location"] = {"x": actual[0], "y": actual[1]}
-        clicked = _xdotool("click", "1")
+        if observed[0] == "exact":
+            if options and not original_socket_case(ctx, origin, page, target_name):
+                raise StepError("browser_site_click: original fixture ownership changed before input")
+            confirm(observed, lookup(pid, title, geometry, anchor, slot_point=scope, **options))
+        current = ctx.session.execute("return (" + NATIVE_PAGE_STATE_JS.strip() + ");")
+        if not isinstance(current, dict):
+            raise StepError("browser_site_click: original X11 document observations unavailable")
+        address = urlsplit(str(current.get("address") or ""))
+        active = _xdotool("getactivewindow")
+        if (active.returncode or _wid_number(active.stdout) != _wid_number(window_id)
+                or address.path != page or f"{address.scheme}://{address.netloc}" != origin
+                or (scope is not None and (not state["tabId"] or current.get("tabId") != state["tabId"]
+                    or current.get("slot") != slot or current.get("viewport") != viewport))
+                or current.get("phase") != "ready" or current.get("status") not in (None, "ready")):
+            raise StepError("browser_site_click: original X11 window or controlled document changed")
+        if _owned_window(ctx.session.application, title) != (window_id, pid):
+            raise StepError("browser_site_click: original X11 window owner changed; no click sent")
+        _require_same_client(geometry, _window_geometry(window_id))
+        receipt["linux_shift"] = args.get("linux_shift", False)
+        clicked = _pointer_click(receipt["linux_shift"])
         if clicked.returncode:
             raise StepError(f"browser_site_click: OS pointer click failed: {clicked.stderr.strip()}")
         receipt.update(dispatched=True, passed=True,
@@ -585,13 +616,29 @@ def _native_click(ctx: Any, args: dict) -> str:
             stream.write(json.dumps(receipt, ensure_ascii=False) + "\n")
 
 
+def _pointer_click(shift: bool):
+    if not shift:
+        return _xdotool("click", "1")
+    try:
+        if _xdotool("keydown", "Shift_L").returncode:
+            raise StepError("browser_site_click: could not press Shift")
+        return _xdotool("click", "1")
+    finally:
+        if _xdotool("keyup", "Shift_L").returncode:
+            raise StepError("browser_site_click: could not release Shift")
+
+
 def browser_site_click_browser(ctx: Any, args: Any) -> str:
     args = _validate_keys("browser_site_click", args, SITE_CLICK_KEYS)
+    if "linux_shift" in args:
+        raise StepError("browser_site_click: linux_shift requires native mode")
     return _browser_click(ctx, args)
 
 
 def browser_site_click_native(ctx: Any, args: Any) -> str:
     args = _validate_keys("browser_site_click", args, SITE_CLICK_KEYS)
+    if not isinstance(args.get("linux_shift", False), bool):
+        raise StepError("browser_site_click: linux_shift must be a boolean")
     return _native_click(ctx, args)
 
 

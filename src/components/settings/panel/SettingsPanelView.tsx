@@ -11,7 +11,7 @@ import { VaultSettings } from "../../vault/VaultSettings";
 import { AcpAgentsPanel } from "../AcpAgentsPanel";
 import { AiMasterSwitch } from "../AiMasterSwitch";
 import { AiShellPanel } from "../AiShellPanel";
-import { AppProxyPanel } from "../AppProxyPanel";
+import { ApplicationProxySettings } from "../ApplicationProxySettings";
 import { AppThemeSwitcher } from "../AppThemeSwitcher";
 import { AsrPanel } from "../AsrPanel";
 import { BackupSettingsPanel } from "../BackupSettingsPanel";
@@ -566,7 +566,7 @@ export function SettingsPanelView(inputs: SettingsPanelViewProps) {
           >
             <SettingsAnchor id="app-proxy">
               <section className="mb-5 rounded-md border border-[var(--taomni-divider)] bg-[var(--taomni-panel-bg)] p-3">
-                <AppProxyPanel />
+                <ApplicationProxySettings />
               </section>
             </SettingsAnchor>
 

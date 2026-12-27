@@ -1,3 +1,4 @@
+import {SecurityGroup,BrowserIdentitySettings,DownloadsSettings,BrowserSecurityFacts,useSecurityScope} from "./browser/SecuritySections";
 import { useCallback, useEffect } from "react";
 import { AppWindow, RotateCcw } from "lucide-react";
 import { useT } from "../../lib/i18n";
@@ -23,6 +24,7 @@ import {
  */
 export function BrowserSettingsPanel() {
   const t = useT();
+  const security=useSecurityScope();
   const confirmed = useBrowserPreferencesStore((s) => s.confirmed);
   const loading = useBrowserPreferencesStore((s) => s.loading);
   const saving = useBrowserPreferencesStore((s) => s.saving);
@@ -31,6 +33,7 @@ export function BrowserSettingsPanel() {
   const justSaved = useBrowserPreferencesStore((s) => s.justSaved);
   const lastFailed = useBrowserPreferencesStore((s) => s.lastFailed);
   const load = useBrowserPreferencesStore((s) => s.load);
+  const ownerVersion = useBrowserPreferencesStore((s) => s.ownerVersion);
   const refresh = useBrowserPreferencesStore((s) => s.refresh);
   const save = useBrowserPreferencesStore((s) => s.save);
   const retry = useBrowserPreferencesStore((s) => s.retry);
@@ -38,8 +41,9 @@ export function BrowserSettingsPanel() {
   const clearError = useBrowserPreferencesStore((s) => s.clearError);
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    // Re-entering Settings must read the active identity, not reuse a last-visit cache.
+    void load(true);
+  }, [load, ownerVersion]);
 
   // Another window (or the migration helper) changed browser preferences.
   useEffect(() => {
@@ -150,6 +154,7 @@ export function BrowserSettingsPanel() {
 
       {confirmed && (
         <>
+          <SecurityGroup id="general">
           <SettingsAnchor id="browser-links">
             <LinkTargetSection
               preferences={confirmed}
@@ -170,7 +175,9 @@ export function BrowserSettingsPanel() {
               changed={changed?.search ?? false}
             />
           </SettingsAnchor>
-          <SettingsAnchor id="browser-network">
+          </SecurityGroup>
+          <SettingsAnchor id="browser-identities"><SecurityGroup id="identities"><BrowserIdentitySettings/></SecurityGroup></SettingsAnchor>
+          <SecurityGroup id="network"><SettingsAnchor id="browser-network">
             <NetworkProxySection
               preferences={confirmed}
               saving={saving}
@@ -180,21 +187,27 @@ export function BrowserSettingsPanel() {
               changed={changed?.network ?? false}
             />
           </SettingsAnchor>
-          <SettingsAnchor id="browser-data">
+          </SecurityGroup>
+          <SecurityGroup id="privacy"><SettingsAnchor id="browser-data">
             <BrowserDataSection />
             <PopupPermissions />
           </SettingsAnchor>
-          <SettingsAnchor id="browser-local-html">
+          </SecurityGroup>
+          <SettingsAnchor id="browser-downloads"><SecurityGroup id="downloads"><DownloadsSettings data={security}/></SecurityGroup></SettingsAnchor>
+          <SecurityGroup id="local"><SettingsAnchor id="browser-local-html">
             <LocalHtmlSection
+              key={ownerVersion}
               preferences={confirmed}
               saving={saving}
               save={save}
               clearError={clearError}
               error={errorKind === "save" ? error : null}
               changed={changed?.localHtml ?? false}
-              onPreferencesChanged={() => { void refresh(); }}
+              onPreferencesChanged={refresh}
             />
           </SettingsAnchor>
+          </SecurityGroup>
+          <SettingsAnchor id="browser-about"><SecurityGroup id="about"><BrowserSecurityFacts data={security}/></SecurityGroup></SettingsAnchor>
           <p className="mt-1 text-ui-caption text-[var(--taomni-text-muted)]">{t("browserSettings.migrationNote")}</p>
         </>
       )}

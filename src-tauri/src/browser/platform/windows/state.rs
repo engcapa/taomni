@@ -6,12 +6,16 @@
 //! never crosses a callback boundary.
 
 use super::super::decide::WindowLayout;
+use super::super::navigation::NavigationGate;
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicU64, Ordering};
 use webview2_com::Microsoft::Web::WebView2::Win32::{
     ICoreWebView2, ICoreWebView2Controller, ICoreWebView2Environment, ICoreWebView2Find,
 };
 use windows::Win32::Foundation::HWND;
+
+static NEXT_VIEW_ID: AtomicU64 = AtomicU64::new(1);
 
 #[derive(Debug, Clone)]
 pub(super) struct PendingNav {
@@ -22,7 +26,14 @@ pub(super) struct PendingNav {
 }
 
 pub(super) struct ViewRuntime {
+    /// Monotonic logical view-instance identity (never a raw COM address).
+    pub view_id: u64,
     pub crashed: bool,
+    pub document_guard: crate::browser::driver::DocumentGuard,
+    /// Core-issued generation for the current view/navigation request.
+    pub view_epoch: u64,
+    /// Admitted native navigation identity bound to the current view epoch.
+    pub navigation: NavigationGate,
     pub document: u64,
     /// Only the fresh popup controller's first top-level document can supply
     /// its original method. Never infer it from another request in the tab.
@@ -32,14 +43,24 @@ pub(super) struct ViewRuntime {
     pub zoom: f64,
     pub pending_nav: Option<PendingNav>,
     pub failed_load: bool,
+    pub pending_relay_failure: Option<u64>,
     pub last_title: String,
     pub blocked_nav: bool,
 }
 
 impl ViewRuntime {
-    pub fn new(zoom: f64) -> Self {
+    pub fn supersede_view_epoch(&mut self, view_epoch: u64) {
+        self.navigation.supersede(view_epoch);
+        self.view_epoch = view_epoch;
+    }
+
+    pub fn new(zoom: f64, view_epoch: u64) -> Self {
         Self {
+            view_id: NEXT_VIEW_ID.fetch_add(1, Ordering::SeqCst).max(1),
             crashed: false,
+            document_guard: Default::default(),
+            view_epoch,
+            navigation: NavigationGate::new(view_epoch),
             document: 0,
             popup_document: None,
             popup_times: Default::default(),
@@ -47,6 +68,7 @@ impl ViewRuntime {
             zoom,
             pending_nav: None,
             failed_load: false,
+            pending_relay_failure: None,
             last_title: String::new(),
             blocked_nav: false,
         }
@@ -103,9 +125,9 @@ pub(super) fn env_set(driver_id: u64, env: ICoreWebView2Environment, key: String
 }
 
 pub(super) fn drop_env(driver_id: u64) {
-    ENVS.with(|envs| {
-        envs.borrow_mut().remove(&driver_id);
-    });
+    // Release COM after the registry borrow is over; release can re-enter the UI.
+    let environment = ENVS.with(|envs| envs.borrow_mut().remove(&driver_id));
+    drop(environment);
 }
 
 pub(super) fn insert_view(driver_id: u64, entry: ViewEntry) {
@@ -188,9 +210,10 @@ pub(super) fn take_window_views(driver_id: u64, window_label: &str) -> Vec<ViewE
     })
 }
 
-/// Reap and drop every view/environment of a driver on the UI thread.
-pub(super) fn drain_driver(driver_id: u64) -> Vec<ViewEntry> {
-    let removed = VIEWS.with(|views| {
+/// Remove current view identities before any Stop/Close callback can re-enter.
+/// The caller releases this driver's separate environment after all controllers.
+pub(super) fn drain_views(driver_id: u64) -> Vec<ViewEntry> {
+    VIEWS.with(|views| {
         let mut map = views.borrow_mut();
         let keys: Vec<(u64, String)> = map
             .keys()
@@ -200,9 +223,5 @@ pub(super) fn drain_driver(driver_id: u64) -> Vec<ViewEntry> {
         keys.into_iter()
             .filter_map(|key| map.remove(&key))
             .collect()
-    });
-    ENVS.with(|envs| {
-        envs.borrow_mut().remove(&driver_id);
-    });
-    removed
+    })
 }

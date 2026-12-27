@@ -58,9 +58,10 @@ export async function selectSaveDirectory(currentPath?: string): Promise<string 
 export async function selectSaveFilePath(
   defaultName?: string,
   currentPath?: string,
+  title?: string,
 ): Promise<string | null> {
   const options: SaveDialogOptions = {
-    title: "Save as",
+    title: title ?? "Save as",
     defaultPath: saveDialogDefaultPath(defaultName, currentPath),
   };
   return saveDialog(options);

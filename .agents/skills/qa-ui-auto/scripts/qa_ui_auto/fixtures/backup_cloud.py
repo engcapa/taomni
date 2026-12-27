@@ -76,6 +76,9 @@ def setup(ctx: Any) -> None:
         ctx._backup_browser_route = route
     root.mkdir(parents=True, exist_ok=True)
     ctx.values.update(backup_policy_path=str(root.parent / "backup_policy.json"), backup_control_path=str(root / "config.json"))
+    if ctx.case_id == "TC-BROWSER-049":
+        from .browser_portable import seed
+        seed(root.parent)
     if ctx.case_id == "TC-BACKUP-COMPAT-001":
         import shutil
         samples = Path(__file__).resolve().parents[6] / "src-tauri/tests/fixtures/backup"

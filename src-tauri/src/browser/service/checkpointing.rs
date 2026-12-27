@@ -11,6 +11,9 @@ impl BrowserService {
         inner: &mut Inner,
         clean_exit: bool,
     ) -> Result<SaveWorkingOutcome, BrowserError> {
+        if self.paths.private_browser() {
+            return Ok(SaveWorkingOutcome::Saved);
+        }
         let Some(history) = inner.history.as_mut() else {
             return Err(BrowserError::storage("history-unavailable"));
         };
@@ -74,7 +77,11 @@ impl BrowserService {
                 return;
             }
             inner.generation = new_generation.to_string();
+            inner.open_requests.clear();
+            inner.site_rules = Default::default();
+            inner.site_requests = Default::default();
             inner.session.invalidate();
+            inner.identity.clear_bindings();
             inner.session.groups.clear();
             inner.pending = None;
             inner.prompt_dismissed = false;

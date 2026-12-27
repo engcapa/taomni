@@ -1,0 +1,63 @@
+id: TC-BROWSER-064
+title: Rejected HTTPS navigation shows its own origin and cannot be silently retried outside the app
+modes: [browser, native]
+covers: [F-BROWSER-1]
+fixtures: [reset_db, browser_site, browser_rejected_tls]
+tags: [p0, browser, security, navigation]
+ui_standard: [UI-DLG-07, UI-FBK-04]
+timeout_sec: 160
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-browser-064
+- click: '[data-testid="side-tab-browser"]'
+- fill: {selector: '[data-testid="browser-address"]', value: '${fixture.browser_site_origin}/a'}
+- press: {selector: '[data-testid="browser-address"]', key: Enter}
+- assert_text: {selector: '[data-testid="browser-tab"][data-active="true"]', contains: Page A}
+- fill: {selector: '[data-testid="browser-address"]', value: '${fixture.rejected_tls_url}'}
+- press: {selector: '[data-testid="browser-address"]', key: Enter}
+- assert_text: {selector: '[data-testid="browser-error"]', contains: TLS_FAILED}
+- assert_attribute: {selector: '[data-testid="browser-failed-origin"]', name: data-origin, equals: '${fixture.rejected_tls_origin}'}
+- click: '[data-testid="browser-tls-guidance"] summary'
+- assert_visible: '[data-testid="browser-tls-next"]'
+- assert_system_open: {url: '${fixture.rejected_tls_url}', log: '${fixture.browser_site_system_log}', count: 0}
+- click: '[data-testid="browser-retry"]'
+- assert_text: {selector: '[data-testid="browser-error"]', contains: TLS_FAILED}
+- click: '[data-testid="browser-error-open-system"]'
+- wait_for: '[data-testid="confirm-dialog"]'
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- click: '[data-testid="confirm-dialog-cancel"]'
+- assert_not_visible: '[data-testid="confirm-dialog"]'
+- assert_system_open: {url: '${fixture.rejected_tls_url}', log: '${fixture.browser_site_system_log}', count: 0}
+- assert_attribute: {selector: '[data-testid="browser-failed-origin"]', name: data-origin, equals: '${fixture.rejected_tls_origin}'}
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: V-02
+    requirement: A failed admitted GET replaces the prior origin with the rejected origin only; a fresh retry is still checked.
+    ui_standard: [UI-FBK-04]
+    actions: [3, 4, 5, 7, 8, 11, 14]
+    checkpoints:
+    - {step: 6, expectation: The previously accepted page is established.}
+    - {step: 9, expectation: TLS_FAILED is visible in the trusted error surface.}
+    - {step: 10, expectation: Only the rejected origin is shown; no query or previous origin.}
+    - {step: 12, expectation: The trust explanation is expanded.}
+    - {step: 15, expectation: A fresh GET fails again without an ignore control.}
+    results: [6, 9, 10, 12, 15]
+  - id: V-14
+    requirement: Explicit handoff explains that the original address leaves this identity and focuses Cancel. No system navigation occurs automatically or on cancel.
+    ui_standard: [UI-DLG-07]
+    actions: [16, 19]
+    checkpoints:
+    - {step: 13, expectation: Nothing has been handed off automatically.}
+    - {step: 17, expectation: The owner window presents a confirmation.}
+    - {step: 18, expectation: Focus starts on Cancel.}
+    - {step: 20, expectation: Cancel returns to the same error.}
+    - {step: 21, expectation: The recorder still contains no matching handoff.}
+    - {step: 22, expectation: The failed origin was not replaced.}
+    - {step: 23, expectation: No renderer runtime errors occurred.}
+    results: [13, 17, 18, 20, 21, 22, 23]
+  visual:
+  - {check: "At narrow width read the origin and expanding trust detail without disclosing the query.", method: manual, reason: Automated text checks do not establish wrapping or readability.}
+  native:
+  - {check: "Compare the real engine reason for the disposable untrusted certificate and, where available, its bounded names. In the QA recorder only, confirm exactly one original HTTPS GET handoff.", method: manual, reason: Browser preview tests state mapping only and never launches an OS browser. Never install the QA certificate or change system trust.}

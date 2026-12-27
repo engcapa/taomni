@@ -12,6 +12,7 @@ use super::preferences::{self, ClearOptions};
 pub(crate) use super::service::PreferencesConfirmation;
 use super::service::{BrowserService, Inner, RouteState};
 use super::session::MAIN_WINDOW;
+use crate::proxy::editor::{Area, runtime::readonly_network};
 use crate::runtime::paths::ProfilePaths;
 use rusqlite::Connection;
 use std::sync::Arc;
@@ -126,13 +127,14 @@ impl BrowserService {
 
     /// `browser_apply network.read` result while holding the state lock.
     pub(crate) fn network_read_locked(
+        &self,
         inner: &Inner,
         db: &Connection,
     ) -> Result<serde_json::Value, BrowserError> {
-        let prefs = preferences::read_preferences(db)?;
+        let prefs = self.settings(db, preferences::read_preferences)?;
         let (route_value, route_error) = route_or_error(&inner.route);
         Ok(serde_json::json!({
-            "network": prefs.network,
+            "network": readonly_network(&prefs.network,Area::Web),
             "revision": prefs.revision,
             "route": route_value,
             "routeError": route_error,
@@ -145,7 +147,7 @@ impl BrowserService {
         db: &Connection,
     ) -> Result<serde_json::Value, BrowserError> {
         let inner = self.lock();
-        Self::network_read_locked(&inner, db)
+        self.network_read_locked(&inner, db)
     }
 
     /// Locked core of `network.write`.
@@ -158,14 +160,14 @@ impl BrowserService {
         network: BrowserNetworkPreferences,
         confirmation: &PreferencesConfirmation,
     ) -> Result<serde_json::Value, BrowserError> {
-        let current = preferences::read_preferences(db)?;
+        let current = self.settings(db, preferences::read_preferences)?;
         if current.network == network {
             let (route_value, route_error) = route_or_error(&inner.route);
             return Ok(serde_json::json!({
                 "accepted": true,
                 "unchanged": true,
                 "revision": current.revision,
-                "network": current.network,
+                "network": readonly_network(&current.network,Area::Web),
                 "route": route_value,
                 "routeError": route_error,
             }));
@@ -189,7 +191,7 @@ impl BrowserService {
                 "conflict": false,
                 "leaveRequired": leave_required,
                 "revision": current.revision,
-                "network": current.network,
+                "network": readonly_network(&current.network,Area::Web),
                 "route": route_value,
                 "routeError": route_error,
             }));
@@ -205,7 +207,7 @@ impl BrowserService {
             "unchanged": false,
             "revision": saved.revision,
             "sessionRevision": inner.session.revision,
-            "network": saved.network,
+            "network": readonly_network(&saved.network,Area::Web),
             "route": route_value,
             "routeError": route_error,
         }))
@@ -271,8 +273,6 @@ impl BrowserService {
         _vault: &crate::vault::Vault,
     ) -> Result<(), BrowserError> {
         let _ = app;
-        #[cfg(windows)]
-        self.clear_popup_permissions()?;
         self.mark_site_clear_pending(inner, true);
         let driver = inner.driver.clone();
         // The native driver owns both the WebKit-managed store (cookies,
@@ -361,6 +361,7 @@ impl BrowserService {
             };
             match result {
                 Ok(_) => {
+                    inner.history_cleared(0, u64::MAX);
                     cleared.push("history".into());
                     any_success = true;
                 }

@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import type { BrowserAction, BrowserTab } from "../../lib/ipc/browser";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import type { BrowserAction, BrowserApplyResult, BrowserTab } from "../../lib/ipc/browser";
 import { documentPathKey } from "../../lib/openFile/pathIdentity";
 
 const harness = vi.hoisted(() => ({
   applyCalls: [] as { action: BrowserAction; baseRevision: number }[],
   windowClose: false,
+  cancelReply: null as ((operationId: string) => Promise<BrowserApplyResult>) | null,
 }));
 
 vi.mock("../../lib/ipc/browser", async (importOriginal) => {
@@ -14,6 +15,7 @@ vi.mock("../../lib/ipc/browser", async (importOriginal) => {
     ...actual,
     browserApply: vi.fn(async (args: { action: BrowserAction; baseRevision: number }) => {
       harness.applyCalls.push({ action: args.action, baseRevision: args.baseRevision });
+      if (args.action.type === "close.cancel" && harness.cancelReply) return harness.cancelReply(args.action.operationId);
       return fakeApply(args.action);
     }),
     browserSnapshot: vi.fn(async () => null),
@@ -170,6 +172,7 @@ function fakeApply(action: BrowserAction) {
 }
 
 beforeEach(() => {
+  harness.cancelReply = null;
   setLocale("en");
   resetBrowserStoreForTests();
   resetBrowserCloseCoordinatorForTests();
@@ -213,6 +216,85 @@ afterEach(() => {
 });
 
 describe("BrowserCloseDialog", () => {
+  for (const gesture of ["button", "Escape"] as const) {
+    it(`keeps a cancelled dirty document visible and safe until its original close is released by Core: ${gesture}`, async () => {
+      seedReady(["/docs/report.html"]);
+      render(<BrowserCloseDialog />);
+      let release!: () => void, cancels = 0;
+      harness.cancelReply = (operationId) => new Promise((resolve) => {
+        cancels++;
+        release = () => resolve({ accepted: true, revision: 5, result: { operationId, cancelled: true, closedTabs: [] } });
+      });
+      const first = requestBrowserClose("close", { tabId: "tab-0" });
+      const cancel = await screen.findByTestId("browser-close-cancel");
+      if (gesture === "button") fireEvent.click(cancel);
+      else fireEvent.keyDown(cancel, { key: "Escape" });
+      await waitFor(() => expect(cancels).toBe(1));
+      expect(screen.getByTestId("browser-close-dialog")).toBeVisible();
+      expect(cancel).toBeDisabled();
+      expect(cancel).toHaveAccessibleName(/Cancelling/);
+      expect(screen.getByTestId("browser-close-discard")).toBeDisabled();
+      expect(screen.getByTestId("browser-close-save")).toBeDisabled();
+      expect(useDocumentStore.getState().documents[documentPathKey("/docs/report.html")].dirty).toBe(true);
+      await expect(requestBrowserClose("close", { tabId: "tab-0" })).resolves.toMatchObject({ reason: "busy" });
+      expect(harness.applyCalls.some(({ action }) => action.type === "close.commit")).toBe(false);
+      await act(async () => { release(); await first; });
+      expect(screen.queryByTestId("browser-close-dialog")).toBeNull();
+      const later = requestBrowserClose("close", { tabId: "tab-0" });
+      const again = await screen.findByTestId("browser-close-cancel");
+      expect(again).toBeEnabled();
+      expect(again).toHaveFocus();
+      harness.cancelReply = null;
+      fireEvent.click(again);
+      await expect(later).resolves.toMatchObject({ reason: "cancelled", closed: false });
+    });
+  }
+
+  it.each(["rejected", "missing", "wrong", "closed-tabs"] as const)(
+    "does not report a cancellation as confirmed for an invalid original reply: %s", async (kind) => {
+      seedReady(["/docs/report.html"]);
+      render(<BrowserCloseDialog />);
+      harness.cancelReply = async (operationId) => ({
+        accepted: kind !== "rejected", revision: 5,
+        result: kind === "missing" ? undefined : {
+          operationId: kind === "wrong" ? "different" : operationId, cancelled: true,
+          closedTabs: kind === "closed-tabs" ? ["tab-0"] : [],
+        },
+      });
+      const run = requestBrowserClose("close", { tabId: "tab-0" });
+      fireEvent.click(await screen.findByTestId("browser-close-cancel"));
+      await expect(run).resolves.toMatchObject({ reason: "failed", closed: false });
+      expect(useBrowserStore.getState().notices.at(-1)?.code).toBe("close-cancel-unconfirmed");
+      expect(useDocumentStore.getState().documents[documentPathKey("/docs/report.html")].dirty).toBe(true);
+      expect(harness.applyCalls.filter(({ action }) => action.type === "close.cancel")).toHaveLength(1);
+      expect(harness.applyCalls.some(({ action }) => action.type === "close.commit")).toBe(false);
+    });
+
+  it.each(["before", "during"] as const)("does not cancel or notify a different lease when it changes %s IPC", async (when) => {
+    seedReady(["/docs/report.html"]);
+    render(<BrowserCloseDialog />);
+    let release!: () => void, calls = 0;
+    harness.cancelReply = (operationId) => new Promise((resolve) => {
+      calls++;
+      release = () => resolve({ accepted: true, revision: 5, result: { operationId, cancelled: true, closedTabs: [] } });
+    });
+    const run = requestBrowserClose("close", { tabId: "tab-0" });
+    const cancel = await screen.findByTestId("browser-close-cancel");
+    const replace = () => useBrowserStore.setState({ leaseId: "replacement", epoch: 2 });
+    if (when === "before") act(replace);
+    fireEvent.click(cancel);
+    if (when === "during") {
+      await waitFor(() => expect(calls).toBe(1));
+      act(replace);
+      release();
+    }
+    await expect(run).resolves.toMatchObject({ reason: "failed", closed: false });
+    expect(calls).toBe(when === "before" ? 0 : 1);
+    expect(useBrowserStore.getState().notices).toHaveLength(0);
+    expect(harness.applyCalls.some(({ action }) => action.type === "close.commit")).toBe(false);
+    expect(useDocumentStore.getState().documents[documentPathKey("/docs/report.html")].dirty).toBe(true);
+  });
+
   it("shows the dirty local HTML decision with safe initial focus and cancels on Escape", async () => {
     seedReady(["/docs/report.html"]);
     const trigger = document.createElement("button");

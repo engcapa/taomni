@@ -80,29 +80,28 @@ class CompleteRouteTests(unittest.TestCase):
         confirm.assert_called_once_with(self.ctx, "switch")
 
     @patch("qa_ui_auto.browser_leave.platform.system", return_value="Darwin")
-    @patch("qa_ui_auto.browser_leave.confirm_leave")
-    def test_wkwebview_requires_leave_before_changing_a_loaded_route(self, confirm, _):
-        from qa_ui_auto.browser_leave import complete_route
-        for mode in ("custom", "app"):
-            self.state["mode"] = mode
-            complete_route(self.ctx, mode)
-        self.assertEqual(confirm.call_args_list, [call(self.ctx, "switch")] * 2)
-
-    @patch("qa_ui_auto.browser_leave.platform.system", return_value="Darwin")
-    @patch("qa_ui_auto.browser_leave.confirm_leave")
+    @patch("qa_ui_auto.browser_wk_route_review._observed_fixture", return_value="observe")
     @patch("qa_ui_auto.browser_leave.time.sleep")
-    def test_reacquires_only_the_current_macos_window_after_the_rebuild(self, _, confirm, __):
+    def test_reacquires_only_the_current_macos_window_after_the_rebuild(self, _, fixture, __):
         from qa_ui_auto.browser_leave import complete_route
+        from qa_ui_auto.browser_wk_route_review import _REQUIRED
         session = self.ctx.session
-        session.execute.side_effect = [dict(self.state, focused=False)] * 2 + [self.state]
-        session.endpoint.return_value = "/session/qa/window"
-        session.request.return_value = "settings-owner"
-        complete_route(self.ctx, "custom")
-        confirm.assert_called_once_with(self.ctx, "switch")
-        self.assertEqual(session.request.call_args_list, [
-            call("GET", "/session/qa/window"),
-            call("POST", "/session/qa/window", {"handle": "settings-owner"}),
-        ])
+        shown = dict.fromkeys(_REQUIRED, True)
+        shown.update(state="shown", presentation="42")
+        for mode in ("custom", "app"):
+            session.reset_mock()
+            settled = dict(self.state, mode=mode)
+            session.execute.side_effect = [shown, dict(settled, focused=False), settled]
+            session.endpoint.return_value = "/session/qa/window"
+            session.request.return_value = "settings-owner"
+            complete_route(self.ctx, mode)
+            fixture.assert_called_with(self.ctx, mode)
+            session.click.assert_called_once_with('[data-testid="browser-leave-dialog"][open] '
+                                                  '[data-testid="browser-leave-confirm"][data-presentation="42"]')
+            self.assertEqual(session.request.call_args_list, [
+                call("GET", "/session/qa/window"),
+                call("POST", "/session/qa/window", {"handle": "settings-owner"}),
+            ])
 
     @patch("qa_ui_auto.browser_leave.platform.system", return_value="Linux")
     @patch("qa_ui_auto.browser_leave.controlled_origin")

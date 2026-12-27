@@ -20,13 +20,15 @@ steps:
 - vault_first_run: qa-mobile-desktop-master
 - click: '[data-testid="ribbon-settings"]'
 - fill: {selector: '[data-testid="settings-search-input"]', value: mobile}
-- wait_for: '[data-testid="mobile-settings"]'
+- wait_for: '[data-testid="mobile-settings"] [data-testid="mobile-settings-status"][data-state="disabled"][aria-busy="false"]'
 - wait_for: '[data-testid="mobile-settings-screen-capture"]'
 - assert_count: {selector: '[data-testid="mobile-settings-screen-capture"]:checked', equal: 0}
-- fill: {selector: '[data-testid="mobile-settings-port"]', value: '0'}
-- click: '[data-testid="mobile-settings-toggle"]'
-- assert_text: {selector: '[data-testid="mobile-settings-status"]', contains: Running}
-- click: '[data-testid="mobile-settings-pair"]'
+- fill: {selector: '[data-testid="mobile-settings-port"]:enabled', value: '0'}
+# Settings search can still be scrolling. Activate the enabled button once
+# by keyboard so a stale pointer coordinate cannot hit the network section.
+- press: {selector: '[data-testid="mobile-settings-toggle"]:enabled', key: Enter}
+- assert_text: {selector: '[data-testid="mobile-settings-status"][data-state="running"][data-listener-change="start-confirmed"][aria-busy="false"]', contains: 'Running · http://127.0.0.1:'}
+- press: {selector: '[data-testid="mobile-settings-pair"]:enabled', key: Enter}
 - wait_for: '[data-testid="mobile-settings-code"]'
 - mobile_service_probe: desktop-remote
 - assert_file_contains: {path: '${fixture.mobile_desktop_remote_receipt}', contains: '"passed": true'}
@@ -44,6 +46,8 @@ steps:
       display_count: {min: 1}
       window_count: {min: 1}
       event_count: {min: 1}
+- assert_file_contains: {path: '${fixture.mobile_desktop_remote_receipt}', contains: '"browser_storage_capability_reported": true'}
+
 verification:
   review: reviewed
   requirements:
@@ -64,6 +68,12 @@ verification:
     checkpoints:
     - {step: 22, expectation: "The native receipt has at least one real display, one host window and one independently received event, with passed true."}
     results: [22]
+  - id: V-12
+    requirement: The existing authenticated browser-open operation reports the dedicated native store capability without making a promise about a site's login policy.
+    actions: [13]
+    checkpoints:
+    - {step: 23, expectation: A successful real open returned an explicit native persistence capability.}
+    results: [23]
   visual:
   - check: Settings toggle and phone DesktopView screenshots cleanly show opt-in and captured screen at 390x844.
     method: automated

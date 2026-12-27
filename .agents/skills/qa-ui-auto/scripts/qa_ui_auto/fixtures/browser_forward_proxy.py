@@ -1,16 +1,39 @@
 """Forward only the current browser fixture's own plaintext HTTP traffic."""
 from __future__ import annotations
 
+import base64
 import http.client
 import socket
 from urllib.parse import parse_qs, urlsplit
+
+from .browser_proxy_auth import ACCOUNT, PASSWORD
 
 
 class BrowserForwardProxy:
     connected_origin: str | None = None
 
+    def _allow_fixture_proxy(self) -> bool:
+        if (self.role != "custom" or not self.owner.custom_proxy_auth_required
+                or self.connected_origin is not None):
+            return True
+        expected = "Basic " + base64.b64encode(f"{ACCOUNT}:{PASSWORD}".encode()).decode()
+        accepted = self.headers.get("Proxy-Authorization", "") == expected
+        # Record only a boolean outcome. No header, URI, username or password.
+        self.owner.record("proxy-auth-accepted" if accepted else "proxy-auth-denied",
+                          server="custom", via="custom", role="proxy")
+        if not accepted:
+            self.send_response_only(407, "Proxy Authentication Required")
+            self.send_header("Proxy-Authenticate", 'Basic realm="owned-qa-proxy"')
+            self.send_header("Content-Length", "0")
+            self.send_header("Connection", "close")
+            self.end_headers()
+            self.close_connection = True
+        return accepted
+
     def handle(self):
         if self.role in ("app", "custom") and getattr(self.owner, "route_proxy_kind", "http") == "socks5":
+            if self.role == "custom" and getattr(self.owner, "custom_proxy_auth_required", False):
+                return
             try:
                 # WebKit also opens speculative connections without a request.
                 self.connection.settimeout(10)
@@ -64,6 +87,8 @@ class BrowserForwardProxy:
                 or self.path != urlsplit(self.owner.origin).netloc):
             self.send_error(403)
             return
+        if not self._allow_fixture_proxy():
+            return
         self.owner.record("connect", server=self.role, via=self.role, role="proxy")
         self.send_response_only(200, "Connection Established")
         self.end_headers()
@@ -71,6 +96,8 @@ class BrowserForwardProxy:
         self.close_connection = False
 
     def _handle_proxy(self, method: str, target) -> None:
+        if not self._allow_fixture_proxy():
+            return
         owner = self.owner
         route = self.role
         # A CONNECT client sends origin-form requests on this connection.

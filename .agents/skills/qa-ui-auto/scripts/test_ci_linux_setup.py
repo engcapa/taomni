@@ -130,7 +130,8 @@ raise SystemExit(int(os.environ.get('QA_APT_EXIT_CODE', '0')))
             cases[operation] = set(installed)
         self.assertIn("libwebkit2gtk-4.1-dev", cases["build"])
         self.assertIn("lld", cases["build"])
-        for runtime_only in ("fonts-noto-cjk", "gstreamer1.0-libav", "tesseract-ocr", "webkit2gtk-driver", "dbus-x11"):
+        for runtime_only in ("fonts-noto-cjk", "gstreamer1.0-libav", "tesseract-ocr", "webkit2gtk-driver", "dbus-x11",
+                             "gir1.2-webkit2-4.1", "gir1.2-atspi-2.0"):
             self.assertNotIn(runtime_only, cases["build"])
             self.assertIn(runtime_only, cases["run"])
         self.assertNotIn("lld", cases["run"])

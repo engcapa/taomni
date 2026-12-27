@@ -339,6 +339,16 @@ fn restore_reports_route_change_against_the_current_route_without_network() {
     );
     assert_eq!(proxy.request_count(), 0);
     h2.manager.resume(&task_id).unwrap();
+    let change = h2
+        .manager
+        .snapshot()
+        .2
+        .into_iter()
+        .find(|x| x.kind == "route")
+        .expect("resume needs current proxy consent");
+    assert_eq!(proxy.request_count(), 0);
+    assert_eq!(origin.request_count(), 1);
+    h2.manager.answer(&change.decision_id, "use-route").unwrap();
     h2.wait_for_sync(&task_id, WAIT, |task| task.state == State::Completed);
     assert_eq!(std::fs::read(&target).unwrap(), body);
     assert_eq!(origin.request_count(), 1);

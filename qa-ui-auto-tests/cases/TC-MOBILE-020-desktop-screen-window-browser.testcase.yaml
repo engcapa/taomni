@@ -69,6 +69,8 @@ steps:
     expression: document.querySelector('img.desktop-screen-img').complete && document.querySelector('img.desktop-screen-img').naturalWidth > 0
     expect_truthy: true
 - assert_no_runtime_errors: null
+- assert_attribute: {selector: '[data-testid="mobile-browser-storage"]', name: data-state, equals: unknown}
+
 verification:
   review: reviewed
   requirements:
@@ -124,6 +126,12 @@ verification:
     - {step: 53, expectation: The refreshed PNG is loaded with positive pixel dimensions.}
     - {step: 54, expectation: No runtime errors occur after source switching.}
     results: [48, 51, 52, 53, 54]
+  - id: V-12
+    requirement: A peer that omits its isolated storage state never appears to guarantee persistent remote login.
+    actions: [17]
+    checkpoints:
+    - {step: 55, expectation: A peer missing its native capability displays an unknown storage state.}
+    results: [55]
   visual:
   - check: Blocked notice, window list, live PNG screen image, display selector and quick-key controls fit within 390x844 without overflow.
     method: automated

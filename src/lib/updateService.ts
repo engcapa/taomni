@@ -94,32 +94,8 @@ function devOsToken(): string {
   }
 }
 
-/**
- * Resolved application-proxy URL (Settings → Application Proxy), or undefined
- * for a direct connection. `tauri-plugin-updater` applies the `proxy` option
- * to BOTH the manifest check and the binary download, so threading it into
- * `check()` is enough to route the whole update flow. Never throws — a proxy
- * lookup failure degrades to a direct connection.
- */
-async function appProxyUrl(): Promise<string | undefined> {
-  if (!isTauriRuntime()) return undefined;
-  try {
-    const url = await invoke<string | null>("get_app_proxy_url");
-    return url ?? undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-/** Merge target + proxy into the plugin's CheckOptions (undefined when empty). */
-function checkOptions(target?: string, proxy?: string): { target?: string; proxy?: string } | undefined {
-  const opts: { target?: string; proxy?: string } = {};
-  if (target) opts.target = target;
-  if (proxy) opts.proxy = proxy;
-  return Object.keys(opts).length > 0 ? opts : undefined;
-}
-
-
+// Core constructs the updater with the selected route, including any Vault
+// credentials. JS receives only the plugin's ordinary opaque update resource.
 async function pluginCheck(target?: string): Promise<Update | null> {
   if (__TAOMNI_QA_UPDATER__) {
     const result = await invoke<{
@@ -131,8 +107,9 @@ async function pluginCheck(target?: string): Promise<Update | null> {
       return result.update ? new Update(result.update) : null;
     }
   }
-  const { check } = await import("@tauri-apps/plugin-updater");
-  return check(checkOptions(target, await appProxyUrl()));
+  const { Update } = await import("@tauri-apps/plugin-updater");
+  const metadata = await invoke<ConstructorParameters<typeof Update>[0] | null>("updater_check", { target });
+  return metadata ? new Update(metadata) : null;
 }
 
 export async function getUpdaterPlatform(): Promise<UpdaterPlatform> {
@@ -299,5 +276,6 @@ export async function relaunchApp(): Promise<void> {
   // the relaunch prompt, so teardown once more immediately before exit.
   await prepareSocksCapForUpgrade();
   const { invoke } = await import("@tauri-apps/api/core");
-  await invoke("restart_app");
+  const { withRestartApproval } = await import("./browser/restartApproval");
+  await withRestartApproval((id) => id ? invoke("restart_app", { operationId: id }) : invoke("restart_app"));
 }

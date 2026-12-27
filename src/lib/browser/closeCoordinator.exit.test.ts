@@ -84,6 +84,29 @@ function detachedPending() {
 }
 
 describe("S03 exit across windows", () => {
+  it("retains approvals arriving while Core is still returning the prepare response", async () => {
+    readyTabs([webTab("w", 0)]);
+    harness.exitWindows = detachedPending().exitWindows;
+    const { browserExitPrepare } = await import("../ipc/browser");
+    const prepare = vi.mocked(browserExitPrepare).getMockImplementation()!;
+    vi.mocked(browserExitPrepare).mockImplementationOnce(async (...args) => {
+      const p = await prepare(...args);
+      emitExitStatus({ operationId: lastExitOperationId(), window: "main", sourceWindow: "browser-x", status: "approved" });
+      return p;
+    });
+    await expect(guardBrowserCloseBeforeExit()).resolves.toBe(true);
+    expect(actionsOfType("close.commit")).toHaveLength(1);
+    await releaseBrowserExitGuard();
+  });
+  it("sends the main editor's hidden dirty document even when another identity has a ready snapshot", async () => {
+    readyTabs([webTab("visible", 0)]);
+    seedDoc("/docs/other-id.html", { revision: 9 });
+    const { browserExitPrepare } = await import("../ipc/browser");
+    vi.mocked(browserExitPrepare).mockRejectedValueOnce(new Error("fixture cancelled before commit"));
+    await expect(guardBrowserCloseBeforeExit()).resolves.toBe(false);
+    expect(vi.mocked(browserExitPrepare)).toHaveBeenLastCalledWith(expect.arrayContaining([expect.objectContaining({ tabId: "", path: "/docs/other-id.html", editVersion: 9, dirty: true })]));
+    expect(discardMock).not.toHaveBeenCalled();
+  });
   it("waits for a detached window to approve before committing the exit", async () => {
     readyTabs([localTab("a", 0, "/docs/a.html"), webTab("w", 1)]);
     seedDoc("/docs/a.html", { revision: 3 });

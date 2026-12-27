@@ -26,6 +26,7 @@ tags:
 fixtures:
 - reset_db
 - file_open_files
+- html_system_handoff
 ui_standard:
 - UI-TAB-03
 - UI-TAB-05
@@ -82,6 +83,12 @@ steps:
 - assert_text:
     selector: '[data-testid="html-network-banner"]'
     contains: Network requests blocked
+- assert_text:
+    selector: '[data-testid="html-read-access"]'
+    contains: this document and its declared local assets
+- assert_text:
+    selector: '[data-testid="html-network-banner"]'
+    contains: Complete WebView network isolation is not verified
 - assert_text:
     selector: '[data-testid="html-network-banner"]'
     contains: Page scripts are disabled
@@ -155,10 +162,10 @@ steps:
     frame: '[data-testid="html-frame"]'
     selector: a[href="https://example.invalid/external"]
     point:
-      x: 210
-      y: 120
+      x: 200
+      y: 107
     macos_point: {x: 160, y: 107}
-    windows_point: {x: 180, y: 107}
+    windows_point: {x: 180, y: 124}
 - wait_for: '[data-testid="html-external-dialog"]'
 - assert_focus_on: '[data-testid="html-external-cancel"]'
 - assert_text:
@@ -169,9 +176,7 @@ steps:
     contains: /external
 - click: '[data-testid="html-external-cancel"]'
 - assert_not_visible: '[data-testid="html-external-dialog"]'
-- eval_readonly:
-    expression: (window.__taomniExternalOpens||[]).length===0
-    expect_truthy: true
+- assert_html_system_handoff: cancelled
 - assert_count:
     selector: '[data-testid="browser-tab"]'
     equal: 1
@@ -180,18 +185,15 @@ steps:
     frame: '[data-testid="html-frame"]'
     selector: a[href="https://example.invalid/external"]
     point:
-      x: 210
-      y: 120
+      x: 200
+      y: 107
     macos_point: {x: 160, y: 107}
-    windows_point: {x: 180, y: 107}
+    windows_point: {x: 180, y: 124}
 - wait_for: '[data-testid="html-external-dialog"]'
 - click: '[data-testid="html-external-target-system"]'
 - click: '[data-testid="html-external-open"]'
 - assert_not_visible: '[data-testid="html-external-dialog"]'
-- eval_readonly:
-    expression: '!window.__taomniExternalOpens||(window.__taomniExternalOpens.length===1&&window.__taomniExternalOpens[0]===''https://example.invalid/external'')'
-    expect_truthy: true
-    timeout_sec: 10
+- assert_html_system_handoff: confirmed
 - assert_count:
     selector: '[data-testid="browser-tab"]'
     equal: 1
@@ -510,8 +512,9 @@ steps:
 - assert_no_runtime_errors: null
 - screenshot: browser-s04-local-grant.png
 - assert_no_runtime_errors: null
+- assert_html_system_handoff: confirmed
 verification:
-  review: pending
+  review: reviewed
   requirements:
   - id: R1
     ui_standard:
@@ -536,7 +539,7 @@ verification:
       expectation: The read-only html-address shows the report.html path.
     - step: 22
       expectation: The local preview frame is an opaque allow-scripts sandbox.
-    - step: 74
+    - step: 76
       expectation: Thumbnail and local tab lifecycle raise no runtime errors.
     results:
     - 13
@@ -546,7 +549,7 @@ verification:
     - 20
     - 21
     - 22
-    - 74
+    - 76
   - id: R2
     ui_standard:
     - UI-DLG-04
@@ -554,31 +557,31 @@ verification:
       banner and console markers reflect the migrated policy, and the console can be cleared.'
     actions:
     - 3
-    - 25
-    - 30
+    - 27
+    - 32
     checkpoints:
     - step: 23
       expectation: Default network policy is blocked.
-    - step: 24
-      expectation: The banner reports page scripts disabled after migration.
     - step: 26
-      expectation: The minimal nonce bridge still reports local sandbox ready.
-    - step: 27
-      expectation: No author script or resource marker runs with migrated scripts disabled.
+      expectation: The banner reports page scripts disabled after migration.
     - step: 28
-      expectation: The legacy preference migration marker records a completed migration.
+      expectation: The minimal nonce bridge still reports local sandbox ready.
     - step: 29
-      expectation: The active local tab keeps scripts disabled and the sandboxed frame after migration.
+      expectation: No author script or resource marker runs with migrated scripts disabled.
+    - step: 30
+      expectation: The legacy preference migration marker records a completed migration.
     - step: 31
+      expectation: The active local tab keeps scripts disabled and the sandboxed frame after migration.
+    - step: 33
       expectation: Clearing removes console entries.
     results:
     - 23
-    - 24
     - 26
-    - 27
     - 28
     - 29
+    - 30
     - 31
+    - 33
   - id: R3
     ui_standard:
     - UI-TAB-03
@@ -586,99 +589,102 @@ verification:
     requirement: Device presets and zoom change the measured frame, split mode shows the real source, and saving an edit refreshes the preview
       and persists bytes.
     actions:
-    - 32
     - 34
     - 36
-    - 40
-    - 44
-    - 46
-    - 49
-    - 54
-    checkpoints:
-    - step: 33
-      expectation: Mobile iframe measures 390 CSS px.
-    - step: 35
-      expectation: Tablet iframe measures 768 CSS px.
-    - step: 37
-      expectation: 75 percent zoom measures 576 CSS px.
-    - step: 42
-      expectation: Source split shows the document pane.
-    - step: 43
-      expectation: The source pane contains the real file text.
-    - step: 47
-      expectation: Editing marks the document dirty.
-    - step: 48
-      expectation: The dirty banner explains that preview shows the saved version.
-    - step: 51
-      expectation: Save and refresh clears the dirty banner.
-    - step: 52
-      expectation: Independent fixture byte read matches the saved report.html including the edit marker.
-    - step: 55
-      expectation: Preview-only mode hides the source pane.
-    results:
-    - 33
-    - 35
-    - 37
+    - 38
     - 42
-    - 43
-    - 47
+    - 46
     - 48
     - 51
-    - 52
-    - 55
+    - 56
+    checkpoints:
+    - step: 35
+      expectation: Mobile iframe measures 390 CSS px.
+    - step: 37
+      expectation: Tablet iframe measures 768 CSS px.
+    - step: 39
+      expectation: 75 percent zoom measures 576 CSS px.
+    - step: 44
+      expectation: Source split shows the document pane.
+    - step: 45
+      expectation: The source pane contains the real file text.
+    - step: 49
+      expectation: Editing marks the document dirty.
+    - step: 50
+      expectation: The dirty banner explains that preview shows the saved version.
+    - step: 53
+      expectation: Save and refresh clears the dirty banner.
+    - step: 54
+      expectation: Independent fixture byte read matches the saved report.html including the edit marker.
+    - step: 57
+      expectation: Preview-only mode hides the source pane.
+    results:
+    - 35
+    - 37
+    - 39
+    - 44
+    - 45
+    - 49
+    - 50
+    - 53
+    - 54
+    - 57
   - id: R4
     ui_standard:
     - UI-DLG-04
     requirement: 'An external link from the local page requires parent confirmation: Cancel dispatches nothing, and a confirmed system open dispatches
       exactly once without adding a tab; reopening the same path reuses the single local tab.'
     actions:
-    - 57
-    - 62
-    - 67
-    - 69
-    - 70
-    - 79
-    checkpoints:
-    - step: 58
-      expectation: Clicking the external link opens the parent confirmation dialog.
-    - step: 59
-      expectation: Cancel owns initial focus.
-    - step: 60
-      expectation: The dialog shows the destination origin.
-    - step: 61
-      expectation: The dialog shows the full destination URL.
-    - step: 63
-      expectation: Cancel closes the dialog.
-    - step: 64
-      expectation: Cancel dispatched no external open.
-    - step: 65
-      expectation: Cancel created no browser tab.
-    - step: 71
-      expectation: Confirming closes the dialog.
-    - step: 72
-      expectation: A confirmed system open dispatches the URL exactly once in browser mode; the native OS receipt is recorded separately.
-    - step: 73
-      expectation: External confirmation does not add a browser tab.
-    - step: 82
-      expectation: Reopening report.html reuses the single local tab.
-    - step: 83
-      expectation: No duplicate browser tabs exist.
-    - step: 85
-      expectation: External confirmation and reuse leave runtime healthy.
-    results:
-    - 58
     - 59
-    - 60
-    - 61
-    - 63
     - 64
-    - 65
+    - 69
     - 71
     - 72
+    - 81
+    checkpoints:
+    - step: 60
+      expectation: Clicking the external link opens the parent confirmation dialog.
+    - step: 61
+      expectation: Cancel owns initial focus.
+    - step: 62
+      expectation: The dialog shows the destination origin.
+    - step: 63
+      expectation: The dialog shows the full destination URL.
+    - step: 65
+      expectation: Cancel closes the dialog.
+    - step: 66
+      expectation: Cancel dispatched no external open.
+    - step: 67
+      expectation: Cancel created no browser tab.
+    - step: 73
+      expectation: Confirming closes the dialog.
+    - step: 74
+      expectation: Exactly one original URL is dispatched in preview or accepted by the native platform; Linux separately checks the original record held from setup in this same test run, and a matching or absolute path alone is not sufficient.
+    - step: 75
+      expectation: External confirmation does not add a browser tab.
+    - step: 84
+      expectation: Reopening report.html reuses the single local tab.
+    - step: 85
+      expectation: No duplicate browser tabs exist.
+    - step: 87
+      expectation: External confirmation and reuse leave runtime healthy.
+    - step: 269
+      expectation: The complete remaining normal workflow leaves exactly one original confirmed handoff, with no delayed duplicate.
+    results:
+    - 60
+    - 61
+    - 62
+    - 63
+    - 65
+    - 66
+    - 67
     - 73
-    - 82
-    - 83
+    - 74
+    - 75
+    - 84
     - 85
+    - 87
+    - 269
   - id: R5
     ui_standard:
     - UI-TAB-03
@@ -689,92 +695,92 @@ verification:
     requirement: Closing a dirty local HTML tab uses the shared dialog; Cancel preserves the tab and draft, Save writes the draft then closes
       the tab, and Discard closes without writing the discarded draft.
     actions:
-    - 86
     - 88
-    - 89
     - 90
-    - 92
-    - 97
-    - 105
-    - 107
-    - 111
-    - 113
-    - 114
-    - 115
-    - 117
-    - 118
-    - 120
-    - 125
-    - 126
-    - 127
-    checkpoints:
-    - step: 87
-      expectation: The reopened local tab exposes the source editor in split mode.
-    - step: 91
-      expectation: Editing the source shows the dirty banner.
-    - step: 93
-      expectation: Closing the dirty local tab opens the shared close dialog.
-    - step: 94
-      expectation: Cancel owns initial focus in the close dialog.
-    - step: 95
-      expectation: The close dialog metadata marks a close intent.
-    - step: 96
-      expectation: The close dialog names the dirty report.html path.
-    - step: 98
-      expectation: Save closes the dialog.
-    - step: 99
-      expectation: After saving, closing the last local tab shows the browser new-tab page.
-    - step: 100
-      expectation: No local tab remains after the save close.
-    - step: 101
-      expectation: Save wrote the draft bytes including the close-save marker to disk.
-    - step: 109
-      expectation: Reopening report.html loads the saved bytes in a single local tab.
-    - step: 116
-      expectation: The discarded draft edit shows the dirty banner again.
-    - step: 119
-      expectation: Cancel in the close dialog owns initial focus.
-    - step: 121
-      expectation: Cancel closes the dialog.
-    - step: 122
-      expectation: Cancelling keeps the local tab open.
-    - step: 123
-      expectation: Cancelling keeps the dirty draft and banner visible.
-    - step: 124
-      expectation: Cancelling leaves the saved fixture bytes unchanged.
-    - step: 128
-      expectation: Discard closes the dialog.
-    - step: 129
-      expectation: Discarding the last local tab returns to the browser new-tab page.
-    - step: 130
-      expectation: No local tab remains after discard.
-    - step: 131
-      expectation: Discarding leaves the saved bytes unchanged on disk.
-    - step: 132
-      expectation: Dirty close save/cancel/discard flows leave runtime errors empty.
-    results:
-    - 87
     - 91
-    - 93
+    - 92
     - 94
-    - 95
-    - 96
-    - 98
     - 99
-    - 100
-    - 101
+    - 107
     - 109
+    - 113
+    - 115
     - 116
+    - 117
     - 119
-    - 121
+    - 120
     - 122
-    - 123
-    - 124
+    - 127
     - 128
     - 129
+    checkpoints:
+    - step: 89
+      expectation: The reopened local tab exposes the source editor in split mode.
+    - step: 93
+      expectation: Editing the source shows the dirty banner.
+    - step: 95
+      expectation: Closing the dirty local tab opens the shared close dialog.
+    - step: 96
+      expectation: Cancel owns initial focus in the close dialog.
+    - step: 97
+      expectation: The close dialog metadata marks a close intent.
+    - step: 98
+      expectation: The close dialog names the dirty report.html path.
+    - step: 100
+      expectation: Save closes the dialog.
+    - step: 101
+      expectation: After saving, closing the last local tab shows the browser new-tab page.
+    - step: 102
+      expectation: No local tab remains after the save close.
+    - step: 103
+      expectation: Save wrote the draft bytes including the close-save marker to disk.
+    - step: 111
+      expectation: Reopening report.html loads the saved bytes in a single local tab.
+    - step: 118
+      expectation: The discarded draft edit shows the dirty banner again.
+    - step: 121
+      expectation: Cancel in the close dialog owns initial focus.
+    - step: 123
+      expectation: Cancel closes the dialog.
+    - step: 124
+      expectation: Cancelling keeps the local tab open.
+    - step: 125
+      expectation: Cancelling keeps the dirty draft and banner visible.
+    - step: 126
+      expectation: Cancelling leaves the saved fixture bytes unchanged.
+    - step: 130
+      expectation: Discard closes the dialog.
+    - step: 131
+      expectation: Discarding the last local tab returns to the browser new-tab page.
+    - step: 132
+      expectation: No local tab remains after discard.
+    - step: 133
+      expectation: Discarding leaves the saved bytes unchanged on disk.
+    - step: 134
+      expectation: Dirty close save/cancel/discard flows leave runtime errors empty.
+    results:
+    - 89
+    - 93
+    - 95
+    - 96
+    - 97
+    - 98
+    - 100
+    - 101
+    - 102
+    - 103
+    - 111
+    - 118
+    - 121
+    - 123
+    - 124
+    - 125
+    - 126
     - 130
     - 131
     - 132
+    - 133
+    - 134
   - id: R6
     ui_standard:
     - UI-TAB-03
@@ -786,102 +792,102 @@ verification:
       aborts with both tabs, both drafts and disk bytes intact (no earlier discard is finalized); retrying and discarding both closes both tabs
       once and still leaves the saved disk bytes unchanged.'
     actions:
-    - 138
-    - 147
-    - 155
-    - 161
+    - 140
+    - 149
+    - 157
     - 163
-    - 169
-    - 173
+    - 165
+    - 171
     - 175
-    - 180
+    - 177
     - 182
-    - 188
-    - 195
-    - 202
+    - 184
+    - 190
+    - 197
     - 204
-    - 207
+    - 206
     - 209
+    - 211
     checkpoints:
-    - step: 152
-      expectation: Two local HTML tabs are open after reopening report.html and batch.html.
     - step: 154
+      expectation: Two local HTML tabs are open after reopening report.html and batch.html.
+    - step: 156
       expectation: The two-tab projection contains exactly two local HTML tabs (any auto blank placeholder is outside the local set).
-    - step: 162
+    - step: 164
       expectation: Editing the first local tab marks it dirty.
-    - step: 170
-      expectation: Editing the second local tab marks it dirty.
-    - step: 171
-      expectation: Editing report.html leaves the saved file bytes unchanged.
     - step: 172
+      expectation: Editing the second local tab marks it dirty.
+    - step: 173
+      expectation: Editing report.html leaves the saved file bytes unchanged.
+    - step: 174
       expectation: Editing batch.html leaves the original file bytes unchanged.
-    - step: 178
+    - step: 180
       expectation: Close all reports two dirty documents.
-    - step: 179
-      expectation: The first close prompt names report.html.
     - step: 181
-      expectation: After discarding the first document the dialog advances to batch.html.
+      expectation: The first close prompt names report.html.
     - step: 183
-      expectation: Cancelling closes the batch dialog.
+      expectation: After discarding the first document the dialog advances to batch.html.
     - step: 185
-      expectation: Cancelling keeps the exact same tab IDs/order and both local HTML tabs.
-    - step: 186
-      expectation: Cancelling leaves report.html bytes unchanged.
+      expectation: Cancelling closes the batch dialog.
     - step: 187
+      expectation: Cancelling keeps the exact same tab IDs/order and both local HTML tabs.
+    - step: 188
+      expectation: Cancelling leaves report.html bytes unchanged.
+    - step: 189
       expectation: Cancelling leaves batch.html bytes unchanged.
-    - step: 192
-      expectation: The earlier Discard intent did not clear report.html's dirty state.
-    - step: 193
-      expectation: report.html still contains the discarded-then-cancelled draft edit.
     - step: 194
+      expectation: The earlier Discard intent did not clear report.html's dirty state.
+    - step: 195
+      expectation: report.html still contains the discarded-then-cancelled draft edit.
+    - step: 196
       expectation: report.html on disk still matches the pre-edit saved bytes.
-    - step: 199
-      expectation: batch.html also kept its unsaved draft after cancel.
-    - step: 200
-      expectation: batch.html still contains its draft edit.
     - step: 201
+      expectation: batch.html also kept its unsaved draft after cancel.
+    - step: 202
+      expectation: batch.html still contains its draft edit.
+    - step: 203
       expectation: batch.html on disk is unchanged.
-    - step: 206
-      expectation: The retried Close all prompts report.html first.
     - step: 208
-      expectation: Discarding the first dirty document advances to batch.html.
+      expectation: The retried Close all prompts report.html first.
     - step: 210
-      expectation: Discarding both documents closes the dialog.
-    - step: 211
-      expectation: After successful close-all the browser shows the new-tab page.
+      expectation: Discarding the first dirty document advances to batch.html.
     - step: 212
-      expectation: No local HTML tab remains after the successful close-all.
+      expectation: Discarding both documents closes the dialog.
     - step: 213
-      expectation: Successful discard leaves report.html's saved bytes unchanged on disk.
+      expectation: After successful close-all the browser shows the new-tab page.
     - step: 214
-      expectation: Successful discard leaves batch.html's bytes unchanged on disk.
+      expectation: No local HTML tab remains after the successful close-all.
     - step: 215
+      expectation: Successful discard leaves report.html's saved bytes unchanged on disk.
+    - step: 216
+      expectation: Successful discard leaves batch.html's bytes unchanged on disk.
+    - step: 217
       expectation: The S01 batch close flow leaves runtime errors empty.
     results:
-    - 154
-    - 162
-    - 170
-    - 178
-    - 179
+    - 156
+    - 164
+    - 172
+    - 180
     - 181
     - 183
     - 185
-    - 186
     - 187
-    - 192
-    - 193
+    - 188
+    - 189
     - 194
-    - 199
-    - 200
+    - 195
+    - 196
     - 201
-    - 206
+    - 202
+    - 203
     - 208
     - 210
-    - 211
     - 212
     - 213
     - 214
     - 215
+    - 216
+    - 217
   - id: R7
     ui_standard:
     - UI-TAB-03
@@ -890,53 +896,53 @@ verification:
     requirement: Changing the browser proxy mode while a dirty local HTML tab is open preserves the local tab, its unsaved source draft and its
       default blocked-network grant policy; the draft is not written to disk and switching the route back leaves the same local grant state intact.
     actions:
-    - 221
-    - 230
-    - 239
-    - 252
-    - 256
+    - 223
+    - 232
+    - 241
+    - 254
+    - 258
     checkpoints:
-    - step: 226
+    - step: 228
       expectation: A single local HTML tab opens with its preview loaded.
-    - step: 227
+    - step: 229
       expectation: The reopened local tab starts with blocked network policy.
-    - step: 233
+    - step: 235
       expectation: Editing the source marks the local draft dirty.
-    - step: 234
+    - step: 236
       expectation: The dirty edit does not change report.html on disk.
-    - step: 238
+    - step: 240
       expectation: The browser proxy mode exposes the follow-app option.
-    - step: 244
-      expectation: The local HTML tab survives the proxy switch as the only local tab.
-    - step: 245
-      expectation: Exactly one tab remains active after the proxy switch.
     - step: 246
-      expectation: The local tab keeps its blocked-network grant policy after the proxy switch.
+      expectation: The local HTML tab survives the proxy switch as the only local tab.
     - step: 247
+      expectation: Exactly one tab remains active after the proxy switch.
+    - step: 248
+      expectation: The local tab keeps its blocked-network grant policy after the proxy switch.
+    - step: 249
       expectation: The unsaved local draft survives the proxy switch.
-    - step: 250
+    - step: 252
       expectation: The draft source still contains the edit marker after the proxy switch.
-    - step: 251
+    - step: 253
       expectation: The local draft was not written to disk during the proxy switch.
-    - step: 255
+    - step: 257
       expectation: The browser proxy mode exposes the direct option.
-    - step: 262
-      expectation: Switching the route back preserves the local tab and its blocked-network policy.
-    - step: 263
-      expectation: Switching the route back preserves the dirty local draft.
     - step: 264
+      expectation: Switching the route back preserves the local tab and its blocked-network policy.
+    - step: 265
+      expectation: Switching the route back preserves the dirty local draft.
+    - step: 266
       expectation: The local grant proxy checks leave runtime errors empty.
     results:
-    - 227
-    - 233
-    - 245
-    - 246
+    - 229
+    - 235
     - 247
-    - 250
-    - 251
-    - 262
-    - 263
+    - 248
+    - 249
+    - 252
+    - 253
     - 264
+    - 265
+    - 266
   visual:
   - check: Local HTML toolbar, badge, banner, device widths, close dialog and console layout remain legible in both themes.
     method: manual
@@ -945,8 +951,7 @@ verification:
   - check: The packaged WebKitGTK shell renders report.html through the native local protocol, writes the real fixture file and delivers the confirmed
       link to the OS browser once.
     method: automated
-    reason: Native run reuses the same fixture bytes, assert_file_open_bytes and host-file checks plus the closedPort/link observers; the confirmed
-      system-open OS receipt needs the native xdg-open observer.
+    reason: The registered fixture observes both cancellation and the genuine platform result; Linux also requires the receiving process to confirm the exact original URL. A mock opener, missing observer or duplicate cannot pass. macOS/Windows do not assert subsequent rendering by an external browser.
   - check: Read-only temporary copies (SFTP/mail attachment) and pending restore cards are exercised by TC-FILE-OPEN-049 and TC-BROWSER-005.
     method: manual
     reason: This case covers the normal local path; temporary ownership and restart boundaries live in their own cases.

@@ -54,7 +54,7 @@ impl BrowserService {
             let Some(local_state) = tab.local.as_ref() else {
                 continue;
             };
-            if local_state.canonical_path != summary.path {
+            if local_state.canonical_path != summary.path || local_state.source != summary.source {
                 continue;
             }
             let identity_ok = match (

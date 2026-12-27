@@ -28,11 +28,26 @@ impl PlatformDriver {
                         if entry.window_label() != label {
                             return Err(BrowserError::stale_owner("tab-window"));
                         }
+                        let remote = label == crate::browser::service::REMOTE_HOST_LABEL;
+                        if remote
+                            && (!entry.view.is_mapped()
+                                || state::live_document_epoch(&entry.runtime, &entry.retired)
+                                    .is_none())
+                        {
+                            return Err(BrowserError::stale_owner("remote-document"));
+                        }
                         inner.set_active_tab(&tab);
                         if entry.view.is_visible() {
                             let widget: &gtk::Widget = entry.view.upcast_ref();
                             entry.view.grab_focus();
                             window.gtk_window.set_focus(Some(widget));
+                        }
+                        if remote
+                            && (!entry.view.has_focus()
+                                || state::live_document_epoch(&entry.runtime, &entry.retired)
+                                    .is_none())
+                        {
+                            return Err(BrowserError::unavailable("remote-focus"));
                         }
                         Ok(())
                     }
@@ -93,6 +108,9 @@ impl PlatformDriver {
                 };
                 if entry.window_label() != label {
                     return Err(BrowserError::stale_owner("tab-window"));
+                }
+                if entry.runtime().document_guard.quarantined() {
+                    return Err(not_found("tab"));
                 }
                 if let Some(window) = state.windows.get_mut(&label) {
                     window.suppressed = false;
@@ -206,7 +224,9 @@ impl PlatformDriver {
                     target_fixed.put(&entry.view, x + target_offset.0, y + target_offset.1);
                     entry.view.set_no_show_all(true);
                     entry.view.hide();
-                    entry.runtime_mut().window_label = target.clone();
+                    let mut runtime = entry.runtime_mut();
+                    runtime.document_guard.transfer_download_owner(&target);
+                    runtime.window_label = target.clone();
                 }
                 // Update tab ownership after validation/move.
                 for tab in &tabs {
@@ -241,21 +261,44 @@ impl PlatformDriver {
     }
 
     pub fn destroy_view(&self, tab_id: &str) {
-        let Some(app) = self.inner.app() else {
-            return;
-        };
+        let _ = self.destroy_view_checked(tab_id, None);
+    }
+
+    pub(crate) fn destroy_rejected_view(
+        &self,
+        tab_id: &str,
+        token: u64,
+    ) -> Result<bool, BrowserError> {
+        self.destroy_view_checked(tab_id, Some(token))
+    }
+
+    fn destroy_view_checked(&self, tab_id: &str, token: Option<u64>) -> Result<bool, BrowserError> {
+        let app = self.app()?;
         let inner = self.inner.clone();
         let tab = tab_id.to_string();
-        let _ = run_on_main(&app, move || {
+        run_on_main(&app, move || {
             let removed = with_state(inner.id, |state| -> Option<state::ViewEntry> {
+                if let Some(token) = token {
+                    if !state
+                        .views
+                        .get(&tab)?
+                        .runtime()
+                        .document_guard
+                        .matches(token)
+                    {
+                        return None;
+                    }
+                }
                 let entry = state.views.remove(&tab)?;
+                // Retire before any synchronous native stop/destroy callback.
+                entry.retire();
+                entry.intentional.set(true);
                 for window in state.windows.values_mut() {
                     window.tabs.retain(|existing| existing != &tab);
                     if window.active_tab.as_deref() == Some(tab.as_str()) {
                         window.active_tab = None;
                     }
                 }
-                entry.intentional.set(true);
                 if let Some(parent) = entry.view.parent() {
                     if let Some(fixed) = parent.downcast_ref::<gtk::Fixed>() {
                         fixed.remove(&entry.view);
@@ -270,9 +313,14 @@ impl PlatformDriver {
                 }
                 Some(entry)
             });
-            inner.clear_active_tab(&tab);
-            drop(removed);
-        });
+            if removed.is_some() {
+                inner.clear_active_tab(&tab);
+                drop(removed);
+                true
+            } else {
+                false
+            }
+        })
     }
 
     pub fn destroy_window(&self, window_label: &str) {

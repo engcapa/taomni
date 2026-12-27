@@ -17,6 +17,28 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::{HSTRING, Interface};
 
+impl super::PlatformDriver {
+    pub(crate) fn destroy_rejected_view(
+        &self,
+        tab_id: &str,
+        token: u64,
+    ) -> Result<bool, BrowserError> {
+        let app = self.attached_app()?;
+        let inner = self.inner.clone();
+        let tab = tab_id.to_string();
+        super::dispatch_app(&app, inner.clone(), move || {
+            let matches = state::with_view(inner.id, &tab, |entry| {
+                entry.runtime.document_guard.matches(token)
+            })
+            .unwrap_or(false);
+            if matches {
+                destroy_view_main(&inner, &tab);
+            }
+            Ok(matches)
+        })
+    }
+}
+
 fn find_unavailable() -> BrowserError {
     BrowserError::new(ErrorCode::Unsupported, false).detail("find")
 }
@@ -203,7 +225,9 @@ pub(super) fn show_tab_main(
     tab: &str,
 ) -> Result<(), BrowserError> {
     let belongs = state::with_view(inner.id, tab, |entry| {
-        entry.window_label == label && !entry.runtime.crashed
+        entry.window_label == label
+            && !entry.runtime.crashed
+            && !entry.runtime.document_guard.quarantined()
     })
     .unwrap_or(false);
     if !belongs {
@@ -234,7 +258,12 @@ pub(super) fn hide_window_views_main(inner: &Arc<PlatformInner>, label: &str) {
         window.tabs.clone()
     };
     for tab in tabs {
-        state::with_view(inner.id, &tab, |entry| super::view::hide_entry(entry));
+        let handles = state::with_view(inner.id, &tab, |entry| {
+            (entry.controller.clone(), entry.container)
+        });
+        if let Some((controller, container)) = handles {
+            super::view::hide_handles(&controller, container);
+        }
     }
 }
 
@@ -267,12 +296,25 @@ pub(super) fn focus_main(
                     windows::Win32::UI::WindowsAndMessaging::IsWindowVisible(entry.container)
                         .as_bool()
                 };
+                let remote = label == crate::browser::service::REMOTE_HOST_LABEL;
+                if remote
+                    && (!visible
+                        || unsafe {
+                            windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow()
+                                != entry.parent
+                        })
+                {
+                    return Err(BrowserError::unavailable("remote-window-not-active"));
+                }
                 if visible {
                     unsafe {
                         let _ = SetFocus(Some(entry.container));
-                        let _ = entry
+                        let moved = entry
                             .controller
                             .MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);
+                        if remote && moved.is_err() {
+                            return Err(BrowserError::unavailable("remote-focus"));
+                        }
                     }
                 }
                 Ok(())
@@ -337,19 +379,28 @@ pub(super) fn move_views_main(
         previous.push((tab.clone(), window_label));
     }
     for (tab, old_label) in previous {
-        let moved = state::with_view(inner.id, &tab, |entry| {
-            unsafe { SetParent(entry.container, Some(target_parent)) }
-                .map_err(|_| BrowserError::unavailable("move"))?;
+        let handles = state::with_view(inner.id, &tab, |entry| {
+            (entry.container, entry.controller.clone())
+        });
+        let Some((container, controller)) = handles else {
+            return Err(not_found("tab"));
+        };
+        // Native reparent/visibility calls happen outside the registry borrow
+        // so any synchronous callback cannot re-enter the state RefCell.
+        unsafe { SetParent(container, Some(target_parent)) }
+            .map_err(|_| BrowserError::unavailable("move"))?;
+        let updated = state::with_view(inner.id, &tab, |entry| {
+            entry
+                .runtime
+                .document_guard
+                .transfer_download_owner(target_label);
             entry.window_label = target_label.to_string();
             entry.parent = target_parent;
-            super::view::hide_entry(entry);
-            Ok::<(), BrowserError>(())
         });
-        match moved {
-            Some(Ok(())) => {}
-            Some(Err(error)) => return Err(error),
-            None => return Err(not_found("tab")),
+        if updated.is_none() {
+            return Err(not_found("tab"));
         }
+        super::view::hide_handles(&controller, container);
         if let Ok(mut windows) = inner.windows.lock() {
             if let Some(old) = windows.get_mut(&old_label) {
                 old.tabs.retain(|id| id != &tab);
@@ -370,39 +421,41 @@ pub(super) fn move_views_main(
     // Apply the target layout to the hidden moved containers so a later
     // `show_tab` only toggles visibility.
     for tab in tabs {
-        state::with_view(inner.id, tab, |entry| {
+        let target = state::with_view(inner.id, tab, |entry| {
             let bounds = super::view::physical_bounds(inner, target_label, entry.parent);
-            if let Some(bounds) = bounds {
-                unsafe {
-                    let _ = entry.controller.SetBounds(RECT {
-                        left: 0,
-                        top: 0,
-                        right: bounds.2,
-                        bottom: bounds.3,
-                    });
-                }
-                let _ = unsafe {
-                    SetWindowPos(
-                        entry.container,
-                        None,
-                        bounds.0,
-                        bounds.1,
-                        bounds.2,
-                        bounds.3,
-                        SWP_NOACTIVATE | SWP_NOZORDER,
-                    )
-                };
+            bounds.map(|bounds| (entry.controller.clone(), entry.container, bounds))
+        })
+        .flatten();
+        if let Some((controller, container, bounds)) = target {
+            unsafe {
+                let _ = controller.SetBounds(RECT {
+                    left: 0,
+                    top: 0,
+                    right: bounds.2,
+                    bottom: bounds.3,
+                });
+                let _ = SetWindowPos(
+                    container,
+                    None,
+                    bounds.0,
+                    bounds.1,
+                    bounds.2,
+                    bounds.3,
+                    SWP_NOACTIVATE | SWP_NOZORDER,
+                );
             }
-        });
+        }
     }
     Ok(())
 }
 
 pub(super) fn destroy_view_main(inner: &Arc<PlatformInner>, tab: &str) {
-    super::popup::invalidate(inner, tab);
     let Some(entry) = state::remove_view(inner.id, tab) else {
         return;
     };
+    // The entry is no longer current: completing deferrals/Stop below cannot
+    // re-enter as a live view.
+    super::popup::invalidate(inner, tab);
     let label = entry.window_label.clone();
     super::view::close_entry(entry);
     super::downloads::prune_tab(tab);
@@ -447,16 +500,19 @@ pub(super) fn destroy_window_main(inner: &Arc<PlatformInner>, label: &str) {
 /// possible. The driver remains blocked until a successful `set_proxy`.
 pub(super) fn block_network_main(inner: &Arc<PlatformInner>) -> Result<(), BrowserError> {
     super::downloads::engine_cancel_all();
-    let mut failed = false;
-    for entry in state::drain_driver(inner.id) {
-        super::popup::invalidate(inner, &entry.tab_id);
-        let close_ok = unsafe { entry.controller.Close().is_ok() };
-        failed |= !close_ok;
-        unsafe {
-            let _ = entry.webview.Stop();
-            let _ = windows::Win32::UI::WindowsAndMessaging::DestroyWindow(entry.container);
-        }
-    }
+    let complete = super::super::windows_retirement::drain_in_order(
+        state::drain_views(inner.id),
+        |mut entry| {
+            entry.runtime.document_guard.invalidate_download();
+            super::popup::invalidate(inner, &entry.tab_id);
+            let closed = super::retire_handles::stop_and_close(&entry.webview, &entry.controller);
+            unsafe {
+                let _ = windows::Win32::UI::WindowsAndMessaging::DestroyWindow(entry.container);
+            }
+            closed
+        },
+        || state::drop_env(inner.id),
+    );
     inner
         .view_count
         .store(0, std::sync::atomic::Ordering::SeqCst);
@@ -469,7 +525,7 @@ pub(super) fn block_network_main(inner: &Arc<PlatformInner>) -> Result<(), Brows
     if let Ok(mut map) = inner.tab_windows.lock() {
         map.clear();
     }
-    if failed {
+    if !complete {
         Err(BrowserError::new(ErrorCode::Unavailable, true).detail("network-block"))
     } else {
         Ok(())

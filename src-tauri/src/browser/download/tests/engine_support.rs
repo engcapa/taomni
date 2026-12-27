@@ -18,10 +18,16 @@ impl Harness {
         let state = Arc::new(Mutex::new(FakeEngineState {
             statuses: HashMap::new(),
             cancelled: Vec::new(),
+            accepted: Vec::new(),
         }));
+        let accept_state = Arc::clone(&state);
         let status_state = Arc::clone(&state);
         let cancel_state = Arc::clone(&state);
         self.manager.attach_engine(EngineHooks {
+            accept: Arc::new(move |id| {
+                accept_state.lock().unwrap().accepted.push(id.to_owned());
+                Ok(())
+            }),
             status: Arc::new(move |id| {
                 Ok(status_state
                     .lock()
@@ -91,6 +97,7 @@ impl Harness {
 struct FakeEngineState {
     statuses: HashMap<String, EngineDownloadStatus>,
     cancelled: Vec<String>,
+    accepted: Vec<String>,
 }
 
 /// Test double for the native engine behind the `EngineHooks` closures. Tests
@@ -110,6 +117,15 @@ fn unknown_engine_status() -> EngineDownloadStatus {
 }
 
 impl FakeEngine {
+    pub(crate) fn accepted(&self, id: &str) -> usize {
+        self.inner
+            .lock()
+            .unwrap()
+            .accepted
+            .iter()
+            .filter(|v| v.as_str() == id)
+            .count()
+    }
     pub(crate) fn set(
         &self,
         transfer_id: &str,

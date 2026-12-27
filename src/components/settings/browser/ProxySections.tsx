@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
+import {discardProxyPassword} from "../../../lib/ipc/proxyEditor";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Network } from "lucide-react";
 import { Modal } from "../../ui/Modal";
 import { AppProxyPanel } from "../AppProxyPanel";
@@ -22,7 +23,7 @@ export interface BrowserProxySectionProps {
 
 /** Whether a custom proxy has enough shape to route traffic (host or session). */
 export function isProxyConfigured(config: AppProxyConfig): boolean {
-  return config.mode === "session" ? config.session_id.trim() !== "" : config.host.trim() !== "";
+  return config.mode === "session" ? Boolean(config.hasSession || config.sessionChange || config.session_id?.trim()) : config.host.trim() !== "";
 }
 
 const NETWORK_MODES: { mode: BrowserNetworkMode; labelKey: string }[] = [
@@ -183,10 +184,20 @@ export function ProxyEditorModal({
   const t = useT();
   const [draft, setDraft] = useState<AppProxyConfig>(initial);
   const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
-  const dirty = JSON.stringify(draft) !== JSON.stringify(initial);
+  const staged=useRef<AppProxyConfig|null>(null);
+  const release=(c:AppProxyConfig|null)=>{if(c?.projectionVersion===1 && c.passwordChange)void discardProxyPassword(c,c.passwordChange).catch(()=>undefined)};
+  useEffect(()=>()=>{release(staged.current);staged.current=null},[]);
+  const [pendingPassword, setPendingPassword] = useState(false);
+  const pendingPasswordRef = useRef(false);
+  const markPendingPassword = useCallback((pending: boolean) => {
+    pendingPasswordRef.current = pending;
+    setPendingPassword(pending);
+  }, []);
+  const dirty = pendingPassword || JSON.stringify(draft) !== JSON.stringify(initial);
 
   const handlePanelSave = useCallback((config: AppProxyConfig) => {
-    setDraft(config);
+    if(staged.current?.passwordChange!==config.passwordChange)release(staged.current);
+    staged.current=config;setDraft(config);
   }, []);
   const handlePanelMessage = useCallback((message: { ok: boolean; text: string } | null) => {
     setStatus(message);
@@ -209,7 +220,7 @@ export function ProxyEditorModal({
   };
 
   const submit = async () => {
-    if (saving) return;
+    if (saving || pendingPasswordRef.current) return;
     await onSave(draft);
   };
 
@@ -235,7 +246,8 @@ export function ProxyEditorModal({
             className="taomni-btn"
             data-primary="true"
             data-testid={`${testIdPrefix}-save`}
-            disabled={saving}
+            aria-describedby={pendingPassword ? `${testIdPrefix}-password-pending` : undefined}
+            disabled={saving || pendingPassword}
             onClick={() => { void submit(); }}
           >
             {saving ? t("browserSettings.saving") : t("browserSettings.save")}
@@ -254,7 +266,13 @@ export function ProxyEditorModal({
         testButtonTestId={`${testIdPrefix}-test`}
         testLabel={t("browserShellSettings.proxyTest")}
         onMessage={handlePanelMessage}
+        onPendingPassword={markPendingPassword}
       />
+      {pendingPassword && (
+        <p id={`${testIdPrefix}-password-pending`} data-testid={`${testIdPrefix}-password-pending`} role="status" className="text-ui-small text-[var(--taomni-text-muted)]">
+          {t("browserSettings.proxyPasswordPending")}
+        </p>
+      )}
       <div className="mt-3 flex flex-wrap items-center gap-2 text-ui-small">
         <span className="text-[var(--taomni-text-muted)]">{t("browserShellSettings.proxyStatusLabel")}</span>
         <span
@@ -272,7 +290,7 @@ export function ProxyEditorModal({
             type="button"
             data-testid={`${testIdPrefix}-retry`}
             className="taomni-btn h-7 px-2 text-ui-small"
-            disabled={saving}
+            disabled={saving || pendingPassword}
             onClick={() => { void submit(); }}
           >
             {t("browserSettings.dataClearRetry")}

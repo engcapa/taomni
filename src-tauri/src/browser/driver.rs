@@ -40,6 +40,10 @@ pub struct ViewSpec {
     pub url: String,
     /// Zoom factor in the 0.5–2.0 range (clamped by the driver).
     pub zoom: f64,
+    /// Core-owned view generation. Every new navigation/rebuild passes a fresh
+    /// value so queued callbacks from a retired view cannot match the current
+    /// tab state.
+    pub view_epoch: u64,
 }
 
 /// A web tab whose page reported an active `beforeunload`/leave guard during
@@ -76,7 +80,7 @@ pub enum DriverEvent {
         request: String,
         origin: String,
         gesture: bool,
-        protocol: Option<String>,
+        protocol: Option<taomni_browser_routing::protocol::Details>,
     },
     #[cfg(windows)]
     PopupClosed {
@@ -95,9 +99,21 @@ pub enum DriverEvent {
         tab_id: String,
         url: String,
     },
+    /// Main-resource evidence resolved at the actual top-level commit.
+    LoadCommittedWithMethod {
+        tab_id: String,
+        url: String,
+        method: Option<String>,
+    },
     LoadFinished {
         tab_id: String,
         url: String,
+    },
+    /// The engine observed an unverifiable top-level document. The opaque
+    /// token is owned by that native view/navigation; never include its URI.
+    DocumentRejected {
+        tab_id: String,
+        token: u64,
     },
     LoadFailed {
         tab_id: String,
@@ -130,9 +146,21 @@ pub enum DriverEvent {
         tab_id: String,
         scheme: String,
     },
+    SitePermission {
+        tab_id: String,
+        window: String,
+        request: String,
+        origin: String,
+        kind: String,
+    },
     PermissionDenied {
         tab_id: String,
         kind: String,
+    },
+    /// Native operation with immutable physical-view/owner/route evidence.
+    NativeDownload {
+        binding: Option<super::download::origin::NativeDownloadBinding>,
+        event: Box<DriverEvent>,
     },
     DownloadRequested {
         tab_id: String,
@@ -185,8 +213,241 @@ pub enum DriverEvent {
     },
 }
 
-/// Thread-safe event sink supplied by Core.
-pub type DriverSink = Arc<dyn Fn(DriverEvent) + Send + Sync>;
+/// Runtime-only marker for a rejected native document. Each fresh rejection
+/// has a process-unique token, so a replacement view cannot match an old
+/// callback even when its tab id is unchanged. Quarantine is sticky for this
+/// native view: admission, start, cancel/fail/download, late valid URIs and KVO
+/// updates can never clear it. A replacement view starts with a fresh guard.
+#[cfg(any(test, windows, target_os = "linux", target_os = "macos"))]
+#[derive(Default)]
+pub(crate) struct DocumentGuard {
+    pub(crate) development_origin: taomni_browser_routing::address_space::DevelopmentOrigin,
+    web_started: bool,
+    rejected: Option<u64>,
+    quarantined: bool,
+    download_binding: Option<super::download::origin::NativeDownloadBinding>,
+}
+
+#[cfg(any(test, windows, target_os = "linux", target_os = "macos"))]
+impl DocumentGuard {
+    /// Preparing a native call removes the initial-blank exemption, but is
+    /// not proof that a new navigation started. Keep any pending cleanup
+    /// token if the call fails or the engine never begins the navigation.
+    pub(crate) fn prepare_web(&mut self) {
+        self.web_started = true;
+    }
+
+    /// The engine accepted or began an admissible navigation. This removes the
+    /// initial-blank exemption but never discards a rejection/quarantine: a
+    /// started navigation may still fail, be cancelled or become a download.
+    pub(crate) fn begin_web(&mut self) {
+        self.prepare_web();
+    }
+
+    /// The engine committed/finished a validated document. A quarantined view
+    /// cannot be rehabilitated in place; only a fresh native view is usable.
+    pub(crate) fn accept_web_document(&mut self) {
+        if self.quarantined {
+            self.prepare_web();
+            return;
+        }
+        self.begin_web();
+    }
+
+    pub(crate) fn bind_download(
+        &mut self,
+        driver: u64,
+        view: u64,
+        tab: &str,
+        owner: &str,
+        route_key: String,
+    ) {
+        self.invalidate_download();
+        self.download_binding = Some(super::download::origin::NativeDownloadBinding::new(
+            driver, view, tab, owner, route_key,
+        ));
+    }
+
+    pub(crate) fn download_binding(
+        &self,
+    ) -> Option<super::download::origin::NativeDownloadBinding> {
+        self.download_binding
+            .as_ref()
+            .filter(|binding| binding.is_live())
+            .cloned()
+    }
+
+    pub(crate) fn invalidate_download(&mut self) {
+        if let Some(binding) = self.download_binding.take() {
+            binding.invalidate();
+        }
+    }
+
+    pub(crate) fn transfer_download_owner(&mut self, owner: &str) {
+        self.download_binding = self
+            .download_binding
+            .as_ref()
+            .and_then(|binding| binding.transfer(owner));
+    }
+
+    pub(crate) fn quarantined(&self) -> bool {
+        self.quarantined
+    }
+
+    pub(crate) fn initial_blank_allowed(&self) -> bool {
+        !self.web_started
+    }
+
+    pub(crate) fn reject(&mut self, raw_uri: &str) -> Option<u64> {
+        use super::platform::decide::{NavigationVerdict, classify_navigation_url};
+        if policy::validate_web_url(raw_uri).is_ok() {
+            self.accept_web_document();
+            return None;
+        }
+        if self.initial_blank_allowed()
+            && classify_navigation_url(raw_uri) == NavigationVerdict::AllowBlank
+        {
+            return None;
+        }
+        self.quarantine()
+    }
+
+    /// Quarantine an actual live view whose document identity cannot be admitted.
+    pub(crate) fn quarantine(&mut self) -> Option<u64> {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static NEXT: AtomicU64 = AtomicU64::new(1);
+        if self.rejected.is_some() {
+            return None;
+        }
+        let token = NEXT.fetch_add(1, Ordering::Relaxed);
+        self.rejected = Some(token);
+        self.quarantined = true;
+        self.invalidate_download();
+        Some(token)
+    }
+
+    pub(crate) fn matches(&self, token: u64) -> bool {
+        self.rejected == Some(token)
+    }
+}
+
+#[cfg(any(test, windows, target_os = "linux", target_os = "macos"))]
+impl Drop for DocumentGuard {
+    fn drop(&mut self) {
+        self.invalidate_download();
+    }
+}
+
+#[cfg(test)]
+mod document_guard_tests {
+    use super::DocumentGuard;
+
+    #[test]
+    fn initial_blank_is_not_a_later_top_level_exemption() {
+        let mut guard = DocumentGuard::default();
+        assert!(guard.reject("about:blank").is_none());
+        guard.begin_web();
+        assert!(!guard.initial_blank_allowed());
+        let token = guard.reject("about:blank").unwrap();
+        assert!(guard.matches(token));
+        assert!(guard.reject("about:blank").is_none());
+        // Start/admission never clears the sticky marker; a late valid
+        // document/KVO URL cannot unquarantine this native view either.
+        guard.begin_web();
+        assert!(guard.matches(token));
+        assert!(guard.quarantined());
+        guard.accept_web_document();
+        assert!(guard.matches(token));
+        assert!(guard.quarantined());
+        assert!(guard.reject("https://example.org/late").is_none());
+        assert!(guard.quarantined());
+        assert!(guard.matches(token));
+    }
+
+    #[test]
+    fn preparing_starting_failing_or_downloading_preserves_cleanup() {
+        let mut guard = DocumentGuard::default();
+        guard.prepare_web();
+        assert!(!guard.initial_blank_allowed());
+        let token = guard.reject("about:blank").unwrap();
+
+        // A native API call may return an error or never emit a start event.
+        guard.prepare_web();
+        assert!(guard.matches(token));
+        assert!(guard.quarantined());
+
+        // Admission/start (including a policy that becomes a download) and a
+        // later cancellation/failure never supersede the rejection.
+        guard.begin_web();
+        assert!(guard.matches(token));
+        assert!(guard.quarantined());
+        guard.prepare_web();
+        assert!(guard.matches(token));
+        assert!(guard.quarantined());
+        assert!(guard.reject("file:///blocked").is_none());
+        assert!(guard.matches(token));
+        assert!(guard.quarantined());
+    }
+
+    #[test]
+    fn stale_token_cannot_match_a_rebuilt_view_or_later_navigation() {
+        let mut old = DocumentGuard::default();
+        old.begin_web();
+        let first = old.reject("file:///blocked").unwrap();
+        let mut new = DocumentGuard::default();
+        new.begin_web();
+        assert!(!new.matches(first));
+        assert!(!new.quarantined());
+        let second = new.reject("about:blank").unwrap();
+        assert_ne!(first, second);
+        assert!(!new.matches(first));
+        assert!(new.matches(second));
+        new.begin_web();
+        assert!(new.matches(second));
+        assert!(new.quarantined());
+        new.accept_web_document();
+        assert!(new.matches(second));
+        assert!(new.quarantined());
+    }
+}
+
+impl DriverEvent {
+    /// Primary tab this event belongs to. Core uses it to discard callbacks
+    /// stamped with a retired view epoch.
+    pub(crate) fn tab_id(&self) -> Option<&str> {
+        match self {
+            DriverEvent::NativeDownload { event, .. } => event.tab_id(),
+            #[cfg(windows)]
+            DriverEvent::Popup { tab_id, .. } | DriverEvent::PopupClosed { tab_id, .. } => {
+                Some(tab_id)
+            }
+            DriverEvent::LoadStarted { tab_id, .. }
+            | DriverEvent::LoadCommitted { tab_id, .. }
+            | DriverEvent::LoadCommittedWithMethod { tab_id, .. }
+            | DriverEvent::LoadFinished { tab_id, .. }
+            | DriverEvent::DocumentRejected { tab_id, .. }
+            | DriverEvent::LoadFailed { tab_id, .. }
+            | DriverEvent::TitleChanged { tab_id, .. }
+            | DriverEvent::UriChanged { tab_id, .. }
+            | DriverEvent::HistoryChanged { tab_id, .. }
+            | DriverEvent::NewWindowRequest { tab_id, .. }
+            | DriverEvent::ExternalProtocol { tab_id, .. }
+            | DriverEvent::SitePermission { tab_id, .. }
+            | DriverEvent::PermissionDenied { tab_id, .. }
+            | DriverEvent::DownloadRequested { tab_id, .. }
+            | DriverEvent::DownloadRejected { tab_id, .. }
+            | DriverEvent::NewWindowBlocked { tab_id, .. }
+            | DriverEvent::FindResult { tab_id, .. }
+            | DriverEvent::Command { tab_id, .. }
+            | DriverEvent::ProcessTerminated { tab_id } => Some(tab_id.as_str()),
+        }
+    }
+}
+
+/// Thread-safe event sink supplied by Core. View-scoped callbacks carry the
+/// Core-issued view epoch; engine-wide notices (for example download evidence)
+/// may omit it.
+pub type DriverSink = Arc<dyn Fn(Option<u64>, DriverEvent) + Send + Sync>;
 
 /// Native view driver. `Driver` is `Send + Sync`; all GTK/WebKit work is
 /// marshalled to the main thread internally.
@@ -195,6 +456,15 @@ pub struct Driver {
 }
 
 impl Driver {
+    #[cfg(windows)]
+    pub(crate) fn observe_owned_regular_exit(
+        &self,
+        app: &AppHandle,
+    ) -> Result<Option<super::platform::windows::store_release::OwnedStoreRelease>, BrowserError>
+    {
+        self.inner.observe_owned_regular_exit(app)
+    }
+
     #[cfg(windows)]
     pub(crate) fn answer_popup(
         &self,
@@ -213,6 +483,26 @@ impl Driver {
         Self {
             inner: PlatformDriver::new(paths),
         }
+    }
+
+    pub(crate) fn certificate_facts(
+        &self,
+        tab: &str,
+        epoch: u64,
+        url: &str,
+    ) -> Option<crate::browser::site::CertificateFacts> {
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
+        {
+            self.inner.certificate_facts(tab, epoch, url)
+        }
+        #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+        {
+            let _ = (tab, epoch, url);
+            None
+        }
+    }
+    pub(crate) fn download_driver_id(&self) -> u64 {
+        self.inner.download_driver_id()
     }
 
     /// Platform capabilities and limitations. Safe to call before `attach`.
@@ -243,6 +533,10 @@ impl Driver {
     /// network gate as closed.
     pub fn block_network(&self) -> Result<(), BrowserError> {
         self.inner.block_network()
+    }
+
+    pub fn accept_engine_download(&self, transfer_id: &str) -> Result<(), BrowserError> {
+        self.inner.accept_engine_download(transfer_id)
     }
 
     /// Current state/bytes of an engine-managed download transfer (R08).
@@ -309,12 +603,12 @@ impl Driver {
     }
 
     /// Navigate an existing tab after re-validating the target URL.
-    pub fn navigate(&self, tab_id: &str, url: &str) -> Result<(), BrowserError> {
+    pub fn navigate(&self, tab_id: &str, url: &str, view_epoch: u64) -> Result<(), BrowserError> {
         let parsed = policy::validate_web_url(url)?;
         if policy::is_reserved_address(&parsed) {
             return Err(BrowserError::policy_denied("reserved-address"));
         }
-        self.inner.navigate(tab_id, parsed.as_str())
+        self.inner.navigate(tab_id, parsed.as_str(), view_epoch)
     }
 
     pub fn back(&self, tab_id: &str) -> Result<(), BrowserError> {
@@ -395,6 +689,16 @@ impl Driver {
         self.inner.destroy_view(tab_id)
     }
 
+    /// Atomically verify the native rejection marker and destroy exactly that
+    /// view on its owning UI thread. False means the event was superseded.
+    pub(crate) fn destroy_rejected_view(
+        &self,
+        tab_id: &str,
+        token: u64,
+    ) -> Result<bool, BrowserError> {
+        self.inner.destroy_rejected_view(tab_id, token)
+    }
+
     /// Destroy all views of a window, remove its overlay container and layout
     /// records. Idempotent; safe after the GTK window is already gone.
     pub fn destroy_window(&self, window_label: &str) {
@@ -410,6 +714,34 @@ impl Driver {
 
     /// Actual engine version string, e.g. `WebKitGTK 2.52.6`.
     #[allow(dead_code)]
+    #[cfg(target_os = "linux")]
+    pub(crate) fn sandbox_challenge(&self) -> Option<u64> {
+        self.inner.sandbox_challenge()
+    }
+    #[cfg(target_os = "linux")]
+    pub(crate) fn accept_sandbox(&self, stamp: u64) -> bool {
+        self.inner.accept_sandbox(stamp)
+    }
+    pub(crate) fn security_observations(
+        &self,
+        subject: Option<(&str, u64)>,
+    ) -> super::security_report::Observed {
+        #[cfg(target_os = "linux")]
+        {
+            self.inner.security_observations(subject)
+        }
+        #[cfg(any(windows, target_os = "macos"))]
+        {
+            subject
+                .map(|(tab, epoch)| self.inner.view_observations(tab, epoch))
+                .unwrap_or_default()
+        }
+        #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
+        {
+            let _ = subject;
+            Default::default()
+        }
+    }
     pub fn engine_version(&self) -> String {
         self.inner.engine_version()
     }

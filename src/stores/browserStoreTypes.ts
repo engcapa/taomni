@@ -6,6 +6,9 @@ export interface BrowserNoticeItem {
   tabId?: string;
   action?: string;
   createdAt: number;
+  /** Local display metadata for repeated passive denials; never an authority key. */
+  documentScope?: {group: string; window: string; epoch: number; nav: number};
+  occurrences?: number;
 }
 
 export interface BrowserBookmarkDialogState {

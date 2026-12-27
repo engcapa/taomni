@@ -7,7 +7,9 @@
  */
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import {decodeProxy,proxyEdit} from "./proxyEditor";
 import type { AppProxyConfig } from "./proxy";
+import type { BrowserBinding, CapabilityState } from "./browserIdentity";
 
 export const BROWSER_PROTOCOL = 1;
 export const BROWSER_CHANGE_EVENT = "browser://change";
@@ -45,6 +47,9 @@ export interface BrowserError {
   retryable: boolean;
   detailId?: string;
   message?: string;
+  certificate?: {subject?:string|null;issuer?:string|null};
+  /** Original client request id for request-bearing identity/decision commands. */
+  requestId?: string;
 }
 
 const ERROR_CODES = new Set<string>([
@@ -103,9 +108,13 @@ export interface BrowserCaps {
   downloadKinds: ("managed-get" | "native-response")[];
   engine: string;
   limitations: CapabilityLimitation[];
+  /** Extended capability state (DEC-01); absent in older payloads. */
+  capabilities?: CapabilityState[];
 }
 
 export interface BrowserLocalPreview {
+  developmentOrigin?: string;
+  project?: import("./browserProjects").ProjectRow;
   url: string;
   token: string;
   allowNetwork: boolean;
@@ -231,6 +240,7 @@ export interface BrowserDownloadTask {
 export interface BrowserDownloadOffer {
   offerId: string;
   tabId?: string;
+  sourceOrigin?: string;
   suggestedName: string;
   size: number | null;
   mime?: string;
@@ -241,7 +251,9 @@ export interface BrowserDownloadOffer {
 
 export interface BrowserDownloadDecision {
   decisionId: string;
-  kind: "overwrite" | "cleanup" | "restart" | string;
+  routeLabel?: string;
+  warningCode?: string;
+  kind: "overwrite" | "risk" | "cleanup" | "restart" | string;
   offerId?: string;
   taskId?: string;
   fileName?: string;
@@ -300,6 +312,8 @@ export interface BrowserLocalHtmlPreferences {
 }
 
 export interface BrowserPreferences {
+  /** Compare-only public regular identity. Null for non-regular, absent on older hosts. Never selects a store. */
+  regularOwner?: string | null;
   schemaVersion: number;
   revision: number;
   linkTarget: BrowserLinkTarget;
@@ -325,7 +339,7 @@ export interface BrowserLeaveItem {
 
 export interface BrowserLeaveRequirement {
   token: string;
-  state: "needs-confirm" | "unknown";
+  state: "allowed" | "needs-confirm" | "unknown";
   items: BrowserLeaveItem[];
   platformLeaveSupported: boolean;
   rebuildViews: string[];
@@ -384,6 +398,8 @@ export interface BrowserMount {
   groupId: string;
   caps: BrowserCaps;
   snapshot: BrowserSnapshot;
+  /** Optional window/context/lease binding (DEC-01). */
+  binding?: BrowserBinding;
 }
 
 export interface BrowserApplyResult {
@@ -439,7 +455,9 @@ export type BrowserLibraryOperation =
   | { kind: "remove"; id: string };
 
 export type BrowserAction =
-  | { type: "popup.answer"; tabId: string; request: string; decision: "once" | "always" | "deny" }
+  | { type: "permission.answer"; tabId:string;request:string;choice:"allow-once"|"allow-session"|"always-allow"|"deny"|"always-deny" }
+  | { type:"protocol.details";tabId:string;request:string;reveal:boolean }
+  | { type: "popup.answer"; tabId: string; request: string; decision: "once" | "session" | "always" | "deny" | "always-deny" }
   | { type: "create"; url?: string; active?: boolean; pinned?: boolean; background?: boolean }
   | { type: "select"; tabId: string }
   | { type: "move"; tabId: string; toIndex: number }
@@ -490,7 +508,7 @@ export type BrowserAction =
   | { type: "download.removeRecord"; taskId: string }
   | { type: "download.cleanup"; taskId: string }
   | { type: "download.reveal"; taskId: string }
-  | { type: "download.answer"; decisionId: string; choice: "overwrite" | "cancel" | "restart" | "cleanup" | "keep" };
+  | { type: "download.answer"; decisionId: string; choice: "overwrite" | "cancel" | "restart" | "cleanup" | "keep" | "keep-both" | "allow-once" | "use-route" | "save-here" };
 
 export interface LocalDocSnapshot {
   tabId: string;
@@ -537,8 +555,8 @@ export function defaultBrowserPreferences(): BrowserPreferences {
   };
 }
 
-export async function browserRequestOpen(request: BrowserOpenRequest): Promise<BrowserOpenResult> {
-  return invoke<BrowserOpenResult>("browser_request_open", { request });
+export async function browserRequestOpen(request: BrowserOpenRequest, options?:{explicitIdentityId?:string;moduleId?:string}): Promise<BrowserOpenResult> {
+  return invoke<BrowserOpenResult>("browser_request_open", { request, ...options });
 }
 
 export async function browserOpen(args: {
@@ -567,7 +585,8 @@ export async function browserApply(args: {
     epoch: args.epoch,
     requestId: args.requestId ?? nextBrowserRequestId("apply"),
     baseRevision: args.baseRevision,
-    action: args.action,
+    action:args.action.type==="network.write"?{...args.action,network:{...args.action.network,custom:proxyEdit(args.action.network.custom)}}
+     :args.action.type==="preferences.write"?{...args.action,preferences:toWire(args.action.preferences)}:args.action,
   });
 }
 
@@ -588,6 +607,7 @@ export async function browserLocalGrant(args: {
   return invoke<BrowserLocalGrant>("browser_local_grant", {
     path: args.path,
     source: args.source,
+    ...(args.source === "mail-attachment" ? {language:document.documentElement.lang.toLowerCase().startsWith("zh")?"zh":"en"} : {}),
     ...(args.readOnlyReason ? { readOnlyReason: args.readOnlyReason } : {}),
     ...(args.requestId ? { requestId: args.requestId } : {}),
   });
@@ -597,8 +617,10 @@ export async function browserPopupPermissions(revoke?: string): Promise<string[]
   return invoke<string[]>("browser_popup_permissions", { revoke });
 }
 
+function toWire(p:BrowserPreferences){return {...p,network:{...p.network,custom:proxyEdit(p.network.custom)},localHtml:{...p.localHtml,network:{...p.localHtml.network,custom:proxyEdit(p.localHtml.network.custom)}}};}
+function fromWire(p:BrowserPreferences):BrowserPreferences{return {...p,network:{...p.network,custom:decodeProxy(p.network.custom)},localHtml:{...p.localHtml,network:{...p.localHtml.network,custom:decodeProxy(p.localHtml.network.custom)}}};}
 export async function browserPreferencesRead(): Promise<BrowserPreferences> {
-  return invoke<BrowserPreferences>("browser_preferences_read");
+  return fromWire(await invoke<BrowserPreferences>("browser_preferences_read"));
 }
 
 export async function browserPreferencesWrite(
@@ -606,12 +628,13 @@ export async function browserPreferencesWrite(
   preferences: BrowserPreferences,
   confirmation?: { confirmedLeave?: string[]; leaveToken?: string },
 ): Promise<BrowserPreferencesWriteResult> {
-  return invoke<BrowserPreferencesWriteResult>("browser_preferences_write", {
+  const result=await invoke<BrowserPreferencesWriteResult>("browser_preferences_write", {
     expectedRevision,
-    preferences,
+    preferences:toWire(preferences),
     ...(confirmation?.confirmedLeave ? { confirmedLeave: confirmation.confirmedLeave } : {}),
     ...(confirmation?.leaveToken ? { leaveToken: confirmation.leaveToken } : {}),
   });
+  return result.preferences?{...result,preferences:fromWire(result.preferences)}:result;
 }
 
 /**
@@ -661,7 +684,7 @@ export interface BrowserExitStatusEvent {
  * detached windows still hold edits.
  */
 export async function browserExitPrepare(docs: LocalDocSnapshot[]): Promise<BrowserApplyResult> {
-  return invoke<BrowserApplyResult>("browser_exit_prepare", { docs });
+  return invoke<BrowserApplyResult>("browser_exit_prepare", { docs, language: document.documentElement.lang.toLowerCase().startsWith("zh") ? "zh" : "en" });
 }
 
 export async function browserExitCommit(
@@ -695,7 +718,7 @@ export async function browserAppProxyPreflight(
 ): Promise<BrowserAppProxyLeaveRequirement | null> {
   return invoke<BrowserAppProxyLeaveRequirement | null>(
     "browser_app_proxy_preflight",
-    config ? { config, expected } : undefined,
+    config ? { config:proxyEdit(config), expected:expected?proxyEdit(expected):undefined } : undefined,
   );
 }
 
@@ -731,4 +754,10 @@ export function browserTransferAck(owner: BrowserTransferOwner, drafts: Record<s
 
 export function browserTransferTake(owner: BrowserTransferOwner): Promise<Record<string, string> | null> {
   return invoke<Record<string, string> | null>("browser_transfer_take", { ...owner });
+}
+
+/** Read-only: Core may return the original commit of an empty source that
+ * still owes its own acknowledgment. A reply is untrusted until revalidated. */
+export function browserTransferCloseReceipt(owner: BrowserTransferOwner, sourceGroupId: string): Promise<unknown> {
+  return invoke<unknown>("browser_transfer_close_receipt", { ...owner, sourceGroupId });
 }

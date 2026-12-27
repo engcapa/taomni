@@ -19,6 +19,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 from . import browser_pages as pages
+from . import browser_slow_document, browser_storage_marker
 from .browser_forward_proxy import BrowserForwardProxy
 
 WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
@@ -104,11 +105,15 @@ def _ws_payloads(buffer: bytearray) -> tuple[list[tuple[int, bytes]], bool]:
 class BrowserServers:
     """Origin plus app/custom/system forward-proxy listeners for one case."""
 
-    def __init__(self, directory: Path, nonce: str, *, origin_host: str = "127.0.0.1"):
+    def __init__(self, directory: Path, nonce: str, *, origin_host: str = "127.0.0.1", hold_slow: bool = False, observe_store: bool = False):
         self.directory, self.nonce = directory, nonce
+        self.regular_store_trial = browser_storage_marker.trial_key() if observe_store else None
+        self.slow_document = browser_slow_document.HeldDocument() if hold_slow else None
+        self.download_barrier = None
         self.origin_host = origin_host
         self.origin_port = 0
         self.origin = ""
+        self.custom_proxy_auth_required = False
         self.proxy_ports: dict[str, int] = {}
         self.proxy_origins: dict[str, str] = {}
         self.persist_token = "persist-" + nonce[:20]
@@ -147,6 +152,8 @@ class BrowserServers:
             self.proxy_origins[role] = f"http://127.0.0.1:{server.server_port}"
 
     def close(self) -> None:
+        if self.slow_document:
+            self.slow_document.close()
         self.stopping.set()
         with self.lock:
             sockets = list(self.connections)
@@ -324,6 +331,12 @@ class _Handler(BrowserForwardProxy, BaseHTTPRequestHandler):
     def _handle_origin(self, method: str, target) -> None:
         body = self._read_body() if method in ("POST", "PUT", "PATCH", "DELETE") else b""
         base = self._origin_base(method, target, body)
+        if self.owner.custom_proxy_auth_required and base["via"] != "custom":
+            # This authentication fixture must never serve its active probe page
+            # on a different route. Record the actual origin attempt normally;
+            # a failure stays a failure and cannot generate a stream of new traffic.
+            self._finish(base, method, 403, b"Selected route required.", "text/plain")
+            return
         path = base["path"]
         query = parse_qs(target.query, keep_blank_values=True)
         if method == "HEAD":
@@ -331,6 +344,12 @@ class _Handler(BrowserForwardProxy, BaseHTTPRequestHandler):
         else:
             method_for_routes = method
 
+        if path == "/interactions/auth":
+            # Cancel-only disposable challenge: never validate or retain a
+            # credential and never redirect to another origin.
+            self._finish(base, method, 401, b"Canceled or not authenticated.", "text/plain",
+                         [("WWW-Authenticate", 'Basic realm="Taomni QA - cancel only"')])
+            return
         if path == "/ws":
             self._origin_ws(base, method)
             return
@@ -376,7 +395,7 @@ class _Handler(BrowserForwardProxy, BaseHTTPRequestHandler):
         if path.startswith("/icons/"):
             self._finish(base, method, 200, pages.PNG, "image/png")
             return
-        if path in ("/isolation-report", "/cookie-report", "/permission-report"):
+        if path in ("/isolation-report", "/cookie-report", "/permission-report", "/frame-report"):
             self._finish(base, method, 200, b"ok", "text/plain")
             return
         if path == "/new-post":
@@ -417,17 +436,7 @@ class _Handler(BrowserForwardProxy, BaseHTTPRequestHandler):
         self._finish(base, method, 200, html.encode("utf-8"), "text/html; charset=utf-8")
 
     def _origin_slow_page(self, base: dict, method: str) -> None:
-        self.owner.record("request", **base)
-        time.sleep(2.5)
-        body = pages.page("/slow", self.owner.origin, self.owner.nonce).encode("utf-8")
-        try:
-            self._write(200, body, "text/html; charset=utf-8", [], method=method)
-            cancelled = False
-        except OSError:
-            cancelled = True
-        self.owner.record("response", seq=base.get("seq"), status=200, path="/slow", method=method,
-                          bytes_sent=0 if cancelled or method == "HEAD" else len(body), cancelled=cancelled,
-                          server="origin", via=base.get("via"))
+        browser_slow_document.serve(self, base, method)
 
     # ── streaming & WebSocket ───────────────────────────────────────────
     def _origin_stream(self, base: dict, method: str, query) -> None:
@@ -825,36 +834,8 @@ class _Handler(BrowserForwardProxy, BaseHTTPRequestHandler):
                               bytes_sent=0, cancelled=False, etag=etag, range=header or None,
                               if_range=if_range or None, server="origin", via=base.get("via"))
             return
-        chunks = max(1, int(query.get("chunks", ["20"])[0]))
-        delay_ms = max(0, int(query.get("delay_ms", ["80"])[0]))
-        size = max(1, -(-len(payload) // chunks))
-        sent, index, cancelled = 0, 0, False
-        with self.owner.lock:
-            self.owner.connections.add(self.connection)
-        try:
-            for offset in range(0, len(payload), size):
-                if self.owner.stopping.is_set():
-                    break
-                piece = payload[offset:offset + size]
-                self.wfile.write(piece)
-                self.wfile.flush()
-                sent += len(piece)
-                index += 1
-                if select.select([self.connection], [], [], 0)[0]:
-                    try:
-                        if not self.connection.recv(1, socket.MSG_PEEK):
-                            cancelled = True
-                            break
-                    except OSError:
-                        cancelled = True
-                        break
-                if delay_ms:
-                    time.sleep(delay_ms / 1000.0)
-        except OSError:
-            cancelled = True
-        finally:
-            with self.owner.lock:
-                self.owner.connections.discard(self.connection)
+        from .browser_slow_transfer import send_body
+        sent, index, cancelled = send_body(self, payload, query, self.owner.download_barrier)
         self.owner.record("response", seq=base.get("seq"), status=status, path=path, method=method,
                           bytes_sent=sent, cancelled=cancelled, chunks=index, etag=etag,
                           range=header or None, if_range=if_range or None, server="origin", via=base.get("via"))
@@ -905,7 +886,7 @@ class _Handler(BrowserForwardProxy, BaseHTTPRequestHandler):
                 headers.append(("Set-Cookie", f"{PERSIST_COOKIE}={persist}; Path=/; Max-Age={ttl}; HttpOnly; SameSite=Lax"))
             if session:
                 headers.append(("Set-Cookie", f"{SESSION_COOKIE}={session}; Path=/; HttpOnly; SameSite=Lax"))
-            body = b'<!doctype html><html><head><meta charset="utf-8"><title>Cookies Set</title></head><body data-testid="browser-site-cookies-set"><h1>Cookies Set</h1></body></html>'
+            body = browser_storage_marker.set_page(owner.regular_store_trial)
             self._finish(base, method, 200, body, "text/html; charset=utf-8", headers,
                          events=[("cookie-set", {"path": path})])
             return
@@ -917,11 +898,7 @@ class _Handler(BrowserForwardProxy, BaseHTTPRequestHandler):
                        ("X-QA-Auth", "true" if ident["auth"] else "false")]
             title = "Cookie Identity Present" if (ident["persist"] or ident["session"] or ident["auth"]) else "Login Required"
             state = "present" if (ident["persist"] or ident["session"] or ident["auth"]) else "anonymous"
-            body = (
-                f'<!doctype html><html><head><meta charset="utf-8"><title>{title}</title></head>'
-                f'<body data-testid="browser-site-cookie-check" data-state="{state}" data-identity="{ident["identity"]}">'
-                f"<h1>{title}</h1><p>{ident['identity']}</p></body></html>"
-            ).encode("utf-8")
+            body = browser_storage_marker.check_page(title, state, ident["identity"], owner.regular_store_trial)
             self._finish(base, method, 200, body, "text/html; charset=utf-8", headers,
                          events=[("cookie-check", {"identity": ident["identity"], "path": path})])
             return

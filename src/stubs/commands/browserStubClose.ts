@@ -1,3 +1,4 @@
+import { transferDownloadOwners } from "./browserStubDownloadOwners";
 /**
  * R02/R05 browser-mode stub protocol: two-phase close guards, leave probes and
  * transfer prepare/confirm/abort. Kept separate from `browserStubActions.ts` so
@@ -262,7 +263,7 @@ export function removeStubTabs(
   for (const tab of tabsToRemove) {
     cancelTabNavigation(tab.id);
     clearLocalTab(state, tab);
-    if (tab.kind === "web" && tab.committedUrl) state.closedStack.push({ url: tab.committedUrl, title: tab.title });
+    if (tab.kind === "web" && tab.committedUrl) state.closedStack.push({ url: tab.committedUrl, title: tab.title,closedAt:Date.now() });
   }
   if (state.closedStack.length > 20) state.closedStack.splice(0, state.closedStack.length - 20);
   group.tabs = group.tabs.filter((tab) => !removed.has(tab.id));
@@ -377,6 +378,10 @@ export function performStubTransfer(
         throw browserError("UNAVAILABLE", true, "popup-blocked");
       }
     }
+    if (label !== "main" && !state.groups[label]) {
+      transferDownloadOwners(state, label, targetLabel);
+      saveState(state);
+    }
     if (state.groups[label]) emitSnapshot(state, label);
     else emitEmptySnapshot(state, label, group.id);
     return { transferId, windowLabel: targetLabel, groupId: targetGroup.id, windowId };
@@ -389,6 +394,7 @@ export function performStubTransfer(
   mainGroup.activeTabId = movedActive;
   if (label !== "main") {
     if (group.tabs.length === 0) {
+      transferDownloadOwners(state, label, "main");
       delete state.groups[label];
     } else {
       normalizeOrders(group);
