@@ -58,6 +58,41 @@ NATIVE_ONLY = {
 LINUX_WINDOWS_NATIVE_ONLY = {"TC-EXPLORER-024", "TC-EXPLORER-026"}
 
 
+class LightweightPlanningImportsTest(unittest.TestCase):
+    def test_native_registration_does_not_require_playwright(self):
+        # Simulate the minimal hosted planner even on machines with Playwright installed.
+        program = """
+import importlib.abc
+import sys
+
+class WithoutPlaywright(importlib.abc.MetaPathFinder):
+    def find_spec(self, fullname, path=None, target=None):
+        if fullname == "playwright" or fullname.startswith("playwright."):
+            raise ModuleNotFoundError("Playwright is unavailable to the planner", name=fullname)
+
+sys.meta_path.insert(0, WithoutPlaywright())
+from qa_ui_auto.native_steps import VERBS
+from qa_ui_auto.fixtures import REGISTRY
+from qa_ui_auto.mobile_desktop_remote import run
+
+assert "mobile_service_probe" in VERBS
+assert "mobile_browser_target" in REGISTRY
+try:
+    run(None, "", "")
+except ModuleNotFoundError as error:
+    assert error.name == "playwright", error
+else:
+    raise AssertionError("Real mobile browser execution must require Playwright")
+"""
+        result = subprocess.run(
+            [sys.executable, "-B", "-c", program],
+            cwd=ROOT,
+            env={**os.environ, "PYTHONPATH": str(Path(__file__).resolve().parent)},
+            capture_output=True, text=True,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+
 class CrashRegressionTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
