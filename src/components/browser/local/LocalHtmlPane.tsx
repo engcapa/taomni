@@ -22,7 +22,7 @@ import {
   browserPreviewSession, entryPreviewRoute, externalPreviewHref, htmlFileAddress, localPreviewHref,
   previewRoute, previewRouteUrl, pruneHtmlHistory, pushHtmlHistory, readHtmlBridgeMessage, validatePreviewSession,
   type LocalHtmlHistory, type LocalHtmlSession,
-} from "./LocalHtmlBridge";
+} from "../../../lib/openFile/localHtmlBridge";
 import { LocalHtmlConsole } from "./LocalHtmlConsole";
 import { LocalHtmlExternalLinkDialog } from "./LocalHtmlExternalLinkDialog";
 import { LocalHtmlNeedsOpen } from "./LocalHtmlNeedsOpen";

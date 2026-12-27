@@ -1,7 +1,7 @@
 id: TC-BROWSER-008
 title: Local HTML opens as one browser local tab with migrated policy, console, devices and confirmed external links
 description: AC-03/AC-08. Opens report.html from Explorer through the passive sanitized thumbnail into exactly one browser local tab, proves the
-  migrated legacy htmlScripts=false policy keeps author scripts disabled, records the default blocked network policy and console markers, clears
+  passive frame's no-referrer, inline-only sandbox and restrictive CSP, and the migrated legacy htmlScripts=false policy keeps author scripts disabled, records the default blocked network policy and console markers, clears
   the console, measures mobile 390 / tablet 768 / 75 percent zoom 576 and split source, saves a split edit back to the fixture bytes and refreshes,
   then cancels and confirms an external link (single system open, no new tab) and reopens the same path. R5 covers dirty close save/cancel/discard;
   R6 (S01) opens two dirty local HTML tabs (report.html, batch.html) and proves Close all with Discard on the first document then Cancel on the
@@ -61,7 +61,10 @@ steps:
     name: sandbox
     equals: ''
 - eval_readonly:
-    expression: '!/<script|onerror|href/i.test(document.querySelector(''[data-testid\u003d"explorer-preview-html"]'').getAttribute(''srcdoc''))&&/Content-Security-Policy/.test(document.querySelector(''[data-testid\u003d"explorer-preview-html"]'').getAttribute(''srcdoc''))'
+    expression: >-
+      !/<script|onerror|href/i.test(document.querySelector('[data-testid\u003dexplorer-preview-html]').srcdoc)
+      && /Content-Security-Policy.*default-src 'none'.*form-action 'none'.*base-uri 'none'/s.test(document.querySelector('[data-testid\u003dexplorer-preview-html]').srcdoc)
+      && !!document.querySelector('[data-testid\u003dexplorer-preview-html][referrerpolicy\u003dno-referrer]:not([src])')
     expect_truthy: true
 - assert_count:
     selector: '[data-testid="browser-tab"]'

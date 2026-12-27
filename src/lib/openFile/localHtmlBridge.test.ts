@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   entryPreviewRoute, externalPreviewHref, htmlFileAddress, isRouteValid, localPreviewHref, previewRoot,
   previewRoute, previewRouteUrl, pruneHtmlHistory, pushHtmlHistory, readHtmlBridgeMessage, validatePreviewSession,
-} from "./LocalHtmlBridge";
+} from "./localHtmlBridge";
 
 const session = { token: "abc-123", url: "taomni-preview://localhost/abc-123/report.html" };
 

@@ -9,7 +9,7 @@ function srcdoc(): string {
   return frame.getAttribute("srcdoc") ?? "";
 }
 
-describe("browser local HtmlThumbnail", () => {
+describe("Explorer passive HtmlThumbnail", () => {
   it("renders a passive sandbox: empty sandbox, no-referrer and strict CSP without network", () => {
     render(<HtmlThumbnail content="<h1>Report</h1><p>Body</p>" title="report.html" />);
     const frame = screen.getByTestId("explorer-preview-html") as HTMLIFrameElement;

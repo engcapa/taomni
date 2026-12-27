@@ -7,8 +7,7 @@ const FORBID_ATTR = ["src", "href", "srcset", "ping", "action", "formaction"];
 /**
  * Passive Explorer thumbnail for an HTML file.
  *
- * Migrated from the Explorer preview implementation so static rendering lives
- * with the browser's local HTML surface. The passive thumbnail never creates a
+ * Static Explorer rendering is independent of the Browser runtime. It never creates a
  * preview session or authorises files/network: DOMPurify removes active
  * references, an empty sandbox has no script execution and a strict CSP blocks
  * every fetch; `no-referrer` avoids leaking the parent URL.

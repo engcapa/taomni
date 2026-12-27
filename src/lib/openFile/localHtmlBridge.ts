@@ -1,9 +1,9 @@
-import { isTauriRuntime } from "../../../lib/runtime";
+import { isTauriRuntime } from "../runtime";
 
 /**
- * Token-bound bridge helpers for the browser's local HTML tab.
+ * Core token-bound bridge helpers for a local HTML document surface.
  *
- * Migrated from the retired viewer preview bridge; the message protocol
+ * The message protocol
  * (`taomni-html-preview`), token root rules, safe relative navigation, external
  * link classification and address display stay byte-for-byte compatible with
  * the Rust `browser/local` bridge and the QA observer fixtures.
