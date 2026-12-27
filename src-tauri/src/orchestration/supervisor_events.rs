@@ -76,11 +76,11 @@ impl OrchestrationSupervisor {
                          FROM tasks t JOIN dispatches d ON d.task_id=t.id WHERE d.id=?2),'default'), ?5, 'worktree', ?7, 'accepted', 'resume_or_resident', 'running', 'live', ?6
                      WHERE EXISTS(SELECT 1 FROM dispatches WHERE id=?2 AND epoch=?7 AND state IN ('starting','active','stopping'))
                      ON CONFLICT(id) DO UPDATE SET
-                       provider = excluded.provider, profile_ref = excluded.profile_ref,
                        context_generation = excluded.context_generation,
                        updated_at = excluded.updated_at
                      WHERE sessions.native_session_ref = excluded.native_session_ref
-                       AND sessions.provider = excluded.provider",
+                       AND sessions.provider = excluded.provider
+                       AND sessions.profile_ref = excluded.profile_ref",
                     params![
                         format!("sess-{dispatch_id}"),
                         dispatch_id,
@@ -225,23 +225,23 @@ impl OrchestrationSupervisor {
                     event_epoch,
                     now,
                 )?;
-                let (spec_raw, epoch): (String, i64) = self
+                let (spec_raw, epoch, account_scope): (String, i64, String) = self
                     .service()
                     .with_store(|s| {
                         s.conn
                             .query_row(
-                                "SELECT t.spec_json, d.epoch
-                                 FROM dispatches d JOIN tasks t ON t.id = d.task_id
-                                 WHERE d.id = ?1",
-                                [dispatch_id],
-                                |r| Ok((r.get(0)?, r.get(1)?)),
+                                "SELECT t.spec_json, d.epoch, s.profile_ref
+                                 FROM dispatches d JOIN tasks t ON t.id=d.task_id
+                                 JOIN sessions s ON s.id=?2 AND s.dispatch_id=d.id
+                                 WHERE d.id=?1 AND s.native_session_ref=?3 AND s.context_generation=d.epoch",
+                                params![dispatch_id,format!("sess-{dispatch_id}"),env.session_ref],
+                                |r| Ok((r.get(0)?, r.get(1)?,r.get(2)?)),
                             )
                             .optional()
                             .map_err(|e| e.to_string())
                     })
-                    .ok()
-                    .flatten()
-                    .unwrap_or_else(|| ("{}".into(), 1));
+                    .map_err(|_|stale_actor_event())?
+                    .ok_or_else(stale_actor_event)?;
                 let spec: Value = serde_json::from_str(&spec_raw).unwrap_or_else(|_| Value::Null);
                 let explicit_model = spec
                     .get("resolvedModel")
@@ -257,13 +257,8 @@ impl OrchestrationSupervisor {
                     .or_else(|| resolved.and_then(|r| r.model))
                     .or_else(|| explicit_model.map(ToOwned::to_owned))
                     .unwrap_or_else(|| "unknown".to_string());
-                let account_scope = spec
-                    .get("accountScope")
-                    .and_then(Value::as_str)
-                    .map(str::trim)
-                    .filter(|s| !s.is_empty())
-                    .unwrap_or("default")
-                    .to_string();
+                // profile_ref is only a frozen, unverified correlation label
+                // for manual imports. It never grants a paid-account exemption.
                 let effective_turn_id = native_turn_id.or_else(|| env.turn_ref.clone());
                 let local_turn_id = env.turn_ref.clone();
                 if epoch != event_epoch {

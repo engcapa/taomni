@@ -24,6 +24,7 @@ pub(super) fn resolve_caller_grant_and_root(
     vault_locked: bool,
     now: i64,
 ) -> Result<(GrantScope, Option<String>), OrchestrationError> {
+    let now = store.authorization_now(now);
     if is_desktop_human(principal) {
         let actions: BTreeSet<String> = [
             action.to_string(),
@@ -196,6 +197,7 @@ pub(super) fn resolve_caller_grant_and_root(
 
 /// R5-03: Unified Core authorization check for every `domain.execute` entry point.
 pub(super) fn authorize_domain_action(
+    store: &OrchestrationStore,
     grant: &GrantScope,
     action: &str,
     required_labels: &[SensitivityLabel],
@@ -209,7 +211,7 @@ pub(super) fn authorize_domain_action(
         required_labels,
         required_destination,
         current_vault_epoch,
-        now,
+        store.authorization_now(now),
         target_path,
     )
 }
@@ -341,6 +343,46 @@ pub(super) fn dispatch_has_public_code_egress(
     Ok(prior_incompatible_effect)
 }
 
+/// Validate the live grant and consumed approval again after preparing a
+/// sensitive operation, immediately before invoking its controlled executor.
+pub(super) fn recheck_before_effect(
+    store: &OrchestrationStore,
+    principal: &AuthenticatedPrincipal,
+    grant: &GrantScope,
+    approval_id: Option<&str>,
+    now: i64,
+) -> Result<i64, OrchestrationError> {
+    let now = store.authorization_now(now);
+    if grant.expires_at_ms <= now {
+        return Err(OrchestrationError::new(
+            ErrorCode::Expired,
+            false,
+            "orch.error.grantRevokedOrExpired",
+        ));
+    }
+    if !is_desktop_human(principal) {
+        let run_id = principal.run_id.as_deref().ok_or_else(|| {
+            OrchestrationError::new(
+                ErrorCode::Unauthorized,
+                false,
+                "orch.error.dispatchBindingRequired",
+            )
+        })?;
+        let dispatch = principal.dispatch_id.as_deref().ok_or_else(|| {
+            OrchestrationError::new(
+                ErrorCode::Unauthorized,
+                false,
+                "orch.error.dispatchBindingRequired",
+            )
+        })?;
+        super::grant_lineage::dispatch_binding(store, run_id, dispatch, now)?;
+    }
+    if let Some(id) = approval_id {
+        store.verify_consumed_approval_live(id, now)?;
+    }
+    Ok(now)
+}
+
 /// A fresh dispatch or actor cannot erase an unresolved send. Until the
 /// future mail broker can prove an independent account/draft identity,
 /// conservatively fence sends across this profile's durable effect ledger.
@@ -370,6 +412,7 @@ pub(super) fn require_approval_for_action(
     now: i64,
     approval_id: Option<&str>,
 ) -> Result<bool, OrchestrationError> {
+    let now = store.authorization_now(now);
     if let Some(aid) = approval_id {
         store.consume_approval_bound(
             aid,

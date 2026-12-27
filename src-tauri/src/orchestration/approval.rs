@@ -62,20 +62,23 @@ fn stale_dispatch() -> OrchestrationError {
 }
 
 impl OrchestrationStore {
-    fn verify_attempt(&self, id: &str) -> Result<(), OrchestrationError> {
-        let valid: bool = self
+    fn verify_attempt(&self, id: &str, now: i64) -> Result<(), OrchestrationError> {
+        let binding: Option<(String, String)> = self
             .conn
             .query_row(
-                "SELECT EXISTS(SELECT 1 FROM approvals a JOIN dispatches d ON d.id=a.dispatch_id
+                "SELECT r.id,d.id FROM approvals a JOIN dispatches d ON d.id=a.dispatch_id
              JOIN tasks t ON t.id=a.task_id AND t.active_dispatch_id=d.id AND t.id=d.task_id
              JOIN runs r ON r.id=t.run_id AND r.id=a.run_id WHERE a.id=?1
              AND d.state='active' AND d.fenced_at IS NULL AND r.state='active'
-             AND a.request_binding=CAST(d.epoch AS TEXT))",
+             AND a.request_binding=CAST(d.epoch AS TEXT)",
                 [id],
-                |row| row.get(0),
+                |row| Ok((row.get(0)?, row.get(1)?)),
             )
+            .optional()
             .map_err(|e| store_err("check approval attempt", e))?;
-        if valid { Ok(()) } else { Err(stale_dispatch()) }
+        let (run, dispatch) = binding.ok_or_else(stale_dispatch)?;
+        super::grant_lineage::dispatch_binding(self, &run, &dispatch, self.authorization_now(now))?;
+        Ok(())
     }
 
     pub fn create_approval(
@@ -83,6 +86,7 @@ impl OrchestrationStore {
         plan: &OperationPlan,
         now: i64,
     ) -> Result<(String, String, u64), OrchestrationError> {
+        let now = self.authorization_now(now);
         let approval_id = format!("appr-{}", Uuid::new_v4().simple());
         let preview_hash = compute_preview_hash(plan);
         let epoch: i64 = self
@@ -97,6 +101,7 @@ impl OrchestrationStore {
             .optional()
             .map_err(|e| store_err("bind approval", e))?
             .ok_or_else(stale_dispatch)?;
+        super::grant_lineage::dispatch_binding(self, &plan.run_id, &plan.dispatch_id, now)?;
         let binding = epoch.to_string();
         let args_hash = hex::encode(Sha256::digest(plan.canonical_args.to_string().as_bytes()));
         let action_binding = json!({
@@ -269,7 +274,8 @@ impl OrchestrationStore {
                 "orch.error.approvalAlreadyDecided",
             ));
         }
-        self.verify_attempt(&input.approval_id)?;
+        let now = self.authorization_now(now);
+        self.verify_attempt(&input.approval_id, now)?;
         if version != input.expected_revision {
             return Err(OrchestrationError::new(
                 ErrorCode::StaleRevision,
@@ -346,7 +352,8 @@ impl OrchestrationStore {
         approval_id: &str,
         now: i64,
     ) -> Result<(), OrchestrationError> {
-        self.verify_attempt(approval_id)?;
+        let now = self.authorization_now(now);
+        self.verify_attempt(approval_id, now)?;
         let changed = self
             .conn
             .execute(
@@ -376,7 +383,8 @@ impl OrchestrationStore {
         require_person_only_human: bool,
         now: i64,
     ) -> Result<(), OrchestrationError> {
-        self.verify_attempt(approval_id)?;
+        let now = self.authorization_now(now);
+        self.verify_attempt(approval_id, now)?;
         let row: Option<(String, String, Option<String>, Option<String>, i64)> = self
             .conn
             .query_row(
@@ -443,6 +451,7 @@ impl OrchestrationStore {
                 ));
             }
         }
+        let now = self.authorization_now(now);
         let changed = self
             .conn
             .execute(
@@ -460,6 +469,33 @@ impl OrchestrationStore {
             ));
         }
         Ok(())
+    }
+
+    pub(super) fn verify_consumed_approval_live(
+        &self,
+        approval_id: &str,
+        now: i64,
+    ) -> Result<(), OrchestrationError> {
+        let now = self.authorization_now(now);
+        self.verify_attempt(approval_id, now)?;
+        let valid: bool = self
+            .conn
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM approvals WHERE id=?1 AND state='allowed'
+              AND consumed_at IS NOT NULL AND (expires_at IS NULL OR expires_at>?2))",
+                params![approval_id, now],
+                |r| r.get(0),
+            )
+            .map_err(|e| store_err("verify consumed approval before effect", e))?;
+        if valid {
+            Ok(())
+        } else {
+            Err(OrchestrationError::new(
+                ErrorCode::Expired,
+                false,
+                "orch.error.approvalExpired",
+            ))
+        }
     }
 }
 

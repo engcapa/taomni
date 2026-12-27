@@ -360,7 +360,7 @@ impl OrchestrationStore {
                 spec: json!({
                     "kind": "cron",
                     "triggerId": trigger_id,
-                    "budgetScopeKey": format!("trigger:{trigger_id}"),
+                    "budgetScopeKey": cfg["budgetScopeKey"].as_str().map(str::to_owned).unwrap_or_else(||format!("trigger:{trigger_id}")),
                     "estimatedTurnNano": cfg["estimatedTurnNano"],
                     "strictBudget": true,
                     "turnMode":cfg["turnMode"],
@@ -536,14 +536,14 @@ impl OrchestrationStore {
             }
             self.conn
                 .execute(
-                    "UPDATE pr_watches SET consecutive_read_failures = ?2, paused = ?3, pause_reason = ?4, last_checked_ms = ?5, updated_at_ms = ?5
+                    "UPDATE pr_watches SET consecutive_read_failures = ?2, paused = ?3, pause_reason = ?4, last_checked_ms = ?5, updated_at_ms = MAX(updated_at_ms+1,?5)
                      WHERE pr_key = ?1",
                     params![pr_key, read_failures, if paused { 1 } else { 0 }, pause_reason, now],
                 )
                 .map_err(|e| store_err("update pr_watch read error", e))?;
-            if paused {
-                self.supersede_pr_revision(pr_key, now)?;
-            }
+            // A failed observation cannot leave an untouched proposal
+            // available for approval against potentially stale remote state.
+            self.supersede_pr_revision(pr_key, now)?;
             return Ok(PrWatchTickResult {
                 woke: false,
                 paused,
@@ -567,7 +567,7 @@ impl OrchestrationStore {
         if let Some(ref terminal) = poll.merged_or_closed {
             self.conn
                 .execute(
-                    "UPDATE pr_watches SET terminated = 1, consecutive_read_failures = 0, last_checked_ms = ?2, updated_at_ms = ?2
+                    "UPDATE pr_watches SET terminated = 1, consecutive_read_failures = 0, last_checked_ms = ?2, updated_at_ms = MAX(updated_at_ms+1,?2)
                      WHERE pr_key = ?1",
                     params![pr_key, now],
                 )
@@ -621,7 +621,7 @@ impl OrchestrationStore {
                 "UPDATE pr_watches
                  SET head_oid = ?2, review_cursor = ?3, comment_only_streak = ?4,
                      consecutive_read_failures = 0, paused = ?5, pause_reason = ?6,
-                     last_checked_ms = ?7, updated_at_ms = ?7
+                     last_checked_ms = ?7, updated_at_ms = MAX(updated_at_ms+1,?7)
                  WHERE pr_key = ?1",
                 params![
                     pr_key,

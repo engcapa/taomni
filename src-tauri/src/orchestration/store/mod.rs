@@ -35,6 +35,7 @@ pub struct OrchestrationStore {
     pub(crate) conn: Connection,
     pub(crate) generation: String,
     pub(crate) max_concurrent_slots: usize,
+    live_authorization_clock: bool,
 }
 
 impl OrchestrationStore {
@@ -56,6 +57,7 @@ impl OrchestrationStore {
             conn,
             generation: generation.into(),
             max_concurrent_slots: slots as usize,
+            live_authorization_clock: false,
         };
         store
             .atomic(|store| {
@@ -111,6 +113,7 @@ impl OrchestrationStore {
             conn,
             generation: generation.into(),
             max_concurrent_slots: slots as usize,
+            live_authorization_clock: false,
         })
     }
 
@@ -122,7 +125,30 @@ impl OrchestrationStore {
             conn,
             generation: generation.into(),
             max_concurrent_slots: 3,
+            live_authorization_clock: false,
         })
+    }
+
+    /// Wire commands use fresh wall time within the writer; deterministic
+    /// store-level tests and historical reconciliation retain their input clock.
+    pub(crate) fn live_authorization<T>(&mut self, f: impl FnOnce(&mut Self) -> T) -> T {
+        let previous = self.live_authorization_clock;
+        self.live_authorization_clock = true;
+        let value = f(self);
+        self.live_authorization_clock = previous;
+        value
+    }
+
+    pub(super) fn authorization_now(&self, supplied: i64) -> i64 {
+        if self.live_authorization_clock {
+            supplied.max(now_ms())
+        } else {
+            supplied
+        }
+    }
+
+    pub(super) fn uses_live_authorization_clock(&self) -> bool {
+        self.live_authorization_clock
     }
 
     pub fn generation(&self) -> &str {

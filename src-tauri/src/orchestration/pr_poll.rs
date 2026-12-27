@@ -491,7 +491,7 @@ pub(super) async fn sweep(
                 )
                 .map_err(|e| store_err("watch revision", e))?;
             if !current || service.is_vault_locked() || service.vault_epoch() != epoch {
-                return Ok(false);
+                return Ok(None);
             }
             let tick = s.reduce_pr_watch_tick(&watch.key, &snap, delay_origin)?;
             let due = delay_origin.saturating_add(tick.next_poll_delay_ms);
@@ -520,10 +520,37 @@ pub(super) async fn sweep(
                     [due],
                 ).map_err(|e|store_err("persist account PR backoff",e))?;
             }
-            Ok(true)
+            // Only a complete, unchanged-head observation can consume the
+            // queue. Head transitions invalidate old plans; the next complete
+            // poll qualifies a new revision. A partial/failed read or rate
+            // limit is never a consumption ticket.
+            let eligible = !tick.paused && !tick.terminated
+                && snap.read_error.is_none()
+                && snap.rate_limit_retry_after_ms.is_none()
+                && snap.head_oid == watch.head
+                && baseline.checks.is_some();
+            let revision = if eligible {
+                Some(s.conn.query_row(
+                    "SELECT updated_at_ms FROM pr_watches WHERE pr_key=?1",
+                    [&watch.key], |r| r.get::<_,i64>(0),
+                ).map_err(|e|store_err("read verified watch revision",e))?)
+            } else {
+                None
+            };
+            Ok(Some(revision))
         });
-        if recorded.unwrap_or(false) {
+        if let Ok(Some(revision)) = recorded {
             polled += 1;
+            if let Some(revision) = revision {
+                super::pr_revision::consume(
+                    service,
+                    &watch.key,
+                    &watch.head,
+                    revision,
+                    epoch,
+                    delay_origin,
+                );
+            }
         }
         if snap.rate_limit_retry_after_ms.is_some() {
             break;

@@ -208,6 +208,15 @@ fn orchestration_windowless_end_to_end_p0_p1_p2_flows() {
         assert!(b_st.ok);
         assert_eq!(b_st.result.unwrap()["limitNano"], "1000000");
 
+        let trigger_budget = orch.execute(
+            &human,
+            req(
+                "int-tr-budget",
+                "budget.set",
+                json!({"scopeKey": "trigger:cron-e2e", "limitNano": "1000000"}),
+            ),
+        );
+        assert!(trigger_budget.ok, "{trigger_budget:?}");
         let tr_reg = orch.execute(
             &human,
             req(
@@ -219,23 +228,42 @@ fn orchestration_windowless_end_to_end_p0_p1_p2_flows() {
                     "owner": "human",
                     "projectId": "billing-api",
                     "timezone": "UTC",
-                    "schedule": "0 * * * *",
+                    // A minute is due at any instant this disposable fixture runs.
+                    "schedule": "* * * * *",
                     "templateObjective": "Hourly check",
                     "leadAgent": "Claude Code",
-                    "baseRef": "main"
+                    "baseRef": "main",
+                    "estimatedTurnNano": "1000",
+                    "turnMode": "strict"
                 }),
             ),
         );
         assert!(tr_reg.ok, "{tr_reg:?}");
-        let tr_fire = orch.execute(
+        // A matching cron expression is not sufficient authorization to replay
+        // an expired slot. Keep this negative case independent of wall-clock date.
+        let expired_slot = (now_ms().div_euclid(60_000) - 2) * 60;
+        let stale = orch.execute(
             &human,
             req(
-                "int-tr-2",
+                "int-tr-expired",
                 "trigger.fire",
-                json!({"triggerId": "cron-e2e", "slotSec": 1767225600}),
+                json!({"triggerId": "cron-e2e", "slotSec": expired_slot}),
             ),
         );
+        assert!(!stale.ok, "expired cron slot accepted: {stale:?}");
+        let error = stale.error.unwrap();
+        assert_eq!(error.code, ErrorCode::Conflict);
+        assert_eq!(error.message_key, "orch.error.cronNotDue");
+
+        // Let Core calculate the current slot after acquiring its writer. This
+        // avoids a race at the minute boundary and exercises overlap protection
+        // against the active billing-api Run created above.
+        let tr_fire = orch.execute(
+            &human,
+            req("int-tr-2", "trigger.fire", json!({"triggerId": "cron-e2e"})),
+        );
         assert!(tr_fire.ok, "{tr_fire:?}");
+        assert_eq!(tr_fire.result.unwrap(), json!("skippedOverlap"));
 
         let repo = dir.path().join("watch");
         init_disposable_git_repo(&repo);

@@ -120,11 +120,14 @@ async fn run_supervisor_loop(
 
     while !stop.load(Ordering::Acquire) && !service.is_frozen() {
         pump_handles.retain(|h| !h.is_finished());
+        drain_stopping_workers(&service, &supervisor).await;
+        if service.is_frozen() {
+            break;
+        }
         if should_claim {
             drain_claims(&supervisor, &cancel, &mut pump_handles).await;
             should_claim = false;
         }
-        drain_stopping_workers(&service, &supervisor).await;
 
         tokio::select! {
             _ = cancel.cancelled() => break,
@@ -218,20 +221,39 @@ async fn drain_stopping_workers(
     service: &Arc<OrchestrationService>,
     supervisor: &Arc<OrchestrationSupervisor>,
 ) {
+    if let Err(err) = service.commit(|s| {
+        let now = super::store::now_ms();
+        s.reconcile_invalid_dispatch_authority(now)?;
+        s.reconcile_detached_stopping_dispatches(now)
+    }) {
+        // Failure to check/persist revocation is not proof of authority.
+        // Freezing admission leads directly to bounded shutdown of all actors.
+        tracing::error!(key = %err.message_key, "Failed to reconcile live dispatch authorization");
+        service.shutdown();
+        return;
+    }
     let active_ids = supervisor.active_dispatch_ids().await;
     for did in active_ids {
-        let state: String = service
-            .with_store(|s| {
-                s.conn
-                    .query_row("SELECT state FROM dispatches WHERE id = ?1", [&did], |r| {
-                        r.get(0)
-                    })
-                    .map_err(|e| e.to_string())
-            })
-            .unwrap_or_default();
-        if state == "stopping" {
+        let state = service.with_store(|s| {
+            s.conn
+                .query_row("SELECT state FROM dispatches WHERE id = ?1", [&did], |r| {
+                    r.get(0)
+                })
+                .map_err(|e| e.to_string())
+        });
+        let state: String = match state {
+            Ok(state) => state,
+            Err(err) => {
+                tracing::error!(dispatch_id = %did, error = %err, "Cannot verify owned dispatch state");
+                service.shutdown();
+                return;
+            }
+        };
+        if matches!(state.as_str(), "stopping" | "fenced") {
             if let Err(err) = supervisor.stop_and_settle(&did).await {
                 tracing::warn!(dispatch_id = %did, key = %err.message_key, "drain_stopping_workers stop_and_settle failed");
+                service.shutdown();
+                return;
             }
         }
     }

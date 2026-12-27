@@ -366,6 +366,8 @@ mod process;
 
 #[cfg(any(windows, target_os = "macos"))]
 pub(crate) use containment::ProcessContainment as ActorProcessContainment;
+// Shared ownership for bounded host-managed local jobs; not a sandbox.
+pub(crate) use containment::ProcessContainment as ManagedProcessContainment;
 pub use containment::{PLUGIN_WATCHDOG_ARG, enable_plugin_watchdog_exec, run_plugin_watchdog};
 pub use process::{
     HostCancellation, HostProcess, HostProcessError, HostProfileConfig, HostServiceConfig, HostTick,

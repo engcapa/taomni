@@ -16031,7 +16031,16 @@ files:
 - src-tauri/src/orchestration/usage_scan_jobs.rs
 - src-tauri/src/orchestration/usage_scanner.rs
 - src-tauri/src/orchestration/usage_reconcile.rs
+- src-tauri/src/orchestration/usage_ledger.rs
+- src-tauri/src/orchestration/supervisor_events.rs
 - src-tauri/src/orchestration/session_grants.rs
+- src-tauri/src/orchestration/budget_scope.rs
+- src-tauri/src/orchestration/budget_store.rs
+- src-tauri/src/orchestration/budget_reconcile.rs
+- src-tauri/src/orchestration/delegate_mcp.rs
+- src-tauri/src/orchestration/automation_loop.rs
+- src-tauri/src/orchestration/automation_rt.rs
+- src-tauri/src/orchestration/webhook_delivery.rs
 - src-tauri/src/orchestration/run_budget.rs
 - src-tauri/src/orchestration/pr_delivery.rs
 - src-tauri/src/orchestration/pr_remote.rs
@@ -16041,8 +16050,6 @@ files:
 - src-tauri/src/orchestration/live_reads.rs
 - src-tauri/src/orchestration/pr_poll.rs
 - src-tauri/src/orchestration/preview_server.rs
-- src-tauri/src/orchestration/automation_loop.rs
-- src-tauri/src/orchestration/automation_rt.rs
 - src-tauri/src/orchestration/dispatch_ext.rs
 - src-tauri/src/orchestration/dispatch_cmd.rs
 - src-tauri/src/orchestration/domain_dispatch.rs
@@ -16080,9 +16087,6 @@ files:
 - src/stubs/commands/orchestrationP3.ts
 - src-tauri/src/orchestration/authority.rs
 - src-tauri/src/orchestration/supervisor_context.rs
-- src-tauri/src/orchestration/budget_reconcile.rs
-- src-tauri/src/orchestration/budget_store.rs
-- src-tauri/src/orchestration/webhook_delivery.rs
 - src-tauri/src/orchestration/p3_ssh_env.rs
 - src-tauri/src/orchestration/p3_ssh_transport.rs
 - src-tauri/src/orchestration/p3_im_bridge.rs
@@ -16197,6 +16201,14 @@ controls:
 - id: fleet-budget-read
   selector: '[data-testid="fleet-budget-read"]'
   kind: interactive
+- id: fleet-cron-schedule
+  selector: '[data-testid="fleet-cron-schedule"]'
+  kind: interactive
+  optional: true
+- id: fleet-cron-start
+  selector: '[data-testid="fleet-cron-start"]'
+  kind: interactive
+  optional: true
 - id: fleet-tools-result
   selector: '[data-testid="fleet-tools-result"]'
   kind: display
@@ -16720,6 +16732,8 @@ files:
   - mobile-web/src/orchDrafts.ts
   - src-tauri/src/mobile/orchestration_routes.rs
   - src-tauri/src/mobile/orchestration_git.rs
+  - src-tauri/src/mobile/orchestration_clone.rs
+  - src-tauri/src/mobile/orchestration_clone_command.rs
   - src-tauri/src/mobile/auth.rs
   - src-tauri/src/mobile/settings.rs
   - mobile-web/src/SavedSessionsPanel.tsx
@@ -17373,6 +17387,7 @@ controls:
 - 当前执行证据与限制见 `docs-feature/mobile-remote-p0-implementation.md`，未验证的平台与真手机能力不作完成声明。
 - TC-MOBILE-010 覆盖 Network 中移动服务／飞书设置中英文即时切换、翻译标题搜索、配对与草稿保持；TC-MOBILE-011 覆盖有限重连、手动按序列续接与任务／改动／文件独立过期标记。TC-MOBILE-003 另验证实际 native 缓存外壳离线提示与网络恢复。
 - Agent R26 mobile: orchestration mutations require the live generation and approval target, and revoked sessions clear their in-memory view. The real-route test in qa-orchestration verifies generation, target and one-use proof. TC-MOBILE-003 retains its independent observe-only native probe.
+- Agent R31 mobile: the existing clone control starts/cancels a host-managed job, the inspect control reconciles pending clone status; no new selectors. The hosted `mobile_clone_managed_process_cancel_revoke_and_reconcile` regression in qa-orchestration requires real Git, successful publication, durable lost-receipt recovery without replay, proxy socket closure, confirmed tree exit and staging cleanup. TC-MOBILE-003 independently preserves the observe-only boundary.
 - TC-MOBILE-012（browser）与 TC-MOBILE-013（native）保护 SLB/Cookie 网关下的配对与白屏回归：同源 HttpOnly Cookie、独立 Bearer 权限、跨源不带 Cookie、HTML／不完整 JSON 的可恢复错误，以及网关登录过期后保留配对并恢复。两者均列入 crash-regression；native 使用 QA 内嵌生产手机 bundle、真实监听服务和 PTY 写入独立 marker，并断言桌面终端 pane/tab 与关闭服务后的存活状态，不以 browser peer 代替真实 native 副作用。运行结果以对应原始 receipt 和 runner 报告为准。
 
 ### P1 飞书 Agent 适配器 🟡

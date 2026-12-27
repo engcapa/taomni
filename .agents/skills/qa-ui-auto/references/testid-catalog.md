@@ -3915,6 +3915,8 @@
 - `[data-testid="fleet-limit"]` — interactive — F-WS-6.fleet-limit
 - `[data-testid="fleet-budget-set"]` — interactive — F-WS-6.fleet-budget-set
 - `[data-testid="fleet-budget-read"]` — interactive — F-WS-6.fleet-budget-read
+- `[data-testid="fleet-cron-schedule"]` — interactive [optional] — F-WS-6.fleet-cron-schedule
+- `[data-testid="fleet-cron-start"]` — interactive [optional] — F-WS-6.fleet-cron-start
 - `[data-testid="fleet-tools-result"]` — display — F-WS-6.fleet-tools-result
 - `[data-testid="fleet-tools-close"]` — interactive — F-WS-6.fleet-tools-close
 - `[data-testid="fleet-capture"]` — interactive — F-WS-6.fleet-capture

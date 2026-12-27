@@ -55,13 +55,13 @@ fn budget_blocks_without_a_bound_and_recovers_on_a_new_policy() {
     }
 }
 
-#[test]
-fn mobile_handover_and_staged_delivery_check_identity_drift_and_replay() {
+#[tokio::test]
+async fn mobile_handover_and_staged_delivery_check_identity_drift_and_replay() {
     use super::super::worktree_mgr::WorktreeManager as Git;
     let dir = tempfile::tempdir().unwrap();
     let repo = dir.path().canonicalize().unwrap();
     init_git_repo(&repo);
-    let svc = OrchestrationService::open_in_memory("delivery").unwrap();
+    let svc = std::sync::Arc::new(OrchestrationService::open_in_memory("delivery").unwrap());
     let h = human();
     let plan = exec(
         &svc,
@@ -187,39 +187,76 @@ fn mobile_handover_and_staged_delivery_check_identity_drift_and_replay() {
         Ok(())
     })
     .unwrap();
-    // Missing or unrelated origin must not create a proposal.
-    super::super::pr_revision::consume(&svc, now + 1);
-    assert_eq!(
+    let consume = |key: &str, oid: &str, revision: i64| {
+        super::super::pr_revision::consume(&svc, key, oid, revision, svc.vault_epoch(), now + 1);
+    };
+    let run_count = || {
         svc.commit(|s| s.list_runs_json())
             .unwrap()
             .as_array()
             .unwrap()
-            .len(),
-        1
-    );
+            .len()
+    };
+    // Missing or unrelated origin must not create a proposal even with the
+    // exact observation proof supplied by the polling layer.
+    consume("org/repo#9", &head, now);
+    assert_eq!(run_count(), 1);
     git(&[
         "remote",
         "add",
         "origin",
         "https://github.com/other/repo.git",
     ]);
-    super::super::pr_revision::consume(&svc, now + 1);
-    assert_eq!(
-        svc.commit(|s| s.list_runs_json())
-            .unwrap()
-            .as_array()
-            .unwrap()
-            .len(),
-        1
-    );
+    consume("org/repo#9", &head, now);
+    assert_eq!(run_count(), 1);
     git(&[
         "remote",
         "set-url",
         "origin",
         "https://github.com/org/repo.git",
     ]);
-    // Exactly one batch of older wakes has no local object. The real
-    // checkout behind #9 must still be proposed on the next sweep.
+    // A resumed watch may have a previously queued wake, but must not
+    // consume it before a complete, latest remote observation. Preserve a
+    // stored backoff while demonstrating a sweep without any network reads.
+    svc.commit(|s| {
+        s.conn
+            .execute(
+                "UPDATE pr_watches SET updated_at_ms=updated_at_ms+1 WHERE pr_key='org/repo#9'",
+                [],
+            )
+            .unwrap();
+        s.conn
+            .execute(
+                "INSERT INTO pr_poll_state(pr_key,due_ms) VALUES('org/repo#9',?1)",
+                [now + 60_000],
+            )
+            .unwrap();
+        Ok(())
+    })
+    .unwrap();
+    let http = reqwest::Client::builder().no_proxy().build().unwrap();
+    let (_, polled) = super::super::automation_loop::run_automation_sweep_once(
+        &svc,
+        &http,
+        Some("http://127.0.0.1:1"),
+        || now + 1,
+    )
+    .await;
+    assert_eq!(polled, 0);
+    assert_eq!(
+        run_count(),
+        1,
+        "a no-poll recovery sweep must not consume an old wake"
+    );
+    consume("org/repo#9", &head, now);
+    assert_eq!(
+        run_count(),
+        1,
+        "the previous watch revision cannot be replayed"
+    );
+
+    // Older wakes without local objects are independently qualified: failure
+    // to find any of them must not starve a valid, freshly observed checkout.
     svc.commit(|s| {
         s.conn
             .execute(
@@ -250,18 +287,11 @@ fn mobile_handover_and_staged_delivery_check_identity_drift_and_replay() {
         Ok(())
     })
     .unwrap();
-    super::super::pr_revision::consume(&svc, now + 1);
-    assert_eq!(
-        svc.commit(|s| s.list_runs_json())
-            .unwrap()
-            .as_array()
-            .unwrap()
-            .len(),
-        1
-    );
-    for _ in 0..2 {
-        super::super::pr_revision::consume(&svc, now + 1);
+    for n in 10..42 {
+        consume(&format!("org/repo#{n}"), "missing", now);
     }
+    assert_eq!(run_count(), 1);
+    consume("org/repo#9", &head, now + 1);
     let runs = svc.commit(|s| s.list_runs_json()).unwrap();
     assert_eq!(runs.as_array().unwrap().len(), 2);
     assert!(svc.commit(|s| s.claim_next(now_ms())).unwrap().is_none());

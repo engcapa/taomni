@@ -80,6 +80,7 @@ impl OrchestrationStore {
         reset_at_ms: Option<i64>,
         now: i64,
     ) -> Result<(), OrchestrationError> {
+        let reset_at_ms = super::budget_scope::policy_reset(scope_key, reset_at_ms)?;
         self.conn
             .execute(
                 "INSERT INTO budget_reservations
@@ -98,7 +99,7 @@ impl OrchestrationStore {
                 "DELETE FROM budget_blocks WHERE scope_key = ?1",
                 [scope_key],
             )
-            .unwrap_or(0);
+            .map_err(|e| store_err("wake updated budget", e))?;
         if cleared > 0 {
             let _ = self.append_event(
                 None,
@@ -134,6 +135,9 @@ impl OrchestrationStore {
                 "orch.error.budgetScopeNotFound",
             ));
         };
+        // Historical composite policies may have recorded the period in the
+        // scope key but omitted reset_at_ms. The encoded boundary is binding.
+        let reset_at_ms = super::budget_scope::policy_reset(scope_key, reset_at_ms)?;
         let limit = parse_nano(&limit_s)?;
         let mut stmt = self
             .conn
@@ -389,10 +393,12 @@ impl OrchestrationStore {
             )
             .map_err(|e| store_err("update budget turn", e))?;
         if matches!(next_state, "settled" | "released") {
-            let _ = self.conn.execute(
-                "DELETE FROM budget_blocks WHERE scope_key = ?1",
-                [scope_key],
-            );
+            self.conn
+                .execute(
+                    "DELETE FROM budget_blocks WHERE scope_key = ?1",
+                    [scope_key],
+                )
+                .map_err(|e| store_err("wake budget waiters", e))?;
         }
         let _ = self
             .append_event(
@@ -405,6 +411,69 @@ impl OrchestrationStore {
             )
             .map_err(|e| store_msg_err(&e))?;
         Ok(true)
+    }
+
+    /// Reclaim only holds proven never submitted. Invalid or terminal queued
+    /// delegations must not lock capacity forever, even when all slots are full.
+    pub(super) fn reclaim_unstarted_delegation_budgets(
+        &mut self,
+        now: i64,
+    ) -> Result<(), OrchestrationError> {
+        let holds: Vec<(String, Option<String>, bool)> = self.conn.prepare(
+            "SELECT DISTINCT b.dispatch_id,t.run_id,
+                 t.id IS NULL OR COALESCE(r.state,'missing')!='active' OR t.state IN ('cancelled','failed','completed','circuit_broken')
+                 OR EXISTS(SELECT 1 FROM task_deps td JOIN tasks d ON d.id=td.depends_on_task_id
+                           WHERE td.task_id=t.id AND d.state IN ('cancelled','failed','circuit_broken'))
+                 OR EXISTS(SELECT 1 FROM gates g WHERE g.target_id=t.id AND g.state IN ('denied','expired'))
+                 OR EXISTS(SELECT 1 FROM budget_reservations h JOIN budget_reservations p
+                           ON p.scope_key=h.scope_key AND p.state='policy'
+                           WHERE h.dispatch_id=b.dispatch_id AND h.turn_id='delegate-init'
+                               AND h.state='reserved' AND p.reset_at_ms<=?1)
+             FROM budget_reservations b LEFT JOIN tasks t ON t.id=b.dispatch_id
+             LEFT JOIN runs r ON r.id=t.run_id
+             WHERE b.turn_id='delegate-init' AND b.state='reserved' AND t.active_dispatch_id IS NULL"
+        ).and_then(|mut stmt|stmt.query_map([now],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?)))?
+            .collect::<rusqlite::Result<_>>()).map_err(|e|store_err("read held delegations",e))?;
+        for (task, run, terminal) in holds {
+            if terminal
+                || run.is_none()
+                || !super::grant_lineage::pending_delegation_valid(
+                    self,
+                    run.as_deref().unwrap_or_default(),
+                    &task,
+                    now,
+                )?
+            {
+                self.release_unstarted_budget_turn(&task, "delegate-init", now)?;
+            }
+        }
+        Ok(())
+    }
+
+    fn block_budget_task(
+        &self,
+        run: &str,
+        task: &str,
+        scope: &str,
+        reason: &str,
+        now: i64,
+    ) -> Result<(), OrchestrationError> {
+        let inserted=self.conn.execute(
+            "INSERT OR IGNORE INTO budget_blocks(task_id,run_id,scope_key,reason,blocked_at_ms) VALUES(?1,?2,?3,?4,?5)",
+            params![task,run,scope,reason,now],
+        ).map_err(|e|store_err("record budget block",e))?;
+        if inserted == 1 {
+            self.append_event(
+                Some(run),
+                task,
+                1,
+                "budget.blocked",
+                &json!({"scopeKey":scope,"taskId":task,"reason":reason}),
+                now,
+            )
+            .map_err(|e| store_msg_err(&e))?;
+        }
+        Ok(())
     }
 
     /// Enforce ALL matching budget policies (explicit scope, account scope, run scope, environment
@@ -422,69 +491,74 @@ impl OrchestrationStore {
         turn_id: &str,
         now: i64,
     ) -> Result<bool, OrchestrationError> {
-        let spec_raw: Option<String> = self
+        let (spec_raw, agent, parent): (String, String, Option<String>) = self
             .conn
             .query_row(
-                "SELECT spec_json FROM tasks WHERE id = ?1",
-                [task_id],
-                |r| r.get(0),
+                "SELECT spec_json,agent_id,parent_task_id FROM tasks WHERE id=?1 AND run_id=?2",
+                params![task_id, run_id],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
             )
             .optional()
-            .map_err(|e| store_err("read task spec for budget", e))?;
-        let spec: serde_json::Value = spec_raw
-            .as_deref()
-            .map(serde_json::from_str)
-            .transpose()
-            .map_err(|_| invalid_ledger())?
+            .map_err(|e| store_err("read task spec for budget", e))?
             .ok_or_else(invalid_ledger)?;
-
-        let mut candidate_scopes = Vec::new();
-        if let Some(s) = spec
-            .get("budgetScopeKey")
-            .and_then(|v| v.as_str())
-            .filter(|s| !s.trim().is_empty())
-        {
-            candidate_scopes.push(s.to_string());
-        }
-        if let Some(acct) = spec
-            .get("accountScope")
-            .and_then(|v| v.as_str())
-            .filter(|s| !s.trim().is_empty())
-        {
-            let acct_scope = format!("account:{acct}");
-            if !candidate_scopes.contains(&acct_scope) {
-                candidate_scopes.push(acct_scope);
+        let mut spec: serde_json::Value =
+            serde_json::from_str(&spec_raw).map_err(|_| invalid_ledger())?;
+        if let Some(parent) = parent {
+            match super::delegate_mcp::inherit_budget(self, run_id, &parent, &spec) {
+                Ok(bound) => {
+                    // Legacy queued tasks may lack the previously omitted budget
+                    // fields. Persist the real bound spec so launcher and reservation
+                    // use the same strict turn mode and exact native cap.
+                    if bound != spec {
+                        self.conn
+                            .execute(
+                                "UPDATE tasks SET spec_json=?2 WHERE id=?1",
+                                params![task_id, bound.to_string()],
+                            )
+                            .map_err(|e| store_err("bind inherited dispatch budget", e))?;
+                        spec = bound;
+                    }
+                }
+                Err(err) if err.code == ErrorCode::ScopeDenied => {
+                    if turn_id == "turn-1" {
+                        self.release_unstarted_budget_turn(task_id, "delegate-init", now)?;
+                    }
+                    let scope = format!("run:{run_id}");
+                    self.block_budget_task(run_id, task_id, &scope, &err.message_key, now)?;
+                    return Ok(false);
+                }
+                Err(err) => return Err(err),
             }
         }
-        let run_scope = format!("run:{run_id}");
-        if !candidate_scopes.contains(&run_scope) {
-            candidate_scopes.push(run_scope);
+        let environment = self.dispatch_budget_environment(task_id, dispatch_id)?;
+        let explicit = spec["budgetScopeKey"].as_str();
+        let mut active_scopes =
+            self.matching_budget_scopes(Some(run_id), &agent, &environment, explicit)?;
+        if let Some(origin) = explicit
+            .and_then(|scope| scope.strip_prefix("run:"))
+            .filter(|r| *r != run_id)
+        {
+            active_scopes.extend(self.matching_budget_scopes(
+                Some(origin),
+                &agent,
+                &environment,
+                explicit,
+            )?);
         }
-
-        let mut active_scopes = Vec::new();
-        for candidate in candidate_scopes {
-            let exists: bool = self
-                .conn
-                .query_row(
-                    "SELECT EXISTS(SELECT 1 FROM budget_reservations WHERE scope_key = ?1 AND dispatch_id = ?2 AND turn_id = ?2)",
-                    params![candidate, POLICY_KEY],
-                    |r| r.get(0),
-                )
-                .map_err(|e| store_err("check budget policy", e))?;
-            if exists {
-                active_scopes.push(candidate);
-            }
+        if let Some(trigger) = spec["triggerId"].as_str() {
+            active_scopes.extend(self.matching_budget_scopes(
+                Some(run_id),
+                &agent,
+                &environment,
+                Some(&format!("trigger:{trigger}")),
+            )?);
         }
+        active_scopes.sort_unstable();
+        active_scopes.dedup();
         // Explicit strict mode is a contract, even in the absence of a
         // configured aggregate policy. Invalid/missing ceilings or providers
         // without a native limit must not fall back to unbounded launch.
         if spec["turnMode"] == "strict" {
-            let agent: String = self
-                .conn
-                .query_row("SELECT agent_id FROM tasks WHERE id=?1", [task_id], |r| {
-                    r.get(0)
-                })
-                .map_err(|e| store_err("budget provider", e))?;
             if !super::run_budget::supports_cap(&agent)
                 || super::run_budget::launch_limit(&spec).is_none()
             {
@@ -493,25 +567,17 @@ impl OrchestrationStore {
                     .cloned()
                     .unwrap_or_else(|| format!("run:{run_id}"));
                 let reason = "orch.error.strictBudgetUnbounded";
-                let inserted = self.conn.execute(
-                    "INSERT OR IGNORE INTO budget_blocks (task_id,run_id,scope_key,reason,blocked_at_ms) VALUES (?1,?2,?3,?4,?5)",
-                    params![task_id, run_id, scope, reason, now],
-                ).map_err(|e| store_err("strict budget block", e))?;
-                if inserted > 0 {
-                    self.append_event(
-                        Some(run_id),
-                        task_id,
-                        1,
-                        "budget.blocked",
-                        &json!({"scopeKey":scope,"taskId":task_id,"reason":reason}),
-                        now,
-                    )
-                    .map_err(|e| super::scheduler::store_msg_err(&e))?;
+                if turn_id == "turn-1" {
+                    self.release_unstarted_budget_turn(task_id, "delegate-init", now)?;
                 }
+                self.block_budget_task(run_id, task_id, &scope, reason, now)?;
                 return Ok(false);
             }
         }
         if active_scopes.is_empty() {
+            if turn_id == "turn-1" {
+                self.release_unstarted_budget_turn(task_id, "delegate-init", now)?;
+            }
             let _ = self
                 .conn
                 .execute("DELETE FROM budget_blocks WHERE task_id = ?1", [task_id]);
@@ -531,12 +597,6 @@ impl OrchestrationStore {
         // unless caller explicitly opted into `strictBudget: false` with a known non-zero estimate!
         let strict = spec["turnMode"] == "strict" || explicit_strict.unwrap_or(true);
         let est_nano = if spec["turnMode"] == "strict" {
-            let agent: String = self
-                .conn
-                .query_row("SELECT agent_id FROM tasks WHERE id=?1", [task_id], |r| {
-                    r.get(0)
-                })
-                .map_err(|e| store_err("budget provider", e))?;
             est_nano.filter(|n| {
                 *n > 0
                     && super::run_budget::supports_cap(&agent)
@@ -580,21 +640,12 @@ impl OrchestrationStore {
             ) {
                 return Err(err);
             }
-            let inserted = self.conn.execute(
-                "INSERT OR IGNORE INTO budget_blocks(task_id,run_id,scope_key,reason,blocked_at_ms) VALUES(?1,?2,?3,?4,?5)",
-                params![task_id,run_id,scope_key,err.message_key,now],
-            ).map_err(|e|store_err("record budget block",e))?;
-            if inserted == 1 {
-                self.append_event(
-                    Some(run_id),
-                    task_id,
-                    1,
-                    "budget.blocked",
-                    &json!({"scopeKey":scope_key,"taskId":task_id,"reason":err.message_key}),
-                    now,
-                )
-                .map_err(|e| store_msg_err(&e))?;
+            // A hold cannot remain committed to a task that cannot transfer it.
+            // The next eligible attempt will reserve from the live policy anew.
+            if turn_id == "turn-1" {
+                self.release_unstarted_budget_turn(task_id, "delegate-init", now)?;
             }
+            self.block_budget_task(run_id, task_id, scope_key, &err.message_key, now)?;
             return Ok(false);
         }
         self.conn
@@ -610,3 +661,7 @@ impl OrchestrationStore {
 #[cfg(test)]
 #[path = "budget_store_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "r31_budget_tests.rs"]
+mod r31_tests;

@@ -347,6 +347,46 @@ pub(super) fn dispatch_extended_command(
                 store.conn.execute("UPDATE automation_triggers SET config_json=json_set(config_json,'$.secretRef',?2) WHERE id=?1",
                     rusqlite::params![id,reference]).map_err(|e|super::scheduler::store_err("bind webhook Vault reference",e))?;
             }
+            // A recurring template explicitly binds either its own budget
+            // or the originating Run budget. Only Core's persisted Run owner,
+            // project and provider can establish the latter binding.
+            let own_scope = format!("trigger:{id}");
+            let budget_scope = req
+                .params
+                .get("budgetScopeKey")
+                .map(|v| {
+                    v.as_str().ok_or_else(|| {
+                        OrchestrationError::new(
+                            ErrorCode::InvalidInput,
+                            false,
+                            "orch.error.invalidBudget",
+                        )
+                    })
+                })
+                .transpose()?
+                .unwrap_or(&own_scope);
+            if budget_scope != own_scope {
+                let origin = budget_scope.strip_prefix("run:").ok_or_else(|| {
+                    OrchestrationError::new(
+                        ErrorCode::ScopeDenied,
+                        false,
+                        "orch.error.delegateBudgetScopeDenied",
+                    )
+                })?;
+                let allowed:bool=store.conn.query_row(
+                    "SELECT EXISTS(SELECT 1 FROM runs WHERE id=?1 AND coordinator_principal=?2 AND project_id=?3 AND lead_agent=?4 AND state='active')",
+                    rusqlite::params![origin,principal.subject,reg.project_id,reg.lead_agent],|r|r.get(0)
+                ).map_err(|e|super::scheduler::store_err("verify automation budget origin",e))?;
+                if !allowed {
+                    return Err(OrchestrationError::new(
+                        ErrorCode::ScopeDenied,
+                        false,
+                        "orch.error.delegateBudgetScopeDenied",
+                    ));
+                }
+            }
+            store.conn.execute("UPDATE automation_triggers SET config_json=json_set(config_json,'$.budgetScopeKey',?2) WHERE id=?1",
+                rusqlite::params![id,budget_scope]).map_err(|e|super::scheduler::store_err("bind automation budget scope",e))?;
             if let Some(raw) = req.params.get("estimatedTurnNano") {
                 let estimate = raw
                     .as_str()
@@ -359,7 +399,7 @@ pub(super) fn dispatch_extended_command(
                             "orch.error.invalidBudget",
                         )
                     })?;
-                let mode = req.params["turnMode"].as_str().unwrap_or("reserve");
+                let mode = req.params["turnMode"].as_str().unwrap_or("strict");
                 if !matches!(mode, "reserve" | "strict") {
                     return Err(OrchestrationError::new(
                         ErrorCode::InvalidInput,
@@ -373,7 +413,8 @@ pub(super) fn dispatch_extended_command(
             let seq = store.watermark_seq().unwrap_or(0);
             Ok((
                 seq,
-                json!({ "triggerId": id, "registered": true }),
+                json!({ "triggerId": id, "registered": true, "budgetScopeKey": budget_scope,
+                    "budgetReady": store.evaluate_trigger_host_conditions(&id, host.vault_locked)?.budget_ok }),
                 None,
                 id,
             ))
@@ -403,6 +444,7 @@ pub(super) fn dispatch_extended_command(
                     trigger_id,
                 ));
             }
+            let now = store.authorization_now(now);
             let slot_sec = super::automation_loop::evaluate_cron_due_slot(&schedule, &zone, now)
                 .filter(|slot| {
                     req.params
@@ -413,13 +455,36 @@ pub(super) fn dispatch_extended_command(
                     OrchestrationError::new(ErrorCode::Conflict, false, "orch.error.cronNotDue")
                 })?;
             // CR-12: Host computes overlap, credentials, and budget authoritatively — never trust client booleans!
-            let cond = store.evaluate_trigger_host_conditions(&trigger_id, host.vault_locked)?;
+            let cond =
+                store.evaluate_trigger_host_conditions_at(&trigger_id, host.vault_locked, now)?;
+            let now = store.authorization_now(now);
+            if super::automation_loop::evaluate_cron_due_slot(&schedule, &zone, now)
+                != Some(slot_sec)
+            {
+                return Err(OrchestrationError::new(
+                    ErrorCode::Conflict,
+                    false,
+                    "orch.error.cronNotDue",
+                ));
+            }
+            let latest =
+                store.evaluate_trigger_host_conditions_at(&trigger_id, host.vault_locked, now)?;
+            let now = store.authorization_now(now);
+            if super::automation_loop::evaluate_cron_due_slot(&schedule, &zone, now)
+                != Some(slot_sec)
+            {
+                return Err(OrchestrationError::new(
+                    ErrorCode::Conflict,
+                    false,
+                    "orch.error.cronNotDue",
+                ));
+            }
             let outcome = store.fire_cron_trigger(
                 &trigger_id,
                 slot_sec,
-                cond.active_run_exists,
-                cond.credentials_ok,
-                cond.budget_ok,
+                latest.active_run_exists,
+                cond.credentials_ok && latest.credentials_ok,
+                cond.budget_ok && latest.budget_ok,
                 now,
             )?;
             let seq = store.watermark_seq().unwrap_or(0);
@@ -486,9 +551,10 @@ pub(super) fn dispatch_extended_command(
                             "orch.error.watchNotFound",
                         ));
                     }
-                    if paused {
-                        store.supersede_pr_revision(&pr_key, now)?;
-                    }
+                    // A resume also fences any untouched draft. Keep the
+                    // stored polling deadline (including account rate-limit
+                    // backoff) and require a fresh completed host poll.
+                    store.supersede_pr_revision(&pr_key, now)?;
                     return Ok((
                         store.watermark_seq().unwrap_or(0),
                         json!({"prKey":pr_key,"watching":!paused}),

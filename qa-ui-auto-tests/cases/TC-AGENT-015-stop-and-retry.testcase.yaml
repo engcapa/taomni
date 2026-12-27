@@ -43,6 +43,30 @@ steps:
 - assert_visible: '[data-testid="fleet-approval-card"]'
 - screenshot: tc-agent-015.png
 - assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=settled-retry
+- wait_for: '[data-testid="home-open-agents"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-143"]'
+- click: '[data-testid="fleet-task-item-T-143"]'
+- assert_text:
+    selector: '[data-testid="fleet-task-retry"]'
+    contains: Reopen Run and retry
+- click: '[data-testid="fleet-task-retry"]'
+- click: '[data-testid="fleet-filter-running"]'
+- wait_for: '[data-testid="fleet-task-item-T-143"]'
+- click: '[data-testid="fleet-task-item-T-143"]'
+- assert_not_visible: '[data-testid="fleet-task-retry"]'
+- open: ${cfg.app.base_url}/?fleetFixture=archived-run
+- wait_for: '[data-testid="home-open-agents"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-143"]'
+- click: '[data-testid="fleet-task-item-T-143"]'
+- assert_text:
+    selector: '[data-testid="fleet-task-detail"]'
+    contains: This Run is archived
+- assert_not_visible: '[data-testid="fleet-task-retry"]'
+- assert_disabled: '[data-testid="fleet-diff-note-input"]'
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -96,6 +120,22 @@ verification:
     - 24
     - 26
     - 28
+  - id: R3
+    requirement: Settled Runs explicitly reopen on retry; archived Runs keep read-only history.
+    ui_standard:
+    - UI-BTN-03
+    - UI-BTN-05
+    - UI-PAT-06
+    actions: [31, 33, 35, 36, 38, 42, 44]
+    checkpoints:
+    - {step: 34, expectation: The retry button makes reopening the settled Run explicit.}
+    - {step: 37, expectation: The retried task is visible in the ready or running feed.}
+    - {step: 39, expectation: The new attempt is not eligible for a second retry.}
+    - {step: 45, expectation: Archived state explains the read-only restriction.}
+    - {step: 46, expectation: Archived failure cannot reopen the Run.}
+    - {step: 47, expectation: Historical diff annotation is disabled.}
+    - {step: 48, expectation: No runtime errors in the new workflow.}
+    results: [34, 37, 39, 45, 46, 47, 48]
   visual:
   - check: Layout, contrast and clipping
     method: manual
@@ -105,6 +145,8 @@ verification:
     method: external
     reason: Browser preview uses seeded projections. Native IPC, disk and process effects require separate evidence.
 ui_standard:
+- UI-BTN-03
+- UI-BTN-05
 - UI-LST-06
 - UI-PAT-06
 - UI-PAT-09

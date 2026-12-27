@@ -1,6 +1,6 @@
 id: TC-AGENT-035
-title: Fleet Run Tools validate model entries, paired phones, and unknown session-grant status
-description: Browser renderer validation only, using seeded task and device-list preview. It does not start a provider or create race worktrees. The preview fixture explicitly rejects dispatch, transfer, and session-grant requests so failure/recovery is observable without a native side effect. Native dispatch and exact grants are verified separately. R28 Core Viewer text, archive, document, backup and plugin inventory are backend-only domain actions; their real filesystem, SQLite and registry regressions are required in qa-orchestration.yml. This renderer preview does not verify those effects. R29 explicitly retains unavailable status for unbound personal communications, browser, media, and MFA brokers; native negative admission tests run separately, not through the preview fixture. R30 backend regressions exercise exact Run-history FTS5 metadata access, scoped archive publication, recursive grant revocation before claim and receipt replay, no persistence of read bodies in idempotency receipts, and rejection of model digest placeholders before transfer; these are not renderer preview evidence.
+title: Fleet Run Tools validate model entries, recurring budgets, paired phones, and unknown session-grant status
+description: Browser renderer validation only, using seeded task and device-list preview. It does not start a provider or create race worktrees. The preview fixture explicitly rejects dispatch, recurring automation, transfer, and session-grant requests so failure/recovery is observable without a native side effect. Native dispatch and exact grants are verified separately. R28 Core Viewer text, archive, document, backup and plugin inventory are backend-only domain actions; their real filesystem, SQLite and registry regressions are required in qa-orchestration.yml. This renderer preview does not verify those effects. R29 explicitly retains unavailable status for unbound personal communications, browser, media, and MFA brokers; native negative admission tests run separately, not through the preview fixture. R30 backend regressions exercise exact Run-history FTS5 metadata access, scoped archive publication, recursive grant revocation before claim and receipt replay, no persistence of read bodies in idempotency receipts, and rejection of model digest placeholders before transfer; these are not renderer preview evidence.
 modes: [browser]
 covers: [F-WS-6]
 fixtures: [reset_db]
@@ -64,6 +64,25 @@ steps:
     selector: '[data-testid="fleet-grant-session"]'
     value: ''
 - assert_disabled: '[data-testid="fleet-grant-version"]'
+- fill:
+    selector: '[data-testid="fleet-cron-schedule"]'
+    value: "* * * * *"
+- assert_disabled: '[data-testid="fleet-cron-start"]'
+- fill:
+    selector: '[data-testid="fleet-turn-limit"]'
+    value: '0.75'
+- assert_disabled: '[data-testid="fleet-cron-start"]'
+- fill:
+    selector: '[data-testid="fleet-turn-limit"]'
+    value: '0.1'
+- select_option:
+    selector: '[data-testid="fleet-turn-mode"]'
+    value: reserve
+- assert_enabled: '[data-testid="fleet-cron-start"]'
+- click: '[data-testid="fleet-cron-start"]'
+- assert_text:
+    selector: '[data-testid="fleet-tools-modal"] [role="alert"]'
+    contains: orch.error.previewOnly
 - click: '[data-testid="fleet-tools-close"]'
 - wait_for:
     selector: '[data-testid="fleet-tools-modal"]'
@@ -77,7 +96,7 @@ verification:
   - id: R1
     requirement: Validate model count and duplicate identifiers without dispatching a race.
     ui_standard: [UI-BTN-01, UI-DLG-04, UI-PAT-06]
-    actions: [6, 7, 9, 10, 12, 14, 16, 18, 21, 23, 25, 36]
+    actions: [6, 7, 9, 10, 12, 14, 16, 18, 21, 23, 25, 45]
     checkpoints:
     - {step: 8, expectation: The model-entry field is visible in the Run Tools dialog.}
     - {step: 11, expectation: Case-variant duplicate model IDs cannot start a race.}
@@ -89,10 +108,10 @@ verification:
     - {step: 22, expectation: The preview-authorized phone enables the transfer entry point.}
     - {step: 24, expectation: A refused transfer produces an error instead of a success receipt.}
     - {step: 26, expectation: Clearing the device prevents another transfer request.}
-    - {step: 37, expectation: Closing tools dismisses the dialog.}
-    - {step: 38, expectation: The original task remains visible.}
-    - {step: 40, expectation: No uncaught renderer errors.}
-    results: [8, 11, 13, 15, 17, 19, 20, 22, 24, 26, 37, 38, 40]
+    - {step: 46, expectation: Closing tools dismisses the dialog.}
+    - {step: 47, expectation: The original task remains visible.}
+    - {step: 49, expectation: No uncaught renderer errors.}
+    results: [8, 11, 13, 15, 17, 19, 20, 22, 24, 26, 46, 47, 49]
   - id: R2
     requirement: Unknown Redis session-grant status is not treated as permission to issue or revoke a grant.
     ui_standard: [UI-BTN-01, UI-PAT-06]
@@ -105,6 +124,16 @@ verification:
     - {step: 33, expectation: A preview-only status retry produces no success receipt.}
     - {step: 35, expectation: Clearing the target prevents another operation.}
     results: [27, 29, 30, 32, 33, 35]
+  - id: R3
+    requirement: Recurring runs require a valid per-turn amount within the displayed limit and preview does not start real automation.
+    ui_standard: [UI-BTN-01, UI-PAT-06]
+    actions: [36, 38, 40, 41, 43]
+    checkpoints:
+    - {step: 37, expectation: A schedule without a per-turn estimate cannot be enabled.}
+    - {step: 39, expectation: A per-turn estimate exceeding the displayed aggregate ceiling cannot enable automation.}
+    - {step: 42, expectation: A valid estimate and explicit reserve mode enable registration.}
+    - {step: 44, expectation: Preview reports refused automation rather than a success receipt.}
+    results: [37, 39, 42, 44]
   visual:
   - check: Run Tools validation layout
     method: manual

@@ -3,7 +3,9 @@ use super::contract::{
     AuthenticatedPrincipal, ErrorCode, OrchestrationError, OrchestrationRequest,
 };
 use super::dispatch_cmd::DispatchHostContext;
-use super::domain_auth::{authorize_domain_action, is_desktop_human, require_approval_for_action};
+use super::domain_auth::{
+    authorize_domain_action, is_desktop_human, recheck_before_effect, require_approval_for_action,
+};
 use super::policy::{GrantScope, SensitivityLabel};
 use super::store::OrchestrationStore;
 use serde_json::{Value, json};
@@ -75,6 +77,7 @@ pub(super) fn execute_backup_action(
     match action {
         "backup.status" => {
             authorize_domain_action(
+                store,
                 grant,
                 "backup.status",
                 &[SensitivityLabel::Internal],
@@ -94,6 +97,7 @@ pub(super) fn execute_backup_action(
         }
         "backup.trigger" => {
             authorize_domain_action(
+                store,
                 grant,
                 "backup.trigger",
                 &[SensitivityLabel::Internal],
@@ -131,6 +135,7 @@ pub(super) fn execute_backup_action(
                     "orch.error.backupFailed",
                 )
             };
+            recheck_before_effect(store, principal, grant, approval_id, now)?;
             std::fs::create_dir_all(&backups_dir).map_err(|_| backup_error())?;
             let meta = std::fs::symlink_metadata(&backups_dir).map_err(|_| backup_error())?;
             if !meta.is_dir() {
@@ -171,6 +176,7 @@ pub(super) fn execute_backup_action(
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
                 Err(_) => return Err(backup_error()),
             }
+            recheck_before_effect(store, principal, grant, approval_id, now)?;
             let (bytes, sha256) = store.backup_to_path_with_digest(&dest).map_err(|_| {
                 if std::fs::symlink_metadata(&dest).is_ok() {
                     unknown()

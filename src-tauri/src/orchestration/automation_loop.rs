@@ -29,6 +29,15 @@ impl OrchestrationStore {
         trigger_id: &str,
         vault_locked: bool,
     ) -> Result<HostTriggerConditions, OrchestrationError> {
+        self.evaluate_trigger_host_conditions_at(trigger_id, vault_locked, now_ms())
+    }
+
+    pub(super) fn evaluate_trigger_host_conditions_at(
+        &self,
+        trigger_id: &str,
+        vault_locked: bool,
+        now: i64,
+    ) -> Result<HostTriggerConditions, OrchestrationError> {
         let row: Option<(String, String, String)> = self
             .conn
             .query_row(
@@ -55,22 +64,19 @@ impl OrchestrationStore {
             )
             .map_err(|e| super::scheduler::store_err("verify project overlap", e))?;
         let scope_key = format!("trigger:{trigger_id}");
-        let budget_ok = match self.query_budget_status(&scope_key) {
-            Ok(st) => {
-                let estimate = cfg["estimatedTurnNano"]
-                    .as_str()
-                    .and_then(|n| n.parse::<u128>().ok())
-                    .filter(|n| *n > 0);
-                !st.blocked
-                    && !st.reset_at_ms.is_some_and(|reset| reset <= now_ms())
-                    && estimate
-                        .zip(st.total_committed_nano.parse::<u128>().ok())
-                        .and_then(|(e, c)| e.checked_add(c))
-                        .zip(st.limit_nano.parse::<u128>().ok())
-                        .is_some_and(|(needed, limit)| needed <= limit)
-            }
-            Err(err) if err.code == ErrorCode::NotFound => true,
-            Err(err) => return Err(err),
+        let budget_scope = cfg["budgetScopeKey"].as_str().unwrap_or(&scope_key);
+        let estimate = cfg["estimatedTurnNano"]
+            .as_str()
+            .and_then(|n| n.parse::<u128>().ok())
+            .filter(|n| *n > 0 && *n <= 999_999_999_999_999_999);
+        let agent = cfg["leadAgent"].as_str().unwrap_or_default();
+        let mode = cfg["turnMode"].as_str();
+        let bounded = mode == Some("reserve")
+            || (mode == Some("strict") && super::run_budget::supports_cap(agent));
+        let budget_ok = if let Some(estimate) = estimate.filter(|_| bounded) {
+            self.automation_budget_available(budget_scope, &scope_key, agent, estimate, now)?
+        } else {
+            false
         };
         // R3-12: Verify real credential availability instead of merely checking `!vault_locked`!
         let mut credentials_ok = !vault_locked;
@@ -185,7 +191,7 @@ pub async fn run_automation_sweep_once(
     service: &Arc<OrchestrationService>,
     http: &reqwest::Client,
     pr_api_base_override: Option<&str>,
-    now: i64,
+    clock: impl Fn() -> i64,
 ) -> (Vec<(String, TriggerFireOutcome)>, usize) {
     let mut fired = Vec::new();
     let cron_ids: Vec<String> = service
@@ -211,18 +217,31 @@ pub async fn run_automation_sweep_once(
                 [&tid],|r|Ok((r.get(0)?,r.get(1)?)),
             ).optional().map_err(|e|super::scheduler::store_err("refresh cron template",e))?;
             let Some((zone,schedule))=row else{return Ok(None);};
+            let now = clock();
             let due=evaluate_cron_due_slot(&schedule,&zone,now);
             s.expire_blocked_cron_slot(&tid,due,now)?;
             let Some(slot)=due else{return Ok(None);};
-            let cond=s.evaluate_trigger_host_conditions(&tid,service.is_vault_locked())?;
-            s.fire_cron_trigger(&tid,slot,cond.active_run_exists,cond.credentials_ok,cond.budget_ok,now).map(Some)
+            let now = clock().max(now);
+            let cond=s.evaluate_trigger_host_conditions_at(&tid,service.is_vault_locked(),now)?;
+            let now = clock().max(now);
+            if evaluate_cron_due_slot(&schedule,&zone,now) != Some(slot) {
+                // The credential/budget lookup may have crossed the slot
+                // boundary; do not start a missed occurrence.
+                return Ok(None);
+            }
+            let latest=s.evaluate_trigger_host_conditions_at(&tid,service.is_vault_locked(),now)?;
+            let now=clock().max(now);
+            if evaluate_cron_due_slot(&schedule,&zone,now) != Some(slot) {
+                return Ok(None);
+            }
+            s.fire_cron_trigger(&tid,slot,latest.active_run_exists,
+                cond.credentials_ok && latest.credentials_ok,cond.budget_ok && latest.budget_ok,now).map(Some)
         }){
             fired.push((tid,outcome));
         }
     }
 
-    let polled = super::pr_poll::sweep(service, http, pr_api_base_override, now).await;
-    super::pr_revision::consume(service, now);
+    let polled = super::pr_poll::sweep(service, http, pr_api_base_override, clock()).await;
     (fired, polled)
 }
 
@@ -263,7 +282,7 @@ impl AutomationLoopHandle {
                             _ = interval.tick() => {
                                 tokio::select! {
                                     _ = wake_bg.notified() => {},
-                                    _ = run_automation_sweep_once(&service, &http, None, now_ms()) => {},
+                                    _ = run_automation_sweep_once(&service, &http, None, now_ms) => {},
                                 }
                             }
                         }
@@ -330,13 +349,21 @@ mod tests {
         // Vault locked on host -> trigger blocked with BlockedCredentials even if no client flag passed!
         svc.on_vault_locked(now).unwrap();
         let http = reqwest::Client::builder().no_proxy().build().unwrap();
-        let (fired_locked, _) = run_automation_sweep_once(&svc, &http, None, now).await;
+        let (fired_locked, _) = run_automation_sweep_once(&svc, &http, None, || now).await;
         assert_eq!(fired_locked[0].1, TriggerFireOutcome::BlockedCredentials);
 
         // Unlock vault -> host fires cron slot once AND creates an executable Task (not an empty Run!);
         // immediate second sweep deduplicates!
         svc.on_vault_unlocked();
-        let (fired_ok, _) = run_automation_sweep_once(&svc, &http, None, now).await;
+        let (unfunded, _) = run_automation_sweep_once(&svc, &http, None, || now).await;
+        assert_eq!(unfunded[0].1, TriggerFireOutcome::BlockedBudget);
+        svc.commit(|s| {
+            s.set_budget_policy("trigger:cron-host",1_000,None,now)?;
+            s.conn.execute("UPDATE automation_triggers SET config_json=json_set(config_json,'$.estimatedTurnNano','100','$.turnMode','strict') WHERE id='cron-host'",[])
+              .map_err(|e|super::super::scheduler::store_err("fund cron fixture",e))?;
+            Ok(())
+        }).unwrap();
+        let (fired_ok, _) = run_automation_sweep_once(&svc, &http, None, || now).await;
         let created_run_id = match &fired_ok[0].1 {
             TriggerFireOutcome::CreatedRun { run_id } => run_id.clone(),
             other => panic!("expected CreatedRun, got {other:?}"),
@@ -356,7 +383,7 @@ mod tests {
             task_count, 1,
             "cron trigger must create an executable ready Task!"
         );
-        let (fired_dup, _) = run_automation_sweep_once(&svc, &http, None, now).await;
+        let (fired_dup, _) = run_automation_sweep_once(&svc, &http, None, || now).await;
         assert_eq!(fired_dup[0].1, TriggerFireOutcome::SkippedDuplicate);
 
         // Start a real loopback HTTP GitHub REST API mock serving standard pulls, check-runs, and reviews!
@@ -453,7 +480,7 @@ mod tests {
         let _ = (run_id, task_id);
 
         let base = format!("http://127.0.0.1:{port}");
-        let (_, polled) = run_automation_sweep_once(&svc, &http, Some(&base), now + 1000).await;
+        let (_, polled) = run_automation_sweep_once(&svc, &http, Some(&base), || now + 1000).await;
         assert_eq!(polled, 1);
         let (head_after, cursor_after): (String, Option<String>) = svc
             .with_store(|s| {
@@ -470,9 +497,9 @@ mod tests {
         let cursors: serde_json::Value =
             serde_json::from_str(cursor_after.as_deref().unwrap()).unwrap();
         assert_eq!(cursors, json!({"review":5001,"issue":5,"inline":5}));
-        let (_, early) = run_automation_sweep_once(&svc, &http, Some(&base), now + 60_000).await;
+        let (_, early) = run_automation_sweep_once(&svc, &http, Some(&base), || now + 60_000).await;
         assert_eq!(early, 0);
-        let (_, due) = run_automation_sweep_once(&svc, &http, Some(&base), now + 122_000).await;
+        let (_, due) = run_automation_sweep_once(&svc, &http, Some(&base), || now + 122_000).await;
         assert_eq!(due, 1);
         let wakes: i64 = svc
             .with_store(|s| {

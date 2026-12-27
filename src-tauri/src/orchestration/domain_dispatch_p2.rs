@@ -8,7 +8,8 @@ use super::delegate_mcp::{DelegateTaskInput, handle_internal_delegate_task};
 use super::dispatch_cmd::{DispatchHostContext, parse_params, req_str};
 use super::domain_auth::{
     authorize_domain_action, dispatch_has_public_code_egress, dispatch_has_unknown_mail_send,
-    is_desktop_human, require_approval_for_action, require_contained_in_worktree,
+    is_desktop_human, recheck_before_effect, require_approval_for_action,
+    require_contained_in_worktree,
 };
 use super::domain_p2::{
     execute_media_and_mfa_action, execute_p2_infra_action, execute_p2_infra_action_scoped,
@@ -56,6 +57,7 @@ pub(super) fn execute_p2_domain_command(
     match action {
         "storage.presign" | "storage.list_buckets" | "storage.list_objects" | "storage.get" => {
             authorize_domain_action(
+                store,
                 grant,
                 action,
                 &[SensitivityLabel::Internal],
@@ -96,6 +98,7 @@ pub(super) fn execute_p2_domain_command(
         }
         "server.start" | "server.status" | "server.stop" => {
             authorize_domain_action(
+                store,
                 grant,
                 action,
                 &[SensitivityLabel::Internal],
@@ -105,6 +108,7 @@ pub(super) fn execute_p2_domain_command(
                 now,
             )?;
             if action == "server.start" {
+                recheck_before_effect(store, principal, grant, None, now)?;
                 host.previews
                     .start(principal, &req.params, host.vault_epoch)
             } else {
@@ -117,6 +121,7 @@ pub(super) fn execute_p2_domain_command(
         }
         "viewer.read" => {
             authorize_domain_action(
+                store,
                 grant,
                 action,
                 &[SensitivityLabel::Internal],
@@ -135,6 +140,7 @@ pub(super) fn execute_p2_domain_command(
             })?;
             let target = super::local_document::edit_path(Path::new(root), Path::new(&relative))?;
             authorize_domain_action(
+                store,
                 grant,
                 action,
                 &[SensitivityLabel::Internal],
@@ -144,6 +150,7 @@ pub(super) fn execute_p2_domain_command(
                 now,
             )?;
             authorize_domain_action(
+                store,
                 grant,
                 "worktree:read",
                 &[SensitivityLabel::Public],
@@ -171,6 +178,7 @@ pub(super) fn execute_p2_domain_command(
         }
         "archive.list" => {
             authorize_domain_action(
+                store,
                 grant,
                 action,
                 &[SensitivityLabel::Internal],
@@ -182,6 +190,7 @@ pub(super) fn execute_p2_domain_command(
             let archive_path = req_str(&req.params, "archivePath")?;
             let safe = scoped_file_path(effective_root, Path::new(&archive_path))?;
             authorize_domain_action(
+                store,
                 grant,
                 action,
                 &[SensitivityLabel::Internal],
@@ -191,6 +200,7 @@ pub(super) fn execute_p2_domain_command(
                 now,
             )?;
             authorize_domain_action(
+                store,
                 grant,
                 "worktree:read",
                 &[SensitivityLabel::Public],
@@ -215,6 +225,7 @@ pub(super) fn execute_p2_domain_command(
                 "local:desktop"
             };
             authorize_domain_action(
+                store,
                 grant,
                 action,
                 &[SensitivityLabel::Internal],
@@ -238,6 +249,7 @@ pub(super) fn execute_p2_domain_command(
                 let relative = req_str(&req.params, "path")?;
                 let safe = super::local_document::edit_path(Path::new(root), Path::new(&relative))?;
                 authorize_domain_action(
+                    store,
                     grant,
                     action,
                     &[SensitivityLabel::Internal],
@@ -257,6 +269,7 @@ pub(super) fn execute_p2_domain_command(
                 let safe_dest = scoped_file_path(effective_root, Path::new(&dest_dir))?;
                 for target in [&safe_archive, &safe_dest] {
                     authorize_domain_action(
+                        store,
                         grant,
                         action,
                         &[SensitivityLabel::Internal],
@@ -326,6 +339,7 @@ pub(super) fn execute_p2_domain_command(
                 let dest = req_str(&sanitized_params, "destDir")?;
                 let digest = req_str(&sanitized_params, "expectedArchiveSha256")?;
                 let selected = sanitized_params.get("entryPath").and_then(Value::as_str);
+                recheck_before_effect(store, principal, grant, approval_id, now)?;
                 return super::local_archive::extract_scoped(
                     Path::new(root),
                     profile,
@@ -347,6 +361,7 @@ pub(super) fn execute_p2_domain_command(
             } else {
                 None
             };
+            recheck_before_effect(store, principal, grant, approval_id, now)?;
             let mut receipt = execute_p2_infra_action_scoped(
                 action,
                 &sanitized_params,
@@ -377,6 +392,7 @@ pub(super) fn execute_p2_domain_command(
             // R5-03: Personal data grant, public egress, and unknown send state are ALL derived strictly
             // from Core DB (`grants` + `effects`), NEVER from caller request params!
             authorize_domain_action(
+                store,
                 grant,
                 action,
                 &[SensitivityLabel::Confidential],
@@ -404,6 +420,7 @@ pub(super) fn execute_p2_domain_command(
             // R5-03: Enforce action + `browser:sandbox` + Core DB `browser:host:<host>` allowlist
             // and Core-derived personal profile directory (NEVER trusting caller allowlist/profileDir)!
             authorize_domain_action(
+                store,
                 grant,
                 "browser.navigate",
                 &[SensitivityLabel::Internal],
@@ -471,6 +488,7 @@ pub(super) fn execute_p2_domain_command(
                 "local:desktop"
             };
             authorize_domain_action(
+                store,
                 grant,
                 action,
                 &[SensitivityLabel::Internal],
@@ -496,6 +514,7 @@ pub(super) fn execute_p2_domain_command(
         }
         "delegate.task" => {
             authorize_domain_action(
+                store,
                 grant,
                 "delegate.task",
                 &[SensitivityLabel::Internal],
@@ -509,6 +528,7 @@ pub(super) fn execute_p2_domain_command(
                 actions: input.requested_scope.iter().cloned().collect(),
                 ..grant.clone()
             };
+            let now = recheck_before_effect(store, principal, grant, None, now)?;
             let receipt =
                 handle_internal_delegate_task(store, principal, grant, &child_grant, &input, now)?;
             Ok(serde_json::to_value(receipt).unwrap_or(Value::Null))

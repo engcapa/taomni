@@ -346,6 +346,8 @@ pub struct WorkspaceOpBody {
     pub expected_generation: Option<String>,
     #[serde(default)]
     pub proxy_url: Option<String>,
+    #[serde(default)]
+    pub operation_id: Option<String>,
 }
 
 fn workspace_target(s: &Service, raw: &str) -> Result<PathBuf, ApiError> {
@@ -453,87 +455,43 @@ pub async fn workspace_op(
         }
         "clone" => {
             if body.proxy_url.is_some() {
-                // R3-04: Never honor client-supplied proxy URLs; clone uses host proxy policy only!
                 return Err("client_proxy_denied".into());
             }
-            if target.exists() {
+            // Preserve the old client's no-overwrite conflict; managed
+            // requests may instead be replaying their exact prior receipt.
+            if body.operation_id.is_none() && target.symlink_metadata().is_ok() {
                 return Err("workspace_already_exists".into());
             }
             let raw_url = body.repo_url.as_deref().ok_or("missing_repo_url")?;
-            let allowed_origins = s.runtime.allowed_clone_origins();
-            let safe_url = validate_clone_source(raw_url, &authorized_roots, &allowed_origins)?;
-            let host_proxy = resolve_host_clone_proxy(&s)?;
-            let parent = target.parent().ok_or("path_denied")?;
-            std::fs::create_dir_all(parent).map_err(|_| "workspace_create_failed")?;
-            let tmp = tempfile::Builder::new()
-                .prefix(".taomni-clone-")
-                .tempdir_in(parent)
-                .map_err(|_| "workspace_create_failed")?;
-            let staged = tmp.path().join("repo");
-
-            // Staging is private and has a separate HOME. The clone never
-            // consumes host user's git config, credentials, hooks or SSH state.
-            let home = tmp.path().join("home");
-            std::fs::create_dir(&home).map_err(|_| "workspace_create_failed")?;
-            let https = safe_url.starts_with("https://");
-            let mut cmd = std::process::Command::new("git");
-            cmd.env_clear()
-                .env("HOME", &home)
-                .env("USERPROFILE", &home)
-                .env("PATH", "/usr/local/bin:/usr/bin:/bin")
-                .env("GIT_TERMINAL_PROMPT", "0")
-                .env("GIT_CONFIG_NOSYSTEM", "1")
-                .env("GIT_CONFIG_GLOBAL", home.join("no-config"))
-                .env("GIT_ALLOW_PROTOCOL", if https { "https" } else { "file" })
-                .args([
-                    "-c",
-                    "core.hooksPath=/dev/null",
-                    "-c",
-                    "core.fsmonitor=false",
-                    "-c",
-                    "credential.helper=",
-                    "-c",
-                    "http.followRedirects=false",
-                    "-c",
-                    "submodule.recurse=false",
-                    "clone",
-                    "--quiet",
-                    "--no-local",
-                    "--no-recurse-submodules",
-                    "--",
-                    &safe_url,
-                    &staged.to_string_lossy(),
-                ])
-                .stdin(std::process::Stdio::null())
-                .stdout(std::process::Stdio::null())
-                .stderr(std::process::Stdio::null());
-            if let Some(ref p) = host_proxy {
-                cmd.env("HTTPS_PROXY", p).env("HTTP_PROXY", p);
-            }
-            // Linearize process creation with the device fence. Network I/O
-            // must not hold the global device lock; publishing is rechecked.
+            let source = validate_clone_source(
+                raw_url,
+                &authorized_roots,
+                &s.runtime.allowed_clone_origins(),
+            )?;
+            let proxy = resolve_host_clone_proxy(&s)?;
             recheck_workspace(&s, &body, &auth, &device_id, epoch, &target)?;
-            let mut child = cmd
-                .current_dir(&home)
-                .spawn()
-                .map_err(|_| "git_clone_failed")?;
-            drop(auth);
-            let status = child.wait().map_err(|_| "git_clone_failed")?;
-            if !status.success() {
-                return Err("git_clone_failed".into());
-            }
-            let (auth, current_device) = lock_capability(&s, &headers, DeviceCapability::Operate)?;
-            if current_device != device_id {
-                return Err("capability_denied".into());
-            }
+            super::orchestration_clone::start(
+                &s,
+                device_id,
+                epoch,
+                target,
+                source,
+                proxy,
+                body.operation_id.as_deref(),
+            )
+            .map(Json)
+        }
+        "clone_status" | "clone_cancel" => {
             recheck_workspace(&s, &body, &auth, &device_id, epoch, &target)?;
-            publish_workspace(&staged, &target, "git_clone_failed")?;
-            Ok(Json(json!({
-                "action": "clone",
-                "targetDir": target,
-                "setupScriptsExecuted": false,
-                "hostProxyUsed": host_proxy.is_some()
-            })))
+            super::orchestration_clone::status(
+                &s,
+                &device_id,
+                epoch,
+                &target,
+                body.operation_id.as_deref(),
+                body.action == "clone_cancel",
+            )
+            .map(Json)
         }
         "commit" => {
             let msg = body
@@ -716,17 +674,26 @@ pub async fn webhook_ingress(
                 ));
             }
             let cond = st.evaluate_trigger_host_conditions(&trigger_id, false)?;
-            st.ingest_webhook_delivery(
-                &trigger_id,
-                &delivery_id,
-                secret.as_bytes(),
-                raw_body.as_ref(),
-                signature,
-                ts_sec,
-                cond.credentials_ok,
-                cond.budget_ok,
-                now,
-            )
+            if svc.vault_epoch() != epoch || svc.is_vault_locked() || svc.is_frozen() {
+                return Err(crate::orchestration::contract::OrchestrationError::new(
+                    crate::orchestration::contract::ErrorCode::Unauthorized,
+                    false,
+                    "unauthorized",
+                ));
+            }
+            st.live_authorization(|st| {
+                st.ingest_webhook_delivery(
+                    &trigger_id,
+                    &delivery_id,
+                    secret.as_bytes(),
+                    raw_body.as_ref(),
+                    signature,
+                    ts_sec,
+                    cond.credentials_ok,
+                    cond.budget_ok,
+                    now_ms(),
+                )
+            })
         })
         .map_err(|e| e.message_key)?;
     Ok(Json(

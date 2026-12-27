@@ -18,7 +18,9 @@ timeout_sec: 120
 description: Launches the matching QA binary with DISPLAY and WAYLAND_DISPLAY removed. A separate disposable profile proves HTTP health/pair/events,
   profile exclusion and clean process/listener shutdown. A 390x844 Chromium context pairs against the actual embedded PWA and verifies the cached shell offline with an explicit stale-data notice, retained registration and automatic online recovery.
   This case retains the observe-only device boundary; exact-generation approval and one-use human verification are exercised separately by the
-  real-route and auth regressions in qa-orchestration.yml.
+  real-route and auth regressions in qa-orchestration.yml. R31 clone uses the same controls for start, cancellation and receipt reconciliation;
+  the separate hosted managed clone regression proves actual Git publication, no replay after lost response, socket closure, process-tree exit and
+  staging cleanup on both explicit cancellation and capability revocation. This observe-only case does not substitute for that native execution.
 steps:
 - open: ${cfg.app.base_url}
 - vault_first_run: qa-mobile-headless-password
@@ -63,7 +65,7 @@ verification:
     - {step: 5, expectation: Only a fully completed native and embedded-PWA probe writes a passing receipt.}
     results: [3, 5]
   - id: R3
-    requirement: Newly paired devices can observe Fleet but cannot offer, accept or reject a run transfer, see transfer receipts, create, clone or commit to a workspace.
+    requirement: Newly paired devices can observe Fleet but cannot offer, accept or reject a run transfer, see transfer receipts, create, clone, manage clone receipts, cancel or commit to a workspace.
     actions: [1, 3]
     checkpoints:
     - {step: 6, expectation: The PWA received the live snapshot and offered no operate controls or mobile-orch-handover-* controls (including accept/reject) to the read-only device.}

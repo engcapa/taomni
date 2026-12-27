@@ -26,7 +26,6 @@ pub struct SubscriptionHandle {
 
 pub struct OrchestrationService {
     previews: Arc<super::preview_server::Previews>,
-    pub(super) pr_revision_cursor: Mutex<(i64, String)>,
     pub(super) session_grants: Mutex<super::session_grants::Grants>,
     pub(crate) live_reads: Option<super::live_reads::LiveReads>,
     pub(crate) leases: super::ipc::ProxyLeaseRegistry,
@@ -59,7 +58,6 @@ impl OrchestrationService {
         Ok(Self {
             previews: Default::default(),
             live_reads: None,
-            pr_revision_cursor: Mutex::default(),
             session_grants: Mutex::default(),
             leases: Default::default(),
             store: Mutex::new(store),
@@ -96,7 +94,6 @@ impl OrchestrationService {
         Ok(Self {
             previews: Default::default(),
             live_reads: None,
-            pr_revision_cursor: Mutex::default(),
             session_grants: Mutex::default(),
             leases: Default::default(),
             store: Mutex::new(store),
@@ -130,7 +127,6 @@ impl OrchestrationService {
         Ok(Self {
             previews: Default::default(),
             live_reads: None,
-            pr_revision_cursor: Mutex::default(),
             session_grants: Mutex::default(),
             leases: Default::default(),
             store: Mutex::new(store),
@@ -480,7 +476,6 @@ impl OrchestrationService {
             );
         }
         if self.read_only {
-            let now = now_ms();
             let host_ctx = super::dispatch_cmd::DispatchHostContext {
                 vault_locked: self.is_vault_locked(),
                 vault_epoch: self.vault_epoch(),
@@ -494,7 +489,7 @@ impl OrchestrationService {
             };
             let res = self.store_guard().and_then(|mut store| {
                 super::admission::authorize(&store, principal, &request)?;
-                dispatch_command(&mut store, principal, &request, now, None, &host_ctx)
+                dispatch_command(&mut store, principal, &request, now_ms(), None, &host_ctx)
             });
             return match res {
                 Ok((seq, result, next)) => {
@@ -713,7 +708,9 @@ impl OrchestrationService {
             // writer. Recheck the live epoch while holding the authority lock.
             verify_domain_epoch()?;
             super::admission::authorize(store, principal, &request)?;
-            dispatch_command(store, principal, &request, now, pin, &host_ctx)
+            store.live_authorization(|store| {
+                dispatch_command(store, principal, &request, now_ms(), pin, &host_ctx)
+            })
         });
         drop(scan_job);
         match result {
@@ -723,6 +720,17 @@ impl OrchestrationService {
                 // remains durable; denial does not retry or undo an effect.
                 if let Err(err) = verify_domain_epoch() {
                     return OrchestrationResponse::failure(request.request_id, err, None);
+                }
+                if request.command == "domain.execute" {
+                    if let (Some(run), Some(dispatch)) = (&principal.run_id, &principal.dispatch_id)
+                    {
+                        let live = self.store_guard().and_then(|store| {
+                            super::grant_lineage::dispatch_binding(&store, run, dispatch, now_ms())
+                        });
+                        if let Err(err) = live {
+                            return OrchestrationResponse::failure(request.request_id, err, None);
+                        }
+                    }
                 }
                 OrchestrationResponse::success(request.request_id, seq, result, next)
             }

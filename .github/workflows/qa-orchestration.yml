@@ -41,6 +41,9 @@ jobs:
           cargo test --locked --lib native_pipe_publishes_only_live_endpoint_and_reuses_first_instance -- --ignored --test-threads=1 2>&1 | tee ../evidence/window-pipe.log
           grep -F 'native_pipe_publishes_only_live_endpoint_and_reuses_first_instance ... ok' ../evidence/window-pipe.log
           grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/window-pipe.log
+          cargo test --locked --lib mobile_clone_managed_process_cancel_revoke_and_reconcile -- --ignored --test-threads=1 2>&1 | tee ../evidence/mobile-clone.log
+          grep -F 'mobile_clone_managed_process_cancel_revoke_and_reconcile ... ok' ../evidence/mobile-clone.log
+          grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/mobile-clone.log
           cargo test --locked -p taomni-cli 2>&1 | tee ../evidence/cli.log
       - name: Preserve Windows IPC evidence
         if: always()
@@ -198,6 +201,10 @@ jobs:
           cargo test --locked --lib mobile_orchestration_enforces_r3_04_isolated_commit_host_clone_proxy_and_r3_05_transport_and_challenge -- --test-threads=1 \
             2>&1 | tee ../evidence/mobile-handover.log
           grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/mobile-handover.log
+          cargo test --locked --lib mobile_clone_managed_process_cancel_revoke_and_reconcile -- --ignored --test-threads=1 \
+            2>&1 | tee ../evidence/mobile-clone.log
+          grep -F 'mobile_clone_managed_process_cancel_revoke_and_reconcile ... ok' ../evidence/mobile-clone.log
+          grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/mobile-clone.log
           cargo test --locked --lib phone_offer_and_revoke_bind_recipient_direction_generation_and_exact_receipt -- --test-threads=1 \
             2>&1 | tee ../evidence/mobile-receipt.log
           grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/mobile-receipt.log

@@ -157,6 +157,11 @@ fn scrub_snapshot(target: &mut Connection, now: i64) -> Result<(), String> {
          UPDATE approvals SET canonical_args_json=NULL;
          UPDATE external_mcp_write_ops SET content_text='';
          DELETE FROM mobile_handovers;
+         UPDATE idempotency_keys SET receipt_json=json_set(receipt_json,'$.nonce','')
+           WHERE command='mobile.workspace.clone';
+         UPDATE idempotency_keys SET
+           receipt_json=json_set(receipt_json,'$.status','unknown','$.cleanupPending',json('true'))
+           WHERE command='mobile.workspace.clone' AND state='in_flight';
          DELETE FROM pr_delivery WHERE phase='preview';"
     ).map_err(|e| format!("redact backup receipts: {e}"))?;
     tx.execute(

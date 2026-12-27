@@ -32,6 +32,7 @@ impl OrchestrationStore {
         now: i64,
         run: Option<&str>,
     ) -> Result<Option<ClaimedDispatch>, OrchestrationError> {
+        self.reclaim_unstarted_delegation_budgets(now)?;
         if self.active_slot_count()? >= self.max_concurrent_slots {
             return Ok(None);
         }
@@ -306,6 +307,19 @@ impl OrchestrationStore {
         dispatch_id: &str,
         now: i64,
     ) -> Result<u64, OrchestrationError> {
+        let run_id = self
+            .conn
+            .query_row(
+                "SELECT t.run_id FROM dispatches d JOIN tasks t ON t.id=d.task_id WHERE d.id=?1",
+                [dispatch_id],
+                |r| r.get::<_, String>(0),
+            )
+            .optional()
+            .map_err(|e| store_err("lookup starting grant", e))?
+            .ok_or_else(|| {
+                OrchestrationError::new(ErrorCode::NotFound, false, "orch.error.dispatchNotFound")
+            })?;
+        super::grant_lineage::dispatch_binding(self, &run_id, dispatch_id, now)?;
         let changed = self
             .conn
             .execute(
@@ -506,6 +520,13 @@ impl OrchestrationStore {
                 "orch.error.staleRevision",
             ));
         }
+        if !matches!(disp_state.as_str(), "active" | "starting") {
+            return Err(OrchestrationError::new(
+                ErrorCode::Conflict,
+                false,
+                "orch.error.dispatchNotLive",
+            ));
+        }
         let outcome_str = match params.outcome {
             WorkerOutcome::Succeeded => "succeeded",
             WorkerOutcome::Failed => "failed",
@@ -698,84 +719,5 @@ impl OrchestrationStore {
             )
             .map_err(|e| store_msg_err(&e))?;
         Ok((promoted, seq))
-    }
-
-    pub fn cancel_task(&mut self, task_id: &str, now: i64) -> Result<u64, OrchestrationError> {
-        let row: Option<(String, Option<String>, String)> = self
-            .conn
-            .query_row(
-                "SELECT run_id, active_dispatch_id, state FROM tasks WHERE id = ?1",
-                params![task_id],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
-            )
-            .optional()
-            .map_err(|e| store_err("cancel lookup failed", e))?;
-        let Some((run_id, active_disp, state)) = row else {
-            return Err(OrchestrationError::new(
-                ErrorCode::NotFound,
-                false,
-                "orch.error.taskNotFound",
-            ));
-        };
-        if matches!(state.as_str(), "completed" | "cancelled") {
-            return Err(OrchestrationError::new(
-                ErrorCode::Conflict,
-                false,
-                "orch.error.taskAlreadyTerminal",
-            ));
-        }
-        let children = self.conn.prepare("SELECT id FROM tasks WHERE parent_task_id=?1 AND state NOT IN ('completed','cancelled')")
-            .and_then(|mut s| s.query_map([task_id], |r| r.get::<_,String>(0))?.collect::<Result<Vec<_>,_>>())
-            .map_err(|e| store_err("cancel children",e))?;
-        for child in children {
-            self.cancel_task(&child, now)?;
-        }
-        self.conn.execute("UPDATE approvals SET state='expired', version=version+1 WHERE task_id=?1 AND consumed_at IS NULL AND state IN ('open','allowed')",[task_id])
-            .map_err(|e| store_err("cancel approvals",e))?;
-        // Cancel open questions & pending wakes so no wake fires after cancel.
-        if let Some(disp_id) = active_disp.as_deref() {
-            self.conn
-                .execute(
-                    "UPDATE questions SET status = 'cancelled', updated_at = ?2 WHERE dispatch_id = ?1 AND status = 'open'",
-                    params![disp_id, now],
-                )
-                .map_err(|e| store_err("cancel open questions failed", e))?;
-            self.conn
-                .execute(
-                    "DELETE FROM resume_queue WHERE dispatch_id = ?1",
-                    params![disp_id],
-                )
-                .map_err(|e| store_err("delete resume queue on cancel", e))?;
-            self.conn
-                .execute(
-                    "UPDATE dispatches SET state = 'stopping', outcome = 'cancelled' WHERE id = ?1 AND state IN ('starting','active')",
-                    params![disp_id],
-                )
-                .map_err(|e| store_err("stop dispatch on cancel", e))?;
-        } else {
-            self.release_unstarted_budget_turn(task_id, "delegate-init", now)?;
-            self.conn
-                .execute(
-                    "UPDATE tasks SET state = 'cancelled', revision = revision + 1, updated_at = ?2 WHERE id = ?1",
-                    params![task_id, now],
-                )
-                .map_err(|e| store_err("cancel unstarted task failed", e))?;
-        }
-        self.conn
-            .execute(
-                "UPDATE grants SET revoked_at = ?2 WHERE dispatch_id IN
-                 (SELECT id FROM dispatches WHERE task_id = ?1) AND revoked_at IS NULL",
-                params![task_id, now],
-            )
-            .map_err(|e| store_err("revoke grants on cancel", e))?;
-        self.append_event(
-            Some(&run_id),
-            task_id,
-            1,
-            "task.cancel_requested",
-            &json!({ "taskId": task_id, "activeDispatchId": active_disp }),
-            now,
-        )
-        .map_err(|e| store_msg_err(&e))
     }
 }

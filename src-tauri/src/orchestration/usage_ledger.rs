@@ -20,7 +20,7 @@ pub struct CanonicalUsageInput {
     pub record_key: String,
     pub source_kind: String, // "realtime_provisional" | "claude_jsonl" | "codex_jsonl" | "acp"
     pub provider_instance: String,
-    pub account_scope: String,
+    pub account_scope: String, // Unverified operator correlation label, never an account authority.
     pub model: String,
     pub session_id: String,
     pub turn_id: Option<String>,
@@ -299,6 +299,22 @@ impl OrchestrationStore {
                 inherited_turn_id = row.9.clone();
                 inherited_request_id = row.10.clone();
                 existing = Some(row);
+            }
+        }
+
+        // Account labels are not attested identities. A provider/session/request
+        // collision under a reused label cannot transfer an existing usage record
+        // to a different dispatch and reduce that dispatch's settled cost floor.
+        if let (Some(prior), Some(incoming)) = (
+            existing.as_ref().and_then(|row| row.8.as_deref()),
+            input.dispatch_id.as_deref(),
+        ) {
+            if prior != incoming {
+                return Err(OrchestrationError::new(
+                    ErrorCode::Conflict,
+                    false,
+                    "orch.error.usageAttributionMismatch",
+                ));
             }
         }
 

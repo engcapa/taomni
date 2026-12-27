@@ -60,6 +60,7 @@ impl OrchestrationStore {
         {
             return Err(denied("orch.error.webhookBindingDenied"));
         }
+        let now_ms = self.authorization_now(now_ms);
         if (now_ms / 1000).abs_diff(sent_at_sec) > WEBHOOK_FRESHNESS_WINDOW_SECS as u64 {
             return Err(OrchestrationError::new(
                 ErrorCode::Expired,
@@ -157,6 +158,25 @@ impl OrchestrationStore {
                     |r| r.get(0),
                 )
                 .map_err(|e| store_err("check webhook overlap", e))?;
+            // The production writer clock is refreshed again after parsing,
+            // replay lookup and overlap checks. Store tests keep supplied time.
+            let now_ms = self.authorization_now(now_ms);
+            let budget_ok = if self.uses_live_authorization_clock() {
+                budget_ok
+                    && self
+                        .evaluate_trigger_host_conditions_at(trigger_id, !credentials_ok, now_ms)?
+                        .budget_ok
+            } else {
+                budget_ok
+            };
+            let now_ms = self.authorization_now(now_ms);
+            if (now_ms / 1000).abs_diff(sent_at_sec) > WEBHOOK_FRESHNESS_WINDOW_SECS as u64 {
+                return Err(OrchestrationError::new(
+                    ErrorCode::Expired,
+                    false,
+                    "orch.error.webhookTimestampStale",
+                ));
+            }
             let (state, outcome) = if !credentials_ok {
                 (
                     "blocked_credentials",
@@ -182,7 +202,7 @@ impl OrchestrationStore {
                     run_id:run_id.clone(),title:format!("[Webhook] {objective}"),agent_id:agent.into(),
                     parent_task_id:None,depends_on:vec![],
                     spec:json!({"kind":"webhook","triggerId":trigger_id,"deliveryId":delivery_id,
-                        "budgetScopeKey":format!("trigger:{trigger_id}"),"estimatedTurnNano":cfg["estimatedTurnNano"],
+                        "budgetScopeKey":cfg["budgetScopeKey"].as_str().map(str::to_owned).unwrap_or_else(||format!("trigger:{trigger_id}")),"estimatedTurnNano":cfg["estimatedTurnNano"],
                         "turnMode":cfg["turnMode"],"strictBudget":true,"ref":base,"objective":objective,"planOnly":false}),
                     requested_scope:vec!["worktree:read".into(),"worktree:write".into()],
                     branch:Some(format!("webhook/{trigger_id}/{delivery_id}")),

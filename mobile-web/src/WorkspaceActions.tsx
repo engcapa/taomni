@@ -1,5 +1,29 @@
-import { useState } from "react";
-import { request, errorText, type Instance } from "./api";
+import { useEffect, useState } from "react";
+import { ApiError, request, errorText, type Instance } from "./api";
+
+interface CloneReceipt {
+  action: "cloneJob";
+  operationId: string | null;
+  status: "idle" | "running" | "cancelling" | "succeeded" | "cancelled" | "failed" | "unknown";
+  error?: string | null;
+  cleanupPending?: boolean;
+  destinationExists?: boolean;
+}
+
+function unresolved(status: CloneReceipt["status"] | "checking") {
+  return ["running", "cancelling", "unknown", "checking"].includes(status);
+}
+
+function savedClone(key: string) {
+  try { return sessionStorage.getItem(key); } catch { return null; }
+}
+
+function rememberClone(key: string, id: string | null) {
+  try {
+    if (id) sessionStorage.setItem(key, id);
+    else sessionStorage.removeItem(key);
+  } catch { /* The host receipt remains queryable by target. */ }
+}
 
 interface Props {
   instance: Instance;
@@ -19,10 +43,108 @@ export function WorkspaceActions({ instance, generation, target, origins, disabl
   const [paths, setPaths] = useState("");
   const [result, setResult] = useState("");
   const [error, setError] = useState("");
+  const cloneKey = JSON.stringify(["mobile-clone", instance.id, instance.deviceId, generation, target]);
+  const [operationId, setOperationId] = useState(() => savedClone(cloneKey));
+  const [cloneState, setCloneState] = useState<CloneReceipt["status"] | "checking">(
+    operationId ? "checking" : "idle",
+  );
+  const pendingClone = unresolved(cloneState);
+  const applyClone = (receipt: CloneReceipt, expected?: string | null) => {
+    if (receipt.action !== "cloneJob" || (expected && receipt.operationId !== expected) ||
+        !["idle", "running", "cancelling", "succeeded", "cancelled", "failed", "unknown"].includes(receipt.status)) {
+      throw new Error("克隆回执不完整，请核对结果。");
+    }
+    if (receipt.operationId) {
+      rememberClone(cloneKey, receipt.operationId);
+      setOperationId(receipt.operationId);
+    }
+    setCloneState(receipt.status);
+    switch (receipt.status) {
+      case "idle": setResult("此目录没有已知克隆任务。"); break;
+      case "running": setResult("正在克隆 " + target); break;
+      case "cancelling": setResult("正在停止克隆进程…"); break;
+      case "succeeded": setResult(receipt.destinationExists === false
+        ? "此前已完成克隆，但当前目录已不存在。请重新核对。" : "已准备工作区 " + target); break;
+      case "cancelled": setResult("已取消克隆。"); break;
+      case "failed": setResult("克隆失败。"); break;
+      case "unknown": setResult("克隆结果尚未确定，不能重新启动。请核对状态或在桌面确认。"); break;
+    }
+    setError([
+      receipt.error ? errorText(new ApiError(receipt.error)) : "",
+      receipt.cleanupPending ? "暂存目录清理尚未确认。" : "",
+    ].filter(Boolean).join(" "));
+  };
+
+  // The client holds only the opaque operation ID: the Core owns network,
+  // cancellation, durable result and exact authorization. Polling never
+  // retransmits a clone, including after component remount/reconnect.
+  useEffect(() => {
+    if (!operationId || disabled || !pendingClone) return;
+    const abort = new AbortController();
+    let timer: ReturnType<typeof setTimeout>;
+    const poll = async () => {
+      try {
+        const receipt = await request<CloneReceipt>(instance, "/orchestration/workspace", {
+          action: "clone_status", targetDir: target, expectedGeneration: generation, operationId,
+        }, abort.signal);
+        if (abort.signal.aborted) return;
+        applyClone(receipt, operationId);
+        if (receipt.status === "running" || receipt.status === "cancelling") {
+          timer = setTimeout(() => void poll(), 1500);
+        }
+      } catch (error) {
+        if (!abort.signal.aborted) {
+          setCloneState("unknown");
+          setError(errorText(error));
+        }
+      }
+    };
+    timer = setTimeout(() => void poll(), 300);
+    return () => { abort.abort(); clearTimeout(timer); };
+  }, [operationId, disabled, pendingClone, generation, target, instance.endpoint, instance.token]);
+
+  const cloneAction = async (action: "clone" | "clone_status" | "clone_cancel") => {
+    if (disabled) return;
+    setSending(true);
+    setError("");
+    setHead("");
+    let id = operationId;
+    try {
+      if (action === "clone") {
+        id = crypto.randomUUID();
+        rememberClone(cloneKey, id);
+        setOperationId(id);
+        setCloneState("checking");
+        setResult("正在确认克隆任务…");
+      }
+      const receipt = await request<CloneReceipt>(instance, "/orchestration/workspace", {
+        action, targetDir: target, expectedGeneration: generation,
+        ...(id ? { operationId: id } : {}),
+        ...(action === "clone" ? { repoUrl: repoUrl.trim() } : {}),
+      });
+      applyClone(receipt, id);
+    } catch (err) {
+      // A definite HTTP rejection was not an accepted start. Network or
+      // invalid-response failures are ambiguous: retain the ID, never replay.
+      if (action === "clone" && err instanceof ApiError &&
+          !["connection_failed", "invalid_api_response", "request_failed", "clone_receipt_unavailable"].includes(err.code)) {
+        rememberClone(cloneKey, null);
+        setOperationId(null);
+        setCloneState("failed");
+        setResult("克隆请求未被接受。");
+      } else if (id) {
+        setCloneState("unknown");
+        setResult("克隆结果尚未确定，请核对状态。");
+      }
+      setError(errorText(err));
+    } finally {
+      setSending(false);
+    }
+  };
   const files = paths.split("\n").filter(Boolean);
   const valid = files.length && files.every((f) => !f.startsWith("/") && !f.includes("\\") &&
     f.split("/").every((part) => part && ![".", "..", ".git"].includes(part)));
-  const run = async (action: "create" | "clone" | "inspect" | "commit") => {
+  const run = async (action: "create" | "inspect" | "commit") => {
     if (disabled) return;
     setSending(true);
     setError("");
@@ -32,7 +154,6 @@ export function WorkspaceActions({ instance, generation, target, origins, disabl
       const res = await request<{ action: string; headOid?: string; committedFiles?: string[] }>(
         instance, "/orchestration/workspace", {
           action, targetDir: target, expectedGeneration: generation,
-          ...(action === "clone" ? { repoUrl: repoUrl.trim() } : {}),
           ...(action === "commit" ? { authorName, authorEmail, commitMessage, files, expectedHeadOid: head } : {}),
         });
       if (res.action !== action || (["inspect", "commit"].includes(action) && !res.headOid)) {
@@ -44,7 +165,7 @@ export function WorkspaceActions({ instance, generation, target, origins, disabl
         setMessage("");
         setPaths("");
       }
-      if (action === "create" || action === "clone") setResult("已准备工作区 " + target);
+      if (action === "create") setResult("已准备工作区 " + target);
     } catch (err) {
       setError(errorText(err));
     } finally {
@@ -55,12 +176,18 @@ export function WorkspaceActions({ instance, generation, target, origins, disabl
   return <details data-testid="mobile-orch-workspace-actions">
     <summary>管理工作区 · {target}</summary>
     <fieldset disabled={disabled}>
-      <button type="button" data-testid="mobile-orch-create" onClick={() => void run("create")}>新建 Git 仓库</button>
+      <button type="button" data-testid="mobile-orch-create" disabled={pendingClone} onClick={() => void run("create")}>新建 Git 仓库</button>
       <p>可克隆授权目录内的仓库{origins.length > 0 && "或 " + origins.join("、")}</p>
-      <label>仓库地址<input value={repoUrl} onChange={(e) => setRepoUrl(e.target.value)} /></label>
-      <button type="button" data-testid="mobile-orch-clone" disabled={!repoUrl.trim()}
-        onClick={() => void run("clone")}>克隆到此目录</button>
-      <button type="button" data-testid="mobile-orch-inspect" onClick={() => void run("inspect")}>读取提交基线</button>
+      <label>仓库地址<input value={repoUrl} disabled={pendingClone} onChange={(e) => setRepoUrl(e.target.value)} /></label>
+      <button type="button" data-testid="mobile-orch-clone"
+        disabled={cloneState === "cancelling" || cloneState === "checking"}
+        onClick={() => void cloneAction(pendingClone ? "clone_cancel" : repoUrl.trim() ? "clone" : "clone_status")}>
+        {pendingClone ? "取消克隆" : repoUrl.trim() ? "克隆到此目录" : "核对克隆状态"}
+      </button>
+      <button type="button" data-testid="mobile-orch-inspect"
+        onClick={() => pendingClone ? void cloneAction("clone_status") : void run("inspect")}>
+        {pendingClone ? "核对克隆状态" : "读取提交基线"}
+      </button>
       {head && <>
         <p>HEAD · {head}</p>
         <label>作者<input value={authorName} onChange={(e) => setName(e.target.value)} /></label>
@@ -68,7 +195,7 @@ export function WorkspaceActions({ instance, generation, target, origins, disabl
         <label>提交说明<input value={commitMessage} onChange={(e) => setMessage(e.target.value)} /></label>
         <label>相对路径，每行一个文件<textarea value={paths} onChange={(e) => setPaths(e.target.value)} /></label>
         <button type="button" data-testid="mobile-orch-commit"
-          disabled={!valid || !authorName.trim() || !authorEmail.trim() || !commitMessage.trim()}
+          disabled={pendingClone || !valid || !authorName.trim() || !authorEmail.trim() || !commitMessage.trim()}
           onClick={() => void run("commit")}>仅提交以上文件</button>
       </>}
     </fieldset>

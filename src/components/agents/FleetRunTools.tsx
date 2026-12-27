@@ -104,6 +104,7 @@ export function FleetRunTools({ run, task, onClose }: Props) {
   const grantStatusUnknown = grantState === "unknown";
   const prKey = repoId + "#" + number;
   const trigger = "cron-" + runId;
+  const cronBudgetValid = !!turnNano && (!limitNano || BigInt(turnNano) <= BigInt(limitNano));
   const group = tasks.filter((row) => row.runId === runId);
   const ready = !task.planOnly && run.leadAgent !== "Taomni Built-in";
   const submit = async <T,>(command: string, params: Record<string, unknown>, format: (data: T) => string) => {
@@ -292,12 +293,15 @@ export function FleetRunTools({ run, task, onClose }: Props) {
           </fieldset>
         </div>}
         {ready && task.requestedScope?.includes("worktree:write") && <div className="space-y-2">
+          <p>{t("orchestration.cronBudgetBinding", { scope: scopeKey })}</p>
           <label className="block">{t("orchestration.cronSchedule")}
-            <input className={field} value={schedule} placeholder="0 9 * * *" onChange={(e) => setSchedule(e.target.value)} />
+            <input className={field} data-testid="fleet-cron-schedule" value={schedule} placeholder="0 9 * * *" onChange={(e) => setSchedule(e.target.value)} />
           </label>
-          <Button disabled={!schedule.trim()} onClick={() => void submit<{ triggerId: string }>("trigger.register",
+          <Button data-testid="fleet-cron-start" disabled={!schedule.trim() || !cronBudgetValid} onClick={() => void submit<{ triggerId: string; budgetReady: boolean }>("trigger.register",
             { id: trigger, kind: "cron", projectId: repoRoot, timezone: "UTC", schedule,
-              templateObjective: objective, leadAgent: run.leadAgent, baseRef }, (r) => receipt(r.triggerId))}>
+              templateObjective: objective, leadAgent: run.leadAgent, baseRef, budgetScopeKey: scopeKey,
+              estimatedTurnNano: turnNano, turnMode, strictBudget: true },
+            (r) => receipt(r.triggerId) + (r.budgetReady ? "" : " · " + t("orchestration.cronBudgetBlocked")))}>
             {t("orchestration.cronStart")}</Button>
           <Button onClick={() => void submit<{ triggerId: string }>("trigger.register", { id: trigger, enabled: false },
             (r) => receipt(r.triggerId))}>{t("orchestration.cronPause")}</Button>

@@ -29,14 +29,26 @@ pub(super) fn configure(
         .filter(|m| matches!(*m, "strict" | "reserve"))
         .ok_or_else(invalid)?;
     // Reconfigure only tasks that have no live actor. Existing reservations stay intact.
-    let updated=store.conn.execute("UPDATE tasks SET spec_json=json_set(spec_json,
+    let updated = store
+        .conn
+        .execute(
+            "UPDATE tasks SET spec_json=json_set(spec_json,
         '$.estimatedTurnNano',?2,'$.turnMode',?3,'$.strictBudget',json('true'))
-        WHERE run_id=?1 AND active_dispatch_id IS NULL AND state NOT IN ('completed','cancelled','failed')
+        WHERE run_id=?1 AND active_dispatch_id IS NULL AND parent_task_id IS NULL
+        AND state NOT IN ('completed','cancelled','failed')
         AND json_extract(spec_json,'$.raceId') IS NULL",
-        params![run,amount.to_string(),mode]).map_err(|e|store_err("configure turn budget",e))?;
+            params![run, amount.to_string(), mode],
+        )
+        .map_err(|e| store_err("configure turn budget", e))?;
     if updated == 0 {
         return Err(invalid());
     }
+    // An estimate change may unblock a task waiting on an account/source/env
+    // ceiling rather than on this Run key. Re-evaluate all affected candidates.
+    store
+        .conn
+        .execute("DELETE FROM budget_blocks WHERE run_id=?1", [run])
+        .map_err(|e| store_err("wake reconfigured run budgets", e))?;
     Ok(())
 }
 

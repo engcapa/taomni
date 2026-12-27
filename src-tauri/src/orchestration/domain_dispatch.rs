@@ -17,7 +17,7 @@ use super::controlled_exec::ControlledFileExecutor;
 use super::db_qualification::{authorize_db_operation, qualify_sqlite_read_only};
 use super::dispatch_cmd::{DispatchHostContext, req_str};
 use super::domain_auth::{
-    authorize_domain_action, is_desktop_human, require_approval_for_action,
+    authorize_domain_action, is_desktop_human, recheck_before_effect, require_approval_for_action,
     require_contained_in_worktree, resolve_caller_grant_and_root,
 };
 use super::domain_exec::{
@@ -106,6 +106,7 @@ pub(super) fn execute_domain_command(
     match action.as_str() {
         "workspace.read" | "git.status" | "git.log" | "lsp.symbols" | "lsp.diagnostics" => {
             authorize_domain_action(
+                store,
                 &grant,
                 &action,
                 &[SensitivityLabel::Internal],
@@ -134,6 +135,7 @@ pub(super) fn execute_domain_command(
         }
         "worktree.write" => {
             authorize_domain_action(
+                store,
                 &grant,
                 "worktree.write",
                 &[SensitivityLabel::Internal],
@@ -177,6 +179,7 @@ pub(super) fn execute_domain_command(
                 approval_id,
             )?;
             let exec = ControlledFileExecutor::new(Path::new(root).to_path_buf())?;
+            let now = recheck_before_effect(store, principal, &grant, approval_id, now)?;
             let written = exec.write_file_atomic(
                 &grant,
                 host.vault_epoch,
@@ -190,6 +193,7 @@ pub(super) fn execute_domain_command(
         }
         "plugin.list" => {
             authorize_domain_action(
+                store,
                 &grant,
                 &action,
                 &[SensitivityLabel::Internal],
@@ -221,6 +225,7 @@ pub(super) fn execute_domain_command(
                 }
                 if !is_desktop_human(principal) {
                     authorize_domain_action(
+                        store,
                         &grant,
                         &action,
                         &[SensitivityLabel::Internal],
@@ -244,6 +249,7 @@ pub(super) fn execute_domain_command(
         }
         "plugin.invoke" => {
             authorize_domain_action(
+                store,
                 &grant,
                 "plugin.invoke",
                 &[SensitivityLabel::Internal],
@@ -294,6 +300,7 @@ pub(super) fn execute_domain_command(
         }
         "db.qualify_sqlite" => {
             authorize_domain_action(
+                store,
                 &grant,
                 "db.qualify_sqlite",
                 &[SensitivityLabel::Internal],
@@ -334,6 +341,7 @@ pub(super) fn execute_domain_command(
         }
         "db.query" | "db.freeform_query" | "db.list_tables" | "db.describe_table" => {
             authorize_domain_action(
+                store,
                 &grant,
                 &action,
                 &[SensitivityLabel::Internal],
@@ -428,6 +436,7 @@ pub(super) fn execute_domain_command(
         ),
         "ssh.exec" | "ssh.terminal.send" | "sftp.read" | "sftp.write" => {
             authorize_domain_action(
+                store,
                 &grant,
                 &action,
                 &[SensitivityLabel::Internal],
@@ -465,6 +474,13 @@ pub(super) fn execute_domain_command(
                 )?;
             }
             let cancel = AtomicBool::new(false);
+            let now = recheck_before_effect(
+                store,
+                principal,
+                &grant,
+                if is_write { approval_id } else { None },
+                now,
+            )?;
             let (val, cursor) = execute_ssh_domain_action(
                 &ssh_ctx,
                 &action,
@@ -479,6 +495,7 @@ pub(super) fn execute_domain_command(
         }
         "search.history" => {
             authorize_domain_action(
+                store,
                 &grant,
                 &action,
                 &[SensitivityLabel::Internal],
@@ -497,6 +514,7 @@ pub(super) fn execute_domain_command(
         }
         "search.local" => {
             authorize_domain_action(
+                store,
                 &grant,
                 "search.local",
                 &[SensitivityLabel::Internal],
@@ -633,6 +651,7 @@ pub(super) fn execute_domain_command(
         }
         "notification.send" => {
             authorize_domain_action(
+                store,
                 &grant,
                 "notification.send",
                 &[SensitivityLabel::Internal],
@@ -641,6 +660,7 @@ pub(super) fn execute_domain_command(
                 host.vault_epoch,
                 now,
             )?;
+            let now = recheck_before_effect(store, principal, &grant, None, now)?;
             let mut val = execute_utility_domain_action(
                 &ctx,
                 "notification.send",
@@ -676,6 +696,7 @@ pub(super) fn execute_domain_command(
         }
         "clipboard.write_text" => {
             authorize_domain_action(
+                store,
                 &grant,
                 "clipboard.write_text",
                 &[SensitivityLabel::Internal],
@@ -700,6 +721,7 @@ pub(super) fn execute_domain_command(
                 now,
                 approval_id,
             )?;
+            let now = recheck_before_effect(store, principal, &grant, approval_id, now)?;
             execute_utility_domain_action(
                 &util_ctx,
                 "clipboard.write_text",

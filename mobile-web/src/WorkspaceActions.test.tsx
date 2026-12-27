@@ -1,0 +1,93 @@
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { useState } from "react";
+import { WorkspaceActions } from "./WorkspaceActions";
+import type { Instance } from "./api";
+
+const instance: Instance = {
+  id: "clone-fixture", endpoint: "http://127.0.0.1:8787", token: "token", deviceId: "device", label: "Host",
+};
+const target = "/authorized/repository";
+const generation = "g1";
+
+function Workspace() {
+  const [sending, setSending] = useState(false);
+  return <WorkspaceActions instance={instance} generation={generation} target={target}
+    origins={[]} disabled={sending} setSending={setSending} />;
+}
+
+beforeEach(() => sessionStorage.clear());
+afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+
+function payload(init: RequestInit | undefined) {
+  return JSON.parse(String(init?.body));
+}
+
+it("starts one managed clone, exposes explicit cancellation and reconciles a terminal receipt", async () => {
+  let operationId: string | null = null;
+  let state = "running";
+  const sent: unknown[] = [];
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (_url, init) => {
+    const body = payload(init);
+    sent.push(body);
+    if (body.action === "clone") operationId = body.operationId;
+    if (body.action === "clone_cancel") state = "cancelling";
+    if (body.action === "clone_status" && state === "cancelling") state = "cancelled";
+    return new Response(JSON.stringify({ action: "cloneJob", operationId, status: state }));
+  });
+  render(<Workspace />);
+  fireEvent.click(screen.getByText(/管理工作区/));
+  fireEvent.change(screen.getByLabelText("仓库地址"), { target: { value: "https://example.invalid/team/repo.git" } });
+  fireEvent.click(screen.getByTestId("mobile-orch-clone"));
+  await screen.findByText(/正在克隆/);
+  // A pending host job is not presented as a completed workspace, and the
+  // existing clone control remains usable to stop it.
+  expect(screen.queryByText(/已准备工作区/)).toBeNull();
+  expect(screen.getByTestId("mobile-orch-create")).toBeDisabled();
+  expect(screen.getByTestId("mobile-orch-clone")).toBeEnabled();
+  fireEvent.click(screen.getByTestId("mobile-orch-clone"));
+  await screen.findByText("已取消克隆。", {}, { timeout: 3000 });
+  const calls = sent as Array<Record<string, unknown>>;
+  expect(calls.filter((body) => body.action === "clone")).toEqual([{
+    action: "clone", targetDir: target, expectedGeneration: generation, operationId,
+    repoUrl: "https://example.invalid/team/repo.git",
+  }]);
+  expect(calls.find((body) => body.action === "clone_cancel")).toEqual({
+    action: "clone_cancel", targetDir: target, expectedGeneration: generation, operationId,
+  });
+  expect(calls.filter((body) => body.action === "clone_status").every(
+    (body) => body.operationId === operationId && body.expectedGeneration === generation,
+  )).toBe(true);
+  expect(screen.getByTestId("mobile-orch-create")).toBeEnabled();
+});
+
+it("does not replay a clone after its response is lost and checks the exact operation after remount", async () => {
+  let operationId: string | null = null;
+  const sent: Array<Record<string, unknown>> = [];
+  let recovered = false;
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (_url, init) => {
+    const body = payload(init);
+    sent.push(body);
+    if (body.action === "clone") {
+      operationId = body.operationId;
+      throw new TypeError("connection lost");
+    }
+    return new Response(JSON.stringify({
+      action: "cloneJob", operationId, status: recovered ? "succeeded" : "unknown", destinationExists: recovered,
+    }));
+  });
+  const view = render(<Workspace />);
+  fireEvent.click(screen.getByText(/管理工作区/));
+  fireEvent.change(screen.getByLabelText("仓库地址"), { target: { value: "https://example.invalid/team/repo.git" } });
+  fireEvent.click(screen.getByTestId("mobile-orch-clone"));
+  await screen.findByText(/克隆结果尚未确定/);
+  expect(screen.queryByText(/已准备工作区/)).toBeNull();
+  view.unmount();
+  recovered = true;
+  render(<Workspace />);
+  fireEvent.click(screen.getByText(/管理工作区/));
+  await screen.findByText(/已准备工作区/, {}, { timeout: 3000 });
+  await waitFor(() => expect(screen.getByTestId("mobile-orch-create")).toBeEnabled());
+  expect(sent.filter((body) => body.action === "clone")).toHaveLength(1);
+  expect(sent.some((body) => body.action === "clone_status" && body.operationId === operationId)).toBe(true);
+});

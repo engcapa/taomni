@@ -14,6 +14,7 @@ pub mod automation_loop;
 pub mod automation_rt;
 pub mod backup_domain;
 mod budget_reconcile;
+mod budget_scope;
 pub mod budget_store;
 pub mod cc_actor;
 mod cc_frame;
@@ -93,6 +94,8 @@ mod provider_guard;
 #[cfg(target_os = "linux")]
 mod provider_home;
 mod provider_private;
+#[cfg(test)]
+mod r31_authorization_tests;
 #[cfg(test)]
 mod r3_regression_tests;
 #[cfg(test)]

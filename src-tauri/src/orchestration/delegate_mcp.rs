@@ -75,133 +75,213 @@ pub fn handle_internal_delegate_task(
         }
     }
 
-    let spec = delegate_budget_spec(store, input)?;
-    store
-        .conn
-        .execute_batch("SAVEPOINT delegate_create")
-        .map_err(|e| store_err("begin delegate", e))?;
-    let result = (|| {
-        let (task_id, state, seq) = store.create_task_for_principal(
-            principal,
-            &CreateTaskParams {
-                run_id: input.run_id.clone(),
-                title: input.title.clone(),
-                agent_id: input.agent_id.clone(),
-                parent_task_id: Some(input.parent_task_id.clone()),
-                depends_on: vec![],
-                spec,
-                requested_scope: input.requested_scope.clone(),
-                branch: None,
-            },
-            now,
-        )?;
-        // Reserve every configured scope as for a real claim, not an arbitrary
-        // scope selected by the caller. The first claim transfers this hold.
-        if !store.reserve_dispatch_budget_if_configured(
-            &input.run_id,
-            &task_id,
-            &task_id,
-            "delegate-init",
-            now,
-        )? {
-            return Err(OrchestrationError::new(
-                ErrorCode::ScopeDenied,
-                false,
-                "orch.error.budgetExceeded",
-            ));
+    // Normalize the alternate MCP fields into the same spec consumed by the
+    // authoritative task creation primitive. They cannot override spec fields.
+    let deny = delegate_budget_denied;
+    let mut spec = input.spec.clone();
+    let child = spec.as_object_mut().ok_or_else(deny)?;
+    if let Some(scope) = input.budget_scope_key.as_deref() {
+        if child
+            .get("budgetScopeKey")
+            .is_some_and(|v| v.as_str() != Some(scope))
+        {
+            return Err(deny());
         }
-        Ok(DelegateTaskReceipt {
-            task_id,
-            state,
-            effective_actions: effective.actions.into_iter().collect(),
-            seq,
-        })
-    })();
-    if result.is_ok() {
-        store
-            .conn
-            .execute_batch("RELEASE delegate_create")
-            .map_err(|e| store_err("commit delegate", e))?;
-    } else {
-        store
-            .conn
-            .execute_batch("ROLLBACK TO delegate_create; RELEASE delegate_create")
-            .map_err(|e| store_err("rollback delegate", e))?;
+        store.query_budget_status(scope)?;
+        child.insert("budgetScopeKey".into(), json!(scope));
     }
-    result
+    if let Some(estimate) = input.estimated_nano {
+        if child
+            .get("estimatedTurnNano")
+            .or_else(|| child.get("estimatedCostNano"))
+            .is_some_and(|v| budget_amount(v) != Some(estimate))
+        {
+            return Err(deny());
+        }
+        child.insert("estimatedTurnNano".into(), json!(estimate.to_string()));
+    }
+    if input.strict_budget {
+        child.insert("strictBudget".into(), json!(true));
+    }
+    let (task_id, state, seq) = store.create_task_for_principal(
+        principal,
+        &CreateTaskParams {
+            run_id: input.run_id.clone(),
+            title: input.title.clone(),
+            agent_id: input.agent_id.clone(),
+            parent_task_id: Some(input.parent_task_id.clone()),
+            depends_on: vec![],
+            spec,
+            requested_scope: input.requested_scope.clone(),
+            branch: None,
+        },
+        now,
+    )?;
+    Ok(DelegateTaskReceipt {
+        task_id,
+        state,
+        effective_actions: effective.actions.into_iter().collect(),
+        seq,
+    })
 }
 
-fn delegate_budget_spec(
+fn delegate_budget_denied() -> OrchestrationError {
+    OrchestrationError::new(
+        ErrorCode::ScopeDenied,
+        false,
+        "orch.error.delegateBudgetScopeDenied",
+    )
+}
+
+fn budget_amount(v: &Value) -> Option<u128> {
+    v.as_str()
+        .and_then(|s| s.parse::<u128>().ok())
+        .or_else(|| v.as_u64().map(u128::from))
+}
+
+/// Inherit each ancestor ceiling, not just the direct parent. A legacy child
+/// missing budget fields is not an opportunity to bypass an ancestor's limit.
+pub(super) fn inherit_budget(
     store: &OrchestrationStore,
-    input: &DelegateTaskInput,
+    run: &str,
+    parent: &str,
+    spec: &Value,
 ) -> Result<Value, OrchestrationError> {
-    let deny = || {
-        OrchestrationError::new(
-            ErrorCode::ScopeDenied,
-            false,
-            "orch.error.delegateBudgetScopeDenied",
-        )
+    let deny = delegate_budget_denied;
+    let mut spec = if spec.is_null() {
+        json!({})
+    } else {
+        spec.clone()
     };
-    let parent: String = store
-        .conn
-        .query_row(
-            "SELECT spec_json FROM tasks WHERE id=?1 AND run_id=?2",
-            params![input.parent_task_id, input.run_id],
-            |r| r.get(0),
-        )
-        .optional()
-        .map_err(|e| store_err("read delegate parent", e))?
-        .ok_or_else(&deny)?;
-    let parent: Value = serde_json::from_str(&parent).map_err(|_| deny())?;
-    let scope = parent["budgetScopeKey"]
-        .as_str()
-        .map(str::to_owned)
-        .unwrap_or_else(|| format!("run:{}", input.run_id));
-    let mut spec = input.spec.clone();
-    let child = spec.as_object_mut().ok_or_else(&deny)?;
-    if input
-        .budget_scope_key
-        .as_deref()
-        .is_some_and(|s| s != scope)
-        || child
-            .get("budgetScopeKey")
-            .is_some_and(|s| s.as_str() != Some(scope.as_str()))
+    let child = spec.as_object_mut().ok_or_else(deny)?;
+    let mut current = Some(parent.to_string());
+    let mut ancestry = Vec::new();
+    while let Some(id) = current.take() {
+        if ancestry.len() > super::scheduler::MAX_PARENT_DEPTH as usize {
+            return Err(deny());
+        }
+        let (raw, next): (String, Option<String>) = store
+            .conn
+            .query_row(
+                "SELECT spec_json,parent_task_id FROM tasks WHERE id=?1 AND run_id=?2",
+                params![id, run],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()
+            .map_err(|e| store_err("read delegate ancestor", e))?
+            .ok_or_else(deny)?;
+        let mut parent: Value = serde_json::from_str(&raw).map_err(|_| deny())?;
+        if parent.is_null() {
+            parent = json!({});
+        }
+        if !parent.is_object() {
+            return Err(deny());
+        }
+        ancestry.push(parent);
+        current = next;
+    }
+    // Missing legacy ancestor fields do not erase already bound fields; the
+    // root's absent explicit scope denotes its actual run budget.
+    let root_scope = format!("run:{run}");
+    let mut scope = root_scope.as_str();
+    let mut account: Option<&Value> = None;
+    let mut cap: Option<u128> = None;
+    let mut strict = false;
+    let mut mode: Option<&str> = None;
+    for (index, parent) in ancestry.iter().rev().enumerate() {
+        if let Some(raw) = parent.get("budgetScopeKey") {
+            let value = raw.as_str().filter(|s| !s.is_empty()).ok_or_else(deny)?;
+            if index != 0 && scope != value {
+                return Err(deny());
+            }
+            scope = value;
+        }
+        if let Some(value) = parent.get("accountScope") {
+            if !value.as_str().is_some_and(|s| !s.trim().is_empty())
+                || account.is_some_and(|bound| value != bound)
+            {
+                return Err(deny());
+            }
+            account = Some(value);
+        }
+        if let Some(raw) = parent.get("turnMode").filter(|v| !v.is_null()) {
+            let value = raw
+                .as_str()
+                .filter(|s| matches!(*s, "reserve" | "strict"))
+                .ok_or_else(deny)?;
+            if mode != Some("strict") {
+                mode = Some(value);
+            }
+        }
+        if let Some(value) = parent.get("strictBudget") {
+            strict |= value.as_bool().ok_or_else(deny)?;
+        }
+        if let Some(raw) = parent
+            .get("estimatedTurnNano")
+            .or_else(|| parent.get("estimatedCostNano"))
+        {
+            // Historical automation stored omitted values as null.
+            if !raw.is_null() {
+                let estimate = budget_amount(raw).filter(|n| *n > 0).ok_or_else(deny)?;
+                cap = Some(cap.map_or(estimate, |n| n.min(estimate)));
+            }
+        }
+    }
+    if child
+        .get("budgetScopeKey")
+        .is_some_and(|v| v.as_str() != Some(scope))
         || child
             .get("accountScope")
-            .is_some_and(|value| Some(value) != parent.get("accountScope"))
+            .is_some_and(|v| Some(v) != account)
     {
         return Err(deny());
     }
-    if input.budget_scope_key.is_some() {
-        store.query_budget_status(&scope)?;
-    }
     child.insert("budgetScopeKey".into(), json!(scope));
-    if let Some(account) = parent.get("accountScope") {
+    if let Some(account) = account {
         child.insert("accountScope".into(), account.clone());
     }
-    if parent["turnMode"] == "strict" {
-        child.insert("turnMode".into(), json!("strict"));
+    if let Some(raw) = child.get("turnMode") {
+        let requested = match raw.as_str() {
+            Some("strict") => "strict",
+            Some("reserve") => "reserve",
+            _ => return Err(deny()),
+        };
+        if mode == Some("strict") && requested != "strict" {
+            return Err(deny());
+        }
+        mode = Some(requested);
     }
-    let amount = |v: &Value| {
-        v.as_str()
-            .and_then(|s| s.parse::<u128>().ok())
-            .or_else(|| v.as_u64().map(u128::from))
-    };
-    let parent_estimate = parent.get("estimatedTurnNano").and_then(amount);
-    let child_estimate = input
-        .estimated_nano
-        .or_else(|| child.get("estimatedTurnNano").and_then(amount))
-        .or(parent_estimate);
-    if child_estimate.is_some_and(|n| n == 0 || parent_estimate.is_some_and(|p| n > p)) {
+    if let Some(mode) = mode {
+        child.insert("turnMode".into(), json!(mode));
+    }
+    if let Some(raw) = child.get("strictBudget") {
+        let requested = raw.as_bool().ok_or_else(deny)?;
+        if strict && !requested {
+            return Err(deny());
+        }
+        strict |= requested;
+    }
+    if strict || mode == Some("strict") {
+        child.insert("strictBudget".into(), json!(true));
+    }
+    let primary = child
+        .get("estimatedTurnNano")
+        .map(|v| budget_amount(v).filter(|n| *n > 0).ok_or_else(deny))
+        .transpose()?;
+    let legacy = child
+        .get("estimatedCostNano")
+        .map(|v| budget_amount(v).filter(|n| *n > 0).ok_or_else(deny))
+        .transpose()?;
+    if primary.zip(legacy).is_some_and(|(a, b)| a != b) {
         return Err(deny());
     }
-    // Do not let the alternate legacy estimate override the bound value.
-    child.remove("estimatedCostNano");
-    if let Some(n) = child_estimate {
-        child.insert("estimatedTurnNano".into(), json!(n.to_string()));
+    let estimate = primary.or(legacy).or(cap);
+    if estimate.zip(cap).is_some_and(|(n, c)| n > c) {
+        return Err(deny());
     }
-    if input.strict_budget || parent["strictBudget"] == true || parent["turnMode"] == "strict" {
-        child.insert("strictBudget".into(), json!(true));
+    child.remove("estimatedCostNano");
+    if let Some(n) = estimate {
+        child.insert("estimatedTurnNano".into(), json!(n.to_string()));
     }
     Ok(spec)
 }
@@ -412,5 +492,116 @@ mod tests {
         );
         assert!(cancelled.contains(&parent_id));
         assert!(cancelled.contains(&rec.task_id));
+    }
+}
+
+#[cfg(test)]
+mod ordinary_creation_budget_tests {
+    use super::*;
+    use crate::orchestration::contract::CreateRunParams;
+
+    #[test]
+    fn ordinary_coordinator_create_inherits_and_atomically_reserves_parent_budget() {
+        let mut s = OrchestrationStore::open_in_memory("r31-delegation").unwrap();
+        let (run, _) = s
+            .create_run(
+                "human",
+                &CreateRunParams {
+                    project_id: "repo".into(),
+                    base_ref: "main".into(),
+                    objective: "bound".into(),
+                    lead_agent: "Claude Code".into(),
+                    policy_ref: None,
+                },
+                1000,
+            )
+            .unwrap();
+        let root = CreateTaskParams {
+            run_id: run.clone(),
+            title: "root".into(),
+            agent_id: "Claude Code".into(),
+            parent_task_id: None,
+            depends_on: vec![],
+            branch: None,
+            requested_scope: vec!["delegate.task".into(), "worktree:read".into()],
+            spec: json!({"role":"coordinator","budgetScopeKey":"parent-budget",
+                        "estimatedTurnNano":"80","strictBudget":true,"turnMode":"reserve"}),
+        };
+        let (parent, _, _) = s.create_task(&root, 1001).unwrap();
+        let d = s.claim_next(1002).unwrap().unwrap();
+        s.mark_dispatch_active(&d.dispatch_id, 1003).unwrap();
+        s.set_budget_policy("parent-budget", 100, None, 1004)
+            .unwrap();
+        let coord = AuthenticatedPrincipal {
+            subject: format!("coordinator:{parent}"),
+            role: PrincipalRole::Coordinator,
+            channel: "cli".into(),
+            device_id: None,
+            run_id: Some(run.clone()),
+            dispatch_id: Some(d.dispatch_id),
+            epoch: Some(1),
+            audience: "cli".into(),
+            authenticated_at_ms: 1003,
+        };
+        let mut child = CreateTaskParams {
+            title: "child".into(),
+            agent_id: "Codex".into(),
+            requested_scope: vec!["worktree:read".into()],
+            spec: json!({"budgetScopeKey":"wrong","estimatedTurnNano":"1"}),
+            ..root
+        };
+        assert_eq!(
+            s.create_task_for_principal(&coord, &child, 1005)
+                .unwrap_err()
+                .code,
+            ErrorCode::ScopeDenied
+        );
+        child.spec = json!({"estimatedCostNano":"81"});
+        assert_eq!(
+            s.create_task_for_principal(&coord, &child, 1006)
+                .unwrap_err()
+                .code,
+            ErrorCode::ScopeDenied
+        );
+        child.spec = json!({});
+        let (id, _, _) = s.create_task_for_principal(&coord, &child, 1007).unwrap();
+        assert_eq!(
+            s.query_budget_status("parent-budget")
+                .unwrap()
+                .reserved_nano,
+            "80"
+        );
+        let spec: String = s
+            .conn
+            .query_row("SELECT spec_json FROM tasks WHERE id=?1", [&id], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        let spec: Value = serde_json::from_str(&spec).unwrap();
+        assert_eq!(spec["estimatedTurnNano"], "80");
+        assert_eq!(spec["turnMode"], "reserve");
+        assert_eq!(spec["strictBudget"], true);
+        assert_eq!(
+            s.create_task_for_principal(&coord, &child, 1008)
+                .unwrap_err()
+                .code,
+            ErrorCode::ScopeDenied
+        );
+        let children: i64 = s
+            .conn
+            .query_row(
+                "SELECT COUNT(*) FROM tasks WHERE parent_task_id=?1",
+                [&parent],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(children, 1, "denied child must not be committed");
+        s.cancel_task(&id, 1009).unwrap();
+        assert_eq!(
+            s.query_budget_status("parent-budget")
+                .unwrap()
+                .reserved_nano,
+            "0"
+        );
     }
 }

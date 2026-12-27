@@ -264,7 +264,11 @@ impl OrchestrationStore {
                 } else {
                     "worker"
                 };
-                self.create_task_with_role(params, role, now)
+                if params.parent_task_id.is_some() {
+                    self.create_delegated_task(params, None, now)
+                } else {
+                    self.create_task_with_role(params, role, now)
+                }
             }
             PrincipalRole::Coordinator => {
                 let caller = super::authority::resolve_bound_caller(self, principal)?;
@@ -311,14 +315,7 @@ impl OrchestrationStore {
                 )?;
                 let mut enforced = params.clone();
                 enforced.parent_task_id = Some(effective_parent);
-                let result = self.create_task_with_role(&enforced, "worker", now)?;
-                self.conn
-                    .execute(
-                        "INSERT INTO delegated_tasks(task_id,grant_id) VALUES (?1,?2)",
-                        params![result.0, grant_id],
-                    )
-                    .map_err(|e| store_err("bind delegation", e))?;
-                Ok(result)
+                self.create_delegated_task(&enforced, Some(&grant_id), now)
             }
             _ => Err(OrchestrationError::new(
                 ErrorCode::Unauthorized,
@@ -326,6 +323,63 @@ impl OrchestrationStore {
                 "orch.error.roleDenied",
             )),
         }
+    }
+
+    /// Single transactional primitive for wire task.create and internal MCP.
+    /// The durable creation, parent grant and all initial budget holds succeed
+    /// together, including standalone callers without a service transaction.
+    fn create_delegated_task(
+        &mut self,
+        params: &CreateTaskParams,
+        grant_id: Option<&str>,
+        now: i64,
+    ) -> Result<(String, String, u64), OrchestrationError> {
+        let parent = params.parent_task_id.as_deref().ok_or_else(|| {
+            OrchestrationError::new(
+                ErrorCode::InvalidInput,
+                false,
+                "orch.error.missingParentTaskId",
+            )
+        })?;
+        let mut enforced = params.clone();
+        enforced.spec =
+            super::delegate_mcp::inherit_budget(self, &params.run_id, parent, &params.spec)?;
+        self.conn
+            .execute_batch("SAVEPOINT create_delegation")
+            .map_err(|e| store_err("begin delegated task", e))?;
+        let result = (|| {
+            let result = self.create_task_with_role(&enforced, "worker", now)?;
+            if let Some(grant) = grant_id {
+                self.conn
+                    .execute(
+                        "INSERT INTO delegated_tasks(task_id,grant_id) VALUES (?1,?2)",
+                        params![result.0, grant],
+                    )
+                    .map_err(|e| store_err("bind delegation", e))?;
+            }
+            if !self.reserve_dispatch_budget_if_configured(
+                &params.run_id,
+                &result.0,
+                &result.0,
+                "delegate-init",
+                now,
+            )? {
+                return Err(OrchestrationError::new(
+                    ErrorCode::ScopeDenied,
+                    false,
+                    "orch.error.budgetExceeded",
+                ));
+            }
+            Ok(result)
+        })();
+        self.conn
+            .execute_batch(if result.is_ok() {
+                "RELEASE create_delegation"
+            } else {
+                "ROLLBACK TO create_delegation; RELEASE create_delegation"
+            })
+            .map_err(|e| store_err("finish delegated task", e))?;
+        result
     }
 
     pub fn create_task(
@@ -559,6 +613,39 @@ impl OrchestrationStore {
         self.append_event(Some(run), run, 2, "run.settled", &json!({"runId":run}), now)
             .map(Some)
             .map_err(|e| store_msg_err(&e))
+    }
+
+    /// Reopen only an explicitly retried, settled Run. Never reactivate an
+    /// archived or restored/frozen Run, nor reset previous attempt history.
+    pub(super) fn reopen_settled_run_for_retry(
+        &mut self,
+        run: &str,
+        now: i64,
+    ) -> Result<(), OrchestrationError> {
+        let changed = self
+            .conn
+            .execute(
+                "UPDATE runs SET state='active',settled_at=NULL WHERE id=?1 AND state='settled'",
+                [run],
+            )
+            .map_err(|e| store_err("reopen settled run for retry", e))?;
+        if changed != 1 {
+            return Err(OrchestrationError::new(
+                ErrorCode::Conflict,
+                false,
+                "orch.error.runNotActive",
+            ));
+        }
+        self.append_event(
+            Some(run),
+            run,
+            1,
+            "run.reopened",
+            &json!({"runId":run,"state":"active","reason":"explicit_retry"}),
+            now,
+        )
+        .map_err(|e| store_msg_err(&e))?;
+        Ok(())
     }
 
     pub(crate) fn next_ready_seq(&self) -> Result<i64, OrchestrationError> {

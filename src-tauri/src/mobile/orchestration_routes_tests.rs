@@ -611,6 +611,16 @@ async fn mobile_orchestration_enforces_r3_04_isolated_commit_host_clone_proxy_an
         .reference;
     let actor =
         crate::orchestration::contract::AuthenticatedPrincipal::desktop_human("main", now_ms());
+    let funded = state.core.orchestration.service().execute(
+        &actor,
+        crate::orchestration::contract::OrchestrationRequest {
+            request_id: "webhook-test-budget".into(),
+            command: "budget.set".into(),
+            protocol: crate::orchestration::contract::ORCHESTRATION_PROTOCOL_V1.into(),
+            params: json!({"scopeKey":"trigger:wh-live","limitNano":"1000000"}),
+        },
+    );
+    assert!(funded.ok, "{funded:?}");
     let registered = state.core.orchestration.service().execute(
         &actor,
         crate::orchestration::contract::OrchestrationRequest {
@@ -619,7 +629,7 @@ async fn mobile_orchestration_enforces_r3_04_isolated_commit_host_clone_proxy_an
             protocol: crate::orchestration::contract::ORCHESTRATION_PROTOCOL_V1.into(),
             params: json!({"id":"wh-live","kind":"webhook","projectId":ws,"baseRef":"main",
               "templateObjective":"Webhook run","leadAgent":"Claude Code","timezone":"UTC",
-              "schedule":"webhook","secretRef":reference}),
+              "schedule":"webhook","secretRef":reference,"estimatedTurnNano":"1000","turnMode":"strict"}),
         },
     );
     assert!(registered.ok, "{registered:?}");

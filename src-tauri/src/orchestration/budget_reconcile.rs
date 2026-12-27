@@ -265,14 +265,36 @@ impl OrchestrationStore {
         turn_id: &str,
         now: i64,
     ) -> Result<(), OrchestrationError> {
-        self.conn
-            .execute(
-                "UPDATE budget_reservations SET state='released',settled_nano='0',updated_at_ms=?3
+        // Capture precisely which scopes gain capacity; clearing only the
+        // releasing task's block leaves other waiting tasks asleep forever.
+        let scopes: Vec<String> = self
+            .conn
+            .prepare(
+                "SELECT scope_key FROM budget_reservations
              WHERE dispatch_id=?1 AND turn_id=?2 AND state='reserved'",
-                params![dispatch_id, turn_id, now],
             )
-            .map_err(|e| store_err("release unstarted budget turn", e))?;
-        Ok(())
+            .and_then(|mut stmt| {
+                stmt.query_map(params![dispatch_id, turn_id], |r| r.get(0))?
+                    .collect::<rusqlite::Result<_>>()
+            })
+            .map_err(|e| store_err("read unstarted budget scopes", e))?;
+        self.conn
+            .execute_batch("SAVEPOINT release_unstarted_budget")
+            .map_err(|e| store_err("begin unstarted release", e))?;
+        let result = (|| {
+            for scope in scopes {
+                self.settle_budget_turn(&scope, dispatch_id, turn_id, 0, "cancelled", now)?;
+            }
+            Ok(())
+        })();
+        self.conn
+            .execute_batch(if result.is_ok() {
+                "RELEASE release_unstarted_budget"
+            } else {
+                "ROLLBACK TO release_unstarted_budget; RELEASE release_unstarted_budget"
+            })
+            .map_err(|e| store_err("finish unstarted release", e))?;
+        result
     }
 
     pub fn settle_dispatch_budgets(

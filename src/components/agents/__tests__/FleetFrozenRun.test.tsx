@@ -15,7 +15,10 @@ beforeEach(() => {
   fleet.setState(fleet.getInitialState(), true);
   invoke.mockReset().mockImplementation(invokeOrchestration);
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  window.history.replaceState({}, "", "/");
+});
 
 async function snapshot(frozen: boolean) {
   const data = await invokeOrchestration<OrchestrationSubscriptionSnapshot>("orchestration_subscribe");
@@ -64,4 +67,23 @@ it("closes an already-open tools dialog when a live Run becomes frozen", async (
   await waitFor(() => expect(screen.queryByTestId("fleet-tools-modal")).not.toBeInTheDocument());
   expect(screen.queryByTestId("fleet-run-tools")).not.toBeInTheDocument();
   expect(screen.getByText(/This Run is frozen after restore/)).toBeVisible();
+});
+
+it("explicitly reopens a settled Run via retry, without reopening archived history", async () => {
+  window.history.replaceState({}, "", "/?fleetFixture=settled-retry");
+  render(<AgentsPlatformView />);
+  fireEvent.click(await screen.findByTestId("fleet-task-item-T-143"));
+  const retry = await screen.findByTestId("fleet-task-retry");
+  expect(retry).toHaveTextContent("Reopen Run and retry");
+  fireEvent.click(retry);
+  await waitFor(() => expect(fleet.getState().runs.find((run) => run.id === "run-billing-1")?.state).toBe("active"));
+  expect(fleet.getState().tasks.find((task) => task.id === "T-143")?.state).toBe("ready");
+  expect(screen.queryByTestId("fleet-task-retry")).not.toBeInTheDocument();
+  act(() => fleet.setState((state) => ({
+    runs: state.runs.map((run) => run.id === "run-billing-1" ? { ...run, state: "archived" as const } : run),
+    tasks: state.tasks.map((task) => task.id === "T-143" ? { ...task, state: "failed" as const } : task),
+  })));
+  expect(await screen.findByText(/This Run is archived/)).toBeVisible();
+  expect(screen.queryByTestId("fleet-task-retry")).not.toBeInTheDocument();
+  expect(screen.getByTestId("fleet-diff-note-input")).toBeDisabled();
 });

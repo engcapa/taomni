@@ -32,6 +32,7 @@ interface StubHandoff {
 }
 
 interface StubState {
+  fixtureApplied?: string;
   generation: string;
   seq: number;
   maxConcurrentSlots: number;
@@ -208,8 +209,15 @@ export function resetOrchestrationStub(): void {
 
 export async function invokeOrchestration<T>(cmd: string, args: Record<string, unknown> = {}): Promise<T> {
   if (cmd === "orchestration_subscribe") {
-    const activeSlots = state.tasks.filter((t) => t.state === "running").length;
     const fixture = new URLSearchParams(window.location.search).get("fleetFixture");
+    if ((fixture === "settled-retry" || fixture === "archived-run") && state.fixtureApplied !== fixture) {
+      state.fixtureApplied = fixture;
+      state.runs = state.runs.map((run) => run.id === "run-billing-1" ? { ...run, state: fixture === "settled-retry" ? "settled" : "archived" } : run);
+      state.tasks = state.tasks.map((task) => task.runId === "run-billing-1"
+        ? { ...task, state: task.id === "T-143" ? "failed" : "completed", dispatchState: "settled",
+            activeDispatchId: null, failureReason: null, uiKind: "done" } : task);
+    }
+    const activeSlots = state.tasks.filter((t) => t.state === "running").length;
     const snapshot: OrchestrationSubscriptionSnapshot = {
       subscriptionId: `sub-browser-${Date.now()}`,
       // Explicit browser-only renderer fixture. It does not simulate actual
@@ -754,7 +762,7 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
       } as unknown as T;
     }
 
-    if (command === "race.create" || command === "handover.decide" ||
+    if (command === "race.create" || command === "handover.decide" || command === "trigger.register" ||
       (command === "domain.execute" && ["session.grant.status", "session.grant.revoke", "redis.info_readonly"].includes(String(params.action)))) {
       return { ok: false, requestId, error: { code: "TOOL_UNAVAILABLE", retryable: false,
         messageKey: "orch.error.previewOnly" } } as T;
@@ -765,7 +773,12 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
       task.state = "cancelled";
       task.uiKind = "done";
       task.activeDispatchId = null;
-    } else if (task && command === "worker.retry" && ["failed", "cancelled"].includes(task.state) && !task.failureReason) {
+    } else if (task && command === "worker.retry" && ["failed", "cancelled", "circuit_broken"].includes(task.state) && !task.failureReason) {
+      const run = state.runs.find((row) => row.id === task.runId);
+      if (!run || (run.state !== "active" && run.state !== "settled") || new URLSearchParams(window.location.search).get("fleetFixture") === "frozen-run") {
+        return { ok: false, requestId, error: { code: "CONFLICT", messageKey: "orch.error.runNotActive" } } as T;
+      }
+      run.state = "active";
       task.state = "ready";
       task.uiKind = "work";
     } else if (task && command === "effect.reconcile" && task.failureReason === "EFFECT_UNKNOWN") {
