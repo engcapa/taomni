@@ -203,6 +203,16 @@ all retain the chosen architecture; an Intel pass does not count as an ARM64
 pass. For example, append `-f macos_runner=macos-15-intel` to a platforms run.
 The allowed labels are fixed; arbitrary or self-hosted runners are rejected.
 
+Broad runs (scheduled or non-`selected`) that need invocation-signed packages
+limit concurrent native consumers to four Linux and two Windows shards, in
+addition to the existing macOS producer-slot reservation. Hosted runner slots
+are shared across platforms: otherwise idle consumers polling for signed
+artifacts can starve the very builders and signers that unblock them. Selected
+runs and runs without signed packages retain their existing Linux/Windows
+concurrency. Selection, per-shard artifact requirements, source/signature
+verification and strict infrastructure failure handling are unchanged. These
+limits reduce contention but cannot guarantee hosted runner availability.
+
 For a manual QA package build, `qa-modular-packages.yml` accepts an optional
 `package_target` such as `windows-x86_64` or `darwin-aarch64`. The default
 `all` builds every target. This choice only affects manual packaging.

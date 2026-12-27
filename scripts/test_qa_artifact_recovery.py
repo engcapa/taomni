@@ -98,6 +98,22 @@ def job(name, conclusion):
 
 
 class TargetSigningTests(unittest.TestCase):
+    def test_broad_signed_runs_reserve_shared_hosted_producer_slots(self):
+        jobs = yaml.safe_load((ROOT / ".github/workflows/qa-ui-auto-platforms.yml").read_text())["jobs"]
+        condition = "(github.event_name == 'schedule' || inputs.scope != 'selected') && contains(needs.plan.outputs.native_matrix, 'signed-')"
+        for platform, limit in (("linux", 4), ("windows", 2)):
+            with self.subTest(platform=platform):
+                consumer = jobs[f"execute-{platform}-native"]
+                self.assertEqual(consumer["with"]["max_parallel"],
+                                 "${{ " + condition + f" && {limit} || 8" + " }}")
+                # Preserve exact per-shard signature waits and failure isolation.
+                self.assertEqual(consumer["needs"], ["plan", f"build-{platform}"])
+                self.assertEqual(consumer["with"]["matrix"],
+                                 f"${{{{ needs.plan.outputs.{platform}_native_matrix }}}}")
+        entry = yaml.safe_load((ROOT / ".github/workflows/qa-ui-auto-entry.yml").read_text())["jobs"]["entry"]
+        self.assertEqual(entry["strategy"]["max-parallel"], "${{ inputs.max_parallel }}")
+        self.assertFalse(entry["strategy"]["fail-fast"])
+
     def test_sibling_build_cancellation_does_not_block_this_target(self):
         linux, = wait.packages("linux-x86_64", "key", ["signed-local-voice"])
         mac, = wait.packages("darwin-aarch64", "key", ["signed-local-voice"])

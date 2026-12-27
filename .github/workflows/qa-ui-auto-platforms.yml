@@ -940,6 +940,10 @@ jobs:
     if: ${{ !cancelled() && needs.plan.result == 'success' && needs.build-linux.result == 'success' && needs.plan.outputs.has_linux_native == 'true' }}
     uses: ./.github/workflows/qa-ui-auto-entry.yml
     with:
+      # Hosted runners also share an account-wide pool across OSes. Broad
+      # signed runs must leave slots for package producers instead of filling
+      # the pool with consumers that cannot proceed without their artifacts.
+      max_parallel: ${{ (github.event_name == 'schedule' || inputs.scope != 'selected') && contains(needs.plan.outputs.native_matrix, 'signed-') && 4 || 8 }}
       matrix: ${{ needs.plan.outputs.linux_native_matrix }}
       pinned_browser_mail: ${{ needs.plan.outputs.pinned_browser_mail == 'true' }}
       first_release_run: ${{ inputs.first_release_run }}
@@ -965,6 +969,9 @@ jobs:
     if: ${{ !cancelled() && needs.plan.result == 'success' && needs.build-windows.result == 'success' && needs.plan.outputs.has_windows_native == 'true' }}
     uses: ./.github/workflows/qa-ui-auto-entry.yml
     with:
+      # Together with Linux and macOS, bound broad signed native admission
+      # without making any shard depend on unrelated module producers.
+      max_parallel: ${{ (github.event_name == 'schedule' || inputs.scope != 'selected') && contains(needs.plan.outputs.native_matrix, 'signed-') && 2 || 8 }}
       matrix: ${{ needs.plan.outputs.windows_native_matrix }}
       first_release_run: ${{ inputs.first_release_run }}
       head: ${{ needs.plan.outputs.head }}
