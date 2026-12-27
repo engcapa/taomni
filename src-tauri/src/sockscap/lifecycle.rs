@@ -50,6 +50,17 @@ pub async fn sockscap_diagnostics(
     app: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<SocksCapDiagnostics, String> {
+    // Fetch the host record before the capture lock to avoid crossing the
+    // registry and capture locks during a supervision/recovery transition.
+    #[cfg(target_os = "macos")]
+    let module_host_failure = state
+        .plugins
+        .last_host_failure(taomni_sockscap_api::SLUG)
+        .map(serde_json::to_value)
+        .transpose()
+        .map_err(|error| format!("serialize SocksCap host failure: {error}"))?;
+    #[cfg(not(target_os = "macos"))]
+    let module_host_failure = None;
     #[cfg(target_os = "macos")]
     let mut orch = state.legacy.sockscap.orch.write().await;
     #[cfg(target_os = "macos")]
@@ -88,6 +99,7 @@ pub async fn sockscap_diagnostics(
             recovery::JournalLocations::load(&state.core.paths.data)?.active(),
         ),
         redirector,
+        module_host_failure,
         manual_recovery_steps,
     })
 }

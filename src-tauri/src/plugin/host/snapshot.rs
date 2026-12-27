@@ -88,7 +88,7 @@ impl HostProcess {
     /// An uncertain barrier is contained, never reused by a later job. The
     /// ordinary supervisor still owns the bounded restart budget.
     pub fn abort_snapshot(&mut self, deadline: Instant) -> Result<(), HostProcessError> {
-        self.schedule_restart();
+        self.schedule_restart(super::HostFailureReason::SnapshotAborted);
         self.confirm_retired(deadline)
     }
 

@@ -147,10 +147,11 @@ pub async fn start(
         scope_hash: scope.scope_hash(),
         bridge_pid: bridge.child.id().unwrap_or_default(),
         provider_pid: bridge.provider_pid,
+        module_host_pid: bridge.module_host_pid,
         bridge_healthy: AtomicBool::new(true),
         started_at: now_unix(),
         last_heartbeat_at: AtomicU64::new(now_unix()),
-        last_error: Mutex::new(None),
+        outcome: Mutex::default(),
         file_descriptor_limit,
         flow_capacity,
     });
@@ -165,6 +166,11 @@ pub async fn start(
         flow_capacity,
         "sockscap: isolated Redirector bridge active"
     );
+
+    let diagnostic_log = crate::sockscap::redirector::diagnostic_log::DiagnosticLog::for_app(app);
+    if let Some(log) = &diagnostic_log {
+        log.record("started", &telemetry.snapshot());
+    }
 
     let (stop_tx, stop_rx) = oneshot::channel();
     let block_quic = config.block_quic;
@@ -183,8 +189,11 @@ pub async fn start(
             Arc::clone(&task_telemetry),
         )
         .await;
-        if let Err(error) = &result {
-            task_telemetry.failed(error.clone());
+        if let Some(log) = &diagnostic_log {
+            log.record(
+                if result.is_ok() { "stopped" } else { "failed" },
+                &task_telemetry.snapshot(),
+            );
         }
         result
     });

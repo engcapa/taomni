@@ -137,8 +137,12 @@ impl Transport {
         })
     }
 
-    pub(super) fn exited(&mut self) -> bool {
-        !matches!(self.child.try_wait(), Ok(None))
+    pub(super) fn pid(&self) -> u32 {
+        self.child.id()
+    }
+
+    pub(super) fn exit_status(&mut self) -> io::Result<Option<std::process::ExitStatus>> {
+        self.child.try_wait()
     }
 
     pub(super) fn notify(&self, message: &RpcMessage) -> Result<(), HostProcessError> {

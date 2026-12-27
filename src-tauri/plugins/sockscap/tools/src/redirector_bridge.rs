@@ -9,15 +9,13 @@ use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::Duration;
 
-use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader, BufWriter};
+use tokio::io::{AsyncWriteExt, BufReader, BufWriter};
 use tokio::net::{UnixListener, UnixStream};
 use tokio::process::{Child, Command};
 use tokio::signal::unix::{Signal, SignalKind, signal};
 use tokio::time::Instant;
 
-use taomni_redirector::bridge_protocol::{
-    BRIDGE_PROTOCOL_VERSION, BridgeEvent, MAX_MANAGEMENT_LINE, encode_line,
-};
+use taomni_redirector::bridge_protocol::{BridgeEvent, encode_line};
 use taomni_redirector::identity::{redirector_peer_pid, verify_redirector_peer};
 
 const CONTROL_CONNECT_TIMEOUT: Duration = Duration::from_secs(180);
@@ -283,25 +281,6 @@ async fn proxy_flow(
         .map_err(|error| format!("forward Redirector flow: {error}"))
 }
 
-async fn read_management_line<R: tokio::io::AsyncBufRead + Unpin>(
-    reader: &mut R,
-    line: &mut String,
-) -> Result<usize, std::io::Error> {
-    let size = (&mut *reader)
-        .take((MAX_MANAGEMENT_LINE + 1) as u64)
-        .read_line(line)
-        .await?;
-    if size > MAX_MANAGEMENT_LINE || (size > 0 && !line.ends_with('\n')) {
-        return Err(std::io::Error::new(
-            std::io::ErrorKind::InvalidData,
-            format!(
-                "Redirector bridge command exceeds {MAX_MANAGEMENT_LINE} bytes or is unterminated"
-            ),
-        ));
-    }
-    Ok(size)
-}
-
 async fn write_event<W: tokio::io::AsyncWrite + Unpin>(
     output: &mut W,
     event: &BridgeEvent,
@@ -314,22 +293,6 @@ async fn write_event<W: tokio::io::AsyncWrite + Unpin>(
         .flush()
         .await
         .map_err(|error| format!("flush bridge event: {error}"))
-}
-
-async fn write_error<W: tokio::io::AsyncWrite + Unpin>(
-    output: &mut W,
-    request_id: Option<u64>,
-    message: String,
-) -> Result<(), String> {
-    write_event(
-        output,
-        &BridgeEvent::Error {
-            version: BRIDGE_PROTOCOL_VERSION,
-            request_id,
-            message,
-        },
-    )
-    .await
 }
 
 #[cfg(test)]

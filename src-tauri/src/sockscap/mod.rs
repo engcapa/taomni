@@ -265,6 +265,10 @@ pub struct SocksCapDiagnostics {
     pub stats: stats::StatsSnapshot,
     pub recovery_journal: Option<recovery::RecoveryJournal>,
     pub redirector: Option<serde_json::Value>,
+    /// A redacted host-retirement record, when available. Kept optional so
+    /// existing non-macOS diagnostics and previously copied JSON still work.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub module_host_failure: Option<serde_json::Value>,
     pub manual_recovery_steps: Vec<String>,
 }
 

@@ -10,6 +10,8 @@ pub mod scope;
 #[cfg(target_os = "macos")]
 pub mod app_identity;
 #[cfg(target_os = "macos")]
+pub(crate) mod diagnostic_log;
+#[cfg(target_os = "macos")]
 pub mod installer;
 #[cfg(target_os = "macos")]
 mod installer_source;

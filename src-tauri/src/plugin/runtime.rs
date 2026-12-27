@@ -67,11 +67,20 @@ impl PluginRegistry {
                         continue;
                     };
                     let slug = &runtime.manifest.slug;
-                    if registry.get(slug).is_none_or(|record| {
-                        record.state != LifecycleState::Enabled
-                            || record.manifest != runtime.manifest
-                    }) || registry.active_directory(slug).ok().as_ref()
-                        != Some(&runtime.directory)
+                    // An authenticated running host already has its registry
+                    // record. Never trigger lazy package verification here:
+                    // discovery may hold its mutex across all other modules.
+                    let stale_record = registry
+                        .records
+                        .read()
+                        .expect("plugin registry lock poisoned")
+                        .get(slug)
+                        .is_none_or(|record| {
+                            record.state != LifecycleState::Enabled
+                                || record.manifest != runtime.manifest
+                        });
+                    if stale_record
+                        || registry.active_directory(slug).ok().as_ref() != Some(&runtime.directory)
                         || !registry
                             .hosts
                             .lock()
@@ -79,7 +88,10 @@ impl PluginRegistry {
                             .get(slug)
                             .is_some_and(|current| Arc::ptr_eq(current, &runtime))
                     {
-                        if let Err(error) = process.stop_confirmed(stop_deadline()) {
+                        if let Err(error) = process.stop_invalid_runtime(
+                            stop_deadline(),
+                            host::HostFailureReason::StaleRuntime,
+                        ) {
                             log::warn!("plugin stale-host cleanup unconfirmed: {error}");
                         }
                         continue;
@@ -89,7 +101,10 @@ impl PluginRegistry {
                             .map_or(true, |manifest| manifest != runtime.manifest)
                         {
                             log::warn!("plugin restart denied: installed package changed");
-                            if let Err(error) = process.stop_confirmed(stop_deadline()) {
+                            if let Err(error) = process.stop_invalid_runtime(
+                                stop_deadline(),
+                                host::HostFailureReason::UntrustedPackage,
+                            ) {
                                 log::warn!("plugin untrusted-host cleanup unconfirmed: {error}");
                             }
                             continue;
@@ -105,6 +120,14 @@ impl PluginRegistry {
                 }
             }
         });
+    }
+
+    /// Last redacted retirement event for diagnostics; never wait on an
+    /// in-flight host request, or start a new host just to read diagnostics.
+    pub(crate) fn last_host_failure(&self, slug: &str) -> Option<host::HostFailure> {
+        let runtime = self.hosts.lock().ok()?.get(slug).cloned()?;
+        let process = runtime.process.try_lock().ok()?;
+        process.last_failure().cloned()
     }
 
     pub(super) fn host_for(
@@ -155,6 +178,9 @@ impl PluginRegistry {
             .transpose()?
             .flatten();
         let profile = self.data_profile()?;
+        let diagnostics_path = profile
+            .path()
+            .join("cache/diagnostics/plugin-host-runtime.jsonl");
         let generation = crate::runtime::generation::current(profile.path())
             .map_err(PluginError::HostRequest)?;
         let owner = taomni_profile_locks::PluginSlug::parse(verified.slug.clone())
@@ -168,7 +194,7 @@ impl PluginRegistry {
             // Allow for the RFB security and authentication waits in the host.
             supervisor.request_timeout = Duration::from_secs(65);
         }
-        let process = host::HostProcess::start_profiled(
+        let mut process = host::HostProcess::start_profiled(
             host::HostProfileConfig::new(profile, owner, generation),
             &record.manifest.id,
             &record.manifest.version,
@@ -191,6 +217,12 @@ impl PluginRegistry {
             },
             _ => PluginError::HostUnavailable(format!("{slug}: {error}")),
         })?;
+        process.set_failure_sink(move |failure| {
+            if crate::runtime::diagnostic_log::append_json_line(&diagnostics_path, failure).is_err()
+            {
+                log::warn!("plugin runtime diagnostic persistence unavailable");
+            }
+        });
         let runtime = Arc::new(RuntimeHost {
             identity: RwLock::new(process.authorized_host().cloned()),
             cancellation: process.cancellation_handle(),

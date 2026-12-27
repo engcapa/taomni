@@ -74,6 +74,7 @@ fn poll_emits_timeout_and_heartbeat_failure() {
     let mut supervisor = supervisor();
     let request = HandshakeRequest::new("taomni-plugin-mfa", "1", "secret", vec![], vec![]);
     assert!(supervisor.accept_handshake(&request, "secret", 0).accepted);
+    supervisor.record_heartbeat_probe(0);
     supervisor.register_request("r1".into(), 0).unwrap();
     let events = supervisor.poll(50);
     assert!(matches!(events[0], SupervisorEvent::RequestTimeout(_)));
@@ -152,10 +153,61 @@ fn peer_clock_cannot_extend_the_local_heartbeat_deadline() {
         20
     ));
     assert_eq!(supervisor.last_heartbeat_ms(), Some(20));
+    supervisor.record_heartbeat_probe(20);
+    assert!(supervisor.poll(70).is_empty());
     assert!(matches!(
         supervisor.poll(120).as_slice(),
         [SupervisorEvent::HeartbeatTimeout { elapsed_ms: 100 }]
     ));
+}
+
+#[test]
+fn no_probe_during_registry_lock_stall_is_not_peer_failure() {
+    let mut supervisor = supervisor();
+    let request = HandshakeRequest::new("taomni-plugin-mfa", "1", "secret", vec![], vec![]);
+    assert!(supervisor.accept_handshake(&request, "secret", 0).accepted);
+    supervisor.record_heartbeat_probe(1);
+    assert!(supervisor.record_heartbeat(&Heartbeat { timestamp_ms: 1 }, 2));
+    assert!(supervisor.poll(2).is_empty());
+
+    // The monitor was unable to send a ping while an unrelated module
+    // held its registry lock. There is no missing peer response to judge.
+    supervisor.register_request("pending".into(), 2).unwrap();
+    assert!(matches!(
+        supervisor.poll(500).as_slice(),
+        [SupervisorEvent::RequestTimeout(_)]
+    ));
+    assert_eq!(supervisor.state(), HostState::Running);
+    assert_eq!(supervisor.last_heartbeat_ms(), Some(2));
+
+    supervisor.record_heartbeat_probe(500);
+    assert!(supervisor.record_heartbeat(&Heartbeat { timestamp_ms: 500 }, 501));
+    assert!(supervisor.poll(550).is_empty());
+    assert_eq!(supervisor.state(), HostState::Running);
+}
+
+#[test]
+fn late_monitor_gets_fresh_probe_but_unresponsive_peer_still_times_out() {
+    let mut supervisor = supervisor();
+    let request = HandshakeRequest::new("taomni-plugin-mfa", "1", "secret", vec![], vec![]);
+    assert!(supervisor.accept_handshake(&request, "secret", 0).accepted);
+    supervisor.record_heartbeat_probe(10);
+    assert!(supervisor.poll(20).is_empty());
+
+    // The probe was outstanding before the monitor itself stopped running.
+    // On return the first fresh probe gets the original detection window.
+    assert!(supervisor.poll(150).is_empty());
+    assert_eq!(supervisor.last_heartbeat_ms(), Some(0));
+    supervisor.record_heartbeat_probe(150);
+    assert!(supervisor.poll(200).is_empty());
+    supervisor.record_heartbeat_probe(200);
+    assert!(supervisor.poll(249).is_empty());
+    supervisor.record_heartbeat_probe(249);
+    assert!(matches!(
+        supervisor.poll(250).as_slice(),
+        [SupervisorEvent::HeartbeatTimeout { elapsed_ms: 100 }]
+    ));
+    assert_eq!(supervisor.state(), HostState::Crashed);
 }
 
 #[test]

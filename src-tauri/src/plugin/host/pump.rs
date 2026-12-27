@@ -18,36 +18,61 @@ impl HostProcess {
         check_cancel: bool,
     ) -> Result<RpcResponse, HostProcessError> {
         loop {
-            if check_cancel {
-                if self.cancellation.is_cancelled(id) {
-                    return Err(HostProcessError::Cancelled);
-                }
-                if let Some(permit) = &self.active_operation {
-                    permit.check_current().map_err(service_error)?;
+            // The worker can buffer replies while core scheduling is paused.
+            // Observe all currently ready arrivals before judging liveness,
+            // with the same bounded work and per-request authority checks as
+            // normal receives. A flooded queue cannot delay the deadline.
+            for _ in 0..128 {
+                self.check_receive(id, deadline, check_cancel)?;
+                match self.pump_one(None, Some(id))? {
+                    PumpOutcome::Response(response) => return Ok(response),
+                    PumpOutcome::Idle => break,
+                    PumpOutcome::Handled => {}
                 }
             }
-            let remaining = deadline.saturating_duration_since(Instant::now());
-            if remaining.is_zero() {
-                return Err(HostProcessError::Timeout);
-            }
-            self.send_heartbeat()?;
             if check_cancel {
                 for event in self.supervisor.poll(self.elapsed_ms()) {
                     match event {
                         SupervisorEvent::RequestTimeout(_) => {
                             return Err(HostProcessError::Timeout);
                         }
-                        SupervisorEvent::HeartbeatTimeout { .. } => {
+                        SupervisorEvent::HeartbeatTimeout { elapsed_ms } => {
+                            self.schedule_restart(HostFailureReason::HeartbeatTimeout {
+                                elapsed_ms,
+                            });
                             return Err(HostProcessError::Crashed);
                         }
                     }
                 }
             }
+            self.send_heartbeat()?;
+            let remaining = self.check_receive(id, deadline, check_cancel)?;
             match self.pump_one(Some(remaining.min(Duration::from_millis(20))), Some(id))? {
                 PumpOutcome::Response(response) => return Ok(response),
                 PumpOutcome::Idle | PumpOutcome::Handled => {}
             }
         }
+    }
+
+    fn check_receive(
+        &self,
+        id: &RequestId,
+        deadline: Instant,
+        check_cancel: bool,
+    ) -> Result<Duration, HostProcessError> {
+        if check_cancel {
+            if self.cancellation.is_cancelled(id) {
+                return Err(HostProcessError::Cancelled);
+            }
+            if let Some(permit) = &self.active_operation {
+                permit.check_current().map_err(service_error)?;
+            }
+        }
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        if remaining.is_zero() {
+            return Err(HostProcessError::Timeout);
+        }
+        Ok(remaining)
     }
 
     pub(super) fn pump_one(
@@ -157,6 +182,7 @@ impl HostProcess {
                 }
                 .notification(),
             ))?;
+        self.supervisor.record_heartbeat_probe(now_ms);
         let interval =
             (self.supervisor.config().heartbeat_timeout.as_millis() / 3).clamp(1, 1_000) as u64;
         self.next_heartbeat_ms = now_ms.saturating_add(interval);
@@ -188,7 +214,7 @@ impl HostProcess {
                             .is_some_and(|error| error.code == ErrorCode::RequestCancelled.as_i32())
                 });
         if !acknowledged {
-            self.schedule_restart();
+            self.schedule_restart(HostFailureReason::CancellationNotAcknowledged);
         }
     }
 }
