@@ -93,7 +93,7 @@ function DevicePanel({ instance, online, authorityChange = 0 }: Props) {
     storeDrafts(next, draftEpoch);
   };
   const updateDraft = (q: Question, text: string) => {
-    if (!data || data.deviceCapabilities?.reply !== true) return;
+    if (!data || data.deviceCapabilities?.observe !== true || data.deviceCapabilities?.reply !== true) return;
     updateLocalDraft(q.id, text ? {
       text, dispatchId: q.dispatchId, revision: q.revision, generation: data.snapshot.generation,
     } : null);
@@ -105,18 +105,18 @@ function DevicePanel({ instance, online, authorityChange = 0 }: Props) {
   };
 
   const handleError = useCallback((err: unknown, replyAuthority = false) => {
-    if (err instanceof ApiError && ["unauthorized", "origin_denied", "capability_denied"].includes(err.code)) {
+    if (err instanceof ApiError && ["unauthorized", "origin_denied", "capability_denied", "reply_authority_changed"].includes(err.code)) {
       // A denied snapshot or reply, and any revoked pairing, must not leave
       // drafts available on the next cold offline start. Other capabilities
       // may be independently revoked; hide their stale view until resynced.
       ++seq.current;
       replyBlocked.current = true;
-      if (err.code !== "capability_denied") {
+      if (err.code !== "capability_denied" && err.code !== "reply_authority_changed") {
         revokeDraftPairing(instance);
         ++draftVersion.current;
         latest.current = {};
         setDrafts({});
-      } else if (replyAuthority) storeDrafts({});
+      } else if (replyAuthority && err.code !== "reply_authority_changed") storeDrafts({});
       else {
         ++draftVersion.current;
         latest.current = {};
@@ -199,7 +199,7 @@ function DevicePanel({ instance, online, authorityChange = 0 }: Props) {
         handleError(new ApiError("unauthorized"));
         return;
       }
-      replyBlocked.current = res.deviceCapabilities?.reply !== true;
+      replyBlocked.current = res.deviceCapabilities?.observe !== true || res.deviceCapabilities?.reply !== true;
       // If the HTTP snapshot is newer than the notice, apply its reply epoch
       // first and then reread the local fence instead of showing pre-epoch drafts.
       if (typeof res.replyAuthorityEpoch === "string") {
@@ -253,7 +253,7 @@ function DevicePanel({ instance, online, authorityChange = 0 }: Props) {
   }), [instance, handleError]);
 
   const snapshotCaps = data?.deviceCapabilities ?? { observe: true, reply: false, approve: false, operate: false };
-  const caps = { ...snapshotCaps, reply: snapshotCaps.reply && replyEpochCurrent };
+  const caps = { ...snapshotCaps, reply: snapshotCaps.observe && snapshotCaps.reply && replyEpochCurrent && data?.replyAuthorityEpoch === draftEpoch };
   const roots = data?.authorizedWorkspaceRoots ?? [];
   const [folder, setFolder] = useState("");
   const root = selectedRoot || roots[0] || "";
@@ -269,7 +269,7 @@ function DevicePanel({ instance, online, authorityChange = 0 }: Props) {
   const submitAnswer = async (q: MobileOrchSnapshot["snapshot"]["questions"][number]) => {
     const body = (drafts[q.id]?.text ?? "").trim();
     if (!body || !online || !synced || sending || conflict(q) || !caps.reply || !data ||
-        draftEpoch === null || currentDraftReplyEpoch(instance) !== draftEpoch) return;
+        draftEpoch === null || data.replyAuthorityEpoch !== draftEpoch || currentDraftReplyEpoch(instance) !== draftEpoch) return;
     setSending(true);
     try {
       await request(instance, "/orchestration/answer", {
@@ -277,14 +277,20 @@ function DevicePanel({ instance, online, authorityChange = 0 }: Props) {
         dispatchId: q.dispatchId,
         revision: q.revision,
         expectedGeneration: data.snapshot.generation,
+        replyAuthorityEpoch: draftEpoch,
         body,
       });
-      if (!actionCurrent()) return;
+      if (!actionCurrent() || currentDraftReplyEpoch(instance) !== draftEpoch) return;
       updateDraft(q, "");
       setStatusMsg("答复已提交");
       load();
     } catch (err) {
-      if (actionCurrent()) handleError(err, true);
+      if (actionCurrent()) {
+        if (err instanceof ApiError && err.code === "reply_authority_changed") {
+          recordDraftReplyAuthority(instance, draftEpoch, false);
+        }
+        handleError(err, true);
+      }
     } finally {
       if (mounted.current) setSending(false);
     }

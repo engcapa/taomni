@@ -323,10 +323,7 @@ impl Auth {
     }
 
     pub fn capabilities_for(&self, id: &str) -> Option<DeviceCapabilities> {
-        self.devices
-            .iter()
-            .find(|d| d.device_id == id && valid(d, chrono::Utc::now().timestamp()))
-            .map(|d| d.capabilities)
+        self.authority_for(id).map(|d| d.capabilities)
     }
 
     pub fn set_capabilities(
@@ -386,7 +383,7 @@ impl Auth {
         };
         match cap {
             DeviceCapability::Observe => c.observe,
-            DeviceCapability::Reply => c.reply,
+            DeviceCapability::Reply => c.observe && c.reply,
             DeviceCapability::Approve => c.approve,
             DeviceCapability::Operate => c.operate,
         }

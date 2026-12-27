@@ -35,7 +35,7 @@ verification:
     ui_standard: [UI-BTN-03, UI-INP-01]
     actions: [2]
     checkpoints:
-    - {step: 2, expectation: 'Exactly one deliberate POST to the fixture contains current generation, dispatch, question and revision; no approval POST; revoked controls and local draft are absent or disabled.'}
+    - {step: 2, expectation: 'Exactly one deliberate POST to the fixture contains current generation, dispatch, question, revision and live reply authority epoch; no approval POST; revoked controls and local draft are absent or disabled.'}
     - {step: 3, expectation: Passing receipt covers both revocation paths.}
     - {step: 4, expectation: Receipt distinguishes browser from real native service.}
     - {step: 5, expectation: No runtime errors.}

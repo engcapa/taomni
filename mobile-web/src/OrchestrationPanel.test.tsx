@@ -47,6 +47,7 @@ describe("Mobile OrchestrationPanel (TASK-19 / R3-05 / R3-13)", () => {
         ],
       },
       deviceCapabilities: { observe: true, reply: true, approve: true, operate: true },
+      replyAuthorityEpoch: "0",
       authorizedWorkspaceRoots: ["/srv/profile/mobile-workspaces", "/srv/profile/extra-root"],
     });
     const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(() =>
@@ -114,6 +115,7 @@ it("requires review when the question changes and isolates drafts by device", as
     snapshot: { generation: "g1", runs: [], approvals: [], tasks: [],
       questions: [{ id: "q2", dispatchId: "d", revision, status: "open", body: "Confirm?" }] },
     deviceCapabilities: { observe: true, reply: true },
+    replyAuthorityEpoch: "0",
   })));
   const view = render(<OrchestrationPanel instance={instance} online={false} />);
   fireEvent.change(await screen.findByLabelText("答复草稿"), { target: { value: "offline" } });
@@ -211,6 +213,7 @@ it("fails closed without the canonical approval target and clears a revoked view
         previewHash: "h1", state: "open", personOnly: false, preview: { target: "only a hint" } }],
     },
     deviceCapabilities: { observe: true, reply: true, approve: true, operate: false },
+    replyAuthorityEpoch: "0",
   };
   let revoked = false;
   const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
@@ -240,6 +243,7 @@ it("recovers only local reply drafts on a cold offline start and requires a fres
         approvals: [{ id: "approval-cold", state: "open", targetId: "private target" }],
         questions: [{ ...question, revision }] },
       deviceCapabilities: { observe: true, reply: true, approve: true, operate: false },
+      replyAuthorityEpoch: "0",
     }));
   });
   const first = render(<OrchestrationPanel instance={paired} online />);
@@ -274,6 +278,7 @@ it("does not recover cached replies after confirmed device or reply-capability r
       snapshot: { generation: "g1", watermarkSeq: "3", runs: [], tasks: [], approvals: [],
         questions: [{ id: "q-revoked", dispatchId: "d", revision: "1", status: "open", body: "Question" }] },
       deviceCapabilities: { observe: true, reply, approve: false, operate: false },
+      replyAuthorityEpoch: reply ? "0" : "1",
     }));
   });
   const first = render(<OrchestrationPanel instance={paired} online />);
@@ -315,4 +320,24 @@ it("old UI callbacks cannot write or send an old draft after another tab loses a
   fireEvent.click(screen.getByTestId("mobile-orch-refresh"));
   expect(await screen.findByTestId("mobile-orch-error")).toHaveTextContent("设备授权已变化");
   expect(screen.queryByTestId("mobile-orch-draft-q")).toBeNull();
+});
+
+it("sends the authenticated snapshot reply epoch with every explicit answer", async () => {
+  const paired = { ...instance, deviceId: "answer-epoch" };
+  const snapshot = {
+    snapshot: { generation: "g", watermarkSeq: "1", runs: [], tasks: [], approvals: [],
+      questions: [{ id: "q", dispatchId: "d", revision: "1", body: "Question", status: "open" }] },
+    deviceCapabilities: { observe: true, reply: true, approve: false, operate: false },
+    deviceAuthorityRevision: "4", replyAuthorityEpoch: "2",
+  };
+  const calls = vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response(JSON.stringify(snapshot)));
+  render(<OrchestrationPanel instance={paired} online />);
+  fireEvent.change(await screen.findByTestId("mobile-orch-draft-q"), { target: { value: "New answer" } });
+  fireEvent.click(screen.getByTestId("mobile-orch-answer-q"));
+  await waitFor(() => {
+    const answer = calls.mock.calls.find(([url]) => String(url).endsWith("/answer"));
+    expect(JSON.parse(String(answer?.[1]?.body))).toMatchObject({
+      expectedGeneration: "g", replyAuthorityEpoch: "2", questionId: "q", body: "New answer",
+    });
+  });
 });

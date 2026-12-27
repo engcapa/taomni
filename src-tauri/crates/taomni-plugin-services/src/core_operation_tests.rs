@@ -39,8 +39,13 @@ fn core_work_blocks_revoke_until_its_lease_and_result_are_released() {
         .unwrap();
     assert!(permit.check_current().is_ok());
     assert!(!permit.lease().is_exclusive());
+    assert_eq!(permit.with_current(|| 42), Ok(42));
     let revocation = admission.begin_revoke(&[]).unwrap();
     assert!(revocation.hosts.is_empty());
+    assert_eq!(
+        permit.with_current(|| panic!("revoked publication")),
+        Err::<(), _>(CoreServiceError::StalePluginContext)
+    );
     assert_eq!(
         permit.check_current(),
         Err(CoreServiceError::StalePluginContext)

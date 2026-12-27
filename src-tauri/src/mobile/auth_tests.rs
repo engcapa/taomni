@@ -138,3 +138,22 @@ fn person_verification_is_one_attempt_and_cannot_survive_restart_or_regrant() {
     assert!(!auth.take_recent_person_verification(&id, 60));
     assert!(auth.confirm_person_verification(&id, &challenge).is_err());
 }
+
+#[test]
+fn r41_reply_capability_requires_observe() {
+    let mut auth = Auth::default();
+    let code = auth.pairing_code();
+    let paired = auth.pair("fixture", &code, None, "127.0.0.1").unwrap();
+    let id = paired["device_id"].as_str().unwrap();
+    assert!(auth.has_capability(id, DeviceCapability::Reply));
+    auth.set_capabilities(
+        id,
+        DeviceCapabilities {
+            observe: false,
+            reply: true,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert!(!auth.has_capability(id, DeviceCapability::Reply));
+}

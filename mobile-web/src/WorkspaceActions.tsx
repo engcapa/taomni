@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ApiError, request, errorText, type Instance } from "./api";
 
 interface CloneReceipt {
@@ -49,18 +49,33 @@ export function WorkspaceActions({ instance, generation, target, origins, disabl
     operationId ? "checking" : "idle",
   );
   const pendingClone = unresolved(cloneState);
+  const alive = useRef(true);
+  const busy = useRef(false);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+      if (busy.current) setSending(false);
+    };
+  }, [setSending]);
   const applyClone = (receipt: CloneReceipt, expected?: string | null) => {
     if (receipt.action !== "cloneJob" || (expected && receipt.operationId !== expected) ||
         !["idle", "running", "cancelling", "succeeded", "cancelled", "failed", "unknown"].includes(receipt.status)) {
       throw new Error("克隆回执不完整，请核对结果。");
     }
-    if (receipt.operationId) {
+    if (!alive.current) return;
+    if (receipt.status === "idle") {
+      // A live exact status receipt confirmed there is no unresolved host
+      // intent. Retire only that ID; a deliberate new start requires a click.
+      if (!expected || savedClone(cloneKey) === expected) rememberClone(cloneKey, null);
+      setOperationId(null);
+    } else if (receipt.operationId) {
       rememberClone(cloneKey, receipt.operationId);
       setOperationId(receipt.operationId);
     }
     setCloneState(receipt.status);
     switch (receipt.status) {
-      case "idle": setResult("此目录没有已知克隆任务。"); break;
+      case "idle": setResult(receipt.destinationExists === true ? "此目录没有待核对的克隆任务；目录已存在，请先读取当前提交基线。" : "此目录没有已知克隆任务。"); break;
       case "running": setResult("正在克隆 " + target); break;
       case "cancelling": setResult("正在停止克隆进程…"); break;
       case "succeeded": setResult(receipt.destinationExists === false
@@ -104,7 +119,8 @@ export function WorkspaceActions({ instance, generation, target, origins, disabl
   }, [operationId, disabled, pendingClone, generation, target, instance.endpoint, instance.token]);
 
   const cloneAction = async (action: "clone" | "clone_status" | "clone_cancel") => {
-    if (disabled) return;
+    if (disabled || busy.current) return;
+    busy.current = true;
     setSending(true);
     setError("");
     setHead("");
@@ -124,6 +140,7 @@ export function WorkspaceActions({ instance, generation, target, origins, disabl
       });
       applyClone(receipt, id);
     } catch (err) {
+      if (!alive.current) return;
       // A definite HTTP rejection was not an accepted start. Network or
       // invalid-response failures are ambiguous: retain the ID, never replay.
       if (action === "clone" && err instanceof ApiError &&
@@ -138,14 +155,16 @@ export function WorkspaceActions({ instance, generation, target, origins, disabl
       }
       setError(errorText(err));
     } finally {
-      setSending(false);
+      busy.current = false;
+      if (alive.current) setSending(false);
     }
   };
   const files = paths.split("\n").filter(Boolean);
   const valid = files.length && files.every((f) => !f.startsWith("/") && !f.includes("\\") &&
     f.split("/").every((part) => part && ![".", "..", ".git"].includes(part)));
   const run = async (action: "create" | "inspect" | "commit") => {
-    if (disabled) return;
+    if (disabled || busy.current) return;
+    busy.current = true;
     setSending(true);
     setError("");
     setResult("");
@@ -156,6 +175,7 @@ export function WorkspaceActions({ instance, generation, target, origins, disabl
           action, targetDir: target, expectedGeneration: generation,
           ...(action === "commit" ? { authorName, authorEmail, commitMessage, files, expectedHeadOid: head } : {}),
         });
+      if (!alive.current) return;
       if (res.action !== action || (["inspect", "commit"].includes(action) && !res.headOid)) {
         throw new Error("工作区回执不完整，请刷新后核对。");
       }
@@ -167,9 +187,10 @@ export function WorkspaceActions({ instance, generation, target, origins, disabl
       }
       if (action === "create") setResult("已准备工作区 " + target);
     } catch (err) {
-      setError(errorText(err));
+      if (alive.current) setError(errorText(err));
     } finally {
-      setSending(false);
+      busy.current = false;
+      if (alive.current) setSending(false);
     }
   };
 
@@ -181,12 +202,12 @@ export function WorkspaceActions({ instance, generation, target, origins, disabl
       <label>仓库地址<input value={repoUrl} disabled={pendingClone} onChange={(e) => setRepoUrl(e.target.value)} /></label>
       <button type="button" data-testid="mobile-orch-clone"
         disabled={cloneState === "cancelling" || cloneState === "checking"}
-        onClick={() => void cloneAction(pendingClone ? "clone_cancel" : repoUrl.trim() ? "clone" : "clone_status")}>
-        {pendingClone ? "取消克隆" : repoUrl.trim() ? "克隆到此目录" : "核对克隆状态"}
+        onClick={() => void cloneAction(cloneState === "unknown" ? "clone_status" : pendingClone ? "clone_cancel" : repoUrl.trim() ? "clone" : "clone_status")}>
+        {cloneState === "unknown" ? "核对克隆状态" : pendingClone ? "取消克隆" : repoUrl.trim() ? "克隆到此目录" : "核对克隆状态"}
       </button>
       <button type="button" data-testid="mobile-orch-inspect"
         onClick={() => pendingClone ? void cloneAction("clone_status") : void run("inspect")}>
-        {pendingClone ? "核对克隆状态" : "读取提交基线"}
+        {pendingClone ? "查询克隆回执" : "读取提交基线"}
       </button>
       {head && <>
         <p>HEAD · {head}</p>

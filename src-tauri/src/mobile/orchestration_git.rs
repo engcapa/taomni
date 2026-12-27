@@ -1,8 +1,10 @@
 //! Isolated Git commit scoping, host-authorized clone sources, and host-resolved proxy helpers
 //! for Mobile orchestration workspace routes (R3-04 / CR-01).
 
-use super::server::{ApiError, Service};
-use crate::orchestration::worktree_mgr::WorktreeManager;
+use super::{
+    orchestration_workspace::WorkspaceMutation,
+    server::{ApiError, Service},
+};
 use std::collections::BTreeSet;
 use std::path::{Component, Path as StdPath, PathBuf};
 use std::process::{Command, Stdio};
@@ -208,7 +210,12 @@ pub(super) fn validate_commit_files(
     Ok(verified)
 }
 
-fn run_git_env(cwd: &StdPath, envs: &[(&str, &str)], args: &[&str]) -> Result<String, ApiError> {
+pub(super) fn run_git_env(
+    gate: &WorkspaceMutation,
+    cwd: &StdPath,
+    envs: &[(&str, &str)],
+    args: &[&str],
+) -> Result<String, ApiError> {
     let mut cmd = Command::new("git");
     cmd.env_clear()
         .current_dir(cwd)
@@ -228,6 +235,8 @@ fn run_git_env(cwd: &StdPath, envs: &[(&str, &str)], args: &[&str]) -> Result<St
             "-c",
             "core.fsmonitor=false",
             "-c",
+            "core.quotePath=false",
+            "-c",
             "submodule.recurse=false",
         ])
         .args(args)
@@ -235,11 +244,7 @@ fn run_git_env(cwd: &StdPath, envs: &[(&str, &str)], args: &[&str]) -> Result<St
     for (k, v) in envs {
         cmd.env(k, v);
     }
-    let out = cmd.output().map_err(|_| "git_commit_failed")?;
-    if !out.status.success() {
-        return Err("git_commit_failed".into());
-    }
-    Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
+    gate.run_git(cmd, args.first() == Some(&"update-ref"))
 }
 
 /// Commit STRICTLY the requested literal files using an isolated temporary `GIT_INDEX_FILE`
@@ -247,6 +252,7 @@ fn run_git_env(cwd: &StdPath, envs: &[(&str, &str)], args: &[&str]) -> Result<St
 /// advance the branch via compare-and-swap `update-ref`, and preserve all OTHER pre-existing
 /// staged entries in the repository's real `.git/index` untouched (R3-04)!
 pub(super) fn isolated_literal_commit(
+    gate: &WorkspaceMutation,
     target: &StdPath,
     expected_head: &str,
     verified_files: &[String],
@@ -254,12 +260,15 @@ pub(super) fn isolated_literal_commit(
     author_name: &str,
     author_email: &str,
 ) -> Result<(String, Vec<String>), ApiError> {
-    let current_head = WorktreeManager::run_safe_git(target, &["rev-parse", "HEAD"])
-        .unwrap_or_else(|_| "UNBORN".into());
+    let current_head = match run_git_env(gate, target, &[], &["rev-parse", "HEAD"]) {
+        Ok(head) => head,
+        Err(error) if error.0 == "git_commit_failed" => "UNBORN".into(),
+        Err(error) => return Err(error),
+    };
     if current_head != expected_head {
         return Err("head_mismatch".into());
     }
-    let branch_ref = WorktreeManager::run_safe_git(target, &["symbolic-ref", "HEAD"])
+    let branch_ref = run_git_env(gate, target, &[], &["symbolic-ref", "HEAD"])
         .map_err(|_| "git_detached_head_denied")?;
 
     let tmp = tempfile::tempdir().map_err(|_| "git_commit_failed")?;
@@ -269,15 +278,16 @@ pub(super) fn isolated_literal_commit(
 
     let has_head = current_head != "UNBORN";
     if has_head {
-        run_git_env(target, &idx_env, &["read-tree", &current_head])?;
+        run_git_env(gate, target, &idx_env, &["read-tree", &current_head])?;
     }
 
     for f in verified_files {
         let full = target.join(f);
         if full.is_file() {
-            run_git_env(target, &idx_env, &["update-index", "--add", "--", f])?;
+            run_git_env(gate, target, &idx_env, &["update-index", "--add", "--", f])?;
         } else if has_head {
             let in_head = run_git_env(
+                gate,
                 target,
                 &idx_env,
                 &["ls-tree", "--name-only", &current_head, "--", f],
@@ -288,6 +298,7 @@ pub(super) fn isolated_literal_commit(
                 return Err("path_denied".into());
             }
             run_git_env(
+                gate,
                 target,
                 &idx_env,
                 &["update-index", "--force-remove", "--", f],
@@ -297,10 +308,12 @@ pub(super) fn isolated_literal_commit(
         }
     }
 
-    let new_tree = run_git_env(target, &idx_env, &["write-tree"])?;
+    let new_tree = run_git_env(gate, target, &idx_env, &["write-tree"])?;
     let actual_changed: Vec<String> = if has_head {
-        let head_tree = WorktreeManager::run_safe_git(
+        let head_tree = run_git_env(
+            gate,
             target,
+            &[],
             &["rev-parse", &format!("{current_head}^{{tree}}")],
         )
         .map_err(|_| "git_commit_failed")?;
@@ -308,6 +321,7 @@ pub(super) fn isolated_literal_commit(
             return Err("nothing_to_commit".into());
         }
         run_git_env(
+            gate,
             target,
             &idx_env,
             &[
@@ -326,6 +340,7 @@ pub(super) fn isolated_literal_commit(
         .collect()
     } else {
         run_git_env(
+            gate,
             target,
             &idx_env,
             &["ls-tree", "-r", "--name-only", &new_tree],
@@ -357,12 +372,18 @@ pub(super) fn isolated_literal_commit(
     ];
     let new_commit = if has_head {
         run_git_env(
+            gate,
             target,
             &author_envs,
             &["commit-tree", &new_tree, "-p", &current_head, "-m", msg],
         )?
     } else {
-        run_git_env(target, &author_envs, &["commit-tree", &new_tree, "-m", msg])?
+        run_git_env(
+            gate,
+            target,
+            &author_envs,
+            &["commit-tree", &new_tree, "-m", msg],
+        )?
     };
 
     // Atomic CAS ref update: fails with `head_mismatch` if HEAD drifted concurrently!
@@ -371,36 +392,61 @@ pub(super) fn isolated_literal_commit(
     } else {
         "0000000000000000000000000000000000000000"
     };
-    if WorktreeManager::run_safe_git(target, &["update-ref", &branch_ref, &new_commit, cas_old])
-        .is_err()
-    {
-        return Err("head_mismatch".into());
+    gate.check()?;
+    if let Err(error) = run_git_env(
+        gate,
+        target,
+        &[],
+        &["update-ref", &branch_ref, &new_commit, cas_old],
+    ) {
+        // Inspect only under still-live authority; an unprovable update is
+        // never reported as a safe retry. A known different ref preserves
+        // the explicit concurrent-HEAD conflict contract.
+        if let Ok(observed) =
+            run_git_env(gate, target, &[], &["rev-parse", "--verify", &branch_ref])
+        {
+            if observed != current_head && observed != new_commit {
+                return Err("head_mismatch".into());
+            }
+        }
+        return Err(error);
     }
 
     // Sync ONLY the committed literal paths in the real `.git/index` so all other pre-existing
     // staged files remain completely untouched!
     for f in &actual_changed {
-        let entry = WorktreeManager::run_safe_git(target, &["ls-tree", &new_tree, "--", f]).ok();
+        let entry = Some(
+            run_git_env(gate, target, &[], &["ls-tree", &new_tree, "--", f])
+                .map_err(|_| "workspace_outcome_unresolved")?,
+        );
         if let Some(line) = entry.filter(|s| !s.is_empty()) {
             // Format: "<mode> <type> <oid>\t<path>"
             let mut parts = line.split_whitespace();
             if let (Some(mode), Some(_ty), Some(oid)) = (parts.next(), parts.next(), parts.next()) {
-                let _ = WorktreeManager::run_safe_git(
+                run_git_env(
+                    gate,
                     target,
+                    &[],
                     &[
                         "update-index",
                         "--add",
                         "--cacheinfo",
                         &format!("{mode},{oid},{f}"),
                     ],
-                );
+                )
+                .map_err(|_| "workspace_outcome_unresolved")?;
             }
         } else {
-            let _ =
-                WorktreeManager::run_safe_git(target, &["update-index", "--force-remove", "--", f]);
+            run_git_env(
+                gate,
+                target,
+                &[],
+                &["update-index", "--force-remove", "--", f],
+            )
+            .map_err(|_| "workspace_outcome_unresolved")?;
         }
     }
-
+    gate.check().map_err(|_| "workspace_outcome_unresolved")?;
     Ok((new_commit, actual_changed))
 }
 

@@ -3,6 +3,7 @@
 use super::{
     auth::DeviceCapability,
     orchestration_git::{resolve_authorized_workspace_target, validate_clone_source},
+    orchestration_workspace::VaultFence,
     server::{ApiError, Service},
 };
 use crate::orchestration::{
@@ -48,6 +49,7 @@ struct Binding {
     target: PathBuf,
     target_hash: String,
     vault_epoch: u64,
+    vault_fence: Option<Arc<VaultFence>>,
 }
 
 impl Binding {
@@ -63,14 +65,23 @@ impl Binding {
             target,
             target_hash,
             vault_epoch: service.vault_epoch(),
+            vault_fence: None,
         })
     }
     fn recheck(&self, s: &Service, source: &str) -> Result<(), &'static str> {
         let service = s.core.state().core.orchestration.service();
         if s.cancel.is_cancelled()
             || service.is_frozen()
+            || service.is_vault_locked()
             || service.generation() != self.generation
             || service.vault_epoch() != self.vault_epoch
+        {
+            return Err("clone_revoked");
+        }
+        if self
+            .vault_fence
+            .as_ref()
+            .is_none_or(|fence| fence.check(s).is_err())
         {
             return Err("clone_revoked");
         }
@@ -167,6 +178,56 @@ fn read_receipt(
         .map_err(|_| "clone_receipt_unavailable".into())
 }
 
+/// Reconciliation may observe the exact receipt from this authenticated
+/// pairing's former operate epoch. This never transfers execution authority.
+fn prior_binding(s: &Service, binding: &Binding, id: &str) -> Result<Option<Binding>, ApiError> {
+    let prefix = format!("mobile-clone:{}:", binding.device);
+    let owners =
+        s.core
+            .state()
+            .core
+            .orchestration
+            .service()
+            .with_store(|store| {
+                let mut stmt = store.conn.prepare(
+            "SELECT principal_id FROM idempotency_keys WHERE generation=?1 AND command=?2
+             AND request_id=?3 AND entity_ref=?4 AND substr(principal_id,1,length(?5))=?5
+             AND principal_id!=?6 LIMIT 2",
+        ).map_err(|e| e.to_string())?;
+                let rows = stmt
+                    .query_map(
+                        params![
+                            binding.generation,
+                            COMMAND,
+                            id,
+                            binding.target_hash,
+                            prefix,
+                            binding.owner
+                        ],
+                        |r| r.get::<_, String>(0),
+                    )
+                    .map_err(|e| e.to_string())?;
+                rows.collect::<Result<Vec<_>, _>>()
+                    .map_err(|e| e.to_string())
+            })
+            .map_err(|_| "clone_receipt_unavailable")?;
+    match owners.as_slice() {
+        [] => Ok(None),
+        [owner] => {
+            let epoch = owner
+                .strip_prefix(&prefix)
+                .and_then(|s| s.parse::<i64>().ok())
+                .filter(|epoch| *epoch >= 0 && *epoch < binding.epoch)
+                .ok_or("clone_receipt_unavailable")?;
+            let mut previous = binding.clone();
+            previous.owner = owner.clone();
+            previous.epoch = epoch;
+            Ok(Some(previous))
+        }
+        _ => Err("clone_receipt_unavailable".into()),
+    }
+}
+
 fn store_terminal(
     s: &Service,
     binding: &Binding,
@@ -222,20 +283,28 @@ fn id_or_new(raw: Option<&str>) -> Result<String, ApiError> {
     Ok(id.to_string())
 }
 
-/// Called with the live device lock held by the route. Persist the exact
+/// Acquire Vault admission before the device lock. Persist the exact
 /// source/target/epoch binding before scheduling any child. A retry returns
 /// the old receipt instead of restarting network I/O.
 pub(super) fn start(
     s: &Service,
     device: String,
     epoch: i64,
+    request_vault_epoch: u64,
+    generation: &str,
     target: PathBuf,
     source: String,
     proxy: Option<String>,
     requested_id: Option<&str>,
 ) -> Result<Value, ApiError> {
     let deadline = Instant::now() + TIMEOUT;
-    let binding = Binding::new(s, device, epoch, target)?;
+    let fence = VaultFence::begin(s, request_vault_epoch, deadline)?;
+    let auth = s.runtime.auth.lock().map_err(|_| "clone_revoked")?;
+    let mut binding = Binding::new(s, device, epoch, target)?;
+    if binding.generation != generation || !binding.device_live(&auth) {
+        return Err("clone_revoked".into());
+    }
+    binding.vault_fence = Some(Arc::new(fence));
     binding.recheck(s, &source)?;
     if requested_id.is_none() {
         if binding.target.symlink_metadata().is_ok() {
@@ -253,6 +322,10 @@ pub(super) fn start(
             return Err("clone_request_mismatch".into());
         }
         return status(s, &binding.device, epoch, &binding.target, Some(&id), false);
+    }
+    // An old operation ID is a receipt lookup, not a new execution intent.
+    if prior_binding(s, &binding, &id)?.is_some() {
+        return Err("clone_request_mismatch".into());
     }
     if binding.target.symlink_metadata().is_ok() {
         return Err("workspace_already_exists".into());
@@ -283,6 +356,9 @@ pub(super) fn start(
         .orchestration
         .service()
         .commit(|store| {
+            binding.recheck(s, &source).map_err(|message| {
+                OrchestrationError::new(ErrorCode::Unauthorized, false, message)
+            })?;
             // Do not allow a fresh operation ID to evade an unresolved operation
             // on this exact destination, even under another device/generation.
             let busy: bool = store
@@ -464,10 +540,28 @@ fn run_clone(
     if let Err(error) = check_admission(s, binding, source, token, deadline, &auth) {
         return fail_stage(receipt, error, tmp);
     }
-    let Ok(mut child) = cmd.spawn() else {
-        return fail_stage(receipt, "git_clone_failed", tmp);
+    let Some(fence) = binding.vault_fence.as_ref() else {
+        return fail_stage(receipt, "clone_revoked", tmp);
     };
-    if containment.attach(&child).is_err() {
+    let (mut child, attached) = match fence.with_current(s, || {
+        let child = cmd.spawn().map_err(|_| "git_clone_failed")?;
+        let attached = containment.attach(&child).is_ok();
+        Ok((child, attached))
+    }) {
+        Ok(child) => child,
+        Err(error) => {
+            return fail_stage(
+                receipt,
+                if error.0 == "git_clone_failed" {
+                    "git_clone_failed"
+                } else {
+                    "clone_revoked"
+                },
+                tmp,
+            );
+        }
+    };
+    if !attached {
         let _ = child.kill();
         containment.terminate();
         drop(auth);
@@ -538,7 +632,15 @@ fn run_clone(
         .is_ok();
     if !marker_ok {
         failed(receipt, "clone_receipt_unavailable");
-    } else if crate::filebrowser::local_ops::rename_no_replace(&staged, &binding.target).is_err() {
+    } else if let Err(error) = check_admission(s, binding, source, token, deadline, &auth) {
+        return fail_stage(receipt, error, tmp);
+    } else if fence
+        .with_current(s, || {
+            crate::filebrowser::local_ops::rename_no_replace(&staged, &binding.target)
+                .map_err(|_| "git_clone_failed".into())
+        })
+        .is_err()
+    {
         failed(
             receipt,
             if binding.target.symlink_metadata().is_ok() {
@@ -628,12 +730,30 @@ pub(super) fn status(
     if cancel && operation.is_none() {
         return Err("invalid_clone_operation".into());
     }
-    let binding = Binding::new(s, device.to_owned(), epoch, target.to_path_buf())?;
+    let mut binding = Binding::new(s, device.to_owned(), epoch, target.to_path_buf())?;
     let operation = operation.map(|raw| id_or_new(Some(raw))).transpose()?;
-    let Some((id, _, state, mut receipt)) = read_receipt(s, &binding, operation.as_deref())? else {
-        return Ok(
-            json!({"action":"cloneJob","operationId":operation,"status":if operation.is_some() {"unknown"} else {"idle"},"targetDir":target,"destinationExists":target.symlink_metadata().is_ok()}),
-        );
+    let mut record = read_receipt(s, &binding, operation.as_deref())?;
+    if record.is_none() {
+        if let Some(id) = operation.as_deref() {
+            if let Some(prior) = prior_binding(s, &binding, id)? {
+                binding = prior;
+                record = read_receipt(s, &binding, Some(id))?;
+            }
+        }
+    }
+    let Some((id, _, state, mut receipt)) = record else {
+        // A missing exact durable intent can be retired only when there is no
+        // unresolved intent on this destination (including another epoch or
+        // device). Never disclose a peer receipt or release an unknown fence.
+        let unresolved_target = s.core.state().core.orchestration.service().with_store(|store| {
+            store.conn.query_row(
+                "SELECT EXISTS(SELECT 1 FROM idempotency_keys WHERE command=?1 AND entity_ref=?2 AND state='in_flight')",
+                params![COMMAND, binding.target_hash], |r| r.get::<_,bool>(0),
+            ).map_err(|e|e.to_string())
+        }).map_err(|_| "clone_receipt_unavailable")?;
+        return Ok(json!({"action":"cloneJob","operationId":operation,
+            "status":if unresolved_target {"unknown"} else {"idle"},
+            "targetDir":target,"destinationExists":target.symlink_metadata().is_ok()}));
     };
     if state == "in_flight" {
         let active = s

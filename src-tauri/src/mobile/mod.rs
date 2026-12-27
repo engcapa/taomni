@@ -16,6 +16,7 @@ pub use listener_policy::ListenerConfig;
 mod orchestration_clone;
 mod orchestration_git;
 pub mod orchestration_routes;
+mod orchestration_workspace;
 pub mod pty_broker;
 mod replay;
 mod server;

@@ -91,3 +91,24 @@ it("does not replay a clone after its response is lost and checks the exact oper
   expect(sent.filter((body) => body.action === "clone")).toHaveLength(1);
   expect(sent.some((body) => body.action === "clone_status" && body.operationId === operationId)).toBe(true);
 });
+
+it("retires an exact missing operation only after a live Core status check, never auto-replays it", async () => {
+  const id = "11111111-1111-4111-8111-111111111111";
+  sessionStorage.setItem(JSON.stringify(["mobile-clone", instance.id, instance.deviceId, generation, target]), id);
+  const sent: Array<Record<string, unknown>> = [];
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (_url, init) => {
+    const body = payload(init);
+    sent.push(body);
+    return new Response(JSON.stringify({ action: "cloneJob", operationId: id, status: "idle", destinationExists: false }));
+  });
+  const view = render(<Workspace />);
+  fireEvent.click(screen.getByText(/管理工作区/));
+  await screen.findByText("此目录没有已知克隆任务。", {}, { timeout: 3000 });
+  expect(sessionStorage.getItem(JSON.stringify(["mobile-clone", instance.id, instance.deviceId, generation, target]))).toBeNull();
+  expect(screen.getByTestId("mobile-orch-create")).toBeEnabled();
+  expect(sent).toEqual([{ action: "clone_status", targetDir: target, expectedGeneration: generation, operationId: id }]);
+  view.unmount();
+  render(<Workspace />);
+  expect(screen.getByTestId("mobile-orch-create")).toBeEnabled();
+  expect(sent).toHaveLength(1);
+});

@@ -468,3 +468,219 @@ async fn mobile_clone_managed_process_cancel_revoke_and_reconcile() {
         fixture.assert_no_staging();
     }
 }
+
+#[tokio::test]
+async fn r41_regranted_device_can_reconcile_its_exact_prior_terminal_clone() {
+    let fixture = Fixture::new();
+    let target = fixture.root.join("old-terminal");
+    let core = fixture.service.core.state().core.orchestration.service();
+    let (binding, id, receipt) = {
+        let auth = fixture.service.runtime.auth.lock().unwrap();
+        let epoch = auth.handover_epoch(&fixture.device).unwrap();
+        (
+            Binding::new(
+                &fixture.service,
+                fixture.device.clone(),
+                epoch,
+                target.clone(),
+            )
+            .map_err(|e| e.0)
+            .unwrap(),
+            uuid::Uuid::new_v4().to_string(),
+            Receipt {
+                nonce: uuid::Uuid::new_v4().to_string(),
+                status: "cancelled".into(),
+                error: Some("clone_revoked".into()),
+                host_proxy_used: false,
+                cleanup_pending: false,
+            },
+        )
+    };
+    core.commit(|store| {
+        store.conn.execute(
+            "INSERT INTO idempotency_keys(generation,principal_id,command,request_id,args_hash,state,entity_ref,receipt_json,expires_at,created_at) VALUES(?1,?2,?3,?4,'fixture','committed',?5,?6,?7,?8)",
+            params![binding.generation,binding.owner,COMMAND,id,binding.target_hash,serde_json::to_string(&receipt).unwrap(),i64::MAX,now_ms()]
+        ).unwrap();
+        Ok(())
+    }).unwrap();
+    {
+        let mut auth = fixture.service.runtime.auth.lock().unwrap();
+        let allowed = auth.capabilities_for(&fixture.device).unwrap();
+        auth.set_capabilities(
+            &fixture.device,
+            DeviceCapabilities {
+                operate: false,
+                ..allowed
+            },
+        )
+        .unwrap();
+        auth.set_capabilities(&fixture.device, allowed).unwrap();
+        assert_ne!(auth.handover_epoch(&fixture.device), Some(binding.epoch));
+    }
+    let status = fixture
+        .route("clone_status", &target, &id, None)
+        .await
+        .unwrap();
+    assert_eq!(status["status"], "cancelled");
+    assert_eq!(status["operationId"], id);
+    assert!(!target.exists());
+}
+
+#[tokio::test]
+async fn r41_locked_vault_prevents_workspace_creation_and_clone_start() {
+    let fixture = Fixture::new();
+    let core = fixture.service.core.state().core.orchestration.service();
+    core.on_vault_locked(now_ms()).unwrap();
+    let target = fixture.root.join("locked-create");
+    let id = uuid::Uuid::new_v4().to_string();
+    assert!(fixture.route("create", &target, &id, None).await.is_err());
+    assert!(!target.exists());
+    assert!(
+        fixture
+            .route(
+                "clone",
+                &target,
+                &id,
+                Some("https://example.invalid/team/x.git")
+            )
+            .await
+            .is_err()
+    );
+    assert!(!target.exists());
+    assert!(
+        fixture
+            .service
+            .runtime
+            .clone_jobs
+            .0
+            .lock()
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[tokio::test]
+async fn r41_mobile_answer_is_bound_to_current_reply_authority_and_receipt() {
+    use crate::mobile::orchestration_routes::{AnswerBody, answer};
+    use crate::orchestration::contract::{AskQuestionParams, CreateRunParams, CreateTaskParams};
+    let fixture = Fixture::new();
+    let core = fixture.service.core.state().core.orchestration.service();
+    let (question, dispatch) = core
+        .commit(|store| {
+            let (run, _) = store.create_run(
+                "human",
+                &CreateRunParams {
+                    project_id: "repo".into(),
+                    base_ref: "main".into(),
+                    objective: "Question fixture".into(),
+                    lead_agent: "Claude Code".into(),
+                    policy_ref: None,
+                },
+                now_ms(),
+            )?;
+            store.create_task(
+                &CreateTaskParams {
+                    run_id: run,
+                    title: "Question".into(),
+                    agent_id: "Claude Code".into(),
+                    parent_task_id: None,
+                    depends_on: vec![],
+                    spec: json!({"planOnly":false}),
+                    requested_scope: vec!["worktree:read".into()],
+                    branch: None,
+                },
+                now_ms(),
+            )?;
+            let claim = store.claim_next(now_ms())?.unwrap();
+            store.mark_dispatch_active(&claim.dispatch_id, now_ms())?;
+            let (id, _) = store.ask_question(
+                &AskQuestionParams {
+                    dispatch_id: claim.dispatch_id.clone(),
+                    question_id: None,
+                    body: "Question?".into(),
+                    allowed_responders: vec!["human".into()],
+                    deadline_ms: None,
+                },
+                now_ms(),
+            )?;
+            Ok((id, claim.dispatch_id))
+        })
+        .unwrap();
+    let (old, current) = {
+        let mut auth = fixture.service.runtime.auth.lock().unwrap();
+        let enabled = DeviceCapabilities {
+            reply: true,
+            ..auth.capabilities_for(&fixture.device).unwrap()
+        };
+        auth.set_capabilities(&fixture.device, enabled).unwrap();
+        let old = auth
+            .authority_for(&fixture.device)
+            .unwrap()
+            .reply_epoch
+            .to_string();
+        auth.set_capabilities(
+            &fixture.device,
+            DeviceCapabilities {
+                observe: false,
+                ..enabled
+            },
+        )
+        .unwrap();
+        auth.set_capabilities(&fixture.device, enabled).unwrap();
+        (
+            old,
+            auth.authority_for(&fixture.device)
+                .unwrap()
+                .reply_epoch
+                .to_string(),
+        )
+    };
+    async fn post(
+        fixture: &Fixture,
+        question: &str,
+        dispatch: &str,
+        epoch: Option<&str>,
+    ) -> Result<Value, String> {
+        let body: AnswerBody = serde_json::from_value(json!({
+            "questionId": question, "dispatchId": dispatch, "revision":"1", "body":"Proceed",
+            "expectedGeneration":fixture.generation,"requestId":"answer-fixture", "replyAuthorityEpoch":epoch,
+        })).unwrap();
+        answer(
+            State(fixture.service.clone()),
+            ConnectInfo("127.0.0.1:33333".parse().unwrap()),
+            fixture.headers.clone(),
+            Json(body),
+        )
+        .await
+        .map(|v| v.0)
+        .map_err(|e| e.0)
+    }
+    assert_eq!(
+        post(&fixture, &question, &dispatch, None)
+            .await
+            .unwrap_err(),
+        "reply_authority_changed"
+    );
+    assert_eq!(
+        post(&fixture, &question, &dispatch, Some(&old))
+            .await
+            .unwrap_err(),
+        "reply_authority_changed"
+    );
+    let first = post(&fixture, &question, &dispatch, Some(&current))
+        .await
+        .unwrap();
+    assert_eq!(
+        post(&fixture, &question, &dispatch, Some(&current))
+            .await
+            .unwrap(),
+        first
+    );
+    // Exactly one committed result; prior-epoch requests never receive it.
+    assert_eq!(
+        post(&fixture, &question, &dispatch, Some(&old))
+            .await
+            .unwrap_err(),
+        "reply_authority_changed"
+    );
+}

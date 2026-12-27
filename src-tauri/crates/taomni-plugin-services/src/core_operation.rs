@@ -151,6 +151,12 @@ impl CoreOperationPermit {
     }
 
     pub fn check_current(&self) -> Result<(), CoreServiceError> {
+        self.with_current(|| ())
+    }
+
+    /// Linearize a short publication or child admission with Vault revocation.
+    /// The action must not call admission, acquire a Vault lease or wait for work.
+    pub fn with_current<T>(&self, action: impl FnOnce() -> T) -> Result<T, CoreServiceError> {
         if Instant::now() >= self.deadline {
             return Err(CoreServiceError::TimedOut);
         }
@@ -167,7 +173,7 @@ impl CoreOperationPermit {
         {
             return Err(CoreServiceError::StalePluginContext);
         }
-        Ok(())
+        Ok(action())
     }
 }
 

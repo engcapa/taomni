@@ -34,10 +34,11 @@ def probe(endpoint, case_dir, browser):
                                             'state': 'open', 'revision': '1', 'ownerLabel': 'main',
                                             'previewHash': 'qa-preview', 'personOnly': True,
                                             'preview': {'summary': 'QA approval preview'}}]},
+                'replyAuthorityEpoch': '1' if reply else '2',
                 'deviceCapabilities': {'observe': True, 'reply': reply, 'approve': True, 'operate': False},
             })
         writes.append((path, route.request.post_data_json))
-        if path.endswith('/answer') and reply and question_open:
+        if path.endswith('/answer') and reply and question_open and route.request.post_data_json.get('replyAuthorityEpoch') == '1':
             question_open = False
             return route.fulfill(json={'accepted': True})
         return route.fulfill(status=403, json={'error': 'capability_denied'})
@@ -125,7 +126,7 @@ def probe(endpoint, case_dir, browser):
         expect(page.get_by_test_id('mobile-orch-status')).to_have_text('答复已提交')
         assert writes == [('/api/v1/orchestration/answer', {
             'questionId': 'qa-q', 'dispatchId': 'qa-dispatch', 'revision': '2',
-            'expectedGeneration': 'qa-generation', 'body': 'QA edited offline',
+            'expectedGeneration': 'qa-generation', 'replyAuthorityEpoch': '1', 'body': 'QA edited offline',
         })]
         page.wait_for_function("!Object.keys(localStorage).some(k => k.startsWith('orch.reply.v2:'))")
 

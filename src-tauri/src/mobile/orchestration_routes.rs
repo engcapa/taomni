@@ -7,8 +7,9 @@
 use super::auth::{Auth, DeviceCapability};
 use super::orchestration_git::{
     isolated_literal_commit, resolve_authorized_workspace_target, resolve_host_clone_proxy,
-    validate_clone_source, validate_commit_files,
+    run_git_env, validate_clone_source, validate_commit_files,
 };
+use super::orchestration_workspace::WorkspaceMutation;
 use super::server::{ApiError, ApiResult, Service};
 use crate::orchestration::automation_rt::{
     WEBHOOK_FRESHNESS_WINDOW_SECS, verify_webhook_hmac_sha256,
@@ -26,6 +27,7 @@ use axum::{
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use std::net::SocketAddr;
 use std::path::{Path as StdPath, PathBuf};
 use std::sync::MutexGuard;
@@ -179,6 +181,8 @@ pub async fn events(
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AnswerBody {
+    #[serde(default)]
+    pub reply_authority_epoch: Option<String>,
     pub question_id: String,
     pub dispatch_id: String,
     pub revision: String,
@@ -196,13 +200,31 @@ pub async fn answer(
     Json(body): Json<AnswerBody>,
 ) -> ApiResult {
     require_trusted_transport(&s, remote)?;
-    let (_auth, device_id) = lock_capability(&s, &headers, DeviceCapability::Reply)?;
+    let (auth, device_id) = lock_capability(&s, &headers, DeviceCapability::Reply)?;
     check_generation(&s, body.expected_generation.as_deref())?;
+    let authority = auth.authority_for(&device_id).ok_or("unauthorized")?;
+    let epoch = authority.reply_epoch.to_string();
+    if !authority.reply_allowed() || body.reply_authority_epoch.as_deref() != Some(epoch.as_str()) {
+        return Err("reply_authority_changed".into());
+    }
+    // Keep the authenticated device lock through Core commit and bind the
+    // internal idempotency key to this exact authority epoch. A cached result
+    // from a prior grant is never returned under a fresh grant.
+    let raw_id = body
+        .request_id
+        .unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
+    if raw_id.trim().is_empty() || raw_id.chars().count() > 256 {
+        return Err("invalid_request_id".into());
+    }
+    let request_id = format!(
+        "mob-ans-{}",
+        hex::encode(Sha256::digest(
+            json!([epoch, raw_id]).to_string().as_bytes()
+        ))
+    );
     let req = OrchestrationRequest {
         protocol: ORCHESTRATION_PROTOCOL_V1.into(),
-        request_id: body
-            .request_id
-            .unwrap_or_else(|| format!("mob-ans-{}", uuid::Uuid::new_v4().simple())),
+        request_id,
         command: "question.answer".into(),
         params: json!({
             "questionId": body.question_id,
@@ -400,6 +422,7 @@ pub async fn workspace_op(
     Json(body): Json<WorkspaceOpBody>,
 ) -> ApiResult {
     require_trusted_transport(&s, remote)?;
+    let request_vault_epoch = s.core.state().core.orchestration.service().vault_epoch();
     let (auth, device_id) = lock_capability(&s, &headers, DeviceCapability::Operate)?;
     let epoch = auth.handover_epoch(&device_id).ok_or("capability_denied")?;
     check_generation(&s, body.expected_generation.as_deref())?;
@@ -407,7 +430,7 @@ pub async fn workspace_op(
     let authorized_roots = s.runtime.authorized_workspace_roots(data_dir);
     let target = resolve_authorized_workspace_target(&body.target_dir, &authorized_roots)?;
 
-    if matches!(body.action.as_str(), "commit" | "inspect") {
+    if body.action.as_str() == "inspect" {
         let top = WorktreeManager::run_safe_git(&target, &["rev-parse", "--show-toplevel"])
             .map_err(|_| "workspace_not_repository")?;
         if std::fs::canonicalize(top).map_err(|_| "path_denied")? != target {
@@ -436,21 +459,32 @@ pub async fn workspace_op(
             ))
         }
         "create" => {
+            drop(auth);
+            let gate = WorkspaceMutation::begin(
+                &s,
+                device_id,
+                epoch,
+                request_vault_epoch,
+                body.expected_generation
+                    .as_deref()
+                    .ok_or("generation_mismatch")?,
+                target.clone(),
+            )?;
             if target.exists() {
                 return Err("workspace_already_exists".into());
             }
             let parent = target.parent().ok_or("path_denied")?;
-            std::fs::create_dir_all(parent).map_err(|_| "workspace_create_failed")?;
-            let tmp = tempfile::Builder::new()
-                .prefix(".taomni-create-")
-                .tempdir_in(parent)
-                .map_err(|_| "workspace_create_failed")?;
+            let tmp = gate.with_live(|| {
+                std::fs::create_dir_all(parent).map_err(|_| "workspace_create_failed")?;
+                tempfile::Builder::new()
+                    .prefix(".taomni-create-")
+                    .tempdir_in(parent)
+                    .map_err(|_| "workspace_create_failed".into())
+            })?;
             let staged = tmp.path().join("repo");
             std::fs::create_dir_all(&staged).map_err(|_| "workspace_create_failed")?;
-            WorktreeManager::run_safe_git(&staged, &["init", "-q", "-b", "main"])
-                .map_err(|_| "git_init_failed")?;
-            recheck_workspace(&s, &body, &auth, &device_id, epoch, &target)?;
-            publish_workspace(&staged, &target, "workspace_create_failed")?;
+            run_git_env(&gate, &staged, &[], &["init", "-q", "-b", "main"])?;
+            gate.with_live(|| publish_workspace(&staged, &target, "workspace_create_failed"))?;
             Ok(Json(json!({
                 "action": "create",
                 "targetDir": target,
@@ -474,10 +508,17 @@ pub async fn workspace_op(
             )?;
             let proxy = resolve_host_clone_proxy(&s)?;
             recheck_workspace(&s, &body, &auth, &device_id, epoch, &target)?;
+            let generation = body
+                .expected_generation
+                .as_deref()
+                .ok_or("generation_mismatch")?;
+            drop(auth);
             super::orchestration_clone::start(
                 &s,
                 device_id,
                 epoch,
+                request_vault_epoch,
+                generation,
                 target,
                 source,
                 proxy,
@@ -522,9 +563,32 @@ pub async fn workspace_op(
                 .map(str::trim)
                 .filter(|s| !s.is_empty())
                 .ok_or("missing_commit_author")?;
-            recheck_workspace(&s, &body, &auth, &device_id, epoch, &target)?;
+            drop(auth);
+            let gate = WorkspaceMutation::begin(
+                &s,
+                device_id,
+                epoch,
+                request_vault_epoch,
+                body.expected_generation
+                    .as_deref()
+                    .ok_or("generation_mismatch")?,
+                target.clone(),
+            )?;
+            let top = run_git_env(&gate, &target, &[], &["rev-parse", "--show-toplevel"]).map_err(
+                |error| {
+                    if error.0 == "git_commit_failed" {
+                        "workspace_not_repository".into()
+                    } else {
+                        error
+                    }
+                },
+            )?;
+            if std::fs::canonicalize(top).map_err(|_| "path_denied")? != target {
+                return Err("workspace_not_repository".into());
+            }
             let verified_files = validate_commit_files(&target, &body.files)?;
             let (head, committed_files) = isolated_literal_commit(
+                &gate,
                 &target,
                 expected_head,
                 &verified_files,
