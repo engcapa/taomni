@@ -216,9 +216,9 @@ impl OrchestrationStore {
             let key = reconciled_provisional_key
                 .as_deref()
                 .unwrap_or(&target_record_key);
-            let prior: (String, Option<String>, i64, String) = self.conn.query_row(
-                "SELECT model,pricing_version,observed_at_ms,price_quality FROM usage_records WHERE record_key=?1",
-                [key], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+            let prior: (String, Option<String>, i64, String, Option<i64>) = self.conn.query_row(
+                "SELECT model,pricing_version,observed_at_ms,price_quality,pricing_window_id FROM usage_records WHERE record_key=?1",
+                [key], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
             ).map_err(|e| store_err("lookup usage pricing provenance", e))?;
             if !prior.0.eq_ignore_ascii_case(&input.model) {
                 return Err(OrchestrationError::new(
@@ -330,9 +330,9 @@ impl OrchestrationStore {
         // repricing corrected token counts. An old, unknown version cannot be
         // silently replaced by the currently configured price table.
         let snapshot: Option<PricingSnapshot> = match &prior_pricing {
-            Some((_, version, _, _)) => version
+            Some((_, version, _, _, window)) => version
                 .as_deref()
-                .and_then(|v| self.pricing_snapshot_for_version(v)),
+                .and_then(|v| self.pricing_snapshot_for_observation(v, *window)),
             None => Some(self.latest_pricing_snapshot()),
         };
         let observed_at = prior_pricing
@@ -340,8 +340,12 @@ impl OrchestrationStore {
             .map_or(input.observed_at_ms, |prior| prior.2);
         let prior_quality = prior_pricing.as_ref().map(|prior| prior.3.as_str());
         let pricing_ver = match &prior_pricing {
-            Some((_, version, _, _)) => version.clone(),
+            Some((_, version, _, _, _)) => version.clone(),
             None => snapshot.as_ref().map(|s| s.version.clone()),
+        };
+        let pricing_window = match &prior_pricing {
+            Some(prior) => prior.4,
+            None => snapshot.as_ref().and_then(|s| s.window_id),
         };
         let counts = [nc_in, c_read, cw_5m, cw_1h, out_tok, reas_tok];
         // SQLite INTEGER is signed. Never wrap a provider count or merged channel.
@@ -383,8 +387,8 @@ impl OrchestrationStore {
                     turn_id, request_id, dispatch_id, category, input_tokens, cache_read_tokens,
                     cache_write_5m_tokens, cache_write_1h_tokens, output_tokens, reasoning_tokens,
                     usage_quality, price_quality, reported_cost_nano, estimated_cost_nano,
-                    pricing_version, observed_at_ms, correction_reason, updated_at_ms
-                 ) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,?23,?24)
+                    pricing_version, observed_at_ms, correction_reason, updated_at_ms, pricing_window_id
+                 ) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,?23,?24,?25)
                  ON CONFLICT(record_key) DO UPDATE SET
                     source_kind = CASE WHEN excluded.usage_quality = 'confirmed' THEN excluded.source_kind ELSE usage_records.source_kind END,
                     dispatch_id = COALESCE(excluded.dispatch_id, usage_records.dispatch_id),
@@ -401,6 +405,7 @@ impl OrchestrationStore {
                     reported_cost_nano = COALESCE(excluded.reported_cost_nano, usage_records.reported_cost_nano),
                     estimated_cost_nano = excluded.estimated_cost_nano,
                     pricing_version = excluded.pricing_version,
+                    pricing_window_id = excluded.pricing_window_id,
                     correction_reason = COALESCE(excluded.correction_reason, usage_records.correction_reason),
                     updated_at_ms = excluded.updated_at_ms",
                 params![
@@ -428,6 +433,7 @@ impl OrchestrationStore {
                     observed_at,
                     input.correction_reason,
                     now,
+                    pricing_window,
                 ],
             )
             .map_err(|e| store_err("upsert canonical usage failed", e))?;
@@ -462,18 +468,27 @@ impl OrchestrationStore {
         let offset = FixedOffset::east_opt(tz_offset_minutes.clamp(-14 * 60, 14 * 60) * 60)
             .unwrap_or_else(|| FixedOffset::east_opt(0).unwrap());
 
+        let schema_version: i32 = self
+            .conn
+            .query_row("PRAGMA user_version", [], |r| r.get(0))
+            .map_err(|e| store_err("read pricing provenance schema", e))?;
+        let pricing_window_column = if schema_version >= 16 {
+            "pricing_window_id"
+        } else {
+            "NULL"
+        };
         let mut stmt = self
             .conn
             .prepare(
-                "SELECT model, source_kind, category, input_tokens, cache_read_tokens,
+                &format!("SELECT model, source_kind, category, input_tokens, cache_read_tokens,
                         cache_write_5m_tokens, cache_write_1h_tokens, output_tokens,
                         reasoning_tokens, usage_quality, price_quality, reported_cost_nano,
-                        estimated_cost_nano, observed_at_ms, pricing_version
+                        estimated_cost_nano, observed_at_ms, pricing_version, {pricing_window_column}
                  FROM usage_records
                  WHERE (?1 IS NULL OR observed_at_ms >= ?1)
                    AND (?2 IS NULL OR observed_at_ms <= ?2)
                    AND (?3 IS NULL OR source_kind = ?3)
-                 ORDER BY observed_at_ms ASC",
+                 ORDER BY observed_at_ms ASC"),
             )
             .map_err(|e| store_err("query usage summary failed", e))?;
 
@@ -510,6 +525,7 @@ impl OrchestrationStore {
                     r.get::<_, Option<String>>(12)?,
                     r.get::<_, i64>(13)?,
                     r.get::<_, Option<String>>(14)?,
+                    r.get::<_, Option<i64>>(15)?,
                 ))
             })
             .map_err(|e| store_err("iterate usage rows failed", e))?;
@@ -531,6 +547,7 @@ impl OrchestrationStore {
                 est,
                 ts,
                 version,
+                pricing_window,
             ) = row;
             let cw = cw5.saturating_add(cw1h);
             // Total tokens = non_cached_input + cache_read + cache_write + output (reasoning is subset of output!).
@@ -554,7 +571,13 @@ impl OrchestrationStore {
             let pricing_gap = !matches!(p_qual.as_str(), "priced" | "estimated_fallback")
                 || parsed_estimate.is_none()
                 || version.as_deref().and_then(|version| {
-                    self.reference_cost_at(version, &model, ts, [nc_in, cr, cw5, cw1h, out_t, reas])
+                    self.reference_cost_at(
+                        version,
+                        pricing_window,
+                        &model,
+                        ts,
+                        [nc_in, cr, cw5, cw1h, out_t, reas],
+                    )
                 }) != parsed_estimate;
             if pricing_gap {
                 pricing_gap_count += 1;

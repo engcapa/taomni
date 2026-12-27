@@ -670,6 +670,7 @@ impl OrchestrationService {
                 &request,
                 &resolved_settings_proxy,
                 now,
+                request_epoch,
             ) {
                 Ok((seq, result, next)) => {
                     OrchestrationResponse::success(request.request_id, seq, result, next)

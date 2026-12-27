@@ -589,10 +589,11 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
           : proxyMode === "custom"
             ? state.savedPricingRoute.proxyUrl
             : undefined;
-      const endpointUrl =
-        typeof params.endpointUrl === "string" && params.endpointUrl.trim()
+      const endpointUrl = params.endpointUrl === undefined
+        ? state.savedPricingRoute.endpointUrl
+        : typeof params.endpointUrl === "string" && params.endpointUrl.trim()
           ? params.endpointUrl.trim()
-          : state.savedPricingRoute.endpointUrl;
+          : undefined;
       if (proxyMode === "custom" && !proxyUrl) {
         return {
           ok: false,

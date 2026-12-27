@@ -157,6 +157,7 @@ pub(super) fn test_reference_rates() -> Vec<ModelPriceRate> {
 pub(super) struct PricingSnapshot {
     pub version: String,
     pub rates: Vec<ModelPriceRate>,
+    pub window_id: Option<i64>,
     valid_from: i64,
     valid_until: i64,
 }
@@ -166,12 +167,19 @@ impl PricingSnapshot {
         Self {
             version: DEFAULT_PRICING_VERSION.into(),
             rates: default_pricing_rates(),
+            window_id: None,
             valid_from: BUILTIN_PRICE_EFFECTIVE_MS,
             valid_until: BUILTIN_PRICE_EXPIRY_MS,
         }
     }
 
-    fn decode(version: String, fetched: i64, expiry: i64, raw: String) -> Option<Self> {
+    fn decode(
+        version: String,
+        fetched: i64,
+        expiry: i64,
+        raw: String,
+        window_id: Option<i64>,
+    ) -> Option<Self> {
         if raw.len() > MAX_PRICING_BYTES {
             return None;
         }
@@ -191,6 +199,7 @@ impl PricingSnapshot {
         Some(Self {
             version,
             rates,
+            window_id,
             valid_from,
             valid_until,
         })
@@ -295,20 +304,91 @@ impl OrchestrationStore {
                 .checked_add(PRICING_TTL_MS)
                 .ok_or_else(invalid)?
         };
-        self.conn.execute(
+        // The version and all observation windows are immutable. Update only
+        // the current-refresh pointer, in the same transaction as insertion.
+        let sp = self
+            .conn
+            .savepoint()
+            .map_err(|e| store_err("begin pricing save", e))?;
+        let current_fetched: Option<i64> = sp.query_row(
+            "SELECT w.fetched_at_ms FROM usage_pricing_current c JOIN usage_pricing_windows w ON w.id=c.window_id WHERE c.singleton=1",
+            [], |r| r.get(0),
+        ).optional().map_err(|e| store_err("read current pricing time", e))?;
+        if current_fetched.is_some_and(|current| fetched_at_ms < current) {
+            return Err(OrchestrationError::new(
+                ErrorCode::Conflict,
+                true,
+                "orch.error.pricingRefreshSuperseded",
+            ));
+        }
+        sp.execute(
             "INSERT INTO usage_pricing_table(pricing_version, fetched_at_ms, stale_after_ms, rates_json)
              VALUES (?1, ?2, ?3, ?4)
-             ON CONFLICT(pricing_version) DO UPDATE SET
-               fetched_at_ms = excluded.fetched_at_ms,
-               stale_after_ms = excluded.stale_after_ms,
-               rates_json = excluded.rates_json
-             WHERE excluded.fetched_at_ms >= usage_pricing_table.fetched_at_ms",
+             ON CONFLICT(pricing_version) DO NOTHING",
             params![version, fetched_at_ms, stale_after, raw],
         ).map_err(|e| store_err("save pricing table failed", e))?;
+        sp.execute(
+            "INSERT INTO usage_pricing_windows(pricing_version,fetched_at_ms,stale_after_ms)
+             VALUES (?1,?2,?3) ON CONFLICT(pricing_version,fetched_at_ms) DO NOTHING",
+            params![version, fetched_at_ms, stale_after],
+        )
+        .map_err(|e| store_err("save pricing window", e))?;
+        sp.execute(
+            "INSERT INTO usage_pricing_current(singleton,window_id)
+             SELECT 1,id FROM usage_pricing_windows
+             WHERE pricing_version=?1 AND fetched_at_ms=?2
+             ON CONFLICT(singleton) DO UPDATE SET window_id=excluded.window_id",
+            params![version, fetched_at_ms],
+        )
+        .map_err(|e| store_err("update current pricing window", e))?;
+        sp.commit()
+            .map_err(|e| store_err("commit pricing save", e))?;
         Ok(())
     }
 
     pub(super) fn latest_pricing_snapshot(&self) -> PricingSnapshot {
+        // A read-only legacy client can project the last known v14/v15
+        // table; all writer stores migrate before admitting a mutation.
+        if self
+            .conn
+            .query_row("PRAGMA user_version", [], |r| r.get::<_, i32>(0))
+            .is_ok_and(|version| version < 16)
+        {
+            return self.legacy_latest_pricing_snapshot();
+        }
+        let row = self
+            .conn
+            .query_row(
+                "SELECT w.pricing_version,w.fetched_at_ms,w.stale_after_ms,t.rates_json,w.id
+             FROM usage_pricing_current c JOIN usage_pricing_windows w ON w.id=c.window_id
+             JOIN usage_pricing_table t ON t.pricing_version=w.pricing_version
+             WHERE c.singleton=1",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
+            )
+            .optional();
+        match row {
+            Ok(Some((version, fetched, expiry, raw, id))) => {
+                PricingSnapshot::decode(version, fetched, expiry, raw, Some(id))
+                    .unwrap_or_else(Self::unavailable_pricing_snapshot)
+            }
+            Ok(None)
+                if self
+                    .conn
+                    .query_row(
+                        "SELECT NOT EXISTS(SELECT 1 FROM usage_pricing_table)",
+                        [],
+                        |r| r.get::<_, bool>(0),
+                    )
+                    .unwrap_or(false) =>
+            {
+                PricingSnapshot::builtin()
+            }
+            _ => Self::unavailable_pricing_snapshot(),
+        }
+    }
+
+    fn legacy_latest_pricing_snapshot(&self) -> PricingSnapshot {
         let row = self.conn.query_row(
             "SELECT pricing_version,fetched_at_ms,stale_after_ms,rates_json FROM usage_pricing_table
              ORDER BY fetched_at_ms DESC, pricing_version DESC LIMIT 1",
@@ -317,7 +397,7 @@ impl OrchestrationStore {
         match row {
             Ok(None) => PricingSnapshot::builtin(),
             Ok(Some((version, fetched, expiry, raw))) => {
-                PricingSnapshot::decode(version, fetched, expiry, raw)
+                PricingSnapshot::decode(version, fetched, expiry, raw, None)
                     .unwrap_or_else(|| Self::unavailable_pricing_snapshot())
             }
             Err(_) => Self::unavailable_pricing_snapshot(),
@@ -344,11 +424,37 @@ impl OrchestrationStore {
         ).optional().ok()?;
         match row {
             Some((fetched, expiry, raw)) => {
-                PricingSnapshot::decode(version.into(), fetched, expiry, raw)
+                PricingSnapshot::decode(version.into(), fetched, expiry, raw, None)
             }
             None if version == DEFAULT_PRICING_VERSION => Some(PricingSnapshot::builtin()),
             None => None,
         }
+    }
+
+    /// Earlier schema versions bound only the version. New rows always bind
+    /// the specific immutable observation window when one exists; never fall
+    /// back to the latest refresh when an explicit window is missing.
+    pub(super) fn pricing_snapshot_for_observation(
+        &self,
+        version: &str,
+        window_id: Option<i64>,
+    ) -> Option<PricingSnapshot> {
+        let Some(id) = window_id else {
+            return self.pricing_snapshot_for_version(version);
+        };
+        let (fetched, expiry, raw) = self
+            .conn
+            .query_row(
+                "SELECT w.fetched_at_ms,w.stale_after_ms,t.rates_json
+             FROM usage_pricing_windows w JOIN usage_pricing_table t
+               ON t.pricing_version=w.pricing_version
+             WHERE w.id=?1 AND w.pricing_version=?2",
+                params![id, version],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .optional()
+            .ok()??;
+        PricingSnapshot::decode(version.into(), fetched, expiry, raw, Some(id))
     }
 
     /// Settlement does not trust legacy price_quality or a mismatched stored estimate;
@@ -356,6 +462,7 @@ impl OrchestrationStore {
     pub(super) fn reference_cost_at(
         &self,
         version: &str,
+        window_id: Option<i64>,
         model: &str,
         observed_at: i64,
         counts: [u64; 6],
@@ -368,7 +475,7 @@ impl OrchestrationStore {
         if !known_reference {
             return None;
         }
-        let snapshot = self.pricing_snapshot_for_version(version)?;
+        let snapshot = self.pricing_snapshot_for_observation(version, window_id)?;
         let rate = snapshot.reference_rate_at(model, observed_at)?;
         Some(cost_from_channels(rate, counts)?.total_nano_usd)
     }

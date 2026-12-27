@@ -107,6 +107,16 @@ steps:
     name: value
     equals: ''
 - assert_no_runtime_errors: null
+- press: Escape
+- assert_not_visible: '[data-testid="fleet-settings-modal"]'
+- assert_attribute:
+    selector: '[data-testid="usage-source-filter"] option:checked'
+    name: value
+    equals: codex_jsonl
+- assert_text:
+    selector: '[data-testid="fleet-usage-view"] tbody'
+    contains: gpt-5-codex
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -198,9 +208,9 @@ verification:
       expectation: Reopening does not cause a renderer or promise error.
     results: [39, 42, 43, 44]
   - id: R5
-    requirement: An explicitly cleared pricing endpoint remains blank and refresh is available again; the Rust route test separately verifies clearing the saved endpoint while omission preserves retries.
+    requirement: An explicitly cleared pricing endpoint remains blank and refresh is available again; returning to the ledger retains the selected source and its rows. Rust tests cover immutable price windows, persisted route generations and live authority; the store test covers reordered responses.
     ui_standard: [UI-INP-01, UI-BTN-04]
-    actions: [45, 46, 48, 49]
+    actions: [45, 46, 48, 49, 53]
     checkpoints:
     - step: 47
       expectation: Refresh finishes after setting an explicit preview endpoint.
@@ -210,7 +220,15 @@ verification:
       expectation: The cleared input remains blank.
     - step: 52
       expectation: No renderer or promise error occurred.
-    results: [47, 50, 51, 52]
+    - step: 54
+      expectation: Dismissing settings returns to the original ledger.
+    - step: 55
+      expectation: The selected source was retained.
+    - step: 56
+      expectation: The retained source's model remains visible.
+    - step: 57
+      expectation: No renderer or promise error occurred after returning.
+    results: [47, 50, 51, 52, 54, 55, 56, 57]
   visual:
   - check: Layout, contrast and clipping
     method: manual

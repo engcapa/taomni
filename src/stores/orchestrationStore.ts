@@ -137,6 +137,12 @@ export interface OrchestrationUiState {
 }
 
 let refreshVersion = 0;
+let usageSummaryVersion = 0;
+let pricingRefreshVersion = 0;
+function invalidateUsageRequests() {
+  ++usageSummaryVersion;
+  ++pricingRefreshVersion;
+}
 let syncEventsInFlight = false;
 async function saveReview(command: string, params: Record<string, unknown>): Promise<boolean> {
   const store = useOrchestrationStore.getState();
@@ -199,9 +205,16 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
       const previous = get();
       const changed = !!previous.generation && previous.generation !== snap.generation;
       if (version !== refreshVersion || (!changed && BigInt(snap.watermarkSeq) < BigInt(previous.watermarkSeq))) {
-        if (version === refreshVersion) set({ loading: false, connected: false, error: "orch.error.resyncRequired" });
+        if (version === refreshVersion) {
+          invalidateUsageRequests();
+          set({ loading: false, connected: false, usageLoading: false, error: "orch.error.resyncRequired" });
+        }
         if (snap.subscriptionId !== previous.subscriptionId) await release(snap.subscriptionId);
         return;
+      }
+      if (changed || !previous.connected) {
+        invalidateUsageRequests();
+        set({ usageLoading: false });
       }
       if (changed) set({
         annotations: [], drafts: {}, handoffConfirmedIds: [], reconciledTaskIds: [], compactDetail: false,
@@ -239,9 +252,11 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
       });
     } catch (err) {
       if (version !== refreshVersion) return;
+      invalidateUsageRequests();
       set({
         loading: false,
         connected: false,
+        usageLoading: false,
         error: err instanceof Error ? err.message : String(err),
       });
     }
@@ -275,8 +290,9 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
 
   dispose: async () => {
     ++refreshVersion;
+    invalidateUsageRequests();
     const subId = get().subscriptionId;
-    set({ subscriptionId: null, loading: false });
+    set({ subscriptionId: null, loading: false, usageLoading: false });
     await release(subId);
   },
 
@@ -651,6 +667,8 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
 
   fetchUsageSummary: async (range, source) => {
     const state = get();
+    if (!state.connected) return null;
+    const version = ++usageSummaryVersion;
     const nextRange = range ?? state.usageRange;
     const nextSource = source ?? state.usageSource;
     set({ usageRange: nextRange, usageSource: nextSource, usageLoading: true });
@@ -662,7 +680,7 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
     if (days !== null) params.fromMs = now - days * 86_400_000;
     if (nextSource !== "all") params.source = nextSource;
     const resp = await orchestrationRequest<UsageSummaryReport>("usage.summary", params);
-    if (state.generation !== get().generation) return null;
+    if (version !== usageSummaryVersion || state.generation !== get().generation || !get().connected) return null;
     if (!resp.ok || !resp.result) {
       set({ usageLoading: false });
       return null;
@@ -720,7 +738,11 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
   },
 
   refreshUsagePricing: async (opts) => {
-    if (!get().connected) return false;
+    const state = get();
+    if (!state.connected) return false;
+    const version = ++pricingRefreshVersion;
+    const isCurrent = () => version === pricingRefreshVersion
+      && state.generation === get().generation && get().connected;
     // R3-15: When called without explicit options (e.g. Usage retry/refresh), send `{}` so the
     // backend reuses the SQLite-persisted `usage_pricing_route` without clobbering custom proxy/endpoint!
     const params: Record<string, unknown> = {};
@@ -736,11 +758,12 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
       }
     }
     const resp = await orchestrationRequest("usage.pricing_refresh", params);
+    if (!isCurrent()) return false;
     if (!resp.ok) {
       set({ error: resp.error?.messageKey ?? "Pricing refresh failed" });
       return false;
     }
     await get().fetchUsageSummary();
-    return true;
+    return isCurrent();
   },
 }));

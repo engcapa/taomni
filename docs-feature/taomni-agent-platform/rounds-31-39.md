@@ -159,3 +159,5 @@ CLI `file-stat`、计划 request/approve 独立默认未选、`FleetFileStat` �
 - Fleet Run Tools 暴露可选周期截止时间、明确读取/匹配 Core 旧周期、再次确认、历史实际结算和迟到差额、未决阻断及失败后重新核对；旧 Core 缺完整归档字段时只显示，不构造续期权限。TC-AGENT-030/035 对照 UI-FND-03a、UI-I18N-01、UI-INP-01、UI-CHK-01/02/03、UI-BTN-01/04 等；仅隔离浏览器 fixture 模拟显示与操作，不作真实财务或原生证据。
 - **实际本地验证（接续阶段）**：历史价格独立 SQLite 源码测试 16/16（新增 5 个红测原实现均失败），周期状态机与迁移独立 harness 9/9，组合当前实际源码 SQLite 23/23（含实际 usage upsert → reconcile → 迟到正差额/负差额无信用及精确额度）；harness 替换了非相关应用授权/HTTP/事件包装，不含真实 Core wire 或完整备份恢复。最终 Fleet 八文件定向 Vitest 80/80，`pnpm build`（含 check:refactor、桌面及 mobile）通过，追加 preview fixture 后 `pnpm exec tsc -b --pretty false` 再次通过；TC-AGENT-030/035 静态契约分别 52/168 步、5/10 条要求，catalog 重新生成，QA audit gate 1367 唯一 case、0 errors、shallow 62→61、orphan 10→10，三平台 browser CI 规划完成（未执行）。完整 Core `cargo check --offline --locked --tests` 首轮通过（6m02s），最终快照再次通过（9m51s），仅为编译证据，非 native 执行。全仓 `cargo fmt -- --check` 有 58 个未改文件差异，无本轮修改文件。
 - 真实钱包/供应商发票、可信现行签名价格、完整账户身份、供应商硬 cap 与跨账期在途自动处理仍待开发；托管 browser/native、真实跨平台安装/升级/回滚仍需 matching SHA 回执，不能将独立 fixture 或静态检查标为 TASK/AC 验收。
+
+后续开发见 [R40–R43 开发台账](rounds-40-43.md)，基线为 `bc6e0b9d5`；本台账的历史证据不改写为后续提交的验证证据。

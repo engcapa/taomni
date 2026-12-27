@@ -259,6 +259,115 @@ fn late_correction_keeps_original_pricing_snapshot() {
 }
 
 #[test]
+fn repeated_identical_price_refresh_preserves_previous_observation_window() {
+    let mut s = OrchestrationStore::open_in_memory("pricing-refresh-history").unwrap();
+    let first = 1_000;
+    let second = first + pricing_table::PRICING_TTL_MS + 1;
+    let rates = custom_rates();
+    s.save_pricing_table("operator-v1", &rates, first).unwrap();
+    let mut item = estimate();
+    item.observed_at_ms = first + 1;
+    item.usage_quality = "provisional".into();
+    item.source_kind = "realtime_provisional".into();
+    s.upsert_canonical_usage(&item, first + 1).unwrap();
+
+    s.save_pricing_table("operator-v1", &rates, second).unwrap();
+    assert!(!s.load_latest_pricing(second + 1).1);
+    assert!(
+        s.pricing_snapshot_for_version("operator-v1")
+            .unwrap()
+            .valid_at(first + 1)
+    );
+
+    item.source_kind = "claude_jsonl".into();
+    item.usage_quality = "confirmed".into();
+    item.non_cached_input = 2;
+    s.upsert_canonical_usage(&item, second + 1).unwrap();
+    let actual: (String, String, i64) = s.conn.query_row(
+        "SELECT price_quality,estimated_cost_nano,observed_at_ms FROM usage_records WHERE record_key='row'",
+        [],
+        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+    ).unwrap();
+    assert_eq!(
+        actual,
+        (
+            "unverified_price".to_string(),
+            "21000".to_string(),
+            first + 1
+        )
+    );
+
+    item.record_key = "another".into();
+    item.request_id = Some("another-request".into());
+    item.observed_at_ms = second + 2;
+    s.upsert_canonical_usage(&item, second + 2).unwrap();
+    item.non_cached_input = 3;
+    s.upsert_canonical_usage(&item, second + pricing_table::PRICING_TTL_MS + 2)
+        .unwrap();
+    let quality: String = s
+        .conn
+        .query_row(
+            "SELECT price_quality FROM usage_records WHERE record_key='another'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(quality, "unverified_price");
+}
+
+#[test]
+fn same_millisecond_new_price_version_gets_current_pointer_without_rewriting_history() {
+    let mut s = OrchestrationStore::open_in_memory("pricing-current-pointer").unwrap();
+    let first = custom_rates();
+    let mut second = first.clone();
+    for rate in &mut second {
+        rate.pricing_version = "a-later-request".into();
+    }
+    s.save_pricing_table("operator-v1", &first, 1000).unwrap();
+    s.save_pricing_table("a-later-request", &second, 1000)
+        .unwrap();
+    assert_eq!(s.load_latest_pricing(1001).0, "a-later-request");
+    assert!(
+        s.pricing_snapshot_for_version("operator-v1")
+            .unwrap()
+            .valid_at(1001)
+    );
+    assert!(s.save_pricing_table("operator-v1", &first, 999).is_err());
+    assert_eq!(s.load_latest_pricing(1001).0, "a-later-request");
+}
+
+#[test]
+fn price_window_bindings_survive_backup_and_reopening() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = dir.path().join("source.db");
+    let restored = dir.path().join("restored.db");
+    let mut s = OrchestrationStore::open(&source, "old").unwrap();
+    let first = 1000;
+    let second = first + pricing_table::PRICING_TTL_MS + 1;
+    s.save_pricing_table("operator-v1", &custom_rates(), first)
+        .unwrap();
+    let mut item = estimate();
+    item.dispatch_id = None;
+    item.observed_at_ms = first + 1;
+    s.upsert_canonical_usage(&item, first + 1).unwrap();
+    s.save_pricing_table("operator-v1", &custom_rates(), second)
+        .unwrap();
+    s.backup_to_path(&restored).unwrap();
+    drop(s);
+    let mut s = OrchestrationStore::open(&restored, "new").unwrap();
+    item.non_cached_input = 2;
+    s.upsert_canonical_usage(&item, second + 1).unwrap();
+    let actual: (String, i64, Option<i64>) = s.conn.query_row(
+        "SELECT price_quality,observed_at_ms,pricing_window_id FROM usage_records WHERE record_key='row'",
+        [],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?)),
+    ).unwrap();
+    assert_eq!(actual.0, "unverified_price");
+    assert_eq!(actual.1, first + 1);
+    assert!(actual.2.is_some());
+    assert!(!s.load_latest_pricing(second + 1).1);
+}
+
+#[test]
 fn pricing_before_reference_effective_time_is_unknown() {
     let mut s = OrchestrationStore::open_in_memory("pricing-before").unwrap();
     let now = 1000;

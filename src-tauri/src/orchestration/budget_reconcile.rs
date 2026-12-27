@@ -174,7 +174,7 @@ impl OrchestrationStore {
         }
         let mut costs = TurnCosts::default();
         let mut stmt = self.conn.prepare(
-            "SELECT turn_id,request_id,reported_cost_nano,estimated_cost_nano,price_quality,usage_quality,pricing_version,observed_at_ms,model,
+            "SELECT turn_id,request_id,reported_cost_nano,estimated_cost_nano,price_quality,usage_quality,pricing_version,observed_at_ms,model,pricing_window_id,
                     input_tokens,cache_read_tokens,cache_write_5m_tokens,cache_write_1h_tokens,output_tokens,reasoning_tokens
              FROM usage_records WHERE dispatch_id=?1"
         ).map_err(|e|store_err("read budget usage",e))?;
@@ -190,13 +190,14 @@ impl OrchestrationStore {
                     r.get::<_, Option<String>>(6)?,
                     r.get::<_, i64>(7)?,
                     r.get::<_, String>(8)?,
+                    r.get::<_, Option<i64>>(9)?,
                     [
-                        r.get::<_, i64>(9)?,
-                        r.get(10)?,
+                        r.get::<_, i64>(10)?,
                         r.get(11)?,
                         r.get(12)?,
                         r.get(13)?,
                         r.get(14)?,
+                        r.get(15)?,
                     ],
                 ))
             })
@@ -212,6 +213,7 @@ impl OrchestrationStore {
                 pricing_version,
                 observed_at,
                 model,
+                pricing_window_id,
                 counts,
             ) = row.map_err(|e| store_err("decode budget usage", e))?;
             let cost = if !matches!(quality.as_str(), "confirmed" | "provisional") {
@@ -222,7 +224,13 @@ impl OrchestrationStore {
                 && counts.iter().all(|n| *n >= 0)
             {
                 let expected = pricing_version.as_deref().and_then(|version| {
-                    self.reference_cost_at(version, &model, observed_at, counts.map(|n| n as u64))
+                    self.reference_cost_at(
+                        version,
+                        pricing_window_id,
+                        &model,
+                        observed_at,
+                        counts.map(|n| n as u64),
+                    )
                 });
                 estimated
                     .as_deref()

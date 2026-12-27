@@ -339,3 +339,93 @@ pub(super) fn migrate_v15(conn: &Connection) -> Result<(), String> {
     PRAGMA user_version=15;").map_err(|e|format!("schema v15: {e}"))?;
     tx.commit().map_err(|e| e.to_string())
 }
+
+/// A price version fixes its rates, while each successful observation has its
+/// own immutable validity window. Legacy history can only retain the window
+/// still present in the old database; never fabricate a missing prior window.
+pub(super) fn migrate_v16(conn: &Connection) -> Result<(), String> {
+    let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+    tx.execute_batch(
+        "CREATE TABLE IF NOT EXISTS usage_pricing_windows (
+            id INTEGER PRIMARY KEY,
+            pricing_version TEXT NOT NULL REFERENCES usage_pricing_table(pricing_version),
+            fetched_at_ms INTEGER NOT NULL,
+            stale_after_ms INTEGER NOT NULL,
+            UNIQUE(pricing_version,fetched_at_ms)
+         );
+         CREATE TABLE IF NOT EXISTS usage_pricing_current (
+            singleton INTEGER PRIMARY KEY CHECK(singleton=1),
+            window_id INTEGER NOT NULL REFERENCES usage_pricing_windows(id)
+         );
+         INSERT INTO usage_pricing_windows(pricing_version,fetched_at_ms,stale_after_ms)
+           SELECT pricing_version,fetched_at_ms,stale_after_ms FROM usage_pricing_table
+           WHERE 1 ON CONFLICT(pricing_version,fetched_at_ms) DO NOTHING;
+         INSERT INTO usage_pricing_current(singleton,window_id)
+           SELECT 1,id FROM usage_pricing_windows ORDER BY fetched_at_ms DESC,pricing_version DESC LIMIT 1
+           ON CONFLICT(singleton) DO NOTHING;
+         CREATE TRIGGER IF NOT EXISTS usage_pricing_version_no_update BEFORE UPDATE ON usage_pricing_table
+            BEGIN SELECT RAISE(ABORT,'immutable pricing version'); END;
+         CREATE TRIGGER IF NOT EXISTS usage_pricing_version_no_delete BEFORE DELETE ON usage_pricing_table
+            BEGIN SELECT RAISE(ABORT,'immutable pricing version'); END;
+         CREATE TRIGGER IF NOT EXISTS usage_pricing_window_no_update BEFORE UPDATE ON usage_pricing_windows
+            BEGIN SELECT RAISE(ABORT,'immutable pricing window'); END;
+         CREATE TRIGGER IF NOT EXISTS usage_pricing_window_no_delete BEFORE DELETE ON usage_pricing_windows
+            BEGIN SELECT RAISE(ABORT,'immutable pricing window'); END;",
+    ).map_err(|e| format!("schema v16: {e}"))?;
+    ensure_v13_column(
+        &tx,
+        "usage_records",
+        "pricing_window_id",
+        "INTEGER",
+        false,
+        None,
+        "ALTER TABLE usage_records ADD COLUMN pricing_window_id INTEGER REFERENCES usage_pricing_windows(id);",
+    )?;
+    tx.execute_batch("PRAGMA user_version=16;")
+        .map_err(|e| e.to_string())?;
+    tx.commit().map_err(|e| e.to_string())
+}
+
+#[test]
+fn v16_preserves_legacy_pricing_window_and_rejects_history_rewrites() {
+    let db = Connection::open_in_memory().unwrap();
+    db.execute_batch("CREATE TABLE usage_pricing_table(
+        pricing_version TEXT PRIMARY KEY,fetched_at_ms INTEGER,stale_after_ms INTEGER,rates_json TEXT);
+        CREATE TABLE usage_records(record_key TEXT PRIMARY KEY,pricing_version TEXT);
+        INSERT INTO usage_pricing_table VALUES('legacy',100,200,'[]');
+        INSERT INTO usage_records VALUES('row','legacy'); PRAGMA user_version=15;").unwrap();
+    migrate_v16(&db).unwrap();
+    let row: (String, i64, i64) = db
+        .query_row(
+            "SELECT w.pricing_version,w.fetched_at_ms,w.stale_after_ms
+         FROM usage_pricing_current c JOIN usage_pricing_windows w ON w.id=c.window_id",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )
+        .unwrap();
+    assert_eq!(row, ("legacy".into(), 100, 200));
+    assert!(
+        db.execute("UPDATE usage_pricing_table SET fetched_at_ms=300", [])
+            .is_err()
+    );
+    assert!(
+        db.execute("UPDATE usage_pricing_windows SET fetched_at_ms=300", [])
+            .is_err()
+    );
+    let legacy: Option<i64> = db
+        .query_row(
+            "SELECT pricing_window_id FROM usage_records WHERE record_key='row'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(legacy, None);
+    // A compatible database with an older marker still cannot rewrite history.
+    migrate_v16(&db).unwrap();
+    assert_eq!(
+        db.query_row("SELECT COUNT(*) FROM usage_pricing_windows", [], |r| r
+            .get::<_, i64>(0))
+            .unwrap(),
+        1
+    );
+}

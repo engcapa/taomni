@@ -193,7 +193,8 @@ export function AgentsPlatformView({ docked = false }: { docked?: boolean } = {}
           data-testid="fleet-error-banner"
           className="flex items-center justify-between border-b border-[var(--taomni-danger-border)] bg-[var(--taomni-danger-bg)] px-4 py-1.5 text-xs text-[var(--taomni-danger-text)]"
         >
-          <span>{store.error} {store.syncedAt && !store.connected && t("orchestration.lastSync", {
+          <span>{store.error === "orch.error.pricingRefreshSuperseded"
+            ? t("orchestration.usagePricingSuperseded") : store.error} {store.syncedAt && !store.connected && t("orchestration.lastSync", {
             time: new Date(store.syncedAt).toLocaleTimeString(), seq: store.watermarkSeq,
           })}</span>
           <Button onClick={() => void store.refresh()} className="px-2 py-0.5 text-xs">
