@@ -5,6 +5,7 @@ use super::*;
 use crate::mobile::auth::{Auth, DeviceCapabilities};
 use crate::orchestration::approval::OperationPlan;
 use crate::orchestration::contract::CreateRunParams;
+use crate::orchestration::worktree_mgr::WorktreeManager;
 use crate::runtime::bootstrap::bootstrap;
 use crate::runtime::paths::ProfilePaths;
 use crate::runtime::profile::StartupMode;
