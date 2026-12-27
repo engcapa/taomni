@@ -11,6 +11,10 @@ fn hard_forbidden_and_p2_domains_enforce_all_security_gates() {
         "rdp.input",
         "vnc.input",
         "vault.request_fill",
+        "vault.fill_plaintext",
+        "mfa.read_secret",
+        "mfa.fill_plaintext",
+        "server.bind_wildcard",
         "backup.restore",
         "backup.delete",
     ] {
@@ -143,6 +147,18 @@ fn hard_forbidden_and_p2_domains_enforce_all_security_gates() {
     );
 
     assert_eq!(
+        execute_personal_comms_action("calendar.create", &json!({}), true, false, false, false)
+            .unwrap_err()
+            .code,
+        ErrorCode::HumanRequired
+    );
+    assert_eq!(
+        execute_personal_comms_action("calendar.create", &json!({}), true, false, true, false)
+            .unwrap_err()
+            .code,
+        ErrorCode::ToolUnavailable
+    );
+    assert_eq!(
         execute_personal_comms_action("mail.search", &json!({}), true, true, false, false)
             .unwrap_err()
             .code,
@@ -201,39 +217,52 @@ fn hard_forbidden_and_p2_domains_enforce_all_security_gates() {
         ErrorCode::ScopeDenied
     );
 
-    let mut rounds = HashSet::new();
-    let mfa = execute_media_and_mfa_action(
-        "mfa.authorize_authentication",
-        &json!({"targetId":"ssh-prod","authRoundId":"r-1"}),
-        true,
-        false,
-        &mut rounds,
-    )
-    .unwrap();
-    assert_eq!(mfa["plaintextCodeReturned"], false);
-    assert_eq!(
-        execute_media_and_mfa_action(
+    // Admission alone cannot authorize an authentication round. Verify
+    // repeated attempts fail until a real target-bound broker exists.
+    for _ in 0..2 {
+        let error = execute_media_and_mfa_action(
             "mfa.authorize_authentication",
             &json!({"targetId":"ssh-prod","authRoundId":"r-1"}),
             true,
             false,
-            &mut rounds
         )
-        .unwrap_err()
-        .code,
-        ErrorCode::Conflict
-    );
+        .unwrap_err();
+        assert_eq!(error.code, ErrorCode::ToolUnavailable);
+        assert_eq!(error.message_key, "orch.error.mfaTargetBrokerUnavailable");
+        assert!(error.details.is_none());
+    }
     assert_eq!(
         execute_media_and_mfa_action(
             "mfa.authorize_authentication",
             &json!({"targetId":"ssh-prod","authRoundId":"r-2"}),
             true,
             true,
-            &mut rounds
         )
         .unwrap_err()
         .code,
         ErrorCode::VaultLocked
+    );
+    assert_eq!(
+        execute_media_and_mfa_action(
+            "mfa.authorize_authentication",
+            &json!({"targetId":"ssh-prod","authRoundId":"r-2"}),
+            false,
+            false,
+        )
+        .unwrap_err()
+        .code,
+        ErrorCode::HumanRequired
+    );
+    assert_eq!(
+        execute_media_and_mfa_action(
+            "mfa.authorize_authentication",
+            &json!({"targetId":"ssh-prod"}),
+            true,
+            false,
+        )
+        .unwrap_err()
+        .code,
+        ErrorCode::InvalidInput
     );
 }
 
@@ -322,4 +351,119 @@ async fn verified_resumable_download_resumes_range_verifies_sha256_and_rejects_b
     assert!(!partial.exists());
 
     srv.abort();
+}
+
+#[test]
+fn browser_policy_never_claims_execution_or_reuses_nonempty_profiles() {
+    let tmp = tempfile::tempdir().unwrap();
+    let parent = tmp.path().canonicalize().unwrap();
+    let empty = parent.join("disposable");
+    let personal = parent.join("personal");
+    std::fs::create_dir(&personal).unwrap();
+    let allow = HashSet::from(["docs.example.com".to_string()]);
+    let result = validate_sandbox_browser_navigation(
+        &empty,
+        &personal,
+        "https://docs.example.com/a",
+        None,
+        &allow,
+    )
+    .unwrap();
+    assert_eq!(
+        result,
+        json!({"policyOnly":true,"allowedHost":"docs.example.com"})
+    );
+    assert!(!empty.exists());
+    for raw in [
+        "file://docs.example.com/a",
+        "https://person@docs.example.com/a",
+        "http://docs.example.com/a",
+        "https://docs.example.com:8443/a",
+        "https://docs.example.com./a",
+    ] {
+        assert!(validate_sandbox_browser_navigation(&empty, &personal, raw, None, &allow).is_err());
+    }
+    assert!(
+        validate_sandbox_browser_navigation(
+            &parent,
+            &personal,
+            "https://docs.example.com/a",
+            None,
+            &allow
+        )
+        .is_err()
+    );
+    std::fs::create_dir(&empty).unwrap();
+    std::fs::write(empty.join("existing-session"), b"test marker").unwrap();
+    assert!(
+        validate_sandbox_browser_navigation(
+            &empty,
+            &personal,
+            "https://docs.example.com/a",
+            None,
+            &allow
+        )
+        .is_err()
+    );
+}
+
+#[test]
+fn media_admission_never_claims_capture_or_local_engine_without_person() {
+    let local = json!({"egressPolicy":"local_llm_only"});
+    for action in ["ocr.recognize", "voice.transcribe"] {
+        assert_eq!(
+            execute_media_and_mfa_action(action, &local, false, false)
+                .unwrap_err()
+                .code,
+            ErrorCode::HumanRequired
+        );
+        assert_eq!(
+            execute_media_and_mfa_action(action, &local, true, false)
+                .unwrap_err()
+                .code,
+            ErrorCode::ToolUnavailable
+        );
+        assert_eq!(
+            execute_media_and_mfa_action(
+                action,
+                &json!({"egressPolicy":"allow_cloud_llm","cloudOptIn":false}),
+                true,
+                false
+            )
+            .unwrap_err()
+            .code,
+            ErrorCode::ScopeDenied
+        );
+    }
+    for bad in [
+        json!({"selectedWindowId":""}),
+        json!({"selectedRegion":null}),
+        json!({"selectedRegion":{"x":1,"y":1,"width":0,"height":10}}),
+    ] {
+        assert_eq!(
+            execute_media_and_mfa_action("capture.screenshot", &bad, true, false)
+                .unwrap_err()
+                .code,
+            ErrorCode::HumanRequired
+        );
+    }
+    let candidate = json!({"selectedRegion":{"x":1,"y":1,"width":10,"height":10}});
+    assert_eq!(
+        execute_media_and_mfa_action("capture.screenshot", &candidate, false, false)
+            .unwrap_err()
+            .code,
+        ErrorCode::HumanRequired
+    );
+    assert_eq!(
+        execute_media_and_mfa_action("capture.screenshot", &candidate, true, false)
+            .unwrap_err()
+            .code,
+        ErrorCode::ToolUnavailable
+    );
+    assert_eq!(
+        execute_media_and_mfa_action("capture.screenshot", &candidate, true, true)
+            .unwrap_err()
+            .code,
+        ErrorCode::VaultLocked
+    );
 }

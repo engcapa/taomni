@@ -1,19 +1,10 @@
-//! P2 remaining domain executors & hard-forbidden action guard (§5.2, §6.5 / TASK-22a–d).
+//! P2 domain admission and bounded local executors (§5.2, §6.5 / TASK-22a–d).
 //!
-//! Implements:
-//! - Hard denial of explicitly forbidden §5.2 capabilities (`clipboard.read`, `sockscap.*`,
-//!   `rdp.input`, `vnc.input`, `0.0.0.0`/dangerous local servers, `vault.request_fill`,
-//!   production session mutation, `backup.restore`/`backup.delete`) even under Full access!
-//! - TASK-22a: Object storage (GET-only ≤300s `person_only` presign), notes/viewer/archive
-//!   (draft+undo), DAP (`evaluate` executable), `127.0.0.1`-only TTL tunnels/dev servers,
-//!   `backup.status`/`backup.trigger`, and verified resumable downloads (proxy without silent
-//!   fallback, Range/Content-Range validation, cancel stops I/O, SHA-256 before atomic replace).
-//! - TASK-22b: Personal-data-gated mail (draft-first + `person_only` send + unknown-send no-retry),
-//!   calendar, contacts; forbids mixing with public code egress in same dispatch.
-//! - TASK-22c: Isolated empty-profile sandbox browser (`user_data_dir`, domain allowlist, redirect
-//!   escape denial, never reuses user cookies).
-//! - TASK-22d: User-selected screenshot, local-first OCR/voice (`local_llm_only`), bound
-//!   `mfa.authorize_authentication` (target + round binding, no plaintext OTP/URI, HOTP no-rollback).
+//! Only document/notes and bounded archive extraction below perform local
+//! effects. Storage signing, DAP, mail, browser, media and MFA remain guarded
+//! but unavailable until their real scoped host connectors are bound.
+//! The resumable download helper is not itself a production model manager.
+//! Never turn a policy check or a local replay marker into an effect receipt.
 
 use super::contract::{ErrorCode, OrchestrationError};
 pub use super::domain_download::{DownloadReceipt, verified_resumable_download};
@@ -34,6 +25,10 @@ pub fn check_hard_forbidden_action(action: &str, params: &Value) -> Result<(), O
         || action == "vnc.input"
         || action == "vault.request_fill"
         || action == "vault.read_plaintext"
+        || action == "vault.fill_plaintext"
+        || action == "mfa.read_secret"
+        || action == "mfa.fill_plaintext"
+        || action == "server.bind_wildcard"
         || action == "backup.restore"
         || action == "backup.delete"
         || action == "pr.merge"
@@ -342,6 +337,20 @@ pub fn execute_personal_comms_action(
                 "orch.error.personalCommsProviderNotConfigured",
             ))
         }
+        "calendar.create" => {
+            if !person_only_verified {
+                return Err(OrchestrationError::new(
+                    ErrorCode::HumanRequired,
+                    false,
+                    "orch.error.humanRequired",
+                ));
+            }
+            Err(OrchestrationError::new(
+                ErrorCode::ToolUnavailable,
+                false,
+                "orch.error.personalCommsProviderNotConfigured",
+            ))
+        }
         "mail.send" => {
             if send_state_unknown {
                 return Err(OrchestrationError::new(
@@ -379,7 +388,48 @@ pub fn execute_personal_comms_action(
     }
 }
 
-/// TASK-22c: Isolated empty-profile sandbox browser enforcing domain allowlist & redirect escape check.
+/// Resolve an existing ancestor without creating a browser profile. This
+/// policy check does not launch a browser or prove network isolation.
+fn resolved_profile(path: &Path) -> Result<std::path::PathBuf, OrchestrationError> {
+    let deny = || {
+        OrchestrationError::new(
+            ErrorCode::ScopeDenied,
+            false,
+            "orch.error.browserMustUseIsolatedEmptyProfile",
+        )
+    };
+    if !path.is_absolute()
+        || path
+            .components()
+            .any(|c| matches!(c, std::path::Component::ParentDir))
+    {
+        return Err(deny());
+    }
+    let mut ancestor = path.to_path_buf();
+    let mut tail = Vec::new();
+    loop {
+        match ancestor.symlink_metadata() {
+            Ok(meta) => {
+                if !meta.is_dir() || meta.file_type().is_symlink() {
+                    return Err(deny());
+                }
+                break;
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                tail.push(ancestor.file_name().ok_or_else(&deny)?.to_os_string());
+                ancestor = ancestor.parent().ok_or_else(&deny)?.to_path_buf();
+            }
+            Err(_) => return Err(deny()),
+        }
+    }
+    let mut resolved = ancestor.canonicalize().map_err(|_| deny())?;
+    for part in tail.into_iter().rev() {
+        resolved.push(part);
+    }
+    Ok(resolved)
+}
+
+/// TASK-22c policy probe. The dispatcher still denies actual DOM execution.
 pub fn validate_sandbox_browser_navigation(
     user_data_dir: &Path,
     personal_browser_profile_dir: &Path,
@@ -387,8 +437,17 @@ pub fn validate_sandbox_browser_navigation(
     redirect_url: Option<&str>,
     domain_allowlist: &HashSet<String>,
 ) -> Result<Value, OrchestrationError> {
-    if user_data_dir == personal_browser_profile_dir
-        || user_data_dir.starts_with(personal_browser_profile_dir)
+    let profile = resolved_profile(user_data_dir)?;
+    let personal = resolved_profile(personal_browser_profile_dir)?;
+    if profile.starts_with(&personal) || personal.starts_with(&profile) {
+        return Err(OrchestrationError::new(
+            ErrorCode::ScopeDenied,
+            false,
+            "orch.error.browserMustUseIsolatedEmptyProfile",
+        ));
+    }
+    if profile.exists()
+        && std::fs::read_dir(&profile).map_or(true, |mut entries| entries.next().is_some())
     {
         return Err(OrchestrationError::new(
             ErrorCode::ScopeDenied,
@@ -397,6 +456,13 @@ pub fn validate_sandbox_browser_navigation(
         ));
     }
     let check_host = |raw: &str| -> Result<String, OrchestrationError> {
+        let denied = || {
+            OrchestrationError::new(
+                ErrorCode::ScopeDenied,
+                false,
+                "orch.error.browserDomainNotAllowlisted",
+            )
+        };
         let parsed = url::Url::parse(raw).map_err(|_| {
             OrchestrationError::new(
                 ErrorCode::InvalidInput,
@@ -404,19 +470,29 @@ pub fn validate_sandbox_browser_navigation(
                 "orch.error.invalidBrowserUrl",
             )
         })?;
-        let host = parsed.host_str().unwrap_or("").to_ascii_lowercase();
-        if !domain_allowlist.contains(&host) {
-            return Err(OrchestrationError::new(
-                ErrorCode::ScopeDenied,
-                false,
-                "orch.error.browserDomainNotAllowlisted",
-            ));
+        if parsed.scheme() != "https"
+            || !parsed.username().is_empty()
+            || parsed.password().is_some()
+            || parsed.port().is_some()
+        {
+            return Err(denied());
+        }
+        let Some(url::Host::Domain(host)) = parsed.host() else {
+            return Err(denied());
+        };
+        let host = host.to_ascii_lowercase();
+        if host == "localhost"
+            || host.ends_with(".localhost")
+            || host.ends_with('.')
+            || !domain_allowlist.contains(&host)
+        {
+            return Err(denied());
         }
         Ok(host)
     };
     let host = check_host(target_url)?;
-    if let Some(redir) = redirect_url {
-        let _ = check_host(redir).map_err(|_| {
+    if let Some(redirect) = redirect_url {
+        check_host(redirect).map_err(|_| {
             OrchestrationError::new(
                 ErrorCode::ScopeDenied,
                 false,
@@ -424,7 +500,7 @@ pub fn validate_sandbox_browser_navigation(
             )
         })?;
     }
-    Ok(json!({ "isolatedProfile": user_data_dir, "allowedHost": host, "cookiesReused": false }))
+    Ok(json!({"policyOnly":true,"allowedHost":host}))
 }
 
 /// TASK-22d: User-selected screenshot, local-first OCR/voice, and bound `mfa.authorize_authentication`.
@@ -433,15 +509,39 @@ pub fn execute_media_and_mfa_action(
     params: &Value,
     person_only_verified: bool,
     vault_locked: bool,
-    used_hotp_rounds: &mut HashSet<String>,
 ) -> Result<Value, OrchestrationError> {
+    if vault_locked {
+        return Err(OrchestrationError::new(
+            ErrorCode::VaultLocked,
+            false,
+            "orch.error.vaultLocked",
+        ));
+    }
     match action {
         "capture.screenshot" => {
-            let explicit_target = params
+            let window = params
                 .get("selectedWindowId")
                 .and_then(Value::as_str)
-                .is_some()
-                || params.get("selectedRegion").is_some();
+                .is_some_and(|id| {
+                    !id.trim().is_empty() && id.len() <= 256 && !id.chars().any(char::is_control)
+                });
+            let region = params
+                .get("selectedRegion")
+                .and_then(Value::as_object)
+                .is_some_and(|r| {
+                    ["x", "y"].iter().all(|k| {
+                        r.get(*k)
+                            .and_then(Value::as_i64)
+                            .is_some_and(|v| (-65536..=65536).contains(&v))
+                    }) && ["width", "height"].iter().all(|k| {
+                        r.get(*k)
+                            .and_then(Value::as_u64)
+                            .is_some_and(|v| (1..=32768).contains(&v))
+                    })
+                });
+            // This confirms only a well-formed selection candidate. No actual
+            // capture grant exists without a Core-owned window/region broker.
+            let explicit_target = window || region;
             if !person_only_verified || !explicit_target {
                 return Err(OrchestrationError::new(
                     ErrorCode::HumanRequired,
@@ -464,11 +564,20 @@ pub fn execute_media_and_mfa_action(
                 .get("cloudOptIn")
                 .and_then(Value::as_bool)
                 .unwrap_or(false);
-            if egress != "local_llm_only" && !cloud_opt_in {
+            if !matches!(egress, "local_llm_only" | "allow_cloud_llm" | "no_llm_body")
+                || (egress == "allow_cloud_llm" && !cloud_opt_in)
+            {
                 return Err(OrchestrationError::new(
                     ErrorCode::ScopeDenied,
                     false,
                     "orch.error.localOnlyEgressRequired",
+                ));
+            }
+            if !person_only_verified {
+                return Err(OrchestrationError::new(
+                    ErrorCode::HumanRequired,
+                    false,
+                    "orch.error.humanRequired",
                 ));
             }
             Err(OrchestrationError::new(
@@ -478,13 +587,6 @@ pub fn execute_media_and_mfa_action(
             ))
         }
         "mfa.authorize_authentication" => {
-            if vault_locked {
-                return Err(OrchestrationError::new(
-                    ErrorCode::VaultLocked,
-                    false,
-                    "orch.error.vaultLocked",
-                ));
-            }
             if !person_only_verified {
                 return Err(OrchestrationError::new(
                     ErrorCode::HumanRequired,
@@ -497,28 +599,24 @@ pub fn execute_media_and_mfa_action(
                 .get("authRoundId")
                 .and_then(Value::as_str)
                 .unwrap_or("");
-            if target.is_empty() || round.is_empty() {
+            if [target, round]
+                .iter()
+                .any(|s| s.trim().is_empty() || s.len() > 256 || s.chars().any(char::is_control))
+            {
                 return Err(OrchestrationError::new(
                     ErrorCode::InvalidInput,
                     false,
                     "orch.error.mfaBindingMissing",
                 ));
             }
-            let key = format!("{target}:{round}");
-            if !used_hotp_rounds.insert(key) {
-                return Err(OrchestrationError::new(
-                    ErrorCode::Conflict,
-                    false,
-                    "orch.error.mfaRoundReplayDenied",
-                ));
-            }
-            // NEVER returns plaintext OTP code or otpauth:// URI!
-            Ok(json!({
-                "authorized": true,
-                "targetId": target,
-                "authRoundId": round,
-                "plaintextCodeReturned": false
-            }))
+            // No target-bound native authentication connector is currently
+            // registered. Never consume an arbitrary caller-provided round
+            // or return a synthetic authorization receipt.
+            Err(OrchestrationError::new(
+                ErrorCode::ToolUnavailable,
+                false,
+                "orch.error.mfaTargetBrokerUnavailable",
+            ))
         }
         _ => Err(OrchestrationError::new(
             ErrorCode::ToolUnavailable,

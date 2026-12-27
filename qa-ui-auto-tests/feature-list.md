@@ -16043,6 +16043,8 @@ files:
 - src-tauri/src/orchestration/sqlite_readonly.rs
 - src-tauri/src/orchestration/db_qualification_probes.rs
 - src-tauri/src/orchestration/domain_dispatch_p2.rs
+- src-tauri/src/orchestration/domain_p2.rs
+- src-tauri/src/orchestration/domain_auth.rs
 - src-tauri/src/orchestration/backup_domain.rs
 - src-tauri/src/orchestration/store/backup.rs
 - src-tauri/src/orchestration/local_document.rs

@@ -45,7 +45,6 @@ pub struct OrchestrationService {
     ssh_transport: Mutex<Arc<dyn super::p3_ssh_transport::SshRemoteTransport>>,
     external_mcp_addr: Mutex<Option<std::net::SocketAddr>>,
     notification_limiter: Arc<super::domain_exec::NotificationRateLimiter>,
-    used_hotp_rounds: Arc<Mutex<std::collections::HashSet<String>>>,
     events_tx: broadcast::Sender<OrchestrationEvent>,
     subscriptions: Mutex<HashMap<String, SubscriptionHandle>>,
 }
@@ -82,7 +81,6 @@ impl OrchestrationService {
             )),
             external_mcp_addr: Mutex::new(None),
             notification_limiter: Arc::new(super::domain_exec::NotificationRateLimiter::default()),
-            used_hotp_rounds: Arc::new(Mutex::new(std::collections::HashSet::new())),
             events_tx,
             subscriptions: Mutex::new(HashMap::new()),
         })
@@ -120,7 +118,6 @@ impl OrchestrationService {
             )),
             external_mcp_addr: Mutex::new(None),
             notification_limiter: Arc::new(super::domain_exec::NotificationRateLimiter::default()),
-            used_hotp_rounds: Arc::new(Mutex::new(std::collections::HashSet::new())),
             events_tx,
             subscriptions: Mutex::new(HashMap::new()),
         })
@@ -155,7 +152,6 @@ impl OrchestrationService {
             )),
             external_mcp_addr: Mutex::new(None),
             notification_limiter: Arc::new(super::domain_exec::NotificationRateLimiter::default()),
-            used_hotp_rounds: Arc::new(Mutex::new(std::collections::HashSet::new())),
             events_tx,
             subscriptions: Mutex::new(HashMap::new()),
         })
@@ -491,7 +487,6 @@ impl OrchestrationService {
                 data_dir: self.data_dir.clone(),
                 resolved_settings_proxy: resolved_settings_proxy.clone(),
                 notification_limiter: self.notification_limiter.clone(),
-                used_hotp_rounds: self.used_hotp_rounds.clone(),
                 core_plugins: self.plugin_registry.clone(),
                 live_plugins: self.live_plugin_registry(),
                 previews: self.previews.clone(),
@@ -689,7 +684,6 @@ impl OrchestrationService {
             data_dir: self.data_dir.clone(),
             resolved_settings_proxy,
             notification_limiter: self.notification_limiter.clone(),
-            used_hotp_rounds: self.used_hotp_rounds.clone(),
             core_plugins: self.plugin_registry.clone(),
             live_plugins: self.live_plugin_registry(),
             previews: self.previews.clone(),

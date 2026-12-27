@@ -297,59 +297,63 @@ pub(super) fn require_contained_in_worktree(
     Ok(rel)
 }
 
-/// R5-03: Derive whether this dispatch has any public/external egress from Core grant/effects
-/// (NEVER trusting caller self-reported `dispatchHasPublicCodeEgress`).
+/// A personal-data context is not a code dispatch with one additional label.
+/// Any unclassified destination, bound code worktree or non-personal action
+/// is incompatible until an independent scoped session/egress broker exists.
 pub(super) fn dispatch_has_public_code_egress(
     store: &OrchestrationStore,
     principal: &AuthenticatedPrincipal,
     grant: &GrantScope,
 ) -> Result<bool, OrchestrationError> {
-    let grant_has_public_egress = grant.permitted_destinations.iter().any(|d| {
-        d.starts_with("public:")
-            || d.starts_with("cloud:")
-            || d.starts_with("external:")
-            || d.starts_with("browser:")
-            || d == "github"
-            || d == "git:remote"
-    });
-    if grant_has_public_egress {
+    if grant.worktree_root.is_some()
+        || grant.permitted_destinations.iter().any(|destination| {
+            !matches!(
+                destination.as_str(),
+                "local:personal" | "local:desktop" | "local"
+            )
+        })
+        || grant.actions.iter().any(|action| {
+            !matches!(
+                action.as_str(),
+                "mail.search"
+                    | "mail.read"
+                    | "mail.draft"
+                    | "mail.send"
+                    | "calendar.list"
+                    | "calendar.create"
+                    | "contacts.search"
+            )
+        })
+    {
         return Ok(true);
     }
     let Some(ref did) = principal.dispatch_id else {
         return Ok(false);
     };
-    let prior_public_effect: i64 = store
-        .conn
-        .query_row(
-            "SELECT COUNT(*) FROM effects
-             WHERE dispatch_id = ?1
-               AND (kind LIKE 'git.push%' OR kind LIKE 'pr.%' OR kind LIKE 'browser.%' OR kind LIKE 'cloud.%')",
-            [did],
-            |r| r.get(0),
-        )
-        .map_err(|e| super::scheduler::store_err("check dispatch public egress", e))?;
-    Ok(prior_public_effect > 0)
+    let prior_incompatible_effect: bool = store.conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM effects WHERE dispatch_id=?1 AND kind NOT IN
+         ('mail.search','mail.read','mail.draft','mail.send','calendar.list','calendar.create','contacts.search'))",
+        [did], |row| row.get(0),
+    ).map_err(|e| super::scheduler::store_err("check isolated personal context",e))?;
+    Ok(prior_incompatible_effect)
 }
 
-/// R5-03: Derive unknown mail send state strictly from Core `effects` outbox
-/// (NEVER trusting caller self-reported `sendStateUnknown`).
+/// A fresh dispatch or actor cannot erase an unresolved send. Until the
+/// future mail broker can prove an independent account/draft identity,
+/// conservatively fence sends across this profile's durable effect ledger.
 pub(super) fn dispatch_has_unknown_mail_send(
     store: &OrchestrationStore,
-    principal: &AuthenticatedPrincipal,
+    _principal: &AuthenticatedPrincipal,
 ) -> Result<bool, OrchestrationError> {
-    let Some(ref did) = principal.dispatch_id else {
-        return Ok(false);
-    };
-    let cnt: i64 = store
+    store
         .conn
         .query_row(
-            "SELECT COUNT(*) FROM effects
-             WHERE dispatch_id = ?1 AND kind = 'mail.send' AND state IN ('in_flight', 'unknown')",
-            [did],
-            |r| r.get(0),
+            "SELECT EXISTS(SELECT 1 FROM effects WHERE kind='mail.send'
+           AND state IN ('prepared','dispatched','in_flight','unknown'))",
+            [],
+            |row| row.get(0),
         )
-        .map_err(|e| super::scheduler::store_err("check unknown mail send", e))?;
-    Ok(cnt > 0)
+        .map_err(|e| super::scheduler::store_err("check unknown mail send", e))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -390,4 +394,67 @@ pub(super) fn require_approval_for_action(
         false,
         "orch.error.approvalRequired",
     ))
+}
+
+#[cfg(test)]
+mod personal_context_tests {
+    use super::*;
+    #[test]
+    fn personal_context_rejects_code_worktrees_and_unclassified_destinations() {
+        let store = OrchestrationStore::open_in_memory("profile").unwrap();
+        let principal = AuthenticatedPrincipal::desktop_human("main", 1);
+        let isolated = GrantScope {
+            actions: ["mail.search".to_owned()].into_iter().collect(),
+            permitted_labels: [SensitivityLabel::Confidential].into_iter().collect(),
+            permitted_destinations: ["local:personal".into()].into_iter().collect(),
+            worktree_root: None,
+            expires_at_ms: 100,
+            vault_epoch: 1,
+        };
+        assert!(!dispatch_has_public_code_egress(&store, &principal, &isolated).unwrap());
+        for destination in [
+            "ssh:fixed-session",
+            "storage:object",
+            "local:workspace",
+            "browser:sandbox",
+            "plugin:slug:mail",
+            "unknown-dest",
+        ] {
+            let mut mixed = isolated.clone();
+            mixed.permitted_destinations.insert(destination.into());
+            assert!(dispatch_has_public_code_egress(&store, &principal, &mixed).unwrap());
+        }
+        let mut mixed = isolated.clone();
+        mixed.actions.insert("worktree:write".into());
+        assert!(dispatch_has_public_code_egress(&store, &principal, &mixed).unwrap());
+        let mut mixed = isolated;
+        mixed.worktree_root = Some("project".into());
+        assert!(dispatch_has_public_code_egress(&store, &principal, &mixed).unwrap());
+    }
+
+    #[test]
+    fn unresolved_mail_effect_is_not_cleared_by_new_actor_or_dispatch() {
+        let store = OrchestrationStore::open_in_memory("profile").unwrap();
+        let principal = AuthenticatedPrincipal::desktop_human("another-window", 1);
+        assert!(!dispatch_has_unknown_mail_send(&store, &principal).unwrap());
+        store.conn.execute("INSERT INTO effects(operation_id,run_id,task_id,dispatch_id,request_id,kind,target_ref,state,created_at,updated_at) VALUES('old','run','task','old-dispatch','req','mail.send','draft','prepared',1,1)",[]).unwrap();
+        for state in ["prepared", "dispatched", "unknown"] {
+            store
+                .conn
+                .execute(
+                    "UPDATE effects SET state=?1 WHERE operation_id='old'",
+                    [state],
+                )
+                .unwrap();
+            assert!(dispatch_has_unknown_mail_send(&store, &principal).unwrap());
+        }
+        store
+            .conn
+            .execute(
+                "UPDATE effects SET state='confirmed' WHERE operation_id='old'",
+                [],
+            )
+            .unwrap();
+        assert!(!dispatch_has_unknown_mail_send(&store, &principal).unwrap());
+    }
 }

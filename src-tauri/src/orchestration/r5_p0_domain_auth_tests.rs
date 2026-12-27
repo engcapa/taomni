@@ -594,6 +594,43 @@ fn r5_03_domain_dispatch_unified_auth_blocks_missing_action_and_self_reported_gr
     );
     assert!(!mail_mixed.ok);
     assert_eq!(mail_mixed.error.unwrap().code, ErrorCode::ScopeDenied);
+    // Removing cloud:llm does not turn a writable code context with object
+    // storage or an attached worktree into an isolated personal session.
+    svc.commit(|s| {
+        s.conn.execute("UPDATE grants SET destinations_json='[\"local:personal\",\"storage:object\"]' WHERE dispatch_id=?1",[&claim.dispatch_id]).unwrap();
+        Ok(())
+    }).unwrap();
+    let object_mixed = exec(
+        &svc,
+        &worker,
+        "r29-mail-object-mixed",
+        "domain.execute",
+        json!({"action":"mail.search","dispatchHasPublicCodeEgress":false}),
+    );
+    let error = object_mixed.error.unwrap();
+    assert_eq!(error.code, ErrorCode::ScopeDenied);
+    assert_eq!(
+        error.message_key,
+        "orch.error.personalDataMixedWithPublicEgressDenied"
+    );
+    svc.commit(|s| {
+        s.conn
+            .execute(
+                "UPDATE grants SET destinations_json='[\"local:personal\"]' WHERE dispatch_id=?1",
+                [&claim.dispatch_id],
+            )
+            .unwrap();
+        Ok(())
+    })
+    .unwrap();
+    let still_code = exec(
+        &svc,
+        &worker,
+        "r29-mail-with-code-tree",
+        "domain.execute",
+        json!({"action":"mail.search"}),
+    );
+    assert_eq!(still_code.error.unwrap().code, ErrorCode::ScopeDenied);
 
     // 9. Expired DB grant MUST be rejected immediately!
     svc.commit(|s| {

@@ -337,7 +337,7 @@ pub(super) fn execute_p2_domain_command(
             Ok(receipt)
         }
         "mail.search" | "mail.read" | "mail.draft" | "mail.send" | "calendar.list"
-        | "contacts.search" => {
+        | "calendar.create" | "contacts.search" => {
             // R5-03: Personal data grant, public egress, and unknown send state are ALL derived strictly
             // from Core DB (`grants` + `effects`), NEVER from caller request params!
             authorize_domain_action(
@@ -383,11 +383,20 @@ pub(super) fn execute_p2_domain_command(
                 Path::new(&user_dir),
                 false,
             )?;
+            // Core uses <app-data>/browser/{private,sites}; do not compare
+            // against an invented profile location. The cache/engine remain
+            // unbound and actual DOM execution is still unavailable.
             let personal_dir = host
                 .data_dir
                 .as_ref()
-                .map(|d| d.join("browser-personal-profile"))
-                .unwrap_or_else(|| PathBuf::from("/nonexistent-core-personal-profile"));
+                .ok_or_else(|| {
+                    OrchestrationError::new(
+                        ErrorCode::ToolUnavailable,
+                        false,
+                        "orch.error.browserProfileUnavailable",
+                    )
+                })?
+                .join("browser");
             let target_url = req_str(&req.params, "targetUrl")?;
             let redirect_url = req.params.get("redirectUrl").and_then(Value::as_str);
             let allowlist: HashSet<String> = grant
@@ -419,7 +428,7 @@ pub(super) fn execute_p2_domain_command(
                 .and_then(Value::as_str)
                 .unwrap_or("local_llm_only");
             let required_dest = if matches!(action, "ocr.recognize" | "voice.transcribe")
-                && egress != "local_llm_only"
+                && egress == "allow_cloud_llm"
             {
                 "cloud:llm"
             } else {
@@ -442,16 +451,11 @@ pub(super) fn execute_p2_domain_command(
                     json!(grant.permitted_destinations.contains("cloud:llm")),
                 );
             }
-            let mut rounds = host
-                .used_hotp_rounds
-                .lock()
-                .unwrap_or_else(|e| e.into_inner());
             execute_media_and_mfa_action(
                 action,
                 &sanitized_params,
                 person_only_verified,
                 host.vault_locked,
-                &mut rounds,
             )
         }
         "delegate.task" => {

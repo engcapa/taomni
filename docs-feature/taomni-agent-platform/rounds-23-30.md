@@ -94,3 +94,19 @@ QA：F-WS-6 实际后端源文件映射、TC-AGENT-035 说明真实效应须由�
 本地最终检查：`cargo test --offline --locked --lib orchestration:: -- --test-threads=1` **172 passed / 0 failed / 11 ignored**；初次缺 Sha256 显式导入已修正，第二次 171 passed / 1 failed / 11 ignored（原下载夹具受 `umask 0002` 影响不满足新私有目录要求），仅修正夹具权限后全量重跑通过，原代理/续传/校验断言不变。Fleet Vitest 16/16，`pnpm build` 移动和桌面构建以及 `check:refactor`（69 wire、921 native、990 implementation modules、6867 files、空 UI lint 基线）通过；触及 Rust 文件格式与 `git diff --check` 通过。全仓 `cargo fmt -- --check` 仍有此前 55 个未改文件的格式差异。QA gate audit 和 TC-AGENT-033/035 三端 native-release 静态计划（6 entries、0 gaps）通过；本轮无托管执行或签名回执。R27 提交后 dev_contract 通过。
 
 **未完成**：Core Notes 独立受限业务 session、实际 undo 恢复 UI/操作、非文本 Viewer 解析、文件/ZIP 在恶意并发路径替换时完整 OS 隔离与跨平台证明、S3/Azure 独立写 session/签名链接、DAP 和受限隧道、实际 `llm.chat`/可信模型清单/下载 job/proxy/IPC/UI/重启、真实 scoped plugin RPC/安装启停及离线签名。当前文档备份是快照，不宣称恢复按钮已接通。备份只尝试有限步进，完整 scrub/摘要总耗时尚非全程取消保证；待托管三端验证。
+
+## R29 · 敏感业务准入（TASK-22b–22d）
+
+| 核查项 | 实施与剩余边界 | 验证入口 |
+|---|---|---|
+| 个人上下文 | 从真实 `grants`、工作树绑定与 durable `effects` 推导隔离；个人动作只允许 `local:personal`、`local:desktop`、`local`，独立个人动作集合，拒绝任何代码工作树、非个人动作及不认识的出口。拒绝用调用方字段证明隔离。邮件未确认效果按整个 profile 的 outbox 阻断新 actor/dispatch，待真实 account/draft broker 后才可缩小范围 | `personal_context_rejects_code_worktrees_and_unclassified_destinations`、`unresolved_mail_effect_is_not_cleared_by_new_actor_or_dispatch`；R5-03 真实 wire 负例 |
+| 邮件/日历/联系人 | 保留 Confidential、真实 grant、独立上下文、草稿与本人门控；显式加入 `calendar.create` 的本人检查。实际 scoped mail/calendar/contact connector 未接通，返回 `ToolUnavailable`，不返回模拟内容或发送成功 | `domain_p2` 个人数据与 calendar 门控回归 |
+| 浏览器 | 不采用伪造 personal profile 根，使用实际 Core `<app-data>/browser`；候选 profile 必须与其分离且空目录，只接受 HTTPS、无凭据的精确允许域/端口，重定向重新检查。仍无实际独立浏览器/网络 mediator，不能打开、DOM 操作或采集用户 Cookies | `browser_policy_never_claims_execution_or_reuses_nonempty_profiles` 目录和 URL 负例；实际调用仍拒绝 |
+| 媒体 | 本人及 Vault 实际门槛，合法选区候选，OCR/语音默认本地、云模式显式且须持真实 grant，不把调用方传来的 `cloudOptIn` 视为授权。选区参数不是系统选区证据，不合成截图或识别回执 | `media_admission_never_claims_capture_or_local_engine_without_person` 等负例 |
+| MFA 与硬禁止 | 移除内存模拟 HOTP 账本及假 `authorized` 回执；必须有本人、真实 Vault、精确非空认证对象和轮次；未接可信 broker 则拒绝；不能冒充真实认证、永久禁止 Agent 获取秘密/明文 OTP/代填、共享浏览器状态及任意对外监听 | `hard_forbidden_and_p2_domains_enforce_all_security_gates`、媒体门控，R5-03 |
+
+QA：F-WS-6、TC-AGENT-035 真实边界说明、qa-orchestration 单元断言同步；现有 testid、policy、dependencies 不改，无新增 renderer 控件。R28 提交后的 dev_contract 已通过。没有外部账号、个人凭据、对外消息、媒体采集或 GitHub 写入。
+
+本地最终检查：`cargo test --offline --locked --lib orchestration:: -- --test-threads=1` **176 passed / 0 failed / 11 ignored**；首次编译遗漏 `PathBuf` 导入，已修正并停止确认失败的旧编译（保留日志），全量重新构建及执行通过；Fleet Vitest 16/16，`pnpm test:tools` 230 passed / 0 failed / 4 skipped，`pnpm build` 移动/桌面、`check:refactor`（69 wire、921 native、空 UI lint）、触及 Rust 文件格式及 Git diff check 通过。全仓 `cargo fmt -- --check` 仍为 R28 同样的 55 个未改文件差异（新增 0）。QA gate audit、TC-AGENT-035 三端 native-release 静态计划（3 entries、0 gaps）通过。无 hosted 或签名执行证据。
+
+**未完成**：实际最小权限个人会话及邮件搜索/读取/草稿/确认发送、日历与联系人真实操作；独立无登录态浏览器与可信 DOM/网络控制；系统本人选区、本地 OCR/ASR、真正目标/认证轮次的 MFA 代理与持久 HOTP 防重放。以上属于仍待开发的功能及对应具名环境阻塞，不计入可执行能力，也不计为签收。详见 R30 逐项矩阵。
