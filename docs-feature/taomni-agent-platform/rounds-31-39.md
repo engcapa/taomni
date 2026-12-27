@@ -25,6 +25,8 @@
 - `pnpm build` 完成 TypeScript、refactor gate、移动及桌面 Vite 生产构建；仅现有 Vite 导入/分包警告。
 - QA catalog 新增两个稳定 Cron 控件 ID；`audit --gate` 通过，原有十项 orphan 未增长。38 个选定 case 三平台 browser/native-release CI plan 生成 9 个执行条目 / 0 gaps / 0 unreviewed；该计划不代表用例实际运行。
 - Rust 合并初次编译发现 E0502（委派 turnMode 借用），已修复。R31 本地源码 checkpoint `7ae287b53`；随后测试构建报 `ApiError` 缺少 `Debug`（两处测试已修正、不修改错误契约）以及与移动前端生成资源同时构建导致的旧 `include_bytes` 资产路径失效（前端生产构建已结束）。最终复审后的 Rust 单元与 integration 编译仍须实际取证，不以 checkpoint/旧编译替代。
+- 后续提交 `753ce1e95` 修正移动测试类型，`322856b18` 为独立 R32 IPC 增量。`cargo check --offline --locked --test integration` 返回 0（只编译）。合并 Rust 回归 211 passed / 3 failed / 11 ignored；预算、授权、委派、PR 与 IPC 定向项通过；另对精确 mobile clone cancel/deadline 两项运行已编译 unit 二进制，2/2 通过。三项失败不可当作通过：两个下载测试默认临时目录受本机 umask=0002 影响被生产规则拒绝，改为明确私有 fixture 并新增组可写拒绝负例；旧 D5 用例（宽筛选误纳入既有跨进程测试）暴露 Frozen Run 遮蔽 EffectUnknown 的回归，恢复错误优先级并新增纯 SQLite 状态保持测试，不修改 D5 原断言；不再本地执行 D5，留托管复测。修正后的定向套件正在复测。
+- 提交后 `dev_contract --base origin/main --head HEAD` 返回 0；R32 对应静态审核 1366 个唯一用例、0 个错误、catalog 检查通过，TC-AGENT-013 计划成功。未派发远端工作流。
 
 ## 2. 后续工作包及验收状态
 

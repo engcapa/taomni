@@ -53,7 +53,7 @@
 | 22c · 浏览器 | R29 profile/真实 Core 数据根/空目录/HTTPS 精确域与跳转等政策 | 独立浏览器 DOM 和网络中介、缓存/Cookie 隔离与截图引擎未实现，策略通过仍不可执行 |
 | 22d · 媒体/MFA | R29 本人及选择/本地优先/无明文门控；撤销无真实认证的模拟回执 | 窗口选择/本地 OCR/ASR host、实际 target/round MFA broker、HOTP 持久反重放及审计未实现，拒绝而非模拟成功 |
 | 23 · 插件 | 实际 Core registry、最低稳定 SemVer/权限、精准撤权、受限真实 `plugin.list`；不改共享 schema | actual scoped RPC、签名/启停升级/离线包的 Fleet 权限、旧目录兼容与操作 drain 托管证据 |
-| 25 · 测试性能 | 局部真实文件/SQLite/回环单元，静态检查、原用例保留、1/3/5 slot store；验证记录见分轮 | 受保护 testid catalog 无新增控件，三端 browser/native、完整 crash-regression/ui-contract、真实 Worker 性能与托管 receipts 未取证 |
+| 25 · 测试性能 | 局部真实文件/SQLite/回环单元，静态检查、原用例保留、1/3/5 slot store；R31 增加 2 个 Cron 控件且 catalog 已同步；验证记录见分轮 | 三端 browser/native、完整 crash-regression/ui-contract、真实 Worker 性能与托管 receipts 未取证；最新 Rust 回归及失败修复见分轮 |
 | 26 · 发行 | 69 wire/v13、旧数据/模块边界保留，拒绝无签名、无执行证明 | 未签发、未推送、未发布；三端包与 CLI 兼容、签名发行/G1–G11 未完成 |
 
 ## 2 · AC-01–15、17–19（全部保持开放）

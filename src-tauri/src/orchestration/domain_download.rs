@@ -474,6 +474,30 @@ pub async fn verified_resumable_download(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn private_artifact_dir() -> tempfile::TempDir {
+        // The transfer primitive requires a host-owned directory without group
+        // or other write access. tempfile defaults depend on process umask.
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            tempfile::Builder::new()
+                .permissions(fs::Permissions::from_mode(0o700))
+                .tempdir()
+                .unwrap()
+        }
+        #[cfg(not(unix))]
+        tempfile::tempdir().unwrap()
+    }
+
+    async fn interrupted_partial(path: &Path, bytes: &[u8]) {
+        // Reproduce a persisted Core-created partial, including its permissions.
+        let (mut file, _) = new_partial(path).unwrap();
+        file.write_all(bytes).await.unwrap();
+        file.flush().await.unwrap();
+        file.sync_all().await.unwrap();
+    }
+
     #[test]
     fn range_requires_exact_bounded_suffix() {
         assert_eq!(suffix_total("bytes 12-43/44", 12).unwrap(), 44);
@@ -508,11 +532,11 @@ mod tests {
 
     #[tokio::test]
     async fn completed_partial_is_recovered_without_network() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = private_artifact_dir();
         let dest = dir.path().join("model");
         let partial = dir.path().join("model.part");
         let content = b"verified complete artifact";
-        fs::write(&partial, content).unwrap();
+        interrupted_partial(&partial, content).await;
         let receipt = verified_resumable_download(
             "https://unused.invalid/artifact",
             &dest,
@@ -618,10 +642,10 @@ mod tests {
             let server = tokio::spawn(async move {
                 axum::serve(listener, app).await.unwrap();
             });
-            let dir = tempfile::tempdir().unwrap();
+            let dir = private_artifact_dir();
             let dest = dir.path().join("model");
             let partial = dir.path().join("model.part");
-            fs::write(&partial, prior).unwrap();
+            interrupted_partial(&partial, prior).await;
             let result = verified_resumable_download(
                 &url,
                 &dest,
@@ -663,6 +687,33 @@ mod tests {
             }
             server.abort();
         }
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn group_writable_artifact_directory_is_rejected_without_access() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = private_artifact_dir();
+        let dest = dir.path().join("model");
+        let partial = dir.path().join("model.part");
+        let content = b"verified complete artifact";
+        interrupted_partial(&partial, content).await;
+        fs::set_permissions(dir.path(), fs::Permissions::from_mode(0o770)).unwrap();
+        let err = verified_resumable_download(
+            "https://unused.invalid/artifact",
+            &dest,
+            &partial,
+            &hex::encode(Sha256::digest(content)),
+            None,
+            true,
+            &AtomicBool::new(false),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(err.code, ErrorCode::ScopeDenied);
+        assert_eq!(err.message_key, "orch.error.artifactPathUnverified");
+        assert!(!dest.exists());
+        assert_eq!(fs::read(partial).unwrap(), content);
     }
 
     #[tokio::test]

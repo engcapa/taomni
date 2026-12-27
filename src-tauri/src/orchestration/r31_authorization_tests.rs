@@ -4,6 +4,7 @@ use super::contract::{
     AuthenticatedPrincipal, CreateRunParams, CreateTaskParams, ErrorCode,
     ORCHESTRATION_PROTOCOL_V1, OrchestrationRequest, WorkerDoneParams, WorkerOutcome,
 };
+use super::effects::EffectIntent;
 use super::scheduler::ClaimedDispatch;
 use super::service::OrchestrationService;
 use super::store::{OrchestrationStore, now_ms};
@@ -385,6 +386,61 @@ fn retry_reopens_settled_run_and_mints_new_attempt_without_reopening_archived_or
         ErrorCode::ProfileChanged
     );
     assert!(store.claim_next(1010).unwrap().is_none());
+}
+
+#[test]
+fn retry_preserves_unknown_effect_reason_for_frozen_crash_recovery() {
+    let mut s = OrchestrationStore::open_in_memory("new-generation").unwrap();
+    let c = claim(&mut s, 1000);
+    s.prepare_effect(
+        "worker",
+        "supervised",
+        &EffectIntent {
+            operation_id: "unknown-write".into(),
+            run_id: c.run_id.clone(),
+            task_id: c.task_id.clone(),
+            dispatch_id: c.dispatch_id.clone(),
+            request_id: "request".into(),
+            kind: "external.write".into(),
+            target_ref: "target".into(),
+        },
+        1001,
+    )
+    .unwrap();
+    s.mark_effect_dispatched("unknown-write", 1002).unwrap();
+    // Same durable transitions as reopening the writer after a crashed
+    // generation, without spawning or killing another process locally.
+    s.atomic(|s| {
+        s.reconcile_generation_authorizations(1003)?;
+        s.recover_unsettled_effects(1003)?;
+        s.abandon_dispatch(&c.dispatch_id, 1003)?;
+        Ok(())
+    })
+    .unwrap();
+    assert_eq!(
+        s.retry_task(&c.task_id, 1004).unwrap_err().code,
+        ErrorCode::EffectUnknown
+    );
+    let (state, task, dispatch, effect): (String, String, String, String) = s
+        .conn
+        .query_row(
+            "SELECT r.state,t.state,d.state,e.state FROM runs r JOIN tasks t ON t.run_id=r.id
+         JOIN dispatches d ON d.task_id=t.id JOIN effects e ON e.dispatch_id=d.id
+         WHERE e.operation_id='unknown-write'",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+        )
+        .unwrap();
+    assert_eq!(
+        (
+            state.as_str(),
+            task.as_str(),
+            dispatch.as_str(),
+            effect.as_str()
+        ),
+        ("frozen", "failed", "fenced", "unknown")
+    );
+    assert!(s.claim_next(1005).unwrap().is_none());
 }
 
 #[test]

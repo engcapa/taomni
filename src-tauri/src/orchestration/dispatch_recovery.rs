@@ -220,14 +220,7 @@ impl OrchestrationStore {
         let (run_id, run_state) = run.ok_or_else(|| {
             OrchestrationError::new(ErrorCode::NotFound, false, "orch.error.taskNotFound")
         })?;
-        if run_state == "frozen" {
-            return Err(OrchestrationError::new(
-                ErrorCode::ProfileChanged,
-                false,
-                "orch.error.restoreReauthorizationRequired",
-            ));
-        }
-        if !matches!(run_state.as_str(), "active" | "settled") {
+        if !matches!(run_state.as_str(), "active" | "settled" | "frozen") {
             return Err(OrchestrationError::new(
                 ErrorCode::Conflict,
                 false,
@@ -271,6 +264,17 @@ impl OrchestrationStore {
                 ErrorCode::EffectUnknown,
                 false,
                 "orch.error.retryBlocked",
+            ));
+        }
+        // Preserve the stronger, actionable recovery reason if both the
+        // generation and an earlier external effect are unresolved. A frozen
+        // Run still cannot be reopened or mutated by retry when the effect
+        // checks pass.
+        if run_state == "frozen" {
+            return Err(OrchestrationError::new(
+                ErrorCode::ProfileChanged,
+                false,
+                "orch.error.restoreReauthorizationRequired",
             ));
         }
         if !super::grant_lineage::pending_delegation_valid(self, &run_id, task_id, now)? {
