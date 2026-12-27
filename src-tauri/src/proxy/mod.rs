@@ -360,7 +360,7 @@ pub async fn get_app_proxy_config(
     state: State<'_, AppState>,
 ) -> Result<editor::View, String> {
     if !crate::browser::commands::control_shell_label(window.label())
-        || !crate::browser::commands::local_origin_allowed(&app, &window)
+        || !crate::windowing::origin::local_origin_allowed(&app, &window)
     {
         return Err("proxy-editor-owner".into());
     }
@@ -382,7 +382,7 @@ pub async fn save_app_proxy_config(
     window: tauri::WebviewWindow,
     state: State<'_, AppState>,
 ) -> Result<editor::View, String> {
-    if !crate::browser::commands::main_shell_allowed(&app, &window) {
+    if !crate::windowing::origin::main_shell_allowed(&app, &window) {
         return Err("proxy-editor-owner".into());
     }
     state.core.browser.sync_generation();
@@ -417,7 +417,7 @@ pub async fn get_app_proxy_url(
     window: tauri::WebviewWindow,
     state: State<'_, AppState>,
 ) -> Result<Option<String>, String> {
-    if !crate::browser::commands::main_shell_allowed(&app, &window) {
+    if !crate::windowing::origin::main_shell_allowed(&app, &window) {
         return Err("Application proxy access denied".into());
     }
     let config = AppProxyConfig::load_strict(&default_app_proxy_path())?;

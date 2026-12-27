@@ -75,7 +75,7 @@ pub async fn updater_check(
     use tauri::Manager;
     use tauri_plugin_updater::UpdaterExt;
 
-    if !crate::browser::commands::main_shell_allowed(&app, &window) {
+    if !crate::windowing::origin::main_shell_allowed(&app, &window) {
         return Err("Updater access denied".into());
     }
     let target = explicit_target(target, &updater_platform())?;

@@ -13,6 +13,7 @@
 //! browser. Anything else lands in the catch-all error branch below.
 
 pub(crate) mod live_window;
+pub(crate) mod origin;
 pub(crate) mod pending_approvals;
 pub(crate) mod thread_delivery;
 

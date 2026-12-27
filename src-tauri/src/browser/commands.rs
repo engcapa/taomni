@@ -15,6 +15,7 @@ use super::preferences::{self, ClearOptions};
 use super::service::{BrowserRuntime, is_trusted_shell_label};
 use super::service_prefs::{ClearResult, PreferencesConfirmation};
 use crate::state::AppState;
+use crate::windowing::origin::{local_origin_allowed, main_shell_allowed};
 use tauri::{AppHandle, Manager, WebviewWindow};
 
 fn policy(detail: &str) -> BrowserError {
@@ -26,9 +27,7 @@ fn stale(detail: &str) -> BrowserError {
 }
 
 mod origin;
-pub(crate) use origin::{
-    application_origin_allowed, control_shell_label, local_origin_allowed, main_shell_allowed,
-};
+pub(crate) use origin::control_shell_label;
 use origin::{browser_mount_window, link_caller, trusted_shell};
 
 async fn run<T, F>(app: AppHandle, f: F) -> Result<T, BrowserError>
@@ -730,38 +729,5 @@ mod origin_tests {
         assert!(control_shell_label("browser-example"));
         assert!(!control_shell_label("browser-"));
         assert!(!control_shell_label("mobile-browser"));
-    }
-
-    #[test]
-    fn packaged_origin_and_exact_configured_dev_origin_only() {
-        let dev = url::Url::parse("http://localhost:1980").unwrap();
-        for allowed in [
-            "tauri://localhost/index.html",
-            "http://tauri.localhost/index.html",
-            "https://tauri.localhost/",
-        ] {
-            assert!(application_origin_allowed(
-                &url::Url::parse(allowed).unwrap(),
-                None
-            ));
-        }
-        for denied in [
-            "https://localhost/",
-            "http://localhost:1981/",
-            "https://tauri.localhost.evil/",
-            "https://tauri.localhost:3000/",
-            "http://user@tauri.localhost/",
-            "https://127.0.0.1:1980/",
-        ] {
-            assert!(!application_origin_allowed(
-                &url::Url::parse(denied).unwrap(),
-                Some(&dev)
-            ));
-        }
-        assert!(application_origin_allowed(
-            &url::Url::parse("http://localhost:1980/index.html").unwrap(),
-            Some(&dev)
-        ));
-        assert!(!application_origin_allowed(&dev, None));
     }
 }

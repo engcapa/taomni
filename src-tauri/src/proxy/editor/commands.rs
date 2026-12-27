@@ -10,7 +10,7 @@ use crate::{
 };
 use tauri::{AppHandle, State, WebviewWindow};
 fn owner<'a>(app: &AppHandle, w: &'a WebviewWindow) -> Result<&'a str, String> {
-    if crate::browser::commands::main_shell_allowed(app, w) {
+    if crate::windowing::origin::main_shell_allowed(app, w) {
         Ok(w.label())
     } else {
         Err("proxy-editor-owner".into())
