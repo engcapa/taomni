@@ -195,7 +195,7 @@ B 已排队 → B 先获槽 → A 等待恢复 → B 结束释放 → A 取得�
 ### 4.3 外部效果、请求与事件
 
 1. 请求使用相同主体和 requestId。规范化已解析参数、默认值、目标及内容版本后比较摘要。参数不同报 `IDEMPOTENCY_PARAM_MISMATCH`。首次写入 `in_flight`，已提交只读回执。`worker_done` 返回报告已受理的不可变回执，最终状态从单独查询获得。
-2. 每个请求首次发送前，CLI 在受限客户端存储建立请求证明并随认证通道登记验证材料。结算撤销执行租约后，只可凭绑定原主体、实例代次、请求和参数的原证明查询最小回执，默认 24h。跨重启先经新连接重新认证或由本人查阅。不能证明原主体时拒绝，不重新执行。
+2. 每个请求首次发送前，CLI 在受限客户端存储建立请求证明并随认证通道登记验证材料。结算撤销执行租约后，只可凭绑定原主体、实例代次、请求和参数的原证明查询最小回执，默认 24h。跨重启先经新连接重新认证或由本人查阅。过期证明可用 `orchestration proof-cleanup --json` 预览当前用户运行时目录中的各配置，加 `--confirm-expired` 进行离线复核与清理。不能证明原主体时拒绝，不重新执行。
 3. 已批准的操作准备后，短事务再读授权、资源代次和未消费决议，写 `dispatched` 及操作标识，随后调用目标。若外部服务支持原生幂等键则传同一 operationId。重启见 prepared 可作废重审，见 dispatched 未证实完成则查目标，无证据置 unknown。`unknown` 不因 TTL 自动清除。
 4. 本地操作可由状态版本、文件内容或 commit 等回执对账。外发按服务端 ID 查证。确认失败需证明确未生效。对账决议包含人、依据、结论和时间。高危审计不可写时拒绝发起，外部结果落盘失败保留旧意图，后续按 unknown 处理。
 5. 按邮箱序号 FIFO 提供受众投递，消费端以 deliveryId 记处理结果后 ack。接管时递增 consumerGeneration，提交需同时匹配 Run、邮箱、成员及消费代次，旧租约无效。重复未 ack 带 `redelivered:true`。同一消息触发业务写须使用稳定业务请求号。组播成员冻结，不随新 worker 加入而扩大。
@@ -366,7 +366,7 @@ allow     = action covered AND selector proven AND labels ⊆ permitted
 ### 8.2 计价、预算与参考样例
 
 - 计价以不可变价表版本、币种、单位、模型映射、缓存 TTL 和速率档为输入。使用定点高精度累加，显示层最后舍入。未公布缓存读写单价时可按输入价估算并标记回退，读取节省额未知。无适用模型价格时列出缺口。订阅、API 等价估算及供应商实际报告值各有来源。
-- 价格默认 24h 刷新，失败保留最后可信版本并显示过期时间。P2 限额按授权账户、来源和 resetAt 区分，未知窗口不推断恢复。并发预留按账户与 Run 原子检查，键为 dispatch + turn。终态按实际值结转，结果未知保留预留待对账。80% 首次越界通知，超限停止新派发和恢复，允许取消、拒绝和核对。严格预算要求有可执行上界，无法限定在途消耗时拒绝启动并说明原因。
+- 价格默认 24h 刷新，失败保留最后可信版本并显示过期时间。P2 限额按授权账户、来源和 resetAt 区分，未知窗口不推断恢复。并发预留按账户与 Run 原子检查，键为 dispatch + turn。终态按实际值结转，结果未知保留预留待对账。每周期使用量首次达到 80% 时通知。预留、结算、更正以及降低限额均检查，多轮结算取最终总额。主窗口实时提醒，预算查询保留本期触线记录。主窗口续期须提交 `budget.status` 的 `renewalReview`，Core 在写事务中重验同代次的范围、边界、限额、已结算、未知、预留、历史金额、结转与预警状态。金额更正后需重新读取并确认。旧客户端无摘要仅兼容没有预留记录且从未续期的空策略。超限停止新派发和恢复，允许取消、拒绝和核对。严格预算要求有可执行上界，无法限定在途消耗时拒绝启动并说明原因。
 - 参照 [T3 Codex](https://github.com/pingdotgg/t3code/blob/8622c8c80d58eb5af641dda002e712259edccf6e/apps/server/src/provider/Drivers/codexUsage.ts#L260-L313) 和[计价样例](https://github.com/pingdotgg/t3code/blob/8622c8c80d58eb5af641dda002e712259edccf6e/apps/server/src/usage/usagePricing.test.ts)。维护固定 SHA 的脱敏输入、上游实际结果、Taomni 期望、差异原因、许可和导出步骤。token 逐通道精确相等，金额按声明的价格单位和舍入规则比较。样例升级单独审查，禁止 CI 自动重写期望。
 
 ## 9. 界面与交互契约
@@ -443,7 +443,7 @@ P2 参考 [T3 Reactor](https://github.com/pingdotgg/t3code/blob/8622c8c80d58eb5a
 
 ### 11.1 CLI 随包交付
 
-独立 Rust console target 已在 `src-tauri/crates/taomni-cli/` 落地，`src-tauri/tauri.conf.json` 尚未声明该 CLI。待共用轻量契约并验证与 Core 的版本配对。计划用 Tauri `externalBin` 按 target triple 暂存，逐平台核对实际 bundle 路径、升级清单与校验结果。受管调用用安装根下绝对路径，不搜索仓库或当前 PATH。人工入口提供复制路径和自愿安装的用户级 shim。安装、更新、卸载按所有权检查，只清理由本安装创建的条目。
+独立 Rust console target 已在 `src-tauri/crates/taomni-cli/` 落地，发布配置通过 Tauri `externalBin` 按 target triple 暂存，开发配置不要求预装 CLI。连接前双方核对版本与规范化的线协议摘要。三端实际 bundle 路径、升级清单与签名仍待托管取证。受管调用用安装根下绝对路径，不搜索仓库或当前 PATH。人工入口提供复制路径和自愿安装的用户级 shim。安装、更新、卸载按所有权检查，只清理由本安装创建的条目。
 
 | 平台 | 落点与检查 |
 |---|---|
