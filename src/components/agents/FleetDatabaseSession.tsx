@@ -1,0 +1,232 @@
+import { useEffect, useRef, useState } from "react";
+import { confirmAppDialog } from "../../lib/appDialogs";
+import { useT } from "../../lib/i18n";
+import {
+  cancelDatabase, databaseStates, databaseTask, decideDatabase, liveRecord, readDatabaseCatalog, readDatabaseHistory,
+  reviewDatabase, validDatabaseRoute, type DatabaseRecord, type DatabaseRoute, type DatabaseTarget,
+} from "../../lib/orchestration/databaseSession";
+import type { OrchestrationTask } from "../../lib/orchestration/ipc";
+import { useOrchestrationStore } from "../../stores/orchestrationStore";
+import { useVaultStore } from "../../stores/vaultStore";
+import { AcpProxyFields } from "../settings/AcpProxyFields";
+import { ThemedSelect } from "../ThemedSelect";
+import { Button } from "../ui/Button";
+
+interface Props {
+  generation: string;
+  epoch: number;
+  task: OrchestrationTask;
+  readOnly: boolean;
+}
+
+function table(target: DatabaseTarget) {
+  return [target.database, target.schema, target.table].join(".");
+}
+
+function endpoint(target: DatabaseTarget) {
+  const host = target.host.includes(":") ? "[" + target.host + "]" : target.host;
+  return "PostgreSQL " + target.serverMajor + " · " + target.principal + "@" + host + ":" + target.port + "/" + table(target);
+}
+
+function Picker({ targets, selected, onChange }: {
+  targets: DatabaseTarget[];
+  selected?: DatabaseTarget;
+  onChange: (ref: string) => void;
+}) {
+  const t = useT();
+  const options = [{ value: "", label: t("orchestration.dbTargetHint") }, ...targets.map((target) => ({
+    value: target.targetRef, label: target.id + " · " + table(target),
+  }))];
+  const value = selected?.targetRef ?? "";
+  const label = t("orchestration.dbTarget");
+  return options.length > 12 ? <div className="min-w-0">
+    <p className="mb-1">{label}</p>
+    <ThemedSelect testId="fleet-db-target" label={label} value={value} className="w-full" options={options} onChange={onChange} />
+  </div> : <label className="block">{label}
+    <select className="taomni-input w-full" data-testid="fleet-db-target" value={value} onChange={(e) => onChange(e.target.value)}>
+      {options.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
+    </select>
+  </label>;
+}
+
+export function FleetDatabaseSession({ generation, task, epoch, readOnly }: Props) {
+  const t = useT();
+  const [targets, setTargets] = useState<DatabaseTarget[]>([]);
+  const [selected, select] = useState<string>("");
+  const [route, setRoute] = useState<DatabaseRoute>({ mode: "settings" });
+  const [history, setHistory] = useState<DatabaseRecord[]>();
+  const [busy, setBusy] = useState<"list" | "read" | "cancel" | "refresh">();
+  const [notice, setNotice] = useState<"invalid" | "dismissed">();
+  const [revision, setRevision] = useState(0);
+  const mounted = useRef(false);
+  const operation = useRef(0);
+  const pending = useRef(false);
+  const dialog = useRef<AbortController | null>(null);
+  const refresh = useRef<HTMLButtonElement>(null);
+  const binding = { generation, taskId: task.id, dispatchId: task.activeDispatchId ?? null };
+  const runnable = !readOnly && task.state === "running" && !!binding.dispatchId && task.dispatchState === "active";
+  const target = targets.find((row) => row.targetRef === selected);
+  const active = history?.find((row) => row.dispatchId === binding.dispatchId && liveRecord(row));
+  const mode = route.mode === "custom" ? "manual" : route.mode === "settings" ? "app" : "direct";
+  const live = (write = false) => {
+    const fleet = useOrchestrationStore.getState();
+    const vault = useVaultStore.getState();
+    const now = fleet.tasks.find((item) => item.id === task.id);
+    return mounted.current && fleet.connected && fleet.windowLabel === "main" && fleet.generation === generation
+      && epoch === vault.securityEpoch && !vault.transitionPending && !vault.requiresUnlock && vault.state !== "locked"
+      && !!now && !now.planOnly && now.runId === task.runId && now.revision === task.revision
+      && now.agentId === task.agentId && now.activeDispatchId === task.activeDispatchId
+      && (!write || (runnable && now.state === "running" && now.dispatchState === "active"
+        && databaseTask(now, fleet.capabilities) && fleet.runs.some((r) => r.id === task.runId && r.state === "active")));
+  };
+
+  function clear() {
+    setTargets([]);
+    select("");
+    setRoute({ mode: "settings" });
+  }
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; operation.current++; dialog.current?.abort(); };
+  }, []);
+
+  // A poll never replaces an explicit action or a newer task snapshot.
+  useEffect(() => {
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const ticket = operation.current;
+    async function poll() {
+      if (!live() || stopped || pending.current || ticket !== operation.current) return;
+      try {
+        const rows = await readDatabaseHistory(binding);
+        if (stopped || !live() || ticket !== operation.current) return;
+        setHistory(rows);
+        if (rows.some(liveRecord)) timer = setTimeout(() => void poll(), 1400);
+      } catch {
+        if (!stopped && live() && ticket === operation.current) {
+          setNotice("invalid");
+          setHistory(undefined);
+          clear();
+        }
+      }
+    }
+    void poll();
+    return () => { stopped = true; clearTimeout(timer); };
+  }, [revision]);
+
+  async function act(kind: NonNullable<typeof busy>) {
+    if (pending.current || !live(kind === "list" || kind === "read")) return;
+    pending.current = true;
+    setBusy(kind);
+    setNotice(undefined);
+    operation.current++;
+    try {
+      let started: string | undefined;
+      if (kind === "list") {
+        clear();
+        const catalog = await readDatabaseCatalog(binding);
+        if (!live(true)) return;
+        setTargets(catalog.targets);
+        setRoute(catalog.route);
+      } else if (kind === "read") {
+        if (!target || active || !validDatabaseRoute(route)) return;
+        const ticket = await reviewDatabase(binding, target, route);
+        if (!live(true)) return;
+        const via = route.mode === "custom" ? route.url
+          : t(route.mode === "settings" ? "orchestration.usageProxySettings" : "orchestration.usageProxyDirect");
+        const controller = new AbortController();
+        dialog.current = controller;
+        const expire = setTimeout(() => controller.abort(), Math.max(0, ticket.expiresAtMs - Date.now()));
+        const ok = await confirmAppDialog({
+          signal: controller.signal,
+          title: t("orchestration.dbReview"),
+          message: t("orchestration.dbConsent", {
+            server: endpoint(target) + " · " + t(target.environment === "test" ? "orchestration.dbTest" : "orchestration.dbDev"),
+            columns: target.columns.join(", "), route: via, agent: task.agentId, task: task.id,
+          }),
+          confirmLabel: t("orchestration.dbConfirm"), danger: true,
+        }).finally(() => {
+          clearTimeout(expire);
+          dialog.current = null;
+        });
+        if (!live(true)) return;
+        if (Date.now() >= ticket.expiresAtMs) throw new Error();
+        started = await decideDatabase(binding, ticket.review, ok);
+        if (!live(true)) return;
+        if (ok) clear();
+        else setNotice("dismissed");
+      } else if (kind === "cancel" && active) {
+        await cancelDatabase(binding, active.operationId);
+      }
+      if (!live()) return;
+      const rows = await readDatabaseHistory(binding);
+      if (!live()) return;
+      if (started && !rows.some((row) => row.operationId === started && row.dispatchId === binding.dispatchId)) throw new Error();
+      setHistory(rows);
+    } catch {
+      if (live()) {
+        clear();
+        setHistory(undefined);
+        setNotice("invalid");
+      }
+    } finally {
+      pending.current = false;
+      if (mounted.current) {
+        setBusy(undefined);
+        setRevision((n) => n + 1);
+      }
+    }
+  }
+
+  useEffect(() => {
+    if (!busy && revision && document.activeElement === document.body) refresh.current?.focus({ preventScroll: true });
+  }, [busy, revision]);
+
+  return <section data-testid="fleet-db-session" className="space-y-2 rounded border border-[var(--taomni-card-border)] p-3 text-xs">
+    <h4 className="font-semibold">{t("orchestration.dbTitle")}</h4>
+    <p className="text-[var(--taomni-text-muted)]">{t(runnable ? "orchestration.dbSafety" : "orchestration.dbReadOnly")}</p>
+    <div className="flex flex-wrap items-center gap-2">
+      <Button ref={refresh} data-testid="fleet-db-refresh" disabled={!!busy} busy={busy === "refresh"}
+        onClick={() => void act("refresh")}>{t("orchestration.dbRefresh")}</Button>
+      {runnable && !active && <Button data-testid="fleet-db-list" disabled={!!busy || !history || notice === "invalid"} busy={busy === "list"}
+        onClick={() => void act("list")}>{t("orchestration.dbList")}</Button>}
+      {active && active.state !== "cancelling" &&
+        <Button variant="danger" data-testid="fleet-db-cancel" disabled={!!busy} busy={busy === "cancel"}
+          onClick={() => void act("cancel")}>{t(active.state === "ready" ? "orchestration.dbWithdraw" : "orchestration.dbStop")}</Button>}
+    </div>
+    {notice && <p role={notice === "invalid" ? "alert" : "status"} data-testid="fleet-db-notice">
+      {t(notice === "invalid" ? "orchestration.dbInvalid" : "orchestration.dbDismissed")}
+    </p>}
+    {runnable && !active && targets.length > 0 && <fieldset disabled={!!busy} className="min-w-0 space-y-2">
+      <Picker targets={targets} selected={target} onChange={select} />
+      {target && <>
+        <dl className="space-y-1 break-all" data-testid="fleet-db-selection">
+          <dt>{t("orchestration.dbServer")}</dt>
+          <dd>{t(target.environment === "test" ? "orchestration.dbTest" : "orchestration.dbDev")} · {endpoint(target)}</dd>
+          <dt>{t("orchestration.dbColumns")}</dt>
+          <dd className="font-mono">{target.columns.join(", ")}</dd>
+        </dl>
+        <AcpProxyFields mode={mode} includeSession={false} testIdPrefix="fleet-db-route"
+          proxyUrl={route.mode === "custom" ? route.url : ""} onChange={(patch) => {
+            if (patch.proxy_mode === "app") setRoute({ mode: "settings" });
+            else if (patch.proxy_mode === "direct") setRoute({ mode: "direct" });
+            else setRoute({ mode: "custom", url: patch.proxy_url ?? "" });
+          }} />
+        {!validDatabaseRoute(route) && <p role="alert">{t("orchestration.dbRouteInvalid")}</p>}
+        <Button data-testid="fleet-db-review" variant="primary" disabled={!!busy || !validDatabaseRoute(route)}
+          busy={busy === "read"} onClick={() => void act("read")}>{t("orchestration.dbReview")}</Button>
+      </>}
+    </fieldset>}
+    <h5 className="font-medium">{t("orchestration.dbHistory")}</h5>
+    {history && !history.length && <p>{t("orchestration.dbEmpty")}</p>}
+    <ol className="space-y-2" data-testid="fleet-db-history">
+      {history?.map((item) => <li key={item.operationId} className="break-words">
+        <span className="text-[var(--taomni-text-muted)]">{new Date(item.updatedAtMs).toLocaleString()}</span>
+        <p role={item === active ? "status" : undefined}>{t(databaseStates[item.state])}</p>
+        {item.state === "ready" && <p>{t("orchestration.dbUntil", { time: new Date(item.expiresAtMs).toLocaleTimeString() })}</p>}
+        <p className="break-all font-mono">{item.operationId}</p>
+      </li>)}
+    </ol>
+  </section>;
+}

@@ -1,0 +1,91 @@
+//! Only a read-only, scope-approved worker can list its own live result or
+//! consume it exactly once. The IPC caller cannot specify a destination.
+use super::*;
+use crate::orchestration::{
+    admission,
+    contract::{AuthenticatedPrincipal, OrchestrationRequest, PrincipalRole},
+};
+
+pub(in crate::orchestration) fn matches_request(request: &OrchestrationRequest) -> bool {
+    request.command == "domain.execute"
+        && matches!(
+            request.params["action"].as_str(),
+            Some("session.list" | "session.get" | ACTION)
+        )
+}
+
+impl OrchestrationService {
+    pub(in crate::orchestration) fn worker_session_read(
+        &self,
+        actor: &AuthenticatedPrincipal,
+        request: &OrchestrationRequest,
+        vault: u64,
+    ) -> Result<(u64, Value)> {
+        if actor.role != PrincipalRole::Worker
+            || actor.audience != "cli"
+            || actor.channel != "local-ipc"
+        {
+            return Err(denied());
+        }
+        let dispatch = actor.dispatch_id.as_deref().ok_or_else(denied)?;
+        let list = request.params == json!({"action":"session.list"});
+        let op_id = request.params["operationId"].as_str().unwrap_or_default();
+        let get = request.params == json!({"action":"session.get","operationId":op_id});
+        if !list
+            && (!Uuid::parse_str(op_id).is_ok_and(|u| u.to_string() == op_id)
+                || (!get && request.params != json!({"action":ACTION,"operationId":op_id})))
+        {
+            return Err(denied());
+        }
+        let op = {
+            let s = self.store_guard()?;
+            admission::authorize(&s, actor, request)?;
+            let caller = crate::orchestration::authority::resolve_bound_caller(&s, actor)?;
+            let access = Access::load(self, &s, &caller.task_id, dispatch, vault)?;
+            access.worker(actor)?;
+            let Some(op) = self.worker_sessions.find(dispatch)? else {
+                let _gate = self.authority_guard(COMMAND, vault)?;
+                if list {
+                    return Ok((
+                        s.watermark_seq().map_err(|_| denied())?,
+                        json!({"items":[]}),
+                    ));
+                }
+                return Err(denied());
+            };
+            if access != op.approval.access || (!list && op_id != op.id) {
+                return Err(denied());
+            }
+            op
+        };
+        let approval = &op.approval;
+        let response=approval.while_current(||{
+            self.commit_admitted(COMMAND,vault,|s|{
+                admission::authorize(s,actor,request)?;
+                approval.access.verify(self,s)?;
+                approval.access.worker(actor)?;
+                let mut data=op.data.lock().map_err(|_|denied())?;
+                if op.stop.is_cancelled()||op.expires<=now_ms(){return Err(denied());}
+                if list || get {
+                    let state=if data.is_some(){"ready"}else{"reading"};
+                    let item=json!({"operationId":op.id,"action":ACTION,"state":state,"expiresAtMs":op.expires});
+                    let body=if list{json!({"items":[item]})}else{item};
+                    return Ok((s.watermark_seq().map_err(|_|denied())?,body));
+                }
+                let output=data.as_ref().ok_or_else(denied)?;
+                let seq=op.transition(s,"consumed")?;
+                let target=&approval.source.target;
+                let answer=json!({"operationId":op.id,"action":ACTION,"schema":target.schema,
+                    "table":target.table,"columns":output.columns});
+                data.take();
+                Ok((seq,answer))
+            })
+        })?;
+        if !list && !get {
+            op.cancel();
+            self.worker_sessions.release(&op);
+        }
+        let _guard = self.authority_guard(COMMAND, vault)?;
+        Ok(response)
+    }
+}

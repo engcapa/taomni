@@ -11,6 +11,8 @@ use std::{
 pub(crate) struct SqliteRevision {
     connection: Mutex<Connection>,
     version: i64,
+    #[cfg(unix)]
+    file: (u64, u64),
 }
 pub(crate) struct SqlitePublication<'a> {
     connection: MutexGuard<'a, Connection>,
@@ -20,18 +22,48 @@ fn version(connection: &Connection) -> Result<i64, String> {
         .query_row("PRAGMA data_version", [], |r| r.get(0))
         .map_err(|_| "Route source database unavailable".into())
 }
+#[cfg(unix)]
+fn identity(path: &Path) -> Result<(u64, u64), String> {
+    use std::os::unix::fs::MetadataExt;
+    let info = std::fs::metadata(path).map_err(|_| "Route source database unavailable")?;
+    if !info.is_file() {
+        return Err("Route source database unavailable".into());
+    }
+    Ok((info.dev(), info.ino()))
+}
 impl SqliteRevision {
+    fn current(&self, connection: &Connection) -> Result<(), String> {
+        #[cfg(unix)]
+        if identity(Path::new(
+            connection
+                .path()
+                .ok_or("Route source database unavailable")?,
+        ))? != self.file
+        {
+            return Err("Route source database replaced".into());
+        }
+        if version(connection)? != self.version {
+            return Err("Route source database changed".into());
+        }
+        Ok(())
+    }
     pub(crate) fn observe(path: &Path) -> Result<Self, String> {
+        #[cfg(unix)]
+        let file = identity(path)?;
         let connection = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_WRITE)
             .map_err(|_| "Route source database unavailable")?;
         connection
             .busy_timeout(Duration::ZERO)
             .map_err(|_| "Route source database unavailable")?;
         let version = version(&connection)?;
-        Ok(Self {
+        let observed = Self {
             connection: Mutex::new(connection),
             version,
-        })
+            #[cfg(unix)]
+            file,
+        };
+        observed.check_current()?;
+        Ok(observed)
     }
 
     pub(crate) fn read<T>(
@@ -42,13 +74,9 @@ impl SqliteRevision {
             .connection
             .try_lock()
             .map_err(|_| "Route source database busy")?;
-        if version(&connection)? != self.version {
-            return Err("Route source database changed".into());
-        }
+        self.current(&connection)?;
         let result = read(&connection)?;
-        if version(&connection)? != self.version {
-            return Err("Route source database changed".into());
-        }
+        self.current(&connection)?;
         Ok(result)
     }
     pub(crate) fn check_current(&self) -> Result<(), String> {
@@ -65,9 +93,7 @@ impl SqliteRevision {
             .execute_batch("BEGIN IMMEDIATE")
             .map_err(|_| "Route source database busy")?;
         let guard = SqlitePublication { connection };
-        if version(&guard.connection)? != self.version {
-            return Err("Route source database changed".into());
-        }
+        self.current(&guard.connection)?;
         Ok(guard)
     }
 }
@@ -80,6 +106,24 @@ impl Drop for SqlitePublication<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(unix)]
+    #[test]
+    fn r129_source_replacement_cannot_reuse_an_old_sqlite_observation() {
+        let dir = tempfile::tempdir().unwrap();
+        let original = dir.path().join("original.db");
+        let replacement = dir.path().join("fresh.db");
+        for path in [&original, &replacement] {
+            Connection::open(path)
+                .unwrap()
+                .execute_batch("CREATE TABLE data(n INTEGER);")
+                .unwrap();
+        }
+        let old = SqliteRevision::observe(&original).unwrap();
+        std::fs::rename(replacement, &original).unwrap();
+        assert!(old.check_current().is_err());
+        assert!(old.lock_current().is_err());
+        assert!(SqliteRevision::observe(&original).is_ok());
+    }
     #[test]
     fn source_revision_checks_real_aba_and_holds_a_short_nonblocking_publication_lock() {
         let dir = tempfile::tempdir().unwrap();

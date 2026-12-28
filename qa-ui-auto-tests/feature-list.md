@@ -16848,6 +16848,66 @@ controls:
   selector: '[data-testid="fleet-acp-cancel"]'
   kind: interactive
   optional: true
+- id: fleet-db-session
+  selector: '[data-testid="fleet-db-session"]'
+  kind: display
+  optional: true
+- id: fleet-db-refresh
+  selector: '[data-testid="fleet-db-refresh"]'
+  kind: interactive
+  optional: true
+- id: fleet-db-cancel
+  selector: '[data-testid="fleet-db-cancel"]'
+  kind: interactive
+  optional: true
+- id: fleet-db-history
+  selector: '[data-testid="fleet-db-history"]'
+  kind: display
+  optional: true
+- id: fleet-db-notice
+  selector: '[data-testid="fleet-db-notice"]'
+  kind: display
+  optional: true
+- id: fleet-db-list
+  selector: '[data-testid="fleet-db-list"]'
+  kind: interactive
+  optional: true
+- id: fleet-db-target
+  selector: '[data-testid="fleet-db-target"]'
+  kind: interactive
+  optional: true
+- id: fleet-db-selection
+  selector: '[data-testid="fleet-db-selection"]'
+  kind: display
+  optional: true
+- id: fleet-db-route-app
+  selector: '[data-testid="fleet-db-route-app"]'
+  kind: interactive
+  optional: true
+- id: fleet-db-route-manual
+  selector: '[data-testid="fleet-db-route-manual"]'
+  kind: interactive
+  optional: true
+- id: fleet-db-route-manual-url
+  selector: '[data-testid="fleet-db-route-manual-url"]'
+  kind: interactive
+  optional: true
+- id: fleet-db-route-direct
+  selector: '[data-testid="fleet-db-route-direct"]'
+  kind: interactive
+  optional: true
+- id: fleet-db-review
+  selector: '[data-testid="fleet-db-review"]'
+  kind: interactive
+  optional: true
+- id: fleet-request-postgres
+  selector: '[data-testid="fleet-request-postgres"]'
+  kind: interactive
+  optional: true
+- id: fleet-approve-postgres
+  selector: '[data-testid="fleet-approve-postgres"]'
+  kind: interactive
+  optional: true
 - id: fleet-request-delegate
   selector: '[data-testid="fleet-request-delegate"]'
   kind: interactive
@@ -17246,6 +17306,8 @@ R47：`TC-AGENT-030` 原有浏览器流程与精确控件保持不变；新增 n
 
 
 R78 由 `TC-AGENT-005` R3 核对同一派发的多张审批单、边界按钮和只拒绝当前目标。
+
+R129–R132 由 `TC-AGENT-051` 核对独立 PostgreSQL 列元数据的任务权限、会话、代理和逐次审批。私有 TLS 会话、取消确认、一次领取和 Vault 锁定需独立托管验收。
 
 R125–R128 由 `TC-AGENT-050` 核对只读协调计划、两笔预留、审批回执、刷新与取消。内部 MCP 专用租约、换代和真实受管 Agent 需独立取证。
 

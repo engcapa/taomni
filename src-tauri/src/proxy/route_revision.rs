@@ -143,20 +143,46 @@ impl SettingsProxySnapshot {
     }
 
     pub(crate) fn lock_current(&self) -> Result<CurrentSettingsProxyRoute<'_>, String> {
+        self.lock_sources(None)
+    }
+
+    /// A consumer already observing the same Core session and Vault DBs
+    /// must take just one reservation per DB. Both original observations
+    /// must still be current, including changes before proxy resolution.
+    pub(crate) fn lock_with_sources<'a>(
+        &'a self,
+        credential: &'a VaultRouteRevision,
+        session: &'a SqliteRevision,
+    ) -> Result<CurrentSettingsProxyRoute<'a>, String> {
+        self.lock_sources(Some((credential, session)))
+    }
+
+    fn lock_sources<'a>(
+        &'a self,
+        sources: Option<(&'a VaultRouteRevision, &'a SqliteRevision)>,
+    ) -> Result<CurrentSettingsProxyRoute<'a>, String> {
         // Resolve before taking any new source reservation or Settings gate.
         // No more Vault/Core DB accesses once the nonblocking reservations
         // are held. A real SQLite write (even an ABA) changes data_version.
         let current_url = resolve_url(&self.config, self.db_path.as_deref(), &self.vault)?;
-        let credential = self
-            .credential_revision
-            .as_ref()
+        let credential = sources
+            .map(|(v, _)| v)
+            .or(self.credential_revision.as_ref())
             .map(VaultRouteRevision::lock_current)
             .transpose()?;
-        let session = self
-            .session_revision
-            .as_ref()
+        let session = sources
+            .map(|(_, s)| s)
+            .or(self.session_revision.as_ref())
             .map(SqliteRevision::lock_current)
             .transpose()?;
+        if sources.is_some() {
+            if let Some(v) = &self.credential_revision {
+                v.check_current()?;
+            }
+            if let Some(s) = &self.session_revision {
+                s.check_current()?;
+            }
+        }
         let revisions = REVISIONS
             .lock()
             .map_err(|_| "Application proxy revision unavailable")?;

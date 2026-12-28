@@ -10,6 +10,7 @@ import type {
   OrchestrationRun,
   OrchestrationTask,
 } from "../../lib/orchestration/ipc";
+import { databaseFixture } from "./orchestrationDatabase";
 import { acpFixture, accountFixture, isolationFixture, modelFixture, ptyFixture } from "./orchestrationAccounts";
 import { subscriptionFixture } from "./orchestrationSubscription";
 import { cliFixture, localReceiptFixture, resetCliFixture } from "./orchestrationCli";
@@ -38,6 +39,7 @@ interface StubHandoff {
 
 interface StubState {
   fixtureApplied?: string;
+  dbCancelRequested?: boolean;
   generation: string;
   seq: number;
   maxConcurrentSlots: number;
@@ -220,6 +222,7 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
     return subscriptionFixture(state, SAMPLE_DIFF_LINES) as T;
   }
   if (cmd === "orchestration_acp_background") return acpFixture(args, state.generation) as T;
+  if (cmd === "orchestration_database_session") return databaseFixture(args, state.generation, state) as T;
   if (cmd === "orchestration_pty_review") return ptyFixture(args, state.generation) as T;
   if (cmd === "orchestration_model_review") return modelFixture(args, state.generation) as T;
   if (cmd === "orchestration_provider_accounts") return accountFixture(args, state.generation) as T;

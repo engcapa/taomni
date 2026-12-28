@@ -137,6 +137,17 @@ pub(super) fn create(
         .filter(|s| super::plans::is_optional_plan_scope(s))
         .cloned()
         .collect();
+    if origin.is_some()
+        && optional_scope
+            .iter()
+            .any(|s| s == super::worker_sessions::ACTION)
+    {
+        return Err(OrchestrationError::new(
+            ErrorCode::ScopeDenied,
+            false,
+            "orch.error.invalidApprovedScope",
+        ));
+    }
     if !optional_scope.is_empty()
         && (!super::domain_auth::is_desktop_human(principal) || principal.channel != "desktop:main")
     {

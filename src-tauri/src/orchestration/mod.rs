@@ -204,6 +204,7 @@ mod webhook_delivery;
 mod wire_flows_tests;
 #[cfg(target_os = "linux")]
 mod worker_authority;
+pub(crate) mod worker_sessions;
 pub mod worktree_mgr;
 pub mod worktrees;
 mod writer_lease;

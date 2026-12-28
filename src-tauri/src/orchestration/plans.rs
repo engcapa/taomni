@@ -132,7 +132,8 @@ impl OrchestrationStore {
         }
         let pty = super::pty_catalog::plan(&input.lead_agent, &input.objective, optional_scope)?;
         let delegation = super::delegate_plan::selected(&input.lead_agent, optional_scope)?;
-        let single = model_review || pty.is_some() || delegation;
+        let database = super::worker_sessions::single_plan(&input.lead_agent, optional_scope)?;
+        let single = model_review || pty.is_some() || delegation || database;
         let resolved_repo = resolve_git_repo_and_commit(&input.project_id, &input.base_ref)?;
         let (run_id, mut seq) = self.create_run(subject, input, now)?;
         if let Some((ref repo_root, ref base_commit)) = resolved_repo {
@@ -423,6 +424,14 @@ impl OrchestrationStore {
                     approved_oid = Some(live_oid.clone());
                 }
                 self.approve_requested_scope(run_id, &planned_ids, approved_scope, now)?;
+                super::worker_sessions::remember(
+                    self,
+                    run_id,
+                    &planned_ids,
+                    &lead_agent,
+                    approved_scope,
+                    now,
+                )?;
                 super::pty_catalog::remember(
                     self,
                     &lead_agent,

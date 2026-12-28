@@ -1,0 +1,259 @@
+//! Host-selected, explicitly classified targets. Saved connection metadata
+//! and a typed Vault reference are checked again before each one-shot use.
+use super::{OrchestrationService, Result, denied, unavailable};
+use crate::{
+    runtime::sqlite_revision::SqliteRevision,
+    vault::{Vault, VaultRouteRevision, VaultStateKind},
+};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+use std::{
+    collections::BTreeSet,
+    sync::{Arc, Weak},
+};
+use zeroize::Zeroizing;
+
+pub(super) const CONFIG: &str = "TAOMNI_ORCH_DATABASE_CATALOG";
+const LIMIT: usize = 32;
+
+#[derive(Serialize, Deserialize, PartialEq, Eq, Clone)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(super) struct Target {
+    pub id: String,
+    session_id: String,
+    credential_id: String,
+    pub engine: String,
+    pub environment: String,
+    classification: String,
+    pub host: String,
+    pub port: u16,
+    pub database: String,
+    pub principal: String,
+    pub server_major: u16,
+    pub schema: String,
+    pub table: String,
+    pub columns: Vec<String>,
+}
+
+pub(super) fn identifier(s: &str) -> bool {
+    (1..=63).contains(&s.len())
+        && s.as_bytes()[0].is_ascii_lowercase()
+        && s.bytes()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'_')
+}
+
+pub(super) fn host(name: &str) -> bool {
+    if name.parse::<std::net::IpAddr>().is_ok() {
+        return true;
+    }
+    !name.is_empty()
+        && name.len() <= 253
+        && name.split('.').all(|part| {
+            !part.is_empty()
+                && part.len() <= 63
+                && !part.starts_with('-')
+                && !part.ends_with('-')
+                && part
+                    .bytes()
+                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-')
+        })
+        && name.bytes().any(|c| c.is_ascii_lowercase())
+}
+
+fn uuid(s: &str) -> bool {
+    uuid::Uuid::parse_str(s).is_ok_and(|id| !id.is_nil() && id.to_string() == s)
+}
+
+impl Target {
+    fn valid(&self) -> bool {
+        self.engine == "postgresql"
+            && matches!(self.environment.as_str(), "development" | "test")
+            && self.classification == "internal"
+            && (14..=18).contains(&self.server_major)
+            && uuid(&self.session_id)
+            && uuid(&self.credential_id)
+            && self.session_id != self.credential_id
+            && host(&self.host)
+            && self.port > 0
+            && [
+                &self.id,
+                &self.principal,
+                &self.database,
+                &self.schema,
+                &self.table,
+            ]
+            .iter()
+            .all(|v| identifier(v))
+            && !self.schema.starts_with("pg_")
+            && self.schema != "information_schema"
+            && !self.principal.starts_with("pg_")
+            && self.principal != "postgres"
+            && (1..=128).contains(&self.columns.len())
+            && self.columns.iter().all(|name| identifier(name))
+            && self.columns.iter().collect::<BTreeSet<_>>().len() == self.columns.len()
+    }
+
+    pub(super) fn digest(&self) -> String {
+        hex::encode(Sha256::digest(
+            json!(["worker.session.pg.v1", self]).to_string(),
+        ))
+    }
+
+    pub(super) fn preview(&self) -> Value {
+        json!({"id":self.id,"targetRef":self.digest(),"engine":self.engine,
+            "environment":self.environment,"host":self.host,"port":self.port,"serverMajor":self.server_major,
+            "database":self.database,"schema":self.schema,"table":self.table,
+            "principal":self.principal,"columns":self.columns})
+    }
+
+    fn reference(&self) -> String {
+        format!("vault:{}", self.credential_id)
+    }
+
+    fn session(&self, db: &rusqlite::Connection) -> std::result::Result<(), String> {
+        // Do not inherit default auth methods on unknown or invalid entries.
+        let raw: String = db
+            .query_row(
+                r#"SELECT options_json FROM sessions
+               WHERE id=?1 AND session_type='PostgreSQL' AND host=?2 AND port=?3 AND username=?4
+                AND auth_method='"Password"' AND length(CAST(options_json AS BLOB))<=65536"#,
+                rusqlite::params![self.session_id, self.host, self.port, self.principal],
+                |row| row.get(0),
+            )
+            .map_err(|_| "unavailable")?;
+        let options: Value = serde_json::from_str(&raw).map_err(|_| "unavailable")?;
+        let network = &options["networkSettings"];
+        if options["dbSsl"] != true
+            || options["dbDatabase"] != self.database
+            || options["passwordRef"] != self.reference()
+            || options.get("password").is_some()
+            || (!network.is_null()
+                && (!network.is_object()
+                    || !matches!(network["proxyKind"].as_str(), Some("" | "none"))
+                    || network.get("jumpSessionId").is_some_and(|s| s != "")
+                    || network
+                        .get("localForwards")
+                        .is_some_and(|v| !v.as_array().is_some_and(Vec::is_empty))))
+        {
+            return Err("unavailable".into());
+        }
+        Ok(())
+    }
+}
+
+pub(super) fn parse(raw: &str) -> Result<Vec<Target>> {
+    if raw.len() > 128 * 1024 {
+        return Err(unavailable());
+    }
+    let rows: Vec<Target> = serde_json::from_str(raw).map_err(|_| unavailable())?;
+    let mut ids = BTreeSet::new();
+    let mut accounts = std::collections::BTreeMap::new();
+    if rows.is_empty() || rows.len() > LIMIT {
+        return Err(unavailable());
+    }
+    for target in &rows {
+        if !target.valid() || !ids.insert(&target.id) {
+            return Err(unavailable());
+        }
+        // One credential can be scoped to multiple tables on the same
+        // endpoint, never redirected to a second host, database or role.
+        let origin = (
+            &target.host,
+            target.port,
+            &target.database,
+            &target.principal,
+            &target.session_id,
+        );
+        if accounts
+            .insert(&target.credential_id, origin)
+            .is_some_and(|previous| previous != origin)
+        {
+            return Err(unavailable());
+        }
+    }
+    Ok(rows)
+}
+
+pub(super) fn configured() -> Result<Vec<Target>> {
+    #[cfg(test)]
+    if let Some(value) = CATALOG.with(|v| v.borrow().clone()) {
+        return parse(&value);
+    }
+    parse(&std::env::var(CONFIG).map_err(|_| unavailable())?)
+}
+
+#[cfg(test)]
+thread_local! {
+    pub(super) static CATALOG:std::cell::RefCell<Option<String>>= const {std::cell::RefCell::new(None)};
+}
+
+pub(super) struct Source {
+    pub target: Target,
+    pub session: SqliteRevision,
+    pub secret: VaultRouteRevision,
+    vault: Weak<Vault>,
+}
+
+impl Source {
+    pub(super) fn capture(owner: &OrchestrationService, reference: &str) -> Result<Self> {
+        let target = configured()?
+            .into_iter()
+            .find(|t| t.digest() == reference)
+            .ok_or_else(denied)?;
+        let host = owner.live_reads.as_ref().ok_or_else(unavailable)?;
+        let vault = host.vault.upgrade().ok_or_else(unavailable)?;
+        if !vault
+            .status()
+            .is_ok_and(|s| matches!(s.state, VaultStateKind::Unlocked))
+        {
+            return Err(denied());
+        }
+        let session = SqliteRevision::observe(host.proxy_db.as_deref().ok_or_else(unavailable)?)
+            .map_err(|_| unavailable())?;
+        session
+            .read(|db| target.session(db))
+            .map_err(|_| denied())?;
+        let secret = vault.observe_route_revision().map_err(|_| denied())?;
+        let source = Self {
+            target,
+            session,
+            secret,
+            vault: Arc::downgrade(&vault),
+        };
+        source.check()?;
+        Ok(source)
+    }
+
+    pub(super) fn check(&self) -> Result<()> {
+        if !self.vault.upgrade().is_some_and(|v| {
+            v.status()
+                .is_ok_and(|s| matches!(s.state, VaultStateKind::Unlocked))
+        }) || !configured()?.contains(&self.target)
+        {
+            return Err(denied());
+        }
+        self.session.check_current().map_err(|_| denied())?;
+        self.secret.check_current().map_err(|_| denied())?;
+        Ok(())
+    }
+
+    pub(super) fn credential(&self) -> Result<Zeroizing<String>> {
+        self.check()?;
+        let vault = self.vault.upgrade().ok_or_else(denied)?;
+        let value = vault
+            .resolve_for_kind(&self.target.reference(), "db-password")
+            .map_err(|_| denied())?
+            .filter(|v| !v.is_empty() && v.len() <= 4096 && !v.contains('\0'))
+            .ok_or_else(denied)?;
+        self.check()?;
+        Ok(value)
+    }
+
+    pub(super) fn while_current<T>(&self, release: impl FnOnce() -> Result<T>) -> Result<T> {
+        self.check()?;
+        let _vault = self.secret.lock_current().map_err(|_| denied())?;
+        let _saved = self.session.lock_current().map_err(|_| denied())?;
+        release()
+    }
+}

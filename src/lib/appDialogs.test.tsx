@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   AppDialogProvider,
@@ -37,6 +37,27 @@ describe("appDialogs", () => {
     fireEvent.click(screen.getByTestId("confirm-dialog-confirm"));
     await waitFor(() => expect(result).toBe(true));
     expect(screen.queryByTestId("confirm-dialog")).not.toBeInTheDocument();
+  });
+
+  it("withdraws active and waiting reviews separately without dismissing an unrelated confirmation", async () => {
+    const first = new AbortController();
+    const waiting = new AbortController();
+    const expired = new AbortController();
+    expired.abort();
+    expect(await confirmAppDialog({ message: "Expired", signal: expired.signal })).toBe(false);
+    const one = confirmAppDialog({ message: "Private one", signal: first.signal });
+    const two = confirmAppDialog({ message: "Private two", signal: waiting.signal });
+    const other = confirmAppDialog({ message: "Unrelated" });
+    render(<AppDialogProvider><div /></AppDialogProvider>);
+    expect(screen.getByTestId("confirm-dialog-message")).toHaveTextContent("Private one");
+    act(() => waiting.abort());
+    expect(await two).toBe(false);
+    expect(screen.getByTestId("confirm-dialog-message")).toHaveTextContent("Private one");
+    act(() => first.abort());
+    expect(await one).toBe(false);
+    expect(screen.getByTestId("confirm-dialog-message")).toHaveTextContent("Unrelated");
+    fireEvent.click(screen.getByTestId("confirm-dialog-confirm"));
+    expect(await other).toBe(true);
   });
 
   it("lets app prompt replacements confirm an empty string", async () => {

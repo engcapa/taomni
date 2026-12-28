@@ -20,6 +20,7 @@ mod receipt;
 mod transport_identity;
 #[cfg(target_os = "linux")]
 mod verified_worker;
+mod worker_session;
 
 const PROTOCOL_V1: &str = "taomni.orchestration.contract.v1";
 const MAX_BODY_FILE_BYTES: u64 = 512 * 1024;
@@ -31,6 +32,9 @@ Pass --lease-stdin and supply the scoped lease on an inherited private pipe. Nev
 
 Commands:
 - `taomni-cli orchestration status --lease-stdin --json`
+- `taomni-cli orchestration session-list --lease-stdin --json` lists only the current desktop-approved metadata operation for this worker.
+- `taomni-cli orchestration session-get --operation-id <uuid> --lease-stdin --json` reads the current state. Wait for ready before consuming.
+- `taomni-cli orchestration postgres-describe --operation-id <uuid> --lease-stdin --json` consumes approved column metadata once. A retry returns only a receipt. Do not include database credentials, connection options, or SQL.
 - `taomni-cli orchestration redis-version --session-id <id> --lease-stdin --json` consumes a single version snapshot released by the desktop for this worker.
 - `taomni-cli orchestration file-stat --path <worktree-relative-file> --lease-stdin --json` inspects one regular file without reading its contents (Unix; requires fs.stat and worktree:read).
 - `taomni-cli orchestration git-branch --lease-stdin --json` reads only the live worker's registered branch and current HEAD reference (supported Unix linked worktrees; requires git.branch scope).
@@ -280,6 +284,7 @@ fn parse_subcommand(
                 json!({"action":"viewer.read_docx","path":path}),
             ))
         }
+        "session-list" | "session-get" | "postgres-describe" => worker_session::parse(subcmd, args),
         "sqlite-describe" => {
             let db_path = flag_value(args, "--db-path")
                 .filter(|value| !value.is_empty() && value.len() <= 512)
@@ -600,6 +605,7 @@ fn run_cli(args: &[String]) -> ExitCode {
         }
     };
 
+    let worker_session = worker_session::expected(&params);
     let (proof, envelope) = request_envelope(
         &discovery,
         lease_token.as_deref(),
@@ -622,6 +628,17 @@ fn run_cli(args: &[String]) -> ExitCode {
     match send_framed_request(&discovery.endpoint, &envelope) {
         Ok(resp) => {
             let ok = resp.get("ok").and_then(Value::as_bool).unwrap_or(false);
+            if ok
+                && !query
+                && worker_session
+                    .is_some_and(|params| !worker_session::valid(&params, &resp, &request_id))
+            {
+                return emit_json_and_exit(
+                    &json!({"ok":false,"requestId":request_id,
+                    "error":{"code":"EFFECT_UNKNOWN","messageKey":"cli.invalidSessionReceipt"}}),
+                    6,
+                );
+            }
             if ok {
                 emit_json_and_exit(&resp, 0)
             } else {
@@ -664,131 +681,4 @@ fn main() -> ExitCode {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn exit_code_mapping_matches_contract() {
-        assert_eq!(error_exit_code("INVALID_INPUT"), 2);
-        assert_eq!(error_exit_code("IDEMPOTENCY_PARAM_MISMATCH"), 2);
-        assert_eq!(error_exit_code("UNAUTHORIZED"), 3);
-        assert_eq!(error_exit_code("SCOPE_DENIED"), 3);
-        assert_eq!(error_exit_code("DISPATCH_FENCED"), 4);
-        assert_eq!(error_exit_code("STALE_REVISION"), 4);
-        assert_eq!(error_exit_code("RUNTIME_UNAVAILABLE"), 5);
-        assert_eq!(error_exit_code("EFFECT_UNKNOWN"), 6);
-    }
-
-    #[test]
-    fn body_file_rejects_missing_or_directory() {
-        assert!(read_safe_body_file(Path::new("/nonexistent/taomni-body.txt")).is_err());
-        assert!(read_safe_body_file(Path::new("/tmp")).is_err());
-    }
-
-    #[test]
-    fn skills_get_orchestration_exits_zero() {
-        let args = vec!["skills".into(), "get".into(), "orchestration".into()];
-        assert_eq!(run_cli(&args), ExitCode::from(0));
-    }
-
-    #[test]
-    fn invalid_outcome_exits_two() {
-        let args = vec![
-            "orchestration".into(),
-            "worker-done".into(),
-            "--task-id".into(),
-            "t-1".into(),
-            "--dispatch-id".into(),
-            "d-1".into(),
-            "--revision".into(),
-            "1".into(),
-            "--outcome".into(),
-            "maybe".into(),
-        ];
-        assert_eq!(run_cli(&args), ExitCode::from(2));
-    }
-
-    #[test]
-    fn task_create_and_progress_parse_cleanly() {
-        let args: Vec<String> = [
-            "orchestration",
-            "task-create",
-            "--run-id",
-            "r1",
-            "--title",
-            "Build parser",
-            "--agent",
-            "Claude Code",
-            "--scope",
-            "worktree:read",
-        ]
-        .into_iter()
-        .map(String::from)
-        .collect();
-        let (cmd, params) = parse_subcommand("task-create", &args).unwrap();
-        assert_eq!(cmd, "task.create");
-        assert_eq!(params["requestedScope"], json!(["worktree:read"]));
-    }
-}
-
-#[test]
-fn redis_version_requests_only_a_released_snapshot() {
-    assert!(parse_subcommand("redis-version", &[]).is_err());
-    let (cmd, p) =
-        parse_subcommand("redis-version", &["--session-id".into(), "s1".into()]).unwrap();
-    assert_eq!(cmd, "domain.execute");
-    assert_eq!(
-        p,
-        json!({"action":"redis.info_readonly","engine":"redis","targetSessionId":"s1"})
-    );
-}
-
-#[test]
-fn sqlite_describe_requires_an_exact_path_and_table_and_supports_one_ticket() {
-    assert!(parse_subcommand("sqlite-describe", &[]).is_err());
-    let args = [
-        "--db-path",
-        "sample.sqlite3",
-        "--table",
-        "items",
-        "--approval-id",
-        "appr-1",
-    ]
-    .into_iter()
-    .map(str::to_owned)
-    .collect::<Vec<_>>();
-    let (command, params) = parse_subcommand("sqlite-describe", &args).unwrap();
-    assert_eq!(command, "domain.execute");
-    assert_eq!(
-        params,
-        json!({"action":"db.describe_table","engine":"sqlite","dbPath":"sample.sqlite3","tableName":"items","approvalId":"appr-1"})
-    );
-}
-
-#[test]
-fn git_branch_command_has_no_caller_selected_repository_or_ref() {
-    let (cmd, p) = parse_subcommand("git-branch", &[]).unwrap();
-    assert_eq!(cmd, "domain.execute");
-    assert_eq!(p, json!({"action":"git.branch"}));
-}
-
-#[test]
-fn viewer_docx_command_binds_only_relative_document_path() {
-    assert!(parse_subcommand("viewer-docx", &[]).is_err());
-    let (cmd, p) =
-        parse_subcommand("viewer-docx", &["--path".into(), "docs/report.docx".into()]).unwrap();
-    assert_eq!(cmd, "domain.execute");
-    assert_eq!(
-        p,
-        json!({"action":"viewer.read_docx","path":"docs/report.docx"})
-    );
-}
-
-#[test]
-fn file_stat_command_selects_only_relative_path() {
-    assert!(parse_subcommand("file-stat", &[]).is_err());
-    let (command, args) =
-        parse_subcommand("file-stat", &["--path".into(), "docs/report.md".into()]).unwrap();
-    assert_eq!(command, "domain.execute");
-    assert_eq!(args, json!({"action":"fs.stat","path":"docs/report.md"}));
-}
+mod tests;

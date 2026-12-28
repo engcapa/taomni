@@ -592,6 +592,37 @@ pub(super) fn migrate_recent(conn: &Connection, version: i32) -> Result<(), Stri
         ).map_err(|e| format!("schema v23: {e}"))?;
         tx.commit().map_err(|e| e.to_string())?;
     }
+    if version < 24 {
+        let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+        tx.execute_batch(
+            "CREATE TABLE IF NOT EXISTS worker_session_receipts (
+                operation_id TEXT PRIMARY KEY,
+                generation TEXT NOT NULL,task_id TEXT NOT NULL REFERENCES tasks(id),
+                dispatch_id TEXT NOT NULL REFERENCES dispatches(id),epoch INTEGER NOT NULL,
+                action TEXT NOT NULL,target_digest TEXT NOT NULL CHECK(length(target_digest)=64),
+                state TEXT NOT NULL CHECK(state IN ('reading','cancelling','ready','consumed',
+                    'revoked','cancelled','unconfirmed','expired','failed','interrupted')),
+                started_at INTEGER NOT NULL,updated_at INTEGER NOT NULL,expires_at INTEGER NOT NULL,
+                CHECK(expires_at>started_at)
+            );
+            CREATE INDEX IF NOT EXISTS worker_session_history
+                ON worker_session_receipts(generation,dispatch_id,epoch,updated_at);
+            CREATE UNIQUE INDEX IF NOT EXISTS exclusive_worker_session
+                ON worker_session_receipts(dispatch_id) WHERE state IN ('reading','cancelling','ready');
+            CREATE TRIGGER IF NOT EXISTS guard_worker_session BEFORE UPDATE ON worker_session_receipts
+            WHEN NEW.operation_id<>OLD.operation_id OR NEW.generation<>OLD.generation
+              OR NEW.task_id<>OLD.task_id OR NEW.dispatch_id<>OLD.dispatch_id OR NEW.epoch<>OLD.epoch
+              OR NEW.action<>OLD.action OR NEW.target_digest<>OLD.target_digest
+              OR NEW.started_at<>OLD.started_at OR NEW.expires_at<>OLD.expires_at
+              OR NOT (
+                (OLD.state='reading' AND NEW.state IN ('cancelling','ready','failed','expired','revoked','cancelled','unconfirmed','interrupted'))
+                OR (OLD.state='cancelling' AND NEW.state IN ('revoked','cancelled','unconfirmed','interrupted','failed'))
+                OR (OLD.state='ready' AND NEW.state IN ('revoked','consumed','expired'))
+              ) BEGIN SELECT RAISE(ABORT,'stale worker session'); END;
+            PRAGMA user_version=24;",
+        ).map_err(|e|format!("schema v24: {e}"))?;
+        tx.commit().map_err(|e| e.to_string())?;
+    }
     Ok(())
 }
 

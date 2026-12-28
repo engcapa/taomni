@@ -440,6 +440,18 @@ pub(crate) async fn orchestration_acp_background(
     }
 }
 
+#[tauri::command]
+pub(crate) async fn orchestration_database_session(
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    request: crate::orchestration::worker_sessions::Request,
+) -> Result<serde_json::Value, String> {
+    let owner = state.core.orchestration.service().clone();
+    crate::orchestration::worker_sessions::execute(owner, window.label(), request)
+        .await
+        .map_err(|_| "orch.error.sessionReadUnavailable".into())
+}
+
 pub(super) fn handles(command: &str) -> bool {
     matches!(
         command,
@@ -448,6 +460,7 @@ pub(super) fn handles(command: &str) -> bool {
             | "orchestration_model_review"
             | "orchestration_pty_review"
             | "orchestration_acp_background"
+            | "orchestration_database_session"
             | "orchestration_document_history"
             | "orchestration_document_recover"
             | "orchestration_billing_history"
@@ -465,6 +478,7 @@ pub(super) fn handle(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
         crate::commands::orchestration::orchestration_model_review,
         crate::commands::orchestration::orchestration_pty_review,
         crate::commands::orchestration::orchestration_acp_background,
+        crate::commands::orchestration::orchestration_database_session,
         crate::commands::orchestration::orchestration_document_history,
         crate::commands::orchestration::orchestration_document_recover,
         crate::commands::orchestration::orchestration_billing_history,

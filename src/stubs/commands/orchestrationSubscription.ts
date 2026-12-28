@@ -26,6 +26,7 @@ export function subscriptionFixture(
   lines: NonNullable<OrchestrationTask["review"]>["lines"],
 ): OrchestrationSubscriptionSnapshot {
   const fixture = new URLSearchParams(window.location.search).get("fleetFixture");
+  const databaseReview = fixture === "postgres-session";
   const responsesReview = fixture === "responses-review";
   const modelReview = responsesReview || fixture === "model-review" || fixture === "model-exercise";
   if (fixture === "profile-review" || fixture === "writer-busy") {
@@ -53,7 +54,7 @@ export function subscriptionFixture(
     subscriptionId: `sub-browser-${Date.now()}`,
     // Explicit browser-only renderer fixture. It does not simulate actual
     // provider dispatch or mobile authority.
-    ...((fixture === "run-tools" || fixture === "frozen-run" || fixture === "acp-peer" || fixture === "pty-review")
+    ...((databaseReview || fixture === "run-tools" || fixture === "frozen-run" || fixture === "acp-peer" || fixture === "pty-review")
       ? { windowLabel: "main", capabilities: ["run.tools", "run.plan", "document.proposals"] } : {}),
     ...(fixture === "delegate-plan" ? { windowLabel: "main", capabilities: ["delegate.plan", "run.plan", "run.tools", "model.review"] } : {}),
     ...(fixture === "acp-background" ? { windowLabel: "main", capabilities: ["acp.cancel"] } : {}),
@@ -69,6 +70,10 @@ export function subscriptionFixture(
       : responsesReview && run.id === "run-billing-1" ? { ...run, leadAgent: "Codex" } : run),
     tasks: state.tasks.map((task) => ({
       ...task,
+      ...(databaseReview && ["T-141", "T-142"].includes(task.id) ? {
+        state: "running" as const, uiKind: "work" as const,
+        dispatchState: "active" as const, requestedScope: ["worktree:read", "db.postgres.describe"],
+      } : {}),
       ...(modelReview && task.id === "T-141"
         ? { agentId: responsesReview ? "Codex" : "Claude Code",
             dispatchState: "active" as const, requestedScope: ["worktree:read", "model.request"] } : {}),
@@ -94,9 +99,10 @@ export function subscriptionFixture(
         lines,
       },
     })),
-    approvals: fixture === "pty-review" ? [] : structuredClone(state.approvals),
-    questions: fixture === "pty-review" ? [] : structuredClone(state.questions),
+    approvals: databaseReview || fixture === "pty-review" ? [] : structuredClone(state.approvals),
+    questions: databaseReview || fixture === "pty-review" ? [] : structuredClone(state.questions),
     settings: {
+      ...(databaseReview ? { postgresMetadata: true } : {}),
       ...(fixture === "pty-review" ? { ptyPresets: [ptyPreset] } : {}),
       ...(fixture === "acp-peer" || fixture === "acp-background" ? { acpV2Peer: { name: "review-example", version: "2.1.0", peerRef: "c".repeat(64) } } : {}),
       maxConcurrentSlots: state.maxConcurrentSlots,

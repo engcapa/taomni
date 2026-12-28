@@ -1,8 +1,10 @@
+import { databaseEN, databaseZHCN } from "./orchestrationDatabase";
 import { delegateEN, delegateZHCN } from "./orchestrationDelegate";
 import { acpEN, acpZHCN } from "./orchestrationAcp";
 import { ptyEN, ptyZHCN } from "./orchestrationPty";
 
 export const automationEN = {
+  ...databaseEN,
   ...delegateEN,
   ...acpEN,
   ...ptyEN,
@@ -228,6 +230,7 @@ export const automationEN = {
 };
 
 export const automationZHCN = {
+  ...databaseZHCN,
   ...delegateZHCN,
   ...acpZHCN,
   ...ptyZHCN,

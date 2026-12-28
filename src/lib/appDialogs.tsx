@@ -18,7 +18,10 @@ import {
   type TextInputDialogOptions,
 } from "../components/sidebar/ConfirmDialog";
 
-export type AppConfirmDialogOptions = ConfirmDialogOptions;
+export type AppConfirmDialogOptions = ConfirmDialogOptions & {
+  /** Withdraw this specific review on owner change, including while queued. */
+  signal?: AbortSignal;
+};
 export type AppPromptDialogOptions = TextInputDialogOptions;
 export type AppChoiceDialogOptions = ChoiceDialogOptions;
 
@@ -32,11 +35,11 @@ export interface AppAlertDialogOptions {
 
 type DialogValue = boolean | string | ChoiceDialogValue | undefined;
 
-type PendingAppDialog =
+type PendingAppDialog = { withdraw?: () => void } & (
   | ({ id: number; kind: "confirm"; resolve: (value: DialogValue) => void } & AppConfirmDialogOptions)
   | ({ id: number; kind: "prompt"; resolve: (value: DialogValue) => void } & AppPromptDialogOptions)
   | ({ id: number; kind: "choice"; resolve: (value: DialogValue) => void } & AppChoiceDialogOptions)
-  | ({ id: number; kind: "alert"; resolve: (value: DialogValue) => void } & AppAlertDialogOptions);
+  | ({ id: number; kind: "alert"; resolve: (value: DialogValue) => void } & AppAlertDialogOptions));
 
 export interface AppDialogsApi {
   confirm: (options: AppConfirmDialogOptions) => Promise<boolean>;
@@ -51,6 +54,7 @@ const queuedBeforeHost: PendingAppDialog[] = [];
 
 function enqueueDialog<T extends DialogValue>(
   request: Omit<PendingAppDialog, "id" | "resolve">,
+  signal?: AbortSignal,
 ): Promise<T> {
   return new Promise<T>((resolve) => {
     const pending = {
@@ -58,6 +62,20 @@ function enqueueDialog<T extends DialogValue>(
       id: nextDialogId++,
       resolve: resolve as (value: DialogValue) => void,
     } as PendingAppDialog;
+    if (signal) {
+      const withdraw = () => {
+        const index = queuedBeforeHost.indexOf(pending);
+        if (index >= 0) queuedBeforeHost.splice(index, 1);
+        pending.withdraw?.();
+        pending.resolve(false);
+      };
+      pending.resolve = (value) => {
+        signal.removeEventListener("abort", withdraw);
+        pending.withdraw = undefined;
+        resolve((signal.aborted ? false : value) as T);
+      };
+      signal.addEventListener("abort", withdraw, { once: true });
+    }
     if (appDialogHost) {
       appDialogHost(pending);
     } else {
@@ -67,10 +85,12 @@ function enqueueDialog<T extends DialogValue>(
 }
 
 export function confirmAppDialog(options: AppConfirmDialogOptions): Promise<boolean> {
-  if (typeof window !== "undefined" && typeof (window as unknown as { __seeded_confirm?: boolean }).__seeded_confirm === "boolean") {
+  const { signal, ...dialog } = options;
+  if (signal?.aborted) return Promise.resolve(false);
+  if (!signal && typeof window !== "undefined" && typeof (window as unknown as { __seeded_confirm?: boolean }).__seeded_confirm === "boolean") {
     return Promise.resolve((window as unknown as { __seeded_confirm?: boolean }).__seeded_confirm!);
   }
-  return enqueueDialog<boolean>({ kind: "confirm", ...options });
+  return enqueueDialog<boolean>({ kind: "confirm", ...dialog }, signal);
 }
 
 export function promptAppDialog(options: AppPromptDialogOptions): Promise<string | null> {
@@ -135,6 +155,7 @@ export function AppDialogProvider({ children }: { children: ReactNode }) {
   const [queue, setQueue] = useState<PendingAppDialog[]>([]);
 
   const enqueue = useCallback((request: PendingAppDialog) => {
+    request.withdraw = () => setQueue((current) => current.filter((entry) => entry.id !== request.id));
     setQueue((current) => current.concat(request));
   }, []);
 
@@ -142,7 +163,7 @@ export function AppDialogProvider({ children }: { children: ReactNode }) {
     appDialogHost = enqueue;
     if (queuedBeforeHost.length > 0) {
       const queued = queuedBeforeHost.splice(0);
-      setQueue((current) => current.concat(queued));
+      queued.forEach(enqueue);
     }
     return () => {
       if (appDialogHost === enqueue) {

@@ -8,7 +8,10 @@ pub(crate) fn is_optional_plan_scope(scope: &str) -> bool {
         "redis.info_readonly" | "db.describe_table" | "viewer.read_docx" | "fs.stat"
     ) || (cfg!(unix) && scope == "document.edit")
         || (cfg!(target_os = "linux")
-            && matches!(scope, "model.request" | "pty.review" | "delegate.task"))
+            && matches!(
+                scope,
+                "model.request" | "pty.review" | "delegate.task" | "db.postgres.describe"
+            ))
 }
 
 impl OrchestrationStore {
@@ -29,7 +32,7 @@ impl OrchestrationStore {
                     "SELECT EXISTS(SELECT 1 FROM tasks t, json_each(t.requested_scope_json) a
                  WHERE t.run_id=?1 AND json_extract(t.spec_json,'$.planOnly')=1
                    AND a.value IN ('redis.info_readonly','db.describe_table','viewer.read_docx',
-                     'fs.stat','document.edit','model.request','pty.review','delegate.task'))",
+                     'fs.stat','document.edit','model.request','pty.review','delegate.task','db.postgres.describe'))",
                     [run_id],
                     |r| r.get(0),
                 )
@@ -58,10 +61,12 @@ impl OrchestrationStore {
                 "orch.error.invalidApprovedScope",
             )
         };
-        if (scope
-            .iter()
-            .any(|s| matches!(s.as_str(), "model.request" | "pty.review" | "delegate.task"))
-            && scope.len() != 2)
+        if (scope.iter().any(|s| {
+            matches!(
+                s.as_str(),
+                "model.request" | "pty.review" | "delegate.task" | "db.postgres.describe"
+            )
+        }) && scope.len() != 2)
             || scope.len() > 7
             || scope.iter().collect::<std::collections::HashSet<_>>().len() != scope.len()
             || !scope.iter().any(|s| s == "worktree:read")

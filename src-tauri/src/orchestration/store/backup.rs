@@ -160,7 +160,8 @@ fn scrub_snapshot(target: &mut Connection, now: i64) -> Result<(), String> {
          UPDATE external_mcp_write_ops SET content_text='';
          DELETE FROM settings WHERE key='retention.preview.v1' OR key GLOB 'retention.erased.v1.*' OR key GLOB 'document.undo.v1.*' OR key GLOB 'provider.slot.v1.*'
             OR key GLOB 'model.plan.v1.*' OR key GLOB 'pty.plan.v1.*'
-            OR key GLOB 'delegate.plan.v1.*' OR key='model.route.v1';
+            OR key GLOB 'worker.session.plan.v1.*'
+            OR key GLOB 'delegate.plan.v1.*' OR key IN ('model.route.v1','worker.session.route.v1');
          DELETE FROM managed_history;
          DELETE FROM mobile_handovers;
          UPDATE idempotency_keys SET receipt_json=json_set(receipt_json,'$.nonce','')
@@ -180,6 +181,8 @@ fn scrub_snapshot(target: &mut Connection, now: i64) -> Result<(), String> {
         params![now],
     )
     .map_err(|e| format!("revoke backed up runtime grants: {e}"))?;
+    super::super::worker_sessions::recover(&tx, now)
+        .map_err(|_| "retire backed up session receipts".to_owned())?;
     suspend_automation(&tx).map_err(|e| format!("suspend backed up automation: {e}"))?;
     tx.execute("UPDATE runs SET state='frozen' WHERE state='active'", [])
         .map_err(|e| format!("freeze backed up runs: {e}"))?;

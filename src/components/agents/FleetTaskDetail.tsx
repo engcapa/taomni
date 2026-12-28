@@ -1,3 +1,5 @@
+import { databaseAction, databaseTask } from "../../lib/orchestration/databaseSession";
+import { FleetDatabaseSession } from "./FleetDatabaseSession";
 import { useDelegateReview } from "./FleetDelegatePlan";
 import { canReviewModel } from "../../lib/orchestration/modelReview";
 import { useEffect, useState, type KeyboardEvent } from "react";
@@ -77,6 +79,7 @@ export function FleetTaskDetail({
   const [sqliteTarget, setSqliteTarget] = useState<string | null>(null);
   const [docxTarget, setDocxTarget] = useState<string | null>(null);
   const [documentTarget, setDocumentTarget] = useState<string | null>(null);
+  const [dbTarget, setDbTarget] = useState<string | null>(null);
   const [ptyTarget, setPtyTarget] = useState<string | null>(null);
   const [modelTarget, setModelTarget] = useState<string | null>(null);
   const [fileStatTarget, setFileStatTarget] = useState<string | null>(null);
@@ -116,6 +119,13 @@ export function FleetTaskDetail({
     ? JSON.stringify([generation, task.runId, task.id, task.revision]) : null;
   const epoch = useVaultStore((s) => s.securityEpoch);
   const locked = useVaultStore((s) => s.state === "locked" || s.requiresUnlock || s.transitionPending);
+  const database = task?.requestedScope?.includes(databaseAction);
+  const dbAllowed = useOrchestrationStore((s) => databaseTask(task, s.capabilities));
+  const dbFailed = useOrchestrationStore((s) => s.error === "orch.error.sessionReadUnavailable");
+  const dbPlan = connected && task && dbAllowed && label === "main" && !locked && !dbFailed
+    ? JSON.stringify([generation, epoch, task.runId, task.id, task.revision, task.agentId]) : null;
+  const dbPending = database && (!dbPlan || dbPlan !== dbTarget);
+  useEffect(() => { setDbTarget(null); }, [dbPlan]);
   const ptyPreset = useOrchestrationStore((s) => s.ptyPresets.find((p) => "pty:" + p.id === task?.agentId));
   const terminal = task?.requestedScope?.includes("pty.review");
   const ptyPlan = connected && task && terminal && label === "main" && !locked && ptyPreset
@@ -358,6 +368,12 @@ export function FleetTaskDetail({
               onChange={(event) => setDocumentTarget(event.target.checked ? documentPlan : null)} />
             {t("orchestration.approveDocumentEdit")}
           </label>}
+          {database && (dbPlan ? <label className="flex min-h-6 items-center gap-2">
+            <input className="taomni-checkbox" type="checkbox" data-testid="fleet-approve-postgres"
+              checked={dbTarget === dbPlan} disabled={Boolean(busyAction)}
+              onChange={(event) => setDbTarget(event.target.checked ? dbPlan : null)} />
+            {t("orchestration.dbPlanApprove")}
+          </label> : <p role="alert">{t("orchestration.dbChanged")}</p>)}
           {delegation.control}
           {terminal && (ptyPlan && ptyPreset ? <label className="flex min-h-6 items-center gap-2">
             <input className="taomni-checkbox" type="checkbox" data-testid="fleet-approve-pty"
@@ -384,9 +400,9 @@ export function FleetTaskDetail({
                 variant="primary"
                 data-testid="fleet-plan-approve"
                 busy={busyAction === "plan-approve"}
-                disabled={!connected || delegation.missing || needsPtyReview || Boolean(busyAction) || (!!modelPlan && modelTarget !== modelPlan)}
+                disabled={!connected || delegation.missing || dbPending || needsPtyReview || Boolean(busyAction) || (!!modelPlan && modelTarget !== modelPlan)}
                 onClick={() => {
-                  if (!canMutateCurrentRun() || delegation.missing || needsPtyReview || (modelPlan && modelTarget !== modelPlan)) return;
+                  if (!canMutateCurrentRun() || delegation.missing || dbPending || needsPtyReview || (modelPlan && modelTarget !== modelPlan)) return;
                   setBusyAction("plan-approve");
                   const scope = ["worktree:read"];
                   if (editTask === task.id && task.requestedScope?.includes("worktree:write")) scope.push("worktree:write");
@@ -394,6 +410,7 @@ export function FleetTaskDetail({
                   if (sqlitePlan && sqliteTarget === sqlitePlan) scope.push("db.describe_table");
                   if (docxPlan && docxTarget === docxPlan) scope.push("viewer.read_docx");
                   if (documentPlan && documentTarget === documentPlan) scope.push("document.edit");
+                  if (dbPlan && dbTarget === dbPlan) scope.push(databaseAction);
                   if (delegation.review) scope.push("delegate.task");
                   if (ptyPlan && ptyTarget === ptyPlan) scope.push("pty.review");
                   if (modelPlan && modelTarget === modelPlan) scope.push("model.request");
@@ -420,6 +437,9 @@ export function FleetTaskDetail({
           </div>
         </section>
       )}
+      {database && !task.planOnly && label === "main" && !locked && connected && run &&
+        <FleetDatabaseSession key={JSON.stringify([generation, epoch, task.id, task.revision, task.activeDispatchId, task.dispatchState, task.state, task.agentId, run.state, dbAllowed])}
+          generation={generation} epoch={epoch} task={task} readOnly={readOnly || !dbAllowed || run.state !== "active"} />}
       {approval && <fieldset disabled={readOnly} className="min-w-0 space-y-2">
         {total > 1 && <div className="flex flex-wrap items-center gap-2">
           <Button data-testid="fleet-approval-prev" disabled={index === 0 || !!busyAction}

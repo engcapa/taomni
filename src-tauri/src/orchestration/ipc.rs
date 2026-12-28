@@ -206,6 +206,53 @@ impl ProxyLeaseRegistry {
         })
     }
 
+    /// Return only the principal and an in-memory identity for the one
+    /// current CLI worker. A live SQL row alone is insufficient authority.
+    pub(super) fn current_worker(
+        &self,
+        generation: &str,
+        instance: &str,
+        dispatch: &str,
+        epoch: u64,
+        now: i64,
+    ) -> Result<(AuthenticatedPrincipal, [u8; 32], i64), OrchestrationError> {
+        use sha2::Digest;
+        let denied = || {
+            OrchestrationError::new(
+                ErrorCode::ScopeDenied,
+                false,
+                "orch.error.sessionBindingRequired",
+            )
+        };
+        let (secret, expires) = {
+            let guard = self.leases.lock().map_err(|_| denied())?;
+            let mut matches = guard.values().filter(|lease| {
+                lease.audience == "cli"
+                    && !lease.revoked
+                    && lease.role == PrincipalRole::Worker
+                    && lease.epoch == epoch
+                    && lease.expires_at_ms > now
+                    && lease.dispatch_id.as_deref() == Some(dispatch)
+                    && lease.profile_generation == generation
+                    && lease.instance_id == instance
+            });
+            let active = matches.next().ok_or_else(denied)?;
+            if matches.next().is_some() {
+                return Err(denied());
+            }
+            (
+                zeroize::Zeroizing::new(active.token.clone()),
+                active.expires_at_ms,
+            )
+        };
+        let principal = self.verify(&secret, generation, instance, "cli", Some(epoch), now)?;
+        Ok((
+            principal,
+            sha2::Sha256::digest(secret.as_bytes()).into(),
+            expires,
+        ))
+    }
+
     pub fn revoke_all(&self) -> usize {
         let mut guard = self.leases.lock().expect("lease registry poisoned");
         let mut count = 0;

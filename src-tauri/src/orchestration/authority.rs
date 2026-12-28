@@ -334,6 +334,10 @@ pub(super) fn mint_dispatch_grant(
                     WHEN 'Claude Code' THEN '["local:workspace","model:anthropic"]'
                     WHEN 'Codex' THEN '["local:workspace","model:openai"]'
                     ELSE '[]' END
+                WHEN json_array_length(t.requested_scope_json)=2
+                  AND EXISTS(SELECT 1 FROM json_each(t.requested_scope_json) WHERE value='db.postgres.describe')
+                  AND EXISTS(SELECT 1 FROM json_each(t.requested_scope_json) WHERE value='worktree:read')
+                  THEN '["local:workspace","session:postgresql"]'
                 WHEN EXISTS(SELECT 1 FROM json_each(t.requested_scope_json) WHERE value='pty.review')
                   THEN '["local:workspace"]'
                 ELSE '["local","local:workspace","local:desktop","ssh:fixed-session"]' END),

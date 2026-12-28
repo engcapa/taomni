@@ -3,6 +3,7 @@
  * Connects to desktop `orchestration_*` IPC (and browser preview stub in web QA).
  */
 import { create } from "zustand";
+import { databaseAction, databaseTask } from "../lib/orchestration/databaseSession";
 import { canDelegate, delegateReceipt, delegationReview, invalidDelegateReview } from "../lib/orchestration/delegatePlan";
 import { planScope, type RunPlan } from "../lib/orchestration/runPlan";
 import { readPtyPresets, type PtyPreset } from "../lib/orchestration/ptyReview";
@@ -231,7 +232,10 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
         connected: true,
         syncedAt: Date.now(),
         subscriptionId: snap.subscriptionId,
-        capabilities: snap.capabilities ?? [],
+        capabilities: [
+          ...(snap.capabilities ?? []).filter((s) => s !== "db.postgres"),
+          ...(snap.windowLabel === "main" && snap.settings.postgresMetadata === true ? ["db.postgres"] : []),
+        ],
         ptyPresets: snap.windowLabel === "main" ? readPtyPresets(snap.settings.ptyPresets) : [],
         acpV2Peer: snap.windowLabel === "main" ? readAcpPeer(snap.settings.acpV2Peer) : null,
         windowLabel: snap.windowLabel ?? "main",
@@ -293,7 +297,7 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
     ++refreshVersion;
     invalidateUsageRequests();
     const subId = get().subscriptionId;
-    set({ subscriptionId: null, acpV2Peer: null, ptyPresets: [], loading: false, usageLoading: false });
+    set({ subscriptionId: null, capabilities: [], acpV2Peer: null, ptyPresets: [], loading: false, usageLoading: false });
     await release(subId);
   },
 
@@ -388,6 +392,12 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
     if (!state.connected) return false;
     const generation = state.generation;
     const params: Record<string, unknown> = { runId, decision };
+    const database = decision === "approve" && approvedScope?.includes(databaseAction);
+    if (database) {
+      const planned = state.tasks.filter((task) => task.runId === runId && task.planOnly);
+      if (state.windowLabel !== "main" || state.loading || planned.length !== 1 || !databaseTask(planned[0], state.capabilities)
+        || approvedScope?.length !== 2 || !approvedScope.includes("worktree:read")) return false;
+    }
     if (decision === "approve" && (delegateReview || approvedScope?.includes("delegate.task"))) {
       const tasks = state.tasks.filter((task) => task.runId === runId && task.planOnly);
       if (state.windowLabel !== "main" || invalidDelegateReview(state.error) || state.loading
@@ -401,8 +411,8 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
     if (expectedBaseRef) params.expectedBaseRef = expectedBaseRef;
     const resp = await orchestrationRequest("run.approve", params);
     if (generation !== get().generation) return false;
-    if (delegateReview && resp.ok && !delegateReceipt(resp.result, runId, decision)) {
-      set({ error: "orch.error.delegateReceiptMissing" });
+    if ((database || delegateReview) && resp.ok && !delegateReceipt(resp.result, runId, decision)) {
+      set({ error: database ? "orch.error.sessionReadUnavailable" : "orch.error.delegateReceiptMissing" });
       return false;
     }
     if (!resp.ok) {

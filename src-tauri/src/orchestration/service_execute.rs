@@ -195,6 +195,14 @@ impl OrchestrationService {
                 Err(err) => OrchestrationResponse::failure(request.request_id, err, None),
             };
         }
+        if orch::worker_sessions::matches_request(&request) {
+            return match self.worker_session_read(principal, &request, request_epoch) {
+                Ok((seq, result)) => {
+                    OrchestrationResponse::success(request.request_id, seq, result, None)
+                }
+                Err(error) => OrchestrationResponse::failure(request.request_id, error, None),
+            };
+        }
         if orch::sqlite_object_service::matches_request(principal, &request) {
             return match self.read_sqlite_object(principal, &request, request_epoch) {
                 Ok((seq, result)) => {

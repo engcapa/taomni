@@ -1,0 +1,215 @@
+//! The worker can only name an opaque desktop operation. No connection
+//! details, credentials or user-defined statements belong in these commands.
+use serde_json::{Value, json};
+use uuid::Uuid;
+
+const DESCRIBE: &str = "db.postgres.describe";
+fn operation(s: &str) -> bool {
+    Uuid::parse_str(s).is_ok_and(|id| !id.is_nil() && id.to_string() == s)
+}
+
+pub(super) fn parse(
+    name: &str,
+    args: &[String],
+) -> Result<(&'static str, Value), (&'static str, String)> {
+    let invalid = || {
+        (
+            "cli.invalidSessionOperation",
+            "invalid session operation or arguments".to_owned(),
+        )
+    };
+    let [prefix, command, flags @ ..] = args else {
+        return Err(invalid());
+    };
+    if prefix != "orchestration" || command != name {
+        return Err(invalid());
+    }
+    let mut seen = std::collections::HashSet::new();
+    let mut id = None;
+    let mut it = flags.iter();
+    while let Some(key) = it.next() {
+        if !seen.insert(key.as_str()) {
+            return Err(invalid());
+        }
+        match key.as_str() {
+            "--json" | "--lease-stdin" => {}
+            "--operation-id" => {
+                id = Some(it.next().filter(|s| operation(s)).ok_or_else(invalid)?);
+            }
+            "--request-id" | "--retry-request" | "--profile-dir" => {
+                it.next()
+                    .filter(|s| !s.is_empty() && !s.starts_with("--"))
+                    .ok_or_else(invalid)?;
+            }
+            _ => return Err(invalid()),
+        }
+    }
+    if !seen.contains("--lease-stdin") || super::receipt::request_id(args).is_none() {
+        return Err(invalid());
+    }
+    let params = match (name, id) {
+        ("session-list", None) => json!({"action":"session.list"}),
+        ("session-get", Some(id)) => json!({"action":"session.get","operationId":id}),
+        ("postgres-describe", Some(id)) => json!({"action":DESCRIBE,"operationId":id}),
+        _ => return Err(invalid()),
+    };
+    Ok(("domain.execute", params))
+}
+
+pub(super) fn expected(params: &Value) -> Option<Value> {
+    matches!(
+        params["action"].as_str(),
+        Some("session.list" | "session.get" | DESCRIBE)
+    )
+    .then(|| params.clone())
+}
+
+fn identifier(value: &Value) -> bool {
+    value.as_str().is_some_and(|s| {
+        (1..=63).contains(&s.len())
+            && s.as_bytes()[0].is_ascii_lowercase()
+            && s.bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+    })
+}
+fn size(value: &Value, n: usize) -> bool {
+    value.as_object().is_some_and(|fields| fields.len() == n)
+}
+fn status(item: &Value) -> bool {
+    size(item, 4)
+        && item["operationId"].as_str().is_some_and(operation)
+        && item["action"] == DESCRIBE
+        && matches!(item["state"].as_str(), Some("reading" | "ready"))
+        && item["expiresAtMs"]
+            .as_u64()
+            .is_some_and(|t| t > 0 && t <= 9_007_199_254_740_991)
+}
+
+pub(super) fn valid(expected: &Value, response: &Value, request_id: &str) -> bool {
+    if !size(response, 4)
+        || response["ok"] != true
+        || response["requestId"] != request_id
+        || !response["seq"]
+            .as_str()
+            .is_some_and(|v| v.parse::<u64>().is_ok())
+    {
+        return false;
+    }
+    let body = &response["result"];
+    match expected["action"].as_str() {
+        Some("session.list") => {
+            size(body, 1)
+                && body["items"]
+                    .as_array()
+                    .is_some_and(|v| v.len() <= 1 && v.iter().all(status))
+        }
+        Some("session.get") => status(body) && expected["operationId"] == body["operationId"],
+        Some(DESCRIBE) => {
+            let mut names = std::collections::HashSet::new();
+            size(body, 5)
+                && body["action"] == DESCRIBE
+                && expected["operationId"] == body["operationId"]
+                && identifier(&body["schema"])
+                && identifier(&body["table"])
+                && body["columns"].as_array().is_some_and(|columns| {
+                    (1..=128).contains(&columns.len())
+                        && columns.iter().all(|c| {
+                            size(c, 3)
+                                && identifier(&c["name"])
+                                && names.insert(c["name"].as_str())
+                                && c["nullable"].is_boolean()
+                                && matches!(
+                                    c["category"].as_str(),
+                                    Some(
+                                        "boolean"
+                                            | "integer"
+                                            | "number"
+                                            | "text"
+                                            | "temporal"
+                                            | "uuid"
+                                            | "json"
+                                            | "binary"
+                                    )
+                                )
+                        })
+                })
+        }
+        _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    const ID: &str = "9e641041-6e2b-4bf8-9209-ec5c43f3f835";
+    fn command(s: &str) -> Result<(&'static str, Value), (&'static str, String)> {
+        let args: Vec<String> = format!("orchestration {s}")
+            .split_whitespace()
+            .map(str::to_owned)
+            .collect();
+        crate::parse_subcommand(&args[1], &args)
+    }
+
+    #[test]
+    fn r130_cli_session_requires_only_opaque_id_and_private_lease() {
+        assert_eq!(
+            command("session-list --lease-stdin --json").unwrap(),
+            ("domain.execute", json!({"action":"session.list"}))
+        );
+        for (name, key) in [
+            ("session-get", "session.get"),
+            ("postgres-describe", DESCRIBE),
+        ] {
+            let cmd = format!("{name} --lease-stdin --operation-id {ID}");
+            assert_eq!(
+                command(&cmd).unwrap(),
+                ("domain.execute", json!({"action":key,"operationId":ID}))
+            );
+            for flag in [
+                "--host remote",
+                "--database x",
+                "--sql SELECT",
+                "--operation-id",
+                "--lease-stdin",
+                "--lease-token test",
+                "--retry-request x --request-id y",
+            ] {
+                assert!(command(&format!("{cmd} {flag}")).is_err(), "{flag}");
+            }
+        }
+        for bad in [
+            "session-get --operation-id invalid --lease-stdin",
+            "session-list",
+            "session-get --lease-stdin",
+            "session-list --lease-stdin --operation-id id",
+        ] {
+            assert!(command(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn r130_cli_refuses_substitution_or_extra_fields_on_private_receipts() {
+        let request = json!({"action":DESCRIBE,"operationId":ID});
+        let col = json!({"name":"field","category":"text","nullable":true});
+        let mut response = json!({"requestId":"r","seq":"7","ok":true,"result":{"operationId":ID,"action":DESCRIBE,
+            "schema":"public","table":"shape","columns":[col]}});
+        assert!(valid(&request, &response, "r"));
+        assert!(!valid(&request, &response, "other"));
+        response["result"]["columns"] = json!([col, col]);
+        assert!(!valid(&request, &response, "r"));
+        response["result"]["columns"] = json!([col]);
+        response["result"]["host"] = json!("example");
+        assert!(!valid(&request, &response, "r"));
+        let state = json!({"state":"ready","action":DESCRIBE,"operationId":ID,"expiresAtMs":12});
+        response["result"] = state.clone();
+        assert!(valid(
+            &json!({"action":"session.get","operationId":ID}),
+            &response,
+            "r"
+        ));
+        response["result"] = json!({"items":[state]});
+        assert!(valid(&json!({"action":"session.list"}), &response, "r"));
+        response["result"]["items"][0]["url"] = json!("bad");
+        assert!(!valid(&json!({"action":"session.list"}), &response, "r"));
+    }
+}

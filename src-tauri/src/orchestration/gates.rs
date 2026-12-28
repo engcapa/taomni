@@ -22,6 +22,7 @@ pub(crate) fn is_main_only_event(event: &OrchestrationEvent) -> bool {
             | "pty.input"
             | "pty.reviewed"
             | "dispatch.acp_cancel"
+            | "domain.session.operation"
             | "model.requested"
             | "model.dispatched"
             | "model.receipt"
@@ -309,6 +310,8 @@ impl OrchestrationStore {
                 "ptyPresets":if allow_main_private && window_label=="main" && !self.conn.is_readonly("main").unwrap_or(true){
                     super::pty_catalog::projection()
                 }else{Vec::new()},
+                "postgresMetadata":allow_main_private && window_label=="main"
+                    && !self.conn.is_readonly("main").unwrap_or(true) && super::worker_sessions::configured(),
                 "acpV2Peer":acp_peer
             }),
         })

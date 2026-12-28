@@ -96,6 +96,7 @@ impl OrchestrationStore {
                 // profile/restore generation so restoring a backup NEVER revives old authorizations.
                 store.reconcile_generation_authorizations(now)?;
                 store.recover_unsettled_effects(now)?;
+                super::worker_sessions::recover(&store.conn, now)?;
                 // R5-04: Any SSH execution left `starting` or `running` across restart has unknown
                 // remote liveness and MUST become `unverifiable` before serving!
                 store.recover_orphaned_ssh_executions_on_startup(now)?;

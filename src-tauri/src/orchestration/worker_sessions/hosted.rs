@@ -1,0 +1,106 @@
+//! The workflow supplies a disposable, loopback-only PostgreSQL cluster.
+//! Do not reuse a developer's database or a saved production credential.
+use super::*;
+
+async fn wait(f: &Fixture, id: &str, outcome: &str) {
+    tokio::time::timeout(Duration::from_secs(18), async {
+        loop {
+            let history = execute(
+                f.owner.clone(),
+                "main",
+                f.request(json!({"type":"history"})),
+            )
+            .await
+            .unwrap();
+            redacted(&history);
+            let first = &history["items"][0];
+            assert_eq!(first["operationId"], id);
+            if first["state"] == outcome {
+                return;
+            }
+            assert_eq!(first["state"], "reading");
+            tokio::time::sleep(Duration::from_millis(60)).await;
+        }
+    })
+    .await
+    .expect("no terminal session receipt");
+}
+
+async fn start(f: &Fixture) -> String {
+    let call = |cmd| execute(f.owner.clone(), "main", f.request(cmd));
+    let list = call(json!({"type":"list"})).await.unwrap();
+    let reference = &list["targets"][0]["targetRef"];
+    let review = call(json!({"type":"review","targetRef":reference,"route":{"mode":"direct"}}))
+        .await
+        .unwrap();
+    redacted(&review);
+    let decision = json!({"type":"start","review":review["review"],"confirmed":true});
+    let result = call(decision.clone()).await.unwrap();
+    assert!(call(decision).await.is_err());
+    assert_eq!(result["status"], "started");
+    result["operationId"].as_str().unwrap().to_owned()
+}
+
+#[tokio::test(flavor = "current_thread")]
+#[ignore = "Hosted Linux temporary TLS cluster only, provisioned by the QA workflow"]
+async fn orchestration_native_independent_postgres_tls_projection_cancel_and_reconnect() {
+    assert_eq!(std::env::var("GITHUB_ACTIONS").as_deref(), Ok("true"));
+    let mut target = entry();
+    let port = std::env::var("TAOMNI_QA_PG_PORT")
+        .unwrap()
+        .parse::<u16>()
+        .unwrap();
+    assert!(port > 1024);
+    target["port"] = json!(port);
+    target["host"] = json!("127.0.0.1");
+    assert!(
+        catalog::configured()
+            .unwrap()
+            .iter()
+            .map(|item| serde_json::to_value(item).unwrap())
+            .eq([target.clone()])
+    );
+    let secret = zeroize::Zeroizing::new(std::env::var("TAOMNI_QA_PG_PASSWORD").unwrap());
+    assert!(secret.len() >= 32);
+    let f = Fixture::setup(target, &secret);
+    let first = start(&f).await;
+    wait(&f, &first, "ready").await;
+    let take = json!({"action":ACTION,"operationId":first});
+    let response = f.invoke(take.clone()).result.unwrap();
+    assert_eq!(
+        response,
+        json!({"operationId":first,"action":ACTION,"schema":"public","table":"shapes",
+        "columns":[{"name":"shape_id","category":"integer","nullable":false},{"name":"name","category":"text","nullable":true}]})
+    );
+    assert!(!f.invoke(take).ok);
+    wait(&f, &first, "consumed").await;
+    let review = f.review().unwrap();
+    let approved = f
+        .owner
+        .worker_sessions
+        .take(
+            f.dispatch(),
+            &f.task,
+            review["review"].as_str().unwrap(),
+            f.owner.vault_epoch(),
+        )
+        .unwrap();
+    postgres::check_cancellation(approved).await;
+    let second = start(&f).await;
+    assert_ne!(first, second);
+    wait(&f, &second, "ready").await;
+    let revoke = execute(
+        f.owner.clone(),
+        "main",
+        f.request(json!({"type":"cancel","operationId":second})),
+    )
+    .await
+    .unwrap();
+    assert_eq!(revoke["status"], "revoked");
+    wait(&f, &second, "revoked").await;
+    assert!(!f.invoke(json!({"action":ACTION,"operationId":second})).ok);
+    let all = f.history();
+    assert_eq!(all.as_array().unwrap().len(), 2);
+    assert!(!all.to_string().contains(secret.as_str()));
+    assert!(!all.to_string().contains("shape_id"));
+}
