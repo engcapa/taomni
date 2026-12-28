@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { useT } from "../../lib/i18n";
 import { orchestrationRequest } from "../../lib/orchestration/ipc";
+import { validIsolation, type IsolationReport } from "../../lib/orchestration/isolationReport";
+import { useVaultStore } from "../../stores/vaultStore";
 import { useOrchestrationStore } from "../../stores/orchestrationStore";
 import { Button } from "../ui/Button";
 
@@ -13,21 +15,17 @@ interface Agent {
   support: Level;
   executionBoundary?: "managed_prerequisites" | "local_inspection" | "not_dispatchable";
 }
-interface Probe {
-  platform: string;
-  processTreeControl: Level;
-  filesystemSandbox: Level;
-  networkIsolation: Level;
-  evidenceVersion: string;
-}
-
 export function FleetAgentCapabilities({ selected }: { selected: string }) {
   const t = useT();
-  const { generation, connected } = useOrchestrationStore();
+  const { generation, connected, windowLabel } = useOrchestrationStore();
+  const epoch = useVaultStore((s) => s.securityEpoch);
+  const locked = useVaultStore((s) => s.requiresUnlock || s.transitionPending || s.state === "locked");
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState(false);
   const [agents, setAgents] = useState<Agent[]>([]);
-  const [probe, setProbe] = useState<Probe>();
+  const [report, setReport] = useState<IsolationReport>();
+  const probe = report?.probe;
+  const helper = report?.helper;
   const [error, setError] = useState("");
   const version = useRef(0);
   useEffect(() => {
@@ -36,10 +34,10 @@ export function FleetAgentCapabilities({ selected }: { selected: string }) {
     setBusy(false);
     setOpen(false);
     setAgents([]);
-    setProbe(undefined);
+    setReport(undefined);
     setError("");
     return () => { version.current++; };
-  }, [generation, connected]);
+  }, [generation, connected, windowLabel, epoch, locked]);
   const level = (value: Level) => value === "supported" ? t("orchestration.supported")
     : value === "unsupported" ? t("orchestration.unsupported") : t("orchestration.unverified");
   // Never turn a protocol-support flag, including an old Core's response,
@@ -54,26 +52,34 @@ export function FleetAgentCapabilities({ selected }: { selected: string }) {
     return t("orchestration.notDispatchable");
   };
   const load = async () => {
-    if (!connected || busy) return;
+    if (!connected || busy || locked) return;
     if (open) { setOpen(false); return; }
     const ticket = ++version.current;
+    const live = () => {
+      const state = useOrchestrationStore.getState();
+      const vault = useVaultStore.getState();
+      return version.current === ticket && state.connected && state.generation === generation
+        && state.windowLabel === windowLabel && !vault.requiresUnlock && !vault.transitionPending
+        && vault.state !== "locked" && vault.securityEpoch === epoch;
+    };
+    setAgents([]);
+    setReport(undefined);
     setBusy(true);
     setError("");
     try {
       const [catalog, isolation] = await Promise.all([
         orchestrationRequest<{ agents: Agent[] }>("agent.catalog"),
-        orchestrationRequest<{ probe: Probe }>("platform.probe"),
+        orchestrationRequest<IsolationReport>("platform.probe"),
       ]);
-      const current = useOrchestrationStore.getState();
-      if (version.current !== ticket || !current.connected || current.generation !== generation) return;
+      if (!live()) return;
       const rows = catalog.ok ? catalog.result?.agents : null;
-      const host = isolation.ok ? isolation.result?.probe : undefined;
+      const host = isolation.ok && validIsolation(isolation.result) ? isolation.result : undefined;
       setAgents(Array.isArray(rows) ? rows : []);
-      setProbe(host);
+      setReport(host);
       if (!Array.isArray(rows) || !host) setError(t("orchestration.probeFailed"));
       setOpen(true);
     } catch {
-      if (version.current === ticket) setError(t("orchestration.probeFailed"));
+      if (live()) setError(t("orchestration.probeFailed"));
     } finally {
       if (version.current === ticket) setBusy(false);
     }
@@ -81,7 +87,7 @@ export function FleetAgentCapabilities({ selected }: { selected: string }) {
 
   return <div>
     <Button variant="link" data-testid="fleet-catalog-check" busy={busy}
-      disabled={!connected} aria-expanded={open} onClick={() => void load()}>
+      disabled={!connected || locked} aria-expanded={open} onClick={() => void load()}>
       {t(open ? "orchestration.hideCatalog" : "orchestration.checkCatalog")}
     </Button>
     {error && <p role="alert">{error}</p>}
@@ -93,6 +99,21 @@ export function FleetAgentCapabilities({ selected }: { selected: string }) {
         <dt>{t("orchestration.sandbox")}</dt><dd>{level(probe.filesystemSandbox)}</dd>
         <dt>{t("orchestration.networkIsolation")}</dt><dd>{level(probe.networkIsolation)}</dd>
       </dl>}
+      {helper && <section data-testid="fleet-container-check" role="status"
+        className="space-y-1 break-words rounded border border-[var(--taomni-card-border)] p-2">
+        <p className="font-medium">{t(helper.complete ? "orchestration.lpacComplete" : "orchestration.lpacIncomplete")}</p>
+        <p>{t("orchestration.lpacLimit")}</p>
+        <dl className="grid grid-cols-[1fr_auto] gap-x-2">
+          {([
+            ["orchestration.lpacProcess", helper.job && helper.restrictedToken],
+            ["orchestration.lpacFiles", helper.allowedRead && helper.deniedRead && helper.deniedWrite],
+            ["orchestration.lpacNetwork", helper.deniedLoopback],
+            ["orchestration.lpacCleanup", helper.cleaned],
+          ] as const).map(([label, ok]) => <div key={label} className="contents">
+            <dt>{t(label)}</dt><dd>{t(ok ? "orchestration.lpacVerified" : "orchestration.unverified")}</dd>
+          </div>)}
+        </dl>
+      </section>}
       {agents.length > 0 && <ul tabIndex={0} aria-label={t("orchestration.checkCatalog")}
         className="max-h-40 overflow-y-auto rounded border border-[var(--taomni-card-border)]">
         {agents.map((agent) => <li key={agent.id} aria-current={agent.name === selected || undefined}

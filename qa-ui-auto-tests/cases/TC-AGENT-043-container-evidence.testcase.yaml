@@ -1,0 +1,72 @@
+id: TC-AGENT-043
+title: Keep isolated helper evidence separate from external provider admission
+description: A deliberately incomplete Windows check projection must never enable an adapter. A browser cannot attest OS behavior.
+modes: [browser]
+covers: [F-WS-6]
+fixtures: [reset_db]
+tags: [p0, agents, regression]
+timeout_sec: 90
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=lpac-review
+- vault_first_run: qa-agent-043
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="agents-dispatch-open"]'
+- wait_for: '[data-testid="fleet-new-run-modal"]'
+- click: '[data-testid="fleet-catalog-check"]'
+- assert_text:
+    selector: '[data-testid="fleet-container-check"]'
+    contains: Windows helper checks incomplete
+- assert_text:
+    selector: '[data-testid="fleet-container-check"]'
+    contains: External providers remain disabled on Windows
+- assert_text:
+    selector: '[data-testid="fleet-container-check"]'
+    contains: Host loopback denied
+- assert_text:
+    selector: '[data-testid="fleet-catalog"]'
+    contains: Requires managed isolation and credentials
+- press:
+    selector: '[data-testid="fleet-catalog-check"]'
+    key: Enter
+- assert_not_visible: '[data-testid="fleet-container-check"]'
+- click: '[data-testid="fleet-catalog-check"]'
+- assert_text:
+    selector: '[data-testid="fleet-container-check"]'
+    contains: Windows helper checks incomplete
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Incomplete evidence cannot turn protocol support into permission to launch.
+    ui_standard: [UI-BTN-01, UI-BTN-04, UI-PAT-06, UI-I18N-01]
+    actions: [1, 2, 4, 6, 8]
+    checkpoints:
+    - {step: 3, expectation: Start the disposable desktop.}
+    - {step: 5, expectation: Fleet is available.}
+    - {step: 7, expectation: The real run dialog is open.}
+    - {step: 9, expectation: An incomplete check remains visible.}
+    - {step: 10, expectation: External providers remain disabled.}
+    - {step: 11, expectation: The local network check is separate.}
+    - {step: 12, expectation: Protocol support cannot replace isolation prerequisites.}
+    results: [3, 5, 7, 9, 10, 11, 12]
+  - id: R2
+    requirement: Keyboard dismissal and manual retry retain the same trust boundary.
+    ui_standard: [UI-BTN-01, UI-KEY-01, UI-PAT-06]
+    actions: [13, 15]
+    checkpoints:
+    - {step: 14, expectation: Closing the catalog removes the previous evidence.}
+    - {step: 16, expectation: A fresh read still cannot claim native success.}
+    - {step: 17, expectation: No runtime errors.}
+    results: [14, 16, 17]
+  visual:
+  - check: Independent evidence labels
+    method: manual
+    reason: Verify both locales and themes at font size endpoints and retain an image of the full result.
+  native:
+  - check: AppContainer controls and cleanup
+    method: external
+    reason: Require the matching taomni-cli windows_isolation_check_denies_unrestricted_invocation_and_releases_temporary_resources test. Verify actual low-privilege token, paired version, negative samples, host listener, process job and deletion after timeout. Require separate provider evidence before activation. Run TC-AGENT-033 for the packaged main desktop.
+ui_standard: [UI-BTN-01, UI-BTN-04, UI-KEY-01, UI-PAT-06, UI-I18N-01]

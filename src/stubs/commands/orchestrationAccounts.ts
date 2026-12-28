@@ -38,3 +38,18 @@ export function modelFixture(args: Record<string, unknown>, generation: string) 
     body: JSON.stringify({ model, max_tokens: 128, messages: [{ role: "user", content: "Disposable QA request" }] }),
   };
 }
+
+// Deliberately incomplete. Browser preview must never certify OS isolation.
+export function isolationFixture(command: string, requestId: string) {
+  if (new URLSearchParams(window.location.search).get("fleetFixture") !== "lpac-review") return;
+  if (command === "agent.catalog") return { ok: true, requestId, result: { agents: [{
+    id: "claude-code", name: "Claude Code", tier: "tier1", transport: "stream_json",
+    support: "supported", executionBoundary: "managed_prerequisites",
+  }] } };
+  if (command === "platform.probe") return { ok: true, requestId, result: {
+    probe: { platform: "windows-x86_64", evidenceVersion: "windows.lpac.v1",
+      processTreeControl: "unverified", filesystemSandbox: "unverified", networkIsolation: "unverified" },
+    helper: { kind: "windows.lpac.v1", job: false, restrictedToken: false, allowedRead: false,
+      deniedRead: false, deniedWrite: false, deniedLoopback: false, cleaned: false, complete: false },
+  } };
+}

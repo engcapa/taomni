@@ -44,6 +44,11 @@ jobs:
           cargo test --locked --lib mobile_clone_managed_process_cancel_revoke_and_reconcile -- --ignored --test-threads=1 2>&1 | tee ../evidence/mobile-clone.log
           grep -F 'mobile_clone_managed_process_cancel_revoke_and_reconcile ... ok' ../evidence/mobile-clone.log
           grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/mobile-clone.log
+          cargo test --locked -p taomni-agent-isolation --lib -- --test-threads=1 2>&1 | tee ../evidence/windows-check-receipt.log
+          grep -F 'r106_requires_each_separate_control_and_cleanup ... ok' ../evidence/windows-check-receipt.log
+          timeout 5m cargo test --locked -p taomni-cli --test windows_isolation -- --ignored --test-threads=1 --show-output 2>&1 | tee ../evidence/windows-lpac.log
+          grep -F 'windows_isolation_check_denies_unrestricted_invocation_and_releases_temporary_resources ... ok' ../evidence/windows-lpac.log
+          grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/windows-lpac.log
           cargo test --locked -p taomni-profile-locks exact_logon_policy_distinguishes_user_session_and_authentication_id 2>&1 | tee ../evidence/windows-logon-policy.log
           grep -F 'exact_logon_policy_distinguishes_user_session_and_authentication_id ... ok' ../evidence/windows-logon-policy.log
           grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/windows-logon-policy.log
@@ -122,6 +127,7 @@ jobs:
         run: |
           export TAOMNI_QA_CLI="$CARGO_TARGET_DIR/debug/taomni-cli"
           cargo test --locked -p taomni-cli 2>&1 | tee ../evidence/cli-linux.log
+          grep -F 'r106_isolation_check_never_accepts_a_destination_or_program ... ok' ../evidence/cli-linux.log
           grep -F 'r105_worker_lease_review_is_separate_from_root_and_database_repairs ... ok' ../evidence/cli-linux.log
           grep -F 'r98_bridge_only_accepts_the_mounted_program_and_private_loopback ... ok' ../evidence/cli-linux.log
           grep -F 'r80_offline_cleanup_requires_explicit_confirmation_and_no_path_or_retry ... ok' ../evidence/cli-linux.log
@@ -162,6 +168,7 @@ jobs:
           grep -F 'r84_cursor_rejects_intervening_import_and_never_projects_unverified_data ... ok' ../evidence/unit-regressions.log
           grep -F 'r103_offsetting_turn_corrections_invalidate_review_even_when_the_total_is_unchanged ... ok' ../evidence/unit-regressions.log
           grep -F 'r103_closed_period_delta_distinguishes_increases_credits_and_reopened_holds ... ok' ../evidence/unit-regressions.log
+          grep -F 'r106_probe_releases_the_writer_and_cannot_survive_relock ... ok' ../evidence/unit-regressions.log
           grep -F 'r104_retirement_is_bound_to_the_original_publication ... ok' ../evidence/unit-regressions.log
           grep -F 'r104_untrusted_or_linked_lease_objects_are_preserved ... ok' ../evidence/unit-regressions.log
           grep -F 'r82_renewal_requires_current_closing_amounts_before_archiving ... ok' ../evidence/unit-regressions.log

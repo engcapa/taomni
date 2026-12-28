@@ -1,4 +1,12 @@
 export const automationEN = {
+  lpacComplete: "Windows helper checks passed",
+  lpacIncomplete: "Windows helper checks incomplete",
+  lpacLimit: "This check covers the paired helper only. External providers remain disabled on Windows.",
+  lpacProcess: "Restricted token and single-process job",
+  lpacFiles: "Sample read and prohibited file access",
+  lpacNetwork: "Host loopback denied",
+  lpacCleanup: "Temporary files and profile removed",
+  lpacVerified: "Verified",
   adjustedPeriod: "Settled now ${settled} · Added since last renewal ${increase} · Reductions without a budget credit ${credit}",
   adjustedHolds: "Still held · ${reserved} reserved · ${unknown} unresolved",
   chargeCap: "Signed maximum USD {per} per request × {count} requests = USD {total}",
@@ -192,6 +200,14 @@ export const automationEN = {
 };
 
 export const automationZHCN = {
+  lpacComplete: "Windows 辅助程序检查通过",
+  lpacIncomplete: "Windows 辅助程序检查未完成",
+  lpacLimit: "只检查配套辅助程序。Windows 外部提供商当前仍停用。",
+  lpacProcess: "受限令牌和单进程作业",
+  lpacFiles: "样本读取与受限文件访问",
+  lpacNetwork: "拒绝宿主回环连接",
+  lpacCleanup: "清理临时文件和容器配置",
+  lpacVerified: "已核实",
   adjustedPeriod: "当前已结算 ${settled} · 上次续期后追加 ${increase} · 下调 ${credit}（不增加可用预算）",
   adjustedHolds: "目前仍冻结 · 已预留 ${reserved} · 未核实 ${unknown}",
   chargeCap: "签名上限为每次 USD {per}，最多 {count} 次，合计 USD {total}",

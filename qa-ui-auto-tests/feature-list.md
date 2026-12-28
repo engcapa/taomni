@@ -16190,6 +16190,9 @@ controls:
 - id: fleet-catalog
   selector: '[data-testid="fleet-catalog"]'
   kind: display
+- id: fleet-container-check
+  selector: '[data-testid="fleet-container-check"]'
+  kind: display
 - id: fleet-new-run-scope
   selector: '[data-testid="fleet-new-run-scope"]'
   kind: interactive

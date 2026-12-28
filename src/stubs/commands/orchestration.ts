@@ -10,7 +10,7 @@ import type {
   OrchestrationRun,
   OrchestrationTask,
 } from "../../lib/orchestration/ipc";
-import { accountFixture, modelFixture } from "./orchestrationAccounts";
+import { accountFixture, isolationFixture, modelFixture } from "./orchestrationAccounts";
 import { subscriptionFixture } from "./orchestrationSubscription";
 import { cliFixture, localReceiptFixture, resetCliFixture } from "./orchestrationCli";
 import { retentionFixture, resetRetentionFixture } from "./orchestrationRetention";
@@ -241,6 +241,8 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
     state.seq += 1;
     const now = Date.now();
 
+    const isolation = isolationFixture(command, requestId);
+    if (isolation) return isolation as T;
     const automationFixture = handleAutomationFixture(command, params, requestId);
     if (automationFixture) return automationFixture as T;
     if (command === "trigger.list") {

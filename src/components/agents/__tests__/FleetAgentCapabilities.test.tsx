@@ -67,3 +67,63 @@ it("clears catalog on disconnect even if the profile generation does not change"
   expect(screen.queryByTestId("fleet-catalog")).not.toBeInTheDocument();
   expect(screen.getByTestId("fleet-catalog-check")).toBeEnabled();
 });
+
+it("separates LPAC helper evidence from external provider admission and rejects inconsistent results", async () => {
+  const probe = { platform: "windows-x86_64", evidenceVersion: "windows.lpac.v1",
+    processTreeControl: "unverified", filesystemSandbox: "unverified", networkIsolation: "unverified" };
+  const proof = { kind: "windows.lpac.v1", job: true, restrictedToken: true, allowedRead: true,
+    deniedRead: true, deniedWrite: true, deniedLoopback: true, cleaned: true, complete: true };
+  let report = { probe, helper: proof };
+  invoke.mockImplementation(async (cmd, args) => {
+    const request = args?.request as Request | undefined;
+    if (request?.command === "agent.catalog") return { ok: true, result: { agents: [
+      { id: "c", name: "Test adapter", support: "supported", executionBoundary: "managed_prerequisites" },
+    ] } };
+    if (request?.command === "platform.probe") return { ok: true, result: report };
+    return invokeOrchestration(cmd, args);
+  });
+  fleet.setState({ generation: "windows", connected: true });
+  render(<FleetAgentCapabilities selected="Test adapter" />);
+  const click = () => fireEvent.click(screen.getByTestId("fleet-catalog-check"));
+  click();
+  expect(await screen.findByTestId("fleet-container-check")).toHaveTextContent("Windows helper checks passed");
+  expect(screen.getByTestId("fleet-container-check")).toHaveTextContent("External providers remain disabled");
+  expect(screen.getByTestId("fleet-catalog")).toHaveTextContent("Requires managed isolation and credentials");
+  click();
+  for (const invalid of [
+    { probe, helper: { ...proof, deniedRead: false } },
+    { probe, helper: { ...proof, deniedLoopback: false } },
+    { probe, helper: { ...proof, cleaned: false } },
+    { probe: { ...probe, filesystemSandbox: "supported" }, helper: proof },
+  ]) {
+    report = invalid;
+    click();
+    await screen.findByRole("alert");
+    expect(screen.queryByTestId("fleet-container-check")).toBeNull();
+    click();
+  }
+  report = { probe, helper: { ...proof, deniedLoopback: false, complete: false } };
+  click();
+  expect(await screen.findByTestId("fleet-container-check")).toHaveTextContent("Windows helper checks incomplete");
+  expect(screen.getByTestId("fleet-container-check")).toHaveTextContent("Host loopback denied");
+});
+
+it("shows an incomplete browser fixture and drops it across a Vault transition", async () => {
+  const previous = window.location.href;
+  const { useVaultStore } = await import("../../../stores/vaultStore");
+  const original = useVaultStore.getState();
+  try {
+    window.history.replaceState({}, "", "/?fleetFixture=lpac-review");
+    fleet.setState({ generation: "preview", windowLabel: "main", connected: true });
+    render(<FleetAgentCapabilities selected="Claude Code" />);
+    const button = screen.getByTestId("fleet-catalog-check");
+    fireEvent.click(button);
+    expect(await screen.findByTestId("fleet-container-check")).toHaveTextContent("Windows helper checks incomplete");
+    act(() => useVaultStore.setState({ transitionPending: true }));
+    expect(button).toBeDisabled();
+    expect(screen.queryByTestId("fleet-container-check")).toBeNull();
+  } finally {
+    window.history.replaceState({}, "", previous);
+    act(() => useVaultStore.setState(original, true));
+  }
+});

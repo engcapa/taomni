@@ -1,0 +1,21 @@
+[package]
+name = "taomni-agent-isolation"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.94"
+license = "MIT"
+description = "Private operating system isolation checks for the Taomni desktop and paired CLI"
+
+[target.'cfg(windows)'.dependencies]
+uuid = { version = "1", features = ["v4"] }
+windows-sys = { version = "0.61.2", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Security_Authorization",
+    "Win32_Security_Isolation",
+    "Win32_Storage_FileSystem",
+    "Win32_System_JobObjects",
+    "Win32_System_SystemInformation",
+    "Win32_System_Threading",
+    "Win32_System_WindowsProgramming",
+] }

@@ -3898,6 +3898,7 @@
 - `[data-testid="fleet-automation-close"]` — interactive — F-WS-6.fleet-automation-close
 - `[data-testid="fleet-catalog-check"]` — interactive — F-WS-6.fleet-catalog-check
 - `[data-testid="fleet-catalog"]` — display — F-WS-6.fleet-catalog
+- `[data-testid="fleet-container-check"]` — display — F-WS-6.fleet-container-check
 - `[data-testid="fleet-new-run-scope"]` — interactive — F-WS-6.fleet-new-run-scope
 - `[data-testid="fleet-request-redis-version"]` — interactive — F-WS-6.fleet-request-redis-version
 - `[data-testid="fleet-approve-redis-version"]` — interactive — F-WS-6.fleet-approve-redis-version

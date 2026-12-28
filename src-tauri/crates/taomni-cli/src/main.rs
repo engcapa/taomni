@@ -12,6 +12,7 @@ use std::process::ExitCode;
 #[cfg(target_os = "linux")]
 mod delegate_stdio;
 mod document_undo;
+mod isolation_check;
 #[cfg(target_os = "linux")]
 mod model_bridge;
 mod profile_privacy;
@@ -51,6 +52,7 @@ Commands:
 
 Local maintenance (no lease or connection):
 - Windows: close Taomni and back up the profile. `taomni-cli orchestration profile-privacy --profile-dir <absolute-path> --json` previews removal of read sharing on the Agent database, journals and writer lock in a private directory. Repeat with `--confirm-review <review>` before --json to apply. On interruption preview again. For a read-shared desktop data directory, insert `--include-profile-root` immediately after `profile-privacy` on both calls. Review `changesProfileRoot` before confirming. This also restricts the directory and future child inheritance. Existing non-Agent files are not rewritten. The three desktop databases must be present and offline. Never use this on untrusted data or a directory shared by other applications.
+- Windows isolation diagnostics: `taomni-cli orchestration isolation-check --json` checks the paired helper only. It accepts no executable, target, account or profile. A verified helper does not enable an external provider.
 - Windows worker leases: after verifying the private profile, use `taomni-cli orchestration profile-privacy --worker-leases --profile-dir <absolute-path> --json` offline. Check changeDirectories and changeFiles. Repeat the identical scope with `--confirm-review <review>` before --json to protect known slots. Unknown entries, more than 512 dispatches, links and untrusted writers require investigation. No credentials are opened for content or deleted.
 - `taomni-cli orchestration proof-cleanup --json` previews expired private CLI proofs for all profiles of this OS user in the current runtime directory. Add `--confirm-expired` to recheck and remove proofs at least 24 hours old. No task is repeated. Live proofs and unverified files are preserved.
 
@@ -523,6 +525,9 @@ fn run_cli(args: &[String]) -> ExitCode {
         );
     }
     let subcmd = args[1].as_str();
+    if subcmd == "isolation-check" {
+        return isolation_check::run(&args[2..]);
+    }
     if subcmd == "profile-privacy" {
         return profile_privacy::run(&args[2..]);
     }
@@ -641,6 +646,10 @@ fn run_cli(args: &[String]) -> ExitCode {
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    #[cfg(windows)]
+    if args.first().map(String::as_str) == Some(taomni_agent_isolation::CHILD) {
+        return taomni_agent_isolation::child(&args[1..], env!("CARGO_PKG_VERSION"));
+    }
     #[cfg(target_os = "linux")]
     if args.first().map(String::as_str) == Some("--taomni-model-bridge-v1") {
         return model_bridge::run(&args[1..]);

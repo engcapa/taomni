@@ -17,6 +17,7 @@ members = [
     "crates/taomni-asr-models",
     "crates/taomni-local-voice-api",
     "crates/taomni-capture",
+    "crates/taomni-agent-isolation",
     "crates/taomni-cli",
     "crates/taomni-download-gates",
     "crates/taomni-host-gates",
@@ -358,6 +359,7 @@ local-llm-fim = ["dep:llama-cpp-2"]
 hbase-kerberos = ["dep:cross-krb5"]
 
 [target.'cfg(windows)'.dependencies]
+taomni-agent-isolation = { path = "crates/taomni-agent-isolation" }
 dwrote = "0.11.5"
 # Keep Deflate enabled for signed Windows updater archives until its zip dependency advances.
 zip-updater = { package = "zip", version = "=4.6.1", default-features = false, features = ["deflate-flate2"] }

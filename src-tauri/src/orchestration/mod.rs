@@ -75,6 +75,7 @@ pub mod github_pr;
 mod grant_lineage;
 pub mod handoff;
 pub mod handoff_rt;
+mod host_probe;
 pub mod ipc;
 mod launch_admission;
 #[cfg(target_os = "linux")]

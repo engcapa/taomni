@@ -578,7 +578,8 @@ pub(super) fn dispatch_command(
         }
         "platform.probe" => {
             let seq = store.watermark_seq().unwrap_or(0);
-            let probe = super::controlled_exec::probe_linux_bwrap_enforcement();
+            // Active owner checks run outside the writer in host_probe.
+            let probe = super::policy::PlatformIsolationProbe::probe_current_host();
             (seq, json!({ "probe": probe }), None, "probe".to_string())
         }
         "usage.billing_import" => {

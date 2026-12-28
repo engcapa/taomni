@@ -11317,6 +11317,7 @@ dependencies = [
  "sqlx-postgres",
  "subtle",
  "taomni",
+ "taomni-agent-isolation",
  "taomni-asr-models",
  "taomni-capture",
  "taomni-file-search",
@@ -11399,6 +11400,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "taomni-agent-isolation"
+version = "0.1.0"
+dependencies = [
+ "uuid",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "taomni-asr-models"
 version = "0.1.0"
 dependencies = [
@@ -11448,6 +11457,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.11.0",
+ "taomni-agent-isolation",
  "taomni-profile-locks",
  "uuid",
 ]

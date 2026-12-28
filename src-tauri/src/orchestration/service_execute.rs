@@ -122,6 +122,13 @@ impl OrchestrationService {
                 }
             }
         }
+        if request.command == "platform.probe"
+            && orch::host_probe::eligible(principal)
+            && self.is_primary_writer()
+            && !self.is_vault_locked()
+        {
+            return orch::host_probe::execute(self, principal, request, request_epoch);
+        }
         if request.command == "usage.scan_cancel" {
             let result = orch::usage_scan_jobs::verify_owner(principal)
                 .and_then(|_| req_str(&request.params, "scanRequestId"))

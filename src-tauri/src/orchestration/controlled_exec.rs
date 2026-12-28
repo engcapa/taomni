@@ -4,9 +4,7 @@
 use super::actor_io::{LineRead, read_bounded_line, terminate_process_group};
 use super::contract::{ErrorCode, OrchestrationError};
 use super::executor::{CaptureCursor, CaptureCursorRegistry, EphemeralSecretFilter};
-use super::policy::{
-    CapabilityLevel, GrantScope, PlatformIsolationProbe, SensitivityLabel, path_within_root,
-};
+use super::policy::{GrantScope, PlatformIsolationProbe, SensitivityLabel, path_within_root};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::path::{Path, PathBuf};
@@ -18,75 +16,15 @@ use tokio_util::sync::CancellationToken;
 
 pub const DEFAULT_OUTPUT_BUDGET_BYTES: usize = 65_536;
 
-/// Probe real Linux bubblewrap enforcement with BOTH positive (write inside worktree)
-/// and negative (write outside worktree denied + unshare-net blocks external connect) tests.
+#[cfg(target_os = "linux")]
+#[path = "linux_probe.rs"]
+mod linux_probe;
+#[cfg(target_os = "linux")]
+pub(super) use linux_probe::check_linux_isolation;
+
 #[cfg(target_os = "linux")]
 pub fn probe_linux_bwrap_enforcement() -> PlatformIsolationProbe {
-    let mut base = PlatformIsolationProbe::probe_current_host();
-    use super::linux_sandbox::{BWRAP, base_args};
-    let Ok(tmp) = tempfile::tempdir() else {
-        return base;
-    };
-    let wt = tmp.path().join("wt");
-    // A same-name sibling can be created on the private /tmp tmpfs. Put the
-    // host marker inside an unmounted directory, like the native test below.
-    let secret_dir = tmp.path().join("outside");
-    let outside = secret_dir.join("marker");
-    if std::fs::create_dir_all(&wt).is_err()
-        || std::fs::create_dir(&secret_dir).is_err()
-        || std::fs::write(&outside, b"fixture").is_err()
-    {
-        return base;
-    }
-    let inside_file = wt.join("ok.txt");
-    // Use the actual production namespace/mount plan. The private marker must
-    // be unreadable, not merely read-only. Never send a probe to an external host.
-    let fs_ok = std::process::Command::new(BWRAP)
-        .env_clear()
-        .args(base_args())
-        .arg("--bind")
-        .arg(&wt)
-        .arg(&wt)
-        .args([
-            "--",
-            "/bin/sh",
-            "-c",
-            "printf ok > \"$1\" && [ ! -e \"$2\" ] && ! (printf nope > \"$2\") 2>/dev/null",
-            "probe",
-        ])
-        .arg(&inside_file)
-        .arg(&outside)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .is_ok_and(|s| s.success())
-        && std::fs::read(&inside_file).is_ok_and(|v| v == b"ok")
-        && std::fs::read(&outside).is_ok_and(|v| v == b"fixture");
-    let net_ok = (|| -> Option<bool> {
-        let listener = std::net::TcpListener::bind("127.0.0.1:0").ok()?;
-        let port = listener.local_addr().ok()?.port().to_string();
-        let status = std::process::Command::new(BWRAP)
-            .env_clear().args(base_args())
-            .args(["--", "/usr/bin/python3", "-c", "import socket,sys; s=socket.socket(); s.settimeout(0.5); sys.exit(0 if s.connect_ex(('127.0.0.1', int(sys.argv[1]))) != 0 else 1)"])
-            .arg(port).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null())
-            .status().ok()?;
-        Some(status.success())
-    })().unwrap_or(false);
-
-    if fs_ok {
-        base.filesystem_sandbox = CapabilityLevel::Supported;
-        base.notes.push(
-            "verified Linux bwrap private mount namespace and worktree bind enforcement".into(),
-        );
-    }
-    if net_ok {
-        base.network_isolation = CapabilityLevel::Supported;
-        base.notes
-            .push("verified Linux bwrap --unshare-net isolation".into());
-    }
-    base.evidence_version = "probe.linux-bwrap.v2".into();
-    base
+    check_linux_isolation(&|| true)
 }
 
 #[cfg(not(target_os = "linux"))]
@@ -581,6 +519,8 @@ pub async fn run_controlled_command(
 #[cfg(all(test, target_os = "linux"))]
 mod tests {
     use super::*;
+    #[cfg(target_os = "linux")]
+    use crate::orchestration::policy::CapabilityLevel;
     use std::collections::BTreeSet;
 
     fn test_grant(root: &Path, vault_epoch: u64) -> GrantScope {

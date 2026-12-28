@@ -16,4 +16,5 @@ uuid = { version = "1", features = ["v4"] }
 libc = "0.2"
 
 [target.'cfg(windows)'.dependencies]
+taomni-agent-isolation = { path = "../taomni-agent-isolation" }
 taomni-profile-locks = { path = "../taomni-profile-locks" }
