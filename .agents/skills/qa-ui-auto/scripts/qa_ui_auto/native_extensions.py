@@ -111,6 +111,8 @@ def register(register_verb: RegisterVerb, verbs: dict[str, NativeVerb]) -> None:
     register_verb("assert_cancelled_local_grant")(assert_cancelled_local_grant)
     from .browser_residue_observation import run as assert_browser_residue
     register_verb("assert_browser_residue")(assert_browser_residue)
+    from .browser_upgrade_observation import run as assert_browser_profile_upgrade
+    register_verb("assert_browser_profile_upgrade")(assert_browser_profile_upgrade)
     from .module_signed_observation import run as module_signed_probe
     register_verb("module_signed_probe")(module_signed_probe)
     from .module_execution_observation import run as module_execution_probe

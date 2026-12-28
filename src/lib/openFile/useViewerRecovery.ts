@@ -5,11 +5,13 @@ import { notepadBackupList, notepadBackupRead } from "../notepad/ipc";
 import { useNotepadPreferences } from "../../stores/notepadPreferences";
 import { useNotepadStore } from "../../stores/notepadStore";
 import { useAppStore } from "../../stores/appStore";
+import { useExplorerStore } from "../../stores/explorerStore";
 import { useWorkspacePlatformStore } from "../../stores/workspacePlatformStore";
 import { useDocumentStore } from "../../stores/documentStore";
 import type { Tab } from "../../types";
 import { convertLegacyViewerTabs, enqueuePendingLocalHtml, isRetiredPreviewViewer } from "./localHtmlRecovery";
 import { classifyFile } from "./classifyFile";
+import { isUntitledKey } from "./pathIdentity";
 
 export const VIEWER_TABS_KEY = "taomni.viewer.tabs.v1";
 interface Snapshot { tabs: Tab[]; activeTabId: string | null }
@@ -28,6 +30,23 @@ function read(): Snapshot {
   return converted.snapshot;
 }
 
+function untitledTabIds(): Set<string> {
+  const tabs = [
+    ...useAppStore.getState().tabs,
+    ...useExplorerStore.getState().tabs,
+    ...useWorkspacePlatformStore.getState().workspaces.flatMap(workspace => workspace.openTabs),
+  ];
+  const ids = new Set<string>();
+  for (const tab of tabs) {
+    const viewer = tab.fileViewer;
+    if ("type" in tab ? tab.type !== "file-viewer" : tab.kind !== "file") continue;
+    if (viewer && isUntitledKey(viewer.path) && (!viewer.source || viewer.source === "local")) {
+      ids.add(viewer.path);
+    }
+  }
+  return ids;
+}
+
 /** Durable local tab metadata is separate from bounded document drafts. Remote
  * copies, protocol tokens, clipboard bytes and temporary paths never recover. */
 export function useViewerRecovery(): void {
@@ -37,14 +56,32 @@ export function useViewerRecovery(): void {
   useEffect(() => {
     if (!restored.has(document)) {
       restored.add(document);
+      const snapshot = read();
+      const app = useAppStore.getState();
+      const ids = new Set(app.tabs.map((tab) => tab.id));
+      if (!app.tabs.some((tab) => tab.type === "file-viewer")) {
+        const tabs = [...app.tabs, ...snapshot.tabs.filter((tab) => !ids.has(tab.id))];
+        useAppStore.setState({ tabs });
+        if (startup.current.activeSideTab === "home" && startup.current.tabs.every((tab) => tab.type === "welcome") && tabs.some((tab) => tab.id === snapshot.activeTabId)) {
+          useAppStore.setState({ activeTabId: snapshot.activeTabId, activeSideTab: "sessions" });
+        }
+      }
+      // A background viewer may have restored its tab without mounting the
+      // editor yet. The original tab owns recovery even if it is closed while
+      // the backup list is in flight. Do not recreate it in another workspace.
+      const claimed = untitledTabIds();
+      const owned = (id: string) => claimed.has(id)
+        || Boolean(useDocumentStore.getState().documents[id]) || untitledTabIds().has(id);
       void migrateLegacyViewerDrafts().then(async () => {
         if (!useNotepadPreferences.getState().restoreSessionOnStartup) return;
         try {
           const backups = await notepadBackupList();
           const { openUntitledNotepadDocument } = await import("./index");
           for (const entry of backups) {
-            if (entry.docId.startsWith("untitled:") && !useDocumentStore.getState().documents[entry.docId]) {
+            if (isUntitledKey(entry.docId) && !owned(entry.docId)) {
               const loaded = await notepadBackupRead(entry.id);
+              if (loaded.entry.id !== entry.id || loaded.entry.docId !== entry.docId
+                || owned(entry.docId) || !useNotepadPreferences.getState().restoreSessionOnStartup) continue;
               openUntitledNotepadDocument({
                 host: "main",
                 docId: entry.docId,
@@ -83,16 +120,6 @@ export function useViewerRecovery(): void {
           // Non-fatal startup recovery failure
         }
       });
-      const snapshot = read();
-      const app = useAppStore.getState();
-      const ids = new Set(app.tabs.map((tab) => tab.id));
-      if (!app.tabs.some((tab) => tab.type === "file-viewer")) {
-        const tabs = [...app.tabs, ...snapshot.tabs.filter((tab) => !ids.has(tab.id))];
-        useAppStore.setState({ tabs });
-        if (startup.current.activeSideTab === "home" && startup.current.tabs.every((tab) => tab.type === "welcome") && tabs.some((tab) => tab.id === snapshot.activeTabId)) {
-          useAppStore.setState({ activeTabId: snapshot.activeTabId, activeSideTab: "sessions" });
-        }
-      }
     }
     let observed = localStorage.getItem(VIEWER_TABS_KEY);
     let replaced = false;

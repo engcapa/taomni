@@ -54,7 +54,7 @@
 
 | 卡 | 标题 | 前置 | 验证 | 风险 | 状态 |
 |---|---|---|---|---|---|
-| [00A](#task-00a) | 入口、数据与兼容基线 | — | V-00 | R-01、R-02 | BLOCKED（已核对八版签名目录，Windows 同名残留已验证，缺隔离升级及最终 Core-only 证据） |
+| [00A](#task-00a) | 入口、数据与兼容基线 | — | V-00 | R-01、R-02 | BLOCKED（已核对八版签名目录，Windows 同名残留与 v0.6.13 双版本隔离升级已验证，缺真实临时身份、最终 Core-only 及托管证据） |
 | [00B](#task-00b) | 保留行为与旧断言台账 | 00A | V-01 | R-18 | IN_PROGRESS（`feat/browser-v2`，已核对保留版本逐步映射，最终替代与审查待 00A） |
 | [01A](#task-01a) | Core 授权、退出和锁定 | 00A | V-03 | R-01 | IN_PROGRESS（`feat/browser-v2`，用户允许独立可实施工作；前置未验收） |
 | [01B](#task-01b) | 应用代理与其他消费者解耦 | 01A | V-03、V-14 | R-04 | IN_PROGRESS（`feat/browser-v2`，Core 代理写事务及共享 staged Book 所有权已抽取；前置、最终授权与验收未完成） |
@@ -101,7 +101,7 @@
 - **实施与交付**　R/browser/commands.rs、R/commands/mod.rs、scripts/refactor-contracts.mjs。逐个记录 48 条命令的 owner、调用者、权限、存储、替代与拒绝结果，核对候选 slug、历史签名目录及同名残留。另盘点：`session_type=Browser` 的全部调用点（设计 §3.4 表）、链接偏好 `link_target` 的读写方、身份规则（模块/精确主机/子域名）、`platform/proxy` 转发器及两个 browser crate 的引用方。
 - **qa-ui-auto 覆盖增强**　增强或承接 TC-BROWSER-005、TC-MODULES-045。拟补 `TC-BV2-001`（N，`TC-BV2-001-legacy-inventory.testcase.yaml`）。
 - **新增步骤与通过条件**　旧版 QA profile 建普通/临时记录与本地稿件，退出后留存脱敏清单。升级候选重开，旧网站请求为零、未自动安装，旧文件未删。同名目录不得自动认领。
-- **当前 checkpoint**　48 个 IPC 及主要相邻入口的静态盘点已提交。2026-12-28 已核对 v0.6.7～v0.6.14 正式发行记录和八份签名目录，未发现同名插件，v0.6.14 Windows x64 安装包通过 updater 验签，见[兼容基线 §4](legacy-compatibility-inventory.md)。`41cfc7741` 新增 TC-BV2-001 同名非可信残留，Windows Native 与旧版 TC-BROWSER-005 共 2/2 通过。首次发现和重启均禁用占位项并保留原文件。尚无旧版真实隔离 profile 升级及最终 Core-only 候选证据，保留 BLOCKED。独立工作继续，G-CEF-01 未解除。
+- **当前 checkpoint**　48 个 IPC 及主要相邻入口的静态盘点已提交。2026-12-28 已核对 v0.6.7～v0.6.14 正式发行记录和八份签名目录，未发现同名插件，v0.6.14 Windows x64 安装包通过 updater 验签，见[兼容基线 §4](legacy-compatibility-inventory.md)。`41cfc7741` 新增 TC-BV2-001 同名非可信残留，Windows Native 与旧版 TC-BROWSER-005 共 2/2 通过。首次发现和重启均禁用占位项并保留原文件。后续 TC-BV2-UPGRADE-001 使用已单独构建的 v0.6.13 QA Release 写入隔离数据，候选首次启动与重启均保留原稿、历史和密钥，无新请求或自动安装。修复后台草稿在记事本工作区重复恢复的问题。Windows Browser 11/11、Native 16/16 及 440 项 Vitest 通过，见[升级回执](development-checkpoints.md#cp-00a--two-windows-qa-releases-2026-12-28)。旧版无临时身份，临时 HTML 授权与释放不能替代隐私窗口实测。最终 Core-only 和托管验证仍待完成，保留 BLOCKED。
 
 <a id="task-00b"></a>
 ### TASK-00B　保留行为与旧断言台账

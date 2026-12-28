@@ -1,0 +1,231 @@
+"""Launch only the pinned previous Windows QA release for TC-BV2-UPGRADE-001.
+
+The calling fixture owns the data directory and a fixed loopback site. This
+process runs in the previous worktree, so its own NativeHarness checks its
+own source, QA build identity and platform helper digests before any launch.
+"""
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+import re
+import socket
+import subprocess
+import sys
+import time
+from types import SimpleNamespace
+
+SOURCE = "9cc7e79f69beaa6f6d25f7352ad8d11ef1b6a0b7"
+CASE = "TC-BV2-UPGRADE-001"
+DRAFT = "Browser v2 draft 草稿 <h1>unchanged</h1>"
+QA_ID = "com.taomni.app.qa"
+PROJECT = Path(__file__).resolve().parents[5]
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def verify_checkout(root: Path) -> None:
+    def git(*args):
+        return subprocess.check_output(["git", "-C", str(root), *args],
+                                       text=True, timeout=20).strip()
+
+    require(root.is_absolute() and root.resolve() == root and root != PROJECT
+            and Path(git("rev-parse", "--show-toplevel")).resolve() == root,
+            "expected an independent previous release worktree")
+    require(git("rev-parse", "HEAD") == SOURCE and
+            git("rev-parse", "v0.6.13^{commit}") == SOURCE, "wrong legacy revision")
+    require(not git("status", "--porcelain", "--untracked-files=normal"),
+            "historical worktree is dirty")
+    require((root / "package.json").resolve() == root / "package.json"
+            and json.loads((root / "package.json").read_bytes())["version"] == "0.6.13",
+            "unexpected release version")
+
+
+def validate_args(args: dict) -> tuple[Path, str]:
+    require(set(args) == {"report", "origin", "drivers"}, "unexpected writer inputs")
+    report = Path(args["report"])
+    require(report.is_absolute() and report.resolve() == report
+            and report.is_relative_to(PROJECT / "qa-ui-auto-report")
+            and re.fullmatch(r"run-\d{8}-\d{6}-\d+", report.name),
+            "expected the current QA run")
+    case = report / CASE
+    require(case.resolve() == case and case.is_dir(), "expected the isolated upgrade case")
+    origin = args["origin"]
+    require(re.fullmatch(r"http://127\.0\.0\.1:[1-9]\d{3,4}", origin)
+            and 1024 <= int(origin.split(":")[-1]) <= 65535,
+            "only the case-owned loopback origin is supported")
+    manifest = json.loads((case / "browser-site-fixture.json").read_bytes())
+    require(manifest["schema"] == "qa.browser-site.v2" and manifest["mode"] == "native"
+            and manifest["origin"] == origin, "origin does not match the current site")
+    require(set(args["drivers"]) == {"tauri_driver", "native_driver"}, "wrong driver settings")
+    for key, name in [("tauri_driver", "tauri-driver.exe"), ("native_driver", "msedgedriver.exe")]:
+        path = Path(args["drivers"][key])
+        require(path.name == name and path.is_absolute() and path.resolve() == path and path.is_file(),
+                "expected a fixed local Windows QA driver")
+    return report, origin
+
+
+def driver_settings(drivers):
+    # The candidate's driver is already listening. The old harness owns
+    # independent sockets and must stop before the candidate creates a session.
+    with socket.socket() as outer, socket.socket() as inner:
+        outer.bind(("127.0.0.1", 0))
+        inner.bind(("127.0.0.1", 0))
+        return {**drivers, "port": outer.getsockname()[1], "native_port": inner.getsockname()[1],
+                "host": "127.0.0.1", "startup_timeout": 60}
+
+
+TEMPORARY = """
+(async () => {
+  const invoke = window.__TAURI_INTERNALS__.invoke;
+  const pathData = await invoke("viewer_create_temp", {
+    fileName: "upgrade-temporary.htm",
+    bytes: Array.from(new TextEncoder().encode("<h1>Temporary preview</h1>"))
+  });
+  const path = pathData.path;
+  const requestId = "upgrade-temp-" + crypto.randomUUID();
+  let ok = false;
+  try {
+    const entry = await invoke("viewer_stat", {path});
+    const grant = await invoke("browser_local_grant",
+      {path, requestId, source: "remote-temp", readOnlyReason: "Temporary QA copy"});
+    ok = entry.isFile && entry.size === 26 && grant.source === "remote-temp" && grant.path === entry.path
+      && grant.name === "upgrade-temporary.htm" && grant.readOnlyReason === "Temporary QA copy"
+      && Boolean(grant.grantId) && grant.expiresAt > Date.now();
+  } finally {
+    await invoke("viewer_release_temp", {path});
+  }
+  try {
+    await invoke("viewer_stat", {path});
+    return false;
+  } catch {
+    return ok;
+  }
+})()
+"""
+
+
+def verify_temp_selection(session):
+    # The WebView holds the grant and path. Neither is logged or copied to the next app.
+    session.execute("window.__qaUpgradeTemp = null; " + TEMPORARY +
+                    ".then(v => window.__qaUpgradeTemp = v, () => window.__qaUpgradeTemp = false); return true;")
+    try:
+        end = time.monotonic() + 12
+        while time.monotonic() < end:
+            result = session.execute("return window.__qaUpgradeTemp;")
+            if result is not None:
+                require(result is True, "legacy temporary grant or release failed")
+                return
+            time.sleep(.05)
+        raise TimeoutError("no temporary grant observation")
+    finally:
+        session.execute("delete window.__qaUpgradeTemp; return true;")
+
+
+def exercise(session, case_dir, cfg, origin, receipt):
+    from qa_ui_auto.native_steps import NativeStepContext, run_native_step
+
+    fixture = SimpleNamespace(case_id=CASE, case_dir=case_dir, values={}, step_index=0,
+                              cfg=cfg, env={}, dry_run=False)
+    ctx = NativeStepContext(session, case_dir, cfg, fixture_context=fixture)
+
+    def step(verb, args):
+        fixture.step_index += 1
+        receipt["currentStep"] = [fixture.step_index, verb]
+        run_native_step(ctx, verb, args)
+
+    step("open", cfg["app"]["base_url"])
+    step("vault_first_run", "qa-bv2-upgrade")
+    step("click", '[data-testid="side-tab-explorer"]')
+    step("wait_for", '[data-testid="explorer-tab"][data-active="true"]')
+    step("click", '[data-testid="explorer-tab-new-notepad"]')
+    step("fill", {"selector": '[data-testid="viewer-editor"] .cm-content', "value": DRAFT})
+    step("assert_localstorage", {"key": "taomni.viewer.drafts.v1", "contains": DRAFT})
+    step("assert_localstorage", {"key": "taomni.explorer.tabs.v1", "contains": "untitled:"})
+    step("assert_attribute", {"selector": '[data-testid="file-viewer"][data-active="true"]',
+                              "name": "data-dirty", "equals": "true"})
+    step("assert_no_runtime_errors", None)
+    session.screenshot(case_dir / "legacy-draft.png")
+    receipt["draftCreated"] = True
+    step("click", '[data-testid="side-tab-browser"]')
+    step("wait_for", '[data-testid="browser-workspace"]')
+    verify_temp_selection(session)
+    receipt["temporaryReleased"] = True
+    address = '[data-testid="browser-address"]'
+    step("fill", {"selector": address, "value": origin + "/one"})
+    step("press", {"selector": address, "key": "Enter"})
+    step("assert_text", {"selector": '[data-testid="browser-tab"][data-active="true"]',
+                         "contains": "Site One", "timeout_sec": 20})
+    step("assert_no_runtime_errors", None)
+    session.screenshot(case_dir / "legacy-ordinary.png")
+    receipt["ordinaryLoaded"] = True
+
+
+def write_profile(args: dict) -> None:
+    require(sys.platform == "win32", "Windows QA only")
+    old = Path.cwd()
+    verify_checkout(old)
+    report, origin = validate_args(args)
+    case_dir = report / CASE / "previous"
+    case_dir.mkdir()
+    scripts = old / ".agents/skills/qa-ui-auto/scripts"
+    sys.path.insert(0, str(scripts))
+    from native_build import verify_identity
+    from native_application_restart import close_application_window, wait_for_application_shutdown
+    from tauri_webdriver import NativeHarness, native_isolation_env
+
+    binary = old / "src-tauri/target/qa-ui-auto/release/taomni.exe"
+    require(binary.resolve() == binary, "redirected legacy binary")
+    identity = verify_identity(binary)
+    require(identity["identifier"] == QA_ID and identity["profile"] == "release"
+            and identity["source_sha256"], "missing historical QA release identity")
+    isolated = native_isolation_env(report)
+    require(all(os.environ.get(key) == value for key, value in isolated.items())
+            and not os.environ.get("TAOMNI_QA_WEBVIEW_DIR"), "missing parent isolation")
+    data = Path(isolated["NEWMOB_DATA_DIR"]) / QA_ID
+    require(data.is_dir() and not any(data.iterdir()), "expected an empty legacy QA profile")
+    cfg = {"app": {"mode": "native", "native_binary": str(binary), "base_url": "http://127.0.0.1:5000"},
+           "webdriver": driver_settings(args["drivers"])}
+    receipt = {"sourceCommit": SOURCE, "sourceSha256": identity["source_sha256"],
+               "binarySha256": identity["binary_sha256"], "identifier": QA_ID,
+               "version": "0.6.13", "profile": "release", "closed": False}
+    try:
+        with NativeHarness(cfg, case_dir, shared_data_env=isolated) as harness:
+            require(all(os.environ.get(key) == value for key, value in isolated.items()),
+                    "unexpected profile override")
+            session = harness.create_session()
+            try:
+                exercise(session, case_dir, cfg, origin, receipt)
+                receipt["currentStep"] = ["exit", "normal-close"]
+                session.application_restart_observation = {}
+                close_application_window(
+                    session, timeout=30, browser_origin=origin,
+                    expect_exit_confirmation={
+                        "title": "Exit",
+                        "message": "There are 2 open tabs. Exit Taomni and close them?",
+                        "confirm_label": "Exit",
+                    },
+                )
+                session.session_id = None
+                wait_for_application_shutdown(harness.driver, session, {})
+                receipt["closed"] = True
+                receipt.pop("currentStep")
+            except BaseException:
+                if session.session_id:
+                    try:
+                        session.screenshot(case_dir / "legacy-failure.png")
+                    except Exception:
+                        pass
+                raise
+            finally:
+                session.close()
+    finally:
+        (case_dir / "writer.json").write_text(json.dumps(receipt, sort_keys=True, indent=2), "utf-8")
+
+
+if __name__ == "__main__":
+    write_profile(json.load(sys.stdin))

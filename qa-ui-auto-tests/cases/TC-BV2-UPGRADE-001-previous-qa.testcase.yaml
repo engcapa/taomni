@@ -1,0 +1,81 @@
+id: TC-BV2-UPGRADE-001
+title: Keep the v0.6.13 QA draft and old browser data without loading its web page after upgrade
+description: >-
+  TASK-00A and V-00. The pinned Windows release worktree must produce its own verified
+  QA release. It writes a draft through Explorer, creates and releases a temporary
+  HTML grant, visits the case origin and closes through the application window.
+  The current QA release starts against that same profile. Check actual renderer
+  recovery, exact retained history, no site replay and no automatic browser module.
+  This scenario exercises a profile transition between two independently built
+  QA versions. It does not execute a distribution installer.
+modes: [native]
+native_platforms: [Windows]
+covers: [F-BROWSER-1, F-FILEOPEN-1, F-EXPLORER-1, F-Modules-1]
+fixtures: [reset_db, browser_site, browser_v0613]
+tags: [p0, regression, browser, lifecycle, upgrade]
+ui_standard: [UI-TAB-03, UI-DST-05, UI-WIN-02]
+timeout_sec: 360
+steps:
+- open: ${cfg.app.base_url}
+- wait_for: '[data-testid="sidebar-rail"]'
+- assert_browser_profile_upgrade: startup
+- assert_site_requests: {path: /one, count: 1, timeout_sec: 1.5}
+- assert_site_requests: {path: /icons/one.png, count: 1, timeout_sec: 1.5}
+- assert_count: {selector: '[data-testid="html-frame"]', equal: 0}
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="file-viewer"][data-active="true"][data-path^="untitled:"][data-dirty="true"]'
+- assert_items: {selector: '[data-testid="viewer-editor"] .cm-line', equals: ['Browser v2 draft 草稿 <h1>unchanged</h1>']}
+- assert_visible: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="viewer-tab-dirty"]'
+- assert_no_runtime_errors: null
+- screenshot: bv2-upgrade-recovered.png
+- native_restart_app:
+    expect_exit_confirmation:
+      title: Exit
+      message: There are 2 open tabs. Exit Taomni and close them?
+      confirm_label: Exit
+- wait_for: '[data-testid="file-viewer"][data-active="true"][data-path^="untitled:"][data-dirty="true"]'
+- assert_items: {selector: '[data-testid="viewer-editor"] .cm-line', equals: ['Browser v2 draft 草稿 <h1>unchanged</h1>']}
+- assert_visible: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="viewer-tab-dirty"]'
+- assert_count: {selector: '[data-testid="html-frame"]', equal: 0}
+- assert_site_requests: {path: /one, count: 1, timeout_sec: 1.5}
+- assert_site_requests: {path: /icons/one.png, count: 1, timeout_sec: 1.5}
+- assert_browser_profile_upgrade: restart
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: V-00-PROFILE-TRANSITION
+    requirement: The candidate accepts a real historical profile without replay, installation or data loss.
+    ui_standard: [UI-TAB-03, UI-DST-05]
+    actions: [1, 7]
+    checkpoints:
+    - {step: 2, expectation: 'The candidate reaches its shell on the profile left by the old application.'}
+    - {step: 3, expectation: 'Different release binaries, preserved history and key, no automatic registration or install and an unchanged request log.'}
+    - {step: 4, expectation: 'Only the legacy writer requested the page.'}
+    - {step: 5, expectation: 'Only the legacy writer requested its original icon.'}
+    - {step: 6, expectation: 'No temporary local frame has been created.'}
+    - {step: 8, expectation: 'Explorer exposes the original dirty untitled document.'}
+    - {step: 9, expectation: 'The restored editor has the exact previous draft including Unicode and literal markup.'}
+    - {step: 10, expectation: 'The current document still displays its unsaved marker.'}
+    - {step: 11, expectation: 'No runtime errors during the upgrade.'}
+    results: [2, 3, 4, 5, 6, 8, 9, 10, 11]
+  - id: V-00-RESTART
+    requirement: A normal second start keeps the same draft and neither replays the old site nor installs a module.
+    ui_standard: [UI-TAB-03, UI-DST-05, UI-WIN-02]
+    actions: [13]
+    checkpoints:
+    - {step: 14, expectation: 'The normal close and verified exit confirmation retain the dirty tab.'}
+    - {step: 15, expectation: 'A second process still shows the exact draft.'}
+    - {step: 16, expectation: 'The draft remains unsaved.'}
+    - {step: 17, expectation: 'The temporary document does not restart.'}
+    - {step: 18, expectation: 'Restart creates no extra visit.'}
+    - {step: 19, expectation: 'Restart creates no icon request.'}
+    - {step: 20, expectation: 'The original key and history row are retained and the module remains absent.'}
+    - {step: 21, expectation: 'Restart and recovery emit no runtime errors.'}
+    results: [14, 15, 16, 17, 18, 19, 20, 21]
+  native:
+  - {check: Two real releases and disk continuity, method: automated, reason: The tagged QA release exits before the current QA build takes the same disposable profile.}
+  - {check: Traffic and module installation, method: automated, reason: Exact origin and icon counts are checked with a native registry query and independent file observation.}
+  - {check: Production updater replacement, method: external, reason: The two verified binaries are built independently and no distribution installer runs.}
+  visual:
+  - {check: Restored draft, method: manual, reason: Inspect the upgraded Explorer capture alongside the exact editor and dirty-state checks.}

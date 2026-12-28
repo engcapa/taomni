@@ -96,4 +96,6 @@
 
 **2026-12-28 同名残留验证**　`41cfc7741` 的 TC-BV2-001 在 Windows 隔离 QA profile 写入无执行代码的未签名 `tao-browser` 清单、旧版本指针、保留数据和过时的启用偏好。启动及重启后，原生 `plugin_list` 均只返回 disabled 占位项，版本 `0.0.0`，有错误原因，保留数据，host、frontend、tabs、commands、permissions 均为空。版本目录、指针、清单和资料文件内容原样保留，未生成 runtime 或新代码。相邻 TC-BROWSER-005 正常重启和延后恢复时旧站点请求计数保持不变。两个用例均走真实 Windows QA Release。前者是合成残留，后者是相同版本重启，均未安装生产应用。
 
-待完成：真实旧版与候选升级隔离 profile，有普通/临时记录和稿件、比对文件及请求计数；最终 Core-only 同名残留复核；精确 SHA 的 hosted 验收（Windows 开发实测不能代替）。这些条件未满足，00A 不可 DONE。详见 [开发 checkpoint](development-checkpoints.md)。
+**2026-12-28 双版本隔离验证**　TC-BV2-UPGRADE-001 从独立的 v0.6.13 源码构建 Windows QA Release。旧版实际创建并释放一次临时 HTML 授权，写入普通访问记录和未保存的 Unicode 草稿。旧进程正常退出后，新版使用同一 QA 目录启动并重启。两次读取的密文历史、密钥摘要和文件标识均与旧版退出时一致，旧站与图标无新增请求，插件目录与注册表无新增模块，草稿仍在原 Explorer 标签中。测试排除了重复恢复到第二个工作区。详见[开发记录](development-checkpoints.md#cp-00a--two-windows-qa-releases-2026-12-28)。
+
+v0.6.13 只有单一浏览身份。完整验收仍需带临时身份的旧版本、最终 Core-only 候选上的升级和同名残留复核，以及精确 SHA 的托管回执。两版 QA 之间切换未运行生产安装器。

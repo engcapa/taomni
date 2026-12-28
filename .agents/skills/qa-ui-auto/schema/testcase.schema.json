@@ -177,6 +177,7 @@
         "browser_rejected_tls",
         "browser_module_grant",
         "browser_residue",
+        "browser_v0613",
           "file_open_entries",
           "markdown_native",
           "file_open_raster",
@@ -3458,6 +3459,10 @@
         "assert_cancelled_local_grant": {
           "type": "null",
           "description": "TC-BV2-005 only. Return an unused report.html grant twice and require grant-unknown before its expiry."
+        },
+        "assert_browser_profile_upgrade": {
+          "enum": ["startup", "restart"],
+          "description": "TC-BV2-UPGRADE-001 only. Verify retained encrypted history and key, no replay and no browser plugin on the same profile written by the verified previous Windows QA build."
         },
         "assert_browser_residue": {
           "enum": ["startup", "restart"],

@@ -246,6 +246,9 @@ requires_plugin:
 # the strict report would count as failures. Export the variables locally (or
 # in a dedicated job) to select and execute these cases.
 opt_in:
+  browser_v0613:
+    env: [TAOMNI_QA_BROWSER_V0613]
+    reason: A separate clean checkout of the pinned Windows v0.6.13 release with its own verified QA binary is required.
   taoffice_craft:
     env: [TAOFFICE_CRAFT_ARCHIVES]
     reason: The signed module must be built with the pinned local Craft web release.
@@ -1645,6 +1648,7 @@ cases:
 - TC-BV2-007
 - TC-BV2-SESSION-001
 - TC-BV2-TRANSFER-001
+- TC-BV2-UPGRADE-001
 - TC-BROWSER-033
 - TC-TERM-LINKS-002
 - TC-TERM-LINKS-003
