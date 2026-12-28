@@ -1,0 +1,320 @@
+id: TC-AGENT-048
+title: Review a private terminal snapshot and require a separate launch decision
+description: Browser-only disposable text. The fixture never performs a PTY write, opens an agent, or reports success.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 100
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=pty-review
+- vault_first_run: qa-agent-048
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-pty-review"]'
+- assert_not_visible: '[data-testid="fleet-pty-send"]'
+- click: '[data-testid="fleet-pty-read"]'
+- assert_text:
+    selector: '[data-testid="fleet-pty-tail"]'
+    contains: Disposable PTY output
+- assert_text:
+    selector: '[data-testid="fleet-pty-size"]'
+    contains: 123 bytes received · Status hints 1
+- assert_text:
+    selector: '[data-testid="fleet-pty-prompt"]'
+    contains: Explain the public example
+- assert_not_visible: '[data-testid="fleet-pty-accept"]'
+- click: '[data-testid="fleet-pty-send"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Explain the public example
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- press:
+    selector: '[data-testid="confirm-dialog-cancel"]'
+    key: Escape
+- assert_focus_on: '[data-testid="fleet-pty-send"]'
+- click: '[data-testid="fleet-pty-send"]'
+- click: '[data-testid="confirm-dialog-confirm"]'
+- assert_text:
+    selector: '[data-testid="fleet-pty-status"]'
+    contains: Input delivery is uncertain
+- assert_not_visible: '[data-testid="fleet-pty-send"]'
+- click: '[data-testid="fleet-task-item-T-142"]'
+- click: '[data-testid="fleet-pty-read"]'
+- assert_text:
+    selector: '[data-testid="fleet-pty-status"]'
+    contains: exited with code 2
+- assert_disabled: '[data-testid="fleet-pty-accept"]'
+- assert_enabled: '[data-testid="fleet-pty-fail"]'
+- click: '[data-testid="fleet-pty-fail"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: T-142
+- click: '[data-testid="confirm-dialog-cancel"]'
+- assert_not_visible: '[data-testid="fleet-pty-send"]'
+- click: '[data-testid="fleet-task-item-T-143"]'
+- click: '[data-testid="fleet-pty-read"]'
+- assert_text:
+    selector: '[data-testid="fleet-pty-status"]'
+    contains: exited with code 0
+- assert_text:
+    selector: '[data-testid="fleet-pty-tail"]'
+    contains: Disposable analysis
+- assert_enabled: '[data-testid="fleet-pty-accept"]'
+- click: '[data-testid="fleet-pty-accept"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: T-143
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- click: '[data-testid="confirm-dialog-cancel"]'
+- assert_focus_on: '[data-testid="fleet-pty-accept"]'
+- click: '[data-testid="fleet-pty-accept"]'
+- click: '[data-testid="confirm-dialog-confirm"]'
+- assert_text:
+    selector: '[data-testid="fleet-pty-status"]'
+    contains: could not be verified
+- assert_not_visible: '[data-testid="fleet-pty-accept"]'
+- click: '[data-testid="fleet-task-item-T-145"]'
+- assert_not_visible: '[data-testid="fleet-pty-review"]'
+- click: '[data-testid="agents-dispatch-open"]'
+- wait_for: '[data-testid="fleet-new-run-modal"]'
+- fill:
+    selector: '[data-testid="fleet-new-run-project"]'
+    value: example
+- fill:
+    selector: '[data-testid="fleet-new-run-objective"]'
+    value: '!command'
+- select_option:
+    selector: '[data-testid="fleet-new-run-agent"]'
+    value: pty:aider
+- assert_text:
+    selector: '[data-testid="fleet-pty-plan"]'
+    contains: one line of plain text
+- assert_disabled: '[data-testid="fleet-new-run-submit"]'
+- assert_disabled: '[data-testid="fleet-new-run-scope"]'
+- assert_not_visible: '[data-testid="fleet-request-document-edit"]'
+- fill:
+    selector: '[data-testid="fleet-new-run-objective"]'
+    value: Explain the public example
+- assert_text:
+    selector: '[data-testid="fleet-plan-scope"]'
+    contains: pty.review
+- click: '[data-testid="fleet-new-run-submit"]'
+- wait_for: '[data-testid="fleet-approve-pty"]'
+- assert_disabled: '[data-testid="fleet-plan-approve"]'
+- click: '[data-testid="fleet-approve-pty"]'
+- assert_enabled: '[data-testid="fleet-plan-approve"]'
+- assert_enabled: '[data-testid="fleet-plan-cancel"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Inspect the exact PTY tail and one-line prompt before any write. Cancellation, missing receipts and hints do not
+      count as input or task success.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-KEY-01
+    - UI-DLG-06
+    - UI-PAT-06
+    - UI-I18N-01
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 9
+    - 14
+    - 17
+    - 19
+    - 20
+    checkpoints:
+    - step: 3
+      expectation: The desktop is ready.
+    - step: 5
+      expectation: Fleet is connected.
+    - step: 7
+      expectation: The isolated terminal belongs to the active task.
+    - step: 8
+      expectation: No blind input is offered.
+    - step: 10
+      expectation: Only the reviewed plain text is displayed.
+    - step: 11
+      expectation: Raw bytes and untrusted hint counts are separate.
+    - step: 12
+      expectation: Only the approved objective may be sent.
+    - step: 13
+      expectation: A prompt is not a completion signal.
+    - step: 15
+      expectation: The original task and line are confirmed together.
+    - step: 16
+      expectation: The safer choice starts focused.
+    - step: 18
+      expectation: Cancellation restores the original target without sending.
+    - step: 21
+      expectation: Missing native evidence leaves the operation uncertain.
+    - step: 22
+      expectation: The prior decision cannot be replayed.
+    results:
+    - 3
+    - 5
+    - 7
+    - 8
+    - 10
+    - 11
+    - 12
+    - 13
+    - 15
+    - 16
+    - 18
+    - 21
+    - 22
+  - id: R2
+    requirement: Only the current session can be reviewed. Exit without a verified write never enables success.
+    ui_standard:
+    - UI-BTN-01
+    - UI-DLG-06
+    - UI-PAT-06
+    - UI-I18N-01
+    actions:
+    - 23
+    - 24
+    - 28
+    - 30
+    - 32
+    - 33
+    - 37
+    - 40
+    - 42
+    - 43
+    - 46
+    checkpoints:
+    - step: 25
+      expectation: The second session has a separate nonzero OS exit.
+    - step: 26
+      expectation: The terminal cannot report success.
+    - step: 27
+      expectation: Failure can be reported manually.
+    - step: 29
+      expectation: Confirmation is bound to the second task.
+    - step: 31
+      expectation: No new prompt can be injected after exit.
+    - step: 34
+      expectation: Exit code zero alone still needs a review.
+    - step: 35
+      expectation: The owner sees the matching analysis before deciding.
+    - step: 36
+      expectation: The exited session also has an input receipt.
+    - step: 38
+      expectation: The confirmation is for the third task only.
+    - step: 39
+      expectation: The owner must opt in to reporting success.
+    - step: 41
+      expectation: Cancellation returns focus without submitting a result.
+    - step: 44
+      expectation: Missing result receipt cannot be interpreted as success.
+    - step: 45
+      expectation: Further decisions require a fresh review.
+    - step: 47
+      expectation: No output survives navigation to another task.
+    results:
+    - 25
+    - 26
+    - 27
+    - 29
+    - 31
+    - 34
+    - 35
+    - 36
+    - 38
+    - 39
+    - 41
+    - 44
+    - 45
+    - 47
+  - id: R3
+    requirement: Create an independent read-only analysis and require explicit owner consent for the pinned preset.
+    ui_standard:
+    - UI-SEL-01
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-INP-01
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-PAT-06
+    - UI-I18N-01
+    actions:
+    - 48
+    - 50
+    - 51
+    - 52
+    - 57
+    - 59
+    - 62
+    checkpoints:
+    - step: 49
+      expectation: Plan review opens.
+    - step: 53
+      expectation: Control-like input is rejected.
+    - step: 54
+      expectation: Invalid input cannot be scheduled.
+    - step: 55
+      expectation: Write access is unavailable.
+    - step: 56
+      expectation: Unrelated domain grants are unavailable.
+    - step: 58
+      expectation: Review is requested explicitly.
+    - step: 60
+      expectation: A personal decision is required before starting the terminal.
+    - step: 61
+      expectation: Approval starts disabled.
+    - step: 63
+      expectation: The owner can approve only after checking the preset.
+    - step: 64
+      expectation: Cancellation stays available.
+    - step: 65
+      expectation: No runtime errors.
+    results:
+    - 49
+    - 53
+    - 54
+    - 55
+    - 56
+    - 58
+    - 60
+    - 61
+    - 63
+    - 64
+    - 65
+  visual:
+  - check: Read-only terminal tail, prompt and recovery controls
+    method: manual
+    reason: Verify both locales, keyboard focus, long UTF-8 output, selection, both themes, font endpoints and IME. Terminal text
+      must not execute links or shell actions.
+  native:
+  - check: Isolated Linux PTY lifecycle
+    method: external
+    reason: Use a disposable provisioned executable and paired CLI. Verify private foreground terminal group, no desktop lease
+      or host connection, read-only mount, exact one-line write, real exit, cancellation, revocation, partial delivery and no replay
+      after restart. Repeat compatibility checks for each pinned preset version. Collect exit and receipt metadata without raw
+      terminal content.
+ui_standard:
+- UI-BTN-01
+- UI-BTN-04
+- UI-CHK-01
+- UI-CHK-03
+- UI-DLG-06
+- UI-I18N-01
+- UI-INP-01
+- UI-KEY-01
+- UI-PAT-06
+- UI-SEL-01

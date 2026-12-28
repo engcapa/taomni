@@ -1,3 +1,4 @@
+import { ptyPreset } from "./orchestrationAccounts";
 import type {
   OrchestrationApproval,
   OrchestrationQuestion,
@@ -52,7 +53,7 @@ export function subscriptionFixture(
     subscriptionId: `sub-browser-${Date.now()}`,
     // Explicit browser-only renderer fixture. It does not simulate actual
     // provider dispatch or mobile authority.
-    ...((fixture === "run-tools" || fixture === "frozen-run" || fixture === "acp-peer")
+    ...((fixture === "run-tools" || fixture === "frozen-run" || fixture === "acp-peer" || fixture === "pty-review")
       ? { windowLabel: "main", capabilities: ["run.tools", "run.plan", "document.proposals"] } : {}),
     ...(modelReview ? { windowLabel: "main", capabilities: ["run.plan", "run.tools", "model.review", "document.proposals",
       ...(responsesReview ? ["model.responses"] : [])] } : {}),
@@ -74,6 +75,9 @@ export function subscriptionFixture(
       ...(fixture === "frozen-run" && task.id === "T-141"
         ? { state: "failed" as const, dispatchState: "fenced" as const, failureReason: "EXIT_UNVERIFIED" } : {}),
       slotHeld: task.state === "running",
+      ...(fixture === "pty-review" && ["T-141", "T-142", "T-143"].includes(task.id)
+        ? { agentId: "pty:aider", requestedScope: ["worktree:read", "pty.review"],
+            dispatchState: "active" as const, state: "running" as const, slotHeld: true } : {}),
       ...(fixture === "acp-background" && ["T-141", "T-142"].includes(task.id)
         ? { agentId: "acp-v2", dispatchState: "active" as const, slotHeld: true,
             acpBackground: task.id === "T-141"
@@ -88,9 +92,10 @@ export function subscriptionFixture(
         lines,
       },
     })),
-    approvals: structuredClone(state.approvals),
-    questions: structuredClone(state.questions),
+    approvals: fixture === "pty-review" ? [] : structuredClone(state.approvals),
+    questions: fixture === "pty-review" ? [] : structuredClone(state.questions),
     settings: {
+      ...(fixture === "pty-review" ? { ptyPresets: [ptyPreset] } : {}),
       ...(fixture === "acp-peer" ? { acpV2Peer: { name: "review-example", version: "2.1.0", peerRef: "c".repeat(64) } } : {}),
       maxConcurrentSlots: state.maxConcurrentSlots,
       activeSlots,

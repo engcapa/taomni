@@ -3,8 +3,9 @@
  * Connects to desktop `orchestration_*` IPC (and browser preview stub in web QA).
  */
 import { create } from "zustand";
-import { canPlanPeer, readAcpPeer, type AcpPeer } from "../lib/orchestration/acpPeer";
-import { canReviewModel } from "../lib/orchestration/modelReview";
+import { planScope, type RunPlan } from "../lib/orchestration/runPlan";
+import { readPtyPresets, type PtyPreset } from "../lib/orchestration/ptyReview";
+import { readAcpPeer, type AcpPeer } from "../lib/orchestration/acpPeer";
 import {
   orchestrationRequest,
   orchestrationSubscribe,
@@ -54,6 +55,7 @@ export interface OrchestrationUiState {
   syncedAt: number | null;
   capabilities: string[];
   acpV2Peer: AcpPeer | null;
+  ptyPresets: PtyPreset[];
   windowLabel: string;
   drafts: Record<string, { text: string; start: number; end: number }>;
   loading: boolean;
@@ -94,21 +96,7 @@ export interface OrchestrationUiState {
   setSearchQuery: (query: string) => void;
   setNewRunOpen: (open: boolean) => void;
   setSettingsOpen: (open: boolean) => void;
-  createRunWithTasks: (input: {
-    continuationOf?: { runId: string; createdAtMs: number; generation: string };
-    objective: string;
-    projectId: string;
-    baseRef: string;
-    leadAgent: string;
-    acpPeerRef?: string;
-    allowWrite?: boolean;
-    requestRedisVersion?: boolean;
-    requestSqliteDescription?: boolean;
-    requestDocxRead?: boolean;
-    requestFileStat?: boolean;
-    requestDocumentEdit?: boolean;
-    requestModel?: boolean;
-  }) => Promise<boolean>;
+  createRunWithTasks: (input: RunPlan) => Promise<boolean>;
   approvePlan: (
     runId: string,
     decision: "approve" | "cancel",
@@ -172,6 +160,7 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
   syncedAt: null,
   capabilities: [],
   acpV2Peer: null,
+  ptyPresets: [],
   windowLabel: "main",
   drafts: {},
   loading: false,
@@ -241,6 +230,7 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
         syncedAt: Date.now(),
         subscriptionId: snap.subscriptionId,
         capabilities: snap.capabilities ?? [],
+        ptyPresets: snap.windowLabel === "main" ? readPtyPresets(snap.settings.ptyPresets) : [],
         acpV2Peer: snap.windowLabel === "main" ? readAcpPeer(snap.settings.acpV2Peer) : null,
         windowLabel: snap.windowLabel ?? "main",
         annotations: snap.annotations ?? get().annotations,
@@ -301,7 +291,7 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
     ++refreshVersion;
     invalidateUsageRequests();
     const subId = get().subscriptionId;
-    set({ subscriptionId: null, acpV2Peer: null, loading: false, usageLoading: false });
+    set({ subscriptionId: null, acpV2Peer: null, ptyPresets: [], loading: false, usageLoading: false });
     await release(subId);
   },
 
@@ -312,47 +302,21 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
   setNewRunOpen: (newRunOpen) => set({ newRunOpen }),
   setSettingsOpen: (settingsOpen) => set({ settingsOpen }),
 
-  createRunWithTasks: async ({ continuationOf, acpPeerRef, objective, projectId, baseRef, leadAgent, allowWrite, requestRedisVersion, requestSqliteDescription, requestDocxRead, requestFileStat, requestDocumentEdit, requestModel }) => {
+  createRunWithTasks: async (input) => {
+    const { continuationOf, acpPeerRef, ptyPeerRef, objective, projectId, baseRef, leadAgent } = input;
     const trimmed = objective.trim();
     const trimmedProject = projectId.trim();
     if (!trimmed || !trimmedProject || !get().connected || !get().subscriptionId) return false;
     const generation = get().generation;
     const atomic = get().capabilities.includes("run.plan");
-    if (!canPlanPeer(leadAgent, acpPeerRef, atomic, get().windowLabel, get().acpV2Peer)) return false;
     if (continuationOf && (!atomic || get().windowLabel !== "main" || continuationOf.generation !== generation
       || !get().runs.some((r) => r.id === continuationOf.runId && r.createdAtMs === continuationOf.createdAtMs && r.state === "frozen"))) return false;
-    const requestedScope = ["worktree:read"];
-    if (requestModel) {
-      if (!atomic || !canReviewModel(leadAgent, get().capabilities) || get().windowLabel !== "main" ||
-        allowWrite || requestRedisVersion || requestSqliteDescription ||
-        requestDocxRead || requestFileStat || requestDocumentEdit) return false;
-      requestedScope.push("model.request");
-    }
-    if (allowWrite) requestedScope.push("worktree:write");
-    if (requestRedisVersion) {
-      if (!atomic || !get().capabilities.includes("run.tools") || get().windowLabel !== "main" || leadAgent === "Taomni Built-in") return false;
-      requestedScope.push("redis.info_readonly");
-    }
-    if (requestSqliteDescription) {
-      if (!atomic || !get().capabilities.includes("run.tools") || get().windowLabel !== "main" || leadAgent === "Taomni Built-in") return false;
-      requestedScope.push("db.describe_table");
-    }
-    if (requestDocxRead) {
-      if (!atomic || !get().capabilities.includes("run.tools") || get().windowLabel !== "main" || leadAgent === "Taomni Built-in") return false;
-      requestedScope.push("viewer.read_docx");
-    }
-    if (requestDocumentEdit) {
-      if (!atomic || !get().capabilities.includes("document.proposals") || !get().capabilities.includes("run.tools")
-        || get().windowLabel !== "main" || leadAgent === "Taomni Built-in") return false;
-      requestedScope.push("document.edit");
-    }
-    if (requestFileStat) {
-      if (!atomic || !get().capabilities.includes("run.tools") || get().windowLabel !== "main" || leadAgent === "Taomni Built-in") return false;
-      requestedScope.push("fs.stat");
-    }
+    const requestedScope = planScope(input, get());
+    if (!requestedScope) return false;
     const runResp = await orchestrationRequest<{ runId: string; taskId?: string; continuedFrom?: string }>(atomic ? "run.plan" : "run.create", {
       ...(atomic ? { requestedScope } : {}),
       ...(acpPeerRef ? { acpPeerRef } : {}),
+      ...(ptyPeerRef ? { ptyPeerRef } : {}),
       ...(continuationOf ? { continuationOf } : {}),
       projectId: trimmedProject,
       baseRef: baseRef.trim() || "main",

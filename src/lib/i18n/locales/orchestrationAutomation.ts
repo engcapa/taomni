@@ -1,4 +1,7 @@
+import { ptyEN, ptyZHCN } from "./orchestrationPty";
+
 export const automationEN = {
+  ...ptyEN,
   macHelperComplete: "macOS helper checks passed",
   macHelperIncomplete: "macOS helper checks incomplete",
   macHelperProcess: "Signed App Sandbox helper and process group",
@@ -221,6 +224,7 @@ export const automationEN = {
 };
 
 export const automationZHCN = {
+  ...ptyZHCN,
   macHelperComplete: "macOS 辅助程序检查通过",
   macHelperIncomplete: "macOS 辅助程序检查未完成",
   macHelperProcess: "签名辅助程序的 App Sandbox 权限与进程组",

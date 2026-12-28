@@ -71,3 +71,25 @@ export function isolationFixture(command: string, requestId: string) {
       deniedRead: false, deniedWrite: false, deniedLoopback: false, cleaned: false, complete: false },
   } };
 }
+
+export const ptyPreset = { id: "aider", name: "Aider", version: "1.0-demo", peerRef: "a".repeat(64) };
+
+export function ptyFixture(args: Record<string, unknown>, generation: string) {
+  const request = args.request as Record<string, unknown> | undefined;
+  const written = request?.taskId === "T-143" && request.dispatchId === "disp-143";
+  const exited = written || (request?.taskId === "T-142" && request.dispatchId === "disp-142");
+  if (new URLSearchParams(window.location.search).get("fleetFixture") !== "pty-review"
+    || request?.generation !== generation || request.answer !== undefined
+    || (!exited && (request.taskId !== "T-141" || request.dispatchId !== "disp-141"))) {
+    throw new Error("A native PTY is required");
+  }
+  return {
+    generation, taskId: request.taskId, dispatchId: request.dispatchId, agentId: "pty:aider",
+    version: ptyPreset.version, status: exited ? "exited" : "waiting", review: "c".repeat(64),
+    expiresAtMs: Date.now() + 60000, bytes: 123, hints: 1, truncated: false,
+    text: written ? "Disposable analysis ready for manual review"
+      : exited ? "Fixture stopped without accepting input" : "Disposable PTY output · ready for review",
+    written, exitCode: written ? 0 : exited ? 2 : null, canSend: !exited, canAccept: written,
+    prompt: exited ? null : "Explain the public example",
+  };
+}

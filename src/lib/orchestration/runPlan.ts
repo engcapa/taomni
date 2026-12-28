@@ -1,0 +1,57 @@
+import { canPlanPeer, type AcpPeer } from "./acpPeer";
+import { canReviewModel } from "./modelReview";
+import { validPrompt, type PtyPreset } from "./ptyReview";
+
+export interface RunPlan {
+  continuationOf?: { runId: string; createdAtMs: number; generation: string };
+  objective: string;
+  projectId: string;
+  baseRef: string;
+  leadAgent: string;
+  acpPeerRef?: string;
+  ptyPeerRef?: string;
+  allowWrite?: boolean;
+  requestRedisVersion?: boolean;
+  requestSqliteDescription?: boolean;
+  requestDocxRead?: boolean;
+  requestFileStat?: boolean;
+  requestDocumentEdit?: boolean;
+  requestModel?: boolean;
+}
+
+interface Context {
+  capabilities: string[];
+  windowLabel: string;
+  acpV2Peer: AcpPeer | null;
+  ptyPresets: PtyPreset[];
+}
+
+export function planScope(input: RunPlan, context: Context): string[] | null {
+  const { leadAgent, acpPeerRef, ptyPeerRef, allowWrite, requestModel } = input;
+  const { windowLabel, capabilities, ptyPresets, acpV2Peer } = context;
+  const atomic = capabilities.includes("run.plan");
+  if (!canPlanPeer(leadAgent, acpPeerRef, atomic, windowLabel, acpV2Peer)) return null;
+  const optional = [
+    input.requestRedisVersion && "redis.info_readonly",
+    input.requestSqliteDescription && "db.describe_table",
+    input.requestDocxRead && "viewer.read_docx",
+    input.requestDocumentEdit && "document.edit",
+    input.requestFileStat && "fs.stat",
+  ].filter((s): s is string => typeof s === "string");
+  const requested = ["worktree:read"];
+  const main = atomic && windowLabel === "main";
+  if (leadAgent.trim().toLowerCase().startsWith("pty:") || ptyPeerRef !== undefined) {
+    if (!main || allowWrite || requestModel || optional.length || input.continuationOf
+      || !validPrompt(input.objective) || !ptyPresets.some((p) =>
+        "pty:" + p.id === leadAgent && p.peerRef === ptyPeerRef)) return null;
+    return [...requested, "pty.review"];
+  }
+  if (requestModel) {
+    if (!main || !canReviewModel(leadAgent, capabilities) || allowWrite || optional.length) return null;
+    return [...requested, "model.request"];
+  }
+  if (allowWrite) requested.push("worktree:write");
+  if (optional.length && (!main || !capabilities.includes("run.tools") || leadAgent === "Taomni Built-in"
+    || (input.requestDocumentEdit && !capabilities.includes("document.proposals")))) return null;
+  return [...requested, ...optional];
+}

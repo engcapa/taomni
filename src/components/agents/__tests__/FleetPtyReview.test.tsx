@@ -1,0 +1,212 @@
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { AppDialogProvider } from "../../../lib/appDialogs";
+import { getLocale, setLocale } from "../../../lib/i18n";
+import { readPtyPresets, validPrompt } from "../../../lib/orchestration/ptyReview";
+import { useOrchestrationStore as fleet } from "../../../stores/orchestrationStore";
+import { useVaultStore as vault } from "../../../stores/vaultStore";
+import { invokeOrchestration, resetOrchestrationStub } from "../../../stubs/commands/orchestration";
+import { ptyFixture, ptyPreset } from "../../../stubs/commands/orchestrationAccounts";
+import { AgentsPlatformView } from "../AgentsPlatformView";
+
+const invoke = vi.hoisted(() => vi.fn());
+vi.mock("@tauri-apps/api/core", () => ({ invoke }));
+vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => {}) }));
+const url = window.location.href;
+const locale = getLocale();
+const command = "orchestration_pty_review";
+const request = { generation: "browser-stub-gen-1", taskId: "T-141", dispatchId: "disp-141" };
+const actions = () => invoke.mock.calls.filter(([c]) => c === command);
+const control = (id: string) => screen.getByTestId("fleet-pty-" + id);
+const query = (id: string) => screen.queryByTestId("fleet-pty-" + id);
+const input = (id: string, value: string) => fireEvent.change(screen.getByTestId("fleet-new-run-" + id), { target: { value } });
+const frame = () => ptyFixture({ request }, request.generation);
+const base = { ...request, agentId: "pty:aider", review: "c".repeat(64), version: ptyPreset.version };
+
+beforeEach(async () => {
+  window.history.replaceState({}, "", "/?fleetFixture=pty-review");
+  setLocale("en");
+  fleet.setState(fleet.getInitialState(), true);
+  resetOrchestrationStub();
+  invoke.mockReset().mockImplementation(invokeOrchestration);
+  render(<AppDialogProvider><AgentsPlatformView /></AppDialogProvider>);
+  fireEvent.click(await screen.findByTestId("fleet-task-item-T-141"));
+  await screen.findByTestId("fleet-pty-read");
+});
+
+afterEach(() => {
+  cleanup();
+  vault.setState(vault.getInitialState(), true);
+  setLocale(locale);
+  window.history.replaceState({}, "", url);
+});
+
+async function read() {
+  fireEvent.click(control("read"));
+  await screen.findByTestId("fleet-pty-tail");
+}
+
+it("reviews an exact text snapshot and never sends the prompt on Escape or without a fresh receipt", async () => {
+  expect(actions()).toHaveLength(0);
+  await read();
+  expect(control("tail")).toHaveTextContent("Disposable PTY output");
+  expect(control("prompt")).toHaveTextContent("Explain the public example");
+  expect(control("size")).toHaveTextContent("123 bytes");
+  expect(control("size")).toHaveTextContent("Status hints 1");
+  expect(query("accept")).toBeNull();
+  control("send").focus();
+  fireEvent.click(control("send"));
+  expect(await screen.findByTestId("confirm-dialog-message")).toHaveTextContent(frame().prompt!);
+  const cancel = screen.getByTestId("confirm-dialog-cancel");
+  expect(cancel).toHaveFocus();
+  await act(async () => { fireEvent.keyDown(cancel, { key: "Escape" }); });
+  expect(actions()).toHaveLength(1);
+  expect(control("send")).toHaveFocus();
+  fireEvent.click(control("send"));
+  await act(async () => { fireEvent.click(screen.getByTestId("confirm-dialog-confirm")); });
+  expect(control("status")).toHaveTextContent("Input delivery is uncertain");
+  expect(query("send")).toBeNull();
+  expect(actions()[1][1]).toEqual({ request: { ...request, answer: {
+    confirmed: true, action: "send", review: base.review,
+  } } });
+  expect(JSON.stringify(fleet.getState())).not.toContain("Disposable PTY output");
+  fireEvent.click(screen.getByTestId("fleet-task-item-T-142"));
+  await read();
+  expect(control("status")).toHaveTextContent("exited with code 2");
+  expect(control("accept")).toBeDisabled();
+  expect(control("fail")).toBeEnabled();
+  act(() => setLocale("zh-CN"));
+  expect(control("status")).toHaveTextContent("退出码为 2");
+});
+
+it("returns focus on cancellation and needs the original session's result receipt after a clean exit", async () => {
+  fireEvent.click(screen.getByTestId("fleet-task-item-T-143"));
+  await read();
+  expect(control("status")).toHaveTextContent("exited with code 0");
+  expect(control("tail")).toHaveTextContent("Disposable analysis");
+  expect(control("accept")).toBeEnabled();
+  control("accept").focus();
+  fireEvent.click(control("accept"));
+  expect(await screen.findByTestId("confirm-dialog-message")).toHaveTextContent("T-143");
+  expect(screen.getByTestId("confirm-dialog-cancel")).toHaveFocus();
+  await act(async () => { fireEvent.click(screen.getByTestId("confirm-dialog-cancel")); });
+  expect(control("accept")).toHaveFocus();
+  expect(actions()).toHaveLength(1);
+  fireEvent.click(control("accept"));
+  await act(async () => { fireEvent.click(screen.getByTestId("confirm-dialog-confirm")); });
+  expect(actions().at(-1)?.[1].request).toMatchObject({
+    taskId: "T-143", dispatchId: "disp-143", answer: { action: "accept" },
+  });
+  expect(control("status")).toHaveTextContent("could not be verified");
+  expect(query("accept")).toBeNull();
+  fireEvent.click(screen.getByTestId("fleet-task-item-T-145"));
+  expect(query("review")).toBeNull();
+});
+
+it("keeps OS write, exit and the human report distinct", async () => {
+  await read();
+  fireEvent.click(control("send"));
+  invoke.mockResolvedValueOnce({ ...base, status: "written", operationId: "10000000-0000-4000-8000-000000000000" });
+  await act(async () => { fireEvent.click(screen.getByTestId("confirm-dialog-confirm")); });
+  expect(control("status")).toHaveTextContent("written once");
+  expect(query("prompt")).toBeNull();
+  const exited = { ...frame(), status: "exited", canSend: false, prompt: null, written: true,
+    canAccept: true, exitCode: 0, text: "Output for manual review" };
+  invoke.mockResolvedValueOnce(exited);
+  await read();
+  expect(control("accept")).toBeEnabled();
+  fireEvent.click(control("accept"));
+  invoke.mockResolvedValueOnce({ ...base, status: "reportAccepted", outcome: "failed" });
+  await act(async () => { fireEvent.click(screen.getByTestId("confirm-dialog-confirm")); });
+  expect(control("status")).toHaveTextContent("could not be verified");
+  invoke.mockResolvedValueOnce(exited);
+  await read();
+  fireEvent.click(control("accept"));
+  invoke.mockResolvedValueOnce({ ...base, status: "reportAccepted", outcome: "succeeded" });
+  await act(async () => { fireEvent.click(screen.getByTestId("confirm-dialog-confirm")); });
+  expect(control("status")).toHaveTextContent("Waiting for settlement");
+  expect(actions().at(-1)?.[1].request.answer).toEqual({ action: "accept", confirmed: true, review: base.review });
+});
+
+it("discards crossed and unsafe views before rendering terminal text", async () => {
+  for (const invalid of [
+    { taskId: "another" }, { dispatchId: "other" }, { version: "wrong" }, { agentId: "pty:other" },
+    { text: "\x1b]52;payload\x07" }, { text: "sk-proj-key" }, { bytes: -1 }, { hints: 500 },
+    { written: true }, { canAccept: true }, { prompt: "!command" }, { prompt: "bad\ninput" },
+    { status: "exited", exitCode: 0, canSend: false, prompt: null, written: false, canAccept: true },
+  ]) {
+    invoke.mockResolvedValueOnce({ ...frame(), ...invalid });
+    await act(async () => { fireEvent.click(control("read")); });
+    expect(control("status")).toHaveTextContent("could not be verified");
+    expect(query("tail")).toBeNull();
+    expect(query("send")).toBeNull();
+  }
+  invoke.mockResolvedValueOnce({ ...frame(), expiresAtMs: 1 });
+  await act(async () => { fireEvent.click(control("read")); });
+  expect(query("send")).toBeNull();
+  expect(query("tail")).toBeNull();
+  expect(screen.getByText(/snapshot expired/)).toBeVisible();
+});
+
+it("rejects the old prompt after lock, detached ownership or terminal replacement", async () => {
+  await read();
+  fireEvent.click(control("send"));
+  await screen.findByTestId("confirm-dialog-confirm");
+  act(() => vault.setState({ transitionPending: true }));
+  expect(query("tail")).toBeNull();
+  fireEvent.click(screen.getByTestId("confirm-dialog-confirm"));
+  act(() => vault.setState({ transitionPending: false, securityEpoch: 2 }));
+  expect(actions()).toHaveLength(1);
+  await read();
+  fireEvent.click(control("send"));
+  await screen.findByTestId("confirm-dialog-confirm");
+  act(() => fleet.setState({ ptyPresets: [{ ...ptyPreset, peerRef: "f".repeat(64) }] }));
+  fireEvent.click(screen.getByTestId("confirm-dialog-confirm"));
+  expect(actions()).toHaveLength(2);
+  act(() => fleet.setState({ windowLabel: "detached" }));
+  expect(query("review")).toBeNull();
+});
+
+it("requires a distinct read-only plan, a current preset and explicit permission to launch", async () => {
+  fireEvent.click(screen.getByTestId("agents-dispatch-open"));
+  await screen.findByTestId("fleet-new-run-modal");
+  input("project", "example");
+  input("objective", "!command");
+  input("scope", "edit");
+  input("agent", "pty:aider");
+  expect(screen.getByTestId("fleet-new-run-scope")).toHaveValue("read");
+  expect(screen.getByTestId("fleet-new-run-scope")).toBeDisabled();
+  expect(screen.queryByTestId("fleet-request-document-edit")).toBeNull();
+  const submit = screen.getByTestId("fleet-new-run-submit");
+  expect(submit).toBeDisabled();
+  input("objective", frame().prompt!);
+  expect(submit).toBeEnabled();
+  const run = { projectId: "sample", objective: "public", baseRef: "main", leadAgent: "pty:aider", ptyPeerRef: ptyPreset.peerRef };
+  for (const invalid of [{ allowWrite: true }, { ptyPeerRef: "b".repeat(64) }, { requestModel: true }, { requestDocxRead: true }]) {
+    expect(await fleet.getState().createRunWithTasks({ ...run, ...invalid })).toBe(false);
+  }
+  fireEvent.click(submit);
+  const permission = await screen.findByTestId("fleet-approve-pty");
+  expect(permission).not.toBeChecked();
+  const approve = screen.getByTestId("fleet-plan-approve");
+  expect(approve).toBeDisabled();
+  fireEvent.click(permission);
+  expect(approve).toBeEnabled();
+  act(() => fleet.setState({ ptyPresets: [] }));
+  expect(approve).toBeDisabled();
+  expect(screen.getByTestId("fleet-plan-cancel")).toBeEnabled();
+  const planned = invoke.mock.calls.find(([, a]) => a?.request?.command === "run.plan");
+  expect(planned?.[1].request.params).toMatchObject({
+    leadAgent: "pty:aider", requestedScope: ["worktree:read", "pty.review"], ptyPeerRef: ptyPreset.peerRef,
+  });
+});
+
+it("accepts only bounded prompt text and path-free distinct preset descriptors", () => {
+  expect(validPrompt("检查示例")).toBe(true);
+  for (const unsafe of ["", "a".repeat(1025), "中".repeat(342), "a\r\nb", "Bearer example", " trailing space ", "/help"]) {
+    expect(validPrompt(unsafe)).toBe(false);
+  }
+  expect(readPtyPresets([ptyPreset])).toEqual([ptyPreset]);
+  expect(readPtyPresets([ptyPreset, ptyPreset])).toEqual([]);
+  expect(readPtyPresets([{ ...ptyPreset, executable: "/private" }])).toEqual([]);
+});

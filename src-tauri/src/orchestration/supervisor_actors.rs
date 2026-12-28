@@ -20,6 +20,8 @@ pub(crate) enum WorkerActor {
     Claude(Arc<CcActor>),
     Codex(Arc<CodexActor>),
     Acp(Arc<AcpActor>),
+    #[cfg(target_os = "linux")]
+    Pty(Arc<super::managed_pty::Actor>),
 }
 
 impl WorkerActor {
@@ -35,6 +37,8 @@ impl WorkerActor {
                 ResolvedAdapter::AcpV2
             }
             Self::Acp(_) => ResolvedAdapter::Acp,
+            #[cfg(target_os = "linux")]
+            Self::Pty(_) => ResolvedAdapter::Pty,
         }
     }
 
@@ -43,6 +47,8 @@ impl WorkerActor {
             (Self::Claude(a), Self::Claude(b)) => Arc::ptr_eq(a, b),
             (Self::Codex(a), Self::Codex(b)) => Arc::ptr_eq(a, b),
             (Self::Acp(a), Self::Acp(b)) => Arc::ptr_eq(a, b),
+            #[cfg(target_os = "linux")]
+            (Self::Pty(a), Self::Pty(b)) => Arc::ptr_eq(a, b),
             _ => false,
         }
     }
@@ -52,6 +58,8 @@ impl WorkerActor {
             Self::Claude(a) => a.pending_permissions(),
             Self::Codex(a) => a.pending_permissions(),
             Self::Acp(a) => a.pending_permissions(),
+            #[cfg(target_os = "linux")]
+            Self::Pty(_) => Vec::new(),
         }
     }
 
@@ -60,6 +68,8 @@ impl WorkerActor {
             Self::Claude(a) => a.subscribe(),
             Self::Codex(a) => a.subscribe(),
             Self::Acp(a) => a.subscribe(),
+            #[cfg(target_os = "linux")]
+            Self::Pty(a) => a.subscribe(),
         }
     }
 
@@ -68,6 +78,8 @@ impl WorkerActor {
             Self::Claude(a) => a.submit_prompt(text).await.map(|_| ()),
             Self::Codex(a) => a.start_turn(text).await.map(|_| ()),
             Self::Acp(a) => a.submit_supervised_prompt(text).await,
+            #[cfg(target_os = "linux")]
+            Self::Pty(_) => Err(super::pty_catalog::denied()),
         }
     }
 
@@ -79,6 +91,8 @@ impl WorkerActor {
         match self {
             Self::Claude(a) => a.answer_permission(key, decision).await,
             Self::Codex(a) => a.answer_permission(key, decision).await,
+            #[cfg(target_os = "linux")]
+            Self::Pty(_) => Err(super::pty_catalog::denied()),
             Self::Acp(a) => {
                 a.answer_once(
                     key,
@@ -94,6 +108,8 @@ impl WorkerActor {
             Self::Claude(a) => a.stop().await,
             Self::Codex(a) => a.stop().await,
             Self::Acp(a) => a.stop().await,
+            #[cfg(target_os = "linux")]
+            Self::Pty(a) => a.stop().await,
         }
     }
 }
@@ -139,6 +155,8 @@ pub(crate) enum ResolvedAdapter {
     Codex,
     Acp,
     AcpV2,
+    #[cfg(target_os = "linux")]
+    Pty,
 }
 impl ResolvedAdapter {
     pub(super) fn binary<'a>(
@@ -151,6 +169,8 @@ impl ResolvedAdapter {
             Self::ClaudeCode => &config.claude_binary,
             Self::Codex => codex.unwrap_or("codex"),
             Self::Acp => acp.unwrap_or("gemini"),
+            #[cfg(target_os = "linux")]
+            Self::Pty => return Err(super::pty_catalog::denied()),
             // V2 requires an explicit host-selected executable. Never
             // discover one from an agent name or fall back to Gemini v1.
             Self::AcpV2 => acp
@@ -186,6 +206,18 @@ pub(crate) fn resolve_provider_model(
             false,
             "orch.error.builtInCannotSpawnExternalActor",
         ));
+    }
+    #[cfg(target_os = "linux")]
+    if super::pty_catalog::requested(agent_id) {
+        if explicit_model.is_some() {
+            return Err(super::pty_catalog::denied());
+        }
+        super::pty_catalog::target(agent_id)?;
+        return Ok(ResolvedProviderModel {
+            adapter: ResolvedAdapter::Pty,
+            provider_instance: "pty",
+            model: None,
+        });
     }
     let lower = trimmed.to_ascii_lowercase();
     if lower == "acp-v2" || lower.starts_with("acp-v2:") {
@@ -451,8 +483,21 @@ pub(crate) async fn spawn_and_submit_actor(
 > {
     let (resolved, binary) = resolve_provider_model(agent_id, explicit_model)
         .and_then(|resolved| {
+            #[cfg(target_os = "linux")]
+            if resolved.adapter == ResolvedAdapter::Pty {
+                if !read_only
+                    || max_usd.is_some()
+                    || resume_session_id.is_some()
+                    || delegate.is_some()
+                {
+                    return Err(super::pty_catalog::denied());
+                }
+                // The terminal actor resolves its program from the pinned
+                // preset, never from a provider fallback or caller path.
+                return Ok((resolved, None));
+            }
             let binary = resolved.adapter.binary(config, codex_binary, acp_binary)?;
-            Ok((resolved, binary.to_owned()))
+            Ok((resolved, Some(binary.to_owned())))
         })
         .map_err(|error| ActorLaunchFailure {
             error,
@@ -477,9 +522,23 @@ pub(crate) async fn spawn_and_submit_actor(
             extra_env.push(("TAOMNI_PROVIDER_RESUME".into(), "1".into()));
         }
     }
+    #[cfg(target_os = "linux")]
+    if resolved.adapter == ResolvedAdapter::Pty {
+        let (actor, rx) = super::managed_pty::Actor::start(
+            claim,
+            agent_id,
+            &cwd,
+            &config.worktree_base_dir,
+            &extra_env,
+        )?;
+        return Ok((WorkerActor::Pty(actor), rx, resolved));
+    }
+    let binary = binary.ok_or_else(super::pty_catalog::denied)?;
     use super::provider_guard::FreshHome;
     let fresh = FreshHome::from_env(&extra_env);
     match resolved.adapter {
+        #[cfg(target_os = "linux")]
+        ResolvedAdapter::Pty => Err(super::pty_catalog::denied().into()),
         ResolvedAdapter::Codex => {
             let cwd_str = cwd.to_string_lossy().into_owned();
             let plan = build_codex_launch_plan(

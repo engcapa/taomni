@@ -7,6 +7,8 @@
 <a id="progress"></a>
 ## 0. 进度与下一步
 
+**R119–R121 · Linux 单次只读 PTY**。[受限目录、逐帧核对、单次输入和退出后本人报告](rounds-119-121.md)已接入主窗口与受管派发。裸 ID 仍禁派。TC-AGENT-048 和 037 已同步，37 个程序的实机兼容性分别待证。
+
 **R117–R118 · 指定 ACP v2 程序**。[版本与双程序摘要、挂载复核、计划和恢复绑定](rounds-117-118.md)已接入 Linux 与主窗口。TC-AGENT-047 已登记。未验证预设保持禁用。
 
 **R115–R116 · ACP v2 后台工作**。[后台数量、缺失清单与根会话关闭](rounds-115-116.md)已接入协议与任务详情。TC-AGENT-046 登记。真实版本和进程树待核对。
@@ -202,7 +204,7 @@ R23 已提交 `8a9536636`，R24 已提交 `a7ecf7dca`，R25 已提交 `9dd6d759e
 - [ ] **TASK-17a–c · 部分接入，终端与远端写入待实现，见 §0.5**。新增 `src-tauri/src/orchestration/domain_exec.rs`（零 WebView 副作用回调），覆盖固定会话 SSH exec/terminal/SFTP 绑定（切换 UI tab 无法劫持目标会话）、Workspace/Git/LSP/已验证 DB 分派、FTS 本地检索脱敏 + `CaptureCursor` 限量分页、每 dispatch 滑动窗口通知限频与需人工确认的 `clipboard.write_text`（严格禁止 `clipboard.read`）；接入 `domain.probe`。
 - [ ] **TASK-18 · 本地持久化跨域移交运行时已完成，待端到端原生验证**。新增 `src-tauri/src/orchestration/handoff_rt.rs` 并接入 `handoff.prepare` / `handoff.confirm`：入库前拦截提示注入指令与秘密原文、按敏感标签白名单与 UTF-8 字节预算冻结目标与字段到 SQLite `handoffs`、强制 `person_only` 确认、目标变更返 `PreviewStale`、单次投递到独立目标邮箱、撤销失效、`pending` 重连返 `EffectUnknown` 禁止静默降级 inline。
 - [ ] **TASK-19a、TASK-19b · 本地移动编排 API、设备细分能力与 `mobile-web` 面板已完成，待真机/跨平台原生测试**。扩展 `src-tauri/src/mobile/auth.rs`（向后兼容新增 `DeviceCapabilities { observe, reply, approve, operate }` 与 `person_verified_at`）、新增 `src-tauri/src/mobile/orchestration_routes.rs` 并挂载 `/api/v1/orchestration/{snapshot,events,answer,approve,workspace}`（`admission.rs` 与 `approval.rs` 放通经服务端认证与能力校验的移动人类通道，强制拒收离线缓存批准 `409`、`person_only` 缺近期核验 `403`、工作区 create/clone/commit/handover 禁自动 setup、设备撤销立即 `401` 并通知断流）；新增 `mobile-web/src/OrchestrationPanel.tsx` 与单测（11/11 通过 + `pnpm build:mobile` 绿）。
-- [ ] **TASK-20a · 本地 42 项目录、PTY OSC 仅 UI 提示与 `provider_native` 只读投影已完成**。`adapters.rs` 维护 42 项 Tier 1–3 目录，`github_pr.rs` 新增 `ProviderNativeSubagentProjection`（严格禁止创建独立 Dispatch/预算/授权）与 `PtyFallbackSession`（OSC 仅 UI 提示，不作空闲或授权证明）。
+- [ ] **TASK-20a · 本地 42 项目录、PTY OSC 仅 UI 提示与 `provider_native` 只读投影已完成**。`adapters.rs` 维护 42 项 Tier 1–3 目录，`github_pr.rs` 新增 `ProviderNativeSubagentProjection`（严格禁止创建独立 Dispatch/预算/授权）与 `PtyFallbackSession`（OSC 仅 UI 提示，不作空闲或授权证明）。R119–R121 由 `managed_pty` 启动独立只读终端，主窗口核对后仅写一次并单独报告退出结果，逐版本实机证据仍缺。
 - [ ] **TASK-20b · 本地真实 Git 临时索引检查点与三模型隔离 worktree 竞速已完成**。新增 `src-tauri/src/orchestration/checkpoints.rs` 并接入 `checkpoint.capture`/`checkpoint.restore`：以独立 `GIT_INDEX_FILE` 捕获 tree 写入 `refs/taomni/checkpoints/<thread>/<turn>` 不碰用户 `.git/index`，超 10MB/LFS/子模块标 `Partial`，支持配额清理与安全恢复（默认新 worktree，Partial/活跃进程拒原地恢复）；多模型三路独立分支/worktree/预算竞速且人工选胜者后完整保留未选脏 worktree。
 - [ ] **TASK-20c · 本地 portable handoff 字节预算、省略范围与 pending 重连保护已随 `handoff_rt.rs` 完成**。
 - [ ] **TASK-20d · 手动交付已接入，GitHub 实机待验**。保留 `pr.preview`。R15 增加主窗口 `pr.delivery`，按暂存提交、推送和建 PR 分步复核。仅支持指定 GitHub origin 与单提交快进。未确认结果只读核对，禁止 `pr.merge`。
@@ -375,7 +377,7 @@ P0a 最小集为 04–08、09a、11、14a。P0b 补 09b、10、12、13、14b、1
 | AC-15 §10、11 | 新旧 Core × 清单/目录/离线包、模块禁用及升级 → 旧目录可用，签名与权限下限生效，前端模块无 host 调用 | V-15 U/N TC-ORCH-014，签名包、目录序列、拒绝日志 | TASK-23、26 | R28 真实 registry 有限清单、稳定版本权限下限、字面 slug 撤权与锁顺序整改，前端模块隔离；真实 scoped RPC/独立安装启停/离线签名、三端旧目录矩阵未完成并 BLOCKED。 |
 | AC-16 §10 | 远端断线、来源不明 IM、外部 MCP 过期 → 状态待核实，不能接管内部操作、批准本人动作或跨资源 | V-16 U/N TC-ORCH-015，远端状态与通道审计 | TASK-24 | 三独立 P3 配置面板主动刷新、错误/状态未知、旧代次响应保护；已有 Linux SSH v1 参考执行器。外部 SSH、租户 IM、第三方 MCP 和三端签名回执待验。 |
 | AC-17 §11 | 旧数据升级两次、还原、降版、卸载 → 无重复历史、无活动授权恢复、CLI 版本配对、外部 PATH 项保留 | V-17 U/N TC-ORCH-016，安装清单、迁移样本及回滚记录 | TASK-11、15、23、26 | v12 旧交接代次兼容，v13 Webhook/Cron 列重复迁移安全；R28 真实提交态备份、scrub/VACUUM/quick_check/无覆盖，R30 换代/还原冻结旧 Run/撤销临时授权、历史及备份域回执脱敏保留幂等 fence、普通同代次重启保留。旧包真实升级/降版、恢复授权 UI/CLI 与签名托管待验。 |
-| AC-18 §5、7、10 | 42 项逐一声明支持级别，PTY 分帧、原生子任务、三模型竞速、断点移交、部分 checkpoint、手动 PR → 无重复调度，未知状态明示，未选树不误删 | V-18 U/B/N TC-ORCH-017，按子项拆用例，兼容表、Git 对照和 PR 证据 | TASK-20 | 42 预设分项依旧保留：3 外部协议路径需受管前置、1 本地检查、38 不可派发。R30 additive executionBoundary 与 UI 代次/连接失效保护；既有 2/3 模型去重、checkpoint、保全、分步 PR，真实三模型/原生子任务/PTY/v2/远端效果对账尚未完成。 |
+| AC-18 §5、7、10 | 42 项逐一声明支持级别，PTY 分帧、原生子任务、三模型竞速、断点移交、部分 checkpoint、手动 PR → 无重复调度，未知状态明示，未选树不误删 | V-18 U/B/N TC-ORCH-017，按子项拆用例，兼容表、Git 对照和 PR 证据 | TASK-20 | 42 预设分项依旧保留：3 外部协议路径需受管前置、1 本地检查、38 个裸 ID 不可派发。R119–R121 增加受管 PTY 独立入口。R30 additive executionBoundary 与 UI 代次/连接失效保护；既有 2/3 模型去重、checkpoint、保全、分步 PR，真实三模型/原生子任务/PTY/v2/远端效果对账尚未完成。 |
 | AC-19 §6.5、10 | 域操作切 tab、取消、代理故障、下载重启、插件停用 → 不串目标、不回退直连、取消停 I/O，续传失败明确重启，禁用动作无法发现或执行 | V-19 U/B/N TC-ORCH-018，逐域拆用例，目标记录、网络轨迹与残留清单 | TASK-17、22 | R28 真实受限 Core Viewer/文档/ZIP/备份/插件 inventory、严格下载 primitive；R29 敏感域拒绝合成回执；R30 Run metadata FTS5、ZIP 根句柄与备份状态拒绝未知；领域回执在当前完整 Grant 祖先链与 Vault 代次下重放，读取仅保存最小标记、重新读取需新 request ID，祖先撤销阻止待执行/恢复，模型零占位摘要在传输前拒绝。独立 Worker 业务会话、真实插件 RPC、外设/Browser/MFA、安全模型 manager/代理/取消/断点全链路与三端 QA 未完成。 |
 
 ### 3.1 基线、用例与证据
@@ -411,7 +413,7 @@ pnpm exec vitest run src/components/agents/__tests__/ src/stores/orchestrationPr
   r63_ r64_ r65_ r66_ \
   r67_ r68_ r71_ r72_ \
   r73_ r74_ r77_ r79_ \
-  r83_ r84_ r85_ r87_ r88_ r90_ r91_ r92_ r95_ r96_ r98_ r99_ r101_ r103_ r104_ r106_ r110_ r113_ r115_ r117_ r44_stale_rejection provider_private::tests base_sandbox_never_mounts_the_host_root_or_home r82_ retry_preserves_unknown_effect_reason file_stat_plan_scope sqlite_object_service::tests \
+  r83_ r84_ r85_ r87_ r88_ r90_ r91_ r92_ r95_ r96_ r98_ r99_ r101_ r103_ r104_ r106_ r110_ r113_ r115_ r117_ r119_ r44_stale_rejection provider_private::tests base_sandbox_never_mounts_the_host_root_or_home r82_ retry_preserves_unknown_effect_reason file_stat_plan_scope sqlite_object_service::tests \
   approval_enforces_owner_preview r5_03_domain_dispatch_unified_auth local_document::tests domain_receipt_replay_rechecks_live_authority \
   opaque_ids_are_selected acp_v1_v2_split_and_osc r5_02_cross_run ordinary_creation_budget_tests \
   internal_delegate_task_attenuates \
@@ -430,7 +432,7 @@ pr_base=origin/main
 if ! git diff --quiet "$round_base" HEAD; then python -m qa_ui_auto.dev_contract --base "$round_base" --head HEAD; fi
 python -m qa_ui_auto.dev_contract --base "$pr_base" --head HEAD
 python -m qa_ui_auto.audit --gate
-case_ids="$(printf 'TC-AGENT-%03d,' {1..47})TC-WS-011,TC-MOBILE-003,TC-MOBILE-022,TC-MODULES-013,TC-MODULES-014,TC-MODULES-015,TC-MODULES-047,TC-MFA-103,TC-UIC-031-backup-restore-cancel"
+case_ids="$(printf 'TC-AGENT-%03d,' {1..48})TC-WS-011,TC-MOBILE-003,TC-MOBILE-022,TC-MODULES-013,TC-MODULES-014,TC-MODULES-015,TC-MODULES-047,TC-MFA-103,TC-UIC-031-backup-restore-cancel"
 python -m qa_ui_auto.ci plan --scope selected --case-ids "$case_ids" --native-release
 ```
 
@@ -453,9 +455,9 @@ python -m qa_ui_auto.ci plan --scope selected --case-ids "$case_ids" --native-re
 ## 4. 可复制的接续提示词
 
 ```text
-在 feat/agent-platform-design 从 324ad2cbd 及后续本地提交接续 R83–R118 工作树，不假设所有轮次已提交或通过。先读 AGENTS.md、产品架构/详细设计、delivery.md §0/§0.4a/§0.5/§2–4、final-p0-p2-audit.md §5/§5.1、rounds-52-56.md、rounds-57-61.md、rounds-62-68.md、rounds-69-79.md、rounds-80-82.md、rounds-83-85.md、rounds-86-88.md、rounds-89-90.md、rounds-91-93.md、rounds-94-95.md、rounds-96-97.md、rounds-98-100.md、rounds-101-103.md、rounds-104-105.md、rounds-106-107.md、rounds-108-109.md、rounds-110-112.md、rounds-113-114.md、rounds-115-116.md、rounds-117-118.md、round-22.md、rounds-17-21.md（含 TASK-01–26、AC-01–19、42 项适配器及本地结果）、rounds-12-16.md、rounds-06-11.md、两轮 code-review 台账、upstream.md、prototype.html、ssh-executor.md、模块化/UI/QA 规范。先核对真实 HEAD、工作树、后续提交和测试/授权状态，保留现有成果。R22 已同步 catalog。核对后按授权范围提交及推送/派发；本地只允单元/契约/静态/格式/构建，不使用真实外部凭据或写真实对象。
+在 feat/agent-platform-design 从 324ad2cbd 及后续本地提交接续 R83–R121 工作树，不假设所有轮次已提交或通过。先读 AGENTS.md、产品架构/详细设计、delivery.md §0/§0.4a/§0.5/§2–4、final-p0-p2-audit.md §5/§5.1、rounds-52-56.md、rounds-57-61.md、rounds-62-68.md、rounds-69-79.md、rounds-80-82.md、rounds-83-85.md、rounds-86-88.md、rounds-89-90.md、rounds-91-93.md、rounds-94-95.md、rounds-96-97.md、rounds-98-100.md、rounds-101-103.md、rounds-104-105.md、rounds-106-107.md、rounds-108-109.md、rounds-110-112.md、rounds-113-114.md、rounds-115-116.md、rounds-117-118.md、rounds-119-121.md、round-22.md、rounds-17-21.md（含 TASK-01–26、AC-01–19、42 项适配器及本地结果）、rounds-12-16.md、rounds-06-11.md、两轮 code-review 台账、upstream.md、prototype.html、ssh-executor.md、模块化/UI/QA 规范。先核对真实 HEAD、工作树、后续提交和测试/授权状态，保留现有成果。R22 已同步 catalog。核对后按授权范围提交及推送/派发；本地只允单元/契约/静态/格式/构建，不使用真实外部凭据或写真实对象。
 
 P0：补完整 Windows AppContainer/Job Object、macOS 文件/网络隔离及可靠退出，Linux 真 bwrap 与受限网络中介；独立 HOME 受信登录、恢复与清理。不可证明即 fail-closed，禁止共享宿主网络。补 CC/Codex/ACP 真实两回合、原生审批/取消/恢复、硬限额能力与双源费用、账户绑定、取消扫描；预留不得冒充严格限额。P1：优先独立 Worker 会话与撤权、逐域真实适配（SSH/SFTP、数据库、对象、LSP/DAP，余域按 §0.5），保持永久禁止项；补手机真机授权接续/离线恢复、真实三模型/检查点/分步 PR/未知效果、P3 外部联调及剩余入口。逐 TASK/AC 更新证据，38 未验证适配器不得冒充支持。
 
-在允许的本地环境执行 §3.2 的全部相关检查及两个 dev_contract 基线（已提交与工作树分开）；授权后使用匹配源码的 qa-orchestration.yml 与三端 browser/native-release、ui-contract、完整 crash-regression、cargo test --locked --test integration orchestration。展开 001–047、WS-011、MOBILE-003；032 三端双模式、033 三端原生、034 仅 Linux 原生、035 仅 browser fixture（三模型、设备选择、未知票据状态；不作真实执行证据）。逐 shard 核对 selection/summary/runner receipt，另按 §0 条件补云端/数据库/SSH/IM/MCP/GitHub 与 G1–G11、签名安装升级。无登录 Codex 握手需托管预置独立二进制；不使用个人 CLI 掩盖依赖。严格区分代码、本地通过、托管验收与正式发行；缺项具名 BLOCKED，不以计划或回放签收。
+在允许的本地环境执行 §3.2 的全部相关检查及两个 dev_contract 基线（已提交与工作树分开）；授权后使用匹配源码的 qa-orchestration.yml 与三端 browser/native-release、ui-contract、完整 crash-regression、cargo test --locked --test integration orchestration。展开 001–048、WS-011、MOBILE-003；032 三端双模式、033 三端原生、034 仅 Linux 原生、035 仅 browser fixture（三模型、设备选择、未知票据状态；不作真实执行证据）。逐 shard 核对 selection/summary/runner receipt，另按 §0 条件补云端/数据库/SSH/IM/MCP/GitHub 与 G1–G11、签名安装升级。无登录 Codex 握手需托管预置独立二进制；不使用个人 CLI 掩盖依赖。严格区分代码、本地通过、托管验收与正式发行；缺项具名 BLOCKED，不以计划或回放签收。
 ```

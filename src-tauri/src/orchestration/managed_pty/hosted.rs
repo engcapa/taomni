@@ -1,0 +1,97 @@
+//! Hosted-only operating-system boundary, separate from the memory endpoint
+//! used by local units. No real preset, credentials or external endpoints.
+use super::*;
+use crate::orchestration::model_gateway::fingerprint;
+use std::{fs, os::unix::fs::PermissionsExt};
+const WORKER: &str = r#"#!/usr/bin/python3
+import os, sys
+assert all(os.isatty(i) for i in (0,1,2))
+assert os.tcgetpgrp(0) == os.getpgrp()
+assert os.environ["HOME"] == "/home/worker"
+assert not any(key.startswith("TAOMNI_") for key in os.environ)
+assert not os.path.exists("/run/taomni/model.sock")
+assert [x.split(":")[0].strip() for x in open("/proc/net/dev").readlines()[2:]] == ["lo"]
+assert open("sample").read()=="public"
+try:
+    open("write-me","w").close()
+    raise RuntimeError("writable workspace")
+except PermissionError: pass
+except OSError as e:
+    import errno
+    assert e.errno==errno.EROFS
+sys.stdout.buffer.write(b"\x1b]133;D;0\x07\x1b]52;ignored\x1b\\")
+print("ready-for-owner", flush=True)
+line=sys.stdin.readline()
+assert line=="Explain the public example\n"
+print("reviewed-input-received", flush=True)
+"#;
+
+#[test]
+#[ignore = "Requires disposable Linux runner, devpts, user namespaces and paired CLI"]
+fn orchestration_native_pty_dispatch_reads_reviews_and_exits_without_host_lease() {
+    let cli = PathBuf::from(std::env::var_os("TAOMNI_QA_CLI").unwrap())
+        .canonicalize()
+        .unwrap();
+    let tmp = tempfile::tempdir().unwrap();
+    let program = tmp.path().canonicalize().unwrap().join("fixture");
+    fs::write(&program, WORKER).unwrap();
+    fs::set_permissions(&program, fs::Permissions::from_mode(0o700)).unwrap();
+    let configured = json!([{"id":"aider","version":"fixture","executable":program,
+        "cliSha256":fingerprint(&cli).unwrap(),"workerSha256":fingerprint(&program).unwrap()}]);
+    let _catalog = Catalog::use_config(configured.clone());
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .on_thread_start(move || {
+            pty_catalog::FIXTURE.with(|slot| slot.replace(Some(configured.to_string())));
+        })
+        .build()
+        .unwrap();
+    runtime.block_on(async{
+        let home=tempfile::tempdir().unwrap();
+        let profile=home.path().canonicalize().unwrap();
+        let root=profile.join("worktrees/sample");
+        fs::create_dir_all(&root).unwrap();
+        fs::write(root.join("sample"),"public").unwrap();
+        let (owner,claim,lease)=planned(&profile);
+        let vars=vec![
+            ("TAOMNI_MANAGED_PROVIDER".into(),"1".into()),
+            ("TAOMNI_TASK_ID".into(),claim.task_id.clone()),
+            ("TAOMNI_AGENT_ID".into(),AGENT.into()),
+            ("TAOMNI_DISPATCH_ID".into(),claim.dispatch_id.clone()),
+            ("TAOMNI_RUN_ID".into(),claim.run_id.clone()),
+            ("TAOMNI_PROFILE_DIR".into(),profile.to_string_lossy().into_owned()),
+            ("TAOMNI_LEASE_FILE".into(),lease.to_string_lossy().into_owned()),
+            ("TAOMNI_CLI_BIN".into(),cli.to_string_lossy().into_owned()),
+        ];
+        let (actor,_rx)=launch_admission::scope(owner.clone(),owner.vault_epoch(),async{
+            Actor::start(&claim,AGENT,&root,&profile,&vars)
+        }).await.unwrap();
+        let call=|answer:Value|execute(&owner,"main",owner.vault_epoch(),serde_json::from_value(
+            json!({"generation":"g","taskId":claim.task_id,"dispatchId":claim.dispatch_id,"answer":answer})
+        ).unwrap());
+        let read=|phase:&'static str|async move{
+            tokio::time::timeout(Duration::from_secs(10),async{
+                loop{
+                    let view=call(Value::Null).unwrap();
+                    if view["status"]=="exited" || (phase=="ready" && view["text"].as_str().unwrap().contains("ready-for-owner")){break view;}
+                    tokio::time::sleep(Duration::from_millis(50)).await;
+                }
+            }).await.unwrap()
+        };
+        let view=read("ready").await;
+        assert_eq!(view["status"],"waiting");
+        assert_eq!(view["hints"],2);
+        assert!(!view.to_string().contains("ignored"));
+        let answer=decide(&view,"send");
+        assert_eq!(call(answer.clone()).unwrap()["status"],"written");
+        assert!(call(answer).is_err());
+        let done=read("exited").await;
+        assert_eq!(done["exitCode"],0);
+        assert!(done["text"].as_str().unwrap().contains("reviewed-input-received"));
+        assert!(!root.join("write-me").exists());
+        assert_eq!(call(decide(&done,"accept")).unwrap()["status"],"reportAccepted");
+        let proof=actor.stop().await;
+        assert!(proof.confirmed_exited);
+        assert_eq!(proof.exit_code,Some(0));
+    });
+}

@@ -399,6 +399,13 @@ impl OrchestrationStore {
         {
             return Err(invalid());
         }
+        if super::pty_catalog::requested(agent) {
+            if !managed || resumed || !automation.is_empty() || account_limit || needs_broker {
+                return Err(invalid());
+            }
+            super::pty_catalog::check(self, task, agent)?;
+            return Ok(());
+        }
         if !managed && (required.is_some() || needs_broker) {
             return Err(invalid());
         }

@@ -1,3 +1,4 @@
+import { validPrompt } from "../../lib/orchestration/ptyReview";
 import { useVaultStore } from "../../stores/vaultStore";
 import { canReviewModel } from "../../lib/orchestration/modelReview";
 import { useEffect, useState } from "react";
@@ -16,6 +17,7 @@ interface FleetNewRunModalProps {
     baseRef: string;
     leadAgent: string;
     acpPeerRef?: string;
+    ptyPeerRef?: string;
     allowWrite?: boolean;
     requestRedisVersion?: boolean;
     requestSqliteDescription?: boolean;
@@ -45,19 +47,28 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
   const [modelReview, setModelReview] = useState(false);
   const [fileStat, setFileStat] = useState(false);
   const builtIn = leadAgent === "Taomni Built-in";
-  const { connected, capabilities, error, generation, windowLabel, acpV2Peer } = useOrchestrationStore();
+  const { connected, capabilities, error, generation, windowLabel, acpV2Peer, ptyPresets } = useOrchestrationStore();
   const peer = windowLabel === "main" && !locked && connected && capabilities.includes("run.plan") ? acpV2Peer : null;
-  const binding = peer ? JSON.stringify([generation, vaultEpoch, peer]) : undefined;
+  const presets = !locked && connected && restoredObjective === undefined && capabilities.includes("run.plan")
+    && windowLabel === "main" ? ptyPresets : [];
+  const terminal = leadAgent.startsWith("pty:");
+  const findPreset = (agent: string) => presets.find((p) => "pty:" + p.id === agent);
+  const preset = findPreset(leadAgent);
+  const selection = (agent: string) => {
+    const target = agent === "acp-v2" ? peer : findPreset(agent);
+    return target ? JSON.stringify([generation, vaultEpoch, target]) : undefined;
+  };
+  const binding = selection(leadAgent);
   const v2 = leadAgent === "acp-v2";
-  const stale = v2 && (!binding || pinned !== binding);
+  const stale = (terminal || v2) && (!binding || pinned !== binding);
   useEffect(() => { if (stale) setPinned(undefined); }, [stale]);
-  const canRequestRedis = !builtIn && windowLabel === "main" && capabilities.includes("run.plan") && capabilities.includes("run.tools");
+  const canRequestRedis = !builtIn && !terminal && windowLabel === "main" && capabilities.includes("run.plan") && capabilities.includes("run.tools");
   const canRequestModel = canRequestRedis && canReviewModel(leadAgent, capabilities);
   const selectedModel = canRequestModel && modelReview;
   const canPropose = canRequestRedis && capabilities.includes("document.proposals");
   const canInspect = capabilities.includes("local.inspect");
   const trimmedProject = projectId.trim();
-  const valid = connected && !stale && !!objective.trim() && !!trimmedProject && !!baseRef.trim() &&
+  const valid = connected && !stale && (!terminal || validPrompt(objective)) && !!objective.trim() && !!trimmedProject && !!baseRef.trim() &&
     (!builtIn || (canInspect && trimmedProject.startsWith("/")));
   const [submitting, setSubmitting] = useState(false);
 
@@ -66,7 +77,7 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
     setSubmitting(true);
     try {
       await onSubmit({
-        objective, projectId, baseRef, leadAgent, allowWrite: !builtIn && write,
+        objective, projectId, baseRef, leadAgent, allowWrite: !builtIn && !terminal && write,
         requestRedisVersion: canRequestRedis && redis,
         requestSqliteDescription: canRequestRedis && sqlite,
         requestDocxRead: canRequestRedis && docx,
@@ -74,6 +85,7 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
         requestDocumentEdit: canPropose && documentEdit,
         ...(selectedModel ? { requestModel: true } : {}),
         ...(v2 && peer ? { acpPeerRef: peer.peerRef } : {}),
+        ...(preset ? { ptyPeerRef: preset.peerRef } : {}),
       });
     } finally {
       setSubmitting(false);
@@ -157,7 +169,8 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
               disabled={submitting}
               onChange={(e) => {
                 setLeadAgent(e.target.value);
-                setPinned(e.target.value === "acp-v2" ? binding : undefined);
+                setPinned(selection(e.target.value));
+                if (e.target.value.startsWith("pty:")) setWrite(false);
                 setModelReview(false);
                 setRedis(false);
                 setSqlite(false);
@@ -171,6 +184,8 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
                 <option key={a} value={a}>{a}</option>
               ))}
               {(peer || v2) && <option value="acp-v2" disabled={!peer}>ACP v2</option>}
+              {presets.map((p) => <option key={p.id} value={"pty:" + p.id}>PTY · {p.name} · {p.version}</option>)}
+              {terminal && !preset && <option value={leadAgent} disabled>PTY</option>}
             </select>
             {v2 && <p role={stale ? "alert" : "status"} data-testid="fleet-acp-peer" className="break-all">
               {stale || !peer ? t("orchestration.acpPeerChanged") : t("orchestration.acpPeer", {
@@ -179,10 +194,15 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
             </p>}
           </div>
         </div>
+        {terminal && <div className="space-y-1" data-testid="fleet-pty-plan">
+          <p>{t("orchestration.ptyPlan")}</p>
+          {stale && <p role="alert">{t("orchestration.ptyChanged")}</p>}
+          {!!objective && !validPrompt(objective) && <p role="alert">{t("orchestration.ptyInvalid")}</p>}
+        </div>}
         {!builtIn && capabilities.includes("run.plan") && <label className="block">
           {t("orchestration.scope")}
           <select className="taomni-input w-full" data-testid="fleet-new-run-scope"
-            disabled={selectedModel || submitting} value={write ? "edit" : "read"} onChange={(event) => setWrite(event.target.value === "edit")}>
+            disabled={terminal || selectedModel || submitting} value={write ? "edit" : "read"} onChange={(event) => setWrite(event.target.value === "edit")}>
             <option value="read">{t("orchestration.scopeRead")}</option>
             <option value="edit">{t("orchestration.scopeEdit")}</option>
           </select>
@@ -227,7 +247,7 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
           <div className="rounded border border-[var(--taomni-card-border)] bg-[var(--taomni-panel-bg)] p-2.5">
             <div className="font-medium text-[var(--taomni-text)] mb-1.5">{t("orchestration.newRunPreviewTitle")}</div>
             <ol className="list-decimal pl-4 space-y-1 text-[var(--taomni-text-muted)]">
-              {selectedModel ? <li>{t("orchestration.planStep1")} · {objective.trim().slice(0, 48)} ({leadAgent})</li>
+              {selectedModel || terminal ? <li>{t("orchestration.planStep1")} · {objective.trim().slice(0, 48)} ({leadAgent})</li>
                 : builtIn ? <>
                 <li>{t("orchestration.inspectTree")} · {objective.trim().slice(0, 48)}</li>
                 <li>{t("orchestration.inspectIndex")} · {projectId} @ {baseRef}</li>
@@ -241,6 +261,7 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
             <p data-testid="fleet-plan-scope" className="mt-2">
               {t(builtIn ? "orchestration.limited" : write ? "orchestration.scopeEdit" : "orchestration.scopeNote")}
               {selectedModel && " · model.request"}
+              {terminal && " · pty.review"}
               {canRequestRedis && redis && " · redis.info_readonly"}
               {canRequestRedis && sqlite && " · db.describe_table"}
               {canRequestRedis && docx && " · viewer.read_docx"}

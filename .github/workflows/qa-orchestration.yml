@@ -132,6 +132,7 @@ jobs:
           grep -F 'r98_bridge_only_accepts_the_mounted_program_and_private_loopback ... ok' ../evidence/cli-linux.log
           grep -F 'r110_codex_uses_pinned_stdio_and_only_the_local_non_retrying_provider ... ok' ../evidence/cli-linux.log
           grep -F 'r117_only_the_acp_transport_and_an_independent_model_id_are_accepted ... ok' ../evidence/cli-linux.log
+          grep -F 'r119_terminal_mode_never_accepts_executable_options_or_inline_input ... ok' ../evidence/cli-linux.log
           grep -F 'r80_offline_cleanup_requires_explicit_confirmation_and_no_path_or_retry ... ok' ../evidence/cli-linux.log
           grep -F 'r80_cleanup_previews_flat_and_cold_buckets_without_following_links ... ok' ../evidence/cli-linux.log
           grep -F 'r76_document_proposals_bind_body_and_confirmation_without_inline_text ... ok' ../evidence/cli-linux.log
@@ -152,6 +153,9 @@ jobs:
           timeout 5m cargo test --locked --lib orchestration_native_pinned_worker_verifies_actual_acp_mount -- --ignored --test-threads=1 2>&1 | tee ../evidence/acp-mount.log
           grep -F 'orchestration_native_pinned_worker_verifies_actual_acp_mount ... ok' ../evidence/acp-mount.log
           grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/acp-mount.log
+          timeout 5m cargo test --locked --lib orchestration_native_pty_dispatch_reads_reviews_and_exits_without_host_lease -- --ignored --test-threads=1 2>&1 | tee ../evidence/pty-session.log
+          grep -F 'orchestration_native_pty_dispatch_reads_reviews_and_exits_without_host_lease ... ok' ../evidence/pty-session.log
+          grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/pty-session.log
           cargo test --locked --test integration orchestration -- --test-threads=1 --show-output \
             2>&1 | tee ../evidence/integration.log
           grep -F 'orchestration_provider_isolation_and_budget_recovery ... ok' ../evidence/integration.log
@@ -173,6 +177,10 @@ jobs:
           grep -F 'r117_managed_acp_v2_requires_one_pinned_program_and_a_matching_handshake ... ok' ../evidence/unit-regressions.log
           grep -F 'r117_every_planned_acp_step_must_match_the_original_peer_before_approval ... ok' ../evidence/unit-regressions.log
           grep -F 'r117_restore_requires_the_original_acp_peer_binding ... ok' ../evidence/unit-regressions.log
+          grep -F 'r119_each_of_the_37_pty_catalog_ids_requires_a_distinct_host_selection ... ok' ../evidence/unit-regressions.log
+          grep -F 'r119_all_byte_splits_preserve_unicode_and_quarantine_terminal_controls ... ok' ../evidence/unit-regressions.log
+          grep -F 'r119_terminal_input_requires_latest_frame_and_one_human_decision_per_attempt ... ok' ../evidence/unit-regressions.log
+          grep -F 'r119_partial_or_revoked_delivery_never_enables_success_or_resend ... ok' ../evidence/unit-regressions.log
           grep -F 'r85_unconfirmed_exit_holds_the_higher_signed_usd_amount_until_reconciliation ... ok' ../evidence/unit-regressions.log
           grep -F 'r83_conversion_preserves_full_width_and_never_rounds_a_positive_charge_to_zero ... ok' ../evidence/unit-regressions.log
           grep -F 'r83_signed_subscription_and_currency_corrections_use_only_the_original_quote ... ok' ../evidence/unit-regressions.log

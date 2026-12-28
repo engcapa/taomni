@@ -130,6 +130,8 @@ impl OrchestrationStore {
                 "orch.error.invalidApprovedScope",
             ));
         }
+        let pty = super::pty_catalog::plan(&input.lead_agent, &input.objective, optional_scope)?;
+        let single = model_review || pty.is_some();
         let resolved_repo = resolve_git_repo_and_commit(&input.project_id, &input.base_ref)?;
         let (run_id, mut seq) = self.create_run(subject, input, now)?;
         if let Some((ref repo_root, ref base_commit)) = resolved_repo {
@@ -163,7 +165,7 @@ impl OrchestrationStore {
                 ("verify", "Verify tests & diff review".to_owned()),
             ]
         };
-        let mut base_scope = if model_review || input.lead_agent == "Taomni Built-in" {
+        let mut base_scope = if single || input.lead_agent == "Taomni Built-in" {
             vec!["worktree:read".into()]
         } else {
             vec!["worktree:read".into(), "worktree:write".into()]
@@ -178,7 +180,7 @@ impl OrchestrationStore {
         }
         // A personally reviewed model request is an isolated read-only
         // analysis. Do not mint implementation or alternate-provider tasks.
-        for (phase, title) in steps.into_iter().take(if model_review { 1 } else { 3 }) {
+        for (phase, title) in steps.into_iter().take(if single { 1 } else { 3 }) {
             let mut params = CreateTaskParams {
                 run_id: run_id.clone(),
                 title,
@@ -205,6 +207,9 @@ impl OrchestrationStore {
                 .filter(|_| super::acp_peer::requested(&params.agent_id))
             {
                 params.spec["acpPeerRef"] = json!(peer.binding());
+            }
+            if let Some(binding) = &pty {
+                params.spec["ptyPeerRef"] = json!(binding);
             }
             let (id, _, watermark) = self.create_task(&params, now)?;
             ids.push(id);
@@ -422,11 +427,19 @@ impl OrchestrationStore {
                     self.remember_model_plan(run_id,&planned_ids,scope,now)?;
                 } else if self.conn.query_row(
                     "SELECT EXISTS(SELECT 1 FROM tasks t, json_each(t.requested_scope_json) a
-                     WHERE t.run_id=?1 AND json_extract(t.spec_json,'$.planOnly')=1 AND a.value IN ('redis.info_readonly','db.describe_table','viewer.read_docx','fs.stat','document.edit','model.request'))",
+                     WHERE t.run_id=?1 AND json_extract(t.spec_json,'$.planOnly')=1 AND a.value IN ('redis.info_readonly','db.describe_table','viewer.read_docx','fs.stat','document.edit','model.request','pty.review'))",
                     [run_id],|r|r.get::<_,bool>(0)
                 ).map_err(|e|store_err("check explicit domain approval",e))? {
                     return Err(OrchestrationError::new(ErrorCode::ScopeDenied,false,"orch.error.invalidApprovedScope"));
                 }
+                super::pty_catalog::remember(
+                    self,
+                    &lead_agent,
+                    run_id,
+                    &planned_ids,
+                    approved_scope,
+                    now,
+                )?;
                 for tid in &planned_ids {
                     self.conn
                         .execute(

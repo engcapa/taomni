@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { confirmAppDialog } from "../../lib/appDialogs";
 import { useT } from "../../lib/i18n";
 import { useVaultStore } from "../../stores/vaultStore";
@@ -56,11 +56,15 @@ function Review(target: Target) {
     return () => { active.current = false; };
   }, []);
 
-  useEffect(() => {
-    if (outcome && !report && document.activeElement === document.body) {
-      opener.current?.focus({ preventScroll: true });
+  // The triggering row disappears on submission. Restore focus in the same
+  // commit as the receipt, unless the user already focused another control.
+  useLayoutEffect(() => {
+    const button = opener.current;
+    if (outcome && !report && !repairing && !busy && button?.isConnected
+      && button.ownerDocument.activeElement === button.ownerDocument.body) {
+      button.focus({ preventScroll: true });
     }
-  }, [outcome, report]);
+  }, [outcome, report, repairing, busy]);
 
   async function toggle() {
     if (pending.current) return;

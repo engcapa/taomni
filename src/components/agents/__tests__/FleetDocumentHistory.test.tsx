@@ -131,3 +131,26 @@ it("drops an old confirmation after navigating to another task", async () => {
   expect(invoke).toHaveBeenCalledTimes(1);
   expect(screen.queryByTestId("fleet-document-report")).toBeNull();
 });
+
+it("keeps the user's new focus while an earlier recovery is being recorded", async () => {
+  render(<AppDialogProvider>
+    <FleetDocumentHistory {...target} />
+    <input aria-label="another field" />
+  </AppDialogProvider>);
+  toggle();
+  const row = await screen.findByTestId("fleet-undo-record");
+  row.focus();
+  fireEvent.click(row);
+  let resolve!: (value: unknown) => void;
+  invoke.mockImplementationOnce(() => new Promise((done) => { resolve = done; }));
+  const confirm = await screen.findByTestId("confirm-dialog-confirm");
+  await act(async () => { fireEvent.click(confirm); });
+  expect(screen.getByTestId("fleet-document-history")).toBeDisabled();
+  const field = screen.getByLabelText("another field");
+  field.focus();
+  await act(async () => resolve({ ...target, id: "12345678-1234-4123-8123-123456789011",
+    previous: "published_unrecorded", state: "restored" }));
+  expect(await screen.findByText(/Restoration recorded/)).toBeVisible();
+  expect(field).toHaveFocus();
+  expect(screen.getByTestId("fleet-document-history")).toBeEnabled();
+});

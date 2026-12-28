@@ -32,6 +32,8 @@ pub struct OrchestrationService {
     previews: Arc<super::preview_server::Previews>,
     #[cfg(target_os = "linux")]
     pub(super) model_reviews: super::model_gateway::Reviews,
+    #[cfg(target_os = "linux")]
+    pub(super) pty_sessions: super::managed_pty::Sessions,
     pub(super) session_grants: Mutex<super::session_grants::Grants>,
     pub(super) sqlite_object_read: Mutex<()>,
     pub(crate) live_reads: Option<super::live_reads::LiveReads>,
@@ -76,6 +78,8 @@ impl OrchestrationService {
             live_reads: None,
             #[cfg(target_os = "linux")]
             model_reviews: Default::default(),
+            #[cfg(target_os = "linux")]
+            pty_sessions: Default::default(),
             session_grants: Mutex::default(),
             sqlite_object_read: Mutex::default(),
             leases: Default::default(),
@@ -119,6 +123,8 @@ impl OrchestrationService {
             live_reads: None,
             #[cfg(target_os = "linux")]
             model_reviews: Default::default(),
+            #[cfg(target_os = "linux")]
+            pty_sessions: Default::default(),
             session_grants: Mutex::default(),
             sqlite_object_read: Mutex::default(),
             leases: Default::default(),
@@ -159,6 +165,8 @@ impl OrchestrationService {
             live_reads: None,
             #[cfg(target_os = "linux")]
             model_reviews: Default::default(),
+            #[cfg(target_os = "linux")]
+            pty_sessions: Default::default(),
             session_grants: Mutex::default(),
             sqlite_object_read: Mutex::default(),
             leases: Default::default(),
@@ -367,6 +375,8 @@ impl OrchestrationService {
         // external lease. A waiting command observes the new epoch.
         #[cfg(target_os = "linux")]
         self.model_reviews.revoke();
+        #[cfg(target_os = "linux")]
+        self.pty_sessions.revoke();
         self.scan_jobs.cancel_all();
         self.previews.close();
         if let Ok(mut grants) = self.session_grants.lock() {
@@ -485,6 +495,8 @@ impl OrchestrationService {
         }
         #[cfg(target_os = "linux")]
         self.model_reviews.revoke();
+        #[cfg(target_os = "linux")]
+        self.pty_sessions.revoke();
         self.scan_jobs.cancel_all();
         self.previews.close();
         if let Ok(mut grants) = self.session_grants.lock() {

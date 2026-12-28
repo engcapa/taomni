@@ -147,6 +147,7 @@ export interface OrchestrationSubscriptionSnapshot {
   approvals: OrchestrationApproval[];
   questions: OrchestrationQuestion[];
   settings: {
+    ptyPresets?: import("./ptyReview").PtyPreset[];
     acpV2Peer?: import("./acpPeer").AcpPeer | null;
     maxConcurrentSlots: number;
     activeSlots: number;

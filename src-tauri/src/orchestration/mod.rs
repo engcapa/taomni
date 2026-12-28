@@ -91,6 +91,8 @@ mod local;
 mod local_archive;
 mod local_document;
 pub mod mailbox;
+#[cfg(target_os = "linux")]
+pub(crate) mod managed_pty;
 mod mcp_recovery;
 mod mobile_handover;
 #[cfg(target_os = "linux")]
@@ -129,6 +131,7 @@ mod provider_guard;
 #[cfg(target_os = "linux")]
 mod provider_home;
 mod provider_private;
+mod pty_catalog;
 #[cfg(test)]
 mod r31_authorization_tests;
 #[cfg(test)]
@@ -197,6 +200,8 @@ pub mod usage_scanner;
 mod webhook_delivery;
 #[cfg(test)]
 mod wire_flows_tests;
+#[cfg(target_os = "linux")]
+mod worker_authority;
 pub mod worktree_mgr;
 pub mod worktrees;
 mod writer_lease;

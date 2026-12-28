@@ -16800,6 +16800,50 @@ controls:
   selector: '[data-testid="fleet-acp-peer"]'
   kind: display
   optional: true
+- id: fleet-pty-review
+  selector: '[data-testid="fleet-pty-review"]'
+  kind: display
+  optional: true
+- id: fleet-pty-read
+  selector: '[data-testid="fleet-pty-read"]'
+  kind: interactive
+  optional: true
+- id: fleet-pty-tail
+  selector: '[data-testid="fleet-pty-tail"]'
+  kind: display
+  optional: true
+- id: fleet-pty-prompt
+  selector: '[data-testid="fleet-pty-prompt"]'
+  kind: display
+  optional: true
+- id: fleet-pty-size
+  selector: '[data-testid="fleet-pty-size"]'
+  kind: display
+  optional: true
+- id: fleet-pty-status
+  selector: '[data-testid="fleet-pty-status"]'
+  kind: display
+  optional: true
+- id: fleet-pty-send
+  selector: '[data-testid="fleet-pty-send"]'
+  kind: interactive
+  optional: true
+- id: fleet-pty-accept
+  selector: '[data-testid="fleet-pty-accept"]'
+  kind: interactive
+  optional: true
+- id: fleet-pty-fail
+  selector: '[data-testid="fleet-pty-fail"]'
+  kind: interactive
+  optional: true
+- id: fleet-pty-plan
+  selector: '[data-testid="fleet-pty-plan"]'
+  kind: display
+  optional: true
+- id: fleet-approve-pty
+  selector: '[data-testid="fleet-approve-pty"]'
+  kind: interactive
+  optional: true
 - id: fleet-acp-background
   selector: '[data-testid="fleet-acp-background"]'
   kind: display
@@ -17162,6 +17206,8 @@ R47：`TC-AGENT-030` 原有浏览器流程与精确控件保持不变；新增 n
 
 
 R78 由 `TC-AGENT-005` R3 核对同一派发的多张审批单、边界按钮和只拒绝当前目标。
+
+R119–R121 由 `TC-AGENT-048` 核对独立只读 PTY 计划、人工确认和取消、输出提示与真退出分离、错误回执及切换后清理。另需 Linux 各版本实机与工具隔离证据。
 
 R117–R118 由 `TC-AGENT-047` 核对宿主预置的 ACP v2 名称、版本、切换和待审批计划。程序摘要、握手与跨代复用需原生签收。
 

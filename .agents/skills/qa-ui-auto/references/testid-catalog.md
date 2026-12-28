@@ -4075,6 +4075,17 @@
 - `[data-testid="fleet-retention-modal"]` — display [optional] — F-WS-6.fleet-retention-modal
 - `[data-testid="fleet-task-retry"]` — interactive — F-WS-6.fleet-task-retry
 - `[data-testid="fleet-acp-peer"]` — display [optional] — F-WS-6.fleet-acp-peer
+- `[data-testid="fleet-pty-review"]` — display [optional] — F-WS-6.fleet-pty-review
+- `[data-testid="fleet-pty-read"]` — interactive [optional] — F-WS-6.fleet-pty-read
+- `[data-testid="fleet-pty-tail"]` — display [optional] — F-WS-6.fleet-pty-tail
+- `[data-testid="fleet-pty-prompt"]` — display [optional] — F-WS-6.fleet-pty-prompt
+- `[data-testid="fleet-pty-size"]` — display [optional] — F-WS-6.fleet-pty-size
+- `[data-testid="fleet-pty-status"]` — display [optional] — F-WS-6.fleet-pty-status
+- `[data-testid="fleet-pty-send"]` — interactive [optional] — F-WS-6.fleet-pty-send
+- `[data-testid="fleet-pty-accept"]` — interactive [optional] — F-WS-6.fleet-pty-accept
+- `[data-testid="fleet-pty-fail"]` — interactive [optional] — F-WS-6.fleet-pty-fail
+- `[data-testid="fleet-pty-plan"]` — display [optional] — F-WS-6.fleet-pty-plan
+- `[data-testid="fleet-approve-pty"]` — interactive [optional] — F-WS-6.fleet-approve-pty
 - `[data-testid="fleet-acp-background"]` — display [optional] — F-WS-6.fleet-acp-background
 - `[data-testid="fleet-task-stop"]` — interactive — F-WS-6.fleet-task-stop
 - `[data-testid="fleet-unknown-card"]` — display — F-WS-6.fleet-unknown-card

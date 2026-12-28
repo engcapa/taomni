@@ -19,6 +19,8 @@ import type {
 import { useOrchestrationStore, type DiffAnnotation } from "../../stores/orchestrationStore";
 import { SectionTabs, sectionTab } from "../ui/SectionTabs";
 import { FleetAcpBackground } from "./FleetAcpBackground";
+import { useVaultStore } from "../../stores/vaultStore";
+import { FleetPtyReview } from "./FleetPtyReview";
 import { FleetModelReview } from "./FleetModelReview";
 import { FleetApproval, useDeadline, useFleetTickets } from "./FleetApproval";
 import { FleetRunTools } from "./FleetRunTools";
@@ -74,6 +76,7 @@ export function FleetTaskDetail({
   const [sqliteTarget, setSqliteTarget] = useState<string | null>(null);
   const [docxTarget, setDocxTarget] = useState<string | null>(null);
   const [documentTarget, setDocumentTarget] = useState<string | null>(null);
+  const [ptyTarget, setPtyTarget] = useState<string | null>(null);
   const [modelTarget, setModelTarget] = useState<string | null>(null);
   const [fileStatTarget, setFileStatTarget] = useState<string | null>(null);
   const [editTask, setEditTask] = useState<string | null>(null);
@@ -109,6 +112,13 @@ export function FleetTaskDetail({
   const proposals = useOrchestrationStore((s) => s.capabilities.includes("document.proposals"));
   const documentPlan = proposals && label === "main" && task?.requestedScope?.includes("document.edit")
     ? JSON.stringify([generation, task.runId, task.id, task.revision]) : null;
+  const epoch = useVaultStore((s) => s.securityEpoch);
+  const locked = useVaultStore((s) => s.state === "locked" || s.requiresUnlock || s.transitionPending);
+  const ptyPreset = useOrchestrationStore((s) => s.ptyPresets.find((p) => "pty:" + p.id === task?.agentId));
+  const terminal = task?.requestedScope?.includes("pty.review");
+  const ptyPlan = connected && task && terminal && label === "main" && !locked && ptyPreset
+    ? JSON.stringify([generation, epoch, task.runId, task.id, task.revision, ptyPreset.peerRef]) : null;
+  const needsPtyReview = terminal && (!ptyPlan || ptyTarget !== ptyPlan);
   const hasBroker = useOrchestrationStore((s) => canReviewModel(task?.agentId, s.capabilities));
   const modelPlan = hasBroker && label === "main" && task?.requestedScope?.includes("model.request")
     ? JSON.stringify([generation, task.runId, task.id, task.revision, task.agentId]) : null;
@@ -268,6 +278,9 @@ export function FleetTaskDetail({
         task.requestedScope?.includes("document.edit") &&
         <FleetDocumentHistory generation={generation} taskId={task.id} />}
 
+      {ptyPlan && ptyPreset && !readOnly && !task.planOnly && task.activeDispatchId &&
+        task.state === "running" && task.slotHeld && task.dispatchState === "active" &&
+        <FleetPtyReview generation={generation} taskId={task.id} dispatchId={task.activeDispatchId} preset={ptyPreset} />}
       {connected && modelPlan && !readOnly && !task.planOnly && task.activeDispatchId &&
         task.dispatchState === "active" && <FleetModelReview agentId={task.agentId} taskId={task.id}
           dispatchId={task.activeDispatchId} generation={generation} />}
@@ -343,6 +356,12 @@ export function FleetTaskDetail({
               onChange={(event) => setDocumentTarget(event.target.checked ? documentPlan : null)} />
             {t("orchestration.approveDocumentEdit")}
           </label>}
+          {terminal && (ptyPlan && ptyPreset ? <label className="flex min-h-6 items-center gap-2">
+            <input className="taomni-checkbox" type="checkbox" data-testid="fleet-approve-pty"
+              checked={ptyTarget === ptyPlan} disabled={Boolean(busyAction)}
+              onChange={(event) => setPtyTarget(event.target.checked ? ptyPlan : null)} />
+            {t("orchestration.ptyApprove", { name: ptyPreset.name, version: ptyPreset.version })}
+          </label> : <p role="alert">{t("orchestration.ptyChanged")}</p>)}
           {modelPlan && <label className="flex min-h-6 items-center gap-2">
             <input className="taomni-checkbox" type="checkbox" data-testid="fleet-approve-model"
               checked={modelTarget === modelPlan} disabled={Boolean(busyAction)}
@@ -362,9 +381,9 @@ export function FleetTaskDetail({
                 variant="primary"
                 data-testid="fleet-plan-approve"
                 busy={busyAction === "plan-approve"}
-                disabled={!connected || Boolean(busyAction) || (!!modelPlan && modelTarget !== modelPlan)}
+                disabled={!connected || needsPtyReview || Boolean(busyAction) || (!!modelPlan && modelTarget !== modelPlan)}
                 onClick={() => {
-                  if (!canMutateCurrentRun() || (modelPlan && modelTarget !== modelPlan)) return;
+                  if (!canMutateCurrentRun() || needsPtyReview || (modelPlan && modelTarget !== modelPlan)) return;
                   setBusyAction("plan-approve");
                   const scope = ["worktree:read"];
                   if (editTask === task.id && task.requestedScope?.includes("worktree:write")) scope.push("worktree:write");
@@ -372,6 +391,7 @@ export function FleetTaskDetail({
                   if (sqlitePlan && sqliteTarget === sqlitePlan) scope.push("db.describe_table");
                   if (docxPlan && docxTarget === docxPlan) scope.push("viewer.read_docx");
                   if (documentPlan && documentTarget === documentPlan) scope.push("document.edit");
+                  if (ptyPlan && ptyTarget === ptyPlan) scope.push("pty.review");
                   if (modelPlan && modelTarget === modelPlan) scope.push("model.request");
                   if (fileStatPlan && fileStatTarget === fileStatPlan) scope.push("fs.stat");
                   void approvePlan(run.id, "approve", run.projectId, run.baseRef, scope).finally(() => setBusyAction(null));

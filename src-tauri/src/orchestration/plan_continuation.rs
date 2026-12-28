@@ -96,6 +96,19 @@ pub(super) fn create(
     let mut raw = req.params.clone();
     if let Some(params) = raw.as_object_mut() {
         params.remove("continuationOf");
+        let lead = params
+            .get("leadAgent")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned();
+        match (
+            super::pty_catalog::requested(&lead),
+            params.remove("ptyPeerRef"),
+        ) {
+            (false, None) => {}
+            (true, Some(pin)) if pin == super::pty_catalog::target(&lead)?.binding() => {}
+            _ => return Err(super::pty_catalog::denied()),
+        }
         if let Some(expected) = params.remove("acpPeerRef") {
             if !params
                 .get("leadAgent")

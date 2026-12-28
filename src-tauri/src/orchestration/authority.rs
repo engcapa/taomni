@@ -334,6 +334,8 @@ pub(super) fn mint_dispatch_grant(
                     WHEN 'Claude Code' THEN '["local:workspace","model:anthropic"]'
                     WHEN 'Codex' THEN '["local:workspace","model:openai"]'
                     ELSE '[]' END
+                WHEN EXISTS(SELECT 1 FROM json_each(t.requested_scope_json) WHERE value='pty.review')
+                  THEN '["local:workspace"]'
                 ELSE '["local","local:workspace","local:desktop","ssh:fixed-session"]' END),
               COALESCE(g.epoch,1),NULL,MIN(?4,COALESCE(g.expires_at,?4)),?5
           FROM tasks t LEFT JOIN delegated_tasks dt ON dt.task_id=t.id

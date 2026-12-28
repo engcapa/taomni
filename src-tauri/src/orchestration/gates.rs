@@ -19,6 +19,8 @@ pub(crate) fn is_main_only_event(event: &OrchestrationEvent) -> bool {
             | "provider.rotation_cancelled"
             | "provider.rotation_applied"
             | "provider.rotation_blocked"
+            | "pty.input"
+            | "pty.reviewed"
             | "model.requested"
             | "model.dispatched"
             | "model.receipt"
@@ -298,6 +300,9 @@ impl OrchestrationStore {
             settings: json!({
                 "maxConcurrentSlots": self.max_concurrent_slots,
                 "activeSlots": active_slots,
+                "ptyPresets":if allow_main_private && window_label=="main" && !self.conn.is_readonly("main").unwrap_or(true){
+                    super::pty_catalog::projection()
+                }else{Vec::new()},
                 "acpV2Peer":acp_peer
             }),
         })
