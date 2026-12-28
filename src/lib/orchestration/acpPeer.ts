@@ -1,18 +1,22 @@
+import type { OrchestrationTask } from "./ipc";
+
 /** Host-selected identity only. No executable or provider arguments cross the UI. */
 export interface AcpPeer {
   name: string;
   version: string;
   peerRef: string;
+  isolation?: "windows-lpac-text-v1";
 }
 
 export function readAcpPeer(value: unknown): AcpPeer | null {
   if (!value || typeof value !== "object") return null;
-  const { name, version, peerRef } = value as Partial<AcpPeer>;
+  const { name, version, peerRef, isolation } = value as Partial<AcpPeer>;
   const valid = (label: unknown): label is string => typeof label === "string"
     && /^[a-zA-Z0-9][a-zA-Z0-9_.+-]{0,95}$/.test(label);
-  if (Object.keys(value).length !== 3 || !valid(name) || !valid(version)
+  const windows = isolation === "windows-lpac-text-v1";
+  if ((!windows && isolation !== undefined) || Object.keys(value).length !== (windows ? 4 : 3) || !valid(name) || !valid(version)
     || typeof peerRef !== "string" || !/^[a-f0-9]{64}$/.test(peerRef)) return null;
-  return { name, version, peerRef };
+  return windows ? { name, version, peerRef, isolation } : { name, version, peerRef };
 }
 
 export function canPlanPeer(
@@ -21,4 +25,13 @@ export function canPlanPeer(
   const isV2 = /^acp-v2(?::|$)/i.test(agent.trim());
   return isV2 ? atomic && owner === "main" && !!reference && reference === configured?.peerRef
     : reference === undefined;
+}
+
+// Undefined means that this is not a text-only plan. A null result keeps
+// the stale plan cancellable without giving it a new execution identity.
+export function textApproval(task: OrchestrationTask | null | undefined, configured: AcpPeer | null) {
+  if (!task?.planOnly || task.agentId !== "acp-v2"
+    || (task.acpTextPeerRef === undefined && !configured?.isolation)) return undefined;
+  return configured?.isolation === "windows-lpac-text-v1" && task.acpTextPeerRef === configured.peerRef
+    && task.requestedScope?.length === 1 && task.requestedScope[0] === "worktree:read" ? configured : null;
 }

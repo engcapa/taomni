@@ -265,9 +265,11 @@ impl OrchestrationStore {
             && !self.conn.is_readonly("main").unwrap_or(true)
         {
             super::delegate_plan::project(self, &mut tasks);
+            #[cfg(windows)]
+            super::acp_peer::text_plan::project(self, &mut tasks);
             super::acp_peer::Pin::configured()
                 .ok()
-                .map(|pin| json!({"name":pin.name,"version":pin.version,"peerRef":pin.binding()}))
+                .map(|pin| pin.preview())
         } else {
             None
         };

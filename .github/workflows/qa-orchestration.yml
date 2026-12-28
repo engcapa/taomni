@@ -49,6 +49,9 @@ jobs:
           timeout 5m cargo test --locked -p taomni-cli --test windows_isolation -- --ignored --test-threads=1 --show-output 2>&1 | tee ../evidence/windows-lpac.log
           grep -F 'windows_isolation_check_denies_unrestricted_invocation_and_releases_temporary_resources ... ok' ../evidence/windows-lpac.log
           grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/windows-lpac.log
+          python tests/fixtures/windows-acp-text.py 2>&1 | tee ../evidence/windows-acp-text.log
+          grep -F 'orchestration_native_windows_text_lpac_release_and_cleanup ... ok' ../evidence/windows-acp-text.log
+          grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/windows-acp-text.log
           cargo test --locked -p taomni-profile-locks exact_logon_policy_distinguishes_user_session_and_authentication_id 2>&1 | tee ../evidence/windows-logon-policy.log
           grep -F 'exact_logon_policy_distinguishes_user_session_and_authentication_id ... ok' ../evidence/windows-logon-policy.log
           grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/windows-logon-policy.log
@@ -233,6 +236,9 @@ jobs:
           cargo test --locked --lib orchestration -- --test-threads=1 --show-output \
             2>&1 | tee ../evidence/unit-regressions.log
           grep -F 'temp_index_checkpoint_restores_managed_worktree_and_enforces_r3_03_in_place_guards ... ok' ../evidence/unit-regressions.log
+          grep -F 'r182_text_mode_is_explicit_bound_to_the_pair_and_cannot_enable_any_tool ... ok' ../evidence/unit-regressions.log
+          grep -F 'r182_text_release_requires_exact_issuance_active_dispatch_and_original_vault ... ok' ../evidence/unit-regressions.log
+          grep -F 'r182_backup_omits_the_local_activation_and_leaves_the_original_untouched ... ok' ../evidence/unit-regressions.log
           grep -F 'r178_mismatched_host_invalidates_ready_data_and_all_old_reviews_across_acknowledgement ... ok' ../evidence/unit-regressions.log
           grep -F 'r178_sftp_rejects_links_writable_objects_short_reads_and_bytes_past_the_bound ... ok' ../evidence/unit-regressions.log
           grep -F 'r178_revision_requires_one_oid_a_verified_exit_and_a_complete_channel ... ok' ../evidence/unit-regressions.log

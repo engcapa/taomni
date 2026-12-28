@@ -1,5 +1,5 @@
-//! No IPC, provider arguments, credentials or supplied paths enter the
-//! child checks. A successful fixed probe is not authority to launch tools.
+//! Paired isolation checks and a separately admitted offline Windows
+//! ACP v2 transport. A probe never authorizes a subsequent process.
 #[cfg(target_os = "macos")]
 pub mod macos;
 
@@ -7,7 +7,7 @@ pub mod macos;
 mod windows;
 
 #[cfg(windows)]
-pub use windows::{check, child};
+pub use windows::{check, child, text};
 
 // The paired helper is deliberately versioned independently of user prompts.
 pub const CHILD: &str = "--taomni-lpac-check-v1";
@@ -37,14 +37,17 @@ impl Evidence {
         }
     }
 
-    pub fn complete(&self) -> bool {
+    fn verified_controls(&self) -> bool {
         self.job
             && self.restricted_token
             && self.allowed_read
             && self.denied_read
             && self.denied_write
             && self.denied_loopback
-            && self.cleaned
+    }
+
+    pub fn complete(&self) -> bool {
+        self.verified_controls() && self.cleaned
     }
 }
 

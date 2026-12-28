@@ -20,6 +20,9 @@ use windows_sys::Win32::{
 };
 
 pub(super) struct Owned(pub HANDLE);
+// SAFETY: this is the sole owner of a non-thread-affine kernel handle.
+// The handle is only closed by Drop. No shared access is provided.
+unsafe impl Send for Owned {}
 impl Owned {
     pub(super) fn handle(raw: HANDLE) -> Result<Self> {
         require(!raw.is_null() && raw != INVALID_HANDLE_VALUE)?;
@@ -40,6 +43,9 @@ pub(super) struct Profile {
     sid: PSID,
     registered: bool,
 }
+// SAFETY: the profile owns its SID allocation and name. No other thread
+// uses those pointers after CreateProcessW returns. Drop deletes by name.
+unsafe impl Send for Profile {}
 impl Profile {
     pub(super) fn new() -> Result<Self> {
         let name = wide(&format!("Taomni.Probe.{}", uuid::Uuid::new_v4().simple()))?;

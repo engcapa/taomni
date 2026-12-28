@@ -8,6 +8,8 @@ description = "Private operating system isolation checks for the Taomni desktop 
 
 [target.'cfg(windows)'.dependencies]
 uuid = { version = "1", features = ["v4"] }
+sha2 = "0.11"
+hex = "0.4"
 windows-sys = { version = "0.61.2", features = [
     "Win32_Foundation",
     "Win32_Security",

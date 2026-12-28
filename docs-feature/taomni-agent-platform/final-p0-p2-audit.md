@@ -1,4 +1,4 @@
-# P0–P2 源码核查与未签收清单（R30 基线、R31–R181 局部开发增量）
+# P0–P2 源码核查与未签收清单（R30 基线、R31–R185 局部开发增量）
 
 基线：`91be7244e`（R22），分轮提交、实际验证与缺口见 [R23–R30 台账](rounds-23-30.md)。
 依据 [总体方案](../taomni-agent-platform-design.md) §5.2–5.4、§6–11、§14.0–14.3、附录 C；
@@ -12,6 +12,8 @@
 **R32 增量（部分实施）**：TASK-03/06 的 Windows Named Pipe 生产入口现通过共享 Win32 token 检查双方 SID、登录 AuthenticationId LUID、session 和实际管道精确受保护 DACL，限制一个实例；实际 pipe writer token 在处理帧前复核，CLI 发送 lease 前复核服务端。Windows GNU CLI 交叉类型检查不是 Windows 原生执行。后续 Windows discovery 文件/受信根目录 ACL、新建私有 DACL、句柄相对原子替换与 CLI 实查已接入；完整 profile ACL、AppContainer、macOS/Linux 隔离、真实 Provider 身份/协议仍待开发，AC-04/06 未签收。见 [分轮台账](rounds-31-39.md#4-r32-实际增量--windows-ipc)。
 
 **R48–R51 增量**。见[复审整改与验证](rounds-48-51.md)。补充授权代次、恢复预算、触发器重启和换代、手机提交基线及显式核验。遇到非完整发布、未知来源回执或工作树变化仍保留未决状态。真实 Git、提供商和三端托管证据待取得。
+
+**R182–R185 · Windows 离线 ACP v2**。[专用文字任务、本人审批、LPAC 和退出核验](rounds-182-185.md)已接入 Windows x64。程序不接收工作树、凭据或租约。TC-AGENT-065 和托管进程场景已登记，真实系统与程序仍待取证。
 
 **R178–R181 · 独立 SSH 与 SFTP 会话**。[固定 Git 版本及只读文件核对](rounds-178-181.md)已接入 Linux。主机身份变化撤销两种协议的旧审批和未领取结果。TC-AGENT-063/064 及回环 OpenSSH 托管场景已登记，未取得运行回执。
 
@@ -106,18 +108,18 @@
 | TASK | 实际代码范围（含基线保留与本轮新增） | 仍未完成的开发或验收条件 |
 |---|---|---|
 | 01 · Spike | Run/Task、单写者、无窗口入口与 WAL；R23 锁身份/普通文件、排他 listener；R30 容量测试 | D2 无 WebView 真实启动、第二 writer、清理，三端匹配 SHA 托管证据 |
-| 02 · Provider Spike | 原 CC 双向协议、单槽、询问/审批，Linux 有限 Messages / Responses 人工放行 | D3/D4 指定真实版本、已登录隔离账号、允许/拒绝、A/B/A 两回合与驻留恢复证据；隔离网络中介未完成 |
+| 02 · Provider Spike | 原 CC 双向协议、单槽、询问/审批，Linux 有限 Messages / Responses 人工放行，Windows 指定 ACP v2 离线文字 | D3/D4 指定真实版本、已登录隔离账号、允许/拒绝、A/B/A 两回合与驻留恢复证据；隔离网络中介未完成 |
 | 03 · 故障/通信 Spike | 代次/epoch、故障核对、R23 UID/session transport；R30 还原刷新；R32 Windows 管道真实 SID/LUID/session 和实际 DACL 双向核验、discovery 文件身份和实际 ACL | D5 真进程异常、D6 跨 SID/UID、D7 独立 provider 协议实证；完整隔离与其他 Profile 数据/租约 ACL 仍待开发 |
 | 04 · 运行时/契约 | 单 writer、CLI/事件；72 条命令，v26 DB，R24 `usage.scan_cancel` 跨 writer 取消 | 三端运行时及 ABI 验收；旧 Core 遇新 schema 不写，仍需正式升级/降版验证 |
 | 05 · 编排 | DAG/邮箱/阻塞/公平性、预算 scope、内部委派、真实持久化槽位与停止后释放，R71 精确工作树清理意图与中断保护 | 真三 Task 询问/拒绝/允许/二次改码、真实进程停止和重启恢复；1/3/5 actual Worker 性能 |
 | 06 · 身份/CLI | UID/登录 session 约束、实例发现、私有 proof/租约，严格拒绝代次/epoch；R32 Windows 管道及 discovery 文件身份/权限实查、驻留续轮前重新核验持久化绑定，R54 Windows 私有数据库权限，R63 配对，R66 同实例 24h 最小回执，R70 按桶回收，R73 主窗口跨重启查阅，R80 离线预览和清理，R145–R146 Windows 旧派发目录分批核对 | Windows 真实 profile ACL 与服务签名身份、旧证明清理与重启查阅实证、三端安装/权限负例 |
 | 07a · 授权 | 已有 grant/人类/worker 交集、Vault epoch，R25/26/27 逐动作复核；R30 完整祖先链、撤销/收窄/换代重放 fence 与最小回执 | 每个真实业务域独立 session/object 授权、出口和注销；不能沿用主窗口身份 |
 | 07b · 审批 | owner/preview hash/dispatch/budget/device generation 检查，R30 恢复时冻结，R75–R78 文档提案仅本人可批，多票据选择 | 多窗口/IME、本人真实认证轮次与副作用并发实测；无 MFA broker |
-| 07c · OS 隔离 | Linux bwrap 独立网络、独立 HOME/退出证明、R98–R100 受签 Claude Code 与 R110–R112 Codex 纯文本逐次审批网络出口，R106 单进程 LPAC 辅助检查、R108 macOS 单独签名的 App Sandbox 辅助程序检查，保留 Windows Job/Named Pipe 与 macOS 停止证明 | Windows 外部进程 AppContainer 及目录完整 ACL、macOS 实际文件/网络隔离、Linux 其他 Provider 与协议的目的端控制，均是开发缺口，不是仅缺凭据；缺项关闭 |
+| 07c · OS 隔离 | Linux bwrap 独立网络、独立 HOME/退出证明、R98–R100 受签 Claude Code 与 R110–R112 Codex 纯文本逐次审批网络出口，R106 单进程 LPAC 辅助检查、R108 macOS 单独签名的 App Sandbox 辅助程序检查，R182–R185 将隔离检测、挂起核对及清理用于 Windows 单程序离线 ACP v2 文字任务 | Windows 其他外部进程及工作区 ACL、macOS 实际文件/网络隔离、Linux 其他 Provider 与协议的目的端控制，均是开发缺口，不是仅缺凭据；缺项关闭 |
 | 08 · Git/工作树效果 | 命名隔离树、Git ref/树 OID、checkpoint/保全、未知结果、不覆盖，R28 本地文件/归档；R34 当前 Unix 受管工作树分支/HEAD 引用及 base OID 核验（非对象完整性） | setup 审核实际执行，完整三端孤儿核对、真实取消/资源回收，保留而非盲删；Windows/reftable、分支其他动作尚未接通 |
 | 09a · Claude Code | stream_json 协议/turn 权限适配、旧聊天保留、Linux 主窗口受限 Messages 请求、R166 起分段响应及受权签发人全包费用控制 | 已登录受管真实两回合、决策/退出/恢复、硬限额真账单；跨平台隔离链 |
 | 09b · Codex | JSON-RPC typed id、thread/turn、批准一次，普通模式保留 reserve，R166 起受签纯文本 Responses 按段核对，需独立签发全包限额才可严格准入 | 真实 app-server 版本双回合、断流/恢复、请求与账单一致性 |
-| 10 · ACP | v1 协商/session/permission；R60 v2 独立协商、回放同步、消息插入和实时状态，R115–R116 后台列表、跟进状态和根会话关闭，R117–R118 版本和双摘要准入，R122–R124 当前能力与后台对象单独取消 | 至少一个真实 v1 登录/驻留/load，ACP v2 指定版本运行、断线重建活动回合及真实交互仍缺 |
+| 10 · ACP | v1 协商/session/permission；R60 v2 独立协商、回放同步、消息插入和实时状态，R115–R116 后台列表、跟进状态和根会话关闭，R117–R118 版本和双摘要准入，R122–R124 当前能力与后台对象单独取消，R182–R185 Windows x64 仅限指定的离线文字程序 | 至少一个真实 v1 登录/驻留/load，ACP v2 指定版本运行、断线重建活动回合及真实交互仍缺 |
 | 11 · 迁移 | 旧线程幂等/损坏隔离，v12 设备授权代次，v13 automation；R28 SQLite 安全备份，R30 换代冻结 Run / 撤销待决，R62 受管历史清理，R65 还原时精确重核本地删除决定，R147–R149 归档撤销副本保留与中断核对，R174–R177 归档 Git 产物逐项复核及备份隔离 | 任务详情已显示冻结状态并关闭旧授权操作；R56 已能从本人冻结历史另建待批 Run，旧授权不恢复；三端旧包升级/回滚/真实备份 |
 | 12 · 收件箱/UI | 五入口既有 Fleet、审批/Run tools、Usage 扫描取消、三模型与移动接续，R30 catalog 实际边界、旧代次恢复及冻结 Run 只读历史，R64 增加 CLI 路径与快捷命令 | 三端 native/browser、双语主题/字号、分离窗口和 IME；完整旧聊天/多屏和崩溃回归 |
 | 13 · Diff | 基线的多行锚点、重命名、快照/二次修订、检查点，R150–R153 按仓库定位相同树对象与配额复核 | 多仓同 SHA、重命名重复行、实际批注二轮改码和 UI 证据 |
@@ -155,7 +157,7 @@
 | 03 | CC/Codex/ACP v1 状态机、严格 id/epoch、v2 禁降级及实时后台对象逐项取消 | 指定真实版本，两回合，原请求、断线和无重复/权限副作用 |
 | 04 | Unix UID/文件身份、Windows 首管道/双向实际 SID/LUID/session/DACL、CLI discovery、配对和最小回执、72 commands | Win 跨主体/私有 discovery 原生证明、完整 Profile ACL、三端 CLI 负例、lease/argv/环境泄漏检查 |
 | 05 | 故障和 unknown、孤儿保全、R28/R30 no-overwrite/restore | 真四断点 kill/restart、资源和效果计数、对账/退出证明 |
-| 06 | grant/Vault/SQLite/目标绑定、严格不可用；全祖先链及当前授权回执重放检查、读取不存正文；MFA 无模拟成功 | AppContainer/macOS/Linux 网络隔离、逐域越权/出口/原生目标、副作用与缓存泄漏检查 |
+| 06 | grant/Vault/SQLite/目标绑定、严格不可用；全祖先链及当前授权回执重放检查、读取不存正文；MFA 无模拟成功，Windows ACP 文字任务按独立批准和实际容器复核 | AppContainer/macOS/Linux 网络隔离、逐域越权/出口/原生目标、副作用与缓存泄漏检查 |
 | 07 | 预览/owner/版本、R78 同派发票据切换、手机精确目标/代次/单次证明、私有主动权限通知与旧回复 epoch 围栏 | 双窗口竞争/关闭并回、真机、IME、本人认证、超时无写 |
 | 08 | 五入口与 Run Tools、扫描取消、catalog 准入声明及旧代次清理 | 三端两语言/主题/字号/尺寸、快捷键/IME/分离窗口、真实断线 |
 | 09 | Diff 锚/工作树保全、ZIP/文档 no-overwrite 额外保护；R89–R91 文档核对与部分中断恢复，R34 Unix 受管工作树精确分支/HEAD ref 与 base 比较、单普通文件元数据 | 两仓并发、setup、锚点重命名与真实修订、原 index/未选树保全；完整 Git 真机及 Windows |
@@ -276,7 +278,7 @@
 | B-GITHUB | 授权真实测试组织/仓库、PR、粒度化 GitHub credential；禁止本轮未经授权 push/PR/workflow | 真实评论、Review/Checks/logs、30s/2min 长跑、10/8、head 变更与失败恢复；分步批准、绝不自动合并；AC-12/14/18 |
 | B-MOBILE | 合法测试配对设备、三端匹配 QA app 与移动真机/网络/离线 fixture；AC-07/08/13 | 真机操作/观察者负例、撤权/重连、草稿、真实 repo clone/commit/双向接续；保留精确代次证据 |
 | B-PERSONAL | 专用测试邮件/日历/联系人、独立 browser/profile 和本地 OCR/ASR 模型、授权 MFA 目标；无个人凭据或真实消息写入 | 在实际安全 broker 完成后逐目标托管；明确本人选择/批准、数据与代码隔离、模拟外部效果不能验收；AC-06/12/19 |
-| B-QA-HOSTED | 用户未授权推送或触发 GitHub 工作流；无当前 SHA runner receipts | 授权后按 [当前 73 项选择](delivery.md) 精确核对，三端 browser/native-release、ui-contract 与完整 crash-regression；取 selection/ci-summary/runner_receipt/source SHA/case digest；AC 全部 |
+| B-QA-HOSTED | 用户未授权推送或触发 GitHub 工作流；无当前 SHA runner receipts | 授权后按 [当前 74 项选择](delivery.md) 精确核对，三端 browser/native-release、ui-contract 与完整 crash-regression；取 selection/ci-summary/runner_receipt/source SHA/case digest；AC 全部 |
 | B-SIGN-RELEASE | 签名与发布专用凭据、三端包、正式升级/回滚、G1–G11；无本轮发行授权 | 同 SHA core-only/full crash-regression，`first_release_run`、signed capabilities 受信 dispatch、平台/包身份/签名清单和审计；AC-15/17 |
 | B-PERF | 真实 1/3/5 Worker、固定 Provider/隔离环境、对比 baseline、同 SHA 托管指标 | 记录 startup、event/DB、slot、取消延迟、p95/资源峰值、进程终态与负例；本机 store 计数/时间不是生产性能验收 |
 
@@ -284,7 +286,7 @@
 
 <a id="development-queue"></a>
 
-### 5.1 · R39 再核查及 R40–R181 更新：可实施开发优先队列（非环境 BLOCKED）
+### 5.1 · R39 再核查及 R40–R185 更新：可实施开发优先队列（非环境 BLOCKED）
 
 以下按安全/正确性与依赖排序，依据实际生产入口与最新设计 §5–8、10–11，而非再抄历史完成声明。这里列出的项目均仍属**未完成开发**；其现有子集及已实现待验证的测试条件见各具体分轮、表 1–4。不应因无账号或 runner 跳过本地可编码、可单元验证的部分。
 
@@ -293,7 +295,7 @@
 | 1 · 21a/14a · 价表与预算可信度 | R52 签名价表校验与不可变来源窗口、R55 最终账单及修订、R69 签发目录按源码与摘要检查已接入。R83–R84 已支持外部签发的多币种单轮对账与历史复核。R99 在缺少可证明上界时拒绝在线严格模式。R101–R102 增加受权签发人全包单价、任务次数控制、超额实际入账和密钥暂停。R110 在同一上界条件下增加 Codex 文本请求。R154–R157 分离用量日志读取与 SQLite 写入，按批更新账本、断点与恢复票据。R158–R161 统一自然日范围和各维度计量核验。R162–R165 受管网关对真实 429 走账户等待、一次性复核和原预算再次核验。仍需供应商真实订阅与多币种计量、跨账期纠错和全部适配器严格限额。 | 需对照签发、撤销、过期、错误模型、上报费用和真实账期回执。 |
 | 2 · 21a · 周期续订/结转 | R53 可选择过期复合策略与明确继承旧边界，未决或未知费用继续保全。R79 按批次最终总额核对阈值，迟到正差额计入当前周期。R81 显示最近 20 期结账记录并核对回执。R82 在写事务内核对结账金额摘要。R85 将高于预留的签名净额计入未决下限。R92–R93 可在主窗口显式确认当期在途冻结，保留原始拆分并全额计入下一周期。R103 逐轮核对当前金额、正差额、下调和未决金额，阻止合计相同的明细更正沿用旧确认。仍需真实供应商账期与持续纠错。 | 已有复合周期和保守 hold 测试，需延迟账单、在途撤销和真实周期切换记录。 |
 | 3 · 03/06/07c · Windows 全私有 profile | R54 增加 Windows 私有目录、锁、SQLite 文件集和受控句柄的权限检查。宽权限旧文件拒绝直接接管。R66 同实例最小回执已接入。R70 清理同桶过期证明，R73 支持同代次跨重启本人核对。R80 增加低频桶和旧平铺证明的离线预览与清理。R86 支持私有目录内旧文件的离线权限迁移。R94–R95 支持本人只读共享数据根目录的离线迁移及桌面引导。R104–R105 增加新 Worker 租约私有发布、跨代次清理保护和最多 512 个规范旧目录的离线收紧。R145–R146 增加完整清单至 16,384 个目录的逐批确认、全部成员复核及父目录最后收紧。超出上限不修改。曾允许写入的数据仍需可信备份恢复及真实系统权限取证。 | 仅交叉检查不能证明系统权限。需原生 SID/LUID、ACL、替换、链接和 WAL 重开日志。 |
-| 4 · 02/07c/09/10 · 强隔离与真实 Provider | `provider_guard::sandbox` 非 Linux 直接拒绝；R96 删除 Linux 公共沙箱共享主机网络开关，明确拒绝 `network=true`，已证明的断网不等于出站授权。R98–R100 已接入 Linux 主窗口单一 Claude Code 只读计划、受签清单、逐请求确认、限目标 HTTPS 及取消。R106–R107 增加 Windows 受限辅助进程单独检查、Linux 回环正负例及检查超时。R108–R109 增加 macOS 独立签名辅助程序的 App Sandbox 检查及签名包对照。R110–R112 增加限模型、关闭工具的 Codex Responses 逐次审批。R166–R169 两种受签网关按段返回已核验文本，终态在完整响应复核后释放，慢读可撤销，主窗口显示已核对字节。仍需其他协议、真实 CLI 兼容、撤权实测、登录换代，同时各平台构建真实 restricted token/AppContainer/ACL 或 macOS 受支持隔离/专用受控 executor；不允许 host network、主凭据或 naked fallback。 | `provider_home`/`provider_guard` 驻留重验、`cc_d4_tests.rs`/`codex_actor_tests.rs`/`acp_actor_tests.rs` 有协议/受控 fixture，缺真实 provider 文件/网络/凭据三端负例及实际两轮恢复。开发独立于个人账号；仅 TLS/真实登录、供应商两轮/限额及系统原生取证属外部条件。 |
+| 4 · 02/07c/09/10 · 强隔离与真实 Provider | `provider_guard::sandbox` 非 Linux 直接拒绝；R96 删除 Linux 公共沙箱共享主机网络开关，明确拒绝 `network=true`，已证明的断网不等于出站授权。R98–R100 已接入 Linux 主窗口单一 Claude Code 只读计划、受签清单、逐请求确认、限目标 HTTPS 及取消。R106–R107 增加 Windows 受限辅助进程单独检查、Linux 回环正负例及检查超时。R108–R109 增加 macOS 独立签名辅助程序的 App Sandbox 检查及签名包对照。R110–R112 增加限模型、关闭工具的 Codex Responses 逐次审批。R166–R169 两种受签网关按段返回已核验文本，终态在完整响应复核后释放，慢读可撤销，主窗口显示已核对字节。R182–R185 增加 Windows x64 明确指认的离线 ACP 文字程序，以独立批准、双摘要、实际 LPAC 及 Job 和回收核验约束运行。仍需其他协议、真实 CLI 兼容、撤权实测、登录换代，扩展 Windows 工作区、macOS 受支持隔离及专用受控执行器；不允许 host network、主凭据或 naked fallback。 | `provider_home`/`provider_guard` 驻留重验、`cc_d4_tests.rs`/`codex_actor_tests.rs`/`acp_actor_tests.rs` 有协议/受控 fixture，缺真实 provider 文件/网络/凭据三端负例及实际两轮恢复。开发独立于个人账号；仅 TLS/真实登录、供应商两轮/限额及系统原生取证属外部条件。 |
 | 5 · 14/21a · 多账户与归属 | R55 实现凭据证明与最终账单，R61 增加派发前账户匹配、受管登录种子复核和自动化实例绑定。R74 依据既有预留阻止计费实例回退及跨账号变更。未受证的会话标签不得享受账户豁免。R87 核验实际 HOME 副本后再绑定会话。R96–R97 新增 Linux 主窗口签名账户选择、启动与恢复期间的原位置核验、备份暂停和同编号替换拒绝。R113–R114 已实现提前复核指定签名后继、到期调度时再次核对并自动切换或暂停、本人取消及恢复清除。R162–R165 按服务端、签发方和账户保留限流状态，换代不解除限制。仍需供应商侧续签接入、跨平台配置、计量订阅和更正。 | 核查同会话跨账户归属、过期、撤销、实例换代、无 usage 时重算及实际账单。 |
 | 6 · 10/20a/21c · ACP v2、PTY、内部 MCP | R59 增加内部 stdio 委派与真实 CLI 托管场景，R60 分离 ACP v2 协商、回放、权限、当前状态和插入响应。R88 为显式 v2 增加绝对可执行路径约束、协议分派和驻留版本检查。R115–R116 对后台清单未清空或未知的派发保留执行槽，并接入根会话关闭。R117–R118 复核宿主指定的程序与 CLI 摘要、名称与版本、审批及恢复时的版本绑定。R119–R121 Linux 指定 PTY 的单次隔离、输入与退出复核接入。R122–R124 对当前后台终端、工具调用与子会话前台提供单项取消，分别核对回放边界、当前能力和宿主权限。R125–R128 为内部 MCP 签发独立的受限租约，新增 Codex 与 ACP v2 会话配置和主窗口只读委派。支持恢复的协调者换代先核对退出。R170–R173 支持经宿主明确配置的 PTY 最多八行输入，逐次核对画面、预算、效果与退出。仍需活动回合中断恢复、仅驻留适配器的可靠重连、交互式终端状态恢复和其他平台支持。维持 P3 边界。 | 需同源 CLI、跨进程撤销和取消、ACP v1/v2 真实回合与后台实体生命周期、37 项 PTY 独立兼容及退出证据。 |
 | 7 · 16–22 · 独立域执行先于连接器扩张 | R33 SQLite 独立单表审批与 R37 DOCX 是真实有界子集；`live_reads.rs` 多数调用现有桌面对象，`db_qualification` 资格不等于 Worker 身份；`controlled_exec` 仅底层、`domain_dispatch_p2` 个人域 fail-closed，`domain_dispatch::plugin.invoke` 有 registry 权限校验但无真实 scoped RPC。R129–R132 Linux 已加入独立会话管理、精确本人审核、只读 PostgreSQL 固定列、撤销、一次领取及持久状态。R133–R135 增加 MySQL 受限角色的精确服务器核对、列投影与跨引擎拒绝。R136–R138 增加独立 Redis 键存在性与单一布尔值，禁止全库扫描。R139–R140 增加 PostgreSQL 授权范围和多引擎失败分类核对。R178–R181 增加 Linux 独立 SSH 与 SFTP 固定比对、主机变更复核和取消，仍需远端停止证据与其他受控操作。R67–R78 已接入 Unix 文件提案、同文件撤销和中断状态查询，R89–R90 增加按任务核对、取消暂存和补回执。R141–R144 增加工作树单文件构建/测试，隔离输入、时限、撤销和一次领取退出码。仍需其他中断状态、Windows 和项目级 build/test，不能以策略门控、主窗口共享 session、任意命令透传冒充功能。 | 已有 SQLite 单次与 DOCX 有界投影真实新回归（实际 Core 运行须取证）、R30 FTS、Git 分支 unit；需各目标的具体入口/取消/结果/重连/泄漏负例与独立真实 fixture。仅远程真实实例/凭据、模型摘要、真实签名 broker 属 B-*；connector 与生命周期仍开发。 |
@@ -303,6 +305,6 @@
 
 ## 6 · 本地检查、托管验证、正式发行
 
-本地增量见 [R178–R181](rounds-178-181.md)、[R174–R177](rounds-174-177.md)、[R170–R173](rounds-170-173.md)、[R166–R169](rounds-166-169.md)、[R162–R165](rounds-162-165.md)、[R158–R161](rounds-158-161.md)、[R154–R157](rounds-154-157.md)、[R150–R153](rounds-150-153.md)、[R147–R149](rounds-147-149.md)、[R145–R146](rounds-145-146.md)、[R141–R144](rounds-141-144.md)、[R139–R140](rounds-139-140.md)、[R136–R138](rounds-136-138.md)、[R133–R135](rounds-133-135.md)、[R129–R132](rounds-129-132.md)、[R125–R128](rounds-125-128.md)、[R122–R124](rounds-122-124.md)、[R119–R121](rounds-119-121.md)、[R117–R118](rounds-117-118.md)、[R115–R116](rounds-115-116.md)、[R113–R114](rounds-113-114.md)、[R110–R112](rounds-110-112.md)、[R108–R109](rounds-108-109.md)、[R106–R107](rounds-106-107.md)、[R104–R105](rounds-104-105.md)、[R101–R103](rounds-101-103.md)、[R98–R100](rounds-98-100.md)、[R96–R97](rounds-96-97.md)、[R94–R95](rounds-94-95.md)、[R91–R93](rounds-91-93.md)、[R89–R90](rounds-89-90.md)、[R86–R88](rounds-86-88.md) 与 [R83–R85](rounds-83-85.md)，其余分轮见本文顶部的记录。以下为历史基线。
+本地增量见 [R182–R185](rounds-182-185.md)、[R178–R181](rounds-178-181.md)、[R174–R177](rounds-174-177.md)、[R170–R173](rounds-170-173.md)、[R166–R169](rounds-166-169.md)、[R162–R165](rounds-162-165.md)、[R158–R161](rounds-158-161.md)、[R154–R157](rounds-154-157.md)、[R150–R153](rounds-150-153.md)、[R147–R149](rounds-147-149.md)、[R145–R146](rounds-145-146.md)、[R141–R144](rounds-141-144.md)、[R139–R140](rounds-139-140.md)、[R136–R138](rounds-136-138.md)、[R133–R135](rounds-133-135.md)、[R129–R132](rounds-129-132.md)、[R125–R128](rounds-125-128.md)、[R122–R124](rounds-122-124.md)、[R119–R121](rounds-119-121.md)、[R117–R118](rounds-117-118.md)、[R115–R116](rounds-115-116.md)、[R113–R114](rounds-113-114.md)、[R110–R112](rounds-110-112.md)、[R108–R109](rounds-108-109.md)、[R106–R107](rounds-106-107.md)、[R104–R105](rounds-104-105.md)、[R101–R103](rounds-101-103.md)、[R98–R100](rounds-98-100.md)、[R96–R97](rounds-96-97.md)、[R94–R95](rounds-94-95.md)、[R91–R93](rounds-91-93.md)、[R89–R90](rounds-89-90.md)、[R86–R88](rounds-86-88.md) 与 [R83–R85](rounds-83-85.md)，其余分轮见本文顶部的记录。以下为历史基线。
 
 精确结果和分轮 SHA 见 [R23–R30 台账](rounds-23-30.md)。 R30 最终 Rust 196 passed / 0 failed / 11 ignored（含 8 mobile）、CLI 8/8、integration 仅编译通过，Fleet 20/20、tools 230/0/4；`pnpm build`、`check:refactor`、QA 静态 audit 通过。全仓格式检查仍有 55 个未改基线差异。 全量 Vitest 期间发现飞书与 ASR 的独立代理设置回归；已将 `91be7244e` 原始 tracked 源码以 Git archive 提取到隔离临时目录，复用同一安装依赖单独运行 `FeishuAdapterSettings.test.tsx`、`AsrPanel.test.tsx`，结果 17 passed / 2 failed，复现相同两个失败（代理字段为空与找不到 Connected 状态）。本轮不改设置模块或弱化断言；全量 `pnpm test` 9057 passed / 5 failed / 23 skipped，4/1091 文件失败。当前两编辑器文件组合复测 254 passed / 1 failed / 19 skipped，TypeScript 导航与未保存 buffer 恢复通过，Java 导航仍失败；基线 R22 WorkspaceEditorLifecycle 13/13、导航定向 2/2 通过；R22 完整 CodeWorkspaceTab 241 passed / 1 failed / 19 skipped，失败项不同（项目级配置切换）。当前 Java/TypeScript 导航独立定向最终 2/2，不能认定组合运行失败是同一既有基线或已解决；不得将定向结果替换原全量结果。Fleet 20/20 定向通过，工具契约 230/0/4、三端 38 IDs 静态规划 9 entries / 0 gaps / 0 unreviewed；精确最终 Rust、CLI、构建与编译记录见台账。基线复现不等于正式签收。本机严格限单元/契约/静态/格式/构建；integration 只编译，未执行托管或签名用例。计划与审计不能算验收。若当前 HEAD 未获对应 hosted receipts，视所有 AC 未签收。P3 原能力不扩展，仍需既有回归。

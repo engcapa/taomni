@@ -182,3 +182,67 @@ impl Drop for Stage {
         let _ = self.remove();
     }
 }
+
+// Only a separate, pinned self-contained executable is made visible.
+// Keep the handle on the measured copy through launch and shutdown.
+fn matches_digest(mut file: &File, expected: &str) -> Result<()> {
+    use sha2::{Digest, Sha256};
+    let mut hash = Sha256::new();
+    let mut buf = [0u8; 65536];
+    let mut bytes = 0u64;
+    loop {
+        let n = file.read(&mut buf).map_err(|_| ())?;
+        if n == 0 {
+            break;
+        }
+        bytes += n as u64;
+        require(bytes <= MAX_CLI)?;
+        hash.update(&buf[..n]);
+    }
+    require(bytes > 0 && hex::encode(hash.finalize()) == expected)
+}
+
+impl Stage {
+    pub(super) fn verify_cli(&mut self, expected: &str) -> Result<()> {
+        let file = pin(&self.exe, false)?;
+        matches_digest(&file, expected)?;
+        self.handles.push(file);
+        Ok(())
+    }
+
+    pub(super) fn install_worker(
+        &mut self,
+        package: &str,
+        origin: &Path,
+        expected: &str,
+        live: &impl Fn() -> bool,
+    ) -> Result<PathBuf> {
+        let source = pin(origin, false)?;
+        let size = source.metadata().map_err(|_| ())?.len();
+        require((1..=MAX_CLI).contains(&size))?;
+        let acl = Descriptor::new(&token::current_user()?, Some(package))?;
+        let path = self.root.join("taomni-acp.exe");
+        let mut target = acl.create(&path)?;
+        self.files.push(path.clone());
+        let mut reader = source.take(MAX_CLI + 1);
+        let mut bytes = 0u64;
+        let mut buf = [0u8; 65536];
+        loop {
+            require(live())?;
+            let n = reader.read(&mut buf).map_err(|_| ())?;
+            if n == 0 {
+                break;
+            }
+            bytes += n as u64;
+            require(bytes <= size)?;
+            target.write_all(&buf[..n]).map_err(|_| ())?;
+        }
+        require(bytes == size)?;
+        target.sync_all().map_err(|_| ())?;
+        drop(target);
+        let pinned = pin(&path, false)?;
+        matches_digest(&pinned, expected)?;
+        self.handles.push(pinned);
+        Ok(path)
+    }
+}

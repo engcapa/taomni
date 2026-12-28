@@ -1,0 +1,189 @@
+id: TC-AGENT-065
+title: Keep Windows ACP offline plans restricted to task text
+description: Renderer fixture for a pinned text-only peer. No Windows process, credential, file or network access.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 80
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=acp-text
+- vault_first_run: qa-agent-065
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="agents-dispatch-open"]'
+- wait_for: '[data-testid="fleet-new-run-modal"]'
+- assert_not_visible: '[data-testid="fleet-acp-peer"]'
+- fill:
+    selector: '[data-testid="fleet-new-run-project"]'
+    value: example
+- fill:
+    selector: '[data-testid="fleet-new-run-objective"]'
+    value: Summarize a supplied sentence
+- select_option:
+    selector: '[data-testid="fleet-new-run-scope"]'
+    value: edit
+- select_option:
+    selector: '[data-testid="fleet-new-run-agent"]'
+    value: acp-v2
+- assert_text:
+    selector: '[data-testid="fleet-acp-peer"]'
+    contains: offline-example · 1.0
+- assert_text:
+    selector: '[data-testid="fleet-acp-peer"]'
+    contains: isolated AppContainer
+- assert_not_visible: '[data-testid="fleet-request-model"]'
+- assert_disabled: '[data-testid="fleet-new-run-scope"]'
+- assert_text:
+    selector: '[data-testid="fleet-plan-scope"]'
+    contains: Only task text reaches the offline program
+- assert_not_visible: '[data-testid="fleet-request-redis-version"]'
+- select_option:
+    selector: '[data-testid="fleet-new-run-agent"]'
+    value: Codex
+- assert_not_visible: '[data-testid="fleet-acp-peer"]'
+- assert_enabled: '[data-testid="fleet-new-run-scope"]'
+- select_option:
+    selector: '[data-testid="fleet-new-run-agent"]'
+    value: acp-v2
+- assert_disabled: '[data-testid="fleet-new-run-scope"]'
+- assert_text:
+    selector: '[data-testid="fleet-plan-scope"]'
+    contains: Only task text reaches the offline program
+- assert_not_visible: '[data-testid="fleet-request-redis-version"]'
+- assert_enabled: '[data-testid="fleet-new-run-submit"]'
+- click: '[data-testid="fleet-new-run-submit"]'
+- wait_for: '[data-testid="fleet-plan-approve"]'
+- assert_text:
+    selector: '[data-testid="fleet-acp-text-approval"]'
+    contains: offline-example · 1.0
+- assert_text:
+    selector: '[data-testid="fleet-acp-text-approval"]'
+    contains: Only task text reaches the offline program
+- assert_text:
+    selector: '[data-testid="fleet-task-detail"]'
+    contains: acp-v2
+- assert_enabled: '[data-testid="fleet-plan-cancel"]'
+- assert_not_visible: '[data-testid="fleet-task-stop"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: A Windows offline ACP v2 plan clears write access, disables tools and stays subject to human approval.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-SEL-01
+    - UI-INP-01
+    - UI-PAT-06
+    - UI-DLG-04
+    - UI-I18N-01
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 9
+    - 10
+    - 11
+    - 12
+    - 19
+    - 22
+    - 27
+    checkpoints:
+    - step: 3
+      expectation: The shell is ready.
+    - step: 5
+      expectation: Fleet is connected.
+    - step: 7
+      expectation: The plan form opens.
+    - step: 8
+      expectation: No peer is announced for Claude.
+    - step: 13
+      expectation: The selected peer name and version are visible.
+    - step: 14
+      expectation: Configured metadata is not treated as proof of execution.
+    - step: 15
+      expectation: External model permission is not available for ACP.
+    - step: 16
+      expectation: Write access is unavailable for the isolated program.
+    - step: 17
+      expectation: The preview explains the text boundary and excludes workspace, credentials and tools.
+    - step: 18
+      expectation: No extra service permission is shown.
+    - step: 20
+      expectation: Switching to Codex clears the peer display.
+    - step: 21
+      expectation: Switching providers restores the normal permission selector.
+    - step: 23
+      expectation: Write access is unavailable for the isolated program.
+    - step: 24
+      expectation: The preview explains the text boundary and excludes workspace, credentials and tools.
+    - step: 25
+      expectation: No extra service permission is shown.
+    - step: 26
+      expectation: The main window can submit the bound read-only plan.
+    - step: 28
+      expectation: The plan is pending approval.
+    - step: 29
+      expectation: The pending approval names the specific program and version.
+    - step: 30
+      expectation: The user can review the offline boundary again before approving.
+    - step: 31
+      expectation: The task is assigned to the explicit v2 selector.
+    - step: 32
+      expectation: Cancellation remains available.
+    - step: 33
+      expectation: An unapproved plan has no active process.
+    - step: 34
+      expectation: No runtime errors.
+    results:
+    - 3
+    - 5
+    - 7
+    - 8
+    - 13
+    - 14
+    - 15
+    - 16
+    - 17
+    - 18
+    - 20
+    - 21
+    - 23
+    - 24
+    - 25
+    - 26
+    - 28
+    - 29
+    - 30
+    - 31
+    - 32
+    - 33
+    - 34
+  visual:
+  - check: Peer name and version
+    method: manual
+    reason: Verify both locales, keyboard selection, long names, IME, focus, themes and both font endpoints.
+  native:
+  - check: Real LPAC text peer
+    method: external
+    reason: Run the matching Windows hosted job. Verify the paired executable hashes, same-profile access denials, private
+      pipes, fresh session, no workspace or lease, stop and cleanup. Repeat with a changed peer, revoked Vault, stale dispatch
+      and rejected tool request. Check a real offline peer separately.
+ui_standard:
+- UI-BTN-01
+- UI-BTN-04
+- UI-SEL-01
+- UI-INP-01
+- UI-PAT-06
+- UI-DLG-04
+- UI-I18N-01

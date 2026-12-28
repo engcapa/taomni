@@ -110,6 +110,17 @@ pub(super) fn create(
             (true, Some(pin)) if pin == super::pty_catalog::target(&lead)?.binding() => {}
             _ => return Err(super::pty_catalog::denied()),
         }
+        if super::acp_peer::requested(&lead)
+            && (!params.contains_key("acpPeerRef")
+                || !super::domain_auth::is_desktop_human(principal)
+                || principal.channel != "desktop:main")
+        {
+            return Err(OrchestrationError::new(
+                ErrorCode::ScopeDenied,
+                false,
+                "orch.error.invalidApprovedScope",
+            ));
+        }
         if let Some(expected) = params.remove("acpPeerRef") {
             if !params
                 .get("leadAgent")

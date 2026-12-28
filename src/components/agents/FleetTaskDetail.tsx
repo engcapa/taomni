@@ -1,3 +1,4 @@
+import { textApproval } from "../../lib/orchestration/acpPeer";
 import { build, canApproveJob, jobAction } from "../../lib/orchestration/workspaceJob";
 import { FleetWorkspaceJob } from "./FleetWorkspaceJob";
 import { databaseTask, databaseOptions, selectedDatabase, remoteAction } from "../../lib/orchestration/databaseSession";
@@ -126,6 +127,9 @@ export function FleetTaskDetail({
     ? JSON.stringify([generation, task.runId, task.id, task.revision]) : null;
   const epoch = useVaultStore((s) => s.securityEpoch);
   const locked = useVaultStore((s) => s.state === "locked" || s.requiresUnlock || s.transitionPending);
+  const textPeer = useOrchestrationStore((s) => textApproval(task, s.acpV2Peer));
+  const textInvalid = useOrchestrationStore((s) => s.error === "orch.error.acpUnsynchronized");
+  const textPending = textPeer !== undefined && (!textPeer || textInvalid || locked || label !== "main");
   const database = selectedDatabase(task?.requestedScope);
   const dbAllowed = useOrchestrationStore((s) => databaseTask(task, s.capabilities));
   const dbFailed = useOrchestrationStore((s) => s.error === "orch.error.sessionReadUnavailable");
@@ -398,6 +402,13 @@ export function FleetTaskDetail({
             {t(databaseOptions[database].approve)}
           </label> : <p role="alert">{t(remoteAction(database) ? "orchestration.remoteSessionChanged" : "orchestration.dbChanged")}</p>)}
           {delegation.control}
+          {textPeer !== undefined && <p data-testid="fleet-acp-text-approval" className="break-words"
+            role={textPending ? "alert" : "status"}>
+            {textPending || !textPeer ? t("orchestration.acpPeerChanged") : <>
+              {t("orchestration.acpTextPeer", { name: textPeer.name, version: textPeer.version })}{" "}
+              {t("orchestration.acpTextScope")}
+            </>}
+          </p>}
           {terminal && (ptyPlan && ptyPreset ? <label className="flex min-h-6 items-center gap-2">
             <input className="taomni-checkbox" type="checkbox" data-testid="fleet-approve-pty"
               checked={ptyTarget === ptyPlan} disabled={Boolean(busyAction)}
@@ -424,9 +435,9 @@ export function FleetTaskDetail({
                 variant="primary"
                 data-testid="fleet-plan-approve"
                 busy={busyAction === "plan-approve"}
-                disabled={!connected || delegation.missing || dbPending || jobPending || needsPtyReview || Boolean(busyAction) || (!!modelPlan && modelTarget !== modelPlan)}
+                disabled={!connected || textPending || delegation.missing || dbPending || jobPending || needsPtyReview || Boolean(busyAction) || (!!modelPlan && modelTarget !== modelPlan)}
                 onClick={() => {
-                  if (!canMutateCurrentRun() || delegation.missing || dbPending || jobPending || needsPtyReview || (modelPlan && modelTarget !== modelPlan)) return;
+                  if (!canMutateCurrentRun() || textPending || delegation.missing || dbPending || jobPending || needsPtyReview || (modelPlan && modelTarget !== modelPlan)) return;
                   setBusyAction("plan-approve");
                   const scope = ["worktree:read"];
                   if (editTask === task.id && task.requestedScope?.includes("worktree:write")) scope.push("worktree:write");

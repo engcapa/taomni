@@ -1,8 +1,10 @@
-//! Runtime LPAC self-check for a paired helper, not a provider launch.
+//! Runtime LPAC checks run before any offline ACP launch.
 //! A local positive control and exact denial codes are mandatory. No public
 //! host is contacted and there is no fallback to ambient execution.
 mod job;
+mod pipes;
 mod stage;
+pub mod text;
 mod token;
 
 use super::Evidence;
@@ -38,20 +40,29 @@ fn listener() -> Result<TcpListener> {
 
 fn probe(cli: &Path, version: &str, live: &impl Fn() -> bool) -> Result<Evidence> {
     require(live())?;
-    let listener = listener()?;
     let mut profile = token::Profile::new()?;
     let mut stage = stage::Stage::create(cli, &profile.text()?)?;
-    let port = listener.local_addr().map_err(|_| ())?.port();
-    let code = job::execute(&profile, &stage.root, &stage.exe, port, version, live)?;
-    let no_connection = listener
-        .accept()
-        .is_err_and(|e| e.kind() == std::io::ErrorKind::WouldBlock);
-    let mut evidence = super::decode(code, no_connection).ok_or(())?;
-    require(live())?;
+    let mut evidence = measure(&profile, &stage, version, live)?;
     let files = stage.remove();
     let container = profile.remove();
     evidence.cleaned = files && container;
     Ok(evidence)
+}
+
+fn measure(
+    profile: &token::Profile,
+    stage: &stage::Stage,
+    version: &str,
+    live: &impl Fn() -> bool,
+) -> Result<Evidence> {
+    let listener = listener()?;
+    let port = listener.local_addr().map_err(|_| ())?.port();
+    let code = job::execute(profile, &stage.root, &stage.exe, port, version, live)?;
+    let no_connection = listener
+        .accept()
+        .is_err_and(|e| e.kind() == std::io::ErrorKind::WouldBlock);
+    require(live())?;
+    super::decode(code, no_connection).ok_or(())
 }
 
 pub fn check(cli: &Path, version: &str, live: impl Fn() -> bool) -> Evidence {

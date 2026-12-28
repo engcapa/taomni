@@ -11,7 +11,7 @@ import { databaseCapabilities, databaseTask, selectedDatabase } from "../lib/orc
 import { canDelegate, delegateReceipt, delegationReview, invalidDelegateReview } from "../lib/orchestration/delegatePlan";
 import { planScope, type RunPlan } from "../lib/orchestration/runPlan";
 import { readPtyPresets, type PtyPreset } from "../lib/orchestration/ptyReview";
-import { readAcpPeer, type AcpPeer } from "../lib/orchestration/acpPeer";
+import { readAcpPeer, textApproval, type AcpPeer } from "../lib/orchestration/acpPeer";
 import {
   orchestrationRequest,
   orchestrationSubscribe,
@@ -383,6 +383,14 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
     const database = decision === "approve" && selectedDatabase(approvedScope);
     const planned = state.tasks.filter((task) => task.runId === runId && task.planOnly);
     const job = decision === "approve" && jobAction(approvedScope);
+    const text = decision === "approve" ? planned.map((item) => textApproval(item, state.acpV2Peer))
+      .find((peer) => peer !== undefined) : undefined;
+    if (text !== undefined) {
+      if (!text || state.windowLabel !== "main" || state.loading || planned.length !== 1 || delegateReview
+        || state.error === "orch.error.acpUnsynchronized"
+        || approvedScope?.length !== 1 || approvedScope[0] !== "worktree:read") return false;
+      params.acpPeerRef = text.peerRef;
+    }
     if (decision === "approve" && (job || planned.some((task) => jobAction(task.requestedScope)))) {
       if (!job || state.windowLabel !== "main" || state.loading || planned.length !== 1
         || !canApproveJob(planned[0], state.capabilities, job) || state.error === "orch.error.sessionReadUnavailable"
@@ -406,8 +414,8 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
     if (expectedBaseRef) params.expectedBaseRef = expectedBaseRef;
     const resp = await orchestrationRequest("run.approve", params);
     if (generation !== get().generation) return false;
-    if ((database || job || delegateReview) && resp.ok && !delegateReceipt(resp.result, runId, decision)) {
-      set({ error: database || job ? "orch.error.sessionReadUnavailable" : "orch.error.delegateReceiptMissing" });
+    if ((text || database || job || delegateReview) && resp.ok && !delegateReceipt(resp.result, runId, decision)) {
+      set({ error: text ? "orch.error.acpUnsynchronized" : database || job ? "orch.error.sessionReadUnavailable" : "orch.error.delegateReceiptMissing" });
       return false;
     }
     if (!resp.ok) {

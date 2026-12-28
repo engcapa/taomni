@@ -27,11 +27,16 @@ use windows_sys::Win32::{
             CREATE_NO_WINDOW, CREATE_SUSPENDED, CREATE_UNICODE_ENVIRONMENT, CreateProcessW,
             DeleteProcThreadAttributeList, EXTENDED_STARTUPINFO_PRESENT, GetExitCodeProcess,
             InitializeProcThreadAttributeList,
-            PROC_THREAD_ATTRIBUTE_ALL_APPLICATION_PACKAGES_POLICY, PROC_THREAD_ATTRIBUTE_JOB_LIST,
-            PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES, PROCESS_INFORMATION, ResumeThread,
-            STARTUPINFOEXW, UpdateProcThreadAttribute, WaitForSingleObject,
+            PROC_THREAD_ATTRIBUTE_ALL_APPLICATION_PACKAGES_POLICY,
+            PROC_THREAD_ATTRIBUTE_CHILD_PROCESS_POLICY, PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
+            PROC_THREAD_ATTRIBUTE_JOB_LIST, PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES,
+            PROCESS_INFORMATION, ResumeThread, STARTF_USESTDHANDLES, STARTUPINFOEXW,
+            UpdateProcThreadAttribute, WaitForSingleObject,
         },
-        WindowsProgramming::PROCESS_CREATION_ALL_APPLICATION_PACKAGES_OPT_OUT,
+        WindowsProgramming::{
+            PROCESS_CREATION_ALL_APPLICATION_PACKAGES_OPT_OUT,
+            PROCESS_CREATION_CHILD_PROCESS_RESTRICTED,
+        },
     },
 };
 
@@ -142,22 +147,172 @@ impl Drop for Job {
     }
 }
 
-// The suspended process owns a mapped image even if token validation or
-// admission fails. Wait for its exit before removing the staging directory.
-struct Lifetime<'a> {
-    job: &'a Job,
-    process: &'a Owned,
-    exited: bool,
+// Only a fixed paired check or a verified text-only ACP process can be
+// started. Neither accepts a command line from a task or renderer.
+enum Mode<'a> {
+    Check { port: u16, version: &'a str },
+    Text(&'a super::pipes::ChildEnds),
 }
-impl Drop for Lifetime<'_> {
-    fn drop(&mut self) {
-        if self.exited {
-            return;
+
+impl Mode<'_> {
+    fn command(&self) -> Result<Vec<u16>> {
+        match self {
+            Self::Check { port, version } => {
+                require(
+                    version.len() <= 64
+                        && !version.is_empty()
+                        && version
+                            .bytes()
+                            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'+')),
+                )?;
+                wide(&format!("taomni-cli.exe {} {port} {version}", crate::CHILD))
+            }
+            Self::Text(_) => wide("taomni-acp.exe --acp"),
         }
+    }
+}
+
+// Own every kernel object from creation, even if admission is revoked
+// while the initial thread is suspended. An ordinary process is never used.
+pub(super) struct Process {
+    pub pid: u32,
+    job: Job,
+    process: Owned,
+    thread: Option<Owned>,
+    exit: Option<u32>,
+}
+
+impl Process {
+    pub(super) fn text(
+        profile: &Profile,
+        root: &Path,
+        program: &Path,
+        pipes: &super::pipes::ChildEnds,
+    ) -> Result<Self> {
+        Self::new(profile, root, program, Mode::Text(pipes))
+    }
+
+    fn new(profile: &Profile, root: &Path, program: &Path, mode: Mode<'_>) -> Result<Self> {
+        let application = wide(program.to_str().ok_or(())?)?;
+        let cwd = wide(root.to_str().ok_or(())?)?;
+        let mut env = environment()?;
+        let mut command = mode.command()?;
+        let job = Job::new()?;
+        let caps = SECURITY_CAPABILITIES {
+            AppContainerSid: profile.sid(),
+            ..Default::default()
+        };
+        let packages = PROCESS_CREATION_ALL_APPLICATION_PACKAGES_OPT_OUT;
+        let children = PROCESS_CREATION_CHILD_PROCESS_RESTRICTED;
+        let jobs = [job.handle()];
+        // The handle list, if present, includes only the three child ends.
+        // The owner ends are not inheritable.
+        let handles = match mode {
+            Mode::Text(pipes) => Some(pipes.handles()),
+            Mode::Check { .. } => None,
+        };
+        let mut attributes = Attributes::new(4 + u32::from(handles.is_some()))?;
         unsafe {
-            let _ = TerminateJobObject(self.job.handle(), 254);
-            let _ = windows_sys::Win32::System::Threading::TerminateProcess(self.process.0, 254);
-            WaitForSingleObject(self.process.0, 1000);
+            attributes.put(PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES, &caps)?;
+            attributes.put(
+                PROC_THREAD_ATTRIBUTE_ALL_APPLICATION_PACKAGES_POLICY,
+                &packages,
+            )?;
+            attributes.put(PROC_THREAD_ATTRIBUTE_CHILD_PROCESS_POLICY, &children)?;
+            attributes.put(PROC_THREAD_ATTRIBUTE_JOB_LIST, &jobs)?;
+        }
+        let mut startup = STARTUPINFOEXW::default();
+        startup.StartupInfo.cb = size_of::<STARTUPINFOEXW>() as u32;
+        if let Some(stdinout) = &handles {
+            unsafe {
+                attributes.put(PROC_THREAD_ATTRIBUTE_HANDLE_LIST, stdinout)?;
+            }
+            startup.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
+            startup.StartupInfo.hStdInput = stdinout[0];
+            startup.StartupInfo.hStdOutput = stdinout[1];
+            startup.StartupInfo.hStdError = stdinout[2];
+        }
+        startup.lpAttributeList = attributes.0.as_mut_ptr().cast();
+        let mut info = PROCESS_INFORMATION::default();
+        let ok = unsafe {
+            CreateProcessW(
+                application.as_ptr(),
+                command.as_mut_ptr(),
+                null(),
+                null(),
+                i32::from(handles.is_some()),
+                CREATE_NO_WINDOW
+                    | CREATE_SUSPENDED
+                    | CREATE_UNICODE_ENVIRONMENT
+                    | EXTENDED_STARTUPINFO_PRESENT,
+                env.as_mut_ptr().cast::<c_void>(),
+                cwd.as_ptr(),
+                &startup.StartupInfo,
+                &mut info,
+            )
+        };
+        require(ok != 0)?;
+        let instance = Self {
+            pid: info.dwProcessId,
+            job,
+            process: Owned::handle(info.hProcess)?,
+            thread: Some(Owned::handle(info.hThread)?),
+            exit: None,
+        };
+        instance.verify(profile)?;
+        Ok(instance)
+    }
+
+    pub(super) fn verify(&self, profile: &Profile) -> Result<()> {
+        self.job.verify(self.process.0)?;
+        restricted(self.process.0, Some(profile.sid()))?;
+        require(
+            unsafe { WaitForSingleObject(self.process.0, 0) }
+                == windows_sys::Win32::Foundation::WAIT_TIMEOUT,
+        )
+    }
+
+    pub(super) fn resume(&mut self) -> Result<()> {
+        let thread = self.thread.take().ok_or(())?;
+        require(unsafe { ResumeThread(thread.0) } == 1)
+    }
+
+    pub(super) fn poll(&mut self, ms: u32) -> Result<Option<u32>> {
+        if self.exit.is_some() {
+            return Ok(self.exit);
+        }
+        match unsafe { WaitForSingleObject(self.process.0, ms) } {
+            WAIT_OBJECT_0 => {
+                let mut code = 0;
+                require(unsafe { GetExitCodeProcess(self.process.0, &mut code) } != 0)?;
+                self.job.empty()?;
+                self.exit = Some(code);
+                Ok(self.exit)
+            }
+            windows_sys::Win32::Foundation::WAIT_TIMEOUT => Ok(None),
+            _ => Err(()),
+        }
+    }
+
+    pub(super) fn terminate(&self) {
+        if self.exit.is_none() {
+            unsafe {
+                if TerminateJobObject(self.job.handle(), 254) == 0 {
+                    let _ = windows_sys::Win32::System::Threading::TerminateProcess(
+                        self.process.0,
+                        254,
+                    );
+                }
+            }
+        }
+    }
+}
+
+impl Drop for Process {
+    fn drop(&mut self) {
+        if self.exit.is_none() {
+            self.terminate();
+            let _ = self.poll(1000);
         }
     }
 }
@@ -170,80 +325,14 @@ pub(super) fn execute(
     version: &str,
     live: &impl Fn() -> bool,
 ) -> Result<u32> {
-    let application = wide(program.to_str().ok_or(())?)?;
-    let cwd = wide(root.to_str().ok_or(())?)?;
-    let mut env = environment()?;
-    require(
-        version.len() <= 64
-            && !version.is_empty()
-            && version
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'+')),
-    )?;
-    let mut command = wide(&format!("taomni-cli.exe {} {port} {version}", crate::CHILD))?;
-    let job = Job::new()?;
-    let caps = SECURITY_CAPABILITIES {
-        AppContainerSid: profile.sid(),
-        ..Default::default()
-    };
-    let packages = PROCESS_CREATION_ALL_APPLICATION_PACKAGES_OPT_OUT;
-    let jobs = [job.handle()];
-    let mut attributes = Attributes::new(3)?;
-    unsafe {
-        attributes.put(PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES, &caps)?;
-        attributes.put(
-            PROC_THREAD_ATTRIBUTE_ALL_APPLICATION_PACKAGES_POLICY,
-            &packages,
-        )?;
-        attributes.put(PROC_THREAD_ATTRIBUTE_JOB_LIST, &jobs)?;
-    }
-    let mut startup = STARTUPINFOEXW::default();
-    startup.StartupInfo.cb = size_of::<STARTUPINFOEXW>() as u32;
-    startup.lpAttributeList = attributes.0.as_mut_ptr().cast();
-    let mut info = PROCESS_INFORMATION::default();
     require(live())?;
-    let ok = unsafe {
-        CreateProcessW(
-            application.as_ptr(),
-            command.as_mut_ptr(),
-            null(),
-            null(),
-            0,
-            CREATE_NO_WINDOW
-                | CREATE_SUSPENDED
-                | CREATE_UNICODE_ENVIRONMENT
-                | EXTENDED_STARTUPINFO_PRESENT,
-            env.as_mut_ptr().cast::<c_void>(),
-            cwd.as_ptr(),
-            &startup.StartupInfo,
-            &mut info,
-        )
-    };
-    require(ok != 0)?;
-    let process = Owned::handle(info.hProcess)?;
-    let mut lifetime = Lifetime {
-        job: &job,
-        process: &process,
-        exited: false,
-    };
-    let thread = Owned::handle(info.hThread)?;
-    job.verify(process.0)?;
-    restricted(process.0, Some(profile.sid()))?;
-    require(live() && unsafe { ResumeThread(thread.0) } == 1)?;
+    let mut process = Process::new(profile, root, program, Mode::Check { port, version })?;
+    require(live())?;
+    process.resume()?;
     for _ in 0..80 {
-        if !live() {
-            break;
-        }
-        match unsafe { WaitForSingleObject(process.0, 50) } {
-            WAIT_OBJECT_0 => {
-                lifetime.exited = true;
-                let mut code = 0;
-                require(unsafe { GetExitCodeProcess(process.0, &mut code) } != 0)?;
-                job.empty()?;
-                return Ok(code);
-            }
-            windows_sys::Win32::Foundation::WAIT_TIMEOUT => {}
-            _ => break,
+        require(live())?;
+        if let Some(code) = process.poll(50)? {
+            return Ok(code);
         }
     }
     Err(())

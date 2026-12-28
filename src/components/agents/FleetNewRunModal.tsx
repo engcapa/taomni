@@ -57,22 +57,23 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
   };
   const binding = selection(leadAgent);
   const v2 = leadAgent === "acp-v2";
+  const textOnly = v2 && peer?.isolation === "windows-lpac-text-v1";
   const stale = (terminal || v2) && (!binding || pinned !== binding);
   useEffect(() => { if (stale) setPinned(undefined); }, [stale]);
-  const canRequestRedis = !builtIn && !terminal && windowLabel === "main" && capabilities.includes("run.plan") && capabilities.includes("run.tools");
+  const canRequestRedis = !builtIn && !terminal && !textOnly && windowLabel === "main" && capabilities.includes("run.plan") && capabilities.includes("run.tools");
   const canRequestModel = canRequestRedis && canReviewModel(leadAgent, capabilities);
   const selectedModel = canRequestModel && modelReview;
   const dbBinding = JSON.stringify([generation, vaultEpoch, leadAgent, binding]);
   const canRequestDatabase = (action: DatabaseAction) => canRequestRedis && connected && !locked && !stale
     && restoredObjective === undefined && canPlanDatabase(leadAgent, capabilities, action);
   const database = !!dbDraft && canRequestDatabase(dbDraft.action) && dbDraft.binding === dbBinding;
-  const jobOptions = ([build, test] as const).filter((action) => connected && !locked && !stale
+  const jobOptions = ([build, test] as const).filter((action) => !textOnly && connected && !locked && !stale
     && windowLabel === "main" && restoredObjective === undefined && canPlanJob(leadAgent, capabilities, action));
   const job = jobDraft && jobDraft.binding === dbBinding && jobOptions.includes(jobDraft.action) ? jobDraft.action : undefined;
   const delegation = useDelegateDraft(leadAgent,
-    connected && !locked && !stale && restoredObjective === undefined && windowLabel === "main" && canDelegate(leadAgent, capabilities),
+    !textOnly && connected && !locked && !stale && restoredObjective === undefined && windowLabel === "main" && canDelegate(leadAgent, capabilities),
     write || redis || sqlite || docx || documentEdit || selectedModel || fileStat || database || !!jobDraft);
-  const exclusive = selectedModel || delegation.selected || database || !!jobDraft;
+  const exclusive = textOnly || selectedModel || delegation.selected || database || !!jobDraft;
   const canPropose = canRequestRedis && capabilities.includes("document.proposals");
   const canInspect = capabilities.includes("local.inspect");
   const trimmedProject = projectId.trim();
@@ -83,7 +84,7 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
   const chooseAgent = (agent: string) => {
     setLeadAgent(agent);
     setPinned(selection(agent));
-    if (agent.startsWith("pty:")) setWrite(false);
+    if (agent.startsWith("pty:") || (agent === "acp-v2" && peer?.isolation)) setWrite(false);
     delegation.reset();
     setDbDraft(undefined);
     setJobDraft(undefined);
@@ -106,7 +107,7 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
     setSubmitting(true);
     try {
       await onSubmit({
-        objective, projectId, baseRef, leadAgent, allowWrite: !builtIn && !terminal && write,
+        objective, projectId, baseRef, leadAgent, allowWrite: !builtIn && !terminal && !textOnly && write,
         requestRedisVersion: canRequestRedis && redis,
         requestSqliteDescription: canRequestRedis && sqlite,
         requestDocxRead: canRequestRedis && docx,
@@ -211,7 +212,7 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
                 className="w-full" value={leadAgent} disabled={submitting} options={agentOptions} onChange={chooseAgent} />
             </>}
             {v2 && <p role={stale ? "alert" : "status"} data-testid="fleet-acp-peer" className="break-all">
-              {stale || !peer ? t("orchestration.acpPeerChanged") : t("orchestration.acpPeer", {
+              {stale || !peer ? t("orchestration.acpPeerChanged") : t(textOnly ? "orchestration.acpTextPeer" : "orchestration.acpPeer", {
                 name: peer.name, version: peer.version,
               })}
             </p>}
@@ -227,7 +228,7 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
           {t("orchestration.scope")}
           <select className="taomni-input w-full" data-testid="fleet-new-run-scope"
             disabled={terminal || exclusive || submitting} value={write ? "edit" : "read"} onChange={(event) => setWrite(event.target.value === "edit")}>
-            <option value="read">{t("orchestration.scopeRead")}</option>
+            <option value="read">{t(textOnly ? "orchestration.acpTextOnly" : "orchestration.scopeRead")}</option>
             <option value="edit">{t("orchestration.scopeEdit")}</option>
           </select>
         </label>}
@@ -302,7 +303,7 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
           <div className="rounded border border-[var(--taomni-card-border)] bg-[var(--taomni-panel-bg)] p-2.5">
             <div className="font-medium text-[var(--taomni-text)] mb-1.5">{t("orchestration.newRunPreviewTitle")}</div>
             <ol className="list-decimal pl-4 space-y-1 text-[var(--taomni-text-muted)]">
-              {exclusive || terminal ? <li>{t(delegation.selected ? "orchestration.delegateStep" : "orchestration.planStep1")} · {objective.trim().slice(0, 48)} ({leadAgent})</li>
+              {exclusive || terminal ? <li>{t(textOnly ? "orchestration.acpTextOnly" : delegation.selected ? "orchestration.delegateStep" : "orchestration.planStep1")} · {objective.trim().slice(0, 48)} ({leadAgent})</li>
                 : builtIn ? <>
                 <li>{t("orchestration.inspectTree")} · {objective.trim().slice(0, 48)}</li>
                 <li>{t("orchestration.inspectIndex")} · {projectId} @ {baseRef}</li>
@@ -314,7 +315,7 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
               </>}
             </ol>
             <p data-testid="fleet-plan-scope" className="mt-2">
-              {t(builtIn ? "orchestration.limited" : write ? "orchestration.scopeEdit" : "orchestration.scopeNote")}
+              {t(textOnly ? "orchestration.acpTextScope" : builtIn ? "orchestration.limited" : write ? "orchestration.scopeEdit" : "orchestration.scopeNote")}
               {job && " · " + job}
               {database && " · " + dbDraft?.action}
               {selectedModel && " · model.request"}

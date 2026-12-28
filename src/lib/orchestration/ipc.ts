@@ -54,6 +54,7 @@ export interface OrchestrationTask {
     | "cancelled";
   activeDispatchId?: string | null;
   delegatePlan?: import("./delegatePlan").DelegatePlan;
+  acpTextPeerRef?: string | null;
   acpBackground?: {
     reported: boolean;
     terminals: number;

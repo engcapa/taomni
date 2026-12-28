@@ -26,6 +26,7 @@ export function subscriptionFixture(
   lines: NonNullable<OrchestrationTask["review"]>["lines"],
 ): OrchestrationSubscriptionSnapshot {
   const fixture = new URLSearchParams(window.location.search).get("fleetFixture");
+  const textOnly = fixture === "acp-text";
   const ptyReview = fixture === "pty-review" || fixture === "pty-follow";
   const job = fixture === "workspace-job";
   const mysql = fixture === "mysql-session";
@@ -59,7 +60,7 @@ export function subscriptionFixture(
     subscriptionId: `sub-browser-${Date.now()}`,
     // Explicit browser-only renderer fixture. It does not simulate actual
     // provider dispatch or mobile authority.
-    ...((job || databaseReview || fixture === "checkpoint-quota" || fixture === "run-tools" || fixture === "frozen-run" || fixture === "acp-peer" || ptyReview)
+    ...((job || databaseReview || fixture === "checkpoint-quota" || fixture === "run-tools" || fixture === "frozen-run" || fixture === "acp-peer" || textOnly || ptyReview)
       ? { windowLabel: "main", capabilities: ["run.tools", "run.plan", "document.proposals"] } : {}),
     ...(fixture === "archived-run" && new URLSearchParams(window.location.search).get("artifacts") === "1"
       ? { windowLabel: "main", capabilities: ["artifact.retirement"] } : {}),
@@ -101,6 +102,7 @@ export function subscriptionFixture(
       ...(ptyReview && ["T-141", "T-142", "T-143"].includes(task.id)
         ? { agentId: "pty:aider", requestedScope: ["worktree:read", "pty.review"],
             dispatchState: "active" as const, state: "running" as const, slotHeld: true } : {}),
+      ...(textOnly && task.agentId === "acp-v2" && task.planOnly ? { acpTextPeerRef: "d".repeat(64) } : {}),
       ...(fixture === "acp-background" && ["T-141", "T-142"].includes(task.id)
         ? { agentId: "acp-v2", dispatchState: "active" as const, slotHeld: true,
             acpBackground: task.id === "T-141"
@@ -121,6 +123,9 @@ export function subscriptionFixture(
       ...(job ? { workspaceActions: ["workspace.build", "workspace.test"] } : {}),
       ...(databaseReview ? { sshRevision: remote, sftpVerify: remote, postgresMetadata: !redis && !remote, mysqlMetadata: mysql, redisKeys: redis, redisFlag: redis } : {}),
       ...(ptyReview ? { ptyPresets: [fixture === "pty-follow" ? ptyMultiple : ptyPreset] } : {}),
+      ...(textOnly ? { acpV2Peer: {
+        name: "offline-example", version: "1.0", peerRef: "d".repeat(64), isolation: "windows-lpac-text-v1",
+      } } : {}),
       ...(fixture === "acp-peer" || fixture === "acp-background" ? { acpV2Peer: { name: "review-example", version: "2.1.0", peerRef: "c".repeat(64) } } : {}),
       maxConcurrentSlots: state.maxConcurrentSlots,
       activeSlots,

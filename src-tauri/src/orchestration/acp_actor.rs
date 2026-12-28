@@ -17,12 +17,20 @@ use super::actor_io::{
     LineRead, MAX_STDOUT_LINE_BYTES, PendingPermission, PermissionKey, ProcessExitProof,
     prepare_windowless_command, read_bounded_line, spawn_bounded_stderr_drain,
 };
-use super::actor_process::ActorProcess;
+#[path = "acp_process.rs"]
+mod process;
+#[cfg(any(windows, test))]
+#[path = "acp_text_binding.rs"]
+mod text_binding;
+#[cfg(all(windows, test))]
+#[path = "acp_text_hosted.rs"]
+mod text_hosted;
 use super::adapters::{
     AcpNegotiatedCapabilities, AcpProtocolVersion, AdapterEvent, AdapterEventEnvelope,
     ResumeOutcome, negotiate_acp_capabilities,
 };
 use super::contract::{ErrorCode, OrchestrationError};
+use process::{Process, Transport};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -71,7 +79,7 @@ impl SharedAcp {
 pub struct AcpActor {
     attempt_epoch: u64,
     context_generation: u64,
-    child: Arc<Mutex<ActorProcess>>,
+    child: Arc<Mutex<Process>>,
     writer_tx: mpsc::UnboundedSender<AcpWrite>,
     events_tx: broadcast::Sender<AdapterEventEnvelope>,
     shared: Arc<StdMutex<SharedAcp>>,
@@ -96,37 +104,17 @@ impl AcpActor {
         } else {
             None
         };
-        let mut cmd = prepare_windowless_command(
-            &plan.binary,
-            &plan.args,
-            &plan.worktree_cwd,
-            plan.proxy_url.as_deref(),
-            &plan.extra_env,
-        )?;
-        let mut child = ActorProcess::spawn(&mut cmd, &plan.extra_env).map_err(|e| {
-            OrchestrationError::new(
-                ErrorCode::RuntimeUnavailable,
-                true,
-                "orch.error.acpSpawnFailed",
-            )
-            .with_details(json!({ "reason": e.to_string() }))
-        })?;
-        let stdin = child.stdin.take().ok_or_else(|| {
-            OrchestrationError::new(
-                ErrorCode::RuntimeUnavailable,
-                false,
-                "orch.error.acpNoStdin",
-            )
-        })?;
-        let stdout = child.stdout.take().ok_or_else(|| {
-            OrchestrationError::new(
-                ErrorCode::RuntimeUnavailable,
-                false,
-                "orch.error.acpNoStdout",
-            )
-        })?;
+        let text_only = peer_pin
+            .as_ref()
+            .is_some_and(super::acp_peer::Pin::text_only);
+        let Transport {
+            owner: child,
+            stdin,
+            stdout,
+            stderr,
+        } = Transport::spawn(&plan, peer_pin.as_ref()).await?;
         let stderr_tail = Arc::new(StdMutex::new(String::new()));
-        if let Some(err_pipe) = child.stderr.take() {
+        if let Some(err_pipe) = stderr {
             spawn_bounded_stderr_drain(err_pipe, stderr_tail.clone());
         }
 
@@ -232,6 +220,14 @@ impl AcpActor {
                                         let _ = tx.send(res);
                                     }
                                 }
+                            }
+                            (true, Some("session/request_permission")) if text_only => {
+                                let _ = r_writer.send(
+                                    json!({"jsonrpc":"2.0","id":val["id"],
+                                    "error":{"code":-32601,"message":"tools disabled"}})
+                                    .to_string()
+                                    .into(),
+                                );
                             }
                             (true, Some("session/request_permission")) => {
                                 let raw_id = val["id"].clone();

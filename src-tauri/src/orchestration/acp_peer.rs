@@ -10,9 +10,16 @@ use std::path::Path;
 pub(super) struct Pin {
     pub name: String,
     pub version: String,
-    worker_sha256: String,
-    cli_sha256: String,
+    pub(super) worker_sha256: String,
+    pub(super) cli_sha256: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    isolation: Option<String>,
 }
+
+#[path = "acp_text_plan.rs"]
+pub(super) mod text_plan;
+
+const WINDOWS_TEXT: &str = "windows-lpac-text-v1";
 
 fn unavailable() -> OrchestrationError {
     OrchestrationError::new(
@@ -61,6 +68,9 @@ pub(super) fn check_claim(
         return Ok(());
     }
     let pin = Pin::configured()?;
+    if pin.text_only() {
+        return pin.verify_text_plan(store, task, agent);
+    }
     let valid:bool=store.conn.query_row(
         "SELECT EXISTS(SELECT 1 FROM tasks WHERE id=?1 AND agent_id=?2 AND
           ((json_type(spec_json,'$.acpPeerRef') IS NULL AND json_type(spec_json,'$.approvedAtMs') IS NULL)
@@ -74,6 +84,70 @@ pub(super) fn check_claim(
 }
 
 impl Pin {
+    pub(super) fn text_only(&self) -> bool {
+        self.isolation.as_deref() == Some(WINDOWS_TEXT)
+    }
+
+    pub(super) fn preview(&self) -> Value {
+        let mut result =
+            serde_json::json!({"name":self.name,"version":self.version,"peerRef":self.binding()});
+        if self.text_only() {
+            result["isolation"] = serde_json::json!(self.isolation);
+        }
+        result
+    }
+
+    pub(super) fn for_plan(
+        agent: &str,
+        options: &[String],
+    ) -> Result<Option<Self>, OrchestrationError> {
+        if !requested(agent) {
+            return Ok(None);
+        }
+        let pin = Self::configured()?;
+        pin.check_options(agent, options)?;
+        Ok(Some(pin))
+    }
+
+    fn check_options(&self, agent: &str, options: &[String]) -> Result<(), OrchestrationError> {
+        if self.text_only() && (agent != "acp-v2" || !options.is_empty()) {
+            return Err(unavailable());
+        }
+        Ok(())
+    }
+
+    fn check_text_task(
+        &self,
+        store: &super::store::OrchestrationStore,
+        task: &str,
+        agent: &str,
+    ) -> Result<(), OrchestrationError> {
+        self.check_options(agent, &[])?;
+        let ok: bool = store
+            .conn
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM tasks t JOIN runs r ON r.id=t.run_id
+             WHERE t.id=?1 AND t.agent_id=?2 AND r.lead_agent=?2 AND t.role='worker'
+                AND t.parent_task_id IS NULL
+                AND json_extract(t.spec_json,'$.acpPeerRef')=?3
+                AND json_extract(t.spec_json,'$.planOnly')=0
+                AND json_extract(t.spec_json,'$.approvedBy')='desktop-human'
+                AND json_type(t.spec_json,'$.approvedAtMs')='integer'
+                AND json_type(t.spec_json,'$.modelId') IS NULL
+                AND json_extract(t.spec_json,'$.phase')='analyze'
+                AND json_array_length(t.requested_scope_json)=1
+                AND json_extract(t.requested_scope_json,'$[0]')='worktree:read'
+                AND NOT EXISTS(SELECT 1 FROM tasks o WHERE o.run_id=t.run_id AND o.id!=t.id))",
+                rusqlite::params![task, agent, self.binding()],
+                |r| r.get(0),
+            )
+            .map_err(|_| unavailable())?;
+        if !ok {
+            return Err(unavailable());
+        }
+        Ok(())
+    }
+
     fn verify_plan(
         &self,
         store: &super::store::OrchestrationStore,
@@ -101,6 +175,9 @@ impl Pin {
             || !digest(&value.worker_sha256)
             || !digest(&value.cli_sha256)
             || value.worker_sha256 == value.cli_sha256
+            || value.isolation.is_some() && !value.text_only()
+            || value.worker_sha256.bytes().all(|b| b == b'0')
+            || value.cli_sha256.bytes().all(|b| b == b'0')
         {
             return Err(unavailable());
         }
@@ -108,12 +185,22 @@ impl Pin {
     }
 
     pub(super) fn configured() -> Result<Self, OrchestrationError> {
-        if !cfg!(target_os = "linux")
-            || !std::env::var("TAOMNI_ORCH_ACP_BIN").is_ok_and(|p| Path::new(&p).is_absolute())
-        {
+        let path = std::env::var("TAOMNI_ORCH_ACP_BIN").map_err(|_| unavailable())?;
+        let pin =
+            Self::parse(&std::env::var("TAOMNI_ORCH_ACP_V2_PIN").map_err(|_| unavailable())?)?;
+        if !Path::new(&path).is_absolute() || !pin.supported() {
             return Err(unavailable());
         }
-        Self::parse(&std::env::var("TAOMNI_ORCH_ACP_V2_PIN").map_err(|_| unavailable())?)
+        Ok(pin)
+    }
+
+    fn supported(&self) -> bool {
+        if self.text_only() {
+            cfg!(all(windows, target_arch = "x86_64"))
+                && std::env::var("TAOMNI_ORCH_PROVIDER_NETWORK").as_deref() != Ok("allow")
+        } else {
+            cfg!(target_os = "linux")
+        }
     }
 
     pub(super) fn verify_info(&self, res: &Value) -> Result<(), OrchestrationError> {
@@ -234,6 +321,37 @@ mod tests {
                     Pin::parse(&v.to_string()).unwrap().binding()
                 );
             }
+        }
+    }
+
+    #[test]
+    fn r182_text_mode_is_explicit_bound_to_the_pair_and_cannot_enable_any_tool() {
+        let baseline = Pin::parse(&pin().to_string()).unwrap();
+        let mut raw = pin();
+        raw["isolation"] = json!(WINDOWS_TEXT);
+        let text = Pin::parse(&raw.to_string()).unwrap();
+        assert!(text.text_only());
+        assert_ne!(baseline.binding(), text.binding());
+        assert_eq!(baseline.preview().as_object().unwrap().len(), 3);
+        let preview = text.preview();
+        assert_eq!(preview.as_object().unwrap().len(), 4);
+        assert_eq!(preview["isolation"], WINDOWS_TEXT);
+        assert!(!preview.to_string().contains("workerSha256"));
+        assert!(text.check_options("acp-v2", &[]).is_ok());
+        assert!(text.check_options("acp-v2:other", &[]).is_err());
+        for permission in ["worktree:write", "delegate.task", "fs.stat", "redis.get"] {
+            assert!(text.check_options("acp-v2", &[permission.into()]).is_err());
+        }
+        for (key, bad) in [
+            ("cliSha256", json!("0".repeat(64))),
+            ("workerSha256", json!("0".repeat(64))),
+            ("isolation", json!("windows")),
+            ("isolation", json!(true)),
+            ("network", json!("allow")),
+        ] {
+            let mut invalid = raw.clone();
+            invalid[key] = bad;
+            assert!(Pin::parse(&invalid.to_string()).is_err());
         }
     }
 

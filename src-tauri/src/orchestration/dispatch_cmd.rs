@@ -166,6 +166,16 @@ pub(super) fn dispatch_command(
                 approved_scope.as_deref(),
                 now,
             )?;
+            if decision == "approve" {
+                super::acp_peer::text_plan::remember(
+                    store,
+                    principal,
+                    &run_id,
+                    approved_scope.as_deref(),
+                    req.params.get("acpPeerRef"),
+                    now,
+                )?;
+            }
             (
                 seq,
                 json!({

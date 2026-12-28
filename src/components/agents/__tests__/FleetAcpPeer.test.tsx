@@ -101,3 +101,104 @@ it("never projects untrusted labels or accepts extra worker configuration", () =
     expect(readAcpPeer({ ...peer, ...bad })).toBeNull();
   }
 });
+
+const text = { ...peer, isolation: "windows-lpac-text-v1" as const };
+
+it("clears write access, hides optional tools and submits only the host-pinned offline peer", async () => {
+  window.history.replaceState({}, "", "/?fleetFixture=acp-text");
+  await open();
+  fireEvent.change(el("scope"), { target: { value: "edit" } });
+  change("acp-v2");
+  expect(screen.getByTestId("fleet-acp-peer")).toHaveTextContent("Windows offline ACP v2 · offline-example · 1.0");
+  expect(el("scope")).toHaveValue("read");
+  expect(el("scope")).toBeDisabled();
+  expect(screen.getByTestId("fleet-plan-scope")).toHaveTextContent("Only task text reaches the offline program");
+  expect(screen.queryByTestId("fleet-request-redis-version")).toBeNull();
+  expect(screen.queryByTestId("fleet-request-document-edit")).toBeNull();
+  act(() => setLocale("zh-CN"));
+  expect(screen.getByTestId("fleet-acp-peer")).toHaveTextContent("进程退出后会话结束");
+  expect(screen.getByTestId("fleet-plan-scope")).toHaveTextContent("离线程序只接收任务文字");
+  change("Codex");
+  expect(el("scope")).toBeEnabled();
+  expect(el("scope")).toHaveValue("read");
+  change("acp-v2");
+  fireEvent.click(el("submit"));
+  expect(await screen.findByTestId("fleet-plan-approve")).toBeVisible();
+  expect(requests()).toEqual([{
+    projectId: "example", objective: "Inspect a fixture", baseRef: "main", leadAgent: "acp-v2",
+    requestedScope: ["worktree:read"], acpPeerRef: "d".repeat(64),
+  }]);
+});
+
+it("invalidates a pending selection across an isolation change even when the displayed version is the same", async () => {
+  await open();
+  change("acp-v2");
+  act(() => fleet.setState({ acpV2Peer: text }));
+  expect(el("submit")).toBeDisabled();
+  expect(screen.getByTestId("fleet-acp-peer")).toHaveTextContent("configured peer changed");
+  act(() => fleet.setState({ acpV2Peer: peer }));
+  expect(el("submit")).toBeDisabled();
+  expect(requests()).toEqual([]);
+});
+
+it("prevents alternate program arguments, tools, write access and unknown isolation modes", async () => {
+  expect(readAcpPeer(text)).toEqual(text);
+  for (const isolation of ["unknown", null, false, "", "windows-lpac-text-v2"]) {
+    expect(readAcpPeer({ ...peer, isolation })).toBeNull();
+  }
+  await open();
+  act(() => fleet.setState({ acpV2Peer: text, capabilities: [
+    "run.plan", "run.tools", "db.postgres", "session.ssh", "workspace.test", "delegate.plan", "model.review",
+  ] }));
+  for (const patch of [
+    { allowWrite: true }, { requestRedisVersion: true }, { requestPostgres: true },
+    { remoteCheck: "terminal.run" as const }, { workspaceAction: "workspace.test" as const },
+    { requestModel: true }, { leadAgent: "acp-v2:other" }, { requestFileStat: true },
+  ]) {
+    expect(await fleet.getState().createRunWithTasks({
+      projectId: "example", baseRef: "main", objective: "test", leadAgent: "acp-v2", acpPeerRef: text.peerRef,
+      ...patch,
+    })).toBe(false);
+  }
+  expect(requests()).toEqual([]);
+});
+
+async function offlinePlan() {
+  window.history.replaceState({}, "", "/?fleetFixture=acp-text");
+  await open();
+  change("acp-v2");
+  fireEvent.click(el("submit"));
+  expect(await screen.findByTestId("fleet-acp-text-approval")).toHaveTextContent("offline-example · 1.0");
+  return fleet.getState().tasks.find((t) => t.planOnly && t.agentId === "acp-v2")!;
+}
+
+const decisions = () => invoke.mock.calls.flatMap(([cmd, args]) =>
+  cmd === "orchestration_request" && args.request.command === "run.approve" ? [args.request.params] : []);
+
+it("binds the main-window decision to the reviewed text program, denying extra access", async () => {
+  const task = await offlinePlan();
+  expect(screen.getByTestId("fleet-acp-text-approval")).toHaveTextContent("No workspace, credentials, network or tools");
+  const approve = (scope?: string[]) => fleet.getState().approvePlan(task.runId, "approve", "example", "main", scope);
+  expect(await approve()).toBe(false);
+  expect(await approve(["worktree:read", "worktree:write"])).toBe(false);
+  expect(decisions()).toEqual([]);
+  await act(async () => { fireEvent.click(screen.getByTestId("fleet-plan-approve")); });
+  expect(decisions()).toEqual([{
+    runId: task.runId, decision: "approve", expectedBaseRef: "main", expectedProjectId: "example",
+    approvedScope: ["worktree:read"], acpPeerRef: "d".repeat(64),
+  }]);
+});
+
+it("can cancel an offline plan after its provisioned peer has changed", async () => {
+  const task = await offlinePlan();
+  act(() => vault.setState({ transitionPending: true }));
+  expect(screen.getByTestId("fleet-plan-approve")).toBeDisabled();
+  act(() => { vault.setState({ transitionPending: false }); fleet.setState({ acpV2Peer: text }); });
+  expect(screen.getByTestId("fleet-plan-approve")).toBeDisabled();
+  expect(screen.getByTestId("fleet-acp-text-approval")).toHaveTextContent("configured peer changed");
+  expect(await fleet.getState().approvePlan(task.runId, "approve", "example", "main", ["worktree:read"])).toBe(false);
+  await act(async () => { fireEvent.click(screen.getByTestId("fleet-plan-cancel")); });
+  expect(decisions()).toEqual([{
+    runId: task.runId, decision: "cancel", expectedBaseRef: "main", expectedProjectId: "example",
+  }]);
+});

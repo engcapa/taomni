@@ -504,9 +504,11 @@ impl OrchestrationSupervisor {
         };
 
         // R3-01: Adopt any pre-provisioned unowned worktree (e.g. from `race.create`) first!
+        let offline_text = cfg!(windows) && self.managed && super::acp_peer::requested(&agent_id);
         let pre_provisioned: Option<ProvisionedWorktree> = self
             .service
             .commit(|s| {
+                if offline_text { return Ok(None); }
                 let row: Option<(String, String, String, String, String)> = s
                     .conn
                     .query_row(
@@ -546,7 +548,9 @@ impl OrchestrationSupervisor {
 
         // R4-07: Resolve pinned/authorized Git repo & base commit; NEVER silently fall back to an
         // empty directory when a code task's repository or pinned OID is missing!
-        let provisioned = if let Some(adopted) = pre_provisioned {
+        let provisioned = if offline_text {
+            None
+        } else if let Some(adopted) = pre_provisioned {
             Some(adopted)
         } else {
             let resolved_repo = match resolve_launch_repo_and_base(
@@ -618,7 +622,9 @@ impl OrchestrationSupervisor {
             None
         };
 
-        let cwd = if let Some(ref p) = provisioned {
+        let cwd = if offline_text {
+            self.config.worktree_base_dir.clone()
+        } else if let Some(ref p) = provisioned {
             p.worktree_path.clone()
         } else {
             let dir = self
@@ -675,27 +681,30 @@ impl OrchestrationSupervisor {
         if self.managed {
             extra_env.push(("TAOMNI_MANAGED_PROVIDER".into(), "1".into()));
         }
-        let brief = self
-            .service
-            .with_store(|s| {
-                Ok(build_structured_launch_brief(
-                    s,
-                    &claim.task_id,
-                    &claim.dispatch_id,
-                    &title,
-                    &objective,
-                    &spec_raw,
-                    &spec_val,
-                    &upstreams,
-                    materialized_tree.as_deref(),
-                ))
-            })
-            .unwrap_or_else(|_| {
-                format!(
-                    "TASK:{}:{}:{}\nRUN_OBJECTIVE: {}",
-                    claim.task_id, claim.dispatch_id, title, objective
-                )
-            });
+        let brief = if offline_text {
+            objective.clone()
+        } else {
+            self.service
+                .with_store(|s| {
+                    Ok(build_structured_launch_brief(
+                        s,
+                        &claim.task_id,
+                        &claim.dispatch_id,
+                        &title,
+                        &objective,
+                        &spec_raw,
+                        &spec_val,
+                        &upstreams,
+                        materialized_tree.as_deref(),
+                    ))
+                })
+                .unwrap_or_else(|_| {
+                    format!(
+                        "TASK:{}:{}:{}\nRUN_OBJECTIVE: {}",
+                        claim.task_id, claim.dispatch_id, title, objective
+                    )
+                })
+        };
 
         let (actor, rx, resolved_model) = match spawn_and_submit_actor(
             &self.config,

@@ -4108,6 +4108,7 @@
 - `[data-testid="fleet-retention-status"]` — display [optional] — F-WS-6.fleet-retention-status
 - `[data-testid="fleet-retention-modal"]` — display [optional] — F-WS-6.fleet-retention-modal
 - `[data-testid="fleet-task-retry"]` — interactive — F-WS-6.fleet-task-retry
+- `[data-testid="fleet-acp-text-approval"]` — display [optional] — F-WS-6.fleet-acp-text-approval
 - `[data-testid="fleet-acp-peer"]` — display [optional] — F-WS-6.fleet-acp-peer
 - `[data-testid="fleet-pty-review"]` — display [optional] — F-WS-6.fleet-pty-review
 - `[data-testid="fleet-pty-count"]` — display [optional] — F-WS-6.fleet-pty-count

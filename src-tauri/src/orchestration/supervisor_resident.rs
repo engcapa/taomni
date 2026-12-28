@@ -168,6 +168,20 @@ impl OrchestrationSupervisor {
             self.codex_binary.as_deref(),
             self.acp_binary.as_deref(),
         )?;
+        #[cfg(windows)]
+        if resolved.adapter == super::super::supervisor_actors::ResolvedAdapter::AcpV2 {
+            let super::super::supervisor_actors::WorkerActor::Acp(actor) = &worker.actor else {
+                return Err(missing());
+            };
+            if !context.read_only
+                || context.role != "worker"
+                || context.worktree.is_some()
+                || context.model.is_some()
+            {
+                return Err(missing());
+            }
+            return actor.verify_text(&self.service, claim, lease_file, rotated_token, binary);
+        }
         super::super::provider_guard::verify_resident_binding(
             binary,
             &cwd,

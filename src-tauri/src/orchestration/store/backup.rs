@@ -163,7 +163,7 @@ fn scrub_snapshot(target: &mut Connection, now: i64) -> Result<(), String> {
          DELETE FROM settings WHERE key='retention.preview.v1' OR key GLOB 'retention.erased.v1.*' OR key GLOB 'document.undo.v1.*' OR key GLOB 'provider.slot.v1.*'
             OR key GLOB 'provider.recheck.v1.*' OR key GLOB 'usage.import.v1.*' OR key GLOB 'document.expiry.v1.*' OR key='checkpoint.review.v1'
             OR key GLOB 'artifact.retire.v1.*' OR key GLOB 'checkpoint.intent.v1.*' OR key GLOB 'checkpoint.owned.v1.*'
-            OR key GLOB 'model.plan.v1.*' OR key GLOB 'pty.plan.v1.*'
+            OR key GLOB 'acp.text.plan.v1.*' OR key GLOB 'model.plan.v1.*' OR key GLOB 'pty.plan.v1.*'
             OR key GLOB 'worker.session.plan.v1.*'
             OR key GLOB 'delegate.plan.v1.*' OR key IN ('model.route.v1','worker.session.route.v1','worker.ssh.route.v1');
          DELETE FROM managed_history;

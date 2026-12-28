@@ -49,6 +49,13 @@ export function planScope(input: RunPlan, context: Context): string[] | null {
   ].filter((s): s is string => typeof s === "string");
   const requested = ["worktree:read"];
   const main = atomic && windowLabel === "main";
+  if (acpPeerRef && acpV2Peer?.isolation === "windows-lpac-text-v1") {
+    if (!main || leadAgent !== "acp-v2" || allowWrite || optional.length || ptyPeerRef !== undefined
+      || requestModel || input.workspaceAction !== undefined || input.remoteCheck !== undefined
+      || input.requestPostgres || input.requestMysql || input.redisProjection !== undefined
+      || input.delegateBudget !== undefined) return null;
+    return requested;
+  }
   if (input.remoteCheck !== undefined) {
     if (!main || input.continuationOf || ptyPeerRef !== undefined || input.delegateBudget || allowWrite
       || input.requestPostgres || input.requestMysql || input.redisProjection !== undefined || requestModel

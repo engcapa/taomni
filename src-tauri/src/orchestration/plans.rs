@@ -115,9 +115,8 @@ impl OrchestrationStore {
                 "orch.error.invalidRunInput",
             ));
         }
-        let peer = super::acp_peer::requested(&input.lead_agent)
-            .then(super::acp_peer::Pin::configured)
-            .transpose()?;
+        let peer = super::acp_peer::Pin::for_plan(&input.lead_agent, optional_scope)?;
+        let text = peer.as_ref().is_some_and(super::acp_peer::Pin::text_only);
         let model_review = optional_scope.iter().any(|s| s == "model.request");
         if model_review
             && (!cfg!(target_os = "linux")
@@ -133,7 +132,7 @@ impl OrchestrationStore {
         let pty = super::pty_catalog::plan(&input.lead_agent, &input.objective, optional_scope)?;
         let delegation = super::delegate_plan::selected(&input.lead_agent, optional_scope)?;
         let database = super::worker_sessions::single_plan(&input.lead_agent, optional_scope)?;
-        let single = model_review || pty.is_some() || delegation || database;
+        let single = text || model_review || pty.is_some() || delegation || database;
         let resolved_repo = resolve_git_repo_and_commit(&input.project_id, &input.base_ref)?;
         let (run_id, mut seq) = self.create_run(subject, input, now)?;
         if let Some((ref repo_root, ref base_commit)) = resolved_repo {

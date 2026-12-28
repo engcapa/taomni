@@ -74,6 +74,18 @@ impl AcpActor {
         cwd: &str,
         delegate: Option<&crate::orchestration::delegate_server::Server>,
     ) -> Result<(String, ResumeOutcome), OrchestrationError> {
+        #[cfg(windows)]
+        let private;
+        #[cfg(windows)]
+        let cwd = if self.peer_pin.as_ref().is_some_and(|p| p.text_only()) {
+            if resume_session_id.is_some() || delegate.is_some() {
+                return Ok((String::new(), ResumeOutcome::Incompatible));
+            }
+            private = self.child.lock().await.cwd()?;
+            &private
+        } else {
+            cwd
+        };
         let servers = delegate
             .map(|s| s.acp_config())
             .into_iter()
