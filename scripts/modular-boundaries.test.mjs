@@ -11,7 +11,8 @@ function fixture(t, manifest = "") {
   const shared = ["taomni-asr-models", "taomni-local-voice-api", "taomni-file-uri", "taomni-rdp-common", "taomni-rdp-client-api",
     "taomni-rdp-client-engine", "taomni-mail-api", "taomni-mail-storage", "taomni-mail-engine", "taomni-mfa-engine", "taomni-vnc-api",
     "taomni-vnc-engine", "taomni-vnc-key-protocol", "taomni-redirector", "taomni-screenshot-api",
-    "taomni-screenshot-ocr", "taomni-screenshot-recording", "taomni-server-process", "taomni-local-servers-engine", "taomni-pty"];
+    "taomni-screenshot-ocr", "taomni-screenshot-recording", "taomni-server-process", "taomni-local-servers-engine", "taomni-pty",
+    "taomni-browser-routing", "taomni-browser-http1", "taomni-egress-forwarder"];
   for (const child of ["src/screenshot", "src/mfa", "src/mobile", "src/servers", "src/config",
     "crates/taomni-capture/src", ...shared.map(name => `crates/${name}/src`)]) {
     fs.mkdirSync(path.join(root, "src-tauri", child), { recursive: true });
@@ -83,6 +84,22 @@ test("shared RDP dependencies reject core aliases and URI dependency inflation",
   assert.match(errors, /zero runtime\/build dependencies/);
   write(root, "src-tauri/crates/taomni-rdp-common/Cargo.toml", '[dependencies]\ntaomni-file-uri = { path = "../taomni-file-uri" }\n');
   write(root, "src-tauri/crates/taomni-file-uri/Cargo.toml", '[dev-dependencies]\ntempfile = "3"\n');
+  assert.deepEqual(modularBoundaryViolations(root), []);
+});
+
+test("browser routing, HTTP and egress libraries reject application and plugin ownership", (t) => {
+  const root = fixture(t);
+  assert.deepEqual(modularBoundaryViolations(root), []);
+  for (const name of ["taomni-browser-routing", "taomni-browser-http1", "taomni-egress-forwarder"]) {
+    const base = `src-tauri/crates/${name}`;
+    write(root, `${base}/Cargo.toml`, '[dependencies]\ncore = { path = "../.." }\n');
+    write(root, `${base}/src/lib.rs`, "use taomni_plugin_api::Context;\n");
+    const errors = modularBoundaryViolations(root);
+    assert.ok(errors.some((error) => error.includes(name) && error.includes("links application/plugin state")));
+    assert.ok(errors.some((error) => error.includes(name) && error.includes("shared library must not import")));
+    write(root, `${base}/Cargo.toml`, "");
+    write(root, `${base}/src/lib.rs`, "");
+  }
   assert.deepEqual(modularBoundaryViolations(root), []);
 });
 
