@@ -108,3 +108,67 @@ class StartupAccessTests(unittest.TestCase):
         self.assertTrue(item["restricted"])
         self.assertEqual(item["primaryRx"], {".": False})
         self.assertEqual(item["role"], "gpu-process")
+
+    def _tracker(self, *, role="renderer", restricted=True):
+        tracker = JobTimeline(MagicMock(pid=5, handle=20), self.runtime, 0, {})
+        tracker.ms = MagicMock(return_value=10)
+        item = {"pid": 6, "firstMs": 9, "role": role, "restricted": restricted,
+                "startupThread": {"state": "no-thread-token", "ms": 10}}
+        tracker.pending[6] = (63, item)
+        return tracker, item
+
+    def test_observe_a_later_broker_token_without_overwriting_the_first_sample(self):
+        tracker, item = self._tracker()
+        later = {"state": "sampled", "rx": {".": True}}
+        with patch("job_timeline.process_status", return_value=None), \
+                patch("job_timeline.sample_thread", return_value=later) as read:
+            self.assertTrue(tracker._follow_startup())
+            read.assert_not_called()
+            tracker.ms.return_value = 12
+            self.assertFalse(tracker._follow_startup())
+            self.assertFalse(tracker._follow_startup())
+            read.assert_called_once_with(63, 6, 20, self.runtime, False)
+        self.assertEqual(item["startupThread"], {"state": "no-thread-token", "ms": 10})
+        self.assertEqual(item["startupFollowup"], [{**later, "ms": 12}])
+
+    def test_late_sampling_has_a_fixed_budget_and_checks_exit_before_every_read(self):
+        tracker, item = self._tracker(role="gpu-process")
+        with patch("job_timeline.process_status", return_value=None) as status, \
+                patch("job_timeline.sample_thread", return_value={"state": "no-thread-token"}) as read:
+            for tick in range(11, 120):
+                tracker.ms.return_value = tick
+                tracker._follow_startup()
+            self.assertEqual(read.call_count, 4)
+            self.assertEqual(status.call_count, read.call_count)
+            self.assertEqual([s["ms"] for s in item["startupFollowup"]], [11, 14, 20, 30])
+
+    def test_a_retired_or_unverified_process_never_gets_a_late_probe(self):
+        with patch("job_timeline.sample_thread") as read, \
+                patch("job_timeline.process_status", return_value=0xC0000135):
+            tracker, item = self._tracker()
+            tracker.ms.return_value = 12
+            self.assertFalse(tracker._follow_startup())
+            self.assertEqual(item["startupFollowup"], [{"state": "exited", "ms": 12}])
+            for role, restricted, tick in [("host", True, 12), ("browser", False, 12),
+                                           ("unknown", True, 12), ("utility", False, 12),
+                                           ("loader-control", True, 12), ("renderer", True, 75)]:
+                tracker, item = self._tracker(role=role, restricted=restricted)
+                tracker.ms.return_value = tick
+                self.assertFalse(tracker._follow_startup())
+                self.assertNotIn("startupFollowup", item)
+            read.assert_not_called()
+
+    def test_failed_or_ambiguous_thread_followup_is_terminal_and_redacted(self):
+        for outcome in [PermissionError("private path"), {"state": "multiple"}]:
+            tracker, item = self._tracker(role="utility")
+            tracker.ms.return_value = 12
+            with patch("job_timeline.sample_thread", side_effect=[outcome]) as read, \
+                    patch("job_timeline.process_status", return_value=None):
+                self.assertFalse(tracker._follow_startup())
+                tracker.ms.return_value += 10
+                self.assertFalse(tracker._follow_startup())
+                read.assert_called_once()
+            self.assertNotIn("private path", str(item))
+            self.assertEqual(len(item["startupFollowup"]), 1)
+            self.assertEqual(item["startupFollowup"][0]["state"],
+                             "unavailable" if isinstance(outcome, Exception) else "multiple")

@@ -30,6 +30,11 @@ query_image = api(kernel, "QueryFullProcessImageNameW", w.BOOL, HANDLE, w.DWORD,
                   w.LPWSTR, c.POINTER(w.DWORD))
 NEW, EXIT, ABNORMAL_EXIT = 6, 7, 8
 LIMIT = 128
+# A Job notification can precede the Chromium broker's initial thread
+# token assignment. Deadlines are relative to the first single-thread
+# observation. No sample is a prerequisite or substitute for live checks.
+FOLLOWUP_MS = (1, 4, 10, 20)
+STARTUP_LIMIT_MS = 32
 SERVICE = "network.mojom.NetworkService"
 DIAGNOSTIC_SERVICES = frozenset({
     SERVICE, "storage.mojom.StorageService", "audio.mojom.AudioService",
@@ -211,6 +216,43 @@ class JobTimeline:
                 observation = {"state": "unavailable", "error": error_kind(error)}
             item["startupThread"] = {**observation, "ms": self.ms()}
 
+    def _follow_startup(self) -> bool:
+        """Return whether an early single-thread sample is still outstanding.
+
+        Keep the original evidence. Never block the notification reader to
+        wait for a role, resurrect an exited PID or inspect another process.
+        A later single live thread need not be the original loader thread.
+        """
+        if self.control_image:
+            return False
+        waiting = False
+        for pid, (handle, item) in self.pending.items():
+            if (pid == self.job.pid or item.get("restricted") is not True
+                    or item.get("role") not in {"renderer", "gpu-process", "utility"}):
+                continue
+            first = item.get("startupThread", {})
+            later = item.get("startupFollowup", [])
+            last = later[-1] if later else first
+            if last.get("state") != "no-thread-token" or len(later) >= len(FOLLOWUP_MS):
+                continue
+            elapsed = self.ms() - first["ms"]
+            if elapsed > STARTUP_LIMIT_MS:
+                continue
+            if elapsed < FOLLOWUP_MS[len(later)]:
+                waiting = True
+                continue
+            try:
+                if process_status(handle) is not None:
+                    observation = {"state": "exited"}
+                else:
+                    observation = sample_thread(handle, pid, self.job.handle, self.runtime, False)
+            except (OSError, ValueError, psutil.Error) as error:
+                observation = {"state": "unavailable", "error": error_kind(error)}
+            item.setdefault("startupFollowup", []).append({**observation, "ms": self.ms()})
+            if observation["state"] == "no-thread-token" and len(item["startupFollowup"]) < len(FOLLOWUP_MS):
+                waiting = True
+        return waiting
+
     def _scan(self, final=False):
         if not final:
             for pid in self.job.members() - self.pending.keys():
@@ -234,7 +276,8 @@ class JobTimeline:
         try:
             while True:
                 done = self.stop.is_set()
-                notice = self._notice(0 if done else 8)
+                waiting = not done and self._follow_startup()
+                notice = self._notice(0 if done else 1 if waiting else 8)
                 if notice:
                     code, pid = notice
                     if code == NEW:

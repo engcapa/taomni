@@ -247,6 +247,8 @@
 
 - **进程历史与启动线程**　修正替换进程能掩盖低隔离启动的验证缺口，三个时点核对 Job 与进程清单。增加仅限本轮受控进程的只读线程访问观测。80 项 Windows 测试和 8/8 组独立加载器对照通过，[记录包含此前未采到和权限拒绝的样本](cef-windows-observations.md#early-child-checks-and-thread-observations)。CEF 真实启动线程及网络沙箱仍待实测。
 
+- **小型宿主原生复验**　[实际安装运行](cef-windows-observations.md#small-host-and-early-loader-failures)确认小型宿主与独立 browser 进程，网络服务回落为无沙箱，12 个不同进程返回 `0xC0000135`，其中已确认 GPU、存储服务和 renderer。未放行测试页。3 个剩余 Job 进程清零，7 个容器状态、76 项当前用户根证书及安装目录均已核实恢复。新增限时只读线程复查，84 项 Windows 测试及 8 组独立加载器对照通过。两种启动方式均未满足隔离门槛，不能决定正式进程拓扑。
+
 <a id="task-02c"></a>
 ### TASK-02C　画面呈现与真实输入
 

@@ -127,6 +127,29 @@ The pinned [Chromium broker](https://github.com/chromium/chromium/blob/5ff9b21a3
 
 The first eight-process control (`loader-030fc1b24e25fb8a.json`) missed every child using the slower enumeration. With the existing limited-query handle (`loader-7619485204c5867b.json`) all eight thread observations returned access denied. Using a separate, revalidated query-only process handle yielded eight single-thread samples (`loader-61525ba99fbaf36f.json`). The final control explicitly checks that these inert children, which have no per-thread token, were sampled before exit. All eight passed with the same loader status matrix, zero remaining Job members and restored container state. The receipt `loader-a5ab9de05b4b4c61.json` has SHA-256 `1e13f6b37b36fe17059dec99b514502a41e8fd179573d41f57ac589702a13060`. All 80 local Windows tests passed. The QA leaf remained absent and all 74 CurrentUser roots matched the original set. The CEF child observations and launcher comparison remain outstanding.
 
+## Small host and early loader failures
+
+The first installer attempt `run-4d466646739e198e` stopped during compilation of an unfinished, unrelated Core change. It did not reach the trust request or start CEF. Its temporary tree was removed. The working files were isolated before the retry. A separate trust census found two new Windows AuthRoot entries, Hellenic Academic and Research Institutions RootCA 2015 and SSL.com TLS RSA Root CA 2022. Neither was an explicit user root. Omitting just those two from the comparison produced the original 74-entry digest. Both were retained.
+
+With Core and probe at `f248fe2ce`, `candidate-d32a838da9586b96/run-f8bf5e59c86bdd3c` installed and reopened archive `c23079c7062af378862f9d6882b96eca01dabd0cb8d341cbb2ca1168a5dd9dc7` using the eight previously authorized images and the same F13C leaf. Windows confirmed the temporary user trust change. The signed small host reported a separate, verified browser child after 308.43 ms. The bootstrap arrived at 363.65 ms, the requested profile at 468.66 ms and an HWND at 501.76 ms. The supervisor rejected an unreviewed process launch at 534.87 ms, before a blank page, heartbeat or fixture release. The six following modes did not run. These timings describe a failed launch.
+
+The first network request specified a sandbox. The next did not establish one. The live NetworkService ran with sandbox `none`, integrity RID 8192, no AppContainer and no restricted token. The expected profile contained Default and the network preference. No state was created beside the images. An absent persistent failure marker did not exclude a live fallback.
+
+There were 18 timeline records for 16 distinct PIDs, two unmatched exit notices and three failed handle acquisitions. The records are incomplete. Twelve distinct children returned `0xC0000135`, including three GPU, three storage and two renderer processes, an unidentified utility and three without a confirmed role. All twelve had restricted primary tokens at RID 4096. Their primary token checks denied RX on the directory and the four checked code files. The nine identifiable children had no separate thread token when first sampled, one other sample was unavailable and two were already gone. The [broker](https://github.com/chromium/chromium/blob/5ff9b21a37fbc784561076fb23670ae4694bb605/sandbox/win/src/broker_services.cc#L284-L309) can assign a different token after the initial Job notification. Neither the actual loader identity nor a missing DLL can be inferred from those primary-token samples.
+
+The remaining three Job processes were terminated and zero survived. CurrentUser Root returned to all 76 pre-import entries with sorted fingerprint digest `D570A0C05C97EFC0A47FD60EF932FF97A114CFC259941651716B480D082788B2`. Both QA leaves were absent from Root, My and TrustedPublisher in both scopes. All seven AppContainer observations matched before and after. The active version was revalidated, uninstalled and its temporary tree removed. The receipt matches all 30 runner inputs at that revision.
+
+| Local artifact | SHA-256 |
+|---|---|
+| `00-host-window/engine.json` | `0e260ffb4b93a3b3d73e29f6480d4d8a57587c01944d8e31d7142e58caa2cbcf` |
+| `00-host-window/cef.log` | `4583c7e4822056d45a70b6b10449d14d25f3c80c9d2d35f51b27e44cfd83e44f` |
+| `package.json` | `7af9b0cb8948a8f4a7b529f3c9460a4c4b8a7390f00b08e4d75a32e72e2aa9c1` |
+| `run.json` | `eca8544c0d16b8304a0dd294b4acc4aca8b64c1fa7bbb469ece09b7377588329` |
+| Both container records | `b8325da5374bbf9d6d34c632df95b9898eb1585d83ba89b243a0eb8c9e3bc347` |
+| Operator log `_local/bv2-f13c-host-verified2.log` | `8032d5f0c1b534fa52bdcdc4778767c4d13e12fadd7b5c3ccd462f00f9c8174c` |
+
+The observer now preserves the first sample and can make up to four additional query-only checks during the next 32 ms. Only a still-running, restricted, identified child of the owned Job is eligible. No directory, file, identity or process rights are changed. A later sole thread may differ from the initial thread. Sampling stops on ambiguity or failure. The release gate is unchanged. All 84 Windows checks and eight independent loader controls passed. Receipt `loader-9fd8918b46dde881.json` has SHA-256 `5b060de3971985b50618c326b548ff8b7dbebd51782817c81aadd9d0a666c3f6`. The controls have no broker and do not exercise delayed token assignment.
+
 ## Repeating the control safely
 
 Run the Python 3.11+ tests from the repository root with the QA environment, Pillow with Win32 window capture, psutil and cryptography available. The Windows runner requires x64 MSVC, an offline Cargo cache and PowerShell 7.4+. Use the [offline build and installation procedure](cef-supply-chain-preflight.md) to obtain a new isolated QA build and independently retained receipt digest. Keep the QA certificate, temporary profiles, binaries and runtime observations outside version control.
