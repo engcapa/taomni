@@ -7,6 +7,8 @@
 <a id="progress"></a>
 ## 0. 进度与下一步
 
+**R186–R189 · macOS 离线 ACP v2**。[签名进程校验、WASI 标准流与资源限制](rounds-186-189.md)接入专用文字任务。TC-AGENT-066 和两种架构的托管场景已登记，实际签名运行与系统权限待取证。
+
 **R182–R185 · Windows 离线 ACP v2**。[专用文字任务、本人审批、LPAC 和退出核验](rounds-182-185.md)已接入 Windows x64。程序不接收工作树、凭据或租约。TC-AGENT-065 和托管进程场景已登记，真实系统与程序仍待取证。
 
 **R178–R181 · 独立 SSH 与 SFTP 会话**。[固定 Git 版本及只读文件核对](rounds-178-181.md)已接入 Linux。主机身份变化撤销两种协议的旧审批和未领取结果。TC-AGENT-063/064 及回环 OpenSSH 托管场景已登记，未取得运行回执。
@@ -452,7 +454,7 @@ pnpm exec vitest run src/components/agents/__tests__/ src/lib/appDialogs.test.ts
   r63_ r64_ r65_ r66_ \
   r67_ r68_ r71_ r72_ \
   r73_ r74_ r77_ r79_ \
-  r83_ r84_ r85_ r87_ r88_ r90_ r91_ r92_ r95_ r96_ r98_ r99_ r101_ r103_ r104_ r106_ r110_ r113_ r115_ r117_ r119_ r122_ r125_ r127_ r129_ r133_ r136_ r139_ r141_ r147_ r150_ r154_ r158_ r162_ r166_ r170_ r174_ r178_ r182_ r3_08_budget_blocked usage_scanner::tests usage_scan_io::tests usage_scan_jobs::tests git_branch_read::tests::git_branch_reads git_branch_read::tests::git_branch_denies source_revision_checks_real_aba r44_stale_rejection provider_private::tests base_sandbox_never_mounts_the_host_root_or_home r82_ retry_preserves_unknown_effect_reason file_stat_plan_scope sqlite_object_service::tests \
+  r83_ r84_ r85_ r87_ r88_ r90_ r91_ r92_ r95_ r96_ r98_ r99_ r101_ r103_ r104_ r106_ r110_ r113_ r115_ r117_ r119_ r122_ r125_ r127_ r129_ r133_ r136_ r139_ r141_ r147_ r150_ r154_ r158_ r162_ r166_ r170_ r174_ r178_ r182_ r186_ r3_08_budget_blocked usage_scanner::tests usage_scan_io::tests usage_scan_jobs::tests git_branch_read::tests::git_branch_reads git_branch_read::tests::git_branch_denies source_revision_checks_real_aba r44_stale_rejection provider_private::tests base_sandbox_never_mounts_the_host_root_or_home r82_ retry_preserves_unknown_effect_reason file_stat_plan_scope sqlite_object_service::tests \
   approval_enforces_owner_preview r5_03_domain_dispatch_unified_auth local_document::tests domain_receipt_replay_rechecks_live_authority \
   opaque_ids_are_selected acp_v1_v2_split_and_osc r5_02_cross_run ordinary_creation_budget_tests \
   internal_delegate_task_attenuates \
@@ -471,7 +473,7 @@ pr_base=origin/main
 if ! git diff --quiet "$round_base" HEAD; then python -m qa_ui_auto.dev_contract --base "$round_base" --head HEAD; fi
 python -m qa_ui_auto.dev_contract --base "$pr_base" --head HEAD
 python -m qa_ui_auto.audit --gate
-case_ids="$(printf 'TC-AGENT-%03d,' {1..65})TC-WS-011,TC-MOBILE-003,TC-MOBILE-022,TC-MODULES-013,TC-MODULES-014,TC-MODULES-015,TC-MODULES-047,TC-MFA-103,TC-UIC-031-backup-restore-cancel"
+case_ids="$(printf 'TC-AGENT-%03d,' {1..66})TC-WS-011,TC-MOBILE-003,TC-MOBILE-022,TC-MODULES-013,TC-MODULES-014,TC-MODULES-015,TC-MODULES-047,TC-MFA-103,TC-UIC-031-backup-restore-cancel"
 python -m qa_ui_auto.ci plan --scope selected --case-ids "$case_ids" --native-release
 ```
 
@@ -494,9 +496,9 @@ python -m qa_ui_auto.ci plan --scope selected --case-ids "$case_ids" --native-re
 ## 4. 可复制的接续提示词
 
 ```text
-在 feat/agent-platform-design 从 324ad2cbd 及后续本地提交接续 R83–R185 工作树，不假设所有轮次已提交或通过。先读 AGENTS.md、产品架构/详细设计、delivery.md §0/§0.4a/§0.5/§2–4、final-p0-p2-audit.md §5/§5.1、rounds-52-56.md、rounds-57-61.md、rounds-62-68.md、rounds-69-79.md、rounds-80-82.md、rounds-83-85.md、rounds-86-88.md、rounds-89-90.md、rounds-91-93.md、rounds-94-95.md、rounds-96-97.md、rounds-98-100.md、rounds-101-103.md、rounds-104-105.md、rounds-106-107.md、rounds-108-109.md、rounds-110-112.md、rounds-113-114.md、rounds-115-116.md、rounds-117-118.md、rounds-119-121.md、rounds-122-124.md、rounds-125-128.md、rounds-129-132.md、rounds-133-135.md、rounds-136-138.md、rounds-139-140.md、rounds-141-144.md、rounds-145-146.md、rounds-147-149.md、rounds-150-153.md、rounds-154-157.md、rounds-158-161.md、rounds-162-165.md、rounds-166-169.md、rounds-170-173.md、rounds-174-177.md、rounds-178-181.md、rounds-182-185.md、round-22.md、rounds-17-21.md（含 TASK-01–26、AC-01–19、42 项适配器及本地结果）、rounds-12-16.md、rounds-06-11.md、两轮 code-review 台账、upstream.md、prototype.html、ssh-executor.md、模块化/UI/QA 规范。先核对真实 HEAD、工作树、后续提交和测试/授权状态，保留现有成果。R22 已同步 catalog。核对后按授权范围提交及推送/派发；本地只允单元/契约/静态/格式/构建，不使用真实外部凭据或写真实对象。
+在 feat/agent-platform-design 从 324ad2cbd 及后续本地提交接续 R83–R189 工作树，不假设所有轮次已提交或通过。先读 AGENTS.md、产品架构/详细设计、delivery.md §0/§0.4a/§0.5/§2–4、final-p0-p2-audit.md §5/§5.1、rounds-52-56.md、rounds-57-61.md、rounds-62-68.md、rounds-69-79.md、rounds-80-82.md、rounds-83-85.md、rounds-86-88.md、rounds-89-90.md、rounds-91-93.md、rounds-94-95.md、rounds-96-97.md、rounds-98-100.md、rounds-101-103.md、rounds-104-105.md、rounds-106-107.md、rounds-108-109.md、rounds-110-112.md、rounds-113-114.md、rounds-115-116.md、rounds-117-118.md、rounds-119-121.md、rounds-122-124.md、rounds-125-128.md、rounds-129-132.md、rounds-133-135.md、rounds-136-138.md、rounds-139-140.md、rounds-141-144.md、rounds-145-146.md、rounds-147-149.md、rounds-150-153.md、rounds-154-157.md、rounds-158-161.md、rounds-162-165.md、rounds-166-169.md、rounds-170-173.md、rounds-174-177.md、rounds-178-181.md、rounds-182-185.md、rounds-186-189.md、round-22.md、rounds-17-21.md（含 TASK-01–26、AC-01–19、42 项适配器及本地结果）、rounds-12-16.md、rounds-06-11.md、两轮 code-review 台账、upstream.md、prototype.html、ssh-executor.md、模块化/UI/QA 规范。先核对真实 HEAD、工作树、后续提交和测试/授权状态，保留现有成果。R22 已同步 catalog。核对后按授权范围提交及推送/派发；本地只允单元/契约/静态/格式/构建，不使用真实外部凭据或写真实对象。
 
-P0：接续 Windows 离线 ACP 文字程序，补完整工作区 AppContainer/Job Object、macOS 文件/网络隔离及可靠退出，Linux 真 bwrap 与受限网络中介；独立 HOME 受信登录、恢复与清理。不可证明即 fail-closed，禁止共享宿主网络。补 CC/Codex/ACP 真实两回合、原生审批/取消/恢复、硬限额能力与双源费用、账户绑定、取消扫描；预留不得冒充严格限额。P1：接续已实现的独立 PostgreSQL、MySQL、Redis、SSH 与 SFTP 目标，优先其他数据库 Worker 会话与撤权、逐域真实适配（SSH/SFTP、数据库、对象、LSP/DAP，余域按 §0.5），保持永久禁止项；补手机真机授权接续/离线恢复、真实三模型/检查点/分步 PR/未知效果、P3 外部联调及剩余入口。逐 TASK/AC 更新证据，38 未验证适配器不得冒充支持。
+P0：接续 Windows LPAC 与 macOS WASI 离线 ACP 文字程序，补完整工作区 AppContainer/Job Object、macOS 原生程序文件/网络隔离及可靠退出，Linux 真 bwrap 与受限网络中介；独立 HOME 受信登录、恢复与清理。不可证明即 fail-closed，禁止共享宿主网络。补 CC/Codex/ACP 真实两回合、原生审批/取消/恢复、硬限额能力与双源费用、账户绑定、取消扫描；预留不得冒充严格限额。P1：接续已实现的独立 PostgreSQL、MySQL、Redis、SSH 与 SFTP 目标，优先其他数据库 Worker 会话与撤权、逐域真实适配（SSH/SFTP、数据库、对象、LSP/DAP，余域按 §0.5），保持永久禁止项；补手机真机授权接续/离线恢复、真实三模型/检查点/分步 PR/未知效果、P3 外部联调及剩余入口。逐 TASK/AC 更新证据，38 未验证适配器不得冒充支持。
 
-在允许的本地环境执行 §3.2 的全部相关检查及两个 dev_contract 基线（已提交与工作树分开）；授权后使用匹配源码的 qa-orchestration.yml 与三端 browser/native-release、ui-contract、完整 crash-regression、cargo test --locked --test integration orchestration。展开 001–065、WS-011、MOBILE-003；032 三端双模式、033 三端原生、034 仅 Linux 原生、035 仅 browser fixture（三模型、设备选择、未知票据状态；不作真实执行证据）。逐 shard 核对 selection/summary/runner receipt，另按 §0 条件补云端/数据库/SSH/IM/MCP/GitHub 与 G1–G11、签名安装升级。无登录 Codex 握手需托管预置独立二进制；不使用个人 CLI 掩盖依赖。严格区分代码、本地通过、托管验收与正式发行；缺项具名 BLOCKED，不以计划或回放签收。
+在允许的本地环境执行 §3.2 的全部相关检查及两个 dev_contract 基线（已提交与工作树分开）；授权后使用匹配源码的 qa-orchestration.yml 与三端 browser/native-release、ui-contract、完整 crash-regression、cargo test --locked --test integration orchestration。展开 001–066、WS-011、MOBILE-003；032 三端双模式、033 三端原生、034 仅 Linux 原生、035 仅 browser fixture（三模型、设备选择、未知票据状态；不作真实执行证据）。逐 shard 核对 selection/summary/runner receipt，另按 §0 条件补云端/数据库/SSH/IM/MCP/GitHub 与 G1–G11、签名安装升级。无登录 Codex 握手需托管预置独立二进制；不使用个人 CLI 掩盖依赖。严格区分代码、本地通过、托管验收与正式发行；缺项具名 BLOCKED，不以计划或回放签收。
 ```

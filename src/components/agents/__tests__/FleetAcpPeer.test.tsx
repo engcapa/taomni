@@ -202,3 +202,39 @@ it("can cancel an offline plan after its provisioned peer has changed", async ()
     runId: task.runId, decision: "cancel", expectedBaseRef: "main", expectedProjectId: "example",
   }]);
 });
+
+it("reviews a sandboxed macOS module without allowing the Windows peer to approve it", async () => {
+  window.history.replaceState({}, "", "/?fleetFixture=acp-macos");
+  await open();
+  change("acp-v2");
+  expect(screen.getByTestId("fleet-acp-peer")).toHaveTextContent("macOS offline ACP v2 · wasi-example · 1.0");
+  expect(screen.getByTestId("fleet-acp-peer")).toHaveTextContent("WebAssembly");
+  expect(el("scope")).toBeDisabled();
+  expect(el("scope")).toHaveValue("read");
+  expect(screen.queryByTestId("fleet-request-redis-version")).toBeNull();
+  fireEvent.click(el("submit"));
+  const approval = await screen.findByTestId("fleet-acp-text-approval");
+  expect(approval).toHaveTextContent("signed App Sandbox helper");
+  expect(approval).not.toHaveTextContent("AppContainer");
+  expect(requests()[0].acpPeerRef).toBe("e".repeat(64));
+  act(() => setLocale("zh-CN"));
+  expect(approval).toHaveTextContent("签名的 App Sandbox 辅助程序");
+  act(() => fleet.setState({ acpV2Peer: text }));
+  expect(screen.getByTestId("fleet-plan-approve")).toBeDisabled();
+  expect(screen.getByTestId("fleet-plan-cancel")).toBeEnabled();
+  expect(decisions()).toEqual([]);
+});
+
+it("requires the exact macOS isolation mode and rejects wider scopes before IPC", async () => {
+  const mac = { ...text, isolation: "macos-wasi-text-v1" as const };
+  expect(readAcpPeer(mac)).toEqual(mac);
+  expect(readAcpPeer({ ...mac, isolation: "macos-wasi-text-v2" })).toBeNull();
+  expect(readAcpPeer({ ...mac, worker: "/tmp/file.wasm" })).toBeNull();
+  await open();
+  act(() => fleet.setState({ acpV2Peer: mac }));
+  expect(await fleet.getState().createRunWithTasks({
+    projectId: "example", objective: "test", baseRef: "main", leadAgent: "acp-v2",
+    acpPeerRef: mac.peerRef, allowWrite: true,
+  })).toBe(false);
+  expect(requests()).toEqual([]);
+});

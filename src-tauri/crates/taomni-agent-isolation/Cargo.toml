@@ -6,10 +6,13 @@ rust-version = "1.94"
 license = "MIT"
 description = "Private operating system isolation checks for the Taomni desktop and paired CLI"
 
-[target.'cfg(windows)'.dependencies]
-uuid = { version = "1", features = ["v4"] }
+[dependencies]
 sha2 = "0.11"
 hex = "0.4"
+wasmi = { version = "2.0.6", default-features = false, features = ["stable", "std", "validate", "extra-checks", "portable-dispatch"], optional = true }
+
+[target.'cfg(windows)'.dependencies]
+uuid = { version = "1", features = ["v4"] }
 windows-sys = { version = "0.61.2", features = [
     "Win32_Foundation",
     "Win32_Security",
@@ -23,7 +26,7 @@ windows-sys = { version = "0.61.2", features = [
 ] }
 
 [features]
-mac-helper = []
+mac-helper = ["dep:wasmi"]
 
 [[bin]]
 name = "taomni-agent-check"
@@ -37,3 +40,6 @@ embed_plist = "1.2.2"
 core-foundation = "0.10.1"
 core-foundation-sys = "0.8.7"
 security-framework-sys = "2.17.0"
+
+[dev-dependencies]
+wat = "=1.228.0"

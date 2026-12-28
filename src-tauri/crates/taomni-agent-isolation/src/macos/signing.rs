@@ -139,3 +139,65 @@ pub(super) fn active() -> Result<()> {
     })?;
     require(flag.0 == unsafe { kCFBooleanTrue.cast() })
 }
+
+// Bind a live, still-owned child to the CDHash of the pinned helper.
+// Never release a provider program based solely on a path or a banner.
+pub(super) fn running(pid: u32, path: &Path) -> Result<()> {
+    #[link(name = "Security", kind = "framework")]
+    unsafe extern "C" {
+        static kSecCodeInfoUnique: CFStringRef;
+    }
+    let live = process(pid)?;
+    live.helper_only()?;
+    let expected = Info::for_code(&static_code(path)?)?;
+    expected.helper_only()?;
+    let host = Info::for_code(&own_code()?)?;
+    let host_cert = host.certificate()?;
+    let live_cert = live.certificate()?;
+    let expected_cert = expected.certificate()?;
+    let key = unsafe { kSecCodeInfoUnique };
+    let observed = live.field(key)?;
+    let original = expected.field(key)?;
+    require(unsafe {
+        CFEqual(host_cert, live_cert) != 0
+            && CFEqual(live_cert, expected_cert) != 0
+            && CFEqual(observed, original) != 0
+    })
+}
+
+fn process(pid: u32) -> Result<Info> {
+    use core_foundation::{dictionary::CFDictionary, number::CFNumber};
+    let pid = i32::try_from(pid).map_err(|_| ())?;
+    require(pid > 1)?;
+    let key = unsafe { CFString::wrap_under_get_rule(kSecGuestAttributePid) };
+    let attrs = CFDictionary::from_CFType_pairs(&[(key, CFNumber::from(pid))]);
+    let mut dynamic = null_mut();
+    require(
+        unsafe {
+            SecCodeCopyGuestWithAttributes(null_mut(), attrs.as_concrete_TypeRef(), 0, &mut dynamic)
+        } == 0,
+    )?;
+    let _guest = Owned::checked(dynamic.cast())?;
+    require(unsafe { SecCodeCheckValidity(dynamic, kSecCSNoNetworkAccess, null_mut()) } == 0)?;
+    let mut raw = null_mut();
+    require(unsafe { SecCodeCopyStaticCode(dynamic, 0, &mut raw) } == 0)?;
+    Info::for_code(&Owned::checked(raw.cast())?)
+}
+
+#[cfg(feature = "mac-helper")]
+pub(super) fn desktop_parent() -> Result<()> {
+    let pid = unsafe { libc::getppid() };
+    require(pid > 1)?;
+    let parent = process(pid as u32)?;
+    let own = Info::for_code(&own_code()?)?;
+    let own_key = own.certificate()?;
+    let parent_key = parent.certificate()?;
+    let id = parent.field(unsafe { kSecCodeInfoIdentifier })?;
+    require(
+        unsafe { CFEqual(own_key, parent_key) != 0 }
+            && ["com.taomni.app", "com.taomni.app.qa"]
+                .iter()
+                .any(|name| unsafe { CFEqual(id, CFString::new(name).as_CFTypeRef()) != 0 })
+            && unsafe { libc::getppid() } == pid,
+    )
+}

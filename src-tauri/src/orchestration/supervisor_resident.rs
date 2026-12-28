@@ -168,7 +168,7 @@ impl OrchestrationSupervisor {
             self.codex_binary.as_deref(),
             self.acp_binary.as_deref(),
         )?;
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "macos"))]
         if resolved.adapter == super::super::supervisor_actors::ResolvedAdapter::AcpV2 {
             let super::super::supervisor_actors::WorkerActor::Acp(actor) = &worker.actor else {
                 return Err(missing());

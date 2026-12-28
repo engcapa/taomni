@@ -32,7 +32,7 @@ pub(super) async fn scope<F: Future>(
         .await
 }
 
-#[cfg(any(target_os = "linux", windows))]
+#[cfg(any(target_os = "linux", windows, target_os = "macos"))]
 pub(super) fn model_owner()
 -> Result<(std::sync::Weak<OrchestrationService>, u64), OrchestrationError> {
     CURRENT

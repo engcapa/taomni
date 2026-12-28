@@ -504,7 +504,9 @@ impl OrchestrationSupervisor {
         };
 
         // R3-01: Adopt any pre-provisioned unowned worktree (e.g. from `race.create`) first!
-        let offline_text = cfg!(windows) && self.managed && super::acp_peer::requested(&agent_id);
+        let offline_text = cfg!(any(windows, target_os = "macos"))
+            && self.managed
+            && super::acp_peer::requested(&agent_id);
         let pre_provisioned: Option<ProvisionedWorktree> = self
             .service
             .commit(|s| {

@@ -1,4 +1,4 @@
-import { textApproval } from "../../lib/orchestration/acpPeer";
+import { peerDescription, textApproval } from "../../lib/orchestration/acpPeer";
 import { build, canApproveJob, jobAction } from "../../lib/orchestration/workspaceJob";
 import { FleetWorkspaceJob } from "./FleetWorkspaceJob";
 import { databaseTask, databaseOptions, selectedDatabase, remoteAction } from "../../lib/orchestration/databaseSession";
@@ -405,7 +405,7 @@ export function FleetTaskDetail({
           {textPeer !== undefined && <p data-testid="fleet-acp-text-approval" className="break-words"
             role={textPending ? "alert" : "status"}>
             {textPending || !textPeer ? t("orchestration.acpPeerChanged") : <>
-              {t("orchestration.acpTextPeer", { name: textPeer.name, version: textPeer.version })}{" "}
+              {t(peerDescription(textPeer), { name: textPeer.name, version: textPeer.version })}{" "}
               {t("orchestration.acpTextScope")}
             </>}
           </p>}

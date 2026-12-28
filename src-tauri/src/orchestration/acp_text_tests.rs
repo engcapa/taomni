@@ -21,16 +21,20 @@ struct Fixture {
 
 impl Fixture {
     fn new() -> Self {
+        Self::mode("windows-lpac-text-v1")
+    }
+
+    fn mode(isolation: &str) -> Self {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().canonicalize().unwrap();
         let pin: Pin = serde_json::from_value(json!({
             "name":"text.qa","version":"1.0","workerSha256":"a".repeat(64),
-            "cliSha256":"b".repeat(64),"isolation":"windows-lpac-text-v1"
+            "cliSha256":"b".repeat(64),"isolation":isolation
         }))
         .unwrap();
         let profile = root.join("private");
         #[cfg(not(windows))]
-        std::fs::create_dir(&profile).unwrap();
+        crate::orchestration::provider_private::ensure_private_directory(&profile).unwrap();
         #[cfg(windows)]
         taomni_profile_locks::windows_private_files::create_sqlite_directory(&profile).unwrap();
         let owner = OrchestrationService::open_persistent(&profile, "generation").unwrap();
@@ -349,4 +353,62 @@ fn r182_backup_omits_the_local_activation_and_leaves_the_original_untouched() {
     f.pin
         .verify_text_plan(&s, &f.claim.task_id, "acp-v2")
         .unwrap();
+}
+
+#[test]
+fn r186_wasi_text_is_bound_to_a_distinct_program_and_local_transport() {
+    let f = Fixture::mode("macos-wasi-text-v1");
+    let b = f.bind(&f.plan).unwrap();
+    assert!(b.pin.mac_text());
+    assert_eq!(b.pin.preview()["isolation"], "macos-wasi-text-v1");
+    let mut record = f.discovery();
+    assert!(f.verify(&b, &record, &f.lease.token).is_err());
+    record.transport = "uds".into();
+    f.verify(&b, &record, &f.lease.token).unwrap();
+    let mut different = b.clone();
+    different.pin = Fixture::new().pin.clone();
+    assert_ne!(different.pin.binding(), b.pin.binding());
+    record.transport = "named_pipe".into();
+    assert!(f.verify(&different, &record, &f.lease.token).is_err());
+}
+
+#[cfg(unix)]
+#[test]
+fn r186_wasi_rechecks_the_exact_lease_file_prior_to_release() {
+    use crate::orchestration::{
+        acp_actor::text_unix::read_private,
+        provider_private::{ensure_private_directory, write_private_file},
+    };
+    let f = Fixture::mode("macos-wasi-text-v1");
+    let b = f.bind(&f.plan).unwrap();
+    let mut record = f.discovery();
+    record.transport = "uds".into();
+    write_private_file(
+        &b.profile.join("orchestration.discovery.json"),
+        &serde_json::to_vec(&record).unwrap(),
+    )
+    .unwrap();
+    let folder = b.lease.parent().unwrap();
+    ensure_private_directory(folder.parent().unwrap()).unwrap();
+    ensure_private_directory(folder).unwrap();
+    write_private_file(&b.lease, format!("{}\n", f.lease.token).as_bytes()).unwrap();
+    let valid = || {
+        b.verify(
+            &f.owner,
+            f.claim.epoch as u64,
+            Some(&f.lease.token),
+            read_private,
+        )
+    };
+    valid().unwrap();
+    assert!(read_private(&b.lease, 2).is_err());
+    let alias = folder.join("other");
+    std::fs::hard_link(&b.lease, &alias).unwrap();
+    assert!(valid().is_err());
+    std::fs::remove_file(&b.lease).unwrap();
+    std::os::unix::fs::symlink(&alias, &b.lease).unwrap();
+    assert!(valid().is_err());
+    std::fs::remove_file(&b.lease).unwrap();
+    write_private_file(&b.lease, b"different\n").unwrap();
+    assert!(valid().is_err());
 }

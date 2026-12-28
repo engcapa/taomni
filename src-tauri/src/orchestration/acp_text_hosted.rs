@@ -1,33 +1,62 @@
-//! Real Windows process, job, LPAC, private SQLite, Windows pipe and
+//! Hosted native process, private SQLite, restricted stdio transport and
 //! supervisor. The external test program is an offline protocol fixture.
 use super::*;
+#[cfg(target_os = "macos")]
+use crate::orchestration::listener::Listener;
+#[cfg(windows)]
+use crate::orchestration::listener_win::WindowsPipeListener as Listener;
+#[cfg(target_os = "macos")]
+use crate::orchestration::provider_private::ensure_private_directory as create_sqlite_directory;
 use crate::orchestration::{
     acp_peer::Pin,
     contract::{AuthenticatedPrincipal, CreateRunParams},
-    listener_win::WindowsPipeListener,
     service::OrchestrationService,
     store::now_ms,
     supervisor::{OrchestrationSupervisor, SupervisorConfig},
     supervisor_actors::WorkerActor,
 };
+#[cfg(windows)]
 use std::net::{Ipv4Addr, TcpListener};
+#[cfg(windows)]
 use taomni_profile_locks::windows_private_files::create_sqlite_directory;
 
+#[cfg(windows)]
 #[tokio::test]
 #[ignore = "Requires Windows LPAC, paired CLI, private profile and provisioned offline ACP fixture"]
 async fn orchestration_native_windows_text_lpac_release_and_cleanup() {
+    hosted("offline.qa").await;
+}
+
+#[cfg(target_os = "macos")]
+#[tokio::test]
+#[ignore = "Requires signed macOS QA host, matching App Sandbox helper, CLI, WASI program and UDS"]
+async fn orchestration_native_macos_signed_wasi_text_release_and_cleanup() {
+    hosted("wasi.qa").await;
+}
+
+async fn hosted(name: &str) {
     assert_eq!(std::env::var("GITHUB_ACTIONS").as_deref(), Ok("true"));
     let peer = Pin::configured().unwrap();
     assert!(peer.text_only());
-    assert_eq!(peer.name, "offline.qa");
+    assert_eq!(peer.name, name);
     let root = tempfile::tempdir().unwrap();
-    let profile = root.path().join("private-qa-profile-文字");
+    let profile = root
+        .path()
+        .canonicalize()
+        .unwrap()
+        .join("private-qa-profile-文字");
     create_sqlite_directory(&profile).unwrap();
     let owner = Arc::new(OrchestrationService::open_persistent(&profile, "text").unwrap());
-    let listener = WindowsPipeListener::start(&owner).unwrap();
-    let control = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
-    control.set_nonblocking(true).unwrap();
-    let port = control.local_addr().unwrap().port();
+    let listener = Listener::start(&owner).unwrap();
+    #[cfg(windows)]
+    let (control, objective) = {
+        let control = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        control.set_nonblocking(true).unwrap();
+        let port = control.local_addr().unwrap().port();
+        (control, format!("loopback:{port}"))
+    };
+    #[cfg(target_os = "macos")]
+    let objective = "approved example".to_owned();
     let agent = std::env::var("TAOMNI_ORCH_ACP_BIN").unwrap();
     let cli = crate::orchestration::cli_install::resolve_managed_cli_binary(
         &std::env::current_exe().unwrap(),
@@ -54,7 +83,7 @@ async fn orchestration_native_windows_text_lpac_release_and_cleanup() {
                 &CreateRunParams {
                     project_id: "private-qa-profile".into(),
                     base_ref: "main".into(),
-                    objective: format!("loopback:{port}"),
+                    objective,
                     lead_agent: "acp-v2".into(),
                     policy_ref: None,
                 },
@@ -100,6 +129,8 @@ async fn orchestration_native_windows_text_lpac_release_and_cleanup() {
     };
     let stage = PathBuf::from(actor.child.lock().await.cwd().unwrap());
     assert!(stage.is_dir() && !stage.starts_with(&profile) && lease.is_file());
+    #[cfg(target_os = "macos")]
+    assert_eq!(stage, PathBuf::from("/"));
     let mut accepted = false;
     tokio::time::timeout(Duration::from_secs(15), async {
         loop {
@@ -119,6 +150,7 @@ async fn orchestration_native_windows_text_lpac_release_and_cleanup() {
     .await
     .unwrap();
     assert!(accepted && actor.pending_permissions().is_empty());
+    #[cfg(windows)]
     assert_eq!(
         control.accept().unwrap_err().kind(),
         std::io::ErrorKind::WouldBlock
@@ -137,13 +169,29 @@ async fn orchestration_native_windows_text_lpac_release_and_cleanup() {
         .unwrap();
     assert_eq!(proof.exit_code, Some(0));
     assert!(proof.confirmed_exited && proof.pid.is_some());
-    assert!(!lease.exists() && !stage.exists());
+    assert!(!lease.exists());
+    #[cfg(windows)]
+    assert!(!stage.exists());
     assert_eq!(owner.store_guard().unwrap().active_slot_count().unwrap(), 0);
     let program = PathBuf::from(&agent);
+    #[cfg(windows)]
+    windows_negative_cases(&cli, &program, &peer).await;
+    #[cfg(target_os = "macos")]
+    {
+        use taomni_agent_isolation::macos::text::Plan;
+        let other = "a".repeat(64);
+        assert!(Plan::prepare(&cli, &peer.cli_sha256, &program, &other).is_err());
+        assert!(Plan::prepare(&cli, &other, &program, &peer.worker_sha256).is_err());
+    }
+    listener.stop();
+}
+
+#[cfg(windows)]
+async fn windows_negative_cases(cli: &std::path::Path, program: &std::path::Path, peer: &Pin) {
     let make = || taomni_agent_isolation::text::Request {
-        cli: &cli,
+        cli,
         cli_sha256: &peer.cli_sha256,
-        worker: &program,
+        worker: program,
         worker_sha256: &peer.worker_sha256,
         version: env!("CARGO_PKG_VERSION"),
     };
@@ -167,5 +215,4 @@ async fn orchestration_native_windows_text_lpac_release_and_cleanup() {
     .await
     .unwrap();
     assert!(!path.exists());
-    listener.stop();
 }

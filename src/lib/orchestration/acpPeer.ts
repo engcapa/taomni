@@ -5,7 +5,7 @@ export interface AcpPeer {
   name: string;
   version: string;
   peerRef: string;
-  isolation?: "windows-lpac-text-v1";
+  isolation?: "windows-lpac-text-v1" | "macos-wasi-text-v1";
 }
 
 export function readAcpPeer(value: unknown): AcpPeer | null {
@@ -13,10 +13,15 @@ export function readAcpPeer(value: unknown): AcpPeer | null {
   const { name, version, peerRef, isolation } = value as Partial<AcpPeer>;
   const valid = (label: unknown): label is string => typeof label === "string"
     && /^[a-zA-Z0-9][a-zA-Z0-9_.+-]{0,95}$/.test(label);
-  const windows = isolation === "windows-lpac-text-v1";
-  if ((!windows && isolation !== undefined) || Object.keys(value).length !== (windows ? 4 : 3) || !valid(name) || !valid(version)
+  const offline = isolation === "windows-lpac-text-v1" || isolation === "macos-wasi-text-v1";
+  if ((!offline && isolation !== undefined) || Object.keys(value).length !== (offline ? 4 : 3) || !valid(name) || !valid(version)
     || typeof peerRef !== "string" || !/^[a-f0-9]{64}$/.test(peerRef)) return null;
-  return windows ? { name, version, peerRef, isolation } : { name, version, peerRef };
+  return offline ? { name, version, peerRef, isolation } : { name, version, peerRef };
+}
+
+export function peerDescription(peer: AcpPeer) {
+  if (peer.isolation === "macos-wasi-text-v1") return "orchestration.acpMacPeer";
+  return peer.isolation ? "orchestration.acpTextPeer" : "orchestration.acpPeer";
 }
 
 export function canPlanPeer(
@@ -32,6 +37,6 @@ export function canPlanPeer(
 export function textApproval(task: OrchestrationTask | null | undefined, configured: AcpPeer | null) {
   if (!task?.planOnly || task.agentId !== "acp-v2"
     || (task.acpTextPeerRef === undefined && !configured?.isolation)) return undefined;
-  return configured?.isolation === "windows-lpac-text-v1" && task.acpTextPeerRef === configured.peerRef
+  return configured?.isolation && task.acpTextPeerRef === configured.peerRef
     && task.requestedScope?.length === 1 && task.requestedScope[0] === "worktree:read" ? configured : null;
 }

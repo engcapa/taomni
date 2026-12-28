@@ -19,12 +19,15 @@ use super::actor_io::{
 };
 #[path = "acp_process.rs"]
 mod process;
-#[cfg(any(windows, test))]
+#[cfg(any(windows, target_os = "macos", test))]
 #[path = "acp_text_binding.rs"]
 mod text_binding;
-#[cfg(all(windows, test))]
+#[cfg(all(any(windows, target_os = "macos"), test))]
 #[path = "acp_text_hosted.rs"]
 mod text_hosted;
+#[cfg(any(target_os = "macos", all(test, unix)))]
+#[path = "acp_text_unix.rs"]
+mod text_unix;
 use super::adapters::{
     AcpNegotiatedCapabilities, AcpProtocolVersion, AdapterEvent, AdapterEventEnvelope,
     ResumeOutcome, negotiate_acp_capabilities,

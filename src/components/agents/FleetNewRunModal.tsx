@@ -1,3 +1,4 @@
+import { peerDescription } from "../../lib/orchestration/acpPeer";
 import { build, canPlanJob, test, type WorkspaceAction } from "../../lib/orchestration/workspaceJob";
 import {
   canPlanDatabase, databaseAction, databaseActions, databaseOptions, mysqlAction, redisAction, remoteAction,
@@ -57,7 +58,7 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
   };
   const binding = selection(leadAgent);
   const v2 = leadAgent === "acp-v2";
-  const textOnly = v2 && peer?.isolation === "windows-lpac-text-v1";
+  const textOnly = v2 && !!peer?.isolation;
   const stale = (terminal || v2) && (!binding || pinned !== binding);
   useEffect(() => { if (stale) setPinned(undefined); }, [stale]);
   const canRequestRedis = !builtIn && !terminal && !textOnly && windowLabel === "main" && capabilities.includes("run.plan") && capabilities.includes("run.tools");
@@ -212,7 +213,7 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
                 className="w-full" value={leadAgent} disabled={submitting} options={agentOptions} onChange={chooseAgent} />
             </>}
             {v2 && <p role={stale ? "alert" : "status"} data-testid="fleet-acp-peer" className="break-all">
-              {stale || !peer ? t("orchestration.acpPeerChanged") : t(textOnly ? "orchestration.acpTextPeer" : "orchestration.acpPeer", {
+              {stale || !peer ? t("orchestration.acpPeerChanged") : t(peerDescription(peer), {
                 name: peer.name, version: peer.version,
               })}
             </p>}

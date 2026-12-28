@@ -84,6 +84,57 @@ jobs:
           name: orchestration-windows-${{ github.sha }}-${{ github.run_attempt }}
           path: evidence/
           if-no-files-found: error
+  macos-offline-text:
+    name: Signed QA text helper / ${{ matrix.runner }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-15-intel]
+    env:
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+      CARGO_BUILD_JOBS: '2'
+      QA_OPERATION: build
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/qa-runtime
+        with:
+          mode: native
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - name: Build the disposable signed app and verify offline ACP
+        run: |
+          mkdir -p evidence
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          printf '%s %s %s %s %s\n' "$GITHUB_SHA" "$ImageOS" "$ImageVersion" "$GITHUB_RUN_ID" "$(uname -m)" > evidence/source.txt
+          case "${{ matrix.runner }}:$(uname -m)" in
+            macos-15:arm64|macos-15-intel:x86_64) ;;
+            *) exit 1 ;;
+          esac
+          python .agents/skills/qa-ui-auto/scripts/ci_setup_protoc.py
+          pnpm build:mobile
+          cd src-tauri
+          cargo test --locked -p taomni-agent-isolation --features mac-helper --lib r186_wasi -- --test-threads=1 2>&1 | tee ../evidence/wasi.log
+          grep -E 'test result: ok\. 4 passed; 0 failed; 0 ignored' ../evidence/wasi.log
+          python tests/fixtures/macos-acp-text.py 2>&1 | tee ../evidence/macos-acp.log
+          grep -F 'orchestration_native_macos_signed_wasi_text_release_and_cleanup ... ok' ../evidence/macos-acp.log
+          grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/macos-acp.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: orchestration-text-${{ matrix.runner }}-${{ github.sha }}-${{ github.run_attempt }}
+          path: evidence
+          if-no-files-found: error
+
   integration:
     runs-on: ubuntu-24.04
     timeout-minutes: 120
@@ -236,6 +287,8 @@ jobs:
           cargo test --locked --lib orchestration -- --test-threads=1 --show-output \
             2>&1 | tee ../evidence/unit-regressions.log
           grep -F 'temp_index_checkpoint_restores_managed_worktree_and_enforces_r3_03_in_place_guards ... ok' ../evidence/unit-regressions.log
+          grep -F 'r186_wasi_text_is_bound_to_a_distinct_program_and_local_transport ... ok' ../evidence/unit-regressions.log
+          grep -F 'r186_wasi_rechecks_the_exact_lease_file_prior_to_release ... ok' ../evidence/unit-regressions.log
           grep -F 'r182_text_mode_is_explicit_bound_to_the_pair_and_cannot_enable_any_tool ... ok' ../evidence/unit-regressions.log
           grep -F 'r182_text_release_requires_exact_issuance_active_dispatch_and_original_vault ... ok' ../evidence/unit-regressions.log
           grep -F 'r182_backup_omits_the_local_activation_and_leaves_the_original_untouched ... ok' ../evidence/unit-regressions.log

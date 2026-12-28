@@ -1,0 +1,94 @@
+//! Disposable wasm32-unknown-unknown protocol peer. Hosted macOS only.
+//! Import just the ABI used by this example instead of a native runtime.
+#![no_main]
+
+#[repr(C)]
+struct Vector {
+    data: *const u8,
+    len: usize,
+}
+
+#[link(wasm_import_module = "wasi_snapshot_preview1")]
+unsafe extern "C" {
+    fn fd_read(fd: u32, vec: *const Vector, n: u32, done: *mut u32) -> u32;
+    fn fd_write(fd: u32, vec: *const Vector, n: u32, done: *mut u32) -> u32;
+    fn fd_prestat_get(fd: u32, stat: *mut u8) -> u32;
+    fn environ_sizes_get(n: *mut u32, bytes: *mut u32) -> u32;
+}
+
+fn receive(method: &str) -> String {
+    let mut bytes = Vec::new();
+    loop {
+        let mut byte = 0u8;
+        let mut n = 0;
+        let v = Vector {
+            data: &raw mut byte,
+            len: 1,
+        };
+        // SAFETY: The memory is live through the synchronous call.
+        assert_eq!(unsafe { fd_read(0, &v, 1, &mut n) }, 0);
+        assert_eq!(n, 1);
+        if byte == b'\n' {
+            break;
+        }
+        assert!(bytes.len() < 32768);
+        bytes.push(byte);
+    }
+    let line = String::from_utf8(bytes).unwrap();
+    assert!(line.contains(method));
+    assert!(!line.contains("private-qa-profile") && !line.contains("TAOMNI_"));
+    line
+}
+
+fn send(data: &str) {
+    let mut n = 0;
+    let v = Vector {
+        data: data.as_ptr(),
+        len: data.len(),
+    };
+    // SAFETY: The string and byte count are in current linear memory.
+    assert_eq!(unsafe { fd_write(1, &v, 1, &mut n) }, 0);
+    assert_eq!(n as usize, data.len());
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn _start() {
+    let (mut count, mut size) = (1, 1);
+    let mut stat = [0u8; 32];
+    // SAFETY: valid return buffers, no shared pointers.
+    unsafe {
+        assert_eq!(environ_sizes_get(&mut count, &mut size), 0);
+        assert_eq!((count, size), (0, 0));
+        assert_eq!(fd_prestat_get(3, stat.as_mut_ptr()), 8);
+    }
+    assert!(receive("initialize").contains(r#""protocolVersion":2"#));
+    send(
+        r#"{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":2,"capabilities":{"session":{}},"info":{"name":"wasi.qa","version":"1.0"}}}
+"#,
+    );
+    let opened = receive("session/new");
+    assert!(opened.contains(r#""cwd":"/""#) && opened.contains(r#""mcpServers":[]"#));
+    send(
+        r#"{"jsonrpc":"2.0","id":2,"result":{"sessionId":"root"}}
+"#,
+    );
+    let prompt = receive("session/prompt");
+    assert!(prompt.contains(r#""text":"approved example""#));
+    send(
+        r#"{"jsonrpc":"2.0","id":"tool","method":"session/request_permission","params":{"sessionId":"root","options":[]}}
+"#,
+    );
+    assert!(receive("tool").contains(r#""code":-32601"#));
+    send(
+        r#"{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"root","update":{"sessionUpdate":"user_message","messageId":"one"}}}
+{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"root","update":{"sessionUpdate":"state_update","state":"running","background":[]}}}
+{"jsonrpc":"2.0","id":3,"result":{"messageId":"one"}}
+{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"root","update":{"sessionUpdate":"state_update","state":"idle","stopReason":"end_turn","background":[]}}}
+"#,
+    );
+    receive("session/close");
+    send(
+        r#"{"jsonrpc":"2.0","id":4,"result":{}}
+"#,
+    );
+}

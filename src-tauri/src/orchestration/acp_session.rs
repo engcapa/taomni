@@ -74,9 +74,9 @@ impl AcpActor {
         cwd: &str,
         delegate: Option<&crate::orchestration::delegate_server::Server>,
     ) -> Result<(String, ResumeOutcome), OrchestrationError> {
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "macos"))]
         let private;
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "macos"))]
         let cwd = if self.peer_pin.as_ref().is_some_and(|p| p.text_only()) {
             if resume_session_id.is_some() || delegate.is_some() {
                 return Ok((String::new(), ResumeOutcome::Incompatible));

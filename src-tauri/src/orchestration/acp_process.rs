@@ -1,5 +1,5 @@
 //! The protocol actor owns a fully contained process or fails before
-//! sending a prompt. Only the Windows text transport has a private cwd.
+//! sending a prompt. Offline text transports never receive a worktree.
 use super::{
     AcpLaunchPlan, ErrorCode, OrchestrationError, ProcessExitProof, json,
     prepare_windowless_command,
@@ -7,6 +7,9 @@ use super::{
 use crate::orchestration::{acp_peer::Pin, actor_process::ActorProcess};
 use tokio::process::{ChildStderr, ChildStdin, ChildStdout};
 
+#[cfg(target_os = "macos")]
+#[path = "acp_macos.rs"]
+mod macos;
 #[cfg(windows)]
 #[path = "acp_windows.rs"]
 mod windows;
@@ -15,6 +18,8 @@ pub(super) enum Process {
     Standard(ActorProcess),
     #[cfg(windows)]
     Text(windows::Text),
+    #[cfg(target_os = "macos")]
+    Text(macos::Text),
 }
 
 pub(super) struct Transport {
@@ -32,7 +37,9 @@ impl Transport {
         if let Some(peer) = pin.filter(|p| p.text_only()) {
             #[cfg(windows)]
             return windows::open(plan, peer).await;
-            #[cfg(not(windows))]
+            #[cfg(target_os = "macos")]
+            return macos::open(plan, peer).await;
+            #[cfg(not(any(windows, target_os = "macos")))]
             {
                 let _ = peer;
                 return Err(crate::orchestration::provider_private::unavailable());
@@ -83,6 +90,8 @@ impl Process {
             Self::Standard(child) => child.stop().await,
             #[cfg(windows)]
             Self::Text(child) => child.stop().await,
+            #[cfg(target_os = "macos")]
+            Self::Text(child) => child.session.stop().await,
         }
     }
 
@@ -91,13 +100,18 @@ impl Process {
             Self::Standard(child) => child.terminate_now(),
             #[cfg(windows)]
             Self::Text(child) => child.session.terminate(),
+            #[cfg(target_os = "macos")]
+            Self::Text(child) => child.session.terminate_now(),
         }
     }
 
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     pub(super) fn cwd(&self) -> Result<String, OrchestrationError> {
         match self {
             Self::Standard(_) => Err(crate::orchestration::provider_private::unavailable()),
+            #[cfg(target_os = "macos")]
+            Self::Text(_) => Ok("/".into()),
+            #[cfg(windows)]
             Self::Text(child) => child
                 .session
                 .root()

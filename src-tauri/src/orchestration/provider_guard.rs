@@ -35,6 +35,17 @@ impl PreparedCommand {
             broker: None,
         }
     }
+    #[cfg(target_os = "macos")]
+    pub(super) fn text_helper(
+        plan: &taomni_agent_isolation::macos::text::Plan,
+    ) -> std::io::Result<Self> {
+        let mut command = Command::from(plan.command()?);
+        command.kill_on_drop(true);
+        Ok(Self {
+            command,
+            rollback: Rollback(None),
+        })
+    }
     pub(super) fn into_command(mut self) -> Command {
         self.rollback.0 = None;
         self.command

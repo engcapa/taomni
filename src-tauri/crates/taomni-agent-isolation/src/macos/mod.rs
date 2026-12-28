@@ -16,6 +16,7 @@ use std::{
 };
 
 mod signing;
+pub mod text;
 
 pub const EVIDENCE: &str = "macos.app-sandbox.v1";
 const PROGRAM: &str = "taomni-agent-check";
@@ -31,11 +32,11 @@ fn denied(result: std::io::Result<File>) -> bool {
     result.is_err_and(|e| matches!(e.raw_os_error(), Some(libc::EACCES | libc::EPERM)))
 }
 
-fn run_child() -> Result<u8> {
+fn run_child(mode: &str) -> Result<u8> {
     signing::active()?;
     require(unsafe { libc::getpgrp() == libc::getpid() })?;
     let mut args = std::env::args_os().skip(1);
-    require(args.next().as_deref() == Some(OsStr::new(EVIDENCE)))?;
+    require(args.next().as_deref() == Some(OsStr::new(mode)))?;
     let sealed = PathBuf::from(args.next().ok_or(())?);
     let port = args
         .next()
@@ -56,10 +57,15 @@ fn run_child() -> Result<u8> {
                 .is_some_and(|name| name.starts_with("taomni-sandbox-")),
     )?;
     let mut sample = Vec::new();
-    std::io::stdin()
-        .take(64)
-        .read_to_end(&mut sample)
-        .map_err(|_| ())?;
+    if mode == EVIDENCE {
+        std::io::stdin()
+            .take(64)
+            .read_to_end(&mut sample)
+            .map_err(|_| ())?;
+    } else {
+        sample.resize(MARKER.len(), 0);
+        std::io::stdin().read_exact(&mut sample).map_err(|_| ())?;
+    }
     let read = denied(File::open(&sealed));
     let write = denied(OpenOptions::new().write(true).open(&sealed));
     let target = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
@@ -69,7 +75,11 @@ fn run_child() -> Result<u8> {
 }
 
 pub fn child() -> ExitCode {
-    ExitCode::from(run_child().unwrap_or(1))
+    #[cfg(feature = "mac-helper")]
+    if std::env::args_os().nth(1).as_deref() == Some(OsStr::new(text::MODE)) {
+        return ExitCode::from(text::serve().unwrap_or(1));
+    }
+    ExitCode::from(run_child(EVIDENCE).unwrap_or(1))
 }
 
 fn helper() -> Result<PathBuf> {

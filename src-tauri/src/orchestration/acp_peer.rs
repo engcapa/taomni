@@ -19,6 +19,7 @@ pub(super) struct Pin {
 #[path = "acp_text_plan.rs"]
 pub(super) mod text_plan;
 
+const MAC_TEXT: &str = "macos-wasi-text-v1";
 const WINDOWS_TEXT: &str = "windows-lpac-text-v1";
 
 fn unavailable() -> OrchestrationError {
@@ -85,7 +86,11 @@ pub(super) fn check_claim(
 
 impl Pin {
     pub(super) fn text_only(&self) -> bool {
-        self.isolation.as_deref() == Some(WINDOWS_TEXT)
+        self.mac_text() || self.isolation.as_deref() == Some(WINDOWS_TEXT)
+    }
+
+    pub(super) fn mac_text(&self) -> bool {
+        self.isolation.as_deref() == Some(MAC_TEXT)
     }
 
     pub(super) fn preview(&self) -> Value {
@@ -196,8 +201,12 @@ impl Pin {
 
     fn supported(&self) -> bool {
         if self.text_only() {
-            cfg!(all(windows, target_arch = "x86_64"))
-                && std::env::var("TAOMNI_ORCH_PROVIDER_NETWORK").as_deref() != Ok("allow")
+            let native = if self.mac_text() {
+                cfg!(target_os = "macos")
+            } else {
+                cfg!(all(windows, target_arch = "x86_64"))
+            };
+            native && std::env::var("TAOMNI_ORCH_PROVIDER_NETWORK").as_deref() != Ok("allow")
         } else {
             cfg!(target_os = "linux")
         }

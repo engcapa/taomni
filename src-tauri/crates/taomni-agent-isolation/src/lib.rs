@@ -2,6 +2,8 @@
 //! ACP v2 transport. A probe never authorizes a subsequent process.
 #[cfg(target_os = "macos")]
 pub mod macos;
+#[cfg(all(feature = "mac-helper", any(test, target_os = "macos")))]
+mod wasi_text;
 
 #[cfg(windows)]
 mod windows;

@@ -115,7 +115,12 @@ impl Binding {
         let record: DiscoveryRecord =
             serde_json::from_slice(&discovery).map_err(|_| unavailable())?;
         if record.protocol != ORCHESTRATION_PROTOCOL_V1
-            || record.transport != "named_pipe"
+            || record.transport
+                != if self.pin.mac_text() {
+                    "uds"
+                } else {
+                    "named_pipe"
+                }
             || record.generation != owner.generation()
             || record.instance_id != owner.instance_id()
             || record.cli_pairing != cli_pairing()

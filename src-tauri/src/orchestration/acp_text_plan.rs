@@ -24,7 +24,7 @@ pub(in crate::orchestration) fn remember(
     reference: Option<&Value>,
     now: i64,
 ) -> Result<()> {
-    if !cfg!(windows) && reference.is_none() {
+    if !cfg!(any(windows, target_os = "macos")) && reference.is_none() {
         return Ok(());
     }
     let agent: String = store
@@ -124,7 +124,7 @@ impl Pin {
     }
 }
 
-#[cfg(any(windows, test))]
+#[cfg(any(windows, target_os = "macos", test))]
 pub(in crate::orchestration) fn project(store: &OrchestrationStore, tasks: &mut Value) {
     let Some(rows) = tasks.as_array_mut() else {
         return;
