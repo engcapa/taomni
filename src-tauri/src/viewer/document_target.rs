@@ -211,7 +211,7 @@ fn reject_links(path: &Path) -> Result<(), String> {
 }
 
 #[cfg(unix)]
-fn check_link_count(file: &File) -> Result<(), String> {
+pub(super) fn check_link_count(file: &File) -> Result<(), String> {
     use std::os::unix::fs::MetadataExt;
     let metadata = file
         .metadata()
@@ -223,7 +223,7 @@ fn check_link_count(file: &File) -> Result<(), String> {
 }
 
 #[cfg(windows)]
-fn check_link_count(file: &File) -> Result<(), String> {
+pub(super) fn check_link_count(file: &File) -> Result<(), String> {
     use std::os::windows::io::AsRawHandle;
     use winapi::um::fileapi::{BY_HANDLE_FILE_INFORMATION, GetFileInformationByHandle};
     let mut info = std::mem::MaybeUninit::<BY_HANDLE_FILE_INFORMATION>::uninit();

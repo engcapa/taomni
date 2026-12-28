@@ -6,7 +6,7 @@ use super::{Evidence, IdentityRow, LegacyRow, LegacyRows, safe_id};
 use serde::Deserialize;
 use std::collections::HashSet;
 
-const MAX_CATALOG_BYTES: usize = 4 * 1024 * 1024;
+pub(super) const MAX_CATALOG_BYTES: usize = 4 * 1024 * 1024;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
