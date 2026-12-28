@@ -417,7 +417,7 @@ function LocalHtmlContent({ tab, active }: LocalHtmlPaneProps) {
 
   return (
     <div
-      className="html-preview"
+      className="fv html-preview"
       data-testid="html-preview"
       data-loaded={!!src && !loading && !frameLoading && !stageError && !frameError}
       data-active={active}

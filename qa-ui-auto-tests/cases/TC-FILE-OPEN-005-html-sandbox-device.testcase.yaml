@@ -20,6 +20,7 @@ tags:
 fixtures:
 - reset_db
 - file_open_files
+ui_standard: [UI-BTN-09, UI-SRF-01]
 timeout_sec: 180
 steps:
 - open: ${cfg.app.base_url}
@@ -80,8 +81,8 @@ steps:
     expect_truthy: true
 - click: '[data-testid="html-device-mobile"]'
 - assert_attribute:
-    selector: '[data-testid="html-device-mobile"]'
-    name: aria-pressed
+    selector: '[data-testid="html-device-mobile"][role="radio"]'
+    name: aria-checked
     equals: 'true'
 - eval_readonly:
     expression: Math.abs(document.querySelector(".html-frame").getBoundingClientRect().width - 390) <= 1
@@ -193,6 +194,7 @@ verification:
     - 24
     - 25
   - id: R2
+    ui_standard: [UI-BTN-09, UI-SRF-01]
     requirement: Device width, zoom, source split, console clear/refresh and per-tab network policy have observable effects
       without writing source.
     actions:
@@ -207,6 +209,8 @@ verification:
     - 49
     - 54
     checkpoints:
+    - step: 27
+      expectation: The mobile device radio exposes its selected state.
     - step: 28
       expectation: Mobile iframe actually measures 390 CSS px.
     - step: 30
@@ -244,6 +248,7 @@ verification:
     - step: 52
       expectation: Allow-once preview uses the configured application proxy mode via scoped backend session.
     results:
+    - 27
     - 28
     - 30
     - 32

@@ -1,9 +1,47 @@
+import type { KeyboardEvent } from "react";
 import {
   ArrowLeft, ArrowRight, Bug, Code2, ExternalLink, FileCode2, Monitor, RefreshCw,
   ShieldCheck, Smartphone, Tablet, Undo2,
 } from "lucide-react";
 import { useT } from "../../../lib/i18n";
 import { HTML_ZOOM_VALUES, type LocalHtmlDevice } from "../../../lib/openFile/localHtmlTransferState";
+
+// A detached preview does not mount ViewerShell. Load its shared controls
+// here so the toolbar, banners and editor have the same styles in either window.
+import "../viewer.css";
+
+function moveSelection(event: KeyboardEvent<HTMLDivElement>) {
+  if (event.defaultPrevented || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229
+    || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return;
+  const radios = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="radio"]:enabled'));
+  const current = radios.findIndex((button) => button === event.target);
+  if (current < 0) return;
+  let next: number;
+  switch (event.key) {
+    case "ArrowRight":
+    case "ArrowDown":
+      next = (current + 1) % radios.length;
+      break;
+    case "ArrowLeft":
+    case "ArrowUp":
+      next = (current + radios.length - 1) % radios.length;
+      break;
+    case "Home":
+      next = 0;
+      break;
+    case "End":
+      next = radios.length - 1;
+      break;
+    default:
+      return;
+  }
+  event.preventDefault();
+  event.stopPropagation();
+  if (next !== current) {
+    radios[next].focus();
+    radios[next].click();
+  }
+}
 
 export interface LocalHtmlToolbarProps {
   path: string;
@@ -52,11 +90,11 @@ export function LocalHtmlToolbar(props: LocalHtmlToolbarProps) {
           <button type="button" className="fv-icon-button html-entry-return" data-testid="html-return-entry" title={t("html.returnToEntry")} aria-label={t("html.returnToEntry")} onClick={props.onReturnEntry}><Undo2 /></button>
         ) : null}
       </div>
-      <div className="fv-seg" aria-label={t("html.device")}>
+      <div className="fv-seg" role="radiogroup" onKeyDown={moveSelection} aria-label={t("html.device")}>
         {(["desktop", "tablet", "mobile"] as const).map((value, index) => {
           const title = [t("html.deviceDesktopHint"), t("html.deviceTablet"), t("html.deviceMobile")][index];
           const aria = [t("html.deviceDesktop"), t("html.deviceTablet"), t("html.deviceMobile")][index];
-          return <button type="button" key={value} className={device === value ? "on" : ""} aria-pressed={device === value}
+          return <button type="button" key={value} className={device === value ? "on" : ""} role="radio" aria-checked={device === value} tabIndex={device === value ? 0 : -1}
             data-testid={`html-device-${value}`} title={title} aria-label={aria} onClick={() => props.onDevice(value)}>
             {index === 0 ? <Monitor /> : index === 1 ? <Tablet /> : <Smartphone />}
           </button>;
@@ -65,9 +103,15 @@ export function LocalHtmlToolbar(props: LocalHtmlToolbarProps) {
       <select className="html-zoom" data-testid="html-zoom" value={zoom} aria-label={t("html.zoom")} onChange={(event) => props.onZoom(Number(event.target.value))}>
         {HTML_ZOOM_VALUES.map((value) => <option key={value} value={value}>{value}%</option>)}
       </select>
-      <div className="fv-seg" aria-label={t("html.view")}>
-        <button type="button" className={!props.split ? "on" : ""} data-testid="html-mode-preview" aria-pressed={!props.split} onClick={() => props.onSplit(false)}>{t("html.preview")}</button>
-        <button type="button" className={props.split ? "on" : ""} data-testid="html-mode-split" aria-pressed={props.split} onClick={() => props.onSplit(true)}>{t("html.sourceSplit")}</button>
+      <div className="fv-seg" role="radiogroup" onKeyDown={moveSelection} aria-label={t("html.view")}>
+        <button type="button" role="radio" className={!props.split ? "on" : ""} data-testid="html-mode-preview"
+          aria-checked={!props.split} tabIndex={props.split ? -1 : 0} onClick={() => props.onSplit(false)}>
+          {t("html.preview")}
+        </button>
+        <button type="button" role="radio" className={props.split ? "on" : ""} data-testid="html-mode-split"
+          aria-checked={props.split} tabIndex={props.split ? 0 : -1} onClick={() => props.onSplit(true)}>
+          {t("html.sourceSplit")}
+        </button>
       </div>
       <button type="button" className={`fv-icon-button${props.showConsole ? " on" : ""}`} data-testid="html-console-toggle" title={t("html.console")} aria-label={t("html.console")} aria-pressed={props.showConsole} onClick={props.onToggleConsole}><Bug /></button>
       <button type="button" className="fv-icon-button" data-testid="html-system-open" title={t("html.openInSystem")} aria-label={t("html.openInSystem")} onClick={props.onSystemOpen}><ExternalLink /></button>

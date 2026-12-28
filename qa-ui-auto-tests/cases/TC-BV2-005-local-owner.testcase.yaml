@@ -13,7 +13,7 @@ modes: [browser, native]
 covers: [F-BROWSER-1, F-FILEOPEN-1, F-EXPLORER-1]
 fixtures: [reset_db, file_open_files]
 tags: [p0, regression, local, workspace, lifecycle]
-ui_standard: [UI-TAB-03, UI-SRF-01]
+ui_standard: [UI-TAB-03, UI-SRF-01, UI-FND-04, UI-FND-13, UI-FND-03a, UI-BTN-09]
 timeout_sec: 240
 steps:
 - open: ${cfg.app.base_url}
@@ -108,6 +108,45 @@ steps:
 - wait_for: '[data-testid="browser-home"]'
 - assert_count: {selector: '[data-testid="html-pending-card"]', equal: 0}
 - assert_no_runtime_errors: null
+- click: '[data-testid="ribbon-settings"]'
+- click: '[data-testid="settings-group-toggle-general"]'
+- press: {selector: '#ui-font-size-slider', key: Home}
+- click: '[data-testid="app-theme-select"]'
+- click: '[data-testid="app-theme-light"]'
+- click: '[data-testid="side-tab-sessions"]'
+- click: '[data-testid="nav-mode-workspaces"]'
+- wait_for: '[data-testid="code-workspace-tree-file"][data-path="report.html"]'
+- right_click: '[data-testid="code-workspace-tree-file"][data-path="report.html"]'
+- click: '[data-testid="code-workspace-tree-open-taomni"]'
+- wait_for: '[data-testid="html-preview"][data-loaded="true"]'
+- assert_visible: 'html[data-app-theme="light"] [data-testid="html-toolbar"]'
+- assert_computed_style: {selector: '[data-testid="html-mode-preview"]', property: font-size, equals: 10px}
+- assert_element_geometry: {selector: '[data-testid="html-mode-split"]', min_width: 24, min_height: 24, viewport_margin: 0}
+- assert_solid_text_contrast: {selector: '[data-testid="html-mode-preview"]', minimum: 4.5, composite_ancestors: true}
+- press: {selector: '[data-testid="html-device-desktop"]', key: End}
+- assert_attribute: {selector: '[data-testid="html-device-mobile"][role="radio"]', name: aria-checked, equals: 'true'}
+- assert_focus_on: '[data-testid="html-device-mobile"]'
+- assert_attribute: {selector: '[data-testid="html-stage"]', name: data-device, equals: mobile}
+- screenshot: bv2-toolbar-light.png
+- click: '[data-testid="ribbon-settings"]'
+- press: {selector: '#ui-font-size-slider', key: End}
+- click: '[data-testid="app-theme-select"]'
+- click: '[data-testid="app-theme-dark"]'
+- click: '[data-testid="side-tab-browser"]'
+- wait_for: '[data-testid="html-preview"][data-loaded="true"]'
+- assert_visible: 'html[data-app-theme="dark"] [data-testid="html-toolbar"]'
+- assert_computed_style: {selector: '[data-testid="html-mode-preview"]', property: font-size, equals: 18px}
+- assert_element_geometry: {selector: '[data-testid="html-mode-split"]', min_width: 24, min_height: 24, viewport_margin: 0}
+- assert_solid_text_contrast: {selector: '[data-testid="html-mode-preview"]', minimum: 4.5, composite_ancestors: true}
+- assert_attribute: {selector: '[data-testid="html-stage"]', name: data-device, equals: mobile}
+- press: {selector: '[data-testid="html-device-mobile"]', key: Home}
+- assert_attribute: {selector: '[data-testid="html-device-desktop"][role="radio"]', name: aria-checked, equals: 'true'}
+- assert_focus_on: '[data-testid="html-device-desktop"]'
+- assert_attribute: {selector: '[data-testid="html-stage"]', name: data-device, equals: desktop}
+- assert_count: {selector: '[data-testid="browser-tab"][data-kind="local"]', equal: 1}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/report.html', sha256: '${fixture.file_open_html_sha}'}
+- screenshot: bv2-toolbar-dark.png
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -166,6 +205,32 @@ verification:
     - {step: 86, expectation: 'The consumed reference is gone on returning home.'}
     - {step: 87, expectation: 'No runtime errors occurred during recovery.'}
     results: [70, 71, 72, 73, 74, 75, 76, 77, 79, 80, 81, 82, 83, 86, 87]
+  - id: V-02-TOOLBAR-SCALE
+    requirement: The viewer chrome follows both user font endpoints while the active document and device remain independent.
+    ui_standard: [UI-FND-04, UI-FND-13, UI-FND-03a, UI-BTN-09]
+    actions: [88, 89, 90, 91, 92, 93, 94, 96, 97, 103, 108, 109, 110, 111, 112, 119]
+    checkpoints:
+    - {step: 98, expectation: 'A new explicit workspace open loads the original report.'}
+    - {step: 99, expectation: 'The viewer uses the requested light theme.'}
+    - {step: 100, expectation: 'The preview radio follows the 10px application font.'}
+    - {step: 101, expectation: 'The source split control stays usable at the small endpoint.'}
+    - {step: 102, expectation: 'Selected preview text meets the minimum contrast in light mode.'}
+    - {step: 104, expectation: 'End selects Mobile.'}
+    - {step: 105, expectation: 'Keyboard focus follows the selected device.'}
+    - {step: 106, expectation: 'The preview switches to the mobile viewport.'}
+    - {step: 113, expectation: 'Returning from settings restores the loaded document.'}
+    - {step: 114, expectation: 'The viewer uses the requested dark theme.'}
+    - {step: 115, expectation: 'The preview radio follows the 18px application font.'}
+    - {step: 116, expectation: 'The split control remains on screen at the large endpoint.'}
+    - {step: 117, expectation: 'Selected preview text meets the minimum contrast in dark mode.'}
+    - {step: 118, expectation: 'Changing appearance did not reset the mobile viewport.'}
+    - {step: 120, expectation: 'Home selects Desktop.'}
+    - {step: 121, expectation: 'Keyboard focus returns to the Desktop control.'}
+    - {step: 122, expectation: 'The preview returns to its desktop viewport.'}
+    - {step: 123, expectation: 'The report still has a single local owner.'}
+    - {step: 124, expectation: 'Appearance and device switches leave the report untouched.'}
+    - {step: 126, expectation: 'The toolbar and viewport switches emit no runtime errors.'}
+    results: [98, 99, 100, 101, 102, 104, 105, 106, 113, 114, 115, 116, 117, 118, 120, 121, 122, 123, 124, 126]
   native:
   - {check: Actual workspace file opening and native local preview, method: automated, reason: Native QA release drives real project tree and package preview.}
   - {check: Other platform transport and full grant lifetime, method: external, reason: Separate native authority and platform tests must prove these boundaries.}

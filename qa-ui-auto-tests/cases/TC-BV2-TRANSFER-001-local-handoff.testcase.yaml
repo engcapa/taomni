@@ -10,7 +10,7 @@ native_platforms: [Linux, Windows]
 covers: [F-BROWSER-1, F-FILEOPEN-1, F-EXPLORER-1]
 fixtures: [reset_db, file_open_files]
 tags: [p0, regression, local, workspace, window, transfer]
-ui_standard: [UI-TAB-03, UI-WIN-02, UI-SRF-01]
+ui_standard: [UI-TAB-03, UI-WIN-02, UI-SRF-01, UI-BTN-07, UI-BTN-09]
 timeout_sec: 240
 steps:
 - open: ${cfg.app.base_url}
@@ -51,6 +51,20 @@ steps:
 - assert_text: {selector: '[data-testid="html-console"]', contains: "FILE_OPEN_RESOURCES rgb(12, 34, 56) 1", timeout_sec: 20}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/report.html', sha256: '${fixture.file_open_html_sha}'}
 - assert_no_runtime_errors: null
+- assert_computed_style: {selector: '[data-testid="html-toolbar"]', property: display, equals: flex}
+- assert_computed_style: {selector: '[data-testid="html-network-banner"]', property: display, equals: flex}
+- assert_computed_style: {selector: '[data-testid="html-console-toggle"]', property: height, equals: 26px}
+- assert_attribute: {selector: '[data-testid="html-device-desktop"][role="radio"]', name: aria-checked, equals: 'true'}
+- press: {selector: '[data-testid="html-device-desktop"]', key: ArrowRight}
+- assert_focus_on: '[data-testid="html-device-tablet"]'
+- assert_attribute: {selector: '[data-testid="html-stage"]', name: data-device, equals: tablet}
+- press: {selector: '[data-testid="html-device-tablet"]', key: ArrowLeft}
+- assert_focus_on: '[data-testid="html-device-desktop"]'
+- assert_attribute: {selector: '[data-testid="html-stage"]', name: data-device, equals: desktop}
+- press: {selector: '[data-testid="html-mode-preview"]', key: ArrowRight}
+- wait_for: '[data-testid="html-source"] [data-testid="viewer-editor"] .cm-content'
+- press: {selector: '[data-testid="html-mode-split"]', key: ArrowLeft}
+- assert_attribute: {selector: '[data-testid="html-mode-preview"][role="radio"]', name: aria-checked, equals: 'true'}
 - screenshot: bv2-detached-grant.png
 - click: '[data-testid="window-close"]'
 - switch_window: {selector: '[data-testid="sidebar-rail"]', timeout_sec: 30}
@@ -88,18 +102,34 @@ verification:
     - {step: 37, expectation: 'The original report bytes have not changed.'}
     - {step: 38, expectation: 'The detached window reports no runtime errors.'}
     results: [14, 16, 19, 20, 22, 30, 32, 33, 34, 36, 37, 38]
+  - id: V-02-DETACHED-CONTROLS
+    requirement: The detached viewer loads shared control styles and keyboard navigation without opening a separate file viewer.
+    ui_standard: [UI-SRF-01, UI-BTN-07, UI-BTN-09]
+    actions: [28, 29, 35, 43, 46, 49, 51]
+    checkpoints:
+    - {step: 39, expectation: 'The toolbar has its flex layout before split mode loads an editor.'}
+    - {step: 40, expectation: 'The notice and network action are laid out separately.'}
+    - {step: 41, expectation: 'The console action has the shared viewer icon button height.'}
+    - {step: 42, expectation: 'Desktop starts as the selected device radio.'}
+    - {step: 44, expectation: 'Right arrow moves focus to Tablet.'}
+    - {step: 45, expectation: 'The document changes to tablet mode.'}
+    - {step: 47, expectation: 'Left arrow returns focus to Desktop.'}
+    - {step: 48, expectation: 'The desktop presentation is restored.'}
+    - {step: 50, expectation: 'Right arrow displays the source editor beside the existing preview.'}
+    - {step: 52, expectation: 'Left arrow restores the selected preview radio.'}
+    results: [39, 40, 41, 42, 44, 45, 47, 48, 50, 52]
   - id: V-01-RECOVER
     requirement: Closing the recipient leaves no main copy and a new explicit workspace open succeeds.
     ui_standard: [UI-TAB-03, UI-WIN-02]
-    actions: [40, 41, 42, 45, 46, 48, 49]
+    actions: [54, 55, 56, 59, 60, 62, 63]
     checkpoints:
-    - {step: 43, expectation: 'The main browser is back on its welcome page.'}
-    - {step: 44, expectation: 'No duplicate local owner appeared in main.'}
-    - {step: 50, expectation: 'The report can be opened again.'}
-    - {step: 52, expectation: 'The new local owner belongs to main.'}
-    - {step: 53, expectation: 'The original bytes remain unchanged.'}
-    - {step: 54, expectation: 'No runtime errors occurred after closing the recipient.'}
-    results: [43, 44, 50, 52, 53, 54]
+    - {step: 57, expectation: 'The main browser is back on its welcome page.'}
+    - {step: 58, expectation: 'No duplicate local owner appeared in main.'}
+    - {step: 64, expectation: 'The report can be opened again.'}
+    - {step: 66, expectation: 'The new local owner belongs to main.'}
+    - {step: 67, expectation: 'The original bytes remain unchanged.'}
+    - {step: 68, expectation: 'No runtime errors occurred after closing the recipient.'}
+    results: [57, 58, 64, 66, 67, 68]
   native:
   - {check: Native owner and resource lifetime, method: automated, reason: Real window switch and workspace open with local rendering and disk digest.}
   visual:
