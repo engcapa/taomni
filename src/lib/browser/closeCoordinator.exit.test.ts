@@ -68,6 +68,7 @@ import {
   submitBrowserCloseDecision,
   useBrowserClosePromptStore,
 } from "./closeCoordinator";
+import { prepareDocumentExitApproval } from "../openFile/documentExit";
 import { useDocumentStore } from "../../stores/documentStore";
 import { useBrowserStore } from "../../stores/browserStore";
 
@@ -96,7 +97,7 @@ describe("S03 exit across windows", () => {
     });
     await expect(guardBrowserCloseBeforeExit()).resolves.toBe(true);
     expect(actionsOfType("close.commit")).toHaveLength(1);
-    await releaseBrowserExitGuard();
+    await releaseBrowserExitGuard(lastExitOperationId());
   });
   it("sends the main editor's hidden dirty document even when another identity has a ready snapshot", async () => {
     readyTabs([webTab("visible", 0)]);
@@ -123,7 +124,7 @@ describe("S03 exit across windows", () => {
     // Discard is deferred until the exit commits.
     expect(discardMock).not.toHaveBeenCalled();
     expect(useDocumentStore.getState().documents["/docs/a.html"]?.dirty).toBe(true);
-    await finalizeBrowserExit();
+    await finalizeBrowserExit(lastExitOperationId());
     expect(discardMock).toHaveBeenCalledTimes(1);
     expect(useDocumentStore.getState().documents["/docs/a.html"]?.dirty).toBe(false);
   });
@@ -160,7 +161,7 @@ describe("S03 exit across windows", () => {
     await expect(run).resolves.toBe(true);
     expect(discardMock).not.toHaveBeenCalled();
     expect(useDocumentStore.getState().documents["/docs/hidden.html"]?.dirty).toBe(true);
-    await finalizeBrowserExit();
+    await finalizeBrowserExit(lastExitOperationId());
     expect(discardMock).toHaveBeenCalledTimes(1);
     expect(discardMock).toHaveBeenCalledWith("/docs/hidden.html");
     expect(useDocumentStore.getState().documents["/docs/hidden.html"]?.dirty).toBe(false);
@@ -175,7 +176,7 @@ describe("S03 exit across windows", () => {
     await expect(run).resolves.toBe(true);
     expect(discardMock).not.toHaveBeenCalled();
     // A later confirmation (viewer / open tabs / backup / cleanup) cancelled.
-    await releaseBrowserExitGuard();
+    await releaseBrowserExitGuard(lastExitOperationId());
     expect(useDocumentStore.getState().documents["/docs/a.html"]).toMatchObject({
       content: "<h1>draft</h1>",
       dirty: true,
@@ -201,10 +202,44 @@ describe("S03 exit across windows", () => {
     expect(discardMock).toHaveBeenCalledWith("/docs/b.html");
   });
 
+  it.each(["release", "finalize"] as const)(
+    "ignores late %s after native finalization while a different exit owns the draft",
+    async (terminal) => {
+      readyTabs([webTab("w", 0)]);
+      const previous = (await prepareDocumentExitApproval())!;
+      const previousId = previous.operationId()!;
+      emitExitStatus({ operationId: previousId, status: "finalized" });
+      expect(previous.isCurrent()).toBe(false);
+
+      readyTabs([localTab("new", 0, "/docs/new.html")]);
+      seedDoc("/docs/new.html", { revision: 7 });
+      const pending = prepareDocumentExitApproval();
+      await waitForPrompt(0);
+      submitBrowserCloseDecision("discard");
+      const current = (await pending)!;
+      expect(current.operationId()).not.toBe(previousId);
+      expect(current.isCurrent()).toBe(true);
+
+      await previous[terminal]();
+      await previous.release();
+      expect(discardMock).not.toHaveBeenCalled();
+      expect(current.isCurrent()).toBe(true);
+      expect(actionsOfType("close.cancel")).toHaveLength(0);
+      expect(useDocumentStore.getState().documents["/docs/new.html"]).toMatchObject({
+        content: "<h1>draft</h1>",
+        dirty: true,
+        revision: 7,
+      });
+      await current.release();
+      expect(actionsOfType("close.cancel")).toMatchObject([{ operationId: lastExitOperationId() }]);
+      expect(discardMock).not.toHaveBeenCalled();
+    },
+  );
+
   it("does not prompt for a clean web-only exit and commits without leaving guards", async () => {
     readyTabs([webTab("w", 0)]);
     await expect(guardBrowserCloseBeforeExit()).resolves.toBe(true);
     expect(actionsOfType("close.commit")).toHaveLength(1);
-    await finalizeBrowserExit();
+    await finalizeBrowserExit(lastExitOperationId());
   });
 });

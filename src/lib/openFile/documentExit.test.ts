@@ -42,7 +42,10 @@ describe("Core document exit approval", () => {
     owner.operationId.mockReturnValue("replacement-operation");
     expect(approval.isCurrent()).toBe(false);
     expect(approval.operationId()).toBe("approved-operation");
+    await approval.finalize();
     await approval.release();
+    expect(owner.finalize).toHaveBeenCalledWith("approved-operation");
+    expect(owner.release).toHaveBeenCalledWith("approved-operation");
     expect(owner.release).toHaveBeenCalledOnce();
   });
 

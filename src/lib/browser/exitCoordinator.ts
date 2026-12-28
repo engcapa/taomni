@@ -470,13 +470,14 @@ async function abortExitPreflight(operationId: string): Promise<void> {
  * tell detached windows to do the same. Must only be called after the exit
  * actually commits; later exit-step cancellation calls `releaseBrowserExitGuard`.
  */
-export async function finalizeBrowserExit(): Promise<void> {
-  const held = exitGuardHeld;
+export async function finalizeBrowserExit(operationId: string | undefined): Promise<void> {
+  if (!operationId || exitGuardHeld?.operationId !== operationId) return;
+  thawExitEditors();
   dropBrowserExit();
   exitGuardHeld = null;
-  if (held) finalizeBrowserExitDiscards(held.operationId);
+  finalizeBrowserExitDiscards(operationId);
   resetExitMonitor();
-  if (held?.operationId) await broadcastExitStatus(held.operationId, "finalized");
+  await broadcastExitStatus(operationId, "finalized");
   endOperation();
 }
 
@@ -485,9 +486,9 @@ export async function finalizeBrowserExit(): Promise<void> {
  * released, pending prompts unwound and deferred discards dropped so every
  * window keeps its tabs, drafts and pages.
  */
-export async function releaseBrowserExitGuard(): Promise<void> {
+export async function releaseBrowserExitGuard(operationId: string | undefined): Promise<void> {
+  if (!operationId || exitGuardHeld?.operationId !== operationId) return;
   thawExitEditors();
-  const held = exitGuardHeld;
   dropBrowserExit();
   exitGuardHeld = null;
   exitPendingDiscards = null;
@@ -495,13 +496,11 @@ export async function releaseBrowserExitGuard(): Promise<void> {
   abortPendingPrompts();
   closePrompt();
   closeLeavePrompt();
-  if (held?.operationId) await broadcastExitStatus(held.operationId, "aborted");
-  if (held?.operationId) {
-    try {
-      await browserExitCancel(held.operationId);
-    } catch {
-      /* ignore: batch may already be released */
-    }
+  await broadcastExitStatus(operationId, "aborted");
+  try {
+    await browserExitCancel(operationId);
+  } catch {
+    /* ignore: batch may already be released */
   }
   endOperation();
 }

@@ -6,7 +6,8 @@ description: >-
   decision, then choose Discard in a fresh local-document exit prompt but cancel the later
   generic application confirmation. Both cancellations must preserve the same owner, draft
   marker and original file hash. A third explicit exit must ask again, proving the previous
-  approval was not reused. This does not claim actual application shutdown, multi-window
+  approval was not reused. Edit again and cancel a fourth provisional discard to verify
+  that both revisions survive in the original editor. This does not claim actual shutdown, multi-window
   stale revision rejection, updater or MFA execution.
 modes: [browser, native]
 native_platforms: [Windows, Linux]
@@ -80,6 +81,28 @@ steps:
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/report.html', sha256: '${fixture.file_open_html_sha}'}
 - assert_no_runtime_errors: null
 - screenshot: bv2-exit-cancel-draft.png
+- click: '[data-testid="html-source"] .cm-content'
+- press: {selector: '[data-testid="html-source"] .cm-content', key: Control+End, macos_key: Meta+End}
+- type: '<!-- BV2_AFTER_RELEASE -->'
+- assert_text: {selector: '[data-testid="html-source"]', contains: BV2_AFTER_RELEASE}
+- click: '[data-testid="app-main-menu"]'
+- click: '[data-testid="context-menu-item-exit"]'
+- wait_for: '[data-testid="browser-close-dialog"]'
+- assert_attribute: {selector: '[data-testid="browser-close-meta"]', name: data-intent, equals: exit}
+- assert_text: {selector: '[data-testid="browser-close-path"]', contains: report.html}
+- click: '[data-testid="browser-close-discard"]'
+- wait_for: '[data-testid="confirm-dialog"]'
+- assert_text: {selector: '[data-testid="confirm-dialog-message"]', contains: Exit Taomni}
+- click: '[data-testid="confirm-dialog-cancel"]'
+- wait_for: {selector: '[data-testid="confirm-dialog"]', state: hidden}
+- assert_visible: '[data-testid="html-dirty-banner"]'
+- assert_text: {selector: '[data-testid="html-source"]', contains: BV2_EXIT_DRAFT}
+- assert_text: {selector: '[data-testid="html-source"]', contains: BV2_AFTER_RELEASE}
+- record_browser_tabs: {label: bv2-exit-new-revision}
+- assert_browser_tabs: {label: bv2-exit-new-revision, same_ids_as: bv2-exit-original, kind_counts: {local: 1}, active_kind: local, unique_ids: true}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/report.html', sha256: '${fixture.file_open_html_sha}'}
+- assert_no_runtime_errors: null
+- screenshot: bv2-exit-new-revision.png
 verification:
   review: reviewed
   requirements:
@@ -119,6 +142,23 @@ verification:
     - {step: 62, expectation: 'No cancellation writes the original document.'}
     - {step: 63, expectation: 'No runtime error is reported.'}
     results: [43, 45, 46, 48, 49, 50, 51, 53, 57, 59, 60, 61, 62, 63]
+  - id: V-03-NEW-REVISION
+    requirement: A subsequent edit requires its own review and remains with the original draft when the later confirmation is cancelled.
+    ui_standard: [UI-DLG-04, UI-DLG-10, UI-DST-02, UI-TAB-03]
+    actions: [65, 66, 67, 69, 70, 74, 77, 82]
+    checkpoints:
+    - {step: 68, expectation: 'The released editor accepts a distinct second marker.'}
+    - {step: 72, expectation: 'The next review belongs to application exit.'}
+    - {step: 73, expectation: 'The review names the same original report.'}
+    - {step: 76, expectation: 'The new discard remains provisional until application confirmation.'}
+    - {step: 78, expectation: 'Cancellation closes the later review.'}
+    - {step: 79, expectation: 'The revised draft is still dirty.'}
+    - {step: 80, expectation: 'The first marker is retained.'}
+    - {step: 81, expectation: 'The later marker is retained too.'}
+    - {step: 83, expectation: 'The original local owner is still active with no duplicate.'}
+    - {step: 84, expectation: 'The exact file digest is unchanged.'}
+    - {step: 85, expectation: 'The second cancellation produced no runtime errors.'}
+    results: [68, 72, 73, 76, 78, 79, 80, 81, 83, 84, 85]
   visual:
   - {check: Local draft remains visible after cancellation, method: manual, reason: 'Inspect the retained screenshot, not a claim of visual layout certification.'}
   native:

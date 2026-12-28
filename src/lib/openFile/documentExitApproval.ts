@@ -9,8 +9,10 @@ export interface DocumentExitParticipant {
   prepare(): Promise<boolean>;
   verify(): boolean;
   operationId(): string | undefined;
-  finalize(): Promise<void>;
-  release(): Promise<void>;
+  // Native finalization can free this participant before the IPC returns.
+  // Terminal callbacks may only act on the receipt captured during prepare.
+  finalize(operationId: string | undefined): Promise<void>;
+  release(operationId: string | undefined): Promise<void>;
 }
 
 export interface DocumentExitApproval {
@@ -38,12 +40,12 @@ export async function prepareDocumentExitApproval(
     async finalize() {
       if (phase !== "held") return;
       phase = "finalized";
-      await owner.finalize();
+      await owner.finalize(receipt);
     },
     async release() {
       if (phase === "released") return;
       phase = "released";
-      await owner.release();
+      await owner.release(receipt);
     },
   };
 }

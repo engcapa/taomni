@@ -17,8 +17,8 @@ const legacyBrowserParticipant: DocumentExitParticipant = {
   prepare: () => legacy.guardBrowserCloseBeforeExit(),
   verify: () => legacy.verifyBrowserExitGuard(),
   operationId: () => browserExitOperationId(),
-  finalize: () => legacy.finalizeBrowserExit(),
-  release: () => legacy.releaseBrowserExitGuard(),
+  finalize: (receipt) => legacy.finalizeBrowserExit(receipt),
+  release: (receipt) => legacy.releaseBrowserExitGuard(receipt),
 };
 
 export function prepareDocumentExitApproval(): Promise<DocumentExitApproval | null> {
