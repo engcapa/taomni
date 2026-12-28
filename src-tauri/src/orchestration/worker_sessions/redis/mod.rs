@@ -53,7 +53,7 @@ async fn connect(review: &Review) -> Result<Connection> {
     let target = &review.source.target;
     let ssl = tls(target)?;
     review.check().map_err(|_| Revoked)?;
-    let stream = review.route.connect(target).await.map_err(|_| Failed)?;
+    let stream = review.route.connect(target).await.map_err(|_| Route)?;
     let mut socket = BufReader::new(
         ssl.connect(&target.host, stream)
             .await

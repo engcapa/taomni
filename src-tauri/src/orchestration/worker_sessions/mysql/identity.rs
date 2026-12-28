@@ -96,13 +96,13 @@ pub(super) async fn authorize(conn: &mut MySqlConnection, review: &Review) -> Re
     // SHOW GRANTS includes mandatory roles. Do not use a privilege cache.
     let rows = conn.fetch_all("SHOW GRANTS").await.map_err(|_| Failed)?;
     if rows.len() != 2 {
-        return Err(Failed);
+        return Err(Permissions);
     }
     let rules = rows
         .iter()
         .map(|row| row.try_get::<String, _>(0).map_err(|_| Failed))
         .collect::<Result<Vec<_>>>()?;
-    grants(t, &rules)?;
+    grants(t, &rules).map_err(|_| Permissions)?;
     review.check().map_err(|_| Revoked)?;
     Ok(identity)
 }

@@ -44,7 +44,14 @@ export function databaseFixture(args: Record<string, unknown>, generation: strin
   }
   if (!(redis && taskId === "T-142" && dispatchId === "disp-142") && (taskId !== "T-141" || dispatchId !== "disp-141")) throw new Error();
   const review = "430bd130-fa2f-4561-8e1f-a4bdc35f1252";
-  if (command.type === "history") return { ...binding, status: "history", items: [] };
+  if (command.type === "history") {
+    const time = Date.now() - 300000;
+    const items = ["permissions", "route"].map((state, i) => ({
+      state, dispatchId, operationId: i ? "c8bfb4fd-daac-4857-977d-0ebc77db7491" : "b2c277ba-76f2-4d51-ae62-af6649794ab7",
+      startedAtMs: time - 5000 - i * 120000, updatedAtMs: time - i * 120000, expiresAtMs: time + 85000 - i * 120000,
+    }));
+    return { ...binding, status: "history", items };
+  }
   if (command.type === "list") {
     return { ...binding, status: "catalog", targets: [structuredClone(target)], route: { mode: "settings" } };
   }

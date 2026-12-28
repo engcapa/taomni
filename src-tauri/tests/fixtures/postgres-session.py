@@ -41,6 +41,7 @@ def pg_fixture(root, pg, env):
         REVOKE ALL ON SCHEMA public FROM PUBLIC;
         GRANT USAGE ON SCHEMA public TO shape_reader;
         CREATE TABLE public.shapes (shape_id integer NOT NULL, name text, hidden text);
+        CREATE TABLE public.second_table (other integer);
         INSERT INTO public.shapes VALUES(1, 'unreleased-name', 'unreleased-hidden');
         GRANT SELECT (shape_id,name) ON public.shapes TO shape_reader;
         """
@@ -64,6 +65,23 @@ def pg_fixture(root, pg, env):
                       schema="public", table="shapes", columns=["shape_id", "name"])
         test_env = {**env, "SSL_CERT_FILE": str(root / "ca.crt"), "TAOMNI_QA_PG_PASSWORD": password,
                     "TAOMNI_QA_PG_PORT": port, "TAOMNI_ORCH_DATABASE_CATALOG": json.dumps([target])}
+        subprocess.run(["cargo", "test", "--locked", "--lib",
+                        "orchestration_native_independent_postgres_tls_projection_cancel_and_reconnect",
+                        "--", "--ignored", "--test-threads=1"], env=test_env, check=True, timeout=240)
+
+        def administer(statement):
+            tool("psql", "-X", "-h", root, "-p", port, "-U", "postgres", "-d", "geometry",
+                 "-v", "ON_ERROR_STOP=1", input=statement, capture_output=True, text=True)
+
+        for privilege in ["SELECT (hidden) ON public.shapes", "SELECT ON public.second_table", "SELECT ON public.shapes"]:
+            administer(f"GRANT {privilege} TO shape_reader;")
+            subprocess.run(["cargo", "test", "--locked", "--lib",
+                            "orchestration_native_postgres_denies_additional_application_grants",
+                            "--", "--ignored", "--test-threads=1"], env=test_env, check=True, timeout=120)
+            print(f"Verified permissions receipt after adding {privilege}", flush=True)
+            administer(f"REVOKE {privilege} FROM shape_reader;")
+        # Table-level REVOKE can remove earlier per-column privileges.
+        administer("GRANT SELECT (shape_id,name) ON public.shapes TO shape_reader;")
         subprocess.run(["cargo", "test", "--locked", "--lib",
                         "orchestration_native_independent_postgres_tls_projection_cancel_and_reconnect",
                         "--", "--ignored", "--test-threads=1"], env=test_env, check=True, timeout=240)

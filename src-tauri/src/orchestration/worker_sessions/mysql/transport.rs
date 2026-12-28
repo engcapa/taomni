@@ -57,7 +57,7 @@ impl Channel {
             .route
             .connect(&review.source.target)
             .await
-            .map_err(|_| Failed)?;
+            .map_err(|_| Route)?;
         review.check().map_err(|_| Revoked)?;
         let opts = options(review, &path)?;
         let relay = Relay(tokio::spawn(async move {

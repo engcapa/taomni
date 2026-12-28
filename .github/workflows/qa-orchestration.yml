@@ -147,8 +147,12 @@ jobs:
           grep -F 'r133_mysql_cli_binds_the_protocol_before_displaying_results ... ok' ../evidence/cli-linux.log
           grep -F 'r130_cli_refuses_substitution_or_extra_fields_on_private_receipts ... ok' ../evidence/cli-linux.log
           python tests/fixtures/postgres-session.py 2>&1 | tee ../evidence/postgres-session.log
-          grep -F 'orchestration_native_independent_postgres_tls_projection_cancel_and_reconnect ... ok' ../evidence/postgres-session.log
+          test "$(grep -Fc 'orchestration_native_independent_postgres_tls_projection_cancel_and_reconnect ... ok' ../evidence/postgres-session.log)" -eq 2
           grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/postgres-session.log
+          test "$(grep -Fc 'orchestration_native_postgres_denies_additional_application_grants ... ok' ../evidence/postgres-session.log)" -eq 3
+          grep -F 'Verified permissions receipt after adding SELECT (hidden) ON public.shapes' ../evidence/postgres-session.log
+          grep -F 'Verified permissions receipt after adding SELECT ON public.second_table' ../evidence/postgres-session.log
+          grep -F 'Verified permissions receipt after adding SELECT ON public.shapes' ../evidence/postgres-session.log
           python tests/fixtures/mysql-session.py 2>&1 | tee ../evidence/mysql-session.log
           grep -F 'orchestration_native_independent_mysql_tls_projection_cancel_and_reconnect ... ok' ../evidence/mysql-session.log
           grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/mysql-session.log
@@ -193,6 +197,7 @@ jobs:
         run: |
           cargo test --locked --lib orchestration -- --test-threads=1 --show-output \
             2>&1 | tee ../evidence/unit-regressions.log
+          grep -F 'r139_only_terminal_failures_can_carry_a_fixed_reason_and_recovery_preserves_it ... ok' ../evidence/unit-regressions.log
           grep -F 'r136_redis_isolates_list_and_single_boolean_grants_and_revokes_on_restart ... ok' ../evidence/unit-regressions.log
           grep -F 'r133_mysql_cannot_inherit_a_postgres_ticket_or_list_its_target ... ok' ../evidence/unit-regressions.log
           grep -F 'r133_mysql_qualification_accepts_only_exact_column_grants ... ok' ../evidence/unit-regressions.log

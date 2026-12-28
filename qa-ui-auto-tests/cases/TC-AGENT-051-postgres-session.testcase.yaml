@@ -21,6 +21,12 @@ steps:
 - click: '[data-testid="fleet-task-item-T-141"]'
 - wait_for: '[data-testid="fleet-db-session"]'
 - assert_enabled: '[data-testid="fleet-db-list"]'
+- assert_text:
+    selector: '[data-testid="fleet-db-history"]'
+    contains: Account permissions do not match this read
+- assert_text:
+    selector: '[data-testid="fleet-db-history"]'
+    contains: No alternate route was used
 - click: '[data-testid="fleet-db-list"]'
 - wait_for: '[data-testid="fleet-db-target"]'
 - assert_not_visible: '[data-testid="fleet-db-review"]'
@@ -137,13 +143,13 @@ verification:
     - 2
     - 4
     - 6
-    - 9
-    - 12
-    - 15
-    - 16
+    - 11
+    - 14
+    - 17
     - 18
     - 20
-    - 24
+    - 22
+    - 26
     checkpoints:
     - step: 3
       expectation: The desktop is ready.
@@ -153,44 +159,50 @@ verification:
       expectation: The scoped worker has a metadata section.
     - step: 8
       expectation: The previous history is available.
+    - step: 9
+      expectation: Privilege denial has a distinct recovery action.
     - step: 10
+      expectation: A failed proxy never implies a direct retry.
+    - step: 12
       expectation: The owner can choose a table.
-    - step: 11
-      expectation: No first table is silently selected.
     - step: 13
+      expectation: No first table is silently selected.
+    - step: 15
       expectation: The isolated test role, exact host, database, schema and table are visible.
-    - step: 14
+    - step: 16
       expectation: The ordered columns are visible.
-    - step: 17
-      expectation: The proxy cannot carry paths.
     - step: 19
-      expectation: An address without credentials is allowed.
+      expectation: The proxy cannot carry paths.
     - step: 21
-      expectation: Confirm the exact route.
-    - step: 22
-      expectation: The confirmation retains the projected columns.
+      expectation: An address without credentials is allowed.
     - step: 23
-      expectation: Cancel receives initial focus.
+      expectation: Confirm the exact route.
+    - step: 24
+      expectation: The confirmation retains the projected columns.
     - step: 25
+      expectation: Cancel receives initial focus.
+    - step: 27
       expectation: Escape dismisses the one-shot review.
-    - step: 26
+    - step: 28
       expectation: No operation was started.
     results:
     - 3
     - 5
     - 7
     - 8
+    - 9
     - 10
-    - 11
+    - 12
     - 13
-    - 14
-    - 17
+    - 15
+    - 16
     - 19
     - 21
-    - 22
     - 23
+    - 24
     - 25
-    - 26
+    - 27
+    - 28
   - id: R2
     requirement: Refuse an unverifiable read and recover from history without replay.
     ui_standard:
@@ -200,34 +212,34 @@ verification:
     - UI-DLG-06
     - UI-PAT-06
     actions:
-    - 27
     - 29
-    - 30
+    - 31
     - 32
-    - 36
+    - 34
+    - 38
     checkpoints:
-    - step: 28
+    - step: 30
       expectation: Direct mode has no proxy text.
-    - step: 31
-      expectation: The second review still targets the same approved host.
     - step: 33
-      expectation: Browser preview cannot attest to a database read.
-    - step: 34
-      expectation: Clear the target on failure.
+      expectation: The second review still targets the same approved host.
     - step: 35
-      expectation: Do not authorize another read until the owner refreshes.
+      expectation: Browser preview cannot attest to a database read.
+    - step: 36
+      expectation: Clear the target on failure.
     - step: 37
+      expectation: Do not authorize another read until the owner refreshes.
+    - step: 39
       expectation: Rechecking history permits a new choice.
-    - step: 38
+    - step: 40
       expectation: The stale warning clears.
     results:
-    - 28
-    - 31
+    - 30
     - 33
-    - 34
     - 35
+    - 36
     - 37
-    - 38
+    - 39
+    - 40
   - id: R3
     requirement: Cancel the exact active operation and preserve an uncertain outcome across navigation.
     ui_standard:
@@ -235,27 +247,27 @@ verification:
     - UI-BTN-04
     - UI-PAT-06
     actions:
-    - 39
     - 41
-    - 44
+    - 43
     - 46
+    - 48
     checkpoints:
-    - step: 40
-      expectation: A second worker has its own operation.
     - step: 42
+      expectation: A second worker has its own operation.
+    - step: 44
       expectation: No confirmation of cancellation has arrived.
-    - step: 43
-      expectation: No repeated cancellation or false success.
     - step: 45
-      expectation: The first worker did not inherit the record.
+      expectation: No repeated cancellation or false success.
     - step: 47
+      expectation: The first worker did not inherit the record.
+    - step: 49
       expectation: The receipt persists after reopening.
     results:
-    - 40
     - 42
-    - 43
+    - 44
     - 45
     - 47
+    - 49
   - id: R4
     requirement: Plan a single PostgreSQL worker and cancel without granting access.
     ui_standard:
@@ -267,47 +279,47 @@ verification:
     - UI-BTN-04
     - UI-I18N-01
     actions:
-    - 48
     - 50
-    - 51
     - 52
-    - 54
-    - 55
-    - 59
-    - 62
-    - 64
-    checkpoints:
-    - step: 49
-      expectation: The plan draft opens.
-    - step: 53
-      expectation: Write access excludes the projection.
-    - step: 56
-      expectation: The plan scope is explicit.
-    - step: 57
-      expectation: The task is read-only.
-    - step: 58
-      expectation: Other permissions cannot be mixed.
-    - step: 60
-      expectation: The main window can review the plan.
-    - step: 61
-      expectation: No implicit approval.
-    - step: 63
-      expectation: The current person can approve.
-    - step: 65
-      expectation: Cancelled drafts cannot be approved.
-    - step: 66
-      expectation: No runtime errors.
-    results:
-    - 49
     - 53
+    - 54
     - 56
     - 57
-    - 58
-    - 60
     - 61
+    - 64
+    - 66
+    checkpoints:
+    - step: 51
+      expectation: The plan draft opens.
+    - step: 55
+      expectation: Write access excludes the projection.
+    - step: 58
+      expectation: The plan scope is explicit.
+    - step: 59
+      expectation: The task is read-only.
+    - step: 60
+      expectation: Other permissions cannot be mixed.
+    - step: 62
+      expectation: The main window can review the plan.
+    - step: 63
+      expectation: No implicit approval.
+    - step: 65
+      expectation: The current person can approve.
+    - step: 67
+      expectation: Cancelled drafts cannot be approved.
+    - step: 68
+      expectation: No runtime errors.
+    results:
+    - 51
+    - 55
+    - 58
+    - 59
+    - 60
+    - 62
     - 63
     - 65
-    - 66
+    - 67
+    - 68
   visual:
   - check: Table selector, review dialog and history
     method: manual
@@ -319,7 +331,8 @@ verification:
     reason: Use disposable TLS PostgreSQL, an isolated Linux QA profile, and the matching CLI on the same source. Verify role/ACL,
       channel binding, no rows or secrets, write denial, cancellation acknowledgement, failed proxy without fallback, protected
       history, Vault lock and another connection after closure. Exercise mismatched credential, dispatch, generation and review
-      expiry. Check only one worker can collect one projection. No production endpoints.
+      expiry. Test three extra grants individually on an isolated role and require the permissions receipt for each. Verify a clean
+      minimal role before and after. Check only one worker can collect one projection. No production endpoints.
 ui_standard:
 - UI-BTN-01
 - UI-BTN-04

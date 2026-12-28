@@ -47,11 +47,11 @@ async fn decision(
     let response = super::wire::exchange(channel, &request, 1024).await?;
     if allow {
         if !matches!(response, Scalar::Ok) {
-            return Err(Failed);
+            return Err(Permissions);
         }
         Ok(())
     } else {
-        denied(response)
+        denied(response).map_err(|_| Permissions)
     }
 }
 

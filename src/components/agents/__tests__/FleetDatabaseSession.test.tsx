@@ -54,6 +54,19 @@ async function choose() {
   expect(el("selection")).toHaveTextContent("shape_id, name");
 }
 
+it("separates account denials from connection problems without exposing the target or making a new request", async () => {
+  await open();
+  expect(el("history")).toHaveTextContent("Account permissions do not match this read");
+  expect(el("history")).toHaveTextContent("No alternate route was used");
+  expect(el("history")).not.toHaveTextContent(target.host);
+  expect(el("history")).not.toHaveTextContent(target.principal);
+  expect(db("list")).toHaveLength(0);
+  expect(db("start")).toHaveLength(0);
+  act(() => setLocale("zh-CN"));
+  expect(el("history")).toHaveTextContent("核对服务端授权");
+  expect(el("history")).toHaveTextContent("未切换到其他路径");
+});
+
 it("binds the plan approval to one main-window worker, with no other domain or write scope", async () => {
   await open();
   fireEvent.click(screen.getByTestId("agents-dispatch-open"));

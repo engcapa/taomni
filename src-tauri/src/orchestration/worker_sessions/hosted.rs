@@ -41,9 +41,7 @@ async fn start(f: &Fixture) -> String {
     result["operationId"].as_str().unwrap().to_owned()
 }
 
-#[tokio::test(flavor = "current_thread")]
-#[ignore = "Hosted Linux temporary TLS cluster only, provisioned by the QA workflow"]
-async fn orchestration_native_independent_postgres_tls_projection_cancel_and_reconnect() {
+fn pg_server() -> (Fixture, zeroize::Zeroizing<String>) {
     assert_eq!(std::env::var("GITHUB_ACTIONS").as_deref(), Ok("true"));
     let mut target = entry();
     let port = std::env::var("TAOMNI_QA_PG_PORT")
@@ -62,7 +60,23 @@ async fn orchestration_native_independent_postgres_tls_projection_cancel_and_rec
     );
     let secret = zeroize::Zeroizing::new(std::env::var("TAOMNI_QA_PG_PASSWORD").unwrap());
     assert!(secret.len() >= 32);
-    let f = Fixture::setup(target, &secret);
+    (Fixture::setup(target, &secret), secret)
+}
+
+#[tokio::test(flavor = "current_thread")]
+#[ignore = "Hosted Linux temporary cluster with an intentionally broadened test role"]
+async fn orchestration_native_postgres_denies_additional_application_grants() {
+    let (f, _) = pg_server();
+    let id = start(&f).await;
+    wait(&f, &id, "permissions").await;
+    assert!(!f.invoke(json!({"action":ACTION,"operationId":id})).ok);
+    assert_eq!(f.history()[0]["state"], "permissions");
+}
+
+#[tokio::test(flavor = "current_thread")]
+#[ignore = "Hosted Linux temporary TLS cluster only, provisioned by the QA workflow"]
+async fn orchestration_native_independent_postgres_tls_projection_cancel_and_reconnect() {
+    let (f, secret) = pg_server();
     let first = start(&f).await;
     wait(&f, &first, "ready").await;
     let take = json!({"action":ACTION,"operationId":first});

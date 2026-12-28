@@ -117,6 +117,8 @@ export const databaseStates = {
   ready: "orchestration.dbReady",
   consumed: "orchestration.dbConsumed",
   failed: "orchestration.dbFailed",
+  permissions: "orchestration.dbPermissions",
+  route: "orchestration.dbRouteFailed",
   unconfirmed: "orchestration.dbUnconfirmed",
   interrupted: "orchestration.dbInterrupted",
   revoked: "orchestration.dbRevoked",

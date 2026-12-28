@@ -623,7 +623,48 @@ pub(super) fn migrate_recent(conn: &Connection, version: i32) -> Result<(), Stri
         ).map_err(|e|format!("schema v24: {e}"))?;
         tx.commit().map_err(|e| e.to_string())?;
     }
+    if version < 25 {
+        let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+        tx.execute_batch(
+            "CREATE TABLE IF NOT EXISTS worker_session_failures (
+                operation_id TEXT PRIMARY KEY REFERENCES worker_session_receipts(operation_id) ON DELETE CASCADE,
+                reason TEXT NOT NULL CHECK(reason IN ('permissions','route'))
+            );
+            CREATE TRIGGER IF NOT EXISTS require_failed_session BEFORE INSERT ON worker_session_failures
+              WHEN NOT EXISTS (SELECT 1 FROM worker_session_receipts r
+                 WHERE r.operation_id=NEW.operation_id AND r.state='failed')
+              BEGIN SELECT RAISE(ABORT,'no matching failed session'); END;
+            CREATE TRIGGER IF NOT EXISTS immutable_session_failure BEFORE UPDATE ON worker_session_failures
+              BEGIN SELECT RAISE(ABORT,'immutable failure reason'); END;
+            PRAGMA user_version=25;"
+        ).map_err(|e|format!("schema v25: {e}"))?;
+        tx.commit().map_err(|e| e.to_string())?;
+    }
     Ok(())
+}
+
+#[test]
+fn r139_v24_keeps_unknown_session_failures_unclassified() {
+    let db = Connection::open_in_memory().unwrap();
+    super::schema::initialize_connection(&db).unwrap();
+    db.execute_batch("DROP TABLE worker_session_failures; PRAGMA user_version=24;")
+        .unwrap();
+    for _ in 0..2 {
+        super::schema::initialize_connection(&db).unwrap();
+        let count: i64 = db
+            .query_row("SELECT COUNT(*) FROM worker_session_failures", [], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        assert_eq!(count, 0);
+        assert!(
+            db.execute(
+                "INSERT INTO worker_session_failures VALUES('unknown','permissions')",
+                []
+            )
+            .is_err()
+        );
+    }
 }
 
 #[test]

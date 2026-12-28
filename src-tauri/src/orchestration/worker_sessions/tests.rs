@@ -541,3 +541,62 @@ mod mysql_flows;
 
 #[path = "redis_flows.rs"]
 mod redis_flows;
+
+#[tokio::test]
+async fn r139_only_terminal_failures_can_carry_a_fixed_reason_and_recovery_preserves_it() {
+    let f = Fixture::new();
+    for outcome in ["route", "permissions", "failed"] {
+        let op = f.operation();
+        let early = f.owner.store_guard().unwrap().conn.execute(
+            "INSERT INTO worker_session_failures(operation_id,reason) VALUES(?1,'permissions')",
+            [&op.id],
+        );
+        assert!(early.is_err());
+        op.finish(outcome);
+        assert_eq!(f.history()[0]["state"], outcome);
+        let saved = f.owner.store_guard().unwrap();
+        let saved_state: String = saved
+            .conn
+            .query_row(
+                "SELECT state FROM worker_session_receipts WHERE operation_id=?1",
+                [&op.id],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(saved_state, "failed");
+        let reason = saved.conn.query_row(
+            "SELECT reason FROM worker_session_failures WHERE operation_id=?1",
+            [&op.id],
+            |r| r.get::<_, String>(0),
+        );
+        if outcome == "failed" {
+            assert!(matches!(reason, Err(rusqlite::Error::QueryReturnedNoRows)));
+            assert!(
+                saved
+                    .conn
+                    .execute(
+                        "INSERT INTO worker_session_failures VALUES(?1,'arbitrary-detail')",
+                        [&op.id]
+                    )
+                    .is_err()
+            );
+        } else {
+            assert_eq!(reason.unwrap(), outcome);
+            assert!(
+                saved
+                    .conn
+                    .execute(
+                        "UPDATE worker_session_failures SET reason='route' WHERE operation_id=?1",
+                        [&op.id]
+                    )
+                    .is_err()
+            );
+        }
+        recover(&saved.conn, now_ms()).unwrap();
+        drop(saved);
+        assert_eq!(f.history()[0]["state"], outcome);
+    }
+    let history = f.history();
+    redacted(&history);
+    assert_eq!(history.as_array().unwrap().len(), 3);
+}

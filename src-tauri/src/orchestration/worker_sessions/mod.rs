@@ -288,6 +288,8 @@ impl Operation {
             Err(Failure::Unconfirmed) => "unconfirmed",
             Err(Failure::Revoked) => "revoked",
             Err(Failure::Failed) => "failed",
+            Err(Failure::Permissions) => "permissions",
+            Err(Failure::Route) => "route",
             Ok(projection) => {
                 let op = self.clone();
                 let published = tokio::task::spawn_blocking(move || op.publish(projection).is_ok())

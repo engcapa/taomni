@@ -58,6 +58,8 @@ impl Projection {
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
 pub(super) enum Failure {
     Failed,
+    Permissions,
+    Route,
     Cancelled,
     Revoked,
     Unconfirmed,

@@ -29,7 +29,32 @@ SELECT current_user::text=$1 AND session_user::text=$1 AND current_database()::t
     WHERE r.rolname=current_user AND r.rolcanlogin AND NOT r.rolsuper
       AND NOT r.rolcreaterole AND NOT r.rolcreatedb AND NOT r.rolreplication AND NOT r.rolbypassrls
       AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_auth_members m WHERE m.member=r.oid)
-  )
+  ),
+  NOT EXISTS (
+    SELECT 1 FROM pg_catalog.pg_namespace n
+    WHERE has_schema_privilege(n.oid,'CREATE')
+  ) AND NOT EXISTS (
+    SELECT 1 FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_namespace n ON p.pronamespace=n.oid
+    WHERE n.nspname NOT IN ('information_schema','pg_catalog')
+      AND has_function_privilege(p.oid,'EXECUTE')
+  ),
+  NOT EXISTS (
+    SELECT 1 FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON c.relnamespace=n.oid
+    WHERE n.nspname NOT IN ('information_schema','pg_catalog') AND
+      CASE WHEN c.relkind='S' THEN has_sequence_privilege(c.oid,'SELECT,UPDATE,USAGE')
+      WHEN c.relkind IN ('r','p','v','m','f') THEN (
+        has_table_privilege(c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+        OR has_any_column_privilege(c.oid,'INSERT,UPDATE,REFERENCES,SELECT WITH GRANT OPTION')
+        OR ((n.nspname::text<>$4 OR c.relname::text<>$5)
+            AND has_any_column_privilege(c.oid,'SELECT'))
+      ) ELSE false END
+  ),
+  (SELECT count(*) FROM pg_catalog.pg_attribute a
+     JOIN pg_catalog.pg_class c ON a.attrelid=c.oid
+     JOIN pg_catalog.pg_namespace n ON c.relnamespace=n.oid
+     WHERE n.nspname::text=$4 AND c.relname::text=$5
+       AND c.relkind='r' AND c.relpersistence='p' AND NOT c.relispartition
+       AND a.attnum>0 AND NOT a.attisdropped AND has_column_privilege(c.oid,a.attnum,'SELECT'))
 "#;
 const COLUMNS: &str = r#"
 SELECT a.attname::text,t.typname::text,NOT a.attnotnull
@@ -124,7 +149,11 @@ impl Drop for Driver {
 async fn connect(review: &Review) -> Result<(Client, Driver)> {
     let target = &review.source.target;
     let tls = tls(target)?;
-    let socket = review.route.connect(target).await.map_err(|_| Failed)?;
+    let socket = review
+        .route
+        .connect(target)
+        .await
+        .map_err(|_| Failure::Route)?;
     review.check().map_err(|_| Revoked)?;
     let config = {
         let _reader = review.gate.lock().map_err(|_| Revoked)?;
@@ -193,6 +222,28 @@ async fn query(
     }
 }
 
+/// The fixed metadata query independently checks each requested name.
+/// Counting *all* readable columns also rules out unnamed extra grants.
+fn verify_privileges(
+    identity: bool,
+    restricted_schema: bool,
+    restricted_objects: bool,
+    readable: i64,
+    expected: usize,
+) -> Result<()> {
+    if !identity {
+        return Err(Failed);
+    }
+    if !restricted_schema
+        || !restricted_objects
+        || !(1..=128).contains(&expected)
+        || usize::try_from(readable) != Ok(expected)
+    {
+        return Err(Permissions);
+    }
+    Ok(())
+}
+
 async fn inspect(
     client: &mut Client,
     review: &Review,
@@ -219,6 +270,8 @@ async fn inspect(
                 &target.principal,
                 &target.database,
                 &i32::from(target.server_major),
+                &target.schema,
+                &target.table,
             ],
             stop,
         )
@@ -226,9 +279,13 @@ async fn inspect(
         let [row] = proof.as_slice() else {
             return Err(Failed);
         };
-        if !row.try_get::<_, bool>(0).map_err(|_| Failed)? {
-            return Err(Failed);
-        }
+        verify_privileges(
+            row.try_get(0).map_err(|_| Failed)?,
+            row.try_get(1).map_err(|_| Failed)?,
+            row.try_get(2).map_err(|_| Failed)?,
+            row.try_get(3).map_err(|_| Failed)?,
+            target.columns.len(),
+        )?;
         let rows = query(
             &tx,
             review,
@@ -272,6 +329,26 @@ pub(super) async fn read(review: Arc<Review>, stop: CancellationToken) -> Result
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn r139_postgres_extra_or_missing_grants_cannot_pass_identity_alone() {
+        assert!(verify_privileges(true, true, true, 2, 2).is_ok());
+        for (identity, schema, objects) in [
+            (false, true, true),
+            (true, false, true),
+            (true, true, false),
+        ] {
+            assert!(verify_privileges(identity, schema, objects, 2, 2).is_err());
+        }
+        for count in [-1, 0, 1, 3, 128, i64::MAX] {
+            assert_eq!(
+                verify_privileges(true, true, true, count, 2),
+                Err(Permissions)
+            );
+        }
+        assert!(verify_privileges(true, true, true, 0, 0).is_err());
+        assert!(verify_privileges(true, true, true, 129, 129).is_err());
+    }
+
     #[test]
     fn r129_tls_readonly_projection_is_fixed_and_rejects_column_substitutions() {
         let target: Target = serde_json::from_value(serde_json::json!({

@@ -63,6 +63,8 @@ impl Operation {
     pub(super) fn transition(&self, s: &OrchestrationStore, next: &str) -> Result<u64> {
         let now = now_ms();
         let access = &self.approval.access;
+        let classified = matches!(next, "permissions" | "route");
+        let state = if classified { "failed" } else { next };
         let changed = s
             .conn
             .execute(
@@ -71,7 +73,7 @@ impl Operation {
                 AND action=?8 AND target_digest=?9 AND state IN ('reading','cancelling','ready')
                 AND (?1 NOT IN ('consumed','ready') OR expires_at>?2)",
                 params![
-                    next,
+                    state,
                     now,
                     self.id,
                     access.generation,
@@ -85,6 +87,14 @@ impl Operation {
             .map_err(|_| denied())?;
         if changed != 1 {
             return Err(denied());
+        }
+        if classified {
+            s.conn
+                .execute(
+                    "INSERT INTO worker_session_failures(operation_id,reason) VALUES(?1,?2)",
+                    params![self.id, next],
+                )
+                .map_err(|e| store_err("record restricted database failure", e))?;
         }
         s.conn
             .execute(
@@ -100,9 +110,11 @@ pub(super) fn history(s: &OrchestrationStore, task: &str) -> Result<Vec<Value>> 
     let mut stmt = s
         .conn
         .prepare(
-            "SELECT operation_id,dispatch_id,state,started_at,updated_at,expires_at
-         FROM worker_session_receipts WHERE generation=?1 AND task_id=?2 AND action IN (?3,?4,?5,?6)
-         ORDER BY updated_at DESC,rowid DESC LIMIT 20",
+            "SELECT r.operation_id,r.dispatch_id,CASE WHEN r.state='failed' THEN COALESCE(f.reason,'failed') ELSE r.state END,
+                r.started_at,r.updated_at,r.expires_at
+         FROM worker_session_receipts r LEFT JOIN worker_session_failures f ON f.operation_id=r.operation_id
+         WHERE generation=?1 AND task_id=?2 AND action IN (?3,?4,?5,?6)
+         ORDER BY updated_at DESC,r.rowid DESC LIMIT 20",
         )
         .map_err(|_| denied())?;
     let rows = stmt
