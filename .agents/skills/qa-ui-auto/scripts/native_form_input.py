@@ -9,8 +9,10 @@ from native_webdriver_transport import WebDriverError
 def focus_control(self, selector: str, element: str | None) -> str:
     # Only fill passes a CSS locator with a previously resolved handle. Other
     # callers may use XPath and always resolve their locator at focus time.
-    css = selector if element is not None else None
     current = element if element is not None else self.find(selector)
+    args = [{"element-6066-11e4-a52e-4f735466cecf": current}]
+    if element is not None:
+        args.append(selector)
     focused = self.request("POST", self.endpoint("/execute/sync"), {
         "script": """
             const [el, selector] = arguments;
@@ -19,7 +21,7 @@ def focus_control(self, selector: str, element: str | None) -> str:
             el.focus();
             return document.activeElement === el && current();
         """,
-        "args": [{"element-6066-11e4-a52e-4f735466cecf": current}, css],
+        "args": args,
     })
     if focused is not True:
         raise WebDriverError(f"element could not receive focus: {selector}")
