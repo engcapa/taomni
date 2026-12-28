@@ -1,6 +1,6 @@
 import { Trash2, X } from "lucide-react";
 import { useT } from "../../../lib/i18n";
-import type { LocalHtmlConsoleEntry } from "./localHtmlTabState";
+import type { LocalHtmlConsoleEntry } from "../../../lib/openFile/localHtmlTransferState";
 
 export function LocalHtmlConsole({ entries, onClear, onClose }: {
   entries: readonly LocalHtmlConsoleEntry[];

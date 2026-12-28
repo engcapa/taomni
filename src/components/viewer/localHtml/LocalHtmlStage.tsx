@@ -1,7 +1,7 @@
 import type { RefObject } from "react";
 import { RefreshCw, ExternalLink, FolderOpen } from "lucide-react";
 import { useT } from "../../../lib/i18n";
-import type { LocalHtmlDevice } from "./localHtmlTabState";
+import type { LocalHtmlDevice } from "../../../lib/openFile/localHtmlTransferState";
 
 export interface LocalHtmlStageProps {
   sessionToken?: string;
@@ -48,7 +48,7 @@ export function LocalHtmlStage(props: LocalHtmlStageProps) {
           />
         </div>
       )}
-      {(props.loading || (!props.src && !activeError) || (props.frameLoading && !props.frameError)) && (
+      {(!activeError && (props.loading || !props.src || props.frameLoading)) && (
         <div className="html-loading" role="status">{t("html.loading")}</div>
       )}
       {activeError && (

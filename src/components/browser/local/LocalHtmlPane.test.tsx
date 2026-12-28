@@ -3,8 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { BrowserLocalTab, BrowserTab } from "../../../lib/ipc/browser";
 import { setLocale } from "../../../lib/i18n";
-import { resetLocalHtmlTabUiState } from "./localHtmlTabState";
-import { resetLocalHtmlTransferStateForTests, retainLocalHtmlForTransfer } from "../../../lib/openFile/localHtmlTransferState";
+import { resetLocalHtmlTabUiState, resetLocalHtmlTransferStateForTests, retainLocalHtmlForTransfer } from "../../../lib/openFile/localHtmlTransferState";
 // @ts-expect-error node builtin is test-only; production compiler uses DOM globals
 import { readFileSync } from "node:fs";
 const localHtmlCss = readFileSync("src/components/browser/local/localHtml.css", "utf8") as string;
@@ -651,5 +650,68 @@ describe("LocalHtmlPane needs-open recovery card", () => {
     fireEvent.click(screen.getByTestId("html-needs-open-remove"));
     await waitFor(() => expect(mocks.applyBrowserAction).toHaveBeenCalledWith({ type: "close", tabId: "tab-1" }));
     expect(mocks.reopenLocalHtmlTab).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("local preview consent ownership", () => {
+  it("keeps the error and retry controls visible when a preview session is invalid", async () => {
+    const { rerender } = render(<LocalHtmlPane tab={makeTab({ preview: {
+      url: "https://example.invalid/file.html", token: "session-1", allowNetwork: false, proxyMode: "app",
+    } })} active />);
+    expect(screen.queryByTestId("html-frame")).toBeNull();
+    expect(screen.getByTestId("html-error")).toHaveTextContent("Invalid preview session");
+    expect(screen.getByTestId("html-error-retry")).toBeEnabled();
+    expect(screen.getByTestId("html-stage").querySelector('[role="status"]')).toBeNull();
+    rerender(<LocalHtmlPane tab={makeTab()} active />);
+    expect(await readyFrame()).toHaveAttribute("sandbox", "allow-scripts");
+    expect(screen.queryByTestId("html-error")).toBeNull();
+  });
+
+  it.each(["resolved", "rejected"])("ignores a %s dispatch after a different document takes over", async (result) => {
+    let finish!: () => void;
+    mocks.openWebLink.mockImplementationOnce(() => new Promise((resolve, reject) => {
+      finish = () => result === "resolved" ? resolve({ ok: true }) : reject(new Error("old dispatch failed"));
+    }));
+    const { rerender } = render(<LocalHtmlPane tab={makeTab()} active />);
+    bridge(await readyFrame(), "session-1", { kind: "external", href: "https://first.invalid/" });
+    fireEvent.click(screen.getByTestId("html-external-open"));
+    expect(mocks.openWebLink).toHaveBeenCalledTimes(1);
+    vi.useFakeTimers();
+    rerender(<LocalHtmlPane tab={makeTab({ documentGeneration: 2, preview: {
+      url: "taomni-preview://localhost/session-2/report.html", token: "session-2", allowNetwork: false, proxyMode: "app",
+    } })} active />);
+    act(() => vi.advanceTimersByTime(1100));
+    bridge(screen.getByTestId("html-frame") as HTMLIFrameElement, "session-2", { kind: "external", href: "https://second.invalid/" });
+    vi.useRealTimers();
+    expect(screen.getByTestId("html-external-origin")).toHaveTextContent("https://second.invalid");
+    await act(async () => finish());
+    expect(screen.getByTestId("html-external-origin")).toHaveTextContent("https://second.invalid");
+    expect(screen.queryByTestId("html-external-error")).toBeNull();
+    expect(screen.getByTestId("html-external-open")).toBeEnabled();
+    fireEvent.click(screen.getByTestId("html-external-cancel"));
+    expect(mocks.openWebLink).toHaveBeenCalledTimes(1);
+  });
+
+  it("assigns distinct bounded request IDs to explicit gestures across remounts", async () => {
+    for (const id of ["tab-1", "tab-1", "a".repeat(128)]) {
+      const { unmount } = render(<LocalHtmlPane tab={makeTab({}, { id })} active />);
+      bridge(await readyFrame(), "session-1", { kind: "external", href: "https://first.invalid/" });
+      await act(async () => { fireEvent.click(screen.getByTestId("html-external-open")); });
+      unmount();
+    }
+    const ids = mocks.openWebLink.mock.calls.map(([request]) => request.requestId);
+    expect(new Set(ids).size).toBe(3);
+    for (const id of ids) expect(new TextEncoder().encode(id).length).toBeLessThanOrEqual(128);
+  });
+
+  it("cancels pending consent on an in-frame document change even when the root token stays valid", async () => {
+    render(<LocalHtmlPane tab={makeTab()} active />);
+    const frame = await readyFrame();
+    bridge(frame, "session-1", { kind: "external", href: "https://first.invalid/" });
+    expect(screen.getByTestId("html-external-dialog")).toBeVisible();
+    bridge(frame, "session-1", { kind: "navigate", href: "next.html" });
+    expect(frame.getAttribute("src")).toContain("/next.html");
+    expect(screen.queryByTestId("html-external-dialog")).toBeNull();
+    expect(mocks.openWebLink).not.toHaveBeenCalled();
   });
 });

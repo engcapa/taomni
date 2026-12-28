@@ -19,27 +19,28 @@ import { consumeLocalHtmlTransferRetention } from "../../../lib/openFile/localHt
 import { EditorSurface } from "../../viewer/EditorSurface";
 import { onBrowserUiEvent } from "../browserCommands";
 import {
-  browserPreviewSession, entryPreviewRoute, externalPreviewHref, htmlFileAddress, localPreviewHref,
+  browserPreviewSession, entryPreviewRoute, htmlFileAddress, localPreviewHref,
   previewRoute, previewRouteUrl, pruneHtmlHistory, pushHtmlHistory, readHtmlBridgeMessage, validatePreviewSession,
   type LocalHtmlHistory, type LocalHtmlSession,
 } from "../../../lib/openFile/localHtmlBridge";
-import { LocalHtmlConsole } from "./LocalHtmlConsole";
-import { LocalHtmlExternalLinkDialog } from "./LocalHtmlExternalLinkDialog";
+import { LocalHtmlConsole } from "../../viewer/localHtml/LocalHtmlConsole";
+import { LocalHtmlExternalLinkDialog } from "../../viewer/localHtml/LocalHtmlExternalLinkDialog";
 import { LocalHtmlNeedsOpen } from "./LocalHtmlNeedsOpen";
 import {LocalNetworkAccess} from "./LocalNetworkAccess";
 import {LocalProjectAccess} from "./LocalProjectAccess";
-import { LocalHtmlStage } from "./LocalHtmlStage";
-import { LocalHtmlToolbar } from "./LocalHtmlToolbar";
+import { LocalHtmlStage } from "../../viewer/localHtml/LocalHtmlStage";
+import { LocalHtmlToolbar } from "../../viewer/localHtml/LocalHtmlToolbar";
 import {
   clearLocalHtmlConsole, HTML_CONSOLE_LIMIT, HTML_ZOOM_VALUES, loadLocalHtmlUiState, resetLocalHtmlTabUiState,
   saveLocalHtmlUiState,
   type LocalHtmlConsoleEntry,
-} from "./localHtmlTabState";
+} from "../../../lib/openFile/localHtmlTransferState";
+import { useLocalHtmlConsent } from "../../viewer/localHtml/useLocalHtmlConsent";
 import "./localHtml.css";
 
 const HTML_EXTENSIONS = [html()];
 const FRAME_TIMEOUT_MS = 15000;
-const EXTERNAL_COOLDOWN_MS = 1000;
+const linkProvider = { openWebLink, getDefaultLinkTarget };
 
 export interface LocalHtmlPaneProps {
   tab: BrowserTab;
@@ -68,17 +69,13 @@ function LocalHtmlContent({ tab, active }: LocalHtmlPaneProps) {
   const readOnlyReason = local.readOnlyReason;
   const temporary = source === "remote-temp" || source === "mail-attachment";
   const preview = local.preview;
-  const [sessionError, setSessionError] = useState("");
   const session = useMemo<LocalHtmlSession | undefined>(() => {
     if (!preview?.url || !preview?.token) return undefined;
     const candidate = { url: preview.url, token: preview.token };
     try { validatePreviewSession(candidate); return candidate; }
     catch { return undefined; }
   }, [preview?.url, preview?.token]);
-  useEffect(() => {
-    if (preview && !session) setSessionError(localHtmlErrorDetail("INVALID_URL").detail);
-    else setSessionError("");
-  }, [preview, session]);
+  const sessionError = preview && !session ? localHtmlErrorDetail("INVALID_URL").detail : "";
   const tokenKey = session ? `${session.url}|${session.token}` : "";
   const allowNetwork = preview?.allowNetwork ?? local.allowNetwork;
   const proxyMode = preview?.proxyMode ?? local.proxyMode ?? "app";
@@ -100,28 +97,18 @@ function LocalHtmlContent({ tab, active }: LocalHtmlPaneProps) {
   const [pageVisible, setPageVisible] = useState(true);
   const [networkPolicy, setNetworkPolicy] = useState<"block" | "ask" | null>(null);
   const [stageWidth, setStageWidth] = useState(0);
-  const [externalLink, setExternalLink] = useState<{ href: string; token: string; id: number }>();
-  const [externalBusy, setExternalBusy] = useState(false);
-  const [externalError, setExternalError] = useState<string>();
-  const [externalRetryable, setExternalRetryable] = useState(true);
   const [transferLocked, setTransferLocked] = useState(false);
   const stageRef = useRef<HTMLDivElement>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const consoleId = useRef(0);
-  const externalId = useRef(0);
-  const pendingExternal = useRef<{ href: string; token: string; id: number } | undefined>(undefined);
-  const externalCooldownUntil = useRef(0);
-  const lastExternalTarget = useRef<"internal" | "system">("internal");
   const visible = active && pageVisible;
-  const visibleRef = useRef(visible);
-  visibleRef.current = visible;
-  const [dialogDefault, setDialogDefault] = useState<"internal" | "system">("internal");
   const initialRoute = session ? entryPreviewRoute(session) : "";
   const currentRoute = history.entries[history.index] ?? initialRoute;
   const src = useMemo(() => {
     if (!session) return undefined;
     return previewRouteUrl(currentRoute, session) ?? session.url;
   }, [session, currentRoute]);
+  const { dialog, propose, close, confirm } = useLocalHtmlConsent(tab.id, session?.token, src, visible, linkProvider);
   const address = htmlFileAddress(path, currentRoute, initialRoute);
   const isEntryRoute = currentRoute === initialRoute || (initialRoute === "" && currentRoute === "");
   const loading = !session || action === "reload" || action === "network";
@@ -228,10 +215,7 @@ function LocalHtmlContent({ tab, active }: LocalHtmlPaneProps) {
     lastProject.current=preview?.project?.id;
     setFrameLoading(true);
     setFrameError("");
-    setSessionError("");
     setActionError(null);
-    setExternalLink(undefined);
-    pendingExternal.current = undefined;
     patchUi((current) => {
       const tokenChanged = current.lastToken !== tokenKey;
       const next = {
@@ -258,16 +242,6 @@ function LocalHtmlContent({ tab, active }: LocalHtmlPaneProps) {
     setFrameLoading(true);
     setFrameError("");
   }, [src]);
-
-  // Visible external prompts gate on the current tab/window; hiding cancels.
-  useEffect(() => {
-    if (visible && pendingExternal.current?.token === session?.token) return;
-    if (pendingExternal.current) externalCooldownUntil.current = Date.now() + EXTERNAL_COOLDOWN_MS;
-    pendingExternal.current = undefined;
-    setExternalLink(undefined);
-    setExternalBusy(false);
-    setExternalError(undefined);
-  }, [visible, session?.token]);
 
   useEffect(() => {
     if (!src || !visible || !frameLoading) return;
@@ -309,17 +283,7 @@ function LocalHtmlContent({ tab, active }: LocalHtmlPaneProps) {
           appendConsole("blocked", `${t("html.blockedLink")} — ${message.href}`);
         }
       } else if (message.kind === "external" && message.href) {
-        const href = externalPreviewHref(message.href);
-        // Source + token identify the frame, not a genuine click: author scripts
-        // know both. Hold one request synchronously and require parent consent.
-        if (href && visibleRef.current && !pendingExternal.current && Date.now() >= externalCooldownUntil.current) {
-          const request = { href, token: session.token, id: ++externalId.current };
-          pendingExternal.current = request;
-          setDialogDefault(getDefaultLinkTarget());
-          setExternalError(undefined);
-          setExternalBusy(false);
-          setExternalLink(request);
-        } else if (!href) {
+        if (!propose(message.href)) {
           appendConsole("blocked", `${t("html.blockedLink")} — ${message.href}`);
         }
       } else if (message.kind === "console" || message.kind === "blocked") {
@@ -333,37 +297,7 @@ function LocalHtmlContent({ tab, active }: LocalHtmlPaneProps) {
     };
     window.addEventListener("message", receive);
     return () => window.removeEventListener("message", receive);
-  }, [session, src, patchUi, appendConsole, t]);
-
-  const closeExternal = useCallback(() => {
-    pendingExternal.current = undefined;
-    externalCooldownUntil.current = Date.now() + EXTERNAL_COOLDOWN_MS;
-    setExternalLink(undefined);
-    setExternalBusy(false);
-    setExternalError(undefined);
-  }, []);
-
-  const confirmExternal = useCallback(async (target: "internal" | "system") => {
-    const request = pendingExternal.current;
-    if (!request || externalBusy) return;
-    if (!visibleRef.current || request.token !== session?.token) { closeExternal(); return; }
-    lastExternalTarget.current = target;
-    setExternalBusy(true);
-    setExternalError(undefined);
-    try {
-      const result = await openWebLink({ href: request.href, source: "browser-local", target, requestId: `local-html-${tab.id}-${request.id}` });
-      if (result.ok) { closeExternal(); return; }
-      if (!result.deduplicated) {
-        setExternalError(result.error);
-        setExternalRetryable(result.retryable);
-      }
-    } catch (cause) {
-      setExternalError(cause instanceof Error ? cause.message : String(cause));
-      setExternalRetryable(true);
-    } finally {
-      setExternalBusy(false);
-    }
-  }, [closeExternal, externalBusy, session?.token, tab.id]);
+  }, [session, src, patchUi, appendConsole, propose, t]);
 
   const runAction = useCallback(async (kind: ActionKind, action: () => Promise<unknown>, failure: (cause: unknown) => { message: string; retryable: boolean }) => {
     if (action !== undefined && kind !== "reload") { /* no-op guard */ }
@@ -605,16 +539,16 @@ function LocalHtmlContent({ tab, active }: LocalHtmlPaneProps) {
           onClose={() => patchUi((current) => ({ ...current, showConsole: false }))}
         />
       )}
-      {externalLink && visible && externalLink.token === session?.token && (
+      {dialog && visible && (
         <LocalHtmlExternalLinkDialog
-          href={externalLink.href}
-          defaultTarget={dialogDefault}
-          busy={externalBusy}
-          error={externalError}
-          retryable={externalRetryable}
-          onCancel={closeExternal}
-          onConfirm={(target) => void confirmExternal(target)}
-          onRetry={() => void confirmExternal(lastExternalTarget.current)}
+          href={dialog.href}
+          defaultTarget={dialog.defaultTarget}
+          busy={dialog.busy}
+          error={dialog.error}
+          retryable={dialog.retryable}
+          onCancel={close}
+          onConfirm={(target) => void confirm(target)}
+          onRetry={() => void confirm(dialog.target ?? dialog.defaultTarget)}
         />
       )}
     </div>

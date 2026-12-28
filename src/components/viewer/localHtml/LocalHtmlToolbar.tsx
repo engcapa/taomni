@@ -3,7 +3,7 @@ import {
   ShieldCheck, Smartphone, Tablet, Undo2,
 } from "lucide-react";
 import { useT } from "../../../lib/i18n";
-import { HTML_ZOOM_VALUES, type LocalHtmlDevice } from "./localHtmlTabState";
+import { HTML_ZOOM_VALUES, type LocalHtmlDevice } from "../../../lib/openFile/localHtmlTransferState";
 
 export interface LocalHtmlToolbarProps {
   path: string;
