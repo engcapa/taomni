@@ -1,0 +1,186 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { LocalHtmlGrant, LocalHtmlLease, LocalHtmlPreview, LocalHtmlReceipt } from "../../lib/ipc/localHtml";
+import { vfsReadBytes } from "../localVfs";
+import { cancelOfflineGrant, invokeOfflineViewer, resetOfflineViewer } from "./viewerLocalHtml";
+import { invokeVault } from "./vault";
+
+const files = vi.hoisted(() => new Map<string, Uint8Array>());
+vi.mock("../localVfs", () => ({
+  VFS_ROOT: "/preview",
+  parentOf: (path: string) => path.slice(0, path.lastIndexOf("/")),
+  vfsStat: vi.fn(async (path: string) => {
+    const bytes = files.get(path);
+    if (!bytes) throw new Error("Not found");
+    return { name: path.split("/").pop(), size: bytes.length, path, mtime: 1, fileType: "file" };
+  }),
+  vfsReadBytes: vi.fn(async (path: string) => {
+    const bytes = files.get(path);
+    if (!bytes) throw new Error("Not found");
+    return bytes.slice().buffer;
+  }),
+}));
+
+const path = "/preview/docs/page.htm";
+const source = '<style>@import "app.css";</style><img src="pixel.png"><script src="app.js"></script><p>Demo</p>';
+const put = (key: string, text: string) => files.set(key, new TextEncoder().encode(text));
+const authority = { locked: () => false, ownsTemp: (_: string) => false };
+let instance: string;
+const blobs: Blob[] = [];
+const send = <T = unknown>(op: string, args = {}) => invokeOfflineViewer({ op, instance, ...args }, authority) as Promise<T>;
+const attach = () => invokeOfflineViewer({ op: "attach" }, authority) as Promise<LocalHtmlLease>;
+const grant = (extra = {}) => send<LocalHtmlGrant>("grant", { path, requestId: "r", source: "workspace", ...extra });
+const consume = (grantId: string, extra = {}) => send<LocalHtmlReceipt>("open", { grantId, requestId: "r", ...extra });
+const snapshot = () => send<LocalHtmlPreview[]>("snapshot");
+const version = ({ id, generation }: LocalHtmlPreview) => ({ id, generation });
+async function open(extra = {}) {
+  const result = await consume((await grant(extra)).grantId);
+  if (result.kind === "elsewhere") throw new Error("Missing local owner");
+  return result;
+}
+
+async function html(index: number) {
+  const text = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = reject;
+    reader.readAsText(blobs[index]);
+  });
+  return new DOMParser().parseFromString(text, "text/html");
+}
+
+beforeEach(async () => {
+  vi.clearAllMocks();
+  blobs.length = 0;
+  files.clear();
+  localStorage.clear();
+  put(path, source);
+  put("/preview/docs/app.css", "p{color:red}");
+  put("/preview/docs/pixel.png", "asset");
+  put("/preview/docs/app.js", "console.log('author')");
+  vi.spyOn(URL, "createObjectURL").mockImplementation(blob => "blob:http://localhost/" + blobs.push(blob as Blob));
+  vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+  instance = (await attach()).instance;
+});
+
+afterEach(() => {
+  resetOfflineViewer();
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+  localStorage.clear();
+});
+
+describe("offline VFS authority and resource lifetime", () => {
+  it("rejects extra authority, direct Mail access, invalid paths and stale window labels", async () => {
+    for (const extra of [{ allowScripts: true }, { project: "/preview" }, { owner: "main" }, { allowNetwork: true }]) {
+      await expect(grant(extra)).rejects.toMatchObject({ code: "POLICY_DENIED", detailId: "invalid-operation" });
+    }
+    await expect(grant({ source: "mail-attachment" })).rejects.toMatchObject({ detailId: "attachment-handoff-only" });
+    await expect(grant({ source: "remote-temp" })).rejects.toMatchObject({ detailId: "temp-not-owned" });
+    await expect(grant({ path: "/preview/docs/../private.htm" })).rejects.toMatchObject({ detailId: "invalid-path" });
+    await expect(grant({ path: "/preview/docs/app.js" })).rejects.toMatchObject({ code: "UNSUPPORTED" });
+    await expect(grant({ requestId: "x".repeat(129) })).rejects.toMatchObject({ detailId: "invalid-request" });
+    await expect(grant({ instance: "foreign" })).rejects.toMatchObject({ detailId: "preview-window" });
+    expect(vfsReadBytes).not.toHaveBeenCalled();
+  });
+
+  it("bounds a grant by request, cancellation, expiry and the actual VFS bytes", async () => {
+    vi.useFakeTimers();
+    const original = await grant();
+    await expect(consume(original.grantId, { requestId: "wrong" })).rejects.toMatchObject({ detailId: "grant-request" });
+    cancelOfflineGrant(original.grantId);
+    cancelOfflineGrant(original.grantId);
+    await expect(consume(original.grantId)).rejects.toMatchObject({ detailId: "grant-unknown" });
+    const expired = await grant();
+    vi.advanceTimersByTime(60_000);
+    await expect(consume(expired.grantId)).rejects.toMatchObject({ detailId: "grant-expired" });
+    const pending = await grant();
+    put(path, source.replace("Demo", "Same"));
+    await expect(consume(pending.grantId)).rejects.toMatchObject({ code: "SOURCE_CHANGED" });
+    await expect(consume(pending.grantId)).rejects.toMatchObject({ detailId: "grant-unknown" });
+    expect(await snapshot()).toEqual([]);
+    expect(URL.createObjectURL).not.toHaveBeenCalled();
+  });
+
+  it("loads local CSS and PNG only, retains identity on repeated opens and releases the old URL on reload", async () => {
+    const first = await open();
+    expect(first.kind).toBe("opened");
+    expect(first.preview.allowScripts).toBe(false);
+    const page = await html(0);
+    expect(page.querySelector("style")?.textContent).toContain("p{color:red}");
+    expect(page.querySelector("img")?.getAttribute("src")).toMatch(/^data:image\/png;base64,/);
+    expect(page.querySelector("meta")?.content).toContain("connect-src 'none'");
+    expect(page.scripts).toHaveLength(1);
+    expect(page.scripts[0].textContent).toContain(first.preview.token);
+    expect(await open()).toEqual({ kind: "reused", preview: first.preview });
+    await expect(open({ readOnlyReason: "other" })).rejects.toMatchObject({ detailId: "conflicting-read-only-grant" });
+    expect(URL.createObjectURL).toHaveBeenCalledTimes(1);
+    put(path, "New content");
+    await expect(open()).rejects.toMatchObject({ code: "SOURCE_CHANGED" });
+    const next = await send<LocalHtmlPreview>("reload", version(first.preview));
+    expect(next.id).toBe(first.preview.id);
+    expect(next.generation).toBeGreaterThan(first.preview.generation);
+    expect(next.token).not.toBe(first.preview.token);
+    expect((await html(1)).body.textContent).toContain("New content");
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith(first.preview.url);
+    await expect(send("close", version(first.preview))).rejects.toMatchObject({ detailId: "preview-generation" });
+    expect(await snapshot()).toEqual([next]);
+    await send("close", version(next));
+    expect(await snapshot()).toEqual([]);
+    expect(URL.revokeObjectURL).toHaveBeenLastCalledWith(next.url);
+  });
+
+  it("never loads a temporary copy's siblings or promotes it to an ordinary file", async () => {
+    vi.spyOn(authority, "ownsTemp").mockImplementation(target => target === path);
+    await expect(grant()).rejects.toMatchObject({ detailId: "temp-source-required" });
+    const { preview } = await open({ source: "remote-temp" });
+    expect(preview.readOnlyReason).toBe("remote-temp");
+    expect(vi.mocked(vfsReadBytes).mock.calls.every(([key]) => key === path)).toBe(true);
+    const page = await html(0);
+    expect(page.querySelector("img")?.hasAttribute("src")).toBe(false);
+    expect(page.querySelector("style")?.textContent).not.toContain("color:red");
+  });
+
+  it("preserves the first generation on a failed reload and revokes abandoned blobs", async () => {
+    const { preview } = await open();
+    vi.mocked(URL.createObjectURL).mockImplementationOnce(() => {
+      put(path, "changed while composing");
+      return "blob:http://localhost/unpublished";
+    });
+    await expect(send("reload", version(preview))).rejects.toMatchObject({ code: "SOURCE_CHANGED" });
+    expect(URL.revokeObjectURL).toHaveBeenCalledTimes(1);
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:http://localhost/unpublished");
+    expect(await snapshot()).toEqual([preview]);
+    files.delete(path);
+    await expect(send("reload", version(preview))).rejects.toMatchObject({ code: "NOT_FOUND" });
+    expect(await snapshot()).toEqual([preview]);
+  });
+
+  it("coalesces concurrent grants without leaking their duplicate blob", async () => {
+    const [a, b] = await Promise.all([open(), open()]);
+    expect([a.kind, b.kind].sort()).toEqual(["opened", "reused"]);
+    expect(a.preview).toEqual(b.preview);
+    expect(await snapshot()).toEqual([a.preview]);
+    expect(vi.mocked(URL.createObjectURL).mock.calls.length - vi.mocked(URL.revokeObjectURL).mock.calls.length).toBe(1);
+    expect(URL.revokeObjectURL).not.toHaveBeenCalledWith(a.preview.url);
+  });
+
+  it("revokes all grants and documents on vault lock, including an in-flight reload", async () => {
+    await invokeVault("vault_init", { masterPassword: "fixture" });
+    const { preview } = await open();
+    const saved = await grant();
+    vi.mocked(URL.createObjectURL).mockImplementationOnce(() => {
+      void invokeVault("vault_lock");
+      return "blob:http://localhost/pending";
+    });
+    await expect(send("reload", version(preview))).rejects.toMatchObject({ detailId: "preview-window" });
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith(preview.url);
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:http://localhost/pending");
+    await expect(snapshot()).rejects.toMatchObject({ detailId: "preview-window" });
+    await invokeVault("vault_unlock", { masterPassword: "fixture" });
+    const next = await attach();
+    expect(next.instance).not.toBe(instance);
+    instance = next.instance;
+    expect(await snapshot()).toEqual([]);
+    await expect(consume(saved.grantId)).rejects.toMatchObject({ detailId: "grant-unknown" });
+  });
+});

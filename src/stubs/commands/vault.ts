@@ -1,5 +1,7 @@
 
 
+import { resetOfflineViewer } from "./viewerLocalHtml";
+
 export const VAULT_STORAGE_KEY = "taomni.stub.vault.v1";
 
 export interface StubVaultEntry {
@@ -71,6 +73,7 @@ export async function invokeVault<T>(cmd: string, args?: any): Promise<T> {
       const v = loadStubVault();
       if (v.state === "unlocked") {
         v.state = "locked";
+        resetOfflineViewer();
         saveStubVault(v);
       }
       return undefined as T;

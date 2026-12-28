@@ -7,8 +7,9 @@ description: >-
   a separate .htm file, closes both and reopens the second source. Check
   sandbox, blocked network and original bytes. A seeded recovery list must
   expose only durable local references and require an explicit reopen. Native uses package preview;
-  browser uses the fixture renderer. The fixed Native IPC probe also verifies
-  the independent offline owner before mounting a frame. No claim of full grant lifetime,
+  browser uses the fixture renderer. Both verify the independent offline owner
+  before mounting a frame. Browser checks the typed renderer and VFS resources.
+  Native checks the real window, profile and protocol URL. No claim of full grant lifetime,
   mail/remote attachment authority, symlink race or process-level isolation.
 modes: [browser, native]
 covers: [F-BROWSER-1, F-FILEOPEN-1, F-EXPLORER-1]
@@ -194,7 +195,7 @@ verification:
     - {step: 71, expectation: 'The remaining reference is the local report.'}
     - {step: 72, expectation: 'No frame is mounted before the explicit action.'}
     - {step: 73, expectation: 'No local owner opened on startup.'}
-    - {step: 74, expectation: 'Two cancellations succeed and the original grant is rejected as unknown before its expiry. Native also verifies offline grant cancellation, wrong-instance and wrong-request denial, single use, stable reuse, token rotation, stale close refusal and final cleanup.'}
+    - {step: 74, expectation: 'Two cancellations succeed and the original grant is rejected as unknown before its expiry. Both modes verify offline cancellation, wrong-instance and wrong-request denial, single use, stable reuse, token rotation, stale close refusal and cleanup. Browser also verifies the typed owner, embedded CSS and PNG, offline CSP and empty final snapshot. Native requires the token-bound protocol root.'}
     - {step: 75, expectation: 'Cancellation mounted no preview frame.'}
     - {step: 76, expectation: 'The cancelled grant created no local owner.'}
     - {step: 77, expectation: 'The original recovery card remains available for a separate explicit open.'}

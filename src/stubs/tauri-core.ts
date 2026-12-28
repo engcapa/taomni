@@ -18,6 +18,7 @@ import { invokeFiles } from "./commands/files";
 import { invokeExplorer } from "./commands/explorer";
 import { invokeNotepad } from "./commands/notepad";
 import { invokeViewer } from "./commands/viewer";
+import { cancelOfflineGrant } from "./commands/viewerLocalHtml";
 import { invokeSdk } from "./commands/sdk";
 import { invokeLsp } from "./commands/lsp";
 import { invokeRemoteDesktop } from "./commands/remoteDesktop";
@@ -75,6 +76,7 @@ const NOTEPAD_VIEWER_COMMANDS = new Set([
 
 export async function invoke<T>(cmd: string, args?: any, options?: InvokeOptions): Promise<T> {
   if(cmd==="get_app_proxy_config"||cmd==="save_app_proxy_config"||cmd.startsWith("proxy_editor_"))return globalProxyPreview(cmd,args??{}) as T;
+  if (cmd === "viewer_local_html_cancel_grant") cancelOfflineGrant(String(args?.grantId ?? ""));
   if (cmd.startsWith("browser_") || cmd === "open_external_url" || cmd === "viewer_local_html_cancel_grant") return await invokeBrowser<T>(cmd, (args ?? {}) as Record<string, unknown>);
   if (cmd === "backup_inspect" || cmd === "backup_stage_restore") return backupRestoreStub(cmd, args ?? {}) as T;
   if (cmd.startsWith("plugin_")) return await invokePlugin<T>(cmd, args);

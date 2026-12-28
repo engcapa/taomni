@@ -1,4 +1,6 @@
 import { vfsMkdir, vfsReadBytes, vfsRemove, vfsStat, vfsWriteBytes, parentOf, VFS_ROOT } from "../localVfs";
+import { invokeOfflineViewer } from "./viewerLocalHtml";
+import { loadStubVault } from "./vault";
 import { decodeStubBytes, encodeStubText, sha256Bytes } from "./workspace/encoding";
 import { VIEWER_IMAGE_LIMIT, VIEWER_TEXT_EDIT_LIMIT, VIEWER_TEXT_HARD_LIMIT } from "../../lib/viewer";
 import type { ViewerEol } from "../../lib/viewer";
@@ -55,6 +57,11 @@ export async function invokeViewer(command: string, args: Record<string, unknown
     return invokeArchiveJob(command, path, args);
   }
   switch (command) {
+    case "viewer_local_html":
+      return invokeOfflineViewer(args.request, {
+        locked: () => loadStubVault().state === "locked",
+        ownsTemp: target => temporaryFiles.has(target),
+      });
     case "viewer_archive_list":
     case "viewer_archive_extract":
     case "viewer_archive_preview": {

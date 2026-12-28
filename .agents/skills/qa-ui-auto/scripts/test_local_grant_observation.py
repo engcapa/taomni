@@ -73,6 +73,27 @@ class LocalGrantObservation(unittest.TestCase):
         with self.assertRaises(StepError):
             native(self.ctx, None)
 
+    def test_browser_requires_all_owner_verdicts_and_real_vfs_resources(self):
+        self.ctx.case_id = "TC-BV2-005"
+        self.ctx.page = Mock()
+        (self.ctx.case_dir / "file-open-fixture.json").write_text(json.dumps({
+            "schema": "qa.file-open-fixture.v1", "root": "/preview/file-open-0123456789", "mode": "browser",
+        }), encoding="utf-8")
+        result = {**self.result, "typed": True, "embedded": True, "typedRotation": True, "typedCleanup": True}
+        self.ctx.page.evaluate.return_value = result
+        summary = run(self.ctx, None, "browser")
+        self.assertIn("Browser offline owner", summary)
+        self.assertIn("embedded", summary)
+        self.assertNotIn("/preview/", summary)
+        probe = self.ctx.page.evaluate.call_args.args[0]
+        self.assertIn("new LocalHtmlOwner(localHtmlTransport)", probe)
+        self.assertIn("fetch(doc.url)", probe)
+        self.assertIn("await owner.close(doc)", probe)
+        for key in result:
+            self.ctx.page.evaluate.return_value = {**result, key: False}
+            with self.assertRaises(StepError):
+                run(self.ctx, None, "browser")
+
     def test_browser_cannot_consume_native_fixture(self):
         self.ctx.case_id = "TC-BV2-005"
         with self.assertRaises(StepError):

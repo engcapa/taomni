@@ -33,11 +33,11 @@ async (invoke, path, requestId) => {
 """
 
 
-# Native-only corroboration while the page has no visible local document.
 # Keep all operations, rejection matching and cleanup inside the original
-# trusted WebView. Return only the individual, fixed verdicts to WebDriver.
-NATIVE_PROBE = """
-async (invoke, path, requestId) => {
+# WebView. The browser runner uses the same IPC contract with VFS blobs.
+# Return only the individual, fixed verdicts to the runner.
+OFFLINE_PROBE = """
+async (invoke, path, requestId, browser = false) => {
   const legacy = await (""" + PROBE + """)(invoke, path, requestId);
   const ipc = request => invoke("viewer_local_html", {request});
   const {label, instance} = await ipc({op: "attach"});
@@ -76,7 +76,9 @@ async (invoke, path, requestId) => {
     current = await send("reload", version(first));
     const rotated = first.id === current.id && first.generation < current.generation
       && first.token !== current.token && first.url !== current.url
-      && current.url.includes("/" + current.token + "/") && current.source === "workspace";
+      && (browser ? current.url.startsWith("blob:") && first.url.startsWith("blob:")
+                  : current.url.includes("/" + current.token + "/"))
+      && current.source === "workspace";
     const staleClose = await deny(() => send("close", version(first)), "preview-generation");
     const snapshot = await send("snapshot");
     checks = {offlineReturned, prohibited, foreign, wrongRequest, replay, reuse, rotated, staleClose,
@@ -88,8 +90,49 @@ async (invoke, path, requestId) => {
 }
 """
 
-NATIVE_CHECKS = {"offlineReturned", "prohibited", "foreign", "wrongRequest", "replay",
+OFFLINE_CHECKS = {"offlineReturned", "prohibited", "foreign", "wrongRequest", "replay",
                  "reuse", "rotated", "staleClose", "preserved", "closed"}
+
+
+# Exercise the renderer transaction against the real IndexedDB fixture. Parse
+# the generated blob inertly so this step never mounts an author frame.
+BROWSER_OWNER = """
+async path => {
+  const {LocalHtmlOwner} = await import("/src/lib/openFile/localHtmlOwner.ts");
+  const {localHtmlTransport} = await import("/src/lib/ipc/localHtml.ts");
+  const owner = new LocalHtmlOwner(localHtmlTransport);
+  const request = {path, documentKey: path, source: "workspace"};
+  let typed, embedded, typedRotation;
+  try {
+    const opened = await owner.open(request);
+    const again = await owner.open(request);
+    const [doc] = owner.getSnapshot().documents;
+    typed = opened.kind === "opened" && again.kind === "reused" && doc?.source === "workspace"
+      && opened.ownerId === doc.id && opened.previewRef === "preview:" + doc.id
+      && again.previewRef === opened.previewRef && !JSON.stringify(opened).includes(doc.token)
+      && owner.getSnapshot().documents.length === 1;
+    if (!typed || !doc.url.startsWith("blob:")) return {typed: false};
+    const html = await (await fetch(doc.url)).text();
+    const page = new DOMParser().parseFromString(html, "text/html");
+    embedded = page.querySelector("h1")?.textContent === "File open HTML"
+      && page.querySelector("link[rel=stylesheet]")?.href.startsWith("data:text/css;base64,")
+      && page.querySelector("#pixel")?.src.startsWith("data:image/png;base64,")
+      && page.querySelector("meta[http-equiv]")?.content.includes("connect-src 'none'")
+      && page.scripts[0]?.textContent.includes(doc.token);
+    await owner.reload(doc);
+    const [next] = owner.getSnapshot().documents;
+    typedRotation = next.id === doc.id && next.generation > doc.generation && next.token !== doc.token
+      && next.url !== doc.url && next.url.startsWith("blob:");
+  } finally {
+    for (const doc of owner.getSnapshot().documents) await owner.close(doc);
+  }
+  await owner.synchronize();
+  const typedCleanup = !owner.getSnapshot().documents.length && owner.getSnapshot().activeId === null;
+  return {typed, embedded, typedRotation, typedCleanup};
+}
+"""
+
+BROWSER_CHECKS = {"typed", "embedded", "typedRotation", "typedCleanup"}
 
 
 def target(ctx, mode):
@@ -114,7 +157,7 @@ def target(ctx, mode):
 def native_result(session, path, request_id):
     slot = json.dumps("__qaGrant_" + uuid.uuid4().hex)
     session.execute(
-        f"window[{slot}]=null; ({NATIVE_PROBE})(window.__TAURI_INTERNALS__.invoke,"
+        f"window[{slot}]=null; ({OFFLINE_PROBE})(window.__TAURI_INTERNALS__.invoke,"
         f"{json.dumps(path)}, {json.dumps(request_id)}).then("
         f"v=>window[{slot}]=v,()=>window[{slot}]={{failed:true}}); return true;"
     )
@@ -143,17 +186,21 @@ def run(ctx, args, mode):
     else:
         result = ctx.page.evaluate(
             "async ([path, id]) => { const {invoke} = await import('/src/stubs/tauri-core.ts');"
-            f"return ({PROBE})(invoke, path, id); }}", [path, request_id],
+            f"const checks = await ({OFFLINE_PROBE})(invoke, path, id, true);"
+            f"const typed = await ({BROWSER_OWNER})(path); return {{...checks, ...typed}}; }}",
+            [path, request_id],
         )
     keys = {"issued", "cancelledTwice", "beforeExpiry", "staleOwner", "unknownGrant"}
-    if mode == "native":
-        keys |= NATIVE_CHECKS
+    keys |= OFFLINE_CHECKS
+    if mode == "browser":
+        keys |= BROWSER_CHECKS
     if not isinstance(result, dict) or set(result) != keys or any(v is not True for v in result.values()):
         missing = sorted(key for key in keys if not isinstance(result, dict) or result.get(key) is not True)
         raise StepError("Local preview authority checks failed: " + ", ".join(missing))
     summary = "Cancelled twice, rejected as STALE_OWNER/grant-unknown before expiry"
-    if mode == "native":
-        summary += ". Native offline owner verified " + ", ".join(sorted(NATIVE_CHECKS))
+    summary += f". {mode.title()} offline owner verified " + ", ".join(sorted(OFFLINE_CHECKS))
+    if mode == "browser":
+        summary += ". VFS verified " + ", ".join(sorted(BROWSER_CHECKS))
     return summary
 
 

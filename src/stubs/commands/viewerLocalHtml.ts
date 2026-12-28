@@ -1,0 +1,220 @@
+/**
+ * Browser-only counterpart to the offline native owner. A WebView has its own
+ * in-memory instance, grants and blob URLs. Nothing is restored from storage.
+ */
+import type { LocalHtmlGrant, LocalHtmlPreview } from "../../lib/ipc/localHtml";
+import type { LocalHtmlOpenSource } from "../../lib/openFile/localHtml";
+import { parentOf, vfsReadBytes, vfsStat, VFS_ROOT } from "../localVfs";
+import { createOfflineHtmlPage } from "../offlineHtmlPage";
+import { sha256Bytes } from "./workspace/encoding";
+
+interface Pending {
+  grant: LocalHtmlGrant;
+  requestId: string;
+  deadline: number;
+}
+interface Live {
+  preview: LocalHtmlPreview;
+  identity: string;
+}
+interface Authority {
+  locked(): boolean;
+  ownsTemp(path: string): boolean;
+}
+
+const grants = new Map<string, Pending>();
+const documents = new Map<string, Live>();
+let instance: string | null = null;
+let generation = 0;
+const token = () => crypto.randomUUID().replace(/-/g, "");
+const maxSize = 20 * 1024 * 1024;
+const lifetimeMs = 60_000;
+
+export function resetOfflineViewer(): void {
+  instance = null;
+  grants.clear();
+  for (const { preview } of documents.values()) URL.revokeObjectURL(preview.url);
+  documents.clear();
+}
+
+export function cancelOfflineGrant(id: string): void {
+  grants.delete(id);
+}
+
+function reject(detailId: string, code = "POLICY_DENIED"): never {
+  throw { code, detailId, retryable: code === "STALE_OWNER" || code === "SOURCE_CHANGED" ||
+    code === "NOT_FOUND" || detailId === "too-many-grants" || detailId === "too-many-previews" };
+}
+
+function checkInstance(value: unknown, authority: Authority): void {
+  if (authority.locked()) {
+    resetOfflineViewer();
+    reject("preview-locked", "STALE_OWNER");
+  }
+  if (!instance || instance !== value) reject("preview-window", "STALE_OWNER");
+}
+
+function checkText(value: unknown, limit: number, detail: string): asserts value is string {
+  if (typeof value !== "string" || !value || new TextEncoder().encode(value).length > limit ||
+    /[\u0000-\u001f\u007f-\u009f]/.test(value)) reject(detail);
+}
+
+function checkSource(source: unknown): asserts source is LocalHtmlOpenSource {
+  if (source === "mail-attachment") reject("attachment-handoff-only");
+  if (source !== "local" && source !== "workspace" && source !== "remote-temp") reject("invalid-source");
+}
+
+async function readEntry(path: string, source: LocalHtmlOpenSource, authority: Authority) {
+  checkText(path, 4096, "invalid-path");
+  if (!path.startsWith(VFS_ROOT + "/") || path.includes("\\") ||
+    path.slice(1).split("/").some(part => !part || part === "." || part === "..")) reject("invalid-path");
+  if (!/\.html?$/i.test(path)) reject("not-html", "UNSUPPORTED");
+  const temporary = source === "remote-temp" || source === "mail-attachment";
+  if (authority.ownsTemp(path) !== temporary) reject(temporary ? "temp-not-owned" : "temp-source-required");
+  const stat = await vfsStat(path).catch(() => reject("missing", "NOT_FOUND"));
+  if (stat.path !== path || stat.fileType !== "file") reject("not-regular");
+  if (stat.size > maxSize) reject("html-too-large", "TOO_LARGE");
+  const bytes = new Uint8Array(await vfsReadBytes(path).catch(() => reject("missing", "NOT_FOUND")));
+  if (bytes.length !== stat.size) reject("source-changed", "SOURCE_CHANGED");
+  const identity = path + "#" + stat.mtime + ":" + await sha256Bytes(bytes);
+  return { path, bytes, identity, source, name: stat.name, root: temporary ? null : parentOf(path) };
+}
+
+type Entry = Awaited<ReturnType<typeof readEntry>>;
+
+function expired(item: Pending): boolean {
+  return item.deadline <= performance.now() || item.grant.expiresAt <= Date.now();
+}
+
+function current(id: string, version: number): Live {
+  const live = documents.get(id);
+  if (!live) reject("preview-owner", "STALE_OWNER");
+  if (live.preview.generation !== version) reject("preview-generation", "STALE_OWNER");
+  return live;
+}
+
+function existing(entry: Entry, reason: string | null) {
+  for (const { preview, identity } of documents.values()) {
+    if (entry.path !== preview.path || entry.source !== preview.source) continue;
+    if (identity !== entry.identity) reject("source-changed", "SOURCE_CHANGED");
+    if (preview.readOnlyReason !== reason) reject("conflicting-read-only-grant");
+    return { kind: "reused", preview: { ...preview } };
+  }
+  if (documents.size >= 256) reject("too-many-previews", "TOO_LARGE");
+}
+
+async function render(
+  authority: Authority, original: string, entry: Entry, reason: string | null,
+  operation: { initial: Pending } | { previous: LocalHtmlPreview },
+) {
+  // Policy starts with scripts disabled until a committed preference is available.
+  const allowScripts = false;
+  const page = await createOfflineHtmlPage(entry.bytes, entry.root, allowScripts);
+  let published = false;
+  try {
+    const reread = await readEntry(entry.path, entry.source, authority);
+    checkInstance(original, authority);
+    if (entry.identity !== reread.identity) reject("source-changed", "SOURCE_CHANGED");
+    let id: string;
+    if ("initial" in operation) {
+      if (expired(operation.initial)) reject("grant-expired", "STALE_OWNER");
+      const raced = existing(entry, reason);
+      if (raced) return raced;
+      id = token();
+    } else {
+      id = operation.previous.id;
+      current(id, operation.previous.generation);
+    }
+    const preview: LocalHtmlPreview = {
+      id, generation: ++generation, path: entry.path, source: entry.source, name: entry.name,
+      readOnlyReason: reason, allowScripts, url: page.url, token: page.token,
+    };
+    documents.set(id, { identity: entry.identity, preview });
+    published = true;
+    if ("previous" in operation) {
+      URL.revokeObjectURL(operation.previous.url);
+      return { ...preview };
+    }
+    return { kind: "opened", preview: { ...preview } };
+  } finally {
+    if (!published) URL.revokeObjectURL(page.url);
+  }
+}
+
+const fields: Record<string, readonly string[]> = {
+  attach: ["op"],
+  grant: ["op", "instance", "path", "source", "requestId", "readOnlyReason"],
+  open: ["op", "instance", "grantId", "requestId"],
+  snapshot: ["op", "instance"],
+  reload: ["op", "instance", "id", "generation"],
+  close: ["op", "instance", "id", "generation"],
+};
+
+export async function invokeOfflineViewer(input: unknown, authority: Authority): Promise<unknown> {
+  if (!input || typeof input !== "object" || Array.isArray(input)) reject("invalid-operation");
+  const args = input as Record<string, unknown>;
+  const { op, instance: original, id, generation: version, path, source, requestId, readOnlyReason, grantId } = args;
+  if (typeof op !== "string" || !Object.hasOwn(fields, op) ||
+    Object.keys(args).some(key => !fields[op].includes(key))) reject("invalid-operation");
+  if (op === "attach") {
+    if (authority.locked()) {
+      resetOfflineViewer();
+      reject("preview-locked", "STALE_OWNER");
+    }
+    instance ??= token();
+    return { label: "main", instance };
+  }
+  if (typeof original !== "string") reject("invalid-operation");
+  checkInstance(original, authority);
+  switch (op) {
+    case "grant": {
+      checkText(requestId, 128, "invalid-request");
+      checkSource(source);
+      checkText(path, 4096, "invalid-path");
+      if (readOnlyReason != null) checkText(readOnlyReason, 256, "invalid-read-only-reason");
+      const entry = await readEntry(path, source, authority);
+      checkInstance(original, authority);
+      for (const [key, item] of grants) if (expired(item)) grants.delete(key);
+      if (grants.size >= 512) reject("too-many-grants", "TOO_LARGE");
+      const reason = readOnlyReason ?? (source === "remote-temp" ? source : undefined);
+      const grant: LocalHtmlGrant = {
+        grantId: token(), path: entry.path, name: entry.name, source, ownerWindow: "main",
+        ...(reason ? { readOnlyReason: reason } : {}), expiresAt: Date.now() + lifetimeMs, identityKey: entry.identity,
+      };
+      grants.set(grant.grantId, { grant, requestId, deadline: performance.now() + lifetimeMs });
+      return { ...grant };
+    }
+    case "open": {
+      if (typeof grantId !== "string" || typeof requestId !== "string") reject("invalid-operation");
+      const pending = grants.get(grantId);
+      if (!pending) reject("grant-unknown", "STALE_OWNER");
+      if (pending.requestId !== requestId) reject("grant-request", "STALE_OWNER");
+      grants.delete(grantId);
+      if (expired(pending)) reject("grant-expired", "STALE_OWNER");
+      const { grant } = pending;
+      const entry = await readEntry(grant.path, grant.source, authority);
+      checkInstance(original, authority);
+      if (entry.identity !== grant.identityKey) reject("source-changed", "SOURCE_CHANGED");
+      if (expired(pending)) reject("grant-expired", "STALE_OWNER");
+      const reason = grant.readOnlyReason ?? null;
+      return existing(entry, reason) ?? render(authority, original, entry, reason, { initial: pending });
+    }
+    case "snapshot":
+      return [...documents.values()].map(({ preview }) => ({ ...preview })).sort((a, b) => a.generation - b.generation);
+    case "close":
+    case "reload": {
+      if (typeof id !== "string" || typeof version !== "number" || !Number.isSafeInteger(version)) reject("invalid-operation");
+      const { preview } = current(id, version);
+      if (op === "close") {
+        documents.delete(id);
+        URL.revokeObjectURL(preview.url);
+        return;
+      }
+      const entry = await readEntry(preview.path, preview.source, authority);
+      checkInstance(original, authority);
+      current(id, version);
+      return render(authority, original, entry, preview.readOnlyReason, { previous: preview });
+    }
+    default: reject("invalid-operation");
+  }
+}
