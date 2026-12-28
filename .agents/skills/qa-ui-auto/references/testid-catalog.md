@@ -4097,6 +4097,9 @@
 - `[data-testid="fleet-task-retry"]` — interactive — F-WS-6.fleet-task-retry
 - `[data-testid="fleet-acp-peer"]` — display [optional] — F-WS-6.fleet-acp-peer
 - `[data-testid="fleet-pty-review"]` — display [optional] — F-WS-6.fleet-pty-review
+- `[data-testid="fleet-pty-count"]` — display [optional] — F-WS-6.fleet-pty-count
+- `[data-testid="fleet-pty-follow"]` — interactive [optional] — F-WS-6.fleet-pty-follow
+- `[data-testid="fleet-pty-preview"]` — interactive [optional] — F-WS-6.fleet-pty-preview
 - `[data-testid="fleet-pty-read"]` — interactive [optional] — F-WS-6.fleet-pty-read
 - `[data-testid="fleet-pty-tail"]` — display [optional] — F-WS-6.fleet-pty-tail
 - `[data-testid="fleet-pty-prompt"]` — display [optional] — F-WS-6.fleet-pty-prompt

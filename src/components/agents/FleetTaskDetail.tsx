@@ -399,7 +399,8 @@ export function FleetTaskDetail({
             <input className="taomni-checkbox" type="checkbox" data-testid="fleet-approve-pty"
               checked={ptyTarget === ptyPlan} disabled={Boolean(busyAction)}
               onChange={(event) => setPtyTarget(event.target.checked ? ptyPlan : null)} />
-            {t("orchestration.ptyApprove", { name: ptyPreset.name, version: ptyPreset.version })}
+            <span>{t("orchestration.ptyApprove", { name: ptyPreset.name, version: ptyPreset.version })}
+              {ptyPreset.maxInputs && " " + t("orchestration.ptyLimit", { max: ptyPreset.maxInputs })}</span>
           </label> : <p role="alert">{t("orchestration.ptyChanged")}</p>)}
           {modelPlan && <label className="flex min-h-6 items-center gap-2">
             <input className="taomni-checkbox" type="checkbox" data-testid="fleet-approve-model"

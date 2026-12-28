@@ -183,9 +183,12 @@ struct Fixture {
 }
 impl Fixture {
     fn new(partial: bool) -> Self {
+        Self::with_config(partial, config("aider"), None)
+    }
+    fn with_config(partial: bool, preset: Value, limit: Option<u128>) -> Self {
         let root = tempfile::tempdir().unwrap();
-        let config = Catalog::use_config(json!([config("aider")]));
-        let (owner, claim, path) = planned(root.path());
+        let config = Catalog::use_config(json!([preset]));
+        let (owner, claim, path) = planned(root.path(), limit);
         let now = now_ms();
         let grant = grant_lineage::dispatch_binding(
             &owner.store_guard().unwrap(),
@@ -392,7 +395,10 @@ fn r119_partial_or_revoked_delivery_never_enables_success_or_resend() {
     }
 }
 
-fn planned(root: &Path) -> (Arc<OrchestrationService>, ClaimedDispatch, PathBuf) {
+fn planned(
+    root: &Path,
+    limit: Option<u128>,
+) -> (Arc<OrchestrationService>, ClaimedDispatch, PathBuf) {
     let owner = Arc::new(OrchestrationService::open_persistent(root, "g").unwrap());
     let now = now_ms();
     let claim = owner
@@ -410,6 +416,16 @@ fn planned(root: &Path) -> (Arc<OrchestrationService>, ClaimedDispatch, PathBuf)
                 now,
             )?;
             assert_eq!(pty_catalog::check(s, &task, AGENT)?, PROMPT);
+            if let Some(limit) = limit {
+                let scope = format!("run:{run}");
+                s.set_budget_policy(&scope, limit, None, now)?;
+                crate::orchestration::run_budget::configure(
+                    s,
+                    &scope,
+                    limit,
+                    &json!({"turnNano":"10","turnMode":"reserve"}),
+                )?;
+            }
             let (claim, _) = billing_admission::claim(s, true, now)?.unwrap();
             s.mark_dispatch_active(&claim.dispatch_id, now)?;
             Ok(claim)
@@ -436,3 +452,6 @@ fn planned(root: &Path) -> (Arc<OrchestrationService>, ClaimedDispatch, PathBuf)
 
 #[path = "hosted.rs"]
 mod hosted;
+
+#[path = "continuation_tests.rs"]
+mod continuation;

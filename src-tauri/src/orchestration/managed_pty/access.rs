@@ -11,6 +11,7 @@ pub(super) struct Access {
     pub revision: i64,
     pub prompt: String,
     pub reservation: String,
+    pub turn_nano: Option<String>,
 }
 
 impl Session {
@@ -96,7 +97,12 @@ impl Session {
         )?;
         let reservation = worker_authority::budget(store, &self.dispatch, "turn-1", now, None)
             .map_err(|_| denied())?;
+        let turn_nano: Option<String> = store.conn.query_row(
+            "SELECT MIN(reserved_nano) FROM budget_reservations WHERE dispatch_id=?1 AND turn_id='turn-1' AND state='reserved'",
+            [&self.dispatch], |row|row.get(0)
+        ).map_err(|_|denied())?;
         Ok(Access {
+            turn_nano,
             revision,
             prompt,
             reservation,

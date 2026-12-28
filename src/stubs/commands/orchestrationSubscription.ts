@@ -1,4 +1,4 @@
-import { ptyPreset } from "./orchestrationAccounts";
+import { ptyMultiple, ptyPreset } from "./orchestrationAccounts";
 import type {
   OrchestrationApproval,
   OrchestrationQuestion,
@@ -26,6 +26,7 @@ export function subscriptionFixture(
   lines: NonNullable<OrchestrationTask["review"]>["lines"],
 ): OrchestrationSubscriptionSnapshot {
   const fixture = new URLSearchParams(window.location.search).get("fleetFixture");
+  const ptyReview = fixture === "pty-review" || fixture === "pty-follow";
   const job = fixture === "workspace-job";
   const mysql = fixture === "mysql-session";
   const redis = fixture === "redis-session";
@@ -57,7 +58,7 @@ export function subscriptionFixture(
     subscriptionId: `sub-browser-${Date.now()}`,
     // Explicit browser-only renderer fixture. It does not simulate actual
     // provider dispatch or mobile authority.
-    ...((job || databaseReview || fixture === "checkpoint-quota" || fixture === "run-tools" || fixture === "frozen-run" || fixture === "acp-peer" || fixture === "pty-review")
+    ...((job || databaseReview || fixture === "checkpoint-quota" || fixture === "run-tools" || fixture === "frozen-run" || fixture === "acp-peer" || ptyReview)
       ? { windowLabel: "main", capabilities: ["run.tools", "run.plan", "document.proposals"] } : {}),
     ...(fixture === "archived-run" && new URLSearchParams(window.location.search).get("undoCopies") === "1"
       ? { windowLabel: "main", capabilities: ["document.expiry"] } : {}),
@@ -94,7 +95,7 @@ export function subscriptionFixture(
       ...(fixture === "frozen-run" && task.id === "T-141"
         ? { state: "failed" as const, dispatchState: "fenced" as const, failureReason: "EXIT_UNVERIFIED" } : {}),
       slotHeld: task.state === "running",
-      ...(fixture === "pty-review" && ["T-141", "T-142", "T-143"].includes(task.id)
+      ...(ptyReview && ["T-141", "T-142", "T-143"].includes(task.id)
         ? { agentId: "pty:aider", requestedScope: ["worktree:read", "pty.review"],
             dispatchState: "active" as const, state: "running" as const, slotHeld: true } : {}),
       ...(fixture === "acp-background" && ["T-141", "T-142"].includes(task.id)
@@ -111,12 +112,12 @@ export function subscriptionFixture(
         lines,
       },
     })),
-    approvals: job || databaseReview || fixture === "pty-review" ? [] : structuredClone(state.approvals),
-    questions: job || databaseReview || fixture === "pty-review" ? [] : structuredClone(state.questions),
+    approvals: job || databaseReview || ptyReview ? [] : structuredClone(state.approvals),
+    questions: job || databaseReview || ptyReview ? [] : structuredClone(state.questions),
     settings: {
       ...(job ? { workspaceActions: ["workspace.build", "workspace.test"] } : {}),
       ...(databaseReview ? { postgresMetadata: !redis, mysqlMetadata: mysql, redisKeys: redis, redisFlag: redis } : {}),
-      ...(fixture === "pty-review" ? { ptyPresets: [ptyPreset] } : {}),
+      ...(ptyReview ? { ptyPresets: [fixture === "pty-follow" ? ptyMultiple : ptyPreset] } : {}),
       ...(fixture === "acp-peer" || fixture === "acp-background" ? { acpV2Peer: { name: "review-example", version: "2.1.0", peerRef: "c".repeat(64) } } : {}),
       maxConcurrentSlots: state.maxConcurrentSlots,
       activeSlots,

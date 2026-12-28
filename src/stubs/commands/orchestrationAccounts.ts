@@ -89,17 +89,34 @@ export function isolationFixture(command: string, requestId: string) {
 
 export const ptyPreset = { id: "aider", name: "Aider", version: "1.0-demo", peerRef: "a".repeat(64) };
 
+export const ptyMultiple = { ...ptyPreset, peerRef: "d".repeat(64), maxInputs: 3 };
+
 export function ptyFixture(args: Record<string, unknown>, generation: string) {
   const request = args.request as Record<string, unknown> | undefined;
+  const fixture = new URLSearchParams(window.location.search).get("fleetFixture");
+  if (fixture === "pty-follow" && request?.generation === generation && request.answer === undefined
+    && request.taskId === "T-141" && request.dispatchId === "disp-141") {
+    const proposal = request.propose as { review: string; prompt: string } | undefined;
+    if (proposal && proposal.review !== "c".repeat(64)) throw new Error("A native PTY is required");
+    return {
+      generation, taskId: request.taskId, dispatchId: request.dispatchId, agentId: "pty:aider",
+      peerRef: ptyMultiple.peerRef, maxInputs: ptyMultiple.maxInputs, version: ptyMultiple.version,
+      status: "written", review: (proposal ? "e" : "c").repeat(64), text: "First answer ready for review",
+      expiresAtMs: Date.now() + 60000, bytes: 345, hints: 3, truncated: false, written: true, writtenCount: 1,
+      canPropose: !proposal, canSend: !!proposal, prompt: proposal?.prompt ?? null, exitCode: null,
+      canAccept: false, turnNano: "250000",
+    };
+  }
   const written = request?.taskId === "T-143" && request.dispatchId === "disp-143";
   const exited = written || (request?.taskId === "T-142" && request.dispatchId === "disp-142");
-  if (new URLSearchParams(window.location.search).get("fleetFixture") !== "pty-review"
+  if (fixture !== "pty-review" || request?.propose !== undefined
     || request?.generation !== generation || request.answer !== undefined
     || (!exited && (request.taskId !== "T-141" || request.dispatchId !== "disp-141"))) {
     throw new Error("A native PTY is required");
   }
   return {
     generation, taskId: request.taskId, dispatchId: request.dispatchId, agentId: "pty:aider",
+    peerRef: ptyPreset.peerRef, maxInputs: 1, writtenCount: written ? 1 : 0, turnNano: null, canPropose: false,
     version: ptyPreset.version, status: exited ? "exited" : "waiting", review: "c".repeat(64),
     expiresAtMs: Date.now() + 60000, bytes: 123, hints: 1, truncated: false,
     text: written ? "Disposable analysis ready for manual review"

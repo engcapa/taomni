@@ -12,6 +12,24 @@ use std::cell::RefCell;
 
 type Result<T> = std::result::Result<T, OrchestrationError>;
 
+/// Only the PTY review path can construct an ApprovedInput. A turn label
+/// supplied by the ordinary scheduler never authorizes a terminal continuation.
+pub(super) enum BudgetTurn<'a> {
+    Scheduled(&'a str),
+    #[cfg(target_os = "linux")]
+    Terminal(&'a super::managed_pty::ApprovedInput<'a>),
+}
+
+impl BudgetTurn<'_> {
+    pub(super) fn id(&self) -> &str {
+        match self {
+            Self::Scheduled(id) => id,
+            #[cfg(target_os = "linux")]
+            Self::Terminal(input) => input.id(),
+        }
+    }
+}
+
 pub(super) struct Pin {
     dispatch: String,
     identity: Identity,
@@ -357,13 +375,14 @@ impl OrchestrationStore {
         task: &str,
         agent: &str,
         dispatch: &str,
-        resumed: bool,
+        turn: &BudgetTurn,
         explicit: Option<&str>,
         origins: &[String],
         automation: &[String],
         scopes: &mut Vec<String>,
         now: i64,
     ) -> Result<()> {
+        let resumed = turn.id() != "turn-1";
         let managed = MANAGED_CLAIM.try_with(|slot| slot.replace(None)).is_ok();
         super::delegate_plan::check(self, task, managed)?;
         let account_limit = scopes
@@ -400,8 +419,19 @@ impl OrchestrationStore {
         {
             return Err(invalid());
         }
-        if super::pty_catalog::requested(agent) {
-            if !managed || resumed || !automation.is_empty() || account_limit || needs_broker {
+        let terminal = super::pty_catalog::requested(agent);
+        let admitted = match turn {
+            BudgetTurn::Scheduled(_) => managed && !resumed,
+            #[cfg(target_os = "linux")]
+            BudgetTurn::Terminal(input) => {
+                if !terminal || managed || !resumed || !input.matches(task, dispatch) {
+                    return Err(invalid());
+                }
+                true
+            }
+        };
+        if terminal {
+            if !admitted || !automation.is_empty() || account_limit || needs_broker {
                 return Err(invalid());
             }
             super::pty_catalog::check(self, task, agent)?;

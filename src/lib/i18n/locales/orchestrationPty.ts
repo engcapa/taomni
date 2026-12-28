@@ -1,4 +1,11 @@
 export const ptyEN = {
+  ptyLimit: "Up to {max} lines, including the objective. Each additional line requires new output, separate approval and a fresh budget check.",
+  ptyCount: "{count} of {max} lines written",
+  ptyAmount: "Each line reserves {amount} nano-USD in every applicable budget.",
+  ptyUnfunded: "No active per-line reservation.",
+  ptyFollow: "Public follow-up message",
+  ptyPreview: "Review this line",
+  ptyNext: "Line {next} of {max}.",
   ptyPlan: "One isolated, read-only terminal analysis. Use public text only. The program has no network or desktop credentials. You must check that the agent is ready before sending the objective.",
   ptyInvalid: "Use one line of plain text up to 1,024 UTF-8 bytes. Remove credentials, command prefixes, control characters and extra whitespace.",
   ptyChanged: "This terminal configuration changed or is unavailable. Select an agent again.",
@@ -27,6 +34,13 @@ export const ptyEN = {
 };
 
 export const ptyZHCN: typeof ptyEN = {
+  ptyLimit: "含任务目标最多可写入 {max} 行。每次追加都需要新输出、独立确认和重新核对预算。",
+  ptyCount: "已写入 {count} 行，最多 {max} 行",
+  ptyAmount: "每行在各适用预算中预留 {amount} 纳美元。",
+  ptyUnfunded: "当前没有按行预留的预算。",
+  ptyFollow: "追加公开消息",
+  ptyPreview: "核对这一行",
+  ptyNext: "第 {next} 行，最多 {max} 行。",
   ptyPlan: "单次隔离终端只读分析。仅限公开文本，程序无法访问网络或桌面凭据。发送任务目标前，请先核对 Agent 已准备接收消息。",
   ptyInvalid: "请使用不超过 1,024 个 UTF-8 字节的单行纯文本，移除凭据、命令前缀、控制字符和首尾空白。",
   ptyChanged: "终端配置已变化或暂不可用，请重新选择 Agent。",

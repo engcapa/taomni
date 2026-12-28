@@ -25,12 +25,40 @@ pub(super) struct Screen {
     carry: Vec<u8>,
     tail: Zeroizing<String>,
     pub bytes: u64,
+    rendered: usize,
     pub truncated: bool,
     pub hints: u64,
     pub blocked: bool,
 }
 
+// Track rendered text across truncation. An echo or a control-only change
+// never suffices to offer another line. Output still requires human review.
+pub(super) struct Anchor {
+    at: usize,
+    echo: [u8; 32],
+}
+
 impl Screen {
+    pub(super) fn anchor(&self, prompt: &str) -> Anchor {
+        use sha2::{Digest, Sha256};
+        Anchor {
+            at: self.rendered,
+            echo: Sha256::digest(prompt.as_bytes()).into(),
+        }
+    }
+
+    pub(super) fn changed_since(&self, anchor: &Anchor) -> bool {
+        use sha2::{Digest, Sha256};
+        let changed = self.rendered.saturating_sub(anchor.at);
+        let from = self.tail.len().saturating_sub(changed);
+        self.tail.get(from..).is_some_and(|text| {
+            text.lines().any(|line| {
+                let line = line.trim();
+                !line.is_empty() && <[u8; 32]>::from(Sha256::digest(line.as_bytes())) != anchor.echo
+            })
+        })
+    }
+
     pub(super) fn text(&self) -> &str {
         &self.tail
     }
@@ -58,6 +86,7 @@ impl Screen {
             self.clear();
             return Err(denied());
         }
+        let before = self.tail.len();
         let mut data = Zeroizing::new(std::mem::take(&mut self.carry));
         data.extend_from_slice(bytes);
         let mut rest = data.as_slice();
@@ -84,6 +113,7 @@ impl Screen {
             self.clear();
             return Err(denied());
         }
+        self.rendered += self.tail.len() - before;
         if self.tail.len() > TAIL {
             let at = self.tail.ceil_char_boundary(self.tail.len() - TAIL);
             self.tail.drain(..at);

@@ -1,4 +1,4 @@
-//! An explicitly configured PTY is a single read-only analysis. Preset
+//! An explicitly configured PTY is a bounded read-only analysis. Preset
 //! labels alone do not select a program or elevate the public catalog.
 use super::{
     adapters::agent_catalog,
@@ -61,8 +61,15 @@ pub(super) struct Preset {
     pub executable: PathBuf,
     pub worker_sha256: String,
     pub cli_sha256: String,
+    // Omission must preserve the digest of existing single-input approvals.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    max_inputs: Option<u8>,
 }
 impl Preset {
+    pub(super) fn max_inputs(&self) -> u8 {
+        self.max_inputs.unwrap_or(1)
+    }
+
     pub(super) fn binding(&self) -> String {
         digest(&json!(["taomni.pty.program.v1", self]))
     }
@@ -87,7 +94,8 @@ fn parse(raw: &str) -> Result<Vec<Preset>> {
     let catalog = agent_catalog();
     let mut seen = HashSet::new();
     for row in &rows {
-        if !seen.insert(&row.id)
+        if !(1..=8).contains(&row.max_inputs())
+            || !seen.insert(&row.id)
             || !catalog
                 .iter()
                 .any(|v| v.id == row.id && v.transport == "pty")
@@ -152,7 +160,12 @@ pub(super) fn projection() -> Vec<Value> {
         .iter()
         .filter_map(|item| {
             let name = catalog.iter().find(|v| v.id == item.id)?.name;
-            Some(json!({"id":item.id,"name":name,"version":item.version,"peerRef":item.binding()}))
+            let mut entry =
+                json!({"id":item.id,"name":name,"version":item.version,"peerRef":item.binding()});
+            if item.max_inputs() > 1 {
+                entry["maxInputs"] = json!(item.max_inputs());
+            }
+            Some(entry)
         })
         .collect()
 }

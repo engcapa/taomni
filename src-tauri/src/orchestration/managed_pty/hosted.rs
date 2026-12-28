@@ -24,6 +24,9 @@ print("ready-for-owner", flush=True)
 line=sys.stdin.readline()
 assert line=="Explain the public example\n"
 print("reviewed-input-received", flush=True)
+second=sys.stdin.readline()
+assert second=="Summarize the example again\n"
+print("follow-up-received",flush=True)
 "#;
 
 #[test]
@@ -36,7 +39,7 @@ fn orchestration_native_pty_dispatch_reads_reviews_and_exits_without_host_lease(
     let program = tmp.path().canonicalize().unwrap().join("fixture");
     fs::write(&program, WORKER).unwrap();
     fs::set_permissions(&program, fs::Permissions::from_mode(0o700)).unwrap();
-    let configured = json!([{"id":"aider","version":"fixture","executable":program,
+    let configured = json!([{"id":"aider","version":"fixture","maxInputs":2,"executable":program,
         "cliSha256":fingerprint(&cli).unwrap(),"workerSha256":fingerprint(&program).unwrap()}]);
     let _catalog = Catalog::use_config(configured.clone());
     let runtime = tokio::runtime::Builder::new_current_thread()
@@ -52,7 +55,7 @@ fn orchestration_native_pty_dispatch_reads_reviews_and_exits_without_host_lease(
         let root=profile.join("worktrees/sample");
         fs::create_dir_all(&root).unwrap();
         fs::write(root.join("sample"),"public").unwrap();
-        let (owner,claim,lease)=planned(&profile);
+        let (owner,claim,lease)=planned(&profile,Some(20));
         let vars=vec![
             ("TAOMNI_MANAGED_PROVIDER".into(),"1".into()),
             ("TAOMNI_TASK_ID".into(),claim.task_id.clone()),
@@ -73,7 +76,8 @@ fn orchestration_native_pty_dispatch_reads_reviews_and_exits_without_host_lease(
             tokio::time::timeout(Duration::from_secs(10),async{
                 loop{
                     let view=call(Value::Null).unwrap();
-                    if view["status"]=="exited" || (phase=="ready" && view["text"].as_str().unwrap().contains("ready-for-owner")){break view;}
+                    if view["status"]=="exited" || (phase=="ready" && view["text"].as_str().unwrap().contains("ready-for-owner"))
+                        || (phase=="again" && view["text"].as_str().unwrap().contains("reviewed-input-received")){break view;}
                     tokio::time::sleep(Duration::from_millis(50)).await;
                 }
             }).await.unwrap()
@@ -85,7 +89,21 @@ fn orchestration_native_pty_dispatch_reads_reviews_and_exits_without_host_lease(
         let answer=decide(&view,"send");
         assert_eq!(call(answer.clone()).unwrap()["status"],"written");
         assert!(call(answer).is_err());
+        let follow=read("again").await;
+        assert_eq!(follow["canPropose"],true);
+        assert_eq!(follow["canSend"],false);
+        let next=execute(&owner,"main",owner.vault_epoch(),serde_json::from_value(json!({
+            "generation":"g","taskId":claim.task_id,"dispatchId":claim.dispatch_id,
+            "propose":{"review":follow["review"],"prompt":"Summarize the example again"}
+        })).unwrap()).unwrap();
+        assert_eq!(next["canSend"],true);
+        assert_eq!(next["writtenCount"],1);
+        let submit=decide(&next,"send");
+        assert_eq!(call(submit.clone()).unwrap()["ordinal"],2);
+        assert!(call(submit).is_err());
         let done=read("exited").await;
+        assert_eq!(done["writtenCount"],2);
+        assert!(done["text"].as_str().unwrap().contains("follow-up-received"));
         assert_eq!(done["exitCode"],0);
         assert!(done["text"].as_str().unwrap().contains("reviewed-input-received"));
         assert!(!root.join("write-me").exists());

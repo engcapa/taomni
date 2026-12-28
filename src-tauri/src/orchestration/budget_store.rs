@@ -456,6 +456,24 @@ impl OrchestrationStore {
         turn_id: &str,
         now: i64,
     ) -> Result<bool, OrchestrationError> {
+        self.reserve_action_budget(
+            run_id,
+            task_id,
+            dispatch_id,
+            super::billing_admission::BudgetTurn::Scheduled(turn_id),
+            now,
+        )
+    }
+
+    pub(super) fn reserve_action_budget(
+        &mut self,
+        run_id: &str,
+        task_id: &str,
+        dispatch_id: &str,
+        turn: super::billing_admission::BudgetTurn<'_>,
+        now: i64,
+    ) -> Result<bool, OrchestrationError> {
+        let turn_id = turn.id();
         let (spec_raw, agent, parent): (String, String, Option<String>) = self
             .conn
             .query_row(
@@ -616,7 +634,7 @@ impl OrchestrationStore {
             task_id,
             &agent,
             dispatch_id,
-            turn_id != "turn-1",
+            &turn,
             explicit,
             &origin_keys,
             &automation,

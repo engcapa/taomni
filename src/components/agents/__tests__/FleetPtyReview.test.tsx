@@ -21,7 +21,7 @@ const control = (id: string) => screen.getByTestId("fleet-pty-" + id);
 const query = (id: string) => screen.queryByTestId("fleet-pty-" + id);
 const input = (id: string, value: string) => fireEvent.change(screen.getByTestId("fleet-new-run-" + id), { target: { value } });
 const frame = () => ptyFixture({ request }, request.generation);
-const base = { ...request, agentId: "pty:aider", review: "c".repeat(64), version: ptyPreset.version };
+const base = { ...request, peerRef: ptyPreset.peerRef, maxInputs: 1, agentId: "pty:aider", review: "c".repeat(64), version: ptyPreset.version };
 
 beforeEach(async () => {
   window.history.replaceState({}, "", "/?fleetFixture=pty-review");
@@ -106,23 +106,23 @@ it("returns focus on cancellation and needs the original session's result receip
 it("keeps OS write, exit and the human report distinct", async () => {
   await read();
   fireEvent.click(control("send"));
-  invoke.mockResolvedValueOnce({ ...base, status: "written", operationId: "10000000-0000-4000-8000-000000000000" });
+  invoke.mockResolvedValueOnce({ ...base, status: "written", ordinal: 1, operationId: "10000000-0000-4000-8000-000000000000" });
   await act(async () => { fireEvent.click(screen.getByTestId("confirm-dialog-confirm")); });
   expect(control("status")).toHaveTextContent("written once");
   expect(query("prompt")).toBeNull();
-  const exited = { ...frame(), status: "exited", canSend: false, prompt: null, written: true,
+  const exited = { ...frame(), writtenCount: 1, status: "exited", canSend: false, prompt: null, written: true,
     canAccept: true, exitCode: 0, text: "Output for manual review" };
   invoke.mockResolvedValueOnce(exited);
   await read();
   expect(control("accept")).toBeEnabled();
   fireEvent.click(control("accept"));
-  invoke.mockResolvedValueOnce({ ...base, status: "reportAccepted", outcome: "failed" });
+  invoke.mockResolvedValueOnce({ ...base, writtenCount: 1, status: "reportAccepted", outcome: "failed" });
   await act(async () => { fireEvent.click(screen.getByTestId("confirm-dialog-confirm")); });
   expect(control("status")).toHaveTextContent("could not be verified");
   invoke.mockResolvedValueOnce(exited);
   await read();
   fireEvent.click(control("accept"));
-  invoke.mockResolvedValueOnce({ ...base, status: "reportAccepted", outcome: "succeeded" });
+  invoke.mockResolvedValueOnce({ ...base, writtenCount: 1, status: "reportAccepted", outcome: "succeeded" });
   await act(async () => { fireEvent.click(screen.getByTestId("confirm-dialog-confirm")); });
   expect(control("status")).toHaveTextContent("Waiting for settlement");
   expect(actions().at(-1)?.[1].request.answer).toEqual({ action: "accept", confirmed: true, review: base.review });
@@ -151,17 +151,19 @@ it("discards crossed and unsafe views before rendering terminal text", async () 
 it("rejects the old prompt after lock, detached ownership or terminal replacement", async () => {
   await read();
   fireEvent.click(control("send"));
-  await screen.findByTestId("confirm-dialog-confirm");
+  const oldDecision = await screen.findByTestId("confirm-dialog-confirm");
   act(() => vault.setState({ transitionPending: true }));
   expect(query("tail")).toBeNull();
-  fireEvent.click(screen.getByTestId("confirm-dialog-confirm"));
+  expect(screen.queryByTestId("confirm-dialog-confirm")).toBeNull();
+  fireEvent.click(oldDecision);
   act(() => vault.setState({ transitionPending: false, securityEpoch: 2 }));
   expect(actions()).toHaveLength(1);
   await read();
   fireEvent.click(control("send"));
-  await screen.findByTestId("confirm-dialog-confirm");
+  const replaced = await screen.findByTestId("confirm-dialog-confirm");
   act(() => fleet.setState({ ptyPresets: [{ ...ptyPreset, peerRef: "f".repeat(64) }] }));
-  fireEvent.click(screen.getByTestId("confirm-dialog-confirm"));
+  expect(screen.queryByTestId("confirm-dialog-confirm")).toBeNull();
+  fireEvent.click(replaced);
   expect(actions()).toHaveLength(2);
   act(() => fleet.setState({ windowLabel: "detached" }));
   expect(query("review")).toBeNull();

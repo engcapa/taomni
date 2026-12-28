@@ -16888,6 +16888,18 @@ controls:
   selector: '[data-testid="fleet-pty-review"]'
   kind: display
   optional: true
+- id: fleet-pty-count
+  selector: '[data-testid="fleet-pty-count"]'
+  kind: display
+  optional: true
+- id: fleet-pty-follow
+  selector: '[data-testid="fleet-pty-follow"]'
+  kind: interactive
+  optional: true
+- id: fleet-pty-preview
+  selector: '[data-testid="fleet-pty-preview"]'
+  kind: interactive
+  optional: true
 - id: fleet-pty-read
   selector: '[data-testid="fleet-pty-read"]'
   kind: interactive
@@ -17520,6 +17532,8 @@ R47：`TC-AGENT-030` 原有浏览器流程与精确控件保持不变；新增 n
 R78 由 `TC-AGENT-005` R3 核对同一派发的多张审批单、边界按钮和只拒绝当前目标。
 
 R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013` 要求完整目录、旧确认、分批保护和实际 CLI 的原生回执。
+
+R170–R173 由 `TC-AGENT-061` 核对 PTY 追加行上限、逐行预览、取消及不明回执。隔离、真实输入、额度和退出需单独原生取证。
 
 R166–R169 由 `TC-AGENT-060` 核对暂定响应进度、过期回执和取消失败。两种真实供应商、配对 CLI、流式工具和权限撤销须取得独立原生证据。
 

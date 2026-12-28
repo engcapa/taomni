@@ -223,6 +223,9 @@ jobs:
           cargo test --locked --lib orchestration -- --test-threads=1 --show-output \
             2>&1 | tee ../evidence/unit-regressions.log
           grep -F 'temp_index_checkpoint_restores_managed_worktree_and_enforces_r3_03_in_place_guards ... ok' ../evidence/unit-regressions.log
+          grep -F 'r170_second_line_requires_fresh_text_a_separate_review_and_an_exact_effect_history ... ok' ../evidence/unit-regressions.log
+          grep -F 'r170_refused_turn_does_not_block_running_task_or_consume_additional_budget ... ok' ../evidence/unit-regressions.log
+          grep -F 'r170_short_second_write_holds_both_reservations_and_prevents_success ... ok' ../evidence/unit-regressions.log
           grep -F 'r166_stream_publishes_verified_progress_and_finishes_only_after_clean_eof ... ok' ../evidence/unit-regressions.log
           grep -F 'r166_disconnect_or_truncated_stream_retains_unknown_effect_without_replay ... ok' ../evidence/unit-regressions.log
           grep -F 'r166_codex_binds_output_items_parts_and_final_text_before_terminal_release ... ok' ../evidence/unit-regressions.log

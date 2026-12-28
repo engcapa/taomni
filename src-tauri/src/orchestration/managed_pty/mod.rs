@@ -1,4 +1,4 @@
-//! Human-reviewed, single-message PTY fallback. The child has no host IPC,
+//! Human-reviewed PTY with a separate decision for each line. The child has no host IPC,
 //! credential, network or persistent HOME. Only the supervisor owns the PTY.
 use super::{
     actor_io::ProcessExitProof,
@@ -24,6 +24,8 @@ use tokio::sync::{Mutex as AsyncMutex, broadcast};
 use tokio_util::sync::CancellationToken;
 
 mod access;
+mod input;
+pub(super) use input::ApprovedInput;
 mod review;
 mod screen;
 mod terminal;
@@ -79,6 +81,8 @@ struct Panel {
     master: Option<Box<dyn terminal::Endpoint>>,
     screen: screen::Screen,
     delivery: Delivery,
+    confirmed: Vec<(String, String)>,
+    anchor: Option<screen::Anchor>,
     exit: Option<i32>,
     ticket: Option<review::Ticket>,
 }

@@ -3,6 +3,7 @@ export interface PtyPreset {
   name: string;
   version: string;
   peerRef: string;
+  maxInputs?: number;
 }
 
 const digest = (s: unknown): s is string => typeof s === "string" && /^[a-f0-9]{64}$/.test(s);
@@ -19,7 +20,9 @@ export function readPtyPresets(rows: unknown): PtyPreset[] {
   if (!Array.isArray(rows) || rows.length > 37) return [];
   const seen = new Set<string>();
   for (const row of rows) {
-    if (!row || Object.keys(row).length !== 4 || !digest(row.peerRef) || seen.has(row.id)
+    if (!row || Object.keys(row).length !== (row.maxInputs === undefined ? 4 : 5)
+      || (row.maxInputs !== undefined && (!Number.isInteger(row.maxInputs) || row.maxInputs < 2 || row.maxInputs > 8))
+      || !digest(row.peerRef) || seen.has(row.id)
       || typeof row.id !== "string" || !/^[a-z0-9][a-z0-9-]{0,63}$/.test(row.id)
       || typeof row.name !== "string" || !/^[a-zA-Z0-9 ._-]{1,96}$/.test(row.name)
       || typeof row.version !== "string" || !/^[a-zA-Z0-9][a-zA-Z0-9.+_-]{0,95}$/.test(row.version)) return [];
@@ -38,6 +41,8 @@ interface Base {
   agentId: string;
   version: string;
   review: string;
+  peerRef: string;
+  maxInputs: number;
 }
 
 export interface PtyFrame extends Base {
@@ -48,6 +53,9 @@ export interface PtyFrame extends Base {
   truncated: boolean;
   hints: number;
   canSend: boolean;
+  canPropose: boolean;
+  writtenCount: number;
+  turnNano: string | null;
   prompt: string | null;
   written: boolean;
   exitCode: number | null;
@@ -58,24 +66,48 @@ interface Receipt extends Base {
   status: string;
   operationId?: string;
   outcome?: string;
+  ordinal?: number;
+  writtenCount?: number;
 }
 
 function sameTarget(report: Base, target: PtyTarget) {
   return !!report && report.generation === target.generation && report.dispatchId === target.dispatchId
     && report.taskId === target.taskId && report.agentId === "pty:" + target.preset.id
-    && report.version === target.preset.version && digest(report.review);
+    && report.version === target.preset.version && digest(report.review)
+    && report.peerRef === target.preset.peerRef && report.maxInputs === (target.preset.maxInputs ?? 1);
 }
 
-export function validFrame(view: PtyFrame, target: PtyTarget): boolean {
+interface Proposal {
+  previous: PtyFrame;
+  prompt: string;
+}
+
+function samePreview(view: PtyFrame, { previous, prompt }: Proposal) {
+  return previous.canPropose && view.canSend && view.status === "written"
+    && view.prompt === prompt && previous.review !== view.review
+    && view.writtenCount === previous.writtenCount && view.turnNano === previous.turnNano
+    && view.bytes === previous.bytes && view.hints === previous.hints
+    && view.truncated === previous.truncated && view.text === previous.text;
+}
+
+export function validFrame(view: PtyFrame, target: PtyTarget, proposal?: Proposal): boolean {
   if (!sameTarget(view, target) || !Number.isSafeInteger(view.expiresAtMs)
     || view.expiresAtMs < 0 || view.expiresAtMs > 8_640_000_000_000_000
+    || !Number.isInteger(view.writtenCount) || view.writtenCount < 0 || view.writtenCount > view.maxInputs
+    || (view.turnNano !== null && (typeof view.turnNano !== "string" || !/^[1-9][0-9]{0,37}$/.test(view.turnNano)))
+    || typeof view.canPropose !== "boolean" || (view.written && !view.writtenCount)
+    || (view.status === "waiting" && view.writtenCount !== 0)
     || typeof view.text !== "string" || !safe(view.text) || secret.test(view.text) || size(view.text) > 16384
     || !Number.isSafeInteger(view.bytes) || view.bytes < 0 || view.bytes > 16 * 1024 * 1024
     || !Number.isSafeInteger(view.hints) || view.hints < 0 || view.hints > view.bytes
     || typeof view.truncated !== "boolean" || typeof view.written !== "boolean" || typeof view.canSend !== "boolean"
     || !["waiting", "sending", "written", "exited", "unknown"].includes(view.status)) return false;
-  if (view.canSend ? (view.status !== "waiting" || !view.text.trim() || typeof view.prompt !== "string"
-    || !validPrompt(view.prompt)) : view.prompt !== null) return false;
+  if (view.canSend || view.canPropose) {
+    if (!view.text.trim() || view.writtenCount >= view.maxInputs || (view.canSend && view.canPropose)) return false;
+  }
+  if (view.canPropose && view.status !== "written") return false;
+  if (view.canSend ? (typeof view.prompt !== "string" || !validPrompt(view.prompt)) : view.prompt !== null) return false;
+  if (proposal ? !samePreview(view, proposal) : (view.canSend && view.status !== "waiting")) return false;
   if (view.status === "exited") {
     return view.exitCode !== null && Number.isInteger(view.exitCode) && view.exitCode >= 0 && view.exitCode <= 255
       && view.canAccept === (view.written && view.exitCode === 0);
@@ -86,8 +118,8 @@ export function validFrame(view: PtyFrame, target: PtyTarget): boolean {
 export function matchesDecision(raw: unknown, target: PtyTarget, frame: PtyFrame, action: PtyAction) {
   const value = raw as Receipt;
   if (!sameTarget(value, target) || value.review !== frame.review) return false;
-  if (action === "send") return frame.canSend && value.status === "written"
+  if (action === "send") return frame.canSend && value.status === "written" && value.ordinal === frame.writtenCount + 1
     && typeof value.operationId === "string" && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(value.operationId);
-  return frame.status === "exited" && value.status === "reportAccepted" && (action === "fail"
+  return value.writtenCount === frame.writtenCount && frame.status === "exited" && value.status === "reportAccepted" && (action === "fail"
     ? value.outcome === "failed" : frame.canAccept && value.outcome === "succeeded");
 }
