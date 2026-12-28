@@ -176,6 +176,7 @@
         "browser_limited_process",
         "browser_rejected_tls",
         "browser_module_grant",
+        "browser_residue",
           "file_open_entries",
           "markdown_native",
           "file_open_raster",
@@ -3444,6 +3445,10 @@
             }
           },
           "description": "Hosted Linux native only: owned noexec bind fault on one verified installed hello version, fixed real IPC rejection/recovery, unchanged code/data and native writer lease. No YAML paths, commands or registry mutations. Fault cleanup restores the original mount."
+        },
+        "assert_browser_residue": {
+          "enum": ["startup", "restart"],
+          "description": "TC-BV2-001 only. Read the fixed candidate slug through plugin_list and compare the entire inert fixture tree with its original bytes."
         },
         "assert_vnc_key_helper": {
           "enum": [

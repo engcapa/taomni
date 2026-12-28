@@ -105,7 +105,7 @@ from . import core_profile_state
 from . import model_inspector_gateway
 from . import browser_limited_process
 from . import browser_rejected_tls
-from . import browser_module_grant
+from . import browser_module_grant, browser_residue
 from . import backup_cloud
 from . import credential_store
 from . import path_completion
@@ -250,6 +250,7 @@ REGISTRY: dict[str, Fixture] = {
     "html_network_test": Fixture("html_network_test", html_network_test.setup, html_network_test.teardown),
     "browser_limited_process": Fixture("browser_limited_process", browser_limited_process.setup, browser_limited_process.teardown),
     "browser_rejected_tls": Fixture("browser_rejected_tls", browser_rejected_tls.setup, browser_rejected_tls.teardown),
+    "browser_residue": Fixture("browser_residue", browser_residue.setup),
     "browser_module_grant": Fixture("browser_module_grant", browser_module_grant.setup, browser_module_grant.teardown),
     "mobile_browser_target": Fixture("mobile_browser_target", mobile_desktop_remote.setup_target, mobile_desktop_remote.teardown_target),
     "browser_site": Fixture("browser_site", browser_site.setup, browser_site.teardown),
