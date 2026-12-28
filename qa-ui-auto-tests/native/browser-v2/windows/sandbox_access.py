@@ -94,16 +94,20 @@ def token_evidence(process: int) -> dict:
 
 def code_access(process: int, runtime: Path, control: bool) -> dict:
     """Sample the initial *primary* token, not a loader thread's effective token."""
-    results = {}
     with identification(process) as query:
-        for name in (".", *(CONTROL_FILES if control else ENGINE_FILES)):
-            descriptor = PTR()
-            # Owner, primary group and DACL only. No SACL or privilege change.
-            error = get_security(str(runtime / name), 1, 7, None, None, None, None, c.byref(descriptor))
-            if error:
-                raise c.WinError(error)
-            try:
-                results[name] = permits(query, descriptor, READ_EXECUTE)
-            finally:
-                local_free(descriptor)
+        return check_code_descriptors(query, runtime, control)
+
+
+def check_code_descriptors(query: HANDLE, runtime: Path, control: bool) -> dict:
+    results = {}
+    for name in (".", *(CONTROL_FILES if control else ENGINE_FILES)):
+        descriptor = PTR()
+        # Owner, primary group and DACL only. No SACL or privilege change.
+        error = get_security(str(runtime / name), 1, 7, None, None, None, None, c.byref(descriptor))
+        if error:
+            raise c.WinError(error)
+        try:
+            results[name] = permits(query, descriptor, READ_EXECUTE)
+        finally:
+            local_free(descriptor)
     return results

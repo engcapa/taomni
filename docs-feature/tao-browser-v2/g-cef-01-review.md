@@ -34,6 +34,8 @@ The [corrected direct launch](cef-windows-observations.md#corrected-profile-and-
 
 The [host-first installation](cef-windows-observations.md#host-first-attempt-without-a-trust-transition) was uninstalled after the Windows trust prompt remained unanswered. The certificate set did not change. All seven execution modes in that attempt remain UNRUN. Comparing the two launchers still requires a trusted test environment and a successful independent trust receipt before starting either launcher.
 
+The [early child checks](cef-windows-observations.md#early-child-checks-and-thread-observations) now reconcile Job history and live process identities at three points. Eight standalone loader controls verified sampling before exit. An actual CEF process still needs to demonstrate that its loader thread has access to the signed code and that the live sandbox checks hold through the fixture.
+
 ## Process and surface contracts under test
 
 The launch comparison uses the same pinned bootstrap and client. Direct mode gives the supervisor one authenticated local pipe. Small-host mode puts the browser in a second kill-on-close Job and adds a separately authenticated pipe. Both start the child suspended, reject unknown commands, restrict the environment and compare the peer PID with the owned process. The controller checks active images, the HWND, cache directory, child tokens and heartbeat before it lets the client load a fixed document. Closing the window requires an ordered close and shutdown receipt plus process exit. The small host also reports browser exit. The production Plugin API, WebView window lease and permission protocol remain outside this experiment.

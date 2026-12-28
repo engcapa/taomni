@@ -243,6 +243,8 @@
 
 - **修正后实测**　[直接启动](cef-windows-observations.md#corrected-profile-and-network-fallback)确认预置与实际 profile 一致，已请求网络沙箱。真实 NetworkService 重启后使用 none，8 次子进程退出码为 `0xC0000135`。未发送 fixture，7 个临时容器状态和 74 项用户根证书集合已复原。另在普通 AppContainer 和 LPAC 分别运行[四组无网络加载器对照](cef-windows-observations.md#windows-loader-controls)，8/8 通过，区分目录不可访问与相邻 DLL 不可读。68 项 Windows Python 检查通过。仅限诊断，CEF 根因及 02B 仍待验证。
 
+- **进程历史与启动线程**　修正替换进程能掩盖低隔离启动的验证缺口，三个时点核对 Job 与进程清单。增加仅限本轮受控进程的只读线程访问观测。80 项 Windows 测试和 8/8 组独立加载器对照通过，[记录包含此前未采到和权限拒绝的样本](cef-windows-observations.md#early-child-checks-and-thread-observations)。CEF 真实启动线程及网络沙箱仍待实测。
+
 <a id="task-02c"></a>
 ### TASK-02C　画面呈现与真实输入
 

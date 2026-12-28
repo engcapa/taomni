@@ -17,7 +17,18 @@ class HostTests(unittest.TestCase):
     def setUp(self):
         self.job = MagicMock(pid=131)
         self.job.members.return_value = {131, 132}
-        self.record = {"events": [], "expectedNetworkSid": "isolated"}
+        self.observed = [
+            {"role": "browser", "pid": 132, "integrityRid": 8192},
+            {"role": "renderer", "pid": 133, "restricted": True, "integrityRid": 0},
+            {"role": "gpu-process", "pid": 134, "restricted": True, "integrityRid": 4096},
+            {"role": "utility", "pid": 135, "service": "network.mojom.NetworkService",
+             "sandbox": "network", "integrityRid": 4096, "containerSid": "isolated",
+             "appContainer": True, "lpac": True},
+        ]
+        self.record = {"events": [], "expectedNetworkSid": "isolated", "pid": self.job.pid,
+                       "jobTimeline": {"processes": [
+                           {"role": "host", "pid": 131, "integrityRid": 8192}, *self.observed,
+                       ]}}
         self.runtime = Path.cwd()
         self.layout = Topology(self.job, self.runtime, self.record, True)
         self.pipe = MagicMock()
@@ -68,7 +79,7 @@ class HostTests(unittest.TestCase):
         self.pipe.receive.side_effect = events
         with patch("topology.host_receipt", return_value={"pid": 131}), \
                 patch("engine.window_receipt") as window, \
-                patch("engine.loaded_libraries"), patch("engine.observe_members"), \
+                patch("engine.loaded_libraries"), patch("engine.observe_members", return_value=self.observed), \
                 patch("engine.check_sandbox") as checked, patch("engine.frame", return_value=True):
             exercise(self.job, self.pipe, self.runtime, self.runtime, mode, self.record, time.monotonic())
         self.assertTrue(all(c.args[1] == 132 for c in window.mock_calls if c.args))

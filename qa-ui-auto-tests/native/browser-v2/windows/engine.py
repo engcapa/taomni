@@ -165,7 +165,7 @@ def check_shutdown(line: str, phase: str, seen: set[str]) -> None:
             and (line == "closed" or "closed" in seen), "unexpected client shutdown")
 
 
-def check_history(record: dict) -> None:
+def check_history(record: dict, live: list[dict] | None = None) -> None:
     # Fast child exits may not leave a process in the live census. A process
     # already observed running outside its sandbox invalidates the run even if
     # a later replacement has a correct token. The live census is still required.
@@ -174,22 +174,59 @@ def check_history(record: dict) -> None:
             "incomplete Job observation")
     require(not any(event["event"] in {"launch unverified-network", "launch other"}
                     for event in record["events"]), "unverified service launch in Job history")
-    for item in trace.get("processes", ()):
+    # The Job observer can be updating its entries on a second thread.
+    # Evaluate a snapshot and fail closed on missing or incomplete samples.
+    rows = [item.copy() for item in trace.get("processes", ())]
+    by_pid = {item.get("pid"): item for item in rows}
+    require(rows and len(rows) == len(by_pid)
+            and all(type(pid) is int and 0 < pid < 2**32 for pid in by_pid),
+            "missing or reused process ID in Job history")
+    hosted = record.get("layout") == "small-host"
+    browser = record.get("browserPid") if hosted else record.get("pid")
+    require([item["pid"] for item in rows if item.get("role") == "browser"] == [browser]
+            and [item["pid"] for item in rows if item.get("role") == "host"]
+            == ([record.get("pid")] if hosted else []), "wrong principal in Job history")
+    for item in rows:
         require(item.get("role") in {"host", "browser", "renderer", "gpu-process", "utility"}
                 and "integrityRid" in item and not item.get("tokenError")
                 and not item.get("sampleError") and not item.get("openError"),
                 "unclassified process in Job history")
         require(item.get("exitCode", 0) < 0x80000000 and item.get("exitNotice") != "abnormal",
                 "abnormal exit in Job history")
+        if item["role"] != "utility":
+            require("service" not in item and "sandbox" not in item, "ambiguous role in Job history")
+        if item["role"] in {"renderer", "gpu-process", "utility"} and item.get("service") != SERVICE:
+            # Chromium may lower the integrity level again after the loader
+            # starts. All these primary tokens must already be restricted.
+            # The separate live census still requires untrusted renderer
+            # and storage integrity at blank, release and first paint.
+            require(item.get("restricted") is True and 0 <= item["integrityRid"] <= 4096,
+                    "unrestricted or elevated child in Job history")
         if item.get("role") == "utility":
             if item.get("service") == SERVICE:
                 require(item.get("sandbox") == "network" and item.get("appContainer")
                         and item.get("containerSid") == record["expectedNetworkSid"]
-                        and item.get("lpac") is True and item["integrityRid"] <= 4096,
+                        and item.get("lpac") is True and "lpacProbeError" not in item
+                        and 0 <= item["integrityRid"] <= 4096,
                         "unverified network service in Job history")
             else:
                 require(item.get("service") == "storage.mojom.StorageService"
                         and item.get("sandbox") == "service", "unreviewed utility in Job history")
+    if live is None:
+        return
+    live_pids = {item.get("pid") for item in live}
+    require(len(live_pids) == len(live), "duplicate live member in Job census")
+    for item in live:
+        observed = by_pid.get(item.get("pid"))
+        require(observed is not None and "exitCode" not in observed and "exitNotice" not in observed
+                and all(observed.get(key) == item.get(key) for key in ("role", "service", "sandbox")),
+                "live census disagrees with Job history")
+    if hosted:
+        require("exitCode" not in by_pid[record["pid"]] and "exitNotice" not in by_pid[record["pid"]],
+                "host already exited in Job history")
+        live_pids.add(record["pid"])
+    require(all(pid in live_pids or "exitCode" in item for pid, item in by_pid.items()),
+            "Job member disappeared without exit status")
 
 
 def capture_failure(job: Job, runtime: Path, record: dict, started: float) -> None:
@@ -287,7 +324,7 @@ def exercise(job: Job, pipe: LocalPipe, runtime: Path, output: Path, mode: str,
             record["mapped"] = loaded_libraries(topology.browser_pid, runtime)
             record["blank"] = observe_members(job, runtime, topology.browser_pid)
             check_sandbox(record["blank"], record["expectedNetworkSid"])
-            check_history(record)
+            check_history(record, record["blank"])
             if action == "deny":
                 require("loaded" not in seen and "script-ready" not in seen, "early fixture release")
                 job.terminate()
@@ -306,7 +343,7 @@ def exercise(job: Job, pipe: LocalPipe, runtime: Path, output: Path, mode: str,
             # No acknowledgement can replace a fresh census before release.
             record["release"] = observe_members(job, runtime, topology.browser_pid)
             check_sandbox(record["release"], record["expectedNetworkSid"])
-            check_history(record)
+            check_history(record, record["release"])
             pipe.command(b"F")
             mark("released")
             phase = "loading"
@@ -316,6 +353,7 @@ def exercise(job: Job, pipe: LocalPipe, runtime: Path, output: Path, mode: str,
                 mark("visible")
                 record["fixture"] = observe_members(job, runtime, topology.browser_pid)
                 check_sandbox(record["fixture"], record["expectedNetworkSid"])
+                check_history(record, record["fixture"])
                 if mode == "host-crash":
                     # Terminate only the small host. Its private kill-on-close
                     # Job must release CEF while the outer supervisor survives.

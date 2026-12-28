@@ -180,6 +180,15 @@ def verify_timeline(item: dict) -> None:
             } and not child.get("lpacProbeError"), "loader sandbox mismatch")
     require(child.get("primaryRx") == {".": item["directoryRx"], **item["fileRx"]},
             "loader primary token access mismatch")
+    # The inert control uses CreateProcess with a package attribute and
+    # never assigns a thread token. Require a real sample before its exit.
+    thread = child.get("startupThread")
+    times = [child.get("firstMs"), child.get("sampleMs"),
+             thread.get("ms") if isinstance(thread, dict) else None, child.get("exitMs")]
+    require(isinstance(thread, dict) and set(thread) == {"state", "ms"}
+            and thread["state"] == "no-thread-token"
+            and all(type(t) in (float, int) and 0 <= t < float("inf") for t in times)
+            and times == sorted(times), "unverified loader thread sample")
 
 
 def verify_controls(hashes: dict[str, str], runs: list[dict]) -> None:
@@ -213,7 +222,7 @@ def run(hashes: dict[str, str]) -> Path:
     inputs = [*sorted((PROJECT / "loader").glob("*")), Path(__file__),
               *(PROJECT / name for name in ("network_sandbox.py", "network_profile.py", "win_process.py",
                                             "engine.py", "package_qa.py", "job_timeline.py", "candidate.py",
-                                            "sandbox_access.py"))]
+                                            "sandbox_access.py", "startup_access.py"))]
     receipt = {"windows": platform.win32_ver(), "images": hashes, "passed": False,
                "sources": {item.name: file_digest(item) for item in inputs if item.is_file()}, "runs": []}
     print("Report", report, flush=True)

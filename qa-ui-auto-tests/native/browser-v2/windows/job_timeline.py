@@ -17,6 +17,7 @@ import psutil
 
 from candidate import EXE, HOST, require
 from sandbox_access import code_access, token_evidence
+from startup_access import sample_thread
 from win_process import (
     HANDLE, INVALID, PTR, Job, api, checked, close, kernel, set_job,
 )
@@ -191,6 +192,8 @@ class JobTimeline:
             except (OSError, ValueError) as error:
                 item["primaryRxError"] = error_kind(error)
         if process_status(handle) is not None:
+            if pid != self.job.pid:
+                item.setdefault("startupThread", {"state": "exited", "ms": self.ms()})
             return
         try:
             info = describe(pid, handle, self.runtime, self.control_image)
@@ -199,6 +202,14 @@ class JobTimeline:
             item["sampleMs"] = self.ms()
         except (OSError, ValueError, psutil.Error) as error:
             item["sampleError"] = error_kind(error)
+        if pid != self.job.pid and "startupThread" not in item:
+            # Extra diagnostics follow the mandatory process sample. Never
+            # substitute a thread observation for the primary token proof.
+            try:
+                observation = sample_thread(handle, pid, self.job.handle, self.runtime, bool(self.control_image))
+            except (OSError, ValueError, psutil.Error) as error:
+                observation = {"state": "unavailable", "error": error_kind(error)}
+            item["startupThread"] = {**observation, "ms": self.ms()}
 
     def _scan(self, final=False):
         if not final:

@@ -33,6 +33,8 @@ class LoaderTests(unittest.TestCase):
                     "expectedContainer": True, "integrityRid": 4096, "lpac": lpac,
                     "packageAccess": {"allApplications": not lpac, "restrictedApplications": True, "lpac": lpac},
                     "primaryRx": {".": access != "no-tree", **file_rx},
+                    "firstMs": 1.1, "sampleMs": 1.2, "exitMs": 2.1,
+                    "startupThread": {"ms": 1.5, "state": "no-thread-token"},
                 }
                 empty = {"registered": False, "folder": False}
                 self.runs.append({
@@ -104,6 +106,18 @@ class LoaderTests(unittest.TestCase):
             runs = deepcopy(self.runs)
             runs[1]["jobTimeline"]["processes"][1].update(change)
             with self.assertRaises(ValueError):
+                verify_controls(self.hashes, runs)
+
+    def test_the_control_requires_the_expected_thread_observation_before_exit(self):
+        for state in (None, {}, {"state": "gone", "ms": 1.8},
+                      {"state": "unavailable", "error": "PermissionError", "ms": 1.9},
+                      {"state": "sampled", "rx": {".": True}, "ms": 1.9},
+                      {"state": "no-thread-token", "ms": 1.0},
+                      {"state": "no-thread-token", "ms": 2.5},
+                      {"state": "no-thread-token", "ms": float("nan")}):
+            runs = deepcopy(self.runs)
+            runs[-1]["jobTimeline"]["processes"][1]["startupThread"] = state
+            with self.subTest(state=state), self.assertRaisesRegex(ValueError, "thread sample"):
                 verify_controls(self.hashes, runs)
 
     def test_missing_or_conflicting_lpac_signals_never_imply_isolation(self):

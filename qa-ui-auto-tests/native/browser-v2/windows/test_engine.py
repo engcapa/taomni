@@ -21,6 +21,8 @@ class SupervisorTests(unittest.TestCase):
              "sandbox": "network", "service": "network.mojom.NetworkService", "containerSid": "network-sid",
              "lpac": True},
         ]
+        for pid, item in enumerate(self.observed, start=333):
+            item["pid"] = pid
 
     def test_empty_job_and_unconnected_pipe_cannot_release_content(self):
         with Job() as job, LocalPipe() as pipe:
@@ -70,9 +72,8 @@ class SupervisorTests(unittest.TestCase):
         pipe = MagicMock()
         self.pipe = pipe
         pipe.receive.side_effect = events
-        receipts = {"events": [], "expectedNetworkSid": "network-sid"}
-        if history is not None:
-            receipts["jobTimeline"] = history
+        receipts = {"events": [], "expectedNetworkSid": "network-sid", "pid": job.pid}
+        receipts["jobTimeline"] = history if history is not None else {"processes": self.observed}
         with patch("engine.window_receipt", return_value={}), \
                 patch("engine.loaded_libraries", return_value=[]), \
                 patch("engine.observe_members", side_effect=observations or [self.observed] * 3), \
@@ -146,6 +147,7 @@ class SupervisorTests(unittest.TestCase):
             {"processes": [{**self.observed[-1], "sandbox": "none", "exitCode": 0}]},
             {"processes": [{**self.observed[-1], "service": "unknown"}]},
             {"processes": [{**self.observed[-1], "lpac": False}]},
+            {"processes": [{**self.observed[-1], "lpacProbeError": "AccessDenied"}]},
             {"processes": [{**self.observed[-1], "containerSid": "not-the-package"}]},
             {"processes": [{"exitCode": 0xC0000135}]},
             {"processes": [{**self.observed[1], "exitCode": 0xC0000135}]},
@@ -153,6 +155,8 @@ class SupervisorTests(unittest.TestCase):
             {"processes": [{"role": "unknown", "integrityRid": 0}]},
             {"readerError": "OSError"}, {"truncated": True}, {"unmatchedExits": 1},
         ]:
+            retired = [{"exitCode": 0, **row, "pid": 510 + i} for i, row in enumerate(history.get("processes", []))]
+            history = {**history, "processes": [*self.observed, *retired]}
             with self.subTest(history=history), self.assertRaisesRegex(ValueError, "Job"):
                 self.drive([blank], [None], history=history)
             self.pipe.command.assert_not_called()
@@ -160,6 +164,55 @@ class SupervisorTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.drive([[*blank, line]], [None])
             self.pipe.command.assert_not_called()
+
+    def test_replaced_renderer_gpu_and_storage_must_also_have_restricted_startup_tokens(self):
+        blank = [BOOTSTRAP, "profile-ready", "window 1", "blank"]
+        storage = {**self.observed[1], "role": "utility", "service": "storage.mojom.StorageService",
+                   "sandbox": "service"}
+        for process in [self.observed[1], self.observed[2], storage]:
+            for wrong in [{"restricted": False}, {"integrityRid": 8192}]:
+                retired = {**process, "pid": 500, "exitCode": 0, **wrong}
+                with self.subTest(retired=retired), self.assertRaisesRegex(ValueError, "Job"):
+                    self.drive([blank, ["heartbeat"]], [None, None],
+                               history={"processes": [*self.observed, retired]})
+                self.pipe.command.assert_not_called()
+
+    def test_missing_reused_or_misclassified_job_members_cannot_authorize_the_fixture(self):
+        blank = [BOOTSTRAP, "profile-ready", "window 1", "blank"]
+        for processes in [
+            [], self.observed[:-1], [*self.observed, self.observed[1]],
+            [*self.observed, {**self.observed[0], "pid": 504}],
+            [*self.observed, {**self.observed[0], "pid": 505, "role": "host"}],
+            [self.observed[0], {**self.observed[1], "role": "gpu-process"}, *self.observed[2:]],
+            [self.observed[0], {**self.observed[1], "exitCode": 0}, *self.observed[2:]],
+        ]:
+            with self.subTest(processes=processes), self.assertRaisesRegex(ValueError, "Job"):
+                self.drive([blank, ["heartbeat"]], [None, None], history={"processes": processes})
+            self.pipe.command.assert_not_called()
+
+    def test_a_new_process_between_heartbeat_and_release_requires_its_own_observation(self):
+        blank = [BOOTSTRAP, "profile-ready", "window 1", "blank"]
+        replaced = [self.observed[0], {**self.observed[1], "pid": 624}, *self.observed[2:]]
+        with self.assertRaisesRegex(ValueError, "Job"):
+            self.drive([blank, ["heartbeat"]], [None, None], observations=[self.observed, replaced])
+        self.assertEqual(self.pipe.command.mock_calls, [call(b"H")])
+
+    def test_before_and_after_release_checks_distinguish_a_retired_child_from_a_missing_one(self):
+        blank = [BOOTSTRAP, "profile-ready", "window 1", "blank"]
+        retired = {**self.observed[1], "pid": 523, "integrityRid": 4096, "exitCode": 0}
+        history = {"processes": [*self.observed, retired]}
+        self.drive([blank, ["heartbeat"], ["script-ready", "loaded"], ["closed", "shutdown"], []],
+                   [None, None, None, 0], history=history)
+        self.assertEqual(self.pipe.command.mock_calls, [call(b"H"), call(b"F"), call(b"Q")])
+        del retired["exitCode"]
+        with self.assertRaisesRegex(ValueError, "without exit status"):
+            self.drive([blank], [None], history=history)
+        self.pipe.command.assert_not_called()
+        changed = [*self.observed, {**self.observed[1], "pid": 581}]
+        with self.assertRaisesRegex(ValueError, "Job history"):
+            self.drive([blank, ["heartbeat"], ["loaded", "script-ready"]], [None] * 3,
+                       observations=[self.observed, self.observed, changed])
+        self.assertEqual(self.pipe.command.mock_calls, [call(b"H"), call(b"F")])
 
     def test_shutdown_order_and_uniqueness_hold_across_the_last_pipe_read(self):
         startup = [[BOOTSTRAP, "profile-ready", "window 1", "blank"],
