@@ -1,11 +1,11 @@
 # TASK-02A preparation — CEF Windows distribution and sandbox preflight
 
-Research date: 2026-12-27. Status: **candidate only / UNRUN**. This is a supply-chain preflight while Phase 0 QA runs, not a selection approval, downloaded artifact, signed package, or G-CEF-01 receipt.
+Research dates 2026-12-27 and 2026-12-28. **Candidate inputs verified offline on Windows. Runtime UNRUN.** This preflight provides no signed Taomni package, selection approval or G-CEF-01 receipt.
 
 ## Candidate
 
 - Evaluate the maintained [tauri-apps/cef-rs](https://github.com/tauri-apps/cef-rs) Rust CEF bindings, not a replacement for Taomni's Tauri/Wry renderer. Its upstream repository declares Apache-2.0 and MIT licensing and lists Windows x86_64 among supported targets. Other platform support listings are not Taomni validation.
-- The published [cef crate API](https://docs.rs/cef/latest/cef/) and [upstream release listing](https://github.com/tauri-apps/cef-rs/releases) show version `158.1.1+158.0.7` as a candidate pair (Rust binding and CEF build series). This is not an assertion that the exact CEF binary archive is a stable-channel release, matches the final Chromium patch or is already verified. Freeze the exact crate registry checksums, CEF archive filename, upstream source revision and archive SHA-256 before building.
+- The published [cef crate API](https://docs.rs/cef/latest/cef/) and [upstream release listing](https://github.com/tauri-apps/cef-rs/releases) show version `158.1.1+158.0.7` as a candidate pair (Rust binding and CEF build series). The local inventory below records the exact candidate archives and source revisions.
 - The official [CEF automated build documentation](https://github.com/chromiumembedded/cef/blob/master/docs/automated_build_setup.md) identifies the [Spotify CEF build distribution](https://cef-builds.spotifycdn.com/index.html) as a build source. The candidate package must be materialized from a pinned distribution in a project-local isolated cache; validate actual archive checksums and all extracted license notices. Never use a surprise download during app startup or place artifacts in a real user plugin/profile directory.
 - The candidate Rust bindings include render-handler abstractions. Whether they support the required OSR performance, input/IME, popup, download, isolated request-context, and process ownership behavior will be determined by 02B–02E, not API appearance.
 
@@ -15,16 +15,33 @@ The upstream [CEF sandbox guidance](https://github.com/chromiumembedded/cef/blob
 
 Use the plugin's existing package trust/signature boundary and an isolated test signing workflow. Actual code-signing requirements (including bootstrap and DLL compatibility), independent process ownership, atomic materialization and failure behavior still need execution. Do not use a production signing key, install into a real profile, or permit unsigned/mismatched resources to run.
 
+## 2026-12-28 Windows x64 offline inventory
+
+Reproduce with Python 3.11+ using `python scripts/browser-v2/verify_cef_windows.py <cache> --full`. This reads four fixed archives from one local directory, verifies compressed bytes first, then inventories each file without extraction or execution. Run the synthetic rejection tests with `python scripts/browser-v2/test_verify_cef_windows.py`. The local cache is `qa-ui-auto-report/_local/bv2-cef-preflight/`, outside product inputs.
+
+- [CEF index](https://cef-builds.spotifycdn.com/index.json) lists stable windows64 `158.0.7+g8900448+chromium-158.0.8127.108`. Both READMEs identify CEF `89004482e7003e635a6178275ac8c294c1512103` and Chromium `5ff9b21a37fbc784561076fb23670ae4694bb605`. The signed inventory reports ABI hash `289b33a8be8a12a3`. The index provides sizes and SHA-1 only. Both matched. The SHA-256 values below were calculated locally. Independent trust and final package signatures remain required.
+- The crate checksums match the crates.io sparse index. Both manifests declare Apache-2.0 OR MIT. Upstream Cargo.lock hashes are `8ed3b37a8cb0fd76befad2b259c3cb15ea3faba0bc46f87c7f6625e873b6c82d` (cef, 257 entries) and `3fee7699a9cefb421ae3f056b2f563c4cbcad01d2aaea4bf6207657961dbb931` (cef-dll-sys, 162 entries). Both include download-cef 3.0.1. The binding enables the sys sandbox feature by default. The sys build script may download when CEF_PATH is absent or invalid. An actual candidate build needs a verified local distribution, its own reviewed dependency lock, and network isolation during the build.
+- Both distributions include the same BSD LICENSE.txt (`2e69c36a7eaa4fa153426eab635c607ea0356cbc7a68a70f42a49e8ab8eb8106`) and Chromium CREDITS.html (`91a11616a26abb8ad1ffc273e85661a1374c5e7fedc9821ae15af7e8f5ca907f`). Preserve them in any candidate. License review of the final transitive set is pending.
+
+| Archive | Bytes | Files | Expanded bytes | SHA-256 |
+|---|---:|---:|---:|---|
+| cef-158.1.1+158.0.7.crate | 3,922,984 | 57 | 54,036,775 | `cda3f0e9aeb51f330a523b065cb3d5cf393e71a8552b3699f4f617c19de3a9b1` |
+| cef-dll-sys-158.1.1+158.0.7.crate | 3,010,870 | 18 | 19,955,360 | `0d2ef22ff483efebbb5eba85d75c56a5854d0ee75e58a68a37af94afc6a05f33` |
+| cef_binary_158.0.7+g8900448+chromium-158.0.8127.108_windows64_minimal.tar.bz2 | 181,219,954 | 984 | 455,116,828 | `023833365c59078555fc083642083dfdd047213bc91f2fbf54074089bfc3e9af` |
+| cef_binary_158.0.7+g8900448+chromium-158.0.8127.108_windows64_signed.tar.xz | 145,473,732 | 237 | 440,785,510 | `7f60fe3af9b22a252b314aa1da1172e89120a04236aaf2b7771aa0e155a936d6` |
+
+Windows Get-AuthenticodeSignature on individually hash-checked copies reported Valid for signed catalog.cat, Release/libcef.dll and Release/chrome_elf.dll (Spotify AB, certificate thumbprint `3906F72B1D5FA45A6334A8590495FAEB93347E5B`). The signed archive has no EXE. Minimal includes Release/bootstrap.exe and Release/bootstrapc.exe. Both, plus its libcef.dll and chrome_elf.dll, reported NotSigned. The libcef.dll digests also differ. Do not infer a signed sandbox host by combining inventories. No downloaded executable or DLL was launched. Catalog membership for every payload, signed bootstrap/client compatibility, Defender, install and sandbox behavior remain unverified.
+
 ## Required before a pin is accepted
 
 | Item | State |
 |---|---|
-| Exact Rust binding crate/lock checksums and reviewed dependency/license inventory | UNRUN |
-| Exact windows-x86_64 CEF archive, source/build identity, SHA-256 and notices | UNRUN |
+| Exact Rust binding crate/lock checksums and reviewed dependency/license inventory | Upstream checksums verified, final lock and license review pending |
+| Exact windows-x86_64 CEF archive, source/build identity, SHA-256 and notices | Candidate inventory verified, package inclusion pending |
 | Matching signed bootstrap/client/CEF resources and independently verified sandbox | UNRUN |
 | Isolated signed package install, corrupt/absent/mismatched resource and rollback cases | UNRUN |
 | Windows real CEF control window and OSR, input, process/route/storage observations | UNRUN |
 | macOS/Linux | UNRUN by development scope; individual gate evidence required later |
 | Numeric resource/latency budgets and final presentation choice | User approval and PoC evidence required |
 
-Next: 02A must record the above exact inputs and create the isolated signed candidate; 02B–02E provide actual runtime and performance evidence. No plugin product development is claimed here.
+02A still needs an isolated signed candidate. 02B–02E provide actual runtime and performance evidence. No plugin product development is claimed here.

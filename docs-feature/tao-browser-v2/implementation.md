@@ -195,7 +195,7 @@
 - **实施与交付**　拟建 M/packaging/、scripts/plugin-package/、P/verify/archive.rs、单模块与 QA 签名流程。锁定版本、API、资源、许可和可复建输入，完成内层清单与原子物化原型。
 - **qa-ui-auto 覆盖增强**　增强或承接 TC-MODULES-006、TC-MODULES-007。拟补 `TC-BV2-010`（N，`TC-BV2-010-signed-runtime.testcase.yaml`）。
 - **新增步骤与通过条件**　空 profile 安装匹配包，断网复核实际库路径和资源。缺 Helper、错误架构、链接越界、改动 DLL、空间不足均拒绝且旧版保留。原型包不进入用户目录。
-- **前置准备**　[CEF Windows 供应链预审](cef-supply-chain-preflight.md) 记录候选绑定、上游分发和 sandbox bootstrap 签名要求；尚未锁定实际归档 digest、下载、构建或签名，02A 未开工验收。
+- **前置准备**　[CEF Windows 供应链预审](cef-supply-chain-preflight.md) 已核验两份绑定 crate、两份实际 Windows x64 归档、许可证与签名差异。signed 包无启动器，minimal 包中的两个启动器均未签名。离线校验脚本和 5 项合同测试通过；隔离签名构建、安装和真实 sandbox 验证仍待完成，02A 前置未验收。
 
 <a id="task-02b"></a>
 ### TASK-02B　控制端、主循环与沙箱对照
