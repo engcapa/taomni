@@ -57,7 +57,9 @@ for raw in sys.stdin:
             fh.write(f"done:{task_id}\n")
         emit({"type":"result","subtype":"success","session_id":sid,"is_error":False,"usage":{"input_tokens":100,"output_tokens":50}})
         time.sleep(0.01)
-        run_cli(["worker-done", "--task-id", task_id, "--dispatch-id", dispatch_id, "--revision", "2", "--outcome", "succeeded"])
+        rows = run_cli(["task-list", "--run-id", os.environ["TAOMNI_RUN_ID"]])["result"]["tasks"]
+        revision = next(str(task["revision"]) for task in rows if task["id"] == task_id)
+        run_cli(["worker-done", "--task-id", task_id, "--dispatch-id", dispatch_id, "--revision", revision, "--outcome", "succeeded"])
         break
 "#;
     std::fs::write(&p, code).unwrap();
@@ -75,15 +77,79 @@ fn read_rss_kb() -> u64 {
                 .and_then(|l| l.split_whitespace().nth(1))
                 .and_then(|v| v.parse::<u64>().ok())
         })
-        .unwrap_or(0)
+        .expect("Linux benchmark requires a real RSS reading")
 }
 
 fn percentile(sorted: &[f64], p: f64) -> f64 {
-    if sorted.is_empty() {
-        return 0.0;
-    }
+    assert!(!sorted.is_empty(), "missing latency samples");
     let idx = ((sorted.len() as f64 - 1.0) * p).round() as usize;
     sorted[idx.min(sorted.len() - 1)]
+}
+
+fn remaining_worktrees(root: &Path, run: &str) -> usize {
+    match std::fs::read_dir(root.join(run)) {
+        Ok(entries) => entries
+            .map(|entry| entry.expect("read worktree directory entry"))
+            .count(),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => 0,
+        Err(e) => panic!("cannot verify worktree cleanup: {e}"),
+    }
+}
+
+// Use a separate Run to stop a real, permission-blocked worker. A wire
+// acknowledgement alone is not an exit or a released execution slot.
+async fn cancellation_sample(
+    client: &OrchestrationClient,
+    human: &AuthenticatedPrincipal,
+    repo: &Path,
+    root: &Path,
+) -> f64 {
+    let run=client.execute(human,req("perf-cancel-run","run.create",json!({
+        "projectId":repo.to_string_lossy(),"baseRef":"main","leadAgent":"Claude Code","objective":"cancel probe"
+    })));
+    let id = run.result.unwrap()["runId"].as_str().unwrap().to_owned();
+    let task=client.execute(human,req("perf-cancel-task","task.create",json!({
+        "runId":id,"title":"cancel while waiting for native permission","agentId":"Claude Code",
+        "requestedScope":["worktree:write"],"branch":format!("bench/stop-{id}")
+    })));
+    let tid = task.result.unwrap()["taskId"].as_str().unwrap().to_owned();
+    let start = Instant::now();
+    let mut requested = None;
+    while start.elapsed() < Duration::from_secs(45) {
+        let snap = client.subscribe("main").unwrap();
+        client.unsubscribe(&snap.subscription_id);
+        let open = snap
+            .approvals
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|a| a["taskId"] == tid && a["state"] == "open");
+        if let Some(stopped) = requested {
+            let cancelled = snap
+                .tasks
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|t| t["id"] == tid && t["state"] == "cancelled");
+            if cancelled
+                && !open
+                && snap.settings["activeSlots"] == 0
+                && remaining_worktrees(root, &id) == 0
+            {
+                return Instant::now().duration_since(stopped).as_secs_f64() * 1000.;
+            }
+        } else if open {
+            assert_eq!(snap.settings["activeSlots"], 1);
+            requested = Some(Instant::now());
+            let response = client.execute(
+                human,
+                req("perf-cancel-stop", "worker.stop", json!({"taskId":tid})),
+            );
+            assert!(response.ok, "{response:?}");
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    panic!("worker did not reach permission, cancellation and cleanup in time");
 }
 
 /// Real 1 / 3 / 5 worker performance benchmark driven 100% by the production
@@ -130,6 +196,14 @@ async fn orchestration_perf_benchmark_1_3_5_workers() {
         );
         assert!(s_upd.ok);
 
+        let baseline_rss = read_rss_kb();
+        let mut peak_rss = baseline_rss;
+        let mut launches = std::collections::HashMap::new();
+        let mut startup_ms = Vec::new();
+        let mut snapshots_ms = Vec::new();
+        let mut db_ms = Vec::new();
+        let mut peak_slots = 0;
+        let mut reached_barrier = false;
         let t_total = Instant::now();
         let r_resp = client.execute(
             &human,
@@ -151,6 +225,7 @@ async fn orchestration_perf_benchmark_1_3_5_workers() {
             .to_string();
 
         for i in 0..workers {
+            let submitted = Instant::now();
             let t_resp = client.execute(
                 &human,
                 req(
@@ -166,6 +241,11 @@ async fn orchestration_perf_benchmark_1_3_5_workers() {
                 ),
             );
             assert!(t_resp.ok);
+            let task_id = t_resp.result.unwrap()["taskId"]
+                .as_str()
+                .unwrap()
+                .to_owned();
+            assert!(launches.insert(task_id, submitted).is_none());
         }
 
         let mut decided = std::collections::HashMap::<String, Instant>::new();
@@ -175,13 +255,38 @@ async fn orchestration_perf_benchmark_1_3_5_workers() {
         let deadline = Instant::now() + Duration::from_secs(30);
 
         while Instant::now() < deadline {
+            let db_start = Instant::now();
+            let slots = svc
+                .with_store(|s| s.active_slot_count().map_err(|e| e.message_key))
+                .unwrap();
+            db_ms.push(db_start.elapsed().as_secs_f64() * 1000.);
+            assert!(slots <= workers);
+            peak_slots = peak_slots.max(slots);
+            peak_rss = peak_rss.max(read_rss_kb());
+            let fetch = Instant::now();
             let snap = client.subscribe("main").unwrap();
             client.unsubscribe(&snap.subscription_id);
+            snapshots_ms.push(fetch.elapsed().as_secs_f64() * 1000.);
             let approvals = snap.approvals.as_array().cloned().unwrap_or_default();
             let tasks = snap.tasks.as_array().cloned().unwrap_or_default();
             let runs = snap.runs.as_array().cloned().unwrap_or_default();
 
-            for appr in &approvals {
+            // Hold every native permission until the entire cohort is
+            // demonstrably resident. Otherwise sequential workers could
+            // masquerade as a concurrent capacity measurement.
+            for a in approvals.iter().filter(|a| a["state"] == "open") {
+                if let Some(at) = launches.remove(a["taskId"].as_str().unwrap()) {
+                    startup_ms.push(at.elapsed().as_secs_f64() * 1000.);
+                }
+            }
+            if !reached_barrier && launches.is_empty() && slots == workers {
+                assert_eq!(
+                    approvals.iter().filter(|a| a["state"] == "open").count(),
+                    workers
+                );
+                reached_barrier = true;
+            }
+            for appr in approvals.iter().filter(|_| reached_barrier) {
                 let tid = appr["taskId"].as_str().unwrap_or_default();
                 let aid = appr["id"].as_str().unwrap_or_default();
                 if appr["state"] == "open" && !tid.is_empty() && !decided.contains_key(tid) {
@@ -232,20 +337,41 @@ async fn orchestration_perf_benchmark_1_3_5_workers() {
             workers,
             "not all {workers} workers settled via production supervisor"
         );
+        assert!(reached_barrier);
+        assert_eq!(startup_ms.len(), workers);
+        assert_eq!(appr_to_settle_ms.len(), workers);
+        assert_eq!(peak_slots, workers);
+        assert!(wal_peak_bytes > 0);
         let total_ms = t_total.elapsed().as_secs_f64() * 1000.0;
+        let cancel_ms = cancellation_sample(&client, &human, &repo, &wt_base).await;
+        let shutdown = Instant::now();
         client.shutdown();
+        let shutdown_ms = shutdown.elapsed().as_secs_f64() * 1000.;
 
         let run_wt_dir = wt_base.join(&run_id);
-        let leftover = std::fs::read_dir(&run_wt_dir)
-            .map(|rd| rd.flatten().count())
-            .unwrap_or(0);
+        let leftover = remaining_worktrees(&wt_base, &run_id);
         assert_eq!(leftover, 0, "leftover worktree dirs in {run_wt_dir:?}");
 
         appr_to_settle_ms.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        for samples in [&mut startup_ms, &mut snapshots_ms, &mut db_ms] {
+            samples.sort_by(f64::total_cmp);
+        }
         let rss_kb = read_rss_kb();
         summary.push(json!({
             "workers": workers,
             "driver": "production_supervisor",
+            "provider": "isolated_fixture",
+            "peakSlots": peak_slots,
+            "startupToApprovalMs": startup_ms,
+            "startupToApprovalP95Ms": percentile(&startup_ms,0.95),
+            "approvalToSettleMs": appr_to_settle_ms,
+            "dbSlotQueryP95Ms": percentile(&db_ms,0.95),
+            "snapshotP95Ms": percentile(&snapshots_ms,0.95),
+            "snapshotSamples": snapshots_ms.len(),
+            "cancelToCleanupMs": cancel_ms,
+            "shutdownMs": shutdown_ms,
+            "baselineCoreRssKb":baseline_rss,
+            "sampledPeakCoreRssKb":peak_rss,
             "totalWallMs": (total_ms * 10.0).round() / 10.0,
             "approvalToSettleP50Ms": (percentile(&appr_to_settle_ms, 0.5) * 10.0).round() / 10.0,
             "approvalToSettleP95Ms": (percentile(&appr_to_settle_ms, 0.95) * 10.0).round() / 10.0,

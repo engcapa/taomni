@@ -50,13 +50,19 @@ jobs:
           cargo test --locked -p taomni-profile-locks trusted_profile_acl_rejects_other_owners_and_each_write_like_right 2>&1 | tee ../evidence/windows-profile-acl-policy.log
           grep -F 'trusted_profile_acl_rejects_other_owners_and_each_write_like_right ... ok' ../evidence/windows-profile-acl-policy.log
           grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/windows-profile-acl-policy.log
-          for scenario in native_private_discovery_file_protects_create_read_replace_and_remove native_discovery_rejects_broad_acl_links_and_untrusted_profile_without_touching_objects; do
+          for scenario in native_private_discovery_file_protects_create_read_replace_and_remove native_discovery_rejects_broad_acl_links_and_untrusted_profile_without_touching_objects native_private_database_rejects_unsafe_files_without_changing_existing_data; do
             logfile="../evidence/${scenario}.log"
             cargo test --locked -p taomni-profile-locks "$scenario" -- --ignored --test-threads=1 2>&1 | tee "$logfile"
             grep -F "$scenario ... ok" "$logfile"
             grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' "$logfile"
           done
+          cargo test --locked --lib native_private_profile_wal_reopen_and_refuse_linked_database -- --ignored --test-threads=1 2>&1 | tee ../evidence/windows-private-database.log
+          grep -F 'native_private_profile_wal_reopen_and_refuse_linked_database ... ok' ../evidence/windows-private-database.log
+          grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/windows-private-database.log
           cargo test --locked -p taomni-cli 2>&1 | tee ../evidence/cli.log
+          cargo test --locked -p taomni-cli r80_cleanup_previews_flat_and_cold_buckets_without_following_links -- --ignored --test-threads=1 2>&1 | tee ../evidence/windows-cli-cleanup.log
+          grep -F 'r80_cleanup_previews_flat_and_cold_buckets_without_following_links ... ok' ../evidence/windows-cli-cleanup.log
+          grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/windows-cli-cleanup.log
           cargo test --locked -p taomni-cli cli_windows_discovery_reads_only_protected_private_record -- --ignored --test-threads=1 2>&1 | tee ../evidence/windows-cli-discovery.log
           grep -F 'cli_windows_discovery_reads_only_protected_private_record ... ok' ../evidence/windows-cli-discovery.log
           grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/windows-cli-discovery.log
@@ -115,16 +121,68 @@ jobs:
         working-directory: src-tauri
         run: |
           export TAOMNI_QA_CLI="$CARGO_TARGET_DIR/debug/taomni-cli"
+          cargo test --locked -p taomni-cli 2>&1 | tee ../evidence/cli-linux.log
+          grep -F 'r80_offline_cleanup_requires_explicit_confirmation_and_no_path_or_retry ... ok' ../evidence/cli-linux.log
+          grep -F 'r80_cleanup_previews_flat_and_cold_buckets_without_following_links ... ok' ../evidence/cli-linux.log
+          grep -F 'r76_document_proposals_bind_body_and_confirmation_without_inline_text ... ok' ../evidence/cli-linux.log
+          grep -F 'r70_expiry_requires_matching_canonical_proof_and_full_lifetime ... ok' ../evidence/cli-linux.log
+          grep -F 'r70_bucket_collection_preserves_links_foreign_files_and_current_proof ... ok' ../evidence/cli-linux.log
+          grep -F 'r68_undo_requires_same_path_two_digests_and_no_user_selected_backup ... ok' ../evidence/cli-linux.log
+          grep -F 'r66_receipt_only_frame_never_replays_arguments_or_lease ... ok' ../evidence/cli-linux.log
+          grep -F 'r66_malformed_retry_cannot_generate_a_new_request ... ok' ../evidence/cli-linux.log
+          grep -F 'r59_stdio_binds_parent_and_only_initialized_unique_calls_reach_core ... ok' ../evidence/cli-linux.log
+          timeout 10m cargo test --locked --lib orchestration_native_delegate_stdio_rotation_replay_and_cancel -- --ignored --test-threads=1 2>&1 | tee ../evidence/delegate-stdio.log
+          grep -F 'orchestration_native_delegate_stdio_rotation_replay_and_cancel ... ok' ../evidence/delegate-stdio.log
           cargo test --locked --test integration orchestration -- --test-threads=1 --show-output \
             2>&1 | tee ../evidence/integration.log
           grep -F 'orchestration_provider_isolation_and_budget_recovery ... ok' ../evidence/integration.log
           grep -F 'orchestration_r4_long_objective_dag_artifacts_builtin_isolation_and_recovery ... ok' ../evidence/integration.log
           grep -E 'test result: ok\. [1-9][0-9]* passed; 0 failed; 0 ignored' ../evidence/integration.log
+          grep -F 'orchestration_perf_benchmark_1_3_5_workers ... ok' ../evidence/integration.log
+          node ../scripts/verify-orchestration-perf.mjs ../evidence/integration.log ../evidence/orchestration-perf.json
       - name: Verify orchestration unit regressions in a serial isolated runner
         working-directory: src-tauri
         run: |
           cargo test --locked --lib orchestration -- --test-threads=1 --show-output \
             2>&1 | tee ../evidence/unit-regressions.log
+          grep -F 'r74_new_reservation_respects_instance_generation_without_reassigning_old_bills ... ok' ../evidence/unit-regressions.log
+          grep -F 'r82_renewal_requires_current_closing_amounts_before_archiving ... ok' ../evidence/unit-regressions.log
+          grep -F 'r79_actual_cost_unknown_floor_and_lower_limit_warn_once_per_period ... ok' ../evidence/unit-regressions.log
+          grep -F 'r79_failed_notification_rolls_back_reservation_or_settlement_and_retries_once ... ok' ../evidence/unit-regressions.log
+          grep -F 'r79_batch_checks_final_total_without_intermediate_warning ... ok' ../evidence/unit-regressions.log
+          grep -F 'r77_document_plan_needs_explicit_main_approval_without_write_access ... ok' ../evidence/unit-regressions.log
+          grep -F 'r71_retirement_requires_exact_settled_owner_and_single_durable_intent ... ok' ../evidence/unit-regressions.log
+          grep -F 'r71_unresolved_worktree_removal_blocks_archived_retention ... ok' ../evidence/unit-regressions.log
+          grep -F 'provision_isolated_worktree_enforces_setup_digest_and_safe_cleanup ... ok' ../evidence/unit-regressions.log
+          grep -F 'r4_05_lossless_cjk_whitespace_deletion_mid_capture_ref_drift_and_index_failure ... ok' ../evidence/unit-regressions.log
+          grep -F 'r72_undo_status_observes_interrupted_publication_without_changing_files ... ok' ../evidence/unit-regressions.log
+          grep -F 'r73_owner_inspects_unique_local_mutation_after_restart_without_releasing_payload ... ok' ../evidence/unit-regressions.log
+          grep -F 'r52_signed_reference_bound_to_window_source_version_and_active_key ... ok' ../evidence/unit-regressions.log
+          grep -F 'r52_signed_publication_rolls_back_on_receipt_failure ... ok' ../evidence/unit-regressions.log
+          grep -F 'r53_composite_renewal_requires_explicit_inheritance_and_exact_owner ... ok' ../evidence/unit-regressions.log
+          grep -F 'r53_composite_preserves_unknown_and_late_charges_across_periods ... ok' ../evidence/unit-regressions.log
+          grep -F 'r53_composite_handles_stored_and_encoded_legacy_boundaries_without_inference ... ok' ../evidence/unit-regressions.log
+          grep -F 'r52_v17_upgrade_is_repeatable_and_does_not_promote_unsigned_history ... ok' ../evidence/unit-regressions.log
+          grep -F 'r55_unattested_labels_and_wrong_account_or_turn_never_settle ... ok' ../evidence/unit-regressions.log
+          grep -F 'r55_signed_wire_final_total_preserves_exit_hold_revisions_and_revocation ... ok' ../evidence/unit-regressions.log
+          grep -F 'r55_credential_certificate_binds_seed_and_expires_on_resume ... ok' ../evidence/unit-regressions.log
+          grep -F 'r56_restored_plan_gets_new_identity_and_waits_for_fresh_approval ... ok' ../evidence/unit-regressions.log
+          grep -F 'r57_archived_cleanup_is_bound_to_exact_preview_and_protects_unread_messages ... ok' ../evidence/unit-regressions.log
+          grep -F 'r57_nested_references_current_file_and_unpriced_usage_survive_archived_cleanup ... ok' ../evidence/unit-regressions.log
+          grep -F 'r60_resume_requires_ordered_replay_and_matching_current_state_before_reply ... ok' ../evidence/unit-regressions.log
+          grep -F 'r60_insertion_and_live_idle_are_independent_and_duplicates_do_not_complete_twice ... ok' ../evidence/unit-regressions.log
+          grep -F 'r60_v2_requires_info_and_typed_permission_subject ... ok' ../evidence/unit-regressions.log
+          grep -F 'handle_ipc_envelope_enforces_handshake_and_lease ... ok' ../evidence/unit-regressions.log
+          grep -F 'bundled_cli_resolution_and_ownership_guarded_shim_lifecycle ... ok' ../evidence/unit-regressions.log
+          grep -F 'r62_managed_history_rechecks_disk_and_recovers_staging_only_after_new_consent ... ok' ../evidence/unit-regressions.log
+          grep -F 'acp_v2_native_replay_permission_cancellation_and_early_notifications ... ok' ../evidence/unit-regressions.log
+          grep -F 'r65_restore_only_reapplies_local_exact_deletions_across_repeated_snapshots ... ok' ../evidence/unit-regressions.log
+          grep -F 'r67_document_undo_requires_same_live_path_digest_and_confirmation ... ok' ../evidence/unit-regressions.log
+          grep -F 'r66_original_cli_receipt_survives_settlement_without_reexecution_or_payload ... ok' ../evidence/unit-regressions.log
+          grep -F 'r61_managed_claim_binds_real_seed_before_reserving_and_refuses_rotation ... ok' ../evidence/unit-regressions.log
+          grep -F 'r61_revoked_settled_statement_without_usage_returns_to_unknown_on_full_reconciliation ... ok' ../evidence/unit-regressions.log
+          grep -F 'r59_only_managed_coordinators_with_both_actions_get_the_internal_server ... ok' ../evidence/unit-regressions.log
+          grep -F 'r57_policy_update_is_separate_and_cleanup_rollback_keeps_the_preview ... ok' ../evidence/unit-regressions.log
           grep -F 'failed_audit_never_releases_a_grant_and_revocation_stays_fail_closed ... ok' ../evidence/unit-regressions.log
           grep -F 'independent_readonly_handle_denies_attachments_and_unbounded_work ... ok' ../evidence/unit-regressions.log
           grep -F 'same_path_replacement_invalidates_qualification_identity ... ok' ../evidence/unit-regressions.log
