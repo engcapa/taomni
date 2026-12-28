@@ -45,6 +45,14 @@ python -m unittest discover -s qa-ui-auto-tests/native/runbooks -p test_verify_c
 - All **236 of 236** payloads in the pinned signed archive returned exit 0 with this specific catalog. The catalog itself accounts for file 237. A copy of `Release/resources.pak` with extra bytes returned 1 and the unchanged original returned 0. Six synthetic tests passed. Per-file local receipt `qa-ui-auto-report/_local/bv2-catalog2.json` SHA-256 `fcb1a713344beb604949d03b7cd3cc7cd947991deba5443cdaa7507bada8cc90`.
 - This measures the supplier catalog only. There are still zero EXEs in this archive. The separate minimal distribution, a Taomni host and client DLL, and any future signed package require their own checks. No production profile, signed catalog registration or package installation was involved.
 
+### Reopening the supplier tree on Windows (2026-12-28)
+
+The same runbook now stages the verified distribution in an empty temporary child, checks available disk space against the expanded inventory, verifies each payload against the specific signed catalog, and checks the exact tree before a same-parent rename. It refuses unlisted directories or files, hard links, reparse points, missing entries, digest or size changes and DLLs without the expected AMD64 PE32+ image headers. It only renames to a fresh sibling. Opening and verifying the resulting tree again checks the copied files independently of their earlier stream reads. The probe never writes an active plugin pointer, invokes an image loader or modifies an installed version.
+
+On the pinned Windows input, SignTool accepted 236/236 members, rejected the changed resource and accepted the original on retry. All 237 files including the catalog were rechecked after rename. Six DLLs passed the header check (chrome_elf, d3dcompiler_47, dxcompiler, libcef, vk_swiftshader, vulkan-1). Local JSON `qa-ui-auto-report/_local/bv2-cef-vendor-tree.json` SHA-256 `d259f395ad1d20256f0f2693cf596d716cf831e9c959458a6d50fabfd859210d`.
+
+Run `python -m unittest discover -s qa-ui-auto-tests/native/runbooks -p "test_*cef*.py"` for 16 unit checks. The wrong-architecture and damaged image inputs are synthetic. Space exhaustion and rename refusal use injected errors. A real hard link and an occupied destination are refused on the temporary filesystem. An independent prior-version sentinel is checked after each new test. Real package install, crash recovery, concurrent mutation and sandbox startup remain separate checks.
+
 ## Required before a pin is accepted
 
 | Item | State |

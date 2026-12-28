@@ -7,6 +7,8 @@ import json
 import os
 from pathlib import Path
 import shutil
+import stat
+import struct
 import subprocess
 import sys
 import tarfile
@@ -25,10 +27,67 @@ def file_digest(path: Path) -> str:
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
+def check_amd64_dll(path: Path, size: int) -> None:
+    """Check PE machine, DLL flag and PE32+ magic without loading the image."""
+    with path.open("rb") as stream:
+        header = stream.read(64)
+        require(len(header) == 64 and header[:2] == b"MZ", "invalid PE DOS header")
+        offset = struct.unpack_from("<I", header, 60)[0]
+        require(64 <= offset <= size - 26, "invalid PE offset")
+        stream.seek(offset)
+        coff = stream.read(26)
+        require(len(coff) == 26 and coff[:4] == b"PE\0\0", "invalid PE header")
+        machine = struct.unpack_from("<H", coff, 4)[0]
+        length, flags, magic = struct.unpack_from("<HHH", coff, 20)
+        require(2 <= length <= size - offset - 24, "invalid PE optional header")
+        require(flags & 0x2002 == 0x2002, "expected executable DLL image")
+        require(machine == 0x8664 and magic == 0x20B, "expected Windows x86_64 DLL")
+
+
+def check_tree(root: Path, inventory: dict) -> list[str]:
+    """Check exact paths and bytes in our exclusive temporary directory."""
+    remaining = dict(inventory)
+    directories = {parent.as_posix() for name in inventory for parent in Path(name).parents}
+    dlls = []
+    work = [root]
+    while work:
+        current = work.pop()
+        info = current.lstat()
+        attributes = getattr(info, "st_file_attributes", 0)
+        require(not attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT
+                and not stat.S_ISLNK(info.st_mode), "linked staging entry")
+        name = current.relative_to(root).as_posix()
+        if stat.S_ISDIR(info.st_mode):
+            require(name in directories, "unlisted staging directory")
+            work.extend(current.iterdir())
+            continue
+        require(stat.S_ISREG(info.st_mode) and info.st_nlink == 1, "linked or special file")
+        expected = remaining.pop(name, None)
+        require(expected is not None, "unlisted staging file")
+        require(info.st_size == expected["bytes"] and file_digest(current) == expected["sha256"],
+                "staging digest mismatch")
+        if current.suffix.lower() == ".dll":
+            check_amd64_dll(current, info.st_size)
+            dlls.append(name)
+    require(not remaining, "missing staged file")
+    return sorted(dlls)
+
+
+def publish_verified(stage: Path, target: Path, inventory: dict) -> list[str]:
+    """Rename only to a fresh sibling inside this run's disposable QA tree."""
+    require(target.parent == stage.parent and not os.path.lexists(target), "target exists or is not a sibling")
+    dlls = check_tree(stage, inventory)
+    stage.rename(target)
+    require(check_tree(target, inventory) == dlls, "published DLL inventory changed")
+    return dlls
+
+
 def materialize(cache: Path, stage: Path, inventory: dict) -> None:
     """Only copy previously inventoried regular files to a private empty tree."""
     pin = PINS["signed"]
     remaining = dict(inventory)
+    required = sum(item["bytes"] for item in remaining.values())
+    require(shutil.disk_usage(stage).free >= required, "insufficient staging disk space")
     with (cache / pin.filename).open("rb") as stream:
         require(hashlib.file_digest(stream, "sha256").hexdigest() == pin.digest,
                 "archive changed since inspection")
@@ -84,7 +143,9 @@ def verify(cache: Path) -> dict:
     inventory, metadata = inspect(cache, pin)
     identity = check_distribution("signed", inventory, metadata)
     with tempfile.TemporaryDirectory(prefix="cef-catalog-") as directory:
-        stage = Path(directory).resolve()
+        parent = Path(directory).resolve()
+        stage = parent / "partial"
+        stage.mkdir()
         materialize(cache, stage, inventory)
         catalog = stage / CATALOG
         verify_signatures(tool, catalog)
@@ -96,22 +157,24 @@ def verify(cache: Path) -> dict:
             results[name] = {**inventory[name], "exitCode": code}
         # A modified resource must fail while the original still passes.
         original = stage / "Release/resources.pak"
-        control = stage / "negative-control.pak"
+        control = parent / "negative-control.pak"
         shutil.copyfile(original, control)
         with control.open("ab") as stream:
             stream.write(b"QA changed resource")
         negative = check_member(tool, catalog, control)
         positive = check_member(tool, catalog, original)
-        require(all(file_digest(stage / name) == expected["sha256"]
-                    for name, expected in inventory.items()), "staged bytes changed during observation")
+        passed = (negative == 1 and positive == 0 and bool(results)
+                  and all(item["exitCode"] == 0 for item in results.values()))
+        dlls = publish_verified(stage, parent / "verified", inventory) if passed else []
+        require(not passed or "Release/libcef.dll" in dlls, "missing checked CEF DLL")
     return {
         "scope": "Windows signed CEF input catalog membership only",
         "archiveSha256": pin.digest, "catalogSha256": inventory[CATALOG]["sha256"],
         "catalogSigner": SIGNER, "sdk": tool.parts[-3], "signToolSha256": file_digest(tool),
         "executables": identity["executables"], "members": results,
         "changedResourceExit": negative, "originalResourceExit": positive,
-        "passed": negative == 1 and positive == 0 and bool(results)
-                  and all(item["exitCode"] == 0 for item in results.values()),
+        "verifiedX64Dlls": dlls, "reopenedVendorFiles": len(inventory) if passed else 0,
+        "passed": passed,
     }
 
 
