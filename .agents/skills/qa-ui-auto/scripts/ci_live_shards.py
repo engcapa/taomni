@@ -16,6 +16,23 @@ import zipfile
 PROGRESS_POLL_SECONDS = 60
 
 
+def observation_error(error: Exception) -> str:
+    """Classify failed gh reads without printing URLs, auth headers or signed redirects."""
+    if isinstance(error, subprocess.CalledProcessError):
+        stderr = error.stderr or b""
+        if isinstance(stderr, bytes):
+            stderr = stderr.decode(errors="replace")
+        for hint in ("proxyconnect", "Proxy CONNECT aborted", "unexpected EOF", "rate limit",
+                     "connection refused", "timed out", "connection reset", "invalid token"):
+            if hint.lower() in stderr.lower():
+                return f"gh exit {error.returncode} ({hint})"
+        code = re.search(r"\bHTTP (\d{3})\b", stderr)
+        if code:
+            return f"gh exit {error.returncode} (HTTP {code[1]})"
+        return f"gh exit {error.returncode}"
+    return type(error).__name__
+
+
 class GitHubArtifacts:
     def __init__(self, repository: str, run_id: str):
         self.repository = repository
@@ -224,7 +241,7 @@ def collect(client: GitHubArtifacts, destination: Path, run_id: str, artifact_ke
                         print(f"Downloaded completed artifact {name}", flush=True)
                     except (OSError, ValueError, subprocess.SubprocessError, zipfile.BadZipFile) as error:
                         shutil.rmtree(destination / name, ignore_errors=True)
-                        print(f"Retrying artifact {name}: {type(error).__name__}", flush=True)
+                        print(f"Retrying artifact {name}: {observation_error(error)}", flush=True)
 
                 if entries is not None:
                     missing = {identifier for identifier in entries
@@ -235,6 +252,11 @@ def collect(client: GitHubArtifacts, destination: Path, run_id: str, artifact_ke
                         next_jobs_read = monotonic() + PROGRESS_POLL_SECONDS
                         jobs = client.listing("jobs")
                         blocked = blocked_entries({identifier: entries[identifier] for identifier in missing}, jobs)
+                        # Cancellation can prevent a matrix from expanding at all.
+                        # An idle snapshot between waves is not terminal on its own.
+                        if (blocked != missing and all(job["status"] == "completed" for job in jobs)
+                                and client.run_status() == "completed"):
+                            blocked = set(missing)
                     blocked.intersection_update(missing)
                     # Give the artifact listing time to catch up with terminal
                     # jobs. An available but failed transfer keeps retrying.
@@ -245,7 +267,7 @@ def collect(client: GitHubArtifacts, destination: Path, run_id: str, artifact_ke
                         break
                     print(f"Waiting for {len(missing)} planned shards; downloaded {len(seen)} artifacts", flush=True)
             except (OSError, ValueError, subprocess.SubprocessError) as error:
-                print(f"Retrying GitHub artifact/job listing: {type(error).__name__}", flush=True)
+                print(f"Retrying GitHub artifact/job listing: {observation_error(error)}", flush=True)
             sleep(poll_seconds)
         else:
             timed_out = True

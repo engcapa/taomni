@@ -10,7 +10,7 @@ from unittest.mock import Mock, call, patch
 import xml.etree.ElementTree as ET
 
 from ci_live_monitor import discover_selection, main
-from ci_live_shards import GitHubArtifacts, blocked_entries, collect, report_shard
+from ci_live_shards import GitHubArtifacts, blocked_entries, collect, observation_error, report_shard
 from qa_ui_auto.reporter import write_junit
 
 
@@ -45,6 +45,15 @@ class Clock:
 
 
 class GitHubListingTests(unittest.TestCase):
+    def test_gh_diagnostics_do_not_copy_private_redirects_or_tokens(self):
+        for detail, expected in (
+            (b"Get https://storage.example/?secret=signed: unexpected EOF", "gh exit 1 (unexpected EOF)"),
+            ("gh: invalid login (HTTP 401) secret", "gh exit 1 (HTTP 401)"),
+            (b"unknown error with private details", "gh exit 1"),
+        ):
+            self.assertEqual(observation_error(subprocess.CalledProcessError(1, "gh", stderr=detail)),
+                             expected)
+
     @staticmethod
     def reply(value, etag=None):
         header = b"HTTP/2.0 200 OK\n"
@@ -182,6 +191,34 @@ class MonitorCommandTests(unittest.TestCase):
 
 
 class LiveCollectionTests(unittest.TestCase):
+    def test_terminal_run_can_omit_an_entire_matrix_but_never_counts_it_as_reported(self):
+        clock = Clock()
+        client = Mock()
+        entry = dict(id="macos-native-shard-4", mode="native", platform_key="macos",
+                     build_id="native-build-macos-arm64-release")
+        def listing(resource):
+            if resource == "jobs":
+                return [{"name": "build-macos / " + entry["build_id"],
+                         "status": "completed", "conclusion": "success"}]
+            return [{"name": "qa-selection-key"}]
+
+        def download(artifact, target):
+            target.mkdir()
+            (target / "selection.json").write_text(json.dumps({"entries": [entry]}))
+
+        client.listing.side_effect = listing
+        client.download.side_effect = download
+        client.run_status.side_effect = ["in_progress", "completed"]
+        with tempfile.TemporaryDirectory() as directory, redirect_stdout(io.StringIO()):
+            root = Path(directory)
+            self.assertEqual(collect(client, root, "42", "key", sleep=clock.sleep,
+                monotonic=clock.monotonic, timeout_seconds=180), 1)
+            index = json.loads((root / "live-shard-index.json").read_bytes())
+        self.assertFalse(index["timed_out"])
+        self.assertEqual(index["blocked_shards"], [entry["id"]])
+        self.assertEqual(index["missing_shards"], [entry["id"]])
+        self.assertEqual(clock.now, 90)
+
     def test_waits_for_macos_browser_and_recognizes_its_own_cancelled_group(self):
         shard = "macos-browser-shard-2"
         entries = {shard: {"mode": "browser", "platform_key": "macos"}}
