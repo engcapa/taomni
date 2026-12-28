@@ -217,6 +217,8 @@ jobs:
           cargo test --locked --lib orchestration -- --test-threads=1 --show-output \
             2>&1 | tee ../evidence/unit-regressions.log
           grep -F 'temp_index_checkpoint_restores_managed_worktree_and_enforces_r3_03_in_place_guards ... ok' ../evidence/unit-regressions.log
+          grep -F 'r158_seven_local_dates_span_short_long_and_non_hour_transitions ... ok' ../evidence/unit-regressions.log
+          grep -F 'r158_filters_are_inclusive_and_bucket_each_event_by_its_own_native_offset ... ok' ../evidence/unit-regressions.log
           grep -F 'r154_failure_rolls_back_only_the_incomplete_batch_and_resumes_once_after_restart ... ok' ../evidence/unit-regressions.log
           grep -F 'r154_cancel_after_one_batch_allows_an_intervening_writer_and_requires_new_consent ... ok' ../evidence/unit-regressions.log
           grep -F 'r150_quota_uses_recorded_age_and_preserves_unknown_and_changed_refs ... ok' ../evidence/unit-regressions.log

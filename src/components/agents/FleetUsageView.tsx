@@ -1,10 +1,12 @@
-import { useEffect } from "react";
+import { FleetUsageRange } from "./FleetUsageRange";
+import { ledgerWeek } from "../../lib/orchestration/usageCalendar";
+import { useEffect, useState } from "react";
 import { FleetBillingImport } from "./FleetBillingImport";
 import { observedWeek, usageTokens } from "./usageTokens";
 import { AlertTriangle, Coins, Cpu, RefreshCw } from "lucide-react";
 import { useT } from "../../lib/i18n";
 import type { OrchestrationTask } from "../../lib/orchestration/ipc";
-import { useOrchestrationStore, type UsageRange } from "../../stores/orchestrationStore";
+import { useOrchestrationStore } from "../../stores/orchestrationStore";
 import { useVaultStore } from "../../stores/vaultStore";
 import { Button } from "../ui/Button";
 
@@ -23,10 +25,17 @@ export function FleetUsageView({ tasks }: FleetUsageViewProps) {
   const usageSummary = useOrchestrationStore((s) => s.usageSummary);
   const usageRange = useOrchestrationStore((s) => s.usageRange);
   const usageSource = useOrchestrationStore((s) => s.usageSource);
+  const failed = useOrchestrationStore((s) => s.usageFailed);
+  const [pricingBusy, setPricingBusy] = useState(false);
   const usageLoading = useOrchestrationStore((s) => s.usageLoading);
   const fetchUsageSummary = useOrchestrationStore((s) => s.fetchUsageSummary);
   const refreshUsagePricing = useOrchestrationStore((s) => s.refreshUsagePricing);
   const hasLedgerCapability = capabilities.includes("usage-ledger");
+  async function updatePrices() {
+    if (pricingBusy || !connected || usageLoading) return;
+    setPricingBusy(true);
+    try { await refreshUsagePricing(); } finally { setPricingBusy(false); }
+  }
 
   useEffect(() => {
     if (hasLedgerCapability && connected) {
@@ -40,11 +49,12 @@ export function FleetUsageView({ tasks }: FleetUsageViewProps) {
   let totalCacheWrite = 0;
   let totalOutput = 0;
   let totalCost = 0n;
-  const week = observedWeek(tasks);
+  const useLedger = hasLedgerCapability || !!usageSummary;
+  const week = useLedger && usageSummary ? ledgerWeek(usageSummary) : observedWeek(useLedger ? [] : tasks);
   const peak = Math.max(1, ...week.map((day) => day.count ?? 0));
   let hasUsage = false;
   let hasPrice = false;
-  for (const task of tasks) {
+  for (const task of useLedger ? [] : tasks) {
     const stat = byAgent.get(task.agentId) ?? { tasks: 0, tokens: 0, cost: 0n, unknown: false, metered: false };
     stat.tasks += 1;
     const usage = task.usage;
@@ -69,7 +79,9 @@ export function FleetUsageView({ tasks }: FleetUsageViewProps) {
     const scaled = (cost + 50_000n) / 100_000n;
     return `${scaled / 10_000n}.${String(scaled % 10_000n).padStart(4, "0")}`;
   };
-  const useLedger = Boolean(usageSummary && usageSummary.totalTokens > 0);
+  const hasRecords = !!usageSummary?.byModel.some((m) => m.records > 0);
+  const knownEstimate = usageSummary && (usageSummary.estimatedRecords ?? Number(hasRecords)) > 0;
+  const reported = usageSummary && (usageSummary.reportedRecords ?? Number(usageSummary.knownReportedNanoUsd !== "0")) > 0;
   const rows = useLedger && usageSummary
     ? usageSummary.byModel.map((m) => {
         const tokens = m.totalTokens ?? m.tokens;
@@ -90,22 +102,15 @@ export function FleetUsageView({ tasks }: FleetUsageViewProps) {
       }));
   const gaps = useLedger && usageSummary
     ? usageSummary.pricingGapCount
-    : tasks.filter((row) => (row.attemptCount > 0 || row.usage) && !/^\d+$/.test(row.usage?.nanoUsd ?? "")).length;
+    : useLedger ? 0 : tasks.filter((row) => (row.attemptCount > 0 || row.usage) && !/^\d+$/.test(row.usage?.nanoUsd ?? "")).length;
   const totalUsd = useLedger && usageSummary
-    ? (usageSummary.pricingGapCount > 0 ? "—" : usageSummary.knownEstimatedDisplayUsd)
+    ? (!knownEstimate || usageSummary.pricingGapCount > 0 ? "—" : usageSummary.knownEstimatedDisplayUsd)
     : (!hasUsage || gaps ? "—" : format(totalCost));
   const displayInput = useLedger && usageSummary ? usageSummary.totalNonCachedInput : totalInput;
   const displayCached = useLedger && usageSummary ? usageSummary.totalCacheRead : totalCached;
   const displayCacheWrite = useLedger && usageSummary ? usageSummary.totalCacheWrite : totalCacheWrite;
   const displayOutput = useLedger && usageSummary ? usageSummary.totalOutput : totalOutput;
-  const displayHasUsage = useLedger || hasUsage;
-
-  const ranges: { id: UsageRange; label: string }[] = [
-    { id: "7d", label: t("orchestration.usageRange7d") },
-    { id: "30d", label: t("orchestration.usageRange30d") },
-    { id: "92d", label: t("orchestration.usageRange92d") },
-    { id: "all", label: t("orchestration.usageRangeAll") },
-  ];
+  const displayHasUsage = useLedger ? hasRecords : hasUsage;
 
   return (
     <div data-testid="fleet-usage-view" className="flex-1 overflow-y-auto p-5 space-y-5">
@@ -115,25 +120,8 @@ export function FleetUsageView({ tasks }: FleetUsageViewProps) {
           {t("orchestration.usageTitle")}
         </h2>
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex rounded border border-[var(--taomni-card-border)] bg-[var(--taomni-panel-bg)] p-0.5 text-ui-small">
-            {ranges.map((r) => (
-              <button
-                key={r.id}
-                type="button"
-                data-testid={`usage-range-${r.id}`}
-                aria-pressed={usageRange === r.id}
-                disabled={!connected}
-                onClick={() => void fetchUsageSummary(r.id, usageSource)}
-                className={`rounded px-2 py-0.5 ${
-                  usageRange === r.id
-                    ? "bg-[var(--taomni-accent)] text-white font-medium"
-                    : "text-[var(--taomni-text-muted)] hover:bg-[var(--taomni-hover)]"
-                }`}
-              >
-                {r.label}
-              </button>
-            ))}
-          </div>
+          <FleetUsageRange range={usageRange} disabled={!connected}
+            onChoose={(range) => void fetchUsageSummary(range, usageSource)} />
           <select
             aria-label={t("orchestration.usageSourceAll")}
             data-testid="usage-source-filter"
@@ -150,7 +138,7 @@ export function FleetUsageView({ tasks }: FleetUsageViewProps) {
           <Button
             data-testid="usage-pricing-refresh"
             disabled={!connected || usageLoading}
-            onClick={() => void refreshUsagePricing()}
+            busy={pricingBusy} onClick={() => void updatePrices()}
             className="inline-flex items-center gap-1 px-2 py-1 text-ui-small"
           >
             <RefreshCw className={`size-3 ${usageLoading ? "animate-spin" : ""}`} />
@@ -177,7 +165,7 @@ export function FleetUsageView({ tasks }: FleetUsageViewProps) {
           <Button
             data-testid="usage-pricing-retry"
             disabled={!connected || usageLoading}
-            onClick={() => void refreshUsagePricing()}
+            busy={pricingBusy} onClick={() => void updatePrices()}
             className="px-2 py-0.5 text-ui-small"
           >
             {t("orchestration.usagePricingRefresh")}
@@ -185,26 +173,44 @@ export function FleetUsageView({ tasks }: FleetUsageViewProps) {
         </div>
       )}
 
+      {failed && useLedger && <div role="alert" className="flex flex-wrap items-center gap-2 text-ui-small">
+        <span data-testid="usage-calendar-error">{t("orchestration.usageRangeError")}</span>
+        <Button data-testid="usage-calendar-retry" disabled={!connected} busy={usageLoading}
+          onClick={() => void fetchUsageSummary()}>{t("orchestration.usageReload")}</Button>
+      </div>}
+      {usageSummary?.calendar && <p data-testid="usage-calendar-window" className="text-ui-small">
+        {t("orchestration.usageCalendar", { start: usageSummary.calendar.startDate ?? t("orchestration.usageRangeAll"),
+          end: usageSummary.calendar.endDate, zone: usageSummary.calendar.zone })}
+      </p>}
       <p className="text-xs text-[var(--taomni-text-muted)]">
-        {t("orchestration.timeZone", { zone: Intl.DateTimeFormat().resolvedOptions().timeZone })}
+        {!usageSummary?.calendar && t("orchestration.timeZone", { zone: Intl.DateTimeFormat().resolvedOptions().timeZone })}
         {usageSummary && (
           <> · {t("orchestration.usagePricingVersion", { version: usageSummary.pricingVersion })}</>
         )}
-        {gaps > 0 && <> · {t("orchestration.unmetered", { count: gaps })}</>}
+        {gaps > 0 && <> · {t(useLedger ? "orchestration.usageRecordGaps" : "orchestration.unmetered", { count: gaps })}</>}
         {usageSummary && usageSummary.advisorRecordCount > 0 && (
           <> · {t("orchestration.usageAdvisorCount", { count: usageSummary.advisorRecordCount })}</>
         )}
       </p>
-      {(hasPrice || useLedger) && (
-        <p className="text-xs">
-          {t("orchestration.usageKnown", {
-            amount: useLedger && usageSummary ? usageSummary.knownEstimatedDisplayUsd : format(totalCost),
-          })}
-          {useLedger && usageSummary && usageSummary.knownReportedNanoUsd !== "0" && (
-            <> · {t("orchestration.usageReportedCost", { amount: usageSummary.knownReportedDisplayUsd })}</>
-          )}
+      {(hasPrice || knownEstimate || reported) && (
+        <p className="flex flex-wrap gap-2 text-xs">
+          {(hasPrice || knownEstimate) && <span>{t("orchestration.usageKnown", {
+            amount: usageSummary ? usageSummary.knownEstimatedDisplayUsd : format(totalCost),
+          })}</span>}
+          {reported && usageSummary && <span>{t("orchestration.usageReportedCost", {
+            amount: usageSummary.knownReportedDisplayUsd,
+          })}</span>}
         </p>
       )}
+      {usageSummary?.calendar && hasRecords && <div data-testid="usage-meter-evidence" className="space-y-1 text-ui-small">
+        <p>{t("orchestration.usageIncluded", {
+          hour: (usageSummary.totalCacheWriteOneHour ?? 0).toLocaleString(),
+          reasoning: usageSummary.totalReasoning.toLocaleString(),
+          ambiguous: usageSummary.ambiguousCount,
+        })}</p>
+        <p>{t("orchestration.usageEvidenceCounts", { estimated: usageSummary.estimatedRecords ?? 0,
+          reported: usageSummary.reportedRecords ?? 0, fallback: usageSummary.fallbackRecords ?? 0 })}</p>
+      </div>}
       <section data-testid="usage-week" className="space-y-2 overflow-x-auto">
         <h3 className="text-xs font-medium">{t("orchestration.usageWeek")}</h3>
         <ol className="flex w-full min-w-max items-end gap-3 text-center text-xs">
@@ -212,8 +218,8 @@ export function FleetUsageView({ tasks }: FleetUsageViewProps) {
             <li key={date.getTime()} className="flex flex-1 flex-col gap-1">
               <strong className="font-mono">{count?.toLocaleString() ?? "—"}</strong>
               <progress className="w-full min-w-12 max-w-28 self-center accent-[var(--taomni-accent)]"
-                aria-label={date.toLocaleDateString()} aria-hidden={count === null} value={count ?? 0} max={peak} />
-              {date.toLocaleDateString(undefined, { month: "numeric", day: "numeric" })}
+                aria-label={date.toLocaleDateString(undefined, { timeZone: useLedger && usageSummary ? "UTC" : undefined })} aria-hidden={count === null} value={count ?? 0} max={peak} />
+              {date.toLocaleDateString(undefined, { month: "numeric", day: "numeric", timeZone: useLedger && usageSummary ? "UTC" : undefined })}
             </li>
           ))}
         </ol>
@@ -237,14 +243,15 @@ export function FleetUsageView({ tasks }: FleetUsageViewProps) {
         ))}
       </div>
 
-      {!displayHasUsage && <p className="text-xs text-[var(--taomni-text-muted)]">{t("orchestration.noUsage")}</p>}
+      {usageLoading && <p role="status" className="text-ui-small">{t("orchestration.usageRangeLoading")}</p>}
+      {!displayHasUsage && !usageLoading && !failed && <p className="text-xs text-[var(--taomni-text-muted)]">{t("orchestration.noUsage")}</p>}
 
       <div className="rounded border border-[var(--taomni-card-border)] bg-[var(--taomni-panel-bg)] overflow-x-auto">
         <table className="w-full text-left text-xs">
           <thead className="border-b border-[var(--taomni-card-border)] text-[var(--taomni-text-muted)]">
             <tr>
-              <th className="px-3 py-2 font-medium">{t("orchestration.usageAgentColumn")}</th>
-              <th className="px-3 py-2 font-medium">{t("orchestration.usageTasksColumn")}</th>
+              <th className="px-3 py-2 font-medium">{t(useLedger ? "orchestration.usageModelHeading" : "orchestration.usageAgentColumn")}</th>
+              <th className="px-3 py-2 font-medium">{t(useLedger ? "orchestration.usageRecordsHeading" : "orchestration.usageTasksColumn")}</th>
               <th className="px-3 py-2 font-medium">{t("orchestration.usageTokensColumn")}</th>
               <th className="px-3 py-2 font-medium text-right">{t("orchestration.usageCostColumn")}</th>
             </tr>

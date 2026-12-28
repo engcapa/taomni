@@ -244,6 +244,11 @@ export interface UsageModelBreakdown {
 }
 
 export interface UsageSummaryReport {
+  calendar?: import("./usageCalendar").UsageCalendar;
+  estimatedRecords?: number;
+  reportedRecords?: number;
+  fallbackRecords?: number;
+  totalCacheWriteOneHour?: number;
   timezoneOffsetMinutes: number;
   pricingVersion: string;
   pricingStale: boolean;

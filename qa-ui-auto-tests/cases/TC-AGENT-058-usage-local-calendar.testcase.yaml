@@ -1,0 +1,274 @@
+id: TC-AGENT-058
+title: Verify usage by local day, provider source and accounting evidence
+description: Renderer projections for date range, channel sums and explicit pricing uncertainty. Hosted time zone and ledger checks
+  must prove native day boundaries.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 120
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=usage-calendar
+- vault_first_run: qa-agent-058
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-tab-usage"]'
+- click: '[data-testid="fleet-tab-usage"]'
+- wait_for: '[data-testid="usage-calendar-window"]'
+- assert_text:
+    selector: '[data-testid="usage-calendar-window"]'
+    contains: through the latest query
+- assert_text:
+    selector: '[data-testid="usage-meter-evidence"]'
+    contains: 1-hour cache writes 900
+- assert_text:
+    selector: '[data-testid="usage-meter-evidence"]'
+    contains: Reasoning included in output 700
+- assert_text:
+    selector: '[data-testid="usage-meter-evidence"]'
+    contains: Fallback rates 1
+- assert_text:
+    selector: '[data-testid="usage-week"]'
+    contains: 47,900
+- assert_text:
+    selector: '[data-testid="usage-total-usd"]'
+    contains: $0.6400
+- assert_text:
+    selector: '[data-testid="fleet-usage-view"]'
+    contains: 'Provider reported: $0.0000'
+- click: '[data-testid="usage-range-7d"]'
+- assert_attribute:
+    selector: '[data-testid="usage-range-7d"]'
+    name: aria-checked
+    equals: 'true'
+- press: ArrowRight
+- assert_focus_on: '[data-testid="usage-range-30d"]'
+- assert_attribute:
+    selector: '[data-testid="usage-range-30d"]'
+    name: aria-checked
+    equals: 'true'
+- assert_attribute:
+    selector: '[data-testid="usage-range-7d"]'
+    name: aria-checked
+    equals: 'false'
+- click: '[data-testid="usage-range-92d"]'
+- assert_attribute:
+    selector: '[data-testid="usage-range-92d"]'
+    name: aria-checked
+    equals: 'true'
+- wait_for: '[data-testid="usage-calendar-window"]'
+- click: '[data-testid="usage-range-all"]'
+- assert_attribute:
+    selector: '[data-testid="usage-range-all"]'
+    name: aria-checked
+    equals: 'true'
+- assert_text:
+    selector: '[data-testid="usage-calendar-window"]'
+    contains: All to
+- press: Home
+- assert_focus_on: '[data-testid="usage-range-7d"]'
+- assert_attribute:
+    selector: '[data-testid="usage-range-7d"]'
+    name: aria-checked
+    equals: 'true'
+- wait_for: '[data-testid="usage-calendar-window"]'
+- select_option:
+    selector: '[data-testid="usage-source-filter"]'
+    value: codex_jsonl
+- assert_text:
+    selector: '[data-testid="usage-calendar-error"]'
+    contains: could not be verified
+- assert_not_visible: '[data-testid="usage-calendar-window"]'
+- assert_not_visible: '[data-testid="usage-meter-evidence"]'
+- assert_text:
+    selector: '[data-testid="usage-total-usd"]'
+    contains: —
+- click: '[data-testid="usage-calendar-retry"]'
+- wait_for: '[data-testid="usage-calendar-window"]'
+- assert_text:
+    selector: '[data-testid="fleet-usage-view"]'
+    contains: No metered usage
+- assert_text:
+    selector: '[data-testid="usage-input-tokens"]'
+    contains: —
+- assert_not_visible: '[data-testid="usage-calendar-error"]'
+- select_option:
+    selector: '[data-testid="usage-source-filter"]'
+    value: realtime_provisional
+- assert_text:
+    selector: '[data-testid="fleet-usage-view"]'
+    contains: acp-example
+- assert_text:
+    selector: '[data-testid="usage-meter-evidence"]'
+    contains: Provider-reported records 0
+- assert_text:
+    selector: '[data-testid="usage-total-usd"]'
+    contains: —
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Check the selected local period, estimated costs, source evidence and provider-reported zero.
+    ui_standard:
+    - UI-PAT-06
+    - UI-I18N-01
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    checkpoints:
+    - step: 3
+      expectation: The desktop is ready.
+    - step: 5
+      expectation: Open Usage and Cost in this window.
+    - step: 7
+      expectation: Only a verified calendar receipt enables the local date display.
+    - step: 8
+      expectation: The query is bounded by the observation time.
+    - step: 9
+      expectation: The long-cache subset is labeled.
+    - step: 10
+      expectation: The reasoning subset is never charged twice.
+    - step: 11
+      expectation: A price calculated with fallback rates is identified.
+    - step: 12
+      expectation: The week plot uses the same ledger projection.
+    - step: 13
+      expectation: The selected row has a priced reference estimate.
+    - step: 14
+      expectation: A zero provider report is visible.
+    results:
+    - 3
+    - 5
+    - 7
+    - 8
+    - 9
+    - 10
+    - 11
+    - 12
+    - 13
+    - 14
+  - id: R2
+    requirement: Select one range at a time with keyboard and pointer. Preserve source and focus.
+    ui_standard:
+    - UI-BTN-09
+    - UI-KEY-06
+    - UI-PAT-15
+    actions:
+    - 15
+    - 17
+    - 21
+    - 24
+    - 27
+    checkpoints:
+    - step: 16
+      expectation: usage-range-7d checked state is true.
+    - step: 18
+      expectation: Roving focus stays in the radio group.
+    - step: 19
+      expectation: usage-range-30d checked state is true.
+    - step: 20
+      expectation: usage-range-7d checked state is false.
+    - step: 22
+      expectation: usage-range-92d checked state is true.
+    - step: 23
+      expectation: A new requested period has a matching response.
+    - step: 25
+      expectation: usage-range-all checked state is true.
+    - step: 26
+      expectation: All includes only observations through this query.
+    - step: 28
+      expectation: Home reaches the first period without navigating away from Usage.
+    - step: 29
+      expectation: usage-range-7d checked state is true.
+    - step: 30
+      expectation: The week query is verified independently.
+    results:
+    - 16
+    - 18
+    - 19
+    - 20
+    - 22
+    - 23
+    - 25
+    - 26
+    - 28
+    - 29
+    - 30
+  - id: R3
+    requirement: Reject a substituted source, explicitly reload it, keep an empty result empty and distinguish a missing price
+      from a zero charge.
+    ui_standard:
+    - UI-SEL-01
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-I18N-01
+    actions:
+    - 31
+    - 36
+    - 41
+    checkpoints:
+    - step: 32
+      expectation: The first response belongs to a different source.
+    - step: 33
+      expectation: No stale calendar range is displayed.
+    - step: 34
+      expectation: A rejected response cannot leak the previous figures.
+    - step: 35
+      expectation: No fallback to the global agent totals.
+    - step: 37
+      expectation: Retry returns a verified empty set.
+    - step: 38
+      expectation: The empty source cannot borrow unrelated task totals.
+    - step: 39
+      expectation: No usage is distinct from known zero usage.
+    - step: 40
+      expectation: The error clears only on a verified result.
+    - step: 42
+      expectation: The final source has activity and no rate.
+    - step: 43
+      expectation: An absent provider amount is kept distinct from a reported zero.
+    - step: 44
+      expectation: A missing rate cannot be displayed as zero.
+    - step: 45
+      expectation: The range, stale response, retry and unknown amount remain usable.
+    results:
+    - 32
+    - 33
+    - 34
+    - 35
+    - 37
+    - 38
+    - 39
+    - 40
+    - 42
+    - 43
+    - 44
+    - 45
+  visual:
+  - check: Calendar in the Usage panel
+    method: manual
+    reason: Check calendar dates in both locales, large text and high contrast, chart labeling and roving focus in both themes.
+  native:
+  - check: Billing date boundaries and calendar receipt
+    method: external
+    reason: Compare native usage.summary with a dated disposable ledger on each OS, including 23h, 25h, repeated-hour and half-hour
+      transitions. Inspect timezone availability, source filtering, price versions, aggregated observations and zero vs missing.
+      Confirm native arrow keys, focus and IME independently.
+ui_standard:
+- UI-BTN-01
+- UI-BTN-04
+- UI-BTN-09
+- UI-I18N-01
+- UI-KEY-06
+- UI-PAT-06
+- UI-PAT-15
+- UI-SEL-01

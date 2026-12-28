@@ -283,6 +283,7 @@ impl OrchestrationStore {
                 "usage-ledger".into(),
                 "usage.import.progress".into(),
                 "usage.import.source".into(),
+                "usage.calendar".into(),
                 "p3.controls".into(),
                 "run.tools".into(),
                 #[cfg(unix)]

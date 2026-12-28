@@ -1,3 +1,4 @@
+import { verifiedUsage } from "../lib/orchestration/usageCalendar";
 import type { UsageScanState } from "../lib/orchestration/usageImport";
 import { usageImportActions, type UsageImportActions } from "./usageImportActions";
 /**
@@ -75,6 +76,7 @@ export interface OrchestrationUiState extends UsageImportActions {
   usageRange: UsageRange;
   usageSource: string;
   usageLoading: boolean;
+  usageFailed: boolean;
   p3Switches: P3FeatureSwitches;
 
   init: () => Promise<void>;
@@ -178,6 +180,7 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
   usageSummary: null,
   usageScan: null,
   usageRange: "7d",
+  usageFailed: false,
   usageSource: "all",
   usageLoading: false,
   p3Switches: { sshEnvEnabled: false, imBotEnabled: false, externalMcpEnabled: false },
@@ -206,7 +209,7 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
       if (changed) set({
         annotations: [], drafts: {}, handoffConfirmedIds: [], reconciledTaskIds: [], compactDetail: false,
         selectedTaskId: null, newRunOpen: false, settingsOpen: false, searchQuery: "", page: "feed", filter: "all",
-        usageSummary: null, usageScan: null,
+        usageSummary: null, usageScan: null, usageFailed: false,
       });
       if (previous.subscriptionId !== snap.subscriptionId) void release(previous.subscriptionId);
       const prevSelected = get().selectedTaskId;
@@ -678,21 +681,25 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
     const version = ++usageSummaryVersion;
     const nextRange = range ?? state.usageRange;
     const nextSource = source ?? state.usageSource;
-    set({ usageRange: nextRange, usageSource: nextSource, usageLoading: true });
-    const now = Date.now();
+    const named = state.capabilities.includes("usage.calendar");
+    set({ usageRange: nextRange, usageSource: nextSource, usageLoading: true,
+      usageFailed: state.usageFailed && nextRange === state.usageRange && nextSource === state.usageSource,
+      ...(named || nextRange !== state.usageRange || nextSource !== state.usageSource ? { usageSummary: null } : {}) });
     const days = nextRange === "7d" ? 7 : nextRange === "30d" ? 30 : nextRange === "92d" ? 92 : null;
-    const params: Record<string, unknown> = {
-      timezoneOffsetMinutes: -new Date().getTimezoneOffset(),
+    const sourceParam = nextSource === "all" ? {} : { source: nextSource };
+    const query = { timezoneName: Intl.DateTimeFormat().resolvedOptions().timeZone, calendarDays: days, ...sourceParam };
+    const params = named ? query : {
+      timezoneOffsetMinutes: -new Date().getTimezoneOffset(), ...sourceParam,
+      ...(days === null ? {} : { fromMs: Date.now() - days * 86_400_000 }),
     };
-    if (days !== null) params.fromMs = now - days * 86_400_000;
-    if (nextSource !== "all") params.source = nextSource;
-    const resp = await orchestrationRequest<UsageSummaryReport>("usage.summary", params);
+    const requestId = "usage-summary-" + crypto.randomUUID();
+    const resp = await orchestrationRequest<UsageSummaryReport>("usage.summary", params, requestId);
     if (version !== usageSummaryVersion || state.generation !== get().generation || !get().connected) return null;
-    if (!resp.ok || !resp.result) {
-      set({ usageLoading: false });
+    if (!resp?.ok || !resp.result || (named && (resp.requestId !== requestId || !verifiedUsage(resp.result, query)))) {
+      set({ usageLoading: false, usageFailed: true, usageSummary: null });
       return null;
     }
-    set({ usageSummary: resp.result, usageLoading: false });
+    set({ usageSummary: resp.result, usageLoading: false, usageFailed: false });
     return resp.result;
   },
 

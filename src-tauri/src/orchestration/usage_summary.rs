@@ -1,0 +1,300 @@
+//! Project token and cost evidence for one consistent time and source
+//! window. Reject damaged rows instead of losing them in aggregation.
+use super::{
+    OrchestrationError, OrchestrationStore, UsageCalendar,
+    calendar::{Window, invalid},
+    store_err,
+};
+use crate::orchestration::usage::format_nano_usd_4dp;
+use rusqlite::params;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use std::collections::BTreeMap;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UsageSummaryReport {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub calendar: Option<UsageCalendar>,
+    #[serde(default)]
+    pub estimated_records: usize,
+    #[serde(default)]
+    pub reported_records: usize,
+    #[serde(default)]
+    pub fallback_records: usize,
+    #[serde(default)]
+    pub total_cache_write_one_hour: u64,
+    pub timezone_offset_minutes: i32,
+    pub pricing_version: String,
+    pub pricing_stale: bool,
+    #[serde(default)]
+    pub pricing_unverified: bool,
+    pub total_non_cached_input: u64,
+    pub total_cache_read: u64,
+    pub total_cache_write: u64,
+    pub total_output: u64,
+    pub total_reasoning: u64,
+    pub total_tokens: u64,
+    pub known_estimated_nano_usd: String,
+    pub known_estimated_display_usd: String,
+    pub known_reported_nano_usd: String,
+    pub known_reported_display_usd: String,
+    pub pricing_gap_count: usize,
+    pub ambiguous_count: usize,
+    pub advisor_record_count: usize,
+    pub daily_buckets: Vec<Value>,
+    pub by_model: Vec<Value>,
+    pub by_source: Vec<Value>,
+}
+
+fn amount(raw: Option<&str>) -> Result<Option<u128>, OrchestrationError> {
+    raw.map(|value| {
+        let parsed = value.parse::<u128>().map_err(|_| invalid())?;
+        if parsed.to_string() != value {
+            return Err(invalid());
+        }
+        Ok(parsed)
+    })
+    .transpose()
+}
+
+fn counter(row: &rusqlite::Row<'_>, index: usize) -> rusqlite::Result<u64> {
+    let raw: i64 = row.get(index)?;
+    u64::try_from(raw).map_err(|_| rusqlite::Error::IntegralValueOutOfRange(index, raw))
+}
+
+fn sum(a: u64, b: u64) -> Result<u64, OrchestrationError> {
+    a.checked_add(b).ok_or_else(invalid)
+}
+
+impl OrchestrationStore {
+    /// Compatibility path for a fixed offset and absolute endpoints.
+    pub fn query_usage_summary(
+        &self,
+        from_ms: Option<i64>,
+        to_ms: Option<i64>,
+        source_filter: Option<&str>,
+        tz_offset_minutes: i32,
+        now: i64,
+    ) -> Result<UsageSummaryReport, OrchestrationError> {
+        let range = Window::fixed(from_ms, to_ms, source_filter, tz_offset_minutes)?;
+        self.summarize_usage(range, now)
+    }
+
+    pub(in crate::orchestration) fn usage_summary_for(
+        &self,
+        params: &Value,
+        now: i64,
+    ) -> Result<UsageSummaryReport, OrchestrationError> {
+        self.summarize_usage(Window::parse(params, now)?, now)
+    }
+
+    fn summarize_usage(
+        &self,
+        range: Window,
+        now: i64,
+    ) -> Result<UsageSummaryReport, OrchestrationError> {
+        let snapshot = self.latest_pricing_snapshot();
+        let pricing_stale = !snapshot.valid_at(now);
+        let pricing_unverified = !snapshot.is_verified();
+        let pricing_version = snapshot.version;
+        let schema_version: i32 = self
+            .conn
+            .query_row("PRAGMA user_version", [], |r| r.get(0))
+            .map_err(|e| store_err("read pricing provenance schema", e))?;
+        let pricing_window_column = if schema_version >= 16 {
+            "pricing_window_id"
+        } else {
+            "NULL"
+        };
+        let mut stmt = self
+            .conn
+            .prepare(
+                &format!("SELECT model, source_kind, category, input_tokens, cache_read_tokens,
+                        cache_write_5m_tokens, cache_write_1h_tokens, output_tokens,
+                        reasoning_tokens, usage_quality, price_quality, reported_cost_nano,
+                        estimated_cost_nano, observed_at_ms, pricing_version, {pricing_window_column}
+                 FROM usage_records
+                 WHERE (?1 IS NULL OR observed_at_ms >= ?1)
+                   AND (?2 IS NULL OR observed_at_ms <= ?2)
+                   AND (?3 IS NULL OR source_kind = ?3)
+                 ORDER BY observed_at_ms ASC"),
+            )
+            .map_err(|e| store_err("query usage summary failed", e))?;
+
+        let mut total_in = 0u64;
+        let mut total_cr = 0u64;
+        let mut total_cw = 0u64;
+        let mut one_hour = 0u64;
+        let mut estimated_records = 0;
+        let mut reported_records = 0;
+        let mut fallback_records = 0;
+        let mut total_out = 0u64;
+        let mut total_reas = 0u64;
+        let mut est_nano_sum = 0u128;
+        let mut rep_nano_sum = 0u128;
+        let mut pricing_gap_count = 0usize;
+        let mut ambiguous_count = 0usize;
+        let mut advisor_count = 0usize;
+
+        let mut daily: BTreeMap<String, ([u64; 6], u128)> = BTreeMap::new();
+        let mut by_model: BTreeMap<String, (u64, u128, usize, usize)> = BTreeMap::new();
+        let mut by_source: BTreeMap<String, (u64, usize)> = BTreeMap::new();
+
+        let rows = stmt
+            .query_map(params![range.from, range.to, range.source], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, String>(2)?,
+                    counter(r, 3)?,
+                    counter(r, 4)?,
+                    counter(r, 5)?,
+                    counter(r, 6)?,
+                    counter(r, 7)?,
+                    counter(r, 8)?,
+                    r.get::<_, String>(9)?,
+                    r.get::<_, String>(10)?,
+                    r.get::<_, Option<String>>(11)?,
+                    r.get::<_, Option<String>>(12)?,
+                    r.get::<_, i64>(13)?,
+                    r.get::<_, Option<String>>(14)?,
+                    r.get::<_, Option<i64>>(15)?,
+                ))
+            })
+            .map_err(|e| store_err("iterate usage rows failed", e))?;
+
+        for row in rows {
+            let (
+                model,
+                source,
+                cat,
+                nc_in,
+                cr,
+                cw5,
+                cw1h,
+                out_t,
+                reas,
+                u_qual,
+                p_qual,
+                rep,
+                est,
+                ts,
+                version,
+                pricing_window,
+            ) = row.map_err(|e| store_err("read usage counters", e))?;
+            let cw = sum(cw5, cw1h)?;
+            // Reasoning is already included in output.
+            let row_tokens = sum(sum(nc_in, cr)?, sum(cw, out_t)?)?;
+            total_in = sum(total_in, nc_in)?;
+            total_cr = sum(total_cr, cr)?;
+            total_cw = sum(total_cw, cw)?;
+            one_hour = sum(one_hour, cw1h)?;
+            total_out = sum(total_out, out_t)?;
+            total_reas = sum(total_reas, reas)?;
+
+            if u_qual == "ambiguous" {
+                ambiguous_count += 1;
+            }
+            if cat == "advisor" {
+                advisor_count += 1;
+            }
+            let reference = version.as_deref().and_then(|version| {
+                self.reference_cost_at(
+                    version,
+                    pricing_window,
+                    &model,
+                    ts,
+                    [nc_in, cr, cw5, cw1h, out_t, reas],
+                )
+            });
+            let priced = matches!(p_qual.as_str(), "priced" | "estimated_fallback");
+            // Operator estimates stay explicitly unverified. An amount
+            // contradicting a trusted historic reference is never known.
+            let estimate = amount(est.as_deref())?.filter(|v| {
+                (priced || matches!(p_qual.as_str(), "unverified_price" | "stale_price"))
+                    && reference.is_none_or(|r| *v == r)
+            });
+            let reported = amount(rep.as_deref())?;
+            let pricing_gap = !priced || estimate.is_none() || estimate != reference;
+            pricing_gap_count += usize::from(pricing_gap);
+            estimated_records += usize::from(estimate.is_some());
+            reported_records += usize::from(reported.is_some());
+            fallback_records += usize::from(p_qual == "estimated_fallback");
+            let est_val = estimate.unwrap_or(0);
+            est_nano_sum = est_nano_sum.checked_add(est_val).ok_or_else(invalid)?;
+            rep_nano_sum = rep_nano_sum
+                .checked_add(reported.unwrap_or(0))
+                .ok_or_else(invalid)?;
+
+            let day_key = range.day(ts)?;
+            let d_entry = daily.entry(day_key).or_insert(([0; 6], 0));
+            for (total, value) in d_entry
+                .0
+                .iter_mut()
+                .zip([nc_in, cr, cw, out_t, reas, row_tokens])
+            {
+                *total = sum(*total, value)?;
+            }
+            d_entry.1 = d_entry.1.checked_add(est_val).ok_or_else(invalid)?;
+
+            let m_entry = by_model.entry(model).or_insert((0, 0, 0, 0));
+            m_entry.0 = sum(m_entry.0, row_tokens)?;
+            m_entry.1 = m_entry.1.checked_add(est_val).ok_or_else(invalid)?;
+            m_entry.2 += 1;
+            m_entry.3 += usize::from(pricing_gap);
+
+            let s_entry = by_source.entry(source).or_insert((0, 0));
+            s_entry.0 = sum(s_entry.0, row_tokens)?;
+            s_entry.1 += 1;
+        }
+
+        let total_tokens = sum(sum(total_in, total_cr)?, sum(total_cw, total_out)?)?;
+
+        Ok(UsageSummaryReport {
+            calendar:range.calendar, estimated_records,reported_records,fallback_records,
+            total_cache_write_one_hour:one_hour,
+            timezone_offset_minutes:range.offset,
+            pricing_version,
+            pricing_stale,
+            pricing_unverified,
+            total_non_cached_input: total_in,
+            total_cache_read: total_cr,
+            total_cache_write: total_cw,
+            total_output: total_out,
+            total_reasoning: total_reas,
+            total_tokens,
+            known_estimated_nano_usd: est_nano_sum.to_string(),
+            known_estimated_display_usd: format_nano_usd_4dp(est_nano_sum),
+            known_reported_nano_usd: rep_nano_sum.to_string(),
+            known_reported_display_usd: format_nano_usd_4dp(rep_nano_sum),
+            pricing_gap_count,
+            ambiguous_count,
+            advisor_record_count: advisor_count,
+            daily_buckets: daily
+                .into_iter()
+                .map(|(day, ([nc_in, cr, cw, out_t, reas, tokens], nano))| {
+                    json!({ "day": day, "date": day, "tokens": tokens, "totalTokens": tokens,
+                        "nonCachedInput": nc_in, "cacheRead": cr, "cacheWrite": cw,
+                        "output": out_t, "reasoning": reas, "estimatedNanoUsd": nano.to_string(),
+                        "estimatedUsd": format_nano_usd_4dp(nano) })
+                })
+                .collect(),
+            by_model: by_model
+                .into_iter()
+                .map(|(model, (tokens, nano, records, gaps))| {
+                    json!({ "model": model, "tokens": tokens, "totalTokens": tokens,
+                        "records": records, "estimatedUsd": format_nano_usd_4dp(nano),
+                        "estimatedNanoUsd": nano.to_string(), "estimatedDisplayUsd": format_nano_usd_4dp(nano),
+                        "pricingGaps": gaps })
+                })
+                .collect(),
+            by_source: by_source
+                .into_iter()
+                .map(|(source, (tokens, records))| {
+                    json!({ "source": source, "tokens": tokens, "totalTokens": tokens, "records": records })
+                })
+                .collect(),
+        })
+    }
+}

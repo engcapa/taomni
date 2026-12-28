@@ -1,0 +1,148 @@
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { getLocale, setLocale } from "../../../lib/i18n";
+import { ledgerWeek, verifiedUsage } from "../../../lib/orchestration/usageCalendar";
+import { useOrchestrationStore as fleet } from "../../../stores/orchestrationStore";
+import { invokeOrchestration, resetOrchestrationStub } from "../../../stubs/commands/orchestration";
+import { calendarFixture } from "../../../stubs/commands/orchestrationUsage";
+import { AgentsPlatformView } from "../AgentsPlatformView";
+
+const invoke = vi.hoisted(() => vi.fn());
+vi.mock("@tauri-apps/api/core", () => ({ invoke }));
+vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => {}) }));
+const originalUrl = window.location.href;
+const originalLocale = getLocale();
+const query = { timezoneName: Intl.DateTimeFormat().resolvedOptions().timeZone, calendarDays: 7 };
+const id = (key: string) => screen.getByTestId("usage-" + key);
+const select = (value: string) => fireEvent.change(id("source-filter"), { target: { value } });
+const sent = () => invoke.mock.calls.flatMap(([command, args]) =>
+  command === "orchestration_request" && args.request.command === "usage.summary" ? [args.request] : []);
+
+beforeEach(() => {
+  window.history.replaceState({}, "", "/?fleetFixture=usage-calendar");
+  resetOrchestrationStub();
+  fleet.setState(fleet.getInitialState(), true);
+  setLocale("en");
+  invoke.mockReset().mockImplementation(invokeOrchestration);
+});
+
+afterEach(() => {
+  cleanup();
+  setLocale(originalLocale);
+  window.history.replaceState({}, "", originalUrl);
+});
+
+it("uses one source and time window for the chart, totals and model table, including empty results", async () => {
+  render(<AgentsPlatformView />);
+  fireEvent.click(await screen.findByTestId("fleet-tab-usage"));
+  await screen.findByTestId("usage-calendar-window");
+  expect(id("calendar-window")).toHaveTextContent(query.timezoneName);
+  expect(sent().at(-1).params).toEqual(query);
+  expect(id("week")).toHaveTextContent((47900).toLocaleString());
+  expect(id("meter-evidence")).toHaveTextContent("1-hour cache writes 900");
+  expect(id("meter-evidence")).toHaveTextContent("Reasoning included in output 700");
+  expect(id("total-usd")).toHaveTextContent("$0.6400");
+  expect(screen.getByText("Provider reported: $0.0000")).toBeInTheDocument();
+  expect(screen.getByRole("columnheader", { name: "Records" })).toBeInTheDocument();
+  fireEvent.click(id("range-92d"));
+  await screen.findByTestId("usage-calendar-window");
+  expect(sent().at(-1).params).toEqual({ ...query, calendarDays: 92 });
+  select("codex_jsonl");
+  expect(await screen.findByTestId("usage-calendar-error")).toHaveTextContent("could not be verified");
+  expect(screen.queryByText("claude-sonnet-4")).toBeNull();
+  expect(screen.queryByTestId("usage-calendar-window")).toBeNull();
+  expect(id("total-usd")).toHaveTextContent("—");
+  fireEvent.click(id("calendar-retry"));
+  await screen.findByTestId("usage-calendar-window");
+  expect(sent().at(-1).params).toEqual({ ...query, source: "codex_jsonl", calendarDays: 92 });
+  expect(screen.getByText("No metered usage")).toBeInTheDocument();
+  expect(screen.queryByTestId("usage-meter-evidence")).toBeNull();
+  expect(id("week")).not.toHaveTextContent((47900).toLocaleString());
+  expect(within(id("week")).getAllByRole("listitem")).toHaveLength(7);
+  expect(id("input-tokens")).toHaveTextContent("—");
+  expect(screen.getAllByRole("row")).toHaveLength(1);
+  select("realtime_provisional");
+  await screen.findByText("acp-example");
+  expect(id("total-usd")).toHaveTextContent("—");
+  expect(screen.queryByText(/Provider reported:/)).toBeNull();
+  expect(screen.queryByText(/Known estimate/)).toBeNull();
+  fireEvent.click(id("range-all"));
+  await screen.findByTestId("usage-calendar-window");
+  expect(sent().at(-1).params).toEqual({ ...query, source: "realtime_provisional", calendarDays: null });
+  act(() => setLocale("zh-CN"));
+  expect(id("meter-evidence")).toHaveTextContent("输出已含推理 700");
+  expect(id("calendar-window")).toHaveTextContent("全部");
+});
+
+it("rejects shifted endpoints, duplicated dates, invalid amounts and cross-projection totals", () => {
+  const report = calendarFixture(query, {});
+  expect(verifiedUsage(report, query)).toBe(true);
+  const first = report.dailyBuckets[0];
+  const model = report.byModel[0];
+  const calendar = report.calendar!;
+  for (const damaged of [
+    { calendar: { ...calendar, zone: "unknown" } },
+    { calendar: { ...calendar, days: 30 } },
+    { calendar: { ...calendar, fromMs: calendar.fromMs! + 1 } },
+    { calendar: { ...calendar, startDate: calendar.endDate } },
+    { calendar: { ...calendar, toMs: -1 } },
+    { calendar: { ...calendar, source: "wrong" } },
+    { dailyBuckets: [first, first] },
+    { dailyBuckets: [{ ...first, date: "2020-02-31" }] },
+    { dailyBuckets: [{ ...first, output: 4000 }] },
+    { dailyBuckets: [{ ...first, estimatedNanoUsd: "0" }] },
+    { byModel: [{ ...model, estimatedDisplayUsd: "0.6399" }] },
+    { byModel: [{ ...model, totalTokens: Number.MAX_SAFE_INTEGER + 1 }] },
+    { bySource: [] }, { totalReasoning: 900 }, { reportedRecords: 3 }, { totalCacheWriteOneHour: 9999 },
+    { knownEstimatedNanoUsd: "1e6" }, { knownReportedDisplayUsd: "$0" }, { pricingGapCount: 1 },
+  ]) expect(verifiedUsage({ ...report, ...damaged }, query)).toBe(false);
+});
+
+it("rejects a foreign receipt and any response after the active generation changes", async () => {
+  fleet.setState({ connected: true, capabilities: ["usage.calendar", "usage-ledger"], generation: "g" });
+  const report = calendarFixture(query, {});
+  invoke.mockResolvedValueOnce({ ok: true, requestId: "someone-else", result: report });
+  expect(await fleet.getState().fetchUsageSummary()).toBeNull();
+  expect(fleet.getState().usageFailed).toBe(true);
+  let complete!: (value: unknown) => void;
+  invoke.mockImplementationOnce(() => new Promise((resolve) => { complete = resolve; }));
+  const request = fleet.getState().fetchUsageSummary();
+  await waitFor(() => expect(sent()).toHaveLength(2));
+  fleet.setState({ generation: "next" });
+  complete({ ok: true, requestId: sent()[1].requestId, result: report });
+  expect(await request).toBeNull();
+  expect(fleet.getState().usageSummary).toBeNull();
+});
+
+it("plots a measured zero independently from an unobserved day across a skipped hour", () => {
+  const report = calendarFixture(query, {});
+  report.calendar!.endDate = "2024-03-12";
+  report.dailyBuckets = [{ ...report.dailyBuckets[0], date: "2024-03-10", totalTokens: 0 }];
+  const days = ledgerWeek(report);
+  expect(days.map(({ count }) => count)).toEqual([null, null, null, null, 0, null, null]);
+  expect(days[4].date.toISOString().slice(0, 10)).toBe("2024-03-10");
+});
+
+it("moves one radio at a time without intercepting an IME selection or a modified arrow", async () => {
+  render(<AgentsPlatformView />);
+  fireEvent.click(await screen.findByTestId("fleet-tab-usage"));
+  await screen.findByTestId("usage-calendar-window");
+  const before = sent().length;
+  id("range-7d").focus();
+  fireEvent.keyDown(id("range-7d"), { key: "ArrowRight", isComposing: true });
+  fireEvent.keyDown(id("range-7d"), { key: "ArrowRight", keyCode: 229 });
+  fireEvent.keyDown(id("range-7d"), { key: "ArrowLeft", ctrlKey: true });
+  expect(sent()).toHaveLength(before);
+  for (const [from, key, to] of [
+    ["7d", "ArrowRight", "30d"], ["30d", "End", "all"], ["all", "ArrowDown", "7d"],
+    ["7d", "ArrowLeft", "all"], ["all", "Home", "7d"],
+  ]) {
+    fireEvent.keyDown(id("range-" + from), { key });
+    expect(id("range-" + to)).toHaveFocus();
+    expect(id("range-" + to)).toHaveAttribute("aria-checked", "true");
+    expect(id("range-" + from)).toHaveAttribute("tabindex", "-1");
+    await screen.findByTestId("usage-calendar-window");
+  }
+  expect(sent()).toHaveLength(before + 5);
+  expect(screen.getByTestId("fleet-tab-usage")).toHaveAttribute("aria-selected", "true");
+});

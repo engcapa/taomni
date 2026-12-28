@@ -1,3 +1,4 @@
+import { calendarEN, calendarZHCN } from "./orchestrationCalendar";
 import { importEN, importZHCN } from "./orchestrationImport";
 import { checkpointEN, checkpointZHCN } from "./orchestrationCheckpoint";
 import { expiryEN, expiryZHCN } from "./orchestrationExpiry";
@@ -8,6 +9,7 @@ import { acpEN, acpZHCN } from "./orchestrationAcp";
 import { ptyEN, ptyZHCN } from "./orchestrationPty";
 
 export const automationEN = {
+  ...calendarEN,
   ...importEN,
   ...checkpointEN,
   ...expiryEN,
@@ -238,6 +240,7 @@ export const automationEN = {
 };
 
 export const automationZHCN = {
+  ...calendarZHCN,
   ...importZHCN,
   ...checkpointZHCN,
   ...expiryZHCN,

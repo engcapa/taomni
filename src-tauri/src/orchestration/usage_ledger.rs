@@ -5,12 +5,8 @@ use super::contract::{ErrorCode, OrchestrationError};
 use super::pricing_table::PricingSnapshot;
 use super::scheduler::store_err;
 use super::store::OrchestrationStore;
-use super::usage::format_nano_usd_4dp;
-use chrono::{DateTime, FixedOffset, Utc};
 use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
-use std::collections::BTreeMap;
 
 pub use super::pricing_fetch::refresh_pricing_via_route;
 pub use super::pricing_table::{DEFAULT_PRICING_VERSION, PRICING_TTL_MS, default_pricing_rates};
@@ -40,31 +36,12 @@ pub struct CanonicalUsageInput {
     pub correction_reason: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct UsageSummaryReport {
-    pub timezone_offset_minutes: i32,
-    pub pricing_version: String,
-    pub pricing_stale: bool,
-    #[serde(default)]
-    pub pricing_unverified: bool,
-    pub total_non_cached_input: u64,
-    pub total_cache_read: u64,
-    pub total_cache_write: u64,
-    pub total_output: u64,
-    pub total_reasoning: u64,
-    pub total_tokens: u64,
-    pub known_estimated_nano_usd: String,
-    pub known_estimated_display_usd: String,
-    pub known_reported_nano_usd: String,
-    pub known_reported_display_usd: String,
-    pub pricing_gap_count: usize,
-    pub ambiguous_count: usize,
-    pub advisor_record_count: usize,
-    pub daily_buckets: Vec<Value>,
-    pub by_model: Vec<Value>,
-    pub by_source: Vec<Value>,
-}
+#[path = "usage_calendar.rs"]
+mod calendar;
+#[path = "usage_summary.rs"]
+mod summary;
+pub use calendar::UsageCalendar;
+pub use summary::UsageSummaryReport;
 
 /// R4-09: Normalize provider instance identifiers across realtime actors ("Claude Code", "Codex",
 /// "ACP · Gemini") and JSONL scanners ("claude-code", "codex", "acp") so cross-source reconciliation
@@ -452,222 +429,8 @@ impl OrchestrationStore {
         }
         Ok(())
     }
-
-    /// Query aggregated usage summary across `[from_ms, to_ms]` with optional source filter and
-    /// explicit timezone offset (minutes east of UTC) so daily buckets respect local calendar days.
-    pub fn query_usage_summary(
-        &self,
-        from_ms: Option<i64>,
-        to_ms: Option<i64>,
-        source_filter: Option<&str>,
-        tz_offset_minutes: i32,
-        now: i64,
-    ) -> Result<UsageSummaryReport, OrchestrationError> {
-        let snapshot = self.latest_pricing_snapshot();
-        let pricing_stale = !snapshot.valid_at(now);
-        let pricing_unverified = !snapshot.is_verified();
-        let pricing_version = snapshot.version;
-        let offset = FixedOffset::east_opt(tz_offset_minutes.clamp(-14 * 60, 14 * 60) * 60)
-            .unwrap_or_else(|| FixedOffset::east_opt(0).unwrap());
-
-        let schema_version: i32 = self
-            .conn
-            .query_row("PRAGMA user_version", [], |r| r.get(0))
-            .map_err(|e| store_err("read pricing provenance schema", e))?;
-        let pricing_window_column = if schema_version >= 16 {
-            "pricing_window_id"
-        } else {
-            "NULL"
-        };
-        let mut stmt = self
-            .conn
-            .prepare(
-                &format!("SELECT model, source_kind, category, input_tokens, cache_read_tokens,
-                        cache_write_5m_tokens, cache_write_1h_tokens, output_tokens,
-                        reasoning_tokens, usage_quality, price_quality, reported_cost_nano,
-                        estimated_cost_nano, observed_at_ms, pricing_version, {pricing_window_column}
-                 FROM usage_records
-                 WHERE (?1 IS NULL OR observed_at_ms >= ?1)
-                   AND (?2 IS NULL OR observed_at_ms <= ?2)
-                   AND (?3 IS NULL OR source_kind = ?3)
-                 ORDER BY observed_at_ms ASC"),
-            )
-            .map_err(|e| store_err("query usage summary failed", e))?;
-
-        let mut total_in = 0u64;
-        let mut total_cr = 0u64;
-        let mut total_cw = 0u64;
-        let mut total_out = 0u64;
-        let mut total_reas = 0u64;
-        let mut est_nano_sum = 0u128;
-        let mut rep_nano_sum = 0u128;
-        let mut pricing_gap_count = 0usize;
-        let mut ambiguous_count = 0usize;
-        let mut advisor_count = 0usize;
-
-        let mut daily: BTreeMap<String, ([u64; 6], u128)> = BTreeMap::new();
-        let mut by_model: BTreeMap<String, (u64, u128, usize, usize)> = BTreeMap::new();
-        let mut by_source: BTreeMap<String, (u64, usize)> = BTreeMap::new();
-
-        let rows = stmt
-            .query_map(params![from_ms, to_ms, source_filter], |r| {
-                Ok((
-                    r.get::<_, String>(0)?,
-                    r.get::<_, String>(1)?,
-                    r.get::<_, String>(2)?,
-                    r.get::<_, i64>(3)? as u64,
-                    r.get::<_, i64>(4)? as u64,
-                    r.get::<_, i64>(5)? as u64,
-                    r.get::<_, i64>(6)? as u64,
-                    r.get::<_, i64>(7)? as u64,
-                    r.get::<_, i64>(8)? as u64,
-                    r.get::<_, String>(9)?,
-                    r.get::<_, String>(10)?,
-                    r.get::<_, Option<String>>(11)?,
-                    r.get::<_, Option<String>>(12)?,
-                    r.get::<_, i64>(13)?,
-                    r.get::<_, Option<String>>(14)?,
-                    r.get::<_, Option<i64>>(15)?,
-                ))
-            })
-            .map_err(|e| store_err("iterate usage rows failed", e))?;
-
-        for row in rows.flatten() {
-            let (
-                model,
-                source,
-                cat,
-                nc_in,
-                cr,
-                cw5,
-                cw1h,
-                out_t,
-                reas,
-                u_qual,
-                p_qual,
-                rep,
-                est,
-                ts,
-                version,
-                pricing_window,
-            ) = row;
-            let cw = cw5.saturating_add(cw1h);
-            // Total tokens = non_cached_input + cache_read + cache_write + output (reasoning is subset of output!).
-            let row_tokens = nc_in
-                .saturating_add(cr)
-                .saturating_add(cw)
-                .saturating_add(out_t);
-            total_in = total_in.saturating_add(nc_in);
-            total_cr = total_cr.saturating_add(cr);
-            total_cw = total_cw.saturating_add(cw);
-            total_out = total_out.saturating_add(out_t);
-            total_reas = total_reas.saturating_add(reas);
-
-            if u_qual == "ambiguous" {
-                ambiguous_count += 1;
-            }
-            if cat == "advisor" {
-                advisor_count += 1;
-            }
-            let parsed_estimate = est.as_deref().and_then(|s| s.parse::<u128>().ok());
-            let pricing_gap = !matches!(p_qual.as_str(), "priced" | "estimated_fallback")
-                || parsed_estimate.is_none()
-                || version.as_deref().and_then(|version| {
-                    self.reference_cost_at(
-                        version,
-                        pricing_window,
-                        &model,
-                        ts,
-                        [nc_in, cr, cw5, cw1h, out_t, reas],
-                    )
-                }) != parsed_estimate;
-            if pricing_gap {
-                pricing_gap_count += 1;
-            }
-            let est_val = est
-                .as_deref()
-                .and_then(|s| s.parse::<u128>().ok())
-                .unwrap_or(0);
-            let rep_val = rep
-                .as_deref()
-                .and_then(|s| s.parse::<u128>().ok())
-                .unwrap_or(0);
-            est_nano_sum = est_nano_sum.saturating_add(est_val);
-            rep_nano_sum = rep_nano_sum.saturating_add(rep_val);
-
-            let day_key = DateTime::<Utc>::from_timestamp_millis(ts)
-                .unwrap_or_else(Utc::now)
-                .with_timezone(&offset)
-                .format("%Y-%m-%d")
-                .to_string();
-            let d_entry = daily.entry(day_key).or_insert(([0; 6], 0));
-            for (total, value) in d_entry
-                .0
-                .iter_mut()
-                .zip([nc_in, cr, cw, out_t, reas, row_tokens])
-            {
-                *total = total.saturating_add(value);
-            }
-            d_entry.1 = d_entry.1.saturating_add(est_val);
-
-            let m_entry = by_model.entry(model).or_insert((0, 0, 0, 0));
-            m_entry.0 = m_entry.0.saturating_add(row_tokens);
-            m_entry.1 = m_entry.1.saturating_add(est_val);
-            m_entry.2 += 1;
-            m_entry.3 += usize::from(pricing_gap);
-
-            let s_entry = by_source.entry(source).or_insert((0, 0));
-            s_entry.0 = s_entry.0.saturating_add(row_tokens);
-            s_entry.1 += 1;
-        }
-
-        let total_tokens = total_in
-            .saturating_add(total_cr)
-            .saturating_add(total_cw)
-            .saturating_add(total_out);
-
-        Ok(UsageSummaryReport {
-            timezone_offset_minutes: tz_offset_minutes,
-            pricing_version,
-            pricing_stale,
-            pricing_unverified,
-            total_non_cached_input: total_in,
-            total_cache_read: total_cr,
-            total_cache_write: total_cw,
-            total_output: total_out,
-            total_reasoning: total_reas,
-            total_tokens,
-            known_estimated_nano_usd: est_nano_sum.to_string(),
-            known_estimated_display_usd: format_nano_usd_4dp(est_nano_sum),
-            known_reported_nano_usd: rep_nano_sum.to_string(),
-            known_reported_display_usd: format_nano_usd_4dp(rep_nano_sum),
-            pricing_gap_count,
-            ambiguous_count,
-            advisor_record_count: advisor_count,
-            daily_buckets: daily
-                .into_iter()
-                .map(|(day, ([nc_in, cr, cw, out_t, reas, tokens], nano))| {
-                    json!({ "day": day, "date": day, "tokens": tokens, "totalTokens": tokens,
-                        "nonCachedInput": nc_in, "cacheRead": cr, "cacheWrite": cw,
-                        "output": out_t, "reasoning": reas, "estimatedNanoUsd": nano.to_string(),
-                        "estimatedUsd": format_nano_usd_4dp(nano) })
-                })
-                .collect(),
-            by_model: by_model
-                .into_iter()
-                .map(|(model, (tokens, nano, records, gaps))| {
-                    json!({ "model": model, "tokens": tokens, "totalTokens": tokens,
-                        "records": records, "estimatedUsd": format_nano_usd_4dp(nano),
-                        "estimatedNanoUsd": nano.to_string(), "estimatedDisplayUsd": format_nano_usd_4dp(nano),
-                        "pricingGaps": gaps })
-                })
-                .collect(),
-            by_source: by_source
-                .into_iter()
-                .map(|(source, (tokens, records))| {
-                    json!({ "source": source, "tokens": tokens, "totalTokens": tokens, "records": records })
-                })
-                .collect(),
-        })
-    }
 }
+
+#[cfg(test)]
+#[path = "usage_calendar_tests.rs"]
+mod calendar_tests;

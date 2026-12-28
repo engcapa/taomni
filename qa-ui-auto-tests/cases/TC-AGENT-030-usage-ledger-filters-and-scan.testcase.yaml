@@ -26,7 +26,7 @@ steps:
 - click: '[data-testid="usage-range-30d"]'
 - assert_attribute:
     selector: '[data-testid="usage-range-30d"]'
-    name: aria-pressed
+    name: aria-checked
     equals: 'true'
 - select_option:
     selector: '[data-testid="usage-source-filter"]'
@@ -175,6 +175,7 @@ verification:
   - id: R1
     requirement: Usage range selector, source filter, and pricing refresh update the ledger table cleanly.
     ui_standard:
+    - UI-BTN-09
     - UI-SEL-01
     - UI-BTN-01
     - UI-PAT-06
@@ -185,7 +186,7 @@ verification:
     - 15
     checkpoints:
     - step: 12
-      expectation: 30d range tab reflects active pressed state.
+      expectation: The 30d radio reflects the selected range.
     - step: 14
       expectation: Filtering by codex_jsonl updates model breakdown.
     - step: 16
@@ -341,6 +342,7 @@ verification:
     method: external
     reason: Dedicated R47 Core regression uses actual local proxy HTTP responses, persisted Settings writes and the price ledger. A matching hosted desktop test must additionally exercise the real Settings save control and concurrent Fleet refresh; this browser fixture cannot prove the native egress or SQLite boundary.
 ui_standard:
+- UI-BTN-09
 - UI-BTN-01
 - UI-DLG-04
 - UI-INP-03

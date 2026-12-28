@@ -595,15 +595,7 @@ pub(super) fn dispatch_command(
             store.import_statement(principal, &req.params, host.vault_locked, now)?
         }
         "usage.summary" => {
-            let from_ms = req.params.get("fromMs").and_then(Value::as_i64);
-            let to_ms = req.params.get("toMs").and_then(Value::as_i64);
-            let source = req.params.get("source").and_then(Value::as_str);
-            let tz = req
-                .params
-                .get("timezoneOffsetMinutes")
-                .and_then(Value::as_i64)
-                .unwrap_or(0) as i32;
-            let report = store.query_usage_summary(from_ms, to_ms, source, tz, now)?;
+            let report = store.usage_summary_for(&req.params, now)?;
             let seq = store.watermark_seq().unwrap_or(0);
             (
                 seq,

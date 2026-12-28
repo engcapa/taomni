@@ -75,3 +75,44 @@ export function documentHistoryFixture(args: Record<string, unknown>, generation
     })),
   };
 }
+
+// Calendar-only projection for renderer QA. A stale response changes the
+// selected source so the user must explicitly request a new summary.
+export function calendarFixture(params: Record<string, unknown>, state: { calendarRead?: boolean }): UsageSummaryReport {
+  const requested = typeof params.source === "string" ? params.source : null;
+  const days = typeof params.calendarDays === "number" ? params.calendarDays : null;
+  const now = new Date();
+  const first = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (days ?? 1) + 1);
+  const iso = (date: Date) => [date.getFullYear(), date.getMonth() + 1, date.getDate()]
+    .map((n) => String(n).padStart(2, "0")).join("-");
+  const stale = requested === "codex_jsonl" && !state.calendarRead;
+  if (stale) state.calendarRead = true;
+  const empty = requested === "codex_jsonl";
+  const priced = !empty && requested !== "realtime_provisional";
+  const source = requested ?? "claude_jsonl";
+  const nano = priced ? "640000000" : "0";
+  const usd = priced ? "0.6400" : "0.0000";
+  return {
+    calendar: { days, zone: String(params.timezoneName), source: stale ? "claude_jsonl" : requested,
+      startDate: days ? iso(first) : null, endDate: iso(now), fromMs: days ? first.getTime() : null, toMs: now.getTime() },
+    timezoneOffsetMinutes: -now.getTimezoneOffset(),
+    pricingVersion: "calendar-example",
+    pricingStale: false, pricingUnverified: false,
+    totalNonCachedInput: empty ? 0 : 27300, totalCacheRead: empty ? 0 : 12000,
+    totalCacheWrite: empty ? 0 : 3800, totalCacheWriteOneHour: empty ? 0 : 900,
+    totalOutput: empty ? 0 : 4800, totalReasoning: empty ? 0 : 700, totalTokens: empty ? 0 : 47900,
+    estimatedRecords: Number(priced), reportedRecords: Number(priced), fallbackRecords: Number(priced),
+    knownEstimatedNanoUsd: nano, knownEstimatedDisplayUsd: usd,
+    knownReportedNanoUsd: "0", knownReportedDisplayUsd: "0.0000",
+    pricingGapCount: !empty && !priced ? 1 : 0, ambiguousCount: 0, advisorRecordCount: 0,
+    dailyBuckets: empty ? [] : [{
+      date: iso(now), nonCachedInput: 27300, cacheRead: 12000, cacheWrite: 3800,
+      output: 4800, reasoning: 700, totalTokens: 47900, estimatedNanoUsd: nano,
+    }],
+    byModel: empty ? [] : [{
+      model: priced ? "claude-sonnet-4" : "acp-example", records: 1, totalTokens: 47900,
+      estimatedNanoUsd: nano, estimatedDisplayUsd: usd, pricingGaps: priced ? 0 : 1,
+    }],
+    bySource: empty ? [] : [{ source, records: 1, totalTokens: 47900 }],
+  };
+}

@@ -20,7 +20,7 @@ import { subscriptionFixture } from "./orchestrationSubscription";
 import { cliFixture, localReceiptFixture, resetCliFixture } from "./orchestrationCli";
 import { retentionFixture, resetRetentionFixture } from "./orchestrationRetention";
 import { handleP3StubCommand, resetP3StubState } from "./orchestrationP3";
-import { documentHistoryFixture, billingHistoryFixture, usagePricingFixture, usageSummaryFixture } from "./orchestrationUsage";
+import { calendarFixture, documentHistoryFixture, billingHistoryFixture, usagePricingFixture, usageSummaryFixture } from "./orchestrationUsage";
 import { handleBudgetRenewalFixture, handleAutomationFixture, resetBudgetRenewalFixture } from "./orchestrationBudget";
 
 const SAMPLE_DIFF_LINES = [
@@ -45,6 +45,7 @@ interface StubState {
   fixtureApplied?: string;
   dbCancelRequested?: boolean;
   importStatusRead?: boolean;
+  calendarRead?: boolean;
   copyPreview?: string;
   jobStopRequested?: boolean;
   generation: string;
@@ -552,7 +553,7 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
         ok: true,
         requestId,
         seq: String(state.seq),
-        result: usageSummaryFixture(params),
+        result: params.timezoneName ? calendarFixture(params, state) : usageSummaryFixture(params),
       } as unknown as T;
     }
 

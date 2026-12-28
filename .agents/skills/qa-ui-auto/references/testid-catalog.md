@@ -4152,9 +4152,16 @@
 - `[data-testid="fleet-unknown-resolved"]` — display — F-WS-6.fleet-unknown-resolved
 - `[data-testid="usage-cache-write"]` — display — F-WS-6.usage-cache-write
 - `[data-testid="usage-cached-tokens"]` — display — F-WS-6.usage-cached-tokens
+- `[data-testid="usage-calendar-retry"]` — interactive [optional] — F-WS-6.usage-calendar-retry
+- `[data-testid="usage-calendar-window"]` — display [optional] — F-WS-6.usage-calendar-window
+- `[data-testid="usage-calendar-error"]` — display [optional] — F-WS-6.usage-calendar-error
+- `[data-testid="usage-meter-evidence"]` — display [optional] — F-WS-6.usage-meter-evidence
 - `[data-testid="usage-week"]` — display — F-WS-6.usage-week
 - `[data-testid="usage-input-tokens"]` — display — F-WS-6.usage-input-tokens
 - `[data-testid="usage-output-tokens"]` — display — F-WS-6.usage-output-tokens
+- `[data-testid="usage-range-7d"]` — interactive [optional] — F-WS-6.usage-range-7d
+- `[data-testid="usage-range-92d"]` — interactive [optional] — F-WS-6.usage-range-92d
+- `[data-testid="usage-range-all"]` — interactive [optional] — F-WS-6.usage-range-all
 - `[data-testid="usage-range-30d"]` — interactive — F-WS-6.usage-range-30d
 - `[data-testid="usage-source-filter"]` — interactive — F-WS-6.usage-source-filter
 - `[data-testid="usage-billing-history"]` — interactive [optional] — F-WS-6.usage-billing-history

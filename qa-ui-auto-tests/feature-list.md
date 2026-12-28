@@ -17101,6 +17101,22 @@ controls:
 - id: usage-cached-tokens
   selector: '[data-testid="usage-cached-tokens"]'
   kind: display
+- id: usage-calendar-retry
+  selector: '[data-testid="usage-calendar-retry"]'
+  kind: interactive
+  optional: true
+- id: usage-calendar-window
+  selector: '[data-testid="usage-calendar-window"]'
+  kind: display
+  optional: true
+- id: usage-calendar-error
+  selector: '[data-testid="usage-calendar-error"]'
+  kind: display
+  optional: true
+- id: usage-meter-evidence
+  selector: '[data-testid="usage-meter-evidence"]'
+  kind: display
+  optional: true
 - id: usage-week
   selector: '[data-testid="usage-week"]'
   kind: display
@@ -17110,6 +17126,18 @@ controls:
 - id: usage-output-tokens
   selector: '[data-testid="usage-output-tokens"]'
   kind: display
+- id: usage-range-7d
+  selector: '[data-testid="usage-range-7d"]'
+  kind: interactive
+  optional: true
+- id: usage-range-92d
+  selector: '[data-testid="usage-range-92d"]'
+  kind: interactive
+  optional: true
+- id: usage-range-all
+  selector: '[data-testid="usage-range-all"]'
+  kind: interactive
+  optional: true
 - id: usage-range-30d
   selector: '[data-testid="usage-range-30d"]'
   kind: interactive
@@ -17464,6 +17492,8 @@ R47：`TC-AGENT-030` 原有浏览器流程与精确控件保持不变；新增 n
 R78 由 `TC-AGENT-005` R3 核对同一派发的多张审批单、边界按钮和只拒绝当前目标。
 
 R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013` 要求完整目录、旧确认、分批保护和实际 CLI 的原生回执。
+
+R158–R161 由 `TC-AGENT-058` 核对本地自然日、来源筛选、费用未知与真实零、键盘选择及拒绝旧结果。跨时区、账本真值和系统键盘另取原生证据。
 
 R154–R157 由 `TC-AGENT-057` 核对用量导入中断、目录选择、重新校验和拒绝后恢复。真实目录读写、跨窗口、取消、Vault 锁定和提交中断须取得托管证据。
 
