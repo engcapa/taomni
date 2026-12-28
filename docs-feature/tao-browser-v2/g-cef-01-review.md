@@ -32,6 +32,8 @@ The [supply-chain record](cef-supply-chain-preflight.md) identifies CEF 158.0.7,
 
 The [corrected direct launch](cef-windows-observations.md#corrected-profile-and-network-fallback) observed eight loader failures before release. [Eight independent loader controls](cef-windows-observations.md#windows-loader-controls) distinguished an inaccessible directory from a denied sibling DLL under two AppContainer policies. They validate the diagnostic method only. No CEF role has been cleared on that basis.
 
+The [host-first installation](cef-windows-observations.md#host-first-attempt-without-a-trust-transition) was uninstalled after the Windows trust prompt remained unanswered. The certificate set did not change. All seven execution modes in that attempt remain UNRUN. Comparing the two launchers still requires a trusted test environment and a successful independent trust receipt before starting either launcher.
+
 ## Process and surface contracts under test
 
 The launch comparison uses the same pinned bootstrap and client. Direct mode gives the supervisor one authenticated local pipe. Small-host mode puts the browser in a second kill-on-close Job and adds a separately authenticated pipe. Both start the child suspended, reject unknown commands, restrict the environment and compare the peer PID with the owned process. The controller checks active images, the HWND, cache directory, child tokens and heartbeat before it lets the client load a fixed document. Closing the window requires an ordered close and shutdown receipt plus process exit. The small host also reports browser exit. The production Plugin API, WebView window lease and permission protocol remain outside this experiment.

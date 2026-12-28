@@ -73,6 +73,19 @@ The installed version was rechecked and uninstalled, its temporary tree removed 
 | `container-before.json` and `container-after.json` | `404efad7384b00db34a6677fcf2c83eba632c428248a707ed2b09887d7d869d7` |
 | Operator log `f13c-live-1.log` | `5d0c5867ef84270b80c3b1e27ffe0e86fac24f84aa6c316ae342fc953c596328` |
 
+## Host-first attempt without a trust transition
+
+The operator prepared the same eight signed images in host-first order on `abd497523`, run `run-cd67a2e75b1ad114`. The temporary module archive SHA-256 was `57b63d2b51677d4a041bbbe89f653fc30e67a73953928431b0e8490c8cdd666f`. The real installer activated and reopened the package. Windows required interactive confirmation before adding the leaf. After more than 30 minutes with the prompt still pending, the supervisor withdrew the import by terminating only the verified, waiting operator before starting unrelated Native UI cases. No trust transition or engine launch occurred. All seven modes are UNRUN.
+
+The run failed as expected without the independent operator acknowledgement. The raw fields `trusted=false` and `restored=false` are preserved. Separate checks immediately before and after withdrawal and after uninstall verified 74 CurrentUser roots, the same original set digest above, and no QA leaf in either user's or machine's Root, My or TrustedPublisher stores. The seven container records were identical. Uninstall passed, the temporary directory was absent, and no QA host or CEF process remained.
+
+| Local artifact | SHA-256 |
+|---|---|
+| `run.json` | `1393fedc982b8a2e3622e6f147aaf33c2dc6558699681e4a477898e4b91a125b` |
+| `package.json` | `a892e9e8b393de38cc058ba9f4a1ab5fda478e31613e57e3d05ddef7d9aa56c0` |
+| `withdrawn.log` | `928dcf593346383b9dbf4c8e984df7747a9fec8d53686289e7c51fbed8b32557` |
+| Both container records | `5130fa3273da888f0118ba513494edc0e54ada4790a6581a1f19c8f0adb661ef` |
+
 ## Windows loader controls
 
 The independent [control](../../qa-ui-auto-tests/native/browser-v2/windows/loader/control.cc) loads one fixed DLL as a regular import and starts a second copy of itself. It uses neither CEF nor certificate trust. Both processes run in an owned kill-on-close Job. Every row uses a fresh registered package SID and copies of the same two pinned files under the disposable runtime layout. The ordinary AppContainer requests no capabilities. LPAC requests only the [registryRead capability](https://github.com/chromium/chromium/blob/5ff9b21a37fbc784561076fb23670ae4694bb605/sandbox/policy/win/sandbox_win.cc#L393-L395). Neither receives network capabilities.
