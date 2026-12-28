@@ -5,6 +5,7 @@ import { useT } from "../../../lib/i18n";
 import { offlineHtml, receiveOfflineHtml } from "../../../lib/openFile/offlineHtml";
 import { orderedHtmlReferences } from "../../../lib/openFile/localHtmlOwner";
 import { closeHtmlSelection } from "../../../lib/openFile/localHtmlClose";
+import { HtmlExitParticipant } from "../../../lib/openFile/localHtmlExit";
 import { loadLocalHtmlUiState } from "../../../lib/openFile/localHtmlTransferState";
 import { startWindowDrag } from "../../../lib/windowDrag";
 import { WindowControls } from "../../window/WindowControls";
@@ -58,6 +59,9 @@ export function HtmlPreviewWindow({ id }: { id: string }) {
       });
       if (disposed) { stopClose(); return; }
       stops.push(stopClose);
+      const stopExit = await new HtmlExitParticipant(offlineHtml, true).listen();
+      if (disposed) { stopExit(); return; }
+      stops.push(stopExit);
       await receiveOfflineHtml(label);
       if (disposed) return;
       for (const doc of orderedHtmlReferences(offlineHtml.getSnapshot())) loadLocalHtmlUiState(doc.id);

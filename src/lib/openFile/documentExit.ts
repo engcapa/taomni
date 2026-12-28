@@ -1,10 +1,11 @@
 /**
- * Core entry for the document-close transaction. Until local preview ownership
- * is independent, the old Browser coordinator is the sole transitional
- * participant. Ordinary exit, updater and MFA callers use only this entry.
+ * Ordinary exit, updater and MFA restart share one document transaction.
+ * The transitional participant issues the application receipt, and each
+ * offline window owns its own save, discard and cancellation decisions.
  */
 import * as legacy from "../browser/closeCoordinator";
 import { browserExitOperationId } from "./exitDecisions";
+import { prepareOfflineExit } from "./localHtmlExit";
 import {
   prepareDocumentExitApproval as prepareParticipant,
   type DocumentExitApproval,
@@ -21,6 +22,26 @@ const legacyBrowserParticipant: DocumentExitParticipant = {
   release: (receipt) => legacy.releaseBrowserExitGuard(receipt),
 };
 
-export function prepareDocumentExitApproval(): Promise<DocumentExitApproval | null> {
-  return prepareParticipant(legacyBrowserParticipant);
+export async function prepareDocumentExitApproval(): Promise<DocumentExitApproval | null> {
+  const primary = await prepareParticipant(legacyBrowserParticipant);
+  if (!primary) return null;
+  const receipt = primary.operationId();
+  if (!receipt) return { ...primary, isCurrent: () => false };
+  const offline = await prepareOfflineExit(receipt);
+  if (!offline) {
+    await primary.release();
+    return null;
+  }
+  return {
+    isCurrent: () => primary.isCurrent() && offline.current(),
+    operationId: primary.operationId,
+    async finalize() {
+      try { await offline.finalize(); }
+      finally { await primary.finalize(); }
+    },
+    async release() {
+      try { await offline.release(); }
+      finally { await primary.release(); }
+    },
+  };
 }

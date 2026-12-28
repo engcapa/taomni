@@ -34,7 +34,7 @@ fn a_stale_or_duplicate_member_prevents_every_close() {
     assert!(f.registry.lookup(&other.token).is_none());
 }
 
-fn second(f: &Fixture) -> Preview {
+pub(super) fn second(f: &Fixture) -> Preview {
     let path = f._directory.path().join("two.htm");
     fs::write(&path, "<p>second</p>").unwrap();
     let issued = f

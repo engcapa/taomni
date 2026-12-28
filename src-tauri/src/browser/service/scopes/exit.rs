@@ -43,6 +43,10 @@ impl Batch {
     }
 }
 impl BrowserRuntime {
+    pub(crate) fn has_exit_batch(&self, operation: &str) -> bool {
+        self.exit_batch(operation).is_ok()
+    }
+
     fn exit_batch(&self, op: &str) -> Result<Batch, BrowserError> {
         let r = self.registry.lock().unwrap_or_else(|p| p.into_inner());
         r.exit

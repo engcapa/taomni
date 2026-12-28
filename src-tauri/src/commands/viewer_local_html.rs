@@ -7,6 +7,7 @@ use crate::{
         LocalSource, PreviewAccessError, PreviewAccessKind,
         owner::{
             DetachedGroup, Lease, Opened, Owner, PendingDocument, Preview, Selection, Version,
+            exit::{Claim, Round},
         },
         pending::LocalGrantSummary,
     },
@@ -28,6 +29,21 @@ mod window;
 )]
 enum Request {
     Attach {},
+    ReviewExit {
+        operation_id: String,
+    },
+    ReleaseExit {
+        operation_id: String,
+    },
+    ClaimExit {
+        instance: String,
+        notice: String,
+    },
+    AnswerExit {
+        instance: String,
+        notice: String,
+        accepted: bool,
+    },
     Grant {
         instance: String,
         path: String,
@@ -93,6 +109,7 @@ enum Request {
 #[derive(Debug, Serialize)]
 #[serde(untagged)]
 enum Reply {
+    Exit(Claim),
     Attached(Lease),
     Granted(LocalGrantSummary),
     Open(Opened),
@@ -148,6 +165,17 @@ fn operation(owner: &Owner, label: &str, request: Request) -> Result<Reply, Fail
     };
     Ok(match request {
         Request::Attach {} => return Err(denied("native-attach-required")),
+        Request::ReviewExit { .. } | Request::ReleaseExit { .. } | Request::ClaimExit { .. } => {
+            return Err(denied("native-exit-required"));
+        }
+        Request::AnswerExit {
+            instance,
+            notice,
+            accepted,
+        } => {
+            owner.answer_exit(&lease(instance), &notice, accepted)?;
+            Reply::Closed
+        }
         Request::Focus { .. } | Request::AcceptFocus { .. } => {
             return Err(denied("native-focus-required"));
         }
@@ -266,6 +294,40 @@ async fn viewer_local_html(
         return attach(&app, &window, &owner);
     }
     let label = window.label().to_owned();
+    if let Request::ReviewExit { operation_id } = request {
+        if label != "main" {
+            return Err(denied("main-exit-required"));
+        }
+        let return_focus = crate::runtime::document_lifecycle::offline::review(&app, &operation_id)
+            .await
+            .map_err(|_| denied("preview-exit-stale"))?;
+        if return_focus && (!window::allowed(&app, &window, &owner) || !window::show(&window)) {
+            crate::runtime::document_lifecycle::offline::release(
+                &app,
+                &owner,
+                &operation_id,
+                false,
+            );
+            return Err(denied("preview-exit-window"));
+        }
+        return Ok(Reply::Closed);
+    }
+    if let Request::ReleaseExit { operation_id } = request {
+        if label != "main" {
+            return Err(denied("main-exit-required"));
+        }
+        crate::runtime::document_lifecycle::offline::release(&app, &owner, &operation_id, false);
+        return Ok(Reply::Closed);
+    }
+    if let Request::ClaimExit { instance, notice } = request {
+        let lease = Lease { label, instance };
+        let claim = owner.claim_exit(&lease, &notice)?;
+        if claim.round == Round::Review && !window::show(&window) {
+            let _ = owner.answer_exit(&lease, &notice, false);
+            return Err(denied("preview-exit-window"));
+        }
+        return Ok(Reply::Exit(claim));
+    }
     if let Request::Detach {
         instance,
         documents,

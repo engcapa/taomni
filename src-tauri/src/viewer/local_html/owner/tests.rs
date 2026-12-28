@@ -3,6 +3,7 @@ use crate::viewer::local_html::{PreviewAccessKind, protocol::serve_async};
 use std::fs;
 use tauri::http::{Request, StatusCode};
 
+mod exit;
 mod focus;
 mod transfer;
 

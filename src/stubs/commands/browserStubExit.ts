@@ -11,6 +11,7 @@ import {
   type LocalDocSnapshot,
 } from "../../lib/ipc/browser";
 import { emitTo } from "../tauri-event";
+import { documentPathKey } from "../../lib/openFile/pathIdentity";
 import {
   browserError,
   loadState,
@@ -162,8 +163,16 @@ export function stubExitPrepare(state: BrowserStubState, docs: readonly LocalDoc
       localTabs: localTabs(group),
     });
   }
+  // A path-only snapshot may belong to another document participant.
+  // Match only a real local tab before taking responsibility for its edit.
+  const owned = docs.flatMap(doc => {
+    const match = windows[0].localTabs.find(tab =>
+      (!doc.tabId || doc.tabId === tab.tabId) && documentPathKey(doc.path) === documentPathKey(tab.path));
+    if (!match && doc.tabId) throw browserError("STALE_OWNER", false, "close-stale");
+    return match ? [{ ...doc, tabId: match.tabId, path: match.path }] : [];
+  });
   const operationId = nextId(state, "exit");
-  const batch: StubExitBatch = { operationId, revision, createdAt: Date.now(), docs: [...docs], windows };
+  const batch: StubExitBatch = { operationId, revision, createdAt: Date.now(), docs: owned, windows };
   state.exitBatch = batch;
   delete state.pendingExitFinalize;
   saveState(state);
@@ -182,10 +191,10 @@ export function stubExitPrepare(state: BrowserStubState, docs: readonly LocalDoc
       intent: "exit",
     });
   }
-  const dirty = docs
+  const dirty = owned
     .filter((doc) => doc.dirty)
     .map((doc) => ({
-      tabId: doc.tabId || `hidden-${doc.path}`,
+      tabId: doc.tabId,
       path: doc.path,
       editVersion: doc.editVersion ?? 0,
       readOnly: Boolean(doc.readOnly),
@@ -199,7 +208,7 @@ export function stubExitPrepare(state: BrowserStubState, docs: readonly LocalDoc
     groupId: mainGroup?.id ?? "",
     revision,
     tabIds: mainGroup ? mainGroup.tabs.map((tab) => tab.id) : [],
-    items: itemsForGroup(mainGroup, docs),
+    items: itemsForGroup(mainGroup, owned),
     dirty,
     leave: [],
     platformLeaveSupported: true,

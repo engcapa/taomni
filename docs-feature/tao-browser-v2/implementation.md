@@ -127,6 +127,8 @@
 
 - **退出回执**　`95c17f1a3` 和 `9dea9b529` 处理旧 IPC 在原生完成通知后才返回的情况。提交、取消均须匹配原操作，避免旧回调丢弃新草稿、取消新提示或解除编辑器锁定。回归先复现两种错误，32 项相关单测均通过。TC-BV2-003 扩至 86 步，Windows Browser、Native 均通过，覆盖再次编辑和第四次退出时取消。原生通知竞态由单测控制时序，实际更新和 MFA 重启仍待验收，见[回执](development-checkpoints.md#exit-approval-and-regression-evidence)。
 
+- **独立文档参与退出**　Core 逐窗核对预览实例和文档代次，退出前重新检查并冻结，确认清理成功后才发出丢弃请求。新增 TC-BV2-OFFLINE-MAIN-001、TC-BV2-OFFLINE-EXIT-001，原始失败和重跑均见[开发记录](development-checkpoints.md#cp-01a--application-exit-for-offline-windows-2026-12-28)。Windows B 3/3、N 6/6，保留取消退出后的原文件与新旧两次编辑。真实退出、更新和 MFA 重启仍待验证。
+
 <a id="task-01b"></a>
 ### TASK-01B　应用代理与其他消费者解耦
 

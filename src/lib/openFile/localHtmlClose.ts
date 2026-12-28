@@ -3,7 +3,8 @@
  * or close. A selection shared with another tab retains its editor.
  */
 import { useDocumentStore } from "../../stores/documentStore";
-import type { LocalHtmlReference } from "../ipc/localHtml";
+import type { LocalHtmlReference, LocalHtmlVersion } from "../ipc/localHtml";
+import { browserOwnsExitDecision } from "./exitDecisions";
 import { viewerReleaseTemp } from "../viewer";
 import {
   beginOperation, captureReturnFocus, closePrompt, decisionError, endOperation, nextOperationId,
@@ -118,6 +119,52 @@ function release(review: Review, transferred: boolean): void {
     if (current) store.release(ref.path);
     else if (temporary) void viewerReleaseTemp(ref.path).catch(() => undefined);
   }
+}
+
+export interface HtmlExitReview {
+  current(): boolean;
+  discards: ReadonlyMap<string, number>;
+  commit(): boolean;
+}
+
+/** The shared prompt finishes before any other exit participant is asked.
+ * Return a version-bound decision. A later cancellation simply drops it.
+ */
+export async function reviewHtmlExit(
+  owner: LocalHtmlOwner, versions: readonly LocalHtmlVersion[], valid: () => boolean,
+): Promise<HtmlExitReview | null> {
+  const snapshot = owner.getSnapshot();
+  const refs = orderedHtmlReferences(snapshot);
+  const ids = new Map(versions.map(doc => [doc.id, doc.generation]));
+  if (!ids.size || ids.size !== versions.length || ids.size !== refs.length ||
+    refs.some(doc => ids.get(doc.id) !== doc.generation)) return null;
+  const review = collect(snapshot, new Set(ids.keys()));
+  // A transitional viewer can share an editor with the old surface. Never
+  // review or discard that exact edit twice for the same application exit.
+  review.entries = review.entries.filter(entry => !browserOwnsExitDecision(entry.key, entry.editVersion));
+  const current = () => valid() && owner.getSnapshot() === snapshot;
+  if (!await decisions(review, "exit", current)) return null;
+  const discards = new Map(review.entries.filter(entry => review.discard.has(entry.key))
+    .map(entry => [entry.key, entry.editVersion]));
+  let committed = false;
+  const verify = () => {
+    if (committed) return false;
+    try { assertCurrent(review, current); } catch { return false; }
+    return true;
+  };
+  return {
+    current: verify, discards,
+    commit() {
+      if (!verify()) return false;
+      committed = true;
+      let complete = true;
+      for (const [key, revision] of discards) {
+        const ref = review.files.get(key)!;
+        if (!useDocumentStore.getState().discardIfVersion(ref.path, revision)) complete = false;
+      }
+      return complete;
+    },
+  };
 }
 
 export async function closeHtmlSelection(

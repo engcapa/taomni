@@ -91,6 +91,11 @@ export class LocalHtmlOwner {
 
   getSnapshot = (): ViewerSnapshot => this.state;
 
+  /** The native exit challenge must match the already attached instance. */
+  exitInstance(): string | undefined {
+    return this.lease?.instance;
+  }
+
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);
     return () => { this.listeners.delete(listener); };

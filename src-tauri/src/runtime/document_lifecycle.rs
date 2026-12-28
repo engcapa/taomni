@@ -1,9 +1,8 @@
 //! Core-owned document lifecycle boundary.
 //!
-//! The current implementation delegates the owner/decision receipt to the
-//! surviving legacy Browser actors. Application shutdown and privileged restart
-//! callers borrow only this boundary; the legacy adapter can be replaced by the
-//! independent local-document owner without changing the shutdown protocol.
+//! Application shutdown and privileged restart share a reversible freeze for
+//! the offline viewer and the surviving legacy Browser actors.
+pub(crate) mod offline;
 use crate::state::AppState;
 use std::{future::Future, time::Duration};
 use tauri::{AppHandle, Manager};
@@ -12,10 +11,9 @@ use tauri::{AppHandle, Manager};
 /// irreversible migration. A supplied receipt is revalidated during prepare.
 pub(crate) fn require_approval(app: &AppHandle, approval: Option<&str>) -> Result<(), String> {
     if approval.is_none() {
-        app.state::<AppState>()
-            .core
-            .browser
-            .ensure_unguarded_safe()?;
+        let state = app.state::<AppState>();
+        state.core.local_html.ensure_unguarded_safe()?;
+        state.core.browser.ensure_unguarded_safe()?;
     }
     Ok(())
 }
@@ -25,6 +23,7 @@ pub(crate) fn require_approval(app: &AppHandle, approval: Option<&str>) -> Resul
 /// Only the committed worker can apply final decisions.
 pub(crate) struct PreparedDocumentExit {
     app: AppHandle,
+    offline: offline::Freeze,
     rollback: ResumeOnDrop<Box<dyn FnOnce() + Send>>,
 }
 
@@ -63,6 +62,7 @@ pub(crate) async fn prepare(
     if let Some(operation) = approval {
         state.core.browser.recheck_exit(operation).await?;
     }
+    let offline = offline::Freeze::prepare(app, state.core.local_html.clone(), approval).await?;
     state.core.browser.prepare_for_exit(app, approval)?;
     let owner = app.clone();
     let resume: Box<dyn FnOnce() + Send> = Box::new(move || {
@@ -72,6 +72,7 @@ pub(crate) async fn prepare(
     });
     Ok(PreparedDocumentExit {
         app: app.clone(),
+        offline,
         rollback: ResumeOnDrop::new(resume),
     })
 }
@@ -91,6 +92,7 @@ impl PreparedDocumentExit {
 
         let finalized = state.core.browser.finalize_actors();
         let deadline = tokio::time::Instant::now() + Duration::from_millis(2500);
+        self.offline.finalize().await;
         while finalized
             .iter()
             .any(|(service, id)| service.exit_finalize_pending(id))

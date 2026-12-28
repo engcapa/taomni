@@ -20,6 +20,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+pub(crate) mod exit;
 mod focus;
 pub(crate) use focus::Version;
 mod transfer;
@@ -56,15 +57,24 @@ struct Lifecycle {
     windows: HashMap<String, String>,
     activations: focus::Activations,
     transfers: transfer::Transfers,
+    exit: Option<exit::Batch>,
     locked: bool,
     scripts: bool,
     revision: Option<u64>,
 }
 
 impl Lifecycle {
-    fn verify(&self, lease: &Lease) -> Result<()> {
+    fn verify_instance(&self, lease: &Lease) -> Result<()> {
         if self.locked || self.windows.get(&lease.label) != Some(&lease.instance) {
             return Err(stale("preview-window"));
+        }
+        Ok(())
+    }
+
+    fn verify(&self, lease: &Lease) -> Result<()> {
+        self.verify_instance(lease)?;
+        if self.exit.as_ref().is_some_and(exit::Batch::frozen) {
+            return Err(stale("preview-exiting"));
         }
         Ok(())
     }
@@ -159,6 +169,9 @@ impl Owner {
         if state.locked {
             return Err(stale("preview-locked"));
         }
+        if state.exit.as_ref().is_some_and(exit::Batch::frozen) {
+            return Err(stale("preview-exiting"));
+        }
         let _active = self.scope.active()?;
         let fresh = !state.windows.contains_key(label);
         let instance = state.windows.entry(label.into()).or_insert_with(new_token);
@@ -173,8 +186,11 @@ impl Owner {
 
     pub(crate) fn detach(&self, lease: &Lease) -> usize {
         let mut state = self.lifecycle();
-        if state.verify(lease).is_err() {
+        if state.verify_instance(lease).is_err() {
             return 0;
+        }
+        if let Some(batch) = state.exit.as_mut() {
+            batch.forget_window(lease);
         }
         state.windows.remove(&lease.label);
         state.activations.forget_window(lease);
@@ -198,6 +214,7 @@ impl Owner {
         let mut state = self.lifecycle();
         state.locked = locked;
         if locked {
+            state.exit = None;
             state.windows.clear();
             state.activations = Default::default();
             state.transfers = Default::default();

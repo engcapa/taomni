@@ -5,6 +5,7 @@ import { useT, type TranslateFn } from "../../../lib/i18n";
 import { getAppPlatform, isTauriRuntime } from "../../../lib/runtime";
 import { localPreviewFailure, orderedHtmlReferences, type LocalHtmlOwner } from "../../../lib/openFile/localHtmlOwner";
 import { closeHtmlSelection } from "../../../lib/openFile/localHtmlClose";
+import { useOfflineExit } from "../../../lib/openFile/localHtmlExit";
 import { offlineHtml } from "../../../lib/openFile/offlineHtml";
 import { openWebLink } from "../../../lib/browser/openWebLink";
 import { Button } from "../../ui/Button";
@@ -49,10 +50,11 @@ export function OfflineHtmlWorkspace({ owner = offlineHtml, tabStripHost, detach
     return () => { mounted.current = false; };
   }, []);
   useEffect(() => { setMessage(""); setError(""); }, [state.activeId]);
-  const busy = action !== undefined;
+  const exiting = useOfflineExit(s => !!s.held);
+  const busy = action !== undefined || exiting;
 
   const run = useCallback(async (kind: Action, ids: readonly string[]) => {
-    if (running.current || state !== owner.getSnapshot()) return;
+    if (running.current || state !== owner.getSnapshot() || useOfflineExit.getState().held) return;
     running.current = true;
     setAction(kind);
     setMessage("");
@@ -85,7 +87,7 @@ export function OfflineHtmlWorkspace({ owner = offlineHtml, tabStripHost, detach
   useEffect(() => {
     const key = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.altKey ||
-        event.repeat || !state.activeId || state !== owner.getSnapshot() ||
+        event.repeat || useOfflineExit.getState().held || !state.activeId || state !== owner.getSnapshot() ||
         document.querySelector('[aria-modal="true"], [role="menu"]')) return;
       const mod = getAppPlatform() === "macos" ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
       if (mod && !event.shiftKey && event.key.toLowerCase() === "w") {
@@ -119,7 +121,7 @@ export function OfflineHtmlWorkspace({ owner = offlineHtml, tabStripHost, detach
         {active ? (
           <LocalHtmlDocument key={active.id} id={active.id} generation={active.generation}
             path={active.path} source={active.source} readOnlyReason={active.readOnlyReason ?? undefined}
-            active preview={active} transferLocked={committing} allowScripts={active.allowScripts}
+            active preview={active} transferLocked={committing || exiting} allowScripts={active.allowScripts}
             links={links} reload={() => owner.reload(active)} describeFailure={cause => describe(t, cause)} />
         ) : pending ? (
           <div className="html-doc-pending" data-testid="html-needs-open">

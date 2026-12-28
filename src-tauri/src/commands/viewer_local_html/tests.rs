@@ -33,6 +33,10 @@ fn protocol_rejects_extra_authority_and_omitted_instance_or_generation() {
         );
     }
     for invalid in [
+        json!({"op":"reviewExit","operationId":"exit","window":"child"}),
+        json!({"op":"claimExit","instance":"owner","notice":"a","round":"commit"}),
+        json!({"op":"answerExit","notice":"a","accepted":true}),
+        json!({"op":"commitExit","instance":"owner","operationId":"exit"}),
         json!({"op":"attach","label":"main"}),
         json!({"op":"snapshot"}),
         json!({"op":"open","grantId":"id", "instance":"instance"}),
