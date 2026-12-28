@@ -53,16 +53,31 @@ On the pinned Windows input, SignTool accepted 236/236 members, rejected the cha
 
 Run `python -m unittest discover -s qa-ui-auto-tests/native/runbooks -p "test_*cef*.py"` for 16 unit checks. The wrong-architecture and damaged image inputs are synthetic. Space exhaustion and rename refusal use injected errors. A real hard link and an occupied destination are refused on the temporary filesystem. An independent prior-version sentinel is checked after each new test. Real package install, crash recovery, concurrent mutation and sandbox startup remain separate checks.
 
+## Disposable Windows Authenticode build (2026-12-28)
+
+The first control client uses the C++ wrapper in the pinned minimal archive. This isolates the upstream bootstrap and sandbox contract before choosing a production binding. The [pinned sandbox instructions](https://github.com/chromiumembedded/cef/blob/89004482e7003e635a6178275ac8c294c1512103/docs/sandbox_setup.md#windows) specify a single bootstrap EXE and adjacent client DLL. The [corresponding signing instructions](https://github.com/chromiumembedded/cef/blob/89004482e7003e635a6178275ac8c294c1512103/docs/code_signing.md#windows) require a matching bootstrap and chrome_elf identity. No component from the separate Spotify catalog tree is substituted.
+
+Run in a Windows x64 Visual Studio 2022 developer shell with MSVC, Ninja, CMake, Windows SDK, PowerShell 7.4+ and Python 3.11+. Keep the printed receipt hash separately for the installation check.
+
+```powershell
+python qa-ui-auto-tests/native/browser-v2/windows/candidate.py qa-ui-auto-report/_local/bv2-cef-preflight
+python -m unittest discover -s qa-ui-auto-tests/native/browser-v2/windows
+```
+
+- The build inspects the compressed input and member inventory, validates the extracted SDK, compiles a Release DLL with the official wrapper, and keeps the GUI bootstrap, runtime files, locales and both notices. The client requires API 15800, a matching version and sandbox hash and a connected parent supervisor. There is no standalone URL or sandbox opt-out. The CEF code is confined to the QA harness.
+- The signing script creates a single-use 3072-bit RSA code-signing identity in memory. The key is disposed after signing and has no trust-store installation or timestamp. Verification requires the specific Windows Authenticode result `CERT_E_UNTRUSTEDROOT`, the exact certificate SHA-256, the QA subject, and a one-certificate chain for code signing in an in-process custom trust store. A generic PowerShell error cannot pass. Microsoft's d3dcompiler_47.dll retains its original bytes and Windows trust check. QA trust is valid only within the exercise. Distribution still requires a separate signing and timestamp decision.
+- On this machine MSVC 19.44.35230 built 218 targets. The fresh directory and reopened sibling contained 236 files, 445,755,438 bytes, including seven QA-signed images and the Microsoft file. Unsigned client SHA-256 `6e3e16fdf4e3cc577bb59ac4d7656c1364fbde5deda92dbad882545bdfea4c16`. Initial local build receipt `bv2-cef-qa/candidate-1de3d69acd1cf1b3/build.json` SHA-256 `d925e2784e0f0be657fc5fd2ddd89ec2115a04488724e1fc5a121ad70b2680a7`. A wrong certificate pin was refused. A byte changed in a copy of the signed bootstrap produced `TRUST_E_BAD_DIGEST` (80096010). The original passed again. Four layout/PE unit tests passed. Neither successful signing nor the existence of a sandbox pointer proves live renderer isolation.
+
 ## Required before a pin is accepted
 
 | Item | State |
 |---|---|
 | Exact Rust binding crate/lock checksums and reviewed dependency/license inventory | Upstream checksums verified, final lock and license review pending |
-| Exact windows-x86_64 CEF archive, source/build identity, SHA-256 and notices | Candidate inventory verified, package inclusion pending |
-| Matching signed bootstrap/client/CEF resources and independently verified sandbox | UNRUN |
+| Exact windows-x86_64 CEF archive, source/build identity, SHA-256 and notices | Verified in the disposable Windows QA payload. Package installation pending |
+| Matching signed bootstrap/client/CEF resources and independently verified sandbox | QA payload signed and reopened. Runtime UNRUN |
 | Isolated signed package install, corrupt/absent/mismatched resource and rollback cases | UNRUN |
 | Windows real CEF control window and OSR, input, process/route/storage observations | UNRUN |
 | macOS/Linux | UNRUN by development scope; individual gate evidence required later |
 | Numeric resource/latency budgets and final presentation choice | User approval and PoC evidence required |
 
-02A still needs an isolated signed candidate. 02B–02E provide actual runtime and performance evidence. No plugin product development is claimed here.
+02A still needs the signed module envelope and installation evidence. 02B–02E provide actual runtime and performance evidence. No plugin product development is claimed here.

@@ -1,0 +1,275 @@
+"""Build one disposable Windows candidate from the pinned, local minimal SDK.
+
+Requires an x64 Visual Studio developer shell. No network, certificate import,
+release key or installed application is needed. This file never starts CEF.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import secrets
+import shutil
+import struct
+import subprocess
+import sys
+import tarfile
+import tempfile
+
+PROJECT = Path(__file__).resolve().parent
+ROOT = PROJECT.parents[3]
+WORK = ROOT / "qa-ui-auto-report/_local/bv2-cef-qa"
+sys.path.insert(0, str(ROOT / "qa-ui-auto-tests/native/runbooks"))
+from verify_cef_catalog_windows import check_tree, file_digest, publish_verified
+from verify_cef_windows import NOTICES, PINS, VERSION, check_distribution, inspect, relative, require
+
+PIN = PINS["minimal"]
+EXE = "taomni_cef_qa.exe"
+CLIENT = "taomni_cef_qa.dll"
+VENDOR = "d3dcompiler_47.dll"
+QA_IMAGES = {
+    EXE, CLIENT, "chrome_elf.dll", "libcef.dll", "dxcompiler.dll",
+    "vk_swiftshader.dll", "vulkan-1.dll",
+}
+RELEASE = {
+    "bootstrap.exe", "chrome_elf.dll", "libcef.dll", VENDOR, "dxcompiler.dll",
+    "vk_swiftshader.dll", "vulkan-1.dll", "vk_swiftshader_icd.json",
+    "v8_context_snapshot.bin",
+}
+NEEDED = {
+    "resources.pak", "icudtl.dat", "chrome_100_percent.pak", "chrome_200_percent.pak",
+    "locales/en-US.pak", "locales/zh-CN.pak", *NOTICES,
+}
+SDK_FILES = {"Release/libcef.lib", "CMakeLists.txt", "README.txt", "LICENSE.txt"}
+
+
+def runtime_map(files: dict) -> dict[str, str]:
+    """Keep one bootstrap, all CEF data, licenses and locales, no SDK."""
+    mapping = {}
+    seen = set()
+    for name in files:
+        relative(name, "")
+        if name in NOTICES:
+            target = name
+        elif name.startswith("Resources/"):
+            target = name.removeprefix("Resources/")
+        elif name.startswith("Release/"):
+            target = name.removeprefix("Release/")
+            if target in {"libcef.lib", "bootstrapc.exe"}:
+                continue
+            require(target in RELEASE, "unknown release file")
+            if target == "bootstrap.exe":
+                target = EXE
+        else:
+            continue
+        require(target.casefold() not in seen, "payload path collision")
+        require(not target.lower().endswith((".dll", ".exe", ".lib"))
+                or (name.startswith("Release/") and target != CLIENT),
+                "unexpected executable or build input")
+        mapping[name] = target
+        seen.add(target.casefold())
+    require(NEEDED <= set(mapping.values()), "missing notice or resource")
+    require(all("Release/" + name in mapping for name in RELEASE), "missing helper or library")
+    return mapping
+
+
+def extract(cache: Path, sdk: Path, runtime: Path) -> tuple[dict, dict]:
+    files, metadata = inspect(cache, PIN)
+    check_distribution("minimal", files, metadata)
+    mapping = runtime_map(files)
+    payload = {dest: files[name] for name, dest in mapping.items()}
+    kit = {name: entry for name, entry in files.items()
+           if name in SDK_FILES or name.startswith(("cmake/", "include/", "libcef_dll/"))}
+    sdk.mkdir()
+    runtime.mkdir()
+    require(shutil.disk_usage(runtime).free >= 4 * 1024**3,
+            "insufficient space for build, package, snapshot, staged tree and proof")
+    with (cache / PIN.filename).open("rb") as source:
+        require(hashlib.file_digest(source, "sha256").hexdigest() == PIN.digest,
+                "archive changed after initial verification")
+        source.seek(0)
+        with tarfile.open(fileobj=source, mode="r|*") as archive:
+            for member in archive:
+                if member.isdir():
+                    continue
+                name = relative(member.name, PIN.root)
+                require(member.isfile() and not member.issparse() and name in files
+                        and member.size == files[name]["bytes"], "unexpected SDK entry")
+                targets = []
+                if name in kit:
+                    targets.append(sdk / name)
+                if name in mapping:
+                    targets.append(runtime / mapping[name])
+                if not targets:
+                    continue
+                for target in targets:
+                    target.parent.mkdir(exist_ok=True, parents=True)
+                    require(target.resolve() == target, "linked staging destination")
+                with archive.extractfile(member) as data, targets[0].open("xb") as out:
+                    shutil.copyfileobj(data, out)
+                for target in targets[1:]:
+                    with targets[0].open("rb") as src, target.open("xb") as out:
+                        shutil.copyfileobj(src, out)
+    check_tree(sdk, kit)
+    check_tree(runtime, payload)
+    return kit, payload
+
+
+def check_bootstrap(path: Path) -> None:
+    with path.open("rb") as stream:
+        header = stream.read(64)
+        require(len(header) == 64 and header[:2] == b"MZ", "invalid bootstrap")
+        offset = struct.unpack_from("<I", header, 60)[0]
+        require(64 <= offset <= path.stat().st_size - 96, "invalid bootstrap offset")
+        stream.seek(offset)
+        pe = stream.read(96)
+        require(pe[:4] == b"PE\0\0" and struct.unpack_from("<H", pe, 4)[0] == 0x8664,
+                "bootstrap is not Windows x64")
+        length, flags, magic = struct.unpack_from("<HHH", pe, 20)
+        require(72 <= length <= path.stat().st_size - offset - 24 and flags & 0x2002 == 2
+                and magic == 0x20B and struct.unpack_from("<H", pe, 92)[0] == 2,
+                "expected PE32+ Windows GUI application")
+
+
+def identity(path: Path) -> dict:
+    return {"bytes": path.stat().st_size, "sha256": file_digest(path)}
+
+
+def compile_client(sdk: Path, build: Path) -> Path:
+    log = build.parent / "compile.log"
+    commands = [
+        ["cmake", "-G", "Ninja", "-S", str(PROJECT), "-B", str(build), f"-DCEF_ROOT={sdk}",
+         "-DCMAKE_BUILD_TYPE=Release", "-DUSE_SANDBOX=ON", "-DUSE_INSTALLER=OFF",
+         "-DUSE_ATL=OFF", "-DCMAKE_CXX_COMPILER=cl.exe", "-DCMAKE_C_COMPILER=cl.exe"],
+        ["cmake", "--build", str(build), "--parallel", "12"],
+    ]
+    with log.open("xb") as output:
+        for command in commands:
+            subprocess.run(command, check=True, timeout=900, stdout=output, stderr=subprocess.STDOUT)
+    return build / CLIENT
+
+
+def authenticode(runtime: Path, pin: str | None = None) -> dict:
+    shell = Path(os.environ["ProgramFiles"]) / "PowerShell/7/pwsh.exe"
+    args = [str(shell), "-NoProfile", "-NonInteractive", "-File", str(PROJECT / "sign-qa.ps1"),
+            "-Runtime", str(runtime)]
+    if pin is not None:
+        require(len(pin) == 64 and len(bytes.fromhex(pin)) == 32, "invalid QA certificate pin")
+        args += ["-VerifyPin", pin]
+    result = subprocess.run(args, check=True, stdout=subprocess.PIPE, timeout=180)
+    observation = json.loads(result.stdout)
+    require(set(observation["qaImages"]) == QA_IMAGES and observation["microsoftImage"] == VENDOR,
+            "unexpected signing inventory")
+    require(pin is None or pin == observation["certificateSha256"], "QA identity changed")
+    return observation
+
+
+def sign_payload(runtime: Path, payload: dict, client: Path) -> tuple[dict, dict]:
+    check_tree(runtime, payload)
+    require(client.name == CLIENT and not client.is_symlink() and client.is_file(),
+            "missing client output")
+    payload = {**payload, CLIENT: identity(client)}
+    with client.open("rb") as source, (runtime / CLIENT).open("xb") as target:
+        shutil.copyfileobj(source, target)
+    check_tree(runtime, payload)
+    check_bootstrap(runtime / EXE)
+    proof = authenticode(runtime)
+    signed = {name: identity(runtime / name) if name in QA_IMAGES else original
+              for name, original in payload.items()}
+    require(all(signed[name] != payload[name] for name in QA_IMAGES), "unsigned output")
+    check_tree(runtime, signed)
+    check_bootstrap(runtime / EXE)
+    return signed, proof
+
+
+def build_candidate(cache: Path) -> Path:
+    require(sys.platform == "win32", "Windows SDK and x64 MSVC required")
+    WORK.mkdir(exist_ok=True, parents=True)
+    require(WORK.resolve() == WORK, "linked QA build root")
+    candidate = WORK / ("candidate-" + secrets.token_hex(8))
+    candidate.mkdir()
+    stage = candidate / "staging"
+    stage.mkdir()
+    runtime = stage / "runtime"
+    with tempfile.TemporaryDirectory(dir=candidate, prefix="compile-") as tmp:
+        work = Path(tmp)
+        sdk = work / "sdk"
+        kit, original = extract(cache, sdk, runtime)
+        client = compile_client(sdk, work / "build")
+        check_tree(sdk, kit)
+        signed, proof = sign_payload(runtime, original, client)
+        build = identity(client)
+        shutil.copyfile(work / "compile.log", candidate / "compile.log")
+    tree = {"runtime/" + name: entry for name, entry in signed.items()}
+    target = candidate / "payload"
+    publish_verified(stage, target, tree)
+    authenticode(target / "runtime", proof["certificateSha256"])
+    receipt = {
+        "platform": "windows-x86_64", "cef": VERSION, "distributionSha256": PIN.digest,
+        "clientBeforeSigning": build, "signing": proof, "inventory": tree,
+        "sources": {path.name: file_digest(path) for path in PROJECT.iterdir()
+                    if path.is_file() and path.suffix in {".cc", ".h", ".cs", ".ps1", ".txt", ".py"}},
+    }
+    (candidate / "build.json").write_text(json.dumps(receipt, sort_keys=True, indent=2), "utf-8")
+    return candidate
+
+
+def read_candidate(candidate: Path, expected: str) -> dict:
+    require(candidate.parent == WORK and candidate.resolve() == candidate,
+            "candidate must be inside the local QA build root")
+    receipt = candidate / "build.json"
+    require(receipt.stat().st_size <= 1024 * 1024, "oversized build receipt")
+    raw = receipt.read_bytes()
+    require(hashlib.sha256(raw).hexdigest() == expected, "unexpected build receipt")
+    record = json.loads(raw)
+    require(record["platform"] == "windows-x86_64" and record["cef"] == VERSION
+            and record["distributionSha256"] == PIN.digest, "unexpected distribution")
+    root = candidate / "payload"
+    check_tree(root, record["inventory"])
+    check_bootstrap(root / "runtime" / EXE)
+    proof = record["signing"]
+    require(authenticode(root / "runtime", proof["certificateSha256"]) == proof,
+            "reopened signing identity mismatch")
+    return record
+
+
+def check_rejections(candidate: Path, record: dict) -> dict:
+    """Use fresh copies and require the specific errors from Windows."""
+    runtime = candidate / "payload/runtime"
+    pin = record["signing"]["certificateSha256"]
+    shell = Path(os.environ["ProgramFiles"]) / "PowerShell/7/pwsh.exe"
+    observed = {}
+    with tempfile.TemporaryDirectory(dir=candidate, prefix="controls-") as directory:
+        root = Path(directory)
+        for name in (EXE, VENDOR):
+            shutil.copyfile(runtime / name, root / name)
+        for label, bad_pin, reason in [
+            ("differentIdentity", "0" * 64, "Unexpected QA code-signing identity"),
+            ("damagedImage", pin, "80096010"),
+        ]:
+            if label == "damagedImage":
+                with (root / EXE).open("r+b") as image:
+                    image.seek(0x2000)
+                    byte = image.read(1)
+                    image.seek(-1, 1)
+                    image.write(bytes([byte[0] ^ 1]))
+            result = subprocess.run(
+                [str(shell), "-NoProfile", "-NonInteractive", "-File", str(PROJECT / "sign-qa.ps1"),
+                 "-Runtime", str(root), "-VerifyPin", bad_pin],
+                capture_output=True, timeout=120,
+            )
+            require(result.returncode == 1 and reason.encode() in result.stderr,
+                    "unexpected negative-control result: " + label)
+            observed[label] = reason
+    check_tree(candidate / "payload", record["inventory"])
+    require(authenticode(runtime, pin) == record["signing"], "original signature changed")
+    return observed
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("cache", type=Path)
+    output = build_candidate(parser.parse_args().cache.resolve(strict=True))
+    print(output, file_digest(output / "build.json"))

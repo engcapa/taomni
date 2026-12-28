@@ -1,0 +1,97 @@
+#pragma once
+
+#include <windows.h>
+#include <tlhelp32.h>
+
+#include <algorithm>
+#include <string>
+#include <string_view>
+
+namespace qa {
+
+// The supervisor creates a fresh, local, single-instance pipe and checks the
+// client's PID before sending anything. The bootstrap in turn authenticates
+// the server against its actual parent. No inherited handles or command-line
+// credentials. The pipe name is removed before starting CEF subprocesses.
+class Control final {
+ public:
+  Control() = default;
+  Control(const Control&) = delete;
+  Control& operator=(const Control&) = delete;
+  ~Control() {
+    if (pipe_ != INVALID_HANDLE_VALUE) {
+      CloseHandle(pipe_);
+    }
+  }
+
+  bool Connect() {
+    BOOL in_job = FALSE;
+    if (!IsProcessInJob(GetCurrentProcess(), nullptr, &in_job) || !in_job) {
+      return false;
+    }
+    wchar_t id[33] = {};
+    if (GetEnvironmentVariableW(L"TAOMNI_CEF_QA_PIPE", id, 33) != 32 ||
+        !SetEnvironmentVariableW(L"TAOMNI_CEF_QA_PIPE", nullptr) ||
+        !std::all_of(id, id + 32, [](wchar_t c) {
+          return (c >= 'a' && c <= 'f') || (c >= '0' && c <= '9');
+        })) {
+      return false;
+    }
+    const std::wstring path = std::wstring(L"\\\\.\\pipe\\TaomniCefQA-") + id;
+    pipe_ = CreateFileW(path.c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr,
+                        OPEN_EXISTING, SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION,
+                        nullptr);
+    ULONG server = 0;
+    return pipe_ != INVALID_HANDLE_VALUE &&
+           GetNamedPipeServerProcessId(pipe_, &server) && server != 0 &&
+           server == ParentPid();
+  }
+
+  bool Send(std::string line) const {
+    line.push_back('\n');
+    DWORD bytes = 0;
+    return line.size() <= 512 &&
+           WriteFile(pipe_, line.data(), static_cast<DWORD>(line.size()),
+                     &bytes, nullptr) && bytes == line.size();
+  }
+
+  // Commands are single bytes. A disconnect always closes the window.
+  char Poll() const {
+    DWORD bytes = 0;
+    if (!PeekNamedPipe(pipe_, nullptr, 0, nullptr, &bytes, nullptr)) {
+      return '!';
+    }
+    if (!bytes) {
+      return '\0';
+    }
+    char command = 0;
+    return ReadFile(pipe_, &command, 1, &bytes, nullptr) && bytes == 1 && command
+               ? command
+               : '!';
+  }
+
+ private:
+  static DWORD ParentPid() {
+    const HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (snapshot == INVALID_HANDLE_VALUE) {
+      return 0;
+    }
+    PROCESSENTRY32W entry{};
+    entry.dwSize = sizeof(entry);
+    DWORD pid = 0;
+    if (Process32FirstW(snapshot, &entry)) {
+      do {
+        if (entry.th32ProcessID == GetCurrentProcessId()) {
+          pid = entry.th32ParentProcessID;
+          break;
+        }
+      } while (Process32NextW(snapshot, &entry));
+    }
+    CloseHandle(snapshot);
+    return pid;
+  }
+
+  HANDLE pipe_ = INVALID_HANDLE_VALUE;
+};
+
+}  // namespace qa
