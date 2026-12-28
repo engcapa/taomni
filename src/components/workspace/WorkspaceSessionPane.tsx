@@ -99,9 +99,10 @@ function WorkspaceProtocolPane({ workspace, tab, visible, active = visible, hide
   const terminalCwd = useRef<string | null>(null);
   const protocol = session?.session_type ?? tab.protocol ?? "Local";
   useEffect(() => {
-    if (session) void useSessionStore.getState().markConnected(session.id)
+    // Browser tabs restore a bookmark button. Only its explicit handoff is a connection.
+    if (session && protocol !== "Browser") void useSessionStore.getState().markConnected(session.id)
       .catch((error) => useAppStore.getState().setStatusMessage(String(error)));
-  }, [session?.id]);
+  }, [session?.id, protocol]);
 
   if ((protocol === "Local" || protocol === "LocalShell") || !session || commandTerminalFromSession(session)) {
     return (

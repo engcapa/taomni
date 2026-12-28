@@ -1,11 +1,13 @@
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { WorkspaceSessionPane } from "../WorkspaceSessionPane";
 import { useSessionStore } from "../../../stores/sessionStore";
 import { useVaultStore } from "../../../stores/vaultStore";
 import { createDefaultWorkspace, useWorkspacePlatformStore } from "../../../stores/workspacePlatformStore";
 import type { SessionConfig } from "../../../lib/ipc";
+import { openWebLink } from "../../../lib/browser/openWebLink";
 
+vi.mock("../../../lib/browser/openWebLink", () => ({ openWebLink: vi.fn() }));
 const surfaces = vi.hoisted(() => ({ terminal: vi.fn(), sftp: vi.fn() }));
 vi.mock("../../terminal/TerminalPanel", () => ({ TerminalPanel: (props: unknown) => { surfaces.terminal(props); return <div data-testid="terminal-runtime" />; } }));
 vi.mock("../../filebrowser/FileBrowser", () => ({ FileBrowser: (props: unknown) => { surfaces.sftp(props); return <div data-testid="sftp-runtime" />; } }));
@@ -90,4 +92,30 @@ it("restores SFTP credentials and path mappings on its independent runtime", () 
   const props = open(session);
   render(<WorkspaceSessionPane {...props} />);
   expect(surfaces.sftp).toHaveBeenLastCalledWith(expect.objectContaining({ sessionId: props.tab.id, authData: "vault:qa-reference" }));
+});
+
+it("restores Browser bookmarks passively and only records a successful explicit handoff", async () => {
+  const session: SessionConfig = {
+    ...saved, id: "restored-browser", session_type: "Browser", host: "//docs.example.test", port: 0,
+    auth_method: "None", options_json: "{}",
+  };
+  useSessionStore.setState({ loaded: true, sessions: [session] });
+  const { markConnected } = useSessionStore.getState();
+  const props = open(session);
+  const view = render(<WorkspaceSessionPane {...props} visible={false} />);
+  view.rerender(<WorkspaceSessionPane {...props} />);
+  expect(openWebLink).not.toHaveBeenCalled();
+  expect(markConnected).not.toHaveBeenCalled();
+
+  vi.mocked(openWebLink)
+    .mockResolvedValueOnce({ ok: false, error: "Canceled", code: "source-changed", retryable: false })
+    .mockResolvedValueOnce({ ok: true, target: "system", requestId: "retry" });
+  const button = screen.getByTestId("workspace-open-browser");
+  await act(async () => { fireEvent.click(button); });
+  expect(openWebLink).toHaveBeenCalledWith({ href: "https://docs.example.test", source: "workspace" });
+  expect(markConnected).not.toHaveBeenCalled();
+  fireEvent.click(button);
+  await waitFor(() => expect(markConnected).toHaveBeenCalledWith(session.id));
+  expect(markConnected).toHaveBeenCalledTimes(1);
+  expect(openWebLink).toHaveBeenCalledTimes(2);
 });

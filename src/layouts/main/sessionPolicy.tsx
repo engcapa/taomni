@@ -89,15 +89,7 @@ export function localShellSelectionFromSession(session: SessionConfig): LocalShe
 }
 
 
-export function browserUrlFromSession(session: SessionConfig): string | null {
-  const target = session.host.trim();
-  if (!target) return null;
-  if (/^https?:\/\//i.test(target)) return target;
-  const withoutSlashes = target.replace(/^\/+/, "");
-  const port = session.port > 0 ? `:${session.port}` : "";
-  return `https://${withoutSlashes}${port}`;
-}
-
+export { browserUrlFromSession } from "../../lib/webLinks/savedSession";
 
 export const COMMAND_TERMINAL_SESSION_TYPES = new Set(["FTP", "Telnet", "Rlogin", "Serial", "Mosh"]);
 

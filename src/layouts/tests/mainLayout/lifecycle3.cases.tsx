@@ -395,8 +395,6 @@ export function registerMainLayoutLifecycle3Cases() {
   });
 
   it("opens Browser saved sessions through the unified web-link target", async () => {
-    render(<MainLayout />);
-
     const browserSession: SessionConfig = {
       id: "browser-1",
       name: "Docs",
@@ -412,7 +410,10 @@ export function registerMainLayoutLifecycle3Cases() {
       last_connected_at: null,
       sort_order: 0,
     };
-    useSessionStore.setState({ sessions: [browserSession], groups: [] });
+    vi.mocked(listSessions).mockResolvedValue([browserSession]);
+    render(<MainLayout />);
+    await waitFor(() => expect(useSessionStore.getState().sessions).toContainEqual(browserSession));
+    expect(markSessionConnected).not.toHaveBeenCalled();
 
     await act(async () => {
       sidebarMock.props.at(-1)?.onConnectSession?.(browserSession);
@@ -428,6 +429,7 @@ export function registerMainLayoutLifecycle3Cases() {
     });
     expect(tauriInvoke).not.toHaveBeenCalledWith("open_external_url", expect.anything());
     await waitFor(() => expect(markSessionConnected).toHaveBeenCalledWith("browser-1"));
+    expect(markSessionConnected).toHaveBeenCalledTimes(1);
     expect(useAppStore.getState().tabs.some((tab) => tab.type === "placeholder")).toBe(false);
   });
 

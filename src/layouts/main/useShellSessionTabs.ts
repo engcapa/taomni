@@ -5,7 +5,8 @@ import type { Tab } from "../../types";
 import { type SessionConfig } from "../../lib/ipc";
 import { getSessionTerminalProfile, loadTerminalDefaultProfile } from "../../lib/terminalProfile";
 import { t as tr } from "../../lib/i18n";
-import { browserUrlFromSession, commandTerminalFromSession } from "./sessionPolicy";
+import { openBrowserBookmark } from "../../lib/webLinks/savedSession";
+import { commandTerminalFromSession } from "./sessionPolicy";
 
 
 export interface UseShellSessionTabsContext {
@@ -18,15 +19,9 @@ export function useShellSessionTabs(context: UseShellSessionTabsContext) {
   const { setStatusMessage, markConnected, addTab } = context;
 
   const openBrowserSession = useCallback((session: SessionConfig) => {
-    const url = browserUrlFromSession(session);
-    if (!url) {
-      setStatusMessage(tr("status.browserSessionMissing"));
-      return;
-    }
-    void openWebLink({ href: url, source: "legacy-browser-session" }).then((result) => {
-      if (!result.ok) setStatusMessage(result.error);
+    void openBrowserBookmark(session, {
+      source: "legacy-browser-session", openWebLink, setStatusMessage, markConnected,
     });
-    void markConnected(session.id);
   }, [markConnected, setStatusMessage]);
 
   const openSshTab = useCallback((session: SessionConfig, authMethod: string, authData: string | null, mobileOpenRequestId?: string) => {

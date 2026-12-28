@@ -7,6 +7,7 @@ export const browserLinks = {
     copyFailed: "Could not copy the link.",
     default: "Default",
     openFailed: "Could not open the link.",
+    recentUpdateFailed: "The link opened, but the recent session could not be updated.",
     retry: "Retry",
     invalidUrl: "This link is not a valid web address.",
     preferencesFailed: "Could not read the link opening preference.",

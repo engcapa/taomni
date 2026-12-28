@@ -7,6 +7,7 @@ export const browserLinks = {
     copyFailed: "复制链接失败。",
     default: "默认",
     openFailed: "无法打开链接。",
+    recentUpdateFailed: "链接已打开，但无法更新最近连接。",
     retry: "重试",
     invalidUrl: "该链接不是有效的网页地址。",
     preferencesFailed: "无法读取网页链接打开方式。",
