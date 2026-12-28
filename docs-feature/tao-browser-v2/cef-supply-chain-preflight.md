@@ -68,16 +68,28 @@ python -m unittest discover -s qa-ui-auto-tests/native/browser-v2/windows
 - The signing script creates a single-use 3072-bit RSA code-signing identity in memory. The key is disposed after signing and has no trust-store installation or timestamp. Verification requires the specific Windows Authenticode result `CERT_E_UNTRUSTEDROOT`, the exact certificate SHA-256, the QA subject, and a one-certificate chain for code signing in an in-process custom trust store. A generic PowerShell error cannot pass. Microsoft's d3dcompiler_47.dll retains its original bytes and Windows trust check. QA trust is valid only within the exercise. Distribution still requires a separate signing and timestamp decision.
 - On this machine MSVC 19.44.35230 built 218 targets. The fresh directory and reopened sibling contained 236 files, 445,755,438 bytes, including seven QA-signed images and the Microsoft file. Unsigned client SHA-256 `6e3e16fdf4e3cc577bb59ac4d7656c1364fbde5deda92dbad882545bdfea4c16`. Initial local build receipt `bv2-cef-qa/candidate-1de3d69acd1cf1b3/build.json` SHA-256 `d925e2784e0f0be657fc5fd2ddd89ec2115a04488724e1fc5a121ad70b2680a7`. A wrong certificate pin was refused. A byte changed in a copy of the signed bootstrap produced `TRUST_E_BAD_DIGEST` (80096010). The original passed again. Four layout/PE unit tests passed. Neither successful signing nor the existence of a sandbox pointer proves live renderer isolation.
 
+## Isolated module envelope and installer (2026-12-28)
+
+```powershell
+python qa-ui-auto-tests/native/browser-v2/windows/package_qa.py <candidate-directory> <build-receipt-sha256>
+```
+
+The Python runner requires cryptography with Ed25519 support. It checks the separately retained build receipt, all signed bytes, the pinned QA certificate and both negative controls before constructing a provisional, Windows-only, zero-grant QA manifest. This control executable has no renderer, catalog entry or production host RPC registration. It exists exclusively for the supervised test. The compressed archive includes the runtime inventory, exact SHA256SUMS and application metadata. Each invocation generates a fresh in-memory Ed25519 identity, uses streaming Minisign ED and signs the identity, version, platform, Core API and archive SHA-256.
+
+The opt-in Windows library fixture is compiled only for tests. It checks release-key refusal, verifies the package with the single-run test public key, uses the actual Core extraction, staging, activation, proof and reopen code and runs a second signed unit upgrade fixture with a missing helper and then a changed client. Both failed stages must preserve the current pointer. A separate test process reopens the installed proof, marks the module uninstalled, deletes the code trees and checks a retained data sentinel. The Python owner removes its disposable directory under the Windows temp directory. No production trust configuration changes.
+
+Local receipt `bv2-cef-qa/candidate-1de3d69acd1cf1b3/install-a98261e9d696ba1d/package.json`, SHA-256 `d57fb434ab94cf06774b5732f53a49b440f6e74a4aaced61f9bcc73c3a6d308a`. The first archive was 195,949,703 bytes, SHA-256 `69843583ed1d1fc1dd8b874f34736b17e15456faefd7bab3689e2bcb1f03e5a5`. Both Rust opt-in fixtures passed, with 23 related Rust unit tests and six Python layout, PE and package tests passing separately. The debug fixture durations include Cargo and unoptimized hashing. They are unsuitable for product latency budgets.
+
 ## Required before a pin is accepted
 
 | Item | State |
 |---|---|
 | Exact Rust binding crate/lock checksums and reviewed dependency/license inventory | Upstream checksums verified, final lock and license review pending |
-| Exact windows-x86_64 CEF archive, source/build identity, SHA-256 and notices | Verified in the disposable Windows QA payload. Package installation pending |
+| Exact windows-x86_64 CEF archive, source/build identity, SHA-256 and notices | Verified in the installed disposable Windows QA payload |
 | Matching signed bootstrap/client/CEF resources and independently verified sandbox | QA payload signed and reopened. Runtime UNRUN |
-| Isolated signed package install, corrupt/absent/mismatched resource and rollback cases | UNRUN |
+| Isolated signed package install, corrupt/absent/mismatched resource and rollback cases | QA install, proof, failed unit upgrades and uninstall passed. Full signed update fault matrix pending |
 | Windows real CEF control window and OSR, input, process/route/storage observations | UNRUN |
 | macOS/Linux | UNRUN by development scope; individual gate evidence required later |
 | Numeric resource/latency budgets and final presentation choice | User approval and PoC evidence required |
 
-02A still needs the signed module envelope and installation evidence. 02B–02E provide actual runtime and performance evidence. No plugin product development is claimed here.
+02A still needs the final update fault matrix, release trust review and hosted evidence. 02B–02E provide actual runtime and performance evidence. No plugin product development is claimed here.
