@@ -22,6 +22,10 @@ impl LiveSession for Session {
 }
 
 impl ManagedSession for Session {
+    fn document_generation(&self) -> u64 {
+        0
+    }
+
     fn source(&self) -> LocalSource {
         self.source
     }

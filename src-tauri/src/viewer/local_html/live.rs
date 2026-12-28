@@ -54,7 +54,18 @@ impl<S: ManagedSession> Profile<S> {
         if self.sessions.profile_generation() != Some(grant.record.profile_generation.as_str()) {
             return Err(super::access::stale("grant-generation"));
         }
-        if !self.sessions.contains(id) && self.sessions.len() >= MAX_LOCAL_PREVIEWS {
+        // File authorization alone cannot transfer a live document to a
+        // different window or roll back a later reload/permission change.
+        // Compare only this slot so unrelated previews may open concurrently.
+        if self.sessions.contains(id) {
+            let current = self
+                .sessions
+                .current(id, &grant.record.owner_window)
+                .map_err(|_| super::access::stale("tab-owner"))?;
+            if current.document_generation() > grant.record.issued_generation {
+                return Err(super::access::stale("tab-generation"));
+            }
+        } else if self.sessions.len() >= MAX_LOCAL_PREVIEWS {
             return Err(super::too_large("too-many-previews"));
         }
         if project.is_some() && grant.record.source.is_temp() {
@@ -166,6 +177,10 @@ impl<P> LiveSession for Document<P> {
 }
 
 impl<P> ManagedSession for Document<P> {
+    fn document_generation(&self) -> u64 {
+        self.document_generation
+    }
+
     fn source(&self) -> LocalSource {
         self.source
     }

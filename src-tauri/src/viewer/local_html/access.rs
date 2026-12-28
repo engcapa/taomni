@@ -100,6 +100,7 @@ impl<S: ManagedSession> Scope<S> {
             owner_window: owner_window.to_string(),
             request_id,
             profile_generation: profile_generation.to_string(),
+            issued_generation: 0,
             identity: entry.identity,
             root: entry.root,
             expires_at: now_ms.saturating_add(ttl.as_millis() as u64),

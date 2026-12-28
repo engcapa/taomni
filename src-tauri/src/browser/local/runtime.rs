@@ -26,6 +26,10 @@ impl crate::viewer::local_html::sessions::LiveSession for LocalSession {
 }
 
 impl crate::viewer::local_html::service::ManagedSession for LocalSession {
+    fn document_generation(&self) -> u64 {
+        self.document.document_generation
+    }
+
     fn source(&self) -> LocalSource {
         self.document.source
     }

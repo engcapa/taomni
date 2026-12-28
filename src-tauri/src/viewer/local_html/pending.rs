@@ -25,6 +25,9 @@ pub(crate) struct GrantRecord {
     pub owner_window: String,
     pub request_id: Option<String>,
     pub profile_generation: String,
+    /// Upper bound for replacing an existing document, stamped under the
+    /// issuing profile lock. Attachment handoff must retain this bound.
+    pub issued_generation: u64,
     pub identity: FileIdentity,
     pub root: GrantRoot,
     pub expires_at: u64,
@@ -243,6 +246,7 @@ mod tests {
             owner_window: "main".into(),
             request_id: None,
             profile_generation: "generation-a".into(),
+            issued_generation: 0,
             identity: entry.identity,
             root: entry.root,
             expires_at: 1000,

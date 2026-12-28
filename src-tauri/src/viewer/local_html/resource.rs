@@ -199,6 +199,7 @@ mod tests {
             owner_window: "main".into(),
             request_id: None,
             profile_generation: "generation".into(),
+            issued_generation: 0,
             identity: entry.identity,
             root: entry.root,
             expires_at: 0,

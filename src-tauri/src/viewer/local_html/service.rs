@@ -15,6 +15,7 @@ use std::{
 mod tests;
 
 pub(crate) trait ManagedSession: LiveSession {
+    fn document_generation(&self) -> u64;
     fn source(&self) -> LocalSource;
     fn cancel(&self);
 }
@@ -129,7 +130,7 @@ impl<S: ManagedSession> Scope<S> {
         Ok(profile)
     }
 
-    pub(crate) fn issue(&self, record: GrantRecord) -> Result<(), PreviewAccessError> {
+    pub(crate) fn issue(&self, mut record: GrantRecord) -> Result<(), PreviewAccessError> {
         let mut profile = self.active()?;
         let generation = record.profile_generation.as_str();
         let mut removed = Vec::new();
@@ -141,6 +142,7 @@ impl<S: ManagedSession> Scope<S> {
                 .sessions
                 .switch_generation(&mut index.tokens, generation);
         }
+        record.issued_generation = profile.sessions.last_generation();
         let result = profile.grants.insert(record, Instant::now());
         drop(profile);
         cancel(removed);

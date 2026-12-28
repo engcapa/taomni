@@ -62,6 +62,10 @@ impl<S: LiveSession> SessionBook<S> {
         self.profile_generation.as_deref()
     }
 
+    pub(crate) fn last_generation(&self) -> u64 {
+        self.next_document_generation
+    }
+
     pub(crate) fn next_generation(&mut self) -> u64 {
         self.next_document_generation = self.next_document_generation.saturating_add(1);
         self.next_document_generation
