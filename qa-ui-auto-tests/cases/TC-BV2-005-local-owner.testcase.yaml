@@ -7,7 +7,8 @@ description: >-
   a separate .htm file, closes both and reopens the second source. Check
   sandbox, blocked network and original bytes. A seeded recovery list must
   expose only durable local references and require an explicit reopen. Native uses package preview;
-  browser uses the fixture renderer. No claim of isolated final grant lifetime,
+  browser uses the fixture renderer. The fixed Native IPC probe also verifies
+  the independent offline owner before mounting a frame. No claim of full grant lifetime,
   mail/remote attachment authority, symlink race or process-level isolation.
 modes: [browser, native]
 covers: [F-BROWSER-1, F-FILEOPEN-1, F-EXPLORER-1]
@@ -193,7 +194,7 @@ verification:
     - {step: 71, expectation: 'The remaining reference is the local report.'}
     - {step: 72, expectation: 'No frame is mounted before the explicit action.'}
     - {step: 73, expectation: 'No local owner opened on startup.'}
-    - {step: 74, expectation: 'Two cancellations succeed and the original grant is rejected as unknown before its expiry.'}
+    - {step: 74, expectation: 'Two cancellations succeed and the original grant is rejected as unknown before its expiry. Native also verifies offline grant cancellation, wrong-instance and wrong-request denial, single use, stable reuse, token rotation, stale close refusal and final cleanup.'}
     - {step: 75, expectation: 'Cancellation mounted no preview frame.'}
     - {step: 76, expectation: 'The cancelled grant created no local owner.'}
     - {step: 77, expectation: 'The original recovery card remains available for a separate explicit open.'}
@@ -233,6 +234,7 @@ verification:
     results: [98, 99, 100, 101, 102, 104, 105, 106, 113, 114, 115, 116, 117, 118, 120, 121, 122, 123, 124, 126]
   native:
   - {check: Actual workspace file opening and native local preview, method: automated, reason: Native QA release drives real project tree and package preview.}
+  - {check: Native offline owner and stale lifecycle, method: automated, reason: Step 74 requires the real profile and window instance. Only boolean outcomes leave the WebView.}
   - {check: Other platform transport and full grant lifetime, method: external, reason: Separate native authority and platform tests must prove these boundaries.}
   visual:
   - {check: Local preview owner after reopen, method: manual, reason: Review the captured screenshot separately.}

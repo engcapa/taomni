@@ -16,6 +16,7 @@ pub struct CoreState {
     pub workspace: WorkspaceRuntime,
     pub terminal: TerminalRuntime,
     pub files: FileRuntime,
+    pub(crate) local_html: Arc<crate::viewer::local_html::owner::Owner>,
     pub(crate) document_edits: crate::viewer::document_commit::DocumentEdits,
     pub(crate) proxy_editor: crate::proxy::editor::BookOwner,
     pub database: DatabaseRuntime,
@@ -40,6 +41,16 @@ impl CoreState {
         let lsp = Arc::new(crate::lsp::LspManager::with_sdk(sdk.clone()));
         let dap = Arc::new(crate::dap::DapManager::with_lsp(lsp.clone()));
         let proxy_editor = crate::proxy::editor::BookOwner::default();
+        let local_html = Arc::new(crate::viewer::local_html::owner::Owner::for_profile(
+            profile.generation.as_str(),
+        ));
+        // The first explicit lock event can arrive long after a locked startup.
+        if !vault
+            .status()
+            .is_ok_and(|status| status.state != crate::vault::VaultStateKind::Locked)
+        {
+            local_html.set_locked(true);
+        }
         let browser = crate::browser::BrowserRuntime::with_editor_book(
             paths.clone(),
             profile.generation.as_str().to_string(),
@@ -47,6 +58,7 @@ impl CoreState {
         );
         Self {
             paths,
+            local_html,
             document_edits: Default::default(),
             proxy_editor,
             _profile: profile,

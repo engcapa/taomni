@@ -41,7 +41,7 @@ pub(crate) fn register_protocol<R: tauri::Runtime, S: ResourceSession>(
     builder.register_asynchronous_uri_scheme_protocol(SCHEME, move |context, request, responder| {
         let owner = context.webview_label().to_string();
         tauri::async_runtime::spawn(async move {
-            responder.respond(serve_async(request, Some(owner), lookup).await);
+            responder.respond(dispatch(request, Some(owner), lookup).await);
         });
     })
 }
@@ -49,11 +49,33 @@ pub(crate) fn register_protocol<R: tauri::Runtime, S: ResourceSession>(
 pub(crate) fn ensure_registered<S: ResourceSession>(lookup: Lookup<S>, shutdown: fn()) {
     static REGISTERED: OnceLock<()> = OnceLock::new();
     REGISTERED.get_or_init(|| {
+        crate::viewer::register_shutdown_hook(super::owner::shutdown);
         crate::viewer::register_shutdown_hook(shutdown);
         let handler: loopback::PreviewFallback =
-            Arc::new(move |request, _origin| Box::pin(serve_async(request, None, lookup)));
+            Arc::new(move |request, _origin| Box::pin(dispatch(request, None, lookup)));
         loopback::register_preview_handler(handler);
     });
+}
+
+// During cutover the old owner still serves existing tabs. Decide the
+// authority once, before validating the URL and caller. Never retry a failed
+// owner check or denied resource through the other implementation.
+async fn dispatch<S: ResourceSession>(
+    request: Request<Vec<u8>>,
+    owner: Option<String>,
+    legacy: Lookup<S>,
+) -> Reply {
+    let offline = request
+        .uri()
+        .path()
+        .strip_prefix('/')
+        .and_then(|path| path.split_once('/'))
+        .is_some_and(|(token, _)| token.len() == 32 && super::owner::lookup(token).is_some());
+    if offline {
+        serve_async(request, owner, super::owner::lookup).await
+    } else {
+        serve_async(request, owner, legacy).await
+    }
 }
 
 fn resolve<S: ResourceSession>(

@@ -283,6 +283,11 @@ pub(crate) fn validate_entry(
         }
         GrantRoot::SingleFile
     } else {
+        // A temporary copy can never authorize its containing directory,
+        // including when a caller supplies a different source classification.
+        if is_owned_temp(&canonical) {
+            return Err(policy("temp-source-required"));
+        }
         let parent = canonical
             .parent()
             .ok_or_else(|| policy("no-parent"))?
@@ -451,6 +456,12 @@ mod tests {
             let accepted = validate_entry(&owned.path, source).unwrap();
             assert!(matches!(accepted.root, GrantRoot::SingleFile));
             assert_eq!(accepted.name, "owned.htm");
+            for disguised in [LocalSource::Local, LocalSource::Workspace] {
+                assert_eq!(
+                    validate_entry(&owned.path, disguised).unwrap_err().detail,
+                    "temp-source-required"
+                );
+            }
             crate::viewer::release_temp(&owned.path).unwrap();
         }
     }

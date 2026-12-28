@@ -29,6 +29,7 @@ async fn viewer_local_html_cancel_grant(
         return Err("permission: Invalid local preview request".into());
     }
     on_worker(move || {
+        viewer::local_html::owner::cancel_pending(&grant_id, &owner);
         crate::browser::local::session::cancel_pending_grant(&grant_id, &owner);
         Ok(())
     })

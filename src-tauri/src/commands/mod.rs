@@ -51,6 +51,7 @@ mod update;
 mod vault;
 mod viewer;
 mod viewer_document_edit;
+mod viewer_local_html;
 mod vnc;
 mod voice;
 mod webview_recovery;
@@ -177,6 +178,7 @@ pub(crate) fn handle(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
         | "sdk_remove_workspace_binding"
         | "sdk_analyze_workspace"
         | "sdk_resolve_workspace" => sdk::handle(invoke),
+        "viewer_local_html" => viewer_local_html::handle(invoke),
         command if viewer::handles(command) => viewer::handle(invoke),
         command if viewer_document_edit::handles(command) => viewer_document_edit::handle(invoke),
         command if notepad::handles(command) => notepad::handle(invoke),

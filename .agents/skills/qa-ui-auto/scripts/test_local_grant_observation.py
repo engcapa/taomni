@@ -19,7 +19,9 @@ class LocalGrantObservation(unittest.TestCase):
         self.path = root / "report.html"
         self.path.write_bytes(b"<p>report</p>")
         self.result = dict(issued=True, cancelledTwice=True, beforeExpiry=True,
-                           staleOwner=True, unknownGrant=True)
+                           staleOwner=True, unknownGrant=True, offlineReturned=True,
+                           prohibited=True, foreign=True, wrongRequest=True, replay=True,
+                           reuse=True, rotated=True, staleClose=True, preserved=True, closed=True)
         self.ctx = SimpleNamespace(
             fixture_context=SimpleNamespace(case_id="TC-BV2-005", values={"file_open_root": str(root)}),
             case_dir=root.parent, session=Mock(),
@@ -35,6 +37,18 @@ class LocalGrantObservation(unittest.TestCase):
         self.assertIn("grant-unknown", receipt)
         self.assertNotIn(str(self.path), receipt)
         self.assertIn("delete window", self.ctx.session.execute.call_args.args[0])
+        probe = self.ctx.session.execute.call_args_list[0].args[0]
+        self.assertIn('invoke("browser_local_grant"', probe)
+        self.assertIn('invoke("viewer_local_html"', probe)
+        self.assertIn('send("close", version(current))', probe)
+        self.assertIn("staleClose", receipt)
+
+    def test_unexpected_result_cannot_expose_capabilities(self):
+        for other in [{"token": "private"}, {"closed": "private"}]:
+            self.ctx.session.execute.side_effect = [True, {**self.result, **other}, True]
+            with self.assertRaises(StepError) as caught:
+                native(self.ctx, None)
+            self.assertNotIn("private", str(caught.exception))
 
     def test_bad_invocation_never_reaches_the_window(self):
         with self.assertRaises(StepError):

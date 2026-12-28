@@ -16,7 +16,7 @@ use super::{
 use serde::Serialize;
 use std::{
     collections::HashMap,
-    sync::{Arc, Mutex, MutexGuard},
+    sync::{Arc, LazyLock, Mutex, MutexGuard},
     time::{Duration, Instant},
 };
 
@@ -25,6 +25,20 @@ mod tests;
 
 type Result<T> = std::result::Result<T, PreviewAccessError>;
 pub(crate) type Offline = Document<()>;
+
+static REGISTRY: LazyLock<Arc<Registry<Offline>>> = LazyLock::new(Default::default);
+
+pub(crate) fn lookup(token: &str) -> Option<Arc<Offline>> {
+    REGISTRY.lookup(token)
+}
+
+pub(crate) fn cancel_pending(id: &str, label: &str) {
+    REGISTRY.cancel_pending(id, label);
+}
+
+pub(crate) fn shutdown() {
+    REGISTRY.shutdown();
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -108,6 +122,10 @@ pub(crate) enum Opened {
 }
 
 impl Owner {
+    pub(crate) fn for_profile(generation: &str) -> Self {
+        Self::new(&REGISTRY, generation)
+    }
+
     pub(crate) fn new(registry: &Arc<Registry<Offline>>, generation: &str) -> Self {
         Self {
             scope: registry.scope(),
@@ -121,7 +139,12 @@ impl Owner {
     }
 
     /// Called by the trusted native shell, never by a plugin or preview frame.
+    #[cfg(test)]
     pub(crate) fn attach(&self, label: &str) -> Result<Lease> {
+        self.attach_native(label).map(|(lease, _)| lease)
+    }
+
+    pub(crate) fn attach_native(&self, label: &str) -> Result<(Lease, bool)> {
         validate_owner_window(label)?;
         if label.starts_with("plugin-") {
             return Err(policy("attachment-handoff-only"));
@@ -131,11 +154,15 @@ impl Owner {
             return Err(stale("preview-locked"));
         }
         let _active = self.scope.active()?;
+        let fresh = !state.windows.contains_key(label);
         let instance = state.windows.entry(label.into()).or_insert_with(new_token);
-        Ok(Lease {
-            label: label.into(),
-            instance: instance.clone(),
-        })
+        Ok((
+            Lease {
+                label: label.into(),
+                instance: instance.clone(),
+            },
+            fresh,
+        ))
     }
 
     pub(crate) fn detach(&self, lease: &Lease) -> usize {
@@ -213,10 +240,13 @@ impl Owner {
     }
 
     fn publish(&self, lease: &Lease, grant: VerifiedGrant<()>) -> Result<Opened> {
+        let record = &grant.0.record;
+        if !record.source.is_temp() && crate::viewer::is_owned_temp(&record.canonical_path) {
+            return Err(policy("temp-source-required"));
+        }
         let state = self.lifecycle();
         state.verify(lease)?;
         let mut profile = self.scope.active()?;
-        let record = &grant.0.record;
         let existing = profile
             .sessions
             .values()
