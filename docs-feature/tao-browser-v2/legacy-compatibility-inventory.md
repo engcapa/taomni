@@ -94,4 +94,6 @@
 
 另核对 v0.6.14 Windows x64 安装包 `Taomni_0.6.14_x64-setup.exe`（40,629,318 字节，SHA-256 `17ef0ca035e7caadf083b6b23b40246d6d7a6927d938fea1ab62920fc6153142`）、分离签名和 latest.json。版本、Windows 下载地址与签名一致，`node scripts/verify-updater-signatures.mjs` 通过。仅验证 updater 签名，未启动安装器、未验证 Authenticode、未读取用户 profile。本机样本与元数据位于忽略目录 `qa-ui-auto-report/_local/bv2-history/`。
 
-待完成：TC-BV2-001 的真实旧版与候选升级隔离 profile，有普通/临时记录和稿件、比对文件及请求计数；同名非可信残留验收；精确 SHA 的 hosted 验收（Windows 开发实测不能代替）。这些条件未满足，00A 不可 DONE。详见 [开发 checkpoint](development-checkpoints.md)。
+**2026-12-28 同名残留验证**　`41cfc7741` 的 TC-BV2-001 在 Windows 隔离 QA profile 写入无执行代码的未签名 `tao-browser` 清单、旧版本指针、保留数据和过时的启用偏好。启动及重启后，原生 `plugin_list` 均只返回 disabled 占位项，版本 `0.0.0`，有错误原因，保留数据，host、frontend、tabs、commands、permissions 均为空。版本目录、指针、清单和资料文件内容原样保留，未生成 runtime 或新代码。相邻 TC-BROWSER-005 正常重启和延后恢复时旧站点请求计数保持不变。两个用例均走真实 Windows QA Release。前者是合成残留，后者是相同版本重启，均未安装生产应用。
+
+待完成：真实旧版与候选升级隔离 profile，有普通/临时记录和稿件、比对文件及请求计数；最终 Core-only 同名残留复核；精确 SHA 的 hosted 验收（Windows 开发实测不能代替）。这些条件未满足，00A 不可 DONE。详见 [开发 checkpoint](development-checkpoints.md)。
