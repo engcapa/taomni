@@ -60,7 +60,7 @@
 | [01B](#task-01b) | 应用代理与其他消费者解耦 | 01A | V-03、V-14 | R-04 | IN_PROGRESS（`feat/browser-v2`，Core 代理写事务及共享 staged Book 所有权已抽取；前置、最终授权与验收未完成） |
 | [01C](#task-01c) | 独立本地预览与授权 | 00B | V-01、V-02 | R-03 | IN_PROGRESS（`feat/browser-v2`，Core 已接管文件授权、资源协议、profile 生命周期、离线文档和显式恢复事务；生产窗口、IPC 和可联网的旧适配层仍待切换） |
 | [01D](#task-01d) | 本地策略与备份兼容 | 01C | V-02、V-10 | R-02、R-03 | IN_PROGRESS（`feat/browser-v2`，独立策略行、普通身份目录窄解析、旧档兼容原语；生产迁移尚未接入、前置未验收） |
-| [01E](#task-01e) | 链接、Browser 会话与旧远控入口 | 01A、01C、01D | V-02、V-03、V-16 | R-02、R-15 | IN_PROGRESS（`feat/browser-v2`，Core URL 校验抽取、旧链接回归；默认询问与会话迁移未接入） |
+| [01E](#task-01e) | 链接、Browser 会话与旧远控入口 | 01A、01C、01D | V-02、V-03、V-16 | R-02、R-15 | IN_PROGRESS（`feat/browser-v2`，书签分派、最近连接及 JSON/CSV 往返已接入；默认询问与旧在线入口切换待完成） |
 | [01F](#task-01f) | Core Settings 与预览 UI | 01B、01C、01D、01E | V-01、V-02、V-13 | R-03 | IN_PROGRESS（`feat/browser-v2`，Settings 目录与深链解析准备；保留旧页面，最终组及预览 UI 待前置） |
 | [01G](#task-01g) | 删除在线运行链并验证 Core-only | 01A～01F、01H | V-00、V-01、V-02、V-03、V-13 | R-01、R-04 | PLANNED |
 | [01H](#task-01h) | 抽取出口转发适配库 | 00A | V-03、V-09 | R-08 | IN_REVIEW（`feat/browser-v2`，Windows 实测通过；前置及托管未验收） |
@@ -87,6 +87,8 @@
 | [06B](#task-06b) | Agent 有限会话与审批 | 06A、04B、05E | V-11 | R-16 | PLANNED |
 | [07A](#task-07a) | 安全升级与回退 | 03A、05E | V-05、V-10、V-15 | R-10、R-17 | PLANNED |
 | [07B](#task-07b) | 发布矩阵、预算和最终验收 | 01G、02E、04C、04D、05D、05E、06A、07A | V-12、V-15 | R-09、R-17、R-18 | PLANNED |
+
+**2026-12-28 书签 checkpoint**　Windows 本地同源回执核验通过 B 7/7、N 11/11。Vitest 884 通过、3 既有跳过，Core Rust 216 通过、共享库 52 通过。工具测试仍有 7 项基线失败。[本地记录](development-checkpoints.md#final-matching-windows-receipts-for-the-bookmark-checkpoint)仅覆盖过渡版本，尚未托管验收。
 
 ## 00 · 基线与回归保护
 
@@ -141,6 +143,8 @@
 
 - **后续更新**　`55ba1224f` 将跨窗状态移入 Core，保留部分合窗成功的本地稿件，拒绝旧回调清除重试。`6332dc6f3` 使文件校验期间的授权可撤销。`3c569ab25` 将预览画面、设备工具栏、控制台和外链确认移入 Core viewer，按文档、路由和请求隔离同意操作。181 项 Rust、273 项 Vitest、Windows Browser 4/4 通过，TC-BV2-007 扩至 69 步，Windows Native 结果及剩余边界见[开发记录](development-checkpoints.md)。
 
+- **刷新与异步操作**　`c622ab000` 按文档处理保存、刷新、网络确认和偏好重试，`9c96865f7` 将刷新校验移出 profile 锁，提交前复核同一会话，关窗或复用标签后不再发布旧结果。实际 Windows 基线与修复后的回归分列于[开发记录](development-checkpoints.md)。
+
 <a id="task-01d"></a>
 ### TASK-01D　本地策略与备份兼容
 
@@ -149,6 +153,8 @@
 - **qa-ui-auto 覆盖增强**　增强或承接 TC-BROWSER-048、TC-BROWSER-049、TC-FILE-OPEN-009。拟补 `TC-BV2-006`（N，`TC-BV2-006-legacy-restore.testcase.yaml`）。
 - **新增步骤与通过条件**　旧键、标记冲突、两身份、损坏值、写一半与重复恢复，禁用脚本不得开启。合法混合档恢复无关资料，明文历史或坏摘要零提交。原档未改，新备份无旧敏感行。
 - **checkpoint（独立准备）**　Core `viewer/local_html_policy.rs` 实现窄只读旧行、冲突/损坏拒绝、默认保守值、事务化首次初始化与 revision CAS；并新增纯内存普通身份目录窄解析：仅列明 Active/Disabled 身份，默认 owner、重复/大小写别名、损坏/不可读证据保守拒绝；前端 `openFile/legacyDocumentEvidence.ts` 新增严格只读旧 marker 与 htmlScripts 标量证据，区分缺失/损坏/不可读、重复字段和已提交 owner/revision，已提交 marker 不再读取旧键，不传代理或凭据；26 项相关前端单测、tsc 与 refactor 门禁通过。其后在 `67bba4e53` 补齐普通身份目录和设置库的只读采集，使用固定根与内存 SQLite，复核文件身份、哈希、缺失及 sidecar，超限或不稳定时不提交，10 个新增回归及相关 Rust 共 143 项通过。未接入生产启动与恢复，仍需等待独立 owner；`backup/legacy_browser.rs` 接管旧快照脱敏、归档类型校验与 history 加密条件，保留现有实际 restore hook。TC-BROWSER-049 扩充拒绝/恢复 marker、原档 digest 与 bookmark 断言且 Windows 匹配 QA Release N 实测通过；TC-BROWSER-048、TC-BACKUP-COMPAT-001 与 TC-FILE-OPEN-009 实测通过；新的 TC-BV2-006 必须等待真实 Core-only 迁移。IN_PROGRESS，非 DONE。
+
+- **启动建表**　`be9659393` 在真实 session DB 初始化路径创建空表，不写首次迁移标记。已验证重启、热备脱敏、临时表同名和损坏表处理。仍须在旧写入者停止后接入首次迁移与实际恢复。
 
 <a id="task-01e"></a>
 ### TASK-01E　链接、Browser 会话与旧远控入口
@@ -159,6 +165,8 @@
 - **新增步骤与通过条件**　从签名 Mail 分离窗、终端、Notes、Notepad、Markdown、工作区触发链接，取消零启动，确认唯一接收。旧 label 重用无效。旧手机端请求与 IM 命令不打开网站，独立屏幕及输入仍按授权工作。
 - **Browser 会话与偏好断言**　升级含旧 `internal`、`system`、损坏值三种 profile，结果依次为询问、系统、询问且原值未覆盖。升级前建好的 Browser 会话在升级后名称、地址、分组不变；双击、命令面板、快速连接、工作区面板、导入导出往返各验一次，系统打开接收器每次确认只收一次，取消为零。Welcome 恢复不自动打开。Agent `session_open` 未获写授权时为零打开。
 - **checkpoint（独立准备）**　Core `links.rs` 持有普通 HTTP(S) URL 接纳与保留名称校验，旧 Browser 与移动入口映射原错误；策略记录包含未来 ask/system 值，尚未接入真实默认询问或保存会话分派。后续 `a1fa37086` 将手势去重和回执隔离移到 Core，阻止偏好刷新后迟到的旧目标分派，76 项 Vitest 及 Windows B 009/042/BV2-007 通过。已添加 TC-BV2-007（54 步 B+N）明确外链取消、确认两次且各一次接收、原预览 owner 和 bytes 不变，Windows B 单 worker 实测通过（两次首次失败及复测见 checkpoint），匹配 QA Release N 007/009/033 通过。TC-MOBILE-021 两次加载 POST 缺失失败后，复用已存在的 Windows 隔离站点启动夹具（未改产品策略），同一 Release 上 033/021 复测 2/2 实测通过，包含独立屏幕、真实 OS 输入及嵌入 Mobile Web；保留错误证据，此为旧入口基线行为、非最终移除验收；保留旧 TC-BROWSER-009，不将其默认 internal 断言提前替换。IN_PROGRESS，非 DONE。
+
+- **会话与往返**　`9d3d1659f` 将书签地址拼接和分派统一到 Core 前端，只有首次成功才更新原会话最近连接。TC-BV2-007 扩至 128 步，覆盖保存、双击、快速连接、最近连接、全局搜索及工作区显式打开。`759f1363c` 修复 JSON/CSV 截断长地址，补 TC-BV2-SESSION-001。`ca5bac71c` 与 `1f9856032` 将用例补至 61 步，通过原始下载、选择文件、预览、取消和重试，再分别打开两份导入记录，核对原始长地址及接收次数。签名旧 Mail 在 Windows 通过被动阅读检查，主动点击、插件状态、旧远控退出及默认询问仍需后续验收。
 
 <a id="task-01f"></a>
 ### TASK-01F　重整 Core Settings 与预览 UI
@@ -186,7 +194,7 @@
 - **必须保留**　仅监听 127.0.0.1；每实例随机令牌和 407 认证；上游 HTTP Basic 与 SOCKS5 RFC 1929；目标域名交代理解析；保留地址拒绝；无直连回退；阻断型转发器语义；drop 即销毁；不记录目标、URL 和凭据。
 - **qa-ui-auto 覆盖**　内部重构，无用户流程变化，不新增 YAML，PR 说明原因。迁移现有 Rust 测试并保持断言；旧浏览器仍经它出网，由 TC-BROWSER-006、TC-BROWSER-073、TC-BROWSER-074、TC-BROWSER-075、TC-BROWSER-076 保护。
 - **通过条件**　`cargo test -p taomni-egress-forwarder` 与 `node scripts/modular-boundaries.mjs` 通过；crate 不依赖 tauri、Core 或任何插件；上述旧用例在 GitHub 上仍通过。
-- **checkpoint**　独立 `taomni-egress-forwarder` 已实现并提交。工作区 crate 12 项（locked/offline）、Core platform 87 项单测通过；共享库检查、`pnpm check:refactor`、改动文件格式通过。稳定源码匹配的 Windows QA Release 实测 006/073/074 全部通过，报告见 [checkpoint](development-checkpoints.md)。未增 YAML（无用户流程变更）；075/076、Linux 和托管本轮不执行。IN_REVIEW，00A 与后续全平台验收未闭环，仍非 DONE。
+- **checkpoint**　独立 `taomni-egress-forwarder` 已实现并提交。工作区 crate 12 项（locked/offline）、Core platform 87 项单测通过；共享库检查、`pnpm check:refactor`、改动文件格式通过。稳定源码匹配的 Windows QA Release 实测 006/073/074 全部通过，报告见 [checkpoint](development-checkpoints.md)。未增 YAML（无用户流程变更）；075/076、Linux 和托管本轮不执行。`644f7e572` 补齐共享库测试夹具里遗漏的三个 Cargo 清单，对三个库分别断言不能依赖应用或插件。Windows Node 边界测试 16/16，browser-http1、browser-routing 和 egress-forwarder 共 52 项 Rust 单测通过。IN_REVIEW，00A 与后续全平台验收未闭环，仍非 DONE。
 
 ## 02 · 签名 CEF 原型
 
