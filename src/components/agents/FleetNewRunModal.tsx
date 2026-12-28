@@ -1,4 +1,4 @@
-import { canPlanDatabase } from "../../lib/orchestration/databaseSession";
+import { canPlanDatabase, databaseAction, mysqlAction, type DatabaseAction } from "../../lib/orchestration/databaseSession";
 import { useDelegateDraft } from "./FleetDelegatePlan";
 import { canDelegate } from "../../lib/orchestration/delegatePlan";
 import type { RunPlan } from "../../lib/orchestration/runPlan";
@@ -30,7 +30,7 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
   const [pinned, setPinned] = useState<string>();
   const vaultEpoch = useVaultStore((s) => s.securityEpoch);
   const locked = useVaultStore((s) => s.state === "locked" || s.transitionPending || s.requiresUnlock);
-  const [postgres, setPostgres] = useState<string>();
+  const [dbDraft, setDbDraft] = useState<{ action: DatabaseAction; binding: string }>();
   const [write, setWrite] = useState(false);
   const [redis, setRedis] = useState(false);
   const [sqlite, setSqlite] = useState(false);
@@ -57,9 +57,10 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
   const canRequestRedis = !builtIn && !terminal && windowLabel === "main" && capabilities.includes("run.plan") && capabilities.includes("run.tools");
   const canRequestModel = canRequestRedis && canReviewModel(leadAgent, capabilities);
   const selectedModel = canRequestModel && modelReview;
-  const databasePlan = canRequestRedis && connected && !locked && !stale && restoredObjective === undefined
-    && canPlanDatabase(leadAgent, capabilities) ? JSON.stringify([generation, vaultEpoch, leadAgent, binding]) : undefined;
-  const database = !!databasePlan && databasePlan === postgres;
+  const dbBinding = JSON.stringify([generation, vaultEpoch, leadAgent, binding]);
+  const canRequestDatabase = (action: DatabaseAction) => canRequestRedis && connected && !locked && !stale
+    && restoredObjective === undefined && canPlanDatabase(leadAgent, capabilities, action);
+  const database = !!dbDraft && canRequestDatabase(dbDraft.action) && dbDraft.binding === dbBinding;
   const delegation = useDelegateDraft(leadAgent,
     connected && !locked && !stale && restoredObjective === undefined && windowLabel === "main" && canDelegate(leadAgent, capabilities),
     write || redis || sqlite || docx || documentEdit || selectedModel || fileStat || database);
@@ -67,7 +68,7 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
   const canPropose = canRequestRedis && capabilities.includes("document.proposals");
   const canInspect = capabilities.includes("local.inspect");
   const trimmedProject = projectId.trim();
-  const valid = connected && !locked && (!postgres || database) && delegation.valid && !stale && (!terminal || validPrompt(objective)) && !!objective.trim() && !!trimmedProject && !!baseRef.trim() &&
+  const valid = connected && !locked && (!dbDraft || database) && delegation.valid && !stale && (!terminal || validPrompt(objective)) && !!objective.trim() && !!trimmedProject && !!baseRef.trim() &&
     (!builtIn || (canInspect && trimmedProject.startsWith("/")));
   const [submitting, setSubmitting] = useState(false);
 
@@ -76,7 +77,7 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
     setPinned(selection(agent));
     if (agent.startsWith("pty:")) setWrite(false);
     delegation.reset();
-    setPostgres(undefined);
+    setDbDraft(undefined);
     setModelReview(false);
     setRedis(false);
     setSqlite(false);
@@ -102,7 +103,8 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
         requestDocxRead: canRequestRedis && docx,
         requestFileStat: canRequestRedis && fileStat,
         requestDocumentEdit: canPropose && documentEdit,
-        ...(database ? { requestPostgres: true } : {}),
+        ...(database && dbDraft?.action === databaseAction ? { requestPostgres: true } : {}),
+        ...(database && dbDraft?.action === mysqlAction ? { requestMysql: true } : {}),
         ...(selectedModel ? { requestModel: true } : {}),
         ...(delegation.budget ? { delegateBudget: delegation.budget } : {}),
         ...(v2 && peer ? { acpPeerRef: peer.peerRef } : {}),
@@ -224,13 +226,17 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
         </label>}
         {selectedModel && <p>{t("orchestration.modelPlanDetail")}</p>}
         {selectedModel && leadAgent === "Codex" && <p>{t("orchestration.modelResponses")}</p>}
-        {(databasePlan || postgres) && <label className="flex min-h-6 items-center gap-2">
-          <input className="taomni-checkbox" type="checkbox" data-testid="fleet-request-postgres"
-            disabled={submitting || delegation.selected || selectedModel || write || redis || sqlite || docx || fileStat || documentEdit}
-            checked={!!postgres} onChange={(event) => setPostgres(event.target.checked ? databasePlan : undefined)} />
-          {t("orchestration.dbPlan")}
-        </label>}
-        {postgres && <p role={database ? "status" : "alert"}>{t(database ? "orchestration.dbPlanHint" : "orchestration.dbChanged")}</p>}
+        {([databaseAction, mysqlAction] as const).map((action) => (canRequestDatabase(action) || dbDraft?.action === action)
+          && <label key={action} className="flex min-h-6 items-center gap-2">
+            <input className="taomni-checkbox" type="checkbox"
+              data-testid={action === mysqlAction ? "fleet-request-mysql" : "fleet-request-postgres"}
+              disabled={submitting || delegation.selected || selectedModel || write || redis || sqlite || docx || fileStat
+                || documentEdit || (!!dbDraft && dbDraft.action !== action)}
+              checked={dbDraft?.action === action}
+              onChange={(event) => setDbDraft(event.target.checked ? { action, binding: dbBinding } : undefined)} />
+            {t(action === mysqlAction ? "orchestration.mysqlPlan" : "orchestration.dbPlan")}
+          </label>)}
+        {dbDraft && <p role={database ? "status" : "alert"}>{t(database ? "orchestration.dbPlanHint" : "orchestration.dbChanged")}</p>}
         {canRequestRedis && <label className="flex min-h-6 items-center gap-2">
           <input className="taomni-checkbox" type="checkbox" data-testid="fleet-request-redis-version"
             checked={redis} disabled={exclusive || !connected || submitting} onChange={(e) => setRedis(e.target.checked)} />
@@ -276,7 +282,7 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
             </ol>
             <p data-testid="fleet-plan-scope" className="mt-2">
               {t(builtIn ? "orchestration.limited" : write ? "orchestration.scopeEdit" : "orchestration.scopeNote")}
-              {database && " · db.postgres.describe"}
+              {database && " · " + dbDraft?.action}
               {selectedModel && " · model.request"}
               {delegation.selected && " · delegate.task"}
               {terminal && " · pty.review"}

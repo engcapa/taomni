@@ -1,0 +1,233 @@
+//! MySQL 8.0/8.4 on Linux. Fixed column metadata only. All identifiers
+//! are bound parameters. Never accept SQL or a connection ID from a caller.
+use super::{Failure, Projection, Review, catalog::Target, metadata::Column};
+use Failure::*;
+use sha2::{Digest, Sha256};
+use sqlx_core::{executor::Executor, query::query, row::Row, sql_str::AssertSqlSafe};
+use sqlx_mysql::{MySqlConnection, MySqlDatabaseError, MySqlRow};
+use std::{collections::BTreeMap, sync::Arc, time::Duration};
+use tokio::time::timeout;
+use tokio_util::sync::CancellationToken;
+
+mod identity;
+mod transport;
+use identity::{Identity, authorize};
+use transport::Channel;
+type Result<T> = std::result::Result<T, Failure>;
+
+const ROOT: &str = "TAOMNI_ORCH_MYSQL_CA_PEM";
+fn trusted_root(t: &Target) -> Result<Option<Vec<u8>>> {
+    let pin = t.mysql.as_ref().ok_or(Failed)?;
+    let Some(expected) = &pin.root_sha256 else {
+        return Ok(None);
+    };
+    let raw = std::env::var(ROOT).map_err(|_| Failed)?;
+    root_pem(&raw, expected).map(Some)
+}
+fn root_pem(raw: &str, expected: &str) -> Result<Vec<u8>> {
+    if raw.len() > 32 * 1024
+        || !raw.starts_with("-----BEGIN CERTIFICATE-----")
+        || !raw.trim_end().ends_with("-----END CERTIFICATE-----")
+        || raw.matches("-----BEGIN").count() != 1
+        || hex::encode(Sha256::digest(raw.as_bytes())) != expected
+    {
+        return Err(Failed);
+    }
+    Ok(raw.as_bytes().to_vec())
+}
+
+fn category(ty: &str) -> Result<&'static str> {
+    match ty {
+        "tinyint" | "smallint" | "mediumint" | "int" | "bigint" => Ok("integer"),
+        "decimal" | "float" | "double" => Ok("number"),
+        "text" | "varchar" | "char" | "mediumtext" | "tinytext" | "longtext" => Ok("text"),
+        "binary" | "varbinary" | "tinyblob" | "blob" | "mediumblob" | "longblob" => Ok("binary"),
+        "date" | "datetime" | "time" | "timestamp" | "year" => Ok("temporal"),
+        "json" => Ok("json"),
+        _ => Err(Failed),
+    }
+}
+
+fn project(rows: Vec<MySqlRow>, target: &Target) -> Result<Projection> {
+    if rows.len() != target.columns.len() || rows.is_empty() || rows.len() > 128 {
+        return Err(Failed);
+    }
+    let mut index = BTreeMap::new();
+    for row in rows {
+        if row.len() != 3 {
+            return Err(Failed);
+        }
+        let name: String = row.try_get(0).map_err(|_| Failed)?;
+        let ty: String = row.try_get(1).map_err(|_| Failed)?;
+        let null: String = row.try_get(2).map_err(|_| Failed)?;
+        let nullable = match null.as_str() {
+            "YES" => true,
+            "NO" => false,
+            _ => return Err(Failed),
+        };
+        if index.insert(name, (category(&ty)?, nullable)).is_some() {
+            return Err(Failed);
+        }
+    }
+    let columns = target
+        .columns
+        .iter()
+        .map(|name| {
+            let (category, nullable) = index.remove(name).ok_or(Failed)?;
+            Column::checked(name, name.clone(), category, nullable)
+        })
+        .collect::<Result<Vec<_>>>()?;
+    Ok(Projection { columns })
+}
+
+const COLUMNS: &str = r#"SELECT c.COLUMN_NAME,c.DATA_TYPE,c.IS_NULLABLE
+FROM information_schema.COLUMNS c INNER JOIN information_schema.TABLES t
+ON t.TABLE_SCHEMA=c.TABLE_SCHEMA AND t.TABLE_NAME=c.TABLE_NAME
+WHERE BINARY c.TABLE_SCHEMA=BINARY ? AND BINARY c.TABLE_NAME=BINARY ?
+  AND t.TABLE_TYPE='BASE TABLE' AND t.ENGINE='InnoDB'
+  AND c.GENERATION_EXPRESSION='' AND c.EXTRA NOT LIKE '%INVISIBLE%'
+  AND c.COLUMN_NAME IN "#;
+
+fn statement(size: usize, marker: uuid::Uuid) -> Result<AssertSqlSafe<String>> {
+    if !(1..=128).contains(&size) {
+        return Err(Failed);
+    }
+    let slots = vec!["?"; size].join(",");
+    // Only generated placeholders and a locally generated UUID enter SQL.
+    Ok(AssertSqlSafe(format!(
+        "{COLUMNS}({slots}) AND '{marker}'='{marker}' LIMIT 129"
+    )))
+}
+
+async fn cancel(review: &Review, original: &Identity, marker: uuid::Uuid) -> Result<()> {
+    // Recheck the exact server, account, column grants and the active marker.
+    // If the credentials are already revoked there is no second login.
+    let mut ctl = Channel::open(review).await?;
+    let authoritative = authorize(&mut ctl.conn, review).await?;
+    if !original.same_server(&authoritative) {
+        return Err(Unconfirmed);
+    }
+    let target = &review.source.target;
+    let current = query(
+        "SELECT CAST(COUNT(*) AS UNSIGNED) FROM information_schema.PROCESSLIST
+        WHERE ID=? AND USER=? AND DB=? AND COMMAND IN ('Execute','Query') AND LOCATE(?,INFO)>0",
+    )
+    .bind(original.connection)
+    .bind(&target.principal)
+    .bind(&target.database)
+    .bind(marker.to_string())
+    .fetch_one(&mut ctl.conn)
+    .await
+    .map_err(|_| Unconfirmed)?;
+    if current.try_get::<u64, _>(0).map_err(|_| Unconfirmed)? != 1 {
+        return Err(Unconfirmed);
+    }
+    review.check().map_err(|_| Revoked)?;
+    // MySQL accepts only a numeric thread identifier for KILL QUERY.
+    ctl.conn
+        .execute(AssertSqlSafe(format!("KILL QUERY {}", original.connection)))
+        .await
+        .map_err(|_| Unconfirmed)?;
+    ctl.close().await
+}
+
+async fn read_query(
+    review: &Review,
+    identity: &Identity,
+    stop: &CancellationToken,
+    marker: uuid::Uuid,
+    future: impl std::future::Future<
+        Output = std::result::Result<Vec<MySqlRow>, sqlx_core::error::Error>,
+    >,
+) -> Result<Vec<MySqlRow>> {
+    if stop.is_cancelled() {
+        return Err(Revoked);
+    }
+    review.check().map_err(|_| Revoked)?;
+    tokio::pin!(future);
+    tokio::select! {
+        biased;
+        _=stop.cancelled()=>{},
+        outcome=&mut future=>return outcome.map_err(|_|Failed),
+        _=tokio::time::sleep(Duration::from_secs(4))=>{},
+    }
+    let sent = matches!(
+        timeout(Duration::from_secs(2), cancel(review, identity, marker)).await,
+        Ok(Ok(()))
+    );
+    match timeout(Duration::from_secs(2), future).await {
+        Ok(Err(e))
+            if sent
+                && e.as_database_error()
+                    .and_then(|err| err.try_downcast_ref::<MySqlDatabaseError>())
+                    .is_some_and(|db| db.number() == 1317) =>
+        {
+            Err(Cancelled)
+        }
+        Ok(Ok(_)) => Err(Revoked),
+        _ => Err(Unconfirmed),
+    }
+}
+
+async fn begin(conn: &mut MySqlConnection, review: &Review) -> Result<Identity> {
+    let identity = authorize(conn, review).await?;
+    conn.execute("START TRANSACTION READ ONLY")
+        .await
+        .map_err(|_| Failed)?;
+    Ok(identity)
+}
+
+async fn rollback(mut channel: Channel) -> Result<()> {
+    timeout(Duration::from_secs(2), channel.conn.execute("ROLLBACK"))
+        .await
+        .map_err(|_| Unconfirmed)?
+        .map_err(|_| Unconfirmed)?;
+    channel.close().await
+}
+
+pub(super) async fn read(review: Arc<Review>, stop: CancellationToken) -> Result<Projection> {
+    let target = &review.source.target;
+    let marker = uuid::Uuid::new_v4();
+    let sql = statement(target.columns.len(), marker)?;
+    let mut channel = tokio::select! {
+        biased;
+        _=stop.cancelled()=>return Err(Revoked),
+        result=timeout(Duration::from_secs(8),Channel::open(&review))=>result.map_err(|_|Unconfirmed)??,
+    };
+    let identity = tokio::select! {
+        biased;
+        _=stop.cancelled()=>return Err(Unconfirmed),
+        result=timeout(Duration::from_secs(5),begin(&mut channel.conn,&review))=>result.map_err(|_|Unconfirmed)??,
+    };
+    let mut request = query(sql).bind(&target.database).bind(&target.table);
+    for name in &target.columns {
+        request = request.bind(name)
+    }
+    let rows = read_query(
+        &review,
+        &identity,
+        &stop,
+        marker,
+        request.fetch_all(&mut channel.conn),
+    )
+    .await;
+    rollback(channel).await?;
+    let projected = project(rows?, target)?;
+    if stop.is_cancelled() {
+        return Err(Revoked);
+    }
+    review.check().map_err(|_| Revoked)?;
+    Ok(projected)
+}
+
+#[cfg(test)]
+mod tests;
+#[cfg(test)]
+pub(super) fn entry() -> serde_json::Value {
+    tests::entry()
+}
+
+#[cfg(test)]
+pub(super) async fn check_cancellation(review: &Review) {
+    tests::cancel_on_fixture(review).await;
+}

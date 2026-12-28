@@ -1,6 +1,6 @@
 //! Resolve the *live* dispatch from both the writer and the CLI registry.
 //! No identity, principal, label or destination is accepted from the worker.
-use super::{ACTION, OrchestrationService, OrchestrationStore, Result, denied, now_ms};
+use super::{Engine, OrchestrationService, OrchestrationStore, Result, denied, now_ms};
 use crate::orchestration::{
     authority,
     contract::{AuthenticatedPrincipal, PrincipalRole},
@@ -11,6 +11,7 @@ use rusqlite::params;
 
 #[derive(Clone, PartialEq, Eq)]
 pub(super) struct Access {
+    pub engine: Engine,
     pub vault: u64,
     pub generation: String,
     pub run: String,
@@ -35,11 +36,12 @@ pub(in crate::orchestration) fn remember(
     scope: Option<&[String]>,
     now: i64,
 ) -> Result<()> {
-    let Some(scope) = scope.filter(|sc| sc.iter().any(|v| v == ACTION)) else {
+    let scope = scope.unwrap_or_default();
+    let Some(engine) = scope.iter().find_map(|v| Engine::from_action(v)) else {
         return Ok(());
     };
     let [task] = tasks else { return Err(denied()) };
-    if scope.len() != 2 || !super::single_plan(agent, &[ACTION.into()])? {
+    if scope.len() != 2 || !super::single_plan(agent, &[engine.action().into()])? {
         return Err(denied());
     }
     let changed = s
@@ -51,7 +53,7 @@ pub(in crate::orchestration) fn remember(
          FROM tasks t WHERE t.id=?1 AND t.run_id=?2 AND t.agent_id=?4
             AND t.role='worker' AND t.parent_task_id IS NULL
             AND t.active_dispatch_id IS NULL AND json_extract(t.spec_json,'$.planOnly')=1",
-            params![task, run, s.generation(), agent, ACTION, now],
+            params![task, run, s.generation(), agent, engine.action(), now],
         )
         .map_err(|_| denied())?;
     if changed != 1 {
@@ -76,8 +78,8 @@ impl Access {
         {
             return Err(denied());
         }
-        let (epoch,revision,agent):(i64,i64,String)=s.conn.query_row(
-            r#"SELECT d.epoch,t.revision,t.agent_id FROM tasks t
+        let (epoch,revision,agent,action,targets):(i64,i64,String,String,String)=s.conn.query_row(
+            r#"SELECT d.epoch,t.revision,t.agent_id,json_extract(p.value_json,'$.action'),json(g.destinations_json) FROM tasks t
                JOIN runs r ON r.id=t.run_id AND r.state='active'
                JOIN dispatches d ON d.id=t.active_dispatch_id AND d.task_id=t.id AND d.agent_id=t.agent_id
                JOIN grants g ON d.grant_set_id=g.id AND g.dispatch_id=d.id AND g.run_id=t.run_id
@@ -85,14 +87,16 @@ impl Access {
                  AND json_extract(p.value_json,'$.generation')=?3
                  AND json_extract(p.value_json,'$.run')=t.run_id
                  AND json_extract(p.value_json,'$.agent')=t.agent_id
-                 AND json_extract(p.value_json,'$.action')=?4
                WHERE t.id=?1 AND json_extract(t.spec_json,'$.planOnly')=0 AND d.id=?2 AND t.role='worker' AND t.parent_task_id IS NULL
                  AND t.state='running' AND d.state='active' AND d.slot_held=1 AND d.fenced_at IS NULL
                  AND json_array_length(t.requested_scope_json)=2 AND json_array_length(g.actions_json)=2
-                 AND json(g.destinations_json)='["local:workspace","session:postgresql"]'
                  AND NOT EXISTS(SELECT 1 FROM worktrees w WHERE w.owner_dispatch_id=d.id AND w.quarantined<>0)"#,
-            params![task,dispatch,s.generation(),ACTION],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?))
+            params![task,dispatch,s.generation()],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?,r.get(4)?))
         ).map_err(|_|denied())?;
+        let engine = Engine::from_action(&action).ok_or_else(denied)?;
+        if targets != serde_json::json!(["local:workspace", engine.destination()]).to_string() {
+            return Err(denied());
+        }
         let now = now_ms();
         let (actor, lease, expiry) = owner.leases.current_worker(
             owner.generation(),
@@ -109,8 +113,15 @@ impl Access {
         {
             return Err(denied());
         }
-        let (scope, _) =
-            domain_auth::resolve_caller_grant_and_root(s, &actor, ACTION, None, vault, false, now)?;
+        let (scope, _) = domain_auth::resolve_caller_grant_and_root(
+            s,
+            &actor,
+            engine.action(),
+            None,
+            vault,
+            false,
+            now,
+        )?;
         if !scope.actions.contains("worktree:read")
             || scope.actions.len() != 2
             || scope
@@ -120,9 +131,9 @@ impl Access {
         {
             return Err(denied());
         }
-        for destination in ["session:postgresql", "local:workspace"] {
+        for destination in [engine.destination(), "local:workspace"] {
             scope.authorize(
-                ACTION,
+                engine.action(),
                 &[SensitivityLabel::Internal],
                 destination,
                 vault,
@@ -132,6 +143,7 @@ impl Access {
         }
         let grant = grant_lineage::dispatch_binding(s, &caller.run_id, dispatch, now)?;
         Ok(Self {
+            engine,
             vault,
             generation: owner.generation().into(),
             run: caller.run_id,

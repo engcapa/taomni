@@ -149,6 +149,7 @@ export interface OrchestrationSubscriptionSnapshot {
   questions: OrchestrationQuestion[];
   settings: {
     postgresMetadata?: boolean;
+    mysqlMetadata?: boolean;
     ptyPresets?: import("./ptyReview").PtyPreset[];
     acpV2Peer?: import("./acpPeer").AcpPeer | null;
     maxConcurrentSlots: number;

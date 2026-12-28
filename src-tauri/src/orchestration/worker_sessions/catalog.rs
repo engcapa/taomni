@@ -1,6 +1,6 @@
 //! Host-selected, explicitly classified targets. Saved connection metadata
 //! and a typed Vault reference are checked again before each one-shot use.
-use super::{OrchestrationService, Result, denied, unavailable};
+use super::{Engine, OrchestrationService, Result, denied, unavailable};
 use crate::{
     runtime::sqlite_revision::SqliteRevision,
     vault::{Vault, VaultRouteRevision, VaultStateKind},
@@ -23,7 +23,9 @@ pub(super) struct Target {
     pub id: String,
     session_id: String,
     credential_id: String,
-    pub engine: String,
+    pub engine: Engine,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mysql: Option<MysqlPin>,
     pub environment: String,
     classification: String,
     pub host: String,
@@ -34,6 +36,39 @@ pub(super) struct Target {
     pub schema: String,
     pub table: String,
     pub columns: Vec<String>,
+}
+
+#[derive(Serialize, Deserialize, PartialEq, Eq, Clone)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(super) struct MysqlPin {
+    pub account_host: String,
+    pub server_uuid: String,
+    pub server_version: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub root_sha256: Option<String>,
+}
+impl MysqlPin {
+    fn valid(&self) -> bool {
+        host(&self.account_host)
+            && uuid(&self.server_uuid)
+            && (self.server_version.starts_with("8.0.") || self.server_version.starts_with("8.4."))
+            && self
+                .server_version
+                .as_bytes()
+                .get(4)
+                .is_some_and(u8::is_ascii_digit)
+            && self.server_version.len() <= 96
+            && self
+                .server_version
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'+' | b'_'))
+            && !self.server_version.to_ascii_lowercase().contains("mariadb")
+            && self.root_sha256.as_deref().is_none_or(|v| {
+                v.len() == 64
+                    && v.bytes()
+                        .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+            })
+    }
 }
 
 pub(super) fn identifier(s: &str) -> bool {
@@ -67,10 +102,23 @@ fn uuid(s: &str) -> bool {
 
 impl Target {
     fn valid(&self) -> bool {
-        self.engine == "postgresql"
+        let qualified = match self.engine {
+            Engine::Postgresql => self.mysql.is_none() && (14..=18).contains(&self.server_major),
+            Engine::Mysql => {
+                self.server_major == 8
+                    && self.schema == self.database
+                    && !matches!(
+                        self.database.as_str(),
+                        "mysql" | "sys" | "performance_schema"
+                    )
+                    && self.principal != "root"
+                    && self.principal.len() <= 32
+                    && self.mysql.as_ref().is_some_and(MysqlPin::valid)
+            }
+        };
+        qualified
             && matches!(self.environment.as_str(), "development" | "test")
             && self.classification == "internal"
-            && (14..=18).contains(&self.server_major)
             && uuid(&self.session_id)
             && uuid(&self.credential_id)
             && self.session_id != self.credential_id
@@ -96,15 +144,26 @@ impl Target {
 
     pub(super) fn digest(&self) -> String {
         hex::encode(Sha256::digest(
-            json!(["worker.session.pg.v1", self]).to_string(),
+            json!([
+                match self.engine {
+                    Engine::Postgresql => "worker.session.pg.v1",
+                    Engine::Mysql => "worker.session.mysql.v1",
+                },
+                self
+            ])
+            .to_string(),
         ))
     }
 
     pub(super) fn preview(&self) -> Value {
-        json!({"id":self.id,"targetRef":self.digest(),"engine":self.engine,
+        let mut preview = json!({"id":self.id,"targetRef":self.digest(),"engine":self.engine,
             "environment":self.environment,"host":self.host,"port":self.port,"serverMajor":self.server_major,
             "database":self.database,"schema":self.schema,"table":self.table,
-            "principal":self.principal,"columns":self.columns})
+            "principal":self.principal,"columns":self.columns});
+        if let Some(pin) = &self.mysql {
+            preview["mysql"] = json!(pin)
+        }
+        preview
     }
 
     fn reference(&self) -> String {
@@ -116,9 +175,15 @@ impl Target {
         let raw: String = db
             .query_row(
                 r#"SELECT options_json FROM sessions
-               WHERE id=?1 AND session_type='PostgreSQL' AND host=?2 AND port=?3 AND username=?4
+               WHERE id=?1 AND session_type=?5 AND host=?2 AND port=?3 AND username=?4
                 AND auth_method='"Password"' AND length(CAST(options_json AS BLOB))<=65536"#,
-                rusqlite::params![self.session_id, self.host, self.port, self.principal],
+                rusqlite::params![
+                    self.session_id,
+                    self.host,
+                    self.port,
+                    self.principal,
+                    self.engine.session_type()
+                ],
                 |row| row.get(0),
             )
             .map_err(|_| "unavailable")?;
@@ -159,6 +224,8 @@ pub(super) fn parse(raw: &str) -> Result<Vec<Target>> {
         // One credential can be scoped to multiple tables on the same
         // endpoint, never redirected to a second host, database or role.
         let origin = (
+            target.engine,
+            &target.mysql,
             &target.host,
             target.port,
             &target.database,

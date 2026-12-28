@@ -3,14 +3,33 @@ import type { OrchestrationTask } from "./ipc";
 
 export const databaseAction = "db.postgres.describe";
 
-export function canPlanDatabase(agent: string, capabilities: string[]) {
-  return capabilities.includes("run.plan") && capabilities.includes("db.postgres")
+export const mysqlAction = "db.mysql.describe";
+export type DatabaseAction = typeof databaseAction | typeof mysqlAction;
+
+export function selectedDatabase(scope?: string[]): DatabaseAction | undefined {
+  return scope?.find((s): s is DatabaseAction => s === databaseAction || s === mysqlAction);
+}
+
+export function databaseCapabilities(capabilities: string[], window: string | undefined, settings: {
+  postgresMetadata?: boolean;
+  mysqlMetadata?: boolean;
+}) {
+  return [
+    ...capabilities.filter((s) => s !== "db.postgres" && s !== "db.mysql"),
+    ...(window === "main" && settings.postgresMetadata === true ? ["db.postgres"] : []),
+    ...(window === "main" && settings.mysqlMetadata === true ? ["db.mysql"] : []),
+  ];
+}
+
+export function canPlanDatabase(agent: string, capabilities: string[], action: DatabaseAction = databaseAction) {
+  return capabilities.includes("run.plan") && capabilities.includes(action === mysqlAction ? "db.mysql" : "db.postgres")
     && ["Claude Code", "Codex", "ACP · Gemini", "acp-v2"].includes(agent);
 }
 
 export function databaseTask(task: OrchestrationTask | undefined, capabilities: string[]) {
-  return !!task && !task.parentTaskId && canPlanDatabase(task.agentId, capabilities)
-    && task.requestedScope?.length === 2 && task.requestedScope.includes(databaseAction)
+  const action = selectedDatabase(task?.requestedScope);
+  return !!task && !!action && !task.parentTaskId && canPlanDatabase(task.agentId, capabilities, action)
+    && task.requestedScope?.length === 2
     && task.requestedScope.includes("worktree:read");
 }
 
@@ -25,7 +44,13 @@ export type DatabaseRoute = { mode: "settings" } | { mode: "direct" } | { mode: 
 export interface DatabaseTarget {
   id: string;
   targetRef: string;
-  engine: "postgresql";
+  engine: "postgresql" | "mysql";
+  mysql?: {
+    accountHost: string;
+    serverUuid: string;
+    serverVersion: string;
+    rootSha256?: string;
+  };
   environment: "test" | "development";
   host: string;
   port: number;
@@ -90,10 +115,24 @@ export function validDatabaseRoute(route: DatabaseRoute) {
     && (parts[3] ? port(Number(parts[3])) : parts[1] === "http");
 }
 
+function engineValid(t: DatabaseTarget) {
+  if (fields(t, 12) && t.engine === "postgresql" && !("mysql" in t)) return t.serverMajor >= 14 && t.serverMajor <= 18;
+  if (!fields(t, 13) || t.engine !== "mysql" || t.serverMajor !== 8 || t.database !== t.schema
+    || ["mysql", "sys", "performance_schema"].includes(t.database) || t.principal === "root"
+    || typeof t.principal !== "string" || t.principal.length > 32 || !t.mysql) return false;
+  const pin = t.mysql;
+  return fields(pin, pin.rootSha256 === undefined ? 3 : 4) && hostname(pin.accountHost)
+    && typeof pin.serverVersion === "string" && /^8\.[04]\.[0-9][a-zA-Z0-9.+_-]{0,91}$/.test(pin.serverVersion)
+    && !pin.serverVersion.toLowerCase().includes("mariadb")
+    && typeof pin.serverUuid === "string" && /^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(pin.serverUuid)
+    && /[1-9a-f]/.test(pin.serverUuid)
+    && (pin.rootSha256 === undefined || (typeof pin.rootSha256 === "string" && /^[a-f0-9]{64}$/.test(pin.rootSha256)));
+}
+
 function targetValid(t: DatabaseTarget) {
-  return fields(t, 12) && t.engine === "postgresql" && (t.environment === "development" || t.environment === "test")
+  return engineValid(t) && (t.environment === "development" || t.environment === "test")
     && typeof t.targetRef === "string" && /^[a-f0-9]{64}$/.test(t.targetRef)
-    && hostname(t.host) && port(t.port) && Number.isInteger(t.serverMajor) && t.serverMajor >= 14 && t.serverMajor <= 18
+    && hostname(t.host) && port(t.port) && Number.isInteger(t.serverMajor)
     && [t.id, t.database, t.principal, t.schema, t.table].every(identifier)
     && !t.schema.startsWith("pg_") && t.schema !== "information_schema"
     && !t.principal.startsWith("pg_") && t.principal !== "postgres"
@@ -126,11 +165,12 @@ export async function readDatabaseHistory(binding: DatabaseBinding) {
 
 export const liveRecord = (item: DatabaseRecord) => ["reading", "cancelling", "ready"].includes(item.state);
 
-export async function readDatabaseCatalog(binding: DatabaseBinding) {
+export async function readDatabaseCatalog(binding: DatabaseBinding, action: DatabaseAction = databaseAction) {
   const reply = await request<DatabaseCatalog & { status: string }>(binding, { type: "list" }, 3);
   const { targets, route } = reply;
   if (reply.status !== "catalog" || !Array.isArray(targets) || !targets.length || targets.length > 32
-    || !targets.every(targetValid) || new Set(targets.map((t) => t.targetRef)).size !== targets.length
+    || !targets.every((item) => targetValid(item) && item.engine === (action === mysqlAction ? "mysql" : "postgresql"))
+    || new Set(targets.map((t) => t.targetRef)).size !== targets.length
     || new Set(targets.map((t) => t.id)).size !== targets.length || !validDatabaseRoute(route)) throw new Error();
   return { targets, route };
 }

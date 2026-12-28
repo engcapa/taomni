@@ -58,10 +58,11 @@ impl Request {
                 json!({"status":"history","items":receipts::history(&store,task)?})
             }
             Command::List {} => {
-                access()?;
+                let granted = access()?;
                 let store = owner.store_guard()?;
                 let entries = catalog::configured()?
                     .into_iter()
+                    .filter(|target| target.engine == granted.engine)
                     .map(|target| target.preview())
                     .collect::<Vec<_>>();
                 json!({"status":"catalog","targets":entries,"route":route::Choice::saved(&store)?})
@@ -69,6 +70,9 @@ impl Request {
             Command::Review { target_ref, route } => {
                 let access = access()?;
                 let source = Source::capture(owner, &target_ref)?;
+                if source.target.engine != access.engine {
+                    return Err(denied());
+                }
                 let route = route.resolve(owner)?;
                 let expires = access.deadline.min(now_ms().saturating_add(60_000));
                 let pending = Arc::new(Review {

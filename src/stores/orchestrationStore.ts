@@ -3,7 +3,7 @@
  * Connects to desktop `orchestration_*` IPC (and browser preview stub in web QA).
  */
 import { create } from "zustand";
-import { databaseAction, databaseTask } from "../lib/orchestration/databaseSession";
+import { databaseCapabilities, databaseTask, selectedDatabase } from "../lib/orchestration/databaseSession";
 import { canDelegate, delegateReceipt, delegationReview, invalidDelegateReview } from "../lib/orchestration/delegatePlan";
 import { planScope, type RunPlan } from "../lib/orchestration/runPlan";
 import { readPtyPresets, type PtyPreset } from "../lib/orchestration/ptyReview";
@@ -232,10 +232,7 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
         connected: true,
         syncedAt: Date.now(),
         subscriptionId: snap.subscriptionId,
-        capabilities: [
-          ...(snap.capabilities ?? []).filter((s) => s !== "db.postgres"),
-          ...(snap.windowLabel === "main" && snap.settings.postgresMetadata === true ? ["db.postgres"] : []),
-        ],
+        capabilities: databaseCapabilities(snap.capabilities ?? [], snap.windowLabel, snap.settings),
         ptyPresets: snap.windowLabel === "main" ? readPtyPresets(snap.settings.ptyPresets) : [],
         acpV2Peer: snap.windowLabel === "main" ? readAcpPeer(snap.settings.acpV2Peer) : null,
         windowLabel: snap.windowLabel ?? "main",
@@ -392,10 +389,11 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
     if (!state.connected) return false;
     const generation = state.generation;
     const params: Record<string, unknown> = { runId, decision };
-    const database = decision === "approve" && approvedScope?.includes(databaseAction);
+    const database = decision === "approve" && selectedDatabase(approvedScope);
     if (database) {
       const planned = state.tasks.filter((task) => task.runId === runId && task.planOnly);
       if (state.windowLabel !== "main" || state.loading || planned.length !== 1 || !databaseTask(planned[0], state.capabilities)
+        || selectedDatabase(planned[0].requestedScope) !== database
         || approvedScope?.length !== 2 || !approvedScope.includes("worktree:read")) return false;
     }
     if (decision === "approve" && (delegateReview || approvedScope?.includes("delegate.task"))) {

@@ -4100,6 +4100,8 @@
 - `[data-testid="fleet-db-route-manual-url"]` — interactive [optional] — F-WS-6.fleet-db-route-manual-url
 - `[data-testid="fleet-db-route-direct"]` — interactive [optional] — F-WS-6.fleet-db-route-direct
 - `[data-testid="fleet-db-review"]` — interactive [optional] — F-WS-6.fleet-db-review
+- `[data-testid="fleet-request-mysql"]` — interactive [optional] — F-WS-6.fleet-request-mysql
+- `[data-testid="fleet-approve-mysql"]` — interactive [optional] — F-WS-6.fleet-approve-mysql
 - `[data-testid="fleet-request-postgres"]` — interactive [optional] — F-WS-6.fleet-request-postgres
 - `[data-testid="fleet-approve-postgres"]` — interactive [optional] — F-WS-6.fleet-approve-postgres
 - `[data-testid="fleet-request-delegate"]` — interactive [optional] — F-WS-6.fleet-request-delegate

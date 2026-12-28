@@ -3,6 +3,7 @@
 use serde_json::{Value, json};
 use uuid::Uuid;
 
+const MYSQL: &str = "db.mysql.describe";
 const DESCRIBE: &str = "db.postgres.describe";
 fn operation(s: &str) -> bool {
     Uuid::parse_str(s).is_ok_and(|id| !id.is_nil() && id.to_string() == s)
@@ -50,6 +51,7 @@ pub(super) fn parse(
     let params = match (name, id) {
         ("session-list", None) => json!({"action":"session.list"}),
         ("session-get", Some(id)) => json!({"action":"session.get","operationId":id}),
+        ("mysql-describe", Some(id)) => json!({"action":MYSQL,"operationId":id}),
         ("postgres-describe", Some(id)) => json!({"action":DESCRIBE,"operationId":id}),
         _ => return Err(invalid()),
     };
@@ -59,7 +61,7 @@ pub(super) fn parse(
 pub(super) fn expected(params: &Value) -> Option<Value> {
     matches!(
         params["action"].as_str(),
-        Some("session.list" | "session.get" | DESCRIBE)
+        Some("session.list" | "session.get" | DESCRIBE | MYSQL)
     )
     .then(|| params.clone())
 }
@@ -78,7 +80,7 @@ fn size(value: &Value, n: usize) -> bool {
 fn status(item: &Value) -> bool {
     size(item, 4)
         && item["operationId"].as_str().is_some_and(operation)
-        && item["action"] == DESCRIBE
+        && matches!(item["action"].as_str(), Some(DESCRIBE | MYSQL))
         && matches!(item["state"].as_str(), Some("reading" | "ready"))
         && item["expiresAtMs"]
             .as_u64()
@@ -104,10 +106,10 @@ pub(super) fn valid(expected: &Value, response: &Value, request_id: &str) -> boo
                     .is_some_and(|v| v.len() <= 1 && v.iter().all(status))
         }
         Some("session.get") => status(body) && expected["operationId"] == body["operationId"],
-        Some(DESCRIBE) => {
+        Some(DESCRIBE | MYSQL) => {
             let mut names = std::collections::HashSet::new();
             size(body, 5)
-                && body["action"] == DESCRIBE
+                && body["action"] == expected["action"]
                 && expected["operationId"] == body["operationId"]
                 && identifier(&body["schema"])
                 && identifier(&body["table"])
@@ -159,6 +161,7 @@ mod tests {
         for (name, key) in [
             ("session-get", "session.get"),
             ("postgres-describe", DESCRIBE),
+            ("mysql-describe", MYSQL),
         ] {
             let cmd = format!("{name} --lease-stdin --operation-id {ID}");
             assert_eq!(
@@ -185,6 +188,20 @@ mod tests {
         ] {
             assert!(command(bad).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn r133_mysql_cli_binds_the_protocol_before_displaying_results() {
+        let request = json!({"action":MYSQL,"operationId":ID});
+        let mut reply = json!({"ok":true,"seq":"1","requestId":"x","result":{"action":MYSQL,"operationId":ID,
+            "schema":"geometry","table":"shapes","columns":[{"name":"shape_id","category":"integer","nullable":false}]}});
+        assert!(valid(&request, &reply, "x"));
+        reply["result"]["action"] = json!(DESCRIBE);
+        assert!(!valid(&request, &reply, "x"));
+        reply["result"]["action"] = json!(MYSQL);
+        reply["result"]["accountHost"] = json!("unexpected");
+        assert!(!valid(&request, &reply, "x"));
+        assert!(command("mysql-describe --lease-stdin --server-uuid example").is_err());
     }
 
     #[test]

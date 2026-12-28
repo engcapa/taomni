@@ -16,6 +16,10 @@ use uuid::Uuid;
 
 mod access;
 mod catalog;
+mod engine;
+mod metadata;
+#[cfg(target_os = "linux")]
+mod mysql;
 mod postgres;
 mod receipt_api;
 mod receipts;
@@ -25,33 +29,36 @@ mod worker;
 use access::Access;
 pub(super) use access::remember;
 use catalog::Source;
-use postgres::{Failure, Projection};
+use engine::Engine;
+use metadata::{Failure, Projection};
 pub(crate) use receipt_api::{Request, execute};
 pub(super) use receipts::recover;
 use route::Route;
 pub(super) use worker::matches_request;
 
 pub(crate) const COMMAND: &str = "orchestration_database_session";
+pub(super) const MYSQL: &str = "db.mysql.describe";
 pub(super) const ACTION: &str = "db.postgres.describe";
 type Result<T> = std::result::Result<T, OrchestrationError>;
 const MAX_PARALLEL: usize = 16;
 
 pub(super) fn single_plan(agent: &str, optional: &[String]) -> Result<bool> {
-    if !optional.iter().any(|item| item == ACTION) {
+    let Some(engine) = optional.iter().find_map(|item| Engine::from_action(item)) else {
         return Ok(false);
-    }
+    };
     if !cfg!(target_os = "linux")
-        || optional != [ACTION]
+        || optional != [engine.action()]
         || !super::delegate_authority::supports_agent(agent)
-        || catalog::configured().is_err()
+        || !configured(engine.action())
     {
         return Err(denied());
     }
     Ok(true)
 }
 
-pub(super) fn configured() -> bool {
-    cfg!(target_os = "linux") && catalog::configured().is_ok()
+pub(super) fn configured(action: &str) -> bool {
+    cfg!(target_os = "linux")
+        && catalog::configured().is_ok_and(|rows| rows.iter().any(|v| v.engine.action() == action))
 }
 
 fn denied() -> OrchestrationError {
@@ -96,6 +103,9 @@ impl Review {
     fn check(&self) -> Result<()> {
         let _reader = self.gate.lock().map_err(|_| denied())?;
         let owner = self.owner.upgrade().ok_or_else(denied)?;
+        if self.access.engine != self.source.target.engine {
+            return Err(denied());
+        }
         self.source.check()?;
         self.route.check()?;
         let s = owner.store_guard()?;
@@ -257,7 +267,7 @@ impl Operation {
     }
 
     async fn run(self: Arc<Self>) {
-        let read = postgres::read(self.approval.clone(), self.stop.clone());
+        let read = engine::read(self.approval.clone(), self.stop.clone());
         tokio::pin!(read);
         let outcome = loop {
             tokio::select! {

@@ -311,7 +311,9 @@ impl OrchestrationStore {
                     super::pty_catalog::projection()
                 }else{Vec::new()},
                 "postgresMetadata":allow_main_private && window_label=="main"
-                    && !self.conn.is_readonly("main").unwrap_or(true) && super::worker_sessions::configured(),
+                    && !self.conn.is_readonly("main").unwrap_or(true) && super::worker_sessions::configured(super::worker_sessions::ACTION),
+                "mysqlMetadata":allow_main_private && window_label=="main"
+                    && !self.conn.is_readonly("main").unwrap_or(true) && super::worker_sessions::configured(super::worker_sessions::MYSQL),
                 "acpV2Peer":acp_peer
             }),
         })

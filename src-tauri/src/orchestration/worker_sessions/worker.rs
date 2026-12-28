@@ -10,7 +10,7 @@ pub(in crate::orchestration) fn matches_request(request: &OrchestrationRequest) 
     request.command == "domain.execute"
         && matches!(
             request.params["action"].as_str(),
-            Some("session.list" | "session.get" | ACTION)
+            Some("session.list" | "session.get" | ACTION | MYSQL)
         )
 }
 
@@ -31,10 +31,7 @@ impl OrchestrationService {
         let list = request.params == json!({"action":"session.list"});
         let op_id = request.params["operationId"].as_str().unwrap_or_default();
         let get = request.params == json!({"action":"session.get","operationId":op_id});
-        if !list
-            && (!Uuid::parse_str(op_id).is_ok_and(|u| u.to_string() == op_id)
-                || (!get && request.params != json!({"action":ACTION,"operationId":op_id})))
-        {
+        if !list && !Uuid::parse_str(op_id).is_ok_and(|u| !u.is_nil() && u.to_string() == op_id) {
             return Err(denied());
         }
         let op = {
@@ -43,6 +40,12 @@ impl OrchestrationService {
             let caller = crate::orchestration::authority::resolve_bound_caller(&s, actor)?;
             let access = Access::load(self, &s, &caller.task_id, dispatch, vault)?;
             access.worker(actor)?;
+            if !list
+                && !get
+                && request.params != json!({"action":access.engine.action(),"operationId":op_id})
+            {
+                return Err(denied());
+            }
             let Some(op) = self.worker_sessions.find(dispatch)? else {
                 let _gate = self.authority_guard(COMMAND, vault)?;
                 if list {
@@ -68,14 +71,14 @@ impl OrchestrationService {
                 if op.stop.is_cancelled()||op.expires<=now_ms(){return Err(denied());}
                 if list || get {
                     let state=if data.is_some(){"ready"}else{"reading"};
-                    let item=json!({"operationId":op.id,"action":ACTION,"state":state,"expiresAtMs":op.expires});
+                    let item=json!({"operationId":op.id,"action":approval.access.engine.action(),"state":state,"expiresAtMs":op.expires});
                     let body=if list{json!({"items":[item]})}else{item};
                     return Ok((s.watermark_seq().map_err(|_|denied())?,body));
                 }
                 let output=data.as_ref().ok_or_else(denied)?;
                 let seq=op.transition(s,"consumed")?;
                 let target=&approval.source.target;
-                let answer=json!({"operationId":op.id,"action":ACTION,"schema":target.schema,
+                let answer=json!({"operationId":op.id,"action":approval.access.engine.action(),"schema":target.schema,
                     "table":target.table,"columns":output.columns});
                 data.take();
                 Ok((seq,answer))

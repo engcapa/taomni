@@ -16900,6 +16900,14 @@ controls:
   selector: '[data-testid="fleet-db-review"]'
   kind: interactive
   optional: true
+- id: fleet-request-mysql
+  selector: '[data-testid="fleet-request-mysql"]'
+  kind: interactive
+  optional: true
+- id: fleet-approve-mysql
+  selector: '[data-testid="fleet-approve-mysql"]'
+  kind: interactive
+  optional: true
 - id: fleet-request-postgres
   selector: '[data-testid="fleet-request-postgres"]'
   kind: interactive
@@ -17306,6 +17314,8 @@ R47：`TC-AGENT-030` 原有浏览器流程与精确控件保持不变；新增 n
 
 
 R78 由 `TC-AGENT-005` R3 核对同一派发的多张审批单、边界按钮和只拒绝当前目标。
+
+R133–R135 由 `TC-AGENT-052` 覆盖 MySQL 独立列权限与主机、版本、服务器身份和证书确认。原生实例权限、取消回应和再次连接另行取证。
 
 R129–R132 由 `TC-AGENT-051` 核对独立 PostgreSQL 列元数据的任务权限、会话、代理和逐次审批。私有 TLS 会话、取消确认、一次领取和 Vault 锁定需独立托管验收。
 

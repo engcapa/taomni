@@ -3,7 +3,7 @@ import { confirmAppDialog } from "../../lib/appDialogs";
 import { useT } from "../../lib/i18n";
 import {
   cancelDatabase, databaseStates, databaseTask, decideDatabase, liveRecord, readDatabaseCatalog, readDatabaseHistory,
-  reviewDatabase, validDatabaseRoute, type DatabaseRecord, type DatabaseRoute, type DatabaseTarget,
+  reviewDatabase, validDatabaseRoute, mysqlAction, selectedDatabase, type DatabaseRecord, type DatabaseRoute, type DatabaseTarget,
 } from "../../lib/orchestration/databaseSession";
 import type { OrchestrationTask } from "../../lib/orchestration/ipc";
 import { useOrchestrationStore } from "../../stores/orchestrationStore";
@@ -20,11 +20,16 @@ interface Props {
 }
 
 function table(target: DatabaseTarget) {
-  return [target.database, target.schema, target.table].join(".");
+  return (target.mysql ? [target.database, target.table] : [target.database, target.schema, target.table]).join(".");
 }
 
 function endpoint(target: DatabaseTarget) {
   const host = target.host.includes(":") ? "[" + target.host + "]" : target.host;
+  if (target.mysql) {
+    const pin = target.mysql;
+    return ["MySQL " + pin.serverVersion, pin.serverUuid, host + ":" + target.port + "/" + table(target),
+      target.principal + "@" + pin.accountHost, ...(pin.rootSha256 ? ["CA SHA-256 " + pin.rootSha256] : [])].join(" · ");
+  }
   return "PostgreSQL " + target.serverMajor + " · " + target.principal + "@" + host + ":" + target.port + "/" + table(target);
 }
 
@@ -63,6 +68,7 @@ export function FleetDatabaseSession({ generation, task, epoch, readOnly }: Prop
   const pending = useRef(false);
   const dialog = useRef<AbortController | null>(null);
   const refresh = useRef<HTMLButtonElement>(null);
+  const action = selectedDatabase(task.requestedScope);
   const binding = { generation, taskId: task.id, dispatchId: task.activeDispatchId ?? null };
   const runnable = !readOnly && task.state === "running" && !!binding.dispatchId && task.dispatchState === "active";
   const target = targets.find((row) => row.targetRef === selected);
@@ -75,7 +81,7 @@ export function FleetDatabaseSession({ generation, task, epoch, readOnly }: Prop
     return mounted.current && fleet.connected && fleet.windowLabel === "main" && fleet.generation === generation
       && epoch === vault.securityEpoch && !vault.transitionPending && !vault.requiresUnlock && vault.state !== "locked"
       && !!now && !now.planOnly && now.runId === task.runId && now.revision === task.revision
-      && now.agentId === task.agentId && now.activeDispatchId === task.activeDispatchId
+      && selectedDatabase(now.requestedScope) === action && now.agentId === task.agentId && now.activeDispatchId === task.activeDispatchId
       && (!write || (runnable && now.state === "running" && now.dispatchState === "active"
         && databaseTask(now, fleet.capabilities) && fleet.runs.some((r) => r.id === task.runId && r.state === "active")));
   };
@@ -125,7 +131,7 @@ export function FleetDatabaseSession({ generation, task, epoch, readOnly }: Prop
       let started: string | undefined;
       if (kind === "list") {
         clear();
-        const catalog = await readDatabaseCatalog(binding);
+        const catalog = await readDatabaseCatalog(binding, action);
         if (!live(true)) return;
         setTargets(catalog.targets);
         setRoute(catalog.route);
@@ -184,7 +190,7 @@ export function FleetDatabaseSession({ generation, task, epoch, readOnly }: Prop
   }, [busy, revision]);
 
   return <section data-testid="fleet-db-session" className="space-y-2 rounded border border-[var(--taomni-card-border)] p-3 text-xs">
-    <h4 className="font-semibold">{t("orchestration.dbTitle")}</h4>
+    <h4 className="font-semibold">{t(action === mysqlAction ? "orchestration.mysqlTitle" : "orchestration.dbTitle")}</h4>
     <p className="text-[var(--taomni-text-muted)]">{t(runnable ? "orchestration.dbSafety" : "orchestration.dbReadOnly")}</p>
     <div className="flex flex-wrap items-center gap-2">
       <Button ref={refresh} data-testid="fleet-db-refresh" disabled={!!busy} busy={busy === "refresh"}

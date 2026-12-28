@@ -1,4 +1,4 @@
-import { canPlanDatabase, databaseAction } from "./databaseSession";
+import { canPlanDatabase, databaseAction, mysqlAction } from "./databaseSession";
 import { canDelegate, validDelegateBudget, type DelegateBudget } from "./delegatePlan";
 import { canPlanPeer, type AcpPeer } from "./acpPeer";
 import { canReviewModel } from "./modelReview";
@@ -15,6 +15,7 @@ export interface RunPlan {
   delegateBudget?: DelegateBudget;
   allowWrite?: boolean;
   requestPostgres?: boolean;
+  requestMysql?: boolean;
   requestRedisVersion?: boolean;
   requestSqliteDescription?: boolean;
   requestDocxRead?: boolean;
@@ -44,10 +45,12 @@ export function planScope(input: RunPlan, context: Context): string[] | null {
   ].filter((s): s is string => typeof s === "string");
   const requested = ["worktree:read"];
   const main = atomic && windowLabel === "main";
-  if (input.requestPostgres) {
+  if (input.requestPostgres || input.requestMysql) {
+    const action = input.requestMysql ? mysqlAction : databaseAction;
+    if (input.requestMysql && input.requestPostgres) return null;
     if (!main || input.continuationOf || ptyPeerRef !== undefined || input.delegateBudget || allowWrite
-      || requestModel || optional.length || !canPlanDatabase(leadAgent, capabilities)) return null;
-    return [...requested, databaseAction];
+      || requestModel || optional.length || !canPlanDatabase(leadAgent, capabilities, action)) return null;
+    return [...requested, action];
   }
   if (input.delegateBudget !== undefined) {
     if (!main || input.continuationOf || ptyPeerRef !== undefined || allowWrite || requestModel || optional.length

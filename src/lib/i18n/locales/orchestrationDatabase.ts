@@ -1,4 +1,7 @@
 export const databaseEN = {
+  mysqlPlan: "Request MySQL column metadata",
+  mysqlPlanApprove: "Allow this read-only task to request MySQL metadata. I will review the server and account before each read.",
+  mysqlTitle: "MySQL column metadata",
   dbPlan: "Request PostgreSQL column metadata",
   dbPlanHint: "One read-only worker. After launch, choose a test or development table and confirm each read. The worker can retrieve the approved column names, type categories and nullability once.",
   dbPlanApprove: "Allow this read-only task to request PostgreSQL metadata. I will review each connection before it opens.",
@@ -38,6 +41,9 @@ export const databaseEN = {
 };
 
 export const databaseZHCN: Record<keyof typeof databaseEN, string> = {
+  mysqlPlan: "申请查看 MySQL 列元数据",
+  mysqlPlanApprove: "允许该只读任务申请 MySQL 列元数据。每次读取前我会核对服务器和账号。",
+  mysqlTitle: "MySQL 列元数据",
   dbPlan: "申请查看 PostgreSQL 列元数据",
   dbPlanHint: "仅启动一个只读执行者。启动后选择测试或开发环境的表，每次连接都需要你确认。执行者只能领取一次获准的列名、类型分类和是否允许空值。",
   dbPlanApprove: "允许该只读任务申请 PostgreSQL 列元数据。每次连接前我会单独核对。",

@@ -1,0 +1,255 @@
+id: TC-AGENT-052
+title: Bind MySQL column metadata to the selected account and server
+description: Browser preview rejects native requests. Exercise MySQL separately on a disposable Linux runner.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 100
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=mysql-session
+- vault_first_run: qa-agent-052
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- assert_text:
+    selector: '[data-testid="fleet-db-session"]'
+    contains: MySQL column metadata
+- assert_enabled: '[data-testid="fleet-db-list"]'
+- click: '[data-testid="fleet-db-list"]'
+- wait_for: '[data-testid="fleet-db-target"]'
+- select_option:
+    selector: '[data-testid="fleet-db-target"]'
+    value: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+- assert_text:
+    selector: '[data-testid="fleet-db-selection"]'
+    contains: metadata.invalid:3306/geometry.shapes
+- assert_text:
+    selector: '[data-testid="fleet-db-selection"]'
+    contains: shape_reader@127.0.0.1
+- assert_text:
+    selector: '[data-testid="fleet-db-selection"]'
+    contains: MySQL 8.4.2
+- assert_text:
+    selector: '[data-testid="fleet-db-selection"]'
+    contains: CA SHA-256 ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+- click: '[data-testid="fleet-db-route-direct"]'
+- click: '[data-testid="fleet-db-review"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: 291bff18-0c46-45cc-b85e-807550d3560f
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: shape_reader@127.0.0.1
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: shape_id, name
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- click: '[data-testid="confirm-dialog-cancel"]'
+- assert_text:
+    selector: '[data-testid="fleet-db-notice"]'
+    contains: Review dismissed
+- click: '[data-testid="fleet-db-review"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: metadata.invalid:3306/geometry.shapes
+- click: '[data-testid="confirm-dialog-confirm"]'
+- assert_text:
+    selector: '[data-testid="fleet-db-notice"]'
+    contains: Could not verify
+- assert_not_visible: '[data-testid="fleet-db-selection"]'
+- click: '[data-testid="fleet-db-refresh"]'
+- assert_enabled: '[data-testid="fleet-db-list"]'
+- click: '[data-testid="agents-dispatch-open"]'
+- wait_for: '[data-testid="fleet-new-run-modal"]'
+- fill:
+    selector: '[data-testid="fleet-new-run-project"]'
+    value: repo
+- fill:
+    selector: '[data-testid="fleet-new-run-objective"]'
+    value: Review the test schema
+- click: '[data-testid="fleet-request-postgres"]'
+- assert_disabled: '[data-testid="fleet-request-mysql"]'
+- click: '[data-testid="fleet-request-postgres"]'
+- click: '[data-testid="fleet-request-mysql"]'
+- assert_disabled: '[data-testid="fleet-request-postgres"]'
+- assert_disabled: '[data-testid="fleet-new-run-scope"]'
+- assert_text:
+    selector: '[data-testid="fleet-plan-scope"]'
+    contains: db.mysql.describe
+- click: '[data-testid="fleet-new-run-submit"]'
+- wait_for: '[data-testid="fleet-approve-mysql"]'
+- assert_disabled: '[data-testid="fleet-plan-approve"]'
+- assert_not_visible: '[data-testid="fleet-approve-postgres"]'
+- click: '[data-testid="fleet-approve-mysql"]'
+- assert_enabled: '[data-testid="fleet-plan-approve"]'
+- click: '[data-testid="fleet-plan-cancel"]'
+- assert_not_visible: '[data-testid="fleet-approve-mysql"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Review the exact MySQL role, server and certificate and reject missing native evidence.
+    ui_standard:
+    - UI-KEY-01
+    - UI-DLG-06
+    - UI-CHK-04
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-SEL-01
+    - UI-I18N-01
+    - UI-PAT-06
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 9
+    - 11
+    - 16
+    - 17
+    - 22
+    - 24
+    - 26
+    - 29
+    checkpoints:
+    - step: 3
+      expectation: The desktop is ready.
+    - step: 5
+      expectation: The current tasks have loaded.
+    - step: 7
+      expectation: The task requests a MySQL projection.
+    - step: 8
+      expectation: The worker can request a target.
+    - step: 10
+      expectation: Choose a MySQL table.
+    - step: 12
+      expectation: Show the correct endpoint and table.
+    - step: 13
+      expectation: The role is pinned to the account host.
+    - step: 14
+      expectation: The expected version is explicit.
+    - step: 15
+      expectation: The selected private trust root has an exact digest.
+    - step: 18
+      expectation: The same server UUID is in the confirmation.
+    - step: 19
+      expectation: The role cannot change.
+    - step: 20
+      expectation: Only the named columns can be shared.
+    - step: 21
+      expectation: Cancel has initial focus.
+    - step: 23
+      expectation: Dismissal does not start a read.
+    - step: 25
+      expectation: The second confirmation matches the selected host.
+    - step: 27
+      expectation: No real engine is connected in the browser case.
+    - step: 28
+      expectation: The target does not survive the uncertain response.
+    - step: 30
+      expectation: Checking history does not silently replay a request.
+    results:
+    - 3
+    - 5
+    - 7
+    - 8
+    - 10
+    - 12
+    - 13
+    - 14
+    - 15
+    - 18
+    - 19
+    - 20
+    - 21
+    - 23
+    - 25
+    - 27
+    - 28
+    - 30
+  - id: R2
+    requirement: Start a MySQL-only plan and cancel it after reviewing the requested scope.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-INP-01
+    - UI-SEL-01
+    - UI-I18N-01
+    actions:
+    - 31
+    - 33
+    - 34
+    - 35
+    - 37
+    - 38
+    - 42
+    - 46
+    - 48
+    checkpoints:
+    - step: 32
+      expectation: The main window owns the plan.
+    - step: 36
+      expectation: PostgreSQL cannot select MySQL objects.
+    - step: 39
+      expectation: No mixed-engine plan.
+    - step: 40
+      expectation: Write scope is not available.
+    - step: 41
+      expectation: The action explicitly names MySQL.
+    - step: 43
+      expectation: The approval is engine-specific.
+    - step: 44
+      expectation: There is no implicit engine authorization.
+    - step: 45
+      expectation: The plan cannot fall back to PostgreSQL.
+    - step: 47
+      expectation: The selected scope can be reviewed.
+    - step: 49
+      expectation: Cancellation retires the pending plan.
+    - step: 50
+      expectation: No runtime errors.
+    results:
+    - 32
+    - 36
+    - 39
+    - 40
+    - 41
+    - 43
+    - 44
+    - 45
+    - 47
+    - 49
+    - 50
+  visual:
+  - check: Server identity and long certificate digest
+    method: manual
+    reason: Verify wrapping, keyboard, IME, focus return, long lists, themes, locales and both font sizes.
+  native:
+  - check: Independent MySQL identity, grants and cancellation
+    method: external
+    reason: Require Linux with private disposable MySQL 8.0 and 8.4 clusters, TLS, pinned UUID and column-only account. Test write
+      refusal, role change, altered grants, hidden columns, bad certificate, selected proxy failure, cancellation and fresh reconnect.
+      Verify one current CLI receipt, revoke on Vault lock and reject another engine. Never reuse real credentials.
+ui_standard:
+- UI-BTN-01
+- UI-BTN-04
+- UI-CHK-01
+- UI-CHK-03
+- UI-CHK-04
+- UI-DLG-06
+- UI-I18N-01
+- UI-INP-01
+- UI-KEY-01
+- UI-PAT-06
+- UI-SEL-01

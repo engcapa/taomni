@@ -1,4 +1,4 @@
-import { databaseAction, databaseTask } from "../../lib/orchestration/databaseSession";
+import { databaseTask, mysqlAction, selectedDatabase } from "../../lib/orchestration/databaseSession";
 import { FleetDatabaseSession } from "./FleetDatabaseSession";
 import { useDelegateReview } from "./FleetDelegatePlan";
 import { canReviewModel } from "../../lib/orchestration/modelReview";
@@ -119,11 +119,11 @@ export function FleetTaskDetail({
     ? JSON.stringify([generation, task.runId, task.id, task.revision]) : null;
   const epoch = useVaultStore((s) => s.securityEpoch);
   const locked = useVaultStore((s) => s.state === "locked" || s.requiresUnlock || s.transitionPending);
-  const database = task?.requestedScope?.includes(databaseAction);
+  const database = selectedDatabase(task?.requestedScope);
   const dbAllowed = useOrchestrationStore((s) => databaseTask(task, s.capabilities));
   const dbFailed = useOrchestrationStore((s) => s.error === "orch.error.sessionReadUnavailable");
   const dbPlan = connected && task && dbAllowed && label === "main" && !locked && !dbFailed
-    ? JSON.stringify([generation, epoch, task.runId, task.id, task.revision, task.agentId]) : null;
+    ? JSON.stringify([generation, epoch, task.runId, task.id, task.revision, task.agentId, database]) : null;
   const dbPending = database && (!dbPlan || dbPlan !== dbTarget);
   useEffect(() => { setDbTarget(null); }, [dbPlan]);
   const ptyPreset = useOrchestrationStore((s) => s.ptyPresets.find((p) => "pty:" + p.id === task?.agentId));
@@ -369,10 +369,10 @@ export function FleetTaskDetail({
             {t("orchestration.approveDocumentEdit")}
           </label>}
           {database && (dbPlan ? <label className="flex min-h-6 items-center gap-2">
-            <input className="taomni-checkbox" type="checkbox" data-testid="fleet-approve-postgres"
+            <input className="taomni-checkbox" type="checkbox" data-testid={database === mysqlAction ? "fleet-approve-mysql" : "fleet-approve-postgres"}
               checked={dbTarget === dbPlan} disabled={Boolean(busyAction)}
               onChange={(event) => setDbTarget(event.target.checked ? dbPlan : null)} />
-            {t("orchestration.dbPlanApprove")}
+            {t(database === mysqlAction ? "orchestration.mysqlPlanApprove" : "orchestration.dbPlanApprove")}
           </label> : <p role="alert">{t("orchestration.dbChanged")}</p>)}
           {delegation.control}
           {terminal && (ptyPlan && ptyPreset ? <label className="flex min-h-6 items-center gap-2">
@@ -410,7 +410,7 @@ export function FleetTaskDetail({
                   if (sqlitePlan && sqliteTarget === sqlitePlan) scope.push("db.describe_table");
                   if (docxPlan && docxTarget === docxPlan) scope.push("viewer.read_docx");
                   if (documentPlan && documentTarget === documentPlan) scope.push("document.edit");
-                  if (dbPlan && dbTarget === dbPlan) scope.push(databaseAction);
+                  if (database && dbPlan && dbTarget === dbPlan) scope.push(database);
                   if (delegation.review) scope.push("delegate.task");
                   if (ptyPlan && ptyTarget === ptyPlan) scope.push("pty.review");
                   if (modelPlan && modelTarget === modelPlan) scope.push("model.request");
@@ -438,7 +438,7 @@ export function FleetTaskDetail({
         </section>
       )}
       {database && !task.planOnly && label === "main" && !locked && connected && run &&
-        <FleetDatabaseSession key={JSON.stringify([generation, epoch, task.id, task.revision, task.activeDispatchId, task.dispatchState, task.state, task.agentId, run.state, dbAllowed])}
+        <FleetDatabaseSession key={JSON.stringify([generation, epoch, task.id, task.revision, task.activeDispatchId, task.dispatchState, task.state, task.agentId, run.state, database, dbAllowed])}
           generation={generation} epoch={epoch} task={task} readOnly={readOnly || !dbAllowed || run.state !== "active"} />}
       {approval && <fieldset disabled={readOnly} className="min-w-0 space-y-2">
         {total > 1 && <div className="flex flex-wrap items-center gap-2">

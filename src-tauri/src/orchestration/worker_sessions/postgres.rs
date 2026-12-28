@@ -3,7 +3,6 @@
 //! proxy route, hostname-verified TLS and the original private connection.
 use super::{Review, catalog::Target, route::Route};
 use postgres_native_tls::TlsConnector;
-use serde::Serialize;
 use std::{sync::Arc, time::Duration};
 use tokio::{task::JoinHandle, time::timeout};
 use tokio_postgres::{
@@ -51,39 +50,12 @@ ORDER BY array_position($3::text[],a.attname::text)
 LIMIT 129
 "#;
 
-#[derive(Serialize)]
-pub(super) struct Column {
-    name: String,
-    category: &'static str,
-    nullable: bool,
-}
-
-impl Drop for Column {
-    fn drop(&mut self) {
-        zeroize::Zeroize::zeroize(&mut self.name);
-    }
-}
-
-#[derive(Serialize)]
-pub(super) struct Projection {
-    pub columns: Vec<Column>,
-}
-
-#[derive(Debug, PartialEq, Eq, Clone, Copy)]
-pub(super) enum Failure {
-    Failed,
-    Cancelled,
-    Revoked,
-    Unconfirmed,
-}
+use super::{Failure, Projection, metadata::Column};
 use Failure::*;
 type Result<T> = std::result::Result<T, Failure>;
 
 impl Column {
     pub(super) fn new(expected: &str, name: String, ty: &str, nullable: bool) -> Result<Self> {
-        if name != expected || !super::catalog::identifier(&name) {
-            return Err(Failed);
-        }
         let category = match ty {
             "bool" => "boolean",
             "int2" | "int4" | "int8" => "integer",
@@ -95,11 +67,7 @@ impl Column {
             "bytea" => "binary",
             _ => return Err(Failed),
         };
-        Ok(Self {
-            name,
-            category,
-            nullable,
-        })
+        Self::checked(expected, name, category, nullable)
     }
 }
 

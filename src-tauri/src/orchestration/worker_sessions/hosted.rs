@@ -104,3 +104,57 @@ async fn orchestration_native_independent_postgres_tls_projection_cancel_and_rec
     assert!(!all.to_string().contains(secret.as_str()));
     assert!(!all.to_string().contains("shape_id"));
 }
+
+#[tokio::test(flavor = "current_thread")]
+#[ignore = "Hosted Linux temporary MySQL TLS cluster only, provisioned by the QA workflow"]
+async fn orchestration_native_independent_mysql_tls_projection_cancel_and_reconnect() {
+    assert_eq!(std::env::var("GITHUB_ACTIONS").as_deref(), Ok("true"));
+    let mut target = mysql::entry();
+    let port = std::env::var("TAOMNI_QA_MYSQL_PORT")
+        .unwrap()
+        .parse::<u16>()
+        .unwrap();
+    assert!(port > 1024);
+    target["port"] = json!(port);
+    let targets = catalog::configured().unwrap();
+    assert_eq!(targets.len(), 1);
+    let live = serde_json::to_value(&targets[0]).unwrap();
+    assert!(live["mysql"]["rootSha256"].is_string());
+    for field in ["serverVersion", "serverUuid", "rootSha256"] {
+        target["mysql"][field] = live["mysql"][field].clone();
+    }
+    assert_eq!(live, target);
+    let secret = zeroize::Zeroizing::new(std::env::var("TAOMNI_QA_MYSQL_PASSWORD").unwrap());
+    assert!(secret.len() >= 32);
+    let f = Fixture::setup(target, &secret);
+    let first = start(&f).await;
+    wait(&f, &first, "ready").await;
+    assert!(!f.invoke(json!({"action":ACTION,"operationId":first})).ok);
+    let take = json!({"action":MYSQL,"operationId":first});
+    let response = f.invoke(take.clone()).result.unwrap();
+    assert_eq!(
+        response,
+        json!({"operationId":first,"action":MYSQL,"schema":"geometry","table":"shapes",
+        "columns":[{"name":"shape_id","category":"integer","nullable":false},{"name":"name","category":"text","nullable":true}]})
+    );
+    assert!(!f.invoke(take).ok);
+    wait(&f, &first, "consumed").await;
+    let review = f.review().unwrap();
+    let approved = f
+        .owner
+        .worker_sessions
+        .take(
+            f.dispatch(),
+            &f.task,
+            review["review"].as_str().unwrap(),
+            f.owner.vault_epoch(),
+        )
+        .unwrap();
+    mysql::check_cancellation(&approved).await;
+    let second = start(&f).await;
+    assert_ne!(first, second);
+    wait(&f, &second, "ready").await;
+    f.owner.on_vault_locked(now_ms()).unwrap();
+    assert!(!f.invoke(json!({"action":MYSQL,"operationId":second})).ok);
+    assert!(!response.to_string().contains(secret.as_str()));
+}

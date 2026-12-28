@@ -5,13 +5,20 @@ export const databaseFixtureTarget = {
   schema: "public", table: "shapes", columns: ["shape_id", "name"],
 } as const;
 
+export const mysqlFixtureTarget = {
+  ...databaseFixtureTarget, targetRef: "a".repeat(64), engine: "mysql", schema: "geometry",
+  serverMajor: 8, port: 3306, mysql: { accountHost: "127.0.0.1", serverVersion: "8.4.2",
+    serverUuid: "291bff18-0c46-45cc-b85e-807550d3560f", rootSha256: "f".repeat(64) },
+} as const;
+
 export function databaseFixture(args: Record<string, unknown>, generation: string,
   lifecycle: { dbCancelRequested?: boolean } = {}) {
   const request = args.request as { taskId: string; dispatchId: string; generation: string;
     command: { type: string; operationId?: string; review?: string; route?: unknown; targetRef?: string } };
   const { taskId, dispatchId, command } = request;
-  if (new URLSearchParams(window.location.search).get("fleetFixture") !== "postgres-session"
-    || generation !== request.generation) throw new Error();
+  const fixture = new URLSearchParams(window.location.search).get("fleetFixture");
+  if ((fixture !== "postgres-session" && fixture !== "mysql-session") || generation !== request.generation) throw new Error();
+  const target = fixture === "mysql-session" ? mysqlFixtureTarget : databaseFixtureTarget;
   const binding = { generation, taskId, dispatchId };
   if (taskId === "T-142" && dispatchId === "disp-142") {
     const operationId = "56c313b9-99ba-4266-80ad-421c341c8cee";
@@ -30,10 +37,10 @@ export function databaseFixture(args: Record<string, unknown>, generation: strin
   const review = "430bd130-fa2f-4561-8e1f-a4bdc35f1252";
   if (command.type === "history") return { ...binding, status: "history", items: [] };
   if (command.type === "list") {
-    return { ...binding, status: "catalog", targets: [structuredClone(databaseFixtureTarget)], route: { mode: "settings" } };
+    return { ...binding, status: "catalog", targets: [structuredClone(target)], route: { mode: "settings" } };
   }
-  if (command.type === "review" && command.targetRef === databaseFixtureTarget.targetRef) {
-    return { ...binding, status: "review", review, target: structuredClone(databaseFixtureTarget),
+  if (command.type === "review" && command.targetRef === target.targetRef) {
+    return { ...binding, status: "review", review, target: structuredClone(target),
       expiresAtMs: Date.now() + 60000, route: command.route };
   }
   if (command.type === "dismiss" && command.review === review) return { ...binding, status: "dismissed", review };

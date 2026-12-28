@@ -8,13 +8,12 @@ import socket
 import subprocess
 import tempfile
 
+from hosted_tls import issue_certificate
+
 
 def pg_fixture(root, pg, env):
     def tool(command, *args, **kwargs):
         return subprocess.run([pg / command, *args], check=True, env=env, **kwargs)
-
-    def openssl(*args):
-        subprocess.run(["openssl", *args], cwd=root, check=True, stderr=subprocess.DEVNULL)
 
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))
@@ -23,14 +22,7 @@ def pg_fixture(root, pg, env):
     db = root / "db"
     tool("initdb", "-D", db, "--auth-host=scram-sha-256", "--auth-local=trust", "--username=postgres",
          "--no-locale", "--encoding=UTF8", stdout=subprocess.DEVNULL)
-    openssl("req", "-x509", "-nodes", "-newkey", "rsa:2048", "-subj", "/CN=Disposable QA CA",
-            "-addext", "basicConstraints=critical,CA:TRUE", "-days", "1", "-keyout", "ca.key", "-out", "ca.crt")
-    openssl("req", "-nodes", "-newkey", "rsa:2048", "-subj", "/CN=127.0.0.1",
-            "-keyout", "db/server.key", "-out", "server.csr")
-    (root / "extensions").write_text("subjectAltName=IP:127.0.0.1\nextendedKeyUsage=serverAuth\n")
-    openssl("x509", "-req", "-days", "1", "-in", "server.csr", "-CA", "ca.crt", "-CAkey", "ca.key",
-            "-CAcreateserial", "-out", "db/server.crt", "-extfile", "extensions")
-    (db / "server.key").chmod(0o600)
+    issue_certificate(root)
     (db / "pg_hba.conf").write_text(
         "local all postgres trust\nhostssl geometry shape_reader 127.0.0.1/32 scram-sha-256\n"
     )

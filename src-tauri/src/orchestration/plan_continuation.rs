@@ -140,7 +140,7 @@ pub(super) fn create(
     if origin.is_some()
         && optional_scope
             .iter()
-            .any(|s| s == super::worker_sessions::ACTION)
+            .any(|s| s == super::worker_sessions::ACTION || s == super::worker_sessions::MYSQL)
     {
         return Err(OrchestrationError::new(
             ErrorCode::ScopeDenied,

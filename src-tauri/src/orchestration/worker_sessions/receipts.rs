@@ -1,6 +1,6 @@
 //! Durable state contains no target text, connection data, credentials,
 //! column names or results. A restored database has no live authorizations.
-use super::{ACTION, Operation, OrchestrationStore, Result, denied, now_ms};
+use super::{ACTION, MYSQL, Operation, OrchestrationStore, Result, denied, now_ms};
 use crate::orchestration::scheduler::{store_err, store_msg_err};
 use rusqlite::params;
 use serde_json::{Value, json};
@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 pub(in crate::orchestration) fn recover(conn: &rusqlite::Connection, now: i64) -> Result<()> {
     conn.execute(
         "UPDATE audit_log SET result=CASE WHEN result='ready' THEN 'revoked' ELSE 'interrupted' END
-         WHERE policy='worker.session.postgres.v1' AND operation_id IN (
+         WHERE policy IN ('worker.session.postgres.v1','worker.session.mysql.v1') AND operation_id IN (
             SELECT operation_id FROM worker_session_receipts WHERE state IN ('reading','cancelling','ready'))", []
     ).map_err(|e|store_err("close interrupted session audit records",e))?;
     conn.execute(
@@ -30,15 +30,15 @@ impl Operation {
             "INSERT INTO worker_session_receipts(operation_id,generation,task_id,dispatch_id,epoch,
                 action,target_digest,state,started_at,updated_at,expires_at)
              VALUES(?1,?2,?3,?4,?5,?6,?7,'reading',?8,?8,?9)",
-            params![self.id,access.generation,access.task,access.dispatch,access.epoch,ACTION,
+            params![self.id,access.generation,access.task,access.dispatch,access.epoch,access.engine.action(),
                 self.approval.source.target.digest(),now,self.expires]
         ).map_err(|_|denied())?;
         self.approval.route.choice.save(s, now)?;
         s.conn
             .execute(
                 "INSERT INTO audit_log(operation_id,actor,policy,decision,result,created_at)
-             VALUES(?1,'desktop:main','worker.session.postgres.v1','confirmed','reading',?2)",
-                params![self.id, now],
+             VALUES(?1,'desktop:main',?3,'confirmed','reading',?2)",
+                params![self.id, now, access.engine.policy()],
             )
             .map_err(|e| store_err("audit independent session", e))?;
         self.event(s, "reading", now)?;
@@ -52,7 +52,7 @@ impl Operation {
             &access.dispatch,
             access.epoch,
             "domain.session.operation",
-            &json!({"operationId":self.id,"state":state,"action":ACTION}),
+            &json!({"operationId":self.id,"state":state,"action":access.engine.action()}),
             now,
         )
         .map_err(|e| store_msg_err(&e))
@@ -76,7 +76,7 @@ impl Operation {
                     access.task,
                     access.dispatch,
                     access.epoch,
-                    ACTION,
+                    access.engine.action(),
                     self.approval.source.target.digest()
                 ],
             )
@@ -84,8 +84,12 @@ impl Operation {
         if changed != 1 {
             return Err(denied());
         }
-        s.conn.execute("UPDATE audit_log SET result=?1 WHERE operation_id=?2 AND policy='worker.session.postgres.v1'",
-            params![next,self.id]).map_err(|e|store_err("record independent session outcome",e))?;
+        s.conn
+            .execute(
+                "UPDATE audit_log SET result=?1 WHERE operation_id=?2 AND policy=?3",
+                params![next, self.id, access.engine.policy()],
+            )
+            .map_err(|e| store_err("record independent session outcome", e))?;
         self.event(s, next, now)
     }
 }
@@ -95,12 +99,12 @@ pub(super) fn history(s: &OrchestrationStore, task: &str) -> Result<Vec<Value>> 
         .conn
         .prepare(
             "SELECT operation_id,dispatch_id,state,started_at,updated_at,expires_at
-         FROM worker_session_receipts WHERE generation=?1 AND task_id=?2 AND action=?3
+         FROM worker_session_receipts WHERE generation=?1 AND task_id=?2 AND action IN (?3,?4)
          ORDER BY updated_at DESC,rowid DESC LIMIT 20",
         )
         .map_err(|_| denied())?;
     let rows = stmt
-        .query_map(params![s.generation(), task, ACTION], |row| {
+        .query_map(params![s.generation(), task, ACTION, MYSQL], |row| {
             Ok(json!({
                 "operationId":row.get::<_,String>(0)?,"dispatchId":row.get::<_,String>(1)?,
                 "state":row.get::<_,String>(2)?,"startedAtMs":row.get::<_,i64>(3)?,
