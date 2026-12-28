@@ -22,6 +22,8 @@ ARM64_SERIAL_SECONDS = 30 * 60
 
 def compact_request(args):
     """Only pinned, exact native diagnostics can trade parallelism for one allocation."""
+    if os.environ.get("GITHUB_ACTIONS") == "true" and os.environ.get("QA_SERIAL_REQUESTED") != "true":
+        return False
     return (args.scope == "selected" and getattr(args, "event_name", "") == "workflow_dispatch"
             and getattr(args, "exact_cases", False) and bool(args.case_ids)
             and not args.tags and not args.features and not getattr(args, "base", "")

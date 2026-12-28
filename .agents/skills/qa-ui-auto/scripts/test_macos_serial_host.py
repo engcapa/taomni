@@ -1,7 +1,10 @@
 """The single-host option changes scheduling, not the native selection or authority."""
 import copy
+import os
 from pathlib import Path
+from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 import yaml
 
@@ -22,6 +25,20 @@ def plan():
 
 
 class MacSerialHostTests(unittest.TestCase):
+    def test_hosted_auto_sharding_requires_the_same_pinned_dispatch_as_inline_execution(self):
+        args = SimpleNamespace(scope="selected", event_name="workflow_dispatch",
+                               exact_cases=True, case_ids="TC-001", tags="", features="",
+                               base="", native_release=True)
+        with patch.dict(os.environ, GITHUB_ACTIONS="true"):
+            os.environ.pop("QA_SERIAL_REQUESTED", None)
+            self.assertFalse(m.compact_request(args))
+            os.environ["QA_SERIAL_REQUESTED"] = "false"
+            self.assertFalse(m.compact_request(args))
+            os.environ["QA_SERIAL_REQUESTED"] = "true"
+            self.assertTrue(m.compact_request(args))
+            args.base = "paired"
+            self.assertFalse(m.compact_request(args))
+
     def test_arm64_exact_release_keeps_all_selected_ids_on_one_host_under_the_budget(self):
         from qa_ui_auto.ci_sharding import schedule
         from test_ci_sharding import cases, entry
@@ -93,7 +110,11 @@ class MacSerialHostTests(unittest.TestCase):
     def test_only_eligible_caller_uses_original_immutable_archive_and_real_case_step(self):
         root=yaml.safe_load((ROOT/".github/workflows/qa-ui-auto-platforms.yml").read_text())["jobs"]
         plan_options=next(s for s in root["plan"]["steps"] if s.get("id")=="macos-serial")
-        guard=plan_options["env"]["QA_SERIAL_REQUESTED"]
+        guard = root["plan"]["env"]["QA_SERIAL_REQUESTED"]
+        self.assertEqual(root["plan"]["env"]["QA_SERIAL_SHA"], "${{ github.sha }}")
+        self.assertEqual(plan_options["run"], "python -m qa_ui_auto.ci_macos_host plan")
+        for step in root["plan"]["steps"]:
+            self.assertNotIn("QA_SERIAL_REQUESTED", step.get("env", {}))
         for required in ("workflow_dispatch","inputs.shards == '1'","inputs.exact_cases","inputs.scope == 'selected'","inputs.head == github.sha","refs/heads/"):
             self.assertIn(required,guard)
         self.assertIn("macos_inline",root["build-macos"]["if"])

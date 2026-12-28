@@ -318,6 +318,13 @@ jobs:
 
   plan:
     runs-on: ubuntu-24.04
+    env:
+      QA_SERIAL_REQUESTED: >-
+        ${{ github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/')
+        && inputs.scope == 'selected' && inputs.exact_cases && inputs.head == github.sha
+        && (inputs.shards == '1' || (inputs.shards == 'auto' && inputs.macos_runner != 'macos-15-intel'
+        && inputs.native_release && inputs.case_ids != '' && inputs.features == '' && inputs.tags == '' && inputs.base == '')) }}
+      QA_SERIAL_SHA: ${{ github.sha }}
     outputs:
       linux_early: ${{ steps.lanes.outputs.linux_early }}
       linux_extra: ${{ steps.lanes.outputs.linux_extra }}
@@ -435,13 +442,6 @@ jobs:
         run: python -m qa_ui_auto.ci_lanes
       - name: Select one allocation for an exact serial macOS shard
         id: macos-serial
-        env:
-          QA_SERIAL_REQUESTED: >-
-            ${{ github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/')
-            && inputs.scope == 'selected' && inputs.exact_cases && inputs.head == github.sha
-            && (inputs.shards == '1' || (inputs.shards == 'auto' && inputs.macos_runner != 'macos-15-intel'
-            && inputs.native_release && inputs.case_ids != '' && inputs.features == '' && inputs.tags == '' && inputs.base == '')) }}
-          QA_SERIAL_SHA: ${{ github.sha }}
         run: python -m qa_ui_auto.ci_macos_host plan
       - uses: actions/upload-artifact@v4
         with:

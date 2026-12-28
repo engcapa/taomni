@@ -27,6 +27,15 @@ def plan():
 
 
 class MacOSPackageTests(unittest.TestCase):
+    def test_linux_build_dependencies_are_limited_to_the_linux_rdp_target(self):
+        jobs = yaml.safe_load((WORKFLOWS / "qa-modular-packages.yml").read_text())["jobs"]
+        install = next(s for s in jobs["build"]["steps"]
+                       if "install-release-pipewire.sh" in s.get("run", ""))
+        self.assertIn("env.QA_MODULE == 'rdp-server'", install["if"])
+        self.assertIn("runner.os == 'Linux'", install["if"])
+        self.assertIn("matrix.platform == 'linux-x86_64'", install["if"])
+        self.assertNotIn("continue-on-error", install)
+
     def test_each_selected_host_has_one_immutable_target_and_the_original_artifact_key(self):
         p = plan()
         p["builds"] *= 2
