@@ -9,6 +9,7 @@ export function FleetStartupIssue({ error }: { error: string }) {
         <code className="select-text break-all">{'taomni-cli orchestration profile-privacy --profile-dir "<data-directory>" --json'}</code>
         <p>{t("orchestration.windowsProfileRoot")}</p>
         <p>{t("orchestration.windowsProfileStop")}</p>
+        <p>{t("orchestration.windowsLeaseReview")}</p>
       </div>;
     case "orch.error.writerBusy":
       return t("orchestration.fleetWriterBusy");

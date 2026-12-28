@@ -180,6 +180,7 @@ mod supervisor_actors;
 mod supervisor_context;
 mod supervisor_events;
 mod supervisor_launch;
+mod supervisor_lease;
 pub mod supervisor_loop;
 pub mod usage;
 pub mod usage_ledger;

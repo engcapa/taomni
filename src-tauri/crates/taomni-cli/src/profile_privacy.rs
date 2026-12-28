@@ -30,9 +30,15 @@ fn failure(code: &str, status: u8) -> ExitCode {
 }
 
 pub(super) fn run(args: &[String]) -> ExitCode {
-    let (include_root, rest) = directory_option(args);
+    let (workers, rest) = worker_option(args);
+    let (include_root, rest) = directory_option(rest);
+    if workers && include_root {
+        return failure("INVALID_INPUT", 2);
+    }
     match parse(rest) {
         None => failure("INVALID_INPUT", 2),
+        #[cfg(windows)]
+        Some((path, review)) if workers => windows_workers(path, review),
         #[cfg(windows)]
         Some((path, review)) => windows_review(path, review, include_root),
         #[cfg(not(windows))]
@@ -47,6 +53,47 @@ fn directory_option(args: &[String]) -> (bool, &[String]) {
     match args {
         [scope, rest @ ..] if scope == "--include-profile-root" => (true, rest),
         _ => (false, args),
+    }
+}
+
+fn worker_option(args: &[String]) -> (bool, &[String]) {
+    match args {
+        [scope, rest @ ..] if scope == "--worker-leases" => (true, rest),
+        _ => (false, args),
+    }
+}
+
+#[cfg(windows)]
+fn windows_workers(path: &str, expected: Option<&str>) -> ExitCode {
+    use sha2::{Digest, Sha256};
+    use taomni_profile_locks::windows_private_files::{LeaseReview, review_worker_lease_acl};
+    let mut report = LeaseReview::default();
+    let mut review = String::new();
+    let mut attempted = false;
+    let result = review_worker_lease_acl(std::path::Path::new(path), |scope, evidence| {
+        let mut hash = Sha256::new();
+        hash.update(b"taomni.profile-privacy.worker-leases.v1\0");
+        hash.update(path.as_bytes());
+        hash.update([0]);
+        hash.update(evidence);
+        review = hex::encode(hash.finalize());
+        report = scope;
+        attempted = report.change_files + report.change_directories > 0
+            && expected == Some(review.as_str());
+        attempted
+    });
+    match result {
+        Err(_) if attempted => failure("PROTECTION_INCOMPLETE_REVIEW_AGAIN", 6),
+        Err(_) => failure("LEASE_TREE_UNSAFE_OR_BUSY", 3),
+        Ok(false) if expected.is_some() => failure("PROFILE_REVIEW_CHANGED", 4),
+        Ok(applied) => emit_json_and_exit(
+            &json!({
+                "ok":true,"applied":applied,"review":review,"scope":"worker-leases",
+                "directories":report.directories,"files":report.files,
+                "changeDirectories":report.change_directories,"changeFiles":report.change_files
+            }),
+            0,
+        ),
     }
 }
 
@@ -136,6 +183,32 @@ mod tests {
                 format!("{flag} {suffix}"),
             ] {
                 assert!(parse(directory_option(&args(&invalid)).1).is_none());
+            }
+        }
+    }
+
+    #[test]
+    fn r105_worker_lease_review_is_separate_from_root_and_database_repairs() {
+        let args = |s: &str| s.split_whitespace().map(str::to_string).collect::<Vec<_>>();
+        let valid = |v: &[String]| {
+            let (workers, rest) = worker_option(v);
+            let (root, remaining) = directory_option(rest);
+            workers && !root && parse(remaining).is_some()
+        };
+        for suffix in [
+            "--json".into(),
+            format!("--confirm-review {} --json", "c".repeat(64)),
+        ] {
+            let profile = format!(r"--profile-dir C:\qa {suffix}");
+            assert!(valid(&args(&format!("--worker-leases {profile}"))));
+            for invalid in [
+                profile.clone(),
+                format!("--worker-leases --include-profile-root {profile}"),
+                format!("--include-profile-root --worker-leases {profile}"),
+                format!("--worker-leases --worker-leases {profile}"),
+                format!("--worker-leases {profile} --delete"),
+            ] {
+                assert!(!valid(&args(&invalid)));
             }
         }
     }

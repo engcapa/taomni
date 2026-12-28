@@ -654,56 +654,14 @@ fn verify_session(
     Ok(())
 }
 
+#[cfg(test)]
 pub(crate) fn write_private_lease_file(
     base_dir: &Path,
     dispatch_id: &str,
     token: &str,
 ) -> Result<PathBuf, OrchestrationError> {
-    if !super::provider_private::valid_dispatch_id(dispatch_id) {
-        return Err(super::provider_private::unavailable());
-    }
-    #[cfg(unix)]
-    {
-        use super::provider_private::{
-            ensure_lease_root, ensure_private_directory, unavailable, write_private_file,
-        };
-        std::fs::create_dir_all(base_dir).map_err(|_| unavailable())?;
-        let base = base_dir.canonicalize().map_err(|_| unavailable())?;
-        let leases = base.join(".leases");
-        ensure_lease_root(&leases)?;
-        let dir = leases.join(dispatch_id);
-        ensure_private_directory(&dir)?;
-        let path = dir.join(format!("{dispatch_id}.lease"));
-        write_private_file(&path, format!("{token}\n").as_bytes())?;
-        Ok(path)
-    }
-    #[cfg(not(unix))]
-    {
-        let dir = base_dir.join(".leases").join(dispatch_id);
-        std::fs::create_dir_all(&dir).map_err(|_| {
-            OrchestrationError::new(
-                ErrorCode::RuntimeUnavailable,
-                false,
-                "orch.error.leaseDirCreate",
-            )
-        })?;
-        let path = dir.join(format!("{dispatch_id}.lease"));
-        let write = || -> std::io::Result<()> {
-            use std::io::Write;
-            let mut file = tempfile::NamedTempFile::new_in(&dir)?;
-            writeln!(file, "{token}")?;
-            file.persist(&path)?;
-            Ok(())
-        };
-        write().map_err(|_| {
-            OrchestrationError::new(
-                ErrorCode::RuntimeUnavailable,
-                false,
-                "orch.error.leaseWriteFailed",
-            )
-        })?;
-        Ok(path)
-    }
+    super::supervisor_lease::PublishedLease::publish(base_dir, dispatch_id, token)
+        .map(super::supervisor_lease::PublishedLease::into_path)
 }
 
 #[test]

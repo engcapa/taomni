@@ -1,4 +1,5 @@
 //! Exit ownership and failed launch fencing. Exit receipts never settle costs.
+use super::super::supervisor_lease::PublishedLease;
 use super::super::{
     actor_io::ProcessExitProof,
     adapters::LivenessState,
@@ -9,7 +10,6 @@ use super::super::{
 use super::super::{supervisor_actors::WorkerActor, worktree_mgr::ProvisionedWorktree};
 use super::{ActiveWorker, OrchestrationSupervisor};
 use serde_json::json;
-use std::path::Path;
 
 pub(super) fn unavailable() -> ProcessExitProof {
     ProcessExitProof {
@@ -98,7 +98,7 @@ impl OrchestrationSupervisor {
         }
         let proof = if let Some(w) = workers.remove(&claim.dispatch_id) {
             if let Some(file) = w.lease_file.as_ref() {
-                let _ = std::fs::remove_file(file);
+                let _ = file.retire();
             }
             w.actor.stop().await
         } else {
@@ -140,7 +140,7 @@ impl OrchestrationSupervisor {
         let worker = workers.remove(dispatch_id);
         let proof = if let Some(w) = &worker {
             if let Some(f) = &w.lease_file {
-                let _ = std::fs::remove_file(f);
+                let _ = f.retire();
             }
             w.actor.stop().await
         } else {
@@ -168,7 +168,7 @@ impl OrchestrationSupervisor {
     pub(in crate::orchestration) async fn cleanup_failed_start(
         &self,
         claim: &ClaimedDispatch,
-        lease_file: Option<&Path>,
+        lease_file: Option<&PublishedLease>,
         provisioned: Option<&ProvisionedWorktree>,
         actor: Option<&WorkerActor>,
         err: &OrchestrationError,
@@ -180,7 +180,7 @@ impl OrchestrationSupervisor {
     pub(in crate::orchestration) async fn cleanup_failed_start_with_proof(
         &self,
         claim: &ClaimedDispatch,
-        lease_file: Option<&Path>,
+        lease_file: Option<&PublishedLease>,
         provisioned: Option<&ProvisionedWorktree>,
         actor: Option<&WorkerActor>,
         known_exit: Option<ProcessExitProof>,
@@ -192,7 +192,7 @@ impl OrchestrationSupervisor {
             claim.epoch as u64,
         );
         if let Some(lf) = lease_file {
-            let _ = std::fs::remove_file(lf);
+            let _ = lf.retire();
         }
         let proof = match actor {
             Some(a) => a.stop().await,

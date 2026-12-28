@@ -17,7 +17,7 @@ impl OrchestrationSupervisor {
             };
             self.service.leases.revoke_for_dispatch(&id);
             if let Some(ref f) = worker.lease_file {
-                let _ = std::fs::remove_file(f);
+                let _ = f.retire();
             }
             if !self.service.is_read_only() {
                 let fenced = self.service.commit(|s| {

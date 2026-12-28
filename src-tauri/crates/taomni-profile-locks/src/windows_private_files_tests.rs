@@ -349,3 +349,106 @@ fn native_profile_root_recovery_requires_explicit_scope_and_offline_desktop() {
     create_directory_with_descriptor(&unsafe_root, &(broad + "(A;OICI;GW;;;WD)")).unwrap();
     assert!(review_profile_acl(&unsafe_root, true, |_, _| panic!("untrusted writer")).is_err());
 }
+
+#[test]
+#[ignore = "hosted Windows private lease handles and ACLs"]
+fn native_worker_lease_rotation_checks_the_exact_object_before_retirement() {
+    let (_root, base) = owned_root();
+    let dispatch = "disp-123";
+    for invalid in ["", "..", "x/y", "x\\y", "CON", "x:stream", "bad."] {
+        assert!(write_worker_lease(&base, invalid, b"pending\n").is_err());
+    }
+    let path = write_worker_lease(&base, dispatch, b"initial\n").unwrap();
+    verify_private_directory(&base.join(".leases")).unwrap();
+    verify_private_directory(path.parent().unwrap()).unwrap();
+    assert_eq!(read_private(&path, 128).unwrap(), b"initial\n");
+    assert_eq!(write_worker_lease(&base, dispatch, b"new\n").unwrap(), path);
+    assert!(!remove_worker_lease_if(&base, dispatch, |raw| raw == b"initial\n").unwrap());
+    assert_eq!(read_private(&path, 128).unwrap(), b"new\n");
+    let other = base.join("other");
+    std::fs::hard_link(&path, &other).unwrap();
+    assert!(write_worker_lease(&base, dispatch, b"bad\n").is_err());
+    assert!(remove_worker_lease_if(&base, dispatch, |_| true).is_err());
+    std::fs::remove_file(&other).unwrap();
+    assert!(remove_worker_lease_if(&base, dispatch, |raw| raw == b"new\n").unwrap());
+    assert!(!path.exists());
+    let parent = ProfileDirectory::open(path.parent().unwrap(), true).unwrap();
+    let shared = parent.identity.private_file_sddl() + "(A;;GR;;;WD)";
+    file_with_acl(&parent, "disp-123.lease", &shared, b"legacy");
+    assert!(write_worker_lease(&base, dispatch, b"bad\n").is_err());
+    assert!(remove_worker_lease_if(&base, dispatch, |_| true).is_err());
+    assert_eq!(std::fs::read(&path).unwrap(), b"legacy");
+}
+
+#[test]
+#[ignore = "hosted Windows offline directory and lease ACL migration"]
+fn native_worker_lease_review_rejects_changes_and_preserves_other_worktrees() {
+    let dir = tempfile::tempdir().unwrap();
+    let profile = dir.path().join("profile");
+    create_sqlite_directory(&profile).unwrap();
+    for marker in ["orchestration.writer.lock", "orchestration.db"] {
+        write_private_atomic(&profile.join(marker), b"offline", false).unwrap();
+    }
+    let worktrees = profile.join("worktrees");
+    create_sqlite_directory(&worktrees).unwrap();
+    let unrelated = worktrees.join("elsewhere");
+    std::fs::write(&unrelated, b"other").unwrap();
+    let identity = LogonIdentity::current().unwrap();
+    let broad = identity.private_file_sddl() + "(A;;GR;;;WD)";
+    let leases = worktrees.join(".leases");
+    create_directory_with_descriptor(&leases, &broad).unwrap();
+    let id = format!("disp-{}", "a".repeat(32));
+    let slot = leases.join(&id);
+    create_directory_with_descriptor(&slot, &broad).unwrap();
+    let name = format!("{id}.lease");
+    let path = slot.join(&name);
+    let folder = ProfileDirectory::open(&slot, true).unwrap();
+    file_with_acl(&folder, &name, &broad, b"disposable");
+    drop(folder);
+    let preview = || {
+        let mut digest = Vec::new();
+        assert!(
+            !review_worker_lease_acl(&profile, |scope, bytes| {
+                assert_eq!((scope.directories, scope.files), (2, 1));
+                assert_eq!((scope.change_directories, scope.change_files), (2, 1));
+                digest = bytes.to_vec();
+                false
+            })
+            .unwrap()
+        );
+        digest
+    };
+    let original = preview();
+    let block = File::open(profile.join("orchestration.writer.lock")).unwrap();
+    assert!(review_worker_lease_acl(&profile, |_, _| panic!("live writer")).is_err());
+    drop(block);
+    let foreign = slot.join("foreign");
+    std::fs::write(&foreign, b"unmanaged").unwrap();
+    assert!(review_worker_lease_acl(&profile, |_, _| panic!("unknown file")).is_err());
+    std::fs::remove_file(&foreign).unwrap();
+    let link = worktrees.join("alias");
+    std::fs::hard_link(&path, &link).unwrap();
+    assert!(review_worker_lease_acl(&profile, |_, _| panic!("hard link")).is_err());
+    std::fs::remove_file(&link).unwrap();
+    std::fs::write(&path, b"replacement-credential").unwrap();
+    assert!(!review_worker_lease_acl(&profile, |_, fresh| fresh == original).unwrap());
+    assert!(verify_private_directory(&leases).is_err());
+    let latest = preview();
+    assert!(review_worker_lease_acl(&profile, |_, fresh| fresh == latest).unwrap());
+    verify_private_directory(&leases).unwrap();
+    verify_private_directory(&slot).unwrap();
+    assert_eq!(read_private(&path, 128).unwrap(), b"replacement-credential");
+    assert_eq!(std::fs::read(&unrelated).unwrap(), b"other");
+    assert!(
+        !review_worker_lease_acl(&profile, |scope, _| {
+            assert_eq!((scope.change_directories, scope.change_files), (0, 0));
+            true
+        })
+        .unwrap()
+    );
+    assert_eq!(
+        write_worker_lease(&worktrees, &id, b"rotated\n").unwrap(),
+        path
+    );
+    assert_eq!(read_private(&path, 128).unwrap(), b"rotated\n");
+}

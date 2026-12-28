@@ -208,6 +208,9 @@ verification:
   - check: Opt-in desktop directory protection
     method: external
     reason: Require native_profile_root_recovery_requires_explicit_scope_and_offline_desktop. Reject the old file-only command on a read-shared directory. Hold notes.db open and require denial. Preview --include-profile-root twice with a changed marker and reject the stale confirmation. Verify other databases are untouched and a new WAL inherits private access.
+  - check: Worker lease ownership across rotation and offline migration
+    method: external
+    reason: Use the matching Windows CLI to preview --worker-leases after protecting a disposable QA profile. Verify counts without names or content. Reject an open writer, changed identity, unknown child, hard link or writable shared directory. After explicit confirmation require exact protected owner ACLs and no byte or worktree changes. Require native_worker_lease_rotation_checks_the_exact_object_before_retirement and native_worker_lease_review_rejects_changes_and_preserves_other_worktrees. On Unix verify a late stop cannot delete the successor lease.
   - check: Offline Windows profile privacy preview and confirmed migration
     method: external
     reason: In a disposable private directory verify profile-privacy preview and stale review rejection with the matching CLI. Reject a live writer, writable or linked files and orphan journals before any change. Confirm read-shared files become private with bytes intact, then reopen SQLite WAL. Require native_profile_privacy_migrates_read_sharing_only_after_review and actual CLI exit receipts.

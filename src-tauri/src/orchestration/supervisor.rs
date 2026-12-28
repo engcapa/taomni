@@ -52,7 +52,7 @@ pub(super) struct ActiveWorker {
     pub(super) initial_rx:
         Option<tokio::sync::broadcast::Receiver<super::adapters::AdapterEventEnvelope>>,
     pub(super) worktree: Option<ProvisionedWorktree>,
-    pub(super) lease_file: Option<PathBuf>,
+    pub(super) lease_file: Option<super::supervisor_lease::PublishedLease>,
     pub(super) approval_keys: HashMap<String, PermissionKey>,
     pub(super) pump_spawned: bool,
 }
@@ -445,7 +445,7 @@ impl OrchestrationSupervisor {
             ));
         };
         if let Some(ref f) = worker.lease_file {
-            let _ = std::fs::remove_file(f);
+            let _ = f.retire();
         }
         let proof = worker.actor.stop().await;
         let epoch = Some(worker.claim.epoch);

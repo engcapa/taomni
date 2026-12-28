@@ -29,9 +29,12 @@ it("offers only offline review guidance on a profile failure and retries subscri
   expect(help).toHaveTextContent("profile-privacy --profile-dir");
   expect(help).toHaveTextContent("--include-profile-root");
   expect(help).toHaveTextContent("Do not delete the lock");
+  expect(help).toHaveTextContent("Insert --worker-leases after profile-privacy and omit --include-profile-root");
+  expect(help).toHaveTextContent("changeFiles and changeDirectories");
   expect(screen.getByTestId("agents-dispatch-open")).toBeDisabled();
   act(() => setLocale("zh-CN"));
   expect(help).toHaveTextContent("可信备份");
+  expect(help).toHaveTextContent("单独检查旧 Worker 租约");
   window.history.replaceState({}, "", "/?fleetFixture=run-tools");
   fireEvent.click(screen.getByTestId("fleet-reconnect"));
   await screen.findByTestId("fleet-task-item-T-141");

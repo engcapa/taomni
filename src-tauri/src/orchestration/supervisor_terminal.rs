@@ -38,7 +38,7 @@ impl OrchestrationSupervisor {
         let worker = workers.remove(dispatch_id);
         let proof = if let Some(w) = worker {
             if let Some(ref f) = w.lease_file {
-                let _ = std::fs::remove_file(f);
+                let _ = f.retire();
             }
             let proof = w.actor.stop().await;
             if proof.confirmed_exited
@@ -149,7 +149,7 @@ impl OrchestrationSupervisor {
         let worker = workers.remove(dispatch_id);
         let (proof, run_id, task_id, wt_opt, epoch) = if let Some(w) = worker {
             if let Some(ref f) = w.lease_file {
-                let _ = std::fs::remove_file(f);
+                let _ = f.retire();
             }
             let p = w.actor.stop().await;
             (

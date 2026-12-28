@@ -7,8 +7,8 @@
 #[path = "windows_private_sqlite.rs"]
 mod sqlite;
 pub use sqlite::{
-    PrivateSqlite, PrivateWriter, create_sqlite_directory, review_orchestration_acl,
-    review_profile_acl,
+    LeaseReview, PrivateSqlite, PrivateWriter, create_sqlite_directory, remove_worker_lease_if,
+    review_orchestration_acl, review_profile_acl, review_worker_lease_acl, write_worker_lease,
 };
 
 use crate::windows_identity::LogonIdentity;

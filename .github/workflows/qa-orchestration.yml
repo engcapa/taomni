@@ -50,7 +50,7 @@ jobs:
           cargo test --locked -p taomni-profile-locks trusted_profile_acl_rejects_other_owners_and_each_write_like_right 2>&1 | tee ../evidence/windows-profile-acl-policy.log
           grep -F 'trusted_profile_acl_rejects_other_owners_and_each_write_like_right ... ok' ../evidence/windows-profile-acl-policy.log
           grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/windows-profile-acl-policy.log
-          for scenario in native_private_discovery_file_protects_create_read_replace_and_remove native_discovery_rejects_broad_acl_links_and_untrusted_profile_without_touching_objects native_private_database_rejects_unsafe_files_without_changing_existing_data native_profile_privacy_migrates_read_sharing_only_after_review native_profile_root_recovery_requires_explicit_scope_and_offline_desktop; do
+          for scenario in native_private_discovery_file_protects_create_read_replace_and_remove native_discovery_rejects_broad_acl_links_and_untrusted_profile_without_touching_objects native_private_database_rejects_unsafe_files_without_changing_existing_data native_profile_privacy_migrates_read_sharing_only_after_review native_profile_root_recovery_requires_explicit_scope_and_offline_desktop native_worker_lease_rotation_checks_the_exact_object_before_retirement native_worker_lease_review_rejects_changes_and_preserves_other_worktrees; do
             logfile="../evidence/${scenario}.log"
             cargo test --locked -p taomni-profile-locks "$scenario" -- --ignored --test-threads=1 2>&1 | tee "$logfile"
             grep -F "$scenario ... ok" "$logfile"
@@ -122,6 +122,7 @@ jobs:
         run: |
           export TAOMNI_QA_CLI="$CARGO_TARGET_DIR/debug/taomni-cli"
           cargo test --locked -p taomni-cli 2>&1 | tee ../evidence/cli-linux.log
+          grep -F 'r105_worker_lease_review_is_separate_from_root_and_database_repairs ... ok' ../evidence/cli-linux.log
           grep -F 'r98_bridge_only_accepts_the_mounted_program_and_private_loopback ... ok' ../evidence/cli-linux.log
           grep -F 'r80_offline_cleanup_requires_explicit_confirmation_and_no_path_or_retry ... ok' ../evidence/cli-linux.log
           grep -F 'r80_cleanup_previews_flat_and_cold_buckets_without_following_links ... ok' ../evidence/cli-linux.log
@@ -161,6 +162,8 @@ jobs:
           grep -F 'r84_cursor_rejects_intervening_import_and_never_projects_unverified_data ... ok' ../evidence/unit-regressions.log
           grep -F 'r103_offsetting_turn_corrections_invalidate_review_even_when_the_total_is_unchanged ... ok' ../evidence/unit-regressions.log
           grep -F 'r103_closed_period_delta_distinguishes_increases_credits_and_reopened_holds ... ok' ../evidence/unit-regressions.log
+          grep -F 'r104_retirement_is_bound_to_the_original_publication ... ok' ../evidence/unit-regressions.log
+          grep -F 'r104_untrusted_or_linked_lease_objects_are_preserved ... ok' ../evidence/unit-regressions.log
           grep -F 'r82_renewal_requires_current_closing_amounts_before_archiving ... ok' ../evidence/unit-regressions.log
           grep -F 'r79_actual_cost_unknown_floor_and_lower_limit_warn_once_per_period ... ok' ../evidence/unit-regressions.log
           grep -F 'r79_failed_notification_rolls_back_reservation_or_settlement_and_retries_once ... ok' ../evidence/unit-regressions.log

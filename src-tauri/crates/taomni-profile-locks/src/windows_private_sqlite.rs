@@ -259,6 +259,14 @@ pub fn review_orchestration_acl(
     review_profile_acl(path, false, confirm)
 }
 
+#[path = "windows_lease_review.rs"]
+mod lease_review;
+pub use lease_review::{LeaseReview, review_worker_lease_acl};
+
+#[path = "windows_worker_leases.rs"]
+mod worker_leases;
+pub use worker_leases::{remove_worker_lease_if, write_worker_lease};
+
 #[path = "windows_directory_review.rs"]
 mod directory_review;
 const WRITE_DAC: u32 = 0x0004_0000;

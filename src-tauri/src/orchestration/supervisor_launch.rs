@@ -6,9 +6,7 @@ use super::contract::{ErrorCode, OrchestrationError, PrincipalRole};
 use super::scheduler::ClaimedDispatch;
 use super::store::now_ms;
 use super::supervisor::{ActiveWorker, OrchestrationSupervisor};
-use super::supervisor_actors::{
-    WorkerActor, build_worker_env, spawn_and_submit_actor, write_private_lease_file,
-};
+use super::supervisor_actors::{WorkerActor, build_worker_env, spawn_and_submit_actor};
 use super::supervisor_context::{
     build_structured_launch_brief, load_upstream_artifacts, materialize_upstream_artifact_tree,
     resolve_launch_repo_and_base, task_requires_git_repo,
@@ -165,7 +163,7 @@ impl OrchestrationSupervisor {
             };
             if let Some(worker) = resident {
                 if let Some(file) = worker.lease_file.as_ref() {
-                    let _ = std::fs::remove_file(file);
+                    let _ = file.retire();
                 }
                 let proof = worker.actor.stop().await;
                 let clean_exit = proof.confirmed_exited
@@ -206,7 +204,7 @@ impl OrchestrationSupervisor {
             }
         };
         let lease_file = match super::launch_admission::issue(|| {
-            write_private_lease_file(
+            super::supervisor_lease::PublishedLease::publish(
                 &self.config.worktree_base_dir,
                 &claim.dispatch_id,
                 &lease.token,
@@ -262,7 +260,7 @@ impl OrchestrationSupervisor {
                         &claim.run_id,
                         claim.epoch as u64,
                     );
-                    let _ = std::fs::remove_file(&lease_file);
+                    let _ = lease_file.retire();
                     self.finalize_wake_delivery(&wake_ids, "delivery_unknown");
                     self.fence_failed_resume(&claim, retired_proof.as_ref())
                         .await?;
@@ -308,7 +306,7 @@ impl OrchestrationSupervisor {
                     &claim.run_id,
                     claim.epoch as u64,
                 );
-                let _ = std::fs::remove_file(&lease_file);
+                let _ = lease_file.retire();
                 self.finalize_wake_delivery(&wake_ids, "delivery_unknown");
                 self.fence_failed_resume(&claim, retired_proof.as_ref())
                     .await?;
@@ -326,7 +324,7 @@ impl OrchestrationSupervisor {
                 &claim.run_id,
                 claim.epoch as u64,
             );
-            let _ = std::fs::remove_file(&lease_file);
+            let _ = lease_file.retire();
             self.finalize_wake_delivery(&wake_ids, "delivery_unknown");
             self.fence_failed_resume(&claim, retired_proof.as_ref())
                 .await?;
@@ -359,7 +357,7 @@ impl OrchestrationSupervisor {
                     &claim.run_id,
                     claim.epoch as u64,
                 );
-                let _ = std::fs::remove_file(&lease_file);
+                let _ = lease_file.retire();
                 self.finalize_wake_delivery(&wake_ids, "delivery_unknown");
                 self.fence_failed_resume(&claim, retired_proof.as_ref())
                     .await?;
@@ -430,7 +428,7 @@ impl OrchestrationSupervisor {
                     &claim.run_id,
                     claim.epoch as u64,
                 );
-                let _ = std::fs::remove_file(&lease_file);
+                let _ = lease_file.retire();
                 self.finalize_wake_delivery(&wake_ids, "delivery_unknown");
                 // Never use the old actor's proof after new spawn admission.
                 self.fence_failed_resume(&claim, failure.exit.as_ref())
@@ -661,7 +659,7 @@ impl OrchestrationSupervisor {
             }
         };
         let lease_file = match super::launch_admission::issue(|| {
-            write_private_lease_file(
+            super::supervisor_lease::PublishedLease::publish(
                 &self.config.worktree_base_dir,
                 &claim.dispatch_id,
                 &lease.token,

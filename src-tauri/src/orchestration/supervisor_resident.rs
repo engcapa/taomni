@@ -1,6 +1,7 @@
 //! Revalidate the Core's resident provider identity before lease rotation and
 //! before a new prompt. A failed check is a terminal fence, never a fresh
 //! session or a silent fallback to a different provider.
+use super::super::supervisor_lease::PublishedLease;
 use super::super::{
     adapters::AdapterEventEnvelope,
     contract::{ErrorCode, OrchestrationError, PrincipalRole},
@@ -176,7 +177,7 @@ impl OrchestrationSupervisor {
     async fn reject_resident(
         &self,
         claim: &ClaimedDispatch,
-        rotation: Option<&Path>,
+        rotation: Option<&PublishedLease>,
         error: OrchestrationError,
     ) -> OrchestrationError {
         self.service.leases.revoke_for_dispatch_epoch(
@@ -222,7 +223,7 @@ impl OrchestrationSupervisor {
             }
             self.service.shutdown();
         } else if let Some(lease) = rotation {
-            let _ = std::fs::remove_file(lease);
+            let _ = lease.retire();
         }
         // Even if persisting the fence failed, stop and drop the actual
         // owned actor. The existing disconnect path performs exit-proof-
@@ -280,7 +281,7 @@ impl OrchestrationSupervisor {
     pub(super) async fn prepare_resident_followup(
         &self,
         claim: &ClaimedDispatch,
-        lease_file: &Path,
+        lease_file: &PublishedLease,
         token: &str,
         expected_resident: bool,
     ) -> Result<Option<ResidentActor>, OrchestrationError> {
@@ -298,7 +299,7 @@ impl OrchestrationSupervisor {
                     }
                     w.claim = claim.clone();
                     w.pending_resume = None;
-                    w.lease_file = Some(lease_file.to_path_buf());
+                    w.lease_file = Some(lease_file.clone());
                     let rx = if !w.pump_spawned {
                         Some(w.actor.subscribe())
                     } else {
@@ -398,14 +399,15 @@ mod tests {
                 proxy_url: None,
             },
         );
-        let lease_path = dir.path().join("replacement-lease");
-        fs::write(&lease_path, b"replacement").unwrap();
+        let lease_path =
+            PublishedLease::publish(dir.path(), &next.dispatch_id, "replacement").unwrap();
         let error = supervisor
             .reject_resident(&old, Some(&lease_path), missing())
             .await;
         assert_eq!(error.message_key, "orch.error.dispatchNotLive");
         assert!(!service.is_frozen());
-        assert_eq!(fs::read(&lease_path).unwrap(), b"replacement");
+        assert_eq!(fs::read(&lease_path).unwrap(), b"replacement\n");
+        assert!(lease_path.retire());
         service
             .with_store(|s| {
                 assert_eq!(
