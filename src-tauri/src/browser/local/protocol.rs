@@ -1,20 +1,10 @@
 //! Legacy session adapter. The viewer owns routing, rendering and final admission.
 use super::runtime::LocalSession;
-use crate::viewer::local_html::{
-    protocol::ResourceSession,
-    resource::{self, PreparedResource},
-};
+use crate::viewer::local_html::{protocol::ResourceSession, resource::PreparedResource};
 
 impl ResourceSession for LocalSession {
     fn read(&self, relative: &str) -> Result<PreparedResource, String> {
-        resource::read_resource(
-            self.root.as_ref(),
-            self.relative_entry(),
-            &self.entry_identity,
-            &self.associated,
-            self.context(),
-            relative,
-        )
+        self.document.read_local(relative, self.allow_network)
     }
 
     async fn legacy_fetch(&self, encoded: &str) -> Result<PreparedResource, String> {
@@ -22,7 +12,7 @@ impl ResourceSession for LocalSession {
             .network
             .as_ref()
             .ok_or("permission: Network is disabled for this HTML preview")?;
-        let context = self.context();
+        let context = self.document.context(self.allow_network);
         let (bytes, mime) = network.fetch(encoded, &context).await?;
         Ok(PreparedResource {
             bytes,

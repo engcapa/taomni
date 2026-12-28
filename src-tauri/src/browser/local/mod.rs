@@ -8,7 +8,6 @@
 //! transport; scripts are sandboxed with CSP and a nonce bridge. The bridge
 //! message protocol (`taomni-html-preview`) and the `html-*` semantics are
 //! unchanged from the previous viewer implementation.
-mod associated;
 pub(crate) mod grant;
 pub(crate) mod network_scope;
 pub(crate) mod project;

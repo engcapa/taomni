@@ -6,18 +6,18 @@
 //! generation, so stale capability URLs stop working immediately. At most
 //! 256 preview tab sessions may be active per profile.
 mod projects;
-use super::grant::{self, GrantRecord, LocalGrant, LocalGrantSummary, LocalSource};
-use super::runtime::{LocalOpened, LocalSession, build_root, opened_from_session, verify_entry};
+use super::grant::{self, LocalGrant, LocalGrantSummary, LocalSource};
+use super::runtime::{LocalOpened, LocalSession, opened_from_session};
 use super::transport::Network;
-use crate::browser::model::{BrowserError, BrowserLocalGrant, Caps, ErrorCode, MAX_LOCAL_PREVIEWS};
+use crate::browser::model::{BrowserError, BrowserLocalGrant, Caps, ErrorCode};
 use crate::browser::network::EgressMode;
 use crate::proxy::{AppProxyConfig, ResolvedProxy};
 use crate::runtime::paths::ProfilePaths;
+use crate::viewer::local_html::access::{GrantRequest, new_token};
 use crate::viewer::local_html::service::{Profile, Registry, Scope};
 use crate::viewer::local_html::sessions::OwnershipError;
 use std::sync::{Arc, LazyLock};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
-use uuid::Uuid;
+use std::time::{Duration, Instant};
 
 const GRANT_TTL: Duration = Duration::from_millis(grant::GRANT_TTL_MS);
 const MAX_ID_LEN: usize = 128;
@@ -25,17 +25,6 @@ const PROXY_MODES: [&str; 3] = ["app", "custom", "none"];
 
 type ServiceInner = Profile<LocalSession>;
 static REGISTRY: LazyLock<Arc<Registry<LocalSession>>> = LazyLock::new(Default::default);
-
-fn now_ms() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|duration| duration.as_millis() as u64)
-        .unwrap_or(0)
-}
-
-fn new_token() -> String {
-    Uuid::new_v4().simple().to_string()
-}
 
 /// Legacy projection and network policy for a Core-managed profile.
 pub struct LocalService {
@@ -104,49 +93,25 @@ impl LocalService {
         request_id: Option<&str>,
         expected_file: Option<&str>,
     ) -> Result<BrowserLocalGrant, BrowserError> {
-        grant::validate_owner_window(owner_window)?;
-        grant::validate_generation(profile_generation)?;
-        let source = LocalSource::parse(source)?;
-        let mut read_only_reason = grant::validate_read_only_reason(read_only_reason)?;
-        let request_id = grant::clean_request_id(request_id);
-        // A detached signed plugin may hand off only a registered, read-only
-        // HTML mail copy; it never obtains a browser lease or a directory root.
-        if owner_window.starts_with("plugin-") {
-            if source != LocalSource::MailAttachment || request_id.is_none() {
-                return Err(grant::policy("attachment-handoff-only"));
-            }
-            read_only_reason.get_or_insert_with(|| "mail-attachment".into());
-        }
-        let entry = grant::validate_entry(path, source)?;
-        if expected_file.is_some_and(|expected| entry.module_fingerprint() != expected) {
-            return Err(grant::stale("module-file-changed"));
-        }
-        let grant_id = new_token();
-        let ttl = self.grant_ttl;
-        let expires_at = now_ms().saturating_add(ttl.as_millis() as u64);
-        let record = GrantRecord {
-            grant_id: grant_id.clone(),
-            display_path: entry.display_path.clone(),
-            canonical_path: entry.canonical_path,
-            name: entry.name.clone(),
-            source,
-            read_only_reason: read_only_reason.clone(),
-            owner_window: owner_window.to_string(),
-            request_id,
-            profile_generation: profile_generation.to_string(),
-            identity: entry.identity,
-            root: entry.root,
-            expires_at,
-            expires_at_instant: Instant::now() + ttl,
-        };
-        self.scope.issue(record)?;
+        let summary = self.scope.authorize(
+            GrantRequest {
+                path,
+                source,
+                read_only_reason,
+                owner_window,
+                profile_generation,
+                request_id,
+                expected_file,
+            },
+            self.grant_ttl,
+        )?;
         Ok(BrowserLocalGrant {
-            grant_id,
-            path: entry.display_path,
-            name: entry.name,
-            source: source.as_str().into(),
-            read_only_reason,
-            expires_at,
+            grant_id: summary.grant_id,
+            path: summary.path,
+            name: summary.name,
+            source: summary.source,
+            read_only_reason: summary.read_only_reason,
+            expires_at: summary.expires_at,
         })
     }
 
@@ -157,16 +122,8 @@ impl LocalService {
         grant_id: &str,
         owner_window: &str,
     ) -> Result<LocalGrantSummary, BrowserError> {
-        grant::validate_owner_window(owner_window)?;
-        let inner = self.scope.active()?;
-        inner
-            .grants
-            .peek(
-                grant_id,
-                owner_window,
-                inner.sessions.profile_generation(),
-                Instant::now(),
-            )
+        self.scope
+            .peek_grant(grant_id, owner_window)
             .map_err(Into::into)
     }
 
@@ -208,25 +165,9 @@ impl LocalService {
         grant_id: &str,
         owner_window: &str,
     ) -> Result<LocalGrant, BrowserError> {
-        grant::validate_owner_window(owner_window)?;
-        let record = {
-            let mut inner = self.scope.active()?;
-            let ServiceInner {
-                grants, sessions, ..
-            } = &mut *inner;
-            grants.consume(
-                grant_id,
-                owner_window,
-                sessions.profile_generation(),
-                Instant::now(),
-            )?
-        };
-        let root = build_root(&record)?;
-        verify_entry(&root, &record.name, Some(&record.identity))?;
-        Ok(LocalGrant {
-            record,
-            root: Arc::new(root),
-        })
+        self.scope
+            .consume_grant(grant_id, owner_window)
+            .map_err(Into::into)
     }
 
     /// Consume the grant into a tab resource session (or rebuild an existing
@@ -244,51 +185,18 @@ impl LocalService {
         validate_tab_id(tab_id)?;
         grant::validate_owner_window(owner_window)?;
         validate_proxy_mode(proxy_mode)?;
-        let record = grant_value.record;
-        if record.owner_window != owner_window {
-            return Err(grant::stale("grant-owner"));
-        }
-        let entry_identity = verify_entry(&grant_value.root, &record.name, Some(&record.identity))?;
+        let grant = grant_value.revalidate(owner_window)?;
         let network = network_for(allow_network, proxy.as_ref())?;
         let mut inner = self.scope.active()?;
-        if inner.sessions.profile_generation() != Some(record.profile_generation.as_str()) {
-            return Err(grant::stale("grant-generation"));
-        }
-        let replacing = inner.sessions.contains(tab_id);
-        if !replacing && inner.sessions.len() >= MAX_LOCAL_PREVIEWS {
-            return Err(BrowserError::new(ErrorCode::TooLarge, true).detail("too-many-previews"));
-        }
-        let document_generation = next_generation(&mut inner);
-        let token = new_token();
-        let nonce = new_token();
-        let project = if record.source.is_temp() {
-            None
-        } else {
-            super::project::remembered_for(&self.paths, &record.canonical_path, &entry_identity)?
+        let project = match grant.project_entry() {
+            Some((path, identity)) => super::project::remembered_for(&self.paths, path, identity)?,
+            None => None,
         };
-        let record = inner.grants.finish_open(record, Instant::now())?;
-        let root = project
-            .map(Arc::new)
-            .unwrap_or_else(|| grant_value.root.clone());
+        let document = inner.open_document(tab_id, grant, project, allow_scripts)?;
         let session = Arc::new(LocalSession {
-            token: token.clone(),
-            tab_id: tab_id.to_string(),
-            owner_window: owner_window.to_string(),
-            profile_generation: record.profile_generation,
-            document_generation,
-            entry_path: record.canonical_path,
-            associated: Default::default(),
-            entry_name: record.name,
-            entry_display: record.display_path,
-            entry_identity,
-            base_root: grant_value.root,
-            root,
-            source: record.source,
-            read_only_reason: record.read_only_reason,
+            document,
             allow_network,
-            allow_scripts,
             proxy_mode: proxy_mode.to_string(),
-            nonce,
             network,
         });
         let old = inner.install(tab_id, session.clone());
@@ -315,28 +223,14 @@ impl LocalService {
         validate_proxy_mode(proxy_mode)?;
         let mut inner = self.scope.active()?;
         let existing = current_tab(&inner, tab_id, owner_window)?;
-        let entry_identity = verify_entry(&existing.root, &existing.entry_name, None)?;
+        let document = existing
+            .document
+            .reload(next_generation(&mut inner), allow_scripts)?;
         let network = network_for(allow_network, proxy.as_ref())?;
-        let document_generation = next_generation(&mut inner);
         let session = Arc::new(LocalSession {
-            token: new_token(),
-            tab_id: tab_id.to_string(),
-            owner_window: owner_window.to_string(),
-            profile_generation: existing.profile_generation.clone(),
-            document_generation,
-            entry_path: existing.entry_path.clone(),
-            associated: Default::default(),
-            entry_name: existing.entry_name.clone(),
-            entry_display: existing.entry_display.clone(),
-            entry_identity,
-            base_root: existing.base_root.clone(),
-            root: existing.root.clone(),
-            source: existing.source,
-            read_only_reason: existing.read_only_reason.clone(),
+            document,
             allow_network,
-            allow_scripts,
             proxy_mode: proxy_mode.to_string(),
-            nonce: new_token(),
             network,
         });
         let old = inner.install(tab_id, session.clone());
@@ -363,26 +257,12 @@ impl LocalService {
         let mut inner = self.scope.active()?;
         let existing = current_tab(&inner, tab_id, owner_window)?;
         let network = network_for(allow_network, proxy.as_ref())?;
-        let document_generation = next_generation(&mut inner);
         let session = Arc::new(LocalSession {
-            token: new_token(),
-            tab_id: tab_id.to_string(),
-            owner_window: owner_window.to_string(),
-            profile_generation: existing.profile_generation.clone(),
-            document_generation,
-            entry_path: existing.entry_path.clone(),
-            associated: Default::default(),
-            entry_name: existing.entry_name.clone(),
-            entry_display: existing.entry_display.clone(),
-            entry_identity: existing.entry_identity.clone(),
-            base_root: existing.base_root.clone(),
-            root: existing.root.clone(),
-            source: existing.source,
-            read_only_reason: existing.read_only_reason.clone(),
+            document: existing
+                .document
+                .rotate(next_generation(&mut inner), existing.document.root.clone()),
             allow_network,
-            allow_scripts: existing.allow_scripts,
             proxy_mode: proxy_mode.to_string(),
-            nonce: new_token(),
             network,
         });
         let old = inner.install(tab_id, session.clone());

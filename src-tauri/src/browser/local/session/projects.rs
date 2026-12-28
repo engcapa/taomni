@@ -29,28 +29,13 @@ fn replace_scope(
     network: Option<Network>,
 ) -> Replacement {
     let next = Arc::new(LocalSession {
-        token: new_token(),
-        nonce: new_token(),
-        document_generation: next_generation(i),
-        tab_id: s.tab_id.clone(),
-        owner_window: s.owner_window.clone(),
-        profile_generation: s.profile_generation.clone(),
-        entry_path: s.entry_path.clone(),
-        entry_name: s.entry_name.clone(),
-        entry_display: s.entry_display.clone(),
-        entry_identity: s.entry_identity.clone(),
-        base_root: s.base_root.clone(),
-        root,
-        associated: Default::default(),
-        source: s.source,
-        read_only_reason: s.read_only_reason.clone(),
-        allow_scripts: s.allow_scripts,
+        document: s.document.rotate(next_generation(i), root),
         allow_network: s.allow_network,
         proxy_mode: s.proxy_mode.clone(),
         network,
     });
     Replacement {
-        previous: i.install(&s.tab_id, next.clone()),
+        previous: i.install(&s.document.document_id, next.clone()),
         opened: opened_from_session(&next),
     }
 }
@@ -66,7 +51,7 @@ impl LocalService {
     ) -> Result<LocalOpened, BrowserError> {
         let mut i = self.scope.active()?;
         let s = current_tab(&i, tab, owner)?;
-        if s.token != token || s.source.is_temp() || !s.allow_network {
+        if s.document.token != token || s.document.source.is_temp() || !s.allow_network {
             return Err(grant::stale("preview-network-subject"));
         }
         let net = s
@@ -78,7 +63,7 @@ impl LocalService {
             .transpose()
             .map_err(|_| grant::policy("preview-network-origin"))?;
         let network = net.with_origin(origin);
-        let replaced = replace_scope(&mut i, &s, s.root.clone(), Some(network));
+        let replaced = replace_scope(&mut i, &s, s.document.root.clone(), Some(network));
         drop(i);
         Ok(replaced.finish())
     }
@@ -90,7 +75,7 @@ impl LocalService {
             .map(Authority::row)
             .collect::<Vec<_>>();
         for s in i.sessions.values() {
-            if let SessionRoot::Project { scope, .. } = s.root.as_ref()
+            if let SessionRoot::Project { scope, .. } = s.document.root.as_ref()
                 && !scope.remember
             {
                 rows.push(scope.row())
@@ -110,7 +95,7 @@ impl LocalService {
         let current = tab
             .map(|(id, token)| {
                 let s = current_tab(&i, id, owner)?;
-                if s.token != token || s.source.is_temp() {
+                if s.document.token != token || s.document.source.is_temp() {
                     return Err(grant::stale("project-document"));
                 }
                 Ok(s)
@@ -133,7 +118,7 @@ impl LocalService {
         }
         let root = current
             .as_ref()
-            .map(|s| scope.root(paths, &s.entry_path, &s.entry_identity))
+            .map(|s| scope.root(paths, &s.document.entry_path, &s.document.entry_identity))
             .transpose()?;
         if scope.remember && !rows.iter().any(|r| r.id == scope.id) {
             rows.retain(|r| r.row().path != scope.row().path);
@@ -158,11 +143,11 @@ impl LocalService {
             project::save(&self.paths, &rows)?
         }
         let affected = i.sessions.values()
-            .filter(|s| matches!(s.root.as_ref(), SessionRoot::Project { scope, .. } if selected(&scope.row())))
+            .filter(|s| matches!(s.document.root.as_ref(), SessionRoot::Project { scope, .. } if selected(&scope.row())))
             .cloned().collect::<Vec<_>>();
         let replaced = affected
             .into_iter()
-            .map(|s| rekey(&mut i, &s, s.base_root.clone()))
+            .map(|s| rekey(&mut i, &s, s.document.base_root.clone()))
             .collect::<Vec<_>>();
         drop(i);
         Ok(replaced.into_iter().map(Replacement::finish).collect())

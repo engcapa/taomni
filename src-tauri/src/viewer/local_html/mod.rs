@@ -1,9 +1,11 @@
 //! Core local HTML preview authority, resource protocol and sandboxed rendering.
 //! The host supplies live session lookup. No online browser runtime is required.
+pub(crate) mod access;
 pub(crate) mod associated;
 pub(crate) mod capability;
 pub(crate) mod context;
 pub(crate) mod document;
+pub(crate) mod live;
 pub(crate) mod pending;
 pub(crate) mod protocol;
 pub(crate) mod resource;
