@@ -10,7 +10,7 @@
  * alive while a transfer commits, so the source window does not delete files
  * the target window still needs.
  */
-import { documentPathKey } from "../openFile/pathIdentity";
+import { documentPathKey } from "./pathIdentity";
 
 export type LocalHtmlDevice = "desktop" | "tablet" | "mobile";
 export type LocalHtmlConsoleLevel = "log" | "info" | "warn" | "error" | "debug" | "blocked";
@@ -77,10 +77,13 @@ export function loadLocalHtmlUiState(tabId: string): LocalHtmlTabUiState {
 }
 
 export function saveLocalHtmlUiState(tabId: string, state: LocalHtmlTabUiState): void {
+  const { entries, index } = state.history;
+  // Retain the selected route even if the user has gone back before a save.
+  const start = Math.max(0, Math.min(index, entries.length - 100));
   states.set(tabId, {
     ...state,
     consoleEntries: state.consoleEntries.slice(-HTML_CONSOLE_LIMIT),
-    history: { entries: state.history.entries.slice(-100), index: state.history.index },
+    history: { entries: entries.slice(start, start + 100), index: index - start },
   });
 }
 
@@ -120,6 +123,7 @@ interface TransferableUiState {
   split: boolean;
   showConsole: boolean;
   expiresAt: number;
+  handoffId?: string;
 }
 
 const DEVICES: readonly LocalHtmlDevice[] = ["desktop", "tablet", "mobile"];
@@ -132,10 +136,10 @@ function readTransferMap(): Record<string, TransferableUiState> {
   try {
     if (typeof localStorage === "undefined") return readableEmpty();
     const raw = localStorage.getItem(TRANSFER_STATE_KEY);
-    if (!raw) return {};
+    if (!raw) return readableEmpty();
     const parsed: unknown = JSON.parse(raw);
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
-    const result: Record<string, TransferableUiState> = {};
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return readableEmpty();
+    const result = readableEmpty();
     const now = Date.now();
     for (const [tabId, value] of Object.entries(parsed as Record<string, unknown>)) {
       if (!tabId || !value || typeof value !== "object") continue;
@@ -146,7 +150,9 @@ function readTransferMap(): Record<string, TransferableUiState> {
         || typeof entry.split !== "boolean"
         || typeof entry.showConsole !== "boolean"
         || typeof entry.expiresAt !== "number"
-        || entry.expiresAt <= now
+        || !Number.isSafeInteger(entry.expiresAt)
+        || entry.expiresAt <= now || entry.expiresAt > now + TRANSFER_TTL_MS
+        || (entry.handoffId !== undefined && (typeof entry.handoffId !== "string" || !/^[a-f0-9-]{36}$/.test(entry.handoffId)))
       ) {
         continue;
       }
@@ -156,16 +162,17 @@ function readTransferMap(): Record<string, TransferableUiState> {
         split: entry.split,
         showConsole: entry.showConsole,
         expiresAt: entry.expiresAt,
+        handoffId: entry.handoffId,
       };
     }
     return result;
   } catch {
-    return {};
+    return readableEmpty();
   }
 }
 
 function readableEmpty(): Record<string, TransferableUiState> {
-  return {};
+  return Object.create(null) as Record<string, TransferableUiState>;
 }
 
 function writeTransferMap(map: Record<string, TransferableUiState>): void {
@@ -179,8 +186,9 @@ function writeTransferMap(map: Record<string, TransferableUiState>): void {
 }
 
 /** Snapshot view state for local tabs that are about to move to another window. */
-export function stashLocalHtmlTransferUiState(tabIds: readonly string[]): void {
-  if (tabIds.length === 0) return;
+export function stashLocalHtmlTransferUiState(tabIds: readonly string[]): () => void {
+  if (tabIds.length === 0) return () => undefined;
+  const handoffId = crypto.randomUUID();
   const map = readTransferMap();
   const expiresAt = Date.now() + TRANSFER_TTL_MS;
   let changed = false;
@@ -193,10 +201,24 @@ export function stashLocalHtmlTransferUiState(tabIds: readonly string[]): void {
       split: state.split,
       showConsole: state.showConsole,
       expiresAt,
+      handoffId,
     };
     changed = true;
   }
   if (changed) writeTransferMap(map);
+  return () => {
+    if (!changed) return;
+    changed = false;
+    const current = readTransferMap();
+    let removed = false;
+    for (const [id, entry] of Object.entries(current)) {
+      if (entry.handoffId === handoffId) {
+        delete current[id];
+        removed = true;
+      }
+    }
+    if (removed) writeTransferMap(current);
+  };
 }
 
 /** Consume handed-off view state once in the target window. */
@@ -231,14 +253,27 @@ function pruneRetained(): void {
 export function retainLocalHtmlForTransfer(tabs: readonly { id: string; path: string }[]): () => void {
   pruneRetained();
   const expiresAt = Date.now() + RETAINED_TTL_MS;
-  for (const tab of tabs) {
-    retainedTabs.set(tab.id, { key: documentPathKey(tab.path), expiresAt });
-  }
+  const owned = tabs.map(({ id, path }) => {
+    const record = { key: documentPathKey(path), expiresAt };
+    retainedTabs.set(id, record);
+    return { id, record };
+  });
   return () => {
-    for (const tab of tabs) {
-      const current = retainedTabs.get(tab.id);
-      if (current && current.key === documentPathKey(tab.path)) retainedTabs.delete(tab.id);
+    for (const { id, record } of owned) {
+      if (retainedTabs.get(id) === record) retainedTabs.delete(id);
     }
+  };
+}
+
+/** Both transfer entry points arm file retention and view state before the
+ * native move. A refusal releases only the exact attempt that was rejected.
+ */
+export function prepareLocalHtmlTransfer(tabs: readonly { id: string; path: string }[]): () => void {
+  const clearView = stashLocalHtmlTransferUiState(tabs.map(({ id }) => id));
+  const release = retainLocalHtmlForTransfer(tabs);
+  return () => {
+    release();
+    clearView();
   };
 }
 
@@ -258,7 +293,6 @@ export function resetLocalHtmlTransferStateForTests(): void {
   try {
     if (typeof localStorage !== "undefined") {
       localStorage.removeItem(TRANSFER_STATE_KEY);
-      localStorage.removeItem("taomni.browser.addressDraftTransfer.v1");
     }
   } catch {
     /* ignore */

@@ -15,7 +15,7 @@ import { useDocumentStore } from "../../../stores/documentStore";
 import { useT } from "../../../lib/i18n";
 import { openWebLink, getDefaultLinkTarget, refreshDefaultLinkTarget } from "../../../lib/browser/openWebLink";
 import { localHtmlErrorDetail } from "../../../lib/browser/openLocalHtml";
-import { consumeLocalHtmlTransferRetention } from "../../../lib/browser/localHtmlTransferState";
+import { consumeLocalHtmlTransferRetention } from "../../../lib/openFile/localHtmlTransferState";
 import { EditorSurface } from "../../viewer/EditorSurface";
 import { onBrowserUiEvent } from "../browserCommands";
 import {

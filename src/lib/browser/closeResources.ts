@@ -8,7 +8,7 @@ import { useBrowserStore } from "../../stores/browserStore";
 import { useDocumentStore } from "../../stores/documentStore";
 import { viewerReleaseTemp } from "../viewer";
 import { orderedTabs, type BrowserCloseKind, type CoreClosePrepareResult } from "./closeProtocol";
-import { resetLocalHtmlTabUiState } from "./localHtmlTransferState";
+import { resetLocalHtmlTabUiState } from "../openFile/localHtmlTransferState";
 import type { DirtyBrowserDocument } from "./closePromptStore";
 
 export function browserCloseTabIds(

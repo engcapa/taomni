@@ -104,7 +104,7 @@ import {
   resetBrowserCloseCoordinatorForTests,
   type BrowserTransferPrepareResult,
 } from "../../lib/browser/closeCoordinator";
-import { resetLocalHtmlTransferStateForTests } from "../../lib/browser/localHtmlTransferState";
+import { resetLocalHtmlTransferStateForTests } from "../../lib/openFile/localHtmlTransferState";
 import { BrowserLeaveConfirmDialog } from "./BrowserLeaveConfirmDialog";
 
 function webTab(id: string, order: number, url = "https://example.test/form"): BrowserTab {

@@ -249,3 +249,49 @@ it("C4 waits for an actual terminal receipt after system merge", async () => {
   send({ ...t.success, sourceWindow: "browser-x" });
   expect(discardMock).toHaveBeenCalledTimes(1);
 });
+
+it("keeps the local handoff after a merge that leaves an online page behind", async () => {
+  const { requestBrowserWindowClose, isBrowserWindowCloseApproved } = await import("./closeCoordinator");
+  const { browserApply } = await import("../ipc/browser");
+  const { handleBrowserTransferReceipt } = await import("./closeDiscard");
+  const view = await import("../openFile/localHtmlTransferState");
+  readyTabs([localTab("a", 0, "/docs/a.html"), webTab("w", 1)]);
+  harness.snapshot!.group.windowLabel = "browser-x";
+  useBrowserStore.setState({ windowLabel: "browser-x" });
+  view.saveLocalHtmlUiState("a", { ...view.loadLocalHtmlUiState("a"), split: true });
+  const apply = vi.mocked(browserApply).getMockImplementation()!;
+  vi.mocked(browserApply).mockImplementationOnce(apply).mockResolvedValueOnce({
+    accepted: true, revision: 6, result: { operationId: "op-1", mode: "merge",
+      merged: true, closing: false, transferId: "partial", closedTabs: [] },
+  });
+  expect((await requestBrowserWindowClose()).approved).toBe(false);
+  handleBrowserTransferReceipt({
+    transferId: "partial", sourceWindow: "browser-x", sourceGroupId: "group-main",
+    sourceLeaseId: "lease-1", sourceEpoch: 7, status: "committed", movedTabIds: ["a"], stayTabIds: ["w"],
+  });
+  expect(isBrowserWindowCloseApproved()).toBe(false);
+  expect(view.takeLocalHtmlTransferUiState("a")?.split).toBe(true);
+  expect(view.consumeLocalHtmlTransferRetention("a", "/docs/a.html")).toBe(true);
+});
+
+it("does not let delayed progress cleanup clear a new move of the same tab", async () => {
+  const { executeBrowserCommand } = await import("./browserCommands");
+  const { browserApply } = await import("../ipc/browser");
+  const { handleBrowserTransferReceipt } = await import("./closeDiscard");
+  readyTabs([localTab("a", 0, "/docs/a.html")]);
+  vi.mocked(browserApply).mockResolvedValueOnce({
+    accepted: true, revision: 6, result: { transferId: "old-progress" },
+  });
+  expect(await executeBrowserCommand("moveGroup")).toBe(true);
+  vi.useFakeTimers();
+  try {
+    handleBrowserTransferReceipt({ transferId: "old-progress", status: "failed",
+      sourceWindow: "main", sourceGroupId: "group-main", sourceLeaseId: "lease-1", sourceEpoch: 7 });
+    const newer = { direction: "detached" as const, tabIds: ["a"], startedAt: Date.now() };
+    useBrowserStore.getState().setTransfer(newer);
+    vi.advanceTimersByTime(500);
+    expect(useBrowserStore.getState().transfer).toBe(newer);
+  } finally {
+    vi.useRealTimers();
+  }
+});

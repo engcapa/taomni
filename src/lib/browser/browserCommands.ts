@@ -20,10 +20,7 @@ import {
 import type { BrowserAction, BrowserTab } from "../ipc/browser";
 import { validateWebUrl } from "./url";
 import { confirmBrowserTransfer, prepareBrowserTransfer, requestBrowserClose, type BrowserTransferPrepareResult } from "./closeCoordinator";
-import {
-  retainLocalHtmlForTransfer,
-  stashLocalHtmlTransferUiState,
-} from "./localHtmlTransferState";
+import { prepareLocalHtmlTransfer } from "../openFile/localHtmlTransferState";
 import { finishBrowserHandoff } from "./transferHandoff";
 import { handleBrowserTransferReceipt, watchTransferSettlement } from "./closeDiscard";
 
@@ -150,24 +147,25 @@ async function moveTabs(tabIds: string[], target: "detached" | "main"): Promise<
   const preflight = await prepareBrowserTransfer(tabIds, target);
   if (!preflight.ok) return false;
   const current = useBrowserStore.getState();
-  if (current.status !== "ready") return false;
+  if (current.status !== "ready" || current.transfer || current.revision !== preflight.baseRevision
+    || current.leaseId !== preflight.leaseId || current.epoch !== preflight.epoch
+    || current.groupId !== preflight.groupId || (current.windowLabel ?? undefined) !== preflight.windowLabel) return false;
   const moved = new Set(preflight.tabIds);
   const localTabs = (current.snapshot?.group.tabs ?? [])
     .filter((tab) => moved.has(tab.id) && tab.kind === "local" && tab.local?.path)
     .map((tab) => ({ id: tab.id, path: tab.local!.path }));
   // Retain temporary copies and hand view state over before `transfer.prepare`,
   // because Core may commit the move before the invoke resolves.
-  const releaseRetention = retainLocalHtmlForTransfer(localTabs);
-  stashLocalHtmlTransferUiState(localTabs.map((tab) => tab.id));
-  const transferKey = preflight.tabIds.join(",");
+  const releaseRetention = prepareLocalHtmlTransfer(localTabs);
+  const progress = { direction: target, tabIds: preflight.tabIds, startedAt: Date.now() };
   const clearTransferNow = () => {
     const latest = useBrowserStore.getState();
-    if (latest.transfer?.tabIds.join(",") === transferKey) latest.setTransfer(null);
+    if (latest.transfer === progress) latest.setTransfer(null);
   };
   const clearTransfer = (delayMs: number) => {
     window.setTimeout(clearTransferNow, delayMs);
   };
-  current.setTransfer({ direction: target, tabIds: preflight.tabIds, startedAt: Date.now() });
+  current.setTransfer(progress);
   try {
     const result = await applyBrowserAction(
       { type: "transfer.prepare", tabIds: preflight.tabIds, target, docs: preflight.docs },

@@ -45,7 +45,7 @@ import {
   type BrowserCloseIntent,
   type DirtyBrowserDocument,
 } from "./closePromptStore";
-import { retainLocalHtmlForTransfer, stashLocalHtmlTransferUiState } from "./localHtmlTransferState";
+import { prepareLocalHtmlTransfer } from "../openFile/localHtmlTransferState";
 import {
   applyDiscardIntents,
   makeDiscardIntent,
@@ -641,6 +641,7 @@ function settleCloseDiscards(
     return;
   }
   if (commit.mode === "merge" && commit.transferId) {
+    const release = windowCloseRetentionRelease;
     watchTransferSettlement({
       transferId: commit.transferId,
       tabIds: prepared.tabIds,
@@ -650,7 +651,13 @@ function settleCloseDiscards(
       sourceLeaseId: source.leaseId,
       sourceEpoch: source.epoch,
       onSettled: (receipt) => {
-        if (!receipt || receipt.stayTabIds.length) resetBrowserWindowCloseApproval();
+        // Non-live moves can leave online pages behind. A successful merge
+        // still hands every local document to the destination.
+        if (!receipt) release?.();
+        if (release === windowCloseRetentionRelease) {
+          windowCloseRetentionRelease = null;
+          if (!receipt || receipt.stayTabIds.length) windowCloseApproved = false;
+        }
         if (receipt) finishBrowserHandoff(receipt);
       },
     });
@@ -720,8 +727,9 @@ export async function requestBrowserWindowClose(): Promise<BrowserWindowCloseRes
         windowCloseRetentionRelease = release;
         windowCloseApproved = true;
         return () => {
+          release?.();
+          if (release !== windowCloseRetentionRelease) return;
           windowCloseApproved = false;
-          windowCloseRetentionRelease?.();
           windowCloseRetentionRelease = null;
         };
       },
@@ -733,7 +741,8 @@ export async function requestBrowserWindowClose(): Promise<BrowserWindowCloseRes
       // must run preflight again.
       const stayTabsRemain = mode === "merge" && outcome.commit.merged === true && outcome.commit.closing === false;
       const approved = !stayTabsRemain && (mode === "merge" || mode === "closed" || mode === "confirmed");
-      if (!approved) resetBrowserWindowCloseApproval();
+      if (stayTabsRemain && outcome.commit.transferId) windowCloseApproved = false;
+      else if (!approved) resetBrowserWindowCloseApproval();
 
       return { approved, reason: "done", mode: approved ? mode : undefined };
     }
@@ -761,9 +770,7 @@ function retainLocalTabsForWindowMerge(prepared: CoreClosePrepareResult | null):
   const localTabs = prepared.items
     .filter((item) => item.local)
     .map((item) => ({ id: item.tabId, path: item.local!.path }));
-  const release = retainLocalHtmlForTransfer(localTabs);
-  stashLocalHtmlTransferUiState(localTabs.map((tab) => tab.id));
-  return release;
+  return prepareLocalHtmlTransfer(localTabs);
 }
 
 /** Test hook: drop prompt/operation state between cases. */

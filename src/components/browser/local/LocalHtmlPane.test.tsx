@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { BrowserLocalTab, BrowserTab } from "../../../lib/ipc/browser";
 import { setLocale } from "../../../lib/i18n";
 import { resetLocalHtmlTabUiState } from "./localHtmlTabState";
-import { resetLocalHtmlTransferStateForTests, retainLocalHtmlForTransfer } from "../../../lib/browser/localHtmlTransferState";
+import { resetLocalHtmlTransferStateForTests, retainLocalHtmlForTransfer } from "../../../lib/openFile/localHtmlTransferState";
 // @ts-expect-error node builtin is test-only; production compiler uses DOM globals
 import { readFileSync } from "node:fs";
 const localHtmlCss = readFileSync("src/components/browser/local/localHtml.css", "utf8") as string;

@@ -20,7 +20,7 @@ import {
   useBrowserClosePromptStore,
   useBrowserLeavePromptStore,
 } from "./closeCoordinator";
-import { resetLocalHtmlTransferStateForTests } from "./localHtmlTransferState";
+import { resetLocalHtmlTransferStateForTests } from "../openFile/localHtmlTransferState";
 
 const hoistedHarness = vi.hoisted(() => ({
   applyCalls: [] as { action: BrowserAction; baseRevision: number; leaseId: string; epoch: number }[],

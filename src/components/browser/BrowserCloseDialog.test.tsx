@@ -52,7 +52,7 @@ import {
   resetBrowserCloseCoordinatorForTests,
   useBrowserClosePromptStore,
 } from "../../lib/browser/closeCoordinator";
-import { resetLocalHtmlTransferStateForTests } from "../../lib/browser/localHtmlTransferState";
+import { resetLocalHtmlTransferStateForTests } from "../../lib/openFile/localHtmlTransferState";
 import { BrowserCloseDialog } from "./BrowserCloseDialog";
 
 const saveMock = vi.fn<(path: string) => Promise<void>>();

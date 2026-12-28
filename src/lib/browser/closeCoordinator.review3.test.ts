@@ -85,6 +85,8 @@ describe("review round 3", () => {
   it("keeps the draft after transfer.prepare rejection and a new snapshot", async () => {
     readyTabs([localTab("a", 0, "/docs/a.html")]);
     seedDoc("/docs/a.html", { revision: 3 });
+    const view = await import("../openFile/localHtmlTransferState");
+    view.loadLocalHtmlUiState("a");
     const { executeBrowserCommand } = await import("./browserCommands");
     const ipc = await import("../ipc/browser");
     vi.mocked(ipc.browserApply).mockRejectedValueOnce({ code: "UNAVAILABLE", retryable: true });
@@ -92,6 +94,8 @@ describe("review round 3", () => {
     await waitForPrompt(0);
     submitBrowserCloseDecision("discard");
     expect(await run).toBe(false);
+    expect(view.takeLocalHtmlTransferUiState("a")).toBeNull();
+    expect(view.consumeLocalHtmlTransferRetention("a", "/docs/a.html")).toBe(false);
     expect(ipc.browserApply).toHaveBeenCalledWith(expect.objectContaining({
       action: expect.objectContaining({ type: "transfer.prepare" }),
     }));

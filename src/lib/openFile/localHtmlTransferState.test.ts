@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   consumeLocalHtmlTransferRetention,
+  prepareLocalHtmlTransfer,
   loadLocalHtmlUiState,
   resetLocalHtmlTabUiState,
   resetLocalHtmlTransferStateForTests,
@@ -75,5 +76,70 @@ describe("local HTML transfer state", () => {
     const release = retainLocalHtmlForTransfer([{ id: "tab-1", path: "/tmp/report.html" }]);
     release();
     expect(consumeLocalHtmlTransferRetention("tab-1", "/tmp/report.html")).toBe(false);
+  });
+});
+
+describe("local HTML transfer ownership", () => {
+  it("does not revoke a newer retention for the same tab and temporary file", () => {
+    const tab = { id: "same", path: "/tmp/same.html" };
+    const releaseFirst = retainLocalHtmlForTransfer([tab]);
+    retainLocalHtmlForTransfer([tab]);
+    releaseFirst();
+    expect(consumeLocalHtmlTransferRetention(tab.id, tab.path)).toBe(true);
+    expect(consumeLocalHtmlTransferRetention(tab.id, tab.path)).toBe(false);
+  });
+
+  it("uses the original tab identity even if the caller mutates the transfer array", () => {
+    const original = { id: "first", path: "/tmp/first.html" };
+    const other = { id: "second", path: "/tmp/second.html" };
+    const tabs = [original];
+    const release = retainLocalHtmlForTransfer(tabs);
+    retainLocalHtmlForTransfer([other]);
+    tabs[0] = other;
+    release();
+    expect(consumeLocalHtmlTransferRetention(original.id, original.path)).toBe(false);
+    expect(consumeLocalHtmlTransferRetention(other.id, other.path)).toBe(true);
+  });
+
+  it("does not interpret object properties or unbounded deadlines as handoff entries", () => {
+    expect(takeLocalHtmlTransferUiState("constructor")).toBeNull();
+    localStorage.setItem("taomni.browser.localHtmlTransfer.v1", JSON.stringify({
+      old: { device: "tablet", zoom: 100, split: true, showConsole: false, expiresAt: Date.now() + 86400000 },
+    }));
+    expect(takeLocalHtmlTransferUiState("old")).toBeNull();
+  });
+
+  it("preserves the current route when trimming a long in-memory history", () => {
+    const state = loadLocalHtmlUiState("doc");
+    const entries = Array.from({ length: 140 }, (_, i) => `page-${i}.html`);
+    for (const index of [0, 89, 139]) {
+      saveLocalHtmlUiState("doc", { ...state, history: { entries, index } });
+      const restored = loadLocalHtmlUiState("doc").history;
+      expect(restored.entries).toHaveLength(100);
+      expect(restored.entries[restored.index]).toBe(entries[index]);
+    }
+  });
+});
+
+describe("local HTML move rollback", () => {
+  it("removes the cancelled view and retention without revoking the next move", () => {
+    const tab = { id: "doc", path: "/tmp/doc.htm" };
+    const state = loadLocalHtmlUiState(tab.id);
+    const cancel = prepareLocalHtmlTransfer([tab]);
+    cancel();
+    expect(takeLocalHtmlTransferUiState(tab.id)).toBeNull();
+    expect(consumeLocalHtmlTransferRetention(tab.id, tab.path)).toBe(false);
+
+    const obsolete = prepareLocalHtmlTransfer([tab]);
+    saveLocalHtmlUiState(tab.id, { ...state, device: "mobile", zoom: 75 });
+    const latest = prepareLocalHtmlTransfer([tab]);
+    obsolete();
+    obsolete();
+    expect(takeLocalHtmlTransferUiState(tab.id)).toEqual({
+      device: "mobile", zoom: 75, split: false, showConsole: false,
+    });
+    expect(consumeLocalHtmlTransferRetention(tab.id, tab.path)).toBe(true);
+    latest();
+    expect(takeLocalHtmlTransferUiState(tab.id)).toBeNull();
   });
 });
