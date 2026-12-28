@@ -39,7 +39,7 @@ function untitledTabIds(): Set<string> {
   const ids = new Set<string>();
   for (const tab of tabs) {
     const viewer = tab.fileViewer;
-    if ("type" in tab ? tab.type !== "file-viewer" : tab.kind !== "file") continue;
+    if ("type" in tab ? tab.type !== "file-viewer" : tab.kind !== "viewer") continue;
     if (viewer && isUntitledKey(viewer.path) && (!viewer.source || viewer.source === "local")) {
       ids.add(viewer.path);
     }

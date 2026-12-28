@@ -23264,6 +23264,8 @@ TC-BV2-003 (Browser V2 Core exit approval) checks the real application menu exit
 
 TC-BV2-004 (Browser V2 application proxy/consumer ownership) verifies the global application toggle and loopback endpoint across the independent module store's custom, direct and application route selection and renderer reload. Each owner retains its own values; browser workspace selection stays absent. Separate native cases prove actual egress, process restart and denied writes.
 
+TC-BV2-DRAFT-001 restores an untitled editor and a retired HTML preview in a background workspace. Home and the originally selected workspace stay active until the user switches. The original tab shows the exact draft, accepts edits and survives a second reload. No preview frame or duplicate Notepad editor appears.
+
 TC-BV2-UPGRADE-002 (Windows private identity transition) verifies the design baseline at TAOMNI_QA_BROWSER_PRE_V2. The baseline creates an Explorer draft, visits one origin in the ordinary identity and another page in a private window, observes its session marker and closes it. Compare the exact ordinary identity directory and retained encrypted visit, no private partition, no automatic plugin and no new page or icon requests after two candidate starts.
 
 TC-BV2-UPGRADE-001 (Windows legacy browser profile) uses the v0.6.13 QA release to create a real draft and visit a controlled origin. It also verifies a temporary HTML grant and release. The distinct candidate QA release must recover the exact draft, preserve the old history and key and avoid all further requests or installation of tao-browser on first start and restart. It requires TAOMNI_QA_BROWSER_V0613 and does not run a distribution installer.

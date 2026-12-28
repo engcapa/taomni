@@ -1,10 +1,27 @@
 import { relativePathWithinRoot, looseIdForPath } from "../components/editor/workspace/model/paths";
 import { workspaceFileTabId, workspaceFileTabRef } from "../lib/workspaceFileTarget";
+import { isUntitledKey } from "../lib/openFile/pathIdentity";
 import {
   commitWorkspacePendingLocalHtml, isRetiredPreviewViewer, rollbackWorkspacePendingLocalHtml,
   stageWorkspacePendingLocalHtml, workspacePendingRef,
 } from "../lib/openFile/localHtmlRecovery";
 import type { PlatformWorkspace, WorkspaceIsolatedTab } from "./workspacePlatformStore";
+
+// Older migrations could turn an untitled Notepad viewer into a loose file.
+// Recognize only the complete generated shape. Other provider references can
+// use untitled: URIs without representing a local draft.
+function migratedDraft(tab: WorkspaceIsolatedTab): string | undefined {
+  const ref = tab.editorFile;
+  if (tab.kind !== "file" || tab.transient || tab.fileViewer || tab.preferredEditor !== "notepad"
+    || ref?.kind !== "loose" || typeof ref.path !== "string" || !isUntitledKey(ref.path)
+    || tab.filePath !== ref.path || tab.rootFolderId || ref.id !== looseIdForPath(ref.path)
+    || tab.id !== workspaceFileTabId(tab.workspaceId, ref)) return;
+  return ref.path;
+}
+
+export function hasLegacyWorkspaceViewer(workspace: PlatformWorkspace): boolean {
+  return workspace.openTabs.some((tab) => (tab.kind === "viewer" && tab.fileViewer) || migratedDraft(tab));
+}
 
 /**
  * Convert durable local viewer records only. Never turn a temporary attachment
@@ -16,12 +33,20 @@ import type { PlatformWorkspace, WorkspaceIsolatedTab } from "./workspacePlatfor
  * `preferredEditor: "notepad"` path. Temporary HTML copies are dropped.
  */
 export function migrateLocalViewerTabs(workspace: PlatformWorkspace): PlatformWorkspace {
-  if (!workspace.openTabs.some((tab) => tab.kind === "viewer" && tab.fileViewer)) return workspace;
+  if (!hasLegacyWorkspaceViewer(workspace)) return workspace;
   const openTabs: WorkspaceIsolatedTab[] = [];
   const seen = new Set<string>();
   let activeTabId = workspace.activeTabId;
   let removedActive = false;
   for (const tab of workspace.openTabs) {
+    const draft = migratedDraft(tab);
+    if (draft) {
+      openTabs.push({
+        ...tab, kind: "viewer", editorFile: undefined, preferredEditor: undefined,
+        fileViewer: { path: draft, mode: "notepad", kind: "text", source: "local", untitled: true, title: tab.title },
+      });
+      continue;
+    }
     const viewer = tab.kind === "viewer" ? tab.fileViewer : undefined;
     let item = tab;
     if (viewer && isRetiredPreviewViewer(viewer)) {
@@ -36,7 +61,8 @@ export function migrateLocalViewerTabs(workspace: PlatformWorkspace): PlatformWo
       if (tab.id === workspace.activeTabId) removedActive = true;
       continue;
     }
-    if (viewer?.path && (!viewer.source || viewer.source === "local") && !viewer.readOnlyReason) {
+    if (typeof viewer?.path === "string" && viewer.path && !isUntitledKey(viewer.path)
+      && (!viewer.source || viewer.source === "local") && !viewer.readOnlyReason) {
       const path = viewer.path;
       let ref = workspaceFileTabRef(tab);
       for (const root of workspace.rootFolders) {

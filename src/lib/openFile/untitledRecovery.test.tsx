@@ -29,7 +29,11 @@ beforeEach(() => {
   read.mockReset().mockResolvedValue(backup);
   session.mockReset().mockResolvedValue(null);
 });
-afterEach(cleanup);
+afterEach(async () => {
+  cleanup();
+  const { cancelWorkspacePlatformPersistence } = await import("../../stores/workspacePlatformPersistence");
+  cancelWorkspacePlatformPersistence();
+});
 
 async function setup() {
   // Keep the initial Vite transform of the real open-file graph outside
@@ -139,4 +143,45 @@ it("drops late results when automatic recovery is switched off during the read",
   await waitFor(() => expect(session).toHaveBeenCalled());
   expect(explorer.getState().tabs).toEqual([]);
   expect(docs.getState().documents).toEqual({});
+});
+
+it("respects an existing viewer in an inactive workspace before the editor mounts", async () => {
+  const { start, explorer, app } = await setup();
+  const { useWorkspacePlatformStore } = await import("../../stores/workspacePlatformStore");
+  const platform = useWorkspacePlatformStore.getState();
+  const original = platform.createWorkspace({ name: "Original" });
+  const existing = platform.openViewerTab(original.id, viewer.fileViewer!);
+  const other = platform.createWorkspace({ name: "Foreground" });
+  platform.setActiveWorkspace(other.id);
+  start();
+  await waitFor(() => expect(session).toHaveBeenCalled());
+  expect(existing.kind).toBe("viewer");
+  expect(platform.getWorkspace(original.id)?.openTabs).toContainEqual(existing);
+  expect(useWorkspacePlatformStore.getState().activeWorkspaceId).toBe(other.id);
+  expect(app.getState().activeSideTab).toBe("home");
+  expect(explorer.getState().tabs).toEqual([]);
+  expect(read).not.toHaveBeenCalled();
+});
+
+it("keeps a workspace draft beside a retired HTML tab through persisted viewer migration", async () => {
+  const { start, app, explorer, docs } = await setup();
+  const { useWorkspacePlatformStore, PLATFORM_WORKSPACES_STORAGE_KEY } = await import("../../stores/workspacePlatformStore");
+  const platform = useWorkspacePlatformStore.getState();
+  const original = platform.createWorkspace({ name: "Recovered" });
+  const draft = platform.openViewerTab(original.id, viewer.fileViewer!);
+  platform.openViewerTab(original.id, { path: "/reports/old.htm", kind: "html", mode: "taomni", source: "local" });
+  const foreground = platform.createWorkspace({ name: "Foreground" });
+  window.dispatchEvent(new Event("pagehide"));
+  expect(localStorage.getItem(PLATFORM_WORKSPACES_STORAGE_KEY)).toContain(docId);
+  platform.reloadFromStorage();
+  start();
+  await waitFor(() => expect(session).toHaveBeenCalled());
+  expect(platform.getWorkspace(original.id)).toMatchObject({ openTabs: [draft], activeTabId: draft.id });
+  expect(useWorkspacePlatformStore.getState().activeWorkspaceId).toBe(foreground.id);
+  expect(app.getState().activeSideTab).toBe("home");
+  expect(explorer.getState().tabs).toEqual([]);
+  expect(read).not.toHaveBeenCalled();
+  await docs.getState().open(docId);
+  expect(read).toHaveBeenCalledExactlyOnceWith(entry.id);
+  expect(docs.getState().documents[docId]).toMatchObject({ content: "native", dirty: true });
 });

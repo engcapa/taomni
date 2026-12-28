@@ -1,4 +1,4 @@
-import { migrateLocalViewerTabs } from "./legacyWorkspaceViewers";
+import { hasLegacyWorkspaceViewer, migrateLocalViewerTabs } from "./legacyWorkspaceViewers";
 /**
  * Workspace-first platform state (v6.1 TASK-01).
  *
@@ -294,7 +294,7 @@ export function readPersistedPlatformState(): Pick<PersistedPlatformState, "work
     const workspaces = Array.isArray(parsed.workspaces) ? parsed.workspaces.filter(isPlatformWorkspace) : [];
     const normalized = ensureDefaultWorkspace(workspaces);
     let ensured = normalized;
-    if (normalized.some((item) => item.openTabs.some((tab) => tab.kind === "viewer"))) {
+    if (normalized.some(hasLegacyWorkspaceViewer)) {
       // A failed backup must leave the old hosts usable and retryable.
       try {
         const backup = PLATFORM_WORKSPACES_STORAGE_KEY + ".beforeMixedEditors";
