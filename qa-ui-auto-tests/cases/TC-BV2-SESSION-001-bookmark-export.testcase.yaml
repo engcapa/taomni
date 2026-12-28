@@ -4,7 +4,9 @@ description: >-
   Create a Browser session with a destination longer than a plain server hostname.
   Inspect both real renderer downloads for the original full URL including the
   query and fragment. Reimport the verified files through both real file choosers,
-  cancel the first preview and confirm each format. The receiver must stay empty.
+  cancel the first preview and confirm each format without a handoff. With the
+  system target selected, explicitly open each imported copy once and check
+  the complete destination at the receiver.
 modes: [browser]
 covers: [F6.6, F-BROWSER-1]
 fixtures: [reset_db, browser_site]
@@ -60,6 +62,24 @@ steps:
 - assert_system_open: {url: *destination, log: '${fixture.browser_site_system_log}', count: 0, timeout_sec: 3}
 - assert_not_visible: '[data-testid="browser-workspace"]'
 - assert_no_runtime_errors: null
+- click: '[data-testid="ribbon-settings"]'
+- wait_for: '[data-testid="settings-group-toggle-browser"]'
+- click: '[data-testid="settings-group-toggle-browser"]'
+- wait_for: '[data-testid="browser-link-target"]'
+- click: '[data-testid="browser-link-default-system"]'
+- wait_for: '[data-testid="browser-link-default-system"][aria-checked="true"]'
+- click: '[data-testid="side-tab-sessions"]'
+- dblclick: '[data-testid="session-tree-item"][data-session-name="BV2 portable bookmark (2)"]'
+- assert_system_open: {url: *destination, log: '${fixture.browser_site_system_log}', count: 1, timeout_sec: 5}
+- wait: 1.3
+- assert_system_open: {url: *destination, log: '${fixture.browser_site_system_log}', count: 1, timeout_sec: 3}
+- dblclick: '[data-testid="session-tree-item"][data-session-name="BV2 portable bookmark (3)"]'
+- assert_system_open: {url: *destination, log: '${fixture.browser_site_system_log}', count: 2, timeout_sec: 5}
+- wait: 1.3
+- assert_system_open: {url: *destination, log: '${fixture.browser_site_system_log}', count: 2, timeout_sec: 3}
+- assert_visible: '[data-testid="session-tree-item"][data-session-name="BV2 portable bookmark"]'
+- assert_not_visible: '[data-testid="browser-workspace"]'
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -89,6 +109,19 @@ verification:
     - {step: 42, expectation: 'No internal browser workspace was activated.'}
     - {step: 43, expectation: 'The import flow produced no runtime errors.'}
     results: [25, 27, 32, 37, 39, 40, 41, 42, 43]
+  - id: BOOKMARK-REOPEN
+    requirement: Each imported bookmark explicitly opens its entire original destination exactly once.
+    actions: [44, 46, 48, 50, 51, 55]
+    checkpoints:
+    - {step: 49, expectation: 'System is the selected link preference.'}
+    - {step: 52, expectation: 'The JSON copy sends the entire URL once.'}
+    - {step: 54, expectation: 'The JSON dispatch was not duplicated.'}
+    - {step: 56, expectation: 'The CSV copy sends the same complete URL again.'}
+    - {step: 58, expectation: 'The CSV dispatch was not duplicated.'}
+    - {step: 59, expectation: 'The original session remains visible.'}
+    - {step: 60, expectation: 'The internal browser was not opened.'}
+    - {step: 61, expectation: 'No runtime errors occurred during reopen.'}
+    results: [49, 52, 54, 56, 58, 59, 60, 61]
   visual:
   - {check: Export contents, method: automated, reason: The downloaded bytes contain the complete authored destination.}
   native:
