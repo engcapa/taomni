@@ -515,6 +515,7 @@ jobs:
           RELEASE_TAG: ${{ needs.plan.outputs.tag }}
           TARGET: aarch64-apple-darwin
           EXPECTED_ARCH: arm64
+          TAOMNI_AGENT_SIGNED_CHECK: "1"
         run: bash scripts/verify-macos-release-bundle.sh "$TARGET" "$EXPECTED_ARCH"
 
       - name: Verify fixed signature and updater app (x86_64)
@@ -523,6 +524,7 @@ jobs:
           RELEASE_TAG: ${{ needs.plan.outputs.tag }}
           TARGET: x86_64-apple-darwin
           EXPECTED_ARCH: x86_64
+          TAOMNI_AGENT_SIGNED_CHECK: "1"
         run: bash scripts/verify-macos-release-bundle.sh "$TARGET" "$EXPECTED_ARCH"
 
       - name: Collect workflow artifacts (aarch64)

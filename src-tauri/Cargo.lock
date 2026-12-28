@@ -11403,6 +11403,12 @@ dependencies = [
 name = "taomni-agent-isolation"
 version = "0.1.0"
 dependencies = [
+ "core-foundation 0.10.1",
+ "core-foundation-sys",
+ "embed_plist",
+ "libc",
+ "security-framework-sys",
+ "tempfile",
  "uuid",
  "windows-sys 0.61.2",
 ]

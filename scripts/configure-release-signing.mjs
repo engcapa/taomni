@@ -65,7 +65,10 @@ export function releaseSigningPlan(env) {
   if (staticKerberos && (release || mode === "adhoc")) {
     throw new Error("The static Kerberos comparison requires a fixed certificate and an artifact-only build.");
   }
-  config.bundle.macOS = { hardenedRuntime: mode !== "self-signed" || staticKerberos };
+  config.bundle.macOS = {
+    hardenedRuntime: mode !== "self-signed" || staticKerberos,
+    files: { "Helpers/taomni-agent-check": "binaries/taomni-agent-check" },
+  };
   if (staticKerberos) {
     config.bundle.macOS.frameworks = [];
     environment.MACOS_STATIC_KRB5 = "true";

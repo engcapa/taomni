@@ -7,6 +7,8 @@
 <a id="progress"></a>
 ## 0. 进度与下一步
 
+**R108–R109 · macOS 配套程序**。[限定辅助程序的沙箱检查与签名包核验](rounds-108-109.md)已接入 CLI 和能力面板，TC-AGENT-043 同步。两种目标的本地交叉编译检查均通过，尚无 macOS 执行或签名证据。
+
 **R106–R107 · Windows LPAC 与 Linux 隔离检查**。[主窗口独立运行有限检查](rounds-106-107.md)，单列 Windows 辅助程序证据。TC-AGENT-043 已登记。未启用 Windows 外部 Provider。
 
 **R104–R105 · Worker 租约**。[跨代次清理保护与 Windows 离线复核](rounds-104-105.md)已接入受管新建、恢复、退出和独立维护。TC-AGENT-013/039 已同步。Windows 实际 ACL 仍缺托管回执。
@@ -443,7 +445,7 @@ python -m qa_ui_auto.ci plan --scope selected --case-ids "$case_ids" --native-re
 ## 4. 可复制的接续提示词
 
 ```text
-在 feat/agent-platform-design 从 324ad2cbd 及后续本地提交接续 R83–R107 工作树，不假设所有轮次已提交或通过。先读 AGENTS.md、产品架构/详细设计、delivery.md §0/§0.4a/§0.5/§2–4、final-p0-p2-audit.md §5/§5.1、rounds-52-56.md、rounds-57-61.md、rounds-62-68.md、rounds-69-79.md、rounds-80-82.md、rounds-83-85.md、rounds-86-88.md、rounds-89-90.md、rounds-91-93.md、rounds-94-95.md、rounds-96-97.md、rounds-98-100.md、rounds-101-103.md、rounds-104-105.md、rounds-106-107.md、round-22.md、rounds-17-21.md（含 TASK-01–26、AC-01–19、42 项适配器及本地结果）、rounds-12-16.md、rounds-06-11.md、两轮 code-review 台账、upstream.md、prototype.html、ssh-executor.md、模块化/UI/QA 规范。先核对真实 HEAD、工作树、后续提交和测试/授权状态，保留现有成果。R22 已同步 catalog。核对后按授权范围提交及推送/派发；本地只允单元/契约/静态/格式/构建，不使用真实外部凭据或写真实对象。
+在 feat/agent-platform-design 从 324ad2cbd 及后续本地提交接续 R83–R109 工作树，不假设所有轮次已提交或通过。先读 AGENTS.md、产品架构/详细设计、delivery.md §0/§0.4a/§0.5/§2–4、final-p0-p2-audit.md §5/§5.1、rounds-52-56.md、rounds-57-61.md、rounds-62-68.md、rounds-69-79.md、rounds-80-82.md、rounds-83-85.md、rounds-86-88.md、rounds-89-90.md、rounds-91-93.md、rounds-94-95.md、rounds-96-97.md、rounds-98-100.md、rounds-101-103.md、rounds-104-105.md、rounds-106-107.md、rounds-108-109.md、round-22.md、rounds-17-21.md（含 TASK-01–26、AC-01–19、42 项适配器及本地结果）、rounds-12-16.md、rounds-06-11.md、两轮 code-review 台账、upstream.md、prototype.html、ssh-executor.md、模块化/UI/QA 规范。先核对真实 HEAD、工作树、后续提交和测试/授权状态，保留现有成果。R22 已同步 catalog。核对后按授权范围提交及推送/派发；本地只允单元/契约/静态/格式/构建，不使用真实外部凭据或写真实对象。
 
 P0：补完整 Windows AppContainer/Job Object、macOS 文件/网络隔离及可靠退出，Linux 真 bwrap 与受限网络中介；独立 HOME 受信登录、恢复与清理。不可证明即 fail-closed，禁止共享宿主网络。补 CC/Codex/ACP 真实两回合、原生审批/取消/恢复、硬限额能力与双源费用、账户绑定、取消扫描；预留不得冒充严格限额。P1：优先独立 Worker 会话与撤权、逐域真实适配（SSH/SFTP、数据库、对象、LSP/DAP，余域按 §0.5），保持永久禁止项；补手机真机授权接续/离线恢复、真实三模型/检查点/分步 PR/未知效果、P3 外部联调及剩余入口。逐 TASK/AC 更新证据，38 未验证适配器不得冒充支持。
 

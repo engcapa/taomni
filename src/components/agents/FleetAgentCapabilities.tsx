@@ -26,6 +26,7 @@ export function FleetAgentCapabilities({ selected }: { selected: string }) {
   const [report, setReport] = useState<IsolationReport>();
   const probe = report?.probe;
   const helper = report?.helper;
+  const apple = helper?.kind === "macos.app-sandbox.v1";
   const [error, setError] = useState("");
   const version = useRef(0);
   useEffect(() => {
@@ -101,15 +102,18 @@ export function FleetAgentCapabilities({ selected }: { selected: string }) {
       </dl>}
       {helper && <section data-testid="fleet-container-check" role="status"
         className="space-y-1 break-words rounded border border-[var(--taomni-card-border)] p-2">
-        <p className="font-medium">{t(helper.complete ? "orchestration.lpacComplete" : "orchestration.lpacIncomplete")}</p>
-        <p>{t("orchestration.lpacLimit")}</p>
+        <p className="font-medium">{t(apple
+          ? helper.complete ? "orchestration.macHelperComplete" : "orchestration.macHelperIncomplete"
+          : helper.complete ? "orchestration.lpacComplete" : "orchestration.lpacIncomplete")}</p>
+        <p>{t(apple ? "orchestration.macHelperLimit" : "orchestration.lpacLimit")}</p>
         <dl className="grid grid-cols-[1fr_auto] gap-x-2">
           {([
-            ["orchestration.lpacProcess", helper.job && helper.restrictedToken],
+            apple ? ["orchestration.macHelperProcess", helper.sandbox && helper.processGroup]
+              : ["orchestration.lpacProcess", helper.job && helper.restrictedToken],
             ["orchestration.lpacFiles", helper.allowedRead && helper.deniedRead && helper.deniedWrite],
             ["orchestration.lpacNetwork", helper.deniedLoopback],
-            ["orchestration.lpacCleanup", helper.cleaned],
-          ] as const).map(([label, ok]) => <div key={label} className="contents">
+            [apple ? "orchestration.macHelperCleanup" : "orchestration.lpacCleanup", helper.cleaned],
+          ] satisfies Array<[string, boolean]>).map(([label, ok]) => <div key={label} className="contents">
             <dt>{t(label)}</dt><dd>{t(ok ? "orchestration.lpacVerified" : "orchestration.unverified")}</dd>
           </div>)}
         </dl>

@@ -1,6 +1,6 @@
 id: TC-AGENT-043
 title: Keep isolated helper evidence separate from external provider admission
-description: A deliberately incomplete Windows check projection must never enable an adapter. A browser cannot attest OS behavior.
+description: A deliberately incomplete Windows or macOS check projection must never enable an adapter. A browser cannot attest OS behavior.
 modes: [browser]
 covers: [F-WS-6]
 fixtures: [reset_db]
@@ -36,6 +36,23 @@ steps:
     selector: '[data-testid="fleet-container-check"]'
     contains: Windows helper checks incomplete
 - assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=sandbox-review
+- wait_for: '[data-testid="home-open-agents"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="agents-dispatch-open"]'
+- wait_for: '[data-testid="fleet-new-run-modal"]'
+- click: '[data-testid="fleet-catalog-check"]'
+- assert_text:
+    selector: '[data-testid="fleet-container-check"]'
+    contains: macOS helper checks incomplete
+- assert_text:
+    selector: '[data-testid="fleet-container-check"]'
+    contains: Signed App Sandbox helper and process group
+- assert_text:
+    selector: '[data-testid="fleet-container-check"]'
+    contains: External providers remain disabled on macOS
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -61,11 +78,27 @@ verification:
     - {step: 16, expectation: A fresh read still cannot claim native success.}
     - {step: 17, expectation: No runtime errors.}
     results: [14, 16, 17]
+  - id: R3
+    requirement: macOS evidence must show the signed helper boundary separately from all providers.
+    ui_standard: [UI-BTN-01, UI-PAT-06, UI-I18N-01]
+    actions: [18, 20, 22, 24]
+    checkpoints:
+    - {step: 19, expectation: The macOS fixture is open.}
+    - {step: 21, expectation: Fleet is ready.}
+    - {step: 23, expectation: A new plan is open.}
+    - {step: 25, expectation: Incomplete checks cannot establish native support.}
+    - {step: 26, expectation: The helper uses an App Sandbox and process group.}
+    - {step: 27, expectation: External providers cannot run.}
+    - {step: 28, expectation: No renderer errors.}
+    results: [19, 21, 23, 25, 26, 27, 28]
   visual:
   - check: Independent evidence labels
     method: manual
     reason: Verify both locales and themes at font size endpoints and retain an image of the full result.
   native:
+  - check: Signed App Sandbox companion and updater
+    method: external
+    reason: On matching Intel and ARM signed builds compare the leaf identity and exact entitlement set, the main and archived executable bytes, and verify-macos-agent-check results. Revoke trust, remove the helper and try a mismatched identity. Confirm interrupted checks cannot certify a provider. Retain real OS and WebView evidence.
   - check: AppContainer controls and cleanup
     method: external
     reason: Require the matching taomni-cli windows_isolation_check_denies_unrestricted_invocation_and_releases_temporary_resources test. Verify actual low-privilege token, paired version, negative samples, host listener, process job and deletion after timeout. Require separate provider evidence before activation. Run TC-AGENT-033 for the packaged main desktop.

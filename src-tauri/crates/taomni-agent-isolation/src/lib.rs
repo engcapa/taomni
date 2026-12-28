@@ -1,5 +1,8 @@
 //! No IPC, provider arguments, credentials or supplied paths enter the
 //! child checks. A successful fixed probe is not authority to launch tools.
+#[cfg(target_os = "macos")]
+pub mod macos;
+
 #[cfg(windows)]
 mod windows;
 
@@ -45,12 +48,12 @@ impl Evidence {
     }
 }
 
-#[cfg(any(test, windows))]
+#[cfg(any(test, windows, target_os = "macos"))]
 fn encode(allowed: bool, denied: bool, read_only: bool, blocked: bool) -> u8 {
     0x50 | allowed as u8 | (denied as u8) << 1 | (read_only as u8) << 2 | (blocked as u8) << 3
 }
 
-#[cfg(any(test, windows))]
+#[cfg(any(test, windows, target_os = "macos"))]
 fn decode(code: u32, no_connection: bool) -> Option<Evidence> {
     (code & !0xf == 0x50).then_some(Evidence {
         job: true,

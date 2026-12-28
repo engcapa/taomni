@@ -22,6 +22,7 @@ bundle_root="$repo_root/src-tauri/target/$target_triple/release/bundle"
 app="$bundle_root/macos/Taomni.app"
 main_executable="$app/Contents/MacOS/taomni"
 cli_executable="$app/Contents/MacOS/taomni-cli"
+helper_executable="$app/Contents/Helpers/taomni-agent-check"
 test -x "$cli_executable" || { echo "Missing executable taomni-cli" >&2; exit 1; }
 
 test -d "$app" || {
@@ -79,6 +80,34 @@ verify_companion() {
   shasum -a 256 "$binary"
 }
 
+verify_agent_helper() {
+  local binary="$1" prefix="$2" description
+  if [[ ! -f "$binary" || -L "$binary" || ! -x "$binary" ]]; then
+    echo "Missing regular executable taomni-agent-check" >&2
+    return 1
+  fi
+  test "$(lipo -archs "$binary")" = "$expected_arch" || {
+    echo "Unexpected taomni-agent-check architecture" >&2
+    return 1
+  }
+  codesign --verify --strict "$binary"
+  description="$(codesign -d --verbose=4 "$binary" 2>&1)"
+  grep -Fxq 'Identifier=com.taomni.app.agent-check' <<<"$description"
+  grep -Eq 'flags=.*\(runtime\)' <<<"$description"
+  if [[ "$signing_mode" != adhoc ]]; then
+    verify_leaf_certificate "$binary" "$prefix"
+  fi
+  codesign --display --entitlements - "$binary" 2>/dev/null |
+    plutil -convert json -o - - |
+    node -e '
+      const entitlement = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+      if (Object.keys(entitlement).length !== 1 || entitlement["com.apple.security.app-sandbox"] !== true) {
+        throw new Error("Unexpected Agent helper entitlements");
+      }'
+  shasum -a 256 "$binary"
+}
+
+verify_agent_helper "$helper_executable" "$verification_dir/agent-cert-"
 verify_companion "$cli_executable" "$verification_dir/cli-cert-"
 
 verify_certificate_signature() {
@@ -135,7 +164,12 @@ if [ "$signing_mode" != adhoc ]; then
   cmp "$main_executable" "$updater_app/Contents/MacOS/taomni"
   verify_companion "$updater_app/Contents/MacOS/taomni-cli" "$verification_dir/updater-cli-cert-"
   cmp "$cli_executable" "$updater_app/Contents/MacOS/taomni-cli"
+  verify_agent_helper "$updater_app/Contents/Helpers/taomni-agent-check" "$verification_dir/updater-agent-cert-"
+  cmp "$helper_executable" "$updater_app/Contents/Helpers/taomni-agent-check"
   cmp "$verification_dir/app-cert-requirement" "$verification_dir/updater-cert-requirement"
+  if [[ "${TAOMNI_AGENT_SIGNED_CHECK:-}" == 1 ]]; then
+    node "$repo_root/scripts/verify-macos-agent-check.mjs" "$app" "$expected_arch"
+  fi
 else
   echo "Workflow-only build without a certificate; fixed signing and updater signature checks are skipped."
 fi

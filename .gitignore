@@ -160,3 +160,5 @@ capacity-gate.json
 # Tauri stages a separate companion for each release architecture.
 /src-tauri/binaries/taomni-cli-*
 /src-tauri/binaries/.taomni-cli.*
+/src-tauri/binaries/taomni-agent-check
+/src-tauri/binaries/.taomni-agent-check.*

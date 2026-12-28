@@ -18,3 +18,6 @@ libc = "0.2"
 [target.'cfg(windows)'.dependencies]
 taomni-agent-isolation = { path = "../taomni-agent-isolation" }
 taomni-profile-locks = { path = "../taomni-profile-locks" }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+taomni-agent-isolation = { path = "../taomni-agent-isolation" }

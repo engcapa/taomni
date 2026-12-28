@@ -77,8 +77,17 @@ fn measure(live: &dyn Fn() -> bool) -> Value {
 }
 
 #[cfg(target_os = "macos")]
-fn measure(_live: &dyn Fn() -> bool) -> Value {
-    json!({"probe":super::policy::PlatformIsolationProbe::probe_current_host()})
+fn measure(live: &dyn Fn() -> bool) -> Value {
+    use taomni_agent_isolation::macos;
+    let mut probe = super::policy::PlatformIsolationProbe::probe_current_host();
+    let observed = macos::check(live);
+    probe.evidence_version = macos::EVIDENCE.into();
+    json!({"probe":probe,"helper":{
+        "kind":macos::EVIDENCE,"processGroup":observed.job,"sandbox":observed.restricted_token,
+        "allowedRead":observed.allowed_read,"deniedRead":observed.denied_read,
+        "deniedWrite":observed.denied_write,"deniedLoopback":observed.denied_loopback,
+        "cleaned":observed.cleaned,"complete":observed.complete()
+    }})
 }
 
 #[cfg(windows)]

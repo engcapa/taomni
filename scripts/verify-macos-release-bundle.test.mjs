@@ -21,6 +21,7 @@ function fixture(t) {
     writeFileSync(path, bytes);
     if (executable) chmodSync(path, 0o755);
   };
+  put(join(app, "Contents/Helpers/taomni-agent-check"), "signed helper fixture", true);
   put(join(app, "Contents/MacOS/taomni-cli"), "#!/bin/sh\n# companion\n", true);
   put(join(app, "Contents/MacOS/taomni"), "#!/bin/sh\n# app executable\n", true);
   put(join(app, "Contents/Frameworks/libgssapi_krb5.2.2.dylib"), "bundled krb5");
@@ -39,7 +40,14 @@ const name = path.basename(process.argv[1]);
 const args = process.argv.slice(2);
 fs.appendFileSync(process.env.TEST_TRACE, name + " " + args.join(" ") + "\\n");
 const companion = args.at(-1).endsWith("/taomni-cli");
-if (name === "lipo") { console.log(process.env.TEST_WRONG_ARCH || (companion && process.env.TEST_CLI_ARCH) ? "arm64" : "x86_64"); }
+const helper = args.at(-1).endsWith("/taomni-agent-check");
+if (name === "plutil") {
+  const value = fs.readFileSync(0, "utf8");
+  if (value !== "helper-entitlement") process.exit(1);
+  console.log(JSON.stringify({ "com.apple.security.app-sandbox": !process.env.TEST_AGENT_NO_SANDBOX,
+    ...(process.env.TEST_AGENT_NETWORK ? { "com.apple.security.network.client": true } : {}) }));
+}
+if (name === "lipo") { console.log(process.env.TEST_WRONG_ARCH || (companion && process.env.TEST_CLI_ARCH) || (helper && process.env.TEST_AGENT_ARCH) ? "arm64" : "x86_64"); }
 if (name === "shasum") console.log(require("node:crypto").createHash("sha1").update(fs.readFileSync(args.at(-1))).digest("hex") + "  " + args.at(-1));
 if (name === "otool") {
   if (args[0] === "-l") console.log("path @executable_path/../Frameworks (offset 12)");
@@ -48,15 +56,18 @@ if (name === "otool") {
 if (name === "codesign") {
   const updater = args.at(-1).includes("/updater/");
   if (args.includes("--verify") && process.env.TEST_INVALID_SIGNATURE) process.exit(1);
-  if (args.includes("--verbose=4")) console.error("Identifier=com.taomni.app\\nTeamIdentifier=TEAM123456\\nflags=" + (process.env.MACOS_SIGNING_MODE === "developer-id" || process.env.TEST_HARDENED_RUNTIME ? "0x10000(runtime)" : "0x0(none)"));
+  if (args.includes("--entitlements") && helper) process.stdout.write("helper-entitlement");
+  if (args.includes("--verbose=4") && helper) {
+    console.error("Identifier=" + (process.env.TEST_AGENT_NAME ? "wrong" : "com.taomni.app.agent-check") + "\\nflags=0x10000(runtime)");
+  } else if (args.includes("--verbose=4")) console.error("Identifier=com.taomni.app\\nTeamIdentifier=TEAM123456\\nflags=" + (process.env.MACOS_SIGNING_MODE === "developer-id" || process.env.TEST_HARDENED_RUNTIME ? "0x10000(runtime)" : "0x0(none)"));
   if (args.includes("--extract-certificates")) { console.error("certificate prefix was parsed as a filename"); process.exit(1); }
   const extract = args.find((arg) => arg.startsWith("--extract-certificates="));
-  if (extract) fs.writeFileSync(extract.slice("--extract-certificates=".length) + "0", (updater && process.env.TEST_DIFFERENT_CERTIFICATE) || (companion && process.env.TEST_CLI_CERT) ? "different certificate" : "fixed certificate");
+  if (extract) fs.writeFileSync(extract.slice("--extract-certificates=".length) + "0", (updater && process.env.TEST_DIFFERENT_CERTIFICATE) || (companion && process.env.TEST_CLI_CERT) || (helper && process.env.TEST_AGENT_CERT) ? "different certificate" : "fixed certificate");
   if (args.includes("-r-")) console.error('designated => identifier "com.taomni.app" and ' + (process.env.TEST_CDHASH ? 'cdhash H"binary-hash"' : 'anchor H"' + (updater && process.env.TEST_DIFFERENT_REQUIREMENT ? "changed-anchor" : "fixed-anchor") + '"'));
 }
 if (name === "spctl") console.error(process.env.TEST_UNNOTARIZED ? "source=Developer ID" : "source=Notarized Developer ID");
 `;
-  for (const name of ["lipo", "codesign", "spctl", "xcrun", "otool", "shasum"]) put(join(bin, name), tool, true);
+  for (const name of ["lipo", "codesign", "plutil", "spctl", "xcrun", "otool", "shasum"]) put(join(bin, name), tool, true);
   const trace = join(root, "trace");
   const env = {
     ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`,
@@ -166,4 +177,17 @@ test("companion must match the pinned signer, target and updater and be present"
   assert.notEqual(f.run().status, 0);
   rmSync(companion);
   assert.match(f.run().stderr, /Missing executable taomni-cli/);
+});
+
+test("the macOS helper gate requires the paired identity, exact sandbox and unchanged updater payload", (t) => {
+  const f = fixture(t);
+  const helper = join(f.app, "Contents/Helpers/taomni-agent-check");
+  for (const flag of ["TEST_AGENT_ARCH", "TEST_AGENT_CERT", "TEST_AGENT_NETWORK",
+    "TEST_AGENT_NO_SANDBOX", "TEST_AGENT_NAME"]) {
+    assert.notEqual(f.run({ [flag]: "1" }).status, 0, flag);
+  }
+  writeFileSync(helper, "changed after staging");
+  assert.notEqual(f.run().status, 0);
+  rmSync(helper);
+  assert.match(f.run().stderr, /Missing regular executable taomni-agent-check/);
 });

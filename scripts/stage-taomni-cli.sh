@@ -38,3 +38,8 @@ cp "$src_bin" "$staged"
 chmod 755 "$staged"
 mv -f "$staged" "$dst_bin"
 echo "Staged bundled taomni-cli -> $dst_bin"
+case "$target_triple" in
+  *-apple-darwin)
+    bash "$repo_root/scripts/stage-agent-check-macos.sh" "$target_triple" "$profile" "$target_dir"
+    ;;
+esac

@@ -55,7 +55,8 @@ test("the static Kerberos comparison enables hardened runtime on a pinned artifa
   const plan = releaseSigningPlan(macos(options));
   const config = JSON.parse(plan.environment.TAURI_RELEASE_CONFIG);
   assert.equal(plan.mode, "self-signed");
-  assert.deepEqual(config.bundle.macOS, { hardenedRuntime: true, frameworks: [] });
+  assert.deepEqual(config.bundle.macOS, { hardenedRuntime: true, frameworks: [],
+    files: { "Helpers/taomni-agent-check": "binaries/taomni-agent-check" } });
   assert.equal(plan.environment.APPLE_SIGNING_IDENTITY, fingerprint);
   assert.equal(plan.environment.MACOS_STATIC_KRB5, "true");
   assert.throws(() => releaseSigningPlan(macos({ ...options, RELEASE_TAG: "v0.4.30" })), /artifact-only/);
@@ -212,4 +213,19 @@ test("each desktop release stages its matching target before the bundle action",
     const target = /--target (\S+)/.exec(steps[i])?.[1];
     assert.equal(/TAOMNI_TARGET_TRIPLE: (\S+)/.exec(steps[i - 1])?.[1], target);
   }
+});
+
+test("only Apple bundles include the separately sandboxed agent helper", () => {
+  for (const RELEASE_PLATFORM of ["macOS", "Windows", "Linux"]) {
+    const env = RELEASE_PLATFORM === "macOS" ? macos() : { RELEASE_PLATFORM };
+    const bundle = JSON.parse(releaseSigningPlan(env).environment.TAURI_RELEASE_CONFIG).bundle;
+    assert.deepEqual(bundle.externalBin, ["binaries/taomni-cli"]);
+    assert.deepEqual(bundle.macOS?.files, RELEASE_PLATFORM === "macOS"
+      ? { "Helpers/taomni-agent-check": "binaries/taomni-agent-check" } : undefined);
+  }
+  const stage = readFileSync(new URL("./stage-taomni-cli.sh", import.meta.url), "utf8");
+  assert.match(stage, /\*-apple-darwin\)[^;]*stage-agent-check-macos\.sh/);
+  const entitlement = readFileSync(new URL("../src-tauri/crates/taomni-agent-isolation/Entitlements.plist", import.meta.url), "utf8");
+  assert.deepEqual(entitlement.match(/<key>.*?<\/key>/g), ["<key>com.apple.security.app-sandbox</key>"]);
+  assert.match(entitlement, /app-sandbox<\/key>\s*<true\/>/);
 });

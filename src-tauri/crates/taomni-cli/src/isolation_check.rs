@@ -11,8 +11,26 @@ pub(super) fn run(args: &[String]) -> ExitCode {
     if !valid(args) {
         return emit_json_and_exit(&json!({"ok":false,"error":{"code":"INVALID_INPUT"}}), 2);
     }
-    #[cfg(not(windows))]
-    return emit_json_and_exit(&json!({"ok":false,"error":{"code":"WINDOWS_REQUIRED"}}), 5);
+    #[cfg(target_os = "macos")]
+    {
+        use taomni_agent_isolation::macos;
+        let observed = macos::check(|| true);
+        let ok = observed.complete();
+        return emit_json_and_exit(
+            &json!({
+                "ok":ok,"kind":macos::EVIDENCE,"helperOnly":true,"processGroup":observed.job,
+                "sandbox":observed.restricted_token,"allowedRead":observed.allowed_read,
+                "deniedRead":observed.denied_read,"deniedWrite":observed.denied_write,
+                "deniedLoopback":observed.denied_loopback,"cleaned":observed.cleaned
+            }),
+            if ok { 0 } else { 5 },
+        );
+    }
+    #[cfg(not(any(windows, target_os = "macos")))]
+    return emit_json_and_exit(
+        &json!({"ok":false,"error":{"code":"NATIVE_HELPER_UNAVAILABLE"}}),
+        5,
+    );
     #[cfg(windows)]
     {
         use taomni_agent_isolation::{self as probe, Evidence};

@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { validIsolation } from "../../../lib/orchestration/isolationReport";
 import { useOrchestrationStore as fleet } from "../../../stores/orchestrationStore";
 import { invokeOrchestration, resetOrchestrationStub } from "../../../stubs/commands/orchestration";
 import { FleetAgentCapabilities } from "../FleetAgentCapabilities";
@@ -125,5 +126,31 @@ it("shows an incomplete browser fixture and drops it across a Vault transition",
   } finally {
     window.history.replaceState({}, "", previous);
     act(() => useVaultStore.setState(original, true));
+  }
+});
+
+it("does not mix a signed macOS helper, Windows checks or general provider support", async () => {
+  const kind = "macos.app-sandbox.v1" as const;
+  const probe = { platform: "macos", evidenceVersion: kind, processTreeControl: "unverified",
+    filesystemSandbox: "unverified", networkIsolation: "unverified" } as const;
+  const helper = { kind, processGroup: true, sandbox: true, allowedRead: true, deniedRead: true,
+    deniedWrite: true, deniedLoopback: true, cleaned: true, complete: true };
+  expect(validIsolation({ probe, helper })).toBe(true);
+  expect(validIsolation({ probe, helper: { ...helper, sandbox: false } })).toBe(false);
+  expect(validIsolation({ probe: { ...probe, platform: "windows-x86_64" }, helper })).toBe(false);
+  const mixed = { ...helper, job: true };
+  expect(validIsolation({ probe, helper: mixed })).toBe(false);
+  const previous = window.location.href;
+  try {
+    window.history.replaceState({}, "", "/?fleetFixture=sandbox-review");
+    fleet.setState({ generation: "preview", windowLabel: "main", connected: true });
+    render(<FleetAgentCapabilities selected="Claude Code" />);
+    fireEvent.click(screen.getByTestId("fleet-catalog-check"));
+    const message = await screen.findByTestId("fleet-container-check");
+    expect(message).toHaveTextContent("macOS helper checks incomplete");
+    expect(message).toHaveTextContent("External providers remain disabled on macOS");
+    expect(message).not.toHaveTextContent("Windows");
+  } finally {
+    window.history.replaceState({}, "", previous);
   }
 });

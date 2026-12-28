@@ -1,4 +1,9 @@
 export const automationEN = {
+  macHelperComplete: "macOS helper checks passed",
+  macHelperIncomplete: "macOS helper checks incomplete",
+  macHelperProcess: "Signed App Sandbox helper and process group",
+  macHelperCleanup: "Temporary samples removed",
+  macHelperLimit: "The signed helper checks sample files and host loopback only. External providers remain disabled on macOS.",
   lpacComplete: "Windows helper checks passed",
   lpacIncomplete: "Windows helper checks incomplete",
   lpacLimit: "This check covers the paired helper only. External providers remain disabled on Windows.",
@@ -200,6 +205,11 @@ export const automationEN = {
 };
 
 export const automationZHCN = {
+  macHelperComplete: "macOS 辅助程序检查通过",
+  macHelperIncomplete: "macOS 辅助程序检查未完成",
+  macHelperProcess: "签名辅助程序的 App Sandbox 权限与进程组",
+  macHelperCleanup: "清理临时样本",
+  macHelperLimit: "签名辅助程序只检查样本文件和宿主回环。macOS 外部提供商当前仍停用。",
   lpacComplete: "Windows 辅助程序检查通过",
   lpacIncomplete: "Windows 辅助程序检查未完成",
   lpacLimit: "只检查配套辅助程序。Windows 外部提供商当前仍停用。",
