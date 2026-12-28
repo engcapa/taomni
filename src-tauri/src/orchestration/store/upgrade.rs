@@ -535,6 +535,34 @@ pub(super) fn migrate_recent(conn: &Connection, version: i32) -> Result<(), Stri
             PRAGMA user_version=21;").map_err(|e|format!("schema v21: {e}"))?;
         tx.commit().map_err(|e| e.to_string())?;
     }
+    if version < 22 {
+        let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+        tx.execute_batch(
+            "CREATE TABLE IF NOT EXISTS budget_cycle_holds (
+                scope_key TEXT NOT NULL,
+                next_reset_at_ms INTEGER NOT NULL,
+                dispatch_id TEXT NOT NULL,
+                turn_id TEXT NOT NULL,
+                dispatch_epoch INTEGER NOT NULL CHECK(dispatch_epoch>0),
+                closing_state TEXT NOT NULL CHECK(closing_state IN ('reserved','unknown')),
+                closing_nano TEXT NOT NULL,
+                PRIMARY KEY(scope_key,dispatch_id,turn_id),
+                FOREIGN KEY(scope_key,next_reset_at_ms)
+                    REFERENCES budget_cycle_rollovers(scope_key,next_reset_at_ms),
+                FOREIGN KEY(scope_key,dispatch_id,turn_id)
+                    REFERENCES budget_reservations(scope_key,dispatch_id,turn_id)
+            );
+            CREATE INDEX IF NOT EXISTS budget_hold_history
+                ON budget_cycle_holds(scope_key,next_reset_at_ms);
+            CREATE TRIGGER IF NOT EXISTS budget_hold_no_update BEFORE UPDATE ON budget_cycle_holds
+                BEGIN SELECT RAISE(ABORT,'immutable budget hold'); END;
+            CREATE TRIGGER IF NOT EXISTS budget_hold_no_delete BEFORE DELETE ON budget_cycle_holds
+                BEGIN SELECT RAISE(ABORT,'immutable budget hold'); END;
+            PRAGMA user_version=22;",
+        )
+        .map_err(|e| format!("schema v22: {e}"))?;
+        tx.commit().map_err(|e| e.to_string())?;
+    }
     Ok(())
 }
 

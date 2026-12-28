@@ -95,6 +95,16 @@ pub(super) fn dispatch(
                 })
                 .transpose()?;
             let review = req.params.get("renewalReview");
+            let carry = req.params.get("carryReview");
+            if carry.is_some()
+                && (review.is_none() || carry.and_then(Value::as_str).is_none_or(|v| v.len() != 64))
+            {
+                return Err(OrchestrationError::new(
+                    ErrorCode::InvalidInput,
+                    false,
+                    "orch.error.invalidBudget",
+                ));
+            }
             if review.is_some() && req.params.get("renewExpectedResetAtMs").is_none() {
                 return Err(OrchestrationError::new(
                     ErrorCode::InvalidInput,
@@ -141,6 +151,7 @@ pub(super) fn dispatch(
                                 | "renewExpectedResetAtMs"
                                 | "inheritComposite"
                                 | "renewalReview"
+                                | "carryReview"
                         )
                     })
                 }) {
@@ -193,7 +204,24 @@ pub(super) fn dispatch(
                         "orch.error.budgetClosingChanged",
                     ));
                 }
-                if inherit.is_some() {
+                if let Some(review) = carry.and_then(Value::as_str) {
+                    if scope_key.starts_with("acct:") != inherit.is_some() {
+                        return Err(OrchestrationError::new(
+                            ErrorCode::InvalidInput,
+                            false,
+                            "orch.error.invalidBudget",
+                        ));
+                    }
+                    store.renew_cycle(
+                        principal,
+                        &scope_key,
+                        expected,
+                        next,
+                        limit_nano,
+                        now,
+                        Some(review),
+                    )?;
+                } else if inherit.is_some() {
                     store.inherit_composite_cycle(
                         principal, &scope_key, expected, next, limit_nano, now,
                     )?;

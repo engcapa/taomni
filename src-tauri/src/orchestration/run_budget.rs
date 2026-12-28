@@ -94,6 +94,11 @@ pub(super) fn status(store: &OrchestrationStore, scope: &str) -> Result<Value, O
     let mut result = json!(budget);
     result["renewalReview"] = json!(renewal_review(store, &budget));
     result["actorRecoveryRequired"] = json!(actor_recovery);
+    if expired {
+        if let Some(plan) = store.carry_plan(&budget)? {
+            result["carryReview"] = json!(plan.review);
+        }
+    }
     result["closedPeriods"] = json!(store.budget_cycle_history(scope)?);
     let blocked: Option<String> = store
         .conn

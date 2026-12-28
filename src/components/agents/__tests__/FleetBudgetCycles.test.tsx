@@ -6,6 +6,7 @@ import { useOrchestrationStore as fleet } from "../../../stores/orchestrationSto
 import { invokeOrchestration, resetOrchestrationStub } from "../../../stubs/commands/orchestration";
 import { AgentsPlatformView } from "../AgentsPlatformView";
 import { FleetRunTools } from "../FleetRunTools";
+import { matchingRenewal } from "../budgetPeriod";
 
 type Request = { command: string; params: Record<string, unknown> };
 const invoke = vi.hoisted(() => vi.fn<(cmd: string, args?: Record<string, unknown>) => Promise<unknown>>());
@@ -419,4 +420,85 @@ it("requires an explicit legacy credential confirmation and separate resume", as
   fireEvent.click(screen.getByTestId("fleet-automation-toggle"));
   await waitFor(() => expect(screen.getByTestId("fleet-automation-toggle")).toHaveTextContent("Disable schedule"));
   expect(writes()).toEqual([{id: "cron-legacy-credential", confirmNoCredentialRequired: true}, {id: "cron-legacy-credential", enabled: true}]);
+});
+
+function mountHeldPeriod() {
+  window.history.replaceState({}, "", "/?fleetFixture=budget-renewal&pendingTurns=1");
+  resetOrchestrationStub();
+  render(<AgentsPlatformView />);
+}
+
+it("requires consent specific to outstanding holds, preserves their split and checks the new warning", async () => {
+  mountHeldPeriod();
+  fireEvent.click(await screen.findByTestId("fleet-run-tools"));
+  const button = await readBudget();
+  expect(button).toHaveTextContent("Open period with holds");
+  expect(screen.getByTestId("fleet-budget-hold-review")).toHaveTextContent("$1.25 reserved and $0.5 unresolved");
+  proposePeriod();
+  expect(button).toBeDisabled();
+  const consent = screen.getByRole("checkbox", { name: /confirm opening the next period with these holds/ });
+  fireEvent.click(consent);
+  expect(button).toBeEnabled();
+  fireEvent.change(screen.getByTestId("fleet-limit"), { target: { value: "2.00" } });
+  expect(consent).not.toBeChecked();
+  expect(writes()).toEqual([]);
+  fireEvent.click(consent);
+  fireEvent.click(button);
+  expect(await screen.findByTestId("fleet-tools-result")).toHaveTextContent("Dispatch and resume remain blocked");
+  expect(writes()).toEqual([{ scopeKey, limitNano: "2000000000", resetAtMs: Date.parse(next),
+    renewExpectedResetAtMs: Date.UTC(2020, 0, 1), renewalReview: "1".repeat(64), carryReview: "b".repeat(64) }]);
+  expect(screen.queryByTestId("fleet-budget-hold-review")).toBeNull();
+  expect(screen.getByTestId("fleet-budget-warning")).toHaveTextContent("80%");
+  fireEvent.click(screen.getByTestId("fleet-budget-closed-toggle"));
+  expect(screen.getByTestId("fleet-budget-closed")).toHaveTextContent("Held at close · $1.25 reserved · $0.5 unresolved");
+  act(() => setLocale("zh-CN"));
+  expect(screen.getByTestId("fleet-budget-closed")).toHaveTextContent("关账时冻结");
+});
+
+it("retains the individual schedule when opening a period with holds and leaves the trigger untouched", async () => {
+  mountHeldPeriod();
+  fireEvent.click(await screen.findByTestId("fleet-automation-open"));
+  fireEvent.change(await screen.findByTestId("fleet-automation-select"), { target: { value: "cron-run-billing-1" } });
+  fireEvent.click(await screen.findByTestId("fleet-automation-budget-read"));
+  await screen.findByText(/Carry \$1.25 reserved/);
+  fireEvent.change(screen.getByTestId("fleet-automation-limit"), { target: { value: "4" } });
+  fireEvent.change(screen.getByLabelText(/Budget period end/), { target: { value: next } });
+  const button = screen.getByRole("button", { name: "Open period with holds" });
+  expect(button).toBeDisabled();
+  fireEvent.click(screen.getByRole("checkbox", { name: /confirm opening the next period with these holds/ }));
+  fireEvent.click(button);
+  await screen.findByText(/Dispatch and resume remain blocked/);
+  expect(writes()).toEqual([expect.objectContaining({ scopeKey: "trigger:cron-run-billing-1", limitNano: "4000000000",
+    renewalReview: "3".repeat(64), carryReview: "b".repeat(64) })]);
+  expect(screen.getByTestId("fleet-automation-toggle")).toHaveTextContent("Disable schedule");
+});
+
+it("does not authorize a missing, malformed or previously carried balance", async () => {
+  const base = { ...budgetFixture(), blocked: true, reservedNano: "100", actorRecoveryRequired: true };
+  let value = { ...base, carryReview: "" };
+  await mount(async () => ({ ok: true, result: value }));
+  proposePeriod();
+  for (const changed of [{ carryReview: "x" }, { carryReview: "b".repeat(64), blocked: false },
+    { carryReview: "b".repeat(64), previousPeriodUnresolved: true }]) {
+    value = { ...base, ...changed };
+    expect(await readBudget()).toBeDisabled();
+    expect(screen.queryByTestId("fleet-budget-hold-review")).toBeNull();
+  }
+  expect(writes()).toEqual([]);
+});
+
+it("rejects receipts that drop, relabel, underreport or prematurely release reviewed holds", () => {
+  const before = { ...budgetFixture(), carryReview: "b".repeat(64), reservedNano: "300", unknownNano: "500", blocked: true };
+  const nextReset = Date.parse(next);
+  const closed = { previousResetAtMs: before.resetAtMs, nextResetAtMs: nextReset, previousLimitNano: before.limitNano,
+    closingSettledNano: before.settledNano, closingLateCarryNano: before.lateSettledCarryNano, closingReservedNano: "300", closingUnknownNano: "500" };
+  const after = { ...before, renewalReview: "c".repeat(64), limitNano: "1000", settledNano: "0", lateSettledCarryNano: "0",
+    historicalSettledNano: "2500000000", resetAtMs: nextReset, carryReview: undefined, previousPeriodUnresolved: true,
+    blocked: true, blockReason: "orch.error.budgetPreviousPeriodUnresolved", warned80: true, closedPeriods: [closed, ...before.closedPeriods] };
+  expect(matchingRenewal(after, scopeKey, before, nextReset, "1000")).toBe(true);
+  for (const patch of [{ blocked: false }, { previousPeriodUnresolved: false }, { blockReason: undefined }, { warned80: false },
+    { reservedNano: "500", unknownNano: "300" }, { reservedNano: "0" }, { carryReview: before.carryReview },
+    { closedPeriods: [{ ...closed, closingReservedNano: "0" }] }, { closedPeriods: [{ ...closed, closingUnknownNano: undefined }] }]) {
+    expect(matchingRenewal({ ...after, ...patch }, scopeKey, before, nextReset, "1000")).toBe(false);
+  }
 });

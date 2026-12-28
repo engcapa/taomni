@@ -234,6 +234,16 @@ impl OrchestrationStore {
         &self,
         scope: &str,
     ) -> Result<bool, OrchestrationError> {
+        self.actor_outside_budget_holds(scope, &std::collections::HashSet::new())
+    }
+
+    /// Only the current unresolved turn of an identified dispatch can be
+    /// carried. Matching actors with no coverage must still block the close.
+    pub(super) fn actor_outside_budget_holds(
+        &self,
+        scope: &str,
+        held: &std::collections::HashSet<String>,
+    ) -> Result<bool, OrchestrationError> {
         type Actor = (
             String,
             String,
@@ -334,6 +344,9 @@ impl OrchestrationStore {
                 }
             }
             if !historical_hold && !scopes.iter().any(|key| key == scope) {
+                continue;
+            }
+            if historical_hold && held.contains(&dispatch) {
                 continue;
             }
             if state != "fenced" || !self.has_fenced_exit_proof(&dispatch)? {

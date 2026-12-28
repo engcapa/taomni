@@ -11,6 +11,8 @@ let legacyReviewed = false;
 let legacyEnabled = true;
 
 function seedBudget(target = scopeKey) {
+  const carry = typeof window !== "undefined" && target !== archivedScopeKey
+    && new URLSearchParams(window.location.search).get("pendingTurns") === "1";
   return {
     scopeKey: target,
     renewalReview: (target === scopeKey ? "1" : target === compositeKey ? "2" : target === triggerScopeKey ? "3" : "4").repeat(64),
@@ -18,14 +20,15 @@ function seedBudget(target = scopeKey) {
     limitNano: "2000000000",
     warned80: true,
     settledNano: "1000000000",
-    reservedNano: "0",
-    unknownNano: "0",
+    reservedNano: carry ? "1250000000" : "0",
+    unknownNano: carry ? "500000000" : "0",
+    carryReview: carry ? "b".repeat(64) : undefined,
     historicalSettledNano: "1500000000",
     lateSettledCarryNano: "500000000",
     previousPeriodUnresolved: false,
-    actorRecoveryRequired: false,
+    actorRecoveryRequired: carry,
     blocked: true,
-    blockReason: "orch.error.budgetResetRequired" as string | undefined,
+    blockReason: (carry ? "orch.error.budgetActorRecoveryRequired" : "orch.error.budgetResetRequired") as string | undefined,
     closedPeriods: [{ previousWarned80: true, previousResetAtMs: Date.UTC(2019, 0, 1), nextResetAtMs: target === archivedScopeKey ? Date.UTC(2099, 0, 1) : expiredAt,
       previousLimitNano: "2000000000", closingSettledNano: "1000000000", closingLateCarryNano: "0" }],
   };
@@ -94,18 +97,23 @@ export function handleBudgetRenewalFixture(command: string, params: Record<strin
   }
   const composite = params.scopeKey === compositeKey;
   if (params.renewalReview !== budget.renewalReview) return rejected("orch.error.budgetClosingChanged");
-  if (Object.keys(params).length !== (composite ? 6 : 5) || (composite && params.inheritComposite !== true)
+  const carry = !!budget.carryReview;
+  if (params.carryReview !== budget.carryReview) return rejected("orch.error.budgetClosingChanged");
+  if (Object.keys(params).length !== (composite ? 6 : 5) + Number(carry) || (composite && params.inheritComposite !== true)
     || renewExpectedResetAtMs !== budget.resetAtMs || budget.resetAtMs > Date.now()
     || typeof resetAtMs !== "number" || !Number.isSafeInteger(resetAtMs) || resetAtMs <= Date.now()
     || typeof limitNano !== "string" || !/^[1-9]\d{0,17}$/.test(limitNano)
-    || budget.previousPeriodUnresolved || budget.reservedNano !== "0" || budget.unknownNano !== "0") {
+    || budget.previousPeriodUnresolved || (!carry && (budget.reservedNano !== "0" || budget.unknownNano !== "0"))) {
     return rejected("orch.error.budgetResetRequired");
   }
   const closedPeriod = { previousWarned80: budget.warned80, previousResetAtMs: budget.resetAtMs, nextResetAtMs: resetAtMs,
+    closingReservedNano: budget.reservedNano, closingUnknownNano: budget.unknownNano,
     previousLimitNano: budget.limitNano, closingSettledNano: budget.settledNano, closingLateCarryNano: budget.lateSettledCarryNano };
-  const renewed = { ...budget, renewalReview: "6".repeat(64), warned80: false, resetAtMs, limitNano, settledNano: "0", lateSettledCarryNano: "0",
+  const held = BigInt(budget.reservedNano) + BigInt(budget.unknownNano);
+  const renewed = { ...budget, renewalReview: "6".repeat(64), carryReview: undefined, actorRecoveryRequired: false,
+    previousPeriodUnresolved: carry, warned80: held >= BigInt(limitNano) - BigInt(limitNano) / 5n, resetAtMs, limitNano, settledNano: "0", lateSettledCarryNano: "0",
     historicalSettledNano: (BigInt(budget.historicalSettledNano) + BigInt(budget.settledNano)).toString(),
-    blocked: false, blockReason: undefined, closedPeriods: [closedPeriod, ...budget.closedPeriods] };
+    blocked: carry, blockReason: carry ? "orch.error.budgetPreviousPeriodUnresolved" : undefined, closedPeriods: [closedPeriod, ...budget.closedPeriods] };
   budgets.set(params.scopeKey, renewed);
   return { ok: true, requestId, result: structuredClone(renewed) };
 }

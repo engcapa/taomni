@@ -23,6 +23,12 @@ export function FleetBudgetHistory({ periods }: { periods?: ClosedBudgetPeriod[]
             <p>{t("orchestration.closedPeriodBalance", {
               limit: usd(period.previousLimitNano), settled: usd(period.closingSettledNano), carry: usd(period.closingLateCarryNano),
             })}</p>
+            {(period.closingReservedNano !== undefined && period.closingUnknownNano !== undefined
+              && (period.closingReservedNano !== "0" || period.closingUnknownNano !== "0")) && (
+              <p>{t("orchestration.budgetHeldAtClose", {
+                reserved: usd(period.closingReservedNano), unknown: usd(period.closingUnknownNano),
+              })}</p>
+            )}
             {period.previousWarned80 === true && <p>{t("orchestration.closedPeriodWarning")}</p>}
           </li>
         ))}

@@ -33,6 +33,8 @@ pub(super) struct ClosedPeriod {
     previous_warned_80: bool,
     closing_settled_nano: String,
     closing_late_carry_nano: String,
+    closing_reserved_nano: String,
+    closing_unknown_nano: String,
     renewed_at_ms: i64,
 }
 
@@ -140,9 +142,23 @@ impl OrchestrationStore {
         if !self.budget_cycle_schema_available()? {
             return Ok(Vec::new());
         }
-        self.conn.prepare("SELECT previous_reset_at_ms,next_reset_at_ms,previous_limit_nano,previous_warned_80,closing_settled_nano,closing_late_carry_nano,renewed_at_ms FROM budget_cycle_rollovers WHERE scope_key=?1 ORDER BY previous_reset_at_ms DESC LIMIT 20")
-            .and_then(|mut stmt|stmt.query_map([scope],|r|Ok(ClosedPeriod{previous_reset_at_ms:r.get(0)?,next_reset_at_ms:r.get(1)?,previous_limit_nano:r.get(2)?,previous_warned_80:r.get::<_,i64>(3)?!=0,closing_settled_nano:r.get(4)?,closing_late_carry_nano:r.get(5)?,renewed_at_ms:r.get(6)?}))?.collect::<rusqlite::Result<_>>())
-            .map_err(|e|store_err("read budget cycle history",e))
+        let mut history = self.conn.prepare(
+            "SELECT previous_reset_at_ms,next_reset_at_ms,previous_limit_nano,previous_warned_80,
+                closing_settled_nano,closing_late_carry_nano,renewed_at_ms
+             FROM budget_cycle_rollovers WHERE scope_key=?1 ORDER BY previous_reset_at_ms DESC LIMIT 20",
+        ).and_then(|mut stmt| {
+            stmt.query_map([scope], |r| Ok(ClosedPeriod {
+                previous_reset_at_ms:r.get(0)?,next_reset_at_ms:r.get(1)?,
+                previous_limit_nano:r.get(2)?,previous_warned_80:r.get::<_,i64>(3)?!=0,
+                closing_settled_nano:r.get(4)?,closing_late_carry_nano:r.get(5)?,renewed_at_ms:r.get(6)?,
+                closing_reserved_nano: String::new(), closing_unknown_nano: String::new(),
+            }))?.collect::<rusqlite::Result<Vec<_>>>()
+        }).map_err(|e| store_err("read budget cycle history",e))?;
+        for period in &mut history {
+            (period.closing_reserved_nano, period.closing_unknown_nano) =
+                self.closing_holds(scope, period.next_reset_at_ms)?;
+        }
+        Ok(history)
     }
 
     /// No automatic refund or cross-account substitution. A human can open
@@ -159,7 +175,7 @@ impl OrchestrationStore {
         if scope.starts_with("acct:") {
             return Err(reset_required());
         }
-        self.renew_cycle(principal, scope, expected, next, limit, now)
+        self.renew_cycle(principal, scope, expected, next, limit, now, None)
     }
 
     pub(super) fn inherit_composite_cycle(
@@ -174,10 +190,10 @@ impl OrchestrationStore {
         if !scope.starts_with("acct:") {
             return Err(reset_required());
         }
-        self.renew_cycle(principal, scope, expected, next, limit, now)
+        self.renew_cycle(principal, scope, expected, next, limit, now, None)
     }
 
-    fn renew_cycle(
+    pub(super) fn renew_cycle(
         &mut self,
         principal: &AuthenticatedPrincipal,
         scope: &str,
@@ -185,6 +201,7 @@ impl OrchestrationStore {
         next: i64,
         limit: u128,
         now: i64,
+        carry_review: Option<&str>,
     ) -> Result<BudgetScopeStatus, OrchestrationError> {
         if !super::domain_auth::is_desktop_human(principal)
             || principal.channel != "desktop:main"
@@ -197,7 +214,9 @@ impl OrchestrationStore {
             ));
         }
         if self.conn.is_autocommit() {
-            return self.atomic(|s| s.renew_cycle(principal, scope, expected, next, limit, now));
+            return self.atomic(|s| {
+                s.renew_cycle(principal, scope, expected, next, limit, now, carry_review)
+            });
         }
         let now = self.authorization_now(now);
         if expected <= 0
@@ -236,7 +255,7 @@ impl OrchestrationStore {
                     return Err(reset_required());
                 }
             }
-            if self.budget_scope_has_unresolved_actor(scope)? {
+            if carry_review.is_none() && self.budget_scope_has_unresolved_actor(scope)? {
                 return Err(OrchestrationError::new(
                     ErrorCode::ScopeDenied,
                     false,
@@ -247,12 +266,27 @@ impl OrchestrationStore {
             if old.reset_at_ms != Some(expected) {
                 return Err(reset_required());
             }
-            if old.previous_period_unresolved
-                || parse_nano(&old.reserved_nano)? != 0
-                || parse_nano(&old.unknown_nano)? != 0
-            {
-                return Err(history_unresolved());
-            }
+            let plan = if let Some(review) = carry_review {
+                Some(
+                    self.carry_plan(&old)?
+                        .filter(|p| p.review == review)
+                        .ok_or_else(|| {
+                            OrchestrationError::new(
+                                ErrorCode::PreviewStale,
+                                false,
+                                "orch.error.budgetClosingChanged",
+                            )
+                        })?,
+                )
+            } else {
+                if old.previous_period_unresolved
+                    || parse_nano(&old.reserved_nano)? != 0
+                    || parse_nano(&old.unknown_nano)? != 0
+                {
+                    return Err(history_unresolved());
+                }
+                None
+            };
             let closed = self.closed_budget_periods(scope, old.reset_at_ms)?;
             // Legacy ordinary edits could change a boundary after reserving.
             // With no recorded rollover, any mismatched row is ambiguous.
@@ -260,7 +294,10 @@ impl OrchestrationStore {
                 .and_then(|mut stmt|stmt.query_map([scope],|r|Ok((r.get(0)?,r.get(1)?)))?.collect::<rusqlite::Result<_>>())
                 .map_err(|e|store_err("check closed budget period rows",e))?;
             for (state, period) in rows {
-                if !matches!(state.as_str(), "settled" | "released") {
+                let held = plan.is_some()
+                    && period == Some(expected)
+                    && matches!(state.as_str(), "reserved" | "unknown");
+                if !held && !matches!(state.as_str(), "settled" | "released") {
                     return Err(history_unresolved());
                 }
                 if period != Some(expected) && !period.is_some_and(|p| closed.contains(&p)) {
@@ -270,12 +307,16 @@ impl OrchestrationStore {
             self.conn.execute("INSERT INTO budget_cycle_rollovers(scope_key,previous_reset_at_ms,next_reset_at_ms,previous_limit_nano,previous_warned_80,closing_settled_nano,closing_late_carry_nano,renewed_at_ms,renewed_by) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)",
                 params![scope,expected,next,old.limit_nano,i64::from(old.warned_80),old.settled_nano,old.late_settled_carry_nano,now,principal.subject])
                 .map_err(|e|store_err("archive closed budget cycle",e))?;
+            if let Some(plan) = &plan {
+                plan.record(self, scope, next)?;
+            }
             // Snapshot the last human-acknowledged amount for every historical
             // occurrence. Late positive corrections are carried conservatively
             // until the next explicit close; a negative correction never grants
             // free capacity. This replaces accounting baselines, not ledger rows.
             self.conn.execute("INSERT INTO budget_cycle_baselines(scope_key,dispatch_id,turn_id,next_reset_at_ms,accounted_nano)
-                SELECT scope_key,dispatch_id,turn_id,?2,settled_nano FROM budget_reservations WHERE scope_key=?1 AND dispatch_id!='__policy__'
+                SELECT scope_key,dispatch_id,turn_id,?2,CASE WHEN state IN ('reserved','unknown') THEN '0' ELSE settled_nano END
+                FROM budget_reservations WHERE scope_key=?1 AND dispatch_id!='__policy__'
                 ON CONFLICT(scope_key,dispatch_id,turn_id) DO UPDATE SET next_reset_at_ms=excluded.next_reset_at_ms,accounted_nano=excluded.accounted_nano",
                 params![scope,next]).map_err(|e|store_err("snapshot historical budget charges",e))?;
             let changed=self.conn.execute("UPDATE budget_reservations SET limit_nano=?2,reset_at_ms=?3,warned_80=0,updated_at_ms=?4 WHERE scope_key=?1 AND state='policy' AND dispatch_id='__policy__' AND turn_id='__policy__' AND (reset_at_ms=?5 OR (reset_at_ms IS NULL AND ?6=?5))",
@@ -286,8 +327,11 @@ impl OrchestrationStore {
             self.conn
                 .execute("DELETE FROM budget_blocks WHERE scope_key=?1", [scope])
                 .map_err(|e| store_err("wake renewed budget", e))?;
-            self.append_event(None,scope,1,"budget.renewed",&json!({"scopeKey":scope,"inheritedComposite":scope.starts_with("acct:"),"previousResetAtMs":expected,"resetAtMs":next,"previousLimitNano":old.limit_nano,"closingSettledNano":old.settled_nano,"closingLateCarryNano":old.late_settled_carry_nano,"limitNano":limit.to_string()}),now)
+            self.append_event(None,scope,1,"budget.renewed",&json!({"scopeKey":scope,"inheritedComposite":scope.starts_with("acct:"),"previousResetAtMs":expected,"resetAtMs":next,"previousLimitNano":old.limit_nano,"closingSettledNano":old.settled_nano,"closingLateCarryNano":old.late_settled_carry_nano,"closingReservedNano":old.reserved_nano,"closingUnknownNano":old.unknown_nano,"limitNano":limit.to_string()}),now)
                 .map_err(|e|super::scheduler::store_msg_err(&e))?;
+            if plan.is_some() {
+                self.check_budget_warning(scope, now)?;
+            }
             self.query_budget_status(scope)
         })();
         self.conn
@@ -370,7 +414,8 @@ impl OrchestrationStore {
         let mut unknown = 0u128;
         let mut historical_settled = 0u128;
         let mut late_carry = 0u128;
-        let mut previous_period_unresolved = false;
+        let mut previous_period_unresolved =
+            !closed.is_empty() && self.carried_actor_pending(scope_key, reset_at_ms)?;
         for (st, res_s, set_s, row_reset, accounted, baseline_reset) in rows {
             let amount = parse_nano(&res_s)?;
             if !closed.is_empty() && row_reset != reset_at_ms {

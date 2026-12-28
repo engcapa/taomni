@@ -87,9 +87,10 @@ export function FleetRunTools({ run, task, onClose }: Props) {
     && nextReset <= 8_640_000_000_000_000;
   const canEditPeriod = windowLabel === "main" && (budgetTarget === "trigger" || run.state === "active");
   const renewalKnown = !!observedBudget && completeBudgetPeriod(observedBudget, scopeKey);
+  const carry = renewalKnown && expiredBudget && !!observedBudget.carryReview;
   const renewalBlocked = !renewalKnown ? "orchestration.budgetStatusRequired"
-    : observedBudget.actorRecoveryRequired ? "orchestration.budgetActorRecoveryRequired"
-      : observedBudget.previousPeriodUnresolved || observedBudget.reservedNano !== "0" || observedBudget.unknownNano !== "0"
+    : !carry && observedBudget.actorRecoveryRequired ? "orchestration.budgetActorRecoveryRequired"
+      : !carry && (observedBudget.previousPeriodUnresolved || observedBudget.reservedNano !== "0" || observedBudget.unknownNano !== "0")
       ? "orchestration.budgetPreviousPeriodUnresolved"
       : !validNextReset || typeof oldReset !== "number" || nextReset <= oldReset ? "orchestration.budgetRenewalDateRequired"
       : !limitNano ? "orchestration.budgetRenewalLimitRequired" : undefined;
@@ -218,14 +219,15 @@ export function FleetRunTools({ run, task, onClose }: Props) {
     // No consent is reusable after a failed, ambiguous, or stale response.
     invalidateBudget();
     void submit<Budget>("budget.set", { scopeKey, limitNano, resetAtMs: nextReset, renewExpectedResetAtMs: oldReset,
-      renewalReview: observedBudget.renewalReview, ...(composite ? { inheritComposite: true } : {}) }, (r) => {
+      renewalReview: observedBudget.renewalReview, ...(carry ? { carryReview: observedBudget.carryReview } : {}),
+      ...(composite ? { inheritComposite: true } : {}) }, (r) => {
       if (!matchingRenewal(r, scopeKey, observedBudget, nextReset, limitNano)) {
         throw new Error("Invalid budget renewal receipt");
       }
       setBudgetSnapshot({ key: budgetKey, budget: r });
       setBudgetReset("");
       setMessageScope(budgetKey);
-      return t("orchestration.budgetRenewed");
+      return t(carry ? "orchestration.budgetCarried" : "orchestration.budgetRenewed");
     }, currentBudget);
   };
   const review = (step: string) => submit<Delivery>("pr.delivery", {
@@ -308,13 +310,16 @@ export function FleetRunTools({ run, task, onClose }: Props) {
           </>}
           {expiredBudget && <>
             <p>{t("orchestration.budgetRenewalOnly")}</p>
+            {carry && <p data-testid="fleet-budget-hold-review" role="status">{t("orchestration.budgetCarryHint", {
+              reserved: usd(observedBudget.reservedNano), unknown: usd(observedBudget.unknownNano),
+            })}</p>}
             <p data-testid="fleet-budget-renew-status" role="status">{t(renewalBlocked ?? (renewConfirmed ? "orchestration.budgetRenewalReady" : "orchestration.budgetConsentRequired"))}</p>
             <label className="flex min-h-6 items-start gap-2">
               <input className="taomni-checkbox" type="checkbox" data-testid="fleet-budget-renew-confirm"
                 disabled={!!renewalBlocked} checked={renewConfirmed} onChange={(e) => setRenewConfirmed(e.target.checked)} />
-              {t("orchestration.budgetPeriodConsent")}
+              {t(carry ? "orchestration.budgetCarryConsent" : "orchestration.budgetPeriodConsent")}
             </label>
-            <Button data-testid="fleet-budget-renew" disabled={!!renewalBlocked || !renewConfirmed} onClick={renewBudget}>{t("orchestration.budgetRenew")}</Button>
+            <Button data-testid="fleet-budget-renew" disabled={!!renewalBlocked || !renewConfirmed} onClick={renewBudget}>{t(carry ? "orchestration.budgetCarryOpen" : "orchestration.budgetRenew")}</Button>
           </>}
         </div>}
         {windowLabel === "main" && run.state === "active" && task.dispatchState === "active" && task.activeDispatchId && (

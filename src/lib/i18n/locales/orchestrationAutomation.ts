@@ -1,4 +1,9 @@
 export const automationEN = {
+  budgetCarryHint: "Carry ${reserved} reserved and ${unknown} unresolved into the next period. New work and resumes stay blocked until the dispatches exit and charges are reconciled.",
+  budgetCarryConsent: "I confirm opening the next period with these holds. Its budget will cover the full amount when settled.",
+  budgetCarryOpen: "Open period with holds",
+  budgetCarried: "New period saved with holds. Dispatch and resume remain blocked.",
+  budgetHeldAtClose: "Held at close · ${reserved} reserved · ${unknown} unresolved",
   undoCancelStage: "Return edited file",
   undoRecord: "Record verified restoration",
   undoCancelStageHint: "Cancel the interrupted undo for {path}? Return the edited version to its empty original path. Keep the backup. No existing file will be replaced.",
@@ -130,6 +135,11 @@ export const automationEN = {
 };
 
 export const automationZHCN = {
+  budgetCarryHint: "将预留 ${reserved} 和未决 ${unknown} 结转至下一周期。确认派发已退出并完成对账前，暂停新派发和恢复。",
+  budgetCarryConsent: "我确认保留这些冻结金额并开启新周期。实际结算费用将全额计入新周期。",
+  budgetCarryOpen: "保留冻结金额并开启新周期",
+  budgetCarried: "已开启新周期并保留冻结金额。新派发和恢复仍暂停。",
+  budgetHeldAtClose: "关账时冻结 · 预留 ${reserved} · 未决 ${unknown}",
   undoCancelStage: "放回编辑版文件",
   undoRecord: "补记已核验的还原结果",
   undoCancelStageHint: "取消对 {path} 的中断撤销？将编辑版放回仍为空的原路径，并保留备份。不会覆盖已有文件。",

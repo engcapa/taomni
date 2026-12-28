@@ -3947,6 +3947,7 @@
 - `[data-testid="fleet-budget-set"]` — interactive — F-WS-6.fleet-budget-set
 - `[data-testid="fleet-budget-read"]` — interactive — F-WS-6.fleet-budget-read
 - `[data-testid="fleet-budget-reset-date"]` — interactive [optional] — F-WS-6.fleet-budget-reset-date
+- `[data-testid="fleet-budget-hold-review"]` — display [optional] — F-WS-6.fleet-budget-hold-review
 - `[data-testid="fleet-budget-renew-confirm"]` — interactive [optional] — F-WS-6.fleet-budget-renew-confirm
 - `[data-testid="fleet-budget-renew"]` — interactive [optional] — F-WS-6.fleet-budget-renew
 - `[data-testid="fleet-budget-renew-status"]` — display [optional] — F-WS-6.fleet-budget-renew-status

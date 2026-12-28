@@ -161,6 +161,11 @@ jobs:
           grep -F 'r79_batch_checks_final_total_without_intermediate_warning ... ok' ../evidence/unit-regressions.log
           grep -F 'r77_document_plan_needs_explicit_main_approval_without_write_access ... ok' ../evidence/unit-regressions.log
           grep -F 'r91_interrupted_undo_blocks_retirement_even_after_a_clean_initial_check ... ok' ../evidence/unit-regressions.log
+          grep -F 'r92_only_reviewed_holds_roll_and_remain_blocked_until_exit_and_reconciliation ... ok' ../evidence/unit-regressions.log
+          grep -F 'r92_unknown_carry_survives_reopen_and_requires_separate_exit_proof_and_amount ... ok' ../evidence/unit-regressions.log
+          grep -F 'r92_legacy_or_unfunded_actor_cannot_be_carried_and_failed_writes_rollback ... ok' ../evidence/unit-regressions.log
+          grep -F 'r92_v21_migration_preserves_legacy_reservations_without_guessing_carry ... ok' ../evidence/unit-regressions.log
+          grep -F 'r92_reopen_fences_a_previous_period_turn_without_changing_its_closing_split ... ok' ../evidence/unit-regressions.log
           grep -F 'r71_retirement_requires_exact_settled_owner_and_single_durable_intent ... ok' ../evidence/unit-regressions.log
           grep -F 'r71_unresolved_worktree_removal_blocks_archived_retention ... ok' ../evidence/unit-regressions.log
           grep -F 'provision_isolated_worktree_enforces_setup_digest_and_safe_cleanup ... ok' ../evidence/unit-regressions.log

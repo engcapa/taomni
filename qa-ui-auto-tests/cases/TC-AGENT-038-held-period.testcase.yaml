@@ -1,0 +1,95 @@
+id: TC-AGENT-038
+title: Preserve unresolved charges when opening a new budget period
+description: Browser rendering of an explicit carry decision. Use native evidence for the actual charges and admission gates.
+modes: [browser]
+covers: [F-WS-6]
+fixtures: [reset_db]
+tags: [p0, agents, regression]
+timeout_sec: 100
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=budget-renewal&pendingTurns=1
+- vault_first_run: qa-agent-038
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-run-tools"]'
+- click: '[data-testid="fleet-budget-read"]'
+- assert_text:
+    selector: '[data-testid="fleet-budget-hold-review"]'
+    contains: $1.25 reserved and $0.5 unresolved
+- assert_text:
+    selector: '[data-testid="fleet-budget-hold-review"]'
+    contains: New work and resumes stay blocked
+- fill:
+    selector: '[data-testid="fleet-limit"]'
+    value: '3'
+- fill:
+    selector: '[data-testid="fleet-budget-reset-date"]'
+    value: '2099-01-01T00:00'
+- assert_disabled: '[data-testid="fleet-budget-renew"]'
+- click: '[data-testid="fleet-budget-renew-confirm"]'
+- assert_enabled: '[data-testid="fleet-budget-renew"]'
+- fill:
+    selector: '[data-testid="fleet-limit"]'
+    value: '2'
+- assert_disabled: '[data-testid="fleet-budget-renew"]'
+- press:
+    key: Space
+    selector: '[data-testid="fleet-budget-renew-confirm"]'
+- click: '[data-testid="fleet-budget-renew"]'
+- assert_text:
+    selector: '[data-testid="fleet-tools-result"]'
+    contains: Dispatch and resume remain blocked
+- assert_not_visible: '[data-testid="fleet-budget-hold-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-budget-warning"]'
+    contains: 80%
+- click: '[data-testid="fleet-budget-closed-toggle"]'
+- assert_text:
+    selector: '[data-testid="fleet-budget-closed"]'
+    contains: Held at close · $1.25 reserved · $0.5 unresolved
+- click: '[data-testid="fleet-budget-read"]'
+- assert_text:
+    selector: '[data-testid="fleet-tools-result"]'
+    contains: Reserved 1.25 · Unknown 0.5
+- assert_not_visible: '[data-testid="fleet-budget-renew"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Consent applies to the displayed holds and the exact successor limit and date.
+    ui_standard: [UI-BTN-01, UI-CHK-01, UI-CHK-02, UI-INP-01, UI-KEY-01, UI-PAT-06]
+    actions: [1, 2, 4, 6, 7, 8, 11, 12, 14, 16, 18, 19]
+    checkpoints:
+    - {step: 3, expectation: Welcome is ready.}
+    - {step: 5, expectation: The billing task is selectable.}
+    - {step: 9, expectation: Reserved and unresolved amounts are distinct.}
+    - {step: 10, expectation: Opening the period will not unlock dispatch.}
+    - {step: 13, expectation: Unconfirmed rollover is disabled.}
+    - {step: 15, expectation: The reviewed proposal can be submitted.}
+    - {step: 17, expectation: Changing the limit invalidates consent.}
+    - {step: 20, expectation: Keyboard consent can submit the changed proposal without releasing funds.}
+    results: [3, 5, 9, 10, 13, 15, 17, 20]
+  - id: R2
+    requirement: The receipt and a subsequent read retain the split and the warning for the next period.
+    ui_standard: [UI-BTN-01, UI-BTN-03, UI-PAT-06, UI-I18N-01]
+    actions: [23, 25]
+    checkpoints:
+    - {step: 21, expectation: There is no reusable confirmation.}
+    - {step: 22, expectation: The carried balance reaches the new warning threshold.}
+    - {step: 24, expectation: History records both categories at close.}
+    - {step: 26, expectation: A new read preserves the same two amounts.}
+    - {step: 27, expectation: The newly opened period cannot be renewed again.}
+    - {step: 28, expectation: No renderer errors.}
+    results: [21, 22, 24, 26, 27, 28]
+  visual:
+  - check: Long currency values and consent text
+    method: manual
+    reason: Inspect Chinese and English labels in both themes at font endpoints.
+  native:
+  - check: Original reservation identity and admission after a real restart
+    method: external
+    reason: Preserve immutable v22 hold rows across a restart. Attempt dispatch and resume before exit and settlement in both orders. Check a single per-period warning and the full eventual amount against a signed bill. Verify rejection after actor rotation or Vault locking.
+ui_standard: [UI-BTN-01, UI-BTN-03, UI-CHK-01, UI-CHK-02, UI-INP-01, UI-KEY-01, UI-PAT-06, UI-I18N-01]

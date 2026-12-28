@@ -16344,6 +16344,10 @@ controls:
   selector: '[data-testid="fleet-budget-reset-date"]'
   kind: interactive
   optional: true # main desktop Run Tools for an active Run
+- id: fleet-budget-hold-review
+  selector: '[data-testid="fleet-budget-hold-review"]'
+  kind: display
+  optional: true
 - id: fleet-budget-renew-confirm
   selector: '[data-testid="fleet-budget-renew-confirm"]'
   kind: interactive
@@ -17039,6 +17043,8 @@ R47：`TC-AGENT-030` 原有浏览器流程与精确控件保持不变；新增 n
 
 
 R78 由 `TC-AGENT-005` R3 核对同一派发的多张审批单、边界按钮和只拒绝当前目标。
+
+R92–R93 由 `TC-AGENT-038` 核对原预留和未决费用、再次同意、结转预警与关账历史。真实退出和对账前禁止派发与恢复，另须匹配原生回执。
 
 R82 由 `TC-AGENT-035` R18 验证迟到更正后拒绝原确认、重读并重新确认。`TC-AGENT-033` 另需真实写事务与单次归档证据。
 
