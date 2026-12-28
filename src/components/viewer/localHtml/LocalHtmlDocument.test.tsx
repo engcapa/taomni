@@ -1,0 +1,153 @@
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import type { ComponentProps } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { setLocale } from "../../../lib/i18n";
+import { resetLocalHtmlTabUiState } from "../../../lib/openFile/localHtmlTransferState";
+import { LocalHtmlDocument } from "./LocalHtmlDocument";
+
+const state = vi.hoisted(() => ({
+  doc: { key: "/docs/main.html", path: "/docs/main.html", content: "<h1>Test</h1>", readOnly: false },
+  open: vi.fn(), save: vi.fn(), checkExternal: vi.fn(), setEditorReadOnly: vi.fn(),
+}));
+
+vi.mock("../../../stores/documentStore", () => {
+  const getState = () => ({ ...state, documents: { [state.doc.key]: state.doc } });
+  return { useDocumentStore: Object.assign((selector: (store: ReturnType<typeof getState>) => unknown) =>
+    selector(getState()), { getState }) };
+});
+vi.mock("../../../lib/openFile", () => ({ openFile: vi.fn() }));
+vi.mock("../../../lib/explorer/openExplorer", () => ({ openExplorer: vi.fn() }));
+
+function properties() {
+  return {
+    id: "standalone", generation: 1, path: state.doc.path, source: "local", active: true,
+    allowScripts: false, preview: { url: "http://taomni-preview.localhost/first/main.html", token: "first" },
+    links: {
+      getDefaultLinkTarget: vi.fn(() => "internal" as const),
+      openWebLink: vi.fn(async () => ({ ok: true as const })),
+    },
+    reload: vi.fn(async () => undefined),
+    describeFailure: () => ({ message: "Refresh failed", retryable: true }),
+  } satisfies ComponentProps<typeof LocalHtmlDocument>;
+}
+
+function sendExternal(frame: HTMLIFrameElement, token = "first") {
+  act(() => {
+    window.dispatchEvent(new MessageEvent("message", {
+      source: frame.contentWindow,
+      data: { type: "taomni-html-preview", kind: "external", token, href: "https://pages.example/report" },
+    }));
+  });
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  state.save.mockResolvedValue(undefined);
+  setLocale("en");
+  resetLocalHtmlTabUiState();
+});
+afterEach(() => {
+  cleanup();
+  resetLocalHtmlTabUiState();
+});
+
+describe("Core HTML document without a browser tab", () => {
+  it("exposes no network, directory or internal-browser authority", async () => {
+    const props = properties();
+    render(<LocalHtmlDocument {...props} />);
+    const frame = screen.getByTestId("html-frame") as HTMLIFrameElement;
+    expect(frame).toHaveAttribute("sandbox", "allow-scripts");
+    expect(frame).toHaveAttribute("referrerpolicy", "no-referrer");
+    expect(screen.getByTestId("html-network-banner")).toHaveTextContent("Network requests blocked");
+    expect(screen.getByTestId("html-network-banner")).toHaveTextContent("Page scripts are disabled");
+    expect(screen.queryByTestId("html-network-allow")).toBeNull();
+    expect(screen.queryByTestId("html-network-proxy")).toBeNull();
+    expect(screen.queryByText(/Choose folder for this preview/)).toBeNull();
+    sendExternal(frame);
+    expect(await screen.findByTestId("html-external-url")).toHaveTextContent("https://pages.example/report");
+    expect(props.links.getDefaultLinkTarget).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("html-external-target-internal")).toBeNull();
+    expect(props.links.openWebLink).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId("html-external-open"));
+    await waitFor(() => expect(props.links.openWebLink).toHaveBeenCalledTimes(1));
+    expect(props.links.openWebLink).toHaveBeenCalledWith(expect.objectContaining({
+      href: "https://pages.example/report", target: "system", requestId: expect.any(String),
+    }));
+  });
+
+  it("retires the dialog and prevents source writes while a transfer owns the document", async () => {
+    const props = properties();
+    const view = render(<LocalHtmlDocument {...props} />);
+    fireEvent.click(screen.getByTestId("html-mode-split"));
+    const frame = screen.getByTestId("html-frame") as HTMLIFrameElement;
+    sendExternal(frame);
+    expect(screen.getByTestId("html-external-dialog")).toBeInTheDocument();
+    view.rerender(<LocalHtmlDocument {...props} transferLocked />);
+    expect(screen.queryByTestId("html-external-dialog")).toBeNull();
+    expect(state.setEditorReadOnly).toHaveBeenCalledWith(state.doc.path, true);
+    sendExternal(frame);
+    expect(screen.queryByTestId("html-external-dialog")).toBeNull();
+    const source = screen.getByTestId("viewer-editor-content");
+    expect(source).toHaveAttribute("contenteditable", "false");
+    fireEvent.keyDown(source, { ctrlKey: true, key: "s" });
+    expect(state.save).not.toHaveBeenCalled();
+    expect(props.links.openWebLink).not.toHaveBeenCalled();
+    view.rerender(<LocalHtmlDocument {...props} />);
+    expect(state.setEditorReadOnly).toHaveBeenLastCalledWith(state.doc.path, false);
+    expect(source).toHaveAttribute("contenteditable", "true");
+  });
+
+  it("keeps a temporary source read-only even if the shared editor has writable state", () => {
+    const props = properties();
+    render(<LocalHtmlDocument {...props} source="remote-temp" readOnlyReason="Read-only copy" />);
+    fireEvent.click(screen.getByTestId("html-mode-split"));
+    const source = screen.getByTestId("viewer-editor-content");
+    expect(source).toHaveAttribute("contenteditable", "false");
+    fireEvent.keyDown(source, { ctrlKey: true, key: "s" });
+    expect(screen.getByTestId("html-save-refresh")).toBeDisabled();
+    expect(state.save).not.toHaveBeenCalled();
+    expect(props.reload).not.toHaveBeenCalled();
+  });
+
+  it("saves and refreshes exactly once from the actual CodeMirror binding", async () => {
+    const props = properties();
+    render(<LocalHtmlDocument {...props} />);
+    fireEvent.click(screen.getByTestId("html-mode-split"));
+    const source = screen.getByTestId("viewer-editor-content");
+    fireEvent.keyDown(source, { ctrlKey: true, key: "s", code: "KeyS" });
+    await waitFor(() => expect(props.reload).toHaveBeenCalledTimes(1));
+    expect(state.save).toHaveBeenCalledTimes(1);
+    expect(state.save).toHaveBeenCalledWith(state.doc.path);
+  });
+
+  it("skips IME and already handled shortcuts before parent dispatch", () => {
+    const props = properties();
+    render(<LocalHtmlDocument {...props} />);
+    fireEvent.click(screen.getByTestId("html-mode-split"));
+    const panel = screen.getByTestId("html-preview");
+    fireEvent.keyDown(panel, { key: "s", ctrlKey: true, isComposing: true });
+    fireEvent.keyDown(panel, { key: "s", ctrlKey: true, keyCode: 229 });
+    const handled = new KeyboardEvent("keydown", { key: "s", ctrlKey: true, bubbles: true, cancelable: true });
+    handled.preventDefault();
+    fireEvent(panel, handled);
+    expect(state.save).not.toHaveBeenCalled();
+  });
+
+  it("does not reload a newer generation when an earlier save completes", async () => {
+    const props = properties();
+    let finish!: () => void;
+    state.save.mockReturnValueOnce(new Promise<void>(resolve => { finish = resolve; }));
+    const view = render(<LocalHtmlDocument {...props} />);
+    fireEvent.click(screen.getByTestId("html-mode-split"));
+    fireEvent.keyDown(screen.getByTestId("viewer-editor-content"), { key: "s", ctrlKey: true });
+    expect(state.save).toHaveBeenCalledTimes(1);
+    const updated = { token: "second", url: "http://taomni-preview.localhost/second/main.html" };
+    view.rerender(<LocalHtmlDocument {...props} generation={2} preview={updated} />);
+    await act(async () => { finish(); });
+    expect(props.reload).not.toHaveBeenCalled();
+    const frame = screen.getByTestId("html-frame") as HTMLIFrameElement;
+    expect(frame).toHaveAttribute("src", updated.url);
+    sendExternal(frame, "first");
+    expect(screen.queryByTestId("html-external-dialog")).toBeNull();
+  });
+});

@@ -58,7 +58,7 @@
 | [00B](#task-00b) | 保留行为与旧断言台账 | 00A | V-01 | R-18 | IN_PROGRESS（`feat/browser-v2`，已核对保留版本逐步映射，最终替代与审查待 00A） |
 | [01A](#task-01a) | Core 授权、退出和锁定 | 00A | V-03 | R-01 | IN_PROGRESS（`feat/browser-v2`，用户允许独立可实施工作；前置未验收） |
 | [01B](#task-01b) | 应用代理与其他消费者解耦 | 01A | V-03、V-14 | R-04 | IN_PROGRESS（`feat/browser-v2`，Core 代理写事务及共享 staged Book 所有权已抽取；前置、最终授权与验收未完成） |
-| [01C](#task-01c) | 独立本地预览与授权 | 00B | V-01、V-02 | R-03 | IN_PROGRESS（`feat/browser-v2`，Core 已接管文件授权、资源协议、profile 生命周期、离线文档和显式恢复事务；主窗离线 IPC 已接入，渲染器、分离窗、附件和可联网旧适配层仍待切换） |
+| [01C](#task-01c) | 独立本地预览与授权 | 00B | V-01、V-02 | R-03 | IN_PROGRESS（`feat/browser-v2`，Core 已接管文件授权、资源协议、profile 生命周期、离线文档和显式恢复事务；主窗离线 IPC 和共用预览界面已接入，工作区入口、分离窗、附件和可联网旧适配层仍待切换） |
 | [01D](#task-01d) | 本地策略与备份兼容 | 01C | V-02、V-10 | R-02、R-03 | IN_PROGRESS（`feat/browser-v2`，独立策略行、普通身份目录窄解析、旧档兼容原语；生产迁移尚未接入、前置未验收） |
 | [01E](#task-01e) | 链接、Browser 会话与旧远控入口 | 01A、01C、01D | V-02、V-03、V-16 | R-02、R-15 | IN_PROGRESS（`feat/browser-v2`，书签分派、最近连接及 JSON/CSV 往返已接入；默认询问与旧在线入口切换待完成） |
 | [01F](#task-01f) | Core Settings 与预览 UI | 01B、01C、01D、01E | V-01、V-02、V-13 | R-03 | IN_PROGRESS（`feat/browser-v2`，已修正分离窗预览、键盘与字号，Settings 目录和深链已准备；最终组及强制离线待前置） |
@@ -154,6 +154,7 @@
 - **主窗离线 IPC**　`b602047be` 接入原生 profile 与窗口实例、资源分派、锁定、退出和拒绝临时副本目录授权。TC-BV2-005 原生步骤新增真实 Core 离线操作，TC-BV2-TRANSFER-001 加强为核实子窗实际消失。116 项 Rust、6 项探针脚本测试通过。最新 Windows Browser 5/5、Native 6/6 通过，保留先前第 64 步失败及同构建复验记录，见[开发记录](development-checkpoints.md#cp-01c--native-offline-viewer-lifecycle-2026-12-28)。尚未切换普通用户入口。
 
 - **离线前端事务与 Browser 观测**　`ipc/localHtml.ts` 只发送各操作白名单，`openFile/localHtmlOwner.ts` 串行处理授权、打开、取消回收与代次替换；实例作废后不接受旧结果，取消复用时保留原件。VFS 端复用独立资源生成器，临时副本不提供目录，锁定时释放全部 blob。TC-BV2-005 第 74 步保留原断言，新增直接调用离线事务并检查实际 VFS 正文、CSS、图片、CSP 和清理。`33ab5b327` 通过 129 项 Vitest、7 项探针测试、严格类型检查及 Windows Browser 7/7、Native 9/9，扩展 Vitest 934 项通过、3 项跳过。16 项用例摘要与回执均已核对，见[开发记录](development-checkpoints.md#cp-01c--typed-offline-viewer-and-vfs-2026-12-28)。普通打开、分离窗、签名附件和偏好接入仍未切换。
+- **共用文档界面**　`LocalHtmlDocument` 接管预览、源码、控制台、设备与外链确认，独立使用时只提供系统外链出口。旧适配层提供原有在线及目录控件。CodeMirror 保存与工具栏共用代次检查和刷新，拦截已处理的按键与输入法组合。TC-BV2-005 增至 147 步，新增键盘分栏、暗色 18px、控制台清空与保存后资源和隔离复核。168 项 Vitest、Windows Browser 8/8 和 Native 10/10 通过，见[回执与范围](development-checkpoints.md#cp-01c--shared-html-document-surface-2026-12-28)。
 
 <a id="task-01d"></a>
 ### TASK-01D　本地策略与备份兼容

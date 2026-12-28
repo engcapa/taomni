@@ -403,3 +403,20 @@ TypeScript, 129 focused Vitest checks, seven runner unit checks, the refactor ch
 |---|---|---|---|---|---|---|
 | browser | TC-BROWSER-008 (269), TC-BV2-005 (126), TC-BV2-007 (128), TC-FILE-OPEN-005 (61), TC-FILE-OPEN-006 (104), TC-FILE-OPEN-010 (51), TC-FILE-OPEN-049 (29) | 7 / 0 / 0 | 83.1 | `qa-ui-auto-report/bv2-offline-vfs-b2/run-20261228-152839-364026000/` | `c14751a1f2a228290a6528c16a2bb467ec3e372e333ae334c016eae886632fa4` | `3b2c7900bbb5692eb07d18a77dfb668bb7c5f12b4db09b4da19f097cbfb66b5c` |
 | native | TC-BROWSER-008 (269), TC-BV2-005 (126), TC-BV2-007 (128), TC-BV2-TRANSFER-001 (68), TC-FILE-OPEN-005 (61), TC-FILE-OPEN-006 (104), TC-FILE-OPEN-009 (142), TC-FILE-OPEN-010 (51), TC-FILE-OPEN-049 (29) | 9 / 0 / 0 | 300.8 | `qa-ui-auto-report/bv2-offline-vfs-native/run-20261228-153513-752447200/` | `26b820e7697a4841c300011bed9e52041ee8b16e9a981ae7cee5b1dbae6d0d13` | `251ca786ebbcf8d29ea3c4a71d46cd1bba2e3a6461f7239ac9ec37897a393c63` |
+
+## CP-01C · Shared HTML document surface (2026-12-28)
+
+The viewer owns the preview frame, source editor, navigation, console, device controls and consent dialog. Its standalone default offers only a system handoff. The existing Browser caller supplies internal links, online and project controls, transfer state and tab lifetime until the entry points migrate. These controls are still visible on normal opens. The editor's save shortcut now uses the same guarded save and reload path as the toolbar. An already handled event or an active composition cannot trigger a second save. Tests cover CodeMirror, read-only copies, transfer locks and the absence of optional capabilities.
+
+TC-BV2-005 adds steps 127–147 after the previous checks. On the dark 18 px surface it opens split mode by keyboard, clears the console and saves from the source editor with Ctrl+S. It checks the same tab and source digest, relative CSS and PNG, parent isolation and blocked network requests after refresh. The Native capture `bv2-split-save-and-refresh.png` shows the source pane, report and console. UI-TAB-03, UI-SRF-01, UI-BTN-09 and UI-FND-03a/04/13 apply to the shell. The preview content retains its authored styles under §9.
+
+The build, strict TypeScript check, 168 focused Vitest checks, refactor gate and QA catalog audit passed. An initial single-case Browser run passed. The two expanded runs below passed all 18 observations, with matching case and runner digests and successful cleanup of every Native session. Three WinError 10054 socket resets appeared in the Mail fixture log. The attachment, deduplication and cleanup checks passed. These receipts cover Windows development builds. The independent owner still needs the workspace entry points, detached window, attachment and policy cutover.
+
+- Source SHA-256 `10a5bf6dcaa761b20a32231e4545e8c41f438aa14ceba84b32eb764d0795de2b`
+- Runner SHA-256 `24fcb2631c91b0820e8c5bc4ebc6f90b24861279c0fd9e6692d25b0b68003e09`
+- Windows QA release `com.taomni.app.qa` SHA-256 `23d543b8b1fec07dd11b6ad9ff16d842e93a032d5663c7f7005033fbff9d4332`
+
+| Windows mode | Case IDs (reported steps) | Pass / fail / skip | Seconds | Local report | Summary SHA-256 | Receipt SHA-256 |
+|---|---|---|---|---|---|---|
+| browser | TC-BROWSER-008 (269), TC-BV2-002 (75), TC-BV2-005 (147), TC-BV2-007 (128), TC-FILE-OPEN-005 (61), TC-FILE-OPEN-006 (104), TC-FILE-OPEN-010 (51), TC-FILE-OPEN-049 (29) | 8 / 0 / 0 | 117.2 | `qa-ui-auto-report/bv2-pane2-b/run-20261228-160148-062079200/` | `818347acbcf62f957e70ad8a25bb930017b084cf1121cc4130744541237940ad` | `1b5e71771bb0ab4f33a5869ff465846ec8ee657c14bb223f1263532fc885025f` |
+| native | TC-BROWSER-008 (269), TC-BV2-002 (75), TC-BV2-005 (147), TC-BV2-007 (128), TC-BV2-TRANSFER-001 (68), TC-FILE-OPEN-005 (61), TC-FILE-OPEN-006 (104), TC-FILE-OPEN-009 (142), TC-FILE-OPEN-010 (51), TC-FILE-OPEN-049 (29) | 10 / 0 / 0 | 329.6 | `qa-ui-auto-report/bv2-pane2-n/run-20261228-161304-119360900/` | `05c842bcf47190a39088f17b952e4ea1f72719b09ff7f7fa990c2bc1c075c2a7` | `d118462b3eb05f0b8f75291880699001344e45d27e4a83aae23e472548a70e48` |

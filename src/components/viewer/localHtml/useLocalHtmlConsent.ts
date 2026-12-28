@@ -4,7 +4,9 @@ import { externalPreviewHref } from "../../../lib/openFile/localHtmlBridge";
 
 type Target = "internal" | "system";
 
-interface LinkProvider {
+export interface LocalHtmlLinkProvider {
+  /** Only the transitional browser adapter supplies its legacy destination. */
+  allowInternal?: boolean;
   getDefaultLinkTarget(): Target;
   openWebLink(request: {
     href: string;
@@ -43,7 +45,7 @@ export function useLocalHtmlConsent(
   token: string | undefined,
   src: string | undefined,
   visible: boolean,
-  provider: LinkProvider,
+  provider: LocalHtmlLinkProvider,
 ) {
   const t = useT();
   const [dialog, setDialog] = useState<Consent>();
@@ -61,15 +63,17 @@ export function useLocalHtmlConsent(
       if (pending.current) cooldown.current = Date.now() + COOLDOWN_MS;
       pending.current = undefined;
     };
-  }, [owner, token, src, visible, close]);
+  }, [owner, token, src, visible, close, provider.allowInternal]);
 
   const propose = useCallback((input: string) => {
     const href = externalPreviewHref(input);
     if (!href) return false;
     // A burst from an author script cannot replace the visible destination.
     if (!token || !src || !visible || document.hidden || pending.current || Date.now() < cooldown.current) return true;
-    const request = {
-      href, requestId: gestureId(owner), defaultTarget: provider.getDefaultLinkTarget(), busy: false,
+    const request: Consent = {
+      href, requestId: gestureId(owner),
+      defaultTarget: provider.allowInternal ? provider.getDefaultLinkTarget() : "system",
+      busy: false,
     };
     pending.current = request;
     setDialog(request);
@@ -78,7 +82,10 @@ export function useLocalHtmlConsent(
 
   const confirm = useCallback(async (target: Target) => {
     if (!dialog || pending.current !== dialog || dialog.busy) return;
-    if (!visible || document.hidden || !src || !token) { close(); return; }
+    if (!visible || document.hidden || !src || !token || (target === "internal" && !provider.allowInternal)) {
+      close();
+      return;
+    }
     const attempt = { ...dialog, busy: true, error: undefined, target };
     pending.current = attempt;
     setDialog(attempt);

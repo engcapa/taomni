@@ -6,7 +6,7 @@ import { setLocale } from "../../../lib/i18n";
 import { resetLocalHtmlTabUiState, resetLocalHtmlTransferStateForTests, retainLocalHtmlForTransfer } from "../../../lib/openFile/localHtmlTransferState";
 // @ts-expect-error node builtin is test-only; production compiler uses DOM globals
 import { readFileSync } from "node:fs";
-const localHtmlCss = readFileSync("src/components/browser/local/localHtml.css", "utf8") as string;
+const localHtmlCss = readFileSync("src/components/viewer/localHtml/localHtml.css", "utf8") as string;
 
 const mocks = vi.hoisted(() => {
   const listeners = new Set<(event: { type: string; tabId?: string }) => void>();
