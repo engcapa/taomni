@@ -48,6 +48,8 @@ struct HomeBinding {
     read_only: bool,
     network: bool,
     login_revision: Option<FileIdentity>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    login_slot: Option<String>,
     #[serde(default)]
     billing: Option<super::billing_identity::Identity>,
 }
@@ -84,17 +86,29 @@ pub(super) fn credential_target(provider: &str) -> Option<(&'static str, &'stati
 fn login_seed(
     profile: &Path,
     provider: &str,
+    slot: Option<&str>,
 ) -> Result<Option<(PathBuf, FileIdentity)>, OrchestrationError> {
     if credential_target(provider).is_none() {
         return Ok(None);
     }
     let root = profile.join("provider-login");
-    let dir = root.join(provider);
+    let mut dir = root.join(provider);
+    if let Some(slot) = slot {
+        if !super::provider_accounts::valid_slot(slot) {
+            return Err(unavailable());
+        }
+        private_directory(&root)?;
+        private_directory(&dir)?;
+        let accounts = dir.join("accounts");
+        private_directory(&accounts)?;
+        dir = accounts.join(slot);
+        private_directory(&dir)?;
+    }
     let seed = dir.join("credential.json");
     // An absent seed is not permission to read personal credentials. Some
     // providers (and isolated test fixtures) can initialize without one.
     match seed.symlink_metadata() {
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) if slot.is_none() && e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(_) => return Err(unavailable()),
         Ok(_) => {}
     }
@@ -141,13 +155,14 @@ fn read_seed(
 pub(super) fn login_identity(
     profile: &Path,
     provider: &str,
+    slot: Option<&str>,
     now: i64,
-) -> Result<Option<super::billing_identity::Identity>, OrchestrationError> {
-    let Some((path, revision)) = login_seed(profile, provider)? else {
+) -> Result<Option<(super::billing_identity::Identity, String)>, OrchestrationError> {
+    let Some((path, revision)) = login_seed(profile, provider, slot)? else {
         return Ok(None);
     };
     let bytes = read_seed(&path, &revision)?;
-    super::billing_identity::verify_seed(&path, provider, &bytes, now)
+    super::billing_identity::verify_seed_proof(&path, provider, &bytes, now)
 }
 
 // Recheck the actual per-dispatch credential used by the actor, not just
@@ -199,7 +214,8 @@ pub(super) fn current_billing_identity(
     if active.provider != provider || active.generation != generation {
         return Err(missing_context());
     }
-    let (path, revision) = login_seed(profile, provider)?.ok_or_else(missing_context)?;
+    let (path, revision) =
+        login_seed(profile, provider, active.login_slot.as_deref())?.ok_or_else(missing_context)?;
     if Some(&revision) != active.login_revision.as_ref() {
         return Err(missing_context());
     }
@@ -222,17 +238,29 @@ pub(super) fn prepare(ctx: &HomeContext<'_>) -> Result<PathBuf, OrchestrationErr
     let bindings = ctx.profile.join("provider-bindings");
     let home = homes.join(ctx.dispatch);
     let binding = bindings.join(format!("{}.json", ctx.dispatch));
-    let seed = login_seed(ctx.profile, ctx.provider)?;
+    if ctx.network {
+        return Err(unavailable());
+    }
+    let login_slot = super::billing_admission::launch_slot(ctx.dispatch)?;
+    let seed = login_seed(ctx.profile, ctx.provider, login_slot.as_deref())?;
     let credential = seed
         .as_ref()
         .map(|(path, revision)| read_seed(path, revision))
         .transpose()?;
-    let billing = match (&seed, &credential) {
-        (Some((path, _)), Some(bytes)) => {
-            super::billing_identity::verify_seed(path, ctx.provider, bytes, super::store::now_ms())?
-        }
+    let verified = match (&seed, &credential) {
+        (Some((path, _)), Some(bytes)) => super::billing_identity::verify_seed_proof(
+            path,
+            ctx.provider,
+            bytes,
+            super::store::now_ms(),
+        )?,
         _ => None,
     };
+    super::billing_admission::verify_proof(
+        ctx.dispatch,
+        verified.as_ref().map(|(_, digest)| digest.as_str()),
+    )?;
+    let billing = verified.map(|(identity, _)| identity);
     super::billing_admission::verify_launch(ctx.dispatch, billing.as_ref())?;
     let tree = ctx.worktree.symlink_metadata().map_err(|_| unavailable())?;
     let expected = HomeBinding {
@@ -245,6 +273,7 @@ pub(super) fn prepare(ctx: &HomeContext<'_>) -> Result<PathBuf, OrchestrationErr
         worktree_inode: tree.ino(),
         read_only: ctx.read_only,
         network: ctx.network,
+        login_slot,
         billing,
         login_revision: seed.as_ref().map(|(_, identity)| FileIdentity {
             dev: identity.dev,

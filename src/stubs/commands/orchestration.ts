@@ -10,6 +10,7 @@ import type {
   OrchestrationRun,
   OrchestrationTask,
 } from "../../lib/orchestration/ipc";
+import { accountFixture } from "./orchestrationAccounts";
 import { subscriptionFixture } from "./orchestrationSubscription";
 import { cliFixture, localReceiptFixture, resetCliFixture } from "./orchestrationCli";
 import { retentionFixture, resetRetentionFixture } from "./orchestrationRetention";
@@ -218,6 +219,7 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
   if (cmd === "orchestration_subscribe") {
     return subscriptionFixture(state, SAMPLE_DIFF_LINES) as T;
   }
+  if (cmd === "orchestration_provider_accounts") return accountFixture(args, state.generation) as T;
   if (cmd === "orchestration_document_recover") throw new Error("Native recovery required");
   if (cmd === "orchestration_document_history") return documentHistoryFixture(args, state.generation) as T;
   if (cmd === "orchestration_billing_history") return billingHistoryFixture(args, state.generation) as T;

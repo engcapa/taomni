@@ -329,7 +329,7 @@ fn sandbox(
     })?;
     // A missing/disabled bubblewrap must fail launch. Never retry the naked program.
     let mut cmd = Command::new(super::linux_sandbox::BWRAP);
-    cmd.args(super::linux_sandbox::base_args(network));
+    cmd.args(super::linux_sandbox::base_args());
     for path in [lease_dir, &discovery, &socket] {
         cmd.arg("--ro-bind").arg(path).arg(path);
     }

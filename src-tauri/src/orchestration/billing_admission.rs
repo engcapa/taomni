@@ -15,6 +15,16 @@ type Result<T> = std::result::Result<T, OrchestrationError>;
 pub(super) struct Pin {
     dispatch: String,
     identity: Identity,
+    witness: String,
+    slot: Option<String>,
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Clone, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Login {
+    pub(super) identity: Identity,
+    pub(super) witness: String,
+    pub(super) slot: Option<String>,
 }
 
 tokio::task_local! {
@@ -30,16 +40,49 @@ pub(super) fn claim(
     if !managed {
         return Ok(store.claim_next(now)?.map(|claim| (claim, None)));
     }
-    MANAGED_CLAIM.sync_scope(RefCell::new(None),||{
-        let Some(claim)=store.claim_next(now)? else{return Ok(None)};
-        let pin=MANAGED_CLAIM.with(|slot|slot.take()).filter(|p|p.dispatch==claim.dispatch_id);
-        if let Some(p)=&pin{
-            store.conn.execute("INSERT INTO dispatch_billing_pins(dispatch_id,epoch,profile_generation,identity_json,verified_at_ms)
-                VALUES(?1,?2,?3,?4,?5)",params![p.dispatch,claim.epoch,store.generation,serde_json::to_string(&p.identity).map_err(|_|invalid())?,now])
-                .map_err(|e|store_err("record billing reservation identity",e))?;
+    MANAGED_CLAIM.sync_scope(RefCell::new(None), || {
+        let Some(claim) = store.claim_next(now)? else {
+            return Ok(None);
+        };
+        let pin = MANAGED_CLAIM
+            .with(|slot| slot.take())
+            .filter(|p| p.dispatch == claim.dispatch_id);
+        if let Some(p) = &pin {
+            record_pin(store, &claim, p, now)?;
         }
-        Ok(Some((claim,pin)))
+        Ok(Some((claim, pin)))
     })
+}
+
+fn record_pin(
+    store: &OrchestrationStore,
+    claim: &ClaimedDispatch,
+    pin: &Pin,
+    now: i64,
+) -> Result<()> {
+    let identity = serde_json::to_string(&pin.identity).map_err(|_| invalid())?;
+    store.conn.execute(
+        "INSERT INTO dispatch_billing_pins(dispatch_id,epoch,profile_generation,identity_json,verified_at_ms)
+         VALUES(?1,?2,?3,?4,?5)",
+        params![pin.dispatch,claim.epoch,store.generation,identity,now],
+    ).map_err(|e|store_err("record billing reservation identity",e))?;
+    store.pin_login_witness(&pin.identity, &pin.witness, now)?;
+    if let Some(slot) = &pin.slot {
+        let location = serde_json::json!(slot).to_string();
+        let changed = store
+            .conn
+            .execute(
+                "INSERT INTO settings(key,value_json,updated_at)VALUES(?1,?2,?3)
+             ON CONFLICT(key) DO UPDATE SET updated_at=excluded.updated_at
+             WHERE settings.value_json=excluded.value_json",
+                params![format!("provider.slot.v1.{}", pin.dispatch), location, now],
+            )
+            .map_err(|e| store_err("pin dispatch login location", e))?;
+        if changed != 1 {
+            return Err(invalid());
+        }
+    }
+    Ok(())
 }
 
 pub(super) async fn launch<F: Future>(pin: Option<Pin>, future: F) -> F::Output {
@@ -47,12 +90,36 @@ pub(super) async fn launch<F: Future>(pin: Option<Pin>, future: F) -> F::Output 
 }
 
 #[cfg(target_os = "linux")]
+pub(super) fn launch_slot(dispatch: &str) -> Result<Option<String>> {
+    EXPECTED
+        .try_with(|pin| match pin {
+            Some(p) if p.dispatch != dispatch => Err(invalid()),
+            Some(p) => Ok(p.slot.clone()),
+            None => Ok(None),
+        })
+        .unwrap_or(Ok(None))
+}
+
+#[cfg(target_os = "linux")]
+pub(super) fn verify_proof(dispatch: &str, witness: Option<&str>) -> Result<()> {
+    EXPECTED
+        .try_with(|pin| {
+            if pin.as_ref().is_some_and(|p| p.dispatch != dispatch)
+                || pin.as_ref().map(|p| p.witness.as_str()) != witness
+            {
+                return Err(invalid());
+            }
+            Ok(())
+        })
+        .unwrap_or(Ok(()))
+}
+
+#[cfg(target_os = "linux")]
 pub(super) fn verify_launch(dispatch: &str, identity: Option<&Identity>) -> Result<()> {
     EXPECTED
         .try_with(|pin| {
-            if pin
-                .as_ref()
-                .is_some_and(|p| p.dispatch != dispatch || Some(&p.identity) != identity)
+            if pin.as_ref().is_some_and(|p| p.dispatch != dispatch)
+                || pin.as_ref().map(|p| &p.identity) != identity
             {
                 return Err(invalid());
             }
@@ -86,7 +153,54 @@ pub(super) fn applies(scope: &str, account: &str) -> bool {
     !token(selector) || selector == account
 }
 
+pub(super) fn instance_key(login: &Identity) -> String {
+    let subject = serde_json::json!([login.provider, login.issuer, login.instance]);
+    format!(
+        "provider.instance.v1.{}",
+        hex::encode(Sha256::digest(subject.to_string()))
+    )
+}
+
 impl OrchestrationStore {
+    pub(super) fn pin_login_witness(
+        &self,
+        identity: &Identity,
+        witness: &str,
+        now: i64,
+    ) -> Result<()> {
+        let key = format!("provider.witness.v1.{}", proof_key(identity)?);
+        let changed = self
+            .conn
+            .execute(
+                "INSERT INTO settings(key,value_json,updated_at) VALUES(?1,?2,?3)
+             ON CONFLICT(key) DO UPDATE SET updated_at=excluded.updated_at
+             WHERE settings.value_json=excluded.value_json",
+                params![key, serde_json::json!(witness).to_string(), now],
+            )
+            .map_err(|e| store_err("record signed login binding", e))?;
+        if changed != 1 {
+            return Err(invalid());
+        }
+        Ok(())
+    }
+
+    #[cfg(target_os = "linux")]
+    pub(super) fn check_login_witness(&self, identity: &Identity, witness: &str) -> Result<()> {
+        let key = format!("provider.witness.v1.{}", proof_key(identity)?);
+        let conflict: bool = self
+            .conn
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM settings WHERE key=?1 AND value_json<>?2)",
+                params![key, serde_json::json!(witness).to_string()],
+                |r| r.get(0),
+            )
+            .map_err(|e| store_err("verify signed login binding", e))?;
+        if conflict {
+            return Err(invalid());
+        }
+        Ok(())
+    }
+
     // A provisioner can rotate a key or reissue a proof for a later
     // generation. Never switch accounts in-place or roll a new reservation
     // back to an older identity. Historical invoices still use their own pin.
@@ -95,8 +209,10 @@ impl OrchestrationStore {
             .conn
             .query_row(
                 "SELECT EXISTS(
-                SELECT 1 FROM dispatch_billing_pins
-                 WHERE json_extract(identity_json,'$.provider')=?1
+                SELECT 1 FROM (
+                     SELECT identity_json FROM dispatch_billing_pins
+                     UNION ALL SELECT value_json FROM settings WHERE key=?8
+                 ) WHERE json_extract(identity_json,'$.provider')=?1
                    AND json_extract(identity_json,'$.issuer')=?2
                    AND json_extract(identity_json,'$.instance')=?3
                    AND (json_extract(identity_json,'$.account') IS NOT ?4
@@ -112,7 +228,8 @@ impl OrchestrationStore {
                     login.account,
                     login.generation,
                     login.key_id,
-                    login.proof_id
+                    login.proof_id,
+                    instance_key(login),
                 ],
                 |row| row.get(0),
             )
@@ -124,7 +241,12 @@ impl OrchestrationStore {
     }
 
     #[cfg(target_os = "linux")]
-    fn verified_login(&self, agent: &str, now: i64) -> Result<Option<Identity>> {
+    fn verified_login(
+        &self,
+        agent: &str,
+        existing: Option<&str>,
+        now: i64,
+    ) -> Result<Option<Login>> {
         let Some(path) = self
             .conn
             .path()
@@ -136,19 +258,22 @@ impl OrchestrationStore {
         let Ok(model) = super::supervisor_actors::resolve_provider_model(agent, None) else {
             return Ok(None);
         };
-        let login = super::provider_home::login_identity(
+        super::provider_accounts::login_for(
+            self,
             path.parent().ok_or_else(invalid)?,
             model.provider_instance,
+            existing,
             now,
-        )?;
-        if let Some(identity) = &login {
-            self.check_login_generation(identity)?;
-        }
-        Ok(login)
+        )
     }
 
     #[cfg(not(target_os = "linux"))]
-    fn verified_login(&self, _agent: &str, _now: i64) -> Result<Option<Identity>> {
+    fn verified_login(
+        &self,
+        _agent: &str,
+        _existing: Option<&str>,
+        _now: i64,
+    ) -> Result<Option<Login>> {
         Ok(None)
     }
 
@@ -157,9 +282,9 @@ impl OrchestrationStore {
         agent: &str,
         now: i64,
     ) -> Result<Option<String>> {
-        self.verified_login(agent, now)?
+        self.verified_login(agent, None, now)?
             .as_ref()
-            .map(proof_key)
+            .map(|login| proof_key(&login.identity))
             .transpose()
     }
 
@@ -175,13 +300,13 @@ impl OrchestrationStore {
         let pin:Option<String>=self.conn.query_row("SELECT json_extract(config_json,'$.billingProof') FROM automation_triggers WHERE id=?1 AND json_extract(config_json,'$.leadAgent')=?2",params![trigger,agent],|r|r.get(0))
             .optional().map_err(|e|store_err("check trigger billing proof",e))?.flatten();
         let Some(pin) = pin else { return Ok(None) };
-        let Some(login) = self.verified_login(agent, now)? else {
+        let Some(login) = self.verified_login(agent, None, now)? else {
             return Err(invalid());
         };
-        if proof_key(&login)? != pin {
+        if proof_key(&login.identity)? != pin {
             return Err(invalid());
         }
-        Ok(Some(login.account))
+        Ok(Some(login.identity.account))
     }
 
     pub(super) fn check_billing_pin(
@@ -205,6 +330,7 @@ impl OrchestrationStore {
         &self,
         agent: &str,
         dispatch: &str,
+        resumed: bool,
         explicit: Option<&str>,
         origins: &[String],
         automation: &[String],
@@ -236,14 +362,19 @@ impl OrchestrationStore {
         if !managed {
             return Ok(());
         }
-        let login = self.verified_login(agent, now)?;
-        self.check_billing_pin(dispatch, login.as_ref())?;
+        let login = self.verified_login(agent, resumed.then_some(dispatch), now)?;
+        self.check_billing_pin(dispatch, login.as_ref().map(|l| &l.identity))?;
         if let Some(pin) = required {
-            if proof_key(login.as_ref().ok_or_else(invalid)?)? != pin {
+            if proof_key(&login.as_ref().ok_or_else(invalid)?.identity)? != pin {
                 return Err(invalid());
             }
         }
-        if let Some(identity) = login {
+        if let Some(Login {
+            identity,
+            witness,
+            slot: location,
+        }) = login
+        {
             scopes.retain(|s| {
                 Some(s.as_str()) == explicit || origins.contains(s) || applies(s, &identity.account)
             });
@@ -251,6 +382,8 @@ impl OrchestrationStore {
                 slot.replace(Some(Pin {
                     dispatch: dispatch.into(),
                     identity,
+                    witness,
+                    slot: location,
                 }))
             });
         }

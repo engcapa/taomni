@@ -161,6 +161,11 @@ jobs:
           grep -F 'r79_batch_checks_final_total_without_intermediate_warning ... ok' ../evidence/unit-regressions.log
           grep -F 'r77_document_plan_needs_explicit_main_approval_without_write_access ... ok' ../evidence/unit-regressions.log
           grep -F 'r95_disabled_service_exposes_only_allowlisted_startup_guidance_to_main ... ok' ../evidence/unit-regressions.log
+          grep -F 'r96_account_selection_pins_new_claims_and_retains_old_dispatch_home ... ok' ../evidence/unit-regressions.log
+          grep -F 'r96_rotated_or_missing_credentials_never_fall_back_and_restores_suspend_selection ... ok' ../evidence/unit-regressions.log
+          grep -F 'r96_accounts_refuse_unsafe_slots_untrusted_links_and_caller_paths ... ok' ../evidence/unit-regressions.log
+          grep -F 'r96_signed_substitution_with_reused_proof_id_invalidates_consent_and_claims ... ok' ../evidence/unit-regressions.log
+          grep -F 'base_sandbox_never_mounts_the_host_root_or_home ... ok' ../evidence/unit-regressions.log
           grep -F 'r91_interrupted_undo_blocks_retirement_even_after_a_clean_initial_check ... ok' ../evidence/unit-regressions.log
           grep -F 'r92_only_reviewed_holds_roll_and_remain_blocked_until_exit_and_reconciliation ... ok' ../evidence/unit-regressions.log
           grep -F 'r92_unknown_carry_survives_reopen_and_requires_separate_exit_proof_and_amount ... ok' ../evidence/unit-regressions.log

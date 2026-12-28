@@ -116,6 +116,8 @@ mod pricing_fetch;
 mod pricing_table;
 #[cfg(test)]
 mod protocol_vectors_tests;
+#[cfg(target_os = "linux")]
+pub(crate) mod provider_accounts;
 mod provider_guard;
 #[cfg(target_os = "linux")]
 mod provider_home;

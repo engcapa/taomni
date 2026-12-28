@@ -3,6 +3,7 @@ import { useOrchestrationStore } from "../../stores/orchestrationStore";
 import { useT } from "../../lib/i18n";
 import { Button } from "../ui/Button";
 import { Modal } from "../ui/Modal";
+import { FleetProviderAccounts } from "./FleetProviderAccounts";
 import { FleetCliSection } from "./FleetCliSection";
 import { FleetMobileDevicesSection } from "./FleetMobileDevicesSection";
 import { FleetP3ControlsSection } from "./FleetP3ControlsSection";
@@ -258,6 +259,7 @@ export function FleetSettingsModal({ maxConcurrentSlots, onClose, onSave }: Flee
           />
         </div>
 
+        <FleetProviderAccounts disabled={saving} />
         {connected && main && generation && <FleetCliSection key={generation} generation={generation} disabled={saving} />}
         <FleetP3ControlsSection />
         <FleetMobileDevicesSection />

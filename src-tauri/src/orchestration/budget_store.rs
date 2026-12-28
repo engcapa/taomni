@@ -613,6 +613,7 @@ impl OrchestrationStore {
         if let Err(error) = self.bind_claim_scopes(
             &agent,
             dispatch_id,
+            turn_id != "turn-1",
             explicit,
             &origin_keys,
             &automation,

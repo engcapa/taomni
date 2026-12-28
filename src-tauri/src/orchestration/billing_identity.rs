@@ -61,6 +61,12 @@ pub(super) struct Identity {
 }
 
 impl Identity {
+    pub(super) fn account_alias(&self, generation: &str) -> String {
+        use sha2::{Digest, Sha256};
+        let account = serde_json::json!([generation, self.issuer, self.provider, self.account]);
+        hex::encode(Sha256::digest(account.to_string().as_bytes()))[..16].to_owned()
+    }
+
     fn authority(&self) -> Result<Issuer, OrchestrationError> {
         if !matches!(self.provider.as_str(), "codex" | "claude-code")
             || ![
@@ -153,8 +159,23 @@ pub(super) fn verify_seed(
     seed: &[u8],
     now: i64,
 ) -> Result<Option<Identity>, OrchestrationError> {
+    Ok(verify_seed_proof(path, provider, seed, now)?.map(|(identity, _)| identity))
+}
+
+/// A repeated proof ID must not silently authorize different credential
+/// bytes. Retain only the digest of the signed envelope in local settings.
+#[cfg(target_os = "linux")]
+pub(super) fn verify_seed_proof(
+    path: &Path,
+    provider: &str,
+    seed: &[u8],
+    now: i64,
+) -> Result<Option<(Identity, String)>, OrchestrationError> {
     use sha2::{Digest, Sha256};
-    use std::{io::Read, os::unix::fs::OpenOptionsExt};
+    use std::{
+        io::Read,
+        os::unix::fs::{MetadataExt, OpenOptionsExt},
+    };
     let proof = path.with_file_name("credential.proof.json");
     match proof.symlink_metadata() {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
@@ -162,11 +183,24 @@ pub(super) fn verify_seed(
         Err(_) => return Err(invalid()),
     }
     let mut raw = String::new();
-    std::fs::OpenOptions::new()
+    let file = std::fs::OpenOptions::new()
         .read(true)
         .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
-        .open(proof)
-        .and_then(|file| file.take(MAX_ENVELOPE as u64 + 1).read_to_string(&mut raw))
+        .open(&proof)
+        .map_err(|_| invalid())?;
+    let opened = file.metadata().map_err(|_| invalid())?;
+    let current = proof.symlink_metadata().map_err(|_| invalid())?;
+    if !opened.is_file()
+        || opened.nlink() != 1
+        || opened.mode() & 0o077 != 0
+        || opened.uid() != unsafe { libc::geteuid() }
+        || opened.dev() != current.dev()
+        || opened.ino() != current.ino()
+    {
+        return Err(invalid());
+    }
+    file.take(MAX_ENVELOPE as u64 + 1)
+        .read_to_string(&mut raw)
         .map_err(|_| invalid())?;
     let credential: Credential = authenticate(&raw)?;
     if credential.identity.provider != provider
@@ -176,7 +210,10 @@ pub(super) fn verify_seed(
     {
         return Err(invalid());
     }
-    Ok(Some(credential.identity))
+    Ok(Some((
+        credential.identity,
+        hex::encode(Sha256::digest(raw.as_bytes())),
+    )))
 }
 
 impl OrchestrationStore {

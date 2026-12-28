@@ -11,7 +11,10 @@ use uuid::Uuid;
 pub(crate) fn is_main_only_event(event: &OrchestrationEvent) -> bool {
     matches!(
         event.event_type.as_str(),
-        "domain.sqlite_metadata_read" | "usage.bill_verified" | "document.recovered"
+        "domain.sqlite_metadata_read"
+            | "usage.bill_verified"
+            | "document.recovered"
+            | "provider.account_selected"
     ) || (event.event_type.starts_with("approval.") && event.projection["desktopOnly"] == true)
 }
 
@@ -262,6 +265,8 @@ impl OrchestrationStore {
                 "document.proposals".into(),
                 #[cfg(target_os = "linux")]
                 "local.inspect".into(),
+                #[cfg(target_os = "linux")]
+                "provider.accounts".into(),
             ],
             generation: self.generation.clone(),
             watermark_seq: watermark.to_string(),

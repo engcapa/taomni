@@ -15,7 +15,7 @@ const SYSTEM_READ_ROOTS: &[&str] = &[
     "/etc/ld.so.cache",
 ];
 
-pub(super) fn base_args(share_network: bool) -> Vec<OsString> {
+pub(super) fn base_args() -> Vec<OsString> {
     let mut args: Vec<OsString> = [
         "--die-with-parent",
         "--unshare-all",
@@ -35,9 +35,6 @@ pub(super) fn base_args(share_network: bool) -> Vec<OsString> {
     .into_iter()
     .map(Into::into)
     .collect();
-    if share_network {
-        args.push("--share-net".into());
-    }
     for src in SYSTEM_READ_ROOTS {
         if Path::new(src).exists() {
             args.extend(["--ro-bind".into(), (*src).into(), (*src).into()]);
@@ -72,7 +69,7 @@ pub(super) fn is_safe_worktree(root: &Path) -> bool {
 
 #[test]
 fn base_sandbox_never_mounts_the_host_root_or_home() {
-    let args = base_args(false);
+    let args = base_args();
     assert!(!args.contains(&OsString::from("/")));
     assert!(!args.contains(&OsString::from("/home")));
     assert!(!args.contains(&OsString::from("--share-net")));

@@ -16555,6 +16555,34 @@ controls:
 - id: fleet-question-submit
   selector: '[data-testid="fleet-question-submit"]'
   kind: interactive
+- id: fleet-login
+  selector: '[data-testid="fleet-login"]'
+  kind: display
+  optional: true
+- id: fleet-login-read
+  selector: '[data-testid="fleet-login-read"]'
+  kind: interactive
+  optional: true
+- id: fleet-login-provider
+  selector: '[data-testid="fleet-login-provider"]'
+  kind: interactive
+  optional: true
+- id: fleet-login-choice
+  selector: '[data-testid="fleet-login-choice"]'
+  kind: interactive
+  optional: true
+- id: fleet-login-select
+  selector: '[data-testid="fleet-login-select"]'
+  kind: interactive
+  optional: true
+- id: fleet-login-active
+  selector: '[data-testid="fleet-login-active"]'
+  kind: display
+  optional: true
+- id: fleet-login-result
+  selector: '[data-testid="fleet-login-result"]'
+  kind: display
+  optional: true
 - id: fleet-error-banner
   selector: '[data-testid="fleet-error-banner"]'
   kind: display
@@ -17055,6 +17083,8 @@ R47：`TC-AGENT-030` 原有浏览器流程与精确控件保持不变；新增 n
 
 
 R78 由 `TC-AGENT-005` R3 核对同一派发的多张审批单、边界按钮和只拒绝当前目标。
+
+R96–R97 由 `TC-AGENT-040` 核对受管账户选择、取消、未确认结果和服务商切换。实际提供方凭据、按派发和定时任务的归属须托管核对。
 
 R94–R95 由 `TC-AGENT-039` 核对权限提示与写入占用的区分，`TC-AGENT-013` 登记真实 Windows 目录迁移、不同意时保持原状和重启后的 WAL 私有继承。
 

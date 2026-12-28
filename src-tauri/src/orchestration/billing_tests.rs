@@ -547,3 +547,7 @@ fn r87_session_binding_rechecks_private_dispatch_copy_and_provisioned_seed() {
     std::os::unix::fs::symlink(login.join("credential.json"), mounted).unwrap();
     assert!(check().is_err());
 }
+
+#[cfg(target_os = "linux")]
+#[path = "provider_account_tests.rs"]
+mod provider_account_tests;

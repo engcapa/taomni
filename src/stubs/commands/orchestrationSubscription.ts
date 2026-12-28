@@ -52,6 +52,7 @@ export function subscriptionFixture(
     // provider dispatch or mobile authority.
     ...((fixture === "run-tools" || fixture === "frozen-run")
       ? { windowLabel: "main", capabilities: ["run.tools", "run.plan", "document.proposals"] } : {}),
+    ...(fixture === "account-review" ? { windowLabel: "main", capabilities: ["provider.accounts"] } : {}),
     ...(usagePricingFixture() ? { capabilities: ["usage-ledger"] } : {}),
     ...(budgetRenewalFixtureActive() ? { windowLabel: "main", capabilities: ["run.tools"] } : {}),
     generation: state.generation,

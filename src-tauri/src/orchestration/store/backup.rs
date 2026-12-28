@@ -130,6 +130,8 @@ pub(super) fn suspend_automation(conn: &Connection) -> rusqlite::Result<()> {
             blocked_slot_sec=NULL,blocked_reason=NULL;
          UPDATE webhook_deliveries SET state='expired' WHERE state IN ('blocked_credentials','blocked_budget');
          UPDATE pr_watches SET paused=1,pause_reason='backup_restore' WHERE terminated=0;
+         UPDATE settings SET value_json=json_set(value_json,'$.suspended',json('true'))
+              WHERE key GLOB 'provider.choice.v1.*';
          DELETE FROM pr_revision_queue;"
     )
 }
@@ -156,7 +158,7 @@ fn scrub_snapshot(target: &mut Connection, now: i64) -> Result<(), String> {
          UPDATE approvals SET state='expired',version=version+1 WHERE consumed_at IS NULL AND state IN ('open','allowed');
          UPDATE approvals SET canonical_args_json=NULL;
          UPDATE external_mcp_write_ops SET content_text='';
-         DELETE FROM settings WHERE key='retention.preview.v1' OR key GLOB 'retention.erased.v1.*' OR key GLOB 'document.undo.v1.*';
+         DELETE FROM settings WHERE key='retention.preview.v1' OR key GLOB 'retention.erased.v1.*' OR key GLOB 'document.undo.v1.*' OR key GLOB 'provider.slot.v1.*';
          DELETE FROM managed_history;
          DELETE FROM mobile_handovers;
          UPDATE idempotency_keys SET receipt_json=json_set(receipt_json,'$.nonce','')

@@ -43,7 +43,7 @@ pub fn probe_linux_bwrap_enforcement() -> PlatformIsolationProbe {
     // be unreadable, not merely read-only. Never send a probe to an external host.
     let fs_ok = std::process::Command::new(BWRAP)
         .env_clear()
-        .args(base_args(false))
+        .args(base_args())
         .arg("--bind")
         .arg(&wt)
         .arg(&wt)
@@ -67,7 +67,7 @@ pub fn probe_linux_bwrap_enforcement() -> PlatformIsolationProbe {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").ok()?;
         let port = listener.local_addr().ok()?.port().to_string();
         let status = std::process::Command::new(BWRAP)
-            .env_clear().args(base_args(false))
+            .env_clear().args(base_args())
             .args(["--", "/usr/bin/python3", "-c", "import socket,sys; s=socket.socket(); s.settimeout(0.5); sys.exit(0 if s.connect_ex(('127.0.0.1', int(sys.argv[1]))) != 0 else 1)"])
             .arg(port).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null())
             .status().ok()?;
@@ -374,7 +374,7 @@ fn sandbox_command(
         ));
     }
     let mut c = Command::new(super::linux_sandbox::BWRAP);
-    c.args(super::linux_sandbox::base_args(false))
+    c.args(super::linux_sandbox::base_args())
         .args([
             "--dir",
             "/home/worker",

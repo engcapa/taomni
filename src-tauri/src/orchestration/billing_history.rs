@@ -7,7 +7,6 @@ use crate::orchestration::{
 use rusqlite::params;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use sha2::{Digest, Sha256};
 
 pub(crate) const COMMAND: &str = "orchestration_billing_history";
 const PAGE_SIZE: usize = 12;
@@ -45,15 +44,8 @@ fn project(store: &OrchestrationStore, fact: &Fact) -> Result<Value, Orchestrati
          FROM budget_reservations WHERE dispatch_id=?1 AND turn_id=?2",
         params![fact.dispatch,fact.turn,net.to_string()], |r|r.get(0)
     ).map_err(|_|invalid())?;
-    let account = json!([
-        store.generation(),
-        bill.identity.issuer,
-        bill.identity.provider,
-        bill.identity.account
-    ]);
-    let alias = hex::encode(Sha256::digest(account.to_string().as_bytes()));
     Ok(json!({
-        "provider":bill.identity.provider, "accountAlias":&alias[..16],
+        "provider":bill.identity.provider, "accountAlias":bill.identity.account_alias(store.generation()),
         "receiptId":bill.receipt_id, "revision":bill.revision.to_string(),
         "cycleStartMs":bill.cycle_start_ms, "cycleEndMs":bill.cycle_end_ms, "meteredAtMs":bill.metered_at_ms,
         "currency":bill.currency,"grossNano":bill.gross_nano,"discountNano":bill.discount_nano,
