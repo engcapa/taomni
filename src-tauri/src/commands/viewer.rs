@@ -14,6 +14,28 @@ pub(super) async fn on_worker<T: Send + 'static>(
 }
 
 #[tauri::command]
+async fn viewer_local_html_cancel_grant(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+    grant_id: String,
+) -> Result<(), String> {
+    let owner = window.label().to_owned();
+    if !crate::windowing::origin::local_origin_allowed(&app, &window)
+        || app.get_webview_window(&owner).is_none()
+        || !crate::browser::service::is_trusted_shell_label(&owner)
+        || grant_id.len() != 32
+        || !grant_id.bytes().all(|b| b.is_ascii_hexdigit())
+    {
+        return Err("permission: Invalid local preview request".into());
+    }
+    on_worker(move || {
+        crate::browser::local::session::cancel_pending_grant(&grant_id, &owner);
+        Ok(())
+    })
+    .await
+}
+
+#[tauri::command]
 async fn viewer_tiff_preview(path: String) -> Result<BytesData, String> {
     on_worker(move || viewer::tiff_preview::read(&path)).await
 }
@@ -535,6 +557,7 @@ pub(super) fn handles(command: &str) -> bool {
     matches!(
         command,
         "viewer_stat"
+            | "viewer_local_html_cancel_grant"
             | "viewer_tiff_preview"
             | "viewer_archive_list"
             | "viewer_archive_preview"
@@ -573,6 +596,7 @@ pub(super) fn handles(command: &str) -> bool {
 pub(super) fn handle(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
     let handler: fn(tauri::ipc::Invoke<tauri::Wry>) -> bool = tauri::generate_handler![
         crate::commands::viewer::viewer_stat,
+        crate::commands::viewer::viewer_local_html_cancel_grant,
         crate::commands::viewer::viewer_tiff_preview,
         crate::commands::viewer::viewer_archive_list,
         crate::commands::viewer::viewer_archive_preview,

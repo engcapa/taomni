@@ -9,6 +9,7 @@ function mockProvider() {
     preparePolicy: vi.fn(async () => undefined),
     nextRequestId: vi.fn(() => "generated"),
     grant: vi.fn(async () => ({ grantId: "grant", path: "/canonical/sample.htm" })),
+    revoke: vi.fn(async (_id: string) => undefined),
     existingOwner: vi.fn((): string | undefined => undefined),
     open: vi.fn(async () => ({ ownerId: undefined as string | undefined, operationId: "operation", disposition: "queued" as const })),
     waitForOwner: vi.fn(async (): Promise<string | undefined> => "preview"),
@@ -41,6 +42,7 @@ describe("Core local HTML opening provider", () => {
     current = false; done();
     expect(await pending).toEqual({kind: "stale"});
     expect(provider.open).not.toHaveBeenCalled();
+    expect(provider.revoke).toHaveBeenCalledWith("grant");
   });
   it("does not deliver a reference from a late owner publication", async () => {
     const provider = mockProvider();
@@ -48,6 +50,7 @@ describe("Core local HTML opening provider", () => {
     provider.waitForOwner.mockImplementationOnce(async () => {controller.abort(); return "late";});
     expect(await openLocalHtmlWithProvider(provider, {...request, signal: controller.signal})).toEqual({kind: "cancelled"});
     expect(provider.reference).not.toHaveBeenCalled();
+    expect(provider.revoke).not.toHaveBeenCalled();
   });
   it("preserves distinct operation references when no local owner is observable", async () => {
     const provider = mockProvider();

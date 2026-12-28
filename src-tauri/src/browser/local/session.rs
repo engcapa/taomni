@@ -326,6 +326,11 @@ pub fn shutdown() {
     REGISTRY.shutdown();
 }
 
+/// Transitional adapter until the offline document registry owns all scopes.
+pub(crate) fn cancel_pending_grant(id: &str, owner: &str) {
+    REGISTRY.cancel_pending(id, owner);
+}
+
 pub(crate) fn lookup_token(token: &str) -> Option<Arc<LocalSession>> {
     REGISTRY.lookup(token)
 }

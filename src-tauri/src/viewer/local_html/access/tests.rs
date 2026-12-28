@@ -145,3 +145,43 @@ fn unsuccessful_file_checks_release_their_validation_slots() {
     }
     assert!(scope.authorize(request(&path), TTL).is_ok());
 }
+
+#[test]
+fn only_the_original_window_can_release_an_unused_grant_across_profile_switches() {
+    let (_dir, path, _) = fixture();
+    let registry = Arc::new(Registry::<Offline>::default());
+    let first = registry.scope();
+    let second = registry.scope();
+    let current = first.authorize(request(&path), TTL).unwrap().grant_id;
+    let previous = second.authorize(request(&path), TTL).unwrap().grant_id;
+    registry.cancel_pending(&previous, "browser-other");
+    assert!(second.peek_grant(&previous, "main").is_ok());
+    registry.cancel_pending(&previous, "main");
+    registry.cancel_pending(&previous, "main");
+    assert!(second.peek_grant(&previous, "main").is_err());
+    assert_eq!(second.active().unwrap().grants.len(), 0);
+    assert!(first.peek_grant(&current, "main").is_ok());
+
+    let accepted = first.consume_grant::<()>(&current, "main").unwrap();
+    registry.cancel_pending(&current, "main");
+    let file = accepted.revalidate("main").unwrap();
+    let mut profile = first.active().unwrap();
+    let doc = Arc::new(profile.open_document("doc", file, None, false).unwrap());
+    profile.install("doc", doc.clone());
+    drop(profile);
+    registry.cancel_pending(&current, "main");
+    assert!(Arc::ptr_eq(&doc, &registry.lookup(&doc.token).unwrap()));
+}
+
+#[test]
+fn abandoned_requests_do_not_exhaust_the_pending_grant_budget() {
+    let (_dir, path, _) = fixture();
+    let registry = Arc::new(Registry::<Offline>::default());
+    let scope = registry.scope();
+    for _ in 0..520 {
+        let id = scope.authorize(request(&path), TTL).unwrap().grant_id;
+        registry.cancel_pending(&id, "main");
+    }
+    assert_eq!(scope.active().unwrap().grants.len(), 0);
+    assert!(scope.authorize(request(&path), TTL).is_ok());
+}

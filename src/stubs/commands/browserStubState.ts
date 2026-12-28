@@ -70,6 +70,7 @@ export interface StubHistoryStack {
 }
 
 export interface StubGrant {
+  ownerWindow: string;
   path: string;
   name: string;
   source: string;

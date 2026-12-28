@@ -13,6 +13,12 @@ def measure(ctx: StepContext, args: Any) -> None:
         run(ctx, args)
 
 
+@verb("assert_cancelled_local_grant")
+def cancelled_grant(ctx: StepContext, args: Any) -> None:
+    from ..local_grant_observation import run
+    run(ctx, args, "browser")
+
+
 @verb("assert_file_open_bytes")
 def file_bytes(ctx: StepContext, args: Any) -> None:
     from ..file_open_observation import run

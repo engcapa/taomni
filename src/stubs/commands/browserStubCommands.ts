@@ -165,7 +165,9 @@ async function requestOpen(args: { request?: { requestId?: string; source?: stri
     mode = target.disposition === "opened" ? "open" : "focus";
   } else {
     const grant = state.grants[resource.grantId];
-    if (!grant || grant.expiresAt < Date.now()) throw browserError("SOURCE_CHANGED", false, "stub-grant");
+    if (!grant) throw browserError("STALE_OWNER", true, "grant-unknown");
+    if (grant.ownerWindow !== caller) throw browserError("STALE_OWNER", true, "grant-owner");
+    if (grant.expiresAt <= Date.now()) throw browserError("STALE_OWNER", true, "grant-expired");
     let existingTab: BrowserTab | undefined;
     for (const candidate of Object.values(state.groups)) {
       existingTab = candidate.tabs.find((tab) => tab.kind === "local" && tab.local?.path === grant.path);
@@ -297,8 +299,8 @@ function grantLocal(args: { path?: string; source?: string; readOnlyReason?: str
   const name = path.split(/[\\/]/).pop() || path;
   const state = loadState();
   const grantId = nextId(state, "grant");
-  const expiresAt = Date.now() + 120_000;
-  state.grants[grantId] = { path, name, source: String(args.source ?? "local"), readOnlyReason: args.readOnlyReason, expiresAt };
+  const expiresAt = Date.now() + 60_000;
+  state.grants[grantId] = { ownerWindow: currentWindowLabel(), path, name, source: String(args.source ?? "local"), readOnlyReason: args.readOnlyReason, expiresAt };
   saveState(state);
   return { grantId, path, name, source: String(args.source ?? "local"), ...(args.readOnlyReason ? { readOnlyReason: args.readOnlyReason } : {}), expiresAt };
 }
@@ -446,6 +448,15 @@ export async function invokeBrowser<T = unknown>(command: string, args: Record<s
     case "browser_release":
       releaseBrowser(args as never);
       return undefined as T;
+    case "viewer_local_html_cancel_grant": {
+      const state = loadState();
+      const id = String(args.grantId ?? "");
+      if (state.grants[id]?.ownerWindow === currentWindowLabel()) {
+        delete state.grants[id];
+        saveState(state);
+      }
+      return undefined as T;
+    }
     case "browser_local_grant":
       return grantLocal(args as never) as T;
     case "browser_popup_permissions": {

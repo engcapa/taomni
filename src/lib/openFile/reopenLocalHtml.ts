@@ -1,4 +1,4 @@
-import type { LocalHtmlOpenProvider, PreviewOpenOutcome } from "./localHtml";
+import { returnUnusedGrant, waitForPreviewPolicy, type LocalHtmlOpenProvider, type PreviewOpenOutcome } from "./localHtml";
 
 interface RestoreRequest {
   ownerId: string;
@@ -10,7 +10,7 @@ interface RestoreRequest {
 }
 
 interface RestoreProvider extends Pick<LocalHtmlOpenProvider,
-  "preparePolicy" | "nextRequestId" | "grant" | "reference" | "failure"
+  "preparePolicy" | "nextRequestId" | "grant" | "revoke" | "reference" | "failure"
 > {
   reopen(ownerId: string, grantId: string): Promise<boolean>;
 }
@@ -36,6 +36,7 @@ export async function reopenLocalHtmlWithProvider(
     return { kind: "failed", code: "POLICY_DENIED", detail: "Unknown local document source.", retryable: false };
   }
 
+  let unused: string | undefined;
   try {
     const migration = provider.preparePolicy().catch(() => undefined);
     const grant = await provider.grant({
@@ -43,15 +44,17 @@ export async function reopenLocalHtmlWithProvider(
       ...(source === "mail-attachment" ? { requestId: provider.nextRequestId() } : {}),
       ...(readOnlyReason ? { readOnlyReason } : {}),
     });
+    unused = grant?.grantId;
     const afterGrant = obsolete();
     if (afterGrant) return afterGrant;
     if (!grant?.grantId) {
       return { kind: "failed", code: "UNAVAILABLE", detail: "The local file could not be granted.", retryable: true };
     }
-    await migration;
+    await waitForPreviewPolicy(migration, request.signal);
     const afterPolicy = obsolete();
     if (afterPolicy) return afterPolicy;
     const accepted = await provider.reopen(ownerId, grant.grantId);
+    if (accepted) unused = undefined;
     const afterOpen = obsolete();
     if (afterOpen) return afterOpen;
     if (!accepted) {
@@ -63,5 +66,7 @@ export async function reopenLocalHtmlWithProvider(
     };
   } catch (error) {
     return obsolete() ?? provider.failure(error);
+  } finally {
+    if (unused) await returnUnusedGrant(provider, unused);
   }
 }

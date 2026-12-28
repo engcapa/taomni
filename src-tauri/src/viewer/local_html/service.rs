@@ -89,6 +89,18 @@ impl<S: ManagedSession> Registry<S> {
         index.tokens.lookup(token)
     }
 
+    /// The active profile may already have changed since issuance. Search
+    /// existing scopes only, without starting a service or holding the index
+    /// while acquiring profile locks. Never report whether a grant existed.
+    pub(crate) fn cancel_pending(&self, id: &str, owner: &str) {
+        let scopes = lock(&self.index).scopes.clone();
+        for scope in scopes.into_iter().filter_map(|weak| weak.upgrade()) {
+            if lock(&scope).grants.cancel_pending(id, owner) {
+                return;
+            }
+        }
+    }
+
     /// Permanently close the process registry before temporary file cleanup.
     /// An open already holding a profile lock may finish its mutation, but
     /// cannot publish a usable capability and will be drained below.

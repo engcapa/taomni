@@ -11,6 +11,7 @@
 import {
   browserLocalGrant, nextBrowserRequestId, toBrowserError, type BrowserError, type BrowserOpenDisposition, type BrowserTab,
 } from "../ipc/browser";
+import { cancelLocalHtmlGrant } from "../ipc/localHtml";
 import { openBrowserLocalGrant } from "./openBrowser";
 import { ensureLegacyHtmlPreferencesMigrated } from "./localHtmlPreferences";
 import { documentPathKey } from "../openFile/pathIdentity";
@@ -124,6 +125,7 @@ export async function openLocalHtml(request: OpenLocalHtmlRequest): Promise<Loca
     preparePolicy: ensureLegacyHtmlPreferencesMigrated,
     nextRequestId: () => nextBrowserRequestId("open"),
     grant: browserLocalGrant,
+    revoke: cancelLocalHtmlGrant,
     existingOwner: (path, source) => findLocalTab(useBrowserStore.getState().snapshot, path, source)?.id,
     async open(grantId, requestId) {
       const out = await openBrowserLocalGrant(grantId, "local-html", requestId);
@@ -155,6 +157,7 @@ export async function reopenLocalHtmlTab(args: {
     preparePolicy: ensureLegacyHtmlPreferencesMigrated,
     nextRequestId: () => nextBrowserRequestId("reopen"),
     grant: browserLocalGrant,
+    revoke: cancelLocalHtmlGrant,
     async reopen(tabId, grantId) {
       const opened = await applyBrowserAction({ type: "local.open", tabId, grantId });
       return Boolean(opened?.accepted);

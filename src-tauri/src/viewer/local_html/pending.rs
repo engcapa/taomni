@@ -154,6 +154,20 @@ impl PendingGrants {
         self.opening.clear();
     }
 
+    /// The original requester can relinquish an unused capability, never a
+    /// consumed grant or the replacement issued to an attachment recipient.
+    pub(super) fn cancel_pending(&mut self, id: &str, owner: &str) -> bool {
+        if self
+            .records
+            .get(id)
+            .is_some_and(|record| record.owner_window == owner)
+        {
+            self.records.remove(id);
+            return true;
+        }
+        false
+    }
+
     pub(crate) fn revoke_source(&mut self, source: LocalSource) {
         self.validating
             .retain(|weak| weak.upgrade().is_some_and(|v| v.source != source));

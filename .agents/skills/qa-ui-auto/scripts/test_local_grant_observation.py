@@ -1,0 +1,65 @@
+import hashlib
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+import unittest
+from unittest.mock import Mock
+
+from qa_ui_auto.local_grant_observation import native, run
+from qa_ui_auto.steps import StepError
+
+
+class LocalGrantObservation(unittest.TestCase):
+    def setUp(self):
+        temp = TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        root = Path(temp.name).resolve() / "file-open-0123456789"
+        root.mkdir()
+        self.path = root / "report.html"
+        self.path.write_bytes(b"<p>report</p>")
+        self.result = dict(issued=True, cancelledTwice=True, beforeExpiry=True,
+                           staleOwner=True, unknownGrant=True)
+        self.ctx = SimpleNamespace(
+            fixture_context=SimpleNamespace(case_id="TC-BV2-005", values={"file_open_root": str(root)}),
+            case_dir=root.parent, session=Mock(),
+        )
+        (self.ctx.case_dir / "file-open-fixture.json").write_text(json.dumps({
+            "schema": "qa.file-open-fixture.v1", "root": str(root), "mode": "native",
+            "files": {"report.html": hashlib.sha256(self.path.read_bytes()).hexdigest()},
+        }), encoding="utf-8")
+
+    def test_fixed_native_grant_and_redacted_result(self):
+        self.ctx.session.execute.side_effect = [True, self.result, True]
+        receipt = native(self.ctx, None)
+        self.assertIn("grant-unknown", receipt)
+        self.assertNotIn(str(self.path), receipt)
+        self.assertIn("delete window", self.ctx.session.execute.call_args.args[0])
+
+    def test_bad_invocation_never_reaches_the_window(self):
+        with self.assertRaises(StepError):
+            native(self.ctx, {"path": "report.html"})
+        self.ctx.fixture_context.case_id = "other"
+        with self.assertRaises(StepError):
+            native(self.ctx, None)
+        self.ctx.session.execute.assert_not_called()
+
+    def test_changed_fixture_is_not_admitted(self):
+        self.path.write_bytes(b"changed")
+        with self.assertRaises(StepError):
+            native(self.ctx, None)
+        self.ctx.session.execute.assert_not_called()
+
+    def test_expiry_other_rejections_and_successful_opens_do_not_count(self):
+        for key in self.result:
+            self.ctx.session.execute.side_effect = [True, {**self.result, key: False}, True]
+            with self.assertRaises(StepError):
+                native(self.ctx, None)
+        self.ctx.session.execute.side_effect = [True, {"accepted": True}, True]
+        with self.assertRaises(StepError):
+            native(self.ctx, None)
+
+    def test_browser_cannot_consume_native_fixture(self):
+        self.ctx.case_id = "TC-BV2-005"
+        with self.assertRaises(StepError):
+            run(self.ctx, None, "browser")

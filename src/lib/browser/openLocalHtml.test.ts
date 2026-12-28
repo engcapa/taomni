@@ -5,12 +5,14 @@ const mocks = vi.hoisted(() => {
   return {
     listeners,
     grant: vi.fn(),
+    revoke: vi.fn(),
     openLocal: vi.fn(),
     applyBrowserAction: vi.fn(),
     migrate: vi.fn(),
     state: { snapshot: { group: { tabs: [] as unknown[] } } },
   };
 });
+vi.mock("../ipc/localHtml", () => ({ cancelLocalHtmlGrant: mocks.revoke }));
 vi.mock("../ipc/browser", async (original) => ({
   ...await original<typeof import("../ipc/browser")>(),
   browserLocalGrant: mocks.grant,
@@ -62,6 +64,54 @@ describe("openLocalHtml single entry transaction", () => {
     complete();
     await expect(pending).resolves.toMatchObject({ kind: kind === "open" ? "opened" : "reused" });
     expect(kind === "open" ? mocks.openLocal : mocks.applyBrowserAction).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["open", "restore"])("revokes a pending %s grant immediately on abort while policy is unresolved", async (kind) => {
+    const controller = new AbortController();
+    let complete!: () => void;
+    mocks.migrate.mockReturnValueOnce(new Promise<void>((resolve) => { complete = resolve; }));
+    const request = { path: "/docs/report.html", source: "local" as const, signal: controller.signal };
+    const pending = kind === "open"
+      ? openLocalHtml({ ...request, documentKey: request.path })
+      : reopenLocalHtmlTab({ ...request, tabId: "tab-restored" });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    controller.abort();
+    try {
+      await vi.waitFor(() => expect(mocks.revoke).toHaveBeenCalledWith("grant-1"));
+      await expect(pending).resolves.toEqual({ kind: "cancelled" });
+    } finally {
+      complete();
+    }
+    expect(mocks.revoke).toHaveBeenCalledTimes(1);
+    expect(mocks.openLocal).not.toHaveBeenCalled();
+    expect(mocks.applyBrowserAction).not.toHaveBeenCalled();
+  });
+
+  it("releases a late grant even when revocation fails after a window closes", async () => {
+    const controller = new AbortController();
+    mocks.grant.mockImplementationOnce(async () => {
+      controller.abort();
+      return { grantId: "late" };
+    });
+    mocks.revoke.mockRejectedValueOnce(new Error("closed window"));
+    const result = await openLocalHtml({ documentKey: "/a.htm", path: "/a.htm", source: "local", signal: controller.signal });
+    expect(result).toEqual({ kind: "cancelled" });
+    expect(mocks.revoke).toHaveBeenCalledWith("late");
+    expect(mocks.openLocal).not.toHaveBeenCalled();
+  });
+
+  it("releases only rejected handoffs and keeps accepted queued grants live", async () => {
+    const request = { documentKey: "/a.htm", path: "/a.htm", source: "local" as const };
+    mocks.openLocal.mockRejectedValueOnce({ code: "CANCELLED", retryable: false });
+    await expect(openLocalHtml(request)).resolves.toEqual({ kind: "cancelled" });
+    expect(mocks.revoke).toHaveBeenCalledWith("grant-1");
+    mocks.applyBrowserAction.mockResolvedValueOnce({ accepted: false });
+    await expect(reopenLocalHtmlTab({ ...request, tabId: "old" })).resolves.toMatchObject({ kind: "failed" });
+    expect(mocks.revoke).toHaveBeenCalledTimes(2);
+    mocks.openLocal.mockResolvedValueOnce({ operationId: "queued", disposition: "queued" });
+    setLocalHtmlTabWaitMsForTests(0);
+    await expect(openLocalHtml(request)).resolves.toMatchObject({ kind: "opened" });
+    expect(mocks.revoke).toHaveBeenCalledTimes(2);
   });
 
   it("grants, requests the browser open and returns a stable reference", async () => {

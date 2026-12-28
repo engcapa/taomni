@@ -107,6 +107,8 @@ def register(register_verb: RegisterVerb, verbs: dict[str, NativeVerb]) -> None:
     from .restore_relaunch import run_mfa as native_confirm_mfa_upgrade_relaunch
     register_verb("native_confirm_restore_relaunch")(native_confirm_restore_relaunch)
     register_verb("native_confirm_mfa_upgrade_relaunch")(native_confirm_mfa_upgrade_relaunch)
+    from .local_grant_observation import native as assert_cancelled_local_grant
+    register_verb("assert_cancelled_local_grant")(assert_cancelled_local_grant)
     from .browser_residue_observation import run as assert_browser_residue
     register_verb("assert_browser_residue")(assert_browser_residue)
     from .module_signed_observation import run as module_signed_probe

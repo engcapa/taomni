@@ -590,7 +590,7 @@ export async function applyAction(state: BrowserStubState, lease: StubLease, act
     case "local.reload": {
       const tab = requireTab(action.tabId);
       if (!tab.local) throw browserError("NOT_FOUND", false);
-      const grant: StubGrant = { path: tab.local.path, name: tab.local.name, source: tab.local.source, readOnlyReason: tab.local.readOnlyReason, expiresAt: Date.now() + 1000 };
+      const grant: StubGrant = { ownerWindow: label, path: tab.local.path, name: tab.local.name, source: tab.local.source, readOnlyReason: tab.local.readOnlyReason, expiresAt: Date.now() + 1000 };
       const generation = tab.local.documentGeneration + 1;
       try {
         const preview = await openBrowserLocalPreview({

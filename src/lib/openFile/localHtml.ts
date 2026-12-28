@@ -39,11 +39,33 @@ export interface LocalHtmlOpenProvider {
   nextRequestId(): string;
   grant(request: { path: string; source: LocalHtmlOpenSource; requestId?: string; readOnlyReason?: string }):
     Promise<{ grantId: string; path?: string }>;
+  revoke(grantId: string): Promise<void>;
   existingOwner(path: string, source: LocalHtmlOpenSource): string | undefined;
   open(grantId: string, requestId?: string): Promise<{ ownerId?: string; operationId: string; disposition: LocalHtmlDisposition }>;
   waitForOwner(path: string, source: LocalHtmlOpenSource, disposition: LocalHtmlDisposition, current: () => boolean): Promise<string | undefined>;
   reference(ownerOrOperationId: string): string;
   failure(error: unknown): LocalHtmlFailure | { kind: "cancelled" };
+}
+
+/** An unresolved policy read must not retain a cancelled grant. The shared
+ * read can finish independently, including for a later document request.
+ */
+export function waitForPreviewPolicy(policy: Promise<unknown>, signal?: AbortSignal): Promise<unknown> {
+  if (!signal) return policy;
+  if (signal.aborted) return Promise.resolve();
+  let abort!: () => void;
+  const cancelled = new Promise<void>((resolve) => { abort = resolve; });
+  signal.addEventListener("abort", abort, { once: true });
+  return Promise.race([policy, cancelled]).finally(() => signal.removeEventListener("abort", abort));
+}
+
+export async function returnUnusedGrant(provider: Pick<LocalHtmlOpenProvider, "revoke">, id: string): Promise<void> {
+  try {
+    await provider.revoke(id);
+  } catch {
+    // Window teardown and native expiry also revoke outstanding grants.
+    // Cleanup must not replace the original cancellation or failure.
+  }
 }
 
 export async function openLocalHtmlWithProvider(
@@ -64,21 +86,27 @@ export async function openLocalHtmlWithProvider(
   // settles. Failure to read/migrate legacy preferences retains old safe policy.
   const migration = provider.preparePolicy().catch(() => undefined);
   const requestId = request.requestId ?? (request.source === "mail-attachment" ? provider.nextRequestId() : undefined);
+  let unused: string | undefined;
   try {
     const grant = await provider.grant({
       path, source: request.source,
       ...(request.readOnlyReason ? { readOnlyReason: request.readOnlyReason } : {}),
       ...(requestId ? { requestId } : {}),
     });
+    unused = grant?.grantId;
+    const afterGrant = obsolete();
+    if (afterGrant) return { kind: afterGrant };
     if (!grant?.grantId) {
       return { kind: "failed", code: "UNAVAILABLE", detail: "The local file could not be granted.", retryable: true };
     }
     const grantPath = grant.path || path;
-    await migration;
-    const afterGrant = obsolete();
-    if (afterGrant) return { kind: afterGrant };
+    await waitForPreviewPolicy(migration, request.signal);
+    const afterPolicy = obsolete();
+    if (afterPolicy) return { kind: afterPolicy };
     const reusedBefore = Boolean(provider.existingOwner(grantPath, request.source));
     const result = await provider.open(grant.grantId, requestId);
+    // Queued and detached opens now belong to the receiving window.
+    unused = undefined;
     const afterOpen = obsolete();
     if (afterOpen) return { kind: afterOpen };
     const ownerId = result.ownerId || await provider.waitForOwner(
@@ -97,5 +125,7 @@ export async function openLocalHtmlWithProvider(
   } catch (error) {
     const reason = obsolete();
     return reason ? { kind: reason } : provider.failure(error);
+  } finally {
+    if (unused) await returnUnusedGrant(provider, unused);
   }
 }
