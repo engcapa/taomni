@@ -180,3 +180,45 @@ fn native_discovery_rejects_broad_acl_links_and_untrusted_profile_without_touchi
         b"protected"
     );
 }
+
+#[test]
+#[ignore = "hosted Windows only: actual SQLite inheritance, linked and shared legacy files"]
+fn native_private_database_rejects_unsafe_files_without_changing_existing_data() {
+    let (temp, non_inheriting) = owned_root();
+    assert!(PrivateSqlite::open(&non_inheriting.join("test.db"), true).is_err());
+    assert!(!non_inheriting.join("test.db").exists());
+    let profile = temp.path().join("sqlite");
+    create_sqlite_directory(&profile).unwrap();
+    let root = ProfileDirectory::open(&profile, true).unwrap();
+    let broad = root.identity.private_file_sddl() + "(A;;GR;;;WD)";
+    let lock = profile.join("orchestration.writer.lock");
+    file_with_acl(&root, "orchestration.writer.lock", &broad, b"old");
+    assert!(PrivateWriter::open(&lock).is_err());
+    assert_eq!(std::fs::read(&lock).unwrap(), b"old");
+    std::fs::remove_file(&lock).unwrap();
+    let writer = PrivateWriter::open(&lock).unwrap();
+    assert!(std::fs::rename(&lock, profile.join("moved")).is_err());
+    writer.verify().unwrap();
+    let db = profile.join("test.db");
+    file_with_acl(&root, "test.db", &broad, b"old");
+    assert!(PrivateSqlite::open(&db, false).is_err());
+    assert!(PrivateSqlite::open(&db, true).is_err());
+    assert_eq!(std::fs::read(&db).unwrap(), b"old");
+    std::fs::remove_file(&db).unwrap();
+    let guard = PrivateSqlite::open(&db, true).unwrap();
+    assert!(std::fs::rename(&db, profile.join("moved")).is_err());
+    for name in ["test.db-wal", "test.db-shm", "test.db-journal"] {
+        file_with_acl(&root, name, &broad, b"preserve");
+        let sidecar = profile.join(name);
+        assert!(guard.verify().is_err());
+        assert!(PrivateSqlite::open(&db, false).is_err());
+        assert_eq!(std::fs::read(&sidecar).unwrap(), b"preserve");
+        std::fs::remove_file(&sidecar).unwrap();
+        std::fs::write(profile.join("other"), b"untouched").unwrap();
+        std::fs::hard_link(profile.join("other"), &sidecar).unwrap();
+        assert!(guard.verify().is_err());
+        assert!(writer.verify().is_ok());
+        std::fs::remove_file(&sidecar).unwrap();
+        guard.verify().unwrap();
+    }
+}

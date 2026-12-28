@@ -121,6 +121,32 @@ impl LogonIdentity {
         self.exact_dacl(pipe, &[FILE_GENERIC_READ_WRITE, GENERIC_READ_WRITE])
     }
 
+    pub(super) fn sqlite_directory_sddl(&self) -> String {
+        format!("O:{}D:P(A;OICI;FA;;;{})", self.sid, self.sid)
+    }
+
+    /// SQLite creates journals with inherited ACLs. A trusted writer-only
+    /// directory is insufficient if other SIDs can read its future files.
+    pub(super) fn verify_sqlite_acl(&self, handle: BorrowedHandle<'_>, directory: bool) -> bool {
+        actual_acl(handle).is_ok_and(|acl| {
+            acl.owner == self.sid
+                && acl.entries.iter().all(|ace| {
+                    ace.kind == 1
+                        || (ace.kind == 0
+                            && (self.trusted_host_sid(&ace.sid)
+                                || (directory && ace.flags & 8 != 0 && ace.sid == "S-1-3-0")))
+                })
+                && (!directory
+                    || acl.entries.iter().any(|ace| {
+                        ace.kind == 0
+                            && ace.flags & 1 != 0
+                            && ace.sid == self.sid
+                            && (ace.mask & 0x001f_01ff == 0x001f_01ff
+                                || ace.mask & 0x1000_0000 != 0)
+                    }))
+        })
+    }
+
     pub(super) fn private_file_sddl(&self) -> String {
         format!("O:{}D:P(A;;FA;;;{})", self.sid, self.sid)
     }

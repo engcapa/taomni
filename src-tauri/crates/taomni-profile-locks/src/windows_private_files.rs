@@ -4,6 +4,10 @@
 //! The profile's actual owner and writable trustees are checked, not inferred
 //! from a path under APPDATA. This protects against other normal OS users,
 //! not the trusted SID itself, SYSTEM or a machine administrator.
+#[path = "windows_private_sqlite.rs"]
+mod sqlite;
+pub use sqlite::{PrivateSqlite, PrivateWriter, create_sqlite_directory};
+
 use crate::windows_identity::LogonIdentity;
 use std::{
     ffi::{OsStr, OsString, c_void},
@@ -268,8 +272,16 @@ fn local_drive(root: &File) -> io::Result<PathBuf> {
 pub fn create_private_directory(path: &Path) -> io::Result<()> {
     let identity = LogonIdentity::current()?;
     create_directory_with_descriptor(path, &identity.private_file_sddl())?;
+    verify_private_directory(path)
+}
+
+/// Reject inherited or shared access before listing an existing private directory.
+pub fn verify_private_directory(path: &Path) -> io::Result<()> {
     let root = ProfileDirectory::open(path, false)?;
-    if !identity.verify_private_file_dacl(root.handle.as_handle()) {
+    if !root
+        .identity
+        .verify_private_file_dacl(root.handle.as_handle())
+    {
         return Err(unsafe_object());
     }
     Ok(())
