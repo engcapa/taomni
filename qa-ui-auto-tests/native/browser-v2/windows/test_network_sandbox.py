@@ -1,12 +1,15 @@
 """Check the private Chromium seed and network AppContainer scope."""
+import os
 from pathlib import Path
+import secrets
 import sys
 import tempfile
 import unittest
 
 if sys.platform == "win32":
-    from network_sandbox import authorize_runtime, network_sid, seed_profile, state_after
-    from package_qa import PROFILE
+    from candidate import EXE
+    from network_sandbox import authorize_runtime, inherited_rx, network_sid, seed_profile, state_after
+    from package_qa import PROFILE, VERSION
 
 
 @unittest.skipUnless(sys.platform == "win32", "Windows only")
@@ -15,6 +18,30 @@ class NetworkTests(unittest.TestCase):
         path = Path("C:/one/runtime/taomni_cef_qa.exe")
         self.assertEqual(network_sid(path), network_sid(path))
         self.assertNotEqual(network_sid(path), network_sid(Path("C:/two/runtime/taomni_cef_qa.exe")))
+
+    def test_disposable_sid_inherits_read_and_execute_only_inside_the_runtime(self):
+        root = Path(os.environ["LOCALAPPDATA"]) / "Temp" / ("TaomniCefQA-" + secrets.token_hex(16))
+        self.assertFalse(root.exists())
+        root.mkdir()
+        # The test creates only two inert files. Remove exactly those and
+        # their empty, test-owned parents even on failed assertions.
+        self.addCleanup(root.rmdir)
+        runtime = root
+        for segment in (PROFILE, "plugins", "tao-browser", "runtime", VERSION + "-" + "1" * 16 + "-" + "2" * 16):
+            runtime = runtime / segment
+            runtime.mkdir()
+            self.addCleanup(runtime.rmdir)
+        code = runtime / EXE
+        data = root / PROFILE / "unrelated.txt"
+        for file in [code, data]:
+            file.write_bytes(b"inert")
+            self.addCleanup(file.unlink)
+        sid = network_sid(code)
+        self.assertFalse(inherited_rx(code, sid))
+        self.assertEqual(authorize_runtime(runtime), sid)
+        self.assertTrue(inherited_rx(code, sid))
+        self.assertFalse(inherited_rx(data, sid))
+        self.assertFalse(inherited_rx(code, network_sid(data)))
 
     def test_only_a_fresh_profile_can_receive_the_sandbox_setting(self):
         with tempfile.TemporaryDirectory() as temp:

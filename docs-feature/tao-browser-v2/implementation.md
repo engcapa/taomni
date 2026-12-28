@@ -231,7 +231,7 @@
 - **qa-ui-auto 覆盖增强**　增强或承接 TC-BROWSER-077、TC-MODULES-053。拟补 `TC-BV2-011`（N，`TC-BV2-011-engine-launch.testcase.yaml`）。
 - **新增步骤与通过条件**　启动签名应用，合成站首帧和 JS 标记匹配。逐类采沙箱、句柄、环境与子进程；沙箱不足时零请求。强停 Core、慢启动及连续退出后无所属残留，无关进程存活。
 
-- **Windows 控制窗实测**　同一 QA 构建初次因 Windows 信任失败在 bootstrap 退出。改为在每次物化的独立运行树启动，用户批准的临时信任条件下，实测主窗、入口 DLL 与空白页。默认 NetworkService 为无沙箱的中完整性令牌，已在加载 fixture 前拒绝，Job 清空，原件复验和卸载通过，证书库已恢复。后续加入精确网络容器 SID、只读执行权限及运行时令牌复核，待实测；31 项 Windows Python 测试通过。详见[控制窗与沙箱记录](cef-windows-observations.md)。此结果未通过 02B，不能用于 02E 签收。
+- **Windows 控制窗实测**　同一 QA 构建初次因 Windows 信任失败在 bootstrap 退出。改为在每次物化的独立运行树启动，用户批准的临时信任条件下，实测主窗、入口 DLL 与空白页。默认 NetworkService 为无沙箱的中完整性令牌，已在加载 fixture 前拒绝，Job 清空，原件复验和卸载通过，证书库已恢复。随后两次均在空白页前返回 ERR_ABORTED。新 Job 观察器记录 15 个子进程以 0xC0000135 退出，CEF 日志确认其中 5 次为 GPU。已验证 11 个运行文件的精确 SID 只读执行权限。查明官方启动器改变工作目录，客户端实际使用的 profile 与预置网络策略分离，NetworkService 仍为 none。44 项 Windows Python 测试通过；两轮证书、进程和临时安装均已清理。详见[控制窗与沙箱记录](cef-windows-observations.md)。此结果未通过 02B，不能用于 02E 签收。
 
 <a id="task-02c"></a>
 ### TASK-02C　画面呈现与真实输入

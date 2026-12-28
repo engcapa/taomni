@@ -10,13 +10,55 @@ from pathlib import Path
 import re
 import subprocess
 
-from candidate import EXE, require
+from candidate import EXE, QA_IMAGES, VENDOR, require
 from package_qa import PROFILE, SLUG, VERSION
-from win_process import PTR, api, display_sid, security
+from win_process import PTR, api, checked, display_sid, local_free, security
 
 userenv = c.WinDLL("userenv", use_last_error=True)
 derive = api(userenv, "DeriveAppContainerSidFromAppContainerName", w.LONG, w.LPCWSTR, c.POINTER(PTR))
 free_sid = api(security, "FreeSid", PTR, PTR)
+get_security = api(security, "GetNamedSecurityInfoW", w.DWORD, w.LPCWSTR, w.DWORD, w.DWORD,
+                   PTR, PTR, c.POINTER(PTR), PTR, c.POINTER(PTR))
+get_ace = api(security, "GetAce", w.BOOL, PTR, w.DWORD, c.POINTER(PTR))
+valid_sid = api(security, "IsValidSid", w.BOOL, PTR)
+READ_EXECUTE = 0x1200A9  # FILE_GENERIC_READ | FILE_GENERIC_EXECUTE
+
+
+def inherited_rx(path: Path, sid: str) -> bool:
+    """Read the actual DACL for an inherited allow ACE on a regular file."""
+    require(path.resolve() == path and path.is_file() and path.stat().st_nlink == 1,
+            "redirected or missing network code")
+    acl, descriptor = PTR(), PTR()
+    error = get_security(str(path), 1, 4, None, None, c.byref(acl), None, c.byref(descriptor))
+    if error:
+        raise c.WinError(error)
+    try:
+        require(acl.value, "missing network service DACL")
+        # The Windows ACL header contains AceCount at offset 4. GetAce
+        # bounds-checks each entry in this system-allocated descriptor.
+        count = w.WORD.from_address(acl.value + 4).value
+        masks = []
+        for index in range(count):
+            ace = PTR()
+            checked(get_ace(acl, index, c.byref(ace)))
+            offset = ace.value
+            if c.c_ubyte.from_address(offset).value != 0:  # ACCESS_ALLOWED_ACE_TYPE
+                continue
+            flags = c.c_ubyte.from_address(offset + 1).value
+            require(w.WORD.from_address(offset + 2).value >= 16 and valid_sid(offset + 8),
+                    "malformed network file ACE")
+            if display_sid(offset + 8) == sid:
+                if not flags & 0x10 or flags & 0x08:  # INHERITED_ACE, INHERIT_ONLY_ACE
+                    return False
+                masks.append(w.DWORD.from_address(offset + 4).value)
+        return masks == [READ_EXECUTE]
+    finally:
+        local_free(descriptor)
+
+
+def observed_access(runtime: Path, sid: str) -> dict:
+    files = sorted(QA_IMAGES | {VENDOR, "icudtl.dat", "resources.pak", "v8_context_snapshot.bin"})
+    return {name: inherited_rx(runtime / name, sid) for name in files}
 
 
 def network_sid(exe: Path) -> str:

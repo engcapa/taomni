@@ -139,6 +139,13 @@ class LocalPipe:
 def inspect_token(pid: int) -> dict:
     # Query only job members via their documented Windows process/token APIs.
     process = _winapi.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+    try:
+        return inspect_process_token(process)
+    finally:
+        close(process)
+
+
+def inspect_process_token(process: int) -> dict:
     token = HANDLE()
     try:
         checked(get_token(process, 8, c.byref(token)))  # TOKEN_QUERY
@@ -156,11 +163,16 @@ def inspect_token(pid: int) -> dict:
         if app_container.value:
             checked(get_info(token, 31, buf, len(buf), c.byref(count)))  # TokenAppContainerSid
             result["containerSid"] = display_sid(PTR.from_buffer(buf).value)
+            # TokenIsLessPrivilegedAppContainer is distinct from TokenIsAppContainer.
+            lpac = DWORD()
+            if get_info(token, 46, c.byref(lpac), 4, c.byref(count)):
+                result["lpac"] = bool(lpac.value)
+            else:
+                result["lpacQueryError"] = c.get_last_error()
         return result
     finally:
         if token.value:
             close(token)
-        close(process)
 
 
 class Job:

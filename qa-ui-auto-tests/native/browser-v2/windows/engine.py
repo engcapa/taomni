@@ -6,6 +6,7 @@ from ctypes import wintypes as w
 import json
 import os
 from pathlib import Path
+import re
 import secrets
 import time
 
@@ -13,8 +14,9 @@ from PIL import ImageGrab
 import psutil
 
 from candidate import CLIENT, EXE, VERSION, require
+from job_timeline import JobTimeline, SERVICE, error_kind, reviewed_switches
 from runtime_tree import verify_for_launch
-from network_sandbox import authorize_runtime, seed_profile, state_after
+from network_sandbox import authorize_runtime, observed_access, seed_profile, state_after
 from win_process import Job, LocalPipe, api, checked, inspect_token
 
 user = c.WinDLL("user32", use_last_error=True)
@@ -44,26 +46,18 @@ def observe_members(job: Job, runtime: Path) -> list[dict]:
     for pid in sorted(job.members()):
         process = psutil.Process(pid)
         require(Path(process.exe()).resolve() == runtime / EXE, "job image outside verified runtime")
-        args = process.cmdline()[1:]
-        switches = {arg.partition("=")[0]: arg.partition("=")[2]
-                    for arg in args if arg.startswith("--")}
-        require(not {"--no-sandbox", "--disable-gpu-sandbox", "--single-process",
-                     "--remote-debugging-port", "--remote-debugging-pipe",
-                     "--disable-web-security", "--in-process-gpu"}.intersection(switches),
-                "forbidden switch in observed command")
+        args = process.cmdline()
+        require(bool(args), "missing observed command")
+        classification = reviewed_switches(args[1:])
+        parent = process.ppid()
         if pid == job.pid:
-            require("--type" not in switches and process.ppid() == os.getpid(),
+            require(classification["role"] == "browser" and parent == os.getpid(),
                     "bootstrap must be the supervisor's browser child")
-            role = "browser"
         else:
-            role = switches.get("--type", "")
-            require(role and role != "browser" and process.ppid() == job.pid,
+            require(classification["role"] != "browser" and parent == job.pid,
                     "unreviewed CEF process ancestry")
-        item = {"pid": pid, "role": role, "parentPid": process.ppid(), **inspect_token(pid),
+        item = {"pid": pid, **classification, "parentPid": parent, **inspect_token(pid),
                 "rssBytes": process.memory_info().rss, "handles": process.num_handles()}
-        if role == "utility":
-            item["service"] = switches.get("--utility-sub-type", "")
-            item["sandbox"] = switches.get("--service-sandbox-type", "default")
         result.append(item)
     return result
 
@@ -72,7 +66,7 @@ def check_sandbox(members: list[dict], expected_sid: str) -> None:
     roles = [item["role"] for item in members]
     require(roles.count("browser") == 1 and roles.count("gpu-process") == 1 and "renderer" in roles,
             "missing or duplicate principal CEF roles")
-    networks = [item for item in members if item.get("service") == "network.mojom.NetworkService"]
+    networks = [item for item in members if item.get("service") == SERVICE]
     require(len(networks) == 1, "expected one network service")
     network = networks[0]
     require(network["role"] == "utility" and network["sandbox"] == "network"
@@ -123,6 +117,40 @@ def frame(hwnd: int, path: Path) -> bool:
             and colors.get((93, 225, 191), 0) > 500 and colors.get((255, 255, 255), 0) > 500)
 
 
+def client_error(line: str, phase: str) -> dict | None:
+    if line == "create-error":
+        return {"phase": phase, "event": line}
+    parsed = re.fullmatch(r"(load-error|renderer-exit|initialize-error) (-?[0-9]{1,10})", line)
+    if not parsed:
+        return None
+    event, value = parsed.groups()
+    code = int(value)
+    require(-(2**31) <= code < 2**31, "invalid CEF callback code")
+    item = {"phase": phase, "event": event, "code": code}
+    if event == "load-error" and code == -3:
+        item["name"] = "ERR_ABORTED"
+    return item
+
+
+def capture_failure(job: Job, runtime: Path, record: dict, started: float) -> None:
+    """A failed observation stays failed, even if the error path exits cleanly."""
+    snapshot = record["failureSnapshot"] = {"ms": round((time.monotonic() - started) * 1000, 2)}
+    try:
+        snapshot["pids"] = sorted(job.members())
+        snapshot["members"] = observe_members(job, runtime)
+    except (OSError, psutil.Error, ValueError) as error:
+        snapshot["censusError"] = error_kind(error)
+    if "clientError" in record:
+        # This compiled client requests its own close after OnLoadError.
+        # Let Windows report natural exits before killing any survivors.
+        deadline = time.monotonic() + 1.5
+        while time.monotonic() < deadline and job.exit_status() is None:
+            time.sleep(0.005)
+    status = job.exit_status()
+    if status is not None:
+        record["exitCode"] = status
+
+
 def exercise(job: Job, pipe: LocalPipe, runtime: Path, output: Path, mode: str,
              record: dict, started: float) -> None:
     events = record["events"]
@@ -136,20 +164,27 @@ def exercise(job: Job, pipe: LocalPipe, runtime: Path, output: Path, mode: str,
     seen = set()
     while time.monotonic() - started < 25:
         for line in pipe.receive(job.pid):
+            failure = client_error(line, phase)
+            if failure:
+                record["clientError"] = failure
+                mark(line)
+                raise ValueError(f"CEF {line} during {phase}")
+            require(line == BOOTSTRAP or re.fullmatch(r"window [1-9][0-9]{0,19}", line)
+                    or line in {"blank", "loaded", "script-ready", "closed", "shutdown"},
+                    "unexpected CEF client event")
             mark(line)
             if line.startswith("bootstrap "):
                 require(not seen and line == BOOTSTRAP, "wrong or repeated bootstrap")
             elif line.startswith("window "):
                 require(BOOTSTRAP in seen and not hwnd, "unexpected control window")
                 hwnd = int(line.split()[1])
+                require(hwnd <= 2**64 - 1, "invalid window handle")
             elif line == "blank":
                 require(hwnd and phase == "starting", "unexpected blank document")
             elif line in {"loaded", "script-ready"}:
                 require(phase == "loading", "fixture arrived outside release phase")
             elif line in {"closed", "shutdown"}:
                 require(phase == "closing", "unexpected client shutdown")
-            else:
-                raise ValueError("unexpected CEF client event")
             seen.add(line)
         status = job.exit_status()
         if status is not None:
@@ -208,18 +243,24 @@ def run_engine(package, runtime: Path, output: Path, mode: str) -> None:
     record = {"mode": mode, "expectedNetworkSid": expected_sid, "archiveSha256": package.digest,
               "events": [], "passed": False}
     try:
+        record["networkCodeAccess"] = observed_access(runtime, expected_sid)
+        require(all(record["networkCodeAccess"].values()), "missing inherited RX on network service files")
         with LocalPipe() as pipe, Job() as job:
             environment = private_environment(cwd, pipe.nonce)
             started = time.monotonic()
-            job.launch(runtime / EXE, cwd, environment)
-            record["pid"] = job.pid
-            try:
-                exercise(job, pipe, runtime, output, mode, record, started)
-            finally:
-                record["remainingBeforeCleanup"] = sorted(job.members())
-                if job.members():
-                    job.terminate()
-                record["remainingAfterCleanup"] = sorted(job.members())
+            with JobTimeline(job, runtime, started, record):
+                job.launch(runtime / EXE, cwd, environment)
+                record["pid"] = job.pid
+                try:
+                    exercise(job, pipe, runtime, output, mode, record, started)
+                except Exception:
+                    capture_failure(job, runtime, record, started)
+                    raise
+                finally:
+                    record["remainingBeforeCleanup"] = sorted(job.members())
+                    if job.members():
+                        job.terminate()
+                    record["remainingAfterCleanup"] = sorted(job.members())
         require(not record["remainingBeforeCleanup"] and not record["remainingAfterCleanup"],
                 "owned processes required unexpected cleanup")
         record["networkProfile"] = state_after(cwd)
