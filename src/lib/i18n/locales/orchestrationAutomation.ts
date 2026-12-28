@@ -1,3 +1,4 @@
+import { remoteEN, remoteZHCN } from "./orchestrationRemote";
 import { limitEN, limitZHCN } from "./orchestrationLimit";
 import { calendarEN, calendarZHCN } from "./orchestrationCalendar";
 import { importEN, importZHCN } from "./orchestrationImport";
@@ -20,6 +21,7 @@ export const automationEN = {
   ...databaseEN,
   ...delegateEN,
   ...acpEN,
+  ...remoteEN,
   ...artifactEN,
   ...ptyEN,
   macHelperComplete: "macOS helper checks passed",
@@ -253,6 +255,7 @@ export const automationZHCN = {
   ...databaseZHCN,
   ...delegateZHCN,
   ...acpZHCN,
+  ...remoteZHCN,
   ...artifactZHCN,
   ...ptyZHCN,
   macHelperComplete: "macOS 辅助程序检查通过",

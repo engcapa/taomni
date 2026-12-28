@@ -6,7 +6,17 @@ export const databaseAction = "db.postgres.describe";
 export const mysqlAction = "db.mysql.describe";
 export const redisKeysAction = "redis.list_keys";
 export const redisFlagAction = "redis.get";
+export const sshRevisionAction = "terminal.run";
+export const sftpVerifyAction = "sftp.verify_file";
 export const databaseOptions = {
+  [sshRevisionAction]: {
+    setting: "sshRevision", capability: "ssh.revision", id: "ssh-revision", plan: "orchestration.sshRevisionPlan",
+    approve: "orchestration.sshRevisionApprove", title: "orchestration.sshRevisionTitle",
+  },
+  [sftpVerifyAction]: {
+    setting: "sftpVerify", capability: "sftp.verify", id: "sftp-verify", plan: "orchestration.sftpVerifyPlan",
+    approve: "orchestration.sftpVerifyApprove", title: "orchestration.sftpVerifyTitle",
+  },
   [databaseAction]: {
     setting: "postgresMetadata", capability: "db.postgres", id: "postgres",
     plan: "orchestration.dbPlan", approve: "orchestration.dbPlanApprove", title: "orchestration.dbTitle",
@@ -26,6 +36,7 @@ export const databaseOptions = {
 } as const;
 export type DatabaseAction = keyof typeof databaseOptions;
 export const databaseActions = Object.keys(databaseOptions) as DatabaseAction[];
+export const remoteAction = (v: DatabaseAction | undefined) => v === sshRevisionAction || v === sftpVerifyAction;
 export const redisAction = (v: DatabaseAction | undefined) => v === redisKeysAction || v === redisFlagAction;
 
 export function selectedDatabase(scope?: string[]): DatabaseAction | undefined {
@@ -33,6 +44,8 @@ export function selectedDatabase(scope?: string[]): DatabaseAction | undefined {
 }
 
 export function databaseCapabilities(capabilities: string[], window: string | undefined, settings: {
+  sshRevision?: boolean;
+  sftpVerify?: boolean;
   postgresMetadata?: boolean;
   mysqlMetadata?: boolean;
   redisKeys?: boolean;
@@ -133,7 +146,7 @@ export interface DatabaseRecord {
 const identifier = (raw: unknown) => typeof raw === "string" && /^[a-z][a-z0-9_]{0,62}$/.test(raw);
 const port = (p: number) => Number.isInteger(p) && p > 0 && p < 65536;
 
-function hostname(value: string) {
+export function hostname(value: string) {
   if (typeof value !== "string" || value.length > 253) return false;
   if (value.includes(":")) {
     try { return /^[0-9a-fA-F:.]+$/.test(value) && !!new URL("http://[" + value + "]").hostname; }
@@ -206,8 +219,8 @@ function recordValid(r: DatabaseRecord) {
 const { request, decide: decideDatabase, cancel: cancelDatabase } = operationApi("orchestration_database_session");
 export { decideDatabase, cancelDatabase };
 
-export async function readDatabaseHistory(binding: DatabaseBinding) {
-  const reply = await request<{ status: string; items: DatabaseRecord[] }>(binding, { type: "history" }, 2);
+export async function readDatabaseHistory(binding: DatabaseBinding, endpoint = request) {
+  const reply = await endpoint<{ status: string; items: DatabaseRecord[] }>(binding, { type: "history" }, 2);
   const items = reply.items;
   if (reply.status !== "history" || !Array.isArray(items) || items.length > 20 || !items.every(recordValid)
     || new Set(items.map((r) => r.operationId)).size !== items.length

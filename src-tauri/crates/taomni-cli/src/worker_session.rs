@@ -3,6 +3,8 @@
 use serde_json::{Value, json};
 use uuid::Uuid;
 
+const REVISION: &str = "terminal.run";
+const VERIFY: &str = "sftp.verify_file";
 const KEYS: &str = "redis.list_keys";
 const BUILD: &str = "workspace.build";
 const TEST: &str = "workspace.test";
@@ -57,6 +59,8 @@ pub(super) fn parse(
         ("session-get", Some(id)) => json!({"action":"session.get","operationId":id}),
         ("build-result", Some(id)) => json!({"action":BUILD,"operationId":id}),
         ("test-result", Some(id)) => json!({"action":TEST,"operationId":id}),
+        ("ssh-revision", Some(id)) => json!({"action":REVISION,"operationId":id}),
+        ("sftp-verify", Some(id)) => json!({"action":VERIFY,"operationId":id}),
         ("redis-list-keys", Some(id)) => json!({"action":KEYS,"operationId":id}),
         ("redis-flag", Some(id)) => json!({"action":FLAG,"operationId":id}),
         ("mysql-describe", Some(id)) => json!({"action":MYSQL,"operationId":id}),
@@ -69,7 +73,18 @@ pub(super) fn parse(
 pub(super) fn expected(params: &Value) -> Option<Value> {
     matches!(
         params["action"].as_str(),
-        Some("session.list" | "session.get" | DESCRIBE | MYSQL | KEYS | FLAG | BUILD | TEST)
+        Some(
+            "session.list"
+                | "session.get"
+                | DESCRIBE
+                | MYSQL
+                | KEYS
+                | FLAG
+                | BUILD
+                | TEST
+                | REVISION
+                | VERIFY
+        )
     )
     .then(|| params.clone())
 }
@@ -94,7 +109,7 @@ fn status(item: &Value) -> bool {
         && item["operationId"].as_str().is_some_and(operation)
         && matches!(
             item["action"].as_str(),
-            Some(DESCRIBE | MYSQL | KEYS | FLAG | BUILD | TEST)
+            Some(DESCRIBE | MYSQL | KEYS | FLAG | BUILD | TEST | REVISION | VERIFY)
         )
         && matches!(item["state"].as_str(), Some("reading" | "ready"))
         && item["expiresAtMs"]
@@ -121,6 +136,15 @@ pub(super) fn valid(expected: &Value, response: &Value, request_id: &str) -> boo
                     .is_some_and(|v| v.len() <= 1 && v.iter().all(status))
         }
         Some("session.get") => status(body) && expected["operationId"] == body["operationId"],
+        Some(REVISION | VERIFY) => {
+            let exec = expected["action"] == REVISION;
+            size(body, if exec { 4 } else { 3 })
+                && body["action"] == expected["action"]
+                && body["operationId"] == expected["operationId"]
+                && body["operationId"].as_str().is_some_and(operation)
+                && body["matches"].is_boolean()
+                && (!exec || body["exitCode"].as_u64() == Some(0))
+        }
         Some(BUILD | TEST) => {
             size(body, 4)
                 && body["action"] == expected["action"]
@@ -204,6 +228,8 @@ mod tests {
         );
         for (name, key) in [
             ("session-get", "session.get"),
+            ("ssh-revision", REVISION),
+            ("sftp-verify", VERIFY),
             ("postgres-describe", DESCRIBE),
             ("mysql-describe", MYSQL),
             ("redis-flag", FLAG),
@@ -235,6 +261,44 @@ mod tests {
             "session-list --lease-stdin --operation-id id",
         ] {
             assert!(command(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn r178_remote_session_cli_cannot_set_a_host_path_or_command_and_rejects_foreign_receipts() {
+        for (name, action) in [("ssh-revision", REVISION), ("sftp-verify", VERIFY)] {
+            let args = format!("{name} --operation-id {ID} --lease-stdin --json");
+            let params = command(&args).unwrap().1;
+            assert_eq!(expected(&params), Some(params.clone()));
+            for flag in [
+                "--command echo",
+                "--host localhost",
+                "--path path",
+                "--fingerprint value",
+                "--password example",
+            ] {
+                assert!(command(&format!("{args} {flag}")).is_err());
+            }
+            let mut body = json!({"operationId":ID,"action":action,"matches":false});
+            if action == REVISION {
+                body["exitCode"] = json!(0);
+            }
+            let good = json!({"ok":true,"requestId":"req","seq":"4","result":body});
+            assert!(valid(&params, &good, "req"));
+            for (key, wrong) in [
+                (
+                    "action",
+                    json!(if action == VERIFY { REVISION } else { VERIFY }),
+                ),
+                ("operationId", json!("other")),
+                ("payload", json!("example")),
+                ("exitCode", json!(1)),
+                ("matches", json!("true")),
+            ] {
+                let mut altered = good.clone();
+                altered["result"][key] = wrong;
+                assert!(!valid(&params, &altered, "req"));
+            }
         }
     }
 

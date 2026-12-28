@@ -1,0 +1,95 @@
+import {
+  databaseStates, hostname, readDatabaseHistory, sshRevisionAction, sftpVerifyAction, validDatabaseRoute,
+  type DatabaseAction, type DatabaseRecord, type DatabaseRoute,
+} from "./databaseSession";
+import { fields, operationApi, time, uuid, type OperationBinding } from "./workerOperation";
+
+interface Endpoint {
+  id: string;
+  targetRef: string;
+  environment: "test" | "development";
+  host: string;
+  port: number;
+  principal: string;
+  redis?: never;
+  mysql?: never;
+}
+
+interface Project extends Endpoint {
+  engine: "ssh";
+  ssh: { root: string; hostKeySha256: string; expectedRevision: string };
+}
+interface File extends Endpoint {
+  engine: "sftp";
+  ssh: { root: "/"; hostKeySha256: string; fileName: string; bytes: number; fileSha256: string };
+}
+export type RemoteTarget = Project | File;
+
+const api = operationApi("orchestration_remote_session");
+export const cancelRemote = api.cancel;
+export const decideRemote = api.decide;
+export const readRemoteHistory = (binding: OperationBinding) => readDatabaseHistory(binding, api.request);
+
+function validComponent(s: string) {
+  return typeof s === "string" && /^[A-Za-z0-9][A-Za-z0-9._-]{0,95}$/.test(s) && !s.includes("..") && !s.endsWith(".");
+}
+function validDigest(value: string, git = false) {
+  return typeof value === "string" && (value.length === 64 || (git && value.length === 40))
+    && /^[0-9a-f]+$/.test(value) && /[1-9a-f]/.test(value);
+}
+function validTarget(t: RemoteTarget, action: DatabaseAction) {
+  if (!fields(t, 8) || (t.environment !== "development" && t.environment !== "test")
+    || !validDigest(t.targetRef) || !hostname(t.host) || !Number.isInteger(t.port) || t.port < 1 || t.port > 65535
+    || typeof t.id !== "string" || !/^[a-z][a-z0-9_]{0,62}$/.test(t.id)
+    || typeof t.principal !== "string" || !/^[a-z][a-z0-9_]{0,31}$/.test(t.principal)
+    || ["root", "postgres", "admin", "administrator"].includes(t.principal) || t.principal.startsWith("pg_")
+    || !t.ssh || typeof t.ssh.hostKeySha256 !== "string"
+    || !/^SHA256:[a-zA-Z0-9+/]{42}[AEIMQUYcgkosw048]$/.test(t.ssh.hostKeySha256)
+    || t.ssh.hostKeySha256 === "SHA256:" + "A".repeat(43)) return false;
+  if (t.engine === "ssh" && action === sshRevisionAction) {
+    const { root, expectedRevision } = t.ssh;
+    if (!fields(t.ssh, 3) || typeof root !== "string" || root.length > 512 || !root.startsWith("/srv/taomni/")) return false;
+    const parts = root.slice("/srv/taomni/".length).split("/");
+    return parts.length <= 8 && parts.every(validComponent) && validDigest(expectedRevision, true);
+  }
+  return t.engine === "sftp" && action === sftpVerifyAction && fields(t.ssh, 5) && t.ssh.root === "/"
+    && validComponent(t.ssh.fileName) && validDigest(t.ssh.fileSha256)
+    && Number.isInteger(t.ssh.bytes) && t.ssh.bytes >= 1 && t.ssh.bytes <= 8 * 1024 * 1024;
+}
+
+export async function readRemoteCatalog(binding: OperationBinding, action: DatabaseAction) {
+  const data = await api.request<{ status: string; targets: RemoteTarget[]; route: DatabaseRoute }>(binding, { type: "list" }, 3);
+  const { targets, route } = data;
+  if (data.status !== "catalog" || !Array.isArray(targets) || targets.length < 1 || targets.length > 32
+    || !targets.every((target) => validTarget(target, action))
+    || new Set(targets.map((row) => row.targetRef)).size !== targets.length
+    || new Set(targets.map((row) => row.id)).size !== targets.length || !validDatabaseRoute(route)) throw new Error();
+  return { targets, route };
+}
+
+export async function reviewRemote(binding: OperationBinding, selected: RemoteTarget, route: DatabaseRoute, action: DatabaseAction) {
+  if (!validTarget(selected, action) || !validDatabaseRoute(route)) throw new Error();
+  const reply = await api.request<{
+    status: string; review: string; target: RemoteTarget; route: DatabaseRoute; expiresAtMs: number; hostChanged: boolean;
+  }>(binding, { type: "review", targetRef: selected.targetRef, route }, 6);
+  const { review, expiresAtMs, hostChanged, target } = reply;
+  if (reply.status !== "review" || !uuid(review) || !time(expiresAtMs) || expiresAtMs <= Date.now()
+    || expiresAtMs > Date.now() + 60000 || typeof hostChanged !== "boolean" || !validTarget(target, action)
+    || !validDatabaseRoute(reply.route) || reply.route.mode !== route.mode
+    || (route.mode === "custom" && (reply.route.mode !== "custom" || reply.route.url !== route.url))
+    || Object.keys(selected).some((key) => JSON.stringify(target[key as keyof RemoteTarget])
+      !== JSON.stringify(selected[key as keyof RemoteTarget]))) throw new Error();
+  return { review, expiresAtMs, hostChanged };
+}
+
+const statuses = {
+  ...databaseStates,
+  reading: "orchestration.remoteReading",
+  cancelling: "orchestration.remoteCancelling",
+  cancelled: "orchestration.remoteCancelled",
+  failed: "orchestration.remoteFailed",
+  permissions: "orchestration.remotePermissions",
+  unconfirmed: "orchestration.remoteUnconfirmed",
+  interrupted: "orchestration.remoteInterrupted",
+} as const;
+export const remoteStatus = (state: DatabaseRecord["state"]) => statuses[state];

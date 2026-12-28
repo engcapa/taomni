@@ -347,6 +347,14 @@ pub(super) fn mint_dispatch_grant(
                   AND EXISTS(SELECT 1 FROM json_each(t.requested_scope_json) WHERE value='worktree:read')
                   THEN '["local:workspace","session:redis"]'
                 WHEN json_array_length(t.requested_scope_json)=2
+                  AND EXISTS(SELECT 1 FROM json_each(t.requested_scope_json) WHERE value='terminal.run')
+                  AND EXISTS(SELECT 1 FROM json_each(t.requested_scope_json) WHERE value='worktree:read')
+                  THEN '["local:workspace","session:ssh"]'
+                WHEN json_array_length(t.requested_scope_json)=2
+                  AND EXISTS(SELECT 1 FROM json_each(t.requested_scope_json) WHERE value='sftp.verify_file')
+                  AND EXISTS(SELECT 1 FROM json_each(t.requested_scope_json) WHERE value='worktree:read')
+                  THEN '["local:workspace","session:sftp"]'
+                WHEN json_array_length(t.requested_scope_json)=2
                   AND EXISTS(SELECT 1 FROM json_each(t.requested_scope_json) WHERE value IN ('workspace.build','workspace.test'))
                   AND EXISTS(SELECT 1 FROM json_each(t.requested_scope_json) WHERE value='worktree:read')
                   THEN '["local:workspace","local:execution"]'

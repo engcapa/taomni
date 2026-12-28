@@ -152,6 +152,7 @@ jobs:
           grep -F 'r141_workspace_cli_cannot_launch_code_or_replace_a_build_with_a_test_report ... ok' ../evidence/cli-linux.log
           grep -F 'r136_redis_cli_never_accepts_a_key_selector_or_arbitrary_result ... ok' ../evidence/cli-linux.log
           grep -F 'r133_mysql_cli_binds_the_protocol_before_displaying_results ... ok' ../evidence/cli-linux.log
+          grep -F 'r178_remote_session_cli_cannot_set_a_host_path_or_command_and_rejects_foreign_receipts ... ok' ../evidence/cli-linux.log
           grep -F 'r130_cli_refuses_substitution_or_extra_fields_on_private_receipts ... ok' ../evidence/cli-linux.log
           timeout 5m cargo test --locked --lib orchestration_native_archived_artifact_retirement_recovers_after_sql_failure -- --ignored --test-threads=1 2>&1 | tee ../evidence/artifact-retirement.log
           grep -F 'orchestration_native_archived_artifact_retirement_recovers_after_sql_failure ... ok' ../evidence/artifact-retirement.log
@@ -174,6 +175,12 @@ jobs:
           timeout 5m cargo test --locked --lib orchestration_native_workspace_single_file_isolation_and_exit -- --ignored --test-threads=1 2>&1 | tee ../evidence/workspace-single.log
           grep -F 'orchestration_native_workspace_single_file_isolation_and_exit ... ok' ../evidence/workspace-single.log
           grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/workspace-single.log
+          python tests/fixtures/ssh-session.py 2>&1 | tee ../evidence/ssh-session.log
+          test "$(grep -Fc 'orchestration_native_independent_ssh_revision_and_sftp_file ... ok' ../evidence/ssh-session.log)" -eq 7
+          test "$(grep -Fc 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/ssh-session.log)" -eq 7
+          grep -F 'Verified OpenSSH ssh replaced' ../evidence/ssh-session.log
+          grep -F 'Verified OpenSSH ssh cancel' ../evidence/ssh-session.log
+          grep -F 'Verified OpenSSH sftp link' ../evidence/ssh-session.log
           python tests/fixtures/postgres-session.py 2>&1 | tee ../evidence/postgres-session.log
           test "$(grep -Fc 'orchestration_native_independent_postgres_tls_projection_cancel_and_reconnect ... ok' ../evidence/postgres-session.log)" -eq 2
           grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/postgres-session.log
@@ -226,6 +233,9 @@ jobs:
           cargo test --locked --lib orchestration -- --test-threads=1 --show-output \
             2>&1 | tee ../evidence/unit-regressions.log
           grep -F 'temp_index_checkpoint_restores_managed_worktree_and_enforces_r3_03_in_place_guards ... ok' ../evidence/unit-regressions.log
+          grep -F 'r178_mismatched_host_invalidates_ready_data_and_all_old_reviews_across_acknowledgement ... ok' ../evidence/unit-regressions.log
+          grep -F 'r178_sftp_rejects_links_writable_objects_short_reads_and_bytes_past_the_bound ... ok' ../evidence/unit-regressions.log
+          grep -F 'r178_revision_requires_one_oid_a_verified_exit_and_a_complete_channel ... ok' ../evidence/unit-regressions.log
           grep -F 'r174_registration_and_interrupted_retirement_are_separate_and_repository_bound ... ok' ../evidence/unit-regressions.log
           grep -F 'r174_backup_drops_local_provenance_and_cannot_register_the_copied_cleanup ... ok' ../evidence/unit-regressions.log
           grep -F 'r174_existing_consumers_pin_artifacts_and_clear_only_when_they_no_longer_reference_them ... ok' ../evidence/unit-regressions.log

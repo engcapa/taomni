@@ -319,6 +319,10 @@ impl OrchestrationStore {
                 "workspaceActions":if allow_main_private && window_label=="main" && !self.conn.is_readonly("main").unwrap_or(true) {
                     super::worker_sessions::workspace_actions()
                 }else{Vec::new()},
+                "sshRevision":allow_main_private && window_label=="main"
+                    && !self.conn.is_readonly("main").unwrap_or(true) && super::worker_sessions::configured(super::worker_sessions::REVISION),
+                "sftpVerify":allow_main_private && window_label=="main"
+                    && !self.conn.is_readonly("main").unwrap_or(true) && super::worker_sessions::configured(super::worker_sessions::SFTP_VERIFY),
                 "postgresMetadata":allow_main_private && window_label=="main"
                     && !self.conn.is_readonly("main").unwrap_or(true) && super::worker_sessions::configured(super::worker_sessions::ACTION),
                 "mysqlMetadata":allow_main_private && window_label=="main"

@@ -4124,6 +4124,11 @@
 - `[data-testid="fleet-acp-inspect"]` — interactive [optional] — F-WS-6.fleet-acp-inspect
 - `[data-testid="fleet-acp-choice"]` — interactive [optional] — F-WS-6.fleet-acp-choice
 - `[data-testid="fleet-acp-cancel"]` — interactive [optional] — F-WS-6.fleet-acp-cancel
+- `[data-testid="fleet-request-ssh-revision"]` — interactive [optional] — F-WS-6.fleet-request-ssh-revision
+- `[data-testid="fleet-approve-ssh-revision"]` — interactive [optional] — F-WS-6.fleet-approve-ssh-revision
+- `[data-testid="fleet-remote-pin"]` — display [optional] — F-WS-6.fleet-remote-pin
+- `[data-testid="fleet-request-sftp-verify"]` — interactive [optional] — F-WS-6.fleet-request-sftp-verify
+- `[data-testid="fleet-approve-sftp-verify"]` — interactive [optional] — F-WS-6.fleet-approve-sftp-verify
 - `[data-testid="fleet-db-session"]` — display [optional] — F-WS-6.fleet-db-session
 - `[data-testid="fleet-db-refresh"]` — interactive [optional] — F-WS-6.fleet-db-refresh
 - `[data-testid="fleet-db-cancel"]` — interactive [optional] — F-WS-6.fleet-db-cancel

@@ -111,13 +111,25 @@ fn parse(raw: &str, settings: bool) -> Result<NetworkSettings> {
     })
 }
 
+fn key(endpoint: &str) -> Result<&'static str> {
+    match endpoint {
+        super::COMMAND => Ok("worker.session.route.v1"),
+        super::REMOTE => Ok("worker.ssh.route.v1"),
+        _ => Err(unavailable()),
+    }
+}
+
 impl Choice {
+    #[cfg(test)]
     pub(super) fn saved(store: &OrchestrationStore) -> Result<Self> {
+        Self::saved_for(store, super::COMMAND)
+    }
+    pub(super) fn saved_for(store: &OrchestrationStore, endpoint: &str) -> Result<Self> {
         let raw: Option<String> = store
             .conn
             .query_row(
-                "SELECT value_json FROM settings WHERE key='worker.session.route.v1'",
-                [],
+                "SELECT value_json FROM settings WHERE key=?1",
+                [key(endpoint)?],
                 |r| r.get(0),
             )
             .optional()
@@ -131,14 +143,23 @@ impl Choice {
         }
         Ok(choice)
     }
+    #[cfg(test)]
     pub(super) fn save(&self, store: &OrchestrationStore, now: i64) -> Result<()> {
+        self.save_for(store, super::COMMAND, now)
+    }
+    pub(super) fn save_for(
+        &self,
+        store: &OrchestrationStore,
+        endpoint: &str,
+        now: i64,
+    ) -> Result<()> {
         if let Self::Custom { url } = self {
             parse(url, false)?;
         }
         store.conn.execute(
-            "INSERT INTO settings(key,value_json,updated_at) VALUES('worker.session.route.v1',?1,?2)
+            "INSERT INTO settings(key,value_json,updated_at) VALUES(?3,?1,?2)
              ON CONFLICT(key) DO UPDATE SET value_json=excluded.value_json,updated_at=excluded.updated_at",
-            params![serde_json::to_string(self).map_err(|_|unavailable())?,now]
+            params![serde_json::to_string(self).map_err(|_|unavailable())?,now,key(endpoint)?]
         ).map_err(|_|unavailable())?;
         Ok(())
     }

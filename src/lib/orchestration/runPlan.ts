@@ -1,5 +1,5 @@
 import { canPlanJob, type WorkspaceAction } from "./workspaceJob";
-import { canPlanDatabase, databaseAction, mysqlAction, redisKeysAction, redisFlagAction } from "./databaseSession";
+import { canPlanDatabase, sshRevisionAction, sftpVerifyAction, databaseAction, mysqlAction, redisKeysAction, redisFlagAction } from "./databaseSession";
 import { canDelegate, validDelegateBudget, type DelegateBudget } from "./delegatePlan";
 import { canPlanPeer, type AcpPeer } from "./acpPeer";
 import { canReviewModel } from "./modelReview";
@@ -16,6 +16,7 @@ export interface RunPlan {
   delegateBudget?: DelegateBudget;
   allowWrite?: boolean;
   workspaceAction?: WorkspaceAction;
+  remoteCheck?: "terminal.run" | "sftp.verify_file";
   requestPostgres?: boolean;
   requestMysql?: boolean;
   redisProjection?: "keys" | "boolean";
@@ -48,6 +49,14 @@ export function planScope(input: RunPlan, context: Context): string[] | null {
   ].filter((s): s is string => typeof s === "string");
   const requested = ["worktree:read"];
   const main = atomic && windowLabel === "main";
+  if (input.remoteCheck !== undefined) {
+    if (!main || input.continuationOf || ptyPeerRef !== undefined || input.delegateBudget || allowWrite
+      || input.requestPostgres || input.requestMysql || input.redisProjection !== undefined || requestModel
+      || input.workspaceAction !== undefined || optional.length
+      || (input.remoteCheck !== sshRevisionAction && input.remoteCheck !== sftpVerifyAction)
+      || !canPlanDatabase(leadAgent, capabilities, input.remoteCheck)) return null;
+    return [...requested, input.remoteCheck];
+  }
   if (input.workspaceAction !== undefined) {
     if (!main || input.continuationOf || ptyPeerRef !== undefined || input.delegateBudget || allowWrite
       || input.requestPostgres || input.requestMysql || input.redisProjection !== undefined || requestModel

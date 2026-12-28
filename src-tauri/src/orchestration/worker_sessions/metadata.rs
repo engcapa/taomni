@@ -25,6 +25,8 @@ pub(super) enum Projection {
     Columns(Vec<Column>),
     Keys(Vec<usize>),
     Flag(bool),
+    RevisionMatch(bool),
+    FileMatch(bool),
 }
 impl Projection {
     pub(super) fn response(&self, t: &Target, id: &str) -> super::Result<Value> {
@@ -47,6 +49,12 @@ impl Projection {
                     .map(|&i| approved.get(i).ok_or_else(denied))
                     .collect::<super::Result<Vec<_>>>()?;
                 Ok(json!({"operationId":id,"action":action,"keys":items}))
+            }
+            (Self::RevisionMatch(same), Scope::SshRevision) => {
+                Ok(json!({"operationId":id,"action":action,"matches":same,"exitCode":0}))
+            }
+            (Self::FileMatch(same), Scope::SftpVerify) => {
+                Ok(json!({"operationId":id,"action":action,"matches":same}))
             }
             (Self::Flag(value), Scope::RedisFlag) => {
                 let [key] = t.redis.as_ref().ok_or_else(denied)?.keys.as_slice() else {

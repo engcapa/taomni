@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 pub(in crate::orchestration) fn recover(conn: &rusqlite::Connection, now: i64) -> Result<()> {
     conn.execute(
         "UPDATE audit_log SET result=CASE WHEN result='ready' THEN 'revoked' ELSE 'interrupted' END
-         WHERE policy IN ('worker.session.postgres.v1','worker.session.mysql.v1','worker.session.redis.keys.v1','worker.session.redis.flag.v1','worker.workspace.build.v1','worker.workspace.test.v1') AND operation_id IN (
+         WHERE policy IN ('worker.session.postgres.v1','worker.session.mysql.v1','worker.session.redis.keys.v1','worker.session.redis.flag.v1','worker.workspace.build.v1','worker.workspace.test.v1','worker.session.ssh.revision.v1','worker.session.sftp.verify.v1') AND operation_id IN (
             SELECT operation_id FROM worker_session_receipts WHERE state IN ('reading','cancelling','ready'))", []
     ).map_err(|e|store_err("close interrupted session audit records",e))?;
     conn.execute(
@@ -107,6 +107,12 @@ impl Operation {
 }
 
 pub(super) fn history(s: &OrchestrationStore, task: &str) -> Result<Vec<Value>> {
+    matching_history(s, task, [ACTION, MYSQL, REDIS_GET, REDIS_KEYS])
+}
+pub(super) fn remote_history(s: &OrchestrationStore, task: &str) -> Result<Vec<Value>> {
+    matching_history(s, task, [super::REVISION, super::SFTP_VERIFY, "", ""])
+}
+fn matching_history(s: &OrchestrationStore, task: &str, actions: [&str; 4]) -> Result<Vec<Value>> {
     let mut stmt = s
         .conn
         .prepare(
@@ -119,7 +125,14 @@ pub(super) fn history(s: &OrchestrationStore, task: &str) -> Result<Vec<Value>> 
         .map_err(|_| denied())?;
     let rows = stmt
         .query_map(
-            params![s.generation(), task, ACTION, MYSQL, REDIS_GET, REDIS_KEYS],
+            params![
+                s.generation(),
+                task,
+                actions[0],
+                actions[1],
+                actions[2],
+                actions[3]
+            ],
             |row| {
                 Ok(json!({
                     "operationId":row.get::<_,String>(0)?,"dispatchId":row.get::<_,String>(1)?,

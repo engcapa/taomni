@@ -1,6 +1,6 @@
 import { build, canPlanJob, test, type WorkspaceAction } from "../../lib/orchestration/workspaceJob";
 import {
-  canPlanDatabase, databaseAction, databaseActions, databaseOptions, mysqlAction, redisAction,
+  canPlanDatabase, databaseAction, databaseActions, databaseOptions, mysqlAction, redisAction, remoteAction,
   redisKeysAction, redisFlagAction, type DatabaseAction,
 } from "../../lib/orchestration/databaseSession";
 import { useDelegateDraft } from "./FleetDelegatePlan";
@@ -113,6 +113,7 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
         requestFileStat: canRequestRedis && fileStat,
         requestDocumentEdit: canPropose && documentEdit,
         ...(job ? { workspaceAction: job } : {}),
+        ...(database && dbDraft && remoteAction(dbDraft.action) ? { remoteCheck: dbDraft.action } : {}),
         ...(database && dbDraft?.action === databaseAction ? { requestPostgres: true } : {}),
         ...(database && dbDraft?.action === mysqlAction ? { requestMysql: true } : {}),
         ...(database && dbDraft?.action === redisKeysAction ? { redisProjection: "keys" as const } : {}),
@@ -266,7 +267,9 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
             {t(databaseOptions[action].plan)}
           </label>)}
         {dbDraft && <p role={database ? "status" : "alert"}>{t(database
-          ? redisAction(dbDraft.action) ? "orchestration.redisHint" : "orchestration.dbPlanHint" : "orchestration.dbChanged")}</p>}
+          ? remoteAction(dbDraft.action) ? "orchestration.remoteSessionHint"
+            : redisAction(dbDraft.action) ? "orchestration.redisHint" : "orchestration.dbPlanHint"
+          : remoteAction(dbDraft.action) ? "orchestration.remoteSessionChanged" : "orchestration.dbChanged")}</p>}
         {canRequestRedis && <label className="flex min-h-6 items-center gap-2">
           <input className="taomni-checkbox" type="checkbox" data-testid="fleet-request-redis-version"
             checked={redis} disabled={exclusive || !connected || submitting} onChange={(e) => setRedis(e.target.checked)} />

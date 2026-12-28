@@ -1,0 +1,283 @@
+id: TC-AGENT-063
+title: Confirm a read-only SSH revision after a host key mismatch
+description: Renderer-only scenario. No SSH connection or successful result is simulated. Verify the server-side behavior separately.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 120
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=ssh-session
+- vault_first_run: qa-agent-063
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- assert_text:
+    selector: '[data-testid="fleet-db-session"]'
+    contains: SSH project revision
+- assert_text:
+    selector: '[data-testid="fleet-db-history"]'
+    contains: restricted account
+- assert_enabled: '[data-testid="fleet-db-list"]'
+- click: '[data-testid="fleet-db-list"]'
+- select_option:
+    selector: '[data-testid="fleet-db-target"]'
+    value: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+- assert_text:
+    selector: '[data-testid="fleet-db-selection"]'
+    contains: release_reader@release.invalid:22
+- assert_text:
+    selector: '[data-testid="fleet-db-selection"]'
+    contains: SHA256:AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE
+- assert_text:
+    selector: '[data-testid="fleet-db-selection"]'
+    contains: /srv/taomni/example
+- assert_text:
+    selector: '[data-testid="fleet-remote-pin"]'
+    contains: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+- click: '[data-testid="fleet-db-route-direct"]'
+- click: '[data-testid="fleet-db-review"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: trusted channel
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- click: '[data-testid="confirm-dialog-cancel"]'
+- assert_text:
+    selector: '[data-testid="fleet-db-notice"]'
+    contains: No connection was opened
+- click: '[data-testid="fleet-db-review"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: trusted channel
+- click: '[data-testid="confirm-dialog-confirm"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: fixed read-only Git HEAD check
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- press:
+    selector: '[data-testid="confirm-dialog-cancel"]'
+    key: Escape
+- assert_text:
+    selector: '[data-testid="fleet-db-notice"]'
+    contains: No connection was opened
+- click: '[data-testid="fleet-db-review"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: trusted channel
+- click: '[data-testid="confirm-dialog-confirm"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: fixed read-only Git HEAD check
+- click: '[data-testid="confirm-dialog-confirm"]'
+- assert_text:
+    selector: '[data-testid="fleet-db-notice"]'
+    contains: Could not verify
+- assert_not_visible: '[data-testid="fleet-db-selection"]'
+- click: '[data-testid="fleet-db-refresh"]'
+- assert_enabled: '[data-testid="fleet-db-list"]'
+- click: '[data-testid="agents-dispatch-open"]'
+- wait_for: '[data-testid="fleet-new-run-modal"]'
+- fill:
+    selector: '[data-testid="fleet-new-run-project"]'
+    value: sample
+- fill:
+    selector: '[data-testid="fleet-new-run-objective"]'
+    value: Compare the approved release
+- click: '[data-testid="fleet-request-ssh-revision"]'
+- assert_text:
+    selector: '[data-testid="fleet-plan-scope"]'
+    contains: terminal.run
+- assert_disabled: '[data-testid="fleet-new-run-scope"]'
+- assert_disabled: '[data-testid="fleet-request-sftp-verify"]'
+- click: '[data-testid="fleet-new-run-submit"]'
+- wait_for: '[data-testid="fleet-approve-ssh-revision"]'
+- assert_disabled: '[data-testid="fleet-plan-approve"]'
+- click: '[data-testid="fleet-approve-ssh-revision"]'
+- assert_enabled: '[data-testid="fleet-plan-approve"]'
+- click: '[data-testid="fleet-plan-cancel"]'
+- assert_not_visible: '[data-testid="fleet-approve-ssh-revision"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Inspect the exact remote identity and approved resource. Cancel without connecting at each decision.
+    ui_standard:
+    - UI-SEL-01
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-DLG-06
+    - UI-KEY-01
+    - UI-I18N-01
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 10
+    - 11
+    - 16
+    - 17
+    - 20
+    - 22
+    - 24
+    - 28
+    checkpoints:
+    - step: 3
+      expectation: The desktop is ready.
+    - step: 5
+      expectation: Select a disposable task.
+    - step: 7
+      expectation: The requested verification is available to the main window.
+    - step: 8
+      expectation: A previous failure never exposes a result.
+    - step: 9
+      expectation: Inspections start with a task-bound catalog read.
+    - step: 12
+      expectation: Check the preconfigured account and destination.
+    - step: 13
+      expectation: Review the full pinned host key.
+    - step: 14
+      expectation: Check the immutable server-side target.
+    - step: 15
+      expectation: Show the complete expected identifier.
+    - step: 18
+      expectation: A previous mismatch needs independent host verification.
+    - step: 19
+      expectation: Cancellation is the default after an identity change.
+    - step: 21
+      expectation: Reject the identity and preserve the original target.
+    - step: 23
+      expectation: Identity cannot be silently acknowledged.
+    - step: 25
+      expectation: The owner approves a single, bounded operation.
+    - step: 26
+      expectation: The precise target digest remains visible.
+    - step: 27
+      expectation: Put focus on the safer choice.
+    - step: 29
+      expectation: No request is started after dismissal.
+    results:
+    - 3
+    - 5
+    - 7
+    - 8
+    - 9
+    - 12
+    - 13
+    - 14
+    - 15
+    - 18
+    - 19
+    - 21
+    - 23
+    - 25
+    - 26
+    - 27
+    - 29
+  - id: R2
+    requirement: Treat unavailable native operations as unresolved and leave the operator in control of recovery.
+    ui_standard:
+    - UI-DLG-06
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-I18N-01
+    actions:
+    - 30
+    - 32
+    - 34
+    - 37
+    checkpoints:
+    - step: 31
+      expectation: Require the additional identity step again.
+    - step: 33
+      expectation: Verify the limited scope before confirming.
+    - step: 35
+      expectation: The browser fixture cannot supply a real connection receipt.
+    - step: 36
+      expectation: The previous target must be cleared.
+    - step: 38
+      expectation: A manual retry begins with a fresh target.
+    results:
+    - 31
+    - 33
+    - 35
+    - 36
+    - 38
+  - id: R3
+    requirement: Plan a single independent worker action and require destination-specific approval.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-INP-01
+    - UI-I18N-01
+    actions:
+    - 39
+    - 41
+    - 42
+    - 43
+    - 47
+    - 50
+    - 52
+    checkpoints:
+    - step: 40
+      expectation: The independent plan entry opens.
+    - step: 44
+      expectation: The scope is specific to this action.
+    - step: 45
+      expectation: The checkout remains read-only.
+    - step: 46
+      expectation: Do not add a second remote scope.
+    - step: 48
+      expectation: The requested action has its own grant.
+    - step: 49
+      expectation: The plan needs an explicit decision.
+    - step: 51
+      expectation: The grant is confirmed for the original action only.
+    - step: 53
+      expectation: Cancelled work cannot retain the old personal approval.
+    - step: 54
+      expectation: Catalog, confirmation and shutdown leave the desktop operational.
+    results:
+    - 40
+    - 44
+    - 45
+    - 46
+    - 48
+    - 49
+    - 51
+    - 53
+    - 54
+  visual:
+  - check: Endpoint, path and digest
+    method: manual
+    reason: Check complete fingerprints, wrapped text, both languages, font endpoints, both themes, keyboard focus, dialog stacking,
+      IME and Vault transition.
+  native:
+  - check: Independent remote worker session
+    method: external
+    reason: Use disposable OpenSSH with a verified host and restricted role. Verify matching and changed inputs, host-key refusal
+      before credentials, proxy selection, no direct fallback, cancellation, expiry, one retrieval, Vault and session changes.
+      Check verified SSH exit, SFTP path, link refusal, bounded bytes and no raw output in logs or worker replies.
+ui_standard:
+- UI-BTN-01
+- UI-BTN-04
+- UI-CHK-01
+- UI-CHK-03
+- UI-DLG-06
+- UI-I18N-01
+- UI-INP-01
+- UI-KEY-01
+- UI-SEL-01

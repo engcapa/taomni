@@ -28,6 +28,8 @@ pub(super) struct Target {
     pub mysql: Option<MysqlPin>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub redis: Option<RedisPin>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ssh: Option<super::ssh::Pin>,
     pub environment: String,
     classification: String,
     pub host: String,
@@ -35,6 +37,7 @@ pub(super) struct Target {
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub database: String,
     pub principal: String,
+    #[serde(default)]
     pub server_major: u16,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub schema: String,
@@ -168,10 +171,27 @@ impl Target {
                 Scope::RedisKeys
             }
             Engine::Redis => Scope::RedisFlag,
+            Engine::Ssh => Scope::SshRevision,
+            Engine::Sftp => Scope::SftpVerify,
         }
     }
     fn valid(&self) -> bool {
+        if self.engine.remote() != self.ssh.is_some() {
+            return false;
+        }
         let qualified = match self.engine {
+            Engine::Ssh | Engine::Sftp => {
+                self.mysql.is_none()
+                    && self.redis.is_none()
+                    && self.server_major == 0
+                    && self.database.is_empty()
+                    && self.schema.is_empty()
+                    && self.table.is_empty()
+                    && self.columns.is_empty()
+                    && !matches!(self.principal.as_str(), "root" | "admin" | "administrator")
+                    && self.principal.len() <= 32
+                    && self.ssh.as_ref().is_some_and(|pin| pin.valid(self.engine))
+            }
             Engine::Redis => {
                 self.mysql.is_none()
                     && self.database.is_empty()
@@ -209,7 +229,8 @@ impl Target {
             && identifier(&self.principal)
             && !self.principal.starts_with("pg_")
             && self.principal != "postgres"
-            && (self.engine == Engine::Redis
+            && (self.engine.remote()
+                || self.engine == Engine::Redis
                 || (self.redis.is_none()
                     && [&self.database, &self.schema, &self.table]
                         .iter()
@@ -227,7 +248,7 @@ impl Target {
                 match self.engine {
                     Engine::Postgresql => "worker.session.pg.v1",
                     Engine::Mysql => "worker.session.mysql.v1",
-                    Engine::Redis => self.scope().policy(),
+                    Engine::Redis | Engine::Ssh | Engine::Sftp => self.scope().policy(),
                 },
                 self
             ])
@@ -236,6 +257,10 @@ impl Target {
     }
 
     pub(super) fn preview(&self) -> Value {
+        if let Some(pin) = &self.ssh {
+            return json!({"id":self.id,"targetRef":self.digest(),"engine":self.engine,"environment":self.environment,
+                "host":self.host,"port":self.port,"principal":self.principal,"ssh":pin});
+        }
         if let Some(pin) = &self.redis {
             return json!({"id":self.id,"targetRef":self.digest(),"engine":self.engine,"environment":self.environment,
                 "host":self.host,"port":self.port,"serverMajor":self.server_major,"principal":self.principal,"redis":pin});
@@ -273,12 +298,34 @@ impl Target {
             .map_err(|_| "unavailable")?;
         let options: Value = serde_json::from_str(&raw).map_err(|_| "unavailable")?;
         let network = &options["networkSettings"];
-        if options["dbSsl"] != true
-            || (if self.engine == Engine::Redis {
-                options["dbRedisIndex"] != "0" || options.get("dbDatabase").is_some_and(|s| s != "")
-            } else {
-                options["dbDatabase"] != self.database
+        let valid_options = if self.engine.remote() {
+            [
+                "password",
+                "privateKey",
+                "privateKeyRef",
+                "keyPassphrase",
+                "passphraseRef",
+                "proxyCommand",
+                "jumpSessionId",
+            ]
+            .iter()
+            .all(|key| {
+                options
+                    .get(key)
+                    .is_none_or(|value| value.is_null() || value == "")
+            }) && ["remoteForwards", "dynamicForwards"].iter().all(|key| {
+                network
+                    .get(key)
+                    .is_none_or(|v| v.as_array().is_some_and(Vec::is_empty))
             })
+        } else if self.engine == Engine::Redis {
+            options["dbSsl"] == true
+                && options["dbRedisIndex"] == "0"
+                && options.get("dbDatabase").is_none_or(|v| v == "")
+        } else {
+            options["dbSsl"] == true && options["dbDatabase"] == self.database
+        };
+        if !valid_options
             || options["passwordRef"] != self.reference()
             || options.get("password").is_some()
             || (!network.is_null()
@@ -314,6 +361,10 @@ pub(super) fn parse(raw: &str) -> Result<Vec<Target>> {
         let origin = (
             target.engine,
             &target.mysql,
+            target
+                .ssh
+                .as_ref()
+                .map(|pin| (&pin.host_key_sha256, &pin.root)),
             target.redis.as_ref().map(|pin| {
                 (
                     &pin.run_id,
@@ -334,6 +385,18 @@ pub(super) fn parse(raw: &str) -> Result<Vec<Target>> {
         {
             return Err(unavailable());
         }
+    }
+    Ok(rows)
+}
+
+pub(super) fn for_endpoint(endpoint: &str) -> Result<Vec<Target>> {
+    let rows = match endpoint {
+        super::COMMAND => configured()?,
+        super::REMOTE => super::ssh::configured()?,
+        _ => return Err(denied()),
+    };
+    if !rows.iter().all(|t| t.scope().command() == endpoint) {
+        return Err(denied());
     }
     Ok(rows)
 }
@@ -359,8 +422,16 @@ pub(super) struct Source {
 }
 
 impl Source {
+    #[cfg(test)]
     pub(super) fn capture(owner: &OrchestrationService, reference: &str) -> Result<Self> {
-        let target = configured()?
+        Self::capture_for(owner, reference, super::COMMAND)
+    }
+    pub(super) fn capture_for(
+        owner: &OrchestrationService,
+        reference: &str,
+        endpoint: &str,
+    ) -> Result<Self> {
+        let target = for_endpoint(endpoint)?
             .into_iter()
             .find(|t| t.digest() == reference)
             .ok_or_else(denied)?;
@@ -392,7 +463,7 @@ impl Source {
         if !self.vault.upgrade().is_some_and(|v| {
             v.status()
                 .is_ok_and(|s| matches!(s.state, VaultStateKind::Unlocked))
-        }) || !configured()?.contains(&self.target)
+        }) || !for_endpoint(self.target.scope().command())?.contains(&self.target)
         {
             return Err(denied());
         }
@@ -405,7 +476,14 @@ impl Source {
         self.check()?;
         let vault = self.vault.upgrade().ok_or_else(denied)?;
         let value = vault
-            .resolve_for_kind(&self.target.reference(), "db-password")
+            .resolve_for_kind(
+                &self.target.reference(),
+                if self.target.engine.remote() {
+                    "ssh-password"
+                } else {
+                    "db-password"
+                },
+            )
             .map_err(|_| denied())?
             .filter(|v| !v.is_empty() && v.len() <= 4096 && !v.contains('\0'))
             .ok_or_else(denied)?;

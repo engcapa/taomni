@@ -1,0 +1,189 @@
+//! One non-interactive worker connection. No SSH agents, interactive
+//! fallbacks, forwarded channels or user-supplied commands. Only a verified
+//! equality result is eligible for one-time delivery to the worker.
+use super::{Failure, Projection, Review, Scope, catalog, unavailable};
+use Failure::*;
+use russh::{
+    Channel, ChannelMsg, client,
+    keys::{PublicKeyOrCertificate, ssh_key::HashAlg},
+};
+use std::{
+    net::Shutdown,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::Duration,
+};
+use tokio_util::sync::CancellationToken;
+
+mod pin;
+mod revision;
+mod sftp;
+mod trust;
+pub(super) use pin::Pin;
+pub(super) use trust::Trust;
+#[cfg(test)]
+pub(super) mod tests;
+
+type Result<T> = std::result::Result<T, Failure>;
+type SessionChannel = Channel<client::Msg>;
+const CONFIG: &str = "TAOMNI_ORCH_SSH_CATALOG";
+
+#[cfg(test)]
+thread_local! {
+    pub(super) static CATALOG:std::cell::RefCell<Option<String>>=const{std::cell::RefCell::new(None)};
+}
+
+pub(super) fn configured() -> super::Result<Vec<catalog::Target>> {
+    #[cfg(test)]
+    if let Some(raw) = CATALOG.with(|s| s.borrow().clone()) {
+        return catalog::parse(&raw);
+    }
+    catalog::parse(&std::env::var(CONFIG).map_err(|_| unavailable())?)
+}
+
+struct Host {
+    expected: String,
+    checked: Arc<AtomicBool>,
+    review: Arc<Review>,
+}
+
+impl client::Handler for Host {
+    type Error = russh::Error;
+
+    fn check_server_key(
+        &mut self,
+        key: &PublicKeyOrCertificate,
+    ) -> impl std::future::Future<Output = std::result::Result<bool, Self::Error>> + Send {
+        // A certificate is a different trust model. Do not silently replace
+        // this direct host key check by testing a certificate's public key.
+        let matched = matches!(key,PublicKeyOrCertificate::PublicKey{key,..} if key.fingerprint(HashAlg::Sha256).to_string()==self.expected);
+        self.checked.store(matched, Ordering::Release);
+        let review = self.review.clone();
+        async move {
+            if !matched {
+                let _ = tokio::task::spawn_blocking(move || {
+                    if let Some(trust) = review.resource.trust() {
+                        trust.mismatch(&review);
+                    }
+                })
+                .await;
+            }
+            Ok(matched)
+        }
+    }
+}
+
+// russh and SFTP each run background tasks. Dropping the exchange must
+// stop network I/O even if the library still owns a cloned handle.
+struct Socket(std::net::TcpStream);
+impl Drop for Socket {
+    fn drop(&mut self) {
+        let _ = self.0.shutdown(Shutdown::Both);
+    }
+}
+
+async fn accepted(channel: &mut SessionChannel) -> Result<()> {
+    loop {
+        match channel.wait().await {
+            Some(ChannelMsg::Success) => return Ok(()),
+            Some(ChannelMsg::WindowAdjusted { .. }) => continue,
+            Some(ChannelMsg::Failure) => return Err(Permissions),
+            _ => return Err(Unconfirmed),
+        }
+    }
+}
+
+async fn current(review: &Arc<Review>) -> Result<()> {
+    let review = review.clone();
+    tokio::task::spawn_blocking(move || review.check())
+        .await
+        .map_err(|_| Revoked)?
+        .map_err(|_| Revoked)
+}
+
+async fn exchange(review: &Arc<Review>) -> Result<Projection> {
+    let remote = review.remote()?;
+    let target = &remote.source.target;
+    let pin = target
+        .ssh
+        .as_ref()
+        .filter(|p| p.valid(target.engine))
+        .ok_or(Revoked)?;
+    current(review).await?;
+    let std_stream = remote
+        .route
+        .connect(target)
+        .await
+        .map_err(|_| Route)?
+        .into_std()
+        .map_err(|_| Route)?;
+    let _socket = Socket(std_stream.try_clone().map_err(|_| Route)?);
+    let stream = tokio::net::TcpStream::from_std(std_stream).map_err(|_| Route)?;
+    let checked = Arc::new(AtomicBool::new(false));
+    let host = Host {
+        expected: pin.host_key_sha256.clone(),
+        review: review.clone(),
+        checked: checked.clone(),
+    };
+    let config = Arc::new(client::Config {
+        inactivity_timeout: Some(Duration::from_secs(8)),
+        channel_buffer_size: 8,
+        window_size: 256 * 1024,
+        ..Default::default()
+    });
+    let mut session = client::connect_stream(config, stream, host)
+        .await
+        .map_err(|_| Permissions)?;
+    if !checked.load(Ordering::Acquire) {
+        return Err(Permissions);
+    }
+    let active = review.clone();
+    let mut secret = tokio::task::spawn_blocking(move || {
+        active.check().map_err(|_| Revoked)?;
+        active.remote()?.source.credential().map_err(|_| Revoked)
+    })
+    .await
+    .map_err(|_| Revoked)??;
+    current(review).await?;
+    if !checked.load(Ordering::Acquire) {
+        return Err(Revoked);
+    }
+    let auth = session
+        .authenticate_password(target.principal.clone(), std::mem::take(&mut *secret))
+        .await
+        .map_err(|_| Permissions)?;
+    if !auth.success() {
+        return Err(Permissions);
+    }
+    let channel = session
+        .channel_open_session()
+        .await
+        .map_err(|_| Permissions)?;
+    current(review).await?;
+    if !checked.load(Ordering::Acquire) {
+        return Err(Revoked);
+    }
+    let output = match review.access.scope {
+        Scope::SshRevision => revision::compare(channel, pin).await?,
+        Scope::SftpVerify => sftp::compare(channel, pin).await?,
+        _ => return Err(Revoked),
+    };
+    if !checked.load(Ordering::Acquire) {
+        return Err(Revoked);
+    }
+    current(review).await?;
+    Ok(output)
+}
+
+pub(super) async fn read(review: Arc<Review>, stop: CancellationToken) -> Result<Projection> {
+    if stop.is_cancelled() {
+        return Err(Cancelled);
+    }
+    tokio::select! {
+        biased;
+        _=stop.cancelled()=>Err(Unconfirmed),
+        outcome=tokio::time::timeout(Duration::from_secs(30),exchange(&review))=>outcome.map_err(|_|Unconfirmed)?,
+    }
+}

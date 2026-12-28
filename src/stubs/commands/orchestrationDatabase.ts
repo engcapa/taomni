@@ -62,3 +62,36 @@ export function databaseFixture(args: Record<string, unknown>, generation: strin
   if (command.type === "dismiss" && command.review === review) return { ...binding, status: "dismissed", review };
   throw new Error("orch.error.sessionReadUnavailable");
 }
+
+export function remoteTarget(sftp: boolean) {
+  const hostKeySha256 = "SHA256:AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE";
+  return {
+    id: sftp ? "release" : "project", engine: sftp ? "sftp" : "ssh", host: "release.invalid", port: 22,
+    principal: "release_reader", environment: "test", targetRef: (sftp ? "c" : "a").repeat(64),
+    ssh: sftp ? { root: "/", hostKeySha256, fileName: "release.bin", bytes: 1024, fileSha256: "b".repeat(64) }
+      : { root: "/srv/taomni/example", hostKeySha256, expectedRevision: "a".repeat(40) },
+  };
+}
+
+export function remoteFixture(args: Record<string, unknown>, generation: string) {
+  const request = args.request as { taskId: string; dispatchId: string; generation: string;
+    command: { type: string; review?: string; route?: unknown; targetRef?: string } };
+  const { taskId, dispatchId, command } = request;
+  const sftp = taskId === "T-142" && dispatchId === "disp-142";
+  if (new URLSearchParams(window.location.search).get("fleetFixture") !== "ssh-session"
+    || (!sftp && (taskId !== "T-141" || dispatchId !== "disp-141")) || generation !== request.generation) throw new Error();
+  const target = remoteTarget(sftp);
+  const binding = { generation, taskId, dispatchId };
+  const review = "430bd130-fa2f-4561-8e1f-a4bdc35f1252";
+  const time = Date.now() - 300000;
+  if (command.type === "history") return { ...binding, status: "history", items: [{
+    operationId: "56c313b9-99ba-4266-80ad-421c341c8cee", dispatchId, state: sftp ? "unconfirmed" : "permissions",
+    startedAtMs: time, updatedAtMs: time + 4000, expiresAtMs: time + 90000,
+  }] };
+  if (command.type === "list") return { ...binding, status: "catalog", targets: [target], route: { mode: "settings" } };
+  if (command.type === "review" && command.targetRef === target.targetRef) return {
+    ...binding, status: "review", target, review, route: command.route, hostChanged: !sftp, expiresAtMs: Date.now() + 60000,
+  };
+  if (command.type === "dismiss" && command.review === review) return { ...binding, status: "dismissed", review };
+  throw new Error("A real SSH session is required");
+}

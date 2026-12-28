@@ -26,6 +26,7 @@ mod receipts;
 mod redis;
 mod resource;
 mod route;
+mod ssh;
 mod worker;
 mod workspace;
 
@@ -34,12 +35,15 @@ pub(super) use access::remember;
 use catalog::Source;
 use engine::{Engine, Scope};
 use metadata::{Failure, Projection};
-pub(crate) use receipt_api::{Request, execute, execute_workspace};
+pub(crate) use receipt_api::{Request, execute, execute_remote, execute_workspace};
 pub(super) use receipts::recover;
 use resource::Resource;
 use route::Route;
 pub(super) use worker::matches_request;
 
+pub(crate) const REMOTE: &str = "orchestration_remote_session";
+pub(super) const REVISION: &str = "terminal.run";
+pub(super) const SFTP_VERIFY: &str = "sftp.verify_file";
 pub(crate) const COMMAND: &str = "orchestration_database_session";
 pub(super) const REDIS_KEYS: &str = "redis.list_keys";
 pub(super) const REDIS_GET: &str = "redis.get";
@@ -74,11 +78,15 @@ pub(super) fn workspace_actions() -> Vec<&'static str> {
 }
 
 pub(super) fn configured(action: &str) -> bool {
-    if let Some(scope) = Scope::from_action(action).filter(|s| s.workspace()) {
+    let Some(scope) = Scope::from_action(action) else {
+        return false;
+    };
+    if scope.workspace() {
         return !workspace::recipes(scope).is_empty();
     }
     cfg!(target_os = "linux")
-        && catalog::configured().is_ok_and(|rows| rows.iter().any(|v| v.scope().action() == action))
+        && catalog::for_endpoint(scope.command())
+            .is_ok_and(|rows| rows.iter().any(|v| v.scope() == scope))
 }
 
 fn denied() -> OrchestrationError {
@@ -124,7 +132,7 @@ impl Review {
         }
         self.resource.check()?;
         let s = owner.store_guard()?;
-        self.access.verify(&owner, &s)
+        self.verify(&owner, &s)
     }
 }
 
@@ -246,7 +254,7 @@ impl Operation {
         review
             .while_current(|| {
                 owner.commit_admitted(review.access.scope.command(), review.access.vault, |s| {
-                    review.access.verify(owner, s)?;
+                    review.verify(owner, s)?;
                     self.open(s)?;
                     owner.worker_sessions.reserve(self.clone())
                 })
@@ -273,10 +281,15 @@ impl Operation {
         let owner = review.owner.upgrade().ok_or_else(denied)?;
         review.while_current(|| {
             owner.commit_admitted(review.access.scope.command(), review.access.vault, |s| {
-                review.access.verify(&owner, s)?;
+                review.verify(&owner, s)?;
                 let mut data = self.data.lock().map_err(|_| denied())?;
                 if data.is_some() || self.stop.is_cancelled() {
                     return Err(denied());
+                }
+                if let Some(trust)=review.resource.trust(){
+                    // Verify the exact projection before clearing any prior identity hold.
+                    review.resource.response(&self.id,&projection)?;
+                    trust.success(s)?;
                 }
                 self.transition(s, "ready")?;
                 if let Projection::Process{recipe,exit}=&projection{

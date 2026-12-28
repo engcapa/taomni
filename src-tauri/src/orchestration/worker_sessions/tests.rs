@@ -45,6 +45,7 @@ struct Fixture {
 impl Drop for Fixture {
     fn drop(&mut self) {
         catalog::CATALOG.set(None);
+        ssh::CATALOG.set(None);
     }
 }
 
@@ -60,7 +61,16 @@ impl Fixture {
         let vault = Arc::new(Vault::open(&temp.path().join("vault.db")).unwrap());
         vault.init("unit-only-vault-key").unwrap();
         vault
-            .put_fixed(CREDENTIAL, "db-password", "session", password)
+            .put_fixed(
+                CREDENTIAL,
+                if source.engine.remote() {
+                    "ssh-password"
+                } else {
+                    "db-password"
+                },
+                "session",
+                password,
+            )
             .unwrap();
         let path = temp.path().join("sessions.db");
         let db = Connection::open(&path).unwrap();
@@ -600,3 +610,6 @@ async fn r139_only_terminal_failures_can_carry_a_fixed_reason_and_recovery_prese
     redacted(&history);
     assert_eq!(history.as_array().unwrap().len(), 3);
 }
+
+#[path = "ssh_flows.rs"]
+mod ssh_flows;

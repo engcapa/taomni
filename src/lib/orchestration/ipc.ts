@@ -149,6 +149,8 @@ export interface OrchestrationSubscriptionSnapshot {
   questions: OrchestrationQuestion[];
   settings: {
     workspaceActions?: string[];
+    sshRevision?: boolean;
+    sftpVerify?: boolean;
     postgresMetadata?: boolean;
     mysqlMetadata?: boolean;
     redisKeys?: boolean;

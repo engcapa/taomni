@@ -17,6 +17,8 @@ pub(in crate::orchestration) fn matches_request(request: &OrchestrationRequest) 
                     | MYSQL
                     | REDIS_KEYS
                     | REDIS_GET
+                    | REVISION
+                    | SFTP_VERIFY
                     | workspace::BUILD
                     | workspace::TEST
             )
@@ -75,7 +77,7 @@ impl OrchestrationService {
         let response=approval.while_current(||{
             self.commit_admitted(access.scope.command(),vault,|s|{
                 admission::authorize(s,actor,request)?;
-                approval.access.verify(self,s)?;
+                approval.verify(self,s)?;
                 approval.access.worker(actor)?;
                 let mut data=op.data.lock().map_err(|_|denied())?;
                 if op.stop.is_cancelled()||op.expires<=now_ms(){return Err(denied());}

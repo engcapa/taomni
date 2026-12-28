@@ -16996,6 +16996,26 @@ controls:
   selector: '[data-testid="fleet-acp-cancel"]'
   kind: interactive
   optional: true
+- id: fleet-request-ssh-revision
+  selector: '[data-testid="fleet-request-ssh-revision"]'
+  kind: interactive
+  optional: true
+- id: fleet-approve-ssh-revision
+  selector: '[data-testid="fleet-approve-ssh-revision"]'
+  kind: interactive
+  optional: true
+- id: fleet-remote-pin
+  selector: '[data-testid="fleet-remote-pin"]'
+  kind: display
+  optional: true
+- id: fleet-request-sftp-verify
+  selector: '[data-testid="fleet-request-sftp-verify"]'
+  kind: interactive
+  optional: true
+- id: fleet-approve-sftp-verify
+  selector: '[data-testid="fleet-approve-sftp-verify"]'
+  kind: interactive
+  optional: true
 - id: fleet-db-session
   selector: '[data-testid="fleet-db-session"]'
   kind: display
@@ -17584,6 +17604,10 @@ R47：`TC-AGENT-030` 原有浏览器流程与精确控件保持不变；新增 n
 R78 由 `TC-AGENT-005` R3 核对同一派发的多张审批单、边界按钮和只拒绝当前目标。
 
 R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013` 要求完整目录、旧确认、分批保护和实际 CLI 的原生回执。
+
+R178–R181 由 `TC-AGENT-064` 核对SFTP 文件大小、预期摘要、只读授权和失败恢复。真实远端权限、链接及撤销另验。
+
+R178–R181 由 `TC-AGENT-063` 核对SSH 指纹变化、独立版本比对授权与撤回。真实主机和 SSH 退出另验。
 
 R174–R177 由 `TC-AGENT-062` 核对归档 Git 引用的实际目标、归属登记、已有引用保护、缺失登记和无回执时的恢复。条件删除、原生磁盘和真实 Git 事务另验。
 

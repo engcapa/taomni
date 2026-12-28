@@ -30,7 +30,8 @@ export function subscriptionFixture(
   const job = fixture === "workspace-job";
   const mysql = fixture === "mysql-session";
   const redis = fixture === "redis-session";
-  const databaseReview = fixture === "postgres-session" || mysql || redis;
+  const remote = fixture === "ssh-session";
+  const databaseReview = fixture === "postgres-session" || mysql || redis || remote;
   const responsesReview = fixture === "responses-review";
   const modelReview = responsesReview || fixture === "model-stream" || fixture === "account-limits" || fixture === "model-review" || fixture === "model-exercise";
   if (fixture === "profile-review" || fixture === "writer-busy") {
@@ -87,7 +88,7 @@ export function subscriptionFixture(
       ...(databaseReview && ["T-141", "T-142"].includes(task.id) ? {
         state: "running" as const, uiKind: "work" as const,
         dispatchState: "active" as const, requestedScope: ["worktree:read",
-          redis ? (task.id === "T-141" ? "redis.list_keys" : "redis.get") : mysql ? "db.mysql.describe" : "db.postgres.describe"],
+          remote ? (task.id === "T-141" ? "terminal.run" : "sftp.verify_file") : redis ? (task.id === "T-141" ? "redis.list_keys" : "redis.get") : mysql ? "db.mysql.describe" : "db.postgres.describe"],
       } : {}),
       ...(modelReview && task.id === "T-141"
         ? { agentId: responsesReview ? "Codex" : "Claude Code",
@@ -118,7 +119,7 @@ export function subscriptionFixture(
     questions: job || databaseReview || ptyReview ? [] : structuredClone(state.questions),
     settings: {
       ...(job ? { workspaceActions: ["workspace.build", "workspace.test"] } : {}),
-      ...(databaseReview ? { postgresMetadata: !redis, mysqlMetadata: mysql, redisKeys: redis, redisFlag: redis } : {}),
+      ...(databaseReview ? { sshRevision: remote, sftpVerify: remote, postgresMetadata: !redis && !remote, mysqlMetadata: mysql, redisKeys: redis, redisFlag: redis } : {}),
       ...(ptyReview ? { ptyPresets: [fixture === "pty-follow" ? ptyMultiple : ptyPreset] } : {}),
       ...(fixture === "acp-peer" || fixture === "acp-background" ? { acpV2Peer: { name: "review-example", version: "2.1.0", peerRef: "c".repeat(64) } } : {}),
       maxConcurrentSlots: state.maxConcurrentSlots,

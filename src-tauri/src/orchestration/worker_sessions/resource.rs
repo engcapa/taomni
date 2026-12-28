@@ -1,22 +1,44 @@
 //! The resource is chosen by Core when the owner reviews a request. A
-//! workspace review has no database route, and a database review has no
-//! executable source or ability to select a tool.
+//! local workspace job never receives a connection or a remote identity.
 use super::*;
 
 pub(super) struct Remote {
     pub source: Source,
     pub route: Route,
+    pub trust: Option<ssh::Trust>,
 }
 
 pub(super) enum Resource {
-    Database(Box<Remote>),
+    Connection(Box<Remote>),
     #[cfg(target_os = "linux")]
     Workspace(Box<workspace::Input>),
 }
 
 impl Resource {
-    pub(super) fn database(source: Source, route: Route) -> Self {
-        Self::Database(Box::new(Remote { source, route }))
+    pub(super) fn connection(
+        owner: &OrchestrationService,
+        source: Source,
+        route: Route,
+    ) -> Result<Self> {
+        let trust = if source.target.engine.remote() {
+            let s = owner.store_guard()?;
+            Some(ssh::Trust::read(&s, &source.target)?)
+        } else {
+            None
+        };
+        Ok(Self::Connection(Box::new(Remote {
+            source,
+            route,
+            trust,
+        })))
+    }
+
+    pub(super) fn trust(&self) -> Option<&ssh::Trust> {
+        match self {
+            Self::Connection(remote) => remote.trust.as_ref(),
+            #[cfg(target_os = "linux")]
+            Self::Workspace(_) => None,
+        }
     }
 
     pub(super) fn inspect(
@@ -37,7 +59,7 @@ impl Resource {
 
     pub(super) fn digest(&self) -> String {
         match self {
-            Self::Database(remote) => remote.source.target.digest(),
+            Self::Connection(remote) => remote.source.target.digest(),
             #[cfg(target_os = "linux")]
             Self::Workspace(input) => input.digest(),
         }
@@ -45,7 +67,7 @@ impl Resource {
 
     pub(super) fn scope(&self) -> Scope {
         match self {
-            Self::Database(remote) => remote.source.target.scope(),
+            Self::Connection(remote) => remote.source.target.scope(),
             #[cfg(target_os = "linux")]
             Self::Workspace(input) => input.recipe.scope(),
         }
@@ -61,7 +83,7 @@ impl Resource {
                     json!({"operationId":id,"action":self.scope().action(),"recipe":recipe,"exitCode":exit}),
                 )
             }
-            (Self::Database(remote), _) => output.response(&remote.source.target, id),
+            (Self::Connection(remote), _) => output.response(&remote.source.target, id),
             #[cfg(target_os = "linux")]
             _ => Err(denied()),
         }
@@ -69,7 +91,7 @@ impl Resource {
 
     pub(super) fn check(&self) -> Result<()> {
         match self {
-            Self::Database(remote) => {
+            Self::Connection(remote) => {
                 remote.source.check()?;
                 remote.route.check()
             }
@@ -80,7 +102,9 @@ impl Resource {
 
     pub(super) fn opened(&self, s: &OrchestrationStore, id: &str, now: i64) -> Result<()> {
         match self {
-            Self::Database(remote) => remote.route.choice.save(s, now),
+            Self::Connection(remote) => {
+                remote.route.choice.save_for(s, self.scope().command(), now)
+            }
             #[cfg(target_os = "linux")]
             Self::Workspace(input) => {
                 s.conn
@@ -96,9 +120,21 @@ impl Resource {
 }
 
 impl Review {
+    pub(super) fn verify(
+        &self,
+        owner: &OrchestrationService,
+        s: &OrchestrationStore,
+    ) -> Result<()> {
+        self.access.verify(owner, s)?;
+        if let Some(trust) = self.resource.trust() {
+            trust.verify(s)?;
+        }
+        Ok(())
+    }
+
     pub(super) fn remote(&self) -> std::result::Result<&Remote, Failure> {
         match &self.resource {
-            Resource::Database(remote) => Ok(remote.as_ref()),
+            Resource::Connection(remote) => Ok(remote.as_ref()),
             #[cfg(target_os = "linux")]
             Resource::Workspace(_) => Err(Failure::Revoked),
         }
@@ -116,7 +152,7 @@ impl Review {
             return Err(denied());
         }
         match &self.resource {
-            Resource::Database(remote) => remote.route.while_current(&remote.source, action),
+            Resource::Connection(remote) => remote.route.while_current(&remote.source, action),
             #[cfg(target_os = "linux")]
             Resource::Workspace(input) => {
                 input.check()?;
@@ -128,9 +164,12 @@ impl Review {
     pub(super) fn preview(&self) -> Value {
         let mut view = json!({"status":"review","review":self.token,"expiresAtMs":self.expires});
         match &self.resource {
-            Resource::Database(remote) => {
+            Resource::Connection(remote) => {
                 view["target"] = remote.source.target.preview();
                 view["route"] = json!(remote.route.choice);
+                if let Some(trust) = &remote.trust {
+                    view["hostChanged"] = json!(trust.blocked());
+                }
             }
             #[cfg(target_os = "linux")]
             Resource::Workspace(input) => view["target"] = input.preview(),

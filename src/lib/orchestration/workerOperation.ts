@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 
-type Endpoint = "orchestration_database_session" | "orchestration_workspace_job";
+type Endpoint = "orchestration_remote_session" | "orchestration_database_session" | "orchestration_workspace_job";
 export interface OperationBinding {
   generation: string;
   taskId: string;
@@ -21,7 +21,8 @@ export function operationApi(endpoint: Endpoint) {
     return result;
   }
 
-  async function decide(binding: OperationBinding, review: string, allow: boolean) {
+  async function decide(binding: OperationBinding, review: string, allow: boolean, acknowledgeHostChange = false) {
+    if (acknowledgeHostChange && endpoint !== "orchestration_remote_session") throw new Error();
     if (!uuid(review)) throw new Error();
     if (!allow) {
       const reply = await request<{ status: string; review: string }>(binding, { type: "dismiss", review }, 2);
@@ -29,7 +30,7 @@ export function operationApi(endpoint: Endpoint) {
       return;
     }
     const reply = await request<{ status: string; review: string; operationId: string; expiresAtMs: number }>(
-      binding, { type: "start", review, confirmed: true }, 4);
+      binding, { type: "start", review, confirmed: true, ...(acknowledgeHostChange ? { acknowledgeHostChange: true } : {}) }, 4);
     if (reply.status !== "started" || reply.review !== review || !uuid(reply.operationId)
       || !time(reply.expiresAtMs) || reply.expiresAtMs > Date.now() + 90000 || reply.expiresAtMs <= Date.now()) throw new Error();
     return reply.operationId;

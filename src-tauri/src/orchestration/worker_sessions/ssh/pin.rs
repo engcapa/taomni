@@ -1,0 +1,85 @@
+//! Only immutable, operator-provisioned public resources are available.
+//! No caller supplies shell text, an SSH option, a path or a destination.
+use super::super::Engine;
+use base64::{Engine as _, engine::general_purpose::STANDARD_NO_PAD};
+use serde::{Deserialize, Serialize};
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(in crate::orchestration::worker_sessions) struct Pin {
+    pub host_key_sha256: String,
+    pub root: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expected_revision: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file_name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file_sha256: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bytes: Option<u64>,
+}
+
+fn component(name: &str) -> bool {
+    (1..=96).contains(&name.len())
+        && name.as_bytes()[0].is_ascii_alphanumeric()
+        && !name.contains("..")
+        && !name.ends_with('.')
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'-'))
+}
+
+pub(super) fn hex_digest(text: &str) -> bool {
+    !text.is_empty()
+        && text.bytes().any(|b| b != b'0')
+        && text
+            .bytes()
+            .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+}
+
+impl Pin {
+    pub(in crate::orchestration::worker_sessions) fn valid(&self, engine: Engine) -> bool {
+        if !self
+            .host_key_sha256
+            .strip_prefix("SHA256:")
+            .is_some_and(|s| {
+                s.len() == 43
+                    && STANDARD_NO_PAD.decode(s).is_ok_and(|v| {
+                        v.len() == 32
+                            && v.iter().any(|x| *x != 0)
+                            && STANDARD_NO_PAD.encode(&v) == s
+                    })
+            })
+        {
+            return false;
+        }
+        match engine {
+            Engine::Ssh => {
+                self.root.len() <= 512
+                    && self.root.strip_prefix("/srv/taomni/").is_some_and(|path| {
+                        path.split('/').all(component) && path.split('/').count() <= 8
+                    })
+                    && self
+                        .expected_revision
+                        .as_deref()
+                        .is_some_and(|rev| matches!(rev.len(), 40 | 64) && hex_digest(rev))
+                    && self.file_name.is_none()
+                    && self.file_sha256.is_none()
+                    && self.bytes.is_none()
+            }
+            Engine::Sftp => {
+                self.root == "/"
+                    && self.expected_revision.is_none()
+                    && self.file_name.as_deref().is_some_and(component)
+                    && self
+                        .file_sha256
+                        .as_deref()
+                        .is_some_and(|s| s.len() == 64 && hex_digest(s))
+                    && self
+                        .bytes
+                        .is_some_and(|n| (1..=8 * 1024 * 1024).contains(&n))
+            }
+            _ => false,
+        }
+    }
+}

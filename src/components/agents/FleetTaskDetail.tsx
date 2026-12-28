@@ -1,6 +1,6 @@
 import { build, canApproveJob, jobAction } from "../../lib/orchestration/workspaceJob";
 import { FleetWorkspaceJob } from "./FleetWorkspaceJob";
-import { databaseTask, databaseOptions, selectedDatabase } from "../../lib/orchestration/databaseSession";
+import { databaseTask, databaseOptions, selectedDatabase, remoteAction } from "../../lib/orchestration/databaseSession";
 import { FleetDatabaseSession } from "./FleetDatabaseSession";
 import { useDelegateReview } from "./FleetDelegatePlan";
 import { canReviewModel } from "../../lib/orchestration/modelReview";
@@ -396,7 +396,7 @@ export function FleetTaskDetail({
               checked={dbTarget === dbPlan} disabled={Boolean(busyAction)}
               onChange={(event) => setDbTarget(event.target.checked ? dbPlan : null)} />
             {t(databaseOptions[database].approve)}
-          </label> : <p role="alert">{t("orchestration.dbChanged")}</p>)}
+          </label> : <p role="alert">{t(remoteAction(database) ? "orchestration.remoteSessionChanged" : "orchestration.dbChanged")}</p>)}
           {delegation.control}
           {terminal && (ptyPlan && ptyPreset ? <label className="flex min-h-6 items-center gap-2">
             <input className="taomni-checkbox" type="checkbox" data-testid="fleet-approve-pty"

@@ -31,6 +31,7 @@ enum Command {
     Start {
         review: String,
         confirmed: bool,
+        acknowledge_host_change: Option<bool>,
     },
     Cancel {
         operation_id: String,
@@ -104,6 +105,10 @@ impl Request {
                 let store = owner.store_guard()?;
                 json!({"status":"history","items":receipts::jobs(&store,task)?})
             }
+            Command::History {} if endpoint == REMOTE => {
+                let store = owner.store_guard()?;
+                json!({"status":"history","items":receipts::remote_history(&store,task)?})
+            }
             Command::History {} => {
                 let store = owner.store_guard()?;
                 json!({"status":"history","items":receipts::history(&store,task)?})
@@ -115,24 +120,24 @@ impl Request {
             Command::List {} => {
                 let granted = access()?;
                 let store = owner.store_guard()?;
-                let entries = catalog::configured()?
+                let entries = catalog::for_endpoint(endpoint)?
                     .into_iter()
                     .filter(|target| target.scope() == granted.scope)
                     .map(|target| target.preview())
                     .collect::<Vec<_>>();
-                json!({"status":"catalog","targets":entries,"route":route::Choice::saved(&store)?})
+                json!({"status":"catalog","targets":entries,"route":route::Choice::saved_for(&store,endpoint)?})
             }
             Command::Review { target_ref, route } => {
-                if endpoint != COMMAND {
+                if !matches!(endpoint, COMMAND | REMOTE) {
                     return Err(denied());
                 }
                 let access = access()?;
-                let source = Source::capture(owner, &target_ref)?;
+                let source = Source::capture_for(owner, &target_ref, endpoint)?;
                 if source.target.scope() != access.scope {
                     return Err(denied());
                 }
                 let route = route.resolve(owner)?;
-                approve(access, Resource::database(source, route))?
+                approve(access, Resource::connection(owner, source, route)?)?
             }
             Command::Inspect {
                 recipe,
@@ -152,8 +157,14 @@ impl Request {
             Command::Start {
                 review,
                 confirmed: true,
+                acknowledge_host_change,
             } => {
-                let op = Operation::new(take(&review)?)?;
+                let approved = take(&review)?;
+                let needs_ack = approved.resource.trust().is_some_and(ssh::Trust::blocked);
+                if acknowledge_host_change != needs_ack.then_some(true) {
+                    return Err(denied());
+                }
+                let op = Operation::new(approved)?;
                 op.start(owner)?;
                 let view = json!({"status":"started","operationId":op.id,"review":review,"expiresAtMs":op.expires});
                 tokio::spawn(op.run());
@@ -196,6 +207,14 @@ pub(crate) async fn execute(
     request: Request,
 ) -> Result<Value> {
     execute_for(owner, window, request, COMMAND).await
+}
+
+pub(crate) async fn execute_remote(
+    owner: Arc<OrchestrationService>,
+    window: &str,
+    request: Request,
+) -> Result<Value> {
+    execute_for(owner, window, request, REMOTE).await
 }
 
 pub(crate) async fn execute_workspace(

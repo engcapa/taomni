@@ -11,14 +11,21 @@ pub(super) enum Engine {
     Postgresql,
     Mysql,
     Redis,
+    Ssh,
+    Sftp,
 }
 
 impl Engine {
+    pub(super) fn remote(self) -> bool {
+        matches!(self, Self::Ssh | Self::Sftp)
+    }
     pub(super) fn session_type(self) -> &'static str {
         match self {
             Self::Postgresql => "PostgreSQL",
             Self::Mysql => "MySQL",
             Self::Redis => "Redis",
+            Self::Ssh => "SSH",
+            Self::Sftp => "SFTP",
         }
     }
 }
@@ -29,6 +36,8 @@ pub(super) enum Scope {
     MysqlColumns,
     RedisKeys,
     RedisFlag,
+    SshRevision,
+    SftpVerify,
     Build,
     Test,
 }
@@ -40,6 +49,8 @@ impl Scope {
     pub(super) fn command(self) -> &'static str {
         if self.workspace() {
             super::workspace::COMMAND
+        } else if matches!(self, Self::SshRevision | Self::SftpVerify) {
+            super::REMOTE
         } else {
             super::COMMAND
         }
@@ -50,6 +61,8 @@ impl Scope {
             super::workspace::TEST => Some(Self::Test),
             super::ACTION => Some(Self::PostgresColumns),
             super::MYSQL => Some(Self::MysqlColumns),
+            super::REVISION => Some(Self::SshRevision),
+            super::SFTP_VERIFY => Some(Self::SftpVerify),
             super::REDIS_KEYS => Some(Self::RedisKeys),
             super::REDIS_GET => Some(Self::RedisFlag),
             _ => None,
@@ -62,6 +75,8 @@ impl Scope {
             Self::PostgresColumns => super::ACTION,
             Self::MysqlColumns => super::MYSQL,
             Self::RedisKeys => super::REDIS_KEYS,
+            Self::SshRevision => super::REVISION,
+            Self::SftpVerify => super::SFTP_VERIFY,
             Self::RedisFlag => super::REDIS_GET,
         }
     }
@@ -71,6 +86,8 @@ impl Scope {
             Self::PostgresColumns => "session:postgresql",
             Self::MysqlColumns => "session:mysql",
             Self::RedisKeys | Self::RedisFlag => "session:redis",
+            Self::SshRevision => "session:ssh",
+            Self::SftpVerify => "session:sftp",
         }
     }
     pub(super) fn policy(self) -> &'static str {
@@ -81,6 +98,8 @@ impl Scope {
             Self::MysqlColumns => "worker.session.mysql.v1",
             Self::RedisKeys => "worker.session.redis.keys.v1",
             Self::RedisFlag => "worker.session.redis.flag.v1",
+            Self::SshRevision => "worker.session.ssh.revision.v1",
+            Self::SftpVerify => "worker.session.sftp.verify.v1",
         }
     }
 }
@@ -93,6 +112,7 @@ pub(super) async fn read(
         return Err(Failure::Revoked);
     }
     match review.access.scope {
+        Scope::SshRevision | Scope::SftpVerify => super::ssh::read(review, stop).await,
         Scope::Build | Scope::Test => super::workspace::run(review, stop).await,
         Scope::PostgresColumns => super::postgres::read(review, stop).await,
         #[cfg(target_os = "linux")]
