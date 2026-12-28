@@ -58,7 +58,7 @@
 | [00B](#task-00b) | 保留行为与旧断言台账 | 00A | V-01 | R-18 | IN_PROGRESS（`feat/browser-v2`，已核对保留版本逐步映射，最终替代与审查待 00A） |
 | [01A](#task-01a) | Core 授权、退出和锁定 | 00A | V-03 | R-01 | IN_PROGRESS（`feat/browser-v2`，用户允许独立可实施工作；前置未验收） |
 | [01B](#task-01b) | 应用代理与其他消费者解耦 | 01A | V-03、V-14 | R-04 | IN_PROGRESS（`feat/browser-v2`，Core 代理写事务及共享 staged Book 所有权已抽取；前置、最终授权与验收未完成） |
-| [01C](#task-01c) | 独立本地预览与授权 | 00B | V-01、V-02 | R-03 | IN_PROGRESS（`feat/browser-v2`，Core 已接管文件授权、资源协议、profile 生命周期、离线文档和显式恢复事务；生产窗口、IPC 和可联网的旧适配层仍待切换） |
+| [01C](#task-01c) | 独立本地预览与授权 | 00B | V-01、V-02 | R-03 | IN_PROGRESS（`feat/browser-v2`，Core 已接管文件授权、资源协议、profile 生命周期、离线文档和显式恢复事务；主窗离线 IPC 已接入，渲染器、分离窗、附件和可联网旧适配层仍待切换） |
 | [01D](#task-01d) | 本地策略与备份兼容 | 01C | V-02、V-10 | R-02、R-03 | IN_PROGRESS（`feat/browser-v2`，独立策略行、普通身份目录窄解析、旧档兼容原语；生产迁移尚未接入、前置未验收） |
 | [01E](#task-01e) | 链接、Browser 会话与旧远控入口 | 01A、01C、01D | V-02、V-03、V-16 | R-02、R-15 | IN_PROGRESS（`feat/browser-v2`，书签分派、最近连接及 JSON/CSV 往返已接入；默认询问与旧在线入口切换待完成） |
 | [01F](#task-01f) | Core Settings 与预览 UI | 01B、01C、01D、01E | V-01、V-02、V-13 | R-03 | IN_PROGRESS（`feat/browser-v2`，已修正分离窗预览、键盘与字号，Settings 目录和深链已准备；最终组及强制离线待前置） |
@@ -150,6 +150,8 @@
 - **刷新与异步操作**　`c622ab000` 按文档处理保存、刷新、网络确认和偏好重试，`9c96865f7` 将刷新校验移出 profile 锁，提交前复核同一会话，关窗或复用标签后不再发布旧结果。实际 Windows 基线与修复后的回归分列于[开发记录](development-checkpoints.md)。
 
 - **取消与跨窗授权**　`dcb7c8750` 在取消、失效和分派失败时归还未使用授权，已接手或消耗的授权不受影响。TC-BV2-005 新增到期前拒绝及恢复卡片检查。`3771cd89b` 将跨窗授权改为转移原记录，保留文件身份、有效期和文档代次。新增 TC-BV2-TRANSFER-001，通过主窗口工作区打开分离窗已有文件并核对关闭重开。Windows B 6/6、N 分两批 2/2 和 8/8、扩展 Rust 258 项通过。检查分离窗截图发现工具栏样式缺失，后续扩充用例，见[本地记录](development-checkpoints.md#cp-01c--returning-and-moving-preview-grants-2026-12-28)。
+
+- **主窗离线 IPC**　`b602047be` 接入原生 profile 与窗口实例、资源分派、锁定、退出和拒绝临时副本目录授权。TC-BV2-005 原生步骤新增真实 Core 离线操作，TC-BV2-TRANSFER-001 加强为核实子窗实际消失。116 项 Rust、6 项探针脚本测试通过。最新 Windows Browser 5/5、Native 6/6 通过，保留先前第 64 步失败及同构建复验记录，见[开发记录](development-checkpoints.md#cp-01c--native-offline-viewer-lifecycle-2026-12-28)。尚未切换普通用户入口。
 
 <a id="task-01d"></a>
 ### TASK-01D　本地策略与备份兼容
