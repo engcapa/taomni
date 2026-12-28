@@ -19,6 +19,8 @@ const MAX_BYTES: usize = 128;
 pub(super) struct PublishedLease {
     path: PathBuf,
     digest: [u8; 32],
+    #[cfg(target_os = "linux")]
+    delegate_digest: Option<[u8; 32]>,
 }
 
 impl Deref for PublishedLease {
@@ -40,19 +42,53 @@ impl PublishedLease {
         dispatch: &str,
         token: &str,
     ) -> Result<Self, OrchestrationError> {
+        Self::publish_pair(base, dispatch, token, None)
+    }
+
+    pub(super) fn publish_pair(
+        base: &Path,
+        dispatch: &str,
+        token: &str,
+        delegate: Option<&str>,
+    ) -> Result<Self, OrchestrationError> {
+        let valid = |value: &str| {
+            !value.is_empty()
+                && value.len() < MAX_BYTES
+                && value.bytes().all(|b| b.is_ascii_graphic())
+        };
         if !valid_dispatch_id(dispatch)
-            || token.is_empty()
-            || token.len() >= MAX_BYTES
-            || token.bytes().any(|b| !b.is_ascii_graphic())
+            || !valid(token)
+            || delegate.is_some_and(|second| {
+                !cfg!(target_os = "linux") || !valid(second) || second == token
+            })
         {
             return Err(unavailable());
         }
         let _guard = LEASE_WRITER.lock().map_err(|_| unavailable())?;
         let raw = Zeroizing::new(format!("{token}\n"));
         let path = write(base, dispatch, raw.as_bytes())?;
+        let digest = Sha256::digest(raw.as_bytes()).into();
+        #[cfg(target_os = "linux")]
+        let delegate_digest = if let Some(second) = delegate {
+            let other = Zeroizing::new(format!("{second}\n"));
+            if let Err(error) = super::provider_private::write_private_file(
+                &path.with_extension("delegate.lease"),
+                other.as_bytes(),
+            ) {
+                let _ = retire_unix(path.parent().ok_or_else(unavailable)?, dispatch, |bytes| {
+                    bytes == raw.as_bytes()
+                });
+                return Err(error);
+            }
+            Some(Sha256::digest(other.as_bytes()).into())
+        } else {
+            None
+        };
         Ok(Self {
             path,
-            digest: Sha256::digest(raw.as_bytes()).into(),
+            digest,
+            #[cfg(target_os = "linux")]
+            delegate_digest,
         })
     }
 
@@ -83,7 +119,18 @@ impl PublishedLease {
         )
         .unwrap_or(false);
         #[cfg(unix)]
-        return retire_unix(dir, id, matches).is_ok();
+        {
+            #[cfg(target_os = "linux")]
+            let companion = self.delegate_digest.is_none_or(|digest| {
+                retire_unix(dir, &format!("{id}.delegate"), |bytes| {
+                    <[u8; 32]>::from(Sha256::digest(bytes)) == digest
+                })
+                .is_ok()
+            });
+            #[cfg(not(target_os = "linux"))]
+            let companion = true;
+            return retire_unix(dir, id, matches).is_ok() && companion;
+        }
         #[cfg(not(any(unix, windows)))]
         false
     }

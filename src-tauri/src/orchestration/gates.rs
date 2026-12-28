@@ -263,6 +263,7 @@ impl OrchestrationStore {
             && window_label == "main"
             && !self.conn.is_readonly("main").unwrap_or(true)
         {
+            super::delegate_plan::project(self, &mut tasks);
             super::acp_peer::Pin::configured()
                 .ok()
                 .map(|pin| json!({"name":pin.name,"version":pin.version,"peerRef":pin.binding()}))
@@ -293,6 +294,8 @@ impl OrchestrationStore {
                 "model.responses".into(),
                 #[cfg(target_os = "linux")]
                 "acp.cancel".into(),
+                #[cfg(target_os = "linux")]
+                "delegate.plan".into(),
             ],
             generation: self.generation.clone(),
             watermark_seq: watermark.to_string(),

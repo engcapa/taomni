@@ -43,6 +43,19 @@ impl OrchestrationService {
         resolved_settings_proxy: Result<Option<String>, String>,
         request_epoch: u64,
     ) -> OrchestrationResponse {
+        if principal.audience == orch::delegate_authority::AUDIENCE
+            && (request.command != "domain.execute" || request.params["action"] != "delegate.task")
+        {
+            return OrchestrationResponse::failure(
+                request.request_id,
+                OrchestrationError::new(
+                    ErrorCode::ScopeDenied,
+                    false,
+                    "orch.error.delegateTaskRoleDenied",
+                ),
+                None,
+            );
+        }
         if !request.params.is_object()
             || request.request_id.trim().is_empty()
             || request.request_id.chars().count() > 256

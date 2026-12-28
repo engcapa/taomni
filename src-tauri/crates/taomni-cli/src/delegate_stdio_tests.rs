@@ -85,3 +85,49 @@ fn r59_stdio_refuses_truncated_and_overlong_frames() {
         );
     }
 }
+
+#[test]
+fn r125_delegate_client_never_falls_back_to_the_general_cli_file() {
+    use std::os::unix::fs::DirBuilderExt;
+    use std::os::unix::fs::PermissionsExt;
+    struct Scratch(PathBuf);
+    impl Drop for Scratch {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+    let path = std::env::temp_dir()
+        .canonicalize()
+        .unwrap()
+        .join(uuid::Uuid::new_v4().to_string());
+    std::fs::DirBuilder::new()
+        .mode(0o700)
+        .create(&path)
+        .unwrap();
+    let temp = Scratch(path);
+    let dir = temp.0.join(".leases/d");
+    std::fs::create_dir_all(&dir).unwrap();
+    let body = format!("lease-{}", "2".repeat(32));
+    let path = dir.join("d.delegate.lease");
+    for file in [dir.join("d.lease"), path.clone()] {
+        std::fs::write(&file, format!("{body}\n")).unwrap();
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o600)).unwrap();
+    }
+    assert!(lease(&dir.join("d.lease"), "d").is_none());
+    assert_eq!(lease(&path, "d").unwrap(), body);
+    assert!(lease(&path, "other").is_none());
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o640)).unwrap();
+    assert!(lease(&path, "d").is_none());
+    for agent in ["Codex", "Claude Code", "ACP · Gemini", "acp-v2"] {
+        assert!(supported_agent(agent));
+    }
+    for agent in [
+        "acp-v2-preview",
+        "acp-v2:unbound",
+        "acp-v2 ",
+        "pty:aider",
+        "builtin-llm",
+    ] {
+        assert!(!supported_agent(agent));
+    }
+}

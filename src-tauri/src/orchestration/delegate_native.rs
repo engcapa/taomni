@@ -6,7 +6,7 @@ use crate::orchestration::{
     listener::Listener,
     service::OrchestrationService,
     store::now_ms,
-    supervisor_actors::write_private_lease_file,
+    supervisor_lease::PublishedLease,
 };
 use serde_json::{Value, json};
 use std::{
@@ -62,7 +62,10 @@ fn orchestration_native_delegate_stdio_rotation_replay_and_cancel() {
                 now_ms(),
             )
             .unwrap();
-        write_private_lease_file(dir.path(), dispatch, &lease.token).unwrap()
+        let delegate = svc.leases.issue_delegate(&lease, now_ms()).unwrap();
+        PublishedLease::publish_pair(dir.path(), dispatch, &lease.token, Some(&delegate.token))
+            .unwrap()
+            .with_extension("delegate.lease")
     };
     let mut cli = Command::new(std::env::var_os("TAOMNI_QA_CLI").expect("built CLI"))
         .env_clear()

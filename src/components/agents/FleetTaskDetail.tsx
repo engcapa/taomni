@@ -1,3 +1,4 @@
+import { useDelegateReview } from "./FleetDelegatePlan";
 import { canReviewModel } from "../../lib/orchestration/modelReview";
 import { useEffect, useState, type KeyboardEvent } from "react";
 import {
@@ -82,6 +83,7 @@ export function FleetTaskDetail({
   const [editTask, setEditTask] = useState<string | null>(null);
   const [changesOnly, setChangesOnly] = useState(false);
   const [busyAction, setBusyAction] = useState<string | null>(null);
+  const delegation = useDelegateReview(task, !!busyAction);
   const [toolTarget, setToolTarget] = useState("");
   const hasTools = useOrchestrationStore((s) => s.capabilities.includes("run.tools"));
   const generation = useOrchestrationStore((s) => s.generation);
@@ -356,6 +358,7 @@ export function FleetTaskDetail({
               onChange={(event) => setDocumentTarget(event.target.checked ? documentPlan : null)} />
             {t("orchestration.approveDocumentEdit")}
           </label>}
+          {delegation.control}
           {terminal && (ptyPlan && ptyPreset ? <label className="flex min-h-6 items-center gap-2">
             <input className="taomni-checkbox" type="checkbox" data-testid="fleet-approve-pty"
               checked={ptyTarget === ptyPlan} disabled={Boolean(busyAction)}
@@ -381,9 +384,9 @@ export function FleetTaskDetail({
                 variant="primary"
                 data-testid="fleet-plan-approve"
                 busy={busyAction === "plan-approve"}
-                disabled={!connected || needsPtyReview || Boolean(busyAction) || (!!modelPlan && modelTarget !== modelPlan)}
+                disabled={!connected || delegation.missing || needsPtyReview || Boolean(busyAction) || (!!modelPlan && modelTarget !== modelPlan)}
                 onClick={() => {
-                  if (!canMutateCurrentRun() || needsPtyReview || (modelPlan && modelTarget !== modelPlan)) return;
+                  if (!canMutateCurrentRun() || delegation.missing || needsPtyReview || (modelPlan && modelTarget !== modelPlan)) return;
                   setBusyAction("plan-approve");
                   const scope = ["worktree:read"];
                   if (editTask === task.id && task.requestedScope?.includes("worktree:write")) scope.push("worktree:write");
@@ -391,10 +394,11 @@ export function FleetTaskDetail({
                   if (sqlitePlan && sqliteTarget === sqlitePlan) scope.push("db.describe_table");
                   if (docxPlan && docxTarget === docxPlan) scope.push("viewer.read_docx");
                   if (documentPlan && documentTarget === documentPlan) scope.push("document.edit");
+                  if (delegation.review) scope.push("delegate.task");
                   if (ptyPlan && ptyTarget === ptyPlan) scope.push("pty.review");
                   if (modelPlan && modelTarget === modelPlan) scope.push("model.request");
                   if (fileStatPlan && fileStatTarget === fileStatPlan) scope.push("fs.stat");
-                  void approvePlan(run.id, "approve", run.projectId, run.baseRef, scope).finally(() => setBusyAction(null));
+                  void approvePlan(run.id, "approve", run.projectId, run.baseRef, scope, delegation.review).finally(() => setBusyAction(null));
                 }}
               >
                 {t("orchestration.planApproveRun")}

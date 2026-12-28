@@ -131,7 +131,8 @@ impl OrchestrationStore {
             ));
         }
         let pty = super::pty_catalog::plan(&input.lead_agent, &input.objective, optional_scope)?;
-        let single = model_review || pty.is_some();
+        let delegation = super::delegate_plan::selected(&input.lead_agent, optional_scope)?;
+        let single = model_review || pty.is_some() || delegation;
         let resolved_repo = resolve_git_repo_and_commit(&input.project_id, &input.base_ref)?;
         let (run_id, mut seq) = self.create_run(subject, input, now)?;
         if let Some((ref repo_root, ref base_commit)) = resolved_repo {
@@ -178,8 +179,7 @@ impl OrchestrationStore {
                     .cloned(),
             );
         }
-        // A personally reviewed model request is an isolated read-only
-        // analysis. Do not mint implementation or alternate-provider tasks.
+        // Special-purpose plans start with one independent read-only task.
         for (phase, title) in steps.into_iter().take(if single { 1 } else { 3 }) {
             let mut params = CreateTaskParams {
                 run_id: run_id.clone(),
@@ -422,16 +422,7 @@ impl OrchestrationStore {
                         .map_err(|e| store_err("pin run repo on approve", e))?;
                     approved_oid = Some(live_oid.clone());
                 }
-                if let Some(scope) = approved_scope {
-                    self.narrow_plan_scope(run_id, scope)?;
-                    self.remember_model_plan(run_id,&planned_ids,scope,now)?;
-                } else if self.conn.query_row(
-                    "SELECT EXISTS(SELECT 1 FROM tasks t, json_each(t.requested_scope_json) a
-                     WHERE t.run_id=?1 AND json_extract(t.spec_json,'$.planOnly')=1 AND a.value IN ('redis.info_readonly','db.describe_table','viewer.read_docx','fs.stat','document.edit','model.request','pty.review'))",
-                    [run_id],|r|r.get::<_,bool>(0)
-                ).map_err(|e|store_err("check explicit domain approval",e))? {
-                    return Err(OrchestrationError::new(ErrorCode::ScopeDenied,false,"orch.error.invalidApprovedScope"));
-                }
+                self.approve_requested_scope(run_id, &planned_ids, approved_scope, now)?;
                 super::pty_catalog::remember(
                     self,
                     &lead_agent,

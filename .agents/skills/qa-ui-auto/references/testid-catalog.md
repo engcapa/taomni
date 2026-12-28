@@ -4087,6 +4087,12 @@
 - `[data-testid="fleet-acp-inspect"]` — interactive [optional] — F-WS-6.fleet-acp-inspect
 - `[data-testid="fleet-acp-choice"]` — interactive [optional] — F-WS-6.fleet-acp-choice
 - `[data-testid="fleet-acp-cancel"]` — interactive [optional] — F-WS-6.fleet-acp-cancel
+- `[data-testid="fleet-request-delegate"]` — interactive [optional] — F-WS-6.fleet-request-delegate
+- `[data-testid="fleet-delegate-limit"]` — interactive [optional] — F-WS-6.fleet-delegate-limit
+- `[data-testid="fleet-delegate-turn"]` — interactive [optional] — F-WS-6.fleet-delegate-turn
+- `[data-testid="fleet-delegate-invalid"]` — display [optional] — F-WS-6.fleet-delegate-invalid
+- `[data-testid="fleet-delegate-summary"]` — display [optional] — F-WS-6.fleet-delegate-summary
+- `[data-testid="fleet-approve-delegate"]` — interactive [optional] — F-WS-6.fleet-approve-delegate
 - `[data-testid="fleet-acp-notice"]` — display [optional] — F-WS-6.fleet-acp-notice
 - `[data-testid="fleet-pty-plan"]` — display [optional] — F-WS-6.fleet-pty-plan
 - `[data-testid="fleet-approve-pty"]` — interactive [optional] — F-WS-6.fleet-approve-pty

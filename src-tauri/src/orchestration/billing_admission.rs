@@ -365,6 +365,7 @@ impl OrchestrationStore {
         now: i64,
     ) -> Result<()> {
         let managed = MANAGED_CLAIM.try_with(|slot| slot.replace(None)).is_ok();
+        super::delegate_plan::check(self, task, managed)?;
         let account_limit = scopes
             .iter()
             .any(|s| super::budget_scope::requires_account_attestation(s));

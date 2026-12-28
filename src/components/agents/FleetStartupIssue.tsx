@@ -11,6 +11,10 @@ export function FleetStartupIssue({ error }: { error: string }) {
         <p>{t("orchestration.windowsProfileStop")}</p>
         <p>{t("orchestration.windowsLeaseReview")}</p>
       </div>;
+    case "orch.error.delegatePlanChanged":
+      return t("orchestration.delegateStale");
+    case "orch.error.delegateReceiptMissing":
+      return t("orchestration.delegateMissing");
     case "orch.error.writerBusy":
       return t("orchestration.fleetWriterBusy");
     case "orch.error.ipcUnavailable":

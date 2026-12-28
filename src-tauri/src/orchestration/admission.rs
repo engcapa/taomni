@@ -45,6 +45,9 @@ pub(crate) fn authorize(
     let denied =
         || OrchestrationError::new(ErrorCode::Unauthorized, false, "orch.error.roleDenied");
     let cmd = req.command.as_str();
+    if actor.audience == super::delegate_authority::AUDIENCE {
+        super::delegate_authority::validate(store, actor, req, super::store::now_ms())?;
+    }
     if !super::schema_export::COMMANDS.contains(&cmd) {
         return Err(OrchestrationError::new(
             ErrorCode::InvalidInput,
@@ -97,6 +100,9 @@ pub(crate) fn authorize(
     let dispatch = caller.dispatch_id.as_str();
     let run = caller.run_id.as_str();
     let task = caller.task_id;
+    if actor.role == PrincipalRole::Coordinator {
+        super::delegate_plan::authorize_coordinator(store, &task, actor, cmd)?;
+    }
     let target = |key: &str| req.params.get(key).and_then(|s| s.as_str());
     match cmd {
         "settings.get" => Ok(()),

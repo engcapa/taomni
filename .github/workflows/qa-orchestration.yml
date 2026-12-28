@@ -141,6 +141,7 @@ jobs:
           grep -F 'r68_undo_requires_same_path_two_digests_and_no_user_selected_backup ... ok' ../evidence/cli-linux.log
           grep -F 'r66_receipt_only_frame_never_replays_arguments_or_lease ... ok' ../evidence/cli-linux.log
           grep -F 'r66_malformed_retry_cannot_generate_a_new_request ... ok' ../evidence/cli-linux.log
+          grep -F 'r125_delegate_client_never_falls_back_to_the_general_cli_file ... ok' ../evidence/cli-linux.log
           grep -F 'r59_stdio_binds_parent_and_only_initialized_unique_calls_reach_core ... ok' ../evidence/cli-linux.log
           timeout 10m cargo test --locked --lib orchestration_native_delegate_stdio_rotation_replay_and_cancel -- --ignored --test-threads=1 2>&1 | tee ../evidence/delegate-stdio.log
           grep -F 'orchestration_native_delegate_stdio_rotation_replay_and_cancel ... ok' ../evidence/delegate-stdio.log
@@ -265,6 +266,9 @@ jobs:
           grep -F 'r66_original_cli_receipt_survives_settlement_without_reexecution_or_payload ... ok' ../evidence/unit-regressions.log
           grep -F 'r61_managed_claim_binds_real_seed_before_reserving_and_refuses_rotation ... ok' ../evidence/unit-regressions.log
           grep -F 'r61_revoked_settled_statement_without_usage_returns_to_unknown_on_full_reconciliation ... ok' ../evidence/unit-regressions.log
+          grep -F 'r125_mcp_only_audience_forbids_generic_ipc_extra_fields_and_wrong_boundaries ... ok' ../evidence/unit-regressions.log
+          grep -F 'r125_strict_delegate_allows_one_bound_read_only_child_and_rechecks_receipt ... ok' ../evidence/unit-regressions.log
+          grep -F 'r127_explicit_owner_decision_binds_both_amounts_and_backup_clears_it ... ok' ../evidence/unit-regressions.log
           grep -F 'r59_only_managed_coordinators_with_both_actions_get_the_internal_server ... ok' ../evidence/unit-regressions.log
           grep -F 'r57_policy_update_is_separate_and_cleanup_rollback_keeps_the_preview ... ok' ../evidence/unit-regressions.log
           grep -F 'failed_audit_never_releases_a_grant_and_revocation_stays_fail_closed ... ok' ../evidence/unit-regressions.log

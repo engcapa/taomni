@@ -1,7 +1,9 @@
+import { delegateEN, delegateZHCN } from "./orchestrationDelegate";
 import { acpEN, acpZHCN } from "./orchestrationAcp";
 import { ptyEN, ptyZHCN } from "./orchestrationPty";
 
 export const automationEN = {
+  ...delegateEN,
   ...acpEN,
   ...ptyEN,
   macHelperComplete: "macOS helper checks passed",
@@ -226,6 +228,7 @@ export const automationEN = {
 };
 
 export const automationZHCN = {
+  ...delegateZHCN,
   ...acpZHCN,
   ...ptyZHCN,
   macHelperComplete: "macOS 辅助程序检查通过",

@@ -62,12 +62,17 @@ pub(super) fn current_binding(
             now,
         )?)
     };
-    let material = json!({
+    let mut material = json!({
         "version":1,"generation":store.generation(),"subject":principal.subject,
         "channel":principal.channel,"role":principal.role,"run":principal.run_id,
         "dispatch":principal.dispatch_id,"epoch":principal.epoch,
         "device":principal.device_id,"action":action,"grant":grant,"lineage":lineage
     });
+    // Keep historical CLI bindings stable. A delegate receipt cannot be
+    // replayed through the full CLI or vice versa, even with the same ID.
+    if principal.audience == super::delegate_authority::AUDIENCE {
+        material["audience"] = json!(principal.audience);
+    }
     Ok(hex::encode(Sha256::digest(material.to_string().as_bytes())))
 }
 

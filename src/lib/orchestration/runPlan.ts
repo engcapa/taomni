@@ -1,3 +1,4 @@
+import { canDelegate, validDelegateBudget, type DelegateBudget } from "./delegatePlan";
 import { canPlanPeer, type AcpPeer } from "./acpPeer";
 import { canReviewModel } from "./modelReview";
 import { validPrompt, type PtyPreset } from "./ptyReview";
@@ -10,6 +11,7 @@ export interface RunPlan {
   leadAgent: string;
   acpPeerRef?: string;
   ptyPeerRef?: string;
+  delegateBudget?: DelegateBudget;
   allowWrite?: boolean;
   requestRedisVersion?: boolean;
   requestSqliteDescription?: boolean;
@@ -40,6 +42,11 @@ export function planScope(input: RunPlan, context: Context): string[] | null {
   ].filter((s): s is string => typeof s === "string");
   const requested = ["worktree:read"];
   const main = atomic && windowLabel === "main";
+  if (input.delegateBudget !== undefined) {
+    if (!main || input.continuationOf || ptyPeerRef !== undefined || allowWrite || requestModel || optional.length
+      || !canDelegate(leadAgent, capabilities) || !validDelegateBudget(input.delegateBudget)) return null;
+    return [...requested, "delegate.task"];
+  }
   if (leadAgent.trim().toLowerCase().startsWith("pty:") || ptyPeerRef !== undefined) {
     if (!main || allowWrite || requestModel || optional.length || input.continuationOf
       || !validPrompt(input.objective) || !ptyPresets.some((p) =>

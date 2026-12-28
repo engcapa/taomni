@@ -3,6 +3,7 @@
  * Connects to desktop `orchestration_*` IPC (and browser preview stub in web QA).
  */
 import { create } from "zustand";
+import { canDelegate, delegateReceipt, delegationReview, invalidDelegateReview } from "../lib/orchestration/delegatePlan";
 import { planScope, type RunPlan } from "../lib/orchestration/runPlan";
 import { readPtyPresets, type PtyPreset } from "../lib/orchestration/ptyReview";
 import { readAcpPeer, type AcpPeer } from "../lib/orchestration/acpPeer";
@@ -103,6 +104,7 @@ export interface OrchestrationUiState {
     expectedProjectId?: string,
     expectedBaseRef?: string,
     approvedScope?: string[],
+    delegateReview?: string,
   ) => Promise<boolean>;
   decideApproval: (approval: OrchestrationApproval, decision: "allow" | "deny") => Promise<boolean>;
   transferApprovalOwner: (approvalId: string) => Promise<boolean>;
@@ -317,6 +319,7 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
       ...(atomic ? { requestedScope } : {}),
       ...(acpPeerRef ? { acpPeerRef } : {}),
       ...(ptyPeerRef ? { ptyPeerRef } : {}),
+      ...(input.delegateBudget ? { delegateBudget: input.delegateBudget } : {}),
       ...(continuationOf ? { continuationOf } : {}),
       projectId: trimmedProject,
       baseRef: baseRef.trim() || "main",
@@ -380,16 +383,28 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
     return true;
   },
 
-  approvePlan: async (runId, decision, expectedProjectId, expectedBaseRef, approvedScope) => {
+  approvePlan: async (runId, decision, expectedProjectId, expectedBaseRef, approvedScope, delegateReview) => {
     const state = get();
     if (!state.connected) return false;
     const generation = state.generation;
     const params: Record<string, unknown> = { runId, decision };
+    if (decision === "approve" && (delegateReview || approvedScope?.includes("delegate.task"))) {
+      const tasks = state.tasks.filter((task) => task.runId === runId && task.planOnly);
+      if (state.windowLabel !== "main" || invalidDelegateReview(state.error) || state.loading
+        || tasks.length !== 1 || !canDelegate(tasks[0].agentId, state.capabilities)
+        || !delegateReview || delegationReview(tasks[0])?.review !== delegateReview
+        || approvedScope?.length !== 2 || !approvedScope.includes("worktree:read") || !approvedScope.includes("delegate.task")) return false;
+      params.delegateReview = delegateReview;
+    }
     if (approvedScope) params.approvedScope = approvedScope;
     if (expectedProjectId) params.expectedProjectId = expectedProjectId;
     if (expectedBaseRef) params.expectedBaseRef = expectedBaseRef;
     const resp = await orchestrationRequest("run.approve", params);
     if (generation !== get().generation) return false;
+    if (delegateReview && resp.ok && !delegateReceipt(resp.result, runId, decision)) {
+      set({ error: "orch.error.delegateReceiptMissing" });
+      return false;
+    }
     if (!resp.ok) {
       set({ error: resp.error?.messageKey ?? "orch.error.planApproveFailed" });
       return false;

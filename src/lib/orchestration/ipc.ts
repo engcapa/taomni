@@ -53,6 +53,7 @@ export interface OrchestrationTask {
     | "circuit_broken"
     | "cancelled";
   activeDispatchId?: string | null;
+  delegatePlan?: import("./delegatePlan").DelegatePlan;
   acpBackground?: {
     reported: boolean;
     terminals: number;

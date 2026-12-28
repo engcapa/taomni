@@ -276,6 +276,9 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
         agentId: leadAgent,
         branch: `task/${taskId.toLowerCase()}`,
         requestedScope: Array.isArray(params.requestedScope) ? params.requestedScope.map(String) : ["worktree:read"],
+        ...(params.delegateBudget ? { delegatePlan: {
+          budget: params.delegateBudget as import("../../lib/orchestration/delegatePlan").DelegateBudget, review: "d".repeat(64),
+        } } : {}),
         dependsOn: [],
         planOnly: true,
         state: "ready",
@@ -307,6 +310,9 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
         } as unknown as T;
       }
       const planned = state.tasks.filter((t) => t.runId === runId && t.planOnly);
+      if (decision === "approve" && planned.some((task) => task.delegatePlan)) {
+        return { ok: false, requestId, error: { code: "PREVIEW_STALE", messageKey: "orch.error.delegatePlanChanged" } } as T;
+      }
       if (planned.length === 0) {
         return {
           ok: false,

@@ -10,6 +10,7 @@ use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+const AUDIENCE: &str = "taomni.orchestration.delegate.v1";
 const LIMIT: u64 = 16 * 1024;
 const MAX_REQUESTS: usize = 4096;
 const VERSIONS: &[&str] = &["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
@@ -29,7 +30,7 @@ fn lease(path: &Path, dispatch: &str) -> Option<String> {
         || !path.ends_with(
             Path::new(".leases")
                 .join(dispatch)
-                .join(format!("{dispatch}.lease")),
+                .join(format!("{dispatch}.delegate.lease")),
         )
     {
         return None;
@@ -54,6 +55,10 @@ fn lease(path: &Path, dispatch: &str) -> Option<String> {
     let value = line.strip_suffix('\n')?;
     let suffix = value.strip_prefix("lease-")?;
     (suffix.len() == 32 && suffix.bytes().all(|b| b.is_ascii_hexdigit())).then(|| value.to_owned())
+}
+
+fn supported_agent(agent: &str) -> bool {
+    matches!(agent, "Claude Code" | "Codex" | "ACP · Gemini" | "acp-v2")
 }
 
 struct Binding {
@@ -101,7 +106,7 @@ impl Client {
             dispatch: get("TAOMNI_DISPATCH_ID")?,
             agent: std::env::var("TAOMNI_AGENT_ID").ok()?,
         };
-        if !matches!(bound.agent.as_str(), "Claude Code" | "ACP · Gemini") {
+        if !supported_agent(&bound.agent) {
             return None;
         }
         let discovery = find_discovery(None).ok()?;
@@ -128,13 +133,14 @@ impl Client {
         if sha256_hex(&token) != self.initial_digest {
             return None;
         }
-        let (_, body) = request_envelope(
+        let (_, mut body) = request_envelope(
             &current,
             Some(&token),
             &request_id,
             "domain.execute",
             params,
         );
+        body["handshake"]["capabilities"] = json!([AUDIENCE, super::cli_pairing()]);
         let response = send_framed_request(&current.endpoint, &body).ok()?;
         if response["ok"] != true || response["requestId"] != request_id {
             return None;

@@ -135,7 +135,13 @@ impl OrchestrationSupervisor {
         let strict = serde_json::from_str::<Value>(&spec_raw)
             .ok()
             .is_some_and(|spec| spec["turnMode"] == "strict");
-        if strict {
+        // A stdio peer is bound to one issuance. Reopen a resumable
+        // coordinator only after a verified stop and a new lease. V1
+        // resident-only peers may lack session/load and cannot be replaced.
+        let reopen = strict
+            || (agent_id != "ACP · Gemini"
+                && super::delegate_authority::enabled(self.managed, &role, &agent_id, &scope_raw));
+        if reopen {
             let checked = {
                 let mut workers = self.workers.lock().await;
                 (|| {
@@ -204,11 +210,7 @@ impl OrchestrationSupervisor {
             }
         };
         let lease_file = match super::launch_admission::issue(|| {
-            super::supervisor_lease::PublishedLease::publish(
-                &self.config.worktree_base_dir,
-                &claim.dispatch_id,
-                &lease.token,
-            )
+            super::delegate_authority::publish(self, &lease, &agent_id, &scope_raw)
         }) {
             Ok(f) => f,
             Err(err) => {
@@ -227,7 +229,7 @@ impl OrchestrationSupervisor {
         // Path A: Resident actor still alive -> subscribe BEFORE follow-up so fast turn events
         // (`PromptAccepted`, `UsageObserved`, `ForegroundEnded`) are NEVER missed, then confirm `delivered`!
         let resident = match self
-            .prepare_resident_followup(&claim, &lease_file, &lease.token, had_resident && !strict)
+            .prepare_resident_followup(&claim, &lease_file, &lease.token, had_resident && !reopen)
             .await
         {
             Ok(found) => found,
@@ -659,11 +661,7 @@ impl OrchestrationSupervisor {
             }
         };
         let lease_file = match super::launch_admission::issue(|| {
-            super::supervisor_lease::PublishedLease::publish(
-                &self.config.worktree_base_dir,
-                &claim.dispatch_id,
-                &lease.token,
-            )
+            super::delegate_authority::publish(self, &lease, &agent_id, &scope_raw)
         }) {
             Ok(f) => f,
             Err(err) => {

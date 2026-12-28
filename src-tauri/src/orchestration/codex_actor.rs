@@ -521,72 +521,6 @@ impl CodexActor {
         Ok(())
     }
 
-    /// Start a new thread OR explicitly resume an existing thread.
-    /// NEVER silently falls back to `thread/start` on `thread/resume` failure (§5.1).
-    pub async fn start_or_resume_thread(
-        &self,
-        resume_thread_id: Option<&str>,
-        cwd: &str,
-        approval_policy: &str,
-        sandbox: &str,
-    ) -> Result<(String, ResumeOutcome), OrchestrationError> {
-        if let Some(resume) = resume_thread_id.map(str::trim).filter(|s| !s.is_empty()) {
-            let mut params = json!({
-                "threadId": resume,
-                "cwd": cwd,
-                "approvalPolicy": approval_policy,
-                "sandbox": sandbox
-            });
-            if let Some(ref m) = self.model {
-                params["model"] = json!(m);
-            }
-            let res = self.send_rpc("thread/resume", params).await;
-            return match res {
-                Ok(val) => {
-                    let tid = val
-                        .pointer("/thread/id")
-                        .and_then(Value::as_str)
-                        .unwrap_or("")
-                        .to_string();
-                    if tid != resume {
-                        return Ok((String::new(), ResumeOutcome::ContextMissing));
-                    }
-                    self.shared
-                        .lock()
-                        .unwrap_or_else(|e| e.into_inner())
-                        .thread_id = Some(tid.clone());
-                    Ok((tid, ResumeOutcome::Resumed))
-                }
-                Err(_) => Ok((String::new(), ResumeOutcome::ContextMissing)),
-            };
-        }
-        let mut start_params = json!({
-            "cwd": cwd,
-            "approvalPolicy": approval_policy,
-            "sandbox": sandbox
-        });
-        if let Some(ref m) = self.model {
-            start_params["model"] = json!(m);
-        }
-        let val = self.send_rpc("thread/start", start_params).await?;
-        let tid = val
-            .pointer("/thread/id")
-            .and_then(Value::as_str)
-            .ok_or_else(|| {
-                OrchestrationError::new(
-                    ErrorCode::RuntimeUnavailable,
-                    false,
-                    "orch.error.codexMissingThreadId",
-                )
-            })?
-            .to_string();
-        self.shared
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .thread_id = Some(tid.clone());
-        Ok((tid, ResumeOutcome::Resumed))
-    }
-
     pub async fn start_turn(&self, text: &str) -> Result<String, OrchestrationError> {
         let thread_id = {
             let st = self.shared.lock().unwrap_or_else(|e| e.into_inner());
@@ -765,6 +699,8 @@ fn emit_codex(
 
 #[path = "codex_notifications.rs"]
 mod notifications;
+#[path = "codex_thread.rs"]
+mod thread;
 use notifications::handle_codex_notification;
 
 #[cfg(all(test, target_os = "linux"))]

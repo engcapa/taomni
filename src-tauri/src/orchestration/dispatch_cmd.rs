@@ -148,6 +148,16 @@ pub(super) fn dispatch_command(
                     "orch.error.invalidApprovedScope",
                 ));
             }
+            if decision == "approve" {
+                super::delegate_plan::approve(
+                    store,
+                    principal,
+                    &run_id,
+                    approved_scope.as_deref(),
+                    req.params.get("delegateReview"),
+                    now,
+                )?;
+            }
             let (count, seq) = store.approve_or_cancel_plan(
                 &run_id,
                 &principal.subject,

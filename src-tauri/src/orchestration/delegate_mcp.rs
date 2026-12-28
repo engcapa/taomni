@@ -103,6 +103,7 @@ pub fn handle_internal_delegate_task(
     if input.strict_budget {
         child.insert("strictBudget".into(), json!(true));
     }
+    super::delegate_authority::bind_peer(principal, &input.agent_id, &mut spec)?;
     let (task_id, state, seq) = store.create_task_for_principal(
         principal,
         &CreateTaskParams {

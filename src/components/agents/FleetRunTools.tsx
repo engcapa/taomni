@@ -1,3 +1,4 @@
+import { nanoUsd } from "../../lib/orchestration/nanoUsd";
 import { FleetBudgetHistory } from "./FleetBudgetHistory";
 import { useEffect, useRef, useState } from "react";
 import { useT } from "../../lib/i18n";
@@ -18,12 +19,7 @@ type Checkpoint = { treeOid: string; skippedFiles: string[] };
 type BranchRef = { runId: string; taskId: string; dispatchId: string; branch: string; headOid: string; baseCommit: string };
 type GrantStatus = { key: string; state: "checking" | "pending" | "empty" | "unknown" };
 
-export function nanoUsd(input: string) {
-  if (!/^\d{1,9}(\.\d{1,9})?$/.test(input)) return "";
-  const [whole, decimal = ""] = input.split(".");
-  const amount = BigInt(whole + decimal.padEnd(9, "0"));
-  return amount > 0n ? amount.toString() : "";
-}
+export { nanoUsd };
 
 const field = "w-full rounded border border-[var(--taomni-card-border)] bg-[var(--taomni-bg)] p-2 text-[var(--taomni-text)]";
 export function FleetRunTools({ run, task, onClose }: Props) {

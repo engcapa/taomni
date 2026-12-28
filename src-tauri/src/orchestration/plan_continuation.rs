@@ -94,6 +94,7 @@ pub(super) fn create(
     origin: Option<Origin>,
 ) -> Result<(u64, Value, Option<&'static str>, String), OrchestrationError> {
     let mut raw = req.params.clone();
+    let delegation = super::delegate_plan::Budget::extract(&mut raw, principal, origin.is_some())?;
     if let Some(params) = raw.as_object_mut() {
         params.remove("continuationOf");
         let lead = params
@@ -149,6 +150,9 @@ pub(super) fn create(
         store.create_scoped_plan(&principal.subject, &input, &optional_scope, now)?;
     if let Some(scope) = ceiling {
         store.narrow_plan_scope(&run_id, &scope)?;
+    }
+    if let Some(budget) = delegation {
+        budget.stage(store, &run_id, &task_id, now)?;
     }
     if input.lead_agent == "Taomni Built-in" {
         let (root, oid) = pin.ok_or_else(|| {

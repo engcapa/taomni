@@ -16848,6 +16848,30 @@ controls:
   selector: '[data-testid="fleet-acp-cancel"]'
   kind: interactive
   optional: true
+- id: fleet-request-delegate
+  selector: '[data-testid="fleet-request-delegate"]'
+  kind: interactive
+  optional: true
+- id: fleet-delegate-limit
+  selector: '[data-testid="fleet-delegate-limit"]'
+  kind: interactive
+  optional: true
+- id: fleet-delegate-turn
+  selector: '[data-testid="fleet-delegate-turn"]'
+  kind: interactive
+  optional: true
+- id: fleet-delegate-invalid
+  selector: '[data-testid="fleet-delegate-invalid"]'
+  kind: display
+  optional: true
+- id: fleet-delegate-summary
+  selector: '[data-testid="fleet-delegate-summary"]'
+  kind: display
+  optional: true
+- id: fleet-approve-delegate
+  selector: '[data-testid="fleet-approve-delegate"]'
+  kind: interactive
+  optional: true
 - id: fleet-acp-notice
   selector: '[data-testid="fleet-acp-notice"]'
   kind: display
@@ -17222,6 +17246,8 @@ R47：`TC-AGENT-030` 原有浏览器流程与精确控件保持不变；新增 n
 
 
 R78 由 `TC-AGENT-005` R3 核对同一派发的多张审批单、边界按钮和只拒绝当前目标。
+
+R125–R128 由 `TC-AGENT-050` 核对只读协调计划、两笔预留、审批回执、刷新与取消。内部 MCP 专用租约、换代和真实受管 Agent 需独立取证。
 
 R122–R124 由 `TC-AGENT-049` 核对 ACP v2 单项取消、子会话前台范围、放弃决定、未知回执、切换与槽位保留。托管单独核对实时能力、权限撤回、分层回放和终止证明。
 

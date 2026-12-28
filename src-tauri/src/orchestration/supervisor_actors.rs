@@ -137,16 +137,19 @@ pub(crate) fn build_worker_env(
             dir.to_string_lossy().into_owned(),
         ));
     }
-    let resolved_cli = config.cli_binary.clone().or_else(|| {
+    if let Some(cli) = managed_cli(config) {
+        extra_env.push(("TAOMNI_CLI_BIN".into(), cli.to_string_lossy().into_owned()));
+    }
+    extra_env
+}
+
+pub(super) fn managed_cli(config: &SupervisorConfig) -> Option<PathBuf> {
+    config.cli_binary.clone().or_else(|| {
         std::env::current_exe()
             .ok()
             .and_then(|exe| resolve_managed_cli_binary(&exe).ok())
             .map(|r| r.path)
-    });
-    if let Some(ref cli) = resolved_cli {
-        extra_env.push(("TAOMNI_CLI_BIN".into(), cli.to_string_lossy().into_owned()));
-    }
-    extra_env
+    })
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -557,11 +560,12 @@ pub(crate) async fn spawn_and_submit_actor(
             let a = Arc::new(CodexActor::spawn(plan).await?);
             let rx = a.subscribe();
             let opened = a
-                .start_or_resume_thread(
+                .open_thread(
                     resume_session_id.as_deref(),
                     &cwd_str,
                     &approval_policy,
                     &sandbox,
+                    delegate.as_ref(),
                 )
                 .await;
             if let Err(e) = verify_session(opened, resume_session_id.as_deref()) {

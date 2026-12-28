@@ -7,10 +7,44 @@ pub(crate) fn is_optional_plan_scope(scope: &str) -> bool {
         scope,
         "redis.info_readonly" | "db.describe_table" | "viewer.read_docx" | "fs.stat"
     ) || (cfg!(unix) && scope == "document.edit")
-        || (cfg!(target_os = "linux") && matches!(scope, "model.request" | "pty.review"))
+        || (cfg!(target_os = "linux")
+            && matches!(scope, "model.request" | "pty.review" | "delegate.task"))
 }
 
 impl OrchestrationStore {
+    pub(in crate::orchestration) fn approve_requested_scope(
+        &mut self,
+        run_id: &str,
+        planned_ids: &[String],
+        approved_scope: Option<&[String]>,
+        now: i64,
+    ) -> Result<()> {
+        if let Some(scope) = approved_scope {
+            self.narrow_plan_scope(run_id, scope)?;
+            self.remember_model_plan(run_id, planned_ids, scope, now)?;
+        } else {
+            let explicit: bool = self
+                .conn
+                .query_row(
+                    "SELECT EXISTS(SELECT 1 FROM tasks t, json_each(t.requested_scope_json) a
+                 WHERE t.run_id=?1 AND json_extract(t.spec_json,'$.planOnly')=1
+                   AND a.value IN ('redis.info_readonly','db.describe_table','viewer.read_docx',
+                     'fs.stat','document.edit','model.request','pty.review','delegate.task'))",
+                    [run_id],
+                    |r| r.get(0),
+                )
+                .map_err(|e| store_err("check explicit domain approval", e))?;
+            if explicit {
+                return Err(OrchestrationError::new(
+                    ErrorCode::ScopeDenied,
+                    false,
+                    "orch.error.invalidApprovedScope",
+                ));
+            }
+        }
+        Ok(())
+    }
+
     /// Every stage must already permit the entire selected subset.
     pub(in crate::orchestration) fn narrow_plan_scope(
         &mut self,
@@ -26,7 +60,7 @@ impl OrchestrationStore {
         };
         if (scope
             .iter()
-            .any(|s| matches!(s.as_str(), "model.request" | "pty.review"))
+            .any(|s| matches!(s.as_str(), "model.request" | "pty.review" | "delegate.task"))
             && scope.len() != 2)
             || scope.len() > 7
             || scope.iter().collect::<std::collections::HashSet<_>>().len() != scope.len()

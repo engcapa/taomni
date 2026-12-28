@@ -106,6 +106,37 @@ impl ProxyLeaseRegistry {
         Ok(lease)
     }
 
+    /// Mint a new purpose-bound credential with exactly the source's
+    /// dispatch, epoch, expiry and owner. No second use of the CLI secret.
+    pub(super) fn issue_delegate(
+        &self,
+        source: &ProxyLease,
+        now: i64,
+    ) -> Result<ProxyLease, OrchestrationError> {
+        let mut guard = self.leases.lock().expect("lease registry poisoned");
+        if guard.get(&source.token) != Some(source)
+            || source.revoked
+            || source.expires_at_ms <= now
+            || source.role != PrincipalRole::Coordinator
+            || source.audience != "cli"
+            || source.dispatch_id.is_none()
+            || source.run_id.is_none()
+        {
+            return Err(OrchestrationError::new(
+                ErrorCode::Unauthorized,
+                false,
+                "orch.error.invalidLease",
+            ));
+        }
+        let next = ProxyLease {
+            token: format!("lease-{}", Uuid::new_v4().simple()),
+            audience: super::delegate_authority::AUDIENCE.to_string(),
+            ..source.clone()
+        };
+        guard.insert(next.token.clone(), next.clone());
+        Ok(next)
+    }
+
     pub fn verify(
         &self,
         token: &str,
@@ -343,6 +374,22 @@ pub fn handle_ipc_envelope(
     if let Err(err) = service.handshake(&hs) {
         return OrchestrationResponse::failure(req_id, err, None);
     }
+    let delegate = hs
+        .capabilities
+        .iter()
+        .any(|x| x == super::delegate_authority::AUDIENCE);
+    if delegate
+        && (expected_audience != "cli"
+            || hs.capabilities.len() != 2
+            || envelope.get("receiptQuery").is_some()
+            || envelope.get("receiptVerifier").is_some())
+    {
+        return OrchestrationResponse::failure(
+            req_id,
+            OrchestrationError::new(ErrorCode::Unauthorized, false, "orch.error.wrongAudience"),
+            None,
+        );
+    }
     if envelope.get("receiptQuery").is_some() {
         return leases
             .receipts
@@ -390,7 +437,11 @@ pub fn handle_ipc_envelope(
         token,
         service.generation(),
         service.instance_id(),
-        expected_audience,
+        if delegate {
+            super::delegate_authority::AUDIENCE
+        } else {
+            expected_audience
+        },
         None,
         now_ms(),
     ) {
