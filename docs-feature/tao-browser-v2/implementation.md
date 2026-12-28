@@ -65,7 +65,7 @@
 | [01G](#task-01g) | 删除在线运行链并验证 Core-only | 01A～01F、01H | V-00、V-01、V-02、V-03、V-13 | R-01、R-04 | PLANNED |
 | [01H](#task-01h) | 抽取出口转发适配库 | 00A | V-03、V-09 | R-08 | IN_REVIEW（`feat/browser-v2`，Windows 实测通过；前置及托管未验收） |
 | [02A](#task-02a) | 原型供应链和签名包 | 00A | V-04 | R-05 | IN_PROGRESS（`feat/browser-v2`，用户明确要求同步推进 Windows CEF 隔离原型，00A 前置及正式签名未验收） |
-| [02B](#task-02b) | 控制端、主循环与沙箱对照 | 02A | V-04 | R-06 | PLANNED |
+| [02B](#task-02b) | 控制端、主循环与沙箱对照 | 02A | V-04 | R-06 | IN_PROGRESS（`feat/browser-v2`，Windows 隔离包已实装，先验独立窗 C；正式签名、前置与跨平台未验收） |
 | [02C](#task-02c) | 画面呈现与真实输入 | 02B | V-04 | R-07 | PLANNED |
 | [02D](#task-02d) | 隔离、路由与存储验证 | 02B、01H | V-04 | R-08、R-12 | PLANNED |
 | [02E](#task-02e) | G-CEF-01 比较与选型 | 02C、02D | V-04 | R-07、R-09 | PLANNED |
@@ -216,6 +216,7 @@
 - **前置准备**　[CEF Windows 供应链预审](cef-supply-chain-preflight.md) 已核验两份绑定 crate、两份实际 Windows x64 归档、许可证与签名差异。signed 包无启动器，minimal 包中的两个启动器均未签名。离线校验脚本和 5 项合同测试通过；后续 Windows SDK 指定供应商目录逐件验签 236/236 通过，改动资源副本拒绝、原件复验通过，原生观测脚本测试扩至 16 项。Windows 临时目录同卷改名后复核 237 个文件及 6 个 x64 DLL 头，未写入插件目录；隔离签名构建、安装和真实 sandbox 验证仍待完成，02A 前置未验收。
 
 - **Windows 隔离原型**　按锁定版本的 [Windows 沙箱要求](https://github.com/chromiumembedded/cef/blob/89004482e7003e635a6178275ac8c294c1512103/docs/sandbox_setup.md#windows) 与[签名约定](https://github.com/chromiumembedded/cef/blob/89004482e7003e635a6178275ac8c294c1512103/docs/code_signing.md#windows)，评估同一构建的官方 bootstrap、相邻 chrome_elf 和应用 DLL 使用同一临时 QA 签名身份的打包路径。禁止向用户或机器证书库安装信任根。临时 QA 证据独立于生产签名、正式插件安装及 G-CEF-01。
+- **本地进展**　`a28c43c8e` 的 Windows x64 QA 运行树共 236 文件，7 个临时签名映像与 1 个保留 Microsoft 签名的映像。首次临时 Minisign ED 包 195,949,703 字节。隔离空目录真实验签、安装、激活、重开、失败升级单测及卸载保留数据均通过，见[签名和安装记录](cef-supply-chain-preflight.md)。错架构、低空间、链接及错误更新的完整安装矩阵、正式签名与托管证据仍待核对。
 
 <a id="task-02b"></a>
 ### TASK-02B　控制端、主循环与沙箱对照
