@@ -12,6 +12,8 @@ use crate::plugin::data_contract::{require_directory, require_file};
 use crate::plugin::install::{ModuleInstaller, UninstalledModule};
 use crate::plugin::{ModuleManifest, PluginStatus};
 
+mod updates;
+
 const SLUG: &str = "tao-browser";
 const VERSION: &str = "0.0.1-qa.1";
 const ENTRY: &str = "runtime/taomni_cef_qa.exe";

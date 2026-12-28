@@ -4,7 +4,7 @@ from __future__ import annotations
 import argparse
 import base64
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import hashlib
 import json
 import os
@@ -55,13 +55,23 @@ def encode(data: bytes) -> str:
     return base64.b64encode(data).decode("ascii")
 
 
-def signed_envelope(archive: Path, digest: str) -> tuple[str, bytes]:
+@dataclass(frozen=True)
+class QaSigner:
+    """An isolated run can sign its base and updates with one ephemeral key."""
+    key: Ed25519PrivateKey = field(init=False, repr=False, default_factory=Ed25519PrivateKey.generate)
+    key_id: bytes = field(init=False, default_factory=lambda: secrets.token_bytes(8))
+
+
+def signed_envelope(archive: Path, digest: str, *, signer: QaSigner | None = None,
+                    version: str = VERSION) -> tuple[str, bytes]:
     """Use the Minisign ED streaming envelope required for packages over 32 MiB."""
-    key = Ed25519PrivateKey.generate()
-    key_id = secrets.token_bytes(8)
+    require(version in (VERSION, "0.0.2-qa.1"), "unexpected QA version")
+    signer = signer or QaSigner()
+    key = signer.key
+    key_id = signer.key_id
     public = key.public_key()
     encoded = encode(b"Ed" + key_id + public.public_bytes_raw())
-    comment = (f"id={MODULE} version={VERSION} platform={PLATFORM} "
+    comment = (f"id={MODULE} version={version} platform={PLATFORM} "
                f"coreApiVersion=1 sha256={digest}").encode("ascii")
     with archive.open("rb") as stream:
         prehash = hashlib.file_digest(stream, "blake2b").digest()
@@ -79,7 +89,8 @@ def canonical(data: dict) -> bytes:
     return (json.dumps(data, separators=(",", ":"), sort_keys=True) + "\n").encode("utf8")
 
 
-def make_package(candidate: Path, record: dict, root: Path) -> Package:
+def make_package(candidate: Path, record: dict, root: Path, *,
+                 signer: QaSigner | None = None) -> Package:
     payload = candidate / "payload"
     files = record["inventory"]
     check_tree(payload, files)
@@ -103,7 +114,7 @@ def make_package(candidate: Path, record: dict, root: Path) -> Package:
                         "package member changed")
         require(written.read("SHA256SUMS") == metadata["SHA256SUMS"], "checksum list changed")
     digest = file_digest(archive)
-    public, detached = signed_envelope(archive, digest)
+    public, detached = signed_envelope(archive, digest, signer=signer)
     with (root / "test.minisig").open("xb") as sidecar:
         sidecar.write(detached)
     return Package(root, public, digest, record)
@@ -114,6 +125,15 @@ def installer(package: Package, output: Path, *, remove: bool = False) -> float:
     marker = ("TAOMNI_CEF_QA_REMOVED " + VERSION if remove
               else "TAOMNI_CEF_QA_ACTIVATED " + package.digest)
     name = FIXTURE + action + "_signed_candidate"
+    return run_fixture(package, output, action, name, marker)
+
+
+def run_fixture(package: Package, output: Path, action: str, name: str, marker: str) -> float:
+    require((action, name) in {
+        ("install", FIXTURE + "install_signed_candidate"),
+        ("uninstall", FIXTURE + "uninstall_signed_candidate"),
+        ("updates", FIXTURE + "updates::verify_signed_upgrades"),
+    }, "unexpected installer fixture")
     env = {**os.environ, "TAOMNI_CEF_QA_RUN": package.root.name.removeprefix("TaomniCefQA-"),
            "TAOMNI_CEF_QA_SHA256": package.digest, "TAOMNI_CEF_QA_PUBLIC": package.public}
     started = time.monotonic()
@@ -187,18 +207,30 @@ def disposable_root():
 
 
 @contextmanager
-def installed(candidate: Path, expected: str, output: Path):
+def installed(candidate: Path, expected: str, output: Path, *, signer: QaSigner | None = None):
     record = read_candidate(candidate, expected)
     receipt = {"candidate": expected, "platform": PLATFORM, "qaOnly": True,
                "negativeControls": check_rejections(candidate, record)}
     report = output / "package.json"
+
+    def record_phase(phase: str):
+        # An interrupted run must leave its exact disposable identity and
+        # public verification material. Never infer uninstall from an intent.
+        receipt["phase"] = phase
+        stage = report.with_suffix(".partial")
+        stage.write_text(json.dumps(receipt, indent=2, sort_keys=True), "utf-8")
+        stage.replace(report)
+
     root = None
     try:
         with disposable_root() as root:
-            package = make_package(candidate, record, root)
+            package = make_package(candidate, record, root, signer=signer)
             receipt["archive"] = identity(root / "test.taomni-plugin")
             receipt["signingPublicKey"] = package.public
             receipt["sidecar"] = (root / "test.minisig").read_text("utf-8")
+            receipt.update({"temporaryName": root.name, "reopened": False,
+                            "removed": False, "cleaned": False})
+            record_phase("installing")
             print("Signed QA archive", receipt["archive"], flush=True)
             receipt["installTestSeconds"] = installer(package, output)
 
@@ -213,12 +245,13 @@ def installed(candidate: Path, expected: str, output: Path):
             with guarded_cleanup("QA probe and uninstall failed", uninstall):
                 verify_active(package)
                 receipt["reopened"] = True
+                record_phase("installed")
                 print("Installed and checked the active version", flush=True)
                 yield package
     finally:
         if root is not None:
             receipt["cleaned"] = not os.path.lexists(root)
-        report.write_text(json.dumps(receipt, indent=2, sort_keys=True), "utf-8")
+        record_phase("finalized")
 
 
 if __name__ == "__main__":

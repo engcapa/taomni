@@ -90,7 +90,8 @@ class CleanupTests(unittest.TestCase):
                 (root / "test.minisig").write_text("fixture", "utf-8")
                 yield root
 
-        def fake_package(_, record, root):
+        def fake_package(_, record, root, *, signer):
+            self.assertIsNone(signer)
             return Package(root, "key", "digest", record)
 
         with tempfile.TemporaryDirectory() as directory, \
@@ -102,10 +103,18 @@ class CleanupTests(unittest.TestCase):
                 patch("package_qa.verify_active"):
             output = Path(directory)
             with self.assertRaises(ExceptionGroup) as error:
-                with installed(output, "receipt", output):
+                with installed(output, "receipt", output) as package:
+                    pending = json.loads((output / "package.json").read_bytes())
+                    self.assertEqual(pending["temporaryName"], package.root.name)
+                    self.assertEqual(pending["phase"], "installed")
+                    self.assertEqual(pending["signingPublicKey"], "key")
+                    self.assertTrue(pending["reopened"])
+                    self.assertFalse(pending["cleaned"] or pending["removed"])
+                    self.assertFalse((output / "package.partial").exists())
                     raise RuntimeError("probe")
             self.assertEqual([str(e) for e in error.exception.exceptions], ["probe", "uninstall"])
             receipt = json.loads((output / "package.json").read_bytes())
+            self.assertEqual(receipt["phase"], "finalized")
             self.assertTrue(receipt["cleaned"])
             self.assertTrue(receipt["reopened"])
             self.assertFalse(receipt["removed"])

@@ -104,6 +104,35 @@ The quota only lowers the actual free-space reading. No disk was filled. Each re
 
 Local receipts under `bv2-cef-qa/candidate-1de3d69acd1cf1b3/faults-cb99446778b1048a/` bind the module SHA-256 `1ca88049278021b78c7ef41286b8192e41085940850de50db89d6218d6d1db18`. The SHA-256 of `faults.json` is `9a5a4b04e33ac83ffb8abb8f220e2a61c6c8157db2349969edfaeba9f1d5c0ae` and that of `package.json` is `24b6658ea86fb92b2a6e7d2a1864217ff2c9b797585125974b30cbb1cfcd8f01`.
 
+## Full-size signed update controls on Windows (2026-12-28)
+
+```powershell
+python qa-ui-auto-tests/native/browser-v2/windows/update_matrix.py <candidate-directory> <build-receipt-sha256>
+python -m unittest discover -s qa-ui-auto-tests/native/browser-v2/windows
+```
+
+The [update runner](../../qa-ui-auto-tests/native/browser-v2/windows/update_matrix.py) uses one fresh, in-memory module key per run. It signs the initial version `0.0.1-qa.1` and each full ZIP for `0.0.2-qa.1`. The clean update changes only the package version. The Authenticode images and the pinned CEF build remain the same. No engine process, certificate installation or production key is required for this test.
+
+The first attempt stopped during the initial install when the terminal session was interrupted. Its log under `updates-d2f76e54fffe9e1a/` contains no success receipt. The abandoned QA roots and private staging files were checked against their original archive and inventory hashes, screened for reparse points and sent to the Windows Recycle Bin. The package runner now records the disposable directory name, public verification material and explicit incomplete state before the install and after proof verification. A completed run still requires separate operation, uninstall and cleanup results.
+
+The fresh run under `bv2-cef-qa/candidate-1de3d69acd1cf1b3/updates-157199ca923cc099/` passed all seven rejection controls. Only the first three are generic installer decisions. The [Windows-only Rust fixture](../../src-tauri/src/plugin/verify/cef_windows_qa/updates.rs) adds the remaining checks to the verified candidate before staging.
+
+| Signed update control | Decision observed |
+|---|---|
+| Missing host with an otherwise consistent file list | The declared entry was absent |
+| ZIP link in place of the English locale | Archive links and special files were refused |
+| Changed DLL with its previous SHA256SUMS entry | The exact package contents check failed |
+| Changed DLL with a matching outer checksum | The pinned inner runtime identity differed |
+| ARM64 bootstrap and then ARM64 client with matching outer checksums | Two distinct x64 PE checks failed |
+| Valid package with a one-byte budget deficit | Required 1,106,610,806 logical bytes for the immutable files, retained proof and one runtime. The injected quota was 1,106,610,805 |
+
+Each refusal required exactly the original version directory, no extra staging tree and an unchanged active pointer. With real free space the same clean package staged, reopened and activated. The production rollback operation selected the original version and left the new one available as its predecessor. The fixture rechecked the old proof and restored the original pointer bytes. The runner then independently materialized the new version and verified the Authenticode identities, both runtime trees, the active version, code removal and the retained sentinel. The final package report recorded removal and cleanup. The test does not cover a different CEF engine version, live engine data migration or a release catalog.
+
+- Base package SHA-256 `8fed5792c97007bcc14632294af9c9dac5842fc474f1c308926611a9bdd04561`
+- Clean update SHA-256 `efd01c0e8a62604ee25bddd7a0deb98deb25ef11b335420a332f70da144f1a5a`
+- SHA-256 of `updates.json` is `492bdcf1aebcc51dba4d9f17f3653da26148a89e0e85113f29a8a69a422ae3b1` and of `package.json` is `3f916c03ce3a396b379fe35ac443a7645167e4ca57be8f4a2595165252d7c0bf`
+- SHA-256 of `updates.log` is `a8c3ad28faf3ee3e80c0a351ca29322a229b22890252df6b971772b5cdb403a4`. All 37 Windows runner tests and 30 filtered Rust tests passed. The three ignored fixtures from that unit command were executed individually by the runner.
+
 ## Required before a pin is accepted
 
 | Item | State |
@@ -111,9 +140,9 @@ Local receipts under `bv2-cef-qa/candidate-1de3d69acd1cf1b3/faults-cb99446778b10
 | Exact Rust binding crate/lock checksums and reviewed dependency/license inventory | Upstream checksums verified, final lock and license review pending |
 | Exact windows-x86_64 CEF archive, source/build identity, SHA-256 and notices | Verified in the installed disposable Windows QA payload |
 | Matching signed bootstrap/client/CEF resources and independently verified sandbox | QA payload signed and reopened. Default network service failed live token checks |
-| Isolated signed package install, corrupt/absent/mismatched resource and rollback cases | QA install, proof, failed unit upgrades, seven materialization refusals, retry and uninstall passed. Full signed update fault matrix pending |
+| Isolated signed package install, corrupt/absent/mismatched resource and rollback cases | QA install, proof, seven materialization refusals, seven signed update refusals, activation, rollback and uninstall passed. Release path pending |
 | Windows real CEF control window and OSR, input, process/route/storage observations | Blank top-level window and process census observed. Fixture release denied. OSR, input, routing and storage UNRUN |
 | macOS/Linux | UNRUN by development scope; individual gate evidence required later |
 | Numeric resource/latency budgets and final presentation choice | User approval and PoC evidence required |
 
-02A still needs the final update fault matrix, release trust review and hosted evidence. 02B–02E provide actual runtime and performance evidence. No plugin product development is claimed here.
+02A still needs integration of the prototype checks with the release path, release trust review and hosted evidence. 02B–02E provide actual runtime and performance evidence. No plugin product development is claimed here.
