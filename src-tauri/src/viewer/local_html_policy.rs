@@ -3,9 +3,14 @@
 //! is invoked on startup until the independent preview and link owners exist.
 pub(crate) mod legacy_catalog;
 pub(crate) mod legacy_source;
+#[cfg(test)]
+mod profile_tests;
 mod scalar;
-use rusqlite::{Connection, OptionalExtension, Result, TransactionBehavior, params};
+mod storage;
 pub(crate) use scalar::read_legacy_row;
+pub(crate) use storage::{
+    InitializeError, WriteOutcome, init_schema, initialize_once, read, write,
+};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Evidence<T> {
@@ -273,116 +278,10 @@ pub(crate) fn resolve_legacy(input: &LegacyInput) -> Policy {
     }
 }
 
-/// Absence of the singleton is the only pending marker. Schema creation
-/// deliberately does not insert a default or mark migration complete.
-pub(crate) fn init_schema(conn: &Connection) -> Result<()> {
-    conn.execute_batch("CREATE TABLE IF NOT EXISTS core_document_preferences (
-      id INTEGER PRIMARY KEY CHECK(id=1), schema_version INTEGER NOT NULL CHECK(schema_version=1),
-      revision INTEGER NOT NULL CHECK(revision>=1), scripts INTEGER NOT NULL CHECK(scripts IN (0,1)),
-      link_target TEXT NOT NULL CHECK(link_target IN ('ask','system','plugin')),
-      migration TEXT NOT NULL CHECK(migration IN ('migrated','no-source','conflict','invalid','unreadable')),
-      link_warning INTEGER NOT NULL CHECK(link_warning IN(0,1)));")
-}
-pub(crate) fn read(conn: &Connection) -> Result<Option<Policy>> {
-    conn.query_row("SELECT schema_version,revision,scripts,link_target,migration,link_warning FROM core_document_preferences WHERE id=1",[],|r| {
-        let schema:i64=r.get(0)?; let revision:i64=r.get(1)?; let scripts:i64=r.get(2)?; let link:String=r.get(3)?; let migration:String=r.get(4)?; let warning:i64=r.get(5)?;
-        if schema!=1 || revision<1 || !matches!(scripts,0|1) || !matches!(warning,0|1) { return Err(rusqlite::Error::InvalidQuery); }
-        Ok(Policy {revision:revision as u64,scripts:scripts==1,link:Link::parse(&link).ok_or(rusqlite::Error::InvalidQuery)?,migration:Status::parse(&migration).ok_or(rusqlite::Error::InvalidQuery)?,link_warning:warning==1})
-    }).optional()
-}
-#[derive(Debug)]
-pub(crate) enum InitializeError {
-    Database(rusqlite::Error),
-    LegacyUnreadable,
-}
-impl From<rusqlite::Error> for InitializeError {
-    fn from(e: rusqlite::Error) -> Self {
-        Self::Database(e)
-    }
-}
-impl std::fmt::Display for InitializeError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::Database(_) => f.write_str("core-document-policy-storage"),
-            Self::LegacyUnreadable => f.write_str("legacy-document-policy-unreadable"),
-        }
-    }
-}
-impl std::error::Error for InitializeError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
-        match self {
-            Self::Database(e) => Some(e),
-            _ => None,
-        }
-    }
-}
-
-/// New committed value always wins. The snapshot callback is not invoked on
-/// subsequent reads. Unreadable sources, DB failures and interrupted writes
-/// leave no marker, so an explicit retry can finish without losing old data.
-pub(crate) fn initialize_once(
-    conn: &mut Connection,
-    snapshot: impl FnOnce(&Connection) -> Result<LegacyInput>,
-) -> std::result::Result<Policy, InitializeError> {
-    let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    if let Some(existing) = read(&tx)? {
-        tx.commit()?;
-        return Ok(existing);
-    }
-    let policy = resolve_legacy(&snapshot(&tx)?);
-    if policy.migration == Status::Unreadable {
-        return Err(InitializeError::LegacyUnreadable);
-    }
-    tx.execute(
-        "INSERT INTO core_document_preferences VALUES (1,1,1,?1,?2,?3,?4)",
-        params![
-            policy.scripts,
-            policy.link.as_str(),
-            policy.migration.as_str(),
-            policy.link_warning
-        ],
-    )?;
-    tx.commit()?;
-    Ok(policy)
-}
-#[derive(Debug, PartialEq, Eq)]
-pub(crate) enum WriteOutcome {
-    Accepted(Policy),
-    Conflict(Policy),
-}
-/// Profile CAS. Caller must separately enforce trusted main-window ownership,
-/// script confirmation and plugin availability. No new IPC is provided here.
-pub(crate) fn write(
-    conn: &mut Connection,
-    expected_revision: u64,
-    scripts: bool,
-    link: Link,
-) -> Result<WriteOutcome> {
-    let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    let mut current = read(&tx)?.ok_or(rusqlite::Error::InvalidQuery)?;
-    if current.revision != expected_revision {
-        tx.commit()?;
-        return Ok(WriteOutcome::Conflict(current));
-    }
-    let revision = current
-        .revision
-        .checked_add(1)
-        .filter(|v| *v <= i64::MAX as u64)
-        .ok_or(rusqlite::Error::InvalidQuery)?;
-    let changed=tx.execute("UPDATE core_document_preferences SET revision=?1,scripts=?2,link_target=?3 WHERE id=1 AND revision=?4",params![revision as i64,scripts,link.as_str(),expected_revision as i64])?;
-    if changed != 1 {
-        return Err(rusqlite::Error::InvalidQuery);
-    }
-    current.revision = revision;
-    current.scripts = scripts;
-    current.link = link;
-    tx.commit()?;
-    Ok(WriteOutcome::Accepted(current))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use rusqlite::{Connection, Result, params};
     fn row(revision: u64, scripts: bool, link: Link) -> Evidence<LegacyRow> {
         Evidence::Value(LegacyRow {
             revision,

@@ -77,7 +77,10 @@ pub fn init_db(conn: &Connection) -> SqlResult<()> {
     crate::database::query_workspace::init_query_workspace_tables(conn)?;
     crate::database::saved_queries::init_saved_query_tables(conn)?;
     crate::history_privacy::migrate(conn)?;
-    // Browser bookmarks/preferences live in the main database (backed up with it).
+    // Create the Core schema without marking the legacy evidence as migrated.
+    // Both fresh and restored databases enter here before a renderer is available.
+    crate::viewer::local_html_policy::init_schema(conn)?;
+    // Legacy bookmarks and preferences remain available during the transition.
     crate::browser::store::init_tables(conn)?;
 
     Ok(())
