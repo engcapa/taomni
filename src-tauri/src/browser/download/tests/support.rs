@@ -290,6 +290,9 @@ impl Drop for TestServer {
 }
 
 fn handle_connection(mut stream: TcpStream, state: Arc<Mutex<ServerState>>) -> std::io::Result<()> {
+    // Winsock accepted sockets inherit the listener's nonblocking mode.
+    // The per-connection thread waits for the first request and uses a timeout.
+    stream.set_nonblocking(false)?;
     stream.set_read_timeout(Some(Duration::from_secs(5)))?;
     let mut buffer = Vec::new();
     let mut chunk = [0u8; 2048];

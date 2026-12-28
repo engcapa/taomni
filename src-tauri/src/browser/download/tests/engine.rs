@@ -18,13 +18,10 @@ fn transfer_ids_are_opaque_and_reject_path_text() {
         "one_time_URL-1",
     ] {
         assert!(engine::valid_transfer_id(id), "{id}");
-        let path = engine::engine_temp_file(&(profile().1), id).unwrap();
-        let text = path.to_string_lossy();
-        assert!(
-            text.contains("/browser/private/downloads/engine/"),
-            "{text}"
-        );
-        assert!(text.ends_with(&format!("{id}.part")), "{text}");
+        let (_dir, paths) = profile();
+        let path = engine::engine_temp_file(&paths, id).unwrap();
+        let root = paths.data.join("browser/private/downloads/engine");
+        assert_eq!(path, root.join(format!("{id}.part")));
     }
     for id in [
         "",

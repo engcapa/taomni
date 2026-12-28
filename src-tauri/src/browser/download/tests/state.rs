@@ -1,13 +1,15 @@
 use super::*;
 
 fn record() -> TaskRecord {
+    let root = std::env::temp_dir();
+    let target = root.join("report.pdf");
     TaskRecord {
         id: "task-1".into(),
         transport: crate::browser::model::DownloadTransport::ManagedGet,
         file_name: "report.pdf".into(),
-        target_path: PathBuf::from("/tmp/report.pdf"),
-        target_display: "/tmp/report.pdf".into(),
-        partial_path: PathBuf::from("/tmp/.taomni-task-1.part"),
+        target_display: target.to_string_lossy().into_owned(),
+        target_path: target,
+        partial_path: root.join(".taomni-task-1.part"),
         tab_id: Some("tab-1".into()),
         display_host: Some("example.org".into()),
         url: "https://example.org/report.pdf?sig=secret".into(),
@@ -116,14 +118,26 @@ fn persisted_restore_rejects_unsafe_paths_and_ids() {
     relative.target_path = "report.pdf".into();
     assert!(TaskRecord::from_persisted(relative).is_err());
     let mut traversal = base.clone();
-    traversal.partial_path = "/tmp/../etc/.taomni-task-1.part".into();
-    assert!(TaskRecord::from_persisted(traversal).is_err());
+    traversal.partial_path = std::env::temp_dir()
+        .join("../etc/.taomni-task-1.part")
+        .to_string_lossy()
+        .into_owned();
+    assert_eq!(
+        TaskRecord::from_persisted(traversal).err().as_deref(),
+        Some("partial-path-mismatch")
+    );
     let mut bad_id = base.clone();
     bad_id.id = "../escape".into();
     assert!(TaskRecord::from_persisted(bad_id).is_err());
     let mut wrong_partial = base;
-    wrong_partial.partial_path = "/tmp/other.part".into();
-    assert!(TaskRecord::from_persisted(wrong_partial).is_err());
+    wrong_partial.partial_path = std::env::temp_dir()
+        .join("other.part")
+        .to_string_lossy()
+        .into_owned();
+    assert_eq!(
+        TaskRecord::from_persisted(wrong_partial).err().as_deref(),
+        Some("partial-path-mismatch")
+    );
 }
 
 #[test]

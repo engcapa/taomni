@@ -176,12 +176,30 @@ fn replaced_parent_directory_is_detected_before_publish() {
     harness.wait_for_sync(&task_id, WAIT, |task| {
         task.state == State::Downloading && task.received_bytes >= 1024
     });
+    // Windows pins the parent while the writer owns its partial. Force a
+    // local publish conflict, then replace the directory before retrying
+    // the verified bytes. The retry must still check the original identity.
+    #[cfg(windows)]
+    {
+        std::fs::write(&target, b"other writer").unwrap();
+        let conflict = harness.wait_for_sync(&task_id, WAIT, |task| task.state == State::Failed);
+        assert_eq!(conflict.error.unwrap().code, ErrorCode::OverwriteRequired);
+        let partial = publish::partial_path_for(&target_dir, &task_id);
+        assert_eq!(std::fs::read(partial).unwrap(), body);
+        assert_eq!(std::fs::read(&target).unwrap(), b"other writer");
+    }
     // Swap the whole directory behind the task's back (path replacement).
     let moved = root.path().join("out-old");
     std::fs::rename(&target_dir, &moved).unwrap();
     std::fs::create_dir(&target_dir).unwrap();
-    let failed = harness.wait_for_sync(&task_id, WAIT, |task| task.state == State::Failed);
-    let error = failed.error.as_ref().unwrap();
+    #[cfg(windows)]
+    let error = harness.manager.retry(&task_id).unwrap_err();
+    #[cfg(not(windows))]
+    let error = harness
+        .wait_for_sync(&task_id, WAIT, |task| task.state == State::Failed)
+        .error
+        .unwrap();
+    assert_eq!(harness.task(&task_id).unwrap().state, State::Failed);
     assert_eq!(error.code, ErrorCode::StorageFailed);
     assert_eq!(error.detail_id.as_deref(), Some("target-dir-changed"));
     assert!(!target.exists(), "new directory must not receive the file");
@@ -191,6 +209,15 @@ fn replaced_parent_directory_is_detected_before_publish() {
     // successful no-op and never touches the replaced directory.
     harness.manager.cleanup(&task_id).unwrap();
     assert!(!target.exists());
+    #[cfg(windows)]
+    {
+        assert_eq!(
+            std::fs::read(moved.join("data.bin")).unwrap(),
+            b"other writer"
+        );
+        let partial = publish::partial_path_for(&moved, &task_id);
+        assert_eq!(std::fs::read(partial).unwrap(), body);
+    }
 }
 
 #[test]

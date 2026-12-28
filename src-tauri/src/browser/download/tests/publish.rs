@@ -13,14 +13,15 @@ fn target_resolution_rejects_relative_traversal_and_links() {
             .as_deref(),
         Some("target-relative")
     );
+    let dir = temp_dir();
+    let traversal = dir.path().join("nested").join("..").join("outside.txt");
     assert_eq!(
-        resolve_target("/tmp/../etc/passwd")
+        resolve_target(traversal.to_str().unwrap())
             .unwrap_err()
             .detail_id
             .as_deref(),
         Some("target-traversal")
     );
-    let dir = temp_dir();
     let existing = dir.path().join("existing.txt");
     std::fs::write(&existing, b"old").unwrap();
     let resolved = resolve_target(existing.to_str().unwrap()).unwrap();
