@@ -13,6 +13,7 @@ import {
   Square,
 } from "lucide-react";
 import { FleetDocumentHistory } from "./FleetDocumentHistory";
+import { FleetArtifactRetirement } from "./FleetArtifactRetirement";
 import { FleetUndoExpiry } from "./FleetUndoExpiry";
 import { FleetRetention } from "./FleetRetention";
 import { FleetContinueRun } from "./FleetContinueRun";
@@ -101,6 +102,7 @@ export function FleetTaskDetail({
   const run = useOrchestrationStore((s) => s.runs.find((row) => row.id === task?.runId));
   const frozen = run?.state === "frozen";
   const archived = run?.state === "archived";
+  const retirement = useOrchestrationStore((s) => s.capabilities.includes("artifact.retirement"));
   const expiry = useOrchestrationStore((s) => s.capabilities.includes("document.expiry"));
   const readOnly = frozen || archived;
   useEffect(() => { if (readOnly) setToolTarget(""); }, [readOnly]);
@@ -297,6 +299,7 @@ export function FleetTaskDetail({
       {archived && run && connected && !locked && label === "main" &&
         <div key={JSON.stringify([generation, epoch, run.id, run.createdAtMs, task.id])} className="flex flex-wrap gap-2">
           <FleetRetention runId={run.id} generation={generation} />
+          {retirement && <FleetArtifactRetirement runId={run.id} generation={generation} epoch={epoch} />}
           {expiry && <FleetUndoExpiry runId={run.id} generation={generation} epoch={epoch} />}
         </div>}
 

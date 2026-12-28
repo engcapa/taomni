@@ -60,6 +60,8 @@ export function subscriptionFixture(
     // provider dispatch or mobile authority.
     ...((job || databaseReview || fixture === "checkpoint-quota" || fixture === "run-tools" || fixture === "frozen-run" || fixture === "acp-peer" || ptyReview)
       ? { windowLabel: "main", capabilities: ["run.tools", "run.plan", "document.proposals"] } : {}),
+    ...(fixture === "archived-run" && new URLSearchParams(window.location.search).get("artifacts") === "1"
+      ? { windowLabel: "main", capabilities: ["artifact.retirement"] } : {}),
     ...(fixture === "archived-run" && new URLSearchParams(window.location.search).get("undoCopies") === "1"
       ? { windowLabel: "main", capabilities: ["document.expiry"] } : {}),
     ...(fixture === "usage-calendar" ? { windowLabel: "main", capabilities: ["usage-ledger", "usage.calendar"] } : {}),

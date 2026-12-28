@@ -132,7 +132,8 @@ const PINNED: &str = r#"
         OR ?2 IN (snapshot_id,base_blob,reviewed_blob,base_commit,viewed_blob)
         OR ?3 IN (snapshot_id,base_blob,reviewed_blob,base_commit,viewed_blob)
         OR instr(diff_lines_json,?2)>0 OR instr(diff_lines_json,?3)>0)
-    OR EXISTS(SELECT 1 FROM worktree_artifacts WHERE tree_oid=?3 OR artifact_ref=?2)
+    OR EXISTS(SELECT 1 FROM worktree_artifacts
+        WHERE (?5 IS NULL AND tree_oid=?3) OR (artifact_ref=?2 AND worktree_id IS NOT ?5))
     OR EXISTS(SELECT 1 FROM worktrees WHERE task_id=?1 AND quarantined<>0)
     OR EXISTS(SELECT 1 FROM pr_watches WHERE terminated=0 AND (task_id=?1 OR head_oid=?3 OR base_ref=?2))
     OR EXISTS(SELECT 1 FROM approvals WHERE (task_id=?1 AND state IN ('open','allowed') AND consumed_at IS NULL)
@@ -153,10 +154,48 @@ pub(super) fn pinned(s: &OrchestrationStore, row: &Prior) -> Result<bool> {
     s.conn
         .query_row(
             PINNED,
-            params![row.thread, row.reference, row.tree, row.turn],
+            params![
+                row.thread,
+                row.reference,
+                row.tree,
+                row.turn,
+                Option::<String>::None
+            ],
             |r| r.get(0),
         )
         .map_err(|_| changed())
+}
+
+pub(super) fn artifact_pinned(
+    s: &OrchestrationStore,
+    task: &str,
+    reference: &str,
+    tree: &str,
+    worktree: &str,
+) -> Result<bool> {
+    let active: bool = s
+        .conn
+        .query_row(
+            PINNED,
+            params![task, reference, tree, Option::<String>::None, worktree],
+            |r| r.get(0),
+        )
+        .map_err(|_| changed())?;
+    if active {
+        return Ok(true);
+    }
+    // Task dependencies can outlive the producing dispatch. Never drop an
+    // input to another run, an open review or an unconsumed snapshot.
+    s.conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM task_deps e JOIN tasks t ON t.id=e.task_id
+           JOIN runs r ON r.id=t.run_id WHERE e.depends_on_task_id=?1 AND
+           (r.state!='archived' OR t.active_dispatch_id IS NOT NULL OR t.state NOT IN ('completed','cancelled','failed','circuit_broken')))
+          OR EXISTS(SELECT 1 FROM checkpoints WHERE ref_name=?2 OR tree_oid=?3)
+          OR EXISTS(SELECT 1 FROM idempotency_keys WHERE command='checkpoint.capture'
+            AND (instr(receipt_json,?2)>0 OR instr(receipt_json,?3)>0))
+          OR EXISTS(SELECT 1 FROM handoffs WHERE source_task_id=?1 AND delivery_state='pending')",
+        params![task,reference,tree],|r|r.get(0)
+    ).map_err(|_|changed())
 }
 
 pub(super) fn excess(refs: &Inventory, thread: &str, quota: usize) -> Result<usize> {

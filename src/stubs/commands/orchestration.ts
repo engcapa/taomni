@@ -12,6 +12,7 @@ import type {
 } from "../../lib/orchestration/ipc";
 import { directoryExample, importExample, resumeFixture, usageImportStatus } from "./orchestrationImport";
 import { checkpointFixture } from "./orchestrationCheckpoint";
+import { artifactFixture } from "./orchestrationArtifacts";
 import { undoExpiryFixture } from "./orchestrationExpiry";
 import { workspaceJobFixture } from "./orchestrationWorkspaceJob";
 import { databaseFixture } from "./orchestrationDatabase";
@@ -233,6 +234,7 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
   if (cmd === "orchestration_acp_background") return acpFixture(args, state.generation) as T;
   if (cmd === "orchestration_usage_import_directory") return directoryExample(args, state.generation) as T;
   if (cmd === "orchestration_usage_import_status") return usageImportStatus(args, state.generation, state) as T;
+  if (cmd === "orchestration_artifact_retirement") return artifactFixture(args, state.generation) as T;
   if (cmd === "orchestration_document_expiry") return undoExpiryFixture(args, state.generation, state) as T;
   if (cmd === "orchestration_workspace_job") return workspaceJobFixture(args, state.generation, state) as T;
   if (cmd === "orchestration_database_session") return databaseFixture(args, state.generation, state) as T;

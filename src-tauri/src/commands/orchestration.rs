@@ -307,6 +307,25 @@ pub(crate) async fn orchestration_usage_import_status(
 }
 
 #[tauri::command]
+pub(crate) async fn orchestration_artifact_retirement(
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    request: serde_json::Value,
+) -> Result<serde_json::Value, String> {
+    use crate::orchestration::artifact_retirement;
+    let service = state.core.orchestration.service().clone();
+    let actor = AuthenticatedPrincipal::desktop_human(window.label(), now_ms());
+    let epoch = service
+        .capture_request_epoch(artifact_retirement::COMMAND)
+        .map_err(|e| e.message_key)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        artifact_retirement::execute(&service, &actor, epoch, request).map_err(|e| e.message_key)
+    })
+    .await
+    .map_err(|_| "orch.error.checkpointUnconfirmed".to_owned())?
+}
+
+#[tauri::command]
 pub(crate) async fn orchestration_document_expiry(
     window: WebviewWindow,
     state: State<'_, AppState>,
@@ -554,6 +573,7 @@ pub(super) fn handles(command: &str) -> bool {
             | "orchestration_workspace_job"
             | "orchestration_document_history"
             | "orchestration_document_recover"
+            | "orchestration_artifact_retirement"
             | "orchestration_document_expiry"
             | "orchestration_usage_import_status"
             | "orchestration_usage_import_directory"
@@ -576,6 +596,7 @@ pub(super) fn handle(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
         crate::commands::orchestration::orchestration_workspace_job,
         crate::commands::orchestration::orchestration_document_history,
         crate::commands::orchestration::orchestration_document_recover,
+        crate::commands::orchestration::orchestration_artifact_retirement,
         crate::commands::orchestration::orchestration_document_expiry,
         crate::commands::orchestration::orchestration_usage_import_status,
         crate::commands::orchestration::orchestration_usage_import_directory,

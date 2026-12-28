@@ -290,6 +290,7 @@ impl OrchestrationStore {
                 "document.proposals".into(),
                 #[cfg(unix)]
                 "document.expiry".into(),
+                "artifact.retirement".into(),
                 #[cfg(target_os = "linux")]
                 "local.inspect".into(),
                 #[cfg(target_os = "linux")]

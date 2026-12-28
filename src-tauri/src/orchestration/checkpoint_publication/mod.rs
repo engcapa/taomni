@@ -16,6 +16,7 @@ use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 use uuid::Uuid;
 
+pub(crate) mod artifacts;
 mod inventory;
 mod journal;
 mod refs;

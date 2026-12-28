@@ -153,6 +153,9 @@ jobs:
           grep -F 'r136_redis_cli_never_accepts_a_key_selector_or_arbitrary_result ... ok' ../evidence/cli-linux.log
           grep -F 'r133_mysql_cli_binds_the_protocol_before_displaying_results ... ok' ../evidence/cli-linux.log
           grep -F 'r130_cli_refuses_substitution_or_extra_fields_on_private_receipts ... ok' ../evidence/cli-linux.log
+          timeout 5m cargo test --locked --lib orchestration_native_archived_artifact_retirement_recovers_after_sql_failure -- --ignored --test-threads=1 2>&1 | tee ../evidence/artifact-retirement.log
+          grep -F 'orchestration_native_archived_artifact_retirement_recovers_after_sql_failure ... ok' ../evidence/artifact-retirement.log
+          grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/artifact-retirement.log
           timeout 5m cargo test --locked --lib orchestration_native_managed_checkpoint_review_and_transaction -- --ignored --test-threads=1 2>&1 | tee ../evidence/checkpoint-transaction.log
           grep -F 'orchestration_native_managed_checkpoint_review_and_transaction ... ok' ../evidence/checkpoint-transaction.log
           grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/checkpoint-transaction.log
@@ -223,6 +226,9 @@ jobs:
           cargo test --locked --lib orchestration -- --test-threads=1 --show-output \
             2>&1 | tee ../evidence/unit-regressions.log
           grep -F 'temp_index_checkpoint_restores_managed_worktree_and_enforces_r3_03_in_place_guards ... ok' ../evidence/unit-regressions.log
+          grep -F 'r174_registration_and_interrupted_retirement_are_separate_and_repository_bound ... ok' ../evidence/unit-regressions.log
+          grep -F 'r174_backup_drops_local_provenance_and_cannot_register_the_copied_cleanup ... ok' ../evidence/unit-regressions.log
+          grep -F 'r174_existing_consumers_pin_artifacts_and_clear_only_when_they_no_longer_reference_them ... ok' ../evidence/unit-regressions.log
           grep -F 'r170_second_line_requires_fresh_text_a_separate_review_and_an_exact_effect_history ... ok' ../evidence/unit-regressions.log
           grep -F 'r170_refused_turn_does_not_block_running_task_or_consume_additional_budget ... ok' ../evidence/unit-regressions.log
           grep -F 'r170_short_second_write_holds_both_reservations_and_prevents_success ... ok' ../evidence/unit-regressions.log

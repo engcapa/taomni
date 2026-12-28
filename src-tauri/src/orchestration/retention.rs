@@ -296,7 +296,6 @@ impl OrchestrationStore {
 /// The local owner may review a private copy only after all run effects
 /// have settled. Share the archive gates and the content policy with the
 /// normal retention command, without pooling their destructive approvals.
-#[cfg(unix)]
 pub(super) fn document_window(
     store: &OrchestrationStore,
     run: &str,

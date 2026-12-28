@@ -36,6 +36,7 @@ pub mod cc_actor;
 mod cc_frame;
 mod checkpoint_git;
 mod checkpoint_publication;
+pub(crate) use checkpoint_publication::artifacts as artifact_retirement;
 pub mod checkpoints;
 pub(crate) mod cli_history;
 pub mod cli_install;

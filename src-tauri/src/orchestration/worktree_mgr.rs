@@ -356,7 +356,7 @@ impl WorktreeManager {
         // user's checkpoint quota or prune a similarly named thread.
         let cp =
             super::checkpoint_git::prepare_tree(&worktree.worktree_path, task_id, dispatch_id)?;
-        let artifact_ref = super::checkpoint_publication::publish_artifact(
+        let (artifact_ref, publication) = super::checkpoint_publication::publish_artifact(
             &worktree.repo_root,
             task_id,
             dispatch_id,
@@ -467,7 +467,9 @@ impl WorktreeManager {
                     ],
                 )
                 .map_err(|e| store_err("record preserved worktree artifact", e))?;
-            if !fully_preserved {
+            if fully_preserved {
+                publication.record(s, &worktree.worktree_id, now)?;
+            } else {
                 s.conn
                     .execute(
                         "UPDATE worktrees SET quarantined = 1 WHERE id = ?1",

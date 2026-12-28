@@ -1,0 +1,242 @@
+//! One archived Git artifact per desktop-owner decision. A verification,
+//! a registration of old provenance and a retirement are distinct operations.
+use super::*;
+use crate::orchestration::retention::document_window;
+
+mod entry;
+mod retirement;
+use entry::Entry;
+pub(in crate::orchestration) use entry::Publication;
+#[cfg(test)]
+mod tests;
+
+pub(crate) const COMMAND: &str = "orchestration_artifact_retirement";
+const PREVIEW: &str = "artifact.retire.v1.preview";
+const DAY: i64 = 86_400_000;
+const LIMIT: usize = 10;
+
+fn valid_token(text: &str) -> bool {
+    Uuid::parse_str(text).is_ok_and(|id| id.get_version_num() == 4 && id.to_string() == text)
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct Request {
+    generation: String,
+    run_id: String,
+    command: Action,
+}
+
+#[derive(Deserialize)]
+#[serde(
+    deny_unknown_fields,
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+enum Action {
+    List {
+        after: Option<String>,
+    },
+    Inspect {
+        worktree_id: String,
+    },
+    Dismiss {
+        review: String,
+    },
+    Apply {
+        review: String,
+        worktree_id: String,
+        decision: Decision,
+        confirmed: bool,
+    },
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+enum Decision {
+    Register,
+    Remove,
+    RecordAbsence,
+}
+
+#[derive(Serialize)]
+struct Window {
+    archived: i64,
+    days: i64,
+    revision: Option<i64>,
+}
+
+struct Context<'a> {
+    service: &'a OrchestrationService,
+    epoch: u64,
+    run: &'a str,
+}
+
+impl Context<'_> {
+    fn window(&self, s: &OrchestrationStore, now: i64) -> Result<Window> {
+        if self.service.is_frozen()
+            || !self.service.is_primary_writer()
+            || self.service.is_vault_locked()
+            || self.service.vault_epoch() != self.epoch
+            || self.service.generation() != s.generation()
+        {
+            return Err(changed());
+        }
+        let (archived, days, revision) = document_window(s, self.run, now)?;
+        Ok(Window {
+            archived,
+            days,
+            revision,
+        })
+    }
+
+    fn target(&self) -> Result<String> {
+        digest(&(
+            "desktop:main",
+            self.service.generation(),
+            self.service.instance_id(),
+            self.epoch,
+            self.run,
+        ))
+    }
+
+    fn page(&self, s: &OrchestrationStore, after: Option<&str>, now: i64) -> Result<Value> {
+        let window = self.window(s, now)?;
+        if let Some(key) = after {
+            if !refs::segment(key)
+                || !s
+                    .conn
+                    .query_row(
+                        "SELECT EXISTS(SELECT 1 FROM worktrees w WHERE id=?1 AND run_id=?2)",
+                        params![key, self.run],
+                        |r| r.get::<_, bool>(0),
+                    )
+                    .map_err(|_| invalid())?
+            {
+                return Err(invalid());
+            }
+        }
+        let mut items=s.conn.prepare(
+            "SELECT w.id,w.task_id,a.preserved_at_ms,a.dirty_preserved,
+                    EXISTS(SELECT 1 FROM settings z WHERE z.key='artifact.retire.v1.intent.'||w.id)
+             FROM worktrees w JOIN worktree_artifacts a ON a.worktree_id=w.id
+             WHERE w.run_id=?1 AND w.id>?2 ORDER BY w.id LIMIT ?3"
+        ).and_then(|mut q|q.query_map(params![self.run,after.unwrap_or(""),(LIMIT+1) as i64],|r|{
+            Ok(json!({"worktreeId":r.get::<_,String>(0)?,"taskId":r.get::<_,String>(1)?,
+                "preservedAtMs":r.get::<_,i64>(2)?,"dirty":r.get::<_,bool>(3)?,"pending":r.get::<_,bool>(4)?}))
+        })?.collect::<rusqlite::Result<Vec<Value>>>()).map_err(|_|changed())?;
+        let more = items.len() > LIMIT;
+        items.truncate(LIMIT);
+        Ok(
+            json!({"status":"list","items":items,"more":more,"archivedAtMs":window.archived,
+            "contentDays":window.days,"backupsChanged":false}),
+        )
+    }
+
+    fn review(&self, s: &OrchestrationStore, worktree: &str, now: i64) -> Result<Value> {
+        let window = self.window(s, now)?;
+        let row = Entry::read(s, worktree)?;
+        let binding = row.check(s, &window, self.run, now)?;
+        let repo = row.repository()?;
+        let present = row.present(&repo)?;
+        let assessment = retirement::assess(s, &row, &repo, &binding, present)?;
+        let id = Uuid::new_v4().to_string();
+        let expires = now.checked_add(TTL).ok_or_else(invalid)?;
+        let target = self.target()?;
+        let seal = digest(&(&target, &window, &binding, &assessment))?;
+        write(
+            s,
+            PREVIEW,
+            &json!({"id":id,"target":target,"created":now,"expires":expires,
+            "worktree":worktree,"seal":seal,"decision":assessment.decision}),
+            now,
+        )?;
+        Ok(
+            json!({"status":"review","worktreeId":worktree,"taskId":row.task,
+            "review":id,"expiresAtMs":expires,"decision":assessment.decision,"pending":assessment.intent.is_some(),
+            "repoRoot":row.root,"reference":row.reference,"treeOid":row.tree,"dirty":row.dirty,
+            "preservedAtMs":row.preserved,"backupsChanged":false}),
+        )
+    }
+
+    fn consume(&self, s: &OrchestrationStore, id: &str) -> Result<Value> {
+        let value = read(s, PREVIEW)?.ok_or_else(changed)?;
+        if !valid_token(id) || value["id"] != id || value["target"] != self.target()? {
+            return Err(changed());
+        }
+        if s.conn
+            .execute("DELETE FROM settings WHERE key=?1", [PREVIEW])
+            .map_err(|_| changed())?
+            != 1
+        {
+            return Err(changed());
+        }
+        Ok(value)
+    }
+
+    fn handle(&self, action: Action) -> Result<Value> {
+        let service = self.service;
+        match action {
+            Action::List { after } => {
+                let s = service.store_guard()?;
+                self.page(&s, after.as_deref(), now_ms())
+            }
+            Action::Inspect { worktree_id } if refs::segment(&worktree_id) => {
+                service.commit_admitted(COMMAND, self.epoch, |s| {
+                    // A failed replacement preview cannot resurrect a previous decision.
+                    s.conn
+                        .execute("DELETE FROM settings WHERE key=?1", [PREVIEW])
+                        .map_err(|_| changed())?;
+                    let now = now_ms();
+                    self.window(s, now)?;
+                    match self.review(s, &worktree_id, now) {
+                        Ok(view) => Ok(view),
+                        Err(e) if e.message_key == "orch.error.checkpointProtected" => {
+                            Ok(json!({"status":"protected","worktreeId":worktree_id}))
+                        }
+                        Err(_) => Ok(json!({"status":"unverified","worktreeId":worktree_id})),
+                    }
+                })
+            }
+            Action::Dismiss { review } => service.commit_admitted(COMMAND, self.epoch, |s| {
+                self.consume(s, &review)?;
+                Ok(json!({"status":"dismissed","review":review}))
+            }),
+            Action::Apply {
+                review,
+                worktree_id,
+                decision,
+                confirmed: true,
+            } if refs::segment(&worktree_id) => self.apply(&worktree_id, &review, decision),
+            _ => Err(invalid()),
+        }
+    }
+}
+
+pub(crate) fn execute(
+    service: &OrchestrationService,
+    actor: &AuthenticatedPrincipal,
+    epoch: u64,
+    raw: Value,
+) -> Result<Value> {
+    authorize(actor)?;
+    let req: Request = serde_json::from_value(raw).map_err(|_| invalid())?;
+    if !refs::segment(&req.run_id)
+        || req.generation != service.generation()
+        || !service.is_primary_writer()
+    {
+        return Err(changed());
+    }
+    let ctx = Context {
+        service,
+        epoch,
+        run: &req.run_id,
+    };
+    drop(service.authority_guard(COMMAND, epoch)?);
+    let mut view = ctx.handle(req.command)?;
+    let _release = service.authority_guard(COMMAND, epoch)?;
+    view["runId"] = json!(req.run_id);
+    view["generation"] = json!(req.generation);
+    Ok(view)
+}

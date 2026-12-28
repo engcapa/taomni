@@ -1,0 +1,322 @@
+id: TC-AGENT-062
+title: Review archived Git artifacts and distinguish removal from missing references
+description: Renderer fixture only. The browser never runs Git or produces a successful retirement receipt.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 120
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=archived-run&artifacts=1
+- vault_first_run: qa-agent-062
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-143"]'
+- click: '[data-testid="fleet-task-item-T-143"]'
+- assert_enabled: '[data-testid="fleet-artifact-open"]'
+- click: '[data-testid="fleet-artifact-open"]'
+- wait_for: '[data-testid="fleet-artifact-modal"]'
+- assert_text:
+    selector: '[data-testid="fleet-artifact-modal"]'
+    contains: at least 30 days
+- assert_text:
+    selector: '[data-testid="fleet-artifact-modal"]'
+    contains: existing backups stay unchanged
+- assert_focus_on: '[data-testid="fleet-artifact-cancel"]'
+- assert_disabled: '[data-testid="fleet-artifact-check"]'
+- select_option:
+    selector: '[data-testid="fleet-artifact-choice"]'
+    value: wt-d-01
+- assert_text:
+    selector: '[data-testid="fleet-artifact-selection"]'
+    contains: uncommitted changes
+- click: '[data-testid="fleet-artifact-check"]'
+- assert_text:
+    selector: '[data-testid="fleet-artifact-target"]'
+    contains: /disposable/sample
+- assert_text:
+    selector: '[data-testid="fleet-artifact-target"]'
+    contains: refs/taomni/artifacts/T-141/d-01
+- assert_text:
+    selector: '[data-testid="fleet-artifact-target"]'
+    contains: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+- assert_text:
+    selector: '[data-testid="fleet-artifact-apply"]'
+    contains: Remove the reference
+- assert_disabled: '[data-testid="fleet-artifact-apply"]'
+- click: '[data-testid="fleet-artifact-confirm"]'
+- assert_enabled: '[data-testid="fleet-artifact-apply"]'
+- click: '[data-testid="fleet-artifact-back"]'
+- assert_not_visible: '[data-testid="fleet-artifact-target"]'
+- select_option:
+    selector: '[data-testid="fleet-artifact-choice"]'
+    value: wt-d-02
+- assert_text:
+    selector: '[data-testid="fleet-artifact-selection"]'
+    contains: earlier removal
+- click: '[data-testid="fleet-artifact-check"]'
+- assert_text:
+    selector: '[data-testid="fleet-artifact-apply"]'
+    contains: Record absence
+- assert_text:
+    selector: '[data-testid="fleet-artifact-modal"]'
+    contains: No Git data will be deleted
+- assert_disabled: '[data-testid="fleet-artifact-apply"]'
+- click: '[data-testid="fleet-artifact-back"]'
+- select_option:
+    selector: '[data-testid="fleet-artifact-choice"]'
+    value: wt-d-03
+- click: '[data-testid="fleet-artifact-check"]'
+- assert_text:
+    selector: '[data-testid="fleet-artifact-apply"]'
+    contains: Register the reference
+- assert_text:
+    selector: '[data-testid="fleet-artifact-modal"]'
+    contains: keeps the reference
+- click: '[data-testid="fleet-artifact-back"]'
+- select_option:
+    selector: '[data-testid="fleet-artifact-choice"]'
+    value: wt-d-04
+- click: '[data-testid="fleet-artifact-check"]'
+- assert_text:
+    selector: '[data-testid="fleet-artifact-protected"]'
+    contains: still in use
+- assert_not_visible: '[data-testid="fleet-artifact-confirm"]'
+- click: '[data-testid="fleet-artifact-next"]'
+- assert_disabled: '[data-testid="fleet-artifact-check"]'
+- assert_not_visible: '[data-testid="fleet-artifact-next"]'
+- select_option:
+    selector: '[data-testid="fleet-artifact-choice"]'
+    value: wt-d-11
+- click: '[data-testid="fleet-artifact-check"]'
+- assert_text:
+    selector: '[data-testid="fleet-artifact-protected"]'
+    contains: could not be verified
+- assert_not_visible: '[data-testid="fleet-artifact-apply"]'
+- press:
+    selector: '[data-testid="fleet-artifact-cancel"]'
+    key: Escape
+- assert_not_visible: '[data-testid="fleet-artifact-modal"]'
+- assert_focus_on: '[data-testid="fleet-artifact-open"]'
+- click: '[data-testid="fleet-artifact-open"]'
+- select_option:
+    selector: '[data-testid="fleet-artifact-choice"]'
+    value: wt-d-01
+- click: '[data-testid="fleet-artifact-check"]'
+- assert_disabled: '[data-testid="fleet-artifact-apply"]'
+- click: '[data-testid="fleet-artifact-confirm"]'
+- click: '[data-testid="fleet-artifact-apply"]'
+- assert_text:
+    selector: '[data-testid="fleet-artifact-notice"]'
+    contains: No verified receipt
+- assert_not_visible: '[data-testid="fleet-artifact-target"]'
+- click: '[data-testid="fleet-artifact-open"]'
+- assert_disabled: '[data-testid="fleet-artifact-check"]'
+- click: '[data-testid="fleet-artifact-cancel"]'
+- assert_not_visible: '[data-testid="fleet-artifact-modal"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Select one archived artifact and verify its exact repository, tree and impact. Leaving the review cancels its
+      authorization.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-DLG-06
+    - UI-SEL-01
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-I18N-01
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 8
+    - 14
+    - 16
+    - 22
+    - 24
+    checkpoints:
+    - step: 3
+      expectation: The desktop is ready.
+    - step: 5
+      expectation: Select the archived run.
+    - step: 7
+      expectation: Owner can inspect archived Git references.
+    - step: 9
+      expectation: Review opens in this window.
+    - step: 10
+      expectation: The archive period is visible.
+    - step: 11
+      expectation: No backup or branch changes are in scope.
+    - step: 12
+      expectation: Initial focus is on cancellation.
+    - step: 13
+      expectation: No artifact is pre-selected.
+    - step: 15
+      expectation: Explain risk of removing the only preserved changes.
+    - step: 17
+      expectation: The repository is supplied by Core.
+    - step: 18
+      expectation: The exact saved reference is shown.
+    - step: 19
+      expectation: Display the full reviewed tree object.
+    - step: 20
+      expectation: The decision is explicit.
+    - step: 21
+      expectation: A preview cannot delete anything.
+    - step: 23
+      expectation: Individual confirmation is required.
+    - step: 25
+      expectation: Returning dismisses the review without changing Git.
+    results:
+    - 3
+    - 5
+    - 7
+    - 9
+    - 10
+    - 11
+    - 12
+    - 13
+    - 15
+    - 17
+    - 18
+    - 19
+    - 20
+    - 21
+    - 23
+    - 25
+  - id: R2
+    requirement: Require fresh authorization for registration and absence. Keep references in use or without provenance. Check
+      pagination, cancellation and focus.
+    ui_standard:
+    - UI-KEY-01
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-SEL-01
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-I18N-01
+    actions:
+    - 26
+    - 28
+    - 32
+    - 33
+    - 34
+    - 37
+    - 38
+    - 39
+    - 42
+    - 45
+    - 46
+    - 49
+    checkpoints:
+    - step: 27
+      expectation: Show the incomplete preceding operation.
+    - step: 29
+      expectation: Missing artifacts only permit recording absence.
+    - step: 30
+      expectation: Do not claim that the original removal succeeded.
+    - step: 31
+      expectation: Consent for another reference does not carry over.
+    - step: 35
+      expectation: A legacy record needs owner registration.
+    - step: 36
+      expectation: Registration is separate from deletion.
+    - step: 40
+      expectation: Protected items retain their references.
+    - step: 41
+      expectation: A protected entry cannot be confirmed.
+    - step: 43
+      expectation: Paging clears the selection.
+    - step: 44
+      expectation: The last page has no further page.
+    - step: 47
+      expectation: Unverified records are retained.
+    - step: 48
+      expectation: No action for unverified ownership.
+    - step: 50
+      expectation: Escape closes only this review.
+    - step: 51
+      expectation: Focus returns to the archive control.
+    results:
+    - 27
+    - 29
+    - 30
+    - 31
+    - 35
+    - 36
+    - 40
+    - 41
+    - 43
+    - 44
+    - 47
+    - 48
+    - 50
+    - 51
+  - id: R3
+    requirement: Do not report a deletion without an authentic result. Preserve the ability to start a new review.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-CHK-01
+    - UI-DLG-06
+    - UI-I18N-01
+    actions:
+    - 52
+    - 53
+    - 54
+    - 56
+    - 57
+    - 60
+    - 62
+    checkpoints:
+    - step: 55
+      expectation: A fresh review starts without consent.
+    - step: 58
+      expectation: Missing native results cannot show success.
+    - step: 59
+      expectation: The previous private path is gone.
+    - step: 61
+      expectation: Recovery requires selection and review again.
+    - step: 63
+      expectation: The archive remains usable after a refusal.
+    - step: 64
+      expectation: No runtime errors in list, review, recovery or cancellation.
+    results:
+    - 55
+    - 58
+    - 59
+    - 61
+    - 63
+    - 64
+  visual:
+  - check: Review of one archived tree
+    method: manual
+    reason: Check keyboard focus and Escape, path wrapping, both locales and themes, minimum and maximum font sizes and window-local
+      modal ownership.
+  native:
+  - check: Real Git conditional retirement
+    method: external
+    reason: Use disposable archives only. Check publication, registration, exact ref lock, repository and object replacement, dependent
+      reviews, a symbolic alias, writer failure after removal, recovery of an absent ref, no action after revocation, backup isolation
+      and unchanged working files, unrelated refs and index. Collect per-platform receipts.
+ui_standard:
+- UI-BTN-01
+- UI-BTN-04
+- UI-CHK-01
+- UI-CHK-03
+- UI-DLG-06
+- UI-DLG-07
+- UI-I18N-01
+- UI-KEY-01
+- UI-SEL-01

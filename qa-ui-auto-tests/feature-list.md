@@ -16805,6 +16805,58 @@ controls:
   selector: '[data-testid="fleet-cli-note"]'
   kind: display
   optional: true
+- id: fleet-artifact-open
+  selector: '[data-testid="fleet-artifact-open"]'
+  kind: interactive
+  optional: true
+- id: fleet-artifact-modal
+  selector: '[data-testid="fleet-artifact-modal"]'
+  kind: display
+  optional: true
+- id: fleet-artifact-cancel
+  selector: '[data-testid="fleet-artifact-cancel"]'
+  kind: interactive
+  optional: true
+- id: fleet-artifact-choice
+  selector: '[data-testid="fleet-artifact-choice"]'
+  kind: interactive
+  optional: true
+- id: fleet-artifact-selection
+  selector: '[data-testid="fleet-artifact-selection"]'
+  kind: display
+  optional: true
+- id: fleet-artifact-check
+  selector: '[data-testid="fleet-artifact-check"]'
+  kind: interactive
+  optional: true
+- id: fleet-artifact-target
+  selector: '[data-testid="fleet-artifact-target"]'
+  kind: display
+  optional: true
+- id: fleet-artifact-apply
+  selector: '[data-testid="fleet-artifact-apply"]'
+  kind: interactive
+  optional: true
+- id: fleet-artifact-confirm
+  selector: '[data-testid="fleet-artifact-confirm"]'
+  kind: interactive
+  optional: true
+- id: fleet-artifact-back
+  selector: '[data-testid="fleet-artifact-back"]'
+  kind: interactive
+  optional: true
+- id: fleet-artifact-protected
+  selector: '[data-testid="fleet-artifact-protected"]'
+  kind: display
+  optional: true
+- id: fleet-artifact-next
+  selector: '[data-testid="fleet-artifact-next"]'
+  kind: interactive
+  optional: true
+- id: fleet-artifact-notice
+  selector: '[data-testid="fleet-artifact-notice"]'
+  kind: display
+  optional: true
 - id: fleet-undo-expiry
   selector: '[data-testid="fleet-undo-expiry"]'
   kind: interactive
@@ -17532,6 +17584,8 @@ R47：`TC-AGENT-030` 原有浏览器流程与精确控件保持不变；新增 n
 R78 由 `TC-AGENT-005` R3 核对同一派发的多张审批单、边界按钮和只拒绝当前目标。
 
 R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013` 要求完整目录、旧确认、分批保护和实际 CLI 的原生回执。
+
+R174–R177 由 `TC-AGENT-062` 核对归档 Git 引用的实际目标、归属登记、已有引用保护、缺失登记和无回执时的恢复。条件删除、原生磁盘和真实 Git 事务另验。
 
 R170–R173 由 `TC-AGENT-061` 核对 PTY 追加行上限、逐行预览、取消及不明回执。隔离、真实输入、额度和退出需单独原生取证。
 

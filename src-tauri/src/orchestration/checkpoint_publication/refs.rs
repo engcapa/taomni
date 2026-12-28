@@ -9,7 +9,7 @@ use std::time::Duration;
 
 pub(super) type Inventory = BTreeMap<String, String>;
 pub(super) const PREFIX: &str = "refs/taomni/checkpoints/";
-const ARTIFACTS: &str = "refs/taomni/artifacts/";
+pub(super) const ARTIFACTS: &str = "refs/taomni/artifacts/";
 
 pub(super) fn segment(v: &str) -> bool {
     !v.is_empty()
@@ -160,6 +160,27 @@ pub(super) fn publish(
     check: impl FnOnce() -> Result<()>,
 ) -> Result<()> {
     let spec = transaction_line(new, tree, retire)?;
+    transact(repo, &spec, check)
+}
+
+pub(super) fn retire_artifact(
+    repo: &Repo,
+    reference: &str,
+    tree: &str,
+    check: impl FnOnce() -> Result<()>,
+) -> Result<()> {
+    let spec = retirement_line(reference, tree)?;
+    transact(repo, &spec, check)
+}
+
+fn retirement_line(reference: &str, tree: &str) -> Result<String> {
+    if !reference.starts_with(ARTIFACTS) || !valid_ref(reference) || !oid(tree) {
+        return Err(invalid());
+    }
+    Ok(format!("start\ndelete {reference} {tree}\nprepare\n"))
+}
+
+fn transact(repo: &Repo, spec: &str, check: impl FnOnce() -> Result<()>) -> Result<()> {
     repo.check()?;
     let mut cmd = WorktreeManager::git_command(&repo.root);
     let mut child = cmd
@@ -216,11 +237,14 @@ pub(in crate::orchestration) fn publish_artifact(
     task: &str,
     dispatch: &str,
     tree: &str,
-) -> Result<String> {
+) -> Result<(String, super::artifacts::Publication)> {
     let key = format!("{ARTIFACTS}{task}/{dispatch}");
     let repo = Repo::open(root)?;
     publish(&repo, &key, tree, &[], || Ok(()))?;
-    Ok(key)
+    Ok((
+        key.clone(),
+        super::artifacts::Publication::new(repo, key, tree.to_owned()),
+    ))
 }
 
 pub(in crate::orchestration) fn verify_tree(
@@ -250,6 +274,33 @@ pub(in crate::orchestration) fn verify_tree(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn r174_a_retirement_can_delete_only_one_fully_qualified_artifact_at_its_exact_oid() {
+        let key = "refs/taomni/artifacts/T-1/d-2";
+        let tree = "a".repeat(40);
+        assert_eq!(
+            retirement_line(key, &tree).unwrap(),
+            format!("start\ndelete {key} {tree}\nprepare\n")
+        );
+        for wrong in [
+            "refs/taomni/artifacts/T/d/child",
+            "refs/heads/main",
+            "refs/taomni/checkpoints/T/d",
+            "refs/taomni/artifacts/../d",
+            "refs/taomni/artifacts/a/d\ncommit",
+        ] {
+            assert!(retirement_line(wrong, &tree).is_err());
+        }
+        for bad in [
+            "".to_owned(),
+            "0".repeat(40),
+            "a".repeat(41),
+            "b".repeat(39) + "\n",
+        ] {
+            assert!(retirement_line(key, &bad).is_err());
+        }
+    }
+
     #[test]
     fn r150_transaction_cannot_replace_existing_refs_or_delete_without_the_reviewed_tree() {
         let new = name("thread", "new").unwrap();

@@ -7,6 +7,7 @@ import { jobEN, jobZHCN } from "./orchestrationWorkspaceJob";
 import { databaseEN, databaseZHCN } from "./orchestrationDatabase";
 import { delegateEN, delegateZHCN } from "./orchestrationDelegate";
 import { acpEN, acpZHCN } from "./orchestrationAcp";
+import { artifactEN, artifactZHCN } from "./orchestrationArtifacts";
 import { ptyEN, ptyZHCN } from "./orchestrationPty";
 
 export const automationEN = {
@@ -19,6 +20,7 @@ export const automationEN = {
   ...databaseEN,
   ...delegateEN,
   ...acpEN,
+  ...artifactEN,
   ...ptyEN,
   macHelperComplete: "macOS helper checks passed",
   macHelperIncomplete: "macOS helper checks incomplete",
@@ -251,6 +253,7 @@ export const automationZHCN = {
   ...databaseZHCN,
   ...delegateZHCN,
   ...acpZHCN,
+  ...artifactZHCN,
   ...ptyZHCN,
   macHelperComplete: "macOS 辅助程序检查通过",
   macHelperIncomplete: "macOS 辅助程序检查未完成",
