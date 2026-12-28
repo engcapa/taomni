@@ -25,6 +25,9 @@ impl AcpActor {
             .and_then(Value::as_bool)
             .unwrap_or(false);
         let is_v2 = requested == AcpProtocolVersion::V2;
+        if let Some(peer) = &self.peer_pin {
+            peer.verify_info(&res)?;
+        }
         let caps = negotiate_acp_capabilities(requested, reported, load, is_v2)?;
         {
             let mut st = self.shared.lock().unwrap_or_else(|e| e.into_inner());

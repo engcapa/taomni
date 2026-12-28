@@ -26,7 +26,7 @@ const IDLE: Duration = Duration::from_secs(250);
 
 // Defence in depth. Core binds the listener only to a private, signed,
 // independently admitted dispatch. This test is not an authorization token.
-fn loopback_only(interfaces: &str) -> bool {
+pub(super) fn loopback_only(interfaces: &str) -> bool {
     let mut rows = interfaces.lines().skip(2);
     rows.next()
         .and_then(|line| line.split_once(':'))
@@ -212,7 +212,7 @@ fn worker_arguments(model: &str, limit: &str, args: &[String]) -> Option<Vec<Str
     }
 }
 
-fn verified_worker(expected: &str) -> bool {
+pub(super) fn verified_worker(expected: &str) -> bool {
     let Ok(mut file) = std::fs::File::open(EXECUTABLE) else {
         return false;
     };

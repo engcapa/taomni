@@ -2,6 +2,7 @@
 
 mod acp_activity;
 pub mod acp_actor;
+mod acp_peer;
 mod acp_permission_options;
 mod actor_event_cursor;
 pub mod actor_io;

@@ -52,7 +52,7 @@ export function subscriptionFixture(
     subscriptionId: `sub-browser-${Date.now()}`,
     // Explicit browser-only renderer fixture. It does not simulate actual
     // provider dispatch or mobile authority.
-    ...((fixture === "run-tools" || fixture === "frozen-run")
+    ...((fixture === "run-tools" || fixture === "frozen-run" || fixture === "acp-peer")
       ? { windowLabel: "main", capabilities: ["run.tools", "run.plan", "document.proposals"] } : {}),
     ...(modelReview ? { windowLabel: "main", capabilities: ["run.plan", "run.tools", "model.review", "document.proposals",
       ...(responsesReview ? ["model.responses"] : [])] } : {}),
@@ -91,6 +91,7 @@ export function subscriptionFixture(
     approvals: structuredClone(state.approvals),
     questions: structuredClone(state.questions),
     settings: {
+      ...(fixture === "acp-peer" ? { acpV2Peer: { name: "review-example", version: "2.1.0", peerRef: "c".repeat(64) } } : {}),
       maxConcurrentSlots: state.maxConcurrentSlots,
       activeSlots,
     },

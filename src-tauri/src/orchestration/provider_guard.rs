@@ -320,6 +320,14 @@ fn sandbox(
     }
     let network = false;
     let read_only = get("TAOMNI_WORKTREE_READ_ONLY").is_ok();
+    let acp = super::acp_peer::Mount::resolve(
+        get("TAOMNI_AGENT_ID").ok(),
+        provider,
+        &program,
+        cli.as_deref(),
+        &root,
+        profile,
+    )?;
     let broker = super::model_gateway::plan(
         profile,
         id,
@@ -337,17 +345,20 @@ fn sandbox(
     } else {
         None
     };
-    let home = super::provider_home::prepare(&super::provider_home::HomeContext {
-        profile,
-        dispatch: id,
-        generation: &record.generation,
-        provider,
-        program: &program,
-        worktree: &root,
-        read_only,
-        network,
-        resume: get("TAOMNI_PROVIDER_RESUME").is_ok(),
-    })?;
+    let home = super::provider_home::prepare_bound(
+        &super::provider_home::HomeContext {
+            profile,
+            dispatch: id,
+            generation: &record.generation,
+            provider,
+            program: &program,
+            worktree: &root,
+            read_only,
+            network,
+            resume: get("TAOMNI_PROVIDER_RESUME").is_ok(),
+        },
+        acp.as_ref().map(|mount| mount.pin.binding()),
+    )?;
     // A missing/disabled bubblewrap must fail launch. Never retry the naked program.
     let mut cmd = Command::new(super::linux_sandbox::BWRAP);
     cmd.args(super::linux_sandbox::base_args());
@@ -359,7 +370,7 @@ fn sandbox(
             cmd.arg("--ro-bind").arg(&cli).arg(&cli);
         }
     }
-    if broker.is_none() && !program.starts_with("/usr") {
+    if broker.is_none() && acp.is_none() && !program.starts_with("/usr") {
         cmd.arg("--ro-bind").arg(&program).arg(&program);
     }
     cmd.arg("--bind").arg(&home).arg("/home/worker").args([
@@ -391,6 +402,8 @@ fn sandbox(
         if let Some(guard) = &guard {
             plan.attach(&mut cmd, guard);
         }
+    } else if let Some(mount) = acp {
+        mount.attach(&mut cmd);
     } else {
         cmd.arg("--").arg(program);
     }

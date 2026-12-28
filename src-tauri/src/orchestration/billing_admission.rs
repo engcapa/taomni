@@ -405,6 +405,7 @@ impl OrchestrationStore {
         if !managed {
             return Ok(());
         }
+        super::acp_peer::check_claim(self, task, agent)?;
         let login = self.verified_login(agent, resumed.then_some(dispatch), now)?;
         #[cfg(target_os = "linux")]
         if needs_broker

@@ -84,6 +84,7 @@ pub struct AcpActor {
     stderr_tail: Arc<StdMutex<String>>,
     stopped: Arc<AtomicBool>,
     close_result: Mutex<Option<bool>>,
+    pub(super) peer_pin: Option<super::acp_peer::Pin>,
     next_id: AtomicU64,
     reader_task: Mutex<Option<tokio::task::JoinHandle<()>>>,
     writer_task: Mutex<Option<tokio::task::JoinHandle<()>>>,
@@ -91,6 +92,16 @@ pub struct AcpActor {
 
 impl AcpActor {
     pub async fn spawn(plan: AcpLaunchPlan) -> Result<Self, OrchestrationError> {
+        let peer_pin = if plan.requested_version == AcpProtocolVersion::V2
+            && plan
+                .extra_env
+                .iter()
+                .any(|(name, _)| name == "TAOMNI_MANAGED_PROVIDER")
+        {
+            Some(super::acp_peer::Pin::configured()?)
+        } else {
+            None
+        };
         let mut cmd = prepare_windowless_command(
             &plan.binary,
             &plan.args,
@@ -369,6 +380,7 @@ impl AcpActor {
             stderr_tail,
             stopped,
             close_result: Mutex::new(None),
+            peer_pin,
             next_id: AtomicU64::new(1),
             reader_task: Mutex::new(Some(reader_task)),
             writer_task: Mutex::new(Some(writer_task)),

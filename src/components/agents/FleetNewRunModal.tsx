@@ -1,5 +1,6 @@
+import { useVaultStore } from "../../stores/vaultStore";
 import { canReviewModel } from "../../lib/orchestration/modelReview";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useOrchestrationStore } from "../../stores/orchestrationStore";
 import { useT } from "../../lib/i18n";
 import { Button } from "../ui/Button";
@@ -14,6 +15,7 @@ interface FleetNewRunModalProps {
     projectId: string;
     baseRef: string;
     leadAgent: string;
+    acpPeerRef?: string;
     allowWrite?: boolean;
     requestRedisVersion?: boolean;
     requestSqliteDescription?: boolean;
@@ -32,6 +34,9 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
   const [projectId, setProjectId] = useState("");
   const [baseRef, setBaseRef] = useState("main");
   const [leadAgent, setLeadAgent] = useState(LEAD_AGENTS[0]);
+  const [pinned, setPinned] = useState<string>();
+  const vaultEpoch = useVaultStore((s) => s.securityEpoch);
+  const locked = useVaultStore((s) => s.state === "locked" || s.transitionPending || s.requiresUnlock);
   const [write, setWrite] = useState(false);
   const [redis, setRedis] = useState(false);
   const [sqlite, setSqlite] = useState(false);
@@ -40,14 +45,19 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
   const [modelReview, setModelReview] = useState(false);
   const [fileStat, setFileStat] = useState(false);
   const builtIn = leadAgent === "Taomni Built-in";
-  const { connected, capabilities, error, generation, windowLabel } = useOrchestrationStore();
+  const { connected, capabilities, error, generation, windowLabel, acpV2Peer } = useOrchestrationStore();
+  const peer = windowLabel === "main" && !locked && connected && capabilities.includes("run.plan") ? acpV2Peer : null;
+  const binding = peer ? JSON.stringify([generation, vaultEpoch, peer]) : undefined;
+  const v2 = leadAgent === "acp-v2";
+  const stale = v2 && (!binding || pinned !== binding);
+  useEffect(() => { if (stale) setPinned(undefined); }, [stale]);
   const canRequestRedis = !builtIn && windowLabel === "main" && capabilities.includes("run.plan") && capabilities.includes("run.tools");
   const canRequestModel = canRequestRedis && canReviewModel(leadAgent, capabilities);
   const selectedModel = canRequestModel && modelReview;
   const canPropose = canRequestRedis && capabilities.includes("document.proposals");
   const canInspect = capabilities.includes("local.inspect");
   const trimmedProject = projectId.trim();
-  const valid = connected && !!objective.trim() && !!trimmedProject && !!baseRef.trim() &&
+  const valid = connected && !stale && !!objective.trim() && !!trimmedProject && !!baseRef.trim() &&
     (!builtIn || (canInspect && trimmedProject.startsWith("/")));
   const [submitting, setSubmitting] = useState(false);
 
@@ -63,6 +73,7 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
         requestFileStat: canRequestRedis && fileStat,
         requestDocumentEdit: canPropose && documentEdit,
         ...(selectedModel ? { requestModel: true } : {}),
+        ...(v2 && peer ? { acpPeerRef: peer.peerRef } : {}),
       });
     } finally {
       setSubmitting(false);
@@ -143,13 +154,29 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
               id="fleet-run-agent"
               data-testid="fleet-new-run-agent"
               value={leadAgent}
-              onChange={(e) => { setLeadAgent(e.target.value); setModelReview(false); setRedis(false); setSqlite(false); setDocx(false); setFileStat(false); setDocumentEdit(false); }}
+              disabled={submitting}
+              onChange={(e) => {
+                setLeadAgent(e.target.value);
+                setPinned(e.target.value === "acp-v2" ? binding : undefined);
+                setModelReview(false);
+                setRedis(false);
+                setSqlite(false);
+                setDocx(false);
+                setFileStat(false);
+                setDocumentEdit(false);
+              }}
               className="w-full rounded border border-[var(--taomni-card-border)] bg-[var(--taomni-bg)] px-2 py-1.5 text-xs text-[var(--taomni-text)]"
             >
               {LEAD_AGENTS.filter((name) => name !== "Taomni Built-in" || canInspect).map((a) => (
                 <option key={a} value={a}>{a}</option>
               ))}
+              {(peer || v2) && <option value="acp-v2" disabled={!peer}>ACP v2</option>}
             </select>
+            {v2 && <p role={stale ? "alert" : "status"} data-testid="fleet-acp-peer" className="break-all">
+              {stale || !peer ? t("orchestration.acpPeerChanged") : t("orchestration.acpPeer", {
+                name: peer.name, version: peer.version,
+              })}
+            </p>}
           </div>
         </div>
         {!builtIn && capabilities.includes("run.plan") && <label className="block">

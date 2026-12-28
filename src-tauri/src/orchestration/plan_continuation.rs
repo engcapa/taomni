@@ -47,7 +47,7 @@ pub(super) fn validate(
         || req.params["leadAgent"].as_str().is_none_or(|s| {
             !matches!(
                 s,
-                "Claude Code" | "Codex" | "ACP · Gemini" | "Taomni Built-in"
+                "Claude Code" | "Codex" | "ACP · Gemini" | "acp-v2" | "Taomni Built-in"
             )
         })
     {
@@ -96,6 +96,20 @@ pub(super) fn create(
     let mut raw = req.params.clone();
     if let Some(params) = raw.as_object_mut() {
         params.remove("continuationOf");
+        if let Some(expected) = params.remove("acpPeerRef") {
+            if !params
+                .get("leadAgent")
+                .and_then(Value::as_str)
+                .is_some_and(super::acp_peer::requested)
+                || expected != super::acp_peer::Pin::configured()?.binding()
+            {
+                return Err(OrchestrationError::new(
+                    ErrorCode::PreviewStale,
+                    false,
+                    "orch.error.previewStale",
+                ));
+            }
+        }
     }
     let ceiling = raw
         .as_object_mut()

@@ -256,6 +256,16 @@ impl OrchestrationStore {
         )?;
         let questions = self.list_questions_json()?;
         let active_slots = self.active_slot_count()?;
+        let acp_peer = if allow_main_private
+            && window_label == "main"
+            && !self.conn.is_readonly("main").unwrap_or(true)
+        {
+            super::acp_peer::Pin::configured()
+                .ok()
+                .map(|pin| json!({"name":pin.name,"version":pin.version,"peerRef":pin.binding()}))
+        } else {
+            None
+        };
         Ok(SubscriptionSnapshot {
             subscription_id,
             window_label: window_label.to_owned(),
@@ -287,7 +297,8 @@ impl OrchestrationStore {
             questions,
             settings: json!({
                 "maxConcurrentSlots": self.max_concurrent_slots,
-                "activeSlots": active_slots
+                "activeSlots": active_slots,
+                "acpV2Peer":acp_peer
             }),
         })
     }

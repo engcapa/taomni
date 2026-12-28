@@ -18,6 +18,8 @@ mod model_bridge;
 mod profile_privacy;
 mod receipt;
 mod transport_identity;
+#[cfg(target_os = "linux")]
+mod verified_worker;
 
 const PROTOCOL_V1: &str = "taomni.orchestration.contract.v1";
 const MAX_BODY_FILE_BYTES: u64 = 512 * 1024;
@@ -653,6 +655,10 @@ fn main() -> ExitCode {
     #[cfg(target_os = "linux")]
     if args.first().map(String::as_str) == Some("--taomni-model-bridge-v1") {
         return model_bridge::run(&args[1..]);
+    }
+    #[cfg(target_os = "linux")]
+    if args.first().map(String::as_str) == Some("--taomni-verified-worker-v1") {
+        return verified_worker::run(&args[1..]);
     }
     run_cli(&args)
 }

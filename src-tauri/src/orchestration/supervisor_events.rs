@@ -171,6 +171,11 @@ impl OrchestrationSupervisor {
             }
             return Ok((false, None));
         }
+        let version = match actor {
+            WorkerActor::Acp(peer) => peer.peer_pin.as_ref().map(|pin| pin.version.as_str()),
+            _ => None,
+        }
+        .unwrap_or("live");
         match env.event {
             AdapterEvent::Initialized { version, .. } => {
                 self.persist_session_ref_and_backfill(
@@ -188,7 +193,7 @@ impl OrchestrationSupervisor {
                 self.persist_session_ref_and_backfill(
                     dispatch_id,
                     agent_id,
-                    "live",
+                    version,
                     &env.session_ref,
                     event_epoch,
                     now,
@@ -256,7 +261,7 @@ impl OrchestrationSupervisor {
                 self.persist_session_ref_and_backfill(
                     dispatch_id,
                     agent_id,
-                    "live",
+                    version,
                     &env.session_ref,
                     event_epoch,
                     now,

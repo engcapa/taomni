@@ -94,6 +94,13 @@ impl OrchestrationSupervisor {
         if resolved.adapter != worker.actor.adapter() {
             return Err(missing());
         }
+        if let super::super::supervisor_actors::WorkerActor::Acp(actor) = &worker.actor {
+            if resolved.adapter == super::super::supervisor_actors::ResolvedAdapter::AcpV2
+                && actor.peer_pin.as_ref() != Some(&super::super::acp_peer::Pin::configured()?)
+            {
+                return Err(missing());
+            }
+        }
         let cwd = match (&worker.worktree, &context.worktree) {
             (Some(wt), Some((id, path, false)))
                 if &wt.worktree_id == id && &wt.worktree_path == path =>

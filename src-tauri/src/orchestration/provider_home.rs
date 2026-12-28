@@ -54,6 +54,8 @@ struct HomeBinding {
     billing: Option<super::billing_identity::Identity>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     broker_witness: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    protocol_pin: Option<String>,
 }
 
 pub(super) struct HomeContext<'a> {
@@ -290,7 +292,15 @@ pub(super) fn current_billing_identity(
     Ok(active.billing)
 }
 
+#[cfg(test)]
 pub(super) fn prepare(ctx: &HomeContext<'_>) -> Result<PathBuf, OrchestrationError> {
+    prepare_bound(ctx, None)
+}
+
+pub(super) fn prepare_bound(
+    ctx: &HomeContext<'_>,
+    protocol_pin: Option<String>,
+) -> Result<PathBuf, OrchestrationError> {
     if !valid_dispatch_id(ctx.dispatch) || !matches!(ctx.provider, "claude-code" | "codex" | "acp")
     {
         return Err(unavailable());
@@ -347,6 +357,7 @@ pub(super) fn prepare(ctx: &HomeContext<'_>) -> Result<PathBuf, OrchestrationErr
         login_slot,
         billing,
         broker_witness,
+        protocol_pin,
         login_revision: seed.as_ref().map(|(_, identity)| FileIdentity {
             dev: identity.dev,
             ino: identity.ino,
@@ -506,6 +517,31 @@ pub(super) fn remove_terminal_home(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn r117_restore_requires_the_original_acp_peer_binding() {
+        let temp = tempfile::tempdir().unwrap();
+        let profile = temp.path();
+        let program = profile.join("executable");
+        std::fs::write(&program, b"fixture").unwrap();
+        let mut ctx = HomeContext {
+            profile,
+            dispatch: "d1",
+            generation: "g",
+            provider: "acp",
+            program: &program,
+            worktree: profile,
+            read_only: true,
+            network: false,
+            resume: false,
+        };
+        let bound = Some("a".repeat(64));
+        let home = prepare_bound(&ctx, bound.clone()).unwrap();
+        ctx.resume = true;
+        assert!(prepare(&ctx).is_err());
+        assert!(prepare_bound(&ctx, Some("b".repeat(64))).is_err());
+        assert_eq!(prepare_bound(&ctx, bound).unwrap(), home);
+    }
 
     #[test]
     fn fresh_resume_and_terminal_cleanup_are_bound_to_the_exact_dispatch_identity() {

@@ -115,6 +115,9 @@ impl OrchestrationStore {
                 "orch.error.invalidRunInput",
             ));
         }
+        let peer = super::acp_peer::requested(&input.lead_agent)
+            .then(super::acp_peer::Pin::configured)
+            .transpose()?;
         let model_review = optional_scope.iter().any(|s| s == "model.request");
         if model_review
             && (!cfg!(target_os = "linux")
@@ -176,7 +179,7 @@ impl OrchestrationStore {
         // A personally reviewed model request is an isolated read-only
         // analysis. Do not mint implementation or alternate-provider tasks.
         for (phase, title) in steps.into_iter().take(if model_review { 1 } else { 3 }) {
-            let params = CreateTaskParams {
+            let mut params = CreateTaskParams {
                 run_id: run_id.clone(),
                 title,
                 agent_id: if phase == "verify" && input.lead_agent != "Taomni Built-in" {
@@ -197,6 +200,12 @@ impl OrchestrationStore {
                 }),
                 requested_scope: base_scope.clone(),
             };
+            if let Some(peer) = peer
+                .as_ref()
+                .filter(|_| super::acp_peer::requested(&params.agent_id))
+            {
+                params.spec["acpPeerRef"] = json!(peer.binding());
+            }
             let (id, _, watermark) = self.create_task(&params, now)?;
             ids.push(id);
             seq = watermark;
@@ -326,6 +335,9 @@ impl OrchestrationStore {
                 "orch.error.runNotFound",
             ));
         };
+        if decision == "approve" {
+            super::acp_peer::check_approval(self, run_id, &lead_agent)?;
+        }
         if lead_agent == "Taomni Built-in" && decision == "approve" {
             return Err(OrchestrationError::new(
                 ErrorCode::ScopeDenied,

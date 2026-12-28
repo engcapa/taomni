@@ -45,7 +45,7 @@ fn hash_ok(s: &str) -> bool {
             .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
 }
 
-fn fingerprint(path: &Path) -> Result<String> {
+pub(in crate::orchestration) fn fingerprint(path: &Path) -> Result<String> {
     if !path.is_absolute() || path.canonicalize().map_err(|_| denied())? != path {
         return Err(denied());
     }

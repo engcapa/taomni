@@ -23,7 +23,7 @@ mod relay;
 mod responses;
 mod review;
 mod route;
-pub(super) use contract::Manifest;
+pub(super) use contract::{Manifest, fingerprint};
 pub(super) use review::Reviews;
 pub(crate) use review::{Decision, execute};
 

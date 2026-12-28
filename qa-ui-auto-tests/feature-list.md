@@ -16796,6 +16796,10 @@ controls:
 - id: fleet-task-retry
   selector: '[data-testid="fleet-task-retry"]'
   kind: interactive
+- id: fleet-acp-peer
+  selector: '[data-testid="fleet-acp-peer"]'
+  kind: display
+  optional: true
 - id: fleet-acp-background
   selector: '[data-testid="fleet-acp-background"]'
   kind: display
@@ -17158,6 +17162,8 @@ R47：`TC-AGENT-030` 原有浏览器流程与精确控件保持不变；新增 n
 
 
 R78 由 `TC-AGENT-005` R3 核对同一派发的多张审批单、边界按钮和只拒绝当前目标。
+
+R117–R118 由 `TC-AGENT-047` 核对宿主预置的 ACP v2 名称、版本、切换和待审批计划。程序摘要、握手与跨代复用需原生签收。
 
 R115–R116 由 `TC-AGENT-046` 核对 ACP v2 后台分类数量、缺失清单、切换任务及停止范围。实际同步、关闭与进程树退出另需原生取证。
 
