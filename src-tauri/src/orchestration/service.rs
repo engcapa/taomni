@@ -30,6 +30,8 @@ pub struct SubscriptionHandle {
 
 pub struct OrchestrationService {
     previews: Arc<super::preview_server::Previews>,
+    #[cfg(target_os = "linux")]
+    pub(super) model_reviews: super::model_gateway::Reviews,
     pub(super) session_grants: Mutex<super::session_grants::Grants>,
     pub(super) sqlite_object_read: Mutex<()>,
     pub(crate) live_reads: Option<super::live_reads::LiveReads>,
@@ -72,6 +74,8 @@ impl OrchestrationService {
         Ok(Self {
             previews: Default::default(),
             live_reads: None,
+            #[cfg(target_os = "linux")]
+            model_reviews: Default::default(),
             session_grants: Mutex::default(),
             sqlite_object_read: Mutex::default(),
             leases: Default::default(),
@@ -113,6 +117,8 @@ impl OrchestrationService {
         Ok(Self {
             previews: Default::default(),
             live_reads: None,
+            #[cfg(target_os = "linux")]
+            model_reviews: Default::default(),
             session_grants: Mutex::default(),
             sqlite_object_read: Mutex::default(),
             leases: Default::default(),
@@ -151,6 +157,8 @@ impl OrchestrationService {
         Ok(Self {
             previews: Default::default(),
             live_reads: None,
+            #[cfg(target_os = "linux")]
+            model_reviews: Default::default(),
             session_grants: Mutex::default(),
             sqlite_object_read: Mutex::default(),
             leases: Default::default(),
@@ -357,6 +365,8 @@ impl OrchestrationService {
         };
         // Do not hold the gate when waiting for the writer or revoking an
         // external lease. A waiting command observes the new epoch.
+        #[cfg(target_os = "linux")]
+        self.model_reviews.revoke();
         self.scan_jobs.cancel_all();
         self.previews.close();
         if let Ok(mut grants) = self.session_grants.lock() {
@@ -473,6 +483,8 @@ impl OrchestrationService {
                 .unwrap_or_else(|e| e.into_inner());
             self.frozen.store(true, Ordering::Release);
         }
+        #[cfg(target_os = "linux")]
+        self.model_reviews.revoke();
         self.scan_jobs.cancel_all();
         self.previews.close();
         if let Ok(mut grants) = self.session_grants.lock() {

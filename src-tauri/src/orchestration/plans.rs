@@ -12,12 +12,9 @@ use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 use uuid::Uuid;
 
-pub(super) fn is_optional_plan_scope(scope: &str) -> bool {
-    matches!(
-        scope,
-        "redis.info_readonly" | "db.describe_table" | "viewer.read_docx" | "fs.stat"
-    ) || (cfg!(unix) && scope == "document.edit")
-}
+#[path = "plan_permissions.rs"]
+mod permissions;
+pub(super) use permissions::is_optional_plan_scope;
 
 fn looks_like_filesystem_path(raw: &str) -> bool {
     let t = raw.trim();
@@ -118,6 +115,18 @@ impl OrchestrationStore {
                 "orch.error.invalidRunInput",
             ));
         }
+        let model_review = optional_scope.iter().any(|s| s == "model.request");
+        if model_review
+            && (!cfg!(target_os = "linux")
+                || optional_scope.len() != 1
+                || input.lead_agent != "Claude Code")
+        {
+            return Err(OrchestrationError::new(
+                ErrorCode::ScopeDenied,
+                false,
+                "orch.error.invalidApprovedScope",
+            ));
+        }
         let resolved_repo = resolve_git_repo_and_commit(&input.project_id, &input.base_ref)?;
         let (run_id, mut seq) = self.create_run(subject, input, now)?;
         if let Some((ref repo_root, ref base_commit)) = resolved_repo {
@@ -151,7 +160,7 @@ impl OrchestrationStore {
                 ("verify", "Verify tests & diff review".to_owned()),
             ]
         };
-        let mut base_scope = if input.lead_agent == "Taomni Built-in" {
+        let mut base_scope = if model_review || input.lead_agent == "Taomni Built-in" {
             vec!["worktree:read".into()]
         } else {
             vec!["worktree:read".into(), "worktree:write".into()]
@@ -164,7 +173,9 @@ impl OrchestrationStore {
                     .cloned(),
             );
         }
-        for (phase, title) in steps {
+        // A personally reviewed model request is an isolated read-only
+        // analysis. Do not mint implementation or alternate-provider tasks.
+        for (phase, title) in steps.into_iter().take(if model_review { 1 } else { 3 }) {
             let params = CreateTaskParams {
                 run_id: run_id.clone(),
                 title,
@@ -215,38 +226,6 @@ impl OrchestrationStore {
                 "orch.error.planAlreadyDecided",
             ));
         }
-        Ok(())
-    }
-
-    /// Every stage must already permit the entire selected subset.
-    pub(super) fn narrow_plan_scope(&mut self, run: &str, scope: &[String]) -> Result<()> {
-        let invalid = || {
-            OrchestrationError::new(
-                ErrorCode::ScopeDenied,
-                false,
-                "orch.error.invalidApprovedScope",
-            )
-        };
-        if scope.len() > 7
-            || scope.iter().collect::<std::collections::HashSet<_>>().len() != scope.len()
-            || !scope.iter().any(|s| s == "worktree:read")
-            || scope.iter().any(|s| {
-                !matches!(s.as_str(), "worktree:read" | "worktree:write")
-                    && !is_optional_plan_scope(s)
-            })
-        {
-            return Err(invalid());
-        }
-        let raw = serde_json::to_string(scope).map_err(|_| invalid())?;
-        let widened: bool = self.conn.query_row(
-            "SELECT EXISTS(SELECT 1 FROM tasks t WHERE t.run_id=?1 AND json_extract(spec_json,'$.planOnly')=1
-             AND EXISTS(SELECT value FROM json_each(?2) EXCEPT SELECT value FROM json_each(t.requested_scope_json)))",
-             params![run,raw], |r|r.get(0)).map_err(|e|store_err("verify scope ceiling",e))?;
-        if widened {
-            return Err(invalid());
-        }
-        self.conn.execute("UPDATE tasks SET requested_scope_json=?2 WHERE run_id=?1 AND json_extract(spec_json,'$.planOnly')=1",
-            params![run,raw]).map_err(|e|store_err("apply scope ceiling",e))?;
         Ok(())
     }
 
@@ -428,9 +407,10 @@ impl OrchestrationStore {
                 }
                 if let Some(scope) = approved_scope {
                     self.narrow_plan_scope(run_id, scope)?;
+                    self.remember_model_plan(run_id,&planned_ids,scope,now)?;
                 } else if self.conn.query_row(
                     "SELECT EXISTS(SELECT 1 FROM tasks t, json_each(t.requested_scope_json) a
-                     WHERE t.run_id=?1 AND json_extract(t.spec_json,'$.planOnly')=1 AND a.value IN ('redis.info_readonly','db.describe_table','viewer.read_docx','fs.stat','document.edit'))",
+                     WHERE t.run_id=?1 AND json_extract(t.spec_json,'$.planOnly')=1 AND a.value IN ('redis.info_readonly','db.describe_table','viewer.read_docx','fs.stat','document.edit','model.request'))",
                     [run_id],|r|r.get::<_,bool>(0)
                 ).map_err(|e|store_err("check explicit domain approval",e))? {
                     return Err(OrchestrationError::new(ErrorCode::ScopeDenied,false,"orch.error.invalidApprovedScope"));

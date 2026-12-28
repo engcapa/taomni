@@ -611,6 +611,7 @@ impl OrchestrationStore {
         active_scopes.sort_unstable();
         active_scopes.dedup();
         if let Err(error) = self.bind_claim_scopes(
+            task_id,
             &agent,
             dispatch_id,
             turn_id != "turn-1",
@@ -647,7 +648,10 @@ impl OrchestrationStore {
         // configured aggregate policy. Invalid/missing ceilings or providers
         // without a native limit must not fall back to unbounded launch.
         if spec["turnMode"] == "strict" {
-            if !super::run_budget::supports_cap(&agent)
+            // The CLI estimates spend after requests. It cannot itself
+            // prevent an online provider from exceeding a USD ceiling.
+            if self.approved_model_plan(task_id)?
+                || !super::run_budget::supports_cap(&agent)
                 || super::run_budget::launch_limit(&spec).is_none()
             {
                 let scope = active_scopes

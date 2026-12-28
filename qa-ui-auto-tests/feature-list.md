@@ -16555,6 +16555,62 @@ controls:
 - id: fleet-question-submit
   selector: '[data-testid="fleet-question-submit"]'
   kind: interactive
+- id: fleet-model-review
+  selector: '[data-testid="fleet-model-review"]'
+  kind: display
+  optional: true
+- id: fleet-model-body
+  selector: '[data-testid="fleet-model-body"]'
+  kind: display
+  optional: true
+- id: fleet-model-target
+  selector: '[data-testid="fleet-model-target"]'
+  kind: display
+  optional: true
+- id: fleet-model-status
+  selector: '[data-testid="fleet-model-status"]'
+  kind: display
+  optional: true
+- id: fleet-model-read
+  selector: '[data-testid="fleet-model-read"]'
+  kind: interactive
+  optional: true
+- id: fleet-model-key
+  selector: '[data-testid="fleet-model-key"]'
+  kind: interactive
+  optional: true
+- id: fleet-model-allow
+  selector: '[data-testid="fleet-model-allow"]'
+  kind: interactive
+  optional: true
+- id: fleet-model-cancel
+  selector: '[data-testid="fleet-model-cancel"]'
+  kind: interactive
+  optional: true
+- id: fleet-model-route-app
+  selector: '[data-testid="fleet-model-route-app"]'
+  kind: interactive
+  optional: true
+- id: fleet-model-route-direct
+  selector: '[data-testid="fleet-model-route-direct"]'
+  kind: interactive
+  optional: true
+- id: fleet-model-route-manual
+  selector: '[data-testid="fleet-model-route-manual"]'
+  kind: interactive
+  optional: true
+- id: fleet-model-route-manual-url
+  selector: '[data-testid="fleet-model-route-manual-url"]'
+  kind: interactive
+  optional: true
+- id: fleet-request-model
+  selector: '[data-testid="fleet-request-model"]'
+  kind: interactive
+  optional: true
+- id: fleet-approve-model
+  selector: '[data-testid="fleet-approve-model"]'
+  kind: interactive
+  optional: true
 - id: fleet-login
   selector: '[data-testid="fleet-login"]'
   kind: display
@@ -17083,6 +17139,8 @@ R47：`TC-AGENT-030` 原有浏览器流程与精确控件保持不变；新增 n
 
 
 R78 由 `TC-AGENT-005` R3 核对同一派发的多张审批单、边界按钮和只拒绝当前目标。
+
+R98–R100 由 `TC-AGENT-041` 和 `TC-AGENT-042` 核对只读分析、外发正文、浏览器禁用密钥输入、取消和失败恢复。签名账户、隔离网络、代理、一次性审批和撤权另需真实 Linux 原生证据。
 
 R96–R97 由 `TC-AGENT-040` 核对受管账户选择、取消、未确认结果和服务商切换。实际提供方凭据、按派发和定时任务的归属须托管核对。
 

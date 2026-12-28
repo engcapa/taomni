@@ -12,6 +12,8 @@ pub(super) struct ActorProcess {
     proof: Option<ProcessExitProof>,
     #[cfg(target_os = "linux")]
     managed_namespace: bool,
+    #[cfg(target_os = "linux")]
+    broker: Option<super::model_gateway::Guard>,
     #[cfg(any(windows, target_os = "macos"))]
     containment: crate::plugin::host::ActorProcessContainment,
 }
@@ -45,6 +47,8 @@ impl ActorProcess {
             pid,
             proof: None,
             #[cfg(target_os = "linux")]
+            broker: command.broker.take(),
+            #[cfg(target_os = "linux")]
             managed_namespace: extra_env
                 .iter()
                 .any(|(key, value)| key == "TAOMNI_MANAGED_PROVIDER" && value == "1"),
@@ -54,6 +58,8 @@ impl ActorProcess {
     }
 
     pub(super) async fn stop(&mut self) -> ProcessExitProof {
+        #[cfg(target_os = "linux")]
+        drop(self.broker.take());
         if let Some(proof) = &self.proof {
             return proof.clone();
         }

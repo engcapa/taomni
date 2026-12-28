@@ -226,6 +226,7 @@ fn inventory(
             "slotRef":slot_ref,"active":selected,
             "accountAlias":id.account_alias(&req.generation),"instanceAlias":&instance[..16],
             "credentialGeneration":id.generation.to_string(),
+            "modelBroker":super::model_gateway::reserved_slot(login.slot.as_deref()),
         }));
         choices.push((slot_ref, login));
     }

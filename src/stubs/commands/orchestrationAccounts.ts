@@ -18,3 +18,20 @@ export function accountFixture(args: Record<string, unknown>, generation: string
   return { generation, provider, review: "c".repeat(64), unavailable: 1,
     requiresSelection: provider === "codex", items: provider === "codex" ? [] : items };
 }
+
+export function modelFixture(args: Record<string, unknown>, generation: string) {
+  const request = args.request as Record<string, unknown> | undefined;
+  const mode = new URLSearchParams(window.location.search).get("fleetFixture");
+  if ((mode !== "model-review" && mode !== "model-exercise")
+    || request?.generation !== generation || request.dispatchId !== "disp-141" || request.answer !== undefined) {
+    throw new Error("Native model approval required");
+  }
+  const model = "claude-example";
+  return {
+    previewOnly: true, exercise: mode === "model-exercise", generation, dispatchId: "disp-141", taskId: "T-141",
+    status: "pending", operationId: "10000000-0000-4000-8000-000000000000", review: "a".repeat(64),
+    model, accountAlias: "b".repeat(16), endpoint: "https://api.anthropic.com/v1/messages",
+    expiresAtMs: Date.now() + 120000, route: { mode: "settings" }, beta: null,
+    body: JSON.stringify({ model, max_tokens: 128, messages: [{ role: "user", content: "Disposable QA request" }] }),
+  };
+}

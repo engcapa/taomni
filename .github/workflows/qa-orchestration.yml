@@ -122,6 +122,7 @@ jobs:
         run: |
           export TAOMNI_QA_CLI="$CARGO_TARGET_DIR/debug/taomni-cli"
           cargo test --locked -p taomni-cli 2>&1 | tee ../evidence/cli-linux.log
+          grep -F 'r98_bridge_only_accepts_the_mounted_program_and_private_loopback ... ok' ../evidence/cli-linux.log
           grep -F 'r80_offline_cleanup_requires_explicit_confirmation_and_no_path_or_retry ... ok' ../evidence/cli-linux.log
           grep -F 'r80_cleanup_previews_flat_and_cold_buckets_without_following_links ... ok' ../evidence/cli-linux.log
           grep -F 'r76_document_proposals_bind_body_and_confirmation_without_inline_text ... ok' ../evidence/cli-linux.log
@@ -133,6 +134,9 @@ jobs:
           grep -F 'r59_stdio_binds_parent_and_only_initialized_unique_calls_reach_core ... ok' ../evidence/cli-linux.log
           timeout 10m cargo test --locked --lib orchestration_native_delegate_stdio_rotation_replay_and_cancel -- --ignored --test-threads=1 2>&1 | tee ../evidence/delegate-stdio.log
           grep -F 'orchestration_native_delegate_stdio_rotation_replay_and_cancel ... ok' ../evidence/delegate-stdio.log
+          timeout 5m cargo test --locked --lib orchestration_native_reviewed_model_denial -- --ignored --test-threads=1 2>&1 | tee ../evidence/model-denial.log
+          grep -F 'orchestration_native_reviewed_model_denial ... ok' ../evidence/model-denial.log
+          grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/model-denial.log
           cargo test --locked --test integration orchestration -- --test-threads=1 --show-output \
             2>&1 | tee ../evidence/integration.log
           grep -F 'orchestration_provider_isolation_and_budget_recovery ... ok' ../evidence/integration.log
@@ -161,6 +165,11 @@ jobs:
           grep -F 'r79_batch_checks_final_total_without_intermediate_warning ... ok' ../evidence/unit-regressions.log
           grep -F 'r77_document_plan_needs_explicit_main_approval_without_write_access ... ok' ../evidence/unit-regressions.log
           grep -F 'r95_disabled_service_exposes_only_allowlisted_startup_guidance_to_main ... ok' ../evidence/unit-regressions.log
+          grep -F 'r98_projection_rejects_ambient_auth_hosted_tools_and_unapproved_destinations ... ok' ../evidence/unit-regressions.log
+          grep -F 'r98_delivery_requires_a_complete_expected_message_and_never_releases_a_key ... ok' ../evidence/unit-regressions.log
+          grep -F 'r99_consent_is_personal_one_shot_and_bound_to_a_live_read_only_reservation ... ok' ../evidence/unit-regressions.log
+          grep -F 'r99_canceled_and_racing_approvals_cannot_replace_a_saved_proxy ... ok' ../evidence/unit-regressions.log
+          grep -F 'r99_revoked_leases_authority_changes_and_cancel_close_outstanding_approvals ... ok' ../evidence/unit-regressions.log
           grep -F 'r96_account_selection_pins_new_claims_and_retains_old_dispatch_home ... ok' ../evidence/unit-regressions.log
           grep -F 'r96_rotated_or_missing_credentials_never_fall_back_and_restores_suspend_selection ... ok' ../evidence/unit-regressions.log
           grep -F 'r96_accounts_refuse_unsafe_slots_untrusted_links_and_caller_paths ... ok' ../evidence/unit-regressions.log

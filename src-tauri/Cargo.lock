@@ -11240,6 +11240,8 @@ dependencies = [
  "heck 0.5.0",
  "hex",
  "hmac 0.13.0",
+ "hyper",
+ "hyper-util",
  "if-addrs",
  "ignore",
  "image",

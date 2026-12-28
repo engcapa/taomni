@@ -345,11 +345,47 @@ pub(crate) async fn orchestration_provider_accounts(
     }
 }
 
+#[cfg(target_os = "linux")]
+type ModelDecision = crate::orchestration::model_gateway::Decision;
+#[cfg(not(target_os = "linux"))]
+type ModelDecision = serde_json::Value;
+
+#[tauri::command]
+pub(crate) async fn orchestration_model_review(
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    request: ModelDecision,
+) -> Result<serde_json::Value, String> {
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = (window, state, request);
+        Err("orch.error.scopeDenied".into())
+    }
+    #[cfg(target_os = "linux")]
+    {
+        use crate::orchestration::model_gateway::{COMMAND, execute};
+        let label = window.label().to_owned();
+        if label != "main" {
+            return Err("orch.error.scopeDenied".into());
+        }
+        let service = state.core.orchestration.service().clone();
+        let epoch = service
+            .capture_request_epoch(COMMAND)
+            .map_err(|e| e.message_key)?;
+        tauri::async_runtime::spawn_blocking(move || {
+            execute(&service, &label, epoch, request).map_err(|e| e.message_key)
+        })
+        .await
+        .map_err(|_| "orch.error.runtimeUnavailable".to_owned())?
+    }
+}
+
 pub(super) fn handles(command: &str) -> bool {
     matches!(
         command,
         "orchestration_cli"
             | "orchestration_provider_accounts"
+            | "orchestration_model_review"
             | "orchestration_document_history"
             | "orchestration_document_recover"
             | "orchestration_billing_history"
@@ -364,6 +400,7 @@ pub(super) fn handle(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
     let handler: fn(tauri::ipc::Invoke<tauri::Wry>) -> bool = tauri::generate_handler![
         crate::commands::orchestration::orchestration_cli,
         crate::commands::orchestration::orchestration_provider_accounts,
+        crate::commands::orchestration::orchestration_model_review,
         crate::commands::orchestration::orchestration_document_history,
         crate::commands::orchestration::orchestration_document_recover,
         crate::commands::orchestration::orchestration_billing_history,

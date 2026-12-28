@@ -1,0 +1,277 @@
+//! A billing authority signs an allowlist, never a destination selected by
+//! the worker. No secret or worker-provided header is part of this document.
+use super::{Result, denied};
+use axum::http::{HeaderMap, Method, Uri};
+use serde::Deserialize;
+use serde_json::Value;
+use sha2::{Digest, Sha256};
+use std::{
+    io::Read,
+    os::unix::fs::{MetadataExt, OpenOptionsExt},
+    path::Path,
+};
+
+pub(super) const MAX_INPUT: usize = 512 * 1024;
+pub(super) const MAX_RESPONSE: u64 = 8 * 1024 * 1024;
+pub(super) const URL: &str = "https://api.anthropic.com/v1/messages";
+const MAX_TOOL_COUNT: usize = 128;
+
+#[derive(Clone, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct Manifest {
+    protocol: String,
+    pub(super) model: String,
+    pub(super) max_output_tokens: u64,
+    pub(super) max_requests: u32,
+    cli_sha256: String,
+    pub(super) worker_sha256: String,
+    key_sha256: String,
+}
+
+pub(super) fn digest(bytes: &[u8]) -> String {
+    hex::encode(Sha256::digest(bytes))
+}
+
+fn hash_ok(s: &str) -> bool {
+    s.len() == 64
+        && s.bytes()
+            .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+}
+
+fn fingerprint(path: &Path) -> Result<String> {
+    if !path.is_absolute() || path.canonicalize().map_err(|_| denied())? != path {
+        return Err(denied());
+    }
+    let mut file = std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_CLOEXEC | libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(path)
+        .map_err(|_| denied())?;
+    let m = file.metadata().map_err(|_| denied())?;
+    if !m.is_file()
+        || m.len() == 0
+        || m.len() > 1024 * 1024 * 1024
+        || m.mode() & 0o6022 != 0
+        || m.mode() & 0o111 == 0
+        || (m.uid() != 0 && m.uid() != unsafe { libc::geteuid() })
+    {
+        return Err(denied());
+    }
+    let mut bytes = [0u8; 64 * 1024];
+    let mut hash = Sha256::new();
+    let mut left = m.len();
+    while left > 0 {
+        let n = file.read(&mut bytes).map_err(|_| denied())?;
+        if n == 0 || n as u64 > left {
+            return Err(denied());
+        }
+        left -= n as u64;
+        hash.update(&bytes[..n]);
+    }
+    let current = path.symlink_metadata().map_err(|_| denied())?;
+    if m.dev() != current.dev()
+        || m.ino() != current.ino()
+        || m.len() != current.len()
+        || m.ctime() != current.ctime()
+        || m.ctime_nsec() != current.ctime_nsec()
+    {
+        return Err(denied());
+    }
+    Ok(hex::encode(hash.finalize()))
+}
+
+impl Manifest {
+    pub(crate) fn parse(provider: &str, bytes: &[u8]) -> Result<Self> {
+        let value: Self = serde_json::from_slice(bytes).map_err(|_| denied())?;
+        if provider != "claude-code"
+            || value.protocol != "taomni.messages.v1"
+            || !value.model.starts_with("claude-")
+            || !(8..=96).contains(&value.model.len())
+            || !value
+                .model
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'-' | b'.'))
+            || !(1..=65536).contains(&value.max_output_tokens)
+            || !(1..=16).contains(&value.max_requests)
+            || ![&value.cli_sha256, &value.worker_sha256, &value.key_sha256]
+                .iter()
+                .all(|s| hash_ok(s))
+        {
+            return Err(denied());
+        }
+        Ok(value)
+    }
+
+    pub(super) fn matches_executables(&self, cli: &Path, worker: &Path) -> Result<()> {
+        if fingerprint(cli)? != self.cli_sha256 || fingerprint(worker)? != self.worker_sha256 {
+            return Err(denied());
+        }
+        Ok(())
+    }
+
+    pub(super) fn accepts_key(&self, s: &str) -> bool {
+        (16..=512).contains(&s.len())
+            && s.bytes().all(|b| b.is_ascii_graphic())
+            && digest(s.as_bytes()) == self.key_sha256
+    }
+}
+
+pub(super) struct Projection {
+    pub body: String,
+    pub beta: Option<String>,
+    pub stream: bool,
+}
+
+// Deliberately narrow. Hosted tools such as web search, file references,
+// remote MCP, URL content, storage, connectors and responses referencing
+// other conversations all need separate, currently unavailable permissions.
+fn supported_content(value: &Value, depth: usize) -> bool {
+    if depth > 4 {
+        return false;
+    }
+    if value.is_string() {
+        return true;
+    }
+    value.as_array().is_some_and(|blocks| {
+        blocks.len() <= 1024
+            && blocks.iter().all(|block| match block["type"].as_str() {
+                Some("text") => block["text"].is_string() && block.get("citations").is_none(),
+                Some("tool_use") => block["name"].is_string() && block["input"].is_object(),
+                Some("tool_result") => supported_content(&block["content"], depth + 1),
+                _ => false,
+            })
+    })
+}
+
+fn safe_text(s: &str) -> bool {
+    let lower = s.to_ascii_lowercase();
+    !s.chars()
+        .any(|c| matches!(c,'\u{202a}'..='\u{202e}'|'\u{2066}'..='\u{2069}'|'\0'))
+        && ![
+            "-----begin ",
+            "sk-ant-",
+            "sk-proj-",
+            "ghp_",
+            "github_pat_",
+            "xoxb-",
+            "bearer eyj",
+        ]
+        .iter()
+        .any(|prefix| lower.contains(prefix))
+        && !lower
+            .split("lease-")
+            .skip(1)
+            .any(|v| v.bytes().take_while(u8::is_ascii_hexdigit).count() >= 32)
+}
+
+fn safe_fields(value: &Value) -> bool {
+    match value {
+        Value::Object(fields) => fields.iter().all(|(k, v)| safe_text(k) && safe_fields(v)),
+        Value::Array(items) => items.iter().all(safe_fields),
+        Value::String(s) => safe_text(s),
+        _ => true,
+    }
+}
+
+pub(super) fn project(
+    manifest: &Manifest,
+    method: &Method,
+    uri: &Uri,
+    headers: &HeaderMap,
+    bytes: &[u8],
+) -> Result<Projection> {
+    if method != Method::POST
+        || uri.scheme().is_some()
+        || uri.authority().is_some()
+        || uri.path() != "/v1/messages"
+        || !matches!(uri.query(), None | Some("beta=true"))
+        || headers.contains_key("content-encoding")
+        || headers.contains_key("upgrade")
+        || !headers
+            .get("content-type")
+            .and_then(|h| h.to_str().ok())
+            .is_some_and(|s| s.split(';').next() == Some("application/json"))
+        || headers
+            .get("anthropic-version")
+            .and_then(|h| h.to_str().ok())
+            != Some("2023-06-01")
+        || bytes.is_empty()
+        || bytes.len() > MAX_INPUT
+    {
+        return Err(denied());
+    }
+    let beta = headers
+        .get("anthropic-beta")
+        .map(|h| h.to_str().map(str::to_owned).map_err(|_| denied()))
+        .transpose()?;
+    if headers.get_all("anthropic-beta").iter().count() > 1
+        || beta.as_ref().is_some_and(|v| {
+            v.is_empty()
+                || v.len() > 1024
+                || !v
+                    .bytes()
+                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, b',' | b'.' | b'-' | b' '))
+                || !safe_text(v)
+        })
+    {
+        return Err(denied());
+    }
+    let mut body: Value = serde_json::from_slice(bytes).map_err(|_| denied())?;
+    let map = body.as_object_mut().ok_or_else(denied)?;
+    // Never relay a worker's user ID, local path or session metadata by default.
+    map.remove("metadata");
+    if !map.keys().all(|s| {
+        matches!(
+            s.as_str(),
+            "messages"
+                | "model"
+                | "max_tokens"
+                | "system"
+                | "stream"
+                | "temperature"
+                | "top_p"
+                | "top_k"
+                | "stop_sequences"
+                | "tools"
+                | "tool_choice"
+                | "thinking"
+                | "output_config"
+                | "cache_control"
+        )
+    }) || body["model"] != manifest.model
+        || body.get("stream").is_some_and(|v| !v.is_boolean())
+        || body["max_tokens"]
+            .as_u64()
+            .is_none_or(|n| n == 0 || n > manifest.max_output_tokens)
+        || body.get("system").is_some_and(|s| !supported_content(s, 0))
+        || body.get("tools").is_some_and(|t| {
+            t.as_array().is_none_or(|tools| {
+                tools.len() > MAX_TOOL_COUNT
+                    || tools.iter().any(|tool| {
+                        !tool["name"].is_string()
+                            || !tool["input_schema"].is_object()
+                            || tool.get("type").is_some_and(|t| t != "custom")
+                    })
+            })
+        })
+        || body["messages"].as_array().is_none_or(|msgs| {
+            msgs.is_empty()
+                || msgs.len() > 1024
+                || msgs.iter().any(|m| {
+                    !matches!(m["role"].as_str(), Some("assistant" | "user"))
+                        || !supported_content(&m["content"], 0)
+                })
+        })
+        || !safe_fields(&body)
+    {
+        return Err(denied());
+    }
+    let stream = body["stream"] == true;
+    // Serialize exactly the projected document the person will see. Duplicate
+    // input keys and untrusted headers can never change what the API receives.
+    let body = body.to_string();
+    if body.len() > MAX_INPUT {
+        return Err(denied());
+    }
+    Ok(Projection { body, beta, stream })
+}

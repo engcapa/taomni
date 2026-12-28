@@ -327,7 +327,11 @@ pub(super) fn mint_dispatch_grant(
               labels_json,destinations_json,epoch,revoked_at,expires_at,created_at)
           SELECT ?1,?2,?3,g.id,COALESCE(g.resource_version,'v1'),t.requested_scope_json,
               COALESCE(g.labels_json,'["public","internal"]'),
-              COALESCE(g.destinations_json,'["local","local:workspace","local:desktop","ssh:fixed-session"]'),
+              COALESCE(g.destinations_json,CASE WHEN json_array_length(t.requested_scope_json)=2
+                AND EXISTS(SELECT 1 FROM json_each(t.requested_scope_json) WHERE value='model.request')
+                AND EXISTS(SELECT 1 FROM json_each(t.requested_scope_json) WHERE value='worktree:read')
+                THEN '["local:workspace","model:anthropic"]'
+                ELSE '["local","local:workspace","local:desktop","ssh:fixed-session"]' END),
               COALESCE(g.epoch,1),NULL,MIN(?4,COALESCE(g.expires_at,?4)),?5
           FROM tasks t LEFT JOIN delegated_tasks dt ON dt.task_id=t.id
           LEFT JOIN grants g ON g.id=dt.grant_id AND g.run_id=t.run_id

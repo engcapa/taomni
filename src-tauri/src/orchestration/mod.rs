@@ -88,6 +88,8 @@ mod local_document;
 pub mod mailbox;
 mod mcp_recovery;
 mod mobile_handover;
+#[cfg(target_os = "linux")]
+pub(crate) mod model_gateway;
 #[cfg(all(test, target_os = "linux"))]
 mod p0a_tests;
 mod p3_dispatch;

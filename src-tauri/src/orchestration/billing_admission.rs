@@ -328,6 +328,7 @@ impl OrchestrationStore {
 
     pub(super) fn bind_claim_scopes(
         &self,
+        task: &str,
         agent: &str,
         dispatch: &str,
         resumed: bool,
@@ -356,13 +357,35 @@ impl OrchestrationStore {
             required = Some(initial);
         }
         let required = required.flatten();
-        if !managed && required.is_some() {
+        let needs_broker: bool = self
+            .conn
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM tasks,json_each(tasks.requested_scope_json) a
+             WHERE tasks.id=?1 AND a.value='model.request')",
+                [task],
+                |r| r.get(0),
+            )
+            .map_err(|e| store_err("check model request scope", e))?;
+        if needs_broker
+            && (!cfg!(target_os = "linux")
+                || !automation.is_empty()
+                || !self.approved_model_plan(task)?)
+        {
+            return Err(invalid());
+        }
+        if !managed && (required.is_some() || needs_broker) {
             return Err(invalid());
         }
         if !managed {
             return Ok(());
         }
         let login = self.verified_login(agent, resumed.then_some(dispatch), now)?;
+        #[cfg(target_os = "linux")]
+        if needs_broker
+            != super::model_gateway::reserved_slot(login.as_ref().and_then(|l| l.slot.as_deref()))
+        {
+            return Err(invalid());
+        }
         self.check_billing_pin(dispatch, login.as_ref().map(|l| &l.identity))?;
         if let Some(pin) = required {
             if proof_key(&login.as_ref().ok_or_else(invalid)?.identity)? != pin {

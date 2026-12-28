@@ -103,6 +103,7 @@ export interface OrchestrationUiState {
     requestDocxRead?: boolean;
     requestFileStat?: boolean;
     requestDocumentEdit?: boolean;
+    requestModel?: boolean;
   }) => Promise<boolean>;
   approvePlan: (
     runId: string,
@@ -305,7 +306,7 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
   setNewRunOpen: (newRunOpen) => set({ newRunOpen }),
   setSettingsOpen: (settingsOpen) => set({ settingsOpen }),
 
-  createRunWithTasks: async ({ continuationOf, objective, projectId, baseRef, leadAgent, allowWrite, requestRedisVersion, requestSqliteDescription, requestDocxRead, requestFileStat, requestDocumentEdit }) => {
+  createRunWithTasks: async ({ continuationOf, objective, projectId, baseRef, leadAgent, allowWrite, requestRedisVersion, requestSqliteDescription, requestDocxRead, requestFileStat, requestDocumentEdit, requestModel }) => {
     const trimmed = objective.trim();
     const trimmedProject = projectId.trim();
     if (!trimmed || !trimmedProject || !get().connected || !get().subscriptionId) return false;
@@ -314,6 +315,12 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
     if (continuationOf && (!atomic || get().windowLabel !== "main" || continuationOf.generation !== generation
       || !get().runs.some((r) => r.id === continuationOf.runId && r.createdAtMs === continuationOf.createdAtMs && r.state === "frozen"))) return false;
     const requestedScope = ["worktree:read"];
+    if (requestModel) {
+      if (!atomic || !get().capabilities.includes("model.review") || get().windowLabel !== "main" ||
+        leadAgent !== "Claude Code" || allowWrite || requestRedisVersion || requestSqliteDescription ||
+        requestDocxRead || requestFileStat || requestDocumentEdit) return false;
+      requestedScope.push("model.request");
+    }
     if (allowWrite) requestedScope.push("worktree:write");
     if (requestRedisVersion) {
       if (!atomic || !get().capabilities.includes("run.tools") || get().windowLabel !== "main" || leadAgent === "Taomni Built-in") return false;

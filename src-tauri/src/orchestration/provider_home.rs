@@ -52,6 +52,8 @@ struct HomeBinding {
     login_slot: Option<String>,
     #[serde(default)]
     billing: Option<super::billing_identity::Identity>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    broker_witness: Option<String>,
 }
 
 pub(super) struct HomeContext<'a> {
@@ -162,7 +164,30 @@ pub(super) fn login_identity(
         return Ok(None);
     };
     let bytes = read_seed(&path, &revision)?;
+    if super::model_gateway::reserved_slot(slot) {
+        super::model_gateway::Manifest::parse(provider, &bytes)?;
+    }
     super::billing_identity::verify_seed_proof(&path, provider, &bytes, now)
+}
+
+pub(super) fn manifest(
+    profile: &Path,
+    provider: &str,
+    slot: &str,
+    dispatch: &str,
+) -> Result<super::model_gateway::Manifest, OrchestrationError> {
+    let (path, revision) = login_seed(profile, provider, Some(slot))?.ok_or_else(unavailable)?;
+    let bytes = read_seed(&path, &revision)?;
+    let (identity, proof) = super::billing_identity::verify_seed_proof(
+        &path,
+        provider,
+        &bytes,
+        super::store::now_ms(),
+    )?
+    .ok_or_else(unavailable)?;
+    super::billing_admission::verify_launch(dispatch, Some(&identity))?;
+    super::billing_admission::verify_proof(dispatch, Some(&proof))?;
+    super::model_gateway::Manifest::parse(provider, &bytes)
 }
 
 // Recheck the actual per-dispatch credential used by the actor, not just
@@ -225,7 +250,17 @@ pub(super) fn current_billing_identity(
     }
     let homes = profile.join("provider-homes");
     private_directory(&homes)?;
-    verify_home_credential(&homes.join(dispatch), provider, &bytes)?;
+    if super::model_gateway::reserved_slot(active.login_slot.as_deref()) {
+        let (_, witness) =
+            super::billing_identity::verify_seed_proof(&path, provider, &bytes, now)?
+                .ok_or_else(missing_context)?;
+        if active.broker_witness.as_ref() != Some(&witness) {
+            return Err(missing_context());
+        }
+        private_directory(&homes.join(dispatch))?;
+    } else {
+        verify_home_credential(&homes.join(dispatch), provider, &bytes)?;
+    }
     Ok(active.billing)
 }
 
@@ -260,6 +295,16 @@ pub(super) fn prepare(ctx: &HomeContext<'_>) -> Result<PathBuf, OrchestrationErr
         ctx.dispatch,
         verified.as_ref().map(|(_, digest)| digest.as_str()),
     )?;
+    let broker = super::model_gateway::reserved_slot(login_slot.as_deref());
+    let broker_witness = if broker {
+        super::model_gateway::Manifest::parse(
+            ctx.provider,
+            credential.as_ref().ok_or_else(unavailable)?,
+        )?;
+        Some(verified.as_ref().ok_or_else(unavailable)?.1.clone())
+    } else {
+        None
+    };
     let billing = verified.map(|(identity, _)| identity);
     super::billing_admission::verify_launch(ctx.dispatch, billing.as_ref())?;
     let tree = ctx.worktree.symlink_metadata().map_err(|_| unavailable())?;
@@ -275,6 +320,7 @@ pub(super) fn prepare(ctx: &HomeContext<'_>) -> Result<PathBuf, OrchestrationErr
         network: ctx.network,
         login_slot,
         billing,
+        broker_witness,
         login_revision: seed.as_ref().map(|(_, identity)| FileIdentity {
             dev: identity.dev,
             ino: identity.ino,
@@ -297,7 +343,7 @@ pub(super) fn prepare(ctx: &HomeContext<'_>) -> Result<PathBuf, OrchestrationErr
         if actual != expected {
             return Err(missing_context());
         }
-        if expected.billing.is_some() {
+        if !broker && expected.billing.is_some() {
             verify_home_credential(
                 &home,
                 ctx.provider,
@@ -318,7 +364,7 @@ pub(super) fn prepare(ctx: &HomeContext<'_>) -> Result<PathBuf, OrchestrationErr
         .map_err(|_| unavailable())?;
     let initialized = (|| {
         private_directory(&home)?;
-        if let Some(bytes) = credential {
+        if let Some(bytes) = credential.filter(|_| !broker) {
             let (dir, name) = credential_target(ctx.provider).ok_or_else(unavailable)?;
             let dir = home.join(dir);
             ensure_private_directory(&dir)?;

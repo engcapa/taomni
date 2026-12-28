@@ -13,6 +13,7 @@ interface Props {
   sessionId?: string | null;
   proxyUrl?: string | null;
   includeInherit?: boolean;
+  includeSession?: boolean;
   testIdPrefix: string;
   onChange: (patch: AcpProxyPatch) => void;
 }
@@ -34,6 +35,7 @@ export function AcpProxyFields({
   sessionId,
   proxyUrl,
   includeInherit = false,
+  includeSession = true,
   testIdPrefix,
   onChange,
 }: Props) {
@@ -42,6 +44,7 @@ export function AcpProxyFields({
   const selectedMode = normalizedMode(mode, includeInherit);
 
   useEffect(() => {
+    if (!includeSession) return;
     listSessions()
       .then((sessions: SessionConfig[]) => {
         setProxySessions(
@@ -56,24 +59,26 @@ export function AcpProxyFields({
         );
       })
       .catch(() => setProxySessions([]));
-  }, []);
+  }, [includeSession]);
 
   const modes = [
     ...(includeInherit ? [{ value: "inherit", label: t("aiSettings.acpProxyInherit") }] : []),
     { value: "direct", label: t("aiSettings.acpProxyDirect") },
     { value: "app", label: t("aiSettings.acpProxyApp") },
-    { value: "session", label: t("settings.appProxyModeSession") },
+    ...(includeSession ? [{ value: "session", label: t("settings.appProxyModeSession") }] : []),
     { value: "manual", label: t("settings.appProxyModeManual") },
   ];
 
   return (
     <div className="space-y-2">
-      <div className="flex flex-wrap gap-x-3 gap-y-1.5">
+      <div className="flex flex-wrap gap-x-3 gap-y-1.5" role={includeSession ? undefined : "radiogroup"}
+        aria-label={includeSession ? undefined : t("aiSettings.codexProxyTitle")}>
         {modes.map(({ value, label }) => (
           <label key={value} className="flex items-center gap-1.5 cursor-pointer text-ui-small">
             <input
               type="radio"
-              className="accent-[var(--taomni-accent)]"
+              name={includeSession ? undefined : testIdPrefix}
+              className={includeSession ? "accent-[var(--taomni-accent)]" : "taomni-radio"}
               checked={selectedMode === value}
               onChange={() => onChange({ proxy_mode: value })}
               data-testid={`${testIdPrefix}-${value}`}
@@ -83,7 +88,7 @@ export function AcpProxyFields({
         ))}
       </div>
 
-      {selectedMode === "session" &&
+      {includeSession && selectedMode === "session" &&
         (proxySessions.length > 0 ? (
           <select
             className="taomni-input h-7 w-full text-ui-body"
@@ -109,8 +114,10 @@ export function AcpProxyFields({
           type="text"
           className="taomni-input h-7 w-full text-ui-body font-mono"
           placeholder="http://127.0.0.1:31028"
+          aria-label={t("settings.appProxyModeManual")}
           defaultValue={proxyUrl ?? ""}
-          onBlur={(event) => onChange({ proxy_url: event.target.value.trim() || null })}
+          onChange={includeSession ? undefined : (event) => onChange({ proxy_url: event.target.value })}
+          onBlur={includeSession ? (event) => onChange({ proxy_url: event.target.value.trim() || null }) : undefined}
           data-testid={`${testIdPrefix}-manual-url`}
         />
       )}

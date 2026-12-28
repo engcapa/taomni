@@ -11,6 +11,8 @@ use tokio::process::Command;
 pub(super) struct PreparedCommand {
     command: Command,
     rollback: Rollback,
+    #[cfg(target_os = "linux")]
+    pub(super) broker: Option<super::model_gateway::Guard>,
 }
 
 impl std::ops::Deref for PreparedCommand {
@@ -149,6 +151,8 @@ fn prepare_command(
         PreparedCommand {
             command: Command::new(binary),
             rollback: Rollback(None),
+            #[cfg(target_os = "linux")]
+            broker: None,
         }
     };
     cmd.env_clear();
@@ -309,13 +313,30 @@ fn sandbox(
         }
     }
     // Sharing the host network would also expose local listeners and arbitrary
-    // destinations. An operator login seed is not an egress grant. Until a
-    // destination-bound broker exists, never fall back to that legacy mode.
+    // destinations. The model broker is a single private socket. It never
+    // requires a shared network namespace or an ambient route.
     if std::env::var("TAOMNI_ORCH_PROVIDER_NETWORK").as_deref() == Ok("allow") {
         return Err(denied());
     }
     let network = false;
     let read_only = get("TAOMNI_WORKTREE_READ_ONLY").is_ok();
+    let broker = super::model_gateway::plan(
+        profile,
+        id,
+        provider,
+        &program,
+        cli.as_deref(),
+        &root,
+        read_only,
+    )?;
+    let guard = if resident.is_none() {
+        broker
+            .as_ref()
+            .map(|plan| plan.start(id, get("TAOMNI_RUN_ID")?, get("TAOMNI_TASK_ID")?, lease))
+            .transpose()?
+    } else {
+        None
+    };
     let home = super::provider_home::prepare(&super::provider_home::HomeContext {
         profile,
         dispatch: id,
@@ -333,12 +354,12 @@ fn sandbox(
     for path in [lease_dir, &discovery, &socket] {
         cmd.arg("--ro-bind").arg(path).arg(path);
     }
-    if let Some(cli) = cli {
+    if let Some(cli) = &cli {
         if !cli.starts_with("/usr") {
             cmd.arg("--ro-bind").arg(&cli).arg(&cli);
         }
     }
-    if !program.starts_with("/usr") {
+    if broker.is_none() && !program.starts_with("/usr") {
         cmd.arg("--ro-bind").arg(&program).arg(&program);
     }
     cmd.arg("--bind").arg(&home).arg("/home/worker").args([
@@ -355,7 +376,7 @@ fn sandbox(
         "XDG_DATA_HOME",
         "/home/worker/.local/share",
     ]);
-    if super::billing_admission::attested_launch(id) {
+    if broker.is_none() && super::billing_admission::attested_launch(id) {
         let (dir, name) = super::provider_home::credential_target(provider).ok_or_else(denied)?;
         cmd.arg("--ro-bind")
             .arg(home.join(dir).join(name))
@@ -365,12 +386,18 @@ fn sandbox(
         .arg(&root)
         .arg(&root)
         .arg("--chdir")
-        .arg(&root)
-        .arg("--")
-        .arg(program);
+        .arg(&root);
+    if let Some(plan) = broker {
+        if let Some(guard) = &guard {
+            plan.attach(&mut cmd, guard);
+        }
+    } else {
+        cmd.arg("--").arg(program);
+    }
     Ok(PreparedCommand {
         command: cmd,
         rollback: Rollback(FreshHome::from_env(env)),
+        broker: guard,
     })
 }
 

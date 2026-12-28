@@ -1,0 +1,92 @@
+//! Only the personally reviewed subset of the original plan can be granted.
+use super::{ErrorCode, OrchestrationError, OrchestrationStore, Result, store_err};
+use rusqlite::params;
+
+pub(crate) fn is_optional_plan_scope(scope: &str) -> bool {
+    matches!(
+        scope,
+        "redis.info_readonly" | "db.describe_table" | "viewer.read_docx" | "fs.stat"
+    ) || (cfg!(unix) && scope == "document.edit")
+        || (cfg!(target_os = "linux") && scope == "model.request")
+}
+
+impl OrchestrationStore {
+    /// Every stage must already permit the entire selected subset.
+    pub(in crate::orchestration) fn narrow_plan_scope(
+        &mut self,
+        run: &str,
+        scope: &[String],
+    ) -> Result<()> {
+        let invalid = || {
+            OrchestrationError::new(
+                ErrorCode::ScopeDenied,
+                false,
+                "orch.error.invalidApprovedScope",
+            )
+        };
+        if (scope.iter().any(|s| s == "model.request") && scope.len() != 2)
+            || scope.len() > 7
+            || scope.iter().collect::<std::collections::HashSet<_>>().len() != scope.len()
+            || !scope.iter().any(|s| s == "worktree:read")
+            || scope.iter().any(|s| {
+                !matches!(s.as_str(), "worktree:read" | "worktree:write")
+                    && !is_optional_plan_scope(s)
+            })
+        {
+            return Err(invalid());
+        }
+        let raw = serde_json::to_string(scope).map_err(|_| invalid())?;
+        let widened: bool = self.conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM tasks t WHERE t.run_id=?1 AND json_extract(spec_json,'$.planOnly')=1
+             AND EXISTS(SELECT value FROM json_each(?2) EXCEPT SELECT value FROM json_each(t.requested_scope_json)))",
+             params![run,raw], |r|r.get(0)).map_err(|e|store_err("verify scope ceiling",e))?;
+        if widened {
+            return Err(invalid());
+        }
+        self.conn.execute("UPDATE tasks SET requested_scope_json=?2 WHERE run_id=?1 AND json_extract(spec_json,'$.planOnly')=1",
+            params![run,raw]).map_err(|e|store_err("apply scope ceiling",e))?;
+        Ok(())
+    }
+}
+
+impl OrchestrationStore {
+    /// A caller-written task scope or spec cannot opt a worker into egress.
+    /// Persist a receipt only at the personal plan decision in this writer.
+    pub(in crate::orchestration) fn remember_model_plan(
+        &self,
+        run: &str,
+        planned: &[String],
+        scope: &[String],
+        now: i64,
+    ) -> Result<()> {
+        if !scope.iter().any(|s| s == "model.request") {
+            return Ok(());
+        }
+        let [task] = planned else {
+            return Err(super::stale());
+        };
+        if scope.len() != 2 || !scope.iter().any(|s| s == "worktree:read") {
+            return Err(super::stale());
+        }
+        let changed=self.conn.execute(
+            "INSERT INTO settings(key,value_json,updated_at)
+             SELECT 'model.plan.v1.'||t.id,json_object('generation',?3,'run',?2),?4
+             FROM tasks t WHERE t.id=?1 AND t.run_id=?2 AND t.agent_id='Claude Code' AND t.parent_task_id IS NULL
+                AND t.active_dispatch_id IS NULL AND json_extract(t.spec_json,'$.planOnly')=1",
+             params![task,run,self.generation(),now]
+        ).map_err(|e|store_err("approve personal model plan",e))?;
+        if changed != 1 {
+            return Err(super::stale());
+        }
+        Ok(())
+    }
+    pub(in crate::orchestration) fn approved_model_plan(&self, task: &str) -> Result<bool> {
+        self.conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM tasks t JOIN settings s ON s.key='model.plan.v1.'||t.id
+               WHERE t.id=?1 AND t.agent_id='Claude Code' AND t.parent_task_id IS NULL
+                 AND json_extract(t.spec_json,'$.planOnly')=0
+                 AND json_extract(s.value_json,'$.generation')=?2 AND json_extract(s.value_json,'$.run')=t.run_id)",
+            params![task,self.generation()],|r|r.get(0),
+        ).map_err(|e|store_err("verify approved model plan",e))
+    }
+}

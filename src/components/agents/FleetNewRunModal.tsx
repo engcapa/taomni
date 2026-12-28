@@ -19,6 +19,7 @@ interface FleetNewRunModalProps {
     requestDocxRead?: boolean;
     requestFileStat?: boolean;
     requestDocumentEdit?: boolean;
+    requestModel?: boolean;
   }) => Promise<boolean>;
 }
 
@@ -35,10 +36,13 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
   const [sqlite, setSqlite] = useState(false);
   const [docx, setDocx] = useState(false);
   const [documentEdit, setDocumentEdit] = useState(false);
+  const [modelReview, setModelReview] = useState(false);
   const [fileStat, setFileStat] = useState(false);
   const builtIn = leadAgent === "Taomni Built-in";
   const { connected, capabilities, error, generation, windowLabel } = useOrchestrationStore();
   const canRequestRedis = !builtIn && windowLabel === "main" && capabilities.includes("run.plan") && capabilities.includes("run.tools");
+  const canRequestModel = canRequestRedis && capabilities.includes("model.review") && leadAgent === "Claude Code";
+  const selectedModel = canRequestModel && modelReview;
   const canPropose = canRequestRedis && capabilities.includes("document.proposals");
   const canInspect = capabilities.includes("local.inspect");
   const trimmedProject = projectId.trim();
@@ -57,6 +61,7 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
         requestDocxRead: canRequestRedis && docx,
         requestFileStat: canRequestRedis && fileStat,
         requestDocumentEdit: canPropose && documentEdit,
+        ...(selectedModel ? { requestModel: true } : {}),
       });
     } finally {
       setSubmitting(false);
@@ -137,7 +142,7 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
               id="fleet-run-agent"
               data-testid="fleet-new-run-agent"
               value={leadAgent}
-              onChange={(e) => { setLeadAgent(e.target.value); setRedis(false); setSqlite(false); setDocx(false); setFileStat(false); setDocumentEdit(false); }}
+              onChange={(e) => { setLeadAgent(e.target.value); setModelReview(false); setRedis(false); setSqlite(false); setDocx(false); setFileStat(false); setDocumentEdit(false); }}
               className="w-full rounded border border-[var(--taomni-card-border)] bg-[var(--taomni-bg)] px-2 py-1.5 text-xs text-[var(--taomni-text)]"
             >
               {LEAD_AGENTS.filter((name) => name !== "Taomni Built-in" || canInspect).map((a) => (
@@ -149,34 +154,41 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
         {!builtIn && capabilities.includes("run.plan") && <label className="block">
           {t("orchestration.scope")}
           <select className="taomni-input w-full" data-testid="fleet-new-run-scope"
-            value={write ? "edit" : "read"} onChange={(event) => setWrite(event.target.value === "edit")}>
+            disabled={selectedModel || submitting} value={write ? "edit" : "read"} onChange={(event) => setWrite(event.target.value === "edit")}>
             <option value="read">{t("orchestration.scopeRead")}</option>
             <option value="edit">{t("orchestration.scopeEdit")}</option>
           </select>
         </label>}
+        {canRequestModel && <label className="flex min-h-6 items-center gap-2">
+          <input className="taomni-checkbox" type="checkbox" data-testid="fleet-request-model"
+            disabled={submitting || !connected || write || redis || sqlite || docx || fileStat || documentEdit}
+            checked={selectedModel} onChange={(event) => setModelReview(event.target.checked)} />
+          {t("orchestration.modelPlan")}
+        </label>}
+        {selectedModel && <p>{t("orchestration.modelPlanDetail")}</p>}
         {canRequestRedis && <label className="flex min-h-6 items-center gap-2">
           <input className="taomni-checkbox" type="checkbox" data-testid="fleet-request-redis-version"
-            checked={redis} disabled={!connected || submitting} onChange={(e) => setRedis(e.target.checked)} />
+            checked={redis} disabled={selectedModel || !connected || submitting} onChange={(e) => setRedis(e.target.checked)} />
           {t("orchestration.requestRedisVersion")}
         </label>}
         {canRequestRedis && <label className="flex min-h-6 items-center gap-2">
           <input className="taomni-checkbox" type="checkbox" data-testid="fleet-request-sqlite-description"
-            checked={sqlite} disabled={!connected || submitting} onChange={(e) => setSqlite(e.target.checked)} />
+            checked={sqlite} disabled={selectedModel || !connected || submitting} onChange={(e) => setSqlite(e.target.checked)} />
           {t("orchestration.requestSqliteDescription")}
         </label>}
         {canRequestRedis && <label className="flex min-h-6 items-center gap-2">
           <input className="taomni-checkbox" type="checkbox" data-testid="fleet-request-docx-read"
-            checked={docx} disabled={!connected || submitting} onChange={(e) => setDocx(e.target.checked)} />
+            checked={docx} disabled={selectedModel || !connected || submitting} onChange={(e) => setDocx(e.target.checked)} />
           {t("orchestration.requestDocxRead")}
         </label>}
         {canRequestRedis && <label className="flex min-h-6 items-center gap-2">
           <input className="taomni-checkbox" type="checkbox" data-testid="fleet-request-file-stat"
-            checked={fileStat} disabled={!connected || submitting} onChange={(e) => setFileStat(e.target.checked)} />
+            checked={fileStat} disabled={selectedModel || !connected || submitting} onChange={(e) => setFileStat(e.target.checked)} />
           {t("orchestration.requestFileStat")}
         </label>}
         {canPropose && <label className="flex min-h-6 items-center gap-2">
           <input className="taomni-checkbox" type="checkbox" data-testid="fleet-request-document-edit"
-            checked={documentEdit} disabled={!connected || submitting} onChange={(e) => setDocumentEdit(e.target.checked)} />
+            checked={documentEdit} disabled={selectedModel || !connected || submitting} onChange={(e) => setDocumentEdit(e.target.checked)} />
           {t("orchestration.requestDocumentEdit")}
         </label>}
         {capabilities.includes("run.tools") && <FleetAgentCapabilities key={generation} selected={leadAgent} />}
@@ -186,7 +198,8 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
           <div className="rounded border border-[var(--taomni-card-border)] bg-[var(--taomni-panel-bg)] p-2.5">
             <div className="font-medium text-[var(--taomni-text)] mb-1.5">{t("orchestration.newRunPreviewTitle")}</div>
             <ol className="list-decimal pl-4 space-y-1 text-[var(--taomni-text-muted)]">
-              {builtIn ? <>
+              {selectedModel ? <li>{t("orchestration.planStep1")} · {objective.trim().slice(0, 48)} ({leadAgent})</li>
+                : builtIn ? <>
                 <li>{t("orchestration.inspectTree")} · {objective.trim().slice(0, 48)}</li>
                 <li>{t("orchestration.inspectIndex")} · {projectId} @ {baseRef}</li>
                 <li>{t("orchestration.inspectWorktree")}</li>
@@ -198,6 +211,7 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
             </ol>
             <p data-testid="fleet-plan-scope" className="mt-2">
               {t(builtIn ? "orchestration.limited" : write ? "orchestration.scopeEdit" : "orchestration.scopeNote")}
+              {selectedModel && " · model.request"}
               {canRequestRedis && redis && " · redis.info_readonly"}
               {canRequestRedis && sqlite && " · db.describe_table"}
               {canRequestRedis && docx && " · viewer.read_docx"}

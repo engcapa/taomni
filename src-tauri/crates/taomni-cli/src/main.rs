@@ -12,6 +12,8 @@ use std::process::ExitCode;
 #[cfg(target_os = "linux")]
 mod delegate_stdio;
 mod document_undo;
+#[cfg(target_os = "linux")]
+mod model_bridge;
 mod profile_privacy;
 mod receipt;
 mod transport_identity;
@@ -638,6 +640,10 @@ fn run_cli(args: &[String]) -> ExitCode {
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    #[cfg(target_os = "linux")]
+    if args.first().map(String::as_str) == Some("--taomni-model-bridge-v1") {
+        return model_bridge::run(&args[1..]);
+    }
     run_cli(&args)
 }
 

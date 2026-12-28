@@ -32,6 +32,14 @@ pub(super) async fn scope<F: Future>(
         .await
 }
 
+#[cfg(target_os = "linux")]
+pub(super) fn model_owner()
+-> Result<(std::sync::Weak<OrchestrationService>, u64), OrchestrationError> {
+    CURRENT
+        .try_with(|a| (Arc::downgrade(&a.service), a.epoch))
+        .map_err(|_| super::provider_private::unavailable())
+}
+
 pub(super) fn unsubmitted() -> bool {
     CURRENT.try_with(|a| !a.submitted.get()).unwrap_or(false)
 }
