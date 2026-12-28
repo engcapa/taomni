@@ -33,6 +33,7 @@ from native_paced_input import type_paced_text
 from native_window_focus import NativeWindowFocus
 from native_driver_lifecycle import driver_start_environment, windows_webview_options
 from native_windows_open_files import prepare_open_files_launcher
+from native_windows_startup import wait_for_windows_main
 
 
 ROOT = Path.cwd()
@@ -429,32 +430,13 @@ class NativeSession(WebDriverTransport):
 
     def wait_for_app_ready(self, timeout: float = 20.0) -> None:
         """Wait until the QA WebView has a mounted application root."""
+        if platform.system() == "Windows" and not self.uses_bridge:
+            return wait_for_windows_main(self, timeout)
         end = time.monotonic() + timeout
         last_error = ""
-        navigation_checked = platform.system() != "Windows" or self.uses_bridge
         while time.monotonic() < end:
             if self.deadline:
                 self.deadline.remaining()
-            if not navigation_checked:
-                # EdgeDriver can hand back a WebView2 session before Tauri's
-                # custom protocol document has replaced the initial blank
-                # page.  A blank document has no localStorage and never gets
-                # React's root, so explicitly request the app URL once before
-                # continuing the normal readiness poll.
-                try:
-                    current_url = self.request("GET", self.endpoint("/url"))
-                except (WebDriverError, urllib.error.URLError, OSError, json.JSONDecodeError) as exc:
-                    last_error = str(exc)
-                else:
-                    if isinstance(current_url, str) and current_url.strip().lower() == "about:blank":
-                        try:
-                            self.request("POST", self.endpoint("/url"), {"url": "http://tauri.localhost/"})
-                        except (WebDriverError, urllib.error.URLError, OSError, json.JSONDecodeError) as exc:
-                            last_error = str(exc)
-                        else:
-                            navigation_checked = True
-                    else:
-                        navigation_checked = True
             try:
                 ready = self.execute(
                     "return document.readyState === 'complete' && "
