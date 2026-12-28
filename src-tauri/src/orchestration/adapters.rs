@@ -35,6 +35,16 @@ pub struct AdapterEventEnvelope {
     pub event: AdapterEvent,
 }
 
+#[derive(Debug, Default, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AcpActivity {
+    pub reported: bool,
+    pub terminals: u32,
+    pub tool_calls: u32,
+    pub subagents: u32,
+    pub other: u32,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum AdapterEvent {
@@ -50,6 +60,9 @@ pub enum AdapterEvent {
         request_id: Value,
         tool_name: String,
         offered_options: Vec<String>,
+    },
+    AcpBackground {
+        activity: Option<AcpActivity>,
     },
     ToolProgress {
         summary: String,

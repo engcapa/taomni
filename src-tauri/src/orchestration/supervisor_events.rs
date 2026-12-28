@@ -366,6 +366,19 @@ impl OrchestrationSupervisor {
                 })?;
                 Ok((false, None))
             }
+            AdapterEvent::AcpBackground { activity } => {
+                self.service().commit(|s| {
+                    ensure_current_event(s, dispatch_id, event_epoch)?;
+                    s.record_acp_activity(
+                        dispatch_id,
+                        event_epoch,
+                        &env.session_ref,
+                        activity,
+                        now_ms(),
+                    )
+                })?;
+                Ok((false, None))
+            }
             AdapterEvent::ForegroundEnded { stop_reason } => {
                 // Never release the execution slot while any native approval is pending (CR-05)!
                 let open_approvals: i64 = self
@@ -456,8 +469,9 @@ impl OrchestrationSupervisor {
                             self.service().commit(|s| {
                                 ensure_current_event(s,dispatch_id,event_epoch)?;
                                 s.conn.execute(
-                                    "UPDATE sessions SET foreground_state = 'idle', updated_at = ?2 WHERE dispatch_id = ?1",
-                                    params![dispatch_id, now_ms()],
+                                    "UPDATE sessions SET foreground_state = 'idle', updated_at = ?2 WHERE dispatch_id = ?1
+                                     AND foreground_state!='waiting_background' AND context_generation=?3",
+                                    params![dispatch_id, now_ms(),event_epoch],
                                 ).map_err(|e|super::scheduler::store_err("settle provider foreground",e))?;
                                 s.on_provider_idle(dispatch_id, now_ms()).map(|_| ())
                             })?;

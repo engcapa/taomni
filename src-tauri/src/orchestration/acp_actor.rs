@@ -83,6 +83,7 @@ pub struct AcpActor {
     shared: Arc<StdMutex<SharedAcp>>,
     stderr_tail: Arc<StdMutex<String>>,
     stopped: Arc<AtomicBool>,
+    close_result: Mutex<Option<bool>>,
     next_id: AtomicU64,
     reader_task: Mutex<Option<tokio::task::JoinHandle<()>>>,
     writer_task: Mutex<Option<tokio::task::JoinHandle<()>>>,
@@ -224,6 +225,13 @@ impl AcpActor {
                                             Ok(val.get("result").cloned().unwrap_or(Value::Null))
                                         };
                                         if v2 && res.is_ok() {
+                                            if st.v2.closing(id)
+                                                && !st.pending_permissions.is_empty()
+                                            {
+                                                let _ =
+                                                    tx.send(Err("unresolved permissions".into()));
+                                                continue;
+                                            }
                                             match st.v2.complete_open(id, &val["result"]) {
                                                 Ok(Some(sid)) => st.session_id = Some(sid),
                                                 Ok(None) => {}
@@ -360,6 +368,7 @@ impl AcpActor {
             shared,
             stderr_tail,
             stopped,
+            close_result: Mutex::new(None),
             next_id: AtomicU64::new(1),
             reader_task: Mutex::new(Some(reader_task)),
             writer_task: Mutex::new(Some(writer_task)),
@@ -680,21 +689,41 @@ impl AcpActor {
             .unwrap_or_else(|e| e.into_inner())
             .session_id
             .clone();
-        if let Some(sid) = sid {
-            let _ = self
-                .write_frame(
+        let mut close = self.close_result.lock().await;
+        if close.is_none() {
+            let mut verified = true;
+            if let Some(sid) = sid {
+                if self
+                    .negotiated()
+                    .is_some_and(|caps| caps.version == AcpProtocolVersion::V2)
+                {
+                    verified = matches!(tokio::time::timeout(
+                        Duration::from_millis(1500),
+                        self.send_rpc("session/close",json!({"sessionId":sid}))
+                    ).await,Ok(Ok(result)) if result.is_object());
+                } else {
+                    let _ = self.write_frame(
                     "session/cancel",
                     json!({"jsonrpc":"2.0","method":"session/cancel","params":{"sessionId":sid}})
                         .to_string(),
                 )
                 .await;
+                }
+            }
+            *close = Some(verified);
         }
         self.stopped.store(true, Ordering::Release);
         let _ = self.writer_tx.send(String::new().into());
         if let Some(h) = self.writer_task.lock().await.take() {
             let _ = tokio::time::timeout(Duration::from_millis(400), h).await;
         }
-        let proof = self.child.lock().await.stop().await;
+        let mut proof = self.child.lock().await.stop().await;
+        // A local process exit alone cannot verify a session that might
+        // still own detached work. Never release its accounting hold.
+        if *close == Some(false) {
+            proof.confirmed_exited = false;
+            proof.liveness = super::adapters::LivenessState::Unverifiable;
+        }
         if let Some(h) = self.reader_task.lock().await.take() {
             let _ = tokio::time::timeout(Duration::from_secs(1), h).await;
         }

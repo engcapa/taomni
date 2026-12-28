@@ -53,6 +53,13 @@ export interface OrchestrationTask {
     | "circuit_broken"
     | "cancelled";
   activeDispatchId?: string | null;
+  acpBackground?: {
+    reported: boolean;
+    terminals: number;
+    toolCalls: number;
+    subagents: number;
+    other: number;
+  } | null;
   attemptCount: number;
   retryFailureStreak: number;
   failureReason?: string | null;

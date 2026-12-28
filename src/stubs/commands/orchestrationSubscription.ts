@@ -74,6 +74,11 @@ export function subscriptionFixture(
       ...(fixture === "frozen-run" && task.id === "T-141"
         ? { state: "failed" as const, dispatchState: "fenced" as const, failureReason: "EXIT_UNVERIFIED" } : {}),
       slotHeld: task.state === "running",
+      ...(fixture === "acp-background" && ["T-141", "T-142"].includes(task.id)
+        ? { agentId: "acp-v2", dispatchState: "active" as const, slotHeld: true,
+            acpBackground: task.id === "T-141"
+              ? { reported: true, terminals: 2, toolCalls: 3, subagents: 1, other: 1 }
+              : { reported: false, terminals: 0, toolCalls: 0, subagents: 0, other: 0 } } : {}),
       review: task.review ?? {
         id: task.id,
         path: "src/payments/callback.ts",

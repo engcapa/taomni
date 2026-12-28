@@ -167,12 +167,12 @@ def read():
 hello=read()
 assert hello["params"]["protocolVersion"] == 2 and "clientInfo" not in hello["params"]
 assert hello["params"]["info"]["name"] and hello["params"]["capabilities"] == {}
-send(id=hello["id"],result=dict(protocolVersion=2,info=dict(name="fixture",version="2.0"),capabilities={}))
+send(id=hello["id"],result=dict(protocolVersion=2,info=dict(name="fixture",version="2.0"),capabilities=dict(session={})))
 resume=read()
 assert resume["method"]=="session/resume" and resume["params"]["replayFrom"]=={"type":"start"}
 update("user_message",messageId="history",content=[])
 update("replay_complete")
-update("state_update",state="idle")
+update("state_update",state="idle",background=[])
 send(id=resume["id"],result={})
 for n in range(2):
     prompt=read()
@@ -190,10 +190,18 @@ for n in range(2):
         answer=read()
         assert answer["id"]=="ask" and answer["error"]["code"]==-32800
         update("state_update",state="running")
-    update("state_update",state="idle",stopReason="end_turn")
+    update("state_update",state="idle",stopReason="end_turn",background=[dict(type="terminal",terminalId="private")])
     if n == 0:
         send(id=prompt["id"],result=dict(messageId=key))
-read()
+    # Force an ordering barrier before accepting the next prompt.
+    if n == 1:
+        send(id="probe",method="unrecognized",params=dict(sessionId="s"))
+        error=read()
+        assert error["id"]=="probe" and error["error"]["code"]==-32601
+    update("state_update",state="idle",background=[])
+close=read()
+assert close["method"]=="session/close" and close["params"]==dict(sessionId="s")
+send(id=close["id"],result={})
 "#).unwrap();
     std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
     let actor = AcpActor::spawn(AcpLaunchPlan {
@@ -221,6 +229,8 @@ read()
             assert_eq!(actor.prompt("inspect").await.unwrap(), format!("msg{n}"));
             let mut accepted = false;
             let mut permission = false;
+            let mut waiting = false;
+            let mut cleared = false;
             loop {
                 match rx.recv().await.unwrap().event {
                     AdapterEvent::PromptAccepted { .. } => {
@@ -228,7 +238,20 @@ read()
                         accepted = true;
                     }
                     AdapterEvent::RequiresAction { .. } => permission = true,
+                    AdapterEvent::AcpBackground {
+                        activity: Some(activity),
+                    } => {
+                        assert_eq!(activity.terminals, 1);
+                        waiting = true;
+                    }
+                    AdapterEvent::AcpBackground { activity: None } => {
+                        assert!(waiting);
+                        cleared = true;
+                    }
                     AdapterEvent::ForegroundEnded { stop_reason } => {
+                        if n == 1 {
+                            assert!(waiting && cleared);
+                        }
                         assert!(accepted);
                         assert_eq!(permission, n == 1);
                         assert_eq!(stop_reason, "end_turn");

@@ -18,6 +18,7 @@ import type {
 } from "../../lib/orchestration/ipc";
 import { useOrchestrationStore, type DiffAnnotation } from "../../stores/orchestrationStore";
 import { SectionTabs, sectionTab } from "../ui/SectionTabs";
+import { FleetAcpBackground } from "./FleetAcpBackground";
 import { FleetModelReview } from "./FleetModelReview";
 import { FleetApproval, useDeadline, useFleetTickets } from "./FleetApproval";
 import { FleetRunTools } from "./FleetRunTools";
@@ -204,6 +205,7 @@ export function FleetTaskDetail({
             <span>{task.attemptCount ? t("orchestration.attempt", { count: task.attemptCount }) : t("orchestration.noGrant")}</span>
             {task.slotHeld != null && <span>{t(task.slotHeld ? "orchestration.slotHeld" : "orchestration.slotFree")}</span>}
           </div>
+          {connected && !readOnly && <FleetAcpBackground task={task} />}
           {(task.summary || task.progressNote) && <p className="text-xs text-[var(--taomni-text-muted)]">{task.summary || task.progressNote}</p>}
         </div>
         <div className="flex shrink-0 items-center gap-1.5">

@@ -2,6 +2,9 @@
 //! insertion. Only a matching live foreground transition can end a turn.
 use super::*;
 
+#[path = "acp_background.rs"]
+mod background;
+
 #[derive(Default)]
 pub(super) struct State {
     pub(super) stdio: bool,
@@ -9,6 +12,9 @@ pub(super) struct State {
     foreground: Foreground,
     turn: Option<Turn>,
     failed: bool,
+    background: background::Background,
+    closing: Option<u64>,
+    closed: bool,
 }
 
 struct Opening {
@@ -53,7 +59,7 @@ fn invalid() -> OrchestrationError {
 pub(super) fn initialize(res: &Value) -> Result<bool, OrchestrationError> {
     if nonempty(&res["info"]["name"]).is_none()
         || nonempty(&res["info"]["version"]).is_none()
-        || res.get("capabilities").is_some_and(|v| !v.is_object())
+        || !res["capabilities"]["session"].is_object()
         || res.get("agentCapabilities").is_some()
         || res.get("agentInfo").is_some()
     {
@@ -85,7 +91,7 @@ impl State {
         params: &Value,
         bound: Option<&str>,
     ) -> Result<(), OrchestrationError> {
-        if self.failed || self.opening.is_some() {
+        if self.failed || self.opening.is_some() || self.closing.is_some() || self.closed {
             return Err(invalid());
         }
         match method {
@@ -111,8 +117,15 @@ impl State {
                     snapshot: false,
                 });
             }
+            "session/close" => {
+                if bound.is_none() || bound != nonempty(&params["sessionId"]) {
+                    return Err(invalid());
+                }
+                self.closing = Some(id);
+            }
             "session/prompt" => {
-                if bound.is_none()
+                if !self.background.quiet()
+                    || bound.is_none()
                     || bound != nonempty(&params["sessionId"])
                     || self.foreground != Foreground::Idle
                     || self.turn.is_some()
@@ -133,6 +146,15 @@ impl State {
         id: u64,
         result: &Value,
     ) -> Result<Option<String>, OrchestrationError> {
+        if self.closing == Some(id) {
+            if self.foreground != Foreground::Idle || !result.is_object() || self.failed {
+                self.failed = true;
+                return Err(invalid());
+            }
+            self.closed = true;
+            self.turn = None;
+            return Ok(None);
+        }
         if self.opening.as_ref().is_none_or(|o| o.rpc != id) {
             return Ok(None);
         }
@@ -189,6 +211,9 @@ impl State {
         } else if bound != Some(session) {
             return Ok(());
         }
+        if self.closed {
+            return Err(invalid());
+        }
         match kind {
             "user_message" | "user_message_chunk" => {
                 if let Some(turn) = &mut self.turn {
@@ -209,11 +234,21 @@ impl State {
                     Some("requires_action") => Foreground::Waiting,
                     _ => Foreground::Unknown,
                 };
+                let was_pending = !self.background.quiet();
+                self.background.replace(update, session)?;
                 let changed = self.foreground != state;
                 self.foreground = state;
                 if let Some(turn) = &mut self.turn {
                     if changed && turn.ended.is_some() {
-                        return Err(invalid());
+                        // A background item can itself cause more foreground
+                        // work before its original idle has been released.
+                        if !was_pending
+                            || !matches!(state, Foreground::Running | Foreground::Waiting)
+                        {
+                            return Err(invalid());
+                        }
+                        turn.ended = None;
+                        turn.running_sent = false;
                     }
                     match state {
                         Foreground::Running | Foreground::Waiting => turn.started = true,
@@ -244,26 +279,39 @@ impl State {
         Ok(id.into())
     }
 
+    pub(super) fn closing(&self, id: u64) -> bool {
+        self.closing == Some(id)
+    }
+
     pub(super) fn disconnect(&mut self) {
         self.failed = true;
     }
 
     pub(super) fn can_request(&self) -> bool {
-        !self.failed && self.turn.as_ref().is_some_and(|t| t.ended.is_none())
+        !self.failed
+            && self.closing.is_none()
+            && !self.closed
+            && self.turn.as_ref().is_some_and(|t| t.ended.is_none())
     }
 
     fn drain(&mut self) -> Vec<AdapterEvent> {
         let mut events = Vec::new();
-        if self.failed {
+        if self.failed || self.closing.is_some() || self.closed {
             return events;
         }
         if let Some(turn) = &mut self.turn {
             if turn.inserted.is_none() || turn.observed != turn.inserted {
                 return events;
             }
+            if turn.started {
+                self.background.progress(self.foreground, &mut events);
+            }
             if turn.started && !turn.running_sent && self.foreground == Foreground::Running {
                 turn.running_sent = true;
                 events.push(AdapterEvent::ForegroundRunning);
+            }
+            if !self.background.quiet() {
+                return events;
             }
             if let Some(stop_reason) = turn.ended.take() {
                 events.push(AdapterEvent::ForegroundEnded { stop_reason });
@@ -311,117 +359,5 @@ impl SharedAcp {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn update(kind: &str, state: &str) -> Value {
-        json!({"sessionId":"s","update":{"sessionUpdate":kind,"state":state,
-            "messageId":"m","stopReason":"end_turn"}})
-    }
-
-    fn resume() -> State {
-        let mut state = State::default();
-        state
-            .begin(1, "session/resume", &json!({"sessionId":"s"}), None)
-            .unwrap();
-        state
-    }
-
-    fn prompt(state: &mut State) -> Result<(), OrchestrationError> {
-        state.begin(2, "session/prompt", &json!({"sessionId":"s"}), Some("s"))
-    }
-
-    #[test]
-    fn r60_resume_requires_ordered_replay_and_matching_current_state_before_reply() {
-        let idle = update("state_update", "idle");
-        let replay = update("replay_complete", "");
-        let mut wrong = idle.clone();
-        wrong["sessionId"] = json!("other");
-        for events in [
-            vec![],
-            vec![&idle],
-            vec![&idle, &replay],
-            vec![&replay, &wrong],
-        ] {
-            let mut s = resume();
-            for event in events {
-                s.observe(event, None).unwrap();
-            }
-            assert!(s.complete_open(1, &json!({})).is_err());
-            assert!(prompt(&mut s).is_err());
-        }
-        let mut s = resume();
-        s.observe(&replay, None).unwrap();
-        s.observe(&update("state_update", "running"), None).unwrap();
-        assert_eq!(
-            s.complete_open(1, &json!({})).unwrap().as_deref(),
-            Some("s")
-        );
-        assert!(prompt(&mut s).is_err());
-        s.observe(&idle, Some("s")).unwrap();
-        assert!(s.drain().is_empty());
-        prompt(&mut s).unwrap();
-        let mut fresh = State::default();
-        fresh.begin(1, "session/new", &json!({}), None).unwrap();
-        fresh.observe(&idle, None).unwrap();
-        assert!(fresh.complete_open(1, &json!({})).is_err());
-    }
-
-    #[test]
-    fn r60_insertion_and_live_idle_are_independent_and_duplicates_do_not_complete_twice() {
-        for early in [false, true] {
-            let mut s = State::default();
-            prompt(&mut s).unwrap();
-            let ack = json!({"messageId":"m"});
-            if !early {
-                s.accept(&ack).unwrap();
-            }
-            assert!(s.drain().is_empty());
-            for event in [
-                update("user_message", ""),
-                update("state_update", "idle"),
-                update("state_update", "requires_action"),
-                update("state_update", "running"),
-                update("state_update", "idle"),
-                update("state_update", "idle"),
-            ] {
-                s.observe(&event, Some("s")).unwrap();
-            }
-            if early {
-                assert!(s.drain().is_empty());
-                s.accept(&ack).unwrap();
-            }
-            assert!(
-                matches!(s.drain().as_slice(),[AdapterEvent::ForegroundEnded{stop_reason}] if stop_reason=="end_turn")
-            );
-            assert!(s.drain().is_empty());
-            prompt(&mut s).unwrap();
-            s.observe(&update("user_message", ""), Some("s")).unwrap();
-            assert!(s.accept(&json!({"messageId":"other"})).is_err());
-            assert!(s.accept(&json!({"stopReason":"end_turn"})).is_err());
-            s.disconnect();
-            assert!(s.accept(&ack).is_err());
-            assert!(prompt(&mut s).is_err());
-        }
-    }
-
-    #[test]
-    fn r60_v2_requires_info_and_typed_permission_subject() {
-        assert!(initialize(&json!({"agentInfo":{"name":"x","version":"1"}})).is_err());
-        assert!(initialize(&json!({"info":{"name":"x","version":"2"},"capabilities":{"session":{"mcp":{"stdio":{}}}}})).unwrap());
-        assert_eq!(
-            permission(&json!({"title":"allow","toolCall":{"toolCallId":"id"}})),
-            None
-        );
-        assert_eq!(
-            permission(&json!({"title":"allow","subject":{"type":"command","toolCallId":"id"}})),
-            None
-        );
-        assert_eq!(
-            permission(
-                &json!({"title":"allow","subject":{"type":"tool_call","toolCall":{"toolCallId":"id"}}})
-            ),
-            Some(("allow", "id"))
-        );
-    }
-}
+#[path = "acp_v2_tests.rs"]
+mod tests;

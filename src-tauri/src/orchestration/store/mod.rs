@@ -86,6 +86,10 @@ impl OrchestrationStore {
                      ON dispatch_billing_pins(json_extract(identity_json,'$.provider'),
                         json_extract(identity_json,'$.issuer'),json_extract(identity_json,'$.instance'))", []
                 ).map_err(|e|super::scheduler::store_err("index login generation history",e))?;
+                store.conn.execute(
+                    "CREATE INDEX IF NOT EXISTS dispatch_acp_activity
+                     ON events(entity_id,generation,revision,seq) WHERE event_type='dispatch.acp_background'", []
+                ).map_err(|e|super::scheduler::store_err("index active ACP background evidence",e))?;
                 // R4-02: Scrub any historical leaked MCP secret receipts & revoke exposed grants.
                 store.scrub_sensitive_receipts_and_revoke_leaked_grants(now)?;
                 // R4-02 / AC-17: Bind external MCP grants and active runtime authorizations to

@@ -1,5 +1,6 @@
 //! Taomni Agent Orchestration Platform core runtime.
 
+mod acp_activity;
 pub mod acp_actor;
 mod acp_permission_options;
 mod actor_event_cursor;

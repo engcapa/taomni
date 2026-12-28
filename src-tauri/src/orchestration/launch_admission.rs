@@ -80,7 +80,11 @@ pub(super) fn enqueue<T>(
     action: impl FnOnce() -> Result<T, OrchestrationError>,
 ) -> Result<T, OrchestrationError> {
     // Shutdown may interrupt a turn even after Vault revocation.
-    if matches!(method, "session/cancel" | "turn/interrupt") || CURRENT.try_with(|_| ()).is_err() {
+    if matches!(
+        method,
+        "session/cancel" | "session/close" | "turn/interrupt"
+    ) || CURRENT.try_with(|_| ()).is_err()
+    {
         return action();
     }
     issue(|| {

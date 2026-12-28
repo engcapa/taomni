@@ -1,0 +1,64 @@
+id: TC-AGENT-046
+title: Keep ACP background work distinct from foreground idle
+description: Read-only renderer fixture with reported, unreported and unrelated sessions. Native evidence requires a compatible paired agent.
+modes: [browser]
+covers: [F-WS-6]
+fixtures: [reset_db]
+tags: [p0, agents, regression]
+timeout_sec: 75
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=acp-background
+- vault_first_run: qa-agent-046
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- assert_text:
+    selector: '[data-testid="fleet-acp-background"]'
+    contains: Terminals 2 · Tool calls 3 · Child sessions 1 · Other 1
+- assert_text:
+    selector: '[data-testid="fleet-acp-background"]'
+    contains: Stopping the task requests closure of the entire session
+- assert_enabled: '[data-testid="fleet-task-stop"]'
+- click: '[data-testid="fleet-task-item-T-142"]'
+- assert_text:
+    selector: '[data-testid="fleet-acp-background"]'
+    contains: Background work has not been verified
+- assert_text:
+    selector: '[data-testid="fleet-acp-background"]'
+    contains: The execution slot remains in use
+- click: '[data-testid="fleet-task-item-T-143"]'
+- assert_not_visible: '[data-testid="fleet-acp-background"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- assert_text:
+    selector: '[data-testid="fleet-acp-background"]'
+    contains: Child sessions 1
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Only the active task exposes aggregate background work. The stop scope is clear and unknown counts never imply release.
+    ui_standard: [UI-BTN-01, UI-PAT-06, UI-I18N-01]
+    actions: [1, 2, 4, 6, 10, 13, 15]
+    checkpoints:
+    - {step: 3, expectation: The shell is ready.}
+    - {step: 5, expectation: The first task exists.}
+    - {step: 7, expectation: The four categories are separate.}
+    - {step: 8, expectation: The stop explanation covers the full session.}
+    - {step: 9, expectation: The existing stop control is enabled.}
+    - {step: 11, expectation: Missing data has an explicit unknown state.}
+    - {step: 12, expectation: Foreground idle has not released the slot.}
+    - {step: 14, expectation: The unrelated task has no stale counts.}
+    - {step: 16, expectation: Returning to the first task restores its own snapshot.}
+    - {step: 17, expectation: No runtime errors.}
+    results: [3, 5, 7, 8, 9, 11, 12, 14, 16, 17]
+  visual:
+  - check: Background status and stop action
+    method: manual
+    reason: Check both themes and text-size endpoints. Use keyboard navigation, both languages and the owning window.
+  native:
+  - check: Real ACP session, terminal and process lifecycle
+    method: external
+    reason: Capture version and session negotiation, ordered replay, repeated and missing snapshots, live child and foreground transitions, cancellation and root close response. Verify held slot and budget until an explicit quiet state, original pending permissions, late events, process exit and recovery. Omit raw tool content and account data from evidence.
+ui_standard: [UI-BTN-01, UI-PAT-06, UI-I18N-01]

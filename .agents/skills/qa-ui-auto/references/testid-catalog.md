@@ -4074,6 +4074,7 @@
 - `[data-testid="fleet-retention-status"]` — display [optional] — F-WS-6.fleet-retention-status
 - `[data-testid="fleet-retention-modal"]` — display [optional] — F-WS-6.fleet-retention-modal
 - `[data-testid="fleet-task-retry"]` — interactive — F-WS-6.fleet-task-retry
+- `[data-testid="fleet-acp-background"]` — display [optional] — F-WS-6.fleet-acp-background
 - `[data-testid="fleet-task-stop"]` — interactive — F-WS-6.fleet-task-stop
 - `[data-testid="fleet-unknown-card"]` — display — F-WS-6.fleet-unknown-card
 - `[data-testid="fleet-unknown-confirm"]` — interactive — F-WS-6.fleet-unknown-confirm

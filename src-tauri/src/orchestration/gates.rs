@@ -355,7 +355,13 @@ impl OrchestrationStore {
                  'omittedCount', COALESCE(json_array_length(h.omitted_ranges_json), 0)
               ) FROM handoffs h WHERE h.source_task_id = t.id ORDER BY h.updated_at DESC LIMIT 1),
              (SELECT race_id FROM races WHERE race_id=json_extract(t.spec_json,'$.raceId')
-                 AND run_id=t.run_id AND winner_task_id IS NULL)
+                 AND run_id=t.run_id AND winner_task_id IS NULL),
+             CASE WHEN d.slot_held=1 AND d.state='active' AND EXISTS(
+                 SELECT 1 FROM sessions s WHERE s.dispatch_id=d.id AND s.context_generation=d.epoch
+                    AND s.foreground_state='waiting_background' AND s.liveness='live'
+             ) THEN (SELECT projection_json FROM events WHERE entity_id=d.id
+                    AND generation=?2 AND revision=d.epoch AND event_type='dispatch.acp_background'
+                    ORDER BY seq DESC LIMIT 1) END
              FROM tasks t LEFT JOIN dispatches d ON d.id=t.active_dispatch_id
              WHERE ?1 IS NULL OR t.run_id = ?1 ORDER BY t.created_at DESC, t.rowid";
         let mut stmt = self
@@ -387,6 +393,8 @@ impl OrchestrationStore {
                 "planOnly": plan_only != 0,
                 "handoff": handoff,
                 "openRaceId": r.get::<_,Option<String>>(24)?,
+                "acpBackground":r.get::<_,Option<String>>(25)?.and_then(|raw|
+                    serde_json::from_str::<super::adapters::AcpActivity>(&raw).ok()),
                 "attemptCount": r.get::<_, i64>(8)?,
                 "retryFailureStreak": r.get::<_, i64>(9)?,
                 "failureReason": r.get::<_, Option<String>>(10)?,
@@ -399,7 +407,7 @@ impl OrchestrationStore {
             }))
         };
         let items = stmt
-            .query_map([run_id], map_row)
+            .query_map(params![run_id, self.generation()], map_row)
             .map_err(|e| store_err("list tasks", e))?
             .collect::<rusqlite::Result<Vec<_>>>()
             .map_err(|e| store_err("read task", e))?;

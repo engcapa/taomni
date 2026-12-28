@@ -220,6 +220,9 @@ jobs:
           grep -F 'r60_resume_requires_ordered_replay_and_matching_current_state_before_reply ... ok' ../evidence/unit-regressions.log
           grep -F 'r60_insertion_and_live_idle_are_independent_and_duplicates_do_not_complete_twice ... ok' ../evidence/unit-regressions.log
           grep -F 'r60_v2_requires_info_and_typed_permission_subject ... ok' ../evidence/unit-regressions.log
+          grep -F 'r115_live_background_snapshots_require_explicit_clear_before_releasing ... ok' ../evidence/unit-regressions.log
+          grep -F 'r115_parent_close_suppresses_normal_idle_and_requires_foreground_stop ... ok' ../evidence/unit-regressions.log
+          grep -F 'r115_background_evidence_is_bound_to_live_actor_and_holds_slot ... ok' ../evidence/unit-regressions.log
           grep -F 'handle_ipc_envelope_enforces_handshake_and_lease ... ok' ../evidence/unit-regressions.log
           grep -F 'bundled_cli_resolution_and_ownership_guarded_shim_lifecycle ... ok' ../evidence/unit-regressions.log
           grep -F 'r62_managed_history_rechecks_disk_and_recovers_staging_only_after_new_consent ... ok' ../evidence/unit-regressions.log
