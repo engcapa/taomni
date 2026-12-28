@@ -43,11 +43,30 @@ describe("LocalHtmlPendingPanel", () => {
     fireEvent.click(screen.getByTestId("html-pending-open"));
     await waitFor(() => expect(mocks.openLocalHtml).toHaveBeenCalledWith(expect.objectContaining({
       documentKey: "/docs/report.html", path: "/docs/report.html", source: "local", readOnlyReason: "Read-only copy",
-      requestId: "pending-/docs/report.html",
+      requestId: expect.stringMatching(/^pending-[a-f0-9-]{36}$/),
     })));
     await waitFor(() => expect(screen.queryByTestId("html-pending-card")).toBeNull());
     expect(opened).toHaveBeenCalledWith("tab-1");
     expect(readPendingLocalHtml()).toEqual([]);
+  });
+
+  it("uses distinct bounded operation IDs for retries even with long Unicode file paths", async () => {
+    const path = "D:/workspace/" + "预览文件/".repeat(20) + "report.html";
+    enqueue(path);
+    mocks.openLocalHtml.mockResolvedValueOnce({ kind: "failed", detail: "Try again" });
+    render(<LocalHtmlPendingPanel />);
+    fireEvent.click(screen.getByTestId("html-pending-open"));
+    await screen.findByTestId("html-pending-error");
+    fireEvent.click(screen.getByTestId("html-pending-open"));
+    await waitFor(() => expect(screen.queryByTestId("html-pending-card")).toBeNull());
+    const calls = mocks.openLocalHtml.mock.calls;
+    expect(calls).toHaveLength(2);
+    for (const [request] of calls) {
+      expect(request.path).toBe(path);
+      expect(request.requestId).toMatch(/^pending-[a-f0-9-]{36}$/);
+      expect(new TextEncoder().encode(request.requestId).length).toBeLessThanOrEqual(128);
+    }
+    expect(calls[0][0].requestId).not.toBe(calls[1][0].requestId);
   });
 
   it("keeps the card and shows a reason when opening fails", async () => {

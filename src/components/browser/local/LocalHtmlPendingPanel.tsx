@@ -63,7 +63,9 @@ export function LocalHtmlPendingPanel({ onOpened }: { onOpened?: (tabId: string)
         originalPath: ref.path,
         source: ref.source,
         readOnlyReason: ref.readOnlyReason,
-        requestId: `pending-${ref.docKey}`,
+        // A document key can exceed the IPC limit and is stable across retries.
+        // Each explicit attempt uses a different grant and replay identity.
+        requestId: `pending-${crypto.randomUUID()}`,
       });
       if (outcome.kind === "opened" || outcome.kind === "reused") {
         removePendingLocalHtml(ref.docKey);
