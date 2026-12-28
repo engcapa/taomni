@@ -153,7 +153,7 @@
 
 - **主窗离线 IPC**　`b602047be` 接入原生 profile 与窗口实例、资源分派、锁定、退出和拒绝临时副本目录授权。TC-BV2-005 原生步骤新增真实 Core 离线操作，TC-BV2-TRANSFER-001 加强为核实子窗实际消失。116 项 Rust、6 项探针脚本测试通过。最新 Windows Browser 5/5、Native 6/6 通过，保留先前第 64 步失败及同构建复验记录，见[开发记录](development-checkpoints.md#cp-01c--native-offline-viewer-lifecycle-2026-12-28)。尚未切换普通用户入口。
 
-- **离线前端事务与 Browser 观测**　`ipc/localHtml.ts` 只发送各操作白名单，`openFile/localHtmlOwner.ts` 串行处理授权、打开、取消回收与代次替换；实例作废后不接受旧结果，取消复用时保留原件。VFS 端复用独立资源生成器，临时副本不提供目录，锁定时释放全部 blob。TC-BV2-005 第 74 步保留原断言，新增直接调用离线事务并检查实际 VFS 正文、CSS、图片、CSP 和清理。129 项 Vitest、7 项探针测试、严格类型检查及 Windows Browser 7/7 通过。普通打开、分离窗、签名附件和偏好接入仍未切换。
+- **离线前端事务与 Browser 观测**　`ipc/localHtml.ts` 只发送各操作白名单，`openFile/localHtmlOwner.ts` 串行处理授权、打开、取消回收与代次替换；实例作废后不接受旧结果，取消复用时保留原件。VFS 端复用独立资源生成器，临时副本不提供目录，锁定时释放全部 blob。TC-BV2-005 第 74 步保留原断言，新增直接调用离线事务并检查实际 VFS 正文、CSS、图片、CSP 和清理。`33ab5b327` 通过 129 项 Vitest、7 项探针测试、严格类型检查及 Windows Browser 7/7、Native 9/9，扩展 Vitest 934 项通过、3 项跳过。16 项用例摘要与回执均已核对，见[开发记录](development-checkpoints.md#cp-01c--typed-offline-viewer-and-vfs-2026-12-28)。普通打开、分离窗、签名附件和偏好接入仍未切换。
 
 <a id="task-01d"></a>
 ### TASK-01D　本地策略与备份兼容
