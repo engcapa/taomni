@@ -261,7 +261,9 @@ pub fn review_orchestration_acl(
 
 #[path = "windows_lease_review.rs"]
 mod lease_review;
-pub use lease_review::{LeaseReview, review_worker_lease_acl};
+pub use lease_review::{
+    LeaseBatch, LeaseReview, review_next_worker_lease_batch, review_worker_lease_acl,
+};
 
 #[path = "windows_worker_leases.rs"]
 mod worker_leases;

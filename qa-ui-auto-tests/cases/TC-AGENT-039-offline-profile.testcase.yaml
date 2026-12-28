@@ -27,6 +27,15 @@ steps:
 - assert_text:
     selector: '[data-testid="fleet-profile-help"]'
     contains: changeFiles and changeDirectories
+- assert_text:
+    selector: '[data-testid="fleet-profile-help"]'
+    contains: --worker-leases --next-batch on both calls
+- assert_text:
+    selector: '[data-testid="fleet-profile-help"]'
+    contains: selectedWorkers and remainingWorkers
+- assert_text:
+    selector: '[data-testid="fleet-profile-help"]'
+    contains: until both change counts are zero
 - assert_disabled: '[data-testid="agents-dispatch-open"]'
 - press:
     key: Enter
@@ -55,7 +64,7 @@ verification:
   - id: R1
     requirement: Identify offline permission review without using a failed service to mutate files.
     ui_standard: [UI-BTN-01, UI-BTN-03, UI-KEY-01, UI-PAT-06, UI-I18N-01]
-    actions: [1, 2, 4, 12]
+    actions: [1, 2, 4, 15]
     checkpoints:
     - {step: 3, expectation: The app has started.}
     - {step: 5, expectation: The failed subscription gives offline guidance.}
@@ -64,26 +73,29 @@ verification:
     - {step: 8, expectation: The lock must not be removed.}
     - {step: 9, expectation: Legacy worker lease review is an independent offline operation.}
     - {step: 10, expectation: The operator can verify expected counts before making a change.}
-    - {step: 11, expectation: No new run while unavailable.}
-    - {step: 13, expectation: Enter retries the subscription and keeps failure visible.}
-    - {step: 14, expectation: Automation stays disabled.}
-    - {step: 15, expectation: No runtime errors.}
-    results: [3, 5, 6, 7, 8, 9, 10, 11, 13, 14, 15]
+    - {step: 11, expectation: The same explicit scope is required for a large inventory.}
+    - {step: 12, expectation: Verify how many slots remain outside this selection.}
+    - {step: 13, expectation: A confirmed batch alone never claims all permissions are private.}
+    - {step: 14, expectation: No new run while unavailable.}
+    - {step: 16, expectation: Enter retries the subscription and keeps failure visible.}
+    - {step: 17, expectation: Automation stays disabled.}
+    - {step: 18, expectation: No runtime errors.}
+    results: [3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 18]
   - id: R2
     requirement: A busy writer is a distinct issue and a healthy subscription recovers.
     ui_standard: [UI-BTN-01, UI-PAT-06]
-    actions: [16, 18, 22, 24]
+    actions: [19, 21, 25, 27]
     checkpoints:
-    - {step: 17, expectation: The second fixture can open Fleet.}
-    - {step: 19, expectation: A second writer is identified.}
-    - {step: 20, expectation: No permission migration is offered.}
-    - {step: 21, expectation: Dispatch stays disabled.}
-    - {step: 23, expectation: The healthy fixture can open Fleet.}
-    - {step: 25, expectation: Tasks are available on a healthy subscription.}
-    - {step: 26, expectation: The problem banner is gone.}
-    - {step: 27, expectation: Dispatch is enabled.}
-    - {step: 28, expectation: No runtime errors.}
-    results: [17, 19, 20, 21, 23, 25, 26, 27, 28]
+    - {step: 20, expectation: The second fixture can open Fleet.}
+    - {step: 22, expectation: A second writer is identified.}
+    - {step: 23, expectation: No permission migration is offered.}
+    - {step: 24, expectation: Dispatch stays disabled.}
+    - {step: 26, expectation: The healthy fixture can open Fleet.}
+    - {step: 28, expectation: Tasks are available on a healthy subscription.}
+    - {step: 29, expectation: The problem banner is gone.}
+    - {step: 30, expectation: Dispatch is enabled.}
+    - {step: 31, expectation: No runtime errors.}
+    results: [20, 22, 23, 24, 26, 28, 29, 30, 31]
   visual:
   - check: Permission guidance and long paths
     method: manual

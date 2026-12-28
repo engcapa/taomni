@@ -6,6 +6,8 @@
 //! Locks coordinate cooperating processes; they are not a filesystem sandbox.
 
 mod lease;
+#[cfg(any(windows, test))]
+mod lease_batches;
 mod paths;
 mod wait;
 

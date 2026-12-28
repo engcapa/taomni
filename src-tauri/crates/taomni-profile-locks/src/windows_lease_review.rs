@@ -3,7 +3,10 @@
 //! rights or retry a failed handle operation through an unverified path.
 use super::*;
 
-const MAX_WORKERS: usize = 512;
+use crate::lease_batches::{BATCH_SIZE, valid_worker};
+#[path = "windows_lease_batch.rs"]
+mod batch;
+pub use batch::{LeaseBatch, review_next_worker_lease_batch};
 
 #[derive(Clone, Copy, Default)]
 pub struct LeaseReview {
@@ -90,6 +93,10 @@ impl Candidate {
         if self.change {
             apply_dacl(&self.handle, sd)?;
         }
+        self.verify_applied(id)
+    }
+
+    fn verify_applied(&self, id: &LogonIdentity) -> io::Result<()> {
         let info = file_info(&self.handle, self.directory)?;
         if !id.verify_private_file_dacl(self.handle.as_handle()) {
             return Err(unsafe_object());
@@ -120,18 +127,9 @@ fn entries(path: &Path, limit: usize) -> io::Result<Vec<String>> {
     Ok(entries)
 }
 
-fn valid_worker(s: &str) -> bool {
-    s.strip_prefix("disp-").is_some_and(|suffix| {
-        suffix.len() == 32
-            && suffix
-                .bytes()
-                .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
-    })
-}
-
-fn inventory(path: &Path) -> io::Result<Vec<(String, bool)>> {
+fn inventory(path: &Path, limit: usize) -> io::Result<Vec<(String, bool)>> {
     let mut workers = Vec::new();
-    for worker in entries(path, MAX_WORKERS)? {
+    for worker in entries(path, limit)? {
         if !valid_worker(&worker) {
             return Err(unsafe_object());
         }
@@ -177,7 +175,7 @@ pub fn review_worker_lease_acl(
             match Candidate::directory(&path, id) {
                 Ok(parent) => {
                     candidates.push(parent);
-                    workers = inventory(&path)?;
+                    workers = inventory(&path, BATCH_SIZE)?;
                     for (name, has_file) in &workers {
                         let child = path.join(name);
                         candidates.push(Candidate::directory(&child, id)?);
@@ -218,7 +216,7 @@ pub fn review_worker_lease_acl(
         for file in &offline {
             root.verify_file(file)?;
         }
-        if inventory(&path)? != workers {
+        if inventory(&path, BATCH_SIZE)? != workers {
             return Err(unsafe_object());
         }
         Ok(())

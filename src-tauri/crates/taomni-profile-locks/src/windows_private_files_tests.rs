@@ -452,3 +452,6 @@ fn native_worker_lease_review_rejects_changes_and_preserves_other_worktrees() {
     );
     assert_eq!(read_private(&path, 128).unwrap(), b"rotated\n");
 }
+
+#[path = "windows_lease_batch_tests.rs"]
+mod batch_tests;

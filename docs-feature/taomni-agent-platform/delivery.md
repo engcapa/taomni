@@ -7,6 +7,8 @@
 <a id="progress"></a>
 ## 0. 进度与下一步
 
+**R145–R146 · Windows 旧租约分批核对**。[独立预览、本人逐批确认和最终目录核验](rounds-145-146.md)已接入 CLI 和中英文启动指引。原小批量命令保持不变。未运行 Windows 原生验收。
+
 **R141–R144 · Linux 单文件构建与测试**。[本人核对文件摘要及固定命令、离线执行与一次领取](rounds-141-144.md)已接入主窗口和配对 CLI。v26 仅保留受限回执。未运行真实沙箱，项目级构建及其他平台仍待开发。
 
 **R139–R140 · 数据库最小授权与可核对失败原因**。[PostgreSQL 逐列权限及其他业务对象限制、历史失败分类](rounds-139-140.md)已接入主窗口。v25 不回填旧失败原因，托管服务端验证未运行。
@@ -435,7 +437,7 @@ pnpm exec vitest run src/components/agents/__tests__/ src/lib/appDialogs.test.ts
   opaque_ids_are_selected acp_v1_v2_split_and_osc r5_02_cross_run ordinary_creation_budget_tests \
   internal_delegate_task_attenuates \
   --test-threads=1)
-(cd src-tauri && cargo test --locked -p taomni-cli && cargo test --locked -p taomni-agent-isolation --lib && cargo test --locked --test integration --no-run)
+(cd src-tauri && cargo test --locked -p taomni-cli && cargo test --locked -p taomni-agent-isolation --lib && cargo test --locked -p taomni-profile-locks --lib r145_ && cargo test --locked --test integration --no-run)
 (cd src-tauri && cargo fmt -- --check)
 pnpm test:tools
 node scripts/check-orchestration-contracts.mjs
@@ -472,7 +474,7 @@ python -m qa_ui_auto.ci plan --scope selected --case-ids "$case_ids" --native-re
 ## 4. 可复制的接续提示词
 
 ```text
-在 feat/agent-platform-design 从 324ad2cbd 及后续本地提交接续 R83–R144 工作树，不假设所有轮次已提交或通过。先读 AGENTS.md、产品架构/详细设计、delivery.md §0/§0.4a/§0.5/§2–4、final-p0-p2-audit.md §5/§5.1、rounds-52-56.md、rounds-57-61.md、rounds-62-68.md、rounds-69-79.md、rounds-80-82.md、rounds-83-85.md、rounds-86-88.md、rounds-89-90.md、rounds-91-93.md、rounds-94-95.md、rounds-96-97.md、rounds-98-100.md、rounds-101-103.md、rounds-104-105.md、rounds-106-107.md、rounds-108-109.md、rounds-110-112.md、rounds-113-114.md、rounds-115-116.md、rounds-117-118.md、rounds-119-121.md、rounds-122-124.md、rounds-125-128.md、rounds-129-132.md、rounds-133-135.md、rounds-136-138.md、rounds-139-140.md、rounds-141-144.md、round-22.md、rounds-17-21.md（含 TASK-01–26、AC-01–19、42 项适配器及本地结果）、rounds-12-16.md、rounds-06-11.md、两轮 code-review 台账、upstream.md、prototype.html、ssh-executor.md、模块化/UI/QA 规范。先核对真实 HEAD、工作树、后续提交和测试/授权状态，保留现有成果。R22 已同步 catalog。核对后按授权范围提交及推送/派发；本地只允单元/契约/静态/格式/构建，不使用真实外部凭据或写真实对象。
+在 feat/agent-platform-design 从 324ad2cbd 及后续本地提交接续 R83–R146 工作树，不假设所有轮次已提交或通过。先读 AGENTS.md、产品架构/详细设计、delivery.md §0/§0.4a/§0.5/§2–4、final-p0-p2-audit.md §5/§5.1、rounds-52-56.md、rounds-57-61.md、rounds-62-68.md、rounds-69-79.md、rounds-80-82.md、rounds-83-85.md、rounds-86-88.md、rounds-89-90.md、rounds-91-93.md、rounds-94-95.md、rounds-96-97.md、rounds-98-100.md、rounds-101-103.md、rounds-104-105.md、rounds-106-107.md、rounds-108-109.md、rounds-110-112.md、rounds-113-114.md、rounds-115-116.md、rounds-117-118.md、rounds-119-121.md、rounds-122-124.md、rounds-125-128.md、rounds-129-132.md、rounds-133-135.md、rounds-136-138.md、rounds-139-140.md、rounds-141-144.md、rounds-145-146.md、round-22.md、rounds-17-21.md（含 TASK-01–26、AC-01–19、42 项适配器及本地结果）、rounds-12-16.md、rounds-06-11.md、两轮 code-review 台账、upstream.md、prototype.html、ssh-executor.md、模块化/UI/QA 规范。先核对真实 HEAD、工作树、后续提交和测试/授权状态，保留现有成果。R22 已同步 catalog。核对后按授权范围提交及推送/派发；本地只允单元/契约/静态/格式/构建，不使用真实外部凭据或写真实对象。
 
 P0：补完整 Windows AppContainer/Job Object、macOS 文件/网络隔离及可靠退出，Linux 真 bwrap 与受限网络中介；独立 HOME 受信登录、恢复与清理。不可证明即 fail-closed，禁止共享宿主网络。补 CC/Codex/ACP 真实两回合、原生审批/取消/恢复、硬限额能力与双源费用、账户绑定、取消扫描；预留不得冒充严格限额。P1：接续已实现的独立 PostgreSQL、MySQL、Redis 目标，优先其他数据库 Worker 会话与撤权、逐域真实适配（SSH/SFTP、数据库、对象、LSP/DAP，余域按 §0.5），保持永久禁止项；补手机真机授权接续/离线恢复、真实三模型/检查点/分步 PR/未知效果、P3 外部联调及剩余入口。逐 TASK/AC 更新证据，38 未验证适配器不得冒充支持。
 

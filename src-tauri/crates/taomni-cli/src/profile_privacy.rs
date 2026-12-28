@@ -31,6 +31,7 @@ fn failure(code: &str, status: u8) -> ExitCode {
 
 pub(super) fn run(args: &[String]) -> ExitCode {
     let (workers, rest) = worker_option(args);
+    let (batch, rest) = batch_option(workers, rest);
     let (include_root, rest) = directory_option(rest);
     if workers && include_root {
         return failure("INVALID_INPUT", 2);
@@ -38,12 +39,14 @@ pub(super) fn run(args: &[String]) -> ExitCode {
     match parse(rest) {
         None => failure("INVALID_INPUT", 2),
         #[cfg(windows)]
+        Some((path, review)) if batch => windows_batch(path, review),
+        #[cfg(windows)]
         Some((path, review)) if workers => windows_workers(path, review),
         #[cfg(windows)]
         Some((path, review)) => windows_review(path, review, include_root),
         #[cfg(not(windows))]
         Some(_) => {
-            let _ = include_root;
+            let _ = (batch, include_root);
             failure("WINDOWS_REQUIRED", 5)
         }
     }
@@ -63,20 +66,66 @@ fn worker_option(args: &[String]) -> (bool, &[String]) {
     }
 }
 
+fn batch_option(workers: bool, args: &[String]) -> (bool, &[String]) {
+    match args {
+        [flag, rest @ ..] if workers && flag == "--next-batch" => (true, rest),
+        _ => (false, args),
+    }
+}
+
+#[cfg(any(windows, test))]
+fn lease_digest(path: &str, batch: bool, evidence: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+    let mut hash = Sha256::new();
+    if batch {
+        hash.update(b"taomni.profile-privacy.worker-batch.v1\0");
+    } else {
+        hash.update(b"taomni.profile-privacy.worker-leases.v1\0");
+    }
+    hash.update(path.as_bytes());
+    hash.update([0]);
+    hash.update(evidence);
+    hex::encode(hash.finalize())
+}
+
+#[cfg(windows)]
+fn windows_batch(path: &str, expected: Option<&str>) -> ExitCode {
+    use taomni_profile_locks::windows_private_files::{LeaseBatch, review_next_worker_lease_batch};
+    let mut report = LeaseBatch::default();
+    let mut review = String::new();
+    let mut attempted = false;
+    let result = review_next_worker_lease_batch(std::path::Path::new(path), |scope, evidence| {
+        review = lease_digest(path, true, evidence);
+        report = scope;
+        attempted = report.review.change_files + report.review.change_directories > 0
+            && expected == Some(review.as_str());
+        attempted
+    });
+    match result {
+        Err(_) if attempted => failure("PROTECTION_INCOMPLETE_REVIEW_AGAIN", 6),
+        Err(_) => failure("LEASE_TREE_UNSAFE_OR_BUSY", 3),
+        Ok(false) if expected.is_some() => failure("PROFILE_REVIEW_CHANGED", 4),
+        Ok(applied) => emit_json_and_exit(
+            &json!({
+                "ok":true,"applied":applied,"review":review,"scope":"worker-lease-batch",
+                "directories":report.review.directories,"files":report.review.files,
+                "changeDirectories":report.review.change_directories,"changeFiles":report.review.change_files,
+                "totalWorkers":report.total_workers,"selectedWorkers":report.selected_workers,
+                "remainingWorkers":report.remaining_workers,"includesLeaseRoot":report.includes_lease_root
+            }),
+            0,
+        ),
+    }
+}
+
 #[cfg(windows)]
 fn windows_workers(path: &str, expected: Option<&str>) -> ExitCode {
-    use sha2::{Digest, Sha256};
     use taomni_profile_locks::windows_private_files::{LeaseReview, review_worker_lease_acl};
     let mut report = LeaseReview::default();
     let mut review = String::new();
     let mut attempted = false;
     let result = review_worker_lease_acl(std::path::Path::new(path), |scope, evidence| {
-        let mut hash = Sha256::new();
-        hash.update(b"taomni.profile-privacy.worker-leases.v1\0");
-        hash.update(path.as_bytes());
-        hash.update([0]);
-        hash.update(evidence);
-        review = hex::encode(hash.finalize());
+        review = lease_digest(path, false, evidence);
         report = scope;
         attempted = report.change_files + report.change_directories > 0
             && expected == Some(review.as_str());
@@ -211,5 +260,40 @@ mod tests {
                 assert!(!valid(&args(&invalid)));
             }
         }
+    }
+
+    #[test]
+    fn r145_worker_batch_has_its_own_confirmation_and_no_offset_or_root_override() {
+        let valid = |s: &str| {
+            let args = s.split_whitespace().map(str::to_owned).collect::<Vec<_>>();
+            let (workers, rest) = worker_option(&args);
+            let (batch, rest) = batch_option(workers, rest);
+            let (root, rest) = directory_option(rest);
+            batch && !root && parse(rest).is_some()
+        };
+        let path = r"C:\qa";
+        for suffix in [
+            "--json".into(),
+            format!("--confirm-review {} --json", "c".repeat(64)),
+        ] {
+            let tail = format!("--profile-dir {path} {suffix}");
+            let scope = "--worker-leases --next-batch";
+            assert!(valid(&format!("{scope} {tail}")));
+            for wrong in [
+                "--next-batch",
+                "--worker-leases",
+                "--next-batch --worker-leases",
+                "--worker-leases --next-batch --next-batch",
+                "--worker-leases --next-batch --include-profile-root",
+                "--worker-leases --next-batch --offset 512",
+                "--worker-leases --next-batch --all",
+            ] {
+                assert!(!valid(&format!("{wrong} {tail}")));
+            }
+        }
+        let reviewed = lease_digest(path, true, b"input");
+        assert_ne!(reviewed, lease_digest(path, false, b"input"));
+        assert_ne!(reviewed, lease_digest("D", true, b"input"));
+        assert_ne!(reviewed, lease_digest(path, true, b"changed"));
     }
 }
