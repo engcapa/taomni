@@ -142,3 +142,115 @@ it("rejects a renderer-supplied path, duplicate entries and untrusted provider o
   fireEvent.click(screen.getByTestId("confirm-dialog-confirm"));
   expect(await screen.findByTestId("fleet-login-result")).toHaveTextContent("Change not confirmed");
 });
+
+function previewRotation() {
+  window.history.replaceState({}, "", "/?fleetFixture=account-rotation");
+  const current = accountFixture({ request }, request.generation);
+  const plan = accountFixture({ request: { ...request, provider: "codex" } }, request.generation);
+  const rotationReceipt = { kind: "schedule", review: current.review, atMs: 4102444800000, slotRef: "b".repeat(64) };
+  return {
+    current, plan: { ...plan, provider: request.provider, review: "e".repeat(64), rotationReceipt },
+  };
+}
+
+async function schedule() {
+  fireEvent.change(byId("choice"), { target: { value: "b".repeat(64) } });
+  byId("schedule").focus();
+  fireEvent.click(byId("schedule"));
+  await screen.findByTestId("confirm-dialog-confirm");
+}
+
+it("pre-approves only one replacement, verifies its receipt and cancels without changing identity", async () => {
+  const { current, plan } = previewRotation();
+  await open();
+  await inspect();
+  await schedule();
+  expect(screen.getByTestId("confirm-dialog-message")).toHaveTextContent("Revision 4");
+  expect(screen.getByTestId("confirm-dialog-cancel")).toHaveFocus();
+  await act(async () => { fireEvent.click(screen.getByTestId("confirm-dialog-cancel")); });
+  expect(byId("schedule")).toHaveFocus();
+  expect(responses()).toHaveLength(1);
+  await schedule();
+  invoke.mockResolvedValueOnce(plan);
+  fireEvent.click(screen.getByTestId("confirm-dialog-confirm"));
+  expect(await screen.findByTestId("fleet-login-result")).toHaveTextContent("Rotation scheduled");
+  expect(byId("active")).toHaveTextContent("Revision 3");
+  expect(byId("rotation")).toHaveTextContent("Revision 4");
+  expect(screen.queryByTestId("fleet-login-select")).toBeNull();
+  expect(responses()[1][1]).toEqual({ request: { ...request,
+    rotate: { confirmed: true, review: current.review, action: { kind: "schedule", slotRef: "b".repeat(64) } },
+  } });
+  fireEvent.click(byId("unschedule"));
+  expect(await screen.findByTestId("confirm-dialog-message")).toHaveTextContent("does not extend");
+  invoke.mockResolvedValueOnce({ ...current, review: "f".repeat(64),
+    rotationReceipt: { ...plan.rotationReceipt, kind: "cancel", review: plan.review } });
+  fireEvent.click(screen.getByTestId("confirm-dialog-confirm"));
+  await screen.findByTestId("fleet-login-choice");
+  expect(byId("result")).toHaveTextContent("Scheduled rotation cancelled");
+  expect(responses()[2][1]).toEqual({ request: { ...request,
+    rotate: { confirmed: true, review: plan.review, action: { kind: "cancel" } },
+  } });
+  expect(byId("active")).toHaveTextContent("Revision 3");
+  expect(screen.queryByTestId("fleet-login-rotation")).toBeNull();
+});
+
+it("rejects crossed identities, mutable billing terms, unavailable replacements and expired previews", async () => {
+  const { current, plan } = previewRotation();
+  await open();
+  for (const change of [
+    { credentialGeneration: "2" }, { accountAlias: "f".repeat(16) }, { instanceAlias: "f".repeat(16) },
+    { modelBroker: true }, { rotateAtMs: 0 }, { rotateAtMs: Number.MAX_SAFE_INTEGER },
+  ]) {
+    invoke.mockResolvedValueOnce({ ...current,
+      items: [current.items[0], { ...current.items[1], ...change }] });
+    await act(async () => { fireEvent.click(byId("read")); });
+    expect(byId("result")).toHaveTextContent("Could not verify");
+    expect(screen.queryByTestId("fleet-login-schedule")).toBeNull();
+  }
+  for (const change of [{ atMs: 1 }, { available: false }, { credentialGeneration: "5" }, { slotRef: "a".repeat(64) }]) {
+    await inspect();
+    await schedule();
+    invoke.mockResolvedValueOnce({ ...plan, rotation: { ...plan.rotation, ...change } });
+    fireEvent.click(screen.getByTestId("confirm-dialog-confirm"));
+    expect(await screen.findByTestId("fleet-login-result")).toHaveTextContent("Change not confirmed");
+    expect(screen.queryByTestId("fleet-login-rotation")).toBeNull();
+  }
+  invoke.mockResolvedValueOnce({ ...current, items: [current.items[0], { ...current.items[1], rotateAtMs: 1 }] });
+  await inspect();
+  fireEvent.change(byId("choice"), { target: { value: "b".repeat(64) } });
+  expect(byId("schedule")).toBeDisabled();
+});
+
+it("keeps a missing scheduled replacement cancellable and fences the decision on lock", async () => {
+  const { plan } = previewRotation();
+  await open();
+  invoke.mockResolvedValueOnce({ ...plan, items: [plan.items[0]], unavailable: 1,
+    rotation: { ...plan.rotation, available: false } });
+  fireEvent.click(byId("read"));
+  expect(await screen.findByTestId("fleet-login-rotation")).toHaveTextContent("Revision 4");
+  expect(byId("rotation").parentElement).toHaveTextContent("approved replacement is unavailable");
+  act(() => setLocale("zh-CN"));
+  expect(byId("unschedule")).toHaveTextContent("取消到期轮换");
+  fireEvent.click(byId("unschedule"));
+  await screen.findByTestId("confirm-dialog-confirm");
+  act(() => vault.setState({ transitionPending: true }));
+  fireEvent.click(screen.getByTestId("confirm-dialog-confirm"));
+  await act(async () => {});
+  expect(responses()).toHaveLength(1);
+  expect(screen.queryByTestId("fleet-login")).toBeNull();
+});
+
+it("requires an operation receipt for the reviewed action, time and original selection", async () => {
+  const { plan } = previewRotation();
+  await open();
+  for (const change of [{ kind: "cancel" }, { slotRef: "d".repeat(64) }, { atMs: 12 },
+    { review: "e".repeat(64) }, undefined]) {
+    await inspect();
+    await schedule();
+    invoke.mockResolvedValueOnce({ ...plan,
+      rotationReceipt: change && { ...plan.rotationReceipt, ...change } });
+    fireEvent.click(screen.getByTestId("confirm-dialog-confirm"));
+    expect(await screen.findByTestId("fleet-login-result")).toHaveTextContent("Change not confirmed");
+    expect(screen.queryByTestId("fleet-login-rotation")).toBeNull();
+  }
+});

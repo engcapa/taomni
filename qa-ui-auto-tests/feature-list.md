@@ -16638,6 +16638,18 @@ controls:
   selector: '[data-testid="fleet-login-active"]'
   kind: display
   optional: true
+- id: fleet-login-schedule
+  selector: '[data-testid="fleet-login-schedule"]'
+  kind: interactive
+  optional: true
+- id: fleet-login-unschedule
+  selector: '[data-testid="fleet-login-unschedule"]'
+  kind: interactive
+  optional: true
+- id: fleet-login-rotation
+  selector: '[data-testid="fleet-login-rotation"]'
+  kind: display
+  optional: true
 - id: fleet-login-result
   selector: '[data-testid="fleet-login-result"]'
   kind: display
@@ -17142,6 +17154,8 @@ R47：`TC-AGENT-030` 原有浏览器流程与精确控件保持不变；新增 n
 
 
 R78 由 `TC-AGENT-005` R3 核对同一派发的多张审批单、边界按钮和只拒绝当前目标。
+
+R113–R114 由 `TC-AGENT-045` 核对本人预约指定签名凭据、撤销、失败重读和当前账户保留。到期切换、撤权与历史归属需独立原生取证。
 
 R110–R112 由 `TC-AGENT-044` 复核 Codex Responses 的目标、禁用存储与工具、只读计划及切换 Agent 时清空审批。另需独立托管登录、跨进程拒绝、真实模型两轮与账单上界证据。
 

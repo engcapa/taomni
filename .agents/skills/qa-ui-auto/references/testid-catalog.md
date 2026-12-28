@@ -4034,6 +4034,9 @@
 - `[data-testid="fleet-login-choice"]` — interactive [optional] — F-WS-6.fleet-login-choice
 - `[data-testid="fleet-login-select"]` — interactive [optional] — F-WS-6.fleet-login-select
 - `[data-testid="fleet-login-active"]` — display [optional] — F-WS-6.fleet-login-active
+- `[data-testid="fleet-login-schedule"]` — interactive [optional] — F-WS-6.fleet-login-schedule
+- `[data-testid="fleet-login-unschedule"]` — interactive [optional] — F-WS-6.fleet-login-unschedule
+- `[data-testid="fleet-login-rotation"]` — display [optional] — F-WS-6.fleet-login-rotation
 - `[data-testid="fleet-login-result"]` — display [optional] — F-WS-6.fleet-login-result
 - `[data-testid="fleet-error-banner"]` — display [optional] — F-WS-6.fleet-error-banner
 - `[data-testid="fleet-profile-help"]` — display [optional] — F-WS-6.fleet-profile-help

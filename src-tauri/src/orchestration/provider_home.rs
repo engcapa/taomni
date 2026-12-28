@@ -154,31 +154,45 @@ fn read_seed(
     Ok(bytes)
 }
 
+pub(super) struct SignedLogin {
+    pub login: super::billing_admission::Login,
+    pub expires: i64,
+    pub scope: Option<String>,
+}
+
 pub(super) fn login_identity(
     profile: &Path,
     provider: &str,
     slot: Option<&str>,
     now: i64,
-) -> Result<Option<super::billing_admission::Login>, OrchestrationError> {
+) -> Result<Option<SignedLogin>, OrchestrationError> {
     let Some((path, revision)) = login_seed(profile, provider, slot)? else {
         return Ok(None);
     };
     let bytes = read_seed(&path, &revision)?;
-    let Some((identity, witness)) =
-        super::billing_identity::verify_seed_proof(&path, provider, &bytes, now)?
+    let Some((identity, witness, expires)) =
+        super::billing_identity::verify_seed_window(&path, provider, &bytes, now)?
     else {
         return Ok(None);
     };
-    let ceiling = if super::model_gateway::reserved_slot(slot) {
-        super::model_gateway::Manifest::parse(provider, &bytes)?.ceiling(&identity)?
+    let (ceiling, scope) = if super::model_gateway::reserved_slot(slot) {
+        let manifest = super::model_gateway::Manifest::parse(provider, &bytes)?;
+        (
+            manifest.ceiling(&identity)?,
+            Some(manifest.rotation_scope()),
+        )
     } else {
-        None
+        (None, None)
     };
-    Ok(Some(super::billing_admission::Login {
-        identity,
-        witness,
-        slot: slot.map(str::to_owned),
-        ceiling,
+    Ok(Some(SignedLogin {
+        login: super::billing_admission::Login {
+            identity,
+            witness,
+            slot: slot.map(str::to_owned),
+            ceiling,
+        },
+        expires,
+        scope,
     }))
 }
 

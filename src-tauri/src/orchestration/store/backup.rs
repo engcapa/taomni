@@ -130,7 +130,7 @@ pub(super) fn suspend_automation(conn: &Connection) -> rusqlite::Result<()> {
             blocked_slot_sec=NULL,blocked_reason=NULL;
          UPDATE webhook_deliveries SET state='expired' WHERE state IN ('blocked_credentials','blocked_budget');
          UPDATE pr_watches SET paused=1,pause_reason='backup_restore' WHERE terminated=0;
-         UPDATE settings SET value_json=json_set(value_json,'$.suspended',json('true'))
+         UPDATE settings SET value_json=json_set(json_remove(value_json,'$.rotation'),'$.suspended',json('true'))
               WHERE key GLOB 'provider.choice.v1.*';
          DELETE FROM pr_revision_queue;"
     )

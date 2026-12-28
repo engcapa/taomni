@@ -266,3 +266,6 @@ fn r96_signed_substitution_with_reused_proof_id_invalidates_consent_and_claims()
         accounts::login_for(&svc.store_guard().unwrap(), root, PROVIDER, None, now_ms()).is_err()
     );
 }
+
+#[path = "provider_rotation_tests.rs"]
+mod rotation;

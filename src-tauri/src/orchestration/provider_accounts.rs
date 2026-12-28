@@ -5,7 +5,7 @@ use super::{
     billing_admission::{Login, instance_key},
     billing_identity::invalid,
     contract::{ErrorCode, OrchestrationError},
-    provider_home::login_identity,
+    provider_home::{SignedLogin, login_identity},
     provider_private::private_directory,
     scheduler::store_err,
     service::OrchestrationService,
@@ -16,6 +16,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{fs, path::Path};
+
+mod rotation;
+pub(super) use rotation::due;
 
 type Result<T> = std::result::Result<T, OrchestrationError>;
 pub(crate) const COMMAND: &str = "orchestration_provider_accounts";
@@ -29,6 +32,8 @@ struct Selection {
     login: Login,
     #[serde(default)]
     suspended: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    rotation: Option<rotation::Rollover>,
 }
 
 #[derive(Deserialize)]
@@ -38,6 +43,8 @@ pub(crate) struct Request {
     provider: String,
     #[serde(default)]
     activate: Option<Activation>,
+    #[serde(default)]
+    rotate: Option<rotation::Decision>,
 }
 
 #[derive(Deserialize)]
@@ -81,19 +88,30 @@ fn verified(
     slot: Option<&str>,
     now: i64,
 ) -> Result<Option<Login>> {
-    let Some(login) = login_identity(profile, provider, slot, now)? else {
+    Ok(signed(store, profile, provider, slot, now)?.map(|entry| entry.login))
+}
+
+fn signed(
+    store: &OrchestrationStore,
+    profile: &Path,
+    provider: &str,
+    slot: Option<&str>,
+    now: i64,
+) -> Result<Option<SignedLogin>> {
+    let Some(entry) = login_identity(profile, provider, slot, now)? else {
         return if slot.is_none() {
             Ok(None)
         } else {
             Err(invalid())
         };
     };
+    let login = &entry.login;
     store.check_login_generation(&login.identity)?;
     store.check_login_witness(&login.identity, &login.witness)?;
     if super::model_gateway::reserved_slot(slot) {
         store.verify_charge_issuer(&login.identity)?;
     }
-    Ok(Some(login))
+    Ok(Some(entry))
 }
 
 pub(super) fn login_for(
@@ -174,7 +192,7 @@ fn available(profile: &Path, provider: &str) -> Result<Vec<Option<String>>> {
 
 struct Inventory {
     response: Value,
-    choices: Vec<(String, Login)>,
+    choices: Vec<(String, SignedLogin)>,
 }
 
 fn hash(value: &Value) -> String {
@@ -205,17 +223,18 @@ fn inventory(
         if service.vault_epoch() != epoch || service.is_vault_locked() {
             return Err(invalid());
         }
-        let login = match verified(store, profile, provider, slot.as_deref(), now) {
-            Ok(Some(login)) => login,
+        let entry = match signed(store, profile, provider, slot.as_deref(), now) {
+            Ok(Some(entry)) => entry,
             Ok(None) => continue,
             Err(_) => {
                 rejected += 1;
                 continue;
             }
         };
+        let login = &entry.login;
         let selected = match &prior {
             None => slot.is_none(),
-            Some(p) => !p.suspended && p.profile == req.generation && login == p.login,
+            Some(p) => !p.suspended && p.profile == req.generation && login == &p.login,
         };
         active |= selected;
         let id = &login.identity;
@@ -228,8 +247,9 @@ fn inventory(
             "modelBroker":super::model_gateway::reserved_slot(login.slot.as_deref()),
             "ceiling":login.ceiling,
         }));
-        choices.push((slot_ref, login));
+        choices.push((slot_ref, entry));
     }
+    let rotation = rotation::project(&prior, &choices, &mut items, &req.generation);
     let review = hash(&json!([
         "taomni.account.review.v1",
         service.instance_id(),
@@ -237,12 +257,13 @@ fn inventory(
         req.generation,
         provider,
         prior,
+        rotation,
         items,
         rejected
     ]));
     let response = json!({
         "provider":provider,"generation":req.generation,"items":items,"review":review,
-        "requiresSelection":prior.is_some()&&!active,"unavailable":rejected
+        "requiresSelection":prior.is_some()&&!active,"unavailable":rejected,"rotation":rotation
     });
     Ok(Inventory { response, choices })
 }
@@ -260,7 +281,14 @@ pub(crate) fn execute(
     {
         return Err(invalid());
     }
-    let result = if let Some(decision) = req.activate.as_ref() {
+    let result = if let Some(decision) = req.rotate.as_ref() {
+        if req.activate.is_some() {
+            return Err(invalid());
+        }
+        service.commit_admitted(COMMAND, epoch, |store| {
+            rotation::decide(service, store, epoch, &req, decision)
+        })?
+    } else if let Some(decision) = req.activate.as_ref() {
         if !decision.confirmed || decision.review.len() != 64 || decision.slot_ref.len() != 64 {
             return Err(invalid());
         }
@@ -291,7 +319,10 @@ fn activate(
             "orch.error.previewStale",
         ));
     }
-    let (_, login) = snapshot
+    if !snapshot.response["rotation"].is_null() {
+        return Err(invalid());
+    }
+    let (_, entry) = snapshot
         .choices
         .into_iter()
         .find(|(id, _)| id == &decision.slot_ref)
@@ -306,35 +337,42 @@ fn activate(
     if selected(&snapshot.response) {
         return Err(invalid());
     }
-    store.pin_login_witness(&login.identity, &login.witness, now)?;
-    let instance = instance_key(&login.identity);
-    let proof = json!(login.identity);
     let selection = Selection {
         profile: req.generation.clone(),
         revision: uuid::Uuid::new_v4().to_string(),
-        login,
+        login: entry.login,
         suspended: false,
+        rotation: None,
     };
-    for (key, value) in [(instance, proof), (key(&req.provider), json!(selection))] {
+    persist(store, &selection, now, true)?;
+    let fresh = inventory(service, store, epoch, req, now_ms())?.response;
+    if !selected(&fresh) {
+        return Err(invalid());
+    }
+    event(store, &req.provider, "provider.account_selected", now)?;
+    Ok(fresh)
+}
+
+fn persist(store: &OrchestrationStore, selection: &Selection, now: i64, pin: bool) -> Result<()> {
+    let login = &selection.login;
+    let mut values = vec![(key(&login.identity.provider), json!(selection))];
+    if pin {
+        store.pin_login_witness(&login.identity, &login.witness, now)?;
+        values.push((instance_key(&login.identity), json!(login.identity)));
+    }
+    for (key, value) in values {
         store.conn.execute(
             "INSERT INTO settings(key,value_json,updated_at) VALUES(?1,?2,?3)
              ON CONFLICT(key) DO UPDATE SET value_json=excluded.value_json,updated_at=excluded.updated_at",
             params![key,value.to_string(),now]
         ).map_err(|e|store_err("select verified provider login",e))?;
     }
-    let fresh = inventory(service, store, epoch, req, now_ms())?.response;
-    if !selected(&fresh) {
-        return Err(invalid());
-    }
+    Ok(())
+}
+
+fn event(store: &OrchestrationStore, provider: &str, kind: &str, now: i64) -> Result<()> {
     store
-        .append_event(
-            None,
-            &req.provider,
-            1,
-            "provider.account_selected",
-            &json!({"provider":req.provider}),
-            now,
-        )
+        .append_event(None, provider, 1, kind, &json!({"provider":provider}), now)
         .map_err(|e| super::scheduler::store_msg_err(&e))?;
-    Ok(fresh)
+    Ok(())
 }

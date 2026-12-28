@@ -2,8 +2,9 @@
 // provisioned signatures. Never fabricate a successful change in preview.
 export function accountFixture(args: Record<string, unknown>, generation: string) {
   const request = args.request as Record<string, unknown> | undefined;
-  if (new URLSearchParams(window.location.search).get("fleetFixture") !== "account-review"
-    || request?.generation !== generation || request.activate !== undefined
+  const mode = new URLSearchParams(window.location.search).get("fleetFixture");
+  if ((mode !== "account-review" && mode !== "account-rotation")
+    || request?.generation !== generation || request.activate !== undefined || request.rotate !== undefined
     || !["claude-code", "codex"].includes(String(request.provider))) {
     throw new Error("Native account review required");
   }
@@ -17,6 +18,15 @@ export function accountFixture(args: Record<string, unknown>, generation: string
     modelBroker: i === 1,
     ceiling: i === 1 ? { requestNanoUsd: "250000000", requests: 3, totalNanoUsd: "750000000" } : null,
   }));
+  if (mode === "account-rotation") {
+    const atMs = 4102444800000;
+    const planned = provider === "codex";
+    const replacement = { ...items[0], slotRef: items[1].slotRef, active: false, credentialGeneration: "4" };
+    return { generation, provider, review: "c".repeat(64), unavailable: 0, requiresSelection: false,
+      items: [items[0], { ...replacement, ...(planned ? {} : { rotateAtMs: atMs }) }],
+      rotation: planned ? { atMs, slotRef: replacement.slotRef, available: true,
+        credentialGeneration: replacement.credentialGeneration, accountAlias: replacement.accountAlias } : null };
+  }
   return { generation, provider, review: "c".repeat(64), unavailable: 1,
     requiresSelection: provider === "codex", items: provider === "codex" ? [] : items };
 }

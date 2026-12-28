@@ -43,6 +43,8 @@ pub(super) fn claim(
     if !managed {
         return Ok(store.claim_next(now)?.map(|claim| (claim, None)));
     }
+    #[cfg(target_os = "linux")]
+    super::provider_accounts::due(store, now)?;
     MANAGED_CLAIM.sync_scope(RefCell::new(None), || {
         let Some(claim) = store.claim_next(now)? else {
             return Ok(None);

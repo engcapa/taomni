@@ -178,6 +178,16 @@ pub(super) fn verify_seed_proof(
     seed: &[u8],
     now: i64,
 ) -> Result<Option<(Identity, String)>, OrchestrationError> {
+    Ok(verify_seed_window(path, provider, seed, now)?.map(|(id, witness, _)| (id, witness)))
+}
+
+#[cfg(target_os = "linux")]
+pub(super) fn verify_seed_window(
+    path: &Path,
+    provider: &str,
+    seed: &[u8],
+    now: i64,
+) -> Result<Option<(Identity, String, i64)>, OrchestrationError> {
     use sha2::{Digest, Sha256};
     use std::{
         io::Read,
@@ -220,6 +230,7 @@ pub(super) fn verify_seed_proof(
     Ok(Some((
         credential.identity,
         hex::encode(Sha256::digest(raw.as_bytes())),
+        credential.valid_until_ms,
     )))
 }
 

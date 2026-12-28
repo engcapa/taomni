@@ -1,0 +1,106 @@
+import { validCeiling, type ChargeCeiling } from "./chargeCeiling";
+
+export type Provider = "claude-code" | "codex";
+export type Identity = {
+  slotRef: string;
+  accountAlias: string;
+  instanceAlias: string;
+  credentialGeneration: string;
+  active: boolean;
+  rotateAtMs?: number;
+  modelBroker?: boolean;
+  ceiling?: ChargeCeiling | null;
+};
+export type Catalog = {
+  generation: string;
+  provider: Provider;
+  items: Identity[];
+  review: string;
+  unavailable: number;
+  requiresSelection: boolean;
+  rotationReceipt?: {
+    kind: "schedule" | "cancel";
+    atMs: number;
+    slotRef: string;
+    review: string;
+  };
+  rotation?: {
+    atMs: number;
+    slotRef: string;
+    accountAlias: string;
+    credentialGeneration: string;
+    available: boolean;
+  } | null;
+};
+
+function digest(value: unknown): value is string {
+  return typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
+}
+
+function validTime(ms: number) {
+  return Number.isSafeInteger(ms) && ms > 0 && ms <= 8_640_000_000_000_000;
+}
+
+function validGeneration(version: string) {
+  return typeof version === "string" && /^[1-9]\d{0,18}$/.test(version) && BigInt(version) < (1n << 63n);
+}
+
+function sameAccount(current: Identity, next: Identity) {
+  return current.accountAlias === next.accountAlias && current.instanceAlias === next.instanceAlias
+    && current.ceiling?.requestNanoUsd === next.ceiling?.requestNanoUsd
+    && current.ceiling?.requests === next.ceiling?.requests && !!current.modelBroker === !!next.modelBroker;
+}
+
+export function matches(report: Catalog, generation: string, provider: Provider) {
+  if (!report || report.generation !== generation || report.provider !== provider || !digest(report.review)
+    || typeof report.requiresSelection !== "boolean" || !Number.isInteger(report.unavailable) || report.unavailable < 0
+    || !Array.isArray(report.items) || report.items.length + report.unavailable > 33) return false;
+  const known = new Set<string>();
+  let active = 0;
+  for (const item of report.items) {
+    if (!item || !validCeiling(item.ceiling) || (item.ceiling && !item.modelBroker)
+      || (item.modelBroker !== undefined && typeof item.modelBroker !== "boolean") || !digest(item.slotRef) || known.has(item.slotRef) || typeof item.active !== "boolean"
+      || ![item.accountAlias, item.instanceAlias].every((v) => typeof v === "string" && /^[a-f0-9]{16}$/.test(v))
+      || !validGeneration(item.credentialGeneration)) return false;
+    known.add(item.slotRef);
+    if (item.active) active += 1;
+  }
+  if (active > (report.requiresSelection ? 0 : 1)) return false;
+  const current = report.items.find((row) => row.active);
+  const plan = report.rotation;
+  for (const row of report.items) {
+    if (row.rotateAtMs !== undefined && (plan || !current || row.active || !validTime(row.rotateAtMs)
+      || !sameAccount(current, row) || BigInt(row.credentialGeneration) <= BigInt(current.credentialGeneration))) return false;
+  }
+  if (plan === undefined || plan === null) return true;
+  if (!validTime(plan.atMs) || !digest(plan.slotRef) || !validGeneration(plan.credentialGeneration)
+    || typeof plan.accountAlias !== "string" || !/^[a-f0-9]{16}$/.test(plan.accountAlias)
+    || typeof plan.available !== "boolean" || (!current && !report.requiresSelection)) return false;
+  if (current && (plan.accountAlias !== current.accountAlias
+    || BigInt(plan.credentialGeneration) <= BigInt(current.credentialGeneration))) return false;
+  const target = report.items.find((row) => row.slotRef === plan.slotRef);
+  return plan.available === !!target && (!target || (!target.active && target.accountAlias === plan.accountAlias
+    && target.credentialGeneration === plan.credentialGeneration && (!current || sameAccount(current, target))));
+}
+
+export function sameIdentity(one: Identity, two: Identity) {
+  return one.slotRef === two.slotRef && sameAccount(one, two)
+    && one.credentialGeneration === two.credentialGeneration;
+}
+
+export function rotationApplied(before: Catalog, after: Catalog, next?: Identity) {
+  if (!matches(after, before.generation, before.provider) || before.review === after.review) return false;
+  const receipt = after.rotationReceipt;
+  if (!receipt || receipt.review !== before.review || receipt.kind !== (next ? "schedule" : "cancel")
+    || receipt.slotRef !== (next?.slotRef ?? before.rotation?.slotRef)
+    || receipt.atMs !== (next?.rotateAtMs ?? before.rotation?.atMs)) return false;
+  const current = before.items.find((row) => row.active);
+  const updated = after.items.find((row) => row.active);
+  if (!next) {
+    return !!before.rotation && after.rotation === null && (updated ? !!current && sameIdentity(current, updated)
+      : after.requiresSelection);
+  }
+  return !!current && !!updated && sameIdentity(current, updated)
+    && after.rotation?.available && after.rotation.slotRef === next.slotRef
+    && after.rotation.atMs === next.rotateAtMs && after.items.some((row) => sameIdentity(row, next));
+}

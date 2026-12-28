@@ -144,6 +144,25 @@ impl Manifest {
         }
     }
 
+    // Rotation changes only the bound key. A replacement model, executable,
+    // protocol or cost policy requires an independent account selection.
+    pub(in crate::orchestration) fn rotation_scope(&self) -> String {
+        digest(
+            serde_json::json!([
+                "taomni.model.rotation.v1",
+                self.endpoint(),
+                self.model,
+                self.cli_sha256,
+                self.worker_sha256,
+                self.max_output_tokens,
+                self.max_requests,
+                self.all_in_request_nano_usd
+            ])
+            .to_string()
+            .as_bytes(),
+        )
+    }
+
     pub(in crate::orchestration) fn ceiling(
         &self,
         identity: &crate::orchestration::billing_identity::Identity,

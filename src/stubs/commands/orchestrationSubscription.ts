@@ -56,7 +56,7 @@ export function subscriptionFixture(
       ? { windowLabel: "main", capabilities: ["run.tools", "run.plan", "document.proposals"] } : {}),
     ...(modelReview ? { windowLabel: "main", capabilities: ["run.plan", "run.tools", "model.review", "document.proposals",
       ...(responsesReview ? ["model.responses"] : [])] } : {}),
-    ...(fixture === "account-review" ? { windowLabel: "main", capabilities: ["provider.accounts"] } : {}),
+    ...(fixture === "account-review" || fixture === "account-rotation" ? { windowLabel: "main", capabilities: ["provider.accounts"] } : {}),
     ...(usagePricingFixture() ? { capabilities: ["usage-ledger"] } : {}),
     ...(budgetRenewalFixtureActive() ? { windowLabel: "main", capabilities: ["run.tools"] } : {}),
     generation: state.generation,
