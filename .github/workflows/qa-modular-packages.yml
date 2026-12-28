@@ -411,15 +411,15 @@ jobs:
           if module == 'hello-plugin' or os.environ['MODULE_LIFECYCLE'] == 'true':
               previous_version, failing_version = lifecycle_versions(module, expected['version'])
               check_payload(module, 'unsigned-previous', previous_version)
-              if module != 'hello-plugin':
-                  binary = expected['entry']['host']
-                  assert not filecmp.cmp(root / 'unsigned-module' / binary, root / 'unsigned-previous' / binary, shallow=False), f'Previous {module} host must be independently compiled'
+              binary = expected['entry']['host']
+              assert not filecmp.cmp(root / 'unsigned-module' / binary, root / 'unsigned-previous' / binary, shallow=False), f'Previous {module} host must be independently compiled'
               # This signed test input deliberately changes only the declared
               # version. The binary will reject the host handshake, exercising
               # recovery through the actual installer and verified registry.
               failing = root / 'handshake-failure'
               shutil.copytree(root / 'unsigned-module', failing)
               (failing / 'module.json').write_text(json.dumps({**expected, 'version': failing_version}), encoding='utf-8')
+              assert filecmp.cmp(root / 'unsigned-module' / binary, failing / binary, shallow=False), 'Handshake fixture must use the current host'
           PY
       - uses: actions/download-artifact@v4
         if: needs.source.outputs.frontend_artifact != ''

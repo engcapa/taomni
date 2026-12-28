@@ -100,8 +100,11 @@ class MacOSPackageTests(unittest.TestCase):
                     manifest["version"] += "-qa.previous"
                 (dest / "module.json").write_text(json.dumps(manifest))
                 binary = dest / manifest["entry"]["host"]
-                binary.write_bytes(struct.pack("<IIII16x", 0xFEEDFACF, 0x0100000C, 0, 2))
+                binary.write_bytes(struct.pack("<IIII16x", 0xFEEDFACF, 0x0100000C, 0, 2) + name.encode())
             verify_host(root, "mfa", HEAD, recipe)
+            binary.write_bytes((root / "unsigned-module" / binary.name).read_bytes())
+            with self.assertRaisesRegex(ValueError, "independently compiled"):
+                verify_host(root, "mfa", HEAD, recipe)
             with self.assertRaisesRegex(ValueError, "variant"):
                 verify_host(root, "mfa", HEAD, dict(recipe, lifecycle=False))
             with self.assertRaisesRegex(ValueError, "source"):
@@ -165,3 +168,30 @@ class MacOSPackageTests(unittest.TestCase):
                 result = json.loads(path.read_bytes())
                 self.assertFalse(result["report_ok"])
                 self.assertEqual(result["infrastructure_errors"][0]["entry"], "macos-hosts")
+
+    def test_each_nonempty_package_matrix_requires_its_own_success(self):
+        from contextlib import chdir
+        for platform in ("linux", "windows", "macos"):
+            for wave in ("shared", "independent"):
+                key = f"{platform}_{wave}"
+                caller = f"packages-{platform}-{wave}"
+                for selected, status in [(True, None), (True, "skipped"), (True, "success"), (False, "skipped")]:
+                    matrix = json.dumps({"include": [{"module": "mfa"}]}) if selected else ""
+                    jobs = {"plan": {"result": "success", "outputs": {key: matrix}}}
+                    if status:
+                        jobs[caller] = {"result": status}
+                    with self.subTest(caller=caller, selected=selected, status=status), \
+                            tempfile.TemporaryDirectory() as tmp, chdir(tmp), patch.dict(
+                                os.environ, GITHUB_STEP_SUMMARY="step.md", QA_JOB_RESULTS=json.dumps(jobs),
+                                QA_LINUX_OVERLAP_REQUIRED="false", QA_MACOS_BATCH_REQUIRED="false"):
+                        path = Path("qa-ui-auto-report/ci-summary.json")
+                        path.parent.mkdir()
+                        path.write_text(json.dumps(dict(report_ok=True, passed=False,
+                                                         infrastructure_errors=[], failures=[])))
+                        ok = not selected or status == "success"
+                        self.assertEqual(ci_job_results.main(), int(not ok))
+                        result = json.loads(path.read_bytes())
+                        self.assertIs(result["report_ok"], ok)
+                        self.assertFalse(result["passed"])
+                        self.assertEqual([e["entry"] for e in result["infrastructure_errors"]],
+                                         [] if ok else [caller])

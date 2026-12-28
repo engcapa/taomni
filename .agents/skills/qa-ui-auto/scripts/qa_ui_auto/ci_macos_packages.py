@@ -1,6 +1,7 @@
 """Pin the unsigned ARM64 build batch and verify each module before its signer starts."""
 from __future__ import annotations
 
+import filecmp
 import json
 import os
 from pathlib import Path
@@ -58,7 +59,10 @@ def verify_host(root, slug, sha, recipe):
             manifest["version"], _ = lifecycle_versions(module, manifest["version"])
         if json.loads((path / "module.json").read_bytes()) != manifest:
             raise ValueError(f"wrong module manifest: {folder}")
-        verify_binary(path / manifest["entry"]["host"])
+        host = manifest["entry"]["host"]
+        verify_binary(path / host)
+        if folder == "unsigned-previous" and filecmp.cmp(path / host, root / "unsigned-module" / host, shallow=False):
+            raise ValueError(f"previous {slug} host must be independently compiled")
 
 
 def main():

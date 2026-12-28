@@ -76,6 +76,7 @@ class OfficialPackageSigningGuardTests(unittest.TestCase):
             shutil.copytree(payload, previous)
             manifest = json.loads((payload / "module.json").read_text())
             (previous / "module.json").write_text(json.dumps({**manifest, "version": "0.0.9"}))
+            (previous / manifest["entry"]["host"]).write_bytes(b"distinct older hello-plugin host fixture")
         (root / "candidate/candidate-source.json").write_text(json.dumps({
             "sourceSha": "a" * 40, "platform": platform, "module": module,
         }))
@@ -201,6 +202,16 @@ class OfficialPackageSigningGuardTests(unittest.TestCase):
                         self.assertEqual(manifest["version"], "0.1.1")
                         self.assertEqual((failure / manifest["entry"]["host"]).read_bytes(),
                                          (root / "candidate/unsigned-module" / manifest["entry"]["host"]).read_bytes())
+
+    def test_hello_previous_version_rejects_relabelled_current_host_on_all_targets(self):
+        for platform in PLATFORMS:
+            with self.subTest(platform=platform), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                current = self.seed(root, "hello-plugin", platform)
+                host = json.loads((current / "module.json").read_bytes())["entry"]["host"]
+                shutil.copyfile(current / host, root / "candidate/unsigned-previous" / host)
+                with self.assertRaisesRegex(AssertionError, "independently compiled"):
+                    self.guard(root, "hello-plugin", platform)
 
     def test_alternate_version_is_limited_to_the_previous_protocol_fixture(self):
         with tempfile.TemporaryDirectory() as directory:

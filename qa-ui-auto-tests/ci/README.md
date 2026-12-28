@@ -218,9 +218,10 @@ native cases from run 52103847374 were refreshed with refresh_qa_durations.py.
 Each module/target pair has its own build and sign chain. A missing target
 cannot stall another platform's signature. The early matrix starts on runtime
 availability with up to four Linux and two Windows slots for broad signed runs.
-An additional four Linux and two Windows slots open when the package producers
-shared by every shard in that platform's extra matrix finish. They do not
-depend on the early matrix. Consumers still check their own exact signed
+For long four-desktop Linux runs the second matrix can reuse four frontend
+slots as described below. Other extra matrices open up to four Linux and two
+Windows slots once their shared package producers finish. Neither path waits
+for the early matrix to finish. Consumers still check their own exact signed
 artifacts, including after a producer fails. If there is no intersection, the
 original bounded matrix runs without an unrelated barrier. Failures stay in
 the strict infrastructure gate. Native execution is serial inside each VM.
@@ -231,7 +232,9 @@ uses the same unsigned build action as standalone packaging, with its own
 current/previous/roster files and immutable upload. The job has no signing
 secrets. Per-module jobs verify that exact input before their original
 isolated signer runs. Frontend-only modules keep their Linux builders.
-The batch and both signing waves must report success when required. A failed
+The batch and every nonempty signing matrix across the three platforms
+must report success. Previous lifecycle versions require distinct host
+bytes, including hello-plugin. The handshake fixture uses the current host. A failed
 module does not prevent unrelated uploads or macOS browser evidence.
 An unassigned runner can fail even with one pending request. Queue duration
 alone cannot identify a capacity failure. Check the job annotations.
