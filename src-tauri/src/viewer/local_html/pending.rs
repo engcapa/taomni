@@ -4,7 +4,12 @@
 //! network connection, observes a Browser tab, or writes persistent state.
 use super::{FileIdentity, GrantRoot, LocalSource, PreviewAccessError, PreviewAccessKind};
 use serde::Serialize;
-use std::{collections::HashMap, path::PathBuf, time::Instant};
+use std::{
+    collections::HashMap,
+    path::PathBuf,
+    sync::{Arc, Weak},
+    time::Instant,
+};
 
 pub(crate) const GRANT_TTL_MS: u64 = 60_000;
 const MAX_PENDING_GRANTS: usize = 512;
@@ -72,23 +77,37 @@ fn stale(detail: &'static str) -> PreviewAccessError {
 #[derive(Default)]
 pub(crate) struct PendingGrants {
     records: HashMap<String, GrantRecord>,
+    // Once consumed, a grant is never discoverable via peek or consume again.
+    // The owning service can still revoke the exact in-flight allocation while
+    // the caller verifies the file outside the profile lock.
+    opening: HashMap<String, Weak<GrantRecord>>,
 }
 impl PendingGrants {
     pub(crate) fn len(&self) -> usize {
         self.records.len()
+            + self
+                .opening
+                .values()
+                .filter(|r| r.strong_count() > 0)
+                .count()
     }
 
     pub(crate) fn clear(&mut self) {
         self.records.clear();
+        self.opening.clear();
     }
 
     pub(crate) fn revoke_source(&mut self, source: LocalSource) {
         self.records.retain(|_, r| r.source != source);
+        self.opening
+            .retain(|_, weak| weak.upgrade().is_some_and(|r| r.source != source));
     }
 
     pub(crate) fn revoke_owner(&mut self, owner: &str) -> usize {
         let before = self.len();
         self.records.retain(|_, r| r.owner_window != owner);
+        self.opening
+            .retain(|_, weak| weak.upgrade().is_some_and(|r| r.owner_window != owner));
         before - self.len()
     }
 
@@ -98,6 +117,8 @@ impl PendingGrants {
         now: Instant,
     ) -> Result<(), PreviewAccessError> {
         self.records.retain(|_, r| now < r.expires_at_instant);
+        self.opening
+            .retain(|_, weak| weak.upgrade().is_some_and(|r| now < r.expires_at_instant));
         if self.len() >= MAX_PENDING_GRANTS {
             return Err(super::too_large("too-many-grants"));
         }
@@ -131,7 +152,7 @@ impl PendingGrants {
         owner: &str,
         generation: Option<&str>,
         now: Instant,
-    ) -> Result<GrantRecord, PreviewAccessError> {
+    ) -> Result<Arc<GrantRecord>, PreviewAccessError> {
         let record = self.records.get(id).ok_or_else(|| stale("grant-unknown"))?;
         // A caller from another window may not consume or burn the grant.
         if record.owner_window != owner {
@@ -144,7 +165,30 @@ impl PendingGrants {
         if generation != Some(record.profile_generation.as_str()) {
             return Err(stale("grant-generation"));
         }
-        Ok(self.records.remove(id).expect("checked grant exists"))
+        let record = Arc::new(self.records.remove(id).expect("checked grant exists"));
+        self.opening.insert(id.to_string(), Arc::downgrade(&record));
+        Ok(record)
+    }
+
+    /// Must run under the same profile lock as the session installation.
+    /// A matching label or generation alone cannot revive a revoked request.
+    pub(crate) fn finish_open(
+        &mut self,
+        record: Arc<GrantRecord>,
+        now: Instant,
+    ) -> Result<GrantRecord, PreviewAccessError> {
+        if !self
+            .opening
+            .get(&record.grant_id)
+            .is_some_and(|weak| weak.ptr_eq(&Arc::downgrade(&record)))
+        {
+            return Err(stale("grant-revoked"));
+        }
+        self.opening.remove(&record.grant_id);
+        if now >= record.expires_at_instant {
+            return Err(stale("grant-expired"));
+        }
+        Arc::try_unwrap(record).map_err(|_| stale("grant-revoked"))
     }
 
     /// Move, rather than recreate, an authenticated attachment handoff. The
@@ -349,6 +393,43 @@ mod tests {
             .unwrap();
         assert!(matches!(moved.root, GrantRoot::SingleFile));
         assert_eq!(moved.expires_at_instant, now + Duration::from_secs(1));
+    }
+
+    #[test]
+    fn consumed_grants_expire_remain_selectively_revocable_and_release_capacity() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = file(&directory);
+        let now = Instant::now();
+        let mut book = PendingGrants::default();
+        let mut start = |id: &str, source| {
+            let mut grant = fixture(&path, now, id);
+            grant.source = source;
+            book.insert(grant, now).unwrap();
+            book.consume(id, "main", Some("generation-a"), now).unwrap()
+        };
+        let mail = start("mail", LocalSource::MailAttachment);
+        let ordinary = start("ordinary", LocalSource::Local);
+        let expiring = start("expiring", LocalSource::Local);
+        let abandoned = start("abandoned", LocalSource::Local);
+        assert_eq!(book.len(), 4);
+        drop(abandoned);
+        assert_eq!(book.len(), 3);
+        book.revoke_source(LocalSource::MailAttachment);
+        assert_eq!(
+            book.finish_open(mail, now).unwrap_err().detail,
+            "grant-revoked"
+        );
+        assert_eq!(
+            book.finish_open(ordinary, now).unwrap().grant_id,
+            "ordinary"
+        );
+        assert_eq!(
+            book.finish_open(expiring, now + Duration::from_secs(1))
+                .unwrap_err()
+                .detail,
+            "grant-expired"
+        );
+        assert_eq!(book.len(), 0);
     }
 
     #[test]

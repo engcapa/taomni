@@ -308,6 +308,7 @@ impl LocalService {
         if inner.sessions.profile_generation() != Some(record.profile_generation.as_str()) {
             return Err(grant::stale("grant-generation"));
         }
+        let record = inner.grants.finish_open(record, Instant::now())?;
         let replacing = inner.sessions.contains(tab_id);
         if !replacing && inner.sessions.len() >= MAX_LOCAL_PREVIEWS {
             return Err(BrowserError::new(ErrorCode::TooLarge, true).detail("too-many-previews"));

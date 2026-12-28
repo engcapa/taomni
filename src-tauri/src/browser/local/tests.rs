@@ -1,6 +1,7 @@
 //! Migrated and new behavior tests for the local HTML preview backend.
 mod document;
 mod grant;
+mod in_flight;
 mod loopback;
 mod network;
 mod projects;

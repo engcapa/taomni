@@ -34,7 +34,7 @@ impl From<PreviewAccessError> for BrowserError {
 /// Opaque consumed grant handed from `consume_grant` to `open`.
 #[derive(Debug)]
 pub struct LocalGrant {
-    pub(crate) record: GrantRecord,
+    pub(crate) record: std::sync::Arc<GrantRecord>,
     pub(crate) root: std::sync::Arc<super::runtime::SessionRoot>,
 }
 
