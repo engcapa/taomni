@@ -1,0 +1,148 @@
+import { invoke } from "@tauri-apps/api/core";
+import { useEffect, useRef, useState } from "react";
+import { useT } from "../../lib/i18n";
+import { Button } from "../ui/Button";
+import { usd, validNano } from "./budgetPeriod";
+
+type Cursor = { watermark: string; offset: number };
+type Charge = {
+  provider: "claude-code" | "codex";
+  accountAlias: string;
+  receiptId: string;
+  revision: string;
+  cycleStartMs: number;
+  cycleEndMs: number;
+  meteredAtMs: number;
+  currency: string;
+  grossNano: string;
+  discountNano: string;
+  planId: string | null;
+  coveredNano: string | null;
+  totalNano: string;
+  budgetNano: string;
+  held: boolean;
+};
+type Page = { generation: string; items: Charge[]; unavailable: number; next: Cursor | null };
+
+function identifier(s: unknown) {
+  return typeof s === "string" && /^[a-zA-Z0-9._:-]{1,128}$/.test(s);
+}
+
+function readable(item: Charge) {
+  return item && ["claude-code", "codex"].includes(item.provider)
+    && typeof item.accountAlias === "string" && /^[a-f0-9]{16}$/.test(item.accountAlias)
+    && identifier(item.receiptId) && validNano(item.revision) && item.revision !== "0"
+    && [item.cycleStartMs, item.cycleEndMs, item.meteredAtMs].every(Number.isSafeInteger)
+    && item.cycleStartMs >= 0 && item.cycleStartMs <= item.meteredAtMs
+    && item.meteredAtMs < item.cycleEndMs && item.cycleEndMs <= 8_640_000_000_000_000
+    && typeof item.currency === "string" && /^[A-Z]{3}$/.test(item.currency)
+    && [item.grossNano, item.discountNano, item.totalNano, item.budgetNano].every(validNano)
+    && (item.planId === null ? item.coveredNano === null : identifier(item.planId) && validNano(item.coveredNano))
+    && BigInt(item.grossNano) - BigInt(item.discountNano) - BigInt(item.coveredNano ?? "0") === BigInt(item.totalNano)
+    && (item.currency !== "USD" || item.budgetNano === item.totalNano) && typeof item.held === "boolean";
+}
+
+function matches(page: Page, generation: string, cursor: Cursor | null) {
+  if (page?.generation !== generation || !Array.isArray(page.items)
+    || !Number.isInteger(page.unavailable) || page.unavailable < 0) return false;
+  const count = page.items.length + page.unavailable;
+  const next = page.next;
+  return count <= 12 && page.items.every(readable) && (next === null
+    || (count === 12 && validNano(next?.watermark) && next.watermark !== "0"
+      && (!cursor || cursor.watermark === next.watermark) && next.offset === (cursor?.offset ?? 0) + 12));
+}
+
+function BillingRow({ item }: { item: Charge }) {
+  const t = useT();
+  const original = (amount: string) => item.currency + " " + usd(amount);
+  return <li className="space-y-1 break-all border-t border-[var(--border)] py-2">
+    <div className="flex flex-wrap gap-2 font-medium">
+      <span>{item.provider} · {item.accountAlias}</span>
+      <span>{item.receiptId} · v{item.revision}</span>
+      <span>{t(item.held ? "orchestration.billHeld" : "orchestration.billSettled")}</span>
+    </div>
+    <div>{t("orchestration.billCycle")} {new Date(item.cycleStartMs).toISOString()} – {new Date(item.cycleEndMs).toISOString()}
+      {" · "}{t("orchestration.billMeter")} {new Date(item.meteredAtMs).toISOString()}</div>
+    <div className="flex flex-wrap gap-2 tabular-nums">
+      <span>{t("orchestration.billGross")} {original(item.grossNano)}</span>
+      <span>{t("orchestration.billDiscount")} {original(item.discountNano)}</span>
+      {item.coveredNano !== null && <span>{t("orchestration.billCovered")} ({item.planId}) {original(item.coveredNano)}</span>}
+      <span>{t("orchestration.billNet")} {original(item.totalNano)}</span>
+      <strong>{t("orchestration.billBudget")} USD {usd(item.budgetNano)}</strong>
+    </div>
+  </li>;
+}
+
+// Mounted only for the current main window, profile and Vault epoch. Import
+// unmounts the reader so a pending page cannot restore a superseded revision.
+export function FleetBillingHistory({ generation }: { generation: string }) {
+  const t = useT();
+  const [page, setPage] = useState<Page>();
+  const [state, setState] = useState<"idle" | "busy" | "loaded" | "failed">("idle");
+  const pending = useRef(false);
+  const first = useRef<HTMLButtonElement>(null);
+  const next = useRef<HTMLButtonElement>(null);
+  const [paging, setPaging] = useState(false);
+  const [opened, setOpened] = useState(false);
+  const busy = state === "busy";
+  const active = useRef(false);
+  useEffect(() => {
+    active.current = true;
+    return () => { active.current = false; };
+  }, []);
+
+  useEffect(() => {
+    if (!paging || busy || document.activeElement !== document.body) return;
+    (next.current ?? first.current)?.focus();
+  }, [paging, busy]);
+
+  async function load(cursor: Cursor | null) {
+    if (pending.current || !active.current) return;
+    pending.current = true;
+    setPaging(cursor !== null);
+    setPage(undefined);
+    setState("busy");
+    try {
+      const result = await invoke<Page>("orchestration_billing_history", { generation, cursor });
+      if (!active.current) return;
+      if (!matches(result, generation, cursor)) {
+        setState("failed");
+        return;
+      }
+      setOpened(true);
+      setPage(result);
+      setState("loaded");
+    } catch {
+      if (active.current) setState("failed");
+    } finally {
+      pending.current = false;
+    }
+  }
+
+  return <div className="space-y-2">
+    <div className="flex flex-wrap items-center gap-2">
+      <Button data-testid="usage-billing-history" ref={first} busy={busy && !paging} disabled={busy} onClick={() => void load(null)}>
+        {t(opened || state === "failed" ? "orchestration.billRefresh" : "orchestration.billHistory")}
+      </Button>
+      {(page?.next || (busy && paging)) && <Button ref={next} busy={busy} data-testid="usage-billing-next"
+        onClick={() => page?.next && void load(page.next)}>
+        {t("orchestration.billNext")}
+      </Button>}
+      {opened && <Button data-testid="usage-billing-hide" onClick={() => {
+        setPage(undefined);
+        setState("idle");
+        setOpened(false);
+        setPaging(false);
+        first.current?.focus();
+      }} disabled={busy}>{t("orchestration.billHide")}</Button>}
+      <span data-testid="usage-billing-history-status" role={state === "failed" ? "alert" : "status"}>
+        {t(state === "failed" ? "orchestration.billError" : state === "busy" ? "orchestration.billLoading"
+          : page && !page.items.length && !page.unavailable ? "orchestration.billEmpty" : "orchestration.billHistoryHint")}
+      </span>
+    </div>
+    {page && <div data-testid="usage-billing-page">
+      {page.unavailable > 0 && <p>{t("orchestration.billUnavailable")} · {page.unavailable}</p>}
+      <ul>{page.items.map((item, index) => <BillingRow key={index} item={item} />)}</ul>
+    </div>}
+  </div>;
+}

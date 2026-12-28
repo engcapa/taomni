@@ -146,6 +146,11 @@ jobs:
           cargo test --locked --lib orchestration -- --test-threads=1 --show-output \
             2>&1 | tee ../evidence/unit-regressions.log
           grep -F 'r74_new_reservation_respects_instance_generation_without_reassigning_old_bills ... ok' ../evidence/unit-regressions.log
+          grep -F 'r83_conversion_preserves_full_width_and_never_rounds_a_positive_charge_to_zero ... ok' ../evidence/unit-regressions.log
+          grep -F 'r83_signed_subscription_and_currency_corrections_use_only_the_original_quote ... ok' ../evidence/unit-regressions.log
+          grep -F 'r83_missing_or_inconsistent_conversion_never_releases_a_hold ... ok' ../evidence/unit-regressions.log
+          grep -F 'r84_history_revalidates_latest_charge_across_restart_and_hides_private_inputs ... ok' ../evidence/unit-regressions.log
+          grep -F 'r84_cursor_rejects_intervening_import_and_never_projects_unverified_data ... ok' ../evidence/unit-regressions.log
           grep -F 'r82_renewal_requires_current_closing_amounts_before_archiving ... ok' ../evidence/unit-regressions.log
           grep -F 'r79_actual_cost_unknown_floor_and_lower_limit_warn_once_per_period ... ok' ../evidence/unit-regressions.log
           grep -F 'r79_failed_notification_rolls_back_reservation_or_settlement_and_retries_once ... ok' ../evidence/unit-regressions.log

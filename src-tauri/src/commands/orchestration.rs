@@ -227,10 +227,34 @@ pub(crate) async fn orchestration_cli_receipt(
     .map_err(|_| "orch.error.cliReceiptUnavailable".to_owned())?
 }
 
+#[tauri::command]
+pub(crate) async fn orchestration_billing_history(
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    generation: String,
+    cursor: Option<crate::orchestration::billing_receipts::history::Cursor>,
+) -> Result<serde_json::Value, String> {
+    use crate::orchestration::billing_receipts::history::{COMMAND, read};
+    let label = window.label().to_owned();
+    if label != "main" {
+        return Err("orch.error.scopeDenied".into());
+    }
+    let service = state.core.orchestration.service().clone();
+    let epoch = service
+        .capture_request_epoch(COMMAND)
+        .map_err(|e| e.message_key)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        read(&service, &label, epoch, &generation, cursor).map_err(|e| e.message_key)
+    })
+    .await
+    .map_err(|_| "orch.error.billingHistoryUnavailable".to_owned())?
+}
+
 pub(super) fn handles(command: &str) -> bool {
     matches!(
         command,
         "orchestration_cli"
+            | "orchestration_billing_history"
             | "orchestration_cli_receipt"
             | "orchestration_request"
             | "orchestration_subscribe"
@@ -241,6 +265,7 @@ pub(super) fn handles(command: &str) -> bool {
 pub(super) fn handle(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
     let handler: fn(tauri::ipc::Invoke<tauri::Wry>) -> bool = tauri::generate_handler![
         crate::commands::orchestration::orchestration_cli,
+        crate::commands::orchestration::orchestration_billing_history,
         crate::commands::orchestration::orchestration_cli_receipt,
         crate::commands::orchestration::orchestration_request,
         crate::commands::orchestration::orchestration_subscribe,

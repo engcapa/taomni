@@ -5,6 +5,7 @@ import { AlertTriangle, Coins, Cpu, RefreshCw } from "lucide-react";
 import { useT } from "../../lib/i18n";
 import type { OrchestrationTask } from "../../lib/orchestration/ipc";
 import { useOrchestrationStore, type UsageRange } from "../../stores/orchestrationStore";
+import { useVaultStore } from "../../stores/vaultStore";
 import { Button } from "../ui/Button";
 
 interface FleetUsageViewProps {
@@ -15,6 +16,8 @@ export function FleetUsageView({ tasks }: FleetUsageViewProps) {
   const t = useT();
   const capabilities = useOrchestrationStore((s) => s.capabilities);
   const generation = useOrchestrationStore((s) => s.generation);
+  const epoch = useVaultStore((s) => s.securityEpoch);
+  const locked = useVaultStore((s) => s.state === "locked" || s.transitionPending || s.requiresUnlock);
   const main = useOrchestrationStore((s) => s.windowLabel === "main");
   const connected = useOrchestrationStore((s) => s.connected);
   const usageSummary = useOrchestrationStore((s) => s.usageSummary);
@@ -156,7 +159,7 @@ export function FleetUsageView({ tasks }: FleetUsageViewProps) {
         </div>
       </div>
 
-      {hasLedgerCapability && main && connected && <FleetBillingImport key={generation} />}
+      {hasLedgerCapability && main && connected && !locked && <FleetBillingImport generation={generation} key={JSON.stringify([generation, epoch])} />}
       {(usageSummary?.pricingStale || usageSummary?.pricingUnverified) && (
         <div
           role="status"

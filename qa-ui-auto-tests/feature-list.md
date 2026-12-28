@@ -16697,6 +16697,26 @@ controls:
 - id: usage-source-filter
   selector: '[data-testid="usage-source-filter"]'
   kind: interactive
+- id: usage-billing-history
+  selector: '[data-testid="usage-billing-history"]'
+  kind: interactive
+  optional: true
+- id: usage-billing-history-status
+  selector: '[data-testid="usage-billing-history-status"]'
+  kind: display
+  optional: true
+- id: usage-billing-page
+  selector: '[data-testid="usage-billing-page"]'
+  kind: display
+  optional: true
+- id: usage-billing-next
+  selector: '[data-testid="usage-billing-next"]'
+  kind: interactive
+  optional: true
+- id: usage-billing-hide
+  selector: '[data-testid="usage-billing-hide"]'
+  kind: interactive
+  optional: true
 - id: usage-billing-statement
   selector: '[data-testid="usage-billing-statement"]'
   kind: interactive

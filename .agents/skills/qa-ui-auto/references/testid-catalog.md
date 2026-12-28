@@ -4052,6 +4052,11 @@
 - `[data-testid="usage-output-tokens"]` — display — F-WS-6.usage-output-tokens
 - `[data-testid="usage-range-30d"]` — interactive — F-WS-6.usage-range-30d
 - `[data-testid="usage-source-filter"]` — interactive — F-WS-6.usage-source-filter
+- `[data-testid="usage-billing-history"]` — interactive [optional] — F-WS-6.usage-billing-history
+- `[data-testid="usage-billing-history-status"]` — display [optional] — F-WS-6.usage-billing-history-status
+- `[data-testid="usage-billing-page"]` — display [optional] — F-WS-6.usage-billing-page
+- `[data-testid="usage-billing-next"]` — interactive [optional] — F-WS-6.usage-billing-next
+- `[data-testid="usage-billing-hide"]` — interactive [optional] — F-WS-6.usage-billing-hide
 - `[data-testid="usage-billing-statement"]` — interactive [optional] — F-WS-6.usage-billing-statement
 - `[data-testid="usage-billing-import"]` — interactive [optional] — F-WS-6.usage-billing-import
 - `[data-testid="usage-billing-status"]` — display [optional] — F-WS-6.usage-billing-status

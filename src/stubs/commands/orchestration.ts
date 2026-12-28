@@ -14,7 +14,7 @@ import type {
 import { addDocumentReview, cliFixture, localReceiptFixture, resetCliFixture } from "./orchestrationCli";
 import { retentionFixture, resetRetentionFixture } from "./orchestrationRetention";
 import { handleP3StubCommand, resetP3StubState } from "./orchestrationP3";
-import { usagePricingFixture, usageSummaryFixture } from "./orchestrationUsage";
+import { billingHistoryFixture, usagePricingFixture, usageSummaryFixture } from "./orchestrationUsage";
 import { budgetRenewalFixtureActive, handleBudgetRenewalFixture, handleAutomationFixture, resetBudgetRenewalFixture } from "./orchestrationBudget";
 
 const SAMPLE_DIFF_LINES = [
@@ -268,6 +268,7 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
     };
     return snapshot as unknown as T;
   }
+  if (cmd === "orchestration_billing_history") return billingHistoryFixture(args, state.generation) as T;
   if (cmd === "orchestration_cli_receipt") return localReceiptFixture(args) as T;
   if (cmd === "orchestration_cli") return cliFixture(args) as T;
   if (cmd === "orchestration_unsubscribe") {

@@ -221,6 +221,14 @@ steps:
     selector: '[data-testid="fleet-plan-approval-card"]'
     state: hidden
 - assert_no_runtime_errors: null
+- click: '[data-testid="fleet-tab-usage"]'
+- click: '[data-testid="usage-billing-history"]'
+- wait_for: '[data-testid="usage-billing-page"]'
+- assert_not_visible: '[data-testid="usage-billing-page"] li'
+- assert_not_visible: '[data-testid="usage-billing-next"]'
+- click: '[data-testid="usage-billing-hide"]'
+- assert_not_visible: '[data-testid="usage-billing-page"]'
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -391,11 +399,25 @@ verification:
     - {step: 110, expectation: Cancelling closes the preview.}
     - {step: 111, expectation: No uncaught runtime errors.}
     results: [96, 101, 103, 104, 106, 108, 110, 111]
+  - id: R10
+    requirement: Read billing history through real main-window IPC in a fresh disposable profile.
+    ui_standard: [UI-BTN-01, UI-PAT-06]
+    actions: [112, 113, 117]
+    checkpoints:
+    - {step: 114, expectation: Core returned a readable history page.}
+    - {step: 115, expectation: No invoices are synthesized from plans.}
+    - {step: 116, expectation: No next page for empty history.}
+    - {step: 118, expectation: Collapse removes history.}
+    - {step: 119, expectation: No runtime errors.}
+    results: [114, 115, 116, 118, 119]
   visual:
   - check: Layout, contrast and clipping
     method: manual
     reason: Review retained screenshot in current window and theme.
   native:
+  - check: Signed foreign invoice and revocation
+    method: external
+    reason: Verify real issuer statements against source and USD holds across restart. Deny detached reads and delayed replies after Vault lock or profile switch.
   - check: Closing amount changes between status and renewal
     method: external
     reason: Use the matching Core to correct a settled charge without moving its reset date. Verify the original review fails with no rollover and the updated approval archives exactly one corrected period.

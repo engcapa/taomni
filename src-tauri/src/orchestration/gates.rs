@@ -9,8 +9,10 @@ use uuid::Uuid;
 
 /// Durable marker set by Core, never supplied by an approval caller.
 pub(crate) fn is_main_only_event(event: &OrchestrationEvent) -> bool {
-    event.event_type == "domain.sqlite_metadata_read"
-        || (event.event_type.starts_with("approval.") && event.projection["desktopOnly"] == true)
+    matches!(
+        event.event_type.as_str(),
+        "domain.sqlite_metadata_read" | "usage.bill_verified"
+    ) || (event.event_type.starts_with("approval.") && event.projection["desktopOnly"] == true)
 }
 
 impl OrchestrationStore {

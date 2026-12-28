@@ -138,6 +138,31 @@ steps:
     value: ''
 - assert_disabled: '[data-testid="usage-billing-import"]'
 - assert_no_runtime_errors: null
+- click: '[data-testid="usage-billing-history"]'
+- assert_text:
+    selector: '[data-testid="usage-billing-page"]'
+    contains: Subscription credit (preview-plan) EUR 0.75
+- assert_text:
+    selector: '[data-testid="usage-billing-page"]'
+    contains: Net EUR 1.25
+- assert_text:
+    selector: '[data-testid="usage-billing-page"]'
+    contains: Budget amount USD 1.375
+- assert_text:
+    selector: '[data-testid="usage-billing-page"]'
+    contains: On hold
+- click: '[data-testid="usage-billing-next"]'
+- assert_not_visible: '[data-testid="usage-billing-next"]'
+- assert_text:
+    selector: '[data-testid="usage-billing-page"]'
+    contains: Could not reverify on this page · 1
+- click: '[data-testid="usage-billing-history"]'
+- assert_text:
+    selector: '[data-testid="usage-billing-page"]'
+    contains: qa-preview-eur
+- click: '[data-testid="usage-billing-hide"]'
+- assert_not_visible: '[data-testid="usage-billing-page"]'
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -263,6 +288,21 @@ verification:
     - {step: 67, expectation: Clearing the input resets the action.}
     - {step: 68, expectation: No runtime errors.}
     results: [58, 60, 61, 63, 65, 67, 68]
+  - id: R7
+    requirement: Separate preview subscription credits from original net, USD settlement and usage estimates. Replace pages and dismiss the projection.
+    ui_standard: [UI-BTN-01, UI-BTN-04, UI-PAT-06, UI-I18N-01]
+    actions: [69, 74, 77, 79]
+    checkpoints:
+    - {step: 70, expectation: Credit has source currency and plan.}
+    - {step: 71, expectation: Source net is displayed separately.}
+    - {step: 72, expectation: USD conversion is distinct.}
+    - {step: 73, expectation: No final settlement is claimed.}
+    - {step: 75, expectation: The final page has no next action.}
+    - {step: 76, expectation: Unavailable signature count stays visible.}
+    - {step: 78, expectation: Refresh returns to the first page.}
+    - {step: 80, expectation: Hiding history removes the projection.}
+    - {step: 81, expectation: No runtime errors.}
+    results: [70, 71, 72, 73, 75, 76, 78, 80, 81]
   visual:
   - check: Layout, contrast and clipping
     method: manual

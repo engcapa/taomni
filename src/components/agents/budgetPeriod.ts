@@ -24,7 +24,7 @@ export type Budget = {
   closedPeriods?: ClosedBudgetPeriod[];
 };
 
-function validNano(value: unknown): value is string {
+export function validNano(value: unknown): value is string {
   return typeof value === "string" && /^(0|[1-9]\d{0,38})$/.test(value) && BigInt(value) < (1n << 128n);
 }
 

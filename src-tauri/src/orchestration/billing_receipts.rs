@@ -1,4 +1,4 @@
-//! Import an independently signed full-turn USD statement. A single
+//! Import an independently signed full-turn statement. A single
 //! request, a cached estimate or a credential proof cannot settle a fence.
 use super::{
     billing_identity::{self as trust, Identity, Signed, authenticate, invalid, token},
@@ -10,6 +10,12 @@ use super::{
 use rusqlite::{OptionalExtension, params};
 use serde::Deserialize;
 use serde_json::{Value, json};
+
+#[path = "billing_currency.rs"]
+mod currency;
+
+#[path = "billing_history.rs"]
+pub(crate) mod history;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -27,6 +33,8 @@ struct Statement {
     metered_at_ms: i64,
     issued_at_ms: i64,
     currency: String,
+    usd_settlement: Option<currency::UsdSettlement>,
+    subscription: Option<currency::Subscription>,
     gross_nano: String,
     discount_nano: String,
     total_nano: String,
@@ -53,15 +61,12 @@ impl Statement {
         store: &OrchestrationStore,
         received: i64,
     ) -> Result<(u128, u128), OrchestrationError> {
-        let gross = amount(&self.gross_nano)?;
-        let total = amount(&self.total_nano)?;
-        if self.currency != "USD"
-            || self.revision < 1
+        let (gross, total) = self.usd_amounts()?;
+        if self.revision < 1
             || self.cycle_start_ms < 0
             || !(self.cycle_start_ms..self.cycle_end_ms).contains(&self.metered_at_ms)
             || self.issued_at_ms < self.metered_at_ms
             || self.issued_at_ms > received
-            || gross.checked_sub(amount(&self.discount_nano)?) != Some(total)
             || !token(&self.receipt_id)
             || !token(&self.dispatch_id)
             || !token(&self.reservation_turn_id)
@@ -144,6 +149,7 @@ impl OrchestrationStore {
             old.validate(self, *received)?;
             if bill.revision < *revision
                 || (bill.revision == *revision && prior != raw)
+                || !bill.same_terms(&old)
                 || bill.cycle_start_ms != old.cycle_start_ms
                 || bill.cycle_end_ms != old.cycle_end_ms
                 || bill.metered_at_ms != old.metered_at_ms
@@ -165,7 +171,7 @@ impl OrchestrationStore {
             params![bill.dispatch_id,bill.reservation_turn_id],|r|r.get(0)
         ).map_err(|e|store_err("check remaining hold",e))?;
         let result = json!({"receiptId":bill.receipt_id,"revision":bill.revision,
-            "totalNano":bill.total_nano,"held":held,"dispatchId":bill.dispatch_id});
+            "currency":bill.currency,"totalNano":bill.total_nano,"budgetNano":total.to_string(),"held":held,"dispatchId":bill.dispatch_id});
         let seq = if replay {
             self.watermark_seq().map_err(|_| invalid())?
         } else {

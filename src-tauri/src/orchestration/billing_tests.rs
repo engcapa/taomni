@@ -491,3 +491,6 @@ fn r74_new_reservation_respects_instance_generation_without_reassigning_old_bill
         .unwrap();
     assert_eq!(serde_json::from_str::<Identity>(&stored).unwrap(), original);
 }
+
+#[path = "billing_currency_tests.rs"]
+mod currency_tests;

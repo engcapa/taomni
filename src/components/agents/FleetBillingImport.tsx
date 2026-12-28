@@ -2,8 +2,10 @@ import { useEffect, useRef, useState } from "react";
 import { useT } from "../../lib/i18n";
 import { orchestrationRequest } from "../../lib/orchestration/ipc";
 import { Button } from "../ui/Button";
+import { FleetBillingHistory } from "./FleetBillingHistory";
+import { validNano } from "./budgetPeriod";
 
-type Receipt = { receiptId: string; revision: number; dispatchId: string; totalNano: string; held: boolean };
+type Receipt = { receiptId: string; revision: number; dispatchId: string; totalNano: string; currency?: string; budgetNano?: string; held: boolean };
 
 // Shape and response correlation only. Only Core authenticates the issuer,
 // validates the account and reconciles a charge with its reservation.
@@ -13,17 +15,19 @@ function expectedReceipt(input: string): Omit<Receipt, "held"> | undefined {
     const outer = JSON.parse(input);
     if (Object.keys(outer).length !== 2 || typeof outer.payload !== "string"
       || typeof outer.signatureHex !== "string" || !/^[a-fA-F0-9]{128}$/.test(outer.signatureHex)) return;
-    const { receiptId, revision, dispatchId, totalNano } = JSON.parse(outer.payload);
+    const { receiptId, revision, dispatchId, totalNano, currency = "USD", usdSettlement } = JSON.parse(outer.payload);
     if (![receiptId, dispatchId].every((s) => typeof s === "string" && /^[a-zA-Z0-9._:-]{1,128}$/.test(s))
-      || !Number.isSafeInteger(revision) || revision < 1 || typeof totalNano !== "string"
-      || !/^(0|[1-9]\d{0,38})$/.test(totalNano)) return;
-    return { receiptId, revision, dispatchId, totalNano };
+      || !Number.isSafeInteger(revision) || revision < 1 || !validNano(totalNano)
+      || typeof currency !== "string" || !/^[A-Z]{3}$/.test(currency)) return;
+    const budgetNano = currency === "USD" ? totalNano : usdSettlement?.totalNano;
+    if (!validNano(budgetNano) || (currency === "USD" && usdSettlement != null)) return;
+    return { receiptId, revision, dispatchId, totalNano, currency, budgetNano };
   } catch {
     return;
   }
 }
 
-export function FleetBillingImport() {
+export function FleetBillingImport({ generation }: { generation: string }) {
   const t = useT();
   const [statement, setStatement] = useState("");
   const [state, setState] = useState<"idle" | "pending" | "failed" | "held" | "settled">("idle");
@@ -43,9 +47,11 @@ export function FleetBillingImport() {
     try {
       const { ok, result } = await orchestrationRequest<Receipt>("usage.billing_import", { statement });
       if (!active.current) return;
-      if (!ok || typeof result?.held !== "boolean" || result.receiptId !== expected.receiptId
+      if (ok !== true || typeof result?.held !== "boolean" || result.receiptId !== expected.receiptId
         || result.revision !== expected.revision || result.dispatchId !== expected.dispatchId
-        || result.totalNano !== expected.totalNano) {
+        || result.totalNano !== expected.totalNano
+        || !((result.currency === expected.currency && result.budgetNano === expected.budgetNano)
+          || (expected.currency === "USD" && result.currency === undefined && result.budgetNano === undefined))) {
         setState("failed");
         return;
       }
@@ -70,7 +76,7 @@ export function FleetBillingImport() {
             if (e.key === "Escape" && statement) { e.stopPropagation(); setStatement(""); setState("idle"); }
           }} />
       </label>
-      <Button data-testid="usage-billing-import" disabled={busy || !expected}
+      <Button data-testid="usage-billing-import" busy={busy} disabled={!expected}
         onClick={() => void submit()}>{t("orchestration.billingImport")}</Button>
     </div>
     <p id="usage-bill-note" data-testid="usage-billing-status" role={invalid ? "alert" : "status"}>
@@ -78,5 +84,6 @@ export function FleetBillingImport() {
         : busy ? "orchestration.billingPending" : state === "held" ? "orchestration.billingHeld"
         : state === "settled" ? "orchestration.billingSettled" : "orchestration.billingHint")}
     </p>
+    {!busy && <FleetBillingHistory generation={generation} />}
   </div>;
 }

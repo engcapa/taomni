@@ -1,0 +1,149 @@
+//! Read-only, main-window projection. No envelope, credential identifiers,
+//! native session or worker-supplied body is returned to the renderer.
+use super::{Statement, authenticate, invalid};
+use crate::orchestration::{
+    contract::OrchestrationError, service::OrchestrationService, store::OrchestrationStore,
+};
+use rusqlite::params;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+
+pub(crate) const COMMAND: &str = "orchestration_billing_history";
+const PAGE_SIZE: usize = 12;
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct Cursor {
+    watermark: String,
+    offset: u32,
+}
+
+struct Fact {
+    dispatch: String,
+    turn: String,
+    revision: i64,
+    raw: String,
+    received: i64,
+}
+
+fn project(store: &OrchestrationStore, fact: &Fact) -> Result<Value, OrchestrationError> {
+    let bill: Statement = authenticate(&fact.raw)?;
+    let (_, net) = bill.validate(store, fact.received)?;
+    if bill.profile_generation != store.generation()
+        || bill.revision != fact.revision
+        || bill.dispatch_id != fact.dispatch
+        || bill.reservation_turn_id != fact.turn
+        || !store.current_bill_matches(&fact.dispatch, &fact.turn, net, 0)?
+    {
+        return Err(invalid());
+    }
+    // A verified invoice can still be held for missing exit evidence,
+    // contradictory usage or an unsettled reservation in any scope.
+    let settled:bool=store.conn.query_row(
+        "SELECT COUNT(*)>0 AND COUNT(*)=SUM(CASE WHEN state='settled' AND settled_nano=?3 THEN 1 ELSE 0 END)
+         FROM budget_reservations WHERE dispatch_id=?1 AND turn_id=?2",
+        params![fact.dispatch,fact.turn,net.to_string()], |r|r.get(0)
+    ).map_err(|_|invalid())?;
+    let account = json!([
+        store.generation(),
+        bill.identity.issuer,
+        bill.identity.provider,
+        bill.identity.account
+    ]);
+    let alias = hex::encode(Sha256::digest(account.to_string().as_bytes()));
+    Ok(json!({
+        "provider":bill.identity.provider, "accountAlias":&alias[..16],
+        "receiptId":bill.receipt_id, "revision":bill.revision.to_string(),
+        "cycleStartMs":bill.cycle_start_ms, "cycleEndMs":bill.cycle_end_ms, "meteredAtMs":bill.metered_at_ms,
+        "currency":bill.currency,"grossNano":bill.gross_nano,"discountNano":bill.discount_nano,
+        "coveredNano":bill.subscription.as_ref().map(|v|&v.covered_nano),
+        "planId":bill.subscription.as_ref().map(|v|&v.plan_id),
+        "totalNano":bill.total_nano, "budgetNano":net.to_string(),"held":!settled,
+    }))
+}
+
+fn page(store: &OrchestrationStore, cursor: Option<Cursor>) -> Result<Value, OrchestrationError> {
+    // Statements are append-only. Reject pagination across an import so that
+    // replacing an older revision cannot shift an unseen charge off a page.
+    let watermark = store
+        .conn
+        .query_row(
+            "SELECT COALESCE(MAX(rowid),0) FROM billing_turn_statements",
+            [],
+            |r| r.get::<_, i64>(0),
+        )
+        .map_err(|_| invalid())?
+        .to_string();
+    let offset = match cursor {
+        None => 0,
+        Some(c) if c.watermark == watermark && c.offset > 0 && c.offset % PAGE_SIZE as u32 == 0 => {
+            c.offset
+        }
+        _ => return Err(invalid()),
+    };
+    let mut query = store
+        .conn
+        .prepare(
+            "SELECT b.dispatch_id,b.reservation_turn_id,b.revision,b.envelope,b.received_at_ms
+         FROM billing_turn_statements b JOIN billing_identities i ON i.dispatch_id=b.dispatch_id
+         WHERE i.profile_generation=?1 AND NOT EXISTS (
+            SELECT 1 FROM billing_turn_statements newer WHERE newer.dispatch_id=b.dispatch_id
+             AND newer.reservation_turn_id=b.reservation_turn_id AND newer.revision>b.revision)
+         ORDER BY b.rowid DESC LIMIT ?2 OFFSET ?3",
+        )
+        .map_err(|_| invalid())?;
+    let facts = query
+        .query_map(
+            params![store.generation(), PAGE_SIZE as i64 + 1, offset],
+            |r| {
+                Ok(Fact {
+                    dispatch: r.get(0)?,
+                    turn: r.get(1)?,
+                    revision: r.get(2)?,
+                    raw: r.get(3)?,
+                    received: r.get(4)?,
+                })
+            },
+        )
+        .map_err(|_| invalid())?
+        .collect::<rusqlite::Result<Vec<_>>>()
+        .map_err(|_| invalid())?;
+    let next = if facts.len() > PAGE_SIZE {
+        Some(Cursor {
+            watermark,
+            offset: offset.checked_add(PAGE_SIZE as u32).ok_or_else(invalid)?,
+        })
+    } else {
+        None
+    };
+    let mut items = Vec::new();
+    let mut unavailable = 0;
+    for fact in facts.iter().take(PAGE_SIZE) {
+        match project(store, fact) {
+            Ok(value) => items.push(value),
+            Err(_) => unavailable += 1,
+        }
+    }
+    Ok(json!({"generation":store.generation(),"items":items,"unavailable":unavailable,"next":next}))
+}
+
+pub(crate) fn read(
+    service: &OrchestrationService,
+    window: &str,
+    epoch: u64,
+    generation: &str,
+    cursor: Option<Cursor>,
+) -> Result<Value, OrchestrationError> {
+    if window != "main" || generation != service.generation() || !service.is_primary_writer() {
+        return Err(invalid());
+    }
+    let store = service.store_guard()?;
+    if generation != store.generation() || service.is_vault_locked() {
+        return Err(invalid());
+    }
+    let value = page(&store, cursor)?;
+    drop(store);
+    let _guard = service.authority_guard(COMMAND, epoch)?;
+    Ok(value)
+}

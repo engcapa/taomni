@@ -41,3 +41,24 @@ export function usageSummaryFixture(params: Record<string, unknown>): UsageSumma
     bySource: [{ source, records: 1, totalTokens }],
   };
 }
+
+export function billingHistoryFixture(args: Record<string, unknown>, generation: string) {
+  if (!usagePricingFixture() || args.generation !== generation) {
+    throw new Error("Billing history unavailable in preview");
+  }
+  const cursor = args.cursor as { watermark: string; offset: number } | null;
+  if (cursor !== null) {
+    if (cursor?.offset !== 12 || cursor.watermark !== "13") throw new Error("Invalid cursor");
+    return { generation, next: null, unavailable: 1, items: [] };
+  }
+  return {
+    generation, next: { watermark: "13", offset: 12 }, unavailable: 11,
+    items: [{
+      provider: "codex", accountAlias: "1234567890abcdef", receiptId: "qa-preview-eur", revision: "2",
+      cycleStartMs: 1796083200000, cycleEndMs: 1798761600000, meteredAtMs: 1796169600000,
+      currency: "EUR", grossNano: "2500000000", discountNano: "500000000",
+      coveredNano: "750000000", planId: "preview-plan", totalNano: "1250000000",
+      budgetNano: "1375000000", held: true,
+    }],
+  };
+}
