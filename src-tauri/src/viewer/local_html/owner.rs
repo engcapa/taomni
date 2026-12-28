@@ -171,7 +171,19 @@ impl Owner {
             return 0;
         }
         state.windows.remove(&lease.label);
-        self.scope.close_window(&lease.label)
+        let mut revoked = 0;
+        if let Ok(mut profile) = self.scope.active() {
+            let owned = profile
+                .sessions
+                .values()
+                .filter(|doc| doc.owner_window == lease.label)
+                .cloned()
+                .collect::<Vec<_>>();
+            for doc in owned {
+                revoked += profile.grants.revoke_document(doc.source, &doc.entry_path);
+            }
+        }
+        revoked + self.scope.close_window(&lease.label)
     }
 
     pub(crate) fn set_locked(&self, locked: bool) {
@@ -317,13 +329,21 @@ impl Owner {
         state.verify(lease)?;
         self.current(lease, id, generation)?;
         let next = reload.commit(state.scripts, std::convert::identity)?;
+        self.scope
+            .active()?
+            .grants
+            .revoke_document(next.source, &next.entry_path);
         Ok(next.as_ref().into())
     }
 
     pub(crate) fn close(&self, lease: &Lease, id: &str, generation: u64) -> Result<()> {
         let state = self.lifecycle();
         state.verify(lease)?;
-        self.current(lease, id, generation)?;
+        let doc = self.current(lease, id, generation)?;
+        self.scope
+            .active()?
+            .grants
+            .revoke_document(doc.source, &doc.entry_path);
         self.scope
             .close_document(id, &lease.label)
             .map_err(|_| stale("preview-owner"))
@@ -349,6 +369,7 @@ impl Owner {
         let next_generation = profile.sessions.next_generation();
         let mut doc = current.rotate(next_generation, current.root.clone());
         doc.owner_window = target.label.clone();
+        profile.grants.revoke_document(doc.source, &doc.entry_path);
         profile.install(id, Arc::new(doc));
         Ok(next_generation)
     }
@@ -378,6 +399,7 @@ impl Owner {
         for current in &old {
             let mut doc = current.rotate(profile.sessions.next_generation(), current.root.clone());
             doc.allow_scripts = false;
+            profile.grants.revoke_document(doc.source, &doc.entry_path);
             profile.install(&current.document_id, Arc::new(doc));
         }
         Ok(old.len())

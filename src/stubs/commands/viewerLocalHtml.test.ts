@@ -140,6 +140,35 @@ describe("offline VFS authority and resource lifetime", () => {
     expect(page.querySelector("style")?.textContent).not.toContain("color:red");
   });
 
+  it("cannot use a delayed open to adopt a later generation of the same source", async () => {
+    const first = await open();
+    const pending = await grant();
+    const next = await send<LocalHtmlPreview>("reload", version(first.preview));
+    await expect(consume(pending.grantId)).rejects.toMatchObject({
+      code: "STALE_OWNER", detailId: "grant-unknown",
+    });
+    await expect(consume(pending.grantId)).rejects.toMatchObject({ detailId: "grant-unknown" });
+    expect(await snapshot()).toEqual([next]);
+    expect(await open()).toEqual({ kind: "reused", preview: next });
+  });
+
+  it.each(["grant", "open"])("a close during the %s read cannot bring a file back", async phase => {
+    const { preview } = await open();
+    const pending = await grant();
+    const untouched = await grant({ source: "local" });
+    let complete!: (value: ArrayBuffer) => void;
+    const reads = vi.mocked(vfsReadBytes);
+    reads.mockImplementationOnce(() => new Promise<ArrayBuffer>(resolve => { complete = resolve; }));
+    const reading = phase === "grant" ? grant() : consume(pending.grantId);
+    await vi.waitFor(() => expect(complete).toBeDefined());
+    await send("close", version(preview));
+    complete(files.get(path)!.slice().buffer);
+    await expect(reading).rejects.toMatchObject({ code: "STALE_OWNER", detailId: "preview-generation" });
+    expect(await snapshot()).toEqual([]);
+    expect(await consume(untouched.grantId)).toMatchObject({ kind: "opened", preview: { source: "local" } });
+    expect(URL.createObjectURL).toHaveBeenCalledTimes(2);
+  });
+
   it("preserves the first generation on a failed reload and revokes abandoned blobs", async () => {
     const { preview } = await open();
     vi.mocked(URL.createObjectURL).mockImplementationOnce(() => {

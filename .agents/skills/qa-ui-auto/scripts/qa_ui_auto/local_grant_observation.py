@@ -66,14 +66,20 @@ async (invoke, path, requestId, browser = false) => {
   if (result.kind !== "opened") return {opened: false};
   const first = result.preview;
   const version = ({id, generation}) => ({id, generation});
+  const rejectedBeforeExpiry = async grant => await deny(
+    () => send("open", {grantId: grant.grantId, requestId}), "grant-unknown"
+  ) && Date.now() < grant.expiresAt;
   let current = first;
+  let beforeClose;
   let checks;
   try {
     const replay = await deny(() => consume(), "grant-unknown");
     const repeated = await send("open", {grantId: (await grant()).grantId, requestId});
     const reuse = repeated.kind === "reused" && first.id === repeated.preview.id
       && first.token === repeated.preview.token && first.generation === repeated.preview.generation;
+    const beforeReload = await grant();
     current = await send("reload", version(first));
+    const staleAfterReload = await rejectedBeforeExpiry(beforeReload);
     const rotated = first.id === current.id && first.generation < current.generation
       && first.token !== current.token && first.url !== current.url
       && (browser ? current.url.startsWith("blob:") && first.url.startsWith("blob:")
@@ -81,17 +87,29 @@ async (invoke, path, requestId, browser = false) => {
       && current.source === "workspace";
     const staleClose = await deny(() => send("close", version(first)), "preview-generation");
     const snapshot = await send("snapshot");
-    checks = {offlineReturned, prohibited, foreign, wrongRequest, replay, reuse, rotated, staleClose,
+    beforeClose = await grant();
+    checks = {offlineReturned, prohibited, foreign, wrongRequest, replay, reuse, rotated, staleClose, staleAfterReload,
       preserved: snapshot.length === 1 && snapshot[0].token === current.token};
   } finally {
     await send("close", version(current));
   }
-  return {...legacy, ...checks, closed: (await send("snapshot")).length === 0};
+  const staleAfterClose = await rejectedBeforeExpiry(beforeClose);
+  if (!staleAfterClose || (await send("snapshot")).length) return {staleAfterClose, closed: false};
+  const fresh = await send("open", {grantId: (await grant()).grantId, requestId});
+  let freshOwner = false;
+  try {
+    freshOwner = fresh.kind === "opened" && fresh.preview.id !== current.id
+      && fresh.preview.token !== current.token && fresh.preview.generation > current.generation;
+  } finally {
+    if (fresh.preview) await send("close", version(fresh.preview));
+  }
+  return {...legacy, ...checks, staleAfterClose, freshOwner, closed: (await send("snapshot")).length === 0};
 }
 """
 
 OFFLINE_CHECKS = {"offlineReturned", "prohibited", "foreign", "wrongRequest", "replay",
-                 "reuse", "rotated", "staleClose", "preserved", "closed"}
+                 "reuse", "rotated", "staleClose", "staleAfterReload", "staleAfterClose", "freshOwner",
+                 "preserved", "closed"}
 
 
 # Exercise the renderer transaction against the real IndexedDB fixture. Parse

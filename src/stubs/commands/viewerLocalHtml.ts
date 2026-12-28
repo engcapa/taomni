@@ -22,6 +22,9 @@ interface Authority {
   ownsTemp(path: string): boolean;
 }
 
+type Selection = Pick<LocalHtmlPreview, "path" | "source">;
+type CheckSelection = () => void;
+const validating = new Set<Selection>();
 const grants = new Map<string, Pending>();
 const documents = new Map<string, Live>();
 let instance: string | null = null;
@@ -33,6 +36,7 @@ const lifetimeMs = 60_000;
 export function resetOfflineViewer(): void {
   instance = null;
   grants.clear();
+  validating.clear();
   for (const { preview } of documents.values()) URL.revokeObjectURL(preview.url);
   documents.clear();
 }
@@ -44,6 +48,25 @@ export function cancelOfflineGrant(id: string): void {
 function reject(detailId: string, code = "POLICY_DENIED"): never {
   throw { code, detailId, retryable: code === "STALE_OWNER" || code === "SOURCE_CHANGED" ||
     code === "NOT_FOUND" || detailId === "too-many-grants" || detailId === "too-many-previews" };
+}
+
+async function track<T>(selection: Selection, operation: (check: CheckSelection) => Promise<T>): Promise<T> {
+  if (validating.size >= 512) reject("too-many-grants", "TOO_LARGE");
+  const ticket = { path: selection.path, source: selection.source };
+  validating.add(ticket);
+  try {
+    return await operation(() => {
+      if (!validating.has(ticket)) reject("preview-generation", "STALE_OWNER");
+    });
+  } finally {
+    validating.delete(ticket);
+  }
+}
+
+function retireSelection(previous: Selection): void {
+  const matches = (value: Selection) => value.path === previous.path && value.source === previous.source;
+  for (const [id, { grant }] of grants) if (matches(grant)) grants.delete(id);
+  for (const ticket of validating) if (matches(ticket)) validating.delete(ticket);
 }
 
 function checkInstance(value: unknown, authority: Authority): void {
@@ -105,7 +128,7 @@ function existing(entry: Entry, reason: string | null) {
 
 async function render(
   authority: Authority, original: string, entry: Entry, reason: string | null,
-  operation: { initial: Pending } | { previous: LocalHtmlPreview },
+  operation: { initial: Pending; check: CheckSelection } | { previous: LocalHtmlPreview },
 ) {
   // Policy starts with scripts disabled until a committed preference is available.
   const allowScripts = false;
@@ -117,6 +140,7 @@ async function render(
     if (entry.identity !== reread.identity) reject("source-changed", "SOURCE_CHANGED");
     let id: string;
     if ("initial" in operation) {
+      operation.check();
       if (expired(operation.initial)) reject("grant-expired", "STALE_OWNER");
       const raced = existing(entry, reason);
       if (raced) return raced;
@@ -132,6 +156,7 @@ async function render(
     documents.set(id, { identity: entry.identity, preview });
     published = true;
     if ("previous" in operation) {
+      retireSelection(operation.previous);
       URL.revokeObjectURL(operation.previous.url);
       return { ...preview };
     }
@@ -172,17 +197,20 @@ export async function invokeOfflineViewer(input: unknown, authority: Authority):
       checkSource(source);
       checkText(path, 4096, "invalid-path");
       if (readOnlyReason != null) checkText(readOnlyReason, 256, "invalid-read-only-reason");
-      const entry = await readEntry(path, source, authority);
-      checkInstance(original, authority);
-      for (const [key, item] of grants) if (expired(item)) grants.delete(key);
-      if (grants.size >= 512) reject("too-many-grants", "TOO_LARGE");
-      const reason = readOnlyReason ?? (source === "remote-temp" ? source : undefined);
-      const grant: LocalHtmlGrant = {
-        grantId: token(), path: entry.path, name: entry.name, source, ownerWindow: "main",
-        ...(reason ? { readOnlyReason: reason } : {}), expiresAt: Date.now() + lifetimeMs, identityKey: entry.identity,
-      };
-      grants.set(grant.grantId, { grant, requestId, deadline: performance.now() + lifetimeMs });
-      return { ...grant };
+      return track({ path, source }, async check => {
+        const entry = await readEntry(path, source, authority);
+        checkInstance(original, authority);
+        check();
+        for (const [key, item] of grants) if (expired(item)) grants.delete(key);
+        if (grants.size >= 512) reject("too-many-grants", "TOO_LARGE");
+        const reason = readOnlyReason ?? (source === "remote-temp" ? source : undefined);
+        const grant: LocalHtmlGrant = {
+          grantId: token(), path: entry.path, name: entry.name, source, ownerWindow: "main",
+          ...(reason ? { readOnlyReason: reason } : {}), expiresAt: Date.now() + lifetimeMs, identityKey: entry.identity,
+        };
+        grants.set(grant.grantId, { grant, requestId, deadline: performance.now() + lifetimeMs });
+        return { ...grant };
+      });
     }
     case "open": {
       if (typeof grantId !== "string" || typeof requestId !== "string") reject("invalid-operation");
@@ -192,12 +220,15 @@ export async function invokeOfflineViewer(input: unknown, authority: Authority):
       grants.delete(grantId);
       if (expired(pending)) reject("grant-expired", "STALE_OWNER");
       const { grant } = pending;
-      const entry = await readEntry(grant.path, grant.source, authority);
-      checkInstance(original, authority);
-      if (entry.identity !== grant.identityKey) reject("source-changed", "SOURCE_CHANGED");
-      if (expired(pending)) reject("grant-expired", "STALE_OWNER");
-      const reason = grant.readOnlyReason ?? null;
-      return existing(entry, reason) ?? render(authority, original, entry, reason, { initial: pending });
+      return track(grant, async check => {
+        const entry = await readEntry(grant.path, grant.source, authority);
+        checkInstance(original, authority);
+        check();
+        if (entry.identity !== grant.identityKey) reject("source-changed", "SOURCE_CHANGED");
+        if (expired(pending)) reject("grant-expired", "STALE_OWNER");
+        const reason = grant.readOnlyReason ?? null;
+        return existing(entry, reason) ?? render(authority, original, entry, reason, { initial: pending, check });
+      });
     }
     case "snapshot":
       return [...documents.values()].map(({ preview }) => ({ ...preview })).sort((a, b) => a.generation - b.generation);
@@ -206,6 +237,7 @@ export async function invokeOfflineViewer(input: unknown, authority: Authority):
       if (typeof id !== "string" || typeof version !== "number" || !Number.isSafeInteger(version)) reject("invalid-operation");
       const { preview } = current(id, version);
       if (op === "close") {
+        retireSelection(preview);
         documents.delete(id);
         URL.revokeObjectURL(preview.url);
         return;

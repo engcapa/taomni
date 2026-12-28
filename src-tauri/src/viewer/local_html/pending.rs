@@ -6,7 +6,7 @@ use super::{FileIdentity, GrantRoot, LocalSource, PreviewAccessError, PreviewAcc
 use serde::Serialize;
 use std::{
     collections::HashMap,
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{Arc, Weak},
     time::Instant,
 };
@@ -86,9 +86,18 @@ pub(super) struct Validation {
     document_generation: u64,
 }
 
+/// A validation starts before the filesystem tells us its canonical path.
+/// Remember only the files retired while that bounded operation was alive.
+/// This avoids both an unbounded list of past paths and a profile-wide reset
+/// that would cancel an unrelated selection in another window.
+struct Validating {
+    ticket: Weak<Validation>,
+    retired: Vec<Arc<Path>>,
+}
+
 #[derive(Default)]
 pub(crate) struct PendingGrants {
-    validating: Vec<Weak<Validation>>,
+    validating: Vec<Validating>,
     records: HashMap<String, GrantRecord>,
     // Once consumed, a grant is never discoverable via peek or consume again.
     // The owning service can still revoke the exact in-flight allocation while
@@ -103,7 +112,7 @@ impl PendingGrants {
         generation: &str,
         document_generation: u64,
     ) -> Result<Arc<Validation>, PreviewAccessError> {
-        self.validating.retain(|weak| weak.strong_count() > 0);
+        self.validating.retain(|v| v.ticket.strong_count() > 0);
         if self.validating.len() >= MAX_PENDING_GRANTS {
             return Err(super::too_large("too-many-grants"));
         }
@@ -113,28 +122,38 @@ impl PendingGrants {
             generation: generation.to_owned(),
             document_generation,
         });
-        self.validating.push(Arc::downgrade(&validation));
+        self.validating.push(Validating {
+            ticket: Arc::downgrade(&validation),
+            retired: Vec::new(),
+        });
         Ok(validation)
     }
 
     pub(super) fn finish_validation(
         &mut self,
         validation: Arc<Validation>,
+        path: &Path,
     ) -> Result<u64, PreviewAccessError> {
         let ticket = Arc::downgrade(&validation);
         let index = self
             .validating
             .iter()
-            .position(|weak| weak.ptr_eq(&ticket))
+            .position(|v| v.ticket.ptr_eq(&ticket))
             .ok_or_else(|| stale("grant-revoked"))?;
-        self.validating.swap_remove(index);
+        let checked = self.validating.swap_remove(index);
+        if checked.retired.iter().any(|p| p.as_ref() == path) {
+            return Err(stale("preview-generation"));
+        }
         Ok(validation.document_generation)
     }
 
     pub(super) fn switch_generation(&mut self, generation: &str) {
         // Concurrent first opens of the same profile remain independent.
-        self.validating
-            .retain(|weak| weak.upgrade().is_some_and(|v| v.generation == generation));
+        self.validating.retain(|item| {
+            item.ticket
+                .upgrade()
+                .is_some_and(|v| v.generation == generation)
+        });
         self.records.clear();
         self.opening.clear();
     }
@@ -170,7 +189,7 @@ impl PendingGrants {
 
     pub(crate) fn revoke_source(&mut self, source: LocalSource) {
         self.validating
-            .retain(|weak| weak.upgrade().is_some_and(|v| v.source != source));
+            .retain(|item| item.ticket.upgrade().is_some_and(|v| v.source != source));
         self.records.retain(|_, r| r.source != source);
         self.opening
             .retain(|_, weak| weak.upgrade().is_some_and(|r| r.source != source));
@@ -178,11 +197,36 @@ impl PendingGrants {
 
     pub(crate) fn revoke_owner(&mut self, owner: &str) -> usize {
         self.validating
-            .retain(|weak| weak.upgrade().is_some_and(|v| v.owner != owner));
+            .retain(|item| item.ticket.upgrade().is_some_and(|v| v.owner != owner));
         let before = self.len();
         self.records.retain(|_, r| r.owner_window != owner);
         self.opening
             .retain(|_, weak| weak.upgrade().is_some_and(|r| r.owner_window != owner));
+        before - self.len()
+    }
+
+    /// Retire pending selections for this source across *all* windows. An
+    /// already-consumed grant may still be pinning the original file.
+    pub(super) fn revoke_document(&mut self, source: LocalSource, path: &Path) -> usize {
+        let mut retired: Option<Arc<Path>> = None;
+        self.validating.retain_mut(|item| {
+            let Some(ticket) = item.ticket.upgrade() else {
+                return false;
+            };
+            if ticket.source == source && !item.retired.iter().any(|p| p.as_ref() == path) {
+                if item.retired.len() >= MAX_PENDING_GRANTS {
+                    return false;
+                }
+                item.retired
+                    .push(retired.get_or_insert_with(|| Arc::from(path)).clone());
+            }
+            true
+        });
+        let keep = |r: &GrantRecord| r.source != source || r.canonical_path != path;
+        let before = self.len();
+        self.records.retain(|_, r| keep(r));
+        self.opening
+            .retain(|_, weak| weak.upgrade().is_some_and(|r| keep(&r)));
         before - self.len()
     }
 
@@ -526,6 +570,34 @@ mod tests {
             .unwrap();
         assert!(matches!(moved.root, GrantRoot::SingleFile));
         assert_eq!(moved.expires_at_instant, now + Duration::from_secs(1));
+    }
+
+    #[test]
+    fn canonical_path_revocation_during_validation_only_expires_matching_sources() {
+        let mut book = PendingGrants::default();
+        let selected = Path::new("chosen.htm");
+        let mut begin = |source| book.begin_validation("main", source, "profile", 7).unwrap();
+        let late = begin(LocalSource::Local);
+        let neighbor = begin(LocalSource::Local);
+        let other_source = begin(LocalSource::Workspace);
+        book.revoke_document(LocalSource::Local, selected);
+        let later_selection = book
+            .begin_validation("main", LocalSource::Local, "profile", 8)
+            .unwrap();
+        assert_eq!(
+            book.finish_validation(late, selected).unwrap_err().detail,
+            "preview-generation"
+        );
+        assert_eq!(
+            book.finish_validation(neighbor, Path::new("other.htm"))
+                .unwrap(),
+            7
+        );
+        assert_eq!(book.finish_validation(other_source, selected).unwrap(), 7);
+        assert_eq!(
+            book.finish_validation(later_selection, selected).unwrap(),
+            8
+        );
     }
 
     #[test]

@@ -148,7 +148,9 @@ impl<S: ManagedSession> Scope<S> {
         validation: Arc<Validation>,
     ) -> Result<(), PreviewAccessError> {
         let mut profile = self.active()?;
-        record.issued_generation = profile.grants.finish_validation(validation)?;
+        record.issued_generation = profile
+            .grants
+            .finish_validation(validation, &record.canonical_path)?;
         let generation = record.profile_generation.as_str();
         let mut removed = Vec::new();
         if profile.sessions.profile_generation() != Some(generation) {

@@ -176,6 +176,90 @@ async fn a_stale_reload_close_or_handoff_cannot_change_the_new_session() {
 }
 
 #[test]
+fn a_grant_predating_a_reload_or_window_move_cannot_activate_the_successor() {
+    let f = Fixture::new();
+    let original = f.open();
+    let late = f.grant(&f.main);
+    let renewed = f
+        .owner
+        .reload(&f.main, &original.id, original.generation)
+        .unwrap();
+    let result = f.owner.open(&f.main, &late, "request");
+    assert_eq!(result.unwrap_err().detail, "grant-unknown");
+    assert_eq!(f.owner.snapshot(&f.main).unwrap(), [renewed.clone()]);
+
+    let before_move = f.grant(&f.main);
+    f.owner
+        .move_document(&f.main, &f.second, &renewed.id, renewed.generation)
+        .unwrap();
+    let result = f.owner.open(&f.main, &before_move, "request");
+    assert_eq!(result.unwrap_err().detail, "grant-unknown");
+    assert!(f.owner.snapshot(&f.main).unwrap().is_empty());
+    assert_eq!(f.owner.snapshot(&f.second).unwrap()[0].id, original.id);
+}
+
+#[test]
+fn retiring_a_document_revokes_in_flight_and_cross_window_opens_only_for_that_selection() {
+    let f = Fixture::new();
+    let original = f.open();
+    let delayed = f.grant(&f.second);
+    let consumed = f
+        .owner
+        .scope
+        .consume_grant::<()>(&f.grant(&f.main), "main")
+        .unwrap()
+        .revalidate("main")
+        .unwrap();
+    let other = f
+        .owner
+        .grant(
+            &f.main,
+            Selection {
+                source: LocalSource::Local,
+                ..f.selection()
+            },
+        )
+        .unwrap();
+    f.owner
+        .close(&f.main, &original.id, original.generation)
+        .unwrap();
+    assert_eq!(
+        f.owner.publish(&f.main, consumed).unwrap_err().detail,
+        "grant-revoked"
+    );
+    assert_eq!(
+        f.owner
+            .open(&f.second, &delayed, "request")
+            .unwrap_err()
+            .detail,
+        "grant-unknown"
+    );
+    assert!(f.owner.snapshot(&f.main).unwrap().is_empty());
+    assert!(f.owner.snapshot(&f.second).unwrap().is_empty());
+    assert!(f.owner.open(&f.main, &other.grant_id, "request").is_ok());
+    let fresh = f.open();
+    assert_ne!(fresh.id, original.id);
+    let remote = f.grant(&f.second);
+    f.owner.detach(&f.main);
+    assert!(f.owner.open(&f.second, &remote, "request").is_err());
+}
+
+#[test]
+fn concurrent_initial_opens_can_still_reuse_one_unmodified_document() {
+    let f = Fixture::new();
+    let first = f.grant(&f.main);
+    let second = f.grant(&f.main);
+    let Opened::Opened { preview } = f.owner.open(&f.main, &first, "request").unwrap() else {
+        panic!("missing initial preview")
+    };
+    assert_eq!(
+        f.owner.open(&f.main, &second, "request").unwrap(),
+        Opened::Reused { preview }
+    );
+    assert_eq!(f.owner.snapshot(&f.main).unwrap().len(), 1);
+}
+
+#[test]
 fn label_reuse_lock_and_profile_shutdown_revoke_pending_and_live_operations() {
     let f = Fixture::new();
     let first = f.open();
