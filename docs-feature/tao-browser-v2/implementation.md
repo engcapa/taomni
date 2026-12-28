@@ -64,7 +64,7 @@
 | [01F](#task-01f) | Core Settings 与预览 UI | 01B、01C、01D、01E | V-01、V-02、V-13 | R-03 | IN_PROGRESS（`feat/browser-v2`，已修正分离窗预览、键盘与字号，Settings 目录和深链已准备；最终组及强制离线待前置） |
 | [01G](#task-01g) | 删除在线运行链并验证 Core-only | 01A～01F、01H | V-00、V-01、V-02、V-03、V-13 | R-01、R-04 | PLANNED |
 | [01H](#task-01h) | 抽取出口转发适配库 | 00A | V-03、V-09 | R-08 | IN_REVIEW（`feat/browser-v2`，Windows 实测通过；前置及托管未验收） |
-| [02A](#task-02a) | 原型供应链和签名包 | 00A | V-04 | R-05 | PLANNED |
+| [02A](#task-02a) | 原型供应链和签名包 | 00A | V-04 | R-05 | IN_PROGRESS（`feat/browser-v2`，用户明确要求同步推进 Windows CEF 隔离原型，00A 前置及正式签名未验收） |
 | [02B](#task-02b) | 控制端、主循环与沙箱对照 | 02A | V-04 | R-06 | PLANNED |
 | [02C](#task-02c) | 画面呈现与真实输入 | 02B | V-04 | R-07 | PLANNED |
 | [02D](#task-02d) | 隔离、路由与存储验证 | 02B、01H | V-04 | R-08、R-12 | PLANNED |
@@ -214,6 +214,8 @@
 - **qa-ui-auto 覆盖增强**　增强或承接 TC-MODULES-006、TC-MODULES-007。拟补 `TC-BV2-010`（N，`TC-BV2-010-signed-runtime.testcase.yaml`）。
 - **新增步骤与通过条件**　空 profile 安装匹配包，断网复核实际库路径和资源。缺 Helper、错误架构、链接越界、改动 DLL、空间不足均拒绝且旧版保留。原型包不进入用户目录。
 - **前置准备**　[CEF Windows 供应链预审](cef-supply-chain-preflight.md) 已核验两份绑定 crate、两份实际 Windows x64 归档、许可证与签名差异。signed 包无启动器，minimal 包中的两个启动器均未签名。离线校验脚本和 5 项合同测试通过；后续 Windows SDK 指定供应商目录逐件验签 236/236 通过，改动资源副本拒绝、原件复验通过，原生观测脚本测试扩至 16 项。Windows 临时目录同卷改名后复核 237 个文件及 6 个 x64 DLL 头，未写入插件目录；隔离签名构建、安装和真实 sandbox 验证仍待完成，02A 前置未验收。
+
+- **Windows 隔离原型**　按锁定版本的 [Windows 沙箱要求](https://github.com/chromiumembedded/cef/blob/89004482e7003e635a6178275ac8c294c1512103/docs/sandbox_setup.md#windows) 与[签名约定](https://github.com/chromiumembedded/cef/blob/89004482e7003e635a6178275ac8c294c1512103/docs/code_signing.md#windows)，评估同一构建的官方 bootstrap、相邻 chrome_elf 和应用 DLL 使用同一临时 QA 签名身份的打包路径。禁止向用户或机器证书库安装信任根。临时 QA 证据独立于生产签名、正式插件安装及 G-CEF-01。
 
 <a id="task-02b"></a>
 ### TASK-02B　控制端、主循环与沙箱对照
