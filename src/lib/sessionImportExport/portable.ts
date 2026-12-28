@@ -1,7 +1,7 @@
 import type { SessionConfig } from "../ipc";
 import { normalizeGroupPath } from "../sessionPaths";
-import { type SessionImportOptions, type SessionImportResult, type SessionExportResult, TAOMNI_FORMAT, SCHEMA_VERSION, LEGACY_FORMAT, type PortableSession, MAX_NAME_LENGTH, MAX_HOST_LENGTH, DEFAULT_PORTS } from "./model";
-import { assertImportSize, resolveNow, rowToSession, finalizeImportResult, slugify, limitRows, isRecord, firstString, cleanText, sanitizeSessionType, relativeFolderPath, sanitizePort, optionalCleanText, authMethodToPortable, sanitizeOptions, sanitizeInteger } from "./shared";
+import { type SessionImportOptions, type SessionImportResult, type SessionExportResult, TAOMNI_FORMAT, SCHEMA_VERSION, LEGACY_FORMAT, type PortableSession, MAX_NAME_LENGTH, DEFAULT_PORTS } from "./model";
+import { cleanSessionHost, assertImportSize, resolveNow, rowToSession, finalizeImportResult, slugify, limitRows, isRecord, firstString, cleanText, sanitizeSessionType, relativeFolderPath, sanitizePort, optionalCleanText, authMethodToPortable, sanitizeOptions, sanitizeInteger } from "./shared";
 
 
 export function parseTaomniSessions(text: string, options: SessionImportOptions = {}): SessionImportResult {
@@ -112,7 +112,7 @@ export function toPortableSession(session: SessionConfig, scopeFolder: string | 
     name: cleanText(session.name, MAX_NAME_LENGTH),
     type: sanitizeSessionType(session.session_type, []) ?? "SSH",
     folder_path: relativeFolderPath(session.group_path, scopeFolder),
-    host: cleanText(session.host, MAX_HOST_LENGTH),
+    host: cleanSessionHost(session.session_type, session.host),
     port: sanitizePort(session.port, DEFAULT_PORTS[session.session_type] ?? 0),
     username: optionalCleanText(session.username, MAX_NAME_LENGTH),
     auth: authMethodToPortable(session.auth_method),

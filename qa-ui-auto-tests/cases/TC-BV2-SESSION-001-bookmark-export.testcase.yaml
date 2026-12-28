@@ -1,0 +1,58 @@
+id: TC-BV2-SESSION-001
+title: Browser session exports preserve the complete bookmark destination
+description: >-
+  Create a Browser session with a destination longer than a plain server hostname.
+  Inspect both real renderer downloads for the original full URL including the
+  query and fragment. Saving and exporting must never open the destination.
+modes: [browser]
+covers: [F6.6, F-BROWSER-1]
+fixtures: [reset_db, browser_site]
+tags: [p1, session, export, links]
+timeout_sec: 150
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-bv2-export
+- click: '[data-testid="side-tab-sessions"]'
+- click: '[data-testid="session-new"]'
+- wait_for: '[data-testid="session-editor"]'
+- click: '[data-testid="session-proto-browser"]'
+- fill: {selector: '[data-testid="session-host"]', value: &destination 'https://example.test/manual/chapter-1234567890/chapter-1234567890/chapter-1234567890/chapter-1234567890/chapter-1234567890/chapter-1234567890/chapter-1234567890/chapter-1234567890/chapter-1234567890/chapter-1234567890/chapter-1234567890/chapter-1234567890/chapter-1234567890/chapter-1234567890/chapter-1234567890/chapter-1234567890/chapter-1234567890/chapter-1234567890/chapter-1234567890/chapter-1234567890/chapter-1234567890/chapter-1234567890/chapter-1234567890/chapter-1234567890/chapter-1234567890/chapter-1234567890/chapter-1234567890/end?view=full#last'}
+- click: '[data-testid="session-section-bookmark"]'
+- fill: {selector: '[data-testid="session-name"]', value: 'BV2 portable bookmark'}
+- click: '[data-testid="session-save"]'
+- wait_for: '[data-testid="session-tree-item"][data-session-name="BV2 portable bookmark"]'
+- right_click: {selector: '[data-testid="session-tree"]', position: {x: 16, y: 16}}
+- wait_for: '[data-testid="context-menu"]'
+- assert_download:
+    trigger: '[data-testid="context-menu"] >> text=/Export Taomni sessions/i'
+    filename: user-sessions.taomni-sessions.json
+    contains: ['BV2 portable bookmark', '"type": "Browser"', *destination]
+- right_click: {selector: '[data-testid="session-tree"]', position: {x: 16, y: 16}}
+- wait_for: '[data-testid="context-menu"]'
+- assert_download:
+    trigger: '[data-testid="context-menu"] >> text=/Export sessions as CSV/i'
+    filename: user-sessions.csv
+    contains: ['BV2 portable bookmark', 'Browser', *destination]
+- assert_system_open: {url: *destination, log: '${fixture.browser_site_system_log}', count: 0, timeout_sec: 3}
+- assert_not_visible: '[data-testid="browser-workspace"]'
+- assert_visible: '[data-testid="session-tree-item"][data-session-name="BV2 portable bookmark"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: BOOKMARK-EXPORT
+    requirement: Both export formats retain the full saved URL without opening it.
+    actions: [3, 4, 6, 7, 8, 9, 10, 12, 14, 15, 17]
+    checkpoints:
+    - {step: 11, expectation: 'The named bookmark is saved in the session tree.'}
+    - {step: 14, expectation: 'The downloaded JSON contains the full URL and bookmark name and type.'}
+    - {step: 17, expectation: 'The downloaded CSV contains the full URL and bookmark name and type.'}
+    - {step: 18, expectation: 'The system receiver remains empty.'}
+    - {step: 19, expectation: 'The browser workspace is not opened.'}
+    - {step: 20, expectation: 'The saved bookmark remains in the session tree.'}
+    - {step: 21, expectation: 'There are no renderer errors.'}
+    results: [11, 14, 17, 18, 19, 20, 21]
+  visual:
+  - {check: Export contents, method: automated, reason: The downloaded bytes contain the complete authored destination.}
+  native:
+  - {check: System save dialog, method: external, reason: Browser downloads cannot establish native file dialog behavior.}

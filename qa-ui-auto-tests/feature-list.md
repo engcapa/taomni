@@ -3837,6 +3837,7 @@ controls:
 
 ### 6.7 会话 import/export 工具 ✅
 - `src/lib/sessionImportExport.ts` 提供导入导出能力（含单元测试）
+- TC-BV2-SESSION-001 从会话树下载 JSON 和 CSV，核对长书签的完整地址、查询参数和片段，保存及导出均不打开网页。
 
 ---
 

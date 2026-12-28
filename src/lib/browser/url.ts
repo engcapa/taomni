@@ -1,4 +1,7 @@
 import { literalAddress } from "./literalAddress";
+import { MAX_URL_LENGTH } from "../webLinks/limits";
+
+export { MAX_URL_LENGTH };
 /**
  * Address-bar input, URL and search policy (design §3.1).
  *
@@ -10,7 +13,6 @@ import { literalAddress } from "./literalAddress";
 export const DEFAULT_SEARCH_TEMPLATE = "https://www.bing.com/search?q={query}";
 export const GOOGLE_SEARCH_TEMPLATE = "https://www.google.com/search?q={query}";
 export const DUCKDUCKGO_SEARCH_TEMPLATE = "https://duckduckgo.com/?q={query}";
-export const MAX_URL_LENGTH = 16_384;
 export const MAX_SEARCH_TEMPLATE_LENGTH = 2_048;
 export const MAX_QUERY_LENGTH = 2_048;
 
