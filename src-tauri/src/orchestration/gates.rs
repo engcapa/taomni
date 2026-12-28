@@ -281,6 +281,8 @@ impl OrchestrationStore {
                 "plan-review".into(),
                 "diff-review".into(),
                 "usage-ledger".into(),
+                "usage.import.progress".into(),
+                "usage.import.source".into(),
                 "p3.controls".into(),
                 "run.tools".into(),
                 #[cfg(unix)]

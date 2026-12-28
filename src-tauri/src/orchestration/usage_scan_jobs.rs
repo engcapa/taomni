@@ -1,5 +1,5 @@
 //! Profile-local, window-owned cancellation for usage import. Cancellation never
-//! needs the SQLite writer lock, which is held by the scan transaction.
+//! needs the SQLite writer lock, including between durable scan batches.
 
 use super::contract::{AuthenticatedPrincipal, ErrorCode, OrchestrationError};
 use super::domain_auth::is_desktop_human;
@@ -76,6 +76,21 @@ impl ScanJobs {
         }
         job.cancel.store(true, Ordering::Release);
         Ok(true)
+    }
+
+    pub(super) fn active_for(
+        &self,
+        actor: &AuthenticatedPrincipal,
+        id: &str,
+    ) -> Result<Option<bool>, OrchestrationError> {
+        verify_owner(actor)?;
+        let active = self.active.lock().map_err(|_| busy())?;
+        Ok(active
+            .as_ref()
+            .filter(|job| {
+                job.owner.0 == actor.subject && job.owner.1 == actor.channel && job.request_id == id
+            })
+            .map(|job| job.cancel.load(Ordering::Acquire)))
     }
 
     pub(super) fn cancel_all(&self) {

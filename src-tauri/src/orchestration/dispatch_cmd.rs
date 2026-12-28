@@ -13,7 +13,6 @@ use serde_json::{Value, json};
 #[derive(Clone)]
 pub(super) struct DispatchHostContext {
     pub vault_locked: bool,
-    pub usage_scan_cancel: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
     pub vault_epoch: u64,
     pub data_dir: Option<std::path::PathBuf>,
     pub resolved_settings_proxy: Result<Option<String>, String>,
@@ -612,61 +611,6 @@ pub(super) fn dispatch_command(
                 None,
                 "usage".to_string(),
             )
-        }
-        "usage.scan" => {
-            if principal.role != PrincipalRole::Human {
-                return Err(OrchestrationError::new(
-                    ErrorCode::HumanRequired,
-                    false,
-                    "orch.error.humanRequired",
-                ));
-            }
-            let dir = req_str(&req.params, "directory")?;
-            let account = req
-                .params
-                .get("accountScope")
-                .and_then(Value::as_str)
-                .unwrap_or("default");
-            let provider = req
-                .params
-                .get("provider")
-                .and_then(Value::as_str)
-                .unwrap_or("auto");
-            if !matches!(provider, "auto" | "claude" | "codex") {
-                return Err(OrchestrationError::new(
-                    ErrorCode::InvalidInput,
-                    false,
-                    "orch.error.invalidParams",
-                ));
-            }
-            let cancel = host.usage_scan_cancel.as_deref().ok_or_else(|| {
-                OrchestrationError::new(
-                    ErrorCode::RuntimeUnavailable,
-                    true,
-                    "orch.error.requestInFlight",
-                )
-            })?;
-            let report = super::usage_scanner::scan_authorized_directory(
-                store,
-                std::path::Path::new(&dir),
-                account,
-                provider,
-                cancel,
-                now,
-            )?;
-            let report_json = serde_json::to_value(report).unwrap_or(Value::Null);
-            let seq = store
-                .append_event(
-                    None,
-                    "usage-scan",
-                    1,
-                    "usage.scan_finished",
-                    &json!({"scanRequestId": req.request_id, "report": report_json,
-                    "owner": principal.channel}),
-                    now,
-                )
-                .map_err(|e| super::scheduler::store_msg_err(&e))?;
-            (seq, report_json, None, "usage-scan".to_string())
         }
         "usage.pricing_refresh" => super::usage_pricing_cmd::handle_usage_pricing_refresh(
             store, principal, req, now, host,

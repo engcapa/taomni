@@ -61,6 +61,7 @@ export function subscriptionFixture(
       ? { windowLabel: "main", capabilities: ["run.tools", "run.plan", "document.proposals"] } : {}),
     ...(fixture === "archived-run" && new URLSearchParams(window.location.search).get("undoCopies") === "1"
       ? { windowLabel: "main", capabilities: ["document.expiry"] } : {}),
+    ...(fixture === "usage-import" ? { windowLabel: "main", capabilities: ["usage.import.progress", "usage.import.source", "usage-ledger"] } : {}),
     ...(fixture === "delegate-plan" ? { windowLabel: "main", capabilities: ["delegate.plan", "run.plan", "run.tools", "model.review"] } : {}),
     ...(fixture === "acp-background" ? { windowLabel: "main", capabilities: ["acp.cancel"] } : {}),
     ...(modelReview ? { windowLabel: "main", capabilities: ["run.plan", "run.tools", "model.review", "document.proposals",

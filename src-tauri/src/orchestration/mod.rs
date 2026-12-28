@@ -52,6 +52,7 @@ pub mod delegate_mcp;
 mod delegate_plan;
 mod delegate_server;
 pub mod diff_review;
+mod directory_identity;
 pub mod dispatch;
 #[cfg(test)]
 mod dispatch_all_commands_tests;
@@ -192,6 +193,7 @@ mod supervisor_launch;
 mod supervisor_lease;
 pub mod supervisor_loop;
 pub mod usage;
+pub(crate) mod usage_import;
 pub mod usage_ledger;
 mod usage_pricing_cmd;
 #[cfg(test)]

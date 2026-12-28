@@ -10,6 +10,7 @@ import type {
   OrchestrationRun,
   OrchestrationTask,
 } from "../../lib/orchestration/ipc";
+import { directoryExample, importExample, resumeFixture, usageImportStatus } from "./orchestrationImport";
 import { checkpointFixture } from "./orchestrationCheckpoint";
 import { undoExpiryFixture } from "./orchestrationExpiry";
 import { workspaceJobFixture } from "./orchestrationWorkspaceJob";
@@ -43,6 +44,7 @@ interface StubHandoff {
 interface StubState {
   fixtureApplied?: string;
   dbCancelRequested?: boolean;
+  importStatusRead?: boolean;
   copyPreview?: string;
   jobStopRequested?: boolean;
   generation: string;
@@ -227,6 +229,8 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
     return subscriptionFixture(state, SAMPLE_DIFF_LINES) as T;
   }
   if (cmd === "orchestration_acp_background") return acpFixture(args, state.generation) as T;
+  if (cmd === "orchestration_usage_import_directory") return directoryExample(args, state.generation) as T;
+  if (cmd === "orchestration_usage_import_status") return usageImportStatus(args, state.generation, state) as T;
   if (cmd === "orchestration_document_expiry") return undoExpiryFixture(args, state.generation, state) as T;
   if (cmd === "orchestration_workspace_job") return workspaceJobFixture(args, state.generation, state) as T;
   if (cmd === "orchestration_database_session") return databaseFixture(args, state.generation, state) as T;
@@ -553,6 +557,7 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
     }
 
     if (command === "usage.scan") {
+      if (importExample()) return resumeFixture(params, requestId) as T;
       return {
         ok: true,
         requestId,

@@ -259,6 +259,54 @@ pub(crate) async fn orchestration_document_history(
 }
 
 #[tauri::command]
+pub(crate) async fn orchestration_usage_import_directory(
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    generation: String,
+    request_id: String,
+    directory: String,
+) -> Result<serde_json::Value, String> {
+    use crate::orchestration::usage_import;
+    let actor = AuthenticatedPrincipal::desktop_human(window.label(), now_ms());
+    let service = state.core.orchestration.service().clone();
+    let epoch = service
+        .capture_request_epoch(usage_import::REVIEW)
+        .map_err(|e| e.message_key)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        usage_import::check_directory(
+            &service,
+            &actor,
+            &generation,
+            epoch,
+            &directory,
+            &request_id,
+        )
+        .map_err(|e| e.message_key)
+    })
+    .await
+    .map_err(|_| "orch.error.runtimeUnavailable".to_owned())?
+}
+
+#[tauri::command]
+pub(crate) async fn orchestration_usage_import_status(
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    generation: String,
+) -> Result<serde_json::Value, String> {
+    use crate::orchestration::usage_import;
+    let actor = AuthenticatedPrincipal::desktop_human(window.label(), now_ms());
+    let service = state.core.orchestration.service().clone();
+    let epoch = service
+        .capture_request_epoch(usage_import::STATUS)
+        .map_err(|e| e.message_key)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        usage_import::status(&service, &actor, &generation, epoch).map_err(|e| e.message_key)
+    })
+    .await
+    .map_err(|_| "orch.error.runtimeUnavailable".to_owned())?
+}
+
+#[tauri::command]
 pub(crate) async fn orchestration_document_expiry(
     window: WebviewWindow,
     state: State<'_, AppState>,
@@ -507,6 +555,8 @@ pub(super) fn handles(command: &str) -> bool {
             | "orchestration_document_history"
             | "orchestration_document_recover"
             | "orchestration_document_expiry"
+            | "orchestration_usage_import_status"
+            | "orchestration_usage_import_directory"
             | "orchestration_billing_history"
             | "orchestration_cli_receipt"
             | "orchestration_request"
@@ -527,6 +577,8 @@ pub(super) fn handle(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
         crate::commands::orchestration::orchestration_document_history,
         crate::commands::orchestration::orchestration_document_recover,
         crate::commands::orchestration::orchestration_document_expiry,
+        crate::commands::orchestration::orchestration_usage_import_status,
+        crate::commands::orchestration::orchestration_usage_import_directory,
         crate::commands::orchestration::orchestration_billing_history,
         crate::commands::orchestration::orchestration_cli_receipt,
         crate::commands::orchestration::orchestration_request,

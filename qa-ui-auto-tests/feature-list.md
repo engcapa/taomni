@@ -17168,6 +17168,30 @@ controls:
 - id: fleet-settings-scan-dir
   selector: '[data-testid="fleet-settings-scan-dir"]'
   kind: interactive
+- id: fleet-settings-scan-refresh
+  selector: '[data-testid="fleet-settings-scan-refresh"]'
+  kind: interactive
+  optional: true
+- id: fleet-settings-scan-resume
+  selector: '[data-testid="fleet-settings-scan-resume"]'
+  kind: interactive
+  optional: true
+- id: fleet-settings-scan-browse
+  selector: '[data-testid="fleet-settings-scan-browse"]'
+  kind: interactive
+  optional: true
+- id: fleet-settings-scan-unverified
+  selector: '[data-testid="fleet-settings-scan-unverified"]'
+  kind: display
+  optional: true
+- id: fleet-settings-scan-progress
+  selector: '[data-testid="fleet-settings-scan-progress"]'
+  kind: display
+  optional: true
+- id: fleet-settings-scan-directory-state
+  selector: '[data-testid="fleet-settings-scan-directory-state"]'
+  kind: display
+  optional: true
 - id: fleet-settings-scan-run
   selector: '[data-testid="fleet-settings-scan-run"]'
   kind: interactive
@@ -17440,6 +17464,8 @@ R47：`TC-AGENT-030` 原有浏览器流程与精确控件保持不变；新增 n
 R78 由 `TC-AGENT-005` R3 核对同一派发的多张审批单、边界按钮和只拒绝当前目标。
 
 R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013` 要求完整目录、旧确认、分批保护和实际 CLI 的原生回执。
+
+R154–R157 由 `TC-AGENT-057` 核对用量导入中断、目录选择、重新校验和拒绝后恢复。真实目录读写、跨窗口、取消、Vault 锁定和提交中断须取得托管证据。
 
 R150–R153 由 `TC-AGENT-056` 核对检查点配额、旧引用和新树、撤销及替换失败。真实 Git 引用事务、临时索引和恢复必须取得托管证据。
 

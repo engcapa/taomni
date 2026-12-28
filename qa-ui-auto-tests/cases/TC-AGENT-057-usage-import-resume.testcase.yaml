@@ -1,0 +1,252 @@
+id: TC-AGENT-057
+title: Resume an explicitly selected usage import after interruption
+description: Renderer fixture for status recovery, directory selection and changed-source refusal. Hosted execution must prove
+  real file and SQLite effects and process interruption.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 120
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=usage-import&statusFailure=1
+- vault_first_run: qa-agent-057
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-settings-btn"]'
+- click: '[data-testid="fleet-settings-btn"]'
+- wait_for: '[data-testid="fleet-settings-scan-unverified"]'
+- assert_text:
+    selector: '[data-testid="fleet-settings-scan-unverified"]'
+    contains: Could not verify
+- assert_disabled: '[data-testid="fleet-settings-scan-run"]'
+- assert_not_visible: '[data-testid="fleet-settings-scan-resume"]'
+- click: '[data-testid="fleet-settings-scan-refresh"]'
+- wait_for: '[data-testid="fleet-settings-scan-resume"]'
+- assert_disabled: '[data-testid="fleet-settings-scan-resume"]'
+- assert_text:
+    selector: '[data-testid="fleet-settings-scan-progress"]'
+    contains: 8192 bytes
+- assert_text:
+    selector: '[data-testid="fleet-settings-scan-progress"]'
+    contains: 64 usage records
+- assert_text:
+    selector: '[data-testid="fleet-settings-scan-progress"]'
+    contains: Links skipped 1
+- assert_text:
+    selector: '[data-testid="fleet-settings-scan-progress"]'
+    contains: interrupted
+- fill:
+    selector: '[data-testid="fleet-settings-scan-dir"]'
+    value: relative
+- assert_text:
+    selector: '[data-testid="fleet-settings-scan-directory-state"]'
+    contains: Select one readable directory
+- assert_disabled: '[data-testid="fleet-settings-scan-resume"]'
+- click: '[data-testid="fleet-settings-scan-browse"]'
+- wait_for: '[data-testid="text-input-dialog-input"]'
+- click: '[data-testid="text-input-dialog-cancel"]'
+- assert_not_visible: '[data-testid="text-input-dialog"]'
+- assert_focus_on: '[data-testid="fleet-settings-scan-dir"]'
+- click: '[data-testid="fleet-settings-scan-browse"]'
+- wait_for: '[data-testid="text-input-dialog-input"]'
+- fill:
+    selector: '[data-testid="text-input-dialog-input"]'
+    value: /logs/example
+- click: '[data-testid="text-input-dialog-confirm"]'
+- assert_text:
+    selector: '[data-testid="fleet-settings-scan-directory-state"]'
+    contains: Directory checked
+- assert_enabled: '[data-testid="fleet-settings-scan-resume"]'
+- assert_not_visible: '[data-testid="fleet-settings-scan-status"]'
+- click: '[data-testid="fleet-settings-scan-resume"]'
+- wait_for: '[data-testid="fleet-settings-scan-status"]'
+- assert_text:
+    selector: '[data-testid="fleet-settings-scan-status"]'
+    contains: select the original directory
+- assert_text:
+    selector: '[data-testid="fleet-settings-scan-progress"]'
+    contains: 8192 bytes
+- press: Escape
+- assert_not_visible: '[data-testid="fleet-settings-modal"]'
+- click: '[data-testid="fleet-settings-btn"]'
+- wait_for: '[data-testid="fleet-settings-scan-resume"]'
+- assert_text:
+    selector: '[data-testid="fleet-settings-scan-status"]'
+    contains: select the original directory
+- assert_text:
+    selector: '[data-testid="fleet-settings-scan-progress"]'
+    contains: interrupted
+- press: Escape
+- assert_not_visible: '[data-testid="fleet-settings-modal"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Verify the current window and profile before showing committed progress or offering continuation.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-PAT-09
+    - UI-I18N-01
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 11
+    checkpoints:
+    - step: 3
+      expectation: The desktop is ready.
+    - step: 5
+      expectation: The user can inspect Runtime Settings.
+    - step: 7
+      expectation: A stale profile is rejected.
+    - step: 8
+      expectation: The reason for blocking another scan is visible.
+    - step: 9
+      expectation: Recheck status before a scan.
+    - step: 10
+      expectation: An unverified ticket is never offered.
+    - step: 12
+      expectation: The interrupted request is now verified.
+    - step: 13
+      expectation: A restart cannot recover the previous path.
+    - step: 14
+      expectation: Count only durable bytes.
+    - step: 15
+      expectation: Only committed records are shown.
+    - step: 16
+      expectation: Show discarded links separately.
+    - step: 17
+      expectation: The last request was interrupted.
+    results:
+    - 3
+    - 5
+    - 7
+    - 8
+    - 9
+    - 10
+    - 12
+    - 13
+    - 14
+    - 15
+    - 16
+    - 17
+  - id: R2
+    requirement: Reject an invalid path, cancel then confirm the directory picker and await the separate directory review.
+    ui_standard:
+    - UI-BTN-03
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-08
+    - UI-INP-09
+    - UI-DLG-04
+    - UI-PAT-07
+    actions:
+    - 18
+    - 21
+    - 23
+    - 26
+    - 28
+    - 29
+    checkpoints:
+    - step: 19
+      expectation: An invalid path is denied before scanning.
+    - step: 20
+      expectation: A relative location cannot replace the reviewed source.
+    - step: 22
+      expectation: A browser fixture represents only the path selection dialog.
+    - step: 24
+      expectation: Cancellation leaves the scan panel open.
+    - step: 25
+      expectation: Return focus to the chosen path.
+    - step: 27
+      expectation: Request an explicit selection again.
+    - step: 30
+      expectation: The sample path was checked against the selected profile.
+    - step: 31
+      expectation: Continue only with a verified source.
+    - step: 32
+      expectation: The directory picker does not trigger an import.
+    results:
+    - 19
+    - 20
+    - 22
+    - 24
+    - 25
+    - 27
+    - 30
+    - 31
+    - 32
+  - id: R3
+    requirement: Keep the failed request and prior committed position separate across Escape and reopen.
+    ui_standard:
+    - UI-KEY-01
+    - UI-DLG-04
+    - UI-PAT-09
+    - UI-I18N-01
+    actions:
+    - 33
+    - 37
+    - 39
+    - 43
+    checkpoints:
+    - step: 34
+      expectation: The directory changed between review and submit.
+    - step: 35
+      expectation: Return an actionable rejection without a raw log path.
+    - step: 36
+      expectation: The previous verified position is still available.
+    - step: 38
+      expectation: Escape dismisses only Settings.
+    - step: 40
+      expectation: A failed request cannot consume the previous ticket.
+    - step: 41
+      expectation: Reopening does not hide the error or resubmit the request.
+    - step: 42
+      expectation: No false completion of the earlier job.
+    - step: 44
+      expectation: Settings closes with the failure preserved.
+    - step: 45
+      expectation: The stale status, cancel and resubmission refusal remain recoverable.
+    results:
+    - 34
+    - 35
+    - 36
+    - 38
+    - 40
+    - 41
+    - 42
+    - 44
+    - 45
+  visual:
+  - check: Usage import recovery in Settings
+    method: manual
+    reason: Check long paths, skipped lines, focus return, large byte counts and translated state in both themes and font endpoints.
+  native:
+  - check: Per-owner import restart, input delivery and SQLite receipts
+    method: external
+    reason: Require orchestration_native_usage_import_resumes_only_durable_batches on disposable logs. Confirm native picker, drag,
+      paste, IME, keyboard, changed source, links, simultaneous writes, cancellation, Vault transition, separate windows, partial
+      lines and long-log throughput with matching native builds.
+ui_standard:
+- UI-BTN-01
+- UI-BTN-03
+- UI-BTN-04
+- UI-DLG-04
+- UI-I18N-01
+- UI-INP-01
+- UI-INP-02
+- UI-INP-08
+- UI-INP-09
+- UI-KEY-01
+- UI-PAT-07
+- UI-PAT-09

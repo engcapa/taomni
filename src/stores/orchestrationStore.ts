@@ -1,3 +1,5 @@
+import type { UsageScanState } from "../lib/orchestration/usageImport";
+import { usageImportActions, type UsageImportActions } from "./usageImportActions";
 /**
  * Zustand store for Taomni Agent Orchestration Platform (Fleet Feed, Diff Review, Usage).
  * Connects to desktop `orchestration_*` IPC (and browser preview stub in web QA).
@@ -39,21 +41,7 @@ export interface DiffAnnotation {
   originalSnippet?: string | null;
 }
 
-interface UsageScanReport {
-  filesScanned: number;
-  recordsUpserted: number;
-  cancelled: boolean;
-}
-
-interface UsageScanState {
-  requestId: string;
-  directory: string;
-  phase: "running" | "cancelling" | "completed" | "cancelled" | "failed";
-  report?: UsageScanReport;
-  cancelFailed?: boolean;
-}
-
-export interface OrchestrationUiState {
+export interface OrchestrationUiState extends UsageImportActions {
   usageScan: UsageScanState | null;
   syncedAt: number | null;
   capabilities: string[];
@@ -125,8 +113,6 @@ export interface OrchestrationUiState {
   discardAnnotation: (annotationId: string) => void;
   markReviewViewed: (snapshotId: string, reviewedBlob: string) => Promise<boolean>;
   fetchUsageSummary: (range?: UsageRange, source?: string) => Promise<UsageSummaryReport | null>;
-  scanUsageDirectory: (directory: string, provider?: string) => Promise<UsageScanReport | null>;
-  cancelUsageScan: () => Promise<boolean>;
   refreshUsagePricing: (opts?: {
     proxyMode?: "settings" | "custom" | "direct";
     proxyUrl?: string;
@@ -710,53 +696,7 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
     return resp.result;
   },
 
-  scanUsageDirectory: async (directory, provider = "auto") => {
-    const trimmed = directory.trim();
-    const initial = get();
-    if (!trimmed || !initial.connected || initial.usageScan?.phase === "running"
-        || initial.usageScan?.phase === "cancelling") return null;
-    const requestId = `usage-scan-${crypto.randomUUID()}`;
-    const isCurrent = () => get().generation === initial.generation && get().usageScan?.requestId === requestId;
-    set({ usageScan: { requestId, directory: trimmed, phase: "running" } });
-    const resp = await orchestrationRequest<UsageScanReport>("usage.scan", {
-      directory: trimmed,
-      provider,
-    }, requestId);
-    if (!isCurrent()) return null;
-    if (!resp.ok || !resp.result) {
-      set({ error: resp.error?.messageKey ?? "Usage scan failed",
-        usageScan: { requestId, directory: trimmed, phase: "failed" } });
-      return null;
-    }
-    const report = {
-      filesScanned: Number(resp.result.filesScanned ?? 0),
-      recordsUpserted: Number(resp.result.recordsUpserted ?? 0),
-      cancelled: resp.result.cancelled === true,
-    };
-    set({ usageScan: { requestId, directory: trimmed,
-      phase: report.cancelled ? "cancelled" : "completed", report } });
-    await get().fetchUsageSummary();
-    return isCurrent() ? report : null;
-  },
-
-  cancelUsageScan: async () => {
-    const initial = get();
-    const scan = initial.usageScan;
-    if (!scan || scan.phase !== "running") return false;
-    set({ usageScan: { ...scan, phase: "cancelling", cancelFailed: false } });
-    const resp = await orchestrationRequest<{ cancelRequested: boolean }>("usage.scan_cancel", {
-      scanRequestId: scan.requestId,
-    });
-    const current = get();
-    if (initial.generation !== current.generation || current.usageScan?.requestId !== scan.requestId
-        || current.usageScan.phase !== "cancelling") return false;
-    if (!resp.ok || resp.result?.cancelRequested !== true) {
-      set({ usageScan: { ...scan, phase: "running", cancelFailed: true } });
-      return false;
-    }
-    // Keep the busy state until the original scan returns its committed report.
-    return true;
-  },
+  ...usageImportActions(set, get),
 
   refreshUsagePricing: async (opts) => {
     const state = get();

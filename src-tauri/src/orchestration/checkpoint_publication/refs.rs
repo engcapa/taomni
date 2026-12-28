@@ -45,44 +45,8 @@ pub(super) fn oid(value: &str) -> bool {
             .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
 }
 
-#[cfg(unix)]
 fn directory_id(path: &Path) -> Result<String> {
-    use std::os::unix::fs::MetadataExt;
-    let meta = path.symlink_metadata().map_err(|_| changed())?;
-    if !meta.is_dir() {
-        return Err(changed());
-    }
-    Ok(format!("{}:{}", meta.dev(), meta.ino()))
-}
-
-#[cfg(windows)]
-fn directory_id(path: &Path) -> Result<String> {
-    use std::os::windows::{fs::OpenOptionsExt, io::AsRawHandle};
-    use winapi::um::fileapi::{BY_HANDLE_FILE_INFORMATION, GetFileInformationByHandle};
-    let file = std::fs::OpenOptions::new()
-        .read(true)
-        .custom_flags(0x0200_0000 | 0x0020_0000)
-        .open(path)
-        .map_err(|_| changed())?;
-    let mut info = std::mem::MaybeUninit::<BY_HANDLE_FILE_INFORMATION>::uninit();
-    // SAFETY: the owned directory handle remains open until the call has
-    // initialized its output. Do not accept a reparse point as identity.
-    if unsafe { GetFileInformationByHandle(file.as_raw_handle().cast(), info.as_mut_ptr()) } == 0 {
-        return Err(changed());
-    }
-    let info = unsafe { info.assume_init() };
-    if info.dwFileAttributes & 0x410 != 0x10 {
-        return Err(changed());
-    }
-    Ok(format!(
-        "{}:{}:{}",
-        info.dwVolumeSerialNumber, info.nFileIndexHigh, info.nFileIndexLow
-    ))
-}
-
-#[cfg(not(any(windows, unix)))]
-fn directory_id(_: &Path) -> Result<String> {
-    Err(changed())
+    crate::orchestration::directory_identity::directory_id(path).map_err(|_| changed())
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]

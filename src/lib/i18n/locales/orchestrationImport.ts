@@ -1,0 +1,31 @@
+export const importEN = {
+  importBrowse: "Browse…",
+  importDirectoryHint: "Enter, paste or drop one directory with Claude or Codex JSONL files.",
+  importPending: "Checking directory…",
+  importDirectoryReady: "Directory checked. Scanning includes subfolders and skips linked files.",
+  importInvalid: "Select one readable directory with an absolute path. Avoid links and extra spaces.",
+  importChanged: "The directory or saved import has changed. Refresh the status and select the original directory.",
+  importResume: "Continue previous import",
+  importRefresh: "Refresh scan status",
+  importProgress: "Saved {bytes} bytes in {batches} batches · {count} usage records processed",
+  importSkipped: "Malformed lines {bad} · Incomplete lines deferred {partial} · Links skipped {links}",
+  importUnverified: "Could not verify the current import. Refresh its status before starting another scan.",
+  importInterrupted: "The previous import was interrupted. Its last committed position was kept.",
+  importResumeHint: "Select the same directory to continue from saved positions. The previous path is not restored after a restart.",
+};
+
+export const importZHCN: typeof importEN = {
+  importBrowse: "浏览…",
+  importDirectoryHint: "输入、粘贴或拖入一个包含 Claude 或 Codex JSONL 文件的目录。",
+  importPending: "正在检查目录…",
+  importDirectoryReady: "目录已核对。扫描包含子目录，跳过链接文件。",
+  importInvalid: "请选择一个可读取的目录，使用绝对路径，避开链接及首尾空格。",
+  importChanged: "目录或导入记录已变化，请刷新状态并选择原目录。",
+  importResume: "继续上次导入",
+  importRefresh: "刷新扫描状态",
+  importProgress: "已提交 {bytes} 字节，共 {batches} 批 · 已处理 {count} 条用量记录",
+  importSkipped: "格式错误 {bad} 行 · 待补全 {partial} 行 · 跳过链接 {links} 个",
+  importUnverified: "无法核验当前导入，请刷新状态后再决定是否开始新扫描。",
+  importInterrupted: "上次导入已中断，已保留最后提交的位置。",
+  importResumeHint: "请选择同一目录，从上次保存的位置继续。重启后不会自动填入原路径。",
+};

@@ -1,3 +1,4 @@
+import { importEN, importZHCN } from "./orchestrationImport";
 import { checkpointEN, checkpointZHCN } from "./orchestrationCheckpoint";
 import { expiryEN, expiryZHCN } from "./orchestrationExpiry";
 import { jobEN, jobZHCN } from "./orchestrationWorkspaceJob";
@@ -7,6 +8,7 @@ import { acpEN, acpZHCN } from "./orchestrationAcp";
 import { ptyEN, ptyZHCN } from "./orchestrationPty";
 
 export const automationEN = {
+  ...importEN,
   ...checkpointEN,
   ...expiryEN,
   ...jobEN,
@@ -236,6 +238,7 @@ export const automationEN = {
 };
 
 export const automationZHCN = {
+  ...importZHCN,
   ...checkpointZHCN,
   ...expiryZHCN,
   ...jobZHCN,

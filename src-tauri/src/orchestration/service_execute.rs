@@ -102,7 +102,6 @@ impl OrchestrationService {
                 core_plugins: self.plugin_registry.clone(),
                 live_plugins: self.live_plugin_registry(),
                 previews: self.previews.clone(),
-                usage_scan_cancel: None,
             };
             let res = self.store_guard().and_then(|mut store| {
                 host_ctx.vault_locked = self.is_vault_locked();
@@ -285,34 +284,14 @@ impl OrchestrationService {
                 Err(err) => OrchestrationResponse::failure(request.request_id, err, None),
             };
         }
-        let scan_job = if request.command == "usage.scan" {
-            match self.scan_jobs.begin(principal, &request.request_id) {
-                Ok(job) => {
-                    // Close the gap between the earlier admission checks and registration.
-                    if self.is_frozen() || self.is_vault_locked() {
-                        self.scan_jobs.cancel_all();
-                        let error = if self.is_vault_locked() {
-                            OrchestrationError::new(
-                                ErrorCode::VaultLocked,
-                                true,
-                                "orch.error.vaultLocked",
-                            )
-                        } else {
-                            OrchestrationError::new(
-                                ErrorCode::RuntimeUnavailable,
-                                false,
-                                "orch.error.runtimeShuttingDown",
-                            )
-                        };
-                        return OrchestrationResponse::failure(request.request_id, error, None);
-                    }
-                    Some(job)
+        if request.command == "usage.scan" {
+            return match orch::usage_import::execute(self, principal, &request, request_epoch) {
+                Ok((seq, result, next)) => {
+                    OrchestrationResponse::success(request.request_id, seq, result, next)
                 }
-                Err(err) => return OrchestrationResponse::failure(request.request_id, err, None),
-            }
-        } else {
-            None
-        };
+                Err(error) => OrchestrationResponse::failure(request.request_id, error, None),
+            };
+        }
         let mut host_ctx = orch::dispatch_cmd::DispatchHostContext {
             vault_locked: self.is_vault_locked(),
             vault_epoch: request_epoch,
@@ -322,7 +301,6 @@ impl OrchestrationService {
             core_plugins: self.plugin_registry.clone(),
             live_plugins: self.live_plugin_registry(),
             previews: self.previews.clone(),
-            usage_scan_cancel: scan_job.as_ref().map(|job| job.token()),
         };
         let verify_domain_epoch = || {
             if request.command == "domain.execute" {
@@ -342,7 +320,6 @@ impl OrchestrationService {
             })?;
             Ok(outcome)
         });
-        drop(scan_job);
         match result {
             Ok((seq, result, next)) => {
                 if request.command == "checkpoint.capture" {

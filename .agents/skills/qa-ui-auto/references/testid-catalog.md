@@ -4171,6 +4171,12 @@
 - `[data-testid="fleet-diff-viewed-toggle"]` — interactive — F-WS-6.fleet-diff-viewed-toggle
 - `[data-testid="fleet-approval-transfer"]` — interactive — F-WS-6.fleet-approval-transfer
 - `[data-testid="fleet-settings-scan-dir"]` — interactive — F-WS-6.fleet-settings-scan-dir
+- `[data-testid="fleet-settings-scan-refresh"]` — interactive [optional] — F-WS-6.fleet-settings-scan-refresh
+- `[data-testid="fleet-settings-scan-resume"]` — interactive [optional] — F-WS-6.fleet-settings-scan-resume
+- `[data-testid="fleet-settings-scan-browse"]` — interactive [optional] — F-WS-6.fleet-settings-scan-browse
+- `[data-testid="fleet-settings-scan-unverified"]` — display [optional] — F-WS-6.fleet-settings-scan-unverified
+- `[data-testid="fleet-settings-scan-progress"]` — display [optional] — F-WS-6.fleet-settings-scan-progress
+- `[data-testid="fleet-settings-scan-directory-state"]` — display [optional] — F-WS-6.fleet-settings-scan-directory-state
 - `[data-testid="fleet-settings-scan-run"]` — interactive — F-WS-6.fleet-settings-scan-run
 - `[data-testid="fleet-settings-scan-cancel"]` — interactive [optional] — F-WS-6.fleet-settings-scan-cancel
 - `[data-testid="fleet-settings-scan-status"]` — display — F-WS-6.fleet-settings-scan-status
