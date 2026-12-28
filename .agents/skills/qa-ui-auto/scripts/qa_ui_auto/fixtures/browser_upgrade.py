@@ -7,15 +7,20 @@ import json
 import os
 from pathlib import Path
 import platform
+import re
 import shutil
 import sqlite3
 import subprocess
 import sys
 
 from .backup_policy import isolated_data_root
+from .browser_route_origin import owned_windows_origin
+from ..browser_upgrade_writer import BASELINE, CASE, REVISIONS
 
-CASE = "TC-BV2-UPGRADE-001"
-SOURCE = "9cc7e79f69beaa6f6d25f7352ad8d11ef1b6a0b7"
+SOURCES = {
+    CASE: ("browser_v0613", "TAOMNI_QA_BROWSER_V0613"),
+    BASELINE: ("browser_pre_v2", "TAOMNI_QA_BROWSER_PRE_V2"),
+}
 PROJECT = Path(__file__).resolve().parents[6]
 WRITER = Path(__file__).resolve().parents[1] / "browser_upgrade_writer.py"
 
@@ -39,11 +44,32 @@ def digest(path: Path) -> str:
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def retained(data: Path) -> dict:
+def identity_root(data: Path) -> tuple[Path, dict]:
+    """Resolve only the original ordinary identity and reject private residue."""
+    private = data / "browser/private-sessions"
+    if os.path.lexists(private):
+        require(private.resolve() == private and private.is_dir() and not any(private.iterdir()),
+                "private session survived the previous release")
+    base = data / "browser/identities"
+    index = regular(base / "directory.json", 256 * 1024)
+    directory = json.loads(index.read_bytes())
+    key = directory.get("defaultId")
+    entries = directory.get("identities")
+    require(directory.get("formatVersion") == 1 and isinstance(key, str)
+            and re.fullmatch("idn-[0-9a-f]{32}", key) and isinstance(entries, list)
+            and len(entries) == 1 and entries[0]["id"] == key and entries[0]["isDefault"] is True,
+            "unexpected legacy identity directory")
+    root = base / key
+    require(root.resolve() == root and root.is_dir(), "missing ordinary identity partition")
+    return root, {"directorySha256": digest(index), "privateSessionAbsent": True}
+
+
+def retained(data: Path, *, partitioned=False) -> dict:
     """Compare business rows rather than volatile SQLite pages or WAL bytes.
     Never decode or export old URLs, history titles, credentials or keys.
     """
-    root = data / "browser/private"
+    owner, extra = identity_root(data) if partitioned else (data / "browser", {})
+    root = owner / "private"
     key = regular(root / "key", 64 * 1024)
     database = regular(root / "browsing.sqlite", 16 * 1024 * 1024)
     for suffix in ("-shm", "-wal", "-journal"):
@@ -60,6 +86,7 @@ def retained(data: Path) -> dict:
         ).fetchall()
     require(len(rows) == 1 and rows[0][2] and rows[0][3], "expected exactly one ordinary visit")
     return {
+        **extra,
         "historyCount": len(rows),
         "historySha256": hashlib.sha256(json.dumps(rows).encode()).hexdigest(),
         "keySha256": digest(key),
@@ -68,19 +95,22 @@ def retained(data: Path) -> dict:
     }
 
 
-def requests(case_dir: Path) -> dict:
+def requests(case_dir: Path, *, partitioned=False) -> dict:
     log = regular(case_dir / "browser-site.jsonl", 2 * 1024 * 1024)
     rows = [json.loads(line) for line in log.read_text("utf8").splitlines()]
     records = [r for r in rows if r.get("event") == "request"]
     paths = [r["path"] for r in records if r.get("role") == "origin" and r.get("method") == "GET"]
     require(paths.count("/one") == 1 and paths.count("/icons/one.png") == 1,
             "expected the original page and icon exactly once")
+    if partitioned:
+        require(paths.count("/three") == 1 and paths.count("/icons/three.png") == 1,
+                "expected one temporary visit and icon")
     return {"count": len(records), "digest": hashlib.sha256(json.dumps(records, sort_keys=True).encode()).hexdigest()}
 
 
-def writer_root() -> Path:
-    supplied = os.environ.get("TAOMNI_QA_BROWSER_V0613")
-    require(bool(supplied), "provide the clean v0.6.13 QA build root for the upgrade case")
+def writer_root(case: str) -> Path:
+    supplied = os.environ.get(SOURCES[case][1])
+    require(bool(supplied), "provide the requested clean historical QA build root")
     root = Path(supplied)
     require(root.is_absolute() and root.resolve() == root and root.is_dir() and root != PROJECT,
             "expected an independent previous release worktree")
@@ -109,16 +139,19 @@ def run_writer(old: Path, args: dict, env: dict, log) -> None:
 
 
 def setup(ctx):
-    require(platform.system() == "Windows" and ctx.case_id == CASE,
-            "legacy browser writer is restricted to the Windows upgrade scenario")
-    require(tuple(ctx.fixtures) == ("reset_db", "browser_site", "browser_v0613"),
+    require(platform.system() == "Windows" and ctx.case_id in SOURCES,
+            "legacy browser writer is restricted to the Windows upgrade scenarios")
+    case = ctx.case_id
+    source, version = REVISIONS[case]
+    partitioned = case == BASELINE
+    require(tuple(ctx.fixtures) == ("reset_db", "browser_site", SOURCES[case][0]),
             "upgrade requires an empty profile and a controlled site")
     data = isolated_data_root(ctx)
     require(not any(data.iterdir()), "a new empty QA profile is required")
-    old = writer_root()
+    old = writer_root(case)
     report = Path(ctx.report_root).absolute()
     case_dir = Path(ctx.case_dir).absolute()
-    require(case_dir == report / CASE and case_dir.resolve() == case_dir,
+    require(case_dir == report / case and case_dir.resolve() == case_dir,
             "unexpected upgrade output")
     require(WRITER.resolve() == WRITER and WRITER.is_file(), "missing pinned writer")
     writer_sha256 = digest(WRITER)
@@ -127,8 +160,10 @@ def setup(ctx):
         program = shutil.which((ctx.cfg.get("webdriver") or {}).get(name) or fallback)
         require(program is not None, "missing native QA driver")
         drivers[name] = str(Path(program).resolve(strict=True))
-    args = {"report": str(report), "origin": ctx.values["browser_site_origin"], "drivers": drivers}
+    args = {"case": case, "report": str(report), "origin": ctx.values["browser_site_origin"], "drivers": drivers}
     require(args["origin"] == ctx.browser_site_servers.origin, "controlled site changed")
+    if partitioned:
+        require(owned_windows_origin(ctx, args["origin"]), "unverified pre-V2 test origin")
     # Use the release's own NativeHarness, with the same run-owned roots and
     # different driver sockets. An old runner cannot authorize a new binary.
     env = os.environ.copy()
@@ -139,11 +174,19 @@ def setup(ctx):
         run_writer(old, args, env, log)
     require(digest(WRITER) == writer_sha256, "writer changed during setup")
     receipt = json.loads(regular(case_dir / "previous/writer.json", 16 * 1024).read_bytes())
-    require(receipt.get("sourceCommit") == SOURCE and receipt.get("version") == "0.6.13"
+    require(receipt.get("sourceCommit") == source and receipt.get("version") == version
             and receipt.get("identifier") == "com.taomni.app.qa" and receipt.get("profile") == "release"
             and all(receipt.get(flag) is True for flag in
                     ["closed", "draftCreated", "temporaryReleased", "ordinaryLoaded"]),
             "incomplete historical writer evidence")
+    if partitioned:
+        require(all(receipt.get(key) is True for key in ("privateLoaded", "privateClosed", "privateReleased")),
+                "historical private window was not verified")
+        log = regular(data / "logs/Taomni QA.log", 2 * 1024 * 1024)
+        bindings = re.findall(r"native site binding: (OwnedPersistent|OwnedPrivate)",
+                              log.read_text(encoding="utf-8", errors="replace"))
+        require(bindings == ["OwnedPersistent", "OwnedPrivate"], "incorrect native store binding order")
+        receipt["physicalBindings"] = bindings
     candidate = json.loads((report / "native-isolation.json").read_bytes())
     require(candidate["identifier"] == receipt["identifier"] and candidate.get("profile") == "release"
             and candidate["binary_sha256"] != receipt["binarySha256"]
@@ -151,6 +194,7 @@ def setup(ctx):
     require(not os.path.lexists(data / "plugins/tao-browser"), "previous app installed a browser module")
     before = {"writer": receipt, "writerSha256": writer_sha256,
               "candidateSha256": candidate["binary_sha256"], "candidateSource": candidate["source_sha256"],
-              "retained": retained(data), "requests": requests(case_dir)}
+              "retained": retained(data, partitioned=partitioned),
+              "requests": requests(case_dir, partitioned=partitioned)}
     (case_dir / "upgrade-before.json").write_text(json.dumps(before, sort_keys=True, indent=2), "utf-8")
     ctx.browser_upgrade = before

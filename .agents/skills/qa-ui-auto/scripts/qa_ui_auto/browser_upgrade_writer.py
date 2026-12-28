@@ -1,4 +1,4 @@
-"""Launch only the pinned previous Windows QA release for TC-BV2-UPGRADE-001.
+"""Launch a pinned historical Windows QA release for a registered upgrade case.
 
 The calling fixture owns the data directory and a fixed loopback site. This
 process runs in the previous worktree, so its own NativeHarness checks its
@@ -18,6 +18,9 @@ from types import SimpleNamespace
 
 SOURCE = "9cc7e79f69beaa6f6d25f7352ad8d11ef1b6a0b7"
 CASE = "TC-BV2-UPGRADE-001"
+BASELINE = "TC-BV2-UPGRADE-002"
+BEFORE_V2 = "36fd55db92fccb9659924669f1d1d244352ac3d6"
+REVISIONS = {CASE: (SOURCE, "0.6.13"), BASELINE: (BEFORE_V2, "0.6.14")}
 DRAFT = "Browser v2 draft 草稿 <h1>unchanged</h1>"
 QA_ID = "com.taomni.app.qa"
 PROJECT = Path(__file__).resolve().parents[5]
@@ -28,7 +31,8 @@ def require(condition, message):
         raise ValueError(message)
 
 
-def verify_checkout(root: Path) -> None:
+def verify_checkout(root: Path, case: str) -> None:
+    source, version = REVISIONS[case]
     def git(*args):
         return subprocess.check_output(["git", "-C", str(root), *args],
                                        text=True, timeout=20).strip()
@@ -36,28 +40,33 @@ def verify_checkout(root: Path) -> None:
     require(root.is_absolute() and root.resolve() == root and root != PROJECT
             and Path(git("rev-parse", "--show-toplevel")).resolve() == root,
             "expected an independent previous release worktree")
-    require(git("rev-parse", "HEAD") == SOURCE and
-            git("rev-parse", "v0.6.13^{commit}") == SOURCE, "wrong legacy revision")
+    require(git("rev-parse", "HEAD") == source, "wrong legacy revision")
+    if case == CASE:
+        require(git("rev-parse", "v0.6.13^{commit}") == source, "wrong release tag")
     require(not git("status", "--porcelain", "--untracked-files=normal"),
             "historical worktree is dirty")
     require((root / "package.json").resolve() == root / "package.json"
-            and json.loads((root / "package.json").read_bytes())["version"] == "0.6.13",
+            and json.loads((root / "package.json").read_bytes())["version"] == version,
             "unexpected release version")
 
 
 def validate_args(args: dict) -> tuple[Path, str]:
-    require(set(args) == {"report", "origin", "drivers"}, "unexpected writer inputs")
+    require(set(args) == {"report", "origin", "drivers", "case"} and args["case"] in REVISIONS, "unexpected writer inputs")
     report = Path(args["report"])
     require(report.is_absolute() and report.resolve() == report
             and report.is_relative_to(PROJECT / "qa-ui-auto-report")
             and re.fullmatch(r"run-\d{8}-\d{6}-\d+", report.name),
             "expected the current QA run")
-    case = report / CASE
+    case = report / args["case"]
     require(case.resolve() == case and case.is_dir(), "expected the isolated upgrade case")
     origin = args["origin"]
-    require(re.fullmatch(r"http://127\.0\.0\.1:[1-9]\d{3,4}", origin)
+    host = "browser.taomni.test" if args["case"] == BASELINE else "127.0.0.1"
+    require(re.fullmatch(r"http://" + re.escape(host) + r":[1-9]\d{3,4}", origin)
             and 1024 <= int(origin.split(":")[-1]) <= 65535,
             "only the case-owned loopback origin is supported")
+    if args["case"] == BASELINE:
+        require(os.environ.get("TAOMNI_QA_BROWSER_SITE_PORT") == origin.split(":")[-1],
+                "missing Windows QA port mapping")
     manifest = json.loads((case / "browser-site-fixture.json").read_bytes())
     require(manifest["schema"] == "qa.browser-site.v2" and manifest["mode"] == "native"
             and manifest["origin"] == origin, "origin does not match the current site")
@@ -126,10 +135,73 @@ def verify_temp_selection(session):
         session.execute("delete window.__qaUpgradeTemp; return true;")
 
 
-def exercise(session, case_dir, cfg, origin, receipt):
+def visit_private_partition(session, step, case_dir, data, origin, receipt):
+    """Observe the actual transient store while its Windows WebView is open."""
+    from qa_ui_auto import browser_leave
+
+    step("click", '[data-testid="browser-identity"]')
+    step("click", '[data-testid="browser-private-new"]')
+    step("switch_window", {"selector": '[data-testid="browser-private-badge"]', "timeout_sec": 45})
+    step("assert_visible", '[data-testid="browser-private-badge"]')
+    step("assert_not_visible", '[data-testid="browser-identity-create"]')
+    address = '[data-testid="browser-address"]'
+    step("fill", {"selector": address, "value": origin + "/three"})
+    step("press", {"selector": address, "key": "Enter"})
+    step("assert_text", {"selector": '[data-testid="browser-tab"][data-active="true"]',
+                         "contains": "Site Three", "timeout_sec": 20})
+    step("assert_no_runtime_errors", None)
+    base = data / "browser/private-sessions"
+    require(base.resolve() == base and base.is_dir(), "missing temporary identity root")
+    entries = list(base.iterdir())
+    require(len(entries) == 1 and re.fullmatch(r"priv-[a-f0-9]{32}", entries[0].name)
+            and entries[0].resolve() == entries[0] and entries[0].is_dir(),
+            "expected one temporary identity")
+    marker = entries[0] / ".session-owner-v1"
+    require(marker.resolve() == marker and marker.is_file() and marker.stat().st_nlink == 1
+            and marker.stat().st_size == len(entries[0].name), "missing private-session owner")
+    receipt["privateLoaded"] = True
+    session.screenshot(case_dir / "legacy-private.png")
+    # On Windows the original viewer asks for a generic leave confirmation
+    # on a loaded site. Never click a dialog without first verifying its origin.
+    step("click", '[data-testid="window-close"]')
+    step("wait_for", '[data-testid="browser-leave-dialog"][open]')
+    dialog = session.execute(browser_leave.OBSERVE)
+    browser_leave.validate(dialog, "close", origin)
+    require(dialog["sources"] == [origin], "unexpected private leave target")
+    step("switch_window", {"selector": '[data-testid="sidebar-rail"]',
+                           "close_with": browser_leave.SELECTOR, "timeout_sec": 30})
+    step("assert_not_visible", '[data-testid="browser-private-badge"]')
+    step("assert_text", {"selector": '[data-testid="browser-tab"][data-active="true"]',
+                         "contains": "Site One", "timeout_sec": 20})
+    step("assert_no_runtime_errors", None)
+    receipt["privateClosed"] = True
+    # WebView2 can retain its private data directory past the native close.
+    # Use the original app's own reviewed retry action, never remove files
+    # from the test harness or let the candidate hide a pre-existing residue.
+    end = time.monotonic() + 2
+    while time.monotonic() < end and entries[0].exists():
+        time.sleep(.1)
+    receipt["privateRetry"] = entries[0].exists()
+    if receipt["privateRetry"]:
+        retry = '[data-testid="browser-private-cleanup-retry"]'
+        step("click", '[data-testid="browser-identity"]')
+        step("wait_for", {"selector": retry, "timeout_sec": 10})
+        session.screenshot(case_dir / "legacy-cleanup-pending.png")
+        # The Windows site-store release observation allows eight seconds.
+        # Retain the original pending state and dispatch the retry only once.
+        step("wait", 8)
+        step("click", retry)
+        step("wait_for", {"selector": retry, "state": "detached", "timeout_sec": 12})
+        step("click", '[data-testid="browser-identity-current"]')
+        step("wait_for", {"selector": '[data-testid="browser-identity-current"]', "state": "detached"})
+    require(not any(base.iterdir()), "private partition not released by the original browser")
+    receipt["privateReleased"] = True
+
+
+def exercise(session, case_dir, cfg, origin, receipt, data, case):
     from qa_ui_auto.native_steps import NativeStepContext, run_native_step
 
-    fixture = SimpleNamespace(case_id=CASE, case_dir=case_dir, values={}, step_index=0,
+    fixture = SimpleNamespace(case_id=case, case_dir=case_dir, values={}, step_index=0,
                               cfg=cfg, env={}, dry_run=False)
     ctx = NativeStepContext(session, case_dir, cfg, fixture_context=fixture)
 
@@ -163,14 +235,18 @@ def exercise(session, case_dir, cfg, origin, receipt):
     step("assert_no_runtime_errors", None)
     session.screenshot(case_dir / "legacy-ordinary.png")
     receipt["ordinaryLoaded"] = True
+    if case == BASELINE:
+        visit_private_partition(session, step, case_dir, data, origin, receipt)
 
 
 def write_profile(args: dict) -> None:
     require(sys.platform == "win32", "Windows QA only")
     old = Path.cwd()
-    verify_checkout(old)
     report, origin = validate_args(args)
-    case_dir = report / CASE / "previous"
+    case = args["case"]
+    verify_checkout(old, case)
+    source, version = REVISIONS[case]
+    case_dir = report / case / "previous"
     case_dir.mkdir()
     scripts = old / ".agents/skills/qa-ui-auto/scripts"
     sys.path.insert(0, str(scripts))
@@ -190,16 +266,16 @@ def write_profile(args: dict) -> None:
     require(data.is_dir() and not any(data.iterdir()), "expected an empty legacy QA profile")
     cfg = {"app": {"mode": "native", "native_binary": str(binary), "base_url": "http://127.0.0.1:5000"},
            "webdriver": driver_settings(args["drivers"])}
-    receipt = {"sourceCommit": SOURCE, "sourceSha256": identity["source_sha256"],
+    receipt = {"sourceCommit": source, "sourceSha256": identity["source_sha256"],
                "binarySha256": identity["binary_sha256"], "identifier": QA_ID,
-               "version": "0.6.13", "profile": "release", "closed": False}
+               "version": version, "profile": "release", "closed": False}
     try:
         with NativeHarness(cfg, case_dir, shared_data_env=isolated) as harness:
             require(all(os.environ.get(key) == value for key, value in isolated.items()),
                     "unexpected profile override")
             session = harness.create_session()
             try:
-                exercise(session, case_dir, cfg, origin, receipt)
+                exercise(session, case_dir, cfg, origin, receipt, data, case)
                 receipt["currentStep"] = ["exit", "normal-close"]
                 session.application_restart_observation = {}
                 close_application_window(

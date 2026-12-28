@@ -10,8 +10,8 @@ import unittest
 from unittest.mock import MagicMock, patch
 
 from qa_ui_auto import browser_upgrade_observation as observation
-from qa_ui_auto.fixtures import browser_v0613
-from qa_ui_auto.fixtures.browser_v0613 import CASE, PROJECT, WRITER, requests, retained
+from qa_ui_auto.fixtures import browser_upgrade
+from qa_ui_auto.fixtures.browser_upgrade import CASE, PROJECT, WRITER, requests, retained
 from qa_ui_auto.steps import StepError
 
 
@@ -55,12 +55,12 @@ class UpgradeEvidence(unittest.TestCase):
         child = MagicMock(pid=172, returncode=None)
         child.communicate.side_effect = subprocess.TimeoutExpired("writer", 240)
         child.poll.side_effect = [None, 1]
-        with patch.object(browser_v0613.subprocess, "Popen") as start, \
-                patch.object(browser_v0613.subprocess, "run") as stop, \
+        with patch.object(browser_upgrade.subprocess, "Popen") as start, \
+                patch.object(browser_upgrade.subprocess, "run") as stop, \
                 patch.dict("os.environ", {"SystemRoot": str(self.data)}):
             start.return_value.__enter__.return_value = child
             with self.assertRaises(subprocess.TimeoutExpired):
-                browser_v0613.run_writer(self.data, {}, {}, None)
+                browser_upgrade.run_writer(self.data, {}, {}, None)
         self.assertEqual(stop.call_args.args[0][1:], ["/PID", "172", "/T", "/F"])
         child.kill.assert_not_called()
 
@@ -120,6 +120,90 @@ class UpgradeEvidence(unittest.TestCase):
         (self.data / "plugins/tao-browser").mkdir(parents=True)
         with self.assertRaisesRegex(StepError, "module"):
             self.check()
+
+    def prepare_partition(self):
+        root = self.data / "browser/identities"
+        identity = "idn-" + "3" * 32
+        folder = root / identity
+        folder.mkdir(parents=True)
+        self.private.rename(folder / "private")
+        metadata = {"formatVersion": 1, "defaultId": identity,
+                    "identities": [{"id": identity, "isDefault": True}]}
+        index = root / "directory.json"
+        index.write_text(json.dumps(metadata), "utf-8")
+        with self.log.open("a", encoding="utf-8") as stream:
+            for url in ["/three", "/icons/three.png"]:
+                stream.write(json.dumps({"event": "request", "method": "GET",
+                                         "role": "origin", "path": url}) + "\n")
+        self.ctx.fixture_context.case_id = browser_upgrade.BASELINE
+        self.ctx.fixture_context.browser_upgrade = {
+            "retained": retained(self.data, partitioned=True),
+            "requests": requests(self.data, partitioned=True),
+        }
+        return index
+
+    def test_only_the_ordinary_visit_survives_and_no_second_window_is_allowed(self):
+        index = self.prepare_partition()
+        self.ctx.session = MagicMock()
+        self.ctx.session.request.return_value = {
+            "main": True, "count": 2, "overlay": True, "hidden": True, "extra": False,
+        }
+        for phase in ["startup", "restart"]:
+            receipt = json.loads(self.check(phase))
+            self.assertTrue(receipt["retained"]["privateSessionAbsent"])
+            self.assertEqual(receipt["retained"]["historyCount"], 1)
+            self.assertEqual(receipt["requests"]["count"], 4)
+            self.assertNotIn("idn-", str(receipt))
+            self.assertNotIn("/three", str(receipt))
+        baseline = self.ctx.session.request.return_value
+        for invalid in ({"extra": True}, {"count": 3}, {"hidden": False}, {"main": False}):
+            self.ctx.session.request.return_value = {**baseline, **invalid}
+            with self.assertRaisesRegex(StepError, "window"):
+                self.check()
+        self.ctx.session.request.return_value = baseline
+        index.write_text(index.read_text(encoding="utf-8") + "\n", "utf-8")
+        with self.assertRaisesRegex(StepError, "history"):
+            self.check()
+
+    def test_even_an_empty_private_partition_or_malformed_owner_is_rejected(self):
+        index = self.prepare_partition()
+        residue = self.data / "browser/private-sessions/priv-old"
+        residue.mkdir(parents=True)
+        with self.assertRaisesRegex(RuntimeError, "private session"):
+            self.check("restart")
+        self.assertTrue(residue.exists())
+        residue.rmdir()
+        state = json.loads(index.read_bytes())
+        state["defaultId"] = "../../other"
+        index.write_text(json.dumps(state), "utf-8")
+        with self.assertRaisesRegex(RuntimeError, "identity directory"):
+            self.check()
+
+    def test_the_private_visit_cannot_be_proved_by_ordinary_traffic(self):
+        with self.assertRaisesRegex(RuntimeError, "temporary visit"):
+            requests(self.data, partitioned=True)
+        self.prepare_partition()
+        self.log.write_text(self.log.read_text(encoding="utf-8").replace("/icons/three.png", "/different"),
+                            "utf-8")
+        with self.assertRaisesRegex(RuntimeError, "temporary visit"):
+            requests(self.data, partitioned=True)
+
+    def test_upgrade_writers_are_bound_to_their_registered_fixture_and_checkout(self):
+        ctx = self.ctx.fixture_context
+        ctx.cfg = {"app": {"mode": "native"}}
+        ctx.fixtures = ["reset_db", "browser_site", "browser_pre_v2"]
+        with patch.object(browser_upgrade.platform, "system", return_value="Windows"):
+            with self.assertRaisesRegex(RuntimeError, "controlled site"):
+                browser_upgrade.setup(ctx)
+            ctx.case_id = browser_upgrade.BASELINE
+            ctx.fixtures[-1] = "browser_v0613"
+            with self.assertRaisesRegex(RuntimeError, "controlled site"):
+                browser_upgrade.setup(ctx)
+        with patch.dict("os.environ", {"TAOMNI_QA_BROWSER_PRE_V2": str(self.data),
+                                       "TAOMNI_QA_BROWSER_V0613": "relative"}):
+            self.assertEqual(browser_upgrade.writer_root(browser_upgrade.BASELINE), self.data)
+            with self.assertRaises(RuntimeError):
+                browser_upgrade.writer_root(CASE)
 
     def test_redirected_historical_inputs_are_rejected(self):
         alias = self.data / "alias"

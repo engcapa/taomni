@@ -1,0 +1,96 @@
+id: TC-BV2-UPGRADE-002
+title: Preserve the ordinary identity and leave the prior private window closed across a Windows profile upgrade
+description: >-
+  TASK-00A and V-00. Use the design baseline 36fd55db9 with its own verified QA
+  release. Visit Site One in the ordinary window and Site Three in a newly
+  created private window. Observe a separate temporary partition and owner
+  while the private window is open. Confirm only its controlled leave prompt
+  and verify the original window and tab. If WebView2 cleanup is still pending,
+  use the historical app's retry action and require the partition to disappear.
+  Start a distinct candidate on the
+  same profile. Require the ordinary identity, its encrypted visit and draft,
+  no private partition, no browser module and no site or icon replay. Restart
+  the candidate and repeat the independent checks.
+modes: [native]
+native_platforms: [Windows]
+covers: [F-BROWSER-1, F-FILEOPEN-1, F-EXPLORER-1, F-Modules-1]
+fixtures: [reset_db, browser_site, browser_pre_v2]
+tags: [p0, regression, browser, private, lifecycle, upgrade]
+ui_standard: [UI-TAB-03, UI-DST-05, UI-WIN-02]
+timeout_sec: 360
+steps:
+- open: ${cfg.app.base_url}
+- wait_for: '[data-testid="sidebar-rail"]'
+- assert_browser_profile_upgrade: startup
+- assert_site_requests: {path: /one, count: 1, timeout_sec: 1.5}
+- assert_site_requests: {path: /icons/one.png, count: 1, timeout_sec: 1.5}
+- assert_site_requests: {path: /three, count: 1, timeout_sec: 1.5}
+- assert_site_requests: {path: /icons/three.png, count: 1, timeout_sec: 1.5}
+- assert_count: {selector: '[data-testid="browser-private-badge"]', equal: 0}
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="file-viewer"][data-active="true"][data-path^="untitled:"][data-dirty="true"]'
+- assert_count: {selector: '[data-testid="file-viewer"][data-path^="untitled:"]', equal: 1}
+- assert_items: {selector: '[data-testid="viewer-editor"] .cm-line', equals: ['Browser v2 draft 草稿 <h1>unchanged</h1>']}
+- assert_visible: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="viewer-tab-dirty"]'
+- assert_no_runtime_errors: null
+- screenshot: bv2-upgrade-identity-draft.png
+- native_restart_app:
+    expect_exit_confirmation:
+      title: Exit
+      message: There are 2 open tabs. Exit Taomni and close them?
+      confirm_label: Exit
+- wait_for: '[data-testid="file-viewer"][data-active="true"][data-path^="untitled:"][data-dirty="true"]'
+- assert_count: {selector: '[data-testid="file-viewer"][data-path^="untitled:"]', equal: 1}
+- assert_items: {selector: '[data-testid="viewer-editor"] .cm-line', equals: ['Browser v2 draft 草稿 <h1>unchanged</h1>']}
+- assert_visible: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="viewer-tab-dirty"]'
+- assert_count: {selector: '[data-testid="browser-private-badge"]', equal: 0}
+- assert_site_requests: {path: /one, count: 1, timeout_sec: 1.5}
+- assert_site_requests: {path: /icons/one.png, count: 1, timeout_sec: 1.5}
+- assert_site_requests: {path: /three, count: 1, timeout_sec: 1.5}
+- assert_site_requests: {path: /icons/three.png, count: 1, timeout_sec: 1.5}
+- assert_browser_profile_upgrade: restart
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: V-00-IDENTITY-UPGRADE
+    requirement: A real private visit leaves no recoverable session in the candidate or ordinary identity.
+    ui_standard: [UI-TAB-03, UI-DST-05]
+    actions: [1, 9]
+    checkpoints:
+    - {step: 2, expectation: 'The current app starts on the pre-refactor QA profile.'}
+    - {step: 3, expectation: 'A real prior private window and matching temporary owner were observed. Only the main window is visible, any prewarmed screenshot overlay is hidden, and one ordinary identity and one original history entry remain, with the same key, no private session directory or plugin, and no further requests.'}
+    - {step: 4, expectation: 'Only the prior ordinary app loaded Site One.'}
+    - {step: 5, expectation: 'Only the prior ordinary app loaded its icon.'}
+    - {step: 6, expectation: 'Only the prior private window loaded Site Three.'}
+    - {step: 7, expectation: 'Only that private window loaded its icon.'}
+    - {step: 8, expectation: 'No private badge appears in the candidate shell.'}
+    - {step: 10, expectation: 'The restored Explorer draft remains unsaved.'}
+    - {step: 11, expectation: 'There is exactly one untitled view across workspaces.'}
+    - {step: 12, expectation: 'The exact previous Unicode text appears in the source editor.'}
+    - {step: 13, expectation: 'The draft marker is visible on the original tab.'}
+    - {step: 14, expectation: 'No runtime errors occurred.'}
+    results: [2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14]
+  - id: V-00-IDENTITY-RESTART
+    requirement: A second candidate process keeps the draft, ordinary files and private cleanup without site replays.
+    ui_standard: [UI-TAB-03, UI-DST-05, UI-WIN-02]
+    actions: [16]
+    checkpoints:
+    - {step: 17, expectation: 'After the exact two-tab exit prompt the draft is recovered.'}
+    - {step: 18, expectation: 'Only one restored view exists.'}
+    - {step: 19, expectation: 'Content still matches the original draft.'}
+    - {step: 20, expectation: 'The unsaved marker remains visible.'}
+    - {step: 21, expectation: 'No private window is reactivated in the shell.'}
+    - {step: 22, expectation: 'The ordinary page request count is unchanged.'}
+    - {step: 23, expectation: 'The ordinary icon request count is unchanged.'}
+    - {step: 24, expectation: 'The private page request count is unchanged.'}
+    - {step: 25, expectation: 'The private icon request count is unchanged.'}
+    - {step: 26, expectation: 'Original directory, historical record, request set and key remain intact and the private partition and plugin stay absent. Only main is visible and the hidden screenshot overlay is the only allowed additional window.'}
+    - {step: 27, expectation: 'Restart completes without runtime errors.'}
+    results: [17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27]
+  native:
+  - {check: Real private window and lifecycle, method: automated, reason: The pinned old build creates the temporary partition and its owner file and closes the specific private WebView before the candidate takes the profile.}
+  - {check: Traffic and storage continuity, method: automated, reason: The origin observes both visits and independent read-only checks compare encrypted history and files across both candidate processes.}
+  - {check: Distribution upgrade, method: external, reason: This compares separately built QA versions without running a production installer.}
+  visual:
+  - {check: Private badge and retained draft, method: manual, reason: Review the old private title bar and candidate Explorer capture alongside the executable assertions.}

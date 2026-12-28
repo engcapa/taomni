@@ -246,6 +246,9 @@ requires_plugin:
 # the strict report would count as failures. Export the variables locally (or
 # in a dedicated job) to select and execute these cases.
 opt_in:
+  browser_pre_v2:
+    env: [TAOMNI_QA_BROWSER_PRE_V2]
+    reason: A separate clean checkout at design baseline 36fd55db9 with its verified Windows QA release and private windows is required.
   browser_v0613:
     env: [TAOMNI_QA_BROWSER_V0613]
     reason: A separate clean checkout of the pinned Windows v0.6.13 release with its own verified QA binary is required.
@@ -1649,6 +1652,7 @@ cases:
 - TC-BV2-SESSION-001
 - TC-BV2-TRANSFER-001
 - TC-BV2-UPGRADE-001
+- TC-BV2-UPGRADE-002
 - TC-BROWSER-033
 - TC-TERM-LINKS-002
 - TC-TERM-LINKS-003
