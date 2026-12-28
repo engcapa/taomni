@@ -325,7 +325,7 @@ def exercise(job: Job, pipe: LocalPipe, runtime: Path, output: Path, mode: str,
             record["blank"] = observe_members(job, runtime, topology.browser_pid)
             check_sandbox(record["blank"], record["expectedNetworkSid"])
             check_history(record, record["blank"])
-            if action == "deny":
+            if action in {"deny", "registered-deny"}:
                 require("loaded" not in seen and "script-ready" not in seen, "early fixture release")
                 job.terminate()
                 mark("denied-before-fixture")
@@ -389,22 +389,29 @@ def run_engine(package, runtime: Path, output: Path, mode: str) -> None:
         record["networkCodeAccess"] = observed_access(runtime, expected_sid)
         require(all(all(item.values()) for item in record["networkCodeAccess"].values()),
                 "missing inherited RX on network service files")
-        with network_profile(runtime, record), LocalPipe() as pipe, Job() as job:
-            environment = private_environment(cwd, pipe.nonce)
-            started = time.monotonic()
-            with JobTimeline(job, runtime, started, record):
-                job.launch(runtime / (HOST if mode.startswith("host-") else EXE), cwd, environment)
-                record["pid"] = job.pid
-                try:
-                    exercise(job, pipe, runtime, output, mode, record, started)
-                except Exception:
-                    capture_failure(job, runtime, record, started)
-                    raise
-                finally:
-                    record["remainingBeforeCleanup"] = sorted(job.members())
-                    if job.members():
-                        job.terminate()
-                    record["remainingAfterCleanup"] = sorted(job.members())
+        with LocalPipe() as pipe, Job() as job, network_profile(
+                runtime, record, precreate=mode == "registered-deny"):
+            try:
+                environment = private_environment(cwd, pipe.nonce)
+                started = time.monotonic()
+                with JobTimeline(job, runtime, started, record):
+                    job.launch(runtime / (HOST if mode.startswith("host-") else EXE), cwd, environment)
+                    record["pid"] = job.pid
+                    try:
+                        exercise(job, pipe, runtime, output, mode, record, started)
+                    except Exception:
+                        capture_failure(job, runtime, record, started)
+                        raise
+                    finally:
+                        record["remainingBeforeCleanup"] = sorted(job.members())
+                        if job.members():
+                            job.terminate()
+            finally:
+                # A setup or launch error can also leave a fresh profile.
+                # Its cleanup requires an independently observed empty Job.
+                if job.members():
+                    job.terminate()
+                record["remainingAfterCleanup"] = sorted(job.members())
         require(not record["remainingBeforeCleanup"] and not record["remainingAfterCleanup"],
                 "owned processes required unexpected cleanup")
         check_history(record)

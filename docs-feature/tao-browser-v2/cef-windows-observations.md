@@ -150,6 +150,12 @@ The remaining three Job processes were terminated and zero survived. CurrentUser
 
 The observer now preserves the first sample and can make up to four additional query-only checks during the next 32 ms. Only a still-running, restricted, identified child of the owned Job is eligible. No directory, file, identity or process rights are changed. A later sole thread may differ from the initial thread. Sampling stops on ambiguity or failure. The release gate is unchanged. All 84 Windows checks and eight independent loader controls passed. Receipt `loader-9fd8918b46dde881.json` has SHA-256 `5b060de3971985b50618c326b548ff8b7dbebd51782817c81aadd9d0a666c3f6`. The controls have no broker and do not exercise delayed token assignment.
 
+## Pre-registered network profile control
+
+The expected network package was absent after the failed host launch. A separate `registered-deny` mode tests whether provisioning the profile ahead of the broker changes that outcome. Windows creates the new path-derived package with zero capabilities. The runner checks both the returned SID and the new, private directory before the process starts. It refuses a pre-existing profile, never deletes a competing registration on a failed creation and requires an empty Job before removal. The probe accepts this mode only on its own. It cannot send a fixture command even if the blank document passes all live and historical checks. Ordinary modes continue to exercise the browser's own profile creation.
+
+The shared creation and cleanup path passed eight inert network-free loader controls, including readback before launch. Receipt `loader-a5731732d56320c6.json` has SHA-256 `85961cea11de49bd0b3ad18081794dd60db3232ac7dd49bb0fa6d70f74f64dcb`. All 89 local Windows Python tests passed. This diagnostic cannot establish production readiness.
+
 ## Repeating the control safely
 
 Run the Python 3.11+ tests from the repository root with the QA environment, Pillow with Win32 window capture, psutil and cryptography available. The Windows runner requires x64 MSVC, an offline Cargo cache and PowerShell 7.4+. Use the [offline build and installation procedure](cef-supply-chain-preflight.md) to obtain a new isolated QA build and independently retained receipt digest. Keep the QA certificate, temporary profiles, binaries and runtime observations outside version control.

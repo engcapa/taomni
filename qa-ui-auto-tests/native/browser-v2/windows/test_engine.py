@@ -109,6 +109,17 @@ class SupervisorTests(unittest.TestCase):
             self.drive([blank, ["heartbeat"], ready], [None] * 3, observations=[self.observed, self.observed, self.observed[:-1]])
         self.assertEqual(self.pipe.command.mock_calls, [call(b"H"), call(b"F")])
 
+    def test_prepared_profile_is_a_deny_only_control_with_no_early_release(self):
+        blank = [BOOTSTRAP, "profile-ready", "window 1", "blank"]
+        job, receipt = self.drive([blank], [None], "registered-deny")
+        self.pipe.command.assert_not_called()
+        job.terminate.assert_called_once()
+        self.assertEqual(receipt["events"][-1]["event"], "denied-before-fixture")
+        self.observed[-1].update(sandbox="none", appContainer=False, integrityRid=8192)
+        with self.assertRaisesRegex(ValueError, "network service"):
+            self.drive([blank], [None], "registered-deny")
+        self.pipe.command.assert_not_called()
+
     def test_interrupted_and_denied_controls_stop_in_the_required_phase(self):
         blank = [BOOTSTRAP, "profile-ready", "window 1", "blank"]
         job, receipt = self.drive([blank], [None], "deny")

@@ -46,6 +46,8 @@ def platform_trust(package: Package, runtimes: list[Path], record: dict):
 def run(source: Path, expected: str, modes: list[str]) -> Path:
     require(source.parent == WORK and source.name.startswith("candidate-"), "unexpected QA source")
     require(0 < len(modes) <= 10 and set(modes) <= set(MODES), "invalid modes")
+    require("registered-deny" not in modes or modes == ["registered-deny"],
+            "the pre-registered control requires a separate deny-only run")
     output = source / ("run-" + secrets.token_hex(8))
     output.mkdir()
     print("Output", output, flush=True)

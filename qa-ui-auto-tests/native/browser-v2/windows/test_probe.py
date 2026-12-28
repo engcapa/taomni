@@ -7,7 +7,8 @@ import unittest
 from unittest.mock import patch
 
 from package_qa import Package, guarded_cleanup, installed
-from probe import platform_trust
+from candidate import WORK
+from probe import platform_trust, run
 
 
 class ExternalTrustTests(unittest.TestCase):
@@ -21,6 +22,14 @@ class ExternalTrustTests(unittest.TestCase):
 
     def scope(self):
         return platform_trust(self.payload, [Path("a"), Path("b")], self.receipt)
+
+    def test_registration_diagnostic_cannot_be_combined_with_content_launches(self):
+        with patch("probe.installed") as install:
+            for modes in (["registered-deny", "window"], ["host-window", "registered-deny"],
+                          ["registered-deny", "registered-deny"]):
+                with self.assertRaisesRegex(ValueError, "separate deny-only"):
+                    run(WORK / "candidate-test", "unused", modes)
+            install.assert_not_called()
 
     def test_signals_do_not_replace_platform_checks(self):
         with patch("builtins.input", side_effect=[self.ready, self.restored]), \

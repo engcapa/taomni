@@ -46,30 +46,6 @@ def copy_pair(runtime: Path, hashes: dict[str, str]) -> None:
         require(file_digest(target) == digest, "changed loader control")
 
 
-def create_container(runtime: Path, record: dict) -> None:
-    """Register only the fresh, capability-free profile owned by this control."""
-    import ctypes as c
-    from ctypes import wintypes as w
-    from network_sandbox import free_sid, network_name, network_sid, userenv, validate_runtime
-    from win_process import PTR, api, display_sid
-
-    validate_runtime(runtime)
-    name = network_name(runtime / EXE)
-    require(record["expectedNetworkSid"] == network_sid(runtime / EXE)
-            and record["appContainerLifecycle"]["before"] == {"registered": False, "folder": False},
-            "expected an unused loader container")
-    create_profile = api(userenv, "CreateAppContainerProfile", w.LONG, w.LPCWSTR,
-                         w.LPCWSTR, w.LPCWSTR, PTR, w.DWORD, c.POINTER(PTR))
-    sid = PTR()
-    result = create_profile(name, "Taomni loader QA", "Temporary offline control", None, 0, c.byref(sid))
-    record["createResult"] = f"0x{result & 0xffffffff:08X}"
-    require(result == 0 and sid.value, "failed to create the isolated loader profile")
-    try:
-        require(display_sid(sid.value) == record["expectedNetworkSid"], "incorrect loader package identity")
-    finally:
-        free_sid(sid)
-
-
 def configure_access(runtime: Path, hashes: dict[str, str], access: str) -> dict[str, bool]:
     """Change only the two pinned, disposable copies, never their build inputs."""
     from network_sandbox import (authorize_runtime, current_user_sid, file_allow_entries, inherited_rx,
@@ -141,9 +117,8 @@ def execute(hashes: dict[str, str], mode: str, access: str, record: dict) -> Non
         env = private_environment(cwd, secrets.token_hex(16))
         env = {key: value for key, value in env.items() if not key.startswith("TAOMNI_CEF_QA_")}
         env.update(TAOMNI_LOADER_MODE=mode, TAOMNI_LOADER_TEST=network_name(runtime / EXE))
-        with network_profile(runtime, record), Job() as job:
+        with Job() as job, network_profile(runtime, record, precreate=True):
             try:
-                create_container(runtime, record)
                 with JobTimeline(job, runtime, time.monotonic(), record, control_image=IMAGE):
                     job.launch(runtime / IMAGE, cwd, env)
                     record["ownerPid"] = job.pid
@@ -202,7 +177,7 @@ def verify_controls(hashes: dict[str, str], runs: list[dict]) -> None:
         require(item.get("cleaned") is True and item.get("remainingAfterCleanup") == []
                 and item.get("createResult") == "0x00000000" and lifecycle.get("restored") is True
                 and lifecycle.get("before") == lifecycle.get("afterCleanup") == empty
-                and lifecycle.get("afterExit") == {"registered": True, "folder": True}
+                and lifecycle.get("beforeProcess") == lifecycle.get("afterExit") == {"registered": True, "folder": True}
                 and lifecycle.get("removeResult") == "0x00000000", "loader cleanup failed")
         require(re.fullmatch(r"S-1-15-2(?:-\d+){7}", item.get("expectedNetworkSid", ""))
                 and item.get("directoryRx") is (item["access"] != "no-tree")

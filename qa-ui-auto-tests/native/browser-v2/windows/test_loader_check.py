@@ -46,6 +46,7 @@ class LoaderTests(unittest.TestCase):
                     ]},
                     "appContainerLifecycle": {
                         "before": empty.copy(), "afterCleanup": empty.copy(), "restored": True,
+                        "beforeProcess": {"registered": True, "folder": True},
                         "afterExit": {"registered": True, "folder": True}, "removeResult": "0x00000000",
                     },
                 })
@@ -89,7 +90,7 @@ class LoaderTests(unittest.TestCase):
             runs[0].update(change)
             with self.subTest(change=change), self.assertRaises(ValueError):
                 verify_controls(self.hashes, runs)
-        for key in ["removeResult", "restored", "before", "afterExit", "afterCleanup"]:
+        for key in ["removeResult", "restored", "before", "beforeProcess", "afterExit", "afterCleanup"]:
             runs = deepcopy(self.runs)
             del runs[3]["appContainerLifecycle"][key]
             with self.assertRaises(ValueError):
