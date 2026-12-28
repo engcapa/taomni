@@ -28,6 +28,7 @@ use zeroize::Zeroizing;
 pub(super) struct Access {
     pub epoch: i64,
     pub account: String,
+    pub ceiling: Option<crate::orchestration::billing_ceiling::Ceiling>,
     grant: String,
     witness: String,
     reservation: String,
@@ -78,17 +79,15 @@ impl Bound {
         if !store.approved_model_plan(&self.task)? {
             return Err(denied());
         }
-        let strict: bool = store
+        let raw: String = store
             .conn
             .query_row(
-                "SELECT json_extract(spec_json,'$.turnMode') IS 'strict' FROM tasks WHERE id=?1",
+                "SELECT spec_json FROM tasks WHERE id=?1",
                 [&self.task],
                 |row| row.get(0),
             )
             .map_err(|_| denied())?;
-        if strict {
-            return Err(denied());
-        }
+        let spec: serde_json::Value = serde_json::from_str(&raw).map_err(|_| denied())?;
         let now = now_ms();
         let principal = service.leases.verify(
             self.lease_token()?.trim(),
@@ -155,12 +154,35 @@ impl Bound {
         } else {
             format!("resume-{epoch}")
         };
-        let reservation = budget(store, &self.dispatch, &turn, now)?;
+        let ceiling = self.manifest.ceiling(&login.identity)?;
+        if ceiling != login.ceiling {
+            return Err(denied());
+        }
+        if let Some(bound) = &ceiling {
+            store.verify_model_ceiling(
+                &self.dispatch,
+                epoch,
+                &login.identity,
+                bound,
+                &login.witness,
+            )?;
+        }
+        let required = if spec["turnMode"] == "strict" {
+            let bound = ceiling
+                .as_ref()
+                .filter(|c| c.fits(&spec))
+                .ok_or_else(denied)?;
+            Some(bound.total_nano_usd.parse::<u128>().map_err(|_| denied())?)
+        } else {
+            None
+        };
+        let reservation = budget(store, &self.dispatch, &turn, now, required)?;
         Ok(Access {
             epoch,
             grant,
             account: login.identity.account_alias(service.generation()),
             witness: login.witness,
+            ceiling,
             reservation,
         })
     }
@@ -172,7 +194,13 @@ impl Bound {
     }
 }
 
-fn budget(store: &OrchestrationStore, dispatch: &str, turn: &str, now: i64) -> Result<String> {
+fn budget(
+    store: &OrchestrationStore,
+    dispatch: &str,
+    turn: &str,
+    now: i64,
+    required: Option<u128>,
+) -> Result<String> {
     let mut query = store
         .conn
         .prepare(
@@ -197,12 +225,15 @@ fn budget(store: &OrchestrationStore, dispatch: &str, turn: &str, now: i64) -> R
             || reset != policy_reset
             || reset.is_some_and(|n| n <= now)
             || status.previous_period_unresolved
-            || number(&amount)? == 0
+            || number(&amount)? < required.unwrap_or(1)
             || number(&status.total_committed_nano)? > number(&limit)?
         {
             return Err(denied());
         }
         bound.push(json!([scope, amount, reset, limit]));
+    }
+    if required.is_some() && bound.is_empty() {
+        return Err(denied());
     }
     Ok(super::contract::digest(json!(bound).to_string().as_bytes()))
 }

@@ -551,3 +551,6 @@ fn r87_session_binding_rechecks_private_dispatch_copy_and_provisioned_seed() {
 #[cfg(target_os = "linux")]
 #[path = "provider_account_tests.rs"]
 mod provider_account_tests;
+
+#[path = "billing_ceiling_tests.rs"]
+mod billing_ceiling_tests;

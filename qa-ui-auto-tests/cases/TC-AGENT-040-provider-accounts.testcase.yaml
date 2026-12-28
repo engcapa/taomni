@@ -26,6 +26,9 @@ steps:
 - assert_text:
     selector: '[data-testid="confirm-dialog-message"]'
     contains: bbbbbbbbbbbbbbbb
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Signed maximum USD 0.25 per request × 3 requests = USD 0.75
 - assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
 - press:
     selector: '[data-testid="confirm-dialog-cancel"]'
@@ -60,7 +63,7 @@ verification:
   - id: R1
     requirement: The provider choice shows only a local alias, requires a selection and supports safe cancellation.
     ui_standard: [UI-BTN-01, UI-SEL-01, UI-DLG-06, UI-KEY-01, UI-PAT-06]
-    actions: [1, 2, 4, 6, 8, 11, 12, 15]
+    actions: [1, 2, 4, 6, 8, 11, 12, 16]
     checkpoints:
     - {step: 3, expectation: The app has started.}
     - {step: 5, expectation: Fleet is connected.}
@@ -68,23 +71,24 @@ verification:
     - {step: 9, expectation: The current account has a local alias.}
     - {step: 10, expectation: No change without a choice.}
     - {step: 13, expectation: The dialog identifies the other account.}
-    - {step: 14, expectation: Cancel is the safe initial focus.}
-    - {step: 16, expectation: Escape dismisses just the confirmation.}
-    - {step: 17, expectation: The current account remains unchanged.}
-    results: [3, 5, 7, 9, 10, 13, 14, 16, 17]
+    - {step: 14, expectation: The selected account guarantee is part of the personal review.}
+    - {step: 15, expectation: Cancel is the safe initial focus.}
+    - {step: 17, expectation: Escape dismisses just the confirmation.}
+    - {step: 18, expectation: The current account remains unchanged.}
+    results: [3, 5, 7, 9, 10, 13, 14, 15, 17, 18]
   - id: R2
     requirement: An unverified receipt cannot switch accounts or keep stale consent after a provider change.
     ui_standard: [UI-BTN-01, UI-BTN-04, UI-SEL-01, UI-PAT-06, UI-I18N-01]
-    actions: [18, 19, 22, 24, 26]
+    actions: [19, 20, 23, 25, 27]
     checkpoints:
-    - {step: 20, expectation: Preview refuses to fabricate success.}
-    - {step: 21, expectation: The old decision cannot be replayed.}
-    - {step: 23, expectation: A fresh read shows the prior account.}
-    - {step: 25, expectation: Provider changes clear the old alias.}
-    - {step: 27, expectation: A suspended selection requires review.}
-    - {step: 28, expectation: No unverified option appears.}
-    - {step: 29, expectation: No runtime errors.}
-    results: [20, 21, 23, 25, 27, 28, 29]
+    - {step: 21, expectation: Preview refuses to fabricate success.}
+    - {step: 22, expectation: The old decision cannot be replayed.}
+    - {step: 24, expectation: A fresh read shows the prior account.}
+    - {step: 26, expectation: Provider changes clear the old alias.}
+    - {step: 28, expectation: A suspended selection requires review.}
+    - {step: 29, expectation: No unverified option appears.}
+    - {step: 30, expectation: No runtime errors.}
+    results: [21, 22, 24, 26, 28, 29, 30]
   visual:
   - check: Account aliases and confirmation clarity
     method: manual

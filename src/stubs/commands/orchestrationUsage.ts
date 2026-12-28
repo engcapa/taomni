@@ -54,11 +54,12 @@ export function billingHistoryFixture(args: Record<string, unknown>, generation:
   return {
     generation, next: { watermark: "13", offset: 12 }, unavailable: 11,
     items: [{
-      provider: "codex", accountAlias: "1234567890abcdef", receiptId: "qa-preview-eur", revision: "2",
+      provider: "claude-code", accountAlias: "1234567890abcdef", receiptId: "qa-preview-eur", revision: "2",
       cycleStartMs: 1796083200000, cycleEndMs: 1798761600000, meteredAtMs: 1796169600000,
       currency: "EUR", grossNano: "2500000000", discountNano: "500000000",
       coveredNano: "750000000", planId: "preview-plan", totalNano: "1250000000",
       budgetNano: "1375000000", held: true,
+      ceiling: { totalNanoUsd: "1200000000", breached: true },
     }],
   };
 }

@@ -17,6 +17,7 @@ pub(super) struct Pin {
     identity: Identity,
     witness: String,
     slot: Option<String>,
+    ceiling: Option<super::billing_ceiling::Ceiling>,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Clone, PartialEq, Eq)]
@@ -25,6 +26,8 @@ pub(super) struct Login {
     pub(super) identity: Identity,
     pub(super) witness: String,
     pub(super) slot: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) ceiling: Option<super::billing_ceiling::Ceiling>,
 }
 
 tokio::task_local! {
@@ -67,6 +70,15 @@ fn record_pin(
         params![pin.dispatch,claim.epoch,store.generation,identity,now],
     ).map_err(|e|store_err("record billing reservation identity",e))?;
     store.pin_login_witness(&pin.identity, &pin.witness, now)?;
+    if let Some(ceiling) = &pin.ceiling {
+        store.bind_model_ceiling(
+            &pin.dispatch,
+            claim.epoch,
+            &pin.identity,
+            ceiling,
+            &pin.witness,
+        )?;
+    }
     if let Some(slot) = &pin.slot {
         let location = serde_json::json!(slot).to_string();
         let changed = store
@@ -83,6 +95,18 @@ fn record_pin(
         }
     }
     Ok(())
+}
+
+pub(super) fn bounded_claim(dispatch: &str, spec: &serde_json::Value) -> bool {
+    MANAGED_CLAIM
+        .try_with(|cell| {
+            cell.borrow()
+                .as_ref()
+                .filter(|pin| pin.dispatch == dispatch)
+                .and_then(|pin| pin.ceiling.as_ref())
+                .is_some_and(|bound| bound.fits(spec))
+        })
+        .unwrap_or(false)
 }
 
 pub(super) async fn launch<F: Future>(pin: Option<Pin>, future: F) -> F::Output {
@@ -396,6 +420,7 @@ impl OrchestrationStore {
             identity,
             witness,
             slot: location,
+            ceiling,
         }) = login
         {
             scopes.retain(|s| {
@@ -407,6 +432,7 @@ impl OrchestrationStore {
                     identity,
                     witness,
                     slot: location,
+                    ceiling,
                 }))
             });
         }

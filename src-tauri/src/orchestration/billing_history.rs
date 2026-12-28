@@ -49,6 +49,7 @@ fn project(store: &OrchestrationStore, fact: &Fact) -> Result<Value, Orchestrati
         "receiptId":bill.receipt_id, "revision":bill.revision.to_string(),
         "cycleStartMs":bill.cycle_start_ms, "cycleEndMs":bill.cycle_end_ms, "meteredAtMs":bill.metered_at_ms,
         "currency":bill.currency,"grossNano":bill.gross_nano,"discountNano":bill.discount_nano,
+        "ceiling":store.model_ceiling_history(&fact.dispatch,&fact.turn)?,
         "coveredNano":bill.subscription.as_ref().map(|v|&v.covered_nano),
         "planId":bill.subscription.as_ref().map(|v|&v.plan_id),
         "totalNano":bill.total_nano, "budgetNano":net.to_string(),"held":!settled,

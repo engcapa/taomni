@@ -650,7 +650,10 @@ impl OrchestrationStore {
         if spec["turnMode"] == "strict" {
             // The CLI estimates spend after requests. It cannot itself
             // prevent an online provider from exceeding a USD ceiling.
-            if self.approved_model_plan(task_id)?
+            let online_unbounded = self.approved_model_plan(task_id)?
+                && (!super::billing_admission::bounded_claim(dispatch_id, &spec)
+                    || active_scopes.is_empty());
+            if online_unbounded
                 || !super::run_budget::supports_cap(&agent)
                 || super::run_budget::launch_limit(&spec).is_none()
             {

@@ -4,6 +4,8 @@ import { confirmAppDialog } from "../../lib/appDialogs";
 import { useT } from "../../lib/i18n";
 import { useOrchestrationStore } from "../../stores/orchestrationStore";
 import { useVaultStore } from "../../stores/vaultStore";
+import { validCeiling, type ChargeCeiling } from "../../lib/orchestration/chargeCeiling";
+import { usd } from "./budgetPeriod";
 import { Button } from "../ui/Button";
 
 type Provider = "claude-code" | "codex";
@@ -14,6 +16,7 @@ type Identity = {
   credentialGeneration: string;
   active: boolean;
   modelBroker?: boolean;
+  ceiling?: ChargeCeiling | null;
 };
 type Catalog = {
   generation: string;
@@ -35,7 +38,8 @@ function matches(report: Catalog, generation: string, provider: Provider) {
   const known = new Set<string>();
   let active = 0;
   for (const item of report.items) {
-    if (!item || (item.modelBroker !== undefined && typeof item.modelBroker !== "boolean") || !digest(item.slotRef) || known.has(item.slotRef) || typeof item.active !== "boolean"
+    if (!item || !validCeiling(item.ceiling) || (item.ceiling && !item.modelBroker)
+      || (item.modelBroker !== undefined && typeof item.modelBroker !== "boolean") || !digest(item.slotRef) || known.has(item.slotRef) || typeof item.active !== "boolean"
       || ![item.accountAlias, item.instanceAlias].every((v) => typeof v === "string" && /^[a-f0-9]{16}$/.test(v))
       || typeof item.credentialGeneration !== "string" || !/^[1-9]\d{0,18}$/.test(item.credentialGeneration)
       || BigInt(item.credentialGeneration) >= (1n << 63n)) return false;
@@ -47,6 +51,8 @@ function matches(report: Catalog, generation: string, provider: Provider) {
 
 function sameIdentity(one: Identity, two: Identity) {
   return one.slotRef === two.slotRef && one.accountAlias === two.accountAlias
+    && one.ceiling?.requestNanoUsd === two.ceiling?.requestNanoUsd
+    && one.ceiling?.requests === two.ceiling?.requests
     && !!one.modelBroker === !!two.modelBroker && one.instanceAlias === two.instanceAlias && one.credentialGeneration === two.credentialGeneration;
 }
 
@@ -80,7 +86,10 @@ function AccountSettings({ generation, disabled }: { generation: string; disable
   const chosen = report?.items.find((item) => item.slotRef === selected);
   const describe = (item: Identity) => t("orchestration.loginIdentity", {
     alias: item.accountAlias, instance: item.instanceAlias, generation: item.credentialGeneration,
-  }) + (item.modelBroker ? " · " + t("orchestration.modelAccount") : "");
+  }) + (item.modelBroker ? " · " + t("orchestration.modelAccount") + " · " + (item.ceiling
+    ? t("orchestration.chargeCap", { per: usd(item.ceiling.requestNanoUsd), count: item.ceiling.requests,
+      total: usd(item.ceiling.totalNanoUsd) })
+    : t("orchestration.chargeUnbounded")) : "");
   const reset = () => {
     setReport(undefined);
     setSelected("");

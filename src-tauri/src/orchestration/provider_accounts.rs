@@ -81,20 +81,19 @@ fn verified(
     slot: Option<&str>,
     now: i64,
 ) -> Result<Option<Login>> {
-    let Some((identity, witness)) = login_identity(profile, provider, slot, now)? else {
+    let Some(login) = login_identity(profile, provider, slot, now)? else {
         return if slot.is_none() {
             Ok(None)
         } else {
             Err(invalid())
         };
     };
-    store.check_login_generation(&identity)?;
-    store.check_login_witness(&identity, &witness)?;
-    Ok(Some(Login {
-        identity,
-        witness,
-        slot: slot.map(str::to_owned),
-    }))
+    store.check_login_generation(&login.identity)?;
+    store.check_login_witness(&login.identity, &login.witness)?;
+    if super::model_gateway::reserved_slot(slot) {
+        store.verify_charge_issuer(&login.identity)?;
+    }
+    Ok(Some(login))
 }
 
 pub(super) fn login_for(
@@ -227,6 +226,7 @@ fn inventory(
             "accountAlias":id.account_alias(&req.generation),"instanceAlias":&instance[..16],
             "credentialGeneration":id.generation.to_string(),
             "modelBroker":super::model_gateway::reserved_slot(login.slot.as_deref()),
+            "ceiling":login.ceiling,
         }));
         choices.push((slot_ref, login));
     }

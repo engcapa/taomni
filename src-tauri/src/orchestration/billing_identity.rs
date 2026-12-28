@@ -41,6 +41,8 @@ struct Issuer {
     minimum_generation: i64,
     revoked: bool,
     revoked_instances: Vec<String>,
+    #[serde(default)]
+    can_guarantee_request_charge: bool,
 }
 
 #[cfg(test)]
@@ -65,6 +67,10 @@ impl Identity {
         use sha2::{Digest, Sha256};
         let account = serde_json::json!([generation, self.issuer, self.provider, self.account]);
         hex::encode(Sha256::digest(account.to_string().as_bytes()))[..16].to_owned()
+    }
+
+    pub(super) fn can_guarantee_charge(&self) -> Result<bool, OrchestrationError> {
+        Ok(self.provider == "claude-code" && self.authority()?.can_guarantee_request_charge)
     }
 
     fn authority(&self) -> Result<Issuer, OrchestrationError> {

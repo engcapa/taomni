@@ -16,6 +16,7 @@ mod automation_management;
 pub mod automation_rt;
 pub mod backup_domain;
 mod billing_admission;
+mod billing_ceiling;
 mod billing_identity;
 pub(crate) mod billing_receipts;
 mod budget_actor_recovery;

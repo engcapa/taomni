@@ -14,6 +14,8 @@ export function accountFixture(args: Record<string, unknown>, generation: string
     instanceAlias: String(i + 1).repeat(16),
     credentialGeneration: String(i + 3),
     active: i === 0,
+    modelBroker: i === 1,
+    ceiling: i === 1 ? { requestNanoUsd: "250000000", requests: 3, totalNanoUsd: "750000000" } : null,
   }));
   return { generation, provider, review: "c".repeat(64), unavailable: 1,
     requiresSelection: provider === "codex", items: provider === "codex" ? [] : items };
@@ -30,6 +32,7 @@ export function modelFixture(args: Record<string, unknown>, generation: string) 
   return {
     previewOnly: true, exercise: mode === "model-exercise", generation, dispatchId: "disp-141", taskId: "T-141",
     status: "pending", operationId: "10000000-0000-4000-8000-000000000000", review: "a".repeat(64),
+    ceiling: { requestNanoUsd: "250000000", requests: 3, totalNanoUsd: "750000000" },
     model, accountAlias: "b".repeat(16), endpoint: "https://api.anthropic.com/v1/messages",
     expiresAtMs: Date.now() + 120000, route: { mode: "settings" }, beta: null,
     body: JSON.stringify({ model, max_tokens: 128, messages: [{ role: "user", content: "Disposable QA request" }] }),

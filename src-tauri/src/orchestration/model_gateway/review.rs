@@ -135,6 +135,7 @@ pub(super) fn request(
             state.dispatch,
             access.epoch,
             access.account,
+            access.ceiling,
             URL,
             request.beta,
             request.body,
@@ -304,7 +305,7 @@ pub(crate) fn execute(
         let mut view = json!({
             "status":if waiting{"pending"}else{"sending"},"operationId":challenge.operation,
             "taskId":challenge.state.task,"review":challenge.review,"model":challenge.state.manifest.model,
-            "accountAlias":challenge.access.account,"expiresAtMs":challenge.expires,"endpoint":URL
+            "ceiling":challenge.access.ceiling,"accountAlias":challenge.access.account,"expiresAtMs":challenge.expires,"endpoint":URL
         });
         if waiting {
             view["body"] = json!(challenge.request.body);

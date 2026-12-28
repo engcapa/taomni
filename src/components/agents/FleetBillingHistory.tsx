@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useRef, useState } from "react";
 import { useT } from "../../lib/i18n";
+import { validBilledCeiling, type BilledCeiling } from "../../lib/orchestration/chargeCeiling";
 import { Button } from "../ui/Button";
 import { usd, validNano } from "./budgetPeriod";
 
@@ -21,6 +22,7 @@ type Charge = {
   totalNano: string;
   budgetNano: string;
   held: boolean;
+  ceiling?: BilledCeiling | null;
 };
 type Page = { generation: string; items: Charge[]; unavailable: number; next: Cursor | null };
 
@@ -39,6 +41,7 @@ function readable(item: Charge) {
     && [item.grossNano, item.discountNano, item.totalNano, item.budgetNano].every(validNano)
     && (item.planId === null ? item.coveredNano === null : identifier(item.planId) && validNano(item.coveredNano))
     && BigInt(item.grossNano) - BigInt(item.discountNano) - BigInt(item.coveredNano ?? "0") === BigInt(item.totalNano)
+    && validBilledCeiling(item.ceiling, item.budgetNano) && (!item.ceiling || item.provider === "claude-code")
     && (item.currency !== "USD" || item.budgetNano === item.totalNano) && typeof item.held === "boolean";
 }
 
@@ -69,7 +72,9 @@ function BillingRow({ item }: { item: Charge }) {
       {item.coveredNano !== null && <span>{t("orchestration.billCovered")} ({item.planId}) {original(item.coveredNano)}</span>}
       <span>{t("orchestration.billNet")} {original(item.totalNano)}</span>
       <strong>{t("orchestration.billBudget")} USD {usd(item.budgetNano)}</strong>
+      {item.ceiling && <span>{t("orchestration.billCeiling", { amount: usd(item.ceiling.totalNanoUsd) })}</span>}
     </div>
+    {item.ceiling?.breached && <p role="alert">{t("orchestration.billBreach")}</p>}
   </li>;
 }
 

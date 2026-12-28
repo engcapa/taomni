@@ -563,6 +563,35 @@ pub(super) fn migrate_recent(conn: &Connection, version: i32) -> Result<(), Stri
         .map_err(|e| format!("schema v22: {e}"))?;
         tx.commit().map_err(|e| e.to_string())?;
     }
+    if version < 23 {
+        let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+        tx.execute_batch(
+            "CREATE TABLE IF NOT EXISTS model_turn_ceilings(
+                dispatch_id TEXT NOT NULL REFERENCES dispatches(id),turn_id TEXT NOT NULL,
+                authority_ref TEXT NOT NULL,proof_digest TEXT NOT NULL,
+                request_nano_usd TEXT NOT NULL,max_requests INTEGER NOT NULL CHECK(max_requests BETWEEN 1 AND 16),
+                total_nano_usd TEXT NOT NULL,PRIMARY KEY(dispatch_id,turn_id)
+            );
+            CREATE TABLE IF NOT EXISTS model_charge_breaches(
+                dispatch_id TEXT NOT NULL,turn_id TEXT NOT NULL,revision INTEGER NOT NULL,
+                authority_ref TEXT NOT NULL,actual_nano_usd TEXT NOT NULL,detected_at INTEGER NOT NULL,
+                PRIMARY KEY(dispatch_id,turn_id,revision),
+                FOREIGN KEY(dispatch_id,turn_id) REFERENCES model_turn_ceilings(dispatch_id,turn_id),
+                FOREIGN KEY(dispatch_id,turn_id,revision) REFERENCES billing_turn_statements(dispatch_id,reservation_turn_id,revision)
+            );
+            CREATE INDEX IF NOT EXISTS model_breaches_by_authority ON model_charge_breaches(authority_ref);
+            CREATE TRIGGER IF NOT EXISTS immutable_model_ceiling BEFORE UPDATE ON model_turn_ceilings
+                BEGIN SELECT RAISE(ABORT,'immutable model ceiling'); END;
+            CREATE TRIGGER IF NOT EXISTS retain_model_ceiling BEFORE DELETE ON model_turn_ceilings
+                BEGIN SELECT RAISE(ABORT,'retain model ceiling'); END;
+            CREATE TRIGGER IF NOT EXISTS immutable_model_breach BEFORE UPDATE ON model_charge_breaches
+                BEGIN SELECT RAISE(ABORT,'immutable model breach'); END;
+            CREATE TRIGGER IF NOT EXISTS retain_model_breach BEFORE DELETE ON model_charge_breaches
+                BEGIN SELECT RAISE(ABORT,'retain model breach'); END;
+            PRAGMA user_version=23;",
+        ).map_err(|e| format!("schema v23: {e}"))?;
+        tx.commit().map_err(|e| e.to_string())?;
+    }
     Ok(())
 }
 
@@ -587,4 +616,23 @@ fn r52_v17_upgrade_is_repeatable_and_does_not_promote_unsigned_history() {
     db.execute_batch("PRAGMA user_version=10000;").unwrap();
     assert!(super::schema::initialize_connection(&db).is_err());
     assert!(super::schema::verify_read_only_schema(&db).is_err());
+}
+
+#[test]
+fn r101_v22_upgrade_creates_empty_charge_guarantees_without_inferring_history() {
+    let db = Connection::open_in_memory().unwrap();
+    super::schema::initialize_connection(&db).unwrap();
+    db.execute_batch(
+        "DROP TABLE model_charge_breaches;DROP TABLE model_turn_ceilings;PRAGMA user_version=22;",
+    )
+    .unwrap();
+    for _ in 0..2 {
+        super::schema::initialize_connection(&db).unwrap();
+        let rows:i64=db.query_row("SELECT (SELECT COUNT(*) FROM model_turn_ceilings)+(SELECT COUNT(*) FROM model_charge_breaches)",[],|r|r.get(0)).unwrap();
+        assert_eq!(rows, 0);
+        let version: i32 = db
+            .query_row("PRAGMA user_version", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(version, super::schema::ORCHESTRATION_SCHEMA_VERSION);
+    }
 }

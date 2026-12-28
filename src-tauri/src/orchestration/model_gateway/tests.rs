@@ -134,7 +134,7 @@ fn install_test_authority() {
     let signer = SigningKey::from_bytes(&[31; 32]);
     TEST_ISSUERS.with(|slot|slot.replace(Some(json!([{
         "provider":PROVIDER,"issuer":"fixture","keyId":"test","publicKeyHex":hex::encode(signer.verifying_key().as_bytes()),
-        "minimumGeneration":1,"revoked":false,"revokedInstances":[]
+        "minimumGeneration":1,"revoked":false,"revokedInstances":[],"canGuaranteeRequestCharge":true
     }]).to_string())));
 }
 
@@ -186,6 +186,15 @@ async fn fixture_for(
     )
     .unwrap();
     assert_eq!(list["items"][0]["modelBroker"], true);
+    let bounded = document.get("allInRequestNanoUsd").is_some();
+    if bounded {
+        assert_eq!(
+            list["items"][0]["ceiling"],
+            json!({"requestNanoUsd":"10","requests":2,"totalNanoUsd":"20"})
+        );
+    } else {
+        assert!(list["items"][0]["ceiling"].is_null());
+    }
     req["activate"] =
         json!({"slotRef":list["items"][0]["slotRef"],"review":list["review"],"confirmed":true});
     accounts::execute(&owner, "main", epoch, serde_json::from_value(req).unwrap()).unwrap();
@@ -201,11 +210,12 @@ async fn fixture_for(
         let (tasks,_)=s.approve_or_cancel_plan(&run,"desktop-human","approve",Some("fixture"),Some("main"),Some(&scope),now)?;
         assert_eq!(tasks,1);
         s.set_budget_policy("account:one",100,None,now)?;
-        s.conn.execute("UPDATE tasks SET spec_json=json_set(spec_json,'$.estimatedTurnNano','20','$.turnMode','strict') WHERE id=?1",[&task]).unwrap();
+        s.conn.execute("UPDATE tasks SET spec_json=json_set(spec_json,'$.estimatedTurnNano',?2,'$.turnMode','strict') WHERE id=?1",
+            rusqlite::params![task,if bounded{"19"}else{"20"}]).unwrap();
         assert!(billing_admission::claim(s,true,now)?.is_none());
         let reason:String=s.conn.query_row("SELECT reason FROM budget_blocks WHERE task_id=?1",[&task],|r|r.get(0)).unwrap();
         assert_eq!(reason,"orch.error.strictBudgetUnbounded");
-        crate::orchestration::run_budget::configure(s,&format!("run:{run}"),100,&json!({"turnNano":"20","turnMode":"reserve"}))?;
+        crate::orchestration::run_budget::configure(s,&format!("run:{run}"),100,&json!({"turnNano":"20","turnMode":if bounded{"strict"}else{"reserve"}}))?;
         let result=billing_admission::claim(s,true,now)?.unwrap();
         s.mark_dispatch_active(&result.0.dispatch_id,now)?;
         Ok(result)
@@ -448,3 +458,33 @@ async fn r99_canceled_and_racing_approvals_cannot_replace_a_saved_proxy() {
 
 #[path = "hosted.rs"]
 mod hosted;
+
+#[tokio::test]
+async fn r101_strict_turn_requires_the_issuer_bound_and_every_live_reservation() {
+    let mut doc = document();
+    doc["allInRequestNanoUsd"] = json!("10");
+    let (f, _) = fixture_for(&std::env::current_exe().unwrap(), None, doc).await;
+    let (reg, answer) = review::request(f.state.clone(), prompt()).unwrap();
+    let view = f.call("main", Value::Null).unwrap();
+    f.call("main", f.approve(&view)).unwrap();
+    let permit = answer.await.unwrap();
+    let mut receipt = access::Receipt::issue(&reg.challenge, &permit).unwrap();
+    assert!(receipt.finalize("other").is_err());
+    receipt.finalize("confirmed").unwrap();
+    assert!(receipt.finalize("failed").is_err());
+    drop(reg);
+    let (reg, answer) = review::request(f.state.clone(), prompt()).unwrap();
+    let view = f.call("main", Value::Null).unwrap();
+    f.call("main", f.approve(&view)).unwrap();
+    let permit = answer.await.unwrap();
+    let mut receipt = access::Receipt::issue(&reg.challenge, &permit).unwrap();
+    receipt.finalize("failed").unwrap();
+    drop(reg);
+    assert!(review::request(f.state.clone(), prompt()).is_err());
+    f.state.current().unwrap();
+    let changed=f.owner.store_guard().unwrap().conn.execute(
+        "UPDATE budget_reservations SET reserved_nano='19' WHERE dispatch_id=?1 AND scope_key='account:one'",
+        [&f.state.dispatch]).unwrap();
+    assert_eq!(changed, 1);
+    assert!(f.state.current().is_err());
+}

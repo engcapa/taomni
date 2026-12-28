@@ -65,6 +65,8 @@ it("confirms the exact signed identity and keeps the original choice on cancel",
   expect(byId("select")).toBeDisabled();
   await select();
   expect(screen.getByTestId("confirm-dialog-message")).toHaveTextContent("b".repeat(16));
+  expect(screen.getByTestId("confirm-dialog-message")).toHaveTextContent(
+    "Signed maximum USD 0.25 per request × 3 requests = USD 0.75");
   expect(screen.getByTestId("confirm-dialog-cancel")).toHaveFocus();
   fireEvent.click(screen.getByTestId("confirm-dialog-cancel"));
   await act(async () => {});
@@ -93,6 +95,8 @@ it("never shows success for an inconsistent activation receipt", async () => {
     { provider: "codex" }, { generation: "old" }, { review: "c".repeat(64) },
     { items: active().items.map((v) => ({ ...v, active: true })) },
     { items: active().items.map((v) => ({ ...v, credentialGeneration: "9223372036854775808" })) },
+    { items: active().items.map((v) => ({ ...v, ceiling: null })) },
+    { items: active().items.map((v) => ({ ...v, ceiling: { requestNanoUsd: "1", requests: 3, totalNanoUsd: "4" } })) },
     { items: active().items.map((v) => ({ ...v, accountAlias: "e".repeat(16) })) },
   ]) {
     await inspect();

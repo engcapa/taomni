@@ -1,4 +1,8 @@
 export const automationEN = {
+  chargeCap: "Signed maximum USD {per} per request × {count} requests = USD {total}",
+  chargeUnbounded: "No signed maximum. Strict budgets block these requests",
+  billCeiling: "Signed maximum USD {amount}",
+  billBreach: "This turn exceeded its signed maximum. Charges are retained and the issuing key is suspended for new model requests, even after a credit. Ask the account administrator to investigate.",
   modelAccount: "Reviewed model requests only",
   modelPlan: "Request one read-only analysis with individual model approvals",
   modelPlanDetail: "Select a signed model account in Agent settings first. Each external request needs your review and an API key. This plan excludes implementation, verification and other data sources.",
@@ -13,7 +17,7 @@ export const automationEN = {
   modelProxy: "Model route. Your selection is saved separately when approved. Proxy errors stop the request.",
   modelProxyInvalid: "Enter an HTTP, HTTPS or SOCKS5 proxy address without credentials or a path.",
   modelSend: "Send this request once",
-  modelConsent: "Send {bytes} bytes to {endpoint} for {model}, using account {account} via {via}? This may incur charges. Sending cannot be undone.",
+  modelConsent: "Send {bytes} bytes to {endpoint} for {model}, using account {account} via {via}? {pricing}. This may incur charges. Sending cannot be undone.",
   modelDeny: "Decline request",
   modelCancel: "Stop transfer",
   modelIdle: "No request is waiting. Check again while the task is active.",
@@ -185,6 +189,10 @@ export const automationEN = {
 };
 
 export const automationZHCN = {
+  chargeCap: "签名上限为每次 USD {per}，最多 {count} 次，合计 USD {total}",
+  chargeUnbounded: "没有签名费用上限。严格预算将阻止这类请求",
+  billCeiling: "签名费用上限 USD {amount}",
+  billBreach: "该轮曾超过签名费用上限。系统保留实际账单，并暂停使用此签发密钥批准新的模型请求。退款后仍需账户管理员核查。",
   modelAccount: "仅限逐次审批的模型请求",
   modelPlan: "申请一次只读分析，逐次审批模型请求",
   modelPlanDetail: "请先在 Agent 设置中选择已签名的模型账户。每次外发需本人核对并提供 API 密钥。计划仅包含分析，不含实施、验证或其他数据源。",
@@ -199,7 +207,7 @@ export const automationZHCN = {
   modelProxy: "模型请求的代理路线。批准时单独保存选择。代理失败即停止请求。",
   modelProxyInvalid: "请输入 HTTP、HTTPS 或 SOCKS5 代理地址，请勿附带凭据或路径。",
   modelSend: "仅发送这一次",
-  modelConsent: "确认通过 {via} 使用账户 {account} 向 {endpoint} 发送 {bytes} 字节，调用 {model}？可能产生费用，已发送内容无法撤回。",
+  modelConsent: "确认通过 {via} 使用账户 {account} 向 {endpoint} 发送 {bytes} 字节，调用 {model}？{pricing}。可能产生费用，已发送内容无法撤回。",
   modelDeny: "拒绝请求",
   modelCancel: "停止传输",
   modelIdle: "暂无待审请求。可在任务运行期间再次查看。",

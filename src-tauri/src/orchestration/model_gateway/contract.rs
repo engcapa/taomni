@@ -26,6 +26,7 @@ pub(crate) struct Manifest {
     cli_sha256: String,
     pub(super) worker_sha256: String,
     key_sha256: String,
+    all_in_request_nano_usd: Option<String>,
 }
 
 pub(super) fn digest(bytes: &[u8]) -> String {
@@ -100,6 +101,22 @@ impl Manifest {
             return Err(denied());
         }
         Ok(value)
+    }
+
+    pub(in crate::orchestration) fn ceiling(
+        &self,
+        identity: &crate::orchestration::billing_identity::Identity,
+    ) -> Result<Option<crate::orchestration::billing_ceiling::Ceiling>> {
+        self.all_in_request_nano_usd
+            .as_deref()
+            .map(|price| {
+                crate::orchestration::billing_ceiling::Ceiling::from_proof(
+                    identity,
+                    price,
+                    self.max_requests,
+                )
+            })
+            .transpose()
     }
 
     pub(super) fn matches_executables(&self, cli: &Path, worker: &Path) -> Result<()> {

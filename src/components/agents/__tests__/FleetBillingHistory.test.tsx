@@ -41,6 +41,8 @@ it("renders separate credit and USD amounts, replaces pages and clears sensitive
   expect(page).toHaveTextContent("Subscription credit (preview-plan) EUR 0.75");
   expect(page).toHaveTextContent("Net EUR 1.25");
   expect(page).toHaveTextContent("Budget amount USD 1.375");
+  expect(page).toHaveTextContent("Signed maximum USD 1.2");
+  expect(page).toHaveTextContent("This turn exceeded its signed maximum");
   expect(page).toHaveTextContent("On hold");
   fireEvent.click(screen.getByTestId("usage-billing-next"));
   expect(await screen.findByTestId("usage-billing-page")).toHaveTextContent("Could not reverify on this page · 1");
@@ -76,7 +78,11 @@ it("discards late pages and pasted data when Vault authority changes", async () 
 it("rejects malformed totals, unsafe timestamps and stale generations before rendering", async () => {
   render(<FleetUsageView tasks={[]} />);
   const page = await invokeOrchestration<{ items: Record<string, unknown>[] }>(history, { generation, cursor: null });
-  for (const bad of [{ totalNano: "1" }, { cycleEndMs: 9e15 }, { budgetNano: (1n << 128n).toString() }]) {
+  for (const bad of [
+    { ceiling: { totalNanoUsd: "1", breached: false } },
+    { ceiling: { totalNanoUsd: "01", breached: true } },
+    { ceiling: { totalNanoUsd: "2", breached: "yes" } },
+    { totalNano: "1" }, { cycleEndMs: 9e15 }, { budgetNano: (1n << 128n).toString() }]) {
     invoke.mockResolvedValueOnce({ ...page, items: [{ ...page.items[0], ...bad }] });
     open();
     await screen.findByText(/History unavailable/);
@@ -96,7 +102,10 @@ it("requires both source and settlement amounts to match the signed foreign stat
     payload: JSON.stringify({ ...bill, usdSettlement: { totalNano: "11" } }), signatureHex: "a".repeat(128),
   });
   fireEvent.change(field(), { target: { value: statement } });
-  for (const bad of [{ currency: "USD" }, { budgetNano: "10" }, { budgetNano: undefined }, { totalNano: "11" }]) {
+  for (const bad of [
+    { ceiling: { totalNanoUsd: "10", breached: false } },
+    { ceiling: { totalNanoUsd: "0", breached: true } },
+    { currency: "USD" }, { budgetNano: "10" }, { budgetNano: undefined }, { totalNano: "11" }]) {
     invoke.mockResolvedValueOnce({ ok: true, result: { ...bill, budgetNano: "11", held: false, ...bad } });
     fireEvent.click(screen.getByTestId("usage-billing-import"));
     await screen.findByText(/Statement not confirmed/);
@@ -106,4 +115,21 @@ it("requires both source and settlement amounts to match the signed foreign stat
   fireEvent.click(screen.getByTestId("usage-billing-import"));
   await screen.findByText(/budget reconciled/);
   expect(field()).toHaveValue("");
+});
+
+it("keeps a prior ceiling breach visible after a lower signed correction", async () => {
+  render(<FleetUsageView tasks={[]} />);
+  const bill = { receiptId: "r", dispatchId: "d", revision: 3, currency: "USD", totalNano: "5" };
+  const statement = JSON.stringify({ payload: JSON.stringify(bill), signatureHex: "c".repeat(128) });
+  fireEvent.change(field(), { target: { value: statement } });
+  invoke.mockResolvedValueOnce({ ok: true, result: { ...bill, held: true, budgetNano: "5",
+    ceiling: { totalNanoUsd: "10", breached: true } } });
+  fireEvent.click(screen.getByTestId("usage-billing-import"));
+  const warning = await screen.findByText(/This turn exceeded its signed maximum/);
+  expect(warning).toHaveAttribute("role", "alert");
+  expect(field()).toHaveValue("");
+  act(() => setLocale("zh-CN"));
+  expect(warning).toHaveTextContent("退款后仍需账户管理员核查");
+  fireEvent.change(field(), { target: { value: "other" } });
+  expect(warning).not.toBeInTheDocument();
 });

@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { useT } from "../../lib/i18n";
 import { orchestrationRequest } from "../../lib/orchestration/ipc";
+import { validBilledCeiling, type BilledCeiling } from "../../lib/orchestration/chargeCeiling";
 import { Button } from "../ui/Button";
 import { FleetBillingHistory } from "./FleetBillingHistory";
 import { validNano } from "./budgetPeriod";
 
-type Receipt = { receiptId: string; revision: number; dispatchId: string; totalNano: string; currency?: string; budgetNano?: string; held: boolean };
+type Receipt = { receiptId: string; revision: number; dispatchId: string; totalNano: string; currency?: string; budgetNano?: string; held: boolean; ceiling?: BilledCeiling | null };
 
 // Shape and response correlation only. Only Core authenticates the issuer,
 // validates the account and reconciles a charge with its reservation.
@@ -31,6 +32,7 @@ export function FleetBillingImport({ generation }: { generation: string }) {
   const t = useT();
   const [statement, setStatement] = useState("");
   const [state, setState] = useState<"idle" | "pending" | "failed" | "held" | "settled">("idle");
+  const [breach, setBreach] = useState(false);
   const active = useRef(false);
   const pending = useRef(false);
   const expected = expectedReceipt(statement);
@@ -44,17 +46,19 @@ export function FleetBillingImport({ generation }: { generation: string }) {
     if (!expected || pending.current) return;
     pending.current = true;
     setState("pending");
+    setBreach(false);
     try {
       const { ok, result } = await orchestrationRequest<Receipt>("usage.billing_import", { statement });
       if (!active.current) return;
       if (ok !== true || typeof result?.held !== "boolean" || result.receiptId !== expected.receiptId
         || result.revision !== expected.revision || result.dispatchId !== expected.dispatchId
-        || result.totalNano !== expected.totalNano
+        || result.totalNano !== expected.totalNano || !validBilledCeiling(result.ceiling, result.budgetNano)
         || !((result.currency === expected.currency && result.budgetNano === expected.budgetNano)
           || (expected.currency === "USD" && result.currency === undefined && result.budgetNano === undefined))) {
         setState("failed");
         return;
       }
+      setBreach(result.ceiling?.breached === true);
       setStatement("");
       setState(result.held ? "held" : "settled");
     } catch {
@@ -69,7 +73,7 @@ export function FleetBillingImport({ generation }: { generation: string }) {
         <input className="taomni-input w-full" data-testid="usage-billing-statement"
           aria-invalid={invalid} aria-describedby="usage-bill-note" spellCheck={false} autoComplete="off"
           disabled={busy} value={statement}
-          onChange={(e) => { setStatement(e.target.value); setState("idle"); }}
+          onChange={(e) => { setBreach(false); setStatement(e.target.value); setState("idle"); }}
           onKeyDown={(e) => {
             if (e.nativeEvent.isComposing || e.keyCode === 229) return;
             if (e.key === "Enter" && !e.repeat) { e.preventDefault(); void submit(); }
@@ -84,6 +88,7 @@ export function FleetBillingImport({ generation }: { generation: string }) {
         : busy ? "orchestration.billingPending" : state === "held" ? "orchestration.billingHeld"
         : state === "settled" ? "orchestration.billingSettled" : "orchestration.billingHint")}
     </p>
+    {breach && <p role="alert">{t("orchestration.billBreach")}</p>}
     {!busy && <FleetBillingHistory generation={generation} />}
   </div>;
 }

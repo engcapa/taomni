@@ -1,3 +1,5 @@
+import { validCeiling, type ChargeCeiling } from "./chargeCeiling";
+
 export type ModelTarget = { generation: string; taskId: string; dispatchId: string };
 export type ModelRoute = { mode: "settings" | "direct" } | { mode: "custom"; url: string };
 
@@ -5,6 +7,7 @@ type Base = { generation: string; dispatchId: string };
 type Identified = Base & { operationId: string };
 export type ModelTicket = Identified & {
   review: string;
+  ceiling?: ChargeCeiling | null;
   taskId: string;
   model: string;
   endpoint: string;
@@ -48,7 +51,7 @@ export function validReport(report: ModelReport, target: ModelTarget): boolean {
   if (report.status !== "pending" && report.status !== "sending") {
     return ["dispatched", "confirmed", "failed", "unknown"].includes(report.status);
   }
-  if (report.taskId !== target.taskId || report.endpoint !== "https://api.anthropic.com/v1/messages"
+  if (!validCeiling(report.ceiling) || report.taskId !== target.taskId || report.endpoint !== "https://api.anthropic.com/v1/messages"
     || typeof report.review !== "string" || !/^[a-f0-9]{64}$/.test(report.review)
     || typeof report.model !== "string" || !/^claude-[a-z0-9.-]{1,89}$/.test(report.model)
     || typeof report.accountAlias !== "string" || !/^[a-f0-9]{16}$/.test(report.accountAlias)

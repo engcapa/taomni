@@ -67,3 +67,15 @@ test("release plan and each desktop builder bind public authorities before signi
   assert.match(yaml, /id: authorities\s+run: node scripts\/prepare-orchestration-authorities.mjs --plan/);
   assert.equal(yaml.match(/EXPECTED_AUTHORITY_IDENTITY: .*needs.plan.outputs.authority_identity.*\s+run: node scripts\/prepare-orchestration-authorities.mjs --build\s+- name: (?:Check updater|Configure fixed macOS)/g)?.length, 2);
 });
+
+test("inclusive request charge authority requires an explicit supported billing pin", () => {
+  const trusted = { ...issuer, provider: "claude-code", canGuaranteeRequestCharge: true };
+  const plan = prepare(format({ pricing: null, billing: [trusted] }), {});
+  const ordinary = prepare(format({ pricing: null, billing: [{ ...issuer, provider: "claude-code" }] }), {});
+  assert.notEqual(plan.digest, ordinary.digest);
+  assert.deepEqual(plan.lines, ["TAOMNI_BILLING_AUTHORITIES_JSON=" + JSON.stringify([trusted])]);
+  for (const override of [{ canGuaranteeRequestCharge: 1 }, { canGuaranteeRequestCharge: "true" },
+    { canGuaranteeRequestCharge: null }, { provider: "codex" }, { requestNanoUsd: "1" }]) {
+    assert.throws(() => prepare(format({ pricing: null, billing: [{ ...trusted, ...override }] }), {}));
+  }
+});

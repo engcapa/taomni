@@ -166,11 +166,19 @@ impl OrchestrationStore {
             ).map_err(|e|store_err("store bill revision",e))?;
         }
         self.record_verified_fenced_turn_cost(&bill.proof(total), now)?;
+        self.reconcile_model_ceiling(
+            &bill.dispatch_id,
+            &bill.reservation_turn_id,
+            bill.revision,
+            total,
+            now,
+        )?;
         let held:bool=self.conn.query_row(
             "SELECT EXISTS(SELECT 1 FROM budget_reservations WHERE dispatch_id=?1 AND turn_id=?2 AND state!='settled')",
             params![bill.dispatch_id,bill.reservation_turn_id],|r|r.get(0)
         ).map_err(|e|store_err("check remaining hold",e))?;
-        let result = json!({"receiptId":bill.receipt_id,"revision":bill.revision,
+        let result = json!({"ceiling":self.model_ceiling_history(&bill.dispatch_id,&bill.reservation_turn_id)?,
+            "receiptId":bill.receipt_id,"revision":bill.revision,
             "currency":bill.currency,"totalNano":bill.total_nano,"budgetNano":total.to_string(),"held":held,"dispatchId":bill.dispatch_id});
         let seq = if replay {
             self.watermark_seq().map_err(|_| invalid())?

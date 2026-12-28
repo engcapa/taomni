@@ -56,7 +56,12 @@ export function prepare(raw, env) {
   requireValid(Array.isArray(billing));
   const keys = new Set();
   for (const pin of billing) {
-    authority(pin, "minimumGeneration", ["provider", "revokedInstances"]);
+    const extras = ["provider", "revokedInstances"];
+    if (pin && Object.hasOwn(pin, "canGuaranteeRequestCharge")) {
+      requireValid(pin.provider === "claude-code" && typeof pin.canGuaranteeRequestCharge === "boolean");
+      extras.push("canGuaranteeRequestCharge");
+    }
+    authority(pin, "minimumGeneration", extras);
     requireValid(["codex", "claude-code"].includes(pin.provider));
     const instances = pin.revokedInstances;
     requireValid(Array.isArray(instances) && instances.every(token) &&

@@ -55,6 +55,7 @@ it("uses the actual Fleet entry point without collecting credentials in browser 
   await open();
   fireEvent.click(el("read"));
   expect(await screen.findByTestId("fleet-model-body")).toHaveTextContent("Disposable QA request");
+  expect(el("target")).toHaveTextContent("Signed maximum USD 0.25 per request × 3 requests = USD 0.75");
   expect(el("target")).toHaveTextContent("https://api.anthropic.com/v1/messages");
   expect(screen.queryByTestId("fleet-model-key")).toBeNull();
   expect(screen.queryByTestId("fleet-model-allow")).toBeNull();
@@ -127,6 +128,8 @@ it("hides stale or mismatched previews and never treats acceptance as delivery",
   await open();
   for (const change of [
     { generation: "old" }, { taskId: "different" }, { endpoint: "https://example.invalid" },
+    { ceiling: { requestNanoUsd: "3", requests: 3, totalNanoUsd: "10" } },
+    { ceiling: { requestNanoUsd: "1", requests: 17, totalNanoUsd: "17" } },
     { body: "untrusted" }, { model: "claude-other" }, { accountAlias: "raw" }, { review: "x" },
   ]) {
     invoke.mockResolvedValueOnce({ ...native(), ...change });

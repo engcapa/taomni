@@ -159,15 +159,27 @@ pub(super) fn login_identity(
     provider: &str,
     slot: Option<&str>,
     now: i64,
-) -> Result<Option<(super::billing_identity::Identity, String)>, OrchestrationError> {
+) -> Result<Option<super::billing_admission::Login>, OrchestrationError> {
     let Some((path, revision)) = login_seed(profile, provider, slot)? else {
         return Ok(None);
     };
     let bytes = read_seed(&path, &revision)?;
-    if super::model_gateway::reserved_slot(slot) {
-        super::model_gateway::Manifest::parse(provider, &bytes)?;
-    }
-    super::billing_identity::verify_seed_proof(&path, provider, &bytes, now)
+    let Some((identity, witness)) =
+        super::billing_identity::verify_seed_proof(&path, provider, &bytes, now)?
+    else {
+        return Ok(None);
+    };
+    let ceiling = if super::model_gateway::reserved_slot(slot) {
+        super::model_gateway::Manifest::parse(provider, &bytes)?.ceiling(&identity)?
+    } else {
+        None
+    };
+    Ok(Some(super::billing_admission::Login {
+        identity,
+        witness,
+        slot: slot.map(str::to_owned),
+        ceiling,
+    }))
 }
 
 pub(super) fn manifest(

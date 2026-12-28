@@ -10,6 +10,7 @@ import { useOrchestrationStore } from "../../stores/orchestrationStore";
 import { useVaultStore } from "../../stores/vaultStore";
 import { AcpProxyFields } from "../settings/AcpProxyFields";
 import { Button } from "../ui/Button";
+import { usd } from "./budgetPeriod";
 import { useDeadline } from "./FleetApproval";
 
 const command = "orchestration_model_review";
@@ -48,6 +49,9 @@ function Review({ epoch, ...target }: ModelTarget & { epoch: number }) {
   const mounted = useRef(false);
   const request = { generation: target.generation, dispatchId: target.dispatchId };
   const ticket = report?.status === "pending" || report?.status === "sending" ? report : undefined;
+  const cap = ticket?.ceiling;
+  const pricing = cap ? t("orchestration.chargeCap", { per: usd(cap.requestNanoUsd), count: cap.requests,
+    total: usd(cap.totalNanoUsd) }) : t("orchestration.chargeUnbounded");
   const preview = ticket?.status === "pending" ? ticket : undefined;
   const exercise = preview?.previewOnly && preview.exercise;
   const expired = useDeadline(preview?.expiresAtMs);
@@ -108,7 +112,7 @@ function Review({ epoch, ...target }: ModelTarget & { epoch: number }) {
           title: t("orchestration.modelSend"),
           message: t("orchestration.modelConsent", {
             model: ticket.model, endpoint: ticket.endpoint, account: ticket.accountAlias, via,
-            bytes: new TextEncoder().encode(preview.body).length,
+            pricing, bytes: new TextEncoder().encode(preview.body).length,
           }),
           confirmLabel: t("orchestration.modelSend"),
           danger: true,
@@ -132,7 +136,7 @@ function Review({ epoch, ...target }: ModelTarget & { epoch: number }) {
       if (allow) {
         setReport({ status: "sending", ...request, taskId: target.taskId, operationId: ticket.operationId,
           review: ticket.review, model: ticket.model, endpoint: ticket.endpoint, accountAlias: ticket.accountAlias,
-          expiresAtMs: ticket.expiresAtMs });
+          ceiling: ticket.ceiling, expiresAtMs: ticket.expiresAtMs });
       } else setResult("cancelled");
     } catch {
       if (live()) { clear(); setResult("invalid"); }
@@ -154,7 +158,7 @@ function Review({ epoch, ...target }: ModelTarget & { epoch: number }) {
     {expired && <p role="alert">{t("orchestration.modelExpired")}</p>}
     {ticket && !expired && <>
       <p className="break-all" data-testid="fleet-model-target">
-        {ticket.model} · {ticket.accountAlias} · {ticket.endpoint}
+        {ticket.model} · {ticket.accountAlias} · {ticket.endpoint} · {pricing}
       </p>
       {preview && <>
         <p>{t("orchestration.modelExpiry", { time: new Date(preview.expiresAtMs).toLocaleTimeString() })}</p>
