@@ -35,6 +35,8 @@ import {
   saveLocalHtmlUiState,
   type LocalHtmlConsoleEntry,
 } from "../../../lib/openFile/localHtmlTransferState";
+import { BROWSER_PREFERENCES_CHANGED_EVENT } from "../../../lib/settingsNavigation";
+import { useLocalHtmlActions } from "../../viewer/localHtml/useLocalHtmlActions";
 import { useLocalHtmlConsent } from "../../viewer/localHtml/useLocalHtmlConsent";
 import "./localHtml.css";
 
@@ -57,8 +59,6 @@ export function LocalHtmlPane({ tab, active }: LocalHtmlPaneProps) {
   if (!local || local.needsOpen) return <LocalHtmlNeedsOpen tab={tab} active={active} />;
   return <LocalHtmlContent key={tab.id} tab={tab} active={active} />;
 }
-
-type ActionKind = "reload" | "network" | "save" | "workspace" | "system";
 
 function LocalHtmlContent({ tab, active }: LocalHtmlPaneProps) {
   const t = useT();
@@ -90,18 +90,21 @@ function LocalHtmlContent({ tab, active }: LocalHtmlPaneProps) {
   uiRef.current = ui;
 
   const document = useDocumentStore((state) => state.documents[docKey]);
-  const [action, setAction] = useState<ActionKind | "idle">("idle");
-  const [actionError, setActionError] = useState<{ message: string; retry?: () => void } | null>(null);
   const [frameLoading, setFrameLoading] = useState(true);
   const [frameError, setFrameError] = useState("");
   const [pageVisible, setPageVisible] = useState(true);
-  const [networkPolicy, setNetworkPolicy] = useState<"block" | "ask" | null>(null);
+  const policyRevision = useRef(0);
   const [stageWidth, setStageWidth] = useState(0);
   const [transferLocked, setTransferLocked] = useState(false);
   const stageRef = useRef<HTMLDivElement>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const consoleId = useRef(0);
   const visible = active && pageVisible;
+  const actionOwner = useMemo(() => ({
+    documentKey: docKey, session: tokenKey, generation: local.documentGeneration,
+    readOnlyReason, available: visible && !transferLocked,
+  }), [docKey, tokenKey, local.documentGeneration, readOnlyReason, visible, transferLocked]);
+  const { action, actionError, runAction } = useLocalHtmlActions(actionOwner);
   const initialRoute = session ? entryPreviewRoute(session) : "";
   const currentRoute = history.entries[history.index] ?? initialRoute;
   const src = useMemo(() => {
@@ -202,9 +205,9 @@ function LocalHtmlContent({ tab, active }: LocalHtmlPaneProps) {
 
   useEffect(() => { void refreshDefaultLinkTarget().catch(() => undefined); }, []);
   useEffect(() => {
-    const onPolicy = () => { setNetworkPolicy(null); };
-    window.addEventListener("taomni:browser-preferences-changed", onPolicy);
-    return () => window.removeEventListener("taomni:browser-preferences-changed", onPolicy);
+    const onPolicy = () => { policyRevision.current += 1; };
+    window.addEventListener(BROWSER_PREFERENCES_CHANGED_EVENT, onPolicy);
+    return () => window.removeEventListener(BROWSER_PREFERENCES_CHANGED_EVENT, onPolicy);
   }, []);
 
   const lastProject=useRef(preview?.project?.id);
@@ -215,7 +218,6 @@ function LocalHtmlContent({ tab, active }: LocalHtmlPaneProps) {
     lastProject.current=preview?.project?.id;
     setFrameLoading(true);
     setFrameError("");
-    setActionError(null);
     patchUi((current) => {
       const tokenChanged = current.lastToken !== tokenKey;
       const next = {
@@ -299,25 +301,11 @@ function LocalHtmlContent({ tab, active }: LocalHtmlPaneProps) {
     return () => window.removeEventListener("message", receive);
   }, [session, src, patchUi, appendConsole, propose, t]);
 
-  const runAction = useCallback(async (kind: ActionKind, action: () => Promise<unknown>, failure: (cause: unknown) => { message: string; retryable: boolean }) => {
-    if (action !== undefined && kind !== "reload") { /* no-op guard */ }
-    setAction(kind);
-    setActionError(null);
-    try {
-      await action();
-    } catch (cause) {
-      const info = failure(cause);
-      setActionError({ message: info.message, retry: () => void runAction(kind, action, failure) });
-    } finally {
-      setAction("idle");
-    }
-  }, []);
-
   const reloadPreview = useCallback(() => {
     if (action !== "idle") return;
-    clearLocalHtmlConsole(tab.id);
-    patchUi((current) => ({ ...current, consoleEntries: [] }));
     void runAction("reload", async () => {
+      clearLocalHtmlConsole(tab.id);
+      patchUi((current) => ({ ...current, consoleEntries: [] }));
       await applyBrowserAction({ type: "local.reload", tabId: tab.id });
     }, (cause) => {
       const error = toBrowserError(cause);
@@ -333,53 +321,44 @@ function LocalHtmlContent({ tab, active }: LocalHtmlPaneProps) {
     return detail && detail !== error.code ? detail : t("html.errorGeneric");
   }, [t]);
 
-  const ensurePolicy = useCallback(async (): Promise<"block" | "ask"> => {
-    if (networkPolicy) return networkPolicy;
-    try {
-      const preferences = await browserPreferencesRead();
-      const policy = preferences.localHtml.networkPolicy === "ask" ? "ask" : "block";
-      setNetworkPolicy(policy);
-      return policy;
-    } catch {
-      // Never silently allow when the policy cannot be read: require confirmation.
-      return "ask";
-    }
-  }, [networkPolicy]);
-
-  const changeNetwork = useCallback(async (allow: boolean) => {
-    if (action !== "idle") return;
-    if (allow) {
-      const policy = await ensurePolicy();
-      if (policy === "ask" && !await confirmAppDialog({ danger: true, message: t("html.networkAllowConfirm") })) return;
-    }
-    clearLocalHtmlConsole(tab.id);
-    patchUi((current) => ({ ...current, consoleEntries: [] }));
-    await runAction("network", async () => {
+  const changeNetwork = useCallback((allow: boolean) => {
+    void runAction("network", async (current) => {
+      if (allow) {
+        const revision = policyRevision.current;
+        // Always read committed policy on a new gesture or explicit retry.
+        // If reading fails the parent must ask before any legacy dispatch.
+        let ask = true;
+        try {
+          const preferences = await browserPreferencesRead();
+          ask = preferences.localHtml.networkPolicy !== "block";
+        } catch { /* Keep the conservative confirmation. */ }
+        if (!current() || revision !== policyRevision.current) return;
+        if (ask && !await confirmAppDialog({ danger: true, message: t("html.networkAllowConfirm") })) return;
+        if (!current() || revision !== policyRevision.current) return;
+      }
+      clearLocalHtmlConsole(tab.id);
+      patchUi((state) => ({ ...state, consoleEntries: [] }));
       await applyBrowserAction({ type: "local.network", tabId: tab.id, allow });
     }, (cause) => ({ message: networkErrorMessage(cause), retryable: toBrowserError(cause).retryable }));
-  }, [action, ensurePolicy, networkErrorMessage, patchUi, runAction, t, tab.id]);
+  }, [networkErrorMessage, patchUi, runAction, t, tab.id]);
 
-  const saveAndReload = useCallback(async () => {
-    if (action !== "idle" || readOnly) return;
-    setAction("save");
-    setActionError(null);
-    try {
+  const saveAndReload = useCallback(() => {
+    if (readOnly) return;
+    void runAction("save", async (current) => {
       const store = useDocumentStore.getState();
       if (!store.documents[docKey]) await store.open(path, readOnlyReason);
+      if (!current()) return;
       await useDocumentStore.getState().save(path);
+      if (!current()) return;
       clearLocalHtmlConsole(tab.id);
-      patchUi((current) => ({ ...current, consoleEntries: [] }));
-      // The source pane always belongs to the entry document: after a
-      // successful save the preview returns to the entry file.
-      patchUi((current) => ({ ...current, history: { entries: [initialRoute], index: 0 } }));
+      // The editor saves the entry document, even from a linked subpage.
+      patchUi((state) => ({ ...state, consoleEntries: [], history: { entries: [initialRoute], index: 0 } }));
       await applyBrowserAction({ type: "local.reload", tabId: tab.id });
-    } catch (cause) {
-      const detail = cause instanceof Error ? cause.message : String(cause);
-      setActionError({ message: `${t("html.sourceSaveFailed")} ${detail}`, retry: () => void saveAndReload() });
-    } finally {
-      setAction("idle");
-    }
-  }, [action, docKey, initialRoute, patchUi, path, readOnly, readOnlyReason, t, tab.id]);
+    }, (cause) => ({
+      message: `${t("html.sourceSaveFailed")} ${cause instanceof Error ? cause.message : String(cause)}`,
+      retryable: true,
+    }));
+  }, [docKey, initialRoute, patchUi, path, readOnly, readOnlyReason, runAction, t, tab.id]);
 
   const openWorkspace = useCallback(() => {
     if (readOnly || action !== "idle") return;

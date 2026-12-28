@@ -715,3 +715,69 @@ describe("local preview consent ownership", () => {
     expect(mocks.openWebLink).not.toHaveBeenCalled();
   });
 });
+
+describe("local preview action lifetime", () => {
+  it("reads current policy again on an explicit retry and respects a new refusal", async () => {
+    mocks.applyBrowserAction.mockRejectedValueOnce({ code: "PROXY_FAILED", retryable: true });
+    render(<LocalHtmlPane tab={makeTab()} active />);
+    fireEvent.click(screen.getByTestId("html-network-allow"));
+    await screen.findByTestId("html-action-retry");
+    mocks.browserPreferencesRead.mockResolvedValue({ localHtml: { networkPolicy: "ask" } });
+    mocks.confirmAppDialog.mockResolvedValueOnce(false);
+    fireEvent.click(screen.getByTestId("html-action-retry"));
+    await waitFor(() => expect(mocks.confirmAppDialog).toHaveBeenCalledOnce());
+    expect(mocks.browserPreferencesRead).toHaveBeenCalledTimes(2);
+    expect(mocks.applyBrowserAction).toHaveBeenCalledOnce();
+    expect(screen.getByTestId("html-network-allow")).toBeEnabled();
+  });
+
+  it("retires a pending network confirmation when another document replaces the frame", async () => {
+    let finish!: (answer: boolean) => void;
+    mocks.browserPreferencesRead.mockResolvedValue({ localHtml: { networkPolicy: "ask" } });
+    mocks.confirmAppDialog.mockImplementationOnce(() => new Promise<boolean>(resolve => { finish = resolve; }));
+    const { rerender } = render(<LocalHtmlPane tab={makeTab()} active />);
+    fireEvent.click(screen.getByTestId("html-network-allow"));
+    await waitFor(() => expect(mocks.confirmAppDialog).toHaveBeenCalledOnce());
+    rerender(<LocalHtmlPane tab={makeTab({ documentGeneration: 2, preview: {
+      url: "taomni-preview://localhost/next/report.html", token: "next", allowNetwork: false, proxyMode: "app",
+    } })} active />);
+    await act(async () => finish(true));
+    expect(mocks.applyBrowserAction).not.toHaveBeenCalled();
+    expect(screen.getByTestId("html-network-allow")).toBeEnabled();
+  });
+
+  it("coalesces repeated actions while reading policy and rejects an invalidated answer", async () => {
+    let finish!: () => void;
+    const policy = new Promise(resolve => { finish = () => resolve({ localHtml: { networkPolicy: "block" } }); });
+    mocks.browserPreferencesRead.mockReturnValue(policy);
+    render(<LocalHtmlPane tab={makeTab()} active />);
+    fireEvent.click(screen.getByTestId("html-network-allow"));
+    fireEvent.click(screen.getByTestId("html-network-allow"));
+    act(() => { window.dispatchEvent(new Event("taomni:browser-preferences")); });
+    await act(async () => finish());
+    expect(mocks.browserPreferencesRead).toHaveBeenCalledOnce();
+    expect(mocks.applyBrowserAction).not.toHaveBeenCalled();
+    expect(screen.getByTestId("html-network-allow")).toBeEnabled();
+  });
+
+  it.each([true, false])("ignores stale save completion after a replacement, success=%s", async (success) => {
+    mocks.docs["/docs/report.html"] = doc({ dirty: true }) as Record<string, unknown>;
+    let finish!: () => void;
+    mocks.save.mockImplementationOnce(() => new Promise<void>((resolve, reject) => {
+      finish = () => success ? resolve() : reject(new Error("old save failed"));
+    }));
+    const { rerender } = render(<LocalHtmlPane tab={makeTab()} active />);
+    fireEvent.click(screen.getByTestId("html-save-refresh"));
+    expect(mocks.save).toHaveBeenCalledOnce();
+    rerender(<LocalHtmlPane tab={makeTab({ documentGeneration: 2, preview: {
+      url: "taomni-preview://localhost/next/report.html", token: "next", allowNetwork: false, proxyMode: "app",
+    } })} active />);
+    fireEvent.click(screen.getByTestId("html-console-toggle"));
+    bridge(await readyFrame(), "next", { kind: "console", message: "new document" });
+    await act(async () => finish());
+    expect(mocks.applyBrowserAction).not.toHaveBeenCalled();
+    expect(screen.getByTestId("html-console")).toHaveTextContent("new document");
+    expect(screen.queryByTestId("html-action-error")).toBeNull();
+    expect(screen.getByTestId("html-save-refresh")).toBeEnabled();
+  });
+});
