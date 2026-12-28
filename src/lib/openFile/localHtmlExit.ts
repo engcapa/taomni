@@ -14,6 +14,7 @@ import { offlineHtml } from "./offlineHtml";
 
 interface Holding {
   operationId: string;
+  unsubscribe: () => void;
   review?: HtmlExitReview;
   checked: boolean;
   prompt?: number;
@@ -44,7 +45,13 @@ export class HtmlExitParticipant {
       if (this.active || useHtmlClosePromptStore.getState().active || (this.detached && !beginOperation("exit"))) {
         return false;
       }
-      const held: Holding = { operationId, checked: false };
+      const snapshot = this.owner.getSnapshot();
+      const held: Holding = {
+        operationId, checked: false,
+        unsubscribe: this.owner.subscribe(() => {
+          if (this.active === held && this.owner.getSnapshot() !== snapshot) this.release(operationId);
+        }),
+      };
       this.active = held;
       try {
         const reviewing = reviewHtmlExit(this.owner, claim.documents, () => this.active === held && !this.disposed);
@@ -79,6 +86,7 @@ export class HtmlExitParticipant {
     const held = this.active;
     if (!held || held.operationId !== operationId) return;
     this.active = undefined;
+    held.unsubscribe();
     const prompt = useHtmlClosePromptStore.getState();
     if (prompt.active && prompt.operationId === held.prompt) abortHtmlPrompt();
     dropOfflineExit(operationId);
@@ -129,6 +137,7 @@ export async function prepareOfflineExit(operationId: string): Promise<OfflineAp
   const native = isTauriRuntime();
   const participant = new HtmlExitParticipant(offlineHtml, false);
   const initial = offlineHtml.getSnapshot();
+  if (initial.covered) return null;
   const documents = orderedHtmlReferences(initial).map(({ id, generation }) => ({ id, generation }));
   let stop = () => participant.dispose();
   let finished = false;

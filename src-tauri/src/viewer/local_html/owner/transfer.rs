@@ -16,7 +16,7 @@ use tokio::sync::oneshot;
 
 const READY_TIMEOUT: Duration = Duration::from_secs(30);
 
-#[derive(Debug, Serialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct PendingDocument {
     pub id: String,
@@ -99,9 +99,14 @@ impl Owner {
         let mut ids = HashSet::new();
         let mut profile = self.scope.active()?;
         let mut selected = Vec::with_capacity(versions.len());
+        let mut pending = Vec::new();
         for version in versions {
             if !ids.insert(version.id.as_str()) {
                 return Err(policy("duplicate-close"));
+            }
+            if state.vault.exact(lease, version)?.is_some() {
+                pending.push(&version.id);
+                continue;
             }
             let doc = profile
                 .sessions
@@ -116,8 +121,18 @@ impl Owner {
             state.activations.forget_document(&doc.document_id);
             profile.grants.revoke_document(doc.source, &doc.entry_path);
         }
+        for id in &pending {
+            let item = state
+                .vault
+                .documents
+                .remove(*id)
+                .expect("validated reference");
+            profile
+                .grants
+                .revoke_document(item.document.source, &item.path);
+        }
         let removed = profile.remove_matching(|doc| ids.contains(doc.document_id.as_str()));
-        debug_assert_eq!(removed.len(), versions.len());
+        debug_assert_eq!(removed.len() + pending.len(), versions.len());
         drop(profile);
         drop(removed); // Offline documents own no network cancellation handles.
         Ok(())
@@ -247,6 +262,14 @@ impl Owner {
             .filter(|doc| doc.owner_window == lease.label && doc.needs_open)
             .map(|doc| PendingDocument::from(doc.as_ref()))
             .collect::<Vec<_>>();
+        entries.extend(
+            state
+                .vault
+                .documents
+                .values()
+                .filter(|item| item.owner == lease.label)
+                .map(|item| item.document.clone()),
+        );
         entries.sort_by_key(|doc| doc.generation);
         Ok(entries)
     }
@@ -262,15 +285,23 @@ impl Owner {
         let current = {
             let state = self.lifecycle();
             state.verify(lease)?;
-            self.current(lease, &version.id, version.generation)?
+            if let Some(item) = state.vault.exact(lease, version)? {
+                item.document.clone()
+            } else {
+                let doc = self.current(lease, &version.id, version.generation)?;
+                if !doc.needs_open {
+                    return Err(policy("explicit-handoff-required"));
+                }
+                PendingDocument::from(doc.as_ref())
+            }
         };
-        if !current.needs_open || current.source == LocalSource::MailAttachment {
+        if current.source == LocalSource::MailAttachment {
             return Err(policy("explicit-handoff-required"));
         }
         let grant = self.grant(
             lease,
             Selection {
-                path: &current.entry_display,
+                path: &current.path,
                 source: current.source,
                 read_only_reason: current.read_only_reason.as_deref(),
                 request_id,
@@ -279,9 +310,18 @@ impl Owner {
         )?;
         {
             let state = self.lifecycle();
-            let check = state
-                .verify(lease)
-                .and_then(|()| self.current(lease, &version.id, version.generation));
+            let check = state.verify(lease).and_then(|()| {
+                if state.vault.exact(lease, version)?.is_none() {
+                    let doc = self.current(lease, &version.id, version.generation)?;
+                    if !doc.needs_open {
+                        return Err(stale("preview-generation"));
+                    }
+                }
+                if grant.path != current.path || grant.name != current.name {
+                    return Err(stale("preview-owner"));
+                }
+                Ok(())
+            });
             if let Err(error) = check {
                 self.scope
                     .active()?

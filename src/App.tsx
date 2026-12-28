@@ -40,7 +40,7 @@ import { DEFAULT_TERMINAL_PROFILE } from "./lib/terminalProfile";
 import { PluginDetachedWindow } from "./components/plugins/PluginDetachedWindow";
 import { detectBrowserRoute } from "./lib/browser/browserWindow";
 import { useT } from "./lib/i18n";
-import { trackOfflineHtmlLock } from "./lib/openFile/offlineHtml";
+import { trackOfflineHtmlLock } from "./lib/openFile/localHtmlVault";
 
 // The detached browser window is a separate lazy chunk: a normal app launch
 // never downloads the browser UI before the user opens Browser (design §4.2).

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { LocalHtmlGrant, LocalHtmlLease, LocalHtmlPreview, LocalHtmlReceipt } from "../../lib/ipc/localHtml";
+import type { LocalHtmlGrant, LocalHtmlLease, LocalHtmlPreview, LocalHtmlReceipt, LocalHtmlReference } from "../../lib/ipc/localHtml";
 import { vfsReadBytes } from "../localVfs";
 import { cancelOfflineGrant, invokeOfflineViewer, resetOfflineViewer } from "./viewerLocalHtml";
 import { invokeVault } from "./vault";
@@ -227,5 +227,61 @@ describe("offline VFS authority and resource lifetime", () => {
     instance = next.instance;
     expect(await snapshot()).toEqual([]);
     await expect(consume(saved.grantId)).rejects.toMatchObject({ detailId: "grant-unknown" });
+  });
+
+  it("keeps a path-only reference through repeated locks and accepts a new explicit open only", async () => {
+    await invokeVault("vault_init", { masterPassword: "fixture" });
+    const { preview } = await open();
+    const before = vi.mocked(vfsReadBytes).mock.calls.length;
+    const locked = { ...authority, locked: () => true };
+    await invokeVault("vault_lock");
+    for (const op of ["pending", "attach", "snapshot"]) {
+      await expect(invokeOfflineViewer(op === "attach" ? { op } : { op, instance }, locked))
+        .rejects.toMatchObject({ detailId: "preview-locked" });
+    }
+    await invokeVault("vault_unlock", { masterPassword: "fixture" });
+    instance = (await attach()).instance;
+    const [ref] = await send<LocalHtmlReference[]>("pending");
+    expect(ref).toEqual({ id: preview.id, generation: expect.any(Number), path,
+      name: "page.htm", source: "workspace", readOnlyReason: null });
+    expect(ref.generation).toBeGreaterThan(preview.generation);
+    expect(await snapshot()).toEqual([]);
+    expect(vfsReadBytes).toHaveBeenCalledTimes(before);
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith(preview.url);
+    await expect(send("reopen", { ...version(preview), requestId: "late" })).rejects.toMatchObject({ code: "STALE_OWNER" });
+    await expect(send("reopen", { ...ref, requestId: "with-path" })).rejects.toMatchObject({ detailId: "invalid-operation" });
+    expect(vfsReadBytes).toHaveBeenCalledTimes(before);
+    const next = await send<LocalHtmlPreview>("reopen", { id: ref.id, generation: ref.generation, requestId: "new" });
+    expect(next.id).toBe(preview.id);
+    expect(next.generation).toBeGreaterThan(ref.generation);
+    expect(next.token).not.toBe(preview.token);
+    expect(next.url).not.toBe(preview.url);
+    expect(await send("pending")).toEqual([]);
+    expect(await snapshot()).toEqual([next]);
+  });
+
+  it("refuses changed authority, never revives a temporary file and closes mixed references atomically", async () => {
+    await invokeVault("vault_init", { masterPassword: "fixture" });
+    const { preview } = await open({ readOnlyReason: "restricted" });
+    const tempOwner = { ...authority, ownsTemp: (file: string) => file === "/preview/temp.html" };
+    put("/preview/temp.html", "<p>temporary</p>");
+    const grant = await invokeOfflineViewer({ op: "grant", instance, path: "/preview/temp.html",
+      source: "remote-temp", requestId: "temporary" }, tempOwner) as LocalHtmlGrant;
+    await invokeOfflineViewer({ op: "open", instance, grantId: grant.grantId, requestId: "temporary" }, tempOwner);
+    await invokeVault("vault_lock");
+    await invokeVault("vault_unlock", { masterPassword: "fixture" });
+    instance = (await attach()).instance;
+    const refs = await send<LocalHtmlReference[]>("pending");
+    expect(refs).toHaveLength(1);
+    const ref = refs[0];
+    expect(ref).toMatchObject({ id: preview.id, readOnlyReason: "restricted", path });
+    await expect(open()).rejects.toMatchObject({ detailId: "conflicting-read-only-grant" });
+    const { preview: live } = await open({ source: "local" });
+    await expect(send("closeMany", { documents: [version(live), version(preview)] })).rejects.toMatchObject({ code: "STALE_OWNER" });
+    expect(await snapshot()).toEqual([live]);
+    expect(await send("pending")).toEqual(refs);
+    await send("closeMany", { documents: [version(live), { id: ref.id, generation: ref.generation }] });
+    expect(await snapshot()).toEqual([]);
+    expect(await send("pending")).toEqual([]);
   });
 });

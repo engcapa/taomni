@@ -6,7 +6,8 @@ use crate::{
     viewer::local_html::{
         LocalSource, PreviewAccessError, PreviewAccessKind,
         owner::{
-            DetachedGroup, Lease, Opened, Owner, PendingDocument, Preview, Selection, Version,
+            DetachedGroup, Lease, Opened, Owner, PendingDocument, Preview, Selection, VaultStatus,
+            Version,
             exit::{Claim, Round},
         },
         pending::LocalGrantSummary,
@@ -29,6 +30,10 @@ mod window;
 )]
 enum Request {
     Attach {},
+    VaultStatus {},
+    ConfirmCover {
+        epoch: u64,
+    },
     ReviewExit {
         operation_id: String,
     },
@@ -110,6 +115,7 @@ enum Request {
 #[serde(untagged)]
 enum Reply {
     Exit(Claim),
+    Vault(VaultStatus),
     Attached(Lease),
     Granted(LocalGrantSummary),
     Open(Opened),
@@ -165,6 +171,9 @@ fn operation(owner: &Owner, label: &str, request: Request) -> Result<Reply, Fail
     };
     Ok(match request {
         Request::Attach {} => return Err(denied("native-attach-required")),
+        Request::VaultStatus {} | Request::ConfirmCover { .. } => {
+            return Err(denied("native-window-required"));
+        }
         Request::ReviewExit { .. } | Request::ReleaseExit { .. } | Request::ClaimExit { .. } => {
             return Err(denied("native-exit-required"));
         }
@@ -266,7 +275,7 @@ fn attach(app: &AppHandle, window: &WebviewWindow, owner: &Arc<Owner>) -> Result
             if matches!(event, WindowEvent::Destroyed)
                 && let Some(owner) = weak.upgrade()
             {
-                owner.detach(&captured);
+                owner.destroy_native(&captured);
             }
         });
     }
@@ -286,10 +295,20 @@ async fn viewer_local_html(
     request: serde_json::Value,
 ) -> Result<Reply, Failure> {
     let owner = state.core.local_html.clone();
+    let request = serde_json::from_value(request).map_err(|_| denied("invalid-operation"))?;
+    match request {
+        Request::VaultStatus {} => {
+            return Ok(Reply::Vault(window::vault_status(&app, &window, &owner)?));
+        }
+        Request::ConfirmCover { epoch } => {
+            window::confirm_cover(&app, &window, &owner, epoch)?;
+            return Ok(Reply::Closed);
+        }
+        _ => {}
+    }
     if !window::allowed(&app, &window, &owner) {
         return Err(denied("preview-window"));
     }
-    let request = serde_json::from_value(request).map_err(|_| denied("invalid-operation"))?;
     if matches!(request, Request::Attach {}) {
         return attach(&app, &window, &owner);
     }
@@ -301,7 +320,9 @@ async fn viewer_local_html(
         let return_focus = crate::runtime::document_lifecycle::offline::review(&app, &operation_id)
             .await
             .map_err(|_| denied("preview-exit-stale"))?;
-        if return_focus && (!window::allowed(&app, &window, &owner) || !window::show(&window)) {
+        if return_focus
+            && (!window::allowed(&app, &window, &owner) || !window::show(&window, &owner))
+        {
             crate::runtime::document_lifecycle::offline::release(
                 &app,
                 &owner,
@@ -322,7 +343,7 @@ async fn viewer_local_html(
     if let Request::ClaimExit { instance, notice } = request {
         let lease = Lease { label, instance };
         let claim = owner.claim_exit(&lease, &notice)?;
-        if claim.round == Round::Review && !window::show(&window) {
+        if claim.round == Round::Review && !window::show(&window, &owner) {
             let _ = owner.answer_exit(&lease, &notice, false);
             return Err(denied("preview-exit-window"));
         }
@@ -345,7 +366,7 @@ async fn viewer_local_html(
         return Ok(Reply::Closed);
     }
     if let Request::ReceiveDetach { instance } = request {
-        if !owner.permits_detached_window(&label) || !window::show(&window) {
+        if !owner.permits_detached_window(&label) || !window::show(&window, &owner) {
             return Err(denied("transfer-target"));
         }
         return Ok(Reply::Received(
@@ -373,7 +394,7 @@ async fn viewer_local_html(
     }
     if let Request::AcceptFocus { instance, notice } = request {
         let preview = owner.accept_focus(&Lease { label, instance }, &notice, || {
-            window::show(&window)
+            window::show(&window, &owner)
         })?;
         return Ok(Reply::Reloaded(preview));
     }

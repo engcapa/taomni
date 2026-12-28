@@ -17,22 +17,83 @@ fn route_matches(label: &str, url: &url::Url) -> bool {
         && url.fragment().and_then(|s| s.strip_prefix("html-preview=")) == Some(id)
 }
 
-pub(super) fn allowed(app: &AppHandle, window: &WebviewWindow, owner: &Owner) -> bool {
+fn authenticated(app: &AppHandle, window: &WebviewWindow, registered: bool) -> bool {
     app.get_webview_window(window.label()).is_some()
         && (main_shell_allowed(app, window)
-            || (owner.permits_detached_window(window.label())
+            || (registered
                 && local_origin_allowed(app, window)
                 && window
                     .url()
                     .is_ok_and(|url| route_matches(window.label(), &url))))
 }
 
-pub(super) fn show(window: &WebviewWindow) -> bool {
-    window
+pub(super) fn allowed(app: &AppHandle, window: &WebviewWindow, owner: &Owner) -> bool {
+    authenticated(app, window, owner.permits_detached_window(window.label()))
+}
+
+pub(super) fn vault_status(
+    app: &AppHandle,
+    window: &WebviewWindow,
+    owner: &Owner,
+) -> Result<super::VaultStatus, Failure> {
+    let status = owner
+        .vault_status(window.label())
+        .map_err(|_| denied("preview-window"))?;
+    if !authenticated(app, window, true) {
+        return Err(denied("preview-window"));
+    }
+    Ok(status)
+}
+
+pub(super) fn confirm_cover(
+    app: &AppHandle,
+    window: &WebviewWindow,
+    owner: &Owner,
+    epoch: u64,
+) -> Result<(), Failure> {
+    let status = vault_status(app, window, owner)?;
+    if !status.covered || status.epoch != epoch || window.show().is_err() {
+        return Err(denied("preview-cover"));
+    }
+    if let Err(error) = owner.confirm_cover(window.label(), epoch) {
+        // A newer lock can race a platform show. Never leave the old
+        // acknowledgement in charge of visibility for that transition.
+        if owner
+            .vault_status(window.label())
+            .is_ok_and(|current| current.covered)
+        {
+            let _ = window.hide();
+        }
+        return Err(error.into());
+    }
+    Ok(())
+}
+
+pub(super) fn show(window: &WebviewWindow, owner: &Owner) -> bool {
+    let allowed = || {
+        window.label() == "main"
+            || owner
+                .vault_status(window.label())
+                .is_ok_and(|status| !status.locked && !status.covered)
+    };
+    if !allowed() {
+        return false;
+    }
+    let shown = window
         .is_minimized()
         .is_ok_and(|minimized| !minimized || window.unminimize().is_ok())
         && window.show().is_ok()
-        && window.set_focus().is_ok()
+        && window.set_focus().is_ok();
+    if !allowed() {
+        if owner
+            .vault_status(window.label())
+            .is_ok_and(|current| current.covered)
+        {
+            let _ = window.hide();
+        }
+        return false;
+    }
+    shown
 }
 
 pub(super) async fn detach(

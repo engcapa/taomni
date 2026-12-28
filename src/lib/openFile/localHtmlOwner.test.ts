@@ -47,6 +47,54 @@ function setup() {
 }
 
 describe("Core offline local HTML transactions", () => {
+  it("covers a locked editor without retaining a public reference and resumes in the original order", async () => {
+    const { service, transport } = setup();
+    const docs = [preview(), preview("b", 2, "b.htm")];
+    transport.snapshot.mockResolvedValueOnce(docs);
+    await service.synchronize();
+    service.activate("b");
+    service.reorder("b", "a", false);
+    service.suspend();
+    service.suspend();
+    expect(service.exitInstance()).toBeUndefined();
+    expect(service.getSnapshot()).toEqual({ documents: [], activeId: null, covered: true });
+    await expect(service.open(request)).resolves.toMatchObject({ kind: "failed", code: "STALE_OWNER" });
+    expect(transport.grant).not.toHaveBeenCalled();
+    const restored = docs.map(({ id, generation, path, name, source, readOnlyReason }) =>
+      ({ id, generation: generation + 2, path, name, source, readOnlyReason }));
+    transport.attach.mockResolvedValueOnce({ ...lease, instance: "two" });
+    transport.pending.mockResolvedValueOnce(restored);
+    await service.resume();
+    expect(orderedHtmlReferences(service.getSnapshot())).toEqual([...restored].reverse());
+    expect(service.getSnapshot().activeId).toBe("b");
+    expect(transport.snapshot).toHaveBeenCalledTimes(1);
+    expect(transport.open).not.toHaveBeenCalled();
+    expect(transport.reopen).not.toHaveBeenCalled();
+    transport.reopen.mockResolvedValueOnce(preview("b", 5, "b.htm"));
+    await service.reopen(restored[1]);
+    expect(service.getSnapshot().documents).toEqual([preview("b", 5, "b.htm")]);
+  });
+
+  it("rejects a late resume, leaked capabilities and temporary references without uncovering content", async () => {
+    const { service, transport } = setup();
+    await service.open(request);
+    service.suspend();
+    const pending = deferred<Awaited<ReturnType<LocalHtmlTransport["pending"]>>>();
+    transport.pending.mockReturnValueOnce(pending.promise);
+    const stale = service.resume();
+    await vi.waitFor(() => expect(transport.pending).toHaveBeenCalled());
+    service.suspend();
+    pending.resolve([]);
+    await expect(stale).rejects.toMatchObject({ code: "STALE_OWNER" });
+    for (const item of [preview(), { id: "a", generation: 3, path: "/doc/temp.html",
+      source: "remote-temp" as const, readOnlyReason: "temporary", name: "temp.html" }]) {
+      transport.pending.mockResolvedValueOnce([item]);
+      await expect(service.resume()).rejects.toMatchObject({ code: "STALE_OWNER" });
+      expect(service.getSnapshot()).toEqual({ documents: [], activeId: null, covered: true });
+    }
+    expect(transport.open).toHaveBeenCalledTimes(1);
+  });
+
   it("pairs every grant and open and returns a stable reference without session secrets", async () => {
     const { service, transport, notify, unsubscribe } = setup();
     const first = await service.open(request);

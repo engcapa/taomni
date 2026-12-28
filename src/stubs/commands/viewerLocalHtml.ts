@@ -2,7 +2,7 @@
  * Browser-only counterpart to the offline native owner. A WebView has its own
  * in-memory instance, grants and blob URLs. Nothing is restored from storage.
  */
-import type { LocalHtmlGrant, LocalHtmlPreview } from "../../lib/ipc/localHtml";
+import type { LocalHtmlGrant, LocalHtmlPreview, LocalHtmlReference } from "../../lib/ipc/localHtml";
 import type { LocalHtmlOpenSource } from "../../lib/openFile/localHtml";
 import { parentOf, vfsReadBytes, vfsStat, VFS_ROOT } from "../localVfs";
 import { createOfflineHtmlPage } from "../offlineHtmlPage";
@@ -27,6 +27,7 @@ type CheckSelection = () => void;
 const validating = new Set<Selection>();
 const grants = new Map<string, Pending>();
 const documents = new Map<string, Live>();
+const references = new Map<string, LocalHtmlReference>();
 let instance: string | null = null;
 let generation = 0;
 const token = () => crypto.randomUUID().replace(/-/g, "");
@@ -34,6 +35,20 @@ const maxSize = 20 * 1024 * 1024;
 const lifetimeMs = 60_000;
 
 export function resetOfflineViewer(): void {
+  references.clear();
+  clearSessions();
+}
+
+export function suspendOfflineViewer(): void {
+  for (const { preview } of documents.values()) {
+    const { id, path, name, source, readOnlyReason } = preview;
+    if (source !== "local" && source !== "workspace") continue;
+    references.set(id, { id, path, name, source, readOnlyReason, generation: ++generation });
+  }
+  clearSessions();
+}
+
+function clearSessions(): void {
   instance = null;
   grants.clear();
   validating.clear();
@@ -71,7 +86,7 @@ function retireSelection(previous: Selection): void {
 
 function checkInstance(value: unknown, authority: Authority): void {
   if (authority.locked()) {
-    resetOfflineViewer();
+    suspendOfflineViewer();
     reject("preview-locked", "STALE_OWNER");
   }
   if (!instance || instance !== value) reject("preview-window", "STALE_OWNER");
@@ -116,6 +131,14 @@ function current(id: string, version: number): Live {
   return live;
 }
 
+function waiting(entry: Entry, reason: string | null): LocalHtmlReference | undefined {
+  for (const ref of references.values()) {
+    if (ref.source !== entry.source || ref.path !== entry.path) continue;
+    if (ref.readOnlyReason !== reason) reject("conflicting-read-only-grant");
+    return ref;
+  }
+}
+
 function existing(entry: Entry, reason: string | null) {
   for (const { preview, identity } of documents.values()) {
     if (entry.path !== preview.path || entry.source !== preview.source) continue;
@@ -123,12 +146,13 @@ function existing(entry: Entry, reason: string | null) {
     if (preview.readOnlyReason !== reason) reject("conflicting-read-only-grant");
     return { kind: "reused", preview: { ...preview } };
   }
-  if (documents.size >= 256) reject("too-many-previews", "TOO_LARGE");
+  if (!waiting(entry, reason) && documents.size + references.size >= 256) reject("too-many-previews", "TOO_LARGE");
 }
 
 async function render(
   authority: Authority, original: string, entry: Entry, reason: string | null,
-  operation: { initial: Pending; check: CheckSelection } | { previous: LocalHtmlPreview },
+  operation: { initial: Pending; check: CheckSelection } | { previous: LocalHtmlPreview }
+    | { reopen: LocalHtmlReference; check: CheckSelection },
 ) {
   // Policy starts with scripts disabled until a committed preference is available.
   const allowScripts = false;
@@ -139,12 +163,16 @@ async function render(
     checkInstance(original, authority);
     if (entry.identity !== reread.identity) reject("source-changed", "SOURCE_CHANGED");
     let id: string;
-    if ("initial" in operation) {
+    if ("reopen" in operation) {
+      operation.check();
+      if (references.get(operation.reopen.id) !== operation.reopen) reject("preview-generation", "STALE_OWNER");
+      id = operation.reopen.id;
+    } else if ("initial" in operation) {
       operation.check();
       if (expired(operation.initial)) reject("grant-expired", "STALE_OWNER");
       const raced = existing(entry, reason);
       if (raced) return raced;
-      id = token();
+      id = waiting(entry, reason)?.id ?? token();
     } else {
       id = operation.previous.id;
       current(id, operation.previous.generation);
@@ -153,6 +181,8 @@ async function render(
       id, generation: ++generation, path: entry.path, source: entry.source, name: entry.name,
       readOnlyReason: reason, allowScripts, url: page.url, token: page.token,
     };
+    const resumed = references.delete(id);
+    if (resumed) retireSelection(preview);
     documents.set(id, { identity: entry.identity, preview });
     published = true;
     if ("previous" in operation) {
@@ -160,7 +190,8 @@ async function render(
       URL.revokeObjectURL(operation.previous.url);
       return { ...preview };
     }
-    return { kind: "opened", preview: { ...preview } };
+    if ("reopen" in operation) return { ...preview };
+    return { kind: resumed ? "reused" : "opened", preview: { ...preview } };
   } finally {
     if (!published) URL.revokeObjectURL(page.url);
   }
@@ -171,6 +202,8 @@ const fields: Record<string, readonly string[]> = {
   grant: ["op", "instance", "path", "source", "requestId", "readOnlyReason"],
   open: ["op", "instance", "grantId", "requestId"],
   snapshot: ["op", "instance"],
+  pending: ["op", "instance"],
+  reopen: ["op", "instance", "id", "generation", "requestId"],
   reload: ["op", "instance", "id", "generation"],
   close: ["op", "instance", "id", "generation"],
   closeMany: ["op", "instance", "documents"],
@@ -184,7 +217,7 @@ export async function invokeOfflineViewer(input: unknown, authority: Authority):
     Object.keys(args).some(key => !fields[op].includes(key))) reject("invalid-operation");
   if (op === "attach") {
     if (authority.locked()) {
-      resetOfflineViewer();
+      suspendOfflineViewer();
       reject("preview-locked", "STALE_OWNER");
     }
     instance ??= token();
@@ -233,33 +266,49 @@ export async function invokeOfflineViewer(input: unknown, authority: Authority):
     }
     case "snapshot":
       return [...documents.values()].map(({ preview }) => ({ ...preview })).sort((a, b) => a.generation - b.generation);
+    case "pending":
+      return [...references.values()].map(item => ({ ...item })).sort((a, b) => a.generation - b.generation);
+    case "reopen": {
+      checkText(requestId, 128, "invalid-request");
+      const ref = typeof id === "string" && references.get(id);
+      if (!ref || ref.generation !== version) reject("preview-generation", "STALE_OWNER");
+      return track(ref, async check => {
+        const entry = await readEntry(ref.path, ref.source, authority);
+        checkInstance(original, authority);
+        check();
+        if (references.get(ref.id) !== ref) reject("preview-generation", "STALE_OWNER");
+        return render(authority, original, entry, ref.readOnlyReason, { reopen: ref, check });
+      });
+    }
+    case "close":
     case "closeMany": {
-      if (!Array.isArray(args.documents) || !args.documents.length || args.documents.length > 256) reject("invalid-close");
+      const list = op === "close" ? [{ id, generation: version }] : args.documents;
+      if (!Array.isArray(list) || !list.length || list.length > 256) reject("invalid-close");
       const ids = new Set<string>();
-      const selected = args.documents.map(doc => {
+      const selected = list.map((doc): LocalHtmlReference => {
         if (!doc || typeof doc.id !== "string" || !Number.isSafeInteger(doc.generation) ||
           Object.keys(doc).some(key => key !== "id" && key !== "generation")) reject("invalid-operation");
         if (ids.has(doc.id)) reject("duplicate-close");
         ids.add(doc.id);
+        const ref = references.get(doc.id);
+        if (ref) {
+          if (ref.generation !== doc.generation) reject("preview-generation", "STALE_OWNER");
+          return ref;
+        }
         return current(doc.id, doc.generation).preview;
       });
       for (const preview of selected) {
         retireSelection(preview);
+        if (references.delete(preview.id)) continue;
+        const live = documents.get(preview.id)!;
         documents.delete(preview.id);
-        URL.revokeObjectURL(preview.url);
+        URL.revokeObjectURL(live.preview.url);
       }
       return;
     }
-    case "close":
     case "reload": {
       if (typeof id !== "string" || typeof version !== "number" || !Number.isSafeInteger(version)) reject("invalid-operation");
       const { preview } = current(id, version);
-      if (op === "close") {
-        retireSelection(preview);
-        documents.delete(id);
-        URL.revokeObjectURL(preview.url);
-        return;
-      }
       const entry = await readEntry(preview.path, preview.source, authority);
       checkInstance(original, authority);
       current(id, version);

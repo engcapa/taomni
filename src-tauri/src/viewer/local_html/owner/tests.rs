@@ -6,6 +6,7 @@ use tauri::http::{Request, StatusCode};
 mod exit;
 mod focus;
 mod transfer;
+mod vault;
 
 struct Fixture {
     registry: Arc<Registry<Offline>>,

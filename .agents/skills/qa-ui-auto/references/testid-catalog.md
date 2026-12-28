@@ -499,6 +499,8 @@
 - `[data-testid="html-detach-group"]` — interactive — F-BROWSER-1.html-detach-group
 - `[data-testid="html-document-close"]` — interactive — F-BROWSER-1.html-document-close
 - `[data-testid="html-document-error"]` — display — F-BROWSER-1.html-document-error
+- `[data-testid="browser-surface-slot"]` — display — F-BROWSER-1.browser-surface-slot
+- `[data-testid="html-document-locked"]` — display — F-BROWSER-1.html-document-locked
 - `[data-testid="html-document-tab"]` — interactive — F-BROWSER-1.html-document-tab
 - `[data-testid="html-document-tabs"]` — display — F-BROWSER-1.html-document-tabs
 - `[data-testid="html-document-title"]` — display — F-BROWSER-1.html-document-title

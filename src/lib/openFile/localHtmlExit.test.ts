@@ -74,6 +74,25 @@ async function accepted() {
 }
 
 describe("offline HTML exit participation", () => {
+  it.each(["review", "check"] as const)("releases an invalidated %s during Vault lock", async round => {
+    const review = participant.respond(claim("review"));
+    if (round === "check") {
+      decide("discard");
+      await expect(review).resolves.toBe(true);
+      await expect(participant.respond(claim("check"))).resolves.toBe(true);
+    }
+    owner.suspend();
+    expect(prompt.getState().active).toBe(false);
+    expect(useOfflineExit.getState().held).toBeUndefined();
+    expect(documentOwnsExitDecision(key, 0)).toBe(false);
+    await expect(review).resolves.toBe(round === "check");
+    await expect(participant.respond(claim("commit"))).resolves.toBe(false);
+    expect(discard).not.toHaveBeenCalled();
+    expect(beginOperation("close")).toBe(true);
+    endOperation();
+    expect(store().documents[key]).toMatchObject({ dirty: true, content: "offline draft" });
+  });
+
   it("requires a matching review and check before finalizing only the reviewed revision once", async () => {
     await expect(participant.respond(claim("commit"))).resolves.toBe(false);
     await accepted();

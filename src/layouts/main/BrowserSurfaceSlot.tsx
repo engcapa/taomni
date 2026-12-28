@@ -47,7 +47,7 @@ export function BrowserSurfaceSlot({ active, tabStripHost }: BrowserSurfaceSlotP
           </div>
         )}
       >
-        {local.activeId
+        {local.activeId || local.covered
           ? <OfflineHtmlWorkspace tabStripHost={tabStripHost} />
           : <BrowserWorkspace tabStripHost={tabStripHost} />}
       </Suspense>

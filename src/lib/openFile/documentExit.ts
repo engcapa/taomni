@@ -6,6 +6,7 @@
 import * as legacy from "../browser/closeCoordinator";
 import { browserExitOperationId } from "./exitDecisions";
 import { prepareOfflineExit } from "./localHtmlExit";
+import { unlockForDocumentReview } from "./localHtmlVault";
 import {
   prepareDocumentExitApproval as prepareParticipant,
   type DocumentExitApproval,
@@ -23,6 +24,7 @@ const legacyBrowserParticipant: DocumentExitParticipant = {
 };
 
 export async function prepareDocumentExitApproval(): Promise<DocumentExitApproval | null> {
+  if (!await unlockForDocumentReview()) return null;
   const primary = await prepareParticipant(legacyBrowserParticipant);
   if (!primary) return null;
   const receipt = primary.operationId();

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
-import { FileCode2, FolderOpen, X } from "lucide-react";
+import { FileCode2, FolderOpen, LockKeyhole, X } from "lucide-react";
 import { useT, type TranslateFn } from "../../../lib/i18n";
 import { getAppPlatform, isTauriRuntime } from "../../../lib/runtime";
 import { localPreviewFailure, orderedHtmlReferences, type LocalHtmlOwner } from "../../../lib/openFile/localHtmlOwner";
@@ -106,8 +106,16 @@ export function OfflineHtmlWorkspace({ owner = offlineHtml, tabStripHost, detach
     return () => window.removeEventListener("keydown", key, true);
   }, [owner, state, run]);
 
+  if (state.covered) return (
+    <section role="status" className="html-doc-pending" data-testid="html-document-locked">
+      <LockKeyhole aria-hidden="true" className="size-5" />
+      <h2>{t("html.lockedTitle")}</h2>
+      <p>{t("html.lockedBody")}</p>
+    </section>
+  );
+
   const tabs = <HtmlDocumentTabs state={state} owner={owner} detached={detached} busy={busy}
-    canDetach={isTauriRuntime() && !detached}
+    canDetach={isTauriRuntime() && !detached && !state.pending?.length}
     close={ids => void run("close", ids)} move={ids => void run("transfer", ids)} notify={setMessage} />;
   return (
     <section className="html-doc-workspace" data-testid="html-document-workspace"

@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { getAppPlatform, isTauriRuntime } from "../../../lib/runtime";
-import { useT } from "../../../lib/i18n";
+import { t as translate, useT } from "../../../lib/i18n";
+import { alertAppDialog } from "../../../lib/appDialogs";
+import { useDocumentStore } from "../../../stores/documentStore";
 import { offlineHtml, receiveOfflineHtml } from "../../../lib/openFile/offlineHtml";
 import { orderedHtmlReferences } from "../../../lib/openFile/localHtmlOwner";
 import { closeHtmlSelection } from "../../../lib/openFile/localHtmlClose";
 import { HtmlExitParticipant } from "../../../lib/openFile/localHtmlExit";
+import { HtmlVaultObserver } from "../../../lib/openFile/localHtmlVault";
 import { loadLocalHtmlUiState } from "../../../lib/openFile/localHtmlTransferState";
 import { startWindowDrag } from "../../../lib/windowDrag";
 import { WindowControls } from "../../window/WindowControls";
@@ -27,9 +30,21 @@ export function HtmlPreviewWindow({ id }: { id: string }) {
     closing.current = true;
     try {
       const state = offlineHtml.getSnapshot();
+      if (state.covered) {
+        // Never reveal a filename or choose a discard for the user. A
+        // clean, redacted window can still close without prompting.
+        const files = Object.values(useDocumentStore.getState().documents);
+        if (files.some(file => file.dirty || file.loading || file.saving)) {
+          await alertAppDialog({ title: translate("html.lockedTitle"), message: translate("html.lockedBody") });
+        } else if (offlineHtml.getSnapshot() === state) {
+          await getCurrentWindow().destroy();
+        }
+        return;
+      }
       const ids = orderedHtmlReferences(state).map(doc => doc.id);
       if (ids.length && !await closeHtmlSelection(offlineHtml, state, ids, "close", setCommitting)) return;
-      if (orderedHtmlReferences(offlineHtml.getSnapshot()).length) return;
+      const after = offlineHtml.getSnapshot();
+      if (after.covered || orderedHtmlReferences(after).length) return;
       await getCurrentWindow().destroy();
     } catch {
       setFailed(true);
@@ -62,10 +77,25 @@ export function HtmlPreviewWindow({ id }: { id: string }) {
       const stopExit = await new HtmlExitParticipant(offlineHtml, true).listen();
       if (disposed) { stopExit(); return; }
       stops.push(stopExit);
-      await receiveOfflineHtml(label);
+      const vault = new HtmlVaultObserver(offlineHtml, true);
+      stops.push(() => vault.dispose());
+      await vault.listen();
+      if (disposed) return;
+      const refresh = () => { void vault.refresh(); };
+      window.addEventListener("focus", refresh);
+      stops.push(() => window.removeEventListener("focus", refresh));
+      try {
+        await receiveOfflineHtml(label);
+      } catch (error) {
+        await vault.refresh();
+        if (!offlineHtml.getSnapshot().covered && !orderedHtmlReferences(offlineHtml.getSnapshot()).length) {
+          throw error;
+        }
+      }
       if (disposed) return;
       for (const doc of orderedHtmlReferences(offlineHtml.getSnapshot())) loadLocalHtmlUiState(doc.id);
       setReady(true);
+      await vault.refresh();
     };
     void start().catch(() => { if (!disposed) setFailed(true); });
     return () => {

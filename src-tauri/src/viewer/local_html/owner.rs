@@ -25,6 +25,8 @@ mod focus;
 pub(crate) use focus::Version;
 mod transfer;
 pub(crate) use transfer::{DetachedGroup, PendingDocument};
+mod vault;
+pub(crate) use vault::VaultStatus;
 #[cfg(test)]
 mod tests;
 
@@ -55,6 +57,7 @@ pub(crate) struct Lease {
 #[derive(Default)]
 struct Lifecycle {
     windows: HashMap<String, String>,
+    vault: vault::Suspension,
     activations: focus::Activations,
     transfers: transfer::Transfers,
     exit: Option<exit::Batch>,
@@ -65,7 +68,10 @@ struct Lifecycle {
 
 impl Lifecycle {
     fn verify_instance(&self, lease: &Lease) -> Result<()> {
-        if self.locked || self.windows.get(&lease.label) != Some(&lease.instance) {
+        if self.locked || self.vault.covered.contains(&lease.label) {
+            return Err(stale("preview-locked"));
+        }
+        if self.windows.get(&lease.label) != Some(&lease.instance) {
             return Err(stale("preview-window"));
         }
         Ok(())
@@ -166,7 +172,7 @@ impl Owner {
             return Err(policy("attachment-handoff-only"));
         }
         let mut state = self.lifecycle();
-        if state.locked {
+        if state.locked || state.vault.covered.contains(label) {
             return Err(stale("preview-locked"));
         }
         if state.exit.as_ref().is_some_and(exit::Batch::frozen) {
@@ -175,13 +181,14 @@ impl Owner {
         let _active = self.scope.active()?;
         let fresh = !state.windows.contains_key(label);
         let instance = state.windows.entry(label.into()).or_insert_with(new_token);
-        Ok((
-            Lease {
-                label: label.into(),
-                instance: instance.clone(),
-            },
-            fresh,
-        ))
+        let lease = Lease {
+            label: label.into(),
+            instance: instance.clone(),
+        };
+        if fresh {
+            state.vault.register(&lease);
+        }
+        Ok((lease, fresh))
     }
 
     pub(crate) fn detach(&self, lease: &Lease) -> usize {
@@ -189,6 +196,10 @@ impl Owner {
         if state.verify_instance(lease).is_err() {
             return 0;
         }
+        self.remove_window(&mut state, lease)
+    }
+
+    fn remove_window(&self, state: &mut Lifecycle, lease: &Lease) -> usize {
         if let Some(batch) = state.exit.as_mut() {
             batch.forget_window(lease);
         }
@@ -197,6 +208,7 @@ impl Owner {
         state.transfers.forget_window(lease);
         let mut revoked = 0;
         if let Ok(mut profile) = self.scope.active() {
+            revoked += state.vault.forget_window(&lease.label, &mut profile);
             let owned = profile
                 .sessions
                 .values()
@@ -216,6 +228,7 @@ impl Owner {
         if locked {
             state.exit = None;
             state.windows.clear();
+            state.vault = Default::default();
             state.activations = Default::default();
             state.transfers = Default::default();
             self.scope.invalidate_all();
@@ -286,6 +299,9 @@ impl Owner {
         let mut state = self.lifecycle();
         state.verify(lease)?;
         let mut profile = self.scope.active()?;
+        if let Some(reference) = state.vault.matching(record) {
+            return state.resume_document(lease, &mut profile, reference, grant);
+        }
         let existing = profile
             .sessions
             .values()
@@ -329,6 +345,9 @@ impl Owner {
                     owner: existing.owner_window.clone(),
                 }
             });
+        }
+        if profile.sessions.len() + state.vault.documents.len() >= super::live::MAX_LOCAL_PREVIEWS {
+            return Err(super::too_large("too-many-previews"));
         }
         let id = new_token();
         let doc = Arc::new(profile.open_document(&id, grant, None, state.scripts)?);
@@ -387,17 +406,13 @@ impl Owner {
     }
 
     pub(crate) fn close(&self, lease: &Lease, id: &str, generation: u64) -> Result<()> {
-        let mut state = self.lifecycle();
-        state.verify(lease)?;
-        let doc = self.current(lease, id, generation)?;
-        state.activations.forget_document(id);
-        self.scope
-            .active()?
-            .grants
-            .revoke_document(doc.source, &doc.entry_path);
-        self.scope
-            .close_document(id, &lease.label)
-            .map_err(|_| stale("preview-owner"))
+        self.close_group(
+            lease,
+            &[Version {
+                id: id.to_owned(),
+                generation,
+            }],
+        )
     }
 
     /// The native coordinator supplies both leases after the recipient is

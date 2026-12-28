@@ -112,10 +112,21 @@ fn changed() -> crate::viewer::local_html::PreviewAccessError {
 
 impl Owner {
     fn roster(&self, state: &Lifecycle) -> Result<Roster> {
+        if state.locked && !state.vault.documents.is_empty() {
+            return Err(stale("preview-locked"));
+        }
         let profile = self.scope.active()?;
         let mut roster = Roster::new();
-        for doc in profile.sessions.values() {
-            let label = &doc.owner_window;
+        let live = profile
+            .sessions
+            .values()
+            .map(|doc| (&doc.owner_window, &doc.document_id, doc.document_generation));
+        let waiting = state
+            .vault
+            .documents
+            .values()
+            .map(|item| (&item.owner, &item.document.id, item.document.generation));
+        for (label, id, generation) in live.chain(waiting) {
             let instance = state.windows.get(label).ok_or_else(changed)?;
             roster
                 .entry(label.clone())
@@ -128,8 +139,8 @@ impl Owner {
                 })
                 .documents
                 .push(Version {
-                    id: doc.document_id.clone(),
-                    generation: doc.document_generation,
+                    id: id.clone(),
+                    generation,
                 });
         }
         for participant in roster.values_mut() {

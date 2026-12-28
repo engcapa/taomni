@@ -131,6 +131,8 @@
 
 - **退出与恢复副本**　主窗暂选丢弃后，用户仍可取消应用退出，但恢复副本已被删除。Windows B 与 N 均复现，分离窗对照通过。现按文档分别持有临时编辑锁，仅在退出提交后丢弃。新增 TC-BV2-OFFLINE-RESTART-001，原有两个退出用例同时加强。Windows B 3/3、N 8/8 通过，覆盖两次正常进程退出及同一隔离配置的三次启动，见[回执](development-checkpoints.md#cp-01a--recovery-until-committed-exit-2026-12-28)。更新及 MFA 重启仍待实测。
 
+- **Vault 跨窗锁定**　已在旧版 Windows Native 复现分离窗锁定后仍显示源码、路径和关闭决定。Core 先隐藏原窗口并撤销授权，再按窗口代次核对遮挡。解锁仅返回普通文档引用，退出复核须重新授权。Windows Browser 8/8、Rust 200 项、Vitest 685 项通过，修复后的 Windows Native 尚未执行。见[范围与证据](development-checkpoints.md#cp-01a-and-cp-01c--cover-offline-viewers-on-vault-lock-2026-12-28)。
+
 <a id="task-01b"></a>
 ### TASK-01B　应用代理与其他消费者解耦
 
@@ -162,7 +164,7 @@
 - **离线前端事务与 Browser 观测**　`ipc/localHtml.ts` 只发送各操作白名单，`openFile/localHtmlOwner.ts` 串行处理授权、打开、取消回收与代次替换；实例作废后不接受旧结果，取消复用时保留原件。VFS 端复用独立资源生成器，临时副本不提供目录，锁定时释放全部 blob。TC-BV2-005 第 74 步保留原断言，新增直接调用离线事务并检查实际 VFS 正文、CSS、图片、CSP 和清理。`33ab5b327` 通过 129 项 Vitest、7 项探针测试、严格类型检查及 Windows Browser 7/7、Native 9/9，扩展 Vitest 934 项通过、3 项跳过。16 项用例摘要与回执均已核对，见[开发记录](development-checkpoints.md#cp-01c--typed-offline-viewer-and-vfs-2026-12-28)。普通打开、分离窗、签名附件和偏好接入仍未切换。
 - **共用文档界面**　`LocalHtmlDocument` 接管预览、源码、控制台、设备与外链确认，独立使用时只提供系统外链出口。旧适配层提供原有在线及目录控件。CodeMirror 保存与工具栏共用代次检查和刷新，拦截已处理的按键与输入法组合。TC-BV2-005 增至 147 步，新增键盘分栏、暗色 18px、控制台清空与保存后资源和隔离复核。168 项 Vitest、Windows Browser 8/8 和 Native 10/10 通过，见[回执与范围](development-checkpoints.md#cp-01c--shared-html-document-surface-2026-12-28)。
 
-- **独立离线窗口**　`3f62e1bf7` 撤销刷新、移交、销毁前的过期选择。恢复卡片已接入独立文档标签和 `html-preview-*` 窗口。TC-BV2-OFFLINE-001 用真实子窗检查取消草稿、显式重开和从主窗聚焦原件。Windows B 3/3，N 首轮 4/5（005 在初始化阶段超时），同构建最终 5/5。保留旧 TRANSFER 用例及 004 的在线组回归，详见[范围与回执](development-checkpoints.md#cp-01c--independent-offline-document-windows-2026-12-28)。后续已接入 01A 的逐窗退出、取消与真正退出后的草稿复核。正式脚本偏好、签名 Mail 和跨窗锁定仍待验证。
+- **独立离线窗口**　`3f62e1bf7` 撤销刷新、移交、销毁前的过期选择。恢复卡片已接入独立文档标签和 `html-preview-*` 窗口。TC-BV2-OFFLINE-001 用真实子窗检查取消草稿、显式重开和从主窗聚焦原件。Windows B 3/3，N 首轮 4/5（005 在初始化阶段超时），同构建最终 5/5。保留旧 TRANSFER 用例及 004 的在线组回归，详见[范围与回执](development-checkpoints.md#cp-01c--independent-offline-document-windows-2026-12-28)。后续已接入 01A 的逐窗退出、取消与真正退出后的草稿复核。跨窗锁定已接入 01A，修复后的原生复验、正式脚本偏好和签名 Mail 仍待完成。
 
 <a id="task-01d"></a>
 ### TASK-01D　本地策略与备份兼容

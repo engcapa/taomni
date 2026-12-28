@@ -22558,6 +22558,12 @@ controls:
   - id: html-document-error
     selector: '[data-testid="html-document-error"]'
     kind: display
+  - id: browser-surface-slot
+    selector: '[data-testid="browser-surface-slot"]'
+    kind: display
+  - id: html-document-locked
+    selector: '[data-testid="html-document-locked"]'
+    kind: display
   - id: html-document-tab
     selector: '[data-testid="html-document-tab"]'
     kind: interactive
@@ -23315,6 +23321,8 @@ Both Windows upgrade cases check two distinct QA application processes against t
 TC-BV2-UPGRADE-001 (Windows legacy browser profile) uses the v0.6.13 QA release to create a real draft and visit a controlled origin. It also verifies a temporary HTML grant and release. The distinct candidate QA release must recover the exact draft, preserve the old history and key and avoid all further requests or installation of tao-browser on first start and restart. It requires TAOMNI_QA_BROWSER_V0613 and does not run a distribution installer.
 
 TC-BV2-005 (Browser V2 workspace local preview owner) opens a real case-owned HTML from the project tree, verifies the local CSS/image and sandbox, reopens the exact owner, then independently opens/closes a case-owned HTM and verifies its opaque sandbox and no-referrer policy after final close and reopen. With mixed recovery records, it requires an explicit local reopen, excludes temporary copies, checks blocked networking and verifies consumption. Returning an unused workspace grant twice must give a precise stale-owner refusal before expiry, leave the card intact and create no local owner or frame. Both modes exercise the independent offline viewer with a fixed report, verify instance and request binding, single use, stable reuse, token rotation and stale close rejection. Both reject grants predating reload and close before expiry and require a fresh owner with a new document ID and token, followed by a clean snapshot. Browser also runs the typed owner against IndexedDB and checks embedded CSS, image, offline CSP and blob replacement. Native uses the actual main WebView IPC and token-bound protocol root. A fresh explicit open must still succeed. Light and dark theme changes at 10px and 18px keep the active document, a usable source switch and keyboard device selection. An editor save shortcut in source split must regenerate console evidence of local resources, parent isolation and blocked networking after clearing earlier observations. Original bytes and exact owner observations remain required.
+
+TC-BV2-OFFLINE-LOCK-001 and TC-BV2-OFFLINE-LOCK-002 lock the Vault while a report has unsaved edits in main or in a real detached window. Lock must clear the frame, source and pending close dialog. An incorrect password keeps the document covered. A successful unlock restores the same reference without navigating. Explicit reopen recovers the draft for editing and a new close decision. Original file bytes must survive.
 
 TC-BV2-OFFLINE-RESTART-001 exercises full Windows shutdown after an explicit discard in main and in the detached report owner. It requires an unchanged recovery entry at the final application prompt, normal application and WebView2 exits, a clean reopen and the original source digest.
 

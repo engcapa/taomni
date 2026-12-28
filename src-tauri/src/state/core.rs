@@ -12,6 +12,8 @@ pub struct CoreState {
     pub db: Mutex<rusqlite::Connection>,
     pub notes_db: Mutex<rusqlite::Connection>,
     pub vault: Arc<crate::vault::Vault>,
+    /// Serialize shell revocation and resume with their Vault transitions.
+    pub(crate) vault_transition: tokio::sync::Mutex<()>,
     pub opencode_go_catalog: Arc<crate::llm::opencode_go::catalog::CatalogService>,
     pub workspace: WorkspaceRuntime,
     pub terminal: TerminalRuntime,
@@ -67,6 +69,7 @@ impl CoreState {
             db: Mutex::new(db),
             notes_db: Mutex::new(notes_db),
             vault,
+            vault_transition: Default::default(),
             opencode_go_catalog: crate::llm::opencode_go::catalog::shared_catalog(),
             workspace: WorkspaceRuntime { lsp, dap, sdk },
             terminal: TerminalRuntime {

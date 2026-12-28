@@ -10,6 +10,7 @@ export interface ViewerSnapshot {
   readonly activeId: string | null;
   readonly pending?: readonly LocalHtmlReference[];
   readonly order?: readonly string[];
+  readonly covered?: boolean;
 }
 
 export function orderedHtmlReferences(state: ViewerSnapshot): readonly LocalHtmlReference[] {
@@ -84,6 +85,7 @@ export class LocalHtmlOwner {
   private epoch = 0;
   private tail = Promise.resolve();
   private state: ViewerSnapshot = { documents: [], activeId: null };
+  private suspended?: { order: string[]; activeId: string | null; label?: string };
   private readonly listeners = new Set<() => void>();
   private readonly pendingFocus = new Set<() => void>();
 
@@ -108,23 +110,72 @@ export class LocalHtmlOwner {
     const live = new Map(documents.map(doc => [doc.id, doc]));
     const waiting = pending.filter(doc => !live.has(doc.id));
     const ids = new Set([...live.keys(), ...waiting.map(doc => doc.id)]);
-    const order = (this.state.order ?? []).filter(id => ids.has(id));
+    const order = (this.suspended?.order ?? this.state.order ?? []).filter(id => ids.has(id));
     for (const id of ids) if (!order.includes(id)) order.push(id);
     const arranged = order.flatMap(id => live.has(id) ? [live.get(id)!] : []);
+    this.suspended = undefined;
     this.state = waiting.length
       ? { documents: arranged, activeId, pending: waiting, order }
       : { documents: arranged, activeId };
     for (const notify of this.listeners) notify();
   }
 
-  /** The native profile lock, replacement or teardown has revoked the lease. */
-  invalidate(): void {
+  private revoke(): void {
     this.epoch++;
     for (const cancel of this.pendingFocus) cancel();
     this.pendingFocus.clear();
     this.lease = undefined;
     this.tail = Promise.resolve();
+  }
+
+  /** Profile replacement or teardown forgets the entire window. */
+  invalidate(): void {
+    this.revoke();
     this.publish([], null, []);
+  }
+
+  /** Keep only opaque ordering hints. The native authority owns any path
+   * references, and the document store continues to own unsaved text. */
+  suspend(cover = false): void {
+    this.suspended ??= {
+      order: orderedHtmlReferences(this.state).map(item => item.id),
+      activeId: this.state.activeId,
+      label: this.lease?.label,
+    };
+    this.revoke();
+    const visible = cover || this.suspended.order.length > 0 || this.state.covered;
+    this.state = { documents: [], activeId: null, ...(visible && { covered: true }) };
+    for (const notify of this.listeners) notify();
+  }
+
+  /** A successful unlock may recover references, never bearer URLs. */
+  resume(stillCurrent: () => boolean = () => true): Promise<void> {
+    if (!this.suspended) return Promise.resolve();
+    return this.serialize(async epoch => {
+      this.assertCurrent(epoch);
+      const selection = this.suspended;
+      if (!selection || !stillCurrent()) return;
+      if (!this.state.covered) {
+        this.publish([], null, []);
+        return;
+      }
+      // Do not expose the new instance to an exit, focus or close handler
+      // until this observer has validated the complete reference list.
+      const lease = await this.transport.attach();
+      this.assertCurrent(epoch);
+      if (!stillCurrent()) return;
+      if (!lease.instance || !lease.label || (selection.label && lease.label !== selection.label)) {
+        stale("preview-window");
+      }
+      const pending = await this.transport.pending(lease);
+      this.assertCurrent(epoch);
+      if (!stillCurrent()) return;
+      this.checkPending(pending, []);
+      if (pending.some(ref => ref.source !== "local" && ref.source !== "workspace")) stale("invalid-reference");
+      const current = pending.find(ref => ref.id === selection.activeId) ?? pending[0];
+      this.lease = lease;
+      this.publish([], current?.id ?? null, pending);
+    }, true);
   }
 
   activate(id: string): boolean {
@@ -144,13 +195,17 @@ export class LocalHtmlOwner {
     this.publish(this.state.documents, this.state.activeId);
   }
 
-  private serialize<T>(work: (epoch: number) => Promise<T>): Promise<T> {
+  private serialize<T>(work: (epoch: number) => Promise<T>, resuming = false): Promise<T> {
+    if (this.suspended && !resuming) {
+      return Promise.reject(localPreviewFailure({ code: "STALE_OWNER", detailId: "preview-locked" }));
+    }
     const epoch = this.epoch;
     const pending = this.tail.then(() => work(epoch)).catch((cause: unknown) => {
       const error = localPreviewFailure(cause);
       if (epoch === this.epoch && error.code === "STALE_OWNER" &&
         (error.detailId === "preview-window" || error.detailId === "preview-locked")) {
-        this.invalidate();
+        if (error.detailId === "preview-locked" || this.suspended) this.suspend();
+        else this.invalidate();
       }
       throw error;
     });

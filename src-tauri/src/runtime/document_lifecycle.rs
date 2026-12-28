@@ -5,7 +5,7 @@
 pub(crate) mod offline;
 use crate::state::AppState;
 use std::{future::Future, time::Duration};
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Emitter, EventTarget, Manager};
 
 /// Reject unapproved risk before the caller starts a privileged restart or
 /// irreversible migration. A supplied receipt is revalidated during prepare.
@@ -126,14 +126,36 @@ pub(crate) fn shutdown(app: &AppHandle, state: &AppState) {
 
 /// Keep credential-dependent operations covered and cancelled on the actual
 /// Vault lock boundary. Unlock only clears the lock veto; it does not reload.
-pub(crate) fn vault_locked(state: &AppState) {
-    state.core.local_html.set_locked(true);
+pub(crate) fn vault_locked(state: &AppState, app: &AppHandle) {
+    let labels = state.core.local_html.suspend_for_vault();
+    // No document locks are held across window operations. The renderer
+    // confirms its redacted tree before it can be shown again.
+    for label in &labels {
+        if label.starts_with("html-preview-")
+            && let Some(window) = app.get_webview_window(label)
+            && window.hide().is_err()
+        {
+            tracing::warn!("Unable to hide the offline preview during lock");
+        }
+    }
+    notify_viewers(app, labels);
     state.core.browser.on_vault_locked();
     state.core.proxy_editor.clear();
 }
 
+fn notify_viewers(app: &AppHandle, labels: Vec<String>) {
+    for label in labels {
+        if app
+            .emit_to(EventTarget::labeled(label), "viewer-local-html-vault", ())
+            .is_err()
+        {
+            tracing::warn!("Unable to notify the offline preview of the Vault transition");
+        }
+    }
+}
+
 pub(crate) fn vault_unlocked(state: &AppState, app: &AppHandle) {
-    state.core.local_html.set_locked(false);
+    notify_viewers(app, state.core.local_html.resume_after_unlock());
     if let Ok(db) = state.core.db.lock() {
         state
             .core
