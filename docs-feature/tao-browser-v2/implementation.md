@@ -215,7 +215,7 @@
 - **新增步骤与通过条件**　空 profile 安装匹配包，断网复核实际库路径和资源。缺 Helper、错误架构、链接越界、改动 DLL、空间不足均拒绝且旧版保留。原型包不进入用户目录。
 - **前置准备**　[CEF Windows 供应链预审](cef-supply-chain-preflight.md) 已核验两份绑定 crate、两份实际 Windows x64 归档、许可证与签名差异。signed 包无启动器，minimal 包中的两个启动器均未签名。离线校验脚本和 5 项合同测试通过；后续 Windows SDK 指定供应商目录逐件验签 236/236 通过，改动资源副本拒绝、原件复验通过，原生观测脚本测试扩至 16 项。Windows 临时目录同卷改名后复核 237 个文件及 6 个 x64 DLL 头，未写入插件目录；隔离签名构建、安装和真实 sandbox 验证仍待完成，02A 前置未验收。
 
-- **Windows 隔离原型**　按锁定版本的 [Windows 沙箱要求](https://github.com/chromiumembedded/cef/blob/89004482e7003e635a6178275ac8c294c1512103/docs/sandbox_setup.md#windows) 与[签名约定](https://github.com/chromiumembedded/cef/blob/89004482e7003e635a6178275ac8c294c1512103/docs/code_signing.md#windows)，评估同一构建的官方 bootstrap、相邻 chrome_elf 和应用 DLL 使用同一临时 QA 签名身份的打包路径。禁止向用户或机器证书库安装信任根。临时 QA 证据独立于生产签名、正式插件安装及 G-CEF-01。
+- **Windows 隔离原型**　按锁定版本的 [Windows 沙箱要求](https://github.com/chromiumembedded/cef/blob/89004482e7003e635a6178275ac8c294c1512103/docs/sandbox_setup.md#windows) 与[签名约定](https://github.com/chromiumembedded/cef/blob/89004482e7003e635a6178275ac8c294c1512103/docs/code_signing.md#windows)，评估同一构建的官方 bootstrap、相邻 chrome_elf 和应用 DLL 使用同一临时 QA 签名身份的打包路径。仓库构建和验证脚本不得安装信任根。用户仅批准本次在 CurrentUser Root 临时信任[指定指纹的一张 QA 非 CA 叶证书](cef-windows-observations.md)，验证后移除并核对前后差异。禁止改机器级证书库，不适用于其他证书或构建。临时 QA 证据独立于生产签名、正式插件安装及 G-CEF-01。
 - **本地进展**　`a28c43c8e` 的 Windows x64 QA 运行树共 236 文件，7 个临时签名映像与 1 个保留 Microsoft 签名的映像。首次临时 Minisign ED 包 195,949,703 字节。隔离空目录真实验签、安装、激活、重开、失败升级单测及卸载保留数据均通过，见[签名和安装记录](cef-supply-chain-preflight.md)。错架构、低空间、链接及错误更新的完整安装矩阵、正式签名与托管证据仍待核对。
 
 <a id="task-02b"></a>
@@ -225,6 +225,8 @@
 - **实施与交付**　M/host、M/cef、P/host/containment_*、host/launch.rs。比较两种进程拓扑与独立窗 C，验证入口、心跳、进程树、沙箱和停机回执。
 - **qa-ui-auto 覆盖增强**　增强或承接 TC-BROWSER-077、TC-MODULES-053。拟补 `TC-BV2-011`（N，`TC-BV2-011-engine-launch.testcase.yaml`）。
 - **新增步骤与通过条件**　启动签名应用，合成站首帧和 JS 标记匹配。逐类采沙箱、句柄、环境与子进程；沙箱不足时零请求。强停 Core、慢启动及连续退出后无所属残留，无关进程存活。
+
+- **Windows 控制窗实测**　同一 QA 构建初次因 Windows 信任失败在 bootstrap 退出。改为在每次物化的独立运行树启动，用户批准的临时信任条件下，实测主窗、入口 DLL 与空白页。默认 NetworkService 为无沙箱的中完整性令牌，已在加载 fixture 前拒绝，Job 清空，原件复验和卸载通过，证书库已恢复。后续加入精确网络容器 SID、只读执行权限及运行时令牌复核，待实测；31 项 Windows Python 测试通过。详见[控制窗与沙箱记录](cef-windows-observations.md)。此结果未通过 02B，不能用于 02E 签收。
 
 <a id="task-02c"></a>
 ### TASK-02C　画面呈现与真实输入

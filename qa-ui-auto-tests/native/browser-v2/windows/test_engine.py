@@ -1,0 +1,123 @@
+"""Verify the supervisor's refusal rules with synthetic process observations."""
+from pathlib import Path
+import sys
+import time
+import unittest
+from unittest.mock import MagicMock, call, patch
+
+if sys.platform == "win32":
+    from engine import BOOTSTRAP, check_sandbox, exercise
+    from win_process import Job, LocalPipe
+
+
+@unittest.skipUnless(sys.platform == "win32", "Windows only")
+class SupervisorTests(unittest.TestCase):
+    def setUp(self):
+        self.observed = [
+            {"role": "browser", "restricted": False, "appContainer": False, "integrityRid": 8192},
+            {"role": "renderer", "restricted": True, "appContainer": False, "integrityRid": 0},
+            {"role": "gpu-process", "restricted": True, "appContainer": False, "integrityRid": 4096},
+            {"role": "utility", "restricted": False, "appContainer": True, "integrityRid": 4096,
+             "sandbox": "network", "service": "network.mojom.NetworkService", "containerSid": "network-sid"},
+        ]
+
+    def test_empty_job_and_unconnected_pipe_cannot_release_content(self):
+        with Job() as job, LocalPipe() as pipe:
+            self.assertEqual(job.members(), set())
+            self.assertEqual(pipe.receive(1234), [])
+            with self.assertRaises(ValueError):
+                pipe.command(b"F")
+
+    def test_effective_restrictions_required_even_with_correct_role_names(self):
+        check_sandbox(self.observed, "network-sid")
+        for change in ({"integrityRid": 8192}, {"restricted": False}):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                check_sandbox([self.observed[0], {**self.observed[1], **change}, *self.observed[2:]], "network-sid")
+
+    def test_missing_gpu_or_renderer_and_unknown_roles(self):
+        for removed in self.observed[:3]:
+            with self.subTest(removed=removed), self.assertRaises(ValueError):
+                check_sandbox([item for item in self.observed if item != removed], "network-sid")
+        with self.assertRaises(ValueError):
+            check_sandbox([*self.observed, {"role": "unknown"}], "network-sid")
+
+    def test_wrong_network_container_or_service_cannot_pass_by_role_alone(self):
+        with self.assertRaises(ValueError):
+            check_sandbox(self.observed, "different")
+        with self.assertRaises(ValueError):
+            check_sandbox(self.observed[:-1], "network-sid")
+        self.observed[-1].update(appContainer=False, restricted=True)
+        with self.assertRaises(ValueError):
+            check_sandbox(self.observed, "network-sid")
+
+    def test_duplicate_owner_and_unreviewed_utilities_are_rejected(self):
+        storage = {"role": "utility", "sandbox": "service", "service": "storage.mojom.StorageService",
+                   "restricted": True, "integrityRid": 0, "appContainer": False}
+        check_sandbox([*self.observed, storage], "network-sid")
+        for extra in (self.observed[0], self.observed[2], self.observed[3],
+                      {**storage, "service": "unrecognized"}, {**storage, "sandbox": "none"},
+                      {**storage, "integrityRid": 4096}, {**self.observed[1], "integrityRid": 4096}):
+            with self.subTest(extra=extra), self.assertRaises(ValueError):
+                check_sandbox([*self.observed, extra], "network-sid")
+
+    def drive(self, events, exits, mode="window", observations=None):
+        job = MagicMock(pid=333)
+        job.exit_status.side_effect = exits
+        pipe = MagicMock()
+        self.pipe = pipe
+        pipe.receive.side_effect = events
+        receipts = {"events": [], "expectedNetworkSid": "network-sid"}
+        with patch("engine.window_receipt", return_value={}), \
+                patch("engine.loaded_libraries", return_value=[]), \
+                patch("engine.observe_members", side_effect=observations or [self.observed] * 2), \
+                patch("engine.frame", return_value=True):
+            exercise(job, pipe, Path("runtime"), Path("output"), mode, receipts, time.monotonic())
+        return job, receipts
+
+    def test_complete_exit_drains_final_receipt_and_keeps_release_order(self):
+        job, receipt = self.drive([[BOOTSTRAP, "window 1", "blank"], ["script-ready", "loaded"],
+                                   ["closed"], ["shutdown"]], [None, None, 0])
+        self.assertEqual(self.pipe.command.mock_calls, [call(b"F"), call(b"Q")])
+        self.assertEqual(receipt["events"][-1]["event"], "normal-exit")
+        job.wait_empty.assert_called_once()
+        job.terminate.assert_not_called()
+
+    def test_unsandboxed_and_early_events_never_receive_release(self):
+        blank = [BOOTSTRAP, "window 1", "blank"]
+        for early in (["loaded"], ["window 1"], [*blank, "script-ready"],
+                      [BOOTSTRAP, BOOTSTRAP], ["bootstrap different"], ["shutdown"]):
+            with self.subTest(event=early), self.assertRaises(ValueError):
+                self.drive([early], [None])
+            self.pipe.command.assert_not_called()
+        with self.assertRaisesRegex(ValueError, "network service"):
+            self.drive([blank], [None], observations=[self.observed[:-1]])
+        self.pipe.command.assert_not_called()
+
+    def test_missing_shutdown_or_lost_isolation_cannot_pass(self):
+        blank = [BOOTSTRAP, "window 1", "blank"]
+        ready = ["script-ready", "loaded"]
+        with self.assertRaisesRegex(ValueError, "unexpected bootstrap exit"):
+            self.drive([blank, ready, ["closed"], []], [None, None, 0])
+        with self.assertRaisesRegex(ValueError, "network service"):
+            self.drive([blank, ready], [None, None], observations=[self.observed, self.observed[:-1]])
+        self.pipe.command.assert_called_once_with(b"F")
+
+    def test_interrupted_and_denied_controls_stop_in_the_required_phase(self):
+        blank = [BOOTSTRAP, "window 1", "blank"]
+        job, receipt = self.drive([blank], [None], "deny")
+        self.pipe.command.assert_not_called()
+        job.terminate.assert_called_once()
+        self.assertEqual(receipt["events"][-1]["event"], "denied-before-fixture")
+        job, receipt = self.drive([blank, ["loaded", "script-ready"]], [None, None], "stop")
+        self.pipe.command.assert_called_once_with(b"F")
+        job.terminate.assert_called_once()
+        self.assertEqual(receipt["events"][-1]["event"], "forced-exit")
+
+    def test_explicitly_unsandboxed_service_is_rejected(self):
+        self.observed[-1]["sandbox"] = "none"
+        with self.assertRaises(ValueError):
+            check_sandbox(self.observed, "network-sid")
+
+
+if __name__ == "__main__":
+    unittest.main()

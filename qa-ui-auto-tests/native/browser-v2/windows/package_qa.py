@@ -14,6 +14,7 @@ import shutil
 import subprocess
 import time
 import zipfile
+from collections.abc import Callable
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
@@ -152,6 +153,21 @@ def verify_active(package: Package) -> None:
 
 
 @contextmanager
+def guarded_cleanup(label: str, action: Callable[[], None]):
+    """Keep the original failure alongside any independent cleanup failure."""
+    try:
+        yield
+    except BaseException as primary:
+        try:
+            action()
+        except BaseException as secondary:
+            raise BaseExceptionGroup(label, [primary, secondary]) from None
+        raise
+    else:
+        action()
+
+
+@contextmanager
 def disposable_root():
     base = Path(os.environ["LOCALAPPDATA"]) / "Temp"
     require(base.is_dir() and base.resolve() == base and not base.is_relative_to(ROOT),
@@ -160,12 +176,14 @@ def disposable_root():
     nonce = secrets.token_hex(16)
     root = base / ("TaomniCefQA-" + nonce)
     root.mkdir()
-    try:
-        yield root
-    finally:
+
+    def remove():
         require(root.resolve() == root and root.parent == base and root.name == "TaomniCefQA-" + nonce,
                 "refusing to clean a redirected QA directory")
         shutil.rmtree(root)
+
+    with guarded_cleanup("QA cleanup failed", remove):
+        yield root
 
 
 @contextmanager
@@ -174,6 +192,7 @@ def installed(candidate: Path, expected: str, output: Path):
     receipt = {"candidate": expected, "platform": PLATFORM, "qaOnly": True,
                "negativeControls": check_rejections(candidate, record)}
     report = output / "package.json"
+    root = None
     try:
         with disposable_root() as root:
             package = make_package(candidate, record, root)
@@ -182,17 +201,23 @@ def installed(candidate: Path, expected: str, output: Path):
             receipt["sidecar"] = (root / "test.minisig").read_text("utf-8")
             print("Signed QA archive", receipt["archive"], flush=True)
             receipt["installTestSeconds"] = installer(package, output)
-            try:
+
+            def uninstall():
+                receipt["removed"] = False
+                receipt["uninstallTestSeconds"] = installer(package, output, remove=True)
+                require(not package.directory.parent.exists(), "installed versions survived uninstall")
+                require(not (package.directory.parents[1] / "runtime").exists(),
+                        "materialized code survived uninstall")
+                receipt["removed"] = True
+
+            with guarded_cleanup("QA probe and uninstall failed", uninstall):
                 verify_active(package)
                 receipt["reopened"] = True
                 print("Installed and checked the active version", flush=True)
                 yield package
-            finally:
-                receipt["uninstallTestSeconds"] = installer(package, output, remove=True)
-                require(not package.directory.parent.exists(), "installed versions survived uninstall")
-                receipt["removed"] = True
-        receipt["cleaned"] = not root.exists()
     finally:
+        if root is not None:
+            receipt["cleaned"] = not os.path.lexists(root)
         report.write_text(json.dumps(receipt, indent=2, sort_keys=True), "utf-8")
 
 

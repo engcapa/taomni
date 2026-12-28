@@ -1,6 +1,6 @@
 # TASK-02A preparation — CEF Windows distribution and sandbox preflight
 
-Research dates 2026-12-27 and 2026-12-28. **Candidate inputs verified offline on Windows. Runtime UNRUN.** This preflight provides no signed Taomni package, selection approval or G-CEF-01 receipt.
+Research dates 2026-12-27 and 2026-12-28. **Candidate inputs verified offline on Windows. The QA package reached a blank control window and failed its default network sandbox check.** See [native observations](cef-windows-observations.md) for the failure, trust scope and recovery checks. Production signing and G-CEF-01 approval remain open.
 
 ## Candidate
 
@@ -86,9 +86,9 @@ Local receipt `bv2-cef-qa/candidate-1de3d69acd1cf1b3/install-a98261e9d696ba1d/pa
 |---|---|
 | Exact Rust binding crate/lock checksums and reviewed dependency/license inventory | Upstream checksums verified, final lock and license review pending |
 | Exact windows-x86_64 CEF archive, source/build identity, SHA-256 and notices | Verified in the installed disposable Windows QA payload |
-| Matching signed bootstrap/client/CEF resources and independently verified sandbox | QA payload signed and reopened. Runtime UNRUN |
+| Matching signed bootstrap/client/CEF resources and independently verified sandbox | QA payload signed and reopened. Default network service failed live token checks |
 | Isolated signed package install, corrupt/absent/mismatched resource and rollback cases | QA install, proof, failed unit upgrades and uninstall passed. Full signed update fault matrix pending |
-| Windows real CEF control window and OSR, input, process/route/storage observations | UNRUN |
+| Windows real CEF control window and OSR, input, process/route/storage observations | Blank top-level window and process census observed. Fixture release denied. OSR, input, routing and storage UNRUN |
 | macOS/Linux | UNRUN by development scope; individual gate evidence required later |
 | Numeric resource/latency budgets and final presentation choice | User approval and PoC evidence required |
 

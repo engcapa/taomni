@@ -6,7 +6,8 @@ using namespace System.Security.Cryptography.X509Certificates
 
 param(
   [Parameter(Mandatory)][string]$Runtime,
-  [ValidatePattern('^[a-fA-F0-9]{64}$')][string]$VerifyPin
+  [ValidatePattern('^[a-fA-F0-9]{64}$')][string]$VerifyPin,
+  [switch]$RequireWindowsTrust
 )
 
 Set-StrictMode -Version Latest
@@ -35,11 +36,15 @@ function New-DisposableIdentity([RSA]$Key) {
 }
 
 function Assert-PinnedImage([string]$Path, [string]$Pin) {
-  # Require an intact signature with exactly CERT_E_UNTRUSTEDROOT. A generic
-  # PowerShell UnknownError could mean many things, including a damaged file.
+  # Insist on platform trust for live launches. Build-only validation uses
+  # the specific untrusted-root status, never a generic PowerShell error.
   $status = [TaomniCefQa.Authenticode]::Verify($Path)
-  if ($status -ne '800B0109') { throw "Unexpected QA Authenticode result $status" }
+  $expected = if ($RequireWindowsTrust) { '00000000' } else { '800B0109' }
+  if ($status -ne $expected) { throw "Unexpected QA Authenticode result $status" }
   $signature = Get-AuthenticodeSignature -LiteralPath $Path
+  if ($RequireWindowsTrust -and $signature.Status -ne 'Valid') {
+    throw 'Windows rejected the QA image'
+  }
   $signer = $signature.SignerCertificate
   if ($signature.SignatureType -ne 'Authenticode' -or !$signer -or
       $signer.Subject -cnotmatch '^CN=Taomni CEF QA Only [a-f0-9]{32}$' -or
@@ -91,6 +96,7 @@ if ($existing.Status -ne 'Valid' -or $existing.SignerCertificate.Subject -notmat
 }
 
 if (!$VerifyPin) {
+  if ($RequireWindowsTrust) { throw 'Verification requires an independent certificate pin' }
   Assert-SigningLocation
   $rsa = [RSA]::Create(3072)
   $certificate = $null
@@ -115,5 +121,5 @@ foreach ($image in $images) {
   certificateSha256 = $VerifyPin
   qaImages = $images
   microsoftImage = $vendor
-  policy = 'QA only, isolated leaf pin, platform trust absent'
+  policy = if ($RequireWindowsTrust) { 'Windows trusted QA' } else { 'QA only, isolated leaf pin, platform trust absent' }
 } | ConvertTo-Json -Compress

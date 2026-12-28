@@ -151,13 +151,16 @@ def compile_client(sdk: Path, build: Path) -> Path:
     return build / CLIENT
 
 
-def authenticode(runtime: Path, pin: str | None = None) -> dict:
+def authenticode(runtime: Path, pin: str | None = None, *, trusted: bool = False) -> dict:
     shell = Path(os.environ["ProgramFiles"]) / "PowerShell/7/pwsh.exe"
     args = [str(shell), "-NoProfile", "-NonInteractive", "-File", str(PROJECT / "sign-qa.ps1"),
             "-Runtime", str(runtime)]
     if pin is not None:
         require(len(pin) == 64 and len(bytes.fromhex(pin)) == 32, "invalid QA certificate pin")
         args += ["-VerifyPin", pin]
+    if trusted:
+        require(pin is not None, "an independent QA pin is required")
+        args += ["-RequireWindowsTrust"]
     result = subprocess.run(args, check=True, stdout=subprocess.PIPE, timeout=180)
     observation = json.loads(result.stdout)
     require(set(observation["qaImages"]) == QA_IMAGES and observation["microsoftImage"] == VENDOR,
