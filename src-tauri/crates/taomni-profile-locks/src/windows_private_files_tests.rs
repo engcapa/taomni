@@ -222,3 +222,59 @@ fn native_private_database_rejects_unsafe_files_without_changing_existing_data()
         guard.verify().unwrap();
     }
 }
+
+#[test]
+#[ignore = "hosted Windows only: handle-pinned ACL migration and interrupted recovery"]
+fn native_profile_privacy_migrates_read_sharing_only_after_review() {
+    let dir = tempfile::tempdir().unwrap();
+    let profile = dir.path().join("legacy");
+    create_sqlite_directory(&profile).unwrap();
+    let root = ProfileDirectory::open(&profile, true).unwrap();
+    let broad = root.identity.private_file_sddl() + "(A;;GR;;;WD)";
+    let db = profile.join("orchestration.db");
+    file_with_acl(&root, "orchestration.db", &broad, b"legacy");
+    let mut original = Vec::new();
+    assert!(
+        !review_orchestration_acl(&profile, |names, proof| {
+            assert_eq!(names, ["orchestration.db"]);
+            original = proof.to_vec();
+            false
+        })
+        .unwrap()
+    );
+    assert!(PrivateSqlite::open(&db, false).is_err());
+    let live = File::open(&db).unwrap();
+    assert!(review_orchestration_acl(&profile, |_, _| panic!("busy file")).is_err());
+    drop(live);
+    let wal = profile.join("orchestration.db-wal");
+    let writable = root.identity.private_file_sddl() + "(A;;GW;;;WD)";
+    file_with_acl(&root, "orchestration.db-wal", &writable, b"unsafe");
+    assert!(review_orchestration_acl(&profile, |_, _| panic!("writable WAL")).is_err());
+    std::fs::remove_file(&wal).unwrap();
+    std::fs::hard_link(&db, &wal).unwrap();
+    assert!(review_orchestration_acl(&profile, |_, _| panic!("hard link")).is_err());
+    std::fs::remove_file(&wal).unwrap();
+    file_with_acl(&root, "orchestration.db-wal", &broad, b"journal");
+    assert!(!review_orchestration_acl(&profile, |_, fresh| fresh == original).unwrap());
+    assert!(read_private(&db, 1024).is_err());
+    let mut review = Vec::new();
+    assert!(
+        !review_orchestration_acl(&profile, |names, proof| {
+            assert_eq!(names, ["orchestration.db", "orchestration.db-wal"]);
+            review = proof.to_vec();
+            false
+        })
+        .unwrap()
+    );
+    assert!(review_orchestration_acl(&profile, |_, proof| proof == review).unwrap());
+    assert_eq!(read_private(&db, 1024).unwrap(), b"legacy");
+    assert_eq!(read_private(&wal, 1024).unwrap(), b"journal");
+    PrivateSqlite::open(&db, true).unwrap().verify().unwrap();
+    assert!(
+        !review_orchestration_acl(&profile, |names, _| {
+            assert!(names.is_empty());
+            true
+        })
+        .unwrap()
+    );
+}

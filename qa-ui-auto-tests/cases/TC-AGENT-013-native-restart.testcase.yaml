@@ -205,6 +205,9 @@ verification:
     method: manual
     reason: Review the retained screenshot in the selected window and theme.
   native:
+  - check: Offline Windows profile privacy preview and confirmed migration
+    method: external
+    reason: In a disposable private directory verify profile-privacy preview and stale review rejection with the matching CLI. Reject a live writer, writable or linked files and orphan journals before any change. Confirm read-shared files become private with bytes intact, then reopen SQLite WAL. Require native_profile_privacy_migrates_read_sharing_only_after_review and actual CLI exit receipts.
   - check: Offline proof cleanup in an isolated per-user runtime directory
     method: external
     reason: On matching packaged CLI builds preview flat and cold-bucket proofs before confirmation. Confirm the 24-hour boundary, preservation of changed files and links, refusal of profile and lease arguments, no IPC and zero removals on a second sweep. Keep OS permission evidence and count-only JSON receipts.

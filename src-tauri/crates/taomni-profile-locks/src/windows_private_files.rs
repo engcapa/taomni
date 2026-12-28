@@ -6,7 +6,7 @@
 //! not the trusted SID itself, SYSTEM or a machine administrator.
 #[path = "windows_private_sqlite.rs"]
 mod sqlite;
-pub use sqlite::{PrivateSqlite, PrivateWriter, create_sqlite_directory};
+pub use sqlite::{PrivateSqlite, PrivateWriter, create_sqlite_directory, review_orchestration_acl};
 
 use crate::windows_identity::LogonIdentity;
 use std::{

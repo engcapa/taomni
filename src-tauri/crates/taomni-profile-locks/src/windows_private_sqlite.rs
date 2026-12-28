@@ -191,3 +191,127 @@ impl PrivateSqlite {
         self.root.journals(&self.name).map(drop)
     }
 }
+
+#[link(name = "advapi32")]
+unsafe extern "system" {
+    fn SetKernelObjectSecurity(
+        handle: RawHandle,
+        information: u32,
+        security_descriptor: *mut c_void,
+    ) -> i32;
+}
+
+const PROFILE_FILES: [&str; 5] = [
+    "orchestration.writer.lock",
+    "orchestration.db",
+    "orchestration.db-wal",
+    "orchestration.db-shm",
+    "orchestration.db-journal",
+];
+
+struct Candidate {
+    file: File,
+    name: &'static str,
+    review: Vec<u8>,
+}
+
+fn append_identity(bytes: &mut Vec<u8>, info: FileInformation) {
+    for field in [
+        info.volume_serial_number,
+        info.index_high,
+        info.index_low,
+        info.creation_time[0],
+        info.creation_time[1],
+        info.last_write_time[0],
+        info.last_write_time[1],
+        info.file_size_high,
+        info.file_size_low,
+    ] {
+        bytes.extend_from_slice(&field.to_le_bytes());
+    }
+}
+
+fn file_review(root: &Root, file: &File) -> io::Result<Vec<u8>> {
+    let mut bytes = root.dir.identity.legacy_read_acl(file.as_handle())?;
+    append_identity(&mut bytes, file_info(file, false)?);
+    Ok(bytes)
+}
+
+/// Exclusively pin the SQLite family before offering any changes. The caller
+/// must compare a fresh review with the previous explicit confirmation. Review
+/// material contains ACLs: hash locally and never publish the bytes. A failure
+/// may have tightened some files; re-preview instead of restoring shared ACLs.
+pub fn review_orchestration_acl(
+    path: &Path,
+    confirm: impl FnOnce(&[&'static str], &[u8]) -> bool,
+) -> io::Result<bool> {
+    const WRITE_DAC: u32 = 0x0004_0000;
+    const DACL_SECURITY_INFORMATION: u32 = 4;
+    const PROTECTED_DACL_SECURITY_INFORMATION: u32 = 0x8000_0000;
+    let root = Root::open(path, false)?;
+    let mut pinned = Vec::new();
+    let mut changes = Vec::new();
+    let mut snapshot = Vec::new();
+    append_identity(&mut snapshot, file_info(&root.dir.handle, true)?);
+    let mut database = false;
+    for name in PROFILE_FILES {
+        let file = match root.dir.open_child(name, READ | WRITE_DAC, 0, OPEN, None) {
+            Ok(file) => file,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
+            Err(e) => return Err(e),
+        };
+        if name == "orchestration.db" {
+            database = true;
+        } else if name.starts_with("orchestration.db-") && !database {
+            return Err(unsafe_object());
+        }
+        let info = file_info(&file, false)?;
+        snapshot.extend_from_slice(name.as_bytes());
+        snapshot.push(0);
+        append_identity(&mut snapshot, info);
+        if root.dir.identity.verify_sqlite_acl(file.as_handle(), false) {
+            snapshot.push(0);
+            pinned.push(file);
+        } else {
+            let review = file_review(&root, &file)?;
+            snapshot.push(1);
+            snapshot.extend_from_slice(&(review.len() as u64).to_le_bytes());
+            snapshot.extend_from_slice(&review);
+            changes.push(Candidate { file, name, review });
+        }
+    }
+    root.verify()?;
+    let names = changes.iter().map(|entry| entry.name).collect::<Vec<_>>();
+    if !confirm(&names, &snapshot) || names.is_empty() {
+        return Ok(false);
+    }
+    let sd = Descriptor::from_sddl(&root.dir.identity.private_file_sddl())?;
+    for entry in &changes {
+        root.verify()?;
+        if file_review(&root, &entry.file)? != entry.review {
+            return Err(unsafe_object());
+        }
+        let ok = unsafe {
+            SetKernelObjectSecurity(
+                entry.file.as_raw_handle(),
+                DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION,
+                sd.0,
+            )
+        };
+        if ok == 0 {
+            return Err(io::Error::last_os_error());
+        }
+        if !root
+            .dir
+            .identity
+            .verify_private_file_dacl(entry.file.as_handle())
+        {
+            return Err(unsafe_object());
+        }
+    }
+    root.verify()?;
+    for file in pinned.iter().chain(changes.iter().map(|entry| &entry.file)) {
+        root.verify_file(file)?;
+    }
+    Ok(true)
+}

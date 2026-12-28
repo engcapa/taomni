@@ -12,6 +12,7 @@ use std::process::ExitCode;
 #[cfg(target_os = "linux")]
 mod delegate_stdio;
 mod document_undo;
+mod profile_privacy;
 mod receipt;
 mod transport_identity;
 
@@ -47,6 +48,7 @@ Commands:
 - `taomni-cli skills get orchestration`
 
 Local maintenance (no lease or connection):
+- Windows: close Taomni and back up the profile. `taomni-cli orchestration profile-privacy --profile-dir <absolute-path> --json` previews removal of read sharing on the Agent database, journals and writer lock in a private directory. Repeat with `--confirm-review <review>` before --json to apply. On interruption preview again. Untrusted writers, links and shared directories require separate recovery.
 - `taomni-cli orchestration proof-cleanup --json` previews expired private CLI proofs for all profiles of this OS user in the current runtime directory. Add `--confirm-expired` to recheck and remove proofs at least 24 hours old. No task is repeated. Live proofs and unverified files are preserved.
 
 Flags:
@@ -518,6 +520,9 @@ fn run_cli(args: &[String]) -> ExitCode {
         );
     }
     let subcmd = args[1].as_str();
+    if subcmd == "profile-privacy" {
+        return profile_privacy::run(&args[2..]);
+    }
     if subcmd == "proof-cleanup" {
         return receipt::maintenance::run(&args[2..]);
     }

@@ -147,6 +147,33 @@ impl LogonIdentity {
         })
     }
 
+    // Only tighten ordinary read-sharing on an owner-controlled legacy file.
+    // Replacing deny ACEs could grant rights the owner did not previously have.
+    pub(super) fn legacy_read_acl(&self, file: BorrowedHandle<'_>) -> io::Result<Vec<u8>> {
+        let acl = actual_acl(file)?;
+        if !self.trusted_container_acl(&acl)
+            || acl
+                .entries
+                .iter()
+                .any(|ace| ace.kind != 0 || ace.flags & !0x10 != 0)
+            || !acl
+                .entries
+                .iter()
+                .any(|ace| ace.sid == self.sid && matches!(ace.mask, 0x001f_01ff | 0x1000_0000))
+        {
+            return Err(io::ErrorKind::PermissionDenied.into());
+        }
+        let mut bytes = acl.owner.into_bytes();
+        bytes.push(u8::from(acl.protected));
+        for ace in acl.entries {
+            bytes.push(ace.flags);
+            bytes.extend_from_slice(&ace.mask.to_le_bytes());
+            bytes.extend_from_slice(ace.sid.as_bytes());
+            bytes.push(0);
+        }
+        Ok(bytes)
+    }
+
     pub(super) fn private_file_sddl(&self) -> String {
         format!("O:{}D:P(A;;FA;;;{})", self.sid, self.sid)
     }
