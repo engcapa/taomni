@@ -30,7 +30,20 @@ Reproduce with Python 3.11+ using `python scripts/browser-v2/verify_cef_windows.
 | cef_binary_158.0.7+g8900448+chromium-158.0.8127.108_windows64_minimal.tar.bz2 | 181,219,954 | 984 | 455,116,828 | `023833365c59078555fc083642083dfdd047213bc91f2fbf54074089bfc3e9af` |
 | cef_binary_158.0.7+g8900448+chromium-158.0.8127.108_windows64_signed.tar.xz | 145,473,732 | 237 | 440,785,510 | `7f60fe3af9b22a252b314aa1da1172e89120a04236aaf2b7771aa0e155a936d6` |
 
-Windows Get-AuthenticodeSignature on individually hash-checked copies reported Valid for signed catalog.cat, Release/libcef.dll and Release/chrome_elf.dll (Spotify AB, certificate thumbprint `3906F72B1D5FA45A6334A8590495FAEB93347E5B`). The signed archive has no EXE. Minimal includes Release/bootstrap.exe and Release/bootstrapc.exe. Both, plus its libcef.dll and chrome_elf.dll, reported NotSigned. The libcef.dll digests also differ. Do not infer a signed sandbox host by combining inventories. No downloaded executable or DLL was launched. Catalog membership for every payload, signed bootstrap/client compatibility, Defender, install and sandbox behavior remain unverified.
+Windows Get-AuthenticodeSignature on individually hash-checked copies reported Valid for signed catalog.cat, Release/libcef.dll and Release/chrome_elf.dll (Spotify AB, certificate thumbprint `3906F72B1D5FA45A6334A8590495FAEB93347E5B`). The signed archive has no EXE. Minimal includes Release/bootstrap.exe and Release/bootstrapc.exe. Both, plus its libcef.dll and chrome_elf.dll, reported NotSigned. The libcef.dll digests also differ. Do not infer a signed sandbox host by combining inventories. No downloaded executable or DLL was launched. The subsequent Windows observation below verifies catalog membership. Signed bootstrap/client compatibility, Defender, installation and sandbox behavior remain unverified.
+
+## Windows catalog membership (2026-12-28)
+
+Run the [Windows observation](../../qa-ui-auto-tests/native/runbooks/verify_cef_catalog_windows.py) with Python 3.11+ and Windows SDK SignTool. The input is the local cache above. The command reuses the offline pin verifier, copies only the signed distribution into a new temporary tree, checks the signed catalog and the SDK tool, and runs `signtool verify /pa /c` against each payload. It checks staged bytes again before removing its tree. Neither CEF nor the bootstrap is executed.
+
+```powershell
+python qa-ui-auto-tests/native/runbooks/verify_cef_catalog_windows.py qa-ui-auto-report/_local/bv2-cef-preflight
+python -m unittest discover -s qa-ui-auto-tests/native/runbooks -p test_verify_cef_catalog_windows.py
+```
+
+- The first invocation stopped at PowerShell module loading. The corrected run uses the built-in Windows PowerShell modules for Authenticode verification. Catalog SHA-256 `553ca3a9905ffee4ab0485070426baf9306a5078870d038c446cd9359f0b4129`, signer thumbprint `3906F72B1D5FA45A6334A8590495FAEB93347E5B`. The Windows SDK 10.0.22621.0 SignTool SHA-256 is `cd8015e0de5f7aff52ea1971f58c7853ad7b53380b5bed685b60de76947cd9fa`.
+- All **236 of 236** payloads in the pinned signed archive returned exit 0 with this specific catalog. The catalog itself accounts for file 237. A copy of `Release/resources.pak` with extra bytes returned 1 and the unchanged original returned 0. Six synthetic tests passed. Per-file local receipt `qa-ui-auto-report/_local/bv2-catalog2.json` SHA-256 `fcb1a713344beb604949d03b7cd3cc7cd947991deba5443cdaa7507bada8cc90`.
+- This measures the supplier catalog only. There are still zero EXEs in this archive. The separate minimal distribution, a Taomni host and client DLL, and any future signed package require their own checks. No production profile, signed catalog registration or package installation was involved.
 
 ## Required before a pin is accepted
 
