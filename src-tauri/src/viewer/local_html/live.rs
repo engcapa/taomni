@@ -35,6 +35,9 @@ pub(crate) struct Document<P> {
     pub source: LocalSource,
     pub read_only_reason: Option<String>,
     pub allow_scripts: bool,
+    /// A moved Core document is a reference until the user opens it again.
+    /// No active capability or frame may be obtained while this bit is set.
+    pub needs_open: bool,
     nonce: String,
 }
 
@@ -89,6 +92,7 @@ impl<S: ManagedSession> Profile<S> {
             source: record.source,
             read_only_reason: record.read_only_reason,
             allow_scripts: scripts,
+            needs_open: false,
         })
     }
 }
@@ -148,6 +152,7 @@ impl<P> Document<P> {
             source: self.source,
             read_only_reason: self.read_only_reason.clone(),
             allow_scripts: self.allow_scripts,
+            needs_open: self.needs_open,
         }
     }
 }
@@ -257,6 +262,9 @@ impl<P> ManagedSession for Document<P> {
 
 impl<P: Send + Sync + 'static> ResourceSession for Document<P> {
     fn read(&self, relative: &str) -> Result<PreparedResource, String> {
+        if self.needs_open {
+            return Err("preview requires an explicit open".into());
+        }
         self.read_local(relative, false)
     }
 }

@@ -40,11 +40,15 @@ import { DEFAULT_TERMINAL_PROFILE } from "./lib/terminalProfile";
 import { PluginDetachedWindow } from "./components/plugins/PluginDetachedWindow";
 import { detectBrowserRoute } from "./lib/browser/browserWindow";
 import { useT } from "./lib/i18n";
+import { trackOfflineHtmlLock } from "./lib/openFile/offlineHtml";
 
 // The detached browser window is a separate lazy chunk: a normal app launch
 // never downloads the browser UI before the user opens Browser (design §4.2).
 const BrowserDetachedWindow = lazy(() =>
   import("./components/browser/BrowserDetachedWindow").then((module) => ({ default: module.BrowserDetachedWindow })),
+);
+const HtmlPreviewWindow = lazy(() =>
+  import("./components/viewer/localHtml/HtmlPreviewWindow").then(module => ({ default: module.HtmlPreviewWindow })),
 );
 // Opening a browser window must not initialize the unrelated desktop
 // workspace before it can mount its own, time-bound transfer target.
@@ -84,6 +88,7 @@ function App() {
   useScreenshotAppShortcut();
 
   useEffect(() => installTooltips(document), []);
+  useEffect(trackOfflineHtmlLock, []);
   useEffect(() => subscribeUiAppearanceStorage(), []);
 
   useEffect(() => {
@@ -175,8 +180,15 @@ function App() {
   // `?browser=<id>`) and never touch the generic localStorage handoff store,
   // RDP approvals or the detach/reattach channel.
   const browserRoute = detectBrowserRoute();
+  const previewRoute = /^#html-preview=([a-f0-9]{32})$/.exec(routeHash);
   const detachedSftpId = browserRoute ? null : detectDetachedSftpRoute();
-  if (browserRoute) {
+  if (previewRoute && isTauriRuntime()) {
+    content = (
+      <Suspense fallback={<WindowContentFallback />}>
+        <HtmlPreviewWindow id={previewRoute[1]} />
+      </Suspense>
+    );
+  } else if (browserRoute) {
     content = (
       <Suspense fallback={<WindowContentFallback detachedBrowser />}>
         <BrowserDetachedWindow id={browserRoute.id} />

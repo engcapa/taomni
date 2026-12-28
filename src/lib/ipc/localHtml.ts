@@ -30,14 +30,22 @@ export interface LocalHtmlVersion {
 }
 
 /** Private to the owning WebView. Only a document reference may leave it. */
-export interface LocalHtmlPreview extends LocalHtmlVersion {
+export interface LocalHtmlReference extends LocalHtmlVersion {
   readonly path: string;
   readonly name: string;
   readonly source: LocalHtmlOpenSource;
   readonly readOnlyReason: string | null;
+}
+
+export interface LocalHtmlPreview extends LocalHtmlReference {
   readonly allowScripts: boolean;
   readonly url: string;
   readonly token: string;
+}
+
+export interface LocalHtmlGroup {
+  readonly activeId: string;
+  readonly documents: readonly LocalHtmlReference[];
 }
 
 export type LocalHtmlReceipt =
@@ -48,9 +56,17 @@ export interface LocalHtmlTransport {
   attach(): Promise<LocalHtmlLease>;
   grant(lease: LocalHtmlLease, file: LocalHtmlSelection): Promise<LocalHtmlGrant>;
   open(lease: LocalHtmlLease, grantId: string, requestId: string): Promise<LocalHtmlReceipt>;
+  focus(lease: LocalHtmlLease, grantId: string, requestId: string): Promise<LocalHtmlVersion>;
+  cancelFocus(lease: LocalHtmlLease, grantId: string, requestId: string): Promise<void>;
+  acceptFocus(lease: LocalHtmlLease, notice: string): Promise<LocalHtmlPreview>;
+  detach(lease: LocalHtmlLease, documents: readonly LocalHtmlVersion[], activeId: string): Promise<void>;
+  receiveDetach(lease: LocalHtmlLease): Promise<LocalHtmlGroup>;
+  pending(lease: LocalHtmlLease): Promise<LocalHtmlReference[]>;
+  reopen(lease: LocalHtmlLease, version: LocalHtmlVersion, requestId: string): Promise<LocalHtmlPreview>;
   snapshot(lease: LocalHtmlLease): Promise<LocalHtmlPreview[]>;
   reload(lease: LocalHtmlLease, version: LocalHtmlVersion): Promise<LocalHtmlPreview>;
   close(lease: LocalHtmlLease, version: LocalHtmlVersion): Promise<void>;
+  closeMany(lease: LocalHtmlLease, documents: readonly LocalHtmlVersion[]): Promise<void>;
   revoke(grantId: string): Promise<void>;
 }
 
@@ -73,10 +89,28 @@ export const localHtmlTransport: LocalHtmlTransport = {
   },
   open: ({ instance }, grantId, requestId) =>
     invoke("viewer_local_html", { request: { op: "open", instance, grantId, requestId } }),
+  focus: ({ instance }, grantId, requestId) =>
+    invoke("viewer_local_html", { request: { op: "focus", instance, grantId, requestId } }),
+  cancelFocus: ({ instance }, grantId, requestId) =>
+    invoke("viewer_local_html", { request: { op: "cancelFocus", instance, grantId, requestId } }),
+  acceptFocus: ({ instance }, notice) =>
+    invoke("viewer_local_html", { request: { op: "acceptFocus", instance, notice } }),
+  detach: ({ instance }, documents, activeId) =>
+    invoke("viewer_local_html", { request: {
+      op: "detach", instance, activeId, documents: documents.map(({ id, generation }) => ({ id, generation })),
+    } }),
+  receiveDetach: ({ instance }) => invoke("viewer_local_html", { request: { op: "receiveDetach", instance } }),
+  pending: ({ instance }) => invoke("viewer_local_html", { request: { op: "pending", instance } }),
+  reopen: ({ instance }, { id, generation }, requestId) =>
+    invoke("viewer_local_html", { request: { op: "reopen", instance, id, generation, requestId } }),
   snapshot: ({ instance }) => invoke("viewer_local_html", { request: { op: "snapshot", instance } }),
   reload: ({ instance }, { id, generation }) =>
     invoke("viewer_local_html", { request: { op: "reload", instance, id, generation } }),
   close: ({ instance }, { id, generation }) =>
     invoke("viewer_local_html", { request: { op: "close", instance, id, generation } }),
+  closeMany: ({ instance }, documents) =>
+    invoke("viewer_local_html", { request: {
+      op: "closeMany", instance, documents: documents.map(({ id, generation }) => ({ id, generation })),
+    } }),
   revoke: cancelLocalHtmlGrant,
 };

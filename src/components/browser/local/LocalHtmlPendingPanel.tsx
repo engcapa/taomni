@@ -1,14 +1,14 @@
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useRef, useState, useSyncExternalStore } from "react";
 import { FileCode2, FolderOpen, ShieldAlert, X } from "lucide-react";
 import { useT } from "../../../lib/i18n";
 import {
   PENDING_LOCAL_HTML_EVENT, PENDING_LOCAL_HTML_KEY, readPendingLocalHtml, removePendingLocalHtml,
   type PendingLocalHtmlRef,
 } from "../../../lib/openFile/localHtmlRecovery";
-import { openLocalHtml } from "../../../lib/browser/openLocalHtml";
-import { ensureLegacyHtmlPreferencesMigrated } from "../../../lib/browser/localHtmlPreferences";
+import { openOfflineHtml } from "../../../lib/openFile/offlineHtml";
 import { documentPathKey } from "../../../lib/openFile/pathIdentity";
 import { selectFilePath } from "../../../lib/ipc/files";
+import { Button } from "../../ui/Button";
 
 const listeners = new Set<() => void>();
 function subscribe(listener: () => void): () => void {
@@ -47,38 +47,43 @@ export function LocalHtmlPendingPanel({ onOpened }: { onOpened?: (tabId: string)
   const pending = usePendingLocalHtml();
   const [busy, setBusy] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
-  // Entering the browser (new-tab page hosts this panel) is one of the
-  // one-time legacy preference migration triggers; it is idempotent and
-  // concurrency-safe, and a failure stays visible in the settings notice.
-  useEffect(() => { void ensureLegacyHtmlPreferencesMigrated().catch(() => undefined); }, []);
+  const opening = useRef(false);
 
   const open = useCallback(async (ref: PendingLocalHtmlRef, targetPath = ref.path) => {
-    if (busy) return;
+    if (opening.current) return;
+    opening.current = true;
     setBusy(ref.docKey);
     setErrors((current) => { const next = { ...current }; delete next[ref.docKey]; return next; });
     try {
-      const outcome = await openLocalHtml({
+      const stillCurrent = () => readPendingLocalHtml().some(item =>
+        item.docKey === ref.docKey && item.path === ref.path && item.addedAt === ref.addedAt &&
+        item.source === ref.source && item.readOnlyReason === ref.readOnlyReason);
+      if (!stillCurrent()) return;
+      const outcome = await openOfflineHtml({
         documentKey: documentPathKey(targetPath),
         path: targetPath,
         originalPath: ref.path,
         source: ref.source,
         readOnlyReason: ref.readOnlyReason,
+        stillCurrent,
         // A document key can exceed the IPC limit and is stable across retries.
         // Each explicit attempt uses a different grant and replay identity.
         requestId: `pending-${crypto.randomUUID()}`,
       });
       if (outcome.kind === "opened" || outcome.kind === "reused") {
+        if (!stillCurrent()) return;
         removePendingLocalHtml(ref.docKey);
-        if (outcome.tabId) onOpened?.(outcome.tabId);
+        if (outcome.ownerId && !outcome.elsewhere) onOpened?.(outcome.ownerId);
       } else if (outcome.kind === "failed") {
         setErrors((current) => ({ ...current, [ref.docKey]: outcome.detail }));
       }
     } catch (cause) {
       setErrors((current) => ({ ...current, [ref.docKey]: cause instanceof Error ? cause.message : String(cause) }));
     } finally {
+      opening.current = false;
       setBusy(null);
     }
-  }, [busy, onOpened]);
+  }, [onOpened]);
 
   const relocate = useCallback(async (ref: PendingLocalHtmlRef) => {
     let picked: string | null = null;
@@ -99,15 +104,15 @@ export function LocalHtmlPendingPanel({ onOpened }: { onOpened?: (tabId: string)
             {errors[ref.docKey] && <div className="html-pending-error" role="alert" data-testid="html-pending-error">{errors[ref.docKey]}</div>}
           </div>
           <div className="html-pending-actions">
-            <button type="button" className="fv-button" data-testid="html-pending-open" disabled={busy === ref.docKey} onClick={() => void open(ref)}>
-              <ShieldAlert />{t("html.restoreOpen")}
-            </button>
-            <button type="button" className="fv-button" data-testid="html-pending-relocate" disabled={busy === ref.docKey} onClick={() => void relocate(ref)}>
-              <FolderOpen />{t("html.relocate")}
-            </button>
-            <button type="button" className="fv-button" data-testid="html-pending-remove" disabled={busy === ref.docKey} onClick={() => removePendingLocalHtml(ref.docKey)}>
-              <X />{t("html.restoreRemove")}
-            </button>
+            <Button className="fv-button" data-testid="html-pending-open" disabled={!!busy} busy={busy === ref.docKey} onClick={() => void open(ref)}>
+              <ShieldAlert aria-hidden="true" className="size-3.5" />{t("html.restoreOpen")}
+            </Button>
+            <Button className="fv-button" data-testid="html-pending-relocate" disabled={!!busy} onClick={() => void relocate(ref)}>
+              <FolderOpen aria-hidden="true" className="size-3.5" />{t("html.relocate")}
+            </Button>
+            <Button className="fv-button" data-testid="html-pending-remove" disabled={!!busy} onClick={() => removePendingLocalHtml(ref.docKey)}>
+              <X aria-hidden="true" className="size-3.5" />{t("html.restoreRemove")}
+            </Button>
           </div>
         </div>
       ))}

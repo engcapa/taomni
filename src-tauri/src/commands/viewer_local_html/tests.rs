@@ -40,6 +40,14 @@ fn protocol_rejects_extra_authority_and_omitted_instance_or_generation() {
         json!({"op":"close","id":"doc","generation":1}),
         json!({"op":"fetch","url":"https://example.test"}),
         json!({"op":"move","instance":"instance","target":"main"}),
+        json!({"op":"focus","instance":"one","grantId":"grant","requestId":"r","target":"main"}),
+        json!({"op":"focus","instance":"one","grantId":"grant"}),
+        json!({"op":"acceptFocus","instance":"one","notice":"notice","id":"chosen"}),
+        json!({"op":"cancelFocus","grantId":"grant","requestId":"r"}),
+        json!({"op":"detach","instance":"x","documents":[],"activeId":"a","target":"preferred"}),
+        json!({"op":"detach","instance":"x","documents":[{"id":"a","generation":1,"url":"extra"}],"activeId":"a"}),
+        json!({"op":"reopen","instance":"x","id":"a","generation":1,"requestId":"r","path":"other.html"}),
+        json!({"op":"receiveDetach","instance":"x","label":"main"}),
     ] {
         assert!(serde_json::from_value::<Request>(invalid).is_err());
     }

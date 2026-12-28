@@ -5,17 +5,19 @@ use crate::{
     state::AppState,
     viewer::local_html::{
         LocalSource, PreviewAccessError, PreviewAccessKind,
-        owner::{Lease, Opened, Owner, Preview, Selection},
+        owner::{
+            DetachedGroup, Lease, Opened, Owner, PendingDocument, Preview, Selection, Version,
+        },
         pending::LocalGrantSummary,
     },
-    windowing::origin::main_shell_allowed,
 };
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
-use tauri::{AppHandle, Manager, State, WebviewWindow, WindowEvent};
+use tauri::{AppHandle, Emitter, EventTarget, Manager, State, WebviewWindow, WindowEvent};
 
 #[cfg(test)]
 mod tests;
+mod window;
 
 #[derive(Debug, Deserialize)]
 #[serde(
@@ -38,6 +40,37 @@ enum Request {
         grant_id: String,
         request_id: String,
     },
+    Focus {
+        instance: String,
+        grant_id: String,
+        request_id: String,
+    },
+    CancelFocus {
+        instance: String,
+        grant_id: String,
+        request_id: String,
+    },
+    AcceptFocus {
+        instance: String,
+        notice: String,
+    },
+    Detach {
+        instance: String,
+        documents: Vec<Version>,
+        active_id: String,
+    },
+    ReceiveDetach {
+        instance: String,
+    },
+    Pending {
+        instance: String,
+    },
+    Reopen {
+        instance: String,
+        id: String,
+        generation: u64,
+        request_id: String,
+    },
     Snapshot {
         instance: String,
     },
@@ -51,6 +84,10 @@ enum Request {
         id: String,
         generation: u64,
     },
+    CloseMany {
+        instance: String,
+        documents: Vec<Version>,
+    },
 }
 
 #[derive(Debug, Serialize)]
@@ -59,6 +96,9 @@ enum Reply {
     Attached(Lease),
     Granted(LocalGrantSummary),
     Open(Opened),
+    Focused(Version),
+    Received(DetachedGroup),
+    Pending(Vec<PendingDocument>),
     Snapshot(Vec<Preview>),
     Reloaded(Preview),
     Closed,
@@ -108,6 +148,31 @@ fn operation(owner: &Owner, label: &str, request: Request) -> Result<Reply, Fail
     };
     Ok(match request {
         Request::Attach {} => return Err(denied("native-attach-required")),
+        Request::Focus { .. } | Request::AcceptFocus { .. } => {
+            return Err(denied("native-focus-required"));
+        }
+        Request::Detach { .. } | Request::ReceiveDetach { .. } => {
+            return Err(denied("native-transfer-required"));
+        }
+        Request::Pending { instance } => Reply::Pending(owner.pending(&lease(instance))?),
+        Request::Reopen {
+            instance,
+            id,
+            generation,
+            request_id,
+        } => Reply::Reloaded(owner.reopen_pending(
+            &lease(instance),
+            &Version { id, generation },
+            &request_id,
+        )?),
+        Request::CancelFocus {
+            instance,
+            grant_id,
+            request_id,
+        } => {
+            owner.cancel_focus(&lease(instance), &grant_id, &request_id)?;
+            Reply::Closed
+        }
         Request::Grant {
             instance,
             path,
@@ -115,6 +180,9 @@ fn operation(owner: &Owner, label: &str, request: Request) -> Result<Reply, Fail
             request_id,
             read_only_reason,
         } => {
+            if label != "main" {
+                return Err(denied("main-selection-required"));
+            }
             let source = LocalSource::parse(&source)?;
             // Mail previews must pass through the signed module's reviewed,
             // fingerprint-bound handoff. A path alone is never that proof.
@@ -151,6 +219,13 @@ fn operation(owner: &Owner, label: &str, request: Request) -> Result<Reply, Fail
             owner.close(&lease(instance), &id, generation)?;
             Reply::Closed
         }
+        Request::CloseMany {
+            instance,
+            documents,
+        } => {
+            owner.close_group(&lease(instance), &documents)?;
+            Reply::Closed
+        }
     })
 }
 
@@ -168,7 +243,7 @@ fn attach(app: &AppHandle, window: &WebviewWindow, owner: &Arc<Owner>) -> Result
         });
     }
     // Do not leave a lease behind if destruction raced listener registration.
-    if app.get_webview_window(window.label()).is_none() || !main_shell_allowed(app, window) {
+    if !window::allowed(app, window, owner) {
         owner.detach(&lease);
         return Err(denied("preview-window"));
     }
@@ -182,15 +257,64 @@ async fn viewer_local_html(
     window: WebviewWindow,
     request: serde_json::Value,
 ) -> Result<Reply, Failure> {
-    if !main_shell_allowed(&app, &window) || app.get_webview_window(window.label()).is_none() {
+    let owner = state.core.local_html.clone();
+    if !window::allowed(&app, &window, &owner) {
         return Err(denied("preview-window"));
     }
     let request = serde_json::from_value(request).map_err(|_| denied("invalid-operation"))?;
-    let owner = state.core.local_html.clone();
     if matches!(request, Request::Attach {}) {
         return attach(&app, &window, &owner);
     }
     let label = window.label().to_owned();
+    if let Request::Detach {
+        instance,
+        documents,
+        active_id,
+    } = request
+    {
+        window::detach(
+            &app,
+            &owner,
+            Lease { label, instance },
+            documents,
+            active_id,
+        )
+        .await?;
+        return Ok(Reply::Closed);
+    }
+    if let Request::ReceiveDetach { instance } = request {
+        if !owner.permits_detached_window(&label) || !window::show(&window) {
+            return Err(denied("transfer-target"));
+        }
+        return Ok(Reply::Received(
+            owner.receive_detach(&Lease { label, instance })?,
+        ));
+    }
+    if let Request::Focus {
+        instance,
+        grant_id,
+        request_id,
+    } = request
+    {
+        let route = owner.begin_focus(&Lease { label, instance }, &grant_id, &request_id)?;
+        let target = app
+            .get_webview_window(&route.target)
+            .filter(|target| window::allowed(&app, target, &owner))
+            .ok_or_else(|| denied("other-window"))?;
+        app.emit_to(
+            EventTarget::labeled(target.label()),
+            "viewer-local-html-focus",
+            &route.notice,
+        )
+        .map_err(|_| denied("other-window"))?;
+        return Ok(Reply::Focused(route.wait().await?));
+    }
+    if let Request::AcceptFocus { instance, notice } = request {
+        let preview = owner.accept_focus(&Lease { label, instance }, &notice, || {
+            window::show(&window)
+        })?;
+        return Ok(Reply::Reloaded(preview));
+    }
     tauri::async_runtime::spawn_blocking(move || operation(&owner, &label, request))
         .await
         .map_err(|_| Failure {

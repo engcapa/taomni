@@ -16,9 +16,17 @@ describe("offline preview IPC", () => {
     await transport.grant(lease, selection);
     await transport.grant(lease, { ...selection, readOnlyReason: "read-only" });
     await transport.open(lease, "grant", "r1");
+    await transport.focus(lease, "grant", "r1");
+    await transport.cancelFocus(lease, "grant", "r1");
+    await transport.acceptFocus(lease, "nonce");
+    await transport.detach(lease, [version], version.id);
+    await transport.receiveDetach(lease);
+    await transport.pending(lease);
+    await transport.reopen(lease, version, "r2");
     await transport.snapshot(lease);
     await transport.reload(lease, version);
     await transport.close(lease, version);
+    await transport.closeMany(lease, [version]);
     await transport.revoke("unused");
 
     const grant = { op: "grant", instance: "one", path: "/report.html", source: "local", requestId: "r1" };
@@ -27,9 +35,17 @@ describe("offline preview IPC", () => {
       ["viewer_local_html", { request: grant }],
       ["viewer_local_html", { request: { ...grant, readOnlyReason: "read-only" } }],
       ["viewer_local_html", { request: { op: "open", instance: "one", grantId: "grant", requestId: "r1" } }],
+      ["viewer_local_html", { request: { op: "focus", instance: "one", grantId: "grant", requestId: "r1" } }],
+      ["viewer_local_html", { request: { op: "cancelFocus", instance: "one", grantId: "grant", requestId: "r1" } }],
+      ["viewer_local_html", { request: { op: "acceptFocus", instance: "one", notice: "nonce" } }],
+      ["viewer_local_html", { request: { op: "detach", instance: "one", activeId: "doc", documents: [{ id: "doc", generation: 8 }] } }],
+      ["viewer_local_html", { request: { op: "receiveDetach", instance: "one" } }],
+      ["viewer_local_html", { request: { op: "pending", instance: "one" } }],
+      ["viewer_local_html", { request: { op: "reopen", instance: "one", id: "doc", generation: 8, requestId: "r2" } }],
       ["viewer_local_html", { request: { op: "snapshot", instance: "one" } }],
       ["viewer_local_html", { request: { op: "reload", instance: "one", id: "doc", generation: 8 } }],
       ["viewer_local_html", { request: { op: "close", instance: "one", id: "doc", generation: 8 } }],
+      ["viewer_local_html", { request: { op: "closeMany", instance: "one", documents: [{ id: "doc", generation: 8 }] } }],
       ["viewer_local_html_cancel_grant", { grantId: "unused" }],
     ]);
   });

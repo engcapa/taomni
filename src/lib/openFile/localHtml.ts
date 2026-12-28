@@ -27,6 +27,8 @@ export interface PreviewOpenSuccess {
   ownerId: string;
   previewRef: string;
   disposition?: LocalHtmlDisposition;
+  /** Acknowledged by another owner. Do not activate this window's surface. */
+  elsewhere?: true;
   path: string;
   source: LocalHtmlOpenSource;
 }

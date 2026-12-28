@@ -3,6 +3,9 @@ use crate::viewer::local_html::{PreviewAccessKind, protocol::serve_async};
 use std::fs;
 use tauri::http::{Request, StatusCode};
 
+mod focus;
+mod transfer;
+
 struct Fixture {
     registry: Arc<Registry<Offline>>,
     owner: Owner,

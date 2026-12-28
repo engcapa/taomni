@@ -1,0 +1,248 @@
+id: TC-BV2-OFFLINE-001
+title: Offline HTML moves keep document identity and require a fresh explicit open
+description: >-
+  TASK-01C. Use an actual recovery card and source editor. Cancel the first
+  move before discarding only the reviewed draft. Check a real child window
+  before and after explicit reopen. Then open from main while another move
+  is waiting for a fresh selection and require the child to activate.
+modes: [native]
+native_platforms: [Linux, Windows]
+covers: [F-BROWSER-1, F-FILEOPEN-1]
+fixtures: [reset_db, file_open_files]
+tags: [p0, regression, local, window, transfer, lifecycle]
+ui_standard: [UI-TAB-03, UI-WIN-02, UI-SRF-01, UI-BTN-09, UI-DLG-06, UI-DLG-04, UI-MNU-10]
+timeout_sec: 300
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: bv2-offline-viewer
+- seed_storage: {key: taomni.browser.localHtmlPending.v1, value: '[{"docKey":"old-report","path":"${fixture.file_open_root}/report.html","name":"report.html","origin":"viewer-tabs","source":"local","addedAt":1,"allowNetwork":true,"token":"retired"}]'}
+- reload_window: null
+- click: '[data-testid="side-tab-browser"]'
+- wait_for: '[data-testid="html-pending-card"]'
+- assert_count: {selector: '[data-testid="html-frame"]', equal: 0}
+- click: '[data-testid="html-pending-open"]'
+- wait_for: '[data-testid="html-document-workspace"]'
+- wait_for: '[data-testid="html-preview"][data-loaded="true"]'
+- record_browser_tabs: {label: main}
+- assert_browser_tabs: {count: 1, kinds: [local], phases: [ready], active_title_contains: report.html, unique_ids: true, surface_detached: false}
+- assert_text: {selector: '[data-testid="html-network-banner"]', contains: Network requests blocked}
+- assert_text: {selector: '[data-testid="html-network-banner"]', contains: Page scripts are disabled}
+- assert_count: {selector: '[data-testid="html-network-allow"], [data-testid="html-network-scope"], [data-testid="html-read-access"], [data-testid="browser-address"]', equal: 0}
+- assert_attribute: {selector: '[data-testid="html-frame"]', name: sandbox, equals: allow-scripts}
+- press: {selector: '[data-testid="html-document-tab"] [role="tab"]', key: Shift+F10}
+- wait_for: '[data-testid="html-tab-menu-detach"]'
+- assert_visible: '[data-testid="html-tab-menu-close"]'
+- assert_visible: '[data-testid="html-tab-menu-close-all"]'
+- assert_visible: '[data-testid="html-tab-menu-copy-path"]'
+- press: {selector: '[data-testid="html-tab-menu-close"]', key: End}
+- press: {selector: '[data-testid="html-tab-menu-copy-path"]', key: Escape}
+- assert_not_visible: '[data-testid="html-tab-menu-detach"]'
+- assert_focus_on: '[data-testid="html-document-tab"] [role="tab"]'
+- click: '[data-testid="html-console-toggle"]'
+- wait_for: '[data-testid="html-console"]'
+- assert_count: {selector: '[data-testid="html-console"] [data-level="log"]', equal: 0}
+- click: '[data-testid="html-console-close"]'
+- press: {selector: '[data-testid="html-device-desktop"]', key: End}
+- assert_focus_on: '[data-testid="html-device-mobile"]'
+- assert_attribute: {selector: '[data-testid="html-stage"]', name: data-device, equals: mobile}
+- click: '[data-testid="html-mode-split"]'
+- wait_for: '[data-testid="html-source"] [data-testid="viewer-editor"] .cm-content'
+- click: '[data-testid="html-source"] .cm-content'
+- press: {selector: '[data-testid="html-source"] .cm-content', key: Control+End}
+- type: <!-- BV2_DIRTY_REPORT -->
+- wait_for: '[data-testid="html-dirty-banner"]'
+- click: '[data-testid="html-detach-group"]'
+- wait_for: '[data-testid="browser-close-dialog"]'
+- assert_focus_on: '[data-testid="browser-close-cancel"]'
+- assert_attribute: {selector: '[data-testid="browser-close-meta"]', name: data-intent, equals: transfer}
+- assert_text: {selector: '[data-testid="browser-close-path"]', contains: report.html}
+- screenshot: offline-review.png
+- click: '[data-testid="browser-close-cancel"]'
+- assert_not_visible: '[data-testid="browser-close-dialog"]'
+- assert_text: {selector: '[data-testid="html-source"]', contains: BV2_DIRTY_REPORT}
+- assert_browser_tabs: {same_ids_as: main, same_active_as: main, surface_detached: false}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/report.html', sha256: '${fixture.file_open_html_sha}'}
+- click: '[data-testid="html-detach-group"]'
+- wait_for: '[data-testid="browser-close-dialog"]'
+- click: '[data-testid="browser-close-discard"]'
+- switch_window: {selector: '[data-testid="html-preview-window"]', timeout_sec: 60}
+- wait_for: '[data-testid="html-needs-open"]'
+- assert_text: {selector: '[data-testid="html-needs-open-path"]', contains: report.html}
+- assert_count: {selector: '[data-testid="html-frame"], [data-testid="html-source"]', equal: 0}
+- assert_browser_tabs: {same_ids_as: main, same_active_as: main, phases: [pending], surface_detached: true}
+- screenshot: offline-reference.png
+- click: '[data-testid="html-needs-open-open"]'
+- wait_for: '[data-testid="html-preview"][data-loaded="true"]'
+- assert_browser_tabs: {same_ids_as: main, same_active_as: main, phases: [ready], surface_detached: true}
+- assert_attribute: {selector: '[data-testid="html-document-tab"]', name: data-dirty, equals: 'false'}
+- assert_attribute: {selector: '[data-testid="html-stage"]', name: data-device, equals: mobile}
+- assert_attribute: {selector: '[data-testid="html-mode-split"]', name: aria-checked, equals: 'true'}
+- wait_for: '[data-testid="html-source"] [data-testid="viewer-editor"] .cm-content'
+- assert_text: {selector: '[data-testid="html-network-banner"]', contains: Network requests blocked}
+- assert_text: {selector: '[data-testid="html-network-banner"]', contains: Page scripts are disabled}
+- assert_count: {selector: '[data-testid="html-network-allow"], [data-testid="html-network-scope"], [data-testid="html-read-access"], [data-testid="browser-address"]', equal: 0}
+- assert_attribute: {selector: '[data-testid="html-frame"]', name: sandbox, equals: allow-scripts}
+- screenshot: offline-reopened.png
+- assert_no_runtime_errors: null
+- click: '[data-testid="html-source"] .cm-content'
+- press: {selector: '[data-testid="html-source"] .cm-content', key: Control+End}
+- type: <!-- BV2_CHILD_DRAFT -->
+- wait_for: '[data-testid="html-dirty-banner"]'
+- right_click: '[data-testid="html-document-tab"]'
+- assert_count: {selector: '[data-testid="html-tab-menu-detach"]', equal: 0}
+- click: '[data-testid="html-tab-menu-close-all"]'
+- wait_for: '[data-testid="browser-close-dialog"]'
+- assert_focus_on: '[data-testid="browser-close-cancel"]'
+- click: '[data-testid="browser-close-cancel"]'
+- assert_text: {selector: '[data-testid="html-source"]', contains: BV2_CHILD_DRAFT}
+- click: '[data-testid="window-close"]'
+- wait_for: '[data-testid="browser-close-dialog"]'
+- assert_focus_on: '[data-testid="browser-close-cancel"]'
+- assert_attribute: {selector: '[data-testid="browser-close-meta"]', name: data-intent, equals: close}
+- press: {selector: '[data-testid="browser-close-cancel"]', key: Escape}
+- assert_not_visible: '[data-testid="browser-close-dialog"]'
+- assert_text: {selector: '[data-testid="html-source"]', contains: BV2_CHILD_DRAFT}
+- assert_browser_tabs: {same_ids_as: main, same_active_as: main, phases: [ready], surface_detached: true}
+- assert_no_runtime_errors: null
+- click: '[data-testid="window-close"]'
+- wait_for: '[data-testid="browser-close-dialog"]'
+- switch_window: {selector: '[data-testid="sidebar-rail"]', close_with: '[data-testid="browser-close-discard"]', timeout_sec: 30}
+- wait_for: '[data-testid="browser-home"]'
+- assert_count: {selector: '[data-testid="html-frame"], [data-testid="html-document-tab"], [data-testid="browser-tab"][data-kind="local"]', equal: 0}
+- assert_count: {selector: '[data-testid="html-pending-card"]', equal: 0}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/report.html', sha256: '${fixture.file_open_html_sha}'}
+- assert_no_runtime_errors: null
+- seed_storage: {key: taomni.browser.localHtmlPending.v1, value: '[{"docKey":"old-report","path":"${fixture.file_open_root}/report.html","name":"report.html","origin":"viewer-tabs","source":"local","addedAt":1,"allowNetwork":true,"token":"retired"}]'}
+- reload_window: null
+- click: '[data-testid="side-tab-browser"]'
+- wait_for: '[data-testid="html-pending-card"]'
+- assert_count: {selector: '[data-testid="html-frame"]', equal: 0}
+- click: '[data-testid="html-pending-open"]'
+- wait_for: '[data-testid="html-preview"][data-loaded="true"]'
+- record_browser_tabs: {label: second}
+- assert_browser_tabs: {count: 1, kinds: [local], phases: [ready], active_kind: local, unique_ids: true, surface_detached: false}
+- right_click: '[data-testid="html-document-tab"]'
+- click: '[data-testid="html-tab-menu-detach"]'
+- switch_window: {selector: '[data-testid="html-preview-window"]', timeout_sec: 60}
+- wait_for: '[data-testid="html-needs-open"]'
+- assert_browser_tabs: {same_ids_as: second, same_active_as: second, phases: [pending], surface_detached: true}
+- assert_count: {selector: '[data-testid="html-frame"]', equal: 0}
+- switch_window: {selector: '[data-testid="sidebar-rail"]', timeout_sec: 30}
+- seed_storage: {key: taomni.browser.localHtmlPending.v1, value: '[{"docKey":"old-report","path":"${fixture.file_open_root}/report.html","name":"report.html","origin":"viewer-tabs","source":"local","addedAt":1,"allowNetwork":true,"token":"retired"}]'}
+- reload_window: null
+- click: '[data-testid="side-tab-browser"]'
+- wait_for: '[data-testid="html-pending-card"]'
+- assert_count: {selector: '[data-testid="html-frame"]', equal: 0}
+- click: '[data-testid="html-pending-open"]'
+- switch_window: {selector: '[data-testid="html-preview-window"]', timeout_sec: 30}
+- wait_for: {selector: '[data-testid="html-preview"][data-loaded="true"]', timeout_sec: 20}
+- assert_browser_tabs: {same_ids_as: second, same_active_as: second, phases: [ready], surface_detached: true}
+- assert_text: {selector: '[data-testid="html-network-banner"]', contains: Network requests blocked}
+- assert_text: {selector: '[data-testid="html-network-banner"]', contains: Page scripts are disabled}
+- assert_count: {selector: '[data-testid="html-network-allow"], [data-testid="html-network-scope"], [data-testid="html-read-access"], [data-testid="browser-address"]', equal: 0}
+- assert_attribute: {selector: '[data-testid="html-frame"]', name: sandbox, equals: allow-scripts}
+- assert_no_runtime_errors: null
+- switch_window: {selector: '[data-testid="sidebar-rail"]', close_with: '[data-testid="window-close"]', timeout_sec: 30}
+- wait_for: '[data-testid="browser-home"]'
+- assert_count: {selector: '[data-testid="html-frame"], [data-testid="html-document-tab"], [data-testid="browser-tab"][data-kind="local"]', equal: 0}
+- assert_count: {selector: '[data-testid="html-pending-card"]', equal: 0}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/report.html', sha256: '${fixture.file_open_html_sha}'}
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: V-01-RECOVERY
+    requirement: Recovered references require a click and restore an isolated offline viewer with usable keyboard controls.
+    ui_standard: [UI-TAB-03, UI-SRF-01, UI-BTN-09, UI-MNU-10]
+    actions: [3, 4, 5, 8, 17, 22, 23, 26, 29, 30, 33]
+    checkpoints:
+    - {step: 7, expectation: 'Loading a recovery reference creates no preview frame.'}
+    - {step: 10, expectation: 'The explicitly opened report loads in the offline workspace.'}
+    - {step: 12, expectation: 'Exactly one identified report belongs to main.'}
+    - {step: 13, expectation: 'Offline mode is visible.'}
+    - {step: 14, expectation: 'The reference cannot grant page scripts.'}
+    - {step: 15, expectation: 'The viewer has no online browser or project grant controls.'}
+    - {step: 16, expectation: 'The isolated frame can run only the controlled bridge under the offline policy.'}
+    - {step: 18, expectation: 'The focused document has a keyboard alternative to dragging.'}
+    - {step: 19, expectation: 'The menu can close the selected document.'}
+    - {step: 20, expectation: 'The group close action is available.'}
+    - {step: 21, expectation: 'The menu offers a copy of the source path.'}
+    - {step: 24, expectation: 'Escape dismisses the tab menu.'}
+    - {step: 25, expectation: 'The menu returns focus to the original document.'}
+    - {step: 28, expectation: 'The report script did not log its resource probe.'}
+    - {step: 31, expectation: 'End moves focus to Mobile.'}
+    - {step: 32, expectation: 'The preview follows the device radio.'}
+    - {step: 34, expectation: 'Split displays the source editor next to the preview.'}
+    results: [7, 10, 12, 13, 14, 15, 16, 18, 19, 20, 21, 24, 25, 28, 31, 32, 34]
+  - id: V-02-CANCEL
+    requirement: Review and cancel keep the draft and its original owner intact.
+    ui_standard: [UI-TAB-03, UI-DLG-06]
+    actions: [35, 36, 37, 39, 45]
+    checkpoints:
+    - {step: 41, expectation: 'The destructive decision starts on Cancel.'}
+    - {step: 42, expectation: 'This decision applies to a move.'}
+    - {step: 43, expectation: 'The prompt identifies the original source.'}
+    - {step: 46, expectation: 'Cancel dismisses the prompt.'}
+    - {step: 47, expectation: 'The draft stays in the source editor.'}
+    - {step: 48, expectation: 'Main still owns the same selected document.'}
+    - {step: 49, expectation: 'The original report digest is unchanged.'}
+    results: [41, 42, 43, 46, 47, 48, 49]
+  - id: V-02-REOPEN
+    requirement: The new window retains presentation and identity while requiring a fresh grant for content.
+    ui_standard: [UI-TAB-03, UI-WIN-02, UI-SRF-01, UI-BTN-09, UI-DLG-06, UI-DLG-04]
+    actions: [50, 52, 53, 59, 72, 73, 74, 76, 78, 81, 83, 87, 92, 94]
+    checkpoints:
+    - {step: 54, expectation: 'Only an inactive reference arrives.'}
+    - {step: 55, expectation: 'The recipient identifies the reviewed report.'}
+    - {step: 56, expectation: 'No content or source is mounted yet.'}
+    - {step: 57, expectation: 'The detached reference has the original document ID.'}
+    - {step: 60, expectation: 'An explicit reopen obtains a new preview.'}
+    - {step: 61, expectation: 'Activation preserves document identity.'}
+    - {step: 62, expectation: 'The discarded draft was not transferred.'}
+    - {step: 63, expectation: 'The selected device follows the move.'}
+    - {step: 64, expectation: 'Split view survives the move.'}
+    - {step: 66, expectation: 'Offline mode is visible.'}
+    - {step: 67, expectation: 'The reference cannot grant page scripts.'}
+    - {step: 68, expectation: 'The viewer has no online browser or project grant controls.'}
+    - {step: 69, expectation: 'The isolated frame can run only the controlled bridge under the offline policy.'}
+    - {step: 71, expectation: 'The recipient reports no runtime errors.'}
+    - {step: 77, expectation: 'A child cannot initiate another window transfer.'}
+    - {step: 80, expectation: 'Closing all documents in a child reviews its dirty source.'}
+    - {step: 82, expectation: 'The cancelled group close keeps the unsaved source.'}
+    - {step: 85, expectation: 'The child window asks before closing an edited document.'}
+    - {step: 86, expectation: 'The window close intent refers to its own draft.'}
+    - {step: 88, expectation: 'Escape cancels the native window close.'}
+    - {step: 89, expectation: 'The child draft is still editable.'}
+    - {step: 90, expectation: 'Cancelling keeps the same recipient alive.'}
+    - {step: 91, expectation: 'No runtime error occurred during the cancelled close.'}
+    - {step: 96, expectation: 'No duplicate owner remains in main.'}
+    - {step: 97, expectation: 'The successful explicit open consumed exactly this reference.'}
+    - {step: 98, expectation: 'The original report digest is unchanged.'}
+    - {step: 99, expectation: 'The main window reports no runtime errors after closing the recipient.'}
+    results: [54, 55, 56, 57, 60, 61, 62, 63, 64, 66, 67, 68, 69, 71, 77, 80, 82, 85, 86, 88, 89, 90, 91, 96, 97, 98, 99]
+  - id: V-02-FOCUS
+    requirement: A second explicit open from main activates the pending child and consumes the recovery card without duplicating the document.
+    ui_standard: [UI-TAB-03, UI-WIN-02]
+    actions: [100, 101, 102, 105, 109, 110, 111, 115, 116, 117, 118, 121, 122, 130]
+    checkpoints:
+    - {step: 104, expectation: 'Loading a recovery reference creates no preview frame.'}
+    - {step: 108, expectation: 'A new main open obtains one fresh owner.'}
+    - {step: 113, expectation: 'Only the second owner is pending.'}
+    - {step: 114, expectation: 'The second transfer cannot load implicitly.'}
+    - {step: 120, expectation: 'Loading a recovery reference creates no preview frame.'}
+    - {step: 123, expectation: 'Selection from main activates the detached document.'}
+    - {step: 124, expectation: 'The child remains the sole active owner with the second ID.'}
+    - {step: 125, expectation: 'Offline mode is visible.'}
+    - {step: 126, expectation: 'The reference cannot grant page scripts.'}
+    - {step: 127, expectation: 'The viewer has no online browser or project grant controls.'}
+    - {step: 128, expectation: 'The isolated frame can run only the controlled bridge under the offline policy.'}
+    - {step: 129, expectation: 'No activation error occurred in the recipient.'}
+    - {step: 132, expectation: 'No duplicate owner remains in main.'}
+    - {step: 133, expectation: 'The successful explicit open consumed exactly this reference.'}
+    - {step: 134, expectation: 'The original report digest is unchanged.'}
+    - {step: 135, expectation: 'The main window reports no runtime errors after closing the recipient.'}
+    results: [104, 108, 113, 114, 120, 123, 124, 125, 126, 127, 128, 129, 132, 133, 134, 135]
+  native:
+  - {check: Native handoff and lifetime, method: automated, reason: Select each real recipient by its own root. Require disappearance on close and verify logical identity across the handoff alongside the physical source digest.}
+  visual:
+  - {check: Draft decision and child content, method: manual, reason: Inspect the review dialog and recipient before and after activation.}

@@ -173,6 +173,7 @@ const fields: Record<string, readonly string[]> = {
   snapshot: ["op", "instance"],
   reload: ["op", "instance", "id", "generation"],
   close: ["op", "instance", "id", "generation"],
+  closeMany: ["op", "instance", "documents"],
 };
 
 export async function invokeOfflineViewer(input: unknown, authority: Authority): Promise<unknown> {
@@ -232,6 +233,23 @@ export async function invokeOfflineViewer(input: unknown, authority: Authority):
     }
     case "snapshot":
       return [...documents.values()].map(({ preview }) => ({ ...preview })).sort((a, b) => a.generation - b.generation);
+    case "closeMany": {
+      if (!Array.isArray(args.documents) || !args.documents.length || args.documents.length > 256) reject("invalid-close");
+      const ids = new Set<string>();
+      const selected = args.documents.map(doc => {
+        if (!doc || typeof doc.id !== "string" || !Number.isSafeInteger(doc.generation) ||
+          Object.keys(doc).some(key => key !== "id" && key !== "generation")) reject("invalid-operation");
+        if (ids.has(doc.id)) reject("duplicate-close");
+        ids.add(doc.id);
+        return current(doc.id, doc.generation).preview;
+      });
+      for (const preview of selected) {
+        retireSelection(preview);
+        documents.delete(preview.id);
+        URL.revokeObjectURL(preview.url);
+      }
+      return;
+    }
     case "close":
     case "reload": {
       if (typeof id !== "string" || typeof version !== "number" || !Number.isSafeInteger(version)) reject("invalid-operation");

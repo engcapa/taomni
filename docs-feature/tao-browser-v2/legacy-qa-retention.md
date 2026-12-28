@@ -10,6 +10,8 @@ Windows B 基线列来自实际 `run-20261227-184630-534277100`；斜线后的 P
 
 2026-12-28 补测：在退出回执修复版本上按 YAML 的 modes 取集合，Windows Browser 实跑覆盖所有 39 个允许 Browser 模式的旧 TC-BROWSER ID。58 项不同用例核验通过，含其余 19 个相邻或新增用例，详见[回执](development-checkpoints.md#exit-approval-and-regression-evidence)。下表的 B 基线列保持冻结。另 31 个旧用例没有 Browser 模式，不能从本批推断其 Native 状态。
 
+2026-12-28 独立窗口增量：TC-BV2-OFFLINE-001 的 V-02-CANCEL、V-02-REOPEN、V-02-FOCUS 补充 004 的本地稿件、文件字节、转移前后文档 ID 与实例复用。TC-BV2-005 的第 82 步统计两种界面全部本地文档，第 84 步从新标签关闭。原 004、008、TRANSFER-001 的混合组、资源、网络与脚本断言仍保留。见[本地回执](development-checkpoints.md#cp-01c--independent-offline-document-windows-2026-12-28)。
+
 | 原用例 ID | 模式 / step 数 | requirement ID（checkpoint 数） | 归属 / 任务 | 原行为、替代和需要保留的否定断言 | Windows B 基线 / 候选 |
 |---|---|---|---|---|---|
 | TC-BROWSER-001 | B+N / 84 | R1(4)、R2(11)、R3(10)、R4(15)、R5(4) | 转 / 01G/03D/04A | 无插件时旧在线入口不可到达；插件可用时恢复单组、主栏/菜单同一入口、无重复导航和原文档焦点。 | PASS |

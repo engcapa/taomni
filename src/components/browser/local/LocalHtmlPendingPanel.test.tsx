@@ -7,7 +7,7 @@ const mocks = vi.hoisted(() => ({
   openLocalHtml: vi.fn(),
   selectFilePath: vi.fn(),
 }));
-vi.mock("../../../lib/browser/openLocalHtml", () => ({ openLocalHtml: mocks.openLocalHtml }));
+vi.mock("../../../lib/openFile/offlineHtml", () => ({ openOfflineHtml: mocks.openLocalHtml }));
 vi.mock("../../../lib/ipc/files", () => ({ selectFilePath: mocks.selectFilePath }));
 import { LocalHtmlPendingPanel } from "./LocalHtmlPendingPanel";
 
@@ -19,7 +19,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   setLocale("en");
   localStorage.clear();
-  mocks.openLocalHtml.mockResolvedValue({ kind: "opened", tabId: "tab-1", reference: "browser:tab-1", path: "/docs/a.html", source: "local" });
+  mocks.openLocalHtml.mockResolvedValue({ kind: "opened", ownerId: "tab-1", previewRef: "preview:tab-1", path: "/docs/a.html", source: "local" });
   mocks.selectFilePath.mockResolvedValue(null);
 });
 afterEach(cleanup);

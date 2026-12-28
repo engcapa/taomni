@@ -20,6 +20,10 @@ use std::{
     time::{Duration, Instant},
 };
 
+mod focus;
+pub(crate) use focus::Version;
+mod transfer;
+pub(crate) use transfer::{DetachedGroup, PendingDocument};
 #[cfg(test)]
 mod tests;
 
@@ -29,7 +33,7 @@ pub(crate) type Offline = Document<()>;
 static REGISTRY: LazyLock<Arc<Registry<Offline>>> = LazyLock::new(Default::default);
 
 pub(crate) fn lookup(token: &str) -> Option<Arc<Offline>> {
-    REGISTRY.lookup(token)
+    REGISTRY.lookup(token).filter(|doc| !doc.needs_open)
 }
 
 pub(crate) fn cancel_pending(id: &str, label: &str) {
@@ -50,6 +54,8 @@ pub(crate) struct Lease {
 #[derive(Default)]
 struct Lifecycle {
     windows: HashMap<String, String>,
+    activations: focus::Activations,
+    transfers: transfer::Transfers,
     locked: bool,
     scripts: bool,
     revision: Option<u64>,
@@ -171,6 +177,8 @@ impl Owner {
             return 0;
         }
         state.windows.remove(&lease.label);
+        state.activations.forget_window(lease);
+        state.transfers.forget_window(lease);
         let mut revoked = 0;
         if let Ok(mut profile) = self.scope.active() {
             let owned = profile
@@ -191,6 +199,8 @@ impl Owner {
         state.locked = locked;
         if locked {
             state.windows.clear();
+            state.activations = Default::default();
+            state.transfers = Default::default();
             self.scope.invalidate_all();
         }
     }
@@ -256,7 +266,7 @@ impl Owner {
         if !record.source.is_temp() && crate::viewer::is_owned_temp(&record.canonical_path) {
             return Err(policy("temp-source-required"));
         }
-        let state = self.lifecycle();
+        let mut state = self.lifecycle();
         state.verify(lease)?;
         let mut profile = self.scope.active()?;
         let existing = profile
@@ -265,6 +275,25 @@ impl Owner {
             .find(|doc| doc.source == record.source && doc.entry_path == record.canonical_path)
             .cloned();
         if let Some(existing) = existing {
+            if existing.needs_open
+                && existing.owner_window == lease.label
+                && !record.source.is_temp()
+            {
+                if existing.read_only_reason != record.read_only_reason {
+                    return Err(policy("conflicting-read-only-grant"));
+                }
+                // A saved draft may have replaced the file while the receiver
+                // was starting. Only a newly validated selection by that
+                // receiver may bind the same reference to the new disk bytes.
+                let id = &existing.document_id;
+                let doc = Arc::new(profile.open_document(id, grant, None, state.scripts)?);
+                profile.grants.revoke_document(doc.source, &doc.entry_path);
+                state.activations.forget_document(id);
+                profile.install(id, doc.clone());
+                return Ok(Opened::Reused {
+                    preview: doc.as_ref().into(),
+                });
+            }
             let record = profile.grants.finish_open(grant.0.record, Instant::now())?;
             if existing.entry_identity != record.identity {
                 return Err(source_changed());
@@ -274,9 +303,10 @@ impl Owner {
             }
             return Ok(if existing.owner_window == lease.label {
                 Opened::Reused {
-                    preview: existing.as_ref().into(),
+                    preview: Self::activate_checked(&mut state, &mut profile, &existing),
                 }
             } else {
+                state.offer_focus(lease, &existing, record)?;
                 Opened::Elsewhere {
                     document_id: existing.document_id.clone(),
                     owner: existing.owner_window.clone(),
@@ -298,7 +328,7 @@ impl Owner {
         let mut views: Vec<Preview> = profile
             .sessions
             .values()
-            .filter(|doc| doc.owner_window == lease.label)
+            .filter(|doc| doc.owner_window == lease.label && !doc.needs_open)
             .map(|doc| doc.as_ref().into())
             .collect();
         views.sort_by_key(|doc| doc.generation);
@@ -322,13 +352,16 @@ impl Owner {
         {
             let state = self.lifecycle();
             state.verify(lease)?;
-            self.current(lease, id, generation)?;
+            if self.current(lease, id, generation)?.needs_open {
+                return Err(stale("needs-open"));
+            }
         }
         let reload = self.scope.prepare_reload(id, &lease.label)?;
-        let state = self.lifecycle();
+        let mut state = self.lifecycle();
         state.verify(lease)?;
         self.current(lease, id, generation)?;
         let next = reload.commit(state.scripts, std::convert::identity)?;
+        state.activations.forget_document(id);
         self.scope
             .active()?
             .grants
@@ -337,9 +370,10 @@ impl Owner {
     }
 
     pub(crate) fn close(&self, lease: &Lease, id: &str, generation: u64) -> Result<()> {
-        let state = self.lifecycle();
+        let mut state = self.lifecycle();
         state.verify(lease)?;
         let doc = self.current(lease, id, generation)?;
+        state.activations.forget_document(id);
         self.scope
             .active()?
             .grants
@@ -358,7 +392,7 @@ impl Owner {
         id: &str,
         generation: u64,
     ) -> Result<u64> {
-        let state = self.lifecycle();
+        let mut state = self.lifecycle();
         state.verify(owner)?;
         state.verify(target)?;
         if owner.label == target.label {
@@ -369,6 +403,7 @@ impl Owner {
         let next_generation = profile.sessions.next_generation();
         let mut doc = current.rotate(next_generation, current.root.clone());
         doc.owner_window = target.label.clone();
+        state.activations.forget_document(id);
         profile.grants.revoke_document(doc.source, &doc.entry_path);
         profile.install(id, Arc::new(doc));
         Ok(next_generation)
@@ -397,6 +432,7 @@ impl Owner {
             .cloned()
             .collect();
         for current in &old {
+            state.activations.forget_document(&current.document_id);
             let mut doc = current.rotate(profile.sessions.next_generation(), current.root.clone());
             doc.allow_scripts = false;
             profile.grants.revoke_document(doc.source, &doc.entry_path);

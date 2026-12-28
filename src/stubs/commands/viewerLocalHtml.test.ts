@@ -193,6 +193,22 @@ describe("offline VFS authority and resource lifetime", () => {
     expect(URL.revokeObjectURL).not.toHaveBeenCalledWith(a.preview.url);
   });
 
+  it("validates all versions before revoking the first URL of a batch", async () => {
+    const first = (await open()).preview;
+    const second = (await open({ source: "local" })).preview;
+    for (const documents of [
+      [version(first), { ...version(second), generation: first.generation }],
+      [version(first), version(first)], [version(first), second], [],
+    ]) {
+      await expect(send("closeMany", { documents })).rejects.toBeDefined();
+      expect(await snapshot()).toEqual([first, second]);
+      expect(URL.revokeObjectURL).not.toHaveBeenCalled();
+    }
+    await send("closeMany", { documents: [version(first), version(second)] });
+    expect(await snapshot()).toEqual([]);
+    expect(URL.revokeObjectURL).toHaveBeenCalledTimes(2);
+  });
+
   it("revokes all grants and documents on vault lock, including an in-flight reload", async () => {
     await invokeVault("vault_init", { masterPassword: "fixture" });
     const { preview } = await open();

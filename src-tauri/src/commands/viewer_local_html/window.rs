@@ -1,0 +1,103 @@
+//! Only a native owner reservation can create an offline HTML receiver.
+//! The URL contains the random window suffix, never a file or capability.
+use super::{AppHandle, Failure, Lease, Manager, Owner, Version, WebviewWindow, denied};
+use crate::windowing::origin::{local_origin_allowed, main_shell_allowed};
+use tauri::{WebviewUrl, WebviewWindowBuilder, webview::NewWindowResponse};
+
+fn route_matches(label: &str, url: &url::Url) -> bool {
+    let Some(id) = label.strip_prefix("html-preview-") else {
+        return false;
+    };
+    id.len() == 32
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+        && matches!(url.path(), "/" | "/index.html")
+        && url.query().is_none()
+        && url.fragment().and_then(|s| s.strip_prefix("html-preview=")) == Some(id)
+}
+
+pub(super) fn allowed(app: &AppHandle, window: &WebviewWindow, owner: &Owner) -> bool {
+    app.get_webview_window(window.label()).is_some()
+        && (main_shell_allowed(app, window)
+            || (owner.permits_detached_window(window.label())
+                && local_origin_allowed(app, window)
+                && window
+                    .url()
+                    .is_ok_and(|url| route_matches(window.label(), &url))))
+}
+
+pub(super) fn show(window: &WebviewWindow) -> bool {
+    window
+        .is_minimized()
+        .is_ok_and(|minimized| !minimized || window.unminimize().is_ok())
+        && window.show().is_ok()
+        && window.set_focus().is_ok()
+}
+
+pub(super) async fn detach(
+    app: &AppHandle,
+    owner: &Owner,
+    from: Lease,
+    documents: Vec<Version>,
+    active_id: String,
+) -> Result<(), Failure> {
+    let pending = owner.prepare_detach(&from, documents, active_id)?;
+    let id = pending
+        .label
+        .strip_prefix("html-preview-")
+        .ok_or_else(|| denied("transfer-target"))?;
+    let route = format!("index.html#html-preview={id}");
+    let builder = WebviewWindowBuilder::new(app, &pending.label, WebviewUrl::App(route.into()))
+        .title("HTML")
+        .visible(false)
+        .inner_size(1100.0, 720.0)
+        .min_inner_size(640.0, 360.0)
+        .on_new_window(|_, _| NewWindowResponse::Deny);
+    #[cfg(any(windows, target_os = "linux"))]
+    let builder = builder.decorations(false);
+    #[cfg(target_os = "macos")]
+    let builder = builder
+        .decorations(true)
+        .title_bar_style(tauri::TitleBarStyle::Overlay)
+        .hidden_title(true);
+    let builder = crate::webview_environment::configure(app, builder);
+    let builder = crate::qa_driver::configure(app, builder);
+    let window = builder.build().map_err(|_| Failure {
+        code: "UNAVAILABLE",
+        detail_id: "transfer-create",
+        retryable: true,
+    })?;
+    crate::webview_recovery::install(&window);
+    if let Err(error) = pending.wait().await {
+        let _ = window.destroy();
+        return Err(error.into());
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_an_exact_local_route_can_match_a_reserved_label() {
+        let id = "ab".repeat(16);
+        let label = format!("html-preview-{id}");
+        let valid = format!("http://tauri.localhost/index.html#html-preview={id}");
+        let route = url::Url::parse(&valid).unwrap();
+        assert!(route_matches(&label, &route));
+        for wrong in ["browser-1", "plugin-mail", "html-preview-", "main"] {
+            assert!(!route_matches(wrong, &route));
+        }
+        for value in [
+            valid.replace("index.html", "extra.html"),
+            valid.replace("#", "?file=other#"),
+            valid.replace(&id, &"00".repeat(16)),
+            valid.replace("html-preview=", "browser="),
+            format!("{valid}&file=other"),
+        ] {
+            assert!(!route_matches(&label, &url::Url::parse(&value).unwrap()));
+        }
+    }
+}

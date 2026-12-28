@@ -421,7 +421,9 @@ periodic/stream/WebSocket stop checks. Browser mode rejects this verb.
 {label?, count?, kinds?, phases?, phase_counts?, kind_counts?, active_index?,
 active_kind?, active_title_contains?, unique_ids?, same_ids_as?,
 preserve_ids_from?, same_active_as?, surface_detached?, timeout_sec?}` observe
-the active window's browser chrome tab set in both modes
+the active window's combined browser and offline HTML document tabs in both modes.
+The observer includes every `browser-tab` and `html-document-tab` in DOM order,
+so simultaneous owners remain visible during migration. It records both surfaces
 (`browser-tab-snapshots.jsonl`: ordered `data-tab-id`, `kind`, `phase`, active,
 pinned, title and raw `data-*` attributes). `same_ids_as` requires the exact
 previous ID order; `preserve_ids_from` requires an earlier snapshot's IDs to

@@ -26,28 +26,9 @@ export function orderedTabs(snapshot: BrowserSnapshot): BrowserTab[] {
   return [...snapshot.group.tabs].sort((a, b) => a.order - b.order);
 }
 
-let operationCounter = 0;
-let operationInFlight: OperationKind | null = null;
-
-export function nextOperationId(): number {
-  operationCounter += 1;
-  return operationCounter;
-}
-
-export function beginOperation(kind: OperationKind): boolean {
-  if (operationInFlight) return false;
-  operationInFlight = kind;
-  return true;
-}
-
-export function endOperation(): void {
-  operationInFlight = null;
-}
-
-export function resetOperationStateForTests(): void {
-  operationCounter = 0;
-  operationInFlight = null;
-}
+export {
+  nextOperationId, beginOperation, endOperation, resetOperationStateForTests,
+} from "../openFile/localHtmlClosePrompt";
 
 import type { LocalDocSnapshot } from "../ipc/browser";
 

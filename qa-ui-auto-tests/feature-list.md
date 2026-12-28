@@ -22549,6 +22549,48 @@ controls:
     selector: '[data-testid="html-external-retry"]'
     kind: interactive
     optional: true
+  - id: html-detach-group
+    selector: '[data-testid="html-detach-group"]'
+    kind: interactive
+  - id: html-document-close
+    selector: '[data-testid="html-document-close"]'
+    kind: interactive
+  - id: html-document-error
+    selector: '[data-testid="html-document-error"]'
+    kind: display
+  - id: html-document-tab
+    selector: '[data-testid="html-document-tab"]'
+    kind: interactive
+  - id: html-document-tabs
+    selector: '[data-testid="html-document-tabs"]'
+    kind: display
+  - id: html-document-title
+    selector: '[data-testid="html-document-title"]'
+    kind: display
+  - id: html-document-workspace
+    selector: '[data-testid="html-document-workspace"]'
+    kind: display
+  - id: html-preview-window
+    selector: '[data-testid="html-preview-window"]'
+    kind: display
+  - id: html-tab-menu-close
+    selector: '[data-testid="html-tab-menu-close"]'
+    kind: interactive
+  - id: html-tab-menu-close-all
+    selector: '[data-testid="html-tab-menu-close-all"]'
+    kind: interactive
+  - id: html-tab-menu-close-others
+    selector: '[data-testid="html-tab-menu-close-others"]'
+    kind: interactive
+  - id: html-tab-menu-close-right
+    selector: '[data-testid="html-tab-menu-close-right"]'
+    kind: interactive
+  - id: html-tab-menu-copy-path
+    selector: '[data-testid="html-tab-menu-copy-path"]'
+    kind: interactive
+  - id: html-tab-menu-detach
+    selector: '[data-testid="html-tab-menu-detach"]'
+    kind: interactive
   - id: html-external-target-internal
     selector: '[data-testid="html-external-target-internal"]'
     kind: interactive
@@ -23273,6 +23315,8 @@ Both Windows upgrade cases check two distinct QA application processes against t
 TC-BV2-UPGRADE-001 (Windows legacy browser profile) uses the v0.6.13 QA release to create a real draft and visit a controlled origin. It also verifies a temporary HTML grant and release. The distinct candidate QA release must recover the exact draft, preserve the old history and key and avoid all further requests or installation of tao-browser on first start and restart. It requires TAOMNI_QA_BROWSER_V0613 and does not run a distribution installer.
 
 TC-BV2-005 (Browser V2 workspace local preview owner) opens a real case-owned HTML from the project tree, verifies the local CSS/image and sandbox, reopens the exact owner, then independently opens/closes a case-owned HTM and verifies its opaque sandbox and no-referrer policy after final close and reopen. With mixed recovery records, it requires an explicit local reopen, excludes temporary copies, checks blocked networking and verifies consumption. Returning an unused workspace grant twice must give a precise stale-owner refusal before expiry, leave the card intact and create no local owner or frame. Both modes exercise the independent offline viewer with a fixed report, verify instance and request binding, single use, stable reuse, token rotation and stale close rejection. Both reject grants predating reload and close before expiry and require a fresh owner with a new document ID and token, followed by a clean snapshot. Browser also runs the typed owner against IndexedDB and checks embedded CSS, image, offline CSP and blob replacement. Native uses the actual main WebView IPC and token-bound protocol root. A fresh explicit open must still succeed. Light and dark theme changes at 10px and 18px keep the active document, a usable source switch and keyboard device selection. An editor save shortcut in source split must regenerate console evidence of local resources, parent isolation and blocked networking after clearing earlier observations. Original bytes and exact owner observations remain required.
+
+TC-BV2-OFFLINE-001 restores a local report in the independent offline viewer, edits its source, cancels a move and verifies the unchanged draft and file. After explicit discard, a real recipient window must keep the logical document ID, require a fresh open and preserve only the device and split selection. A second move checks that reopening in main activates the existing detached owner, consumes the recovery card and leaves no duplicate or disk change.
 
 TC-BV2-TRANSFER-001 opens the same workspace report from main after detaching it, checks the unchanged child tab IDs, local resources, sandbox, toolbar layout and arrow-key device and split selection, requires the original recipient WebView to disappear after a single close request and verifies no duplicate before a new main open.
 

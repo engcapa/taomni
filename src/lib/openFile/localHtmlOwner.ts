@@ -1,13 +1,21 @@
 import type {
-  LocalHtmlGrant, LocalHtmlLease, LocalHtmlPreview, LocalHtmlTransport, LocalHtmlVersion,
+  LocalHtmlGrant, LocalHtmlLease, LocalHtmlPreview, LocalHtmlReference, LocalHtmlTransport, LocalHtmlVersion,
 } from "../ipc/localHtml";
 import { returnUnusedGrant, type LocalHtmlFailure, type OpenLocalHtmlRequest, type PreviewOpenOutcome } from "./localHtml";
 import { localPreviewHref, validatePreviewSession } from "./localHtmlBridge";
 import { documentPathKey } from "./pathIdentity";
 
-interface ViewerSnapshot {
+export interface ViewerSnapshot {
   readonly documents: readonly LocalHtmlPreview[];
   readonly activeId: string | null;
+  readonly pending?: readonly LocalHtmlReference[];
+  readonly order?: readonly string[];
+}
+
+export function orderedHtmlReferences(state: ViewerSnapshot): readonly LocalHtmlReference[] {
+  if (!state.pending?.length || !state.order) return state.documents;
+  const byId = new Map([...state.documents, ...state.pending].map(doc => [doc.id, doc]));
+  return state.order.map(id => byId.get(id)!);
 }
 
 const failureMessages = {
@@ -35,7 +43,7 @@ function stale(detailId: string): never {
   throw localPreviewFailure({ code: "STALE_OWNER", detailId });
 }
 
-function sameFile(a: LocalHtmlPreview, b: LocalHtmlGrant | LocalHtmlPreview): boolean {
+function sameFile(a: LocalHtmlReference, b: LocalHtmlGrant | LocalHtmlReference): boolean {
   return documentPathKey(a.path) === documentPathKey(b.path) && a.source === b.source
     && a.name === b.name && (a.readOnlyReason ?? null) === (b.readOnlyReason ?? null);
 }
@@ -46,18 +54,23 @@ function validSuccessor(doc: LocalHtmlPreview, old: LocalHtmlPreview): boolean {
   return doc.token === old.token && doc.url === old.url && doc.allowScripts === old.allowScripts;
 }
 
-function validateDocument(doc: LocalHtmlPreview): void {
+function validateReference(doc: LocalHtmlReference): void {
   if (!doc.id || !Number.isSafeInteger(doc.generation) || doc.generation < 1 ||
-    !doc.path || !doc.name || typeof doc.allowScripts !== "boolean" ||
+    !doc.path || !doc.name ||
     !["local", "workspace", "remote-temp", "mail-attachment"].includes(doc.source) ||
     ((doc.source === "remote-temp" || doc.source === "mail-attachment") && !doc.readOnlyReason)) {
     stale("invalid-document");
   }
+}
+
+function validateDocument(doc: LocalHtmlPreview): void {
+  validateReference(doc);
+  if (typeof doc.allowScripts !== "boolean") stale("invalid-document");
   validatePreviewSession(doc);
   if (!localPreviewHref(doc.url, doc)) stale("invalid-entry");
 }
 
-function sameVersion(doc: LocalHtmlPreview, version: LocalHtmlVersion): boolean {
+function sameVersion(doc: LocalHtmlReference, version: LocalHtmlVersion): boolean {
   return doc.id === version.id && doc.generation === version.generation;
 }
 
@@ -72,6 +85,7 @@ export class LocalHtmlOwner {
   private tail = Promise.resolve();
   private state: ViewerSnapshot = { documents: [], activeId: null };
   private readonly listeners = new Set<() => void>();
+  private readonly pendingFocus = new Set<() => void>();
 
   constructor(private readonly transport: LocalHtmlTransport) {}
 
@@ -82,23 +96,47 @@ export class LocalHtmlOwner {
     return () => { this.listeners.delete(listener); };
   };
 
-  private publish(documents: readonly LocalHtmlPreview[], activeId: string | null): void {
-    this.state = { documents, activeId };
+  private publish(
+    documents: readonly LocalHtmlPreview[], activeId: string | null,
+    pending: readonly LocalHtmlReference[] = this.state.pending ?? [],
+  ): void {
+    const live = new Map(documents.map(doc => [doc.id, doc]));
+    const waiting = pending.filter(doc => !live.has(doc.id));
+    const ids = new Set([...live.keys(), ...waiting.map(doc => doc.id)]);
+    const order = (this.state.order ?? []).filter(id => ids.has(id));
+    for (const id of ids) if (!order.includes(id)) order.push(id);
+    const arranged = order.flatMap(id => live.has(id) ? [live.get(id)!] : []);
+    this.state = waiting.length
+      ? { documents: arranged, activeId, pending: waiting, order }
+      : { documents: arranged, activeId };
     for (const notify of this.listeners) notify();
   }
 
   /** The native profile lock, replacement or teardown has revoked the lease. */
   invalidate(): void {
     this.epoch++;
+    for (const cancel of this.pendingFocus) cancel();
+    this.pendingFocus.clear();
     this.lease = undefined;
     this.tail = Promise.resolve();
-    this.publish([], null);
+    this.publish([], null, []);
   }
 
   activate(id: string): boolean {
-    if (!this.state.documents.some(doc => doc.id === id)) return false;
+    if (!orderedHtmlReferences(this.state).some(doc => doc.id === id)) return false;
     if (this.state.activeId !== id) this.publish(this.state.documents, id);
     return true;
+  }
+
+  reorder(id: string, anchor: string, after: boolean): void {
+    const tabs = [...orderedHtmlReferences(this.state)];
+    const from = tabs.findIndex(item => item.id === id);
+    if (id === anchor || from < 0 || !tabs.some(item => item.id === anchor)) return;
+    const [moving] = tabs.splice(from, 1);
+    tabs.splice(tabs.findIndex(item => item.id === anchor) + Number(after), 0, moving);
+    const order = tabs.map(item => item.id);
+    this.state = { ...this.state, order };
+    this.publish(this.state.documents, this.state.activeId);
   }
 
   private serialize<T>(work: (epoch: number) => Promise<T>): Promise<T> {
@@ -152,8 +190,72 @@ export class LocalHtmlOwner {
         incoming.delete(doc.id);
       }
       next.push(...incoming.values());
-      const active = next.find(doc => doc.id === this.state.activeId) ?? next[0];
-      this.publish(next, active?.id ?? null);
+      const pending = lease.label === "main" ? [] : await this.transport.pending(lease);
+      this.assertCurrent(epoch);
+      this.checkPending(pending, next);
+      const active = [...next, ...pending].find(doc => doc.id === this.state.activeId) ?? next[0] ?? pending[0];
+      this.publish(next, active?.id ?? null, pending);
+    });
+  }
+
+  private checkPending(waiting: readonly LocalHtmlReference[], live: readonly LocalHtmlPreview[]): void {
+    const seen = new Set(live.map(doc => doc.id));
+    for (const doc of waiting) {
+      validateReference(doc);
+      if (seen.has(doc.id) || Object.keys(doc).some(field =>
+        !["id", "generation", "path", "name", "source", "readOnlyReason"].includes(field))) {
+        stale("invalid-reference");
+      }
+      seen.add(doc.id);
+    }
+  }
+
+  /** Snapshot the exact group before starting a native window. A late
+   * request must not transfer a replacement document or a changed order. */
+  detach(group: ViewerSnapshot, selection: readonly string[] = group.documents.map(doc => doc.id)): Promise<void> {
+    const ids = new Set(selection);
+    return this.serialize(async epoch => {
+      this.assertCurrent(epoch);
+      if (this.state !== group || this.lease?.label !== "main" || !group.activeId ||
+        group.pending?.length || !group.documents.length) stale("transfer-source");
+      const selected = group.documents.filter(doc => ids.has(doc.id));
+      const remaining = group.documents.filter(doc => !ids.has(doc.id));
+      if (!selected.length || ids.size !== selection.length || selected.length !== ids.size ||
+        remaining.some(doc => selected.some(other => documentPathKey(other.path) === documentPathKey(doc.path)))) {
+        stale("transfer-source");
+      }
+      await this.transport.detach(this.lease, selected, ids.has(group.activeId) ? group.activeId : selected[0].id);
+      this.assertCurrent(epoch);
+      const index = group.documents.findIndex(doc => doc.id === group.activeId);
+      this.publish(remaining, ids.has(group.activeId)
+        ? remaining[Math.min(index, remaining.length - 1)]?.id ?? null : group.activeId, []);
+    });
+  }
+
+  receiveDetach(label: string): Promise<void> {
+    return this.serialize(async epoch => {
+      const lease = await this.attach(epoch);
+      this.assertCurrent(epoch);
+      if (label !== lease.label || !/^html-preview-[a-f0-9]{32}$/.test(label) ||
+        orderedHtmlReferences(this.state).length) stale("transfer-target");
+      const group = await this.transport.receiveDetach(lease);
+      this.assertCurrent(epoch);
+      this.checkPending(group.documents, []);
+      if (!group.documents.some(item => item.id === group.activeId)) stale("transfer-active");
+      this.publish([], group.activeId, group.documents);
+    });
+  }
+
+  reopen(version: LocalHtmlVersion): Promise<void> {
+    return this.serialize(async epoch => {
+      this.assertCurrent(epoch);
+      const old = this.state.pending?.find(doc => sameVersion(doc, version));
+      if (!old || !this.lease) stale("preview-generation");
+      const next = await this.transport.reopen(this.lease, old, crypto.randomUUID());
+      this.assertCurrent(epoch);
+      validateDocument(next);
+      if (!sameFile(old, next) || next.id !== old.id || next.generation <= old.generation) stale("preview-owner");
+      this.publish([...this.state.documents, next], this.state.activeId);
     });
   }
 
@@ -190,9 +292,35 @@ export class LocalHtmlOwner {
           unused = undefined;
           const afterOpen = obsolete();
           if (receipt.kind === "elsewhere") {
-            // The other WebView alone holds the bearer. Until a native focus
-            // handoff succeeds this is not a successful open in this window.
-            return afterOpen ?? localPreviewFailure({ code: "STALE_OWNER", detailId: "other-window" });
+            // A native ticket, bound to the consumed grant, targets the
+            // original window. Never take a destination label from the UI.
+            let withdrawn = false;
+            const cancel = () => {
+              if (withdrawn) return;
+              withdrawn = true;
+              void this.transport.cancelFocus(lease, grant.grantId, requestId).catch(() => undefined);
+            };
+            if (afterOpen || !receipt.documentId || !receipt.owner || receipt.owner === lease.label) {
+              cancel();
+              return afterOpen ?? localPreviewFailure({ code: "STALE_OWNER", detailId: "other-window" });
+            }
+            this.pendingFocus.add(cancel);
+            request.signal?.addEventListener("abort", cancel, { once: true });
+            try {
+              const ack = await this.transport.focus(lease, grant.grantId, requestId);
+              const afterFocus = obsolete();
+              if (afterFocus) return afterFocus;
+              if (ack.id !== receipt.documentId || !Number.isSafeInteger(ack.generation) || ack.generation < 1) {
+                stale("other-window");
+              }
+              return {
+                kind: "reused", ownerId: ack.id, previewRef: `preview:${ack.id}`, disposition: "focused",
+                elsewhere: true, path: grant.path, source: grant.source,
+              };
+            } finally {
+              this.pendingFocus.delete(cancel);
+              request.signal?.removeEventListener("abort", cancel);
+            }
           }
           const doc = receipt.preview;
           let accepted = false;
@@ -225,6 +353,26 @@ export class LocalHtmlOwner {
     }
   }
 
+  /** Notifications have no authority on their own. Only the receiving native
+   * instance may claim the unexpired notice and recover its own preview. */
+  acceptFocus(notice: string): Promise<void> {
+    return this.serialize(async epoch => {
+      this.assertCurrent(epoch);
+      if (!this.lease || !/^[a-f0-9]{32}$/.test(notice)) stale("focus-notice");
+      const doc = await this.transport.acceptFocus(this.lease, notice);
+      this.assertCurrent(epoch);
+      validateDocument(doc);
+      const current = this.state.documents.find(item => item.id === doc.id);
+      if (current && !validSuccessor(doc, current)) stale("preview-generation");
+      const waiting = this.state.pending?.find(item => item.id === doc.id);
+      if (waiting && (!sameFile(waiting, doc) || waiting.generation >= doc.generation)) stale("preview-generation");
+      const next = current
+        ? this.state.documents.map(item => item === current ? doc : item)
+        : [...this.state.documents, doc];
+      this.publish(next, doc.id);
+    });
+  }
+
   private current(epoch: number, version: LocalHtmlVersion): [LocalHtmlLease, LocalHtmlPreview] {
     this.assertCurrent(epoch);
     const doc = this.state.documents.find(item => sameVersion(item, version));
@@ -244,14 +392,29 @@ export class LocalHtmlOwner {
   }
 
   close(version: LocalHtmlVersion): Promise<void> {
+    return this.closeMany([version]);
+  }
+
+  closeMany(versions: readonly LocalHtmlVersion[]): Promise<void> {
+    const selection = versions.map(({ id, generation }) => ({ id, generation }));
     return this.serialize(async epoch => {
-      const [lease, old] = this.current(epoch, version);
-      await this.transport.close(lease, old);
       this.assertCurrent(epoch);
-      const { documents, activeId } = this.state;
-      const remaining = documents.filter(doc => doc !== old);
-      const neighbor = remaining[Math.min(documents.indexOf(old), remaining.length - 1)];
-      this.publish(remaining, activeId === old.id ? neighbor?.id ?? null : activeId);
+      const tabs = orderedHtmlReferences(this.state);
+      const ids = new Set(selection.map(item => item.id));
+      const selected = tabs.filter(item => selection.some(version => sameVersion(item, version)));
+      if (!this.lease || !ids.size || ids.size !== selection.length || selected.length !== ids.size) {
+        stale("preview-generation");
+      }
+      if (selected.length === 1) await this.transport.close(this.lease, selected[0]);
+      else await this.transport.closeMany(this.lease, selected);
+      this.assertCurrent(epoch);
+      const { documents, activeId, pending } = this.state;
+      const current = orderedHtmlReferences(this.state);
+      const keep = (doc: LocalHtmlReference) => !ids.has(doc.id);
+      const refs = current.filter(keep);
+      const index = current.findIndex(doc => doc.id === activeId);
+      const neighbor = refs[Math.min(index, refs.length - 1)];
+      this.publish(documents.filter(keep), activeId && ids.has(activeId) ? neighbor?.id ?? null : activeId, pending?.filter(keep));
     });
   }
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { LocalHtmlGrant, LocalHtmlPreview, LocalHtmlReceipt, LocalHtmlTransport } from "../ipc/localHtml";
-import { LocalHtmlOwner, localPreviewFailure } from "./localHtmlOwner";
+import { LocalHtmlOwner, localPreviewFailure, orderedHtmlReferences } from "./localHtmlOwner";
 
 const lease = { label: "main", instance: "one" };
 const request = { path: "/docs/main.html", documentKey: "/docs/main.html", source: "local" as const };
@@ -27,9 +27,17 @@ function setup() {
     attach: vi.fn<LocalHtmlTransport["attach"]>().mockResolvedValue(lease),
     grant: vi.fn<LocalHtmlTransport["grant"]>().mockResolvedValue(grant),
     open: vi.fn<LocalHtmlTransport["open"]>().mockResolvedValue({ kind: "opened", preview: preview() }),
+    focus: vi.fn<LocalHtmlTransport["focus"]>().mockRejectedValue({ code: "STALE_OWNER", detailId: "other-window" }),
+    acceptFocus: vi.fn<LocalHtmlTransport["acceptFocus"]>(),
+    cancelFocus: vi.fn<LocalHtmlTransport["cancelFocus"]>().mockResolvedValue(undefined),
+    detach: vi.fn<LocalHtmlTransport["detach"]>().mockResolvedValue(undefined),
+    receiveDetach: vi.fn<LocalHtmlTransport["receiveDetach"]>(),
+    pending: vi.fn<LocalHtmlTransport["pending"]>().mockResolvedValue([]),
+    reopen: vi.fn<LocalHtmlTransport["reopen"]>(),
     snapshot: vi.fn<LocalHtmlTransport["snapshot"]>().mockResolvedValue([]),
     reload: vi.fn<LocalHtmlTransport["reload"]>().mockResolvedValue(preview("a", 2)),
     close: vi.fn<LocalHtmlTransport["close"]>().mockResolvedValue(undefined),
+    closeMany: vi.fn<LocalHtmlTransport["closeMany"]>().mockResolvedValue(undefined),
     revoke: vi.fn<LocalHtmlTransport["revoke"]>().mockResolvedValue(undefined),
   };
   const service = new LocalHtmlOwner(transport);
@@ -153,6 +161,72 @@ describe("Core offline local HTML transactions", () => {
     expect(notify).not.toHaveBeenCalled();
   });
 
+  it("requires the other window to acknowledge the original request without a local bearer", async () => {
+    const { service, transport, notify } = setup();
+    transport.open.mockResolvedValue({ kind: "elsewhere", documentId: "there", owner: "preview-other" });
+    const acknowledgement = deferred<{ id: string; generation: number }>();
+    transport.focus.mockReturnValueOnce(acknowledgement.promise);
+    const opening = service.open({ ...request, requestId: "one-click" });
+    await vi.waitFor(() => expect(transport.focus).toHaveBeenCalledWith(lease, "grant", "one-click"));
+    expect(notify).not.toHaveBeenCalled();
+    acknowledgement.resolve({ id: "there", generation: 3 });
+    expect(await opening).toEqual({
+      kind: "reused", disposition: "focused", ownerId: "there", previewRef: "preview:there",
+      path: request.path, source: "local", elsewhere: true,
+    });
+    expect(service.getSnapshot()).toEqual({ documents: [], activeId: null });
+    expect(transport.close).not.toHaveBeenCalled();
+    expect(transport.cancelFocus).not.toHaveBeenCalled();
+    transport.focus.mockResolvedValueOnce({ id: "different", generation: 3 });
+    await expect(service.open(request)).resolves.toMatchObject({ kind: "failed", code: "STALE_OWNER" });
+    expect(notify).not.toHaveBeenCalled();
+  });
+
+  it("withdraws an aborted focus request and ignores an acknowledgement after invalidation", async () => {
+    const { service, transport, notify } = setup();
+    transport.open.mockResolvedValue({ kind: "elsewhere", documentId: "there", owner: "preview-other" });
+    const controller = new AbortController();
+    const acknowledgement = deferred<{ id: string; generation: number }>();
+    transport.focus.mockReturnValueOnce(acknowledgement.promise);
+    const opening = service.open({ ...request, requestId: "late", signal: controller.signal });
+    await vi.waitFor(() => expect(transport.focus).toHaveBeenCalled());
+    controller.abort();
+    expect(transport.cancelFocus).toHaveBeenCalledWith(lease, "grant", "late");
+    acknowledgement.resolve({ id: "there", generation: 3 });
+    expect(await opening).toEqual({ kind: "cancelled" });
+    expect(notify).not.toHaveBeenCalled();
+
+    transport.focus.mockImplementationOnce(async () => {
+      service.invalidate();
+      return { id: "there", generation: 3 };
+    });
+    expect(await service.open(request)).toEqual({ kind: "stale" });
+    expect(transport.cancelFocus).toHaveBeenCalledTimes(2);
+    expect(transport.close).not.toHaveBeenCalled();
+    expect(service.getSnapshot()).toEqual({ documents: [], activeId: null });
+  });
+
+  it("accepts a focus notification only through the current native lease and a matching document", async () => {
+    const { service, transport } = setup();
+    const other = preview("b", 2, "other.html");
+    transport.snapshot.mockResolvedValueOnce([preview(), other]);
+    await service.synchronize();
+    const notice = "a".repeat(32);
+    transport.acceptFocus.mockResolvedValueOnce(other);
+    await service.acceptFocus(notice);
+    expect(transport.acceptFocus).toHaveBeenCalledWith(lease, notice);
+    expect(service.getSnapshot().activeId).toBe("b");
+    const previous = service.getSnapshot();
+    transport.acceptFocus.mockResolvedValueOnce({ ...preview(), name: "different" });
+    await expect(service.acceptFocus(notice)).rejects.toMatchObject({ code: "STALE_OWNER" });
+    expect(service.getSnapshot()).toBe(previous);
+    await expect(service.acceptFocus("untrusted")).rejects.toMatchObject({ code: "STALE_OWNER" });
+    expect(transport.acceptFocus).toHaveBeenCalledTimes(2);
+    service.invalidate();
+    await expect(service.acceptFocus(notice)).rejects.toMatchObject({ code: "STALE_OWNER" });
+    expect(transport.attach).toHaveBeenCalledTimes(1);
+  });
+
   it.each([{ path: "/different.htm" }, { token: "wrong" }, { generation: 0 },
     { source: "mail-attachment" as const }, { url: "https://invalid.example/private" }])(
     "rejects a mismatched entry and cleans up only its new generation %j", async change => {
@@ -176,6 +250,91 @@ describe("Core offline local HTML transactions", () => {
     expect(transport.revoke).toHaveBeenCalledWith("grant");
     expect(localPreviewFailure({ code: "bogus", detailId: "https://secret.example" }))
       .toMatchObject({ code: "UNAVAILABLE", detailId: undefined });
+  });
+});
+
+describe("Core offline preview window handoff", () => {
+  const label = "html-preview-" + "a".repeat(32);
+  const pending = [
+    { id: "b", generation: 3, path: "/docs/b.htm", name: "b.htm", source: "local" as const, readOnlyReason: null },
+    { id: "a", generation: 4, path: request.path, name: "main.html", source: "local" as const, readOnlyReason: null },
+  ];
+
+  it("leaves the source intact until the exact receiver commits the selected set", async () => {
+    const { service, transport } = setup();
+    transport.snapshot.mockResolvedValueOnce([preview(), preview("b", 2, "b.htm")]);
+    await service.synchronize();
+    const prior = service.getSnapshot();
+    transport.detach.mockRejectedValueOnce({ code: "STALE_OWNER", detailId: "transfer-timeout" });
+    await expect(service.detach(prior)).rejects.toMatchObject({ detailId: "transfer-timeout" });
+    expect(service.getSnapshot()).toBe(prior);
+    service.activate("b");
+    await expect(service.detach(prior)).rejects.toMatchObject({ detailId: "transfer-source" });
+    expect(transport.detach).toHaveBeenCalledTimes(1);
+    const ready = deferred<void>();
+    transport.detach.mockReturnValueOnce(ready.promise);
+    const current = service.getSnapshot();
+    const transfer = service.detach(current);
+    await vi.waitFor(() => expect(transport.detach).toHaveBeenCalledTimes(2));
+    expect(transport.detach).toHaveBeenLastCalledWith(lease, current.documents, "b");
+    expect(service.getSnapshot()).toBe(current);
+    ready.resolve();
+    await transfer;
+    expect(service.getSnapshot()).toEqual({ documents: [], activeId: null });
+    expect(transport.close).not.toHaveBeenCalled();
+  });
+
+  it("preserves reference order and cannot activate a frame until a fresh open or focus", async () => {
+    const { service, transport } = setup();
+    transport.attach.mockResolvedValueOnce({ label, instance: "target" });
+    transport.receiveDetach.mockResolvedValueOnce({ documents: pending, activeId: "a" });
+    await service.receiveDetach(label);
+    expect(service.getSnapshot()).toMatchObject({ documents: [], pending, activeId: "a" });
+    expect(orderedHtmlReferences(service.getSnapshot())).toEqual(pending);
+    expect(transport.snapshot).not.toHaveBeenCalled();
+    expect(transport.open).not.toHaveBeenCalled();
+    expect(transport.reload).not.toHaveBeenCalled();
+    await expect(service.reload(pending[0])).rejects.toMatchObject({ code: "STALE_OWNER" });
+    transport.reopen.mockResolvedValueOnce(preview("a", 5));
+    await service.reopen(pending[1]);
+    expect(orderedHtmlReferences(service.getSnapshot()).map(d => d.id)).toEqual(["b", "a"]);
+    expect(service.getSnapshot().documents).toEqual([preview("a", 5)]);
+    expect(service.getSnapshot().pending).toEqual([pending[0]]);
+    transport.acceptFocus.mockResolvedValueOnce(preview("b", 6, "b.htm"));
+    await service.acceptFocus("a".repeat(32));
+    expect(service.getSnapshot()).toEqual({ documents: [preview("b", 6, "b.htm"), preview("a", 5)], activeId: "b" });
+    await expect(service.reopen(pending[1])).rejects.toMatchObject({ code: "STALE_OWNER" });
+    expect(transport.reopen).toHaveBeenCalledTimes(1);
+  });
+
+  it("closes an unopened entry without activating the other pending reference", async () => {
+    const { service, transport } = setup();
+    transport.attach.mockResolvedValueOnce({ label, instance: "target" });
+    transport.receiveDetach.mockResolvedValueOnce({ documents: pending, activeId: "b" });
+    await service.receiveDetach(label);
+    await service.close(pending[0]);
+    expect(service.getSnapshot()).toMatchObject({ pending: [pending[1]], activeId: "a", documents: [] });
+    await service.close(pending[1]);
+    expect(service.getSnapshot()).toEqual({ documents: [], activeId: null });
+    expect(transport.open).not.toHaveBeenCalled();
+    expect(transport.reopen).not.toHaveBeenCalled();
+  });
+
+  it("rejects unknown target windows, duplicate references and capabilities in transfer metadata", async () => {
+    for (const group of [
+      { documents: [pending[1], pending[1]], activeId: "a" },
+      { documents: [preview()], activeId: "a" },
+      { documents: pending, activeId: "missing" },
+    ]) {
+      const { service, transport } = setup();
+      transport.attach.mockResolvedValueOnce({ label, instance: "target" });
+      await expect(service.receiveDetach(label + "x")).rejects.toMatchObject({ code: "STALE_OWNER" });
+      expect(transport.receiveDetach).not.toHaveBeenCalled();
+      transport.receiveDetach.mockResolvedValueOnce(group);
+      await expect(service.receiveDetach(label)).rejects.toMatchObject({ code: "STALE_OWNER" });
+      expect(service.getSnapshot()).toEqual({ documents: [], activeId: null });
+      expect(transport.reopen).not.toHaveBeenCalled();
+    }
   });
 });
 

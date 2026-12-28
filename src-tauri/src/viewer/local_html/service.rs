@@ -128,6 +128,12 @@ impl<S: ManagedSession> Profile<S> {
         self.sessions
             .install(&mut lock(&self.registry.index).tokens, document, session)
     }
+
+    /// The caller handles cancellation after releasing the profile lock.
+    pub(super) fn remove_matching(&mut self, matches: impl FnMut(&S) -> bool) -> Vec<Arc<S>> {
+        self.sessions
+            .remove_where(&mut lock(&self.registry.index).tokens, matches)
+    }
 }
 
 impl<S: ManagedSession> Scope<S> {
