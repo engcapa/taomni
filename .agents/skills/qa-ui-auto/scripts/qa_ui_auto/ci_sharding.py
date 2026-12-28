@@ -8,6 +8,8 @@ import math
 from pathlib import Path
 import statistics
 
+from .ci_macos_host import fits_arm64
+
 COSTS = Path('qa-ui-auto-tests/ci/durations.json')
 SHARED = {'ssh', 'ssh_posix', 'vnc', 'ard'}
 # Browser shards aim for this wall-time budget per runner when the planner
@@ -81,7 +83,7 @@ def split_signed_mail(entry, by_id, dependencies, capabilities):
 
 
 def schedule(entries, by_id, dependencies, *, scope, shards='auto', browser_workers=2, costs=None,
-             modular_release=False):
+             modular_release=False, compact_macos=False):
     from .ci import capabilities
     if shards != 'auto' and (not str(shards).isdigit() or not 1 <= int(shards) <= 8):
         raise ValueError('shards must be auto or an integer from 1 to 8')
@@ -133,6 +135,11 @@ def schedule(entries, by_id, dependencies, *, scope, shards='auto', browser_work
         if shards == 'auto':
             if entry['mode'] == 'native':
                 cap = AUTO_NATIVE_CAPS.get((platform, bucket_scope), 4)
+                if (compact_macos and scope == 'selected' and not modular_release
+                        and fits_arm64(entry, total)
+                        and sum(e['platform_key'] == 'macos' and e['mode'] == 'native'
+                                for e in selected_entries) == 1):
+                    cap = 1
                 desired = min(cap, len(units),
                               max(1, math.ceil(total / (180 if scope == 'selected' else 900))))
                 if buckets and len(buckets) == 1:

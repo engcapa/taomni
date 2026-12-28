@@ -68,7 +68,7 @@ class BuildPipelineTests(unittest.TestCase):
         self.assertEqual(refactor_step['if'], 'matrix.shard == 1')
         self.assertIn('pnpm exec tsc -b', refactor_step['run'])
         self.assertIn('pnpm check:refactor', refactor_step['run'])
-        self.assertEqual(platforms['jobs']['execute-macos-native']['with']['max_parallel'], "${{ contains(needs.plan.outputs.macos_native_matrix, 'signed-') && (needs.plan.outputs.has_macos_browser == 'true' && 1 || 2) || 4 }}")
+        self.assertEqual(platforms['jobs']['execute-macos-native']['with']['max_parallel'], "${{ needs.plan.outputs.macos_batch != '' && 2 || contains(needs.plan.outputs.macos_native_matrix, 'signed-') && (needs.plan.outputs.has_macos_browser == 'true' && 1 || 2) || 4 }}")
         vitest_step = next(s for s in steps if s.get('name') == 'Frontend Vitest unit regressions')
         self.assertIn('pnpm exec vitest run --shard=${{ matrix.shard }}/4', vitest_step['run'])
         # No path filters: the final candidate must retain the complete frontend
@@ -96,15 +96,19 @@ class BuildPipelineTests(unittest.TestCase):
     def test_failed_contracts_cannot_leave_a_passing_aggregate(self):
         jobs = yaml.safe_load((ROOT / '.github/workflows/qa-ui-auto-platforms.yml').read_text())['jobs']
         step = next(s for s in jobs['summarize']['steps'] if s.get('name') == 'Include supporting job results')
-        script = step['run'].split("python - <<'PYTHON'\n", 1)[1].rsplit('PYTHON', 1)[0]
-        for status, expected in [('success', True), ('failure', False), ('cancelled', False), ('skipped', True)]:
+        self.assertEqual(step["run"], "python -m qa_ui_auto.ci_job_results")
+        self.assertIn("macos_batch", step["env"]["QA_MACOS_BATCH_REQUIRED"])
+        for status, expected in [('success', True), ('failure', False), ('cancelled', False),
+                                 ('abandoned', False), ('skipped', True)]:
             with self.subTest(status=status), tempfile.TemporaryDirectory() as tmp:
                 root = Path(tmp); report = root / 'qa-ui-auto-report'; report.mkdir()
                 summary = report / 'ci-summary.json'
                 summary.write_text(json.dumps({'passed': True, 'report_ok': True, 'infrastructure_errors': [], 'failures': []}))
                 env = dict(os.environ, QA_JOB_RESULTS=json.dumps({'native-contracts': {'result': status}}),
                            GITHUB_STEP_SUMMARY=str(root / 'step-summary.md'))
-                result = subprocess.run([sys.executable, '-c', script], cwd=root, env=env, capture_output=True)
+                env["PYTHONPATH"] = str(Path(__file__).resolve().parent)
+                result = subprocess.run([sys.executable, "-m", "qa_ui_auto.ci_job_results"],
+                                        cwd=root, env=env, capture_output=True)
                 self.assertEqual(result.returncode, 0 if expected else 1, result.stderr)
                 data = json.loads(summary.read_text())
                 self.assertEqual(data['passed'], expected)
@@ -122,7 +126,10 @@ class BuildPipelineTests(unittest.TestCase):
                 self.assertIn(producer, jobs["summarize"]["needs"])
                 self.assertFalse(jobs[producer]["strategy"]["fail-fast"])
                 if platform == "macos":
-                    self.assertEqual(jobs[producer]["strategy"]["max-parallel"], 2)
+                    cap = "${{ needs.plan.outputs.macos_batch != '' && 3 || 2 }}" if lane == "shared" else 2
+                    self.assertEqual(jobs[producer]["strategy"]["max-parallel"], cap)
+                    self.assertIn("macos-hosts", jobs[producer]["needs"])
+                    self.assertEqual(jobs[producer]["with"]["staged_macos_host"], "${{ matrix.staged }}")
                 self.assertEqual(jobs[producer]["with"]["native_builds"],
                                  "${{ needs.plan.outputs." + platform + "_build_matrix }}")
                 self.assertEqual(jobs[producer]["strategy"]["matrix"],
@@ -369,7 +376,7 @@ class NightlyAndCachePipelineTests(unittest.TestCase):
         self.assertIn('!cancelled()', macos['if'])
         self.assertNotIn('packages-macos-shared.result', macos['if'])
         self.assertNotIn('packages-macos-shared', jobs['execute-browser']['needs'])
-        self.assertEqual(macos['with']['max_parallel'], "${{ contains(needs.plan.outputs.macos_native_matrix, 'signed-') && 1 || 3 }}")
+        self.assertEqual(macos['with']['max_parallel'], "${{ needs.plan.outputs.macos_batch != '' && 2 || contains(needs.plan.outputs.macos_native_matrix, 'signed-') && 1 || 3 }}")
         self.assertEqual(macos['with']['matrix'], '${{ needs.plan.outputs.macos_browser_matrix }}')
         self.assertIn("needs.plan.outputs.has_macos_browser == 'true'", macos['if'])
         self.assertIn('taoffice-visio-browser-frontend', macos['needs'])
@@ -379,7 +386,7 @@ class NightlyAndCachePipelineTests(unittest.TestCase):
             self.assertIn("needs.taoffice-image-browser-frontend.result == 'success'", browser_job['if'])
         self.assertIn('execute-macos-browser', jobs['summarize']['needs'])
         independent = jobs['packages-macos-independent']
-        self.assertEqual(independent['needs'], ['plan', 'packages-macos-shared'])
+        self.assertEqual(independent['needs'], ['plan', 'macos-hosts', 'packages-macos-shared'])
         self.assertIn('!cancelled()', independent['if'])
         self.assertNotIn('needs.packages-macos-shared.result', independent['if'])
         self.assertEqual(jobs['execute-macos-native-extra']['with']['max_parallel'], 1)

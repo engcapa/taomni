@@ -1,0 +1,193 @@
+name: Build one unsigned QA module
+description: Stage a candidate and its selected lifecycle and roster inputs without signing credentials.
+inputs:
+  target:
+    description: Validated target and variant flags as JSON
+    required: true
+  source:
+    description: Candidate commit SHA
+    required: true
+  host_package:
+    description: Cargo package and binary, empty for a frontend-only module
+    required: true
+  artifact_key:
+    description: Invocation-specific artifact key for this module
+    required: true
+  batch:
+    description: Keep each macOS host's staging files separate on the shared VM
+    default: "false"
+runs:
+  using: composite
+  steps:
+    - name: Refresh cached Local Voice runtime
+      shell: bash
+      if: env.QA_MODULE == 'ai-voice-local'
+      run: node scripts/refresh-sherpa-onnx-cache.mjs src-tauri/Cargo.toml '${{ fromJSON(inputs.target).target }}'
+    - name: Build the TaOffice Media shared runtime
+      if: env.QA_MODULE == 'taoffice-video'
+      uses: ./.github/actions/taoffice-media-runtime
+      with:
+        platform: ${{ fromJSON(inputs.target).platform }}
+    # Candidate code, Cargo build scripts and host binaries never share a
+    # runner/job with signing secrets. Nothing from this job is executed by
+    # the signing job; it receives only an inert payload directory.
+    - name: Build candidate without signing credentials
+      shell: bash
+      if: inputs.host_package != ''
+      env:
+        MODULE_PACKAGE: ${{ inputs.host_package }}
+      run: cargo build --manifest-path src-tauri/Cargo.toml -p "$MODULE_PACKAGE" --bin "$MODULE_PACKAGE" --release --target '${{ fromJSON(inputs.target).target }}' --locked
+    - name: Build the Windows VNC key helper
+      shell: bash
+      if: env.QA_MODULE == 'vnc-client' && runner.os == 'Windows'
+      run: cargo build --manifest-path src-tauri/Cargo.toml -p taomni-vnc-key-helper --bin taomni-vnc-key-helper --release --target '${{ fromJSON(inputs.target).target }}' --locked
+    - name: Build the Windows SocksCap capture helper
+      shell: bash
+      if: env.QA_MODULE == 'sockscap' && runner.os == 'Windows'
+      run: cargo build --manifest-path src-tauri/Cargo.toml -p taomni-sockscap-tools --bin sockscap-helper --release --target '${{ fromJSON(inputs.target).target }}' --locked
+    - name: Build the second first-upgrade module
+      shell: bash
+      if: fromJSON(inputs.target).legacy_roster
+      run: cargo build --manifest-path src-tauri/Cargo.toml -p taomni-plugin-mfa --bin taomni-plugin-mfa --release --target '${{ fromJSON(inputs.target).target }}' --locked
+    - name: Verify the upstream-signed macOS SocksCap installer
+      shell: bash
+      if: env.QA_MODULE == 'sockscap' && runner.os == 'macOS'
+      run: bash scripts/stage-mitmproxy-redirector-macos.sh --stage
+    - name: Stage the platform payload
+      shell: bash
+      env:
+        MODULE_TARGET: ${{ fromJSON(inputs.target).target }}
+        MODULE_PLATFORM: ${{ fromJSON(inputs.target).platform }}
+        MODULE_SOURCE_SHA: ${{ inputs.source }}
+        MODULE_LEGACY_ROSTER: ${{ fromJSON(inputs.target).legacy_roster }}
+      run: |
+        python - <<'PY'
+        import json, os, pathlib, shutil, sys
+        sys.path.insert(0, 'scripts')
+        from local_voice_runtime import stage_runtime
+        import sockscap_redirector_resource as redirector
+        def stage(slug, folder):
+            source = pathlib.Path('src-tauri/plugins') / slug
+            output = pathlib.Path(folder)
+            output.mkdir()
+            manifest = json.loads((source / 'module.json').read_text(encoding='utf-8'))
+            host = manifest['entry'].get('host')
+            if host and os.environ['MODULE_PLATFORM'].startswith('windows'):
+                host += '.exe'
+                manifest['entry']['host'] = host
+            (output / 'module.json').write_text(json.dumps(manifest, indent=2), encoding='utf-8')
+            target_dir = pathlib.Path('src-tauri/target')
+            binaries = target_dir / os.environ['MODULE_TARGET'] / 'release'
+            if host:
+                shutil.copyfile(binaries / host, output / host)
+            stage_runtime(slug, os.environ['MODULE_PLATFORM'], binaries, output)
+            redirector.stage(slug, os.environ['MODULE_PLATFORM'], source, output)
+            if slug == 'vnc-client' and os.environ['MODULE_PLATFORM'] == 'windows-x86_64':
+                helper = 'taomni-vnc-key-helper.exe'
+                shutil.copyfile(binaries / helper, output / helper)
+            if slug not in {'vnc-client', 'rdp-client', 'mail', 'mfa', 'screenshot', 'sockscap',
+                            'calculator', 'rdp-server', 'vnc-server', 'servers', 'taoffice-pdf', 'taoffice-excel', 'taoffice-word', 'taoffice-project', 'taoffice-ppt', 'taoffice-visio', 'taoffice-image', 'taoffice-video'} and manifest['entry'].get('frontend'):
+                shutil.copytree(source / 'frontend', output / 'frontend')
+
+        stage(os.environ['QA_MODULE'], 'unsigned-module')
+        if os.environ['MODULE_LEGACY_ROSTER'] == 'true':
+            stage('mfa', 'unsigned-roster-mfa')
+        pathlib.Path('candidate-source.json').write_text(json.dumps({'sourceSha': os.environ['MODULE_SOURCE_SHA'], 'platform': os.environ['MODULE_PLATFORM'], 'module': os.environ['QA_MODULE']}), encoding='utf-8')
+        PY
+    - name: Include the locked Project reader source, license and relink instructions
+      shell: bash
+      if: env.QA_MODULE == 'taoffice-project'
+      env:
+        MODULE_SOURCE_SHA: ${{ inputs.source }}
+      run: python src-tauri/plugins/taoffice-project/packaging/project_source.py stage unsigned-module "$MODULE_SOURCE_SHA"
+    - name: Stage the TaOffice Media shared runtime and source notices
+      shell: bash
+      if: env.QA_MODULE == 'taoffice-video'
+      env:
+        MODULE_PLATFORM: ${{ fromJSON(inputs.target).platform }}
+      run: python src-tauri/plugins/taoffice-video/packaging/stage.py "$MODULE_PLATFORM" unsigned-module
+    - name: Stage pinned SocksCap Xray payload
+      shell: bash
+      if: env.QA_MODULE == 'sockscap'
+      env:
+        MODULE_PLATFORM: ${{ fromJSON(inputs.target).platform }}
+      run: python scripts/sockscap_xray_resource.py stage src-tauri/plugins/sockscap "$MODULE_PLATFORM" unsigned-module
+    - name: Stage pinned WinDivert and the module capture helper
+      shell: bash
+      if: env.QA_MODULE == 'sockscap' && runner.os == 'Windows'
+      env:
+        MODULE_TARGET: ${{ fromJSON(inputs.target).target }}
+      run: python scripts/sockscap_windows_resource.py src-tauri/plugins/sockscap unsigned-module --helper "src-tauri/target/$MODULE_TARGET/release/sockscap-helper.exe"
+    - name: Build and stage Linux SocksCap trace launcher
+      shell: bash
+      if: env.QA_MODULE == 'sockscap' && runner.os == 'Linux'
+      run: python scripts/sockscap_linux_resource.py stage src-tauri/plugins/sockscap unsigned-module
+    - name: Compile the previous host version for the native lifecycle test
+      shell: bash
+      if: fromJSON(inputs.target).lifecycle
+      env:
+        MODULE_TARGET: ${{ fromJSON(inputs.target).target }}
+        MODULE_PACKAGE: ${{ inputs.host_package }}
+      run: |
+        python - <<'PY'
+        import json, os, pathlib, shutil, subprocess, sys
+        sys.path.insert(0, '.agents/skills/qa-ui-auto/scripts')
+        from qa_ui_auto.module_qa_versions import lifecycle_versions
+
+        slug, package, target = (os.environ[key] for key in ('QA_MODULE', 'MODULE_PACKAGE', 'MODULE_TARGET'))
+        manifest_path = pathlib.Path('unsigned-module/module.json')
+        manifest = json.loads(manifest_path.read_text(encoding='utf-8'))
+        current = manifest['version']
+        previous_version, _ = lifecycle_versions(slug, current)
+        old = f'name = "{package}"\nversion = "{current}"'.encode()
+        new = f'name = "{package}"\nversion = "{previous_version}"'.encode()
+        sources = [pathlib.Path('src-tauri/plugins') / slug / 'Cargo.toml', pathlib.Path('src-tauri/Cargo.lock')]
+        originals = {source: source.read_bytes() for source in sources}
+        try:
+            for source, content in originals.items():
+                # core.autocrlf may change tracked file endings on Windows.
+                delimiter = b'\r\n' if b'\r\n' in content else b'\n'
+                old_marker, new_marker = (marker.replace(b'\n', delimiter) for marker in (old, new))
+                if content.count(old_marker) != 1:
+                    raise RuntimeError(f'Expected one {package} version in {source}')
+                source.write_bytes(content.replace(old_marker, new_marker))
+            subprocess.run(['cargo', 'build', '--manifest-path', 'src-tauri/Cargo.toml', '-p', package,
+                            '--bin', package, '--release', '--target', target, '--locked'], check=True)
+        finally:
+            for source, content in originals.items():
+                source.write_bytes(content)
+
+        previous = pathlib.Path('unsigned-previous')
+        shutil.copytree(manifest_path.parent, previous)
+        manifest['version'] = previous_version
+        (previous / 'module.json').write_text(json.dumps(manifest, indent=2), encoding='utf-8')
+        host = manifest['entry']['host']
+        shutil.copyfile(pathlib.Path('src-tauri/target') / target / 'release' / host, previous / host)
+        PY
+    - name: Verify the ARM64 candidate and selected variants before upload
+      if: inputs.batch == 'true'
+      shell: bash
+      env:
+        QA_HOST_RECIPE: ${{ inputs.target }}
+        MODULE_SOURCE_SHA: ${{ inputs.source }}
+      run: python -m qa_ui_auto.ci_macos_packages check .
+    - uses: actions/upload-artifact@v4
+      with:
+        name: unsigned-module-${{ fromJSON(inputs.target).platform }}-${{ inputs.artifact_key }}
+        path: |
+          unsigned-module/
+          unsigned-previous/
+          unsigned-roster-mfa/
+          candidate-source.json
+        if-no-files-found: error
+        retention-days: 7
+    - name: Keep only Cargo outputs in place between macOS module builds
+      if: always() && inputs.batch == 'true'
+      shell: bash
+      run: |
+        staging="$(mktemp -d "$RUNNER_TEMP/qa-unsigned.XXXXXX")"
+        for item in unsigned-module unsigned-previous unsigned-roster-mfa candidate-source.json; do
+          if [[ -e "$item" ]]; then
+            mv "$item" "$staging/"
+          fi
+        done

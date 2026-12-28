@@ -514,8 +514,7 @@ def make_plan(args, *, cases=None, features=None) -> dict:
                                     "cache_key": profile_name if profile_name and profile_name != DEFAULT_LINUX_PROFILE else platform_key,
                                     "capabilities": entry_capabilities,
                                     "case_digests": {c.id: input_digest(c.source_path) for c in variant_cases}})
-    # These Rust contracts do not depend on the desktop. Select one available
-    # Linux native entry, including when a targeted run excludes the default.
+    # One Linux native entry owns Rust contracts, independent of desktop.
     rdp_unit_owner = next((entry["id"] for entry in entries
                            if entry["platform_key"] == "linux" and entry["mode"] == "native"
                            and "rdp" in entry["capabilities"]), None)
@@ -530,10 +529,11 @@ def make_plan(args, *, cases=None, features=None) -> dict:
         raise ValueError(f"explicit cases unavailable in requested combinations: {sorted(unreachable)}")
     if not entries and scope != "impacted":
         raise ValueError("selection contains no runnable cases")
+    from .ci_macos_host import compact_request
     from .ci_sharding import schedule
     entries, groups, builds = schedule(entries, by_id, dependencies, scope=scope,
         shards=getattr(args, "shards", "auto"), browser_workers=getattr(args, "browser_workers", 2),
-        modular_release=bool(installation))
+        modular_release=bool(installation), compact_macos=compact_request(args))
     if installation_profile == "full":
         for entry in entries:
             if entry["mode"] == "native":

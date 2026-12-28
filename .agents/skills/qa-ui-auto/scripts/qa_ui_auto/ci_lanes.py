@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
+import re
 
 from .ci_macos_host import MATRIX_FIELDS
 
@@ -25,6 +26,7 @@ MODULES = {
 }
 
 APPLE_HOSTS = {"calculator", "taoffice-excel", "taoffice-video", "rdp-server"}
+FRONTEND_ONLY = {"taoffice-pdf", "taoffice-word", "taoffice-ppt", "taoffice-visio", "taoffice-image"}
 PLATFORMS = ("linux", "windows", "macos")
 
 
@@ -45,6 +47,30 @@ def producers(builds, platform, key, pinned_mail):
             "apple": platform == "macos" and module in APPLE_HOSTS,
         }
     return rows
+
+
+def macos_batch(plan, key, workflow_sha):
+    """Share Cargo intermediates on one unprivileged ARM64 VM for full same-source runs."""
+    runner = plan["macos_runner"]
+    if (plan["scope"] != "all" or runner not in {"macos-15", "macos-26"}
+            or plan["head"] != workflow_sha or not re.fullmatch(r"[0-9a-f]{40}", workflow_sha)):
+        return {}
+    builds = [b for b in plan["builds"] if b["platform_key"] == "macos"]
+    if any(b["arch"] != "ARM64" or b["runner"] != runner for b in builds):
+        raise ValueError("macOS builds do not match the selected ARM64 runner")
+    caps = {cap for build in builds for cap in build["capabilities"]}
+    result = {}
+    for cap, row in producers(builds, "macos", key, False).items():
+        slug = row["module"]
+        if slug in FRONTEND_ONLY:
+            continue
+        result[slug] = {
+            "target": "aarch64-apple-darwin", "platform": "darwin-aarch64",
+            "host_package": "taomni-hello-plugin" if slug == "hello-plugin" else f"taomni-plugin-{slug}",
+            "key": row["key"], "legacy_roster": cap == "signed-module" and "signed-roster" in caps,
+            "lifecycle": cap == "signed-module" or f"{cap}-lifecycle" in caps,
+        }
+    return result if len(result) > 1 else {}
 
 
 def lanes(plan, platform, key, pinned_mail=False):
@@ -80,11 +106,18 @@ def lanes(plan, platform, key, pinned_mail=False):
 
 def main():
     plan = json.loads(Path("qa-ui-auto-report/selection.json").read_text(encoding="utf-8"))
+    batch = macos_batch(plan, os.environ["QA_ARTIFACT_KEY"], os.environ.get("GITHUB_SHA", ""))
     with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+        payload = json.dumps(batch, separators=(",", ":")) if batch else ""
+        print(f"macos_batch={payload}", file=out)
+        print(f"macos shared compilation: {len(batch)} hosts")
         for platform in PLATFORMS:
             groups = lanes(plan, platform, os.environ["QA_ARTIFACT_KEY"],
                            os.environ["QA_PINNED_MAIL"] == "true")
             for name, rows in groups.items():
+                if platform == "macos" and name in {"shared", "independent"}:
+                    for row in rows:
+                        row["staged"] = row["module"] in batch
                 value = json.dumps({"include": rows}, separators=(",", ":")) if rows else ""
                 print(f"{platform}_{name}={value}", file=out)
                 print(f"{platform} {name}: {len(rows)}")

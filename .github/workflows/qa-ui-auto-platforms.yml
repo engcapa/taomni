@@ -288,7 +288,7 @@ jobs:
         run: python -m unittest test_language_startup_observer test_sdk_startup_probe test_workspace_slow_sdk test_sdk_editor_input test_sdk_action_trace test_file_open_probe test_workspace_stage_trace test_project_tree_reveal test_browser_tracing test_workspace_tab_reveal test_native_contenteditable test_native_paced_input test_rdp_deferred_clipboard
       - name: Signed input, duration and build cache contracts
         if: ${{ !cancelled() && steps.tool-deps.outcome == 'success' }}
-        run: python -m unittest test_qa_wait_artifact test_ci_live_monitor test_ci_collect_archives test_ci_lanes test_native_wayland_button test_refresh_qa_durations test_ci_vendor_cache test_native_build_check test_frontend_cache
+        run: python -m unittest test_qa_wait_artifact test_ci_live_monitor test_ci_collect_archives test_ci_lanes test_ci_macos_packages test_macos_serial_host test_native_wayland_button test_refresh_qa_durations test_ci_vendor_cache test_native_build_check test_frontend_cache
       - name: Linux package setup contracts
         if: ${{ !cancelled() && steps.tool-deps.outcome == 'success' }}
         run: python -m unittest test_ci_linux_setup test_ci_setup_protoc test_ci_cargo_artifact
@@ -331,6 +331,7 @@ jobs:
       macos_extra: ${{ steps.lanes.outputs.macos_extra }}
       macos_shared: ${{ steps.lanes.outputs.macos_shared }}
       macos_independent: ${{ steps.lanes.outputs.macos_independent }}
+      macos_batch: ${{ steps.lanes.outputs.macos_batch }}
       linux_build_matrix: ${{ steps.plan.outputs.linux_build_matrix }}
       has_linux_native: ${{ steps.plan.outputs.has_linux_native }}
       windows_build_matrix: ${{ steps.plan.outputs.windows_build_matrix }}
@@ -435,7 +436,11 @@ jobs:
       - name: Select one allocation for an exact serial macOS shard
         id: macos-serial
         env:
-          QA_SERIAL_REQUESTED: ${{ github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/') && inputs.scope == 'selected' && inputs.shards == '1' && inputs.exact_cases && inputs.head == github.sha }}
+          QA_SERIAL_REQUESTED: >-
+            ${{ github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/')
+            && inputs.scope == 'selected' && inputs.exact_cases && inputs.head == github.sha
+            && (inputs.shards == '1' || (inputs.shards == 'auto' && inputs.macos_runner != 'macos-15-intel'
+            && inputs.native_release && inputs.case_ids != '' && inputs.features == '' && inputs.tags == '' && inputs.base == '')) }}
           QA_SERIAL_SHA: ${{ github.sha }}
         run: python -m qa_ui_auto.ci_macos_host plan
       - uses: actions/upload-artifact@v4
@@ -482,16 +487,22 @@ jobs:
       TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
       TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
 
+  macos-hosts:
+    needs: plan
+    if: github.event_name != 'pull_request' && needs.plan.outputs.macos_batch != ''
+    uses: ./.github/workflows/qa-macos-hosts.yml
+    with:
+      runner: ${{ inputs.macos_runner || 'macos-15' }}
+      hosts: ${{ needs.plan.outputs.macos_batch }}
+      artifact_key: ${{ needs.plan.outputs.artifact_key }}
+
   packages-macos-shared:
     name: ${{ matrix.caller }}
-    needs: plan
-    if: github.event_name != 'pull_request' && needs.plan.outputs.macos_shared != ''
+    needs: [plan, macos-hosts]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && github.event_name != 'pull_request' && needs.plan.outputs.macos_shared != '' }}
     strategy:
       fail-fast: false
-      # Keep the core runtime plus this producer lane within the observed
-      # three-runner ARM64 allocation. Later lanes wait instead of submitting
-      # requests that GitHub cancels after its hosted allocation window.
-      max-parallel: 2
+      max-parallel: ${{ needs.plan.outputs.macos_batch != '' && 3 || 2 }}
       matrix: ${{ fromJSON(needs.plan.outputs.macos_shared) }}
     uses: ./.github/workflows/qa-modular-packages.yml
     with:
@@ -500,6 +511,7 @@ jobs:
       artifact_key: ${{ matrix.key }}
       macos_runner: ${{ inputs.macos_runner || 'macos-15' }}
       native_builds: ${{ needs.plan.outputs.macos_build_matrix }}
+      staged_macos_host: ${{ matrix.staged }}
       native_macos_signing: ${{ matrix.apple }}
     secrets:
       TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
@@ -548,14 +560,12 @@ jobs:
 
   packages-macos-independent:
     name: ${{ matrix.caller }}
-    needs: [plan, packages-macos-shared]
+    needs: [plan, macos-hosts, packages-macos-shared]
     if: >-
-      ${{ !cancelled() && github.event_name != 'pull_request'
+      ${{ !cancelled() && needs.plan.result == 'success' && github.event_name != 'pull_request'
       && needs.plan.outputs.macos_independent != '' }}
     strategy:
       fail-fast: false
-      # The shared producer wave has drained, so two package calls can run
-      # beside the single early native consumer without over-requesting ARM64.
       max-parallel: 2
       matrix: ${{ fromJSON(needs.plan.outputs.macos_independent) }}
     uses: ./.github/workflows/qa-modular-packages.yml
@@ -565,6 +575,7 @@ jobs:
       artifact_key: ${{ matrix.key }}
       macos_runner: ${{ inputs.macos_runner || 'macos-15' }}
       native_builds: ${{ needs.plan.outputs.macos_build_matrix }}
+      staged_macos_host: ${{ matrix.staged }}
       native_macos_signing: ${{ matrix.apple }}
     secrets:
       TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
@@ -645,9 +656,7 @@ jobs:
       operation: run
       run_rdp_unit_contracts: ${{ github.event_name == 'schedule' || inputs.run_rdp_unit_contracts }}
 
-  # Actual ARM64 capacity can fall to two. Leave room for package builders
-  # alongside the core/early native work. This dependency controls admission
-  # only: an unsuccessful package must not erase independent browser evidence.
+  # Package waves gate admission only. A failed module cannot erase browser evidence.
   execute-macos-browser:
     needs: [plan, packages-macos-shared, packages-macos-independent, taoffice-visio-browser-frontend, taoffice-image-browser-frontend, taoffice-word-browser-frontend, taoffice-ppt-browser-frontend, taoffice-pdf-browser-frontend, taoffice-excel-browser-frontend]
     if: >-
@@ -660,7 +669,7 @@ jobs:
       && (!contains(needs.plan.outputs.macos_browser_matrix, 'taoffice-excel') || needs.taoffice-excel-browser-frontend.result == 'success') }}
     uses: ./.github/workflows/qa-ui-auto-entry.yml
     with:
-      max_parallel: ${{ contains(needs.plan.outputs.macos_native_matrix, 'signed-') && 1 || 3 }}
+      max_parallel: ${{ needs.plan.outputs.macos_batch != '' && 2 || contains(needs.plan.outputs.macos_native_matrix, 'signed-') && 1 || 3 }}
       matrix: ${{ needs.plan.outputs.macos_browser_matrix }}
       head: ${{ needs.plan.outputs.head }}
       artifact_key: ${{ needs.plan.outputs.artifact_key }}
@@ -767,8 +776,7 @@ jobs:
     if: ${{ !cancelled() && needs.plan.result == 'success' && (needs.build-macos.result == 'success' || (needs.plan.outputs.macos_inline == 'true' && needs.build-macos.result == 'skipped')) && needs.plan.outputs.has_macos_native == 'true' }}
     uses: ./.github/workflows/qa-ui-auto-entry.yml
     with:
-      # Leave three of five slots available to package builders while consumers wait.
-      max_parallel: ${{ contains(needs.plan.outputs.macos_native_matrix, 'signed-') && (needs.plan.outputs.has_macos_browser == 'true' && 1 || 2) || 4 }}
+      max_parallel: ${{ needs.plan.outputs.macos_batch != '' && 2 || contains(needs.plan.outputs.macos_native_matrix, 'signed-') && (needs.plan.outputs.has_macos_browser == 'true' && 1 || 2) || 4 }}
       matrix: ${{ needs.plan.outputs.macos_inline == 'true' && needs.plan.outputs.macos_inline_matrix || needs.plan.outputs.macos_early }}
       inline_macos_build: ${{ needs.plan.outputs.macos_inline == 'true' }}
       vendor_cache: ${{ inputs.vendor_cache }}
@@ -784,8 +792,7 @@ jobs:
     if: ${{ !cancelled() && needs.plan.result == 'success' && needs.build-macos.result == 'success' && needs.plan.outputs.macos_extra != '' }}
     uses: ./.github/workflows/qa-ui-auto-entry.yml
     with:
-      # One early native and one browser shard may already be active. Keep the
-      # final wave within three simultaneous ARM64 allocation requests.
+      # Keep the combined early, signed and browser lanes within five slots.
       max_parallel: 1
       matrix: ${{ needs.plan.outputs.macos_extra }}
       vendor_cache: ${{ inputs.vendor_cache }}
@@ -896,7 +903,7 @@ jobs:
       checks: read
     name: qa-ui-auto-platforms-result
     if: always() && needs.plan.result != 'skipped'
-    needs: [plan, zmodem-platforms, zmodem-live, tool-contracts, sftp-contracts, selected-build-checks, frontend-contracts, packages-linux-shared, packages-windows-shared, packages-macos-shared, packages-linux-independent, packages-windows-independent, packages-macos-independent, execute-linux-native-extra, execute-windows-native-extra, execute-macos-native-extra, taoffice-visio-browser-frontend, taoffice-image-browser-frontend, taoffice-word-browser-frontend, taoffice-ppt-browser-frontend, taoffice-pdf-browser-frontend, taoffice-excel-browser-frontend, execute-browser, execute-macos-browser, build-linux, build-windows, build-macos, execute-linux-native, execute-windows-native, execute-macos-native, native-contracts]
+    needs: [plan, zmodem-platforms, zmodem-live, tool-contracts, sftp-contracts, selected-build-checks, frontend-contracts, packages-linux-shared, packages-windows-shared, macos-hosts, packages-macos-shared, packages-linux-independent, packages-windows-independent, packages-macos-independent, execute-linux-native-extra, execute-windows-native-extra, execute-macos-native-extra, taoffice-visio-browser-frontend, taoffice-image-browser-frontend, taoffice-word-browser-frontend, taoffice-ppt-browser-frontend, taoffice-pdf-browser-frontend, taoffice-excel-browser-frontend, execute-browser, execute-macos-browser, build-linux, build-windows, build-macos, execute-linux-native, execute-windows-native, execute-macos-native, native-contracts]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -951,29 +958,8 @@ jobs:
         if: always() && needs.plan.result == 'success'
         env:
           QA_JOB_RESULTS: ${{ toJSON(needs) }}
-        run: |
-          python - <<'PYTHON'
-          import json, os, pathlib, sys
-          jobs = {name: job['result'] for name, job in json.loads(os.environ['QA_JOB_RESULTS']).items()}
-          failures = [name for name, result in jobs.items() if result not in ('success', 'skipped')]
-          path = pathlib.Path('qa-ui-auto-report/ci-summary.json')
-          if path.exists():
-              result = json.loads(path.read_text())
-              result['job_results'] = jobs
-              if failures:
-                  result['passed'] = False
-                  result['report_ok'] = False
-                  for name in failures:
-                      message = f'Workflow job failed: {name}'
-                      result['infrastructure_errors'].append({'entry': name, 'message': message})
-                      result['failures'].append({'entry': name, 'group_id': name, 'case': 'infrastructure', 'message': message})
-              path.write_text(json.dumps(result, indent=2) + '\n')
-          text = '\nSupporting jobs: ' + ', '.join(f'{name}={status}' for name, status in jobs.items()) + '\n'
-          for target in ('qa-ui-auto-report/summary.md', os.environ['GITHUB_STEP_SUMMARY']):
-              with open(target, 'a') as stream:
-                  stream.write(text)
-          sys.exit(bool(failures))
-          PYTHON
+          QA_MACOS_BATCH_REQUIRED: ${{ needs.plan.outputs.macos_batch != '' }}
+        run: python -m qa_ui_auto.ci_job_results
       - name: Identify unassigned ARM64 jobs and prepare exact recovery inputs
         if: "!cancelled() && needs.plan.result == 'success' && failure()"
         continue-on-error: true

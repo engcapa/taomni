@@ -33,6 +33,12 @@ class OfficialPackageRunnerTests(unittest.TestCase):
         for workflow, selector in ((self.workflow, "env.QA_MODULE"), (release, "needs.source.outputs.slug")):
             for job in ("build", "sign"):
                 steps = workflow["jobs"][job]["steps"]
+                if job == "build" and workflow is self.workflow:
+                    composite = yaml.safe_load(
+                        (ROOT / ".github/actions/qa-unsigned-module/action.yml").read_text())
+                    index = next(i for i, step in enumerate(steps)
+                                 if step.get("uses") == "./.github/actions/qa-unsigned-module")
+                    steps = steps[:index] + composite["runs"]["steps"]
                 setup = next(i for i, step in enumerate(steps) if step.get("uses", "").startswith("actions/setup-python@"))
                 verifier = next(i for i, step in enumerate(steps) if "project_source" in step.get("run", ""))
                 self.assertLess(setup, verifier)

@@ -4,8 +4,10 @@
 native and release workflows. It runs only on manual `workflow_dispatch` and the
 scheduled nightly (`schedule`); pull-request and push triggers are disabled so
 product PRs no longer execute hosted QA. Manual `scope=selected` runs include the
-mandatory [crash regression suite](crash-regressions.md) and the ui-contract tag,
-and every scope fails when actual cases fail. Default runners are Ubuntu 24.04 x64, Windows 2025 x64
+[crash regression suite](crash-regressions.md) and the ui-contract tag unless
+`exact_cases=true` selects explicit IDs without features or tags. The workflow
+requires complete execution evidence (`report_ok`). Case failures and recorded
+skips remain in the strict result (`passed`). Default runners are Ubuntu 24.04 x64, Windows 2025 x64
 and macOS 15 ARM64. Each can run browser and native cases. Linux native supports
 the optional desktop profiles below; release builds and packaging are unchanged.
 
@@ -77,7 +79,9 @@ if a rerun has multiple selection artifacts, specify the intended `--artifact-ke
 Artifacts go to `qa-ui-auto-report/github/RUN_ID/live-shards/`, without waiting
 for the summary job. Existing report evidence is never overwritten: when
 starting another monitor for that run, choose a new `--destination` directory.
-The collection index records missing/blocked shards and timeout. Raw failed
+Once the run is terminal the monitor polls for late artifacts before marking
+even unexpanded shards missing. A failed transfer of an available artifact is
+still retried. The index records missing/blocked shards and timeout. Raw failed
 cases stay failed; downloading every artifact is not a passing test result.
 Review the original receipts, source/build identity and exact selected cases
 before claiming coverage.
@@ -221,14 +225,16 @@ artifacts, including after a producer fails. If there is no intersection, the
 original bounded matrix runs without an unrelated barrier. Failures stay in
 the strict infrastructure gate. Native execution is serial inside each VM.
 
-The shared macOS producer matrix admits up to two module calls beside the core
-runtime build. Independent macOS modules start only after the shared wave and
-also admit two calls, beside the single early native consumer. Browser and the
-additional native wave wait for both producer waves; the latter admits one
-shard beside the early native and browser lanes. This keeps each phase to at
-most three ARM64 allocation requests after GitHub cancelled unassigned package
-builders in run 52308156377. Producer failures still remain visible and do not
-erase independent browser evidence.
+On same-commit `all` runs with multiple ARM64 hosts, `qa-macos-hosts.yml`
+compiles the selected Darwin candidates on one native ARM64 runner. Each host
+uses the same unsigned build action as standalone packaging, with its own
+current/previous/roster files and immutable upload. The job has no signing
+secrets. Per-module jobs verify that exact input before their original
+isolated signer runs. Frontend-only modules keep their Linux builders.
+The batch and both signing waves must report success when required. A failed
+module does not prevent unrelated uploads or macOS browser evidence.
+An unassigned runner can fail even with one pending request. Queue duration
+alone cannot identify a capacity failure. Check the job annotations.
 The other browser platforms do not wait. Frontend checkouts use one commit for
 identical source and tooling SHAs, retain history for cross-revision comparisons
 and retry a stalled checkout once before the trusted input comparison.
@@ -301,12 +307,10 @@ and never compile the app. Local build-cache verification remains unchanged.
 
 Each platform releases its consumers as soon as its own producer completes.
 Each native shard checks its own signed packages in one batch with a shared
-three-hour deadline. With signed macOS inputs and browser work, both macOS
-early matrices cap concurrency at one, leaving three of five slots for producers.
-After the common producers finish, up to three additional native jobs can run.
-Without browser work the signed native caps are two plus two. Without signed
-inputs native allows four and browser allows three. The caps do
-not remove shards or relax signed artifact validation.
+three-hour deadline. The batched ARM64 plan admits two early native jobs
+and three shared package calls. After both signing waves it admits two
+browser jobs and one additional native job alongside the early jobs.
+Other signed runs keep their separate builders and bounded admission.
 Other workflows share the same account capacity. Scheduled runs wait up to 20
 minutes for earlier same-workflow runs before planning (fail-open).
 Native matrices list longer estimated shards first. Rust RDP/dual-display
@@ -314,6 +318,36 @@ contracts run once in a separate Ubuntu 22.04 job; the root Rust test binary
 uses the union of selected filters in one invocation. Tool contracts also run
 outside planning. Both contract jobs remain required by the final workflow
 result, including when all UI cases passed.
+
+### Reproduce the 50-case native timing run
+
+The [fixed sample](native-benchmark-50.txt) contains the 50 largest mean
+per-case durations in the three-way measured intersection of Linux Xvfb,
+Windows and macOS native at `f9e18baa8` (152 measured IDs). It includes
+backup, Java, RDP, audio, SSH/SFTP, MySQL and capture. No signed package
+fixtures are in this sample. Use the full run to measure those producers.
+
+```sh
+gh workflow run qa-ui-auto-platforms.yml --ref "$(git branch --show-current)" \
+  -f head="$(git rev-parse HEAD)" -f scope=selected -f exact_cases=true \
+  -f case_ids="$(paste -sd, qa-ui-auto-tests/ci/native-benchmark-50.txt)" \
+  -f platforms=linux,windows,macos -f modes=native -f native_release=true \
+  -f macos_runner=macos-26 -f linux_profiles=ubuntu-24.04-xvfb -f shards=auto \
+  -f run_rdp_unit_contracts=true -f publish_issues=false
+```
+
+Check that the branch still names this commit, all three groups contain the
+same 50 IDs and each has 50 terminal results. Measure from workflow creation
+to completion, including queues, build checks and aggregation. Report warm
+runtime hits separately from cold builds. This exact sample does not replace
+the mandatory suites or establish a bound for arbitrary sets of 50 cases.
+
+For an exact manual Release selection pinned to the workflow commit, auto
+sharding can keep an eligible ARM64 native group of up to 30 estimated case
+minutes on a single VM. The build and consumer still have separate IDs.
+The consumer starts from a clean checkout, downloads the original selection
+and exported runtime again, and validates the same build and case identities.
+Unsupported capabilities and larger groups retain the existing fan-out.
 
 When a dispatch branch has no retained artifact, build and contract producers
 also read the matching Cargo dependency archive published by the trusted

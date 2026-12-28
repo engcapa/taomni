@@ -22,6 +22,43 @@ def plan():
 
 
 class MacSerialHostTests(unittest.TestCase):
+    def test_arm64_exact_release_keeps_all_selected_ids_on_one_host_under_the_budget(self):
+        from qa_ui_auto.ci_sharding import schedule
+        from test_ci_sharding import cases, entry
+        ids = [f"TC-{i:03}" for i in range(50)]
+        fixtures = {ids[0]: ["rdp_audio_required", "mysql_required", "ssh_required"],
+                    ids[-1]: ["java_test_bundle", "mail_server"]}
+        data = cases(ids, fixtures)
+        for runner in ("macos-15", "macos-26"):
+            base = dict(entry(ids, platform="macos"), runner=runner, arch="ARM64",
+                        case_digests={cid: "a"*64 for cid in ids},
+                        capabilities=sorted(m.ARM64_CAPABILITIES))
+
+            def make(seconds, *, compact=True, shards="auto", scope="selected"):
+                rows, _, builds = schedule([base], data, {ids[1]: [ids[0]]},
+                    scope=scope, compact_macos=compact, shards=shards,
+                    costs={base["id"]: dict.fromkeys(ids, seconds)})
+                return dict(entries=rows, builds=builds, scope=scope, head=SHA, macos_runner=runner)
+
+            p = make(36)
+            self.assertEqual(len(p["entries"]), 1)
+            self.assertEqual(p["entries"][0]["selected_ids"], ids)
+            self.assertEqual(p["entries"][0]["workers"], 1)
+            row = m.serial_matrix(p, True, SHA)
+            self.assertEqual(row["runner"], runner)
+            self.assertEqual(row["build_id"], "native-build-macos-arm64-release")
+            self.assertIsNone(m.serial_matrix(p, False, SHA))
+            self.assertIsNone(m.serial_matrix(p, True, "e"*40))
+            for other in (make(37), make(36, compact=False), make(36, shards="2"), make(36, scope="all")):
+                self.assertGreater(len(other["entries"]), 1)
+                self.assertIsNone(m.serial_matrix(other, True, SHA))
+            for field, bad in [("runner", "macos-15-intel"), ("arch", "X64"),
+                               ("capabilities", ["release", "signed-module"]),
+                               ("estimated_seconds", 1801), ("case_digests", {})]:
+                changed = copy.deepcopy(p)
+                changed["entries"][0][field] = bad
+                self.assertIsNone(m.serial_matrix(changed, True, SHA))
+
     def test_explicit_exact_single_shard_keeps_distinct_build_and_execution_ids(self):
         p = plan(); original = copy.deepcopy(p)
         row = m.serial_matrix(p, True, SHA)
@@ -66,9 +103,17 @@ class MacSerialHostTests(unittest.TestCase):
         # The one-allocation mode preserves the invocation's Mail identity, but it
         # now uses the same per-shard wait as ordinary native runs.
         self.assertEqual(execute["needs"],["plan","build-macos"])
-        self.assertIn("signed-mail",root["summarize"]["needs"])
+        from qa_ui_auto.ci_lanes import lanes
+        p = plan()
+        p["entries"][0]["estimated_seconds"] = 10
+        producers = lanes(p, "macos", "test")["independent"]
+        self.assertEqual([(row["caller"], row["key"]) for row in producers],
+                         [("signed-mail-macos", "test-mail")])
+        self.assertIn("packages-macos-independent", root["summarize"]["needs"])
+        self.assertEqual(root["packages-macos-independent"]["strategy"]["matrix"],
+                         "${{ fromJSON(needs.plan.outputs.macos_independent) }}")
         self.assertEqual(execute["with"]["matrix"],
-                         "${{ needs.plan.outputs.macos_inline == 'true' && needs.plan.outputs.macos_inline_matrix || needs.plan.outputs.macos_native_matrix }}")
+                         "${{ needs.plan.outputs.macos_inline == 'true' && needs.plan.outputs.macos_inline_matrix || needs.plan.outputs.macos_early }}")
         self.assertEqual(execute["with"]["inline_macos_build"],"${{ needs.plan.outputs.macos_inline == 'true' }}")
         entry=yaml.safe_load((ROOT/".github/workflows/qa-ui-auto-entry.yml").read_text())
         self.assertEqual(entry["permissions"],{"contents":"read","actions":"read"})
