@@ -24,6 +24,8 @@ import { useCallback, useRef } from "react";
 import { useContextMenu, type MenuItem } from "../../components/ContextMenu";
 import { useAppStore } from "../../stores/appStore";
 import { writeText } from "../clipboard";
+import { LinkGestures } from "../webLinks/gestures";
+export { LINK_DEDUPE_WINDOW_MS, REQUEST_DEDUPE_WINDOW_MS } from "../webLinks/gestures";
 import { t as translate, type TranslateFn } from "../i18n";
 import {
   browserLinkTargetRead,
@@ -137,11 +139,6 @@ export interface InvalidWebLink {
 
 export type WebLinkValidation = ValidatedWebLink | InvalidWebLink;
 
-/** Short window for callers that cannot supply a gesture id (double click). */
-export const LINK_DEDUPE_WINDOW_MS = 300;
-/** Same gesture id suppresses repeated click/keydown/menu dispatch. */
-export const REQUEST_DEDUPE_WINDOW_MS = 1_500;
-
 const MAX_REASON_LENGTH = 240;
 const URL_IN_TEXT = /\b(?:https?|ftp|file|mailto|javascript|data|blob|tauri|taomni-[a-z-]+):[^\s"'<>]+/gi;
 
@@ -153,14 +150,9 @@ let preferenceListenerInstalled = false;
 let preferenceGeneration = 0;
 let preferenceDomListener: (() => void) | null = null;
 
-interface DedupeEntry {
-  promise: Promise<OpenWebLinkResult>;
-  result?: OpenWebLinkResult;
-  settled: boolean;
-  timer?: ReturnType<typeof setTimeout>;
-}
-
-const dedupeEntries = new Map<string, DedupeEntry>();
+const gestures = new LinkGestures<OpenWebLinkResult>();
+let targetEpoch = 0;
+let stopListening: (() => void) | undefined;
 
 function tr(key: string, translateFn?: TranslateFn): string {
   return (translateFn ?? translate)(key);
@@ -215,11 +207,11 @@ function applyLinkTarget(value: unknown): BrowserLinkTarget | null {
   return value === "internal" || value === "system" ? value : null;
 }
 
-async function readLinkTargetState(): Promise<LinkTargetState> {
+async function readLinkTargetState(epoch: number): Promise<LinkTargetState> {
   try {
     const response = await browserLinkTargetRead();
     const target = applyLinkTarget(response?.linkTarget);
-    if (!target) throw new Error("invalid link target response");
+    if (epoch !== targetEpoch || !target) throw new Error("invalid or superseded link target response");
     cachedLinkTarget = target;
     return { target, confirmed: true, stale: false };
   } catch (error) {
@@ -234,15 +226,22 @@ async function readLinkTargetState(): Promise<LinkTargetState> {
   }
 }
 
-async function refreshLinkTargetCache(): Promise<void> {
-  try {
-    const response = await browserLinkTargetRead();
-    const target = applyLinkTarget(response?.linkTarget);
-    // Keep the last confirmed value when a background refresh fails.
-    if (target) cachedLinkTarget = target;
-  } catch {
-    // Preference events are advisory; the next open reads explicitly.
+function refreshLinkTargetCache(): void {
+  // Retire the previous read immediately. Its completion cannot update the
+  // cache, clear a newer promise, or dispatch to the previous destination.
+  targetEpoch += 1;
+  refreshInFlight = null;
+  void readCurrentTarget();
+}
+
+function readCurrentTarget(): Promise<LinkTargetState> {
+  if (!refreshInFlight) {
+    const pending = readLinkTargetState(targetEpoch).finally(() => {
+      if (refreshInFlight === pending) refreshInFlight = null;
+    });
+    refreshInFlight = pending;
   }
+  return refreshInFlight;
 }
 
 function ensurePreferenceSubscription(): void {
@@ -266,6 +265,8 @@ function ensurePreferenceSubscription(): void {
       .then((unlisten) => {
         if (generation !== preferenceGeneration) {
           try { unlisten(); } catch { /* stale listener */ }
+        } else {
+          stopListening = unlisten;
         }
       })
       .catch(() => {
@@ -316,10 +317,7 @@ export function primeWebLinkTarget(): void {
  */
 export function refreshDefaultLinkTarget(): Promise<LinkTargetState> {
   ensurePreferenceSubscription();
-  if (!refreshInFlight) {
-    refreshInFlight = readLinkTargetState().finally(() => { refreshInFlight = null; });
-  }
-  return refreshInFlight;
+  return readCurrentTarget();
 }
 
 /** Resolve a request target: explicit override first, otherwise the preference. */
@@ -335,6 +333,9 @@ export async function resolveWebLinkTarget(target?: WebLinkTarget): Promise<{
 /** Clear cached preference, listener, in-flight read and gesture dedupe (tests). */
 export function resetWebLinkState(): void {
   preferenceGeneration += 1;
+  targetEpoch += 1;
+  try { stopListening?.(); } catch { /* window already closed */ }
+  stopListening = undefined;
   preferenceListenerInstalled = false;
   if (preferenceDomListener && typeof window !== "undefined") {
     window.removeEventListener(BROWSER_PREFERENCES_DOM_EVENT, preferenceDomListener);
@@ -342,68 +343,15 @@ export function resetWebLinkState(): void {
   preferenceDomListener = null;
   cachedLinkTarget = null;
   refreshInFlight = null;
-  for (const entry of dedupeEntries.values()) {
-    if (entry.timer) clearTimeout(entry.timer);
-  }
-  dedupeEntries.clear();
+  gestures.clear();
 }
 
-// ── Duplicate suppression ────────────────────────────────────────────────────
-
-async function runDeduped(
-  key: string,
-  windowMs: number,
-  execute: () => Promise<OpenWebLinkResult>,
-): Promise<OpenWebLinkResult> {
-  const existing = dedupeEntries.get(key);
-  if (existing) {
-    const shared = existing.settled ? existing.result : await existing.promise;
-    if (shared) return { ...shared, deduplicated: true };
-  }
-  const entry = { settled: false } as DedupeEntry;
-  const promise = execute()
-    .then((result) => {
-      entry.result = result;
-      entry.settled = true;
-      if (result.ok) {
-        entry.timer = setTimeout(() => {
-          if (dedupeEntries.get(key) === entry) dedupeEntries.delete(key);
-        }, windowMs);
-      } else if (dedupeEntries.get(key) === entry) {
-        // A failed gesture stays retryable immediately (same requestId or new).
-        dedupeEntries.delete(key);
-      }
-      return result;
-    })
-    .catch((error: unknown) => {
-      if (dedupeEntries.get(key) === entry) dedupeEntries.delete(key);
-      const failure: OpenWebLinkFailure = {
-        ok: false,
-        error: tr("links.openFailed"),
-        code: "internal-failed",
-        retryable: true,
-        reason: redactWebLinkReason(error),
-      };
-      entry.result = failure;
-      entry.settled = true;
-      return failure;
-    });
-  entry.promise = promise;
-  dedupeEntries.set(key, entry);
-  return promise;
+function changedIntent(requestId: string): OpenWebLinkFailure {
+  return {
+    ok: false, code: "source-changed", retryable: false,
+    error: tr("links.sourceChanged"), requestId,
+  };
 }
-
-function dedupeKeyFor(request: OpenWebLinkRequest, href: string): { key: string; windowMs: number } {
-  const supplied = typeof request.requestId === "string" ? request.requestId.trim() : "";
-  if (supplied) return { key: `id:${supplied}`, windowMs: REQUEST_DEDUPE_WINDOW_MS };
-  const source = typeof request.source === "string" ? request.source : "";
-  // An explicit target is a distinct intent (for example a menu choice), so it
-  // is part of the fallback key; repeated plain clicks share the default key.
-  const target = request.target === "internal" || request.target === "system" ? request.target : "default";
-  return { key: JSON.stringify([request.moduleId, source, target, href]), windowMs: LINK_DEDUPE_WINDOW_MS };
-}
-
-// ── Dispatch ─────────────────────────────────────────────────────────────────
 
 type DispatchArgs = OpenWebLinkRequest & { requestId: string };
 
@@ -470,7 +418,9 @@ async function executeOpen(args: DispatchArgs): Promise<OpenWebLinkResult> {
   if (args.target === "internal" || args.target === "system") {
     target = args.target;
   } else {
+    const epoch = targetEpoch;
     const state = await refreshDefaultLinkTarget();
+    if (epoch !== targetEpoch) return changedIntent(args.requestId);
     if (!state.confirmed && !state.stale) {
       // No confirmed preference and no cached value: fail in place rather than
       // silently choosing a different outlet than the user committed.
@@ -510,9 +460,13 @@ export async function openWebLink(request: OpenWebLinkRequest): Promise<OpenWebL
   const suppliedId = typeof request.requestId === "string" ? request.requestId.trim() : "";
   const requestId = suppliedId || nextBrowserRequestId("web-link");
   const source = typeof request.source === "string" && request.source ? request.source : "workspace";
-  const { key, windowMs } = dedupeKeyFor(request, validated.href);
-  return runDeduped(key, windowMs, () =>
-    executeOpen({ href: validated.href, source, target: request.target, requestId, moduleId: request.moduleId }),
+  const args = { href: validated.href, source, target: request.target, requestId, moduleId: request.moduleId };
+  return gestures.run(
+    args, suppliedId, () => executeOpen(args), () => changedIntent(requestId),
+    (error) => ({
+      ok: false, code: "internal-failed", retryable: true,
+      error: tr("links.openFailed"), reason: redactWebLinkReason(error), requestId,
+    }),
   );
 }
 

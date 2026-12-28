@@ -148,6 +148,38 @@ describe("openWebLink input validation", () => {
 });
 
 describe("openWebLink target resolution", () => {
+  it("does not dispatch an earlier preference after a newer preference event", async () => {
+    let finish!: (value: { linkTarget: string; revision: number }) => void;
+    mocks.browserLinkTargetRead.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+    const pending = openWebLink({ href: "https://example.test/old", source: "workspace" });
+    await vi.waitFor(() => expect(finish).toBeTypeOf("function"));
+    mocks.browserLinkTargetRead.mockResolvedValue({ linkTarget: "internal", revision: 8 });
+    window.dispatchEvent(new CustomEvent(BROWSER_PREFERENCES_DOM_EVENT));
+    await waitFor(() => expect(getCachedLinkTarget()).toBe("internal"));
+    finish({ linkTarget: "system", revision: 7 });
+    expect(await pending).toMatchObject({ ok: false, code: "source-changed" });
+    expect(getCachedLinkTarget()).toBe("internal");
+    expect(mocks.openExternalUrl).not.toHaveBeenCalled();
+    expect(mocks.browserRequestOpen).not.toHaveBeenCalled();
+    expect(await openWebLink({ href: "https://example.test/old", source: "workspace" }))
+      .toMatchObject({ ok: true, target: "internal" });
+  });
+
+  it("discards an unresolved preference on reset and releases the prior listener", async () => {
+    let finish!: (value: { linkTarget: string; revision: number }) => void;
+    mocks.browserLinkTargetRead.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+    const pending = openWebLink({ href: "https://example.test/previous", source: "workspace" });
+    await vi.waitFor(() => expect(finish).toBeTypeOf("function"));
+    await Promise.resolve();
+    resetWebLinkState();
+    finish({ linkTarget: "system", revision: 1 });
+    expect(await pending).toMatchObject({ ok: false, code: "source-changed" });
+    expect(preferenceListeners).toHaveLength(0);
+    expect(getCachedLinkTarget()).toBeNull();
+    expect(mocks.openExternalUrl).not.toHaveBeenCalled();
+    expect(mocks.browserRequestOpen).not.toHaveBeenCalled();
+  });
+
   it("reads the committed preference and routes the default to the built-in browser", async () => {
     mocks.browserLinkTargetRead.mockResolvedValue({ linkTarget: "internal", revision: 3 });
     const result = await openWebLink({ href: "https://example.test/a", source: "workspace", requestId: "g-1" });
@@ -356,6 +388,41 @@ describe("openWebLink failure isolation and retry", () => {
 });
 
 describe("openWebLink gesture deduplication", () => {
+  it.each([
+    { href: "https://other.test/changed?token=hidden" },
+    { source: "other-source" },
+    { target: "system" as const },
+    { moduleId: "taomni-plugin-other" },
+  ])("rejects reuse of a gesture with different frozen intent %o", async (change) => {
+    const request = {
+      href: "https://example.test/report", source: "mail", target: "internal" as const,
+      requestId: "same-gesture", moduleId: "taomni-plugin-mail",
+    };
+    const first = await openWebLink(request);
+    expect(first).toMatchObject({ ok: true, result: OPEN_RESULT });
+    const collision = await openWebLink({ ...request, ...change });
+    expect(collision).toMatchObject({ ok: false, code: "source-changed", retryable: false });
+    expect(JSON.stringify(collision)).not.toContain("hidden");
+    expect(collision).not.toHaveProperty("result");
+    expect(mocks.browserRequestOpen).toHaveBeenCalledTimes(1);
+    expect(mocks.openExternalUrl).not.toHaveBeenCalled();
+    expect(await openWebLink(request)).toMatchObject({ ok: true, deduplicated: true });
+  });
+
+  it("does not share an in-flight receipt across modules with colliding gesture IDs", async () => {
+    let finish!: (value: typeof OPEN_RESULT) => void;
+    mocks.browserRequestOpen.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+    const request = { href: "https://example.test/report", source: "signed-module",
+      target: "internal" as const, requestId: "overlap", moduleId: "taomni-plugin-mail" };
+    const first = openWebLink(request);
+    const second = openWebLink({ ...request, moduleId: "taomni-plugin-other" });
+    await vi.waitFor(() => expect(finish).toBeTypeOf("function"));
+    finish(OPEN_RESULT);
+    expect(await first).toMatchObject({ ok: true });
+    expect(await second).toMatchObject({ ok: false, code: "source-changed" });
+    expect(mocks.browserRequestOpen).toHaveBeenCalledTimes(1);
+  });
+
   it("shares one in-flight dispatch for concurrent calls with the same requestId", async () => {
     let resolveOpen!: (value: typeof OPEN_RESULT) => void;
     mocks.browserRequestOpen.mockImplementationOnce(() => new Promise((resolve) => { resolveOpen = resolve; }));
