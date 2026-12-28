@@ -127,10 +127,10 @@ impl LocalService {
             .map_err(Into::into)
     }
 
-    /// Move, rather than recreate, the original attachment capability. Preserve
+    /// Move the original local file or approved attachment grant. Preserve
     /// its identity, root, expiry and generation; rotate the token and change
     /// only the owner. The receiving shell still verifies the file on consume.
-    pub(crate) fn transfer_attachment_grant(
+    pub(crate) fn transfer_grant(
         &self,
         id: &str,
         caller: &str,
@@ -138,16 +138,19 @@ impl LocalService {
         request_id: &str,
     ) -> Result<String, BrowserError> {
         grant::validate_owner_window(target)?;
-        if !caller.starts_with("plugin-") || !crate::browser::commands::control_shell_label(target)
+        use crate::browser::commands::control_shell_label;
+        if (!caller.starts_with("plugin-") && !control_shell_label(caller))
+            || !control_shell_label(target)
+            || caller == target
         {
-            return Err(grant::policy("attachment-handoff-only"));
+            return Err(grant::policy("invalid-handoff-window"));
         }
         let mut inner = self.scope.active()?;
         let ServiceInner {
             grants, sessions, ..
         } = &mut *inner;
         grants
-            .transfer_attachment(
+            .transfer(
                 id,
                 caller,
                 target,

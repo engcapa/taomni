@@ -266,9 +266,9 @@ impl PendingGrants {
         Arc::try_unwrap(record).map_err(|_| stale("grant-revoked"))
     }
 
-    /// Move, rather than recreate, an authenticated attachment handoff. The
-    /// outer caller validates that caller and target are trusted window roles.
-    pub(crate) fn transfer_attachment(
+    /// Rotate only the token and owner. Keep the exact authorized file,
+    /// expiry and generation. The adapter checks both window roles.
+    pub(crate) fn transfer(
         &mut self,
         id: &str,
         caller: &str,
@@ -279,10 +279,13 @@ impl PendingGrants {
         next_token: impl FnOnce() -> String,
     ) -> Result<String, PreviewAccessError> {
         let record = self.records.get(id).ok_or_else(|| stale("grant-unknown"))?;
-        if record.owner_window != caller
-            || record.source != LocalSource::MailAttachment
-            || record.request_id.as_deref() != Some(request_id)
-            || record.read_only_reason.is_none()
+        if record.owner_window != caller {
+            return Err(stale("grant-owner"));
+        }
+        if caller.starts_with("plugin-")
+            && (record.source != LocalSource::MailAttachment
+                || record.request_id.as_deref() != Some(request_id)
+                || record.read_only_reason.is_none())
         {
             return Err(super::policy("attachment-handoff-only"));
         }
@@ -409,6 +412,60 @@ mod tests {
     }
 
     #[test]
+    fn shell_transfer_cannot_renew_or_duplicate_a_pending_record() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = file(&directory);
+        let now = Instant::now();
+        let mut book = PendingGrants::default();
+        let mut record = fixture(&path, now, "original");
+        record.issued_generation = 42;
+        record.request_id = Some("first".into());
+        let deadline = record.expires_at_instant;
+        book.insert(record, now).unwrap();
+        for (owner, generation, at) in [
+            ("other", "generation-a", now),
+            ("main", "generation-b", now),
+            ("main", "generation-a", deadline),
+        ] {
+            assert!(
+                book.transfer(
+                    "original",
+                    owner,
+                    "child",
+                    "route",
+                    Some(generation),
+                    at,
+                    || panic!("refused transfer cannot issue a token"),
+                )
+                .is_err()
+            );
+        }
+        book.transfer(
+            "original",
+            "main",
+            "child",
+            "route",
+            Some("generation-a"),
+            now + Duration::from_millis(999),
+            || "replacement".into(),
+        )
+        .unwrap();
+        assert_eq!(book.len(), 1);
+        assert!(!book.cancel_pending("original", "main"));
+        assert!(!book.cancel_pending("replacement", "main"));
+        let moved = book.records.get("replacement").unwrap();
+        assert_eq!(moved.issued_generation, 42);
+        assert_eq!(moved.request_id.as_deref(), Some("first"));
+        assert_eq!(moved.expires_at_instant, deadline);
+        assert_eq!(
+            book.consume("replacement", "child", Some("generation-a"), deadline)
+                .unwrap_err()
+                .detail,
+            "grant-expired"
+        );
+    }
+
+    #[test]
     fn attachment_move_preserves_receipt_and_rotates_owner_and_token() {
         let directory = tempfile::tempdir().unwrap();
         let path = file(&directory);
@@ -425,7 +482,7 @@ mod tests {
         let expected = record.identity_key();
         book.insert(record, now).unwrap();
         assert_eq!(
-            book.transfer_attachment(
+            book.transfer(
                 "old",
                 "plugin-mail",
                 "main",
@@ -439,7 +496,7 @@ mod tests {
             "attachment-handoff-only"
         );
         assert_eq!(
-            book.transfer_attachment(
+            book.transfer(
                 "old",
                 "plugin-mail",
                 "main",

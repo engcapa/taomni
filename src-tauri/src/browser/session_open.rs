@@ -30,34 +30,6 @@ enum PlannedResource {
     },
 }
 
-/// Rebind a one-time local grant to the receiving window after re-validating
-/// the same profile generation/source/file identity (never widens access).
-fn rebind_grant(
-    local: &LocalService,
-    summary: &LocalGrantSummary,
-    target_window: &str,
-    generation: &str,
-    request_id: &str,
-) -> Result<String, BrowserError> {
-    if summary.owner_window.starts_with("plugin-") {
-        return local.transfer_attachment_grant(
-            &summary.grant_id,
-            &summary.owner_window,
-            target_window,
-            request_id,
-        );
-    }
-    let grant = local.grant(
-        &summary.path,
-        &summary.source,
-        summary.read_only_reason.as_deref(),
-        target_window,
-        generation,
-        Some(request_id),
-    )?;
-    Ok(grant.grant_id)
-}
-
 impl BrowserService {
     /// Narrow lifecycle hook for a destroyed caller window: drop replay
     /// entries attributed to that caller label without touching browser
@@ -254,7 +226,7 @@ impl BrowserService {
                     if window.as_str() == caller {
                         grant_id.clone()
                     } else {
-                        rebind_grant(local, &summary, &window, &inner.generation, request_id)?
+                        local.transfer_grant(&summary.grant_id, caller, &window, request_id)?
                     }
                 }
                 _ => String::new(),
@@ -312,17 +284,11 @@ impl BrowserService {
                 inner.session.main_group().is_none(),
             )
         };
-        // Transfer the plugin's one-shot attachment capability before creating
-        // a group or tab. A stale/expired request cannot alter browser state.
-        let attachment_grant = match resource {
-            PlannedResource::Local { summary, .. } if caller.starts_with("plugin-") => {
-                Some(rebind_grant(
-                    local,
-                    summary,
-                    &target_window,
-                    &inner.generation,
-                    request_id,
-                )?)
+        // Finish every cross-window handoff before mutating tabs. Never
+        // reopen a pathname to authorize a different file for the recipient.
+        let transferred = match resource {
+            PlannedResource::Local { grant_id, .. } if caller != target_window => {
+                Some(local.transfer_grant(grant_id, caller, &target_window, request_id)?)
             }
             _ => None,
         };
@@ -458,21 +424,8 @@ impl BrowserService {
                 group.active_tab_id = Some(tab.id.clone());
                 group.tabs.push(tab);
                 changed = true;
-                let event_grant = if let Some(grant) = attachment_grant {
-                    grant
-                } else if target_window == caller {
-                    grant_id.clone()
-                } else {
-                    rebind_grant(
-                        local,
-                        summary,
-                        &target_window,
-                        &inner.generation,
-                        request_id,
-                    )?
-                };
                 OpenResource::Local {
-                    grant_id: event_grant,
+                    grant_id: transferred.unwrap_or_else(|| grant_id.clone()),
                 }
             }
         };

@@ -192,3 +192,58 @@ fn caller_window_destroy_invalidates_caller_cache_without_target_state_change() 
     let _ = crate::viewer::release_temp(&temp_a.path);
     let _ = crate::viewer::release_temp(&temp_b.path);
 }
+
+#[test]
+fn shell_handoff_moves_original_grant_and_rejects_a_changed_file_on_consume() {
+    let h = Harness::new();
+    let mount = h.open_main();
+    let lease = LeaseRef::from_mount(&mount);
+    let caller = "browser-detached";
+    let local = h.service.local_service();
+    for round in 0..2 {
+        let grant = h.grant_local(caller, "shell.htm", "<h1>authorized</h1>");
+        let original = local.peek_grant(&grant.grant_id, caller).unwrap();
+        let path = h.paths.data.join("fixtures").join("shell.htm");
+        std::fs::rename(&path, path.with_extension(format!("old-{round}"))).unwrap();
+        std::fs::write(&path, "<h1>different file at the same path</h1>").unwrap();
+        let request = BrowserOpenRequest {
+            request_id: format!("route-{round}"),
+            source: "local-html".into(),
+            resource: OpenResource::Local {
+                grant_id: grant.grant_id.clone(),
+            },
+        };
+        h.events();
+        let route = || {
+            h.service
+                .request_open(None, &h.db, &h.vault, caller, request.clone())
+                .unwrap()
+        };
+        let opened = route();
+        let events = h.events();
+        let event = events
+            .iter()
+            .find(|e| e.name == "browser://open-request")
+            .unwrap();
+        assert_eq!(event.target, "main");
+        let token = event.payload["resource"]["grantId"].as_str().unwrap();
+        assert_ne!(token, grant.grant_id);
+        let received = local.peek_grant(token, "main").unwrap();
+        assert_eq!(received.identity_key, original.identity_key);
+        assert_eq!(received.expires_at, original.expires_at);
+        assert!(local.peek_grant(&grant.grant_id, caller).is_err());
+        assert!(local.peek_grant(token, caller).is_err());
+        assert_eq!(route(), opened);
+        assert!(h.events().is_empty());
+        let failure = local
+            .consume_grant(token, "main")
+            .err()
+            .expect("source changed");
+        assert_eq!(failure.code, ErrorCode::SourceChanged);
+        assert!(local.peek_grant(token, "main").is_err());
+        let tabs = h.snapshot("main", &lease).group.tabs;
+        assert_eq!(tabs.iter().filter(|t| t.kind == TabKind::Local).count(), 1);
+        let tab = tabs.iter().find(|t| t.kind == TabKind::Local).unwrap();
+        assert!(tab.local.as_ref().unwrap().preview.is_none());
+    }
+}
