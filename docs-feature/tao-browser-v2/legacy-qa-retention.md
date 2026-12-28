@@ -1,10 +1,10 @@
 # TASK-00B — 旧 QA 断言保留与迁移台账
 
-静态索引源：基线 `be592bd48b9ac424d44b39ad0b4d41ca26e7854e` 的 `qa-ui-auto-tests/cases/TC-BROWSER-*.testcase.yaml`，以当前工作树读出的 70 个 ID、153 项 verification requirement、3567 个步骤为冻结索引。每个 requirement 后的数字是 YAML 中原 checkpoints 数；完整原始 expectation、step 和结果引用留在这些文件，不在此改写或删除。该表用于逐项迁移时重新核对原断言，**不能作为已完成的逐步骤验收**。后续任务必须将旧步骤对应到最终新精确用例/断言，并签收实际证据后才可退役专属断言。
+静态索引源：基线 `be592bd48b9ac424d44b39ad0b4d41ca26e7854e` 的 `qa-ui-auto-tests/cases/TC-BROWSER-*.testcase.yaml`，以该提交读出的 70 个 ID、153 项 verification requirement、3567 个步骤为冻结索引。每个 requirement 后的数字是 YAML 中原 checkpoints 数；完整原始 expectation、step 和结果引用留在这些文件，不在此改写或删除。该表用于逐项迁移时重新核对原断言，**不能作为已完成的逐步骤验收**。后续任务必须将旧步骤对应到最终新精确用例/断言，并签收实际证据后才可退役专属断言。
 
-保 = Core 或相邻功能保留；转 = 等义插件实现复验；混 = 保留行为与更换实现/DEC 指定新行为同时存在；退原子项 = 仅旧引擎专属实现/断言可依 DEC 退役，必须保留列出的负例及独立新证据，不代表整个用例删除。未修改旧 70 个 YAML、CI 注册或 security matrix。不得批量 skip。
+保 = Core 或相邻功能保留；转 = 等义插件实现复验；混 = 保留行为与更换实现/DEC 指定新行为同时存在；退原子项 = 仅旧引擎专属实现/断言可依 DEC 退役，必须保留列出的负例及独立新证据，不代表整个用例删除。表内数字保留基线值。后续增量单列于下节。不得批量 skip。
 
-Windows B 基线列来自实际 `run-20261227-184630-534277100`；斜线后的 PASS 是改后 `run-20261227-185607-835048500`。N 当前均 UNRUN（dry-run 不算 PASS）；macOS/Linux/hosted 均 UNRUN。原文件保持执行，详见 [开发 checkpoint](development-checkpoints.md)。
+Windows B 基线列来自实际 `run-20261227-184630-534277100`；斜线后的 PASS 是改后 `run-20261227-185607-835048500`。该次基线 N 均 UNRUN（dry-run 不算 PASS）；macOS/Linux/hosted 均 UNRUN。原文件保持执行，详见 [开发 checkpoint](development-checkpoints.md)。
 
 | 原用例 ID | 模式 / step 数 | requirement ID（checkpoint 数） | 归属 / 任务 | 原行为、替代和需要保留的否定断言 | Windows B 基线 / 候选 |
 |---|---|---|---|---|---|
@@ -79,9 +79,24 @@ Windows B 基线列来自实际 `run-20261227-184630-534277100`；斜线后的 P
 | TC-BROWSER-077 | N / 10 | V-13(5) | 退原子项 / 02B/02E | Linux 旧 engine/SDK qualification 退役，真实 CEF sandbox 失败留 owner、零请求、无外部恢复/危险 retry。 | UNRUN |
 | TC-BROWSER-078 | B / 30 | R-RETRY(6)、R-CANCEL(6) | 转 / 05D | 错误 chooser 保留 offer；重试仅一次原任务，取消不创建额外传输。 | PASS |
 
+## 2026-12-28 逐步静态核对
+
+使用 qa-ui-auto 的 Python 环境在仓库根目录执行 `python scripts/browser-v2/check_legacy_qa.py --full`。脚本直接读取冻结提交中的 YAML，按原文件、ID、步骤编号、动作、结果、检查点文案和 UI 规则核对工作树。输出每个步骤的映射与摘要，不打印夹具内容。另用 `python scripts/browser-v2/test_check_legacy_qa.py` 验证更改原步骤、错误偏移、降低检查强度和删除模式时会被拒绝。
+
+| 用例 | 冻结编号 | 当前编号 | 核对结果 |
+|---|---|---|---|
+| 其余 68 个 ID | 全部 | 同原编号 | 每个步骤、动作引用、结果引用和检查点不变 |
+| TC-BROWSER-008 | 1～13、15～269 | 同原编号 | 全部不变 |
+| TC-BROWSER-008 | 14 | 14 | 保留拒绝脚本、onerror 和 href，增加 default-src、form-action、base-uri、no-referrer 和无 src 的精确检查 |
+| TC-BROWSER-049 | 1～18 | 1～18 | 原文不变 |
+| TC-BROWSER-049 | 19～32 | 23～36 | 整体后移四步，R1 动作、结果和检查点同步对应 |
+| TC-BROWSER-049 | 新增 | 19～22、37～49 | R2 拒绝和完成后均核对事务文件已清理、原档摘要未改，查验唯一书签及运行错误 |
+
+共 70 个 ID，原 3,567 步中 3,566 步内容相同、1 步加强，另增加 17 步，当前 3,584 步。原 153 条 requirement 的 1,550 个检查点全部有对应，当前 154 条、1,562 个检查点。此处无退役批准，也无新平台执行证据。迁往 Core-only 或 CEF 后需按实际新用例更新映射，保留原负例与恢复条件，按证据另行验收。
+
 ## 缺口与相邻验证
 
 - 新增 `TC-BV2-002`（B+N，75 steps）已注册原 QA policy 和 dependency graph。原 008 R7 是 Browser identity proxy，而 V-01/V-14 还需验证全局代理：实际切换、隔离 proxy endpoint、稳定 local 文档 ID、未保存 marker、文件原 hash、不解除本地 blocked policy、直接身份保持 direct；候选 Windows B、匹配 QA Release 的实际 N 均通过；真正出口证据仍由独立代理用例提供。原 TC-BROWSER-008 保留。
 - TC-FILE-OPEN-005、006、TC-EXPLORER-013 与移动端 004/020/022 已基线 PASS；TC-FILE-OPEN-008 缺独立 POSIX SSH fixture，实际 SKIP，不能后移或取消相邻回归。
 - TC-WS-070、TC-MODULES-045/042、Agent 既有入口与真实旧版升级 TC-BV2-001 待匹配 build 和范围验证；后续必须补齐授权、退出、错误/取消以及真实 native 持久/网络/签名/OS 证据，不得将 renderer fixtures 当作原生。
-- 所有 70 条原用例仍保留原注册和规则。新插件 UI 的 feature/control ownership 与 security_matrix、UI contract registry 的变更在相应卡逐条迁移，不在基线先移除。00B 的逐步骤精确新旧映射和产品批准的退役审查仍未结束，不能标 DONE。
+- 所有 70 条原用例仍保留原注册和规则。新插件 UI 的 feature/control ownership 与 security_matrix、UI contract registry 的变更在相应卡逐条迁移，不在基线先移除。当前保留版本的逐步映射已核对，最终替代用例及产品批准的退役审查仍未结束，不能标 DONE。
