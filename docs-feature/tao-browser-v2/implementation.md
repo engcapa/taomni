@@ -103,6 +103,7 @@
 - **新增步骤与通过条件**　旧版 QA profile 建普通/临时记录与本地稿件，退出后留存脱敏清单。升级候选重开，旧网站请求为零、未自动安装，旧文件未删。同名目录不得自动认领。
 - **当前 checkpoint**　48 个 IPC 及主要相邻入口的静态盘点已提交。2026-12-28 已核对 v0.6.7～v0.6.14 正式发行记录和八份签名目录，未发现同名插件，v0.6.14 Windows x64 安装包通过 updater 验签，见[兼容基线 §4](legacy-compatibility-inventory.md)。`41cfc7741` 新增 TC-BV2-001 同名非可信残留，Windows Native 与旧版 TC-BROWSER-005 共 2/2 通过。首次发现和重启均禁用占位项并保留原文件。后续 TC-BV2-UPGRADE-001 使用已单独构建的 v0.6.13 QA Release 写入隔离数据，候选首次启动与重启均保留原稿、历史和密钥，无新请求或自动安装。修复后台草稿在记事本工作区重复恢复的问题。Windows Browser 11/11、Native 16/16 及 440 项 Vitest 通过，见[升级回执](development-checkpoints.md#cp-00a--two-windows-qa-releases-2026-12-28)。旧版无临时身份，临时 HTML 授权与释放不能替代隐私窗口实测。最终 Core-only 和托管验证仍待完成，保留 BLOCKED。
 - **隐私窗口实测**　新增 TC-BV2-UPGRADE-002，从设计基线 `36fd55db9` 独立构建 QA Release。普通与隐私 WebView 均有原生绑定证据，旧版实际确认关闭并完成待处理的清理。候选两次启动均未重放页面或图标，原普通身份、历史、密钥和草稿保持不变，只有主窗可见。两项跨版本用例与 4 项相邻回归通过，见[原始记录与范围](development-checkpoints.md#cp-00a--pre-refactor-private-window-2026-12-28)。
+- **工作区与进程复核**　`1ffcb32c7` 修复后台工作区未命名草稿被误转为磁盘文档并抢占记事本的问题。TC-BV2-DRAFT-001 验证相邻旧 HTML 预览保持待重新打开状态，草稿在原工作区修改和二次恢复。两条 Windows 升级用例新增实际进程身份、WebView2 根、映像和进程树检查。最终 Browser 5/5、Native 7/7 通过，[记录](development-checkpoints.md#cp-00a--workspace-draft-and-core-process-ownership-2026-12-28)含失败和复验。安装包及最终 Core-only 独立验收仍开放。
 
 <a id="task-00b"></a>
 ### TASK-00B　保留行为与旧断言台账

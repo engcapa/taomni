@@ -93,6 +93,10 @@ def validate_exit_confirmation(value: object) -> ExitConfirmation:
 
 def bind_application_restarter(driver, session) -> None:
     session.application_restarter = partial(restart_owned_application, driver, session)
+    if platform.system() == "Windows":
+        # Resolve the current session's driver chain again after a restart.
+        # No process ID or executable is accepted from a testcase.
+        session.capture_windows_owner = lambda: capture_windows_shutdown(driver, session.application.resolve())
     from native_restore_relaunch import confirm_restore_relaunch
     from native_mfa_upgrade_relaunch import confirm_mfa_upgrade_relaunch
     session.restore_relauncher = partial(confirm_restore_relaunch, driver, session)

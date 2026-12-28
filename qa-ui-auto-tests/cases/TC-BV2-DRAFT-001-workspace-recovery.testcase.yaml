@@ -29,7 +29,10 @@ steps:
     key: taomni.viewer.drafts.v1
     value: '{"untitled:bv2-owner":{"content":"原稿 <h1>local</h1>","encoding":"UTF-8","eol":"LF","updatedAt":1}}'
 - reload_window: {ready_selector: '[data-testid="sidebar-rail"]'}
-- assert_localstorage: {key: taomni.notepad.draftsMigrated.v1, equals: '1'}
+- eval_readonly:
+    expression: localStorage.getItem("taomni.notepad.draftsMigrated.v1") === "1"
+    expect_truthy: true
+    timeout_sec: 15
 - assert_localstorage: {key: taomni.platformWorkspaces.v1.beforeMixedEditors, contains: retired-preview}
 - assert_localstorage: {key: taomni.browser.localHtmlPending.v1, contains: report.html}
 - assert_visible: '[data-testid="tao-home-host"]'
@@ -47,7 +50,10 @@ steps:
 - assert_count: {selector: '[data-testid="html-frame"]', equal: 0}
 - screenshot: bv2-workspace-preserved.png
 - fill: {selector: '[data-testid="viewer-editor"] .cm-content', value: '修改后 <h1>still local</h1>'}
-- assert_localstorage: {key: taomni.viewer.drafts.v1, contains: still local}
+- eval_readonly:
+    expression: JSON.parse(localStorage.getItem("taomni.viewer.drafts.v1") || "{}")["untitled:bv2-owner"]?.content === "修改后 <h1>still local</h1>"
+    expect_truthy: true
+    timeout_sec: 15
 - assert_no_runtime_errors: null
 - reload_window: {ready_selector: '[data-testid="sidebar-rail"]'}
 - click: '[data-testid="side-tab-sessions"]'

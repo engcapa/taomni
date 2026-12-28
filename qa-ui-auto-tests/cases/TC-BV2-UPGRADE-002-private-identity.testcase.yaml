@@ -59,7 +59,7 @@ verification:
     actions: [1, 9]
     checkpoints:
     - {step: 2, expectation: 'The current app starts on the pre-refactor QA profile.'}
-    - {step: 3, expectation: 'A real prior private window and matching temporary owner were observed. Only the main window is visible, any prewarmed screenshot overlay is hidden, and one ordinary identity and one original history entry remain, with the same key, no private session directory or plugin, and no further requests.'}
+    - {step: 3, expectation: 'A real prior private window and matching temporary owner were observed. Only the main window is visible, any prewarmed screenshot overlay is hidden, and one ordinary identity and one original history entry remain, with the same key, no private session directory or plugin, and no further requests. The candidate runs WebView2 with no adjacent or mapped CEF image and no observed CEF child.'}
     - {step: 4, expectation: 'Only the prior ordinary app loaded Site One.'}
     - {step: 5, expectation: 'Only the prior ordinary app loaded its icon.'}
     - {step: 6, expectation: 'Only the prior private window loaded Site Three.'}
@@ -85,10 +85,11 @@ verification:
     - {step: 23, expectation: 'The ordinary icon request count is unchanged.'}
     - {step: 24, expectation: 'The private page request count is unchanged.'}
     - {step: 25, expectation: 'The private icon request count is unchanged.'}
-    - {step: 26, expectation: 'Original directory, historical record, request set and key remain intact and the private partition and plugin stay absent. Only main is visible and the hidden screenshot overlay is the only allowed additional window.'}
+    - {step: 26, expectation: 'Original directory, historical record, request set and key remain intact and the private partition and plugin stay absent. Only main is visible and the hidden screenshot overlay is the only allowed additional window. A new candidate process owns WebView2 and has no observed CEF runtime.'}
     - {step: 27, expectation: 'Restart completes without runtime errors.'}
     results: [17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27]
   native:
+  - {check: Windows Core process ownership, method: automated, reason: Check the candidate digest and the actual WebView2 roots and compare process identities with two child censuses and a mapped file check on each start.}
   - {check: Real private window and lifecycle, method: automated, reason: The pinned old build creates the temporary partition and its owner file and closes the specific private WebView before the candidate takes the profile.}
   - {check: Traffic and storage continuity, method: automated, reason: The origin observes both visits and independent read-only checks compare encrypted history and files across both candidate processes.}
   - {check: Distribution upgrade, method: external, reason: This compares separately built QA versions without running a production installer.}

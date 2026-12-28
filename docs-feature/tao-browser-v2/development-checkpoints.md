@@ -461,3 +461,24 @@ For TC-BV2-UPGRADE-002 set `TAOMNI_QA_BROWSER_PRE_V2` to the absolute clean chec
 |---|---|---|---|---|---|---|
 | native | TC-BV2-UPGRADE-001 (21), TC-BV2-UPGRADE-002 (27) | 2 / 0 / 0 | 83.7 | `qa-ui-auto-report/p8/run-20261228-173914-206495000/` | `99561fafa5c05dd9f370a6fe0ca011f676847ab5d559f04ca1c31f1572845bd6` | `6790bfc28b2a61d319351e54fdaa8d53110ecb4848a0abc4c35fb7291dfcff4a` |
 | native | TC-BROWSER-005 (69), TC-BROWSER-050 (13), TC-BV2-001 (8), TC-FILE-OPEN-051 (52) | 4 / 0 / 0 | 106.3 | `qa-ui-auto-report/p9/run-20261228-174148-497263100/` | `8aa91a622153b9f9335ff9a30f631b4157a26e0fdc5e8c3a683090c838d048ba` | `8525a3c0cefe942c464c282814adccbaa52e370c8d9685a26183ec347afa0e1b` |
+
+## CP-00A · Workspace draft and Core process ownership (2026-12-28)
+
+`1ffcb32c7` keeps an inactive workspace viewer as the owner of its untitled document. A mounted regression reproduced the switch to Notepad. A second regression persisted and reloaded the actual workspace, exposing conversion of that same key to a loose file. The migration preserves untitled viewers and recognizes the exact generated shape of older, misclassified Notepad records. Other provider references keep their previous handling.
+
+TC-BV2-DRAFT-001 seeds a legacy workspace with one dirty document and a local HTML preview. The recovered workspace remains in the background, the report stays pending, and the original editor accepts and restores an edit across another reload. The Browser failure in `draft-b-red2` showed Notepad active with the draft. The first post-fix run showed Home with the new Home controls. The case now checks the actual Home host. Native `n10` passed six cases and failed on the migration marker before backup IPC completed. The case now waits for the exact committed marker and journal contents. `n11` passed. Browser `draft-b-4` passed four cases and saw the previous Explorer snapshot before the 150 ms write. TC-FILE-OPEN-050 now waits for the new untitled viewer and checks that its own ID is selected. The checks after reload remain in place.
+
+The two upgrade cases attest the current driver chain and hold handles to the candidate and WebView2 roots while observing the executable hash, adjacent files, loaded image names and two descendant snapshots. Each of four candidate starts had one WebView2 root, 86 mapped names and seven descendants in both observations. No known CEF images or processes were observed. PID and creation time differed across each restart. No module was installed and no traffic was replayed. These checks cover the sampled processes. Distribution bundle inspection and continuous process monitoring remain separate. The old private screenshot shows the private badge and Site Three tab. Both recovered Explorer screenshots show the original dirty draft. The workspace capture shows the original workspace, its single draft tab, dirty indicator and literal HTML text.
+
+The production build, refactor gate, development case contract, catalog gate, selected Windows plan, 362 focused frontend checks and 75 Python checks passed. Full Vitest passed 9,382 tests with 23 skips. The first Node script run used a temporary directory inside the ES module package and failed 29 tests. Using the normal Windows temporary directory gave 225 passes, seven failures and two skips. The clean design baseline `36fd55db9` had 224 passes, the identical seven failures by test name and two skips. They cover mocked macOS signing cleanup, runtime paths and host assessment running on Windows. No macOS or Linux application cases ran. The full Rust format check reported 20 unchanged vendored files. Formatting of the touched Rust fixtures passed.
+
+- Source SHA-256 `c4c3e936fbbaa4ca224b54d8173befc452ed78deb575e2c8eba22d3063dbf259`
+- Runner SHA-256 `df71590b04d6f7870f7d927430392d49e6587732d81a22c194501122b9780b56`
+- Windows QA release `com.taomni.app.qa` SHA-256 `8493911d7ad4d2e0da25041f31a495375faefa9f80546c7e27292501281f42d4`
+
+| Mode | Cases | Pass / fail / skip | Seconds | Local report | Summary SHA-256 | Receipt SHA-256 |
+|---|---|---|---|---|---|---|
+| Browser | TC-BV2-005, TC-BV2-DRAFT-001, TC-FILE-OPEN-006, TC-FILE-OPEN-047, TC-FILE-OPEN-050 | 5 / 0 / 0 | 66.4 | `qa-ui-auto-report/draft-b-5/run-20261228-183407-968690100/` | `7b75b08d6628fb9d1a76205bb38da0bfb76a5ef9e0eff508b6b266cc9e8fa11b` | `6dc026cc3a1bd3d16d98956bb8a3ee2ea44c52a334bf9c2355c5f326e05bb6e4` |
+| Native | TC-BV2-005, TC-BV2-DRAFT-001, TC-BV2-UPGRADE-001, TC-BV2-UPGRADE-002, TC-FILE-OPEN-006, TC-FILE-OPEN-047, TC-FILE-OPEN-051 | 7 / 0 / 0 | 219.7 | `qa-ui-auto-report/n12/run-20261228-183216-114450000/` | `fb44a04e65b55a2a7fde3eb2bafd380fe513b9096926a3d905156f756840d7e7` | `ce8d2463be84d12377e39a605e4cd31c4038a282ecaec16989e3a3a7d27d064b` |
+
+The two final runs matched their selected IDs, case digests, sources and runner. All 223 listed artifacts matched their receipt sizes and hashes and all seven Native sessions reported successful owner cleanup.

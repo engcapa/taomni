@@ -50,7 +50,7 @@ verification:
     actions: [1, 7]
     checkpoints:
     - {step: 2, expectation: 'The candidate reaches its shell on the profile left by the old application.'}
-    - {step: 3, expectation: 'Different release binaries, preserved history and key, no automatic registration or install and an unchanged request log.'}
+    - {step: 3, expectation: 'Different release binaries, preserved history and key, no automatic registration or install and an unchanged request log. The owned candidate runs WebView2 with no adjacent or mapped CEF image and no observed CEF child.'}
     - {step: 4, expectation: 'Only the legacy writer requested the page.'}
     - {step: 5, expectation: 'Only the legacy writer requested its original icon.'}
     - {step: 6, expectation: 'No temporary local frame has been created.'}
@@ -70,10 +70,11 @@ verification:
     - {step: 17, expectation: 'The temporary document does not restart.'}
     - {step: 18, expectation: 'Restart creates no extra visit.'}
     - {step: 19, expectation: 'Restart creates no icon request.'}
-    - {step: 20, expectation: 'The original key and history row are retained and the module remains absent.'}
+    - {step: 20, expectation: 'A new candidate process retains the original key and history row. The module and observed CEF runtime stay absent with WebView2 present.'}
     - {step: 21, expectation: 'Restart and recovery emit no runtime errors.'}
     results: [14, 15, 16, 17, 18, 19, 20, 21]
   native:
+  - {check: Windows Core process ownership, method: automated, reason: Hold handles to the driver-owned application and its WebView2 roots while checking the executable digest and sampling the mapped files and child tree on each start.}
   - {check: Two real releases and disk continuity, method: automated, reason: The tagged QA release exits before the current QA build takes the same disposable profile.}
   - {check: Traffic and module installation, method: automated, reason: Exact origin and icon counts are checked with a native registry query and independent file observation.}
   - {check: Production updater replacement, method: external, reason: The two verified binaries are built independently and no distribution installer runs.}

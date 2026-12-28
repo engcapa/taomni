@@ -33,7 +33,7 @@ class UpgradeEvidence(unittest.TestCase):
         ) + "\n" for path in ["/one", "/icons/one.png"]), encoding="utf8")
         self.ctx = SimpleNamespace(
             fixture_context=SimpleNamespace(case_id=CASE, case_dir=self.data, browser_upgrade={
-                "requests": requests(self.data), "retained": retained(self.data)}),
+                "candidateSha256": "a" * 64, "requests": requests(self.data), "retained": retained(self.data)}),
             case_dir=self.data, session=object(),
         )
 
@@ -45,8 +45,10 @@ class UpgradeEvidence(unittest.TestCase):
         finally:
             db.close()
 
-    def check(self, phase="startup", registry=None):
+    def check(self, phase="startup", registry=None, process=None):
+        process = process or {"pid": 100, "created": 12 if phase == "startup" else 13}
         with patch.object(observation, "isolated_data_root", return_value=self.data), \
+                patch.object(observation, "observe_core", return_value=process), \
                 patch.object(observation, "invoke", return_value=registry or {"value": []}):
             observation.run(self.ctx, phase)
         return (self.data / f"upgrade-{phase}.json").read_text(encoding="utf8")
@@ -84,6 +86,17 @@ class UpgradeEvidence(unittest.TestCase):
             self.ctx.case_dir = self.ctx.case_dir / "other"
             with self.assertRaisesRegex(StepError, "report directory"):
                 self.check()
+
+    def test_same_windows_process_cannot_count_as_a_restart(self):
+        with self.assertRaisesRegex(StepError, "new Windows process"):
+            self.check("restart")
+        original = {"pid": 50, "created": 77}
+        self.check(process=original)
+        with self.assertRaisesRegex(StepError, "new Windows process"):
+            self.check("restart", process=original)
+        # A recycled PID alone cannot identify an old Windows process.
+        restarted = json.loads(self.check("restart", process={"pid": 50, "created": 78}))
+        self.assertTrue(restarted["passed"])
 
     def test_a_different_case_or_phase_cannot_run_the_probe(self):
         with self.assertRaises(StepError):
@@ -137,6 +150,7 @@ class UpgradeEvidence(unittest.TestCase):
                                          "role": "origin", "path": url}) + "\n")
         self.ctx.fixture_context.case_id = browser_upgrade.BASELINE
         self.ctx.fixture_context.browser_upgrade = {
+            "candidateSha256": "a" * 64,
             "retained": retained(self.data, partitioned=True),
             "requests": requests(self.data, partitioned=True),
         }

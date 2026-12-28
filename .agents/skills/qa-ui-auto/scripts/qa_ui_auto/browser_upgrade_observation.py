@@ -1,8 +1,9 @@
-"""Read-only checks of the actual Windows v0.6.13 to candidate transition."""
+"""Read-only checks of two historical Windows releases upgrading to this candidate."""
 import json
 import os
 from pathlib import Path
 
+from .browser_core_windows import observe_core
 from .fixtures.backup_policy import isolated_data_root
 from .fixtures.browser_upgrade import BASELINE, SOURCES, retained, requests
 from .module_signed_observation import invoke
@@ -53,6 +54,13 @@ def run(ctx, phase):
         if "error" in registry or registry.get("value") != [] or os.path.lexists(data / "plugins/tao-browser"):
             raise StepError("The candidate installed or registered a browser module")
         record["absent"] = True
+        record["core"] = observe_core(ctx.session, before["candidateSha256"])
+        if phase == "startup":
+            owner.browser_upgrade_process = (record["core"]["pid"], record["core"]["created"])
+        else:
+            previous = getattr(owner, "browser_upgrade_process", None)
+            if not previous or previous == (record["core"]["pid"], record["core"]["created"]):
+                raise StepError("The candidate upgrade did not start a new Windows process")
         if partitioned:
             record["nativeWindows"] = candidate_windows(ctx.session)
         record["requests"] = requests(case_dir, partitioned=partitioned)
