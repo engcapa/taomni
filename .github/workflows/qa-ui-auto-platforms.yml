@@ -288,7 +288,7 @@ jobs:
         run: python -m unittest test_language_startup_observer test_sdk_startup_probe test_workspace_slow_sdk test_sdk_editor_input test_sdk_action_trace test_file_open_probe test_workspace_stage_trace test_project_tree_reveal test_browser_tracing test_workspace_tab_reveal test_native_contenteditable test_native_paced_input test_rdp_deferred_clipboard
       - name: Signed input, duration and build cache contracts
         if: ${{ !cancelled() && steps.tool-deps.outcome == 'success' }}
-        run: python -m unittest test_qa_wait_artifact test_ci_live_monitor test_ci_lanes test_native_wayland_button test_refresh_qa_durations test_ci_vendor_cache test_native_build_check test_frontend_cache
+        run: python -m unittest test_qa_wait_artifact test_ci_live_monitor test_ci_collect_archives test_ci_lanes test_native_wayland_button test_refresh_qa_durations test_ci_vendor_cache test_native_build_check test_frontend_cache
       - name: Linux package setup contracts
         if: ${{ !cancelled() && steps.tool-deps.outcome == 'success' }}
         run: python -m unittest test_ci_linux_setup test_ci_setup_protoc test_ci_cargo_artifact
@@ -904,11 +904,6 @@ jobs:
           cache: pip
           cache-dependency-path: .agents/skills/qa-ui-auto/requirements-ci.txt
       - run: python -m pip install pyyaml==6.0.2 jsonschema==4.25.1
-      - uses: ./.github/actions/qa-download-artifact
-        if: needs.plan.result == 'success'
-        with:
-          pattern: qa-*-${{ needs.plan.outputs.artifact_key }}
-          path: qa-downloads
       - uses: actions/download-artifact@v4
         if: always() && needs.zmodem-platforms.outputs.enabled == 'true'
         continue-on-error: true
@@ -917,7 +912,11 @@ jobs:
           path: zmodem-downloads
       - name: Collect reports without altering runner receipts
         if: needs.plan.result == 'success'
-        run: python .agents/skills/qa-ui-auto/scripts/ci_collect.py qa-downloads qa-ui-auto-report
+        env:
+          GH_TOKEN: ${{ github.token }}
+          QA_ARTIFACT_KEY: ${{ needs.plan.outputs.artifact_key }}
+          QA_HEAD: ${{ needs.plan.outputs.head }}
+        run: python .agents/skills/qa-ui-auto/scripts/ci_collect.py --github qa-ui-auto-report
       - name: Verify results
         if: needs.plan.result == 'success'
         run: python -m qa_ui_auto.ci report --selection qa-ui-auto-report/selection.json --reports qa-ui-auto-report

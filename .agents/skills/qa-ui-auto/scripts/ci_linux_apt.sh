@@ -55,3 +55,22 @@ _install_packages_once() {
     -o Acquire::Retries=3 -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15 \
     install -y --no-install-recommends "$@"
 }
+
+# Both mirrors serve the same pinned Xorg source. Never unpack a partial
+# response or an unverified replacement after an upstream connection stall.
+download_dummy_driver() {
+  local target="$1" base
+  local digest=351920a7fd0f759a3ac972a5999b3ffed46f07fb52a99f319bfb5b6a59d3dfaf
+  for base in https://www.x.org/releases https://mirror.csclub.uwaterloo.ca/x.org; do
+    if curl --fail --location --proto '=https' --connect-timeout 15 --max-time 60 \
+        --retry 1 --retry-all-errors --output "$target.partial" \
+        "$base/individual/driver/xf86-video-dummy-0.4.1.tar.xz" &&
+        echo "$digest  $target.partial" | sha256sum --check; then
+      mv "$target.partial" "$target"
+      return
+    fi
+    rm -f "$target.partial"
+  done
+  echo "No verified Xorg dummy driver source available" >&2
+  return 1
+}

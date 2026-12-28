@@ -1,15 +1,113 @@
-"""Restore artifact directories; never rewrite signed runner evidence."""
+"""Read original runner archives, preserving the bytes bound by each receipt."""
+from concurrent.futures import ThreadPoolExecutor
+import hashlib
+import json
+import os
 from pathlib import Path
+import re
 import shutil
+import subprocess
 import sys
+from tempfile import TemporaryDirectory
+import time
+import zipfile
 
-source, target = map(Path, sys.argv[1:])
-target.mkdir(parents=True, exist_ok=True)
-for artifact in source.iterdir():
-    if artifact.name.startswith('qa-selection-'):
-        shutil.copy2(artifact / 'selection.json', target / 'selection.json')
-    elif artifact.name.startswith('qa-'):
-        entry = artifact.name.removeprefix('qa-').rsplit('-', 1)[0]
-        shutil.copytree(artifact, target / entry, dirs_exist_ok=True)
-if not (target / 'selection.json').is_file():
-    raise SystemExit('Selection artifact missing: planning failed; no execution claimed')
+from ci_live_shards import GitHubArtifacts, expected_entries
+
+
+def restore(source, target):
+    target.mkdir(parents=True, exist_ok=True)
+    for artifact in source.iterdir():
+        if artifact.name.startswith('qa-selection-'):
+            shutil.copy2(artifact / 'selection.json', target / 'selection.json')
+        elif artifact.name.startswith('qa-'):
+            entry = artifact.name.removeprefix('qa-').rsplit('-', 1)[0]
+            shutil.copytree(artifact, target / entry, dirs_exist_ok=True)
+    if not (target / 'selection.json').is_file():
+        raise SystemExit('Selection artifact missing: planning failed; no execution claimed')
+
+
+def extract(path, digest, target, kind):
+    """Verify the full ZIP before selecting the unmodified aggregate inputs."""
+    with path.open("rb") as stream:
+        if "sha256:" + hashlib.file_digest(stream, "sha256").hexdigest() != digest:
+            raise ValueError("artifact SHA-256 mismatch")
+    patterns = {
+        "selection": r"selection\.json",
+        "frontend": r"vitest-(receipt|execution)\.json",
+        "entry": r"(ci-outcome|build-identity)\.json|run-[a-zA-Z0-9_-]+/(summary|runner_receipt)\.json",
+    }
+    with zipfile.ZipFile(path) as archive:
+        seen = set()
+        for member in archive.infolist():
+            name = member.filename
+            if not re.fullmatch(patterns[kind], name):
+                if kind == "entry" and name.endswith(("/summary.json", "/runner_receipt.json")):
+                    raise ValueError("unexpected nested evidence path")
+                continue
+            if name in seen:
+                raise ValueError(f"duplicate evidence: {name}")
+            seen.add(name)
+            output = target / name
+            output.parent.mkdir(parents=True, exist_ok=True)
+            with archive.open(member) as src, output.open("xb") as dst:
+                shutil.copyfileobj(src, dst)
+
+
+def download(client, artifact, target, kind):
+    for attempt in range(3):
+        try:
+            with TemporaryDirectory(dir=target.parent) as temp:
+                path = Path(temp) / "original.zip"
+                stage = Path(temp) / "evidence"
+                stage.mkdir()
+                endpoint = f"repos/{client.repository}/actions/artifacts/{int(artifact['id'])}/zip"
+                with path.open("wb") as stream:
+                    subprocess.run(["gh", "api", endpoint], stdout=stream, timeout=180, check=True)
+                extract(path, artifact["digest"], stage, kind)
+                if kind == "selection":
+                    (stage / "selection.json").replace(target / "selection.json")
+                else:
+                    stage.rename(target)
+                print(f"Verified {artifact['name']} ({path.stat().st_size} bytes)", flush=True)
+                return
+        except (OSError, ValueError, subprocess.SubprocessError, zipfile.BadZipFile) as exc:
+            if attempt == 2:
+                raise
+            print(f"Retrying {artifact['name']}: {type(exc).__name__}", flush=True)
+            time.sleep(3 * (attempt + 1))
+
+
+def collect(target, key):
+    client = GitHubArtifacts(os.environ["GITHUB_REPOSITORY"], os.environ["GITHUB_RUN_ID"])
+    target.mkdir(exist_ok=True, parents=True)
+    for attempt in range(3):
+        try:
+            listing = client.listing("artifacts")
+            break
+        except (OSError, ValueError, subprocess.SubprocessError):
+            if attempt == 2:
+                raise
+            time.sleep(5)
+    artifacts = {a["name"]: a for a in listing if not a["expired"]}
+    download(client, artifacts[f"qa-selection-{key}"], target, "selection")
+    plan = json.loads((target / "selection.json").read_bytes())
+    if (plan["run_id"] != client.run_id or plan["attempt"] != os.environ["GITHUB_RUN_ATTEMPT"]
+            or plan["head"] != os.environ["QA_HEAD"]):
+        raise ValueError("selection differs from the requested invocation")
+    requests = {entry: "entry" for entry in expected_entries(plan)}
+    requests.update({f"frontend-unit-shard-{n}": "frontend" for n in range(1, 5)})
+    # Absent shards remain absent. The strict report enumerates all their IDs.
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        pending = [pool.submit(download, client, artifacts[name], target / entry, kind)
+                   for entry, kind in requests.items()
+                   if (name := f"qa-{entry}-{key}") in artifacts]
+        for future in pending:
+            future.result()
+
+
+if __name__ == "__main__":
+    if sys.argv[1] == "--github":
+        collect(Path(sys.argv[2]), os.environ["QA_ARTIFACT_KEY"])
+    else:
+        restore(*map(Path, sys.argv[1:]))
