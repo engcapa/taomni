@@ -415,6 +415,31 @@ pub(crate) async fn orchestration_pty_review(
     }
 }
 
+#[cfg(target_os = "linux")]
+type AcpDecision = crate::orchestration::acp_actor::control::Request;
+#[cfg(not(target_os = "linux"))]
+type AcpDecision = serde_json::Value;
+
+#[tauri::command]
+pub(crate) async fn orchestration_acp_background(
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    request: AcpDecision,
+) -> Result<serde_json::Value, String> {
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = (window, state, request);
+        Err("orch.error.scopeDenied".into())
+    }
+    #[cfg(target_os = "linux")]
+    {
+        use crate::orchestration::acp_actor::control;
+        control::execute(&state.core.orchestration, window.label(), request)
+            .await
+            .map_err(|_| "orch.error.acpUnsynchronized".to_owned())
+    }
+}
+
 pub(super) fn handles(command: &str) -> bool {
     matches!(
         command,
@@ -422,6 +447,7 @@ pub(super) fn handles(command: &str) -> bool {
             | "orchestration_provider_accounts"
             | "orchestration_model_review"
             | "orchestration_pty_review"
+            | "orchestration_acp_background"
             | "orchestration_document_history"
             | "orchestration_document_recover"
             | "orchestration_billing_history"
@@ -438,6 +464,7 @@ pub(super) fn handle(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
         crate::commands::orchestration::orchestration_provider_accounts,
         crate::commands::orchestration::orchestration_model_review,
         crate::commands::orchestration::orchestration_pty_review,
+        crate::commands::orchestration::orchestration_acp_background,
         crate::commands::orchestration::orchestration_document_history,
         crate::commands::orchestration::orchestration_document_recover,
         crate::commands::orchestration::orchestration_billing_history,

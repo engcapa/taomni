@@ -4,6 +4,9 @@ use super::*;
 
 #[path = "acp_background.rs"]
 mod background;
+#[path = "acp_entities.rs"]
+mod entities;
+pub(super) use entities::Selection;
 
 #[derive(Default)]
 pub(super) struct State {
@@ -13,6 +16,7 @@ pub(super) struct State {
     turn: Option<Turn>,
     failed: bool,
     background: background::Background,
+    entities: entities::Entities,
     closing: Option<u64>,
     closed: bool,
 }
@@ -193,6 +197,26 @@ impl State {
         let session = nonempty(&params["sessionId"]).ok_or_else(invalid)?;
         let update = &params["update"];
         let kind = nonempty(&update["sessionUpdate"]).ok_or_else(invalid)?;
+        // Child updates never become events or foreground state for the
+        // parent. Each replay barrier is scoped to its own session.
+        let root = self
+            .opening
+            .as_ref()
+            .and_then(|open| open.session.as_deref())
+            .or(bound);
+        let new_session = self.opening.as_ref().is_some_and(|open| !open.resume);
+        if let Some(root) =
+            root.or_else(|| (new_session && kind == "state_update").then_some(session))
+        {
+            if session != root && !self.entities.child_of(root, session) {
+                // A frame for a foreign session cannot claim, replace or
+                // advance the root, even before the first accepted update.
+                return Ok(());
+            }
+            let resuming = self.opening.as_ref().is_some_and(|open| open.resume);
+            self.entities.bind(root, resuming)?;
+            self.entities.observe(session, update)?;
+        }
         if let Some(open) = &mut self.opening {
             if open.session.as_deref().is_some_and(|sid| sid != session) {
                 return Ok(());
@@ -277,6 +301,46 @@ impl State {
         }
         turn.inserted = Some(id.into());
         Ok(id.into())
+    }
+
+    fn reviewing(&self) -> bool {
+        !self.failed
+            && !self.closed
+            && self.opening.is_none()
+            && self.closing.is_none()
+            && self.foreground == Foreground::Idle
+            && !self.background.quiet()
+            && self.turn.as_ref().is_some_and(|t| {
+                t.started && t.ended.is_some() && t.inserted.is_some() && t.inserted == t.observed
+            })
+    }
+
+    pub(super) fn inspect(
+        &mut self,
+        binding: String,
+        now: i64,
+    ) -> Result<Value, OrchestrationError> {
+        if !self.reviewing() {
+            return Err(invalid());
+        }
+        self.entities.inspect(binding, now)
+    }
+
+    pub(super) fn select(
+        &mut self,
+        token: &str,
+        ordinal: usize,
+        binding: &str,
+        now: i64,
+    ) -> Result<Selection, OrchestrationError> {
+        if !self.reviewing() {
+            return Err(invalid());
+        }
+        self.entities.select(token, ordinal, binding, now)
+    }
+
+    pub(super) fn current(&self, selection: &Selection, now: i64) -> bool {
+        self.reviewing() && self.entities.current(selection, now)
     }
 
     pub(super) fn closing(&self, id: u64) -> bool {

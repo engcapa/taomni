@@ -24,6 +24,17 @@ impl ActorEventCursor {
         }
     }
 
+    // A resident process keeps its original cursor across a lease rotation.
+    // Bind a control to the live turn, not just the latest dispatch epoch.
+    #[cfg(target_os = "linux")]
+    pub(super) fn controls(&self, launch: u64, generation: u64, session: &str, turn: &str) -> bool {
+        self.launch_epoch == launch
+            && self.generation == generation
+            && self.session.as_deref() == Some(session)
+            && self.turn.as_deref() == Some(turn)
+            && !self.ended_turns.contains(turn)
+    }
+
     pub(super) fn accepts(&mut self, env: &AdapterEventEnvelope) -> bool {
         if env.attempt_epoch != self.launch_epoch
             || env.context_generation != self.generation
@@ -148,4 +159,40 @@ mod tests {
         };
         assert!(cursor.accepts(&env));
     }
+}
+
+#[test]
+#[cfg(target_os = "linux")]
+fn r122_resident_controls_bind_to_the_active_physical_turn() {
+    let mut cursor = ActorEventCursor::new(4, 7, Some("s".into()));
+    let mut env = AdapterEventEnvelope {
+        attempt_epoch: 4,
+        context_generation: 7,
+        session_ref: "s".into(),
+        turn_ref: Some("acp-2".into()),
+        source_seq: 1,
+        event: AdapterEvent::PromptAccepted {
+            turn_id: "acp-2".into(),
+        },
+    };
+    assert!(!cursor.controls(4, 7, "s", "acp-2"));
+    assert!(cursor.accepts(&env));
+    assert!(cursor.controls(4, 7, "s", "acp-2"));
+    assert!(!cursor.controls(5, 7, "s", "acp-2"));
+    assert!(!cursor.controls(4, 8, "s", "acp-2"));
+    assert!(!cursor.controls(4, 7, "other", "acp-2"));
+    assert!(!cursor.controls(4, 7, "s", "acp-4"));
+    env.source_seq += 1;
+    env.event = AdapterEvent::ForegroundEnded {
+        stop_reason: "end_turn".into(),
+    };
+    assert!(cursor.accepts(&env));
+    assert!(!cursor.controls(4, 7, "s", "acp-2"));
+    env.turn_ref = Some("acp-4".into());
+    env.source_seq += 1;
+    env.event = AdapterEvent::PromptAccepted {
+        turn_id: "acp-4".into(),
+    };
+    assert!(cursor.accepts(&env));
+    assert!(cursor.controls(4, 7, "s", "acp-4"));
 }

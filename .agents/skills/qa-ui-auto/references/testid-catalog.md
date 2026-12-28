@@ -4084,6 +4084,10 @@
 - `[data-testid="fleet-pty-send"]` — interactive [optional] — F-WS-6.fleet-pty-send
 - `[data-testid="fleet-pty-accept"]` — interactive [optional] — F-WS-6.fleet-pty-accept
 - `[data-testid="fleet-pty-fail"]` — interactive [optional] — F-WS-6.fleet-pty-fail
+- `[data-testid="fleet-acp-inspect"]` — interactive [optional] — F-WS-6.fleet-acp-inspect
+- `[data-testid="fleet-acp-choice"]` — interactive [optional] — F-WS-6.fleet-acp-choice
+- `[data-testid="fleet-acp-cancel"]` — interactive [optional] — F-WS-6.fleet-acp-cancel
+- `[data-testid="fleet-acp-notice"]` — display [optional] — F-WS-6.fleet-acp-notice
 - `[data-testid="fleet-pty-plan"]` — display [optional] — F-WS-6.fleet-pty-plan
 - `[data-testid="fleet-approve-pty"]` — interactive [optional] — F-WS-6.fleet-approve-pty
 - `[data-testid="fleet-acp-background"]` — display [optional] — F-WS-6.fleet-acp-background

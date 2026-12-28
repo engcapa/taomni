@@ -21,6 +21,7 @@ pub(crate) fn is_main_only_event(event: &OrchestrationEvent) -> bool {
             | "provider.rotation_blocked"
             | "pty.input"
             | "pty.reviewed"
+            | "dispatch.acp_cancel"
             | "model.requested"
             | "model.dispatched"
             | "model.receipt"
@@ -290,6 +291,8 @@ impl OrchestrationStore {
                 "model.review".into(),
                 #[cfg(target_os = "linux")]
                 "model.responses".into(),
+                #[cfg(target_os = "linux")]
+                "acp.cancel".into(),
             ],
             generation: self.generation.clone(),
             watermark_seq: watermark.to_string(),

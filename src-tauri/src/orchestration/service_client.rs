@@ -188,6 +188,13 @@ impl OrchestrationClient {
         Ok(())
     }
 
+    #[cfg(target_os = "linux")]
+    pub(super) fn active_supervisor(
+        &self,
+    ) -> Option<Arc<super::supervisor::OrchestrationSupervisor>> {
+        self.supervisor.lock().ok()?.as_ref()?.current()
+    }
+
     pub fn is_supervisor_running(&self) -> bool {
         self.supervisor.lock().map(|g| g.is_some()).unwrap_or(false)
     }

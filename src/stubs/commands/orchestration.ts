@@ -10,7 +10,7 @@ import type {
   OrchestrationRun,
   OrchestrationTask,
 } from "../../lib/orchestration/ipc";
-import { accountFixture, isolationFixture, modelFixture, ptyFixture } from "./orchestrationAccounts";
+import { acpFixture, accountFixture, isolationFixture, modelFixture, ptyFixture } from "./orchestrationAccounts";
 import { subscriptionFixture } from "./orchestrationSubscription";
 import { cliFixture, localReceiptFixture, resetCliFixture } from "./orchestrationCli";
 import { retentionFixture, resetRetentionFixture } from "./orchestrationRetention";
@@ -219,6 +219,7 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
   if (cmd === "orchestration_subscribe") {
     return subscriptionFixture(state, SAMPLE_DIFF_LINES) as T;
   }
+  if (cmd === "orchestration_acp_background") return acpFixture(args, state.generation) as T;
   if (cmd === "orchestration_pty_review") return ptyFixture(args, state.generation) as T;
   if (cmd === "orchestration_model_review") return modelFixture(args, state.generation) as T;
   if (cmd === "orchestration_provider_accounts") return accountFixture(args, state.generation) as T;

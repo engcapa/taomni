@@ -16836,6 +16836,22 @@ controls:
   selector: '[data-testid="fleet-pty-fail"]'
   kind: interactive
   optional: true
+- id: fleet-acp-inspect
+  selector: '[data-testid="fleet-acp-inspect"]'
+  kind: interactive
+  optional: true
+- id: fleet-acp-choice
+  selector: '[data-testid="fleet-acp-choice"]'
+  kind: interactive
+  optional: true
+- id: fleet-acp-cancel
+  selector: '[data-testid="fleet-acp-cancel"]'
+  kind: interactive
+  optional: true
+- id: fleet-acp-notice
+  selector: '[data-testid="fleet-acp-notice"]'
+  kind: display
+  optional: true
 - id: fleet-pty-plan
   selector: '[data-testid="fleet-pty-plan"]'
   kind: display
@@ -17206,6 +17222,8 @@ R47：`TC-AGENT-030` 原有浏览器流程与精确控件保持不变；新增 n
 
 
 R78 由 `TC-AGENT-005` R3 核对同一派发的多张审批单、边界按钮和只拒绝当前目标。
+
+R122–R124 由 `TC-AGENT-049` 核对 ACP v2 单项取消、子会话前台范围、放弃决定、未知回执、切换与槽位保留。托管单独核对实时能力、权限撤回、分层回放和终止证明。
 
 R119–R121 由 `TC-AGENT-048` 核对独立只读 PTY 计划、人工确认和取消、输出提示与真退出分离、错误回执及切换后清理。另需 Linux 各版本实机与工具隔离证据。
 

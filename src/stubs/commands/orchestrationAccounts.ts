@@ -93,3 +93,22 @@ export function ptyFixture(args: Record<string, unknown>, generation: string) {
     prompt: exited ? null : "Explain the public example",
   };
 }
+
+export function acpFixture(args: Record<string, unknown>, generation: string) {
+  const request = args.request as Record<string, unknown> | undefined;
+  if (new URLSearchParams(window.location.search).get("fleetFixture") !== "acp-background"
+    || request?.generation !== generation || request.answer !== undefined
+    || request.taskId !== "T-141" || request.dispatchId !== "disp-141") {
+    throw new Error("A live ACP v2 session is required");
+  }
+  return {
+    generation, taskId: request.taskId, dispatchId: request.dispatchId, status: "available",
+    review: "70000000-0000-4000-8000-000000000001", expiresAtMs: Date.now() + 60_000,
+    items: [
+      { kind: "terminal", ordinal: 1, parent: 0, attempted: false },
+      { kind: "subagent", ordinal: 2, parent: 0, attempted: false },
+      { kind: "toolCall", ordinal: 3, parent: 2, attempted: false },
+      { kind: "terminal", ordinal: 4, parent: 0, attempted: true },
+    ],
+  };
+}

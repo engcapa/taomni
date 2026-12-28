@@ -1,6 +1,8 @@
+import { acpEN, acpZHCN } from "./orchestrationAcp";
 import { ptyEN, ptyZHCN } from "./orchestrationPty";
 
 export const automationEN = {
+  ...acpEN,
   ...ptyEN,
   macHelperComplete: "macOS helper checks passed",
   macHelperIncomplete: "macOS helper checks incomplete",
@@ -224,6 +226,7 @@ export const automationEN = {
 };
 
 export const automationZHCN = {
+  ...acpZHCN,
   ...ptyZHCN,
   macHelperComplete: "macOS 辅助程序检查通过",
   macHelperIncomplete: "macOS 辅助程序检查未完成",

@@ -17,6 +17,8 @@ use tokio::sync::Notify;
 use tokio_util::sync::CancellationToken;
 
 pub struct RuntimeSupervisorHandle {
+    #[cfg(target_os = "linux")]
+    runtime: std::sync::Weak<OrchestrationSupervisor>,
     stop: Arc<AtomicBool>,
     wake: Arc<Notify>,
     cancel: CancellationToken,
@@ -41,6 +43,8 @@ impl RuntimeSupervisorHandle {
                 .with_provider_binaries(codex_binary, acp_binary),
         );
 
+        #[cfg(target_os = "linux")]
+        let runtime = Arc::downgrade(&supervisor);
         let handle = std::thread::Builder::new()
             .name("fleet-supervisor".into())
             .spawn(move || {
@@ -62,11 +66,21 @@ impl RuntimeSupervisorHandle {
             .map_err(|e| format!("failed to spawn fleet supervisor thread: {e}"))?;
 
         Ok(Self {
+            #[cfg(target_os = "linux")]
+            runtime,
             stop,
             wake,
             cancel,
             thread: Mutex::new(Some(handle)),
         })
+    }
+
+    #[cfg(target_os = "linux")]
+    pub(super) fn current(&self) -> Option<Arc<OrchestrationSupervisor>> {
+        if self.stop.load(Ordering::Acquire) || self.cancel.is_cancelled() {
+            return None;
+        }
+        self.runtime.upgrade()
     }
 
     pub fn stop(&self) {

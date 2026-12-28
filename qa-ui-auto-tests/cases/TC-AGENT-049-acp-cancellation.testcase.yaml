@@ -1,0 +1,197 @@
+id: TC-AGENT-049
+title: Review an ACP v2 background cancellation and keep uncertain work active
+description: Browser projection only. Every cancellation is refused by the fixture. No process or service is contacted.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 90
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=acp-background
+- vault_first_run: qa-agent-049
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- assert_text:
+    selector: '[data-testid="fleet-acp-background"]'
+    contains: Child sessions 1
+- assert_not_visible: '[data-testid="fleet-acp-choice"]'
+- click: '[data-testid="fleet-acp-inspect"]'
+- assert_text:
+    selector: '[data-testid="fleet-acp-choice"]'
+    contains: 'Terminal #4 · cancellation already requested'
+- assert_disabled: '[data-testid="fleet-acp-cancel"]'
+- select_option:
+    selector: '[data-testid="fleet-acp-choice"]'
+    value: '3'
+- assert_enabled: '[data-testid="fleet-acp-cancel"]'
+- click: '[data-testid="fleet-acp-cancel"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: 'Tool call #3 in child session #2'
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- press:
+    selector: '[data-testid="confirm-dialog-cancel"]'
+    key: Escape
+- assert_focus_on: '[data-testid="fleet-acp-cancel"]'
+- assert_not_visible: '[data-testid="fleet-acp-notice"]'
+- select_option:
+    selector: '[data-testid="fleet-acp-choice"]'
+    value: '2'
+- click: '[data-testid="fleet-acp-cancel"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: 'foreground work in Child session #2'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Its background items can keep running
+- click: '[data-testid="confirm-dialog-confirm"]'
+- assert_text:
+    selector: '[data-testid="fleet-acp-notice"]'
+    contains: Cancellation could not be confirmed
+- assert_focus_on: '[data-testid="fleet-acp-inspect"]'
+- assert_not_visible: '[data-testid="fleet-acp-cancel"]'
+- assert_text:
+    selector: '[data-testid="fleet-acp-background"]'
+    contains: execution slot remains in use
+- assert_enabled: '[data-testid="fleet-task-stop"]'
+- click: '[data-testid="fleet-task-item-T-142"]'
+- assert_text:
+    selector: '[data-testid="fleet-acp-background"]'
+    contains: Background work has not been verified
+- assert_not_visible: '[data-testid="fleet-acp-inspect"]'
+- assert_not_visible: '[data-testid="fleet-acp-notice"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Inspect the current cancellation options, choose a child tool, then abandon the decision with the keyboard.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-SEL-01
+    - UI-KEY-01
+    - UI-DLG-06
+    - UI-PAT-06
+    - UI-I18N-01
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 9
+    - 12
+    - 14
+    - 17
+    checkpoints:
+    - step: 3
+      expectation: The desktop is ready.
+    - step: 5
+      expectation: Fleet is connected.
+    - step: 7
+      expectation: The foreground is idle and the slot is still held.
+    - step: 8
+      expectation: No object is selected automatically.
+    - step: 10
+      expectation: A previous cancellation remains visible.
+    - step: 11
+      expectation: Cancel requires an explicit choice.
+    - step: 13
+      expectation: The current tool has its own permission to cancel.
+    - step: 15
+      expectation: The child and target are identified together.
+    - step: 16
+      expectation: The safer action starts focused.
+    - step: 18
+      expectation: Cancellation returns to the original control.
+    - step: 19
+      expectation: Escape sent no request.
+    results:
+    - 3
+    - 5
+    - 7
+    - 8
+    - 10
+    - 11
+    - 13
+    - 15
+    - 16
+    - 18
+    - 19
+  - id: R2
+    requirement: A child cancellation targets its foreground only. Missing receipts and task changes cannot release the slot or
+      resend.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-SEL-01
+    - UI-DLG-06
+    - UI-PAT-06
+    - UI-I18N-01
+    actions:
+    - 20
+    - 21
+    - 24
+    - 30
+    checkpoints:
+    - step: 22
+      expectation: The scope excludes unrelated background work.
+    - step: 23
+      expectation: The effect is explained before confirmation.
+    - step: 25
+      expectation: No native response is available in this browser fixture.
+    - step: 26
+      expectation: A new decision requires another inspection.
+    - step: 27
+      expectation: No repeated action is available.
+    - step: 28
+      expectation: A missing receipt cannot complete the dispatch.
+    - step: 29
+      expectation: The independent whole-session stop remains available.
+    - step: 31
+      expectation: An unreported snapshot is not empty.
+    - step: 32
+      expectation: An unverified list grants no individual control.
+    - step: 33
+      expectation: No result leaks from the previous session.
+    - step: 34
+      expectation: No runtime errors.
+    results:
+    - 22
+    - 23
+    - 25
+    - 26
+    - 27
+    - 28
+    - 29
+    - 31
+    - 32
+    - 33
+    - 34
+  visual:
+  - check: Long and short lists, confirmation and focus
+    method: manual
+    reason: Verify 12 and 13 options, keyboard navigation and focus, both themes, languages, font endpoints, detached windows and
+      IME.
+  native:
+  - check: Current ACP v2 capability, cancellation, signature and replay
+    method: external
+    reason: Use an isolated paired peer. Verify exact session and entity, revocation during a pending write, child versus tool
+      cancellation, blocked replay, unknown delivery, final terminal and idle events, uninterrupted siblings and root close. Record
+      no provider content or raw session identifiers.
+ui_standard:
+- UI-BTN-01
+- UI-BTN-04
+- UI-DLG-06
+- UI-I18N-01
+- UI-KEY-01
+- UI-PAT-06
+- UI-SEL-01

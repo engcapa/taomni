@@ -153,6 +153,18 @@ jobs:
           timeout 5m cargo test --locked --lib orchestration_native_pinned_worker_verifies_actual_acp_mount -- --ignored --test-threads=1 2>&1 | tee ../evidence/acp-mount.log
           grep -F 'orchestration_native_pinned_worker_verifies_actual_acp_mount ... ok' ../evidence/acp-mount.log
           grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/acp-mount.log
+          (
+            peer_dir="$(mktemp -d "$RUNNER_TEMP/taomni-acp.XXXXXXXX")"
+            trap 'rm -f "$peer_dir/peer" && rmdir "$peer_dir"' EXIT
+            export TAOMNI_ORCH_ACP_BIN="$peer_dir/peer"
+            install -m 700 tests/fixtures/acp-control.py "$TAOMNI_ORCH_ACP_BIN"
+            cli_sha="$(sha256sum "$TAOMNI_QA_CLI" | cut -d' ' -f1)"
+            peer_sha="$(sha256sum "$TAOMNI_ORCH_ACP_BIN" | cut -d' ' -f1)"
+            export TAOMNI_ORCH_ACP_V2_PIN="$(printf '{"name":"background.qa","version":"1.0","workerSha256":"%s","cliSha256":"%s"}' "$peer_sha" "$cli_sha")"
+            timeout 5m cargo test --locked --lib orchestration_native_acp_individual_controls_preserve_siblings_and_slot -- --ignored --test-threads=1 2>&1 | tee ../evidence/acp-background.log
+            grep -F 'orchestration_native_acp_individual_controls_preserve_siblings_and_slot ... ok' ../evidence/acp-background.log
+            grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/acp-background.log
+          )
           timeout 5m cargo test --locked --lib orchestration_native_pty_dispatch_reads_reviews_and_exits_without_host_lease -- --ignored --test-threads=1 2>&1 | tee ../evidence/pty-session.log
           grep -F 'orchestration_native_pty_dispatch_reads_reviews_and_exits_without_host_lease ... ok' ../evidence/pty-session.log
           grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/pty-session.log
@@ -239,6 +251,8 @@ jobs:
           grep -F 'r60_resume_requires_ordered_replay_and_matching_current_state_before_reply ... ok' ../evidence/unit-regressions.log
           grep -F 'r60_insertion_and_live_idle_are_independent_and_duplicates_do_not_complete_twice ... ok' ../evidence/unit-regressions.log
           grep -F 'r60_v2_requires_info_and_typed_permission_subject ... ok' ../evidence/unit-regressions.log
+          grep -F 'r122_acp_uses_live_capability_and_exact_rpc_without_releasing_slot ... ok' ../evidence/unit-regressions.log
+          grep -F 'r122_each_child_resume_needs_its_own_replay_marker_and_fresh_capabilities ... ok' ../evidence/unit-regressions.log
           grep -F 'r115_live_background_snapshots_require_explicit_clear_before_releasing ... ok' ../evidence/unit-regressions.log
           grep -F 'r115_parent_close_suppresses_normal_idle_and_requires_foreground_stop ... ok' ../evidence/unit-regressions.log
           grep -F 'r115_background_evidence_is_bound_to_live_actor_and_holds_slot ... ok' ../evidence/unit-regressions.log

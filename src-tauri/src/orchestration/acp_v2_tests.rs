@@ -259,3 +259,6 @@ fn r115_parent_close_suppresses_normal_idle_and_requires_foreground_stop() {
     assert!(state.observe(&final_update, Some("s")).is_err());
     assert!(prompt(&mut state).is_err());
 }
+
+#[path = "acp_entity_tests.rs"]
+mod controls;
