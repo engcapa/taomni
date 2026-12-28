@@ -1,0 +1,24 @@
+import { useT } from "../../lib/i18n";
+
+export function FleetStartupIssue({ error }: { error: string }) {
+  const t = useT();
+  switch (error) {
+    case "orch.error.windowsProfileReview":
+      return <div data-testid="fleet-profile-help" className="space-y-1">
+        <p>{t("orchestration.windowsProfileReview")}</p>
+        <code className="select-text break-all">{'taomni-cli orchestration profile-privacy --profile-dir "<data-directory>" --json'}</code>
+        <p>{t("orchestration.windowsProfileRoot")}</p>
+        <p>{t("orchestration.windowsProfileStop")}</p>
+      </div>;
+    case "orch.error.writerBusy":
+      return t("orchestration.fleetWriterBusy");
+    case "orch.error.ipcUnavailable":
+      return t("orchestration.fleetIpcUnavailable");
+    case "orch.error.runtimeUnavailable":
+      return t("orchestration.fleetUnavailable");
+    case "orch.error.pricingRefreshSuperseded":
+      return t("orchestration.usagePricingSuperseded");
+    default:
+      return error;
+  }
+}

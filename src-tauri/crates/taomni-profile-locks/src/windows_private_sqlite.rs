@@ -18,6 +18,12 @@ struct Root {
 
 impl Root {
     fn open(path: &Path, write: bool) -> io::Result<Self> {
+        let root = Self::pin(path, write)?;
+        root.verify()?;
+        Ok(root)
+    }
+
+    fn pin(path: &Path, write: bool) -> io::Result<Self> {
         use std::path::{Component, Prefix};
         if !path.is_absolute()
             || !matches!(path.components().next(), Some(Component::Prefix(p))
@@ -49,12 +55,12 @@ impl Root {
             dir,
             _parents: parents,
         };
-        root.verify()?;
+        root.verify_container()?;
         Ok(root)
     }
 
     fn verify(&self) -> io::Result<()> {
-        self.dir.verify_root()?;
+        self.verify_container()?;
         if !self
             .dir
             .identity
@@ -62,6 +68,11 @@ impl Root {
         {
             return Err(unsafe_object());
         }
+        Ok(())
+    }
+
+    fn verify_container(&self) -> io::Result<()> {
+        self.dir.verify_root()?;
         for ancestor in &self.dir._inheritance {
             if self
                 .dir
@@ -245,14 +256,51 @@ pub fn review_orchestration_acl(
     path: &Path,
     confirm: impl FnOnce(&[&'static str], &[u8]) -> bool,
 ) -> io::Result<bool> {
-    const WRITE_DAC: u32 = 0x0004_0000;
+    review_profile_acl(path, false, confirm)
+}
+
+#[path = "windows_directory_review.rs"]
+mod directory_review;
+const WRITE_DAC: u32 = 0x0004_0000;
+
+fn apply_dacl(file: &File, descriptor: &Descriptor) -> io::Result<()> {
     const DACL_SECURITY_INFORMATION: u32 = 4;
     const PROTECTED_DACL_SECURITY_INFORMATION: u32 = 0x8000_0000;
-    let root = Root::open(path, false)?;
+    let ok = unsafe {
+        SetKernelObjectSecurity(
+            file.as_raw_handle(),
+            DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION,
+            descriptor.0,
+        )
+    };
+    if ok == 0 {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(())
+}
+
+/// Including the shared desktop directory requires a separate CLI opt-in.
+/// Pin all desktop database markers offline, but only change the root and
+/// named Agent files. This is not recursive remediation of other modules.
+pub fn review_profile_acl(
+    path: &Path,
+    include_root: bool,
+    confirm: impl FnOnce(&[&'static str], &[u8]) -> bool,
+) -> io::Result<bool> {
+    let mut root = Root::pin(path, false)?;
+    let directory = if include_root {
+        Some(directory_review::DirectoryReview::pin(path, &root)?)
+    } else {
+        root.verify()?;
+        None
+    };
     let mut pinned = Vec::new();
     let mut changes = Vec::new();
     let mut snapshot = Vec::new();
     append_identity(&mut snapshot, file_info(&root.dir.handle, true)?);
+    if let Some(review) = &directory {
+        review.append(&mut snapshot);
+    }
     let mut database = false;
     for name in PROFILE_FILES {
         let file = match root.dir.open_child(name, READ | WRITE_DAC, 0, OPEN, None) {
@@ -280,27 +328,34 @@ pub fn review_orchestration_acl(
             changes.push(Candidate { file, name, review });
         }
     }
-    root.verify()?;
-    let names = changes.iter().map(|entry| entry.name).collect::<Vec<_>>();
+    root.verify_container()?;
+    let mut names = changes.iter().map(|entry| entry.name).collect::<Vec<_>>();
+    if directory.as_ref().is_some_and(|review| review.change) {
+        names.insert(0, ".");
+    }
     if !confirm(&names, &snapshot) || names.is_empty() {
         return Ok(false);
     }
-    let sd = Descriptor::from_sddl(&root.dir.identity.private_file_sddl())?;
+    if let Some(review) = &directory {
+        review.recheck(&root)?;
+    }
     for entry in &changes {
-        root.verify()?;
         if file_review(&root, &entry.file)? != entry.review {
             return Err(unsafe_object());
         }
-        let ok = unsafe {
-            SetKernelObjectSecurity(
-                entry.file.as_raw_handle(),
-                DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION,
-                sd.0,
-            )
-        };
-        if ok == 0 {
-            return Err(io::Error::last_os_error());
+    }
+    for file in &pinned {
+        root.verify_file(file)?;
+    }
+    // Protect existing files first. A partial failure leaves the nonprivate
+    // root unchanged and therefore still denied by the SQLite opener.
+    let sd = Descriptor::from_sddl(&root.dir.identity.private_file_sddl())?;
+    for entry in &changes {
+        root.verify_container()?;
+        if file_review(&root, &entry.file)? != entry.review {
+            return Err(unsafe_object());
         }
+        apply_dacl(&entry.file, &sd)?;
         if !root
             .dir
             .identity
@@ -308,6 +363,9 @@ pub fn review_orchestration_acl(
         {
             return Err(unsafe_object());
         }
+    }
+    if let Some(review) = &directory {
+        review.apply(&mut root)?;
     }
     root.verify()?;
     for file in pinned.iter().chain(changes.iter().map(|entry| &entry.file)) {

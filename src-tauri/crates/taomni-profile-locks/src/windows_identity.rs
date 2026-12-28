@@ -150,12 +150,29 @@ impl LogonIdentity {
     // Only tighten ordinary read-sharing on an owner-controlled legacy file.
     // Replacing deny ACEs could grant rights the owner did not previously have.
     pub(super) fn legacy_read_acl(&self, file: BorrowedHandle<'_>) -> io::Result<Vec<u8>> {
+        self.migration_acl(file, false)
+    }
+
+    pub(super) fn legacy_directory_acl(&self, dir: BorrowedHandle<'_>) -> io::Result<Vec<u8>> {
+        self.migration_acl(dir, true)
+    }
+
+    fn migration_acl(&self, file: BorrowedHandle<'_>, directory: bool) -> io::Result<Vec<u8>> {
         let acl = actual_acl(file)?;
+        // A legacy directory may grant inheritable read/traverse. Do not
+        // discard denies or broaden an inherit-only or partial owner grant.
+        const INHERITED: u8 = 0x10;
+        const OBJECT_AND_CONTAINER: u8 = 0x03;
+        let allowed = if directory {
+            INHERITED | OBJECT_AND_CONTAINER
+        } else {
+            INHERITED
+        };
         if !self.trusted_container_acl(&acl)
             || acl
                 .entries
                 .iter()
-                .any(|ace| ace.kind != 0 || ace.flags & !0x10 != 0)
+                .any(|ace| ace.kind != 0 || ace.flags & !allowed != 0)
             || !acl
                 .entries
                 .iter()

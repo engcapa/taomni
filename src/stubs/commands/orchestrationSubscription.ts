@@ -1,0 +1,85 @@
+import type {
+  OrchestrationApproval,
+  OrchestrationQuestion,
+  OrchestrationRun,
+  OrchestrationSubscriptionSnapshot,
+  OrchestrationTask,
+} from "../../lib/orchestration/ipc";
+import { budgetRenewalFixtureActive } from "./orchestrationBudget";
+import { addDocumentReview } from "./orchestrationCli";
+import { usagePricingFixture } from "./orchestrationUsage";
+
+interface SubscriptionState {
+  fixtureApplied?: string;
+  generation: string;
+  seq: number;
+  maxConcurrentSlots: number;
+  runs: OrchestrationRun[];
+  tasks: OrchestrationTask[];
+  approvals: OrchestrationApproval[];
+  questions: OrchestrationQuestion[];
+}
+
+export function subscriptionFixture(
+  state: SubscriptionState,
+  lines: NonNullable<OrchestrationTask["review"]>["lines"],
+): OrchestrationSubscriptionSnapshot {
+  const fixture = new URLSearchParams(window.location.search).get("fleetFixture");
+  if (fixture === "profile-review" || fixture === "writer-busy") {
+    throw new Error(JSON.stringify({
+      code: "RUNTIME_UNAVAILABLE",
+      retryable: false,
+      messageKey: fixture === "writer-busy" ? "orch.error.writerBusy" : "orch.error.windowsProfileReview",
+    }));
+  }
+  if ((fixture === "settled-retry" || fixture === "archived-run" || fixture === "cancelled-plan") && state.fixtureApplied !== fixture) {
+    state.fixtureApplied = fixture;
+    state.runs = state.runs.map((run) => run.id === "run-billing-1" ? { ...run, state: fixture === "archived-run" ? "archived" : "settled" } : run);
+    state.tasks = state.tasks.map((task) => task.runId === "run-billing-1"
+      ? fixture === "cancelled-plan"
+        ? { ...task, planOnly: false, state: "cancelled", dispatchState: null, attemptCount: 0,
+            activeDispatchId: null, failureReason: "PLAN_CANCELLED_UNAPPROVED", retryBlocked: true,
+            uiKind: "done" }
+        : { ...task, state: task.id === "T-143" ? "failed" : "completed", dispatchState: "settled",
+            activeDispatchId: null, failureReason: null, retryBlocked: false, uiKind: "done" }
+      : task);
+  }
+  if (fixture === "approval-queue") addDocumentReview(state.approvals);
+  const activeSlots = state.tasks.filter((t) => t.state === "running").length;
+  const snapshot: OrchestrationSubscriptionSnapshot = {
+    subscriptionId: `sub-browser-${Date.now()}`,
+    // Explicit browser-only renderer fixture. It does not simulate actual
+    // provider dispatch or mobile authority.
+    ...((fixture === "run-tools" || fixture === "frozen-run")
+      ? { windowLabel: "main", capabilities: ["run.tools", "run.plan", "document.proposals"] } : {}),
+    ...(usagePricingFixture() ? { capabilities: ["usage-ledger"] } : {}),
+    ...(budgetRenewalFixtureActive() ? { windowLabel: "main", capabilities: ["run.tools"] } : {}),
+    generation: state.generation,
+    watermarkSeq: String(state.seq),
+    runs: state.runs.map((run) => fixture === "frozen-run" && run.id === "run-billing-1"
+      ? { ...run, state: "frozen" as const } : run),
+    tasks: state.tasks.map((task) => ({
+      ...task,
+      ...(fixture === "run-tools" && task.id === "T-141"
+        ? { dispatchState: "active" as const, requestedScope: [...(task.requestedScope ?? []), "redis.info_readonly", "viewer.read_docx", "fs.stat", "document.edit"] } : {}),
+      ...(fixture === "frozen-run" && task.id === "T-141"
+        ? { state: "failed" as const, dispatchState: "fenced" as const, failureReason: "EXIT_UNVERIFIED" } : {}),
+      slotHeld: task.state === "running",
+      review: task.review ?? {
+        id: task.id,
+        path: "src/payments/callback.ts",
+        baseBlob: "blob-base-1",
+        reviewedBlob: `blob-rev-${task.id}`,
+        viewed: false,
+        lines,
+      },
+    })),
+    approvals: structuredClone(state.approvals),
+    questions: structuredClone(state.questions),
+    settings: {
+      maxConcurrentSlots: state.maxConcurrentSlots,
+      activeSlots,
+    },
+  };
+  return snapshot;
+}

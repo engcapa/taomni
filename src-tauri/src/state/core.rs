@@ -50,11 +50,11 @@ impl CoreState {
         )
         .unwrap_or_else(|error| {
             tracing::error!(%error, "Persistent orchestration unavailable, disabling Fleet");
-            let disabled = crate::orchestration::OrchestrationService::open_in_memory(
+            let mut disabled = crate::orchestration::OrchestrationService::open_in_memory(
                 profile.generation.as_str(),
             )
             .expect("disabled orchestration service");
-            disabled.shutdown();
+            disabled.disable_after_open_failure(&error);
             disabled
         });
         // A persisted Vault starts locked after Core restart. Do not admit

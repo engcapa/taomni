@@ -48,7 +48,7 @@ Commands:
 - `taomni-cli skills get orchestration`
 
 Local maintenance (no lease or connection):
-- Windows: close Taomni and back up the profile. `taomni-cli orchestration profile-privacy --profile-dir <absolute-path> --json` previews removal of read sharing on the Agent database, journals and writer lock in a private directory. Repeat with `--confirm-review <review>` before --json to apply. On interruption preview again. Untrusted writers, links and shared directories require separate recovery.
+- Windows: close Taomni and back up the profile. `taomni-cli orchestration profile-privacy --profile-dir <absolute-path> --json` previews removal of read sharing on the Agent database, journals and writer lock in a private directory. Repeat with `--confirm-review <review>` before --json to apply. On interruption preview again. For a read-shared desktop data directory, insert `--include-profile-root` immediately after `profile-privacy` on both calls. Review `changesProfileRoot` before confirming. This also restricts the directory and future child inheritance. Existing non-Agent files are not rewritten. The three desktop databases must be present and offline. Never use this on untrusted data or a directory shared by other applications.
 - `taomni-cli orchestration proof-cleanup --json` previews expired private CLI proofs for all profiles of this OS user in the current runtime directory. Add `--confirm-expired` to recheck and remove proofs at least 24 hours old. No task is repeated. Live proofs and unverified files are preserved.
 
 Flags:

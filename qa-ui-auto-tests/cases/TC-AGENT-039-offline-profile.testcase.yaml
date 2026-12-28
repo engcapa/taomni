@@ -1,0 +1,87 @@
+id: TC-AGENT-039
+title: Fleet distinguishes disabled Windows profile access from a second writer
+description: Renderer-only subscription failures. No real ACL change or CLI invocation is permitted by this view.
+modes: [browser]
+covers: [F-WS-6]
+fixtures: [reset_db]
+tags: [p0, agents, regression]
+timeout_sec: 90
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=profile-review
+- vault_first_run: qa-agent-039
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-profile-help"]'
+- assert_text:
+    selector: '[data-testid="fleet-profile-help"]'
+    contains: profile-privacy --profile-dir
+- assert_text:
+    selector: '[data-testid="fleet-profile-help"]'
+    contains: --include-profile-root
+- assert_text:
+    selector: '[data-testid="fleet-profile-help"]'
+    contains: Do not delete the lock
+- assert_disabled: '[data-testid="agents-dispatch-open"]'
+- press:
+    key: Enter
+    selector: '[data-testid="fleet-reconnect"]'
+- wait_for: '[data-testid="fleet-profile-help"]'
+- assert_disabled: '[data-testid="fleet-automation-open"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=writer-busy
+- wait_for: '[data-testid="home-open-agents"]'
+- click: '[data-testid="home-open-agents"]'
+- assert_text:
+    selector: '[data-testid="fleet-error-banner"]'
+    contains: Another instance holds the Agent database
+- assert_not_visible: '[data-testid="fleet-profile-help"]'
+- assert_disabled: '[data-testid="agents-dispatch-open"]'
+- open: ${cfg.app.base_url}/?fleetFixture=run-tools
+- wait_for: '[data-testid="home-open-agents"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- assert_not_visible: '[data-testid="fleet-error-banner"]'
+- assert_enabled: '[data-testid="agents-dispatch-open"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Identify offline permission review without using a failed service to mutate files.
+    ui_standard: [UI-BTN-01, UI-BTN-03, UI-KEY-01, UI-PAT-06, UI-I18N-01]
+    actions: [1, 2, 4, 10]
+    checkpoints:
+    - {step: 3, expectation: The app has started.}
+    - {step: 5, expectation: The failed subscription gives offline guidance.}
+    - {step: 6, expectation: The visible command only previews.}
+    - {step: 7, expectation: Directory consent requires its own flag.}
+    - {step: 8, expectation: The lock must not be removed.}
+    - {step: 9, expectation: No new run while unavailable.}
+    - {step: 11, expectation: Enter retries the subscription and keeps failure visible.}
+    - {step: 12, expectation: Automation stays disabled.}
+    - {step: 13, expectation: No runtime errors.}
+    results: [3, 5, 6, 7, 8, 9, 11, 12, 13]
+  - id: R2
+    requirement: A busy writer is a distinct issue and a healthy subscription recovers.
+    ui_standard: [UI-BTN-01, UI-PAT-06]
+    actions: [14, 16, 20, 22]
+    checkpoints:
+    - {step: 15, expectation: The second fixture can open Fleet.}
+    - {step: 17, expectation: A second writer is identified.}
+    - {step: 18, expectation: No permission migration is offered.}
+    - {step: 19, expectation: Dispatch stays disabled.}
+    - {step: 21, expectation: The healthy fixture can open Fleet.}
+    - {step: 23, expectation: Tasks are available on a healthy subscription.}
+    - {step: 24, expectation: The problem banner is gone.}
+    - {step: 25, expectation: Dispatch is enabled.}
+    - {step: 26, expectation: No runtime errors.}
+    results: [15, 17, 18, 19, 21, 23, 24, 25, 26]
+  visual:
+  - check: Permission guidance and long paths
+    method: manual
+    reason: Check keyboard focus and wrapped Chinese and English instructions at both font endpoints and in both themes.
+  native:
+  - check: Windows profile failure and recovery
+    method: external
+    reason: Require TC-AGENT-013 and matching Windows receipts. Test exact main and detached messages, owner SID, ACL changes, exclusive offline markers, rejected reparse paths and private WAL creation after a restart.
+ui_standard: [UI-BTN-01, UI-BTN-03, UI-KEY-01, UI-PAT-06, UI-I18N-01]

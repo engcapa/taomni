@@ -30,39 +30,60 @@ fn failure(code: &str, status: u8) -> ExitCode {
 }
 
 pub(super) fn run(args: &[String]) -> ExitCode {
-    match parse(args) {
+    let (include_root, rest) = directory_option(args);
+    match parse(rest) {
         None => failure("INVALID_INPUT", 2),
         #[cfg(windows)]
-        Some((path, review)) => windows_review(path, review),
+        Some((path, review)) => windows_review(path, review, include_root),
         #[cfg(not(windows))]
-        Some(_) => failure("WINDOWS_REQUIRED", 5),
+        Some(_) => {
+            let _ = include_root;
+            failure("WINDOWS_REQUIRED", 5)
+        }
+    }
+}
+
+fn directory_option(args: &[String]) -> (bool, &[String]) {
+    match args {
+        [scope, rest @ ..] if scope == "--include-profile-root" => (true, rest),
+        _ => (false, args),
     }
 }
 
 #[cfg(windows)]
-fn windows_review(path: &str, expected: Option<&str>) -> ExitCode {
+fn windows_review(path: &str, expected: Option<&str>, include_root: bool) -> ExitCode {
     use sha2::{Digest, Sha256};
-    use taomni_profile_locks::windows_private_files::review_orchestration_acl;
+    use taomni_profile_locks::windows_private_files::review_profile_acl;
     let mut files = Vec::new();
     let mut review = String::new();
     let mut attempted = false;
-    let result = review_orchestration_acl(std::path::Path::new(path), |names, evidence| {
-        let mut hash = Sha256::new();
-        hash.update(b"taomni.profile-privacy.v1\0");
-        hash.update(path.as_bytes());
-        hash.update([0]);
-        hash.update(evidence);
-        review = hex::encode(hash.finalize());
-        files.extend_from_slice(names);
-        attempted = !names.is_empty() && expected == Some(review.as_str());
-        attempted
-    });
+    let result = review_profile_acl(
+        std::path::Path::new(path),
+        include_root,
+        |names, evidence| {
+            let mut hash = Sha256::new();
+            hash.update(b"taomni.profile-privacy.v1\0");
+            if include_root {
+                hash.update(b"desktop-profile-root\0");
+            }
+            hash.update(path.as_bytes());
+            hash.update([0]);
+            hash.update(evidence);
+            review = hex::encode(hash.finalize());
+            files.extend_from_slice(names);
+            attempted = !names.is_empty() && expected == Some(review.as_str());
+            attempted
+        },
+    );
+    let changes_directory = files.contains(&".");
+    files.retain(|name| *name != ".");
     match result {
         Err(_) if attempted => failure("PROTECTION_INCOMPLETE_REVIEW_AGAIN", 6),
         Err(_) => failure("PROFILE_UNSAFE_OR_BUSY", 3),
         Ok(false) if expected.is_some() => failure("PROFILE_REVIEW_CHANGED", 4),
         Ok(applied) => emit_json_and_exit(
-            &json!({"ok":true, "applied":applied, "files":files, "review":review}),
+            &json!({"ok":true, "applied":applied, "files":files, "review":review,
+              "includesProfileRoot":include_root, "changesProfileRoot":changes_directory}),
             0,
         ),
     }
@@ -90,6 +111,32 @@ mod tests {
             format!("{base} --json --confirm-review {token}"),
         ] {
             assert!(parse(&args(&invalid)).is_none());
+        }
+    }
+
+    #[test]
+    fn r94_root_change_requires_a_separate_exact_scope_on_both_calls() {
+        let args = |s: &str| s.split_whitespace().map(str::to_string).collect::<Vec<_>>();
+        let flag = "--include-profile-root";
+        let base = r"--profile-dir C:\qa";
+        let token = "a".repeat(64);
+        for suffix in [
+            "--json".to_string(),
+            format!("--confirm-review {token} --json"),
+        ] {
+            let normal = args(&format!("{base} {suffix}"));
+            let scoped = args(&format!("{flag} {base} {suffix}"));
+            assert_eq!(directory_option(&normal), (false, normal.as_slice()));
+            assert_eq!(directory_option(&scoped), (true, normal.as_slice()));
+            assert!(parse(directory_option(&scoped).1).is_some());
+            for invalid in [
+                format!("{flag} {flag} {base} {suffix}"),
+                format!("{base} {flag} {suffix}"),
+                format!("{flag} {base} {suffix} --all"),
+                format!("{flag} {suffix}"),
+            ] {
+                assert!(parse(directory_option(&args(&invalid)).1).is_none());
+            }
         }
     }
 }

@@ -1,4 +1,10 @@
 export const automationEN = {
+  windowsProfileReview: "Windows could not verify private access to the Agent database or its writer lock. Close Taomni, back up the data directory securely, then preview permissions with the matching CLI.",
+  windowsProfileRoot: "Replace <data-directory> with the full path to this profile’s data folder. For a read-shared folder, add --include-profile-root after profile-privacy on both calls. Review the file list and changesProfileRoot. Only if you intend those changes, repeat with --confirm-review <review> before --json. Reopen Taomni after verification.",
+  windowsProfileStop: "If another user could write to this folder, recover from a trusted backup. Do not delete the lock or grant wider access.",
+  fleetWriterBusy: "Another instance holds the Agent database. Close that instance and restart Taomni. Do not remove the writer lock.",
+  fleetIpcUnavailable: "IPC unavailable. Reconnect to refresh the last snapshot.",
+  fleetUnavailable: "The Agent service could not connect. Try reconnecting.",
   budgetCarryHint: "Carry ${reserved} reserved and ${unknown} unresolved into the next period. New work and resumes stay blocked until the dispatches exit and charges are reconciled.",
   budgetCarryConsent: "I confirm opening the next period with these holds. Its budget will cover the full amount when settled.",
   budgetCarryOpen: "Open period with holds",
@@ -135,6 +141,12 @@ export const automationEN = {
 };
 
 export const automationZHCN = {
+  windowsProfileReview: "Windows 未能确认 Agent 数据库或写入锁具备私有访问权限。请关闭 Taomni，妥善备份数据目录，再用匹配版本的 CLI 预览权限。",
+  windowsProfileRoot: "将 <data-directory> 换成本配置数据目录的完整路径。对只读共享的目录，两次调用都须在 profile-privacy 后加 --include-profile-root。请核对文件列表及 changesProfileRoot。仅当确认这些改动后，才在 --json 前添加 --confirm-review <review> 重新执行。验证后重启 Taomni。",
+  windowsProfileStop: "如果其他用户曾能写入该目录，请从可信备份恢复。请勿删除锁文件或放宽权限。",
+  fleetWriterBusy: "另一个实例正在使用 Agent 数据库。请关闭该实例后重启 Taomni，保留原写入锁文件。",
+  fleetIpcUnavailable: "本地通信不可用。请重新连接以刷新上次的快照。",
+  fleetUnavailable: "无法连接 Agent 服务。请尝试重新连接。",
   budgetCarryHint: "将预留 ${reserved} 和未决 ${unknown} 结转至下一周期。确认派发已退出并完成对账前，暂停新派发和恢复。",
   budgetCarryConsent: "我确认保留这些冻结金额并开启新周期。实际结算费用将全额计入新周期。",
   budgetCarryOpen: "保留冻结金额并开启新周期",

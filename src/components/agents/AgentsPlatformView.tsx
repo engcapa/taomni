@@ -1,3 +1,4 @@
+import { FleetStartupIssue } from "./FleetStartupIssue";
 import { FleetAutomationModal } from "./FleetAutomationModal";
 import { FleetTransfers } from "./FleetTransfers";
 import { useEffect, useState } from "react";
@@ -225,13 +226,12 @@ export function AgentsPlatformView({ docked = false }: { docked?: boolean } = {}
         <div
           role="alert"
           data-testid="fleet-error-banner"
-          className="flex items-center justify-between border-b border-[var(--taomni-danger-border)] bg-[var(--taomni-danger-bg)] px-4 py-1.5 text-xs text-[var(--taomni-danger-text)]"
+          className="flex max-h-[40vh] items-start justify-between gap-2 overflow-y-auto border-b border-[var(--taomni-danger-border)] bg-[var(--taomni-danger-bg)] px-4 py-1.5 text-xs text-[var(--taomni-danger-text)]"
         >
-          <span>{store.error === "orch.error.pricingRefreshSuperseded"
-            ? t("orchestration.usagePricingSuperseded") : store.error} {store.syncedAt && !store.connected && t("orchestration.lastSync", {
+          <div className="min-w-0 break-words"><FleetStartupIssue error={store.error} /> {store.syncedAt && !store.connected && t("orchestration.lastSync", {
             time: new Date(store.syncedAt).toLocaleTimeString(), seq: store.watermarkSeq,
-          })}</span>
-          <Button onClick={() => void store.refresh()} className="px-2 py-0.5 text-xs">
+          })}</div>
+          <Button data-testid="fleet-reconnect" onClick={() => void store.refresh()} className="shrink-0 px-2 py-0.5 text-xs">
             {t("orchestration.reconnect")}
           </Button>
         </div>

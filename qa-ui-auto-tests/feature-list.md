@@ -16555,6 +16555,18 @@ controls:
 - id: fleet-question-submit
   selector: '[data-testid="fleet-question-submit"]'
   kind: interactive
+- id: fleet-error-banner
+  selector: '[data-testid="fleet-error-banner"]'
+  kind: display
+  optional: true
+- id: fleet-profile-help
+  selector: '[data-testid="fleet-profile-help"]'
+  kind: display
+  optional: true
+- id: fleet-reconnect
+  selector: '[data-testid="fleet-reconnect"]'
+  kind: interactive
+  optional: true
 - id: fleet-refresh-btn
   selector: '[data-testid="fleet-refresh-btn"]'
   kind: interactive
@@ -17043,6 +17055,8 @@ R47：`TC-AGENT-030` 原有浏览器流程与精确控件保持不变；新增 n
 
 
 R78 由 `TC-AGENT-005` R3 核对同一派发的多张审批单、边界按钮和只拒绝当前目标。
+
+R94–R95 由 `TC-AGENT-039` 核对权限提示与写入占用的区分，`TC-AGENT-013` 登记真实 Windows 目录迁移、不同意时保持原状和重启后的 WAL 私有继承。
 
 R92–R93 由 `TC-AGENT-038` 核对原预留和未决费用、再次同意、结转预警与关账历史。真实退出和对账前禁止派发与恢复，另须匹配原生回执。
 

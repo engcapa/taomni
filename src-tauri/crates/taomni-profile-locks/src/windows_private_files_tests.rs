@@ -278,3 +278,74 @@ fn native_profile_privacy_migrates_read_sharing_only_after_review() {
         .unwrap()
     );
 }
+
+#[test]
+#[ignore = "hosted Windows only: offline profile markers, owner DACL and private inheritance"]
+fn native_profile_root_recovery_requires_explicit_scope_and_offline_desktop() {
+    let dir = tempfile::tempdir().unwrap();
+    let data = dir.path().join("desktop");
+    let identity = LogonIdentity::current().unwrap();
+    let broad = identity.sqlite_directory_sddl() + "(A;OICI;GR;;;WD)";
+    create_directory_with_descriptor(&data, &broad).unwrap();
+    let db = data.join("orchestration.db");
+    let root = ProfileDirectory::open(&data, true).unwrap();
+    let shared = identity.private_file_sddl() + "(A;;GR;;;WD)";
+    file_with_acl(&root, "orchestration.db", &shared, b"agent");
+    assert!(review_profile_acl(&data, true, |_, _| panic!("not a desktop profile")).is_err());
+    for name in ["taomni.db", "vault.db", "notes.db"] {
+        file_with_acl(&root, name, &shared, b"untouched");
+    }
+    assert!(review_orchestration_acl(&data, |_, _| panic!("missing scope")).is_err());
+    assert!(PrivateSqlite::open(&db, false).is_err());
+    let live = File::open(data.join("notes.db")).unwrap();
+    assert!(review_profile_acl(&data, true, |_, _| panic!("live desktop")).is_err());
+    drop(live);
+    let mut review = Vec::new();
+    assert!(
+        !review_profile_acl(&data, true, |names, proof| {
+            assert_eq!(names, [".", "orchestration.db"]);
+            review = proof.to_vec();
+            false
+        })
+        .unwrap()
+    );
+    assert!(
+        !root
+            .identity
+            .verify_sqlite_acl(root.handle.as_handle(), true)
+    );
+    std::fs::write(data.join("notes.db"), b"updated").unwrap();
+    assert!(!review_profile_acl(&data, true, |_, proof| proof == review).unwrap());
+    assert!(PrivateSqlite::open(&db, false).is_err());
+    assert!(
+        !review_profile_acl(&data, true, |_, proof| {
+            review = proof.to_vec();
+            false
+        })
+        .unwrap()
+    );
+    assert!(review_profile_acl(&data, true, |_, proof| proof == review).unwrap());
+    assert!(
+        root.identity
+            .verify_sqlite_acl(root.handle.as_handle(), true)
+    );
+    assert_eq!(std::fs::read(&db).unwrap(), b"agent");
+    assert_eq!(std::fs::read(data.join("notes.db")).unwrap(), b"updated");
+    let vault = File::open(data.join("vault.db")).unwrap();
+    assert!(!root.identity.verify_sqlite_acl(vault.as_handle(), false));
+    drop(vault);
+    assert!(
+        !review_profile_acl(&data, true, |names, _| {
+            assert!(names.is_empty());
+            true
+        })
+        .unwrap()
+    );
+    let sqlite = PrivateSqlite::open(&db, true).unwrap();
+    std::fs::write(data.join("orchestration.db-wal"), b"wal").unwrap();
+    sqlite.verify().unwrap();
+
+    let unsafe_root = dir.path().join("writable");
+    create_directory_with_descriptor(&unsafe_root, &(broad + "(A;OICI;GW;;;WD)")).unwrap();
+    assert!(review_profile_acl(&unsafe_root, true, |_, _| panic!("untrusted writer")).is_err());
+}

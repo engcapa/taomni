@@ -179,7 +179,30 @@ export async function orchestrationRequest<T = Record<string, unknown>>(
 }
 
 export async function orchestrationSubscribe(): Promise<OrchestrationSubscriptionSnapshot> {
-  return invoke<OrchestrationSubscriptionSnapshot>("orchestration_subscribe");
+  try {
+    return await invoke<OrchestrationSubscriptionSnapshot>("orchestration_subscribe");
+  } catch (error) {
+    // Subscription errors arrive as serialized failures. Never display native
+    // diagnostics, paths or arbitrary translated keys from that payload.
+    const raw = error instanceof Error ? error.message : error;
+    if (raw === "IPC unavailable" || raw === "offline") {
+      throw new Error("orch.error.ipcUnavailable");
+    }
+    if (typeof raw !== "string" || !raw.trimStart().startsWith("{")) {
+      throw new Error("orch.error.runtimeUnavailable");
+    }
+    let failure: Partial<OrchestrationError> | undefined;
+    try {
+      failure = JSON.parse(raw) as OrchestrationError;
+    } catch {
+      throw new Error("orch.error.runtimeUnavailable");
+    }
+    if (failure?.code === "RUNTIME_UNAVAILABLE" && failure.retryable === false
+      && (failure.messageKey === "orch.error.windowsProfileReview" || failure.messageKey === "orch.error.writerBusy")) {
+      throw new Error(failure.messageKey);
+    }
+    throw new Error("orch.error.runtimeUnavailable");
+  }
 }
 
 export interface UsageDailyBucket {

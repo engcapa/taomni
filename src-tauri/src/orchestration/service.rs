@@ -45,6 +45,7 @@ pub struct OrchestrationService {
     // Lock bit and epoch are one atomic admission observation.
     request_authority: AtomicU64,
     frozen: AtomicBool,
+    startup_error: Option<&'static str>,
     // Short admission/publication gate. Never hold while waiting for the
     // SQLite writer or executing external work.
     authority_gate: Mutex<()>,
@@ -84,6 +85,7 @@ impl OrchestrationService {
             vault_epoch: Arc::new(AtomicU64::new(1)),
             request_authority: AtomicU64::new(1),
             frozen: AtomicBool::new(false),
+            startup_error: None,
             authority_gate: Mutex::default(),
             vault_transition: Mutex::default(),
             vault_command_transition: tokio::sync::Mutex::new(()),
@@ -124,6 +126,7 @@ impl OrchestrationService {
             vault_epoch: Arc::new(AtomicU64::new(1)),
             request_authority: AtomicU64::new(1),
             frozen: AtomicBool::new(false),
+            startup_error: None,
             authority_gate: Mutex::default(),
             vault_transition: Mutex::default(),
             vault_command_transition: tokio::sync::Mutex::new(()),
@@ -161,6 +164,7 @@ impl OrchestrationService {
             vault_epoch: Arc::new(AtomicU64::new(1)),
             request_authority: AtomicU64::new(1),
             frozen: AtomicBool::new(false),
+            startup_error: None,
             authority_gate: Mutex::default(),
             vault_transition: Mutex::default(),
             vault_command_transition: tokio::sync::Mutex::new(()),
@@ -449,6 +453,13 @@ impl OrchestrationService {
         store.verify_database()
     }
 
+    /// Keep the fallback service inert. Only the main window may receive
+    /// actionable startup guidance. Never forward SQLite errors or paths.
+    pub(crate) fn disable_after_open_failure(&mut self, message: &str) {
+        self.startup_error = startup_guidance(message, cfg!(windows));
+        self.shutdown();
+    }
+
     pub fn is_frozen(&self) -> bool {
         self.frozen.load(Ordering::Acquire)
     }
@@ -516,17 +527,34 @@ impl OrchestrationService {
         &self,
         window_label: impl Into<String>,
     ) -> Result<SubscriptionSnapshot, OrchestrationError> {
+        let label = window_label.into();
         if self.is_frozen() {
+            let issue = if label == "main" {
+                self.startup_error
+            } else {
+                None
+            };
             return Err(OrchestrationError::new(
                 ErrorCode::RuntimeUnavailable,
                 false,
-                "orch.error.runtimeUnavailable",
+                issue.unwrap_or("orch.error.runtimeUnavailable"),
             ));
         }
         let sub_id = format!("sub-{}", Uuid::new_v4().simple());
-        let label = window_label.into();
-        let store = self.store.lock().map_err(|_| {
-            OrchestrationError::new(ErrorCode::StoreBusy, true, "orch.error.storePoisoned")
+        let store = self.store_guard().map_err(|err| {
+            if let Some(key) = startup_guidance(&err.message_key, cfg!(windows)) {
+                OrchestrationError::new(
+                    ErrorCode::RuntimeUnavailable,
+                    false,
+                    if label == "main" {
+                        key
+                    } else {
+                        "orch.error.runtimeUnavailable"
+                    },
+                )
+            } else {
+                err
+            }
         })?;
         let snapshot = store.build_snapshot_for_window(
             sub_id.clone(),
@@ -611,3 +639,42 @@ impl OrchestrationService {
 }
 
 pub use super::service_client::OrchestrationClient;
+
+fn startup_guidance(message: &str, windows: bool) -> Option<&'static str> {
+    match message {
+        "orch.error.writerBusy" => Some("orch.error.writerBusy"),
+        "orch.error.writerLock" | "orch.error.unsafeDatabaseProfile" if windows => {
+            Some("orch.error.windowsProfileReview")
+        }
+        _ => None,
+    }
+}
+
+#[test]
+fn r95_disabled_service_exposes_only_allowlisted_startup_guidance_to_main() {
+    assert_eq!(
+        startup_guidance("orch.error.writerLock", true),
+        Some("orch.error.windowsProfileReview")
+    );
+    assert_eq!(
+        startup_guidance("orch.error.unsafeDatabaseProfile", true),
+        Some("orch.error.windowsProfileReview")
+    );
+    assert_eq!(startup_guidance("orch.error.writerLock", false), None);
+    assert_eq!(
+        startup_guidance("sqlite error at /private/profile", true),
+        None
+    );
+    let mut service = OrchestrationService::open_in_memory("disabled").unwrap();
+    service.disable_after_open_failure("orch.error.writerBusy");
+    assert!(service.is_frozen());
+    assert_eq!(
+        service.subscribe("main").err().unwrap().message_key,
+        "orch.error.writerBusy"
+    );
+    assert_eq!(
+        service.subscribe("detached").err().unwrap().message_key,
+        "orch.error.runtimeUnavailable"
+    );
+    assert!(service.subscriptions.lock().unwrap().is_empty());
+}

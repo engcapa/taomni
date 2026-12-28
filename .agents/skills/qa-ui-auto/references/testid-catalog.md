@@ -4013,6 +4013,9 @@
 - `[data-testid="fleet-question-card"]` — display — F-WS-6.fleet-question-card
 - `[data-testid="fleet-question-input"]` — interactive — F-WS-6.fleet-question-input
 - `[data-testid="fleet-question-submit"]` — interactive — F-WS-6.fleet-question-submit
+- `[data-testid="fleet-error-banner"]` — display [optional] — F-WS-6.fleet-error-banner
+- `[data-testid="fleet-profile-help"]` — display [optional] — F-WS-6.fleet-profile-help
+- `[data-testid="fleet-reconnect"]` — interactive [optional] — F-WS-6.fleet-reconnect
 - `[data-testid="fleet-refresh-btn"]` — interactive — F-WS-6.fleet-refresh-btn
 - `[data-testid="fleet-continue-frozen"]` — interactive [optional] — F-WS-6.fleet-continue-frozen
 - `[data-testid="fleet-continuation-note"]` — display [optional] — F-WS-6.fleet-continuation-note

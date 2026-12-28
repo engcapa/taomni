@@ -205,6 +205,9 @@ verification:
     method: manual
     reason: Review the retained screenshot in the selected window and theme.
   native:
+  - check: Opt-in desktop directory protection
+    method: external
+    reason: Require native_profile_root_recovery_requires_explicit_scope_and_offline_desktop. Reject the old file-only command on a read-shared directory. Hold notes.db open and require denial. Preview --include-profile-root twice with a changed marker and reject the stale confirmation. Verify other databases are untouched and a new WAL inherits private access.
   - check: Offline Windows profile privacy preview and confirmed migration
     method: external
     reason: In a disposable private directory verify profile-privacy preview and stale review rejection with the matching CLI. Reject a live writer, writable or linked files and orphan journals before any change. Confirm read-shared files become private with bytes intact, then reopen SQLite WAL. Require native_profile_privacy_migrates_read_sharing_only_after_review and actual CLI exit receipts.

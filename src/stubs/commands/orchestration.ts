@@ -8,14 +8,14 @@ import type {
   OrchestrationQuestion,
   OrchestrationResponse,
   OrchestrationRun,
-  OrchestrationSubscriptionSnapshot,
   OrchestrationTask,
 } from "../../lib/orchestration/ipc";
-import { addDocumentReview, cliFixture, localReceiptFixture, resetCliFixture } from "./orchestrationCli";
+import { subscriptionFixture } from "./orchestrationSubscription";
+import { cliFixture, localReceiptFixture, resetCliFixture } from "./orchestrationCli";
 import { retentionFixture, resetRetentionFixture } from "./orchestrationRetention";
 import { handleP3StubCommand, resetP3StubState } from "./orchestrationP3";
 import { documentHistoryFixture, billingHistoryFixture, usagePricingFixture, usageSummaryFixture } from "./orchestrationUsage";
-import { budgetRenewalFixtureActive, handleBudgetRenewalFixture, handleAutomationFixture, resetBudgetRenewalFixture } from "./orchestrationBudget";
+import { handleBudgetRenewalFixture, handleAutomationFixture, resetBudgetRenewalFixture } from "./orchestrationBudget";
 
 const SAMPLE_DIFF_LINES = [
   { line: 40, kind: "ctx" as const, text: "export async function handleCallback(event: PaymentEvent) {" },
@@ -216,57 +216,7 @@ export function resetOrchestrationStub(): void {
 
 export async function invokeOrchestration<T>(cmd: string, args: Record<string, unknown> = {}): Promise<T> {
   if (cmd === "orchestration_subscribe") {
-    const fixture = new URLSearchParams(window.location.search).get("fleetFixture");
-    if ((fixture === "settled-retry" || fixture === "archived-run" || fixture === "cancelled-plan") && state.fixtureApplied !== fixture) {
-      state.fixtureApplied = fixture;
-      state.runs = state.runs.map((run) => run.id === "run-billing-1" ? { ...run, state: fixture === "archived-run" ? "archived" : "settled" } : run);
-      state.tasks = state.tasks.map((task) => task.runId === "run-billing-1"
-        ? fixture === "cancelled-plan"
-          ? { ...task, planOnly: false, state: "cancelled", dispatchState: null, attemptCount: 0,
-              activeDispatchId: null, failureReason: "PLAN_CANCELLED_UNAPPROVED", retryBlocked: true,
-              uiKind: "done" }
-          : { ...task, state: task.id === "T-143" ? "failed" : "completed", dispatchState: "settled",
-              activeDispatchId: null, failureReason: null, retryBlocked: false, uiKind: "done" }
-        : task);
-    }
-    if (fixture === "approval-queue") addDocumentReview(state.approvals);
-    const activeSlots = state.tasks.filter((t) => t.state === "running").length;
-    const snapshot: OrchestrationSubscriptionSnapshot = {
-      subscriptionId: `sub-browser-${Date.now()}`,
-      // Explicit browser-only renderer fixture. It does not simulate actual
-      // provider dispatch or mobile authority.
-      ...((fixture === "run-tools" || fixture === "frozen-run")
-        ? { windowLabel: "main", capabilities: ["run.tools", "run.plan", "document.proposals"] } : {}),
-      ...(usagePricingFixture() ? { capabilities: ["usage-ledger"] } : {}),
-      ...(budgetRenewalFixtureActive() ? { windowLabel: "main", capabilities: ["run.tools"] } : {}),
-      generation: state.generation,
-      watermarkSeq: String(state.seq),
-      runs: state.runs.map((run) => fixture === "frozen-run" && run.id === "run-billing-1"
-        ? { ...run, state: "frozen" as const } : run),
-      tasks: state.tasks.map((task) => ({
-        ...task,
-        ...(fixture === "run-tools" && task.id === "T-141"
-          ? { dispatchState: "active" as const, requestedScope: [...(task.requestedScope ?? []), "redis.info_readonly", "viewer.read_docx", "fs.stat", "document.edit"] } : {}),
-        ...(fixture === "frozen-run" && task.id === "T-141"
-          ? { state: "failed" as const, dispatchState: "fenced" as const, failureReason: "EXIT_UNVERIFIED" } : {}),
-        slotHeld: task.state === "running",
-        review: task.review ?? {
-          id: task.id,
-          path: "src/payments/callback.ts",
-          baseBlob: "blob-base-1",
-          reviewedBlob: `blob-rev-${task.id}`,
-          viewed: false,
-          lines: SAMPLE_DIFF_LINES,
-        },
-      })),
-      approvals: structuredClone(state.approvals),
-      questions: structuredClone(state.questions),
-      settings: {
-        maxConcurrentSlots: state.maxConcurrentSlots,
-        activeSlots,
-      },
-    };
-    return snapshot as unknown as T;
+    return subscriptionFixture(state, SAMPLE_DIFF_LINES) as T;
   }
   if (cmd === "orchestration_document_recover") throw new Error("Native recovery required");
   if (cmd === "orchestration_document_history") return documentHistoryFixture(args, state.generation) as T;
