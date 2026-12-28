@@ -50,10 +50,15 @@ fn tls(t: &Target) -> Result<tokio_native_tls::TlsConnector> {
 }
 
 async fn connect(review: &Review) -> Result<Connection> {
-    let target = &review.source.target;
+    let target = &review.remote()?.source.target;
     let ssl = tls(target)?;
     review.check().map_err(|_| Revoked)?;
-    let stream = review.route.connect(target).await.map_err(|_| Route)?;
+    let stream = review
+        .remote()?
+        .route
+        .connect(target)
+        .await
+        .map_err(|_| Route)?;
     let mut socket = BufReader::new(
         ssl.connect(&target.host, stream)
             .await
@@ -61,7 +66,7 @@ async fn connect(review: &Review) -> Result<Connection> {
     );
     let password = {
         let _gate = review.gate.lock().map_err(|_| Revoked)?;
-        review.source.credential().map_err(|_| Revoked)?
+        review.remote()?.source.credential().map_err(|_| Revoked)?
     };
     review.check().map_err(|_| Revoked)?;
     let response = exchange(
@@ -79,7 +84,13 @@ async fn connect(review: &Review) -> Result<Connection> {
 
 async fn inspect(review: &Review) -> Result<Projection> {
     let mut socket = connect(review).await?;
-    let pin = review.source.target.redis.as_ref().ok_or(Failed)?;
+    let pin = review
+        .remote()?
+        .source
+        .target
+        .redis
+        .as_ref()
+        .ok_or(Failed)?;
     permissions::check(&mut socket, review).await?;
     let data = match pin.projection {
         RedisProjection::Keys => {

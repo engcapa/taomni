@@ -10,7 +10,16 @@ pub(in crate::orchestration) fn matches_request(request: &OrchestrationRequest) 
     request.command == "domain.execute"
         && matches!(
             request.params["action"].as_str(),
-            Some("session.list" | "session.get" | ACTION | MYSQL | REDIS_KEYS | REDIS_GET)
+            Some(
+                "session.list"
+                    | "session.get"
+                    | ACTION
+                    | MYSQL
+                    | REDIS_KEYS
+                    | REDIS_GET
+                    | workspace::BUILD
+                    | workspace::TEST
+            )
         )
 }
 
@@ -47,7 +56,7 @@ impl OrchestrationService {
                 return Err(denied());
             }
             let Some(op) = self.worker_sessions.find(dispatch)? else {
-                let _gate = self.authority_guard(COMMAND, vault)?;
+                let _gate = self.authority_guard(access.scope.command(), vault)?;
                 if list {
                     return Ok((
                         s.watermark_seq().map_err(|_| denied())?,
@@ -62,8 +71,9 @@ impl OrchestrationService {
             op
         };
         let approval = &op.approval;
+        let access = &approval.access;
         let response=approval.while_current(||{
-            self.commit_admitted(COMMAND,vault,|s|{
+            self.commit_admitted(access.scope.command(),vault,|s|{
                 admission::authorize(s,actor,request)?;
                 approval.access.verify(self,s)?;
                 approval.access.worker(actor)?;
@@ -77,8 +87,7 @@ impl OrchestrationService {
                 }
                 let output=data.as_ref().ok_or_else(denied)?;
                 let seq=op.transition(s,"consumed")?;
-                let target=&approval.source.target;
-                let answer=output.response(target,&op.id)?;
+                let answer=approval.resource.response(&op.id,output)?;
                 data.take();
                 Ok((seq,answer))
             })
@@ -87,7 +96,7 @@ impl OrchestrationService {
             op.cancel();
             self.worker_sessions.release(&op);
         }
-        let _guard = self.authority_guard(COMMAND, vault)?;
+        let _guard = self.authority_guard(access.scope.command(), vault)?;
         Ok(response)
     }
 }

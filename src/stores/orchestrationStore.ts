@@ -3,6 +3,7 @@
  * Connects to desktop `orchestration_*` IPC (and browser preview stub in web QA).
  */
 import { create } from "zustand";
+import { canApproveJob, jobAction, jobCapabilities } from "../lib/orchestration/workspaceJob";
 import { databaseCapabilities, databaseTask, selectedDatabase } from "../lib/orchestration/databaseSession";
 import { canDelegate, delegateReceipt, delegationReview, invalidDelegateReview } from "../lib/orchestration/delegatePlan";
 import { planScope, type RunPlan } from "../lib/orchestration/runPlan";
@@ -232,7 +233,8 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
         connected: true,
         syncedAt: Date.now(),
         subscriptionId: snap.subscriptionId,
-        capabilities: databaseCapabilities(snap.capabilities ?? [], snap.windowLabel, snap.settings),
+        capabilities: jobCapabilities(databaseCapabilities(snap.capabilities ?? [], snap.windowLabel, snap.settings),
+          snap.windowLabel, snap.settings.workspaceActions),
         ptyPresets: snap.windowLabel === "main" ? readPtyPresets(snap.settings.ptyPresets) : [],
         acpV2Peer: snap.windowLabel === "main" ? readAcpPeer(snap.settings.acpV2Peer) : null,
         windowLabel: snap.windowLabel ?? "main",
@@ -390,8 +392,14 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
     const generation = state.generation;
     const params: Record<string, unknown> = { runId, decision };
     const database = decision === "approve" && selectedDatabase(approvedScope);
+    const planned = state.tasks.filter((task) => task.runId === runId && task.planOnly);
+    const job = decision === "approve" && jobAction(approvedScope);
+    if (decision === "approve" && (job || planned.some((task) => jobAction(task.requestedScope)))) {
+      if (!job || state.windowLabel !== "main" || state.loading || planned.length !== 1
+        || !canApproveJob(planned[0], state.capabilities, job) || state.error === "orch.error.sessionReadUnavailable"
+        || approvedScope?.length !== 2 || !approvedScope.includes("worktree:read")) return false;
+    }
     if (database) {
-      const planned = state.tasks.filter((task) => task.runId === runId && task.planOnly);
       if (state.windowLabel !== "main" || state.loading || planned.length !== 1 || !databaseTask(planned[0], state.capabilities)
         || selectedDatabase(planned[0].requestedScope) !== database
         || approvedScope?.length !== 2 || !approvedScope.includes("worktree:read")) return false;
@@ -409,8 +417,8 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
     if (expectedBaseRef) params.expectedBaseRef = expectedBaseRef;
     const resp = await orchestrationRequest("run.approve", params);
     if (generation !== get().generation) return false;
-    if ((database || delegateReview) && resp.ok && !delegateReceipt(resp.result, runId, decision)) {
-      set({ error: database ? "orch.error.sessionReadUnavailable" : "orch.error.delegateReceiptMissing" });
+    if ((database || job || delegateReview) && resp.ok && !delegateReceipt(resp.result, runId, decision)) {
+      set({ error: database || job ? "orch.error.sessionReadUnavailable" : "orch.error.delegateReceiptMissing" });
       return false;
     }
     if (!resp.ok) {

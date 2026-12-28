@@ -57,7 +57,7 @@ async fn decision(
 
 pub(super) async fn check(channel: &mut Connection, review: &Review) -> Result<()> {
     review.check().map_err(|_| Revoked)?;
-    let target = &review.source.target;
+    let target = &review.remote()?.source.target;
     let pin = target.redis.as_ref().ok_or(Failed)?;
     let Scalar::Bulk(who) = super::wire::exchange(channel, &["ACL", "WHOAMI"], 64).await? else {
         return Err(Failed);

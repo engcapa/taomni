@@ -12,6 +12,7 @@ use rusqlite::params;
 #[derive(Clone, PartialEq, Eq)]
 pub(super) struct Access {
     pub scope: Scope,
+    pub worktree: Option<crate::orchestration::git_branch_read::Target>,
     pub vault: u64,
     pub generation: String,
     pub run: String,
@@ -141,9 +142,32 @@ impl Access {
                 None,
             )?;
         }
+        let worktree = if engine.workspace() {
+            let checked = crate::orchestration::git_branch_read::target(
+                s,
+                &actor,
+                &serde_json::json!({}),
+                now,
+            )?;
+            if scope.worktree_root.as_deref() != checked.worktree.to_str() {
+                return Err(denied());
+            }
+            scope.authorize(
+                "worktree:read",
+                &[SensitivityLabel::Internal],
+                "local:workspace",
+                vault,
+                now,
+                Some(&checked.worktree),
+            )?;
+            Some(checked)
+        } else {
+            None
+        };
         let grant = grant_lineage::dispatch_binding(s, &caller.run_id, dispatch, now)?;
         Ok(Self {
             scope: engine,
+            worktree,
             vault,
             generation: owner.generation().into(),
             run: caller.run_id,

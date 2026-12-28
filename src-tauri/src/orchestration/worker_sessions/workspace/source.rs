@@ -1,0 +1,231 @@
+//! Read a single, named regular file from the current linked attempt. The
+//! bytes are never sent through IPC, stored in receipts or read by a shell.
+use super::{Access, Recipe, Result, denied};
+use crate::orchestration::{
+    executor::EphemeralSecretFilter,
+    git_branch_read::{Target, read_head},
+    linux_sandbox::BWRAP,
+    usage_scan_io::open_log,
+};
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+use std::{
+    fs::{File, Metadata},
+    io::Read,
+    os::unix::fs::MetadataExt,
+    path::{Path, PathBuf},
+};
+use zeroize::Zeroizing;
+
+const MAX_INPUT: u64 = 512 * 1024;
+#[derive(Clone, PartialEq, Eq)]
+struct Stamp {
+    device: u64,
+    inode: u64,
+    size: u64,
+    ctime: i64,
+    nanos: i64,
+}
+
+impl Stamp {
+    fn new(m: Metadata) -> Self {
+        Self {
+            device: m.dev(),
+            inode: m.ino(),
+            size: m.len(),
+            ctime: m.ctime(),
+            nanos: m.ctime_nsec(),
+        }
+    }
+    fn file(f: &File) -> Result<Self> {
+        let m = f.metadata().map_err(|_| denied())?;
+        if !m.is_file() || m.nlink() != 1 || m.len() == 0 || m.len() > MAX_INPUT {
+            return Err(denied());
+        }
+        Ok(Self::new(m))
+    }
+    fn binding(&self) -> Value {
+        json!([self.device, self.inode, self.size, self.ctime, self.nanos])
+    }
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub(super) struct Tool {
+    pub path: PathBuf,
+    stamp: Stamp,
+}
+
+pub(super) fn system_program(raw: &str) -> Result<Tool> {
+    let path = std::fs::canonicalize(raw).map_err(|_| denied())?;
+    if path.parent() != Some(Path::new("/usr/bin")) {
+        return Err(denied());
+    }
+    for dir in ["/usr", "/usr/bin"] {
+        let m = std::fs::symlink_metadata(dir).map_err(|_| denied())?;
+        if !m.is_dir() || m.uid() != 0 || m.mode() & 0o022 != 0 {
+            return Err(denied());
+        }
+    }
+    let m = std::fs::symlink_metadata(&path).map_err(|_| denied())?;
+    if !m.is_file() || m.uid() != 0 || m.mode() & 0o6022 != 0 || m.mode() & 0o111 == 0 {
+        return Err(denied());
+    }
+    Ok(Tool {
+        path,
+        stamp: Stamp::new(m),
+    })
+}
+
+#[derive(PartialEq, Eq)]
+pub(in crate::orchestration::worker_sessions) struct Input {
+    pub recipe: Recipe,
+    pub(super) tool: Tool,
+    pub(super) sandbox: Tool,
+    target: Target,
+    relative: String,
+    head: String,
+    file: Stamp,
+    sha: String,
+}
+
+fn read_file(root: &Path, relative: &str, epoch: u64) -> Result<(Stamp, Zeroizing<Vec<u8>>)> {
+    let name = root.join(relative);
+    let current = || open_log(root, &name).map_err(|_| denied());
+    let file = current()?;
+    let original = Stamp::file(&file)?;
+    let mut data = Zeroizing::new(Vec::with_capacity(original.size as usize));
+    (&file)
+        .take(MAX_INPUT + 1)
+        .read_to_end(&mut data)
+        .map_err(|_| denied())?;
+    if original.size != data.len() as u64
+        || original != Stamp::file(&file)?
+        || original != Stamp::file(&current()?)?
+    {
+        return Err(denied());
+    }
+    let code = std::str::from_utf8(&data).map_err(|_| denied())?;
+    if code.contains([
+        '\0', '\u{202e}', '\u{202d}', '\u{2066}', '\u{2067}', '\u{2068}', '\u{2069}',
+    ]) || EphemeralSecretFilter::new(epoch, vec![]).contains_secret(code)
+        || [
+            "-----BEGIN ",
+            "ghp_",
+            "github_pat_",
+            "sk-proj-",
+            "sk-ant-",
+            "Bearer ",
+        ]
+        .iter()
+        .any(|v| code.contains(v))
+    {
+        return Err(denied());
+    }
+    Ok((original, data))
+}
+
+impl Input {
+    pub(in crate::orchestration::worker_sessions) fn capture(
+        access: &Access,
+        recipe: Recipe,
+        relative: String,
+    ) -> Result<Self> {
+        recipe.require(access.scope, &relative)?;
+        let target = access.worktree.clone().ok_or_else(denied)?;
+        let head = read_head(&target)?;
+        let (file, bytes) = read_file(&target.worktree, &relative, access.vault)?;
+        let input = Self {
+            tool: system_program(recipe.program())?,
+            sandbox: system_program(BWRAP)?,
+            recipe,
+            target,
+            relative,
+            head,
+            file,
+            sha: hex::encode(Sha256::digest(&bytes)),
+        };
+        input.check()?;
+        Ok(input)
+    }
+
+    pub(in crate::orchestration::worker_sessions) fn check(&self) -> Result<()> {
+        let path = self.target.worktree.join(&self.relative);
+        if read_head(&self.target)? != self.head
+            || system_program(self.recipe.program())? != self.tool
+            || system_program(BWRAP)? != self.sandbox
+            || Stamp::file(&open_log(&self.target.worktree, &path).map_err(|_| denied())?)?
+                != self.file
+        {
+            return Err(denied());
+        }
+        Ok(())
+    }
+
+    pub(super) fn bytes(&self, epoch: u64) -> Result<Zeroizing<Vec<u8>>> {
+        self.check()?;
+        let (stamp, bytes) = read_file(&self.target.worktree, &self.relative, epoch)?;
+        if stamp != self.file || hex::encode(Sha256::digest(&bytes)) != self.sha {
+            return Err(denied());
+        }
+        Ok(bytes)
+    }
+
+    pub(in crate::orchestration::worker_sessions) fn preview(&self) -> Value {
+        let mut data = self.recipe.describe();
+        data["relativePath"] = json!(self.relative);
+        data["base"] = json!(self.target.base);
+        data["head"] = json!(self.head);
+        data["bytes"] = json!(self.file.size);
+        data["sha256"] = json!(self.sha);
+        data["timeoutMs"] = json!(super::TIMEOUT_MS);
+        data
+    }
+
+    pub(in crate::orchestration::worker_sessions) fn digest(&self) -> String {
+        hex::encode(Sha256::digest(
+            json!([
+                "workspace.single.v1",
+                self.preview(),
+                self.file.binding(),
+                self.tool.stamp.binding(),
+                self.sandbox.stamp.binding(),
+                self.target.branch
+            ])
+            .to_string(),
+        ))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::os::unix::fs::symlink;
+    #[test]
+    fn r141_source_is_bounded_unlinked_and_never_follows_replaced_components() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("test.py");
+        for payload in [
+            vec![],
+            vec![0xff],
+            vec![0],
+            b"-----BEGIN PRIVATE KEY-----".to_vec(),
+            vec![b'a'; MAX_INPUT as usize + 1],
+        ] {
+            std::fs::write(&path, payload).unwrap();
+            assert!(read_file(dir.path(), "test.py", 1).is_err());
+        }
+        std::fs::write(&path, b"assert 1").unwrap();
+        let (first, bytes) = read_file(dir.path(), "test.py", 1).unwrap();
+        assert_eq!(&bytes[..], b"assert 1");
+        let other = dir.path().join("other.py");
+        std::fs::hard_link(&path, &other).unwrap();
+        assert!(read_file(dir.path(), "test.py", 1).is_err());
+        std::fs::remove_file(&path).unwrap();
+        symlink(&other, &path).unwrap();
+        assert!(read_file(dir.path(), "test.py", 1).is_err());
+        std::fs::remove_file(&path).unwrap();
+        std::fs::write(&path, b"assert 1").unwrap();
+        assert!(first != read_file(dir.path(), "test.py", 1).unwrap().0);
+        assert!(system_program(path.to_str().unwrap()).is_err());
+    }
+}

@@ -21,19 +21,19 @@ fn inconsistent() -> OrchestrationError {
     )
 }
 
-#[derive(Debug, PartialEq, Eq)]
-struct Target {
+#[derive(Debug, PartialEq, Eq, Clone)]
+pub(super) struct Target {
     run: String,
     task: String,
     dispatch: String,
     epoch: i64,
     repo: PathBuf,
-    worktree: PathBuf,
-    branch: String,
-    base: String,
+    pub worktree: PathBuf,
+    pub branch: String,
+    pub base: String,
 }
 
-fn target(
+pub(super) fn target(
     store: &OrchestrationStore,
     caller: &AuthenticatedPrincipal,
     args: &Value,
@@ -177,7 +177,7 @@ pub(super) fn read_branch(
 }
 
 #[cfg(not(unix))]
-fn read_head(_: &Target) -> Result<String, OrchestrationError> {
+pub(super) fn read_head(_: &Target) -> Result<String, OrchestrationError> {
     Err(OrchestrationError::new(
         ErrorCode::ToolUnavailable,
         false,
@@ -327,7 +327,7 @@ fn exact_ref(repo: &File, name: &str) -> io::Result<String> {
 }
 
 #[cfg(unix)]
-fn read_head(target: &Target) -> Result<String, OrchestrationError> {
+pub(super) fn read_head(target: &Target) -> Result<String, OrchestrationError> {
     fn snapshot(target: &Target) -> io::Result<(String, (u64, u64), (u64, u64), (u64, u64))> {
         let worktree = root(&target.worktree)?;
         let repo = root(&target.repo)?;

@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { fields, operationApi, time, uuid, type OperationBinding } from "./workerOperation";
 import type { OrchestrationTask } from "./ipc";
 
 export const databaseAction = "db.postgres.describe";
@@ -57,11 +57,7 @@ export function databaseTask(task: OrchestrationTask | undefined, capabilities: 
     && task.requestedScope.includes("worktree:read");
 }
 
-export interface DatabaseBinding {
-  generation: string;
-  taskId: string;
-  dispatchId: string | null;
-}
+export type DatabaseBinding = OperationBinding;
 
 export type DatabaseRoute = { mode: "settings" } | { mode: "direct" } | { mode: "custom"; url: string };
 
@@ -135,11 +131,6 @@ export interface DatabaseRecord {
 }
 
 const identifier = (raw: unknown) => typeof raw === "string" && /^[a-z][a-z0-9_]{0,62}$/.test(raw);
-const uuid = (raw: unknown) => typeof raw === "string"
-  && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(raw);
-const fields = (value: unknown, size: number) => !!value && typeof value === "object"
-  && !Array.isArray(value) && Object.keys(value).length === size;
-const time = (raw: number) => Number.isSafeInteger(raw) && raw > 0 && raw < 8.64e15;
 const port = (p: number) => Number.isInteger(p) && p > 0 && p < 65536;
 
 function hostname(value: string) {
@@ -212,12 +203,8 @@ function recordValid(r: DatabaseRecord) {
     && r.expiresAtMs > r.startedAtMs && r.expiresAtMs - r.startedAtMs <= 90000;
 }
 
-async function request<T>(binding: DatabaseBinding, command: { type: string; [k: string]: unknown }, size: number) {
-  const result = await invoke<T & DatabaseBinding>("orchestration_database_session", { request: { ...binding, command } });
-  if (!fields(result, size + 3) || result.generation !== binding.generation || result.taskId !== binding.taskId
-    || result.dispatchId !== binding.dispatchId) throw new Error();
-  return result;
-}
+const { request, decide: decideDatabase, cancel: cancelDatabase } = operationApi("orchestration_database_session");
+export { decideDatabase, cancelDatabase };
 
 export async function readDatabaseHistory(binding: DatabaseBinding) {
   const reply = await request<{ status: string; items: DatabaseRecord[] }>(binding, { type: "history" }, 2);
@@ -252,24 +239,4 @@ export async function reviewDatabase(binding: DatabaseBinding, selected: Databas
     || !targetValid(target) || (Object.keys(selected) as (keyof DatabaseTarget)[]).some(
       (key) => JSON.stringify(target[key]) !== JSON.stringify(selected[key]))) throw new Error();
   return { review, expiresAtMs };
-}
-
-export async function decideDatabase(binding: DatabaseBinding, review: string, allow: boolean) {
-  if (!uuid(review)) throw new Error();
-  if (!allow) {
-    const reply = await request<{ status: string; review: string }>(binding, { type: "dismiss", review }, 2);
-    if (reply.status !== "dismissed" || reply.review !== review) throw new Error();
-    return;
-  }
-  const reply = await request<{ status: string; review: string; operationId: string; expiresAtMs: number }>(
-    binding, { type: "start", review, confirmed: true }, 4);
-  if (reply.status !== "started" || reply.review !== review || !uuid(reply.operationId)
-    || !time(reply.expiresAtMs) || reply.expiresAtMs > Date.now() + 90000 || reply.expiresAtMs <= Date.now()) throw new Error();
-  return reply.operationId;
-}
-
-export async function cancelDatabase(binding: DatabaseBinding, operationId: string) {
-  if (!uuid(operationId)) throw new Error();
-  const reply = await request<{ status: string; operationId: string }>(binding, { type: "cancel", operationId }, 2);
-  if (reply.operationId !== operationId || (reply.status !== "cancelling" && reply.status !== "revoked")) throw new Error();
 }

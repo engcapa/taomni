@@ -20,6 +20,10 @@ pub(crate) struct Request {
 enum Command {
     History {},
     List {},
+    Inspect {
+        recipe: workspace::Recipe,
+        relative_path: String,
+    },
     Review {
         target_ref: String,
         route: route::Choice,
@@ -37,7 +41,16 @@ enum Command {
 }
 
 impl Request {
+    #[cfg(test)]
     pub(super) fn apply(self, owner: &Arc<OrchestrationService>, vault: u64) -> Result<Value> {
+        self.apply_for(owner, vault, COMMAND)
+    }
+    pub(super) fn apply_for(
+        self,
+        owner: &Arc<OrchestrationService>,
+        vault: u64,
+        endpoint: &'static str,
+    ) -> Result<Value> {
         if self.generation != owner.generation()
             || !owner.is_primary_writer()
             || self.task_id.is_empty()
@@ -50,12 +63,54 @@ impl Request {
         let manager = &owner.worker_sessions;
         let access = || {
             let store = owner.store_guard()?;
-            Access::load(owner, &store, task, dispatch, vault)
+            let access = Access::load(owner, &store, task, dispatch, vault)?;
+            if access.scope.command() != endpoint {
+                return Err(denied());
+            }
+            Ok(access)
+        };
+        let take = |token: &str| -> Result<Arc<Review>> {
+            let value = manager.take_for(dispatch, task, token, vault, endpoint)?;
+            Ok(value)
+        };
+        let approve = |access: Access, resource: Resource| -> Result<Value> {
+            let expires = access.deadline.min(now_ms().saturating_add(60_000));
+            let pending = Arc::new(Review {
+                gate: Mutex::new(()),
+                owner: Arc::downgrade(owner),
+                resource,
+                access,
+                expires,
+                token: Uuid::new_v4().to_string(),
+            });
+            pending.check()?;
+            let view = pending.preview();
+            let _guard = owner.authority_guard(endpoint, vault)?;
+            manager.retain_review(pending.clone())?;
+            let weak = Arc::downgrade(&pending);
+            tokio::spawn(async move {
+                tokio::time::sleep(Duration::from_secs(60)).await;
+                if let Some(review) = weak.upgrade()
+                    && let Some(owner) = review.owner.upgrade()
+                    && let Ok(mut pending) = owner.worker_sessions.reviews.lock()
+                {
+                    pending.retain(|_, current| !Arc::ptr_eq(current, &review));
+                }
+            });
+            Ok(view)
         };
         let mut response = match self.command {
+            Command::History {} if endpoint == workspace::COMMAND => {
+                let store = owner.store_guard()?;
+                json!({"status":"history","items":receipts::jobs(&store,task)?})
+            }
             Command::History {} => {
                 let store = owner.store_guard()?;
                 json!({"status":"history","items":receipts::history(&store,task)?})
+            }
+            Command::List {} if endpoint == workspace::COMMAND => {
+                let granted = access()?;
+                json!({"status":"recipes","recipes":workspace::recipes(granted.scope)})
             }
             Command::List {} => {
                 let granted = access()?;
@@ -68,48 +123,37 @@ impl Request {
                 json!({"status":"catalog","targets":entries,"route":route::Choice::saved(&store)?})
             }
             Command::Review { target_ref, route } => {
+                if endpoint != COMMAND {
+                    return Err(denied());
+                }
                 let access = access()?;
                 let source = Source::capture(owner, &target_ref)?;
                 if source.target.scope() != access.scope {
                     return Err(denied());
                 }
                 let route = route.resolve(owner)?;
-                let expires = access.deadline.min(now_ms().saturating_add(60_000));
-                let pending = Arc::new(Review {
-                    gate: Mutex::new(()),
-                    owner: Arc::downgrade(owner),
-                    source,
-                    route,
-                    access,
-                    expires,
-                    token: Uuid::new_v4().to_string(),
-                });
-                pending.check()?;
-                let view = json!({"status":"review","review":pending.token,"target":pending.source.target.preview(),
-                    "expiresAtMs":expires,"route":pending.route.choice});
-                let _guard = owner.authority_guard(COMMAND, vault)?;
-                manager.retain_review(pending.clone())?;
-                let weak = Arc::downgrade(&pending);
-                tokio::spawn(async move {
-                    tokio::time::sleep(Duration::from_secs(60)).await;
-                    if let Some(review) = weak.upgrade()
-                        && let Some(owner) = review.owner.upgrade()
-                        && let Ok(mut pending) = owner.worker_sessions.reviews.lock()
-                    {
-                        pending.retain(|_, current| !Arc::ptr_eq(current, &review));
-                    }
-                });
-                view
+                approve(access, Resource::database(source, route))?
+            }
+            Command::Inspect {
+                recipe,
+                relative_path,
+            } => {
+                if endpoint != workspace::COMMAND {
+                    return Err(denied());
+                }
+                let access = access()?;
+                let input = Resource::inspect(&access, recipe, relative_path)?;
+                approve(access, input)?
             }
             Command::Dismiss { review } => {
-                manager.take(dispatch, task, &review, vault)?;
+                take(&review)?;
                 json!({"status":"dismissed","review":review})
             }
             Command::Start {
                 review,
                 confirmed: true,
             } => {
-                let op = Operation::new(manager.take(dispatch, task, &review, vault)?)?;
+                let op = Operation::new(take(&review)?)?;
                 op.start(owner)?;
                 let view = json!({"status":"started","operationId":op.id,"review":review,"expiresAtMs":op.expires});
                 tokio::spawn(op.run());
@@ -118,13 +162,14 @@ impl Request {
             Command::Start { .. } => return Err(denied()),
             Command::Cancel { operation_id } => {
                 let op = manager.find(dispatch)?.ok_or_else(denied)?;
-                if op.id != operation_id
+                if op.approval.access.scope.command() != endpoint
+                    || op.id != operation_id
                     || op.approval.access.task != *task
                     || op.approval.access.vault != vault
                 {
                     return Err(denied());
                 }
-                let state = owner.commit_admitted(COMMAND, vault, |s| {
+                let state = owner.commit_admitted(endpoint, vault, |s| {
                     let state = if op.data.lock().map_err(|_| denied())?.is_some() {
                         "revoked"
                     } else {
@@ -137,7 +182,7 @@ impl Request {
                 json!({"status":state,"operationId":operation_id})
             }
         };
-        let _guard = owner.authority_guard(COMMAND, vault)?;
+        let _guard = owner.authority_guard(endpoint, vault)?;
         response["generation"] = json!(self.generation);
         response["taskId"] = json!(task);
         response["dispatchId"] = json!(self.dispatch_id);
@@ -150,11 +195,28 @@ pub(crate) async fn execute(
     window: &str,
     request: Request,
 ) -> Result<Value> {
+    execute_for(owner, window, request, COMMAND).await
+}
+
+pub(crate) async fn execute_workspace(
+    owner: Arc<OrchestrationService>,
+    window: &str,
+    request: Request,
+) -> Result<Value> {
+    execute_for(owner, window, request, workspace::COMMAND).await
+}
+
+async fn execute_for(
+    owner: Arc<OrchestrationService>,
+    window: &str,
+    request: Request,
+    endpoint: &'static str,
+) -> Result<Value> {
     if window != "main" || !cfg!(target_os = "linux") {
         return Err(denied());
     }
-    let epoch = owner.capture_request_epoch(COMMAND)?;
-    tokio::task::spawn_blocking(move || request.apply(&owner, epoch))
+    let epoch = owner.capture_request_epoch(endpoint)?;
+    tokio::task::spawn_blocking(move || request.apply_for(&owner, epoch, endpoint))
         .await
         .map_err(|_| unavailable())?
 }

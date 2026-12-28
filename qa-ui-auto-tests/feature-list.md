@@ -16916,6 +16916,58 @@ controls:
   selector: '[data-testid="fleet-approve-redis-flag"]'
   kind: interactive
   optional: true
+- id: fleet-request-job
+  selector: '[data-testid="fleet-request-job"]'
+  kind: interactive
+  optional: true
+- id: fleet-approve-job
+  selector: '[data-testid="fleet-approve-job"]'
+  kind: interactive
+  optional: true
+- id: fleet-job-tools
+  selector: '[data-testid="fleet-job-tools"]'
+  kind: interactive
+  optional: true
+- id: fleet-job-refresh
+  selector: '[data-testid="fleet-job-refresh"]'
+  kind: interactive
+  optional: true
+- id: fleet-job-stop
+  selector: '[data-testid="fleet-job-stop"]'
+  kind: interactive
+  optional: true
+- id: fleet-job-recipe
+  selector: '[data-testid="fleet-job-recipe"]'
+  kind: interactive
+  optional: true
+- id: fleet-job-path
+  selector: '[data-testid="fleet-job-path"]'
+  kind: interactive
+  optional: true
+- id: fleet-job-review
+  selector: '[data-testid="fleet-job-review"]'
+  kind: interactive
+  optional: true
+- id: fleet-job
+  selector: '[data-testid="fleet-job"]'
+  kind: display
+  optional: true
+- id: fleet-job-history
+  selector: '[data-testid="fleet-job-history"]'
+  kind: display
+  optional: true
+- id: fleet-job-command
+  selector: '[data-testid="fleet-job-command"]'
+  kind: display
+  optional: true
+- id: fleet-job-path-error
+  selector: '[data-testid="fleet-job-path-error"]'
+  kind: display
+  optional: true
+- id: fleet-job-notice
+  selector: '[data-testid="fleet-job-notice"]'
+  kind: display
+  optional: true
 - id: fleet-request-mysql
   selector: '[data-testid="fleet-request-mysql"]'
   kind: interactive
@@ -17330,6 +17382,8 @@ R47：`TC-AGENT-030` 原有浏览器流程与精确控件保持不变；新增 n
 
 
 R78 由 `TC-AGENT-005` R3 核对同一派发的多张审批单、边界按钮和只拒绝当前目标。
+
+R141–R144 由 `TC-AGENT-054` 核对工作树单文件构建、测试、审批、撤销和未确认状态。Linux 真实进程、网络隔离、停止与退出码领取需独立托管证据。
 
 R136–R138 由 `TC-AGENT-053` 核对 Redis 键清单及布尔开关两种申请，要求独立授权、目标与领取。真实 TLS、受限账号、服务器授权与撤销仍需托管证据。
 

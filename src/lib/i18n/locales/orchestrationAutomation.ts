@@ -1,9 +1,11 @@
+import { jobEN, jobZHCN } from "./orchestrationWorkspaceJob";
 import { databaseEN, databaseZHCN } from "./orchestrationDatabase";
 import { delegateEN, delegateZHCN } from "./orchestrationDelegate";
 import { acpEN, acpZHCN } from "./orchestrationAcp";
 import { ptyEN, ptyZHCN } from "./orchestrationPty";
 
 export const automationEN = {
+  ...jobEN,
   ...databaseEN,
   ...delegateEN,
   ...acpEN,
@@ -230,6 +232,7 @@ export const automationEN = {
 };
 
 export const automationZHCN = {
+  ...jobZHCN,
   ...databaseZHCN,
   ...delegateZHCN,
   ...acpZHCN,

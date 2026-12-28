@@ -1,0 +1,35 @@
+//! Host-owned, single-file, offline builds and tests. These launch only
+//! after a specific approval. No source directory or output is exported.
+use super::{Access, Failure, Projection, Result, Review, Scope, denied};
+use std::sync::Arc;
+use tokio_util::sync::CancellationToken;
+
+mod recipe;
+pub(super) use recipe::{Recipe, recipes};
+#[cfg(target_os = "linux")]
+mod source;
+#[cfg(target_os = "linux")]
+pub(super) use source::Input;
+#[cfg(target_os = "linux")]
+mod runner;
+
+pub(in crate::orchestration) const BUILD: &str = "workspace.build";
+pub(in crate::orchestration) const TEST: &str = "workspace.test";
+pub(crate) const COMMAND: &str = "orchestration_workspace_job";
+pub(super) const TIMEOUT_MS: u64 = 30_000;
+
+pub(super) async fn run(
+    review: Arc<Review>,
+    stop: CancellationToken,
+) -> std::result::Result<Projection, Failure> {
+    #[cfg(target_os = "linux")]
+    return runner::execute(review, stop).await;
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = (review, stop);
+        Err(Failure::Revoked)
+    }
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod tests;

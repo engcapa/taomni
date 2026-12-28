@@ -24,23 +24,26 @@ mod postgres;
 mod receipt_api;
 mod receipts;
 mod redis;
+mod resource;
 mod route;
 mod worker;
+mod workspace;
 
 use access::Access;
 pub(super) use access::remember;
 use catalog::Source;
 use engine::{Engine, Scope};
 use metadata::{Failure, Projection};
-pub(crate) use receipt_api::{Request, execute};
+pub(crate) use receipt_api::{Request, execute, execute_workspace};
 pub(super) use receipts::recover;
+use resource::Resource;
 use route::Route;
 pub(super) use worker::matches_request;
 
 pub(crate) const COMMAND: &str = "orchestration_database_session";
 pub(super) const REDIS_KEYS: &str = "redis.list_keys";
 pub(super) const REDIS_GET: &str = "redis.get";
-pub(super) fn database_action(name: &str) -> bool {
+pub(super) fn restricted_action(name: &str) -> bool {
     Scope::from_action(name).is_some()
 }
 pub(super) const MYSQL: &str = "db.mysql.describe";
@@ -62,7 +65,18 @@ pub(super) fn single_plan(agent: &str, optional: &[String]) -> Result<bool> {
     Ok(true)
 }
 
+pub(super) fn workspace_actions() -> Vec<&'static str> {
+    [Scope::Build, Scope::Test]
+        .into_iter()
+        .filter(|s| !workspace::recipes(*s).is_empty())
+        .map(Scope::action)
+        .collect()
+}
+
 pub(super) fn configured(action: &str) -> bool {
+    if let Some(scope) = Scope::from_action(action).filter(|s| s.workspace()) {
+        return !workspace::recipes(scope).is_empty();
+    }
     cfg!(target_os = "linux")
         && catalog::configured().is_ok_and(|rows| rows.iter().any(|v| v.scope().action() == action))
 }
@@ -86,6 +100,8 @@ fn unavailable() -> OrchestrationError {
 pub(super) struct Manager {
     reviews: Mutex<HashMap<String, Arc<Review>>>,
     active: Mutex<HashMap<String, Arc<Operation>>>,
+    #[cfg(all(test, target_os = "linux"))]
+    observed_workspace_child: std::sync::atomic::AtomicU32,
 }
 
 struct Review {
@@ -94,26 +110,19 @@ struct Review {
     gate: Mutex<()>,
     owner: Weak<OrchestrationService>,
     access: Access,
-    source: Source,
-    route: Route,
+    resource: Resource,
     token: String,
     expires: i64,
 }
 
 impl Review {
-    fn while_current<T>(&self, action: impl FnOnce() -> Result<T>) -> Result<T> {
-        let _reader = self.gate.lock().map_err(|_| denied())?;
-        self.route.while_current(&self.source, action)
-    }
-
     fn check(&self) -> Result<()> {
         let _reader = self.gate.lock().map_err(|_| denied())?;
         let owner = self.owner.upgrade().ok_or_else(denied)?;
-        if self.access.scope != self.source.target.scope() {
+        if self.access.scope != self.resource.scope() {
             return Err(denied());
         }
-        self.source.check()?;
-        self.route.check()?;
+        self.resource.check()?;
         let s = owner.store_guard()?;
         self.access.verify(&owner, &s)
     }
@@ -152,10 +161,23 @@ impl Manager {
         Ok(())
     }
 
+    #[cfg(test)]
     fn take(&self, dispatch: &str, task: &str, token: &str, vault: u64) -> Result<Arc<Review>> {
+        self.take_for(dispatch, task, token, vault, COMMAND)
+    }
+
+    fn take_for(
+        &self,
+        dispatch: &str,
+        task: &str,
+        token: &str,
+        vault: u64,
+        endpoint: &str,
+    ) -> Result<Arc<Review>> {
         let mut reviews = self.reviews.lock().map_err(|_| denied())?;
         let review = reviews.get(dispatch).ok_or_else(denied)?;
-        if review.access.task != task
+        if review.access.scope.command() != endpoint
+            || review.access.task != task
             || review.access.vault != vault
             || review.token != token
             || review.expires <= now_ms()
@@ -168,7 +190,15 @@ impl Manager {
     fn reserve(&self, op: Arc<Operation>) -> Result<()> {
         let mut active = self.active.lock().map_err(|_| denied())?;
         let key = &op.approval.access.dispatch;
-        if active.len() >= MAX_PARALLEL || active.contains_key(key) {
+        if active.len() >= MAX_PARALLEL
+            || active.contains_key(key)
+            || (op.approval.access.scope.workspace()
+                && active
+                    .values()
+                    .filter(|other| other.approval.access.scope.workspace())
+                    .count()
+                    >= 2)
+        {
             return Err(denied());
         }
         active.insert(key.clone(), op);
@@ -215,7 +245,7 @@ impl Operation {
         let review = &self.approval;
         review
             .while_current(|| {
-                owner.commit_admitted(COMMAND, review.access.vault, |s| {
+                owner.commit_admitted(review.access.scope.command(), review.access.vault, |s| {
                     review.access.verify(owner, s)?;
                     self.open(s)?;
                     owner.worker_sessions.reserve(self.clone())
@@ -242,13 +272,19 @@ impl Operation {
         let review = &self.approval;
         let owner = review.owner.upgrade().ok_or_else(denied)?;
         review.while_current(|| {
-            owner.commit_admitted(COMMAND, review.access.vault, |s| {
+            owner.commit_admitted(review.access.scope.command(), review.access.vault, |s| {
                 review.access.verify(&owner, s)?;
                 let mut data = self.data.lock().map_err(|_| denied())?;
                 if data.is_some() || self.stop.is_cancelled() {
                     return Err(denied());
                 }
                 self.transition(s, "ready")?;
+                if let Projection::Process{recipe,exit}=&projection{
+                    if recipe.scope()!=review.access.scope{return Err(denied())}
+                    let rows=s.conn.execute("UPDATE workspace_jobs SET exit_code=?1 WHERE operation_id=?2 AND recipe=?3 AND exit_code IS NULL",
+                        rusqlite::params![i64::from(*exit),self.id,recipe.id()]).map_err(|_|denied())?;
+                    if rows!=1{return Err(denied())}
+                }else if review.access.scope.workspace(){return Err(denied())}
                 *data = Some(projection);
                 Ok(())
             })

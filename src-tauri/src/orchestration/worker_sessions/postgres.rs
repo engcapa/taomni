@@ -147,9 +147,10 @@ impl Drop for Driver {
 }
 
 async fn connect(review: &Review) -> Result<(Client, Driver)> {
-    let target = &review.source.target;
+    let target = &review.remote()?.source.target;
     let tls = tls(target)?;
     let socket = review
+        .remote()?
         .route
         .connect(target)
         .await
@@ -157,7 +158,7 @@ async fn connect(review: &Review) -> Result<(Client, Driver)> {
     review.check().map_err(|_| Revoked)?;
     let config = {
         let _reader = review.gate.lock().map_err(|_| Revoked)?;
-        let password = review.source.credential().map_err(|_| Revoked)?;
+        let password = review.remote()?.source.credential().map_err(|_| Revoked)?;
         settings(target, &password)
     };
     review.check().map_err(|_| Revoked)?;
@@ -210,7 +211,11 @@ async fn query(
     let sent = matches!(
         timeout(
             Duration::from_secs(2),
-            cancel(&review.route, &review.source.target, &token)
+            cancel(
+                &review.remote()?.route,
+                &review.remote()?.source.target,
+                &token
+            )
         )
         .await,
         Ok(Ok(()))
@@ -260,7 +265,7 @@ async fn inspect(
     .await
     .map_err(|_| Unconfirmed)?
     .map_err(|_| Failed)?;
-    let target = &review.source.target;
+    let target = &review.remote()?.source.target;
     let result = async {
         let proof = query(
             &tx,

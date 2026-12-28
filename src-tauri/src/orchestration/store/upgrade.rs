@@ -640,6 +640,28 @@ pub(super) fn migrate_recent(conn: &Connection, version: i32) -> Result<(), Stri
         ).map_err(|e|format!("schema v25: {e}"))?;
         tx.commit().map_err(|e| e.to_string())?;
     }
+    if version < 26 {
+        let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+        tx.execute_batch(
+            "CREATE TABLE IF NOT EXISTS workspace_jobs(
+                operation_id TEXT PRIMARY KEY REFERENCES worker_session_receipts(operation_id) ON DELETE CASCADE,
+                recipe TEXT NOT NULL CHECK(recipe IN ('python-bytecode','c-object','cpp-object','rust-metadata','python-tests','node-tests')),
+                exit_code INTEGER CHECK(exit_code IS NULL OR (typeof(exit_code)='integer' AND exit_code BETWEEN 0 AND 255))
+            );
+            CREATE TRIGGER IF NOT EXISTS guard_workspace_job BEFORE INSERT ON workspace_jobs
+             WHEN NEW.exit_code IS NOT NULL OR NOT EXISTS (
+                 SELECT 1 FROM worker_session_receipts r WHERE r.operation_id=NEW.operation_id
+                   AND r.state='reading' AND r.action=CASE WHEN NEW.recipe IN ('python-tests','node-tests')
+                       THEN 'workspace.test' ELSE 'workspace.build' END)
+             BEGIN SELECT RAISE(ABORT,'unbound workspace job'); END;
+            CREATE TRIGGER IF NOT EXISTS seal_workspace_job BEFORE UPDATE ON workspace_jobs
+             WHEN OLD.exit_code IS NOT NULL OR NEW.exit_code IS NULL OR OLD.recipe<>NEW.recipe OR OLD.operation_id<>NEW.operation_id
+              OR NOT EXISTS (SELECT 1 FROM worker_session_receipts WHERE operation_id=NEW.operation_id AND state='ready')
+             BEGIN SELECT RAISE(ABORT,'invalid workspace exit'); END;
+            PRAGMA user_version=26;"
+        ).map_err(|e|format!("schema v26: {e}"))?;
+        tx.commit().map_err(|e| e.to_string())?;
+    }
     Ok(())
 }
 
@@ -706,5 +728,29 @@ fn r101_v22_upgrade_creates_empty_charge_guarantees_without_inferring_history() 
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .unwrap();
         assert_eq!(version, super::schema::ORCHESTRATION_SCHEMA_VERSION);
+    }
+}
+
+#[test]
+fn r141_v25_upgrade_does_not_supply_exit_codes_to_unrelated_receipts() {
+    let db = Connection::open_in_memory().unwrap();
+    super::schema::initialize_connection(&db).unwrap();
+    db.execute_batch("DROP TABLE workspace_jobs; PRAGMA user_version=25;")
+        .unwrap();
+    for _ in 0..2 {
+        super::schema::initialize_connection(&db).unwrap();
+        let count: i64 = db
+            .query_row("SELECT COUNT(*) FROM workspace_jobs", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(count, 0);
+        for recipe in ["python-bytecode", "node-tests", "shell"] {
+            assert!(
+                db.execute(
+                    "INSERT INTO workspace_jobs VALUES('unknown',?1,NULL)",
+                    [recipe]
+                )
+                .is_err()
+            );
+        }
     }
 }

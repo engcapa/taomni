@@ -15,7 +15,31 @@ const SYSTEM_READ_ROOTS: &[&str] = &[
     "/etc/ld.so.cache",
 ];
 
+// Offline commands do not need host names, trust stores, local software
+// trees, or the rest of /usr. Keep distro runtimes and compiler support.
+const JOB_READ_ROOTS: &[&str] = &[
+    "/usr/bin",
+    "/usr/lib",
+    "/usr/lib64",
+    "/usr/libexec",
+    "/usr/include",
+    "/usr/share",
+    "/lib",
+    "/lib64",
+    "/bin",
+    "/etc/ld.so.cache",
+];
+
 pub(super) fn base_args() -> Vec<OsString> {
+    mounts(None)
+}
+
+/// The scratch volume for an approved workspace job is never a host bind.
+pub(super) fn limited_args(bytes: u64) -> Vec<OsString> {
+    mounts(Some(bytes))
+}
+
+fn mounts(size: Option<u64>) -> Vec<OsString> {
     let mut args: Vec<OsString> = [
         "--die-with-parent",
         "--unshare-all",
@@ -29,13 +53,20 @@ pub(super) fn base_args() -> Vec<OsString> {
         "/proc",
         "--dev",
         "/dev",
-        "--tmpfs",
-        "/tmp",
     ]
     .into_iter()
     .map(Into::into)
     .collect();
-    for src in SYSTEM_READ_ROOTS {
+    if let Some(bytes) = size {
+        args.extend([OsString::from("--size"), OsString::from(bytes.to_string())]);
+    }
+    args.extend([OsString::from("--tmpfs"), OsString::from("/tmp")]);
+    let roots = if size.is_some() {
+        JOB_READ_ROOTS
+    } else {
+        SYSTEM_READ_ROOTS
+    };
+    for src in roots {
         if Path::new(src).exists() {
             args.extend(["--ro-bind".into(), (*src).into(), (*src).into()]);
         }
@@ -78,4 +109,35 @@ fn base_sandbox_never_mounts_the_host_root_or_home() {
     assert!(!is_safe_worktree(Path::new("/home")));
     assert!(!is_safe_worktree(Path::new("/usr/lib")));
     assert!(is_safe_worktree(Path::new("/tmp/qa/worktree")));
+}
+
+#[test]
+fn r141_job_mounts_omit_network_settings_local_tools_and_host_workspaces() {
+    let args = limited_args(512);
+    for excluded in [
+        "/usr",
+        "/usr/local",
+        "/etc/ssl",
+        "/etc/hosts",
+        "/etc/resolv.conf",
+        "/home",
+        "/",
+        "--share-net",
+        "--bind",
+    ] {
+        assert!(!args.contains(&OsString::from(excluded)));
+    }
+    for flag in [
+        "--unshare-all",
+        "--unshare-pid",
+        "--disable-userns",
+        "--die-with-parent",
+    ] {
+        assert!(args.contains(&OsString::from(flag)));
+    }
+    let index = args.iter().position(|s| s == "--size").unwrap();
+    assert_eq!(
+        args[index + 1..index + 4],
+        ["512", "--tmpfs", "/tmp"].map(OsString::from)
+    );
 }

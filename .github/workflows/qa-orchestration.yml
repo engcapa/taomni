@@ -143,9 +143,13 @@ jobs:
           grep -F 'r66_malformed_retry_cannot_generate_a_new_request ... ok' ../evidence/cli-linux.log
           grep -F 'r125_delegate_client_never_falls_back_to_the_general_cli_file ... ok' ../evidence/cli-linux.log
           grep -F 'r59_stdio_binds_parent_and_only_initialized_unique_calls_reach_core ... ok' ../evidence/cli-linux.log
+          grep -F 'r141_workspace_cli_cannot_launch_code_or_replace_a_build_with_a_test_report ... ok' ../evidence/cli-linux.log
           grep -F 'r136_redis_cli_never_accepts_a_key_selector_or_arbitrary_result ... ok' ../evidence/cli-linux.log
           grep -F 'r133_mysql_cli_binds_the_protocol_before_displaying_results ... ok' ../evidence/cli-linux.log
           grep -F 'r130_cli_refuses_substitution_or_extra_fields_on_private_receipts ... ok' ../evidence/cli-linux.log
+          timeout 5m cargo test --locked --lib orchestration_native_workspace_single_file_isolation_and_exit -- --ignored --test-threads=1 2>&1 | tee ../evidence/workspace-single.log
+          grep -F 'orchestration_native_workspace_single_file_isolation_and_exit ... ok' ../evidence/workspace-single.log
+          grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/workspace-single.log
           python tests/fixtures/postgres-session.py 2>&1 | tee ../evidence/postgres-session.log
           test "$(grep -Fc 'orchestration_native_independent_postgres_tls_projection_cancel_and_reconnect ... ok' ../evidence/postgres-session.log)" -eq 2
           grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/postgres-session.log
@@ -197,6 +201,8 @@ jobs:
         run: |
           cargo test --locked --lib orchestration -- --test-threads=1 --show-output \
             2>&1 | tee ../evidence/unit-regressions.log
+          grep -F 'r141_workspace_job_binds_one_read_only_source_and_rejects_swaps_and_other_endpoints ... ok' ../evidence/unit-regressions.log
+          grep -F 'r141_workspace_uses_immutable_exit_receipts_and_never_treats_cli_as_a_launcher ... ok' ../evidence/unit-regressions.log
           grep -F 'r139_only_terminal_failures_can_carry_a_fixed_reason_and_recovery_preserves_it ... ok' ../evidence/unit-regressions.log
           grep -F 'r136_redis_isolates_list_and_single_boolean_grants_and_revokes_on_restart ... ok' ../evidence/unit-regressions.log
           grep -F 'r133_mysql_cannot_inherit_a_postgres_ticket_or_list_its_target ... ok' ../evidence/unit-regressions.log

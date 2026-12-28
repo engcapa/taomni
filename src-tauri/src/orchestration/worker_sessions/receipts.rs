@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 pub(in crate::orchestration) fn recover(conn: &rusqlite::Connection, now: i64) -> Result<()> {
     conn.execute(
         "UPDATE audit_log SET result=CASE WHEN result='ready' THEN 'revoked' ELSE 'interrupted' END
-         WHERE policy IN ('worker.session.postgres.v1','worker.session.mysql.v1','worker.session.redis.keys.v1','worker.session.redis.flag.v1') AND operation_id IN (
+         WHERE policy IN ('worker.session.postgres.v1','worker.session.mysql.v1','worker.session.redis.keys.v1','worker.session.redis.flag.v1','worker.workspace.build.v1','worker.workspace.test.v1') AND operation_id IN (
             SELECT operation_id FROM worker_session_receipts WHERE state IN ('reading','cancelling','ready'))", []
     ).map_err(|e|store_err("close interrupted session audit records",e))?;
     conn.execute(
@@ -33,9 +33,9 @@ impl Operation {
                 action,target_digest,state,started_at,updated_at,expires_at)
              VALUES(?1,?2,?3,?4,?5,?6,?7,'reading',?8,?8,?9)",
             params![self.id,access.generation,access.task,access.dispatch,access.epoch,access.scope.action(),
-                self.approval.source.target.digest(),now,self.expires]
+                self.approval.resource.digest(),now,self.expires]
         ).map_err(|_|denied())?;
-        self.approval.route.choice.save(s, now)?;
+        self.approval.resource.opened(s, &self.id, now)?;
         s.conn
             .execute(
                 "INSERT INTO audit_log(operation_id,actor,policy,decision,result,created_at)
@@ -81,7 +81,7 @@ impl Operation {
                     access.dispatch,
                     access.epoch,
                     access.scope.action(),
-                    self.approval.source.target.digest()
+                    self.approval.resource.digest()
                 ],
             )
             .map_err(|_| denied())?;
@@ -128,6 +128,31 @@ pub(super) fn history(s: &OrchestrationStore, task: &str) -> Result<Vec<Value>> 
                 }))
             },
         )
+        .map_err(|_| denied())?;
+    rows.collect::<rusqlite::Result<_>>().map_err(|_| denied())
+}
+
+pub(super) fn jobs(s: &OrchestrationStore, task: &str) -> Result<Vec<Value>> {
+    let mut stmt = s
+        .conn
+        .prepare(
+            "SELECT r.operation_id,r.dispatch_id,r.state,r.started_at,r.updated_at,r.expires_at,
+            r.action,j.recipe,j.exit_code
+         FROM worker_session_receipts r JOIN workspace_jobs j USING(operation_id)
+         WHERE r.generation=?1 AND r.task_id=?2 AND r.action IN ('workspace.build','workspace.test')
+         ORDER BY r.updated_at DESC,r.rowid DESC LIMIT 20",
+        )
+        .map_err(|_| denied())?;
+    let rows = stmt
+        .query_map(params![s.generation(), task], |row| {
+            Ok(
+                json!({"operationId":row.get::<_,String>(0)?,"dispatchId":row.get::<_,String>(1)?,
+            "state":row.get::<_,String>(2)?,"startedAtMs":row.get::<_,i64>(3)?,
+            "updatedAtMs":row.get::<_,i64>(4)?,"expiresAtMs":row.get::<_,i64>(5)?,
+            "action":row.get::<_,String>(6)?,"recipe":row.get::<_,String>(7)?,
+            "exitCode":row.get::<_,Option<u8>>(8)?}),
+            )
+        })
         .map_err(|_| denied())?;
     rows.collect::<rusqlite::Result<_>>().map_err(|_| denied())
 }

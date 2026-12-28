@@ -1,3 +1,4 @@
+import { canPlanJob, type WorkspaceAction } from "./workspaceJob";
 import { canPlanDatabase, databaseAction, mysqlAction, redisKeysAction, redisFlagAction } from "./databaseSession";
 import { canDelegate, validDelegateBudget, type DelegateBudget } from "./delegatePlan";
 import { canPlanPeer, type AcpPeer } from "./acpPeer";
@@ -14,6 +15,7 @@ export interface RunPlan {
   ptyPeerRef?: string;
   delegateBudget?: DelegateBudget;
   allowWrite?: boolean;
+  workspaceAction?: WorkspaceAction;
   requestPostgres?: boolean;
   requestMysql?: boolean;
   redisProjection?: "keys" | "boolean";
@@ -46,6 +48,12 @@ export function planScope(input: RunPlan, context: Context): string[] | null {
   ].filter((s): s is string => typeof s === "string");
   const requested = ["worktree:read"];
   const main = atomic && windowLabel === "main";
+  if (input.workspaceAction !== undefined) {
+    if (!main || input.continuationOf || ptyPeerRef !== undefined || input.delegateBudget || allowWrite
+      || input.requestPostgres || input.requestMysql || input.redisProjection !== undefined || requestModel
+      || optional.length || !canPlanJob(leadAgent, capabilities, input.workspaceAction)) return null;
+    return [...requested, input.workspaceAction];
+  }
   if (input.requestPostgres || input.requestMysql || input.redisProjection !== undefined) {
     if (input.redisProjection !== undefined && !["keys", "boolean"].includes(input.redisProjection)) return null;
     const action = input.redisProjection === "keys" ? redisKeysAction : input.redisProjection === "boolean"

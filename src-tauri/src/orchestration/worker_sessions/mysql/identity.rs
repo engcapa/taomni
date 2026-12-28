@@ -63,7 +63,7 @@ fn grants(t: &Target, rows: &[String]) -> Result<()> {
 }
 
 pub(super) async fn authorize(conn: &mut MySqlConnection, review: &Review) -> Result<Identity> {
-    let t = &review.source.target;
+    let t = &review.remote()?.source.target;
     let pin = t.mysql.as_ref().ok_or(Failed)?;
     review.check().map_err(|_| Revoked)?;
     conn.execute("SET SESSION transaction_read_only=1, max_execution_time=3000, lock_wait_timeout=2, innodb_lock_wait_timeout=2")

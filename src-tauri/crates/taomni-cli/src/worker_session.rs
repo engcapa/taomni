@@ -4,6 +4,8 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 const KEYS: &str = "redis.list_keys";
+const BUILD: &str = "workspace.build";
+const TEST: &str = "workspace.test";
 const FLAG: &str = "redis.get";
 const MYSQL: &str = "db.mysql.describe";
 const DESCRIBE: &str = "db.postgres.describe";
@@ -53,6 +55,8 @@ pub(super) fn parse(
     let params = match (name, id) {
         ("session-list", None) => json!({"action":"session.list"}),
         ("session-get", Some(id)) => json!({"action":"session.get","operationId":id}),
+        ("build-result", Some(id)) => json!({"action":BUILD,"operationId":id}),
+        ("test-result", Some(id)) => json!({"action":TEST,"operationId":id}),
         ("redis-list-keys", Some(id)) => json!({"action":KEYS,"operationId":id}),
         ("redis-flag", Some(id)) => json!({"action":FLAG,"operationId":id}),
         ("mysql-describe", Some(id)) => json!({"action":MYSQL,"operationId":id}),
@@ -65,7 +69,7 @@ pub(super) fn parse(
 pub(super) fn expected(params: &Value) -> Option<Value> {
     matches!(
         params["action"].as_str(),
-        Some("session.list" | "session.get" | DESCRIBE | MYSQL | KEYS | FLAG)
+        Some("session.list" | "session.get" | DESCRIBE | MYSQL | KEYS | FLAG | BUILD | TEST)
     )
     .then(|| params.clone())
 }
@@ -90,7 +94,7 @@ fn status(item: &Value) -> bool {
         && item["operationId"].as_str().is_some_and(operation)
         && matches!(
             item["action"].as_str(),
-            Some(DESCRIBE | MYSQL | KEYS | FLAG)
+            Some(DESCRIBE | MYSQL | KEYS | FLAG | BUILD | TEST)
         )
         && matches!(item["state"].as_str(), Some("reading" | "ready"))
         && item["expiresAtMs"]
@@ -117,6 +121,19 @@ pub(super) fn valid(expected: &Value, response: &Value, request_id: &str) -> boo
                     .is_some_and(|v| v.len() <= 1 && v.iter().all(status))
         }
         Some("session.get") => status(body) && expected["operationId"] == body["operationId"],
+        Some(BUILD | TEST) => {
+            size(body, 4)
+                && body["action"] == expected["action"]
+                && body["operationId"] == expected["operationId"]
+                && body["exitCode"].as_u64().is_some_and(|code| code <= 255)
+                && matches!(
+                    (body["action"].as_str(), body["recipe"].as_str()),
+                    (
+                        Some(BUILD),
+                        Some("python-bytecode" | "rust-metadata" | "c-object" | "cpp-object")
+                    ) | (Some(TEST), Some("python-tests" | "node-tests"))
+                )
+        }
         Some(KEYS) => {
             let mut unique = std::collections::HashSet::new();
             size(body, 3)
@@ -190,6 +207,8 @@ mod tests {
             ("postgres-describe", DESCRIBE),
             ("mysql-describe", MYSQL),
             ("redis-flag", FLAG),
+            ("build-result", BUILD),
+            ("test-result", TEST),
             ("redis-list-keys", KEYS),
         ] {
             let cmd = format!("{name} --lease-stdin --operation-id {ID}");
@@ -217,6 +236,39 @@ mod tests {
         ] {
             assert!(command(bad).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn r141_workspace_cli_cannot_launch_code_or_replace_a_build_with_a_test_report() {
+        assert!(
+            command(&format!(
+                "test-result --operation-id {ID} --lease-stdin --command test"
+            ))
+            .is_err()
+        );
+        assert!(
+            command(&format!(
+                "build-result --operation-id {ID} --lease-stdin --path x"
+            ))
+            .is_err()
+        );
+        let test = json!({"action":TEST,"operationId":ID});
+        let mut result = json!({"ok":true,"seq":"8","requestId":"r","result":{
+            "action":TEST,"operationId":ID,"recipe":"python-tests","exitCode":0}});
+        assert!(valid(&test, &result, "r"));
+        for bad in [json!(-1), json!(256), json!("0"), json!(true)] {
+            result["result"]["exitCode"] = bad;
+            assert!(!valid(&test, &result, "r"));
+        }
+        result["result"]["exitCode"] = json!(1);
+        result["result"]["recipe"] = json!("c-object");
+        assert!(!valid(&test, &result, "r"));
+        result["result"]["action"] = json!(BUILD);
+        assert!(!valid(&test, &result, "r"));
+        let build = json!({"action":BUILD,"operationId":ID});
+        assert!(valid(&build, &result, "r"));
+        result["result"]["stdout"] = json!("untrusted");
+        assert!(!valid(&build, &result, "r"));
     }
 
     #[test]

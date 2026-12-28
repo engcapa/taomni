@@ -21,7 +21,7 @@ pub(super) struct Channel {
 }
 
 fn options(review: &Review, path: &Path) -> Result<MySqlConnectOptions> {
-    let t = &review.source.target;
+    let t = &review.remote()?.source.target;
     let mut opts = MySqlConnectOptions::new()
         .username(&t.principal)
         .host(&t.host)
@@ -35,7 +35,7 @@ fn options(review: &Review, path: &Path) -> Result<MySqlConnectOptions> {
         opts = opts.ssl_ca_from_pem(ca);
     }
     let _guard = review.gate.lock().map_err(|_| Revoked)?;
-    let password = review.source.credential().map_err(|_| Revoked)?;
+    let password = review.remote()?.source.credential().map_err(|_| Revoked)?;
     Ok(opts.password(&password))
 }
 
@@ -54,8 +54,9 @@ impl Channel {
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600))
             .map_err(|_| Failed)?;
         let mut remote = review
+            .remote()?
             .route
-            .connect(&review.source.target)
+            .connect(&review.remote()?.source.target)
             .await
             .map_err(|_| Route)?;
         review.check().map_err(|_| Revoked)?;

@@ -32,8 +32,10 @@ Pass --lease-stdin and supply the scoped lease on an inherited private pipe. Nev
 
 Commands:
 - `taomni-cli orchestration status --lease-stdin --json`
-- `taomni-cli orchestration session-list --lease-stdin --json` lists only the current desktop-approved database operation for this worker.
+- `taomni-cli orchestration session-list --lease-stdin --json` lists only the current desktop-approved database or workspace operation for this worker.
 - `taomni-cli orchestration session-get --operation-id <uuid> --lease-stdin --json` reads the current state. Wait for ready before consuming.
+- `taomni-cli orchestration build-result --operation-id <uuid> --lease-stdin --json` consumes a desktop-reviewed single-file build exit code once. It cannot launch a program.
+- `taomni-cli orchestration test-result --operation-id <uuid> --lease-stdin --json` consumes one sandbox test process exit code. Check the recipe and code before reporting. A zero exit does not establish which tests ran.
 - `taomni-cli orchestration redis-list-keys --operation-id <uuid> --lease-stdin --json` returns the existing keys from a reviewed list of up to 16 keys once. It never scans the database.
 - `taomni-cli orchestration redis-flag --operation-id <uuid> --lease-stdin --json` returns one reviewed Redis flag as a boolean. The desktop selects the exact key. No arbitrary values or commands are supported.
 - `taomni-cli orchestration mysql-describe --operation-id <uuid> --lease-stdin --json` consumes the approved MySQL column metadata once. Use only the action shown by session-list.
@@ -288,7 +290,9 @@ fn parse_subcommand(
             ))
         }
         "session-list" | "session-get" | "postgres-describe" | "mysql-describe"
-        | "redis-list-keys" | "redis-flag" => worker_session::parse(subcmd, args),
+        | "redis-list-keys" | "redis-flag" | "build-result" | "test-result" => {
+            worker_session::parse(subcmd, args)
+        }
         "sqlite-describe" => {
             let db_path = flag_value(args, "--db-path")
                 .filter(|value| !value.is_empty() && value.len() <= 512)

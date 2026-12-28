@@ -107,7 +107,7 @@ async fn cancel(review: &Review, original: &Identity, marker: uuid::Uuid) -> Res
     if !original.same_server(&authoritative) {
         return Err(Unconfirmed);
     }
-    let target = &review.source.target;
+    let target = &review.remote()?.source.target;
     let current = query(
         "SELECT CAST(COUNT(*) AS UNSIGNED) FROM information_schema.PROCESSLIST
         WHERE ID=? AND USER=? AND DB=? AND COMMAND IN ('Execute','Query') AND LOCATE(?,INFO)>0",
@@ -186,7 +186,7 @@ async fn rollback(mut channel: Channel) -> Result<()> {
 }
 
 pub(super) async fn read(review: Arc<Review>, stop: CancellationToken) -> Result<Projection> {
-    let target = &review.source.target;
+    let target = &review.remote()?.source.target;
     let marker = uuid::Uuid::new_v4();
     let sql = statement(target.columns.len(), marker)?;
     let mut channel = tokio::select! {

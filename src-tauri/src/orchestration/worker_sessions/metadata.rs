@@ -18,6 +18,10 @@ impl Drop for Column {
 }
 
 pub(super) enum Projection {
+    Process {
+        recipe: super::workspace::Recipe,
+        exit: u8,
+    },
     Columns(Vec<Column>),
     Keys(Vec<usize>),
     Flag(bool),

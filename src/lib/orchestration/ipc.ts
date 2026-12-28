@@ -148,6 +148,7 @@ export interface OrchestrationSubscriptionSnapshot {
   approvals: OrchestrationApproval[];
   questions: OrchestrationQuestion[];
   settings: {
+    workspaceActions?: string[];
     postgresMetadata?: boolean;
     mysqlMetadata?: boolean;
     redisKeys?: boolean;

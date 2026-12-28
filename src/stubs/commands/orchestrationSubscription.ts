@@ -26,6 +26,7 @@ export function subscriptionFixture(
   lines: NonNullable<OrchestrationTask["review"]>["lines"],
 ): OrchestrationSubscriptionSnapshot {
   const fixture = new URLSearchParams(window.location.search).get("fleetFixture");
+  const job = fixture === "workspace-job";
   const mysql = fixture === "mysql-session";
   const redis = fixture === "redis-session";
   const databaseReview = fixture === "postgres-session" || mysql || redis;
@@ -56,7 +57,7 @@ export function subscriptionFixture(
     subscriptionId: `sub-browser-${Date.now()}`,
     // Explicit browser-only renderer fixture. It does not simulate actual
     // provider dispatch or mobile authority.
-    ...((databaseReview || fixture === "run-tools" || fixture === "frozen-run" || fixture === "acp-peer" || fixture === "pty-review")
+    ...((job || databaseReview || fixture === "run-tools" || fixture === "frozen-run" || fixture === "acp-peer" || fixture === "pty-review")
       ? { windowLabel: "main", capabilities: ["run.tools", "run.plan", "document.proposals"] } : {}),
     ...(fixture === "delegate-plan" ? { windowLabel: "main", capabilities: ["delegate.plan", "run.plan", "run.tools", "model.review"] } : {}),
     ...(fixture === "acp-background" ? { windowLabel: "main", capabilities: ["acp.cancel"] } : {}),
@@ -72,6 +73,10 @@ export function subscriptionFixture(
       : responsesReview && run.id === "run-billing-1" ? { ...run, leadAgent: "Codex" } : run),
     tasks: state.tasks.map((task) => ({
       ...task,
+      ...(job && ["T-141", "T-142"].includes(task.id) ? {
+        state: "running" as const, uiKind: "work" as const, dispatchState: "active" as const,
+        requestedScope: ["worktree:read", task.id === "T-141" ? "workspace.build" : "workspace.test"],
+      } : {}),
       ...(databaseReview && ["T-141", "T-142"].includes(task.id) ? {
         state: "running" as const, uiKind: "work" as const,
         dispatchState: "active" as const, requestedScope: ["worktree:read",
@@ -102,9 +107,10 @@ export function subscriptionFixture(
         lines,
       },
     })),
-    approvals: databaseReview || fixture === "pty-review" ? [] : structuredClone(state.approvals),
-    questions: databaseReview || fixture === "pty-review" ? [] : structuredClone(state.questions),
+    approvals: job || databaseReview || fixture === "pty-review" ? [] : structuredClone(state.approvals),
+    questions: job || databaseReview || fixture === "pty-review" ? [] : structuredClone(state.questions),
     settings: {
+      ...(job ? { workspaceActions: ["workspace.build", "workspace.test"] } : {}),
       ...(databaseReview ? { postgresMetadata: !redis, mysqlMetadata: mysql, redisKeys: redis, redisFlag: redis } : {}),
       ...(fixture === "pty-review" ? { ptyPresets: [ptyPreset] } : {}),
       ...(fixture === "acp-peer" || fixture === "acp-background" ? { acpV2Peer: { name: "review-example", version: "2.1.0", peerRef: "c".repeat(64) } } : {}),
