@@ -90,6 +90,8 @@
 
 **2026-12-28 书签 checkpoint**　Windows 本地同源回执核验通过 B 7/7、N 11/11。Vitest 884 通过、3 既有跳过，Core Rust 216 通过、共享库 52 通过。工具测试仍有 7 项基线失败。[本地记录](development-checkpoints.md#final-matching-windows-receipts-for-the-bookmark-checkpoint)仅覆盖过渡版本，尚未托管验收。
 
+**2026-12-28 退出审批 checkpoint**　`95c17f1a3`、`9dea9b529` 的 Windows 本地同源回执核验通过 B 58/58、N 15/15，覆盖目前定义的 8 个 TC-BV2 ID 的全部适用模式及支持 B 的 39 个旧 TC-BROWSER ID。Vitest 905 通过、3 既有跳过；Rust 扩大范围 757/757。工具测试仍有 7 项基线失败，工作区格式差异均在 vendor。详见[回执与限制](development-checkpoints.md#exit-approval-and-regression-evidence)。尚未完成旧引擎切换、签名 CEF 原型及托管验收。
+
 ## 00 · 基线与回归保护
 
 <a id="task-00a"></a>
@@ -120,6 +122,8 @@
 - **qa-ui-auto 覆盖增强**　增强或承接 TC-BROWSER-008、TC-MODULES-042。拟补 `TC-BV2-003`（B+N，`TC-BV2-003-core-exit.testcase.yaml`）。
 - **新增步骤与通过条件**　带脏稿分别取消退出、更新、MFA 重启。另一窗口变更后旧批准失效，锁定立即中止敏感操作。拒绝时无落盘，重新保存后只重启一次，插件窗写全局设置失败。
 - **checkpoint**　Core `windowing/origin.rs` 持有真实主窗和 origin 校验；前端 `openFile/documentExitApproval.ts`、`documentExit.ts` 与原生 `runtime/document_lifecycle.rs` 抽取可回滚、显式 receipt、最终提交的退出边界，退出、更新、MFA 与 Vault 走该边界；旧 Browser 仍作为单一过渡参与者。新增 TC-BV2-003，Windows B 与匹配源码的 QA Release N 分别实测 4 项回归全通过，前端 57 项、Rust 新增 2 项及 ExitGate 4 项单测通过。真实 updater/MFA、跨窗批准失效、锁定与主窗拒绝证据仍待补齐；见 [checkpoint](development-checkpoints.md)，IN_PROGRESS，非 DONE。
+
+- **退出回执**　`95c17f1a3` 和 `9dea9b529` 处理旧 IPC 在原生完成通知后才返回的情况。提交、取消均须匹配原操作，避免旧回调丢弃新草稿、取消新提示或解除编辑器锁定。回归先复现两种错误，32 项相关单测均通过。TC-BV2-003 扩至 86 步，Windows Browser、Native 均通过，覆盖再次编辑和第四次退出时取消。原生通知竞态由单测控制时序，实际更新和 MFA 重启仍待验收，见[回执](development-checkpoints.md#exit-approval-and-regression-evidence)。
 
 <a id="task-01b"></a>
 ### TASK-01B　应用代理与其他消费者解耦

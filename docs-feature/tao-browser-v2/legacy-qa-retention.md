@@ -8,6 +8,8 @@ Windows B 基线列来自实际 `run-20261227-184630-534277100`；斜线后的 P
 
 后续独立实跑补充见[开发记录](development-checkpoints.md)。TC-BROWSER-012 的 Windows 签名旧 Mail 通过加载和选中邮件无自动导航检查，尚未覆盖显式点击。TC-BV2-007 的书签、快速连接、全局搜索、工作区与 TC-BV2-SESSION-001 的 JSON/CSV 往返均为新增覆盖，不替换 TC-BROWSER-009 的默认行为或 TC-BROWSER-012 的原检查点。下表仍保留原基线数值。
 
+2026-12-28 补测：在退出回执修复版本上按 YAML 的 modes 取集合，Windows Browser 实跑覆盖所有 39 个允许 Browser 模式的旧 TC-BROWSER ID。58 项不同用例核验通过，含其余 19 个相邻或新增用例，详见[回执](development-checkpoints.md#exit-approval-and-regression-evidence)。下表的 B 基线列保持冻结。另 31 个旧用例没有 Browser 模式，不能从本批推断其 Native 状态。
+
 | 原用例 ID | 模式 / step 数 | requirement ID（checkpoint 数） | 归属 / 任务 | 原行为、替代和需要保留的否定断言 | Windows B 基线 / 候选 |
 |---|---|---|---|---|---|
 | TC-BROWSER-001 | B+N / 84 | R1(4)、R2(11)、R3(10)、R4(15)、R5(4) | 转 / 01G/03D/04A | 无插件时旧在线入口不可到达；插件可用时恢复单组、主栏/菜单同一入口、无重复导航和原文档焦点。 | PASS |
