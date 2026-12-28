@@ -374,304 +374,9 @@ pub async fn approve(
     Ok(Json(resp.result.unwrap_or_else(|| json!({"ok": true}))))
 }
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct WorkspaceOpBody {
-    pub action: String, // "create" | "clone" | "commit" | "handover"
-    pub target_dir: String,
-    #[serde(default)]
-    pub repo_url: Option<String>,
-    #[serde(default)]
-    pub commit_message: Option<String>,
-    #[serde(default)]
-    pub expected_head_oid: Option<String>,
-    #[serde(default)]
-    pub files: Vec<String>,
-    #[serde(default)]
-    pub author_name: Option<String>,
-    #[serde(default)]
-    pub author_email: Option<String>,
-    #[serde(default)]
-    pub run_id: Option<String>,
-    #[serde(default)]
-    pub handover_id: Option<String>,
-    #[serde(default)]
-    pub expected_generation: Option<String>,
-    #[serde(default)]
-    pub proxy_url: Option<String>,
-    #[serde(default)]
-    pub operation_id: Option<String>,
-}
-
-fn workspace_target(s: &Service, raw: &str) -> Result<PathBuf, ApiError> {
-    let data_dir = s.core.state().core.orchestration.service().data_dir();
-    let roots = s.runtime.authorized_workspace_roots(data_dir);
-    resolve_authorized_workspace_target(raw, &roots)
-}
-
-fn recheck_workspace(
-    s: &Service,
-    body: &WorkspaceOpBody,
-    auth: &Auth,
-    device: &str,
-    epoch: i64,
-    target: &StdPath,
-) -> Result<(), ApiError> {
-    check_generation(s, body.expected_generation.as_deref())?;
-    if auth.handover_epoch(device) != Some(epoch) {
-        return Err("capability_denied".into());
-    }
-    if workspace_target(s, &body.target_dir)? != target {
-        return Err("path_denied".into());
-    }
-    Ok(())
-}
-
-fn publish_workspace(
-    staged: &StdPath,
-    target: &StdPath,
-    error: &'static str,
-) -> Result<(), ApiError> {
-    // A conflicting empty directory must NOT be replaced either.
-    crate::filebrowser::local_ops::rename_no_replace(staged, target).map_err(|e| {
-        if e.kind() == std::io::ErrorKind::AlreadyExists || target.symlink_metadata().is_ok() {
-            "workspace_already_exists".into()
-        } else {
-            error.into()
-        }
-    })
-}
-
-pub async fn workspace_op(
-    State(s): State<Service>,
-    ConnectInfo(remote): ConnectInfo<SocketAddr>,
-    headers: HeaderMap,
-    Json(body): Json<WorkspaceOpBody>,
-) -> ApiResult {
-    require_trusted_transport(&s, remote)?;
-    let core = s.core.state().core.orchestration.service();
-    let request_vault_epoch = if matches!(
-        body.action.as_str(),
-        "inspect" | "clone_status" | "clone_cancel" | "commit_status" | "commit_cancel"
-    ) {
-        core.vault_epoch()
-    } else {
-        core.capture_request_epoch("mobile.workspace.mutate")
-            .map_err(|e| e.message_key)?
-    };
-    tokio::task::spawn_blocking(move || {
-        workspace_op_blocking(s, headers, body, request_vault_epoch)
-    })
-    .await
-    .map_err(|_| "workspace_outcome_unresolved")?
-}
-
-fn workspace_op_blocking(
-    s: Service,
-    headers: HeaderMap,
-    body: WorkspaceOpBody,
-    request_vault_epoch: u64,
-) -> ApiResult {
-    let (auth, device_id) = lock_capability(&s, &headers, DeviceCapability::Operate)?;
-    let epoch = auth.handover_epoch(&device_id).ok_or("capability_denied")?;
-    check_generation(&s, body.expected_generation.as_deref())?;
-    let data_dir = s.core.state().core.orchestration.service().data_dir();
-    let authorized_roots = s.runtime.authorized_workspace_roots(data_dir);
-    let target = resolve_authorized_workspace_target(&body.target_dir, &authorized_roots)?;
-
-    match body.action.as_str() {
-        "inspect" => {
-            drop(auth);
-            let oid = WorkspaceMutation::inspect(
-                &s,
-                device_id,
-                epoch,
-                body.expected_generation
-                    .as_deref()
-                    .ok_or("generation_mismatch")?,
-                target.clone(),
-            )?;
-            Ok(Json(
-                json!({"action":"inspect","targetDir":target,"headOid":oid}),
-            ))
-        }
-        "create" => {
-            drop(auth);
-            let gate = WorkspaceMutation::begin(
-                &s,
-                device_id,
-                epoch,
-                request_vault_epoch,
-                body.expected_generation
-                    .as_deref()
-                    .ok_or("generation_mismatch")?,
-                target.clone(),
-            )?;
-            if target.exists() {
-                return Err("workspace_already_exists".into());
-            }
-            let parent = target.parent().ok_or("path_denied")?;
-            let tmp = gate.with_live(|| {
-                std::fs::create_dir_all(parent).map_err(|_| "workspace_create_failed")?;
-                tempfile::Builder::new()
-                    .prefix(".taomni-create-")
-                    .tempdir_in(parent)
-                    .map_err(|_| "workspace_create_failed".into())
-            })?;
-            let staged = tmp.path().join("repo");
-            std::fs::create_dir_all(&staged).map_err(|_| "workspace_create_failed")?;
-            run_git_env(&gate, &staged, &[], &["init", "-q", "-b", "main"])?;
-            gate.with_live(|| publish_workspace(&staged, &target, "workspace_create_failed"))?;
-            Ok(Json(json!({
-                "action": "create",
-                "targetDir": target,
-                "setupScriptsExecuted": false
-            })))
-        }
-        "clone" => {
-            if body.proxy_url.is_some() {
-                return Err("client_proxy_denied".into());
-            }
-            // Preserve the old client's no-overwrite conflict; managed
-            // requests may instead be replaying their exact prior receipt.
-            if body.operation_id.is_none() && target.symlink_metadata().is_ok() {
-                return Err("workspace_already_exists".into());
-            }
-            let raw_url = body.repo_url.as_deref().ok_or("missing_repo_url")?;
-            let source = validate_clone_source(
-                raw_url,
-                &authorized_roots,
-                &s.runtime.allowed_clone_origins(),
-            )?;
-            let proxy = resolve_host_clone_proxy(&s)?;
-            recheck_workspace(&s, &body, &auth, &device_id, epoch, &target)?;
-            let generation = body
-                .expected_generation
-                .as_deref()
-                .ok_or("generation_mismatch")?;
-            drop(auth);
-            super::orchestration_clone::start(
-                &s,
-                device_id,
-                epoch,
-                request_vault_epoch,
-                generation,
-                target,
-                source,
-                proxy,
-                body.operation_id.as_deref(),
-            )
-            .map(Json)
-        }
-        "clone_status" | "clone_cancel" => {
-            recheck_workspace(&s, &body, &auth, &device_id, epoch, &target)?;
-            super::orchestration_clone::status(
-                &s,
-                &device_id,
-                epoch,
-                &target,
-                body.operation_id.as_deref(),
-                body.action == "clone_cancel",
-            )
-            .map(Json)
-        }
-        "commit" => {
-            let required = |value: Option<&str>, message: &'static str| {
-                value
-                    .map(str::trim)
-                    .filter(|v| !v.is_empty())
-                    .map(str::to_owned)
-                    .ok_or(message)
-            };
-            let intent = super::orchestration_commit::Intent {
-                expected_head: required(body.expected_head_oid.as_deref(), "head_mismatch")?,
-                files: validate_commit_files(&target, &body.files)?,
-                message: required(body.commit_message.as_deref(), "missing_commit_message")?,
-                author_name: required(body.author_name.as_deref(), "missing_commit_author")?,
-                author_email: required(body.author_email.as_deref(), "missing_commit_author")?,
-            };
-            recheck_workspace(&s, &body, &auth, &device_id, epoch, &target)?;
-            drop(auth);
-            super::orchestration_commit::start(
-                &s,
-                device_id,
-                epoch,
-                request_vault_epoch,
-                body.expected_generation
-                    .as_deref()
-                    .ok_or("generation_mismatch")?,
-                target,
-                body.operation_id.as_deref(),
-                intent,
-            )
-            .map(Json)
-        }
-        "commit_status" | "commit_cancel" => {
-            recheck_workspace(&s, &body, &auth, &device_id, epoch, &target)?;
-            super::orchestration_commit::status(
-                &s,
-                &device_id,
-                &target,
-                body.operation_id.as_deref(),
-                body.action == "commit_cancel",
-            )
-            .map(Json)
-        }
-        "handover" | "handover_accept" | "handover_reject" => {
-            recheck_workspace(&s, &body, &auth, &device_id, epoch, &target)?;
-            let service = s.core.state().core.orchestration.service().clone();
-            let run_id = body
-                .run_id
-                .as_deref()
-                .filter(|id| !id.is_empty())
-                .ok_or("missing_run_id")?;
-            if !target.is_dir() {
-                return Err("workspace_not_found".into());
-            }
-            if body.action != "handover" {
-                let id = body.handover_id.as_deref().ok_or("missing_handover_id")?;
-                let path = target.to_str().ok_or("path_denied")?;
-                let decision = if body.action == "handover_accept" {
-                    "accepted"
-                } else {
-                    "rejected"
-                };
-                let receipt = service
-                    .commit_for_request("mobile.workspace.handover", request_vault_epoch, |store| {
-                        store.decide_phone_handover(
-                            &device_id,
-                            epoch,
-                            run_id,
-                            id,
-                            path,
-                            decision,
-                            now_ms(),
-                        )
-                    })
-                    .map_err(|_| "handover_target_conflict")?;
-                return Ok(Json(receipt));
-            }
-            let request_id = service
-                .commit_for_request("mobile.workspace.handover", request_vault_epoch, |store| {
-                    store.request_mobile_handover(&device_id, epoch, run_id, &target, now_ms())
-                })
-                .map_err(|_| "handover_target_conflict")?;
-            // Only a refresh hint belongs in the shared WebSocket replay buffer.
-            // The device-specific receipt comes from the authenticated snapshot.
-            s.runtime
-                .events
-                .publish(json!({"type":"orchestration_refresh"}));
-            Ok(Json(json!({
-                "action": "handover",
-                "target": "desktop",
-                "id":request_id,
-                "runId": run_id,
-                "targetDir": target
-            })))
-        }
-        _ => Err("unsupported_workspace_action".into()),
-    }
-}
+#[path = "orchestration_workspace_routes.rs"]
+pub(super) mod workspace;
+pub use workspace::{WorkspaceOpBody, workspace_op};
 
 /// Real inbound HTTP webhook handler authenticating raw request bytes via HMAC-SHA256,
 /// enforcing freshness & persistent `webhook_deliveries` dedupe, and rejecting scope overrides (CR-12).
@@ -699,6 +404,9 @@ pub async fn webhook_ingress(
         .ok_or("unauthorized")?;
 
     let svc = s.core.state().core.orchestration.service();
+    let epoch = svc
+        .capture_request_epoch("mobile.webhook")
+        .map_err(|_| "unauthorized")?;
     let secret_ref: String = svc
         .with_store(|st| {
             let cfg_raw: String = st
@@ -718,7 +426,6 @@ pub async fn webhook_ingress(
         .map_err(|_| "unauthorized")?;
 
     let now = now_ms();
-    let epoch = svc.vault_epoch();
     let secret = s
         .core
         .state()
@@ -735,7 +442,7 @@ pub async fn webhook_ingress(
         .map_err(|_| "unauthorized")?;
 
     let outcome = svc
-        .commit(|st| {
+        .commit_for_request("mobile.webhook", epoch, |st| {
             let bound: bool = st
                 .conn
                 .query_row(

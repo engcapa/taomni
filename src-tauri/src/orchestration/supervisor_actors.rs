@@ -357,7 +357,13 @@ pub(crate) struct ActorLaunchFailure {
 }
 impl From<OrchestrationError> for ActorLaunchFailure {
     fn from(error: OrchestrationError) -> Self {
-        Self { error, exit: None }
+        let exit = super::launch_admission::before_spawn().then_some(ProcessExitProof {
+            pid: None,
+            confirmed_exited: true,
+            exit_code: None,
+            liveness: super::adapters::LivenessState::ExitedReclaimed,
+        });
+        Self { error, exit }
     }
 }
 impl ActorLaunchFailure {
@@ -368,7 +374,7 @@ impl ActorLaunchFailure {
         fresh: Option<&super::provider_guard::FreshHome>,
     ) -> Self {
         super::provider_guard::FreshHome::after_failed_start(fresh, exit.clone());
-        let error = if prompt_may_have_been_sent {
+        let error = if prompt_may_have_been_sent && !super::launch_admission::unsubmitted() {
             OrchestrationError::new(ErrorCode::EffectUnknown, false, &error.message_key)
         } else {
             error

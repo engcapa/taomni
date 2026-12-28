@@ -250,7 +250,7 @@ impl OrchestrationService {
         Ok(epoch)
     }
 
-    fn authority_guard(
+    pub(super) fn authority_guard(
         &self,
         command: &str,
         epoch: u64,

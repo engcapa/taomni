@@ -64,6 +64,7 @@ mod grant_lineage;
 pub mod handoff;
 pub mod handoff_rt;
 pub mod ipc;
+mod launch_admission;
 #[cfg(target_os = "linux")]
 mod linux_sandbox;
 #[cfg(unix)]

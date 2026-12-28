@@ -120,7 +120,7 @@ it("reconciles a lost commit receipt without replaying it after remount", async 
   const sent: Array<Record<string, unknown>> = [];
   vi.spyOn(globalThis, "fetch").mockImplementation(async (_url, init) => {
     const body = payload(init); sent.push(body);
-    if (body.action === "inspect") return new Response(JSON.stringify({ action: "inspect", headOid: "old" }));
+    if (body.action === "inspect") return new Response(JSON.stringify({ action: "inspect", targetDir: target, headOid: "old", branchRef: "refs/heads/main", worktreeId: "a".repeat(64) }));
     if (body.action === "commit") { id = body.operationId; throw new TypeError("connection lost"); }
     return new Response(JSON.stringify({ action: "commitJob", operationId: id, status: recovered ? "succeeded" : "unknown",
       ...(recovered ? { result: { headOid: "new", committedFiles: ["a.txt"] } } : { publication: { candidateHeadOid: "candidate", branchRef: "refs/heads/main", expectedHeadOid: "old", indexAfterSha256: "a".repeat(64) } }) }));
@@ -140,4 +140,43 @@ it("reconciles a lost commit receipt without replaying it after remount", async 
   await screen.findByText(/已提交 new/);
   expect(sent.filter((row) => row.action === "commit")).toHaveLength(1);
   expect(sent.filter((row) => row.action === "commit_status").every((row) => row.operationId === id)).toBe(true);
+});
+
+it("requires a complete checkout identity including on unborn branches", async () => {
+  vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify({
+    action: "inspect", targetDir: target, headOid: "UNBORN", branchRef: "refs/heads/new",
+  })));
+  render(<Workspace />);
+  fireEvent.click(screen.getByTestId("mobile-orch-inspect"));
+  await screen.findByText(/工作区回执不完整/);
+  expect(screen.queryByTestId("mobile-orch-commit")).toBeNull();
+});
+
+it("only reconciles an exact candidate on human request, including after cancellation and remount", async () => {
+  const id = "11111111-1111-4111-8111-111111111111";
+  sessionStorage.setItem(JSON.stringify(["mobile-commit", instance.id, instance.deviceId, target]), id);
+  const sent: Array<Record<string, unknown>> = [];
+  const publication = { candidateHeadOid: "candidate", branchRef: "refs/heads/main",
+    expectedHeadOid: "UNBORN", worktreeId: "b".repeat(64), indexAfterSha256: "a".repeat(64) };
+  let status = "running";
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (_url, init) => {
+    const body = payload(init);
+    sent.push(body);
+    if (body.action === "commit_cancel") status = "unknown";
+    if (body.action === "commit_reconcile") status = "cancelled";
+    return new Response(JSON.stringify({ action: "commitJob", targetDir: target, operationId: id, status, publication }));
+  });
+  const view = render(<Workspace />);
+  fireEvent.click(await screen.findByTestId("mobile-orch-commit-cancel"));
+  await screen.findByTestId("mobile-orch-commit-reconcile");
+  view.unmount();
+  render(<Workspace />);
+  const button = await screen.findByTestId("mobile-orch-commit-reconcile");
+  expect(sent.map((body) => body.action)).toEqual(["commit_status", "commit_cancel", "commit_status"]);
+  expect(screen.getByTestId("mobile-orch-inspect")).toBeDisabled();
+  fireEvent.click(button);
+  await screen.findByText(/已取消提交/);
+  expect(sent.at(-1)).toEqual({ action: "commit_reconcile", operationId: id, targetDir: target,
+    expectedGeneration: generation, candidateHeadOid: "candidate" });
+  expect(screen.getByTestId("mobile-orch-inspect")).toBeEnabled();
 });

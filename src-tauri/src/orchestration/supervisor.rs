@@ -141,11 +141,19 @@ impl OrchestrationSupervisor {
         if self.service.is_frozen() || self.service.is_read_only() {
             return Ok(None);
         }
+        use super::launch_admission::{COMMAND, scope};
+        let epoch = match self.service.capture_request_epoch(COMMAND) {
+            Err(e) if e.code == ErrorCode::VaultLocked => return Ok(None),
+            result => result?,
+        };
         let claim = {
             // Bind the actual resident actor while the writer advances its dispatch.
             // No disconnect can remove that actor between the claim and its handoff.
             let mut workers = self.workers.lock().await;
-            let Some(claim) = self.service.commit(|s| s.claim_next(now_ms()))? else {
+            let Some(claim) = self
+                .service
+                .commit_admitted(COMMAND, epoch, |s| s.claim_next(now_ms()))?
+            else {
                 return Ok(None);
             };
             if let Some(worker) = workers.get_mut(&claim.dispatch_id) {
@@ -155,11 +163,14 @@ impl OrchestrationSupervisor {
             }
             claim
         };
-        if claim.resumed {
-            self.launch_resumed_dispatch(claim).await
-        } else {
-            self.launch_fresh_dispatch(claim).await
-        }
+        scope(self.service.clone(), epoch, async {
+            if claim.resumed {
+                self.launch_resumed_dispatch(claim).await
+            } else {
+                self.launch_fresh_dispatch(claim).await
+            }
+        })
+        .await
     }
 
     pub(crate) async fn take_unpumped_worker(

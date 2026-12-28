@@ -7,6 +7,8 @@
 <a id="progress"></a>
 ## 0. 进度与下一步
 
+**R48–R51 接续（基线 `777a2eacf`）**。本轮覆盖八项复审问题，包括调度与移动工作区的授权时序、恢复回合的预算释放、触发器历史凭据、Git 基线与中断发布核验。详见 [整改与验证记录](rounds-48-51.md)。P2 的完整验收仍需补齐托管和外部实测回执。
+
 **R44–R47 接续（基线 `ddf9b14ef`）**：针对十项复审问题，R44 `93dd8e03c`、R45 `d124f1dee`、R46 `0754d8fb5` 本地独立 checkpoint，R47 绑定 Settings 全局代理修订并复核关联问题。详见 [R44–R47 分轮台账](rounds-44-47.md) 与 [复审记录](../../docs-issue/taomni-agent-platform-code-review-ddf9b14ef.md)。SQLite v17 严格区分真实退出、完整整轮最终费用、临时/部分费用和未决资金；缺可信生产 receipt 时继续保持 hold。归档独立 Cron 有 owner 管理入口，显式凭据未证则不触发。移动提交以真实 worktree index 和持久操作身份控制，未知禁止自动重放。补充复核：旧缺失凭据意图需 owner 明确确认并保持暂停，再单独恢复；移动提交在 ref CAS 前保存候选 HEAD/真实索引摘要，并复核最终 HEAD/ref；迟到过时 actor 拒绝不暂停整个 Core。独立源码补审另修 IPC lease 前捕获代次、exit/stop/shutdown 实际 actor 及交接、无长设备锁 Git inspect、跨 native-turn receipt 冲突与迟到恢复未知 hold。末轮追加 owner 受权 Session/Vault SQLite 版本保护与 clone unknown ID 保留；真实跨端/故障恢复仍开放。仅局部整改；真实 provider/费用 connector、已配对移动端、跨平台隔离与 P0–P2 各 AC 仍未签收；不自动推送、触发工作流或发布。
 
 **R40–R43 接续（基线 `bc6e0b9d5`）**。本地针对十项复审要求推进生产整改：取消计划与已批准执行的权限语义、实时 writer 授权、移动端回复与工作区生命周期、独立自动化预算和范围化退出/费用核对、价格刷新围栏和历史价表。SQLite v15/v16 保留老数据的资金与价格历史，不推断未知费用、退出或丢失价格窗口。实际开发、验证及未完成项见 [R40–R43 台账](rounds-40-43.md) 与 [独立复审整改](../../docs-issue/taomni-agent-platform-code-review-bc6e0b9d5.md)。本轮不替代 P0/P1/P2 TASK/AC 全量验收；真实 provider 账户、隔离、业务域与签名等缺口继续按最终审计推进。

@@ -12,12 +12,16 @@ description: >-
   disconnected, edit only its local text, reconcile a changed question on
   reconnect and explicitly send the exact new binding. A revoked reply or
   pairing must clear its local draft and prevent stale cold-start recovery.
+  Exercise explicit commit cancellation, cold offline reconnect with status
+  only and manual verification of an interrupted publication by candidate ID.
   No external Provider, native listener or real approval is claimed.
 steps:
 - open: ${fixture.mobile_endpoint}
 - mobile_browser_probe: orchestration-drafts
 - assert_file_contains: {path: '${fixture.mobile_draft_receipt}', contains: '"passed": true'}
 - assert_file_contains: {path: '${fixture.mobile_draft_receipt}', contains: '"native_listener": false'}
+- assert_file_contains: {path: '${fixture.mobile_draft_receipt}', contains: '"commit_cancel_status_only_reconnect": true'}
+- assert_file_contains: {path: '${fixture.mobile_draft_receipt}', contains: '"explicit_candidate_check": true'}
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -38,8 +42,18 @@ verification:
     - {step: 2, expectation: 'Exactly one deliberate POST to the fixture contains current generation, dispatch, question, revision and live reply authority epoch; no approval POST; revoked controls and local draft are absent or disabled.'}
     - {step: 3, expectation: Passing receipt covers both revocation paths.}
     - {step: 4, expectation: Receipt distinguishes browser from real native service.}
-    - {step: 5, expectation: No runtime errors.}
-    results: [2, 3, 4, 5]
+    - {step: 7, expectation: No runtime errors.}
+    results: [2, 3, 4, 7]
+  - id: R3
+    requirement: A commit binds the inspected branch and checkout. Cancellation and cold reconnect retain the same operation. Verification requires a deliberate click.
+    ui_standard: [UI-BTN-03, UI-INP-01]
+    actions: [2]
+    checkpoints:
+    - {step: 2, expectation: 'One explicit commit and cancel, disabled mutation controls while unresolved, status-only reconnect and one candidate-specific verification.'}
+    - {step: 5, expectation: Exact operation survived cold reconnect without replay.}
+    - {step: 6, expectation: Manual verification unlocked the controls after a terminal response.}
+    - {step: 7, expectation: No runtime errors.}
+    results: [2, 5, 6, 7]
   visual:
   - check: Narrow phone viewport and local draft label.
     method: manual

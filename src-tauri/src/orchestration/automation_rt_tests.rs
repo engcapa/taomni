@@ -716,11 +716,15 @@ fn r46_explicit_credential_registration_is_persistent_and_fail_closed() {
         )
         .ok
     );
+    input["requiredCredentialKey"] = Value::Null;
+    let still_required = register("preserve-null", input.clone());
+    assert!(still_required.ok);
+    assert_eq!(still_required.result.unwrap()["credentialReady"], false);
     input["requiredCredentialKey"] = json!(42);
     assert!(!register("malformed", input).ok);
     drop(svc);
     let reopened =
-        OrchestrationService::open_persistent(dir.path(), "credential-reopened").unwrap();
+        OrchestrationService::open_persistent(dir.path(), "credential-registration").unwrap();
     reopened.commit(|s| {
         let raw: String = s.conn.query_row("SELECT config_json FROM automation_triggers WHERE id='credential-cron'", [], |r|r.get(0)).unwrap();
         assert_eq!(serde_json::from_str::<Value>(&raw).unwrap()["requiredCredentialKey"], "provider-account");

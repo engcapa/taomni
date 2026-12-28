@@ -70,6 +70,9 @@ impl OrchestrationSupervisor {
                     ));
                 }
             }
+            if super::super::launch_admission::unsubmitted() {
+                s.release_unsubmitted_resume(claim, now_ms())?;
+            }
             s.fence_stopped_actor(
                 &claim.dispatch_id,
                 Some(claim.epoch),

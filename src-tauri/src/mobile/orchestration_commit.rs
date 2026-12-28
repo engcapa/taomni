@@ -1,7 +1,7 @@
 //! Durable, non-replayable asynchronous mobile Git commit intents and results.
 use super::{
     orchestration_git::{
-        CommitPublication, isolated_literal_commit, run_git_env, validate_commit_files,
+        CommitPublication, isolated_literal_commit, validate_commit_files, verify_publication,
     },
     orchestration_workspace::WorkspaceMutation,
     server::{ApiError, Service},
@@ -28,6 +28,8 @@ pub(super) struct ActiveCommits(Mutex<HashMap<String, CancellationToken>>);
 #[derive(Serialize)]
 pub(super) struct Intent {
     pub expected_head: String,
+    pub expected_branch: String,
+    pub expected_worktree: String,
     pub files: Vec<String>,
     pub message: String,
     pub author_name: String,
@@ -42,6 +44,11 @@ struct Receipt {
     result: Option<Value>,
     #[serde(default)]
     publication: Option<CommitPublication>,
+    // Older receipts carry no proof that ref publication was never attempted.
+    #[serde(default)]
+    preparing: bool,
+    #[serde(default)]
+    proposed_result: Option<Value>,
 }
 impl Receipt {
     fn value(&self, id: &str, target: &Path) -> Value {
@@ -98,11 +105,47 @@ fn persist_receipt(
 ) -> Result<(), OrchestrationError> {
     // A receipt is an observation of an authorized prior effect, not a new
     // mutation requested by a revoked device. Persist it even after revocation.
-    s.core.state().core.orchestration.service().commit(|store| {
-        let updated=store.conn.execute("UPDATE idempotency_keys SET state=?1,receipt_json=?2 WHERE generation=?3 AND principal_id=?4 AND command=?5 AND request_id=?6 AND entity_ref=?7 AND args_hash=?8 AND state='in_flight' AND json_extract(receipt_json,'$.nonce')=?9",
-            params![if matches!(receipt.status.as_str(),"unknown"|"running"|"cancelling"){"in_flight"}else{"committed"},serde_json::to_string(receipt).map_err(|_|err("commit_receipt_unavailable"))?,record.generation,record.owner,COMMAND,record.id,record.target_hash,record.hash,record.receipt.nonce]).map_err(|e|store_err("persist mobile commit result",e))?;
-        if updated!=1{return Err(err("commit_receipt_unavailable"));} Ok(())
-    })
+    s.core
+        .state()
+        .core
+        .orchestration
+        .service()
+        .commit(|store| write_receipt(store, record, receipt))
+}
+fn write_receipt(
+    store: &mut crate::orchestration::store::OrchestrationStore,
+    record: &Record,
+    receipt: &Receipt,
+) -> Result<(), OrchestrationError> {
+    let state = match receipt.status.as_str() {
+        "unknown" | "running" | "cancelling" => "in_flight",
+        _ => "committed",
+    };
+    let encoded = serde_json::to_string(receipt).map_err(|_| err("commit_receipt_unavailable"))?;
+    let updated = store
+        .conn
+        .execute(
+            "UPDATE idempotency_keys SET state=?1,receipt_json=?2
+         WHERE generation=?3 AND principal_id=?4 AND command=?5 AND request_id=?6
+           AND entity_ref=?7 AND args_hash=?8 AND state='in_flight'
+           AND json_extract(receipt_json,'$.nonce')=?9",
+            params![
+                state,
+                encoded,
+                record.generation,
+                record.owner,
+                COMMAND,
+                record.id,
+                record.target_hash,
+                record.hash,
+                record.receipt.nonce
+            ],
+        )
+        .map_err(|e| store_err("persist mobile commit result", e))?;
+    if updated != 1 {
+        return Err(err("commit_receipt_unavailable"));
+    }
+    Ok(())
 }
 struct JobGuard {
     runtime: std::sync::Arc<super::MobileRuntime>,
@@ -139,56 +182,105 @@ pub(super) fn start(
         target.clone(),
     )?
     .with_cancellation(token.clone());
-    let record=gate.with_live(||{
-        if let Some(record)=lookup(s,&device,&target,Some(&id))? {
-            if record.hash!=hash || record.target_hash!=target_hash {return Err("commit_request_mismatch".into());}
-            return Ok(None);
-        }
-        let mut active=s.runtime.commit_jobs.0.lock().map_err(|_|"commit_receipt_unavailable")?;
-        if active.len()>=MAX_ACTIVE{return Err("commit_busy".into());}
-        let record=Record{generation:generation.into(),owner:format!("mobile-commit:{device}:{epoch}"),id:id.clone(),target_hash:target_hash.clone(),hash,state:"in_flight".into(),receipt:Receipt{nonce:uuid::Uuid::new_v4().to_string(),status:"running".into(),error:None,result:None,publication:None}};
-        s.core.state().core.orchestration.service().commit_for_request(COMMAND,vault_epoch,|store|{
-            let unresolved:bool=store.conn.query_row("SELECT EXISTS(SELECT 1 FROM idempotency_keys WHERE command=?1 AND entity_ref=?2 AND state='in_flight')",params![COMMAND,record.target_hash],|r|r.get(0)).map_err(|e|store_err("check unresolved commit",e))?;
-            if unresolved{return Err(err("commit_outcome_unresolved"));}
-            store.conn.execute("INSERT INTO idempotency_keys(generation,principal_id,command,request_id,args_hash,state,entity_ref,receipt_json,expires_at,created_at) VALUES(?1,?2,?3,?4,?5,'in_flight',?6,?7,?8,?9)",params![record.generation,record.owner,COMMAND,record.id,record.hash,record.target_hash,serde_json::to_string(&record.receipt).map_err(|_|err("commit_receipt_unavailable"))?,i64::MAX,now_ms()]).map_err(|e|store_err("prepare mobile commit",e))?;
-            Ok(())
-        }).map_err(|e|e.message_key)?;
-        active.insert(record.receipt.nonce.clone(),token.clone()); Ok(Some(record))
-    })?;
+    let record =
+        gate.with_authorized_device(|auth| {
+            if let Some(record) = lookup(s, &device, &target, Some(&id))? {
+                if record.hash != hash || record.target_hash != target_hash {
+                    return Err("commit_request_mismatch".into());
+                }
+                return Ok(None);
+            }
+            let mut active = s
+                .runtime
+                .commit_jobs
+                .0
+                .lock()
+                .map_err(|_| "commit_receipt_unavailable")?;
+            if active.len() >= MAX_ACTIVE {
+                return Err("commit_busy".into());
+            }
+            let record = Record {
+                generation: generation.into(),
+                owner: format!("mobile-commit:{device}:{epoch}"),
+                id: id.clone(),
+                target_hash,
+                hash,
+                state: "in_flight".into(),
+                receipt: Receipt {
+                    nonce: uuid::Uuid::new_v4().to_string(),
+                    status: "running".into(),
+                    error: None,
+                    result: None,
+                    publication: None,
+                    preparing: true,
+                    proposed_result: None,
+                },
+            };
+            let service = s.core.state().core.orchestration.service();
+            service
+                .commit_admitted(COMMAND, vault_epoch, |store| {
+                    gate.check_locked(auth).map_err(|e| err(&e.0))?;
+                    let unresolved: bool = store
+                        .conn
+                        .query_row(
+                            "SELECT EXISTS(SELECT 1 FROM idempotency_keys
+                    WHERE command=?1 AND entity_ref=?2 AND state='in_flight')",
+                            params![COMMAND, record.target_hash],
+                            |r| r.get(0),
+                        )
+                        .map_err(|e| store_err("check unresolved commit", e))?;
+                    if unresolved {
+                        return Err(err("commit_outcome_unresolved"));
+                    }
+                    let encoded = serde_json::to_string(&record.receipt)
+                        .map_err(|_| err("commit_receipt_unavailable"))?;
+                    store.conn.execute(
+                "INSERT INTO idempotency_keys(generation,principal_id,command,request_id,
+                    args_hash,state,entity_ref,receipt_json,expires_at,created_at)
+                 VALUES(?1,?2,?3,?4,?5,'in_flight',?6,?7,?8,?9)",
+                params![record.generation,record.owner,COMMAND,record.id,record.hash,
+                    record.target_hash,encoded,i64::MAX,now_ms()],
+            ).map_err(|e|store_err("prepare mobile commit",e))?;
+                    Ok(())
+                })
+                .map_err(|e| e.message_key)?;
+            active.insert(record.receipt.nonce.clone(), token.clone());
+            Ok(Some(record))
+        })?;
     let Some(record) = record else {
-        return gate.with_live(|| status(s, &device, &target, Some(&id), false));
+        return gate.with_authorized_device(|auth| {
+            let value = status(s, &device, &target, Some(&id), false)?;
+            gate.check_locked(auth)?;
+            Ok(value)
+        });
     };
     let initial = record.receipt.value(&id, &target);
     let s = s.clone();
+    let guard = JobGuard {
+        runtime: s.runtime.clone(),
+        nonce: record.receipt.nonce.clone(),
+    };
+    let gate = std::sync::Arc::new(gate);
+    let worker = gate.clone();
     tokio::task::spawn_blocking(move || {
-        let _guard = JobGuard {
-            runtime: s.runtime.clone(),
-            nonce: record.receipt.nonce.clone(),
-        };
+        let _guard = guard;
+        let gate = worker;
         let mut receipt = record.receipt.clone();
         let result = (|| -> Result<Value, ApiError> {
-            let top = run_git_env(&gate, &target, &[], &["rev-parse", "--show-toplevel"]).map_err(
-                |e| {
-                    if e.0 == "git_commit_failed" {
-                        "workspace_not_repository".into()
-                    } else {
-                        e
-                    }
-                },
-            )?;
-            if std::fs::canonicalize(top).map_err(|_| "path_denied")? != target {
-                return Err("workspace_not_repository".into());
-            }
+            gate.check()?;
             let files = validate_commit_files(&target, &intent.files)?;
             let (head, committed) = isolated_literal_commit(
                 &gate,
                 &target,
-                &intent.expected_head,
+                &intent,
                 &files,
-                &intent.message,
-                &intent.author_name,
-                &intent.author_email,
-                |publication| {
+                |publication, changed| {
+                    receipt.preparing = false;
+                    receipt.proposed_result = Some(
+                        json!({"headOid":publication.candidate_head_oid,
+                        "committedFiles":changed,"authorName":intent.author_name,"authorEmail":intent.author_email}),
+                    );
+
                     receipt.publication = Some(publication);
                     persist_receipt(&s, &record, &receipt)
                         .map_err(|_| "commit_receipt_unavailable".into())
@@ -198,6 +290,7 @@ pub(super) fn start(
                 json!({"headOid":head,"committedFiles":committed,"authorName":intent.author_name,"authorEmail":intent.author_email}),
             )
         })();
+        receipt.preparing = false;
         match result {
             Ok(value) => {
                 receipt.status = "succeeded".into();
@@ -219,6 +312,7 @@ pub(super) fn start(
             tracing::warn!("Mobile commit terminal receipt unavailable; retain durable intent");
         }
     });
+    gate.check().map_err(|_| "workspace_outcome_unresolved")?;
     Ok(initial)
 }
 /// Status can observe this pairing's prior authorized operation across Core
@@ -266,7 +360,19 @@ pub(super) fn status(
             }
         } else if let Some(latest) = lookup(s, device, target, Some(&record.id))? {
             record = latest;
-            if record.state == "in_flight" {
+            if record.state == "in_flight"
+                && record.receipt.preparing
+                && record.receipt.publication.is_none()
+            {
+                // This version requires a durable candidate before update-ref.
+                // A retired worker with this phase cannot have advanced HEAD.
+                let mut cancelled = record.receipt.clone();
+                cancelled.preparing = false;
+                cancelled.status = "cancelled".into();
+                persist_receipt(s, &record, &cancelled)
+                    .map_err(|_| "commit_receipt_unavailable")?;
+                record.receipt = cancelled;
+            } else if record.state == "in_flight" {
                 record.receipt.status = "unknown".into();
                 record.receipt.error = Some("commit_outcome_unresolved".into());
             }
@@ -275,4 +381,84 @@ pub(super) fn status(
         }
     }
     Ok(record.receipt.value(&record.id, target))
+}
+
+/// Explicit human recovery for an interrupted ref/index publication. A status
+/// poll never chooses an outcome. No Git mutation is retried by this route.
+pub(super) fn reconcile(
+    s: &Service,
+    gate: &WorkspaceMutation,
+    device: &str,
+    target: &Path,
+    operation: Option<&str>,
+    candidate: &str,
+    vault_epoch: u64,
+) -> Result<Value, ApiError> {
+    let id = op_id(operation)?;
+    let service = s.core.state().core.orchestration.service();
+    let record = gate.with_authorized_device(|auth| {
+        let record = lookup(s, device, target, Some(&id))?.ok_or("commit_request_mismatch")?;
+        if record.target_hash != target_hash(target)?
+            || record.generation != service.generation()
+            || record.state != "in_flight"
+            || record.receipt.preparing
+            || record
+                .receipt
+                .publication
+                .as_ref()
+                .is_none_or(|p| p.candidate_head_oid != candidate)
+        {
+            return Err("commit_request_mismatch".into());
+        }
+        if s.runtime
+            .commit_jobs
+            .0
+            .lock()
+            .map_err(|_| "commit_receipt_unavailable")?
+            .contains_key(&record.receipt.nonce)
+        {
+            return Err("commit_busy".into());
+        }
+        gate.check_locked(auth)?;
+        Ok(record)
+    })?;
+    let publication = record
+        .receipt
+        .publication
+        .as_ref()
+        .ok_or("commit_outcome_unresolved")?;
+    verify_publication(gate, target, publication, |published| {
+        let mut receipt = record.receipt.clone();
+        receipt.error = None;
+        if published {
+            let result = receipt
+                .proposed_result
+                .take()
+                .ok_or("commit_outcome_unresolved")?;
+            if result["headOid"] != candidate {
+                return Err("commit_outcome_unresolved".into());
+            }
+            receipt.status = "succeeded".into();
+            receipt.result = Some(result);
+        } else {
+            receipt.status = "cancelled".into();
+            receipt.result = None;
+        }
+        gate.with_authorized_device(|auth| {
+            service
+                .commit_for_request("mobile.workspace.reconcile", vault_epoch, |store| {
+                    gate.check_locked(auth).map_err(|e| err(&e.0))?;
+                    write_receipt(store, &record, &receipt)?;
+                    store.conn.execute(
+                    "INSERT INTO audit_log(operation_id,actor,policy,decision,result,created_at)
+                     VALUES(?1,?2,?3,'commit_reconciled',?4,?5)",
+                    params![id,device,COMMAND,receipt.status,now_ms()]
+                ).map_err(|e|store_err("audit commit reconciliation",e))?;
+                    Ok(())
+                })
+                .map_err(|e| e.message_key)?;
+            gate.check_locked(auth)?;
+            Ok(receipt.value(&id, target))
+        })
+    })
 }

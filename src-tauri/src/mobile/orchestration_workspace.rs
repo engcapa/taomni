@@ -157,7 +157,7 @@ impl WorkspaceMutation {
         self
     }
 
-    fn check_locked(&self, auth: &Auth) -> Result<(), ApiError> {
+    pub(super) fn check_locked(&self, auth: &Auth) -> Result<(), ApiError> {
         let core = self.service.core.state().core.orchestration.service();
         if self.service.cancel.is_cancelled()
             || Instant::now() >= self.deadline
@@ -184,6 +184,36 @@ impl WorkspaceMutation {
             fence.check(&self.service)?;
         }
         Ok(())
+    }
+
+    /// Database access may wait on the orchestration writer. That writer
+    /// can itself need plugin admission. Never hold the admission mutex here.
+    pub(super) fn with_authorized_device<T>(
+        &self,
+        action: impl FnOnce(&Auth) -> Result<T, ApiError>,
+    ) -> Result<T, ApiError> {
+        let auth = self
+            .service
+            .runtime
+            .auth
+            .lock()
+            .map_err(|_| "workspace_authority_changed")?;
+        self.check_locked(&auth)?;
+        action(&auth)
+    }
+
+    pub(super) fn git_directory(&self, path: &str) -> Result<PathBuf, ApiError> {
+        let roots = self.service.runtime.authorized_workspace_roots(
+            self.service
+                .core
+                .state()
+                .core
+                .orchestration
+                .service()
+                .data_dir(),
+        );
+        let canonical = std::fs::canonicalize(path).map_err(|_| "path_denied")?;
+        resolve_authorized_workspace_target(canonical.to_str().ok_or("path_denied")?, &roots)
     }
 
     /// Keep the device lock over a short admission/publication boundary, not
@@ -224,8 +254,7 @@ impl WorkspaceMutation {
         epoch: i64,
         generation: &str,
         target: PathBuf,
-    ) -> Result<String, ApiError> {
-        use super::orchestration_git::run_git_env;
+    ) -> Result<super::orchestration_git::Baseline, ApiError> {
         let read = Self {
             service: s.clone(),
             device,
@@ -236,31 +265,7 @@ impl WorkspaceMutation {
             deadline: Instant::now() + Duration::from_secs(10),
             cancellation: None,
         };
-        let git = |args: &[&str]| run_git_env(&read, &target, &[], args);
-        let top = git(&["rev-parse", "--show-toplevel"]).map_err(|e| {
-            if e.0 == "git_commit_failed" {
-                "workspace_not_repository".into()
-            } else {
-                e
-            }
-        })?;
-        if std::fs::canonicalize(top).map_err(|_| "path_denied")? != target {
-            return Err("workspace_not_repository".into());
-        }
-        let oid = match git(&["rev-parse", "--verify", "HEAD"]) {
-            Ok(oid) => oid,
-            Err(e) if e.0 == "git_commit_failed" => {
-                let branch = git(&["symbolic-ref", "HEAD"])?;
-                let refs = git(&["for-each-ref", "--format=%(refname)"])?;
-                if refs.lines().any(|r| r == branch) {
-                    return Err("git_head_unavailable".into());
-                }
-                "UNBORN".into()
-            }
-            Err(e) => return Err(e),
-        };
-        read.check()?;
-        Ok(oid)
+        super::orchestration_git::inspect_baseline(&read, &target)
     }
 
     /// No unmanaged `Command::output`: check authority at spawn, during

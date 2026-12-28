@@ -187,7 +187,9 @@ impl OrchestrationStore {
                    blocked_slot_sec = NULL, blocked_reason = NULL,
                    enabled = 1,
                    updated_at_ms = excluded.updated_at_ms
-                 WHERE owner=excluded.owner AND project_id=excluded.project_id AND kind=excluded.kind",
+                 WHERE owner=excluded.owner AND project_id=excluded.project_id AND kind=excluded.kind
+                   AND (json_type(excluded.config_json,'$.requiredCredentialKey')='text'
+                        OR json_type(automation_triggers.config_json,'$.requiredCredentialKey') IS NOT NULL)",
                 params![
                     reg.id,
                     reg.kind,

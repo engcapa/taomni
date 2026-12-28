@@ -345,20 +345,22 @@ impl AcpActor {
         Ok(actor)
     }
 
-    async fn write_frame(&self, payload: String) -> Result<(), OrchestrationError> {
+    async fn write_frame(&self, method: &str, payload: String) -> Result<(), OrchestrationError> {
         let (tx, rx) = oneshot::channel();
-        self.writer_tx
-            .send(AcpWrite {
-                payload,
-                flushed: Some(tx),
-            })
-            .map_err(|_| {
-                OrchestrationError::new(
-                    ErrorCode::RuntimeUnavailable,
-                    false,
-                    "orch.error.acpWriterClosed",
-                )
-            })?;
+        super::launch_admission::enqueue(method, || {
+            self.writer_tx
+                .send(AcpWrite {
+                    payload,
+                    flushed: Some(tx),
+                })
+                .map_err(|_| {
+                    OrchestrationError::new(
+                        ErrorCode::RuntimeUnavailable,
+                        false,
+                        "orch.error.acpWriterClosed",
+                    )
+                })
+        })?;
         if matches!(
             tokio::time::timeout(Duration::from_secs(5), rx).await,
             Ok(Ok(true))
@@ -395,7 +397,7 @@ impl AcpActor {
             st.pending_rpc.insert(id, tx);
         }
         let payload = json!({"jsonrpc":"2.0","id":id,"method":method,"params":params}).to_string();
-        if let Err(err) = self.write_frame(payload).await {
+        if let Err(err) = self.write_frame(method, payload).await {
             self.shared
                 .lock()
                 .unwrap_or_else(|e| e.into_inner())
@@ -677,7 +679,7 @@ impl AcpActor {
                             "orch.error.permissionNotPending",
                         )
                     })?;
-                self.write_frame(json!({"jsonrpc":"2.0","id":pending.raw_request_id,"result":{"outcome":{"outcome":"cancelled"}}}).to_string()).await
+                self.write_frame("permission",json!({"jsonrpc":"2.0","id":pending.raw_request_id,"result":{"outcome":{"outcome":"cancelled"}}}).to_string()).await
             }
             None => Err(OrchestrationError::new(
                 ErrorCode::ScopeDenied,
@@ -705,7 +707,7 @@ impl AcpActor {
             options.verify(option_id)?;
             st.pending_permissions.remove(key).unwrap().0
         };
-        self.write_frame(json!({"jsonrpc":"2.0","id":pending.raw_request_id,"result":{"outcome":{"outcome":"selected","optionId":option_id}}}).to_string()).await
+        self.write_frame("permission",json!({"jsonrpc":"2.0","id":pending.raw_request_id,"result":{"outcome":{"outcome":"selected","optionId":option_id}}}).to_string()).await
     }
 
     pub fn pending_permissions(&self) -> Vec<PendingPermission> {
@@ -739,6 +741,7 @@ impl AcpActor {
         if let Some(sid) = sid {
             let _ = self
                 .write_frame(
+                    "session/cancel",
                     json!({"jsonrpc":"2.0","method":"session/cancel","params":{"sessionId":sid}})
                         .to_string(),
                 )

@@ -406,6 +406,27 @@ fn r3_11_cross_source_usage_handles_same_session_accounts_out_of_order_and_multi
             .reserve_dispatch_budget_if_configured(&run_id, &task_id, &dispatch_id, "turn-2", 1_006)
             .unwrap();
 
+        // Retain the provider's actual session and request-to-turn bindings
+        // across the crash. Same-looking usage IDs alone cannot prove these.
+        store.mark_dispatch_active(&dispatch_id, 1_007).unwrap();
+        store.conn.execute(
+            "INSERT INTO sessions(id,dispatch_id,provider,version,profile_ref,native_session_ref,workspace_identity,updated_at)
+             VALUES('r311-session',?1,'claude-code','fixture','local-fixture','shared-sess','worktree',1007)",
+            [&dispatch_id],
+        ).unwrap();
+        for (turn, request) in [("turn-1", "req-1"), ("turn-2", "req-2")] {
+            store
+                .record_reservation_request_link(
+                    &dispatch_id,
+                    turn,
+                    Some(turn),
+                    Some(turn),
+                    Some(request),
+                    1_008,
+                )
+                .unwrap();
+        }
+
         // 1. Same session_id ("shared-sess") across two accounts & two providers must NOT merge.
         for (key, prov, acct, disp) in [
             (
@@ -577,10 +598,63 @@ fn r3_11_cross_source_usage_handles_same_session_accounts_out_of_order_and_multi
     assert_eq!(status_after_crash.unknown_nano, "400");
     assert_eq!(status_after_crash.total_committed_nano, "400");
     assert_eq!(status_after_crash.reserved_nano, "0");
-    // Settling after manual reconciliation settles exact per-turn total 125 + 175 = 300!
+    // A request-level transcript cannot certify a crashed provider's final
+    // bill. Neither a generic settlement request nor an exit releases money.
+    use crate::orchestration::{
+        actor_io::ProcessExitProof, adapters::LivenessState,
+        budget_reconcile::VerifiedFencedTurnCost,
+    };
     reopened
         .settle_dispatch_budgets(&dispatch_id, "settled", 2_000)
         .unwrap();
+    let pending = reopened.query_budget_status("account:acct-a").unwrap();
+    assert_eq!(pending.settled_nano, "0");
+    assert_eq!(pending.unknown_nano, "400");
+    reopened
+        .fence_stopped_actor(
+            &dispatch_id,
+            Some(1),
+            &ProcessExitProof {
+                pid: Some(42),
+                confirmed_exited: true,
+                exit_code: Some(0),
+                liveness: LivenessState::ExitedReclaimed,
+            },
+            2_001,
+        )
+        .unwrap();
+    assert_eq!(
+        reopened
+            .query_budget_status("account:acct-a")
+            .unwrap()
+            .unknown_nano,
+        "400"
+    );
+
+    // Model the independent, verified full-turn receipts arriving out of
+    // order. Each must settle only its matching reservation.
+    for (turn, receipt, amount) in [("turn-2", "final-2", 175), ("turn-1", "final-1", 125)] {
+        reopened
+            .record_verified_fenced_turn_cost(
+                &VerifiedFencedTurnCost {
+                    dispatch: &dispatch_id,
+                    reservation_turn: turn,
+                    provider: "claude-code",
+                    native_session: "shared-sess",
+                    native_turn: turn,
+                    receipt_id: receipt,
+                    revision: 1,
+                    amount_nano: amount,
+                },
+                2_002,
+            )
+            .unwrap();
+        if turn == "turn-2" {
+            let partial = reopened.query_budget_status("account:acct-a").unwrap();
+            assert_eq!(partial.settled_nano, "175");
+            assert_eq!(partial.unknown_nano, "200");
+        }
+    }
     let status_reconciled = reopened.query_budget_status("account:acct-a").unwrap();
     assert_eq!(status_reconciled.settled_nano, "300");
     assert_eq!(status_reconciled.unknown_nano, "0");

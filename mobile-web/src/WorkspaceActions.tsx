@@ -17,7 +17,7 @@ interface CommitReceipt {
   targetDir?: string;
   error?: string | null;
   result?: { headOid: string; committedFiles: string[]; authorName: string; authorEmail: string };
-  publication?: { branchRef: string; expectedHeadOid: string; candidateHeadOid: string; indexBeforeSha256?: string | null; indexAfterSha256: string };
+  publication?: { worktreeId?: string; branchRef: string; expectedHeadOid: string; candidateHeadOid: string; indexBeforeSha256?: string | null; indexAfterSha256: string };
 }
 
 function unresolved(status: CloneReceipt["status"] | "checking") {
@@ -46,7 +46,8 @@ interface Props {
 
 export function WorkspaceActions({ instance, generation, target, origins, disabled, setSending }: Props) {
   const [repoUrl, setRepoUrl] = useState("");
-  const [head, setHead] = useState("");
+  const [baseline, setBaseline] = useState<{ headOid: string; branchRef: string; worktreeId: string } | null>(null);
+  const [publication, setPublication] = useState<CommitReceipt["publication"]>();
   const [authorName, setName] = useState("");
   const [authorEmail, setEmail] = useState("");
   const [commitMessage, setMessage] = useState("");
@@ -139,7 +140,7 @@ export function WorkspaceActions({ instance, generation, target, origins, disabl
     busy.current = true;
     setSending(true);
     setError("");
-    setHead("");
+    setBaseline(null);
     let id = operationId;
     try {
       if (action === "clone") {
@@ -188,6 +189,7 @@ export function WorkspaceActions({ instance, generation, target, origins, disabl
     if (!alive.current) return;
     if (receipt.status === "idle") { rememberClone(commitKey, null); setCommitId(null); }
     else if (receipt.operationId) { rememberClone(commitKey, receipt.operationId); setCommitId(receipt.operationId); }
+    setPublication(receipt.status === "unknown" ? receipt.publication : undefined);
     setCommitState(receipt.status);
     switch (receipt.status) {
       case "idle": setResult("此目录没有待核对的提交任务。"); break;
@@ -220,18 +222,22 @@ export function WorkspaceActions({ instance, generation, target, origins, disabl
     return () => { abort.abort(); clearTimeout(timer); };
   }, [commitId, disabled, pendingCommit, generation, target, instance.endpoint, instance.token]);
 
-  const commitAction = async (action: "commit" | "commit_status" | "commit_cancel") => {
-    if (disabled || busy.current || (action === "commit" && pendingCommit)) return;
+  const commitAction = async (action: "commit" | "commit_status" | "commit_cancel" | "commit_reconcile") => {
+    if (disabled || busy.current || (action === "commit" && (pendingCommit || !baseline))) return;
     busy.current = true; setSending(true); setError("");
     let id = commitId;
     try {
       if (action === "commit") {
         id = crypto.randomUUID(); rememberClone(commitKey, id); setCommitId(id); setCommitState("checking");
-        setResult("正在确认提交任务…"); setHead("");
+        setResult("正在确认提交任务…"); setBaseline(null);
       }
       const receipt = await request<CommitReceipt>(instance, "/orchestration/workspace", {
         action, targetDir: target, expectedGeneration: generation, ...(id ? { operationId: id } : {}),
-        ...(action === "commit" ? { authorName, authorEmail, commitMessage, files, expectedHeadOid: head } : {}),
+        ...(action === "commit" && baseline ? {
+          authorName, authorEmail, commitMessage, files, expectedHeadOid: baseline.headOid,
+          expectedBranchRef: baseline.branchRef, expectedWorktreeId: baseline.worktreeId,
+        } : {}),
+        ...(action === "commit_reconcile" ? { candidateHeadOid: publication?.candidateHeadOid } : {}),
       });
       applyCommit(receipt, id);
     } catch (err) {
@@ -248,14 +254,17 @@ export function WorkspaceActions({ instance, generation, target, origins, disabl
   };
   const run = async (action: "create" | "inspect") => {
     if (disabled || busy.current) return;
-    busy.current = true; setSending(true); setError(""); setResult(""); setHead("");
+    busy.current = true; setSending(true); setError(""); setResult(""); setBaseline(null);
     try {
-      const res = await request<{ action: string; headOid?: string }>(instance, "/orchestration/workspace", {
+      const res = await request<{ action: string; targetDir: string; headOid: string; branchRef: string; worktreeId: string }>(instance, "/orchestration/workspace", {
         action, targetDir: target, expectedGeneration: generation,
       });
       if (!alive.current) return;
-      if (res.action !== action || (action === "inspect" && !res.headOid)) throw new Error("工作区回执不完整，请刷新后核对。");
-      if (action === "inspect") setHead(res.headOid!);
+      if (res.action !== action || (action === "inspect" && (
+        res.targetDir !== target || !res.headOid || !res.branchRef?.startsWith("refs/heads/") ||
+        !/^[a-f0-9]{64}$/.test(res.worktreeId)
+      ))) throw new ApiError("invalid_workspace_receipt");
+      if (action === "inspect") setBaseline(res);
       if (action === "create") setResult("已准备工作区 " + target);
     } catch (err) { if (alive.current) setError(errorText(err)); }
     finally { busy.current = false; if (alive.current) setSending(false); }
@@ -280,8 +289,15 @@ export function WorkspaceActions({ instance, generation, target, origins, disabl
         onClick={() => void commitAction("commit_status")}>核对提交回执</button>
       {commitState === "running" && <button type="button" data-testid="mobile-orch-commit-cancel"
         onClick={() => void commitAction("commit_cancel")}>取消提交</button>}
-      {head && <>
-        <p>HEAD · {head}</p>
+      {commitState === "unknown" && commitId && publication?.candidateHeadOid && publication.worktreeId && <>
+        <p>分支 {publication.branchRef} · 原提交 {publication.expectedHeadOid} · 候选提交 {publication.candidateHeadOid}</p>
+        <p>仅在分支、工作树和暂存区全部符合原始或候选状态时结束任务。不会重试提交。</p>
+        <button type="button" data-testid="mobile-orch-commit-reconcile"
+          onClick={() => void commitAction("commit_reconcile")}>核验并结束未决提交</button>
+      </>}
+      {baseline && <>
+        <p>分支 · {baseline.branchRef}</p>
+        <p>HEAD · {baseline.headOid}</p>
         <label>作者<input value={authorName} onChange={(e) => setName(e.target.value)} /></label>
         <label>邮箱<input type="email" value={authorEmail} onChange={(e) => setEmail(e.target.value)} /></label>
         <label>提交说明<input value={commitMessage} onChange={(e) => setMessage(e.target.value)} /></label>

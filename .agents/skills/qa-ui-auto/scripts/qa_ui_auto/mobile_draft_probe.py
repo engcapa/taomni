@@ -16,11 +16,16 @@ def probe(endpoint, case_dir, browser):
     page.set_default_timeout(15000)
     errors, writes = [], []
     snapshots = 0
+    workspace = []
+    commit_state = 'running'
+    target = '/qa/repo'
+    candidate = 'b' * 40
+    identity = 'a' * 64
     revision, reply, question_open, revoked = '1', True, True, False
     page.on('pageerror', lambda error: errors.append(str(error)))
 
     def orchestration(route):
-        nonlocal snapshots, question_open
+        nonlocal snapshots, question_open, commit_state
         path = urlsplit(route.request.url).path
         if route.request.headers.get('authorization') != 'Bearer qa-mobile-fixture-token' or revoked:
             return route.fulfill(status=401, json={'error': 'unauthorized'})
@@ -35,7 +40,27 @@ def probe(endpoint, case_dir, browser):
                                             'previewHash': 'qa-preview', 'personOnly': True,
                                             'preview': {'summary': 'QA approval preview'}}]},
                 'replyAuthorityEpoch': '1' if reply else '2',
-                'deviceCapabilities': {'observe': True, 'reply': reply, 'approve': True, 'operate': False},
+                'deviceCapabilities': {'observe': True, 'reply': reply, 'approve': True, 'operate': True},
+                'authorizedWorkspaceRoots': ['/qa'],
+            })
+        if path.endswith('/workspace'):
+            body = route.request.post_data_json
+            workspace.append(body)
+            action = body['action']
+            if action == 'inspect':
+                return route.fulfill(json={'action': 'inspect', 'headOid': 'UNBORN',
+                                           'targetDir': target, 'branchRef': 'refs/heads/main',
+                                           'worktreeId': identity})
+            if action == 'commit_cancel':
+                commit_state = 'unknown'
+            if action == 'commit_reconcile':
+                commit_state = 'cancelled'
+            return route.fulfill(json={
+                'action': 'commitJob', 'operationId': body.get('operationId'),
+                'targetDir': target, 'status': commit_state,
+                'publication': {'branchRef': 'refs/heads/main', 'expectedHeadOid': 'UNBORN',
+                                'candidateHeadOid': candidate, 'worktreeId': identity,
+                                'indexAfterSha256': 'c' * 64} if commit_state == 'unknown' else None,
             })
         writes.append((path, route.request.post_data_json))
         if path.endswith('/answer') and reply and question_open and route.request.post_data_json.get('replyAuthorityEpoch') == '1':
@@ -130,6 +155,46 @@ def probe(endpoint, case_dir, browser):
         })]
         page.wait_for_function("!Object.keys(localStorage).some(k => k.startsWith('orch.reply.v2:'))")
 
+        # The paired production PWA must only query the original ID when it
+        # returns from a cold offline start. No automatic submit or resolution.
+        def open_workspace():
+            page.get_by_test_id('mobile-orch-folder').fill('repo')
+            page.get_by_test_id('mobile-orch-workspace-actions').locator('summary').click()
+
+        open_workspace()
+        page.get_by_test_id('mobile-orch-inspect').click()
+        expect(page.get_by_text('分支 · refs/heads/main', exact=True)).to_be_visible()
+        for label, value in [('作者', 'Dev'), ('邮箱', 'dev@example.invalid'),
+                             ('提交说明', 'QA'), ('相对路径，每行一个文件', 'file.txt')]:
+            page.get_by_label(label, exact=True).fill(value)
+        page.get_by_test_id('mobile-orch-commit').click()
+        page.get_by_test_id('mobile-orch-commit-cancel').click()
+        resolve = page.get_by_test_id('mobile-orch-commit-reconcile')
+        expect(resolve).to_be_visible()
+        expect(page.get_by_test_id('mobile-orch-inspect')).to_be_disabled()
+        before_reload = len(workspace)
+        cold_offline()
+        assert len(workspace) == before_reload
+        reconnect()
+        open_workspace()
+        expect(resolve).to_be_visible()
+        replay = workspace[before_reload:]
+        assert replay and all(row['action'] == 'commit_status' for row in replay), replay
+        expect(page.get_by_test_id('mobile-orch-create')).to_be_disabled()
+        resolve.click()
+        expect(page.get_by_text('已取消提交。请重新读取基线。', exact=True)).to_be_visible()
+        expect(page.get_by_test_id('mobile-orch-inspect')).to_be_enabled()
+        assert [row['action'] for row in workspace if row['action'] != 'commit_status'] == [
+            'inspect', 'commit', 'commit_cancel', 'commit_reconcile']
+        start = workspace[1]
+        assert start['expectedBranchRef'] == 'refs/heads/main' and start['expectedWorktreeId'] == identity
+        assert start['expectedHeadOid'] == 'UNBORN' and start['files'] == ['file.txt']
+        assert start['operationId'] and workspace[-1]['candidateHeadOid'] == candidate
+        for row in workspace:
+            assert row['expectedGeneration'] == 'qa-generation' and row['targetDir'] == target
+            if row['action'] != 'inspect':
+                assert row['operationId'] == start['operationId']
+
         # A previously permitted draft is fenced when a fresh snapshot removes
         # reply authority; confirmed pairing revocation then persists a local
         # tombstone so a cold start cannot expose the previous pairing at all.
@@ -156,6 +221,7 @@ def probe(endpoint, case_dir, browser):
         assert len(writes) == 1 and not errors, errors
         receipt = {'passed': True, 'real_browser_crypto': True, 'cold_offline_reload': True,
                    'explicit_rebind_and_post': True, 'reply_and_pairing_revocation': True,
+                   'commit_cancel_status_only_reconnect': True, 'explicit_candidate_check': True,
                    'native_listener': False}
         (Path(case_dir) / 'mobile-draft-receipt.json').write_text(json.dumps(receipt, indent=2) + '\n', encoding='utf-8')
     finally:

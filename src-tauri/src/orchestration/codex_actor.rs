@@ -456,15 +456,17 @@ impl CodexActor {
             .insert(id, (method.to_owned(), tx));
         let payload =
             json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params }).to_string();
-        self.request_tx
-            .send(OutboundFrame::new(payload))
-            .map_err(|_| {
-                OrchestrationError::new(
-                    ErrorCode::RuntimeUnavailable,
-                    false,
-                    "orch.error.codexWriterClosed",
-                )
-            })?;
+        super::launch_admission::enqueue(method, || {
+            self.request_tx
+                .send(OutboundFrame::new(payload))
+                .map_err(|_| {
+                    OrchestrationError::new(
+                        ErrorCode::RuntimeUnavailable,
+                        false,
+                        "orch.error.codexWriterClosed",
+                    )
+                })
+        })?;
         let response = tokio::time::timeout(Duration::from_secs(15), rx).await;
         self.shared
             .lock()

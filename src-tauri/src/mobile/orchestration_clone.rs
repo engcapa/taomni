@@ -123,7 +123,7 @@ struct Receipt {
 impl Receipt {
     fn value(&self, id: &str, target: &Path) -> Value {
         json!({
-            "action":"cloneJob", "operationId":id, "status":self.status,
+            "action":"cloneJob", "operationId":id, "status":if self.status=="prepared" {"running"} else {self.status.as_str()},
             "targetDir":target, "error":self.error, "hostProxyUsed":self.host_proxy_used,
             "setupScriptsExecuted":false, "cleanupPending":self.cleanup_pending,
         })
@@ -247,7 +247,7 @@ fn store_terminal(
                 .execute(
                     "UPDATE idempotency_keys SET state=?6,receipt_json=?7
              WHERE generation=?1 AND principal_id=?2 AND command=?3 AND request_id=?4
-             AND entity_ref=?5 AND state='in_flight'",
+             AND entity_ref=?5 AND state='in_flight' AND json_extract(receipt_json,'$.nonce')=?8",
                     params![
                         binding.generation,
                         binding.owner,
@@ -255,7 +255,8 @@ fn store_terminal(
                         id,
                         binding.target_hash,
                         if done { "committed" } else { "in_flight" },
-                        serde_json::to_string(receipt).map_err(|_| receipt_error())?
+                        serde_json::to_string(receipt).map_err(|_| receipt_error())?,
+                        receipt.nonce
                     ],
                 )
                 .map_err(|e| store_err("settle mobile clone", e))?;
@@ -343,7 +344,7 @@ pub(super) fn start(
     let token = CancellationToken::new();
     let receipt = Receipt {
         nonce: uuid::Uuid::new_v4().to_string(),
-        status: "running".into(),
+        status: "prepared".into(),
         error: None,
         host_proxy_used: proxy.is_some(),
         cleanup_pending: false,
@@ -356,7 +357,7 @@ pub(super) fn start(
         .core
         .orchestration
         .service()
-        .commit_for_request(COMMAND, request_vault_epoch, |store| {
+        .commit_admitted(COMMAND, request_vault_epoch, |store| {
             binding.recheck(s, &source).map_err(|message| {
                 OrchestrationError::new(ErrorCode::Unauthorized, false, message)
             })?;
@@ -399,44 +400,13 @@ pub(super) fn start(
     active.insert(receipt.nonce.clone(), token.clone());
     drop(active);
     let initial = receipt.value(&id, &binding.target);
-    let s = s.clone();
-    tokio::task::spawn_blocking(move || {
-        // Dropping the worker on unwind removes only its own active entry.
-        let _guard = JobGuard {
-            runtime: s.runtime.clone(),
-            nonce: receipt.nonce.clone(),
-        };
-        let mut receipt = receipt;
-        run_clone(
-            &s,
-            &binding,
-            &source,
-            proxy.as_deref(),
-            &token,
-            deadline,
-            &mut receipt,
-        );
-        if store_terminal(&s, &binding, &id, &receipt).is_err() {
-            tracing::warn!(
-                "Mobile clone could not persist its terminal receipt; outcome requires reconciliation"
-            );
-        }
-    });
+    let release = binding.recheck(s, &source);
+    jobs::schedule(s, binding, source, proxy, token, deadline, receipt, id);
+    release.map_err(|_| "workspace_outcome_unresolved")?;
     Ok(initial)
 }
-
-struct JobGuard {
-    runtime: Arc<super::MobileRuntime>,
-    nonce: String,
-}
-
-impl Drop for JobGuard {
-    fn drop(&mut self) {
-        if let Ok(mut jobs) = self.runtime.clone_jobs.0.lock() {
-            jobs.remove(&self.nonce);
-        }
-    }
-}
+#[path = "orchestration_clone_jobs.rs"]
+mod jobs;
 
 fn cancellation(
     s: &Service,
@@ -777,7 +747,10 @@ pub(super) fn status(
             if let Some((_, _, latest_state, latest)) = read_receipt(s, &binding, Some(&id))? {
                 receipt = latest;
                 if latest_state == "in_flight" {
-                    if marker_matches(target, &receipt.nonce) {
+                    if receipt.status == "prepared" {
+                        receipt.terminal("cancelled", None, false);
+                        store_terminal(s, &binding, &id, &receipt)?;
+                    } else if marker_matches(target, &receipt.nonce) {
                         receipt.terminal("succeeded", None, true);
                         store_terminal(s, &binding, &id, &receipt)?;
                     } else {

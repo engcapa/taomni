@@ -264,8 +264,12 @@ impl IndexPublication {
             &[],
             &["rev-parse", "--path-format=absolute", "--git-path", "index"],
         )?);
-        let parent = std::fs::canonicalize(index.parent().ok_or("path_denied")?)
-            .map_err(|_| "path_denied")?;
+        let parent = gate.git_directory(
+            index
+                .parent()
+                .and_then(StdPath::to_str)
+                .ok_or("path_denied")?,
+        )?;
         let index = parent.join(index.file_name().ok_or("path_denied")?);
         let lock = index.with_file_name(format!(
             "{}.lock",
@@ -330,23 +334,9 @@ impl Drop for IndexPublication {
     }
 }
 
-fn check_head_and_branch(
-    gate: &WorkspaceMutation,
-    target: &StdPath,
-    head: &str,
-    branch: &str,
-) -> Result<(), ApiError> {
-    let current_branch = run_git_env(gate, target, &[], &["symbolic-ref", "HEAD"])?;
-    let current_head = match run_git_env(gate, target, &[], &["rev-parse", "--verify", "HEAD"]) {
-        Ok(v) => v,
-        Err(e) if e.0 == "git_commit_failed" => "UNBORN".into(),
-        Err(e) => return Err(e),
-    };
-    if current_branch != branch || current_head != head {
-        return Err("head_mismatch".into());
-    }
-    Ok(())
-}
+#[path = "orchestration_git_baseline.rs"]
+mod baseline;
+pub(super) use baseline::{Baseline, inspect_baseline, verify_publication};
 
 /// Compare the exact selected index entry with the old/new tree. A staged
 /// version distinct from both is another user's content, never overwrite it.
@@ -373,6 +363,8 @@ fn tree_entry(
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct CommitPublication {
+    #[serde(default)]
+    pub worktree_id: String,
     pub branch_ref: String,
     pub expected_head_oid: String,
     pub candidate_head_oid: String,
@@ -387,24 +379,23 @@ pub(super) struct CommitPublication {
 pub(super) fn isolated_literal_commit(
     gate: &WorkspaceMutation,
     target: &StdPath,
-    expected_head: &str,
+    intent: &super::orchestration_commit::Intent,
     verified_files: &[String],
-    msg: &str,
-    author_name: &str,
-    author_email: &str,
-    before_publish: impl FnOnce(CommitPublication) -> Result<(), ApiError>,
+    before_publish: impl FnOnce(CommitPublication, &[String]) -> Result<(), ApiError>,
 ) -> Result<(String, Vec<String>), ApiError> {
     let mut publication = IndexPublication::acquire(gate, target)?;
-    let current_head = match run_git_env(gate, target, &[], &["rev-parse", "--verify", "HEAD"]) {
-        Ok(head) => head,
-        Err(error) if error.0 == "git_commit_failed" => "UNBORN".into(),
-        Err(error) => return Err(error),
-    };
-    if current_head != expected_head {
+    let baseline = inspect_baseline(gate, target)?;
+    if baseline.head_oid != intent.expected_head
+        || baseline.branch_ref != intent.expected_branch
+        || baseline.worktree_id != intent.expected_worktree
+    {
         return Err("head_mismatch".into());
     }
-    let branch_ref = run_git_env(gate, target, &[], &["symbolic-ref", "HEAD"])
-        .map_err(|_| "git_detached_head_denied")?;
+    let current_head = baseline.head_oid.clone();
+    let branch_ref = baseline.branch_ref.clone();
+    let msg = &intent.message;
+    let author_name = intent.author_name.as_str();
+    let author_email = intent.author_email.as_str();
 
     let tmp = tempfile::tempdir().map_err(|_| "git_commit_failed")?;
     let tmp_index = tmp.path().join("isolated.index");
@@ -580,24 +571,28 @@ pub(super) fn isolated_literal_commit(
     }
     publication.prepare(&shadow)?;
     publication.verify()?;
-    check_head_and_branch(gate, target, &current_head, &branch_ref)?;
+    baseline.verify(gate, target, &current_head)?;
     // Keep evidence of the exact proposed ref and index before the first
     // irreversible operation. A crash or revoked result is manually
     // inspectable, not an instruction to replay or reset the real worktree.
     use sha2::{Digest, Sha256};
     let shadow_bytes = std::fs::read(&shadow).map_err(|_| "git_commit_failed")?;
-    before_publish(CommitPublication {
-        branch_ref: branch_ref.clone(),
-        expected_head_oid: current_head.clone(),
-        candidate_head_oid: new_commit.clone(),
-        index_before_sha256: publication
-            .original
-            .as_ref()
-            .map(|data| hex::encode(Sha256::digest(data))),
-        index_after_sha256: hex::encode(Sha256::digest(&shadow_bytes)),
-    })?;
+    before_publish(
+        CommitPublication {
+            worktree_id: baseline.worktree_id.clone(),
+            branch_ref: branch_ref.clone(),
+            expected_head_oid: current_head.clone(),
+            candidate_head_oid: new_commit.clone(),
+            index_before_sha256: publication
+                .original
+                .as_ref()
+                .map(|data| hex::encode(Sha256::digest(data))),
+            index_after_sha256: hex::encode(Sha256::digest(&shadow_bytes)),
+        },
+        &actual_changed,
+    )?;
     publication.verify()?;
-    check_head_and_branch(gate, target, &current_head, &branch_ref)?;
+    baseline.verify(gate, target, &current_head)?;
     // Branch CAS and index publication are two distinct effects; an unknown
     // result between them MUST keep the durable operation fence.
     let cas_old = if has_head {
@@ -613,13 +608,15 @@ pub(super) fn isolated_literal_commit(
         &["update-ref", &branch_ref, &new_commit, cas_old],
     )
     .map_err(|_| "workspace_outcome_unresolved")?;
-    check_head_and_branch(gate, target, &new_commit, &branch_ref)
+    baseline
+        .verify(gate, target, &new_commit)
         .map_err(|_| "workspace_outcome_unresolved")?;
     gate.with_live(|| publication.publish())
         .map_err(|_| "workspace_outcome_unresolved")?;
     // update-ref from another process does not obey index.lock. Confirm the
     // publication still belongs to the exact checked HEAD after the rename.
-    check_head_and_branch(gate, target, &new_commit, &branch_ref)
+    baseline
+        .verify(gate, target, &new_commit)
         .map_err(|_| "workspace_outcome_unresolved")?;
     gate.check().map_err(|_| "workspace_outcome_unresolved")?;
     Ok((new_commit, actual_changed))

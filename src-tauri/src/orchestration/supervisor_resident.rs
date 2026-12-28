@@ -200,6 +200,7 @@ impl OrchestrationSupervisor {
                 )
                 .map_err(|e| store_err("read rejected provider dispatch", e))?;
             if !matches!(state.as_str(), "fenced" | "settled") {
+                s.release_unsubmitted_resume(claim, now_ms())?;
                 s.abandon_dispatch(&claim.dispatch_id, now_ms())?;
             }
             s.append_event(

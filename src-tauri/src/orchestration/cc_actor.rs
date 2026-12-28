@@ -362,18 +362,20 @@ impl CcActor {
         })
         .to_string();
         let (ack_tx, ack_rx) = tokio::sync::oneshot::channel();
-        self.prompt_tx
-            .send(WriterFrame {
-                payload,
-                ack: Some(ack_tx),
-            })
-            .map_err(|_| {
-                OrchestrationError::new(
-                    ErrorCode::RuntimeUnavailable,
-                    false,
-                    "orch.error.ccWriterClosed",
-                )
-            })?;
+        super::launch_admission::enqueue("user", || {
+            self.prompt_tx
+                .send(WriterFrame {
+                    payload,
+                    ack: Some(ack_tx),
+                })
+                .map_err(|_| {
+                    OrchestrationError::new(
+                        ErrorCode::RuntimeUnavailable,
+                        false,
+                        "orch.error.ccWriterClosed",
+                    )
+                })
+        })?;
         match ack_rx.await {
             Ok(Ok(())) => Ok(turn_id),
             _ => {

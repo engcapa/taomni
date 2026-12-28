@@ -339,6 +339,26 @@ impl OrchestrationService {
         }
     }
 
+    /// Internal state-only transitions hand ownership to a cleanup path at
+    /// COMMIT. Never discard that ownership on a subsequent revocation.
+    /// Callers must separately authorize every effect and response.
+    pub(crate) fn commit_admitted<T>(
+        &self,
+        command: &str,
+        epoch: u64,
+        write: impl FnOnce(&mut OrchestrationStore) -> Result<T, OrchestrationError>,
+    ) -> Result<T, OrchestrationError> {
+        let mut guard = None;
+        let result = self.commit(|store| {
+            verify_live_mutation(self, command, epoch)?;
+            let value = write(store)?;
+            guard = Some(self.authority_guard(command, epoch)?);
+            Ok(value)
+        });
+        drop(guard);
+        result
+    }
+
     /// Admission under the writer plus an authority guard held *through*
     /// SQLite COMMIT. A revoked state-only mutation rolls back atomically.
     /// Already-submitted non-SQLite effects keep their receipt, but stale
@@ -349,19 +369,21 @@ impl OrchestrationService {
         request_epoch: u64,
         write: impl FnOnce(&mut OrchestrationStore) -> Result<T, OrchestrationError>,
     ) -> Result<T, OrchestrationError> {
-        let mut commit_guard = None;
+        if !must_preserve_effect_receipt(command) && !is_read_only_command(command) {
+            let result = self.commit_admitted(command, request_epoch, write)?;
+            verify_live_mutation(self, command, request_epoch)?;
+            return Ok(result);
+        }
         let mut release_denied = None;
         let result = self.commit(|store| {
             verify_live_mutation(self, command, request_epoch)?;
             let value = write(store)?;
             if must_preserve_effect_receipt(command) {
                 release_denied = verify_live_mutation(self, command, request_epoch).err();
-            } else if !is_read_only_command(command) {
-                commit_guard = Some(self.authority_guard(command, request_epoch)?);
             }
             Ok(value)
         })?;
-        drop(commit_guard);
+
         if let Some(error) = release_denied {
             return Err(error);
         }

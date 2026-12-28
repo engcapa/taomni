@@ -706,3 +706,6 @@ async fn r41_mobile_answer_is_bound_to_current_reply_authority_and_receipt() {
         "reply_authority_changed"
     );
 }
+
+#[path = "orchestration_workspace_tests.rs"]
+mod workspace;

@@ -95,7 +95,11 @@ impl OrchestrationStore {
             self.set_trigger_enabled(id, enabled, now)?;
             return Ok(Some(json!({"triggerId":id,"enabled":enabled})));
         }
-        if params.get("requiredCredentialKey").is_none() {
+        if params
+            .get("requiredCredentialKey")
+            .and_then(Value::as_str)
+            .is_none_or(|key| key.trim().is_empty())
+        {
             let unknown:bool = self.conn.query_row(
                 "SELECT EXISTS(SELECT 1 FROM automation_triggers WHERE id=?1 AND owner=?2 AND (NOT json_valid(config_json) OR json_type(config_json,'$.requiredCredentialKey') IS NULL))",
                 rusqlite::params![id,owner],|r|r.get(0)
@@ -203,6 +207,12 @@ mod tests {
         // key is not an authorization decision, including after reopening the DB.
         svc.commit(|s| {
             s.conn.execute("UPDATE automation_triggers SET config_json=json_remove(config_json,'$.requiredCredentialKey') WHERE id=?1", [&id]).unwrap();
+            let registration=super::super::automation_rt::TriggerRegistration{
+                id:id.clone(),kind:"cron".into(),owner:principal.subject.clone(),project_id:"repo".into(),
+                timezone:"UTC".into(),schedule:"* * * * *".into(),template_objective:"Recurring work".into(),
+                lead_agent:"Claude Code".into(),base_ref:"main".into(),required_credential_key:None
+            };
+            assert!(s.register_automation_trigger(&registration,now_ms()).is_err());
             assert!(!s.evaluate_trigger_host_conditions(&id,false)?.credentials_ok);
             assert_eq!(s.fire_cron_trigger(&id, 1, false, true, true, now_ms())?, super::super::automation_rt::TriggerFireOutcome::BlockedCredentials);
             Ok(())
@@ -218,6 +228,18 @@ mod tests {
                 json!({"id":id,"enabled":true})
             )
             .ok
+        );
+        let mut registration = json!({"id":id,"kind":"cron","projectId":"repo","timezone":"UTC",
+            "schedule":"* * * * *","templateObjective":"Recurring work","leadAgent":"Claude Code",
+            "baseRef":"main","budgetScopeKey":scope,"estimatedTurnNano":"10","turnMode":"reserve"});
+        assert!(!send("trigger.register", "missing", registration.clone()).ok);
+        registration["requiredCredentialKey"] = Value::Null;
+        assert!(!send("trigger.register", "explicit-null", registration).ok);
+        assert_eq!(
+            send("trigger.list", "still-pending", json!({}))
+                .result
+                .unwrap()["triggers"][0]["credentialReviewRequired"],
+            true
         );
         let confirmation = send(
             "trigger.register",
@@ -270,7 +292,8 @@ mod tests {
             .ok
         );
         drop(svc);
-        let reopened = OrchestrationService::open_persistent(dir.path(), "trigger-reopen").unwrap();
+        let reopened =
+            OrchestrationService::open_persistent(dir.path(), "trigger-management").unwrap();
         reopened
             .with_store(|s| {
                 assert!(
@@ -283,6 +306,19 @@ mod tests {
                     .unwrap();
                 assert_eq!(list[0]["enabled"], true);
                 assert_eq!(s.query_budget_status(&scope).unwrap().limit_nano, "200");
+                Ok(())
+            })
+            .unwrap();
+        drop(reopened);
+        let restored =
+            OrchestrationService::open_persistent(dir.path(), "restored-generation").unwrap();
+        restored
+            .with_store(|s| {
+                let list = s
+                    .list_owned_automation_triggers(&principal.subject)
+                    .unwrap();
+                assert_eq!(list[0]["enabled"], false);
+                assert_eq!(list[0]["credentialReviewRequired"], false);
                 Ok(())
             })
             .unwrap();

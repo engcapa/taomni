@@ -16984,6 +16984,10 @@ controls:
     selector: '[data-testid="mobile-orch-commit-cancel"]'
     kind: interactive
     optional: true  # only during a live host commit, dedicated mobile renderer/HTTP regressions
+  - id: mobile-orch-commit-reconcile
+    selector: '[data-testid="mobile-orch-commit-reconcile"]'
+    kind: interactive
+    optional: true  # TC-MOBILE-022 requires an interrupted publication with a candidate
   - id: mobile-offline-note
     selector: '[data-testid="mobile-offline-note"]'
     kind: display
@@ -23601,3 +23605,5 @@ controls:
     selector: '[data-search-id="app-proxy"] input[aria-label="Port"]'
     kind: interactive
 -->
+
+- R48–R51 的 TC-MOBILE-022 使用生产 PWA 和固定 HTTP 响应检查分支与工作树基线、取消、冷启动重连只查回执及手动核验候选提交。TC-AGENT-032 对应设备授权。真实 Git 和监听器由托管移动路由测试验证。TC-AGENT-035 关联调度、预算及触发器的 Rust 回归。

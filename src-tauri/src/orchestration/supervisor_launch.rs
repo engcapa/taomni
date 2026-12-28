@@ -184,17 +184,19 @@ impl OrchestrationSupervisor {
                 }
             }
         }
-        let lease = match self.service.leases.issue(
-            format!("{role}:{}", claim.task_id),
-            principal_role,
-            self.service.generation(),
-            self.service.instance_id(),
-            Some(claim.run_id.clone()),
-            Some(claim.dispatch_id.clone()),
-            claim.epoch as u64,
-            "cli",
-            now_ms(),
-        ) {
+        let lease = match super::launch_admission::issue(|| {
+            self.service.leases.issue(
+                format!("{role}:{}", claim.task_id),
+                principal_role,
+                self.service.generation(),
+                self.service.instance_id(),
+                Some(claim.run_id.clone()),
+                Some(claim.dispatch_id.clone()),
+                claim.epoch as u64,
+                "cli",
+                now_ms(),
+            )
+        }) {
             Ok(l) => l,
             Err(err) => {
                 self.finalize_wake_delivery(&wake_ids, "delivery_unknown");
@@ -203,11 +205,13 @@ impl OrchestrationSupervisor {
                 return Err(err);
             }
         };
-        let lease_file = match write_private_lease_file(
-            &self.config.worktree_base_dir,
-            &claim.dispatch_id,
-            &lease.token,
-        ) {
+        let lease_file = match super::launch_admission::issue(|| {
+            write_private_lease_file(
+                &self.config.worktree_base_dir,
+                &claim.dispatch_id,
+                &lease.token,
+            )
+        }) {
             Ok(f) => f,
             Err(err) => {
                 self.service.leases.revoke_for_dispatch_epoch(
@@ -635,17 +639,19 @@ impl OrchestrationSupervisor {
         };
 
         self.service.leases.revoke_for_dispatch(&claim.dispatch_id);
-        let lease = match self.service.leases.issue(
-            format!("{role}:{}", claim.task_id),
-            principal_role,
-            self.service.generation(),
-            self.service.instance_id(),
-            Some(claim.run_id.clone()),
-            Some(claim.dispatch_id.clone()),
-            claim.epoch as u64,
-            "cli",
-            now_ms(),
-        ) {
+        let lease = match super::launch_admission::issue(|| {
+            self.service.leases.issue(
+                format!("{role}:{}", claim.task_id),
+                principal_role,
+                self.service.generation(),
+                self.service.instance_id(),
+                Some(claim.run_id.clone()),
+                Some(claim.dispatch_id.clone()),
+                claim.epoch as u64,
+                "cli",
+                now_ms(),
+            )
+        }) {
             Ok(l) => l,
             Err(err) => {
                 self.cleanup_failed_start(&claim, None, provisioned.as_ref(), None, &err)
@@ -653,11 +659,13 @@ impl OrchestrationSupervisor {
                 return Err(err);
             }
         };
-        let lease_file = match write_private_lease_file(
-            &self.config.worktree_base_dir,
-            &claim.dispatch_id,
-            &lease.token,
-        ) {
+        let lease_file = match super::launch_admission::issue(|| {
+            write_private_lease_file(
+                &self.config.worktree_base_dir,
+                &claim.dispatch_id,
+                &lease.token,
+            )
+        }) {
             Ok(f) => f,
             Err(err) => {
                 self.cleanup_failed_start(&claim, None, provisioned.as_ref(), None, &err)

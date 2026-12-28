@@ -27,7 +27,7 @@ impl ActorProcess {
         #[cfg(any(windows, target_os = "macos"))]
         let mut containment =
             crate::plugin::host::ActorProcessContainment::prepare(command.as_std_mut())?;
-        let child = command.spawn()?;
+        let child = super::launch_admission::spawn(|| command.spawn())?;
         let pid = child.id();
         #[cfg(windows)]
         containment.attach_handle(

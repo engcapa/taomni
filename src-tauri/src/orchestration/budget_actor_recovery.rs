@@ -36,6 +36,30 @@ impl OrchestrationStore {
         Ok(())
     }
 
+    /// Called before fencing can convert reservations to unknown. Only the
+    /// supervisor tick that still owns an unsent prompt may release this turn.
+    pub(super) fn release_unsubmitted_resume(
+        &mut self,
+        claim: &ClaimedDispatch,
+        now: i64,
+    ) -> Result<(), OrchestrationError> {
+        self.verify_stopped_claim(claim)?;
+        let turn = format!("resume-{}", claim.epoch);
+        let unlinked:bool = self.conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM events WHERE entity_id=?1 AND event_type='dispatch.resumed'
+                AND json_extract(projection_json,'$.taskId')=?2 AND json_extract(projection_json,'$.epoch')=?3)
+             AND NOT EXISTS(SELECT 1 FROM reservation_turn_links
+                WHERE dispatch_id=?1 AND reservation_turn_id=?4)
+             AND NOT EXISTS(SELECT 1 FROM reservation_request_links
+                WHERE dispatch_id=?1 AND reservation_turn_id=?4)",
+            params![claim.dispatch_id,claim.task_id,claim.epoch,turn],|r|r.get(0)
+        ).map_err(|e|store_err("verify unsubmitted resume",e))?;
+        if claim.resumed && unlinked {
+            self.release_unstarted_budget_turn(&claim.dispatch_id, &turn, now)?;
+        }
+        Ok(())
+    }
+
     /// The old actor may prove exit for the new epoch only with its exact
     /// supervisor-owned pending handoff and the persisted resume event.
     pub(super) fn verify_stopped_handoff(
@@ -414,6 +438,33 @@ mod r44_tests {
         wrong.epoch += 1;
         assert!(s.verify_stopped_handoff(&old, &wrong).is_err());
         s.verify_stopped_handoff(&old, &new).unwrap();
+        let turn = format!("resume-{}", new.epoch);
+        s.set_budget_policy("test", 100, None, 105).unwrap();
+        for id in ["previous", turn.as_str()] {
+            s.reserve_budget_turn("test", &new.dispatch_id, id, Some(10), true, 107)
+                .unwrap();
+        }
+        assert!(s.release_unsubmitted_resume(&wrong, 108).is_err());
+        let state = |s: &OrchestrationStore, id: &str| {
+            s.conn
+                .query_row(
+                    "SELECT state FROM budget_reservations WHERE scope_key='test' AND turn_id=?1",
+                    [id],
+                    |r| r.get::<_, String>(0),
+                )
+                .unwrap()
+        };
+        s.conn.execute_batch("SAVEPOINT linked_resume").unwrap();
+        s.record_reservation_turn_link(&new.dispatch_id, &turn, Some("native-turn"), None, 108)
+            .unwrap();
+        s.release_unsubmitted_resume(&new, 108).unwrap();
+        assert_eq!(state(&s, &turn), "reserved");
+        s.conn
+            .execute_batch("ROLLBACK TO linked_resume; RELEASE linked_resume")
+            .unwrap();
+        s.release_unsubmitted_resume(&new, 108).unwrap();
+        assert_eq!(state(&s, &turn), "released");
+        assert_eq!(state(&s, "previous"), "reserved");
         // This is a store-proof contract test, not OS process evidence.
         let unknown = ProcessExitProof {
             pid: None,
@@ -424,6 +475,8 @@ mod r44_tests {
         s.fence_stopped_actor(&new.dispatch_id, Some(new.epoch), &unknown, 108)
             .unwrap();
         assert!(!s.has_fenced_exit_proof(&new.dispatch_id).unwrap());
+        assert_eq!(state(&s, &turn), "released");
+        assert_eq!(state(&s, "previous"), "unknown");
         assert_eq!(
             s.conn
                 .query_row(
