@@ -488,6 +488,9 @@ jobs:
     if: github.event_name != 'pull_request' && needs.plan.outputs.macos_shared != ''
     strategy:
       fail-fast: false
+      # Bound unassigned ARM64 requests so later targets do not exhaust
+      # the hosted allocation window while waiting behind earlier targets.
+      max-parallel: 3
       matrix: ${{ fromJSON(needs.plan.outputs.macos_shared) }}
     uses: ./.github/workflows/qa-modular-packages.yml
     with:
@@ -548,6 +551,9 @@ jobs:
     if: github.event_name != 'pull_request' && needs.plan.outputs.macos_independent != ''
     strategy:
       fail-fast: false
+      # Bound unassigned ARM64 requests so later targets do not exhaust
+      # the hosted allocation window while waiting behind earlier targets.
+      max-parallel: ${{ needs.plan.outputs.macos_shared != '' && 1 || 3 }}
       matrix: ${{ fromJSON(needs.plan.outputs.macos_independent) }}
     uses: ./.github/workflows/qa-modular-packages.yml
     with:
@@ -636,11 +642,11 @@ jobs:
       operation: run
       run_rdp_unit_contracts: ${{ github.event_name == 'schedule' || inputs.run_rdp_unit_contracts }}
 
-  # macOS shares five account-wide slots between the core/module producers,
-  # native shards and browser shards. With signed modules, keep three slots
-  # available for the producers rather than occupying them with waiting shards.
+  # Actual ARM64 capacity can fall to two. Leave room for package builders
+  # alongside the core/early native work. This dependency controls admission
+  # only: an unsuccessful package must not erase independent browser evidence.
   execute-macos-browser:
-    needs: [plan, taoffice-visio-browser-frontend, taoffice-image-browser-frontend, taoffice-word-browser-frontend, taoffice-ppt-browser-frontend, taoffice-pdf-browser-frontend, taoffice-excel-browser-frontend]
+    needs: [plan, packages-macos-shared, taoffice-visio-browser-frontend, taoffice-image-browser-frontend, taoffice-word-browser-frontend, taoffice-ppt-browser-frontend, taoffice-pdf-browser-frontend, taoffice-excel-browser-frontend]
     if: >-
       ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.has_macos_browser == 'true'
       && (!contains(needs.plan.outputs.macos_browser_matrix, 'taoffice-visio') || needs.taoffice-visio-browser-frontend.result == 'success')

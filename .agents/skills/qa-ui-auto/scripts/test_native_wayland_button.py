@@ -52,7 +52,7 @@ class WaylandButtonTest(TestCase):
                                  ["activate", "geometry", "pointer", "owned_button"])
                 self.assertEqual(session.last_pointer_click["status"], "failed")
 
-    def test_fill_reuses_the_original_element_and_checks_actual_focus(self):
+    def test_missing_focus_on_unchanged_element_fails_before_typing(self):
         session = NativeSession("http://driver.invalid", Path("taomni"))
         session.session_id = "test"
         session.find = Mock(return_value="original")
@@ -61,5 +61,22 @@ class WaylandButtonTest(TestCase):
         session.press_combo = Mock()
         with self.assertRaisesRegex(WebDriverError, "could not receive focus"):
             session.fill("#test", "hello")
-        session.find.assert_called_once_with("#test")
+        self.assertEqual(session.find.call_count, 2)
         session.press_combo.assert_not_called()
+
+    def test_active_input_replaced_before_focus_is_resolved_without_replaying_keys(self):
+        session = NativeSession("http://driver.invalid", Path("taomni"))
+        session.session_id = "test"
+        session.find = Mock(side_effect=["retired", "active"])
+        session.execute = Mock(return_value=False)
+        session.request = Mock(side_effect=[False, True])
+        session.press_combo = Mock()
+        session.type_text = Mock()
+        session._keep_control_value_exact = Mock()
+        with patch("platform.system", return_value="Linux"), patch.dict("os.environ", {"GDK_BACKEND": "x11"}):
+            session.fill("#active input", "text")
+        calls = [c.args[2]["args"] for c in session.request.call_args_list]
+        self.assertEqual([list(c[0].values())[0] for c in calls], ["retired", "active"])
+        self.assertEqual([c[1] for c in calls], ["#active input", "#active input"])
+        session.type_text.assert_called_once_with("text")
+        self.assertEqual(session.press_combo.call_count, 2)

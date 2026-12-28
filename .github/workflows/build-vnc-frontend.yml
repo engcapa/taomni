@@ -21,10 +21,23 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: ${{ contains(fromJSON('["taoffice-word","taoffice-excel","taoffice-ppt","taoffice-pdf"]'), inputs.module) && 120 || inputs.module == 'taoffice-visio' && 30 || 10 }}
     steps:
+      # Same-revision builds can compare both trees with a single commit.
+      # Preserve the full history when the selected ref differs from tooling.
       - uses: actions/checkout@v4
+        id: checkout
+        timeout-minutes: 3
+        continue-on-error: true
         with:
           ref: ${{ github.workflow_sha }}
-          fetch-depth: 0
+          fetch-depth: ${{ inputs.source == github.workflow_sha && 1 || 0 }}
+          persist-credentials: false
+      - name: Retry a stalled trusted frontend checkout once
+        if: ${{ !cancelled() && steps.checkout.outcome != 'success' }}
+        uses: actions/checkout@v4
+        timeout-minutes: 4
+        with:
+          ref: ${{ github.workflow_sha }}
+          fetch-depth: ${{ inputs.source == github.workflow_sha && 1 || 0 }}
           persist-credentials: false
       - name: Match the selected frontend inputs to the trusted workflow revision
         id: inputs

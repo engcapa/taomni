@@ -221,6 +221,14 @@ artifacts, including after a producer fails. If there is no intersection, the
 original bounded matrix runs without an unrelated barrier. Failures stay in
 the strict infrastructure gate. Native execution is serial inside each VM.
 
+The shared macOS producer matrix admits up to three module calls. Independent
+macOS modules have one additional slot, or three if there is no shared matrix.
+On broad mixed runs, macOS browser admission follows the common package stage
+even if that stage fails, to leave room for builds during ARM64 capacity dips.
+The other browser platforms do not wait. Frontend checkouts use one commit for
+identical source and tooling SHAs, retain history for cross-revision comparisons
+and retry a stalled checkout once before the trusted input comparison.
+
 When GitHub confirms an ARM64 allocation failure, the summary can include
 `macos-capacity.json`. Each `inputs_by_shard` record is an exact manual dispatch
 input for one missing shard on the alternate ARM64 image. Verify the source

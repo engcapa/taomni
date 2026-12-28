@@ -60,6 +60,14 @@ class LaneTest(TestCase):
         self.assertFalse(result["extra"])
         self.assertEqual(len(result["early"]), 4)
 
+    def test_expiring_credentials_precede_slow_cases_without_moving_prerequisites_behind_users(self):
+        ids = ["slow", "pre", "another", "ssh", "after"]
+        by_id = cases(ids, {"ssh": ["ssh_features_required"]})
+        deps = {"ssh": ["pre"], "after": ["ssh"]}
+        shards, groups, _ = schedule([entry(ids)], by_id, deps, scope="all", shards="1", costs={})
+        self.assertEqual(shards[0]["selected_ids"], ["pre", "ssh", "after", "slow", "another"])
+        validate_partition(groups, shards)
+
     def test_no_intersection_never_introduces_unrelated_waits(self):
         plan = self.plan()
         for row in plan["entries"]:

@@ -109,8 +109,14 @@ def schedule(entries, by_id, dependencies, *, scope, shards='auto', browser_work
             return max(1.0, float(weights.get(cid, default_cost)))
         units = components(ids, dependencies)
         buckets = {}
+        # The disposable SSH feature realm issues one-hour tickets at setup.
+        # Long sweeps can outlive them. Move the entire dependency component
+        # ahead of ordinary work, keeping its original topological order.
+        expiring = set()
         for unit in units:
             caps = capabilities([by_id[cid] for cid in unit], entry['mode'])
+            if entry['mode'] == 'native' and 'ssh_features' in caps:
+                expiring.update(unit)
             serial = entry['mode'] == 'native' or bool(SHARED.intersection(caps)) or len(unit) > 1
             bucket = 'serial' if serial else 'parallel'
             if (entry['mode'] == 'native' and scope != 'selected' and not modular_release
@@ -176,7 +182,9 @@ def schedule(entries, by_id, dependencies, *, scope, shards='auto', browser_work
                 loads[index] += sum(cost(cid) for cid in unit)
             for assigned, load in zip(bins, loads):
                 assigned_set = set(assigned)
-                partitions.append(([cid for cid in ids if cid in assigned_set], key, load))
+                ordered = [cid for cid in ids if cid in assigned_set]
+                ordered.sort(key=lambda cid: cid not in expiring)
+                partitions.append((ordered, key, load))
         for index, (assigned, key, load) in enumerate(partitions):
             shard = deepcopy(entry)
             shard.update(group_id=entry['id'], shard_index=index, shard_count=len(partitions),

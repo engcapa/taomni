@@ -121,6 +121,9 @@ class BuildPipelineTests(unittest.TestCase):
                 producer = f"packages-{platform}-{lane}"
                 self.assertIn(producer, jobs["summarize"]["needs"])
                 self.assertFalse(jobs[producer]["strategy"]["fail-fast"])
+                if platform == "macos":
+                    self.assertEqual(jobs[producer]["strategy"]["max-parallel"],
+                                     3 if lane == "shared" else "${{ needs.plan.outputs.macos_shared != '' && 1 || 3 }}")
                 self.assertEqual(jobs[producer]["with"]["native_builds"],
                                  "${{ needs.plan.outputs." + platform + "_build_matrix }}")
                 self.assertEqual(jobs[producer]["strategy"]["matrix"],
@@ -359,6 +362,10 @@ class NightlyAndCachePipelineTests(unittest.TestCase):
         browser = jobs['execute-browser']['with']
         self.assertEqual(browser['matrix'], '${{ needs.plan.outputs.browser_matrix }}')
         macos = jobs['execute-macos-browser']
+        self.assertIn('packages-macos-shared', macos['needs'])
+        self.assertIn('!cancelled()', macos['if'])
+        self.assertNotIn('packages-macos-shared.result', macos['if'])
+        self.assertNotIn('packages-macos-shared', jobs['execute-browser']['needs'])
         self.assertEqual(macos['with']['max_parallel'], "${{ contains(needs.plan.outputs.macos_native_matrix, 'signed-') && 1 || 3 }}")
         self.assertEqual(macos['with']['matrix'], '${{ needs.plan.outputs.macos_browser_matrix }}')
         self.assertIn("needs.plan.outputs.has_macos_browser == 'true'", macos['if'])
