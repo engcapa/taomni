@@ -540,9 +540,9 @@ class NativeSession(WebDriverTransport):
             data_home=self._window_focus.data_home, prepare_target=prepare_click_target,
             is_stale=_is_stale_element_error)
 
-    def focus(self, selector: str) -> str:
+    def focus(self, selector: str, *, element: str | None = None) -> str:
         """Focus for locator-scoped keys without activating a button/tree row."""
-        element = self.find(selector)
+        element = element if element is not None else self.find(selector)
         focused = self.request("POST", self.endpoint("/execute/sync"), {
             "script": "arguments[0].focus(); return document.activeElement === arguments[0];",
             "args": [{"element-6066-11e4-a52e-4f735466cecf": element}],

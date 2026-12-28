@@ -379,14 +379,19 @@ class OfficialPackageSigningGuardTests(unittest.TestCase):
     def test_platform_qa_forwards_fixed_macos_signing_credentials(self):
         workflow = yaml.safe_load((ROOT / ".github/workflows/qa-ui-auto-platforms.yml").read_text())
         jobs = workflow["jobs"]
-        self.assertTrue(jobs["signed-calculator"]["with"]["native_macos_signing"])
+        from qa_ui_auto.ci_lanes import APPLE_HOSTS
+        self.assertEqual(APPLE_HOSTS, {"calculator", "rdp-server", "taoffice-video", "taoffice-excel"})
         for name, job in jobs.items():
             if (job.get("uses") != "./.github/workflows/qa-modular-packages.yml"
                     or not job.get("with", {}).get("native_macos_signing")):
                 continue
             with self.subTest(job=name):
                 for secret in ("APPLE_CERTIFICATE", "APPLE_CERTIFICATE_PASSWORD", "APPLE_SIGNING_IDENTITY"):
-                    self.assertEqual(job["secrets"].get(secret), f"${{{{ secrets.{secret} }}}}")
+                    if name.startswith("packages-macos-"):
+                        self.assertEqual(job["secrets"].get(secret),
+                                         "${{ matrix.apple && secrets." + secret + " || '' }}")
+                    else:
+                        self.assertNotIn(secret, job["secrets"])
 
     def test_visio_stages_the_verified_drawio_editor_and_licenses(self):
         helpers = runpy.run_path(str(ROOT / "scripts/stage-vnc-frontend.py"))

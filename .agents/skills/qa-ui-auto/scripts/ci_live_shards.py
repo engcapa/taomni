@@ -119,6 +119,8 @@ def blocked_entries(entries: dict[str, dict], jobs: list[dict]) -> set[str]:
         execution = [job for job in jobs if job["name"] == group
                      or (job["name"].startswith(group + " / ")
                          and job["name"].endswith(" / " + identifier))]
+        if entry["mode"] == "native":
+            execution.extend(job for job in jobs if job["name"] == f"{group}-extra / {identifier}")
         if not execution and group == "execute-macos-browser":
             # Older runs published individual macOS shards in the shared group.
             execution = [job for job in jobs if job["name"] == "execute-browser / " + identifier]
@@ -134,6 +136,29 @@ def blocked_entries(entries: dict[str, dict], jobs: list[dict]) -> set[str]:
                                  and job.get("conclusion") != "success" for job in producers):
                 blocked.add(identifier)
     return blocked
+
+
+def publish_progress(report: Path, summary: dict, destination: Path) -> None:
+    """Write only stable identifiers and counts. Leave the receipt tree untouched."""
+    from collections import Counter
+    counts = Counter()
+    issues = []
+    for case in summary["cases"]:
+        if not isinstance(case, dict):
+            continue
+        status = case.get("status")
+        if status in ("passed", "failed", "skipped"):
+            counts[status] += 1
+        cid = case.get("id")
+        if status != "passed" and isinstance(cid, str) and re.fullmatch(r"[a-zA-Z0-9_.-]+", cid):
+            issues.append(f"- {cid}")
+    text = [f"### {report.name}", "", f"Passed {counts['passed']} · failed {counts['failed']} · "
+            f"skipped {counts['skipped']}", "", *issues]
+    try:
+        with destination.open("a", encoding="utf-8") as stream:
+            stream.write("\n".join(text) + "\n")
+    except OSError as error:
+        print(f"Could not write live job summary: {error}", flush=True)
 
 
 def report_shard(path: Path, summary_path: Path | None) -> None:

@@ -117,21 +117,20 @@ class BuildPipelineTests(unittest.TestCase):
     def test_each_platform_waits_for_its_producer_and_native_shards_wait_on_owned_artifacts(self):
         jobs = yaml.safe_load((ROOT / '.github/workflows/qa-ui-auto-platforms.yml').read_text())['jobs']
         for platform in ('linux', 'windows', 'macos'):
-            for module in ('mfa', 'vnc', 'rdp'):
-                signer = f'signed-{module}-{platform}'
-                self.assertIn(signer, jobs['summarize']['needs'])
-                self.assertIn(f"contains(needs.plan.outputs.{platform}_native_matrix, 'signed-{module}')", jobs[signer]['if'])
-                self.assertEqual(jobs[signer]['with']['module'],
-                                 f'{module}-client' if module in ('rdp', 'vnc') else module)
-                self.assertEqual(jobs[signer]['with']['native_builds'],
-                                 '${{ needs.plan.outputs.' + platform + '_build_matrix }}')
-            rdp_server_signer = f'signed-rdp-server-{platform}'
-            self.assertEqual(jobs[rdp_server_signer]['with']['module'], 'rdp-server')
-            self.assertEqual(jobs[rdp_server_signer]['with']['native_builds'],
-                             '${{ needs.plan.outputs.' + platform + '_build_matrix }}')
-            self.assertIn(f"contains(needs.plan.outputs.{platform}_native_matrix, 'signed-local-rdp')",
-                          jobs[rdp_server_signer]['if'])
-            self.assertIn(rdp_server_signer, jobs['summarize']['needs'])
+            for lane in ("shared", "independent"):
+                producer = f"packages-{platform}-{lane}"
+                self.assertIn(producer, jobs["summarize"]["needs"])
+                self.assertFalse(jobs[producer]["strategy"]["fail-fast"])
+                self.assertEqual(jobs[producer]["with"]["native_builds"],
+                                 "${{ needs.plan.outputs." + platform + "_build_matrix }}")
+                self.assertEqual(jobs[producer]["strategy"]["matrix"],
+                                 "${{ fromJSON(needs.plan.outputs." + platform + "_" + lane + ") }}")
+                self.assertIn("github.event_name != 'pull_request'", jobs[producer]["if"])
+            extra = f"execute-{platform}-native-extra"
+            self.assertIn(extra, jobs["summarize"]["needs"])
+            self.assertEqual(jobs[extra]["needs"], ["plan", f"build-{platform}", f"packages-{platform}-shared"])
+            self.assertIn("!cancelled()", jobs[extra]["if"])
+            self.assertEqual(jobs[extra]["with"]["matrix"], "${{ needs.plan.outputs." + platform + "_extra }}")
             # Native shards start as soon as their own platform build exists;
             # optional signed modules are awaited per shard by artifact name so a
             # cancelled macOS module can no longer skip Linux/Windows native QA.
@@ -152,35 +151,8 @@ class BuildPipelineTests(unittest.TestCase):
         self.assertEqual(jobs['native-contracts']['needs'], 'plan')
         self.assertIn('native-contracts', jobs['summarize']['needs'])
         self.assertIn('tool-contracts', jobs['summarize']['needs'])
-        self.assertIn('signed-modular-packages', jobs['summarize']['needs'])
-        self.assertIn('signed-mail', jobs['summarize']['needs'])
-        self.assertEqual(jobs['signed-mail']['with']['module'], 'mail')
-        self.assertIn("contains(needs.plan.outputs.native_matrix, 'signed-mail')", jobs['signed-mail']['if'])
-        self.assertIn('signed-screenshot', jobs['summarize']['needs'])
-        self.assertIn('signed-calculator', jobs['summarize']['needs'])
-        self.assertEqual(jobs['signed-calculator']['with']['module'], 'calculator')
-        self.assertIn("contains(needs.plan.outputs.native_matrix, 'signed-calculator')", jobs['signed-calculator']['if'])
-        self.assertEqual(jobs['signed-screenshot']['with']['module'], 'screenshot')
-        self.assertIn("contains(needs.plan.outputs.native_matrix, 'signed-screenshot')", jobs['signed-screenshot']['if'])
-        self.assertIn('signed-vnc-server', jobs['summarize']['needs'])
-        self.assertEqual(jobs['signed-vnc-server']['with']['module'], 'vnc-server')
-        self.assertIn('signed-servers', jobs['summarize']['needs'])
-        self.assertEqual(jobs['signed-servers']['with']['module'], 'servers')
-        self.assertIn("contains(needs.plan.outputs.native_matrix, 'signed-local-servers')", jobs['signed-servers']['if'])
-        self.assertIn('signed-voice', jobs['summarize']['needs'])
-        self.assertEqual(jobs['signed-voice']['with']['module'], 'ai-voice-local')
-        self.assertIn("contains(needs.plan.outputs.native_matrix, 'signed-local-voice')", jobs['signed-voice']['if'])
-        self.assertIn('signed-sockscap', jobs['summarize']['needs'])
-        self.assertEqual(jobs['signed-sockscap']['with']['module'], 'sockscap')
-        self.assertIn("contains(needs.plan.outputs.native_matrix, 'signed-sockscap')", jobs['signed-sockscap']['if'])
-        self.assertIn("contains(needs.plan.outputs.native_matrix, 'signed-local-vnc')", jobs['signed-vnc-server']['if'])
-        self.assertIs(jobs['signed-rdp-server-macos']['with']['native_macos_signing'], True)
-        self.assertIs(jobs['signed-taoffice-video']['with']['native_macos_signing'], True)
-        self.assertEqual(jobs['signed-taoffice-image']['with']['module'], 'taoffice-image')
-        self.assertIn("contains(needs.plan.outputs.native_matrix, 'signed-taoffice-image')", jobs['signed-taoffice-image']['if'])
-        self.assertIn('signed-taoffice-image', jobs['summarize']['needs'])
-        self.assertIn('APPLE_CERTIFICATE', jobs['signed-rdp-server-macos']['secrets'])
-        self.assertIn("contains(needs.plan.outputs.native_matrix, 'signed-module')", jobs['signed-modular-packages']['if'])
+        self.assertNotIn("live-shard-collector", jobs)
+        self.assertIn("test_ci_live_monitor", str(jobs["tool-contracts"]))
         self.assertNotIn('Validate QA tools', [s.get('name') for s in jobs['plan']['steps']])
 
     def test_pinned_browser_mail_excludes_only_mail_from_the_invocation_wait(self):
@@ -189,7 +161,10 @@ class BuildPipelineTests(unittest.TestCase):
         self.assertEqual(plan['outputs']['pinned_browser_mail'], '${{ steps.browser_mail.outputs.enabled }}')
         pin_plan = next(step for step in plan['steps'] if step.get('id') == 'browser_mail')
         self.assertEqual(pin_plan['run'], 'python -m qa_ui_auto.browser_mail plan qa-ui-auto-report/selection.json')
-        self.assertIn("needs.plan.outputs.pinned_browser_mail != 'true'", jobs['signed-mail']['if'])
+        split = next(s for s in plan["steps"] if s.get("id") == "lanes")
+        self.assertEqual(split["env"]["QA_PINNED_MAIL"], "${{ steps.browser_mail.outputs.enabled }}")
+        self.assertEqual(jobs["execute-linux-native-extra"]["with"]["pinned_browser_mail"],
+                         jobs["execute-linux-native"]["with"]["pinned_browser_mail"])
         linux = jobs['execute-linux-native']['with']
         self.assertEqual(linux['pinned_browser_mail'], "${{ needs.plan.outputs.pinned_browser_mail == 'true' }}")
         for platform in ('windows', 'macos'):

@@ -73,10 +73,10 @@ class OfficialPackageRunnerTests(unittest.TestCase):
             "darwin-x86_64": "x86_64-apple-darwin",
         })
         caller = yaml.safe_load((ROOT / ".github/workflows/qa-ui-auto-platforms.yml").read_text())
-        self.assertEqual(caller["jobs"]["signed-modular-packages"]["with"]["macos_runner"],
+        self.assertEqual(caller["jobs"]["packages-macos-independent"]["with"]["macos_runner"],
                          "${{ inputs.macos_runner || 'macos-15' }}")
-        self.assertEqual(caller["jobs"]["signed-modular-packages"]["with"]["native_builds"],
-                         "${{ needs.plan.outputs.build_matrix }}")
+        self.assertEqual(caller["jobs"]["packages-macos-independent"]["with"]["native_builds"],
+                         "${{ needs.plan.outputs.macos_build_matrix }}")
         self.assertEqual(jobs["build"]["strategy"]["matrix"], "${{ fromJSON(needs.source.outputs.build_matrix) }}")
         self.assertEqual(jobs["sign"]["strategy"]["matrix"], "${{ fromJSON(needs.source.outputs.sign_matrix) }}")
         self.assertEqual(self.roster_targets(values, "sign_matrix"), {target["platform"]: False for target in targets})

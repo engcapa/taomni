@@ -109,7 +109,7 @@ class TargetSigningTests(unittest.TestCase):
                 # Preserve exact per-shard signature waits and failure isolation.
                 self.assertEqual(consumer["needs"], ["plan", f"build-{platform}"])
                 self.assertEqual(consumer["with"]["matrix"],
-                                 f"${{{{ needs.plan.outputs.{platform}_native_matrix }}}}")
+                                 f"${{{{ needs.plan.outputs.{platform}_early }}}}")
         entry = yaml.safe_load((ROOT / ".github/workflows/qa-ui-auto-entry.yml").read_text())["jobs"]["entry"]
         self.assertEqual(entry["strategy"]["max-parallel"], "${{ inputs.max_parallel }}")
         self.assertFalse(entry["strategy"]["fail-fast"])
@@ -137,7 +137,7 @@ class TargetSigningTests(unittest.TestCase):
         sign = jobs["sign"]
         self.assertIn("!cancelled()", sign["if"])
         self.assertIn("needs.source.result == 'success'", sign["if"])
-        self.assertIn("needs.build.result != 'skipped'", sign["if"])
+        self.assertIn("(needs.build.result == 'success' || (inputs.native_builds == '' && needs.build.result != 'skipped'))", sign["if"])
         self.assertIn("needs.desktop-frontend.result == 'success'", sign["if"])
         self.assertIn("needs.roster-mfa-frontend.result == 'success'", sign["if"])
         download = next(step for step in sign["steps"] if step.get("uses") == "actions/download-artifact@v4")

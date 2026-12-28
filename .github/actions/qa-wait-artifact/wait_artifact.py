@@ -12,26 +12,11 @@ from typing import NamedTuple
 import zipfile
 
 from ci_live_shards import GitHubArtifacts
+from qa_ui_auto.ci_lanes import MODULES
 
 
 PLATFORMS = {"linux-x86_64": "linux", "windows-x86_64": "windows",
              "darwin-aarch64": "macos", "darwin-x86_64": "macos"}
-# capability -> (artifact/directory suffix, module slug, reusable workflow caller)
-MODULES = {
-    "signed-module": ("module", "hello-plugin", "signed-modular-packages"),
-    "signed-mfa": ("mfa", "mfa", "signed-mfa-{os}"),
-    "signed-vnc": ("vnc", "vnc-client", "signed-vnc-{os}"),
-    "signed-rdp": ("rdp", "rdp-client", "signed-rdp-{os}"),
-    "signed-local-rdp": ("rdp-server", "rdp-server", "signed-rdp-server-{os}"),
-    "signed-local-vnc": ("vnc-server", "vnc-server", "signed-vnc-server"),
-    "signed-local-servers": ("servers", "servers", "signed-servers"),
-    "signed-local-voice": ("voice", "ai-voice-local", "signed-voice"),
-    **{f"signed-{slug}": (slug, slug, f"signed-{slug}") for slug in (
-        "mail", "screenshot", "sockscap", "calculator", "taoffice-video", "taoffice-pdf",
-        "taoffice-excel", "taoffice-word", "taoffice-project", "taoffice-ppt", "taoffice-visio",
-        "taoffice-image",
-    )},
-}
 FAILED = {"failure", "cancelled", "timed_out", "startup_failure", "action_required", "stale"}
 
 
@@ -68,6 +53,13 @@ def producer_result(package: Package, jobs: list[dict]) -> str | None:
     prefix = package.caller + " / "
     for job in jobs:
         name = job["name"]
+        # Matrix callers include the platform in their display name. Keep
+        # matching old producer names for existing reusable callers.
+        platform = next(os_name for target, os_name in PLATFORMS.items()
+                        if package.signer.endswith(f"({target})"))
+        qualified = f"{package.caller}-{platform}"
+        if name == qualified or name.startswith(qualified + " / "):
+            name = package.caller + name[len(qualified):]
         if job["status"] != "completed":
             continue
         conclusion = job["conclusion"]

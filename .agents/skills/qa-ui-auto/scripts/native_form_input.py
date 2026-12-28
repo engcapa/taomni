@@ -13,7 +13,7 @@ def fill_control(self, selector, element, text):
     # WebKit's coordinate click can also hit a neighbouring status row
     # while an auto-focused input is moving during layout. Focus the
     # resolved control without a pointer action, then use real keys.
-    self.focus(selector)
+    self.focus(selector, element=element)
     if platform.system() == "Linux" and os.environ.get("GDK_BACKEND", "").split(",")[0] == "wayland":
         self._select_wayland_fill_input(selector)
     else:

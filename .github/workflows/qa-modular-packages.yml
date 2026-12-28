@@ -20,7 +20,7 @@ on:
       macos_runner:
         description: Hosted macOS package builder (both Darwin targets remain explicit)
         type: choice
-        options: [macos-15, macos-15, macos-15-intel, macos-26]
+        options: [macos-15, macos-15-intel, macos-26]
         default: macos-15
       native_macos_signing:
         description: Sign an official module host with the fixed macOS identity before packaging
@@ -398,10 +398,10 @@ jobs:
     needs: [source, build, desktop-frontend, roster-mfa-frontend]
     # Fork pull requests cannot request a production signature. A manual or
     # reusable invocation runs the workflow revision trusted by its operator.
-    # One failed or cancelled unsigned target must not block the independent
-    # targets. Each signer must still download its exact immutable artifact
+    # Hosted calls contain one target, so never start signing a missing build.
+    # Standalone multi-target dispatch still verifies each immutable artifact
     # and verify its source, platform and manifest before signing.
-    if: ${{ !cancelled() && github.event_name != 'pull_request' && github.repository == 'engcapa/taomni' && needs.source.result == 'success' && needs.build.result != 'skipped' && (needs.desktop-frontend.result == 'success' || (needs.source.outputs.frontend_artifact == '' && needs.desktop-frontend.result == 'skipped')) && (needs.roster-mfa-frontend.result == 'success' || (needs.source.outputs.roster_mfa_frontend_artifact == '' && needs.roster-mfa-frontend.result == 'skipped')) }}
+    if: ${{ !cancelled() && github.event_name != 'pull_request' && github.repository == 'engcapa/taomni' && needs.source.result == 'success' && (needs.build.result == 'success' || (inputs.native_builds == '' && needs.build.result != 'skipped')) && (needs.desktop-frontend.result == 'success' || (needs.source.outputs.frontend_artifact == '' && needs.desktop-frontend.result == 'skipped')) && (needs.roster-mfa-frontend.result == 'success' || (needs.source.outputs.roster_mfa_frontend_artifact == '' && needs.roster-mfa-frontend.result == 'skipped')) }}
     runs-on: ${{ inputs.native_macos_signing && needs.source.outputs.host_package != '' && startsWith(matrix.platform, 'darwin-') && needs.source.outputs.macos_runner || 'ubuntu-24.04' }}
     timeout-minutes: 20
     strategy:

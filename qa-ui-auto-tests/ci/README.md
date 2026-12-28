@@ -56,9 +56,10 @@ remain separate acceptance evidence. Browser/native UI scenarios still run in
 the platforms workflow, including the mandatory crash suite; download each
 completed shard while other shards and builds are running.
 
-The workflow's collector starts after planning and prints each completed
-shard's raw case results. From a local checkout, start the same collector while
-planning or execution is still running. It uses the authenticated `gh` CLI,
+Each shard writes counts and non-passing IDs to its own job summary. The
+aggregate downloads the raw archives once. There is no hosted polling job subject
+to a six-hour timeout. To also download reports locally as they finish, start
+the monitor while planning or execution is still running. It uses the authenticated `gh` CLI,
 including older versions without `api --slurp`, and inherits proxy variables:
 
 ```sh
@@ -203,15 +204,30 @@ all retain the chosen architecture; an Intel pass does not count as an ARM64
 pass. For example, append `-f macos_runner=macos-15-intel` to a platforms run.
 The allowed labels are fixed; arbitrary or self-hosted runners are rejected.
 
-Broad runs (scheduled or non-`selected`) that need invocation-signed packages
-limit concurrent native consumers to four Linux and two Windows shards, in
-addition to the existing macOS producer-slot reservation. Hosted runner slots
-are shared across platforms: otherwise idle consumers polling for signed
-artifacts can starve the very builders and signers that unblock them. Selected
-runs and runs without signed packages retain their existing Linux/Windows
-concurrency. Selection, per-shard artifact requirements, source/signature
-verification and strict infrastructure failure handling are unchanged. These
-limits reduce contention but cannot guarantee hosted runner availability.
+Broad native sweeps keep prerequisite components together and partition them
+by invocation-signed inputs before balancing historical cost. A mixed four-way
+sweep reserves two shards per class when both represent at least 20% of work.
+Explicit serial selections, focused selected cases and modular release plans
+retain their existing selection and runtime identities. Weights for passing
+native cases from run 52103847374 were refreshed with refresh_qa_durations.py.
+
+Each module/target pair has its own build and sign chain. A missing target
+cannot stall another platform's signature. The early matrix starts on runtime
+availability with up to four Linux and two Windows slots for broad signed runs.
+An additional four Linux and two Windows slots open when the package producers
+shared by every shard in that platform's extra matrix finish. They do not
+depend on the early matrix. Consumers still check their own exact signed
+artifacts, including after a producer fails. If there is no intersection, the
+original bounded matrix runs without an unrelated barrier. Failures stay in
+the strict infrastructure gate. Native execution is serial inside each VM.
+
+When GitHub confirms an ARM64 allocation failure, the summary can include
+`macos-capacity.json`. Each `inputs_by_shard` record is an exact manual dispatch
+input for one missing shard on the alternate ARM64 image. Verify the source
+branch still points at the recorded head and use each relevant input once.
+A paired recovery does not generate more retries. Recovery retains its own
+run, platform and receipts and cannot turn the original failed run green.
+Intel, modular release profiles and previously reported cases are excluded.
 
 For a manual QA package build, `qa-modular-packages.yml` accepts an optional
 `package_target` such as `windows-x86_64` or `darwin-aarch64`. The default
@@ -274,9 +290,10 @@ and never compile the app. Local build-cache verification remains unchanged.
 Each platform releases its consumers as soon as its own producer completes.
 Each native shard checks its own signed packages in one batch with a shared
 three-hour deadline. With signed macOS inputs and browser work, both macOS
-matrices cap concurrency at one to leave three of five slots for producers in
-this run. With signed native inputs and no browser work, the native cap is two;
-otherwise the native matrix allows four and browser allows three. The caps do
+early matrices cap concurrency at one, leaving three of five slots for producers.
+After the common producers finish, up to three additional native jobs can run.
+Without browser work the signed native caps are two plus two. Without signed
+inputs native allows four and browser allows three. The caps do
 not remove shards or relax signed artifact validation.
 Other workflows share the same account capacity. Scheduled runs wait up to 20
 minutes for earlier same-workflow runs before planning (fail-open).
