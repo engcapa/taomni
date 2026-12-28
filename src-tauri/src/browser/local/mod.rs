@@ -9,52 +9,22 @@
 //! message protocol (`taomni-html-preview`) and the `html-*` semantics are
 //! unchanged from the previous viewer implementation.
 mod associated;
-pub(crate) mod document;
 pub(crate) mod grant;
 pub(crate) mod network_scope;
 pub(crate) mod project;
 pub(crate) mod protocol;
-pub(crate) mod rewrite;
 mod runtime;
 pub(crate) mod session;
 pub(crate) mod transport;
 
 #[allow(unused_imports)]
 pub use grant::{LocalGrant, LocalGrantSummary};
-pub use protocol::register_protocol;
 pub use runtime::LocalOpened;
 #[allow(unused_imports)]
 pub use session::{LocalService, local_caps, resolve_local_proxy, shutdown};
 
-use std::sync::OnceLock;
-
 pub(crate) use crate::viewer::local_html::context::PreviewContext;
-
-// Compatibility construction: the legacy host supplies its trusted protocol
-// origin while Core owns the generation context and response policy.
-impl PreviewContext {
-    pub(crate) fn new(token: &str, nonce: &str, allow_network: bool, allow_scripts: bool) -> Self {
-        Self::for_origin(
-            protocol::origin(),
-            token,
-            nonce,
-            allow_network,
-            allow_scripts,
-        )
-    }
-}
-
-static REGISTERED: OnceLock<()> = OnceLock::new();
-
-/// Install process-wide pieces exactly once: the loopback preview fallback
-/// (macOS) and the temporary-cleanup shutdown hook so local sessions always
-/// stop before their backing temp copies are removed.
-pub(crate) fn ensure_registered() {
-    REGISTERED.get_or_init(|| {
-        crate::viewer::register_shutdown_hook(session::shutdown);
-        protocol::register_loopback_preview();
-    });
-}
+pub(crate) use session::lookup_token;
 
 #[cfg(test)]
 mod tests;

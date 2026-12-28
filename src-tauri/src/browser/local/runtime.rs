@@ -2,9 +2,9 @@
 //! entry validation shared with `LocalService` operations.
 use super::PreviewContext;
 use super::grant::{FileIdentity, GrantRecord, LocalSource};
-use super::protocol::origin;
 use super::transport::Network;
 use crate::browser::model::{BrowserError, LocalPreview, LocalTabSnapshot};
+use crate::viewer::local_html::capability::origin;
 use crate::viewer::local_html::resource::{self, PreviewResourceRoot};
 use std::path::PathBuf;
 use std::sync::Arc;

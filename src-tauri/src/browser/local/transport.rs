@@ -3,10 +3,12 @@
 //! this strict client. Session revocation cancels queued/connect/stream awaits
 //! and drops responses.
 use super::PreviewContext;
-use super::{document, rewrite};
-use crate::browser::policy::is_reserved_address;
 use crate::proxy::ResolvedProxy;
-use crate::viewer::network::{resource_client, validate_url};
+#[cfg(test)]
+use crate::viewer::local_html::rewrite::resource_url;
+pub(crate) use crate::viewer::local_html::rewrite::validate_resource_url;
+use crate::viewer::local_html::{document, rewrite};
+use crate::viewer::network::resource_client;
 use base64::Engine;
 use futures::StreamExt;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -18,25 +20,6 @@ pub(crate) const SESSION_BUDGET: u64 = 128 * 1024 * 1024;
 const MAX_REDIRECTS: usize = 5;
 const REQUEST_BUDGET: u64 = 512;
 const MAX_CONCURRENCY: usize = 4;
-
-/// Shared resource URL validation: credentialless HTTP(S), no application
-/// internal/reserved endpoints and never this process's loopback listener.
-pub(crate) fn validate_resource_url(value: &str) -> Result<url::Url, String> {
-    let url = validate_url(value)?;
-    if is_reserved_address(&url) {
-        return Err("permission: Reserved application address is not allowed".into());
-    }
-    Ok(url)
-}
-
-pub(crate) fn resource_url(value: &str, ctx: &PreviewContext) -> Result<String, String> {
-    let url = validate_resource_url(value)?;
-    Ok(format!(
-        "{}_net/{}",
-        ctx.url_root(),
-        base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(url.as_str())
-    ))
-}
 
 pub(crate) struct Network {
     client: reqwest::Client,

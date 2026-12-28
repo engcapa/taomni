@@ -74,6 +74,8 @@ steps:
 - record_browser_tabs: {label: bv2-local-new}
 - assert_browser_tabs: {label: bv2-local-new, kind_counts: {local: 1}, active_kind: local, active_title_contains: preview-owner.htm, unique_ids: true}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/preview-owner.htm', equals: "<!doctype html><h1>Core preview owner</h1>"}
+- assert_attribute: {selector: '[data-testid="html-frame"]', name: sandbox, equals: allow-scripts}
+- assert_attribute: {selector: '[data-testid="html-frame"]', name: referrerpolicy, equals: no-referrer}
 - assert_no_runtime_errors: null
 - screenshot: bv2-workspace-html-owner.png
 verification:
@@ -109,8 +111,10 @@ verification:
     - {step: 56, expectation: 'A new explicit HTM open loads.'}
     - {step: 58, expectation: 'Only the requested HTM owner exists.'}
     - {step: 59, expectation: 'HTM bytes remain unchanged after reopening.'}
-    - {step: 60, expectation: 'No runtime errors occurred.'}
-    results: [38, 40, 41, 43, 45, 46, 48, 49, 56, 58, 59, 60]
+    - {step: 60, expectation: 'The freshly opened HTM still has an opaque sandbox without same-origin or popup permission.'}
+    - {step: 61, expectation: 'The reopened frame suppresses the referrer so its capability URL is not disclosed.'}
+    - {step: 62, expectation: 'No runtime errors occurred.'}
+    results: [38, 40, 41, 43, 45, 46, 48, 49, 56, 58, 59, 60, 61, 62]
   native:
   - {check: Actual workspace file opening and native local preview, method: automated, reason: Native QA release drives real project tree and package preview.}
   - {check: Other platform transport and full grant lifetime, method: external, reason: Separate native authority and platform tests must prove these boundaries.}

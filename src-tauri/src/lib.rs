@@ -180,9 +180,12 @@ pub fn run() {
     webview_environment::prepare_qa_driver(&context.config().identifier);
     #[cfg(target_os = "linux")]
     screenshot::shortcut::prepare_portal_identity(&context.config().identifier);
-    let builder = plugin::protocol::register_protocol(browser::local::register_protocol(
-        tauri::Builder::default(),
-    ));
+    let builder =
+        plugin::protocol::register_protocol(viewer::local_html::protocol::register_protocol(
+            tauri::Builder::default(),
+            browser::local::lookup_token,
+            browser::local::shutdown,
+        ));
     #[cfg(target_os = "macos")]
     let builder = builder.on_web_content_process_terminate(|webview| {
         webview_recovery::terminated(webview.app_handle(), webview.label(), "renderer-exited");

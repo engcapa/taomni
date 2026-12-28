@@ -4,7 +4,7 @@
 //! WKWebView refuses to commit opaque `sandbox` iframes from custom URL
 //! schemes or unrouted `*.localhost` hostnames. Serving preview tokens over
 //! loopback HTTP preserves `GET`-only capability isolation and sandbox CSP.
-//! HTML preview routes live in `browser::local` and plug in through
+//! HTML preview routes live in `viewer::local_html` and plug in through
 //! [`register_preview_handler`]; this module never depends on the browser.
 
 use axum::Router;

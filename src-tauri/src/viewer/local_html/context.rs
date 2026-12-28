@@ -15,6 +15,16 @@ pub(crate) struct PreviewContext {
 }
 
 impl PreviewContext {
+    pub(crate) fn new(token: &str, nonce: &str, allow_network: bool, allow_scripts: bool) -> Self {
+        Self::for_origin(
+            super::capability::origin(),
+            token,
+            nonce,
+            allow_network,
+            allow_scripts,
+        )
+    }
+
     pub(crate) fn for_origin(
         origin: &str,
         token: &str,

@@ -1,9 +1,30 @@
 //! Best-effort URL mediation, not a security boundary: the child CSP only
 //! permits this token root. Unrecognized/escaped CSS/JS syntax fails closed.
-use super::PreviewContext;
-use super::transport::{resource_url, validate_resource_url};
+use super::context::PreviewContext;
+use crate::viewer::network::validate_url;
+use base64::Engine;
 use regex::{Captures, Regex};
 use std::sync::OnceLock;
+use taomni_egress_forwarder::is_reserved_address;
+
+/// Shared resource URL validation: credentialless HTTP(S), no application
+/// internal/reserved endpoints and never this process's loopback listener.
+pub(crate) fn validate_resource_url(value: &str) -> Result<url::Url, String> {
+    let url = validate_url(value)?;
+    if is_reserved_address(&url) {
+        return Err("permission: Reserved application address is not allowed".into());
+    }
+    Ok(url)
+}
+
+pub(crate) fn resource_url(value: &str, ctx: &PreviewContext) -> Result<String, String> {
+    let url = validate_resource_url(value)?;
+    Ok(format!(
+        "{}_net/{}",
+        ctx.url_root(),
+        base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(url.as_str())
+    ))
+}
 
 pub(crate) fn reference(
     value: &str,
@@ -38,7 +59,6 @@ pub(crate) fn reference(
     }
     // Reject credential-bearing or application-reserved targets before they
     // ever become a `_net/` capability URL.
-    validate_resource_url(url.as_str())?;
     resource_url(url.as_str(), ctx)
 }
 
@@ -175,7 +195,7 @@ mod tests {
             "https://example.com/styles/nested/theme.css",
             "https://example.com/images/bg.png",
         ] {
-            let url = crate::browser::local::transport::resource_url(expected, &allowed).unwrap();
+            let url = resource_url(expected, &allowed).unwrap();
             assert!(rewritten.contains(&url), "{expected}: {rewritten}");
         }
         assert!(!rewritten.contains("https://example.com/"));

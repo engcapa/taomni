@@ -19,7 +19,10 @@ fn http_request(port: u16, raw: &str) -> String {
 
 #[test]
 fn loopback_serves_active_tokens_and_rejects_bad_host_method_and_traversal() {
-    crate::browser::local::ensure_registered();
+    crate::viewer::local_html::protocol::ensure_registered(
+        crate::browser::local::lookup_token,
+        crate::browser::local::shutdown,
+    );
     let origin = crate::viewer::loopback::origin().to_string();
     let host = crate::viewer::loopback::host_header().to_string();
     let port = crate::viewer::loopback::port();

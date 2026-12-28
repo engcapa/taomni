@@ -1,11 +1,13 @@
-//! Core local preview file admission and stable handle identity.
-//! This module only grants file authority; browser tabs, profile storage and
-//! network policy remain outside it. Never follow a replacement leaf.
+//! Core local HTML preview authority, resource protocol and sandboxed rendering.
+//! The host supplies live session lookup. No online browser runtime is required.
 pub(crate) mod associated;
 pub(crate) mod capability;
 pub(crate) mod context;
+pub(crate) mod document;
 pub(crate) mod pending;
+pub(crate) mod protocol;
 pub(crate) mod resource;
+pub(crate) mod rewrite;
 pub(crate) mod sessions;
 use crate::viewer::is_owned_temp;
 use crate::viewer::paths::{ScopedRoot, display, file_name};

@@ -3,12 +3,12 @@
 //! The bridge message protocol (`taomni-html-preview`) and injected placeholders
 //! are unchanged from the migrated viewer implementation so existing clients
 //! and QA observers keep working.
-use super::PreviewContext;
+use super::context::PreviewContext;
 use super::rewrite;
 use crate::workspace::viewer_io::decode_text_bytes;
 use tauri::utils::html2::{parse_doc, serialize_doc};
 
-pub(crate) use crate::viewer::local_html::context::csp;
+use super::context::csp;
 
 pub(crate) fn document(bytes: &[u8], ctx: &PreviewContext) -> Result<Vec<u8>, String> {
     document_with_base(bytes, ctx, None)
