@@ -505,3 +505,6 @@ mod responses_tests;
 
 #[path = "limit_tests.rs"]
 mod limit_tests;
+
+#[path = "delivery_tests.rs"]
+mod delivery_tests;

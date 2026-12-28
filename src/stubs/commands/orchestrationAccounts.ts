@@ -127,3 +127,18 @@ export function acpFixture(args: Record<string, unknown>, generation: string) {
     ],
   };
 }
+
+
+export function streamFixture(args: Record<string, unknown>, generation: string, state: { streamRead?: number }) {
+  const request = args.request as Record<string, unknown> | undefined;
+  const mode = new URLSearchParams(window.location.search).get("fleetFixture");
+  if (mode === "model-stream" && request?.generation === generation
+    && request.dispatchId === "disp-141" && request.answer === undefined) {
+    state.streamRead = (state.streamRead ?? 0) + 1;
+    return { generation, dispatchId: request.dispatchId, taskId: "T-141", provider: "claude-code",
+      previewOnly: true, status: "sending", responseStream: true, verifiedBytes: state.streamRead === 2 ? 1 : 32768,
+      operationId: "10000000-0000-4000-8000-000000000000", accountAlias: "a".repeat(16), review: "b".repeat(64),
+      model: "claude-example", endpoint: "https://api.anthropic.com/v1/messages", expiresAtMs: 4102444800000 };
+  }
+  return modelFixture(args, generation);
+}

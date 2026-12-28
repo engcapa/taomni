@@ -156,6 +156,9 @@ jobs:
           timeout 5m cargo test --locked --lib orchestration_native_managed_checkpoint_review_and_transaction -- --ignored --test-threads=1 2>&1 | tee ../evidence/checkpoint-transaction.log
           grep -F 'orchestration_native_managed_checkpoint_review_and_transaction ... ok' ../evidence/checkpoint-transaction.log
           grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/checkpoint-transaction.log
+          timeout 5m cargo test --locked --lib orchestration_native_provisional_stream_delivery_and_revocation -- --ignored --test-threads=1 2>&1 | tee ../evidence/provisional-stream.log
+          grep -F 'orchestration_native_provisional_stream_delivery_and_revocation ... ok' ../evidence/provisional-stream.log
+          grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/provisional-stream.log
           timeout 5m cargo test --locked --lib orchestration_native_provider_limit_wire_receipt -- --ignored --test-threads=1 2>&1 | tee ../evidence/provider-limit-wire.log
           grep -F 'orchestration_native_provider_limit_wire_receipt ... ok' ../evidence/provider-limit-wire.log
           grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/provider-limit-wire.log
@@ -220,6 +223,9 @@ jobs:
           cargo test --locked --lib orchestration -- --test-threads=1 --show-output \
             2>&1 | tee ../evidence/unit-regressions.log
           grep -F 'temp_index_checkpoint_restores_managed_worktree_and_enforces_r3_03_in_place_guards ... ok' ../evidence/unit-regressions.log
+          grep -F 'r166_stream_publishes_verified_progress_and_finishes_only_after_clean_eof ... ok' ../evidence/unit-regressions.log
+          grep -F 'r166_disconnect_or_truncated_stream_retains_unknown_effect_without_replay ... ok' ../evidence/unit-regressions.log
+          grep -F 'r166_codex_binds_output_items_parts_and_final_text_before_terminal_release ... ok' ../evidence/unit-regressions.log
           grep -F 'r162_waiting_claim_reserves_nothing_until_a_known_deadline_and_emits_once ... ok' ../evidence/unit-regressions.log
           grep -F 'r162_retry_after_uses_only_bounded_unambiguous_provider_instructions ... ok' ../evidence/unit-regressions.log
           grep -F 'r162_limit_receipt_and_fresh_owner_review_allow_exactly_one_independent_request ... ok' ../evidence/unit-regressions.log

@@ -31,7 +31,7 @@ export function subscriptionFixture(
   const redis = fixture === "redis-session";
   const databaseReview = fixture === "postgres-session" || mysql || redis;
   const responsesReview = fixture === "responses-review";
-  const modelReview = responsesReview || fixture === "account-limits" || fixture === "model-review" || fixture === "model-exercise";
+  const modelReview = responsesReview || fixture === "model-stream" || fixture === "account-limits" || fixture === "model-review" || fixture === "model-exercise";
   if (fixture === "profile-review" || fixture === "writer-busy") {
     throw new Error(JSON.stringify({
       code: "RUNTIME_UNAVAILABLE",

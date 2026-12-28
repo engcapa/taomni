@@ -12,7 +12,6 @@ use axum::{
     http::{HeaderValue, Response, StatusCode},
 };
 use hyper::{Request, body::Incoming};
-use serde_json::Value;
 use std::{convert::Infallible, sync::Arc, time::Duration};
 
 fn error(status: StatusCode) -> Response<Body> {
@@ -94,7 +93,7 @@ async fn receive(state: Arc<Bound>, req: Request<Incoming>) -> Result<Response<B
     }
 }
 
-fn current(challenge: &Challenge, permit: Option<&Permit>) -> Result<()> {
+pub(super) fn current(challenge: &Challenge, permit: Option<&Permit>) -> Result<()> {
     if challenge.abort.is_cancelled() || challenge.state.current()? != challenge.access {
         return Err(denied());
     }
@@ -109,7 +108,7 @@ fn current(challenge: &Challenge, permit: Option<&Permit>) -> Result<()> {
     Ok(())
 }
 
-async fn revoked(challenge: &Arc<Challenge>, permit: Option<&Arc<Permit>>) {
+pub(super) async fn revoked(challenge: &Arc<Challenge>, permit: Option<&Arc<Permit>>) {
     let watch = async {
         loop {
             tokio::time::sleep(Duration::from_millis(200)).await;
@@ -230,8 +229,11 @@ async fn forward(registration: Registration, permit: Arc<Permit>) -> Result<Resp
     {
         return Err(denied());
     }
-    // Keep the complete, bounded response private until its terminal event
-    // and authorization are verified. A partially read HTTP 200 is not a receipt.
+    if stream {
+        let body =
+            super::streamed::outgoing(registration, permit, receipt, response.bytes_stream())?;
+        return Ok(output(body, mime));
+    }
     let mut body = Vec::new();
     while let Some(chunk) = response.chunk().await.map_err(|_| denied())? {
         if body.len().saturating_add(chunk.len()) > MAX_RESPONSE as usize {
@@ -240,68 +242,36 @@ async fn forward(registration: Registration, permit: Arc<Permit>) -> Result<Resp
         body.extend_from_slice(&chunk);
     }
     if manifest.responses() {
-        body = super::responses::verify(&body, &manifest.model, &permit.key)?;
-    } else {
-        verify_response(&body, stream, &manifest.model, &permit.key)?;
+        return Err(denied());
     }
+    let checked = super::streamed::Messages::from_request(&challenge.request.body)?.single(
+        &body,
+        &manifest.model,
+        &permit.key,
+    )?;
     current(challenge, Some(&permit))?;
     receipt.finalize("confirmed")?;
     current(challenge, Some(&permit))?;
-    let mut reply = Response::new(Body::from(body));
+    Ok(output(Body::from(checked), mime))
+}
+
+fn output(body: Body, mime: &'static str) -> Response<Body> {
+    let mut reply = Response::new(body);
     reply
         .headers_mut()
         .insert("content-type", HeaderValue::from_static(mime));
     reply
         .headers_mut()
         .insert("cache-control", HeaderValue::from_static("no-store"));
-    Ok(reply)
+    reply
 }
 
+#[cfg(test)]
 pub(super) fn verify_response(bytes: &[u8], stream: bool, model: &str, secret: &str) -> Result<()> {
-    let text = std::str::from_utf8(bytes).map_err(|_| denied())?;
-    if text.is_empty() || text.contains(secret) {
-        return Err(denied());
-    }
-    let valid_message = |msg: &Value| {
-        msg["type"] == "message"
-            && msg["role"] == "assistant"
-            && msg["model"] == model
-            && msg["id"].as_str().is_some_and(|s| !s.is_empty())
-    };
-    if !stream {
-        let value: Value = serde_json::from_str(text).map_err(|_| denied())?;
-        if !valid_message(&value) || !value["content"].is_array() || value["stop_reason"].is_null()
-        {
-            return Err(denied());
-        }
-        return Ok(());
-    }
-    let mut started = false;
-    let mut stopped = false;
-    let mut completed = false;
-    for line in text.lines() {
-        if line.is_empty() || line.starts_with(':') || line.starts_with("event:") {
-            continue;
-        }
-        let json = line.strip_prefix("data:").ok_or_else(denied)?.trim_start();
-        let value: Value = serde_json::from_str(json).map_err(|_| denied())?;
-        if stopped {
-            return Err(denied());
-        }
-        match value["type"].as_str() {
-            Some("message_start") if !started && valid_message(&value["message"]) => started = true,
-            Some("message_delta") if started => {
-                completed |= value["delta"]["stop_reason"].is_string()
-            }
-            Some("message_stop") if started && completed => stopped = true,
-            Some("ping") => {}
-            Some("content_block_start" | "content_block_delta" | "content_block_stop")
-                if started => {}
-            _ => return Err(denied()),
-        }
-    }
-    if !stopped {
-        return Err(denied());
+    if stream {
+        super::streamed::verify(bytes, model, secret, false)?;
+    } else {
+        super::streamed::Messages::from_request("{}")?.single(bytes, model, secret)?;
     }
     Ok(())
 }

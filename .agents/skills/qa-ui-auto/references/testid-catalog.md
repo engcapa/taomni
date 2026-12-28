@@ -4023,6 +4023,8 @@
 - `[data-testid="fleet-model-target"]` — display [optional] — F-WS-6.fleet-model-target
 - `[data-testid="fleet-model-status"]` — display [optional] — F-WS-6.fleet-model-status
 - `[data-testid="fleet-model-availability"]` — display [optional] — F-WS-6.fleet-model-availability
+- `[data-testid="fleet-model-progress"]` — display [optional] — F-WS-6.fleet-model-progress
+- `[data-testid="fleet-model-stale"]` — display [optional] — F-WS-6.fleet-model-stale
 - `[data-testid="fleet-model-read"]` — interactive [optional] — F-WS-6.fleet-model-read
 - `[data-testid="fleet-model-key"]` — interactive [optional] — F-WS-6.fleet-model-key
 - `[data-testid="fleet-model-allow"]` — interactive [optional] — F-WS-6.fleet-model-allow

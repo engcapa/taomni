@@ -1,4 +1,7 @@
 export const limitEN = {
+  streamReview: "The worker can see provisional text as it arrives. A partial response cannot confirm completion.",
+  streamProgress: "{bytes} response bytes checked. Waiting for verified completion.",
+  streamStale: "The stream status could not be verified. Refresh the request before relying on its result.",
   providerLimited: "Provider requests are on hold. Review the original account in Runtime Settings.",
   limitTitle: "Provider request hold",
   limitQuota: "The provider reported a credit or spending limit.",
@@ -20,6 +23,9 @@ export const limitEN = {
 };
 
 export const limitZHCN: typeof limitEN = {
+  streamReview: "工作进程可以逐段查看暂定文本。收到部分内容不能确认请求已完成。",
+  streamProgress: "已核验 {bytes} 字节响应，正在等待完整终态。",
+  streamStale: "无法核验当前流式响应状态。请刷新请求后再核对结果。",
   providerLimited: "供应商请求已暂停，请在运行时设置中核对原账户。",
   limitTitle: "供应商请求已暂停",
   limitQuota: "供应商报告余额或消费额度受限。",

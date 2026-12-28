@@ -55,6 +55,7 @@ pub(super) struct Challenge {
     pub state: Arc<Bound>,
     pub access: Access,
     pub stamp: super::limits::Stamp,
+    pub stream_bytes: std::sync::atomic::AtomicU64,
     pub operation: String,
     pub review: String,
     pub request: Projection,
@@ -155,6 +156,7 @@ pub(super) fn request(
         state,
         access,
         stamp,
+        stream_bytes: std::sync::atomic::AtomicU64::new(0),
         operation,
         review,
         expires,
@@ -313,7 +315,9 @@ pub(crate) fn execute(
             "status":if waiting{"pending"}else{"sending"},"operationId":challenge.operation,
             "taskId":challenge.state.task,"review":challenge.review,"model":challenge.state.manifest.model,
             "ceiling":challenge.access.ceiling,"accountAlias":challenge.access.account,"expiresAtMs":challenge.expires,"endpoint":challenge.state.manifest.endpoint(),
-            "provider":challenge.state.manifest.provider(), "availabilityCheck":challenge.stamp.trial
+            "provider":challenge.state.manifest.provider(), "availabilityCheck":challenge.stamp.trial,
+            "responseStream":challenge.request.stream,
+            "verifiedBytes":challenge.stream_bytes.load(std::sync::atomic::Ordering::Acquire)
         });
         if waiting {
             view["body"] = json!(challenge.request.body);

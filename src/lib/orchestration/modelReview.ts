@@ -14,6 +14,8 @@ export type ModelTicket = Identified & {
   endpoint: string;
   accountAlias: string;
   expiresAtMs: number;
+  responseStream?: boolean;
+  verifiedBytes?: number;
   availabilityCheck?: boolean;
   previewOnly?: boolean;
   exercise?: boolean;
@@ -94,17 +96,22 @@ export function validReport(report: ModelReport, target: ModelTarget): boolean {
     || typeof report.review !== "string" || !/^[a-f0-9]{64}$/.test(report.review)
     || typeof report.accountAlias !== "string" || !/^[a-f0-9]{16}$/.test(report.accountAlias)
     || !Number.isSafeInteger(report.expiresAtMs)
+    || (report.responseStream !== undefined && typeof report.responseStream !== "boolean")
+    || (report.responseStream === undefined && report.verifiedBytes !== undefined)
+    || (report.responseStream !== undefined && (!Number.isSafeInteger(report.verifiedBytes)
+      || typeof report.verifiedBytes !== "number" || report.verifiedBytes < 0 || report.verifiedBytes > 8 * 1024 * 1024
+      || ((!report.responseStream || report.status === "pending") && report.verifiedBytes !== 0)))
     || (report.availabilityCheck !== undefined && typeof report.availabilityCheck !== "boolean")
     || (report.exercise !== undefined && typeof report.exercise !== "boolean")
     || (report.exercise && !report.previewOnly)
     || (report.previewOnly !== undefined && typeof report.previewOnly !== "boolean")) return false;
-  if (report.status === "sending") return true;
+  if (report.status === "sending") return !("body" in report || "key" in report || "route" in report);
   if (!validModelRoute(report.route) || typeof report.body !== "string" || !report.body
     || new TextEncoder().encode(report.body).length > 512 * 1024
     || (report.beta !== null && (typeof report.beta !== "string" || !/^[a-zA-Z0-9,. -]{1,1024}$/.test(report.beta)))) return false;
   try {
     const body = JSON.parse(report.body);
-    if (body?.model !== report.model) return false;
+    if (body?.model !== report.model || (report.responseStream !== undefined && report.responseStream !== (body.stream === true))) return false;
     if (target.agentId === "Codex") return report.beta === null && responsesBody(body);
     return Array.isArray(body.messages) && body.messages.length > 0
       && Number.isSafeInteger(body.max_tokens) && body.max_tokens > 0 && body.max_tokens <= 65536;
@@ -118,4 +125,17 @@ export function accepted(reply: unknown, ticket: ModelTicket, allow: boolean) {
   const value = reply as Record<string, unknown>;
   return value.dispatchId === ticket.dispatchId && value.operationId === ticket.operationId
     && value.generation === ticket.generation && value.status === (allow ? "accepted" : "cancelRequested");
+}
+
+export function streamUpdate(previous: ModelTicket, next: ModelReport, target: ModelTarget) {
+  if (!validReport(next, target) || next.status === "pending" || next.status === "idle"
+    || next.operationId !== previous.operationId || !previous.responseStream) return false;
+  if (next.status !== "sending") return ["confirmed", "unknown", "failed"].includes(next.status)
+    && !("body" in next || "key" in next || "verifiedBytes" in next);
+  return next.responseStream === true && next.review === previous.review && next.accountAlias === previous.accountAlias
+    && next.provider === previous.provider && next.model === previous.model && next.endpoint === previous.endpoint
+    && next.expiresAtMs === previous.expiresAtMs && next.availabilityCheck === previous.availabilityCheck
+    && next.ceiling?.totalNanoUsd === previous.ceiling?.totalNanoUsd
+    && next.ceiling?.requestNanoUsd === previous.ceiling?.requestNanoUsd
+    && (next.verifiedBytes ?? -1) >= (previous.verifiedBytes ?? 0);
 }

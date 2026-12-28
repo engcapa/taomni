@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { confirmAppDialog } from "../../lib/appDialogs";
 import { useT } from "../../lib/i18n";
 import {
-  accepted, canReviewModel, validModelRoute, validReport,
+  accepted, canReviewModel, streamUpdate, validModelRoute, validReport,
   type ModelReport, type ModelRoute, type ModelTarget,
 } from "../../lib/orchestration/modelReview";
 import { useOrchestrationStore } from "../../stores/orchestrationStore";
@@ -42,6 +42,7 @@ function Review({ epoch, ...target }: ModelTarget & { epoch: number }) {
   const [result, setResult] = useState<"invalid" | "cancelled">();
   const [route, setRoute] = useState<ModelRoute>({ mode: "settings" });
   const [hasKey, setHasKey] = useState(false);
+  const [staleStream, setStaleStream] = useState(false);
   const [busy, setBusy] = useState(false);
   const secret = useRef<HTMLInputElement>(null);
   const read = useRef<HTMLButtonElement>(null);
@@ -75,7 +76,25 @@ function Review({ epoch, ...target }: ModelTarget & { epoch: number }) {
     if ((status || expired) && document.activeElement === document.body) read.current?.focus({ preventScroll: true });
   }, [status, expired]);
 
+  useEffect(() => {
+    if (report?.status !== "sending" || !report.responseStream || result || busy || staleStream) return;
+    let closed = false;
+    const timer = window.setTimeout(async () => {
+      if (closed || !live() || pending.current) return;
+      try {
+        const next = await invoke<ModelReport>(command, { request });
+        if (closed || !live() || pending.current) return;
+        if (streamUpdate(report, next, target)) setReport(next);
+        else setStaleStream(true);
+      } catch {
+        if (!closed && live() && !pending.current) setStaleStream(true);
+      }
+    }, 1000);
+    return () => { closed = true; window.clearTimeout(timer); };
+  }, [report, busy, result, staleStream]);
+
   function clear() {
+    setStaleStream(false);
     if (secret.current) secret.current.value = "";
     setHasKey(false);
     setReport(undefined);
@@ -111,7 +130,8 @@ function Review({ epoch, ...target }: ModelTarget & { epoch: number }) {
           : t(route.mode === "settings" ? "orchestration.usageProxySettings" : "orchestration.usageProxyDirect");
         const confirmed = await confirmAppDialog({
           title: t("orchestration.modelSend"),
-          message: (ticket.availabilityCheck ? t("orchestration.limitTrial") + "\n" : "") + t("orchestration.modelConsent", {
+          message: (ticket.responseStream ? t("orchestration.streamReview") + "\n" : "")
+            + (ticket.availabilityCheck ? t("orchestration.limitTrial") + "\n" : "") + t("orchestration.modelConsent", {
             model: ticket.model, endpoint: ticket.endpoint, account: ticket.accountAlias, via,
             pricing, bytes: new TextEncoder().encode(preview.body).length,
           }),
@@ -137,6 +157,7 @@ function Review({ epoch, ...target }: ModelTarget & { epoch: number }) {
       if (allow) {
         setReport({ status: "sending", ...request, taskId: target.taskId, operationId: ticket.operationId,
           provider: ticket.provider, review: ticket.review, model: ticket.model, endpoint: ticket.endpoint, accountAlias: ticket.accountAlias,
+          responseStream: ticket.responseStream, verifiedBytes: ticket.verifiedBytes,
           availabilityCheck: ticket.availabilityCheck, ceiling: ticket.ceiling, expiresAtMs: ticket.expiresAtMs });
       } else setResult("cancelled");
     } catch {
@@ -162,6 +183,9 @@ function Review({ epoch, ...target }: ModelTarget & { epoch: number }) {
       <p className="break-all" data-testid="fleet-model-target">
         {ticket.model} · {ticket.accountAlias} · {ticket.endpoint} · {pricing}
       </p>
+      {ticket.responseStream && <p role="status" data-testid="fleet-model-progress">{preview
+        ? t("orchestration.streamReview") : t("orchestration.streamProgress", { bytes: ticket.verifiedBytes ?? 0 })}</p>}
+      {staleStream && <p role="alert" data-testid="fleet-model-stale">{t("orchestration.streamStale")}</p>}
       {ticket.availabilityCheck && <p role="status" data-testid="fleet-model-availability">{t("orchestration.limitTrial")}</p>}
       {preview && <>
         <p>{t("orchestration.modelExpiry", { time: new Date(preview.expiresAtMs).toLocaleTimeString() })}</p>

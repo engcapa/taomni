@@ -15,7 +15,7 @@ import { checkpointFixture } from "./orchestrationCheckpoint";
 import { undoExpiryFixture } from "./orchestrationExpiry";
 import { workspaceJobFixture } from "./orchestrationWorkspaceJob";
 import { databaseFixture } from "./orchestrationDatabase";
-import { acpFixture, accountFixture, isolationFixture, modelFixture, ptyFixture } from "./orchestrationAccounts";
+import { acpFixture, accountFixture, isolationFixture, streamFixture, ptyFixture } from "./orchestrationAccounts";
 import { subscriptionFixture } from "./orchestrationSubscription";
 import { cliFixture, localReceiptFixture, resetCliFixture } from "./orchestrationCli";
 import { retentionFixture, resetRetentionFixture } from "./orchestrationRetention";
@@ -46,6 +46,7 @@ interface StubState {
   dbCancelRequested?: boolean;
   importStatusRead?: boolean;
   calendarRead?: boolean;
+  streamRead?: number;
   copyPreview?: string;
   jobStopRequested?: boolean;
   generation: string;
@@ -236,7 +237,7 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
   if (cmd === "orchestration_workspace_job") return workspaceJobFixture(args, state.generation, state) as T;
   if (cmd === "orchestration_database_session") return databaseFixture(args, state.generation, state) as T;
   if (cmd === "orchestration_pty_review") return ptyFixture(args, state.generation) as T;
-  if (cmd === "orchestration_model_review") return modelFixture(args, state.generation) as T;
+  if (cmd === "orchestration_model_review") return streamFixture(args, state.generation, state) as T;
   if (cmd === "orchestration_provider_accounts") return accountFixture(args, state.generation) as T;
   if (cmd === "orchestration_document_recover") throw new Error("Native recovery required");
   if (cmd === "orchestration_document_history") return documentHistoryFixture(args, state.generation) as T;

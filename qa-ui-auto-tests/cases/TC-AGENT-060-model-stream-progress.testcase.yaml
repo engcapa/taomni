@@ -1,0 +1,153 @@
+id: TC-AGENT-060
+title: Observe provisional model output and reject stale progress
+description: Renderer status fixture only. Native stream termination, actual provider ordering and cancel must be checked separately.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 120
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=model-stream
+- vault_first_run: qa-agent-060
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-model-read"]'
+- click: '[data-testid="fleet-model-read"]'
+- assert_text:
+    selector: '[data-testid="fleet-model-target"]'
+    contains: https://api.anthropic.com/v1/messages
+- assert_text:
+    selector: '[data-testid="fleet-model-progress"]'
+    contains: 32768 response bytes checked
+- assert_text:
+    selector: '[data-testid="fleet-model-status"]'
+    contains: Waiting for delivery confirmation
+- assert_not_visible: '[data-testid="fleet-model-key"]'
+- assert_not_visible: '[data-testid="fleet-model-body"]'
+- assert_not_visible: '[data-testid="fleet-model-allow"]'
+- wait_for: '[data-testid="fleet-model-stale"]'
+- assert_text:
+    selector: '[data-testid="fleet-model-stale"]'
+    contains: could not be verified
+- assert_text:
+    selector: '[data-testid="fleet-model-progress"]'
+    contains: 32768 response bytes checked
+- assert_enabled: '[data-testid="fleet-model-cancel"]'
+- click: '[data-testid="fleet-model-read"]'
+- assert_not_visible: '[data-testid="fleet-model-stale"]'
+- assert_text:
+    selector: '[data-testid="fleet-model-progress"]'
+    contains: Waiting for verified completion
+- click: '[data-testid="fleet-model-cancel"]'
+- assert_text:
+    selector: '[data-testid="fleet-model-status"]'
+    contains: No verified receipt
+- assert_not_visible: '[data-testid="fleet-model-progress"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Inspect stream status and the bound endpoint while protecting request content and credentials.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-I18N-01
+    - UI-PAT-09
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 8
+    checkpoints:
+    - step: 3
+      expectation: The desktop is ready.
+    - step: 5
+      expectation: Select a disposable model task.
+    - step: 7
+      expectation: Read the separately authorized broker status.
+    - step: 9
+      expectation: Check the approved endpoint.
+    - step: 10
+      expectation: Only checked response bytes are shown.
+    - step: 11
+      expectation: Progress cannot confirm completion.
+    - step: 12
+      expectation: Never refill the credential field from stream state.
+    - step: 13
+      expectation: The in-flight status exposes no request text.
+    - step: 14
+      expectation: There is no second approval while waiting.
+    results:
+    - 3
+    - 5
+    - 7
+    - 9
+    - 10
+    - 11
+    - 12
+    - 13
+    - 14
+  - id: R2
+    requirement: Refuse stale progress, re-read the same operation and never claim a successful cancellation without a matching
+      receipt.
+    ui_standard:
+    - UI-BTN-04
+    - UI-PAT-09
+    - UI-I18N-01
+    actions:
+    - 19
+    - 22
+    checkpoints:
+    - step: 15
+      expectation: The next fixture receipt reduces the checked byte count and is rejected.
+    - step: 16
+      expectation: A progress mismatch requires a fresh status read.
+    - step: 17
+      expectation: Keep the prior count, never regress it.
+    - step: 18
+      expectation: Cancellation remains possible independently of polling.
+    - step: 20
+      expectation: A manual fresh read clears the previous mismatch.
+    - step: 21
+      expectation: Rereading progress does not commit a result.
+    - step: 23
+      expectation: An unavailable native stop cannot show a successful cancellation.
+    - step: 24
+      expectation: Do not leave an old progress number attached to a refused decision.
+    - step: 25
+      expectation: Stream reload and refused cancellation leave a usable panel.
+    results:
+    - 15
+    - 16
+    - 17
+    - 18
+    - 20
+    - 21
+    - 23
+    - 24
+    - 25
+  visual:
+  - check: Long stream review and progress
+    method: manual
+    reason: Check keyboard access, wrapping, both languages and themes, font endpoints and focus after a late reply.
+  native:
+  - check: Incremental model bridge
+    method: external
+    reason: Require actual signed CLI and paired worker to show provisional text before the end and separate receipt after clean
+      EOF. Check a stalled reader, incomplete or reordered events, stale lease, route change, Vault lock, cancellation, tool gating
+      and unavailable billing. Require authorized real endpoints for upstream acceptance.
+ui_standard:
+- UI-BTN-01
+- UI-BTN-04
+- UI-I18N-01
+- UI-PAT-09

@@ -3,7 +3,7 @@
 //! cache IDs, opaque prior state, annotations, or a model-selected action.
 use super::{
     Result,
-    contract::{MAX_INPUT, MAX_RESPONSE, Manifest, Projection, safe_fields},
+    contract::{MAX_INPUT, Manifest, Projection, safe_fields},
     denied,
 };
 use serde_json::{Value, json};
@@ -152,15 +152,48 @@ fn output(item: &Value) -> bool {
 }
 
 #[derive(Default)]
-struct Stream {
+pub(super) struct Stream {
     id: Option<String>,
     sequence: Option<u64>,
     done: bool,
-    bytes: Vec<u8>,
+    partial: String,
+    part: Option<(u64, u64, String)>,
+    active: Option<(u64, String)>,
+    items: Vec<Item>,
+    item_ids: std::collections::BTreeSet<String>,
+    part_done: bool,
+    rendered: String,
+    indexed: Option<bool>,
+}
+
+/// Preserve exact part boundaries as well as the concatenated text. A
+/// completion cannot swap identical-looking messages or refusal types.
+struct Item {
+    id: String,
+    message: bool,
+    parts: Vec<(String, String)>,
+}
+
+impl Item {
+    fn matches(&self, item: &Value) -> bool {
+        if item["id"] != self.id || (item["type"] == "message") != self.message {
+            return false;
+        }
+        if !self.message {
+            return self.parts.is_empty() && item["type"] == "reasoning";
+        }
+        item["content"].as_array().is_some_and(|parts| {
+            parts.len() == self.parts.len()
+                && self.parts.iter().zip(parts).all(|((kind, text), part)| {
+                    part["type"].as_str() == Some(kind.as_str())
+                        && text_value(part).ok() == Some(text.as_str())
+                })
+        })
+    }
 }
 
 impl Stream {
-    fn response(&mut self, value: &Value, model: &str, kind: &str) -> Result<()> {
+    fn response(&mut self, value: &Value, model: &str, kind: &str, secret: &str) -> Result<()> {
         let id = value["id"]
             .as_str()
             .filter(|s| !s.is_empty() && s.len() <= 256)
@@ -182,10 +215,16 @@ impl Stream {
             return Err(denied());
         }
         match kind {
-            "response.created" if self.id.is_none() && value["status"] == "in_progress" => {
+            "response.created"
+                if self.id.is_none() && value["status"] == "in_progress" && items.is_empty() =>
+            {
                 self.id = Some(id.to_owned())
             }
-            "response.in_progress" if self.id.is_some() && value["status"] == "in_progress" => {}
+            "response.in_progress"
+                if self.id.is_some()
+                    && value["status"] == "in_progress"
+                    && items.is_empty()
+                    && self.rendered.is_empty() => {}
             "response.completed"
                 if self.id.is_some()
                     && value["status"] == "completed"
@@ -194,6 +233,26 @@ impl Stream {
                             && v["content"].as_array().is_some_and(|c| !c.is_empty())
                     }) =>
             {
+                if self.active.is_some() || self.part.is_some() {
+                    return Err(denied());
+                }
+                let mut final_text = String::new();
+                for item in items.iter().filter(|v| v["type"] == "message") {
+                    for part in item["content"].as_array().ok_or_else(denied)? {
+                        final_text.push_str(text_value(part)?);
+                    }
+                }
+                if self.indexed == Some(true)
+                    && (self.items.len() != items.len()
+                        || !self.items.iter().zip(items).all(|(a, b)| a.matches(b)))
+                {
+                    return Err(denied());
+                }
+                if final_text.contains(secret)
+                    || (self.indexed.is_some() && self.rendered != final_text)
+                {
+                    return Err(denied());
+                }
                 self.done = true;
             }
             _ => return Err(denied()),
@@ -201,79 +260,181 @@ impl Stream {
         Ok(())
     }
 
-    fn event(&mut self, name: Option<&str>, data: &str, model: &str, secret: &str) -> Result<()> {
-        if self.done {
+    fn item(&mut self, kind: &str, value: &Value) -> Result<()> {
+        let index = value["output_index"].as_u64().ok_or_else(denied)?;
+        let item = &value["item"];
+        let id = item["id"]
+            .as_str()
+            .filter(|v| !v.is_empty() && v.len() <= 256)
+            .ok_or_else(denied)?;
+        if !output(item) || self.part.is_some() || self.indexed == Some(false) {
             return Err(denied());
         }
-        let value: Value = serde_json::from_str(data).map_err(|_| denied())?;
-        let kind = value["type"].as_str().ok_or_else(denied)?;
+        if kind == "response.output_item.added" {
+            if self.active.is_some()
+                || index != self.items.len() as u64
+                || !self.item_ids.insert(id.to_owned())
+                || (item["type"] == "message"
+                    && !item["content"].as_array().is_some_and(Vec::is_empty))
+            {
+                return Err(denied());
+            }
+            self.indexed = Some(true);
+            self.active = Some((index, id.to_owned()));
+            self.items.push(Item {
+                id: id.to_owned(),
+                message: item["type"] == "message",
+                parts: Vec::new(),
+            });
+        } else if self.active.take() != Some((index, id.to_owned()))
+            || !self.items.last().is_some_and(|record| record.matches(item))
+        {
+            return Err(denied());
+        }
+        Ok(())
+    }
+
+    fn text(&mut self, kind: &str, value: &Value) -> Result<()> {
+        let labeled = ["item_id", "content_index", "output_index"]
+            .iter()
+            .any(|k| value.get(k).is_some());
+        if self.indexed.is_some_and(|old| old != labeled) {
+            return Err(denied());
+        }
+        self.indexed = Some(labeled);
+        if labeled {
+            let output = value["output_index"].as_u64().ok_or_else(denied)?;
+            let content = value["content_index"].as_u64().ok_or_else(denied)?;
+            let item = value["item_id"].as_str().ok_or_else(denied)?;
+            if !self
+                .active
+                .as_ref()
+                .is_some_and(|(i, id)| *i == output && id == item)
+            {
+                return Err(denied());
+            }
+            let record = self
+                .items
+                .last_mut()
+                .filter(|r| r.message)
+                .ok_or_else(denied)?;
+            if kind == "response.content_part.added" {
+                if self.part.is_some()
+                    || content != record.parts.len() as u64
+                    || !text_part(&value["part"])
+                    || !text_value(&value["part"])?.is_empty()
+                {
+                    return Err(denied());
+                }
+                self.part = Some((
+                    output,
+                    content,
+                    value["part"]["type"]
+                        .as_str()
+                        .ok_or_else(denied)?
+                        .to_owned(),
+                ));
+                self.part_done = false;
+                return Ok(());
+            }
+            let (_, index, part) = self.part.as_ref().ok_or_else(denied)?;
+            if content != *index {
+                return Err(denied());
+            }
+            if kind == "response.content_part.done" {
+                if !self.part_done
+                    || value["part"]["type"].as_str() != Some(part.as_str())
+                    || !text_part(&value["part"])
+                    || text_value(&value["part"])? != self.partial
+                {
+                    return Err(denied());
+                }
+                record
+                    .parts
+                    .push((part.clone(), std::mem::take(&mut self.partial)));
+                self.part = None;
+                return Ok(());
+            }
+            if !kind.starts_with(&format!("response.{part}.")) {
+                return Err(denied());
+            }
+        }
+        if self.part_done {
+            return Err(denied());
+        }
+        match kind {
+            "response.output_text.delta" | "response.refusal.delta" => {
+                let text = value["delta"].as_str().ok_or_else(denied)?;
+                self.partial.push_str(text);
+                self.rendered.push_str(text);
+            }
+            "response.output_text.done" | "response.refusal.done" => {
+                let key = if kind == "response.refusal.done" {
+                    "refusal"
+                } else {
+                    "text"
+                };
+                if value[key].as_str() != Some(self.partial.as_str()) {
+                    return Err(denied());
+                }
+                self.part_done = true;
+            }
+            _ => return Err(denied()),
+        }
+        Ok(())
+    }
+
+    pub(super) fn complete(&self) -> bool {
+        self.done
+    }
+
+    pub(super) fn check(
+        &mut self,
+        kind: &str,
+        value: &Value,
+        model: &str,
+        secret: &str,
+    ) -> Result<bool> {
         let sequence = value["sequence_number"].as_u64().ok_or_else(denied)?;
-        if self
-            .sequence
-            .map_or(sequence > 1, |prev| prev.checked_add(1) != Some(sequence))
-            || name.is_some_and(|n| n != kind)
+        if self.done
+            || self
+                .sequence
+                .map_or(sequence > 1, |prev| prev.checked_add(1) != Some(sequence))
             || (self.id.is_none() && kind != "response.created")
+            || value
+                .get("response_id")
+                .is_some_and(|id| id.as_str() != self.id.as_deref())
         {
             return Err(denied());
         }
         self.sequence = Some(sequence);
         match kind {
             "response.created" | "response.in_progress" | "response.completed" => {
-                self.response(&value["response"], model, kind)?
+                self.response(&value["response"], model, kind, secret)?
             }
-            "response.output_item.added" | "response.output_item.done"
-                if output(&value["item"]) => {}
-            "response.content_part.added" | "response.content_part.done"
-                if text_part(&value["part"]) => {}
-            "response.output_text.delta" | "response.refusal.delta"
-                if value["delta"].is_string() => {}
-            "response.output_text.done" if value["text"].is_string() => {}
-            "response.refusal.done" if value["refusal"].is_string() => {}
+            "response.output_item.added" | "response.output_item.done" => self.item(kind, value)?,
+            "response.content_part.added"
+            | "response.content_part.done"
+            | "response.output_text.delta"
+            | "response.output_text.done"
+            | "response.refusal.delta"
+            | "response.refusal.done" => self.text(kind, value)?,
             _ => return Err(denied()),
         }
-        let frame = format!("event: {kind}\ndata: {value}\n\n");
-        if frame.contains(secret)
-            || self.bytes.len().saturating_add(frame.len()) > MAX_RESPONSE as usize
-        {
-            return Err(denied());
-        }
-        self.bytes.extend_from_slice(frame.as_bytes());
-        Ok(())
+        Ok(self.done)
     }
 }
 
-// Re-encode each validated event to remove SSE control lines, duplicate
-// JSON fields and other differences between the host and worker parsers.
+fn text_value(part: &Value) -> Result<&str> {
+    let key = if part["type"] == "refusal" {
+        "refusal"
+    } else {
+        "text"
+    };
+    part[key].as_str().ok_or_else(denied)
+}
+
+#[cfg(test)]
 pub(super) fn verify(bytes: &[u8], model: &str, secret: &str) -> Result<Vec<u8>> {
-    if bytes.is_empty() || bytes.len() > MAX_RESPONSE as usize {
-        return Err(denied());
-    }
-    let s = std::str::from_utf8(bytes).map_err(|_| denied())?;
-    if s.contains(secret) {
-        return Err(denied());
-    }
-    let mut stream = Stream::default();
-    let mut event = None;
-    let mut data = None;
-    for line in s.lines() {
-        if line.is_empty() {
-            if let Some(json) = data.take() {
-                stream.event(event.take(), json, model, secret)?;
-            } else if event.is_some() {
-                return Err(denied());
-            }
-        } else if line.starts_with(':') {
-            continue;
-        } else if let Some(name) = line.strip_prefix("event:").filter(|_| event.is_none()) {
-            event = Some(name.trim_start());
-        } else if let Some(json) = line.strip_prefix("data:").filter(|_| data.is_none()) {
-            data = Some(json.trim_start());
-        } else {
-            return Err(denied());
-        }
-    }
-    if !stream.done || event.is_some() || data.is_some() {
-        return Err(denied());
-    }
-    Ok(stream.bytes)
+    super::streamed::verify(bytes, model, secret, true)
 }
