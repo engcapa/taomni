@@ -32,7 +32,8 @@ def inventory(package: Package) -> dict:
     return entries
 
 
-def copy_runtime(source: Path, base: Path, name: str, entries: dict) -> Path:
+def copy_runtime(source: Path, base: Path, name: str, entries: dict, *,
+                 byte_limit: int | None = None) -> Path:
     """Refuse any redirected ancestor, unlisted byte or pre-existing target."""
     relative(name, "")
     require("/" not in name and source.resolve() == source and base.resolve() == base,
@@ -43,7 +44,11 @@ def copy_runtime(source: Path, base: Path, name: str, entries: dict) -> Path:
     check_tree(source, entries)
     check_bootstrap(source / EXE)
     required = sum(item["bytes"] for item in entries.values())
-    require(shutil.disk_usage(base).free >= required, "insufficient materialization space")
+    available = shutil.disk_usage(base).free
+    if byte_limit is not None:
+        # A QA quota may reduce the observed space, never inflate it.
+        available = min(available, byte_limit)
+    require(available >= required, "insufficient materialization space")
     target = base / name
     with tempfile.TemporaryDirectory(dir=base, prefix=".partial-") as directory:
         stage = Path(directory)

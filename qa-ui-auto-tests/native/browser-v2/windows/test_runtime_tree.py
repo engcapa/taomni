@@ -1,11 +1,14 @@
 """Materialization cannot change the signed version or a previous instance."""
 from pathlib import Path
+import os
 import struct
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
 
 from candidate import EXE, identity
+from fault_matrix import junction, wrong_machine
 from runtime_tree import copy_runtime
 
 
@@ -65,10 +68,51 @@ class MaterializationTests(unittest.TestCase):
             self.copy()
         self.assertFalse((self.base / "next").exists())
 
+    def test_available_bytes_cannot_be_overstated_and_exact_budget_recovers(self):
+        required = self.exe.stat().st_size
+
+        def attempt(limit):
+            return copy_runtime(self.source, self.base, "next", self.entries, byte_limit=limit)
+
+        with self.assertRaisesRegex(ValueError, "insufficient materialization space"):
+            attempt(required - 1)
+        with patch("runtime_tree.shutil.disk_usage") as usage:
+            usage.return_value.free = required - 1
+            with self.assertRaisesRegex(ValueError, "insufficient materialization space"):
+                attempt(required * 10)
+        self.assertFalse((self.base / "next").exists())
+        self.assertEqual(identity(attempt(required) / EXE), self.entries[EXE])
+
+    def test_hard_link_to_the_same_bytes_is_rejected(self):
+        link = self.source.parent / "outside"
+        os.link(self.exe, link)
+        with self.assertRaisesRegex(ValueError, "linked or special file"):
+            self.copy()
+        self.assertFalse((self.base / "next").exists())
+        self.assertEqual(identity(link), self.entries[EXE])
+        link.unlink()
+        self.copy()
+
+    @unittest.skipUnless(sys.platform == "win32" and sys.version_info >= (3, 12), "Windows junction")
+    def test_redirected_locales_directory_is_rejected_before_reading_asset_bytes(self):
+        outside = self.source.parent / "outside"
+        outside.mkdir()
+        asset = outside / "en-US.pak"
+        asset.write_bytes(b"locale")
+        self.entries["locales/en-US.pak"] = identity(asset)
+        link = self.source / "locales"
+        junction(outside, link)
+        with self.assertRaisesRegex(ValueError, "linked staging entry"):
+            self.copy()
+        self.assertFalse((self.base / "next").exists())
+        self.assertTrue(link.is_junction() and link.resolve() == outside)
+        link.rmdir()
+        self.assertEqual(asset.read_bytes(), b"locale")
+        outside.rename(link)
+        self.copy()
+
     def test_wrong_arch_rejected_even_with_corresponding_digest(self):
-        with self.exe.open("r+b") as image:
-            image.seek(132)
-            image.write(struct.pack("<H", 0xAA64))
+        wrong_machine(self.exe)
         self.entries[EXE] = identity(self.exe)
         with self.assertRaisesRegex(ValueError, "not Windows x64"):
             self.copy()

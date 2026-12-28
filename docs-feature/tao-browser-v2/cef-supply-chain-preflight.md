@@ -80,6 +80,30 @@ The opt-in Windows library fixture is compiled only for tests. It checks release
 
 Local receipt `bv2-cef-qa/candidate-1de3d69acd1cf1b3/install-a98261e9d696ba1d/package.json`, SHA-256 `d57fb434ab94cf06774b5732f53a49b440f6e74a4aaced61f9bcc73c3a6d308a`. The first archive was 195,949,703 bytes, SHA-256 `69843583ed1d1fc1dd8b874f34736b17e15456faefd7bab3689e2bcb1f03e5a5`. Both Rust opt-in fixtures passed, with 23 related Rust unit tests and six Python layout, PE and package tests passing separately. The debug fixture durations include Cargo and unoptimized hashing. They are unsuitable for product latency budgets.
 
+## Signed install followed by Windows runtime copy failures (2026-12-28)
+
+Run the [fault matrix](../../qa-ui-auto-tests/native/browser-v2/windows/fault_matrix.py) with the same requirements as the installer and Windows Python 3.12+ for `Path.is_junction()`. The exercise uses an isolated Windows temporary directory. It never loads a CEF image or changes the certificate store.
+
+```powershell
+python qa-ui-auto-tests/native/browser-v2/windows/fault_matrix.py <candidate-directory> <build-receipt-sha256>
+python -m unittest discover -s qa-ui-auto-tests/native/browser-v2/windows
+```
+
+The runner verified and installed a newly signed QA module from the same candidate, reopened the active version and materialized one known-good tree. Seven subsequent attempts to publish a second tree failed for the expected individual reasons.
+
+| Input in a disposable copy | Observed rejection |
+|---|---|
+| Removed bootstrap | Missing staged file |
+| Changed byte in the client DLL | Inventory digest mismatch |
+| ARM64 PE header on the bootstrap and then on the DLL, each with a matching test inventory digest | Two distinct x64 image checks |
+| Extra hard link to resources.pak | Linked file |
+| Actual NTFS junction to a sibling QA locales directory | Redirected entry |
+| Quota of 445,755,437 bytes, one byte below the required size | Insufficient space before copying |
+
+The quota only lowers the actual free-space reading. No disk was filled. Each refusal left the active pointer byte-for-byte unchanged, both existing trees fully verifiable, the requested destination absent and no partial sibling. A clean retry published at that same destination. Reopening the install, uninstalling the code, retaining the data sentinel and removing the QA root passed. All 34 Python unit tests passed. These controls exercise materialization after installation. A failed signed upgrade through the complete installer is a separate check.
+
+Local receipts under `bv2-cef-qa/candidate-1de3d69acd1cf1b3/faults-cb99446778b1048a/` bind the module SHA-256 `1ca88049278021b78c7ef41286b8192e41085940850de50db89d6218d6d1db18`. The SHA-256 of `faults.json` is `9a5a4b04e33ac83ffb8abb8f220e2a61c6c8157db2349969edfaeba9f1d5c0ae` and that of `package.json` is `24b6658ea86fb92b2a6e7d2a1864217ff2c9b797585125974b30cbb1cfcd8f01`.
+
 ## Required before a pin is accepted
 
 | Item | State |
@@ -87,7 +111,7 @@ Local receipt `bv2-cef-qa/candidate-1de3d69acd1cf1b3/install-a98261e9d696ba1d/pa
 | Exact Rust binding crate/lock checksums and reviewed dependency/license inventory | Upstream checksums verified, final lock and license review pending |
 | Exact windows-x86_64 CEF archive, source/build identity, SHA-256 and notices | Verified in the installed disposable Windows QA payload |
 | Matching signed bootstrap/client/CEF resources and independently verified sandbox | QA payload signed and reopened. Default network service failed live token checks |
-| Isolated signed package install, corrupt/absent/mismatched resource and rollback cases | QA install, proof, failed unit upgrades and uninstall passed. Full signed update fault matrix pending |
+| Isolated signed package install, corrupt/absent/mismatched resource and rollback cases | QA install, proof, failed unit upgrades, seven materialization refusals, retry and uninstall passed. Full signed update fault matrix pending |
 | Windows real CEF control window and OSR, input, process/route/storage observations | Blank top-level window and process census observed. Fixture release denied. OSR, input, routing and storage UNRUN |
 | macOS/Linux | UNRUN by development scope; individual gate evidence required later |
 | Numeric resource/latency budgets and final presentation choice | User approval and PoC evidence required |
