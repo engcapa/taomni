@@ -249,6 +249,8 @@
 
 - **小型宿主原生复验**　[实际安装运行](cef-windows-observations.md#small-host-and-early-loader-failures)确认小型宿主与独立 browser 进程，网络服务回落为无沙箱，12 个不同进程返回 `0xC0000135`，其中已确认 GPU、存储服务和 renderer。未放行测试页。3 个剩余 Job 进程清零，7 个容器状态、76 项当前用户根证书及安装目录均已核实恢复。新增限时只读线程复查，84 项 Windows 测试及 8 组独立加载器对照通过。两种启动方式均未满足隔离门槛，不能决定正式进程拓扑。
 
+- **预建容器对照**　`66ec49024` 增加独立的 `registered-deny` 模式。第一次等待确认超时后撤回，复验已收到用户的安装和删除确认。[Windows 实测](cef-windows-observations.md#signed-pre-registered-run-on-windows-2026-12-28)记录两个网络服务进程均为预期 SID、LPAC 和低完整性，首个异常退出。另有 9 个进程返回 `0xC0000135`，两次渲染和一次存储线程复查拒绝代码读取执行。未识别进程触发停止，未加载测试页。76 项用户根证书、容器、临时安装与进程均已核对恢复。02B 和 G-CEF-01 仍未通过。
+
 <a id="task-02c"></a>
 ### TASK-02C　画面呈现与真实输入
 

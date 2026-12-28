@@ -156,6 +156,25 @@ The expected network package was absent after the failed host launch. A separate
 
 The shared creation and cleanup path passed eight inert network-free loader controls, including readback before launch. Receipt `loader-a5731732d56320c6.json` has SHA-256 `85961cea11de49bd0b3ad18081794dd60db3232ac7dd49bb0fa6d70f74f64dcb`. All 89 local Windows Python tests passed. This diagnostic cannot establish production readiness.
 
+The initial attempt on `66ec49024`, `run-c1387fffa818c9f6`, was withdrawn after 30 minutes without manual confirmation. It reached the active installation and never reached a trust transition, profile creation or engine start. The untrusted runner reports both `trusted=false` and `restored=false` because withdrawal also closed the operator channel. Independent comparisons before and after withdrawal and after uninstall verified the same 76-entry set, neither QA leaf in the six stores, an unchanged package SID census and removal of the temporary tree. The failed run receipt SHA-256 is `766e2314c57c81f3d6340081170f7dc6856b23f5b46685065295073c180dfe78`, package receipt `829baf51fe633f956176e21e3bbd8bb06a7368abe7cff3c5c036745122933d25` and separate withdrawal receipt `edc1fc11f909bcdefe30f3b41964c3d8026c9fc8ee1a9bfea04e072bb83ba55e`.
+
+### Signed pre-registered run on Windows (2026-12-28)
+
+With the same eight approved QA images on `66ec49024`, the operator confirmed the installation and removal of the F13C public certificate for `run-acacb7d32b85c379`. The isolated installer activated and reopened archive `2712f29153c5213e5935c97a5812a242885abc906190139a57a4b0d5a4a387fb`. Windows created the new empty profile before process launch. Both observed NetworkService processes used sandbox type `network`, the expected package SID, LPAC and low integrity (RID 4096). The first exited with `0x80000003`. Its replacement was still running when the supervisor stopped. This observation establishes early network isolation only. It does not show stable startup, successful routing or that pre-registration alone caused the change.
+
+Nine other children exited with `0xC0000135`. They comprised three GPU, three storage, two renderer and one unclassified process. Later single-thread observations in both renderers and one storage process denied read and execute access on the runtime directory, bootstrap, chrome_elf, client and libcef. The samples cannot identify the failed import. The failure census lost a process during enumeration. The supervisor rejected an unreviewed launch at 399.61 ms before a blank page or any fixture command. **02B failed and G-CEF-01 remains blocked.**
+
+Cleanup left zero Job members, removed the temporary AppContainer and restored its original registration and folder state. All 76 CurrentUser Root fingerprints matched the pre-import digest above. Both QA certificates were absent in all six checked stores. Windows returned to the untrusted state, the installed version passed revalidation and uninstall, and the temporary tree was absent. All 30 recorded runner files matched.
+
+| Local artifact | SHA-256 |
+|---|---|
+| `00-registered-deny/engine.json` | `4a350d89d344b302f83c7fb974a80590ba0e384c868cc59fdbe8b325d56cc35b` |
+| `00-registered-deny/cef.log` | `9c7ed4765948c536ecf5b553535a630e0b6e02985557ee6272a9ea231041a528` |
+| `package.json` | `4cb8a6846012a5e9acf4524ee0185f655199877b1751224859ac645f162e5763` |
+| `run.json` | `166ac9e7718ebec951c67f3ddd276a9a520c98ada656d546ef75eeb342ed64df` |
+| Both container records | `2583a20527d2ad4e3b2c2c1d5095317712249b8c638fad32471dd4c45560eecc` |
+| Operator log `_local/bv2-f13c-registered-deny2.log` | `59d6f17caebfe3893349102ca0136db7c62f76b1008f8da46f272ace551aca56` |
+
 ## Repeating the control safely
 
 Run the Python 3.11+ tests from the repository root with the QA environment, Pillow with Win32 window capture, psutil and cryptography available. The Windows runner requires x64 MSVC, an offline Cargo cache and PowerShell 7.4+. Use the [offline build and installation procedure](cef-supply-chain-preflight.md) to obtain a new isolated QA build and independently retained receipt digest. Keep the QA certificate, temporary profiles, binaries and runtime observations outside version control.
