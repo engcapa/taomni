@@ -16,6 +16,23 @@ STAGE = runpy.run_path(str(ROOT / "scripts/stage-vnc-frontend.py"))
 
 
 class FrontendCacheTests(unittest.TestCase):
+    def test_same_commit_checkouts_are_shallow_bounded_and_retry_only_once(self):
+        steps = yaml.safe_load((ROOT / WORKFLOW).read_text())["jobs"]["frontend"]["steps"]
+        first, retry = [step for step in steps if step.get("uses", "").startswith("actions/checkout@")]
+        self.assertTrue(first["continue-on-error"])
+        self.assertEqual(first["id"], "checkout")
+        self.assertEqual(retry["if"], "${{ !cancelled() && steps.checkout.outcome != 'success' }}")
+        self.assertFalse(retry.get("continue-on-error", False))
+        self.assertLess(first["timeout-minutes"] + retry["timeout-minutes"], 10)
+        for step in (first, retry):
+            self.assertEqual(step["with"]["ref"], "${{ github.workflow_sha }}")
+            self.assertFalse(step["with"]["persist-credentials"])
+            self.assertEqual(step["with"]["fetch-depth"],
+                             "${{ inputs.source == github.workflow_sha && 1 || 0 }}")
+        guard = next(s for s in steps if s.get("id") == "inputs")
+        self.assertLess(steps.index(retry), steps.index(guard))
+        self.assertIn('git diff --quiet HEAD "${MODULE_SOURCE}^{commit}"', guard["run"])
+
     def test_cache_receipt_rejects_changed_key_or_bytes_before_signing(self):
         with tempfile.TemporaryDirectory() as tmp:
             built = Path(tmp)

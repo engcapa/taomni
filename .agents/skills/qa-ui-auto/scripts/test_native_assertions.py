@@ -11,20 +11,20 @@ class NativeAssertionsTest(TestCase):
                          'role=button[name="Open"]', 'xpath=//button[@id="open"]'):
             with self.subTest(selector=selector):
                 ctx = Mock()
-                ctx.session.find.return_value = "visible-node"
-                ctx.session.execute.return_value = True
+                ctx.session.execute.return_value = {"found": True, "visible": True}
                 run_native_step(ctx, "assert_visible", selector)
                 script = ctx.session.execute.call_args[0][0]
                 self.assertIn("document.evaluate(", script)
                 self.assertNotIn("document.querySelector(", script)
+                ctx.session.find.assert_not_called()
 
     def test_hidden_attached_nodes_satisfy_not_visible_but_fail_visible(self):
         ctx = Mock()
-        ctx.session.find.return_value = "attached-node"
-        ctx.session.execute.return_value = False
+        ctx.session.execute.return_value = {"found": True, "visible": False}
         result = run_native_step(ctx, "assert_not_visible", "#pane")
         self.assertEqual(result, "hidden #pane")
         ctx.session.wait_absent.assert_not_called()
+        ctx.session.find.assert_not_called()
         with patch("qa_ui_auto.native_steps.time.time", side_effect=[0, 0, 2]), \
              patch("qa_ui_auto.native_steps.time.sleep"), \
              self.assertRaisesRegex(StepError, "assert_visible failed"):
@@ -32,8 +32,7 @@ class NativeAssertionsTest(TestCase):
 
     def test_visible_nodes_fail_not_visible_and_pass_visible(self):
         ctx = Mock()
-        ctx.session.find.return_value = "attached-node"
-        ctx.session.execute.return_value = True
+        ctx.session.execute.return_value = {"found": True, "visible": True}
         self.assertEqual(run_native_step(ctx, "assert_visible", "#pane"), "visible #pane")
         with patch("qa_ui_auto.native_steps.time.time", side_effect=[0, 0, 2]), \
              patch("qa_ui_auto.native_steps.time.sleep"), \

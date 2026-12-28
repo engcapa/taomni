@@ -56,7 +56,9 @@ def frontend_files(built: Path, slug: str, *, with_receipt: bool) -> dict[str, P
             raise ValueError("Unexpected file in module frontend artifact")
         files[name] = path
     if expected != set(files):
-        raise ValueError("Unexpected files in module frontend artifact")
+        missing = sorted(expected - set(files))
+        unexpected = sorted(set(files) - expected)
+        raise ValueError(f"Unexpected files in module frontend artifact: missing={missing}; unexpected={unexpected}")
     return files
 
 

@@ -47,6 +47,7 @@ function bindRecorderHost(): Plugin {
 }
 
 export default defineConfig({
+  publicDir: false,
   plugins: [bindRecorderHost(), screenshotOcrPlugin()],
   build: {
     target: ["es2020", "safari16"],

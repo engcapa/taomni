@@ -8,8 +8,6 @@ from pathlib import Path
 import threading
 import time
 
-from playwright.sync_api import expect, sync_playwright
-
 from . import mobile_wire
 from .terminal_burst_probe import until
 
@@ -194,6 +192,9 @@ def teardown_target(ctx):
 
 
 def run(ctx, endpoint, pairing_code):
+    # Planning and fixture registration must not import browser runtime dependencies.
+    from playwright.sync_api import expect, sync_playwright
+
     report = Path(ctx.case_dir).resolve()
     receipt = {'passed': False, 'checks': [], 'window_count': 0, 'display_count': 0, 'event_count': 0}
     fixture = getattr(ctx, "fixture_context", None)

@@ -376,7 +376,7 @@ class NativeSessionFillTest(TestCase):
         )
         self.assertFalse(any(c.args[1].endswith('/value') for c in session.request.call_args_list))
         self.assertFalse(any(c.args[1].endswith('/click') for c in session.request.call_args_list))
-        session.focus.assert_called_once_with("input[name=title]")
+        session.focus.assert_called_once_with("input[name=title]", element="element-1")
         session.press_combo.assert_has_calls([call("Mod+a"), call("Backspace")])
         session.type_text.assert_called_once_with("Taomni")
 
@@ -416,7 +416,7 @@ class NativeSessionFillTest(TestCase):
                     self.assertEqual(session.fill("input[name=title]", "Taomni"), "filled input[name=title]")
                 self.assertEqual(session.execute.call_count, 3)
                 session.type_text.assert_called_once_with("Taomni")
-                session.focus.assert_called_once_with("input[name=title]")
+                session.focus.assert_called_once_with("input[name=title]", element="element-1")
                 self.assertEqual(session.press_combo.call_args_list, [call("Mod+a"), call("Backspace")])
                 get_text.assert_not_called()
                 set_text.assert_not_called()
@@ -452,7 +452,7 @@ class NativeSessionFillTest(TestCase):
                             state["value"] = state["clipboard"]
 
                     session.execute.side_effect = execute
-                    session.focus.side_effect = lambda _selector: state.update(focused=True)
+                    session.focus.side_effect = lambda _selector, **kwargs: state.update(focused=True)
                     session.type_text.side_effect = type_text
                     session.press_combo.side_effect = press
                     with patch("tauri_webdriver.platform.system", return_value="Linux"), \
@@ -462,7 +462,7 @@ class NativeSessionFillTest(TestCase):
                         session.fill(selector, text)
                     self.assertEqual(state, {"focused": True, "value": text, "clipboard": "previous"})
                     self.assertEqual(set_text.call_args_list, [call(text), call("previous")])
-                    self.assertEqual(session.focus.call_args_list, [call(selector), call(selector)])
+                    self.assertEqual(session.focus.call_args_list, [call(selector, element="element-1"), call(selector)])
                     self.assertEqual(session.press_combo.call_args_list, [
                         call("Mod+a"), call("Backspace"), call("Mod+a"), call("Backspace"), call("Control+v")])
                     session.type_text.assert_called_once_with(text)
@@ -584,7 +584,7 @@ class NativeSessionFillTest(TestCase):
             result = session.fill('input[type="password"]', text)
         self.assertEqual(result, 'filled input[type="password"]')
         session.press_combo.assert_has_calls([call("Mod+a"), call("Backspace")])
-        session.focus.assert_called_once_with('input[type="password"]')
+        session.focus.assert_called_once_with('input[type="password"]', element="element-1")
         session.request.assert_called_once_with(
             "POST", "/session/session-1/element/element-1/value", {"text": text})
         session.type_text.assert_not_called()
@@ -640,7 +640,7 @@ class NativeSessionFillTest(TestCase):
         text = "qa-mfa-native-108"
         state = {"focused": False, "value": "", "clipboard": "previous"}
 
-        def focus(_selector):
+        def focus(_selector, **kwargs):
             state["focused"] = True
 
         def request(method, path, payload):
