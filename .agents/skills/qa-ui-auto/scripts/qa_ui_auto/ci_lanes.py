@@ -1,0 +1,94 @@
+"""Plan target-local package producers and native admission without changing selection."""
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+
+from .ci_macos_host import MATRIX_FIELDS
+
+# capability -> (artifact/directory suffix, module slug, reusable workflow caller)
+MODULES = {
+    "signed-module": ("module", "hello-plugin", "signed-modular-packages"),
+    "signed-mfa": ("mfa", "mfa", "signed-mfa-{os}"),
+    "signed-vnc": ("vnc", "vnc-client", "signed-vnc-{os}"),
+    "signed-rdp": ("rdp", "rdp-client", "signed-rdp-{os}"),
+    "signed-local-rdp": ("rdp-server", "rdp-server", "signed-rdp-server-{os}"),
+    "signed-local-vnc": ("vnc-server", "vnc-server", "signed-vnc-server"),
+    "signed-local-servers": ("servers", "servers", "signed-servers"),
+    "signed-local-voice": ("voice", "ai-voice-local", "signed-voice"),
+    **{f"signed-{slug}": (slug, slug, f"signed-{slug}") for slug in (
+        "mail", "screenshot", "sockscap", "calculator", "taoffice-video", "taoffice-pdf",
+        "taoffice-excel", "taoffice-word", "taoffice-project", "taoffice-ppt", "taoffice-visio",
+        "taoffice-image",
+    )},
+}
+
+APPLE_HOSTS = {"calculator", "taoffice-excel", "taoffice-video", "rdp-server"}
+PLATFORMS = ("linux", "windows", "macos")
+
+
+def producers(builds, platform, key, pinned_mail):
+    """Deduplicate runtime profiles. Keep all target builds for lifecycle and roster flags."""
+    required = {cap for b in builds if b["platform_key"] == platform for cap in b["capabilities"]}
+    if pinned_mail and platform == "linux":
+        required.discard("signed-mail")
+    rows = {}
+    for cap, (suffix, module, template) in MODULES.items():
+        if cap not in required:
+            continue
+        caller = template.format(os=platform)
+        rows[cap] = {
+            "caller": caller if "{os}" in template else f"{caller}-{platform}",
+            "module": module,
+            "key": key if cap == "signed-module" else f"{key}-{suffix}",
+            "apple": platform == "macos" and module in APPLE_HOSTS,
+        }
+    return rows
+
+
+def lanes(plan, platform, key, pinned_mail=False):
+    packages = producers(plan["builds"], platform, key, pinned_mail)
+    native = sorted((e for e in plan["entries"] if e["mode"] == "native"
+                     and e["platform_key"] == platform),
+                    key=lambda e: (-e["estimated_seconds"], e["id"]))
+    primary = []
+    extra = []
+    for entry in native:
+        row = {k: entry[k] for k in MATRIX_FIELDS}
+        signed = packages.keys() & set(entry["capabilities"])
+        if plan["scope"] != "selected" and signed:
+            extra.append(row)
+        else:
+            primary.append(row)
+
+    # A producer may gate the extra matrix only if EVERY shard in it needs
+    # that exact target. Other modules are still checked by the shard itself.
+    common = set(packages) if primary and extra else set()
+    for row in extra:
+        common.intersection_update(row["capabilities"])
+    if not common:
+        primary = [{k: e[k] for k in MATRIX_FIELDS} for e in native]
+        extra = []
+    return {
+        "early": primary,
+        "extra": extra,
+        "shared": [v for cap, v in packages.items() if cap in common],
+        "independent": [v for cap, v in packages.items() if cap not in common],
+    }
+
+
+def main():
+    plan = json.loads(Path("qa-ui-auto-report/selection.json").read_text(encoding="utf-8"))
+    with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+        for platform in PLATFORMS:
+            groups = lanes(plan, platform, os.environ["QA_ARTIFACT_KEY"],
+                           os.environ["QA_PINNED_MAIL"] == "true")
+            for name, rows in groups.items():
+                value = json.dumps({"include": rows}, separators=(",", ":")) if rows else ""
+                print(f"{platform}_{name}={value}", file=out)
+                print(f"{platform} {name}: {len(rows)}")
+
+
+if __name__ == "__main__":
+    main()

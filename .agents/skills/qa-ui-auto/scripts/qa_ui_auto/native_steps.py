@@ -238,7 +238,7 @@ def _wait_for(ctx: NativeStepContext, args: Any) -> str:
             if satisfied:
                 return f"{state} {sel}"
             last = f"{sel}: found={found} visible={visible}"
-        time.sleep(0.25)
+        time.sleep(min(0.25, max(0, deadline - time.time())))
     raise StepError(f"wait_for: {state} condition not met within {timeout}s ({last})")
 
 

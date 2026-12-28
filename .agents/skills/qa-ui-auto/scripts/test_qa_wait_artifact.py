@@ -36,17 +36,26 @@ class WaitArtifactTests(unittest.TestCase):
             items = wait.packages(platform, "abc", list(wait.MODULES))
             self.assertEqual(len({item.name for item in items}), 20)
             for cap, item in zip(wait.MODULES, items):
-                caller = jobs[item.caller]
-                self.assertIn(f"'{cap}'", caller["if"])
-                self.assertIn(item.caller, jobs["summarize"]["needs"])
-                slug = caller["with"].get("module", "hello-plugin")
+                from qa_ui_auto.ci_lanes import producers
+                os_name = wait.PLATFORMS[platform]
+                caller = jobs[f"packages-{os_name}-independent"]
+                self.assertIn(f"packages-{os_name}-independent", jobs["summarize"]["needs"])
+                self.assertEqual(caller["name"], "${{ matrix.caller }}")
+                self.assertEqual(caller["with"]["module"], "${{ matrix.module }}")
+                self.assertEqual(caller["with"]["artifact_key"], "${{ matrix.key }}")
+                builds = [{"platform_key": os_name, "capabilities": [cap]}]
+                selected = producers(builds, os_name, "abc", False)[cap]
+                slug = selected["module"]
+                actual = selected["caller"] + f" / Sign official {slug} ({platform})"
+                self.assertEqual(wait.producer_result(item, [job(actual, "success")]), "success")
+                self.assertEqual(wait.producer_result(item, [job(selected["caller"] + " / source", "failure")]), "failure")
                 self.assertEqual(item.signer, f"{item.caller} / Sign official {slug} ({platform})")
                 suffix = item.name.removeprefix(f"qa-modular-package-{platform}-abc")
                 if cap == "signed-module":
                     self.assertEqual(suffix, "")
                 else:
                     self.assertTrue(suffix.startswith("-"))
-                    self.assertIn("{0}" + suffix + "'", caller["with"]["artifact_key"])
+                self.assertEqual(selected["key"], "abc" + suffix)
                 self.assertIn(item.path.as_posix(), entry)
                 self.assertEqual(wait.packages(platform, "abc", [cap]), [item])
         self.assertFalse(wait.packages("linux-x86_64", "abc", ["signed-roster", "rdp"]))

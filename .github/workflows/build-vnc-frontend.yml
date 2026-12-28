@@ -21,10 +21,23 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: ${{ contains(fromJSON('["taoffice-word","taoffice-excel","taoffice-ppt","taoffice-pdf"]'), inputs.module) && 120 || inputs.module == 'taoffice-visio' && 30 || 10 }}
     steps:
+      # Same-revision builds can compare both trees with a single commit.
+      # Preserve the full history when the selected ref differs from tooling.
       - uses: actions/checkout@v4
+        id: checkout
+        timeout-minutes: 3
+        continue-on-error: true
         with:
           ref: ${{ github.workflow_sha }}
-          fetch-depth: 0
+          fetch-depth: ${{ inputs.source == github.workflow_sha && 1 || 0 }}
+          persist-credentials: false
+      - name: Retry a stalled trusted frontend checkout once
+        if: ${{ !cancelled() && steps.checkout.outcome != 'success' }}
+        uses: actions/checkout@v4
+        timeout-minutes: 4
+        with:
+          ref: ${{ github.workflow_sha }}
+          fetch-depth: ${{ inputs.source == github.workflow_sha && 1 || 0 }}
           persist-credentials: false
       - name: Match the selected frontend inputs to the trusted workflow revision
         id: inputs
@@ -89,15 +102,14 @@ jobs:
           # This workflow pins the toolchain versions and build commands.
           set -eo pipefail
           paths+=(.github/workflows/build-vnc-frontend.yml)
-          digest="$(
-            {
-              printf '%s\n' "$MODULE_SLUG"
-              git ls-files -s -- "${paths[@]}"
-              case "$MODULE_SLUG" in
-                taoffice-word|taoffice-excel|taoffice-ppt|taoffice-pdf|taoffice-image) rustc -vV; cargo -V ;;
-              esac
-            } | sha256sum | cut -d' ' -f1
-          )"
+          frontend_digest_inputs() {
+            printf '%s\n' "$MODULE_SLUG"
+            git ls-files -s -- "${paths[@]}"
+            case "$MODULE_SLUG" in
+              taoffice-word|taoffice-excel|taoffice-ppt|taoffice-pdf|taoffice-image) rustc -vV; cargo -V ;;
+            esac
+          }
+          digest="$(frontend_digest_inputs | sha256sum | cut -d' ' -f1)"
           echo "key=module-frontend-v2-$MODULE_SLUG-$digest" >> "$GITHUB_OUTPUT"
       - name: Restore built module frontend
         id: frontend-cache
@@ -105,17 +117,34 @@ jobs:
         with:
           path: src-tauri/plugins/${{ inputs.module }}/dist/frontend
           key: ${{ steps.inputs.outputs.key }}
+      - name: Validate the restored frontend before reuse
+        id: verified-cache
+        env:
+          MODULE_SLUG: ${{ inputs.module }}
+          CACHE_KEY: ${{ steps.inputs.outputs.key }}
+          CACHE_HIT: ${{ steps.frontend-cache.outputs.cache-hit }}
+        run: |
+          frontend="src-tauri/plugins/$MODULE_SLUG/dist/frontend"
+          if [[ "$CACHE_HIT" == 'true' ]]; then
+            if python scripts/stage-vnc-frontend.py --verify-cache "$frontend" "$CACHE_KEY" "$MODULE_SLUG"; then
+              echo 'reusable=true' >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            echo '::warning::Restored frontend failed strict validation; discarding it and rebuilding from trusted inputs.'
+            rm -rf -- "$frontend"
+          fi
+          echo 'reusable=false' >> "$GITHUB_OUTPUT"
       - uses: pnpm/action-setup@v4
-        if: steps.frontend-cache.outputs.cache-hit != 'true'
+        if: steps.verified-cache.outputs.reusable != 'true'
         with:
           version: 10
       - uses: actions/setup-node@v4
-        if: steps.frontend-cache.outputs.cache-hit != 'true'
+        if: steps.verified-cache.outputs.reusable != 'true'
         with:
           node-version: 22
           cache: pnpm
       - name: Prepare the Craft and Office converter WebAssembly toolchain
-        if: contains(fromJSON('["taoffice-word","taoffice-excel","taoffice-ppt","taoffice-pdf"]'), inputs.module) && steps.frontend-cache.outputs.cache-hit != 'true'
+        if: contains(fromJSON('["taoffice-word","taoffice-excel","taoffice-ppt","taoffice-pdf"]'), inputs.module) && steps.verified-cache.outputs.reusable != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -126,7 +155,7 @@ jobs:
           tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP"
           echo "$RUNNER_TEMP/${archive%.tar.gz}" >> "$GITHUB_PATH"
       - name: Build the selected Office binary import converter
-        if: (inputs.module == 'taoffice-word' || inputs.module == 'taoffice-ppt') && steps.frontend-cache.outputs.cache-hit != 'true'
+        if: (inputs.module == 'taoffice-word' || inputs.module == 'taoffice-ppt') && steps.verified-cache.outputs.reusable != 'true'
         env:
           MODULE_SLUG: ${{ inputs.module }}
         run: |
@@ -138,13 +167,13 @@ jobs:
             taoffice-ppt) bash src-tauri/plugins/taoffice-ppt/legacy-ppt-wasm/build.sh ;;
           esac
       - name: Build the pinned Image WebAssembly engine
-        if: inputs.module == 'taoffice-image' && steps.frontend-cache.outputs.cache-hit != 'true'
+        if: inputs.module == 'taoffice-image' && steps.verified-cache.outputs.reusable != 'true'
         run: |
           rustup target add wasm32-unknown-unknown
           rustup component add rust-docs
           bash src-tauri/plugins/taoffice-image/heif-wasm/build.sh
       - name: Build the pinned libvisio WebAssembly decoder
-        if: inputs.module == 'taoffice-visio' && steps.frontend-cache.outputs.cache-hit != 'true'
+        if: inputs.module == 'taoffice-visio' && steps.verified-cache.outputs.reusable != 'true'
         run: |
           # All decoder prerequisites come from Ubuntu. Third-party feeds on
           # the hosted image are unrelated to this toolchain.
@@ -161,7 +190,7 @@ jobs:
           source "$sdk/emsdk_env.sh"
           bash src-tauri/plugins/taoffice-visio/wasm/build.sh
       - name: Build the frontend bundle
-        if: steps.frontend-cache.outputs.cache-hit != 'true'
+        if: steps.verified-cache.outputs.reusable != 'true'
         env:
           MODULE_SLUG: ${{ inputs.module }}
         run: |
@@ -171,10 +200,10 @@ jobs:
         env:
           MODULE_SLUG: ${{ inputs.module }}
           CACHE_KEY: ${{ steps.inputs.outputs.key }}
-          CACHE_HIT: ${{ steps.frontend-cache.outputs.cache-hit }}
+          CACHE_REUSABLE: ${{ steps.verified-cache.outputs.reusable }}
         run: |
           operation=--record-cache
-          if [[ "$CACHE_HIT" == "true" ]]; then operation=--verify-cache; fi
+          if [[ "$CACHE_REUSABLE" == "true" ]]; then operation=--verify-cache; fi
           python scripts/stage-vnc-frontend.py "$operation" \
             "src-tauri/plugins/$MODULE_SLUG/dist/frontend" "$CACHE_KEY" "$MODULE_SLUG"
       - name: Save built module frontend

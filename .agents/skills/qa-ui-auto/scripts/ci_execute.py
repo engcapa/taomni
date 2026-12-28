@@ -64,6 +64,11 @@ def _runner_report_complete(report: Path) -> tuple[bool, str | None]:
         return False, "runner report identity is unstable"
     if not isinstance(summary.get("cases"), list) or not isinstance(summary.get("totals"), dict):
         return False, "runner summary is missing case results"
+    if os.environ.get("GITHUB_STEP_SUMMARY"):
+        # Publish in the owning job. The final verifier still downloads every
+        # raw receipt, without a second long-lived runner copying full archives.
+        from ci_live_shards import publish_progress
+        publish_progress(report, summary, Path(os.environ["GITHUB_STEP_SUMMARY"]))
     return True, None
 
 

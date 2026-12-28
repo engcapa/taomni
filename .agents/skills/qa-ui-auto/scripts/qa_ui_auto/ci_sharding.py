@@ -109,10 +109,20 @@ def schedule(entries, by_id, dependencies, *, scope, shards='auto', browser_work
             return max(1.0, float(weights.get(cid, default_cost)))
         units = components(ids, dependencies)
         buckets = {}
+        # The disposable SSH feature realm issues one-hour tickets at setup.
+        # Long sweeps can outlive them. Move the entire dependency component
+        # ahead of ordinary work, keeping its original topological order.
+        expiring = set()
         for unit in units:
             caps = capabilities([by_id[cid] for cid in unit], entry['mode'])
+            if entry['mode'] == 'native' and 'ssh_features' in caps:
+                expiring.update(unit)
             serial = entry['mode'] == 'native' or bool(SHARED.intersection(caps)) or len(unit) > 1
-            buckets.setdefault('serial' if serial else 'parallel', []).append(unit)
+            bucket = 'serial' if serial else 'parallel'
+            if (entry['mode'] == 'native' and scope != 'selected' and not modular_release
+                    and shards != '1' and any(cap.startswith('signed-') for cap in caps)):
+                bucket = 'signed'
+            buckets.setdefault(bucket, []).append(unit)
         # Explicit 1 retains a single VM, and shared fixtures serialize that VM.
         if shards == '1':
             buckets = {'serial' if 'serial' in buckets else 'parallel': units}
@@ -125,9 +135,24 @@ def schedule(entries, by_id, dependencies, *, scope, shards='auto', browser_work
                 cap = AUTO_NATIVE_CAPS.get((platform, bucket_scope), 4)
                 desired = min(cap, len(units),
                               max(1, math.ceil(total / (180 if scope == 'selected' else 900))))
-                if buckets:
-                    key = next(iter(buckets))
-                    counts[key] = min(desired, len(buckets[key]))
+                if buckets and len(buckets) == 1:
+                    counts[next(iter(buckets))] = desired
+                elif buckets:
+                    # A dependency component is indivisible. Balance both
+                    # classes without mixing signed inputs into early shards.
+                    # A single signed shard would couple every package failure
+                    # and leave the second matrix idle after one wave. Reserve
+                    # two bins per substantial class on four-way full sweeps.
+                    if desired >= 4 and all(len(units) >= 2 for units in buckets.values()):
+                        loads = {k: sum(cost(cid) for u in batch for cid in u)
+                                 for k, batch in buckets.items()}
+                        if min(loads.values()) >= total * 0.2:
+                            counts = dict.fromkeys(buckets, 2)
+                    while sum(counts.values()) < desired:
+                        choices = [k for k in buckets if counts[k] < len(buckets[k])]
+                        key = max(choices, key=lambda k: sum(cost(cid) for u in buckets[k]
+                                                            for cid in u) / (counts[k] + 1))
+                        counts[key] += 1
             else:
                 parallel_cost = sum(cost(cid) for unit in buckets.get('parallel', []) for cid in unit)
                 if 'serial' in buckets:
@@ -157,7 +182,9 @@ def schedule(entries, by_id, dependencies, *, scope, shards='auto', browser_work
                 loads[index] += sum(cost(cid) for cid in unit)
             for assigned, load in zip(bins, loads):
                 assigned_set = set(assigned)
-                partitions.append(([cid for cid in ids if cid in assigned_set], key, load))
+                ordered = [cid for cid in ids if cid in assigned_set]
+                ordered.sort(key=lambda cid: cid not in expiring)
+                partitions.append((ordered, key, load))
         for index, (assigned, key, load) in enumerate(partitions):
             shard = deepcopy(entry)
             shard.update(group_id=entry['id'], shard_index=index, shard_count=len(partitions),

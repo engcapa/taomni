@@ -6,14 +6,45 @@ import time
 from native_webdriver_transport import WebDriverError
 
 
-def fill_control(self, selector, element, text):
+def focus_control(self, selector: str, element: str | None) -> str:
+    # Only fill passes a CSS locator with a previously resolved handle. Other
+    # callers may use XPath and always resolve their locator at focus time.
+    css = selector if element is not None else None
+    current = element if element is not None else self.find(selector)
+    focused = self.request("POST", self.endpoint("/execute/sync"), {
+        "script": """
+            const [el, selector] = arguments;
+            const current = () => !selector || document.querySelector(selector) === el;
+            if (!el || !current()) return false;
+            el.focus();
+            return document.activeElement === el && current();
+        """,
+        "args": [{"element-6066-11e4-a52e-4f735466cecf": current}, css],
+    })
+    if focused is not True:
+        raise WebDriverError(f"element could not receive focus: {selector}")
+    return f"focused {selector}"
+
+
+def fill_control(self, selector, element, text, *, is_stale):
     # WebDriver /clear unfocuses form controls. Blur-committing inputs
     # (path breadcrumbs, rename fields) disappear before /value arrives.
     # Select and replace through keyboard input while retaining focus.
     # WebKit's coordinate click can also hit a neighbouring status row
     # while an auto-focused input is moving during layout. Focus the
     # resolved control without a pointer action, then use real keys.
-    self.focus(selector)
+    try:
+        self.focus(selector, element=element)
+    except WebDriverError as error:
+        # Opening another tab can retire the previously active input between
+        # lookup and focus. Resolve that selector once before sending any keys.
+        if not (is_stale(error) or str(error).startswith("element could not receive focus:")):
+            raise
+        replacement = self.find(selector)
+        if replacement == element:
+            raise
+        element = replacement
+        self.focus(selector, element=element)
     if platform.system() == "Linux" and os.environ.get("GDK_BACKEND", "").split(",")[0] == "wayland":
         self._select_wayland_fill_input(selector)
     else:

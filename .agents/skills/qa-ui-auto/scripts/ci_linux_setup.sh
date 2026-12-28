@@ -50,10 +50,7 @@ if [[ "${QA_OPERATION:-run}" == run ]]; then
         install_packages build-essential pkg-config xserver-xorg-dev xorg-sgml-doctools
         dummy_work="$(mktemp -d "${RUNNER_TEMP:-/tmp}/qa-xorg-dummy-XXXXXX")"
         trap 'rm -rf "$dummy_work"' EXIT
-        curl --fail --location --retry 3 \
-          https://www.x.org/releases/individual/driver/xf86-video-dummy-0.4.1.tar.xz \
-          --output "$dummy_work/dummy.tar.xz"
-        echo "351920a7fd0f759a3ac972a5999b3ffed46f07fb52a99f319bfb5b6a59d3dfaf  $dummy_work/dummy.tar.xz" | sha256sum --check
+        download_dummy_driver "$dummy_work/dummy.tar.xz"
         tar -xJf "$dummy_work/dummy.tar.xz" -C "$dummy_work" --strip-components=1
         (cd "$dummy_work" && ./configure --with-xorg-module-dir=/usr/lib/xorg/modules && make -j2)
         sudo make -C "$dummy_work" install

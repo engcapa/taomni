@@ -540,16 +540,10 @@ class NativeSession(WebDriverTransport):
             data_home=self._window_focus.data_home, prepare_target=prepare_click_target,
             is_stale=_is_stale_element_error)
 
-    def focus(self, selector: str) -> str:
+    def focus(self, selector: str, *, element: str | None = None) -> str:
         """Focus for locator-scoped keys without activating a button/tree row."""
-        element = self.find(selector)
-        focused = self.request("POST", self.endpoint("/execute/sync"), {
-            "script": "arguments[0].focus(); return document.activeElement === arguments[0];",
-            "args": [{"element-6066-11e4-a52e-4f735466cecf": element}],
-        })
-        if focused is not True:
-            raise WebDriverError(f"element could not receive focus: {selector}")
-        return f"focused {selector}"
+        from native_form_input import focus_control
+        return focus_control(self, selector, element)
 
     def dblclick(self, selector: str) -> str:
         return double_click(self, selector, data_home=self._window_focus.data_home,
@@ -719,7 +713,7 @@ class NativeSession(WebDriverTransport):
         from native_form_input import fill_control
         if handles_original_x11(self, selector):
             return fill_original(self, element, text)
-        return fill_control(self, selector, element, text)
+        return fill_control(self, selector, element, text, is_stale=_is_stale_element_error)
 
     def _keep_control_value_exact(self, selector: str, text: str) -> None:
         """Keep values exact for controls whose key input is lossy.

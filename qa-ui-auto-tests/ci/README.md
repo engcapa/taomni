@@ -56,9 +56,10 @@ remain separate acceptance evidence. Browser/native UI scenarios still run in
 the platforms workflow, including the mandatory crash suite; download each
 completed shard while other shards and builds are running.
 
-The workflow's collector starts after planning and prints each completed
-shard's raw case results. From a local checkout, start the same collector while
-planning or execution is still running. It uses the authenticated `gh` CLI,
+Each shard writes counts and non-passing IDs to its own job summary. The
+aggregate downloads the raw archives once. There is no hosted polling job subject
+to a six-hour timeout. To also download reports locally as they finish, start
+the monitor while planning or execution is still running. It uses the authenticated `gh` CLI,
 including older versions without `api --slurp`, and inherits proxy variables:
 
 ```sh
@@ -203,6 +204,39 @@ all retain the chosen architecture; an Intel pass does not count as an ARM64
 pass. For example, append `-f macos_runner=macos-15-intel` to a platforms run.
 The allowed labels are fixed; arbitrary or self-hosted runners are rejected.
 
+Broad native sweeps keep prerequisite components together and partition them
+by invocation-signed inputs before balancing historical cost. A mixed four-way
+sweep reserves two shards per class when both represent at least 20% of work.
+Explicit serial selections, focused selected cases and modular release plans
+retain their existing selection and runtime identities. Weights for passing
+native cases from run 52103847374 were refreshed with refresh_qa_durations.py.
+
+Each module/target pair has its own build and sign chain. A missing target
+cannot stall another platform's signature. The early matrix starts on runtime
+availability with up to four Linux and two Windows slots for broad signed runs.
+An additional four Linux and two Windows slots open when the package producers
+shared by every shard in that platform's extra matrix finish. They do not
+depend on the early matrix. Consumers still check their own exact signed
+artifacts, including after a producer fails. If there is no intersection, the
+original bounded matrix runs without an unrelated barrier. Failures stay in
+the strict infrastructure gate. Native execution is serial inside each VM.
+
+The shared macOS producer matrix admits up to three module calls. Independent
+macOS modules have one additional slot, or three if there is no shared matrix.
+On broad mixed runs, macOS browser admission follows the common package stage
+even if that stage fails, to leave room for builds during ARM64 capacity dips.
+The other browser platforms do not wait. Frontend checkouts use one commit for
+identical source and tooling SHAs, retain history for cross-revision comparisons
+and retry a stalled checkout once before the trusted input comparison.
+
+When GitHub confirms an ARM64 allocation failure, the summary can include
+`macos-capacity.json`. Each `inputs_by_shard` record is an exact manual dispatch
+input for one missing shard on the alternate ARM64 image. Verify the source
+branch still points at the recorded head and use each relevant input once.
+A paired recovery does not generate more retries. Recovery retains its own
+run, platform and receipts and cannot turn the original failed run green.
+Intel, modular release profiles and previously reported cases are excluded.
+
 For a manual QA package build, `qa-modular-packages.yml` accepts an optional
 `package_target` such as `windows-x86_64` or `darwin-aarch64`. The default
 `all` builds every target. This choice only affects manual packaging.
@@ -264,8 +298,11 @@ and never compile the app. Local build-cache verification remains unchanged.
 Each platform releases its consumers as soon as its own producer completes.
 Each native shard checks its own signed packages in one batch with a shared
 three-hour deadline. With signed macOS inputs and browser work, both macOS
-matrices cap concurrency at two to leave one of five slots for producers in
-this run. Otherwise the native matrix allows four and browser allows three.
+early matrices cap concurrency at one, leaving three of five slots for producers.
+After the common producers finish, up to three additional native jobs can run.
+Without browser work the signed native caps are two plus two. Without signed
+inputs native allows four and browser allows three. The caps do
+not remove shards or relax signed artifact validation.
 Other workflows share the same account capacity. Scheduled runs wait up to 20
 minutes for earlier same-workflow runs before planning (fail-open).
 Native matrices list longer estimated shards first. Rust RDP/dual-display
@@ -638,11 +675,39 @@ Read the run's **qa-ui-auto-platforms-result** summary and download
 The UUID keeps multiple reusable calls within one caller isolated. The plan
 summary lists exact selected IDs, reasons and changed paths before execution. `selection.json` binds the selected commit, source,
 runner and case hashes. Raw runner summaries and receipts are not rewritten.
-Every scope requires `ci-summary.json.passed`. A failed or skipped planned
-case, missing evidence, native identity mismatch, failed setup or failed
-supporting job makes the final check fail. `build.log`, `runner.log`,
-`ci-outcome.json`, service/desktop readiness and screenshot metadata identify
-the failing phase. Each Actions run retains its original failures.
+The Actions execution status and the strict product test result are separate:
+
+- `ci-summary.json.report_ok` must be `true` for the workflow to succeed. The
+  planned shards must complete with valid evidence; missing results or receipts,
+  native identity mismatch, failed setup, or a failed supporting job still
+  makes the workflow fail.
+- `ci-summary.json.passed` is the strict all-cases result. A failed or recorded
+  skipped planned case remains non-passing and appears in the original reports,
+  counts and failure list, but does not alone fail a completed workflow. A
+  green Actions run does not certify QA acceptance or release readiness; those
+  decisions still require passing evidence and review of coverage gaps.
+
+Both statuses are shown in the final Actions job summary. `build.log`,
+`runner.log`, `ci-outcome.json`, service/desktop readiness and screenshot
+metadata identify the failing phase. Each Actions run retains its original
+failures.
+
+The four frontend Vitest shards retain the original log plus the global selection,
+each shard's queued module IDs, terminal case results, raw exit codes and run
+identity. The aggregate requires disjoint shard selections whose union matches
+the global selection and reports planned, reported and unrun module counts. Verified
+product assertion failures and recorded skips make the strict `passed` result
+false without failing execution. An interrupted run, missing or overlapping
+shard, collection or suite-setup error, unhandled error, non-assertion error,
+or mismatched exit/result still fails the infrastructure gate. Other supporting
+build and QA-tool contracts remain strict; local `pnpm test` is unchanged.
+
+The Screenshot frontend packaging repair excludes unrelated Core `public/`
+assets from the signed module bundle. It does not change a product control,
+IPC or workflow, so no executable case definition changes are needed. The
+existing signed Screenshot OCR, recording, and update/rollback cases
+(`TC-MODULES-061`, `TC-MODULES-062`, `TC-MODULES-109`) retain their assertions;
+the artifact recovery contracts separately verify the build/cache boundary.
 
 Issue sync deduplicates
 by combination/case and updates the run link; it does not close issues from a

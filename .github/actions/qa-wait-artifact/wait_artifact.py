@@ -12,26 +12,11 @@ from typing import NamedTuple
 import zipfile
 
 from ci_live_shards import GitHubArtifacts
+from qa_ui_auto.ci_lanes import MODULES
 
 
 PLATFORMS = {"linux-x86_64": "linux", "windows-x86_64": "windows",
              "darwin-aarch64": "macos", "darwin-x86_64": "macos"}
-# capability -> (artifact/directory suffix, module slug, reusable workflow caller)
-MODULES = {
-    "signed-module": ("module", "hello-plugin", "signed-modular-packages"),
-    "signed-mfa": ("mfa", "mfa", "signed-mfa-{os}"),
-    "signed-vnc": ("vnc", "vnc-client", "signed-vnc-{os}"),
-    "signed-rdp": ("rdp", "rdp-client", "signed-rdp-{os}"),
-    "signed-local-rdp": ("rdp-server", "rdp-server", "signed-rdp-server-{os}"),
-    "signed-local-vnc": ("vnc-server", "vnc-server", "signed-vnc-server"),
-    "signed-local-servers": ("servers", "servers", "signed-servers"),
-    "signed-local-voice": ("voice", "ai-voice-local", "signed-voice"),
-    **{f"signed-{slug}": (slug, slug, f"signed-{slug}") for slug in (
-        "mail", "screenshot", "sockscap", "calculator", "taoffice-video", "taoffice-pdf",
-        "taoffice-excel", "taoffice-word", "taoffice-project", "taoffice-ppt", "taoffice-visio",
-        "taoffice-image",
-    )},
-}
 FAILED = {"failure", "cancelled", "timed_out", "startup_failure", "action_required", "stale"}
 
 
@@ -40,6 +25,10 @@ class Package(NamedTuple):
     path: Path
     caller: str
     signer: str
+
+    @property
+    def builder(self) -> str:
+        return self.signer.replace(" / Sign official ", " / Build unsigned ", 1)
 
 
 def packages(platform: str, key: str, capabilities: list[str]) -> list[Package]:
@@ -60,10 +49,17 @@ def packages(platform: str, key: str, capabilities: list[str]) -> list[Package]:
 
 
 def producer_result(package: Package, jobs: list[dict]) -> str | None:
-    """Only the target signer or a failed shared prerequisite can block this package."""
+    """Only the target builder, signer or a shared prerequisite can block this package."""
     prefix = package.caller + " / "
     for job in jobs:
         name = job["name"]
+        # Matrix callers include the platform in their display name. Keep
+        # matching old producer names for existing reusable callers.
+        platform = next(os_name for target, os_name in PLATFORMS.items()
+                        if package.signer.endswith(f"({target})"))
+        qualified = f"{package.caller}-{platform}"
+        if name == qualified or name.startswith(qualified + " / "):
+            name = package.caller + name[len(qualified):]
         if job["status"] != "completed":
             continue
         conclusion = job["conclusion"]
@@ -71,11 +67,14 @@ def producer_result(package: Package, jobs: list[dict]) -> str | None:
             return conclusion
         if name == package.caller and conclusion in FAILED | {"skipped"}:
             return conclusion
-        # sign.needs includes the entire unsigned build matrix and shared frontends.
-        # Optional frontend jobs can be skipped. Sign matrix siblings are independent.
-        if name.startswith(prefix) and not name.startswith(prefix + "Sign official "):
-            if conclusion in FAILED:
-                return conclusion
+        if name == package.builder and conclusion in FAILED | {"skipped"}:
+            return conclusion
+        # Both build and sign matrices are independent by target. Shared source
+        # and frontend prerequisites still fail every affected target if broken.
+        if name.startswith((prefix + "Build unsigned ", prefix + "Sign official ")):
+            continue
+        if name.startswith(prefix) and conclusion in FAILED:
+            return conclusion
     return None
 
 
@@ -134,7 +133,8 @@ def wait_and_download(client: ShardArtifacts, required: list[Package], poll=30, 
             result = producer_result(package, jobs)
             if result == "success":
                 # The upload can finish after the artifact snapshot but before the jobs query.
-                if time.monotonic() - completed.setdefault(name, time.monotonic()) >= grace:
+                first_seen = completed.setdefault(name, time.monotonic())
+                if time.monotonic() - first_seen >= grace:
                     raise RuntimeError(f"{package.signer} succeeded but {name} is still absent")
             elif result:
                 raise RuntimeError(f"Producer for {name} ended with {result} ({package.caller})")
