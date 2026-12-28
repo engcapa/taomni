@@ -392,6 +392,15 @@ impl OrchestrationService {
             return Ok(revoked_leases);
         }
         let expired = self.commit(|store| {
+            store
+                .conn
+                .execute(
+                    "DELETE FROM settings WHERE key GLOB 'provider.recheck.v1.*'",
+                    [],
+                )
+                .map_err(|e| {
+                    super::scheduler::store_err("invalidate account check on vault lock", e)
+                })?;
             let count = store
                 .conn
                 .execute(

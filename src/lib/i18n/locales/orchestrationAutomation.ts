@@ -1,3 +1,4 @@
+import { limitEN, limitZHCN } from "./orchestrationLimit";
 import { calendarEN, calendarZHCN } from "./orchestrationCalendar";
 import { importEN, importZHCN } from "./orchestrationImport";
 import { checkpointEN, checkpointZHCN } from "./orchestrationCheckpoint";
@@ -9,6 +10,7 @@ import { acpEN, acpZHCN } from "./orchestrationAcp";
 import { ptyEN, ptyZHCN } from "./orchestrationPty";
 
 export const automationEN = {
+  ...limitEN,
   ...calendarEN,
   ...importEN,
   ...checkpointEN,
@@ -240,6 +242,7 @@ export const automationEN = {
 };
 
 export const automationZHCN = {
+  ...limitZHCN,
   ...calendarZHCN,
   ...importZHCN,
   ...checkpointZHCN,

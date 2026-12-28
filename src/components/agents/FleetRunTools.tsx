@@ -208,6 +208,7 @@ export function FleetRunTools({ run, task, onClose }: Props) {
         reserved: usd(r.reservedNano), unknown: usd(r.unknownNano) }) + (r.resetAtMs != null
           ? " · " + t("orchestration.budgetResetAt", { time: new Date(r.resetAtMs).toLocaleString() }) : "")
         + (r.blockReason ? " · " + t(r.blockReason === "orch.error.strictBudgetUnbounded" ? "orchestration.unbounded"
+          : r.blockReason === "orch.error.providerLimited" ? "orchestration.providerLimited"
           : r.blockReason === "orch.error.budgetResetRequired" ? "orchestration.budgetResetRequired"
           : r.blockReason === "orch.error.budgetPreviousPeriodUnresolved" ? "orchestration.budgetPreviousPeriodUnresolved"
           : r.blockReason === "orch.error.budgetActorRecoveryRequired" ? "orchestration.budgetActorRecoveryRequired" : "orchestration.overLimit") : "");

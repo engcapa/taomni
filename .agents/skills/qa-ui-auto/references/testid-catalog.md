@@ -4022,6 +4022,7 @@
 - `[data-testid="fleet-model-body"]` — display [optional] — F-WS-6.fleet-model-body
 - `[data-testid="fleet-model-target"]` — display [optional] — F-WS-6.fleet-model-target
 - `[data-testid="fleet-model-status"]` — display [optional] — F-WS-6.fleet-model-status
+- `[data-testid="fleet-model-availability"]` — display [optional] — F-WS-6.fleet-model-availability
 - `[data-testid="fleet-model-read"]` — interactive [optional] — F-WS-6.fleet-model-read
 - `[data-testid="fleet-model-key"]` — interactive [optional] — F-WS-6.fleet-model-key
 - `[data-testid="fleet-model-allow"]` — interactive [optional] — F-WS-6.fleet-model-allow
@@ -4033,6 +4034,10 @@
 - `[data-testid="fleet-request-model"]` — interactive [optional] — F-WS-6.fleet-request-model
 - `[data-testid="fleet-approve-model"]` — interactive [optional] — F-WS-6.fleet-approve-model
 - `[data-testid="fleet-login"]` — display [optional] — F-WS-6.fleet-login
+- `[data-testid="fleet-limit-arm"]` — interactive [optional] — F-WS-6.fleet-limit-arm
+- `[data-testid="fleet-limit-withdraw"]` — interactive [optional] — F-WS-6.fleet-limit-withdraw
+- `[data-testid="fleet-limit-current"]` — display [optional] — F-WS-6.fleet-limit-current
+- `[data-testid="fleet-limit-choice"]` — display [optional] — F-WS-6.fleet-limit-choice
 - `[data-testid="fleet-login-read"]` — interactive [optional] — F-WS-6.fleet-login-read
 - `[data-testid="fleet-login-provider"]` — interactive [optional] — F-WS-6.fleet-login-provider
 - `[data-testid="fleet-login-choice"]` — interactive [optional] — F-WS-6.fleet-login-choice

@@ -14,6 +14,7 @@ export type ModelTicket = Identified & {
   endpoint: string;
   accountAlias: string;
   expiresAtMs: number;
+  availabilityCheck?: boolean;
   previewOnly?: boolean;
   exercise?: boolean;
 };
@@ -93,6 +94,7 @@ export function validReport(report: ModelReport, target: ModelTarget): boolean {
     || typeof report.review !== "string" || !/^[a-f0-9]{64}$/.test(report.review)
     || typeof report.accountAlias !== "string" || !/^[a-f0-9]{16}$/.test(report.accountAlias)
     || !Number.isSafeInteger(report.expiresAtMs)
+    || (report.availabilityCheck !== undefined && typeof report.availabilityCheck !== "boolean")
     || (report.exercise !== undefined && typeof report.exercise !== "boolean")
     || (report.exercise && !report.previewOnly)
     || (report.previewOnly !== undefined && typeof report.previewOnly !== "boolean")) return false;

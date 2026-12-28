@@ -502,3 +502,6 @@ async fn r101_strict_turn_requires_the_issuer_bound_and_every_live_reservation()
 
 #[path = "responses_tests.rs"]
 mod responses_tests;
+
+#[path = "limit_tests.rs"]
+mod limit_tests;

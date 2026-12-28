@@ -156,6 +156,9 @@ jobs:
           timeout 5m cargo test --locked --lib orchestration_native_managed_checkpoint_review_and_transaction -- --ignored --test-threads=1 2>&1 | tee ../evidence/checkpoint-transaction.log
           grep -F 'orchestration_native_managed_checkpoint_review_and_transaction ... ok' ../evidence/checkpoint-transaction.log
           grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/checkpoint-transaction.log
+          timeout 5m cargo test --locked --lib orchestration_native_provider_limit_wire_receipt -- --ignored --test-threads=1 2>&1 | tee ../evidence/provider-limit-wire.log
+          grep -F 'orchestration_native_provider_limit_wire_receipt ... ok' ../evidence/provider-limit-wire.log
+          grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/provider-limit-wire.log
           timeout 5m cargo test --locked --lib orchestration_native_usage_import_resumes_only_durable_batches -- --ignored --test-threads=1 2>&1 | tee ../evidence/usage-import-recovery.log
           grep -F 'orchestration_native_usage_import_resumes_only_durable_batches ... ok' ../evidence/usage-import-recovery.log
           grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/usage-import-recovery.log
@@ -217,6 +220,10 @@ jobs:
           cargo test --locked --lib orchestration -- --test-threads=1 --show-output \
             2>&1 | tee ../evidence/unit-regressions.log
           grep -F 'temp_index_checkpoint_restores_managed_worktree_and_enforces_r3_03_in_place_guards ... ok' ../evidence/unit-regressions.log
+          grep -F 'r162_waiting_claim_reserves_nothing_until_a_known_deadline_and_emits_once ... ok' ../evidence/unit-regressions.log
+          grep -F 'r162_retry_after_uses_only_bounded_unambiguous_provider_instructions ... ok' ../evidence/unit-regressions.log
+          grep -F 'r162_limit_receipt_and_fresh_owner_review_allow_exactly_one_independent_request ... ok' ../evidence/unit-regressions.log
+          grep -F 'r162_overlapping_throttle_fences_an_already_approved_model_send_without_touching_budgets ... ok' ../evidence/unit-regressions.log
           grep -F 'r158_seven_local_dates_span_short_long_and_non_hour_transitions ... ok' ../evidence/unit-regressions.log
           grep -F 'r158_filters_are_inclusive_and_bucket_each_event_by_its_own_native_offset ... ok' ../evidence/unit-regressions.log
           grep -F 'r154_failure_rolls_back_only_the_incomplete_batch_and_resumes_once_after_restart ... ok' ../evidence/unit-regressions.log

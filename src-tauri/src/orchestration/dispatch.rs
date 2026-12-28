@@ -38,6 +38,9 @@ impl OrchestrationStore {
         }
 
         // Collect eligible resume & ready candidates so a budget-blocked run never starves funded runs (CR-11).
+        // Monetary blocks are released by a budget mutation. A provider
+        // hold can instead expire at a server deadline, or gain an explicit
+        // single-use review. Both queues must revisit its live admission.
         let resume_candidates: Vec<(i64, String, String, String, i64, i64)> = self
             .conn
             .prepare(
@@ -52,7 +55,7 @@ impl OrchestrationStore {
                    AND COALESCE(json_extract(t.spec_json,'$.planOnly'),0)!=1
                    AND t.agent_id != 'Taomni Built-in' AND r.lead_agent != 'Taomni Built-in'
                    AND NOT EXISTS (SELECT 1 FROM gates g WHERE g.target_id=t.id AND g.state!='approved')
-                   AND NOT EXISTS (SELECT 1 FROM budget_blocks bb WHERE bb.task_id=t.id)
+                   AND NOT EXISTS (SELECT 1 FROM budget_blocks bb WHERE bb.task_id=t.id AND bb.reason!='orch.error.providerLimited')
                    AND NOT EXISTS (
                        SELECT 1 FROM p3_ssh_executions se
                        WHERE se.task_id = t.id
@@ -100,7 +103,7 @@ impl OrchestrationStore {
                        SELECT 1 FROM gates g WHERE g.target_id = t.id AND g.state != 'approved'
                    )
                    AND NOT EXISTS (
-                       SELECT 1 FROM budget_blocks bb WHERE bb.task_id = t.id
+                       SELECT 1 FROM budget_blocks bb WHERE bb.task_id = t.id AND bb.reason!='orch.error.providerLimited'
                    )
                    AND NOT EXISTS (
                        SELECT 1 FROM p3_ssh_executions se

@@ -414,6 +414,14 @@ impl OrchestrationStore {
             return Ok(());
         }
         super::acp_peer::check_claim(self, task, agent)?;
+        #[cfg(target_os = "linux")]
+        if needs_broker && super::model_gateway::limits::waiting(self, task, now)? {
+            return Err(OrchestrationError::new(
+                super::contract::ErrorCode::ScopeDenied,
+                true,
+                super::model_gateway::limits::BLOCKED,
+            ));
+        }
         let login = self.verified_login(agent, resumed.then_some(dispatch), now)?;
         #[cfg(target_os = "linux")]
         if needs_broker
@@ -422,6 +430,11 @@ impl OrchestrationStore {
             return Err(invalid());
         }
         self.check_billing_pin(dispatch, login.as_ref().map(|l| &l.identity))?;
+        #[cfg(target_os = "linux")]
+        if needs_broker {
+            super::model_gateway::limits::Scope::new(login.as_ref().ok_or_else(invalid)?)?
+                .admit(self, task, now)?;
+        }
         if let Some(pin) = required {
             if proof_key(&login.as_ref().ok_or_else(invalid)?.identity)? != pin {
                 return Err(invalid());

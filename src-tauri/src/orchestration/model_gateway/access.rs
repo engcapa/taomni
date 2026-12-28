@@ -24,6 +24,7 @@ use std::sync::Arc;
 pub(super) struct Access {
     pub epoch: i64,
     pub account: String,
+    pub limits: super::limits::Scope,
     pub ceiling: Option<crate::orchestration::billing_ceiling::Ceiling>,
     grant: String,
     witness: String,
@@ -154,6 +155,7 @@ impl Bound {
         Ok(Access {
             epoch,
             grant,
+            limits: super::limits::Scope::new(&login)?,
             account: login.identity.account_alias(service.generation()),
             witness: login.witness,
             ceiling,
@@ -191,6 +193,7 @@ pub(super) struct Receipt {
     owner: Arc<OrchestrationService>,
     id: String,
     done: bool,
+    limits: super::limits::Scope,
 }
 
 impl Receipt {
@@ -210,6 +213,9 @@ impl Receipt {
             if challenge.abort.is_cancelled() || now >= challenge.expires {
                 return Err(denied());
             }
+            access
+                .limits
+                .consume(store, &owner, &challenge.stamp, id, now)?;
             permit.route.choice.save(store, now)?;
             store.prepare_effect(
                 "desktop:main",
@@ -242,15 +248,30 @@ impl Receipt {
             owner,
             id: id.into(),
             done: false,
+            limits: access.limits.clone(),
         })
     }
 
     pub(super) fn finalize(&mut self, status: &str) -> Result<()> {
+        self.finish(status, None).map(|_| ())
+    }
+    pub(super) fn limited(&mut self, signal: &super::limits::signal::Signal) -> Result<String> {
+        self.finish("failed", Some(signal))?.ok_or_else(denied)
+    }
+    pub(super) fn classify(&self, revision: &str, kind: super::limits::signal::Kind) -> Result<()> {
+        self.owner
+            .commit(|store| self.limits.classify(store, revision, kind, now_ms()))
+    }
+    fn finish(
+        &mut self,
+        status: &str,
+        limit: Option<&super::limits::signal::Signal>,
+    ) -> Result<Option<String>> {
         if self.done || !matches!(status, "unknown" | "failed" | "confirmed") {
             return Err(denied());
         }
         let now = now_ms();
-        self.owner.commit(|store|{
+        let revision=self.owner.commit(|store|{
             let changed=store.conn.execute(
                 "UPDATE effects SET state=?1,updated_at=?2 WHERE operation_id=?3 AND kind='model.request' AND state='dispatched'",
                 params![status,now,self.id],
@@ -260,10 +281,15 @@ impl Receipt {
                 .map_err(|e|store_err("record model audit result",e))?;
             store.append_event(None,&self.id,1,"model.receipt",&json!({"operationId":self.id,"status":status}),now)
                 .map_err(|e|store_msg_err(&e))?;
-            Ok(())
+            if let Some(signal)=limit{
+                self.limits.observe(store,&self.id,signal).map(Some)
+            }else{
+                self.limits.finish(store,&self.id,status=="confirmed",now)?;
+                Ok(None)
+            }
         })?;
         self.done = true;
-        Ok(())
+        Ok(revision)
     }
 }
 

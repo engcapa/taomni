@@ -16590,6 +16590,10 @@ controls:
   selector: '[data-testid="fleet-model-status"]'
   kind: display
   optional: true
+- id: fleet-model-availability
+  selector: '[data-testid="fleet-model-availability"]'
+  kind: display
+  optional: true
 - id: fleet-model-read
   selector: '[data-testid="fleet-model-read"]'
   kind: interactive
@@ -16632,6 +16636,22 @@ controls:
   optional: true
 - id: fleet-login
   selector: '[data-testid="fleet-login"]'
+  kind: display
+  optional: true
+- id: fleet-limit-arm
+  selector: '[data-testid="fleet-limit-arm"]'
+  kind: interactive
+  optional: true
+- id: fleet-limit-withdraw
+  selector: '[data-testid="fleet-limit-withdraw"]'
+  kind: interactive
+  optional: true
+- id: fleet-limit-current
+  selector: '[data-testid="fleet-limit-current"]'
+  kind: display
+  optional: true
+- id: fleet-limit-choice
+  selector: '[data-testid="fleet-limit-choice"]'
   kind: display
   optional: true
 - id: fleet-login-read
@@ -17492,6 +17512,8 @@ R47：`TC-AGENT-030` 原有浏览器流程与精确控件保持不变；新增 n
 R78 由 `TC-AGENT-005` R3 核对同一派发的多张审批单、边界按钮和只拒绝当前目标。
 
 R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013` 要求完整目录、旧确认、分批保护和实际 CLI 的原生回执。
+
+R162–R165 由 `TC-AGENT-059` 核对供应商账户限流、单次核验许可与独立请求审批。真实 429、额度、凭据换代和实际调用须用专属测试条件取证。
 
 R158–R161 由 `TC-AGENT-058` 核对本地自然日、来源筛选、费用未知与真实零、键盘选择及拒绝旧结果。跨时区、账本真值和系统键盘另取原生证据。
 

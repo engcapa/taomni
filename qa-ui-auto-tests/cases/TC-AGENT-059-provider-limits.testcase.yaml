@@ -1,0 +1,239 @@
+id: TC-AGENT-059
+title: Observe provider limits and review one new model attempt
+description: Browser-only projection of account holds and refusals. No key, outbound request or native proof.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 120
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=account-limits
+- vault_first_run: qa-agent-059
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-settings-btn"]'
+- wait_for: '[data-testid="fleet-login-read"]'
+- click: '[data-testid="fleet-login-read"]'
+- assert_text:
+    selector: '[data-testid="fleet-limit-current"]'
+    contains: Claude Messages
+- assert_text:
+    selector: '[data-testid="fleet-limit-current"]'
+    contains: credit or spending limit
+- select_option:
+    selector: '[data-testid="fleet-login-choice"]'
+    value: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+- assert_text:
+    selector: '[data-testid="fleet-limit-choice"]'
+    contains: rate limit
+- assert_text:
+    selector: '[data-testid="fleet-limit-choice"]'
+    contains: Wait until at least
+- assert_text:
+    selector: '[data-testid="fleet-login-active"]'
+    contains: Revision 3
+- click: '[data-testid="fleet-limit-arm"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: No request is sent now
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: credential revision 3
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- press:
+    selector: '[data-testid="confirm-dialog-cancel"]'
+    key: Escape
+- assert_focus_on: '[data-testid="fleet-limit-arm"]'
+- assert_text:
+    selector: '[data-testid="fleet-limit-current"]'
+    contains: not been established
+- click: '[data-testid="fleet-limit-arm"]'
+- click: '[data-testid="confirm-dialog-confirm"]'
+- assert_text:
+    selector: '[data-testid="fleet-login-result"]'
+    contains: Change not confirmed
+- assert_not_visible: '[data-testid="fleet-limit-withdraw"]'
+- select_option:
+    selector: '[data-testid="fleet-login-provider"]'
+    value: codex
+- click: '[data-testid="fleet-login-read"]'
+- assert_text:
+    selector: '[data-testid="fleet-limit-current"]'
+    contains: OpenAI Responses
+- assert_text:
+    selector: '[data-testid="fleet-limit-current"]'
+    contains: The account is still on hold
+- click: '[data-testid="fleet-limit-withdraw"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Withdraw the unused permission
+- click: '[data-testid="confirm-dialog-confirm"]'
+- assert_text:
+    selector: '[data-testid="fleet-login-result"]'
+    contains: Change not confirmed
+- press: Escape
+- assert_not_visible: '[data-testid="fleet-settings-modal"]'
+- wait_for: '[data-testid="fleet-model-read"]'
+- click: '[data-testid="fleet-model-read"]'
+- assert_text:
+    selector: '[data-testid="fleet-model-availability"]'
+    contains: may charge
+- assert_text:
+    selector: '[data-testid="fleet-model-target"]'
+    contains: https://api.anthropic.com/v1/messages
+- assert_not_visible: '[data-testid="fleet-model-key"]'
+- assert_not_visible: '[data-testid="fleet-model-allow"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Identify the provider, current account and another signed slot without switching accounts.
+    ui_standard:
+    - UI-SEL-01
+    - UI-BTN-01
+    - UI-I18N-01
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 7
+    - 9
+    - 12
+    checkpoints:
+    - step: 3
+      expectation: The desktop is ready.
+    - step: 5
+      expectation: Select the current disposable review task.
+    - step: 8
+      expectation: The main owner can inspect the signed account catalog.
+    - step: 10
+      expectation: The restriction is scoped to the active endpoint.
+    - step: 11
+      expectation: Show the billing cause separately from task budgets.
+    - step: 13
+      expectation: A different account has a separate wait.
+    - step: 14
+      expectation: A timed restriction cannot be lifted early.
+    - step: 15
+      expectation: Inspecting another account does not switch it.
+    results:
+    - 3
+    - 5
+    - 8
+    - 10
+    - 11
+    - 13
+    - 14
+    - 15
+  - id: R2
+    requirement: Cancel and retry a single availability decision, and keep the account unconfirmed after a refusal.
+    ui_standard:
+    - UI-DLG-04
+    - UI-DLG-07
+    - UI-KEY-01
+    - UI-BTN-04
+    actions:
+    - 16
+    - 20
+    - 23
+    - 24
+    checkpoints:
+    - step: 17
+      expectation: The exception does not authorize sending a model body.
+    - step: 18
+      expectation: Review the exact active credential.
+    - step: 19
+      expectation: Cancel has initial focus.
+    - step: 21
+      expectation: Return focus to the original availability action.
+    - step: 22
+      expectation: Cancellation leaves the account paused.
+    - step: 25
+      expectation: An unavailable native receipt cannot arm the account.
+    - step: 26
+      expectation: There is no confirmed permission to withdraw.
+    results:
+    - 17
+    - 18
+    - 19
+    - 21
+    - 22
+    - 25
+    - 26
+  - id: R3
+    requirement: Inspect an already armed account, refuse a stale withdrawal and verify a separate model body review.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-DLG-04
+    - UI-I18N-01
+    actions:
+    - 27
+    - 28
+    - 31
+    - 33
+    - 35
+    - 38
+    checkpoints:
+    - step: 29
+      expectation: Switching the view cannot use the previous provider receipt.
+    - step: 30
+      expectation: One approved trial cannot mark the account available.
+    - step: 32
+      expectation: The action targets only unused consent.
+    - step: 34
+      expectation: A refused withdrawal cannot be presented as successful.
+    - step: 36
+      expectation: Close Settings without authorizing any model delivery.
+    - step: 37
+      expectation: The task still offers its separate model request review.
+    - step: 39
+      expectation: An availability check can incur a real charge.
+    - step: 40
+      expectation: The request endpoint is independent of the last catalog selection.
+    - step: 41
+      expectation: Preview asks for no real credentials.
+    - step: 42
+      expectation: Preview cannot authorize delivery.
+    - step: 43
+      expectation: The separated decisions remain responsive.
+    results:
+    - 29
+    - 30
+    - 32
+    - 34
+    - 36
+    - 37
+    - 39
+    - 40
+    - 41
+    - 42
+    - 43
+  visual:
+  - check: Account hold and model body approval
+    method: manual
+    reason: Verify long account aliases, translated explanations, local time formatting, focus order and theme and font endpoints.
+  native:
+  - check: Native broker rate limits and credential isolation
+    method: external
+    reason: Use a disposable approved issuer and provider test account only with separate authorization. Verify actual 429 responses,
+      timing, independent account and issuer holds, restart, Vault closure, refusal and exactly one reviewed submission. Require
+      transport evidence in addition to SQLite and parser tests.
+ui_standard:
+- UI-BTN-01
+- UI-BTN-04
+- UI-DLG-04
+- UI-DLG-07
+- UI-I18N-01
+- UI-KEY-01
+- UI-SEL-01

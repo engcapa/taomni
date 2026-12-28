@@ -1,3 +1,5 @@
+import { validLimit, type ProviderLimit, type RecheckReceipt } from "./providerLimit";
+import { fields } from "./workerOperation";
 import { validCeiling, type ChargeCeiling } from "./chargeCeiling";
 
 export type Provider = "claude-code" | "codex";
@@ -10,6 +12,7 @@ export type Identity = {
   rotateAtMs?: number;
   modelBroker?: boolean;
   ceiling?: ChargeCeiling | null;
+  limit?: ProviderLimit | null;
 };
 export type Catalog = {
   generation: string;
@@ -18,6 +21,7 @@ export type Catalog = {
   review: string;
   unavailable: number;
   requiresSelection: boolean;
+  recheckReceipt?: RecheckReceipt;
   rotationReceipt?: {
     kind: "schedule" | "cancel";
     atMs: number;
@@ -58,7 +62,7 @@ export function matches(report: Catalog, generation: string, provider: Provider)
   const known = new Set<string>();
   let active = 0;
   for (const item of report.items) {
-    if (!item || !validCeiling(item.ceiling) || (item.ceiling && !item.modelBroker)
+    if (!item || !validLimit(item.limit, provider, item.modelBroker) || !validCeiling(item.ceiling) || (item.ceiling && !item.modelBroker)
       || (item.modelBroker !== undefined && typeof item.modelBroker !== "boolean") || !digest(item.slotRef) || known.has(item.slotRef) || typeof item.active !== "boolean"
       || ![item.accountAlias, item.instanceAlias].every((v) => typeof v === "string" && /^[a-f0-9]{16}$/.test(v))
       || !validGeneration(item.credentialGeneration)) return false;
@@ -103,4 +107,17 @@ export function rotationApplied(before: Catalog, after: Catalog, next?: Identity
   return !!current && !!updated && sameIdentity(current, updated)
     && after.rotation?.available && after.rotation.slotRef === next.slotRef
     && after.rotation.atMs === next.rotateAtMs && after.items.some((row) => sameIdentity(row, next));
+}
+
+export function recheckApplied(before: Catalog, after: Catalog, target: Identity, allow: boolean) {
+  const receipt = after?.recheckReceipt;
+  if (!matches(after, before.generation, before.provider) || after.review === before.review || !target.active
+    || target.limit?.phase !== (allow ? "review" : "armed") || !receipt || !fields(receipt, 3)
+    || receipt.review !== before.review || receipt.slotRef !== target.slotRef || receipt.allow !== allow) return false;
+  const row = after.items.find((item) => item.active);
+  const limit = row?.limit;
+  return !!row && sameIdentity(target, row) && !!limit && limit.cause === target.limit.cause
+    && limit.observedAtMs === target.limit.observedAtMs && limit.retryAtMs === target.limit.retryAtMs
+    && limit.revision !== target.limit.revision && limit.phase === (allow ? "armed" : "review")
+    && (!allow || (limit.expiresAtMs !== null && limit.expiresAtMs > Date.now()));
 }

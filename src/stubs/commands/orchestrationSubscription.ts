@@ -31,7 +31,7 @@ export function subscriptionFixture(
   const redis = fixture === "redis-session";
   const databaseReview = fixture === "postgres-session" || mysql || redis;
   const responsesReview = fixture === "responses-review";
-  const modelReview = responsesReview || fixture === "model-review" || fixture === "model-exercise";
+  const modelReview = responsesReview || fixture === "account-limits" || fixture === "model-review" || fixture === "model-exercise";
   if (fixture === "profile-review" || fixture === "writer-busy") {
     throw new Error(JSON.stringify({
       code: "RUNTIME_UNAVAILABLE",
@@ -66,7 +66,7 @@ export function subscriptionFixture(
     ...(fixture === "delegate-plan" ? { windowLabel: "main", capabilities: ["delegate.plan", "run.plan", "run.tools", "model.review"] } : {}),
     ...(fixture === "acp-background" ? { windowLabel: "main", capabilities: ["acp.cancel"] } : {}),
     ...(modelReview ? { windowLabel: "main", capabilities: ["run.plan", "run.tools", "model.review", "document.proposals",
-      ...(responsesReview ? ["model.responses"] : [])] } : {}),
+      ...(fixture === "account-limits" ? ["provider.accounts"] : []), ...(responsesReview ? ["model.responses"] : [])] } : {}),
     ...(fixture === "account-review" || fixture === "account-rotation" ? { windowLabel: "main", capabilities: ["provider.accounts"] } : {}),
     ...(usagePricingFixture() ? { capabilities: ["usage-ledger"] } : {}),
     ...(budgetRenewalFixtureActive() ? { windowLabel: "main", capabilities: ["run.tools"] } : {}),

@@ -5,8 +5,9 @@ import { useT } from "../../lib/i18n";
 import { useOrchestrationStore } from "../../stores/orchestrationStore";
 import { useVaultStore } from "../../stores/vaultStore";
 import {
-  matches, rotationApplied, sameIdentity, type Catalog, type Identity, type Provider,
+  matches, recheckApplied, rotationApplied, sameIdentity, type Catalog, type Identity, type Provider,
 } from "../../lib/orchestration/providerAccounts";
+import { FleetProviderLimit } from "./FleetProviderLimit";
 import { useDeadline } from "./FleetApproval";
 import { usd } from "./budgetPeriod";
 import { Button } from "../ui/Button";
@@ -24,14 +25,15 @@ function AccountSettings({ generation, disabled }: { generation: string; disable
   const [provider, setProvider] = useState<Provider>("claude-code");
   const [report, setReport] = useState<Catalog>();
   const [selected, setSelected] = useState("");
-  const [busy, setBusy] = useState<"list" | "select">();
-  const [status, setStatus] = useState<"changed" | "unknown" | "failed" | "planned" | "cancelled">();
+  const [busy, setBusy] = useState<"list" | "select" | "limit">();
+  const [status, setStatus] = useState<"changed" | "unknown" | "failed" | "planned" | "cancelled" | "armed" | "withdrawn">();
   const pending = useRef(false);
+  const decision = useRef<AbortController | null>(null);
   const active = useRef(false);
   const read = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     active.current = true;
-    return () => { active.current = false; };
+    return () => { active.current = false; decision.current?.abort(); };
   }, []);
   useEffect(() => {
     if (status && document.activeElement === document.body) read.current?.focus({ preventScroll: true });
@@ -102,6 +104,40 @@ function AccountSettings({ generation, disabled }: { generation: string; disable
     }
   }
 
+  async function recheck(allow: boolean) {
+    if (pending.current || disabled || !report || !current?.limit
+      || current.limit.phase !== (allow ? "review" : "armed")) return;
+    const controller = new AbortController();
+    decision.current = controller;
+    pending.current = true;
+    const title = t(allow ? "orchestration.limitAllow" : "orchestration.limitCancel");
+    try {
+      const confirmed = await confirmAppDialog({
+        title, danger: true, confirmLabel: title, signal: controller.signal,
+        message: t(allow ? "orchestration.limitAllowConfirm" : "orchestration.limitCancelConfirm", {
+          alias: current.accountAlias, version: current.credentialGeneration, provider,
+        }),
+      });
+      if (!confirmed || !active.current || controller.signal.aborted) return;
+      setBusy("limit");
+      setStatus(undefined);
+      const recheck = { review: report.review, slotRef: current.slotRef, allow, confirmed };
+      const reply = await invoke<Catalog>("orchestration_provider_accounts", {
+        request: { generation, provider, recheck },
+      });
+      if (!active.current) return;
+      if (!recheckApplied(report, reply, current, allow)) throw new Error();
+      setReport(reply);
+      setStatus(allow ? "armed" : "withdrawn");
+    } catch {
+      if (active.current) { reset(); setStatus("unknown"); }
+    } finally {
+      pending.current = false;
+      decision.current = null;
+      if (active.current) setBusy(undefined);
+    }
+  }
+
   async function rotate(next?: Identity) {
     if (!report || pending.current || disabled || (next ? !next.rotateAtMs || expired || plan : !plan)) return;
     const at = next?.rotateAtMs ?? plan?.atMs;
@@ -153,6 +189,8 @@ function AccountSettings({ generation, disabled }: { generation: string; disable
       <p className="break-all" data-testid="fleet-login-active">{current
         ? t("orchestration.loginCurrent", { target: describe(current) })
         : t(report.requiresSelection ? "orchestration.loginStale" : "orchestration.loginNone")}</p>
+      {current?.limit && <FleetProviderLimit limit={current.limit}
+        busy={busy === "limit"} onDecision={(allow) => void recheck(allow)} />}
       {report.unavailable > 0 && <p role="status">{t("orchestration.loginInvalid", { count: report.unavailable })}</p>}
       {plan && <>
         <p className="break-all" data-testid="fleet-login-rotation">
@@ -176,6 +214,7 @@ function AccountSettings({ generation, disabled }: { generation: string; disable
           </select>
         </label>
         {chosen && <p className="break-all">{describe(chosen)}</p>}
+        {chosen?.limit && <FleetProviderLimit limit={chosen.limit} busy={false} />}
         <Button data-testid="fleet-login-select" disabled={!chosen || chosen.active} onClick={() => void change()}>
           {t("orchestration.loginChange")}
         </Button>
@@ -191,6 +230,8 @@ function AccountSettings({ generation, disabled }: { generation: string; disable
     {busy === "select" && <p role="status">{t("orchestration.loginSaving")}</p>}
     {status && <p data-testid="fleet-login-result" role={status === "failed" || status === "unknown" ? "alert" : "status"}>
       {t(status === "changed" ? "orchestration.loginChanged"
+        : status === "armed" ? "orchestration.limitSaved"
+        : status === "withdrawn" ? "orchestration.limitWithdrawn"
         : status === "planned" ? "orchestration.loginPlanned"
         : status === "cancelled" ? "orchestration.loginCancelled"
         : status === "unknown" ? "orchestration.loginUnknown" : "orchestration.loginFailed")}

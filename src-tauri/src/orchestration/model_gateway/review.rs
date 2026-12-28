@@ -54,6 +54,7 @@ pub(super) struct Permit {
 pub(super) struct Challenge {
     pub state: Arc<Bound>,
     pub access: Access,
+    pub stamp: super::limits::Stamp,
     pub operation: String,
     pub review: String,
     pub request: Projection,
@@ -118,10 +119,12 @@ pub(super) fn request(
     let operation = uuid::Uuid::new_v4().to_string();
     let now = now_ms();
     let expires = now.checked_add(TTL_MS).ok_or_else(denied)?;
-    let (access, default_route) = {
+    let (access, default_route, stamp) = {
         let store = owner.store_guard()?;
         check_count(&store, &state)?;
-        (state.access(&store)?, Choice::saved(&store)?)
+        let access = state.access(&store)?;
+        let stamp = access.limits.review(&store, &owner, now)?;
+        (access, Choice::saved(&store)?, stamp)
     };
     let review = digest(
         json!([
@@ -136,6 +139,7 @@ pub(super) fn request(
             access.epoch,
             access.account,
             access.ceiling,
+            stamp,
             state.manifest.provider(),
             state.manifest.endpoint(),
             request.beta,
@@ -150,6 +154,7 @@ pub(super) fn request(
     let challenge = Arc::new(Challenge {
         state,
         access,
+        stamp,
         operation,
         review,
         expires,
@@ -181,7 +186,7 @@ pub(super) fn request(
         challenge: challenge.clone(),
     };
     owner.commit_admitted(COMMAND,binding.epoch,|store|{
-        if binding.access(store)?!=challenge.access{return Err(denied());}
+        if binding.access(store)?!=challenge.access || challenge.access.limits.review(store,&owner,now_ms())?!=challenge.stamp{return Err(denied());}
         store.append_event(Some(&binding.run),&binding.dispatch,challenge.access.epoch,"model.requested",
             &json!({"taskId":binding.task,"operationId":challenge.operation,"expiresAtMs":expires}),now)
             .map_err(|e|store_msg_err(&e))?;
@@ -273,6 +278,7 @@ pub(crate) fn execute(
             {
                 let store = owner.store_guard()?;
                 if challenge.state.access(&store)? != challenge.access
+                    || challenge.access.limits.review(&store, owner, now_ms())? != challenge.stamp
                     || Choice::saved(&store)? != challenge.default_route
                 {
                     return Err(denied());
@@ -307,7 +313,7 @@ pub(crate) fn execute(
             "status":if waiting{"pending"}else{"sending"},"operationId":challenge.operation,
             "taskId":challenge.state.task,"review":challenge.review,"model":challenge.state.manifest.model,
             "ceiling":challenge.access.ceiling,"accountAlias":challenge.access.account,"expiresAtMs":challenge.expires,"endpoint":challenge.state.manifest.endpoint(),
-            "provider":challenge.state.manifest.provider()
+            "provider":challenge.state.manifest.provider(), "availabilityCheck":challenge.stamp.trial
         });
         if waiting {
             view["body"] = json!(challenge.request.body);

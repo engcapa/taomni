@@ -166,6 +166,20 @@ pub(super) fn upstream(
         .map_err(|_| denied())
 }
 
+pub(super) async fn record_limit(
+    receipt: &mut Receipt,
+    response: &mut reqwest::Response,
+    responses: bool,
+) -> Result<()> {
+    if response.status() != StatusCode::TOO_MANY_REQUESTS {
+        return Err(denied());
+    }
+    let signal = super::limits::signal::Signal::read(response.headers(), responses, now_ms());
+    let revision = receipt.limited(&signal)?;
+    let reason = super::limits::signal::reason(response, responses).await;
+    receipt.classify(&revision, reason)
+}
+
 async fn forward(registration: Registration, permit: Arc<Permit>) -> Result<Response<Body>> {
     let challenge = &registration.challenge;
     let manifest = &challenge.state.manifest;
@@ -186,10 +200,14 @@ async fn forward(registration: Registration, permit: Arc<Permit>) -> Result<Resp
         .execute(request)
         .await
         .map_err(|_| denied())?;
+    if response.status() == StatusCode::TOO_MANY_REQUESTS {
+        record_limit(&mut receipt, &mut response, manifest.responses()).await?;
+        return Err(denied());
+    }
     if !response.status().is_success() {
         if matches!(
             response.status().as_u16(),
-            400 | 401 | 403 | 404 | 413 | 422 | 429
+            400 | 401 | 403 | 404 | 413 | 422
         ) {
             receipt.finalize("failed")?;
         }

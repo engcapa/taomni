@@ -17,6 +17,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{fs, path::Path};
 
+mod recheck;
 mod rotation;
 pub(super) use rotation::due;
 
@@ -45,6 +46,8 @@ pub(crate) struct Request {
     activate: Option<Activation>,
     #[serde(default)]
     rotate: Option<rotation::Decision>,
+    #[serde(default)]
+    recheck: Option<recheck::Decision>,
 }
 
 #[derive(Deserialize)]
@@ -240,12 +243,17 @@ fn inventory(
         let id = &login.identity;
         let slot_ref = hash(&json!(["taomni.account.slot.v1", req.generation, login]));
         let instance = hash(&json!([req.generation, provider, id.issuer, id.instance]));
+        let limit = if super::model_gateway::reserved_slot(login.slot.as_deref()) {
+            Some(super::model_gateway::limits::Scope::new(login)?.project(store, service, now)?)
+        } else {
+            None
+        };
         items.push(json!({
             "slotRef":slot_ref,"active":selected,
             "accountAlias":id.account_alias(&req.generation),"instanceAlias":&instance[..16],
             "credentialGeneration":id.generation.to_string(),
             "modelBroker":super::model_gateway::reserved_slot(login.slot.as_deref()),
-            "ceiling":login.ceiling,
+            "ceiling":login.ceiling,"limit":limit,
         }));
         choices.push((slot_ref, entry));
     }
@@ -281,7 +289,14 @@ pub(crate) fn execute(
     {
         return Err(invalid());
     }
-    let result = if let Some(decision) = req.rotate.as_ref() {
+    let result = if let Some(decision) = req.recheck.as_ref() {
+        if req.activate.is_some() || req.rotate.is_some() {
+            return Err(invalid());
+        }
+        service.commit_admitted(COMMAND, epoch, |store| {
+            recheck::decide(service, store, epoch, &req, decision)
+        })?
+    } else if let Some(decision) = req.rotate.as_ref() {
         if req.activate.is_some() {
             return Err(invalid());
         }
@@ -354,6 +369,13 @@ fn activate(
 }
 
 fn persist(store: &OrchestrationStore, selection: &Selection, now: i64, pin: bool) -> Result<()> {
+    if let Some(prior) = chosen(store, &selection.login.identity.provider)? {
+        if super::model_gateway::reserved_slot(prior.login.slot.as_deref())
+            && (selection.suspended || prior.login != selection.login)
+        {
+            super::model_gateway::limits::Scope::new(&prior.login)?.cancel(store)?;
+        }
+    }
     let login = &selection.login;
     let mut values = vec![(key(&login.identity.provider), json!(selection))];
     if pin {

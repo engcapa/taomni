@@ -422,7 +422,9 @@ impl OrchestrationStore {
         now: i64,
     ) -> Result<(), OrchestrationError> {
         let inserted=self.conn.execute(
-            "INSERT OR IGNORE INTO budget_blocks(task_id,run_id,scope_key,reason,blocked_at_ms) VALUES(?1,?2,?3,?4,?5)",
+            "INSERT INTO budget_blocks(task_id,run_id,scope_key,reason,blocked_at_ms) VALUES(?1,?2,?3,?4,?5)
+             ON CONFLICT(task_id) DO UPDATE SET scope_key=excluded.scope_key,reason=excluded.reason,blocked_at_ms=excluded.blocked_at_ms
+             WHERE budget_blocks.run_id=excluded.run_id AND (budget_blocks.scope_key<>excluded.scope_key OR budget_blocks.reason<>excluded.reason)",
             params![task,run,scope,reason,now],
         ).map_err(|e|store_err("record budget block",e))?;
         if inserted == 1 {
@@ -639,7 +641,11 @@ impl OrchestrationStore {
                 run_id,
                 task_id,
                 &scope,
-                "orch.error.delegateBudgetScopeDenied",
+                if error.message_key == "orch.error.providerLimited" {
+                    "orch.error.providerLimited"
+                } else {
+                    "orch.error.delegateBudgetScopeDenied"
+                },
                 now,
             )?;
             return Ok(false);

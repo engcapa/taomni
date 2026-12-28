@@ -111,7 +111,7 @@ function Review({ epoch, ...target }: ModelTarget & { epoch: number }) {
           : t(route.mode === "settings" ? "orchestration.usageProxySettings" : "orchestration.usageProxyDirect");
         const confirmed = await confirmAppDialog({
           title: t("orchestration.modelSend"),
-          message: t("orchestration.modelConsent", {
+          message: (ticket.availabilityCheck ? t("orchestration.limitTrial") + "\n" : "") + t("orchestration.modelConsent", {
             model: ticket.model, endpoint: ticket.endpoint, account: ticket.accountAlias, via,
             pricing, bytes: new TextEncoder().encode(preview.body).length,
           }),
@@ -137,7 +137,7 @@ function Review({ epoch, ...target }: ModelTarget & { epoch: number }) {
       if (allow) {
         setReport({ status: "sending", ...request, taskId: target.taskId, operationId: ticket.operationId,
           provider: ticket.provider, review: ticket.review, model: ticket.model, endpoint: ticket.endpoint, accountAlias: ticket.accountAlias,
-          ceiling: ticket.ceiling, expiresAtMs: ticket.expiresAtMs });
+          availabilityCheck: ticket.availabilityCheck, ceiling: ticket.ceiling, expiresAtMs: ticket.expiresAtMs });
       } else setResult("cancelled");
     } catch {
       if (live()) { clear(); setResult("invalid"); }
@@ -162,6 +162,7 @@ function Review({ epoch, ...target }: ModelTarget & { epoch: number }) {
       <p className="break-all" data-testid="fleet-model-target">
         {ticket.model} · {ticket.accountAlias} · {ticket.endpoint} · {pricing}
       </p>
+      {ticket.availabilityCheck && <p role="status" data-testid="fleet-model-availability">{t("orchestration.limitTrial")}</p>}
       {preview && <>
         <p>{t("orchestration.modelExpiry", { time: new Date(preview.expiresAtMs).toLocaleTimeString() })}</p>
         {preview.beta && <p className="break-all">anthropic-beta · {preview.beta}</p>}

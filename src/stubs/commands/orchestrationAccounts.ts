@@ -3,8 +3,8 @@
 export function accountFixture(args: Record<string, unknown>, generation: string) {
   const request = args.request as Record<string, unknown> | undefined;
   const mode = new URLSearchParams(window.location.search).get("fleetFixture");
-  if ((mode !== "account-review" && mode !== "account-rotation")
-    || request?.generation !== generation || request.activate !== undefined || request.rotate !== undefined
+  if ((mode !== "account-review" && mode !== "account-rotation" && mode !== "account-limits")
+    || request?.generation !== generation || request.activate !== undefined || request.rotate !== undefined || request.recheck !== undefined
     || !["claude-code", "codex"].includes(String(request.provider))) {
     throw new Error("Native account review required");
   }
@@ -18,6 +18,21 @@ export function accountFixture(args: Record<string, unknown>, generation: string
     modelBroker: i === 1,
     ceiling: i === 1 ? { requestNanoUsd: "250000000", requests: 3, totalNanoUsd: "750000000" } : null,
   }));
+  if (mode === "account-limits") {
+    const armed = provider === "codex";
+    const observedAtMs = Date.now() - 60000;
+    const source = armed ? "responses" : "messages";
+    const limit = {
+      source, phase: armed ? "armed" : "review", cause: armed ? "unknown" : "quota",
+      observedAtMs, retryAtMs: null, expiresAtMs: armed ? Date.now() + 220000 : null, revision: crypto.randomUUID(),
+    };
+    return { generation, provider, review: "c".repeat(64), unavailable: 0, requiresSelection: false,
+      items: [
+        { ...items[0], modelBroker: true, limit },
+        { ...items[1], limit: { ...limit, phase: "waiting", cause: "rate",
+          retryAtMs: Date.now() + 60000, expiresAtMs: null, revision: crypto.randomUUID() } },
+      ] };
+  }
   if (mode === "account-rotation") {
     const atMs = 4102444800000;
     const planned = provider === "codex";
@@ -35,13 +50,13 @@ export function modelFixture(args: Record<string, unknown>, generation: string) 
   const request = args.request as Record<string, unknown> | undefined;
   const mode = new URLSearchParams(window.location.search).get("fleetFixture");
   const codex = mode === "responses-review";
-  if ((!codex && mode !== "model-review" && mode !== "model-exercise")
+  if ((!codex && mode !== "account-limits" && mode !== "model-review" && mode !== "model-exercise")
     || request?.generation !== generation || request.dispatchId !== "disp-141" || request.answer !== undefined) {
     throw new Error("Native model approval required");
   }
   const model = codex ? "gpt-example" : "claude-example";
   return {
-    previewOnly: true, exercise: mode === "model-exercise", generation, dispatchId: "disp-141", taskId: "T-141",
+    availabilityCheck: mode === "account-limits", previewOnly: true, exercise: mode === "model-exercise", generation, dispatchId: "disp-141", taskId: "T-141",
     status: "pending", operationId: "10000000-0000-4000-8000-000000000000", review: "a".repeat(64),
     ceiling: { requestNanoUsd: "250000000", requests: 3, totalNanoUsd: "750000000" },
     model, accountAlias: "b".repeat(16), provider: codex ? "codex" : "claude-code",
