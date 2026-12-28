@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setLocale } from "../../../lib/i18n";
-import { enqueuePendingLocalHtml, PENDING_LOCAL_HTML_KEY, readPendingLocalHtml } from "../../../lib/browser/localHtmlRecovery";
+import { enqueuePendingLocalHtml, PENDING_LOCAL_HTML_KEY, readPendingLocalHtml } from "../../../lib/openFile/localHtmlRecovery";
 
 const mocks = vi.hoisted(() => ({
   openLocalHtml: vi.fn(),

@@ -171,6 +171,20 @@ describe("openLocalHtml single entry transaction", () => {
 });
 
 describe("reopenLocalHtmlTab for restored needsOpen tabs", () => {
+  it("does not publish a late reopen receipt or failure after a change of owner", async () => {
+    for (const fails of [false, true]) {
+      let current = true;
+      mocks.applyBrowserAction.mockImplementationOnce(async () => {
+        current = false;
+        if (fails) throw { code: "NOT_FOUND", retryable: false };
+        return { accepted: true };
+      });
+      await expect(reopenLocalHtmlTab({
+        tabId: "tab-restored", path: "/docs/report.html", source: "local", stillCurrent: () => current,
+      })).resolves.toEqual({ kind: "stale" });
+    }
+  });
+
   it("grants the file and applies local.open{tabId} without request_open", async () => {
     const outcome = await reopenLocalHtmlTab({ tabId: "tab-restored", path: "/docs/report.html", source: "local", readOnlyReason: "Read only" });
     expect(mocks.grant).toHaveBeenCalledWith({ path: "/docs/report.html", source: "local", readOnlyReason: "Read only" });

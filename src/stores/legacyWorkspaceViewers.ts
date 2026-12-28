@@ -3,7 +3,7 @@ import { workspaceFileTabId, workspaceFileTabRef } from "../lib/workspaceFileTar
 import {
   commitWorkspacePendingLocalHtml, isRetiredPreviewViewer, rollbackWorkspacePendingLocalHtml,
   stageWorkspacePendingLocalHtml, workspacePendingRef,
-} from "../lib/browser/localHtmlRecovery";
+} from "../lib/openFile/localHtmlRecovery";
 import type { PlatformWorkspace, WorkspaceIsolatedTab } from "./workspacePlatformStore";
 
 /**

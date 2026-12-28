@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { createDefaultWorkspace, type WorkspaceIsolatedTab } from "./workspacePlatformStore";
 import { migrateLocalViewerTabs } from "./legacyWorkspaceViewers";
 import { workspaceFileTabId } from "../lib/workspaceFileTarget";
-import { readPendingLocalHtml } from "../lib/browser/localHtmlRecovery";
+import { readPendingLocalHtml } from "../lib/openFile/localHtmlRecovery";
 
 describe("legacy workspace viewers", () => {
   const workspace = createDefaultWorkspace();

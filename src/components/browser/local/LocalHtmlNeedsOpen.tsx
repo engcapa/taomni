@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
+import { Button } from "../../ui/Button";
 import { FileQuestion, FolderOpen, RefreshCw, ShieldAlert, ExternalLink, X } from "lucide-react";
 import type { BrowserTab } from "../../../lib/ipc/browser";
 import { useT } from "../../../lib/i18n";
@@ -30,34 +31,49 @@ export function LocalHtmlNeedsOpen({ tab, active }: LocalHtmlNeedsOpenProps) {
   const path = local?.path ?? "";
   const readOnlyReason = local?.readOnlyReason;
   const source = local?.source ?? "local";
-  const [busy, setBusy] = useState(false);
+  const operation = useRef<AbortController | null>(null);
+  const [busy, setBusy] = useState<"open" | "relocate" | "remove" | null>(null);
   const [error, setError] = useState<OpenFailure | null>(null);
   const missing = error?.code === "NOT_FOUND";
 
-  const open = async (targetPath = path) => {
-    if (busy || !targetPath) return;
-    setBusy(true);
+  useLayoutEffect(() => {
+    setBusy(null);
     setError(null);
+    return () => {
+      operation.current?.abort();
+      operation.current = null;
+    };
+  }, [active, tab.id, tab.navId, local?.documentGeneration, path, source, readOnlyReason]);
+
+  const run = async (action: "open" | "relocate" | "remove") => {
+    if (!active || operation.current) return;
+    const controller = new AbortController();
+    operation.current = controller;
+    const { signal } = controller;
+    setBusy(action);
+    if (action !== "relocate") setError(null);
     try {
-      const outcome = await reopenLocalHtmlTab({ tabId: tab.id, path: targetPath, source, readOnlyReason });
-      if (outcome.kind === "failed") setError({ code: outcome.code, detail: outcome.detail, retryable: outcome.retryable });
+      if (action === "remove") {
+        await applyBrowserAction({ type: "close", tabId: tab.id });
+        return;
+      }
+      const targetPath = action === "relocate" ? await selectFilePath(path) : path;
+      if (signal.aborted || !targetPath) return;
+      setError(null);
+      const outcome = await reopenLocalHtmlTab({ tabId: tab.id, path: targetPath, source, readOnlyReason, signal });
+      if (!signal.aborted && outcome.kind === "failed") {
+        setError({ code: outcome.code, detail: outcome.detail, retryable: outcome.retryable });
+      }
     } catch (cause) {
-      setError({ code: "UNAVAILABLE", detail: cause instanceof Error ? cause.message : String(cause), retryable: true });
+      if (!signal.aborted) {
+        setError({ code: "UNAVAILABLE", detail: cause instanceof Error ? cause.message : String(cause), retryable: true });
+      }
     } finally {
-      setBusy(false);
+      if (operation.current === controller) {
+        operation.current = null;
+        setBusy(null);
+      }
     }
-  };
-  const removeTab = async () => {
-    if (busy) return;
-    setBusy(true);
-    try { await applyBrowserAction({ type: "close", tabId: tab.id }); }
-    catch (cause) { setError({ code: "UNAVAILABLE", detail: cause instanceof Error ? cause.message : String(cause), retryable: true }); }
-    finally { setBusy(false); }
-  };
-  const relocate = async () => {
-    let picked: string | null = null;
-    try { picked = await selectFilePath(path); } catch { picked = null; }
-    if (picked) await open(picked);
   };
   const showInExplorer = () => { void openExplorer(parentPath(path)).catch(() => undefined); };
   const systemOpen = () => { void sftpOpenPath(path).catch((cause) => setError({ code: "UNAVAILABLE", detail: cause instanceof Error ? cause.message : String(cause), retryable: false })); };
@@ -77,27 +93,27 @@ export function LocalHtmlNeedsOpen({ tab, active }: LocalHtmlNeedsOpenProps) {
       )}
       <div className="html-needs-open-actions">
         {!missing && (
-          <button type="button" className="fv-button" data-testid="html-needs-open-open" disabled={busy || !path} onClick={() => void open()}>
-            <ShieldAlert />{busy ? t("html.loading") : t("html.restoreOpen")}
-          </button>
+          <Button type="button" className="fv-button" data-testid="html-needs-open-open" busy={busy === "open"} disabled={!!busy || !path} onClick={() => void run("open")}>
+            <ShieldAlert />{t("html.restoreOpen")}
+          </Button>
         )}
-        <button type="button" className="fv-button" data-testid="html-needs-open-relocate" disabled={busy} onClick={() => void relocate()}>
+        <Button type="button" className="fv-button" data-testid="html-needs-open-relocate" busy={busy === "relocate"} disabled={!!busy} onClick={() => void run("relocate")}>
           <FolderOpen />{t("html.relocate")}
-        </button>
-        <button type="button" className="fv-button" data-testid="html-needs-open-explorer" disabled={!path} onClick={showInExplorer}>
+        </Button>
+        <Button type="button" className="fv-button" data-testid="html-needs-open-explorer" disabled={!path} onClick={showInExplorer}>
           <FolderOpen />{t("html.openInExplorer")}
-        </button>
-        <button type="button" className="fv-button" data-testid="html-needs-open-system" disabled={!path} onClick={systemOpen}>
+        </Button>
+        <Button type="button" className="fv-button" data-testid="html-needs-open-system" disabled={!path} onClick={systemOpen}>
           <ExternalLink />{t("html.systemApp")}
-        </button>
+        </Button>
         {error?.retryable && !missing && (
-          <button type="button" className="fv-button" data-testid="html-needs-open-retry" disabled={busy} onClick={() => void open()}>
+          <Button type="button" className="fv-button" data-testid="html-needs-open-retry" busy={busy === "open"} disabled={!!busy} onClick={() => void run("open")}>
             <RefreshCw />{t("html.retry")}
-          </button>
+          </Button>
         )}
-        <button type="button" className="fv-button" data-testid="html-needs-open-remove" disabled={busy} onClick={() => void removeTab()}>
+        <Button type="button" className="fv-button" data-testid="html-needs-open-remove" busy={busy === "remove"} disabled={!!busy} onClick={() => void run("remove")}>
           <X />{t("html.restoreRemove")}
-        </button>
+        </Button>
       </div>
     </div>
   );

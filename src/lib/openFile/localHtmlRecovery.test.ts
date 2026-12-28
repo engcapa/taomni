@@ -106,6 +106,24 @@ describe("legacy Explorer tab conversion", () => {
 });
 
 describe("pending local reference store", () => {
+  it("never revives temporary sources or persists old capability fields during a later merge", () => {
+    const ref = {
+      docKey: "/docs/a.html", path: "/docs/a.html", name: "a.html", source: "local" as const,
+      origin: "viewer-tabs" as const, addedAt: 123, readOnlyReason: "Read only",
+    };
+    const raw = JSON.stringify([
+      { ...ref, token: "retired", grantId: "retired", allowNetwork: true, allowScripts: true },
+      ...["remote-temp", "mail-attachment", "unknown"].map((source) => ({
+        ...ref, docKey: "/" + source, path: "/" + source + ".htm", source,
+      })),
+    ]);
+    localStorage.setItem(PENDING_LOCAL_HTML_KEY, raw);
+    expect(readPendingLocalHtml()).toEqual([ref]);
+    expect(localStorage.getItem(PENDING_LOCAL_HTML_KEY)).toBe(raw);
+    expect(enqueuePendingLocalHtml([ref])).toBe(true);
+    expect(JSON.parse(localStorage.getItem(PENDING_LOCAL_HTML_KEY)!)).toEqual([ref]);
+  });
+
   it("dedupes by document identity, removes items and reports storage failures without throwing", () => {
     const ref = (path: string, origin: "viewer-tabs" | "explorer-tabs" = "viewer-tabs") => ({
       docKey: path, path, name: path.split("/").pop()!, source: "local" as const, origin, addedAt: 1,

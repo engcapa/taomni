@@ -6,7 +6,7 @@ import { validateLayoutTree, validateTreeGroupConsistency, type LayoutNode } fro
 import {
   commitWorkspacePendingLocalHtml, rollbackWorkspacePendingLocalHtml, stageWorkspacePendingLocalHtml,
   workspacePendingRef,
-} from "../../../../lib/browser/localHtmlRecovery";
+} from "../../../../lib/openFile/localHtmlRecovery";
 import type { WorkspaceLayoutSnapshotV2 } from "../workspaceLayoutPersistence";
 
 const kinds = new Set<EditorKind>(["code", "markdown", "notepad", "table", "module", "image", "html", "archive"]);

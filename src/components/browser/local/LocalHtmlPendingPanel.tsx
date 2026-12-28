@@ -4,7 +4,7 @@ import { useT } from "../../../lib/i18n";
 import {
   PENDING_LOCAL_HTML_EVENT, PENDING_LOCAL_HTML_KEY, readPendingLocalHtml, removePendingLocalHtml,
   type PendingLocalHtmlRef,
-} from "../../../lib/browser/localHtmlRecovery";
+} from "../../../lib/openFile/localHtmlRecovery";
 import { openLocalHtml } from "../../../lib/browser/openLocalHtml";
 import { ensureLegacyHtmlPreferencesMigrated } from "../../../lib/browser/localHtmlPreferences";
 import { documentPathKey } from "../../../lib/openFile/pathIdentity";

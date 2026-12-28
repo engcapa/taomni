@@ -8,7 +8,7 @@ import { useAppStore } from "../../stores/appStore";
 import { useWorkspacePlatformStore } from "../../stores/workspacePlatformStore";
 import { useDocumentStore } from "../../stores/documentStore";
 import type { Tab } from "../../types";
-import { convertLegacyViewerTabs, enqueuePendingLocalHtml, isRetiredPreviewViewer } from "../browser/localHtmlRecovery";
+import { convertLegacyViewerTabs, enqueuePendingLocalHtml, isRetiredPreviewViewer } from "./localHtmlRecovery";
 import { classifyFile } from "./classifyFile";
 
 export const VIEWER_TABS_KEY = "taomni.viewer.tabs.v1";

@@ -2,7 +2,7 @@ import { workspaceForViewer } from "../openFile/openDocumentWorkspace";
 import { isDocumentWorkspace, type DocumentWorkspace } from "../documentWorkspaces";
 import type { Tab } from "../../types";
 import { supportsFileViewer } from "../openFile/classifyFile";
-import { convertLegacyExplorerTabs, enqueuePendingLocalHtml, isDurableFileViewer } from "../browser/localHtmlRecovery";
+import { convertLegacyExplorerTabs, enqueuePendingLocalHtml, isDurableFileViewer } from "../openFile/localHtmlRecovery";
 
 export const EXPLORER_TABS_KEY = "taomni.explorer.tabs.v1";
 export const EXPLORER_RESTORE_KEY = "taomni.explorer.restoreTabs.v1";

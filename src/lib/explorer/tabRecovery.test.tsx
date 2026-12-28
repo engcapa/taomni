@@ -6,7 +6,7 @@ import { useAppStore } from "../../stores/appStore";
 import { useExplorerStore } from "../../stores/explorerStore";
 import type { Tab } from "../../types";
 import { useWorkspacePlatformStore } from "../../stores/workspacePlatformStore";
-import { readPendingLocalHtml } from "../browser/localHtmlRecovery";
+import { readPendingLocalHtml } from "../openFile/localHtmlRecovery";
 
 const explorer: Tab = { id: "files", type: "file-browser", title: "Current", closable: true,
   sessionId: "saved", fileBrowser: { initialPath: "/current", explorer: true } };

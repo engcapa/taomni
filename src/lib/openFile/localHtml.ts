@@ -95,6 +95,7 @@ export async function openLocalHtmlWithProvider(
       source: request.source,
     };
   } catch (error) {
-    return provider.failure(error);
+    const reason = obsolete();
+    return reason ? { kind: reason } : provider.failure(error);
   }
 }

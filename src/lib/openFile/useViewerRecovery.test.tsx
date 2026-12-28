@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { useEffect } from "react";
 import { useAppStore } from "../../stores/appStore";
 import { useDocumentStore } from "../../stores/documentStore";
-import { readPendingLocalHtml } from "../browser/localHtmlRecovery";
+import { readPendingLocalHtml } from "./localHtmlRecovery";
 const originalDocument = globalThis.document;
 beforeEach(() => {
   localStorage.clear(); useDocumentStore.setState({ documents: {} });

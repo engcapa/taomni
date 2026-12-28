@@ -16,6 +16,7 @@ import { ensureLegacyHtmlPreferencesMigrated } from "./localHtmlPreferences";
 import { documentPathKey } from "../openFile/pathIdentity";
 import { applyBrowserAction, useBrowserStore } from "../../stores/browserStore";
 
+import { reopenLocalHtmlWithProvider } from "../openFile/reopenLocalHtml";
 import { openLocalHtmlWithProvider, type LocalHtmlOpenSource, type OpenLocalHtmlRequest, type LocalHtmlFailure } from "../openFile/localHtml";
 export type { LocalHtmlOpenSource, OpenLocalHtmlRequest } from "../openFile/localHtml";
 
@@ -148,40 +149,22 @@ export async function reopenLocalHtmlTab(args: {
   source: string;
   readOnlyReason?: string;
   stillCurrent?: () => boolean;
+  signal?: AbortSignal;
 }): Promise<LocalHtmlOpenOutcome> {
-  if (!args.tabId) return { kind: "failed", code: "NOT_FOUND", detail: "The local tab is no longer available.", retryable: false };
-  if (args.stillCurrent?.() === false) return { kind: "stale" };
-  const migration = ensureLegacyHtmlPreferencesMigrated().catch(() => undefined);
-  let grantPath = args.path;
-  try {
-    const grant = await browserLocalGrant({
-      path: args.path,
-      source: args.source,
-      ...(args.source === "mail-attachment" ? {requestId:nextBrowserRequestId("reopen")} : {}),
-      ...(args.readOnlyReason ? { readOnlyReason: args.readOnlyReason } : {}),
-    });
-    if (!grant?.grantId) {
-      return { kind: "failed", code: "UNAVAILABLE", detail: "The local file could not be granted.", retryable: true };
-    }
-    grantPath = grant.path || args.path;
-    await migration;
-    if (args.stillCurrent?.() === false) return { kind: "stale" };
-    const opened = await applyBrowserAction({
-      type: "local.open",
-      tabId: args.tabId,
-      grantId: grant.grantId,
-    });
-    if (!opened?.accepted) {
-      return {
-        kind: "failed",
-        code: "STALE_OWNER",
-        detail: "The browser tab changed while reopening. Try again.",
-        retryable: true,
-      };
-    }
-    return { kind: "reused", tabId: args.tabId, reference: `browser:${args.tabId}`, disposition: "focused", path: grantPath, source: args.source as LocalHtmlOpenSource };
-  } catch (error) {
-    if (toBrowserError(error).code === "CANCELLED") return { kind: "cancelled" };
-    return failureFrom(error);
-  }
+  const result = await reopenLocalHtmlWithProvider({
+    preparePolicy: ensureLegacyHtmlPreferencesMigrated,
+    nextRequestId: () => nextBrowserRequestId("reopen"),
+    grant: browserLocalGrant,
+    async reopen(tabId, grantId) {
+      const opened = await applyBrowserAction({ type: "local.open", tabId, grantId });
+      return Boolean(opened?.accepted);
+    },
+    reference: id => `browser:${id}`,
+    failure: error => toBrowserError(error).code === "CANCELLED" ? { kind: "cancelled" } : failureFrom(error),
+  }, { ...args, ownerId: args.tabId });
+  if (result.kind === "failed" || result.kind === "stale" || result.kind === "cancelled") return result;
+  return {
+    kind: result.kind, tabId: result.ownerId, reference: result.previewRef,
+    disposition: result.disposition, path: result.path, source: result.source,
+  };
 }

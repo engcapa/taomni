@@ -615,8 +615,27 @@ describe("LocalHtmlPane needs-open recovery card", () => {
     expect(mocks.applyBrowserAction).not.toHaveBeenCalled();
     fireEvent.click(screen.getByTestId("html-needs-open-open"));
     await waitFor(() => expect(mocks.reopenLocalHtmlTab).toHaveBeenCalledWith({
-      tabId: "tab-1", path: "/docs/report.html", source: "local", readOnlyReason: undefined,
+      tabId: "tab-1", path: "/docs/report.html", source: "local", readOnlyReason: undefined, signal: expect.any(AbortSignal),
     }));
+  });
+
+  it("ignores a file picker result delivered after the restored owner changes", async () => {
+    let finish!: (path: string) => void;
+    mocks.selectFilePath.mockImplementationOnce(() => new Promise<string>((resolve) => { finish = resolve; }));
+    const first = makeTab({ needsOpen: true, preview: undefined });
+    const next = makeTab({ needsOpen: true, preview: undefined, path: "/new.htm" }, { id: "tab-2" });
+    const pane = render(<LocalHtmlPane tab={first} active />);
+    const relocate = screen.getByTestId("html-needs-open-relocate");
+    fireEvent.click(relocate);
+    expect(relocate).toHaveAttribute("aria-busy", "true");
+    expect(screen.getByTestId("html-needs-open-open")).toBeDisabled();
+    fireEvent.click(relocate);
+    expect(mocks.selectFilePath).toHaveBeenCalledTimes(1);
+    pane.rerender(<LocalHtmlPane tab={next} active />);
+    await act(async () => finish("/old.htm"));
+    expect(mocks.reopenLocalHtmlTab).not.toHaveBeenCalled();
+    expect(screen.getByTestId("html-needs-open-open")).toBeEnabled();
+    expect(screen.getByTestId("html-needs-open-path")).toHaveTextContent("/new.htm");
   });
 
   it("reports a missing file with relocate, Explorer, system-open and remove actions", async () => {

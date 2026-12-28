@@ -12,8 +12,8 @@
  * The pending list is committed before the cleaning snapshot is written back;
  * a failed write leaves the old record intact so the conversion can be retried.
  */
-import { documentPathKey } from "../openFile/pathIdentity";
-import { supportsFileViewer } from "../openFile/classifyFile";
+import { documentPathKey } from "./pathIdentity";
+import { supportsFileViewer } from "./classifyFile";
 import type { FileViewerTabInfo, Tab } from "../../types";
 
 export const PENDING_LOCAL_HTML_KEY = "taomni.browser.localHtmlPending.v1";
@@ -55,13 +55,9 @@ function basename(path: string): string {
   return parts[parts.length - 1] ?? path;
 }
 
-function safeSource(value: unknown): "local" | "remote-temp" | "mail-attachment" {
-  return value === "remote-temp" || value === "mail-attachment" ? value : "local";
-}
-
 function makePendingRef(viewer: LocalHtmlLikeViewer, origin: PendingLocalHtmlOrigin): PendingLocalHtmlRef | null {
   if (typeof viewer.path !== "string" || !viewer.path.trim()) return null;
-  const source = safeSource(viewer.source);
+  const source = viewer.source ?? "local";
   // Temporary copies and old read-only attachments never become durable
   // recovery references. They are simply dropped from the restored set.
   if (source !== "local") return null;
@@ -78,20 +74,41 @@ function makePendingRef(viewer: LocalHtmlLikeViewer, origin: PendingLocalHtmlOri
   };
 }
 
+/** Parse the shared legacy key without granting authority to persisted fields.
+ * Do not spread the stored object: subsequent writes must never copy old
+ * permissions, request tokens or arbitrary display metadata back to disk.
+ */
+function durableReference(value: unknown): PendingLocalHtmlRef | null {
+  if (!value || typeof value !== "object") return null;
+  const ref = value as Partial<PendingLocalHtmlRef>;
+  if (ref.source !== "local" || typeof ref.path !== "string" || !ref.path.trim()
+    || typeof ref.docKey !== "string" || !ref.docKey
+    || (ref.origin !== "viewer-tabs" && ref.origin !== "explorer-tabs"
+      && ref.origin !== "workspace-tabs" && ref.origin !== "workspace-layout")) return null;
+  if (ref.readOnlyReason !== undefined && typeof ref.readOnlyReason !== "string") return null;
+  const view: PendingLocalHtmlRef["view"] = {};
+  const device = ref.view?.device;
+  if (device === "desktop" || device === "tablet" || device === "mobile") view.device = device;
+  if (typeof ref.view?.zoom === "number" && Number.isFinite(ref.view.zoom)) view.zoom = ref.view.zoom;
+  return {
+    docKey: documentPathKey(ref.path),
+    path: ref.path,
+    name: basename(ref.path),
+    source: "local",
+    origin: ref.origin,
+    addedAt: typeof ref.addedAt === "number" && Number.isFinite(ref.addedAt) ? ref.addedAt : 0,
+    ...(ref.readOnlyReason ? { readOnlyReason: ref.readOnlyReason } : {}),
+    ...(Object.keys(view).length ? { view } : {}),
+  };
+}
+
 function readPendingRaw(): PendingLocalHtmlRef[] {
   try {
     const raw = localStorage.getItem(PENDING_LOCAL_HTML_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw) as unknown;
     if (!Array.isArray(parsed)) return [];
-    return parsed.filter((item): item is PendingLocalHtmlRef => {
-      if (!item || typeof item !== "object") return false;
-      const ref = item as Partial<PendingLocalHtmlRef>;
-      return typeof ref.docKey === "string" && ref.docKey.length > 0
-        && typeof ref.path === "string" && ref.path.length > 0
-        && (ref.source === "local" || ref.source === "remote-temp" || ref.source === "mail-attachment")
-        && ["viewer-tabs", "explorer-tabs", "workspace-tabs", "workspace-layout"].includes(String(ref.origin));
-    });
+    return parsed.map(durableReference).filter((ref): ref is PendingLocalHtmlRef => ref !== null);
   } catch { return []; }
 }
 
@@ -114,8 +131,9 @@ export function enqueuePendingLocalHtml(refs: readonly PendingLocalHtmlRef[]): b
   const existing = readPendingLocalHtml();
   const seen = new Set(existing.map((ref) => ref.docKey));
   const merged = [...existing];
-  for (const ref of refs) {
-    if (seen.has(ref.docKey)) continue;
+  for (const candidate of refs) {
+    const ref = durableReference(candidate);
+    if (!ref || seen.has(ref.docKey)) continue;
     seen.add(ref.docKey);
     merged.push(ref);
   }

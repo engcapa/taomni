@@ -5,7 +5,8 @@ description: >-
   workspace project tree opens an HTML file with declared local CSS/image
   resources, reopens the same document without duplicating its owner, opens
   a separate .htm file, closes both and reopens the second source. Check
-  sandbox, blocked network and original bytes. Native uses package preview;
+  sandbox, blocked network and original bytes. A seeded recovery list must
+  expose only durable local references and require an explicit reopen. Native uses package preview;
   browser uses the fixture renderer. No claim of isolated final grant lifetime,
   mail/remote attachment authority, symlink race or process-level isolation.
 modes: [browser, native]
@@ -78,6 +79,31 @@ steps:
 - assert_attribute: {selector: '[data-testid="html-frame"]', name: referrerpolicy, equals: no-referrer}
 - assert_no_runtime_errors: null
 - screenshot: bv2-workspace-html-owner.png
+- click: '[data-testid="browser-tab"][data-active="true"] [data-testid="browser-tab-close"]'
+- wait_for: '[data-testid="browser-home"]'
+- seed_storage:
+    key: taomni.browser.localHtmlPending.v1
+    value: >-
+      [{"docKey":"old-report","path":"${fixture.file_open_root}/report.html","name":"report.html","origin":"viewer-tabs","source":"local","addedAt":1,"allowNetwork":true,"token":"retired"},
+       {"docKey":"old-attachment","path":"${fixture.file_open_root}/preview-owner.htm","name":"preview-owner.htm","origin":"explorer-tabs","source":"mail-attachment","addedAt":2},
+       {"docKey":"old-temp","path":"${fixture.file_open_root}/remote.htm","name":"remote.htm","origin":"workspace-tabs","source":"remote-temp","addedAt":3}]
+- reload_window: null
+- click: '[data-testid="side-tab-browser"]'
+- wait_for: '[data-testid="html-pending-card"]'
+- assert_count: {selector: '[data-testid="html-pending-card"]', equal: 1}
+- assert_text: {selector: '[data-testid="html-pending-path"]', contains: report.html}
+- assert_count: {selector: '[data-testid="html-frame"]', equal: 0}
+- assert_count: {selector: '[data-testid="browser-tab"][data-kind="local"]', equal: 0}
+- click: '[data-testid="html-pending-open"]'
+- wait_for: '[data-testid="html-preview"][data-loaded="true"]'
+- assert_attribute: {selector: '[data-testid="html-frame"]', name: sandbox, equals: allow-scripts}
+- assert_text: {selector: '[data-testid="html-network-banner"]', contains: Network requests blocked}
+- assert_count: {selector: '[data-testid="browser-tab"][data-kind="local"]', equal: 1}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/report.html', sha256: '${fixture.file_open_html_sha}'}
+- click: '[data-testid="browser-tab"][data-active="true"] [data-testid="browser-tab-close"]'
+- wait_for: '[data-testid="browser-home"]'
+- assert_count: {selector: '[data-testid="html-pending-card"]', equal: 0}
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -115,6 +141,23 @@ verification:
     - {step: 61, expectation: 'The reopened frame suppresses the referrer so its capability URL is not disclosed.'}
     - {step: 62, expectation: 'No runtime errors occurred.'}
     results: [38, 40, 41, 43, 45, 46, 48, 49, 56, 58, 59, 60, 61, 62]
+  - id: V-02-EXPLICIT-RESTORE
+    requirement: Recovery keeps only a local path and requires a fresh authorized open without inheriting a stored network permission.
+    ui_standard: [UI-TAB-03, UI-SRF-01]
+    actions: [64, 66, 67, 68, 74, 80]
+    checkpoints:
+    - {step: 70, expectation: 'Neither temporary source became a durable card.'}
+    - {step: 71, expectation: 'The remaining reference is the local report.'}
+    - {step: 72, expectation: 'No frame is mounted before the explicit action.'}
+    - {step: 73, expectation: 'No local owner opened on startup.'}
+    - {step: 75, expectation: 'The explicit action loads the report.'}
+    - {step: 76, expectation: 'The new document is sandboxed.'}
+    - {step: 77, expectation: 'The persisted remote permission is not honored.'}
+    - {step: 78, expectation: 'The explicit action opens exactly one owner.'}
+    - {step: 79, expectation: 'Recovery left the original file unchanged.'}
+    - {step: 82, expectation: 'The consumed reference is gone on returning home.'}
+    - {step: 83, expectation: 'No runtime errors occurred during recovery.'}
+    results: [70, 71, 72, 73, 75, 76, 77, 78, 79, 82, 83]
   native:
   - {check: Actual workspace file opening and native local preview, method: automated, reason: Native QA release drives real project tree and package preview.}
   - {check: Other platform transport and full grant lifetime, method: external, reason: Separate native authority and platform tests must prove these boundaries.}
