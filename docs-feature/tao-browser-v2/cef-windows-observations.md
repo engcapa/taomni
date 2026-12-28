@@ -175,6 +175,31 @@ Cleanup left zero Job members, removed the temporary AppContainer and restored i
 | Both container records | `2583a20527d2ad4e3b2c2c1d5095317712249b8c638fad32471dd4c45560eecc` |
 | Operator log `_local/bv2-f13c-registered-deny2.log` | `59d6f17caebfe3893349102ca0136db7c62f76b1008f8da46f272ace551aca56` |
 
+## Windows installation capability comparison (2026-12-29)
+
+The [pinned Chromium launch policy](https://github.com/chromium/chromium/blob/5ff9b21a37fbc784561076fb23670ae4694bb605/sandbox/policy/win/sandbox_win.cc#L393-L395) requests [lpacChromeInstallFiles](https://github.com/chromium/chromium/blob/5ff9b21a37fbc784561076fb23670ae4694bb605/sandbox/policy/win/lpac_capability.h) and registryRead for its LPAC utility processes. Windows distinguishes a package SID from a named capability. In the signed run above the exact network package had access, yet the renderer and storage startup thread checks failed. To separate those observations, the new `loader_check.py --compare-install <control_sha256> <marker_sha256>` uses six disposable copies of a two-file inert program. Each copy uses the same protected staging layout as the engine. It never starts CEF or changes trust.
+
+Each row used a separate AppContainer and one kill-on-close Job. Both LPAC variants request registryRead. Only the second requests the named installation capability. Neither requests networking. The observer checks actual package membership, LPAC group behavior, effective installation access, the directory and file descriptors, load status, the startup thread and both process exits. Two additional AccessCheck observations use identification-only copies of the launcher's token at medium and low integrity. Neither copy is assigned to a thread or process. The low reader is a controlled comparison and does not reproduce the full Chromium token.
+
+| User RX plus additional grant | Medium reader RX | Low reader RX | LPAC without installation capability | LPAC with installation capability |
+|---|---|---|---|---|
+| None | yes | yes | `0xC0000135` | `0xC0000135` |
+| Exact AppContainer package SID | yes | no | loaded marker | loaded marker |
+| lpacChromeInstallFiles | yes | yes | `0xC0000135` | loaded marker |
+
+The reader results agreed for all three objects in each row. Changing only the type of grant in the comparison distinguished the low reader from the package loader. The missing dependency returned the same status as the signed child failures. These observations do not identify a particular failed CEF import, explain the network service breakpoint or establish a first frame.
+
+The six comparisons and the original eight controls all passed. All 14 Jobs drained, the profiles and temporary trees were removed, and the two image hashes and 14 recorded source hashes were rechecked. 92 local Windows Python tests passed. Receipts are under `qa-ui-auto-report/_local/bv2-cef-qa/`. The source named `CMakeLists.txt` in both loader receipts is `loader/CMakeLists.txt`.
+
+| Artifact | SHA-256 |
+|---|---|
+| `taomni_loader_control.exe` | `12cd20aacf9ed9e5b26a02d9f333a6f8247a818a4a7b822291746011d6395385` |
+| `taomni_loader_marker.dll` | `713b7df39acc475c5e4bcc22d91323560bb1adef601e2da60e637a1ca2698f19` |
+| Six-row `loader-1e7943727e7a1fc0.json` | `709625361e31aa7e5e5d05a4c3b09e5a667efd47f067dcbb811283c60260dedc` |
+| Eight-row `loader-9dbcebe37d3c5b95.json` | `647668c42231497542be75c3695e6998d69a45ca766d96b3c7bbe90e6a4acbda` |
+
+The named capability is shared across eligible processes. Using it on a real candidate would allow additional same-user holders of that capability to read and execute public runtime files. The inert experiment changes neither the signed launcher's ACL selection nor the data, profile, cache or installed version permissions. A signed comparison needs a separate scope decision. The previous signing leaf expired at 05:15:33 on 29 December in Shanghai. Any new leaf requires independent approval and manual trust confirmation.
+
 ## Repeating the control safely
 
 Run the Python 3.11+ tests from the repository root with the QA environment, Pillow with Win32 window capture, psutil and cryptography available. The Windows runner requires x64 MSVC, an offline Cargo cache and PowerShell 7.4+. Use the [offline build and installation procedure](cef-supply-chain-preflight.md) to obtain a new isolated QA build and independently retained receipt digest. Keep the QA certificate, temporary profiles, binaries and runtime observations outside version control.

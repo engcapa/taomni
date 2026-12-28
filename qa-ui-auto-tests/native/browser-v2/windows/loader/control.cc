@@ -33,25 +33,22 @@ struct Handles {
   }
 };
 
-// Chromium requests the registryRead capability for its LPAC services.
-// No network, application data or filesystem capability is requested.
-struct RegistryRead {
+// Both LPAC controls use registryRead. The separate installation comparison
+// adds Chromium's named installation capability, never a network capability.
+struct NamedCapability {
   PSID* groups = nullptr;
   PSID* ids = nullptr;
   DWORD group_count = 0;
   DWORD id_count = 0;
-  SID_AND_ATTRIBUTES capability = {};
-  bool Fill(SECURITY_CAPABILITIES& caps) {
-    if (!DeriveCapabilitySidsFromName(L"registryRead", &groups, &group_count,
+  bool Fill(const wchar_t* name, SID_AND_ATTRIBUTES& capability) {
+    if (!DeriveCapabilitySidsFromName(name, &groups, &group_count,
                                      &ids, &id_count) || id_count != 1) {
       return false;
     }
     capability = {ids[0], SE_GROUP_ENABLED};
-    caps.Capabilities = &capability;
-    caps.CapabilityCount = 1;
     return true;
   }
-  ~RegistryRead() {
+  ~NamedCapability() {
     for (DWORD i = 0; i < group_count; ++i) LocalFree(groups[i]);
     for (DWORD i = 0; i < id_count; ++i) LocalFree(ids[i]);
     LocalFree(groups);
@@ -120,7 +117,10 @@ DWORD VerifyChild(Handles& handles, bool lpac) {
   return TaomniLoaderMarker() == 158 ? 0 : kTokenError + 4;
 }
 
-DWORD Launch(bool child, bool lpac) {
+DWORD Launch(bool child, std::wstring_view mode) {
+  const bool install = mode == L"install";
+  const bool lpac = install || mode == L"lpac";
+  if (!lpac && mode != L"container") return 12;
   BOOL contained = FALSE;
   if (!IsProcessInJob(GetCurrentProcess(), nullptr, &contained) || !contained) {
     return kSetupError + 1;
@@ -135,7 +135,9 @@ DWORD Launch(bool child, bool lpac) {
   }
   // The attribute list uses caller-owned memory and a live SID.
   std::vector<BYTE> bytes;
-  RegistryRead registry;
+  NamedCapability registry;
+  NamedCapability installation;
+  std::array<SID_AND_ATTRIBUTES, 2> capabilities{};
   Handles handles;
   if (DeriveAppContainerSidFromAppContainerName(name, &handles.sid) != S_OK ||
       !OpenProcessToken(GetCurrentProcess(), child ? TOKEN_QUERY | TOKEN_DUPLICATE : TOKEN_QUERY,
@@ -164,7 +166,14 @@ DWORD Launch(bool child, bool lpac) {
   handles.attributes = list;
   SECURITY_CAPABILITIES caps = {};
   caps.AppContainerSid = handles.sid;
-  if (lpac && !registry.Fill(caps)) return kSetupError + 11;
+  if (lpac) {
+    if (!registry.Fill(L"registryRead", capabilities[0])) return kSetupError + 11;
+    if (install && !installation.Fill(L"lpacChromeInstallFiles", capabilities[1])) {
+      return kSetupError + 12;
+    }
+    caps.Capabilities = capabilities.data();
+    caps.CapabilityCount = install ? 2 : 1;
+  }
   if (!UpdateProcThreadAttribute(list, 0, PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES,
                                  &caps, sizeof(caps), nullptr, nullptr)) {
     return kSetupError + 8;
@@ -178,8 +187,7 @@ DWORD Launch(bool child, bool lpac) {
   STARTUPINFOEXW startup = {};
   startup.StartupInfo.cb = sizeof(startup);
   startup.lpAttributeList = list;
-  auto command = std::wstring(L"\"") + image + L"\" " +
-                 (lpac ? L"lpac" : L"container");
+  auto command = std::wstring(L"\"") + image + L"\" " + std::wstring(mode);
   // A deliberately inaccessible test DLL must yield the Windows loader
   // status to the parent, without a modal file-not-found prompt.
   SetErrorMode(GetErrorMode() | SEM_FAILCRITICALERRORS | SEM_NOOPENFILEERRORBOX);
@@ -207,7 +215,5 @@ int wmain(int argc, wchar_t** argv) {
     if (length == 0 || length >= 12) return 11;
   }
   const wchar_t* mode = child ? argv[1] : parent_mode;
-  const bool lpac = std::wstring_view(mode) == L"lpac";
-  if (!lpac && std::wstring_view(mode) != L"container") return 12;
-  return static_cast<int>(Launch(child, lpac));
+  return static_cast<int>(Launch(child, mode));
 }

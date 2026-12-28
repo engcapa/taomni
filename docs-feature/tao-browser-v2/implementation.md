@@ -253,6 +253,8 @@
 
 - **预建容器对照**　`66ec49024` 增加独立的 `registered-deny` 模式。第一次等待确认超时后撤回，复验已收到用户的安装和删除确认。[Windows 实测](cef-windows-observations.md#signed-pre-registered-run-on-windows-2026-12-28)记录两个网络服务进程均为预期 SID、LPAC 和低完整性，首个异常退出。另有 9 个进程返回 `0xC0000135`，两次渲染和一次存储线程复查拒绝代码读取执行。未识别进程触发停止，未加载测试页。76 项用户根证书、容器、临时安装与进程均已核对恢复。02B 和 G-CEF-01 仍未通过。
 
+- **安装文件权限对照**　[六组无网络试验](cef-windows-observations.md#windows-installation-capability-comparison-2026-12-29)均符合预期。只给单个包授权时低完整性读执行检查失败。换用 Chromium 的安装文件 capability 后，低完整性检查和带该能力的 LPAC 加载均通过，缺能力的 LPAC 仍被拒绝。原八组及 92 项 Windows 单测通过。共享 capability 会扩大可读公开代码的主体范围，实包应用需另行决策。未改签名启动条件，未解除 02B 或 G-CEF-01。
+
 <a id="task-02c"></a>
 ### TASK-02C　画面呈现与真实输入
 

@@ -51,6 +51,84 @@ class LoaderTests(unittest.TestCase):
                     },
                 })
 
+    def test_install_comparison_distinguishes_the_two_lpac_children_and_low_reader(self):
+        from loader_check import verify_install_controls
+
+        runs = []
+        for mode in ("lpac", "install"):
+            for access in ("no-tree", "both", "install"):
+                loaded = access == "both" or access == mode == "install"
+                row = deepcopy(self.runs[4 if loaded else 7])
+                row.update(mode=mode, access=access,
+                           expectedNetworkSid=f"S-1-15-2-1-2-3-4-5-6-{len(runs)}")
+                child = row["jobTimeline"]["processes"][1]
+                child.update(containerSid=row["expectedNetworkSid"],
+                             installCapability=mode == "install")
+                row["controlReaders"] = {
+                    "normal": {".": True, IMAGE: True, MARKER: True},
+                    "low": {name: access != "both" for name in (".", IMAGE, MARKER)},
+                }
+                runs.append(row)
+        verify_install_controls(self.hashes, runs)
+        for index, change in [
+            (1, {"controlReaders": {}}), (3, {"cleaned": False}),
+            (2, {"exitCode": "0x00000000"}), (5, {"directoryRx": False}),
+        ]:
+            invalid = deepcopy(runs)
+            invalid[index].update(change)
+            with self.assertRaises(ValueError):
+                verify_install_controls(self.hashes, invalid)
+        for index in (0, 1, 2, 3, 4, 5):
+            for field in ("reader", "capability"):
+                invalid = deepcopy(runs)
+                if field == "reader":
+                    low = invalid[index]["controlReaders"]["low"]
+                    low[MARKER] = not low[MARKER]
+                else:
+                    del invalid[index]["jobTimeline"]["processes"][1]["installCapability"]
+                with self.assertRaises(ValueError):
+                    verify_install_controls(self.hashes, invalid)
+        with self.assertRaises(ValueError):
+            verify_install_controls(self.hashes, runs[:-1])
+        with self.assertRaises(ValueError):
+            verify_controls(self.hashes, runs)
+
+    def test_install_acl_is_exclusive_to_the_unmodified_inert_pair(self):
+        from loader_install import grant_control_files
+
+        with tempfile.TemporaryDirectory() as directory:
+            runtime = Path(directory).resolve()
+            for name in (IMAGE, MARKER):
+                (runtime / name).write_bytes(name.encode())
+            hashes = {name: file_digest(runtime / name) for name in (IMAGE, MARKER)}
+            with patch("loader_install.subprocess.run") as apply:
+                with self.assertRaises(ValueError):
+                    grant_control_files(runtime, hashes)
+                with patch("loader_install.validate_runtime"):
+                    extra = runtime / "libcef.dll"
+                    extra.touch()
+                    with self.assertRaisesRegex(ValueError, "exactly"):
+                        grant_control_files(runtime, hashes)
+                    extra.unlink()
+                    with self.assertRaisesRegex(ValueError, "bytes changed"):
+                        grant_control_files(runtime, {**hashes, MARKER: "a" * 64})
+                    with self.assertRaisesRegex(ValueError, "capability access"):
+                        grant_control_files(runtime, hashes)
+                    self.assertEqual(apply.call_count, 1)
+                    self.assertEqual(apply.call_args.args[0][1], str(runtime))
+                    self.assertTrue(all(rule.endswith(":(OI)(CI)(RX)")
+                                        for rule in apply.call_args.args[0][3:]))
+
+    def test_opt_in_cannot_change_the_original_loader_modes(self):
+        with patch("loader_check.disposable_root") as create:
+            for mode, access, extra in (("install", "both", False),
+                                        ("lpac", "install", False),
+                                        ("container", "both", True),
+                                        ("lpac", "exe-only", True)):
+                with self.assertRaisesRegex(ValueError, "unexpected control mode"):
+                    execute(self.hashes, mode, access, {}, compare_install=extra)
+            create.assert_not_called()
+
     def test_exact_contents_and_output_exclusion(self):
         with patch("loader_check.disposable_root") as create, self.assertRaises(ValueError):
             execute({**self.hashes, IMAGE: "../../other"}, "container", "both", {})

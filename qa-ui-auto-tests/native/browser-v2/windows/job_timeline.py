@@ -215,6 +215,12 @@ class JobTimeline:
             except (OSError, ValueError, psutil.Error) as error:
                 observation = {"state": "unavailable", "error": error_kind(error)}
             item["startupThread"] = {**observation, "ms": self.ms()}
+            if self.control_image and item.get("expectedContainer") is True:
+                from loader_install import observes_install_permission
+                try:
+                    item["installCapability"] = observes_install_permission(handle)
+                except (OSError, ValueError) as error:
+                    item["installCapabilityError"] = error_kind(error)
 
     def _follow_startup(self) -> bool:
         """Return whether an early single-thread sample is still outstanding.
