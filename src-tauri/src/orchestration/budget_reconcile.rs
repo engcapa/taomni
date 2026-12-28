@@ -12,6 +12,9 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 #[derive(Default)]
 struct TurnCosts {
     known: HashMap<String, u128>,
+    // A final amount without corroborating exit or attribution can raise
+    // the hold. It cannot independently settle a turn or release capacity.
+    invoice_floor: HashMap<String, u128>,
     // An attributed, provider-reported partial charge cannot exceed a
     // verified final turn total. Estimates are not invoice contradictions.
     reported: HashMap<String, u128>,
@@ -81,11 +84,12 @@ impl TurnCosts {
         // Where attribution is unresolved, hold a conservative unknown floor;
         // it is not a per-turn settled charge.
         let known = self.known.get(turn).copied().unwrap_or(0);
-        if self.uncertain.contains(turn) {
+        let usage = if self.uncertain.contains(turn) {
             known.saturating_add(self.untagged.unwrap_or(0))
         } else {
             known
-        }
+        };
+        usage.max(self.invoice_floor.get(turn).copied().unwrap_or(0))
     }
 }
 
@@ -381,6 +385,24 @@ impl OrchestrationStore {
             record_link(&mut by_request, rq, &local);
         }
         let mut costs = TurnCosts::default();
+        // Do not add a signed statement and its constituent usage together.
+        // Restored or revoked evidence can only increase this lower bound.
+        let mut bills = self
+            .conn
+            .prepare(
+                "SELECT reservation_turn_id, amount_nano FROM fenced_turn_final_costs
+             WHERE dispatch_id=?1",
+            )
+            .map_err(|e| store_err("prepare pending invoice floors", e))?;
+        let amounts = bills
+            .query_map([dispatch_id], |r| {
+                Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+            })
+            .map_err(|e| store_err("query pending invoice floors", e))?;
+        for amount in amounts {
+            let (turn, raw) = amount.map_err(|e| store_err("decode pending invoice floor", e))?;
+            costs.invoice_floor.insert(turn, parse_nano(&raw)?);
+        }
         let mut stmt = self.conn.prepare(
             "SELECT turn_id,request_id,reported_cost_nano,estimated_cost_nano,price_quality,usage_quality,pricing_version,observed_at_ms,model,pricing_window_id,
                     input_tokens,cache_read_tokens,cache_write_5m_tokens,cache_write_1h_tokens,output_tokens,reasoning_tokens,source_kind
@@ -610,6 +632,7 @@ impl OrchestrationStore {
                     None if outcome == "cancelled"
                         && !fenced
                         && state == "reserved"
+                        && !costs.invoice_floor.contains_key(&turn)
                         && submitted.is_none_or(|s| s == "prepared")
                         && !costs.uncertain.contains(&turn)
                         && costs.untagged.is_none() =>
@@ -682,6 +705,7 @@ impl OrchestrationStore {
                 ("settled", Some(n.to_string()), reserved)
             } else {
                 if state == "released"
+                    && !costs.invoice_floor.contains_key(&turn)
                     && !costs.uncertain.contains(&turn)
                     && (!fenced || !costs.known.contains_key(&turn))
                 {

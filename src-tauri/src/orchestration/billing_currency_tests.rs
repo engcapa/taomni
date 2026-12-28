@@ -197,3 +197,45 @@ fn r84_cursor_rejects_intervening_import_and_never_projects_unverified_data() {
     add(13);
     assert!(read(next()).is_err());
 }
+
+#[test]
+fn r85_unconfirmed_exit_holds_the_higher_signed_usd_amount_until_reconciliation() {
+    let f = Fixture::new();
+    let mut store = OrchestrationStore::open_in_memory("generation-a").unwrap();
+    let (id, epoch) = seeded(&mut store, &f, true);
+    let mut bill = foreign(&f, &id);
+    bill["usdSettlement"]["quote"]["usdNumerator"] = json!("101");
+    bill["usdSettlement"]["grossNano"] = json!("253");
+    bill["usdSettlement"]["totalNano"] = json!("101");
+    let held = submit(&mut store, &f, &bill).unwrap();
+    assert_eq!(held["held"], true);
+    let status = store.query_budget_status(SCOPE).unwrap();
+    assert_eq!(status.unknown_nano, "101");
+    assert_eq!(status.settled_nano, "0");
+    assert!(status.warned_80 && status.blocked);
+    assert!(
+        store
+            .reserve_budget_turn(SCOPE, "other", "t", Some(1), true, 111)
+            .is_err()
+    );
+
+    // A lower revision of the cost is not exit evidence. Do not free
+    // any capacity while the earlier observation remains unresolved.
+    bill["revision"] = json!(2);
+    bill["totalNano"] = json!("1");
+    bill["subscription"]["coveredNano"] = json!("16");
+    bill["usdSettlement"]["totalNano"] = json!("11");
+    assert_eq!(submit(&mut store, &f, &bill).unwrap()["held"], true);
+    assert_eq!(
+        store.query_budget_status(SCOPE).unwrap().unknown_nano,
+        "101"
+    );
+    store
+        .fence_stopped_actor(&id, Some(epoch), &exit(true), 120)
+        .unwrap();
+    let settled = store.query_budget_status(SCOPE).unwrap();
+    assert_eq!(settled.settled_nano, "11");
+    assert_eq!(settled.unknown_nano, "0");
+    assert!(!settled.blocked);
+    assert!(settled.warned_80);
+}

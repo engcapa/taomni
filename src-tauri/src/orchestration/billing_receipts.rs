@@ -213,8 +213,9 @@ impl OrchestrationStore {
             "SELECT b.envelope,b.received_at_ms,f.revision,f.receipt_id,f.provider_instance,f.native_session_ref,f.native_turn_id
              FROM billing_turn_statements b JOIN fenced_turn_final_costs f
              ON f.dispatch_id=b.dispatch_id AND f.reservation_turn_id=b.reservation_turn_id
-             WHERE b.dispatch_id=?1 AND b.reservation_turn_id=?2 ORDER BY b.revision DESC LIMIT 1",
-            params![dispatch,turn],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?,r.get(4)?,r.get(5)?,r.get(6)?))
+             WHERE b.dispatch_id=?1 AND b.reservation_turn_id=?2 AND f.amount_nano=?3
+             ORDER BY b.revision DESC LIMIT 1",
+            params![dispatch,turn,total.to_string()],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?,r.get(4)?,r.get(5)?,r.get(6)?))
         ).optional().map_err(|e|store_err("read signed final statement",e))?;
         let Some((raw, at, revision, receipt, provider, session, native)) = row else {
             // Existing internal v17 receipts predate signed connector imports.

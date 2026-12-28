@@ -308,6 +308,9 @@ verification:
     method: manual
     reason: Review retained screenshot in current window and theme; both themes and UI font-size 10/18 endpoints remain separate visual checks.
   native:
+  - check: R85 signed net exceeds reservation before actor exit
+    method: external
+    reason: Verify native ledger and threshold notification for 20 reserved and 101 invoiced. A lower correction alone must not authorize new work. Require exit evidence and a matching latest receipt before releasing the hold.
   - check: Billing instance generation at reservation
     method: external
     reason: Confirm a later signed identity generation can fund a new reservation. Reject an older generation, a conflicting proof and reassignment within the same instance. Independently reconcile the earlier session against its original signed bill.
