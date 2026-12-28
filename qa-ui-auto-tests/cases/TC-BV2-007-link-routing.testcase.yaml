@@ -9,10 +9,12 @@ description: >-
   The receiver count must stay at two and the same local owner must remain.
   Choose the system default, create a Browser bookmark, then exercise double-click
   and Quick Connect with distinct destinations. Saving alone must never dispatch.
+  From global search open the same saved bookmark as a workspace pane. Only
+  pressing its explicit open button may issue a new system handoff.
   Browser uses the renderer model; Native uses the isolated system-open receiver.
   This is not the final Core-only default-ask migration or an OS browser launch.
 modes: [browser, native]
-covers: [F-BROWSER-1, F-FILEOPEN-1, F-EXPLORER-1, F6.2, F6.3]
+covers: [F-BROWSER-1, F-FILEOPEN-1, F-EXPLORER-1, F6.2, F6.3, F-WS-6, F-WS-5]
 fixtures: [reset_db, browser_site, file_open_files]
 tags: [p0, local, links, regression]
 ui_standard: [UI-DLG-04, UI-DLG-10]
@@ -129,6 +131,23 @@ steps:
 - assert_system_open: {url: 'https://example.test/quick-document', log: '${fixture.browser_site_system_log}', count: 1, timeout_sec: 3}
 - assert_count: {selector: '[data-testid="qc-recent"]', equal: 1}
 - assert_no_runtime_errors: null
+- press: {selector: '[data-testid="global-search-trigger"]', key: Enter}
+- wait_for: '[data-testid="global-search-modal"]:modal'
+- assert_focus_on: '[data-testid="global-search-input"]'
+- fill: {selector: '[data-testid="global-search-input"]', value: 'BV2 saved document'}
+- assert_count: {selector: '[data-testid="global-search-result"][data-kind="session"]', equal: 1}
+- press: {selector: '[data-testid="global-search-input"]', key: Enter}
+- wait_for: {selector: '[data-testid="global-search-modal"]', state: detached}
+- wait_for: '[data-testid="workspace-session-pane"][data-kind="browser"] [data-testid="workspace-open-browser"]'
+- assert_system_open: {url: 'https://example.test/saved-document', log: '${fixture.browser_site_system_log}', count: 2, timeout_sec: 3}
+- press: {selector: '[data-testid="workspace-open-browser"]', key: Enter}
+- assert_system_open: {url: 'https://example.test/saved-document', log: '${fixture.browser_site_system_log}', count: 3, timeout_sec: 5}
+- wait: 1.3
+- assert_system_open: {url: 'https://example.test/saved-document', log: '${fixture.browser_site_system_log}', count: 3, timeout_sec: 3}
+- assert_system_open: {url: 'https://example.test/quick-document', log: '${fixture.browser_site_system_log}', count: 1, timeout_sec: 3}
+- assert_visible: '[data-testid="workspace-session-pane"][data-kind="browser"] [data-testid="workspace-open-browser"]'
+- assert_not_visible: '[data-testid="browser-workspace"]'
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -208,6 +227,24 @@ verification:
     - {step: 110, expectation: 'The same session occupies one recent entry.'}
     - {step: 111, expectation: 'Opening from recents raises no runtime errors.'}
     results: [103, 104, 106, 108, 109, 110, 111]
+  - id: LINK-WORKSPACE
+    requirement: Global search opens the matching workspace pane without dispatch. Its explicit action opens the saved URL once.
+    ui_standard: [UI-DLG-04]
+    actions: [112, 115, 117, 121]
+    checkpoints:
+    - {step: 113, expectation: 'The global search modal is in the foreground.'}
+    - {step: 114, expectation: 'The search field has keyboard focus.'}
+    - {step: 116, expectation: 'One saved session matches the query.'}
+    - {step: 118, expectation: 'Enter closes search after selecting the bookmark.'}
+    - {step: 119, expectation: 'The workspace contains an explicit open button.'}
+    - {step: 120, expectation: 'Mounting the pane added no system handoff.'}
+    - {step: 122, expectation: 'Enter on the button dispatches the saved URL a third time.'}
+    - {step: 124, expectation: 'The workspace action was not repeated.'}
+    - {step: 125, expectation: 'The transient URL was not substituted.'}
+    - {step: 126, expectation: 'The workspace bookmark pane remains available.'}
+    - {step: 127, expectation: 'The internal browser did not take focus.'}
+    - {step: 128, expectation: 'No errors occurred during command or workspace routing.'}
+    results: [113, 114, 116, 118, 119, 120, 122, 124, 125, 126, 127, 128]
   native:
   - {check: Native explicit system dispatch receiver, method: automated, reason: The native isolated receiver records the real dispatch without launching an outside browser.}
   - {check: System browser launch and Core-only default policy, method: external, reason: Require independent evidence after gated migration.}
