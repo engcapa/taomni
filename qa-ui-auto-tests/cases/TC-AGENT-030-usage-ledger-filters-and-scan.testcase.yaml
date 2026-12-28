@@ -1,6 +1,6 @@
 id: TC-AGENT-030
 title: Fleet usage range/source filters, pricing refresh, and authorized directory scan controls
-description: Browser preview verifies P0b usage ledger controls, the unverified price warning and unknown grand total, the opt-in scan receipt and its persistence across reopening Settings. Native log IO, cancellation, bounded/validated pricing and budget settlement are separate Rust/hosted assertions.
+description: Browser preview verifies P0b usage ledger controls, the unverified price warning and unknown grand total, the opt-in scan receipt and its persistence across reopening Settings. Native log IO, cancellation, bounded/validated pricing and budget settlement are separate Rust/hosted assertions. R52 also requires signed feed issuer, source, validity, rollback, revocation and atomic receipt checks in qa-orchestration.yml. A valid signed reference alone cannot establish an invoiced cost.
 modes:
 - browser
 covers:
@@ -117,6 +117,27 @@ steps:
     selector: '[data-testid="fleet-usage-view"] tbody'
     contains: gpt-5-codex
 - assert_no_runtime_errors: null
+- assert_disabled: '[data-testid="usage-billing-import"]'
+- fill:
+    selector: '[data-testid="usage-billing-statement"]'
+    value: malformed
+- assert_text:
+    selector: '[data-testid="usage-billing-status"]'
+    contains: 16 KiB
+- assert_disabled: '[data-testid="usage-billing-import"]'
+- fill:
+    selector: '[data-testid="usage-billing-statement"]'
+    value: '{"payload": "{\"receiptId\": \"test\", \"revision\": 2, \"dispatchId\": \"d1\", \"totalNano\": \"30\"}", "signatureHex": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}'
+- assert_enabled: '[data-testid="usage-billing-import"]'
+- click: '[data-testid="usage-billing-import"]'
+- assert_text:
+    selector: '[data-testid="usage-billing-status"]'
+    contains: Statement not confirmed
+- fill:
+    selector: '[data-testid="usage-billing-statement"]'
+    value: ''
+- assert_disabled: '[data-testid="usage-billing-import"]'
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -229,11 +250,36 @@ verification:
     - step: 57
       expectation: No renderer or promise error occurred after returning.
     results: [47, 50, 51, 52, 54, 55, 56, 57]
+  - id: R6
+    requirement: Reject malformed billing statements locally and preserve the distinction between preview refusal and successful native reconciliation.
+    ui_standard: [UI-INP-01, UI-INP-02, UI-INP-06, UI-INP-07, UI-INP-09, UI-BTN-01, UI-BTN-04]
+    actions: [59, 62, 64, 66]
+    checkpoints:
+    - {step: 58, expectation: Empty input cannot start an import.}
+    - {step: 60, expectation: A format warning states the size limit.}
+    - {step: 61, expectation: An invalid envelope stays disabled.}
+    - {step: 63, expectation: A correctly shaped synthetic envelope can be submitted for verification.}
+    - {step: 65, expectation: The preview refuses this statement without simulating settlement.}
+    - {step: 67, expectation: Clearing the input resets the action.}
+    - {step: 68, expectation: No runtime errors.}
+    results: [58, 60, 61, 63, 65, 67, 68]
   visual:
   - check: Layout, contrast and clipping
     method: manual
     reason: Review retained screenshot in current window and theme; both themes and UI font-size 10/18 endpoints remain separate visual checks.
   native:
+  - check: Billing instance generation at reservation
+    method: external
+    reason: Confirm a later signed identity generation can fund a new reservation. Reject an older generation, a conflicting proof and reassignment within the same instance. Independently reconcile the earlier session against its original signed bill.
+  - check: Release pricing and billing verification keys
+    method: external
+    reason: Compare source SHA and public configuration digest across the plan and each desktop build. Confirm unconfigured releases accept no signed sources. Use dedicated issuer fixtures for rotation, revoked instances and stale versions.
+  - check: Verified login before reservation and revalidation after a signing key is revoked
+    method: external
+    reason: Require the signed fixture and native receipts for a credential change between claim and launch. Reopening a settled ledger with no usage records must retain a revoked invoice as unknown.
+  - check: Credential binding, signature, authorized statement revisions, revocation, exit holds and late corrections.
+    method: external
+    reason: Requires R55 hosted orchestration tests and matching provider-issued statements. The browser preview has no issuer or billing authority.
   - check: Real SQLite usage ledger and file scanner
     method: external
     reason: Verified by Rust unit and integration suites plus isolated native QA runs.
@@ -252,3 +298,7 @@ ui_standard:
 - UI-FND-03a
 - UI-I18N-01
 - UI-INP-01
+- UI-INP-02
+- UI-INP-06
+- UI-INP-07
+- UI-INP-09

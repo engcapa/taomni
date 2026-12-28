@@ -182,15 +182,66 @@ pub async fn orchestration_unsubscribe(
         .unsubscribe_window(&subscription_id, window.label()))
 }
 
+#[tauri::command]
+pub async fn orchestration_cli(
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    action: String,
+    revision: Option<String>,
+) -> Result<crate::orchestration::cli_install::CliReview, String> {
+    use crate::orchestration::cli_install::{COMMAND, manage};
+    if window.label() != "main" {
+        return Err("orch.error.scopeDenied".into());
+    }
+    let service = state.core.orchestration.service().clone();
+    let epoch = service
+        .capture_request_epoch(COMMAND)
+        .map_err(|e| e.message_key)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        manage(&service, epoch, &action, revision.as_deref()).map_err(|e| e.message_key)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub(crate) async fn orchestration_cli_receipt(
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    generation: String,
+    request_id: String,
+) -> Result<crate::orchestration::cli_history::Receipt, String> {
+    use crate::orchestration::cli_history::{COMMAND, inspect};
+    let label = window.label().to_owned();
+    if label != "main" {
+        return Err("orch.error.scopeDenied".into());
+    }
+    let service = state.core.orchestration.service().clone();
+    let epoch = service
+        .capture_request_epoch(COMMAND)
+        .map_err(|e| e.message_key)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        inspect(&service, &label, epoch, generation, request_id).map_err(|e| e.message_key)
+    })
+    .await
+    .map_err(|_| "orch.error.cliReceiptUnavailable".to_owned())?
+}
+
 pub(super) fn handles(command: &str) -> bool {
     matches!(
         command,
-        "orchestration_request" | "orchestration_subscribe" | "orchestration_unsubscribe"
+        "orchestration_cli"
+            | "orchestration_cli_receipt"
+            | "orchestration_request"
+            | "orchestration_subscribe"
+            | "orchestration_unsubscribe"
     )
 }
 
 pub(super) fn handle(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
     let handler: fn(tauri::ipc::Invoke<tauri::Wry>) -> bool = tauri::generate_handler![
+        crate::commands::orchestration::orchestration_cli,
+        crate::commands::orchestration::orchestration_cli_receipt,
         crate::commands::orchestration::orchestration_request,
         crate::commands::orchestration::orchestration_subscribe,
         crate::commands::orchestration::orchestration_unsubscribe,

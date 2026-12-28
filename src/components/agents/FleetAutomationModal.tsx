@@ -1,3 +1,4 @@
+import { FleetBudgetHistory } from "./FleetBudgetHistory";
 import { useEffect, useRef, useState } from "react";
 import { useT } from "../../lib/i18n";
 import { orchestrationRequest, type AutomationTrigger } from "../../lib/orchestration/ipc";
@@ -5,12 +6,7 @@ import { useOrchestrationStore } from "../../stores/orchestrationStore";
 import { Button } from "../ui/Button";
 import { Modal } from "../ui/Modal";
 import { nanoUsd } from "./FleetRunTools";
-import { completeBudgetPeriod, matchingRenewal, readableBudget, type Budget } from "./budgetPeriod";
-
-function usd(nano: string) {
-  const digits = nano.padStart(10, "0");
-  return (digits.slice(0, -9) + "." + digits.slice(-9)).replace(/\.?0+$/, "");
-}
+import { completeBudgetPeriod, matchingRenewal, readableBudget, usd, type Budget } from "./budgetPeriod";
 
 function IndependentBudget({ trigger, generation }: { trigger: AutomationTrigger; generation: string }) {
   const t = useT();
@@ -40,7 +36,10 @@ function IndependentBudget({ trigger, generation }: { trigger: AutomationTrigger
     try {
       const response = await orchestrationRequest<T>(command, params);
       if (!current()) return;
-      if (!response.ok || !response.result) throw new Error(response.error?.messageKey ?? t("orchestration.readFailure"));
+      if (!response.ok || !response.result) {
+        throw new Error(response.error?.messageKey === "orch.error.budgetClosingChanged"
+          ? t("orchestration.budgetClosingChanged") : response.error?.messageKey ?? t("orchestration.readFailure"));
+      }
       apply(response.result);
     } catch (e) { if (current()) setError(e instanceof Error ? e.message : t("orchestration.readFailure")); }
     finally { if (current()) setBusy(false); }
@@ -56,10 +55,12 @@ function IndependentBudget({ trigger, generation }: { trigger: AutomationTrigger
   const save = (renew: boolean) => {
     if (!scopeKey || !editable || !limitNano || (renew && (!canRenew || !consent))) return;
     setBudget(undefined);
-    const params = { scopeKey, limitNano, ...(renew ? { renewExpectedResetAtMs: old, resetAtMs } : !fixed && validDate ? { resetAtMs } : {}) };
+    const params = { scopeKey, limitNano, ...(renew ? { renewExpectedResetAtMs: old, resetAtMs, renewalReview: budget?.renewalReview } : !fixed && validDate ? { resetAtMs } : {}) };
     void request<Budget>("budget.set", params, (value) => {
       if (renew) {
-        if (typeof old !== "number" || !matchingRenewal(value, scopeKey, old, resetAtMs, limitNano)) throw new Error(t("orchestration.readFailure"));
+        if (!budget || !matchingRenewal(value, scopeKey, budget, resetAtMs, limitNano)) {
+          throw new Error(t("orchestration.budgetRenewalUnconfirmed"));
+        }
         setBudget(value); setDate(""); setMessage(t("orchestration.budgetRenewed"));
       } else {
         if (value.scopeKey !== scopeKey || value.limitNano !== limitNano) throw new Error(t("orchestration.readFailure"));
@@ -72,10 +73,12 @@ function IndependentBudget({ trigger, generation }: { trigger: AutomationTrigger
     <Button data-testid="fleet-automation-budget-read" disabled={busy || !scopeKey} onClick={read}>{t("orchestration.checkLimit")}</Button>
     {budget && <>
       <p>{t("orchestration.balance", { limit: usd(budget.limitNano), spent: usd(budget.settledNano), reserved: usd(budget.reservedNano), unknown: usd(budget.unknownNano) })}</p>
+      {budget.warned80 === true && <p role="status" className="text-[var(--taomni-warning-text)]">{t("orchestration.budgetWarningHistory")}</p>}
       {typeof old === "number" && <p>{t("orchestration.budgetResetAt", { time: new Date(old).toLocaleString() })}</p>}
       {scopeKey && completeBudgetPeriod(budget, scopeKey) && <>
         <p>{t("orchestration.budgetHistoricalSettled", { amount: usd(budget.historicalSettledNano!) })}</p>
         <p>{t("orchestration.budgetLateCarry", { amount: usd(budget.lateSettledCarryNano!) })}</p>
+        <FleetBudgetHistory periods={budget.closedPeriods} />
       </>}
     </>}
     {editable ? <fieldset className="space-y-2" disabled={busy}>

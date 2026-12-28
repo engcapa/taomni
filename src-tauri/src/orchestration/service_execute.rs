@@ -317,6 +317,25 @@ impl OrchestrationService {
         drop(scan_job);
         match result {
             Ok((seq, result, next)) => {
+                #[cfg(target_os = "linux")]
+                let result = if request.command == "run.retention"
+                    && result.get("historyIntent").is_some()
+                {
+                    let mut receipt = result;
+                    if let Err(error) = orch::retention::finish(
+                        self,
+                        principal,
+                        &request,
+                        request_epoch,
+                        &mut receipt,
+                        next.is_some(),
+                    ) {
+                        return OrchestrationResponse::failure(request.request_id, error, None);
+                    }
+                    receipt
+                } else {
+                    result
+                };
                 // Do not release even a fresh domain result if Vault locks
                 // while its operation holds the writer. The commit/fence
                 // remains durable; denial does not retry or undo an effect.

@@ -140,7 +140,8 @@ impl OrchestrationStore {
         }
         let bound: bool = self.conn.query_row(
             "SELECT EXISTS(SELECT 1 FROM dispatches d JOIN sessions s ON s.dispatch_id=d.id
-             WHERE d.id=?1 AND d.state='fenced'
+             WHERE d.id=?1 AND (d.state='fenced' OR (d.state='settled' AND EXISTS(
+                 SELECT 1 FROM billing_turn_statements b WHERE b.dispatch_id=d.id AND b.reservation_turn_id=?2)))
                AND s.provider=?3 AND s.native_session_ref=?4
                AND EXISTS(SELECT 1 FROM budget_reservations r
                           WHERE r.dispatch_id=d.id AND r.turn_id=?2)
@@ -201,16 +202,17 @@ impl OrchestrationStore {
         self.reconcile_dispatch_budgets_from_ledger(proof.dispatch, now)
     }
 
-    fn fenced_final_cost(
+    fn confirmed_turn_cost(
         &self,
         dispatch: &str,
         turn: &str,
         costs: &TurnCosts,
+        fenced: bool,
     ) -> Result<Option<u128>, OrchestrationError> {
         if costs.untagged_unknown
             || costs.untagged.is_some()
             || costs.invalid_reported.contains(turn)
-            || !self.has_fenced_exit_proof(dispatch)?
+            || (fenced && !self.has_fenced_exit_proof(dispatch)?)
         {
             return Ok(None);
         }
@@ -235,7 +237,17 @@ impl OrchestrationStore {
             params![dispatch,turn], |r|r.get(0)
         ).optional().map_err(|e|store_err("read verified final cost",e))?;
         let total = raw.as_deref().map(parse_nano).transpose()?;
-        Ok(total.filter(|n| *n >= costs.reported.get(turn).copied().unwrap_or(0)))
+        if let Some(n) = total {
+            if self.current_bill_matches(
+                dispatch,
+                turn,
+                n,
+                costs.reported.get(turn).copied().unwrap_or(0),
+            )? {
+                return Ok(Some(n));
+            }
+        }
+        Ok(None)
     }
 
     /// Persist a durable mapping between a budget reservation turn key (`turn-1` / `resume-N`)
@@ -555,6 +567,10 @@ impl OrchestrationStore {
         outcome: &str,
         now: i64,
     ) -> Result<(), OrchestrationError> {
+        if self.conn.is_autocommit() {
+            return self.atomic(|s| s.settle_dispatch_budgets(dispatch_id, outcome, now));
+        }
+        let mut touched = BTreeSet::new();
         let mut stmt=self.conn.prepare(
             "SELECT scope_key,turn_id,state FROM budget_reservations WHERE dispatch_id=?1 AND state IN ('reserved','unknown')"
         ).map_err(|e|store_err("list dispatch budget turns",e))?;
@@ -582,8 +598,8 @@ impl OrchestrationStore {
         // Missing usage is unknown after submission, not the reservation or zero.
         // A proven unsubmitted attempt can release its unused reservation.
         for (scope, turn, state) in rows {
-            let known = if fenced {
-                self.fenced_final_cost(dispatch_id, &turn, &costs)?
+            let known = if fenced || self.has_statement(dispatch_id, &turn)? {
+                self.confirmed_turn_cost(dispatch_id, &turn, &costs, fenced)?
             } else {
                 costs.cost(&turn)
             };
@@ -604,7 +620,11 @@ impl OrchestrationStore {
                 },
                 _ => return Err(invalid_ledger()),
             };
-            self.settle_budget_turn(&scope, dispatch_id, &turn, actual, next, now)?;
+            self.apply_budget_turn(&scope, dispatch_id, &turn, actual, next, now)?;
+            touched.insert(scope);
+        }
+        for scope in touched {
+            self.check_budget_warning(&scope, now)?;
         }
         Ok(())
     }
@@ -616,6 +636,10 @@ impl OrchestrationStore {
         dispatch_id: &str,
         now: i64,
     ) -> Result<(), OrchestrationError> {
+        if self.conn.is_autocommit() {
+            return self.atomic(|s| s.reconcile_dispatch_budgets_from_ledger(dispatch_id, now));
+        }
+        let mut touched = BTreeSet::new();
         let state: Option<String> = self
             .conn
             .query_row(
@@ -649,8 +673,8 @@ impl OrchestrationStore {
         let fenced = state.as_deref() == Some("fenced");
         let costs = self.compute_dispatch_turn_costs(dispatch_id, fenced)?;
         for (scope, turn, state, reserved, previous) in rows {
-            let known = if fenced {
-                self.fenced_final_cost(dispatch_id, &turn, &costs)?
+            let known = if fenced || self.has_statement(dispatch_id, &turn)? {
+                self.confirmed_turn_cost(dispatch_id, &turn, &costs, fenced)?
             } else {
                 costs.cost(&turn)
             };
@@ -684,9 +708,13 @@ impl OrchestrationStore {
             ).map_err(|e|store_err("reconcile budget turn",e))?;
             if next == "settled" {
                 self.conn
-                    .execute("DELETE FROM budget_blocks WHERE scope_key=?1", [scope])
+                    .execute("DELETE FROM budget_blocks WHERE scope_key=?1", [&scope])
                     .map_err(|e| store_err("wake reconciled budget", e))?;
             }
+            touched.insert(scope);
+        }
+        for scope in touched {
+            self.check_budget_warning(&scope, now)?;
         }
         Ok(())
     }

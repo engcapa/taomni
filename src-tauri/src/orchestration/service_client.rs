@@ -152,7 +152,10 @@ impl OrchestrationClient {
                             super::supervisor::SupervisorConfig {
                                 claude_binary: std::env::var("TAOMNI_ORCH_CLAUDE_BIN")
                                     .unwrap_or_else(|_| "claude".into()),
-                                cli_binary: std::env::var("TAOMNI_QA_CLI").ok().map(PathBuf::from),
+                                #[cfg(test)]
+                                cli_binary: std::env::var_os("TAOMNI_QA_CLI").map(PathBuf::from),
+                                #[cfg(not(test))]
+                                cli_binary: None,
                                 worktree_base_dir: wt_dir,
                                 default_repo_root: None,
                                 proxy_url: None,

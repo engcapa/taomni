@@ -3,6 +3,7 @@ import { useOrchestrationStore } from "../../stores/orchestrationStore";
 import { useT } from "../../lib/i18n";
 import { Button } from "../ui/Button";
 import { Modal } from "../ui/Modal";
+import { FleetCliSection } from "./FleetCliSection";
 import { FleetMobileDevicesSection } from "./FleetMobileDevicesSection";
 import { FleetP3ControlsSection } from "./FleetP3ControlsSection";
 
@@ -62,6 +63,8 @@ export function FleetSettingsModal({ maxConcurrentSlots, onClose, onSave }: Flee
   const [refreshingPricing, setRefreshingPricing] = useState(false);
 
   const connected = useOrchestrationStore((s) => s.connected);
+  const generation = useOrchestrationStore((s) => s.generation);
+  const main = useOrchestrationStore((s) => s.windowLabel === "main");
   const scanUsageDirectory = useOrchestrationStore((s) => s.scanUsageDirectory);
   const cancelUsageScan = useOrchestrationStore((s) => s.cancelUsageScan);
   const refreshUsagePricing = useOrchestrationStore((s) => s.refreshUsagePricing);
@@ -255,6 +258,7 @@ export function FleetSettingsModal({ maxConcurrentSlots, onClose, onSave }: Flee
           />
         </div>
 
+        {connected && main && generation && <FleetCliSection key={generation} generation={generation} disabled={saving} />}
         <FleetP3ControlsSection />
         <FleetMobileDevicesSection />
       </div>

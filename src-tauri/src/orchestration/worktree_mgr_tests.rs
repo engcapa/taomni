@@ -55,7 +55,10 @@ fn init_git_repo(dir: &Path) {
     std::fs::write(dir.join("app.txt"), "user-uncommitted-draft\n").unwrap();
 }
 
-fn setup_settled_dispatch(svc: &OrchestrationService, repo: &Path) -> (String, String, String) {
+pub(super) fn setup_settled_dispatch(
+    svc: &OrchestrationService,
+    repo: &Path,
+) -> (String, String, String) {
     svc.commit(|s| {
         let (r, _) = s.create_run(
             "human",
@@ -87,11 +90,11 @@ fn setup_settled_dispatch(svc: &OrchestrationService, repo: &Path) -> (String, S
     .unwrap()
 }
 
-fn mark_dispatch_settled(svc: &OrchestrationService, disp_id: &str) {
+pub(super) fn mark_dispatch_settled(svc: &OrchestrationService, disp_id: &str) {
     svc.commit(|s| {
         s.conn
             .execute(
-                "UPDATE dispatches SET state = 'settled', slot_held = 0 WHERE id = ?1",
+                "UPDATE dispatches SET state = 'settled', slot_held = 0, settled_at = 1 WHERE id = ?1",
                 [disp_id],
             )
             .map_err(|e| store_err("settle test disp", e))?;
@@ -247,10 +250,40 @@ fn provision_isolated_worktree_enforces_setup_digest_and_safe_cleanup() {
         .unwrap();
     assert_eq!(saved_bin.stdout, binary_bytes);
 
+    // An unrelated offline checkout would be lost to a repository-wide prune.
+    let other = tmp.path().join("offline");
+    let git = WorktreeManager::run_safe_git;
+    git(
+        &repo,
+        &[
+            "worktree",
+            "add",
+            "--detach",
+            "--",
+            other.to_str().unwrap(),
+            "HEAD",
+        ],
+    )
+    .unwrap();
+    std::fs::rename(&other, tmp.path().join("mounted-elsewhere")).unwrap();
+    git(&repo, &["config", "gc.worktreePruneExpire", "now"]).unwrap();
     // Cleanup succeeds cleanly now and leaves source repo untouched.
     mgr.safe_cleanup(&svc, &prov.worktree_id, &confirmed_exit())
         .unwrap();
     assert!(!prov.worktree_path.exists());
+    assert!(
+        git(&repo, &["worktree", "list", "--porcelain"])
+            .unwrap()
+            .contains(other.to_str().unwrap())
+    );
+    assert_eq!(
+        git(&repo, &["rev-parse", &preserved.artifact_ref]).unwrap(),
+        preserved.tree_oid
+    );
+    assert!(
+        mgr.safe_cleanup(&svc, &prov.worktree_id, &confirmed_exit())
+            .is_err()
+    );
     assert_eq!(
         std::fs::read_to_string(repo.join("app.txt")).unwrap(),
         "user-uncommitted-draft\n"

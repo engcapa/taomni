@@ -164,6 +164,7 @@ impl OrchestrationStore {
             ));
         }
         let cfg = json!({
+            "billingProof": self.registration_billing_proof(&reg.lead_agent,now)?,
             "requiredCredentialKey": reg.required_credential_key,
             "templateObjective": reg.template_objective,
             "leadAgent": reg.lead_agent,

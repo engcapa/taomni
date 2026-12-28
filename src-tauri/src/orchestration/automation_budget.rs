@@ -110,6 +110,15 @@ pub(super) fn record_binding(
     let scope = config["budgetScopeKey"].as_str().unwrap_or(&own);
     store.conn.execute("INSERT INTO automation_run_budgets(run_id,trigger_id,scope_key,estimated_nano,turn_mode) VALUES(?1,?2,?3,?4,?5)",params![run,trigger,scope,config["estimatedTurnNano"].as_str(),config["turnMode"].as_str()])
         .map_err(|e|store_err("record occurrence financing",e))?;
+    if let Some(key) = config["billingProof"].as_str() {
+        store
+            .conn
+            .execute(
+                "INSERT INTO automation_billing_pins(run_id,proof_key)VALUES(?1,?2)",
+                params![run, key],
+            )
+            .map_err(|e| store_err("record occurrence billing pin", e))?;
+    }
     Ok(())
 }
 

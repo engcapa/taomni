@@ -342,6 +342,9 @@ fn r5_03_domain_dispatch_unified_auth_blocks_missing_action_and_self_reported_gr
     );
     assert!(!edit("r503-replay", "approved").ok);
 
+    #[cfg(target_os = "linux")]
+    worker_undo(&svc, &worker, &wt_dir);
+
     // 1. SQLite DB outside bound worktree MUST be denied even when `db.list_tables` IS granted!
     let outside_db_resp = exec(
         &svc,
@@ -721,3 +724,9 @@ fn r5_03_domain_dispatch_unified_auth_blocks_missing_action_and_self_reported_gr
     assert!(!expired_resp.ok);
     assert_eq!(expired_resp.error.unwrap().code, ErrorCode::Unauthorized);
 }
+
+#[cfg(target_os = "linux")]
+#[path = "worker_undo_test.rs"]
+mod undo;
+#[cfg(target_os = "linux")]
+use undo::worker_undo;

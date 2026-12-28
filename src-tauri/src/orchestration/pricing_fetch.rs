@@ -37,6 +37,15 @@ pub fn refresh_pricing_via_route(
     direct_mode: bool,
     endpoint_url: &str,
 ) -> Result<Vec<ModelPriceRate>, OrchestrationError> {
+    let body = fetch_pricing_body(proxy_url, direct_mode, endpoint_url)?;
+    parse_response(&body)
+}
+
+pub(super) fn fetch_pricing_body(
+    proxy_url: Option<&str>,
+    direct_mode: bool,
+    endpoint_url: &str,
+) -> Result<Vec<u8>, OrchestrationError> {
     let endpoint = validated_endpoint(endpoint_url)?;
     let mut builder = reqwest::blocking::Client::builder()
         .no_proxy()
@@ -100,7 +109,14 @@ pub fn refresh_pricing_via_route(
             )
             .with_details(json!({ "reason": "response", "directFallbackUsed": false }))
         })?;
-    parse_response(&body)
+    if body.len() > MAX_PRICING_BYTES {
+        return Err(OrchestrationError::new(
+            ErrorCode::InvalidInput,
+            false,
+            "orch.error.invalidPricing",
+        ));
+    }
+    Ok(body)
 }
 
 #[cfg(test)]

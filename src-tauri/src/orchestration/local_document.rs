@@ -139,7 +139,7 @@ pub(super) fn edit_path(root: &Path, rel: &Path) -> Result<PathBuf, Orchestratio
     Ok(target)
 }
 
-fn read_bounded(file: &File, meta: &Metadata) -> Result<Vec<u8>, OrchestrationError> {
+pub(super) fn read_bounded(file: &File, meta: &Metadata) -> Result<Vec<u8>, OrchestrationError> {
     if meta.len() > MAX_DOCUMENT_BYTES {
         return Err(denied("orch.error.outputTooLarge"));
     }

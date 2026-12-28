@@ -20,7 +20,9 @@ fn invoke_cli(
     let mut cmd = Command::new(cli);
     cmd.arg("orchestration").args(args);
     if let Some(dir) = profile {
-        cmd.arg("--profile-dir").arg(dir);
+        cmd.arg("--profile-dir")
+            .arg(dir)
+            .env("XDG_RUNTIME_DIR", dir);
     }
     if stdin_token.is_some() {
         cmd.arg("--lease-stdin");
@@ -166,10 +168,44 @@ fn scoped_cli_pipe_status_question_and_revocation() {
         "Which base?"
     );
 
+    let original = resp["requestId"].as_str().unwrap().to_owned();
     // Revoking dispatch lease immediately blocks further CLI calls.
     assert_eq!(service.leases.revoke_for_dispatch(&attempt.dispatch_id), 1);
     let (code, resp, _) = invoke_cli(&cli, Some(profile.path()), &["status"], Some(&lease.token));
     assert_eq!(code, 3, "{resp}");
+    let receipt = |body: &str| {
+        invoke_cli(
+            &cli,
+            Some(profile.path()),
+            &[
+                "ask",
+                "--dispatch-id",
+                &attempt.dispatch_id,
+                "--body",
+                body,
+                "--retry-request",
+                &original,
+            ],
+            None,
+        )
+    };
+    let (code, result, _) = receipt("Which base?");
+    assert_eq!(code, 0, "{result}");
+    assert_eq!(
+        result["result"],
+        serde_json::json!({"receiptOnly":true,"accepted":true})
+    );
+    assert_eq!(receipt("Changed").0, 4);
+    assert_eq!(
+        client
+            .subscribe("main")
+            .unwrap()
+            .questions
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
     client.shutdown();
     assert!(!profile.path().join("orchestration.discovery.json").exists());
 }

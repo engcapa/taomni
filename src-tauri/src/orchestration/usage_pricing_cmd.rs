@@ -343,7 +343,7 @@ fn execute_pricing_refresh_bound(
 
     if let Some(ref url) = route.endpoint {
         verify_refresh_authority(service, requested_vault_epoch)?;
-        let fetched = super::usage_ledger::refresh_pricing_via_route(
+        let fetched = super::pricing_fetch::fetch_pricing_body(
             route.effective_proxy.as_deref(),
             route.direct,
             url,
@@ -356,18 +356,8 @@ fn execute_pricing_refresh_bound(
                 verify_current_route(store, &route)?;
                 publication_guard = lock_settings_route(&route, binding)?;
                 let fetched = fetched?;
-                let ver = fetched
-                    .first()
-                    .map(|r| r.pricing_version.clone())
-                    .ok_or_else(|| {
-                        OrchestrationError::new(
-                            ErrorCode::InvalidInput,
-                            false,
-                            "orch.error.invalidPricing",
-                        )
-                    })?;
-                let count = fetched.len();
-                store.save_pricing_table(&ver, &fetched, super::store::now_ms())?;
+                let (ver, count) =
+                    store.publish_price_response(url, &fetched, super::store::now_ms())?;
                 verify_refresh_authority(service, requested_vault_epoch)?;
                 Ok((store.watermark_seq().unwrap_or(0), ver, count))
             })?;
@@ -427,9 +417,9 @@ fn finish_builtin_or_preserve(
         )
         .map_err(|e| super::scheduler::store_err("read persisted pricing table", e))?;
     if has_stored {
-        let (ver, stale, rates) = store.load_latest_pricing(now);
-        let preserved_trusted = !stale && super::pricing_table::is_reference(&ver, &rates);
-        Ok((ver, rates.len(), preserved_trusted))
+        let snapshot = store.latest_pricing_snapshot();
+        let preserved_trusted = snapshot.valid_at(now) && snapshot.is_verified();
+        Ok((snapshot.version, snapshot.rates.len(), preserved_trusted))
     } else {
         let rates = super::usage_ledger::default_pricing_rates();
         let ver = super::usage_ledger::DEFAULT_PRICING_VERSION.to_string();

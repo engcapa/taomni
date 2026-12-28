@@ -463,5 +463,100 @@ pub(super) fn migrate_recent(conn: &Connection, version: i32) -> Result<(), Stri
     if version < 17 {
         migrate_v17(conn)?;
     }
+    if version < 18 {
+        let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+        tx.execute_batch(
+            "CREATE TABLE IF NOT EXISTS signed_price_receipts(
+                pricing_version TEXT PRIMARY KEY REFERENCES usage_pricing_table(pricing_version),
+                issuer TEXT NOT NULL, sequence INTEGER NOT NULL CHECK(sequence>0),
+                envelope TEXT NOT NULL, UNIQUE(issuer,sequence)
+             );
+             CREATE TRIGGER IF NOT EXISTS immutable_signed_price_receipts
+             BEFORE UPDATE ON signed_price_receipts BEGIN
+                SELECT RAISE(ABORT,'immutable signed pricing receipt');
+             END;
+             CREATE TRIGGER IF NOT EXISTS retain_signed_price_receipts
+             BEFORE DELETE ON signed_price_receipts BEGIN
+                SELECT RAISE(ABORT,'immutable signed pricing receipt');
+             END;
+             PRAGMA user_version=18;",
+        )
+        .map_err(|e| format!("schema v18: {e}"))?;
+        tx.commit().map_err(|e| e.to_string())?;
+    }
+    if version < 19 {
+        let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+        tx.execute_batch(
+            "CREATE TABLE IF NOT EXISTS billing_identities (
+                dispatch_id TEXT PRIMARY KEY REFERENCES dispatches(id),
+                profile_generation TEXT NOT NULL, native_session_ref TEXT NOT NULL,
+                identity_json TEXT NOT NULL, verified_at_ms INTEGER NOT NULL
+             );
+             CREATE TABLE IF NOT EXISTS billing_turn_statements (
+                dispatch_id TEXT NOT NULL REFERENCES billing_identities(dispatch_id),
+                reservation_turn_id TEXT NOT NULL, revision INTEGER NOT NULL CHECK(revision>0),
+                envelope TEXT NOT NULL, received_at_ms INTEGER NOT NULL,
+                PRIMARY KEY(dispatch_id,reservation_turn_id,revision)
+             );
+             CREATE TRIGGER IF NOT EXISTS immutable_billing_identity BEFORE UPDATE ON billing_identities
+             BEGIN SELECT RAISE(ABORT,'immutable billing identity'); END;
+             CREATE TRIGGER IF NOT EXISTS immutable_billing_statement BEFORE UPDATE ON billing_turn_statements
+             BEGIN SELECT RAISE(ABORT,'immutable billing evidence'); END;
+             CREATE TRIGGER IF NOT EXISTS retain_billing_statement BEFORE DELETE ON billing_turn_statements
+             BEGIN SELECT RAISE(ABORT,'retain billing evidence'); END;
+             PRAGMA user_version=19;"
+        ).map_err(|e|format!("schema v19: {e}"))?;
+        tx.commit().map_err(|e| e.to_string())?;
+    }
+    if version < 20 {
+        let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+        tx.execute_batch("CREATE TABLE IF NOT EXISTS dispatch_billing_pins(
+                dispatch_id TEXT NOT NULL REFERENCES dispatches(id),epoch INTEGER NOT NULL,
+                profile_generation TEXT NOT NULL,identity_json TEXT NOT NULL,verified_at_ms INTEGER NOT NULL,
+                PRIMARY KEY(dispatch_id,epoch));
+            CREATE TABLE IF NOT EXISTS automation_billing_pins(
+                run_id TEXT PRIMARY KEY REFERENCES runs(id),proof_key TEXT NOT NULL);
+            CREATE TRIGGER IF NOT EXISTS immutable_dispatch_billing_pin BEFORE UPDATE ON dispatch_billing_pins
+              BEGIN SELECT RAISE(ABORT,'immutable billing reservation'); END;
+            CREATE TRIGGER IF NOT EXISTS immutable_automation_billing_pin BEFORE UPDATE ON automation_billing_pins
+              BEGIN SELECT RAISE(ABORT,'immutable billing occurrence'); END;
+            PRAGMA user_version=20;").map_err(|e|format!("schema v20: {e}"))?;
+        tx.commit().map_err(|e| e.to_string())?;
+    }
+    if version < 21 {
+        let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+        tx.execute_batch("CREATE TABLE IF NOT EXISTS managed_history(
+            id TEXT PRIMARY KEY, dispatch_id TEXT NOT NULL REFERENCES dispatches(id),
+            generation TEXT NOT NULL, relative_path TEXT NOT NULL,
+            metadata_json TEXT NOT NULL, archived_at INTEGER NOT NULL,
+            intent TEXT UNIQUE, deleted_at INTEGER,
+            UNIQUE(dispatch_id,relative_path));
+            CREATE INDEX IF NOT EXISTS managed_history_dispatch ON managed_history(dispatch_id,deleted_at);
+            PRAGMA user_version=21;").map_err(|e|format!("schema v21: {e}"))?;
+        tx.commit().map_err(|e| e.to_string())?;
+    }
     Ok(())
+}
+
+#[test]
+fn r52_v17_upgrade_is_repeatable_and_does_not_promote_unsigned_history() {
+    let db = Connection::open_in_memory().unwrap();
+    super::schema::initialize_connection(&db).unwrap();
+    db.execute_batch("DROP TABLE signed_price_receipts; PRAGMA user_version=17;")
+        .unwrap();
+    for _ in 0..2 {
+        super::schema::initialize_connection(&db).unwrap();
+        assert_eq!(
+            db.query_row("SELECT COUNT(*) FROM signed_price_receipts", [], |row| row
+                .get::<_, i64>(
+                0
+            ))
+            .unwrap(),
+            0
+        );
+        db.execute_batch("PRAGMA user_version=17;").unwrap();
+    }
+    db.execute_batch("PRAGMA user_version=10000;").unwrap();
+    assert!(super::schema::initialize_connection(&db).is_err());
+    assert!(super::schema::verify_read_only_schema(&db).is_err());
 }

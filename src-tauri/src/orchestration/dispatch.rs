@@ -169,7 +169,7 @@ impl OrchestrationStore {
                 )
                 .map_err(|e| store_err("claim task CAS failed", e))?;
             if updated == 0 {
-                let _ = self.settle_dispatch_budgets(&dispatch_id, "cancelled", now);
+                self.settle_dispatch_budgets(&dispatch_id, "cancelled", now)?;
                 return Ok(None);
             }
             let fair_tick: i64 = self
@@ -482,7 +482,7 @@ impl OrchestrationStore {
             &json!({ "taskId": task_id, "dispatchId": dispatch_id, "streak": next_streak, "reason": reason }),
             now,
         ).map_err(|e| store_msg_err(&e))?;
-        let _ = self.settle_dispatch_budgets(dispatch_id, "cancelled", now);
+        self.settle_dispatch_budgets(dispatch_id, "cancelled", now)?;
         Ok(next_task_state.to_string())
     }
 
@@ -718,7 +718,7 @@ impl OrchestrationStore {
         } else {
             "settled"
         };
-        let _ = self.settle_dispatch_budgets(dispatch_id, budget_outcome, now);
+        self.settle_dispatch_budgets(dispatch_id, budget_outcome, now)?;
         let seq = self
             .append_event(
                 Some(&run_id),

@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { FleetBillingImport } from "./FleetBillingImport";
 import { observedWeek, usageTokens } from "./usageTokens";
 import { AlertTriangle, Coins, Cpu, RefreshCw } from "lucide-react";
 import { useT } from "../../lib/i18n";
@@ -13,6 +14,8 @@ interface FleetUsageViewProps {
 export function FleetUsageView({ tasks }: FleetUsageViewProps) {
   const t = useT();
   const capabilities = useOrchestrationStore((s) => s.capabilities);
+  const generation = useOrchestrationStore((s) => s.generation);
+  const main = useOrchestrationStore((s) => s.windowLabel === "main");
   const connected = useOrchestrationStore((s) => s.connected);
   const usageSummary = useOrchestrationStore((s) => s.usageSummary);
   const usageRange = useOrchestrationStore((s) => s.usageRange);
@@ -153,6 +156,7 @@ export function FleetUsageView({ tasks }: FleetUsageViewProps) {
         </div>
       </div>
 
+      {hasLedgerCapability && main && connected && <FleetBillingImport key={generation} />}
       {(usageSummary?.pricingStale || usageSummary?.pricingUnverified) && (
         <div
           role="status"

@@ -471,6 +471,28 @@ describe("Fleet v1.2 decision and review contracts", () => {
     }]);
   });
 
+  it.each([false, true])("requests document proposals explicitly and narrows approval (%s)", async (allow) => {
+    invoke.mockImplementation(async (cmd, args) => cmd === "orchestration_subscribe"
+      ? { ...await snapshot(), windowLabel: "main", capabilities: ["run.plan", "run.tools", "document.proposals"] }
+      : invokeOrchestration(cmd, args));
+    await mount();
+    click("agents-dispatch-open");
+    edit("fleet-new-run-objective", "Inspect document proposals");
+    edit("fleet-new-run-project", "app");
+    expect(byId("fleet-request-document-edit")).not.toBeChecked();
+    click("fleet-request-document-edit");
+    expect(byId("fleet-plan-scope")).toHaveTextContent("document.edit");
+    await act(async () => { click("fleet-new-run-submit"); });
+    expect(requests("run.plan")).toMatchObject([{ requestedScope: ["worktree:read", "document.edit"] }]);
+    const grant = await screen.findByTestId("fleet-approve-document-edit");
+    expect(grant).not.toBeChecked();
+    if (allow) fireEvent.click(grant);
+    await act(async () => { click("fleet-plan-approve"); });
+    expect(requests("run.approve")).toMatchObject([{
+      approvedScope: allow ? ["worktree:read", "document.edit"] : ["worktree:read"],
+    }]);
+  });
+
   it("does not silently truncate fractional or out-of-range slot counts", async () => {
     await mount();
     click("fleet-settings-btn");
@@ -575,5 +597,41 @@ describe("Fleet synchronization and pricing", () => {
     expect(screen.getByRole("row", { name: /Claude Code/ })).toHaveTextContent("$0.0000");
     expect(screen.getByRole("row", { name: /Codex/ })).toHaveTextContent("—");
     expect(screen.getByRole("row", { name: /Gemini/ })).toHaveTextContent("—");
+  });
+});
+
+describe("Fleet approval queue", () => {
+  it("pins the reviewed ticket across insertions and submits exactly its revision and hash", async () => {
+    const snap = await snapshot();
+    const first = snap.approvals[0];
+    const item = (id: string, offset: number) => ({
+      ...first, id, revision: "4", previewHash: "hash-" + id, targetId: id, createdAtMs: first.createdAtMs + offset,
+      preview: { ...first.preview, scope: "document.edit.once", target: id, summary: "Review " + id },
+    });
+    snap.approvals.push(item("second", -1), { ...item("different", 2), runId: "other" });
+    invoke.mockResolvedValueOnce(snap);
+    await mount();
+    expect(byId("fleet-approval-position")).toHaveTextContent("Request 1 of 2");
+    expect(byId("fleet-approval-prev")).toBeDisabled();
+    click("fleet-approval-next");
+    expect(byId("fleet-approval-card")).toHaveTextContent("Review second");
+    expect(byId("fleet-approval-next")).toBeDisabled();
+    act(() => fleet.setState({ approvals: [item("new", 3), ...snap.approvals] }));
+    expect(byId("fleet-approval-position")).toHaveTextContent("Request 3 of 3");
+    expect(byId("fleet-approval-card")).toHaveTextContent("Review second");
+    const response = deferred<unknown>();
+    invoke.mockReturnValueOnce(response.promise);
+    click("fleet-approval-deny");
+    expect(byId("fleet-approval-prev")).toBeDisabled();
+    expect(requests("approval.decide")).toEqual([expect.objectContaining({
+      approvalId: "second", expectedRevision: 4, previewHash: "hash-second", decision: "deny",
+    })]);
+    await act(async () => response.resolve(denied));
+    expect(byId("fleet-approval-card")).toHaveTextContent("Review second");
+    click("fleet-approval-prev");
+    expect(byId("fleet-approval-card")).toHaveTextContent("src/payments/callback.ts");
+    act(() => fleet.setState({ windowLabel: "other" }));
+    expect(screen.queryByTestId("fleet-approval-position")).toBeNull();
+    expect(screen.queryByText("Review second")).toBeNull();
   });
 });

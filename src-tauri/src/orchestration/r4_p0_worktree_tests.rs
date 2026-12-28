@@ -172,7 +172,7 @@ fn r4_05_lossless_cjk_whitespace_deletion_mid_capture_ref_drift_and_index_failur
     svc.commit(|s| {
         s.conn
             .execute(
-                "UPDATE dispatches SET state = 'settled' WHERE id = ?1",
+                "UPDATE dispatches SET state = 'settled', slot_held = 0, settled_at = 1 WHERE id = ?1",
                 [&c1.dispatch_id],
             )
             .map_err(|e| super::scheduler::store_err("settle", e))?;
@@ -235,7 +235,7 @@ fn r4_05_lossless_cjk_whitespace_deletion_mid_capture_ref_drift_and_index_failur
     svc.commit(|s| {
         s.conn
             .execute(
-                "UPDATE dispatches SET state = 'settled' WHERE id = ?1",
+                "UPDATE dispatches SET state = 'settled', slot_held = 0, settled_at = 1 WHERE id = ?1",
                 [&c2.dispatch_id],
             )
             .map_err(|e| super::scheduler::store_err("settle", e))?;
@@ -296,7 +296,7 @@ fn r4_05_lossless_cjk_whitespace_deletion_mid_capture_ref_drift_and_index_failur
     svc.commit(|s| {
         s.conn
             .execute(
-                "UPDATE dispatches SET state = 'settled' WHERE id = ?1",
+                "UPDATE dispatches SET state = 'settled', slot_held = 0, settled_at = 1 WHERE id = ?1",
                 [&c3.dispatch_id],
             )
             .map_err(|e| super::scheduler::store_err("settle", e))?;

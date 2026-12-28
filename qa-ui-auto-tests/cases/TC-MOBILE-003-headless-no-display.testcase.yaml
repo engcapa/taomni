@@ -78,6 +78,9 @@ verification:
     method: not-applicable
     reason: This case explicitly removes display variables.
   native:
+  - check: Private main-window document decisions
+    method: external
+    reason: On a disposable profile with two devices verify the mobile snapshot and event stream omit document and note approvals. Even a paired operator with recent human verification cannot approve them. Check ordinary approvals still work.
   - check: Real process and OS profile lock are required.
     method: automated
     reason: Subprocess uses the matching QA binary and an isolated on-disk profile.

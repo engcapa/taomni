@@ -1,6 +1,6 @@
 id: TC-AGENT-013
 title: Fleet native process restart retains planned tasks and concurrency settings
-description: Create a uniquely named run and change its slot limit. Restart the isolated app on the same QA profile, then verify a new write succeeds without losing the restored run. Same-profile restart remains covered here; generation-changing restore freezes old queued runs and automation and is verified separately by real SQLite regressions in qa-orchestration.yml. Windows pipe exclusivity, exact user/logon identity, actual pipe ACL and anonymous-writer rejection require the separate hosted native IPC test in qa-orchestration.yml; the hosted IPC test additionally rejects a linked discovery record before publication. Dedicated hosted Windows tests verify profile owner/ACL, protected file creation, atomic replacement, exact-handle deletion and CLI read rejection of linked or nonprivate records. This desktop case does not exercise the CLI transport.
+description: Create a uniquely named run and change its slot limit. Restart the isolated app on the same QA profile, then verify a new write succeeds without losing the restored run. Same-profile restart remains covered here; generation-changing restore freezes old queued runs and automation and is verified separately by real SQLite regressions in qa-orchestration.yml. Windows pipe exclusivity, exact user/logon identity, actual pipe ACL and anonymous-writer rejection require the separate hosted native IPC test in qa-orchestration.yml; the hosted IPC test additionally rejects a linked discovery record before publication. Dedicated hosted Windows tests verify profile owner/ACL, protected file creation, atomic replacement, exact-handle deletion and CLI read rejection of linked or nonprivate records. R54 also requires separate hosted Windows SQLite WAL, read-only observer, private inheritance, pinned writer lifetime and unsafe legacy file refusal evidence. R58 requires the hosted production-supervisor benchmark and a matching orchestration-perf.json with concurrent 1/3/5-worker cohorts, real permission barriers, slot, memory, database and cancellation-to-cleanup samples. This desktop case does not exercise the CLI transport.
 modes:
 - native
 covers:
@@ -205,6 +205,21 @@ verification:
     method: manual
     reason: Review the retained screenshot in the selected window and theme.
   native:
+  - check: Offline proof cleanup in an isolated per-user runtime directory
+    method: external
+    reason: On matching packaged CLI builds preview flat and cold-bucket proofs before confirmation. Confirm the 24-hour boundary, preservation of changed files and links, refusal of profile and lease arguments, no IPC and zero removals on a second sweep. Keep OS permission evidence and count-only JSON receipts.
+  - check: Post-restart local request inspection and private proof expiry
+    method: external
+    reason: Use a disposable profile to check the same generation after restart, conflicting request IDs, an expired proof, Vault lock and stale windows. Verify the 24-hour boundary, links, changed files, private ACLs and absence of body, token or repeat execution.
+  - check: CLI and Core pairing before dispatch
+    method: external
+    reason: Require target-specific installer and updater digests, the same release version and normalized schema, old CLI refusal before dispatch, and matching CLI and live lease acceptance. Preserve the real UDS and Windows pipe logs separately.
+  - check: CLI receipt-only retry after settlement
+    method: external
+    reason: On the matching Linux UDS and Windows pipe fixtures check the original private proof, changed arguments, instance change, expired receipt, Vault lock and exactly one execution. Verify absent or revoked leases cannot execute and receipt projection omits the original body.
+  - check: Restoring an old snapshot respects later local deletion decisions
+    method: external
+    reason: Exercise the native restore journal and rollback on a disposable profile. Match local decisions to archived rows, preserve modified and unread entries, reject imported decisions and verify repeat restore. Check the original backup remains unchanged.
   - check: Native runtime boundary
     method: automated
     reason: Process restart exercises the persistent Rust store and its settings loader. A browser reload cannot establish

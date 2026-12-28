@@ -8,7 +8,6 @@ use super::ipc::{
 };
 use super::service::OrchestrationService;
 use serde_json::Value;
-use sha2::{Digest, Sha256};
 use std::io::{Read, Write};
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::{UnixListener, UnixStream};
@@ -50,6 +49,7 @@ impl Listener {
         serde_json::to_writer(
             &mut tmp,
             &DiscoveryRecord {
+                cli_pairing: crate::orchestration::ipc::cli_pairing(),
                 protocol: ORCHESTRATION_PROTOCOL_V1.into(),
                 generation: service.generation().into(),
                 instance_id: instance_id.clone(),
@@ -160,14 +160,8 @@ fn handle_stream(
     let Ok(frame) = serde_json::from_slice::<Value>(&bytes) else {
         return Ok(());
     };
-    let proof = &frame["proof"];
     let req = &frame["request"];
-    let hs_gen = &frame["handshake"]["generation"];
-    let valid = proof["requestId"] == req["requestId"]
-        && proof["generation"] == *hs_gen
-        && proof["command"] == req["command"]
-        && proof["argsHash"] == hex::encode(Sha256::digest(req["params"].to_string().as_bytes()));
-    let response = if valid {
+    let response = if super::ipc::valid_cli_frame(&frame) {
         handle_ipc_envelope(service, leases, &frame, "cli")
     } else {
         OrchestrationResponse::failure(

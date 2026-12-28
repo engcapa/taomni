@@ -359,6 +359,150 @@ steps:
 - click: '[data-testid="fleet-automation-close"]'
 - assert_not_visible: '[data-testid="fleet-automation-modal"]'
 - assert_no_runtime_errors: null
+- click: '[data-testid="fleet-run-tools"]'
+- select_option:
+    selector: '[data-testid="fleet-budget-target"]'
+    value: composite
+- wait_for: '[data-testid="fleet-composite-policy"]'
+- assert_disabled: '[data-testid="fleet-budget-read"]'
+- select_option:
+    selector: '[data-testid="fleet-composite-policy"]'
+    value: 'acct:demo|src:codex|env:local|run:*|reset:1546300800000'
+- assert_text:
+    selector: '[data-testid="fleet-composite-selected"]'
+    contains: 'acct:demo|src:codex|env:local|run:*|reset:1546300800000'
+- click: '[data-testid="fleet-budget-read"]'
+- assert_text:
+    selector: '[data-testid="fleet-budget-history"]'
+    contains: $1.5
+- assert_text:
+    selector: '[data-testid="fleet-budget-late-carry"]'
+    contains: $0.5
+- fill:
+    selector: '[data-testid="fleet-limit"]'
+    value: '2'
+- fill:
+    selector: '[data-testid="fleet-budget-reset-date"]'
+    value: '2099-01-01T00:00'
+- assert_disabled: '[data-testid="fleet-budget-set"]'
+- assert_disabled: '[data-testid="fleet-budget-renew"]'
+- click: '[data-testid="fleet-budget-renew-confirm"]'
+- assert_enabled: '[data-testid="fleet-budget-renew"]'
+- click: '[data-testid="fleet-budget-renew"]'
+- assert_text:
+    selector: '[data-testid="fleet-tools-result"]'
+    contains: New period saved
+- click: '[data-testid="fleet-budget-read"]'
+- assert_text:
+    selector: '[data-testid="fleet-budget-history"]'
+    contains: $2.5
+- assert_not_visible: '[data-testid="fleet-budget-renew"]'
+- click: '[data-testid="fleet-tools-close"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=run-tools
+- wait_for: '[data-testid="home-open-agents"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="agents-dispatch-open"]'
+- fill:
+    selector: '[data-testid="fleet-new-run-objective"]'
+    value: 'Propose one reviewed change'
+- fill:
+    selector: '[data-testid="fleet-new-run-project"]'
+    value: 'preview-document-edit-repo'
+- wait_for: '[data-testid="fleet-request-document-edit"]:not(:checked)'
+- click: '[data-testid="fleet-request-document-edit"]'
+- assert_text:
+    selector: '[data-testid="fleet-plan-scope"]'
+    contains: document.edit
+- click: '[data-testid="fleet-new-run-submit"]'
+- wait_for: '[data-testid="fleet-approve-document-edit"]:not(:checked)'
+- click: '[data-testid="fleet-approve-document-edit"]'
+- wait_for: '[data-testid="fleet-approve-document-edit"]:checked'
+- click: '[data-testid="fleet-approve-document-edit"]'
+- wait_for: '[data-testid="fleet-approve-document-edit"]:not(:checked)'
+- click: '[data-testid="fleet-plan-approve"]'
+- assert_not_visible: '[data-testid="fleet-approve-document-edit"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=budget-renewal
+- wait_for: '[data-testid="home-open-agents"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-run-tools"]'
+- wait_for: '[data-testid="fleet-budget-reset-date"]'
+- assert_not_visible: '[data-testid="fleet-budget-warning"]'
+- click: '[data-testid="fleet-budget-read"]'
+- wait_for: '[data-testid="fleet-budget-warning"]'
+- assert_text:
+    selector: '[data-testid="fleet-budget-warning"]'
+    contains: '80%'
+- fill:
+    selector: '[data-testid="fleet-limit"]'
+    value: '3'
+- fill:
+    selector: '[data-testid="fleet-budget-reset-date"]'
+    value: '2099-01-01T00:00'
+- click: '[data-testid="fleet-budget-renew-confirm"]'
+- click: '[data-testid="fleet-budget-renew"]'
+- assert_text:
+    selector: '[data-testid="fleet-tools-result"]'
+    contains: New period saved
+- assert_not_visible: '[data-testid="fleet-budget-warning"]'
+- click: '[data-testid="fleet-budget-read"]'
+- wait_for: '[data-testid="fleet-budget-history"]'
+- assert_not_visible: '[data-testid="fleet-budget-warning"]'
+- assert_no_runtime_errors: null
+- wait_for: '[data-testid="fleet-budget-closed-toggle"][aria-expanded="false"]'
+- assert_not_visible: '[data-testid="fleet-budget-closed"]'
+- click: '[data-testid="fleet-budget-closed-toggle"]'
+- wait_for: '[data-testid="fleet-budget-closed-toggle"][aria-expanded="true"]'
+- assert_text:
+    selector: '[data-testid="fleet-budget-closed"]'
+    contains: 'Limit $2 · Settled $1 · Late charges $0.5'
+- assert_text:
+    selector: '[data-testid="fleet-budget-closed"]'
+    contains: 'The 80% warning was issued.'
+- assert_not_visible: '[data-testid="fleet-budget-warning"]'
+- click: '[data-testid="fleet-budget-closed-toggle"]'
+- assert_not_visible: '[data-testid="fleet-budget-closed"]'
+- click: '[data-testid="fleet-tools-close"]'
+- assert_not_visible: '[data-testid="fleet-tools-modal"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=budget-renewal&closingCorrection=1
+- wait_for: '[data-testid="home-open-agents"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-run-tools"]'
+- wait_for: '[data-testid="fleet-budget-read"]'
+- click: '[data-testid="fleet-budget-read"]'
+- assert_text:
+    selector: '[data-testid="fleet-budget-late-carry"]'
+    contains: $0.5
+- fill:
+    selector: '[data-testid="fleet-limit"]'
+    value: '3'
+- fill:
+    selector: '[data-testid="fleet-budget-reset-date"]'
+    value: '2099-01-01T00:00'
+- click: '[data-testid="fleet-budget-renew-confirm"]'
+- click: '[data-testid="fleet-budget-renew"]'
+- assert_text:
+    selector: '[data-testid="fleet-tools-error"]'
+    contains: No new period was opened
+- assert_not_visible: '[data-testid="fleet-budget-renew-confirm"]'
+- click: '[data-testid="fleet-budget-read"]'
+- assert_text:
+    selector: '[data-testid="fleet-budget-late-carry"]'
+    contains: $0.75
+- assert_disabled: '[data-testid="fleet-budget-renew"]'
+- click: '[data-testid="fleet-budget-renew-confirm"]'
+- click: '[data-testid="fleet-budget-renew"]'
+- assert_text:
+    selector: '[data-testid="fleet-tools-result"]'
+    contains: New period saved
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -551,12 +695,84 @@ verification:
     - {step: 222, expectation: Closing dismisses the standalone manager.}
     - {step: 223, expectation: No uncaught renderer errors.}
     results: [213, 216, 217, 220, 222, 223]
+  - id: R14
+    requirement: Inherit a selected composite budget with explicit human confirmation and retain its independent history.
+    ui_standard: [UI-BTN-01, UI-BTN-03, UI-BTN-04, UI-CHK-01, UI-CHK-02, UI-CHK-03, UI-CHK-05, UI-DLG-04, UI-INP-01, UI-SEL-01, UI-PAT-06]
+    actions: [224, 225, 228, 230, 233, 234, 237, 239, 241, 244]
+    checkpoints:
+    - {step: 227, expectation: No implicit selection or Run fallback.}
+    - {step: 229, expectation: All five selectors identify the intended policy.}
+    - {step: 231, expectation: The original policy retains its own $1.5 history.}
+    - {step: 232, expectation: The pending carry is $0.5.}
+    - {step: 235, expectation: Ordinary policy edits cannot renew this scope.}
+    - {step: 236, expectation: Unconfirmed renewal remains disabled.}
+    - {step: 238, expectation: Consent enables the matching proposal.}
+    - {step: 240, expectation: The matching renewal receipt is visible.}
+    - {step: 242, expectation: Reading again preserves the additional $1 charge.}
+    - {step: 243, expectation: Consent cannot be replayed.}
+    - {step: 245, expectation: No renderer errors.}
+    results: [227, 229, 231, 232, 235, 236, 238, 240, 242, 243, 245]
+  - id: R15
+    requirement: File proposals require both an explicit request and independent opt-in at plan approval.
+    ui_standard: [UI-BTN-01, UI-CHK-01, UI-CHK-02, UI-DLG-04, UI-INP-01]
+    actions: [246, 248, 250, 251, 252, 254, 256, 258, 260, 262]
+    checkpoints:
+    - {step: 253, expectation: A new plan begins without document proposals.}
+    - {step: 255, expectation: The preview lists document.edit after selection.}
+    - {step: 257, expectation: The plan itself has not granted proposal permission.}
+    - {step: 259, expectation: Explicit opt-in checks the separate approval box.}
+    - {step: 261, expectation: Withdrawing proposal permission clears the box.}
+    - {step: 263, expectation: No pending scope choice remains after approval.}
+    - {step: 264, expectation: The renderer reports no exceptions.}
+    results: [253, 255, 257, 259, 261, 263, 264]
+  - id: R16
+    requirement: Show a recorded threshold crossing only for the selected budget period.
+    ui_standard: [UI-BTN-01, UI-CHK-01, UI-INP-01, UI-PAT-06]
+    actions: [265, 267, 269, 270, 273, 276, 277, 278, 279, 282]
+    checkpoints:
+    - {step: 272, expectation: No warning before a budget status is received.}
+    - {step: 275, expectation: The prior period reports a crossing even after a downward correction.}
+    - {step: 280, expectation: The new period was confirmed.}
+    - {step: 281, expectation: No historical threshold is attributed to the new period.}
+    - {step: 284, expectation: Reading the renewed period again preserves the reset.}
+    - {step: 285, expectation: No renderer exceptions.}
+    results: [272, 275, 280, 281, 284, 285]
+  - id: R17
+    requirement: Review immutable closing amounts and prior warnings separately from the new period.
+    ui_standard: [UI-BTN-01, UI-BTN-03, UI-DLG-04, UI-PAT-06]
+    actions: [282, 288, 293, 295]
+    checkpoints:
+    - {step: 287, expectation: A fresh status starts collapsed.}
+    - {step: 289, expectation: The button reports its expanded state.}
+    - {step: 290, expectation: Prior limit and closing settled and carry amounts remain visible.}
+    - {step: 291, expectation: The warning belongs to the closed period.}
+    - {step: 292, expectation: The current period remains unwarned.}
+    - {step: 294, expectation: Collapsing hides the closing amounts.}
+    - {step: 296, expectation: Closing removes the Run Tools modal.}
+    - {step: 297, expectation: No renderer exceptions.}
+    results: [287, 289, 290, 291, 292, 294, 296, 297]
+  - id: R18
+    requirement: A late correction invalidates the original review and requires a new explicit decision.
+    ui_standard: [UI-BTN-01, UI-CHK-01, UI-CHK-02, UI-INP-01, UI-PAT-06]
+    actions: [298, 300, 302, 303, 305, 307, 308, 309, 310, 313, 316, 317]
+    checkpoints:
+    - {step: 306, expectation: The original carried amount is $0.5.}
+    - {step: 311, expectation: A changed balance prevents renewal.}
+    - {step: 312, expectation: The old consent cannot be reused.}
+    - {step: 314, expectation: Reading again shows $0.75.}
+    - {step: 315, expectation: A fresh decision is mandatory.}
+    - {step: 318, expectation: Approval with the new review renews the selected period.}
+    - {step: 319, expectation: No renderer errors.}
+    results: [306, 311, 312, 314, 315, 318, 319]
   visual:
   - check: Run Tools validation layout
     method: manual
     reason: Review current theme and screenshot for clipped controls and keyboard focus.
   native:
+  - check: Scheduled runs retain the billing proof captured by the owner
+    method: external
+    reason: Requires the hosted orchestration workflow. Verify the matched and wildcard limits, mismatch denial before launch and a stale occurrence after replacing a trigger.
   - check: Native hosted run tools and device admission
     method: not-applicable
     reason: Native actions and side effects, including explicit period renewal and archived ledger reconciliation, require TC-AGENT-033 and the dedicated orchestration workflow; the isolated budget-renewal preview fixture is only an in-memory renderer projection. Stale receipt handling is additionally exercised by mounted FleetBudgetCycles tests.
-ui_standard: [UI-BTN-01, UI-CHK-01, UI-CHK-05, UI-DLG-04, UI-INP-01, UI-INP-02, UI-SEL-01, UI-PAT-06]
+ui_standard: [UI-BTN-01, UI-BTN-03, UI-BTN-04, UI-CHK-01, UI-CHK-02, UI-CHK-03, UI-CHK-05, UI-DLG-04, UI-INP-01, UI-INP-02, UI-SEL-01, UI-PAT-06]

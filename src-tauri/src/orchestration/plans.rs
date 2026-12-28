@@ -16,7 +16,7 @@ pub(super) fn is_optional_plan_scope(scope: &str) -> bool {
     matches!(
         scope,
         "redis.info_readonly" | "db.describe_table" | "viewer.read_docx" | "fs.stat"
-    )
+    ) || (cfg!(unix) && scope == "document.edit")
 }
 
 fn looks_like_filesystem_path(raw: &str) -> bool {
@@ -227,7 +227,7 @@ impl OrchestrationStore {
                 "orch.error.invalidApprovedScope",
             )
         };
-        if scope.len() > 6
+        if scope.len() > 7
             || scope.iter().collect::<std::collections::HashSet<_>>().len() != scope.len()
             || !scope.iter().any(|s| s == "worktree:read")
             || scope.iter().any(|s| {
@@ -430,7 +430,7 @@ impl OrchestrationStore {
                     self.narrow_plan_scope(run_id, scope)?;
                 } else if self.conn.query_row(
                     "SELECT EXISTS(SELECT 1 FROM tasks t, json_each(t.requested_scope_json) a
-                     WHERE t.run_id=?1 AND json_extract(t.spec_json,'$.planOnly')=1 AND a.value IN ('redis.info_readonly','db.describe_table','viewer.read_docx','fs.stat'))",
+                     WHERE t.run_id=?1 AND json_extract(t.spec_json,'$.planOnly')=1 AND a.value IN ('redis.info_readonly','db.describe_table','viewer.read_docx','fs.stat','document.edit'))",
                     [run_id],|r|r.get::<_,bool>(0)
                 ).map_err(|e|store_err("check explicit domain approval",e))? {
                     return Err(OrchestrationError::new(ErrorCode::ScopeDenied,false,"orch.error.invalidApprovedScope"));

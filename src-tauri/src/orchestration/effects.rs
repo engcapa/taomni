@@ -166,6 +166,9 @@ impl OrchestrationStore {
         actor: &str,
         now: i64,
     ) -> Result<u64, OrchestrationError> {
+        if self.conn.is_autocommit() {
+            return self.atomic(|s| s.reconcile(task, operation, confirmed, actor, now));
+        }
         let valid:bool=self.conn.query_row("SELECT EXISTS(SELECT 1 FROM effects WHERE task_id=?1 AND operation_id=?2 AND state='unknown')",
             params![task,operation],|r|r.get(0)).map_err(|e|store_err("effect target",e))?;
         if !valid {
@@ -199,7 +202,7 @@ impl OrchestrationStore {
             .map_err(|e| store_err("lookup effect dispatch", e))?;
         if let Some(did) = dispatch_id {
             let outcome = if confirmed { "settled" } else { "cancelled" };
-            let _ = self.settle_dispatch_budgets(&did, outcome, now);
+            self.settle_dispatch_budgets(&did, outcome, now)?;
         }
         self.conn.execute("UPDATE tasks SET failure_reason=NULL, revision=revision+1,updated_at=?2 WHERE id=?1 AND failure_reason='EFFECT_UNKNOWN' AND NOT EXISTS(SELECT 1 FROM effects WHERE task_id=?1 AND state='unknown')",params![task,now])
             .map_err(|e|store_err("effect reconciled",e))?;

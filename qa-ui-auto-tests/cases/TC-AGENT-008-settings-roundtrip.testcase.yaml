@@ -63,6 +63,65 @@ steps:
 - assert_visible: '[data-testid="fleet-task-item-T-143"]'
 - screenshot: tc-agent-008.png
 - assert_no_runtime_errors: null
+- click: '[data-testid="fleet-settings-btn"]'
+- click: '[data-testid="fleet-cli-inspect"]'
+- assert_text:
+    selector: '[data-testid="fleet-cli-path"]'
+    contains: /preview/app/taomni-cli
+- assert_text:
+    selector: '[data-testid="fleet-cli-shim"]'
+    contains: /preview/profile/cli-bin/taomni-cli
+- assert_disabled: '[data-testid="fleet-cli-change"]'
+- click: '[data-testid="fleet-cli-consent"]'
+- assert_enabled: '[data-testid="fleet-cli-change"]'
+- click: '[data-testid="fleet-cli-change"]'
+- assert_text:
+    selector: '[data-testid="fleet-cli-state"]'
+    contains: Shortcut installed
+- assert_disabled: '[data-testid="fleet-cli-change"]'
+- click: '[data-testid="fleet-cli-consent"]'
+- click: '[data-testid="fleet-cli-change"]'
+- assert_text:
+    selector: '[data-testid="fleet-cli-note"]'
+    contains: Shortcut removed
+- assert_disabled: '[data-testid="fleet-cli-change"]'
+- press: Escape
+- assert_focus_on: '[data-testid="fleet-settings-btn"]'
+- assert_no_runtime_errors: null
+- click: '[data-testid="fleet-settings-btn"]'
+- wait_for: '[data-testid="fleet-cli-receipt-id"]'
+- assert_disabled: '[data-testid="fleet-cli-receipt-check"]'
+- fill:
+    selector: '[data-testid="fleet-cli-receipt-id"]'
+    value: 'bad id'
+- assert_text:
+    selector: '[data-testid="fleet-cli-receipt-status"]'
+    contains: Use up to 128
+- assert_disabled: '[data-testid="fleet-cli-receipt-check"]'
+- fill:
+    selector: '[data-testid="fleet-cli-receipt-id"]'
+    value: qa-recorded
+- press: Enter
+- assert_text:
+    selector: '[data-testid="fleet-cli-receipt-status"]'
+    contains: Core recorded the request
+- fill:
+    selector: '[data-testid="fleet-cli-receipt-id"]'
+    value: qa-waiting
+- click: '[data-testid="fleet-cli-receipt-check"]'
+- assert_text:
+    selector: '[data-testid="fleet-cli-receipt-status"]'
+    contains: request is unresolved
+- fill:
+    selector: '[data-testid="fleet-cli-receipt-id"]'
+    value: qa-missing
+- click: '[data-testid="fleet-cli-receipt-check"]'
+- assert_text:
+    selector: '[data-testid="fleet-cli-receipt-status"]'
+    contains: No unique current receipt
+- press: Escape
+- assert_focus_on: '[data-testid="fleet-settings-btn"]'
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -124,11 +183,44 @@ verification:
     - 30
     - 31
     - 33
+  - id: R3
+    requirement: Inspect the bundled CLI and use a fresh confirmation for each shortcut change.
+    ui_standard: [UI-BTN-01, UI-CHK-01, UI-CHK-02, UI-DLG-04, UI-FOC-02]
+    actions: [34, 35, 39, 41, 44, 45, 48]
+    checkpoints:
+    - {step: 36, expectation: The absolute CLI path is visible.}
+    - {step: 37, expectation: The separate profile shortcut path is shown.}
+    - {step: 38, expectation: Creation requires explicit consent.}
+    - {step: 40, expectation: Consent enables creation.}
+    - {step: 42, expectation: The renderer reports the new shortcut.}
+    - {step: 43, expectation: Previous consent cannot remove the shortcut.}
+    - {step: 46, expectation: The removal receipt is visible.}
+    - {step: 47, expectation: Reinstallation needs fresh consent.}
+    - {step: 49, expectation: Focus returns to settings.}
+    - {step: 50, expectation: No runtime errors occurred.}
+    results: [36, 37, 38, 40, 42, 43, 46, 47, 49, 50]
+  - id: R4
+    requirement: Inspect a previous local request in the main window without sending the original command.
+    ui_standard: [UI-BTN-01, UI-INP-01, UI-INP-02, UI-INP-06, UI-INP-07, UI-FOC-02]
+    actions: [51, 54, 57, 58, 60, 61, 63, 64, 66]
+    checkpoints:
+    - {step: 53, expectation: An empty ID cannot start a lookup.}
+    - {step: 55, expectation: A malformed ID has a nearby validation message.}
+    - {step: 56, expectation: The invalid value keeps the lookup disabled.}
+    - {step: 59, expectation: Enter checks the matching seeded receipt.}
+    - {step: 62, expectation: The pending request does not inherit the previous result.}
+    - {step: 65, expectation: The unknown ID has no confirmed outcome.}
+    - {step: 67, expectation: Closing settings returns focus to its trigger.}
+    - {step: 68, expectation: No renderer errors occurred.}
+    results: [53, 55, 56, 59, 62, 65, 67, 68]
   visual:
   - check: Layout, contrast and clipping
     method: manual
     reason: Review the retained screenshot in the selected window and theme.
   native:
+  - check: CLI clipboard and private shortcut ownership
+    method: external
+    reason: Check real clipboard path, installer payload, profile change, moved app, edited and linked shortcuts, AppImage mount refusal and unchanged PATH on hosted disposable profiles.
   - check: Packaged desktop behavior
     method: external
     reason: Browser preview uses seeded projections. Native IPC, disk and process effects require separate evidence.
@@ -138,3 +230,10 @@ ui_standard:
 - UI-FOC-02
 - UI-INP-05
 - UI-PAT-09
+- UI-BTN-01
+- UI-CHK-01
+- UI-CHK-02
+- UI-INP-01
+- UI-INP-02
+- UI-INP-06
+- UI-INP-07

@@ -1,6 +1,7 @@
 // Explicit browser-only Run Tools fixture. The normal preview denies budget
 // commands; this in-memory path cannot debit, dispatch or contact a provider.
 const scopeKey = "run:run-billing-1";
+const compositeKey = "acct:demo|src:codex|env:local|run:*|reset:1546300800000";
 const expiredAt = Date.UTC(2020, 0, 1);
 
 const triggerScopeKey = "trigger:cron-run-billing-1";
@@ -12,8 +13,10 @@ let legacyEnabled = true;
 function seedBudget(target = scopeKey) {
   return {
     scopeKey: target,
+    renewalReview: (target === scopeKey ? "1" : target === compositeKey ? "2" : target === triggerScopeKey ? "3" : "4").repeat(64),
     resetAtMs: expiredAt,
     limitNano: "2000000000",
+    warned80: true,
     settledNano: "1000000000",
     reservedNano: "0",
     unknownNano: "0",
@@ -23,13 +26,13 @@ function seedBudget(target = scopeKey) {
     actorRecoveryRequired: false,
     blocked: true,
     blockReason: "orch.error.budgetResetRequired" as string | undefined,
-    closedPeriods: [{ previousResetAtMs: Date.UTC(2019, 0, 1), nextResetAtMs: expiredAt,
+    closedPeriods: [{ previousWarned80: true, previousResetAtMs: Date.UTC(2019, 0, 1), nextResetAtMs: target === archivedScopeKey ? Date.UTC(2099, 0, 1) : expiredAt,
       previousLimitNano: "2000000000", closingSettledNano: "1000000000", closingLateCarryNano: "0" }],
   };
 }
 
 function seedBudgets() {
-  return new Map([[scopeKey, seedBudget()], [triggerScopeKey, seedBudget(triggerScopeKey)],
+  return new Map([[scopeKey, seedBudget()], [compositeKey, seedBudget(compositeKey)], [triggerScopeKey, seedBudget(triggerScopeKey)],
     [archivedScopeKey, { ...seedBudget(archivedScopeKey), resetAtMs: Date.UTC(2099, 0, 1), blocked: false, blockReason: undefined }]]);
 }
 let budgets = seedBudgets();
@@ -67,10 +70,20 @@ export function handleBudgetRenewalFixture(command: string, params: Record<strin
   if (!budgetRenewalFixtureActive() || (command !== "budget.status" && command !== "budget.set")) return undefined;
   const rejected = (messageKey: string) => ({ ok: false, requestId,
     error: { code: "INVALID_INPUT", retryable: false, messageKey } });
+  if (command === "budget.status" && params.compositeForRun === "run-billing-1") {
+    return { ok: true, requestId, result: { runId: params.compositeForRun, scopes: [compositeKey], more: false } };
+  }
   if (typeof params.scopeKey !== "string") return rejected("orch.error.previewOnly");
   const budget = budgets.get(params.scopeKey);
   if (!budget) return rejected("orch.error.previewOnly");
-  if (command === "budget.status") return { ok: true, requestId, result: structuredClone(budget) };
+  if (command === "budget.status") {
+    const result = structuredClone(budget);
+    if (params.scopeKey === scopeKey && budget.renewalReview === "1".repeat(64)
+      && new URLSearchParams(window.location.search).get("closingCorrection") === "1") {
+      budgets.set(scopeKey, { ...budget, historicalSettledNano: "1750000000", lateSettledCarryNano: "750000000", renewalReview: "5".repeat(64) });
+    }
+    return { ok: true, requestId, result };
+  }
 
   // Model only the explicit renewal wire, not ordinary policy writes or any
   // provider behavior. Preserve the fixture ledger on every rejected receipt.
@@ -79,15 +92,18 @@ export function handleBudgetRenewalFixture(command: string, params: Record<strin
     budgets.set(archivedScopeKey, { ...budget, limitNano });
     return { ok: true, requestId, result: { scopeKey: archivedScopeKey, limitNano } };
   }
-  if (Object.keys(params).length !== 4 || renewExpectedResetAtMs !== budget.resetAtMs || budget.resetAtMs > Date.now()
+  const composite = params.scopeKey === compositeKey;
+  if (params.renewalReview !== budget.renewalReview) return rejected("orch.error.budgetClosingChanged");
+  if (Object.keys(params).length !== (composite ? 6 : 5) || (composite && params.inheritComposite !== true)
+    || renewExpectedResetAtMs !== budget.resetAtMs || budget.resetAtMs > Date.now()
     || typeof resetAtMs !== "number" || !Number.isSafeInteger(resetAtMs) || resetAtMs <= Date.now()
     || typeof limitNano !== "string" || !/^[1-9]\d{0,17}$/.test(limitNano)
     || budget.previousPeriodUnresolved || budget.reservedNano !== "0" || budget.unknownNano !== "0") {
     return rejected("orch.error.budgetResetRequired");
   }
-  const closedPeriod = { previousResetAtMs: budget.resetAtMs, nextResetAtMs: resetAtMs,
+  const closedPeriod = { previousWarned80: budget.warned80, previousResetAtMs: budget.resetAtMs, nextResetAtMs: resetAtMs,
     previousLimitNano: budget.limitNano, closingSettledNano: budget.settledNano, closingLateCarryNano: budget.lateSettledCarryNano };
-  const renewed = { ...budget, resetAtMs, limitNano, settledNano: "0", lateSettledCarryNano: "0",
+  const renewed = { ...budget, renewalReview: "6".repeat(64), warned80: false, resetAtMs, limitNano, settledNano: "0", lateSettledCarryNano: "0",
     historicalSettledNano: (BigInt(budget.historicalSettledNano) + BigInt(budget.settledNano)).toString(),
     blocked: false, blockReason: undefined, closedPeriods: [closedPeriod, ...budget.closedPeriods] };
   budgets.set(params.scopeKey, renewed);

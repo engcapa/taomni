@@ -33,6 +33,36 @@ steps:
 - assert_visible: '[data-testid="fleet-task-stop"]'
 - screenshot: tc-agent-036.png
 - assert_no_runtime_errors: null
+- click: '[data-testid="fleet-continue-frozen"]'
+- wait_for: '[data-testid="fleet-new-run-modal"]'
+- assert_text:
+    selector: '[data-testid="fleet-continuation-note"]'
+    contains: Only the objective was copied
+- assert_disabled: '[data-testid="fleet-new-run-submit"]'
+- assert_attribute:
+    selector: '[data-testid="fleet-new-run-scope"] option:checked'
+    name: value
+    equals: read
+- press: Escape
+- assert_not_visible: '[data-testid="fleet-new-run-modal"]'
+- click: '[data-testid="fleet-continue-frozen"]'
+- fill:
+    selector: '[data-testid="fleet-new-run-project"]'
+    value: reviewed-project
+- click: '[data-testid="fleet-new-run-submit"]'
+- wait_for: '[data-testid="fleet-plan-approve"]'
+- assert_text:
+    selector: '[data-testid="fleet-task-detail"]'
+    contains: reviewed-project
+- assert_text:
+    selector: '[data-testid="fleet-task-detail"]'
+    contains: Fix payment callback idempotency
+- click: '[data-testid="fleet-task-item-T-141"]'
+- assert_text:
+    selector: '[data-testid="fleet-task-detail"]'
+    contains: This Run is frozen after restore
+- assert_disabled: '[data-testid="fleet-approval-allow"]'
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -55,6 +85,22 @@ verification:
     - {step: 20, expectation: A presented live or waiting process retains the stop entry point for damage limitation.}
     - {step: 22, expectation: No uncaught renderer errors.}
     results: [7, 8, 9, 10, 11, 13, 14, 15, 17, 18, 19, 20, 22]
+  - id: R2
+    requirement: Create an independent plan from only a frozen objective and retain all original action fences.
+    ui_standard: [UI-BTN-01, UI-BTN-04, UI-DLG-04, UI-INP-01, UI-SEL-01, UI-PAT-06]
+    actions: [23, 28, 30, 31, 32, 36]
+    checkpoints:
+    - {step: 25, expectation: The new approval boundary is clearly stated.}
+    - {step: 26, expectation: A project must be selected again.}
+    - {step: 27, expectation: The default permission ceiling is read-only.}
+    - {step: 29, expectation: Escape abandons the draft.}
+    - {step: 33, expectation: The new draft is pending a separate execution approval.}
+    - {step: 34, expectation: The new plan displays the explicitly chosen project.}
+    - {step: 35, expectation: The original objective is visible in the draft.}
+    - {step: 37, expectation: The source Run is still frozen.}
+    - {step: 38, expectation: Its old approval remains disabled.}
+    - {step: 39, expectation: No renderer errors occurred.}
+    results: [25, 26, 27, 29, 33, 34, 35, 37, 38, 39]
   visual:
   - check: Restored Run warning and history
     method: manual
@@ -63,4 +109,4 @@ verification:
   - check: Generation-changing restore and actual runtime authorization
     method: not-applicable
     reason: Renderer-only fixture; SQLite writer and backup freeze are checked by store regressions and hosted platform restore still requires matching receipts.
-ui_standard: [UI-BTN-01, UI-PAT-06]
+ui_standard: [UI-BTN-01, UI-BTN-04, UI-DLG-04, UI-INP-01, UI-SEL-01, UI-PAT-06]

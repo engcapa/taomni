@@ -41,7 +41,12 @@ const ipcTs = read("src/lib/orchestration/ipc.ts");
 if (!ipcTs.includes('"taomni.orchestration.contract.v1"')) {
   errors.push("src/lib/orchestration/ipc.ts does not declare taomni.orchestration.contract.v1");
 }
-const cliRs = read("src-tauri/crates/taomni-cli/src/main.rs");
+const cliRs = ["main.rs", "delegate_stdio.rs", "document_undo.rs"]
+  .map((name) => read(`src-tauri/crates/taomni-cli/src/${name}`)).join("\n");
+for (const manifest of ["src-tauri/Cargo.toml", "src-tauri/crates/taomni-cli/Cargo.toml"]) {
+  const version = read(manifest).match(/^version\s*=\s*"([^"]+)"/m)?.[1];
+  if (version !== JSON.parse(read("package.json")).version) errors.push(`Mismatched Core/CLI version in ${manifest}`);
+}
 if (!cliRs.includes('"taomni.orchestration.contract.v1"')) {
   errors.push("src-tauri/crates/taomni-cli/src/main.rs does not declare taomni.orchestration.contract.v1");
 }

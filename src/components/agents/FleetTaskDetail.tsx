@@ -6,6 +6,8 @@ import {
   RotateCcw,
   Square,
 } from "lucide-react";
+import { FleetRetention } from "./FleetRetention";
+import { FleetContinueRun } from "./FleetContinueRun";
 import { useT } from "../../lib/i18n";
 import type {
   OrchestrationApproval,
@@ -14,7 +16,7 @@ import type {
 } from "../../lib/orchestration/ipc";
 import { useOrchestrationStore, type DiffAnnotation } from "../../stores/orchestrationStore";
 import { SectionTabs, sectionTab } from "../ui/SectionTabs";
-import { FleetApproval, useDeadline } from "./FleetApproval";
+import { FleetApproval, useDeadline, useFleetTickets } from "./FleetApproval";
 import { FleetRunTools } from "./FleetRunTools";
 import { FleetDiffReview } from "./FleetDiffReview";
 import { Button } from "../ui/Button";
@@ -29,7 +31,7 @@ function submitChord(e: KeyboardEvent<HTMLTextAreaElement>, submit: () => void) 
 
 interface FleetTaskDetailProps {
   task: OrchestrationTask | undefined;
-  approval: OrchestrationApproval | undefined;
+  approvals: OrchestrationApproval[];
   question: OrchestrationQuestion | undefined;
   annotations: DiffAnnotation[];
   handoffConfirmed: boolean;
@@ -47,7 +49,7 @@ interface FleetTaskDetailProps {
 
 export function FleetTaskDetail({
   task,
-  approval,
+  approvals,
   question,
   annotations,
   handoffConfirmed,
@@ -63,9 +65,11 @@ export function FleetTaskDetail({
   onResolveAnnotation,
 }: FleetTaskDetailProps) {
   const t = useT();
+  const { approval, index, total, select } = useFleetTickets(approvals);
   const [redisTarget, setRedisTarget] = useState<string | null>(null);
   const [sqliteTarget, setSqliteTarget] = useState<string | null>(null);
   const [docxTarget, setDocxTarget] = useState<string | null>(null);
+  const [documentTarget, setDocumentTarget] = useState<string | null>(null);
   const [fileStatTarget, setFileStatTarget] = useState<string | null>(null);
   const [editTask, setEditTask] = useState<string | null>(null);
   const [changesOnly, setChangesOnly] = useState(false);
@@ -96,6 +100,9 @@ export function FleetTaskDetail({
   const sqlitePlan = label === "main" && task?.requestedScope?.includes("db.describe_table")
     ? JSON.stringify([generation, task.runId, task.id, task.revision]) : null;
   const docxPlan = label === "main" && task?.requestedScope?.includes("viewer.read_docx")
+    ? JSON.stringify([generation, task.runId, task.id, task.revision]) : null;
+  const proposals = useOrchestrationStore((s) => s.capabilities.includes("document.proposals"));
+  const documentPlan = proposals && label === "main" && task?.requestedScope?.includes("document.edit")
     ? JSON.stringify([generation, task.runId, task.id, task.revision]) : null;
   const fileStatPlan = label === "main" && task?.requestedScope?.includes("fs.stat")
     ? JSON.stringify([generation, task.runId, task.id, task.revision]) : null;
@@ -234,6 +241,9 @@ export function FleetTaskDetail({
         {t("orchestration.restoredRunFrozen")}
       </p>}
 
+      {frozen && run && connected && label === "main" &&
+        <FleetContinueRun key={JSON.stringify([generation, run.id, run.createdAtMs, task.id])} source={run} />}
+
       {planCancelled && <p role="status" className="text-xs text-[var(--taomni-warning-text)]">
         {t("orchestration.cancelledPlanNoRetry")}
       </p>}
@@ -241,6 +251,9 @@ export function FleetTaskDetail({
       {archived && <p role="status" className="text-xs text-[var(--taomni-warning-text)]">
         {t("orchestration.archivedRunReadonly")}
       </p>}
+
+      {archived && run && connected && label === "main" &&
+        <FleetRetention key={JSON.stringify([generation, run.id, task.id])} runId={run.id} generation={generation} />}
 
       {task.review && <SectionTabs className="flex gap-4 border-b border-[var(--taomni-card-border)]" aria-label={t("orchestration.thread")}>
         {([false, true] as const).map((changes) => (
@@ -307,6 +320,12 @@ export function FleetTaskDetail({
               onChange={(event) => setDocxTarget(event.target.checked ? docxPlan : null)} />
             {t("orchestration.approveDocxRead")}
           </label>}
+          {documentPlan && <label className="flex min-h-6 items-center gap-2">
+            <input className="taomni-checkbox" type="checkbox" data-testid="fleet-approve-document-edit"
+              checked={documentTarget === documentPlan} disabled={Boolean(busyAction)}
+              onChange={(event) => setDocumentTarget(event.target.checked ? documentPlan : null)} />
+            {t("orchestration.approveDocumentEdit")}
+          </label>}
           {fileStatPlan && <label className="flex min-h-6 items-center gap-2">
             <input className="taomni-checkbox" type="checkbox" data-testid="fleet-approve-file-stat"
               checked={fileStatTarget === fileStatPlan} disabled={Boolean(busyAction)}
@@ -328,6 +347,7 @@ export function FleetTaskDetail({
                   if (redisPlan && redisTarget === redisPlan) scope.push("redis.info_readonly");
                   if (sqlitePlan && sqliteTarget === sqlitePlan) scope.push("db.describe_table");
                   if (docxPlan && docxTarget === docxPlan) scope.push("viewer.read_docx");
+                  if (documentPlan && documentTarget === documentPlan) scope.push("document.edit");
                   if (fileStatPlan && fileStatTarget === fileStatPlan) scope.push("fs.stat");
                   void approvePlan(run.id, "approve", run.projectId, run.baseRef, scope).finally(() => setBusyAction(null));
                 }}
@@ -351,7 +371,19 @@ export function FleetTaskDetail({
           </div>
         </section>
       )}
-      {approval && <fieldset disabled={readOnly} className="min-w-0"><FleetApproval approval={approval} branch={task.branch} busy={busyAction} decide={handleApproval} readOnly={readOnly} /></fieldset>}
+      {approval && <fieldset disabled={readOnly} className="min-w-0 space-y-2">
+        {total > 1 && <div className="flex flex-wrap items-center gap-2">
+          <Button data-testid="fleet-approval-prev" disabled={index === 0 || !!busyAction}
+            onClick={() => select(index - 1)}>{t("orchestration.ticketPrevious")}</Button>
+          <span role="status" data-testid="fleet-approval-position">
+            {t("orchestration.ticketPosition", { current: index + 1, total })}
+          </span>
+          <Button data-testid="fleet-approval-next" disabled={index + 1 >= total || !!busyAction}
+            onClick={() => select(index + 1)}>{t("orchestration.ticketNext")}</Button>
+        </div>}
+        <FleetApproval key={JSON.stringify([approval.id, approval.revision, approval.previewHash])}
+          approval={approval} branch={task.branch} busy={busyAction} decide={handleApproval} readOnly={readOnly} />
+      </fieldset>}
 
       {question && (
         <section

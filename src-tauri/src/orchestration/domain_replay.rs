@@ -83,6 +83,8 @@ fn effect_fields(action: &str) -> Option<&'static [&'static str]> {
             "bytesWritten",
             "sha256",
             "undoAvailable",
+            "restoreSha256",
+            "restored",
             "undoId",
         ]),
         "archive.extract" => Some(&["extractedFiles", "totalBytes", "destDir"]),
@@ -96,6 +98,11 @@ fn effect_fields(action: &str) -> Option<&'static [&'static str]> {
 }
 
 pub(super) fn protect(binding: &str, action: &str, receipt: &Value) -> Value {
+    if matches!(action, "document.edit" | "notes.write")
+        && (receipt["state"] == "approval_required" || receipt.get("undoStatus").is_some())
+    {
+        return json!({"domainReplayBinding":binding,"result":Value::Null});
+    }
     let result = effect_fields(action).map(|fields| {
         let mut out = Map::new();
         for key in fields {

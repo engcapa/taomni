@@ -78,6 +78,57 @@ steps:
 - assert_not_visible: '[data-testid="fleet-task-retry"]'
 - assert_not_visible: '[data-testid="fleet-plan-approve"]'
 - assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=archived-run
+- wait_for: '[data-testid="home-open-agents"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-143"]'
+- click: '[data-testid="fleet-task-item-T-143"]'
+- click: '[data-testid="fleet-retention-preview"]'
+- assert_text:
+    selector: '[data-testid="fleet-retention-impact"]'
+    contains: 'Eligible items: 1'
+- assert_disabled: '[data-testid="fleet-retention-apply"]'
+- click: '[data-testid="fleet-retention-confirm"]'
+- assert_enabled: '[data-testid="fleet-retention-apply"]'
+- select_option:
+    selector: '[data-testid="fleet-retention-mode"]'
+    value: annual
+- assert_disabled: '[data-testid="fleet-retention-apply"]'
+- click: '[data-testid="fleet-retention-cancel"]'
+- assert_not_visible: '[data-testid="fleet-retention-modal"]'
+- click: '[data-testid="fleet-retention-preview"]'
+- assert_disabled: '[data-testid="fleet-retention-apply"]'
+- click: '[data-testid="fleet-retention-confirm"]'
+- click: '[data-testid="fleet-retention-apply"]'
+- assert_text:
+    selector: '[data-testid="fleet-retention-status"]'
+    contains: 'Items removed: 1'
+- click: '[data-testid="fleet-retention-preview"]'
+- assert_text:
+    selector: '[data-testid="fleet-retention-impact"]'
+    contains: 'Eligible items: 0'
+- assert_disabled: '[data-testid="fleet-retention-confirm"]'
+- click: '[data-testid="fleet-retention-cancel"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=archived-run&managedHistory=1
+- wait_for: '[data-testid="home-open-agents"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-143"]'
+- click: '[data-testid="fleet-task-item-T-143"]'
+- click: '[data-testid="fleet-retention-preview"]'
+- assert_text:
+    selector: '[data-testid="fleet-retention-modal"]'
+    contains: Managed transcript and its usage scan cursor
+- assert_text:
+    selector: '[data-testid="fleet-retention-modal"]'
+    contains: "Unverified transcripts skipped in this review: 2"
+- assert_text:
+    selector: '[data-testid="fleet-retention-modal"]'
+    contains: refs/taomni/artifacts/archived
+- assert_disabled: '[data-testid="fleet-retention-apply"]'
+- click: '[data-testid="fleet-retention-cancel"]'
+- assert_not_visible: '[data-testid="fleet-retention-status"]'
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -160,11 +211,48 @@ verification:
     - {step: 56, expectation: Cancelled preview cannot be approved as though still pending.}
     - {step: 57, expectation: No runtime errors in the cancelled plan workflow.}
     results: [54, 55, 56, 57]
+  - id: R5
+    requirement: A separate archive review binds confirmation to the selected batch. The isolated preview mutates only a disposable in-memory row.
+    ui_standard: [UI-BTN-01, UI-BTN-03, UI-BTN-04, UI-CHK-01, UI-CHK-05, UI-SEL-01, UI-DLG-04, UI-PAT-06]
+    actions: [60, 62, 63, 66, 68, 70, 72, 74, 75, 77, 80]
+    checkpoints:
+    - {step: 64, expectation: One eligible row is listed separately from retained data.}
+    - {step: 65, expectation: Cleanup requires explicit consent.}
+    - {step: 67, expectation: Consent enables cleanup.}
+    - {step: 69, expectation: Changing the action consumes consent.}
+    - {step: 71, expectation: Cancel closes the dialog without a mutation.}
+    - {step: 73, expectation: Reopening requires fresh consent.}
+    - {step: 76, expectation: The matching batch receipt reports one removal.}
+    - {step: 78, expectation: The expired synthetic row is absent on reread.}
+    - {step: 79, expectation: An empty batch cannot be confirmed.}
+    - {step: 81, expectation: No runtime errors occurred.}
+    results: [64, 65, 67, 69, 71, 73, 76, 78, 79, 81]
+  - id: R6
+    requirement: The separate managed transcript review includes the scan cursor and distinguishes the protected Git reference. Closing the dialog leaves the batch untouched.
+    ui_standard: [UI-BTN-01, UI-BTN-03, UI-DLG-04, UI-PAT-06]
+    actions: [84, 86, 87, 92]
+    checkpoints:
+    - {step: 88, expectation: The transcript and its usage cursor are identified.}
+    - {step: 89, expectation: Unverified entries are skipped and counted separately.}
+    - {step: 90, expectation: The retained artifact is shown.}
+    - {step: 91, expectation: Deletion is disabled without confirmation.}
+    - {step: 93, expectation: No success receipt is displayed on cancel.}
+    - {step: 94, expectation: No runtime errors occurred.}
+    results: [88, 89, 90, 91, 93, 94]
   visual:
   - check: Layout, contrast and clipping
     method: manual
     reason: Review the retained screenshot in the selected window and theme.
   native:
+  - check: Managed transcript identity, interrupted staging, cursor retirement and protected files
+    method: external
+    reason: Requires a hosted Linux Core run with disposable provider archives and a matching schema v21. Verify changed files and links are preserved.
+  - check: Only the retired linked checkout may be removed
+    method: external
+    reason: Record a settled owner, an unrelated offline checkout, branch or content drift, missing owner and an interruption after durable intent. Check the preserved tree OID, the offline registration and refusal to repeat a pending deletion.
+  - check: Managed concurrency and cancellation latency
+    method: external
+    reason: The hosted 1, 3 and 5 Worker fixture must record simultaneous slots, cancellation until reclamation, resource samples and zero residual worktrees in orchestration-perf.json.
   - check: Packaged desktop behavior
     method: external
     reason: Browser preview uses seeded projections. Native IPC, disk and process effects require separate evidence.
@@ -174,3 +262,9 @@ ui_standard:
 - UI-LST-06
 - UI-PAT-06
 - UI-PAT-09
+- UI-BTN-01
+- UI-BTN-04
+- UI-CHK-01
+- UI-CHK-05
+- UI-SEL-01
+- UI-DLG-04

@@ -10,13 +10,15 @@ import { FleetRunTools } from "../FleetRunTools";
 type Request = { command: string; params: Record<string, unknown> };
 const invoke = vi.hoisted(() => vi.fn<(cmd: string, args?: Record<string, unknown>) => Promise<unknown>>());
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
-vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => {}) }));
+const listener = vi.hoisted(() => vi.fn());
+vi.mock("@tauri-apps/api/event", () => ({ listen: listener }));
 const initialLocale = getLocale();
 const initialUrl = window.location.href;
 const scopeKey = "run:run-billing-1";
 const next = "2099-01-01T00:00";
 
 beforeEach(() => {
+  listener.mockReset().mockResolvedValue(() => {});
   resetOrchestrationStub();
   fleet.setState(fleet.getInitialState(), true);
   invoke.mockReset().mockImplementation(invokeOrchestration);
@@ -27,8 +29,8 @@ afterEach(() => { cleanup(); setLocale(initialLocale); window.history.replaceSta
 
 function budgetFixture() {
   const old = Date.now() - 60_000;
-  return { scopeKey, limitNano: "1000000000", settledNano: "1000000000", reservedNano: "0", unknownNano: "0",
-    resetAtMs: old, previousPeriodUnresolved: false, historicalSettledNano: "1500000000", lateSettledCarryNano: "500000000",
+  return { scopeKey, renewalReview: "a".repeat(64), limitNano: "1000000000", settledNano: "1000000000", reservedNano: "0", unknownNano: "0",
+    resetAtMs: old, actorRecoveryRequired: false, previousPeriodUnresolved: false, historicalSettledNano: "1500000000", lateSettledCarryNano: "500000000",
     closedPeriods: [{ previousResetAtMs: old - 86_400_000, nextResetAtMs: old, previousLimitNano: "2000000000",
       closingSettledNano: "1000000000", closingLateCarryNano: "0" }] };
 }
@@ -65,6 +67,26 @@ async function readBudget() {
 }
 
 describe("Fleet explicit budget period renewal", () => {
+  it("displays a current main-window warning during refresh and removes it on generation change", async () => {
+    await mount(async () => ({}));
+    const emit = listener.mock.calls.find(([name]) => name === "orchestration:event")![1];
+    const { generation } = fleet.getState();
+    const payload = { generation, eventType: "budget.warning_80", seq: "26" };
+    act(() => {
+      fleet.setState({ loading: true, watermarkSeq: "25", windowLabel: "detached" });
+      emit({ payload });
+      fleet.setState({ windowLabel: "main" });
+      emit({ payload: { ...payload, seq: "25" } });
+      emit({ payload: { ...payload, generation: "old" } });
+      emit({ payload: { ...payload, seq: "invalid" } });
+    });
+    expect(screen.queryByTestId("fleet-budget-live-warning")).toBeNull();
+    act(() => emit({ payload }));
+    expect(screen.getByTestId("fleet-budget-live-warning")).toHaveTextContent("80%");
+    act(() => fleet.setState({ generation: "replaced" }));
+    expect(screen.queryByTestId("fleet-budget-live-warning")).toBeNull();
+  });
+
   it("exercises the isolated browser receipt fixture while the ordinary preview refuses real budget operations", async () => {
     const request = { requestId: "budget-preview-check", command: "budget.status", params: { scopeKey } };
     expect(await invokeOrchestration("orchestration_request", { request })).toMatchObject({ ok: false,
@@ -76,12 +98,21 @@ describe("Fleet explicit budget period renewal", () => {
     expect(screen.getByTestId("fleet-budget-renew-confirm")).toBeDisabled();
     expect(screen.getByTestId("fleet-budget-history")).toHaveTextContent("$1.5");
     expect(screen.getByTestId("fleet-budget-late-carry")).toHaveTextContent("$0.5");
+    expect(screen.getByTestId("fleet-budget-warning")).toHaveTextContent("80%");
     proposePeriod();
     fireEvent.click(screen.getByTestId("fleet-budget-renew-confirm"));
     fireEvent.click(screen.getByTestId("fleet-budget-renew"));
     expect(await screen.findByTestId("fleet-tools-result")).toHaveTextContent("New period saved; historical ledger retained.");
     expect(screen.getByTestId("fleet-budget-history")).toHaveTextContent("$2.5");
     expect(screen.getByTestId("fleet-budget-late-carry")).toHaveTextContent("$0");
+    expect(screen.queryByTestId("fleet-budget-warning")).toBeNull();
+    const history = screen.getByTestId("fleet-budget-closed-toggle");
+    expect(history).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(history);
+    expect(screen.getByTestId("fleet-budget-closed")).toHaveTextContent("Limit $2 · Settled $1 · Late charges $0.5");
+    expect(screen.getByTestId("fleet-budget-closed")).toHaveTextContent("The 80% warning was issued.");
+    fireEvent.click(history);
+    expect(screen.getByTestId("fleet-budget-closed")).not.toBeVisible();
     fireEvent.click(screen.getByTestId("fleet-tools-close"));
     await waitFor(() => expect(screen.queryByTestId("fleet-tools-modal")).toBeNull());
     fireEvent.click(screen.getByTestId("fleet-run-tools"));
@@ -103,6 +134,53 @@ describe("Fleet explicit budget period renewal", () => {
     expect(writes().at(-1)).toMatchObject({ scopeKey: "trigger:cron-run-billing-1" });
   });
 
+  it("inherits exactly the selected policy and consumes consent when changing targets", async () => {
+    const key = "acct:demo|src:codex|env:local|run:*|reset:1546300800000";
+    window.history.replaceState({}, "", "/?fleetFixture=budget-renewal");
+    render(<AgentsPlatformView />);
+    fireEvent.click(await screen.findByTestId("fleet-run-tools"));
+    fireEvent.change(screen.getByTestId("fleet-budget-target"), { target: { value: "composite" } });
+    expect(screen.getByTestId("fleet-budget-read")).toBeDisabled();
+    for (let pass = 0; pass < 2; pass++) {
+      fireEvent.change(await screen.findByTestId("fleet-composite-policy"), { target: { value: key } });
+      expect(screen.getByTestId("fleet-composite-selected")).toHaveTextContent(key);
+      await readBudget();
+      expect(screen.getByTestId("fleet-budget-history")).toHaveTextContent("$1.5");
+      expect(screen.getByTestId("fleet-budget-renew-confirm")).not.toBeChecked();
+      expect(screen.getByTestId("fleet-limit")).toHaveValue("");
+      proposePeriod();
+      expect(screen.getByTestId("fleet-budget-set")).toBeDisabled();
+      fireEvent.click(screen.getByTestId("fleet-budget-renew-confirm"));
+      if (!pass) fireEvent.change(screen.getByTestId("fleet-composite-policy"), { target: { value: "" } });
+    }
+    fireEvent.click(screen.getByTestId("fleet-budget-renew"));
+    await waitFor(() => expect(screen.getByTestId("fleet-budget-history")).toHaveTextContent("$2.5"));
+    expect(writes()).toEqual([{ scopeKey: key, renewalReview: "2".repeat(64), renewExpectedResetAtMs: Date.UTC(2020, 0, 1),
+      resetAtMs: Date.parse(next), limitNano: "2000000000", inheritComposite: true }]);
+    expect(screen.queryByTestId("fleet-budget-renew")).toBeNull();
+  });
+
+  it("rejects mismatched policy pages and clears the previous selection on navigation", async () => {
+    let stale = true;
+    const keys = Array.from({ length: 10 }, (_, i) => "acct:" + i + "|src:codex|env:local|run:*|reset:200");
+    await mount(async ({ params }) => ({ ok: true, result: {
+      runId: stale ? "other" : params.compositeForRun,
+      scopes: params.after ? [] : keys, more: !params.after,
+    } }));
+    fireEvent.change(screen.getByTestId("fleet-budget-target"), { target: { value: "composite" } });
+    const retry = await screen.findByTestId("fleet-composite-retry");
+    expect(screen.getByTestId("fleet-budget-read")).toBeDisabled();
+    stale = false;
+    fireEvent.click(retry);
+    fireEvent.change(await screen.findByTestId("fleet-composite-policy"), { target: { value: keys[1] } });
+    fireEvent.click(screen.getByTestId("fleet-composite-next"));
+    expect(await screen.findByTestId("fleet-composite-policy")).toBeDisabled();
+    expect(screen.getByTestId("fleet-budget-read")).toBeDisabled();
+    fireEvent.click(screen.getByTestId("fleet-composite-prev"));
+    expect(await screen.findByTestId("fleet-composite-policy")).toHaveValue("");
+    expect(writes()).toEqual([]);
+  });
+
   it("can set an initial future boundary, but ordinary edits of a read current period never move it", async () => {
     const initial = { ...budgetFixture(), resetAtMs: Date.parse(next), settledNano: "0", historicalSettledNano: "0",
       lateSettledCarryNano: "0", closedPeriods: [] };
@@ -121,14 +199,14 @@ describe("Fleet explicit budget period renewal", () => {
     expect(writes()[1]).toEqual({ scopeKey, limitNano: "3000000000" });
   });
 
-  it("requires matching period history and fresh consent, preserves old charges and sends only the four renewal fields", async () => {
+  it("requires matching period history and fresh consent, preserves old charges and sends only the renewal fields and original review", async () => {
     const base = budgetFixture();
     let unresolved = true;
     let exitUnverified = false;
     await mount(async (request) => {
       if (request.command === "budget.status") return { ok: true, result: { ...base, previousPeriodUnresolved: unresolved,
         actorRecoveryRequired: exitUnverified } };
-      return { ok: true, result: { ...base, ...request.params, settledNano: "0", historicalSettledNano: "2500000000", lateSettledCarryNano: "0",
+      return { ok: true, result: { ...base, ...request.params, renewalReview: "b".repeat(64), settledNano: "0", historicalSettledNano: "2500000000", lateSettledCarryNano: "0",
         closedPeriods: [...base.closedPeriods, { previousResetAtMs: base.resetAtMs, nextResetAtMs: request.params.resetAtMs,
           previousLimitNano: base.limitNano, closingSettledNano: base.settledNano, closingLateCarryNano: base.lateSettledCarryNano }] } };
     });
@@ -172,7 +250,7 @@ describe("Fleet explicit budget period renewal", () => {
     expect(screen.getByTestId("fleet-budget-reset-date")).toBeDisabled();
     expect(screen.getByTestId("fleet-budget-history")).toHaveTextContent("$2.5");
     expect(screen.getByTestId("fleet-budget-late-carry")).toHaveTextContent("$0");
-    expect(writes()).toEqual([{ scopeKey, limitNano: "3000000000", resetAtMs: Date.parse(next), renewExpectedResetAtMs: base.resetAtMs }]);
+    expect(writes()).toEqual([{ scopeKey, limitNano: "3000000000", resetAtMs: Date.parse(next), renewExpectedResetAtMs: base.resetAtMs, renewalReview: base.renewalReview }]);
   });
 
   it("rejects mismatched and incomplete status without fabricating consent or history", async () => {
@@ -192,6 +270,29 @@ describe("Fleet explicit budget period renewal", () => {
     expect(screen.getByTestId("fleet-budget-renew-confirm")).toBeDisabled();
     expect(screen.getByTestId("fleet-budget-renew-status")).toHaveTextContent("Incomplete or unavailable history");
     expect(screen.queryByTestId("fleet-budget-history")).toBeNull();
+    expect(writes()).toEqual([]);
+  });
+
+  it("refuses renewal when exit evidence is absent or the archive does not join the active period", async () => {
+    const base = budgetFixture();
+    const old = base.closedPeriods[0];
+    const broken = [
+      { ...base, actorRecoveryRequired: undefined },
+      { ...base, renewalReview: undefined },
+      { ...base, renewalReview: "bad" },
+      { ...base, closedPeriods: [{ ...old, nextResetAtMs: old.nextResetAtMs - 1 }] },
+      { ...base, closedPeriods: [old, old] },
+      { ...base, closedPeriods: [{ ...old, closingSettledNano: (1n << 128n).toString() }] },
+    ];
+    await mount(async () => ({ ok: true, result: broken.shift() }));
+    proposePeriod();
+    for (let i = 0; i < 6; i++) {
+      await readBudget();
+      await waitFor(() => expect(screen.getByTestId("fleet-budget-read")).toBeEnabled());
+      expect(screen.getByTestId("fleet-budget-renew-confirm")).toBeDisabled();
+      expect(screen.queryByTestId("fleet-budget-closed-toggle")).toBeNull();
+    }
+    expect(broken).toHaveLength(0);
     expect(writes()).toEqual([]);
   });
 
@@ -221,6 +322,44 @@ describe("Fleet explicit budget period renewal", () => {
     expect(screen.queryByTestId("fleet-budget-renew")).toBeNull();
     expect(screen.queryByTestId("fleet-tools-result")).toBeNull();
     expect(writes()).toHaveLength(2);
+  });
+
+  it("rejects a changed closing amount and requires a new review before renewing", async () => {
+    window.history.replaceState({}, "", "/?fleetFixture=budget-renewal&closingCorrection=1");
+    render(<AgentsPlatformView />);
+    fireEvent.click(await screen.findByTestId("fleet-run-tools"));
+    await readBudget();
+    proposePeriod();
+    fireEvent.click(screen.getByTestId("fleet-budget-renew-confirm"));
+    fireEvent.click(screen.getByTestId("fleet-budget-renew"));
+    expect(await screen.findByTestId("fleet-tools-error")).toHaveTextContent("No new period was opened");
+    expect(screen.queryByTestId("fleet-budget-renew-confirm")).toBeNull();
+    expect(writes()).toHaveLength(1);
+    const renew = await readBudget();
+    expect(screen.getByTestId("fleet-budget-late-carry")).toHaveTextContent("$0.75");
+    expect(renew).toBeDisabled();
+    fireEvent.click(screen.getByTestId("fleet-budget-renew-confirm"));
+    fireEvent.click(renew);
+    expect(await screen.findByTestId("fleet-tools-result")).toHaveTextContent("New period saved");
+    expect(writes().map((w) => w.renewalReview)).toEqual(["1".repeat(64), "5".repeat(64)]);
+  });
+
+  it("does not claim renewal when a late correction changed the closing ledger after consent", async () => {
+    const base = budgetFixture();
+    await mount(async (request) => request.command === "budget.status" ? { ok: true, result: base } : {
+      ok: true, result: { ...base, ...request.params, renewalReview: "b".repeat(64), settledNano: "0", historicalSettledNano: "2500000001",
+        lateSettledCarryNano: "0", closedPeriods: [{ previousResetAtMs: base.resetAtMs, nextResetAtMs: request.params.resetAtMs,
+          previousLimitNano: base.limitNano, closingSettledNano: "1000000001", closingLateCarryNano: base.lateSettledCarryNano },
+          ...base.closedPeriods] },
+    });
+    proposePeriod();
+    await readBudget();
+    fireEvent.click(screen.getByTestId("fleet-budget-renew-confirm"));
+    fireEvent.click(screen.getByTestId("fleet-budget-renew"));
+    expect(await screen.findByTestId("fleet-tools-error")).toHaveTextContent("Read this budget again");
+    expect(screen.queryByTestId("fleet-tools-result")).toBeNull();
+    expect(screen.queryByTestId("fleet-budget-renew")).toBeNull();
+    expect(writes()).toHaveLength(1);
   });
 
   it("discards a delayed read from another Run rather than applying its history to the new scope", async () => {
@@ -254,6 +393,8 @@ it("manages an archived-origin schedule and its budget independently of Run task
   await waitFor(() => expect(screen.getByTestId("fleet-automation-toggle")).toHaveTextContent("Resume schedule"));
   fireEvent.click(screen.getByTestId("fleet-automation-budget-read"));
   await waitFor(() => expect(screen.getByTestId("fleet-automation-budget")).toHaveTextContent("Limit 2 · Settled 1 · Reserved 0 · Unknown 0 (USD)"));
+  fireEvent.click(screen.getByTestId("fleet-budget-closed-toggle"));
+  expect(screen.getByTestId("fleet-budget-closed")).toHaveTextContent("Limit $2 · Settled $1 · Late charges $0");
   fireEvent.change(screen.getByTestId("fleet-automation-limit"), { target: { value: "4" } });
   fireEvent.click(screen.getByTestId("fleet-automation-budget-save"));
   await screen.findByText("Saved · trigger:cron-archived-history");

@@ -158,6 +158,7 @@ pub(super) struct PricingSnapshot {
     pub version: String,
     pub rates: Vec<ModelPriceRate>,
     pub window_id: Option<i64>,
+    verified: bool,
     valid_from: i64,
     valid_until: i64,
 }
@@ -168,12 +169,14 @@ impl PricingSnapshot {
             version: DEFAULT_PRICING_VERSION.into(),
             rates: default_pricing_rates(),
             window_id: None,
+            verified: true,
             valid_from: BUILTIN_PRICE_EFFECTIVE_MS,
             valid_until: BUILTIN_PRICE_EXPIRY_MS,
         }
     }
 
     fn decode(
+        store: &OrchestrationStore,
         version: String,
         fetched: i64,
         expiry: i64,
@@ -196,13 +199,26 @@ impl PricingSnapshot {
         } else {
             (fetched, expiry.min(fetched.checked_add(PRICING_TTL_MS)?))
         };
+        let mut verified = is_reference(&version, &rates);
+        let mut valid_until = valid_until;
+        if window_id.is_some() && super::pricing_authority::signed(&version) {
+            if let Some(expiry) = store.signed_expiry(&version, &rates, fetched) {
+                verified = true;
+                valid_until = valid_until.min(expiry);
+            }
+        }
         Some(Self {
+            verified,
             version,
             rates,
             window_id,
             valid_from,
             valid_until,
         })
+    }
+
+    pub(super) fn is_verified(&self) -> bool {
+        self.verified
     }
 
     pub(super) fn valid_at(&self, observed_at: i64) -> bool {
@@ -220,7 +236,7 @@ impl PricingSnapshot {
         model: &str,
         observed_at: i64,
     ) -> Option<&ModelPriceRate> {
-        if self.valid_at(observed_at) && is_reference(&self.version, &self.rates) {
+        if self.valid_at(observed_at) && self.verified {
             return self.exact_rate(model);
         }
         None
@@ -269,6 +285,39 @@ impl OrchestrationStore {
         rates: &[ModelPriceRate],
         fetched_at_ms: i64,
     ) -> Result<(), OrchestrationError> {
+        let current_signed: bool = self
+            .conn
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM usage_pricing_current c
+             JOIN usage_pricing_windows w ON w.id=c.window_id
+             JOIN signed_price_receipts r ON r.pricing_version=w.pricing_version)",
+                [],
+                |r| r.get(0),
+            )
+            .map_err(|e| store_err("check signed pricing pointer", e))?;
+        if current_signed || super::pricing_authority::signed(version) {
+            return Err(invalid());
+        }
+        self.persist_pricing(version, rates, fetched_at_ms, None)
+    }
+
+    pub(super) fn save_verified_pricing(
+        &mut self,
+        version: &str,
+        rates: &[ModelPriceRate],
+        fetched_at_ms: i64,
+        expiry: i64,
+    ) -> Result<(), OrchestrationError> {
+        self.persist_pricing(version, rates, fetched_at_ms, Some(expiry))
+    }
+
+    fn persist_pricing(
+        &mut self,
+        version: &str,
+        rates: &[ModelPriceRate],
+        fetched_at_ms: i64,
+        expiry: Option<i64>,
+    ) -> Result<(), OrchestrationError> {
         let rates = normalize(version, rates)?;
         let raw = serde_json::to_string(&rates).map_err(|_| invalid())?;
         if raw.len() > MAX_PRICING_BYTES || fetched_at_ms < 0 {
@@ -297,7 +346,9 @@ impl OrchestrationStore {
                 "orch.error.invalidPricing",
             ));
         }
-        let stale_after = if version == DEFAULT_PRICING_VERSION {
+        let stale_after = if let Some(expiry) = expiry {
+            expiry
+        } else if version == DEFAULT_PRICING_VERSION {
             BUILTIN_PRICE_EXPIRY_MS
         } else {
             fetched_at_ms
@@ -369,7 +420,7 @@ impl OrchestrationStore {
             .optional();
         match row {
             Ok(Some((version, fetched, expiry, raw, id))) => {
-                PricingSnapshot::decode(version, fetched, expiry, raw, Some(id))
+                PricingSnapshot::decode(self, version, fetched, expiry, raw, Some(id))
                     .unwrap_or_else(Self::unavailable_pricing_snapshot)
             }
             Ok(None)
@@ -397,7 +448,7 @@ impl OrchestrationStore {
         match row {
             Ok(None) => PricingSnapshot::builtin(),
             Ok(Some((version, fetched, expiry, raw))) => {
-                PricingSnapshot::decode(version, fetched, expiry, raw, None)
+                PricingSnapshot::decode(self, version, fetched, expiry, raw, None)
                     .unwrap_or_else(|| Self::unavailable_pricing_snapshot())
             }
             Err(_) => Self::unavailable_pricing_snapshot(),
@@ -407,6 +458,7 @@ impl OrchestrationStore {
     fn unavailable_pricing_snapshot() -> PricingSnapshot {
         let mut fallback = PricingSnapshot::builtin();
         // A malformed stored table must not silently promote a fallback estimate.
+        fallback.verified = false;
         fallback.valid_until = fallback.valid_from;
         fallback
     }
@@ -424,7 +476,7 @@ impl OrchestrationStore {
         ).optional().ok()?;
         match row {
             Some((fetched, expiry, raw)) => {
-                PricingSnapshot::decode(version.into(), fetched, expiry, raw, None)
+                PricingSnapshot::decode(self, version.into(), fetched, expiry, raw, None)
             }
             None if version == DEFAULT_PRICING_VERSION => Some(PricingSnapshot::builtin()),
             None => None,
@@ -454,7 +506,7 @@ impl OrchestrationStore {
             )
             .optional()
             .ok()??;
-        PricingSnapshot::decode(version.into(), fetched, expiry, raw, Some(id))
+        PricingSnapshot::decode(self, version.into(), fetched, expiry, raw, Some(id))
     }
 
     /// Settlement does not trust legacy price_quality or a mismatched stored estimate;
@@ -469,7 +521,8 @@ impl OrchestrationStore {
     ) -> Option<u128> {
         // Operator tables can never supply settlement costs, and may be large.
         // Avoid loading/parsing a custom table for every historic ledger row.
-        let known_reference = version == DEFAULT_PRICING_VERSION;
+        let known_reference =
+            version == DEFAULT_PRICING_VERSION || super::pricing_authority::signed(version);
         #[cfg(test)]
         let known_reference = known_reference || version == TEST_REFERENCE_VERSION;
         if !known_reference {

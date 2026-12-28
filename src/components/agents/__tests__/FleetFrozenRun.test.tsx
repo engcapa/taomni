@@ -97,3 +97,81 @@ it("displays a cancelled preview as unapproved history without retry authority",
   expect(screen.queryByTestId("fleet-plan-approve")).not.toBeInTheDocument();
   expect(fleet.getState().runs.find((run) => run.id === "run-billing-1")?.state).toBe("settled");
 });
+
+it("creates an independent read-only draft from just the frozen objective with no automatic execution", async () => {
+  window.history.replaceState({}, "", "/?fleetFixture=frozen-run");
+  render(<AgentsPlatformView />);
+  fireEvent.click(await screen.findByTestId("fleet-task-item-T-141"));
+  fireEvent.click(await screen.findByTestId("fleet-continue-frozen"));
+  expect(await screen.findByTestId("fleet-new-run-objective")).toHaveValue("Fix payment callback idempotency");
+  expect(screen.getByTestId("fleet-new-run-project")).toHaveValue("");
+  expect(screen.getByTestId("fleet-new-run-submit")).toBeDisabled();
+  expect(screen.getByTestId("fleet-new-run-scope")).toHaveValue("read");
+  fireEvent.change(screen.getByTestId("fleet-new-run-project"), { target: { value: "reviewed-project" } });
+  fireEvent.click(screen.getByTestId("fleet-new-run-submit"));
+  expect(await screen.findByTestId("fleet-plan-approve")).toBeVisible();
+  const requests = invoke.mock.calls.flatMap(([cmd, args]) => cmd === "orchestration_request" ? [args?.request as Request] : []);
+  expect(requests.filter((r) => ["run.plan", "run.approve", "task.create", "run.create"].includes(r.command)))
+    .toMatchObject([{ command: "run.plan", params: { projectId: "reviewed-project", requestedScope: ["worktree:read"],
+      continuationOf: { runId: "run-billing-1", generation: fleet.getState().generation } } }]);
+  expect(fleet.getState().runs.find((r) => r.id === "run-billing-1")?.state).toBe("frozen");
+  expect(fleet.getState().runs.find((r) => r.projectId === "reviewed-project")?.id).not.toBe("run-billing-1");
+});
+
+it("discards the recovery dialog on authority change without falling back to ordinary creation", async () => {
+  window.history.replaceState({}, "", "/?fleetFixture=frozen-run");
+  render(<AgentsPlatformView />);
+  fireEvent.click(await screen.findByTestId("fleet-task-item-T-141"));
+  fireEvent.click(await screen.findByTestId("fleet-continue-frozen"));
+  await screen.findByTestId("fleet-new-run-modal");
+  act(() => fleet.setState({ generation: "replacement" }));
+  expect(screen.queryByTestId("fleet-new-run-modal")).toBeNull();
+  act(() => fleet.setState({ capabilities: ["run.tools"] }));
+  expect(screen.queryByTestId("fleet-continue-frozen")).toBeNull();
+  expect(await fleet.getState().createRunWithTasks({ continuationOf: { generation: "replacement", runId: "run-billing-1", createdAtMs: 1 },
+    projectId: "another", baseRef: "main", objective: "test", leadAgent: "Codex" })).toBe(false);
+  expect(invoke.mock.calls.some(([, args]) => (args?.request as Request)?.command === "run.create")).toBe(false);
+});
+
+it("requires fresh confirmation after cancel and operation changes, then rechecks the expired batch", async () => {
+  window.history.replaceState({}, "", "/?fleetFixture=archived-run");
+  render(<AgentsPlatformView />);
+  fireEvent.click(await screen.findByTestId("fleet-task-item-T-143"));
+  const review = await screen.findByTestId("fleet-retention-preview");
+  fireEvent.click(review);
+  expect(await screen.findByTestId("fleet-retention-impact")).toHaveTextContent("Eligible items: 1");
+  expect(screen.getByTestId("fleet-retention-apply")).toBeDisabled();
+  fireEvent.click(screen.getByTestId("fleet-retention-confirm"));
+  fireEvent.change(screen.getByTestId("fleet-retention-mode"), { target: { value: "annual" } });
+  expect(screen.getByTestId("fleet-retention-confirm")).not.toBeChecked();
+  fireEvent.click(screen.getByTestId("fleet-retention-cancel"));
+  await waitFor(() => expect(screen.queryByTestId("fleet-retention-modal")).toBeNull());
+  fireEvent.click(review);
+  expect(await screen.findByTestId("fleet-retention-confirm")).not.toBeChecked();
+  fireEvent.click(screen.getByTestId("fleet-retention-confirm"));
+  fireEvent.click(screen.getByTestId("fleet-retention-apply"));
+  expect(await screen.findByTestId("fleet-retention-status")).toHaveTextContent("Items removed: 1");
+  fireEvent.click(review);
+  expect(await screen.findByTestId("fleet-retention-impact")).toHaveTextContent("Eligible items: 0");
+  expect(screen.getByTestId("fleet-retention-confirm")).toBeDisabled();
+  const modes = invoke.mock.calls.flatMap(([, args]) => {
+    const request = args?.request as Request | undefined;
+    return request?.command === "run.retention" ? [request.params.mode] : [];
+  });
+  expect(modes).toEqual(["preview", "preview", "apply", "preview"]);
+});
+
+it("identifies managed transcripts and scan cursors separately before confirmation", async () => {
+  window.history.replaceState({}, "", "/?fleetFixture=archived-run&managedHistory=1");
+  render(<AgentsPlatformView />);
+  fireEvent.click(await screen.findByTestId("fleet-task-item-T-143"));
+  fireEvent.click(await screen.findByTestId("fleet-retention-preview"));
+  const dialog = await screen.findByTestId("fleet-retention-modal");
+  expect(dialog).toHaveTextContent("Unverified transcripts skipped in this review: 2");
+  expect(dialog).toHaveTextContent("Managed transcript and its usage scan cursor");
+  expect(dialog).toHaveTextContent("refs/taomni/artifacts/archived");
+  expect(screen.getByTestId("fleet-retention-apply")).toBeDisabled();
+  fireEvent.click(screen.getByTestId("fleet-retention-cancel"));
+  await waitFor(() => expect(screen.queryByTestId("fleet-retention-modal")).toBeNull());
+  expect(screen.queryByTestId("fleet-retention-status")).toBeNull();
+});

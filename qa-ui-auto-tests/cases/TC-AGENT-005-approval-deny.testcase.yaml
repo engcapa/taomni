@@ -57,6 +57,32 @@ steps:
     equal: 1
 - screenshot: tc-agent-005.png
 - assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=approval-queue
+- wait_for: '[data-testid="home-open-agents"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- assert_text:
+    selector: '[data-testid="fleet-approval-position"]'
+    contains: Request 1 of 2
+- assert_disabled: '[data-testid="fleet-approval-prev"]'
+- click: '[data-testid="fleet-approval-next"]'
+- assert_text:
+    selector: '[data-testid="fleet-approval-card"]'
+    contains: review/summary.md
+- assert_disabled: '[data-testid="fleet-approval-next"]'
+- click: '[data-testid="fleet-approval-prev"]'
+- assert_text:
+    selector: '[data-testid="fleet-approval-card"]'
+    contains: src/payments/callback.ts
+- click: '[data-testid="fleet-approval-next"]'
+- click: '[data-testid="fleet-approval-deny"]'
+- assert_not_visible: '[data-testid="fleet-approval-position"]'
+- assert_text:
+    selector: '[data-testid="fleet-approval-card"]'
+    contains: src/payments/callback.ts
+- assert_enabled: '[data-testid="fleet-approval-allow"]'
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -120,6 +146,21 @@ verification:
     - 27
     - 28
     - 30
+  - id: R3
+    requirement: Navigate two live approvals and deny only the selected file proposal.
+    ui_standard: [UI-BTN-01, UI-BTN-03, UI-PAT-06]
+    actions: [31, 33, 35, 38, 41, 43, 44]
+    checkpoints:
+    - {step: 36, expectation: Both approvals are available for this attempt.}
+    - {step: 37, expectation: Navigation stops before the first approval.}
+    - {step: 39, expectation: The selected target is the separate proposed file.}
+    - {step: 40, expectation: Navigation stops at the last approval.}
+    - {step: 42, expectation: Returning shows the original target.}
+    - {step: 45, expectation: Navigation disappears with one remaining ticket.}
+    - {step: 46, expectation: The first approval is still displayed.}
+    - {step: 47, expectation: Denial did not decide the other ticket.}
+    - {step: 48, expectation: No renderer error or unhandled rejection occurred.}
+    results: [36, 37, 39, 40, 42, 45, 46, 47, 48]
   visual:
   - check: Layout, contrast and clipping
     method: manual
@@ -132,3 +173,4 @@ ui_standard:
 - UI-BTN-03
 - UI-LST-06
 - UI-PAT-06
+- UI-BTN-01

@@ -15,17 +15,23 @@ pub mod automation_loop;
 mod automation_management;
 pub mod automation_rt;
 pub mod backup_domain;
+mod billing_admission;
+mod billing_identity;
+mod billing_receipts;
 mod budget_actor_recovery;
+mod budget_commands;
 #[cfg(test)]
 mod budget_cycle_tests;
 mod budget_cycles;
 mod budget_reconcile;
 mod budget_scope;
 pub mod budget_store;
+mod budget_warning;
 pub mod cc_actor;
 mod cc_frame;
 mod checkpoint_git;
 pub mod checkpoints;
+pub(crate) mod cli_history;
 pub mod cli_install;
 #[cfg(all(test, target_os = "linux"))]
 mod cli_test;
@@ -36,6 +42,7 @@ pub mod controlled_exec;
 pub mod db_qualification;
 pub mod db_qualification_probes;
 pub mod delegate_mcp;
+mod delegate_server;
 pub mod diff_review;
 pub mod dispatch;
 #[cfg(test)]
@@ -43,6 +50,8 @@ mod dispatch_all_commands_tests;
 mod dispatch_cmd;
 mod dispatch_ext;
 mod dispatch_recovery;
+#[cfg(unix)]
+mod document_undo;
 mod docx_projection;
 mod docx_read;
 pub mod domain_auth;
@@ -93,6 +102,7 @@ mod p3_ssh_exec_store;
 pub mod p3_ssh_transport;
 #[cfg(test)]
 mod p3_tests;
+mod plan_continuation;
 mod plans;
 pub mod plugin_bridge;
 pub mod policy;
@@ -100,6 +110,7 @@ mod pr_delivery;
 mod pr_poll;
 mod pr_revision;
 mod preview_server;
+mod pricing_authority;
 mod pricing_fetch;
 mod pricing_table;
 #[cfg(test)]
@@ -143,6 +154,7 @@ mod r5_regression_tests;
 pub mod races;
 #[cfg(all(test, target_os = "linux"))]
 mod recovery_tests;
+pub(crate) mod retention;
 pub mod reviews;
 mod revision_budget;
 mod run_budget;

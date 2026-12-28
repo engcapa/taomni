@@ -233,14 +233,14 @@ export async function orchestrationUnsubscribe(subscriptionId: string): Promise<
 }
 
 export async function orchestrationListenEvents(
-  onEvent: (payload: { generation?: string; seq?: string; resync?: boolean }) => void,
+  onEvent: (payload: { generation?: string; seq?: string; resync?: boolean; eventType?: string }) => void,
 ): Promise<() => void> {
   try {
     const unlisten = await listen<unknown>("orchestration:event", (ev) => {
       if (typeof ev.payload === "string") {
         onEvent({ seq: ev.payload });
       } else if (ev.payload && typeof ev.payload === "object") {
-        onEvent(ev.payload as { generation?: string; seq?: string; resync?: boolean });
+        onEvent(ev.payload as { generation?: string; seq?: string; resync?: boolean; eventType?: string });
       }
     });
     return unlisten;

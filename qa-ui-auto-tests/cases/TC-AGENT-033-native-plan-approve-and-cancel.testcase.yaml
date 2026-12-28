@@ -396,6 +396,24 @@ verification:
     method: manual
     reason: Review retained screenshot in current window and theme.
   native:
+  - check: Closing amount changes between status and renewal
+    method: external
+    reason: Use the matching Core to correct a settled charge without moving its reset date. Verify the original review fails with no rollover and the updated approval archives exactly one corrected period.
+  - check: Budget notifications from native ledger transactions
+    method: external
+    reason: On the matching Core build settle above estimate and verify fleet-budget-live-warning in main only. Check one persisted warning per period after correction and restart. Verify rollback on rejected event insertion using the hosted unit regressions.
+  - check: Main-only document proposal and confirmation
+    method: external
+    reason: Verify a Unix Worker without general worktree write access can request a proposal only after plan consent. Check matching preview branch, path and hashes, rejection from a detached window, approval expiry, source replacement, one write and an independent undo decision. Keep body text and host paths out of the approval and receipt.
+  - check: Read-only undo status in a live dispatch
+    method: external
+    reason: With the same CLI and Core inspect ready, staged and restored files, lost commit after publication, changed targets, permission bits and revoked authority. Require fresh request IDs, unchanged file contents during every lookup and no implicit approval.
+  - check: Same-target document undo under a live authorized dispatch
+    method: external
+    reason: On a disposable Unix worker, check the CLI projection and a person-only one-time approval, matching target and version, stale file and grant refusal, owner and digest changes, and no replacement of a newly arrived file. The plan-only UI steps do not prove disk effects.
+  - check: Coordinator-only stdio delegation and ACP session synchronization
+    method: external
+    reason: Requires qa-orchestration.yml with the same CLI and Core SHA, real private UDS, exactly one child on retry, budget denial, lease rotation and cancellation. The ACP fixture must observe replay completion, live permission withdrawal and idle.
   - check: Native SQLite plan creation, cancellation and approval on a Git fixture
     method: automated
     reason: Exercises real com.taomni.app.qa IPC and SQLite writer.

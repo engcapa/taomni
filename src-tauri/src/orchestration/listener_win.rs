@@ -35,14 +35,8 @@ pub fn process_ipc_frame_bytes(
         return None;
     }
     let frame: Value = serde_json::from_slice(bytes).ok()?;
-    let proof = &frame["proof"];
     let req = &frame["request"];
-    let hs_gen = &frame["handshake"]["generation"];
-    let valid = proof["requestId"] == req["requestId"]
-        && proof["generation"] == *hs_gen
-        && proof["command"] == req["command"]
-        && proof["argsHash"] == hex::encode(Sha256::digest(req["params"].to_string().as_bytes()));
-    let response = if valid {
+    let response = if super::ipc::valid_cli_frame(&frame) {
         handle_ipc_envelope(service, &service.leases, &frame, "cli")
     } else {
         OrchestrationResponse::failure(
@@ -63,6 +57,7 @@ pub fn write_named_pipe_discovery(
 ) -> Result<PathBuf, String> {
     let record = profile_root.join("orchestration.discovery.json");
     let bytes = serde_json::to_vec(&DiscoveryRecord {
+        cli_pairing: crate::orchestration::ipc::cli_pairing(),
         protocol: ORCHESTRATION_PROTOCOL_V1.into(),
         generation: generation.into(),
         instance_id: instance_id.into(),
@@ -454,7 +449,7 @@ mod tests {
         let identity = LogonIdentity::current().unwrap();
         let dir = tempfile::tempdir().unwrap();
         let profile = dir.path().join("profile");
-        taomni_profile_locks::windows_private_files::create_private_directory(&profile).unwrap();
+        taomni_profile_locks::windows_private_files::create_sqlite_directory(&profile).unwrap();
         let svc = Arc::new(OrchestrationService::open_persistent(&profile, "native-win").unwrap());
         let name = windows_pipe_name(&profile, svc.instance_id());
         // First-instance collision must not publish a usable discovery record.
@@ -587,7 +582,7 @@ mod tests {
         #[cfg(windows)]
         let profile = {
             let path = dir.path().join("profile");
-            taomni_profile_locks::windows_private_files::create_private_directory(&path).unwrap();
+            taomni_profile_locks::windows_private_files::create_sqlite_directory(&path).unwrap();
             path
         };
         #[cfg(not(windows))]
@@ -683,7 +678,7 @@ mod tests {
         let frame = json!({
             "handshake": {
                 "protocol": ORCHESTRATION_PROTOCOL_V1,
-                "capabilities": [],
+                "capabilities": ["cli",crate::orchestration::ipc::cli_pairing()],
                 "generation": svc.generation(),
                 "instanceId": svc.instance_id(),
                 "leaseToken": lease.token

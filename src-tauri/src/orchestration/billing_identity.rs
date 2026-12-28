@@ -1,0 +1,227 @@
+//! A task's accountScope, a log filename and an actor's own events are not
+//! billing credentials. A provisioner signs the exact managed seed separately
+//! from the connector's final-turn statement. Only opaque identities survive.
+use super::{
+    contract::{ErrorCode, OrchestrationError},
+    scheduler::store_err,
+    store::OrchestrationStore,
+};
+use ed25519_dalek::{Signature, VerifyingKey};
+use rusqlite::{OptionalExtension, params};
+use serde::{Deserialize, Serialize};
+use std::path::Path;
+
+pub(super) const MAX_ENVELOPE: usize = 16 * 1024;
+pub(super) const INVOICE_DOMAIN: &[u8] = b"taomni.billing.final.v1\0";
+pub(super) const IDENTITY_DOMAIN: &[u8] = b"taomni.billing.credential.v1\0";
+
+pub(super) fn invalid() -> OrchestrationError {
+    OrchestrationError::new(
+        ErrorCode::ScopeDenied,
+        false,
+        "orch.error.billingEvidenceInvalid",
+    )
+}
+
+pub(super) fn token(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= 128
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b':'))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Issuer {
+    provider: String,
+    issuer: String,
+    key_id: String,
+    public_key_hex: String,
+    minimum_generation: i64,
+    revoked: bool,
+    revoked_instances: Vec<String>,
+}
+
+#[cfg(test)]
+thread_local! {
+    pub(super) static TEST_ISSUERS: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(super) struct Identity {
+    pub issuer: String,
+    pub key_id: String,
+    pub provider: String,
+    pub account: String,
+    pub instance: String,
+    pub generation: i64,
+    pub proof_id: String,
+}
+
+impl Identity {
+    fn authority(&self) -> Result<Issuer, OrchestrationError> {
+        if !matches!(self.provider.as_str(), "codex" | "claude-code")
+            || ![
+                &self.issuer,
+                &self.key_id,
+                &self.account,
+                &self.instance,
+                &self.proof_id,
+            ]
+            .into_iter()
+            .all(|id| token(id))
+        {
+            return Err(invalid());
+        }
+        let config = option_env!("TAOMNI_BILLING_AUTHORITIES_JSON").map(str::to_owned);
+        #[cfg(test)]
+        let config = TEST_ISSUERS.with(|slot| slot.borrow().clone()).or(config);
+        let pins: Vec<Issuer> =
+            serde_json::from_str(&config.ok_or_else(invalid)?).map_err(|_| invalid())?;
+        let mut matching = pins.into_iter().filter(|p| {
+            p.provider == self.provider && p.issuer == self.issuer && p.key_id == self.key_id
+        });
+        let pin = matching.next().ok_or_else(invalid)?;
+        if matching.next().is_some()
+            || pin.revoked
+            || pin.minimum_generation < 1
+            || self.generation < pin.minimum_generation
+            || pin.revoked_instances.contains(&self.instance)
+        {
+            return Err(invalid());
+        }
+        Ok(pin)
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Envelope {
+    payload: String,
+    signature_hex: String,
+}
+
+pub(super) trait Signed {
+    fn identity(&self) -> &Identity;
+    const DOMAIN: &'static [u8];
+}
+
+pub(super) fn authenticate<T: serde::de::DeserializeOwned + Signed>(
+    raw: &str,
+) -> Result<T, OrchestrationError> {
+    if raw.len() > MAX_ENVELOPE {
+        return Err(invalid());
+    }
+    let envelope: Envelope = serde_json::from_str(raw).map_err(|_| invalid())?;
+    let fact: T = serde_json::from_str(&envelope.payload).map_err(|_| invalid())?;
+    let pin = fact.identity().authority()?;
+    let mut public = [0u8; 32];
+    let mut signature = [0u8; 64];
+    hex::decode_to_slice(&pin.public_key_hex, &mut public).map_err(|_| invalid())?;
+    hex::decode_to_slice(&envelope.signature_hex, &mut signature).map_err(|_| invalid())?;
+    let key = VerifyingKey::from_bytes(&public).map_err(|_| invalid())?;
+    key.verify_strict(
+        &[T::DOMAIN, envelope.payload.as_bytes()].concat(),
+        &Signature::from_bytes(&signature),
+    )
+    .map_err(|_| invalid())?;
+    Ok(fact)
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Credential {
+    identity: Identity,
+    credential_sha256: String,
+    valid_from_ms: i64,
+    valid_until_ms: i64,
+}
+
+impl Signed for Credential {
+    fn identity(&self) -> &Identity {
+        &self.identity
+    }
+    const DOMAIN: &'static [u8] = IDENTITY_DOMAIN;
+}
+
+#[cfg(target_os = "linux")]
+pub(super) fn verify_seed(
+    path: &Path,
+    provider: &str,
+    seed: &[u8],
+    now: i64,
+) -> Result<Option<Identity>, OrchestrationError> {
+    use sha2::{Digest, Sha256};
+    use std::{io::Read, os::unix::fs::OpenOptionsExt};
+    let proof = path.with_file_name("credential.proof.json");
+    match proof.symlink_metadata() {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Ok(_) => super::provider_private::private_file(&proof)?,
+        Err(_) => return Err(invalid()),
+    }
+    let mut raw = String::new();
+    std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(proof)
+        .and_then(|file| file.take(MAX_ENVELOPE as u64 + 1).read_to_string(&mut raw))
+        .map_err(|_| invalid())?;
+    let credential: Credential = authenticate(&raw)?;
+    if credential.identity.provider != provider
+        || credential.valid_from_ms < 0
+        || !(credential.valid_from_ms..credential.valid_until_ms).contains(&now)
+        || credential.credential_sha256 != hex::encode(Sha256::digest(seed))
+    {
+        return Err(invalid());
+    }
+    Ok(Some(credential.identity))
+}
+
+impl OrchestrationStore {
+    pub(super) fn bind_billing_identity(
+        &self,
+        dispatch: &str,
+        provider: &str,
+        session: &str,
+        identity: Option<&Identity>,
+        now: i64,
+    ) -> Result<(), OrchestrationError> {
+        self.check_billing_pin(dispatch, identity)?;
+        let existing: Option<(String,String,String)> = self.conn.query_row(
+            "SELECT profile_generation,native_session_ref,identity_json FROM billing_identities WHERE dispatch_id=?1",
+            [dispatch], |row|Ok((row.get(0)?,row.get(1)?,row.get(2)?))
+        ).optional().map_err(|e|store_err("lookup billing identity",e))?;
+        let Some(identity) = identity else {
+            return if existing.is_some() {
+                Err(invalid())
+            } else {
+                Ok(())
+            };
+        };
+        identity.authority()?;
+        self.check_login_generation(identity)?;
+        if provider != identity.provider || session.trim().is_empty() {
+            return Err(invalid());
+        }
+        let encoded = serde_json::to_string(identity).map_err(|_| invalid())?;
+        if let Some((generation, previous, prior)) = existing {
+            return if self.generation == generation && previous == session && prior == encoded {
+                Ok(())
+            } else {
+                Err(invalid())
+            };
+        }
+        // Never upgrade an earlier unproven session by attaching a new seed.
+        let changed = self.conn.execute(
+            "INSERT INTO billing_identities(dispatch_id,profile_generation,native_session_ref,identity_json,verified_at_ms)
+             SELECT ?1,?2,?3,?4,?5 WHERE NOT EXISTS(SELECT 1 FROM sessions WHERE dispatch_id=?1)",
+            params![dispatch,self.generation,session,encoded,now]
+        ).map_err(|e|store_err("bind provider billing identity",e))?;
+        if changed != 1 {
+            return Err(invalid());
+        }
+        Ok(())
+    }
+}

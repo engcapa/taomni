@@ -422,17 +422,31 @@ impl OrchestrationService {
     pub(crate) fn store_guard(
         &self,
     ) -> Result<std::sync::MutexGuard<'_, OrchestrationStore>, OrchestrationError> {
-        self.store.lock().map_err(|_| {
+        let store = self.store.lock().map_err(|_| {
             OrchestrationError::new(ErrorCode::StoreBusy, true, "orch.error.storePoisoned")
-        })
+        })?;
+        #[cfg(windows)]
+        self.verify_profile(&store)?;
+        Ok(store)
     }
 
     pub(super) fn try_store_guard(
         &self,
     ) -> Result<std::sync::MutexGuard<'_, OrchestrationStore>, OrchestrationError> {
-        self.store.try_lock().map_err(|_| {
+        let store = self.store.try_lock().map_err(|_| {
             OrchestrationError::new(ErrorCode::StoreBusy, true, "orch.error.storeBusy")
-        })
+        })?;
+        #[cfg(windows)]
+        self.verify_profile(&store)?;
+        Ok(store)
+    }
+
+    #[cfg(windows)]
+    fn verify_profile(&self, store: &OrchestrationStore) -> Result<(), OrchestrationError> {
+        if let Some(lease) = &self._writer_lease {
+            lease.verify()?;
+        }
+        store.verify_database()
     }
 
     pub fn is_frozen(&self) -> bool {
@@ -590,6 +604,8 @@ impl OrchestrationService {
             .store
             .lock()
             .map_err(|_| "orchestration store poisoned".to_string())?;
+        #[cfg(windows)]
+        self.verify_profile(&guard).map_err(|e| e.message_key)?;
         f(&mut guard)
     }
 }

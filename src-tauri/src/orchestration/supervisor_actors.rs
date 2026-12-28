@@ -399,6 +399,7 @@ pub(crate) async fn spawn_and_submit_actor(
     cwd: PathBuf,
     resume_session_id: Option<String>,
     prompt: &str,
+    delegate: Option<super::delegate_server::Server>,
     mut extra_env: Vec<(String, String)>,
 ) -> Result<
     (
@@ -508,7 +509,11 @@ pub(crate) async fn spawn_and_submit_actor(
             );
             let rx = a.subscribe();
             let opened = a
-                .ensure_session(resume_session_id.as_deref(), &cwd_str)
+                .ensure_session_with_delegate(
+                    resume_session_id.as_deref(),
+                    &cwd_str,
+                    delegate.as_ref(),
+                )
                 .await;
             if let Err(e) = verify_session(opened, resume_session_id.as_deref()) {
                 return Err(ActorLaunchFailure::stopped(
@@ -540,6 +545,13 @@ pub(crate) async fn spawn_and_submit_actor(
                 config.proxy_url.clone(),
                 extra_env,
             );
+            if let Some(server) = delegate {
+                plan.extra_args.extend([
+                    "--strict-mcp-config".into(),
+                    "--mcp-config".into(),
+                    server.claude_config(),
+                ]);
+            }
             if let Some(amount) = max_usd {
                 plan.extra_args.extend(["--max-budget-usd".into(), amount]);
             }

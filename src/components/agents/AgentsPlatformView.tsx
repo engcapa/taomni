@@ -22,13 +22,37 @@ export function AgentsPlatformView({ docked = false }: { docked?: boolean } = {}
   const showDetail = store.compactDetail;
   const [automationOpen, setAutomationOpen] = useState(false);
 
+  const [warning, setWarning] = useState<{ generation: string; seq: string }>();
+  useEffect(() => {
+    if (!warning) return;
+    if (!store.connected || store.windowLabel !== "main" || store.generation !== warning.generation) {
+      setWarning(undefined);
+      return;
+    }
+    const timeout = window.setTimeout(() => setWarning(undefined), 10_000);
+    return () => window.clearTimeout(timeout);
+  }, [warning, store.connected, store.windowLabel, store.generation]);
+
   useEffect(() => {
     void useOrchestrationStore.getState().init();
+    let lastWarning: { generation: string; seq: bigint } | undefined;
     let disposed = false;
     let unlisten: (() => void) | null = null;
     void orchestrationListenEvents((payload) => {
       if (disposed) return;
       const state = useOrchestrationStore.getState();
+      // The event carries no account data. A refresh may already be in
+      // progress for the preceding turn, so handle the warning before it.
+      if (payload.eventType === "budget.warning_80" && !payload.resync && state.connected &&
+        state.windowLabel === "main" && payload.generation === state.generation && state.generation &&
+        typeof payload.seq === "string" && /^[1-9]\d{0,18}$/.test(payload.seq)) {
+        const seq = BigInt(payload.seq);
+        if (seq > BigInt(state.watermarkSeq || "0") &&
+          (lastWarning?.generation !== state.generation || seq > lastWarning.seq)) {
+          lastWarning = { generation: state.generation, seq };
+          setWarning({ generation: state.generation, seq: payload.seq });
+        }
+      }
       if (state.loading) return;
       if (payload.resync || (payload.generation && state.generation && payload.generation !== state.generation)) {
         void state.refresh();
@@ -84,10 +108,10 @@ export function AgentsPlatformView({ docked = false }: { docked?: boolean } = {}
   }, []);
 
   const selectedTask = store.tasks.find((item) => item.id === store.selectedTaskId);
-  const selectedApproval = selectedTask
-    ? store.approvals.filter((a) => a.taskId === selectedTask.id && a.dispatchId === selectedTask.activeDispatchId)
-      .sort((a, b) => Number(b.state === "open") - Number(a.state === "open") || b.createdAtMs - a.createdAtMs)[0]
-    : undefined;
+  const selectedApprovals = selectedTask
+    ? store.approvals.filter((a) => a.taskId === selectedTask.id && a.runId === selectedTask.runId && a.dispatchId === selectedTask.activeDispatchId)
+      .sort((a, b) => Number(b.state === "open") - Number(a.state === "open") || b.createdAtMs - a.createdAtMs || a.id.localeCompare(b.id))
+    : [];
   const selectedQuestion = selectedTask
     ? store.questions.filter(
         (q) => q.dispatchId === selectedTask.activeDispatchId && (!q.taskId || q.taskId === selectedTask.id),
@@ -189,6 +213,12 @@ export function AgentsPlatformView({ docked = false }: { docked?: boolean } = {}
           </IconButton>
         </div>
       </header>
+      {warning && store.connected && store.windowLabel === "main" && warning.generation === store.generation && (
+        <p role="status" data-testid="fleet-budget-live-warning"
+          className="bg-[var(--taomni-warning-bg)] px-4 py-2 text-xs text-[var(--taomni-warning-text)]">
+          {t("orchestration.budgetWarningLive")}
+        </p>
+      )}
       <FleetTransfers />
 
       {store.error && (
@@ -224,7 +254,7 @@ export function AgentsPlatformView({ docked = false }: { docked?: boolean } = {}
             <FleetTaskDetail
               key={JSON.stringify([store.generation, selectedTask?.id, selectedTask?.activeDispatchId])}
               task={selectedTask}
-              approval={selectedApproval}
+              approvals={selectedApprovals}
               question={selectedQuestion}
               annotations={store.annotations}
               handoffConfirmed={selectedTask ? store.handoffConfirmedIds.includes(selectedTask.id) : false}

@@ -59,6 +59,31 @@ pub(super) fn configure(
     Ok(())
 }
 
+/// A freshness check for the displayed closing amounts, never an authorization.
+/// Do not include presentation fields such as a floating-point utilization or
+/// a transient scheduler block. Only the writer decides whether renewal is safe.
+pub(super) fn renewal_review(
+    store: &OrchestrationStore,
+    budget: &super::budget_store::BudgetScopeStatus,
+) -> String {
+    use sha2::{Digest, Sha256};
+    let snapshot = json!([
+        "taomni.budget.close.v1",
+        store.generation(),
+        budget.scope_key,
+        budget.reset_at_ms,
+        budget.limit_nano,
+        budget.settled_nano,
+        budget.reserved_nano,
+        budget.unknown_nano,
+        budget.historical_settled_nano,
+        budget.late_settled_carry_nano,
+        budget.previous_period_unresolved,
+        budget.warned_80,
+    ]);
+    hex::encode(Sha256::digest(snapshot.to_string().as_bytes()))
+}
+
 pub(super) fn status(store: &OrchestrationStore, scope: &str) -> Result<Value, OrchestrationError> {
     let budget = store.query_budget_status(scope)?;
     let previous_unresolved = budget.previous_period_unresolved;
@@ -67,6 +92,7 @@ pub(super) fn status(store: &OrchestrationStore, scope: &str) -> Result<Value, O
         .is_some_and(|deadline| deadline <= super::store::now_ms());
     let actor_recovery = expired && store.budget_cycle_actor_recovery_required(scope)?;
     let mut result = json!(budget);
+    result["renewalReview"] = json!(renewal_review(store, &budget));
     result["actorRecoveryRequired"] = json!(actor_recovery);
     result["closedPeriods"] = json!(store.budget_cycle_history(scope)?);
     let blocked: Option<String> = store

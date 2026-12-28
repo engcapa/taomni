@@ -8,6 +8,10 @@
 //! - v2: separate capability negotiation rejecting v1 masquerading; idle is driven by real-time
 //!   `state_update` notifications rather than v1 prompt return.
 
+#[path = "acp_session.rs"]
+mod session;
+#[path = "acp_v2.rs"]
+mod v2;
 use super::acp_permission_options::Options;
 use super::actor_io::{
     LineRead, MAX_STDOUT_LINE_BYTES, PendingPermission, PermissionKey, ProcessExitProof,
@@ -54,6 +58,7 @@ impl From<String> for AcpWrite {
 }
 
 struct SharedAcp {
+    v2: v2::State,
     session_id: Option<String>,
     active_prompt: Option<u64>,
     capabilities: Option<AcpNegotiatedCapabilities>,
@@ -122,6 +127,7 @@ impl AcpActor {
         let (writer_tx, mut writer_rx) = mpsc::unbounded_channel::<AcpWrite>();
         let (events_tx, _) = broadcast::channel::<AdapterEventEnvelope>(256);
         let shared = Arc::new(StdMutex::new(SharedAcp {
+            v2: Default::default(),
             session_id: None,
             active_prompt: None,
             capabilities: None,
@@ -171,6 +177,30 @@ impl AcpActor {
                         };
                         let has_id = val.get("id").is_some_and(|v| !v.is_null());
                         let method = val.get("method").and_then(Value::as_str);
+                        let v2 = plan.requested_version == AcpProtocolVersion::V2;
+                        if v2 && val["jsonrpc"] != "2.0" {
+                            break;
+                        }
+                        if v2 && !has_id && method == Some("session/update") {
+                            let mut st = r_shared.lock().unwrap_or_else(|e| e.into_inner());
+                            let bound = st.session_id.clone();
+                            if st.v2.observe(&val["params"], bound.as_deref()).is_err() {
+                                break;
+                            }
+                            st.v2_events(&r_events, epoch, gen_id, false);
+                            continue;
+                        }
+                        if v2 && !has_id && method == Some("$/cancel_request") {
+                            let request = &val["params"]["requestId"];
+                            let mut st = r_shared.lock().unwrap_or_else(|e| e.into_inner());
+                            let before = st.pending_permissions.len();
+                            st.pending_permissions
+                                .retain(|_, (p, _)| p.raw_request_id != *request);
+                            if before != st.pending_permissions.len() {
+                                let _=r_writer.send(json!({"jsonrpc":"2.0","id":request,"error":{"code":-32800,"message":"Cancelled"}}).to_string().into());
+                            }
+                            continue;
+                        }
                         if let Some(session) =
                             val.pointer("/params/sessionId").and_then(Value::as_str)
                         {
@@ -185,17 +215,25 @@ impl AcpActor {
                         match (has_id, method) {
                             (true, None) => {
                                 if let Some(id) = val.get("id").and_then(Value::as_u64) {
-                                    let tx = r_shared
-                                        .lock()
-                                        .unwrap_or_else(|e| e.into_inner())
-                                        .pending_rpc
-                                        .remove(&id);
+                                    let mut st = r_shared.lock().unwrap_or_else(|e| e.into_inner());
+                                    let tx = st.pending_rpc.remove(&id);
                                     if let Some(tx) = tx {
                                         let res = if let Some(err) = val.get("error") {
                                             Err(err.to_string())
                                         } else {
                                             Ok(val.get("result").cloned().unwrap_or(Value::Null))
                                         };
+                                        if v2 && res.is_ok() {
+                                            match st.v2.complete_open(id, &val["result"]) {
+                                                Ok(Some(sid)) => st.session_id = Some(sid),
+                                                Ok(None) => {}
+                                                Err(_) => {
+                                                    let _ = tx
+                                                        .send(Err("unsynchronized session".into()));
+                                                    continue;
+                                                }
+                                            }
+                                        }
                                         let _ = tx.send(res);
                                     }
                                 }
@@ -211,15 +249,26 @@ impl AcpActor {
                                     let _ = r_writer.send(json!({"jsonrpc":"2.0","id":raw_id,"error":{"code":-32602,"message":"invalid permission options"}}).to_string().into());
                                     continue;
                                 };
-                                let tool_name = params
-                                    .pointer("/toolCall/title")
-                                    .and_then(Value::as_str)
-                                    .unwrap_or("acp_tool")
-                                    .to_string();
-                                let call_id = params
-                                    .pointer("/toolCall/toolCallId")
-                                    .and_then(Value::as_str)
-                                    .map(ToOwned::to_owned);
+                                let (title, call) = if v2 {
+                                    let Some(binding) = v2::permission(&params) else {
+                                        let _=r_writer.send(json!({"jsonrpc":"2.0","id":raw_id,"error":{"code":-32602,"message":"invalid permission subject"}}).to_string().into());
+                                        continue;
+                                    };
+                                    binding
+                                } else {
+                                    (
+                                        params
+                                            .pointer("/toolCall/title")
+                                            .and_then(Value::as_str)
+                                            .unwrap_or("acp_tool"),
+                                        params
+                                            .pointer("/toolCall/toolCallId")
+                                            .and_then(Value::as_str)
+                                            .unwrap_or_default(),
+                                    )
+                                };
+                                let tool_name = title.to_owned();
+                                let call_id = Some(call.to_owned());
                                 {
                                     let mut st = r_shared.lock().unwrap_or_else(|e| e.into_inner());
                                     if st
@@ -227,6 +276,7 @@ impl AcpActor {
                                         .as_deref()
                                         .is_none_or(|sid| params["sessionId"].as_str() != Some(sid))
                                         || st.active_prompt.is_none()
+                                        || (v2 && !st.v2.can_request())
                                         || call_id.as_deref().is_none_or(str::is_empty)
                                         || st
                                             .pending_permissions
@@ -277,35 +327,15 @@ impl AcpActor {
                                 .to_string();
                                 let _ = r_writer.send(err_resp.into());
                             }
-                            (false, Some("session/state_update")) => {
-                                // ACP v2 state-driven idle signal (never mixed with v1 prompt return).
-                                if plan.requested_version == AcpProtocolVersion::V2
-                                    && val.pointer("/params/state").and_then(Value::as_str)
-                                        == Some("idle")
-                                {
-                                    let stop_reason = val
-                                        .pointer("/params/stopReason")
-                                        .and_then(Value::as_str)
-                                        .unwrap_or("error:missing_stop_reason")
-                                        .to_string();
-                                    emit_acp(
-                                        &r_shared,
-                                        &r_events,
-                                        epoch,
-                                        gen_id,
-                                        AdapterEvent::ForegroundEnded { stop_reason },
-                                    );
-                                }
-                            }
                             _ => {}
                         }
                     }
                 }
             }
             let mut st = r_shared.lock().unwrap_or_else(|e| e.into_inner());
-            for (_, tx) in st.pending_rpc.drain() {
-                let _ = tx.send(Err("acp stdout closed".into()));
-            }
+            // Dropping pending senders marks delivery unknown on EOF.
+            st.pending_rpc.clear();
+            st.v2.disconnect();
             st.pending_permissions.clear();
             drop(st);
             if !reader_stopped.load(Ordering::Acquire) {
@@ -384,6 +414,14 @@ impl AcpActor {
         let (tx, rx) = oneshot::channel();
         {
             let mut st = self.shared.lock().unwrap_or_else(|e| e.into_inner());
+            if st
+                .capabilities
+                .as_ref()
+                .is_some_and(|caps| caps.version == AcpProtocolVersion::V2)
+            {
+                let sid = st.session_id.clone();
+                st.v2.begin(id, method, &params, sid.as_deref())?;
+            }
             if method == "session/prompt" {
                 if st.active_prompt.is_some() || self.stopped.load(Ordering::Acquire) {
                     return Err(OrchestrationError::new(
@@ -441,116 +479,12 @@ impl AcpActor {
         self.wait_rpc(id, rx, 15).await
     }
 
-    async fn initialize(
-        &self,
-        requested: AcpProtocolVersion,
-    ) -> Result<AcpNegotiatedCapabilities, OrchestrationError> {
-        let req_ver = match requested {
-            AcpProtocolVersion::V1 => 1,
-            AcpProtocolVersion::V2 => 2,
-        };
-        let res = self
-            .send_rpc(
-                "initialize",
-                json!({
-                    "protocolVersion": req_ver,
-                    "clientCapabilities": {},
-                    "clientInfo": { "name": "taomni-orch", "version": env!("CARGO_PKG_VERSION") }
-                }),
-            )
-            .await?;
-        let reported = res
-            .get("protocolVersion")
-            .and_then(Value::as_u64)
-            .unwrap_or(0) as u32;
-        let load_session = res
-            .pointer("/agentCapabilities/loadSession")
-            .and_then(Value::as_bool)
-            .unwrap_or(false);
-        let v2_resume = res
-            .pointer("/agentCapabilities/sessionResumeV2")
-            .and_then(Value::as_bool)
-            .unwrap_or(false);
-        let caps = negotiate_acp_capabilities(requested, reported, load_session, v2_resume)?;
-        self.shared
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .capabilities = Some(caps.clone());
-        emit_acp(
-            &self.shared,
-            &self.events_tx,
-            self.attempt_epoch,
-            self.context_generation,
-            AdapterEvent::Initialized {
-                provider: format!("acp-{req_ver}"),
-                version: res
-                    .pointer("/agentInfo/version")
-                    .and_then(Value::as_str)
-                    .unwrap_or("1.0")
-                    .into(),
-            },
-        );
-        Ok(caps)
-    }
-
     pub fn negotiated(&self) -> Option<AcpNegotiatedCapabilities> {
         self.shared
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .capabilities
             .clone()
-    }
-
-    /// Create a new session OR explicitly resume via `session/load` (v1) when supported.
-    /// NEVER silently falls back to `session/new` when resume is requested without `loadSession`!
-    pub async fn ensure_session(
-        &self,
-        resume_session_id: Option<&str>,
-        cwd: &str,
-    ) -> Result<(String, ResumeOutcome), OrchestrationError> {
-        let caps = self.negotiated().ok_or_else(|| {
-            OrchestrationError::new(ErrorCode::Conflict, false, "orch.error.acpNotInitialized")
-        })?;
-        if let Some(resume) = resume_session_id.map(str::trim).filter(|s| !s.is_empty()) {
-            if !caps.load_session {
-                return Ok((String::new(), ResumeOutcome::Incompatible));
-            }
-            let res = self
-                .send_rpc(
-                    "session/load",
-                    json!({ "sessionId": resume, "cwd": cwd, "mcpServers": [] }),
-                )
-                .await;
-            return match res {
-                Ok(result) if result.get("sessionId").is_none_or(|id| id == resume) => {
-                    self.shared
-                        .lock()
-                        .unwrap_or_else(|e| e.into_inner())
-                        .session_id = Some(resume.to_string());
-                    Ok((resume.to_string(), ResumeOutcome::Resumed))
-                }
-                _ => Ok((String::new(), ResumeOutcome::ContextMissing)),
-            };
-        }
-        let val = self
-            .send_rpc("session/new", json!({ "cwd": cwd, "mcpServers": [] }))
-            .await?;
-        let sid = val
-            .get("sessionId")
-            .and_then(Value::as_str)
-            .ok_or_else(|| {
-                OrchestrationError::new(
-                    ErrorCode::RuntimeUnavailable,
-                    false,
-                    "orch.error.acpMissingSessionId",
-                )
-            })?
-            .to_string();
-        self.shared
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .session_id = Some(sid.clone());
-        Ok((sid, ResumeOutcome::Resumed))
     }
 
     async fn begin_prompt(
@@ -619,23 +553,31 @@ impl AcpActor {
                 "orch.error.staleActorGeneration",
             ));
         }
+        if st
+            .capabilities
+            .as_ref()
+            .is_some_and(|c| c.version == AcpProtocolVersion::V2)
+        {
+            let message = st.v2.accept(&res)?;
+            st.v2_events(
+                &self.events_tx,
+                self.attempt_epoch,
+                self.context_generation,
+                true,
+            );
+            return Ok(message);
+        }
         // ACP v1 has no independent prompt/start ACK. Only a valid native
         // response confirms acceptance; the transport flush alone is not it.
         let turn = format!("acp-{id}");
         let mut events = vec![AdapterEvent::PromptAccepted {
             turn_id: turn.clone(),
         }];
-        if st
-            .capabilities
-            .as_ref()
-            .is_some_and(|caps| caps.version == AcpProtocolVersion::V1)
-        {
-            st.active_prompt = None;
-            st.pending_permissions.clear();
-            events.push(AdapterEvent::ForegroundEnded {
-                stop_reason: stop_reason.clone(),
-            });
-        }
+        st.active_prompt = None;
+        st.pending_permissions.clear();
+        events.push(AdapterEvent::ForegroundEnded {
+            stop_reason: stop_reason.clone(),
+        });
         for event in events {
             let env = AdapterEventEnvelope {
                 attempt_epoch: self.attempt_epoch,

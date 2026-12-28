@@ -8,8 +8,7 @@ use super::delegate_mcp::{DelegateTaskInput, handle_internal_delegate_task};
 use super::dispatch_cmd::{DispatchHostContext, parse_params, req_str};
 use super::domain_auth::{
     authorize_domain_action, dispatch_has_public_code_egress, dispatch_has_unknown_mail_send,
-    is_desktop_human, recheck_before_effect, require_approval_for_action,
-    require_contained_in_worktree,
+    recheck_before_effect, require_approval_for_action, require_contained_in_worktree,
 };
 use super::domain_p2::{
     execute_media_and_mfa_action, execute_p2_infra_action, execute_p2_infra_action_scoped,
@@ -294,13 +293,97 @@ pub(super) fn execute_p2_domain_command(
                 .and_then(Value::as_str)
                 .unwrap_or(action)
                 .to_string();
+            let undo = matches!(action, "document.edit" | "notes.write")
+                && sanitized_params.get("undoId").is_some();
+            let review = sanitized_params.get("reviewDocument").is_some();
+            if review {
+                if !matches!(action, "document.edit" | "notes.write")
+                    || undo
+                    || super::domain_auth::is_desktop_human(principal)
+                {
+                    return Err(OrchestrationError::new(
+                        ErrorCode::InvalidInput,
+                        false,
+                        "orch.error.previewStale",
+                    ));
+                }
+                #[cfg(not(unix))]
+                return Err(OrchestrationError::new(
+                    ErrorCode::ToolUnavailable,
+                    false,
+                    "orch.error.undoBackupFailed",
+                ));
+                #[cfg(unix)]
+                {
+                    let now = recheck_before_effect(store, principal, grant, None, now)?;
+                    let binding =
+                        super::domain_replay::current_binding(store, principal, req, host, now)?;
+                    let summary =
+                        super::document_undo::review::bind_edit(&mut sanitized_params, &binding)?;
+                    if approval_id.is_none() {
+                        return super::document_undo::review::request(
+                            store,
+                            principal,
+                            &sanitized_params,
+                            "document.edit.once",
+                            summary,
+                            now,
+                            grant.expires_at_ms,
+                        );
+                    }
+                }
+            }
+            if sanitized_params.get("undoStatus").is_some() {
+                #[cfg(unix)]
+                if undo
+                    && req.params.get("approvalId").is_none()
+                    && let Some(profile) = host.data_dir.as_deref()
+                {
+                    let now = recheck_before_effect(store, principal, grant, None, now)?;
+                    let binding =
+                        super::domain_replay::current_binding(store, principal, req, host, now)?;
+                    return super::document_undo::status(
+                        store,
+                        profile,
+                        &sanitized_params,
+                        &binding,
+                    );
+                }
+                return Err(OrchestrationError::new(
+                    ErrorCode::InvalidInput,
+                    false,
+                    "orch.error.previewStale",
+                ));
+            }
+            #[cfg(unix)]
+            if undo && approval_id.is_none() && !super::domain_auth::is_desktop_human(principal) {
+                let now = recheck_before_effect(store, principal, grant, None, now)?;
+                let binding =
+                    super::domain_replay::current_binding(store, principal, req, host, now)?;
+                let profile = host.data_dir.as_deref().ok_or_else(|| {
+                    OrchestrationError::new(
+                        ErrorCode::ToolUnavailable,
+                        false,
+                        "orch.error.undoBackupFailed",
+                    )
+                })?;
+                return super::document_undo::request_approval(
+                    store,
+                    principal,
+                    profile,
+                    &sanitized_params,
+                    &binding,
+                    now,
+                    grant.expires_at_ms,
+                );
+            }
             let approved = require_approval_for_action(
                 store,
                 principal,
                 action,
                 &target,
                 &sanitized_params,
-                false,
+                undo || review,
                 now,
                 approval_id,
             )?;
@@ -365,6 +448,30 @@ pub(super) fn execute_p2_domain_command(
                 None
             };
             recheck_before_effect(store, principal, grant, approval_id, now)?;
+            #[cfg(unix)]
+            let binding = if document {
+                Some(super::domain_replay::current_binding(
+                    store, principal, req, host, now,
+                )?)
+            } else {
+                None
+            };
+            if document && sanitized_params.get("undoId").is_some() {
+                #[cfg(unix)]
+                if let (Some(profile), Some(binding)) = (profile, binding.as_deref()) {
+                    return super::document_undo::restore(
+                        store,
+                        profile,
+                        &sanitized_params,
+                        binding,
+                    );
+                }
+                return Err(OrchestrationError::new(
+                    ErrorCode::ToolUnavailable,
+                    false,
+                    "orch.error.undoBackupFailed",
+                ));
+            }
             let mut receipt = execute_p2_infra_action_scoped(
                 action,
                 &sanitized_params,
@@ -374,18 +481,21 @@ pub(super) fn execute_p2_domain_command(
                 profile,
                 host.vault_epoch,
             )?;
-            if document && !is_desktop_human(principal) {
-                // The file is held by the Core, not a path handed to the worker.
-                if let Some(path) = receipt["undoBackupPath"]
-                    .as_str()
-                    .and_then(|p| Path::new(p).file_name())
-                    .and_then(|n| n.to_str())
-                    .map(str::to_owned)
-                {
-                    receipt["undoId"] = json!(path);
-                }
-                if let Some(obj) = receipt.as_object_mut() {
-                    obj.remove("undoBackupPath");
+            #[cfg(unix)]
+            if let (Some(profile), Some(binding)) = (profile, binding.as_deref()) {
+                super::document_undo::register(
+                    store,
+                    profile,
+                    &sanitized_params,
+                    binding,
+                    &mut receipt,
+                    now,
+                )?;
+            }
+            if document && let Some(obj) = receipt.as_object_mut() {
+                obj.remove("undoBackupPath");
+                if !super::domain_auth::is_desktop_human(principal) {
+                    obj.insert("path".into(), sanitized_params["path"].clone());
                 }
             }
             Ok(receipt)

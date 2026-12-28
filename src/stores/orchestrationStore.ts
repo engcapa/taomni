@@ -92,6 +92,7 @@ export interface OrchestrationUiState {
   setNewRunOpen: (open: boolean) => void;
   setSettingsOpen: (open: boolean) => void;
   createRunWithTasks: (input: {
+    continuationOf?: { runId: string; createdAtMs: number; generation: string };
     objective: string;
     projectId: string;
     baseRef: string;
@@ -101,6 +102,7 @@ export interface OrchestrationUiState {
     requestSqliteDescription?: boolean;
     requestDocxRead?: boolean;
     requestFileStat?: boolean;
+    requestDocumentEdit?: boolean;
   }) => Promise<boolean>;
   approvePlan: (
     runId: string,
@@ -303,12 +305,14 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
   setNewRunOpen: (newRunOpen) => set({ newRunOpen }),
   setSettingsOpen: (settingsOpen) => set({ settingsOpen }),
 
-  createRunWithTasks: async ({ objective, projectId, baseRef, leadAgent, allowWrite, requestRedisVersion, requestSqliteDescription, requestDocxRead, requestFileStat }) => {
+  createRunWithTasks: async ({ continuationOf, objective, projectId, baseRef, leadAgent, allowWrite, requestRedisVersion, requestSqliteDescription, requestDocxRead, requestFileStat, requestDocumentEdit }) => {
     const trimmed = objective.trim();
     const trimmedProject = projectId.trim();
     if (!trimmed || !trimmedProject || !get().connected || !get().subscriptionId) return false;
     const generation = get().generation;
     const atomic = get().capabilities.includes("run.plan");
+    if (continuationOf && (!atomic || get().windowLabel !== "main" || continuationOf.generation !== generation
+      || !get().runs.some((r) => r.id === continuationOf.runId && r.createdAtMs === continuationOf.createdAtMs && r.state === "frozen"))) return false;
     const requestedScope = ["worktree:read"];
     if (allowWrite) requestedScope.push("worktree:write");
     if (requestRedisVersion) {
@@ -323,19 +327,26 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
       if (!atomic || !get().capabilities.includes("run.tools") || get().windowLabel !== "main" || leadAgent === "Taomni Built-in") return false;
       requestedScope.push("viewer.read_docx");
     }
+    if (requestDocumentEdit) {
+      if (!atomic || !get().capabilities.includes("document.proposals") || !get().capabilities.includes("run.tools")
+        || get().windowLabel !== "main" || leadAgent === "Taomni Built-in") return false;
+      requestedScope.push("document.edit");
+    }
     if (requestFileStat) {
       if (!atomic || !get().capabilities.includes("run.tools") || get().windowLabel !== "main" || leadAgent === "Taomni Built-in") return false;
       requestedScope.push("fs.stat");
     }
-    const runResp = await orchestrationRequest<{ runId: string; taskId?: string }>(atomic ? "run.plan" : "run.create", {
+    const runResp = await orchestrationRequest<{ runId: string; taskId?: string; continuedFrom?: string }>(atomic ? "run.plan" : "run.create", {
       ...(atomic ? { requestedScope } : {}),
+      ...(continuationOf ? { continuationOf } : {}),
       projectId: trimmedProject,
       baseRef: baseRef.trim() || "main",
       objective: trimmed,
       leadAgent: leadAgent.trim() || "Claude Code",
     });
     if (generation !== get().generation) return false;
-    if (!runResp.ok || !runResp.result?.runId) {
+    if (!runResp.ok || !runResp.result?.runId || (continuationOf && (
+      runResp.result.continuedFrom !== continuationOf.runId || runResp.result.runId === continuationOf.runId || !runResp.result.taskId))) {
       set({ error: runResp.error?.messageKey ?? "Failed to create run" });
       return false;
     }

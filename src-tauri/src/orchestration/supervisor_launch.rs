@@ -396,6 +396,7 @@ impl OrchestrationSupervisor {
             cwd,
             Some(resume_sid.clone()),
             &answer_prompt,
+            super::delegate_server::Server::for_launch(self.managed, &role, &scope_raw, &extra_env),
             extra_env,
         )
         .await
@@ -712,6 +713,7 @@ impl OrchestrationSupervisor {
             cwd,
             None,
             &brief,
+            super::delegate_server::Server::for_launch(self.managed, &role, &scope_raw, &extra_env),
             extra_env,
         )
         .await

@@ -47,6 +47,7 @@ pub(super) fn dispatch_command(
     }
     // Domain authority is mutable even within one authenticated dispatch. Do
     // not let a committed request ID bypass revocation or a narrowed scope.
+    let origin = super::plan_continuation::validate(store, principal, req)?;
     let domain_binding = if req.command == "domain.execute" {
         Some(super::domain_replay::current_binding(
             store, principal, req, host, now,
@@ -62,6 +63,22 @@ pub(super) fn dispatch_command(
             &req.params,
             now,
         )? {
+            IdempotencyCheck::Cached(_)
+                if req.command == "run.retention" && req.params["mode"] == "preview" =>
+            {
+                // Never reissue an expired or consumed deletion preview from the request cache.
+                return Err(OrchestrationError::new(
+                    ErrorCode::Conflict,
+                    false,
+                    "orch.error.retentionReviewRequired",
+                ));
+            }
+            IdempotencyCheck::Cached(_) if req.command == "usage.billing_import" => {
+                // The identity may be revoked, superseded or restored in a new generation.
+                let (seq, value, _, _) =
+                    store.import_statement(principal, &req.params, host.vault_locked, now)?;
+                return Ok((seq, value, Some("idempotent_replay")));
+            }
             IdempotencyCheck::Cached(val) => {
                 let val = match &domain_binding {
                     Some(binding) => super::domain_replay::release(binding, val)?,
@@ -96,49 +113,7 @@ pub(super) fn dispatch_command(
     }
 
     let (seq, result, next, entity_ref) = match req.command.as_str() {
-        "run.plan" => {
-            let mut raw = req.params.clone();
-            let ceiling = raw
-                .as_object_mut()
-                .and_then(|obj| obj.remove("requestedScope"))
-                .map(|v| parse_params::<Vec<String>>(&v))
-                .transpose()?;
-            let input: CreateRunParams = parse_params(&raw)?;
-            let optional_scope: Vec<String> = ceiling
-                .iter()
-                .flatten()
-                .filter(|s| super::plans::is_optional_plan_scope(s))
-                .cloned()
-                .collect();
-            if !optional_scope.is_empty()
-                && (!super::domain_auth::is_desktop_human(principal)
-                    || principal.channel != "desktop:main")
-            {
-                return Err(OrchestrationError::new(
-                    ErrorCode::ScopeDenied,
-                    false,
-                    "orch.error.invalidApprovedScope",
-                ));
-            }
-            let (run_id, task_id, seq) =
-                store.create_scoped_plan(&principal.subject, &input, &optional_scope, now)?;
-            if let Some(scope) = ceiling {
-                store.narrow_plan_scope(&run_id, &scope)?;
-            }
-            if input.lead_agent == "Taomni Built-in" {
-                let (root, oid) = pin.ok_or_else(|| {
-                    OrchestrationError::new(ErrorCode::Unauthorized, false, "orch.error.roleDenied")
-                })??;
-                store
-                    .conn
-                    .execute(
-                        "INSERT INTO inspection_pins(run_id,repo_root,base_commit) VALUES (?1,?2,?3)",
-                        rusqlite::params![run_id, root, oid],
-                    )
-                    .map_err(|e| super::scheduler::store_err("pin inspection", e))?;
-            }
-            (seq, json!({"runId":run_id,"taskId":task_id}), None, run_id)
-        }
+        "run.plan" => super::plan_continuation::create(store, principal, req, now, pin, origin)?,
         "run.approve" => {
             if principal.role != PrincipalRole::Human {
                 return Err(OrchestrationError::new(
@@ -284,6 +259,7 @@ pub(super) fn dispatch_command(
                 "automation-triggers".into(),
             )
         }
+        "run.retention" => store.retention(principal, req, now, host.vault_epoch)?,
         "run.archive" => {
             let run_id = req_str(&req.params, "runId")?;
             let seq = store.archive_run(&run_id, now)?;
@@ -604,6 +580,9 @@ pub(super) fn dispatch_command(
             let seq = store.watermark_seq().unwrap_or(0);
             let probe = super::controlled_exec::probe_linux_bwrap_enforcement();
             (seq, json!({ "probe": probe }), None, "probe".to_string())
+        }
+        "usage.billing_import" => {
+            store.import_statement(principal, &req.params, host.vault_locked, now)?
         }
         "usage.summary" => {
             let from_ms = req.params.get("fromMs").and_then(Value::as_i64);

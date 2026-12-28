@@ -197,6 +197,12 @@ pub fn apply_pending_restore(app_data: &Path) -> Result<(), String> {
         journal_paths.insert(dst.clone());
         mappings.push((src, dst, false));
     }
+    let orchestration = app_data.join("orchestration.db");
+    let deletions = mappings
+        .iter()
+        .any(|(_, dst, _)| dst == &orchestration)
+        .then(|| crate::orchestration::retention::restore::before_replace(&orchestration))
+        .transpose()?;
     for path in journal_paths {
         no_symlink_ancestors(&path)?;
         let saved = safety.join(journal.entries.len().to_string());
@@ -270,6 +276,9 @@ pub fn apply_pending_restore(app_data: &Path) -> Result<(), String> {
                     std::fs::remove_file(aux).map_err(|e| e.to_string())?;
                 }
             }
+        }
+        if let Some(local) = &deletions {
+            local.after_replace(&orchestration)?;
         }
         if mappings
             .iter()

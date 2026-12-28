@@ -63,8 +63,26 @@ impl OrchestrationSupervisor {
             return Ok(());
         }
         let provider = canonical_provider_instance(agent_id);
+        #[cfg(target_os = "linux")]
+        let billing = self
+            .service()
+            .data_dir()
+            .map(|profile| {
+                super::provider_home::current_billing_identity(
+                    profile,
+                    dispatch_id,
+                    &provider,
+                    self.service().generation(),
+                    now,
+                )
+            })
+            .transpose()?
+            .flatten();
+        #[cfg(not(target_os = "linux"))]
+        let billing = None;
         self.service().commit(|s| {
             ensure_current_event(s, dispatch_id, epoch)?;
+            s.bind_billing_identity(dispatch_id,&provider,session_ref,billing.as_ref(),now)?;
             let changed = s.conn
                 .execute(
                     "INSERT INTO sessions

@@ -4,11 +4,17 @@
 
 use super::contract::{ErrorCode, OrchestrationError};
 use serde_json::json;
-use std::fs::{File, Metadata, OpenOptions};
+#[cfg(not(windows))]
+use std::fs::OpenOptions;
+use std::fs::{File, Metadata};
 use std::path::{Path, PathBuf};
+#[cfg(windows)]
+use taomni_profile_locks::windows_private_files::PrivateWriter;
 
 pub struct WriterLease {
     file: File,
+    #[cfg(windows)]
+    private: PrivateWriter,
     path: PathBuf,
 }
 
@@ -82,23 +88,23 @@ impl WriterLease {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
             Err(_) => return Err(invalid_lock()),
         }
-        let mut options = OpenOptions::new();
-        options.create(true).read(true).write(true).truncate(false);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::OpenOptionsExt;
-            options
-                .mode(0o600)
-                .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
-        }
         #[cfg(windows)]
-        {
-            use std::os::windows::fs::OpenOptionsExt;
-            // Open the reparse point itself, and prevent replacement while
-            // this handle is live (share read/write, not delete).
-            options.custom_flags(0x00200000).share_mode(0x00000003);
-        }
-        let file = options.open(&path).map_err(|_| invalid_lock())?;
+        let private = PrivateWriter::open(&path).map_err(|_| invalid_lock())?;
+        #[cfg(windows)]
+        let file = private.file().try_clone().map_err(|_| invalid_lock())?;
+        #[cfg(not(windows))]
+        let file = {
+            let mut options = OpenOptions::new();
+            options.create(true).read(true).write(true).truncate(false);
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::OpenOptionsExt;
+                options
+                    .mode(0o600)
+                    .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
+            }
+            options.open(&path).map_err(|_| invalid_lock())?
+        };
         validate_path(&path, &file)?;
         if file.try_lock().is_err() {
             return Err(OrchestrationError::new(
@@ -107,9 +113,21 @@ impl WriterLease {
                 "orch.error.writerBusy",
             ));
         }
-        let lease = Self { file, path };
+        let lease = Self {
+            file,
+            path,
+            #[cfg(windows)]
+            private,
+        };
+        #[cfg(windows)]
+        lease.verify()?;
         validate_path(&lease.path, &lease.file)?;
         Ok(lease)
+    }
+
+    #[cfg(windows)]
+    pub(super) fn verify(&self) -> Result<(), OrchestrationError> {
+        self.private.verify().map_err(|_| invalid_lock())
     }
 
     pub fn path(&self) -> &Path {

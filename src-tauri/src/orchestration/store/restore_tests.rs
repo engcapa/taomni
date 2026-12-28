@@ -224,3 +224,40 @@ fn slot_capacity_one_three_five_never_reuses_unconfirmed_worker_slot() {
         eprintln!("store scheduler {slots} slots: {:?}", start.elapsed());
     }
 }
+
+#[test]
+#[cfg(windows)]
+#[ignore = "hosted Windows only: actual SQLite WAL and writer handle lifetime"]
+fn native_private_profile_wal_reopen_and_refuse_linked_database() {
+    use crate::orchestration::service::OrchestrationService;
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("profile");
+    taomni_profile_locks::windows_private_files::create_sqlite_directory(&root).unwrap();
+    let db = root.join("orchestration.db");
+    let service = OrchestrationService::open_persistent(&root, "profile-a").unwrap();
+    let (run, _) = service.with_store(|store| Ok(queued(store))).unwrap();
+    assert!(root.join("orchestration.db-wal").is_file());
+    assert!(root.join("orchestration.db-shm").is_file());
+    assert!(std::fs::rename(&db, root.join("moved.db")).is_err());
+    assert!(OrchestrationService::open_persistent(&root, "profile-a").is_err());
+    let observer = OrchestrationService::open_read_only(&root, "profile-a").unwrap();
+    observer
+        .with_store(|store| {
+            let id: String = store
+                .conn
+                .query_row("SELECT id FROM runs", [], |r| r.get(0))
+                .unwrap();
+            assert_eq!(id, run);
+            Ok(())
+        })
+        .unwrap();
+    drop(observer);
+    drop(service);
+    drop(OrchestrationService::open_persistent(&root, "profile-a").unwrap());
+    let before = std::fs::read(&db).unwrap();
+    let alias = root.join("linked.db");
+    std::fs::hard_link(&db, &alias).unwrap();
+    assert!(OrchestrationService::open_persistent(&root, "profile-b").is_err());
+    assert!(OrchestrationService::open_read_only(&root, "profile-b").is_err());
+    assert_eq!(std::fs::read(&alias).unwrap(), before);
+}

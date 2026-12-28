@@ -2,6 +2,7 @@ export type ClosedBudgetPeriod = {
   previousResetAtMs: number;
   nextResetAtMs: number;
   previousLimitNano: string;
+  previousWarned80?: boolean;
   closingSettledNano: string;
   closingLateCarryNano: string;
 };
@@ -9,6 +10,8 @@ export type ClosedBudgetPeriod = {
 export type Budget = {
   scopeKey?: string;
   blockReason?: string;
+  warned80?: boolean;
+  renewalReview?: string;
   resetAtMs?: number | null;
   limitNano: string;
   settledNano: string;
@@ -22,7 +25,7 @@ export type Budget = {
 };
 
 function validNano(value: unknown): value is string {
-  return typeof value === "string" && /^(0|[1-9]\d{0,38})$/.test(value);
+  return typeof value === "string" && /^(0|[1-9]\d{0,38})$/.test(value) && BigInt(value) < (1n << 128n);
 }
 
 function validReset(value: unknown): value is number {
@@ -30,7 +33,7 @@ function validReset(value: unknown): value is number {
 }
 
 export function readableBudget(budget: Budget, scopeKey: string): boolean {
-  return (budget.scopeKey === undefined || budget.scopeKey === scopeKey)
+  return !!budget && (budget.scopeKey === undefined || budget.scopeKey === scopeKey)
     && [budget.limitNano, budget.settledNano, budget.reservedNano, budget.unknownNano].every(validNano)
     && (budget.resetAtMs == null || validReset(budget.resetAtMs));
 }
@@ -38,18 +41,41 @@ export function readableBudget(budget: Budget, scopeKey: string): boolean {
 // Old Core status has no historical-ledger evidence. It is displayable but
 // cannot authorize renewal; even an empty history must be explicit.
 export function completeBudgetPeriod(budget: Budget, scopeKey: string): boolean {
-  return budget.scopeKey === scopeKey && readableBudget(budget, scopeKey)
+  return readableBudget(budget, scopeKey) && budget.scopeKey === scopeKey
     && validNano(budget.historicalSettledNano) && validNano(budget.lateSettledCarryNano)
     && typeof budget.previousPeriodUnresolved === "boolean"
-    && (budget.actorRecoveryRequired === undefined || typeof budget.actorRecoveryRequired === "boolean")
+    && typeof budget.actorRecoveryRequired === "boolean"
+    && typeof budget.renewalReview === "string" && /^[a-f0-9]{64}$/.test(budget.renewalReview)
+    && (budget.warned80 === undefined || typeof budget.warned80 === "boolean")
     && Array.isArray(budget.closedPeriods)
     && budget.closedPeriods.length <= 20
     && budget.closedPeriods.every((period) => period && typeof period === "object" && validReset(period.previousResetAtMs)
+      && (period.previousWarned80 === undefined || typeof period.previousWarned80 === "boolean")
       && validReset(period.nextResetAtMs) && period.nextResetAtMs > period.previousResetAtMs
-      && validNano(period.previousLimitNano) && validNano(period.closingSettledNano) && validNano(period.closingLateCarryNano));
+      && validNano(period.previousLimitNano) && validNano(period.closingSettledNano) && validNano(period.closingLateCarryNano))
+    && continuousHistory(budget.closedPeriods, budget.resetAtMs);
 }
 
-export function matchingRenewal(budget: Budget, scopeKey: string, oldReset: number, nextReset: number, limitNano: string): boolean {
-  return completeBudgetPeriod(budget, scopeKey) && budget.resetAtMs === nextReset && budget.limitNano === limitNano
-    && budget.closedPeriods!.some((period) => period.previousResetAtMs === oldReset && period.nextResetAtMs === nextReset);
+// Core returns the latest 20 records. Only the oldest prefix may be omitted.
+function continuousHistory(periods: ClosedBudgetPeriod[], active?: number | null) {
+  const ordered = [...periods].sort((a, b) => b.previousResetAtMs - a.previousResetAtMs);
+  return ordered.every((period, i) => period.nextResetAtMs === (i === 0 ? active : ordered[i - 1].previousResetAtMs));
+}
+
+export function matchingRenewal(budget: Budget, scopeKey: string, previous: Budget, nextReset: number, limitNano: string): boolean {
+  return completeBudgetPeriod(previous, scopeKey) && completeBudgetPeriod(budget, scopeKey)
+    && budget.resetAtMs === nextReset && budget.limitNano === limitNano
+    && previous.renewalReview !== budget.renewalReview
+    && !budget.previousPeriodUnresolved && !budget.actorRecoveryRequired && budget.warned80 !== true
+    && [budget.unknownNano, budget.reservedNano, budget.settledNano, budget.lateSettledCarryNano].every((amount) => amount === "0")
+    && BigInt(budget.historicalSettledNano!) === BigInt(previous.historicalSettledNano!) + BigInt(previous.settledNano)
+    && budget.closedPeriods!.some((period) => period.previousResetAtMs === previous.resetAtMs && period.nextResetAtMs === nextReset
+      && period.previousLimitNano === previous.limitNano && period.closingSettledNano === previous.settledNano
+      && period.closingLateCarryNano === previous.lateSettledCarryNano
+      && (previous.warned80 === undefined || period.previousWarned80 === previous.warned80));
+}
+
+export function usd(nano: string) {
+  const digits = nano.padStart(10, "0");
+  return (digits.slice(0, -9) + "." + digits.slice(-9)).replace(/\.?0+$/, "");
 }

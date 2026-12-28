@@ -47,23 +47,7 @@ fn rollback_checkout(
     };
     let git = WorktreeManager::run_safe_git;
     let full_ref = format!("refs/heads/{branch}");
-    let common = |cwd: &Path| -> Result<PathBuf, OrchestrationError> {
-        std::fs::canonicalize(git(
-            cwd,
-            &["rev-parse", "--path-format=absolute", "--git-common-dir"],
-        )?)
-        .map_err(|_| unsafe_rollback())
-    };
-    if path.is_symlink()
-        || !path.join(".git").is_file()
-        || common(path)? != common(repo)?
-        || std::fs::canonicalize(git(path, &["rev-parse", "--show-toplevel"])?)
-            .map_err(|_| unsafe_rollback())?
-            != std::fs::canonicalize(path).map_err(|_| unsafe_rollback())?
-        || git(path, &["symbolic-ref", "HEAD"])? != full_ref
-    {
-        return Err(unsafe_rollback());
-    }
+    super::worktree_mgr::verify_linked_checkout(repo, path, branch)?;
     let quarantine = || {
         let _ = git(
             repo,

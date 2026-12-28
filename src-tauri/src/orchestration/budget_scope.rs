@@ -1,9 +1,8 @@
 //! Resolve budget policy dimensions from Core-owned execution context.
 //!
-//! Local launches currently have a single provider credential seed but no
-//! provider-attested billed account. Treat account-conditioned ceilings as
-//! conservative possible matches; never use user-controlled accountScope to
-//! exclude them. These holds are ceilings, not verified invoice attribution.
+//! Enumerate conservative candidates first. Only an independently verified
+//! managed login can narrow the resulting set at claim time. A task label
+//! never determines a billed account.
 
 use super::budget_store::{invalid_ledger, parse_nano};
 use super::contract::OrchestrationError;
@@ -118,9 +117,7 @@ impl OrchestrationStore {
             } else if key.starts_with("acct:") {
                 full_scope_matches(&key, run, agent, environment)?
             } else if key.starts_with("account:") {
-                // Actual paid identity cannot currently be attested. Never
-                // let task/accountScope choose a cheaper ceiling. All possible
-                // account-only ceilings protect the unverified execution.
+                // Include every possible account until the managed claim binds its proof.
                 true
             } else if let Some(source) = key
                 .strip_prefix("source:")
@@ -187,12 +184,27 @@ impl OrchestrationStore {
         )?);
         scopes.sort_unstable();
         scopes.dedup();
-        for scope in scopes {
-            // An unattended trigger cannot rely on a user-asserted paid account.
-            // Without independently attested identity, no account-specific
-            // automation decision can be treated as confirmed funding.
-            if requires_account_attestation(&scope) {
+        let account = match self.template_billing_account(trigger_scope, agent, now) {
+            Ok(account) => account,
+            Err(e)
+                if matches!(
+                    e.code,
+                    super::contract::ErrorCode::ScopeDenied
+                        | super::contract::ErrorCode::ToolUnavailable
+                ) =>
+            {
                 return Ok(false);
+            }
+            Err(e) => return Err(e),
+        };
+        for scope in scopes {
+            if requires_account_attestation(&scope) {
+                let Some(account) = account.as_deref() else {
+                    return Ok(false);
+                };
+                if scope != explicit && !super::billing_admission::applies(&scope, account) {
+                    continue;
+                }
             }
             let status = self.query_budget_status(&scope)?;
             let limit = parse_nano(&status.limit_nano)?;

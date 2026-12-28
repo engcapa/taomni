@@ -1,0 +1,115 @@
+//! Stdio launch data is derived solely from the managed dispatch. The provider
+//! receives a path to the existing lease, never a token or a new capability.
+use serde_json::{Value, json};
+use std::path::Path;
+
+pub(super) struct Server {
+    command: String,
+    env: Vec<(String, String)>,
+}
+
+impl Server {
+    pub(super) fn for_launch(
+        managed: bool,
+        role: &str,
+        scope: &str,
+        env: &[(String, String)],
+    ) -> Option<Self> {
+        if !cfg!(target_os = "linux") || !managed || role != "coordinator" {
+            return None;
+        }
+        let actions = serde_json::from_str::<Vec<String>>(scope).ok()?;
+        if !["worktree:read", "delegate.task"]
+            .iter()
+            .all(|action| actions.iter().any(|s| s == action))
+        {
+            return None;
+        }
+        let get = |name: &str| {
+            env.iter()
+                .find(|(k, _)| k == name)
+                .map(|(_, v)| v.as_str())
+                .filter(|v| !v.is_empty())
+        };
+        if !matches!(get("TAOMNI_AGENT_ID")?, "Claude Code" | "ACP · Gemini") {
+            return None;
+        }
+        let command = get("TAOMNI_CLI_BIN")?;
+        if !Path::new(command).is_absolute() {
+            return None;
+        }
+        let keys = [
+            "TAOMNI_AGENT_ID",
+            "TAOMNI_PROFILE_DIR",
+            "TAOMNI_LEASE_FILE",
+            "TAOMNI_DISPATCH_ID",
+            "TAOMNI_RUN_ID",
+            "TAOMNI_TASK_ID",
+        ];
+        let vars = keys
+            .iter()
+            .map(|k| Some((k.to_string(), get(k)?.to_owned())))
+            .collect::<Option<Vec<_>>>()?;
+        Some(Self {
+            command: command.into(),
+            env: vars,
+        })
+    }
+
+    pub(super) fn claude_config(&self) -> String {
+        let env: std::collections::BTreeMap<_, _> = self.env.iter().cloned().collect();
+        json!({"mcpServers":{"taomni":{"type":"stdio","command":self.command,
+            "args":["orchestration","delegate-mcp"],"env":env}}})
+        .to_string()
+    }
+
+    pub(super) fn acp_config(&self) -> Value {
+        let vars = self
+            .env
+            .iter()
+            .map(|(k, v)| json!({"name":k,"value":v}))
+            .collect::<Vec<_>>();
+        json!({"name":"taomni","command":self.command,"args":["orchestration","delegate-mcp"],"env":vars})
+    }
+}
+
+#[cfg(all(test, target_os = "linux"))]
+#[test]
+fn r59_only_managed_coordinators_with_both_actions_get_the_internal_server() {
+    let mut env: Vec<_> = [
+        ("TAOMNI_AGENT_ID", "Claude Code"),
+        ("TAOMNI_CLI_BIN", "/app/cli"),
+        ("TAOMNI_PROFILE_DIR", "/profile"),
+        ("TAOMNI_LEASE_FILE", "/leases/d.lease"),
+        ("TAOMNI_DISPATCH_ID", "d"),
+        ("TAOMNI_RUN_ID", "r"),
+        ("TAOMNI_TASK_ID", "t"),
+        ("SECRET", "do-not-propagate"),
+    ]
+    .into_iter()
+    .map(|(k, v)| (k.to_owned(), v.to_owned()))
+    .collect();
+    let scope = r#"["worktree:read","delegate.task"]"#;
+    for (managed, role, actions) in [
+        (false, "coordinator", scope),
+        (true, "worker", scope),
+        (true, "coordinator", r#"["delegate.task"]"#),
+        (true, "coordinator", r#"["worktree:read"]"#),
+    ] {
+        assert!(Server::for_launch(managed, role, actions, &env).is_none());
+    }
+    for agent in ["Claude Code", "ACP · Gemini"] {
+        env[0].1 = agent.into();
+        let server = Server::for_launch(true, "coordinator", scope, &env).unwrap();
+        for config in [server.claude_config(), server.acp_config().to_string()] {
+            assert!(config.contains("delegate-mcp") && config.contains("/app/cli"));
+            assert!(!config.contains("do-not-propagate"));
+        }
+    }
+    env[1].1 = "relative".into();
+    assert!(Server::for_launch(true, "coordinator", scope, &env).is_none());
+}
+
+#[cfg(all(test, target_os = "linux"))]
+#[path = "delegate_native.rs"]
+mod native;

@@ -106,3 +106,29 @@ it("hides a stale main-only SQLite metadata approval preview on explicit Vault l
   view.rerender(<FleetApproval {...props} approval={approval} />);
   expect(screen.getByTestId("fleet-approval-card")).toBeInTheDocument();
 });
+
+it.each(["document.undo.once", "document.edit.once"])("requires a matching branch and unlocked main window for %s", async (scope) => {
+  const snap = await invokeOrchestration<OrchestrationSubscriptionSnapshot>("orchestration_subscribe");
+  fleet.setState({ windowLabel: "main", connected: true });
+  const source = snap.approvals[0];
+  const approval = {
+    ...source, personOnly: true, ownerLabel: "main", targetId: "review.md", state: "open" as const,
+    expiresAtMs: Date.now() + 60_000,
+    preview: { ...source.preview, target: "review.md", summary: "Confirm file digest", scope, branch: "work" },
+  };
+  const props = { approval, branch: "different", busy: null, decide: vi.fn() };
+  const view = render(<FleetApproval {...props} />);
+  expect(screen.getByTestId("fleet-approval-allow")).toBeDisabled();
+  view.rerender(<FleetApproval {...props} branch="work" />);
+  expect(screen.getByTestId("fleet-approval-allow")).toBeEnabled();
+  expect(screen.getByTestId("fleet-approval-impact")).toHaveTextContent("Confirm file digest");
+  act(() => fleet.setState({ windowLabel: "other" }));
+  expect(screen.queryByTestId("fleet-approval-card")).toBeNull();
+  act(() => fleet.setState({ windowLabel: "main", connected: false }));
+  expect(screen.queryByTestId("fleet-approval-card")).toBeNull();
+  act(() => {
+    vault.setState({ state: "locked", requiresUnlock: true });
+    fleet.setState({ connected: true });
+  });
+  expect(screen.queryByTestId("fleet-approval-card")).toBeNull();
+});

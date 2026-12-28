@@ -156,7 +156,10 @@ impl OrchestrationStore {
                         "previewHash": preview_hash,
                         "personOnly": plan.person_only
                     }),
-                    plan.command == "db.describe_table",
+                    matches!(
+                        plan.command.as_str(),
+                        "db.describe_table" | "document.edit" | "notes.write"
+                    ),
                 ),
                 now,
             )
@@ -175,7 +178,7 @@ impl OrchestrationStore {
             .conn
             .execute(
                 "UPDATE approvals SET owner_label = ?2, owner_revision = owner_revision + 1, version = version + 1
-                 WHERE id = ?1 AND state = 'open' AND COALESCE(command,'') != 'db.describe_table'",
+                 WHERE id = ?1 AND state = 'open' AND COALESCE(command,'') NOT IN ('db.describe_table','document.edit','notes.write')",
                 params![approval_id, new_owner_label],
             )
             .map_err(|e| store_err("transfer approval owner failed", e))?;
@@ -250,16 +253,16 @@ impl OrchestrationStore {
                 "orch.error.approvalNotFound",
             ));
         };
-        let sqlite_object: bool = self
+        let main_only: bool = self
             .conn
             .query_row(
-                "SELECT command='db.describe_table' FROM approvals WHERE id=?1",
+                "SELECT command IN ('db.describe_table','document.edit','notes.write') FROM approvals WHERE id=?1",
                 [&input.approval_id],
                 |r| r.get::<_, Option<bool>>(0),
             )
             .map_err(|e| store_err("verify desktop object approval", e))?
             .unwrap_or(false);
-        if sqlite_object
+        if main_only
             && (principal.role != PrincipalRole::Human
                 || principal.channel != "desktop:main"
                 || principal.subject != "desktop-human"
@@ -373,7 +376,7 @@ impl OrchestrationStore {
                         "state": next_state,
                         "decision": input.decision
                     }),
-                    sqlite_object,
+                    main_only,
                 ),
                 now,
             )

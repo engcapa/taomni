@@ -106,6 +106,7 @@ impl OrchestrationStore {
                 params![scope_key, POLICY_KEY, limit_nano.to_string(), reset_at_ms, now],
             )
             .map_err(|e| store_err("set budget policy", e))?;
+        self.check_budget_warning(scope_key, now)?;
         let cleared = self
             .conn
             .execute(
@@ -256,27 +257,8 @@ impl OrchestrationStore {
             )
             .map_err(|e| store_err("insert budget reservation", e))?;
 
-        let newly_warned_80 = !status.warned_80
-            && limit > 0
-            && projected.expect("checked projected total") >= limit - limit / 5;
-        if newly_warned_80 {
-            self.conn
-                .execute(
-                    "UPDATE budget_reservations SET warned_80 = 1, updated_at_ms = ?3
-                     WHERE scope_key = ?1 AND dispatch_id = ?2 AND turn_id = ?2",
-                    params![scope_key, POLICY_KEY, now],
-                )
-                .map_err(|e| store_err("mark budget warned_80", e))?;
-            let _ = self.append_event(
-                None,
-                scope_key,
-                1,
-                "budget.warning_80",
-                &json!({ "scopeKey": scope_key, "projectedNano": projected.expect("checked projected total").to_string(), "limitNano": status.limit_nano }),
-                now,
-            );
-        }
-
+        let newly_warned_80 =
+            self.publish_budget_warning(&status, projected.ok_or_else(invalid_ledger)?, now)?;
         Ok(BudgetReservationReceipt {
             scope_key: scope_key.into(),
             dispatch_id: dispatch_id.into(),
@@ -295,6 +277,29 @@ impl OrchestrationStore {
         turn_id: &str,
         actual_nano: u128,
         outcome: &str, // "settled" | "unknown" | "cancelled"
+        now: i64,
+    ) -> Result<bool, OrchestrationError> {
+        if self.conn.is_autocommit() {
+            return self.atomic(|s| {
+                s.settle_budget_turn(scope_key, dispatch_id, turn_id, actual_nano, outcome, now)
+            });
+        }
+        let changed =
+            self.apply_budget_turn(scope_key, dispatch_id, turn_id, actual_nano, outcome, now)?;
+        if changed {
+            self.check_budget_warning(scope_key, now)?;
+        }
+        Ok(changed)
+    }
+
+    // Multi-turn settlement checks each affected policy once after the batch.
+    pub(super) fn apply_budget_turn(
+        &mut self,
+        scope_key: &str,
+        dispatch_id: &str,
+        turn_id: &str,
+        actual_nano: u128,
+        outcome: &str,
         now: i64,
     ) -> Result<bool, OrchestrationError> {
         let cur: Option<(String, String)> = self
@@ -536,12 +541,12 @@ impl OrchestrationStore {
         // Recheck unattended financing against immutable occurrence identity,
         // the live template and actual origin Run inside this very reservation
         // transaction. Review descendants preserve their automation origin too.
-        let mut automation = false;
+        let mut automation = Vec::new();
         for bound_run in std::iter::once(run_id).chain(origin_scopes.iter().map(|o| o.run.as_str()))
         {
             match super::automation_budget::validate_claim(self, bound_run, &spec, Some(&agent)) {
                 Ok(Some(binding)) => {
-                    automation = true;
+                    automation.push(bound_run.to_owned());
                     active_scopes.extend(self.matching_budget_scopes(
                         binding.scope.strip_prefix("run:"),
                         &agent,
@@ -571,6 +576,10 @@ impl OrchestrationStore {
                 Err(err) => return Err(err),
             }
         }
+        let origin_keys = origin_scopes
+            .iter()
+            .map(|o| o.explicit.clone())
+            .collect::<Vec<_>>();
         for origin in origin_scopes {
             // A follow-up can have a custom or inherited explicit key, but
             // that cannot replace the actual original Run and composite
@@ -601,27 +610,37 @@ impl OrchestrationStore {
         }
         active_scopes.sort_unstable();
         active_scopes.dedup();
-        // No provider-attested paid account is available in this adapter.
-        // It is not sufficient that the trigger preflight once passed: a
-        // later account-specific ceiling can make this actual execution
-        // ineligible. Never turn a reservation into account proof.
-        if automation {
-            if let Some(scope) = active_scopes
-                .iter()
-                .find(|scope| super::budget_scope::requires_account_attestation(scope))
-            {
-                if turn_id == "turn-1" {
-                    self.release_unstarted_budget_turn(task_id, "delegate-init", now)?;
-                }
-                self.block_budget_task(
-                    run_id,
-                    task_id,
-                    scope,
-                    "orch.error.delegateBudgetScopeDenied",
-                    now,
-                )?;
-                return Ok(false);
+        if let Err(error) = self.bind_claim_scopes(
+            &agent,
+            dispatch_id,
+            explicit,
+            &origin_keys,
+            &automation,
+            &mut active_scopes,
+            now,
+        ) {
+            if !matches!(
+                error.code,
+                ErrorCode::ScopeDenied | ErrorCode::ToolUnavailable
+            ) {
+                return Err(error);
             }
+            if turn_id == "turn-1" {
+                self.release_unstarted_budget_turn(task_id, "delegate-init", now)?;
+            }
+            let scope = active_scopes
+                .iter()
+                .find(|s| super::budget_scope::requires_account_attestation(s))
+                .cloned()
+                .unwrap_or_else(|| format!("run:{run_id}"));
+            self.block_budget_task(
+                run_id,
+                task_id,
+                &scope,
+                "orch.error.delegateBudgetScopeDenied",
+                now,
+            )?;
+            return Ok(false);
         }
         // Explicit strict mode is a contract, even in the absence of a
         // configured aggregate policy. Invalid/missing ceilings or providers

@@ -48,6 +48,8 @@ struct HomeBinding {
     read_only: bool,
     network: bool,
     login_revision: Option<FileIdentity>,
+    #[serde(default)]
+    billing: Option<super::billing_identity::Identity>,
 }
 
 pub(super) struct HomeContext<'a> {
@@ -70,7 +72,7 @@ fn missing_context() -> OrchestrationError {
     )
 }
 
-fn credential_target(provider: &str) -> Option<(&'static str, &'static str)> {
+pub(super) fn credential_target(provider: &str) -> Option<(&'static str, &'static str)> {
     match provider {
         "claude-code" => Some((".claude", ".credentials.json")),
         "codex" => Some((".codex", "auth.json")),
@@ -106,6 +108,87 @@ fn login_seed(
     Ok(Some((seed, identity)))
 }
 
+fn read_seed(
+    path: &Path,
+    identity: &FileIdentity,
+) -> Result<Zeroizing<Vec<u8>>, OrchestrationError> {
+    use std::{io::Read, os::unix::fs::OpenOptionsExt};
+    let file = std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(path)
+        .map_err(|_| unavailable())?;
+    let m = file.metadata().map_err(|_| unavailable())?;
+    if !m.is_file()
+        || m.nlink() != 1
+        || m.uid() != unsafe { libc::geteuid() }
+        || m.mode() & 0o077 != 0
+        || m.dev() != identity.dev
+        || m.ino() != identity.ino
+    {
+        return Err(unavailable());
+    }
+    let mut bytes = Zeroizing::new(Vec::new());
+    file.take(MAX_CREDENTIAL_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|_| unavailable())?;
+    if bytes.len() as u64 != identity.bytes || file_identity(path)? != *identity {
+        return Err(unavailable());
+    }
+    Ok(bytes)
+}
+
+pub(super) fn login_identity(
+    profile: &Path,
+    provider: &str,
+    now: i64,
+) -> Result<Option<super::billing_identity::Identity>, OrchestrationError> {
+    let Some((path, revision)) = login_seed(profile, provider)? else {
+        return Ok(None);
+    };
+    let bytes = read_seed(&path, &revision)?;
+    super::billing_identity::verify_seed(&path, provider, &bytes, now)
+}
+
+pub(super) fn current_billing_identity(
+    profile: &Path,
+    dispatch: &str,
+    provider: &str,
+    generation: &str,
+    now: i64,
+) -> Result<Option<super::billing_identity::Identity>, OrchestrationError> {
+    if !valid_dispatch_id(dispatch) {
+        return Err(unavailable());
+    }
+    let dir = profile.join("provider-bindings");
+    let path = dir.join(format!("{dispatch}.json"));
+    match path.symlink_metadata() {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Ok(_) => {}
+        Err(_) => return Err(unavailable()),
+    }
+    private_directory(&dir)?;
+    private_file(&path)?;
+    let active: HomeBinding =
+        serde_json::from_slice(&std::fs::read(path).map_err(|_| unavailable())?)
+            .map_err(|_| unavailable())?;
+    if active.billing.is_none() {
+        return Ok(None);
+    }
+    if active.provider != provider || active.generation != generation {
+        return Err(missing_context());
+    }
+    let (path, revision) = login_seed(profile, provider)?.ok_or_else(missing_context)?;
+    if Some(&revision) != active.login_revision.as_ref() {
+        return Err(missing_context());
+    }
+    let bytes = read_seed(&path, &revision)?;
+    if super::billing_identity::verify_seed(&path, provider, &bytes, now)? != active.billing {
+        return Err(missing_context());
+    }
+    Ok(active.billing)
+}
+
 pub(super) fn prepare(ctx: &HomeContext<'_>) -> Result<PathBuf, OrchestrationError> {
     if !valid_dispatch_id(ctx.dispatch) || !matches!(ctx.provider, "claude-code" | "codex" | "acp")
     {
@@ -116,6 +199,17 @@ pub(super) fn prepare(ctx: &HomeContext<'_>) -> Result<PathBuf, OrchestrationErr
     let home = homes.join(ctx.dispatch);
     let binding = bindings.join(format!("{}.json", ctx.dispatch));
     let seed = login_seed(ctx.profile, ctx.provider)?;
+    let credential = seed
+        .as_ref()
+        .map(|(path, revision)| read_seed(path, revision))
+        .transpose()?;
+    let billing = match (&seed, &credential) {
+        (Some((path, _)), Some(bytes)) => {
+            super::billing_identity::verify_seed(path, ctx.provider, bytes, super::store::now_ms())?
+        }
+        _ => None,
+    };
+    super::billing_admission::verify_launch(ctx.dispatch, billing.as_ref())?;
     let tree = ctx.worktree.symlink_metadata().map_err(|_| unavailable())?;
     let expected = HomeBinding {
         generation: ctx.generation.into(),
@@ -127,6 +221,7 @@ pub(super) fn prepare(ctx: &HomeContext<'_>) -> Result<PathBuf, OrchestrationErr
         worktree_inode: tree.ino(),
         read_only: ctx.read_only,
         network: ctx.network,
+        billing,
         login_revision: seed.as_ref().map(|(_, identity)| FileIdentity {
             dev: identity.dev,
             ino: identity.ino,
@@ -149,6 +244,17 @@ pub(super) fn prepare(ctx: &HomeContext<'_>) -> Result<PathBuf, OrchestrationErr
         if actual != expected {
             return Err(missing_context());
         }
+        if expected.billing.is_some() {
+            let (dir, name) = credential_target(ctx.provider).ok_or_else(missing_context)?;
+            let parent = home.join(dir);
+            private_directory(&parent)?;
+            let path = parent.join(name);
+            private_file(&path)?;
+            let bytes = read_seed(&path, &file_identity(&path)?)?;
+            if credential.as_deref() != Some(&bytes) {
+                return Err(missing_context());
+            }
+        }
         return Ok(home);
     }
     ensure_private_directory(&homes)?;
@@ -163,11 +269,7 @@ pub(super) fn prepare(ctx: &HomeContext<'_>) -> Result<PathBuf, OrchestrationErr
         .map_err(|_| unavailable())?;
     let initialized = (|| {
         private_directory(&home)?;
-        if let Some((path, identity)) = seed {
-            let bytes = Zeroizing::new(std::fs::read(&path).map_err(|_| unavailable())?);
-            if bytes.len() as u64 != identity.bytes || file_identity(&path)? != identity {
-                return Err(unavailable());
-            }
+        if let Some(bytes) = credential {
             let (dir, name) = credential_target(ctx.provider).ok_or_else(unavailable)?;
             let dir = home.join(dir);
             ensure_private_directory(&dir)?;
@@ -192,7 +294,8 @@ pub(super) fn prepare(ctx: &HomeContext<'_>) -> Result<PathBuf, OrchestrationErr
 pub(super) fn remove_terminal_home(
     profile: &Path,
     dispatch: &str,
-) -> Result<(), OrchestrationError> {
+) -> Result<Vec<PathBuf>, OrchestrationError> {
+    let mut archived = Vec::new();
     if !valid_dispatch_id(dispatch) {
         return Err(unavailable());
     }
@@ -258,7 +361,8 @@ pub(super) fn remove_terminal_home(
                     return Err(unavailable());
                 }
                 // Rename preserves file identity and thus existing scan cursors.
-                std::fs::rename(source, target).map_err(|_| unavailable())?;
+                std::fs::rename(source, &target).map_err(|_| unavailable())?;
+                archived.push(target);
             }
         }
         std::fs::remove_dir_all(&home).map_err(|_| unavailable())?;
@@ -268,7 +372,7 @@ pub(super) fn remove_terminal_home(
         private_file(&binding)?;
         std::fs::remove_file(&binding).map_err(|_| unavailable())?;
     }
-    Ok(())
+    Ok(archived)
 }
 
 #[cfg(test)]

@@ -57,9 +57,13 @@ impl OrchestrationStore {
         let previous: Option<Option<i64>> = self.conn.query_row(
             "SELECT reset_at_ms FROM budget_reservations WHERE scope_key=?1 AND state='policy' AND dispatch_id='__policy__' AND turn_id='__policy__'", [scope], |r|r.get(0)
         ).optional().map_err(|e|store_err("read existing budget period",e))?;
-        let requested = super::budget_scope::policy_reset(scope, requested)?;
         if let Some(previous) = previous {
-            let previous = super::budget_scope::policy_reset(scope, previous)?;
+            let previous = self.active_budget_reset(scope, previous)?;
+            let requested = if scope.starts_with("acct:") && previous.is_some() {
+                requested.or(previous)
+            } else {
+                super::budget_scope::policy_reset(scope, requested)?
+            };
             if previous.is_some_and(|deadline| deadline <= now)
                 || previous.zip(requested).is_some_and(|(old, new)| old != new)
             {
@@ -73,8 +77,27 @@ impl OrchestrationStore {
             }
             Ok(previous.or(requested))
         } else {
-            Ok(requested)
+            super::budget_scope::policy_reset(scope, requested)
         }
+    }
+
+    /// The encoded reset identifies the first period of a composite policy.
+    /// Only a contiguous series of human-confirmed renewals can supersede it.
+    fn active_budget_reset(
+        &self,
+        scope: &str,
+        stored: Option<i64>,
+    ) -> Result<Option<i64>, OrchestrationError> {
+        let anchor = super::budget_scope::policy_reset(scope, None)?;
+        if let (Some(first), Some(current)) = (anchor, stored) {
+            if first != current {
+                let history = self.closed_budget_periods(scope, stored)?;
+                if history.first() != Some(&first) {
+                    return Err(invalid_ledger());
+                }
+            }
+        }
+        Ok(stored.or(anchor))
     }
 
     /// Resolve the actual append-only renewal chain. A missing/malformed
@@ -133,6 +156,36 @@ impl OrchestrationStore {
         limit: u128,
         now: i64,
     ) -> Result<BudgetScopeStatus, OrchestrationError> {
+        if scope.starts_with("acct:") {
+            return Err(reset_required());
+        }
+        self.renew_cycle(principal, scope, expected, next, limit, now)
+    }
+
+    pub(super) fn inherit_composite_cycle(
+        &mut self,
+        principal: &AuthenticatedPrincipal,
+        scope: &str,
+        expected: i64,
+        next: i64,
+        limit: u128,
+        now: i64,
+    ) -> Result<BudgetScopeStatus, OrchestrationError> {
+        if !scope.starts_with("acct:") {
+            return Err(reset_required());
+        }
+        self.renew_cycle(principal, scope, expected, next, limit, now)
+    }
+
+    fn renew_cycle(
+        &mut self,
+        principal: &AuthenticatedPrincipal,
+        scope: &str,
+        expected: i64,
+        next: i64,
+        limit: u128,
+        now: i64,
+    ) -> Result<BudgetScopeStatus, OrchestrationError> {
         if !super::domain_auth::is_desktop_human(principal)
             || principal.channel != "desktop:main"
             || principal.audience != "taomni.orchestration.desktop"
@@ -144,8 +197,7 @@ impl OrchestrationStore {
             ));
         }
         if self.conn.is_autocommit() {
-            return self
-                .atomic(|s| s.renew_budget_policy(principal, scope, expected, next, limit, now));
+            return self.atomic(|s| s.renew_cycle(principal, scope, expected, next, limit, now));
         }
         let now = self.authorization_now(now);
         if expected <= 0
@@ -157,9 +209,7 @@ impl OrchestrationStore {
         {
             return Err(reset_required());
         }
-        // This first slice never supersedes composite selectors. They need a
-        // separately reviewed account/window identity contract.
-        if scope.starts_with("acct:") || scope.trim().is_empty() {
+        if scope.trim().is_empty() {
             return Err(reset_required());
         }
         self.conn
@@ -175,7 +225,11 @@ impl OrchestrationStore {
             {
                 let state: Option<String> = self
                     .conn
-                    .query_row("SELECT state FROM runs WHERE id=?1", [run], |r| r.get(0))
+                    .query_row(
+                        "SELECT state FROM runs WHERE id=?1 AND (?2=0 OR coordinator_principal=?3)",
+                        params![run, scope.starts_with("acct:"), principal.subject],
+                        |r| r.get(0),
+                    )
                     .optional()
                     .map_err(|e| store_err("read renewed budget Run", e))?;
                 if state.as_deref() != Some("active") {
@@ -224,15 +278,15 @@ impl OrchestrationStore {
                 SELECT scope_key,dispatch_id,turn_id,?2,settled_nano FROM budget_reservations WHERE scope_key=?1 AND dispatch_id!='__policy__'
                 ON CONFLICT(scope_key,dispatch_id,turn_id) DO UPDATE SET next_reset_at_ms=excluded.next_reset_at_ms,accounted_nano=excluded.accounted_nano",
                 params![scope,next]).map_err(|e|store_err("snapshot historical budget charges",e))?;
-            let changed=self.conn.execute("UPDATE budget_reservations SET limit_nano=?2,reset_at_ms=?3,warned_80=0,updated_at_ms=?4 WHERE scope_key=?1 AND state='policy' AND dispatch_id='__policy__' AND turn_id='__policy__' AND reset_at_ms=?5",
-                params![scope,limit.to_string(),next,now,expected]).map_err(|e|store_err("activate next budget cycle",e))?;
+            let changed=self.conn.execute("UPDATE budget_reservations SET limit_nano=?2,reset_at_ms=?3,warned_80=0,updated_at_ms=?4 WHERE scope_key=?1 AND state='policy' AND dispatch_id='__policy__' AND turn_id='__policy__' AND (reset_at_ms=?5 OR (reset_at_ms IS NULL AND ?6=?5))",
+                params![scope,limit.to_string(),next,now,expected,super::budget_scope::policy_reset(scope,None)?]).map_err(|e|store_err("activate next budget cycle",e))?;
             if changed != 1 {
                 return Err(invalid_ledger());
             }
             self.conn
                 .execute("DELETE FROM budget_blocks WHERE scope_key=?1", [scope])
                 .map_err(|e| store_err("wake renewed budget", e))?;
-            self.append_event(None,scope,1,"budget.renewed",&json!({"scopeKey":scope,"previousResetAtMs":expected,"resetAtMs":next,"previousLimitNano":old.limit_nano,"closingSettledNano":old.settled_nano,"closingLateCarryNano":old.late_settled_carry_nano,"limitNano":limit.to_string()}),now)
+            self.append_event(None,scope,1,"budget.renewed",&json!({"scopeKey":scope,"inheritedComposite":scope.starts_with("acct:"),"previousResetAtMs":expected,"resetAtMs":next,"previousLimitNano":old.limit_nano,"closingSettledNano":old.settled_nano,"closingLateCarryNano":old.late_settled_carry_nano,"limitNano":limit.to_string()}),now)
                 .map_err(|e|super::scheduler::store_msg_err(&e))?;
             self.query_budget_status(scope)
         })();
@@ -272,7 +326,7 @@ impl OrchestrationStore {
         };
         // Historical composite policies may have recorded the period in the
         // scope key but omitted reset_at_ms. The encoded boundary is binding.
-        let reset_at_ms = super::budget_scope::policy_reset(scope_key, reset_at_ms)?;
+        let reset_at_ms = self.active_budget_reset(scope_key, reset_at_ms)?;
         let limit = parse_nano(&limit_s)?;
         let closed = self.closed_budget_periods(scope_key, reset_at_ms)?;
         let sql = if self.budget_cycle_schema_available()? {

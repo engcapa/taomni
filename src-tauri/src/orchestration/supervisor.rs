@@ -146,13 +146,13 @@ impl OrchestrationSupervisor {
             Err(e) if e.code == ErrorCode::VaultLocked => return Ok(None),
             result => result?,
         };
-        let claim = {
+        let (claim, pin) = {
             // Bind the actual resident actor while the writer advances its dispatch.
             // No disconnect can remove that actor between the claim and its handoff.
             let mut workers = self.workers.lock().await;
-            let Some(claim) = self
-                .service
-                .commit_admitted(COMMAND, epoch, |s| s.claim_next(now_ms()))?
+            let Some((claim, pin)) = self.service.commit_admitted(COMMAND, epoch, |s| {
+                super::billing_admission::claim(s, self.managed, now_ms())
+            })?
             else {
                 return Ok(None);
             };
@@ -161,15 +161,18 @@ impl OrchestrationSupervisor {
                     worker.pending_resume = Some(claim.clone());
                 }
             }
-            claim
+            (claim, pin)
         };
-        scope(self.service.clone(), epoch, async {
-            if claim.resumed {
-                self.launch_resumed_dispatch(claim).await
-            } else {
-                self.launch_fresh_dispatch(claim).await
-            }
-        })
+        super::billing_admission::launch(
+            pin,
+            scope(self.service.clone(), epoch, async {
+                if claim.resumed {
+                    self.launch_resumed_dispatch(claim).await
+                } else {
+                    self.launch_fresh_dispatch(claim).await
+                }
+            }),
+        )
         .await
     }
 
@@ -540,7 +543,11 @@ impl OrchestrationSupervisor {
         if self.managed
             && let Some(profile) = self.service.data_dir()
         {
-            if let Err(e) = super::provider_home::remove_terminal_home(profile, dispatch_id) {
+            if let Err(e) = super::provider_home::remove_terminal_home(profile, dispatch_id)
+                .and_then(|moved| {
+                    super::retention::index_archived(&self.service, profile, dispatch_id, &moved)
+                })
+            {
                 tracing::warn!(dispatch_id, key = %e.message_key, "Provider home cleanup requires review");
             }
         }

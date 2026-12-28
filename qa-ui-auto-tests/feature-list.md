@@ -16314,6 +16314,26 @@ controls:
   selector: '[data-testid="fleet-budget-target"]'
   kind: interactive
   optional: true
+- id: fleet-composite-policy
+  selector: '[data-testid="fleet-composite-policy"]'
+  kind: interactive
+  optional: true
+- id: fleet-composite-prev
+  selector: '[data-testid="fleet-composite-prev"]'
+  kind: interactive
+  optional: true
+- id: fleet-composite-next
+  selector: '[data-testid="fleet-composite-next"]'
+  kind: interactive
+  optional: true
+- id: fleet-composite-retry
+  selector: '[data-testid="fleet-composite-retry"]'
+  kind: interactive
+  optional: true
+- id: fleet-composite-selected
+  selector: '[data-testid="fleet-composite-selected"]'
+  kind: display
+  optional: true
 - id: fleet-budget-set
   selector: '[data-testid="fleet-budget-set"]'
   kind: interactive
@@ -16336,6 +16356,22 @@ controls:
   selector: '[data-testid="fleet-budget-renew-status"]'
   kind: display
   optional: true # expired period blocked/ready reason
+- id: fleet-budget-live-warning
+  selector: '[data-testid="fleet-budget-live-warning"]'
+  kind: display
+  optional: true # current-generation Core event in the main window
+- id: fleet-budget-warning
+  selector: '[data-testid="fleet-budget-warning"]'
+  kind: display
+  optional: true # current period reached 80 percent
+- id: fleet-budget-closed-toggle
+  selector: '[data-testid="fleet-budget-closed-toggle"]'
+  kind: interactive
+  optional: true # available only after reading a verified closed period
+- id: fleet-budget-closed
+  selector: '[data-testid="fleet-budget-closed"]'
+  kind: display
+  optional: true # historical amounts at the time of closing
 - id: fleet-budget-history
   selector: '[data-testid="fleet-budget-history"]'
   kind: display
@@ -16518,6 +16554,110 @@ controls:
 - id: fleet-refresh-btn
   selector: '[data-testid="fleet-refresh-btn"]'
   kind: interactive
+- id: fleet-continue-frozen
+  selector: '[data-testid="fleet-continue-frozen"]'
+  kind: interactive
+  optional: true
+- id: fleet-continuation-note
+  selector: '[data-testid="fleet-continuation-note"]'
+  kind: display
+  optional: true
+- id: fleet-cli-receipt-id
+  selector: '[data-testid="fleet-cli-receipt-id"]'
+  kind: interactive
+  optional: true
+- id: fleet-cli-receipt-check
+  selector: '[data-testid="fleet-cli-receipt-check"]'
+  kind: interactive
+  optional: true
+- id: fleet-cli-receipt-status
+  selector: '[data-testid="fleet-cli-receipt-status"]'
+  kind: display
+  optional: true
+- id: fleet-request-document-edit
+  selector: '[data-testid="fleet-request-document-edit"]'
+  kind: interactive
+  optional: true
+- id: fleet-approve-document-edit
+  selector: '[data-testid="fleet-approve-document-edit"]'
+  kind: interactive
+  optional: true
+- id: fleet-approval-prev
+  selector: '[data-testid="fleet-approval-prev"]'
+  kind: interactive
+  optional: true
+- id: fleet-approval-next
+  selector: '[data-testid="fleet-approval-next"]'
+  kind: interactive
+  optional: true
+- id: fleet-approval-position
+  selector: '[data-testid="fleet-approval-position"]'
+  kind: display
+  optional: true
+- id: fleet-cli-inspect
+  selector: '[data-testid="fleet-cli-inspect"]'
+  kind: interactive
+  optional: true
+- id: fleet-cli-path
+  selector: '[data-testid="fleet-cli-path"]'
+  kind: display
+  optional: true
+- id: fleet-cli-copy
+  selector: '[data-testid="fleet-cli-copy"]'
+  kind: interactive
+  optional: true
+- id: fleet-cli-state
+  selector: '[data-testid="fleet-cli-state"]'
+  kind: display
+  optional: true
+- id: fleet-cli-shim
+  selector: '[data-testid="fleet-cli-shim"]'
+  kind: display
+  optional: true
+- id: fleet-cli-consent
+  selector: '[data-testid="fleet-cli-consent"]'
+  kind: interactive
+  optional: true
+- id: fleet-cli-change
+  selector: '[data-testid="fleet-cli-change"]'
+  kind: interactive
+  optional: true
+- id: fleet-cli-note
+  selector: '[data-testid="fleet-cli-note"]'
+  kind: display
+  optional: true
+- id: fleet-retention-preview
+  selector: '[data-testid="fleet-retention-preview"]'
+  kind: interactive
+  optional: true
+- id: fleet-retention-impact
+  selector: '[data-testid="fleet-retention-impact"]'
+  kind: display
+  optional: true
+- id: fleet-retention-mode
+  selector: '[data-testid="fleet-retention-mode"]'
+  kind: interactive
+  optional: true
+- id: fleet-retention-cancel
+  selector: '[data-testid="fleet-retention-cancel"]'
+  kind: interactive
+  optional: true
+- id: fleet-retention-confirm
+  selector: '[data-testid="fleet-retention-confirm"]'
+  kind: interactive
+  optional: true
+- id: fleet-retention-apply
+  selector: '[data-testid="fleet-retention-apply"]'
+  kind: interactive
+  optional: true
+- id: fleet-retention-status
+  selector: '[data-testid="fleet-retention-status"]'
+  kind: display
+  optional: true
+- id: fleet-retention-modal
+  selector: '[data-testid="fleet-retention-modal"]'
+  kind: display
+  optional: true
 - id: fleet-task-retry
   selector: '[data-testid="fleet-task-retry"]'
   kind: interactive
@@ -16557,6 +16697,18 @@ controls:
 - id: usage-source-filter
   selector: '[data-testid="usage-source-filter"]'
   kind: interactive
+- id: usage-billing-statement
+  selector: '[data-testid="usage-billing-statement"]'
+  kind: interactive
+  optional: true
+- id: usage-billing-import
+  selector: '[data-testid="usage-billing-import"]'
+  kind: interactive
+  optional: true
+- id: usage-billing-status
+  selector: '[data-testid="usage-billing-status"]'
+  kind: display
+  optional: true
 - id: usage-pricing-refresh
   selector: '[data-testid="usage-pricing-refresh"]'
   kind: interactive
@@ -16845,6 +16997,22 @@ R43：`TC-AGENT-030` R5 增加清空 endpoint 后返回原筛选的可见结果�
 
 R47：`TC-AGENT-030` 原有浏览器流程与精确控件保持不变；新增 native external 核对项，真实 Core 回环 HTTP 回归覆盖独立 Settings 保存/禁用/切换及 A→B→A 代次、旧响应与新响应乱序、显式自定义代理的合法请求。真实 Settings 控件与并发 Fleet 刷新的托管验收仍单独保留。
 
+
+R78 由 `TC-AGENT-005` R3 核对同一派发的多张审批单、边界按钮和只拒绝当前目标。
+
+R82 由 `TC-AGENT-035` R18 验证迟到更正后拒绝原确认、重读并重新确认。`TC-AGENT-033` 另需真实写事务与单次归档证据。
+
+R81 由 `TC-AGENT-035` R17 验证关闭周期的限额、已结算与迟到金额，历史预警与本期状态分开呈现。
+
+R80 由 `TC-AGENT-013` 登记离线 CLI 证明预览及清理，需独立运行时目录、旧布局和当前私有分桶、链接保全、重复执行与权限回执。
+
+R79 由 `TC-AGENT-035` R16 验证本期曾达 80% 的提示和新周期清除提示。真实结算、更正、重启与实时通知需同版本托管验证。
+
+R74–R77 由 `TC-AGENT-030` 核对凭据实例换代，`TC-AGENT-035` R15 验证提案权限的申请、明确同意与收窄，`TC-AGENT-033` 和 `TC-MOBILE-003` 核对主窗口逐次审批、文件身份与非主窗口隔离。
+
+R69–R73 由 `TC-AGENT-030` 核对发布配置摘要与签发方，`TC-AGENT-013` 复核过期请求证明与重启查阅，`TC-AGENT-008` R4 检查请求号校验、键盘提交与三类回执，`TC-AGENT-015` 核对单工作树清理和离线工作树保留，`TC-AGENT-033` 核对文档撤销中断后的只读状态。
+
+R52–R68 接续覆盖由 `TC-AGENT-013` 核对 Windows 私有数据库与重开、CLI 版本及契约配对、结算后只查最小回执与恢复时重核已执行的清理，`TC-AGENT-008` 核对快捷命令的路径展示、独立确认和移除，`TC-AGENT-033` 的原生外部核对项记录同一文件的单次批准撤销，`TC-AGENT-015` 核对归档清理预览、受管会话及扫描游标单列、无法核实项单独计数、取消与停止，`TC-AGENT-030` 核对签名价表与发票，`TC-AGENT-035` 核对复合预算和定时执行，`TC-AGENT-036` 核对从冻结历史另建待批计划。`TC-AGENT-033` 的原生命令和权限上限保留。独立的 `qa-orchestration.yml` 必须提供同源 CLI 委派、ACP v2 协议、真实私有凭据约束和 1/3/5 Worker 取消及回收的日志。浏览器模拟、单元测试或静态审计均不能代替这些证据。
 
 `TC-AGENT-035` R12 使用同一隔离内存 fixture 验证原 Run 已归档的独立触发器仍可从全局定时任务管理器选择、暂停/恢复、读取和更改自身聚合预算。真实已归档触发器的持久化、owner 隔离、周期续订及无人值守凭据准入由 Core 回归及托管证据独立验证。
 

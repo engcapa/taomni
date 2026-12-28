@@ -2,7 +2,7 @@
 //! DST-safe daily bucketing, and proxy-aware price refresh (§8 / T6–T8 / TASK-14a, 14b).
 
 use super::contract::{ErrorCode, OrchestrationError};
-use super::pricing_table::{self, PricingSnapshot};
+use super::pricing_table::PricingSnapshot;
 use super::scheduler::store_err;
 use super::store::OrchestrationStore;
 use super::usage::format_nano_usd_4dp;
@@ -463,8 +463,10 @@ impl OrchestrationStore {
         tz_offset_minutes: i32,
         now: i64,
     ) -> Result<UsageSummaryReport, OrchestrationError> {
-        let (pricing_version, pricing_stale, rates) = self.load_latest_pricing(now);
-        let pricing_unverified = !pricing_table::is_reference(&pricing_version, &rates);
+        let snapshot = self.latest_pricing_snapshot();
+        let pricing_stale = !snapshot.valid_at(now);
+        let pricing_unverified = !snapshot.is_verified();
+        let pricing_version = snapshot.version;
         let offset = FixedOffset::east_opt(tz_offset_minutes.clamp(-14 * 60, 14 * 60) * 60)
             .unwrap_or_else(|| FixedOffset::east_opt(0).unwrap());
 

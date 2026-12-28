@@ -102,3 +102,61 @@ describe("Fleet usage pricing evidence", () => {
     expect(within(codex).getAllByRole("cell").at(-1)).toHaveTextContent("—");
   });
 });
+
+describe("Signed turn statement import", () => {
+  const payload = { receiptId: "test", revision: 2, totalNano: "30", dispatchId: "d1" };
+  const statement = JSON.stringify({ payload: JSON.stringify(payload), signatureHex: "a".repeat(128) });
+
+  it("rejects bad format locally, blocks IME submission, and distinguishes a hold from settlement", async () => {
+    fleet.setState({ capabilities: ["usage-ledger"], connected: true, windowLabel: "main" });
+    let reply = { ...payload, held: true };
+    const imports: unknown[] = [];
+    invoke.mockImplementation(async (cmd, args) => {
+      if (args?.request?.command === "usage.billing_import") {
+        imports.push(args.request.params);
+        return { ok: true, result: reply };
+      }
+      return invokeOrchestration(cmd, args);
+    });
+    render(<FleetUsageView tasks={[]} />);
+    const field = screen.getByTestId("usage-billing-statement");
+    const submit = screen.getByTestId("usage-billing-import");
+    fireEvent.change(field, { target: { value: "incorrect" } });
+    expect(submit).toBeDisabled();
+    fireEvent.keyDown(field, { key: "Escape" });
+    expect(field).toHaveValue("");
+    fireEvent.change(field, { target: { value: statement } });
+    fireEvent.keyDown(field, { key: "Enter", isComposing: true });
+    expect(imports).toHaveLength(0);
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(submit).toBeDisabled();
+    await screen.findByText(/remains on hold/);
+    expect(field).toHaveValue("");
+    expect(imports).toEqual([{ statement }]);
+    reply = { ...payload, held: false, dispatchId: "other" };
+    fireEvent.change(field, { target: { value: statement } });
+    fireEvent.click(submit);
+    await screen.findByText(/Statement not confirmed/);
+    expect(field).toHaveValue(statement);
+    reply = { ...payload, held: false };
+    fireEvent.click(submit);
+    await screen.findByText(/budget reconciled/);
+    expect(field).toHaveValue("");
+  });
+
+  it("keeps signed data out of detached windows and drops late results across profile changes", async () => {
+    fleet.setState({ capabilities: ["usage-ledger"], connected: true, windowLabel: "detached" });
+    let resolve!: (value: unknown) => void;
+    invoke.mockImplementation((cmd, args) => args?.request?.command === "usage.billing_import"
+      ? new Promise((done) => { resolve = done; }) : invokeOrchestration(cmd, args));
+    render(<FleetUsageView tasks={[]} />);
+    expect(screen.queryByTestId("usage-billing-statement")).toBeNull();
+    act(() => fleet.setState({ windowLabel: "main" }));
+    fireEvent.change(screen.getByTestId("usage-billing-statement"), { target: { value: statement } });
+    fireEvent.click(screen.getByTestId("usage-billing-import"));
+    act(() => fleet.setState({ generation: "new-profile" }));
+    await act(async () => resolve({ ok: true, result: { ...payload, held: false } }));
+    expect(screen.getByTestId("usage-billing-statement")).toHaveValue("");
+    expect(screen.queryByText(/budget reconciled/)).toBeNull();
+  });
+});

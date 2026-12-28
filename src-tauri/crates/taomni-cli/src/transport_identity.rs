@@ -1,7 +1,7 @@
 //! A discovery record is a routing hint, not authority. Reject unsafe local
 //! objects and out-of-platform transports before sending any lease bytes.
 
-use super::{DiscoveryFile, PROTOCOL_V1, RequestProof};
+use super::{DiscoveryFile, PROTOCOL_V1};
 #[cfg(windows)]
 use std::fs::File;
 #[cfg(not(windows))]
@@ -95,7 +95,8 @@ fn valid_pipe_name(endpoint: &str, instance: &str) -> bool {
 }
 
 pub(super) fn validate_discovery(record: &DiscoveryFile) -> Result<(), String> {
-    if record.protocol != PROTOCOL_V1
+    if record.cli_pairing != super::cli_pairing()
+        || record.protocol != PROTOCOL_V1
         || record.generation.is_empty()
         || record.instance_id.is_empty()
     {
@@ -176,55 +177,6 @@ pub(super) fn verify_peer(pipe: &File) -> Result<(), String> {
     Ok(())
 }
 
-#[cfg(unix)]
-pub(super) fn persist_private_proof(proof: &RequestProof) {
-    use std::io::Write;
-    use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt};
-    let uid = unsafe { libc::geteuid() };
-    let base = std::env::var_os("XDG_RUNTIME_DIR")
-        .map(std::path::PathBuf::from)
-        .unwrap_or_else(std::env::temp_dir)
-        .join(format!("taomni-cli-proofs-{uid}"));
-    match std::fs::DirBuilder::new().mode(0o700).create(&base) {
-        Ok(()) => {}
-        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
-        Err(_) => return,
-    }
-    if !base
-        .symlink_metadata()
-        .is_ok_and(|m| m.is_dir() && m.uid() == uid && m.mode() & 0o077 == 0)
-    {
-        return;
-    }
-    let id = &proof.request_id;
-    if id.is_empty()
-        || id.len() > 128
-        || !id
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
-    {
-        return;
-    }
-    // Do not overwrite or chmod an existing path, including a prior proof.
-    if let Ok(mut file) = OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(0o600)
-        .custom_flags(libc::O_NOFOLLOW)
-        .open(base.join(format!("{id}.json")))
-    {
-        if let Ok(bytes) = serde_json::to_vec(proof) {
-            let _ = file.write_all(&bytes);
-        }
-    }
-}
-
-#[cfg(windows)]
-pub(super) fn persist_private_proof(_: &RequestProof) {
-    // No on-disk client proof is used for receipt authorization yet. Avoid
-    // the old best-effort shared temp file until a private ACL store is proven.
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -281,6 +233,7 @@ mod tests {
         std::fs::set_permissions(&record, std::fs::Permissions::from_mode(0o666)).unwrap();
         assert!(read_discovery(&record).is_err());
         let route = DiscoveryFile {
+            cli_pairing: crate::cli_pairing(),
             protocol: PROTOCOL_V1.into(),
             generation: "g".into(),
             instance_id: "inst-1".into(),

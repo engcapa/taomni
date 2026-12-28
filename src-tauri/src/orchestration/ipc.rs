@@ -15,6 +15,19 @@ use uuid::Uuid;
 pub const DEFAULT_LEASE_TTL_MS: i64 = 5 * 60 * 1000;
 pub const MAX_IPC_FRAME_BYTES: usize = 1024 * 1024;
 
+/// Compatibility only. The private transport and the current lease still
+/// authenticate the peer independently of this public build identifier.
+pub(crate) fn cli_pairing() -> String {
+    use sha2::{Digest, Sha256};
+    let wire =
+        include_str!("../../../contracts/orchestration.v1.schema.json").replace("\r\n", "\n");
+    format!(
+        "pair:{}:{}",
+        env!("CARGO_PKG_VERSION"),
+        hex::encode(Sha256::digest(wire.as_bytes()))
+    )
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct ProxyLease {
@@ -34,6 +47,7 @@ pub struct ProxyLease {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct DiscoveryRecord {
+    pub cli_pairing: String,
     pub protocol: String,
     pub generation: String,
     pub instance_id: String,
@@ -41,8 +55,12 @@ pub struct DiscoveryRecord {
     pub transport: String,
 }
 
+#[path = "cli_receipts.rs"]
+mod receipts;
+
 #[derive(Default)]
 pub struct ProxyLeaseRegistry {
+    receipts: receipts::Receipts,
     leases: Mutex<HashMap<String, ProxyLease>>,
 }
 
@@ -273,6 +291,23 @@ pub fn verify_unix_peer_uid(
     Ok(())
 }
 
+pub(super) fn valid_cli_frame(frame: &Value) -> bool {
+    use sha2::{Digest, Sha256};
+    if frame.get("receiptQuery").is_some() {
+        return frame.get("request").is_none()
+            && frame.get("proof").is_none()
+            && frame.get("receiptVerifier").is_none();
+    }
+    let proof = &frame["proof"];
+    let req = &frame["request"];
+    let mut params = req["params"].clone();
+    params.sort_all_objects();
+    proof["requestId"] == req["requestId"]
+        && proof["generation"] == frame["handshake"]["generation"]
+        && proof["command"] == req["command"]
+        && proof["argsHash"] == hex::encode(Sha256::digest(params.to_string()))
+}
+
 /// Handle a single decoded IPC JSON envelope against the service and lease registry.
 pub fn handle_ipc_envelope(
     service: &Arc<OrchestrationService>,
@@ -308,6 +343,11 @@ pub fn handle_ipc_envelope(
     if let Err(err) = service.handshake(&hs) {
         return OrchestrationResponse::failure(req_id, err, None);
     }
+    if envelope.get("receiptQuery").is_some() {
+        return leases
+            .receipts
+            .lookup(service, envelope, &hs, expected_audience);
+    }
     let Some(token) = hs.lease_token.as_deref() else {
         return OrchestrationResponse::failure(
             req_id,
@@ -315,6 +355,13 @@ pub fn handle_ipc_envelope(
             None,
         );
     };
+    if expected_audience == "cli" && !hs.capabilities.contains(&cli_pairing()) {
+        return OrchestrationResponse::failure(
+            req_id,
+            OrchestrationError::new(ErrorCode::Conflict, false, "orch.error.cliVersionMismatch"),
+            None,
+        );
+    }
     let req: OrchestrationRequest = match envelope
         .get("request")
         .cloned()
@@ -350,7 +397,22 @@ pub fn handle_ipc_envelope(
         Ok(p) => p,
         Err(err) => return OrchestrationResponse::failure(req_id, err, None),
     };
-    service.execute_at_epoch(&principal, req, Ok(None), captured_epoch)
+    let registration = if expected_audience == "cli" && envelope.get("receiptVerifier").is_some() {
+        match leases
+            .receipts
+            .register(service, &principal, &req, envelope, captured_epoch)
+        {
+            Ok(digest) => Some(digest),
+            Err(err) => return OrchestrationResponse::failure(req_id, err, None),
+        }
+    } else {
+        None
+    };
+    let response = service.execute_at_epoch(&principal, req, Ok(None), captured_epoch);
+    if let Some(digest) = registration {
+        leases.receipts.complete(&digest, &response);
+    }
+    response
 }
 
 #[cfg(test)]
@@ -536,6 +598,13 @@ mod tests {
                 }
             }
         });
+        let incompatible = handle_ipc_envelope(&svc, &leases, &env, "cli");
+        assert_eq!(
+            incompatible.error.unwrap().message_key,
+            "orch.error.cliVersionMismatch"
+        );
+        let mut env = env;
+        env["handshake"]["capabilities"] = json!(["cli", cli_pairing()]);
         let resp = handle_ipc_envelope(&svc, &leases, &env, "cli");
         assert!(resp.ok);
     }

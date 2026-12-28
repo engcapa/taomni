@@ -318,7 +318,8 @@ impl OrchestrationStore {
             .conn
             .prepare(
                 "SELECT DISTINCT d.id FROM dispatches d
-                 WHERE (d.state = 'settled' AND EXISTS(SELECT 1 FROM usage_records u WHERE u.dispatch_id=d.id))
+                 WHERE (d.state = 'settled' AND (EXISTS(SELECT 1 FROM usage_records u WHERE u.dispatch_id=d.id)
+                         OR EXISTS(SELECT 1 FROM billing_turn_statements b WHERE b.dispatch_id=d.id)))
                     OR (d.state='fenced' AND EXISTS(SELECT 1 FROM budget_reservations b WHERE b.dispatch_id=d.id))",
             )
             .and_then(|mut s| {

@@ -11,11 +11,15 @@ impl OrchestrationStore {
         &mut self,
         f: impl FnOnce(&mut Self) -> Result<T, OrchestrationError>,
     ) -> Result<T, OrchestrationError> {
+        #[cfg(windows)]
+        self.verify_database()?;
         let slots = self.max_concurrent_slots;
         self.conn
             .execute_batch("BEGIN IMMEDIATE")
             .map_err(|e| store_err("begin", e))?;
         let result = f(self).and_then(|value| {
+            #[cfg(windows)]
+            self.verify_database()?;
             self.conn
                 .execute_batch("COMMIT")
                 .map_err(|e| store_err("commit", e))?;

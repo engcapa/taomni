@@ -6,6 +6,7 @@ import { FleetAgentCapabilities } from "./FleetAgentCapabilities";
 import { Modal } from "../ui/Modal";
 
 interface FleetNewRunModalProps {
+  restoredObjective?: string;
   onClose: () => void;
   onSubmit: (input: {
     objective: string;
@@ -17,14 +18,15 @@ interface FleetNewRunModalProps {
     requestSqliteDescription?: boolean;
     requestDocxRead?: boolean;
     requestFileStat?: boolean;
+    requestDocumentEdit?: boolean;
   }) => Promise<boolean>;
 }
 
 const LEAD_AGENTS = ["Claude Code", "Codex", "ACP · Gemini", "Taomni Built-in"];
 
-export function FleetNewRunModal({ onClose, onSubmit }: FleetNewRunModalProps) {
+export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: FleetNewRunModalProps) {
   const t = useT();
-  const [objective, setObjective] = useState("");
+  const [objective, setObjective] = useState(restoredObjective ?? "");
   const [projectId, setProjectId] = useState("");
   const [baseRef, setBaseRef] = useState("main");
   const [leadAgent, setLeadAgent] = useState(LEAD_AGENTS[0]);
@@ -32,10 +34,12 @@ export function FleetNewRunModal({ onClose, onSubmit }: FleetNewRunModalProps) {
   const [redis, setRedis] = useState(false);
   const [sqlite, setSqlite] = useState(false);
   const [docx, setDocx] = useState(false);
+  const [documentEdit, setDocumentEdit] = useState(false);
   const [fileStat, setFileStat] = useState(false);
   const builtIn = leadAgent === "Taomni Built-in";
   const { connected, capabilities, error, generation, windowLabel } = useOrchestrationStore();
   const canRequestRedis = !builtIn && windowLabel === "main" && capabilities.includes("run.plan") && capabilities.includes("run.tools");
+  const canPropose = canRequestRedis && capabilities.includes("document.proposals");
   const canInspect = capabilities.includes("local.inspect");
   const trimmedProject = projectId.trim();
   const valid = connected && !!objective.trim() && !!trimmedProject && !!baseRef.trim() &&
@@ -52,6 +56,7 @@ export function FleetNewRunModal({ onClose, onSubmit }: FleetNewRunModalProps) {
         requestSqliteDescription: canRequestRedis && sqlite,
         requestDocxRead: canRequestRedis && docx,
         requestFileStat: canRequestRedis && fileStat,
+        requestDocumentEdit: canPropose && documentEdit,
       });
     } finally {
       setSubmitting(false);
@@ -82,6 +87,7 @@ export function FleetNewRunModal({ onClose, onSubmit }: FleetNewRunModalProps) {
       }
     >
       <div className="space-y-3 text-xs">
+        {restoredObjective !== undefined && <p data-testid="fleet-continuation-note" role="status">{t("orchestration.continueFrozenHint")}</p>}
         <p className="text-[var(--taomni-text-muted)]">{t("orchestration.localHint")}</p>
         <div>
           <label className="block mb-1 font-medium text-[var(--taomni-text)]" htmlFor="fleet-run-objective">
@@ -131,7 +137,7 @@ export function FleetNewRunModal({ onClose, onSubmit }: FleetNewRunModalProps) {
               id="fleet-run-agent"
               data-testid="fleet-new-run-agent"
               value={leadAgent}
-              onChange={(e) => { setLeadAgent(e.target.value); setRedis(false); setSqlite(false); setDocx(false); setFileStat(false); }}
+              onChange={(e) => { setLeadAgent(e.target.value); setRedis(false); setSqlite(false); setDocx(false); setFileStat(false); setDocumentEdit(false); }}
               className="w-full rounded border border-[var(--taomni-card-border)] bg-[var(--taomni-bg)] px-2 py-1.5 text-xs text-[var(--taomni-text)]"
             >
               {LEAD_AGENTS.filter((name) => name !== "Taomni Built-in" || canInspect).map((a) => (
@@ -168,6 +174,11 @@ export function FleetNewRunModal({ onClose, onSubmit }: FleetNewRunModalProps) {
             checked={fileStat} disabled={!connected || submitting} onChange={(e) => setFileStat(e.target.checked)} />
           {t("orchestration.requestFileStat")}
         </label>}
+        {canPropose && <label className="flex min-h-6 items-center gap-2">
+          <input className="taomni-checkbox" type="checkbox" data-testid="fleet-request-document-edit"
+            checked={documentEdit} disabled={!connected || submitting} onChange={(e) => setDocumentEdit(e.target.checked)} />
+          {t("orchestration.requestDocumentEdit")}
+        </label>}
         {capabilities.includes("run.tools") && <FleetAgentCapabilities key={generation} selected={leadAgent} />}
         {error && <p role="alert">{builtIn && /^orch\.error\.(invalidPath|git|invalidCommit)/.test(error) ? t("orchestration.gitUnavailable") : error}</p>}
         {builtIn && !projectId.trim().startsWith("/") && <p>{t("orchestration.localPath")}</p>}
@@ -191,6 +202,7 @@ export function FleetNewRunModal({ onClose, onSubmit }: FleetNewRunModalProps) {
               {canRequestRedis && sqlite && " · db.describe_table"}
               {canRequestRedis && docx && " · viewer.read_docx"}
               {canRequestRedis && fileStat && " · fs.stat"}
+              {canPropose && documentEdit && " · document.edit"}
             </p>
           </div>
         )}

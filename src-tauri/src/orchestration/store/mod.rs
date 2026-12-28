@@ -33,6 +33,9 @@ pub struct MigrationReport {
 
 pub struct OrchestrationStore {
     pub(crate) conn: Connection,
+    // Must outlive Connection, including SQLite's final checkpoint.
+    #[cfg(windows)]
+    private: Option<taomni_profile_locks::windows_private_files::PrivateSqlite>,
     pub(crate) generation: String,
     pub(crate) max_concurrent_slots: usize,
     live_authorization_clock: bool,
@@ -44,6 +47,11 @@ impl OrchestrationStore {
             std::fs::create_dir_all(parent)
                 .map_err(|e| format!("failed to create orchestration store dir: {e}"))?;
         }
+        #[cfg(windows)]
+        let private = Some(
+            taomni_profile_locks::windows_private_files::PrivateSqlite::open(path, true)
+                .map_err(|_| "orch.error.unsafeDatabaseProfile")?,
+        );
         let conn = Connection::open(path)
             .map_err(|e| format!("failed to open orchestration store: {e}"))?;
         schema::initialize_connection(&conn)?;
@@ -55,6 +63,8 @@ impl OrchestrationStore {
         }
         let mut store = Self {
             conn,
+            #[cfg(windows)]
+            private,
             generation: generation.into(),
             max_concurrent_slots: slots as usize,
             live_authorization_clock: false,
@@ -62,6 +72,20 @@ impl OrchestrationStore {
         store
             .atomic(|store| {
                 let now = now_ms();
+                store
+                    .conn
+                    .execute("DELETE FROM settings WHERE key='retention.preview.v1'", [])
+                    .map_err(|e| super::scheduler::store_err("expire old cleanup consent", e))?;
+                // Additive lookup index only. No persisted row or schema ABI changes.
+                store.conn.execute(
+                    "CREATE INDEX IF NOT EXISTS local_ipc_receipt_lookup
+                     ON idempotency_keys(generation,request_id) WHERE principal_id GLOB 'local-ipc:?*'", []
+                ).map_err(|e|super::scheduler::store_err("index local request history",e))?;
+                store.conn.execute(
+                    "CREATE INDEX IF NOT EXISTS billing_pin_instance
+                     ON dispatch_billing_pins(json_extract(identity_json,'$.provider'),
+                        json_extract(identity_json,'$.issuer'),json_extract(identity_json,'$.instance'))", []
+                ).map_err(|e|super::scheduler::store_err("index login generation history",e))?;
                 // R4-02: Scrub any historical leaked MCP secret receipts & revoke exposed grants.
                 store.scrub_sensitive_receipts_and_revoke_leaked_grants(now)?;
                 // R4-02 / AC-17: Bind external MCP grants and active runtime authorizations to
@@ -95,12 +119,23 @@ impl OrchestrationStore {
     }
 
     pub fn open_read_only(path: &Path, generation: impl Into<String>) -> Result<Self, String> {
+        #[cfg(windows)]
+        let private = Some(
+            taomni_profile_locks::windows_private_files::PrivateSqlite::open(path, false)
+                .map_err(|_| "orch.error.unsafeDatabaseProfile")?,
+        );
         let conn = Connection::open_with_flags(
             path,
             rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX,
         )
         .map_err(|e| format!("failed to open read-only orchestration store: {e}"))?;
         schema::verify_read_only_schema(&conn)?;
+        #[cfg(windows)]
+        if let Some(guard) = &private {
+            guard
+                .verify()
+                .map_err(|_| "orch.error.unsafeDatabaseProfile")?;
+        }
         let slots: i64 = conn
             .query_row(
                 "SELECT COALESCE((SELECT CAST(value_json AS INTEGER) FROM settings WHERE key='max_concurrent_slots'),3)",
@@ -111,6 +146,8 @@ impl OrchestrationStore {
             .clamp(1, 16);
         Ok(Self {
             conn,
+            #[cfg(windows)]
+            private,
             generation: generation.into(),
             max_concurrent_slots: slots as usize,
             live_authorization_clock: false,
@@ -123,10 +160,26 @@ impl OrchestrationStore {
         schema::initialize_connection(&conn)?;
         Ok(Self {
             conn,
+            #[cfg(windows)]
+            private: None,
             generation: generation.into(),
             max_concurrent_slots: 3,
             live_authorization_clock: false,
         })
+    }
+
+    #[cfg(windows)]
+    pub(super) fn verify_database(&self) -> Result<(), super::contract::OrchestrationError> {
+        if let Some(guard) = &self.private {
+            guard.verify().map_err(|_| {
+                super::contract::OrchestrationError::new(
+                    super::contract::ErrorCode::RuntimeUnavailable,
+                    false,
+                    "orch.error.unsafeDatabaseProfile",
+                )
+            })?;
+        }
+        Ok(())
     }
 
     /// Wire commands use fresh wall time within the writer; deterministic
@@ -321,6 +374,7 @@ impl OrchestrationStore {
                 "UPDATE approvals SET state='expired',version=version+1,canonical_args_json=NULL
                    WHERE consumed_at IS NULL AND state IN ('open','allowed');
                  UPDATE mobile_handovers SET state='revoked' WHERE state='pending';
+                 DELETE FROM settings WHERE key GLOB 'document.undo.v1.*';
                  DELETE FROM pr_delivery WHERE phase='preview';"
             ).map_err(|e|super::scheduler::store_err("invalidate transient authorization on generation change",e))?;
             backup::suspend_automation(&self.conn)

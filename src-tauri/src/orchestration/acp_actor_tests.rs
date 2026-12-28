@@ -146,3 +146,102 @@ async fn acp_v1_two_turns_resident_only_permission_guard_and_v2_mismatch_rejecti
     assert!(!wt.join("acp_no.txt").exists());
     assert!(actor.stop().await.confirmed_exited);
 }
+
+#[tokio::test]
+async fn acp_v2_native_replay_permission_cancellation_and_early_notifications() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let script = dir.path().join("acp-v2.py");
+    std::fs::write(&script,r#"#!/usr/bin/env python3
+import json, sys
+
+def send(**frame):
+    print(json.dumps(dict(jsonrpc="2.0", **frame)), flush=True)
+
+def update(kind,**data):
+    send(method="session/update",params=dict(sessionId="s",update=dict(sessionUpdate=kind,**data)))
+
+def read():
+    return json.loads(sys.stdin.readline())
+
+hello=read()
+assert hello["params"]["protocolVersion"] == 2 and "clientInfo" not in hello["params"]
+assert hello["params"]["info"]["name"] and hello["params"]["capabilities"] == {}
+send(id=hello["id"],result=dict(protocolVersion=2,info=dict(name="fixture",version="2.0"),capabilities={}))
+resume=read()
+assert resume["method"]=="session/resume" and resume["params"]["replayFrom"]=={"type":"start"}
+update("user_message",messageId="history",content=[])
+update("replay_complete")
+update("state_update",state="idle")
+send(id=resume["id"],result={})
+for n in range(2):
+    prompt=read()
+    assert prompt["method"]=="session/prompt" and "idempotencyKey" not in prompt["params"]
+    key="msg"+str(n)
+    update("user_message",messageId=key,content=prompt["params"]["prompt"])
+    update("state_update",state="running")
+    if n == 1:
+        send(id=prompt["id"],result=dict(messageId=key))
+        update("state_update",state="requires_action")
+        send(id="ask",method="session/request_permission",params=dict(sessionId="s",title="Allow?",
+             subject=dict(type="tool_call",toolCall=dict(toolCallId="tc",title="Read")),
+             options=[dict(kind="allow_once",name="Allow",optionId="a"),dict(kind="reject_once",name="Deny",optionId="b")]))
+        send(method="$/cancel_request",params=dict(requestId="ask"))
+        answer=read()
+        assert answer["id"]=="ask" and answer["error"]["code"]==-32800
+        update("state_update",state="running")
+    update("state_update",state="idle",stopReason="end_turn")
+    if n == 0:
+        send(id=prompt["id"],result=dict(messageId=key))
+read()
+"#).unwrap();
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let actor = AcpActor::spawn(AcpLaunchPlan {
+        binary: script.to_string_lossy().into_owned(),
+        args: vec![],
+        worktree_cwd: dir.path().into(),
+        requested_version: AcpProtocolVersion::V2,
+        attempt_epoch: 1,
+        context_generation: 1,
+        proxy_url: None,
+        extra_env: vec![],
+    })
+    .await
+    .unwrap();
+    let mut rx = actor.subscribe();
+    assert_eq!(
+        actor
+            .ensure_session(Some("s"), &dir.path().to_string_lossy())
+            .await
+            .unwrap(),
+        ("s".into(), ResumeOutcome::Resumed)
+    );
+    for n in 0..2 {
+        tokio::time::timeout(Duration::from_secs(10), async {
+            assert_eq!(actor.prompt("inspect").await.unwrap(), format!("msg{n}"));
+            let mut accepted = false;
+            let mut permission = false;
+            loop {
+                match rx.recv().await.unwrap().event {
+                    AdapterEvent::PromptAccepted { .. } => {
+                        assert!(!accepted);
+                        accepted = true;
+                    }
+                    AdapterEvent::RequiresAction { .. } => permission = true,
+                    AdapterEvent::ForegroundEnded { stop_reason } => {
+                        assert!(accepted);
+                        assert_eq!(permission, n == 1);
+                        assert_eq!(stop_reason, "end_turn");
+                        assert!(actor.pending_permissions().is_empty());
+                        break;
+                    }
+                    AdapterEvent::Disconnected { .. } => panic!("unexpected disconnect"),
+                    _ => {}
+                }
+            }
+        })
+        .await
+        .unwrap();
+    }
+    assert!(actor.stop().await.confirmed_exited);
+}

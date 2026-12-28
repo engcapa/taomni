@@ -269,7 +269,8 @@ fn sandbox(
         serde_json::from_slice(&std::fs::read(&discovery).map_err(|_| denied())?)
             .map_err(|_| denied())?;
     let socket = PathBuf::from(record.endpoint);
-    if record.protocol != super::contract::ORCHESTRATION_PROTOCOL_V1
+    if record.cli_pairing != super::ipc::cli_pairing()
+        || record.protocol != super::contract::ORCHESTRATION_PROTOCOL_V1
         || resident.is_some_and(|proof| {
             record.generation != proof.generation || record.instance_id != proof.instance
         })
@@ -340,24 +341,27 @@ fn sandbox(
     if !program.starts_with("/usr") {
         cmd.arg("--ro-bind").arg(&program).arg(&program);
     }
-    cmd.arg("--bind")
-        .arg(home)
-        .arg("/home/worker")
-        .args([
-            "--setenv",
-            "HOME",
-            "/home/worker",
-            "--setenv",
-            "XDG_CONFIG_HOME",
-            "/home/worker/.config",
-            "--setenv",
-            "XDG_CACHE_HOME",
-            "/home/worker/.cache",
-            "--setenv",
-            "XDG_DATA_HOME",
-            "/home/worker/.local/share",
-        ])
-        .arg(if read_only { "--ro-bind" } else { "--bind" })
+    cmd.arg("--bind").arg(&home).arg("/home/worker").args([
+        "--setenv",
+        "HOME",
+        "/home/worker",
+        "--setenv",
+        "XDG_CONFIG_HOME",
+        "/home/worker/.config",
+        "--setenv",
+        "XDG_CACHE_HOME",
+        "/home/worker/.cache",
+        "--setenv",
+        "XDG_DATA_HOME",
+        "/home/worker/.local/share",
+    ]);
+    if super::billing_admission::attested_launch(id) {
+        let (dir, name) = super::provider_home::credential_target(provider).ok_or_else(denied)?;
+        cmd.arg("--ro-bind")
+            .arg(home.join(dir).join(name))
+            .arg(Path::new("/home/worker").join(dir).join(name));
+    }
+    cmd.arg(if read_only { "--ro-bind" } else { "--bind" })
         .arg(&root)
         .arg(&root)
         .arg("--chdir")
@@ -418,6 +422,7 @@ impl ManagedLaunchFixture {
         let listener = UnixListener::bind(&endpoint).unwrap();
         std::fs::set_permissions(&endpoint, std::fs::Permissions::from_mode(0o600)).unwrap();
         let record = super::ipc::DiscoveryRecord {
+            cli_pairing: crate::orchestration::ipc::cli_pairing(),
             generation: "g".into(),
             protocol: super::contract::ORCHESTRATION_PROTOCOL_V1.into(),
             transport: "uds".into(),

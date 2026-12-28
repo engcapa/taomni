@@ -84,11 +84,12 @@ impl OrchestrationStore {
             Err(e) if e.code == ErrorCode::ScopeDenied => false,
             Err(e) => return Err(e),
         };
-        let budget_ok = if let Some(estimate) = estimate.filter(|_| bounded && valid) {
-            self.automation_budget_available(budget_scope, &scope_key, agent, estimate, now)?
-        } else {
-            false
-        };
+        let budget_ok =
+            if let Some(estimate) = estimate.filter(|_| !vault_locked && bounded && valid) {
+                self.automation_budget_available(budget_scope, &scope_key, agent, estimate, now)?
+            } else {
+                false
+            };
         // R3-12: Verify real credential availability instead of merely checking `!vault_locked`!
         let mut credentials_ok = !vault_locked;
         if credentials_ok && kind == "webhook" {

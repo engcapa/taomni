@@ -11,6 +11,8 @@ import type {
   OrchestrationSubscriptionSnapshot,
   OrchestrationTask,
 } from "../../lib/orchestration/ipc";
+import { addDocumentReview, cliFixture, localReceiptFixture, resetCliFixture } from "./orchestrationCli";
+import { retentionFixture, resetRetentionFixture } from "./orchestrationRetention";
 import { handleP3StubCommand, resetP3StubState } from "./orchestrationP3";
 import { usagePricingFixture, usageSummaryFixture } from "./orchestrationUsage";
 import { budgetRenewalFixtureActive, handleBudgetRenewalFixture, handleAutomationFixture, resetBudgetRenewalFixture } from "./orchestrationBudget";
@@ -208,6 +210,8 @@ export function resetOrchestrationStub(): void {
   state = createSeedState();
   resetP3StubState();
   resetBudgetRenewalFixture();
+  resetRetentionFixture();
+  resetCliFixture();
 }
 
 export async function invokeOrchestration<T>(cmd: string, args: Record<string, unknown> = {}): Promise<T> {
@@ -225,13 +229,14 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
               activeDispatchId: null, failureReason: null, retryBlocked: false, uiKind: "done" }
         : task);
     }
+    if (fixture === "approval-queue") addDocumentReview(state.approvals);
     const activeSlots = state.tasks.filter((t) => t.state === "running").length;
     const snapshot: OrchestrationSubscriptionSnapshot = {
       subscriptionId: `sub-browser-${Date.now()}`,
       // Explicit browser-only renderer fixture. It does not simulate actual
       // provider dispatch or mobile authority.
       ...((fixture === "run-tools" || fixture === "frozen-run")
-        ? { windowLabel: "main", capabilities: fixture === "run-tools" ? ["run.tools", "run.plan"] : ["run.tools"] } : {}),
+        ? { windowLabel: "main", capabilities: ["run.tools", "run.plan", "document.proposals"] } : {}),
       ...(usagePricingFixture() ? { capabilities: ["usage-ledger"] } : {}),
       ...(budgetRenewalFixtureActive() ? { windowLabel: "main", capabilities: ["run.tools"] } : {}),
       generation: state.generation,
@@ -263,6 +268,8 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
     };
     return snapshot as unknown as T;
   }
+  if (cmd === "orchestration_cli_receipt") return localReceiptFixture(args) as T;
+  if (cmd === "orchestration_cli") return cliFixture(args) as T;
   if (cmd === "orchestration_unsubscribe") {
     return true as unknown as T;
   }
@@ -324,7 +331,7 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
         ok: true,
         requestId,
         seq: String(state.seq),
-        result: { runId, taskId },
+        result: { runId, taskId, continuedFrom: (params.continuationOf as { runId?: string } | undefined)?.runId },
       } as unknown as T;
     }
 
@@ -473,7 +480,7 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
       item.state = decision === "allow" ? "allowed" : "denied";
       item.decision = decision;
       const task = state.tasks.find((t) => t.id === item.taskId);
-      if (task) {
+      if (task && !state.approvals.some((a) => a.dispatchId === item.dispatchId && a.state === "open")) {
         task.uiKind = "work";
         task.state = decision === "allow" ? "running" : "failed";
       }
@@ -750,11 +757,12 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
       } as unknown as T;
     }
 
+    if (command === "run.retention") return retentionFixture(params, requestId, state.generation) as T;
     const budgetFixture = handleBudgetRenewalFixture(command, params, requestId);
     if (budgetFixture) return budgetFixture as unknown as T;
 
     if (command === "race.create" || command === "handover.decide" || command === "trigger.register" ||
-      command === "budget.status" || command === "budget.set" ||
+      command === "budget.status" || command === "budget.set" || command === "usage.billing_import" ||
       (command === "domain.execute" && ["session.grant.status", "session.grant.revoke", "redis.info_readonly", "git.branch", "db.describe_table", "viewer.read_docx", "fs.stat"].includes(String(params.action)))) {
       return { ok: false, requestId, error: { code: "TOOL_UNAVAILABLE", retryable: false,
         messageKey: "orch.error.previewOnly" } } as T;

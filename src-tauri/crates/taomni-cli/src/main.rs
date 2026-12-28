@@ -8,8 +8,11 @@ use sha2::{Digest, Sha256};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use uuid::Uuid;
 
+#[cfg(target_os = "linux")]
+mod delegate_stdio;
+mod document_undo;
+mod receipt;
 mod transport_identity;
 
 const PROTOCOL_V1: &str = "taomni.orchestration.contract.v1";
@@ -25,6 +28,8 @@ Commands:
 - `taomni-cli orchestration redis-version --session-id <id> --lease-stdin --json` consumes a single version snapshot released by the desktop for this worker.
 - `taomni-cli orchestration file-stat --path <worktree-relative-file> --lease-stdin --json` inspects one regular file without reading its contents (Unix; requires fs.stat and worktree:read).
 - `taomni-cli orchestration git-branch --lease-stdin --json` reads only the live worker's registered branch and current HEAD reference (supported Unix linked worktrees; requires git.branch scope).
+- `taomni-cli orchestration document-edit --path <relative-file> --body-file <local-filename> --expected-sha256 <digest-or-ABSENT> [--approval-id <id>] --lease-stdin --json` proposes one UTF-8 file change. Use a regular single-link file in the working directory. After personal approval repeat with the same file and a fresh request ID. The aliases `note-write` and `note-undo` require notes.write and affect worktree files only.
+- `taomni-cli orchestration document-undo --path <relative-file> --undo-id <id> --expected-sha256 <current> --restore-sha256 <original> [--approval-id <id>] --lease-stdin --json` requests one personal approval to undo a prior document edit. Use a fresh request ID with the returned approval ID after approval. Requires the same active worker, target and worktree. Use `--status` without an approval ID and with a fresh request ID for a read-only file check.
 - `taomni-cli orchestration viewer-docx --path <worktree-relative-docx> --lease-stdin --json` reads bounded direct body paragraph text, not the whole rendered DOCX; requires viewer.read_docx and worktree:read (Unix).
 - `taomni-cli orchestration sqlite-describe --db-path <worktree-relative-path> --table <name> [--approval-id <id>] --lease-stdin --json` requests a one-time SQLite table-metadata approval without reading rows; after the desktop approves the exact projection, supply the returned approval ID.
 - `taomni-cli orchestration task-list [--run-id <id>] --lease-stdin --json`
@@ -41,8 +46,11 @@ Commands:
 - `taomni-cli orchestration gate-resolve --gate-id <id> --revision <r> --decision allow|deny --lease-stdin --json`
 - `taomni-cli skills get orchestration`
 
+Local maintenance (no lease or connection):
+- `taomni-cli orchestration proof-cleanup --json` previews expired private CLI proofs for all profiles of this OS user in the current runtime directory. Add `--confirm-expired` to recheck and remove proofs at least 24 hours old. No task is repeated. Live proofs and unverified files are preserved.
+
 Flags:
-- `--retry-request <requestId>`: reuse a previously recorded client request proof for safe retries
+- `--retry-request <requestId>`: read only the minimal receipt for identical arguments on the same live Core (24h). Never repeats the command.
 - `--full`: emit full untruncated response payload
 - `--body-file <path>` / `--spec-file <path>`: read regular UTF-8 files (≤ 512 KiB, no symlinks)
 
@@ -55,9 +63,23 @@ Exit codes:
 - 6: external effect unknown (manual reconciliation required)
 "#;
 
+/// Compatibility only. The private transport and the current lease still
+/// authenticate the peer independently of this public build identifier.
+fn cli_pairing() -> String {
+    use sha2::{Digest, Sha256};
+    let wire =
+        include_str!("../../../../contracts/orchestration.v1.schema.json").replace("\r\n", "\n");
+    format!(
+        "pair:{}:{}",
+        env!("CARGO_PKG_VERSION"),
+        hex::encode(Sha256::digest(wire.as_bytes()))
+    )
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct DiscoveryFile {
+    cli_pairing: String,
     protocol: String,
     generation: String,
     instance_id: String,
@@ -66,9 +88,10 @@ struct DiscoveryFile {
     transport: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct RequestProof {
+    instance_id: String,
     request_id: String,
     command: String,
     args_hash: String,
@@ -157,10 +180,6 @@ fn find_discovery(profile_dir: Option<&str>) -> Result<DiscoveryFile, String> {
     Ok(discovery)
 }
 
-fn persist_request_proof(proof: &RequestProof) {
-    transport_identity::persist_private_proof(proof);
-}
-
 #[cfg(unix)]
 fn send_framed_request(endpoint: &str, payload: &Value) -> Result<Value, String> {
     use std::os::unix::net::UnixStream;
@@ -233,6 +252,9 @@ fn parse_subcommand(
 ) -> Result<(&'static str, Value), (&'static str, String)> {
     match subcmd {
         "status" => Ok(("settings.get", json!({}))),
+        "document-undo" | "document-edit" | "note-write" | "note-undo" => {
+            document_undo::parse(args)
+        }
         "file-stat" => {
             let path = flag_value(args, "--path")
                 .filter(|path| !path.is_empty() && path.len() <= 1024)
@@ -443,7 +465,48 @@ fn parse_subcommand(
     }
 }
 
+fn request_envelope(
+    discovery: &DiscoveryFile,
+    lease_token: Option<&str>,
+    request_id: &str,
+    command: &str,
+    params: Value,
+) -> (RequestProof, Value) {
+    let mut params = params;
+    params.sort_all_objects();
+    let proof = RequestProof {
+        instance_id: discovery.instance_id.clone(),
+        request_id: request_id.to_owned(),
+        command: command.to_string(),
+        args_hash: sha256_hex(&params.to_string()),
+        generation: discovery.generation.clone(),
+    };
+
+    let envelope = json!({
+        "handshake": {
+            "protocol": PROTOCOL_V1,
+            "capabilities": ["cli", cli_pairing()],
+            "generation": discovery.generation,
+            "instanceId": discovery.instance_id,
+            "leaseToken": lease_token
+        },
+        "proof": proof,
+        "request": {
+            "protocol": PROTOCOL_V1,
+            "requestId": request_id,
+            "command": command,
+            "params": params
+        }
+    });
+
+    (proof, envelope)
+}
+
 fn run_cli(args: &[String]) -> ExitCode {
+    #[cfg(target_os = "linux")]
+    if args == ["orchestration", "delegate-mcp"] {
+        return delegate_stdio::run();
+    }
     if args.len() >= 3 && args[0] == "skills" && args[1] == "get" && args[2] == "orchestration" {
         let _ = writeln!(std::io::stdout(), "{ORCHESTRATION_SKILL_DOC}");
         return ExitCode::from(0);
@@ -455,10 +518,19 @@ fn run_cli(args: &[String]) -> ExitCode {
         );
     }
     let subcmd = args[1].as_str();
+    if subcmd == "proof-cleanup" {
+        return receipt::maintenance::run(&args[2..]);
+    }
     let profile_dir = flag_value(args, "--profile-dir");
-    let request_id = flag_value(args, "--retry-request")
-        .or_else(|| flag_value(args, "--request-id"))
-        .unwrap_or_else(|| Uuid::new_v4().to_string());
+    let (request_id, query) = match receipt::request_id(args) {
+        Some(v) => v,
+        None => {
+            return emit_json_and_exit(
+                &json!({"ok":false,"error":{"code":"INVALID_INPUT","messageKey":"cli.invalidRequestId"}}),
+                2,
+            );
+        }
+    };
     let _full = args.iter().any(|a| a == "--full");
 
     if args.iter().any(|arg| arg == "--lease-token") {
@@ -513,31 +585,25 @@ fn run_cli(args: &[String]) -> ExitCode {
         }
     };
 
-    let proof = RequestProof {
-        request_id: request_id.clone(),
-        command: command.to_string(),
-        args_hash: sha256_hex(&params.to_string()),
-        generation: discovery.generation.clone(),
-    };
-    persist_request_proof(&proof);
-
-    let envelope = json!({
-        "handshake": {
-            "protocol": PROTOCOL_V1,
-            "capabilities": ["cli"],
-            "generation": discovery.generation,
-            "instanceId": discovery.instance_id,
-            "leaseToken": lease_token
-        },
-        "proof": proof,
-        "request": {
-            "protocol": PROTOCOL_V1,
-            "requestId": request_id,
-            "command": command,
-            "params": params
+    let (proof, envelope) = request_envelope(
+        &discovery,
+        lease_token.as_deref(),
+        &request_id,
+        command,
+        params,
+    );
+    let envelope = match receipt::prepare(&proof, envelope, query) {
+        Ok(frame) => frame,
+        Err(_) => {
+            return emit_json_and_exit(
+                &json!({
+                    "ok":false, "requestId":request_id,
+                    "error":{"code":"CONFLICT","messageKey":"cli.privateProofUnavailable"}
+                }),
+                4,
+            );
         }
-    });
-
+    };
     match send_framed_request(&discovery.endpoint, &envelope) {
         Ok(resp) => {
             let ok = resp.get("ok").and_then(Value::as_bool).unwrap_or(false);

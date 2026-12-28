@@ -694,10 +694,19 @@ fn r42_verified_fenced_exit_and_cost_reconciliation_are_independent() {
         "fenced"
     );
 
+    // The next period has not yet crossed 80%. Only the late correction
+    // to the prior period takes committed spending to the boundary.
+    s.reserve_budget_turn(scope, "new-period", "next", Some(75), true, 212)
+        .unwrap();
+    assert!(!s.query_budget_status(scope).unwrap().warned_80);
     receipt.revision = 2;
     receipt.amount_nano = 22;
     s.record_verified_fenced_turn_cost(&receipt, 213).unwrap();
     let corrected = s.query_budget_status(scope).unwrap();
+    assert!(corrected.warned_80);
+    assert_eq!(corrected.total_committed_nano, "80");
+    s.settle_budget_turn(scope, "new-period", "next", 0, "cancelled", 213)
+        .unwrap();
     assert_eq!(corrected.historical_settled_nano, "22");
     assert_eq!(corrected.late_settled_carry_nano, "5");
     drop(s);

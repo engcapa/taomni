@@ -206,7 +206,7 @@ impl OrchestrationStore {
             let private = is_main_only_event(event)
                 || (event.event_type.starts_with("approval.")
                     && self.conn.query_row(
-                        "SELECT EXISTS(SELECT 1 FROM approvals WHERE id=?1 AND command='db.describe_table')",
+                        "SELECT EXISTS(SELECT 1 FROM approvals WHERE id=?1 AND command IN ('db.describe_table','document.edit','notes.write'))",
                         [&event.entity_id], |r| r.get::<_, bool>(0),
                     ).map_err(|e| store_err("verify approval event audience", e))?);
             if private {
@@ -256,6 +256,8 @@ impl OrchestrationStore {
                 "usage-ledger".into(),
                 "p3.controls".into(),
                 "run.tools".into(),
+                #[cfg(unix)]
+                "document.proposals".into(),
                 #[cfg(target_os = "linux")]
                 "local.inspect".into(),
             ],
@@ -397,7 +399,7 @@ impl OrchestrationStore {
             .prepare(
                 "SELECT id, run_id, task_id, dispatch_id, target_id, version, state, person_only,
                  owner_label, owner_revision, expires_at, preview_json, preview_hash, decision, reason, created_at
-                 FROM approvals WHERE ?1 OR COALESCE(command,'') != 'db.describe_table' ORDER BY created_at DESC",
+                 FROM approvals WHERE ?1 OR COALESCE(command,'') NOT IN ('db.describe_table','document.edit','notes.write') ORDER BY created_at DESC",
             )
             .map_err(|e| store_err("list approvals prepare failed", e))?;
         let items: Vec<Value> = stmt
