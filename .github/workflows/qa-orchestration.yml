@@ -146,6 +146,8 @@ jobs:
           cargo test --locked --lib orchestration -- --test-threads=1 --show-output \
             2>&1 | tee ../evidence/unit-regressions.log
           grep -F 'r74_new_reservation_respects_instance_generation_without_reassigning_old_bills ... ok' ../evidence/unit-regressions.log
+          grep -F 'r87_session_binding_rechecks_private_dispatch_copy_and_provisioned_seed ... ok' ../evidence/unit-regressions.log
+          grep -F 'r88_explicit_acp_v2_never_inherits_v1_defaults_or_preview_aliases ... ok' ../evidence/unit-regressions.log
           grep -F 'r85_unconfirmed_exit_holds_the_higher_signed_usd_amount_until_reconciliation ... ok' ../evidence/unit-regressions.log
           grep -F 'r83_conversion_preserves_full_width_and_never_rounds_a_positive_charge_to_zero ... ok' ../evidence/unit-regressions.log
           grep -F 'r83_signed_subscription_and_currency_corrections_use_only_the_original_quote ... ok' ../evidence/unit-regressions.log

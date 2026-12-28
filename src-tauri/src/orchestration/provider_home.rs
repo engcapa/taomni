@@ -150,6 +150,27 @@ pub(super) fn login_identity(
     super::billing_identity::verify_seed(&path, provider, &bytes, now)
 }
 
+// Recheck the actual per-dispatch credential used by the actor, not just
+// the operator's seed. An independently refreshed HOME cannot inherit the
+// original billing identity without a new verified launch.
+fn verify_home_credential(
+    home: &Path,
+    provider: &str,
+    expected: &[u8],
+) -> Result<(), OrchestrationError> {
+    let (dir, name) = credential_target(provider).ok_or_else(missing_context)?;
+    let parent = home.join(dir);
+    private_directory(home)?;
+    private_directory(&parent)?;
+    let path = parent.join(name);
+    private_file(&path)?;
+    let bytes = read_seed(&path, &file_identity(&path)?)?;
+    if bytes.as_slice() != expected {
+        return Err(missing_context());
+    }
+    Ok(())
+}
+
 pub(super) fn current_billing_identity(
     profile: &Path,
     dispatch: &str,
@@ -186,6 +207,9 @@ pub(super) fn current_billing_identity(
     if super::billing_identity::verify_seed(&path, provider, &bytes, now)? != active.billing {
         return Err(missing_context());
     }
+    let homes = profile.join("provider-homes");
+    private_directory(&homes)?;
+    verify_home_credential(&homes.join(dispatch), provider, &bytes)?;
     Ok(active.billing)
 }
 
@@ -245,15 +269,11 @@ pub(super) fn prepare(ctx: &HomeContext<'_>) -> Result<PathBuf, OrchestrationErr
             return Err(missing_context());
         }
         if expected.billing.is_some() {
-            let (dir, name) = credential_target(ctx.provider).ok_or_else(missing_context)?;
-            let parent = home.join(dir);
-            private_directory(&parent)?;
-            let path = parent.join(name);
-            private_file(&path)?;
-            let bytes = read_seed(&path, &file_identity(&path)?)?;
-            if credential.as_deref() != Some(&bytes) {
-                return Err(missing_context());
-            }
+            verify_home_credential(
+                &home,
+                ctx.provider,
+                credential.as_ref().ok_or_else(missing_context)?,
+            )?;
         }
         return Ok(home);
     }

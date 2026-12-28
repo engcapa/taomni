@@ -7,6 +7,8 @@
 <a id="progress"></a>
 ## 0. 进度与下一步
 
+**R87–R88 · 受管会话与 ACP**。[会话凭据复核与 ACP v2 显式选择](rounds-86-88.md)已接入，保留未验证预设边界。
+
 **R86 · Windows 离线维护**。[预览与收紧权限](rounds-86-88.md)仅覆盖可信私有目录内的只读共享旧文件。真实 Windows ACL 验证待托管。
 
 **R85 · 未决金额下限**。[高于预留的已签金额](rounds-83-85.md)在退出未确认时也计入冻结和预警。
@@ -379,7 +381,7 @@ pnpm exec vitest run src/components/agents/__tests__/ src/stores/orchestrationPr
   r63_ r64_ r65_ r66_ \
   r67_ r68_ r71_ r72_ \
   r73_ r74_ r77_ r79_ \
-  r83_ r84_ r85_ r82_ retry_preserves_unknown_effect_reason file_stat_plan_scope sqlite_object_service::tests \
+  r83_ r84_ r85_ r87_ r88_ r82_ retry_preserves_unknown_effect_reason file_stat_plan_scope sqlite_object_service::tests \
   approval_enforces_owner_preview r5_03_domain_dispatch_unified_auth local_document::tests domain_receipt_replay_rechecks_live_authority \
   opaque_ids_are_selected acp_v1_v2_split_and_osc r5_02_cross_run ordinary_creation_budget_tests \
   internal_delegate_task_attenuates \

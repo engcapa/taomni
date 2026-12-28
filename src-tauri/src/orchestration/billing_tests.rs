@@ -494,3 +494,56 @@ fn r74_new_reservation_respects_instance_generation_without_reassigning_old_bill
 
 #[path = "billing_currency_tests.rs"]
 mod currency_tests;
+
+#[cfg(target_os = "linux")]
+#[test]
+fn r87_session_binding_rechecks_private_dispatch_copy_and_provisioned_seed() {
+    use crate::orchestration::{
+        provider_home::{HomeContext, current_billing_identity, prepare},
+        provider_private::{ensure_private_directory, write_private_file},
+    };
+    use sha2::{Digest, Sha256};
+    let fixture = Fixture::new();
+    let temp = tempfile::tempdir().unwrap();
+    let profile = temp.path();
+    let root = profile.join("provider-login");
+    let login = root.join("claude-code");
+    ensure_private_directory(&root).unwrap();
+    ensure_private_directory(&login).unwrap();
+    let bytes = b"test-credential";
+    let proof = json!({
+        "identity":fixture.identity(),
+        "credentialSha256":hex::encode(Sha256::digest(bytes)),
+        "validFromMs":0, "validUntilMs":i64::MAX,
+    });
+    write_private_file(&login.join("credential.json"), bytes).unwrap();
+    write_private_file(
+        &login.join("credential.proof.json"),
+        fixture.sign(trust::IDENTITY_DOMAIN, &proof).as_bytes(),
+    )
+    .unwrap();
+    let program = std::env::current_exe().unwrap();
+    let home = prepare(&HomeContext {
+        profile,
+        dispatch: "one",
+        generation: "generation-a",
+        provider: "claude-code",
+        program: &program,
+        worktree: profile,
+        read_only: true,
+        network: false,
+        resume: false,
+    })
+    .unwrap();
+    let check =
+        || current_billing_identity(profile, "one", "claude-code", "generation-a", now_ms());
+    assert!(check().unwrap().is_some());
+    let mounted = home.join(".claude/.credentials.json");
+    write_private_file(&mounted, b"changed-account").unwrap();
+    assert!(check().is_err());
+    write_private_file(&mounted, bytes).unwrap();
+    assert!(check().unwrap().is_some());
+    std::fs::remove_file(&mounted).unwrap();
+    std::os::unix::fs::symlink(login.join("credential.json"), mounted).unwrap();
+    assert!(check().is_err());
+}

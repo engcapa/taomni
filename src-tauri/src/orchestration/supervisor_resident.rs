@@ -159,7 +159,7 @@ impl OrchestrationSupervisor {
             &self.config,
             self.codex_binary.as_deref(),
             self.acp_binary.as_deref(),
-        );
+        )?;
         super::super::provider_guard::verify_resident_binding(
             binary,
             &cwd,

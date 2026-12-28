@@ -415,6 +415,9 @@ verification:
     method: manual
     reason: Review retained screenshot in current window and theme.
   native:
+  - check: R87 session ownership and R88 explicit ACP version selection
+    method: external
+    reason: On an isolated Linux runner change only the private HOME credential before session association and reject attribution. Compare an explicitly configured absolute ACP v2 executable with a missing path and a v1 response. Require two real turns, cancel, reconnect and process exit receipts. Never admit the preview alias.
   - check: Signed foreign invoice and revocation
     method: external
     reason: Verify real issuer statements against source and USD holds across restart. Deny detached reads and delayed replies after Vault lock or profile switch.

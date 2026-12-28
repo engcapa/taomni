@@ -27,6 +27,13 @@ impl WorkerActor {
         match self {
             Self::Claude(_) => ResolvedAdapter::ClaudeCode,
             Self::Codex(_) => ResolvedAdapter::Codex,
+            Self::Acp(actor)
+                if actor
+                    .negotiated()
+                    .is_some_and(|c| c.version == AcpProtocolVersion::V2) =>
+            {
+                ResolvedAdapter::AcpV2
+            }
             Self::Acp(_) => ResolvedAdapter::Acp,
         }
     }
@@ -131,6 +138,7 @@ pub(crate) enum ResolvedAdapter {
     ClaudeCode,
     Codex,
     Acp,
+    AcpV2,
 }
 impl ResolvedAdapter {
     pub(super) fn binary<'a>(
@@ -138,12 +146,23 @@ impl ResolvedAdapter {
         config: &'a SupervisorConfig,
         codex: Option<&'a str>,
         acp: Option<&'a str>,
-    ) -> &'a str {
-        match self {
+    ) -> Result<&'a str, OrchestrationError> {
+        Ok(match self {
             Self::ClaudeCode => &config.claude_binary,
             Self::Codex => codex.unwrap_or("codex"),
             Self::Acp => acp.unwrap_or("gemini"),
-        }
+            // V2 requires an explicit host-selected executable. Never
+            // discover one from an agent name or fall back to Gemini v1.
+            Self::AcpV2 => acp
+                .filter(|path| Path::new(path).is_absolute())
+                .ok_or_else(|| {
+                    OrchestrationError::new(
+                        ErrorCode::ToolUnavailable,
+                        false,
+                        "orch.error.unsupportedAgent",
+                    )
+                })?,
+        })
     }
 }
 
@@ -169,7 +188,28 @@ pub(crate) fn resolve_provider_model(
         ));
     }
     let lower = trimmed.to_ascii_lowercase();
-    if lower.starts_with("acp-v2") || lower.starts_with("acp v2") {
+    if lower == "acp-v2" || lower.starts_with("acp-v2:") {
+        let suffix = trimmed.split_once(':').map(|(_, m)| m.trim());
+        if suffix.is_some_and(str::is_empty) {
+            return Err(OrchestrationError::new(
+                ErrorCode::InvalidInput,
+                false,
+                "orch.error.unsupportedAgent",
+            ));
+        }
+        return Ok(ResolvedProviderModel {
+            adapter: ResolvedAdapter::AcpV2,
+            provider_instance: "acp",
+            model: explicit_model
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .or(suffix)
+                .map(ToOwned::to_owned),
+        });
+    }
+    if (lower.starts_with("acp-v") || lower.starts_with("acp v"))
+        && !matches!(lower.as_str(), "acp-v1" | "acp v1")
+    {
         return Err(OrchestrationError::new(
             ErrorCode::ToolUnavailable,
             false,
@@ -409,8 +449,12 @@ pub(crate) async fn spawn_and_submit_actor(
     ),
     ActorLaunchFailure,
 > {
-    let resolved =
-        resolve_provider_model(agent_id, explicit_model).map_err(|error| ActorLaunchFailure {
+    let (resolved, binary) = resolve_provider_model(agent_id, explicit_model)
+        .and_then(|resolved| {
+            let binary = resolved.adapter.binary(config, codex_binary, acp_binary)?;
+            Ok((resolved, binary.to_owned()))
+        })
+        .map_err(|error| ActorLaunchFailure {
             error,
             // Resolver runs before any process constructor. This is the only
             // deterministic no-launch proof; adapter spawn errors remain unknown.
@@ -421,10 +465,6 @@ pub(crate) async fn spawn_and_submit_actor(
                 liveness: super::adapters::LivenessState::ExitedReclaimed,
             }),
         })?;
-    let binary = resolved
-        .adapter
-        .binary(config, codex_binary, acp_binary)
-        .to_owned();
     if extra_env
         .iter()
         .any(|(key, _)| key == "TAOMNI_MANAGED_PROVIDER")
@@ -483,7 +523,7 @@ pub(crate) async fn spawn_and_submit_actor(
             }
             Ok((WorkerActor::Codex(a), rx, resolved))
         }
-        ResolvedAdapter::Acp => {
+        ResolvedAdapter::Acp | ResolvedAdapter::AcpV2 => {
             let cwd_str = cwd.to_string_lossy().into_owned();
             let mut args = vec!["--acp".into()];
             if let Some(ref m) = resolved.model {
@@ -499,7 +539,11 @@ pub(crate) async fn spawn_and_submit_actor(
                     binary,
                     args,
                     worktree_cwd: cwd,
-                    requested_version: AcpProtocolVersion::V1,
+                    requested_version: if resolved.adapter == ResolvedAdapter::AcpV2 {
+                        AcpProtocolVersion::V2
+                    } else {
+                        AcpProtocolVersion::V1
+                    },
                     attempt_epoch: claim.epoch as u64,
                     context_generation: claim.epoch as u64,
                     proxy_url: config.proxy_url.clone(),
@@ -676,4 +720,30 @@ fn resume_requires_an_exact_positive_provider_receipt() {
     assert!(verify_session(Ok(("replacement".into(), Resumed)), Some("expected")).is_err());
     assert!(verify_session(Ok(("".into(), Resumed)), None).is_err());
     assert!(verify_session(Ok(("expected".into(), Resumed)), Some("expected")).is_ok());
+}
+
+#[test]
+fn r88_explicit_acp_v2_never_inherits_v1_defaults_or_preview_aliases() {
+    let cfg = SupervisorConfig {
+        claude_binary: "claude".into(),
+        cli_binary: None,
+        worktree_base_dir: PathBuf::new(),
+        default_repo_root: None,
+        proxy_url: None,
+    };
+    for label in ["acp-v2-preview", "ACP v2 Preview", "acp-v2:", "acp-v3"] {
+        assert!(resolve_provider_model(label, None).is_err());
+    }
+    let v1 = resolve_provider_model("ACP · Gemini", None).unwrap();
+    assert_eq!(v1.adapter, ResolvedAdapter::Acp);
+    assert_eq!(v1.adapter.binary(&cfg, None, None).unwrap(), "gemini");
+    let v2 = resolve_provider_model("acp-v2:example", None).unwrap();
+    assert_eq!(v2.adapter, ResolvedAdapter::AcpV2);
+    assert_eq!(v2.provider_instance, v1.provider_instance);
+    assert_eq!(v2.model.as_deref(), Some("example"));
+    assert!(v2.adapter.binary(&cfg, None, None).is_err());
+    assert!(v2.adapter.binary(&cfg, None, Some("gemini")).is_err());
+    let executable = std::env::current_exe().unwrap();
+    let path = executable.to_str().unwrap();
+    assert_eq!(v2.adapter.binary(&cfg, None, Some(path)).unwrap(), path);
 }
