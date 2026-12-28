@@ -8,6 +8,7 @@ pub(crate) mod pending;
 pub(crate) mod protocol;
 pub(crate) mod resource;
 pub(crate) mod rewrite;
+pub(crate) mod service;
 pub(crate) mod sessions;
 use crate::viewer::is_owned_temp;
 use crate::viewer::paths::{ScopedRoot, display, file_name};

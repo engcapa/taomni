@@ -5,7 +5,21 @@ use crate::browser::local::{
     runtime::SessionRoot,
 };
 use crate::browser::model::BrowserError;
-fn rekey(i: &mut ServiceInner, s: &LocalSession, root: Arc<SessionRoot>) -> LocalOpened {
+struct Replacement {
+    opened: LocalOpened,
+    previous: Option<Arc<LocalSession>>,
+}
+
+impl Replacement {
+    fn finish(self) -> LocalOpened {
+        if let Some(old) = self.previous {
+            old.cancel_network();
+        }
+        self.opened
+    }
+}
+
+fn rekey(i: &mut ServiceInner, s: &LocalSession, root: Arc<SessionRoot>) -> Replacement {
     replace_scope(i, s, root, s.network.as_ref().map(Network::renew))
 }
 fn replace_scope(
@@ -13,7 +27,7 @@ fn replace_scope(
     s: &LocalSession,
     root: Arc<SessionRoot>,
     network: Option<Network>,
-) -> LocalOpened {
+) -> Replacement {
     let next = Arc::new(LocalSession {
         token: new_token(),
         nonce: new_token(),
@@ -35,10 +49,10 @@ fn replace_scope(
         proxy_mode: s.proxy_mode.clone(),
         network,
     });
-    if let Some(old) = install_session(i, &s.tab_id, next.clone()) {
-        old.cancel_network()
+    Replacement {
+        previous: i.install(&s.tab_id, next.clone()),
+        opened: opened_from_session(&next),
     }
-    opened_from_session(&next)
 }
 impl LocalService {
     /// Never enlarge a temporary attachment grant, revive a retired token or
@@ -50,7 +64,7 @@ impl LocalService {
         token: &str,
         raw: Option<&str>,
     ) -> Result<LocalOpened, BrowserError> {
-        let mut i = lock_inner(&self.state);
+        let mut i = self.scope.active()?;
         let s = current_tab(&i, tab, owner)?;
         if s.token != token || s.source.is_temp() || !s.allow_network {
             return Err(grant::stale("preview-network-subject"));
@@ -64,12 +78,14 @@ impl LocalService {
             .transpose()
             .map_err(|_| grant::policy("preview-network-origin"))?;
         let network = net.with_origin(origin);
-        Ok(replace_scope(&mut i, &s, s.root.clone(), Some(network)))
+        let replaced = replace_scope(&mut i, &s, s.root.clone(), Some(network));
+        drop(i);
+        Ok(replaced.finish())
     }
 
     pub(crate) fn project_rows(&self) -> Result<Vec<Row>, BrowserError> {
-        let i = lock_inner(&self.state);
-        let mut rows = project::load(&self.state.paths)?
+        let i = self.scope.active()?;
+        let mut rows = project::load(&self.paths)?
             .iter()
             .map(Authority::row)
             .collect::<Vec<_>>();
@@ -89,8 +105,8 @@ impl LocalService {
         tab: Option<(&str, &str)>,
         mut scope: Authority,
     ) -> Result<Option<LocalOpened>, BrowserError> {
-        let mut i = lock_inner(&self.state);
-        let paths = &self.state.paths;
+        let mut i = self.scope.active()?;
+        let paths = &self.paths;
         let current = tab
             .map(|(id, token)| {
                 let s = current_tab(&i, id, owner)?;
@@ -124,25 +140,31 @@ impl LocalService {
             rows.push(scope);
             project::save(paths, &rows)?;
         }
-        Ok(current
+        let replaced = current
             .zip(root)
-            .map(|(s, r)| rekey(&mut i, &s, Arc::new(r))))
+            .map(|(s, r)| rekey(&mut i, &s, Arc::new(r)));
+        drop(i);
+        Ok(replaced.map(Replacement::finish))
     }
     pub(crate) fn remove_projects(
         &self,
         selected: impl Fn(&Row) -> bool,
     ) -> Result<Vec<LocalOpened>, BrowserError> {
-        let mut i = lock_inner(&self.state);
-        let mut rows = project::load(&self.state.paths)?;
+        let mut i = self.scope.active()?;
+        let mut rows = project::load(&self.paths)?;
         let before = rows.len();
         rows.retain(|r| !selected(&r.row()));
         if rows.len() != before {
-            project::save(&self.state.paths, &rows)?
+            project::save(&self.paths, &rows)?
         }
-        let affected=i.sessions.values().filter(|s|matches!(s.root.as_ref(),SessionRoot::Project{scope,..} if selected(&scope.row()))).cloned().collect::<Vec<_>>();
-        Ok(affected
+        let affected = i.sessions.values()
+            .filter(|s| matches!(s.root.as_ref(), SessionRoot::Project { scope, .. } if selected(&scope.row())))
+            .cloned().collect::<Vec<_>>();
+        let replaced = affected
             .into_iter()
             .map(|s| rekey(&mut i, &s, s.base_root.clone()))
-            .collect())
+            .collect::<Vec<_>>();
+        drop(i);
+        Ok(replaced.into_iter().map(Replacement::finish).collect())
     }
 }

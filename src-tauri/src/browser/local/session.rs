@@ -13,10 +13,9 @@ use crate::browser::model::{BrowserError, BrowserLocalGrant, Caps, ErrorCode, MA
 use crate::browser::network::EgressMode;
 use crate::proxy::{AppProxyConfig, ResolvedProxy};
 use crate::runtime::paths::ProfilePaths;
-use crate::viewer::local_html::pending::PendingGrants;
-use crate::viewer::local_html::sessions::{OwnershipError, SessionBook, TokenIndex};
-use std::collections::HashMap;
-use std::sync::{Arc, LazyLock, Mutex, MutexGuard, Weak};
+use crate::viewer::local_html::service::{Profile, Registry, Scope};
+use crate::viewer::local_html::sessions::OwnershipError;
+use std::sync::{Arc, LazyLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use uuid::Uuid;
 
@@ -24,39 +23,8 @@ const GRANT_TTL: Duration = Duration::from_millis(grant::GRANT_TTL_MS);
 const MAX_ID_LEN: usize = 128;
 const PROXY_MODES: [&str; 3] = ["app", "custom", "none"];
 
-#[derive(Default)]
-struct ServiceInner {
-    grants: PendingGrants,
-    sessions: SessionBook<LocalSession>,
-}
-
-struct ServiceState {
-    scope: u64,
-    #[allow(dead_code)] // kept for Core diagnostics/introspection
-    paths: ProfilePaths,
-    grant_ttl: Duration,
-    inner: Mutex<ServiceInner>,
-}
-
-#[derive(Default)]
-struct Registry {
-    next_scope: u64,
-    services: HashMap<u64, Weak<ServiceState>>,
-    tokens: TokenIndex<LocalSession>,
-}
-
-static REGISTRY: LazyLock<Mutex<Registry>> = LazyLock::new(|| Mutex::new(Registry::default()));
-
-fn registry() -> MutexGuard<'static, Registry> {
-    REGISTRY.lock().unwrap_or_else(|error| error.into_inner())
-}
-
-fn lock_inner(state: &ServiceState) -> MutexGuard<'_, ServiceInner> {
-    state
-        .inner
-        .lock()
-        .unwrap_or_else(|error| error.into_inner())
-}
+type ServiceInner = Profile<LocalSession>;
+static REGISTRY: LazyLock<Arc<Registry<LocalSession>>> = LazyLock::new(Default::default);
 
 fn now_ms() -> u64 {
     SystemTime::now()
@@ -69,11 +37,11 @@ fn new_token() -> String {
     Uuid::new_v4().simple().to_string()
 }
 
-/// Handle returned from `open`, `reload` and `set_network`. Contains the
-/// model `LocalPreview` plus the generation the service assigned.
-/// Profile-scoped local HTML service used by Core.
+/// Legacy projection and network policy for a Core-managed profile.
 pub struct LocalService {
-    state: Arc<ServiceState>,
+    scope: Scope<LocalSession>,
+    paths: ProfilePaths,
+    grant_ttl: Duration,
 }
 
 impl LocalService {
@@ -82,19 +50,11 @@ impl LocalService {
     }
 
     fn with_grant_ttl(paths: ProfilePaths, grant_ttl: Duration) -> Self {
-        let mut reg = registry();
-        reg.next_scope = reg.next_scope.saturating_add(1);
-        let scope = reg.next_scope;
-        reg.services.retain(|_, weak| weak.strong_count() > 0);
-        let state = Arc::new(ServiceState {
-            scope,
+        Self {
+            scope: REGISTRY.scope(),
             paths,
             grant_ttl,
-            inner: Mutex::new(ServiceInner::default()),
-        });
-        reg.services.insert(scope, Arc::downgrade(&state));
-        drop(reg);
-        Self { state }
+        }
     }
 
     #[cfg(test)]
@@ -104,12 +64,14 @@ impl LocalService {
 
     #[allow(dead_code)]
     pub fn paths(&self) -> &ProfilePaths {
-        &self.state.paths
+        &self.paths
     }
 
     #[cfg(test)]
     pub(crate) fn active_tabs(&self) -> usize {
-        lock_inner(&self.state).sessions.len()
+        self.scope
+            .active()
+            .map_or(0, |profile| profile.sessions.len())
     }
 
     /// Issue a one-time short-lived grant for a real regular HTML file.
@@ -160,7 +122,7 @@ impl LocalService {
             return Err(grant::stale("module-file-changed"));
         }
         let grant_id = new_token();
-        let ttl = self.state.grant_ttl;
+        let ttl = self.grant_ttl;
         let expires_at = now_ms().saturating_add(ttl.as_millis() as u64);
         let record = GrantRecord {
             grant_id: grant_id.clone(),
@@ -177,27 +139,7 @@ impl LocalService {
             expires_at,
             expires_at_instant: Instant::now() + ttl,
         };
-        let mut cancelled = Vec::new();
-        {
-            let mut inner = lock_inner(&self.state);
-            if inner.sessions.profile_generation() != Some(profile_generation) {
-                let mut reg = registry();
-                inner.grants.clear();
-                cancelled = inner
-                    .sessions
-                    .switch_generation(&mut reg.tokens, profile_generation);
-            }
-            if let Err(error) = inner.grants.insert(record, Instant::now()) {
-                drop(inner);
-                for session in &cancelled {
-                    session.cancel_network();
-                }
-                return Err(error.into());
-            }
-        }
-        for session in &cancelled {
-            session.cancel_network();
-        }
+        self.scope.issue(record)?;
         Ok(BrowserLocalGrant {
             grant_id,
             path: entry.display_path,
@@ -216,7 +158,7 @@ impl LocalService {
         owner_window: &str,
     ) -> Result<LocalGrantSummary, BrowserError> {
         grant::validate_owner_window(owner_window)?;
-        let inner = lock_inner(&self.state);
+        let inner = self.scope.active()?;
         inner
             .grants
             .peek(
@@ -243,8 +185,10 @@ impl LocalService {
         {
             return Err(grant::policy("attachment-handoff-only"));
         }
-        let mut inner = lock_inner(&self.state);
-        let ServiceInner { grants, sessions } = &mut *inner;
+        let mut inner = self.scope.active()?;
+        let ServiceInner {
+            grants, sessions, ..
+        } = &mut *inner;
         grants
             .transfer_attachment(
                 id,
@@ -266,8 +210,10 @@ impl LocalService {
     ) -> Result<LocalGrant, BrowserError> {
         grant::validate_owner_window(owner_window)?;
         let record = {
-            let mut inner = lock_inner(&self.state);
-            let ServiceInner { grants, sessions } = &mut *inner;
+            let mut inner = self.scope.active()?;
+            let ServiceInner {
+                grants, sessions, ..
+            } = &mut *inner;
             grants.consume(
                 grant_id,
                 owner_window,
@@ -304,11 +250,10 @@ impl LocalService {
         }
         let entry_identity = verify_entry(&grant_value.root, &record.name, Some(&record.identity))?;
         let network = network_for(allow_network, proxy.as_ref())?;
-        let mut inner = lock_inner(&self.state);
+        let mut inner = self.scope.active()?;
         if inner.sessions.profile_generation() != Some(record.profile_generation.as_str()) {
             return Err(grant::stale("grant-generation"));
         }
-        let record = inner.grants.finish_open(record, Instant::now())?;
         let replacing = inner.sessions.contains(tab_id);
         if !replacing && inner.sessions.len() >= MAX_LOCAL_PREVIEWS {
             return Err(BrowserError::new(ErrorCode::TooLarge, true).detail("too-many-previews"));
@@ -319,12 +264,9 @@ impl LocalService {
         let project = if record.source.is_temp() {
             None
         } else {
-            super::project::remembered_for(
-                &self.state.paths,
-                &record.canonical_path,
-                &entry_identity,
-            )?
+            super::project::remembered_for(&self.paths, &record.canonical_path, &entry_identity)?
         };
+        let record = inner.grants.finish_open(record, Instant::now())?;
         let root = project
             .map(Arc::new)
             .unwrap_or_else(|| grant_value.root.clone());
@@ -349,7 +291,7 @@ impl LocalService {
             nonce,
             network,
         });
-        let old = install_session(&mut inner, tab_id, session.clone());
+        let old = inner.install(tab_id, session.clone());
         drop(inner);
         if let Some(old) = old {
             old.cancel_network();
@@ -371,7 +313,7 @@ impl LocalService {
         validate_tab_id(tab_id)?;
         grant::validate_owner_window(owner_window)?;
         validate_proxy_mode(proxy_mode)?;
-        let mut inner = lock_inner(&self.state);
+        let mut inner = self.scope.active()?;
         let existing = current_tab(&inner, tab_id, owner_window)?;
         let entry_identity = verify_entry(&existing.root, &existing.entry_name, None)?;
         let network = network_for(allow_network, proxy.as_ref())?;
@@ -397,7 +339,7 @@ impl LocalService {
             nonce: new_token(),
             network,
         });
-        let old = install_session(&mut inner, tab_id, session.clone());
+        let old = inner.install(tab_id, session.clone());
         drop(inner);
         if let Some(old) = old {
             old.cancel_network();
@@ -418,7 +360,7 @@ impl LocalService {
         validate_tab_id(tab_id)?;
         grant::validate_owner_window(owner_window)?;
         validate_proxy_mode(proxy_mode)?;
-        let mut inner = lock_inner(&self.state);
+        let mut inner = self.scope.active()?;
         let existing = current_tab(&inner, tab_id, owner_window)?;
         let network = network_for(allow_network, proxy.as_ref())?;
         let document_generation = next_generation(&mut inner);
@@ -443,7 +385,7 @@ impl LocalService {
             nonce: new_token(),
             network,
         });
-        let old = install_session(&mut inner, tab_id, session.clone());
+        let old = inner.install(tab_id, session.clone());
         drop(inner);
         if let Some(old) = old {
             old.cancel_network();
@@ -456,54 +398,21 @@ impl LocalService {
     pub fn close_tab(&self, tab_id: &str, owner_window: &str) -> Result<(), BrowserError> {
         validate_tab_id(tab_id)?;
         grant::validate_owner_window(owner_window)?;
-        let mut inner = lock_inner(&self.state);
-        let removed = {
-            let mut reg = registry();
-            inner
-                .sessions
-                .close_owned(&mut reg.tokens, tab_id, owner_window)
-                .map_err(stale_owner)?
-        };
-        drop(inner);
-        if let Some(existing) = removed {
-            existing.cancel_network();
-        }
-        Ok(())
+        self.scope
+            .close_document(tab_id, owner_window)
+            .map_err(stale_owner)
     }
 
     /// Remove every outstanding Mail-owned handoff and live read-only token
     /// in this physical identity. Other modules, identities, and ordinary
     /// local documents are unaffected.
     pub(crate) fn revoke_mail(&self) {
-        let mut i = lock_inner(&self.state);
-        i.grants.revoke_source(LocalSource::MailAttachment);
-        let removed = {
-            let mut reg = registry();
-            i.sessions
-                .remove_where(&mut reg.tokens, |v| v.source == LocalSource::MailAttachment)
-        };
-        drop(i);
-        for s in removed {
-            s.cancel_network();
-        }
+        self.scope.revoke_source(LocalSource::MailAttachment);
     }
 
     /// Window destroyed: drop every session and pending grant owned by it.
     pub fn close_window(&self, window_label: &str) -> usize {
-        let mut inner = lock_inner(&self.state);
-        let mut removed_grants = inner.grants.revoke_owner(window_label);
-        let sessions = {
-            let mut reg = registry();
-            inner.sessions.remove_where(&mut reg.tokens, |session| {
-                session.owner_window == window_label
-            })
-        };
-        drop(inner);
-        for session in &sessions {
-            session.cancel_network();
-        }
-        removed_grants += sessions.len();
-        removed_grants
+        self.scope.close_window(window_label)
     }
 
     #[allow(dead_code)]
@@ -514,18 +423,7 @@ impl LocalService {
     /// Revoke all sessions, transports and grants for this service (lock,
     /// restore, permission tightening or explicit teardown).
     pub fn invalidate_all(&self) -> usize {
-        let mut inner = lock_inner(&self.state);
-        let grants = inner.grants.len();
-        inner.grants.clear();
-        let sessions: Vec<Arc<LocalSession>> = {
-            let mut reg = registry();
-            inner.sessions.drain(&mut reg.tokens)
-        };
-        drop(inner);
-        for session in &sessions {
-            session.cancel_network();
-        }
-        grants + sessions.len()
+        self.scope.invalidate_all()
     }
 
     #[allow(dead_code)]
@@ -552,47 +450,13 @@ impl LocalService {
     }
 }
 
-impl Drop for LocalService {
-    fn drop(&mut self) {
-        let scope = self.state.scope;
-        let sessions: Vec<Arc<LocalSession>> = {
-            let mut inner = lock_inner(&self.state);
-            inner.grants.clear();
-            let mut reg = registry();
-            reg.services.remove(&scope);
-            inner.sessions.drain(&mut reg.tokens)
-        };
-        for session in &sessions {
-            session.cancel_network();
-        }
-    }
-}
-
 /// Process-wide teardown invoked before temporary viewer dirs are removed.
 pub fn shutdown() {
-    let (mut sessions, services): (Vec<Arc<LocalSession>>, Vec<Arc<ServiceState>>) = {
-        let mut reg = registry();
-        let sessions = reg.tokens.take_all();
-        let services = reg.services.values().filter_map(Weak::upgrade).collect();
-        (sessions, services)
-    };
-    for state in services {
-        let mut inner = lock_inner(&state);
-        inner.grants.clear();
-        for session in inner.sessions.take_detached() {
-            if !sessions.iter().any(|known| Arc::ptr_eq(known, &session)) {
-                sessions.push(session);
-            }
-        }
-    }
-    for session in &sessions {
-        session.cancel_network();
-    }
+    REGISTRY.shutdown();
 }
 
-/// Look up the live session for a capability token (used by the protocol).
 pub(crate) fn lookup_token(token: &str) -> Option<Arc<LocalSession>> {
-    registry().tokens.lookup(token)
+    REGISTRY.lookup(token)
 }
 
 /// Convenience wrapper matching Core's preferred phrasing for local HTML
@@ -679,14 +543,4 @@ fn current_tab(
 
 fn next_generation(inner: &mut ServiceInner) -> u64 {
     inner.sessions.next_generation()
-}
-
-/// Insert a new session for a tab and swap the global token index entry.
-fn install_session(
-    inner: &mut ServiceInner,
-    tab_id: &str,
-    session: Arc<LocalSession>,
-) -> Option<Arc<LocalSession>> {
-    let mut reg = registry();
-    inner.sessions.install(&mut reg.tokens, tab_id, session)
 }

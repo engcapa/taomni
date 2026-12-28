@@ -51,8 +51,7 @@ impl<S> TokenIndex<S> {
         self.by_token.get(token).cloned()
     }
 
-    /// Process teardown only; detach all token authorities before acquiring
-    /// individual service locks (never invert the normal lock order).
+    #[cfg(test)]
     pub(crate) fn take_all(&mut self) -> Vec<Arc<S>> {
         self.by_token.drain().map(|(_, session)| session).collect()
     }
@@ -170,11 +169,6 @@ impl<S: LiveSession> SessionBook<S> {
         let removed = self.drain(index);
         self.profile_generation = Some(generation.to_string());
         removed
-    }
-
-    /// Process-wide shutdown only, after its index has already been detached.
-    pub(crate) fn take_detached(&mut self) -> Vec<Arc<S>> {
-        self.tabs.drain().map(|(_, session)| session).collect()
     }
 }
 

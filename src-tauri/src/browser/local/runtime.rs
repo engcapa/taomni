@@ -45,6 +45,16 @@ impl crate::viewer::local_html::sessions::LiveSession for LocalSession {
     }
 }
 
+impl crate::viewer::local_html::service::ManagedSession for LocalSession {
+    fn source(&self) -> LocalSource {
+        self.source
+    }
+
+    fn cancel(&self) {
+        self.cancel_network();
+    }
+}
+
 impl LocalSession {
     pub(crate) fn context(&self) -> PreviewContext {
         PreviewContext::new(
