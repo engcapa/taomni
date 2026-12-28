@@ -92,7 +92,7 @@
 | [v0.6.13](https://github.com/engcapa/taomni/releases/tag/v0.6.13) | 2026-12-25 | 542 | `c2454a5a7c42eebf133397d81c0abb8aaeff15a528969c05fc363d267514c91b` |
 | [v0.6.14](https://github.com/engcapa/taomni/releases/tag/v0.6.14) | 2026-12-27 | 542 | `c2454a5a7c42eebf133397d81c0abb8aaeff15a528969c05fc363d267514c91b` |
 
-另核对 v0.6.14 Windows x64 安装包 `Taomni_0.6.14_x64-setup.exe`（40,629,318 字节，SHA-256 `17ef0ca035e7caadf083b6b23b40246d6d7a6927d938fea1ab62920fc6153142`）、分离签名和 latest.json。版本、Windows 下载地址与签名一致，`node scripts/verify-updater-signatures.mjs` 通过。仅验证 updater 签名，未启动安装器、未验证 Authenticode、未读取用户 profile。本机样本与元数据位于忽略目录 `qa-ui-auto-report/_local/bv2-history/`。
+另核对 v0.6.14 Windows x64 安装包 `Taomni_0.6.14_x64-setup.exe`（40,629,318 字节，SHA-256 `17ef0ca035e7caadf083b6b23b40246d6d7a6927d938fea1ab62920fc6153142`）、分离签名和 latest.json。版本、Windows 下载地址与签名一致，`node scripts/verify-updater-signatures.mjs` 通过。仅验证 updater 签名，未启动安装器、未读取用户 profile。随后在相同 SHA-256 的安装包上运行 Windows Get-AuthenticodeSignature，结果为 NotSigned，SignatureType 为 None。updater 分离签名与 Windows 代码签名分别记录。本机样本与元数据位于忽略目录 `qa-ui-auto-report/_local/bv2-history/`。
 
 **2026-12-28 同名残留验证**　`41cfc7741` 的 TC-BV2-001 在 Windows 隔离 QA profile 写入无执行代码的未签名 `tao-browser` 清单、旧版本指针、保留数据和过时的启用偏好。启动及重启后，原生 `plugin_list` 均只返回 disabled 占位项，版本 `0.0.0`，有错误原因，保留数据，host、frontend、tabs、commands、permissions 均为空。版本目录、指针、清单和资料文件内容原样保留，未生成 runtime 或新代码。相邻 TC-BROWSER-005 正常重启和延后恢复时旧站点请求计数保持不变。两个用例均走真实 Windows QA Release。前者是合成残留，后者是相同版本重启，均未安装生产应用。
 

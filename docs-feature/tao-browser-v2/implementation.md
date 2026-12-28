@@ -61,7 +61,7 @@
 | [01C](#task-01c) | 独立本地预览与授权 | 00B | V-01、V-02 | R-03 | IN_PROGRESS（`feat/browser-v2`，Core 已接管文件授权、资源协议、profile 生命周期、离线文档和显式恢复事务；生产窗口、IPC 和可联网的旧适配层仍待切换） |
 | [01D](#task-01d) | 本地策略与备份兼容 | 01C | V-02、V-10 | R-02、R-03 | IN_PROGRESS（`feat/browser-v2`，独立策略行、普通身份目录窄解析、旧档兼容原语；生产迁移尚未接入、前置未验收） |
 | [01E](#task-01e) | 链接、Browser 会话与旧远控入口 | 01A、01C、01D | V-02、V-03、V-16 | R-02、R-15 | IN_PROGRESS（`feat/browser-v2`，书签分派、最近连接及 JSON/CSV 往返已接入；默认询问与旧在线入口切换待完成） |
-| [01F](#task-01f) | Core Settings 与预览 UI | 01B、01C、01D、01E | V-01、V-02、V-13 | R-03 | IN_PROGRESS（`feat/browser-v2`，Settings 目录与深链解析准备；保留旧页面，最终组及预览 UI 待前置） |
+| [01F](#task-01f) | Core Settings 与预览 UI | 01B、01C、01D、01E | V-01、V-02、V-13 | R-03 | IN_PROGRESS（`feat/browser-v2`，已修正分离窗预览、键盘与字号，Settings 目录和深链已准备；最终组及强制离线待前置） |
 | [01G](#task-01g) | 删除在线运行链并验证 Core-only | 01A～01F、01H | V-00、V-01、V-02、V-03、V-13 | R-01、R-04 | PLANNED |
 | [01H](#task-01h) | 抽取出口转发适配库 | 00A | V-03、V-09 | R-08 | IN_REVIEW（`feat/browser-v2`，Windows 实测通过；前置及托管未验收） |
 | [02A](#task-02a) | 原型供应链和签名包 | 00A | V-04 | R-05 | PLANNED |
@@ -145,6 +145,8 @@
 
 - **刷新与异步操作**　`c622ab000` 按文档处理保存、刷新、网络确认和偏好重试，`9c96865f7` 将刷新校验移出 profile 锁，提交前复核同一会话，关窗或复用标签后不再发布旧结果。实际 Windows 基线与修复后的回归分列于[开发记录](development-checkpoints.md)。
 
+- **取消与跨窗授权**　`dcb7c8750` 在取消、失效和分派失败时归还未使用授权，已接手或消耗的授权不受影响。TC-BV2-005 新增到期前拒绝及恢复卡片检查。`3771cd89b` 将跨窗授权改为转移原记录，保留文件身份、有效期和文档代次。新增 TC-BV2-TRANSFER-001，通过主窗口工作区打开分离窗已有文件并核对关闭重开。Windows B 6/6、N 分两批 2/2 和 8/8、扩展 Rust 258 项通过。检查分离窗截图发现工具栏样式缺失，后续扩充用例，见[本地记录](development-checkpoints.md#cp-01c--returning-and-moving-preview-grants-2026-12-28)。
+
 <a id="task-01d"></a>
 ### TASK-01D　本地策略与备份兼容
 
@@ -176,6 +178,8 @@
 - **qa-ui-auto 覆盖增强**　增强或承接 TC-BROWSER-008、TC-BROWSER-070、TC-BROWSER-071、TC-FILE-OPEN-009、TC-FILE-OPEN-010、TC-UIC-DLG-browser-local-proxy。拟补 `TC-BV2-008`（B+N，`TC-BV2-008-settings-core.testcase.yaml`）。
 - **新增步骤与通过条件**　用旧 ask 和自定义代理升级，搜索中英文 HTML、代理、链接。旧锚点到正确新组，无空页。启用脚本后远程资源仍零出网，桥消息不自动分派。取消外链、切换应用代理，脏稿不丢。
 - **checkpoint（独立准备）**　Settings catalog 校验唯一组与条目归属、旧 Browser 目录单独装配与旧锚点解析；未来 `web-links`/`file-open-local-html` 仅在有效目录中存在时解析，现有用户可见页面、旧组和顺序保持不变。46 项 settings/navigation 单测通过，最终原型 UI、真实迁移和联网策略移除仍待前置；TC-BV2-008 不提前伪造验收。IN_PROGRESS，非 DONE。
+
+- **分离窗与字号**　`f1ed86106` 修复分离窗未载入 viewer 样式的问题，设备和模式支持分组键盘操作，并适配应用字号。TC-BV2-005 共 126 步、TC-BV2-TRANSFER-001 共 68 步。该版本实际 Windows Browser 18/18、Native 5/5 回执核对通过，包含 10px 浅色、18px 深色和分离窗截图。旧联网入口仍在，尚无 OS 输入法及最终 Settings 验收，见[本地记录](development-checkpoints.md#cp-01c--01f--detached-control-layout-and-application-typography-2026-12-28)。
 
 <a id="task-01g"></a>
 ### TASK-01G　删除在线运行链并验证 Core-only
