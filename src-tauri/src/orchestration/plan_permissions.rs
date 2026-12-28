@@ -70,8 +70,8 @@ impl OrchestrationStore {
         }
         let changed=self.conn.execute(
             "INSERT INTO settings(key,value_json,updated_at)
-             SELECT 'model.plan.v1.'||t.id,json_object('generation',?3,'run',?2),?4
-             FROM tasks t WHERE t.id=?1 AND t.run_id=?2 AND t.agent_id='Claude Code' AND t.parent_task_id IS NULL
+             SELECT 'model.plan.v1.'||t.id,json_object('generation',?3,'run',?2,'agent',t.agent_id),?4
+             FROM tasks t WHERE t.id=?1 AND t.run_id=?2 AND t.agent_id IN ('Claude Code','Codex') AND t.parent_task_id IS NULL
                 AND t.active_dispatch_id IS NULL AND json_extract(t.spec_json,'$.planOnly')=1",
              params![task,run,self.generation(),now]
         ).map_err(|e|store_err("approve personal model plan",e))?;
@@ -83,7 +83,9 @@ impl OrchestrationStore {
     pub(in crate::orchestration) fn approved_model_plan(&self, task: &str) -> Result<bool> {
         self.conn.query_row(
             "SELECT EXISTS(SELECT 1 FROM tasks t JOIN settings s ON s.key='model.plan.v1.'||t.id
-               WHERE t.id=?1 AND t.agent_id='Claude Code' AND t.parent_task_id IS NULL
+               WHERE t.id=?1 AND t.agent_id IN ('Claude Code','Codex') AND t.parent_task_id IS NULL
+                 AND (json_extract(s.value_json,'$.agent')=t.agent_id
+                   OR (t.agent_id='Claude Code' AND json_type(s.value_json,'$.agent') IS NULL))
                  AND json_extract(t.spec_json,'$.planOnly')=0
                  AND json_extract(s.value_json,'$.generation')=?2 AND json_extract(s.value_json,'$.run')=t.run_id)",
             params![task,self.generation()],|r|r.get(0),

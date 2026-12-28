@@ -74,8 +74,12 @@ test("inclusive request charge authority requires an explicit supported billing 
   const ordinary = prepare(format({ pricing: null, billing: [{ ...issuer, provider: "claude-code" }] }), {});
   assert.notEqual(plan.digest, ordinary.digest);
   assert.deepEqual(plan.lines, ["TAOMNI_BILLING_AUTHORITIES_JSON=" + JSON.stringify([trusted])]);
+  const codex = { ...issuer, canGuaranteeRequestCharge: true };
+  const other = prepare(format({ pricing: null, billing: [codex] }), {});
+  assert.notEqual(plan.digest, other.digest);
+  assert.deepEqual(other.lines, ["TAOMNI_BILLING_AUTHORITIES_JSON=" + JSON.stringify([codex])]);
   for (const override of [{ canGuaranteeRequestCharge: 1 }, { canGuaranteeRequestCharge: "true" },
-    { canGuaranteeRequestCharge: null }, { provider: "codex" }, { requestNanoUsd: "1" }]) {
+    { canGuaranteeRequestCharge: null }, { provider: "acp" }, { requestNanoUsd: "1" }]) {
     assert.throws(() => prepare(format({ pricing: null, billing: [{ ...trusted, ...override }] }), {}));
   }
 });

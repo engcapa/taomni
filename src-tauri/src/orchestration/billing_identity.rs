@@ -70,7 +70,8 @@ impl Identity {
     }
 
     pub(super) fn can_guarantee_charge(&self) -> Result<bool, OrchestrationError> {
-        Ok(self.provider == "claude-code" && self.authority()?.can_guarantee_request_charge)
+        Ok(matches!(self.provider.as_str(), "claude-code" | "codex")
+            && self.authority()?.can_guarantee_request_charge)
     }
 
     fn authority(&self) -> Result<Issuer, OrchestrationError> {

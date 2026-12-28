@@ -355,6 +355,9 @@ pub(super) fn prepare(ctx: &HomeContext<'_>) -> Result<PathBuf, OrchestrationErr
         if actual != expected {
             return Err(missing_context());
         }
+        if broker && ctx.provider == "codex" {
+            private_directory(&home.join(".codex")).map_err(|_| missing_context())?;
+        }
         if !broker && expected.billing.is_some() {
             verify_home_credential(
                 &home,
@@ -376,6 +379,10 @@ pub(super) fn prepare(ctx: &HomeContext<'_>) -> Result<PathBuf, OrchestrationErr
         .map_err(|_| unavailable())?;
     let initialized = (|| {
         private_directory(&home)?;
+        if broker && ctx.provider == "codex" {
+            // CODEX_HOME must already exist. Never seed auth.json for the broker.
+            ensure_private_directory(&home.join(".codex"))?;
+        }
         if let Some(bytes) = credential.filter(|_| !broker) {
             let (dir, name) = credential_target(ctx.provider).ok_or_else(unavailable)?;
             let dir = home.join(dir);

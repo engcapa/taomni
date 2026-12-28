@@ -39,20 +39,65 @@ fn orchestration_native_reviewed_model_denial() {
         .on_thread_start(install_test_authority)
         .build()
         .unwrap();
-    runtime.block_on(run());
+    runtime.block_on(run(false));
 }
 
-async fn run() {
+const RESPONSES_WORKER: &str = r#"#!/usr/bin/python3
+import http.client, json, os, sys, re
+assert os.environ["HOME"]=="/home/worker"
+assert os.environ["CODEX_HOME"]=="/home/worker/.codex"
+assert not os.path.exists("/home/worker/.codex/auth.json")
+assert os.environ["TAOMNI_MODEL_PLACEHOLDER"]=="taomni-local"
+assert "OPENAI_API_KEY" not in os.environ
+assert "ANTHROPIC_API_KEY" not in os.environ
+assert sys.argv[-3:]==["app-server","--listen","stdio://"]
+assert sys.argv[1:-3:2]==["-c"]*len(sys.argv[2:-3:2])
+assert 'model_provider="taomni"' in sys.argv
+assert 'model="gpt-example"' in sys.argv
+config=sys.argv[2]
+assert 'supports_websockets=false' in config and 'request_max_retries=0' in config
+port=int(re.search(r'base_url="http://127[.]0[.]0[.]1:(\d+)/v1"',config).group(1))
+assert [x.split(':')[0].strip() for x in open('/proc/net/dev').readlines()[2:]] == ["lo"]
+payload=json.dumps({"model":"gpt-example","store":False,"stream":True,
+ "input":[{"type":"message","role":"user","content":[{"type":"input_text","text":"hosted denial"}]}],
+ "client_metadata":{"value":"local-only"},"tools":[{"type":"function","name":"local-only"}]})
+for target in ("/v1/messages", "/v1/responses"):
+    conn=http.client.HTTPConnection("127.0.0.1",port,timeout=20)
+    conn.request("POST",target,payload,{"content-type":"application/json","authorization":"Bearer local-only"})
+    response=conn.getresponse()
+    assert response.status == 403, response.status
+    assert json.loads(response.read())["error"]["type"]=="permission_error"
+    conn.close()
+print("denied-both")
+"#;
+
+#[test]
+#[ignore = "hosted Linux only, requires matching CLI, Python and unprivileged namespaces"]
+fn orchestration_native_reviewed_responses_denial() {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .on_thread_start(install_test_authority)
+        .build()
+        .unwrap();
+    runtime.block_on(run(true));
+}
+
+async fn run(codex: bool) {
+    let script = if codex { RESPONSES_WORKER } else { WORKER };
     let cli = PathBuf::from(std::env::var_os("TAOMNI_QA_CLI").unwrap())
         .canonicalize()
         .unwrap();
     let temp = tempfile::tempdir().unwrap();
     let worker = temp.path().canonicalize().unwrap().join("worker");
-    fs::write(&worker, WORKER).unwrap();
+    fs::write(&worker, script).unwrap();
     fs::set_permissions(&worker, fs::Permissions::from_mode(0o700)).unwrap();
-    let mut config = document();
+    let mut config = if codex {
+        responses_tests::config()
+    } else {
+        document()
+    };
     config["cliSha256"] = json!(contract::digest(&fs::read(&cli).unwrap()));
-    config["workerSha256"] = json!(contract::digest(WORKER.as_bytes()));
+    config["workerSha256"] = json!(contract::digest(script.as_bytes()));
     let (f, prepared) = fixture_for(&worker, Some(&cli), config).await;
     let plan = prepared.unwrap();
     let state = &f.state;
@@ -66,6 +111,7 @@ async fn run() {
     cmd.env_clear()
         .env("PATH", "/usr/bin:/bin")
         .env("ANTHROPIC_API_KEY", "must-be-removed")
+        .env("OPENAI_API_KEY", "must-be-removed")
         .args(linux_sandbox::base_args())
         .arg("--ro-bind")
         .arg(&cli)
@@ -80,8 +126,12 @@ async fn run() {
             "/home/worker",
         ]);
     plan.attach(&mut cmd, &guard);
+    if codex {
+        cmd.args(["app-server", "--listen", "stdio://"]);
+    } else {
+        cmd.arg("--print");
+    }
     let mut child = cmd
-        .arg("--print")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::inherit())
@@ -106,6 +156,10 @@ async fn run() {
     .expect("no pending model request");
     assert!(request["body"].as_str().unwrap().contains("hosted denial"));
     assert!(!request.to_string().contains("local-only"));
+    if codex {
+        assert_eq!(request["provider"], "codex");
+        assert_eq!(request["endpoint"], "https://api.openai.com/v1/responses");
+    }
     let decline =
         json!({"operationId":request["operationId"],"review":request["review"],"allow":false});
     assert!(f.call("detached", decline.clone()).is_err());

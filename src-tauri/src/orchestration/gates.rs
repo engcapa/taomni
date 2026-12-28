@@ -272,6 +272,8 @@ impl OrchestrationStore {
                 "provider.accounts".into(),
                 #[cfg(target_os = "linux")]
                 "model.review".into(),
+                #[cfg(target_os = "linux")]
+                "model.responses".into(),
             ],
             generation: self.generation.clone(),
             watermark_seq: watermark.to_string(),

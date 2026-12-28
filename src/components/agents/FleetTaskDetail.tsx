@@ -1,3 +1,4 @@
+import { canReviewModel } from "../../lib/orchestration/modelReview";
 import { useEffect, useState, type KeyboardEvent } from "react";
 import {
   AlertTriangle,
@@ -107,9 +108,9 @@ export function FleetTaskDetail({
   const proposals = useOrchestrationStore((s) => s.capabilities.includes("document.proposals"));
   const documentPlan = proposals && label === "main" && task?.requestedScope?.includes("document.edit")
     ? JSON.stringify([generation, task.runId, task.id, task.revision]) : null;
-  const hasBroker = useOrchestrationStore((s) => s.capabilities.includes("model.review"));
+  const hasBroker = useOrchestrationStore((s) => canReviewModel(task?.agentId, s.capabilities));
   const modelPlan = hasBroker && label === "main" && task?.requestedScope?.includes("model.request")
-    ? JSON.stringify([generation, task.runId, task.id, task.revision]) : null;
+    ? JSON.stringify([generation, task.runId, task.id, task.revision, task.agentId]) : null;
   const fileStatPlan = label === "main" && task?.requestedScope?.includes("fs.stat")
     ? JSON.stringify([generation, task.runId, task.id, task.revision]) : null;
   const draftKey = JSON.stringify([task?.id, task?.activeDispatchId, task?.review?.id]);
@@ -266,7 +267,7 @@ export function FleetTaskDetail({
         <FleetDocumentHistory generation={generation} taskId={task.id} />}
 
       {connected && modelPlan && !readOnly && !task.planOnly && task.activeDispatchId &&
-        task.dispatchState === "active" && <FleetModelReview taskId={task.id}
+        task.dispatchState === "active" && <FleetModelReview agentId={task.agentId} taskId={task.id}
           dispatchId={task.activeDispatchId} generation={generation} />}
 
       {task.review && <SectionTabs className="flex gap-4 border-b border-[var(--taomni-card-border)]" aria-label={t("orchestration.thread")}>
@@ -345,6 +346,7 @@ export function FleetTaskDetail({
               checked={modelTarget === modelPlan} disabled={Boolean(busyAction)}
               onChange={(event) => setModelTarget(event.target.checked ? modelPlan : null)} />
             {t("orchestration.modelPlanApprove")}
+            {task.agentId === "Codex" && t("orchestration.modelResponses")}
           </label>}
           {fileStatPlan && <label className="flex min-h-6 items-center gap-2">
             <input className="taomni-checkbox" type="checkbox" data-testid="fleet-approve-file-stat"

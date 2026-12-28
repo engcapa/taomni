@@ -1,3 +1,4 @@
+import { canReviewModel } from "../../lib/orchestration/modelReview";
 import { useState } from "react";
 import { useOrchestrationStore } from "../../stores/orchestrationStore";
 import { useT } from "../../lib/i18n";
@@ -41,7 +42,7 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
   const builtIn = leadAgent === "Taomni Built-in";
   const { connected, capabilities, error, generation, windowLabel } = useOrchestrationStore();
   const canRequestRedis = !builtIn && windowLabel === "main" && capabilities.includes("run.plan") && capabilities.includes("run.tools");
-  const canRequestModel = canRequestRedis && capabilities.includes("model.review") && leadAgent === "Claude Code";
+  const canRequestModel = canRequestRedis && canReviewModel(leadAgent, capabilities);
   const selectedModel = canRequestModel && modelReview;
   const canPropose = canRequestRedis && capabilities.includes("document.proposals");
   const canInspect = capabilities.includes("local.inspect");
@@ -166,6 +167,7 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
           {t("orchestration.modelPlan")}
         </label>}
         {selectedModel && <p>{t("orchestration.modelPlanDetail")}</p>}
+        {selectedModel && leadAgent === "Codex" && <p>{t("orchestration.modelResponses")}</p>}
         {canRequestRedis && <label className="flex min-h-6 items-center gap-2">
           <input className="taomni-checkbox" type="checkbox" data-testid="fleet-request-redis-version"
             checked={redis} disabled={selectedModel || !connected || submitting} onChange={(e) => setRedis(e.target.checked)} />

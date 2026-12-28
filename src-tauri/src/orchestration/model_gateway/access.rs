@@ -82,8 +82,8 @@ impl Bound {
         let raw: String = store
             .conn
             .query_row(
-                "SELECT spec_json FROM tasks WHERE id=?1",
-                [&self.task],
+                "SELECT spec_json FROM tasks WHERE id=?1 AND agent_id=?2",
+                [&self.task, self.manifest.agent()],
                 |row| row.get(0),
             )
             .map_err(|_| denied())?;
@@ -126,21 +126,26 @@ impl Bound {
         grant.authorize(
             "model.request",
             &[SensitivityLabel::Public, SensitivityLabel::Internal],
-            "model:anthropic",
+            self.manifest.destination(),
             self.epoch,
             now,
             None,
         )?;
         let grant = grant_lineage::dispatch_binding(store, &self.run, &self.dispatch, now)?;
         let profile = service.data_dir().ok_or_else(denied)?;
-        let login =
-            provider_accounts::login_for(store, profile, "claude-code", Some(&self.dispatch), now)?
-                .ok_or_else(denied)?;
+        let login = provider_accounts::login_for(
+            store,
+            profile,
+            self.manifest.provider(),
+            Some(&self.dispatch),
+            now,
+        )?
+        .ok_or_else(denied)?;
         if !reserved_slot(login.slot.as_deref())
             || provider_home::current_billing_identity(
                 profile,
                 &self.dispatch,
-                "claude-code",
+                self.manifest.provider(),
                 service.generation(),
                 now,
             )?

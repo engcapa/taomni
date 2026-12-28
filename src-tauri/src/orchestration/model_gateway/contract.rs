@@ -13,13 +13,19 @@ use std::{
 
 pub(super) const MAX_INPUT: usize = 512 * 1024;
 pub(super) const MAX_RESPONSE: u64 = 8 * 1024 * 1024;
-pub(super) const URL: &str = "https://api.anthropic.com/v1/messages";
+#[derive(Clone, Copy, Deserialize, PartialEq, Eq)]
+enum Protocol {
+    #[serde(rename = "taomni.messages.v1")]
+    Messages,
+    #[serde(rename = "taomni.responses.v1")]
+    Responses,
+}
 const MAX_TOOL_COUNT: usize = 128;
 
 #[derive(Clone, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct Manifest {
-    protocol: String,
+    protocol: Protocol,
     pub(super) model: String,
     pub(super) max_output_tokens: u64,
     pub(super) max_requests: u32,
@@ -84,10 +90,13 @@ fn fingerprint(path: &Path) -> Result<String> {
 impl Manifest {
     pub(crate) fn parse(provider: &str, bytes: &[u8]) -> Result<Self> {
         let value: Self = serde_json::from_slice(bytes).map_err(|_| denied())?;
-        if provider != "claude-code"
-            || value.protocol != "taomni.messages.v1"
-            || !value.model.starts_with("claude-")
-            || !(8..=96).contains(&value.model.len())
+        let prefix = match value.protocol {
+            Protocol::Messages => "claude-",
+            Protocol::Responses => "gpt-",
+        };
+        if provider != value.provider()
+            || !value.model.starts_with(prefix)
+            || !(prefix.len() + 1..=96).contains(&value.model.len())
             || !value
                 .model
                 .bytes()
@@ -103,10 +112,45 @@ impl Manifest {
         Ok(value)
     }
 
+    pub(super) fn responses(&self) -> bool {
+        self.protocol == Protocol::Responses
+    }
+
+    pub(super) fn provider(&self) -> &'static str {
+        match self.protocol {
+            Protocol::Messages => "claude-code",
+            Protocol::Responses => "codex",
+        }
+    }
+
+    pub(super) fn agent(&self) -> &'static str {
+        match self.protocol {
+            Protocol::Messages => "Claude Code",
+            Protocol::Responses => "Codex",
+        }
+    }
+
+    pub(super) fn endpoint(&self) -> &'static str {
+        match self.protocol {
+            Protocol::Messages => "https://api.anthropic.com/v1/messages",
+            Protocol::Responses => "https://api.openai.com/v1/responses",
+        }
+    }
+
+    pub(super) fn destination(&self) -> &'static str {
+        match self.protocol {
+            Protocol::Messages => "model:anthropic",
+            Protocol::Responses => "model:openai",
+        }
+    }
+
     pub(in crate::orchestration) fn ceiling(
         &self,
         identity: &crate::orchestration::billing_identity::Identity,
     ) -> Result<Option<crate::orchestration::billing_ceiling::Ceiling>> {
+        if self.provider() != identity.provider {
+            return Err(denied());
+        }
         self.all_in_request_nano_usd
             .as_deref()
             .map(|price| {
@@ -181,7 +225,7 @@ fn safe_text(s: &str) -> bool {
             .any(|v| v.bytes().take_while(u8::is_ascii_hexdigit).count() >= 32)
 }
 
-fn safe_fields(value: &Value) -> bool {
+pub(super) fn safe_fields(value: &Value) -> bool {
     match value {
         Value::Object(fields) => fields.iter().all(|(k, v)| safe_text(k) && safe_fields(v)),
         Value::Array(items) => items.iter().all(safe_fields),
@@ -200,20 +244,34 @@ pub(super) fn project(
     if method != Method::POST
         || uri.scheme().is_some()
         || uri.authority().is_some()
-        || uri.path() != "/v1/messages"
-        || !matches!(uri.query(), None | Some("beta=true"))
+        || headers.get_all("content-type").iter().count() != 1
         || headers.contains_key("content-encoding")
         || headers.contains_key("upgrade")
         || !headers
             .get("content-type")
             .and_then(|h| h.to_str().ok())
             .is_some_and(|s| s.split(';').next() == Some("application/json"))
+        || bytes.is_empty()
+        || bytes.len() > MAX_INPUT
+    {
+        return Err(denied());
+    }
+    if manifest.responses() {
+        if uri.path() != "/v1/responses"
+            || uri.query().is_some()
+            || headers.contains_key("anthropic-version")
+            || headers.contains_key("anthropic-beta")
+        {
+            return Err(denied());
+        }
+        return super::responses::project(manifest, bytes);
+    }
+    if uri.path() != "/v1/messages"
+        || !matches!(uri.query(), None | Some("beta=true"))
         || headers
             .get("anthropic-version")
             .and_then(|h| h.to_str().ok())
             != Some("2023-06-01")
-        || bytes.is_empty()
-        || bytes.len() > MAX_INPUT
     {
         return Err(denied());
     }

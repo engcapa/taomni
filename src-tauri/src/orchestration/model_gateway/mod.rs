@@ -20,6 +20,7 @@ use tokio_util::sync::CancellationToken;
 mod access;
 mod contract;
 mod relay;
+mod responses;
 mod review;
 mod route;
 pub(super) use contract::Manifest;
@@ -147,7 +148,7 @@ impl Plan {
             .arg("--")
             .arg(&self.cli)
             .arg("--taomni-model-bridge-v1")
-            .arg("claude-code")
+            .arg(self.manifest.provider())
             .arg(&self.manifest.model)
             .arg(self.manifest.max_output_tokens.to_string())
             .arg(&self.manifest.worker_sha256);

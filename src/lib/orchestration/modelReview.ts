@@ -1,6 +1,6 @@
 import { validCeiling, type ChargeCeiling } from "./chargeCeiling";
 
-export type ModelTarget = { generation: string; taskId: string; dispatchId: string };
+export type ModelTarget = { agentId: string; generation: string; taskId: string; dispatchId: string };
 export type ModelRoute = { mode: "settings" | "direct" } | { mode: "custom"; url: string };
 
 type Base = { generation: string; dispatchId: string };
@@ -9,6 +9,7 @@ export type ModelTicket = Identified & {
   review: string;
   ceiling?: ChargeCeiling | null;
   taskId: string;
+  provider?: "codex" | "claude-code";
   model: string;
   endpoint: string;
   accountAlias: string;
@@ -42,6 +43,43 @@ export function validModelRoute(route: ModelRoute): boolean {
   }
 }
 
+export function canReviewModel(agent: string | undefined, capabilities: readonly string[]): boolean {
+  return capabilities.includes("model.review")
+    && (agent === "Claude Code" || (agent === "Codex" && capabilities.includes("model.responses")));
+}
+
+function matchesProvider(report: ModelTicket, target: ModelTarget) {
+  if (typeof report.model !== "string") return false;
+  if (target.agentId === "Codex") {
+    return report.provider === "codex" && report.endpoint === "https://api.openai.com/v1/responses"
+      && /^gpt-[a-z0-9.-]{1,92}$/.test(report.model);
+  }
+  return target.agentId === "Claude Code" && (report.provider === undefined || report.provider === "claude-code")
+    && report.endpoint === "https://api.anthropic.com/v1/messages"
+    && /^claude-[a-z0-9.-]{1,89}$/.test(report.model);
+}
+
+function responsesBody(body: Record<string, unknown>): boolean {
+  if (!Object.keys(body).every((k) => ["model", "stream", "store", "max_output_tokens", "input", "tools",
+    "tool_choice", "parallel_tool_calls", "reasoning", "instructions"].includes(k))) return false;
+  const limit = body.max_output_tokens;
+  if (body.instructions !== undefined && typeof body.instructions !== "string") return false;
+  if (body.reasoning !== undefined && (!body.reasoning || typeof body.reasoning !== "object"
+    || Object.keys(body.reasoning).join() !== "effort" || !("effort" in body.reasoning)
+    || typeof body.reasoning.effort !== "string"
+    || !["none", "minimal", "low", "medium", "high", "xhigh"].includes(body.reasoning.effort))) return false;
+  return body.stream === true && body.store === false && body.parallel_tool_calls === false
+    && body.tool_choice === "none" && Array.isArray(body.tools) && !body.tools.length
+    && typeof limit === "number" && Number.isSafeInteger(limit) && limit > 0 && limit <= 65536
+    && Array.isArray(body.input) && body.input.length > 0 && body.input.length <= 1024
+    && body.input.every((item) => item?.type === "message" && Object.keys(item).length === 3
+      && ["user", "system", "developer", "assistant"].includes(item.role)
+      && Array.isArray(item.content) && item.content.length > 0 && item.content.length <= 1024
+      && item.content.every((block: Record<string, unknown>) => typeof block?.text === "string"
+        && Object.keys(block).length === 2
+        && (block.type === "input_text" || (item.role === "assistant" && block.type === "output_text"))));
+}
+
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 
 export function validReport(report: ModelReport, target: ModelTarget): boolean {
@@ -51,9 +89,8 @@ export function validReport(report: ModelReport, target: ModelTarget): boolean {
   if (report.status !== "pending" && report.status !== "sending") {
     return ["dispatched", "confirmed", "failed", "unknown"].includes(report.status);
   }
-  if (!validCeiling(report.ceiling) || report.taskId !== target.taskId || report.endpoint !== "https://api.anthropic.com/v1/messages"
+  if (!validCeiling(report.ceiling) || report.taskId !== target.taskId || !matchesProvider(report, target)
     || typeof report.review !== "string" || !/^[a-f0-9]{64}$/.test(report.review)
-    || typeof report.model !== "string" || !/^claude-[a-z0-9.-]{1,89}$/.test(report.model)
     || typeof report.accountAlias !== "string" || !/^[a-f0-9]{16}$/.test(report.accountAlias)
     || !Number.isSafeInteger(report.expiresAtMs)
     || (report.exercise !== undefined && typeof report.exercise !== "boolean")
@@ -65,7 +102,9 @@ export function validReport(report: ModelReport, target: ModelTarget): boolean {
     || (report.beta !== null && (typeof report.beta !== "string" || !/^[a-zA-Z0-9,. -]{1,1024}$/.test(report.beta)))) return false;
   try {
     const body = JSON.parse(report.body);
-    return body.model === report.model && Array.isArray(body.messages) && body.messages.length > 0
+    if (body?.model !== report.model) return false;
+    if (target.agentId === "Codex") return report.beta === null && responsesBody(body);
+    return Array.isArray(body.messages) && body.messages.length > 0
       && Number.isSafeInteger(body.max_tokens) && body.max_tokens > 0 && body.max_tokens <= 65536;
   } catch {
     return false;

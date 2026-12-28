@@ -22,7 +22,7 @@ const EXECUTABLE: &str = "/run/taomni/provider";
 const MAX_CONNECTIONS: usize = 4;
 const MAX_INPUT: u64 = 640 * 1024;
 const MAX_OUTPUT: u64 = 9 * 1024 * 1024;
-const IDLE: Duration = Duration::from_secs(180);
+const IDLE: Duration = Duration::from_secs(250);
 
 // Defence in depth. Core binds the listener only to a private, signed,
 // independently admitted dispatch. This test is not an authorization token.
@@ -99,6 +99,65 @@ fn accept(listener: TcpListener) {
     }
 }
 
+// Supply a custom provider via global CLI overrides. The worker cannot
+// supply its own provider command, port or transport through this launch.
+fn codex_command(port: u16, model: &str, limit: &str, args: &[String]) -> Option<Command> {
+    if port == 0
+        || args != ["app-server", "--listen", "stdio://"]
+        || !model.starts_with("gpt-")
+        || model.len() <= 4
+        || !valid_model(model, limit)
+    {
+        return None;
+    }
+    let provider = format!(
+        r#"model_providers.taomni={{name="Taomni",base_url="http://127.0.0.1:{port}/v1",wire_api="responses",env_key="TAOMNI_MODEL_PLACEHOLDER",request_max_retries=0,stream_max_retries=0,stream_idle_timeout_ms=260000,supports_websockets=false,requires_openai_auth=false}}"#
+    );
+    let mut cmd = Command::new(EXECUTABLE);
+    for setting in [
+        provider.as_str(),
+        r#"model_provider="taomni""#,
+        &format!(r#"model="{model}""#),
+        r#"sandbox_mode="read-only""#,
+        r#"approval_policy="on-request""#,
+        r#"web_search="disabled""#,
+        "analytics.enabled=false",
+        "check_for_update_on_startup=false",
+    ] {
+        cmd.arg("-c").arg(setting);
+    }
+    for key in [
+        "OPENAI_API_KEY",
+        "CODEX_API_KEY",
+        "OPENAI_BASE_URL",
+        "OPENAI_ORG_ID",
+        "OPENAI_PROJECT_ID",
+        "ANTHROPIC_API_KEY",
+        "ANTHROPIC_AUTH_TOKEN",
+        "HTTPS_PROXY",
+        "HTTP_PROXY",
+        "ALL_PROXY",
+        "https_proxy",
+        "http_proxy",
+        "all_proxy",
+    ] {
+        cmd.env_remove(key);
+    }
+    cmd.env("CODEX_HOME", "/home/worker/.codex")
+        .env("TAOMNI_MODEL_PLACEHOLDER", "taomni-local")
+        .env("NO_PROXY", "127.0.0.1,localhost")
+        .args(args);
+    Some(cmd)
+}
+
+fn valid_model(model: &str, limit: &str) -> bool {
+    limit.parse::<u64>().is_ok_and(|n| (1..=65536).contains(&n))
+        && model.len() <= 96
+        && model
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'.' | b'-'))
+}
+
 fn command(provider: &str, port: u16, args: &[String]) -> Option<Command> {
     if port == 0 || args.is_empty() {
         return None;
@@ -128,13 +187,8 @@ fn command(provider: &str, port: u16, args: &[String]) -> Option<Command> {
 }
 
 fn worker_arguments(model: &str, limit: &str, args: &[String]) -> Option<Vec<String>> {
-    let budget = limit.parse::<u64>().ok()?;
     if !model.starts_with("claude-")
-        || model.len() > 96
-        || !(1..=65536).contains(&budget)
-        || !model
-            .bytes()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'.' | b'-'))
+        || !valid_model(model, limit)
         || args.is_empty()
         || args.iter().any(|s| s.starts_with("--model="))
     {
@@ -178,9 +232,6 @@ pub(super) fn run(args: &[String]) -> ExitCode {
     let [provider, model, limit, expected, args @ ..] = args else {
         return fail;
     };
-    let Some(args) = worker_arguments(model, limit, args) else {
-        return fail;
-    };
     if !mounted() || !verified_worker(expected) {
         return fail;
     }
@@ -190,15 +241,24 @@ pub(super) fn run(args: &[String]) -> ExitCode {
     let Ok(endpoint) = listener.local_addr() else {
         return fail;
     };
-    let Some(mut worker) = command(provider, endpoint.port(), &args) else {
+    let worker = match provider.as_str() {
+        "codex" => codex_command(endpoint.port(), model, limit, args),
+        "claude-code" => worker_arguments(model, limit, args)
+            .and_then(|args| command(provider, endpoint.port(), &args))
+            .map(|mut worker| {
+                worker.env("CLAUDE_CODE_MAX_OUTPUT_TOKENS", limit).args([
+                    "--strict-mcp-config",
+                    "--disable-slash-commands",
+                    "--tools",
+                    "Read,Glob,Grep",
+                ]);
+                worker
+            }),
+        _ => None,
+    };
+    let Some(mut worker) = worker else {
         return fail;
     };
-    worker.env("CLAUDE_CODE_MAX_OUTPUT_TOKENS", limit).args([
-        "--strict-mcp-config",
-        "--disable-slash-commands",
-        "--tools",
-        "Read,Glob,Grep",
-    ]);
     if thread::Builder::new()
         .spawn(move || accept(listener))
         .is_err()
@@ -252,5 +312,50 @@ mod tests {
         assert!(Connection::acquire(&count).is_none());
         guards.pop();
         assert!(Connection::acquire(&count).is_some());
+    }
+    #[test]
+    fn r110_codex_uses_pinned_stdio_and_only_the_local_non_retrying_provider() {
+        let mut args = vec!["app-server".into(), "--listen".into(), "stdio://".into()];
+        for (port, model, limit) in [
+            (0, "gpt-test", "10"),
+            (10, "gpt-", "10"),
+            (1, "claude-x", "1"),
+            (1, "gpt-x", "0"),
+            (1, "gpt-a\n", "100"),
+            (2, "gpt-x", "65537"),
+        ] {
+            assert!(codex_command(port, model, limit, &args).is_none());
+        }
+        let cmd = codex_command(8532, "gpt-example", "200", &args).unwrap();
+        assert_eq!(cmd.get_program(), EXECUTABLE);
+        let env = cmd.get_envs().collect::<std::collections::HashMap<_, _>>();
+        assert!(env[std::ffi::OsStr::new("OPENAI_API_KEY")].is_none());
+        assert_eq!(
+            env[std::ffi::OsStr::new("TAOMNI_MODEL_PLACEHOLDER")].unwrap(),
+            "taomni-local"
+        );
+        let flags = cmd
+            .get_args()
+            .map(|v| v.to_str().unwrap())
+            .collect::<Vec<_>>();
+        assert!(flags.contains(&r#"approval_policy="on-request""#));
+        assert!(flags.contains(&r#"sandbox_mode="read-only""#));
+        assert!(flags.contains(&r#"web_search="disabled""#));
+        let settings = flags[1];
+        for required in [
+            "http://127.0.0.1:8532/v1",
+            "stream_max_retries=0",
+            "request_max_retries=0",
+            "supports_websockets=false",
+            "wire_api=\"responses\"",
+        ] {
+            assert!(settings.contains(required));
+        }
+        assert_eq!(&flags[flags.len() - 3..], args);
+        assert!(flags.contains(&"model=\"gpt-example\""));
+        args.push("-c".into());
+        assert!(codex_command(8532, "gpt-example", "200", &args).is_none());
+        args[2] = "ws://127.0.0.1:9000".into();
+        assert!(codex_command(8532, "gpt-example", "200", &args[..3]).is_none());
     }
 }

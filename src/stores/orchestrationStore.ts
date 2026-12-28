@@ -3,6 +3,7 @@
  * Connects to desktop `orchestration_*` IPC (and browser preview stub in web QA).
  */
 import { create } from "zustand";
+import { canReviewModel } from "../lib/orchestration/modelReview";
 import {
   orchestrationRequest,
   orchestrationSubscribe,
@@ -316,8 +317,8 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
       || !get().runs.some((r) => r.id === continuationOf.runId && r.createdAtMs === continuationOf.createdAtMs && r.state === "frozen"))) return false;
     const requestedScope = ["worktree:read"];
     if (requestModel) {
-      if (!atomic || !get().capabilities.includes("model.review") || get().windowLabel !== "main" ||
-        leadAgent !== "Claude Code" || allowWrite || requestRedisVersion || requestSqliteDescription ||
+      if (!atomic || !canReviewModel(leadAgent, get().capabilities) || get().windowLabel !== "main" ||
+        allowWrite || requestRedisVersion || requestSqliteDescription ||
         requestDocxRead || requestFileStat || requestDocumentEdit) return false;
       requestedScope.push("model.request");
     }

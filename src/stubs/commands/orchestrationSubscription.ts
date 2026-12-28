@@ -25,7 +25,8 @@ export function subscriptionFixture(
   lines: NonNullable<OrchestrationTask["review"]>["lines"],
 ): OrchestrationSubscriptionSnapshot {
   const fixture = new URLSearchParams(window.location.search).get("fleetFixture");
-  const modelReview = fixture === "model-review" || fixture === "model-exercise";
+  const responsesReview = fixture === "responses-review";
+  const modelReview = responsesReview || fixture === "model-review" || fixture === "model-exercise";
   if (fixture === "profile-review" || fixture === "writer-busy") {
     throw new Error(JSON.stringify({
       code: "RUNTIME_UNAVAILABLE",
@@ -53,18 +54,21 @@ export function subscriptionFixture(
     // provider dispatch or mobile authority.
     ...((fixture === "run-tools" || fixture === "frozen-run")
       ? { windowLabel: "main", capabilities: ["run.tools", "run.plan", "document.proposals"] } : {}),
-    ...(modelReview ? { windowLabel: "main", capabilities: ["run.plan", "run.tools", "model.review", "document.proposals"] } : {}),
+    ...(modelReview ? { windowLabel: "main", capabilities: ["run.plan", "run.tools", "model.review", "document.proposals",
+      ...(responsesReview ? ["model.responses"] : [])] } : {}),
     ...(fixture === "account-review" ? { windowLabel: "main", capabilities: ["provider.accounts"] } : {}),
     ...(usagePricingFixture() ? { capabilities: ["usage-ledger"] } : {}),
     ...(budgetRenewalFixtureActive() ? { windowLabel: "main", capabilities: ["run.tools"] } : {}),
     generation: state.generation,
     watermarkSeq: String(state.seq),
     runs: state.runs.map((run) => fixture === "frozen-run" && run.id === "run-billing-1"
-      ? { ...run, state: "frozen" as const } : run),
+      ? { ...run, state: "frozen" as const }
+      : responsesReview && run.id === "run-billing-1" ? { ...run, leadAgent: "Codex" } : run),
     tasks: state.tasks.map((task) => ({
       ...task,
       ...(modelReview && task.id === "T-141"
-        ? { dispatchState: "active" as const, requestedScope: ["worktree:read", "model.request"] } : {}),
+        ? { agentId: responsesReview ? "Codex" : "Claude Code",
+            dispatchState: "active" as const, requestedScope: ["worktree:read", "model.request"] } : {}),
       ...(fixture === "run-tools" && task.id === "T-141"
         ? { dispatchState: "active" as const, requestedScope: [...(task.requestedScope ?? []), "redis.info_readonly", "viewer.read_docx", "fs.stat", "document.edit"] } : {}),
       ...(fixture === "frozen-run" && task.id === "T-141"

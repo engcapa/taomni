@@ -330,7 +330,10 @@ pub(super) fn mint_dispatch_grant(
               COALESCE(g.destinations_json,CASE WHEN json_array_length(t.requested_scope_json)=2
                 AND EXISTS(SELECT 1 FROM json_each(t.requested_scope_json) WHERE value='model.request')
                 AND EXISTS(SELECT 1 FROM json_each(t.requested_scope_json) WHERE value='worktree:read')
-                THEN '["local:workspace","model:anthropic"]'
+                THEN CASE t.agent_id
+                    WHEN 'Claude Code' THEN '["local:workspace","model:anthropic"]'
+                    WHEN 'Codex' THEN '["local:workspace","model:openai"]'
+                    ELSE '[]' END
                 ELSE '["local","local:workspace","local:desktop","ssh:fixed-session"]' END),
               COALESCE(g.epoch,1),NULL,MIN(?4,COALESCE(g.expires_at,?4)),?5
           FROM tasks t LEFT JOIN delegated_tasks dt ON dt.task_id=t.id

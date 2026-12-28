@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { confirmAppDialog } from "../../lib/appDialogs";
 import { useT } from "../../lib/i18n";
 import {
-  accepted, validModelRoute, validReport,
+  accepted, canReviewModel, validModelRoute, validReport,
   type ModelReport, type ModelRoute, type ModelTarget,
 } from "../../lib/orchestration/modelReview";
 import { useOrchestrationStore } from "../../stores/orchestrationStore";
@@ -30,9 +30,9 @@ export function FleetModelReview(target: ModelTarget) {
   const epoch = useVaultStore((s) => s.securityEpoch);
   const locked = useVaultStore((s) => s.state === "locked" || s.requiresUnlock || s.transitionPending);
   const enabled = useOrchestrationStore((s) => s.connected && s.windowLabel === "main"
-    && s.generation === target.generation && s.capabilities.includes("model.review"));
+    && s.generation === target.generation && canReviewModel(target.agentId, s.capabilities));
   if (locked || !enabled) return null;
-  return <Review key={JSON.stringify([target.generation, target.taskId, target.dispatchId, epoch])}
+  return <Review key={JSON.stringify([target.generation, target.taskId, target.dispatchId, target.agentId, epoch])}
     {...target} epoch={epoch} />;
 }
 
@@ -61,8 +61,9 @@ function Review({ epoch, ...target }: ModelTarget & { epoch: number }) {
     const fleet = useOrchestrationStore.getState();
     return mounted.current && !vault.transitionPending && vault.state !== "locked" && !vault.requiresUnlock
       && vault.securityEpoch === epoch && fleet.connected && fleet.generation === target.generation
-      && fleet.windowLabel === "main" && fleet.capabilities.includes("model.review")
-      && fleet.tasks.some((task) => task.id === target.taskId && task.activeDispatchId === target.dispatchId
+      && fleet.windowLabel === "main" && canReviewModel(target.agentId, fleet.capabilities)
+      && fleet.tasks.some((task) => task.id === target.taskId && task.agentId === target.agentId
+        && task.activeDispatchId === target.dispatchId
         && task.dispatchState === "active" && task.requestedScope?.includes("model.request"));
   };
 
@@ -135,7 +136,7 @@ function Review({ epoch, ...target }: ModelTarget & { epoch: number }) {
       if (!accepted(reply, ticket, allow)) throw new Error();
       if (allow) {
         setReport({ status: "sending", ...request, taskId: target.taskId, operationId: ticket.operationId,
-          review: ticket.review, model: ticket.model, endpoint: ticket.endpoint, accountAlias: ticket.accountAlias,
+          provider: ticket.provider, review: ticket.review, model: ticket.model, endpoint: ticket.endpoint, accountAlias: ticket.accountAlias,
           ceiling: ticket.ceiling, expiresAtMs: ticket.expiresAtMs });
       } else setResult("cancelled");
     } catch {
@@ -150,6 +151,7 @@ function Review({ epoch, ...target }: ModelTarget & { epoch: number }) {
     className="min-w-0 space-y-2 rounded border border-[var(--taomni-card-border)] p-3 text-xs">
     <legend className="font-medium">{t("orchestration.modelTitle")}</legend>
     <p>{t("orchestration.modelHelp")}</p>
+    {target.agentId === "Codex" && <p>{t("orchestration.modelResponses")}</p>}
     <Button ref={read} data-testid="fleet-model-read" busy={busy} onClick={() => void refresh()}>
       {t("orchestration.modelRefresh")}
     </Button>

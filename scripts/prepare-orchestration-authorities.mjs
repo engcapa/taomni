@@ -58,7 +58,7 @@ export function prepare(raw, env) {
   for (const pin of billing) {
     const extras = ["provider", "revokedInstances"];
     if (pin && Object.hasOwn(pin, "canGuaranteeRequestCharge")) {
-      requireValid(pin.provider === "claude-code" && typeof pin.canGuaranteeRequestCharge === "boolean");
+      requireValid(typeof pin.canGuaranteeRequestCharge === "boolean");
       extras.push("canGuaranteeRequestCharge");
     }
     authority(pin, "minimumGeneration", extras);

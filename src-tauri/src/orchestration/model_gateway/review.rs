@@ -3,7 +3,7 @@
 use super::{
     Bound, COMMAND, OrchestrationService, Result,
     access::{Access, check_count},
-    contract::{Projection, URL, digest},
+    contract::{Projection, digest},
     denied, now_ms,
     route::{Choice, Route},
 };
@@ -136,7 +136,8 @@ pub(super) fn request(
             access.epoch,
             access.account,
             access.ceiling,
-            URL,
+            state.manifest.provider(),
+            state.manifest.endpoint(),
             request.beta,
             request.body,
             default_route,
@@ -305,7 +306,8 @@ pub(crate) fn execute(
         let mut view = json!({
             "status":if waiting{"pending"}else{"sending"},"operationId":challenge.operation,
             "taskId":challenge.state.task,"review":challenge.review,"model":challenge.state.manifest.model,
-            "ceiling":challenge.access.ceiling,"accountAlias":challenge.access.account,"expiresAtMs":challenge.expires,"endpoint":URL
+            "ceiling":challenge.access.ceiling,"accountAlias":challenge.access.account,"expiresAtMs":challenge.expires,"endpoint":challenge.state.manifest.endpoint(),
+            "provider":challenge.state.manifest.provider()
         });
         if waiting {
             view["body"] = json!(challenge.request.body);

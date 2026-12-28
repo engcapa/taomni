@@ -3,7 +3,7 @@
 use super::{
     Bound, Result,
     access::Receipt,
-    contract::{self, MAX_INPUT, MAX_RESPONSE, URL},
+    contract::{self, MAX_INPUT, MAX_RESPONSE, Manifest, Projection},
     denied, now_ms,
     review::{self, Challenge, Permit, Registration},
 };
@@ -128,24 +128,53 @@ async fn revoked(challenge: &Arc<Challenge>, permit: Option<&Arc<Permit>>) {
     }
 }
 
+pub(super) fn upstream(
+    client: &reqwest::Client,
+    manifest: &Manifest,
+    projection: &Projection,
+    secret: &str,
+) -> Result<reqwest::Request> {
+    if !manifest.accepts_key(secret) {
+        return Err(denied());
+    }
+    let mut builder = client
+        .post(manifest.endpoint())
+        .header("content-type", "application/json");
+    if manifest.responses() {
+        if projection.beta.is_some() || !projection.stream {
+            return Err(denied());
+        }
+        let auth = zeroize::Zeroizing::new(format!("Bearer {secret}"));
+        let mut key = HeaderValue::from_str(&auth).map_err(|_| denied())?;
+        key.set_sensitive(true);
+        builder = builder
+            .header("authorization", key)
+            .header("accept", "text/event-stream");
+    } else {
+        let mut key = HeaderValue::from_str(secret).map_err(|_| denied())?;
+        key.set_sensitive(true);
+        builder = builder
+            .header("x-api-key", key)
+            .header("anthropic-version", "2023-06-01");
+        if let Some(beta) = &projection.beta {
+            builder = builder.header("anthropic-beta", beta);
+        }
+    }
+    builder
+        .body(projection.body.clone())
+        .build()
+        .map_err(|_| denied())
+}
+
 async fn forward(registration: Registration, permit: Arc<Permit>) -> Result<Response<Body>> {
     let challenge = &registration.challenge;
-    let mut key = HeaderValue::from_str(&permit.key).map_err(|_| denied())?;
-    key.set_sensitive(true);
-    let mut builder = permit
-        .route
-        .client
-        .post(URL)
-        .header("x-api-key", key)
-        .header("anthropic-version", "2023-06-01")
-        .header("content-type", "application/json");
-    if let Some(beta) = &challenge.request.beta {
-        builder = builder.header("anthropic-beta", beta);
-    }
-    let request = builder
-        .body(challenge.request.body.clone())
-        .build()
-        .map_err(|_| denied())?;
+    let manifest = &challenge.state.manifest;
+    let request = upstream(
+        &permit.route.client,
+        manifest,
+        &challenge.request,
+        &permit.key,
+    )?;
     let mut receipt = Receipt::issue(challenge, &permit)?;
     if let Err(e) = current(challenge, Some(&permit)) {
         receipt.finalize("failed")?;
@@ -192,7 +221,11 @@ async fn forward(registration: Registration, permit: Arc<Permit>) -> Result<Resp
         }
         body.extend_from_slice(&chunk);
     }
-    verify_response(&body, stream, &challenge.state.manifest.model, &permit.key)?;
+    if manifest.responses() {
+        body = super::responses::verify(&body, &manifest.model, &permit.key)?;
+    } else {
+        verify_response(&body, stream, &manifest.model, &permit.key)?;
+    }
     current(challenge, Some(&permit))?;
     receipt.finalize("confirmed")?;
     current(challenge, Some(&permit))?;

@@ -650,13 +650,13 @@ impl OrchestrationStore {
         if spec["turnMode"] == "strict" {
             // The CLI estimates spend after requests. It cannot itself
             // prevent an online provider from exceeding a USD ceiling.
-            let online_unbounded = self.approved_model_plan(task_id)?
-                && (!super::billing_admission::bounded_claim(dispatch_id, &spec)
-                    || active_scopes.is_empty());
-            if online_unbounded
-                || !super::run_budget::supports_cap(&agent)
-                || super::run_budget::launch_limit(&spec).is_none()
-            {
+            let bounded = if self.approved_model_plan(task_id)? {
+                !active_scopes.is_empty()
+                    && super::billing_admission::bounded_claim(dispatch_id, &spec)
+            } else {
+                super::run_budget::supports_cap(&agent)
+            };
+            if !bounded || super::run_budget::launch_limit(&spec).is_none() {
                 let scope = active_scopes
                     .first()
                     .cloned()
@@ -692,11 +692,8 @@ impl OrchestrationStore {
         // unless caller explicitly opted into `strictBudget: false` with a known non-zero estimate!
         let strict = spec["turnMode"] == "strict" || explicit_strict.unwrap_or(true);
         let est_nano = if spec["turnMode"] == "strict" {
-            est_nano.filter(|n| {
-                *n > 0
-                    && super::run_budget::supports_cap(&agent)
-                    && super::run_budget::launch_limit(&spec).is_some()
-            })
+            // The provider-specific guarantee was checked before reserving any scope.
+            est_nano.filter(|n| *n > 0)
         } else {
             est_nano
         };

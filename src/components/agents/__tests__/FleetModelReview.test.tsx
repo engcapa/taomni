@@ -189,3 +189,74 @@ it("only accepts the exact disposable phrase during an explicit no-network exerc
   expect(apiCalls()[1][1].request.answer.exercise).toBe(true);
   expect(apiCalls()[1][1].request.answer).not.toHaveProperty("key");
 });
+
+it("projects a Codex text request with no storage or tools and no browser credentials", async () => {
+  window.history.replaceState({}, "", "/?fleetFixture=responses-review");
+  await open();
+  fireEvent.click(el("read"));
+  const body = await screen.findByTestId("fleet-model-body");
+  expect(body).toHaveTextContent("Disposable Codex request");
+  expect(el("target")).toHaveTextContent("https://api.openai.com/v1/responses");
+  expect(JSON.parse(body.textContent!)).toMatchObject({ store: false, tools: [], tool_choice: "none" });
+  expect(screen.queryByTestId("fleet-model-key")).toBeNull();
+  expect(screen.queryByTestId("fleet-model-allow")).toBeNull();
+  act(() => setLocale("zh-CN"));
+  expect(el("review")).toHaveTextContent("禁用工具并设置 store 为 false");
+  fireEvent.click(screen.getByTestId("agents-dispatch-open"));
+  const agent = await screen.findByTestId("fleet-new-run-agent");
+  const model = screen.getByTestId("fleet-request-model");
+  fireEvent.click(model);
+  expect(model).toBeChecked();
+  fireEvent.change(agent, { target: { value: "Codex" } });
+  expect(model).not.toBeChecked();
+  fireEvent.click(model);
+  expect(screen.getByTestId("fleet-request-document-edit")).toBeDisabled();
+  expect(screen.getByTestId("fleet-new-run-scope")).toBeDisabled();
+  fireEvent.change(agent, { target: { value: "ACP · Gemini" } });
+  expect(screen.queryByTestId("fleet-request-model")).toBeNull();
+});
+
+it("withholds the credential field for a crossed provider, model, hosted action or malformed message", async () => {
+  window.history.replaceState({}, "", "/?fleetFixture=responses-review");
+  await open();
+  const original = native();
+  const body = JSON.parse(original.body);
+  for (const change of [
+    { provider: "claude-code" }, { provider: undefined }, { model: "claude-example" },
+    { endpoint: "https://api.anthropic.com/v1/messages" }, { beta: "beta" },
+    ...[{ store: true }, { stream: false }, { max_output_tokens: 65537 }, { tool_choice: "auto" },
+      { previous_response_id: "resp_1" }, { reasoning: { encrypted: true } }, { tools: [{ type: "web_search" }] },
+      { input: [{ type: "message", role: "user", content: [{ type: "input_image", text: "opaque" }] }] },
+    ].map((values) => ({ body: JSON.stringify({ ...body, ...values }) })),
+  ]) {
+    invoke.mockResolvedValueOnce({ ...original, ...change });
+    await act(async () => { fireEvent.click(el("read")); });
+    expect(el("status")).toHaveTextContent("No verified receipt");
+    expect(screen.queryByTestId("fleet-model-key")).toBeNull();
+    expect(screen.queryByTestId("fleet-model-body")).toBeNull();
+  }
+  await readNative();
+  input("key", synthetic);
+  fireEvent.click(el("allow"));
+  expect(await screen.findByTestId("confirm-dialog-message")).toHaveTextContent("api.openai.com");
+  const calls = apiCalls().length;
+  act(() => fleet.setState({ tasks: fleet.getState().tasks.map((task) => ({ ...task, agentId: "Claude Code" })) }));
+  fireEvent.click(screen.getByTestId("confirm-dialog-confirm"));
+  expect(apiCalls()).toHaveLength(calls);
+  expect(screen.queryByTestId("fleet-model-key")).toBeNull();
+  expect(screen.queryByTestId("fleet-model-body")).toBeNull();
+});
+
+it("rescinds a pending Codex approval when its extra capability is withdrawn", async () => {
+  window.history.replaceState({}, "", "/?fleetFixture=responses-review");
+  await open();
+  await readNative();
+  input("key", synthetic);
+  act(() => fleet.setState({ capabilities: ["model.review", "run.tools", "run.plan"] }));
+  expect(screen.queryByTestId("fleet-model-review")).toBeNull();
+  expect(await fleet.getState().createRunWithTasks({
+    projectId: "project", baseRef: "main", objective: "read", leadAgent: "Codex",
+    allowWrite: false, requestModel: true,
+  })).toBe(false);
+  expect(apiCalls()).toHaveLength(1);
+});

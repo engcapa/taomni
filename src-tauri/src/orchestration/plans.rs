@@ -119,7 +119,7 @@ impl OrchestrationStore {
         if model_review
             && (!cfg!(target_os = "linux")
                 || optional_scope.len() != 1
-                || input.lead_agent != "Claude Code")
+                || !matches!(input.lead_agent.as_str(), "Claude Code" | "Codex"))
         {
             return Err(OrchestrationError::new(
                 ErrorCode::ScopeDenied,

@@ -132,23 +132,24 @@ impl Drop for Fixture {
 
 fn install_test_authority() {
     let signer = SigningKey::from_bytes(&[31; 32]);
-    TEST_ISSUERS.with(|slot|slot.replace(Some(json!([{
-        "provider":PROVIDER,"issuer":"fixture","keyId":"test","publicKeyHex":hex::encode(signer.verifying_key().as_bytes()),
+    let pins=[PROVIDER,"codex"].map(|id|json!({
+        "provider":id,"issuer":"fixture","keyId":"test","publicKeyHex":hex::encode(signer.verifying_key().as_bytes()),
         "minimumGeneration":1,"revoked":false,"revokedInstances":[],"canGuaranteeRequestCharge":true
-    }]).to_string())));
+    }));
+    TEST_ISSUERS.with(|slot| slot.replace(Some(json!(pins).to_string())));
 }
 
-fn provision(profile: &Path, manifest: &Value) {
+fn provision(profile: &Path, provider: &str, manifest: &Value) {
     install_test_authority();
     let signer = SigningKey::from_bytes(&[31; 32]);
     let mut dir = profile.to_owned();
-    for name in ["provider-login", PROVIDER, "accounts", "broker-alpha"] {
+    for name in ["provider-login", provider, "accounts", "broker-alpha"] {
         dir.push(name);
         ensure_private_directory(&dir).unwrap();
     }
     let bytes = manifest.to_string();
     let payload=json!({"identity":{
-        "issuer":"fixture","keyId":"test","provider":PROVIDER,"account":"one",
+        "issuer":"fixture","keyId":"test","provider":provider,"account":"one",
         "instance":"opaque","generation":1,"proofId":"proof"
     },"credentialSha256":contract::digest(bytes.as_bytes()),"validFromMs":0,"validUntilMs":i64::MAX}).to_string();
     let signature = signer.sign(&[IDENTITY_DOMAIN, payload.as_bytes()].concat());
@@ -174,10 +175,16 @@ async fn fixture_for(
 ) -> (Fixture, Option<Plan>) {
     let root = tempfile::tempdir().unwrap();
     let profile = root.path();
-    provision(profile, &document);
+    let provider = if document["protocol"] == "taomni.responses.v1" {
+        "codex"
+    } else {
+        PROVIDER
+    };
+    let manifest = Manifest::parse(provider, document.to_string().as_bytes()).unwrap();
+    provision(profile, provider, &document);
     let owner = Arc::new(OrchestrationService::open_persistent(profile, "g").unwrap());
     let epoch = owner.vault_epoch();
-    let mut req = json!({"generation":"g","provider":PROVIDER});
+    let mut req = json!({"generation":"g","provider":provider});
     let list = accounts::execute(
         &owner,
         "main",
@@ -202,7 +209,7 @@ async fn fixture_for(
         let now=now_ms();
         let scope=vec!["worktree:read".to_owned(),"model.request".to_owned()];
         let input=CreateRunParams{project_id:"fixture".into(),base_ref:"main".into(),objective:"review".into(),
-            lead_agent:"Claude Code".into(),policy_ref:None};
+            lead_agent:manifest.agent().into(),policy_ref:None};
         let (run,task,_)=s.create_scoped_plan("desktop-human",&input,&scope[1..],now)?;
         assert!(s.narrow_plan_scope(&run,&["worktree:read".into(),"model.request".into(),"worktree:write".into()]).is_err());
         s.narrow_plan_scope(&run,&scope)?;
@@ -242,7 +249,7 @@ async fn fixture_for(
             plan(
                 profile,
                 &dispatch,
-                PROVIDER,
+                provider,
                 program,
                 Some(bin),
                 &worktree,
@@ -254,7 +261,7 @@ async fn fixture_for(
         let home = provider_home::prepare(&provider_home::HomeContext {
             profile,
             dispatch: &dispatch,
-            provider: PROVIDER,
+            provider: provider,
             generation: "g",
             program,
             worktree: profile,
@@ -267,6 +274,10 @@ async fn fixture_for(
     })
     .await;
     assert!(!home.join(".claude/.credentials.json").exists());
+    assert!(!home.join(".codex/auth.json").exists());
+    if manifest.responses() {
+        assert!(home.join(".codex").is_dir());
+    }
     let state = Arc::new(Bound {
         service: Arc::downgrade(&owner),
         epoch,
@@ -274,7 +285,7 @@ async fn fixture_for(
         task: claim.task_id,
         dispatch,
         lease,
-        manifest: Manifest::parse(PROVIDER, document.to_string().as_bytes()).unwrap(),
+        manifest,
         stop: owner.model_reviews.child().unwrap(),
     });
     (Fixture { root, owner, state }, prepared)
@@ -488,3 +499,6 @@ async fn r101_strict_turn_requires_the_issuer_bound_and_every_live_reservation()
     assert_eq!(changed, 1);
     assert!(f.state.current().is_err());
 }
+
+#[path = "responses_tests.rs"]
+mod responses_tests;
