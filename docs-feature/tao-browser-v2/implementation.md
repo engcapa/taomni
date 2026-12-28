@@ -54,11 +54,11 @@
 
 | 卡 | 标题 | 前置 | 验证 | 风险 | 状态 |
 |---|---|---|---|---|---|
-| [00A](#task-00a) | 入口、数据与兼容基线 | — | V-00 | R-01、R-02 | BLOCKED（历史签名样本与最终 Core-only 升级证据缺失） |
+| [00A](#task-00a) | 入口、数据与兼容基线 | — | V-00 | R-01、R-02 | BLOCKED（已核对八版签名目录，缺隔离升级、同名残留及最终 Core-only 证据） |
 | [00B](#task-00b) | 保留行为与旧断言台账 | 00A | V-01 | R-18 | PLANNED |
 | [01A](#task-01a) | Core 授权、退出和锁定 | 00A | V-03 | R-01 | IN_PROGRESS（`feat/browser-v2`，用户允许独立可实施工作；前置未验收） |
 | [01B](#task-01b) | 应用代理与其他消费者解耦 | 01A | V-03、V-14 | R-04 | IN_PROGRESS（`feat/browser-v2`，Core 代理写事务及共享 staged Book 所有权已抽取；前置、最终授权与验收未完成） |
-| [01C](#task-01c) | 独立本地预览与授权 | 00B | V-01、V-02 | R-03 | IN_PROGRESS（`feat/browser-v2`，本地文件、grant、资源根、关联集、会话 book/token 索引及 capability 解析、磁盘资源读取已由 Core 接管；独立 service/transport、前置未完成） |
+| [01C](#task-01c) | 独立本地预览与授权 | 00B | V-01、V-02 | R-03 | IN_PROGRESS（`feat/browser-v2`，Core 已接管文件授权、资源协议、profile 生命周期、离线文档和显式恢复事务；生产窗口、IPC 和可联网的旧适配层仍待切换） |
 | [01D](#task-01d) | 本地策略与备份兼容 | 01C | V-02、V-10 | R-02、R-03 | IN_PROGRESS（`feat/browser-v2`，独立策略行、普通身份目录窄解析、旧档兼容原语；生产迁移尚未接入、前置未验收） |
 | [01E](#task-01e) | 链接、Browser 会话与旧远控入口 | 01A、01C、01D | V-02、V-03、V-16 | R-02、R-15 | IN_PROGRESS（`feat/browser-v2`，Core URL 校验抽取、旧链接回归；默认询问与会话迁移未接入） |
 | [01F](#task-01f) | Core Settings 与预览 UI | 01B、01C、01D、01E | V-01、V-02、V-13 | R-03 | IN_PROGRESS（`feat/browser-v2`，Settings 目录与深链解析准备；保留旧页面，最终组及预览 UI 待前置） |
@@ -97,7 +97,7 @@
 - **实施与交付**　R/browser/commands.rs、R/commands/mod.rs、scripts/refactor-contracts.mjs。逐个记录 48 条命令的 owner、调用者、权限、存储、替代与拒绝结果，核对候选 slug、历史签名目录及同名残留。另盘点：`session_type=Browser` 的全部调用点（设计 §3.4 表）、链接偏好 `link_target` 的读写方、身份规则（模块/精确主机/子域名）、`platform/proxy` 转发器及两个 browser crate 的引用方。
 - **qa-ui-auto 覆盖增强**　增强或承接 TC-BROWSER-005、TC-MODULES-045。拟补 `TC-BV2-001`（N，`TC-BV2-001-legacy-inventory.testcase.yaml`）。
 - **新增步骤与通过条件**　旧版 QA profile 建普通/临时记录与本地稿件，退出后留存脱敏清单。升级候选重开，旧网站请求为零、未自动安装，旧文件未删。同名目录不得自动认领。
-- **当前 checkpoint**　48 个 IPC 及主要相邻入口的静态盘点已提交。用户确认暂时没有历史签名包或旧 QA 目录，保留缺口并继续其余独立可实施工作。BLOCKED：缺少历史签名目录、旧版真实升级样本及最终 Core-only 升级证据；待补充相应隔离实测，不能视为 DONE 或解除 G-CEF-01。
+- **当前 checkpoint**　48 个 IPC 及主要相邻入口的静态盘点已提交。2026-12-28 已核对 v0.6.7～v0.6.14 正式发行记录和八份签名目录，未发现同名插件，v0.6.14 Windows x64 安装包通过 updater 验签，见[兼容基线 §4](legacy-compatibility-inventory.md)。尚无旧版真实隔离 profile 升级、同名残留及最终 Core-only 候选证据，保留 BLOCKED。独立工作继续，G-CEF-01 未解除。
 
 <a id="task-00b"></a>
 ### TASK-00B　保留行为与旧断言台账
@@ -135,7 +135,9 @@
 - **实施与交付**　R/viewer/local_html/、viewer/loopback.rs、src/lib/openFile/localHtml.ts、workspaceOpenService.ts。按 §3.2 落实 grant、只读根、关联集、CSP、撤销及稳定文档引用。
 - **qa-ui-auto 覆盖增强**　增强或承接 TC-FILE-OPEN-005、TC-FILE-OPEN-006、TC-FILE-OPEN-023、TC-FILE-OPEN-049。拟补 `TC-BV2-005`（B+N，`TC-BV2-005-local-owner.testcase.yaml`）。
 - **新增步骤与通过条件**　从工作区、关联、邮件、临时副本和导出打开 HTML/HTM。CSS/SVG 可见，替换叶文件、越界资源、换窗、过期和快速重开均无串读。只读无保存覆盖，关闭回收，恢复不执行脚本。
-- **checkpoint**　Core `viewer/local_html` 持有文件身份、来源类型、授权根、大小及错误分类；`openFile/localHtml.ts` 持有供旧 provider 调用的打开事务。后续已抽取 pending grant（单次、时效、owner/generation、附件转移）、资源根/临时文件校验、关联集及 CSP 原语，旧运行时作为过渡调用者；进而将真实生产会话 owner、profile/document generation、资源 token 索引和 capability URL 解析迁至 Core `sessions.rs`/`capability.rs`，保留旧适配层现有锁序、异步完成后 revocation recheck 与网络取消。真实生产磁盘资源读取进一步迁至 Core `resource.rs`，原路径/identity/关联集/临时文件所有权、响应转换、撤销检查不变；磁盘读取 checkpoint 新源码 94 个 Rust、实际 Windows Browser 4/4 通过；后续将实际 Explorer 被动缩略图和前端 token-bound 文档桥迁至 Core 所属目录，去掉 Explorer 对旧 Browser 组件的反向依赖，88 项 Vitest、增强 TC-BROWSER-008 的 Windows B 4/4、QA audit 通过；匹配上一隔离 Windows QA Release 共实际 N 10 次（7 PASS、3 FAIL，8 个不同 ID 中 7 个已通过，004 两次同一步骤 223 草稿保留失败；009 第 75 步严格原生提示首次失败、原断言复验全通过）。004 可复现；针对实际 input 聚焦而逻辑 focused 被 lease/tab reset 清除的产品缺陷，已修正当前 owner 的 draft 初始化及迟到 handoff 显示（82 项 Vitest、Windows B 002/014 通过），新建匹配 Release 后 Windows Native 004/017 复验 2/2 全通过（004 原 step 223 及 220–226 全通过；017 独立关闭、磁盘文档保留，通过全部 R1），支持本次修正，但不据此宣称唯一根因或无时序风险；四轮 Native 总计 12 次（9 PASS、3 FAIL），9 个不同 ID 至少一次通过，保留所有历史失败且不视为单一版本全量验收。独立 service/transport 与显式恢复仍待迁移。新增 61 步 TC-BV2-005，Windows Browser 6 项全部通过、54 项前端单测及生产构建通过；匹配 Release 实际 Windows N 005、旧文件 005/006/049/023 全通过（023 原生选择器首次失败后复测通过），Core 文件权限 5 项单测通过、旧 local 测试两处 Windows 断言已调整并通过，本轮共 117 项 Rust 受影响及相邻回归通过（未放宽目录 pin 保护），见 [checkpoint](development-checkpoints.md)。上一会话所有权 checkpoint 91 项 Rust（含 44 个旧实际 adapter、16 个实际 service 相邻测试）、7/7 Windows Browser 回归及增强 61 步 TC-FILE-OPEN-005 B 1/1 通过；匹配该会话所有权源码的 Release Windows Native 6/6 通过（004/008、BV2-005、FILE-OPEN-005/009/010），包括真实窗转移、刷新后资源/隔离、独立 owner、关闭中的网络取消。IN_PROGRESS，非 DONE。
+- **checkpoint**　Core `viewer/local_html` 持有文件身份、来源类型、授权根、大小及错误分类；`openFile/localHtml.ts` 持有供旧 provider 调用的打开事务。后续已抽取 pending grant（单次、时效、owner/generation、附件转移）、资源根/临时文件校验、关联集及 CSP 原语，旧运行时作为过渡调用者；进而将真实生产会话 owner、profile/document generation、资源 token 索引和 capability URL 解析迁至 Core `sessions.rs`/`capability.rs`，保留旧适配层现有锁序、异步完成后 revocation recheck 与网络取消。真实生产磁盘资源读取进一步迁至 Core `resource.rs`，原路径/identity/关联集/临时文件所有权、响应转换、撤销检查不变；磁盘读取 checkpoint 新源码 94 个 Rust、实际 Windows Browser 4/4 通过；后续将实际 Explorer 被动缩略图和前端 token-bound 文档桥迁至 Core 所属目录，去掉 Explorer 对旧 Browser 组件的反向依赖，88 项 Vitest、增强 TC-BROWSER-008 的 Windows B 4/4、QA audit 通过；匹配上一隔离 Windows QA Release 共实际 N 10 次（7 PASS、3 FAIL，8 个不同 ID 中 7 个已通过，004 两次同一步骤 223 草稿保留失败；009 第 75 步严格原生提示首次失败、原断言复验全通过）。004 可复现；针对实际 input 聚焦而逻辑 focused 被 lease/tab reset 清除的产品缺陷，已修正当前 owner 的 draft 初始化及迟到 handoff 显示（82 项 Vitest、Windows B 002/014 通过），新建匹配 Release 后 Windows Native 004/017 复验 2/2 全通过（004 原 step 223 及 220–226 全通过；017 独立关闭、磁盘文档保留，通过全部 R1），支持本次修正，但不据此宣称唯一根因或无时序风险；四轮 Native 总计 12 次（9 PASS、3 FAIL），9 个不同 ID 至少一次通过，保留所有历史失败且不视为单一版本全量验收。当时独立 service/transport 与显式恢复仍待迁移。新增 61 步 TC-BV2-005，Windows Browser 6 项全部通过、54 项前端单测及生产构建通过；匹配 Release 实际 Windows N 005、旧文件 005/006/049/023 全通过（023 原生选择器首次失败后复测通过），Core 文件权限 5 项单测通过、旧 local 测试两处 Windows 断言已调整并通过，本轮共 117 项 Rust 受影响及相邻回归通过（未放宽目录 pin 保护），见 [checkpoint](development-checkpoints.md)。上一会话所有权 checkpoint 91 项 Rust（含 44 个旧实际 adapter、16 个实际 service 相邻测试）、7/7 Windows Browser 回归及增强 61 步 TC-FILE-OPEN-005 B 1/1 通过；匹配该会话所有权源码的 Release Windows Native 6/6 通过（004/008、BV2-005、FILE-OPEN-005/009/010），包括真实窗转移、刷新后资源/隔离、独立 owner、关闭中的网络取消。IN_PROGRESS，非 DONE。
+
+- **2026-12-28 更新**　`6705d54bb` 至 `6fbda739a` 已迁移协议、响应、文档桥、profile 注册和销毁逻辑、离线打开与刷新、显式恢复事务。已消费但尚未安装的 grant 在关窗、锁定后不能再用。TC-BV2-005 扩至 83 步，加入混合恢复记录、无自动 frame、重开后的隔离和磁盘原文检查。Rust 109 项、Vitest 146 项、Windows Browser 4/4，Windows Native 首轮 4 PASS、1 FAIL（005 第 75 步恢复长路径被拒绝）。真实启动与 tab 仍依赖旧 BrowserRuntime，须继续切换，详见[开发记录](development-checkpoints.md)。
 
 <a id="task-01d"></a>
 ### TASK-01D　本地策略与备份兼容

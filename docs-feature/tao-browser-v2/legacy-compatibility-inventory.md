@@ -77,4 +77,21 @@
 
 在当前工作树的 `src-tauri/plugins/`、`src-tauri/src/plugin/`、根 Cargo 清单和 `scripts/refactor-contracts.mjs` 检索 `tao-browser`/ `taomni-plugin-tao-browser`，未发现候选已注册插件或同名插件目录；该结论仅及当前受控源码，不证明历史发行包或用户目录安全。不得扫描真实用户档案。02A/03A/07A 以隔离样本验证候选签名清单、历史签名目录、同名非可信残留、插件不可用、旧档不动和零自动网站请求。
 
-待完成：TC-BV2-001 的真实旧版与候选升级隔离 profile，有普通/临时记录和稿件、比对文件及请求计数；旧签名包和同名残留验收；精确 SHA 的 hosted 验收（Windows 开发实测不能代替）。这些条件未满足，00A 不可 DONE。详见 [开发 checkpoint](development-checkpoints.md)。
+### 2026-12-28 公开发行物核对
+
+[engcapa/taomni Releases](https://github.com/engcapa/taomni/releases) 的 v0.6.7～v0.6.14 均已发布，draft 和 prerelease 均为 false。逐标签核对 GitHub API 的文件大小和 SHA-256，使用仓库锁定构建的 `taomni-plugin-package --verify-catalog-signature` 与内置公钥验签。八组目录和分离签名均匹配，八次验签通过。每份有 19 个模块、10 项 legacyUpgrade，均无 `tao-browser` 或 `taomni-plugin-tao-browser`。结果限于本次下载时的目录内容。
+
+| 版本 | 发布日期（UTC） | sequence | modules.json SHA-256 |
+|---|---|---:|---|
+| [v0.6.7](https://github.com/engcapa/taomni/releases/tag/v0.6.7) | 2026-12-18 | 534 | `c980bdaa482c071cb0f2c3b8f60ab42aed815bfccb80b516220286eacffbaefd` |
+| [v0.6.8](https://github.com/engcapa/taomni/releases/tag/v0.6.8) | 2026-12-19 | 534 | `c980bdaa482c071cb0f2c3b8f60ab42aed815bfccb80b516220286eacffbaefd` |
+| [v0.6.9](https://github.com/engcapa/taomni/releases/tag/v0.6.9) | 2026-12-21 | 536 | `90317cc53445598eb1876f3e5f369bfae423162845e6a462d9f2d75e3bccf84a` |
+| [v0.6.10](https://github.com/engcapa/taomni/releases/tag/v0.6.10) | 2026-12-22 | 536 | `90317cc53445598eb1876f3e5f369bfae423162845e6a462d9f2d75e3bccf84a` |
+| [v0.6.11](https://github.com/engcapa/taomni/releases/tag/v0.6.11) | 2026-12-24 | 540 | `d6d4f3a61cfe8ad0a408aea4e0c29e05835689547ff5f5b6f9a725e372402bc5` |
+| [v0.6.12](https://github.com/engcapa/taomni/releases/tag/v0.6.12) | 2026-12-24 | 541 | `cf6c6f5a3aa9cdab12112902bb950b311faffe79e01390f83a7e7a02056eca27` |
+| [v0.6.13](https://github.com/engcapa/taomni/releases/tag/v0.6.13) | 2026-12-25 | 542 | `c2454a5a7c42eebf133397d81c0abb8aaeff15a528969c05fc363d267514c91b` |
+| [v0.6.14](https://github.com/engcapa/taomni/releases/tag/v0.6.14) | 2026-12-27 | 542 | `c2454a5a7c42eebf133397d81c0abb8aaeff15a528969c05fc363d267514c91b` |
+
+另核对 v0.6.14 Windows x64 安装包 `Taomni_0.6.14_x64-setup.exe`（40,629,318 字节，SHA-256 `17ef0ca035e7caadf083b6b23b40246d6d7a6927d938fea1ab62920fc6153142`）、分离签名和 latest.json。版本、Windows 下载地址与签名一致，`node scripts/verify-updater-signatures.mjs` 通过。仅验证 updater 签名，未启动安装器、未验证 Authenticode、未读取用户 profile。本机样本与元数据位于忽略目录 `qa-ui-auto-report/_local/bv2-history/`。
+
+待完成：TC-BV2-001 的真实旧版与候选升级隔离 profile，有普通/临时记录和稿件、比对文件及请求计数；同名非可信残留验收；精确 SHA 的 hosted 验收（Windows 开发实测不能代替）。这些条件未满足，00A 不可 DONE。详见 [开发 checkpoint](development-checkpoints.md)。
