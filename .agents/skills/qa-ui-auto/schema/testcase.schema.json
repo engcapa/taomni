@@ -2770,6 +2770,15 @@
             "save"
           ]
         },
+        "choose_session_export": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["trigger", "step"],
+          "properties": {
+            "trigger": {"type": "string", "minLength": 1},
+            "step": {"type": "integer", "minimum": 1}
+          }
+        },
         "assert_download": {
           "type": "object",
           "additionalProperties": false,

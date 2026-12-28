@@ -278,7 +278,7 @@ def _touches_for_case(case) -> list[Touch]:  # case: TestCase
         if verb == "html_preview_click":
             out.append(Touch(case_id=case.id, selector='[data-testid="html-frame"]', kind="interactive"))
             continue
-        if verb == "assert_download" and isinstance(args, dict):
+        if verb in {"assert_download", "choose_session_export"} and isinstance(args, dict):
             # This artifact assertion clicks its trigger exactly once before
             # observing the real download; the action must retain attribution.
             trigger = args.get("trigger")

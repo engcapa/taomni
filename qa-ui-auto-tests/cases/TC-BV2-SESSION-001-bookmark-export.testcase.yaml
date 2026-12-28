@@ -3,7 +3,8 @@ title: Browser session exports preserve the complete bookmark destination
 description: >-
   Create a Browser session with a destination longer than a plain server hostname.
   Inspect both real renderer downloads for the original full URL including the
-  query and fragment. Saving and exporting must never open the destination.
+  query and fragment. Reimport the verified files through both real file choosers,
+  cancel the first preview and confirm each format. The receiver must stay empty.
 modes: [browser]
 covers: [F6.6, F-BROWSER-1]
 fixtures: [reset_db, browser_site]
@@ -37,6 +38,28 @@ steps:
 - assert_not_visible: '[data-testid="browser-workspace"]'
 - assert_visible: '[data-testid="session-tree-item"][data-session-name="BV2 portable bookmark"]'
 - assert_no_runtime_errors: null
+- right_click: {selector: '[data-testid="session-tree"]', position: {x: 16, y: 16}}
+- choose_session_export: {trigger: '[data-testid="context-menu"] >> text=/Import Taomni sessions/i', step: 14}
+- wait_for: '[data-testid="session-import-preview-table"]'
+- assert_text_equals: {selector: '[data-testid="session-import-preview-table"] tbody td:nth-child(4)', equals: *destination}
+- click: '[data-testid="session-import-preview-cancel"]'
+- assert_count: {selector: '[data-testid="session-tree-item"]', equal: 1}
+- right_click: {selector: '[data-testid="session-tree"]', position: {x: 16, y: 16}}
+- choose_session_export: {trigger: '[data-testid="context-menu"] >> text=/Import Taomni sessions/i', step: 14}
+- wait_for: '[data-testid="session-import-preview-table"]'
+- click: '[data-testid="session-import-preview-confirm"]'
+- wait_for: '[data-testid="session-tree-item"][data-session-name="BV2 portable bookmark (2)"]'
+- right_click: {selector: '[data-testid="session-tree"]', position: {x: 16, y: 16}}
+- hover: '[data-testid="context-menu"] >> text=/Import sessions from third-party programs/i'
+- choose_session_export: {trigger: '[data-testid="context-menu"] >> text=/Import sessions from a CSV file/i', step: 17}
+- wait_for: '[data-testid="session-import-preview-table"]'
+- assert_text_equals: {selector: '[data-testid="session-import-preview-table"] tbody td:nth-child(4)', equals: *destination}
+- click: '[data-testid="session-import-preview-confirm"]'
+- wait_for: '[data-testid="session-tree-item"][data-session-name="BV2 portable bookmark (3)"]'
+- assert_count: {selector: '[data-testid="session-tree-item"]', equal: 3}
+- assert_system_open: {url: *destination, log: '${fixture.browser_site_system_log}', count: 0, timeout_sec: 3}
+- assert_not_visible: '[data-testid="browser-workspace"]'
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -52,6 +75,20 @@ verification:
     - {step: 20, expectation: 'The saved bookmark remains in the session tree.'}
     - {step: 21, expectation: 'There are no renderer errors.'}
     results: [11, 14, 17, 18, 19, 20, 21]
+  - id: BOOKMARK-IMPORT
+    requirement: Cancel leaves one record. Both verified downloads import with their full destination without opening a web page.
+    actions: [22, 23, 26, 28, 29, 31, 33, 34, 35, 38]
+    checkpoints:
+    - {step: 25, expectation: 'The JSON preview shows the entire URL.'}
+    - {step: 27, expectation: 'Cancel leaves the original session alone.'}
+    - {step: 32, expectation: 'The imported JSON copy receives a distinct name.'}
+    - {step: 37, expectation: 'The CSV preview shows the entire URL.'}
+    - {step: 39, expectation: 'The imported CSV copy receives a distinct name.'}
+    - {step: 40, expectation: 'The tree contains the original and exactly two imports.'}
+    - {step: 41, expectation: 'Import and cancellation never dispatched a URL.'}
+    - {step: 42, expectation: 'No internal browser workspace was activated.'}
+    - {step: 43, expectation: 'The import flow produced no runtime errors.'}
+    results: [25, 27, 32, 37, 39, 40, 41, 42, 43]
   visual:
   - {check: Export contents, method: automated, reason: The downloaded bytes contain the complete authored destination.}
   native:
