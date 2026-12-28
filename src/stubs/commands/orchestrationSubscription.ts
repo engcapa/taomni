@@ -59,6 +59,8 @@ export function subscriptionFixture(
     // provider dispatch or mobile authority.
     ...((job || databaseReview || fixture === "run-tools" || fixture === "frozen-run" || fixture === "acp-peer" || fixture === "pty-review")
       ? { windowLabel: "main", capabilities: ["run.tools", "run.plan", "document.proposals"] } : {}),
+    ...(fixture === "archived-run" && new URLSearchParams(window.location.search).get("undoCopies") === "1"
+      ? { windowLabel: "main", capabilities: ["document.expiry"] } : {}),
     ...(fixture === "delegate-plan" ? { windowLabel: "main", capabilities: ["delegate.plan", "run.plan", "run.tools", "model.review"] } : {}),
     ...(fixture === "acp-background" ? { windowLabel: "main", capabilities: ["acp.cancel"] } : {}),
     ...(modelReview ? { windowLabel: "main", capabilities: ["run.plan", "run.tools", "model.review", "document.proposals",

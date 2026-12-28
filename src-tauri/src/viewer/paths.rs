@@ -367,6 +367,34 @@ impl ScopedRoot {
         }
     }
 
+    /// Delete only a named, single-link, previously staged regular file
+    /// from this same pinned private directory. Never ignore I/O errors.
+    #[cfg(unix)]
+    pub(crate) fn expire_staged_leaf_exact_unix(
+        &self,
+        name: &str,
+        expected: &ScopedRegularFileStat,
+    ) -> io::Result<()> {
+        if !self.is_current_exact_unix().map_err(io::Error::other)?
+            || self
+                .stat_regular_leaf_exact_unix(name)
+                .map_err(io::Error::other)?
+                != *expected
+        {
+            return Err(io::ErrorKind::InvalidData.into());
+        }
+        self.unlink(name)?;
+        self.sync_directory()?;
+        if !self.is_current_exact_unix().map_err(io::Error::other)?
+            || !self
+                .absent_leaf_exact_unix(name)
+                .map_err(io::Error::other)?
+        {
+            return Err(io::ErrorKind::InvalidData.into());
+        }
+        Ok(())
+    }
+
     pub fn remove_created(&self, relative: &str) {
         let _ = self.unlink(relative);
     }

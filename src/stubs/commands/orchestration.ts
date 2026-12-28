@@ -10,6 +10,7 @@ import type {
   OrchestrationRun,
   OrchestrationTask,
 } from "../../lib/orchestration/ipc";
+import { undoExpiryFixture } from "./orchestrationExpiry";
 import { workspaceJobFixture } from "./orchestrationWorkspaceJob";
 import { databaseFixture } from "./orchestrationDatabase";
 import { acpFixture, accountFixture, isolationFixture, modelFixture, ptyFixture } from "./orchestrationAccounts";
@@ -41,6 +42,7 @@ interface StubHandoff {
 interface StubState {
   fixtureApplied?: string;
   dbCancelRequested?: boolean;
+  copyPreview?: string;
   jobStopRequested?: boolean;
   generation: string;
   seq: number;
@@ -224,6 +226,7 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
     return subscriptionFixture(state, SAMPLE_DIFF_LINES) as T;
   }
   if (cmd === "orchestration_acp_background") return acpFixture(args, state.generation) as T;
+  if (cmd === "orchestration_document_expiry") return undoExpiryFixture(args, state.generation, state) as T;
   if (cmd === "orchestration_workspace_job") return workspaceJobFixture(args, state.generation, state) as T;
   if (cmd === "orchestration_database_session") return databaseFixture(args, state.generation, state) as T;
   if (cmd === "orchestration_pty_review") return ptyFixture(args, state.generation) as T;

@@ -16761,6 +16761,46 @@ controls:
   selector: '[data-testid="fleet-cli-note"]'
   kind: display
   optional: true
+- id: fleet-undo-expiry
+  selector: '[data-testid="fleet-undo-expiry"]'
+  kind: interactive
+  optional: true
+- id: fleet-copy-cancel
+  selector: '[data-testid="fleet-copy-cancel"]'
+  kind: interactive
+  optional: true
+- id: fleet-copy-apply
+  selector: '[data-testid="fleet-copy-apply"]'
+  kind: interactive
+  optional: true
+- id: fleet-copy-confirm
+  selector: '[data-testid="fleet-copy-confirm"]'
+  kind: interactive
+  optional: true
+- id: fleet-copy-choice
+  selector: '[data-testid="fleet-copy-choice"]'
+  kind: interactive
+  optional: true
+- id: fleet-copy-next
+  selector: '[data-testid="fleet-copy-next"]'
+  kind: interactive
+  optional: true
+- id: fleet-copy-entries
+  selector: '[data-testid="fleet-copy-entries"]'
+  kind: display
+  optional: true
+- id: fleet-copy-modal
+  selector: '[data-testid="fleet-copy-modal"]'
+  kind: display
+  optional: true
+- id: fleet-copy-notice
+  selector: '[data-testid="fleet-copy-notice"]'
+  kind: display
+  optional: true
+- id: fleet-copy-selection
+  selector: '[data-testid="fleet-copy-selection"]'
+  kind: display
+  optional: true
 - id: fleet-retention-preview
   selector: '[data-testid="fleet-retention-preview"]'
   kind: interactive
@@ -17384,6 +17424,8 @@ R47：`TC-AGENT-030` 原有浏览器流程与精确控件保持不变；新增 n
 R78 由 `TC-AGENT-005` R3 核对同一派发的多张审批单、边界按钮和只拒绝当前目标。
 
 R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013` 要求完整目录、旧确认、分批保护和实际 CLI 的原生回执。
+
+R147–R149 由 `TC-AGENT-055` 核对私有撤销副本的保留期、单项删除和缺失登记。中断重开、写入者、备份排除、Vault 与真实文件结果须取得独立原生证据。
 
 R141–R144 由 `TC-AGENT-054` 核对工作树单文件构建、测试、审批、撤销和未确认状态。Linux 真实进程、网络隔离、停止与退出码领取需独立托管证据。
 

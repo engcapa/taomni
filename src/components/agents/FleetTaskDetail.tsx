@@ -13,6 +13,7 @@ import {
   Square,
 } from "lucide-react";
 import { FleetDocumentHistory } from "./FleetDocumentHistory";
+import { FleetUndoExpiry } from "./FleetUndoExpiry";
 import { FleetRetention } from "./FleetRetention";
 import { FleetContinueRun } from "./FleetContinueRun";
 import { useT } from "../../lib/i18n";
@@ -100,6 +101,7 @@ export function FleetTaskDetail({
   const run = useOrchestrationStore((s) => s.runs.find((row) => row.id === task?.runId));
   const frozen = run?.state === "frozen";
   const archived = run?.state === "archived";
+  const expiry = useOrchestrationStore((s) => s.capabilities.includes("document.expiry"));
   const readOnly = frozen || archived;
   useEffect(() => { if (readOnly) setToolTarget(""); }, [readOnly]);
   const canMutateCurrentRun = () => {
@@ -292,8 +294,11 @@ export function FleetTaskDetail({
         {t("orchestration.archivedRunReadonly")}
       </p>}
 
-      {archived && run && connected && label === "main" &&
-        <FleetRetention key={JSON.stringify([generation, run.id, task.id])} runId={run.id} generation={generation} />}
+      {archived && run && connected && !locked && label === "main" &&
+        <div key={JSON.stringify([generation, epoch, run.id, run.createdAtMs, task.id])} className="flex flex-wrap gap-2">
+          <FleetRetention runId={run.id} generation={generation} />
+          {expiry && <FleetUndoExpiry runId={run.id} generation={generation} epoch={epoch} />}
+        </div>}
 
       {connected && label === "main" && proposals && !frozen && !task.planOnly &&
         task.requestedScope?.includes("document.edit") &&

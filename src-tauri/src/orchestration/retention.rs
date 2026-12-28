@@ -188,7 +188,7 @@ impl OrchestrationStore {
     }
     fn save_retention_setting(&self, name: &str, value: &Value, now: i64) -> Result<()> {
         self.conn.execute("INSERT INTO settings(key,value_json,updated_at)VALUES(?1,?2,?3)
-            ON CONFLICT(key) DO UPDATE SET value_json=excluded.value_json,updated_at=excluded.updated_at",
+            ON CONFLICT(key) DO UPDATE SET value_json=excluded.value_json,updated_at=MAX(excluded.updated_at,settings.updated_at+1)",
             params![name,value.to_string(),now]).map_err(|e|store_err("save retention settings",e))?;
         Ok(())
     }
@@ -291,6 +291,35 @@ impl OrchestrationStore {
             protected_usage,
         })
     }
+}
+
+/// The local owner may review a private copy only after all run effects
+/// have settled. Share the archive gates and the content policy with the
+/// normal retention command, without pooling their destructive approvals.
+#[cfg(unix)]
+pub(super) fn document_window(
+    store: &OrchestrationStore,
+    run: &str,
+    now: i64,
+) -> Result<(i64, i64, Option<i64>)> {
+    let archived = checked_archive(&store.conn, run, "desktop-human", now)?.ok_or_else(denied)?;
+    let days = if let Some(raw) = store.retention_setting(POLICY)? {
+        let policy: Policy = parse_params(&raw)?;
+        policy.validate()?;
+        policy.content_days
+    } else {
+        30
+    };
+    let revision = store
+        .conn
+        .query_row(
+            "SELECT updated_at FROM settings WHERE key=?1",
+            [POLICY],
+            |r| r.get(0),
+        )
+        .optional()
+        .map_err(|_| denied())?;
+    Ok((archived, days, revision))
 }
 
 fn checked_archive(

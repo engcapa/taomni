@@ -285,6 +285,8 @@ impl OrchestrationStore {
                 "run.tools".into(),
                 #[cfg(unix)]
                 "document.proposals".into(),
+                #[cfg(unix)]
+                "document.expiry".into(),
                 #[cfg(target_os = "linux")]
                 "local.inspect".into(),
                 #[cfg(target_os = "linux")]

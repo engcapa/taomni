@@ -341,6 +341,9 @@ pub(super) fn request_approval(
     )
 }
 
+#[path = "document_expiry/mod.rs"]
+pub(crate) mod expiry;
+
 #[path = "document_retirement.rs"]
 pub(super) mod retirement;
 

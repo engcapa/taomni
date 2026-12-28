@@ -4065,6 +4065,16 @@
 - `[data-testid="fleet-cli-consent"]` — interactive [optional] — F-WS-6.fleet-cli-consent
 - `[data-testid="fleet-cli-change"]` — interactive [optional] — F-WS-6.fleet-cli-change
 - `[data-testid="fleet-cli-note"]` — display [optional] — F-WS-6.fleet-cli-note
+- `[data-testid="fleet-undo-expiry"]` — interactive [optional] — F-WS-6.fleet-undo-expiry
+- `[data-testid="fleet-copy-cancel"]` — interactive [optional] — F-WS-6.fleet-copy-cancel
+- `[data-testid="fleet-copy-apply"]` — interactive [optional] — F-WS-6.fleet-copy-apply
+- `[data-testid="fleet-copy-confirm"]` — interactive [optional] — F-WS-6.fleet-copy-confirm
+- `[data-testid="fleet-copy-choice"]` — interactive [optional] — F-WS-6.fleet-copy-choice
+- `[data-testid="fleet-copy-next"]` — interactive [optional] — F-WS-6.fleet-copy-next
+- `[data-testid="fleet-copy-entries"]` — display [optional] — F-WS-6.fleet-copy-entries
+- `[data-testid="fleet-copy-modal"]` — display [optional] — F-WS-6.fleet-copy-modal
+- `[data-testid="fleet-copy-notice"]` — display [optional] — F-WS-6.fleet-copy-notice
+- `[data-testid="fleet-copy-selection"]` — display [optional] — F-WS-6.fleet-copy-selection
 - `[data-testid="fleet-retention-preview"]` — interactive [optional] — F-WS-6.fleet-retention-preview
 - `[data-testid="fleet-retention-impact"]` — display [optional] — F-WS-6.fleet-retention-impact
 - `[data-testid="fleet-retention-mode"]` — interactive [optional] — F-WS-6.fleet-retention-mode

@@ -259,6 +259,36 @@ pub(crate) async fn orchestration_document_history(
 }
 
 #[tauri::command]
+pub(crate) async fn orchestration_document_expiry(
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    request: serde_json::Value,
+) -> Result<serde_json::Value, String> {
+    #[cfg(not(unix))]
+    {
+        let _ = (window, state, request);
+        Err("orch.error.scopeDenied".into())
+    }
+    #[cfg(unix)]
+    {
+        use crate::orchestration::document_undo::expiry;
+        let service = state.core.orchestration.service().clone();
+        let label = window.label().to_owned();
+        if label != "main" {
+            return Err("orch.error.scopeDenied".into());
+        }
+        let epoch = service
+            .capture_request_epoch(expiry::COMMAND)
+            .map_err(|e| e.message_key)?;
+        tauri::async_runtime::spawn_blocking(move || {
+            expiry::execute(&service, &label, epoch, request).map_err(|e| e.message_key)
+        })
+        .await
+        .map_err(|_| "orch.error.documentUndoUnknown".to_owned())?
+    }
+}
+
+#[tauri::command]
 pub(crate) async fn orchestration_document_recover(
     window: WebviewWindow,
     state: State<'_, AppState>,
@@ -476,6 +506,7 @@ pub(super) fn handles(command: &str) -> bool {
             | "orchestration_workspace_job"
             | "orchestration_document_history"
             | "orchestration_document_recover"
+            | "orchestration_document_expiry"
             | "orchestration_billing_history"
             | "orchestration_cli_receipt"
             | "orchestration_request"
@@ -495,6 +526,7 @@ pub(super) fn handle(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
         crate::commands::orchestration::orchestration_workspace_job,
         crate::commands::orchestration::orchestration_document_history,
         crate::commands::orchestration::orchestration_document_recover,
+        crate::commands::orchestration::orchestration_document_expiry,
         crate::commands::orchestration::orchestration_billing_history,
         crate::commands::orchestration::orchestration_cli_receipt,
         crate::commands::orchestration::orchestration_request,
