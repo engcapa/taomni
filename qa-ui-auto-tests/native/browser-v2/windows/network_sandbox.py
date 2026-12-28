@@ -12,7 +12,8 @@ import subprocess
 
 from candidate import EXE, QA_IMAGES, VENDOR, require
 from package_qa import PROFILE, SLUG, VERSION
-from win_process import PTR, api, checked, display_sid, local_free, security
+from win_process import (HANDLE, PTR, api, checked, close, display_sid, get_info, get_token,
+                         kernel, local_free, security)
 
 userenv = c.WinDLL("userenv", use_last_error=True)
 derive = api(userenv, "DeriveAppContainerSidFromAppContainerName", w.LONG, w.LPCWSTR, c.POINTER(PTR))
@@ -24,7 +25,22 @@ valid_sid = api(security, "IsValidSid", w.BOOL, PTR)
 READ_EXECUTE = 0x1200A9  # FILE_GENERIC_READ | FILE_GENERIC_EXECUTE
 
 
-def inherited_rx(path: Path, sid: str) -> bool:
+def current_user_sid() -> str:
+    # OWNER RIGHTS may be the only non-system ACE inherited from %TEMP%.
+    # Bind loader access directly to this user on the QA code files as well.
+    process = api(kernel, "GetCurrentProcess", HANDLE)
+    token = HANDLE()
+    checked(get_token(process(), 8, c.byref(token)))
+    try:
+        buf = c.create_string_buffer(1024)
+        count = w.DWORD()
+        checked(get_info(token, 1, buf, len(buf), c.byref(count)))
+        return display_sid(PTR.from_buffer(buf).value)
+    finally:
+        close(token)
+
+
+def inherited_rx(path: Path, sid: str, *, exact=True) -> bool:
     """Read the actual DACL for an inherited allow ACE on a regular file."""
     require(path.resolve() == path and path.is_file() and path.stat().st_nlink == 1,
             "redirected or missing network code")
@@ -51,21 +67,29 @@ def inherited_rx(path: Path, sid: str) -> bool:
                 if not flags & 0x10 or flags & 0x08:  # INHERITED_ACE, INHERIT_ONLY_ACE
                     return False
                 masks.append(w.DWORD.from_address(offset + 4).value)
-        return masks == [READ_EXECUTE]
+        if exact:
+            return masks == [READ_EXECUTE]
+        return any(mask & READ_EXECUTE == READ_EXECUTE for mask in masks)
     finally:
         local_free(descriptor)
 
 
 def observed_access(runtime: Path, sid: str) -> dict:
     files = sorted(QA_IMAGES | {VENDOR, "icudtl.dat", "resources.pak", "v8_context_snapshot.bin"})
-    return {name: inherited_rx(runtime / name, sid) for name in files}
+    user = current_user_sid()
+    return {name: {"networkRxOnly": inherited_rx(runtime / name, sid),
+                   "userReadable": inherited_rx(runtime / name, user, exact=False)} for name in files}
 
 
-def network_sid(exe: Path) -> str:
+def network_name(exe: Path) -> str:
     # Chromium 158 UtilityAppContainerId uses the UTF-8 program path.
     # GetAppContainerProfileName uses this string as a Windows profile name,
     # independent of the archive and Authenticode signature checks.
-    name = "cr.sb.net" + hashlib.sha1(str(exe).encode(), usedforsecurity=False).hexdigest().upper()
+    return "cr.sb.net" + hashlib.sha1(str(exe).encode(), usedforsecurity=False).hexdigest().upper()
+
+
+def network_sid(exe: Path) -> str:
+    name = network_name(exe)
     sid = PTR()
     require(derive(name, c.byref(sid)) == 0 and bool(sid.value), "cannot derive network SID")
     try:
@@ -76,8 +100,7 @@ def network_sid(exe: Path) -> str:
         free_sid(sid)
 
 
-def authorize_runtime(runtime: Path) -> str:
-    """Grant RX to the exact container on this instance's signed code only."""
+def validate_runtime(runtime: Path) -> None:
     temp = Path(os.environ["LOCALAPPDATA"]) / "Temp"
     require(runtime.is_dir() and runtime.resolve() == runtime
             and runtime.is_relative_to(temp) and temp.resolve() == temp, "not an isolated QA tree")
@@ -86,11 +109,18 @@ def authorize_runtime(runtime: Path) -> str:
             and parts[1:5] == (PROFILE, "plugins", SLUG, "runtime")
             and re.fullmatch(re.escape(VERSION) + r"-[a-f0-9]{16}-[a-f0-9]{16}", parts[-1]),
             "unexpected execution tree")
+
+
+def authorize_runtime(runtime: Path) -> str:
+    """Grant RX to the exact container on this instance's signed code only."""
+    validate_runtime(runtime)
     sid = network_sid(runtime / EXE)
-    # Only the disposable application-code directory gets an inheritable
-    # read/execute ACE. No user-data, cache, profile or version ACL is changed.
+    # Inherit read/execute on the disposable application code only. Keep
+    # the network SID separate from the launching user. No user-data,
+    # cache, profile or installed version ACL is changed.
     tool = Path(os.environ["SystemRoot"]) / "System32/icacls.exe"
-    subprocess.run([str(tool), str(runtime), "/grant", f"*{sid}:(OI)(CI)(RX)"],
+    subprocess.run([str(tool), str(runtime), "/grant", f"*{sid}:(OI)(CI)(RX)",
+                    f"*{current_user_sid()}:(OI)(CI)(RX)"],
                    check=True, capture_output=True, timeout=60)
     return sid
 
@@ -105,6 +135,17 @@ def seed_profile(cwd: Path) -> None:
     # profile. A launch fallback must still fail the live token checks.
     with (profile / "Local State").open("x", encoding="utf-8") as stream:
         json.dump({"net": {"network_service_sandbox": True}}, stream)
+
+
+def profile_observation(cwd: Path, runtime: Path) -> dict:
+    """Distinguish an untouched seed from the profile actually used by CEF."""
+    default = cwd / "profile/Default"
+    return {
+        **state_after(cwd),
+        "defaultCreated": default.is_dir() and default.resolve() == default,
+        "stateBesideExecutable": any(os.path.lexists(runtime / name) for name in
+                                     ("profile", "Local State", "Default", "cef.log")),
+    }
 
 
 def state_after(cwd: Path) -> dict:

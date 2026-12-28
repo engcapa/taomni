@@ -60,30 +60,32 @@ class SupervisorTests(unittest.TestCase):
             with self.subTest(extra=extra), self.assertRaises(ValueError):
                 check_sandbox([*self.observed, extra], "network-sid")
 
-    def drive(self, events, exits, mode="window", observations=None):
+    def drive(self, events, exits, mode="window", observations=None, history=None):
         job = MagicMock(pid=333)
         job.exit_status.side_effect = exits
         pipe = MagicMock()
         self.pipe = pipe
         pipe.receive.side_effect = events
         receipts = {"events": [], "expectedNetworkSid": "network-sid"}
+        if history is not None:
+            receipts["jobTimeline"] = history
         with patch("engine.window_receipt", return_value={}), \
                 patch("engine.loaded_libraries", return_value=[]), \
-                patch("engine.observe_members", side_effect=observations or [self.observed] * 2), \
+                patch("engine.observe_members", side_effect=observations or [self.observed] * 3), \
                 patch("engine.frame", return_value=True):
             exercise(job, pipe, Path("runtime"), Path("output"), mode, receipts, time.monotonic())
         return job, receipts
 
     def test_complete_exit_drains_final_receipt_and_keeps_release_order(self):
-        job, receipt = self.drive([[BOOTSTRAP, "window 1", "blank"], ["script-ready", "loaded"],
-                                   ["closed"], ["shutdown"]], [None, None, 0])
-        self.assertEqual(self.pipe.command.mock_calls, [call(b"F"), call(b"Q")])
+        job, receipt = self.drive([[BOOTSTRAP, "profile-ready", "window 1", "blank"], ["heartbeat"], ["script-ready", "loaded"],
+                                   ["closed"], ["shutdown"]], [None, None, None, 0])
+        self.assertEqual(self.pipe.command.mock_calls, [call(b"H"), call(b"F"), call(b"Q")])
         self.assertEqual(receipt["events"][-1]["event"], "normal-exit")
         job.wait_empty.assert_called_once()
         job.terminate.assert_not_called()
 
     def test_unsandboxed_and_early_events_never_receive_release(self):
-        blank = [BOOTSTRAP, "window 1", "blank"]
+        blank = [BOOTSTRAP, "profile-ready", "window 1", "blank"]
         for early in (["loaded"], ["window 1"], [*blank, "script-ready"],
                       [BOOTSTRAP, BOOTSTRAP], ["bootstrap different"], ["shutdown"]):
             with self.subTest(event=early), self.assertRaises(ValueError):
@@ -94,29 +96,70 @@ class SupervisorTests(unittest.TestCase):
         self.pipe.command.assert_not_called()
 
     def test_missing_shutdown_or_lost_isolation_cannot_pass(self):
-        blank = [BOOTSTRAP, "window 1", "blank"]
+        blank = [BOOTSTRAP, "profile-ready", "window 1", "blank"]
         ready = ["script-ready", "loaded"]
         with self.assertRaisesRegex(ValueError, "unexpected bootstrap exit"):
-            self.drive([blank, ready, ["closed"], []], [None, None, 0])
+            self.drive([blank, ["heartbeat"], ready, ["closed"], []], [None, None, None, 0])
         with self.assertRaisesRegex(ValueError, "network service"):
-            self.drive([blank, ready], [None, None], observations=[self.observed, self.observed[:-1]])
-        self.pipe.command.assert_called_once_with(b"F")
+            self.drive([blank, ["heartbeat"], ready], [None] * 3, observations=[self.observed, self.observed, self.observed[:-1]])
+        self.assertEqual(self.pipe.command.mock_calls, [call(b"H"), call(b"F")])
 
     def test_interrupted_and_denied_controls_stop_in_the_required_phase(self):
-        blank = [BOOTSTRAP, "window 1", "blank"]
+        blank = [BOOTSTRAP, "profile-ready", "window 1", "blank"]
         job, receipt = self.drive([blank], [None], "deny")
         self.pipe.command.assert_not_called()
         job.terminate.assert_called_once()
         self.assertEqual(receipt["events"][-1]["event"], "denied-before-fixture")
-        job, receipt = self.drive([blank, ["loaded", "script-ready"]], [None, None], "stop")
-        self.pipe.command.assert_called_once_with(b"F")
+        job, receipt = self.drive([blank, ["heartbeat"], ["loaded", "script-ready"]], [None] * 3, "stop")
+        self.assertEqual(self.pipe.command.mock_calls, [call(b"H"), call(b"F")])
         job.terminate.assert_called_once()
         self.assertEqual(receipt["events"][-1]["event"], "forced-exit")
+
+    def test_real_profile_and_one_response_per_heartbeat_are_required(self):
+        blank = [BOOTSTRAP, "launch gpu", "profile-ready", "window 1", "blank"]
+        for bad in ([BOOTSTRAP, "window 1", "blank"], [BOOTSTRAP, "profile-error 3"],
+                    [BOOTSTRAP, "profile-ready", "profile-ready"], [*blank, "heartbeat"]):
+            with self.assertRaises(ValueError):
+                self.drive([bad], [None])
+            self.pipe.command.assert_not_called()
+        for response in (["heartbeat", "heartbeat"], ["script-ready"], ["heartbeat-expired"]):
+            with self.assertRaises(ValueError):
+                self.drive([blank, response], [None, None])
+            self.pipe.command.assert_called_once_with(b"H")
+        with self.assertRaisesRegex(ValueError, "network service"):
+            self.drive([blank, ["heartbeat"]], [None, None],
+                       observations=[self.observed, self.observed[:-1]])
+        self.pipe.command.assert_called_once_with(b"H")
 
     def test_explicitly_unsandboxed_service_is_rejected(self):
         self.observed[-1]["sandbox"] = "none"
         with self.assertRaises(ValueError):
             check_sandbox(self.observed, "network-sid")
+
+    def test_a_replacement_service_cannot_hide_an_unsandboxed_start(self):
+        blank = [BOOTSTRAP, "profile-ready", "window 1", "blank"]
+        for history in [
+            {"processes": [{**self.observed[-1], "sandbox": "none", "exitCode": 0}]},
+            {"processes": [{**self.observed[-1], "service": "unknown"}]},
+            {"readerError": "OSError"}, {"truncated": True},
+        ]:
+            with self.subTest(history=history), self.assertRaisesRegex(ValueError, "Job"):
+                self.drive([blank], [None], history=history)
+            self.pipe.command.assert_not_called()
+        for line in ["blank", "launch other"]:
+            with self.assertRaises(ValueError):
+                self.drive([[*blank, line]], [None])
+            self.pipe.command.assert_not_called()
+
+    def test_shutdown_order_and_uniqueness_hold_across_the_last_pipe_read(self):
+        startup = [[BOOTSTRAP, "profile-ready", "window 1", "blank"],
+                   ["heartbeat"], ["loaded", "script-ready"]]
+        for tail in [
+            [["shutdown"], ["closed"]], [["closed"], ["closed", "shutdown"]],
+            [["closed", "shutdown"], ["shutdown"]], [[], ["shutdown", "closed"]],
+        ]:
+            with self.subTest(tail=tail), self.assertRaisesRegex(ValueError, "client shutdown"):
+                self.drive([*startup, *tail], [None, None, None, 0])
 
 
 if __name__ == "__main__":

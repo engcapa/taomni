@@ -123,7 +123,7 @@ class LocalPipe:
         return [line.decode("ascii") for line in parts]
 
     def command(self, value: bytes) -> None:
-        require(self.connected and not self.ended and value in {b"F", b"Q"},
+        require(self.connected and not self.ended and value in {b"H", b"F", b"Q"},
                 "invalid supervisor command")
         count = DWORD()
         checked(write_pipe(self.handle, value, len(value), c.byref(count), None))

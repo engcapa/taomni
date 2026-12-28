@@ -16,7 +16,7 @@ if (!$IsWindows) { throw 'Windows Authenticode required' }
 Add-Type -Path (Join-Path $PSScriptRoot 'Authenticode.cs')
 $Runtime = [IO.Path]::GetFullPath($Runtime)
 $images = @(
-  'taomni_cef_qa.exe', 'taomni_cef_qa.dll', 'chrome_elf.dll', 'libcef.dll',
+  'taomni_cef_qa.exe', 'taomni_cef_host_qa.exe', 'taomni_cef_qa.dll', 'chrome_elf.dll', 'libcef.dll',
   'dxcompiler.dll', 'vk_swiftshader.dll', 'vulkan-1.dll'
 )
 $vendor = 'd3dcompiler_47.dll'

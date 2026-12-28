@@ -15,7 +15,7 @@ import time
 
 import psutil
 
-from candidate import EXE, require
+from candidate import EXE, HOST, require
 from win_process import (
     HANDLE, INVALID, PTR, Job, api, checked, close, inspect_process_token, kernel, set_job,
 )
@@ -87,10 +87,14 @@ def process_status(handle: int) -> int | None:
 
 def describe(pid: int, handle: int, runtime: Path) -> dict:
     process = psutil.Process(pid)
-    require(Path(process.exe()).resolve() == runtime / EXE, "unverified image")
+    path = Path(process.exe()).resolve()
+    require(path in {runtime / EXE, runtime / HOST}, "unverified image")
     args = process.cmdline()
     require(bool(args), "command unavailable")
     item = {"parentPid": process.ppid(), **reviewed_switches(args[1:])}
+    if path == runtime / HOST:
+        require(len(args) == 1, "unexpected comparison host arguments")
+        item["role"] = "host"
     try:
         item.update(inspect_process_token(handle))
     except OSError as error:

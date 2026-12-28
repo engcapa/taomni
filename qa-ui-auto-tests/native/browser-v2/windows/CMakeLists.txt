@@ -22,3 +22,20 @@ add_library(taomni_cef_qa SHARED client.cc)
 SET_LIBRARY_TARGET_PROPERTIES(taomni_cef_qa)
 target_link_libraries(taomni_cef_qa PRIVATE libcef_dll_wrapper "${CEF_LIB_RELEASE}" ${CEF_STANDARD_LIBS})
 target_link_options(taomni_cef_qa PRIVATE /Brepro /guard:cf /DYNAMICBASE /NXCOMPAT)
+
+# A separate comparison entry owns a second Job and an authenticated local
+# pipe. It must not link libcef, the wrapper library or the CEF client.
+add_executable(taomni_cef_host_qa WIN32 host.cc)
+target_compile_features(taomni_cef_host_qa PRIVATE cxx_std_20)
+target_compile_definitions(taomni_cef_host_qa PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
+target_compile_options(taomni_cef_host_qa PRIVATE /W4 /WX /utf-8 /guard:cf)
+target_link_libraries(taomni_cef_host_qa PRIVATE bcrypt wintrust shell32)
+target_link_options(taomni_cef_host_qa PRIVATE /Brepro /guard:cf /DYNAMICBASE /NXCOMPAT)
+set_property(TARGET taomni_cef_host_qa PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded")
+
+enable_testing()
+add_executable(taomni_cef_qa_paths qa_profile_test.cc)
+target_compile_features(taomni_cef_qa_paths PRIVATE cxx_std_20)
+target_compile_definitions(taomni_cef_qa_paths PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
+target_compile_options(taomni_cef_qa_paths PRIVATE /W4 /WX /utf-8)
+add_test(NAME isolated_profile COMMAND taomni_cef_qa_paths)

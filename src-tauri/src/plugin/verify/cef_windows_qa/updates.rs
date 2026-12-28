@@ -56,10 +56,16 @@ fn check_update(
     available: u64,
 ) -> Result<(), &'static str> {
     let tree = package.directory();
-    if !x64(&tree.join(ENTRY), false).unwrap() {
+    if !x64(&tree.join(ENTRY), false).unwrap_or(false) {
         return Err("bootstrap-machine");
     }
-    if !x64(&tree.join(CLIENT), true).unwrap() {
+    if !package.checksums.contains_key(SUPERVISOR) {
+        return Err("host-absent");
+    }
+    if !x64(&tree.join(SUPERVISOR), false).unwrap_or(false) {
+        return Err("host-machine");
+    }
+    if !x64(&tree.join(CLIENT), true).unwrap_or(false) {
         return Err("client-machine");
     }
     // This QA update bumps the envelope only. The signed CEF distribution,
@@ -179,7 +185,9 @@ fn verify_signed_upgrades() {
     }
     for (variant, reason) in [
         ("client-bytes", "inner-digest"),
+        ("missing-host", "host-absent"),
         ("bootstrap-arm64", "bootstrap-machine"),
+        ("host-arm64", "host-machine"),
         ("client-arm64", "client-machine"),
     ] {
         let (digest, result) = prepare(&root, variant, &verifier);

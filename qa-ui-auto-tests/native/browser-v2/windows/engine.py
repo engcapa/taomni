@@ -1,6 +1,7 @@
 """Windows CEF control-window observation with a strict blank-page release gate."""
 from __future__ import annotations
 
+import _winapi
 import ctypes as c
 from ctypes import wintypes as w
 import json
@@ -13,10 +14,13 @@ import time
 from PIL import ImageGrab
 import psutil
 
-from candidate import CLIENT, EXE, VERSION, require
+from candidate import CLIENT, EXE, HOST, VERSION, require
 from job_timeline import JobTimeline, SERVICE, error_kind, reviewed_switches
-from runtime_tree import verify_for_launch
-from network_sandbox import authorize_runtime, observed_access, seed_profile, state_after
+from topology import Topology, host_receipt
+from probe_modes import MODES
+from network_profile import network_profile
+from runtime_tree import check_tree, inventory, verify_for_launch
+from network_sandbox import authorize_runtime, observed_access, profile_observation, seed_profile
 from win_process import Job, LocalPipe, api, checked, inspect_token
 
 user = c.WinDLL("user32", use_last_error=True)
@@ -25,13 +29,17 @@ visible = api(user, "IsWindowVisible", w.BOOL, w.HWND)
 dpi = api(user, "GetDpiForWindow", w.UINT, w.HWND)
 top_level = api(user, "GetAncestor", w.HWND, w.HWND, w.UINT)
 BOOTSTRAP = "bootstrap " + VERSION + " 289b33a8be8a12a3"
+LAUNCHES = frozenset("launch " + role for role in
+                     ("renderer", "gpu", "storage", "network", "unverified-network", "other"))
 
 
 def private_environment(cwd: Path, nonce: str) -> dict:
+    require(re.fullmatch(r"run-[0-9a-f]{16}", cwd.name) and cwd.resolve() == cwd,
+            "a separate QA data directory is required")
     system = os.environ["SystemRoot"]
     env = {
         "SystemRoot": system, "WINDIR": system, "PATH": str(Path(system) / "System32"),
-        "TAOMNI_CEF_QA_PIPE": nonce,
+        "TAOMNI_CEF_QA_PIPE": nonce, "TAOMNI_CEF_QA_RUN_ID": cwd.name[4:],
     }
     for name, relative in (("LOCALAPPDATA", "local"), ("APPDATA", "roaming"), ("USERPROFILE", "user"),
                            ("TEMP", "temp"), ("TMP", "temp")):
@@ -41,24 +49,38 @@ def private_environment(cwd: Path, nonce: str) -> dict:
     return env
 
 
-def observe_members(job: Job, runtime: Path) -> list[dict]:
+def observe_members(job: Job, runtime: Path, browser_pid: int | None = None) -> list[dict]:
+    browser_pid = browser_pid or job.pid
+    hosted = browser_pid != job.pid
+    pids = job.members()
+    require(browser_pid in pids and job.pid in pids, "missing principal process")
+    if hosted:
+        host_receipt(job, browser_pid, runtime)
+        pids.remove(job.pid)
     result = []
-    for pid in sorted(job.members()):
+    for pid in sorted(pids):
         process = psutil.Process(pid)
         require(Path(process.exe()).resolve() == runtime / EXE, "job image outside verified runtime")
+        # Inspect only the private QA process, after verifying the image.
+        # Never persist environment values or the pipe nonce.
+        env = process.environ()
+        require(not any(key.upper().startswith("TAOMNI_CEF_QA_") for key in env),
+                "child inherited a private supervisor setting")
         args = process.cmdline()
         require(bool(args), "missing observed command")
         classification = reviewed_switches(args[1:])
         parent = process.ppid()
-        if pid == job.pid:
-            require(classification["role"] == "browser" and parent == os.getpid(),
+        if pid == browser_pid:
+            require(classification["role"] == "browser" and parent == (job.pid if hosted else os.getpid()),
                     "bootstrap must be the supervisor's browser child")
         else:
-            require(classification["role"] != "browser" and parent == job.pid,
+            require(classification["role"] != "browser" and parent == browser_pid,
                     "unreviewed CEF process ancestry")
-        item = {"pid": pid, **classification, "parentPid": parent, **inspect_token(pid),
+        item = {"pid": pid, **classification, "parentPid": parent, "privateSettingsCleared": True,
+                **inspect_token(pid),
                 "rssBytes": process.memory_info().rss, "handles": process.num_handles()}
         result.append(item)
+    require(job.members() == pids | {job.pid}, "CEF process tree changed during the census")
     return result
 
 
@@ -118,9 +140,9 @@ def frame(hwnd: int, path: Path) -> bool:
 
 
 def client_error(line: str, phase: str) -> dict | None:
-    if line == "create-error":
+    if line in {"create-error", "heartbeat-expired"}:
         return {"phase": phase, "event": line}
-    parsed = re.fullmatch(r"(load-error|renderer-exit|initialize-error) (-?[0-9]{1,10})", line)
+    parsed = re.fullmatch(r"(load-error|renderer-exit|initialize-error|profile-error) (-?[0-9]{1,10})", line)
     if not parsed:
         return None
     event, value = parsed.groups()
@@ -132,12 +154,31 @@ def client_error(line: str, phase: str) -> dict | None:
     return item
 
 
+def check_shutdown(line: str, phase: str, seen: set[str]) -> None:
+    require(phase == "closing" and line in {"closed", "shutdown"} and line not in seen
+            and (line == "closed" or "closed" in seen), "unexpected client shutdown")
+
+
+def check_history(record: dict) -> None:
+    # Fast child exits may not leave a process in the live census. A process
+    # already observed running outside its sandbox invalidates the run even if
+    # a later replacement has a correct token. The live census is still required.
+    trace = record.get("jobTimeline", {})
+    require(not trace.get("readerError") and not trace.get("truncated"),
+            "incomplete Job observation")
+    for item in trace.get("processes", ()):
+        if item.get("role") == "utility":
+            require(item.get("sandbox") != "none", "unsandboxed utility in Job history")
+            require(item.get("service") in {SERVICE, "storage.mojom.StorageService"},
+                    "unreviewed utility in Job history")
+
+
 def capture_failure(job: Job, runtime: Path, record: dict, started: float) -> None:
     """A failed observation stays failed, even if the error path exits cleanly."""
     snapshot = record["failureSnapshot"] = {"ms": round((time.monotonic() - started) * 1000, 2)}
     try:
         snapshot["pids"] = sorted(job.members())
-        snapshot["members"] = observe_members(job, runtime)
+        snapshot["members"] = observe_members(job, runtime, record.get("browserPid"))
     except (OSError, psutil.Error, ValueError) as error:
         snapshot["censusError"] = error_kind(error)
     if "clientError" in record:
@@ -154,8 +195,12 @@ def capture_failure(job: Job, runtime: Path, record: dict, started: float) -> No
 def exercise(job: Job, pipe: LocalPipe, runtime: Path, output: Path, mode: str,
              record: dict, started: float) -> None:
     events = record["events"]
+    topology = Topology(job, runtime, record, mode.startswith("host-"))
+    action = mode.removeprefix("host-")
     hwnd = 0
     phase = "starting"
+    ping_sent = None
+    ping_at = 0.0
 
     def mark(event):
         events.append({"event": event, "ms": round((time.monotonic() - started) * 1000, 2)})
@@ -164,27 +209,42 @@ def exercise(job: Job, pipe: LocalPipe, runtime: Path, output: Path, mode: str,
     seen = set()
     while time.monotonic() - started < 25:
         for line in pipe.receive(job.pid):
+            if topology.event(line, phase, seen):
+                mark(line)
+                seen.add(line)
+                continue
             failure = client_error(line, phase)
             if failure:
                 record["clientError"] = failure
                 mark(line)
                 raise ValueError(f"CEF {line} during {phase}")
             require(line == BOOTSTRAP or re.fullmatch(r"window [1-9][0-9]{0,19}", line)
-                    or line in {"blank", "loaded", "script-ready", "closed", "shutdown"},
+                    or line in LAUNCHES or line in {"blank", "profile-ready", "heartbeat",
+                                                    "loaded", "script-ready", "closed", "shutdown"},
                     "unexpected CEF client event")
             mark(line)
             if line.startswith("bootstrap "):
-                require(not seen and line == BOOTSTRAP, "wrong or repeated bootstrap")
+                require(len(seen) == int(topology.hosted) and line == BOOTSTRAP, "wrong or repeated bootstrap")
+            elif line in LAUNCHES:
+                require(BOOTSTRAP in seen, "launch before bootstrap")
+                require(line != "launch other", "unreviewed child process")
+            elif line == "profile-ready":
+                require(BOOTSTRAP in seen and line not in seen and not hwnd, "unexpected CEF profile")
+            elif line == "heartbeat":
+                require(ping_sent is not None and phase in {"checking", "loading"}, "unsolicited heartbeat")
+                now = time.monotonic()
+                record.setdefault("heartbeatMs", []).append(round((now - ping_sent) * 1000, 2))
+                ping_sent, ping_at = None, now + 1
             elif line.startswith("window "):
-                require(BOOTSTRAP in seen and not hwnd, "unexpected control window")
+                require("profile-ready" in seen and not hwnd, "unexpected control window")
                 hwnd = int(line.split()[1])
                 require(hwnd <= 2**64 - 1, "invalid window handle")
             elif line == "blank":
-                require(hwnd and phase == "starting", "unexpected blank document")
+                require(hwnd and phase == "starting" and line not in seen, "unexpected blank document")
             elif line in {"loaded", "script-ready"}:
                 require(phase == "loading", "fixture arrived outside release phase")
             elif line in {"closed", "shutdown"}:
-                require(phase == "closing", "unexpected client shutdown")
+                check_shutdown(line, phase, seen)
             seen.add(line)
         status = job.exit_status()
         if status is not None:
@@ -192,35 +252,61 @@ def exercise(job: Job, pipe: LocalPipe, runtime: Path, output: Path, mode: str,
             # Drain the already-connected pipe before classifying completion.
             if phase == "closing":
                 for final in pipe.receive(job.pid):
-                    require(final in {"closed", "shutdown"}, "unexpected final receipt")
+                    if not topology.event(final, phase, seen):
+                        check_shutdown(final, phase, seen)
                     seen.add(final)
                     mark(final)
             record["exitCode"] = status
             require(status == 0 and phase == "closing" and {"closed", "shutdown"} <= seen,
                     f"unexpected bootstrap exit {status:#x} during {phase}")
+            topology.verify_exit(seen)
             job.wait_empty()
             mark("normal-exit")
             return
         if phase == "starting" and hwnd and "blank" in seen and BOOTSTRAP in seen:
-            record["window"] = window_receipt(hwnd, job.pid)
-            record["mapped"] = loaded_libraries(job.pid, runtime)
-            record["blank"] = observe_members(job, runtime)
+            record["window"] = window_receipt(hwnd, topology.browser_pid)
+            record["mapped"] = loaded_libraries(topology.browser_pid, runtime)
+            record["blank"] = observe_members(job, runtime, topology.browser_pid)
             check_sandbox(record["blank"], record["expectedNetworkSid"])
-            if mode == "deny":
+            check_history(record)
+            if action == "deny":
                 require("loaded" not in seen and "script-ready" not in seen, "early fixture release")
                 job.terminate()
                 mark("denied-before-fixture")
                 return
+            phase = "checking"
+        if phase in {"checking", "loading"}:
+            now = time.monotonic()
+            if ping_sent is not None and now - ping_sent >= 3:
+                raise TimeoutError("CEF UI heartbeat did not return")
+            if ping_sent is None and now >= ping_at:
+                pipe.command(b"H")
+                ping_sent = now
+                mark("heartbeat-sent")
+        if phase == "checking" and ping_sent is None and record.get("heartbeatMs"):
+            # No acknowledgement can replace a fresh census before release.
+            record["release"] = observe_members(job, runtime, topology.browser_pid)
+            check_sandbox(record["release"], record["expectedNetworkSid"])
+            check_history(record)
             pipe.command(b"F")
             mark("released")
             phase = "loading"
-        if phase == "loading" and {"loaded", "script-ready"} <= seen:
-            window_receipt(hwnd, job.pid)
+        if phase == "loading" and ping_sent is None and {"loaded", "script-ready"} <= seen:
+            window_receipt(hwnd, topology.browser_pid)
             if frame(hwnd, output / "window.png"):
                 mark("visible")
-                record["fixture"] = observe_members(job, runtime)
+                record["fixture"] = observe_members(job, runtime, topology.browser_pid)
                 check_sandbox(record["fixture"], record["expectedNetworkSid"])
-                if mode == "stop":
+                if mode == "host-crash":
+                    # Terminate only the small host. Its private kill-on-close
+                    # Job must release CEF while the outer supervisor survives.
+                    _winapi.TerminateProcess(job.process, 94)
+                    job.wait_empty()
+                    require(job.exit_status() == 94, "unexpected small host crash result")
+                    record["exitCode"] = 94
+                    mark("host-crashed-job-empty")
+                    return
+                if action == "stop":
                     job.terminate()
                     mark("forced-exit")
                     return
@@ -233,7 +319,7 @@ def exercise(job: Job, pipe: LocalPipe, runtime: Path, output: Path, mode: str,
 
 
 def run_engine(package, runtime: Path, output: Path, mode: str) -> None:
-    require(mode in {"window", "stop", "deny"}, "unsupported engine mode")
+    require(mode in MODES, "unsupported engine mode")
     output.mkdir()
     expected_sid = authorize_runtime(runtime)
     verify_for_launch(package, runtime)
@@ -244,12 +330,13 @@ def run_engine(package, runtime: Path, output: Path, mode: str) -> None:
               "events": [], "passed": False}
     try:
         record["networkCodeAccess"] = observed_access(runtime, expected_sid)
-        require(all(record["networkCodeAccess"].values()), "missing inherited RX on network service files")
-        with LocalPipe() as pipe, Job() as job:
+        require(all(all(item.values()) for item in record["networkCodeAccess"].values()),
+                "missing inherited RX on network service files")
+        with network_profile(runtime, record), LocalPipe() as pipe, Job() as job:
             environment = private_environment(cwd, pipe.nonce)
             started = time.monotonic()
             with JobTimeline(job, runtime, started, record):
-                job.launch(runtime / EXE, cwd, environment)
+                job.launch(runtime / (HOST if mode.startswith("host-") else EXE), cwd, environment)
                 record["pid"] = job.pid
                 try:
                     exercise(job, pipe, runtime, output, mode, record, started)
@@ -263,19 +350,24 @@ def run_engine(package, runtime: Path, output: Path, mode: str) -> None:
                     record["remainingAfterCleanup"] = sorted(job.members())
         require(not record["remainingBeforeCleanup"] and not record["remainingAfterCleanup"],
                 "owned processes required unexpected cleanup")
-        record["networkProfile"] = state_after(cwd)
-        require(record["networkProfile"].get("requested")
-                and not record["networkProfile"].get("failedLaunchVersion"),
+        check_history(record)
+        profile = record["networkProfile"] = profile_observation(cwd, runtime)
+        require(profile.get("requested") and not profile.get("failedLaunchVersion"),
                 "network sandbox was disabled or failed during the run")
+        require(profile["defaultCreated"] and not profile["stateBesideExecutable"],
+                "CEF did not use its independent profile")
+        check_tree(runtime, inventory(package))
+        record["codeIntact"] = True
         record["passed"] = True
     except Exception as error:
         record["error"] = str(error)
         print("Observation failed", error, flush=True)
         raise
     finally:
-        record["networkProfile"] = state_after(cwd)
-        for log in [cwd / "cef.log", runtime / "debug.log"]:
+        record["networkProfile"] = profile_observation(cwd, runtime)
+        for log in [cwd / "cef.log", runtime / "debug.log", runtime / "cef.log"]:
             if log.is_file() and log.resolve() == log and log.stat().st_size < 1024**2:
                 text = log.read_text("utf-8", errors="replace")
-                (output / log.name).write_text(text.replace(str(package.root), "<qa>"), "utf-8")
+                name = "misplaced-cef.log" if log == runtime / "cef.log" else log.name
+                (output / name).write_text(text.replace(str(package.root), "<qa>"), "utf-8")
         (output / "engine.json").write_text(json.dumps(record, indent=2), "utf-8")

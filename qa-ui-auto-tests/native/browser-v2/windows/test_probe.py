@@ -72,6 +72,15 @@ class ExternalTrustTests(unittest.TestCase):
                     pass
             self.assertFalse(self.receipt["platform"]["restored"])
 
+    def test_wrong_restoration_identity_cannot_create_a_positive_receipt(self):
+        with patch("builtins.input", side_effect=[self.ready, "RESTORED other"]), \
+                patch("probe.verify_for_launch"), patch("probe.verify_active") as verify:
+            with self.assertRaisesRegex(ValueError, "independent restoration"):
+                with self.scope():
+                    pass
+            verify.assert_called_once_with(self.payload)
+            self.assertFalse(self.receipt["platform"]["restored"])
+
 
 class CleanupTests(unittest.TestCase):
     def test_user_interrupt_still_runs_cleanup(self):

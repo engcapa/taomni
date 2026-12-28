@@ -14,7 +14,7 @@ import struct
 import sys
 import tempfile
 
-from candidate import CLIENT, EXE, WORK, check_tree, file_digest, identity, require
+from candidate import CLIENT, EXE, HOST, WORK, check_tree, file_digest, identity, require
 from package_qa import Package, installed, verify_active
 from runtime_tree import copy_runtime, inventory, materialize
 
@@ -80,6 +80,10 @@ def exercise_faults(package: Package, receipt: dict) -> None:
         helper.rename(saved)
         reject("missingBootstrap", "missing staged file", copy)
         saved.rename(helper)
+        host = source / HOST
+        host.rename(saved)
+        reject("missingHost", "missing staged file", copy)
+        saved.rename(host)
 
         client = source / CLIENT
         with client.open("r+b") as stream:
@@ -90,9 +94,9 @@ def exercise_faults(package: Package, receipt: dict) -> None:
         reject("changedClient", "staging digest mismatch", copy)
         shutil.copyfile(previous / CLIENT, client)
 
-        # Keep the synthetic manifest synchronized for these two controls so
-        # that only the machine-type check, not the digest check, can pass them.
+        # Update the synthetic digest to isolate the architecture check.
         for image, reason in [(helper, "bootstrap is not Windows x64"),
+                              (host, "bootstrap is not Windows x64"),
                               (client, "expected Windows x86_64 DLL")]:
             wrong_machine(image)
             wrong = {**entries, image.name: identity(image)}

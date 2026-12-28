@@ -8,7 +8,8 @@ import unittest
 
 if sys.platform == "win32":
     from candidate import EXE
-    from network_sandbox import authorize_runtime, inherited_rx, network_sid, seed_profile, state_after
+    from network_sandbox import (authorize_runtime, current_user_sid, inherited_rx, network_sid,
+                                 profile_observation, seed_profile, state_after)
     from package_qa import PROFILE, VERSION
 
 
@@ -40,8 +41,29 @@ class NetworkTests(unittest.TestCase):
         self.assertFalse(inherited_rx(code, sid))
         self.assertEqual(authorize_runtime(runtime), sid)
         self.assertTrue(inherited_rx(code, sid))
+        self.assertTrue(inherited_rx(code, current_user_sid(), exact=False))
         self.assertFalse(inherited_rx(data, sid))
         self.assertFalse(inherited_rx(code, network_sid(data)))
+
+    def test_profile_seed_does_not_imply_actual_use_and_misplaced_state_is_detected(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            cwd = root / PROFILE / ("run-" + "a" * 16)
+            cwd.mkdir(parents=True)
+            runtime = root / "code"
+            runtime.mkdir()
+            seed_profile(cwd)
+            observation = profile_observation(cwd, runtime)
+            self.assertTrue(observation["requested"])
+            self.assertFalse(observation["defaultCreated"])
+            (cwd / "profile/Default").mkdir()
+            self.assertTrue(profile_observation(cwd, runtime)["defaultCreated"])
+            for name in ("profile", "Default", "Local State", "cef.log"):
+                self.assertFalse(profile_observation(cwd, runtime)["stateBesideExecutable"])
+                file = runtime / name
+                file.touch()
+                self.assertTrue(profile_observation(cwd, runtime)["stateBesideExecutable"])
+                file.unlink()
 
     def test_only_a_fresh_profile_can_receive_the_sandbox_setting(self):
         with tempfile.TemporaryDirectory() as temp:

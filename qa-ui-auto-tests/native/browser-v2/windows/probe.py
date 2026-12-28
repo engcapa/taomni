@@ -13,6 +13,7 @@ import secrets
 import subprocess
 
 from candidate import ROOT, WORK, file_digest, require
+from probe_modes import MODES
 from package_qa import Package, guarded_cleanup, installed, verify_active
 from runtime_tree import materialize, verify_for_launch
 
@@ -30,8 +31,8 @@ def platform_trust(package: Package, runtimes: list[Path], record: dict):
         # or a partially completed transition. An EOF cannot prove restoration.
         response = input()
         verify_active(package)
-        observation["restored"] = True
         require(response == "RESTORED " + pin, "expected independent restoration receipt")
+        observation["restored"] = True
 
     with guarded_cleanup("test and platform restoration failed", restore):
         print("CHECK-TRUST", pin, flush=True)
@@ -44,7 +45,7 @@ def platform_trust(package: Package, runtimes: list[Path], record: dict):
 
 def run(source: Path, expected: str, modes: list[str]) -> Path:
     require(source.parent == WORK and source.name.startswith("candidate-"), "unexpected QA source")
-    require(0 < len(modes) <= 10 and set(modes) <= {"window", "stop", "deny"}, "invalid modes")
+    require(0 < len(modes) <= 10 and set(modes) <= set(MODES), "invalid modes")
     output = source / ("run-" + secrets.token_hex(8))
     output.mkdir()
     print("Output", output, flush=True)
@@ -76,7 +77,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("candidate", type=Path)
     parser.add_argument("receipt_sha256")
-    parser.add_argument("modes", nargs="+", choices=["window", "stop", "deny"])
+    parser.add_argument("modes", nargs="+", choices=MODES)
     parser.add_argument("--external-trust", action="store_true", required=True,
                         help="Require an independently authorized, isolated trust controller on stdin")
     args = parser.parse_args()

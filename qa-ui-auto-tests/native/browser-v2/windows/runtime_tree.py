@@ -8,7 +8,7 @@ import stat
 import tempfile
 
 from candidate import (
-    EXE, NOTICES, NEEDED, QA_IMAGES, VENDOR, authenticode, check_bootstrap, check_tree,
+    EXE, HOST, NOTICES, NEEDED, QA_IMAGES, VENDOR, authenticode, check_bootstrap, check_tree,
     publish_verified, relative, require,
 )
 from package_qa import Package, VERSION
@@ -43,6 +43,8 @@ def copy_runtime(source: Path, base: Path, name: str, entries: dict, *,
             "invalid runtime parent")
     check_tree(source, entries)
     check_bootstrap(source / EXE)
+    if HOST in entries:
+        check_bootstrap(source / HOST)
     required = sum(item["bytes"] for item in entries.values())
     available = shutil.disk_usage(base).free
     if byte_limit is not None:
@@ -61,6 +63,8 @@ def copy_runtime(source: Path, base: Path, name: str, entries: dict, *,
                 shutil.copyfileobj(src, out)
         publish_verified(stage, target, entries)
     check_bootstrap(target / EXE)
+    if HOST in entries:
+        check_bootstrap(target / HOST)
     return target
 
 
@@ -86,6 +90,7 @@ def verify_for_launch(package: Package, runtime: Path) -> None:
     manifest = inventory(package)
     check_tree(runtime, manifest)
     check_bootstrap(runtime / EXE)
+    check_bootstrap(runtime / HOST)
     proof = package.proof["signing"]
     verified = authenticode(runtime, proof["certificateSha256"], trusted=True)
     require(verified["qaImages"] == proof["qaImages"] and verified["policy"] == "Windows trusted QA",

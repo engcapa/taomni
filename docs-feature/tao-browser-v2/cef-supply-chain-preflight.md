@@ -133,6 +133,25 @@ Each refusal required exactly the original version directory, no extra staging t
 - SHA-256 of `updates.json` is `492bdcf1aebcc51dba4d9f17f3653da26148a89e0e85113f29a8a69a422ae3b1` and of `package.json` is `3f916c03ce3a396b379fe35ac443a7645167e4ca57be8f4a2595165252d7c0bf`
 - SHA-256 of `updates.log` is `a8c3ad28faf3ee3e80c0a351ca29322a229b22890252df6b971772b5cdb403a4`. All 37 Windows runner tests and 30 filtered Rust tests passed. The three ignored fixtures from that unit command were executed individually by the runner.
 
+## Two signed Windows process layouts (2026-12-28)
+
+The second QA payload adds an independent 157,016-byte x64 comparison host. Its Win32 entry supervises the same signed bootstrap used by the direct layout. The package manifest still identifies the bootstrap. Only the isolated supervisor selects the additional host for comparison. The CEF client now locates the exact disposable profile from the installed runtime path and a 16-character run ID. The bootstrap changes the working directory, so that directory cannot identify a profile. The native CTest passed the valid path and rejected invalid IDs, unrecognized image names and changes to the fixed path components.
+
+The local candidate is `bv2-cef-qa/candidate-d32a838da9586b96`. SHA-256 of `build.json` is `0b7dcc0cd1bb3a82656b32b1b73a4cdcffb398201290358098bf6f1c8953befe`. The manifest lists 237 files including eight QA-signed images and the Microsoft-signed D3D compiler. The public certificate pin and all eight signers matched before execution. No private key was retained. This is a separate QA identity from the first candidate.
+
+The signed installation, upgrade and rollback controls all ran **without platform trust for the QA leaf**. The extra host has independent missing-file and wrong-machine controls at both materialization and upgrade. The generic installer still verifies the module entry, signature and exact ZIP tree. The QA preflight rejects a missing supervisor, an unexpected machine, changed payload or insufficient quota before staging. The three ignored Windows Rust fixtures ran separately through the supervisor. The filtered Rust command passed 24 other tests. The runner compares the archived proof, old version and byte-exact restored pointer, copies the clean update after rollback, then uninstalls and checks retained data and final cleanup.
+
+| Local receipt | Observed result | SHA-256 |
+|---|---|---|
+| `faults-08304d822e51d51f/faults.json` | Nine controls refused, original usable, same destination recovered | `1efd956525b228f6e9b3c4b561efb32c53a2721c0e4b0ebe3742f3c5487407ff` |
+| `faults-08304d822e51d51f/package.json` | Original installation reopened, removed and cleaned | `88294a03b6ae07ff4ce7514b81801cb1ae1074fb3851a1318058f1fc8fa433d3` |
+| `updates-0dce3ce91aa24972/updates.json` | Original seven update checks on the larger build passed | `2203925d871f6cd41dd10bac815d68d0b0243651d63d82f2b942d3cae924912b` |
+| `updates-1aa11e4095d49efb/updates.json` | All nine controls refused, clean upgrade and rollback passed | `c0f7707c761b840dac9b02698c52e1dc66e8a9e0ba70c810c32bb19acb3cbb8f` |
+| `updates-1aa11e4095d49efb/updates.log` | 340.56 s in the upgrade fixture, logical quota of 1,107,050,275 bytes refused by one byte | `bc49b0df735134a5bec05a48a5a779f1b081917ec8a0c4b4e5640b4897bff23d` |
+| `updates-1aa11e4095d49efb/package.json` | Cleaned after real install, reopen and uninstall | `128c519710cca7308c4ccae05bb099eb2a79437643b1de1dd18edd2c58575d3a` |
+
+The full update run used base archive `342e13a11c412317d8ca2be3483906bdea77361fbc9f970fb3bd4b846e9bf1b7` and clean update `732ad42cc8332af0cecefff346bd2b0f9e07b88beb9dc471abea505c25cc41d8`. The clean update changes the envelope version and preserves the CEF distribution. An actual CEF security update and the distribution signing process remain outstanding.
+
 ## Required before a pin is accepted
 
 | Item | State |
@@ -140,7 +159,7 @@ Each refusal required exactly the original version directory, no extra staging t
 | Exact Rust binding crate/lock checksums and reviewed dependency/license inventory | Upstream checksums verified, final lock and license review pending |
 | Exact windows-x86_64 CEF archive, source/build identity, SHA-256 and notices | Verified in the installed disposable Windows QA payload |
 | Matching signed bootstrap/client/CEF resources and independently verified sandbox | QA payload signed and reopened. Default network service failed live token checks |
-| Isolated signed package install, corrupt/absent/mismatched resource and rollback cases | QA install, proof, seven materialization refusals, seven signed update refusals, activation, rollback and uninstall passed. Release path pending |
+| Isolated signed package install, corrupt/absent/mismatched resource and rollback cases | QA install, proof, nine materialization refusals, nine signed update refusals, activation, rollback and uninstall passed. Release path pending |
 | Windows real CEF control window and OSR, input, process/route/storage observations | Blank top-level window and process census observed. Fixture release denied. OSR, input, routing and storage UNRUN |
 | macOS/Linux | UNRUN by development scope; individual gate evidence required later |
 | Numeric resource/latency budgets and final presentation choice | User approval and PoC evidence required |

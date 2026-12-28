@@ -17,7 +17,7 @@ import tempfile
 import zipfile
 
 from candidate import (
-    CLIENT, EXE, ROOT, WORK, authenticode, check_tree, file_digest, identity, require,
+    CLIENT, EXE, HOST, ROOT, WORK, authenticode, check_tree, file_digest, identity, require,
 )
 from fault_matrix import wrong_machine
 from package_qa import (
@@ -27,7 +27,8 @@ from package_qa import (
 from runtime_tree import copy_runtime, inventory, materialize
 
 NEXT = "0.0.2-qa.1"
-HOST = "runtime/" + EXE
+BOOTSTRAP = "runtime/" + EXE
+SUPERVISOR = "runtime/" + HOST
 DLL = "runtime/" + CLIENT
 LINK = "runtime/locales/en-US.pak"
 CONTROLS = {
@@ -35,7 +36,9 @@ CONTROLS = {
     "linked": "archive-link",
     "digest": "outer-digest",
     "client-bytes": "inner-digest",
+    "missing-host": "host-absent",
     "bootstrap-arm64": "bootstrap-machine",
+    "host-arm64": "host-machine",
     "client-arm64": "client-machine",
     "space": "insufficient-space",
 }
@@ -60,7 +63,8 @@ def write_update(package: Package, signer: QaSigner, variant: str) -> dict:
         write("qa-inventory.json", canonical(package.proof))
         for name, entry in sorted(files.items()):
             original = package.directory / name
-            if name == HOST and variant == "missing":
+            if ((name == BOOTSTRAP and variant == "missing")
+                    or (name == SUPERVISOR and variant == "missing-host")):
                 continue
             if name == LINK and variant == "linked":
                 link = zipfile.ZipInfo(name)
@@ -70,7 +74,8 @@ def write_update(package: Package, signer: QaSigner, variant: str) -> dict:
                 output.writestr(link, data)
                 hashes[name] = hashlib.sha256(data).hexdigest()
                 continue
-            if ((variant == "bootstrap-arm64" and name == HOST)
+            if ((variant == "bootstrap-arm64" and name == BOOTSTRAP)
+                    or (variant == "host-arm64" and name == SUPERVISOR)
                     or (variant == "client-arm64" and name == DLL)):
                 copy = Path(work) / original.name
                 shutil.copyfile(original, copy)

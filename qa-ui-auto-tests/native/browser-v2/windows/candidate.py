@@ -27,10 +27,11 @@ from verify_cef_windows import NOTICES, PINS, VERSION, check_distribution, inspe
 
 PIN = PINS["minimal"]
 EXE = "taomni_cef_qa.exe"
+HOST = "taomni_cef_host_qa.exe"
 CLIENT = "taomni_cef_qa.dll"
 VENDOR = "d3dcompiler_47.dll"
 QA_IMAGES = {
-    EXE, CLIENT, "chrome_elf.dll", "libcef.dll", "dxcompiler.dll",
+    EXE, HOST, CLIENT, "chrome_elf.dll", "libcef.dll", "dxcompiler.dll",
     "vk_swiftshader.dll", "vulkan-1.dll",
 }
 RELEASE = {
@@ -137,18 +138,32 @@ def identity(path: Path) -> dict:
     return {"bytes": path.stat().st_size, "sha256": file_digest(path)}
 
 
-def compile_client(sdk: Path, build: Path) -> Path:
+def compile_client(sdk: Path, build: Path) -> tuple[Path, Path]:
     log = build.parent / "compile.log"
     commands = [
         ["cmake", "-G", "Ninja", "-S", str(PROJECT), "-B", str(build), f"-DCEF_ROOT={sdk}",
          "-DCMAKE_BUILD_TYPE=Release", "-DUSE_SANDBOX=ON", "-DUSE_INSTALLER=OFF",
          "-DUSE_ATL=OFF", "-DCMAKE_CXX_COMPILER=cl.exe", "-DCMAKE_C_COMPILER=cl.exe"],
         ["cmake", "--build", str(build), "--parallel", "12"],
+        ["ctest", "--test-dir", str(build), "--output-on-failure", "--no-tests=error"],
     ]
     with log.open("xb") as output:
         for command in commands:
             subprocess.run(command, check=True, timeout=900, stdout=output, stderr=subprocess.STDOUT)
-    return build / CLIENT
+    host = build / HOST
+    check_bootstrap(host)
+    check_host_imports(host)
+    return build / CLIENT, host
+
+
+def check_host_imports(host: Path) -> None:
+    """Require the comparison supervisor to remain independent of the engine."""
+    result = subprocess.run(["dumpbin.exe", "/DEPENDENTS", str(host)], check=True,
+                            timeout=45, stdout=subprocess.PIPE)
+    imports = {line.strip().lower() for line in result.stdout.splitlines()
+               if line.strip().lower().endswith(b".dll")}
+    require(imports == {b"bcrypt.dll", b"wintrust.dll", b"shell32.dll", b"kernel32.dll"},
+            "unexpected comparison host DLL imports")
 
 
 def authenticode(runtime: Path, pin: str | None = None, *, trusted: bool = False) -> dict:
@@ -169,13 +184,16 @@ def authenticode(runtime: Path, pin: str | None = None, *, trusted: bool = False
     return observation
 
 
-def sign_payload(runtime: Path, payload: dict, client: Path) -> tuple[dict, dict]:
+def sign_payload(runtime: Path, payload: dict, client: Path, host: Path) -> tuple[dict, dict]:
     check_tree(runtime, payload)
-    require(client.name == CLIENT and not client.is_symlink() and client.is_file(),
-            "missing client output")
-    payload = {**payload, CLIENT: identity(client)}
-    with client.open("rb") as source, (runtime / CLIENT).open("xb") as target:
-        shutil.copyfileobj(source, target)
+    payload = dict(payload)
+    for path, name in ((client, CLIENT), (host, HOST)):
+        require(path.name == name and path.resolve() == path and path.is_file()
+                and path.stat().st_nlink == 1, "missing or redirected application output")
+        payload[name] = identity(path)
+        with path.open("rb") as source, (runtime / name).open("xb") as target:
+            shutil.copyfileobj(source, target)
+    check_bootstrap(runtime / HOST)
     check_tree(runtime, payload)
     check_bootstrap(runtime / EXE)
     proof = authenticode(runtime)
@@ -200,10 +218,10 @@ def build_candidate(cache: Path) -> Path:
         work = Path(tmp)
         sdk = work / "sdk"
         kit, original = extract(cache, sdk, runtime)
-        client = compile_client(sdk, work / "build")
+        client, host = compile_client(sdk, work / "build")
         check_tree(sdk, kit)
-        signed, proof = sign_payload(runtime, original, client)
-        build = identity(client)
+        signed, proof = sign_payload(runtime, original, client, host)
+        build, host_build = identity(client), identity(host)
         shutil.copyfile(work / "compile.log", candidate / "compile.log")
     tree = {"runtime/" + name: entry for name, entry in signed.items()}
     target = candidate / "payload"
@@ -211,7 +229,8 @@ def build_candidate(cache: Path) -> Path:
     authenticode(target / "runtime", proof["certificateSha256"])
     receipt = {
         "platform": "windows-x86_64", "cef": VERSION, "distributionSha256": PIN.digest,
-        "clientBeforeSigning": build, "signing": proof, "inventory": tree,
+        "clientBeforeSigning": build, "hostBeforeSigning": host_build,
+        "signing": proof, "inventory": tree,
         "sources": {path.name: file_digest(path) for path in PROJECT.iterdir()
                     if path.is_file() and path.suffix in {".cc", ".h", ".cs", ".ps1", ".txt", ".py"}},
     }
@@ -232,6 +251,7 @@ def read_candidate(candidate: Path, expected: str) -> dict:
     root = candidate / "payload"
     check_tree(root, record["inventory"])
     check_bootstrap(root / "runtime" / EXE)
+    check_bootstrap(root / "runtime" / HOST)
     proof = record["signing"]
     require(authenticode(root / "runtime", proof["certificateSha256"]) == proof,
             "reopened signing identity mismatch")

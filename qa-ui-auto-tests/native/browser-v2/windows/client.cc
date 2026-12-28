@@ -3,6 +3,8 @@
 #include "include/cef_browser.h"
 #include "include/cef_client.h"
 #include "include/cef_parser.h"
+#include "include/cef_preference.h"
+#include "include/cef_request_context.h"
 #include "include/cef_sandbox_win.h"
 #include "include/cef_version.h"
 
@@ -10,6 +12,7 @@
 #include <string>
 
 #include "control.h"
+#include "qa_profile.h"
 
 #if !defined(CEF_USE_BOOTSTRAP) || !defined(_M_X64) || CEF_API_VERSION != 15800
 #error "Windows CEF QA requires the pinned x64 sandbox bootstrap and stable API"
@@ -74,7 +77,8 @@ class Client final : public CefApp,
                      public CefRequestHandler,
                      public CefTask {
  public:
-  explicit Client(qa::Control& control) : control_(control) {}
+  Client(qa::Control& control, const std::wstring& cache)
+      : control_(control), cache_(cache) {}
 
   CefRefPtr<CefBrowserProcessHandler> GetBrowserProcessHandler() override {
     return this;
@@ -87,6 +91,14 @@ class Client final : public CefApp,
   void OnBeforeCommandLineProcessing(const CefString& process_type,
                                      CefRefPtr<CefCommandLine> args) override {
     if (process_type.empty()) {
+      // Request Chromium's isolated network service as well as seeding
+      // the profile preference. The supervisor still checks its real token.
+      auto features = args->GetSwitchValue("enable-features").ToString();
+      if (!features.empty()) {
+        features += ",";
+      }
+      features += "NetworkServiceSandbox,WinSboxNetworkServiceSandboxIsLPAC";
+      args->AppendSwitchWithValue("enable-features", features);
       args->AppendSwitch("disable-background-networking");
       args->AppendSwitch("disable-component-update");
       args->AppendSwitch("no-first-run");
@@ -95,7 +107,45 @@ class Client final : public CefApp,
     }
   }
 
+  void OnBeforeChildProcessLaunch(CefRefPtr<CefCommandLine> args) override {
+    const auto type = args->GetSwitchValue("type");
+    const auto service = args->GetSwitchValue("utility-sub-type");
+    // Record launch intent before a missing dependency could end the child.
+    // Never forward a command line or a handle through the control pipe.
+    if (type == "renderer") {
+      control_.Send("launch renderer");
+    } else if (type == "gpu-process") {
+      control_.Send("launch gpu");
+    } else if (type == "utility" && service == "network.mojom.NetworkService") {
+      const auto sandbox = args->GetSwitchValue("service-sandbox-type");
+      control_.Send(sandbox == "network" ? "launch network"
+                                         : "launch unverified-network");
+    } else if (type == "utility" && service == "storage.mojom.StorageService") {
+      control_.Send("launch storage");
+    } else {
+      control_.Send("launch other");
+    }
+  }
+
   void OnContextInitialized() override {
+    auto context = CefRequestContext::GetGlobalContext();
+    if (!context || context->GetCachePath().ToWString() != cache_) {
+      control_.Send("profile-error 2");
+      CefQuitMessageLoop();
+      return;
+    }
+    auto prefs = CefPreferenceManager::GetGlobalPreferenceManager();
+    auto requested = prefs ? prefs->GetPreference("net.network_service_sandbox")
+                           : nullptr;
+    if (!requested || requested->GetType() != VTYPE_BOOL || !requested->GetBool()) {
+      control_.Send("profile-error 3");
+      CefQuitMessageLoop();
+      return;
+    }
+    if (!control_.Send("profile-ready")) {
+      CefQuitMessageLoop();
+      return;
+    }
     fixture_ = "data:text/html;base64," +
                CefBase64Encode(kFixture, sizeof(kFixture) - 1).ToString();
     CefWindowInfo window;
@@ -176,7 +226,17 @@ class Client final : public CefApp,
       return;
     }
     const char command = control_.Poll();
-    if (command == 'F' && blank_ && !released_) {
+    if (command == 'H') {
+      if (!control_.Send("heartbeat")) {
+        Close(false);
+        return;
+      }
+      last_heartbeat_ = GetTickCount64();
+    } else if (GetTickCount64() - last_heartbeat_ > 10000) {
+      control_.Send("heartbeat-expired");
+      Close(false);
+      return;
+    } else if (command == 'F' && blank_ && !released_) {
       released_ = true;
       browser_->GetMainFrame()->LoadURL(fixture_);
     } else if (command == 'Q') {
@@ -208,6 +268,8 @@ class Client final : public CefApp,
   }
 
   qa::Control& control_;
+  const std::wstring cache_;
+  ULONGLONG last_heartbeat_ = GetTickCount64();
   CefRefPtr<CefBrowser> browser_;
   std::string fixture_;
   bool blank_ = false;
@@ -235,23 +297,28 @@ CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE instance, LPWSTR, int,
     return code;
   }
   qa::Control control;
-  wchar_t cwd[MAX_PATH] = {};
-  const DWORD length = GetCurrentDirectoryW(MAX_PATH, cwd);
   auto command = CefCommandLine::CreateCommandLine();
   command->InitFromString(GetCommandLineW());
   if (command->HasSwitches() || command->HasArguments() ||
-      length == 0 || length >= MAX_PATH ||
-      !std::wcsstr(cwd, L"\\com.taomni.app.qa\\") || !control.Connect() ||
+      !control.Connect() ||
       !control.Send("bootstrap " CEF_VERSION " " CEF_SANDBOX_COMPAT_HASH)) {
     return 81;
   }
   command = nullptr;
+  const auto root = qa::ReadRunDirectory();
+  if (root.empty()) {
+    control.Send("profile-error 1");
+    return 84;
+  }
+  const auto profile = root + L"\\profile";
+  const auto cache = profile + L"\\Default";
   CefSettings settings;
   settings.command_line_args_disabled = true;
-  CefString(&settings.root_cache_path) = std::wstring(cwd) + L"\\profile";
-  CefString(&settings.log_file) = std::wstring(cwd) + L"\\cef.log";
+  CefString(&settings.root_cache_path) = profile;
+  CefString(&settings.cache_path) = cache;
+  CefString(&settings.log_file) = root + L"\\cef.log";
   CefString(&settings.locale) = "en-US";
-  CefRefPtr<Client> client(new Client(control));
+  CefRefPtr<Client> client(new Client(control, cache));
   if (!CefInitialize(args, settings, client.get(), sandbox_info)) {
     control.Send("initialize-error " + std::to_string(CefGetExitCode()));
     return 82;

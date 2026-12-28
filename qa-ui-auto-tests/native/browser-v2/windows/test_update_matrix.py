@@ -11,7 +11,9 @@ import zipfile
 
 from candidate import identity
 from package_qa import Package, QaSigner, VERSION, canonical, signed_envelope
-from update_matrix import ARCHIVES, CONTROLS, DLL, HOST, LINK, NEXT, record_outcomes, write_update
+from update_matrix import (
+    ARCHIVES, BOOTSTRAP, CONTROLS, DLL, LINK, NEXT, SUPERVISOR, record_outcomes, write_update,
+)
 
 
 class Updates(unittest.TestCase):
@@ -25,7 +27,7 @@ class Updates(unittest.TestCase):
         public, _ = signed_envelope(seed, identity(seed)["sha256"], signer=self.signer)
         self.package = Package(root, public, "base", {"inventory": {}})
         image = b"MZ" + bytes(58) + struct.pack("<I", 128) + bytes(64) + b"PE\0\0\x64\x86" + bytes(64)
-        for name, content in [(DLL, image), (HOST, image), (LINK, b"locales")]:
+        for name, content in [(DLL, image), (BOOTSTRAP, image), (SUPERVISOR, image), (LINK, b"locales")]:
             path = self.package.directory / name
             path.parent.mkdir(exist_ok=True, parents=True)
             path.write_bytes(content)
@@ -50,7 +52,8 @@ class Updates(unittest.TestCase):
                 with zipfile.ZipFile(archive) as current:
                     self.assertEqual(current.read("qa-inventory.json"), canonical(self.package.proof))
                     self.assertEqual(json.loads(current.read("module.json"))["version"], NEXT)
-                    self.assertEqual(HOST in current.namelist(), name != "missing")
+                    self.assertEqual(BOOTSTRAP in current.namelist(), name != "missing")
+                    self.assertEqual(SUPERVISOR in current.namelist(), name != "missing-host")
                     self.assertEqual(stat.S_ISLNK(current.getinfo(LINK).external_attr >> 16), name == "linked")
                     declared = {line[66:]: line[:64] for line in current.read("SHA256SUMS").decode().splitlines()}
                     self.assertEqual(declared.keys(), set(current.namelist()) - {"SHA256SUMS"})
@@ -58,8 +61,10 @@ class Updates(unittest.TestCase):
                                   if hashlib.sha256(current.read(key)).hexdigest() != digest]
                     self.assertEqual(mismatches, [DLL] if name == "digest" else [])
                     if name.endswith("-arm64"):
-                        image = HOST if name.startswith("bootstrap") else DLL
-                        self.assertEqual(current.read(image)[132:134], b"\x64\xaa")
+                        target = {"bootstrap-arm64": BOOTSTRAP, "host-arm64": SUPERVISOR, "client-arm64": DLL}[name]
+                        for image in (BOOTSTRAP, SUPERVISOR, DLL):
+                            machine = b"\x64\xaa" if image == target else b"\x64\x86"
+                            self.assertEqual(current.read(image)[132:134], machine)
                     if name == "client-bytes":
                         self.assertNotEqual(declared[DLL], before[DLL]["sha256"])
                     if name == "clean":

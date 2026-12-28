@@ -17,6 +17,7 @@ mod updates;
 const SLUG: &str = "tao-browser";
 const VERSION: &str = "0.0.1-qa.1";
 const ENTRY: &str = "runtime/taomni_cef_qa.exe";
+const SUPERVISOR: &str = "runtime/taomni_cef_host_qa.exe";
 
 fn run_root() -> PathBuf {
     let nonce = std::env::var("TAOMNI_CEF_QA_RUN").expect("use the Windows QA package runner");
@@ -65,6 +66,7 @@ fn test_package(root: &Path, verifier: &SignatureVerifier) -> VerifiedPackage {
     );
     for name in [
         ENTRY,
+        SUPERVISOR,
         "runtime/taomni_cef_qa.dll",
         "runtime/libcef.dll",
         "runtime/chrome_elf.dll",

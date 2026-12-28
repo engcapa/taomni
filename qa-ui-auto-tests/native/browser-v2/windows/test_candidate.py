@@ -3,9 +3,10 @@ import struct
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from candidate import (
-    CLIENT, EXE, NEEDED, NOTICES, RELEASE, check_bootstrap, runtime_map,
+    CLIENT, EXE, HOST, NEEDED, NOTICES, RELEASE, check_bootstrap, check_host_imports, runtime_map,
 )
 
 
@@ -23,6 +24,17 @@ class LayoutTests(unittest.TestCase):
         self.assertEqual({name for name in names if name.endswith(".exe")}, {EXE})
         self.assertFalse(any(name.endswith((".lib", ".h")) for name in names))
         self.assertNotIn(CLIENT, names)
+        self.assertNotIn(HOST, names)
+
+    def test_supervisor_has_no_cef_or_unreviewed_runtime_imports(self):
+        baseline = b"bcrypt.dll\r\nWInTRUST.dll\r\nShell32.dll\r\nKERNEL32.dll\r\n"
+        with patch("candidate.subprocess.run") as dump:
+            dump.return_value.stdout = baseline
+            check_host_imports(Path(HOST))
+            for bad in [b"", b"KERNEL32.dll", baseline + b"libcef.dll", baseline + b"EXTRA.DLL"]:
+                dump.return_value.stdout = bad
+                with self.assertRaisesRegex(ValueError, "host DLL"):
+                    check_host_imports(Path(HOST))
 
     def test_missing_binary_resource_or_notice(self):
         for name in ("Release/bootstrap.exe", "Release/chrome_elf.dll", "CREDITS.html",

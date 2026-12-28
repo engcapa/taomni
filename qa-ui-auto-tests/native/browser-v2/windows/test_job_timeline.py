@@ -74,8 +74,8 @@ class TimelineTests(unittest.TestCase):
         for prefix, line, expected in [
             ([], "initialize-error 10", {"event": "initialize-error", "code": 10}),
             ([], "create-error", {"event": "create-error"}),
-            (["window 123"], "load-error -3", {"event": "load-error", "code": -3, "name": "ERR_ABORTED"}),
-            (["window 123"], "renderer-exit -1073741819", {"event": "renderer-exit", "code": -1073741819}),
+            (["profile-ready", "window 123"], "load-error -3", {"event": "load-error", "code": -3, "name": "ERR_ABORTED"}),
+            (["profile-ready", "window 123"], "renderer-exit -1073741819", {"event": "renderer-exit", "code": -1073741819}),
         ]:
             with self.subTest(line=line):
                 job, pipe = MagicMock(pid=20), MagicMock()

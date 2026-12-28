@@ -19,7 +19,7 @@ from collections.abc import Callable
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from candidate import (
-    EXE, ROOT, authenticode, check_bootstrap, check_rejections, check_tree,
+    EXE, HOST, ROOT, authenticode, check_bootstrap, check_rejections, check_tree,
     file_digest, identity, read_candidate, require,
 )
 
@@ -167,6 +167,7 @@ def verify_active(package: Package) -> None:
     check_tree(directory / "runtime", {name.removeprefix("runtime/"): entry
                                        for name, entry in package.proof["inventory"].items()})
     check_bootstrap(directory / "runtime" / EXE)
+    check_bootstrap(directory / "runtime" / HOST)
     signing = package.proof["signing"]
     require(authenticode(directory / "runtime", signing["certificateSha256"]) == signing,
             "installed image signatures differ from the signed manifest")
