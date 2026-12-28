@@ -15,13 +15,14 @@ from PIL import ImageGrab
 import psutil
 
 from candidate import CLIENT, EXE, HOST, VERSION, require
-from job_timeline import JobTimeline, SERVICE, error_kind, reviewed_switches
+from job_timeline import JobTimeline, SERVICE, error_kind, open_member, reviewed_switches
 from topology import Topology, host_receipt
 from probe_modes import MODES
 from network_profile import network_profile
 from runtime_tree import check_tree, inventory, verify_for_launch
 from network_sandbox import authorize_runtime, observed_access, profile_observation, seed_profile
-from win_process import Job, LocalPipe, api, checked, inspect_token
+from sandbox_access import token_evidence
+from win_process import Job, LocalPipe, api, checked, close
 
 user = c.WinDLL("user32", use_last_error=True)
 window_pid = api(user, "GetWindowThreadProcessId", w.DWORD, w.HWND, c.POINTER(w.DWORD))
@@ -76,8 +77,12 @@ def observe_members(job: Job, runtime: Path, browser_pid: int | None = None) -> 
         else:
             require(classification["role"] != "browser" and parent == browser_pid,
                     "unreviewed CEF process ancestry")
-        item = {"pid": pid, **classification, "parentPid": parent, "privateSettingsCleared": True,
-                **inspect_token(pid),
+        handle = open_member(job, pid)
+        try:
+            token = token_evidence(handle)
+        finally:
+            close(handle)
+        item = {"pid": pid, **classification, "parentPid": parent, "privateSettingsCleared": True, **token,
                 "rssBytes": process.memory_info().rss, "handles": process.num_handles()}
         result.append(item)
     require(job.members() == pids | {job.pid}, "CEF process tree changed during the census")
@@ -92,8 +97,9 @@ def check_sandbox(members: list[dict], expected_sid: str) -> None:
     require(len(networks) == 1, "expected one network service")
     network = networks[0]
     require(network["role"] == "utility" and network["sandbox"] == "network"
-            and network["appContainer"] and network.get("containerSid") == expected_sid,
-            "network service not isolated in its own AppContainer")
+            and network["appContainer"] and network.get("containerSid") == expected_sid
+            and network.get("lpac") is True and "lpacProbeError" not in network,
+            "network service not isolated in its own low-privilege AppContainer")
     for item in members:
         role = item["role"]
         if role == "browser":
@@ -164,13 +170,26 @@ def check_history(record: dict) -> None:
     # already observed running outside its sandbox invalidates the run even if
     # a later replacement has a correct token. The live census is still required.
     trace = record.get("jobTimeline", {})
-    require(not trace.get("readerError") and not trace.get("truncated"),
+    require(not trace.get("readerError") and not trace.get("truncated") and not trace.get("unmatchedExits"),
             "incomplete Job observation")
+    require(not any(event["event"] in {"launch unverified-network", "launch other"}
+                    for event in record["events"]), "unverified service launch in Job history")
     for item in trace.get("processes", ()):
+        require(item.get("role") in {"host", "browser", "renderer", "gpu-process", "utility"}
+                and "integrityRid" in item and not item.get("tokenError")
+                and not item.get("sampleError") and not item.get("openError"),
+                "unclassified process in Job history")
+        require(item.get("exitCode", 0) < 0x80000000 and item.get("exitNotice") != "abnormal",
+                "abnormal exit in Job history")
         if item.get("role") == "utility":
-            require(item.get("sandbox") != "none", "unsandboxed utility in Job history")
-            require(item.get("service") in {SERVICE, "storage.mojom.StorageService"},
-                    "unreviewed utility in Job history")
+            if item.get("service") == SERVICE:
+                require(item.get("sandbox") == "network" and item.get("appContainer")
+                        and item.get("containerSid") == record["expectedNetworkSid"]
+                        and item.get("lpac") is True and item["integrityRid"] <= 4096,
+                        "unverified network service in Job history")
+            else:
+                require(item.get("service") == "storage.mojom.StorageService"
+                        and item.get("sandbox") == "service", "unreviewed utility in Job history")
 
 
 def capture_failure(job: Job, runtime: Path, record: dict, started: float) -> None:

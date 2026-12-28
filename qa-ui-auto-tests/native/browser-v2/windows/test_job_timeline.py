@@ -33,6 +33,35 @@ class TimelineTests(unittest.TestCase):
         with Job() as job, self.assertRaisesRegex(ValueError, "member"):
             open_member(job, os.getpid())
 
+    def test_token_and_access_survive_unavailable_command_or_early_exit(self):
+        for exit_code in (None, 0xC0000135):
+            record = {"expectedNetworkSid": "isolated"}
+            job = MagicMock()
+            tracker = JobTimeline(job, Path("runtime"), time.monotonic(), record)
+            order = []
+
+            def token(handle):
+                self.assertEqual(handle, 123)
+                order.append("token")
+                return {"integrityRid": 4096, "appContainer": True, "containerSid": "isolated"}
+
+            def unavailable(*args):
+                order.append("description")
+                raise PermissionError("private text")
+
+            with patch("job_timeline.open_member", return_value=123), \
+                    patch("job_timeline.token_evidence", side_effect=token), \
+                    patch("job_timeline.code_access", return_value={".": False}), \
+                    patch("job_timeline.process_status", return_value=exit_code), \
+                    patch("job_timeline.describe", side_effect=unavailable):
+                tracker._new(71, "job")
+            self.assertEqual(order, ["token", "description"] if exit_code is None else ["token"])
+            item = tracker.entries[0]
+            self.assertTrue(item["expectedContainer"])
+            self.assertEqual(item["integrityRid"], 4096)
+            self.assertEqual(item["primaryRx"], {".": False})
+            self.assertNotIn("private text", str(record))
+
     def test_an_actual_short_lived_child_preserves_its_own_exit_status(self):
         # A deterministic child, no CEF binary, certificate or external fixture.
         binary = (Path(sys.base_prefix) / "pythonw.exe").resolve(strict=True)

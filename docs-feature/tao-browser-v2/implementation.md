@@ -65,7 +65,7 @@
 | [01G](#task-01g) | 删除在线运行链并验证 Core-only | 01A～01F、01H | V-00、V-01、V-02、V-03、V-13 | R-01、R-04 | PLANNED |
 | [01H](#task-01h) | 抽取出口转发适配库 | 00A | V-03、V-09 | R-08 | IN_REVIEW（`feat/browser-v2`，Windows 实测通过；前置及托管未验收） |
 | [02A](#task-02a) | 原型供应链和签名包 | 00A | V-04 | R-05 | IN_PROGRESS（`feat/browser-v2`，用户明确要求同步推进 Windows CEF 隔离原型，00A 前置及正式签名未验收） |
-| [02B](#task-02b) | 控制端、主循环与沙箱对照 | 02A | V-04 | R-06 | IN_PROGRESS（`feat/browser-v2`，Windows 隔离包已实装，先验独立窗 C；正式签名、前置与跨平台未验收） |
+| [02B](#task-02b) | 控制端、主循环与沙箱对照 | 02A | V-04 | R-06 | IN_PROGRESS（`feat/browser-v2`，Windows 隔离包已实装，profile 已修正，网络服务回落被拒绝，[G-CEF-01](g-cef-01-review.md) 尚未通过） |
 | [02C](#task-02c) | 画面呈现与真实输入 | 02B | V-04 | R-07 | PLANNED |
 | [02D](#task-02d) | 隔离、路由与存储验证 | 02B、01H | V-04 | R-08、R-12 | PLANNED |
 | [02E](#task-02e) | G-CEF-01 比较与选型 | 02C、02D | V-04 | R-07、R-09 | PLANNED |
@@ -225,6 +225,8 @@
 - **Windows 隔离原型**　按锁定版本的 [Windows 沙箱要求](https://github.com/chromiumembedded/cef/blob/89004482e7003e635a6178275ac8c294c1512103/docs/sandbox_setup.md#windows) 与[签名约定](https://github.com/chromiumembedded/cef/blob/89004482e7003e635a6178275ac8c294c1512103/docs/code_signing.md#windows)，评估同一构建的官方 bootstrap、相邻 chrome_elf 和应用 DLL 使用同一临时 QA 签名身份的打包路径。仓库构建和验证脚本不得安装信任根。用户仅批准本次在 CurrentUser Root 临时信任[指定指纹的一张 QA 非 CA 叶证书](cef-windows-observations.md)，验证后移除并核对前后差异。禁止改机器级证书库，不适用于其他证书或构建。临时 QA 证据独立于生产签名、正式插件安装及 G-CEF-01。
 - **本地进展**　`a28c43c8e` 的 Windows x64 QA 运行树共 236 文件，7 个临时签名映像与 1 个保留 Microsoft 签名的映像。首次临时 Minisign ED 包 195,949,703 字节。隔离空目录真实验签、安装、激活、重开、失败升级单测及卸载保留数据均通过，见[签名和安装记录](cef-supply-chain-preflight.md)。同一候选另签 QA 包，安装后在独立运行树实测缺件、篡改、两项错架构、硬链接、目录联接和少一字节配额，共 7 次按预期拒绝。每次均复核旧树、原件与 active 指针，随后同目标重试、卸载、数据保留和临时目录清理通过；Windows Python 单测 34 项通过。后续 Windows 同一模块测试密钥签出完整升级包，7 次预期拒绝，健康包激活、回滚、重开、再物化与卸载通过。通用验签器拒绝缺入口、ZIP 链接和外层错误摘要，另四项由仅测试编译的 CEF 检查拒绝。37 项 Python、30 项 Rust 单测通过，3 项独立安装夹具实跑通过。详见[升级证据](cef-supply-chain-preflight.md#full-size-signed-update-controls-on-windows-2026-12-28)。正式版本升级、签名和托管证据仍待补齐。
 
+- **第二版候选**　[独立小型宿主和直接启动两条路径](cef-supply-chain-preflight.md#two-signed-windows-process-layouts-2026-12-28)共 237 个文件，8 个临时签名映像、1 个保留 Microsoft 签名的映像。9 个真实物化故障及 9 个签名升级故障均拒绝，健康激活、回滚、卸载与清理通过。新叶证书仅按用户针对该指纹的临时授权用于当前用户，验证结束已核对恢复。
+
 <a id="task-02b"></a>
 ### TASK-02B　控制端、主循环与沙箱对照
 
@@ -234,6 +236,8 @@
 - **新增步骤与通过条件**　启动签名应用，合成站首帧和 JS 标记匹配。逐类采沙箱、句柄、环境与子进程；沙箱不足时零请求。强停 Core、慢启动及连续退出后无所属残留，无关进程存活。
 
 - **Windows 控制窗实测**　同一 QA 构建初次因 Windows 信任失败在 bootstrap 退出。改为在每次物化的独立运行树启动，用户批准的临时信任条件下，实测主窗、入口 DLL 与空白页。默认 NetworkService 为无沙箱的中完整性令牌，已在加载 fixture 前拒绝，Job 清空，原件复验和卸载通过，证书库已恢复。随后两次均在空白页前返回 ERR_ABORTED。新 Job 观察器记录 15 个子进程以 0xC0000135 退出，CEF 日志确认其中 5 次为 GPU。已验证 11 个运行文件的精确 SID 只读执行权限。查明官方启动器改变工作目录，客户端实际使用的 profile 与预置网络策略分离，NetworkService 仍为 none。44 项 Windows Python 测试通过；两轮证书、进程和临时安装均已清理。详见[控制窗与沙箱记录](cef-windows-observations.md)。此结果未通过 02B，不能用于 02E 签收。
+
+- **修正后实测**　[直接启动](cef-windows-observations.md#corrected-profile-and-network-fallback)确认预置与实际 profile 一致，已请求网络沙箱。真实 NetworkService 重启后使用 none，8 次子进程退出码为 `0xC0000135`。未发送 fixture，7 个临时容器状态和 74 项用户根证书集合已复原。另在普通 AppContainer 和 LPAC 分别运行[四组无网络加载器对照](cef-windows-observations.md#windows-loader-controls)，8/8 通过，区分目录不可访问与相邻 DLL 不可读。68 项 Windows Python 检查通过。仅限诊断，CEF 根因及 02B 仍待验证。
 
 <a id="task-02c"></a>
 ### TASK-02C　画面呈现与真实输入

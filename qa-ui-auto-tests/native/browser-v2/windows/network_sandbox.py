@@ -40,9 +40,10 @@ def current_user_sid() -> str:
         close(token)
 
 
-def inherited_rx(path: Path, sid: str, *, exact=True) -> bool:
-    """Read the actual DACL for an inherited allow ACE on a regular file."""
-    require(path.resolve() == path and path.is_file() and path.stat().st_nlink == 1,
+def file_allow_entries(path: Path, sid: str, *, directory=False) -> list[tuple[int, int]]:
+    """Return (flags, mask) for every ordinary allow ACE for this SID."""
+    require(path.resolve() == path and (path.is_dir() if directory
+            else path.is_file() and path.stat().st_nlink == 1),
             "redirected or missing network code")
     acl, descriptor = PTR(), PTR()
     error = get_security(str(path), 1, 4, None, None, c.byref(acl), None, c.byref(descriptor))
@@ -53,7 +54,7 @@ def inherited_rx(path: Path, sid: str, *, exact=True) -> bool:
         # The Windows ACL header contains AceCount at offset 4. GetAce
         # bounds-checks each entry in this system-allocated descriptor.
         count = w.WORD.from_address(acl.value + 4).value
-        masks = []
+        entries = []
         for index in range(count):
             ace = PTR()
             checked(get_ace(acl, index, c.byref(ace)))
@@ -64,14 +65,21 @@ def inherited_rx(path: Path, sid: str, *, exact=True) -> bool:
             require(w.WORD.from_address(offset + 2).value >= 16 and valid_sid(offset + 8),
                     "malformed network file ACE")
             if display_sid(offset + 8) == sid:
-                if not flags & 0x10 or flags & 0x08:  # INHERITED_ACE, INHERIT_ONLY_ACE
-                    return False
-                masks.append(w.DWORD.from_address(offset + 4).value)
-        if exact:
-            return masks == [READ_EXECUTE]
-        return any(mask & READ_EXECUTE == READ_EXECUTE for mask in masks)
+                entries.append((flags, w.DWORD.from_address(offset + 4).value))
+        return entries
     finally:
         local_free(descriptor)
+
+
+def inherited_rx(path: Path, sid: str, *, exact=True) -> bool:
+    """Check that the inspected allowance was inherited and applies here."""
+    entries = file_allow_entries(path, sid)
+    if any(not flags & 0x10 or flags & 0x08 for flags, _ in entries):
+        return False  # INHERITED_ACE, INHERIT_ONLY_ACE
+    masks = [mask for _, mask in entries]
+    if exact:
+        return masks == [READ_EXECUTE]
+    return any(mask & READ_EXECUTE == READ_EXECUTE for mask in masks)
 
 
 def observed_access(runtime: Path, sid: str) -> dict:

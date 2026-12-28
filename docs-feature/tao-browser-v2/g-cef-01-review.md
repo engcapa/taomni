@@ -1,0 +1,45 @@
+# G-CEF-01 · Windows prototype review
+
+2026-12-28 · [Decision rules](../tao-browser-v2-design.md#41-gate-g-cef-01进入完整产品开发前) · [Implementation](implementation.md#task-02e)
+
+**BLOCKED.** This is a working review of the isolated QA prototype. TASK-03A and dependent product work remain closed. No release, platform declaration, performance limit or final presentation choice has been approved.
+
+## Evidence scope
+
+Windows 11 Pro x64 build 26300, Ryzen 9 7950X, 16 cores and 32 logical processors. The OS lists an AMD Radeon adapter with driver 32.0.21045.35002 at 1920 × 1080 and a Microsoft Remote Display Adapter with driver 10.0.26100.10068 at 1870 × 982. The active compositor, input path and physical outputs still need per-run identification. The local machine record is `qa-ui-auto-report/_local/bv2-cef-qa/f13c-machine.json`, SHA-256 `76943900009a04c8db24dff89dbd9cdf0f99548fb5ec7177b1048481a7971ee0`.
+
+The [supply-chain record](cef-supply-chain-preflight.md) identifies CEF 158.0.7, Chromium 158.0.8127.108, the x64 bootstrap distribution, licenses, signed QA packages and installation controls. [Window observations](cef-windows-observations.md) bind individual runs to their actual build, profile, launch conditions and cleanup. Both the first failed launch and the default unsandboxed NetworkService remain in the history.
+
+## Platform decisions
+
+| Target | Decision | Required evidence |
+|---|---|---|
+| windows-x86_64 | BLOCKED, mandatory | Close all eight checks, review the hosted build and approve measured budgets |
+| linux-x86_64 | BLOCKED, UNRUN | X11, XWayland and native Wayland remain untested in this Windows-only round |
+| darwin-aarch64 | BLOCKED, UNRUN | Signed native runtime, input and presentation evidence required separately |
+| darwin-x86_64 | BLOCKED, UNRUN | Intel requires its own build and results |
+
+| Windows check | Current observation | Remaining condition |
+|---|---|---|
+| 1. Effective role sandboxes | The default network service ran at medium integrity without an AppContainer. Even after profile correction the requested sandbox failed and a replacement used none. The supervisor withheld the fixture. | Confirm every supported child role in the running candidate with the expected token and no fallback. |
+| 2. Offline installation and start | Empty-profile installer, proof, exact runtime tree, interrupted copy, invalid upgrade, activation and rollback verified. | Demonstrate the supported signed configuration from an isolated installation without SDK or development dependencies. |
+| 3. Workbench presentation | C is a standalone control window. | Verify B1 first. Evaluate B2 or A if B1 misses the product requirements. A standalone product window needs explicit approval. |
+| 4. System input | UNRUN | Verify focus, composition, shortcuts, coordinates, DPI changes and overlays against OS evidence. |
+| 5. Egress | The fixed control fixture uses a data URL. DNS and background restrictions do not establish a route. | Verify direct and proxy traffic with independent recorders, including failure, authentication, QUIC and WebRTC. |
+| 6. Lifecycle | Failed launches left no Job members. | Confirm normal close, loss of Core, host crash and repeated transitions with unrelated processes intact. |
+| 7. Independent Core | Local QA Release `8493911d7ad4d2e0da25041f31a495375faefa9f80546c7e27292501281f42d4` has no direct CEF imports or adjacent CEF runtime files. Import listing SHA-256 `48e082713263bc24d31091121a834dd37781cb2d1f59388262602d1a16bb9652`. The [two profile upgrades](development-checkpoints.md#cp-00a--workspace-draft-and-core-process-ownership-2026-12-28) observed four distinct candidate processes. Each had one WebView2 root, 86 mapped names and two samples of seven descendants with no observed CEF. | Inspect the complete final Core-only bundle and repeat startup and non-browser module tests. |
+| 8. Maintenance | Archive hashes, CREDITS and license file checked in QA. | Confirm redistribution obligations, release signing, security-update owner and upgrade response time. |
+
+The [corrected direct launch](cef-windows-observations.md#corrected-profile-and-network-fallback) observed eight loader failures before release. [Eight independent loader controls](cef-windows-observations.md#windows-loader-controls) distinguished an inaccessible directory from a denied sibling DLL under two AppContainer policies. They validate the diagnostic method only. No CEF role has been cleared on that basis.
+
+## Process and surface contracts under test
+
+The launch comparison uses the same pinned bootstrap and client. Direct mode gives the supervisor one authenticated local pipe. Small-host mode puts the browser in a second kill-on-close Job and adds a separately authenticated pipe. Both start the child suspended, reject unknown commands, restrict the environment and compare the peer PID with the owned process. The controller checks active images, the HWND, cache directory, child tokens and heartbeat before it lets the client load a fixed document. Closing the window requires an ordered close and shutdown receipt plus process exit. The small host also reports browser exit. The production Plugin API, WebView window lease and permission protocol remain outside this experiment.
+
+For B1 each callback must copy pixels into a bounded, instance-owned buffer. Identify the window, document, geometry revision and frame sequence. Input must reference the visible geometry. Drop stale input during transfer, hide and modal transitions. Retire buffers only after acknowledgement or teardown. Coalesce replaceable frames and recover missing state from a full frame. Keep control decisions and close receipts reliable. Reject oversized or inconsistent regions before allocating, copying or drawing. No pixel data belongs in JSON or the ordinary plugin RPC frame.
+
+## Measurement plan
+
+Keep installation, initial signature checks, cold and warm startup, first interactive paint, OS input to visible change, hidden activity, teardown, package size and disk peak separate. Preserve failed attempts and all raw samples. Record the owner process and browser tree, CPU, working set, private bytes, GPU and frame backlog. Use the workloads and sample counts in design §4.2, separating local and remote displays. Compare the same fixture and cache conditions for each candidate. Report p50 and p95 only when the matching sample set exists.
+
+The 196,030,095-byte base QA archive and the 1,107,050,276-byte logical staging requirement are single packaging observations. Neither establishes a product budget. Thresholds need measured distributions and user approval followed by independent validation.

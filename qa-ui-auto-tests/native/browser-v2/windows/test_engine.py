@@ -18,7 +18,8 @@ class SupervisorTests(unittest.TestCase):
             {"role": "renderer", "restricted": True, "appContainer": False, "integrityRid": 0},
             {"role": "gpu-process", "restricted": True, "appContainer": False, "integrityRid": 4096},
             {"role": "utility", "restricted": False, "appContainer": True, "integrityRid": 4096,
-             "sandbox": "network", "service": "network.mojom.NetworkService", "containerSid": "network-sid"},
+             "sandbox": "network", "service": "network.mojom.NetworkService", "containerSid": "network-sid",
+             "lpac": True},
         ]
 
     def test_empty_job_and_unconnected_pipe_cannot_release_content(self):
@@ -46,6 +47,9 @@ class SupervisorTests(unittest.TestCase):
             check_sandbox(self.observed, "different")
         with self.assertRaises(ValueError):
             check_sandbox(self.observed[:-1], "network-sid")
+        for change in [{"lpac": False}, {"lpac": None}, {"lpacProbeError": 5}]:
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                check_sandbox([*self.observed[:-1], {**self.observed[-1], **change}], "network-sid")
         self.observed[-1].update(appContainer=False, restricted=True)
         with self.assertRaises(ValueError):
             check_sandbox(self.observed, "network-sid")
@@ -141,12 +145,18 @@ class SupervisorTests(unittest.TestCase):
         for history in [
             {"processes": [{**self.observed[-1], "sandbox": "none", "exitCode": 0}]},
             {"processes": [{**self.observed[-1], "service": "unknown"}]},
-            {"readerError": "OSError"}, {"truncated": True},
+            {"processes": [{**self.observed[-1], "lpac": False}]},
+            {"processes": [{**self.observed[-1], "containerSid": "not-the-package"}]},
+            {"processes": [{"exitCode": 0xC0000135}]},
+            {"processes": [{**self.observed[1], "exitCode": 0xC0000135}]},
+            {"processes": [{**self.observed[2], "sampleError": "AccessDenied"}]},
+            {"processes": [{"role": "unknown", "integrityRid": 0}]},
+            {"readerError": "OSError"}, {"truncated": True}, {"unmatchedExits": 1},
         ]:
             with self.subTest(history=history), self.assertRaisesRegex(ValueError, "Job"):
                 self.drive([blank], [None], history=history)
             self.pipe.command.assert_not_called()
-        for line in ["blank", "launch other"]:
+        for line in ["blank", "launch other", "launch unverified-network"]:
             with self.assertRaises(ValueError):
                 self.drive([[*blank, line]], [None])
             self.pipe.command.assert_not_called()

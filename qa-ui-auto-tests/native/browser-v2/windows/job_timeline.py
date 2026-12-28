@@ -16,17 +16,26 @@ import time
 import psutil
 
 from candidate import EXE, HOST, require
+from sandbox_access import code_access, token_evidence
 from win_process import (
-    HANDLE, INVALID, PTR, Job, api, checked, close, inspect_process_token, kernel, set_job,
+    HANDLE, INVALID, PTR, Job, api, checked, close, kernel, set_job,
 )
 
 create_port = api(kernel, "CreateIoCompletionPort", HANDLE, HANDLE, HANDLE, PTR, w.DWORD)
 dequeue = api(kernel, "GetQueuedCompletionStatus", w.BOOL, HANDLE, c.POINTER(w.DWORD),
               c.POINTER(PTR), c.POINTER(PTR), w.DWORD)
 in_job = api(kernel, "IsProcessInJob", w.BOOL, HANDLE, HANDLE, c.POINTER(w.BOOL))
+query_image = api(kernel, "QueryFullProcessImageNameW", w.BOOL, HANDLE, w.DWORD,
+                  w.LPWSTR, c.POINTER(w.DWORD))
 NEW, EXIT, ABNORMAL_EXIT = 6, 7, 8
 LIMIT = 128
 SERVICE = "network.mojom.NetworkService"
+DIAGNOSTIC_SERVICES = frozenset({
+    SERVICE, "storage.mojom.StorageService", "audio.mojom.AudioService",
+    "network.mojom.ProxyResolverFactory", "proxy_resolver.mojom.ProxyResolverFactory",
+    "data_decoder.mojom.DataDecoderService", "video_capture.mojom.VideoCaptureService",
+    "tracing.mojom.TracingService", "device.mojom.DeviceService",
+})
 FORBIDDEN = frozenset({
     "--no-sandbox", "--disable-gpu-sandbox", "--single-process",
     "--remote-debugging-port", "--remote-debugging-pipe",
@@ -57,7 +66,7 @@ def reviewed_switches(args: list[str]) -> dict:
     if role == "utility":
         service = switches.get("--utility-sub-type")
         sandbox = switches.get("--service-sandbox-type", "default")
-        item["service"] = service if service in {SERVICE, "storage.mojom.StorageService"} else "unknown"
+        item["service"] = service if service in DIAGNOSTIC_SERVICES else "unknown"
         item["sandbox"] = sandbox if sandbox in {"default", "service", "network", "none"} else "unknown"
     return item
 
@@ -85,26 +94,35 @@ def process_status(handle: int) -> int | None:
     return _winapi.GetExitCodeProcess(handle)
 
 
-def describe(pid: int, handle: int, runtime: Path) -> dict:
-    process = psutil.Process(pid)
-    path = Path(process.exe()).resolve()
+def describe(pid: int, handle: int, runtime: Path, control_image: str | None) -> dict:
+    buffer = c.create_unicode_buffer(32768)
+    count = w.DWORD(len(buffer))
+    checked(query_image(handle, 0, buffer, c.byref(count)))
+    path = Path(buffer.value)
+    if control_image:
+        require(path == runtime / control_image, "unexpected loader control image")
+        return {"role": "loader-control"}
     require(path in {runtime / EXE, runtime / HOST}, "unverified image")
+    process = psutil.Process(pid)
     args = process.cmdline()
     require(bool(args), "command unavailable")
-    item = {"parentPid": process.ppid(), **reviewed_switches(args[1:])}
+    # Parent discovery in psutil takes a system snapshot on Windows. A slow
+    # snapshot can lose the next child's entire lifetime. The release census
+    # checks ancestry independently while all required roles must be alive.
+    item = reviewed_switches(args[1:])
     if path == runtime / HOST:
         require(len(args) == 1, "unexpected comparison host arguments")
         item["role"] = "host"
-    try:
-        item.update(inspect_process_token(handle))
-    except OSError as error:
-        item["tokenError"] = error_kind(error)
     return item
 
 
 class JobTimeline:
     """The reader thread owns all process handles and writes bounded diagnostics."""
-    def __init__(self, job: Job, runtime: Path, started: float, record: dict):
+    def __init__(self, job: Job, runtime: Path, started: float, record: dict,
+                 *, control_image: str | None = None):
+        require(control_image in {None, "taomni_loader_control.exe"}, "unexpected control image")
+        self.control_image = control_image
+        self.network_sid = record.get("expectedNetworkSid")
         self.job, self.runtime, self.started = job, runtime, started
         self.pending = {}
         self.entries = []
@@ -156,14 +174,28 @@ class JobTimeline:
         self._sample(pid, handle, item)
 
     def _sample(self, pid, handle, item):
+        # The loader can exit before psutil obtains a command line. The
+        # pinned Job handle is already sufficient for a direct token query.
+        if "tokenMs" not in item:
+            try:
+                token = token_evidence(handle)
+                item.update(token, tokenMs=self.ms())
+                if token.get("appContainer") and self.network_sid:
+                    item["expectedContainer"] = token.get("containerSid") == self.network_sid
+                item.pop("tokenError", None)
+            except (OSError, ValueError) as error:
+                item["tokenError"] = error_kind(error)
+        if "primaryRx" not in item and "primaryRxError" not in item:
+            try:
+                item["primaryRx"] = code_access(handle, self.runtime, bool(self.control_image))
+            except (OSError, ValueError) as error:
+                item["primaryRxError"] = error_kind(error)
         if process_status(handle) is not None:
             return
         try:
-            info = describe(pid, handle, self.runtime)
+            info = describe(pid, handle, self.runtime, self.control_image)
             item.update(info)
             item.pop("sampleError", None)
-            if "integrityRid" in info:
-                item.pop("tokenError", None)
             item["sampleMs"] = self.ms()
         except (OSError, ValueError, psutil.Error) as error:
             item["sampleError"] = error_kind(error)

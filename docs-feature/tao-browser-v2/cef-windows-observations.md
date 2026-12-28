@@ -54,6 +54,56 @@ A read-only comparison before uninstall found **two different profiles**. The in
 | `profile-location-observation.json` | `d212e0a0f89d5fdd55b75490a0a8f70131024dd6916a5eb12f4661002768ea5b` |
 | `observed-cef.log` (redacted) | `1d565d7724889504c3476030a2bf091988fc42d2650ffefe8c252e09c8d038f7` |
 
+## Corrected profile and network fallback
+
+The [second Windows candidate](cef-supply-chain-preflight.md#two-signed-windows-process-layouts-2026-12-28) includes a separately signed small host. The local build receipt in `candidate-d32a838da9586b96` has SHA-256 `0b7dcc0cd1bb3a82656b32b1b73a4cdcffb398201290358098bf6f1c8953befe`. The operator had explicit authorization for the public non-CA code-signing leaf with SHA-256 `F13CA6470687E06792B20EEBA7B152ABD186E5CD22B49E16689BC536BFA2F251`. Its private key had already been destroyed. Only CurrentUser Root was changed temporarily.
+
+On `e2c6ec4e3`, run `run-dfd1785c9d284b3b` installed archive `88d985dc1077d7df5fa6e04a98e62294675cee1aaed7eb9668d4094ef3c5f7ae`. All twelve code and data checks found the intended network SID RX and user access. Direct mode reached the bootstrap at 257.11 ms, confirmed the requested preference in the running client at 399.06 ms and reported an HWND at 454.65 ms. The intended profile contained Default and the network preference. There was no adjacent browser state. These intervals cover a failed launch.
+
+The first network launch requested sandbox type network. A later launch reported an unverified network mode. The live replacement used **none**, integrity RID 8192, no AppContainer and no restricted token. Eight of the ten recorded processes exited with `0xC0000135`. The client log identifies two GPU failures and a network restart. It does not assign the other exits to individual roles. An unknown child launch at 455.00 ms was rejected before the blank document. The fixture and six remaining modes were unrun. The Job had two members before cleanup and zero afterwards.
+
+The installed version was rechecked and uninstalled, its temporary tree removed and all seven AppContainer snapshots restored. The CurrentUser root set returned to 74 entries with the same sorted fingerprint digest `0FC2368044EB8062072EC9E743C4AFE199D8E5E52E5A62FB013FB3FAE5C07042`. Neither QA leaf remained in Root, My or TrustedPublisher under CurrentUser or LocalMachine.
+
+| File in this run | SHA-256 |
+|---|---|
+| `00-window/engine.json` | `2427be79551601ca8f946bd884fe36847c2410a8b86c45e676d8913c181472a9` |
+| `00-window/cef.log` | `5e8edf101df37997d69ea36a722e3fa2a73dec97d751cd477a7fe78be0663912` |
+| `package.json` | `076fd27c98c9ca599f918d72c4aaa3245402e5f9dd1559d65db45c4b0f13f5de` |
+| `run.json` | `f6951fadd4776f25b2b9e7ee11c3f3d754f13168af7065c260818df23d5b26c0` |
+| `container-before.json` and `container-after.json` | `404efad7384b00db34a6677fcf2c83eba632c428248a707ed2b09887d7d869d7` |
+| Operator log `f13c-live-1.log` | `5d0c5867ef84270b80c3b1e27ffe0e86fac24f84aa6c316ae342fc953c596328` |
+
+## Windows loader controls
+
+The independent [control](../../qa-ui-auto-tests/native/browser-v2/windows/loader/control.cc) loads one fixed DLL as a regular import and starts a second copy of itself. It uses neither CEF nor certificate trust. Both processes run in an owned kill-on-close Job. Every row uses a fresh registered package SID and copies of the same two pinned files under the disposable runtime layout. The ordinary AppContainer requests no capabilities. LPAC requests only the [registryRead capability](https://github.com/chromium/chromium/blob/5ff9b21a37fbc784561076fb23670ae4694bb605/sandbox/policy/win/sandbox_win.cc#L393-L395). Neither receives network capabilities.
+
+Windows returned error 87 for the token LPAC query on this machine. The observer checks read access on in-memory descriptors with an identification-only token, following the [pinned package group controls](https://github.com/chromium/chromium/blob/5ff9b21a37fbc784561076fb23670ae4694bb605/sandbox/win/src/app_container_unittest.cc#L393-L417). Everyone alone must fail and the actual package SID must succeed. LPAC must reject All Application Packages and accept All Restricted Application Packages. A conflicting or inconclusive result cannot pass. The child independently checks the package identity and group opt-out when its entry point runs.
+
+The first matrix expected CreateProcess to reject a missing tree grant. Windows created the process and its loader returned a status instead (`loader-e877454a7885d4a6.json`, failed). With the directory grant retained, subtracting only the DLL grant returned access denied (`loader-c3e5e07c9d97eacf.json`, failed prediction). The revised GUI subsystem control avoids auxiliary console hosts. It requires the owner and child to report identical exit status, verifies the primary token's RX access against each actual descriptor and checks both file digests again after the Job is empty.
+
+| Directory RX | EXE RX | DLL RX | AppContainer | LPAC |
+|---|---|---|---|---|
+| Yes | Yes | Yes | 0 | 0 |
+| Yes | Yes | No | 0xC0000022 | 0xC0000022 |
+| Yes | No | No | 0xC0000022 | 0xC0000022 |
+| No | No | No | 0xC0000135 | 0xC0000135 |
+
+All eight conditions passed on Windows build 26300. Each had the expected package identity and integrity RID 4096, zero remaining Job members, a removed test registration and folder, and a deleted private tree. The local receipt `qa-ui-auto-report/_local/bv2-cef-qa/loader-c48c71b58d4f1e31.json` has SHA-256 `c1d482d843ed56191b884ea68f6a1de1c500678056e8416d4273cf205ff8937b`. It binds both images and the probe sources. The experiment shows that an existing DLL can produce STATUS_DLL_NOT_FOUND when its directory is inaccessible. Establishing the cause of a CEF exit still requires evidence from that process. The primary token can also differ from a thread's startup identity.
+
+From an x64 MSVC developer shell with the QA Python environment, use the local build directory and verify the fresh image hashes before running the control.
+
+```powershell
+$windows = 'qa-ui-auto-tests/native/browser-v2/windows'
+$build = 'qa-ui-auto-report/_local/bv2-cef-qa/loader-build'
+cmake -S "$windows/loader" -B $build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER=cl
+if ($LASTEXITCODE) { throw 'Loader configure failed' }
+cmake --build $build --config Release
+if ($LASTEXITCODE) { throw 'Loader build failed' }
+$exe = (Get-FileHash "$build/taomni_loader_control.exe").Hash.ToLowerInvariant()
+$dll = (Get-FileHash "$build/taomni_loader_marker.dll").Hash.ToLowerInvariant()
+python "$windows/loader_check.py" $exe $dll
+```
+
 ## Repeating the control safely
 
 Run the Python 3.11+ tests from the repository root with the QA environment, Pillow with Win32 window capture, psutil and cryptography available. The Windows runner requires x64 MSVC, an offline Cargo cache and PowerShell 7.4+. Use the [offline build and installation procedure](cef-supply-chain-preflight.md) to obtain a new isolated QA build and independently retained receipt digest. Keep the QA certificate, temporary profiles, binaries and runtime observations outside version control.
@@ -70,6 +120,6 @@ This live command requires a separately authorized, isolated test environment wi
 2. At `CHECK-TRUST <pin>` the independent operator provides `READY <pin>` on stdin only after establishing the approved Windows trust condition. Every tree has to pass a new inventory and Windows signature check. A signal cannot substitute for WinVerifyTrust. The repository contains no code to import, remove or suppress a platform trust prompt.
 3. The `window` mode requires visible fixture pixels, JS and load receipts, the actual token checks on both documents, a normal close and an empty Job. The `stop` mode forces the Job to end after the fixture becomes visible. The `deny` mode withholds the load command and ends the Job on the blank document. Synthetic controls cover bad or missing bootstrap, early fixture release, missing shutdown, inaccurate role or SID, unexpected utilities, incomplete restoration and simultaneous launch and cleanup failure. Only actual runs establish native behavior.
 4. At `CHECK-RESTORATION <pin>` the operator independently restores and verifies the prior trust state, even on failure, then supplies `RESTORED <pin>`. The runner verifies the original untrusted status and intact signed version, uninstalls, checks code removal and retained data, and removes the private tree. Report any missing operator acknowledgement as failure. The operator is responsible for restoration on controller failure as well.
-5. Check `run.json`, `package.json`, the mode-specific `engine.json` files, the two Cargo logs, and each captured window image. Keep failed observations. The 44 Windows Python checks passed locally, including an actual short-lived child returning 23 and readback of file permissions on a temporary inert file. The live tests above used their own recorded script revisions. A new live observation with the requested network sandbox, matching SID, fixture and clean shutdown is still required.
+5. Check `run.json`, `package.json`, the mode-specific `engine.json` files, the two Cargo logs, and each captured window image. Keep failed observations. The 68 Windows Python checks passed locally, including a short-lived child returning 23, readback of permissions, early token evidence, LPAC classification and loader matrix refusal rules. The live tests above used their own recorded script revisions. A new live observation with the requested network sandbox, matching SID, fixture and clean shutdown is still required.
 
 These controls do not prove a signed small host, workbench embedding, system input, real proxy routing, storage isolation, full lifecycle or a performance budget. The G-CEF-01 decision remains open.
