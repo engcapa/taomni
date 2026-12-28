@@ -3963,6 +3963,10 @@
 - `[data-testid="fleet-tools-result"]` — display — F-WS-6.fleet-tools-result
 - `[data-testid="fleet-tools-error"]` — display [optional] — F-WS-6.fleet-tools-error
 - `[data-testid="fleet-tools-close"]` — interactive — F-WS-6.fleet-tools-close
+- `[data-testid="fleet-checkpoint-dismiss"]` — interactive [optional] — F-WS-6.fleet-checkpoint-dismiss
+- `[data-testid="fleet-checkpoint-replace"]` — interactive [optional] — F-WS-6.fleet-checkpoint-replace
+- `[data-testid="fleet-checkpoint-consent"]` — interactive [optional] — F-WS-6.fleet-checkpoint-consent
+- `[data-testid="fleet-checkpoint-quota"]` — display [optional] — F-WS-6.fleet-checkpoint-quota
 - `[data-testid="fleet-capture"]` — interactive — F-WS-6.fleet-capture
 - `[data-testid="fleet-restore"]` — interactive — F-WS-6.fleet-restore
 - `[data-testid="fleet-pr-preview"]` — interactive — F-WS-6.fleet-pr-preview

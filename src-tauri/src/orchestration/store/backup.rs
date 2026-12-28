@@ -159,7 +159,8 @@ fn scrub_snapshot(target: &mut Connection, now: i64) -> Result<(), String> {
          UPDATE approvals SET canonical_args_json=NULL;
          UPDATE external_mcp_write_ops SET content_text='';
          DELETE FROM settings WHERE key='retention.preview.v1' OR key GLOB 'retention.erased.v1.*' OR key GLOB 'document.undo.v1.*' OR key GLOB 'provider.slot.v1.*'
-            OR key GLOB 'document.expiry.v1.*'
+            OR key GLOB 'document.expiry.v1.*' OR key='checkpoint.review.v1'
+            OR key GLOB 'checkpoint.intent.v1.*' OR key GLOB 'checkpoint.owned.v1.*'
             OR key GLOB 'model.plan.v1.*' OR key GLOB 'pty.plan.v1.*'
             OR key GLOB 'worker.session.plan.v1.*'
             OR key GLOB 'delegate.plan.v1.*' OR key IN ('model.route.v1','worker.session.route.v1');

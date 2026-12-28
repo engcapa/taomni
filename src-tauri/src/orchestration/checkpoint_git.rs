@@ -8,7 +8,6 @@ use serde_json::json;
 use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
 use std::path::Path;
-use std::process::Command;
 
 /// Bind in-place restore preview hash strictly to repo, checkpoint tree, target path,
 /// target current HEAD OID, AND target current file-version digest (R3-03).
@@ -179,23 +178,9 @@ fn git_with_index(
     index_file: &Path,
     args: &[&str],
 ) -> Result<String, OrchestrationError> {
-    let out = Command::new("git")
-        .env_clear()
-        .current_dir(repo_root)
-        .env("PATH", "/usr/local/bin:/usr/bin:/bin")
+    let out = WorktreeManager::git_command(repo_root)
         .env("GIT_INDEX_FILE", index_file)
-        .env("GIT_TERMINAL_PROMPT", "0")
-        .env("GIT_CONFIG_NOSYSTEM", "1")
-        .args([
-            "-c",
-            "core.quotePath=false",
-            "-c",
-            "core.hooksPath=/dev/null",
-            "-c",
-            "core.fsmonitor=false",
-            "-c",
-            "submodule.recurse=false",
-        ])
+        .stdin(std::process::Stdio::null())
         .args(args)
         .output()
         .map_err(|_| {
@@ -378,47 +363,21 @@ pub fn capture_git_checkpoint(
     turn_id: &str,
     max_quota: usize,
 ) -> Result<CapturedCheckpoint, OrchestrationError> {
-    let (tree_oid, included_files, skipped) = compute_live_worktree_tree_oid(repo_root)?;
-    let ref_name = format!("refs/taomni/checkpoints/{thread_id}/{turn_id}");
-    WorktreeManager::run_safe_git(repo_root, &["update-ref", &ref_name, &tree_oid])?;
-    let verified = WorktreeManager::run_safe_git(
-        repo_root,
-        &["rev-parse", "--verify", &format!("{ref_name}^{{tree}}")],
-    )?;
-    if verified != tree_oid {
-        return Err(OrchestrationError::new(
-            ErrorCode::Conflict,
-            false,
-            "orch.error.checkpointRefVerifyFailed",
-        ));
-    }
+    // Standalone callers have no durable proof of ownership of older
+    // refs. They may create, but must never infer a pruning decision.
+    super::checkpoint_publication::standalone(repo_root, thread_id, turn_id, max_quota)
+}
 
-    let prefix = format!("refs/taomni/checkpoints/{thread_id}/");
-    let listed = WorktreeManager::run_safe_git(
-        repo_root,
-        &[
-            "for-each-ref",
-            "--sort=refname",
-            "--format=%(refname)",
-            &prefix,
-        ],
-    )
-    .unwrap_or_default();
-    let mut refs: Vec<String> = listed
-        .lines()
-        .map(str::trim)
-        .filter(|l| !l.is_empty())
-        .map(ToOwned::to_owned)
-        .collect();
-    let mut pruned_refs = Vec::new();
-    let quota = max_quota.max(1);
-    while refs.len() > quota {
-        let old = refs.remove(0);
-        if WorktreeManager::run_safe_git(repo_root, &["update-ref", "-d", &old]).is_ok() {
-            pruned_refs.push(old);
-        }
-    }
-
+pub(super) fn prepare_tree(
+    repo_root: &Path,
+    thread_id: &str,
+    turn_id: &str,
+) -> Result<CapturedCheckpoint, OrchestrationError> {
+    let ref_name = super::checkpoint_publication::name(thread_id, turn_id)?;
+    let (tree_oid, included_files, mut skipped) = compute_live_worktree_tree_oid(repo_root)?;
+    // Directory iteration order may differ across the two reads of a
+    // quota review. Preserve every skip while comparing a stable list.
+    skipped.sort_unstable();
     let completeness = if skipped.is_empty() {
         CheckpointCompleteness::Complete
     } else {
@@ -433,7 +392,7 @@ pub fn capture_git_checkpoint(
         completeness,
         included_files,
         skipped_files: skipped,
-        pruned_refs,
+        pruned_refs: vec![],
     })
 }
 

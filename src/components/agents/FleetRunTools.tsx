@@ -1,3 +1,6 @@
+import { captureError } from "../../lib/orchestration/checkpoint";
+import { useVaultStore } from "../../stores/vaultStore";
+import { FleetCheckpoint } from "./FleetCheckpoint";
 import { nanoUsd } from "../../lib/orchestration/nanoUsd";
 import { FleetBudgetHistory } from "./FleetBudgetHistory";
 import { useEffect, useRef, useState } from "react";
@@ -15,7 +18,6 @@ type Props = { run: OrchestrationRun; task: OrchestrationTask; onClose: () => vo
 type Delivery = { id: string; preview: { title: string; step: string; head: string; tree: string;
   root: string; base: string; branch: string; baseOid: string; repoId: string; files: string[] } };
 type Preview = { headOid: string; branch: string; changedFiles: string[]; steps: { step: string }[] };
-type Checkpoint = { treeOid: string; skippedFiles: string[] };
 type BranchRef = { runId: string; taskId: string; dispatchId: string; branch: string; headOid: string; baseCommit: string };
 type GrantStatus = { key: string; state: "checking" | "pending" | "empty" | "unknown" };
 
@@ -46,7 +48,8 @@ export function FleetRunTools({ run, task, onClose }: Props) {
   const invalidTitle = !title || new TextEncoder().encode(title).length > 240;
   const [models, setModels] = useState("");
   const [preview, setPreview] = useState<Preview>();
-  const [checkpoint, setCheckpoint] = useState<Checkpoint>();
+  const epoch = useVaultStore((s) => s.securityEpoch);
+  const locked = useVaultStore((s) => s.requiresUnlock || s.transitionPending || s.state === "locked");
   const [repoId, setRepoId] = useState("");
   const [number, setNumber] = useState("");
   const [schedule, setSchedule] = useState("");
@@ -157,7 +160,8 @@ export function FleetRunTools({ run, task, onClose }: Props) {
       if (!mounted.current || generation !== useOrchestrationStore.getState().generation || !stillCurrent()) return;
       if (!response.ok || !response.result) {
         const key = response.error?.messageKey;
-        setError(key === "orch.error.deliveryChanged" ? t("orchestration.deliveryChanged")
+        setError(command === "checkpoint.capture" || command === "checkpoint.restore" ? t(captureError(key))
+          : key === "orch.error.deliveryChanged" ? t("orchestration.deliveryChanged")
           : key === "orch.error.deliveryUnconfirmed" ? t("orchestration.deliveryUnknown")
           : key === "orch.error.deliveryUnavailable" ? t("orchestration.deliveryUnavailable")
           : key === "orch.error.budgetClosingChanged" ? t("orchestration.budgetClosingChanged")
@@ -174,7 +178,7 @@ export function FleetRunTools({ run, task, onClose }: Props) {
       if (command.startsWith("race.") || command === "handover.decide") await refresh();
     } catch {
       if (mounted.current && stillCurrent()) {
-        setError(t(command === "budget.set" && params.renewExpectedResetAtMs !== undefined
+        setError(t(command === "checkpoint.capture" ? "orchestration.checkpointUnknown" : command === "budget.set" && params.renewExpectedResetAtMs !== undefined
           ? "orchestration.budgetRenewalUnconfirmed" : "orchestration.readFailure"));
       }
     } finally {
@@ -380,17 +384,9 @@ export function FleetRunTools({ run, task, onClose }: Props) {
             {t("orchestration.mobileTransferReceipt", { id: run.mobileHandover.id, state: run.mobileHandover.state })}
           </p>}
         </div>}
-        <Button data-testid="fleet-capture" onClick={() => void submit<Checkpoint>("checkpoint.capture",
-          { repoRoot, threadId: task.id, turnId: crypto.randomUUID() }, (r) => {
-            setCheckpoint(r);
-            return t("orchestration.skippedFiles", { count: r.skippedFiles.length });
-          })}>{t("orchestration.capture")}</Button>
-        {checkpoint && <div>
-          <p className="font-mono">{checkpoint.treeOid}</p>
-          <Button data-testid="fleet-restore" onClick={() => void submit<{ restoredPath: string }>("checkpoint.restore",
-            { repoRoot, treeOid: checkpoint.treeOid, mode: "new_worktree" }, (r) => receipt(r.restoredPath))}>
-            {t("orchestration.restore")}</Button>
-        </div>}
+        {windowLabel === "main" && connected && !locked && <FleetCheckpoint
+          key={JSON.stringify([generation, epoch, runId, repoRoot, task.id, task.revision, run.state])}
+          generation={generation} epoch={epoch} runId={runId} repoRoot={repoRoot} taskId={task.id} submit={submit} />}
         {ready && task.requestedScope?.includes("worktree:write") && run.state === "active" && <>
           <label className="block">{t("orchestration.models")}
             <textarea className={field} data-testid="fleet-race-models" rows={3} value={models} onChange={(e) => setModels(e.target.value)} />

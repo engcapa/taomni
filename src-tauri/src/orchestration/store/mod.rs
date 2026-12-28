@@ -74,7 +74,7 @@ impl OrchestrationStore {
                 let now = now_ms();
                 store
                     .conn
-                    .execute("DELETE FROM settings WHERE key IN ('retention.preview.v1','document.expiry.v1.pending')", [])
+                    .execute("DELETE FROM settings WHERE key IN ('retention.preview.v1','document.expiry.v1.pending','checkpoint.review.v1')", [])
                     .map_err(|e| super::scheduler::store_err("expire old cleanup consent", e))?;
                 // Additive lookup index only. No persisted row or schema ABI changes.
                 store.conn.execute(

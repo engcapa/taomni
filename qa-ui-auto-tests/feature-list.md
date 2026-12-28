@@ -16405,6 +16405,22 @@ controls:
 - id: fleet-tools-close
   selector: '[data-testid="fleet-tools-close"]'
   kind: interactive
+- id: fleet-checkpoint-dismiss
+  selector: '[data-testid="fleet-checkpoint-dismiss"]'
+  kind: interactive
+  optional: true
+- id: fleet-checkpoint-replace
+  selector: '[data-testid="fleet-checkpoint-replace"]'
+  kind: interactive
+  optional: true
+- id: fleet-checkpoint-consent
+  selector: '[data-testid="fleet-checkpoint-consent"]'
+  kind: interactive
+  optional: true
+- id: fleet-checkpoint-quota
+  selector: '[data-testid="fleet-checkpoint-quota"]'
+  kind: display
+  optional: true
 - id: fleet-capture
   selector: '[data-testid="fleet-capture"]'
   kind: interactive
@@ -17424,6 +17440,8 @@ R47：`TC-AGENT-030` 原有浏览器流程与精确控件保持不变；新增 n
 R78 由 `TC-AGENT-005` R3 核对同一派发的多张审批单、边界按钮和只拒绝当前目标。
 
 R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013` 要求完整目录、旧确认、分批保护和实际 CLI 的原生回执。
+
+R150–R153 由 `TC-AGENT-056` 核对检查点配额、旧引用和新树、撤销及替换失败。真实 Git 引用事务、临时索引和恢复必须取得托管证据。
 
 R147–R149 由 `TC-AGENT-055` 核对私有撤销副本的保留期、单项删除和缺失登记。中断重开、写入者、备份排除、Vault 与真实文件结果须取得独立原生证据。
 

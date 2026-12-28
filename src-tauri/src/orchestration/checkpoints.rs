@@ -36,7 +36,7 @@ pub enum RestoreMode {
 }
 
 pub const MAX_CHECKPOINT_FILE_BYTES: u64 = 10 * 1024 * 1024;
-pub const DEFAULT_CHECKPOINT_QUOTA: usize = 20;
+pub const DEFAULT_CHECKPOINT_QUOTA: usize = 50;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -73,24 +73,26 @@ impl OrchestrationStore {
         cp: &CapturedCheckpoint,
         now: i64,
     ) -> Result<(), OrchestrationError> {
-        let canon = std::fs::canonicalize(repo_root).unwrap_or_else(|_| repo_root.to_path_buf());
+        let canon = std::fs::canonicalize(repo_root)
+            .map_err(|_| super::checkpoint_publication::invalid())?;
+        if cp.ref_name != super::checkpoint_publication::name(&cp.thread_id, &cp.turn_id)? {
+            return Err(super::checkpoint_publication::invalid());
+        }
+        super::checkpoint_publication::verify_tree(&canon, &cp.ref_name, &cp.tree_oid)?;
         let comp_str = match cp.completeness {
             CheckpointCompleteness::Complete => "complete",
             CheckpointCompleteness::Partial => "partial",
             CheckpointCompleteness::Inconsistent => "inconsistent",
             CheckpointCompleteness::Unavailable => "unavailable",
         };
-        let skipped_json = serde_json::to_string(&cp.skipped_files).unwrap_or_else(|_| "[]".into());
-        self.conn
+        let skipped_json = serde_json::to_string(&cp.skipped_files)
+            .map_err(|_| super::checkpoint_publication::invalid())?;
+        let inserted=self.conn
             .execute(
                 "INSERT INTO checkpoints
                  (ref_name, tree_oid, repo_root, thread_id, turn_id, completeness, skipped_json, created_at)
                  VALUES (?1,?2,?3,?4,?5,?6,?7,?8)
-                 ON CONFLICT(ref_name) DO UPDATE SET
-                   tree_oid = excluded.tree_oid,
-                   completeness = excluded.completeness,
-                   skipped_json = excluded.skipped_json,
-                   created_at = excluded.created_at",
+                 ON CONFLICT(ref_name) DO NOTHING",
                 params![
                     cp.ref_name,
                     cp.tree_oid,
@@ -103,6 +105,16 @@ impl OrchestrationStore {
                 ],
             )
             .map_err(|e| store_err("record checkpoint", e))?;
+        if inserted != 1 {
+            let same:bool=self.conn.query_row(
+                "SELECT EXISTS(SELECT 1 FROM checkpoints WHERE ref_name=?1 AND tree_oid=?2 AND repo_root=?3
+                    AND thread_id=?4 AND turn_id=?5 AND completeness=?6 AND skipped_json=?7)",
+                params![cp.ref_name,cp.tree_oid,super::checkpoint_git::checked_path(&canon)?,cp.thread_id,cp.turn_id,comp_str,skipped_json],
+                |r|r.get(0)).map_err(|e|store_err("verify existing checkpoint",e))?;
+            if !same {
+                return Err(super::checkpoint_publication::changed());
+            }
+        }
         Ok(())
     }
 
@@ -115,42 +127,37 @@ impl OrchestrationStore {
             OrchestrationError::new(ErrorCode::InvalidInput, false, "orch.error.invalidRepoRoot")
         })?;
         let canon_repo_str = super::checkpoint_git::checked_path(&canon_repo)?.to_owned();
-        let row: Option<(String, String)> = self
-            .conn
-            .query_row(
-                "SELECT repo_root, completeness FROM checkpoints WHERE tree_oid = ?1 ORDER BY created_at DESC LIMIT 1",
-                [tree_oid],
-                |r| Ok((r.get(0)?, r.get(1)?)),
-            )
-            .optional()
-            .map_err(|e| store_err("lookup checkpoint", e))?;
-        let Some((stored_repo, stored_comp)) = row else {
-            return Err(OrchestrationError::new(
-                ErrorCode::NotFound,
-                false,
-                "orch.error.checkpointNotFound",
-            ));
-        };
-        let stored_canon =
-            std::fs::canonicalize(&stored_repo).unwrap_or_else(|_| PathBuf::from(&stored_repo));
-        if stored_canon != canon_repo {
-            // Also allow checkpoints captured inside a managed worktree belonging to `canon_repo`.
-            let owned_wt: bool = self
+        // Identical tree OIDs in two repositories are common. Resolve
+        // within this repository before choosing a current checkpoint.
+        let row: Option<(String,String)> = self.conn.query_row(
+            "SELECT ref_name, completeness FROM checkpoints c WHERE tree_oid = ?1
+             AND (repo_root=?2 OR EXISTS(SELECT 1 FROM worktrees w WHERE w.repo_root=?2 AND w.worktree_path=c.repo_root))
+             ORDER BY created_at DESC,ref_name LIMIT 1",
+            params![tree_oid,canon_repo_str], |r| Ok((r.get(0)?,r.get(1)?))
+        ).optional().map_err(|e| store_err("lookup checkpoint",e))?;
+        let Some((reference, stored_comp)) = row else {
+            let elsewhere: bool = self
                 .conn
                 .query_row(
-                    "SELECT EXISTS(SELECT 1 FROM worktrees WHERE repo_root = ?1 AND worktree_path = ?2)",
-                    params![canon_repo_str, super::checkpoint_git::checked_path(&stored_canon)?],
+                    "SELECT EXISTS(SELECT 1 FROM checkpoints WHERE tree_oid=?1)",
+                    [tree_oid],
                     |r| r.get(0),
                 )
-                .unwrap_or(false);
-            if !owned_wt {
+                .map_err(|e| store_err("lookup checkpoint origin", e))?;
+            if elsewhere {
                 return Err(OrchestrationError::new(
                     ErrorCode::ScopeDenied,
                     false,
                     "orch.error.checkpointRepoMismatch",
                 ));
             }
-        }
+            return Err(OrchestrationError::new(
+                ErrorCode::NotFound,
+                false,
+                "orch.error.checkpointNotFound",
+            ));
+        };
+        super::checkpoint_publication::verify_tree(&canon_repo, &reference, tree_oid)?;
         let kind = WorktreeManager::run_safe_git(&canon_repo, &["cat-file", "-t", tree_oid])
             .map_err(|_| {
                 OrchestrationError::new(

@@ -66,9 +66,18 @@ fn temp_index_checkpoint_restores_managed_worktree_and_enforces_r3_03_in_place_g
     let mut store = OrchestrationStore::open_in_memory("gen-cp").unwrap();
     let real_index_before =
         WorktreeManager::run_safe_git(&repo, &["diff", "--cached", "--name-only"]).unwrap();
-    let cp1 = capture_git_checkpoint(&repo, "th-1", "turn-1", 2).unwrap();
-    let cp2 = capture_git_checkpoint(&repo, "th-1", "turn-2", 2).unwrap();
-    let cp3 = capture_git_checkpoint(&repo, "th-1", "turn-3", 2).unwrap();
+    // Quota eviction needs the durable owner records and a separate
+    // decision. Exercise the same wire path used by Run Tools.
+    let service = OrchestrationService::open_in_memory("gen-cp").unwrap();
+    let capture = |turn| {
+        crate::orchestration::checkpoint_publication::hosted::capture(
+            &service, &repo, "th-1", turn, 2,
+        )
+    };
+    let cp1 = capture("turn-1");
+    let cp2 = capture("turn-2");
+    let cp3 = capture("turn-3");
+    assert!(cp2.pruned_refs.is_empty());
     store.record_checkpoint(&repo, &cp3, 1_000).unwrap();
     let real_index_after =
         WorktreeManager::run_safe_git(&repo, &["diff", "--cached", "--name-only"]).unwrap();

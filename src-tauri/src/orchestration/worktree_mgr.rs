@@ -76,9 +76,9 @@ impl WorktreeManager {
             .clone()
     }
 
-    pub fn run_safe_git_bytes(cwd: &Path, args: &[&str]) -> Result<Vec<u8>, OrchestrationError> {
-        let out = Command::new("git")
-            .env_clear()
+    pub(super) fn git_command(cwd: &Path) -> Command {
+        let mut git = Command::new("git");
+        git.env_clear()
             .current_dir(cwd)
             .env("PATH", "/usr/local/bin:/usr/bin:/bin")
             .env("GIT_CONFIG_NOSYSTEM", "1")
@@ -95,7 +95,12 @@ impl WorktreeManager {
                 "core.fsmonitor=false",
                 "-c",
                 "submodule.recurse=false",
-            ])
+            ]);
+        git
+    }
+
+    pub fn run_safe_git_bytes(cwd: &Path, args: &[&str]) -> Result<Vec<u8>, OrchestrationError> {
+        let out = Self::git_command(cwd)
             .args(args)
             .stdin(Stdio::null())
             .output()
@@ -347,16 +352,15 @@ impl WorktreeManager {
         let dirty = !status_bytes.is_empty();
         let pre_fp = compute_worktree_content_fingerprint(&worktree.worktree_path);
 
-        let cp = super::checkpoints::capture_git_checkpoint(
-            &worktree.worktree_path,
-            &format!("artifacts-{task_id}"),
-            dispatch_id,
-            50,
-        )?;
-        let artifact_ref = format!("refs/taomni/artifacts/{task_id}/{dispatch_id}");
-        Self::run_safe_git(
+        // Build the tree once. Attempt artifacts must never consume the
+        // user's checkpoint quota or prune a similarly named thread.
+        let cp =
+            super::checkpoint_git::prepare_tree(&worktree.worktree_path, task_id, dispatch_id)?;
+        let artifact_ref = super::checkpoint_publication::publish_artifact(
             &worktree.repo_root,
-            &["update-ref", &artifact_ref, &cp.tree_oid],
+            task_id,
+            dispatch_id,
+            &cp.tree_oid,
         )?;
         let ref_tree = Self::run_safe_git(
             &worktree.repo_root,

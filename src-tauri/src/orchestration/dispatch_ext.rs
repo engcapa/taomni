@@ -2,8 +2,7 @@
 
 use super::automation_rt::TriggerRegistration;
 use super::checkpoints::{
-    RestoreMode, capture_git_checkpoint, create_multi_model_race_in_store, load_race_contestants,
-    select_race_winner,
+    RestoreMode, create_multi_model_race_in_store, load_race_contestants, select_race_winner,
 };
 use super::contract::{
     AuthenticatedPrincipal, ErrorCode, OrchestrationError, OrchestrationRequest, PrincipalRole,
@@ -133,32 +132,7 @@ pub(super) fn dispatch_extended_command(
             ))
         }
         "checkpoint.capture" => {
-            let repo_root = req_str(&req.params, "repoRoot")?;
-            let thread_id = req_str(&req.params, "threadId")?;
-            let turn_id = req_str(&req.params, "turnId")?;
-            let quota = req
-                .params
-                .get("quota")
-                .and_then(Value::as_u64)
-                .unwrap_or(20) as usize;
-            let cp = capture_git_checkpoint(Path::new(&repo_root), &thread_id, &turn_id, quota)?;
-            store.record_checkpoint(Path::new(&repo_root), &cp, now)?;
-            let seq = store
-                .append_event(
-                    None,
-                    &thread_id,
-                    1,
-                    "checkpoint.captured",
-                    &serde_json::to_value(&cp).unwrap_or(Value::Null),
-                    now,
-                )
-                .map_err(|e| super::scheduler::store_msg_err(&e))?;
-            Ok((
-                seq,
-                serde_json::to_value(cp).unwrap_or(Value::Null),
-                None,
-                thread_id,
-            ))
+            super::checkpoint_publication::prepare(store, principal, req, now, host.vault_epoch)
         }
         "checkpoint.restore" => {
             let repo_root = req_str(&req.params, "repoRoot")?;

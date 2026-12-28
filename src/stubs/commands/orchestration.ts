@@ -10,6 +10,7 @@ import type {
   OrchestrationRun,
   OrchestrationTask,
 } from "../../lib/orchestration/ipc";
+import { checkpointFixture } from "./orchestrationCheckpoint";
 import { undoExpiryFixture } from "./orchestrationExpiry";
 import { workspaceJobFixture } from "./orchestrationWorkspaceJob";
 import { databaseFixture } from "./orchestrationDatabase";
@@ -732,6 +733,10 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
       } as unknown as T;
     }
 
+    if ((command === "checkpoint.capture" || command === "checkpoint.restore")
+      && new URLSearchParams(window.location.search).get("fleetFixture") === "checkpoint-quota") {
+      return checkpointFixture(params, requestId) as T;
+    }
     if (command === "run.retention") return retentionFixture(params, requestId, state.generation) as T;
     const budgetFixture = handleBudgetRenewalFixture(command, params, requestId);
     if (budgetFixture) return budgetFixture as unknown as T;

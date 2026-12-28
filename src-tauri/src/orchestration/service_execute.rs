@@ -345,6 +345,24 @@ impl OrchestrationService {
         drop(scan_job);
         match result {
             Ok((seq, result, next)) => {
+                if request.command == "checkpoint.capture" {
+                    let finished = orch::checkpoint_publication::finish(
+                        self,
+                        principal,
+                        &request,
+                        request_epoch,
+                        result,
+                        next.is_some(),
+                    );
+                    return match finished {
+                        Ok((seq, value)) => {
+                            OrchestrationResponse::success(request.request_id, seq, value, next)
+                        }
+                        Err(error) => {
+                            OrchestrationResponse::failure(request.request_id, error, None)
+                        }
+                    };
+                }
                 #[cfg(target_os = "linux")]
                 let result = if request.command == "run.retention"
                     && result.get("historyIntent").is_some()

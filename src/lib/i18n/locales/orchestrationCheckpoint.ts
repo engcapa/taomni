@@ -1,0 +1,26 @@
+export const checkpointEN = {
+  checkpointLimits: "Checkpoint limits · {quota} per thread · {repo} per repository",
+  checkpointReplacing: "Creating this checkpoint would remove {count} older Git references. Review each one. Recovery through those references will no longer be available.",
+  checkpointNew: "New Git reference and tree",
+  checkpointConsent: "Remove only the listed references and create the reviewed checkpoint.",
+  checkpointReplace: "Replace reviewed references",
+  checkpointDismissed: "Review cancelled. No Git references were changed.",
+  checkpointRetired: "Older references removed · {count}",
+  checkpointChanged: "The repository, dependencies or review changed. Capture again for a fresh check.",
+  checkpointProtected: "The limit was reached and no safe selection fits it. Check active tasks and reviews. Existing references were kept.",
+  checkpointInvalid: "Use an accessible local Git checkout with a supported thread and turn ID.",
+  checkpointUnknown: "The checkpoint result could not be verified. Check the repository before trying again. An uncertain Git transaction will not be replayed.",
+};
+export const checkpointZHCN: typeof checkpointEN = {
+  checkpointLimits: "检查点上限 · 每个线程 {quota} 份 · 每个仓库 {repo} 份",
+  checkpointReplacing: "创建此检查点将移除 {count} 个较早的 Git 引用。请逐项核对，移除后将无法通过这些引用恢复。",
+  checkpointNew: "新 Git 引用与树对象",
+  checkpointConsent: "仅移除清单内的引用并创建已核对的检查点。",
+  checkpointReplace: "替换已核对的引用",
+  checkpointDismissed: "已取消复核，未更改 Git 引用。",
+  checkpointRetired: "已移除 {count} 个较早的引用",
+  checkpointChanged: "仓库、依赖项或复核状态已变化，请重新捕获并核对。",
+  checkpointProtected: "已达上限，没有足够的可安全移除项。请核对活动任务与评审。原引用均已保留。",
+  checkpointInvalid: "请使用可访问的本地 Git 工作树和受支持的线程与回合标识。",
+  checkpointUnknown: "无法核验检查点结果，请先核对仓库。状态不明的 Git 事务不会自动重放。",
+};

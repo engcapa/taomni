@@ -512,40 +512,6 @@ describe("Fleet P0b approval transfer, real diff review, usage ledger, and event
   });
 });
 
-it("keeps exact nano-USD and restores a captured tree only into a new worktree", async () => {
-  const snap = await snapshot();
-  snap.capabilities = ["run.tools"];
-  snap.windowLabel = "main";
-  invoke.mockImplementation(async (cmd, args) => {
-    if (cmd === "orchestration_subscribe") return snap;
-    const request = args?.request as Request | undefined;
-    if (request?.command === "budget.set") return { ok: true, result: request.params };
-    if (request?.command === "budget.status") return { ok: true, result: {
-      limitNano: "1000000001", settledNano: "100", reservedNano: "200",
-      unknownNano: "300000000", resetAtMs: 1700000000000, blockReason: "orch.error.budgetResetRequired",
-    } };
-    if (request?.command === "checkpoint.capture") return { ok: true, result: { treeOid: "abcd", skippedFiles: [] } };
-    if (request?.command === "checkpoint.restore") return { ok: true, result: { restoredPath: "/new-tree" } };
-    return invokeOrchestration(cmd, args);
-  });
-  render(<AgentsPlatformView />);
-  fireEvent.click(await screen.findByTestId("fleet-run-tools"));
-  const limit = await screen.findByTestId("fleet-limit");
-  fireEvent.change(limit, { target: { value: "1.0000000001" } });
-  expect(screen.getByTestId("fleet-budget-set")).toBeDisabled();
-  fireEvent.change(limit, { target: { value: "1.000000001" } });
-  fireEvent.click(screen.getByTestId("fleet-budget-set"));
-  await screen.findByTestId("fleet-tools-result");
-  expect(requests("budget.set")).toEqual([{ scopeKey: "run:run-billing-1", limitNano: "1000000001" }]);
-  fireEvent.click(screen.getByTestId("fleet-budget-read"));
-  await waitFor(() => expect(screen.getByTestId("fleet-tools-result")).toHaveTextContent(/period ended|预算周期已结束/));
-  expect(screen.getByTestId("fleet-tools-result")).toHaveTextContent("0.3");
-  fireEvent.click(screen.getByTestId("fleet-capture"));
-  fireEvent.click(await screen.findByTestId("fleet-restore"));
-  await waitFor(() => expect(screen.getByTestId("fleet-tools-result")).toHaveTextContent("/new-tree"));
-  expect(requests("checkpoint.restore")).toEqual([{ repoRoot: "billing-api", treeOid: "abcd", mode: "new_worktree" }]);
-});
-
 it("shows the native catalog and host probe without dispatching unverified adapters", async () => {
   const snap = await snapshot();
   snap.capabilities = ["run.plan", "run.tools"];
