@@ -39,6 +39,13 @@ impl crate::viewer::local_html::service::ManagedSession for LocalSession {
     }
 }
 
+impl crate::viewer::local_html::live::PreviewSession for LocalSession {
+    type Project = super::project::Authority;
+    fn document(&self) -> &Document<Self::Project> {
+        &self.document
+    }
+}
+
 impl LocalSession {
     pub(crate) fn cancel_network(&self) {
         if let Some(network) = &self.network {

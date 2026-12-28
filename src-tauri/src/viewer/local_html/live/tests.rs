@@ -86,19 +86,12 @@ async fn offline_document_opens_real_files_refreshes_and_closes_without_a_browse
         "<p>second saved version</p><script>author()</script>",
     )
     .unwrap();
-    let next = {
-        let mut profile = scope.active().unwrap();
-        let next = Arc::new(
-            first
-                .reload(profile.sessions.next_generation(), true)
-                .unwrap(),
-        );
-        assert!(Arc::ptr_eq(
-            &profile.install("doc", next.clone()).unwrap(),
-            &first
-        ));
-        next
-    };
+    let next = scope
+        .prepare_reload("doc", "main")
+        .unwrap()
+        .commit(true, std::convert::identity)
+        .unwrap();
+    assert!(Arc::ptr_eq(&registry.lookup(&next.token).unwrap(), &next));
     assert_ne!(first.token, next.token);
     assert_ne!(first.nonce, next.nonce);
     assert!(next.document_generation > first.document_generation);
@@ -159,4 +152,104 @@ fn core_grants_do_not_expand_plugin_scope_or_silently_accept_a_changed_module_fi
         "module-file-changed"
     );
     assert_eq!(scope.active().unwrap().grants.len(), 0);
+}
+
+fn install(scope: &Scope<Offline>, path: &str, id: &str) -> Arc<Offline> {
+    let receipt = scope
+        .authorize(request(path), Duration::from_secs(60))
+        .unwrap();
+    let grant = scope
+        .consume_grant::<()>(&receipt.grant_id, "main")
+        .unwrap()
+        .revalidate("main")
+        .unwrap();
+    let mut profile = scope.active().unwrap();
+    let current = Arc::new(profile.open_document(id, grant, None, false).unwrap());
+    assert!(profile.install(id, current.clone()).is_none());
+    current
+}
+
+#[test]
+fn stale_reload_cannot_replace_a_reopened_tab_or_a_reused_window() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("doc.html");
+    fs::write(&path, "first").unwrap();
+    let registry = Arc::new(Registry::<Offline>::default());
+    let scope = registry.scope();
+    let path = path.to_str().unwrap();
+    for event in ["tab", "window", "profile"] {
+        let original = install(&scope, path, "doc");
+        let late = scope.prepare_reload("doc", "main").unwrap();
+        match event {
+            "tab" => scope.close_document("doc", "main").unwrap(),
+            "window" => assert_eq!(scope.close_window("main"), 1),
+            _ => assert_eq!(scope.invalidate_all(), 1),
+        }
+        let fresh = install(&scope, path, "doc");
+        let result = late.commit(true, |_| panic!("stale reload reached publication"));
+        assert!(matches!(result, Err(e) if e.detail == "tab-generation"));
+        assert!(registry.lookup(&original.token).is_none());
+        assert!(Arc::ptr_eq(&registry.lookup(&fresh.token).unwrap(), &fresh));
+        assert!(!fresh.allow_scripts);
+        scope.close_document("doc", "main").unwrap();
+    }
+}
+
+#[test]
+fn first_committed_reload_wins_and_unrelated_documents_do_not_conflict() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("doc.html");
+    fs::write(&path, "active").unwrap();
+    let registry = Arc::new(Registry::<Offline>::default());
+    let scope = registry.scope();
+    let path = path.to_str().unwrap();
+    let original = install(&scope, path, "doc");
+    let slow = scope.prepare_reload("doc", "main").unwrap();
+    let next = scope.prepare_reload("doc", "main").unwrap();
+    let other = install(&scope, path, "other");
+    let fresh = next.commit(false, std::convert::identity).unwrap();
+    assert!(fresh.document_generation > other.document_generation);
+    let result = slow.commit(true, std::convert::identity);
+    assert!(matches!(result, Err(e) if e.detail == "tab-generation"));
+    assert!(registry.lookup(&original.token).is_none());
+    assert!(Arc::ptr_eq(&registry.lookup(&other.token).unwrap(), &other));
+    assert!(Arc::ptr_eq(&registry.lookup(&fresh.token).unwrap(), &fresh));
+    assert!(!fresh.allow_scripts);
+}
+
+#[test]
+fn revoked_reload_never_republishes_a_token_or_opens_an_empty_slot() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("doc.html");
+    fs::write(&path, "active").unwrap();
+    let registry = Arc::new(Registry::<Offline>::default());
+    let scope = registry.scope();
+    let original = install(&scope, path.to_str().unwrap(), "doc");
+    let pending = scope.prepare_reload("doc", "main").unwrap();
+    scope.revoke_source(LocalSource::Workspace);
+    let result = pending.commit(true, std::convert::identity);
+    assert!(matches!(result, Err(e) if e.detail == "tab-unknown"));
+    assert_eq!(scope.active().unwrap().sessions.len(), 0);
+    assert!(registry.lookup(&original.token).is_none());
+}
+
+#[test]
+fn abandoning_a_prepared_reload_leaves_the_current_document_unchanged() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("doc.html");
+    fs::write(&path, "active").unwrap();
+    let registry = Arc::new(Registry::<Offline>::default());
+    let scope = registry.scope();
+    let original = install(&scope, path.to_str().unwrap(), "doc");
+    drop(scope.prepare_reload("doc", "main").unwrap());
+    assert!(Arc::ptr_eq(
+        &registry.lookup(&original.token).unwrap(),
+        &original
+    ));
+    let fresh = scope
+        .prepare_reload("doc", "main")
+        .unwrap()
+        .commit(false, std::convert::identity)
+        .unwrap();
+    assert_eq!(fresh.document_generation, original.document_generation + 1);
 }

@@ -9,8 +9,8 @@ use super::{
     policy,
     protocol::ResourceSession,
     resource::{self, PreparedResource, PreviewResourceRoot},
-    service::{ManagedSession, Profile},
-    sessions::LiveSession,
+    service::{ManagedSession, Profile, Scope},
+    sessions::{LiveSession, OwnershipError},
 };
 use std::{path::PathBuf, sync::Arc, time::Instant};
 
@@ -130,18 +130,6 @@ impl<P> Document<P> {
         )
     }
 
-    pub(crate) fn reload(
-        &self,
-        generation: u64,
-        scripts: bool,
-    ) -> Result<Self, PreviewAccessError> {
-        let identity = resource::verify_entry(&self.root, &self.entry_name, None)?;
-        let mut next = self.rotate(generation, self.root.clone());
-        next.entry_identity = identity;
-        next.allow_scripts = scripts;
-        Ok(next)
-    }
-
     pub(crate) fn rotate(&self, generation: u64, root: Arc<PreviewResourceRoot<P>>) -> Self {
         Self {
             token: new_token(),
@@ -161,6 +149,86 @@ impl<P> Document<P> {
             read_only_reason: self.read_only_reason.clone(),
             allow_scripts: self.allow_scripts,
         }
+    }
+}
+
+pub(crate) trait PreviewSession: ManagedSession {
+    type Project;
+    fn document(&self) -> &Document<Self::Project>;
+}
+
+impl<P> PreviewSession for Document<P> {
+    type Project = P;
+    fn document(&self) -> &Self {
+        self
+    }
+}
+
+/// Reload holds the original session alive, never the profile lock. Closing,
+/// moving or replacing the document revokes the right to publish this result.
+pub(crate) struct Reload<'a, S: PreviewSession> {
+    scope: &'a Scope<S>,
+    original: Arc<S>,
+    identity: FileIdentity,
+}
+
+fn stale_owner(error: OwnershipError) -> PreviewAccessError {
+    super::access::stale(match error {
+        OwnershipError::Unknown => "tab-unknown",
+        OwnershipError::Owner => "tab-owner",
+        OwnershipError::Generation => "tab-generation",
+    })
+}
+
+impl<S: PreviewSession> Scope<S> {
+    pub(crate) fn prepare_reload(
+        &self,
+        id: &str,
+        owner: &str,
+    ) -> Result<Reload<'_, S>, PreviewAccessError> {
+        let original = self
+            .active()?
+            .sessions
+            .current(id, owner)
+            .map_err(stale_owner)?;
+        let document = original.document();
+        let identity = resource::verify_entry(&document.root, &document.entry_name, None)?;
+        Ok(Reload {
+            scope: self,
+            original,
+            identity,
+        })
+    }
+}
+
+impl<S: PreviewSession> Reload<'_, S> {
+    /// The adapter supplies only an in-memory wrapper. All disk checks and
+    /// transport preparation must finish before this atomic replacement.
+    pub(crate) fn commit(
+        self,
+        scripts: bool,
+        wrap: impl FnOnce(Document<S::Project>) -> S,
+    ) -> Result<Arc<S>, PreviewAccessError> {
+        let document = self.original.document();
+        let id = &document.document_id;
+        let mut profile = self.scope.active()?;
+        let current = profile
+            .sessions
+            .current(id, &document.owner_window)
+            .map_err(stale_owner)?;
+        if !Arc::ptr_eq(&current, &self.original) {
+            return Err(stale_owner(OwnershipError::Generation));
+        }
+        let mut next = document.rotate(profile.sessions.next_generation(), document.root.clone());
+        next.entry_identity = self.identity;
+        next.allow_scripts = scripts;
+        let session = Arc::new(wrap(next));
+        let replaced = profile.install(id, session.clone());
+        drop(profile);
+        if let Some(old) = replaced {
+            old.cancel();
+        }
+        Ok(session)
     }
 }
 

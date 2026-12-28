@@ -108,9 +108,10 @@ fn a_reload_completed_during_file_validation_cannot_be_overwritten() {
     let delayed = scope
         .authorize_with(request(&path), TTL, |path, source| {
             let file = validate_entry(path, source)?;
-            let mut profile = scope.active()?;
-            let fresh = original.reload(profile.sessions.next_generation(), false)?;
-            profile.install("doc", Arc::new(fresh));
+            let fresh = scope
+                .prepare_reload("doc", "main")?
+                .commit(false, std::convert::identity)?;
+            assert_ne!(fresh.token, original.token);
             Ok(file)
         })
         .unwrap();

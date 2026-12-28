@@ -221,23 +221,14 @@ impl LocalService {
         validate_tab_id(tab_id)?;
         grant::validate_owner_window(owner_window)?;
         validate_proxy_mode(proxy_mode)?;
-        let mut inner = self.scope.active()?;
-        let existing = current_tab(&inner, tab_id, owner_window)?;
-        let document = existing
-            .document
-            .reload(next_generation(&mut inner), allow_scripts)?;
+        let reload = self.scope.prepare_reload(tab_id, owner_window)?;
         let network = network_for(allow_network, proxy.as_ref())?;
-        let session = Arc::new(LocalSession {
+        let session = reload.commit(allow_scripts, |document| LocalSession {
             document,
             allow_network,
             proxy_mode: proxy_mode.to_string(),
             network,
-        });
-        let old = inner.install(tab_id, session.clone());
-        drop(inner);
-        if let Some(old) = old {
-            old.cancel_network();
-        }
+        })?;
         Ok(opened_from_session(&session))
     }
 
