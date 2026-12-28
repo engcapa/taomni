@@ -236,6 +236,50 @@ describe("S03 exit across windows", () => {
     },
   );
 
+  it("keeps a new pending prompt open when the previous restart finishes cleanup", async () => {
+    readyTabs([webTab("w", 0)]);
+    const previous = (await prepareDocumentExitApproval())!;
+    emitExitStatus({ operationId: previous.operationId(), status: "finalized" });
+
+    readyTabs([localTab("new", 0, "/docs/new.html")]);
+    seedDoc("/docs/new.html", { revision: 7 });
+    const pending = prepareDocumentExitApproval();
+    await waitForPrompt(0);
+    const prompt = useBrowserClosePromptStore.getState();
+    await previous.finalize();
+    await previous.release();
+    expect(useBrowserClosePromptStore.getState().active).toBe(true);
+    expect(useBrowserClosePromptStore.getState().operationId).toBe(prompt.operationId);
+    expect(await prepareDocumentExitApproval()).toBeNull();
+    submitBrowserCloseDecision("cancel");
+    expect(await pending).toBeNull();
+    expect(discardMock).not.toHaveBeenCalled();
+    expect(useDocumentStore.getState().documents["/docs/new.html"]?.dirty).toBe(true);
+  });
+
+  it("keeps the next editor frozen until its own terminal callback", async () => {
+    readyTabs([webTab("w", 0)]);
+    const previous = (await prepareDocumentExitApproval())!;
+    emitExitStatus({ operationId: previous.operationId(), status: "finalized" });
+    const current = (await prepareDocumentExitApproval())!;
+    const editor = document.createElement("section");
+    editor.className = "html-preview";
+    document.body.appendChild(editor);
+    try {
+      emitExitStatus({ operationId: current.operationId(), status: "checking", receiptId: "current-check" });
+      expect(editor.inert).toBe(true);
+      await previous.release();
+      expect(editor.inert).toBe(true);
+      expect(current.isCurrent()).toBe(true);
+      await current.finalize();
+      expect(editor.inert).toBe(false);
+      expect(actionsOfType("close.cancel")).toHaveLength(0);
+    } finally {
+      await current.release();
+      editor.remove();
+    }
+  });
+
   it("does not prompt for a clean web-only exit and commits without leaving guards", async () => {
     readyTabs([webTab("w", 0)]);
     await expect(guardBrowserCloseBeforeExit()).resolves.toBe(true);
