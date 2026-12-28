@@ -6,7 +6,7 @@ import { useOrchestrationStore as fleet } from "../../../stores/orchestrationSto
 import { invokeOrchestration, resetOrchestrationStub } from "../../../stubs/commands/orchestration";
 import { AgentsPlatformView } from "../AgentsPlatformView";
 import { FleetRunTools } from "../FleetRunTools";
-import { matchingRenewal } from "../budgetPeriod";
+import { completeBudgetPeriod, matchingRenewal } from "../budgetPeriod";
 
 type Request = { command: string; params: Record<string, unknown> };
 const invoke = vi.hoisted(() => vi.fn<(cmd: string, args?: Record<string, unknown>) => Promise<unknown>>());
@@ -100,6 +100,9 @@ describe("Fleet explicit budget period renewal", () => {
     expect(screen.getByTestId("fleet-budget-history")).toHaveTextContent("$1.5");
     expect(screen.getByTestId("fleet-budget-late-carry")).toHaveTextContent("$0.5");
     expect(screen.getByTestId("fleet-budget-warning")).toHaveTextContent("80%");
+    fireEvent.click(screen.getByTestId("fleet-budget-closed-toggle"));
+    expect(screen.getByTestId("fleet-budget-closed")).toHaveTextContent("Settled now $1.5 · Added since last renewal $0.5");
+    fireEvent.click(screen.getByTestId("fleet-budget-closed-toggle"));
     proposePeriod();
     fireEvent.click(screen.getByTestId("fleet-budget-renew-confirm"));
     fireEvent.click(screen.getByTestId("fleet-budget-renew"));
@@ -112,6 +115,7 @@ describe("Fleet explicit budget period renewal", () => {
     fireEvent.click(history);
     expect(screen.getByTestId("fleet-budget-closed")).toHaveTextContent("Limit $2 · Settled $1 · Late charges $0.5");
     expect(screen.getByTestId("fleet-budget-closed")).toHaveTextContent("The 80% warning was issued.");
+    expect(screen.getByTestId("fleet-budget-closed")).toHaveTextContent("Settled now $1.5 · Added since last renewal $0");
     fireEvent.click(history);
     expect(screen.getByTestId("fleet-budget-closed")).not.toBeVisible();
     fireEvent.click(screen.getByTestId("fleet-tools-close"));
@@ -501,4 +505,23 @@ it("rejects receipts that drop, relabel, underreport or prematurely release revi
     { closedPeriods: [{ ...closed, closingReservedNano: "0" }] }, { closedPeriods: [{ ...closed, closingUnknownNano: undefined }] }]) {
     expect(matchingRenewal({ ...after, ...patch }, scopeKey, before, nextReset, "1000")).toBe(false);
   }
+});
+
+it("checks corrected periods against the displayed historical totals and live hold split", () => {
+  const base = budgetFixture();
+  const current = { settledNano: "1500000000", increaseNano: "500000000", creditNano: "500000000",
+    reservedNano: "0", unknownNano: "0" };
+  const report = (change: Partial<typeof current>) => ({
+    ...base, periodAdjustments: { [base.closedPeriods[0].previousResetAtMs]: { ...current, ...change } },
+  });
+  expect(completeBudgetPeriod(report({}), scopeKey)).toBe(true);
+  expect(completeBudgetPeriod({ ...base, periodAdjustments: {} }, scopeKey)).toBe(false);
+  expect(completeBudgetPeriod({ ...base, periodAdjustments: { "1": current } }, scopeKey)).toBe(false);
+  for (const change of [{ creditNano: "-1" }, { creditNano: (1n << 128n).toString() },
+    { increaseNano: "1000000000" }, { settledNano: "1499999999" }, { reservedNano: "1" }, { unknownNano: "1" }]) {
+    expect(completeBudgetPeriod(report(change), scopeKey)).toBe(false);
+  }
+  const pending = { ...report({ reservedNano: "1" }), reservedNano: "1" };
+  expect(completeBudgetPeriod(pending, scopeKey)).toBe(false);
+  expect(completeBudgetPeriod({ ...pending, previousPeriodUnresolved: true }, scopeKey)).toBe(true);
 });

@@ -306,7 +306,7 @@ export function FleetRunTools({ run, task, onClose }: Props) {
           {renewalKnown && <>
             <p data-testid="fleet-budget-history">{t("orchestration.budgetHistoricalSettled", { amount: usd(observedBudget.historicalSettledNano!) })}</p>
             <p data-testid="fleet-budget-late-carry">{t("orchestration.budgetLateCarry", { amount: usd(observedBudget.lateSettledCarryNano!) })}</p>
-            <FleetBudgetHistory periods={observedBudget.closedPeriods} />
+            <FleetBudgetHistory periods={observedBudget.closedPeriods} adjustments={observedBudget.periodAdjustments} />
           </>}
           {expiredBudget && <>
             <p>{t("orchestration.budgetRenewalOnly")}</p>

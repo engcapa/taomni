@@ -248,3 +248,61 @@ fn r82_renewal_requires_current_closing_amounts_before_archiving() {
     assert!(send("confirmed", "budget.set", renewal).ok);
     assert_eq!(read("final")["closedPeriods"].as_array().unwrap().len(), 1);
 }
+
+#[test]
+fn r103_offsetting_turn_corrections_invalidate_review_even_when_the_total_is_unchanged() {
+    let svc = OrchestrationService::open_in_memory("r103").unwrap();
+    let now = now_ms();
+    let owner = AuthenticatedPrincipal::desktop_human("main", now);
+    let scope = "source:codex";
+    let old = now - 100;
+    svc.commit(|s| {
+        s.set_budget_policy(scope, 100, Some(old), old - 10)?;
+        for (id, amount) in [("a", 20), ("b", 30)] {
+            s.reserve_budget_turn(scope, id, "t", Some(amount), true, old - 9)?;
+            s.settle_budget_turn(scope, id, "t", amount, "settled", old - 8)?;
+        }
+        Ok(())
+    })
+    .unwrap();
+    let send = |id: &str, cmd: &str, params: Value| {
+        svc.execute(
+            &owner,
+            OrchestrationRequest {
+                protocol: ORCHESTRATION_PROTOCOL_V1.into(),
+                request_id: id.into(),
+                command: cmd.into(),
+                params,
+            },
+        )
+    };
+    let read = |id: &str| {
+        send(id, "budget.status", json!({"scopeKey":scope}))
+            .result
+            .unwrap()
+    };
+    let prior = read("before");
+    svc.commit(|s|{
+        s.conn.execute("UPDATE budget_reservations SET settled_nano=CASE dispatch_id WHEN 'a' THEN '21' ELSE '29' END
+            WHERE dispatch_id IN ('a','b')",[]).unwrap();
+        Ok(())
+    }).unwrap();
+    let current = read("after");
+    assert_eq!(current["settledNano"], "50");
+    assert_eq!(current["settledNano"], prior["settledNano"]);
+    let renew = |review: &Value| {
+        json!({"scopeKey":scope,"limitNano":"105","resetAtMs":now+60_000,
+        "renewExpectedResetAtMs":old,"renewalReview":review["renewalReview"]})
+    };
+    let stale = send("stale", "budget.set", renew(&prior));
+    assert!(
+        !stale.ok,
+        "same aggregate must not approve a different turn allocation"
+    );
+    assert_eq!(
+        stale.error.unwrap().message_key,
+        "orch.error.budgetClosingChanged"
+    );
+    assert_ne!(current["renewalReview"], prior["renewalReview"]);
+    assert!(send("approved", "budget.set", renew(&current)).ok);
+}

@@ -27,7 +27,7 @@ pub(super) fn history_unresolved() -> OrchestrationError {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct ClosedPeriod {
-    previous_reset_at_ms: i64,
+    pub(super) previous_reset_at_ms: i64,
     next_reset_at_ms: i64,
     previous_limit_nano: String,
     previous_warned_80: bool,

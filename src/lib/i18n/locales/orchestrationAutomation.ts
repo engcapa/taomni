@@ -1,4 +1,6 @@
 export const automationEN = {
+  adjustedPeriod: "Settled now ${settled} · Added since last renewal ${increase} · Reductions without a budget credit ${credit}",
+  adjustedHolds: "Still held · ${reserved} reserved · ${unknown} unresolved",
   chargeCap: "Signed maximum USD {per} per request × {count} requests = USD {total}",
   chargeUnbounded: "No signed maximum. Strict budgets block these requests",
   billCeiling: "Signed maximum USD {amount}",
@@ -189,6 +191,8 @@ export const automationEN = {
 };
 
 export const automationZHCN = {
+  adjustedPeriod: "当前已结算 ${settled} · 上次续期后追加 ${increase} · 下调 ${credit}（不增加可用预算）",
+  adjustedHolds: "目前仍冻结 · 已预留 ${reserved} · 未核实 ${unknown}",
   chargeCap: "签名上限为每次 USD {per}，最多 {count} 次，合计 USD {total}",
   chargeUnbounded: "没有签名费用上限。严格预算将阻止这类请求",
   billCeiling: "签名费用上限 USD {amount}",

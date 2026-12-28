@@ -183,7 +183,7 @@ pub(super) fn dispatch(
                 let matches = match review {
                     Some(value) => {
                         let budget = store.query_budget_status(&scope_key)?;
-                        let expected_review = super::run_budget::renewal_review(store, &budget);
+                        let expected_review = super::run_budget::renewal_review(store, &budget)?;
                         value.as_str() == Some(expected_review.as_str())
                     }
                     None => store

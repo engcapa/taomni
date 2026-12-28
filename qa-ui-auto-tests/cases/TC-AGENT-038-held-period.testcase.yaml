@@ -49,6 +49,12 @@ steps:
 - assert_text:
     selector: '[data-testid="fleet-budget-closed"]'
     contains: Held at close · $1.25 reserved · $0.5 unresolved
+- assert_text:
+    selector: '[data-testid="fleet-budget-closed"]'
+    contains: Still held · $1.25 reserved · $0.5 unresolved
+- assert_text:
+    selector: '[data-testid="fleet-budget-closed"]'
+    contains: Settled now $1.5 · Added since last renewal $0 · Reductions without a budget credit $0
 - click: '[data-testid="fleet-budget-read"]'
 - assert_text:
     selector: '[data-testid="fleet-tools-result"]'
@@ -75,20 +81,25 @@ verification:
   - id: R2
     requirement: The receipt and a subsequent read retain the split and the warning for the next period.
     ui_standard: [UI-BTN-01, UI-BTN-03, UI-PAT-06, UI-I18N-01]
-    actions: [23, 25]
+    actions: [23, 27]
     checkpoints:
     - {step: 21, expectation: There is no reusable confirmation.}
     - {step: 22, expectation: The carried balance reaches the new warning threshold.}
     - {step: 24, expectation: History records both categories at close.}
-    - {step: 26, expectation: A new read preserves the same two amounts.}
-    - {step: 27, expectation: The newly opened period cannot be renewed again.}
-    - {step: 28, expectation: No renderer errors.}
-    results: [21, 22, 24, 26, 27, 28]
+    - {step: 25, expectation: The current held amount is independent of the closing snapshot.}
+    - {step: 26, expectation: The renewal acknowledges prior adjustments only once.}
+    - {step: 28, expectation: A new read preserves the same two amounts.}
+    - {step: 29, expectation: The newly opened period cannot be renewed again.}
+    - {step: 30, expectation: No renderer errors.}
+    results: [21, 22, 24, 25, 26, 28, 29, 30]
   visual:
   - check: Long currency values and consent text
     method: manual
     reason: Inspect Chinese and English labels in both themes at font endpoints.
   native:
+  - check: Equal and opposite corrections invalidate the confirmation
+    method: external
+    reason: With two real signed revisions keep aggregate historical spend constant while reallocating amounts between turns. The previous close review must fail. After rereading, compare the increase and reduction per source period against the USD ledger. A subsequent renewal must not repeat the positive difference.
   - check: Original reservation identity and admission after a real restart
     method: external
     reason: Preserve immutable v22 hold rows across a restart. Attempt dispatch and resume before exit and settlement in both orders. Check a single per-period warning and the full eventual amount against a signed bill. Verify rejection after actor rotation or Vault locking.

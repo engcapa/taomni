@@ -82,7 +82,7 @@ function IndependentBudget({ trigger, generation }: { trigger: AutomationTrigger
       {scopeKey && completeBudgetPeriod(budget, scopeKey) && <>
         <p>{t("orchestration.budgetHistoricalSettled", { amount: usd(budget.historicalSettledNano!) })}</p>
         <p>{t("orchestration.budgetLateCarry", { amount: usd(budget.lateSettledCarryNano!) })}</p>
-        <FleetBudgetHistory periods={budget.closedPeriods} />
+        <FleetBudgetHistory periods={budget.closedPeriods} adjustments={budget.periodAdjustments} />
       </>}
     </>}
     {editable ? <fieldset className="space-y-2" disabled={busy}>

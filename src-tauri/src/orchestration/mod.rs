@@ -20,6 +20,7 @@ mod billing_ceiling;
 mod billing_identity;
 pub(crate) mod billing_receipts;
 mod budget_actor_recovery;
+mod budget_adjustments;
 mod budget_carry;
 mod budget_commands;
 #[cfg(test)]

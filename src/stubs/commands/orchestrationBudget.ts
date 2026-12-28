@@ -31,6 +31,8 @@ function seedBudget(target = scopeKey) {
     blockReason: (carry ? "orch.error.budgetActorRecoveryRequired" : "orch.error.budgetResetRequired") as string | undefined,
     closedPeriods: [{ previousWarned80: true, previousResetAtMs: Date.UTC(2019, 0, 1), nextResetAtMs: target === archivedScopeKey ? Date.UTC(2099, 0, 1) : expiredAt,
       previousLimitNano: "2000000000", closingSettledNano: "1000000000", closingLateCarryNano: "0" }],
+    periodAdjustments: { [Date.UTC(2019, 0, 1)]: { settledNano: "1500000000", increaseNano: "500000000",
+      creditNano: "0", reservedNano: "0", unknownNano: "0" } },
   };
 }
 
@@ -83,7 +85,10 @@ export function handleBudgetRenewalFixture(command: string, params: Record<strin
     const result = structuredClone(budget);
     if (params.scopeKey === scopeKey && budget.renewalReview === "1".repeat(64)
       && new URLSearchParams(window.location.search).get("closingCorrection") === "1") {
-      budgets.set(scopeKey, { ...budget, historicalSettledNano: "1750000000", lateSettledCarryNano: "750000000", renewalReview: "5".repeat(64) });
+      budgets.set(scopeKey, { ...budget, historicalSettledNano: "1750000000", lateSettledCarryNano: "750000000",
+        periodAdjustments: { [Date.UTC(2019, 0, 1)]: { ...budget.periodAdjustments[Date.UTC(2019, 0, 1)],
+          settledNano: "1750000000", increaseNano: "750000000" } },
+        renewalReview: "5".repeat(64) });
     }
     return { ok: true, requestId, result };
   }
@@ -113,7 +118,14 @@ export function handleBudgetRenewalFixture(command: string, params: Record<strin
   const renewed = { ...budget, renewalReview: "6".repeat(64), carryReview: undefined, actorRecoveryRequired: false,
     previousPeriodUnresolved: carry, warned80: held >= BigInt(limitNano) - BigInt(limitNano) / 5n, resetAtMs, limitNano, settledNano: "0", lateSettledCarryNano: "0",
     historicalSettledNano: (BigInt(budget.historicalSettledNano) + BigInt(budget.settledNano)).toString(),
-    blocked: carry, blockReason: carry ? "orch.error.budgetPreviousPeriodUnresolved" : undefined, closedPeriods: [closedPeriod, ...budget.closedPeriods] };
+    blocked: carry, blockReason: carry ? "orch.error.budgetPreviousPeriodUnresolved" : undefined,
+    closedPeriods: [closedPeriod, ...budget.closedPeriods],
+    periodAdjustments: {
+      ...Object.fromEntries(Object.entries(budget.periodAdjustments)
+        .map(([key, value]) => [key, { ...value, increaseNano: "0", creditNano: "0" }])),
+      [budget.resetAtMs]: { settledNano: budget.settledNano, increaseNano: "0", creditNano: "0",
+        reservedNano: budget.reservedNano, unknownNano: budget.unknownNano },
+    } };
   budgets.set(params.scopeKey, renewed);
   return { ok: true, requestId, result: structuredClone(renewed) };
 }

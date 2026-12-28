@@ -1,3 +1,11 @@
+export type CurrentPeriodAmounts = {
+  settledNano: string;
+  increaseNano: string;
+  creditNano: string;
+  reservedNano: string;
+  unknownNano: string;
+};
+
 export type ClosedBudgetPeriod = {
   previousResetAtMs: number;
   nextResetAtMs: number;
@@ -10,6 +18,7 @@ export type ClosedBudgetPeriod = {
 };
 
 export type Budget = {
+  periodAdjustments?: Record<string, CurrentPeriodAmounts>;
   scopeKey?: string;
   blockReason?: string;
   blocked?: boolean;
@@ -62,7 +71,35 @@ export function completeBudgetPeriod(budget: Budget, scopeKey: string): boolean 
       && ((period.closingReservedNano === undefined && period.closingUnknownNano === undefined)
         || (validNano(period.closingReservedNano) && validNano(period.closingUnknownNano)))
       && validNano(period.previousLimitNano) && validNano(period.closingSettledNano) && validNano(period.closingLateCarryNano))
-    && continuousHistory(budget.closedPeriods, budget.resetAtMs);
+    && continuousHistory(budget.closedPeriods, budget.resetAtMs)
+    && consistentAdjustments(budget, budget.closedPeriods);
+}
+
+// Legacy pages have no live breakdown. A partial set must never be
+// presented as the definitive allocation of the reviewed total.
+function consistentAdjustments(budget: Budget, periods: ClosedBudgetPeriod[]) {
+  const adjusted = budget.periodAdjustments;
+  if (adjusted === undefined) return true;
+  if (!adjusted || Array.isArray(adjusted) || typeof adjusted !== "object"
+    || Object.keys(adjusted).length !== periods.length) return false;
+  let settled = 0n;
+  let carried = 0n;
+  let reserved = 0n;
+  let unknown = 0n;
+  for (const { previousResetAtMs } of periods) {
+    const current = adjusted[previousResetAtMs];
+    if (!current || ![current.settledNano, current.increaseNano, current.creditNano, current.reservedNano,
+      current.unknownNano].every(validNano) || BigInt(current.increaseNano) > BigInt(current.settledNano)) return false;
+    settled += BigInt(current.settledNano);
+    carried += BigInt(current.increaseNano);
+    reserved += BigInt(current.reservedNano);
+    unknown += BigInt(current.unknownNano);
+  }
+  const total = BigInt(budget.historicalSettledNano!);
+  const late = BigInt(budget.lateSettledCarryNano!);
+  return (periods.length === 20 ? settled <= total && carried <= late : settled === total && carried === late)
+    && reserved <= BigInt(budget.reservedNano) && unknown <= BigInt(budget.unknownNano)
+    && (reserved + unknown === 0n || budget.previousPeriodUnresolved === true);
 }
 
 // Core returns the latest 20 records. Only the oldest prefix may be omitted.
@@ -82,11 +119,17 @@ export function matchingRenewal(budget: Budget, scopeKey: string, previous: Budg
   } else if (holds !== 0n || previous.previousPeriodUnresolved || previous.actorRecoveryRequired
     || budget.previousPeriodUnresolved || budget.warned80 === true) return false;
 
+  const current = budget.periodAdjustments?.[String(previous.resetAtMs)];
   return budget.resetAtMs === nextReset && budget.limitNano === limitNano
     && previous.renewalReview !== budget.renewalReview && budget.carryReview === undefined
     && !budget.actorRecoveryRequired && budget.settledNano === "0" && budget.lateSettledCarryNano === "0"
     && budget.reservedNano === previous.reservedNano && budget.unknownNano === previous.unknownNano
     && BigInt(budget.historicalSettledNano!) === BigInt(previous.historicalSettledNano!) + BigInt(previous.settledNano)
+    && (!previous.periodAdjustments || budget.periodAdjustments !== undefined)
+    && (!budget.periodAdjustments || Object.values(budget.periodAdjustments)
+      .every((item) => item.increaseNano === "0" && item.creditNano === "0"))
+    && (!current || (current.reservedNano === previous.reservedNano
+      && current.unknownNano === previous.unknownNano && current.settledNano === previous.settledNano))
     && budget.closedPeriods!.some((period) => period.previousResetAtMs === previous.resetAtMs && period.nextResetAtMs === nextReset
       && period.previousLimitNano === previous.limitNano && period.closingSettledNano === previous.settledNano
       && period.closingLateCarryNano === previous.lateSettledCarryNano

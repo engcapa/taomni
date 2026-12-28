@@ -137,7 +137,7 @@ impl OrchestrationStore {
         }
         let mut digest = Sha256::new();
         digest.update(b"taomni.budget.hold.v1\0");
-        digest.update(super::run_budget::renewal_review(self, budget));
+        digest.update(super::run_budget::renewal_review(self, budget)?);
         digest.update(serde_json::to_vec(&holds).map_err(|_| invalid_ledger())?);
         Ok(Some(Plan {
             review: hex::encode(digest.finalize()),

@@ -65,10 +65,20 @@ pub(super) fn configure(
 pub(super) fn renewal_review(
     store: &OrchestrationStore,
     budget: &super::budget_store::BudgetScopeStatus,
+) -> Result<String, OrchestrationError> {
+    let rows = store.review_budget_rows(&budget.scope_key)?;
+    Ok(review_digest(store, budget, &rows))
+}
+
+fn review_digest(
+    store: &OrchestrationStore,
+    budget: &super::budget_store::BudgetScopeStatus,
+    rows: &super::budget_adjustments::ReviewedRows,
 ) -> String {
     use sha2::{Digest, Sha256};
     let snapshot = json!([
-        "taomni.budget.close.v1",
+        "taomni.budget.close.v2",
+        rows.digest,
         store.generation(),
         budget.scope_key,
         budget.reset_at_ms,
@@ -92,14 +102,24 @@ pub(super) fn status(store: &OrchestrationStore, scope: &str) -> Result<Value, O
         .is_some_and(|deadline| deadline <= super::store::now_ms());
     let actor_recovery = expired && store.budget_cycle_actor_recovery_required(scope)?;
     let mut result = json!(budget);
-    result["renewalReview"] = json!(renewal_review(store, &budget));
+    let rows = store.review_budget_rows(scope)?;
+    result["renewalReview"] = json!(review_digest(store, &budget, &rows));
     result["actorRecoveryRequired"] = json!(actor_recovery);
     if expired {
         if let Some(plan) = store.carry_plan(&budget)? {
             result["carryReview"] = json!(plan.review);
         }
     }
-    result["closedPeriods"] = json!(store.budget_cycle_history(scope)?);
+    let history = store.budget_cycle_history(scope)?;
+    let adjustments = history
+        .iter()
+        .map(|period| {
+            let end = period.previous_reset_at_ms;
+            (end.to_string(), json!(rows.amounts(end)))
+        })
+        .collect::<serde_json::Map<_, _>>();
+    result["closedPeriods"] = json!(history);
+    result["periodAdjustments"] = Value::Object(adjustments);
     let blocked: Option<String> = store
         .conn
         .query_row(
