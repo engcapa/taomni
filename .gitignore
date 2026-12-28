@@ -156,3 +156,7 @@ src-tauri/resources/sockscap/macos/sockscap-redirector-bridge
 
 # Local QA capacity-gate probe output (qa-ui-auto CI runs write it in its own job).
 capacity-gate.json
+
+# Tauri stages a separate companion for each release architecture.
+/src-tauri/binaries/taomni-cli-*
+/src-tauri/binaries/.taomni-cli.*

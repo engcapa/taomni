@@ -78,6 +78,9 @@ test("releases on every platform require an updater key, but artifact-only build
     assert.throws(() => releaseSigningPlan(macos({ RELEASE_PLATFORM, TAURI_SIGNING_PRIVATE_KEY: "" })), /TAURI_SIGNING_PRIVATE_KEY is required/);
     const artifactPlan = releaseSigningPlan({ RELEASE_PLATFORM, RELEASE_TAG: "" });
     assert.equal(JSON.parse(artifactPlan.environment.TAURI_RELEASE_CONFIG).bundle.createUpdaterArtifacts, false);
+    for (const plan of [artifactPlan, releaseSigningPlan(macos({ RELEASE_PLATFORM }))]) {
+      assert.deepEqual(JSON.parse(plan.environment.TAURI_RELEASE_CONFIG).bundle.externalBin, ["binaries/taomni-cli"]);
+    }
   }
   assert.equal(releaseSigningPlan({ RELEASE_PLATFORM: "macOS" }).mode, "adhoc");
 });
@@ -195,5 +198,18 @@ test("hosted cleanup tolerates a public trust-removal timeout but still fails pr
     else cleanup();
     assert.deepEqual(calls, ["remove-trusted-cert", "delete-keychain"]);
     assert(!existsSync(workDir));
+  }
+});
+
+test("each desktop release stages its matching target before the bundle action", () => {
+  const workflow = readFileSync(new URL("../.github/workflows/release.yml", import.meta.url), "utf8");
+  const steps = workflow.split(/^      - /m);
+  const actions = steps.flatMap((s, i) => s.includes("uses: tauri-apps/tauri-action@") ? [i] : []);
+  assert.equal(actions.length, 3);
+  for (const i of actions) {
+    assert.match(steps[i], /env\.TAURI_RELEASE_CONFIG/);
+    assert.match(steps[i - 1], /run: bash scripts\/stage-taomni-cli\.sh/);
+    const target = /--target (\S+)/.exec(steps[i])?.[1];
+    assert.equal(/TAOMNI_TARGET_TRIPLE: (\S+)/.exec(steps[i - 1])?.[1], target);
   }
 });

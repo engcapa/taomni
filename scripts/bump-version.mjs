@@ -17,12 +17,18 @@ const BUMP_KINDS = new Set(["patch", "minor", "major"]);
 function readCoreMeta(repoRoot) {
   const packageJsonPath = join(repoRoot, "package.json");
   const cargoPath = join(repoRoot, "src-tauri", "Cargo.toml");
+  const cliPath = join(repoRoot, "src-tauri/crates/taomni-cli/Cargo.toml");
   const pkg = JSON.parse(readFileSync(packageJsonPath, "utf8"));
   const cargo = readCargoPackageMeta(cargoPath);
   if (pkg.version !== cargo.version) {
     throw new Error(`Core version mismatch: package.json=${pkg.version}, src-tauri/Cargo.toml=${cargo.version}`);
   }
+  const cli = readCargoPackageMeta(cliPath);
+  if (cli.name !== "taomni-cli" || cli.version !== cargo.version) {
+    throw new Error("taomni-cli must match the Core package version");
+  }
   return {
+    cliPath,
     slug: "core",
     version: pkg.version,
     packageName: cargo.name,
@@ -147,7 +153,7 @@ export function planVersionBumps({ repoRoot, target, bump = "patch", explicitVer
         nextVersion,
         packageName: core.packageName,
         kind: "core",
-        files: [core.jsonPath, core.cargoPath],
+        files: [core.jsonPath, core.cargoPath, core.cliPath],
       });
       continue;
     }
@@ -176,11 +182,11 @@ function defaultRunCargo(repoRoot, args) {
 export function applyVersionBumps({ repoRoot, plan, dryRun = false, skipCargo = false, runCargo = defaultRunCargo }) {
   const updates = [];
   for (const entry of plan.entries) {
-    const [jsonPath, cargoPath] = entry.files;
+    const [jsonPath, ...cargoPaths] = entry.files;
     const jsonLabel = relative(repoRoot, jsonPath);
     const nextJson = replaceJsonTopLevelVersion(readFileSync(jsonPath, "utf8"), entry.currentVersion, entry.nextVersion, jsonLabel);
     updates.push({ path: jsonPath, content: nextJson });
-    if (cargoPath) {
+    for (const cargoPath of cargoPaths.filter(Boolean)) {
       const cargoLabel = relative(repoRoot, cargoPath);
       const nextCargo = replaceCargoPackageVersion(readFileSync(cargoPath, "utf8"), entry.currentVersion, entry.nextVersion, cargoLabel);
       updates.push({ path: cargoPath, content: nextCargo });
@@ -192,7 +198,8 @@ export function applyVersionBumps({ repoRoot, plan, dryRun = false, skipCargo = 
   const lockPath = join(repoRoot, "src-tauri", "Cargo.lock");
   if (!skipCargo && existsSync(lockPath)) {
     const manifestPath = join(repoRoot, "src-tauri", "Cargo.toml");
-    const packageArgs = plan.entries.filter((entry) => entry.packageName).flatMap((entry) => ["-p", entry.packageName]);
+    const packageArgs = plan.entries.filter((entry) => entry.packageName).flatMap((entry) =>
+      entry.kind === "core" ? ["-p", entry.packageName, "-p", "taomni-cli"] : ["-p", entry.packageName]);
     runCargo(repoRoot, ["update", "--manifest-path", manifestPath, "--offline", ...packageArgs]);
     runCargo(repoRoot, ["metadata", "--manifest-path", manifestPath, "--locked", "--offline", "--format-version", "1"]);
   }

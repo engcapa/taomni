@@ -1,0 +1,69 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { prepare, release } from "./prepare-orchestration-authorities.mjs";
+
+const format = (value) => JSON.stringify(value, null, 2);
+const empty = { pricing: null, billing: [] };
+const common = { issuer: "fixture", keyId: "test.1", publicKeyHex: "ab".repeat(32), revoked: false };
+const price = { ...common, endpoint: "https://example.invalid/prices", minimumSequence: 2 };
+const issuer = { ...common, provider: "codex", minimumGeneration: 1, revokedInstances: ["old"] };
+const active = { pricing: price, billing: [issuer] };
+const source = { GITHUB_SHA: "a".repeat(40), GITHUB_OUTPUT: "output", GITHUB_ENV: "env" };
+
+test("disabled anchors stay absent and inherited build pins cannot override the source", () => {
+  assert.deepEqual(prepare(format(empty), {}).lines, []);
+  for (const key of ["TAOMNI_PRICING_AUTHORITY_JSON", "taomni_billing_authorities_json"]) {
+    assert.throws(() => prepare(format(empty), { [key]: "" }));
+  }
+  const contract = readFileSync(new URL("../contracts/orchestration-authorities.json", import.meta.url), "utf8");
+  prepare(contract, {});
+});
+
+test("authority build requires plan source and normalized config, including revocations", () => {
+  const writes = [];
+  const append = (...args) => writes.push(args);
+  release(format(active), "--plan", source, append);
+  assert.match(writes[0][1], /^identity=a{40}-[0-9a-f]{64}\n$/);
+  const env = { ...source, EXPECTED_AUTHORITY_IDENTITY: writes[0][1].trim().split("=")[1] };
+  assert.throws(() => release(format(empty), "--build", env, append));
+  assert.throws(() => release(format(active), "--build", { ...env, GITHUB_SHA: "b".repeat(40) }, append));
+  assert.equal(writes.length, 1);
+  release(format(active).replaceAll("\n", "\r\n"), "--build", env, append);
+  assert.deepEqual(writes[1], ["env", "TAOMNI_PRICING_AUTHORITY_JSON=" + JSON.stringify(price) +
+    "\nTAOMNI_BILLING_AUTHORITIES_JSON=" + JSON.stringify([issuer]) + "\n"]);
+  const revoked = prepare(format({ pricing: null, billing: [{ ...issuer, revoked: true }] }), {});
+  assert.equal(revoked.billingActive, 0);
+  assert.match(revoked.lines[0], /"revoked":true/);
+});
+
+test("only canonical endpoints and typed public pins are accepted, diagnostics omit values", () => {
+  const invalid = (raw) => assert.throws(() => prepare(raw, {}), {
+    message: "Invalid orchestration authority configuration",
+  });
+  invalid('{"pricing":null,"billing":[],"billing":[]}');
+  invalid("bad-private-input");
+  invalid(format({ ...empty, account: "bad-private-input" }));
+  for (const endpoint of ["http://example.invalid/", "https://user@example.invalid/",
+    "https://example.invalid/?", "https://example.invalid/#", "https://EXAMPLE.invalid/path",
+    "https://example.invalid/\n", null]) {
+    invalid(format({ ...empty, pricing: { ...price, endpoint } }));
+  }
+  for (const override of [{ minimumSequence: 0 }, { issuer: "." }, { revoked: 1 },
+    { publicKeyHex: "0".repeat(64) }, { privateKey: "bad-private-input" }]) {
+    invalid(format({ ...empty, pricing: { ...price, ...override } }));
+  }
+  for (const override of [{ minimumGeneration: -1 }, { provider: "unknown" },
+    { keyId: "" }, { revokedInstances: ["x", "x"] }, { revokedInstances: [1] },
+    { publicKeyHex: "bad" }, { revokedInstances: [""] }]) {
+    invalid(format({ pricing: null, billing: [{ ...issuer, ...override }] }));
+  }
+  invalid(format({ pricing: null, billing: [issuer, { ...issuer, revoked: true }] }));
+});
+
+test("release plan and each desktop builder bind public authorities before signing", () => {
+  const yaml = readFileSync(new URL("../.github/workflows/release.yml", import.meta.url), "utf8");
+  assert.match(yaml, /authority_identity: .*steps.authorities.outputs.identity/);
+  assert.match(yaml, /id: authorities\s+run: node scripts\/prepare-orchestration-authorities.mjs --plan/);
+  assert.equal(yaml.match(/EXPECTED_AUTHORITY_IDENTITY: .*needs.plan.outputs.authority_identity.*\s+run: node scripts\/prepare-orchestration-authorities.mjs --build\s+- name: (?:Check updater|Configure fixed macOS)/g)?.length, 2);
+});

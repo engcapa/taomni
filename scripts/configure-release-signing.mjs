@@ -10,7 +10,7 @@ import { validateTestVersion } from "./resolve-release-build.mjs";
 export function releaseSigningPlan(env) {
   const release = Boolean(env.RELEASE_TAG);
   const platform = env.RELEASE_PLATFORM;
-  const config = { bundle: { createUpdaterArtifacts: Boolean(env.TAURI_SIGNING_PRIVATE_KEY) } };
+  const config = { bundle: { externalBin: ["binaries/taomni-cli"], createUpdaterArtifacts: Boolean(env.TAURI_SIGNING_PRIVATE_KEY) } };
   validateTestVersion(env.RELEASE_TEST_VERSION, env.RELEASE_TAG);
   if (env.RELEASE_TEST_VERSION) config.version = env.RELEASE_TEST_VERSION;
   const environment = { TAURI_RELEASE_CONFIG: JSON.stringify(config) };

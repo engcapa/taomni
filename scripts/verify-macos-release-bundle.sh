@@ -21,6 +21,8 @@ repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 bundle_root="$repo_root/src-tauri/target/$target_triple/release/bundle"
 app="$bundle_root/macos/Taomni.app"
 main_executable="$app/Contents/MacOS/taomni"
+cli_executable="$app/Contents/MacOS/taomni-cli"
+test -x "$cli_executable" || { echo "Missing executable taomni-cli" >&2; exit 1; }
 
 test -d "$app" || {
   echo "Taomni app bundle is missing: $app" >&2
@@ -52,10 +54,37 @@ esac
 verification_dir="$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/taomni-bundle-verify.XXXXXX")"
 trap 'rm -rf "$verification_dir"' EXIT
 
+verify_leaf_certificate() {
+  local signed_app="$1" certificate_prefix="$2" actual_certificate
+  codesign -d --extract-certificates="$certificate_prefix" "$signed_app"
+  actual_certificate="$(shasum -a 1 "${certificate_prefix}0" | awk '{print toupper($1)}')"
+  printf 'Signing certificate SHA-1: %s\n' "$actual_certificate"
+  test "$actual_certificate" = "$expected_certificate" || {
+    echo "Signing certificate does not match MACOS_SIGNING_CERT_SHA1: $signed_app" >&2
+    return 1
+  }
+}
+
+verify_companion() {
+  local binary="$1" prefix="$2"
+  if [ ! -f "$binary" ] || [ -L "$binary" ] || [ ! -x "$binary" ]; then
+    echo "Expected a regular executable taomni-cli" >&2
+    return 1
+  fi
+  test "$(lipo -archs "$binary")" = "$expected_arch" || { echo "Unexpected taomni-cli architecture" >&2; return 1; }
+  codesign --verify --strict "$binary"
+  if [ "$signing_mode" != adhoc ]; then
+    verify_leaf_certificate "$binary" "$prefix"
+  fi
+  shasum -a 256 "$binary"
+}
+
+verify_companion "$cli_executable" "$verification_dir/cli-cert-"
+
 verify_certificate_signature() {
   local signed_app="$1"
   local certificate_prefix="$2"
-  local signature requirement actual_certificate
+  local signature requirement
   codesign --verify --deep --strict --verbose=2 "$signed_app"
   signature="$(codesign -d --verbose=4 "$signed_app" 2>&1)"
   printf '%s\n' "$signature"
@@ -70,13 +99,7 @@ verify_certificate_signature() {
     echo "Self-signed bundles must disable hardened runtime to load krb5 libraries without an Apple Team ID." >&2
     return 1
   fi
-  codesign -d --extract-certificates="$certificate_prefix" "$signed_app"
-  actual_certificate="$(shasum -a 1 "${certificate_prefix}0" | awk '{print toupper($1)}')"
-  printf 'Signing certificate SHA-1: %s\n' "$actual_certificate"
-  test "$actual_certificate" = "$expected_certificate" || {
-    echo "Signing certificate does not match MACOS_SIGNING_CERT_SHA1: $signed_app" >&2
-    return 1
-  }
+  verify_leaf_certificate "$signed_app" "$certificate_prefix"
   requirement="$(codesign -d -r- "$signed_app" 2>&1 | sed -n 's/^designated => //p')"
   printf 'Designated requirement: %s\n' "$requirement"
   grep -Fq 'identifier "com.taomni.app"' <<<"$requirement"
@@ -110,6 +133,8 @@ if [ "$signing_mode" != adhoc ]; then
   bash "$repo_root/scripts/verify-macos-runtime-paths.sh" "$updater_app"
   verify_certificate_signature "$updater_app" "$verification_dir/updater-cert-"
   cmp "$main_executable" "$updater_app/Contents/MacOS/taomni"
+  verify_companion "$updater_app/Contents/MacOS/taomni-cli" "$verification_dir/updater-cli-cert-"
+  cmp "$cli_executable" "$updater_app/Contents/MacOS/taomni-cli"
   cmp "$verification_dir/app-cert-requirement" "$verification_dir/updater-cert-requirement"
 else
   echo "Workflow-only build without a certificate; fixed signing and updater signature checks are skipped."
@@ -120,7 +145,6 @@ test "$main_architectures" = "$expected_arch" || {
   echo "Expected Taomni architecture $expected_arch, found: $main_architectures" >&2
   exit 1
 }
-
 verify_separate_installer() {
   local misplaced
   misplaced="$(find "$1" \( -path '*/sockscap/*' -o -name 'sockscap-redirector-bridge' -o -name 'Mitmproxy Redirector.app.tar' -o -path '*/macos/redirector' -o -iname xray \) -print -quit)"

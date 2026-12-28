@@ -21,6 +21,8 @@ function createRepoFixture(t) {
     join(root, "src-tauri/Cargo.toml"),
     `[package]\nname = "taomni"\nversion = "0.6.1"\n\n[dependencies]\nserde = { version = "1" }\n`,
   );
+  mkdirSync(join(root, "src-tauri/crates/taomni-cli"), { recursive: true });
+  writeFileSync(join(root, "src-tauri/crates/taomni-cli/Cargo.toml"), '[package]\nname = "taomni-cli"\nversion = "0.6.1"\n');
   writeFileSync(join(root, "src-tauri/Cargo.lock"), "# lock fixture\n");
 
   writeFileSync(
@@ -77,7 +79,8 @@ test("bumps core patch/minor/major/explicit and syncs Cargo.lock offline with --
   assert.equal(JSON.parse(readFileSync(join(root, "package.json"), "utf8")).version, "0.6.2");
   assert.match(readFileSync(join(root, "src-tauri/Cargo.toml"), "utf8"), /version = "0\.6\.2"/);
   assert.equal(calls.length, 2);
-  assert.deepEqual(calls[0], ["update", "--manifest-path", join(root, "src-tauri/Cargo.toml"), "--offline", "-p", "taomni"]);
+  assert.deepEqual(calls[0], ["update", "--manifest-path", join(root, "src-tauri/Cargo.toml"), "--offline", "-p", "taomni", "-p", "taomni-cli"]);
+  assert.match(readFileSync(join(root, "src-tauri/crates/taomni-cli/Cargo.toml"), "utf8"), /version = "0\.6\.2"/);
   assert.deepEqual(calls[1], ["metadata", "--manifest-path", join(root, "src-tauri/Cargo.toml"), "--locked", "--offline", "--format-version", "1"]);
 
   assert.equal(planVersionBumps({ repoRoot: root, target: "core", bump: "minor" }).entries[0].nextVersion, "0.7.0");

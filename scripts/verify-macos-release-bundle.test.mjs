@@ -21,6 +21,7 @@ function fixture(t) {
     writeFileSync(path, bytes);
     if (executable) chmodSync(path, 0o755);
   };
+  put(join(app, "Contents/MacOS/taomni-cli"), "#!/bin/sh\n# companion\n", true);
   put(join(app, "Contents/MacOS/taomni"), "#!/bin/sh\n# app executable\n", true);
   put(join(app, "Contents/Frameworks/libgssapi_krb5.2.2.dylib"), "bundled krb5");
   mkdirSync(join(app, "Contents/Resources"), { recursive: true });
@@ -37,7 +38,8 @@ const path = require("node:path");
 const name = path.basename(process.argv[1]);
 const args = process.argv.slice(2);
 fs.appendFileSync(process.env.TEST_TRACE, name + " " + args.join(" ") + "\\n");
-if (name === "lipo") { console.log(process.env.TEST_WRONG_ARCH ? "arm64" : "x86_64"); }
+const companion = args.at(-1).endsWith("/taomni-cli");
+if (name === "lipo") { console.log(process.env.TEST_WRONG_ARCH || (companion && process.env.TEST_CLI_ARCH) ? "arm64" : "x86_64"); }
 if (name === "shasum") console.log(require("node:crypto").createHash("sha1").update(fs.readFileSync(args.at(-1))).digest("hex") + "  " + args.at(-1));
 if (name === "otool") {
   if (args[0] === "-l") console.log("path @executable_path/../Frameworks (offset 12)");
@@ -49,7 +51,7 @@ if (name === "codesign") {
   if (args.includes("--verbose=4")) console.error("Identifier=com.taomni.app\\nTeamIdentifier=TEAM123456\\nflags=" + (process.env.MACOS_SIGNING_MODE === "developer-id" || process.env.TEST_HARDENED_RUNTIME ? "0x10000(runtime)" : "0x0(none)"));
   if (args.includes("--extract-certificates")) { console.error("certificate prefix was parsed as a filename"); process.exit(1); }
   const extract = args.find((arg) => arg.startsWith("--extract-certificates="));
-  if (extract) fs.writeFileSync(extract.slice("--extract-certificates=".length) + "0", updater && process.env.TEST_DIFFERENT_CERTIFICATE ? "different certificate" : "fixed certificate");
+  if (extract) fs.writeFileSync(extract.slice("--extract-certificates=".length) + "0", (updater && process.env.TEST_DIFFERENT_CERTIFICATE) || (companion && process.env.TEST_CLI_CERT) ? "different certificate" : "fixed certificate");
   if (args.includes("-r-")) console.error('designated => identifier "com.taomni.app" and ' + (process.env.TEST_CDHASH ? 'cdhash H"binary-hash"' : 'anchor H"' + (updater && process.env.TEST_DIFFERENT_REQUIREMENT ? "changed-anchor" : "fixed-anchor") + '"'));
 }
 if (name === "spctl") console.error(process.env.TEST_UNNOTARIZED ? "source=Developer ID" : "source=Notarized Developer ID");
@@ -153,4 +155,15 @@ test("certificate-signed workflow artifacts can omit updater signatures when no 
   const result = f.run({ RELEASE_TAG: "", TAURI_SIGNING_PRIVATE_KEY: "" });
   assert.equal(result.status, 0, result.stderr + result.stdout);
   assert.notEqual(f.run({ RELEASE_TAG: "", TAURI_SIGNING_PRIVATE_KEY: "configured-key" }).status, 0);
+});
+
+test("companion must match the pinned signer, target and updater and be present", (t) => {
+  const f = fixture(t);
+  const companion = join(f.app, "Contents/MacOS/taomni-cli");
+  assert.match(f.run({ TEST_CLI_ARCH: "1" }).stderr, /Unexpected taomni-cli architecture/);
+  assert.match(f.run({ TEST_CLI_CERT: "1" }).stderr, /Signing certificate does not match/);
+  writeFileSync(companion, "out of sync companion");
+  assert.notEqual(f.run().status, 0);
+  rmSync(companion);
+  assert.match(f.run().stderr, /Missing executable taomni-cli/);
 });

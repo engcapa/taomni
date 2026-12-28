@@ -71,6 +71,7 @@ jobs:
     name: Validate build selection
     runs-on: ubuntu-22.04
     outputs:
+      authority_identity: ${{ steps.authorities.outputs.identity }}
       version: ${{ steps.plan.outputs.version }}
       tag: ${{ steps.plan.outputs.tag }}
       test_version: ${{ steps.plan.outputs.test_version }}
@@ -88,9 +89,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Check public orchestration authorities
+        id: authorities
+        run: node scripts/prepare-orchestration-authorities.mjs --plan
       - name: Build selection contracts
         run: |
-          node --test scripts/resolve-release-build.test.mjs scripts/release-workflow.test.mjs scripts/verify-release-candidate.test.mjs scripts/install-linux-release-deps.test.mjs scripts/compact-linux-release.test.mjs scripts/sherpa-onnx-cache.test.mjs
+          node --test scripts/prepare-orchestration-authorities.test.mjs scripts/resolve-release-build.test.mjs scripts/release-workflow.test.mjs scripts/verify-release-candidate.test.mjs scripts/install-linux-release-deps.test.mjs scripts/compact-linux-release.test.mjs scripts/sherpa-onnx-cache.test.mjs
           python -m unittest discover -s scripts -p test_linux_module_abi.py
       - name: Resolve build selection and version
         id: plan
@@ -227,6 +231,11 @@ jobs:
           cargo test --manifest-path src-tauri/Cargo.toml --lib sockscap::capture::linux
           bash scripts/stage-sockscap-linux.sh --check
 
+      - name: Bind public orchestration authorities to the selected source
+        env:
+          EXPECTED_AUTHORITY_IDENTITY: ${{ needs.plan.outputs.authority_identity }}
+        run: node scripts/prepare-orchestration-authorities.mjs --build
+
       - name: Check updater signing configuration
         shell: bash
         env:
@@ -248,6 +257,10 @@ jobs:
             $path = Join-Path "src-tauri/target/release" $name
             if (Test-Path -LiteralPath $path -PathType Leaf) { Remove-Item -LiteralPath $path }
           }
+
+      - name: Stage companion CLI for desktop bundles
+        shell: bash
+        run: bash scripts/stage-taomni-cli.sh
 
       - name: Build desktop bundles
         id: tauri_build
@@ -433,6 +446,11 @@ jobs:
       # never re-sign the app after the updater archive/.sig have been created.
       # Apple notarization is optional and independent from fixed signing.
       # See docs-issue/macos-screenshot-permission-and-signing.md for self-signing.
+      - name: Bind public orchestration authorities to the selected source
+        env:
+          EXPECTED_AUTHORITY_IDENTITY: ${{ needs.plan.outputs.authority_identity }}
+        run: node scripts/prepare-orchestration-authorities.mjs --build
+
       - name: Configure fixed macOS certificate and updater signing
         shell: bash
         env:
@@ -451,6 +469,13 @@ jobs:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: node scripts/configure-release-signing.mjs
 
+      - name: Stage companion CLI for macOS bundle (aarch64)
+        if: contains(needs.plan.outputs.macos_architectures, 'aarch64')
+        env:
+          TAOMNI_TARGET_TRIPLE: aarch64-apple-darwin
+        shell: bash
+        run: bash scripts/stage-taomni-cli.sh
+
       - name: Build macOS bundle (aarch64)
         if: contains(needs.plan.outputs.macos_architectures, 'aarch64')
         id: tauri_macos_aarch64
@@ -463,6 +488,13 @@ jobs:
           PKG_CONFIG_ALLOW_CROSS: '0'
         with:
           args: --target aarch64-apple-darwin --config '${{ env.TAURI_RELEASE_CONFIG }}'
+
+      - name: Stage companion CLI for macOS bundle (x86_64)
+        if: contains(needs.plan.outputs.macos_architectures, 'x86_64')
+        env:
+          TAOMNI_TARGET_TRIPLE: x86_64-apple-darwin
+        shell: bash
+        run: bash scripts/stage-taomni-cli.sh
 
       - name: Build macOS bundle (x86_64)
         if: contains(needs.plan.outputs.macos_architectures, 'x86_64')

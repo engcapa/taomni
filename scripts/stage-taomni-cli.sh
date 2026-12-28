@@ -1,27 +1,40 @@
 #!/usr/bin/env bash
-# Stage the bundled `taomni-cli` executable for the current host target triple (§11.1 / TASK-15).
+# Stage the Core's companion CLI for the actual bundle target (§11.1).
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$repo_root/src-tauri"
 profile="${TAOMNI_CLI_PROFILE:-release}"
-target_triple="${TAOMNI_TARGET_TRIPLE:-$(rustc -vV | awk '/^host:/ { print $2 }')}"
+target_triple="${TAOMNI_TARGET_TRIPLE:-${TAURI_ENV_TARGET_TRIPLE:-${CARGO_BUILD_TARGET:-$(rustc -vV | awk '/^host:/ { print $2 }')}}}"
+[[ "$target_triple" =~ ^[[:alnum:]_]+(-[[:alnum:]_]+){2,}$ ]] || { echo "Invalid CLI target" >&2; exit 1; }
+if [[ -n "${TAURI_ENV_TARGET_TRIPLE:-}" && "$TAURI_ENV_TARGET_TRIPLE" != "$target_triple" ]]; then
+  echo "CLI and desktop target triples differ" >&2
+  exit 1
+fi
+cargo_args=(build --locked -p taomni-cli --target "$target_triple")
+case "$profile" in
+  release) cargo_args+=(--release) ;;
+  debug) ;;
+  *) echo "Invalid CLI profile" >&2; exit 1 ;;
+esac
 ext=""
 case "$target_triple" in
   *windows*) ext=".exe" ;;
 esac
 
-cargo_args=(build --locked -p taomni-cli)
-if [ "$profile" = "release" ]; then
-  cargo_args+=(--release)
+target_dir="${CARGO_TARGET_DIR:-target}"
+if command -v cygpath >/dev/null; then
+  target_dir="$(cygpath -u "$target_dir")"
 fi
-
-(cd "$repo_root/src-tauri" && cargo "${cargo_args[@]}")
-
-target_dir="${CARGO_TARGET_DIR:-$repo_root/src-tauri/target}"
-src_bin="$target_dir/$profile/taomni-cli$ext"
+cargo "${cargo_args[@]}" --target-dir "$target_dir"
+src_bin="$target_dir/$target_triple/$profile/taomni-cli$ext"
 out_dir="$repo_root/src-tauri/binaries"
 mkdir -p "$out_dir"
 dst_bin="$out_dir/taomni-cli-$target_triple$ext"
-cp "$src_bin" "$dst_bin"
-chmod 755 "$dst_bin"
+staged="$(mktemp "$out_dir/.taomni-cli.XXXXXXXX")"
+trap 'rm -f "$staged"' EXIT
+test -s "$src_bin"
+cp "$src_bin" "$staged"
+chmod 755 "$staged"
+mv -f "$staged" "$dst_bin"
 echo "Staged bundled taomni-cli -> $dst_bin"

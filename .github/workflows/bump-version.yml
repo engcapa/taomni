@@ -100,7 +100,7 @@ jobs:
           test -n "$changed"
           while IFS= read -r file; do
             case "$file" in
-              package.json|src-tauri/Cargo.toml|src-tauri/Cargo.lock|src-tauri/plugins/*/module.json|src-tauri/plugins/*/Cargo.toml) ;;
+              package.json|src-tauri/Cargo.toml|src-tauri/crates/taomni-cli/Cargo.toml|src-tauri/Cargo.lock|src-tauri/plugins/*/module.json|src-tauri/plugins/*/Cargo.toml) ;;
               *) echo "Unexpected modified file: $file" >&2; exit 1 ;;
             esac
           done <<< "$changed"
@@ -116,7 +116,7 @@ jobs:
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git checkout -b "$BRANCH"
-          git add package.json src-tauri/Cargo.toml src-tauri/Cargo.lock src-tauri/plugins/
+          git add package.json src-tauri/Cargo.toml src-tauri/crates/taomni-cli/Cargo.toml src-tauri/Cargo.lock src-tauri/plugins/
           git commit -m "$TITLE"
           git push origin "HEAD:refs/heads/$BRANCH"
           compare_url="https://github.com/${GITHUB_REPOSITORY}/compare/${BASE_BRANCH}...${BRANCH}?expand=1"

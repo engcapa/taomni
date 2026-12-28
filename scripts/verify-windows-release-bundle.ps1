@@ -26,9 +26,16 @@ try {
     Get-Content -LiteralPath (Join-Path $work 'msi.log') -Tail 60
     throw "MSI extraction failed: $($process.ExitCode)"
   }
+  $cliHash = $null
   foreach ($directory in @($nsisDir, $msiDir)) {
     $executables = @(Get-ChildItem -LiteralPath $directory -Recurse -File -Filter taomni.exe)
     if ($executables.Count -ne 1) { throw "Expected one taomni.exe in $directory" }
+    $companion = Join-Path $executables[0].DirectoryName "taomni-cli.exe"
+    if (!(Test-Path -LiteralPath $companion -PathType Leaf)) { throw "Missing companion CLI next to taomni.exe" }
+    $digest = (Get-FileHash -Algorithm SHA256 -LiteralPath $companion).Hash
+    if ($cliHash -and $cliHash -ne $digest) { throw "NSIS and MSI companion CLI payloads differ" }
+    $cliHash = $digest
+    Write-Host "Companion CLI SHA256 $digest"
     if (Get-ChildItem -LiteralPath $directory -Recurse -File -Filter acp-fake-agent.exe) {
       throw "The Windows installer contains the ACP integration test fixture"
     }
