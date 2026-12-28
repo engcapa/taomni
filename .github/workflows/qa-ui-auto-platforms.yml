@@ -488,9 +488,10 @@ jobs:
     if: github.event_name != 'pull_request' && needs.plan.outputs.macos_shared != ''
     strategy:
       fail-fast: false
-      # Bound unassigned ARM64 requests so later targets do not exhaust
-      # the hosted allocation window while waiting behind earlier targets.
-      max-parallel: 3
+      # Keep the core runtime plus this producer lane within the observed
+      # three-runner ARM64 allocation. Later lanes wait instead of submitting
+      # requests that GitHub cancels after its hosted allocation window.
+      max-parallel: 2
       matrix: ${{ fromJSON(needs.plan.outputs.macos_shared) }}
     uses: ./.github/workflows/qa-modular-packages.yml
     with:
@@ -547,13 +548,15 @@ jobs:
 
   packages-macos-independent:
     name: ${{ matrix.caller }}
-    needs: plan
-    if: github.event_name != 'pull_request' && needs.plan.outputs.macos_independent != ''
+    needs: [plan, packages-macos-shared]
+    if: >-
+      ${{ !cancelled() && github.event_name != 'pull_request'
+      && needs.plan.outputs.macos_independent != '' }}
     strategy:
       fail-fast: false
-      # Bound unassigned ARM64 requests so later targets do not exhaust
-      # the hosted allocation window while waiting behind earlier targets.
-      max-parallel: ${{ needs.plan.outputs.macos_shared != '' && 1 || 3 }}
+      # The shared producer wave has drained, so two package calls can run
+      # beside the single early native consumer without over-requesting ARM64.
+      max-parallel: 2
       matrix: ${{ fromJSON(needs.plan.outputs.macos_independent) }}
     uses: ./.github/workflows/qa-modular-packages.yml
     with:
@@ -646,7 +649,7 @@ jobs:
   # alongside the core/early native work. This dependency controls admission
   # only: an unsuccessful package must not erase independent browser evidence.
   execute-macos-browser:
-    needs: [plan, packages-macos-shared, taoffice-visio-browser-frontend, taoffice-image-browser-frontend, taoffice-word-browser-frontend, taoffice-ppt-browser-frontend, taoffice-pdf-browser-frontend, taoffice-excel-browser-frontend]
+    needs: [plan, packages-macos-shared, packages-macos-independent, taoffice-visio-browser-frontend, taoffice-image-browser-frontend, taoffice-word-browser-frontend, taoffice-ppt-browser-frontend, taoffice-pdf-browser-frontend, taoffice-excel-browser-frontend]
     if: >-
       ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.has_macos_browser == 'true'
       && (!contains(needs.plan.outputs.macos_browser_matrix, 'taoffice-visio') || needs.taoffice-visio-browser-frontend.result == 'success')
@@ -777,11 +780,13 @@ jobs:
       workspace_stage_trace: ${{ inputs.workspace_stage_trace || false }}
 
   execute-macos-native-extra:
-    needs: [plan, build-macos, packages-macos-shared]
+    needs: [plan, build-macos, packages-macos-shared, packages-macos-independent]
     if: ${{ !cancelled() && needs.plan.result == 'success' && needs.build-macos.result == 'success' && needs.plan.outputs.macos_extra != '' }}
     uses: ./.github/workflows/qa-ui-auto-entry.yml
     with:
-      max_parallel: ${{ needs.plan.outputs.has_macos_browser == 'true' && 3 || 2 }}
+      # One early native and one browser shard may already be active. Keep the
+      # final wave within three simultaneous ARM64 allocation requests.
+      max_parallel: 1
       matrix: ${{ needs.plan.outputs.macos_extra }}
       vendor_cache: ${{ inputs.vendor_cache }}
       trusted_cache: ${{ inputs.trusted_cache }}

@@ -122,8 +122,7 @@ class BuildPipelineTests(unittest.TestCase):
                 self.assertIn(producer, jobs["summarize"]["needs"])
                 self.assertFalse(jobs[producer]["strategy"]["fail-fast"])
                 if platform == "macos":
-                    self.assertEqual(jobs[producer]["strategy"]["max-parallel"],
-                                     3 if lane == "shared" else "${{ needs.plan.outputs.macos_shared != '' && 1 || 3 }}")
+                    self.assertEqual(jobs[producer]["strategy"]["max-parallel"], 2)
                 self.assertEqual(jobs[producer]["with"]["native_builds"],
                                  "${{ needs.plan.outputs." + platform + "_build_matrix }}")
                 self.assertEqual(jobs[producer]["strategy"]["matrix"],
@@ -131,7 +130,10 @@ class BuildPipelineTests(unittest.TestCase):
                 self.assertIn("github.event_name != 'pull_request'", jobs[producer]["if"])
             extra = f"execute-{platform}-native-extra"
             self.assertIn(extra, jobs["summarize"]["needs"])
-            self.assertEqual(jobs[extra]["needs"], ["plan", f"build-{platform}", f"packages-{platform}-shared"])
+            expected_needs = ["plan", f"build-{platform}", f"packages-{platform}-shared"]
+            if platform == "macos":
+                expected_needs.append("packages-macos-independent")
+            self.assertEqual(jobs[extra]["needs"], expected_needs)
             self.assertIn("!cancelled()", jobs[extra]["if"])
             self.assertEqual(jobs[extra]["with"]["matrix"], "${{ needs.plan.outputs." + platform + "_extra }}")
             # Native shards start as soon as their own platform build exists;
@@ -363,6 +365,7 @@ class NightlyAndCachePipelineTests(unittest.TestCase):
         self.assertEqual(browser['matrix'], '${{ needs.plan.outputs.browser_matrix }}')
         macos = jobs['execute-macos-browser']
         self.assertIn('packages-macos-shared', macos['needs'])
+        self.assertIn('packages-macos-independent', macos['needs'])
         self.assertIn('!cancelled()', macos['if'])
         self.assertNotIn('packages-macos-shared.result', macos['if'])
         self.assertNotIn('packages-macos-shared', jobs['execute-browser']['needs'])
@@ -375,6 +378,11 @@ class NightlyAndCachePipelineTests(unittest.TestCase):
             self.assertIn('taoffice-image-browser-frontend', browser_job['needs'])
             self.assertIn("needs.taoffice-image-browser-frontend.result == 'success'", browser_job['if'])
         self.assertIn('execute-macos-browser', jobs['summarize']['needs'])
+        independent = jobs['packages-macos-independent']
+        self.assertEqual(independent['needs'], ['plan', 'packages-macos-shared'])
+        self.assertIn('!cancelled()', independent['if'])
+        self.assertNotIn('needs.packages-macos-shared.result', independent['if'])
+        self.assertEqual(jobs['execute-macos-native-extra']['with']['max_parallel'], 1)
 
     def test_craft_browser_shards_use_the_prebuilt_wasm_frontends(self):
         jobs = self.platforms['jobs']

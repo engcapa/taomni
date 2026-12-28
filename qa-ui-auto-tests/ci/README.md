@@ -221,10 +221,14 @@ artifacts, including after a producer fails. If there is no intersection, the
 original bounded matrix runs without an unrelated barrier. Failures stay in
 the strict infrastructure gate. Native execution is serial inside each VM.
 
-The shared macOS producer matrix admits up to three module calls. Independent
-macOS modules have one additional slot, or three if there is no shared matrix.
-On broad mixed runs, macOS browser admission follows the common package stage
-even if that stage fails, to leave room for builds during ARM64 capacity dips.
+The shared macOS producer matrix admits up to two module calls beside the core
+runtime build. Independent macOS modules start only after the shared wave and
+also admit two calls, beside the single early native consumer. Browser and the
+additional native wave wait for both producer waves; the latter admits one
+shard beside the early native and browser lanes. This keeps each phase to at
+most three ARM64 allocation requests after GitHub cancelled unassigned package
+builders in run 52308156377. Producer failures still remain visible and do not
+erase independent browser evidence.
 The other browser platforms do not wait. Frontend checkouts use one commit for
 identical source and tooling SHAs, retain history for cross-revision comparisons
 and retry a stalled checkout once before the trusted input comparison.
