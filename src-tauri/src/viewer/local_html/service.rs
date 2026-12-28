@@ -3,7 +3,7 @@
 //! profile lock separately. Transport cancellation always runs outside locks.
 use super::{
     LocalSource, PreviewAccessError, PreviewAccessKind,
-    pending::{GrantRecord, PendingGrants},
+    pending::{GrantRecord, PendingGrants, Validation},
     sessions::{LiveSession, OwnershipError, SessionBook, TokenIndex},
 };
 use std::{
@@ -130,19 +130,23 @@ impl<S: ManagedSession> Scope<S> {
         Ok(profile)
     }
 
-    pub(crate) fn issue(&self, mut record: GrantRecord) -> Result<(), PreviewAccessError> {
+    pub(super) fn issue(
+        &self,
+        mut record: GrantRecord,
+        validation: Arc<Validation>,
+    ) -> Result<(), PreviewAccessError> {
         let mut profile = self.active()?;
+        record.issued_generation = profile.grants.finish_validation(validation)?;
         let generation = record.profile_generation.as_str();
         let mut removed = Vec::new();
         if profile.sessions.profile_generation() != Some(generation) {
-            profile.grants.clear();
+            profile.grants.switch_generation(generation);
             let registry = profile.registry.clone();
             let mut index = lock(&registry.index);
             removed = profile
                 .sessions
                 .switch_generation(&mut index.tokens, generation);
         }
-        record.issued_generation = profile.sessions.last_generation();
         let result = profile.grants.insert(record, Instant::now());
         drop(profile);
         cancel(removed);

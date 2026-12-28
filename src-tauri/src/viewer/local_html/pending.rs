@@ -25,8 +25,8 @@ pub(crate) struct GrantRecord {
     pub owner_window: String,
     pub request_id: Option<String>,
     pub profile_generation: String,
-    /// Upper bound for replacing an existing document, stamped under the
-    /// issuing profile lock. Attachment handoff must retain this bound.
+    /// Upper bound for replacing an existing document, captured under the
+    /// profile lock before file I/O. Attachment handoff must retain this bound.
     pub issued_generation: u64,
     pub identity: FileIdentity,
     pub root: GrantRoot,
@@ -77,8 +77,18 @@ fn stale(detail: &'static str) -> PreviewAccessError {
     PreviewAccessError::new(PreviewAccessKind::StaleOwner, detail)
 }
 
+/// Registered before file I/O. The validating caller owns the only strong
+/// reference, so failed reads do not need a second lock for cleanup.
+pub(super) struct Validation {
+    owner: String,
+    source: LocalSource,
+    generation: String,
+    document_generation: u64,
+}
+
 #[derive(Default)]
 pub(crate) struct PendingGrants {
+    validating: Vec<Weak<Validation>>,
     records: HashMap<String, GrantRecord>,
     // Once consumed, a grant is never discoverable via peek or consume again.
     // The owning service can still revoke the exact in-flight allocation while
@@ -86,6 +96,49 @@ pub(crate) struct PendingGrants {
     opening: HashMap<String, Weak<GrantRecord>>,
 }
 impl PendingGrants {
+    pub(super) fn begin_validation(
+        &mut self,
+        owner: &str,
+        source: LocalSource,
+        generation: &str,
+        document_generation: u64,
+    ) -> Result<Arc<Validation>, PreviewAccessError> {
+        self.validating.retain(|weak| weak.strong_count() > 0);
+        if self.validating.len() >= MAX_PENDING_GRANTS {
+            return Err(super::too_large("too-many-grants"));
+        }
+        let validation = Arc::new(Validation {
+            owner: owner.to_owned(),
+            source,
+            generation: generation.to_owned(),
+            document_generation,
+        });
+        self.validating.push(Arc::downgrade(&validation));
+        Ok(validation)
+    }
+
+    pub(super) fn finish_validation(
+        &mut self,
+        validation: Arc<Validation>,
+    ) -> Result<u64, PreviewAccessError> {
+        let ticket = Arc::downgrade(&validation);
+        let index = self
+            .validating
+            .iter()
+            .position(|weak| weak.ptr_eq(&ticket))
+            .ok_or_else(|| stale("grant-revoked"))?;
+        self.validating.swap_remove(index);
+        Ok(validation.document_generation)
+    }
+
+    pub(super) fn switch_generation(&mut self, generation: &str) {
+        // Concurrent first opens of the same profile remain independent.
+        self.validating
+            .retain(|weak| weak.upgrade().is_some_and(|v| v.generation == generation));
+        self.records.clear();
+        self.opening.clear();
+    }
+
     pub(crate) fn len(&self) -> usize {
         self.records.len()
             + self
@@ -96,17 +149,22 @@ impl PendingGrants {
     }
 
     pub(crate) fn clear(&mut self) {
+        self.validating.clear();
         self.records.clear();
         self.opening.clear();
     }
 
     pub(crate) fn revoke_source(&mut self, source: LocalSource) {
+        self.validating
+            .retain(|weak| weak.upgrade().is_some_and(|v| v.source != source));
         self.records.retain(|_, r| r.source != source);
         self.opening
             .retain(|_, weak| weak.upgrade().is_some_and(|r| r.source != source));
     }
 
     pub(crate) fn revoke_owner(&mut self, owner: &str) -> usize {
+        self.validating
+            .retain(|weak| weak.upgrade().is_some_and(|v| v.owner != owner));
         let before = self.len();
         self.records.retain(|_, r| r.owner_window != owner);
         self.opening

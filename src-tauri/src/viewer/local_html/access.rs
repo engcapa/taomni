@@ -52,6 +52,15 @@ impl<S: ManagedSession> Scope<S> {
         request: GrantRequest<'_>,
         ttl: Duration,
     ) -> Result<LocalGrantSummary, PreviewAccessError> {
+        self.authorize_with(request, ttl, validate_entry)
+    }
+
+    fn authorize_with(
+        &self,
+        request: GrantRequest<'_>,
+        ttl: Duration,
+        validate: impl FnOnce(&str, LocalSource) -> Result<super::ValidatedEntry, PreviewAccessError>,
+    ) -> Result<LocalGrantSummary, PreviewAccessError> {
         let GrantRequest {
             path,
             source,
@@ -81,7 +90,16 @@ impl<S: ManagedSession> Scope<S> {
             }
             read_only_reason.get_or_insert_with(|| "mail-attachment".into());
         }
-        let entry = validate_entry(path, source)?;
+        // Reserve before walking the filesystem. Closing an owner, locking
+        // the profile or revoking this source must also stop unpublished work.
+        let validation = {
+            let mut profile = self.active()?;
+            let current = profile.sessions.last_generation();
+            profile
+                .grants
+                .begin_validation(owner_window, source, profile_generation, current)?
+        };
+        let entry = validate(path, source)?;
         if expected_file.is_some_and(|expected| entry.module_fingerprint() != expected) {
             return Err(stale("module-file-changed"));
         }
@@ -107,7 +125,7 @@ impl<S: ManagedSession> Scope<S> {
             expires_at_instant: Instant::now() + ttl,
         };
         let summary = record.summary();
-        self.issue(record)?;
+        self.issue(record, validation)?;
         Ok(summary)
     }
 
@@ -207,3 +225,6 @@ impl<P> ConsumedGrant<P> {
         self.record.identity_key()
     }
 }
+
+#[cfg(test)]
+mod tests;
