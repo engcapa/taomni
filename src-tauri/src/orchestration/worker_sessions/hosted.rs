@@ -158,3 +158,56 @@ async fn orchestration_native_independent_mysql_tls_projection_cancel_and_reconn
     assert!(!f.invoke(json!({"action":MYSQL,"operationId":second})).ok);
     assert!(!response.to_string().contains(secret.as_str()));
 }
+
+#[tokio::test(flavor = "current_thread")]
+#[ignore = "Hosted Linux disposable TLS Redis server only"]
+async fn orchestration_native_redis_acl_exact_keys_and_typed_flag() {
+    assert_eq!(std::env::var("GITHUB_ACTIONS").as_deref(), Ok("true"));
+    let port = std::env::var("TAOMNI_QA_REDIS_PORT")
+        .unwrap()
+        .parse::<u16>()
+        .unwrap();
+    assert!(port > 1024);
+    let targets = catalog::configured().unwrap();
+    assert_eq!(targets.len(), 2);
+    let secret = zeroize::Zeroizing::new(std::env::var("TAOMNI_QA_REDIS_PASSWORD").unwrap());
+    assert!(secret.len() >= 32);
+    for (index, flag) in [false, true].into_iter().enumerate() {
+        let mut target = redis::entry(flag);
+        target["port"] = json!(port);
+        let actual = serde_json::to_value(&targets[index]).unwrap();
+        assert!(actual["redis"]["rootSha256"].is_string());
+        for field in ["runId", "serverVersion", "rootSha256"] {
+            target["redis"][field] = actual["redis"][field].clone();
+        }
+        assert_eq!(target, actual);
+        let f = Fixture::setup(target, &secret);
+        let id = start(&f).await;
+        wait(&f, &id, "ready").await;
+        let (action, other) = if flag {
+            (REDIS_GET, REDIS_KEYS)
+        } else {
+            (REDIS_KEYS, REDIS_GET)
+        };
+        assert!(!f.invoke(json!({"action":other,"operationId":id})).ok);
+        let read = json!({"action":action,"operationId":id});
+        let result = f.invoke(read.clone()).result.unwrap();
+        if flag {
+            assert_eq!(
+                result,
+                json!({"operationId":id,"action":REDIS_GET,"key":"qa_flags:review","value":false})
+            );
+        } else {
+            assert_eq!(
+                result,
+                json!({"operationId":id,"action":REDIS_KEYS,"keys":["qa_flags:review"]})
+            );
+        }
+        assert!(!f.invoke(read).ok);
+        wait(&f, &id, "consumed").await;
+        let second = start(&f).await;
+        wait(&f, &second, "ready").await;
+        f.owner.on_vault_locked(now_ms()).unwrap();
+        assert!(!f.invoke(json!({"action":action,"operationId":second})).ok);
+    }
+}

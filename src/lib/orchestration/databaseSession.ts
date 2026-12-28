@@ -4,25 +4,49 @@ import type { OrchestrationTask } from "./ipc";
 export const databaseAction = "db.postgres.describe";
 
 export const mysqlAction = "db.mysql.describe";
-export type DatabaseAction = typeof databaseAction | typeof mysqlAction;
+export const redisKeysAction = "redis.list_keys";
+export const redisFlagAction = "redis.get";
+export const databaseOptions = {
+  [databaseAction]: {
+    setting: "postgresMetadata", capability: "db.postgres", id: "postgres",
+    plan: "orchestration.dbPlan", approve: "orchestration.dbPlanApprove", title: "orchestration.dbTitle",
+  },
+  [mysqlAction]: {
+    setting: "mysqlMetadata", capability: "db.mysql", id: "mysql",
+    plan: "orchestration.mysqlPlan", approve: "orchestration.mysqlPlanApprove", title: "orchestration.mysqlTitle",
+  },
+  [redisKeysAction]: {
+    setting: "redisKeys", capability: "redis.keys", id: "redis-keys",
+    plan: "orchestration.redisKeysPlan", approve: "orchestration.redisKeysApprove", title: "orchestration.redisKeysTitle",
+  },
+  [redisFlagAction]: {
+    setting: "redisFlag", capability: "redis.flag", id: "redis-flag",
+    plan: "orchestration.redisFlagPlan", approve: "orchestration.redisFlagApprove", title: "orchestration.redisFlagTitle",
+  },
+} as const;
+export type DatabaseAction = keyof typeof databaseOptions;
+export const databaseActions = Object.keys(databaseOptions) as DatabaseAction[];
+export const redisAction = (v: DatabaseAction | undefined) => v === redisKeysAction || v === redisFlagAction;
 
 export function selectedDatabase(scope?: string[]): DatabaseAction | undefined {
-  return scope?.find((s): s is DatabaseAction => s === databaseAction || s === mysqlAction);
+  return scope?.find((s): s is DatabaseAction => Object.hasOwn(databaseOptions, s));
 }
 
 export function databaseCapabilities(capabilities: string[], window: string | undefined, settings: {
   postgresMetadata?: boolean;
   mysqlMetadata?: boolean;
+  redisKeys?: boolean;
+  redisFlag?: boolean;
 }) {
+  const options = Object.values(databaseOptions);
   return [
-    ...capabilities.filter((s) => s !== "db.postgres" && s !== "db.mysql"),
-    ...(window === "main" && settings.postgresMetadata === true ? ["db.postgres"] : []),
-    ...(window === "main" && settings.mysqlMetadata === true ? ["db.mysql"] : []),
+    ...capabilities.filter((s) => !options.some((opt) => opt.capability === s)),
+    ...options.filter((opt) => window === "main" && settings[opt.setting] === true).map((opt) => opt.capability),
   ];
 }
 
 export function canPlanDatabase(agent: string, capabilities: string[], action: DatabaseAction = databaseAction) {
-  return capabilities.includes("run.plan") && capabilities.includes(action === mysqlAction ? "db.mysql" : "db.postgres")
+  return capabilities.includes("run.plan") && capabilities.includes(databaseOptions[action].capability)
     && ["Claude Code", "Codex", "ACP · Gemini", "acp-v2"].includes(agent);
 }
 
@@ -41,26 +65,45 @@ export interface DatabaseBinding {
 
 export type DatabaseRoute = { mode: "settings" } | { mode: "direct" } | { mode: "custom"; url: string };
 
-export interface DatabaseTarget {
+interface DatabaseEndpoint {
   id: string;
   targetRef: string;
+  environment: "test" | "development";
+  host: string;
+  port: number;
+  serverMajor: number;
+  principal: string;
+}
+
+interface RedisTarget extends DatabaseEndpoint {
+  engine: "redis";
+  mysql?: never;
+  redis: {
+    runId: string;
+    serverVersion: string;
+    projection: "boolean" | "keys";
+    databaseIndex: 0;
+    keys: string[];
+    rootSha256?: string;
+  };
+}
+
+interface SqlTarget extends DatabaseEndpoint {
   engine: "postgresql" | "mysql";
+  redis?: never;
   mysql?: {
     accountHost: string;
     serverUuid: string;
     serverVersion: string;
     rootSha256?: string;
   };
-  environment: "test" | "development";
-  host: string;
-  port: number;
-  serverMajor: number;
   database: string;
-  principal: string;
   schema: string;
   table: string;
   columns: string[];
 }
+
+export type DatabaseTarget = SqlTarget | RedisTarget;
 
 export interface DatabaseCatalog {
   targets: DatabaseTarget[];
@@ -115,7 +158,7 @@ export function validDatabaseRoute(route: DatabaseRoute) {
     && (parts[3] ? port(Number(parts[3])) : parts[1] === "http");
 }
 
-function engineValid(t: DatabaseTarget) {
+function engineValid(t: SqlTarget) {
   if (fields(t, 12) && t.engine === "postgresql" && !("mysql" in t)) return t.serverMajor >= 14 && t.serverMajor <= 18;
   if (!fields(t, 13) || t.engine !== "mysql" || t.serverMajor !== 8 || t.database !== t.schema
     || ["mysql", "sys", "performance_schema"].includes(t.database) || t.principal === "root"
@@ -129,13 +172,33 @@ function engineValid(t: DatabaseTarget) {
     && (pin.rootSha256 === undefined || (typeof pin.rootSha256 === "string" && /^[a-f0-9]{64}$/.test(pin.rootSha256)));
 }
 
+function redisValid(t: RedisTarget) {
+  const r = t.redis;
+  return fields(t, 9) && !!r && fields(r, r.rootSha256 === undefined ? 5 : 6)
+    && (t.serverMajor === 7 || t.serverMajor === 8) && t.principal !== "default" && r.databaseIndex === 0
+    && typeof r.runId === "string" && /^[a-f0-9]{40}$/.test(r.runId)
+    && typeof r.serverVersion === "string" && /^[78]\.[0-9]{1,3}\.[0-9]{1,3}$/.test(r.serverVersion)
+    && r.serverVersion.startsWith(String(t.serverMajor) + ".")
+    && (r.rootSha256 === undefined || (typeof r.rootSha256 === "string" && /^[a-f0-9]{64}$/.test(r.rootSha256)))
+    && Array.isArray(r.keys) && r.keys.length > 0 && r.keys.length <= 16
+    && (r.projection === "keys" || (r.projection === "boolean" && r.keys.length === 1))
+    && new Set(r.keys).size === r.keys.length
+    && r.keys.every((key) => typeof key === "string" && key.length <= 128 && key.split(":").every(identifier));
+}
+
+function actionOf(t: DatabaseTarget) {
+  if (t.engine === "redis") return t.redis.projection === "keys" ? redisKeysAction : redisFlagAction;
+  return t.engine === "mysql" ? mysqlAction : databaseAction;
+}
+
 function targetValid(t: DatabaseTarget) {
-  return engineValid(t) && (t.environment === "development" || t.environment === "test")
-    && typeof t.targetRef === "string" && /^[a-f0-9]{64}$/.test(t.targetRef)
-    && hostname(t.host) && port(t.port) && Number.isInteger(t.serverMajor)
-    && [t.id, t.database, t.principal, t.schema, t.table].every(identifier)
+  if (!t || (t.environment !== "development" && t.environment !== "test")
+    || typeof t.targetRef !== "string" || !/^[a-f0-9]{64}$/.test(t.targetRef)
+    || !hostname(t.host) || !port(t.port) || !Number.isInteger(t.serverMajor)
+    || !identifier(t.id) || !identifier(t.principal) || t.principal.startsWith("pg_") || t.principal === "postgres") return false;
+  if (t.engine === "redis") return redisValid(t);
+  return engineValid(t) && [t.database, t.schema, t.table].every(identifier)
     && !t.schema.startsWith("pg_") && t.schema !== "information_schema"
-    && !t.principal.startsWith("pg_") && t.principal !== "postgres"
     && Array.isArray(t.columns) && t.columns.length > 0 && t.columns.length <= 128
     && t.columns.every(identifier) && new Set(t.columns).size === t.columns.length;
 }
@@ -169,7 +232,7 @@ export async function readDatabaseCatalog(binding: DatabaseBinding, action: Data
   const reply = await request<DatabaseCatalog & { status: string }>(binding, { type: "list" }, 3);
   const { targets, route } = reply;
   if (reply.status !== "catalog" || !Array.isArray(targets) || !targets.length || targets.length > 32
-    || !targets.every((item) => targetValid(item) && item.engine === (action === mysqlAction ? "mysql" : "postgresql"))
+    || !targets.every((item) => targetValid(item) && actionOf(item) === action)
     || new Set(targets.map((t) => t.targetRef)).size !== targets.length
     || new Set(targets.map((t) => t.id)).size !== targets.length || !validDatabaseRoute(route)) throw new Error();
   return { targets, route };

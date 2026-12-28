@@ -55,7 +55,7 @@ impl Fixture {
     }
 
     fn setup(target: Value, password: &str) -> Self {
-        let engine: Engine = serde_json::from_value(target["engine"].clone()).unwrap();
+        let source: catalog::Target = serde_json::from_value(target.clone()).unwrap();
         let temp = tempfile::tempdir().unwrap();
         let vault = Arc::new(Vault::open(&temp.path().join("vault.db")).unwrap());
         vault.init("unit-only-vault-key").unwrap();
@@ -68,8 +68,8 @@ impl Fixture {
         db.execute("INSERT INTO sessions(id,name,session_type,host,port,username,options_json,created_at,updated_at)
                     VALUES(?1,'Private profile',?6,?2,?3,?4,?5,1,1)",
             params![SESSION,target["host"].as_str(),target["port"].as_i64(),target["principal"].as_str(),
-                json!({"dbSsl":true,"dbDatabase":target["database"],"passwordRef":format!("vault:{CREDENTIAL}"),
-                    "networkSettings":{"proxyKind":"none","localForwards":[],"jumpSessionId":""}}).to_string(),engine.session_type()]).unwrap();
+                json!({"dbSsl":true,"dbDatabase":source.database,"dbRedisIndex":"0","passwordRef":format!("vault:{CREDENTIAL}"),
+                    "networkSettings":{"proxyKind":"none","localForwards":[],"jumpSessionId":""}}).to_string(),source.engine.session_type()]).unwrap();
         let mut service = OrchestrationService::open_persistent(temp.path(), "g").unwrap();
         service.live_reads = Some(LiveReads {
             db: Weak::new(),
@@ -85,7 +85,7 @@ impl Fixture {
         let now = now_ms();
         let claim = owner
             .commit(|s| {
-                let scope = ["worktree:read".into(), engine.action().into()];
+                let scope = ["worktree:read".into(), source.scope().action().into()];
                 let (run, task, _) =
                     s.create_scoped_plan("desktop-human", &plan(), &scope[1..], now)?;
                 s.approve_or_cancel_plan(
@@ -185,12 +185,10 @@ impl Fixture {
 }
 
 fn projection() -> Projection {
-    Projection {
-        columns: vec![
-            metadata::Column::new("shape_id", "shape_id".into(), "int4", false).unwrap(),
-            metadata::Column::new("name", "name".into(), "varchar", true).unwrap(),
-        ],
-    }
+    Projection::Columns(vec![
+        metadata::Column::new("shape_id", "shape_id".into(), "int4", false).unwrap(),
+        metadata::Column::new("name", "name".into(), "varchar", true).unwrap(),
+    ])
 }
 
 fn redacted(value: &Value) {
@@ -540,3 +538,6 @@ mod hosted;
 
 #[path = "mysql_flows.rs"]
 mod mysql_flows;
+
+#[path = "redis_flows.rs"]
+mod redis_flows;

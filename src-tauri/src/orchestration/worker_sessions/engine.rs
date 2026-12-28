@@ -1,5 +1,5 @@
-//! Keep the requested action, destination and persisted receipt coupled.
-//! Never infer the protocol from a renderer-supplied target or a port.
+//! Couple the plan, destination, protocol and persisted receipt. Two
+//! different projections on one engine still require separate approvals.
 use super::{Failure, Projection, Review};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -10,38 +10,58 @@ use tokio_util::sync::CancellationToken;
 pub(super) enum Engine {
     Postgresql,
     Mysql,
+    Redis,
 }
 
 impl Engine {
+    pub(super) fn session_type(self) -> &'static str {
+        match self {
+            Self::Postgresql => "PostgreSQL",
+            Self::Mysql => "MySQL",
+            Self::Redis => "Redis",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Scope {
+    PostgresColumns,
+    MysqlColumns,
+    RedisKeys,
+    RedisFlag,
+}
+
+impl Scope {
     pub(super) fn from_action(action: &str) -> Option<Self> {
         match action {
-            super::ACTION => Some(Self::Postgresql),
-            super::MYSQL => Some(Self::Mysql),
+            super::ACTION => Some(Self::PostgresColumns),
+            super::MYSQL => Some(Self::MysqlColumns),
+            super::REDIS_KEYS => Some(Self::RedisKeys),
+            super::REDIS_GET => Some(Self::RedisFlag),
             _ => None,
         }
     }
     pub(super) fn action(self) -> &'static str {
         match self {
-            Self::Postgresql => super::ACTION,
-            Self::Mysql => super::MYSQL,
+            Self::PostgresColumns => super::ACTION,
+            Self::MysqlColumns => super::MYSQL,
+            Self::RedisKeys => super::REDIS_KEYS,
+            Self::RedisFlag => super::REDIS_GET,
         }
     }
     pub(super) fn destination(self) -> &'static str {
         match self {
-            Self::Postgresql => "session:postgresql",
-            Self::Mysql => "session:mysql",
+            Self::PostgresColumns => "session:postgresql",
+            Self::MysqlColumns => "session:mysql",
+            Self::RedisKeys | Self::RedisFlag => "session:redis",
         }
     }
     pub(super) fn policy(self) -> &'static str {
         match self {
-            Self::Postgresql => "worker.session.postgres.v1",
-            Self::Mysql => "worker.session.mysql.v1",
-        }
-    }
-    pub(super) fn session_type(self) -> &'static str {
-        match self {
-            Self::Postgresql => "PostgreSQL",
-            Self::Mysql => "MySQL",
+            Self::PostgresColumns => "worker.session.postgres.v1",
+            Self::MysqlColumns => "worker.session.mysql.v1",
+            Self::RedisKeys => "worker.session.redis.keys.v1",
+            Self::RedisFlag => "worker.session.redis.flag.v1",
         }
     }
 }
@@ -50,14 +70,15 @@ pub(super) async fn read(
     review: Arc<Review>,
     stop: CancellationToken,
 ) -> std::result::Result<Projection, Failure> {
-    if review.access.engine != review.source.target.engine {
+    if review.access.scope != review.source.target.scope() {
         return Err(Failure::Revoked);
     }
-    match review.access.engine {
-        Engine::Postgresql => super::postgres::read(review, stop).await,
+    match review.access.scope {
+        Scope::PostgresColumns => super::postgres::read(review, stop).await,
         #[cfg(target_os = "linux")]
-        Engine::Mysql => super::mysql::read(review, stop).await,
+        Scope::MysqlColumns => super::mysql::read(review, stop).await,
         #[cfg(not(target_os = "linux"))]
-        Engine::Mysql => Err(Failure::Revoked),
+        Scope::MysqlColumns => Err(Failure::Revoked),
+        Scope::RedisKeys | Scope::RedisFlag => super::redis::read(review, stop).await,
     }
 }

@@ -1,0 +1,359 @@
+id: TC-AGENT-053
+title: Review exact Redis keys separately from one boolean flag
+description: The browser cannot issue a Redis command. The hosted native test must prove identity, key permissions and exact output.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 130
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=redis-session
+- vault_first_run: qa-agent-053
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- assert_text:
+    selector: '[data-testid="fleet-db-session"]'
+    contains: Redis key existence
+- assert_enabled: '[data-testid="fleet-db-list"]'
+- click: '[data-testid="fleet-db-list"]'
+- wait_for: '[data-testid="fleet-db-target"]'
+- select_option:
+    selector: '[data-testid="fleet-db-target"]'
+    value: cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
+- assert_text:
+    selector: '[data-testid="fleet-db-selection"]'
+    contains: flag_reader@flags.invalid:6379/0
+- assert_text:
+    selector: '[data-testid="fleet-db-selection"]'
+    contains: qa_flags:review, qa_flags:unused
+- click: '[data-testid="fleet-db-route-direct"]'
+- click: '[data-testid="fleet-db-review"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: No values will be returned
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- click: '[data-testid="confirm-dialog-cancel"]'
+- assert_text:
+    selector: '[data-testid="fleet-db-notice"]'
+    contains: Review dismissed
+- click: '[data-testid="fleet-task-item-T-142"]'
+- assert_text:
+    selector: '[data-testid="fleet-db-session"]'
+    contains: Redis boolean flag
+- assert_enabled: '[data-testid="fleet-db-list"]'
+- click: '[data-testid="fleet-db-list"]'
+- wait_for: '[data-testid="fleet-db-target"]'
+- select_option:
+    selector: '[data-testid="fleet-db-target"]'
+    value: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+- assert_text:
+    selector: '[data-testid="fleet-db-selection"]'
+    contains: flag_reader@flags.invalid:6379/0
+- assert_text:
+    selector: '[data-testid="fleet-db-selection"]'
+    contains: qa_flags:review
+- click: '[data-testid="fleet-db-route-app"]'
+- click: '[data-testid="fleet-db-review"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: its boolean value
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- click: '[data-testid="confirm-dialog-confirm"]'
+- assert_text:
+    selector: '[data-testid="fleet-db-notice"]'
+    contains: Could not verify
+- assert_not_visible: '[data-testid="fleet-db-selection"]'
+- click: '[data-testid="fleet-db-refresh"]'
+- assert_enabled: '[data-testid="fleet-db-list"]'
+- click: '[data-testid="agents-dispatch-open"]'
+- wait_for: '[data-testid="fleet-new-run-modal"]'
+- fill:
+    selector: '[data-testid="fleet-new-run-project"]'
+    value: repo
+- fill:
+    selector: '[data-testid="fleet-new-run-objective"]'
+    value: Review Redis flag
+- click: '[data-testid="fleet-request-redis-flag"]'
+- assert_disabled: '[data-testid="fleet-request-redis-keys"]'
+- assert_disabled: '[data-testid="fleet-request-redis-version"]'
+- assert_disabled: '[data-testid="fleet-new-run-scope"]'
+- assert_text:
+    selector: '[data-testid="fleet-plan-scope"]'
+    contains: redis.get
+- click: '[data-testid="fleet-new-run-submit"]'
+- wait_for: '[data-testid="fleet-approve-redis-flag"]'
+- assert_disabled: '[data-testid="fleet-plan-approve"]'
+- click: '[data-testid="fleet-approve-redis-flag"]'
+- assert_enabled: '[data-testid="fleet-plan-approve"]'
+- click: '[data-testid="fleet-plan-cancel"]'
+- assert_not_visible: '[data-testid="fleet-approve-redis-flag"]'
+- click: '[data-testid="agents-dispatch-open"]'
+- wait_for: '[data-testid="fleet-new-run-modal"]'
+- fill:
+    selector: '[data-testid="fleet-new-run-project"]'
+    value: repo
+- fill:
+    selector: '[data-testid="fleet-new-run-objective"]'
+    value: Review Redis keys
+- click: '[data-testid="fleet-request-redis-keys"]'
+- assert_disabled: '[data-testid="fleet-request-redis-flag"]'
+- assert_disabled: '[data-testid="fleet-request-redis-version"]'
+- assert_disabled: '[data-testid="fleet-new-run-scope"]'
+- assert_text:
+    selector: '[data-testid="fleet-plan-scope"]'
+    contains: redis.list_keys
+- click: '[data-testid="fleet-new-run-submit"]'
+- wait_for: '[data-testid="fleet-approve-redis-keys"]'
+- assert_disabled: '[data-testid="fleet-plan-approve"]'
+- click: '[data-testid="fleet-approve-redis-keys"]'
+- assert_enabled: '[data-testid="fleet-plan-approve"]'
+- click: '[data-testid="fleet-plan-cancel"]'
+- assert_not_visible: '[data-testid="fleet-approve-redis-keys"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Review a bounded existence check without reading values.
+    ui_standard:
+    - UI-KEY-01
+    - UI-DLG-06
+    - UI-CHK-04
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-SEL-01
+    - UI-I18N-01
+    - UI-PAT-06
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 9
+    - 11
+    - 14
+    - 15
+    - 19
+    checkpoints:
+    - step: 3
+      expectation: The desktop is ready.
+    - step: 5
+      expectation: The main window has a current snapshot.
+    - step: 7
+      expectation: The operation matches the selected task.
+    - step: 8
+      expectation: The account is available for review.
+    - step: 10
+      expectation: Select an exact Redis target.
+    - step: 12
+      expectation: Database zero, user, endpoint and port are visible.
+    - step: 13
+      expectation: Only the fixed names are presented.
+    - step: 16
+      expectation: The current Redis run ID is shown in the personal review.
+    - step: 17
+      expectation: The review names the exact data being released.
+    - step: 18
+      expectation: Cancel is the default action.
+    - step: 20
+      expectation: Dismissing does not authorize the operation.
+    results:
+    - 3
+    - 5
+    - 7
+    - 8
+    - 10
+    - 12
+    - 13
+    - 16
+    - 17
+    - 18
+    - 20
+  - id: R2
+    requirement: Require a fresh read receipt for one boolean flag.
+    ui_standard:
+    - UI-KEY-01
+    - UI-DLG-06
+    - UI-CHK-04
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-SEL-01
+    - UI-I18N-01
+    - UI-PAT-06
+    actions:
+    - 21
+    - 24
+    - 26
+    - 29
+    - 30
+    - 34
+    - 37
+    checkpoints:
+    - step: 22
+      expectation: The operation matches the selected task.
+    - step: 23
+      expectation: The account is available for review.
+    - step: 25
+      expectation: Select an exact Redis target.
+    - step: 27
+      expectation: Database zero, user, endpoint and port are visible.
+    - step: 28
+      expectation: Only the fixed names are presented.
+    - step: 31
+      expectation: The current Redis run ID is shown in the personal review.
+    - step: 32
+      expectation: The review names the exact data being released.
+    - step: 33
+      expectation: Cancel is the default action.
+    - step: 35
+      expectation: The browser fixture has no native delivery authority.
+    - step: 36
+      expectation: Do not retain credentials or stale key names after failure.
+    - step: 38
+      expectation: Reloading history enables owner review without replay.
+    results:
+    - 22
+    - 23
+    - 25
+    - 27
+    - 28
+    - 31
+    - 32
+    - 33
+    - 35
+    - 36
+    - 38
+  - id: R3
+    requirement: Separate the redis.get request from other permissions and cancel at plan review.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-INP-01
+    - UI-SEL-01
+    - UI-I18N-01
+    actions:
+    - 39
+    - 41
+    - 42
+    - 43
+    - 48
+    - 51
+    - 53
+    checkpoints:
+    - step: 40
+      expectation: Create one independent plan.
+    - step: 44
+      expectation: The other operation is mutually exclusive.
+    - step: 45
+      expectation: The existing public version release cannot be mixed with this read.
+    - step: 46
+      expectation: The plan is read-only.
+    - step: 47
+      expectation: The plan names the requested action.
+    - step: 49
+      expectation: Only this plan has an approval.
+    - step: 50
+      expectation: No default access.
+    - step: 52
+      expectation: The person may now make a decision.
+    - step: 54
+      expectation: The cancelled plan does not carry approval forward.
+    results:
+    - 40
+    - 44
+    - 45
+    - 46
+    - 47
+    - 49
+    - 50
+    - 52
+    - 54
+  - id: R4
+    requirement: Separate the redis.list_keys request from other permissions and cancel at plan review.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-INP-01
+    - UI-SEL-01
+    - UI-I18N-01
+    actions:
+    - 55
+    - 57
+    - 58
+    - 59
+    - 64
+    - 67
+    - 69
+    checkpoints:
+    - step: 56
+      expectation: Create one independent plan.
+    - step: 60
+      expectation: The other operation is mutually exclusive.
+    - step: 61
+      expectation: The existing public version release cannot be mixed with this read.
+    - step: 62
+      expectation: The plan is read-only.
+    - step: 63
+      expectation: The plan names the requested action.
+    - step: 65
+      expectation: Only this plan has an approval.
+    - step: 66
+      expectation: No default access.
+    - step: 68
+      expectation: The person may now make a decision.
+    - step: 70
+      expectation: The cancelled plan does not carry approval forward.
+    - step: 71
+      expectation: No runtime errors.
+    results:
+    - 56
+    - 60
+    - 61
+    - 62
+    - 63
+    - 65
+    - 66
+    - 68
+    - 70
+    - 71
+  visual:
+  - check: Key list and personal confirmation
+    method: manual
+    reason: Check long names, both locales, keyboard, IME, focus, themes and font endpoints. Verify the selected task remains the
+      target.
+  native:
+  - check: Redis user and server ACL, interruption and issuer
+    method: external
+    reason: Use dedicated temporary Linux TLS Redis with an ACL-restricted identity and real CLI lease. Prove a forbidden write
+      leaves the original flag intact. Verify out-of-scope and sibling keys, missing keys, overlength values, wrong role, failed
+      proxy, disconnect, server restart, Vault revoke, backup and one delivery. Use disposable profiles only.
+ui_standard:
+- UI-BTN-01
+- UI-BTN-04
+- UI-CHK-01
+- UI-CHK-03
+- UI-CHK-04
+- UI-DLG-06
+- UI-I18N-01
+- UI-INP-01
+- UI-KEY-01
+- UI-PAT-06
+- UI-SEL-01

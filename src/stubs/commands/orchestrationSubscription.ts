@@ -27,7 +27,8 @@ export function subscriptionFixture(
 ): OrchestrationSubscriptionSnapshot {
   const fixture = new URLSearchParams(window.location.search).get("fleetFixture");
   const mysql = fixture === "mysql-session";
-  const databaseReview = fixture === "postgres-session" || mysql;
+  const redis = fixture === "redis-session";
+  const databaseReview = fixture === "postgres-session" || mysql || redis;
   const responsesReview = fixture === "responses-review";
   const modelReview = responsesReview || fixture === "model-review" || fixture === "model-exercise";
   if (fixture === "profile-review" || fixture === "writer-busy") {
@@ -73,7 +74,8 @@ export function subscriptionFixture(
       ...task,
       ...(databaseReview && ["T-141", "T-142"].includes(task.id) ? {
         state: "running" as const, uiKind: "work" as const,
-        dispatchState: "active" as const, requestedScope: ["worktree:read", mysql ? "db.mysql.describe" : "db.postgres.describe"],
+        dispatchState: "active" as const, requestedScope: ["worktree:read",
+          redis ? (task.id === "T-141" ? "redis.list_keys" : "redis.get") : mysql ? "db.mysql.describe" : "db.postgres.describe"],
       } : {}),
       ...(modelReview && task.id === "T-141"
         ? { agentId: responsesReview ? "Codex" : "Claude Code",
@@ -103,7 +105,7 @@ export function subscriptionFixture(
     approvals: databaseReview || fixture === "pty-review" ? [] : structuredClone(state.approvals),
     questions: databaseReview || fixture === "pty-review" ? [] : structuredClone(state.questions),
     settings: {
-      ...(databaseReview ? { postgresMetadata: true, mysqlMetadata: mysql } : {}),
+      ...(databaseReview ? { postgresMetadata: !redis, mysqlMetadata: mysql, redisKeys: redis, redisFlag: redis } : {}),
       ...(fixture === "pty-review" ? { ptyPresets: [ptyPreset] } : {}),
       ...(fixture === "acp-peer" || fixture === "acp-background" ? { acpV2Peer: { name: "review-example", version: "2.1.0", peerRef: "c".repeat(64) } } : {}),
       maxConcurrentSlots: state.maxConcurrentSlots,

@@ -150,6 +150,8 @@ export interface OrchestrationSubscriptionSnapshot {
   settings: {
     postgresMetadata?: boolean;
     mysqlMetadata?: boolean;
+    redisKeys?: boolean;
+    redisFlag?: boolean;
     ptyPresets?: import("./ptyReview").PtyPreset[];
     acpV2Peer?: import("./acpPeer").AcpPeer | null;
     maxConcurrentSlots: number;

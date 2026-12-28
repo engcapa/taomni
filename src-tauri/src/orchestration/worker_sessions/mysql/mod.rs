@@ -77,7 +77,7 @@ fn project(rows: Vec<MySqlRow>, target: &Target) -> Result<Projection> {
             Column::checked(name, name.clone(), category, nullable)
         })
         .collect::<Result<Vec<_>>>()?;
-    Ok(Projection { columns })
+    Ok(Projection::Columns(columns))
 }
 
 const COLUMNS: &str = r#"SELECT c.COLUMN_NAME,c.DATA_TYPE,c.IS_NULLABLE

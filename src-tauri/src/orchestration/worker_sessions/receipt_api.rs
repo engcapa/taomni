@@ -62,7 +62,7 @@ impl Request {
                 let store = owner.store_guard()?;
                 let entries = catalog::configured()?
                     .into_iter()
-                    .filter(|target| target.engine == granted.engine)
+                    .filter(|target| target.scope() == granted.scope)
                     .map(|target| target.preview())
                     .collect::<Vec<_>>();
                 json!({"status":"catalog","targets":entries,"route":route::Choice::saved(&store)?})
@@ -70,7 +70,7 @@ impl Request {
             Command::Review { target_ref, route } => {
                 let access = access()?;
                 let source = Source::capture(owner, &target_ref)?;
-                if source.target.engine != access.engine {
+                if source.target.scope() != access.scope {
                     return Err(denied());
                 }
                 let route = route.resolve(owner)?;

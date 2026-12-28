@@ -4100,6 +4100,10 @@
 - `[data-testid="fleet-db-route-manual-url"]` — interactive [optional] — F-WS-6.fleet-db-route-manual-url
 - `[data-testid="fleet-db-route-direct"]` — interactive [optional] — F-WS-6.fleet-db-route-direct
 - `[data-testid="fleet-db-review"]` — interactive [optional] — F-WS-6.fleet-db-review
+- `[data-testid="fleet-request-redis-keys"]` — interactive [optional] — F-WS-6.fleet-request-redis-keys
+- `[data-testid="fleet-request-redis-flag"]` — interactive [optional] — F-WS-6.fleet-request-redis-flag
+- `[data-testid="fleet-approve-redis-keys"]` — interactive [optional] — F-WS-6.fleet-approve-redis-keys
+- `[data-testid="fleet-approve-redis-flag"]` — interactive [optional] — F-WS-6.fleet-approve-redis-flag
 - `[data-testid="fleet-request-mysql"]` — interactive [optional] — F-WS-6.fleet-request-mysql
 - `[data-testid="fleet-approve-mysql"]` — interactive [optional] — F-WS-6.fleet-approve-mysql
 - `[data-testid="fleet-request-postgres"]` — interactive [optional] — F-WS-6.fleet-request-postgres

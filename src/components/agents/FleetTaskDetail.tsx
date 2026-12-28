@@ -1,4 +1,4 @@
-import { databaseTask, mysqlAction, selectedDatabase } from "../../lib/orchestration/databaseSession";
+import { databaseTask, databaseOptions, selectedDatabase } from "../../lib/orchestration/databaseSession";
 import { FleetDatabaseSession } from "./FleetDatabaseSession";
 import { useDelegateReview } from "./FleetDelegatePlan";
 import { canReviewModel } from "../../lib/orchestration/modelReview";
@@ -369,10 +369,10 @@ export function FleetTaskDetail({
             {t("orchestration.approveDocumentEdit")}
           </label>}
           {database && (dbPlan ? <label className="flex min-h-6 items-center gap-2">
-            <input className="taomni-checkbox" type="checkbox" data-testid={database === mysqlAction ? "fleet-approve-mysql" : "fleet-approve-postgres"}
+            <input className="taomni-checkbox" type="checkbox" data-testid={"fleet-approve-" + databaseOptions[database].id}
               checked={dbTarget === dbPlan} disabled={Boolean(busyAction)}
               onChange={(event) => setDbTarget(event.target.checked ? dbPlan : null)} />
-            {t(database === mysqlAction ? "orchestration.mysqlPlanApprove" : "orchestration.dbPlanApprove")}
+            {t(databaseOptions[database].approve)}
           </label> : <p role="alert">{t("orchestration.dbChanged")}</p>)}
           {delegation.control}
           {terminal && (ptyPlan && ptyPreset ? <label className="flex min-h-6 items-center gap-2">

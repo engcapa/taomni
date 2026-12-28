@@ -23,13 +23,14 @@ mod mysql;
 mod postgres;
 mod receipt_api;
 mod receipts;
+mod redis;
 mod route;
 mod worker;
 
 use access::Access;
 pub(super) use access::remember;
 use catalog::Source;
-use engine::Engine;
+use engine::{Engine, Scope};
 use metadata::{Failure, Projection};
 pub(crate) use receipt_api::{Request, execute};
 pub(super) use receipts::recover;
@@ -37,13 +38,18 @@ use route::Route;
 pub(super) use worker::matches_request;
 
 pub(crate) const COMMAND: &str = "orchestration_database_session";
+pub(super) const REDIS_KEYS: &str = "redis.list_keys";
+pub(super) const REDIS_GET: &str = "redis.get";
+pub(super) fn database_action(name: &str) -> bool {
+    Scope::from_action(name).is_some()
+}
 pub(super) const MYSQL: &str = "db.mysql.describe";
 pub(super) const ACTION: &str = "db.postgres.describe";
 type Result<T> = std::result::Result<T, OrchestrationError>;
 const MAX_PARALLEL: usize = 16;
 
 pub(super) fn single_plan(agent: &str, optional: &[String]) -> Result<bool> {
-    let Some(engine) = optional.iter().find_map(|item| Engine::from_action(item)) else {
+    let Some(engine) = optional.iter().find_map(|item| Scope::from_action(item)) else {
         return Ok(false);
     };
     if !cfg!(target_os = "linux")
@@ -58,7 +64,7 @@ pub(super) fn single_plan(agent: &str, optional: &[String]) -> Result<bool> {
 
 pub(super) fn configured(action: &str) -> bool {
     cfg!(target_os = "linux")
-        && catalog::configured().is_ok_and(|rows| rows.iter().any(|v| v.engine.action() == action))
+        && catalog::configured().is_ok_and(|rows| rows.iter().any(|v| v.scope().action() == action))
 }
 
 fn denied() -> OrchestrationError {
@@ -103,7 +109,7 @@ impl Review {
     fn check(&self) -> Result<()> {
         let _reader = self.gate.lock().map_err(|_| denied())?;
         let owner = self.owner.upgrade().ok_or_else(denied)?;
-        if self.access.engine != self.source.target.engine {
+        if self.access.scope != self.source.target.scope() {
             return Err(denied());
         }
         self.source.check()?;

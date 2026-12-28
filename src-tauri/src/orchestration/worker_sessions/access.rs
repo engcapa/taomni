@@ -1,6 +1,6 @@
 //! Resolve the *live* dispatch from both the writer and the CLI registry.
 //! No identity, principal, label or destination is accepted from the worker.
-use super::{Engine, OrchestrationService, OrchestrationStore, Result, denied, now_ms};
+use super::{OrchestrationService, OrchestrationStore, Result, Scope, denied, now_ms};
 use crate::orchestration::{
     authority,
     contract::{AuthenticatedPrincipal, PrincipalRole},
@@ -11,7 +11,7 @@ use rusqlite::params;
 
 #[derive(Clone, PartialEq, Eq)]
 pub(super) struct Access {
-    pub engine: Engine,
+    pub scope: Scope,
     pub vault: u64,
     pub generation: String,
     pub run: String,
@@ -37,7 +37,7 @@ pub(in crate::orchestration) fn remember(
     now: i64,
 ) -> Result<()> {
     let scope = scope.unwrap_or_default();
-    let Some(engine) = scope.iter().find_map(|v| Engine::from_action(v)) else {
+    let Some(engine) = scope.iter().find_map(|v| Scope::from_action(v)) else {
         return Ok(());
     };
     let [task] = tasks else { return Err(denied()) };
@@ -93,7 +93,7 @@ impl Access {
                  AND NOT EXISTS(SELECT 1 FROM worktrees w WHERE w.owner_dispatch_id=d.id AND w.quarantined<>0)"#,
             params![task,dispatch,s.generation()],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?,r.get(4)?))
         ).map_err(|_|denied())?;
-        let engine = Engine::from_action(&action).ok_or_else(denied)?;
+        let engine = Scope::from_action(&action).ok_or_else(denied)?;
         if targets != serde_json::json!(["local:workspace", engine.destination()]).to_string() {
             return Err(denied());
         }
@@ -143,7 +143,7 @@ impl Access {
         }
         let grant = grant_lineage::dispatch_binding(s, &caller.run_id, dispatch, now)?;
         Ok(Self {
-            engine,
+            scope: engine,
             vault,
             generation: owner.generation().into(),
             run: caller.run_id,

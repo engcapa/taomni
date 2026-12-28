@@ -1,6 +1,8 @@
-//! Only typed metadata can be delivered to a worker. Do not carry a raw
+//! Only typed, approved fields can be delivered to a worker. Do not carry a raw
 //! database row or a driver response across this boundary.
+use super::{Scope, catalog::Target, denied};
 use serde::Serialize;
+use serde_json::{Value, json};
 
 #[derive(Serialize)]
 pub(super) struct Column {
@@ -15,9 +17,42 @@ impl Drop for Column {
     }
 }
 
-#[derive(Serialize)]
-pub(super) struct Projection {
-    pub columns: Vec<Column>,
+pub(super) enum Projection {
+    Columns(Vec<Column>),
+    Keys(Vec<usize>),
+    Flag(bool),
+}
+impl Projection {
+    pub(super) fn response(&self, t: &Target, id: &str) -> super::Result<Value> {
+        let action = t.scope().action();
+        match (self, t.scope()) {
+            (Self::Columns(columns), Scope::PostgresColumns | Scope::MysqlColumns)
+                if columns.iter().map(|c| &c.name).eq(t.columns.iter()) =>
+            {
+                Ok(
+                    json!({"operationId":id,"action":action,"schema":t.schema,"table":t.table,"columns":columns}),
+                )
+            }
+            (Self::Keys(indices), Scope::RedisKeys) => {
+                let approved = &t.redis.as_ref().ok_or_else(denied)?.keys;
+                if indices.len() > approved.len() || indices.windows(2).any(|p| p[0] >= p[1]) {
+                    return Err(denied());
+                }
+                let items = indices
+                    .iter()
+                    .map(|&i| approved.get(i).ok_or_else(denied))
+                    .collect::<super::Result<Vec<_>>>()?;
+                Ok(json!({"operationId":id,"action":action,"keys":items}))
+            }
+            (Self::Flag(value), Scope::RedisFlag) => {
+                let [key] = t.redis.as_ref().ok_or_else(denied)?.keys.as_slice() else {
+                    return Err(denied());
+                };
+                Ok(json!({"operationId":id,"action":action,"key":key,"value":value}))
+            }
+            _ => Err(denied()),
+        }
+    }
 }
 
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]

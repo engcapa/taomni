@@ -1,6 +1,6 @@
 //! Host-selected, explicitly classified targets. Saved connection metadata
 //! and a typed Vault reference are checked again before each one-shot use.
-use super::{Engine, OrchestrationService, Result, denied, unavailable};
+use super::{Engine, OrchestrationService, Result, Scope, denied, unavailable};
 use crate::{
     runtime::sqlite_revision::SqliteRevision,
     vault::{Vault, VaultRouteRevision, VaultStateKind},
@@ -26,15 +26,21 @@ pub(super) struct Target {
     pub engine: Engine,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mysql: Option<MysqlPin>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub redis: Option<RedisPin>,
     pub environment: String,
     classification: String,
     pub host: String,
     pub port: u16,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub database: String,
     pub principal: String,
     pub server_major: u16,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub schema: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub table: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub columns: Vec<String>,
 }
 
@@ -71,6 +77,54 @@ impl MysqlPin {
     }
 }
 
+#[derive(Serialize, Deserialize, PartialEq, Eq, Clone, Copy)]
+#[serde(rename_all = "lowercase")]
+pub(super) enum RedisProjection {
+    Keys,
+    Boolean,
+}
+
+#[derive(Serialize, Deserialize, PartialEq, Eq, Clone)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(super) struct RedisPin {
+    pub projection: RedisProjection,
+    pub server_version: String,
+    pub run_id: String,
+    pub keys: Vec<String>,
+    pub database_index: u8,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub root_sha256: Option<String>,
+}
+impl RedisPin {
+    fn valid(&self, major: u16) -> bool {
+        let version = self.server_version.split('.').collect::<Vec<_>>();
+        (7..=8).contains(&major)
+            && self.database_index == 0
+            && version.len() == 3
+            && version[0] == major.to_string()
+            && version
+                .iter()
+                .all(|s| !s.is_empty() && s.len() <= 3 && s.bytes().all(|b| b.is_ascii_digit()))
+            && lower_hex(&self.run_id, 40)
+            && self
+                .root_sha256
+                .as_deref()
+                .is_none_or(|value| lower_hex(value, 64))
+            && (1..=16).contains(&self.keys.len())
+            && (self.projection == RedisProjection::Keys || self.keys.len() == 1)
+            && self.keys.iter().collect::<BTreeSet<_>>().len() == self.keys.len()
+            && self
+                .keys
+                .iter()
+                .all(|key| key.len() <= 128 && key.split(':').all(identifier))
+    }
+}
+fn lower_hex(v: &str, n: usize) -> bool {
+    v.len() == n
+        && v.bytes()
+            .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+}
+
 pub(super) fn identifier(s: &str) -> bool {
     (1..=63).contains(&s.len())
         && s.as_bytes()[0].is_ascii_lowercase()
@@ -101,8 +155,35 @@ fn uuid(s: &str) -> bool {
 }
 
 impl Target {
+    pub(super) fn scope(&self) -> Scope {
+        match self.engine {
+            Engine::Postgresql => Scope::PostgresColumns,
+            Engine::Mysql => Scope::MysqlColumns,
+            Engine::Redis
+                if self
+                    .redis
+                    .as_ref()
+                    .is_some_and(|pin| pin.projection == RedisProjection::Keys) =>
+            {
+                Scope::RedisKeys
+            }
+            Engine::Redis => Scope::RedisFlag,
+        }
+    }
     fn valid(&self) -> bool {
         let qualified = match self.engine {
+            Engine::Redis => {
+                self.mysql.is_none()
+                    && self.database.is_empty()
+                    && self.schema.is_empty()
+                    && self.table.is_empty()
+                    && self.columns.is_empty()
+                    && self.principal != "default"
+                    && self
+                        .redis
+                        .as_ref()
+                        .is_some_and(|pin| pin.valid(self.server_major))
+            }
             Engine::Postgresql => self.mysql.is_none() && (14..=18).contains(&self.server_major),
             Engine::Mysql => {
                 self.server_major == 8
@@ -124,22 +205,20 @@ impl Target {
             && self.session_id != self.credential_id
             && host(&self.host)
             && self.port > 0
-            && [
-                &self.id,
-                &self.principal,
-                &self.database,
-                &self.schema,
-                &self.table,
-            ]
-            .iter()
-            .all(|v| identifier(v))
-            && !self.schema.starts_with("pg_")
-            && self.schema != "information_schema"
+            && identifier(&self.id)
+            && identifier(&self.principal)
             && !self.principal.starts_with("pg_")
             && self.principal != "postgres"
-            && (1..=128).contains(&self.columns.len())
-            && self.columns.iter().all(|name| identifier(name))
-            && self.columns.iter().collect::<BTreeSet<_>>().len() == self.columns.len()
+            && (self.engine == Engine::Redis
+                || (self.redis.is_none()
+                    && [&self.database, &self.schema, &self.table]
+                        .iter()
+                        .all(|v| identifier(v))
+                    && !self.schema.starts_with("pg_")
+                    && self.schema != "information_schema"
+                    && (1..=128).contains(&self.columns.len())
+                    && self.columns.iter().all(|name| identifier(name))
+                    && self.columns.iter().collect::<BTreeSet<_>>().len() == self.columns.len()))
     }
 
     pub(super) fn digest(&self) -> String {
@@ -148,6 +227,7 @@ impl Target {
                 match self.engine {
                     Engine::Postgresql => "worker.session.pg.v1",
                     Engine::Mysql => "worker.session.mysql.v1",
+                    Engine::Redis => self.scope().policy(),
                 },
                 self
             ])
@@ -156,6 +236,10 @@ impl Target {
     }
 
     pub(super) fn preview(&self) -> Value {
+        if let Some(pin) = &self.redis {
+            return json!({"id":self.id,"targetRef":self.digest(),"engine":self.engine,"environment":self.environment,
+                "host":self.host,"port":self.port,"serverMajor":self.server_major,"principal":self.principal,"redis":pin});
+        }
         let mut preview = json!({"id":self.id,"targetRef":self.digest(),"engine":self.engine,
             "environment":self.environment,"host":self.host,"port":self.port,"serverMajor":self.server_major,
             "database":self.database,"schema":self.schema,"table":self.table,
@@ -190,7 +274,11 @@ impl Target {
         let options: Value = serde_json::from_str(&raw).map_err(|_| "unavailable")?;
         let network = &options["networkSettings"];
         if options["dbSsl"] != true
-            || options["dbDatabase"] != self.database
+            || (if self.engine == Engine::Redis {
+                options["dbRedisIndex"] != "0" || options.get("dbDatabase").is_some_and(|s| s != "")
+            } else {
+                options["dbDatabase"] != self.database
+            })
             || options["passwordRef"] != self.reference()
             || options.get("password").is_some()
             || (!network.is_null()
@@ -226,6 +314,14 @@ pub(super) fn parse(raw: &str) -> Result<Vec<Target>> {
         let origin = (
             target.engine,
             &target.mysql,
+            target.redis.as_ref().map(|pin| {
+                (
+                    &pin.run_id,
+                    &pin.server_version,
+                    &pin.root_sha256,
+                    pin.database_index,
+                )
+            }),
             &target.host,
             target.port,
             &target.database,

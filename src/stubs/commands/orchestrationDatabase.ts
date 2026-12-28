@@ -11,16 +11,25 @@ export const mysqlFixtureTarget = {
     serverUuid: "291bff18-0c46-45cc-b85e-807550d3560f", rootSha256: "f".repeat(64) },
 } as const;
 
+export const redisFixtureTarget = (flag: boolean) => ({
+  id: flag ? "flag" : "keys", targetRef: (flag ? "b" : "c").repeat(64), engine: "redis",
+  environment: "test", host: "flags.invalid", port: 6379, serverMajor: 7, principal: "flag_reader",
+  redis: { projection: flag ? "boolean" : "keys", databaseIndex: 0, runId: "a".repeat(40),
+    serverVersion: "7.0.15", keys: flag ? ["qa_flags:review"] : ["qa_flags:review", "qa_flags:unused"] },
+});
+
 export function databaseFixture(args: Record<string, unknown>, generation: string,
   lifecycle: { dbCancelRequested?: boolean } = {}) {
   const request = args.request as { taskId: string; dispatchId: string; generation: string;
     command: { type: string; operationId?: string; review?: string; route?: unknown; targetRef?: string } };
   const { taskId, dispatchId, command } = request;
   const fixture = new URLSearchParams(window.location.search).get("fleetFixture");
-  if ((fixture !== "postgres-session" && fixture !== "mysql-session") || generation !== request.generation) throw new Error();
-  const target = fixture === "mysql-session" ? mysqlFixtureTarget : databaseFixtureTarget;
+  const redis = fixture === "redis-session";
+  if ((!redis && fixture !== "postgres-session" && fixture !== "mysql-session") || generation !== request.generation) throw new Error();
+  const target = redis ? redisFixtureTarget(taskId === "T-142")
+    : fixture === "mysql-session" ? mysqlFixtureTarget : databaseFixtureTarget;
   const binding = { generation, taskId, dispatchId };
-  if (taskId === "T-142" && dispatchId === "disp-142") {
+  if (!redis && taskId === "T-142" && dispatchId === "disp-142") {
     const operationId = "56c313b9-99ba-4266-80ad-421c341c8cee";
     if (command.type === "history") {
       const now = Date.now();
@@ -33,7 +42,7 @@ export function databaseFixture(args: Record<string, unknown>, generation: strin
       return { ...binding, status: "cancelling", operationId };
     }
   }
-  if (taskId !== "T-141" || dispatchId !== "disp-141") throw new Error();
+  if (!(redis && taskId === "T-142" && dispatchId === "disp-142") && (taskId !== "T-141" || dispatchId !== "disp-141")) throw new Error();
   const review = "430bd130-fa2f-4561-8e1f-a4bdc35f1252";
   if (command.type === "history") return { ...binding, status: "history", items: [] };
   if (command.type === "list") {

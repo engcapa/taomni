@@ -1,4 +1,4 @@
-import { canPlanDatabase, databaseAction, mysqlAction } from "./databaseSession";
+import { canPlanDatabase, databaseAction, mysqlAction, redisKeysAction, redisFlagAction } from "./databaseSession";
 import { canDelegate, validDelegateBudget, type DelegateBudget } from "./delegatePlan";
 import { canPlanPeer, type AcpPeer } from "./acpPeer";
 import { canReviewModel } from "./modelReview";
@@ -16,6 +16,7 @@ export interface RunPlan {
   allowWrite?: boolean;
   requestPostgres?: boolean;
   requestMysql?: boolean;
+  redisProjection?: "keys" | "boolean";
   requestRedisVersion?: boolean;
   requestSqliteDescription?: boolean;
   requestDocxRead?: boolean;
@@ -45,9 +46,11 @@ export function planScope(input: RunPlan, context: Context): string[] | null {
   ].filter((s): s is string => typeof s === "string");
   const requested = ["worktree:read"];
   const main = atomic && windowLabel === "main";
-  if (input.requestPostgres || input.requestMysql) {
-    const action = input.requestMysql ? mysqlAction : databaseAction;
-    if (input.requestMysql && input.requestPostgres) return null;
+  if (input.requestPostgres || input.requestMysql || input.redisProjection !== undefined) {
+    if (input.redisProjection !== undefined && !["keys", "boolean"].includes(input.redisProjection)) return null;
+    const action = input.redisProjection === "keys" ? redisKeysAction : input.redisProjection === "boolean"
+      ? redisFlagAction : input.requestMysql ? mysqlAction : databaseAction;
+    if ([input.requestMysql, input.requestPostgres, input.redisProjection].filter(Boolean).length !== 1) return null;
     if (!main || input.continuationOf || ptyPeerRef !== undefined || input.delegateBudget || allowWrite
       || requestModel || optional.length || !canPlanDatabase(leadAgent, capabilities, action)) return null;
     return [...requested, action];

@@ -110,7 +110,7 @@ jobs:
         run: |
           bash .agents/skills/qa-ui-auto/scripts/ci_linux_setup.sh
           python .agents/skills/qa-ui-auto/scripts/ci_setup_protoc.py
-          sudo apt-get install -y bubblewrap postgresql-16 postgresql-client-16 mysql-server-core-8.0 mysql-client-core-8.0 openssl
+          sudo apt-get install -y bubblewrap postgresql-16 postgresql-client-16 mysql-server-core-8.0 mysql-client-core-8.0 redis-server redis-tools openssl
       - name: Verify runner isolation prerequisites
         run: |
           { rustc -Vv; cargo -V; git --version; protoc --version; /usr/bin/bwrap --version; } | tee evidence/tools.txt
@@ -143,6 +143,7 @@ jobs:
           grep -F 'r66_malformed_retry_cannot_generate_a_new_request ... ok' ../evidence/cli-linux.log
           grep -F 'r125_delegate_client_never_falls_back_to_the_general_cli_file ... ok' ../evidence/cli-linux.log
           grep -F 'r59_stdio_binds_parent_and_only_initialized_unique_calls_reach_core ... ok' ../evidence/cli-linux.log
+          grep -F 'r136_redis_cli_never_accepts_a_key_selector_or_arbitrary_result ... ok' ../evidence/cli-linux.log
           grep -F 'r133_mysql_cli_binds_the_protocol_before_displaying_results ... ok' ../evidence/cli-linux.log
           grep -F 'r130_cli_refuses_substitution_or_extra_fields_on_private_receipts ... ok' ../evidence/cli-linux.log
           python tests/fixtures/postgres-session.py 2>&1 | tee ../evidence/postgres-session.log
@@ -151,6 +152,9 @@ jobs:
           python tests/fixtures/mysql-session.py 2>&1 | tee ../evidence/mysql-session.log
           grep -F 'orchestration_native_independent_mysql_tls_projection_cancel_and_reconnect ... ok' ../evidence/mysql-session.log
           grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/mysql-session.log
+          python tests/fixtures/redis-session.py 2>&1 | tee ../evidence/redis-session.log
+          grep -F 'orchestration_native_redis_acl_exact_keys_and_typed_flag ... ok' ../evidence/redis-session.log
+          grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/redis-session.log
           timeout 10m cargo test --locked --lib orchestration_native_delegate_stdio_rotation_replay_and_cancel -- --ignored --test-threads=1 2>&1 | tee ../evidence/delegate-stdio.log
           grep -F 'orchestration_native_delegate_stdio_rotation_replay_and_cancel ... ok' ../evidence/delegate-stdio.log
           timeout 5m cargo test --locked --lib orchestration_native_reviewed_model_denial -- --ignored --test-threads=1 2>&1 | tee ../evidence/model-denial.log
@@ -189,6 +193,7 @@ jobs:
         run: |
           cargo test --locked --lib orchestration -- --test-threads=1 --show-output \
             2>&1 | tee ../evidence/unit-regressions.log
+          grep -F 'r136_redis_isolates_list_and_single_boolean_grants_and_revokes_on_restart ... ok' ../evidence/unit-regressions.log
           grep -F 'r133_mysql_cannot_inherit_a_postgres_ticket_or_list_its_target ... ok' ../evidence/unit-regressions.log
           grep -F 'r133_mysql_qualification_accepts_only_exact_column_grants ... ok' ../evidence/unit-regressions.log
           grep -F 'r129_only_bound_worker_can_read_one_projection_and_never_replay ... ok' ../evidence/unit-regressions.log

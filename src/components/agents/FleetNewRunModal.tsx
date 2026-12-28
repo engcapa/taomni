@@ -1,4 +1,7 @@
-import { canPlanDatabase, databaseAction, mysqlAction, type DatabaseAction } from "../../lib/orchestration/databaseSession";
+import {
+  canPlanDatabase, databaseAction, databaseActions, databaseOptions, mysqlAction, redisAction,
+  redisKeysAction, redisFlagAction, type DatabaseAction,
+} from "../../lib/orchestration/databaseSession";
 import { useDelegateDraft } from "./FleetDelegatePlan";
 import { canDelegate } from "../../lib/orchestration/delegatePlan";
 import type { RunPlan } from "../../lib/orchestration/runPlan";
@@ -105,6 +108,8 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
         requestDocumentEdit: canPropose && documentEdit,
         ...(database && dbDraft?.action === databaseAction ? { requestPostgres: true } : {}),
         ...(database && dbDraft?.action === mysqlAction ? { requestMysql: true } : {}),
+        ...(database && dbDraft?.action === redisKeysAction ? { redisProjection: "keys" as const } : {}),
+        ...(database && dbDraft?.action === redisFlagAction ? { redisProjection: "boolean" as const } : {}),
         ...(selectedModel ? { requestModel: true } : {}),
         ...(delegation.budget ? { delegateBudget: delegation.budget } : {}),
         ...(v2 && peer ? { acpPeerRef: peer.peerRef } : {}),
@@ -226,17 +231,18 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
         </label>}
         {selectedModel && <p>{t("orchestration.modelPlanDetail")}</p>}
         {selectedModel && leadAgent === "Codex" && <p>{t("orchestration.modelResponses")}</p>}
-        {([databaseAction, mysqlAction] as const).map((action) => (canRequestDatabase(action) || dbDraft?.action === action)
+        {databaseActions.map((action) => (canRequestDatabase(action) || dbDraft?.action === action)
           && <label key={action} className="flex min-h-6 items-center gap-2">
             <input className="taomni-checkbox" type="checkbox"
-              data-testid={action === mysqlAction ? "fleet-request-mysql" : "fleet-request-postgres"}
+              data-testid={"fleet-request-" + databaseOptions[action].id}
               disabled={submitting || delegation.selected || selectedModel || write || redis || sqlite || docx || fileStat
                 || documentEdit || (!!dbDraft && dbDraft.action !== action)}
               checked={dbDraft?.action === action}
               onChange={(event) => setDbDraft(event.target.checked ? { action, binding: dbBinding } : undefined)} />
-            {t(action === mysqlAction ? "orchestration.mysqlPlan" : "orchestration.dbPlan")}
+            {t(databaseOptions[action].plan)}
           </label>)}
-        {dbDraft && <p role={database ? "status" : "alert"}>{t(database ? "orchestration.dbPlanHint" : "orchestration.dbChanged")}</p>}
+        {dbDraft && <p role={database ? "status" : "alert"}>{t(database
+          ? redisAction(dbDraft.action) ? "orchestration.redisHint" : "orchestration.dbPlanHint" : "orchestration.dbChanged")}</p>}
         {canRequestRedis && <label className="flex min-h-6 items-center gap-2">
           <input className="taomni-checkbox" type="checkbox" data-testid="fleet-request-redis-version"
             checked={redis} disabled={exclusive || !connected || submitting} onChange={(e) => setRedis(e.target.checked)} />

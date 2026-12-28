@@ -314,6 +314,10 @@ impl OrchestrationStore {
                     && !self.conn.is_readonly("main").unwrap_or(true) && super::worker_sessions::configured(super::worker_sessions::ACTION),
                 "mysqlMetadata":allow_main_private && window_label=="main"
                     && !self.conn.is_readonly("main").unwrap_or(true) && super::worker_sessions::configured(super::worker_sessions::MYSQL),
+                "redisKeys":allow_main_private && window_label=="main"
+                    && !self.conn.is_readonly("main").unwrap_or(true) && super::worker_sessions::configured(super::worker_sessions::REDIS_KEYS),
+                "redisFlag":allow_main_private && window_label=="main"
+                    && !self.conn.is_readonly("main").unwrap_or(true) && super::worker_sessions::configured(super::worker_sessions::REDIS_GET),
                 "acpV2Peer":acp_peer
             }),
         })

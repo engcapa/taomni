@@ -90,7 +90,7 @@ fn project(rows: Vec<Row>, target: &Target) -> Result<Projection> {
             )
         })
         .collect::<Result<_>>()?;
-    Ok(Projection { columns })
+    Ok(Projection::Columns(columns))
 }
 
 fn tls(target: &Target) -> Result<TlsConnector> {

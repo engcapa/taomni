@@ -32,8 +32,10 @@ Pass --lease-stdin and supply the scoped lease on an inherited private pipe. Nev
 
 Commands:
 - `taomni-cli orchestration status --lease-stdin --json`
-- `taomni-cli orchestration session-list --lease-stdin --json` lists only the current desktop-approved metadata operation for this worker.
+- `taomni-cli orchestration session-list --lease-stdin --json` lists only the current desktop-approved database operation for this worker.
 - `taomni-cli orchestration session-get --operation-id <uuid> --lease-stdin --json` reads the current state. Wait for ready before consuming.
+- `taomni-cli orchestration redis-list-keys --operation-id <uuid> --lease-stdin --json` returns the existing keys from a reviewed list of up to 16 keys once. It never scans the database.
+- `taomni-cli orchestration redis-flag --operation-id <uuid> --lease-stdin --json` returns one reviewed Redis flag as a boolean. The desktop selects the exact key. No arbitrary values or commands are supported.
 - `taomni-cli orchestration mysql-describe --operation-id <uuid> --lease-stdin --json` consumes the approved MySQL column metadata once. Use only the action shown by session-list.
 - `taomni-cli orchestration postgres-describe --operation-id <uuid> --lease-stdin --json` consumes approved column metadata once. A retry returns only a receipt. Do not include database credentials, connection options, or SQL.
 - `taomni-cli orchestration redis-version --session-id <id> --lease-stdin --json` consumes a single version snapshot released by the desktop for this worker.
@@ -285,9 +287,8 @@ fn parse_subcommand(
                 json!({"action":"viewer.read_docx","path":path}),
             ))
         }
-        "session-list" | "session-get" | "postgres-describe" | "mysql-describe" => {
-            worker_session::parse(subcmd, args)
-        }
+        "session-list" | "session-get" | "postgres-describe" | "mysql-describe"
+        | "redis-list-keys" | "redis-flag" => worker_session::parse(subcmd, args),
         "sqlite-describe" => {
             let db_path = flag_value(args, "--db-path")
                 .filter(|value| !value.is_empty() && value.len() <= 512)

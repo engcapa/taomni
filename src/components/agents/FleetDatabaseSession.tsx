@@ -3,7 +3,7 @@ import { confirmAppDialog } from "../../lib/appDialogs";
 import { useT } from "../../lib/i18n";
 import {
   cancelDatabase, databaseStates, databaseTask, decideDatabase, liveRecord, readDatabaseCatalog, readDatabaseHistory,
-  reviewDatabase, validDatabaseRoute, mysqlAction, selectedDatabase, type DatabaseRecord, type DatabaseRoute, type DatabaseTarget,
+  reviewDatabase, validDatabaseRoute, databaseOptions, redisAction, selectedDatabase, type DatabaseRecord, type DatabaseRoute, type DatabaseTarget,
 } from "../../lib/orchestration/databaseSession";
 import type { OrchestrationTask } from "../../lib/orchestration/ipc";
 import { useOrchestrationStore } from "../../stores/orchestrationStore";
@@ -20,11 +20,17 @@ interface Props {
 }
 
 function table(target: DatabaseTarget) {
+  if (target.redis) return target.redis.keys.join(", ");
   return (target.mysql ? [target.database, target.table] : [target.database, target.schema, target.table]).join(".");
 }
 
 function endpoint(target: DatabaseTarget) {
   const host = target.host.includes(":") ? "[" + target.host + "]" : target.host;
+  if (target.redis) {
+    const pin = target.redis;
+    return ["Redis " + pin.serverVersion, pin.runId, target.principal + "@" + host + ":" + target.port + "/0",
+      ...(pin.rootSha256 ? ["CA SHA-256 " + pin.rootSha256] : [])].join(" · ");
+  }
   if (target.mysql) {
     const pin = target.mysql;
     return ["MySQL " + pin.serverVersion, pin.serverUuid, host + ":" + target.port + "/" + table(target),
@@ -39,7 +45,7 @@ function Picker({ targets, selected, onChange }: {
   onChange: (ref: string) => void;
 }) {
   const t = useT();
-  const options = [{ value: "", label: t("orchestration.dbTargetHint") }, ...targets.map((target) => ({
+  const options = [{ value: "", label: t(targets[0]?.redis ? "orchestration.redisChoose" : "orchestration.dbTargetHint") }, ...targets.map((target) => ({
     value: target.targetRef, label: target.id + " · " + table(target),
   }))];
   const value = selected?.targetRef ?? "";
@@ -69,6 +75,7 @@ export function FleetDatabaseSession({ generation, task, epoch, readOnly }: Prop
   const dialog = useRef<AbortController | null>(null);
   const refresh = useRef<HTMLButtonElement>(null);
   const action = selectedDatabase(task.requestedScope);
+  const redis = redisAction(action);
   const binding = { generation, taskId: task.id, dispatchId: task.activeDispatchId ?? null };
   const runnable = !readOnly && task.state === "running" && !!binding.dispatchId && task.dispatchState === "active";
   const target = targets.find((row) => row.targetRef === selected);
@@ -147,9 +154,10 @@ export function FleetDatabaseSession({ generation, task, epoch, readOnly }: Prop
         const ok = await confirmAppDialog({
           signal: controller.signal,
           title: t("orchestration.dbReview"),
-          message: t("orchestration.dbConsent", {
+          message: t(target.redis ? (target.redis.projection === "keys"
+            ? "orchestration.redisKeyConsent" : "orchestration.redisFlagConsent") : "orchestration.dbConsent", {
             server: endpoint(target) + " · " + t(target.environment === "test" ? "orchestration.dbTest" : "orchestration.dbDev"),
-            columns: target.columns.join(", "), route: via, agent: task.agentId, task: task.id,
+            columns: (target.redis ? target.redis.keys : target.columns).join(", "), route: via, agent: task.agentId, task: task.id,
           }),
           confirmLabel: t("orchestration.dbConfirm"), danger: true,
         }).finally(() => {
@@ -190,13 +198,13 @@ export function FleetDatabaseSession({ generation, task, epoch, readOnly }: Prop
   }, [busy, revision]);
 
   return <section data-testid="fleet-db-session" className="space-y-2 rounded border border-[var(--taomni-card-border)] p-3 text-xs">
-    <h4 className="font-semibold">{t(action === mysqlAction ? "orchestration.mysqlTitle" : "orchestration.dbTitle")}</h4>
-    <p className="text-[var(--taomni-text-muted)]">{t(runnable ? "orchestration.dbSafety" : "orchestration.dbReadOnly")}</p>
+    <h4 className="font-semibold">{t(action ? databaseOptions[action].title : "orchestration.dbTitle")}</h4>
+    <p className="text-[var(--taomni-text-muted)]">{t(runnable ? redis ? "orchestration.redisHint" : "orchestration.dbSafety" : "orchestration.dbReadOnly")}</p>
     <div className="flex flex-wrap items-center gap-2">
       <Button ref={refresh} data-testid="fleet-db-refresh" disabled={!!busy} busy={busy === "refresh"}
         onClick={() => void act("refresh")}>{t("orchestration.dbRefresh")}</Button>
       {runnable && !active && <Button data-testid="fleet-db-list" disabled={!!busy || !history || notice === "invalid"} busy={busy === "list"}
-        onClick={() => void act("list")}>{t("orchestration.dbList")}</Button>}
+        onClick={() => void act("list")}>{t(redis ? "orchestration.redisList" : "orchestration.dbList")}</Button>}
       {active && active.state !== "cancelling" &&
         <Button variant="danger" data-testid="fleet-db-cancel" disabled={!!busy} busy={busy === "cancel"}
           onClick={() => void act("cancel")}>{t(active.state === "ready" ? "orchestration.dbWithdraw" : "orchestration.dbStop")}</Button>}
@@ -210,8 +218,8 @@ export function FleetDatabaseSession({ generation, task, epoch, readOnly }: Prop
         <dl className="space-y-1 break-all" data-testid="fleet-db-selection">
           <dt>{t("orchestration.dbServer")}</dt>
           <dd>{t(target.environment === "test" ? "orchestration.dbTest" : "orchestration.dbDev")} · {endpoint(target)}</dd>
-          <dt>{t("orchestration.dbColumns")}</dt>
-          <dd className="font-mono">{target.columns.join(", ")}</dd>
+          <dt>{t(redis ? "orchestration.redisKeys" : "orchestration.dbColumns")}</dt>
+          <dd className="font-mono">{(target.redis ? target.redis.keys : target.columns).join(", ")}</dd>
         </dl>
         <AcpProxyFields mode={mode} includeSession={false} testIdPrefix="fleet-db-route"
           proxyUrl={route.mode === "custom" ? route.url : ""} onChange={(patch) => {
@@ -229,7 +237,7 @@ export function FleetDatabaseSession({ generation, task, epoch, readOnly }: Prop
     <ol className="space-y-2" data-testid="fleet-db-history">
       {history?.map((item) => <li key={item.operationId} className="break-words">
         <span className="text-[var(--taomni-text-muted)]">{new Date(item.updatedAtMs).toLocaleString()}</span>
-        <p role={item === active ? "status" : undefined}>{t(databaseStates[item.state])}</p>
+        <p role={item === active ? "status" : undefined}>{t(redis && item.state === "reading" ? "orchestration.redisReading" : redis && item.state === "failed" ? "orchestration.redisFailed" : databaseStates[item.state])}</p>
         {item.state === "ready" && <p>{t("orchestration.dbUntil", { time: new Date(item.expiresAtMs).toLocaleTimeString() })}</p>}
         <p className="break-all font-mono">{item.operationId}</p>
       </li>)}

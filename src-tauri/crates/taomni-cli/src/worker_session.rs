@@ -3,6 +3,8 @@
 use serde_json::{Value, json};
 use uuid::Uuid;
 
+const KEYS: &str = "redis.list_keys";
+const FLAG: &str = "redis.get";
 const MYSQL: &str = "db.mysql.describe";
 const DESCRIBE: &str = "db.postgres.describe";
 fn operation(s: &str) -> bool {
@@ -51,6 +53,8 @@ pub(super) fn parse(
     let params = match (name, id) {
         ("session-list", None) => json!({"action":"session.list"}),
         ("session-get", Some(id)) => json!({"action":"session.get","operationId":id}),
+        ("redis-list-keys", Some(id)) => json!({"action":KEYS,"operationId":id}),
+        ("redis-flag", Some(id)) => json!({"action":FLAG,"operationId":id}),
         ("mysql-describe", Some(id)) => json!({"action":MYSQL,"operationId":id}),
         ("postgres-describe", Some(id)) => json!({"action":DESCRIBE,"operationId":id}),
         _ => return Err(invalid()),
@@ -61,7 +65,7 @@ pub(super) fn parse(
 pub(super) fn expected(params: &Value) -> Option<Value> {
     matches!(
         params["action"].as_str(),
-        Some("session.list" | "session.get" | DESCRIBE | MYSQL)
+        Some("session.list" | "session.get" | DESCRIBE | MYSQL | KEYS | FLAG)
     )
     .then(|| params.clone())
 }
@@ -74,13 +78,20 @@ fn identifier(value: &Value) -> bool {
                 .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
     })
 }
+fn key(v: &Value) -> bool {
+    v.as_str()
+        .is_some_and(|s| s.len() <= 128 && s.split(':').all(|piece| identifier(&json!(piece))))
+}
 fn size(value: &Value, n: usize) -> bool {
     value.as_object().is_some_and(|fields| fields.len() == n)
 }
 fn status(item: &Value) -> bool {
     size(item, 4)
         && item["operationId"].as_str().is_some_and(operation)
-        && matches!(item["action"].as_str(), Some(DESCRIBE | MYSQL))
+        && matches!(
+            item["action"].as_str(),
+            Some(DESCRIBE | MYSQL | KEYS | FLAG)
+        )
         && matches!(item["state"].as_str(), Some("reading" | "ready"))
         && item["expiresAtMs"]
             .as_u64()
@@ -106,6 +117,22 @@ pub(super) fn valid(expected: &Value, response: &Value, request_id: &str) -> boo
                     .is_some_and(|v| v.len() <= 1 && v.iter().all(status))
         }
         Some("session.get") => status(body) && expected["operationId"] == body["operationId"],
+        Some(KEYS) => {
+            let mut unique = std::collections::HashSet::new();
+            size(body, 3)
+                && body["action"] == KEYS
+                && body["operationId"] == expected["operationId"]
+                && body["keys"].as_array().is_some_and(|list| {
+                    list.len() <= 16 && list.iter().all(|k| key(k) && unique.insert(k.as_str()))
+                })
+        }
+        Some(FLAG) => {
+            size(body, 4)
+                && body["action"] == FLAG
+                && body["operationId"] == expected["operationId"]
+                && key(&body["key"])
+                && body["value"].is_boolean()
+        }
         Some(DESCRIBE | MYSQL) => {
             let mut names = std::collections::HashSet::new();
             size(body, 5)
@@ -162,6 +189,8 @@ mod tests {
             ("session-get", "session.get"),
             ("postgres-describe", DESCRIBE),
             ("mysql-describe", MYSQL),
+            ("redis-flag", FLAG),
+            ("redis-list-keys", KEYS),
         ] {
             let cmd = format!("{name} --lease-stdin --operation-id {ID}");
             assert_eq!(
@@ -187,6 +216,38 @@ mod tests {
             "session-list --lease-stdin --operation-id id",
         ] {
             assert!(command(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn r136_redis_cli_never_accepts_a_key_selector_or_arbitrary_result() {
+        let key = "qa_flags:review";
+        for name in ["redis-flag", "redis-list-keys"] {
+            assert!(
+                command(&format!(
+                    "{name} --lease-stdin --operation-id {ID} --key {key}"
+                ))
+                .is_err()
+            );
+        }
+        let flag = json!({"action":FLAG,"operationId":ID});
+        let keys = json!({"action":KEYS,"operationId":ID});
+        let mut result = json!({"ok":true,"seq":"1","requestId":"x","result":{"action":FLAG,"operationId":ID,"key":key,"value":false}});
+        assert!(valid(&flag, &result, "x"));
+        assert!(!valid(&keys, &result, "x"));
+        result["result"]["value"] = json!("false");
+        assert!(!valid(&flag, &result, "x"));
+        result["result"] = json!({"action":KEYS,"operationId":ID,"keys":[key]});
+        assert!(valid(&keys, &result, "x"));
+        for bad in [
+            json!([key, key]),
+            json!(["a*"]),
+            json!(["x::y"]),
+            json!([1]),
+            json!(["x\n"]),
+        ] {
+            result["result"]["keys"] = bad;
+            assert!(!valid(&keys, &result, "x"));
         }
     }
 

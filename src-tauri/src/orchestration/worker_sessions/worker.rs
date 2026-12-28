@@ -10,7 +10,7 @@ pub(in crate::orchestration) fn matches_request(request: &OrchestrationRequest) 
     request.command == "domain.execute"
         && matches!(
             request.params["action"].as_str(),
-            Some("session.list" | "session.get" | ACTION | MYSQL)
+            Some("session.list" | "session.get" | ACTION | MYSQL | REDIS_KEYS | REDIS_GET)
         )
 }
 
@@ -42,7 +42,7 @@ impl OrchestrationService {
             access.worker(actor)?;
             if !list
                 && !get
-                && request.params != json!({"action":access.engine.action(),"operationId":op_id})
+                && request.params != json!({"action":access.scope.action(),"operationId":op_id})
             {
                 return Err(denied());
             }
@@ -71,15 +71,14 @@ impl OrchestrationService {
                 if op.stop.is_cancelled()||op.expires<=now_ms(){return Err(denied());}
                 if list || get {
                     let state=if data.is_some(){"ready"}else{"reading"};
-                    let item=json!({"operationId":op.id,"action":approval.access.engine.action(),"state":state,"expiresAtMs":op.expires});
+                    let item=json!({"operationId":op.id,"action":approval.access.scope.action(),"state":state,"expiresAtMs":op.expires});
                     let body=if list{json!({"items":[item]})}else{item};
                     return Ok((s.watermark_seq().map_err(|_|denied())?,body));
                 }
                 let output=data.as_ref().ok_or_else(denied)?;
                 let seq=op.transition(s,"consumed")?;
                 let target=&approval.source.target;
-                let answer=json!({"operationId":op.id,"action":approval.access.engine.action(),"schema":target.schema,
-                    "table":target.table,"columns":output.columns});
+                let answer=output.response(target,&op.id)?;
                 data.take();
                 Ok((seq,answer))
             })
