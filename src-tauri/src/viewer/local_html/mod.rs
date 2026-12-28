@@ -6,6 +6,7 @@ pub(crate) mod capability;
 pub(crate) mod context;
 pub(crate) mod document;
 pub(crate) mod live;
+pub(crate) mod owner;
 pub(crate) mod pending;
 pub(crate) mod protocol;
 pub(crate) mod resource;
