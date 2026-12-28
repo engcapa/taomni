@@ -7,6 +7,8 @@ from pathlib import Path
 def main():
     jobs = {name: job["result"] for name, job in json.loads(os.environ["QA_JOB_RESULTS"]).items()}
     required = {"macos-hosts"} if os.environ.get("QA_MACOS_BATCH_REQUIRED") == "true" else set()
+    if os.environ.get("QA_LINUX_OVERLAP_REQUIRED") == "true":
+        required.add("execute-linux-native-overlap")
     failures = {name for name, status in jobs.items() if status not in ("success", "skipped")}
     failures.update(name for name in required if jobs.get(name) != "success")
     root = Path("qa-ui-auto-report")

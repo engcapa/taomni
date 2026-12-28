@@ -1,6 +1,7 @@
 """Plan target-local package producers and native admission without changing selection."""
 from __future__ import annotations
 
+from collections import Counter
 import json
 import os
 from pathlib import Path
@@ -73,6 +74,26 @@ def macos_batch(plan, key, workflow_sha):
     return result if len(result) > 1 else {}
 
 
+def linux_waves(scope, native, primary, signed):
+    """Use the four slots released by frontend contracts for a second long wave.
+
+    Each matrix first runs four package-independent jobs. Its remaining
+    consumers still resolve their own exact packages at execution time.
+    """
+    if scope != "all" or len(primary) < 8 or len(signed) != 8:
+        return primary, signed, []
+    profiles = Counter(row["linux_profile"] for row in primary[:8])
+    seconds = {e["id"]: e["estimated_seconds"] for e in native}
+    if (len(profiles) != 4 or set(profiles.values()) != {2}
+            or Counter(row["linux_profile"] for row in signed) != profiles
+            or any(not row["id"].endswith("-dual-display") for row in primary[8:])
+            or seconds[primary[7]["id"]] < max(3600, seconds[signed[0]["id"]])):
+        return primary, signed, []
+    first = primary[:4] + signed[:4] + primary[8:]
+    second = primary[4:8] + signed[4:]
+    return first, [], second
+
+
 def lanes(plan, platform, key, pinned_mail=False):
     packages = producers(plan["builds"], platform, key, pinned_mail)
     native = sorted((e for e in plan["entries"] if e["mode"] == "native"
@@ -96,7 +117,11 @@ def lanes(plan, platform, key, pinned_mail=False):
     if not common:
         primary = [{k: e[k] for k in MATRIX_FIELDS} for e in native]
         extra = []
+    queues = {}
+    if platform == "linux":
+        primary, extra, queues["overlap"] = linux_waves(plan["scope"], native, primary, extra)
     return {
+        **queues,
         "early": primary,
         "extra": extra,
         "shared": [v for cap, v in packages.items() if cap in common],

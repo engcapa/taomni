@@ -311,6 +311,16 @@ three-hour deadline. The batched ARM64 plan admits two early native jobs
 and three shared package calls. After both signing waves it admits two
 browser jobs and one additional native job alongside the early jobs.
 Other signed runs keep their separate builders and bounded admission.
+
+On full four-desktop Linux runs with two long unsigned shards and two
+shorter signed shards per desktop, the first matrix starts four long
+shards at build completion. A second matrix can start four more once
+the four frontend contract jobs have finished. Each matrix schedules
+its signed shards next. The small dual-display jobs follow in the first
+matrix. Each runner still executes just its own original shard and
+checks every required artifact. A frontend contract failure still fails
+the aggregate. Other layouts use the shared package gate for extra slots.
+
 Other workflows share the same account capacity. Scheduled runs wait up to 20
 minutes for earlier same-workflow runs before planning (fail-open).
 Native matrices list longer estimated shards first. Rust RDP/dual-display

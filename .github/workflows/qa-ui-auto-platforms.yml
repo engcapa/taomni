@@ -288,7 +288,7 @@ jobs:
         run: python -m unittest test_language_startup_observer test_sdk_startup_probe test_workspace_slow_sdk test_sdk_editor_input test_sdk_action_trace test_file_open_probe test_workspace_stage_trace test_project_tree_reveal test_browser_tracing test_workspace_tab_reveal test_native_contenteditable test_native_paced_input test_rdp_deferred_clipboard
       - name: Signed input, duration and build cache contracts
         if: ${{ !cancelled() && steps.tool-deps.outcome == 'success' }}
-        run: python -m unittest test_qa_wait_artifact test_ci_live_monitor test_ci_collect_archives test_ci_lanes test_ci_macos_packages test_macos_serial_host test_native_wayland_button test_refresh_qa_durations test_ci_vendor_cache test_native_build_check test_frontend_cache
+        run: python -m unittest test_qa_wait_artifact test_ci_live_monitor test_ci_collect_archives test_ci_lanes test_ci_linux_overlap test_ci_macos_packages test_macos_serial_host test_native_wayland_button test_refresh_qa_durations test_ci_vendor_cache test_native_build_check test_frontend_cache
       - name: Linux package setup contracts
         if: ${{ !cancelled() && steps.tool-deps.outcome == 'success' }}
         run: python -m unittest test_ci_linux_setup test_ci_setup_protoc test_ci_cargo_artifact
@@ -328,6 +328,7 @@ jobs:
     outputs:
       linux_early: ${{ steps.lanes.outputs.linux_early }}
       linux_extra: ${{ steps.lanes.outputs.linux_extra }}
+      linux_overlap: ${{ steps.lanes.outputs.linux_overlap }}
       linux_shared: ${{ steps.lanes.outputs.linux_shared }}
       linux_independent: ${{ steps.lanes.outputs.linux_independent }}
       windows_early: ${{ steps.lanes.outputs.windows_early }}
@@ -457,7 +458,7 @@ jobs:
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.linux_shared) }}
     uses: ./.github/workflows/qa-modular-packages.yml
-    with:
+    with: &linux-module-inputs
       head: ${{ needs.plan.outputs.head }}
       module: ${{ matrix.module }}
       artifact_key: ${{ matrix.key }}
@@ -476,7 +477,7 @@ jobs:
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.windows_shared) }}
     uses: ./.github/workflows/qa-modular-packages.yml
-    with:
+    with: &windows-module-inputs
       head: ${{ needs.plan.outputs.head }}
       module: ${{ matrix.module }}
       artifact_key: ${{ matrix.key }}
@@ -505,7 +506,7 @@ jobs:
       max-parallel: ${{ needs.plan.outputs.macos_batch != '' && 3 || 2 }}
       matrix: ${{ fromJSON(needs.plan.outputs.macos_shared) }}
     uses: ./.github/workflows/qa-modular-packages.yml
-    with:
+    with: &macos-module-inputs
       head: ${{ needs.plan.outputs.head }}
       module: ${{ matrix.module }}
       artifact_key: ${{ matrix.key }}
@@ -528,13 +529,7 @@ jobs:
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.linux_independent) }}
     uses: ./.github/workflows/qa-modular-packages.yml
-    with:
-      head: ${{ needs.plan.outputs.head }}
-      module: ${{ matrix.module }}
-      artifact_key: ${{ matrix.key }}
-      macos_runner: ${{ inputs.macos_runner || 'macos-15' }}
-      native_builds: ${{ needs.plan.outputs.linux_build_matrix }}
-      native_macos_signing: ${{ matrix.apple }}
+    with: *linux-module-inputs
     secrets:
       TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
       TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
@@ -547,13 +542,7 @@ jobs:
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.windows_independent) }}
     uses: ./.github/workflows/qa-modular-packages.yml
-    with:
-      head: ${{ needs.plan.outputs.head }}
-      module: ${{ matrix.module }}
-      artifact_key: ${{ matrix.key }}
-      macos_runner: ${{ inputs.macos_runner || 'macos-15' }}
-      native_builds: ${{ needs.plan.outputs.windows_build_matrix }}
-      native_macos_signing: ${{ matrix.apple }}
+    with: *windows-module-inputs
     secrets:
       TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
       TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
@@ -569,14 +558,7 @@ jobs:
       max-parallel: 2
       matrix: ${{ fromJSON(needs.plan.outputs.macos_independent) }}
     uses: ./.github/workflows/qa-modular-packages.yml
-    with:
-      head: ${{ needs.plan.outputs.head }}
-      module: ${{ matrix.module }}
-      artifact_key: ${{ matrix.key }}
-      macos_runner: ${{ inputs.macos_runner || 'macos-15' }}
-      native_builds: ${{ needs.plan.outputs.macos_build_matrix }}
-      staged_macos_host: ${{ matrix.staged }}
-      native_macos_signing: ${{ matrix.apple }}
+    with: *macos-module-inputs
     secrets:
       TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
       TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
@@ -712,6 +694,20 @@ jobs:
     with:
       max_parallel: 4
       matrix: ${{ needs.plan.outputs.linux_extra }}
+      pinned_browser_mail: ${{ needs.plan.outputs.pinned_browser_mail == 'true' }}
+      first_release_run: ${{ inputs.first_release_run }}
+      head: ${{ needs.plan.outputs.head }}
+      artifact_key: ${{ needs.plan.outputs.artifact_key }}
+      operation: run
+      workspace_stage_trace: ${{ inputs.workspace_stage_trace || false }}
+
+  execute-linux-native-overlap:
+    needs: [plan, build-linux, frontend-contracts]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.build-linux.result == 'success' && needs.plan.outputs.linux_overlap != '' }}
+    uses: ./.github/workflows/qa-ui-auto-entry.yml
+    with:
+      max_parallel: 4
+      matrix: ${{ needs.plan.outputs.linux_overlap }}
       pinned_browser_mail: ${{ needs.plan.outputs.pinned_browser_mail == 'true' }}
       first_release_run: ${{ inputs.first_release_run }}
       head: ${{ needs.plan.outputs.head }}
@@ -903,7 +899,7 @@ jobs:
       checks: read
     name: qa-ui-auto-platforms-result
     if: always() && needs.plan.result != 'skipped'
-    needs: [plan, zmodem-platforms, zmodem-live, tool-contracts, sftp-contracts, selected-build-checks, frontend-contracts, packages-linux-shared, packages-windows-shared, macos-hosts, packages-macos-shared, packages-linux-independent, packages-windows-independent, packages-macos-independent, execute-linux-native-extra, execute-windows-native-extra, execute-macos-native-extra, taoffice-visio-browser-frontend, taoffice-image-browser-frontend, taoffice-word-browser-frontend, taoffice-ppt-browser-frontend, taoffice-pdf-browser-frontend, taoffice-excel-browser-frontend, execute-browser, execute-macos-browser, build-linux, build-windows, build-macos, execute-linux-native, execute-windows-native, execute-macos-native, native-contracts]
+    needs: [plan, zmodem-platforms, zmodem-live, tool-contracts, sftp-contracts, selected-build-checks, frontend-contracts, packages-linux-shared, packages-windows-shared, macos-hosts, packages-macos-shared, packages-linux-independent, packages-windows-independent, packages-macos-independent, execute-linux-native-extra, execute-linux-native-overlap, execute-windows-native-extra, execute-macos-native-extra, taoffice-visio-browser-frontend, taoffice-image-browser-frontend, taoffice-word-browser-frontend, taoffice-ppt-browser-frontend, taoffice-pdf-browser-frontend, taoffice-excel-browser-frontend, execute-browser, execute-macos-browser, build-linux, build-windows, build-macos, execute-linux-native, execute-windows-native, execute-macos-native, native-contracts]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -958,6 +954,7 @@ jobs:
         if: always() && needs.plan.result == 'success'
         env:
           QA_JOB_RESULTS: ${{ toJSON(needs) }}
+          QA_LINUX_OVERLAP_REQUIRED: ${{ needs.plan.outputs.linux_overlap != '' }}
           QA_MACOS_BATCH_REQUIRED: ${{ needs.plan.outputs.macos_batch != '' }}
         run: python -m qa_ui_auto.ci_job_results
       - name: Identify unassigned ARM64 jobs and prepare exact recovery inputs
