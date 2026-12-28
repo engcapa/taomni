@@ -1,4 +1,15 @@
 export const automationEN = {
+  undoShow: "Review document changes",
+  undoHide: "Hide document changes",
+  undoHistoryHint: "Read-only check of recent worker edits with recovery records. No files were changed.",
+  undoHistoryError: "Could not verify these changes. Check the task and unlock the profile before retrying.",
+  undoEmpty: "No linked recovery records for this task.",
+  undoMore: "Only the ten most recent records are shown.",
+  undoReady: "Edited file and backup match. Undo still requires approval.",
+  undoStaged: "Undo interrupted before publication. Keep the worktree for manual recovery.",
+  undoUnrecorded: "Restored content found without a completion receipt. Review before retrying.",
+  undoRestored: "Undo confirmed. The previous contents are back in place.",
+  undoUnknown: "File identity or recovery state could not be verified. Do not retry automatically.",
   budgetClosingChanged: "The closing amounts changed. No new period was opened. Read the budget and confirm again.",
   budgetRenewalUnconfirmed: "Could not confirm the closing amounts. Read this budget again before making another change.",
   showClosedPeriods: "Review closed periods ({count})",
@@ -112,6 +123,17 @@ export const automationEN = {
 };
 
 export const automationZHCN = {
+  undoShow: "核对文档变更",
+  undoHide: "收起文档变更",
+  undoHistoryHint: "只读核对近期有恢复记录的工作进程编辑，未更改文件。",
+  undoHistoryError: "无法核对文档变更。请确认任务并解锁当前配置后重试。",
+  undoEmpty: "当前任务暂无关联的恢复记录。",
+  undoMore: "仅显示最近十条记录。",
+  undoReady: "编辑后的文件和备份均匹配，撤销仍需审批。",
+  undoStaged: "撤销在发布前中断，请保留工作树以便人工恢复。",
+  undoUnrecorded: "已发现还原的内容，但缺少完成回执。请先核对再决定是否重试。",
+  undoRestored: "已确认撤销，原内容已恢复。",
+  undoUnknown: "无法核验文件身份或恢复状态，请勿自动重试。",
   budgetClosingChanged: "结账金额已变化，未开启新周期。请重新查询预算并确认。",
   budgetRenewalUnconfirmed: "无法核实结账金额。请重新查询这项预算，再决定是否更改。",
   showClosedPeriods: "查看已结束的周期（{count}）",

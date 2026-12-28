@@ -93,6 +93,8 @@ fn target(profile: &Path, args: &Value, binding: &str) -> Result<Target> {
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Ticket {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    history: Option<history::Location>,
     scope: String,
     name: String,
     saved: Identity,
@@ -116,6 +118,7 @@ pub(super) fn register(
     args: &Value,
     binding: &str,
     receipt: &mut Value,
+    dispatch: Option<&str>,
     now: i64,
 ) -> Result<()> {
     let Some(path) = receipt["undoBackupPath"].as_str() else {
@@ -136,6 +139,13 @@ pub(super) fn register(
         return Err(unknown());
     }
     let ticket = Ticket {
+        history: dispatch.map(|id| history::Location {
+            dispatch: id.into(),
+            generation: store.generation().into(),
+            relative: args["path"].as_str().unwrap_or_default().into(),
+            binding: binding.into(),
+            created: now,
+        }),
         scope: target.scope,
         name: name.into(),
         saved,
@@ -331,6 +341,9 @@ pub(super) fn request_approval(
     )
 }
 
+#[path = "document_history.rs"]
+pub(crate) mod history;
+
 #[path = "document_review.rs"]
 pub(super) mod review;
 
@@ -491,7 +504,7 @@ fn r72_undo_status_observes_interrupted_publication_without_changing_files() {
     let mut receipt = json!({"undoBackupPath":backup,"sha256":digest("current")});
     let mut args = json!({"action":"document.edit","worktreeRoot":root,"path":"doc.txt",
         "expectedSha256":digest("original")});
-    register(&store, &profile, &args, "binding", &mut receipt, 1).unwrap();
+    register(&store, &profile, &args, "binding", &mut receipt, None, 1).unwrap();
     args["undoId"] = receipt["undoId"].clone();
     args["restoreSha256"] = args["expectedSha256"].clone();
     args["expectedSha256"] = receipt["sha256"].clone();

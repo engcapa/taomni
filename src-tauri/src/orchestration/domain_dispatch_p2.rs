@@ -489,6 +489,7 @@ pub(super) fn execute_p2_domain_command(
                     &sanitized_params,
                     binding,
                     &mut receipt,
+                    principal.dispatch_id.as_deref(),
                     now,
                 )?;
             }

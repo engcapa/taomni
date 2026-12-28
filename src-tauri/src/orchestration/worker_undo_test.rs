@@ -54,6 +54,37 @@ pub(super) fn worker_undo(
     assert_eq!(receipt["path"], "ticket.md");
     assert!(receipt["undoId"].is_string());
     assert!(receipt.get("undoBackupPath").is_none());
+    use crate::orchestration::document_undo::history;
+    let task = service
+        .with_store(|s| {
+            Ok(s.conn
+                .query_row(
+                    "SELECT task_id FROM dispatches WHERE id=?1",
+                    [worker.dispatch_id.as_deref().unwrap()],
+                    |r| r.get::<_, String>(0),
+                )
+                .unwrap())
+        })
+        .unwrap();
+    let epoch = service.capture_request_epoch(history::COMMAND).unwrap();
+    let inspect = |window, task| history::read(service, window, epoch, service.generation(), task);
+    assert!(inspect("other", &task).is_err());
+    assert!(history::read(service, "main", epoch + 1, service.generation(), &task).is_err());
+    assert_eq!(inspect("main", "unrelated").unwrap()["items"], json!([]));
+    let page = inspect("main", &task).unwrap();
+    assert_eq!(page["items"][0]["state"], "ready");
+    assert_eq!(page["items"][0]["path"], "ticket.md");
+    assert_eq!(page["items"][0]["id"], receipt["undoId"]);
+    for private in [
+        "replacement",
+        "approved",
+        "binding",
+        "document-undo",
+        &digest("approved"),
+        root.to_str().unwrap(),
+    ] {
+        assert!(!page.to_string().contains(private));
+    }
     let mut undo = json!({"action":"document.edit","path":"ticket.md","undoId":receipt["undoId"],
         "expectedSha256":digest("replacement"),"restoreSha256":digest("approved")});
     let mut check = undo.clone();
@@ -126,6 +157,10 @@ pub(super) fn worker_undo(
         "approved"
     );
     assert!(!send("worker-twice", undo).ok);
+    assert_eq!(
+        inspect("main", &task).unwrap()["items"][0]["state"],
+        "restored"
+    );
     assert_eq!(
         send("worker-observe-after", check).result.unwrap()["undoStatus"],
         "restored"

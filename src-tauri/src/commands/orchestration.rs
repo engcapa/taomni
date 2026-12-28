@@ -228,6 +228,37 @@ pub(crate) async fn orchestration_cli_receipt(
 }
 
 #[tauri::command]
+pub(crate) async fn orchestration_document_history(
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    generation: String,
+    task_id: String,
+) -> Result<serde_json::Value, String> {
+    #[cfg(not(unix))]
+    {
+        let _ = (window, state, generation, task_id);
+        Err("orch.error.scopeDenied".into())
+    }
+    #[cfg(unix)]
+    {
+        use crate::orchestration::document_undo::history::{COMMAND, read};
+        let label = window.label().to_owned();
+        if label != "main" {
+            return Err("orch.error.scopeDenied".into());
+        }
+        let service = state.core.orchestration.service().clone();
+        let epoch = service
+            .capture_request_epoch(COMMAND)
+            .map_err(|e| e.message_key)?;
+        tauri::async_runtime::spawn_blocking(move || {
+            read(&service, &label, epoch, &generation, &task_id).map_err(|e| e.message_key)
+        })
+        .await
+        .map_err(|_| "orch.error.documentUndoUnknown".to_owned())?
+    }
+}
+
+#[tauri::command]
 pub(crate) async fn orchestration_billing_history(
     window: WebviewWindow,
     state: State<'_, AppState>,
@@ -254,6 +285,7 @@ pub(super) fn handles(command: &str) -> bool {
     matches!(
         command,
         "orchestration_cli"
+            | "orchestration_document_history"
             | "orchestration_billing_history"
             | "orchestration_cli_receipt"
             | "orchestration_request"
@@ -265,6 +297,7 @@ pub(super) fn handles(command: &str) -> bool {
 pub(super) fn handle(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
     let handler: fn(tauri::ipc::Invoke<tauri::Wry>) -> bool = tauri::generate_handler![
         crate::commands::orchestration::orchestration_cli,
+        crate::commands::orchestration::orchestration_document_history,
         crate::commands::orchestration::orchestration_billing_history,
         crate::commands::orchestration::orchestration_cli_receipt,
         crate::commands::orchestration::orchestration_request,

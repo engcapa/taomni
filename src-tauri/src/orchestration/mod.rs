@@ -51,7 +51,7 @@ mod dispatch_cmd;
 mod dispatch_ext;
 mod dispatch_recovery;
 #[cfg(unix)]
-mod document_undo;
+pub(crate) mod document_undo;
 mod docx_projection;
 mod docx_read;
 pub mod domain_auth;

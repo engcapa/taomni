@@ -62,3 +62,15 @@ export function billingHistoryFixture(args: Record<string, unknown>, generation:
     }],
   };
 }
+
+export function documentHistoryFixture(args: Record<string, unknown>, generation: string) {
+  if (new URLSearchParams(window.location.search).get("fleetFixture") !== "run-tools"
+    || args.generation !== generation || args.taskId !== "T-141") throw new Error("History unavailable");
+  return {
+    generation, taskId: args.taskId, readOnly: true, more: false,
+    items: ["staged", "published_unrecorded", "restored", "ready", "unknown"].map((state, i) => ({
+      id: "12345678-1234-4123-8123-12345678901" + i, createdAtMs: 1796000000000 - i,
+      path: "notes/preview-" + i + ".md", state,
+    })),
+  };
+}

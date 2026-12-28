@@ -14,7 +14,7 @@ import type {
 import { addDocumentReview, cliFixture, localReceiptFixture, resetCliFixture } from "./orchestrationCli";
 import { retentionFixture, resetRetentionFixture } from "./orchestrationRetention";
 import { handleP3StubCommand, resetP3StubState } from "./orchestrationP3";
-import { billingHistoryFixture, usagePricingFixture, usageSummaryFixture } from "./orchestrationUsage";
+import { documentHistoryFixture, billingHistoryFixture, usagePricingFixture, usageSummaryFixture } from "./orchestrationUsage";
 import { budgetRenewalFixtureActive, handleBudgetRenewalFixture, handleAutomationFixture, resetBudgetRenewalFixture } from "./orchestrationBudget";
 
 const SAMPLE_DIFF_LINES = [
@@ -246,7 +246,7 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
       tasks: state.tasks.map((task) => ({
         ...task,
         ...(fixture === "run-tools" && task.id === "T-141"
-          ? { dispatchState: "active" as const, requestedScope: [...(task.requestedScope ?? []), "redis.info_readonly", "viewer.read_docx", "fs.stat"] } : {}),
+          ? { dispatchState: "active" as const, requestedScope: [...(task.requestedScope ?? []), "redis.info_readonly", "viewer.read_docx", "fs.stat", "document.edit"] } : {}),
         ...(fixture === "frozen-run" && task.id === "T-141"
           ? { state: "failed" as const, dispatchState: "fenced" as const, failureReason: "EXIT_UNVERIFIED" } : {}),
         slotHeld: task.state === "running",
@@ -268,6 +268,7 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
     };
     return snapshot as unknown as T;
   }
+  if (cmd === "orchestration_document_history") return documentHistoryFixture(args, state.generation) as T;
   if (cmd === "orchestration_billing_history") return billingHistoryFixture(args, state.generation) as T;
   if (cmd === "orchestration_cli_receipt") return localReceiptFixture(args) as T;
   if (cmd === "orchestration_cli") return cliFixture(args) as T;
@@ -764,7 +765,7 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
 
     if (command === "race.create" || command === "handover.decide" || command === "trigger.register" ||
       command === "budget.status" || command === "budget.set" || command === "usage.billing_import" ||
-      (command === "domain.execute" && ["session.grant.status", "session.grant.revoke", "redis.info_readonly", "git.branch", "db.describe_table", "viewer.read_docx", "fs.stat"].includes(String(params.action)))) {
+      (command === "domain.execute" && ["session.grant.status", "session.grant.revoke", "redis.info_readonly", "git.branch", "db.describe_table", "viewer.read_docx", "fs.stat", "document.edit"].includes(String(params.action)))) {
       return { ok: false, requestId, error: { code: "TOOL_UNAVAILABLE", retryable: false,
         messageKey: "orch.error.previewOnly" } } as T;
     }

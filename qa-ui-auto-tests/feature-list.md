@@ -16578,6 +16578,14 @@ controls:
   selector: '[data-testid="fleet-request-document-edit"]'
   kind: interactive
   optional: true
+- id: fleet-document-history
+  selector: '[data-testid="fleet-document-history"]'
+  kind: interactive
+  optional: true
+- id: fleet-document-report
+  selector: '[data-testid="fleet-document-report"]'
+  kind: display
+  optional: true
 - id: fleet-approve-document-edit
   selector: '[data-testid="fleet-approve-document-edit"]'
   kind: interactive

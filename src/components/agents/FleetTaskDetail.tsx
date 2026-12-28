@@ -6,6 +6,7 @@ import {
   RotateCcw,
   Square,
 } from "lucide-react";
+import { FleetDocumentHistory } from "./FleetDocumentHistory";
 import { FleetRetention } from "./FleetRetention";
 import { FleetContinueRun } from "./FleetContinueRun";
 import { useT } from "../../lib/i18n";
@@ -254,6 +255,10 @@ export function FleetTaskDetail({
 
       {archived && run && connected && label === "main" &&
         <FleetRetention key={JSON.stringify([generation, run.id, task.id])} runId={run.id} generation={generation} />}
+
+      {connected && label === "main" && proposals && !frozen && !task.planOnly &&
+        task.requestedScope?.includes("document.edit") &&
+        <FleetDocumentHistory generation={generation} taskId={task.id} />}
 
       {task.review && <SectionTabs className="flex gap-4 border-b border-[var(--taomni-card-border)]" aria-label={t("orchestration.thread")}>
         {([false, true] as const).map((changes) => (

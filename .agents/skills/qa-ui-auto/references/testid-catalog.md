@@ -4019,6 +4019,8 @@
 - `[data-testid="fleet-cli-receipt-check"]` — interactive [optional] — F-WS-6.fleet-cli-receipt-check
 - `[data-testid="fleet-cli-receipt-status"]` — display [optional] — F-WS-6.fleet-cli-receipt-status
 - `[data-testid="fleet-request-document-edit"]` — interactive [optional] — F-WS-6.fleet-request-document-edit
+- `[data-testid="fleet-document-history"]` — interactive [optional] — F-WS-6.fleet-document-history
+- `[data-testid="fleet-document-report"]` — display [optional] — F-WS-6.fleet-document-report
 - `[data-testid="fleet-approve-document-edit"]` — interactive [optional] — F-WS-6.fleet-approve-document-edit
 - `[data-testid="fleet-approval-prev"]` — interactive [optional] — F-WS-6.fleet-approval-prev
 - `[data-testid="fleet-approval-next"]` — interactive [optional] — F-WS-6.fleet-approval-next
