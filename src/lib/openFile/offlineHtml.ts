@@ -13,10 +13,13 @@ export async function openOfflineHtml(request: OpenLocalHtmlRequest): Promise<Pr
   if (request.stillCurrent?.() === false) return { kind: "stale" };
   if (!receipt.elsewhere) {
     const app = useAppStore.getState();
-    if (app.activeSideTab !== "browser") app.setActiveSideTab("browser");
+    if (app.activeSideTab !== "html-preview") app.setActiveSideTab("html-preview");
   }
   return receipt;
 }
+
+// Window-local menu actions target only the mounted document surface.
+export const CLOSE_HTML_PREVIEW = "taomni:close-html-preview";
 
 let receiving: Promise<void> | undefined;
 

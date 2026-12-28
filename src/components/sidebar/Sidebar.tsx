@@ -75,6 +75,7 @@ export function Sidebar({
         return <WorkspaceSidebar onOpenSessionPicker={() => openSessionPicker(activeWorkspaceId)} />;
       case "agents":
         return <AgentsSidebar />;
+      case "html-preview":
       case "explorer":
         // Explorer is a rail-only surface (U6): the old side panel duplicated
         // the in-tab navigation tree and was removed.

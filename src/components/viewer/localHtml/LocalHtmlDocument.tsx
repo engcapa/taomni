@@ -7,6 +7,7 @@ import { documentPathKey } from "../../../lib/openFile/pathIdentity";
 import { basename, parentPath, sftpOpenPath } from "../../../lib/sftp";
 import { isTauriRuntime } from "../../../lib/runtime";
 import { useDocumentStore } from "../../../stores/documentStore";
+import { registerZoomTarget } from "../../../lib/pageZoom";
 import { useT } from "../../../lib/i18n";
 import { EditorSurface } from "../EditorSurface";
 import {
@@ -87,6 +88,7 @@ export function LocalHtmlDocument({
   const [frameError, setFrameError] = useState("");
   const [pageVisible, setPageVisible] = useState(true);
   const [stageWidth, setStageWidth] = useState(0);
+  const previewRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const consoleId = useRef(0);
@@ -297,13 +299,25 @@ export function LocalHtmlDocument({
   const returnToEntry = () => {
     setUi((current) => ({ ...current, history: { entries: [initialRoute], index: 0 } }));
   };
-  const changeZoom = (direction: number) => {
+  const changeZoom = useCallback((direction: number) => {
     setUi((current) => {
       const index = HTML_ZOOM_VALUES.indexOf(current.zoom as (typeof HTML_ZOOM_VALUES)[number]);
       const next = HTML_ZOOM_VALUES[Math.max(0, Math.min(HTML_ZOOM_VALUES.length - 1, (index < 0 ? HTML_ZOOM_VALUES.indexOf(100) : index) + direction))];
       return { ...current, zoom: next };
     });
-  };
+  }, []);
+  useEffect(() => {
+    if (!visible || transferLocked || renderAccess) return;
+    return registerZoomTarget({
+      element: () => previewRef.current,
+      pageKeyboard: true,
+      change(action) {
+        if (action === "reset") setUi(current => ({ ...current, zoom: 100 }));
+        else changeZoom(action === "in" ? 1 : -1);
+      },
+    });
+  }, [visible, transferLocked, renderAccess, changeZoom]);
+
   const keyboard = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.nativeEvent.isComposing || event.ctrlKey || event.metaKey || event.altKey ||
       (event.target as HTMLElement).closest("input,textarea,select,[contenteditable=true],.cm-editor")) return;
@@ -326,6 +340,7 @@ export function LocalHtmlDocument({
 
   return (
     <div
+      ref={previewRef}
       className="fv html-preview"
       data-testid="html-preview"
       data-loaded={!!src && !loading && !frameLoading && !stageError && !frameError}

@@ -22,7 +22,7 @@ vi.mock("../../../lib/clipboard", () => ({ writeText: mock.writeText }));
 vi.mock("../../../lib/openFile", () => ({ openFile: vi.fn() }));
 vi.mock("../../../lib/browser/openWebLink", () => ({ openWebLink: vi.fn() }));
 vi.mock("../../../lib/explorer/openExplorer", () => ({ openExplorer: vi.fn() }));
-vi.mock("../../../lib/openFile/offlineHtml", () => ({ offlineHtml: null }));
+vi.mock("../../../lib/openFile/offlineHtml", () => ({ offlineHtml: null, CLOSE_HTML_PREVIEW: "taomni:close-html-preview" }));
 
 const initial = useDocumentStore.getState();
 const file = (id: string, generation = 1): LocalHtmlPreview => ({
@@ -104,6 +104,20 @@ describe("standalone HTML document tabs", () => {
     expect(close).toHaveBeenCalledExactlyOnceWith(expect.anything(), file("a"));
     expect(active()).toHaveTextContent("b.html");
     expect(onEmpty).not.toHaveBeenCalled();
+  });
+
+  it("routes the main menu close to the current document once and ignores it in a child", async () => {
+    const main = await setup(["a", "b"]);
+    fireEvent.click(tabs()[1]);
+    act(() => { window.dispatchEvent(new Event("taomni:close-html-preview")); });
+    await waitFor(() => expect(tabs()).toHaveLength(1));
+    expect(main.close).toHaveBeenCalledExactlyOnceWith(expect.anything(), file("b"));
+    expect(active()).toHaveTextContent("a.html");
+    main.view.unmount();
+    const child = await setup(["c"], true);
+    act(() => { window.dispatchEvent(new Event("taomni:close-html-preview")); });
+    expect(child.close).not.toHaveBeenCalled();
+    expect(active()).toHaveTextContent("c.html");
   });
 
   it("provides a keyboard menu, returns focus and acts on the original inactive row", async () => {

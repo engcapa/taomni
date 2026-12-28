@@ -1,5 +1,6 @@
 import { isDocumentWorkspace } from "../../lib/documentWorkspaces";
 import { activeDocumentWorkspace, tabSurface } from "../../stores/app/tabSurface";
+import { CLOSE_HTML_PREVIEW } from "../../lib/openFile/offlineHtml";
 import { zoomFromMenu } from "../../lib/pageZoom";
 import type { AppCommand } from "../../components/menubar/commands";
 import type { Tab } from "../../types";
@@ -140,6 +141,10 @@ export function createHandleCommand(controllerContext: HandleCommandContext): (c
       case "close-active": {
         const app = useAppStore.getState();
         const mode = app.activeSideTab;
+        if (mode === "html-preview") {
+          window.dispatchEvent(new Event(CLOSE_HTML_PREVIEW));
+          break;
+        }
         if (mode === "browser") {
           // Browser tabs belong to the browser group, never to background
           // Sessions tabs; closing the last page shows the local new tab.

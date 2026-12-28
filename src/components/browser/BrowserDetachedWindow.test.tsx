@@ -26,7 +26,6 @@ vi.mock("../../lib/ipc/files", () => ({ selectSaveFilePath: vi.fn(async () => nu
 vi.mock("./local/LocalHtmlPane", () => ({
   LocalHtmlPane: () => <div data-testid="local-html-pane-stub" />,
 }));
-vi.mock("./local/LocalHtmlPendingPanel", () => ({ LocalHtmlPendingPanel: () => null }));
 
 vi.mock("../../lib/ipc/browser", async () => {
   const helper = await import("../../test/browserStubIpc");

@@ -6,7 +6,7 @@ import { getAppPlatform, isTauriRuntime } from "../../../lib/runtime";
 import { localPreviewFailure, orderedHtmlReferences, type LocalHtmlOwner } from "../../../lib/openFile/localHtmlOwner";
 import { closeHtmlSelection } from "../../../lib/openFile/localHtmlClose";
 import { useOfflineExit } from "../../../lib/openFile/localHtmlExit";
-import { offlineHtml } from "../../../lib/openFile/offlineHtml";
+import { CLOSE_HTML_PREVIEW, offlineHtml } from "../../../lib/openFile/offlineHtml";
 import { openWebLink } from "../../../lib/browser/openWebLink";
 import { Button } from "../../ui/Button";
 import { HtmlDocumentTabs } from "./HtmlDocumentTabs";
@@ -102,9 +102,16 @@ export function OfflineHtmlWorkspace({ owner = offlineHtml, tabStripHost, detach
         if (!running.current && index >= 0) owner.activate(tabs[(index + (event.shiftKey ? -1 : 1) + tabs.length) % tabs.length].id);
       }
     };
+    const close = () => {
+      if (!detached && state.activeId && !document.querySelector('[aria-modal="true"]')) void run("close", [state.activeId]);
+    };
+    window.addEventListener(CLOSE_HTML_PREVIEW, close);
     window.addEventListener("keydown", key, true);
-    return () => window.removeEventListener("keydown", key, true);
-  }, [owner, state, run]);
+    return () => {
+      window.removeEventListener(CLOSE_HTML_PREVIEW, close);
+      window.removeEventListener("keydown", key, true);
+    };
+  }, [owner, state, run, detached]);
 
   if (state.covered) return (
     <section role="status" className="html-doc-pending" data-testid="html-document-locked">

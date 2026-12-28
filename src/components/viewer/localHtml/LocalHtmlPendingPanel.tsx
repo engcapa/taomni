@@ -42,20 +42,26 @@ export function usePendingLocalHtmlCount(): number {
  * local references. Each card grants and opens only when the user clicks it;
  * no script, request or grant happens on mount.
  */
-export function LocalHtmlPendingPanel({ onOpened }: { onOpened?: (tabId: string) => void } = {}) {
+export function LocalHtmlPendingPanel({ onOpened, beginSelection }: {
+  onOpened?: (tabId: string) => void;
+  beginSelection?: () => AbortSignal;
+} = {}) {
   const t = useT();
   const pending = usePendingLocalHtml();
   const [busy, setBusy] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const opening = useRef(false);
 
-  const open = useCallback(async (ref: PendingLocalHtmlRef, targetPath = ref.path) => {
+  const open = useCallback(async (ref: PendingLocalHtmlRef, relocate = false) => {
     if (opening.current) return;
+    const signal = beginSelection?.();
     opening.current = true;
     setBusy(ref.docKey);
     setErrors((current) => { const next = { ...current }; delete next[ref.docKey]; return next; });
     try {
-      const stillCurrent = () => readPendingLocalHtml().some(item =>
+      const targetPath = relocate ? await selectFilePath(ref.path) : ref.path;
+      if (!targetPath) return;
+      const stillCurrent = () => !signal?.aborted && readPendingLocalHtml().some(item =>
         item.docKey === ref.docKey && item.path === ref.path && item.addedAt === ref.addedAt &&
         item.source === ref.source && item.readOnlyReason === ref.readOnlyReason);
       if (!stillCurrent()) return;
@@ -65,7 +71,7 @@ export function LocalHtmlPendingPanel({ onOpened }: { onOpened?: (tabId: string)
         originalPath: ref.path,
         source: ref.source,
         readOnlyReason: ref.readOnlyReason,
-        stillCurrent,
+        stillCurrent, signal,
         // A document key can exceed the IPC limit and is stable across retries.
         // Each explicit attempt uses a different grant and replay identity.
         requestId: `pending-${crypto.randomUUID()}`,
@@ -83,13 +89,7 @@ export function LocalHtmlPendingPanel({ onOpened }: { onOpened?: (tabId: string)
       opening.current = false;
       setBusy(null);
     }
-  }, [onOpened]);
-
-  const relocate = useCallback(async (ref: PendingLocalHtmlRef) => {
-    let picked: string | null = null;
-    try { picked = await selectFilePath(ref.path); } catch { picked = null; }
-    if (picked) await open(ref, picked);
-  }, [open]);
+  }, [onOpened, beginSelection]);
 
   if (!pending.length) return null;
   return (
@@ -100,17 +100,17 @@ export function LocalHtmlPendingPanel({ onOpened }: { onOpened?: (tabId: string)
           <FileCode2 aria-hidden="true" className="size-4" />
           <div className="html-pending-info">
             <div className="html-pending-name">{ref.name}{ref.readOnlyReason ? ` · ${t("html.readOnly")}` : ""}</div>
-            <div className="html-pending-path" data-testid="html-pending-path" title={ref.path}>{ref.path}</div>
+            <div className="html-pending-path taomni-mono" data-testid="html-pending-path" title={ref.path}>{ref.path}</div>
             {errors[ref.docKey] && <div className="html-pending-error" role="alert" data-testid="html-pending-error">{errors[ref.docKey]}</div>}
           </div>
           <div className="html-pending-actions">
-            <Button className="fv-button" data-testid="html-pending-open" disabled={!!busy} busy={busy === ref.docKey} onClick={() => void open(ref)}>
+            <Button data-testid="html-pending-open" disabled={!!busy} busy={busy === ref.docKey} onClick={() => void open(ref)}>
               <ShieldAlert aria-hidden="true" className="size-3.5" />{t("html.restoreOpen")}
             </Button>
-            <Button className="fv-button" data-testid="html-pending-relocate" disabled={!!busy} onClick={() => void relocate(ref)}>
+            <Button data-testid="html-pending-relocate" disabled={!!busy} onClick={() => void open(ref, true)}>
               <FolderOpen aria-hidden="true" className="size-3.5" />{t("html.relocate")}
             </Button>
-            <Button className="fv-button" data-testid="html-pending-remove" disabled={!!busy} onClick={() => removePendingLocalHtml(ref.docKey)}>
+            <Button data-testid="html-pending-remove" disabled={!!busy} onClick={() => removePendingLocalHtml(ref.docKey)}>
               <X aria-hidden="true" className="size-3.5" />{t("html.restoreRemove")}
             </Button>
           </div>

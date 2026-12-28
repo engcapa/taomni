@@ -1,16 +1,11 @@
-import { lazy, Suspense, useSyncExternalStore } from "react";
+import { lazy, Suspense } from "react";
 import { useT } from "../../lib/i18n";
-import { offlineHtml } from "../../lib/openFile/offlineHtml";
 import { BrowserCloseDialog } from "../../components/browser/BrowserCloseDialog";
 import { BrowserLeaveConfirmDialog } from "../../components/browser/BrowserLeaveConfirmDialog";
 
 const BrowserWorkspace = lazy(() =>
   import("../../components/browser/BrowserWorkspace").then((module) => ({ default: module.BrowserWorkspace })),
 );
-const OfflineHtmlWorkspace = lazy(() =>
-  import("../../components/viewer/localHtml/OfflineHtmlWorkspace").then(module => ({ default: module.OfflineHtmlWorkspace })),
-);
-
 export interface BrowserSurfaceSlotProps {
   active: boolean;
   tabStripHost: HTMLElement | null;
@@ -25,7 +20,6 @@ export interface BrowserSurfaceSlotProps {
  */
 export function BrowserSurfaceSlot({ active, tabStripHost }: BrowserSurfaceSlotProps) {
   const t = useT();
-  const local = useSyncExternalStore(offlineHtml.subscribe, offlineHtml.getSnapshot);
   const dialogs = (
     <>
       <BrowserCloseDialog />
@@ -47,9 +41,7 @@ export function BrowserSurfaceSlot({ active, tabStripHost }: BrowserSurfaceSlotP
           </div>
         )}
       >
-        {local.activeId || local.covered
-          ? <OfflineHtmlWorkspace tabStripHost={tabStripHost} />
-          : <BrowserWorkspace tabStripHost={tabStripHost} />}
+        <BrowserWorkspace tabStripHost={tabStripHost} />
       </Suspense>
     </div>
     {dialogs}

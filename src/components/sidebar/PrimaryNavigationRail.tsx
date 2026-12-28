@@ -2,6 +2,7 @@ import {
   Boxes,
   FolderOpen,
   AppWindow,
+  FileCode2,
   Home,
   KeyRound,
   MessageSquare,
@@ -10,7 +11,7 @@ import {
   Settings,
   Wrench,
 } from "lucide-react";
-import { Fragment, useState, type ReactNode } from "react";
+import { Fragment, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useWorkspacePlatformStore } from "../../stores/workspacePlatformStore";
 import { useMainRailHostStore } from "../../stores/mainRailHostStore";
 import { ContextMenu } from "../ContextMenu";
@@ -27,6 +28,8 @@ import { LanguageSwitcher } from "../window/LanguageSwitcher";
 import { useAppThemeI18nLabel } from "../../lib/i18n/labels";
 import { openExplorer } from "../../lib/explorer/openExplorer";
 import { useExplorerStore } from "../../stores/explorerStore";
+import { offlineHtml } from "../../lib/openFile/offlineHtml";
+import { usePendingLocalHtmlCount } from "../viewer/localHtml/LocalHtmlPendingPanel";
 import { openBrowserHome } from "../../lib/browser/openBrowser";
 
 import { OfficeWorkspaceDrawer } from "./OfficeWorkspaceDrawer";
@@ -78,6 +81,8 @@ export function PrimaryNavigationRail({
   const setStripeWidth = useToolWindowStripeStore((s) => s.setWidth);
   const toggleStripeNames = useToolWindowStripeStore((s) => s.toggleShowNames);
   const [railMenu, setRailMenu] = useState<{ x: number; y: number } | null>(null);
+  const html = useSyncExternalStore(offlineHtml.subscribe, offlineHtml.getSnapshot);
+  const pending = usePendingLocalHtmlCount();
   const showNames = stripeSettings.showNames;
   // The shared editor owns workspace tools, including in an empty workspace.
   // It portals its real controls into railHostRef instead of duplicating them.
@@ -90,6 +95,12 @@ export function PrimaryNavigationRail({
     { mode: "notepad", testId: "side-tab-notepad", label: "Tao Notepad", icon: <NotebookPen /> },
     { mode: "tools", testId: "side-tab-tools", label: t("sidebar.sideTabTools"), icon: <Wrench /> },
   ];
+
+  if (html.activeId || html.covered || pending || activeSideTab === "html-preview") {
+    modes.splice(modes.findIndex(item => item.mode === "notepad"), 0, {
+      mode: "html-preview", testId: "side-tab-html-preview", label: t("html.workspaceTitle"), icon: <FileCode2 />,
+    });
+  }
 
   const activateMode = (mode: PrimaryNavMode, clickCount = 0) => {
     if (mode === "browser") {
@@ -109,7 +120,7 @@ export function PrimaryNavigationRail({
       else void openExplorer().catch((error) => useAppStore.getState().setStatusMessage(String(error)));
       return;
     }
-    if (mode === "home" || mode === "notepad") {
+    if (mode === "home" || mode === "html-preview" || mode === "notepad") {
       setActiveSideTab(mode);
       setSidebarCollapsed(true);
       return;

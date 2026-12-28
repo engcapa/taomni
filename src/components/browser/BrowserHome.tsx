@@ -12,7 +12,6 @@ import {
   useBrowserStore,
 } from "../../stores/browserStore";
 import { onBrowserLibraryChange } from "./bookmarks";
-import { LocalHtmlPendingPanel } from "./local/LocalHtmlPendingPanel";
 
 export interface BrowserHomeProps {
   tab: BrowserTab | null;
@@ -132,8 +131,6 @@ export function BrowserHome({ tab }: BrowserHomeProps) {
             </Button>
           </div>
         )}
-
-        <LocalHtmlPendingPanel />
 
         {loadFailed && (
           <div className="browser-panel-error" role="alert">

@@ -17,7 +17,7 @@ steps:
 - vault_first_run: bv2-offline-viewer
 - seed_storage: {key: taomni.browser.localHtmlPending.v1, value: '[{"docKey":"old-report","path":"${fixture.file_open_root}/report.html","name":"report.html","origin":"viewer-tabs","source":"local","addedAt":1,"allowNetwork":true,"token":"retired"}]'}
 - reload_window: null
-- click: '[data-testid="side-tab-browser"]'
+- click: '[data-testid="side-tab-html-preview"]'
 - wait_for: '[data-testid="html-pending-card"]'
 - assert_count: {selector: '[data-testid="html-frame"]', equal: 0}
 - click: '[data-testid="html-pending-open"]'
@@ -107,14 +107,14 @@ steps:
 - click: '[data-testid="window-close"]'
 - wait_for: '[data-testid="browser-close-dialog"]'
 - switch_window: {selector: '[data-testid="sidebar-rail"]', close_with: '[data-testid="browser-close-discard"]', timeout_sec: 30}
-- wait_for: '[data-testid="browser-home"]'
+- wait_for: '[data-testid="html-preview-home"]'
 - assert_count: {selector: '[data-testid="html-frame"], [data-testid="html-document-tab"], [data-testid="browser-tab"][data-kind="local"]', equal: 0}
 - assert_count: {selector: '[data-testid="html-pending-card"]', equal: 0}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/report.html', sha256: '${fixture.file_open_html_sha}'}
 - assert_no_runtime_errors: null
 - seed_storage: {key: taomni.browser.localHtmlPending.v1, value: '[{"docKey":"old-report","path":"${fixture.file_open_root}/report.html","name":"report.html","origin":"viewer-tabs","source":"local","addedAt":1,"allowNetwork":true,"token":"retired"}]'}
 - reload_window: null
-- click: '[data-testid="side-tab-browser"]'
+- click: '[data-testid="side-tab-html-preview"]'
 - wait_for: '[data-testid="html-pending-card"]'
 - assert_count: {selector: '[data-testid="html-frame"]', equal: 0}
 - click: '[data-testid="html-pending-open"]'
@@ -130,7 +130,7 @@ steps:
 - switch_window: {selector: '[data-testid="sidebar-rail"]', timeout_sec: 30}
 - seed_storage: {key: taomni.browser.localHtmlPending.v1, value: '[{"docKey":"old-report","path":"${fixture.file_open_root}/report.html","name":"report.html","origin":"viewer-tabs","source":"local","addedAt":1,"allowNetwork":true,"token":"retired"}]'}
 - reload_window: null
-- click: '[data-testid="side-tab-browser"]'
+- click: '[data-testid="side-tab-html-preview"]'
 - wait_for: '[data-testid="html-pending-card"]'
 - assert_count: {selector: '[data-testid="html-frame"]', equal: 0}
 - click: '[data-testid="html-pending-open"]'
@@ -143,7 +143,7 @@ steps:
 - assert_attribute: {selector: '[data-testid="html-frame"]', name: sandbox, equals: allow-scripts}
 - assert_no_runtime_errors: null
 - switch_window: {selector: '[data-testid="sidebar-rail"]', close_with: '[data-testid="window-close"]', timeout_sec: 30}
-- wait_for: '[data-testid="browser-home"]'
+- wait_for: '[data-testid="html-preview-home"]'
 - assert_count: {selector: '[data-testid="html-frame"], [data-testid="html-document-tab"], [data-testid="browser-tab"][data-kind="local"]', equal: 0}
 - assert_count: {selector: '[data-testid="html-pending-card"]', equal: 0}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/report.html', sha256: '${fixture.file_open_html_sha}'}

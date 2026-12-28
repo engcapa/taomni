@@ -46,6 +46,7 @@ import { ExplorerTabsFilter } from "../explorer/ExplorerTabsFilter";
 import { isDocumentWorkspace } from "../../lib/documentWorkspaces";
 import { activeExplorerTab } from "../../stores/explorerStore";
 import { WorkspaceTabsFilter } from "../workspace/WorkspaceTabsFilter";
+import { offlineHtml } from "../../lib/openFile/offlineHtml";
 import { useAppStore } from "../../stores/appStore";
 import { useWorkspacePlatformStore } from "../../stores/workspacePlatformStore";
 import { useSessionImportExport } from "../menubar/useSessionImportExport";
@@ -135,7 +136,9 @@ export function ControlBar({
     const commands = getWorkspaceCommands ? getWorkspaceCommands()?.items ?? [] : workspaceCommands;
     const workspace = useWorkspacePlatformStore.getState().getWorkspace();
     const mode = useAppStore.getState().activeSideTab;
-    const canCloseActiveTab = mode === "workspaces"
+    const canCloseActiveTab = mode === "html-preview"
+      ? !!offlineHtml.getSnapshot().activeId
+      : mode === "workspaces"
       ? !!workspace?.openTabs.find((tab) => tab.id === workspace.activeTabId)?.closable
       : mode === "browser"
         ? true
@@ -259,7 +262,7 @@ export function ControlBar({
       {ctx.render}
       {previewNode}
       <div className="flex items-center gap-1 px-1.5 shrink-0">
-        {activeSideTab !== "home" && activeSideTab !== "explorer" && activeSideTab !== "browser" && !isDocumentWorkspace(activeSideTab) && <BarButton
+        {activeSideTab !== "home" && activeSideTab !== "explorer" && activeSideTab !== "browser" && activeSideTab !== "html-preview" && !isDocumentWorkspace(activeSideTab) && <BarButton
           testId="toggle-left-sidebar"
           title={`${t("platform.toggleLeftSidebar")} (${IS_MAC ? "Cmd+B" : "Ctrl+B"})`}
           icon={leftSidebarCollapsed ? <PanelRight className="w-4 h-4" /> : <PanelLeft className="w-4 h-4" />}
@@ -281,10 +284,10 @@ export function ControlBar({
         <div
           data-testid="browser-tab-strip-host"
           ref={onBrowserTabStripHost}
-          hidden={activeSideTab !== "browser"}
-          className={activeSideTab === "browser" ? "min-w-0 flex-1 h-full" : "hidden"}
+          hidden={activeSideTab !== "browser" && activeSideTab !== "html-preview"}
+          className={activeSideTab === "browser" || activeSideTab === "html-preview" ? "min-w-0 flex-1 h-full" : "hidden"}
         />
-        {activeSideTab === "browser" ? null : activeSideTab === "workspaces" ? (
+        {activeSideTab === "browser" || activeSideTab === "html-preview" ? null : activeSideTab === "workspaces" ? (
           <div className="flex h-full min-w-0 items-center gap-1">
             <WorkspaceTabStrip />
           </div>
@@ -307,7 +310,7 @@ export function ControlBar({
       {/* Update hint sits just left of the tab-action group (centre-right of the
           bar). It only appears once a new version is staged. */}
       <UpdateHint />
-      {activeSideTab !== "browser" && (
+      {activeSideTab !== "browser" && activeSideTab !== "html-preview" && (
         <PlatformToolbarActions onOpenSearch={onOpenGlobalSearch} slotRef={slotRef} onDetachActiveTab={onDetachActiveTab}>
           {(activeSideTab === "sessions" || activeSideTab === "tools" || activeSideTab === "taoffice-mail") && <TabMore onDetachActiveTab={onDetachActiveTab} />}
           {activeSideTab === "workspaces" && <WorkspaceTabsFilter />}

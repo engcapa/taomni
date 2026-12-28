@@ -34,10 +34,6 @@ vi.mock("./local/LocalHtmlPane", () => ({
   ),
 }));
 
-vi.mock("./local/LocalHtmlPendingPanel", () => ({
-  LocalHtmlPendingPanel: () => null,
-}));
-
 vi.mock("../../lib/ipc/browser", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../lib/ipc/browser")>();
   // Import the stub lazily inside each call: the stub itself imports the

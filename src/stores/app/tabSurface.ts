@@ -64,8 +64,8 @@ export function selectSurface(s: AppState, mode: SideTab, target?: Tab): Partial
     ? s.sidebarCollapsed : s.sessionsSidebarCollapsed;
   const common = { activeSideTab: mode, lastSurfaceTabs, sessionsSidebarCollapsed,
     ...(mode !== s.activeSideTab ? { tabFilter: null } : {}) };
-  if (mode === "home" || mode === "explorer" || mode === "browser" || isDocumentWorkspace(mode) || mode === "workspaces" || mode === "agents") {
-    // The browser is a rail-only surface like Explorer: its left navigator has
+  if (mode === "home" || mode === "explorer" || mode === "browser" || mode === "html-preview" || isDocumentWorkspace(mode) || mode === "workspaces" || mode === "agents") {
+    // Preview surfaces are rail-only like Explorer: its left navigator has
     // no expandable panel, and the background Sessions tab stays selected so
     // returning restores the same work item and sidebar width.
     return { ...common, ...(target && { activeTabId: target.id }),
@@ -73,12 +73,12 @@ export function selectSurface(s: AppState, mode: SideTab, target?: Tab): Partial
         : mode === "workspaces" ? s.workspaceSidebarCollapsed : mode !== "agents" };
   }
   const candidates = surfaceTabs(s.tabs, mode);
-  // Browser mode never changes activeTabId, so returning to Sessions keeps the
-  // background session that was active before entering Browser instead of
+  // Viewing a page never changes activeTabId, so returning to Sessions keeps the
+  // background session that was active before opening a document instead of
   // falling back to a stale surface map.
-  const returningFromBrowser = s.activeSideTab === "browser";
+  const returningFromViewer = s.activeSideTab === "browser" || s.activeSideTab === "html-preview";
   const next = target
-    ?? (returningFromBrowser ? candidates.find((tab) => tab.id === s.activeTabId) : undefined)
+    ?? (returningFromViewer ? candidates.find((tab) => tab.id === s.activeTabId) : undefined)
     ?? candidates.find((tab) => tab.id === lastSurfaceTabs[mode])
     ?? candidates.at(-1);
   const activeTabId = next?.id ?? (mode === "sessions" ? s.tabs.find((tab) => tab.type === "welcome")?.id : null) ?? null;
@@ -87,7 +87,7 @@ export function selectSurface(s: AppState, mode: SideTab, target?: Tab): Partial
   }
   const fresh = next && next.id === s.sidebarCollapsedForNewTabId;
   const same = next && next.id === lastSurfaceTabs.sessions;
-  const collapsed = (returningFromBrowser ? sessionsSidebarCollapsed ?? false
+  const collapsed = (returningFromViewer ? sessionsSidebarCollapsed ?? false
     : same && sessionsSidebarCollapsed !== undefined && !target ? sessionsSidebarCollapsed
     : s.mergeToolWindowRail && next ? s.sidebarCollapsedByGroup[sidebarRailGroup(next.type)]
     : sessionsSidebarCollapsed ?? false);

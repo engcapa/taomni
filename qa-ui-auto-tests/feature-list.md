@@ -17586,6 +17586,12 @@ status: implemented
 area: files/viewer
 components: [ViewerShell, LiveWindow, GitSidebar, NotepadEditor, ImageViewer, MarkdownEditor, MarkdownImport, FileOpenSettings]
 files:
+  - src/layouts/main/HtmlPreviewSurface.tsx
+  - src/components/viewer/localHtml/**
+  - src/lib/ipc/localHtml*.ts
+  - src-tauri/src/commands/viewer_local_html.rs
+  - src-tauri/src/commands/viewer_local_html/**
+  - src-tauri/src/viewer/local_html/**
   - src/components/viewer/ModuleDocumentPane.tsx
   - src/components/viewer/DelimitedDocumentPane.tsx
   - src-tauri/src/viewer/tiff_preview.rs
@@ -17685,6 +17691,18 @@ files:
   - src/components/viewer/markdown/exportDocx.ts
   - src-tauri/src/viewer/mod.rs
 controls:
+  - id: side-tab-html-preview
+    selector: '[data-testid="side-tab-html-preview"]'
+    kind: interactive
+  - id: html-preview-home
+    selector: '[data-testid="html-preview-home"]'
+    kind: display
+  - id: html-preview-surface
+    selector: '[data-testid="html-preview-surface"]'
+    kind: display
+  - id: html-open-file
+    selector: '[data-testid="html-open-file"]'
+    kind: interactive
   - id: live-window
     selector: '[data-testid="live-window"]'
     kind: display

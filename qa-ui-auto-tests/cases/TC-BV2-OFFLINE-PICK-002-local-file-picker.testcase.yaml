@@ -1,0 +1,71 @@
+id: TC-BV2-OFFLINE-PICK-002
+title: Local HTML picker cancellation, rejection and recovery in native mode
+description: >-
+  TASK-01C. An old reference reveals the independent HTML surface without
+  loading it. Select a different file, close it by keyboard and return to
+  the untouched reference. The working session must stay separate.
+modes: [native]
+covers: [F-FILEOPEN-1, F-BROWSER-1]
+fixtures: [reset_db, file_open_files]
+tags: [p0, regression, local, viewer]
+ui_standard: [UI-OTH-03, UI-TAB-03, UI-SRF-01, UI-KEY-02]
+timeout_sec: 180
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: bv2-html-picker
+- seed_storage: {key: taomni.browser.localHtmlPending.v1, value: '[{"docKey":"pending","path":"${fixture.file_open_root}/batch.html","origin":"viewer-tabs","source":"local","addedAt":1}]'}
+- reload_window: null
+- click: '[data-testid="side-tab-html-preview"]'
+- wait_for: '[data-testid="html-preview-home"]'
+- assert_text: {selector: '[data-testid="html-pending-path"]', contains: batch.html}
+- assert_count: {selector: '[data-testid="html-frame"], [data-testid="browser-workspace"], [data-testid="expanded-sidebar-panel"]', equal: 0}
+- native_file_dialog: {kind: open, action: cancel, trigger: '[data-testid="html-open-file"]'}
+- wait_for: '[data-testid="html-open-file"]:enabled'
+- assert_visible: '[data-testid="html-preview-home"]'
+- assert_count: {selector: '[data-testid="html-frame"], [data-testid="html-document-tab"]', equal: 0}
+- native_file_dialog: {kind: open, action: choose, path: '${fixture.file_open_root}/notes.txt', trigger: '[data-testid="html-open-file"]'}
+- wait_for: '[data-testid="html-open-file"]:enabled'
+- assert_text: {selector: '[data-testid="html-preview-home"] [role="alert"]', contains: 'Only .html and .htm'}
+- assert_count: {selector: '[data-testid="html-frame"], [data-testid="html-document-tab"]', equal: 0}
+- native_file_dialog: {kind: open, action: choose, path: '${fixture.file_open_root}/report.html', trigger: '[data-testid="html-open-file"]'}
+- wait_for: '[data-testid="html-preview"][data-loaded="true"]'
+- assert_browser_tabs: {count: 1, kinds: [local], phases: [ready], active_title_contains: report.html, surface_detached: false}
+- assert_attribute: {selector: '[data-testid="html-frame"]', name: sandbox, equals: allow-scripts}
+- assert_text: {selector: '[data-testid="html-network-banner"]', contains: Network requests blocked}
+- click: '[data-testid="html-mode-split"]'
+- assert_text: {selector: '[data-testid="html-source"] .cm-content', contains: File open HTML}
+- press: {selector: '[data-testid="html-document-tab"] [role="tab"]', key: Mod+w}
+- wait_for: '[data-testid="html-preview-home"]'
+- assert_count: {selector: '[data-testid="html-frame"], [data-testid="html-document-tab"], [data-testid="browser-workspace"]', equal: 0}
+- assert_text: {selector: '[data-testid="html-pending-path"]', contains: batch.html}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/report.html', sha256: '${fixture.file_open_html_sha}'}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/batch.html', sha256: '${fixture.file_open_batch_sha}'}
+- assert_no_runtime_errors: null
+verification:
+  review: pending
+  requirements:
+  - id: V-01-SELECT
+    requirement: A cancelled or invalid selection cannot load a document and a later explicit valid selection works without consuming another reference.
+    ui_standard: [UI-OTH-03, UI-TAB-03, UI-SRF-01, UI-KEY-02]
+    actions: [3, 4, 5, 9, 13, 17, 22, 24]
+    checkpoints:
+    - {step: 7, expectation: 'The original file is offered for explicit recovery.'}
+    - {step: 8, expectation: 'No document, online group or left navigator is mounted.'}
+    - {step: 11, expectation: 'Cancelling leaves the picker available.'}
+    - {step: 12, expectation: 'Cancelling grants no document.'}
+    - {step: 15, expectation: 'A non-HTML selection is refused with a readable explanation.'}
+    - {step: 16, expectation: 'A rejected selection creates no document.'}
+    - {step: 19, expectation: 'The accepted file alone becomes the main document.'}
+    - {step: 20, expectation: 'The document retains its opaque sandbox.'}
+    - {step: 21, expectation: 'Network resources remain blocked.'}
+    - {step: 23, expectation: 'The selected report loads in the editor.'}
+    - {step: 26, expectation: 'The single close removed only the preview and did not reveal an online group.'}
+    - {step: 27, expectation: 'The original reference is still pending.'}
+    - {step: 28, expectation: 'The selected report is unchanged.'}
+    - {step: 29, expectation: 'The unselected file is unchanged.'}
+    - {step: 30, expectation: 'No runtime error occurred during the transition.'}
+    results: [7, 8, 11, 12, 15, 16, 19, 20, 21, 23, 26, 27, 28, 29, 30]
+  native:
+  - {check: File selection and storage, method: automated, reason: 'Use the OS chooser in the isolated profile and read the saved fixture from disk.'}
+  visual:
+  - {check: Recovery and error text, method: manual, reason: Check long paths and both themes at the smallest supported window.}
