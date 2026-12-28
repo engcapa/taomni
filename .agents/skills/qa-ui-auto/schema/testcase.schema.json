@@ -4365,6 +4365,10 @@
                   "const": true,
                   "description": "Explicitly approve the viewer close dialog's Keep draft action before a native cold restart."
                 },
+                "discard_offline_report": {
+                  "enum": ["main", "detached"],
+                  "description": "Only TC-BV2-OFFLINE-RESTART-001 on Windows. Review and discard the known dirty report in its exact original window before the required application confirmation."
+                },
                 "verify_mode_lease": {
                   "const": true,
                   "description": "TC-MODULES-009 starts a headless owner between desktop sessions and checks that a competing desktop is rejected."

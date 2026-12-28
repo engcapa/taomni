@@ -58,7 +58,7 @@
 | [00B](#task-00b) | 保留行为与旧断言台账 | 00A | V-01 | R-18 | IN_PROGRESS（`feat/browser-v2`，已核对保留版本逐步映射，最终替代与审查待 00A） |
 | [01A](#task-01a) | Core 授权、退出和锁定 | 00A | V-03 | R-01 | IN_PROGRESS（`feat/browser-v2`，用户允许独立可实施工作；前置未验收） |
 | [01B](#task-01b) | 应用代理与其他消费者解耦 | 01A | V-03、V-14 | R-04 | IN_PROGRESS（`feat/browser-v2`，Core 代理写事务及共享 staged Book 所有权已抽取；前置、最终授权与验收未完成） |
-| [01C](#task-01c) | 独立本地预览与授权 | 00B | V-01、V-02 | R-03 | IN_PROGRESS（`feat/browser-v2`，Core 恢复入口、独立文档标签及分离窗已实测，普通文件与工作区、附件、全应用退出和旧适配层仍待切换） |
+| [01C](#task-01c) | 独立本地预览与授权 | 00B | V-01、V-02 | R-03 | IN_PROGRESS（`feat/browser-v2`，Core 恢复入口、独立文档标签及分离窗已实测，普通文件与工作区、附件和旧适配层仍待切换） |
 | [01D](#task-01d) | 本地策略与备份兼容 | 01C | V-02、V-10 | R-02、R-03 | IN_PROGRESS（`feat/browser-v2`，独立策略行、普通身份目录窄解析、旧档兼容原语；生产迁移尚未接入、前置未验收） |
 | [01E](#task-01e) | 链接、Browser 会话与旧远控入口 | 01A、01C、01D | V-02、V-03、V-16 | R-02、R-15 | IN_PROGRESS（`feat/browser-v2`，书签分派、最近连接及 JSON/CSV 往返已接入；默认询问与旧在线入口切换待完成） |
 | [01F](#task-01f) | Core Settings 与预览 UI | 01B、01C、01D、01E | V-01、V-02、V-13 | R-03 | IN_PROGRESS（`feat/browser-v2`，已修正分离窗预览、键盘与字号，Settings 目录和深链已准备；最终组及强制离线待前置） |
@@ -127,7 +127,9 @@
 
 - **退出回执**　`95c17f1a3` 和 `9dea9b529` 处理旧 IPC 在原生完成通知后才返回的情况。提交、取消均须匹配原操作，避免旧回调丢弃新草稿、取消新提示或解除编辑器锁定。回归先复现两种错误，32 项相关单测均通过。TC-BV2-003 扩至 86 步，Windows Browser、Native 均通过，覆盖再次编辑和第四次退出时取消。原生通知竞态由单测控制时序，实际更新和 MFA 重启仍待验收，见[回执](development-checkpoints.md#exit-approval-and-regression-evidence)。
 
-- **独立文档参与退出**　Core 逐窗核对预览实例和文档代次，退出前重新检查并冻结，确认清理成功后才发出丢弃请求。新增 TC-BV2-OFFLINE-MAIN-001、TC-BV2-OFFLINE-EXIT-001，原始失败和重跑均见[开发记录](development-checkpoints.md#cp-01a--application-exit-for-offline-windows-2026-12-28)。Windows B 3/3、N 6/6，保留取消退出后的原文件与新旧两次编辑。真实退出、更新和 MFA 重启仍待验证。
+- **独立文档参与退出**　Core 逐窗核对预览实例和文档代次，退出前重新检查并冻结，确认清理成功后才发出丢弃请求。新增 TC-BV2-OFFLINE-MAIN-001、TC-BV2-OFFLINE-EXIT-001，原始失败和重跑均见[开发记录](development-checkpoints.md#cp-01a--application-exit-for-offline-windows-2026-12-28)。Windows B 3/3、N 6/6，保留取消退出后的原文件与新旧两次编辑。当时真实退出、更新和 MFA 重启仍待验证。
+
+- **退出与恢复副本**　主窗暂选丢弃后，用户仍可取消应用退出，但恢复副本已被删除。Windows B 与 N 均复现，分离窗对照通过。现按文档分别持有临时编辑锁，仅在退出提交后丢弃。新增 TC-BV2-OFFLINE-RESTART-001，原有两个退出用例同时加强。Windows B 3/3、N 8/8 通过，覆盖两次正常进程退出及同一隔离配置的三次启动，见[回执](development-checkpoints.md#cp-01a--recovery-until-committed-exit-2026-12-28)。更新及 MFA 重启仍待实测。
 
 <a id="task-01b"></a>
 ### TASK-01B　应用代理与其他消费者解耦
@@ -160,7 +162,7 @@
 - **离线前端事务与 Browser 观测**　`ipc/localHtml.ts` 只发送各操作白名单，`openFile/localHtmlOwner.ts` 串行处理授权、打开、取消回收与代次替换；实例作废后不接受旧结果，取消复用时保留原件。VFS 端复用独立资源生成器，临时副本不提供目录，锁定时释放全部 blob。TC-BV2-005 第 74 步保留原断言，新增直接调用离线事务并检查实际 VFS 正文、CSS、图片、CSP 和清理。`33ab5b327` 通过 129 项 Vitest、7 项探针测试、严格类型检查及 Windows Browser 7/7、Native 9/9，扩展 Vitest 934 项通过、3 项跳过。16 项用例摘要与回执均已核对，见[开发记录](development-checkpoints.md#cp-01c--typed-offline-viewer-and-vfs-2026-12-28)。普通打开、分离窗、签名附件和偏好接入仍未切换。
 - **共用文档界面**　`LocalHtmlDocument` 接管预览、源码、控制台、设备与外链确认，独立使用时只提供系统外链出口。旧适配层提供原有在线及目录控件。CodeMirror 保存与工具栏共用代次检查和刷新，拦截已处理的按键与输入法组合。TC-BV2-005 增至 147 步，新增键盘分栏、暗色 18px、控制台清空与保存后资源和隔离复核。168 项 Vitest、Windows Browser 8/8 和 Native 10/10 通过，见[回执与范围](development-checkpoints.md#cp-01c--shared-html-document-surface-2026-12-28)。
 
-- **独立离线窗口**　`3f62e1bf7` 撤销刷新、移交、销毁前的过期选择。恢复卡片已接入独立文档标签和 `html-preview-*` 窗口。TC-BV2-OFFLINE-001 用真实子窗检查取消草稿、显式重开和从主窗聚焦原件。Windows B 3/3，N 首轮 4/5（005 在初始化阶段超时），同构建最终 5/5。保留旧 TRANSFER 用例及 004 的在线组回归，详见[范围与回执](development-checkpoints.md#cp-01c--independent-offline-document-windows-2026-12-28)。尚未接入正式脚本偏好、签名 Mail 和全应用退出协议。
+- **独立离线窗口**　`3f62e1bf7` 撤销刷新、移交、销毁前的过期选择。恢复卡片已接入独立文档标签和 `html-preview-*` 窗口。TC-BV2-OFFLINE-001 用真实子窗检查取消草稿、显式重开和从主窗聚焦原件。Windows B 3/3，N 首轮 4/5（005 在初始化阶段超时），同构建最终 5/5。保留旧 TRANSFER 用例及 004 的在线组回归，详见[范围与回执](development-checkpoints.md#cp-01c--independent-offline-document-windows-2026-12-28)。后续已接入 01A 的逐窗退出、取消与真正退出后的草稿复核。正式脚本偏好、签名 Mail 和跨窗锁定仍待验证。
 
 <a id="task-01d"></a>
 ### TASK-01D　本地策略与备份兼容

@@ -110,10 +110,7 @@ export function LocalHtmlDocument({
 
   useEffect(() => {
     if (!transferLocked || readOnly) return undefined;
-    useDocumentStore.getState().setEditorReadOnly?.(path, true);
-    return () => {
-      useDocumentStore.getState().setEditorReadOnly?.(path, false);
-    };
+    return useDocumentStore.getState().holdEditor(path);
   }, [path, readOnly, transferLocked]);
 
   // Source document: restores drafts and preserves the dirty marker.

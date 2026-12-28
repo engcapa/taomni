@@ -7,7 +7,7 @@ import { LocalHtmlDocument } from "./LocalHtmlDocument";
 
 const state = vi.hoisted(() => ({
   doc: { key: "/docs/main.html", path: "/docs/main.html", content: "<h1>Test</h1>", readOnly: false },
-  open: vi.fn(), save: vi.fn(), checkExternal: vi.fn(), setEditorReadOnly: vi.fn(),
+  open: vi.fn(), save: vi.fn(), checkExternal: vi.fn(), holdEditor: vi.fn(), releaseEditor: vi.fn(),
 }));
 
 vi.mock("../../../stores/documentStore", () => {
@@ -43,6 +43,7 @@ function sendExternal(frame: HTMLIFrameElement, token = "first") {
 beforeEach(() => {
   vi.clearAllMocks();
   state.save.mockResolvedValue(undefined);
+  state.holdEditor.mockReturnValue(state.releaseEditor);
   setLocale("en");
   resetLocalHtmlTabUiState();
 });
@@ -84,7 +85,8 @@ describe("Core HTML document without a browser tab", () => {
     expect(screen.getByTestId("html-external-dialog")).toBeInTheDocument();
     view.rerender(<LocalHtmlDocument {...props} transferLocked />);
     expect(screen.queryByTestId("html-external-dialog")).toBeNull();
-    expect(state.setEditorReadOnly).toHaveBeenCalledWith(state.doc.path, true);
+    expect(state.holdEditor).toHaveBeenCalledWith(state.doc.path);
+    expect(state.releaseEditor).not.toHaveBeenCalled();
     sendExternal(frame);
     expect(screen.queryByTestId("html-external-dialog")).toBeNull();
     const source = screen.getByTestId("viewer-editor-content");
@@ -93,7 +95,7 @@ describe("Core HTML document without a browser tab", () => {
     expect(state.save).not.toHaveBeenCalled();
     expect(props.links.openWebLink).not.toHaveBeenCalled();
     view.rerender(<LocalHtmlDocument {...props} />);
-    expect(state.setEditorReadOnly).toHaveBeenLastCalledWith(state.doc.path, false);
+    expect(state.releaseEditor).toHaveBeenCalledOnce();
     expect(source).toHaveAttribute("contenteditable", "true");
   });
 

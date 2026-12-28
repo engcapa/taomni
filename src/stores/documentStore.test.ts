@@ -44,6 +44,61 @@ beforeEach(() => {
   vi.mocked(viewerReleaseTemp).mockResolvedValue();
 });
 describe("shared document owner", () => {
+  it("keeps the recovery draft while independent move and exit holds overlap", async () => {
+    await get().open(path);
+    get().edit(path, "draft under review");
+    const before = localStorage.getItem(VIEWER_DRAFTS_KEY);
+    expect(before).toContain("draft under review");
+    const first = get().holdEditor(path);
+    const second = get().holdEditor(path);
+    get().setEditorReadOnly(path, false);
+    get().edit(path, "ignored edit");
+    await get().save(path);
+    get().flushDrafts();
+    expect(viewerWriteText).not.toHaveBeenCalled();
+    expect(document().readOnly).toBe(true);
+    expect(document().content).toBe("draft under review");
+    expect(localStorage.getItem(VIEWER_DRAFTS_KEY)).toBe(before);
+    first();
+    first();
+    expect(document().readOnly).toBe(true);
+    second();
+    expect(document().readOnly).toBe(false);
+    get().release(path);
+    await get().open(path);
+    expect(document()).toMatchObject({ dirty: true, restored: true, content: "draft under review" });
+  });
+
+  it("removes the reviewed draft on committed discard even while the editor is inert", async () => {
+    await get().open(path);
+    get().edit(path, "reviewed");
+    const release = get().holdEditor(path);
+    const revision = document().revision;
+    expect(get().discardIfVersion(path, revision)).toBe(true);
+    expect(localStorage.getItem(VIEWER_DRAFTS_KEY)).not.toContain("reviewed");
+    expect(document().readOnly).toBe(true);
+    release();
+    expect(document()).toMatchObject({ dirty: false, readOnly: false, content: "original" });
+  });
+
+  it("cannot turn a user lock or replacement read-only source into a writable document", async () => {
+    await get().open(path);
+    get().setEditorReadOnly(path, true);
+    get().holdEditor(path)();
+    expect(document().readOnly).toBe(true);
+    get().setEditorReadOnly(path, false);
+    const stale = get().holdEditor(path);
+    get().release(path);
+    await get().open(path, "remote copy");
+    const replacement = get().holdEditor(path);
+    stale();
+    replacement();
+    expect(document()).toMatchObject({ readOnly: true, readOnlyReason: "remote copy" });
+    get().edit(path, "restricted draft");
+    expect(document()).toMatchObject({ content: "original", dirty: false });
+    expect(localStorage.getItem(VIEWER_DRAFTS_KEY)).toBeNull();
+  });
+
   it("deduplicates concurrent loads and preserves a shared dirty document", async () => {
     await Promise.all([get().open(path), get().open(path)]);
     expect(viewerReadText).toHaveBeenCalledTimes(1);

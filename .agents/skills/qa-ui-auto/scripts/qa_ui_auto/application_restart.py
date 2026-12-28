@@ -15,10 +15,12 @@ def restart_application(ctx, args):
     browser_origin = None
     sources = None
     preserve_dirty_drafts = False
+    offline_report = None
     verify_mode_lease = False
     if args is not None:
         if (not isinstance(args, dict) or not args
-                or not set(args) <= {"macos_browser_exit_count", "expect_generic_browser_leave", "expect_exit_confirmation", "preserve_dirty_drafts", "verify_mode_lease"}):
+                or not set(args) <= {"macos_browser_exit_count", "expect_generic_browser_leave", "expect_exit_confirmation",
+                                     "preserve_dirty_drafts", "verify_mode_lease", "discard_offline_report"}):
             raise StepError("native_restart_app: expected exit, draft retention or mode lease options")
         if "preserve_dirty_drafts" in args:
             if args["preserve_dirty_drafts"] is not True:
@@ -47,6 +49,11 @@ def restart_application(ctx, args):
                 expected = validate_exit_confirmation(args["expect_exit_confirmation"])
             except ValueError as error:
                 raise StepError(f"native_restart_app: {error}") from error
+        if "discard_offline_report" in args:
+            if set(args) != {"discard_offline_report", "expect_exit_confirmation"}:
+                raise StepError("native_restart_app: offline review requires the application confirmation only")
+            from .offline_report_exit import ReportExit
+            offline_report = ReportExit(ctx, args["discard_offline_report"])
     restart = getattr(ctx.session, "application_restarter", None)
     if not callable(restart):
         raise StepError("native_restart_app: this session has no owned application launcher")
@@ -56,6 +63,8 @@ def restart_application(ctx, args):
             result = restart()
         else:
             options = {"expect_exit_confirmation": expected} if expected is not None else {}
+            if offline_report is not None:
+                options["offline_report"] = offline_report
             if browser_origin:
                 options["browser_origin"] = browser_origin
             if sources is not None:

@@ -1,0 +1,157 @@
+id: TC-BV2-OFFLINE-RESTART-001
+title: Committed exit discards only the approved offline report across Windows cold starts
+description: >-
+  TASK-01A and TASK-01C. In a disposable release profile, confirm exit twice.
+  The document prompts belong to the main and detached editor respectively.
+  Observe the actual application and WebView2 process exits. Keep the
+  recovery draft through the last application decision and check storage
+  before seeding another explicit document reference. Reopen the original
+  report and require a clean buffer and unchanged disk bytes.
+modes: [native]
+native_platforms: [Windows]
+covers: [F-BROWSER-1, F-FILEOPEN-1, F-EXPLORER-1, F-Confirm-1]
+fixtures: [reset_db, file_open_files]
+tags: [p0, regression, local, lifecycle, window, recovery]
+ui_standard: [UI-WIN-02, UI-DLG-10, UI-DST-02, UI-TAB-03]
+timeout_sec: 300
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: bv2-offline-exit
+- seed_storage: {key: taomni.browser.localHtmlPending.v1, value: '[{"docKey":"old-report","path":"${fixture.file_open_root}/report.html","name":"report.html","origin":"viewer-tabs","source":"local","addedAt":1,"allowNetwork":true,"token":"retired"}]'}
+- reload_window: null
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-tab-new-home"]'
+- click: '[data-testid="explorer-tab-new-home"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- click: '[data-testid="side-tab-browser"]'
+- wait_for: '[data-testid="html-pending-card"]'
+- assert_count: {selector: '[data-testid="html-frame"]', equal: 0}
+- click: '[data-testid="html-pending-open"]'
+- wait_for: '[data-testid="html-document-workspace"]'
+- wait_for: '[data-testid="html-preview"][data-loaded="true"]'
+- assert_browser_tabs: {count: 1, active_kind: local, surface_detached: false, unique_ids: true}
+- click: '[data-testid="html-mode-split"]'
+- wait_for: '[data-testid="html-source"] .cm-content'
+- assert_attribute: {selector: '[data-testid="html-document-tab"]', name: data-dirty, equals: 'false'}
+- click: '[data-testid="html-source"] .cm-content'
+- press: {selector: '[data-testid="html-source"] .cm-content', key: Control+End}
+- type: '<!-- BV2_DISCARD_ON_EXIT -->'
+- wait_for: '[data-testid="html-dirty-banner"]'
+- assert_text: {selector: '[data-testid="html-source"]', contains: BV2_DISCARD_ON_EXIT}
+- assert_localstorage: {key: taomni.viewer.drafts.v1, contains: BV2_DISCARD_ON_EXIT}
+- assert_no_runtime_errors: null
+- screenshot: main-before-committed-discard.png
+- native_restart_app: {discard_offline_report: main, expect_exit_confirmation: {title: Exit, message: 'There are 2 open tabs. Exit Taomni and close them?', confirm_label: Exit}}
+- wait_for: '[data-testid="sidebar-rail"]'
+- assert_localstorage: {key: taomni.viewer.drafts.v1, equals: '{}'}
+- assert_count: {selector: '[data-testid="html-frame"], [data-testid="html-document-tab"]', equal: 0}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/report.html', sha256: '${fixture.file_open_html_sha}'}
+- assert_no_runtime_errors: null
+- seed_storage: {key: taomni.browser.localHtmlPending.v1, value: '[{"docKey":"old-report","path":"${fixture.file_open_root}/report.html","name":"report.html","origin":"viewer-tabs","source":"local","addedAt":1,"allowNetwork":true,"token":"retired"}]'}
+- reload_window: null
+- click: '[data-testid="side-tab-browser"]'
+- wait_for: '[data-testid="html-pending-card"]'
+- assert_count: {selector: '[data-testid="html-frame"]', equal: 0}
+- click: '[data-testid="html-pending-open"]'
+- wait_for: '[data-testid="html-document-workspace"]'
+- wait_for: '[data-testid="html-preview"][data-loaded="true"]'
+- record_browser_tabs: {label: original}
+- click: '[data-testid="html-detach-group"]'
+- switch_window: {selector: '[data-testid="html-preview-window"]', timeout_sec: 30}
+- wait_for: '[data-testid="html-needs-open"]'
+- assert_count: {selector: '[data-testid="html-frame"]', equal: 0}
+- click: '[data-testid="html-needs-open-open"]'
+- wait_for: '[data-testid="html-preview"][data-loaded="true"]'
+- assert_browser_tabs: {count: 1, same_ids_as: original, active_kind: local, surface_detached: true, unique_ids: true}
+- click: '[data-testid="html-mode-split"]'
+- wait_for: '[data-testid="html-source"] .cm-content'
+- assert_attribute: {selector: '[data-testid="html-document-tab"]', name: data-dirty, equals: 'false'}
+- click: '[data-testid="html-source"] .cm-content'
+- press: {selector: '[data-testid="html-source"] .cm-content', key: Control+End}
+- type: '<!-- BV2_DISCARD_ON_EXIT -->'
+- wait_for: '[data-testid="html-dirty-banner"]'
+- assert_text: {selector: '[data-testid="html-source"]', contains: BV2_DISCARD_ON_EXIT}
+- assert_localstorage: {key: taomni.viewer.drafts.v1, contains: BV2_DISCARD_ON_EXIT}
+- assert_no_runtime_errors: null
+- screenshot: child-before-committed-discard.png
+- switch_window: {selector: '[data-testid="sidebar-rail"]', timeout_sec: 30}
+- native_restart_app: {discard_offline_report: detached, expect_exit_confirmation: {title: Exit, message: 'There are 2 open tabs. Exit Taomni and close them?', confirm_label: Exit}}
+- wait_for: '[data-testid="sidebar-rail"]'
+- assert_localstorage: {key: taomni.viewer.drafts.v1, equals: '{}'}
+- assert_count: {selector: '[data-testid="html-frame"], [data-testid="html-document-tab"]', equal: 0}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/report.html', sha256: '${fixture.file_open_html_sha}'}
+- assert_no_runtime_errors: null
+- seed_storage: {key: taomni.browser.localHtmlPending.v1, value: '[{"docKey":"old-report","path":"${fixture.file_open_root}/report.html","name":"report.html","origin":"viewer-tabs","source":"local","addedAt":1,"allowNetwork":true,"token":"retired"}]'}
+- reload_window: null
+- click: '[data-testid="side-tab-browser"]'
+- wait_for: '[data-testid="html-pending-card"]'
+- assert_count: {selector: '[data-testid="html-frame"]', equal: 0}
+- click: '[data-testid="html-pending-open"]'
+- wait_for: '[data-testid="html-document-workspace"]'
+- wait_for: '[data-testid="html-preview"][data-loaded="true"]'
+- click: '[data-testid="html-mode-split"]'
+- wait_for: '[data-testid="html-source"] .cm-content'
+- assert_text: {selector: '[data-testid="html-source"]', contains: FILE_OPEN_RESOURCES}
+- assert_attribute: {selector: '[data-testid="html-document-tab"]', name: data-dirty, equals: 'false'}
+- assert_count: {selector: '[data-testid="html-dirty-banner"], [data-testid="viewer-draft-restored"]', equal: 0}
+- assert_localstorage: {key: taomni.viewer.drafts.v1, equals: '{}'}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/report.html', sha256: '${fixture.file_open_html_sha}'}
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: V-03-COMMIT-MAIN
+    requirement: Main may drop a provisional discard only after the later application confirmation and normal shutdown.
+    ui_standard: [UI-WIN-02, UI-DLG-10, UI-DST-02, UI-TAB-03]
+    actions: [3, 4, 5, 7, 9, 12, 16, 19, 20, 21, 27]
+    checkpoints:
+    - {step: 11, expectation: 'Loading a recovery reference creates no preview frame.'}
+    - {step: 14, expectation: 'The explicitly opened report loads in the offline workspace.'}
+    - {step: 15, expectation: 'The only document belongs to main.'}
+    - {step: 18, expectation: 'The explicitly opened report is clean.'}
+    - {step: 23, expectation: 'The exact draft is visible in the selected source.'}
+    - {step: 24, expectation: 'Recovery data exists before exit.'}
+    - {step: 25, expectation: 'The edited source has no runtime errors.'}
+    - {step: 28, expectation: 'The same isolated profile restarts in a real main window.'}
+    - {step: 29, expectation: 'A committed discard removed the sole recovery entry.'}
+    - {step: 30, expectation: 'Startup cannot restore an active preview or run the report.'}
+    - {step: 31, expectation: 'Discarding at exit left the source unchanged.'}
+    - {step: 32, expectation: 'The new main WebView reports no runtime errors.'}
+    results: [11, 14, 15, 18, 23, 24, 25, 28, 29, 30, 31, 32]
+  - id: V-03-COMMIT-CHILD
+    requirement: The unmodified report reopens in a new owner and a second exit requires a decision in the detached WebView.
+    ui_standard: [UI-WIN-02, UI-DLG-10, UI-DST-02, UI-TAB-03]
+    actions: [33, 34, 35, 38, 42, 43, 46, 49, 52, 53, 54, 60, 61]
+    checkpoints:
+    - {step: 37, expectation: 'Loading a recovery reference creates no preview frame.'}
+    - {step: 40, expectation: 'The explicitly opened report loads in the offline workspace.'}
+    - {step: 45, expectation: 'The recipient is inert before explicit reopen.'}
+    - {step: 48, expectation: 'The original document belongs to the child.'}
+    - {step: 51, expectation: 'The explicitly opened report is clean.'}
+    - {step: 56, expectation: 'The exact draft is visible in the selected source.'}
+    - {step: 57, expectation: 'Recovery data exists before exit.'}
+    - {step: 58, expectation: 'The edited source has no runtime errors.'}
+    - {step: 62, expectation: 'The same isolated profile restarts in a real main window.'}
+    - {step: 63, expectation: 'A committed discard removed the sole recovery entry.'}
+    - {step: 64, expectation: 'Startup cannot restore an active preview or run the report.'}
+    - {step: 65, expectation: 'Discarding at exit left the source unchanged.'}
+    - {step: 66, expectation: 'The new main WebView reports no runtime errors.'}
+    results: [37, 40, 45, 48, 51, 56, 57, 58, 62, 63, 64, 65, 66]
+  - id: V-03-CLEAN-REOPEN
+    requirement: Opening the same physical file again must not recover the discarded draft.
+    ui_standard: [UI-TAB-03]
+    actions: [67, 68, 69, 72, 75]
+    checkpoints:
+    - {step: 71, expectation: 'Loading a recovery reference creates no preview frame.'}
+    - {step: 74, expectation: 'The explicitly opened report loads in the offline workspace.'}
+    - {step: 77, expectation: 'The editor loads the saved report.'}
+    - {step: 78, expectation: 'No approved discard is resurrected as an edit.'}
+    - {step: 79, expectation: 'No stale recovery notice or dirty banner appears.'}
+    - {step: 80, expectation: 'Reopening did not recreate a stale draft.'}
+    - {step: 81, expectation: 'Both exit decisions preserved the original bytes.'}
+    - {step: 82, expectation: 'The reopened report has no runtime errors.'}
+    results: [71, 74, 77, 78, 79, 80, 81, 82]
+  native:
+  - {check: Windows normal shutdown and draft cleanup, method: automated, reason: Require the registered synthetic report plus a fresh exit prompt and one application confirmation. Hold the application and WebView2 root handles until normal exit and verify a new session without storage resets.}
+  visual:
+  - {check: Dirty owner, method: manual, reason: Inspect both edited source screenshots before their confirmed exits.}

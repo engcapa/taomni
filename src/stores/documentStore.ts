@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { hasEditorHold, holdDocumentEdits } from "./documentEditHold";
 import { classifyFile } from "../lib/openFile/classifyFile";
 import { documentPathKey, isUntitledKey } from "../lib/openFile/pathIdentity";
 import {
@@ -41,6 +42,7 @@ interface DocumentState {
   edit: (path: string, content: string) => void;
   configure: (path: string, options: { encoding?: string; eol?: ViewerEol; bom?: boolean }) => void;
   setEditorReadOnly: (path: string, readOnly: boolean) => void;
+  holdEditor: (path: string) => () => void;
   applyRestoredBackup: (path: string, backup: { content: string; encoding?: string; bom?: boolean; eol?: ViewerEol; savedHash?: string }) => void;
   dismissRecoveryNotice: (path: string) => void;
   rekey: (oldPath: string, newPath: string, ack: ViewerWriteAck, options?: { encoding?: string; bom?: boolean; eol?: ViewerEol; content?: string; preserveDirty?: boolean; skipBackupSync?: boolean }) => void;
@@ -271,9 +273,13 @@ export const useDocumentStore = create<DocumentState>((set, get) => {
     },
     setEditorReadOnly(path, readOnly) {
       update(path, (document) => {
+        if (hasEditorHold(document)) return document;
         if (document.readOnlyReason) return { ...document, readOnly: true };
         return { ...document, readOnly };
       });
+    },
+    holdEditor(path) {
+      return holdDocumentEdits(change => update(path, change));
     },
     applyRestoredBackup(path, backup) {
       const key = documentPathKey(path);

@@ -51,6 +51,7 @@ steps:
 - screenshot: offline-application-exit.png
 - press: {selector: '[data-testid="browser-close-cancel"]', key: Escape}
 - wait_for: {selector: '[data-testid="browser-close-dialog"]', state: hidden}
+- assert_localstorage: {key: taomni.viewer.drafts.v1, contains: BV2_EXIT_UNSAVED}
 - assert_visible: '[data-testid="html-dirty-banner"]'
 - assert_text: {selector: '[data-testid="html-source"]', contains: BV2_EXIT_UNSAVED}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/report.html', sha256: '${fixture.file_open_html_sha}'}
@@ -67,9 +68,11 @@ steps:
 - switch_window: {selector: '[data-testid="sidebar-rail"]', timeout_sec: 30}
 - wait_for: '[data-testid="confirm-dialog"]'
 - assert_text: {selector: '[data-testid="confirm-dialog-message"]', contains: Exit Taomni}
+- assert_localstorage: {key: taomni.viewer.drafts.v1, contains: BV2_EXIT_UNSAVED}
 - click: '[data-testid="confirm-dialog-cancel"]'
 - wait_for: {selector: '[data-testid="confirm-dialog"]', state: hidden}
 - switch_window: {selector: '[data-testid="html-preview-window"]', timeout_sec: 30}
+- assert_localstorage: {key: taomni.viewer.drafts.v1, contains: BV2_EXIT_UNSAVED}
 - assert_visible: '[data-testid="html-dirty-banner"]'
 - assert_text: {selector: '[data-testid="html-source"]', contains: BV2_EXIT_UNSAVED}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/report.html', sha256: '${fixture.file_open_html_sha}'}
@@ -88,6 +91,7 @@ steps:
 - assert_focus_on: '[data-testid="browser-close-cancel"]'
 - press: {selector: '[data-testid="browser-close-cancel"]', key: Escape}
 - wait_for: {selector: '[data-testid="browser-close-dialog"]', state: hidden}
+- assert_localstorage: {key: taomni.viewer.drafts.v1, contains: BV2_EXIT_UNSAVED}
 - assert_visible: '[data-testid="html-dirty-banner"]'
 - assert_text: {selector: '[data-testid="html-source"]', contains: BV2_EXIT_UNSAVED}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/report.html', sha256: '${fixture.file_open_html_sha}'}
@@ -114,38 +118,42 @@ verification:
     - {step: 33, expectation: 'The source owner reviews the application exit.'}
     - {step: 34, expectation: 'The decision belongs to the report.'}
     - {step: 35, expectation: 'Cancel is the safe initial decision.'}
-    - {step: 39, expectation: 'The preview still marks the unsaved document.'}
-    - {step: 40, expectation: 'The draft survives in its original editor.'}
-    - {step: 41, expectation: 'The physical source is unchanged.'}
-    - {step: 42, expectation: 'The original owner and selection are unchanged.'}
-    results: [11, 14, 21, 33, 34, 35, 39, 40, 41, 42]
+    - {step: 39, expectation: 'The recoverable draft remains in storage until the whole exit commits.'}
+    - {step: 40, expectation: 'The preview still marks the unsaved document.'}
+    - {step: 41, expectation: 'The draft survives in its original editor.'}
+    - {step: 42, expectation: 'The physical source is unchanged.'}
+    - {step: 43, expectation: 'The original owner and selection are unchanged.'}
+    results: [11, 14, 21, 33, 34, 35, 39, 40, 41, 42, 43]
   - id: V-03-DISCARD
     requirement: Discard is deferred until all owners and the application have approved the same exit.
     ui_standard: [UI-DLG-04, UI-DLG-10, UI-DST-02, UI-TAB-03, UI-WIN-02]
-    actions: [43, 44, 45, 46, 51, 52, 55, 57, 62, 63, 64, 66, 67, 68, 69, 74, 82, 85]
+    actions: [44, 45, 46, 47, 52, 53, 57, 59, 65, 66, 67, 69, 70, 71, 72, 77, 86, 89]
     checkpoints:
-    - {step: 48, expectation: 'The source owner reviews the application exit.'}
-    - {step: 49, expectation: 'The decision belongs to the report.'}
-    - {step: 50, expectation: 'Cancel is the safe initial decision.'}
-    - {step: 54, expectation: 'The application still has a separate decision.'}
-    - {step: 58, expectation: 'The preview still marks the unsaved document.'}
-    - {step: 59, expectation: 'The draft survives in its original editor.'}
-    - {step: 60, expectation: 'The physical source is unchanged.'}
-    - {step: 61, expectation: 'The original owner and selection are unchanged.'}
-    - {step: 65, expectation: 'The editor becomes writable again.'}
-    - {step: 71, expectation: 'The source owner reviews the application exit.'}
-    - {step: 72, expectation: 'The decision belongs to the report.'}
-    - {step: 73, expectation: 'Cancel is the safe initial decision.'}
-    - {step: 76, expectation: 'The preview still marks the unsaved document.'}
-    - {step: 77, expectation: 'The draft survives in its original editor.'}
-    - {step: 78, expectation: 'The physical source is unchanged.'}
-    - {step: 79, expectation: 'The original owner and selection are unchanged.'}
-    - {step: 80, expectation: 'The second revision needs its own approval.'}
-    - {step: 81, expectation: 'The editor has no runtime error.'}
-    - {step: 84, expectation: 'After cancellation the child can still close locally.'}
-    - {step: 86, expectation: 'Closing the recipient did not duplicate the document.'}
-    - {step: 87, expectation: 'The initiating window also stayed healthy.'}
-    results: [48, 49, 50, 54, 58, 59, 60, 61, 65, 71, 72, 73, 76, 77, 78, 79, 80, 81, 84, 86, 87]
+    - {step: 49, expectation: 'The source owner reviews the application exit.'}
+    - {step: 50, expectation: 'The decision belongs to the report.'}
+    - {step: 51, expectation: 'Cancel is the safe initial decision.'}
+    - {step: 55, expectation: 'The application still has a separate decision.'}
+    - {step: 56, expectation: 'The pending application confirmation has not pruned the recovery draft.'}
+    - {step: 60, expectation: 'The recoverable draft remains in storage until the whole exit commits.'}
+    - {step: 61, expectation: 'The preview still marks the unsaved document.'}
+    - {step: 62, expectation: 'The draft survives in its original editor.'}
+    - {step: 63, expectation: 'The physical source is unchanged.'}
+    - {step: 64, expectation: 'The original owner and selection are unchanged.'}
+    - {step: 68, expectation: 'The editor becomes writable again.'}
+    - {step: 74, expectation: 'The source owner reviews the application exit.'}
+    - {step: 75, expectation: 'The decision belongs to the report.'}
+    - {step: 76, expectation: 'Cancel is the safe initial decision.'}
+    - {step: 79, expectation: 'The recoverable draft remains in storage until the whole exit commits.'}
+    - {step: 80, expectation: 'The preview still marks the unsaved document.'}
+    - {step: 81, expectation: 'The draft survives in its original editor.'}
+    - {step: 82, expectation: 'The physical source is unchanged.'}
+    - {step: 83, expectation: 'The original owner and selection are unchanged.'}
+    - {step: 84, expectation: 'The second revision needs its own approval.'}
+    - {step: 85, expectation: 'The editor has no runtime error.'}
+    - {step: 88, expectation: 'After cancellation the child can still close locally.'}
+    - {step: 90, expectation: 'Closing the recipient did not duplicate the document.'}
+    - {step: 91, expectation: 'The initiating window also stayed healthy.'}
+    results: [49, 50, 51, 55, 56, 60, 61, 62, 63, 64, 68, 74, 75, 76, 79, 80, 81, 82, 83, 84, 85, 88, 90, 91]
   native:
   - {check: Window and source ownership, method: automated, reason: Exercise the real application exit menu and the editor in its original WebView. Compare the report digest after each refusal.}
   visual:

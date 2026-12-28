@@ -19,6 +19,10 @@ from native_webdriver_transport import WebDriverError
 from native_restart_failure import capture as capture_restart_failure
 from native_windows_shutdown import capture as capture_windows_shutdown
 from native_window_close_x11 import close_x11_application_window, x11_window_closed
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from qa_ui_auto.offline_report_exit import ReportExit
 
 
 class ExitConfirmation(TypedDict):
@@ -125,6 +129,7 @@ def uses_x11_window_close() -> bool:
 def close_application_window(session, timeout: float = 15,
                              processes: dict[int, str] | None = None, *,
                              expect_exit_confirmation: ExitConfirmation | None = None,
+                             offline_report: ReportExit | None = None,
                              browser_origin: str | None = None,
                              browser_exit_sources: list[str] | None = None,
                              preserve_dirty_drafts: bool = False) -> dict | None:
@@ -183,7 +188,15 @@ def close_application_window(session, timeout: float = 15,
         if draft_confirmation["before_close"] is not None:
             raise RuntimeError("QA viewer close dialog was already open before the close request")
 
+    if offline_report is not None:
+        if confirmation is None or browser_confirmation is not None or draft_confirmation is not None:
+            raise RuntimeError("Offline report restart requires only the application confirmation")
+        session.application_restart_observation["offline_report"] = offline_report.record
+        offline_report.prepare(session)
+
     def observed_close():
+        if offline_report is not None and not offline_report.record.get("retainedBeforeConfirmation"):
+            raise RuntimeError("Application exited without the expected offline report decision")
         if browser_confirmation is not None and not browser_confirmation["click_attempted"]:
             raise RuntimeError("Application closed without expected browser leave dialog")
         if confirmation is not None:
@@ -212,6 +225,8 @@ def close_application_window(session, timeout: float = 15,
             return observed_close()
         # Interception/uncertain input stays a failure, never a synthetic click.
         raise
+    if offline_report is not None:
+        offline_report.decide(session, timeout)
     native_x11 = observation is not None and observation.get("transport") == "X11 window-manager close"
     end = time.monotonic() + timeout
     while time.monotonic() < end:
@@ -273,6 +288,8 @@ def close_application_window(session, timeout: float = 15,
                     if (dialog.get("count") != 1 or dialog.get("confirm_count") != 1
                             or dialog.get("confirm_visible") is not True or dialog.get("confirm_enabled") is not True):
                         raise RuntimeError("QA application exit confirmation must have one visible enabled confirm button")
+                    if offline_report is not None:
+                        offline_report.verify_pending(session)
                     selector = CONFIRM_SELECTOR
                 else:
                     if (not isinstance(dialog, dict) or dialog.get("count") != 1
@@ -314,6 +331,7 @@ def close_application_window(session, timeout: float = 15,
 
 def restart_owned_application(driver, session, *,
                               expect_exit_confirmation: ExitConfirmation | None = None,
+                              offline_report: ReportExit | None = None,
                              browser_origin: str | None = None,
                              browser_exit_sources: list[str] | None = None,
                               preserve_dirty_drafts: bool = False,
@@ -330,12 +348,14 @@ def restart_owned_application(driver, session, *,
     primary_error = None
     windows_shutdown = None
     try:
-        if platform.system() == "Windows" and session.transport == "tauri-driver" and browser_origin:
+        if (platform.system() == "Windows" and session.transport == "tauri-driver"
+                and (browser_origin or offline_report is not None)):
             observation["stage"] = "attest-owned-webview2-before-close"
             windows_shutdown = capture_windows_shutdown(driver, session.application.resolve())
             observation["stage"] = "close-window"
         close_observation = close_application_window(session, processes=processes,
             expect_exit_confirmation=expect_exit_confirmation,
+            offline_report=offline_report,
             browser_origin=browser_origin,
             browser_exit_sources=browser_exit_sources,
             preserve_dirty_drafts=preserve_dirty_drafts)
@@ -415,6 +435,7 @@ def restart_owned_application(driver, session, *,
             **({"exit_confirmation": observation["exit_confirmation"]} if "exit_confirmation" in observation else {}),
             **({"browser_leave": observation["browser_leave"]} if "browser_leave" in observation else {}),
             **({"viewer_close": observation["viewer_close"]} if "viewer_close" in observation else {}),
+            **({"offline_report": observation["offline_report"]} if "offline_report" in observation else {}),
             **({"driver_port_release": observation["driver_port_release"]} if observation["driver_port_release"] else {}),
             **({"before_owner_pid": before_owner, "after_owner_pid": after_owner} if macos_bridge else {}),
             **({"native_close": close_observation} if close_observation else {})}
