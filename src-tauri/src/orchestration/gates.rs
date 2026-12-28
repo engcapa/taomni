@@ -11,7 +11,7 @@ use uuid::Uuid;
 pub(crate) fn is_main_only_event(event: &OrchestrationEvent) -> bool {
     matches!(
         event.event_type.as_str(),
-        "domain.sqlite_metadata_read" | "usage.bill_verified"
+        "domain.sqlite_metadata_read" | "usage.bill_verified" | "document.recovered"
     ) || (event.event_type.starts_with("approval.") && event.projection["desktopOnly"] == true)
 }
 

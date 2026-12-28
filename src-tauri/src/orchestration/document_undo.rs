@@ -341,6 +341,9 @@ pub(super) fn request_approval(
     )
 }
 
+#[path = "document_retirement.rs"]
+pub(super) mod retirement;
+
 #[path = "document_history.rs"]
 pub(crate) mod history;
 

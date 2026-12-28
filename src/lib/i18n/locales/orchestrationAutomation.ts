@@ -1,4 +1,11 @@
 export const automationEN = {
+  undoCancelStage: "Return edited file",
+  undoRecord: "Record verified restoration",
+  undoCancelStageHint: "Cancel the interrupted undo for {path}? Return the edited version to its empty original path. Keep the backup. No existing file will be replaced.",
+  undoRecordHint: "Record that {path} already matches the restored version? This updates the receipt only and does not rewrite the file.",
+  undoCancelledStage: "The edited file is back in place. The original backup was retained.",
+  undoRecorded: "Restoration recorded. File contents were not changed.",
+  undoRecoveryUnknown: "Recovery not confirmed. Check the current files and review history again before taking further action.",
   undoShow: "Review document changes",
   undoHide: "Hide document changes",
   undoHistoryHint: "Read-only check of recent worker edits with recovery records. No files were changed.",
@@ -123,6 +130,13 @@ export const automationEN = {
 };
 
 export const automationZHCN = {
+  undoCancelStage: "放回编辑版文件",
+  undoRecord: "补记已核验的还原结果",
+  undoCancelStageHint: "取消对 {path} 的中断撤销？将编辑版放回仍为空的原路径，并保留备份。不会覆盖已有文件。",
+  undoRecordHint: "确认 {path} 已匹配还原版本并补记回执？只更新记录，不改写文件。",
+  undoCancelledStage: "已放回编辑版文件，原始备份已保留。",
+  undoRecorded: "已补记还原结果，未改写文件内容。",
+  undoRecoveryUnknown: "未能确认恢复结果。请核对当前文件并重新查看记录，再决定下一步。",
   undoShow: "核对文档变更",
   undoHide: "收起文档变更",
   undoHistoryHint: "只读核对近期有恢复记录的工作进程编辑，未更改文件。",

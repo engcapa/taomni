@@ -38,6 +38,26 @@ steps:
     selector: '[data-testid="fleet-document-history"]'
 - assert_not_visible: '[data-testid="fleet-document-report"]'
 - assert_no_runtime_errors: null
+- click: '[data-testid="fleet-document-history"]'
+- click: '[data-testid="fleet-undo-cancel-stage"]'
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: notes/preview-0.md
+- click: '[data-testid="confirm-dialog-cancel"]'
+- assert_visible: '[data-testid="fleet-document-report"]'
+- click: '[data-testid="fleet-undo-record"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: notes/preview-1.md
+- click: '[data-testid="confirm-dialog-confirm"]'
+- assert_not_visible: '[data-testid="fleet-document-report"]'
+- assert_text:
+    selector: '[data-testid="fleet-document-outcome"]'
+    contains: Recovery not confirmed
+- assert_not_visible: '[data-testid="fleet-undo-record"]'
+- assert_focus_on: '[data-testid="fleet-document-history"]'
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -58,12 +78,33 @@ verification:
     - {step: 16, expectation: Space removes the projection.}
     - {step: 17, expectation: No runtime errors.}
     results: [3, 5, 8, 9, 10, 11, 12, 13, 14, 16, 17]
+  - id: R2
+    requirement: Cancel the staged-file decision and fail closed when the browser cannot confirm a receipt repair.
+    ui_standard: [UI-BTN-01, UI-BTN-04, UI-DLG-06, UI-PAT-06]
+    actions: [18, 19, 22, 24, 26]
+    checkpoints:
+    - {step: 20, expectation: Focus starts on cancel before moving a file.}
+    - {step: 21, expectation: Confirmation names the staged target.}
+    - {step: 23, expectation: Cancellation keeps the original report.}
+    - {step: 25, expectation: The receipt decision names a different target.}
+    - {step: 27, expectation: The old review is discarded on submission.}
+    - {step: 28, expectation: Preview does not simulate successful recovery.}
+    - {step: 29, expectation: A second attempt requires a fresh read.}
+    - {step: 30, expectation: Closing the expired review returns focus to the history button.}
+    - {step: 31, expectation: No renderer exceptions.}
+    results: [20, 21, 23, 25, 27, 28, 29, 30, 31]
   visual:
   - check: Relative path wrapping and status readability
     method: manual
     reason: Inspect both themes and 10/18 font settings with long relative paths.
   native:
+  - check: Interrupted undo cancellation and published receipt repair
+    method: external
+    reason: After a real process interruption inspect owner, slot release, checkout identity and unchanged backup. Replace the leaf before confirming and require rejection. Record a published undo without rewriting it. Verify fresh review across restart.
+  - check: Cleanup after interrupted restoration
+    method: external
+    reason: Interrupt after staging the edit and attempt worktree cleanup before and after a clean checkout check. Require the same private copy to survive both attempts. Repeat with a replaced backup and verify no cleanup reservation was committed.
   - check: Actual worktree and private recovery records
     method: external
     reason: Require a matching Unix build with real edited, replaced, staged and restored files. Check main-window ownership, revoke Vault mid-read and compare content before and after inspection.
-ui_standard: [UI-BTN-01, UI-BTN-03, UI-BTN-04, UI-KEY-01, UI-PAT-06, UI-I18N-01]
+ui_standard: [UI-DLG-06, UI-BTN-01, UI-BTN-03, UI-BTN-04, UI-KEY-01, UI-PAT-06, UI-I18N-01]

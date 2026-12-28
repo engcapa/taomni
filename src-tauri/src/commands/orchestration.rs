@@ -259,6 +259,38 @@ pub(crate) async fn orchestration_document_history(
 }
 
 #[tauri::command]
+pub(crate) async fn orchestration_document_recover(
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    decision: serde_json::Value,
+) -> Result<serde_json::Value, String> {
+    #[cfg(not(unix))]
+    {
+        let _ = (window, state, decision);
+        Err("orch.error.scopeDenied".into())
+    }
+    #[cfg(unix)]
+    {
+        use crate::orchestration::document_undo::history::{REPAIR, recover};
+        let label = window.label().to_owned();
+        if label != "main" {
+            return Err("orch.error.scopeDenied".into());
+        }
+        let decision =
+            serde_json::from_value(decision).map_err(|_| "orch.error.previewStale".to_owned())?;
+        let service = state.core.orchestration.service().clone();
+        let epoch = service
+            .capture_request_epoch(REPAIR)
+            .map_err(|e| e.message_key)?;
+        tauri::async_runtime::spawn_blocking(move || {
+            recover(&service, &label, epoch, decision).map_err(|e| e.message_key)
+        })
+        .await
+        .map_err(|_| "orch.error.documentUndoUnknown".to_owned())?
+    }
+}
+
+#[tauri::command]
 pub(crate) async fn orchestration_billing_history(
     window: WebviewWindow,
     state: State<'_, AppState>,
@@ -286,6 +318,7 @@ pub(super) fn handles(command: &str) -> bool {
         command,
         "orchestration_cli"
             | "orchestration_document_history"
+            | "orchestration_document_recover"
             | "orchestration_billing_history"
             | "orchestration_cli_receipt"
             | "orchestration_request"
@@ -298,6 +331,7 @@ pub(super) fn handle(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
     let handler: fn(tauri::ipc::Invoke<tauri::Wry>) -> bool = tauri::generate_handler![
         crate::commands::orchestration::orchestration_cli,
         crate::commands::orchestration::orchestration_document_history,
+        crate::commands::orchestration::orchestration_document_recover,
         crate::commands::orchestration::orchestration_billing_history,
         crate::commands::orchestration::orchestration_cli_receipt,
         crate::commands::orchestration::orchestration_request,

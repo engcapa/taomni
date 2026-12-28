@@ -90,6 +90,9 @@ fn checkout(store: &OrchestrationStore, id: &str) -> Result<Checkout, Orchestrat
     {
         return Err(conflict("orch.error.worktreeStillOwned"));
     }
+    #[cfg(unix)]
+    crate::orchestration::document_undo::retirement::verify(store, &row.owner)
+        .map_err(|_| conflict("orch.error.documentUndoUnknown"))?;
     Ok(row)
 }
 
@@ -428,4 +431,65 @@ fn r71_retirement_requires_exact_settled_owner_and_single_durable_intent() {
     service.commit(|s| finish(s, "w", &intent)).unwrap();
     assert!(service.commit(|s| finish(s, "w", &intent)).is_err());
     assert!(service.commit(|s| reserve(s, "w", &row, "fp")).is_err());
+}
+
+#[cfg(all(test, target_os = "linux"))]
+#[test]
+fn r91_interrupted_undo_blocks_retirement_even_after_a_clean_initial_check() {
+    use super::tests::{mark_dispatch_settled, setup_settled_dispatch};
+    use crate::orchestration::{document_undo, provider_private};
+    use sha2::{Digest, Sha256};
+    let dir = tempfile::tempdir().unwrap();
+    let profile = dir.path().canonicalize().unwrap();
+    let tree = profile.join("tree");
+    std::fs::create_dir(&tree).unwrap();
+    let leaf = tree.join("doc.md");
+    std::fs::write(&leaf, "edited").unwrap();
+    let vault = profile.join("document-undo");
+    provider_private::ensure_private_directory(&vault).unwrap();
+    let saved = vault.join(".taomni-undo-one");
+    provider_private::write_private_file(&saved, b"original").unwrap();
+    let service = OrchestrationService::open_persistent(&profile, "g").unwrap();
+    let (run, task, dispatch) = setup_settled_dispatch(&service, &tree);
+    mark_dispatch_settled(&service, &dispatch);
+    let digest = |s: &str| hex::encode(Sha256::digest(s.as_bytes()));
+    let mut receipt = json!({"undoBackupPath":saved,"sha256":digest("edited")});
+    let args = json!({
+        "action":"document.edit","worktreeRoot":tree,"path":"doc.md",
+        "expectedSha256":digest("original")
+    });
+    let row = service
+        .commit(|store| {
+            store
+                .conn
+                .execute(
+                    "INSERT INTO worktrees(id,run_id,task_id,repo_root,worktree_path,branch,
+             base_commit,owner_dispatch_id,created_at)
+             VALUES('w',?1,?2,'repo',?3,'taomni/fixture','oid',?4,1)",
+                    params![run, task, tree.to_str().unwrap(), dispatch],
+                )
+                .unwrap();
+            document_undo::register(
+                store,
+                &profile,
+                &args,
+                "binding",
+                &mut receipt,
+                Some(&dispatch),
+                2,
+            )?;
+            checkout(store, "w")
+        })
+        .unwrap();
+    let id = receipt["undoId"].as_str().unwrap();
+    let held = vault.join(format!(".taomni-recover-{id}"));
+    std::fs::rename(&leaf, &held).unwrap();
+    assert!(service.commit(|s| reserve(s, "w", &row, "fp")).is_err());
+    assert!(!leaf.exists());
+    assert_eq!(std::fs::read_to_string(&held).unwrap(), "edited");
+    std::fs::rename(&held, &leaf).unwrap();
+    std::fs::write(&saved, "replaced").unwrap();
+    assert!(service.commit(|s| reserve(s, "w", &row, "fp")).is_err());
+    std::fs::write(&saved, "original").unwrap();
+    assert!(service.commit(|s| reserve(s, "w", &row, "fp")).is_ok());
 }

@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { AppDialogProvider } from "../../../lib/appDialogs";
 import { getLocale, setLocale } from "../../../lib/i18n";
 import { useOrchestrationStore as fleet } from "../../../stores/orchestrationStore";
 import { useVaultStore as vault } from "../../../stores/vaultStore";
@@ -78,5 +79,55 @@ it("drops late checks across Vault lock and unlock", async () => {
   expect(screen.queryByTestId("fleet-document-history")).toBeNull();
   act(() => vault.setState({ requiresUnlock: false, securityEpoch: 5 }));
   await act(async () => finish(await invokeOrchestration("orchestration_document_history", target)));
+  expect(screen.queryByTestId("fleet-document-report")).toBeNull();
+});
+
+it("requires a window-local decision, cancels without IPC and correlates a reviewed receipt", async () => {
+  render(<AppDialogProvider><FleetDocumentHistory {...target} /></AppDialogProvider>);
+  toggle();
+  const cancel = await screen.findByTestId("fleet-undo-cancel-stage");
+  cancel.focus();
+  fireEvent.click(cancel);
+  expect(await screen.findByTestId("confirm-dialog-message")).toHaveTextContent("notes/preview-0.md");
+  fireEvent.click(screen.getByTestId("confirm-dialog-cancel"));
+  await act(async () => {});
+  expect(invoke).toHaveBeenCalledTimes(1);
+  expect(cancel).toHaveFocus();
+  screen.getByTestId("fleet-undo-record").focus();
+  fireEvent.click(screen.getByTestId("fleet-undo-record"));
+  const id = "12345678-1234-4123-8123-123456789011";
+  invoke.mockResolvedValueOnce({ ...target, id, previous: "published_unrecorded", state: "restored" });
+  fireEvent.click(await screen.findByTestId("confirm-dialog-confirm"));
+  await screen.findByText(/Restoration recorded/);
+  expect(screen.getByTestId("fleet-document-history")).toHaveFocus();
+  expect(invoke).toHaveBeenLastCalledWith("orchestration_document_recover", {
+    decision: { ...target, id, state: "published_unrecorded", confirmed: true, review: "a".repeat(64) },
+  });
+  expect(screen.queryByTestId("fleet-document-report")).toBeNull();
+});
+
+it("treats a mismatched receipt as unknown and requires a fresh review", async () => {
+  render(<AppDialogProvider><FleetDocumentHistory {...target} /></AppDialogProvider>);
+  toggle();
+  fireEvent.click(await screen.findByTestId("fleet-undo-cancel-stage"));
+  invoke.mockResolvedValueOnce({ ...target, id: "wrong", previous: "staged", state: "ready" });
+  fireEvent.click(await screen.findByTestId("confirm-dialog-confirm"));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Recovery not confirmed");
+  expect(screen.queryByTestId("fleet-undo-cancel-stage")).toBeNull();
+  expect(invoke).toHaveBeenCalledTimes(2);
+});
+
+it("drops an old confirmation after navigating to another task", async () => {
+  const renderTarget = (taskId: string) => <AppDialogProvider>
+    <FleetDocumentHistory {...target} taskId={taskId} />
+  </AppDialogProvider>;
+  const { rerender } = render(renderTarget(target.taskId));
+  toggle();
+  fireEvent.click(await screen.findByTestId("fleet-undo-record"));
+  await screen.findByTestId("confirm-dialog-confirm");
+  rerender(renderTarget("other"));
+  fireEvent.click(screen.getByTestId("confirm-dialog-confirm"));
+  await act(async () => {});
+  expect(invoke).toHaveBeenCalledTimes(1);
   expect(screen.queryByTestId("fleet-document-report")).toBeNull();
 });

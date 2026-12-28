@@ -268,6 +268,7 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
     };
     return snapshot as unknown as T;
   }
+  if (cmd === "orchestration_document_recover") throw new Error("Native recovery required");
   if (cmd === "orchestration_document_history") return documentHistoryFixture(args, state.generation) as T;
   if (cmd === "orchestration_billing_history") return billingHistoryFixture(args, state.generation) as T;
   if (cmd === "orchestration_cli_receipt") return localReceiptFixture(args) as T;

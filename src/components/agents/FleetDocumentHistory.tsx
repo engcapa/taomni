@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useRef, useState } from "react";
+import { confirmAppDialog } from "../../lib/appDialogs";
 import { useT } from "../../lib/i18n";
 import { useVaultStore } from "../../stores/vaultStore";
 import { Button } from "../ui/Button";
@@ -13,7 +14,7 @@ const states = {
 } as const;
 
 type Target = { generation: string; taskId: string };
-type Row = { id: string; state: keyof typeof states; path: string; createdAtMs: number };
+type Row = { id: string; review?: string | null; state: keyof typeof states; path: string; createdAtMs: number };
 type Report = Target & { items: Row[]; more: boolean; readOnly: boolean };
 
 function matches(reply: Report, target: Target) {
@@ -23,6 +24,8 @@ function matches(reply: Report, target: Target) {
     && Array.isArray(reply.items) && reply.items.length <= 10 && (!reply.more || reply.items.length === 10)
     && reply.items.every((item) => {
       if (!item || typeof item.id !== "string" || !/^[a-f0-9-]{36}$/.test(item.id) || seen.has(item.id)) return false;
+      if (item.review != null && (typeof item.review !== "string" || !/^[a-f0-9]{64}$/.test(item.review)
+        || !["staged", "published_unrecorded"].includes(item.state))) return false;
       seen.add(item.id);
       return typeof item.state === "string" && Object.hasOwn(states, item.state)
         && Number.isSafeInteger(item.createdAtMs) && item.createdAtMs >= 0 && item.createdAtMs <= 8_640_000_000_000_000
@@ -43,6 +46,9 @@ function Review(target: Target) {
   const [report, setReport] = useState<Report>();
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [repairing, setRepairing] = useState("");
+  const [outcome, setOutcome] = useState<"ready" | "restored" | "unknown">();
+  const opener = useRef<HTMLButtonElement>(null);
   const pending = useRef(false);
   const active = useRef(false);
   useEffect(() => {
@@ -50,8 +56,15 @@ function Review(target: Target) {
     return () => { active.current = false; };
   }, []);
 
+  useEffect(() => {
+    if (outcome && !report && document.activeElement === document.body) {
+      opener.current?.focus({ preventScroll: true });
+    }
+  }, [outcome, report]);
+
   async function toggle() {
     if (pending.current) return;
+    setOutcome(undefined);
     if (report) {
       setReport(undefined);
       return;
@@ -72,10 +85,47 @@ function Review(target: Target) {
     }
   }
 
+  async function recover(row: Row) {
+    if (pending.current || !row.review || !active.current) return;
+    const staged = row.state === "staged";
+    pending.current = true;
+    let submitted = false;
+    try {
+      const confirmed = await confirmAppDialog({
+        title: t(staged ? "orchestration.undoCancelStage" : "orchestration.undoRecord"),
+        message: t(staged ? "orchestration.undoCancelStageHint" : "orchestration.undoRecordHint", { path: row.path }),
+        confirmLabel: t(staged ? "orchestration.undoCancelStage" : "orchestration.undoRecord"),
+        danger: staged,
+      });
+      if (!confirmed || !active.current) return;
+      setRepairing(row.id);
+      submitted = true;
+      const reply = await invoke<Target & { id: string; previous: string; state: string }>(
+        "orchestration_document_recover",
+        { decision: { ...target, id: row.id, review: row.review, state: row.state, confirmed } },
+      );
+      if (!active.current) return;
+      const expected = staged ? "ready" : "restored";
+      setOutcome(reply?.generation === target.generation && reply.taskId === target.taskId
+        && reply.id === row.id && reply.previous === row.state && reply.state === expected ? expected : "unknown");
+    } catch {
+      if (active.current) setOutcome("unknown");
+    } finally {
+      pending.current = false;
+      if (active.current) {
+        setRepairing("");
+        if (submitted) setReport(undefined);
+      }
+    }
+  }
+
   return <section className="space-y-2 text-xs">
-    <Button data-testid="fleet-document-history" busy={busy} aria-expanded={!!report} onClick={() => void toggle()}>
+    <Button ref={opener} data-testid="fleet-document-history" busy={busy} disabled={!!repairing} aria-expanded={!!report} onClick={() => void toggle()}>
       {t(report ? "orchestration.undoHide" : "orchestration.undoShow")}
     </Button>
+    {outcome && <p data-testid="fleet-document-outcome" role={outcome === "unknown" ? "alert" : "status"}>{t(outcome === "unknown"
+      ? "orchestration.undoRecoveryUnknown" : outcome === "ready"
+        ? "orchestration.undoCancelledStage" : "orchestration.undoRecorded")}</p>}
     {failed && <p role="alert">{t("orchestration.undoHistoryError")}</p>}
     {report && <div data-testid="fleet-document-report" className="space-y-2">
       <p role="status">{t(report.items.length ? "orchestration.undoHistoryHint" : "orchestration.undoEmpty")}</p>
@@ -83,6 +133,10 @@ function Review(target: Target) {
         {report.items.map((row) => <li className="break-all" key={row.id}>
           <div className="font-medium"><bdi>{row.path}</bdi> · {new Date(row.createdAtMs).toISOString()}</div>
           <p className="break-normal">{t(states[row.state])}</p>
+          {row.review && <Button data-testid={row.state === "staged" ? "fleet-undo-cancel-stage" : "fleet-undo-record"}
+            busy={repairing === row.id} disabled={!!repairing} onClick={() => void recover(row)}>
+            {t(row.state === "staged" ? "orchestration.undoCancelStage" : "orchestration.undoRecord")}
+          </Button>}
         </li>)}
       </ul>
       {report.more && <p>{t("orchestration.undoMore")}</p>}

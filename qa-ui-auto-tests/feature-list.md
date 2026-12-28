@@ -16578,6 +16578,18 @@ controls:
   selector: '[data-testid="fleet-request-document-edit"]'
   kind: interactive
   optional: true
+- id: fleet-document-outcome
+  selector: '[data-testid="fleet-document-outcome"]'
+  kind: display
+  optional: true
+- id: fleet-undo-cancel-stage
+  selector: '[data-testid="fleet-undo-cancel-stage"]'
+  kind: interactive
+  optional: true
+- id: fleet-undo-record
+  selector: '[data-testid="fleet-undo-record"]'
+  kind: interactive
+  optional: true
 - id: fleet-document-history
   selector: '[data-testid="fleet-document-history"]'
   kind: interactive
