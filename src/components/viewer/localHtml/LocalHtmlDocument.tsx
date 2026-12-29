@@ -78,6 +78,7 @@ export function LocalHtmlDocument({
   const sessionError = preview && !session ? (invalidSession ?? t("html.loadFailed")) : "";
   const tokenKey = session ? `${session.url}|${session.token}` : "";
   const readOnly = Boolean(readOnlyReason);
+  const associated = source === "local" || source === "workspace";
 
   const [ui, setUi] = useState(() => loadLocalHtmlUiState(id));
   const { device, zoom, split, showConsole, consoleEntries, history } = ui;
@@ -377,6 +378,9 @@ export function LocalHtmlDocument({
       />
       {renderAccess ? renderAccess({ busy: action !== "idle", loading, clearConsole, runAction }) : (
         <div className="fv-banner html-network-banner" data-testid="html-network-banner" role="status">
+          <span data-testid="html-read-access" data-scope={associated ? "associated" : "single"}>
+            {t(associated ? "html.readAssociated" : "html.readSingle")}
+          </span>
           <span>{t("html.networkBlocked")}</span>
           <span className="html-script-policy">{allowScripts ? t("html.scriptsOn") : t("html.scriptsOff")}</span>
         </div>

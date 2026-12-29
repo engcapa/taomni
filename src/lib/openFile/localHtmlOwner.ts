@@ -252,7 +252,7 @@ export class LocalHtmlOwner {
         incoming.delete(doc.id);
       }
       next.push(...incoming.values());
-      const pending = lease.label === "main" ? [] : await this.transport.pending(lease);
+      const pending = await this.transport.pending(lease);
       this.assertCurrent(epoch);
       this.checkPending(pending, next);
       const active = [...next, ...pending].find(doc => doc.id === this.state.activeId) ?? next[0] ?? pending[0];
@@ -291,6 +291,42 @@ export class LocalHtmlOwner {
       const index = group.documents.findIndex(doc => doc.id === group.activeId);
       this.publish(remaining, ids.has(group.activeId)
         ? remaining[Math.min(index, remaining.length - 1)]?.id ?? null : group.activeId, []);
+    });
+  }
+
+  /** The child keeps every version and draft until the main WebView has
+   * claimed this exact selection. Never accept a partial window return. */
+  returnToMain(group: ViewerSnapshot, selection: readonly string[]): Promise<void> {
+    const ids = [...selection];
+    return this.serialize(async epoch => {
+      this.assertCurrent(epoch);
+      const docs = orderedHtmlReferences(group);
+      if (group !== this.state || !group.activeId || !this.lease ||
+        !/^html-preview-[a-f0-9]{32}$/.test(this.lease.label) || !docs.length ||
+        docs.length !== ids.length || docs.some((doc, i) => doc.id !== ids[i]) ||
+        !ids.includes(group.activeId)) stale("transfer-source");
+      await this.transport.returnToMain(this.lease, docs, group.activeId);
+      this.assertCurrent(epoch);
+      this.publish([], null, []);
+    });
+  }
+
+  /** A native notice conveys no document authority. A successful claim
+   * appends only pending references, retaining the main window's editors. */
+  acceptReturn(notice: string): Promise<readonly LocalHtmlReference[]> {
+    return this.serialize(async epoch => {
+      this.assertCurrent(epoch);
+      if (!/^[a-f0-9]{32}$/.test(notice)) stale("transfer-notice");
+      const lease = await this.attach(epoch);
+      this.assertCurrent(epoch);
+      if (lease.label !== "main") stale("transfer-target");
+      const group = await this.transport.acceptReturn(lease, notice);
+      this.assertCurrent(epoch);
+      const pending = [...(this.state.pending ?? []), ...group.documents];
+      this.checkPending(pending, this.state.documents);
+      if (!group.documents.some(doc => doc.id === group.activeId)) stale("transfer-active");
+      this.publish(this.state.documents, group.activeId, pending);
+      return group.documents;
     });
   }
 
@@ -355,9 +391,8 @@ export class LocalHtmlOwner {
           if (!unused || grant.ownerWindow !== lease.label || grant.source !== request.source ||
             (mail ? grant.readOnlyReason !== "mail-attachment" || documentPathKey(grant.path) !== request.documentKey
               : request.readOnlyReason && grant.readOnlyReason !== request.readOnlyReason)) stale("grant-owner");
-          if (target === "existing" && (grant.source !== "local" || documentPathKey(grant.path) !== request.documentKey)) {
-            stale("grant-owner");
-          }
+          if (target === "existing" && grant.source !== "local") stale("grant-owner");
+          if (grant.source === "local" && documentPathKey(grant.path) !== request.documentKey) stale("grant-owner");
           const receipt = target === "existing"
             ? await this.transport.open(lease, unused, requestId, target)
             : await this.transport.open(lease, unused, requestId);

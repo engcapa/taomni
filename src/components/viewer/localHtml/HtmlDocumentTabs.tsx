@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
-import { AppWindow, ChevronDown, ChevronLeft, ChevronRight, FileCode2, X } from "lucide-react";
+import { AppWindow, ChevronDown, ChevronLeft, ChevronRight, FileCode2, PanelTopOpen, X } from "lucide-react";
 import { useT } from "../../../lib/i18n";
 import { writeText } from "../../../lib/clipboard";
 import type { LocalHtmlReference } from "../../../lib/ipc/localHtml";
@@ -182,6 +182,10 @@ export function HtmlDocumentTabs({ owner, state, busy, canDetach, detached, clos
             })));
           }}><ChevronDown className="size-3.5" /></Button>
       </>}
+      {detached && tabs.length > 0 && <Button variant="ghost" data-testid="html-return-to-main" disabled={busy}
+        title={t("html.returnToMain")} aria-label={t("html.returnToMain")} onClick={() => move(ids(tabs))}>
+        <PanelTopOpen aria-hidden="true" className="size-3.5" />
+      </Button>}
       {canDetach && tabs.length > 0 && <Button variant="ghost" data-testid="html-detach-group" disabled={busy}
         title={t("browser.moveGroupHint")} aria-label={t("browser.moveGroup")} onClick={() => move(ids(tabs))}>
         <AppWindow className="size-3.5" aria-hidden="true" />

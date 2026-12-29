@@ -46,7 +46,7 @@ async function setup(...docs: LocalHtmlPreview[]) {
   const owner = new LocalHtmlOwner({
     ...localHtmlTransport, detach, close, closeMany,
     attach: async () => ({ label: "main", instance: "current" }),
-    snapshot: async () => docs,
+    snapshot: async () => docs, pending: async () => [],
   });
   await owner.synchronize();
   const snapshot = owner.getSnapshot();

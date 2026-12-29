@@ -55,6 +55,33 @@ class LocalGrantObservation(unittest.TestCase):
                 native(self.ctx, None)
             self.assertNotIn("private", str(caught.exception))
 
+    def test_retired_options_require_the_exact_unmodified_file_and_individual_refusals(self):
+        from qa_ui_auto.local_grant_observation import retired_options
+        with self.assertRaises(StepError):
+            retired_options(self.ctx, None)
+        self.ctx.fixture_context.case_id = "TC-BROWSER-071"
+        with self.assertRaises(StepError):
+            retired_options(self.ctx, {"origin": "arbitrary"})
+        self.ctx.session.execute.assert_not_called()
+        expected = dict(network=True, origin=True, proxy=True, scripts=True, unchanged=True)
+        self.ctx.session.execute.side_effect = [True, expected, True]
+        self.assertIn("same document", retired_options(self.ctx, None))
+        probe = self.ctx.session.execute.call_args_list[0].args[0]
+        self.assertIn('developmentOrigin: "not-an-origin"', probe)
+        self.assertIn('"invalid-operation"', probe)
+        self.assertIn('doc.token === prior.token', probe)
+        self.assertNotIn("browser_request_open", probe)
+        for extra in [{k: False} for k in expected] + [{"private": "hidden"}]:
+            self.ctx.session.execute.side_effect = [True, {**expected, **extra}, True]
+            with self.subTest(extra=list(extra)), self.assertRaises(StepError) as caught:
+                retired_options(self.ctx, None)
+            self.assertNotIn("hidden", str(caught.exception))
+        self.ctx.session.execute.reset_mock()
+        self.path.write_bytes(b"<p>replaced</p>")
+        with self.assertRaises(StepError):
+            retired_options(self.ctx, None)
+        self.ctx.session.execute.assert_not_called()
+
     def test_bad_invocation_never_reaches_the_window(self):
         with self.assertRaises(StepError):
             native(self.ctx, {"path": "report.html"})

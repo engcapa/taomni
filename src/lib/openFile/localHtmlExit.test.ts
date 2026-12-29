@@ -48,7 +48,7 @@ beforeEach(async () => {
   owner = new LocalHtmlOwner({
     ...localHtmlTransport,
     attach: async () => ({ label: "main", instance: "native-lease" }),
-    snapshot: async () => [file],
+    snapshot: async () => [file], pending: async () => [],
   });
   await owner.synchronize();
   participant = new HtmlExitParticipant(owner, true);

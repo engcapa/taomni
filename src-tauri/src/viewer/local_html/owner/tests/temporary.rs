@@ -71,6 +71,27 @@ fn assert_gone(path: &str) {
 }
 
 #[tokio::test]
+async fn the_returned_copy_survives_child_destruction_only_until_main_closes_it() {
+    let f = Fixture::new();
+    let copy = f.open_copy();
+    let (child, version) = f.move_copy(&copy.doc).await;
+    let moving = f
+        .owner
+        .prepare_return(&child, &f.main, vec![version], copy.doc.id.clone())
+        .unwrap();
+    let group = f.owner.accept_return(&f.main, &moving.notice).unwrap();
+    moving.wait().await.unwrap();
+    f.owner.detach(&child);
+    assert!(is_owned_temp(Path::new(&copy.path)));
+    let doc = &group.documents[0];
+    assert_eq!(doc.source, LocalSource::RemoteTemp);
+    assert_eq!(doc.read_only_reason.as_deref(), Some("archive entry"));
+    assert!(f.owner.snapshot(&f.main).unwrap().is_empty());
+    f.owner.close(&f.main, &doc.id, doc.generation).unwrap();
+    assert_gone(&copy.path);
+}
+
+#[tokio::test]
 async fn a_lost_child_releases_registered_temporary_files_even_before_explicit_reopen() {
     for reopen in [false, true] {
         let f = Fixture::new();

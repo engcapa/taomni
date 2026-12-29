@@ -41,11 +41,12 @@ async function setup(ids: string[], detached = false) {
   const close = vi.fn<LocalHtmlTransport["close"]>().mockResolvedValue(undefined);
   const closeMany = vi.fn<LocalHtmlTransport["closeMany"]>().mockResolvedValue(undefined);
   const detach = vi.fn<LocalHtmlTransport["detach"]>().mockResolvedValue(undefined);
+  const returnToMain = vi.fn<LocalHtmlTransport["returnToMain"]>().mockResolvedValue(undefined);
   const reopen = vi.fn<LocalHtmlTransport["reopen"]>().mockResolvedValue(file(ids[0], 2));
   const onEmpty = vi.fn();
   const owner = new LocalHtmlOwner({
     ...localHtmlTransport,
-    close, closeMany, detach, reopen,
+    close, closeMany, detach, reopen, returnToMain, pending: async () => [],
     attach: async () => ({ label: detached ? child : "main", instance: "current" }),
     snapshot: async () => documents,
     receiveDetach: async () => ({
@@ -60,7 +61,7 @@ async function setup(ids: string[], detached = false) {
     <OfflineHtmlWorkspace owner={owner} detached={detached} onEmpty={onEmpty} />
     <HtmlCloseDialog />
   </>);
-  return { owner, close, closeMany, detach, reopen, onEmpty, view };
+  return { owner, close, closeMany, detach, reopen, returnToMain, onEmpty, view };
 }
 
 beforeEach(() => {
@@ -236,6 +237,42 @@ describe("standalone HTML document tabs", () => {
     expect(screen.queryByTestId("html-detach-group")).toBeNull();
     fireEvent.contextMenu(rows()[0]);
     expect(screen.queryByTestId("html-tab-menu-detach")).toBeNull();
+  });
+
+  it("returns every document to main or retains the same pending group for retry", async () => {
+    const { returnToMain, onEmpty, owner, closeMany, reopen, detach } = await setup(["a", "b"], true);
+    const button = screen.getByRole("button", { name: "Move all previews back to the main window" });
+    const before = owner.getSnapshot();
+    returnToMain.mockRejectedValueOnce({ code: "STALE_OWNER", detailId: "transfer-cancelled" });
+    fireEvent.click(button);
+    expect(await screen.findByTestId("html-document-error")).toBeVisible();
+    expect(owner.getSnapshot()).toBe(before);
+    expect(onEmpty).not.toHaveBeenCalled();
+    expect(button).toBeEnabled();
+    fireEvent.click(button);
+    await waitFor(() => expect(onEmpty).toHaveBeenCalledTimes(1));
+    expect(returnToMain).toHaveBeenLastCalledWith({ label: child, instance: "current" }, before.pending, "a");
+    expect(closeMany).not.toHaveBeenCalled();
+    expect(detach).not.toHaveBeenCalled();
+    expect(reopen).not.toHaveBeenCalled();
+  });
+
+  it("retains unsaved changes on a cancelled return and focuses the original button", async () => {
+    const { returnToMain, onEmpty } = await setup(["a"], true);
+    fireEvent.click(screen.getByTestId("html-needs-open-open"));
+    await screen.findByTestId("html-frame");
+    act(() => { useDocumentStore.getState().createUntitled("/docs/a.html", { content: "draft", dirty: true }); });
+    const button = screen.getByTestId("html-return-to-main");
+    button.focus();
+    fireEvent.click(button);
+    const cancel = await screen.findByTestId("browser-close-cancel");
+    expect(button).toBeDisabled();
+    expect(screen.getByTestId("browser-close-meta")).toHaveAttribute("data-intent", "transfer");
+    fireEvent.click(cancel);
+    await waitFor(() => expect(button).toHaveFocus());
+    expect(rows()[0]).toHaveAttribute("data-dirty", "true");
+    expect(returnToMain).not.toHaveBeenCalled();
+    expect(onEmpty).not.toHaveBeenCalled();
   });
 
   it("keeps transferred references inert, handles a refused reopen, and retries the exact version", async () => {

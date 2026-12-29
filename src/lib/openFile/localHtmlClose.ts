@@ -178,8 +178,9 @@ export async function reviewHtmlExit(
 
 export async function closeHtmlSelection(
   owner: LocalHtmlOwner, snapshot: ViewerSnapshot, ids: readonly string[],
-  intent: "close" | "transfer", onCommit?: (committing: boolean) => void,
+  action: "close" | "transfer" | "return", onCommit?: (committing: boolean) => void,
 ): Promise<boolean> {
+  const intent = action === "return" ? "transfer" : action;
   if (!ids.length || owner.getSnapshot() !== snapshot || !beginOperation(intent)) return false;
   try {
     const review = collect(snapshot, new Set(ids));
@@ -191,7 +192,8 @@ export async function closeHtmlSelection(
     if (intent === "transfer") {
       const rollback = stashLocalHtmlTransferUiState(ids);
       try {
-        await owner.detach(snapshot, ids);
+        if (action === "return") await owner.returnToMain(snapshot, ids);
+        else await owner.detach(snapshot, ids);
       } catch (error) {
         rollback();
         throw error;

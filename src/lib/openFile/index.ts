@@ -22,9 +22,8 @@ import { openDocumentWorkspace } from "./openDocumentWorkspace";
 import { documentProvider } from "./documentProvider";
 import { isProjectXml } from "./projectXml";
 import { workspaceEditorInstanceId } from "../workspaceRuntimeIdentity";
-import { openLocalHtml } from "../browser/openLocalHtml";
 import type { OpenLocalHtmlRequest } from "./localHtml";
-import { openOfflineHtml, reuseOfflineHtml } from "./offlineHtml";
+import { openOfflineHtml } from "./offlineHtml";
 import { mailHtmlFailureLabel } from "./localHtmlMailError";
 import {
   hasWorkspaceDocumentOpener,
@@ -313,8 +312,8 @@ export function openFile(target: OpenFileTarget | string, request: OpenFileOptio
         source: input.source ?? "local",
       }, basename(path));
     }
-    // All local entries must reactivate an existing offline document before
-    // starting a distinct viewer. Mail retains its separate signed review.
+    // One Core transaction resolves existing owners and creates new previews.
+    // Mail retains its separate signed review.
     const openHtmlPreview = async (): Promise<string | void> => {
       if (options.context === "restore") return;
       const workspaceId = options.workspaceId;
@@ -329,28 +328,28 @@ export function openFile(target: OpenFileTarget | string, request: OpenFileOptio
         workspaceId,
         stillCurrent: current,
       };
-      // Explorer's explicit Open with choice uses Core even on the first
-      // open. Its older default and toolbar routes still own fresh legacy
-      // tabs, but must never duplicate a live or detached Core document.
-      const openWith = request.context === "explorer" && request.mode === "taomni";
-      const legacyCandidate = fromExplorer && selection.source === "local" && !openWith;
-      const initial = legacyCandidate ? await reuseOfflineHtml(selection) : await openOfflineHtml(selection);
+      const outcome = await openOfflineHtml(selection);
+      // Selecting the preview can deactivate its source (for example a ZIP).
+      // Once the owner accepts a temporary copy, only final close may release
+      // it. The caller needs this receipt even when focus has already moved.
+      if (selection.source === "remote-temp" && (outcome.kind === "opened" || outcome.kind === "reused")) {
+        return outcome.previewRef;
+      }
       if (selection.source === "mail-attachment") {
-        const label = !current() || initial.kind === "cancelled" || initial.kind === "stale" || initial.kind === "unowned"
-          ? "html.mailNotOpened" : initial.kind === "failed" && mailHtmlFailureLabel(initial);
+        const label = !current() || outcome.kind === "cancelled" || outcome.kind === "stale"
+          ? "html.mailNotOpened" : outcome.kind === "failed" && mailHtmlFailureLabel(outcome);
         if (label) {
           const { t } = await import("../i18n");
           throw new Error(t(label));
         }
       }
       if (!current()) return;
-      const outcome = legacyCandidate && initial.kind === "unowned" ? await openLocalHtml(selection) : initial;
       if (outcome.kind === "failed") throw new Error(outcome.detail);
       if (outcome.kind !== "opened" && outcome.kind !== "reused") return undefined;
       if (!readOnlyReason && input.source !== "remote-temp" && input.source !== "mail-attachment") {
         useRecentFilesStore.getState().recordRecent(outcome.path || path);
       }
-      return "previewRef" in outcome ? outcome.previewRef : outcome.reference;
+      return outcome.previewRef;
     };
     if (kind === "html" && !explicitNotepad && (!options.editor || options.editor === "html" || options.editor === "code")) {
       if (mode === "taomni") return openHtmlPreview();

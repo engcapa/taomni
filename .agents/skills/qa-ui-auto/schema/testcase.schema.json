@@ -3468,8 +3468,12 @@
           "enum": [1, 2]
         },
         "assert_html_local_assets": {
-          "enum": ["open", "return", "workspace", "before-save", "after-save", "detached"],
-          "description": "Verify three local resource samples in the active opaque frame. Workspace and transfer phases require the independent loopback control and no preview requests."
+          "enum": ["open", "return", "workspace", "before-save", "after-save", "detached", "explorer", "refreshed", "cancelled", "reopened"],
+          "description": "Verify three local resource samples in the active opaque frame. Workspace, transfer and Explorer phases require a live loopback control and zero preview requests. Verify generation and owner transitions after refresh, cancel and final close."
+        },
+        "assert_html_offline_policy": {
+          "type": "null",
+          "description": "Only TC-BROWSER-071 in Native. Check the real selected report refuses retired grant options without changing its generation."
         },
         "assert_cancelled_local_grant": {
           "type": "null",

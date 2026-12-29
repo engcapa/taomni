@@ -78,6 +78,19 @@ describe("Core HTML document without a browser tab", () => {
     expect(zoomFromMenu("in")).toBe(false);
   });
 
+  it.each([
+    ["local", "associated", "this document and its declared local assets"],
+    ["workspace", "associated", "this document and its declared local assets"],
+    ["remote-temp", "single", "this temporary copy only"],
+    ["mail-attachment", "single", "this temporary copy only"],
+  ])("states the actual %s access boundary without folder grants", (source, scope, label) => {
+    render(<LocalHtmlDocument {...properties()} source={source} />);
+    expect(screen.getByTestId("html-read-access")).toHaveAttribute("data-scope", scope);
+    expect(screen.getByTestId("html-read-access")).toHaveTextContent(label);
+    expect(screen.queryByTestId("html-project-once")).toBeNull();
+    expect(screen.queryByTestId("html-project-remember")).toBeNull();
+  });
+
   it("exposes no network, directory or internal-browser authority", async () => {
     const props = properties();
     render(<LocalHtmlDocument {...props} />);

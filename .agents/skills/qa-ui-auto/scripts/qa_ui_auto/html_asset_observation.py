@@ -77,13 +77,18 @@ def matching_pixels(image, geometry: dict, colors=COLORS) -> list[int]:
 def fresh_frame(view, label, saved):
     if not view or view["detached"] != (label == "detached"):
         return False
-    if label == "after-save":
-        return view["owner"] == saved["owner"] and view["generation"] > saved["generation"]
+    if label in ("after-save", "refreshed", "reopened", "cancelled"):
+        if not saved or saved["detached"]:
+            return False
+        same_owner = view["owner"] == saved["owner"]
+        if label == "cancelled":
+            return same_owner and view["generation"] == saved["generation"]
+        return same_owner == (label != "reopened") and view["generation"] > saved["generation"]
     return True
 
 
 def observe(ctx, label, mode: str) -> str:
-    if label not in ("open", "return", "workspace", "before-save", "after-save", "detached"):
+    if label not in ("open", "return") and not any(label in phases for phases in report.PHASES.values()):
         raise StepError("unknown local HTML observation phase")
     if getattr(ctx, "dry_run", False):
         return ""
@@ -102,10 +107,14 @@ def observe(ctx, label, mode: str) -> str:
     script = GEOMETRY.replace("asset-check.htm", "report.html") if workspace else GEOMETRY
     colors = report.COLORS if workspace else COLORS
     saved = None
-    if label == "after-save":
-        previous = json.loads((folder / "html-assets-before-save.json").read_text("utf8"))
-        if not previous.get("passed") or previous.get("phase") != "before-save" or previous.get("mode") != mode:
-            raise StepError("no matching pre-save observation")
+    if label in ("after-save", "refreshed", "reopened", "cancelled"):
+        phases = report.PHASES[folder.name]
+        prior = phases[phases.index(label) - 1]
+        previous = json.loads((folder / f"html-assets-{prior}.json").read_text("utf8"))
+        if (previous.get("passed") is not True or previous.get("phase") != prior
+                or previous.get("mode") != mode or previous.get("previewRequests") != 0
+                or previous.get("controlRequests") != 1):
+            raise StepError("no matching earlier offline observation")
         saved = previous["viewport"]
     image = folder / f"html-assets-{label}.png"
     log = image.with_suffix(".json")

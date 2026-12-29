@@ -1,6 +1,6 @@
 id: TC-BROWSER-017
 title: Closing a detached browser window ends its tabs and preserves the local document on disk
-description: Move a local page and pinned blank with an address draft to a child. Close through the production window button and check the clean main group.
+description: Move the local report and a pair of web tabs to separate children. Close the pinned address draft in the browser child, then close the original local report. Neither group is restored implicitly.
 modes:
 - native
 native_platforms:
@@ -44,35 +44,36 @@ steps:
 - click: '[data-testid="explorer-file-row"][data-name="report.html"]'
 - wait_for: '[data-testid="explorer-preview-open"]'
 - click: '[data-testid="explorer-preview-open"]'
-- wait_for: '[data-testid="browser-workspace"]'
+- wait_for: '[data-testid="html-document-workspace"]'
 - wait_for: '[data-testid="html-preview"][data-loaded="true"]'
 - assert_count:
-    selector: '[data-testid="browser-tab"][data-kind="local"]'
+    selector: '[data-testid="html-document-tab"][data-kind="local"]'
     equal: 1
+- record_browser_tabs: {label: local-main}
+- click: '[data-testid="html-detach-group"]'
+- switch_window: {selector: '[data-testid="html-preview-window"]', timeout_sec: 60}
+- wait_for: '[data-testid="html-needs-open"]'
+- assert_browser_tabs: {count: 1, same_ids_as: local-main, kinds: [local], phases: [pending], surface_detached: true, active_title_contains: report.html}
+- assert_count: {selector: '[data-testid="html-frame"]', equal: 0}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/report.html', sha256: '${fixture.file_open_html_sha}'}
+- switch_window: {selector: '[data-testid="sidebar-rail"]', timeout_sec: 60}
+- assert_count: {selector: '[data-testid="html-document-tab"], [data-testid="html-frame"], [data-testid="side-tab-html-preview"], [data-testid="browser-tab"]', equal: 0}
+- click: '[data-testid="side-tab-browser"]'
+- wait_for: '[data-testid="browser-home"]'
 - click: '[data-testid="browser-new-tab"]'
-- wait_for: '[data-testid="browser-tab"][data-phase="blank"]'
+- wait_for: '[data-testid="browser-tab"]:nth-child(2)[data-phase="blank"][data-active="true"]'
 - assert_count:
     selector: '[data-testid="browser-tab"]'
     equal: 2
 - record_browser_tabs:
     label: before-move
-- assert_browser_tabs:
-    label: before-move
-    count: 2
-    kinds:
-    - local
-    - web
-    active_kind: web
-    phase_counts:
-      blank: 1
-    unique_ids: true
-    surface_detached: false
-- right_click: '[data-testid="browser-tab"][data-phase="blank"]'
+- assert_browser_tabs: {label: before-move, count: 2, kinds: [web, web], active_index: 1, active_kind: web, phase_counts: {blank: 2}, unique_ids: true, surface_detached: false}
+- right_click: '[data-testid="browser-tab"]:nth-child(2)[data-phase="blank"]'
 - wait_for: '[data-testid="browser-tab-menu-pin"]'
 - click: '[data-testid="browser-tab-menu-pin"]'
-- wait_for: '[data-testid="browser-tab"][data-phase="blank"][data-pinned="true"]'
+- wait_for: '[data-testid="browser-tab"]:nth-child(2)[data-phase="blank"][data-pinned="true"]'
 - assert_attribute:
-    selector: '[data-testid="browser-tab"][data-phase="blank"]'
+    selector: '[data-testid="browser-tab"]:nth-child(2)[data-phase="blank"]'
     name: data-pinned
     equals: 'true'
 - fill:
@@ -89,20 +90,9 @@ steps:
     equal: 2
 - record_browser_tabs:
     label: detached-2
-- assert_browser_tabs:
-    label: detached-2
-    count: 2
-    kinds:
-    - local
-    - web
-    same_ids_as: before-move
-    active_kind: web
-    phase_counts:
-      blank: 1
-    unique_ids: true
-    surface_detached: true
+- assert_browser_tabs: {label: detached-2, count: 2, kinds: [web, web], same_ids_as: before-move, same_active_as: before-move, active_index: 1, active_kind: web, phase_counts: {blank: 2}, unique_ids: true, surface_detached: true}
 - assert_attribute:
-    selector: '[data-testid="browser-tab"][data-phase="blank"]'
+    selector: '[data-testid="browser-tab"]:nth-child(2)[data-phase="blank"]'
     name: data-pinned
     equals: 'true'
 - click: '[data-testid="browser-address"]'
@@ -136,9 +126,16 @@ steps:
     expression: document.querySelector('[data-testid\u003d"browser-address"]').value.includes('draft.example/') === false
     expect_truthy: true
     timeout_sec: 10
-- assert_count:
-    selector: '[data-testid="browser-tab"][data-kind="local"]'
-    equal: 0
+- switch_window: {selector: '[data-testid="html-preview-window"]', timeout_sec: 60}
+- wait_for: '[data-testid="html-needs-open"]'
+- assert_browser_tabs: {count: 1, same_ids_as: local-main, same_active_as: local-main, kinds: [local], phases: [pending], surface_detached: true}
+- assert_count: {selector: '[data-testid="html-frame"]', equal: 0}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/report.html', sha256: '${fixture.file_open_html_sha}'}
+- assert_no_runtime_errors: null
+- switch_window: {selector: '[data-testid="sidebar-rail"]', close_with: '[data-testid="window-close"]', timeout_sec: 60}
+- wait_for: '[data-testid="browser-workspace"]'
+- assert_browser_tabs: {count: 1, kinds: [web], same_ids_as: after-close, same_active_as: after-close, phases: [blank], surface_detached: false}
+- assert_count: {selector: '[data-testid="browser-tab"][data-kind="local"], [data-testid="html-document-tab"], [data-testid="side-tab-html-preview"]', equal: 0}
 - assert_file_open_bytes:
     path: ${fixture.file_open_root}/report.html
     sha256: ${fixture.file_open_html_sha}
@@ -149,75 +146,41 @@ verification:
   review: reviewed
   requirements:
   - id: R1
-    ui_standard:
-    - UI-FRM-04
-    - UI-TAB-03
-    - UI-TAB-05
-    - UI-WIN-02
-    requirement: Detach keeps both tab identities and the draft. Closing ends both tabs without transferring either one back or changing local file bytes.
-    actions:
-    - 26
-    - 35
-    - 37
-    - 46
-    - 16
-    - 23
-    - 27
-    - 38
-    - 40
+    requirement: 'Detaching preserves each group and the pinned draft. Closing the browser ends only its tabs. Closing the separate local child leaves no implicit return and preserves the file.'
+    ui_standard: [UI-FRM-04, UI-TAB-03, UI-TAB-05, UI-WIN-02]
+    actions: [17, 18, 23, 25, 27, 34, 37, 38, 46, 48, 49, 51, 57, 59, 65]
     checkpoints:
-    - step: 36
-      expectation: Focusing the address restores the unsubmitted draft draft.example/before.
-    - step: 47
-      expectation: The main address contains no detached draft.
-    - step: 15
-      expectation: The local HTML tab is open in the browser group.
-    - step: 17
-      expectation: A user-created blank new-tab page becomes active.
-    - step: 18
-      expectation: The group holds the local tab and the manual blank tab.
-    - step: 20
-      expectation: The pre-move snapshot has the local tab followed by the active blank tab.
-    - step: 25
-      expectation: The user-created blank tab is pinned.
-    - step: 29
-      expectation: The detached browser window is shown.
-    - step: 31
-      expectation: Both tabs move into the detached window.
-    - step: 33
-      expectation: The detached window keeps both source tab IDs/order, the active blank tab and the local tab.
-    - step: 34
-      expectation: The user-created blank tab stays pinned after moving.
-    - step: 41
-      expectation: The main browser opens normally.
-    - step: 44
-      expectation: There is one fresh blank page.
-    - step: 45
-      expectation: No pinned page returned.
-    - step: 48
-      expectation: No local page returned.
-    - step: 49
-      expectation: The local file bytes are unchanged.
-    - step: 50
-      expectation: No runtime errors occurred.
-    results:
-    - 36
-    - 47
-    - 15
-    - 17
-    - 18
-    - 20
-    - 25
-    - 29
-    - 31
-    - 33
-    - 34
-    - 41
-    - 44
-    - 45
-    - 48
-    - 49
-    - 50
+    - {step: 15, expectation: 'The report is open as the only independent local document.'}
+    - {step: 19, expectation: 'The local child waits for explicit activation.'}
+    - {step: 20, expectation: 'The original report ID belongs to the child.'}
+    - {step: 21, expectation: 'Moving starts no document frame.'}
+    - {step: 22, expectation: 'The source bytes are intact.'}
+    - {step: 24, expectation: 'No document is duplicated in main.'}
+    - {step: 26, expectation: 'The independent browser starts on its own home page.'}
+    - {step: 28, expectation: 'A user-created blank new-tab page becomes active.'}
+    - {step: 29, expectation: 'Two web tabs exist alongside the detached document.'}
+    - {step: 31, expectation: 'The second, explicitly created blank is active.'}
+    - {step: 36, expectation: 'The user-created blank tab is pinned.'}
+    - {step: 40, expectation: 'The detached browser window is shown.'}
+    - {step: 42, expectation: 'Both web tabs moved to the browser child.'}
+    - {step: 44, expectation: 'The active user-created tab and both ordered web IDs are unchanged.'}
+    - {step: 45, expectation: 'The user-created blank tab stays pinned after moving.'}
+    - {step: 47, expectation: 'Focusing the address restores the unsubmitted draft draft.example/before.'}
+    - {step: 52, expectation: 'The main browser opens normally.'}
+    - {step: 55, expectation: 'There is one fresh blank page.'}
+    - {step: 56, expectation: 'No pinned page returned.'}
+    - {step: 58, expectation: 'The main address contains no detached draft.'}
+    - {step: 60, expectation: 'Closing the online child did not close or activate the document.'}
+    - {step: 61, expectation: 'The original pending local document survives in its own child.'}
+    - {step: 62, expectation: 'No automatic document load occurred.'}
+    - {step: 63, expectation: 'Closing the browser preserved the local file bytes.'}
+    - {step: 64, expectation: 'The local child remained healthy.'}
+    - {step: 66, expectation: 'The main browser remains open after the separate document window closed.'}
+    - {step: 67, expectation: 'Closing the document did not change the fresh main browser.'}
+    - {step: 68, expectation: 'No local page returned.'}
+    - {step: 69, expectation: 'The local file bytes are unchanged.'}
+    - {step: 70, expectation: 'No runtime errors occurred.'}
+    results: [15, 19, 20, 21, 22, 24, 26, 28, 29, 31, 36, 40, 42, 44, 45, 47, 52, 55, 56, 58, 60, 61, 62, 63, 64, 66, 67, 68, 69, 70]
   visual:
   - check: Detached and main browser chrome, pinned blank tab and local tab remain legible in both themes.
     method: manual

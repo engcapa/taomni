@@ -13,6 +13,9 @@ from .steps import StepError
 PHASES = {
     "TC-BV2-005": ("workspace", "before-save", "after-save"),
     "TC-BV2-TRANSFER-001": ("detached",),
+    "TC-FILE-OPEN-005": ("explorer", "refreshed", "reopened"),
+    "TC-BROWSER-070": ("explorer", "refreshed"),
+    "TC-BROWSER-071": ("explorer", "cancelled", "reopened"),
 }
 COLORS = ((12, 34, 56), (227, 107, 66), (93, 53, 177))
 CONTROL = "offline-control"

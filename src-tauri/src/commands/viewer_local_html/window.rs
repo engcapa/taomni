@@ -137,6 +137,37 @@ pub(super) async fn detach(
     Ok(())
 }
 
+/// Only the main WebView may claim this reservation. The event contains a
+/// one-use identifier, never a path, capability, decision or selected target.
+pub(super) async fn return_to_main(
+    app: &AppHandle,
+    owner: &std::sync::Arc<Owner>,
+    from: Lease,
+    documents: Vec<Version>,
+    active_id: String,
+) -> Result<(), Failure> {
+    use tauri::{Emitter, EventTarget};
+    if !from.label.starts_with("html-preview-") {
+        return Err(denied("transfer-source"));
+    }
+    let main = app
+        .get_webview_window("main")
+        .filter(|window| main_shell_allowed(app, window))
+        .ok_or_else(|| denied("transfer-target"))?;
+    let super::Reply::Attached(lease) = super::attach(app, &main, owner)? else {
+        return Err(denied("transfer-target"));
+    };
+    let pending = owner.prepare_return(&from, &lease, documents, active_id)?;
+    app.emit_to(
+        EventTarget::labeled(&pending.label),
+        "viewer-local-html-return",
+        &pending.notice,
+    )
+    .map_err(|_| denied("transfer-target"))?;
+    pending.wait().await?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -43,3 +43,31 @@ TC-BV2-004 and TC-MODULES-019 covered application and module settings. TC-FILE-O
 - Product source SHA-256 `01b82f112b06bda3db5a659ef655fcfeaf3d2539ff3119eecf7a7c618e69d64f`
 - Runner SHA-256 `b71abea7705d71477322fdf33cf015e56c5f4b5bbfdcbccf22a4f40e54eb1680`
 - Isolated `com.taomni.app.qa` Release SHA-256 `10609c0a38e98001a44214c50a976c015921402c891555c98eaf53c95650d62b`
+
+## 2026-12-29 · 01C Explorer ownership, native return and link integration
+
+Ordinary Explorer opens now use a single Core transaction. A committed ZIP receipt survives the archive pane losing focus. An offline child can hand the complete group back to its registered main instance. The event carries a one-use notice. Main receives ordered pending references without a live file URL. The original web group, unsaved source, read-only reason and file bytes have independent assertions. See the [step mapping](legacy-qa-retention.md).
+
+- `exp-b1/run-20261229-171451-569876300` failed the ZIP copy check at step 19. Reproduced twice in Browser and in two focused tests. After the lifetime fix the four-case Browser check in the isolated development tree passed. The final two runs below include the ZIP case.
+- Browser `joint-exp1b` failed 009, 007 and LINK-STATE-001. Cross-window request accounting, the visibility of the saved session and missing fixture fields required separate corrections. `webhist-b1` then exposed a wrapped-page identity mismatch in 043. Both 009 and 043 passed in `webhist-b2`.
+- Native `joint-exp3n` failed at the recent item in 007, restart in APP-PROXY-002, the clipped Voice control in APP-PROXY-003 and a spurious preference conflict in LINK-001. The failed restart had already released its session before ordinary teardown. Its restart trace recorded DELETE 200 and no app survived. All 543 artifact hashes matched. The retry passed both proxy cases. 007 then reached the same conflict. Browser `lfix-b1` passed 007 but failed Enter in LINK-STATE-001. The final selection exercises the corrected General search, Quick Connect, editor return, 06A denials and real single-tab restart.
+- During an earlier Release build the new retention scripts changed the source identity. The build wrapper refused the output and no execution receipt relies on it. The rebuilt Release and the final two runs below share a stable source. Their exact selections, runner and case digests matched the refreshed Windows plan. All 75 Browser and 441 Native artifacts matched their recorded lengths and hashes. All 20 serial Native sessions reported successful cleanup.
+
+| Windows run | Result | Summary SHA-256 | Receipt SHA-256 |
+|---|---|---|---|
+| Native `xe1n/run-20261229-172319-434677600` | 14 passed in 402.2 s | `7a7494368ede540efab77909d9b897b7f7a8c2d0e03f213eed77817a76df9459` | `166a738f144176bf17d28d1423296c801dff91b14cc5cda87f327e654406dd13` |
+| Native `xe2n/run-20261229-173209-448303900` | 3 passed in 122.6 s | `4b8831134fe9772f8cff3375f22057734f172ea6526ffb9f2163b83dfe1cef2c` | `8ec5f3ee4ba0a775485e0cafa6e505dd0a2972ffc34861ad5377f3f139ee1c0a` |
+| Native `joint-exp3n/run-20261229-174922-408292800` | 17 passed, 4 failed in 582.2 s | `8c50d6b51f88b2922227d3e8e4bff0f859e6089c6899e5094042eae1b7ed4c98` | `cd4b1f227801f6b18e8f1374211c9d3d635adb4f24c6108894736be9d9fb2ca0` |
+| Native `lfix-n1/run-20261229-180559-202343000` | 2 passed, 1 failed in 104.8 s | `9732690d6fde79c123f05acf4592190aabd9502d463f1d5c556981e077509252` | `a065886c2fc4a1ede35ee7afd13e8200010a650d6f70633b9f5db7fb6d2ea200` |
+| Browser `hfix-b1/run-20261229-181135-649396200` | 4 passed in 39.1 s | `cf9ef408a064885e24a8321d59c47c132c103ac9b49557adf20ad15ec874696d` | `a52b82c10eb72aa475e871a6b8115390b3d459372de6964e4570621ad983b6fd` |
+| Native `hfix-n1/run-20261229-181123-942263000` | 7 passed in 200.8 s | `219ca0b78fb7dbfa9358316f1e9d2cb03726e23cf4f270945cfcf4f873995501` | `b86567512c4980b0c410980f10a1d8ca4fe8bdb62462ef1c0284bf876cdfc2d1` |
+| Browser `ret-b2/run-20261229-183249-262361400` | 9 passed in 80.6 s | `564c57c1d6f1e2d5d6a4b0d8061175c7f94188060c46c304fc602bdaed9dce21` | `c60b1f8e6e0b929542baa431876cc17e16249812e2f27dde3dc2b2b93188f74d` |
+| Native `ret-n2/run-20261229-184012-640082200` | 20 passed in 493.7 s | `63776b00a9012f48b9e050ac772417f5ac04eb9cf34254b56db9ecf0502cb67f` | `4d5e1c350c92577525ba2d634d8fc597643d1b729a0125efad6e5282963235ff` |
+
+Final integrated Explorer and return run inputs
+
+- Source SHA-256 `f2676bc43c420acc5baa7faeb958cf4ead61c7fd0aa77296f74da46b182d12de`
+- Runner SHA-256 `56ecdaabc67b0d3884148f42000bab59f671b79fe448b48ecb8f05c7d43d6d60`
+- Isolated `com.taomni.app.qa` Release SHA-256 `b17be7fad2cc33831d02511271e188bfea154e1e1eca252208217b343b36a38c`
+
+The integrated checks passed 233 Rust tests, 1,012 Vitest tests, 20 observer tests, 16 static retention tests, TypeScript, refactor gates and the catalog audit. Only the affected Rust files were clean under rustfmt. The full vendor formatting baseline still differs. The last two rows predate the explicit busy-window refusal and the extended archive round trip. They do not cover the new 009/010 file-open cases, a current signed Mail module, real system picker dialogs or live CEF.

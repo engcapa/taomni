@@ -22694,6 +22694,9 @@ controls:
   - id: html-detach-group
     selector: '[data-testid="html-detach-group"]'
     kind: interactive
+  - id: html-return-to-main
+    selector: '[data-testid="html-return-to-main"]'
+    kind: interactive
   - id: html-document-close
     selector: '[data-testid="html-document-close"]'
     kind: interactive
@@ -23486,9 +23489,9 @@ TC-BROWSER-008 requires its original registered recipient and original case-owne
 
 TC-BV2-001 (Browser V2 name collision) seeds only an isolated native profile with inert unsigned tao-browser residue and a stale enabled preference. The real registry must expose a disabled placeholder without executable entries or grants. Both startup and restart preserve the exact version pointer, manifest and data bytes. An installed legacy upgrade remains a separate requirement.
 
-TC-BV2-002 (Browser V2 retained-flow baseline) exercises the global application proxy control with a case-owned loopback endpoint while a local HTML draft is dirty. Enabling and disabling the global configuration must preserve the same local document identity, the unsaved marker, blocked network policy display, and the original file hash. Reopening Settings verifies the saved control state and unchanged direct browser-identity mode. Browser and native modes have separate evidence; the local policy display alone does not prove native network egress.
+TC-BV2-002 (Browser V2 retained-flow baseline) opens HTML from Explorer in Core and exercises the global application proxy control with a case-owned loopback endpoint while a local HTML draft is dirty. Enabling and disabling the global configuration must preserve the same local document identity, the unsaved marker, blocked network policy display, and the original file hash. Reopening Settings verifies the saved control state and unchanged direct browser-identity mode. Browser and native modes have separate evidence; the local policy display alone does not prove native network egress.
 
-TC-BV2-003 (Browser V2 Core exit approval) checks the real application menu exit with an unsaved local HTML draft: cancel the initial document decision, provisionally choose Discard in a second exit and cancel the later application confirmation, then require a fresh third exit prompt. Edit the same document again and cancel a fourth provisional discard, checking both unsaved revisions and the exact active tab. Each canceled transaction preserves the original owner, unsaved source and original file digest. Browser and Windows/Linux native execution establish their own visible/real document evidence; macOS native menu, multiple-window ownership, updater and MFA restart are separate outstanding checks.
+TC-BV2-003 (Browser V2 Core exit approval) checks the application menu exit with an unsaved Explorer document in the offline editor. Cancel the initial document decision, provisionally choose Discard in a second exit and cancel the later application confirmation, then require a fresh third exit prompt. Edit the same document again and cancel a fourth provisional discard, checking both unsaved revisions and the exact active tab. Each canceled transaction preserves the original owner, unsaved source and original file digest. Browser and Windows/Linux native execution establish their own visible/real document evidence; macOS native menu, multiple-window ownership, updater and MFA restart are separate outstanding checks.
 
 TC-BV2-APP-PROXY-001 exercises the application settings editor after an invalid stored configuration and a competing edit in browser preview. Keyboard retry restores focus and a fresh save preserves the newer endpoint.
 
@@ -23568,9 +23571,13 @@ TC-BROWSER-033 verifies authenticated HTTP 410, anonymous HTTP 401, a disabled s
 
 TC-BROWSER-069 retains explicit development addresses while rejecting reserved drafts before navigation and preserving the actual prior origin. Native source/egress observation is separate.
 
-TC-BROWSER-070 verifies the current local document alone can request one development origin; preview cannot confer a native grant and explicit reblocking removes the control. Native cancel/revoke and refused destinations are separate observations.
+TC-BROWSER-070 opens an ordinary report through the independent offline owner with a legacy custom route. Reload keeps its ID, advances the generation and paints the declared assets. Neither the original nor refreshed page may contact the controlled site or offer a development origin.
 
-TC-BROWSER-071 exercises native Core rejection through the active local document, retaining its input without creating a grant or opening a network connection.
+TC-BROWSER-071 checks native rejection of unsupported network, origin, proxy and script options on an active offline preview. Closing and cancelling preserve the invalid source text and generation. Discard and reopen use a fresh owner, unchanged disk bytes and zero preview requests.
+
+TC-FILE-OPEN-005 verifies real CSS, PNG and SVG pixels before and after a refresh and a new open. Device width, zoom, source visibility, blocked networking and the console are observed without trusting author code.
+
+TC-BROWSER-004 transfers three web tabs separately from a group of offline documents. Main may receive an ordered, inactive set of references from its registered child. Only deliberate activation renders a file. TC-BROWSER-017 exercises native close and merge while a separate pending document remains unchanged.
 
 TC-BROWSER-072 opens the controlled native-page controls entry and compares its host, seven distinct policies/observations and refresh with the actual settings shown. The original AppKit settings path is covered separately by TC-BROWSER-067. Real input, modal cancellation and native media are not inferred from a rendered report.
 
@@ -23585,6 +23592,8 @@ TC-BROWSER-007 distinguishes a genuinely cancelled system save, a chosen file an
 TC-BROWSER-078 exercises the recovery dialog through a genuinely rejected ordinary filename in browser preview. A fresh chooser and separate file/task receipts distinguish retry, cancellation and a previously completed download. Native desktop errors remain separate.
 
 TC-BROWSER-002's R-STOP-HELD verifies the reopened Docs tab is ready and the actual focused address is the new destination. The normal Stop/Reload sequence is paired with a deliberately incomplete original native response; the browser variant checks its own held projection only. A missing request, natural completion or timeout cannot satisfy that observation.
+
+TC-BROWSER-002 also saves the first of three offline files, cancels the second decision, verifies the three document IDs and byte digests, then checks the original web ID after closing the last editor.
 
 TC-BROWSER-002 preserves the current address draft until Core acknowledges its original navigation. An accepted command clears its busy state; a local validation error retains field focus without showing an IPC failure. Mounted tests separately hold, reject and supersede actual address-field submissions.
 

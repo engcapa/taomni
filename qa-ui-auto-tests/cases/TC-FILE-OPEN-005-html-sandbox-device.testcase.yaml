@@ -1,9 +1,12 @@
 id: TC-FILE-OPEN-005
-title: Local HTML sandbox loads local resources while isolating parent/network and honoring device controls
-description: AC03/16/17/22. Opens actual fixture HTML, local CSS and PNG through production preview; iframe script emits resource/parent-isolation
-  results through the real console bridge. Never reads opaque iframe DOM from the parent. Native verifies the real custom
-  protocol in the packaged WebView; browser blob stub proves renderer behavior only. External browser process launch, denied
-  path traversal/symlink requests and actual outbound allow-once routing remain gaps.
+title: Explorer preview renders local assets offline across zoom, refresh and reopen
+description: >-
+  AC03/16/17/22 and DEC-04. Open the report from the Explorer preview pane.
+  A one-pixel PNG, a local stylesheet and a local SVG paint three independent patches.
+  The original script and a script that clears the body remain inert. Verify the opaque
+  frame, each generation, zero requests after the live listener control, source bytes,
+  device widths, zoom, console and the absence of remote access and proxy controls.
+  Browser uses the VFS. Native uses the production WebView and protocol.
 modes:
 - browser
 - native
@@ -19,8 +22,9 @@ tags:
 - crash-regression
 fixtures:
 - reset_db
+- browser_site
 - file_open_files
-ui_standard: [UI-BTN-09, UI-SRF-01]
+ui_standard: [UI-BTN-09, UI-SRF-01, UI-TAB-03]
 timeout_sec: 180
 steps:
 - open: ${cfg.app.base_url}
@@ -43,7 +47,7 @@ steps:
 - show_explorer_preview: null
 - wait_for: '[data-testid="explorer-preview"]'
 - click: '[data-testid="explorer-preview-open"]'
-- wait_for: '[data-testid="html-preview"][data-loaded="true"]'
+- wait_for: '[data-testid="html-preview"][data-loaded="true"][data-local-path$="report.html"]'
 - assert_attribute:
     selector: '[data-testid="html-frame"]'
     name: sandbox
@@ -60,25 +64,11 @@ steps:
     selector: '[data-testid="html-network-banner"]'
     contains: Network requests blocked
 - click: '[data-testid="html-console-toggle"]'
-- assert_text:
-    selector: '[data-testid="html-console"]'
-    contains: FILE_OPEN_SCRIPT_OK
-    timeout_sec: 20
-- assert_text:
-    selector: '[data-testid="html-console"]'
-    contains: FILE_OPEN_RESOURCES rgb(12, 34, 56) 1
-    timeout_sec: 20
-- assert_text:
-    selector: '[data-testid="html-console"]'
-    contains: FILE_OPEN_PARENT_BLOCKED
-    timeout_sec: 20
-- assert_text:
-    selector: '[data-testid="html-console"]'
-    contains: FILE_OPEN_NETWORK_BLOCKED
-    timeout_sec: 20
-- eval_readonly:
-    expression: document.querySelector(".html-console-lines").textContent.includes("FILE_OPEN_NETWORK_BAD") === false
-    expect_truthy: true
+- assert_text: {selector: '[data-testid="html-console"]', contains: 'Local sandbox ready'}
+- assert_html_local_assets: explorer
+- eval_readonly: {expression: 'document.querySelector(".html-frame").contentDocument === null && document.querySelector(".html-frame").referrerPolicy === "no-referrer"', expect_truthy: true}
+- assert_text: {selector: '[data-testid="html-network-banner"]', contains: 'Page scripts are disabled'}
+- eval_readonly: {expression: '!document.querySelector(".html-console-lines").textContent.includes("FILE_OPEN_")', expect_truthy: true}
 - click: '[data-testid="html-device-mobile"]'
 - assert_attribute:
     selector: '[data-testid="html-device-mobile"][role="radio"]'
@@ -114,173 +104,76 @@ steps:
     selector: '[data-testid="html-console"] [data-level]'
     equal: 0
 - click: '[data-testid="html-refresh"]'
-- wait_for: '[data-testid="html-preview"][data-loaded="true"]'
-- assert_text:
-    selector: '[data-testid="html-console"]'
-    contains: FILE_OPEN_SCRIPT_OK
-    timeout_sec: 20
-- assert_text:
-    selector: '[data-testid="html-console"]'
-    contains: FILE_OPEN_RESOURCES rgb(12, 34, 56) 1
-    timeout_sec: 20
-- assert_text:
-    selector: '[data-testid="html-console"]'
-    contains: FILE_OPEN_PARENT_BLOCKED
-    timeout_sec: 20
-- assert_text:
-    selector: '[data-testid="html-console"]'
-    contains: FILE_OPEN_NETWORK_BLOCKED
-    timeout_sec: 20
+- wait_for: '[data-testid="html-preview"][data-loaded="true"][data-local-path$="report.html"]'
+- assert_text: {selector: '[data-testid="html-console"]', contains: 'Local sandbox ready'}
+- assert_html_local_assets: refreshed
+- eval_readonly: {expression: 'document.querySelector(".html-frame").contentDocument === null && document.querySelector(".html-frame").referrerPolicy === "no-referrer"', expect_truthy: true}
+- eval_readonly: {expression: '!document.querySelector(".html-console-lines").textContent.includes("FILE_OPEN_")', expect_truthy: true}
 - assert_file_open_bytes:
     path: ${fixture.file_open_root}/report.html
     sha256: ${fixture.file_open_html_sha}
-- click: '[data-testid="html-network-allow"]'
-- wait_for: '[data-testid="html-network-block"]'
-- wait_for: '[data-testid="html-network-proxy"]'
-- assert_attribute:
-    selector: '[data-testid="html-network-proxy"]'
-    name: data-proxy-mode
-    equals: app
-- assert_text:
-    selector: '[data-testid="html-network-banner"]'
-    contains: Network access allowed for this tab only
-- click: '[data-testid="html-network-block"]'
-- assert_visible: '[data-testid="html-network-allow"]'
-- assert_text:
-    selector: '[data-testid="html-network-banner"]'
-    contains: Network requests blocked
-- wait_for: '[data-testid="html-preview"][data-loaded="true"]'
-- assert_text:
-    selector: '[data-testid="html-console"]'
-    contains: FILE_OPEN_SCRIPT_OK
-    timeout_sec: 20
-- assert_text:
-    selector: '[data-testid="html-console"]'
-    contains: FILE_OPEN_RESOURCES rgb(12, 34, 56) 1
-    timeout_sec: 20
+- assert_count: {selector: '[data-testid="html-network-allow"], [data-testid="html-network-block"], [data-testid="html-network-proxy"], [data-testid="html-network-scope"], [data-testid="html-network-origin-input"], [data-testid="html-network-origin-review"], [data-testid="html-network-origin-current"], [data-testid="html-network-origin-dialog"]', equal: 0}
+- click: '[data-testid="html-document-tab"][data-active="true"] [data-testid="html-document-close"]'
+- wait_for: '[data-testid="side-tab-explorer"][aria-pressed="true"]'
+- assert_count: {selector: '[data-testid="html-document-tab"], [data-testid="html-frame"], [data-testid="side-tab-html-preview"], [data-testid="browser-tab"]', equal: 0}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/report.html', sha256: '${fixture.file_open_html_sha}'}
+- dblclick: '[data-testid="explorer-file-row"][data-name="report.html"]'
+- wait_for: '[data-testid="html-preview"][data-loaded="true"][data-local-path$="report.html"]'
+- assert_text: {selector: '[data-testid="html-network-banner"]', contains: 'Network requests blocked'}
+- assert_text: {selector: '[data-testid="html-network-banner"]', contains: 'Page scripts are disabled'}
+- assert_count: {selector: '[data-testid="html-network-allow"], [data-testid="html-network-block"], [data-testid="html-network-proxy"], [data-testid="html-network-scope"], [data-testid="html-network-origin-input"], [data-testid="html-network-origin-review"], [data-testid="html-network-origin-current"], [data-testid="html-network-origin-dialog"]', equal: 0}
+- assert_html_local_assets: reopened
 - assert_no_runtime_errors: null
 - screenshot: html-sandbox-console-device.png
 verification:
   review: reviewed
   requirements:
   - id: R1
-    requirement: HTML executes author scripts only in opaque sandbox, resolves local CSS/PNG and blocks parent DOM/network
-      by default.
-    actions:
-    - 10
-    - 13
-    - 20
+    requirement: 'The Explorer preview action opens one opaque document. Only its bridge may run and all three declared resources must render without remote contact.'
+    ui_standard: [UI-SRF-01]
+    actions: [10, 11, 13, 17, 20]
     checkpoints:
-    - step: 15
-      expectation: Sandbox grants scripts but never allow-same-origin or top navigation.
-    - step: 16
-      expectation: File address is a real readonly input.
-    - step: 21
-      expectation: Real iframe author script reached the console bridge.
-    - step: 22
-      expectation: Fixture independently observes exact local CSS color and decoded PNG width.
-    - step: 23
-      expectation: Attempted parent DOM access throws across the opaque origin.
-    - step: 24
-      expectation: Fixture network fetch is rejected under default policy.
-    - step: 25
-      expectation: No successful outbound-network marker appears.
-    results:
-    - 15
-    - 16
-    - 21
-    - 22
-    - 23
-    - 24
-    - 25
+    - {step: 15, expectation: 'The sandbox allows the nonce-bound bridge and withholds same-origin and top-level navigation.'}
+    - {step: 16, expectation: 'The file address remains read-only.'}
+    - {step: 18, expectation: 'Clicking the file address focuses the input.'}
+    - {step: 19, expectation: 'The blocked network policy is visible.'}
+    - {step: 21, expectation: 'The isolated bridge reports that the preview is ready.'}
+    - {step: 22, expectation: 'The requested file paints the exact CSS color, decoded PNG and SVG pixels. The listener recorded only its control.'}
+    - {step: 23, expectation: 'The parent cannot access the opaque document and the referrer policy is no-referrer.'}
+    - {step: 24, expectation: 'The independent document disables author scripts.'}
+    - {step: 25, expectation: 'No file-authored success, failure, parent access or network marker reached the console.'}
+    results: [15, 16, 18, 19, 21, 22, 23, 24, 25]
   - id: R2
-    ui_standard: [UI-BTN-09, UI-SRF-01]
-    requirement: Device width, zoom, source split, console clear/refresh and per-tab network policy have observable effects
-      without writing source.
-    actions:
-    - 26
-    - 29
-    - 31
-    - 33
-    - 34
-    - 38
-    - 40
-    - 42
-    - 49
-    - 54
+    requirement: 'Device sizes, zoom, source, refresh and a new owner after close preserve the offline policy and original bytes.'
+    ui_standard: [UI-BTN-09, UI-SRF-01, UI-TAB-03]
+    actions: [26, 29, 31, 33, 34, 38, 40, 42, 50, 54]
     checkpoints:
-    - step: 27
-      expectation: The mobile device radio exposes its selected state.
-    - step: 28
-      expectation: Mobile iframe actually measures 390 CSS px.
-    - step: 30
-      expectation: Tablet iframe actually measures 768 CSS px.
-    - step: 32
-      expectation: 75 percent tablet zoom measures 576 CSS px.
-    - step: 36
-      expectation: Source split shows actual file code.
-    - step: 39
-      expectation: Preview-only mode hides source pane.
-    - step: 41
-      expectation: Clear removes current console entries.
-    - step: 44
-      expectation: Refresh runs the real iframe script again.
-    - step: 45
-      expectation: Refreshed iframe independently observes exact local CSS color and decoded PNG width after console clear.
-    - step: 46
-      expectation: Refreshed iframe still cannot access the parent DOM.
-    - step: 47
-      expectation: Refreshed iframe still observes default network refusal.
-    - step: 48
-      expectation: Preview controls leave the entire HTML source unchanged.
-    - step: 53
-      expectation: Temporary allow shows its tag-scoped policy.
-    - step: 56
-      expectation: Explicit block restores blocked policy.
-    - step: 57
-      expectation: The final blocked-policy session finishes loading before the screenshot is captured.
-    - step: 58
-      expectation: The real author script reruns after restoring blocked network policy.
-    - step: 59
-      expectation: The completed final session independently observes the exact local CSS color and decoded PNG width.
-    - step: 60
-      expectation: HTML frame lifecycle has no uncaught runtime error.
-    - step: 52
-      expectation: Allow-once preview uses the configured application proxy mode via scoped backend session.
-    results:
-    - 27
-    - 28
-    - 30
-    - 32
-    - 36
-    - 39
-    - 41
-    - 44
-    - 45
-    - 46
-    - 47
-    - 48
-    - 53
-    - 56
-    - 57
-    - 58
-    - 59
-    - 60
-    - 52
+    - {step: 27, expectation: 'The mobile device radio exposes its selected state.'}
+    - {step: 28, expectation: 'The mobile frame measures 390 CSS pixels.'}
+    - {step: 30, expectation: 'The tablet frame measures 768 CSS pixels.'}
+    - {step: 32, expectation: 'The tablet at 75 percent zoom measures 576 CSS pixels.'}
+    - {step: 36, expectation: 'The source contains the original author code.'}
+    - {step: 37, expectation: 'The split view retains the sandbox.'}
+    - {step: 39, expectation: 'Preview-only mode hides the source.'}
+    - {step: 41, expectation: 'Clear removes current console entries.'}
+    - {step: 44, expectation: 'Refresh runs the bridge again.'}
+    - {step: 45, expectation: 'The same owner gains a new generation, paints all three local resources and makes zero requests.'}
+    - {step: 46, expectation: 'The refreshed document remains opaque.'}
+    - {step: 47, expectation: 'No author message appears after refresh.'}
+    - {step: 48, expectation: 'The entire source remains unchanged.'}
+    - {step: 49, expectation: 'No per-tab allow, proxy, origin or review control remains.'}
+    - {step: 51, expectation: 'Closing the last document returns to Explorer.'}
+    - {step: 52, expectation: 'The old frame, tab, side entry and any online browser tab are absent.'}
+    - {step: 53, expectation: 'Closing preserves the exact source digest.'}
+    - {step: 55, expectation: 'Double-clicking the report completes a fresh load.'}
+    - {step: 56, expectation: 'The new owner blocks network access.'}
+    - {step: 57, expectation: 'The author script remains disabled.'}
+    - {step: 58, expectation: 'The closed document leaves no grant controls behind.'}
+    - {step: 59, expectation: 'A fresh document ID and later generation produce the same three patches with only the control request.'}
+    - {step: 60, expectation: 'No uncaught error occurred throughout the lifecycle.'}
+    results: [27, 28, 30, 32, 36, 37, 39, 41, 44, 45, 46, 47, 48, 49, 51, 52, 53, 55, 56, 57, 58, 59, 60]
   visual:
-  - check: Device toolbar/console/source pane layout
-    method: automated
-    reason: Actual iframe geometry is checked; screenshot still needs prototype fidelity review.
+  - {check: Toolbar and split view, method: manual, reason: Verify the device controls and code surface remain legible at both font endpoints.}
   native:
-  - check: Custom protocol local resource delivery and bridge isolation
-    method: automated
-    reason: Native mode uses packaged WebView protocol and real CSS/PNG/script resource receipts, never stub frame contents.
-  - check: Outbound allow proxy modes, external browser process and traversal/symlink rejection
-    method: manual
-    reason: This case proves default refusal/renderer toggle only; backend security tests and separate process/network probes
-      are required.
-  - check: Parent-owned external link confirmation origin/URL, Cancel/Escape/focus and explicit system-browser open
-    method: manual
-    reason: html-external-dialog/origin/url/cancel/open are real controls. This case cannot deliver an actual opaque-iframe
-      link click in every native bridge. No synthetic bridge message or direct handler is used as a substitute; unit tests
-      cover no OS launch before confirmation, native system-browser delivery is unrun.
+  - {check: Offline asset delivery, method: automated, reason: The real WebView paints three independent 11 by 11 patches. A positive control precedes inspection of the origin and both proxy logs.}
+  - {check: External link handoff, method: external, reason: TC-BROWSER-008 and TC-FILE-OPEN-010 cover the separate confirmation flow.}

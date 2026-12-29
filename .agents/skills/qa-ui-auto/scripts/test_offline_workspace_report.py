@@ -26,6 +26,26 @@ class WorkspaceReportTests(unittest.TestCase):
         self.log = self.case / "browser-site.jsonl"
         self.origin = "http://127.0.0.1:35011"
 
+    def test_explorer_phases_are_bound_to_the_named_fixture(self):
+        files = {name: hashlib.sha256(data).hexdigest() for name, data in report_assets(self.origin).items()}
+        for case, phases in (
+            ("TC-FILE-OPEN-005", ("explorer", "refreshed", "reopened")),
+            ("TC-BROWSER-070", ("explorer", "refreshed")),
+            ("TC-BROWSER-071", ("explorer", "cancelled", "reopened")),
+        ):
+            folder = self.case.parent / case
+            folder.mkdir()
+            site = {"origin": self.origin, "mode": "native", "schema": "qa.browser-site.v2",
+                    "serverLog": str(folder / "browser-site.jsonl")}
+            (folder / "browser-site-fixture.json").write_text(json.dumps(site), encoding="utf8")
+            for phase in ("workspace", "after-save", "explorer", "reopened", "cancelled", "refreshed"):
+                with self.subTest(case=case, phase=phase):
+                    if phase in phases:
+                        verify_report(folder, {"files": files}, "native", phase)
+                    else:
+                        with self.assertRaises(StepError):
+                            verify_report(folder, {"files": files}, "native", phase)
+
     def test_rendered_probe_contains_original_heading_script_and_one_pixel_png(self):
         files = report_assets(self.origin)
         page = files["report.html"]

@@ -14,6 +14,8 @@ use std::{
 };
 use tokio::sync::oneshot;
 
+mod reservations;
+
 const READY_TIMEOUT: Duration = Duration::from_secs(30);
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -49,6 +51,8 @@ pub(crate) struct DetachedGroup {
 
 struct Plan {
     from: Lease,
+    recipient: Option<Lease>,
+    notice: String,
     versions: Vec<Version>,
     active_id: String,
     expires: Instant,
@@ -77,13 +81,23 @@ impl Transfers {
 pub(crate) struct PendingMove<'a> {
     owner: &'a Owner,
     pub label: String,
+    pub notice: String,
     expires: Instant,
     ready: oneshot::Receiver<()>,
 }
 
 impl Drop for PendingMove<'_> {
     fn drop(&mut self) {
-        self.owner.lifecycle().transfers.0.remove(&self.label);
+        let mut state = self.owner.lifecycle();
+        let plans = &mut state.transfers.0;
+        // A return targets the stable main label. A previous sender can
+        // finish after the next child has already reserved that label.
+        if plans
+            .get(&self.label)
+            .is_some_and(|plan| plan.notice == self.notice)
+        {
+            plans.remove(&self.label);
+        }
     }
 }
 
@@ -165,101 +179,77 @@ impl Owner {
                     .is_some_and(|plan| plan.expires > Instant::now() && !plan.ready.is_closed()))
     }
 
-    pub(crate) fn prepare_detach(
-        &self,
-        from: &Lease,
-        versions: Vec<Version>,
-        active_id: String,
-    ) -> Result<PendingMove<'_>> {
-        let mut state = self.lifecycle();
-        state.verify(from)?;
-        if from.label != "main" || versions.is_empty() || versions.len() > MAX_LOCAL_PREVIEWS {
-            return Err(policy("invalid-transfer"));
-        }
-        let now = Instant::now();
-        state
-            .transfers
-            .0
-            .retain(|_, plan| plan.expires > now && !plan.ready.is_closed());
-        if state.transfers.0.values().any(|plan| plan.from == *from) {
-            return Err(stale("transfer-busy"));
-        }
-        if state.windows.len() > MAX_LOCAL_PREVIEWS {
-            return Err(too_large("too-many-previews"));
-        }
-        let mut ids = HashSet::new();
-        for version in &versions {
-            if !ids.insert(&version.id) {
-                return Err(policy("duplicate-transfer"));
-            }
-            self.current(from, &version.id, version.generation)?;
-        }
-        if !ids.contains(&active_id) {
-            return Err(policy("transfer-active"));
-        }
-        let label = format!("html-preview-{}", new_token());
-        let (ready, response) = oneshot::channel();
-        let expires = now + READY_TIMEOUT;
-        state.transfers.0.insert(
-            label.clone(),
-            Plan {
-                from: from.clone(),
-                versions,
-                active_id,
-                expires,
-                ready,
-            },
-        );
-        Ok(PendingMove {
-            owner: self,
-            label,
-            expires,
-            ready: response,
-        })
+    pub(crate) fn receive_detach(&self, to: &Lease) -> Result<DetachedGroup> {
+        self.receive_group(to, None)
+    }
+
+    pub(crate) fn accept_return(&self, to: &Lease, notice: &str) -> Result<DetachedGroup> {
+        self.receive_group(to, Some(notice))
     }
 
     /// Validate the entire set before retiring a single bearer. The lifecycle
     /// lock keeps both leases and every version stable through publication.
-    pub(crate) fn receive_detach(&self, to: &Lease) -> Result<DetachedGroup> {
+    fn receive_group(&self, to: &Lease, notice: Option<&str>) -> Result<DetachedGroup> {
         let mut state = self.lifecycle();
         state.verify(to)?;
-        let plan = state
-            .transfers
-            .0
+        let plans = &mut state.transfers.0;
+        let matches = plans
+            .get(&to.label)
+            .is_some_and(|plan| match (&plan.recipient, notice) {
+                (None, None) => to.label.starts_with("html-preview-"),
+                (Some(lease), Some(id)) => lease == to && plan.notice == id,
+                _ => false,
+            });
+        if !matches {
+            return Err(stale("transfer-unknown"));
+        }
+        let plan = plans
             .remove(&to.label)
-            .ok_or_else(|| stale("transfer-unknown"))?;
+            .expect("checked under lifecycle lock");
         state.verify(&plan.from)?;
         let mut profile = self.scope.active()?;
-        let mut originals = Vec::with_capacity(plan.versions.len());
-        for version in &plan.versions {
-            let doc = profile
-                .sessions
-                .current(&version.id, &plan.from.label)
-                .map_err(|_| stale("preview-owner"))?;
-            if doc.document_generation != version.generation {
-                return Err(stale("preview-generation"));
-            }
-            originals.push(doc);
-        }
+        let entries = reservations::selection(
+            &state,
+            &profile,
+            &plan.from,
+            &plan.versions,
+            notice.is_some(),
+        )?;
         if plan.expires <= Instant::now() || plan.ready.send(()).is_err() {
             return Err(stale("transfer-cancelled"));
         }
-        let mut documents = Vec::with_capacity(originals.len());
-        for original in originals {
-            let id = &original.document_id;
-            let mut moved = original.rotate(
-                profile.sessions.next_generation(),
-                original.base_root.clone(),
-            );
-            moved.owner_window = to.label.clone();
-            moved.allow_scripts = false;
-            moved.needs_open = true;
-            state.activations.forget_document(id);
-            profile
-                .grants
-                .revoke_document(moved.source, &moved.entry_path);
-            documents.push(PendingDocument::from(&moved));
-            profile.install(id, Arc::new(moved));
+        let mut documents = Vec::with_capacity(entries.len());
+        for item in entries {
+            let generation = profile.sessions.next_generation();
+            match item {
+                reservations::Entry::Suspended(id) => {
+                    state.activations.forget_document(&id);
+                    let reference = state
+                        .vault
+                        .documents
+                        .get_mut(&id)
+                        .expect("validated suspended reference");
+                    profile
+                        .grants
+                        .revoke_document(reference.document.source, &reference.path);
+                    reference.owner.clone_from(&to.label);
+                    reference.document.generation = generation;
+                    documents.push(reference.document.clone());
+                }
+                reservations::Entry::Live(original) => {
+                    let id = &original.document_id;
+                    let mut moved = original.rotate(generation, original.base_root.clone());
+                    moved.owner_window.clone_from(&to.label);
+                    moved.allow_scripts = false;
+                    moved.needs_open = true;
+                    state.activations.forget_document(id);
+                    profile
+                        .grants
+                        .revoke_document(moved.source, &moved.entry_path);
+                    documents.push(PendingDocument::from(&moved));
+                    profile.install(id, Arc::new(moved));
+                }
+            }
         }
         Ok(DetachedGroup {
             documents,

@@ -107,11 +107,10 @@
 .html-pending-actions { display: flex; flex-wrap: wrap; gap: 8px; max-width: 100%; margin-inline-start: auto; }
 .html-pending-error { overflow-wrap: anywhere; color: var(--taomni-danger-text); font-size: var(--taomni-fs-small); user-select: text; }
 .html-external-target { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; }
-.html-external-choice { display: flex; gap: 12px; align-items: center; font-size: 12px; margin-top: 8px; flex-wrap: wrap; }
-.html-external-error { color: var(--taomni-danger, #dc2626); font-size: 12px; margin-top: 8px; overflow-wrap: anywhere; }
-.html-external-url { overflow-wrap: anywhere; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11.5px; }
+.html-external-choice { display: flex; gap: 12px; align-items: center; font-size: var(--taomni-fs-small); margin-top: 8px; flex-wrap: wrap; }
+.html-external-error { color: var(--taomni-danger-text); font-size: var(--taomni-fs-small); margin-top: 8px; overflow-wrap: anywhere; }
+.html-external-url { overflow-wrap: anywhere; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: var(--taomni-fs-small); }
 @media (max-width: 900px) {
-  .html-script-policy { display: none; }
   .html-address { min-width: 200px; }
   .html-source { width: 50%; }
 }

@@ -66,8 +66,19 @@ export function OfflineHtmlWorkspace({ owner = offlineHtml, tabStripHost, detach
       if (kind === "reopen") {
         if (pending) await owner.reopen(pending);
       } else {
-        const done = await closeHtmlSelection(owner, state, ids, kind, setCommitting);
-        if (!done) return;
+        const operation = detached && kind === "transfer" ? "return" : kind;
+        const done = await closeHtmlSelection(owner, state, ids, operation, setCommitting);
+        if (!done) {
+          // The modal may unmount while the transfer button is still
+          // disabled. Restore it after the busy state clears, unless the
+          // user has already chosen another control or document.
+          if (restore) requestAnimationFrame(() => {
+            if (mounted.current && !running.current && owner.getSnapshot() === state &&
+              focused?.isConnected && document.activeElement === document.body &&
+              !document.querySelector('[aria-modal="true"]')) focused.focus({ preventScroll: true });
+          });
+          return;
+        }
         if (orderedHtmlReferences(owner.getSnapshot()).length === 0) {
           onEmpty?.();
           return;
@@ -83,7 +94,7 @@ export function OfflineHtmlWorkspace({ owner = offlineHtml, tabStripHost, detach
       running.current = false;
       if (mounted.current) setAction(undefined);
     }
-  }, [owner, state, pending, onEmpty, t]);
+  }, [owner, state, pending, detached, onEmpty, t]);
 
   useEffect(() => {
     const key = (event: KeyboardEvent) => {

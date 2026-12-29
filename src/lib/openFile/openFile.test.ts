@@ -12,11 +12,10 @@ import { sftpOpenPath } from "../sftp";
 import { resetFileOpenPreferences, setFileOpenPreferences } from "./preferences";
 import { useRecentFilesStore } from "../../stores/app/recentFiles";
 import { registerWorkspaceDocumentOpener } from "./editorRouting";
-const htmlMock = vi.hoisted(() => ({ openLocalHtml: vi.fn(), openOfflineHtml: vi.fn(), reuseOfflineHtml: vi.fn() }));
+const htmlMock = vi.hoisted(() => ({ openLocalHtml: vi.fn(), openOfflineHtml: vi.fn() }));
 vi.mock("../browser/openLocalHtml", () => ({ openLocalHtml: htmlMock.openLocalHtml }));
 vi.mock("./offlineHtml", async original => ({
   ...await original<typeof import("./offlineHtml")>(), openOfflineHtml: htmlMock.openOfflineHtml,
-  reuseOfflineHtml: htmlMock.reuseOfflineHtml,
 }));
 vi.mock("../explorer", () => ({ explorerCanonicalPath: vi.fn(async (path: string) => path) }));
 vi.mock("../sftp", async (original) => ({ ...await original<typeof import("../sftp")>(), sftpOpenPath: vi.fn(async () => {}) }));
@@ -24,15 +23,14 @@ vi.mock("../openPlatformCodeWorkspace", () => ({ openPlatformCodeWorkspace: vi.f
 beforeEach(() => {
   localStorage.clear(); vi.clearAllMocks(); resetFileOpenPreferences();
   htmlMock.openOfflineHtml.mockReset();
-  htmlMock.reuseOfflineHtml.mockReset().mockResolvedValue({ kind: "unowned" });
   useAppStore.setState({ tabs: [], activeTabId: null, activeSideTab: "home", codeWorkspaceByTab: {} });
   useExplorerStore.setState({ tabs: [], activeTabId: null, activeDocumentTabs: {} });
   useWorkspacePlatformStore.getState().reloadFromStorage();
   useDocumentStore.setState({ documents: {}, closeRequest: undefined });
   vi.mocked(explorerCanonicalPath).mockImplementation(async (path) => path);
   useRecentFilesStore.setState({ recentFiles: [], closedStack: [] });
-  htmlMock.openLocalHtml.mockImplementation(async (request: { path: string; source: string; documentKey: string }) => ({
-    kind: "opened", tabId: "tab-html", reference: "browser:tab-html", disposition: "opened",
+  htmlMock.openOfflineHtml.mockImplementation(async (request: { path: string; source: string; documentKey: string }) => ({
+    kind: "opened", ownerId: "doc-html", previewRef: "preview:doc-html", disposition: "opened",
     path: request.path, source: request.source,
   }));
 });
@@ -223,20 +221,19 @@ describe("global open file routing", () => {
   });
 });
 
-describe("HTML browser local routing", () => {
+describe("HTML document routing", () => {
   it.each(["explorer", "explorer-preview", "explorer-command"])("keeps %s on the original offline owner", async context => {
     vi.mocked(explorerCanonicalPath).mockResolvedValueOnce("/docs/page.html");
-    htmlMock.reuseOfflineHtml.mockResolvedValueOnce({
+    htmlMock.openOfflineHtml.mockResolvedValueOnce({
       kind: "reused", path: "/docs/page.html", source: "local", previewRef: "preview:original", elsewhere: true,
     });
     const reference = await openFile("/alias/page.html", { context, workspaceId: "unused" });
     expect(reference).toBe("preview:original");
-    expect(htmlMock.reuseOfflineHtml).toHaveBeenCalledWith(expect.objectContaining({
+    expect(htmlMock.openOfflineHtml).toHaveBeenCalledWith(expect.objectContaining({
       path: "/docs/page.html", documentKey: "/docs/page.html", originalPath: "/alias/page.html",
       source: "local", workspaceId: undefined,
     }));
     expect(htmlMock.openLocalHtml).not.toHaveBeenCalled();
-    expect(htmlMock.openOfflineHtml).not.toHaveBeenCalled();
     expect(useRecentFilesStore.getState().recentFiles.map(item => item.path)).toEqual(["/docs/page.html"]);
     expect(useExplorerStore.getState().tabs).toHaveLength(0);
   });
@@ -247,23 +244,22 @@ describe("HTML browser local routing", () => {
       kind: "opened", path: "/docs/new.htm", source: "local", previewRef: "preview:new",
     });
     expect(await openFile("/docs/new.htm", { context: "explorer", mode: "taomni" })).toBe("preview:new");
-    expect(htmlMock.reuseOfflineHtml).not.toHaveBeenCalled();
     expect(htmlMock.openLocalHtml).not.toHaveBeenCalled();
     expect(sftpOpenPath).not.toHaveBeenCalled();
   });
 
   it("never switches providers on a failed or withdrawn Explorer activation", async () => {
     const path = "/docs/conflict.html";
-    htmlMock.reuseOfflineHtml.mockResolvedValueOnce({ kind: "failed", detail: "source changed" });
+    htmlMock.openOfflineHtml.mockResolvedValueOnce({ kind: "failed", detail: "source changed" });
     await expect(openFile(path, { context: "explorer" })).rejects.toThrow("source changed");
     for (const kind of ["cancelled", "stale"]) {
-      htmlMock.reuseOfflineHtml.mockResolvedValueOnce({ kind });
+      htmlMock.openOfflineHtml.mockResolvedValueOnce({ kind });
       await expect(openFile(path, { context: "explorer" })).resolves.toBeUndefined();
     }
     let active = true;
-    htmlMock.reuseOfflineHtml.mockImplementationOnce(async () => {
+    htmlMock.openOfflineHtml.mockImplementationOnce(async () => {
       active = false;
-      return { kind: "unowned" };
+      return { kind: "opened", path, source: "local", previewRef: "preview:late" };
     });
     await expect(openFile(path, { context: "explorer", stillCurrent: () => active })).resolves.toBeUndefined();
     expect(htmlMock.openLocalHtml).not.toHaveBeenCalled();
@@ -271,12 +267,13 @@ describe("HTML browser local routing", () => {
     expect(useRecentFilesStore.getState().recentFiles).toEqual([]);
   });
 
-  it("routes Explorer preview opens to the browser local tab, keeps Explorer context and records recent", async () => {
+  it.each(["explorer", "explorer-command", "explorer-preview"])("opens a fresh %s HTML document in Core once", async context => {
     useAppStore.setState({ activeSideTab: "explorer" });
-    const reference = await openFile({ path: "/docs/page.html" }, { context: "explorer-preview", mode: "taomni" });
-    expect(reference).toBe("browser:tab-html");
-    expect(htmlMock.openLocalHtml).toHaveBeenCalledTimes(1);
-    expect(htmlMock.openLocalHtml).toHaveBeenCalledWith(expect.objectContaining({
+    const reference = await openFile({ path: "/docs/page.html" }, { context });
+    expect(reference).toBe("preview:doc-html");
+    expect(htmlMock.openOfflineHtml).toHaveBeenCalledTimes(1);
+    expect(htmlMock.openLocalHtml).not.toHaveBeenCalled();
+    expect(htmlMock.openOfflineHtml).toHaveBeenCalledWith(expect.objectContaining({
       documentKey: "/docs/page.html", path: "/docs/page.html", originalPath: "/docs/page.html",
       source: "local", readOnlyReason: undefined,
     }));
@@ -336,21 +333,23 @@ describe("HTML browser local routing", () => {
     expect(sftpOpenPath).toHaveBeenCalledWith("/docs/page.html");
   });
 
-  it("honors saved HTML associations: taomni to browser, notepad to Notepad, workspace to code, system to OS", async () => {
+  it("honors saved HTML associations: taomni to Core preview, notepad to Notepad, workspace to code, system to OS", async () => {
     useAppStore.setState({ activeSideTab: "explorer" });
     setFileOpenPreferences({ associations: { html: "notepad" } });
     await openFile({ path: "/docs/a.html" }, { context: "explorer" });
     expect(useExplorerStore.getState().tabs[0].fileViewer).toMatchObject({ kind: "text", mode: "notepad" });
     setFileOpenPreferences({ associations: { html: "taomni" } });
     await openFile({ path: "/docs/b.html" }, { context: "explorer" });
-    expect(htmlMock.openLocalHtml).toHaveBeenCalledTimes(1);
+    expect(htmlMock.openOfflineHtml).toHaveBeenCalledTimes(1);
+    expect(htmlMock.openLocalHtml).not.toHaveBeenCalled();
     setFileOpenPreferences({ associations: { html: "workspace" } });
     await openFile({ path: "/docs/c.html" }, { context: "explorer" });
     expect(openPlatformCodeWorkspace).toHaveBeenCalledWith(expect.objectContaining({ looseFiles: [makeLooseFile("/docs/c.html")] }));
     setFileOpenPreferences({ associations: { html: "system" } });
     await openFile({ path: "/docs/d.html" }, { context: "explorer" });
     expect(sftpOpenPath).toHaveBeenCalledWith("/docs/d.html");
-    expect(htmlMock.openLocalHtml).toHaveBeenCalledTimes(1);
+    expect(htmlMock.openOfflineHtml).toHaveBeenCalledTimes(1);
+    expect(htmlMock.openLocalHtml).not.toHaveBeenCalled();
   });
 
   it("opens explicit HTML Code Workspace mode in the code editor without touching the browser", async () => {
@@ -381,6 +380,38 @@ describe("HTML browser local routing", () => {
     expect(useRecentFilesStore.getState().recentFiles).toHaveLength(0);
   });
 
+  it.each(["opened", "reused"])("acknowledges an %s archive preview when activating it deactivates the ZIP", async kind => {
+    const path = "/tmp/copy/static.htm";
+    let active = true;
+    htmlMock.openOfflineHtml.mockImplementationOnce(async (request: { stillCurrent(): boolean }) => {
+      expect(request.stillCurrent()).toBe(true);
+      // Showing the accepted document hides the archive. Its unclaimed
+      // copy cleanup runs unless this transaction returns the reference.
+      active = false;
+      return { kind, source: "remote-temp", path, previewRef: "preview:zip" };
+    });
+    const opened = await openFile({ path, source: "remote-temp", readOnlyReason: "Read-only archive entry" }, {
+      context: "archive-preview", mode: "taomni", editor: "html", stillCurrent: () => active,
+    });
+    expect(opened).toBe("preview:zip");
+    expect(useRecentFilesStore.getState().recentFiles).toHaveLength(0);
+    expect(sftpOpenPath).not.toHaveBeenCalled();
+  });
+
+  it("leaves an unclaimed archive copy with the caller when the request is withdrawn before acceptance", async () => {
+    const path = "/tmp/copy/static.htm";
+    let active = true;
+    htmlMock.openOfflineHtml.mockImplementationOnce(async () => {
+      active = false;
+      return { kind: "stale" };
+    });
+    expect(await openFile({ path, source: "remote-temp" }, {
+      context: "archive-preview", editor: "html", stillCurrent: () => active,
+    })).toBeUndefined();
+    expect(useRecentFilesStore.getState().recentFiles).toHaveLength(0);
+    expect(sftpOpenPath).not.toHaveBeenCalled();
+  });
+
   it("never falls through to the legacy provider when the offline copy is unregistered", async () => {
     htmlMock.openOfflineHtml.mockResolvedValueOnce({ kind: "failed", code: "POLICY_DENIED", detail: "Unregistered" });
     await expect(openFile({ path: "/tmp/late.htm", source: "remote-temp" }, { context: "archive-preview" }))
@@ -401,7 +432,6 @@ describe("HTML browser local routing", () => {
       path, source: "mail-attachment", readOnlyReason: expect.stringContaining("Read-only"),
     }));
     expect(htmlMock.openLocalHtml).not.toHaveBeenCalled();
-    expect(htmlMock.reuseOfflineHtml).not.toHaveBeenCalled();
     expect(sftpOpenPath).not.toHaveBeenCalled();
     expect(useRecentFilesStore.getState().recentFiles).toEqual([]);
   });
@@ -456,19 +486,20 @@ describe("HTML browser local routing", () => {
     expect(useRecentFilesStore.getState().recentFiles).toHaveLength(0);
   });
 
-  it("surfaces browser failures as errors without recording recent", async () => {
-    htmlMock.openLocalHtml.mockResolvedValueOnce({ kind: "failed", code: "POLICY_DENIED", detail: "Access denied", retryable: false });
+  it("surfaces Core failures without a fallback or a recent entry", async () => {
+    htmlMock.openOfflineHtml.mockResolvedValueOnce({ kind: "failed", code: "POLICY_DENIED", detail: "Access denied", retryable: false });
     await expect(openFile({ path: "/docs/denied.html" }, { context: "explorer" })).rejects.toThrow("Access denied");
     expect(useRecentFilesStore.getState().recentFiles).toHaveLength(0);
     expect(useExplorerStore.getState().tabs).toHaveLength(0);
   });
 
-  it("returns the stable browser reference for reused tabs and records recent", async () => {
-    htmlMock.openLocalHtml.mockResolvedValueOnce({ kind: "reused", tabId: "tab-html", reference: "browser:tab-html", disposition: "opened", path: "/docs/page.html", source: "local" });
+  it("returns the stable Core reference for reused documents and records recent", async () => {
+    htmlMock.openOfflineHtml.mockResolvedValueOnce({ kind: "reused", ownerId: "doc-html", previewRef: "preview:doc-html", disposition: "opened", path: "/docs/page.html", source: "local" });
     const reference = await openFile("/docs/page.html", { context: "explorer" });
-    expect(reference).toBe("browser:tab-html");
+    expect(reference).toBe("preview:doc-html");
     expect(useRecentFilesStore.getState().recentFiles[0].path).toBe("/docs/page.html");
-    expect(htmlMock.openLocalHtml).toHaveBeenCalledTimes(1);
+    expect(htmlMock.openOfflineHtml).toHaveBeenCalledTimes(1);
+    expect(htmlMock.openLocalHtml).not.toHaveBeenCalled();
   });
 
   it("uses the same offline owner before the workspace mounts and never spends a restore", async () => {

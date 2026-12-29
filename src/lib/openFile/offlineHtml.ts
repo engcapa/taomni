@@ -1,4 +1,4 @@
-import { localHtmlTransport, type UnownedLocalHtml } from "../ipc/localHtml";
+import { localHtmlTransport } from "../ipc/localHtml";
 import { LocalHtmlOwner } from "./localHtmlOwner";
 import type { OpenLocalHtmlRequest, PreviewOpenOutcome } from "./localHtml";
 
@@ -9,17 +9,15 @@ export async function openOfflineHtml(request: OpenLocalHtmlRequest): Promise<Pr
   return activate(request, await offlineHtml.open(request));
 }
 
-/** A missing owner is an explicit native result, never an IPC error. */
-export async function reuseOfflineHtml(request: OpenLocalHtmlRequest): Promise<PreviewOpenOutcome | UnownedLocalHtml> {
-  const receipt = await offlineHtml.open(request, "existing");
-  return receipt.kind === "unowned" ? receipt : activate(request, receipt);
-}
-
 async function activate(request: OpenLocalHtmlRequest, receipt: PreviewOpenOutcome): Promise<PreviewOpenOutcome> {
   if (receipt.kind !== "opened" && receipt.kind !== "reused") return receipt;
   const { useAppStore } = await import("../../stores/appStore");
-  if (request.signal?.aborted) return { kind: "cancelled" };
-  if (request.stillCurrent?.() === false) return { kind: "stale" };
+  if (request.signal?.aborted || request.stillCurrent?.() === false) {
+    // Never steal focus after withdrawal. A committed temporary preview
+    // still owns its file, so its caller must not remove it as unclaimed.
+    if (request.source === "remote-temp") return receipt;
+    return request.signal?.aborted ? { kind: "cancelled" } : { kind: "stale" };
+  }
   if (!receipt.elsewhere) {
     const app = useAppStore.getState();
     if (app.activeSideTab !== "html-preview") app.setActiveSideTab("html-preview");

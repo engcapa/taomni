@@ -61,6 +61,19 @@ class HtmlAssetObservationTests(unittest.TestCase):
         self.assertTrue(fresh_frame({**before, "generation": 9}, "after-save", before))
         self.assertFalse(fresh_frame(before, "detached", None))
 
+    def test_explorer_reload_and_reopen_require_distinct_generation_transitions(self):
+        before = {"owner": "first", "generation": 4, "detached": False}
+        refreshed = {**before, "generation": 5}
+        reopened = {**refreshed, "owner": "second"}
+        for phase, accepted, wrong in (("refreshed", refreshed, reopened), ("reopened", reopened, refreshed)):
+            self.assertTrue(fresh_frame(accepted, phase, before))
+            for invalid in (before, wrong, {**accepted, "generation": 3}, {**accepted, "detached": True}):
+                with self.subTest(phase=phase, invalid=invalid):
+                    self.assertFalse(fresh_frame(invalid, phase, before))
+        self.assertTrue(fresh_frame(before, "cancelled", before))
+        self.assertFalse(fresh_frame(refreshed, "cancelled", before))
+        self.assertFalse(fresh_frame(reopened, "cancelled", before))
+
     def test_only_the_literal_labels_are_allowed(self):
         for args in (None, "other", "../report", {"name": "open"}):
             with self.assertRaises(StepError):

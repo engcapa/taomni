@@ -75,9 +75,9 @@ def setup(ctx: Any) -> None:
     # change Explorer contents or assumptions for any older file-open case.
     if ctx.case_id == "TC-BV2-005":
         files["preview-owner.htm"] = b"<!doctype html><h1>Core preview owner</h1>"
-    if ctx.case_id in {"TC-BV2-005", "TC-BV2-TRANSFER-001"}:
-        from ..offline_workspace_report import prepare
-        prepare(ctx, files)
+    from .. import offline_workspace_report
+    if ctx.case_id in offline_workspace_report.PHASES:
+        offline_workspace_report.prepare(ctx, files)
     if ctx.case_id == "TC-BV2-OFFLINE-NAV-001":
         from ..html_asset_observation import asset_files
         files.update(asset_files())

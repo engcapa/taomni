@@ -25,6 +25,20 @@ describe("offline preview IPC", () => {
     }
   });
 
+  it("returns only versioned references and accepts the one-use notice in the receiving window", async () => {
+    vi.mocked(invoke).mockClear();
+    const child = { label: "html-preview-child", instance: "outside" };
+    const doc = { id: "first", generation: 7, path: "private", url: "private", token: "private" };
+    await transport.returnToMain(child, [doc], doc.id);
+    await transport.acceptReturn({ label: "main", instance: "inside" }, "notice");
+    expect(vi.mocked(invoke).mock.calls).toEqual([
+      ["viewer_local_html", { request: { op: "returnToMain", instance: "outside",
+        activeId: "first", documents: [{ id: "first", generation: 7 }] } }],
+      ["viewer_local_html", { request: { op: "acceptReturn", instance: "inside", notice: "notice" } }],
+    ]);
+    vi.mocked(invoke).mockClear();
+  });
+
   it("sends only the native operation, instance and its narrow inputs", async () => {
     const lease = { label: "another-window", instance: "one" };
     const selection = {

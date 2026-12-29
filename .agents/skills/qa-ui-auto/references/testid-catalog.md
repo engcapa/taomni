@@ -518,6 +518,7 @@
 - `[data-testid="html-external-error"]` — display [optional] — F-BROWSER-1.html-external-error
 - `[data-testid="html-external-retry"]` — interactive [optional] — F-BROWSER-1.html-external-retry
 - `[data-testid="html-detach-group"]` — interactive — F-BROWSER-1.html-detach-group
+- `[data-testid="html-return-to-main"]` — interactive — F-BROWSER-1.html-return-to-main
 - `[data-testid="html-document-close"]` — interactive — F-BROWSER-1.html-document-close
 - `[data-testid="html-document-error"]` — display — F-BROWSER-1.html-document-error
 - `[data-testid="browser-surface-slot"]` — display — F-BROWSER-1.browser-surface-slot

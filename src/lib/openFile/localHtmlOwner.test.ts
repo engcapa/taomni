@@ -32,6 +32,8 @@ function setup() {
     cancelFocus: vi.fn<LocalHtmlTransport["cancelFocus"]>().mockResolvedValue(undefined),
     detach: vi.fn<LocalHtmlTransport["detach"]>().mockResolvedValue(undefined),
     receiveDetach: vi.fn<LocalHtmlTransport["receiveDetach"]>(),
+    returnToMain: vi.fn<LocalHtmlTransport["returnToMain"]>().mockResolvedValue(undefined),
+    acceptReturn: vi.fn<LocalHtmlTransport["acceptReturn"]>(),
     pending: vi.fn<LocalHtmlTransport["pending"]>().mockResolvedValue([]),
     reopen: vi.fn<LocalHtmlTransport["reopen"]>(),
     snapshot: vi.fn<LocalHtmlTransport["snapshot"]>().mockResolvedValue([]),
@@ -86,6 +88,17 @@ describe("Core offline local HTML transactions", () => {
     expect(transport.revoke).toHaveBeenCalledExactlyOnceWith("grant");
     expect(notify).not.toHaveBeenCalled();
     expect(service.getSnapshot()).toEqual({ documents: [], activeId: null });
+  });
+
+  it("checks the requested local file before opening or activating an existing offline document", async () => {
+    const { service, transport } = setup();
+    transport.grant.mockResolvedValueOnce({ ...grant, path: "/other/main.html" });
+    transport.open.mockResolvedValueOnce({ kind: "elsewhere", documentId: "replaced", owner: "html-preview-child" });
+    await expect(service.open(request)).resolves.toMatchObject({ kind: "failed", detailId: "grant-owner" });
+    expect(transport.revoke).toHaveBeenCalledExactlyOnceWith("grant");
+    expect(transport.open).not.toHaveBeenCalled();
+    expect(transport.focus).not.toHaveBeenCalled();
+    expect(service.getSnapshot().documents).toHaveLength(0);
   });
 
   it("never forwards a late unowned result after the request is cancelled or the window is replaced", async () => {
@@ -403,6 +416,63 @@ describe("Core offline preview window handoff", () => {
     await transfer;
     expect(service.getSnapshot()).toEqual({ documents: [], activeId: null });
     expect(transport.close).not.toHaveBeenCalled();
+  });
+
+  it("commits an exact return only after the original main window accepts the complete group", async () => {
+    const { service, transport } = setup();
+    const child = { label, instance: "child" };
+    transport.attach.mockResolvedValueOnce(child);
+    transport.receiveDetach.mockResolvedValueOnce({ documents: pending, activeId: "a" });
+    await service.receiveDetach(label);
+    const original = service.getSnapshot();
+    await expect(service.returnToMain(original, ["a"])).rejects.toMatchObject({ detailId: "transfer-source" });
+    await expect(service.returnToMain(original, ["a", "b"])).rejects.toMatchObject({ detailId: "transfer-source" });
+    expect(transport.returnToMain).not.toHaveBeenCalled();
+    transport.returnToMain.mockRejectedValueOnce({ code: "STALE_OWNER", detailId: "transfer-cancelled" });
+    await expect(service.returnToMain(original, ["b", "a"])).rejects.toMatchObject({ detailId: "transfer-cancelled" });
+    expect(service.getSnapshot()).toBe(original);
+    const ready = deferred<void>();
+    transport.returnToMain.mockReturnValueOnce(ready.promise);
+    const sent = service.returnToMain(original, ["b", "a"]);
+    await vi.waitFor(() => expect(transport.returnToMain).toHaveBeenCalledTimes(2));
+    expect(transport.returnToMain).toHaveBeenLastCalledWith(child, pending, "a");
+    expect(service.getSnapshot()).toBe(original);
+    ready.resolve();
+    await sent;
+    expect(service.getSnapshot()).toEqual({ documents: [], activeId: null });
+    expect(transport.close).not.toHaveBeenCalled();
+    expect(transport.reopen).not.toHaveBeenCalled();
+  });
+
+  it("appends returned references to main without disturbing live files or trusting event contents", async () => {
+    const { service, transport } = setup();
+    const original = preview("c", 2, "c.html");
+    transport.snapshot.mockResolvedValue([original]);
+    await service.synchronize();
+    const initial = service.getSnapshot();
+    await expect(service.returnToMain(initial, ["c"])).rejects.toMatchObject({ detailId: "transfer-source" });
+    await expect(service.acceptReturn("c.html")).rejects.toMatchObject({ detailId: "transfer-notice" });
+    expect(transport.acceptReturn).not.toHaveBeenCalled();
+    for (const bad of [
+      { documents: pending, activeId: "other" },
+      { documents: [{ ...pending[1], token: "secret" }], activeId: "a" },
+      { documents: [{ ...pending[0], id: "c" }], activeId: "c" },
+    ]) {
+      transport.acceptReturn.mockResolvedValueOnce(bad);
+      await expect(service.acceptReturn("a".repeat(32))).rejects.toMatchObject({ code: "STALE_OWNER" });
+      expect(service.getSnapshot()).toBe(initial);
+    }
+    transport.acceptReturn.mockResolvedValueOnce({ documents: pending, activeId: "a" });
+    await expect(service.acceptReturn("c".repeat(32))).resolves.toEqual(pending);
+    expect(transport.acceptReturn).toHaveBeenLastCalledWith(lease, "c".repeat(32));
+    expect(orderedHtmlReferences(service.getSnapshot())).toEqual([original, ...pending]);
+    expect(service.getSnapshot().activeId).toBe("a");
+    expect(transport.open).not.toHaveBeenCalled();
+    expect(transport.reopen).not.toHaveBeenCalled();
+    transport.pending.mockResolvedValue(pending);
+    await service.synchronize();
+    expect(orderedHtmlReferences(service.getSnapshot())).toEqual([original, ...pending]);
+    expect(service.getSnapshot().activeId).toBe("a");
   });
 
   it("preserves reference order and cannot activate a frame until a fresh open or focus", async () => {

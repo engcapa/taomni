@@ -1,8 +1,8 @@
 id: TC-BV2-002
 title: Global application proxy changes preserve the local HTML draft and document owner
 description: >-
-  TASK-00B / V-01 and TASK-01B / V-14 retained-flow baseline. Unlike TC-BROWSER-008 R7,
-  this exercises the actual global application proxy control, not the browser identity proxy mode.
+  TASK-01C / V-01 and TASK-01B / V-14. Open the independent Core viewer from the Explorer command bar.
+  Change the global application proxy and verify the separate Browser identity stays direct.
   With a run-owned local proxy endpoint and an unsaved HTML edit, both the enable and disable
   transitions must preserve the same document owner, draft marker, blocked local-network policy and original bytes.
   Browser execution verifies the renderer and its fixture; native execution verifies real application settings and local document state.
@@ -26,9 +26,9 @@ steps:
 - click: '[data-testid="explorer-file-row"][data-name="report.html"]'
 - wait_for: '[data-testid="explorer-file-row"][data-name="report.html"][aria-selected="true"]'
 - click: '[data-testid="explorer-cmd-open"]'
-- wait_for: '[data-testid="browser-workspace"]'
+- wait_for: '[data-testid="html-document-workspace"]'
 - wait_for: '[data-testid="html-preview"][data-loaded="true"]'
-- assert_count: {selector: '[data-testid="browser-tab"][data-kind="local"]', equal: 1}
+- assert_count: {selector: '[data-testid="html-document-tab"][data-kind="local"][data-phase="ready"]', equal: 1}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/report.html', sha256: '${fixture.file_open_html_sha}'}
 - record_browser_tabs: {label: bv2-original}
 - click: '[data-testid="html-mode-split"]'
@@ -51,7 +51,7 @@ steps:
 - wait_for: '[data-testid="app-proxy-write-status"][role="status"][data-state="saved"][data-saved-port="${fixture.browser_site_proxy_app_port}"]'
 - fill: {selector: '[data-search-id="app-proxy"] input[aria-label="Proxy host"]', value: 127.0.0.1}
 - press: {selector: '[data-search-id="app-proxy"] input[aria-label="Proxy host"]', key: Enter}
-- click: '[data-testid="side-tab-browser"]'
+- click: '[data-testid="side-tab-html-preview"]'
 - wait_for: '[data-testid="html-preview"][data-loaded="true"]'
 - record_browser_tabs: {label: bv2-app-proxy-on}
 - assert_browser_tabs: {label: bv2-app-proxy-on, same_ids_as: bv2-original, kind_counts: {local: 1}, active_kind: local, unique_ids: true}
@@ -70,7 +70,7 @@ steps:
 - assert_visible: '[data-testid="browser-proxy-mode"]:has(option[value="none"]:checked)'
 - click: '[data-testid="app-proxy-enabled"]'
 - wait_for: '[data-testid="app-proxy-enabled"][aria-checked="false"]'
-- click: '[data-testid="side-tab-browser"]'
+- click: '[data-testid="side-tab-html-preview"]'
 - wait_for: '[data-testid="html-preview"][data-loaded="true"]'
 - record_browser_tabs: {label: bv2-app-proxy-off}
 - assert_browser_tabs: {label: bv2-app-proxy-off, same_ids_as: bv2-original, kind_counts: {local: 1}, active_kind: local, unique_ids: true}

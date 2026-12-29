@@ -1,4 +1,4 @@
-"""Fixed cancellation check on the isolated workspace report only."""
+"""Fixed cancellation and retired option checks on isolated local reports."""
 import hashlib
 import json
 from pathlib import Path
@@ -153,7 +153,7 @@ async path => {
 BROWSER_CHECKS = {"typed", "embedded", "typedRotation", "typedCleanup"}
 
 
-def target(ctx, mode):
+def target(ctx, mode, case_id="TC-BV2-005"):
     manifest = json.loads((ctx.case_dir / "file-open-fixture.json").read_text(encoding="utf-8"))
     root = manifest.get("root", "")
     if (manifest.get("schema") != "qa.file-open-fixture.v1" or manifest.get("mode") != mode
@@ -165,17 +165,72 @@ def target(ctx, mode):
         return root + "/report.html"
     path = Path(root) / "report.html"
     owner = ctx.fixture_context
-    if (owner.case_id != "TC-BV2-005" or root != owner.values["file_open_root"]
+    if (owner.case_id != case_id or root != owner.values["file_open_root"]
             or path.resolve() != path or not path.is_file()
             or hashlib.sha256(path.read_bytes()).hexdigest() != manifest["files"]["report.html"]):
         raise StepError("Expected the original workspace report")
     return str(path)
 
 
-def native_result(session, path, request_id):
+# Only test the exact offline request schema against the case-owned selected
+# report. The caller cannot supply an option, destination, command or path.
+RETIRED_OPTIONS = r"""
+async (invoke, path, requestId) => {
+  const ipc = request => invoke("viewer_local_html", {request});
+  const {label, instance} = await ipc({op: "attach"});
+  const snapshot = () => ipc({op: "snapshot", instance});
+  const selected = document.querySelectorAll('[data-testid="html-document-tab"][data-active="true"]');
+  const original = await snapshot();
+  const prior = original[0];
+  const key = p => p.replaceAll("\\", "/");
+  if (label !== "main" || original.length !== 1 || selected.length !== 1 ||
+      selected[0].dataset.tabId !== prior.id || Number(selected[0].dataset.generation) !== prior.generation ||
+      key(prior.path) !== key(path) || prior.source !== "local" || prior.allowScripts !== false)
+    return {unchanged: false};
+
+  async function rejected(extra) {
+    let grant;
+    try {
+      grant = await ipc({op: "grant", instance, path, source: "local", requestId, ...extra});
+      return false;
+    } catch (e) {
+      return e?.code === "POLICY_DENIED" && e?.detailId === "invalid-operation";
+    } finally {
+      if (grant?.grantId) await invoke("viewer_local_html_cancel_grant", {grantId: grant.grantId});
+    }
+  }
+  const network = await rejected({allowNetwork: true});
+  const origin = await rejected({developmentOrigin: "not-an-origin"});
+  const proxy = await rejected({proxyMode: "app"});
+  const scripts = await rejected({allowScripts: true});
+  const current = await snapshot();
+  const doc = current[0];
+  const unchanged = current.length === 1 && doc.id === prior.id && doc.path === prior.path
+    && doc.generation === prior.generation && doc.token === prior.token && doc.url === prior.url
+    && doc.allowScripts === false && doc.source === prior.source && selected[0].isConnected;
+  return {network, origin, proxy, scripts, unchanged};
+}
+"""
+
+
+def retired_options(ctx, args):
+    owner = getattr(ctx, "fixture_context", None)
+    if args is not None or getattr(owner, "case_id", None) != "TC-BROWSER-071":
+        raise StepError("Expected the fixed offline options check for TC-BROWSER-071")
+    if getattr(ctx, "dry_run", False):
+        return "dry-run"
+    path = target(ctx, "native", "TC-BROWSER-071")
+    result = native_result(ctx.session, path, "qa-retired-" + uuid.uuid4().hex, RETIRED_OPTIONS)
+    keys = {"network", "origin", "proxy", "scripts", "unchanged"}
+    if not isinstance(result, dict) or set(result) != keys or any(v is not True for v in result.values()):
+        raise StepError("Retired options must be rejected without replacing the selected document")
+    return "Core rejected four unsupported fields and retained the same document and generation"
+
+
+def native_result(session, path, request_id, probe=OFFLINE_PROBE):
     slot = json.dumps("__qaGrant_" + uuid.uuid4().hex)
     session.execute(
-        f"window[{slot}]=null; ({OFFLINE_PROBE})(window.__TAURI_INTERNALS__.invoke,"
+        f"window[{slot}]=null; ({probe})(window.__TAURI_INTERNALS__.invoke,"
         f"{json.dumps(path)}, {json.dumps(request_id)}).then("
         f"v=>window[{slot}]=v,()=>window[{slot}]={{failed:true}}); return true;"
     )

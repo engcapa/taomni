@@ -107,6 +107,15 @@ enum Request {
     ReceiveDetach {
         instance: String,
     },
+    ReturnToMain {
+        instance: String,
+        documents: Vec<Version>,
+        active_id: String,
+    },
+    AcceptReturn {
+        instance: String,
+        notice: String,
+    },
     Pending {
         instance: String,
     },
@@ -219,7 +228,10 @@ fn operation(owner: &Owner, label: &str, request: Request) -> Result<Reply, Fail
         Request::Focus { .. } | Request::AcceptFocus { .. } => {
             return Err(denied("native-focus-required"));
         }
-        Request::Detach { .. } | Request::ReceiveDetach { .. } => {
+        Request::Detach { .. }
+        | Request::ReceiveDetach { .. }
+        | Request::ReturnToMain { .. }
+        | Request::AcceptReturn { .. } => {
             return Err(denied("native-transfer-required"));
         }
         Request::Pending { instance } => Reply::Pending(owner.pending(&lease(instance))?),
@@ -413,6 +425,29 @@ async fn viewer_local_html(
         )
         .await?;
         return Ok(Reply::Closed);
+    }
+    if let Request::ReturnToMain {
+        instance,
+        documents,
+        active_id,
+    } = request
+    {
+        window::return_to_main(
+            &app,
+            &owner,
+            Lease { label, instance },
+            documents,
+            active_id,
+        )
+        .await?;
+        return Ok(Reply::Closed);
+    }
+    if let Request::AcceptReturn { instance, notice } = request {
+        let group = owner.accept_return(&Lease { label, instance }, &notice)?;
+        // Ownership has already committed. A focus refusal must never make
+        // either window retry the transfer or lose its pending references.
+        let _ = window::show(&window, &owner);
+        return Ok(Reply::Received(group));
     }
     if let Request::ReceiveDetach { instance } = request {
         if !owner.permits_detached_window(&label) || !window::show(&window, &owner) {

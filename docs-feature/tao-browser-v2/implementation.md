@@ -58,9 +58,9 @@
 | [00B](#task-00b) | 保留行为与旧断言台账 | 00A | V-01 | R-18 | IN_PROGRESS（`feat/browser-v2`，已核对保留版本逐步映射，最终替代与审查待 00A） |
 | [01A](#task-01a) | Core 授权、退出和锁定 | 00A | V-03 | R-01 | IN_PROGRESS（`feat/browser-v2`，用户允许独立可实施工作；前置未验收） |
 | [01B](#task-01b) | 应用代理与其他消费者解耦 | 01A | V-03、V-14 | R-04 | IN_PROGRESS（`feat/browser-v2`，Core 已独立授权全局代理编辑，保留旧页面复核，Windows 首轮集成通过，前置及 Core-only 验收未完成） |
-| [01C](#task-01c) | 独立本地预览与授权 | 00B | V-01、V-02 | R-03 | IN_PROGRESS（`feat/browser-v2`，恢复与文件选择、工作区、File 会话、ZIP、SFTP 双窗共享与 Mail 附件源码已实测，Explorer 已有文档与显式打开方式已接入，已集成 Mail 分配置审批，默认首次打开及签名包真实审批待验证） |
+| [01C](#task-01c) | 独立本地预览与授权 | 00B | V-01、V-02 | R-03 | IN_PROGRESS（`feat/browser-v2`，恢复与文件选择、工作区、File 会话、ZIP、SFTP 双窗共享与 Mail 附件源码已实测，Explorer 首次打开、分离窗交还与 Mail 分配置审批已接入，签名包真实审批及最终 Core-only 待验证） |
 | [01D](#task-01d) | 本地策略与备份兼容 | 01C | V-02、V-10 | R-02、R-03 | IN_PROGRESS（`feat/browser-v2`，混合恢复及已提交偏好读取已接入，首次迁移待旧写入者停写，前置未验收） |
-| [01E](#task-01e) | 链接、Browser 会话与旧远控入口 | 01A、01C、01D | V-02、V-03、V-16 | R-02、R-15 | IN_PROGRESS（`feat/browser-v2`，书签分派、最近连接及 JSON/CSV 往返已接入，移动端和 IM 旧入口已关闭，默认询问与其余入口待完成） |
+| [01E](#task-01e) | 链接、Browser 会话与旧远控入口 | 01A、01C、01D | V-02、V-03、V-16 | R-02、R-15 | IN_PROGRESS（`feat/browser-v2`，书签分派、最近连接及 JSON/CSV 往返已接入，移动端和 IM 旧入口已关闭，默认询问、系统目标与书签入口已接入，签名模块交付和最终 Core-only 待验证） |
 | [01F](#task-01f) | Core Settings 与预览 UI | 01B、01C、01D、01E | V-01、V-02、V-13 | R-03 | IN_PROGRESS（`feat/browser-v2`，已修正分离窗预览、键盘与字号，Settings 目录和深链已准备；最终组及强制离线待前置） |
 | [01G](#task-01g) | 删除在线运行链并验证 Core-only | 01A～01F、01H | V-00、V-01、V-02、V-03、V-13 | R-01、R-04 | PLANNED |
 | [01H](#task-01h) | 抽取出口转发适配库 | 00A | V-03、V-09 | R-08 | IN_REVIEW（`feat/browser-v2`，Windows 实测通过；前置及托管未验收） |
@@ -191,6 +191,8 @@
 - **Mail 授权决策（2026-12-29）**　用户已确认按当前应用配置由 Core 独立审批 HTML 附件只读预览，保留仅本次、当前会话、持久三种期限和撤销入口。新配置不继承旧 Browser 身份的授权。文件交付证明与审批分别核对。具体边界见[总设计 §3.2、§3.3](../tao-browser-v2-design.md)。签名模块的真实授权、预览与撤销需分别提供验收记录。
 
 - **Mail 审批实现**　Core 独立授权、原生文件交付复核、设置页撤权和错误恢复已合入。Windows 整合回归 Browser 9/9、Native 11/11 通过，覆盖空配置、旧权限隔离、浏览器样本撤权和原生只读源码。签名包实际审批与撤权仍待单独验证，见[授权说明](mail-html-permission.md)与[回执](development-checkpoints.md#cp-01c-and-cp-01d--mail-consent-and-reviewed-restore-inputs-2026-12-29)。
+
+- **Explorer 首次打开与交还**　双击、命令和预览入口使用单次 Core 打开。ZIP 正式接收的临时文件不会随原工作面卸载而提前清理。分离窗可将完整、按序且带版本的文档组交还原主窗，接收后仍需显式重开。TC-BROWSER-004 扩至 304 步，验证独立本地组与网页组、取消、顺序、地址草稿和延迟加载。Windows 集成 Browser 9/9、Native 20/20 通过，见[验证记录](windows-core-checkpoints.md)与[旧用例映射](legacy-qa-retention.md)。文件网络边界、剩余设置切换与签名 Mail 仍需另验。
 
 <a id="task-01d"></a>
 ### TASK-01D　本地策略与备份兼容

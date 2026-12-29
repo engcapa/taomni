@@ -2,7 +2,10 @@
 from copy import deepcopy
 import unittest
 
+from unittest.mock import patch
+
 from check_legacy_qa import CASES, ROOT, compare, decode, frozen
+from document_retention import ADDITIONAL_CHECKS, CASES as DOCUMENTS
 
 
 class RetentionTests(unittest.TestCase):
@@ -14,6 +17,91 @@ class RetentionTests(unittest.TestCase):
         case_id = f"TC-BROWSER-{number}"
         path, = (ROOT / CASES).glob(f"{case_id}-*.testcase.yaml")
         return self.original[case_id], decode(path.read_bytes())
+
+    def test_every_original_step_and_checkpoint_maps_once(self):
+        moves = points = 0
+        self.assertEqual(len(self.original), 70)
+        for name in self.original:
+            old, new = self.candidate(name.removeprefix("TC-BROWSER-"))
+            result = compare(old, new)
+            with self.subTest(case=name):
+                self.assertEqual([s["original"] for s in result["steps"]], list(range(1, len(old["steps"]) + 1)))
+                moved = {s["original"]: s["current"] for s in result["steps"]}
+                self.assertEqual(sorted(list(moved.values()) + result["added_steps"]),
+                                 list(range(1, len(new["steps"]) + 1)))
+                moves += len(moved)
+                observed = {r["id"]: {point["step"] for point in r["checkpoints"]}
+                            for r in new["verification"]["requirements"]}
+                for old_row, rec in zip(old["verification"]["requirements"], result["requirements"], strict=True):
+                    self.assertEqual(rec["id"], old_row["id"])
+                    before = [c["step"] for c in old_row["checkpoints"]]
+                    after = [c["current"] for c in rec["checkpoints"]]
+                    self.assertEqual([c["original"] for c in rec["checkpoints"]], before)
+                    self.assertEqual([moved[i] for i in before], after)
+                    self.assertTrue(set(after) <= observed[rec["id"]])
+                    self.assertEqual(len(after), len(set(after)))
+                    points += len(after)
+        self.assertEqual((moves, points), (3567, 1550))
+
+    def test_document_owner_rejects_weakened_bytes_ids_preserved_and_added_steps(self):
+        for name in sorted(DOCUMENTS):
+            old, new = self.candidate(name[-3:])
+            record = compare(old, new)
+            steps = record["steps"]
+            examples = [next(s["current"] for s in steps if s["change"] == kind)
+                        for kind in ("preserved", "migrated" if name[-3:] not in ("070", "071")
+                                     else "retired-and-replaced")]
+            extra = record["added_steps"]
+            starts = [i for i in extra if i - 1 not in extra]
+            for i in examples + starts:
+                changed = deepcopy(new)
+                changed["steps"][i - 1] = {"wait": 0.1}
+                with self.subTest(case=name, step=i), self.assertRaisesRegex(ValueError, "step"):
+                    compare(old, changed)
+            obsolete = deepcopy(old)
+            altered = next(s for s in steps if s["change"] != "preserved")
+            obsolete["steps"][altered["original"] - 1] = {"wait": 0.1}
+            with self.subTest(case=name, baseline=True), self.assertRaisesRegex(ValueError, "step"):
+                compare(obsolete, new)
+            for verb in ("assert_file_open_bytes", "assert_browser_tabs"):
+                changed = deepcopy(new)
+                candidates = [s[verb] for s in changed["steps"] if verb in s]
+                self.assertTrue(candidates, (name, verb))
+                target = candidates[-1]
+                if verb == "assert_file_open_bytes":
+                    del target["sha256"]
+                else:
+                    target.clear()
+                    target["count"] = 1
+                with self.subTest(case=name, verb=verb), self.assertRaisesRegex(ValueError, "step"):
+                    compare(old, changed)
+
+    def test_document_owner_requires_fields_reviews_and_exact_result_mappings(self):
+        for name in sorted(DOCUMENTS):
+            old, new = self.candidate(name[-3:])
+            for field in ("modes", "fixtures", "covers", "ui_standard"):
+                changed = deepcopy(new)
+                del changed[field]
+                with self.subTest(case=name, field=field), self.assertRaisesRegex(ValueError, "fields"):
+                    compare(old, changed)
+            for field in ("review", "visual", "native"):
+                changed = deepcopy(new)
+                changed["verification"][field] = "skip"
+                with self.subTest(case=name, review=field), self.assertRaisesRegex(ValueError, field):
+                    compare(old, changed)
+            for field in ("results", "checkpoints", "actions"):
+                changed = deepcopy(new)
+                requirement = changed["verification"]["requirements"][-1]
+                requirement[field] = []
+                with self.subTest(case=name, mapping=field), self.assertRaisesRegex(ValueError, "requirement"):
+                    compare(old, changed)
+
+    def test_supplementary_checks_must_be_distinct_observed_results(self):
+        old, new = self.candidate("002")
+        for invalid in ([150], [151], [152, 152], [999], []):
+            with patch.dict(ADDITIONAL_CHECKS, {"TC-BROWSER-002": {148: invalid}}), \
+                    self.subTest(extra=invalid), self.assertRaisesRegex(ValueError, "supplementary"):
+                compare(old, new)
 
     def test_mail_reviews_map_only_the_first_manual_item_and_keep_every_step(self):
         for number, total in (("053", 13), ("054", 17)):
@@ -96,7 +184,11 @@ class RetentionTests(unittest.TestCase):
         report = compare(old, new)
         self.assertEqual(len(report["steps"]), 228)
         self.assertEqual(len(report["requirements"]), 3)
-        new["steps"][222] = {"wait": 0.1}
+        # Follow the frozen address assertion across both document transfers.
+        target = report["steps"][222]
+        self.assertEqual(target["original"], 223)
+        self.assertEqual(target["change"], "preserved")
+        new["steps"][target["current"] - 1] = {"wait": 0.1}
         with self.assertRaisesRegex(ValueError, "step 223"):
             compare(old, new)
 

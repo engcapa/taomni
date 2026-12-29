@@ -16,6 +16,8 @@ import tarfile
 
 import yaml
 
+from document_retention import CASES as DOCUMENT_CASES, compare_documents
+
 
 BASE = "be592bd48b9ac424d44b39ad0b4d41ca26e7854e"
 ROOT = Path(__file__).resolve().parents[2]
@@ -157,6 +159,8 @@ def compare_retired_browser(original: dict, candidate: dict) -> dict:
 
 def compare(original: dict, candidate: dict) -> dict:
     case_id = original["id"]
+    if case_id in DOCUMENT_CASES:
+        return compare_documents(original, candidate, digest, require, PASSIVE_FRAME)
     if case_id == "TC-BROWSER-033":
         return compare_retired_browser(original, candidate)
     if case_id == "TC-BROWSER-009":
@@ -194,12 +198,10 @@ def compare(original: dict, candidate: dict) -> dict:
     details = []
     for old, new in step_map.items():
         before, after = digest(steps[old - 1]), digest(actual[new - 1])
-        strengthened = case_id == "TC-BROWSER-008" and old == 14
-        valid = (before, after) == PASSIVE_FRAME if strengthened else before == after
-        require(valid, f"{case_id}: unreviewed step {old} -> {new}")
+        require(before == after, f"{case_id}: unreviewed step {old} -> {new}")
         details.append({
             "original": old, "current": new, "verb": next(iter(steps[old - 1])),
-            "change": "strengthened" if strengthened else "preserved",
+            "change": "preserved",
             "original_sha256": before, "current_sha256": after,
         })
 
