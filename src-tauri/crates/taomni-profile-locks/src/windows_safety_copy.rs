@@ -7,7 +7,10 @@ use std::collections::BTreeMap;
 
 #[path = "windows_staged_archive.rs"]
 mod staged_archive;
-pub use staged_archive::{review_staged_archive_acl, staged_archive_needs_review};
+pub use staged_archive::{
+    inspect_previous_agents, list_previous_agents_offline, review_previous_agent_acl,
+    review_staged_archive_acl, staged_archive_needs_review,
+};
 
 const BACKUPS: &str = "backups";
 const ROLLING: &str = "pre_restore_safety_copy";

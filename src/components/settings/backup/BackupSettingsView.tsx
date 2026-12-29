@@ -3,6 +3,7 @@ import { BackupGlobalDefaults, BackupLocalDestination, BackupManual } from "./Ba
 import { RemoteBackupPanel } from "../RemoteBackupPanel";
 import { BackupAuthorizationBanner } from "./BackupAuthorizationBanner";
 import { BackupRestoreDialog } from "./BackupRestoreDialog";
+import { BackupPreviousAgents } from "./BackupPreviousAgents";
 import { BackupLocalHistory } from "./BackupLocalHistory";
 import { BackupCloudActivity } from "./BackupCloudActivity";
 import { BackupError } from "./BackupError";
@@ -29,6 +30,7 @@ export function BackupSettingsView(props: BackupSettingsViewProps) {
       <button type="button" className="rounded border border-theme-border px-3 py-2 text-xs text-theme-text" onClick={props.handleSelectRestoreFile}>{t("backupSettings.chooseFile")}</button>
     </section>
     <BackupLocalHistory {...props} />
+    {!props.restoreModalOpen && <BackupPreviousAgents />}
     {props.restoreModalOpen && <BackupRestoreDialog key={props.archiveName} {...props} />}
   </div>;
 }

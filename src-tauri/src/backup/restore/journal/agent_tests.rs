@@ -4,6 +4,10 @@ use crate::orchestration::store::{OrchestrationStore, snapshot::DATABASE};
 use std::fs;
 use std::io::Write;
 
+#[cfg(windows)]
+#[path = "previous_rotation_tests.rs"]
+mod previous_rotation;
+
 fn root() -> (tempfile::TempDir, PathBuf) {
     let temp = tempfile::tempdir().unwrap();
     let path = temp.path().canonicalize().unwrap().join("private");

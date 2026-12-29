@@ -13896,6 +13896,58 @@ controls:
 - id: restore-confirm
   selector: '[data-testid="backup-restore-confirm"]'
   kind: interactive
+- id: backup-previous-detail
+  selector: '[data-testid="backup-previous-detail"]'
+  kind: display
+  optional: true
+- id: backup-previous-outer
+  selector: '[data-testid="backup-previous-outer"]'
+  kind: display
+  optional: true
+- id: backup-previous-guide
+  selector: '[data-testid="backup-previous-guide"]'
+  kind: display
+  optional: true
+- id: backup-previous-command
+  selector: '[data-testid="backup-previous-command"]'
+  kind: display
+  optional: true
+- id: backup-previous-summary
+  selector: '[data-testid="backup-previous-summary"]'
+  kind: display
+  optional: true
+- id: backup-previous-choice
+  selector: '[data-testid="backup-previous-choice"]'
+  kind: interactive
+  optional: true
+- id: backup-previous-back
+  selector: '[data-testid="backup-previous-back"]'
+  kind: interactive
+  optional: true
+- id: backup-previous-page
+  selector: '[data-testid="backup-previous-page"]'
+  kind: display
+  optional: true
+- id: backup-previous-next
+  selector: '[data-testid="backup-previous-next"]'
+  kind: interactive
+  optional: true
+- id: backup-previous-panel
+  selector: '[data-testid="backup-previous-panel"]'
+  kind: display
+  optional: true
+- id: backup-previous-clear
+  selector: '[data-testid="backup-previous-clear"]'
+  kind: interactive
+  optional: true
+- id: backup-previous-inspect
+  selector: '[data-testid="backup-previous-inspect"]'
+  kind: interactive
+  optional: true
+- id: backup-previous-failed
+  selector: '[data-testid="backup-previous-failed"]'
+  kind: display
+  optional: true
 - id: backup-agent-staging-help
   selector: '[data-testid="backup-agent-staging-help"]'
   kind: display
@@ -19317,6 +19369,8 @@ R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013
 R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中断回滚、原 WAL 保留和冻结历史。完整归档、三端重启与 Windows 句柄需要相同版本的原生回执。
 
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
+
+R516–R520 的 TC-AGENT-134 核对历史 previous-agent 目录的当前权限、明确单份预览、清除、切页与失败保护。真实历史来源、Windows SID/LUID、主窗口锁定、离线 ACL 收紧、同源 CLI 与三次轮换仍需另取证据。
 
 R511–R515 的 TC-AGENT-133 针对原账号所有匹配本机运行的精确策略，逐项批准同一项目的 2–16 个出资运行、账号、共享限额与在途冻结。真实派发与结算另取证。
 

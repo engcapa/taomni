@@ -10,6 +10,9 @@ use std::{
 };
 use tauri::{AppHandle, Manager, WebviewWindow};
 
+#[path = "previous.rs"]
+pub(in crate::backup) mod previous;
+
 type Result<T> = std::result::Result<T, String>;
 const EXPIRED: &str = "AGENT_RESTORE_REVIEW_CHANGED";
 const DENIED: &str = "AGENT_RESTORE_MAIN_REQUIRED";

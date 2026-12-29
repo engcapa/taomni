@@ -3,6 +3,10 @@ backup::restore::resume::tests::r396_inventory_rejects_duplicate_names_oversized
 backup::restore::resume::tests::r396_legacy_intents_keep_their_wire_shape_and_new_stamp_must_match_at_startup
 backup::restore::resume::tests::r491_only_a_complete_fixed_archive_member_can_request_windows_acl_guidance
 backup::restore::resume::tests::r491_permissions_cannot_replace_the_archive_review_or_receipt
+backup::restore::review::previous::tests::r516_archive_wire_fields_are_preserved_and_history_carries_no_authority
+backup::restore::review::previous::tests::r516_history_request_cannot_replace_an_archive_or_supply_an_approval
+backup::restore::review::previous::tests::r516_history_visibility_requires_original_main_writer_and_vault_epoch
+backup::restore::review::previous::tests::r516_interrupted_inventory_and_late_cancel_do_not_control_a_new_scan
 backup::restore::review::tests::r391_agent_review_is_bound_to_the_main_window_current_origin_and_one_inspection
 backup::restore::review::tests::r391_cancel_releases_only_the_original_review_and_cannot_revoke_a_new_selection
 backup::restore::review::tests::r391_commit_guard_rechecks_vault_and_preserves_pending_or_journal_material

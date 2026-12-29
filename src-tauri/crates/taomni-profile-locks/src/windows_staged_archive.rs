@@ -3,6 +3,12 @@
 use super::*;
 use crate::staged_archive::{DATABASE, Profile, Staged, StagedArchiveReview};
 
+#[path = "windows_previous_agent.rs"]
+mod previous;
+pub use previous::{
+    inspect_previous_agents, list_previous_agents_offline, review_previous_agent_acl,
+};
+
 const DATABASES: &str = "databases";
 
 fn identified(file: &File, dir: bool) -> io::Result<FileInformation> {
@@ -205,8 +211,8 @@ impl Offline {
         Ok(state)
     }
 
-    fn snapshot(&self, branch: &Branch) -> Vec<u8> {
-        let mut bytes = b"taomni.agent.staged-archive.v1\0".to_vec();
+    fn snapshot_header(&self, domain: &[u8]) -> Vec<u8> {
+        let mut bytes = domain.to_vec();
         append_entry(&mut bytes, ".", Some(&self.owner.profile.proof));
         bytes.extend_from_slice(&(self.owner.ancestors.len() as u64).to_le_bytes());
         bytes.extend_from_slice(&self.owner.ancestors);
@@ -216,6 +222,11 @@ impl Offline {
                 append_entry(&mut bytes, name, item.as_ref().map(|entry| &entry.proof));
             }
         }
+        bytes
+    }
+
+    fn snapshot(&self, branch: &Branch) -> Vec<u8> {
+        let mut bytes = self.snapshot_header(b"taomni.agent.staged-archive.v1\0");
         append_entry(&mut bytes, STAGED, Some(&branch.pending.proof));
         append_entry(&mut bytes, DATABASES, Some(&branch.databases.proof));
         append_entry(&mut bytes, DATABASE, Some(&branch.database.proof));

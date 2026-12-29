@@ -461,3 +461,6 @@ mod safety_copy_tests;
 
 #[path = "windows_staged_archive_tests.rs"]
 mod staged_archive_tests;
+
+#[path = "windows_previous_agent_tests.rs"]
+mod previous_agent_tests;

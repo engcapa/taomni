@@ -49,6 +49,7 @@ pub use manifest::BackupManifest;
 pub use policy::BackupPolicy;
 pub use restore::StageRestoreResult;
 pub use restore::review::Inspection as BackupInspection;
+pub use restore::review::previous::{InspectReply, PreviousRequest};
 
 #[cfg(all(test, feature = "qa-release-trust-gates"))]
 pub(crate) use archive_writer::pack_staged_archive_with_plugins;
@@ -83,8 +84,21 @@ pub async fn backup_inspect(
     path: String,
     password: Option<String>,
     withdraw_agent_review: Option<String>,
-) -> Result<Option<BackupInspection>, String> {
+    agent_previous: Option<PreviousRequest>,
+) -> Result<Option<InspectReply>, String> {
     let owner = restore::review::Origin::capture(&app, &window);
+    if let Some(request) = agent_previous {
+        return restore::review::previous::inspect(
+            app,
+            window,
+            owner,
+            request,
+            &path,
+            password.is_some(),
+            withdraw_agent_review.is_some(),
+        )
+        .await;
+    }
     if let Some(token) = withdraw_agent_review {
         if password.is_some() {
             return Err("AGENT_RESTORE_REVIEW_CHANGED".into());
@@ -108,6 +122,7 @@ pub async fn backup_inspect(
                 &owner,
                 || restore::review::Origin::capture(&app, &window),
             )
+            .map(InspectReply::Archive)
             .map(Some)
     })
     .await

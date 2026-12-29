@@ -1,5 +1,6 @@
 // Renderer-only archive metadata and staging. No disk restore or cryptography.
 import type { BackupManifest, BackupRange } from "../lib/backup";
+import { previewPreviousAgents } from "./backupPreviousAgents";
 import { loadStubVault } from "./commands/vault";
 
 const archivesKey = "taomni.stub.backup.archives.v1";
@@ -31,6 +32,10 @@ let sharedStage: string | undefined;
 let pending: { path: string; token: string; recovery?: string } | null = null;
 
 export function backupRestoreStub(command: string, args: Record<string, unknown>): unknown {
+  if (args.agentPrevious !== undefined) {
+    if (command !== "backup_inspect" || loadStubVault().state === "locked") throw new Error("AGENT_PREVIOUS_UNAVAILABLE");
+    return previewPreviousAgents(args);
+  }
   const path = typeof args.path === "string" ? args.path : "";
   if (command === "backup_inspect" && args.withdrawAgentReview !== undefined) {
     if (pending?.path === path && pending.token === args.withdrawAgentReview) pending = null;

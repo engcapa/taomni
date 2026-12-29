@@ -10,6 +10,8 @@ mod lease;
 mod lease_batches;
 mod paths;
 #[cfg(any(windows, test))]
+mod previous_agent;
+#[cfg(any(windows, test))]
 mod safety_copy;
 #[cfg(any(windows, test))]
 mod staged_archive;
