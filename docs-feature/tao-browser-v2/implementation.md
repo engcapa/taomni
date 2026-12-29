@@ -54,15 +54,15 @@
 
 | 卡 | 标题 | 前置 | 验证 | 风险 | 状态 |
 |---|---|---|---|---|---|
-| [00A](#task-00a) | 入口、数据与兼容基线 | — | V-00 | R-01、R-02 | BLOCKED（已核对八版签名目录。Windows Core-only 同名残留、v0.6.13 与改造前普通及临时身份升级已验证，Linux 六份发行包已核验，两版 Deb 真实安装、升级与移除通过，最终候选数据回放和托管证据仍缺） |
+| [00A](#task-00a) | 入口、数据与兼容基线 | — | V-00 | R-01、R-02 | BLOCKED（已核对八版签名目录。Windows Core-only 同名残留、v0.6.13 与改造前普通及临时身份升级已验证，Linux 六份发行包已核验，Deb、AppImage 与 RPM 已验证。v0.6.13 普通身份本地迁移通过，最终候选数据回放和托管证据仍缺） |
 | [00B](#task-00b) | 保留行为与旧断言台账 | 00A | V-01 | R-18 | IN_PROGRESS（`feat/browser-v2`，逐步映射已核对，补充 HTML 源码往返和全文标记断言，原性能检查和 00A 待验收） |
-| [01A](#task-01a) | Core 授权、退出和锁定 | 00A | V-03 | R-01 | IN_PROGRESS（`feat/browser-v2`，Core 校验主窗、文档回执与重启前的二次清理。Linux 已实测 MFA 无效包拒绝，补充脏文档重启取消与重试焦点，修复后 Native 与前置待验收） |
+| [01A](#task-01a) | Core 授权、退出和锁定 | 00A | V-03 | R-01 | IN_PROGRESS（`feat/browser-v2`，Core 校验主窗、文档回执与重启前的二次清理。Linux 主窗及分离窗权限拒绝、两次退出与冷启动通过。已实测 MFA 无效包拒绝，脏文档重启取消修复后 Native 与前置待验收） |
 | [01B](#task-01b) | 应用代理与其他消费者解耦 | 01A | V-03、V-14 | R-04 | IN_PROGRESS（`feat/browser-v2`，Core 独立授权应用代理，已移除旧页面复核，Windows 应用与模块代理联测通过。Linux 修正用户名逐字覆盖，Browser 键盘与语音设置 Native 已复核，重启与锁定待复验） |
 | [01C](#task-01c) | 独立本地预览与授权 | 00B | V-01、V-02 | R-03 | IN_PROGRESS（`feat/browser-v2`，恢复与文件选择、工作区、File 会话、ZIP、SFTP 双窗共享与 Mail 附件源码已实测，Explorer 首次打开、分离窗交还与 Mail 分配置审批已接入，签名包真实审批及最终 Core-only 待验证） |
-| [01D](#task-01d) | 本地策略与备份兼容 | 01C | V-02、V-10 | R-02、R-03 | IN_PROGRESS（`feat/browser-v2`，旧写入者已停用。Windows 两版真实升级、一次性提交、热备过滤、独立校验和混合恢复通过，完整验收待完成） |
+| [01D](#task-01d) | 本地策略与备份兼容 | 01C | V-02、V-10 | R-02、R-03 | IN_PROGRESS（`feat/browser-v2`，旧写入者已停用。Windows 两版真实升级、一次性提交、热备过滤、独立校验和混合恢复通过。Linux v0.6.13 已验证迁移和两次重启，完整验收待完成） |
 | [01E](#task-01e) | 链接、Browser 会话与旧远控入口 | 01A、01C、01D | V-02、V-03、V-16 | R-02、R-15 | IN_PROGRESS（`feat/browser-v2`，书签分派、最近连接及 JSON/CSV 往返已接入，移动端和 IM 旧入口已关闭，默认询问、系统目标、书签与终端菜单已接入，签名模块交付和最终 Core-only 待验证） |
 | [01F](#task-01f) | Core Settings 与预览 UI | 01B、01C、01D、01E | V-01、V-02、V-13 | R-03 | IN_PROGRESS（`feat/browser-v2`，本地 HTML 与网页链接设置已迁至常规，离线设置及分离窗实测通过，009、010 文件边界及旧在线设置退役后本地复验通过，完整验收待完成） |
-| [01G](#task-01g) | 删除在线运行链并验证 Core-only | 01A～01F、01H | V-00、V-01、V-02、V-03、V-13 | R-01、R-04 | IN_PROGRESS（`feat/browser-v2`，旧在线链已摘除。Windows 已验证旧档 UI、跨版本升级、离线整组移交与链接。Linux 26 条 Core 适用 V2 Browser 用例本地通过，退役用例 Native 在三种显示环境通过。新构建、跨平台及托管待验收） |
+| [01G](#task-01g) | 删除在线运行链并验证 Core-only | 01A～01F、01H | V-00、V-01、V-02、V-03、V-13 | R-01、R-04 | IN_PROGRESS（`feat/browser-v2`，旧在线链已摘除。Windows 已验证旧档 UI、跨版本升级、离线整组移交与链接。Linux 退役用例 Native 在三种显示环境通过。新构建已复核链接、终端、工作区、冷启动和普通身份升级，最终组合、跨平台及托管待验收） |
 | [01H](#task-01h) | 抽取出口转发适配库 | 00A | V-03、V-09 | R-08 | IN_REVIEW（`feat/browser-v2`，Windows 实测通过；前置及托管未验收） |
 | [02A](#task-02a) | 原型供应链和签名包 | 00A | V-04 | R-05 | IN_PROGRESS（`feat/browser-v2`，Windows 隔离原型已实装，Linux 两次构建一致，临时卷写满与中断、QA 签名包安装、回退及卸载保留通过，00A 前置及正式签名未验收） |
 | [02B](#task-02b) | 控制端、主循环与沙箱对照 | 02A | V-04 | R-06 | IN_PROGRESS（`feat/browser-v2`，Windows 隔离包已实装，profile 已修正，网络服务回落被拒绝。Linux 两种配置的两入口与三种显示通路均未放行夹具，监督对照均通过。网络服务新增过滤，命名空间、GPU、zygote、未知角色与 Wayland 关闭仍缺证据，[G-CEF-01](g-cef-01-review.md) 尚未通过） |
@@ -105,7 +105,7 @@
 - **隐私窗口实测**　新增 TC-BV2-UPGRADE-002，从设计基线 `36fd55db9` 独立构建 QA Release。普通与隐私 WebView 均有原生绑定证据，旧版实际确认关闭并完成待处理的清理。候选两次启动均未重放页面或图标，原普通身份、历史、密钥和草稿保持不变，只有主窗可见。两项跨版本用例与 4 项相邻回归通过，见[原始记录与范围](development-checkpoints.md#cp-00a--pre-refactor-private-window-2026-12-28)。
 - **工作区与进程复核**　`1ffcb32c7` 修复后台工作区未命名草稿被误转为磁盘文档并抢占记事本的问题。TC-BV2-DRAFT-001 验证相邻旧 HTML 预览保持待重新打开状态，草稿在原工作区修改和二次恢复。两条 Windows 升级用例新增实际进程身份、WebView2 根、映像和进程树检查。最终 Browser 5/5、Native 7/7 通过，[记录](development-checkpoints.md#cp-00a--workspace-draft-and-core-process-ownership-2026-12-28)含失败和复验。安装包及最终 Core-only 独立验收仍开放。
 
-- **Linux 旧写入者**　TC-BV2-UPGRADE-001/002 复用两版原始检出与各自的 QA Release 校验，限定 X11、独立 PID 空间与回环网络。已验证真实夹具的同源存储正反例和沙箱空白页，完整升级仍待实测。见[环境和记录](linux-core-checkpoints.md#linux-upgrades)。
+- **Linux 旧写入者**　TC-BV2-UPGRADE-001/002 复用两版原始检出与各自的 QA Release 校验，限定 X11、独立 PID 空间与回环网络。已验证真实夹具的同源存储正反例和沙箱空白页。[v0.6.13 到新 Core 的普通身份迁移](linux-core-checkpoints.md#linux-release-2)通过，改造前临时身份和最终候选待验证。见[环境和记录](linux-core-checkpoints.md#linux-upgrades)。
 
 - **Linux 公开发行物**　[两版历史清单与冷启动](linux-core-checkpoints.md#linux-signed-history)。逐一核对已发布 Linux x86-64 包、目录签名、更新通道和 ELF。旧版 Deb 均在无外网临时环境显示 Home 并正常退出。后续在临时系统[用 dpkg 安装、升级和移除](linux-core-checkpoints.md#linux-dpkg)，两次显示稳定主窗并正常退出。同机[两版 AppImage 与 RPM](linux-core-checkpoints.md#linux-packaged-history)已补验，限解包运行及 Debian 兼容模式。最终 Core-only 数据升级与托管仍缺，00A 维持 BLOCKED。
 
@@ -253,7 +253,7 @@
 
 - **终端链接**　[终端快照的链接目标和归属](linux-core-checkpoints.md#linux-terminal-destination)修正旧内置浏览器提示，给原终端的菜单、点击和异步结果绑定同一生命周期。增加 TC-BV2-LINK-TERMINAL-001，检查键盘和鼠标入口、取消时零次交付与显式系统目标的一次交付。更改后真实 PTY 结果另记。
 
-- **Linux 主窗根地址**　[实测与修复](linux-core-checkpoints.md#linux-link-root)发现 Linux 首次进入网页链接设置失败，预览确认后也未能交付。补齐无尾斜杠的精确打包主窗地址，保留活动窗口、来源、租约、Vault、文档与目标检查。TC-BV2-LINK-001 在首次读取和两次重载均拒绝把回退值记为成功。新构建待复验。
+- **Linux 主窗根地址**　[实测与修复](linux-core-checkpoints.md#linux-link-root)发现 Linux 首次进入网页链接设置失败，预览确认后也未能交付。补齐无尾斜杠的精确打包主窗地址，保留活动窗口、来源、租约、Vault、文档与目标检查。TC-BV2-LINK-001 在首次读取和两次重载均拒绝把回退值记为成功。[新构建的六条链接与相邻用例](linux-core-checkpoints.md#linux-release-2)均已通过。
 
 <a id="task-01f"></a>
 ### TASK-01F　重整 Core Settings 与预览 UI

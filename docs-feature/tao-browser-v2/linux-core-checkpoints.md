@@ -267,3 +267,20 @@ TC-BV2-OFFLINE-PASTE-001 第 12 步在普通文本对照上拒绝派发。Xfwm4 
 1. TC-MODULES-036 的包拒绝已进入真实签名错误，但原第 41 步在 Sessions 页寻找 MFA。Linux Browser `run-20261229-221807-209409007` 和 Native `run-20261229-221803-386801250` 均在此失败。保留拒绝、版本和条目断言，补走 Tools 和唯一目标检查，44 步增至 47 步。Browser `run-20261229-222227-304654666` 036、037 通过（32.43、11.86 s），7 份产物。Native `run-20261229-222257-809942600` 036 通过（72.18 s），10 份产物。均为改动前的应用，未跳过。
 2. 另用 TC-BV2-RESTART-MFA-001 的 115 步覆盖脏报告。Native `run-20261229-222440-256723098`（`47e463c2e749`，110.21 s，37 份产物）第 61 步失败。取消时密码输入框仍被 fieldset 禁用，`focus-failure.json` 记录 BODY，错误区域还显示原始取消代码。
 3. UI-DLG-10、UI-INP-02、UI-DLG-05。重试焦点等提交结束并解除禁用后才交给原窗口尚存的密码输入框，其他控件已接管焦点时不抢回。取消不作为密码错误。真正的密码错误保留可访问提示。先失败 6/15，修复后 15/15。扩展至 11 个文件 115 项通过（`linux-mfa-wide.log`），独立前端生产构建和目录审计通过。保留 Native 焦点原断言，匹配修复的二进制待复测。
+
+<a id="linux-release-2"></a>
+## 00A、01D、01E、01F · Linux 新版 Core 和普通身份迁移
+
+从 `2f95ed678` 复核 QA Release（`com.taomni.app.qa`）。源码 `b5d8ff44165341d0a2bd8aa988b73535cfc6a157bd631f487e7b7296348a5b79`，运行器 `841b26bf5c48a64f50e76ce5b180b15204605cabd01838a2233903535da76eff`，程序 `88e00e9e6d6307f64078ae334b1810309453d52ffceb052db3af5bbfc708cc88`。构建目录与独立工作树均通过构建输入和二进制身份核对。以下为 Linux 原生实际运行，私有 X11、仅回环、临时 Secret Service。逐份验证本地运行回执和产物哈希，不作为发布或托管验收。
+
+- `linux-qa2-links/run-20261229-225239-850675256` 六项通过，0 跳过，178 份产物。TC-BROWSER-008（288 步，112.33 s）含系统真实接受和本地授权。TC-BV2-007（153 步，106.90 s）、008（238 步，203.28 s）、LINK-001（56 步，77.17 s）、LINK-MARKDOWN-001（221 步，161.57 s）和 TC-UIC-DLG-core-quick-link（23 步，17.20 s）按各自回执核对。首次偏好、显式打开、取消和重读均保留原检查。截图包括 `web-links-ask.png`、`web-links-system.png`、`markdown-local-owner.png` 和 `general-offline-draft-survives.png`。
+- 旧写入者为独立检出 `9cc7e79f69beaa6f6d25f7352ad8d11ef1b6a0b7`（v0.6.13），源码 `cf3fe5f7643ad603963184bf560fffdd7f88fafae062ffa7c03f62c324a4cc5e`，QA 程序 `b3789637b5017ab7b6b60adc6761ca397952eb3073b62df4c6a949e66b027424`。旧版通过 UI 修改本地脚本选择、创建草稿、加载普通页及持久化同源存储，原生退出后再启动候选。
+- TC-BV2-UPGRADE-001 配改前应用（`47e463c2e749`）在 `linux-upgrade13-first/run-20261229-224737-141132800` 的第 51 步失败。设置搜索有匹配但读取网页链接失败，保留失败现场和 39 份产物。未增加重试或接受回退值。改用本轮应用后 `linux-qa2-upgrade13/run-20261229-230559-509684388` 全部 82 步通过（101.71 s，33 份产物，0 跳过）。
+- 首次启动只暂存，第一次重启提交 revision 1（ask、脚本关闭），手工改用系统后第二次重启保留同一代 revision 2（system、脚本关闭）。旧记录不变，一条历史仍在，站点请求摘要和计数保持原值 2，未重放。覆盖 Settings 实际备份和过滤核验。截图见 `legacy-draft.png`、`legacy-ordinary.png` 和 `bv2-upgrade-recovered.png`。应用配置迁移与真实发行包安装记录分别计证，最终候选未签收。
+
+### 主窗权限和分离窗退出对照
+
+- 同一二进制，`linux-qa2-restart-terminal/run-20261229-231256-461386956` 2 通过、1 失败、0 跳过，76 份产物。TC-BV2-LINK-TERMINAL-001（55 步，34.17 s）、TC-BV2-WORKSPACE-001（43 步，38.12 s）通过。TC-BV2-OFFLINE-RESTART-001 在第 25 步失败。一次只增加本地分类输出的对照（`run-20261229-231631-699760621`）确认测试端在 IPC 前拒绝了有草稿的正确主窗。其地址正好是 `tauri://localhost`。
+- 仅在 Linux 主窗补认这个精确地址，保持原有路径、顶层窗口、应用标签、活动脏标签和同一草稿检查。没有修改产品权限或四条 IPC 的预期拒绝。相邻脚本测试共 86 通过，含执行原 JS 预检的地址、窗口和标签反例。Linux 主窗特例不能用于分离窗。
+- `linux-qa2-authority-1/run-20261229-231839-028810111` 运行器 `bfb2bf42be5a`，84 步通过（63.62 s，37 份产物）。主窗三项过期审批返回 `browser-exit-stale`，未分配的更新句柄返回 `update-resource-unavailable`。分离窗四项都返回 `application-control-denied`。两份 `lifecycle-authority-*.json` 均确认草稿、归属、源文件不变。两次原生关闭与冷启动均保留最后决定前的草稿，最终明确丢弃，原文件字节不变。截图见 `main-before-committed-discard.png`、`child-before-committed-discard.png`。
+- 对 `58a3c298b` 的开发契约和目录审计通过。Linux 本地选择计划为 Browser 19、Native 33，缺口和未审项均为 0。该计划早于本次运行器修正，仅记选择，不记执行。

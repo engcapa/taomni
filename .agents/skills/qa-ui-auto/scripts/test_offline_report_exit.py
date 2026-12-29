@@ -1,6 +1,7 @@
 """A native restart can make exactly one decision for the named synthetic report."""
 import hashlib
 import json
+import subprocess
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
@@ -63,11 +64,54 @@ class OfflineReportExitTests(TestCase):
             self.session.request.side_effect = [before, {**refused, "secret": "ignored"}, before]
             ReportExit(self.ctx, location).check_authority(self.session)
             self.assertEqual(self.session.request.call_args_list[-2].args, ("POST", "/execute/async", {
-                "script": AUTHORITY, "args": [before["label"], before["id"]],
+                "script": AUTHORITY, "args": [before["label"], before["id"], False],
             }))
             receipt = self.ctx.case_dir / f"lifecycle-authority-{location}.json"
             self.assertEqual(json.loads(receipt.read_text()), {**refused, "location": location, "sameSource": True})
         self.session.click.assert_not_called()
+
+    def test_bare_linux_root_is_an_exact_match_and_still_requires_all_denials(self):
+        # Exercise the actual preflight in a local document model. Do not
+        # invoke a real app or make any call from an unrecognized window.
+        script = r"""
+const probe = new Function(JSON.parse(process.argv[1]));
+const calls = [];
+globalThis.window = globalThis.top = {
+  __TAURI_INTERNALS__: {
+    metadata: {currentWindow: {label: 'main'}},
+    async invoke(command) {
+      calls.push(command);
+      throw command === 'updater_install_on_exit' ? 'update-resource-unavailable' : 'browser-exit-stale';
+    },
+  },
+};
+globalThis.localStorage = {getItem() { return 'stable-draft'; }};
+globalThis.document = {querySelector() { return {dataset: {tabId: 'report'}}; }};
+async function check(href, linux, label='main', tab='report') {
+  calls.length = 0;
+  globalThis.location = {href};
+  window.__TAURI_INTERNALS__.metadata.currentWindow.label = label;
+  const result = await new Promise(resolve => probe('main', tab, linux, resolve));
+  return [result?.sameDraft === true && result?.sameOwner === true, [...calls]];
+}
+(async () => {
+  const results = [];
+  for (const url of ['tauri://localhost/', 'https://tauri.localhost/', 'tauri://localhost']) {
+    results.push(await check(url, true));
+  }
+  results.push(await check('tauri://localhost', false));
+  results.push(await check('tauri://localhost', true, 'other'));
+  results.push(await check('tauri://localhost', true, 'main', 'different-tab'));
+  for (const url of ['tauri://localhost:5001', 'tauri://localhost.example/', 'https://example.test/']) {
+    results.push(await check(url, true));
+  }
+  console.log(JSON.stringify(results));
+})();
+"""
+        result = subprocess.run(["node", "-e", script, json.dumps(AUTHORITY)], timeout=10,
+                                capture_output=True, text=True, check=True)
+        commands = ["exit_app", "restart_app", "plugin_mfa_migrate_and_restart", "updater_install_on_exit"]
+        self.assertEqual(json.loads(result.stdout), [[True, commands]] * 3 + [[False, []]] * 6)
 
     def test_wrong_owner_changed_draft_and_wrong_error_never_pass(self):
         self.ctx.case_dir.mkdir()

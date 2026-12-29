@@ -52,10 +52,11 @@ return {
 # A nonempty, deliberately invalid ID forces the real document check in
 # main even if the roster changes. Never try an unguarded exit here.
 AUTHORITY = r"""
-const [label, id, finish] = arguments;
+const [label, id, linux, finish] = arguments;
 const api = window.__TAURI_INTERNALS__;
 const owner = () => window === top &&
-  /^(tauri:\/\/localhost|https?:\/\/tauri\.localhost)\//.test(location.href) &&
+  (/^(tauri:\/\/localhost|https?:\/\/tauri\.localhost)\//.test(location.href) ||
+    (linux === true && label === "main" && location.href === "tauri://localhost")) &&
   api?.metadata?.currentWindow?.label === label &&
   document.querySelector('[data-testid="html-document-tab"][data-active="true"][data-dirty="true"]')
     ?.dataset.tabId === id;
@@ -160,7 +161,7 @@ class ReportExit:
         before = self._owned_dirty_report(session)
         expected = "browser-exit-stale" if self.location == "main" else "application-control-denied"
         results = session.request("POST", session.endpoint("/execute/async"), {
-            "script": AUTHORITY, "args": [before["label"], before["id"]],
+            "script": AUTHORITY, "args": [before["label"], before["id"], platform.system() == "Linux"],
         })
         invalid = "update-resource-unavailable" if self.location == "main" else expected
         required = {"exit_app": expected, "restart_app": expected, "plugin_mfa_migrate_and_restart": expected,
