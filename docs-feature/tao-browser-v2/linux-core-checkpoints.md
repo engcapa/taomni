@@ -78,3 +78,22 @@ Linux X11 的 UPGRADE-001 与 UPGRADE-002 仍需显式提供独立的 `TAOMNI_QA
 - 移动端资源由用例重新编译，为避免影响桌面构建，TC-MOBILE-020 用 41fbfbcff 独立检出。同一产品摘要，runner 前缀 `302dad157f70`，`linux-mobile-b1/run-20261229-173819-937327084` 1 通过，0 失败，0 跳过，核对 8 项附件。模拟旧端，保留普通窗口输入与屏幕控制。真实配对和原生服务未由本例证明。
 - 38 个文件的定向 Vitest 首轮 457/458。AgentBrowserUnavailable 的拒绝检查撞到 15 秒时限。固定独立 CPU 重跑该文件，10/10。另 29 个文件 268/268，含两阶段退出、升级、MFA、旧文档与工作区。共 726 项有通过记录。Rust 使用离线锁文件分包执行，HTTP/1 7、浏览器路由 33、出口转发 12，共 52 项通过。未执行托管流水线。
 - 开发契约按 `f3d78fa0e...4825d90d9` 复核，15 个变化的用例。目录审查通过。默认规划因没有声明旧版目录而拒绝选择两条升级场景。为规划提供固定检出目录后，Linux 计划选中 5 条 Browser 和 15 条 Native Release，计划内缺口 0。实际执行还须核对两份旧 Release，不以规划回填。
+
+<a id="linux-signed-history"></a>
+## 00A · Linux 已发布载荷与初次启动
+
+2026-12-29 在 x86-64 核验 [v0.6.13](https://github.com/engcapa/taomni/releases/tag/v0.6.13) 与 [v0.6.14](https://github.com/engcapa/taomni/releases/tag/v0.6.14)。均非草稿或预发行。两次各核对 GitHub API 中 9 个资产的长度、SHA-256 和下载产物。检查初稿只包含 AppImage 和 Deb，遇到 RPM 映射时拒绝。补齐 RPM 及其签名后重新执行，六包全过。未变更版本、配置、信任或下载地址。
+
+- 各版用仓库内置公钥验证三份 updater 签名。核对 latest.json 中默认 Linux x86-64、AppImage、Deb、RPM 的精确 URL 和签名字节。默认与 AppImage 指向相同资产。用仓库锁定的 taomni-plugin-package 分别验证 modules.json.minisig。两份目录摘要均为 `c2454a5a7c42eebf133397d81c0abb8aaeff15a528969c05fc363d267514c91b`，未发现候选名字。
+- [冻结清单](../../qa-ui-auto-tests/native/browser-v2/lifecycle/linux_releases.json) 包含 18 项资产和 6 个主程序摘要。每版按包型分别读取 547、25、8 项文件或目录。唯一的 `usr/bin/taomni` 均为 ELF64 x86-64。未发现候选名称、libcef、cef.pak、chrome-sandbox 或 .taomni-plugin 路径。文件名检查不能证明不存在静态链接的代码。
+- 在本机先执行 `cargo build --locked --manifest-path scripts/plugin-package/Cargo.toml`，再执行 `python qa-ui-auto-tests/native/browser-v2/lifecycle/linux_releases.py <本地发行物根目录>`。根目录按标签分两个子目录，各放清单内 9 个原始文件。Python 3.12、Node 22、Rust 1.94、bsdtar 3.7.4、unsquashfs 4.6.1 和 dpkg-deb。只读复核成功，4 项单测覆盖包替换、符号或硬链接、目录和载荷冲突、错配或缺失的更新映射。此入口不下载、不启动应用。
+- 另用 dpkg-deb 提取已验签的 Debian 载荷，核对 ELF 摘要，在 bwrap 私有 PID、网络、用户和挂载空间挂到只读 /usr，私有 HOME、DBus 与 Xvfb，网卡只有 lo。未挂载工作树或原用户目录。核对应用 exe、映像映射、X11 标题和 _NET_WM_PID，各见 WebKit 网络及两个页面进程。早期观察时窗口列表还未建立，随后窗口为空白或只显示 Loading，均未计入。最后按实际坐标观察屏幕并人工检查完整 Home、Network offline 和版本号，WM 关闭后主进程退出码 0。两次均未输入凭据，私有 profile 随命名空间回收。
+
+| Deb 版本 | 独立空间主 PID | 窗口 | 截图 SHA-256 |
+|---|---:|---|---|
+| 0.6.13 | 129 | 1280 × 800 | `b7d962a36917736aceff483c08319ee09788fea86dcf1e5986ae8ac85e9e1f3d` |
+| 0.6.14 | 141 | 1280 × 800 | `688cd1df8065ec3ace612508b42fb50699f88e99edcafc0ca64e7037a48e2381` |
+
+本地证据在 `qa-ui-auto-report/_local/` 下的 `linux-release-inventory1.log`、`linux-release-13-1.log`、`linux-release-14-4.log` 以及 `bv2-history-linux/v0.6.13/window1/proofs/`、`bv2-history-linux/v0.6.14/window4/proofs/`。这里只验证既有发行物和首次运行。尚未用系统包管理器安装、更新或卸载，未启动 AppImage 或 RPM，不能替代带数据的隔离 QA 升级、同名残留及匹配提交的托管回执。
+
+附记：第二批定向 Vitest 29 个文件的 268 项检查全部通过。另核对了 v0.6.7 的 Linux Mail 0.1.61 兼容包与分离签名的两个固定摘要。此历史输入只适用于 TC-BROWSER-012，未用它代替同源码的 TC-BV2-LINK-MAIL-001 签名产物。

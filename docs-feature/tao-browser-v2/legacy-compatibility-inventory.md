@@ -102,6 +102,10 @@
 
 这两次 QA 版本切换均未运行生产安装器。完整验收还缺最终 Core-only 候选上的升级和同名残留复核，以及精确 SHA 的托管回执。
 
+### 2026-12-29 Linux x86-64 已发布样本
+
+[两版 Linux 清单、运行范围与复核命令](linux-core-checkpoints.md#linux-signed-history)。v0.6.13 与 v0.6.14 的 AppImage、Deb、RPM 均通过 updater 签名验证。两次目录验签均为 sequence 542，各有 19 个模块、10 项 legacyUpgrade。签名目录、包内路径以及实测 Deb 主进程映射均未发现候选冲突。每个包里的主程序摘要独立记录，不能用版本号推定其余包也匹配。未检查任何实际用户目录。
+
 ## 01G · 已移除的注册与保留的边界
 
 `3d6208c85` 是摘除前的完整参考。上面 48 个命令保持逐项列举，另有过渡期新增的 `browser_retire_empty_main` 与 `browser_transfer_pending`。50 个名称排序并以换行结尾后的 SHA-256 是 `32973cf26d29760f92d610591f6e0cc374c62438e39b74396121bc0640f450dc`。
