@@ -1,6 +1,24 @@
 import { invoke } from "@tauri-apps/api/core";
 import { fields, time, uuid } from "./workerOperation";
 
+export interface ReviewedFile {
+  ordinal: number;
+  relative: string;
+  text: string;
+  bytes: number;
+  digest: string;
+}
+
+export interface WorkspacePreview extends DocumentTarget {
+  review: string;
+  reviewRef: string;
+  entries: ReviewedFile[];
+  bytes: number;
+  digest: string;
+  issuedAtMs: number;
+  expiresAtMs: number;
+}
+
 export interface DocumentTarget {
   generation: string;
   runId: string;
@@ -22,6 +40,10 @@ export interface DocumentPreview extends DocumentTarget {
 export interface DocumentDecision extends DocumentTarget {
   revision: string;
   epoch: number;
+  workspace?: {
+    reviewRef: string;
+    entries: { ordinal: number; digest: string; confirmed: true }[];
+  };
   review: string;
   digest: string;
   confirmed: true;
@@ -34,14 +56,36 @@ export function documentWindow(issued: number, expires: number) {
 }
 
 export function approveDocument(
-  decision: DocumentDecision, current: DocumentTarget, revision: string, epoch: number,
+  decision: DocumentDecision, current: DocumentTarget, revision: string, epoch: number, snapshot = false,
 ) {
   const { review, digest, confirmed, expiresAtMs } = decision;
   if (decision.taskId !== current.taskId || decision.runId !== current.runId || decision.peerRef !== current.peerRef
     || decision.generation !== current.generation || decision.revision !== revision || decision.epoch !== epoch
     || !documentWindow(expiresAtMs - 120_000, expiresAtMs) || !uuid(review) || confirmed !== true
     || typeof digest !== "string" || !/^[a-f0-9]{64}$/.test(digest)) return null;
-  return { review, digest, confirmed };
+  const bundle = decision.workspace;
+  if (!snapshot) return bundle === undefined ? { review, digest, confirmed } : null;
+  if (!bundle || !fields(bundle, 2) || !hash(bundle.reviewRef) || !Array.isArray(bundle.entries)
+    || bundle.entries.length < 2 || bundle.entries.length > 8
+    || !bundle.entries.every((entry, i) => fields(entry, 3) && entry.ordinal === i + 1
+      && entry.confirmed === true && hash(entry.digest))) return null;
+  return { review, digest, confirmed, entries: bundle.entries.map((entry) => ({
+    ordinal: entry.ordinal, digest: entry.digest, confirmed: true as const,
+  })) };
+}
+
+function hash(value: string) {
+  return typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
+}
+
+export function acknowledgedDocument(raw: unknown, decision: DocumentDecision | undefined) {
+  const result = raw as { acpDocumentReviewed?: unknown; acpWorkspaceReviewed?: { files: number; reviewRef: string } } | undefined;
+  const actual = result?.acpWorkspaceReviewed;
+  if (!decision) return actual === undefined;
+  if (result?.acpDocumentReviewed !== true) return false;
+  const expected = decision.workspace;
+  return expected ? !!actual && fields(actual, 2) && actual.files === expected.entries.length
+    && actual.reviewRef === expected.reviewRef : actual === undefined;
 }
 
 function safeRelative(name: string) {
@@ -74,4 +118,39 @@ export async function chooseDocument(target: DocumentTarget) {
   if (Array.from(hash, (n) => n.toString(16).padStart(2, "0")).join("") !== receipt.digest
     || !documentWindow(receipt.issuedAtMs, receipt.expiresAtMs)) throw new Error();
   return receipt;
+}
+
+async function digestText(text: string) {
+  const bytes = new TextEncoder().encode(text);
+  const result = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+  return Array.from(result, (n) => n.toString(16).padStart(2, "0")).join("");
+}
+
+export async function chooseWorkspace(target: DocumentTarget): Promise<WorkspacePreview | null> {
+  const view = await invoke<Omit<WorkspacePreview, "reviewRef"> | null>("orchestration_acp_document", { request: target });
+  if (view === null) return null;
+  if (!fields(view, 10) || view.generation !== target.generation || view.runId !== target.runId || view.taskId !== target.taskId
+    || view.peerRef !== target.peerRef || !uuid(view.review) || !documentWindow(view.issuedAtMs, view.expiresAtMs)
+    || !hash(view.digest) || !Array.isArray(view.entries) || view.entries.length < 2 || view.entries.length > 8) throw new Error();
+  let total = 0;
+  const names = new Set<string>();
+  const proof = [];
+  for (const [index, file] of view.entries.entries()) {
+    if (!fields(file, 5) || file.ordinal !== index + 1 || !safeRelative(file.relative) || !hash(file.digest)
+      || new TextEncoder().encode(file.relative).length > 512 || names.has(file.relative.toLowerCase())
+      || typeof file.text !== "string" || !file.text.trim() || file.text.length > 16_384
+      || /[\p{Cc}\p{Cf}]/u.test(file.text.replace(/\r\n|[\n\t]/g, ""))) throw new Error();
+    names.add(file.relative.toLowerCase());
+    const data = new TextEncoder().encode(file.text);
+    total += data.byteLength;
+    if (data.byteLength !== file.bytes || data.byteLength > 16_384 || total > 32_768
+      || new TextDecoder("utf-8", { fatal: true }).decode(data) !== file.text || await digestText(file.text) !== file.digest) {
+      throw new Error();
+    }
+    proof.push([file.ordinal, file.relative, file.bytes, file.digest]);
+  }
+  const reviewRef = await digestText(view.review);
+  if (view.bytes !== total || await digestText(JSON.stringify(["taomni.acp.workspace.v1", proof])) !== view.digest
+    || !documentWindow(view.issuedAtMs, view.expiresAtMs)) throw new Error();
+  return { ...view, reviewRef };
 }

@@ -11,7 +11,7 @@ import type {
   OrchestrationTask,
 } from "../../lib/orchestration/ipc";
 import { directoryExample, importExample, resumeFixture, usageImportStatus } from "./orchestrationImport";
-import { publicTextFixture } from "./orchestrationAcpDocument";
+import { documentExampleReceipt, publicTextFixture } from "./orchestrationAcpDocument";
 import { balanceFixture } from "./orchestrationBalance";
 import { costFixture } from "./orchestrationCosts";
 import { billingBatchFixture } from "./orchestrationBatch";
@@ -372,7 +372,7 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
         result: { runId, decision, affectedTasks: planned.length,
           ...(decision === "approve" && Array.isArray(params.approvedScope) && params.approvedScope.includes("git.list_branches") ? { branchListApproved: true } : {}),
           ...(decision === "approve" && Array.isArray(params.approvedScope) && params.approvedScope.includes("fs.list") ? { directoryApproved: true } : {}),
-          ...(params.acpDocumentReview ? { acpDocumentReviewed: true } : {}) },
+          ...(await documentExampleReceipt(params.acpDocumentReview)) },
       } as unknown as T;
     }
 

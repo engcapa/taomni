@@ -24,7 +24,17 @@ use taomni_profile_locks::windows_private_files::create_sqlite_directory;
 #[tokio::test]
 #[ignore = "Requires Windows LPAC, paired CLI, private profile and provisioned offline ACP fixture"]
 async fn orchestration_native_windows_text_lpac_release_and_cleanup() {
+    assert!(!Pin::configured().unwrap().windows_workspace());
     hosted("offline.qa").await;
+}
+
+#[cfg(windows)]
+#[tokio::test]
+#[ignore = "Hosted Windows LPAC, paired CLI and actual reviewed workspace file"]
+async fn orchestration_native_windows_workspace_lpac_review_and_teardown() {
+    assert!(Pin::configured().unwrap().windows_workspace());
+    hosted("offline.qa").await;
+    exercise("offline.qa", true, true).await;
 }
 
 #[cfg(target_os = "macos")]
@@ -36,11 +46,13 @@ async fn orchestration_native_macos_signed_wasi_text_release_and_cleanup() {
 
 async fn hosted(name: &str) {
     for with_document in [false, true] {
-        exercise(name, with_document).await;
+        exercise(name, with_document, false).await;
     }
 }
 
-async fn exercise(name: &str, with_document: bool) {
+async fn exercise(name: &str, with_document: bool, revoke: bool) {
+    #[cfg(not(windows))]
+    assert!(!revoke);
     assert_eq!(std::env::var("GITHUB_ACTIONS").as_deref(), Ok("true"));
     let peer = Pin::configured().unwrap();
     assert!(peer.text_only());
@@ -111,9 +123,24 @@ async fn exercise(name: &str, with_document: bool) {
             );
         }
         std::fs::write(&source, "public QA text 文字").unwrap();
+        let mode = if peer.windows_workspace() {
+            std::fs::write(
+                project.join("second-source-qa.rs"),
+                "pub const QA: i32 = 7;",
+            )
+            .unwrap();
+            std::fs::write(
+                project.join("unselected-source-qa.md"),
+                "private unselected text",
+            )
+            .unwrap();
+            "attach-workspace"
+        } else {
+            "attach-sample"
+        };
         (
             project.to_str().unwrap().to_owned(),
-            format!("{objective} attach-sample"),
+            format!("{objective} {mode}"),
         )
     } else {
         ("private-qa-profile".to_owned(), objective)
@@ -152,7 +179,20 @@ async fn exercise(name: &str, with_document: bool) {
         },
     );
     assert!(answer.ok, "{:?}", answer.error);
-    assert_eq!(answer.result.unwrap()["affectedTasks"], 1);
+    let receipt = answer.result.unwrap();
+    assert_eq!(receipt["affectedTasks"], 1);
+    if with_document && peer.windows_workspace() {
+        assert_eq!(receipt["acpWorkspaceReviewed"]["files"], 2);
+        assert_eq!(
+            receipt["acpWorkspaceReviewed"]["reviewRef"]
+                .as_str()
+                .unwrap()
+                .len(),
+            64
+        );
+    } else {
+        assert!(receipt.get("acpWorkspaceReviewed").is_none());
+    }
     let dispatch = runtime.tick_claim_and_launch().await.unwrap().unwrap();
     assert_eq!(dispatch.task_id, task);
     let (mut events, actor, lease) = {
@@ -203,6 +243,30 @@ async fn exercise(name: &str, with_document: bool) {
         .unwrap();
     assert_eq!(count, i64::from(with_document));
     #[cfg(windows)]
+    if peer.windows_workspace() && with_document {
+        let path = stage.join("reviewed-workspace.json");
+        let file = std::fs::read_to_string(&path).unwrap();
+        let snapshot: Value = serde_json::from_str(&file).unwrap();
+        assert_eq!(
+            snapshot,
+            json!({"version":1,"entries":[
+                {"ordinal":1,"text":"public QA text 文字"},{"ordinal":2,"text":"pub const QA: i32 = 7;"}
+            ]})
+        );
+        assert!(!file.contains("private unselected text") && !file.contains("chosen-source-qa"));
+        assert!(std::fs::write(&path, "changed").is_err());
+        let raw:String=owner.store_guard().unwrap().conn.query_row(
+            "SELECT projection_json FROM events WHERE event_type='dispatch.acp_document' AND entity_id=?1",
+            [&dispatch.dispatch_id],|r|r.get(0)
+        ).unwrap();
+        assert_eq!(
+            serde_json::from_str::<Value>(&raw).unwrap(),
+            json!({"status":"releaseAuthorized","count":2,"readOnlySnapshot":true})
+        );
+    } else {
+        assert!(!stage.join("reviewed-workspace.json").exists());
+    }
+    #[cfg(windows)]
     assert_eq!(
         control.accept().unwrap_err().kind(),
         std::io::ErrorKind::WouldBlock
@@ -215,6 +279,32 @@ async fn exercise(name: &str, with_document: bool) {
             .verify_text(&owner, &dispatch, &lease, Some("replaced"), &agent)
             .is_err()
     );
+    #[cfg(windows)]
+    if revoke {
+        owner.on_vault_locked(now_ms()).unwrap();
+        tokio::time::timeout(Duration::from_secs(8), async {
+            loop {
+                let exit = {
+                    let mut process = actor.child.lock().await;
+                    let Process::Text(text) = &mut *process else {
+                        panic!("expected contained job")
+                    };
+                    text.session.try_wait().unwrap()
+                };
+                if let Some(code) = exit {
+                    assert_eq!(code, 254);
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        })
+        .await
+        .unwrap();
+        assert!(!stage.exists());
+        runtime.shutdown_all().await;
+        listener.stop();
+        return;
+    }
     let proof = runtime
         .stop_and_settle(&dispatch.dispatch_id)
         .await
@@ -258,6 +348,17 @@ async fn windows_negative_cases(cli: &std::path::Path, program: &std::path::Path
     let suspended = make().prepare(|| true).unwrap();
     let (mut running, _streams) = suspended.start().unwrap();
     let path = running.root().to_owned();
+    if peer.windows_workspace() {
+        let revoker = running.snapshot_revocation().unwrap();
+        assert!(revoker.upgrade().is_some());
+        assert!(running.publish_snapshot(b"private", |_| false).is_err());
+        assert!(!path.join("reviewed-workspace.json").exists());
+        assert!(
+            running
+                .publish_snapshot(b"second", |publish| publish())
+                .is_err()
+        );
+    }
     running.terminate();
     tokio::time::timeout(Duration::from_secs(8), async {
         while !matches!(running.try_wait(), Ok(Some(_))) {

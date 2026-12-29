@@ -1,5 +1,8 @@
 //! Private, disposable objects. No user worktree, inherited token, profile
-//! credentials, project text or external network endpoint is used.
+//! credentials or external network endpoint is used. Optional reviewed
+//! bytes have a separate one-use file and a read-only package DACL.
+#[path = "workspace.rs"]
+mod workspace;
 use super::{Result, require, token, wide};
 use std::{
     fs::{File, OpenOptions},
@@ -38,7 +41,10 @@ impl Descriptor {
         if let Some(sid) = package {
             sddl.push_str(&format!("(A;;GRGX;;;{sid})"));
         }
-        let name = wide(&sddl)?;
+        Self::from_sddl(&sddl)
+    }
+    fn from_sddl(sddl: &str) -> Result<Self> {
+        let name = wide(sddl)?;
         let mut raw = null_mut();
         require(
             unsafe {

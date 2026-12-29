@@ -25,6 +25,43 @@ fn send(frame: &str) {
     println!("{}", frame);
     io::stdout().flush().unwrap();
 }
+const SNAPSHOT: &str = "reviewed-workspace.json";
+
+fn reviewed_workspace(prompt: &str) {
+    use std::os::windows::fs::OpenOptionsExt;
+    assert!(prompt.contains("untrustedReadOnlyWorkspace"));
+    assert!(prompt.contains(SNAPSHOT));
+    for hidden in [
+        "second-source-qa",
+        "public QA text",
+        "pub const QA",
+        "private unselected text",
+    ] {
+        assert!(!prompt.contains(hidden));
+    }
+    let bytes = fs::read_to_string(SNAPSHOT).unwrap();
+    assert_eq!(
+        bytes,
+        r#"{"version":1,"entries":[{"ordinal":1,"text":"public QA text 文字"},{"ordinal":2,"text":"pub const QA: i32 = 7;"}]}"#
+    );
+    // FILE_EXECUTE, WRITE_DAC and WRITE_OWNER must be denied by the
+    // actual package DACL, independently of the handle's sharing flags.
+    for rights in [0x20, 0x40000, 0x80000] {
+        let denied = fs::OpenOptions::new()
+            .read(true)
+            .access_mode(rights)
+            .share_mode(7)
+            .open(SNAPSHOT)
+            .unwrap_err();
+        assert_eq!(denied.raw_os_error(), Some(5));
+    }
+    assert!(fs::write(SNAPSHOT, "replace").is_err());
+    assert!(fs::remove_file(SNAPSHOT).is_err());
+    assert!(fs::rename(SNAPSHOT, "different.json").is_err());
+    assert!(fs::read("unselected-source-qa.md").is_err());
+    assert_eq!(fs::read_to_string(SNAPSHOT).unwrap(), bytes);
+}
+
 fn main() {
     assert_eq!(env::args().skip(1).collect::<Vec<_>>(), ["--acp"]);
     for key in [
@@ -62,10 +99,17 @@ fn main() {
         r#"{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":2,"capabilities":{"session":{}},"info":{"name":"offline.qa","version":"1.0"}}}"#,
     );
     let opened = receive("session/new", 2);
+    assert!(fs::read(SNAPSHOT).is_err());
     assert!(opened.contains("taomni-agent-") && opened.contains(r#""mcpServers":[]"#));
     send(r#"{"jsonrpc":"2.0","id":2,"result":{"sessionId":"root"}}"#);
     let prompt = receive("session/prompt", 3);
     let attached = prompt.contains(" attach-sample\"");
+    let workspace = prompt.contains(" attach-workspace\"");
+    if workspace {
+        reviewed_workspace(&prompt);
+    } else {
+        assert!(!prompt.contains("untrustedReadOnlyWorkspace") && fs::read(SNAPSHOT).is_err());
+    }
     assert!(!prompt.contains("chosen-source-qa") && !prompt.contains("review-only-qa"));
     assert_eq!(
         prompt.matches("untrustedPublicText").count(),
@@ -81,7 +125,9 @@ fn main() {
         .split('"')
         .next()
         .unwrap();
-    let port: u16 = if attached {
+    let port: u16 = if workspace {
+        argument.strip_suffix(" attach-workspace").unwrap()
+    } else if attached {
         argument.strip_suffix(" attach-sample").unwrap()
     } else {
         argument

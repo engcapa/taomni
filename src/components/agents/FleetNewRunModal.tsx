@@ -63,6 +63,8 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
   const binding = selection(leadAgent);
   const v2 = leadAgent === "acp-v2";
   const textOnly = v2 && !!peer?.isolation;
+  const offlineLabel = peer?.isolation === "windows-lpac-workspace-v1"
+    ? "orchestration.acpWorkspaceReadOnly" : "orchestration.acpTextOnly";
   const stale = (terminal || v2) && (!binding || pinned !== binding);
   useEffect(() => { if (stale) setPinned(undefined); }, [stale]);
   const canRequestRedis = !builtIn && !terminal && !textOnly && windowLabel === "main" && capabilities.includes("run.plan") && capabilities.includes("run.tools");
@@ -247,7 +249,7 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
           {t("orchestration.scope")}
           <select className="taomni-input w-full" data-testid="fleet-new-run-scope"
             disabled={terminal || exclusive || submitting} value={write ? "edit" : "read"} onChange={(event) => setWrite(event.target.value === "edit")}>
-            <option value="read">{t(textOnly ? "orchestration.acpTextOnly" : "orchestration.scopeRead")}</option>
+            <option value="read">{t(textOnly ? offlineLabel : "orchestration.scopeRead")}</option>
             <option value="edit">{t("orchestration.scopeEdit")}</option>
           </select>
         </label>}
@@ -344,7 +346,7 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
           <div className="rounded border border-[var(--taomni-card-border)] bg-[var(--taomni-panel-bg)] p-2.5">
             <div className="font-medium text-[var(--taomni-text)] mb-1.5">{t("orchestration.newRunPreviewTitle")}</div>
             <ol className="list-decimal pl-4 space-y-1 text-[var(--taomni-text-muted)]">
-              {exclusive || terminal ? <li>{t(textOnly ? "orchestration.acpTextOnly" : delegation.selected ? "orchestration.delegateStep" : "orchestration.planStep1")} · {objective.trim().slice(0, 48)} ({leadAgent})</li>
+              {exclusive || terminal ? <li>{t(textOnly ? offlineLabel : delegation.selected ? "orchestration.delegateStep" : "orchestration.planStep1")} · {objective.trim().slice(0, 48)} ({leadAgent})</li>
                 : builtIn ? <>
                 <li>{t("orchestration.inspectTree")} · {objective.trim().slice(0, 48)}</li>
                 <li>{t("orchestration.inspectIndex")} · {projectId} @ {baseRef}</li>
@@ -356,7 +358,8 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
               </>}
             </ol>
             <p data-testid="fleet-plan-scope" className="mt-2">
-              {t(textOnly ? "orchestration.acpTextScope" : builtIn ? "orchestration.limited" : write ? "orchestration.scopeEdit" : "orchestration.scopeNote")}
+              {t(textOnly ? peer?.isolation === "windows-lpac-workspace-v1" ? "orchestration.acpWorkspaceScope"
+                : "orchestration.acpTextScope" : builtIn ? "orchestration.limited" : write ? "orchestration.scopeEdit" : "orchestration.scopeNote")}
               {job && " · " + job}
               {database && " · " + dbDraft?.action}
               {selectedModel && " · model.request"}

@@ -37,6 +37,7 @@ pub(super) mod text_plan;
 
 const MAC_TEXT: &str = "macos-wasi-text-v1";
 const WINDOWS_TEXT: &str = "windows-lpac-text-v1";
+const WINDOWS_WORKSPACE: &str = "windows-lpac-workspace-v1";
 
 fn unavailable() -> OrchestrationError {
     OrchestrationError::new(
@@ -114,7 +115,13 @@ impl Pin {
     }
 
     pub(super) fn text_only(&self) -> bool {
-        self.mac_text() || self.isolation.as_deref() == Some(WINDOWS_TEXT)
+        self.mac_text()
+            || self.isolation.as_deref() == Some(WINDOWS_TEXT)
+            || self.windows_workspace()
+    }
+
+    pub(super) fn windows_workspace(&self) -> bool {
+        self.isolation.as_deref() == Some(WINDOWS_WORKSPACE)
     }
 
     pub(super) fn mac_text(&self) -> bool {

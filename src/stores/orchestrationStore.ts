@@ -1,4 +1,4 @@
-import { approveDocument, type DocumentDecision } from "../lib/orchestration/acpDocument";
+import { acknowledgedDocument, approveDocument, type DocumentDecision } from "../lib/orchestration/acpDocument";
 import { useVaultStore } from "./vaultStore";
 import {
   clearPrivateUsage, invalidateUsageRequests, usageSummaryActions, type UsageSummaryActions,
@@ -406,9 +406,11 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
       const vault = useVaultStore.getState();
       if (!text || !generation || !state.capabilities.includes("acp.document")
         || vault.state === "locked" || vault.requiresUnlock || vault.transitionPending) return false;
+      const snapshot = text.isolation === "windows-lpac-workspace-v1";
+      if (snapshot && !state.capabilities.includes("acp.workspaceSnapshot")) return false;
       const review = approveDocument(attachment, {
         generation, taskId: planned[0].id, runId, peerRef: text.peerRef,
-      }, planned[0].revision, vault.securityEpoch);
+      }, planned[0].revision, vault.securityEpoch, snapshot);
       if (!review) return false;
       params.acpDocumentReview = review;
     }
@@ -448,7 +450,7 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
       set({ error: "orch.error.directoryReceiptMissing" });
       return false;
     }
-    const missingFile = attachment && (resp.result as { acpDocumentReviewed?: unknown } | undefined)?.acpDocumentReviewed !== true;
+    const missingFile = !acknowledgedDocument(resp.result, attachment);
     if ((text || database || job || delegateReview) && resp.ok && (missingFile || !delegateReceipt(resp.result, runId, decision))) {
       set({ error: text ? "orch.error.acpUnsynchronized" : database || job ? "orch.error.sessionReadUnavailable" : "orch.error.delegateReceiptMissing" });
       return false;

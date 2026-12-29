@@ -319,6 +319,8 @@ impl OrchestrationStore {
                 "model.artifacts".into(),
                 #[cfg(any(all(windows, target_arch = "x86_64"), target_os = "macos"))]
                 "acp.document".into(),
+                #[cfg(all(windows, target_arch = "x86_64"))]
+                "acp.workspaceSnapshot".into(),
                 #[cfg(target_os = "linux")]
                 "local.inspect".into(),
                 #[cfg(target_os = "linux")]

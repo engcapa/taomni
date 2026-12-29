@@ -262,3 +262,27 @@ fn r115_parent_close_suppresses_normal_idle_and_requires_foreground_stop() {
 
 #[path = "acp_entity_tests.rs"]
 mod controls;
+
+#[test]
+fn r421_only_the_awaiting_prompt_can_open_an_approved_snapshot() {
+    for path in ["closed", "started", "accepted", "observed", "disconnected"] {
+        let mut s = State::default();
+        assert!(!s.awaiting_snapshot());
+        s.begin(
+            3,
+            "session/prompt",
+            &json!({"sessionId":"root"}),
+            Some("root"),
+        )
+        .unwrap();
+        assert!(s.awaiting_snapshot());
+        match path {
+            "closed"=>s.begin(4,"session/close",&json!({"sessionId":"root"}),Some("root")).unwrap(),
+            "started"=>s.observe(&json!({"sessionId":"root","update":{"sessionUpdate":"state_update","state":"running","background":[]}}),Some("root")).unwrap(),
+            "observed"=>s.observe(&json!({"sessionId":"root","update":{"sessionUpdate":"user_message","messageId":"new"}}),Some("root")).unwrap(),
+            "accepted"=>{s.accept(&json!({"messageId":"one"})).unwrap();}
+            _=>s.disconnect(),
+        }
+        assert!(!s.awaiting_snapshot(), "{path}");
+    }
+}

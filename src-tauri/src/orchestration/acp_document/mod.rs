@@ -1,8 +1,10 @@
-//! Optional, one-shot, public text for the two offline ACP v2 transports.
-//! A native chooser selects a single file. Only its identity and a digest
-//! survive preview in the primary writer. No file capability reaches a peer.
+//! Optional, one-shot public inputs for offline ACP v2. The native picker
+//! selects one inline document or an independently pinned Windows snapshot.
+//! No original workspace path or handle is delivered to the worker.
 mod release;
 mod source;
+mod workspace;
+use workspace::Material;
 #[cfg(test)]
 mod tests;
 
@@ -64,6 +66,8 @@ struct Confirmation {
     review: String,
     digest: String,
     confirmed: bool,
+    #[serde(default)]
+    entries: Option<Vec<workspace::Consent>>,
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -140,7 +144,7 @@ impl Plan {
 #[derive(Clone)]
 struct Review {
     plan: Plan,
-    source: Source,
+    source: Material,
     epoch: u64,
     issued: i64,
     since: std::time::Instant,
@@ -157,11 +161,15 @@ impl Review {
 #[derive(Default)]
 pub(super) struct Reviews {
     pending: Mutex<BTreeMap<String, Review>>,
+    #[cfg(windows)]
+    published: Mutex<Vec<std::sync::Weak<taomni_agent_isolation::text::Revocation>>>,
     picking: std::sync::atomic::AtomicBool,
 }
 
 impl Reviews {
     pub(super) fn revoke(&self) {
+        #[cfg(windows)]
+        self.stop_snapshots();
         self.pending
             .lock()
             .unwrap_or_else(|e| e.into_inner())
@@ -207,6 +215,21 @@ fn preview(
     pin: Pin,
     choose: impl FnOnce(&Path) -> Result<Option<PathBuf>>,
 ) -> Result<Value> {
+    if pin.windows_workspace() {
+        return Err(denied());
+    }
+    preview_files(owner, label, req, pin, |root| {
+        choose(root).map(|single| single.map(|p| vec![p]))
+    })
+}
+
+fn preview_files(
+    owner: &OrchestrationService,
+    label: &str,
+    req: Request,
+    pin: Pin,
+    choose: impl FnOnce(&Path) -> Result<Option<Vec<PathBuf>>>,
+) -> Result<Value> {
     use std::sync::atomic::Ordering;
     let epoch = owner.capture_request_epoch(COMMAND)?;
     let plan = target(owner, label, &req, &pin, epoch)?;
@@ -235,18 +258,22 @@ fn preview(
     }
     let _dialog = scopeguard::guard(&reviews.picking, |f| f.store(false, Ordering::Release));
     // Do not hold a writer, Vault guard or review lock across a native dialog.
-    let Some(path) = choose(&plan.root)? else {
+    let Some(paths) = choose(&plan.root)? else {
         return Ok(Value::Null);
     };
     if target(owner, label, &req, &pin, epoch)? != plan {
         return Err(stale());
     }
-    let (source, text) = Source::capture(&plan.root, profile, &path, epoch)?;
+    let (source, fields) =
+        Material::capture(&plan.root, profile, &paths, epoch, pin.windows_workspace())?;
     let issued = now_ms();
     let review = Uuid::new_v4().to_string();
-    let receipt = json!({"generation":req.generation,"runId":plan.run,"taskId":plan.task,"peerRef":plan.peer,
-        "review":review,"relative":source.relative,"text":text.as_str(),"bytes":text.len(),
-        "digest":source.digest,"issuedAtMs":issued,"expiresAtMs":issued+TTL_MS});
+    let mut receipt = json!({"generation":req.generation,"runId":plan.run,"taskId":plan.task,"peerRef":plan.peer,
+        "review":review,"issuedAtMs":issued,"expiresAtMs":issued+TTL_MS});
+    let Value::Object(fields) = fields else {
+        return Err(denied());
+    };
+    receipt.as_object_mut().ok_or_else(denied)?.extend(fields);
     let s = owner.store_guard()?;
     if Plan::read(&s, &pin, &plan.run, &plan.task, true)? != plan {
         return Err(stale());
@@ -279,7 +306,33 @@ pub(crate) fn choose(
     if !cfg!(any(windows, target_os = "macos")) || window.label() != "main" {
         return Err(denied());
     }
-    preview(owner, window.label(), req, Pin::configured()?, |root| {
+    let pin = Pin::configured()?;
+    if pin.windows_workspace() {
+        if !cfg!(all(windows, target_arch = "x86_64")) {
+            return Err(denied());
+        }
+        return preview_files(owner, window.label(), req, pin.clone(), |root| {
+            let chosen = window
+                .dialog()
+                .file()
+                .set_parent(&window)
+                .set_directory(root)
+                .add_filter("UTF-8", source::TYPES)
+                .blocking_pick_files();
+            if Pin::configured()? != pin {
+                return Err(stale());
+            }
+            chosen
+                .map(|files| {
+                    files
+                        .into_iter()
+                        .map(|f| f.into_path().map_err(|_| denied()))
+                        .collect::<Result<Vec<_>>>()
+                })
+                .transpose()
+        });
+    }
+    preview(owner, window.label(), req, pin, |root| {
         window
             .dialog()
             .file()
@@ -291,6 +344,8 @@ pub(crate) fn choose(
             .transpose()
     })
 }
+
+pub(super) use workspace::receipt;
 
 fn reference(id: &str) -> String {
     hex::encode(Sha256::digest(id.as_bytes()))
@@ -341,7 +396,13 @@ pub(super) fn approve(
         return Err(denied());
     }
     let pin = Pin::configured()?;
-    if req.params["acpPeerRef"] != pin.binding() {
+    if req.params["acpPeerRef"] != pin.binding()
+        || pin.windows_workspace()
+            && (principal.audience != "taomni.orchestration.desktop"
+                || principal.device_id.as_deref() != Some("local-desktop")
+                || req.params["expectedProjectId"].as_str().is_none()
+                || req.params["expectedBaseRef"].as_str().is_none())
+    {
         return Err(stale());
     }
     host.acp_documents.authorize(
@@ -373,10 +434,13 @@ impl Reviews {
         let id = reference(&c.review);
         let item = self.lookup(&id, epoch, now)?;
         let plan = Plan::read(s, pin, run, &item.plan.task, true)?;
-        if item.plan != plan || item.source.digest != c.digest {
+        if item.plan != plan
+            || confirmation.get("entries").is_some() != pin.windows_workspace()
+            || !item.source.consent(&c, pin.windows_workspace())
+        {
             return Err(stale());
         }
-        item.source.read(&plan.root, profile, epoch)?;
+        item.source.verify(&plan.root, profile, epoch)?;
         if !item.current(now_ms(), epoch) {
             return Err(stale());
         }
@@ -391,29 +455,9 @@ impl Reviews {
 }
 
 #[cfg(all(test, any(windows, target_os = "macos")))]
-pub(super) fn hosted_preview(
-    owner: &OrchestrationService,
-    run: &str,
-    task: &str,
-    pin: &Pin,
-    path: PathBuf,
-) -> Result<Value> {
-    let receipt = preview(
-        owner,
-        "main",
-        Request {
-            generation: owner.generation().into(),
-            run_id: run.into(),
-            task_id: task.into(),
-            peer_ref: pin.binding(),
-            dismiss: None,
-        },
-        pin.clone(),
-        |_| Ok(Some(path)),
-    )?;
-    assert_eq!(receipt["text"], "public QA text 文字");
-    Ok(json!({"confirmed":true,"digest":receipt["digest"],"review":receipt["review"]}))
-}
+mod hosted;
+#[cfg(all(test, any(windows, target_os = "macos")))]
+pub(super) use hosted::hosted_preview;
 
 /// Do not release a suspended Windows worker or start the signed helper if
 /// an approved attachment has expired, already been attempted, or changed.
@@ -446,7 +490,7 @@ pub(super) fn before_start(
         review
     };
     item.source
-        .read(&item.plan.root, owner.data_dir().ok_or_else(denied)?, epoch)?;
+        .verify(&item.plan.root, owner.data_dir().ok_or_else(denied)?, epoch)?;
     if owner.capture_request_epoch(COMMAND)? != epoch || !item.current(now_ms(), epoch) {
         return Err(stale());
     }

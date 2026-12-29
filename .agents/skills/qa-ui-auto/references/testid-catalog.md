@@ -4204,6 +4204,12 @@
 - `[data-testid="fleet-acp-file-error"]` — display [optional] — F-WS-6.fleet-acp-file-error
 - `[data-testid="fleet-acp-file-summary"]` — display [optional] — F-WS-6.fleet-acp-file-summary
 - `[data-testid="fleet-acp-file-preview"]` — display [optional] — F-WS-6.fleet-acp-file-preview
+- `[data-testid="fleet-acp-workspace"]` — display [optional] — F-WS-6.fleet-acp-workspace
+- `[data-testid="fleet-acp-workspace-count"]` — display [optional] — F-WS-6.fleet-acp-workspace-count
+- `[data-testid^="fleet-acp-workspace-row-"]` — interactive [optional] — F-WS-6.fleet-acp-workspace-row
+  ↳ `[data-testid="fleet-acp-workspace-row-1"]` — alias
+  ↳ `[data-testid="fleet-acp-workspace-row-2"]` — alias
+- `[data-testid="fleet-acp-workspace-confirm"]` — interactive [optional] — F-WS-6.fleet-acp-workspace-confirm
 - `[data-testid="fleet-acp-file-confirm"]` — interactive [optional] — F-WS-6.fleet-acp-file-confirm
 - `[data-testid="fleet-acp-text-approval"]` — display [optional] — F-WS-6.fleet-acp-text-approval
 - `[data-testid="fleet-acp-peer"]` — display [optional] — F-WS-6.fleet-acp-peer

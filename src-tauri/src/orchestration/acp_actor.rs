@@ -317,7 +317,11 @@ impl AcpActor {
         claim: &super::scheduler::ClaimedDispatch,
         text: &str,
     ) -> Result<(), OrchestrationError> {
-        let attachment = super::acp_document::prepare(self.peer_pin.as_ref(), claim, text)?;
+        // A cancelled startup must disarm a queued or staging snapshot
+        // before the writer can publish it to the isolated process.
+        let live = Arc::new(AtomicBool::new(true));
+        let _disarm = scopeguard::guard(live.clone(), |flag| flag.store(false, Ordering::Release));
+        let attachment = super::acp_document::prepare(self, claim, text, live)?;
         self.submit_turn(text, attachment).await
     }
 

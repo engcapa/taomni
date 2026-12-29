@@ -69,6 +69,51 @@ pub(super) async fn open(plan: &AcpLaunchPlan, pin: &Pin) -> Result<Transport> {
 }
 
 impl AcpActor {
+    pub(in crate::orchestration) fn publish_snapshot(
+        &self,
+        owner: &OrchestrationService,
+        pin: &Pin,
+        bytes: &[u8],
+        approve: impl FnOnce(&mut dyn FnMut() -> bool) -> bool,
+    ) -> bool {
+        if !pin.windows_workspace() || self.peer_pin.as_ref() != Some(pin) || !self.transport_live()
+        {
+            return false;
+        }
+        let Ok(mut process) = self.child.try_lock() else {
+            return false;
+        };
+        let Process::Text(text) = &mut *process else {
+            return false;
+        };
+        if text.binding.pin != *pin {
+            return false;
+        }
+        let Ok(stop) = text.session.snapshot_revocation() else {
+            return false;
+        };
+        text.session
+            .publish_snapshot(bytes, |grant| {
+                approve(&mut || {
+                    let Ok(state) = self.shared.try_lock() else {
+                        return false;
+                    };
+                    !self.stopped.load(Ordering::Acquire)
+                        && state.session_id.is_some()
+                        && state.v2.awaiting_snapshot()
+                        && state.pending_permissions.is_empty()
+                        && state.pending_rpc.len() == 1
+                        && state
+                            .active_prompt
+                            .is_some_and(|id| state.pending_rpc.contains_key(&id))
+                        && Pin::configured().is_ok_and(|current| current == *pin)
+                        && owner.acp_documents.track_snapshot(&stop)
+                        && grant()
+                })
+            })
+            .is_ok()
+    }
+
     pub(in crate::orchestration) fn verify_text(
         &self,
         owner: &OrchestrationService,

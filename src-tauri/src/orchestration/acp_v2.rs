@@ -382,6 +382,23 @@ impl State {
         self.failed = true;
     }
 
+    #[cfg(any(windows, test))]
+    pub(super) fn awaiting_snapshot(&self) -> bool {
+        !self.failed
+            && !self.closed
+            && self.opening.is_none()
+            && self.closing.is_none()
+            && self.foreground == Foreground::Idle
+            && self.background.quiet()
+            && self.turn.as_ref().is_some_and(|turn| {
+                !turn.started
+                    && !turn.running_sent
+                    && turn.ended.is_none()
+                    && turn.inserted.is_none()
+                    && turn.observed.is_none()
+            })
+    }
+
     pub(super) fn can_request(&self) -> bool {
         !self.failed
             && self.closing.is_none()

@@ -40,7 +40,8 @@ export function subscriptionFixture(
   const fixture = new URLSearchParams(window.location.search).get("fleetFixture");
   const mac = fixture === "acp-macos";
   const textOnly = fixture === "acp-text" || mac;
-  const textPeer = (mac ? "e" : "d").repeat(64);
+  const workspace = !mac && textOnly && new URLSearchParams(location.search).get("workspace") === "1";
+  const textPeer = (workspace ? "9" : mac ? "e" : "d").repeat(64);
   const ptyReview = fixture === "pty-review" || fixture === "pty-follow";
   const multiLine = fixture === "pty-follow" && ptyViewportFixture() ? { ...ptyMultiple, viewport: true as const } : ptyMultiple;
   const branches = fixture === "run-tools" && ["1", "changed"].includes(new URLSearchParams(window.location.search).get("branches") ?? "");
@@ -103,7 +104,7 @@ export function subscriptionFixture(
     ...(fixture === "usage-import" ? { windowLabel: "main", capabilities: ["usage.import.progress", "usage.import.source", "usage-ledger"] } : {}),
     ...(fixture === "delegate-plan" ? { windowLabel: "main", capabilities: ["delegate.plan", "run.plan", "run.tools", "model.review"] } : {}),
     ...(textOnly && new URLSearchParams(window.location.search).get("document") === "1"
-      ? { windowLabel: "main", capabilities: ["run.tools", "run.plan", "acp.document"] } : {}),
+      ? { windowLabel: "main", capabilities: ["run.tools", "run.plan", "acp.document", ...(workspace ? ["acp.workspaceSnapshot"] : [])] } : {}),
     ...(recovery ? { windowLabel: "main", capabilities: ["run.plan", "run.tools", "acp.interrupt"] } : {}),
     ...(fixture === "acp-interrupt" ? { windowLabel: "main", capabilities: ["acp.interrupt"] } : {}),
     ...(fixture === "acp-background" ? { windowLabel: "main", capabilities: ["acp.cancel"] } : {}),
@@ -201,7 +202,7 @@ export function subscriptionFixture(
       ...(ptyReview ? { ptyPresets: [fixture === "pty-follow" ? multiLine : ptyPreset] } : {}),
       ...(textOnly ? { acpV2Peer: {
         name: mac ? "wasi-example" : "offline-example", version: "1.0", peerRef: textPeer,
-        isolation: mac ? "macos-wasi-text-v1" : "windows-lpac-text-v1",
+        isolation: workspace ? "windows-lpac-workspace-v1" : mac ? "macos-wasi-text-v1" : "windows-lpac-text-v1",
       } } : {}),
       ...(recovery ? { acpV2Peer: { name: "review-example", version: "2.1.0", peerRef: (backgroundResume
         ? resident ? "a" : "b" : resident ? "e" : "f").repeat(64), activeResume: true,

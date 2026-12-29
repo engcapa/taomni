@@ -23,9 +23,9 @@ pub(super) const TYPES: &[&str] = &[
 
 #[derive(Clone, PartialEq, Eq)]
 pub(super) struct Source {
-    root_id: String,
+    pub(super) root_id: String,
     pub relative: String,
-    identity: String,
+    pub(super) identity: String,
     modified: SystemTime,
     pub digest: String,
 }

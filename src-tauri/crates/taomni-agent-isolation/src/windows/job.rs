@@ -294,6 +294,35 @@ impl Process {
         }
     }
 
+    // Duplicate only termination authority for this exact process.
+    // Never look up a PID, inherit a handle or keep an extra Job handle.
+    pub(super) fn termination_handle(&self) -> Result<std::os::windows::io::OwnedHandle> {
+        use std::os::windows::io::{FromRawHandle, OwnedHandle};
+        use windows_sys::Win32::{
+            Foundation::DuplicateHandle,
+            System::Threading::{GetCurrentProcess, PROCESS_TERMINATE},
+        };
+        let mut handle = null_mut();
+        // SAFETY: the process handle belongs to this live job and cannot be
+        // closed during the duplicate operation. Inheritance is disabled.
+        require(
+            unsafe {
+                DuplicateHandle(
+                    GetCurrentProcess(),
+                    self.process.0,
+                    GetCurrentProcess(),
+                    &mut handle,
+                    PROCESS_TERMINATE,
+                    0,
+                    0,
+                )
+            } != 0
+                && !handle.is_null(),
+        )?;
+        // SAFETY: successful DuplicateHandle produced a distinct handle.
+        Ok(unsafe { OwnedHandle::from_raw_handle(handle) })
+    }
+
     pub(super) fn terminate(&self) {
         if self.exit.is_none() {
             unsafe {

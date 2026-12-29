@@ -1,11 +1,32 @@
 //! Restricted, credential-free ACP v2 over stdio. The executable is the
-//! only configurable input. No shell, model arguments, worktree, user
+//! only configurable program. No shell, model arguments, worktree, user
 //! environment, shared home or inherited authorization handle is exposed.
+//! The optional reviewed source bundle is published only after launch.
 pub use super::pipes::Streams;
 use super::{
     Result, job::Process, measure, pipes::ChildEnds, require, stage::Stage, token::Profile,
 };
-use std::{io, path::Path};
+use std::{
+    io,
+    os::windows::io::{AsRawHandle, OwnedHandle},
+    path::Path,
+    sync::{Arc, Weak},
+};
+
+/// Only the owning desktop holds this capability. A request to terminate
+/// does not prove exit. The actor still has to observe the empty Job and
+/// remove its files and profile through Session::try_wait.
+pub struct Revocation(OwnedHandle);
+
+impl Revocation {
+    pub fn request_stop(&self) {
+        // SAFETY: this termination-only handle refers to the original
+        // verified process, even if the operating system has reused its PID.
+        unsafe {
+            windows_sys::Win32::System::Threading::TerminateProcess(self.0.as_raw_handle(), 254);
+        }
+    }
+}
 
 pub struct Request<'a> {
     pub cli: &'a Path,
@@ -33,6 +54,8 @@ pub struct Session {
     stage: Stage,
     profile: Profile,
     cleaned: bool,
+    attempted_snapshot: bool,
+    revocation: Option<Arc<Revocation>>,
 }
 
 impl Request<'_> {
@@ -72,6 +95,8 @@ impl Request<'_> {
                 stage,
                 profile,
                 cleaned: false,
+                attempted_snapshot: false,
+                revocation: None,
             },
         })
     }
@@ -102,6 +127,40 @@ impl Session {
         !self.cleaned && self.process.verify(&self.profile).is_ok()
     }
 
+    pub fn snapshot_revocation(&mut self) -> io::Result<Weak<Revocation>> {
+        if self.revocation.is_some() || self.attempted_snapshot || !self.running() {
+            return Err(rejected(()));
+        }
+        let stop = Arc::new(Revocation(
+            self.process.termination_handle().map_err(rejected)?,
+        ));
+        let weak = Arc::downgrade(&stop);
+        self.revocation = Some(stop);
+        Ok(weak)
+    }
+
+    /// The host may authorize a single read-only, temporary snapshot after
+    /// verifying this program's protocol and the original user's decision.
+    /// Untrusted input can choose neither a filename nor an ACL.
+    pub fn publish_snapshot(
+        &mut self,
+        bytes: &[u8],
+        approve: impl FnOnce(&mut dyn FnMut() -> bool) -> bool,
+    ) -> io::Result<()> {
+        if self.revocation.is_none() || self.attempted_snapshot || !self.running() {
+            return Err(rejected(()));
+        }
+        self.attempted_snapshot = true;
+        let process = &self.process;
+        let profile = &self.profile;
+        let sid = profile.text().map_err(rejected)?;
+        self.stage
+            .publish_snapshot(&sid, bytes, |grant| {
+                approve(&mut || process.verify(profile).is_ok() && grant())
+            })
+            .map_err(rejected)
+    }
+
     pub fn terminate(&mut self) {
         self.process.terminate();
     }
@@ -118,6 +177,7 @@ impl Session {
             if !files || !container {
                 return Err(rejected(()));
             }
+            self.revocation = None;
             self.cleaned = true;
         }
         Ok(Some(code as i32))

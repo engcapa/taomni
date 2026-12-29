@@ -423,7 +423,7 @@ export function FleetTaskDetail({
             role={textPending ? "alert" : "status"}>
             {textPending || !textPeer ? t("orchestration.acpPeerChanged") : <>
               {t(peerDescription(textPeer), { name: textPeer.name, version: textPeer.version })}{" "}
-              {t("orchestration.acpTextScope")}
+              {t(textPeer.isolation === "windows-lpac-workspace-v1" ? "orchestration.acpWorkspaceScope" : "orchestration.acpTextScope")}
             </>}
           </p>}
           {attachment.control}

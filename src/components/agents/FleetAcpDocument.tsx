@@ -1,6 +1,8 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { useT } from "../../lib/i18n";
-import { chooseDocument, removeDocument, type DocumentDecision, type DocumentPreview } from "../../lib/orchestration/acpDocument";
+import {
+  chooseDocument, chooseWorkspace, removeDocument, type DocumentDecision, type DocumentPreview, type WorkspacePreview,
+} from "../../lib/orchestration/acpDocument";
 import type { OrchestrationTask } from "../../lib/orchestration/ipc";
 import { useOrchestrationStore as fleet } from "../../stores/orchestrationStore";
 import { useVaultStore as vault } from "../../stores/vaultStore";
@@ -15,7 +17,8 @@ type Selection = {
   task: string;
   binding: string;
   status: "review";
-  receipt: DocumentPreview;
+  receipt: DocumentPreview | WorkspacePreview;
+  checked: number[];
   confirmed: boolean;
 };
 
@@ -35,22 +38,32 @@ export function useAcpDocument(
   const preview = useRef<HTMLPreElement>(null);
   const request = useRef(0);
   const generation = fleet((s) => s.generation);
-  const capability = fleet((s) => s.connected && s.windowLabel === "main" && s.capabilities.includes("acp.document"));
+  const withdraw = useRef<(() => void) | null>(null);
+  const workspace = fleet((s) => s.acpV2Peer?.isolation === "windows-lpac-workspace-v1");
+  const capability = fleet((s) => s.connected && s.windowLabel === "main" && s.capabilities.includes("acp.document")
+    && (!workspace || s.capabilities.includes("acp.workspaceSnapshot")));
   const loading = fleet((s) => s.loading);
   const epoch = vault((s) => s.securityEpoch);
   const locked = vault((s) => s.state === "locked" || s.transitionPending || s.requiresUnlock);
   const target = task?.planOnly && project && absoluteProject(project) && generation && peerRef && capability && !locked
     ? { generation, runId: task.runId, taskId: task.id, peerRef } : null;
   const taskKey = task?.planOnly ? JSON.stringify([task.id, task.runId, generation]) : "";
-  const binding = target ? JSON.stringify([taskKey, project, task?.revision, epoch, peerRef]) : "";
+  const binding = target ? JSON.stringify([taskKey, project, task?.revision, epoch, peerRef, workspace]) : "";
   const item = selection && selection.task === taskKey ? selection : undefined;
   const picking = (item?.status === "picking" || item?.status === "removing") && item.binding === binding;
   const review = item?.status === "review" && item.binding === binding ? item : undefined;
   const expired = useDeadline(review?.receipt.expiresAtMs);
   const receipt = !expired ? review?.receipt : undefined;
   const changed = expired || item?.status === "changed" || (item && item.binding !== binding);
+  const snapshot = receipt && "entries" in receipt ? receipt : undefined;
+  const complete = !!snapshot && snapshot.entries.every((entry) => review?.checked.includes(entry.ordinal));
   const decision: DocumentDecision | undefined = receipt && target && task && review?.confirmed
+    && (workspace ? complete : !snapshot)
     ? { ...target, epoch, revision: task.revision, review: receipt.review, digest: receipt.digest,
+      ...(snapshot ? { workspace: {
+        reviewRef: snapshot.reviewRef,
+        entries: snapshot.entries.map(({ ordinal, digest }) => ({ ordinal, digest, confirmed: true as const })),
+      } } : {}),
       confirmed: true, expiresAtMs: receipt.expiresAtMs } : undefined;
 
   // Clear the body synchronously on any change of owner, task or authority.
@@ -62,7 +75,11 @@ export function useAcpDocument(
       if (expired || last.binding !== binding) return { task: taskKey, binding, status: "changed" };
       return last;
     });
-    return () => { request.current++; };
+    return () => {
+      request.current++;
+      withdraw.current?.();
+      withdraw.current = null;
+    };
   }, [taskKey, binding, expired]);
 
   const disabled = busy || loading;
@@ -79,9 +96,15 @@ export function useAcpDocument(
     const ticket = ++request.current;
     setSelection({ task: taskKey, binding, status: "picking" });
     try {
-      const result = await chooseDocument(target);
-      if (request.current !== ticket) return;
-      setSelection(result ? { task: taskKey, binding, status: "review", receipt: result, confirmed: false } : undefined);
+      const result = workspace ? await chooseWorkspace(target) : await chooseDocument(target);
+      const revoke = workspace && result ? () => { void removeDocument(target, result.review).catch(() => {}); } : null;
+      if (request.current !== ticket) {
+        revoke?.();
+        return;
+      }
+      withdraw.current?.();
+      withdraw.current = revoke;
+      setSelection(result ? { task: taskKey, binding, status: "review", receipt: result, checked: [], confirmed: false } : undefined);
     } catch {
       if (request.current !== ticket) return;
       setSelection({ task: taskKey, binding, status: "failed" });
@@ -102,6 +125,8 @@ export function useAcpDocument(
       }
       if (ticket !== request.current) return;
     }
+    if (!receipt) withdraw.current?.();
+    withdraw.current = null;
     setSelection(undefined);
     returnFocus(previous);
   }
@@ -109,22 +134,49 @@ export function useAcpDocument(
     setSelection((last) => last?.binding === binding ? { task: taskKey, binding, status: "changed" } : last);
   }
 
-  const control = target ? <section className="space-y-2" aria-label={t("orchestration.acpFileSection")}>
-    <p>{t("orchestration.acpFileHint")}</p>
+  const control = target ? <section className="space-y-2"
+    aria-label={t(workspace ? "orchestration.acpWorkspaceSection" : "orchestration.acpFileSection")}>
+    <p>{t(workspace ? "orchestration.acpWorkspaceHint" : "orchestration.acpFileHint")}</p>
     <div className="flex flex-wrap items-center gap-2">
       <Button ref={chooseButton} busy={picking} disabled={disabled || !!receipt || picking}
         onClick={() => void choose()} data-testid="fleet-acp-file-choose">
-        {t("orchestration.acpFileChoose")}
+        {t(workspace ? "orchestration.acpWorkspaceChoose" : "orchestration.acpFileChoose")}
       </Button>
       {item && !picking && <Button disabled={disabled} onClick={() => void clear()} data-testid="fleet-acp-file-remove">
-        {t("orchestration.acpFileRemove")}
+        {t(workspace ? "orchestration.acpWorkspaceRemove" : "orchestration.acpFileRemove")}
       </Button>}
     </div>
     {picking && <p role="status">{t(item.status === "removing" ? "orchestration.acpFileRemoving" : "orchestration.acpFileWaiting")}</p>}
     {(changed || item?.status === "failed") && <p role="alert" data-testid="fleet-acp-file-error">
-      {t(changed ? "orchestration.acpFileChanged" : "orchestration.acpFileDenied")}
+      {t(workspace ? changed ? "orchestration.acpWorkspaceChanged" : "orchestration.acpWorkspaceDenied"
+        : changed ? "orchestration.acpFileChanged" : "orchestration.acpFileDenied")}
     </p>}
-    {receipt && review && <>
+    {snapshot && review && <div className="space-y-2" data-testid="fleet-acp-workspace">
+      <p role="status" data-testid="fleet-acp-workspace-count">
+        {t("orchestration.acpWorkspaceCount", { count: snapshot.entries.length, checked: review.checked.length,
+          bytes: snapshot.bytes, time: new Date(snapshot.expiresAtMs).toLocaleTimeString() })}
+      </p>
+      {snapshot.entries.map((entry, i) => <div className="space-y-1" key={entry.ordinal}>
+        <bdi className="taomni-mono select-text break-all">{entry.relative}</bdi>
+        <pre ref={i === 0 ? preview : undefined} tabIndex={0}
+          aria-label={t("orchestration.acpWorkspaceContents", { number: entry.ordinal })}
+          className="taomni-mono max-h-52 select-text overflow-auto whitespace-pre-wrap break-all rounded border border-[var(--taomni-card-border)] p-2">{entry.text}</pre>
+        <label className="flex min-h-6 items-center gap-2">
+          <input type="checkbox" className="taomni-checkbox" checked={review.checked.includes(entry.ordinal)}
+            data-testid={`fleet-acp-workspace-row-${entry.ordinal}`} disabled={disabled}
+            onChange={(e) => setSelection({ ...review, confirmed: false, checked: e.target.checked
+              ? [...review.checked, entry.ordinal] : review.checked.filter((n) => n !== entry.ordinal) })} />
+          {t("orchestration.acpWorkspaceFile", { number: entry.ordinal, bytes: entry.bytes })}
+        </label>
+      </div>)}
+      <label className="flex min-h-6 items-center gap-2">
+        <input type="checkbox" className="taomni-checkbox" data-testid="fleet-acp-workspace-confirm"
+          checked={complete && review.confirmed} disabled={disabled || !complete}
+          onChange={(e) => setSelection({ ...review, confirmed: e.target.checked })} />
+        {t("orchestration.acpWorkspaceConfirm")}
+      </label>
+    </div>}
+    {receipt && "relative" in receipt && review && <>
       <p role="status" data-testid="fleet-acp-file-summary" className="break-all">
         <bdi className="taomni-mono select-text">{receipt.relative}</bdi>
         {" · "}{t("orchestration.acpFileSize", { bytes: receipt.bytes,

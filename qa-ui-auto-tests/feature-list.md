@@ -17327,6 +17327,25 @@ controls:
   selector: '[data-testid="fleet-acp-file-preview"]'
   kind: display
   optional: true
+- id: fleet-acp-workspace
+  selector: '[data-testid="fleet-acp-workspace"]'
+  kind: display
+  optional: true
+- id: fleet-acp-workspace-count
+  selector: '[data-testid="fleet-acp-workspace-count"]'
+  kind: display
+  optional: true
+- id: fleet-acp-workspace-row
+  selector: '[data-testid^="fleet-acp-workspace-row-"]'
+  kind: interactive
+  optional: true
+  aliases:
+  - '[data-testid="fleet-acp-workspace-row-1"]'
+  - '[data-testid="fleet-acp-workspace-row-2"]'
+- id: fleet-acp-workspace-confirm
+  selector: '[data-testid="fleet-acp-workspace-confirm"]'
+  kind: interactive
+  optional: true
 - id: fleet-acp-file-confirm
   selector: '[data-testid="fleet-acp-file-confirm"]'
   kind: interactive
@@ -18855,6 +18874,8 @@ R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013
 R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中断回滚、原 WAL 保留和冻结历史。完整归档、三端重启与 Windows 句柄需要相同版本的原生回执。
 
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
+
+R421–R425 的 TC-AGENT-115 覆盖 Windows LPAC 受审临时副本的可选主窗口多选、逐项同意、撤销、错摘要和最终批准。真实文件选择、受保护 DACL、LPAC 逐项读取、Vault 锁定终止与 Job 清理待同提交托管证据。
 
 R416–R420 的 TC-AGENT-114 检查多文件离线构建或测试的独立计划、附加文件限制、顺序与摘要、拒绝和重新核对。原 TC-AGENT-054 仍只允许单个文件。真实命令、隔离与退出回执另需 Linux 托管取证。
 

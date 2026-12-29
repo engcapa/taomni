@@ -6,6 +6,9 @@ use crate::orchestration::{
 use release::Release;
 use std::fs;
 
+#[path = "workspace_tests.rs"]
+mod workspace_tests;
+
 const OBJECTIVE: &str = "review this example";
 const PUBLIC: &str = "public excerpt 你好 ☀\n";
 const NAME: &str = "readme-示例.md";
@@ -21,6 +24,10 @@ struct Test {
 
 impl Test {
     fn new() -> Self {
+        Self::mode("windows-lpac-text-v1")
+    }
+
+    fn mode(isolation: &str) -> Self {
         let temp = tempfile::tempdir().unwrap();
         let base = temp.path().canonicalize().unwrap();
         let profile = base.join("profile");
@@ -30,7 +37,7 @@ impl Test {
         fs::write(root.join(NAME), PUBLIC).unwrap();
         let owner = OrchestrationService::open_persistent(&profile, "generation").unwrap();
         let pin: Pin = serde_json::from_value(json!({
-            "name":"local.qa","version":"1.0","isolation":"windows-lpac-text-v1",
+            "name":"local.qa","version":"1.0","isolation":isolation,
             "workerSha256":"a".repeat(64),"cliSha256":"b".repeat(64)
         }))
         .unwrap();
@@ -104,7 +111,10 @@ impl Test {
     }
 
     fn activate(&self) -> ClaimedDispatch {
-        let c = self.select();
+        self.activate_with(self.select())
+    }
+
+    fn activate_with(&self, c: Value) -> ClaimedDispatch {
         let now = now_ms();
         let claim =
             self.owner

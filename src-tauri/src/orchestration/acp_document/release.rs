@@ -2,6 +2,7 @@
 //! decision. A dropped pipe or an unconfirmed write cannot retry this file.
 use super::{COMMAND, Plan, Result, Review, bound, denied, stale};
 use crate::orchestration::{
+    acp_actor::AcpActor,
     acp_peer::Pin,
     grant_lineage, launch_admission,
     scheduler::ClaimedDispatch,
@@ -12,7 +13,10 @@ use rusqlite::params;
 use serde_json::json;
 use sha2::{Digest, Sha256};
 use std::{
-    sync::Arc,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
     time::{Duration, Instant},
 };
 
@@ -29,6 +33,7 @@ pub(super) struct Release {
     grant: String,
     lease: [u8; 32],
     deadline: Instant,
+    pub(super) snapshot: Option<zeroize::Zeroizing<Vec<u8>>>,
 }
 
 fn authority(
@@ -100,7 +105,7 @@ impl Release {
         claim: &ClaimedDispatch,
         objective: &str,
     ) -> Result<Option<(Self, String)>> {
-        let (release, review) = {
+        let (mut release, review) = {
             let s = owner.store_guard()?;
             pin.verify_text_plan(&s, &claim.task_id, "acp-v2")?;
             let Some(id) = bound(&s, &claim.task_id)? else {
@@ -114,6 +119,7 @@ impl Release {
                 claim: claim.clone(),
                 grant,
                 lease,
+                snapshot: None,
                 deadline: Instant::now() + Duration::from_secs(5),
             };
             let review = release.review(&s, owner)?;
@@ -123,48 +129,78 @@ impl Release {
         if review.plan.objective != expected {
             return Err(stale());
         }
-        let text = review.source.read(
+        let frame = review.source.frame(
             &review.plan.root,
             owner.data_dir().ok_or_else(denied)?,
             epoch,
         )?;
-        // One separate text block. A path, file URI or resource reference
-        // would give the peer a different contract from the user's review.
-        let block = json!({"untrustedPublicText":text.as_str()}).to_string();
-        Ok(Some((release, block)))
+        if pin.windows_workspace() != frame.snapshot.is_some() {
+            return Err(stale());
+        }
+        release.snapshot = frame.snapshot;
+        Ok(Some((release, frame.block)))
     }
 
+    #[cfg(test)]
     pub(super) fn consume(self, owner: &OrchestrationService) -> Result<()> {
-        // File I/O happens outside the writer. Re-opening must reproduce
-        // exactly the bytes and identity already encoded for this frame.
+        self.commit(owner, &AtomicBool::new(true), None)
+    }
+
+    // The snapshot is prepared privately before this callback. The durable
+    // release intent must win before any grant or prompt can leave the host.
+    pub(super) fn commit(
+        &self,
+        owner: &OrchestrationService,
+        live: &AtomicBool,
+        publish: Option<&mut dyn FnMut() -> bool>,
+    ) -> Result<()> {
+        if self.snapshot.is_some() != publish.is_some()
+            || self.pin.windows_workspace() != publish.is_some()
+            || !live.load(Ordering::Acquire)
+        {
+            return Err(stale());
+        }
         let item = owner.acp_documents.lookup(&self.id, self.epoch, now_ms())?;
-        item.source.read(
-            &item.plan.root,
-            owner.data_dir().ok_or_else(denied)?,
-            self.epoch,
-        )?;
-        owner.commit_admitted(COMMAND, self.epoch, |s| {
+        let profile = owner.data_dir().ok_or_else(denied)?;
+        if let Some(bytes) = &self.snapshot {
+            let fresh = item.source.frame(&item.plan.root, profile, self.epoch)?;
+            if !fresh
+                .snapshot
+                .as_ref()
+                .is_some_and(|v| v.as_slice() == bytes.as_slice())
+            {
+                return Err(stale());
+            }
+        } else {
+            item.source.verify(&item.plan.root, profile, self.epoch)?;
+        }
+        let release_key = format!("acp.text.plan.v1.released.{}", self.claim.task_id);
+        let recorded = owner.commit_admitted(COMMAND, self.epoch, |s| {
             self.review(s, owner)?;
             let now = now_ms();
+            if !live.load(Ordering::Acquire) || !item.current(now, self.epoch) {
+                return Err(stale());
+            }
             s.conn
                 .execute(
                     "INSERT INTO settings(key,value_json,updated_at) VALUES(?1,'true',?2)",
-                    params![
-                        format!("acp.text.plan.v1.released.{}", self.claim.task_id),
-                        now
-                    ],
+                    params![release_key, now],
                 )
                 .map_err(|_| stale())?;
+            let mut event = json!({"status":"releaseAuthorized","count":item.source.count()});
+            if self.snapshot.is_some() {
+                event["readOnlySnapshot"] = json!(true);
+            }
             s.append_event(
                 Some(&self.claim.run_id),
                 &self.claim.dispatch_id,
                 self.claim.epoch,
                 "dispatch.acp_document",
-                &json!({"status":"releaseAuthorized","count":1}),
+                &event,
                 now,
             )
             .map_err(|_| denied())?;
-            Ok(())
+            Ok(now)
         })?;
         let removed = owner
             .acp_documents
@@ -175,19 +211,45 @@ impl Release {
         if !removed.is_some_and(|v| v.current(now_ms(), self.epoch))
             || Instant::now() >= self.deadline
             || owner.capture_request_epoch(COMMAND)? != self.epoch
+            || !live.load(Ordering::Acquire)
         {
             return Err(stale());
+        }
+        if let Some(grant_file) = publish {
+            // Recheck the same writer, current lease, plan, dispatch and
+            // grant after committing. Only the ACL update occurs under
+            // these guards. A failed grant never opens another attempt.
+            let s = owner.store_guard()?;
+            let (grant, lease) = authority(&s, owner, &self.claim, now_ms())?;
+            self.pin
+                .verify_text_plan(&s, &self.claim.task_id, "acp-v2")?;
+            if grant!=self.grant || lease!=self.lease
+                || bound(&s,&self.claim.task_id)?.as_deref()!=Some(&self.id)
+                || item.plan!=Plan::read(&s,&self.pin,&self.claim.run_id,&self.claim.task_id,false)?
+                || !s.conn.query_row("SELECT EXISTS(SELECT 1 FROM settings WHERE key=?1 AND value_json='true' AND updated_at=?2)",
+                   params![release_key,recorded],|r|r.get::<_,bool>(0)).map_err(|_|stale())? {
+                return Err(stale());
+            }
+            let _guard = owner.authority_guard(COMMAND, self.epoch)?;
+            if !live.load(Ordering::Acquire)
+                || Instant::now() >= self.deadline
+                || !item.current(now_ms(), self.epoch)
+                || !grant_file()
+            {
+                return Err(stale());
+            }
         }
         Ok(())
     }
 }
 
 pub(in crate::orchestration) fn prepare(
-    peer: Option<&Pin>,
+    peer: &Arc<AcpActor>,
     claim: &ClaimedDispatch,
     objective: &str,
+    live: Arc<AtomicBool>,
 ) -> Result<Option<Attachment>> {
-    let Some(pin) = peer.filter(|p| p.text_only()) else {
+    let Some(pin) = peer.peer_pin.as_ref().filter(|p| p.text_only()) else {
         return Ok(None);
     };
     #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
@@ -198,10 +260,24 @@ pub(in crate::orchestration) fn prepare(
             return Ok(None);
         };
         let weak = Arc::downgrade(&owner);
+        #[cfg(windows)]
+        let actor = Arc::downgrade(peer);
         let admitted = Box::new(move || {
-            weak.upgrade().is_some_and(|owner| {
-                Pin::configured().is_ok_and(|p| p == release.pin) && release.consume(&owner).is_ok()
-            })
+            let Some(owner) = weak.upgrade() else {
+                return false;
+            };
+            if !live.load(Ordering::Acquire) || !Pin::configured().is_ok_and(|p| p == release.pin) {
+                return false;
+            }
+            #[cfg(windows)]
+            if let Some(bytes) = &release.snapshot {
+                return actor.upgrade().is_some_and(|peer| {
+                    peer.publish_snapshot(&owner, &release.pin, bytes.as_slice(), |grant| {
+                        release.commit(&owner, &live, Some(grant)).is_ok()
+                    })
+                });
+            }
+            release.commit(&owner, &live, None).is_ok()
         });
         Ok(Some(Attachment { block, admitted }))
     }

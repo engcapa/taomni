@@ -213,9 +213,7 @@ pub(super) fn dispatch_command(
             if branch_list {
                 receipt["branchListApproved"] = json!(true);
             }
-            if req.params.get("acpDocumentReview").is_some() {
-                receipt["acpDocumentReviewed"] = json!(true);
-            }
+            super::acp_document::receipt(&req.params, &mut receipt);
             (
                 seq,
                 receipt,
