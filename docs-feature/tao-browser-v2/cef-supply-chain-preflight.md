@@ -161,7 +161,8 @@ The full update run used base archive `342e13a11c412317d8ca2be3483906bdea77361fb
 | Matching signed bootstrap/client/CEF resources and independently verified sandbox | QA payload signed and reopened. Default network service failed live token checks |
 | Isolated signed package install, corrupt/absent/mismatched resource and rollback cases | QA install, proof, nine materialization refusals, nine signed update refusals, activation, rollback and uninstall passed. Release path pending |
 | Windows real CEF control window and OSR, input, process/route/storage observations | Blank top-level window and process census observed. Fixture release denied. OSR, input, routing and storage UNRUN |
-| macOS/Linux | UNRUN by development scope; individual gate evidence required later |
+| linux-x86_64 | [Archive, notices, C API, ELF policy and matching local builds](cef-linux-observations.md) reviewed. Gate remains blocked |
+| macOS | UNRUN. Each architecture requires its own gate evidence |
 | Numeric resource/latency budgets and final presentation choice | User approval and PoC evidence required |
 
 02A still needs integration of the prototype checks with the release path, release trust review and hosted evidence. 02B–02E provide actual runtime and performance evidence. No plugin product development is claimed here.

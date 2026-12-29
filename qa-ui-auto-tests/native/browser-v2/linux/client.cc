@@ -1,0 +1,309 @@
+// Standalone C control only. The parent never supplies a URL, frame or script.
+#include "channel.h"
+
+#include "include/capi/cef_app_capi.h"
+#include "include/capi/cef_browser_capi.h"
+#include "include/capi/cef_client_capi.h"
+#include "include/capi/cef_parser_capi.h"
+#include "include/cef_api_hash.h"
+#include "include/cef_version.h"
+#include "include/cef_version_info.h"
+
+#include <atomic>
+#include <chrono>
+#include <cstdio>
+#include <type_traits>
+
+#if !defined(__linux__) || !defined(__x86_64__) || CEF_API_VERSION != 15800
+#error "This entry is only for the pinned Linux x86-64 CEF QA build."
+#endif
+
+namespace {
+using Clock = std::chrono::steady_clock;
+constexpr char kVersion[] = "158.0.7+g8900448+chromium-158.0.8127.108";
+constexpr char kApi[] = "8897ebe542a667ae7611766e9f5be0d6d3d4d471";
+constexpr char kCommit[] = "89004482e7003e635a6178275ac8c294c1512103";
+constexpr char kResources[] = "/opt/taomni-cef-qa";
+constexpr char kRoot[] = "/run/taomni-cef-qa/profile";
+constexpr char kCache[] = "/run/taomni-cef-qa/profile/Default";
+constexpr char kFixture[] =
+    "<!doctype html><meta charset=utf-8>"
+    "<meta http-equiv=Content-Security-Policy "
+    "content=\"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'\">"
+    "<body style='background:#12846f;color:white;font:42px sans-serif'>Taomni CEF QA 158"
+    "<script>document.title='taomni-qa-'+(79*2);</script>";
+static_assert(std::string_view(CEF_VERSION) == kVersion);
+static_assert(std::string_view(CEF_COMMIT_HASH) == kCommit);
+static_assert(std::string_view(CEF_SANDBOX_COMPAT_HASH).empty());
+
+struct State {
+  bool blank = false;
+  bool released = false;
+  bool script = false;
+  bool closed = false;
+  bool rejected = false;
+  std::string fixture;
+} state;  // Accessed only from the main CEF UI thread.
+
+template <class T>
+struct Handler {
+  T api{};
+  std::atomic_int references{1};
+
+  static Handler* instance(cef_base_ref_counted_t* base) {
+    static_assert(std::is_standard_layout_v<Handler> && offsetof(Handler, api) == 0);
+    return reinterpret_cast<Handler*>(base);
+  }
+
+  Handler() {
+    api.base.size = sizeof(T);
+    api.base.add_ref = [](auto* base) { ++instance(base)->references; };
+    api.base.release = [](auto* base) -> int {
+      auto* current = instance(base);
+      if (--current->references != 0) return 0;
+      delete current;
+      return 1;
+    };
+    api.base.has_one_ref = [](auto* base) -> int { return instance(base)->references == 1; };
+    api.base.has_at_least_one_ref = [](auto* base) -> int {
+      return instance(base)->references > 0;
+    };
+  }
+};
+
+template <class T>
+void drop(T* ref) {
+  if (ref) ref->base.release(&ref->base);
+}
+
+bool matches(const cef_string_t* value, std::string_view ascii) {
+  return value && value->length == ascii.size() &&
+         std::equal(ascii.begin(), ascii.end(), value->str);
+}
+
+bool consume(cef_string_userfree_t value, std::string_view ascii) {
+  bool ok = matches(value, ascii);
+  cef_string_userfree_free(value);
+  return ok;
+}
+
+void assign(cef_string_t* target, std::string_view value) {
+  qa::check(cef_string_utf8_to_utf16(value.data(), value.size(), target));
+}
+
+cef_client_t* create_client() {
+  auto* client = &((new Handler<cef_client_t>)->api);
+  client->get_life_span_handler = [](cef_client_t*) {
+    auto* life = &((new Handler<cef_life_span_handler_t>)->api);
+    life->on_before_popup = [](auto*, cef_browser_t* browser, cef_frame_t* frame, int,
+                               auto*, auto*, cef_window_open_disposition_t, int, auto*, auto*,
+                               auto*, auto*, auto*, int*) -> int {
+      drop(frame);
+      drop(browser);
+      state.rejected = true;
+      return 1;
+    };
+    life->on_before_close = [](auto*, cef_browser_t* browser) {
+      state.closed = true;
+      drop(browser);
+    };
+    return life;
+  };
+  client->get_request_handler = [](cef_client_t*) {
+    auto* handler = &((new Handler<cef_request_handler_t>)->api);
+    handler->on_before_browse = [](auto*, cef_browser_t* browser, cef_frame_t* frame,
+                                    cef_request_t* request, int, int redirect) -> int {
+      bool ok = !redirect && frame->is_main(frame);
+      auto url = request->get_url(request);
+      ok = ok && (state.released ? matches(url, state.fixture) : matches(url, "about:blank"));
+      cef_string_userfree_free(url);
+      drop(request);
+      drop(frame);
+      drop(browser);
+      if (!ok) state.rejected = true;
+      return !ok;
+    };
+    return handler;
+  };
+  client->get_load_handler = [](cef_client_t*) {
+    auto* handler = &((new Handler<cef_load_handler_t>)->api);
+    handler->on_load_end = [](auto*, cef_browser_t* browser, cef_frame_t* frame, int) {
+      if (frame->is_main(frame) && !state.released) {
+        state.blank = consume(frame->get_url(frame), "about:blank");
+        if (!state.blank) state.rejected = true;
+      }
+      drop(frame);
+      drop(browser);
+    };
+    return handler;
+  };
+  client->get_display_handler = [](cef_client_t*) {
+    auto* handler = &((new Handler<cef_display_handler_t>)->api);
+    handler->on_title_change = [](auto*, cef_browser_t* browser, const cef_string_t* title) {
+      if (state.released && matches(title, "taomni-qa-158")) state.script = true;
+      drop(browser);
+    };
+    return handler;
+  };
+  return client;
+}
+
+bool initialize(const cef_main_args_t& args) {
+  cef_settings_t settings{};
+  settings.size = sizeof(settings);
+  settings.no_sandbox = 0;
+  settings.command_line_args_disabled = 1;
+  settings.log_severity = LOGSEVERITY_ERROR;
+  assign(&settings.root_cache_path, kRoot);
+  assign(&settings.cache_path, kCache);
+  assign(&settings.resources_dir_path, kResources);
+  assign(&settings.locales_dir_path, "/opt/taomni-cef-qa/locales");
+  assign(&settings.log_file, "/run/taomni-cef-qa/cef.log");
+  bool result = cef_initialize(&args, &settings, nullptr, nullptr);
+  for (auto* field : {&settings.root_cache_path, &settings.cache_path,
+                      &settings.resources_dir_path, &settings.locales_dir_path,
+                      &settings.log_file}) {
+    cef_string_clear(field);
+  }
+  return result;
+}
+
+cef_browser_t* create_blank() {
+  auto* context = cef_request_context_get_global_context();
+  qa::check(context != nullptr);
+  bool isolated = consume(context->get_cache_path(context), kCache);
+  drop(&context->base);
+  qa::check(isolated);
+
+  cef_window_info_t window{};
+  window.size = sizeof(window);
+  window.bounds = {80, 80, 800, 500};
+  window.runtime_style = CEF_RUNTIME_STYLE_ALLOY;
+  assign(&window.window_name, "Taomni CEF QA");
+  cef_browser_settings_t settings{};
+  settings.size = sizeof(settings);
+  cef_string_t blank{};
+  assign(&blank, "about:blank");
+  auto* browser = cef_browser_host_create_browser_sync(
+      &window, create_client(), &blank, &settings, nullptr, nullptr);
+  cef_string_clear(&window.window_name);
+  cef_string_clear(&blank);
+  qa::check(browser != nullptr);
+  return browser;
+}
+
+void release_fixture(cef_browser_t* browser) {
+  qa::check(!state.released && state.blank && !state.rejected);
+  auto* frame = browser->get_main_frame(browser);
+  qa::check(frame && consume(frame->get_url(frame), "about:blank"));
+  auto encoded = cef_base64_encode(kFixture, sizeof(kFixture) - 1);
+  qa::check(encoded != nullptr);
+  state.fixture = "data:text/html;base64,";
+  for (size_t i = 0; i < encoded->length; ++i) {
+    qa::check(encoded->str[i] < 128);
+    state.fixture += static_cast<char>(encoded->str[i]);
+  }
+  cef_string_userfree_free(encoded);
+  cef_string_t url{};
+  assign(&url, state.fixture);
+  state.released = true;
+  frame->load_url(frame, &url);
+  cef_string_clear(&url);
+  drop(frame);
+}
+
+void run(qa::Channel& channel, cef_browser_t* browser) {
+  bool notified = false;
+  bool script_sent = false;
+  bool closing = false;
+  auto deadline = Clock::now() + std::chrono::milliseconds(qa::kIdleMs);
+  while (!state.closed && Clock::now() < deadline) {
+    cef_do_message_loop_work();
+    if (state.closed) break;
+    qa::check(!state.rejected);
+    if (state.blank && !notified && !closing) {
+      auto* host = browser->get_host(browser);
+      qa::check(host != nullptr && host->get_window_handle(host) != 0);
+      drop(host);
+      channel.send("blank");
+      notified = true;
+    }
+    if (state.script && !script_sent && !closing) {
+      channel.send("script");
+      script_sent = true;
+    }
+    if (closing) {
+      usleep(5000);
+      continue;
+    }
+    if (!channel.readable(10)) continue;
+    auto command = channel.receive(0);
+    if (command == "ping") {
+      channel.send("pong");
+    } else if (command == "fixture" && notified) {
+      release_fixture(browser);
+    } else if (command == "close") {
+      closing = true;
+      auto* host = browser->get_host(browser);
+      qa::check(host != nullptr);
+      host->close_browser(host, 1);
+      drop(host);
+    } else {
+      qa::check(false);
+    }
+    deadline = Clock::now() + std::chrono::milliseconds(qa::kIdleMs);
+  }
+  qa::check(closing && state.closed);
+  drop(browser);
+  cef_shutdown();
+  channel.send("stopped");
+}
+
+void verify_abi() {
+  auto* hash = cef_api_hash(CEF_API_VERSION, 0);
+  auto* commit = cef_api_hash(CEF_API_VERSION, 2);
+  qa::check(hash && commit && std::string_view(hash) == kApi &&
+            std::string_view(commit) == kCommit && cef_api_version() == CEF_API_VERSION);
+  cef_version_info_t info{};
+  info.size = sizeof(info);
+  cef_version_info_all(&info);
+  qa::check(info.cef_version_major == 158 && info.cef_version_minor == 0 &&
+            info.cef_version_patch == 7 && info.chrome_version_major == 158 &&
+            info.chrome_version_minor == 0 && info.chrome_version_build == 8127 &&
+            info.chrome_version_patch == 108 && !info.sandbox_compat_hash[0]);
+}
+}  // namespace
+
+int main(int argc, char** argv) {
+  try {
+    verify_abi();
+    bool child = false;
+    for (int i = 1; i < argc; ++i) {
+      const std::string_view arg(argv[i]);
+      if (arg.starts_with("--type=")) child = true;
+      for (auto flag : {"--no-sandbox", "--disable-seccomp-filter-sandbox",
+                        "--disable-gpu-sandbox", "--single-process", "--remote-debugging"}) {
+        qa::check(!arg.starts_with(flag));
+      }
+    }
+    cef_main_args_t args{argc, argv};
+    if (child) {
+      qa::check(getenv(qa::kControl) == nullptr);
+      auto result = cef_execute_process(&args, nullptr, nullptr);
+      return result < 0 ? 123 : result;
+    }
+    qa::check(argc == 1);
+    int fd = qa::inherited_socket(qa::kClient);
+    qa::Channel channel(fd, getppid());
+    channel.connect_to_owner("client");
+    qa::check(cef_execute_process(&args, nullptr, nullptr) < 0);
+    qa::check(initialize(args));
+    channel.send("initialized");
+    run(channel, create_blank());
+    return 0;
+  } catch (...) {
+    std::fputs("CEF QA client refused the session\n", stderr);
+    // Do not call cef_shutdown with a browser still alive on channel loss.
+    _exit(119);
+  }
+}

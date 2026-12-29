@@ -1,10 +1,12 @@
-# G-CEF-01 · Windows prototype review
+# G-CEF-01 · Isolated prototype review
 
-2026-12-28 · [Decision rules](../tao-browser-v2-design.md#41-gate-g-cef-01进入完整产品开发前) · [Implementation](implementation.md#task-02e)
+2026-12-28–29 · [Decision rules](../tao-browser-v2-design.md#41-gate-g-cef-01进入完整产品开发前) · [Implementation](implementation.md#task-02e)
 
 **BLOCKED.** This is a working review of the isolated QA prototype. TASK-03A and dependent product work remain closed. No release, platform declaration, performance limit or final presentation choice has been approved.
 
 ## Evidence scope
+
+Linux x86-64 has a [separate local QA record](cef-linux-observations.md) for the pinned distribution and both standalone entries. Linux results cannot close any Windows check.
 
 Windows 11 Pro x64 build 26300, Ryzen 9 7950X, 16 cores and 32 logical processors. The OS lists an AMD Radeon adapter with driver 32.0.21045.35002 at 1920 × 1080 and a Microsoft Remote Display Adapter with driver 10.0.26100.10068 at 1870 × 982. The active compositor, input path and physical outputs still need per-run identification. The local machine record is `qa-ui-auto-report/_local/bv2-cef-qa/f13c-machine.json`, SHA-256 `76943900009a04c8db24dff89dbd9cdf0f99548fb5ec7177b1048481a7971ee0`.
 
@@ -15,7 +17,7 @@ The [supply-chain record](cef-supply-chain-preflight.md) identifies CEF 158.0.7,
 | Target | Decision | Required evidence |
 |---|---|---|
 | windows-x86_64 | BLOCKED, mandatory | Close all eight checks, review the hosted build and approve measured budgets |
-| linux-x86_64 | BLOCKED, UNRUN | X11, XWayland and native Wayland remain untested in this Windows-only round |
+| linux-x86_64 | BLOCKED, two local builds reproduced | Verify the installed package and all eight checks. X11, XWayland and native Wayland require separate evidence |
 | darwin-aarch64 | BLOCKED, UNRUN | Signed native runtime, input and presentation evidence required separately |
 | darwin-x86_64 | BLOCKED, UNRUN | Intel requires its own build and results |
 

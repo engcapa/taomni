@@ -64,7 +64,7 @@
 | [01F](#task-01f) | Core Settings 与预览 UI | 01B、01C、01D、01E | V-01、V-02、V-13 | R-03 | IN_PROGRESS（`feat/browser-v2`，本地 HTML 与网页链接设置已迁至常规，离线设置及分离窗实测通过，009、010 文件边界及旧在线设置退役后本地复验通过，完整验收待完成） |
 | [01G](#task-01g) | 删除在线运行链并验证 Core-only | 01A～01F、01H | V-00、V-01、V-02、V-03、V-13 | R-01、R-04 | IN_PROGRESS（`feat/browser-v2`，旧在线链已摘除。Windows 已验证旧档 UI、跨版本升级、离线整组移交与链接。已补 Linux Core-only 原生观测与发行说明草稿，跨平台及托管待验收） |
 | [01H](#task-01h) | 抽取出口转发适配库 | 00A | V-03、V-09 | R-08 | IN_REVIEW（`feat/browser-v2`，Windows 实测通过；前置及托管未验收） |
-| [02A](#task-02a) | 原型供应链和签名包 | 00A | V-04 | R-05 | IN_PROGRESS（`feat/browser-v2`，用户明确要求同步推进 Windows CEF 隔离原型，00A 前置及正式签名未验收） |
+| [02A](#task-02a) | 原型供应链和签名包 | 00A | V-04 | R-05 | IN_PROGRESS（`feat/browser-v2`，Windows 隔离原型已实装，Linux 两次构建一致，00A 前置及正式签名未验收） |
 | [02B](#task-02b) | 控制端、主循环与沙箱对照 | 02A | V-04 | R-06 | IN_PROGRESS（`feat/browser-v2`，Windows 隔离包已实装，profile 已修正，网络服务回落被拒绝，[G-CEF-01](g-cef-01-review.md) 尚未通过） |
 | [02C](#task-02c) | 画面呈现与真实输入 | 02B | V-04 | R-07 | PLANNED |
 | [02D](#task-02d) | 隔离、路由与存储验证 | 02B、01H | V-04 | R-08、R-12 | PLANNED |
@@ -282,6 +282,8 @@
 - **本地进展**　`a28c43c8e` 的 Windows x64 QA 运行树共 236 文件，7 个临时签名映像与 1 个保留 Microsoft 签名的映像。首次临时 Minisign ED 包 195,949,703 字节。隔离空目录真实验签、安装、激活、重开、失败升级单测及卸载保留数据均通过，见[签名和安装记录](cef-supply-chain-preflight.md)。同一候选另签 QA 包，安装后在独立运行树实测缺件、篡改、两项错架构、硬链接、目录联接和少一字节配额，共 7 次按预期拒绝。每次均复核旧树、原件与 active 指针，随后同目标重试、卸载、数据保留和临时目录清理通过；Windows Python 单测 34 项通过。后续 Windows 同一模块测试密钥签出完整升级包，7 次预期拒绝，健康包激活、回滚、重开、再物化与卸载通过。通用验签器拒绝缺入口、ZIP 链接和外层错误摘要，另四项由仅测试编译的 CEF 检查拒绝。37 项 Python、30 项 Rust 单测通过，3 项独立安装夹具实跑通过。详见[升级证据](cef-supply-chain-preflight.md#full-size-signed-update-controls-on-windows-2026-12-28)。正式版本升级、签名和托管证据仍待补齐。
 
 - **第二版候选**　[独立小型宿主和直接启动两条路径](cef-supply-chain-preflight.md#two-signed-windows-process-layouts-2026-12-28)共 237 个文件，8 个临时签名映像、1 个保留 Microsoft 签名的映像。9 个真实物化故障及 9 个签名升级故障均拒绝，健康激活、回滚、卸载与清理通过。新叶证书仅按用户针对该指纹的临时授权用于当前用户，验证结束已核对恢复。
+
+- **Linux 隔离构建**　[Linux x86-64 输入和产物](cef-linux-observations.md)已锁定 CEF 与 Chromium 同版 minimal 归档、Linux API、全部 971 个 SDK 文件、许可、工具和源码。小型宿主、直接入口与完整资源两次独立暂存均为 234 文件，清单摘要一致。归档和 ELF 策略 10 项单测通过，真实 noexec 挂载点拒绝。未安装特权辅助程序，未向 Core 增加 CEF 依赖。签名安装、进程沙箱和各显示协议分别取证。
 
 <a id="task-02b"></a>
 ### TASK-02B　控制端、主循环与沙箱对照

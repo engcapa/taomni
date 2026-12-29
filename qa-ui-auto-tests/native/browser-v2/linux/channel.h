@@ -1,0 +1,166 @@
+// Test-only control plane for Linux process layout C. No sockets in the filesystem.
+#pragma once
+
+#include <fcntl.h>
+#include <poll.h>
+#include <signal.h>
+#include <sys/prctl.h>
+#include <sys/random.h>
+#include <sys/socket.h>
+#include <unistd.h>
+
+#include <algorithm>
+#include <array>
+#include <cerrno>
+#include <charconv>
+#include <cstdlib>
+#include <cstring>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+
+namespace qa {
+constexpr char kClient[] = "/opt/taomni-cef-qa/taomni_cef_qa";
+constexpr char kHost[] = "/opt/taomni-cef-qa/taomni_cef_host_qa";
+constexpr char kControl[] = "TAOMNI_CEF_QA_CHANNEL";
+constexpr int kStartupMs = 30000;
+constexpr int kIdleMs = 10000;
+
+inline void check(bool ok) {
+  if (!ok) throw std::runtime_error("QA control rejected");
+}
+
+inline std::string challenge() {
+  std::array<unsigned char, 16> bytes{};
+  check(getrandom(bytes.data(), bytes.size(), 0) == ssize_t(bytes.size()));
+  constexpr char hex[] = "0123456789abcdef";
+  std::string result;
+  for (unsigned char byte : bytes) {
+    result += hex[byte >> 4];
+    result += hex[byte & 15];
+  }
+  return result;
+}
+
+inline std::string parse_challenge(std::string_view value, std::string_view prefix) {
+  check(value.starts_with(prefix));
+  value.remove_prefix(prefix.size());
+  check(value.size() == 32 && value.find_first_not_of("0123456789abcdef") == value.npos);
+  return std::string(value);
+}
+
+inline void arm(int fd) {
+  const int enable = 1;
+  check(setsockopt(fd, SOL_SOCKET, SO_PASSCRED, &enable, sizeof(enable)) == 0);
+}
+
+inline int inherited_socket(const char* expected) {
+  const pid_t owner = getppid();
+  check(owner > 1 && prctl(PR_SET_PDEATHSIG, SIGKILL) == 0 && owner == getppid());
+  check(getuid() != 0 && getuid() == geteuid() && getgid() == getegid());
+  char path[256]{};
+  const auto count = readlink("/proc/self/exe", path, sizeof(path) - 1);
+  check(count > 0 && std::string_view(path, count) == expected);
+
+  const char* value = getenv(kControl);
+  check(value != nullptr);
+  int fd{};
+  auto end = value + strlen(value);
+  auto result = std::from_chars(value, end, fd);
+  check(result.ec == std::errc{} && result.ptr == end && fd >= 3 && fd < 4096);
+  check(unsetenv(kControl) == 0 && fcntl(fd, F_SETFD, FD_CLOEXEC) == 0);
+  ucred peer{};
+  socklen_t length = sizeof(peer);
+  check(getsockopt(fd, SOL_SOCKET, SO_PEERCRED, &peer, &length) == 0 &&
+        length == sizeof(peer) && peer.pid == owner && peer.uid == getuid() &&
+        peer.gid == getgid() && owner == getppid());
+  return fd;
+}
+
+class Channel {
+ public:
+  Channel(int fd, pid_t peer) : fd_(fd), peer_(peer) {
+    int type{};
+    socklen_t size = sizeof(type);
+    check(getsockopt(fd, SOL_SOCKET, SO_TYPE, &type, &size) == 0 && type == SOCK_SEQPACKET);
+    arm(fd);
+  }
+  Channel(const Channel&) = delete;
+  Channel& operator=(const Channel&) = delete;
+  ~Channel() { close(fd_); }
+
+  void connect_to_owner(const char* role) {
+    auto mine = challenge();
+    write_packet(std::string("QA1/") + role + "/" + mine);
+    auto theirs = parse_challenge(read_packet(kStartupMs), "QA1/owner/");
+    check(theirs != mine);
+    session_ = mine + theirs + "/";
+    send("accepted");
+  }
+
+  void accept_client() {
+    auto theirs = parse_challenge(read_packet(kStartupMs), "QA1/client/");
+    auto mine = challenge();
+    check(theirs != mine);
+    write_packet("QA1/owner/" + mine);
+    session_ = theirs + mine + "/";
+    check(receive(kStartupMs) == "accepted");
+  }
+
+  bool readable(int timeout_ms) const {
+    pollfd item{fd_, POLLIN, 0};
+    int ready;
+    do {
+      ready = poll(&item, 1, timeout_ms);
+    } while (ready < 0 && errno == EINTR);
+    check(ready >= 0 && (!ready || (item.revents & POLLIN)));
+    return ready > 0;
+  }
+
+  void send(std::string_view message) {
+    check(!session_.empty() && !message.empty() && message.size() <= 24);
+    write_packet(session_ + std::to_string(++sent_) + "/" + std::string(message));
+  }
+
+  std::string receive(int timeout_ms) {
+    check(!session_.empty());
+    auto header = session_ + std::to_string(++received_) + "/";
+    auto packet = read_packet(timeout_ms);
+    check(packet.starts_with(header));
+    return packet.substr(header.size());
+  }
+
+ private:
+  void write_packet(const std::string& packet) const {
+    auto count = ::send(fd_, packet.data(), packet.size(), MSG_DONTWAIT | MSG_NOSIGNAL);
+    check(count == ssize_t(packet.size()));
+  }
+
+  std::string read_packet(int timeout_ms) const {
+    check(readable(timeout_ms));
+    std::array<char, 160> packet{};
+    alignas(cmsghdr) char credentials[CMSG_SPACE(sizeof(ucred))]{};
+    iovec payload{packet.data(), packet.size()};
+    msghdr msg{};
+    msg.msg_iov = &payload;
+    msg.msg_iovlen = 1;
+    msg.msg_control = credentials;
+    msg.msg_controllen = sizeof(credentials);
+    auto count = recvmsg(fd_, &msg, MSG_CMSG_CLOEXEC | MSG_DONTWAIT);
+    check(count > 0 && !(msg.msg_flags & (MSG_TRUNC | MSG_CTRUNC)));
+    auto header = CMSG_FIRSTHDR(&msg);
+    check(header && header->cmsg_level == SOL_SOCKET && header->cmsg_type == SCM_CREDENTIALS &&
+          header->cmsg_len == CMSG_LEN(sizeof(ucred)) && !CMSG_NXTHDR(&msg, header));
+    ucred sender{};
+    std::memcpy(&sender, CMSG_DATA(header), sizeof(sender));
+    check(sender.pid == peer_ && sender.uid == getuid() && sender.gid == getgid());
+    return {packet.data(), size_t(count)};
+  }
+
+  const int fd_;
+  const pid_t peer_;
+  std::string session_;
+  unsigned received_ = 0;
+  unsigned sent_ = 0;
+};
+}  // namespace qa
