@@ -2,7 +2,7 @@
 
 ## 2026-12-27 · Windows development baseline (TASK-00A / TASK-00B)
 
-- Integration branch: `feat/browser-v2`. Product baseline: `be592bd48b9ac424d44b39ad0b4d41ca26e7854e`; task claim: `e4fdfd0e284f7985e11e1ff86ed6c7c2d6e5b8a4` (documentation-only). Worktree clean at the beginning of the baseline run.
+- See [Windows Core follow-up](windows-core-checkpoints.md) for later integration receipts. Integration branch: `feat/browser-v2`. Product baseline: `be592bd48b9ac424d44b39ad0b4d41ca26e7854e`; task claim: `e4fdfd0e284f7985e11e1ff86ed6c7c2d6e5b8a4` (documentation-only). Worktree clean at the beginning of the baseline run.
 - The user authorized isolated local Windows browser/native checks for this development iteration. macOS and Linux are deliberately UNRUN. No hosted acceptance, release, distribution, or merge to main is implied. Final task status still follows the design's evidence gates; G-CEF-01 and later product cards remain unopened.
 - QA execution used the repository's existing isolated Windows runner, Node 22.24.0, pnpm 10.30.1, the existing Playwright environment and the case fixtures (not a production profile). No external credentials were supplied.
 

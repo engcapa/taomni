@@ -60,7 +60,7 @@
 | [01B](#task-01b) | 应用代理与其他消费者解耦 | 01A | V-03、V-14 | R-04 | IN_PROGRESS（`feat/browser-v2`，Core 代理写事务及共享 staged Book 所有权已抽取；前置、最终授权与验收未完成） |
 | [01C](#task-01c) | 独立本地预览与授权 | 00B | V-01、V-02 | R-03 | IN_PROGRESS（`feat/browser-v2`，恢复与文件选择、工作区、File 会话、ZIP、SFTP 双窗共享与 Mail 附件源码已实测，Explorer 已有文档与显式打开方式已接入，已集成 Mail 分配置审批，默认首次打开及签名包真实审批待验证） |
 | [01D](#task-01d) | 本地策略与备份兼容 | 01C | V-02、V-10 | R-02、R-03 | IN_PROGRESS（`feat/browser-v2`，混合恢复及已提交偏好读取已接入，首次迁移待旧写入者停写，前置未验收） |
-| [01E](#task-01e) | 链接、Browser 会话与旧远控入口 | 01A、01C、01D | V-02、V-03、V-16 | R-02、R-15 | IN_PROGRESS（`feat/browser-v2`，书签分派、最近连接及 JSON/CSV 往返已接入；默认询问与旧在线入口切换待完成） |
+| [01E](#task-01e) | 链接、Browser 会话与旧远控入口 | 01A、01C、01D | V-02、V-03、V-16 | R-02、R-15 | IN_PROGRESS（`feat/browser-v2`，书签分派、最近连接及 JSON/CSV 往返已接入，移动端和 IM 旧入口已关闭，默认询问与其余入口待完成） |
 | [01F](#task-01f) | Core Settings 与预览 UI | 01B、01C、01D、01E | V-01、V-02、V-13 | R-03 | IN_PROGRESS（`feat/browser-v2`，已修正分离窗预览、键盘与字号，Settings 目录和深链已准备；最终组及强制离线待前置） |
 | [01G](#task-01g) | 删除在线运行链并验证 Core-only | 01A～01F、01H | V-00、V-01、V-02、V-03、V-13 | R-01、R-04 | PLANNED |
 | [01H](#task-01h) | 抽取出口转发适配库 | 00A | V-03、V-09 | R-08 | IN_REVIEW（`feat/browser-v2`，Windows 实测通过；前置及托管未验收） |
@@ -215,7 +215,9 @@
 - **Browser 会话与偏好断言**　升级含旧 `internal`、`system`、损坏值三种 profile，结果依次为询问、系统、询问且原值未覆盖。升级前建好的 Browser 会话在升级后名称、地址、分组不变；双击、命令面板、快速连接、工作区面板、导入导出往返各验一次，系统打开接收器每次确认只收一次，取消为零。Welcome 恢复不自动打开。Agent `session_open` 未获写授权时为零打开。
 - **checkpoint（独立准备）**　Core `links.rs` 持有普通 HTTP(S) URL 接纳与保留名称校验，旧 Browser 与移动入口映射原错误；策略记录包含未来 ask/system 值，尚未接入真实默认询问或保存会话分派。后续 `a1fa37086` 将手势去重和回执隔离移到 Core，阻止偏好刷新后迟到的旧目标分派，76 项 Vitest 及 Windows B 009/042/BV2-007 通过。已添加 TC-BV2-007（54 步 B+N）明确外链取消、确认两次且各一次接收、原预览 owner 和 bytes 不变，Windows B 单 worker 实测通过（两次首次失败及复测见 checkpoint），匹配 QA Release N 007/009/033 通过。TC-MOBILE-021 两次加载 POST 缺失失败后，复用已存在的 Windows 隔离站点启动夹具（未改产品策略），同一 Release 上 033/021 复测 2/2 实测通过，包含独立屏幕、真实 OS 输入及嵌入 Mobile Web；保留错误证据，此为旧入口基线行为、非最终移除验收；保留旧 TC-BROWSER-009，不将其默认 internal 断言提前替换。IN_PROGRESS，非 DONE。
 
-- **会话与往返**　`9d3d1659f` 将书签地址拼接和分派统一到 Core 前端，只有首次成功才更新原会话最近连接。TC-BV2-007 扩至 128 步，覆盖保存、双击、快速连接、最近连接、全局搜索及工作区显式打开。`759f1363c` 修复 JSON/CSV 截断长地址，补 TC-BV2-SESSION-001。`ca5bac71c` 与 `1f9856032` 将用例补至 61 步，通过原始下载、选择文件、预览、取消和重试，再分别打开两份导入记录，核对原始长地址及接收次数。签名旧 Mail 在 Windows 通过被动阅读检查，主动点击、插件状态、旧远控退出及默认询问仍需后续验收。
+- **会话与往返**　`9d3d1659f` 将书签地址拼接和分派统一到 Core 前端，只有首次成功才更新原会话最近连接。TC-BV2-007 扩至 128 步，覆盖保存、双击、快速连接、最近连接、全局搜索及工作区显式打开。`759f1363c` 修复 JSON/CSV 截断长地址，补 TC-BV2-SESSION-001。`ca5bac71c` 与 `1f9856032` 将用例补至 61 步，通过原始下载、选择文件、预览、取消和重试，再分别打开两份导入记录，核对原始长地址及接收次数。签名旧 Mail 在 Windows 通过被动阅读检查，主动点击、插件状态及默认询问仍需后续验收。
+
+- **远控退出**　`b9d0395fd` 移除旧浏览窗口、IM 打开命令和手机网址表单。配对前返回 401，配对后固定返回 410，屏幕开关前后均无站点请求，独立屏幕及原窗输入通过。Windows Browser 10/10、Native 10/10，另保留切换 Explorer 前的 Browser 3/3、Native 6/6 [回执](windows-core-checkpoints.md)。
 
 <a id="task-01f"></a>
 ### TASK-01F　重整 Core Settings 与预览 UI
