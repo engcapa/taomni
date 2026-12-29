@@ -254,6 +254,12 @@ The first inert test incorrectly required a zero HRESULT when setting its own th
 
 The original eight loader rows and the six installation rows matched their expected outcomes. Verified 16 source digests per receipt and 28 process rows. `loader-47ca7cb8c3c53a74.json` SHA-256 `b0bf91b5a8f4121a71fa9f0012a46a6f82ebca2380073609b6866ee037b73f2a`. `loader-761b1799ee001495.json` SHA-256 `62a5bb3903eeeddc39fca3196b2bb5c4d0edd11ad9a52d034744f3bf2bde38c1`. 02B and G-CEF-01 remain blocked.
 
+### Offline candidate with startup markers (2026-12-29)
+
+Built `candidate-fd4d5d63fc5055d8` from the local Windows x64 distribution after adding the 26 utility labels and the two bounded NetworkService startup observations. The two CTest checks passed. The candidate retained Microsoft's signature on `d3dcompiler_47.dll`. The other eight images matched the QA code-signing leaf. Windows rejected the wrong identity and a damaged image on disposable copies. The signing key was destroyed. The leaf remained untrusted.
+
+After integration at `aa7cabd64`, rechecked the build receipt SHA-256 `aeaf7d90bd3b095618ca7f639a449f93b474ea84f933d82b0536089b2652fdc4`, all 237 payload files, the eight-image signing inventory and all 44 source digests. The recorded QA certificate SHA-256 is `797583EDFF1191B984E00543A060578A521C2DA1C62E8784C9B8ED139E3419D5`. This is build evidence only. There was no trust transition, installation-copy permission change, signed launch, service observation or fixture release for this candidate. Live trust-dependent runs are on hold. The previous launch failure and the 02B and G-CEF-01 blocks remain in effect.
+
 ## Repeating the control safely
 
 Run the Python 3.11+ tests from the repository root with the QA environment, Pillow with Win32 window capture, psutil and cryptography available. The Windows runner requires x64 MSVC, an offline Cargo cache and PowerShell 7.4+. Use the [offline build and installation procedure](cef-supply-chain-preflight.md) to obtain a new isolated QA build and independently retained receipt digest. Keep the QA certificate, temporary profiles, binaries and runtime observations outside version control.
