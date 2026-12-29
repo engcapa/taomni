@@ -76,6 +76,7 @@ pub(super) const OBJECT_FIELDS: &str = "storage.read_fields";
 pub(super) const OBJECT_VERIFY: &str = "storage.verify_object";
 pub(crate) const REMOTE: &str = "orchestration_remote_session";
 pub(super) const REVISION: &str = "terminal.run";
+pub(super) const SFTP_RELEASE: &str = "sftp.read_release";
 pub(super) const SFTP_VERIFY: &str = "sftp.verify_file";
 pub(crate) const COMMAND: &str = "orchestration_database_session";
 pub(super) const HBASE_GET: &str = "hbase.get";
@@ -369,6 +370,10 @@ impl Operation {
                     return Err(denied());
                 }
                 if let Projection::Counters(values)=&projection && !values.belongs_to(review) {
+                    return Err(denied());
+                }
+                #[cfg(target_os = "linux")]
+                if let Projection::Release(value) = &projection && !value.belongs_to(review) {
                     return Err(denied());
                 }
                 if let Projection::ObjectFields(values)=&projection && !values.belongs_to(review) {

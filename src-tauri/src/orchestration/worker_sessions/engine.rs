@@ -51,6 +51,7 @@ pub(super) enum Scope {
     HbaseFlag,
     SshRevision,
     SftpVerify,
+    SftpRelease,
     NoteRead,
     NoteSearch,
     Chat,
@@ -92,7 +93,10 @@ impl Scope {
             super::NOTES
         } else if self.workspace() {
             super::workspace::COMMAND
-        } else if matches!(self, Self::SshRevision | Self::SftpVerify) {
+        } else if matches!(
+            self,
+            Self::SshRevision | Self::SftpVerify | Self::SftpRelease
+        ) {
             super::REMOTE
         } else if matches!(
             self,
@@ -127,6 +131,7 @@ impl Scope {
             super::MYSQL => Some(Self::MysqlColumns),
             super::MYSQL_INDEXES => Some(Self::MysqlIndexes),
             super::REVISION => Some(Self::SshRevision),
+            super::SFTP_RELEASE => Some(Self::SftpRelease),
             super::SFTP_VERIFY => Some(Self::SftpVerify),
             super::REDIS_KEYS => Some(Self::RedisKeys),
             super::REDIS_GET => Some(Self::RedisFlag),
@@ -161,6 +166,7 @@ impl Scope {
             Self::RedisKeys => super::REDIS_KEYS,
             Self::SshRevision => super::REVISION,
             Self::SftpVerify => super::SFTP_VERIFY,
+            Self::SftpRelease => super::SFTP_RELEASE,
             Self::RedisFlag => super::REDIS_GET,
             Self::RedisCounters => super::REDIS_COUNTERS,
             Self::HbaseFlag => super::HBASE_GET,
@@ -179,6 +185,7 @@ impl Scope {
             Self::HbaseFlag => "session:hbase",
             Self::SshRevision => "session:ssh",
             Self::SftpVerify => "session:sftp",
+            Self::SftpRelease => "session:sftp-release",
             Self::ObjectSize | Self::ObjectVerify | Self::ObjectList | Self::ObjectFields => {
                 "session:object"
             }
@@ -213,6 +220,7 @@ impl Scope {
             Self::HbaseFlag => "worker.session.hbase.flag.v1",
             Self::SshRevision => "worker.session.ssh.revision.v1",
             Self::SftpVerify => "worker.session.sftp.verify.v1",
+            Self::SftpRelease => "worker.session.sftp.release.v1",
         }
     }
 }
@@ -243,6 +251,10 @@ pub(super) async fn read(
         Scope::HbaseFlag => super::hbase::read(review, stop).await,
         #[cfg(not(target_os = "linux"))]
         Scope::HbaseFlag => Err(Failure::Revoked),
+        #[cfg(target_os = "linux")]
+        Scope::SftpRelease => super::ssh::read(review, stop).await,
+        #[cfg(not(target_os = "linux"))]
+        Scope::SftpRelease => Err(Failure::Revoked),
         Scope::SshRevision | Scope::SftpVerify => super::ssh::read(review, stop).await,
         Scope::NoteRead | Scope::NoteSearch => super::notes::read(review, stop).await,
         Scope::Build

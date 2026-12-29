@@ -188,6 +188,14 @@ impl Target {
             },
             Engine::Hbase => Scope::HbaseFlag,
             Engine::Ssh => Scope::SshRevision,
+            Engine::Sftp
+                if self
+                    .ssh
+                    .as_ref()
+                    .is_some_and(|pin| pin.public_release.is_some()) =>
+            {
+                Scope::SftpRelease
+            }
             Engine::Sftp => Scope::SftpVerify,
             Engine::S3 | Engine::Azure => self
                 .object
@@ -257,7 +265,12 @@ impl Target {
         };
         qualified
             && matches!(self.environment.as_str(), "development" | "test")
-            && self.classification == "internal"
+            && self.classification
+                == if self.scope() == Scope::SftpRelease {
+                    "public"
+                } else {
+                    "internal"
+                }
             && uuid(&self.session_id)
             && uuid(&self.credential_id)
             && self.session_id != self.credential_id
@@ -307,6 +320,10 @@ impl Target {
             return pin.preview(self);
         }
         if let Some(pin) = &self.ssh {
+            if self.scope() == Scope::SftpRelease {
+                return json!({"id":self.id,"targetRef":self.digest(),"engine":self.engine,"environment":self.environment,
+                    "host":self.host,"port":self.port,"principal":self.principal,"ssh":pin,"classification":self.classification});
+            }
             return json!({"id":self.id,"targetRef":self.digest(),"engine":self.engine,"environment":self.environment,
                 "host":self.host,"port":self.port,"principal":self.principal,"ssh":pin});
         }
@@ -418,11 +435,21 @@ pub(super) fn parse(raw: &str) -> Result<Vec<Target>> {
     let rows: Vec<Target> = serde_json::from_str(raw).map_err(|_| unavailable())?;
     let mut ids = BTreeSet::new();
     let mut accounts = std::collections::BTreeMap::new();
+    let mut publications = BTreeSet::new();
+    let mut release_sessions = BTreeSet::new();
     if rows.is_empty() || rows.len() > LIMIT {
         return Err(unavailable());
     }
     for target in &rows {
         if !target.valid() || !ids.insert(&target.id) {
+            return Err(unavailable());
+        }
+        // Only one exact release.txt may be published by this account.
+        // Multiple ordinary equality checks keep their former semantics.
+        if target.scope() == Scope::SftpRelease
+            && (!publications.insert((&target.host, target.port, &target.principal))
+                || !release_sessions.insert(&target.session_id))
+        {
             return Err(unavailable());
         }
         // One credential can be scoped to multiple tables on the same

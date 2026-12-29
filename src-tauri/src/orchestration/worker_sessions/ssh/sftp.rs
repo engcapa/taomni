@@ -90,13 +90,7 @@ pub(super) async fn verify(
     Ok(hex::encode(hash.finalize()) == expected)
 }
 
-pub(super) async fn compare(mut channel: SessionChannel, pin: &Pin) -> Result<Projection> {
-    if !pin.valid(super::super::Engine::Sftp) {
-        return Err(Revoked);
-    }
-    let expected = pin.file_sha256.as_deref().ok_or(Revoked)?;
-    let bytes = pin.bytes.ok_or(Revoked)?;
-    let path = format!("/{}", pin.file_name.as_ref().ok_or(Revoked)?);
+pub(super) async fn open(mut channel: SessionChannel) -> Result<SftpSession> {
     channel
         .request_subsystem(true, "sftp")
         .await
@@ -108,9 +102,19 @@ pub(super) async fn compare(mut channel: SessionChannel, pin: &Pin) -> Result<Pr
         request_timeout_secs: 6,
         ..Default::default()
     };
-    let sftp = SftpSession::new_with_config(channel.into_stream(), config)
+    SftpSession::new_with_config(channel.into_stream(), config)
         .await
-        .map_err(|_| Unconfirmed)?;
+        .map_err(|_| Unconfirmed)
+}
+
+pub(super) async fn compare(channel: SessionChannel, pin: &Pin) -> Result<Projection> {
+    if pin.public_release.is_some() || !pin.valid(super::super::Engine::Sftp) {
+        return Err(Revoked);
+    }
+    let expected = pin.file_sha256.as_deref().ok_or(Revoked)?;
+    let bytes = pin.bytes.ok_or(Revoked)?;
+    let path = format!("/{}", pin.file_name.as_ref().ok_or(Revoked)?);
+    let sftp = open(channel).await?;
     let before = inspect(&sftp, &path).await?;
     let mut file = sftp.open(path.as_str()).await.map_err(|_| Permissions)?;
     if stamp(&file.metadata().await.map_err(|_| Failed)?)? != before {

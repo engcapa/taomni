@@ -60,6 +60,7 @@ Commands:
 - `taomni-cli orchestration object-fields --operation-id <uuid> --lease-stdin --json` collects approved integer and boolean fields from one verified JSON object once. No path, raw file or other fields are returned.
 - `taomni-cli orchestration object-verify --operation-id <uuid> --lease-stdin --json` consumes an approved length and digest comparison once. No object data or URL is returned.
 - `taomni-cli orchestration sftp-verify --operation-id <uuid> --lease-stdin --json` consumes the approved size and digest comparison once. Only the match flag is returned.
+- `taomni-cli orchestration sftp-read-release --operation-id <uuid> --lease-stdin --json` collects the verified public version, channel and status once. Requires a separate approved Linux release session. Do not retry an unconfirmed collection.
 - `taomni-cli orchestration mysql-describe --operation-id <uuid> --lease-stdin --json` consumes the approved MySQL column metadata once. Use only the action shown by session-list.
 - `taomni-cli orchestration mysql-indexes --operation-id <uuid> --lease-stdin --json` consumes MySQL B-tree metadata after the owner reviews each index name and key count.
 - `taomni-cli orchestration postgres-indexes --operation-id <uuid> --lease-stdin --json` consumes approved named B-tree index metadata once. Only the reviewed Worker may use this operation.

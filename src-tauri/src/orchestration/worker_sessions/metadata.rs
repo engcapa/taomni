@@ -37,6 +37,8 @@ pub(super) enum Projection {
     Counters(super::redis::Counters),
     RevisionMatch(bool),
     FileMatch(bool),
+    #[cfg(target_os = "linux")]
+    Release(super::ssh::Release),
     ObjectSize(u64),
     ObjectMatch(bool),
     ObjectFields(super::objects::Fields),
@@ -85,6 +87,8 @@ impl Projection {
             (Self::ObjectMatch(same), Scope::ObjectVerify) => {
                 Ok(json!({"operationId":id,"action":action,"matches":same}))
             }
+            #[cfg(target_os = "linux")]
+            (Self::Release(value), Scope::SftpRelease) => value.response(t, id),
             (Self::FileMatch(same), Scope::SftpVerify) => {
                 Ok(json!({"operationId":id,"action":action,"matches":same}))
             }

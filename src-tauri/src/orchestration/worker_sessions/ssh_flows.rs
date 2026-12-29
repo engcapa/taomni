@@ -198,3 +198,11 @@ async fn r178_remote_rejects_changed_configuration_cross_kind_credentials_and_ca
 
 #[path = "ssh_hosted.rs"]
 mod hosted;
+
+#[cfg(target_os = "linux")]
+#[path = "ssh_release_flows.rs"]
+mod release;
+
+#[cfg(target_os = "linux")]
+#[path = "ssh_release_hosted.rs"]
+mod public_hosted;

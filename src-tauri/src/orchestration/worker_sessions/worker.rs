@@ -23,6 +23,7 @@ pub(in crate::orchestration) fn matches_request(request: &OrchestrationRequest) 
                     | HBASE_GET
                     | REVISION
                     | SFTP_VERIFY
+                    | SFTP_RELEASE
                     | OBJECT_SIZE
                     | OBJECT_FIELDS
                     | OBJECT_VERIFY
@@ -108,6 +109,10 @@ impl OrchestrationService {
                 }
                 let output=data.as_ref().ok_or_else(denied)?;
                 if let Projection::Counters(values)=output && !values.belongs_to(approval) {
+                    return Err(denied());
+                }
+                #[cfg(target_os = "linux")]
+                if let Projection::Release(value) = output && !value.belongs_to(approval) {
                     return Err(denied());
                 }
                 if let Projection::ObjectFields(values)=output && !values.belongs_to(approval) {

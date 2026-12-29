@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 pub(in crate::orchestration) fn recover(conn: &rusqlite::Connection, now: i64) -> Result<()> {
     conn.execute(
         "UPDATE audit_log SET result=CASE WHEN result='ready' THEN 'revoked' ELSE 'interrupted' END
-         WHERE policy IN ('worker.session.postgres.v1','worker.session.postgres.indexes.v1','worker.session.mysql.v1','worker.session.mysql.indexes.v1','worker.session.redis.keys.v1','worker.session.redis.flag.v1','worker.session.redis.counters.v1','worker.session.hbase.flag.v1','worker.notes.read.v1','worker.notes.search.v1','worker.workspace.build.v1','worker.workspace.test.v1','worker.workspace.project.build.v1','worker.workspace.project.test.v1','worker.language.definition.v1','worker.language.references.v1','worker.language.rename.v1','worker.session.ssh.revision.v1','worker.session.sftp.verify.v1','worker.session.object.size.v1','worker.session.object.verify.v1','worker.session.object.fields.v1','worker.session.object.list.v1','worker.local.chat.v1','worker.browser.document.v1','worker.browser.link.v1') AND operation_id IN (
+         WHERE policy IN ('worker.session.postgres.v1','worker.session.postgres.indexes.v1','worker.session.mysql.v1','worker.session.mysql.indexes.v1','worker.session.redis.keys.v1','worker.session.redis.flag.v1','worker.session.redis.counters.v1','worker.session.hbase.flag.v1','worker.notes.read.v1','worker.notes.search.v1','worker.workspace.build.v1','worker.workspace.test.v1','worker.workspace.project.build.v1','worker.workspace.project.test.v1','worker.language.definition.v1','worker.language.references.v1','worker.language.rename.v1','worker.session.ssh.revision.v1','worker.session.sftp.verify.v1','worker.session.sftp.release.v1','worker.session.object.size.v1','worker.session.object.verify.v1','worker.session.object.fields.v1','worker.session.object.list.v1','worker.local.chat.v1','worker.browser.document.v1','worker.browser.link.v1') AND operation_id IN (
             SELECT operation_id FROM worker_session_receipts WHERE state IN ('reading','cancelling','ready'))", []
     ).map_err(|e|store_err("close interrupted session audit records",e))?;
     conn.execute(
@@ -144,7 +144,11 @@ pub(super) fn notes_history(s: &OrchestrationStore, task: &str) -> Result<Vec<Va
     matching_history(s, task, [super::NOTE_READ, super::NOTE_SEARCH])
 }
 pub(super) fn remote_history(s: &OrchestrationStore, task: &str) -> Result<Vec<Value>> {
-    matching_history(s, task, [super::REVISION, super::SFTP_VERIFY])
+    matching_history(
+        s,
+        task,
+        [super::REVISION, super::SFTP_VERIFY, super::SFTP_RELEASE],
+    )
 }
 fn matching_history<const N: usize>(
     s: &OrchestrationStore,

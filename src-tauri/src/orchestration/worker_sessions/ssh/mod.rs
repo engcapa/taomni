@@ -1,6 +1,6 @@
 //! One non-interactive worker connection. No SSH agents, interactive
-//! fallbacks, forwarded channels or user-supplied commands. Only a verified
-//! equality result is eligible for one-time delivery to the worker.
+//! fallbacks, forwarded channels or user-supplied commands. Equality
+//! results and public release metadata have separate one-time grants.
 use super::{Failure, Projection, Review, Scope, catalog, unavailable};
 use Failure::*;
 use russh::{
@@ -18,6 +18,12 @@ use std::{
 use tokio_util::sync::CancellationToken;
 
 mod pin;
+#[cfg(target_os = "linux")]
+mod release;
+#[cfg(target_os = "linux")]
+pub(super) use release::Release;
+#[cfg(all(test, target_os = "linux"))]
+pub(super) use release::sample;
 mod revision;
 mod sftp;
 mod trust;
@@ -168,6 +174,8 @@ async fn exchange(review: &Arc<Review>) -> Result<Projection> {
     let output = match review.access.scope {
         Scope::SshRevision => revision::compare(channel, pin).await?,
         Scope::SftpVerify => sftp::compare(channel, pin).await?,
+        #[cfg(target_os = "linux")]
+        Scope::SftpRelease => release::read(channel, pin, review).await?,
         _ => return Err(Revoked),
     };
     if !checked.load(Ordering::Acquire) {

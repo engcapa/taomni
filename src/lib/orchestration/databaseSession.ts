@@ -11,6 +11,7 @@ export const redisKeysAction = "redis.list_keys";
 export const redisFlagAction = "redis.get";
 export const redisCountersAction = "redis.get_counters";
 export const sshRevisionAction = "terminal.run";
+export const sftpReleaseAction = "sftp.read_release";
 export const sftpVerifyAction = "sftp.verify_file";
 export const objectListAction = "storage.list_prefix";
 export const objectSizeAction = "storage.object_size";
@@ -36,6 +37,10 @@ export const databaseOptions = {
   [sshRevisionAction]: {
     setting: "sshRevision", capability: "ssh.revision", id: "ssh-revision", plan: "orchestration.sshRevisionPlan",
     approve: "orchestration.sshRevisionApprove", title: "orchestration.sshRevisionTitle",
+  },
+  [sftpReleaseAction]: {
+    setting: "sftpRelease", capability: "sftp.release", id: "sftp-release", plan: "orchestration.sftpReleasePlan",
+    approve: "orchestration.sftpReleaseApprove", title: "orchestration.sftpReleaseTitle",
   },
   [sftpVerifyAction]: {
     setting: "sftpVerify", capability: "sftp.verify", id: "sftp-verify", plan: "orchestration.sftpVerifyPlan",
@@ -77,7 +82,7 @@ export const databaseOptions = {
 export type DatabaseAction = keyof typeof databaseOptions;
 export const databaseActions = Object.keys(databaseOptions) as DatabaseAction[];
 export const objectAction = (v: DatabaseAction | undefined) => v === objectListAction || v === objectSizeAction || v === objectVerifyAction || v === objectFieldsAction;
-export const remoteAction = (v: DatabaseAction | undefined) => v === sshRevisionAction || v === sftpVerifyAction;
+export const remoteAction = (v: DatabaseAction | undefined) => v === sshRevisionAction || v === sftpVerifyAction || v === sftpReleaseAction;
 export const redisAction = (v: DatabaseAction | undefined) => v === redisKeysAction || v === redisFlagAction || v === redisCountersAction;
 
 export function selectedDatabase(scope?: string[]): DatabaseAction | undefined {
@@ -91,6 +96,7 @@ export function databaseCapabilities(capabilities: string[], window: string | un
   objectVerify?: boolean;
   sshRevision?: boolean;
   sftpVerify?: boolean;
+  sftpRelease?: boolean;
   postgresMetadata?: boolean;
   postgresIndexes?: boolean;
   mysqlMetadata?: boolean;

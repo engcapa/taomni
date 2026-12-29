@@ -175,6 +175,7 @@ export interface OrchestrationSubscriptionSnapshot {
     objectFields?: boolean;
     objectVerify?: boolean;
     sftpVerify?: boolean;
+    sftpRelease?: boolean;
     postgresMetadata?: boolean;
     postgresIndexes?: boolean;
     mysqlMetadata?: boolean;

@@ -4,10 +4,11 @@ import { confirmAppDialog } from "../../lib/appDialogs";
 import { useLocale, useT } from "../../lib/i18n";
 import {
   bindHbaseReader, cancelDatabase, databaseStates, databaseTask, decideDatabase, liveRecord, readDatabaseCatalog, readDatabaseHistory,
-  reviewDatabase, validDatabaseRoute, pgIndexesAction, mysqlIndexesAction, databaseOptions, hbaseAction, redisAction, selectedDatabase, objectAction, objectFieldsAction, objectListAction, remoteAction, type DatabaseRecord, type DatabaseRoute, type DatabaseTarget,
+  reviewDatabase, validDatabaseRoute, pgIndexesAction, mysqlIndexesAction, databaseOptions, hbaseAction, redisAction, selectedDatabase, objectAction, objectFieldsAction, objectListAction, remoteAction, sftpReleaseAction, type DatabaseRecord, type DatabaseRoute, type DatabaseTarget,
 } from "../../lib/orchestration/databaseSession";
 import {
-  cancelRemote, decideRemote, readRemoteCatalog, readRemoteHistory, remoteStatus, reviewRemote, type RemoteTarget,
+  cancelRemote, decideRemote, isPublicRelease, readRemoteCatalog, readRemoteHistory, remoteStatus, reviewRemote,
+  startRelease, type RemoteTarget,
 } from "../../lib/orchestration/remoteSession";
 import {
   cancelStorage, decideStorage, readStorageCatalog, readStorageHistory, reviewStorage, storageStatus, type ObjectField, type ObjectTarget,
@@ -91,11 +92,21 @@ function Picker({ targets, selected, onChange }: {
   </label>;
 }
 
-export function FleetDatabaseSession({ generation, task, epoch, readOnly }: Props) {
+export function FleetDatabaseSession(props: Props) {
+  const release = selectedDatabase(props.task.requestedScope) === sftpReleaseAction;
+  const owner = useOrchestrationStore((s) => release ? s.subscriptionId : null);
+  const unlocked = useVaultStore((s) => !release || (s.state === "unlocked" && !s.transitionPending && !s.requiresUnlock));
+  if (release && (!owner || !unlocked)) return null;
+  return <SessionPanel key={owner} {...props} releaseOwner={owner} />;
+}
+
+function SessionPanel({ generation, task, epoch, readOnly, releaseOwner }: Props & { releaseOwner: string | null }) {
   const t = useT();
   const { locale } = useLocale();
   const [targets, setTargets] = useState<Target[]>([]);
   const [selected, select] = useState<string>("");
+  const [publicConsent, setPublicConsent] = useState<string>();
+  const consentInput = useRef<HTMLInputElement>(null);
   const [route, setRoute] = useState<DatabaseRoute>({ mode: "settings" });
   const [history, setHistory] = useState<DatabaseRecord[]>();
   const [busy, setBusy] = useState<"list" | "read" | "cancel" | "refresh">();
@@ -112,6 +123,7 @@ export function FleetDatabaseSession({ generation, task, epoch, readOnly }: Prop
   const redis = redisAction(action);
   const hbase = action === hbaseAction;
   const remote = remoteAction(action);
+  const release = action === sftpReleaseAction;
   const storage = objectAction(action);
   const listing = action === objectListAction;
   const readingFields = action === objectFieldsAction;
@@ -121,6 +133,12 @@ export function FleetDatabaseSession({ generation, task, epoch, readOnly }: Prop
   const binding = { generation, taskId: task.id, dispatchId: task.activeDispatchId ?? null };
   const runnable = !readOnly && task.state === "running" && !!binding.dispatchId && task.dispatchState === "active";
   const target = targets.find((row) => row.targetRef === selected);
+  const published = release && target && "ssh" in target && isPublicRelease(target) ? target : undefined;
+  const publicTimes = published && {
+    root: new Date(published.ssh.publicRelease.rootModifiedSeconds * 1000).toISOString(),
+    file: new Date(published.ssh.publicRelease.fileModifiedSeconds * 1000).toISOString(),
+  };
+  const canDisclose = !release || (!!published && published.targetRef === publicConsent);
   const indexes = target && !("object" in target) && !("ssh" in target) && target.engine !== "hbase" && !target.redis
     ? target.mysqlIndexes?.map(({ name, keyParts }) => t("orchestration.mysqlIndexWidth", { name, keyParts }))
       ?? target.indexes : undefined;
@@ -129,6 +147,7 @@ export function FleetDatabaseSession({ generation, task, epoch, readOnly }: Prop
   const live = (write = false) => {
     const fleet = useOrchestrationStore.getState();
     const vault = useVaultStore.getState();
+    if (release && (!releaseOwner || releaseOwner !== fleet.subscriptionId || vault.state !== "unlocked")) return false;
     const now = fleet.tasks.find((item) => item.id === task.id);
     return mounted.current && fleet.connected && fleet.windowLabel === "main" && fleet.generation === generation
       && epoch === vault.securityEpoch && !vault.transitionPending && !vault.requiresUnlock && vault.state !== "locked"
@@ -139,6 +158,7 @@ export function FleetDatabaseSession({ generation, task, epoch, readOnly }: Prop
   };
 
   function clear() {
+    setPublicConsent(undefined);
     setTargets([]);
     select("");
     setRoute({ mode: "settings" });
@@ -175,6 +195,8 @@ export function FleetDatabaseSession({ generation, task, epoch, readOnly }: Prop
 
   async function act(kind: NonNullable<typeof busy>) {
     if (pending.current || !live(kind === "list" || kind === "read")) return;
+    if (kind === "read" && !canDisclose) return;
+    if (release) setPublicConsent(undefined);
     pending.current = true;
     setBusy(kind);
     setNotice(undefined);
@@ -237,6 +259,9 @@ export function FleetDatabaseSession({ generation, task, epoch, readOnly }: Prop
             : t("orchestration.objectSizeConsent", common)
           : "ssh" in target
           ? target.engine === "ssh" ? t("orchestration.sshRevisionConsent", { ...common, oid: target.ssh.expectedRevision })
+            : published && publicTimes ? t("orchestration.sftpReleaseConsent", {
+              ...common, ...publicTimes, bytes: published.ssh.bytes, digest: published.ssh.fileSha256,
+            })
             : t("orchestration.sftpVerifyConsent", { ...common, bytes: target.ssh.bytes, digest: target.ssh.fileSha256 })
           : target.engine === "hbase"
           ? t("orchestration.hbaseConsent", { ...common, cell: table(target), digest: target.scopeSha256 })
@@ -259,7 +284,7 @@ export function FleetDatabaseSession({ generation, task, epoch, readOnly }: Prop
           if (acknowledged && live(true) && Date.now() < ticket.expiresAtMs) {
             ok = await confirmAppDialog({
               signal: controller.signal, title: t("orchestration.dbReview"), message,
-              confirmLabel: t(remote || storage ? "orchestration.remoteConfirm" : "orchestration.dbConfirm"), danger: true,
+              confirmLabel: t(release ? "orchestration.sftpReleaseConfirm" : remote || storage ? "orchestration.remoteConfirm" : "orchestration.dbConfirm"), danger: true,
             });
           }
         } finally {
@@ -269,6 +294,7 @@ export function FleetDatabaseSession({ generation, task, epoch, readOnly }: Prop
         if (!live(true)) return;
         if (Date.now() >= ticket.expiresAtMs) throw new Error();
         started = storage ? await decideStorage(binding, ticket.review, ok)
+          : ok && published ? await startRelease(binding, ticket.review, published, ticket.hostChanged)
           : remote ? await decideRemote(binding, ticket.review, ok, ok && ticket.hostChanged)
           : await decideDatabase(binding, ticket.review, ok);
         if (!live(true)) return;
@@ -299,14 +325,16 @@ export function FleetDatabaseSession({ generation, task, epoch, readOnly }: Prop
 
   useEffect(() => {
     if (busy || !revision) return;
-    const previous = notice === "dismissed" || notice === "readerBound" ? reviewButton.current : null;
+    const previous = release && notice === "dismissed" ? consentInput.current
+      : notice === "dismissed" || notice === "readerBound" ? reviewButton.current : null;
     // A nested discard confirmation can restore the history fallback
     // while the original review button is still disabled by the request.
     if (document.activeElement !== document.body
-      && !(hbase && previous && document.activeElement === refresh.current)) return;
+      && !((hbase || release) && previous && document.activeElement === refresh.current)
+      && !(release && previous && document.activeElement === reviewButton.current)) return;
     const button = previous && !previous.disabled ? previous : refresh.current;
     button?.focus({ preventScroll: true });
-  }, [busy, hbase, notice, revision]);
+  }, [busy, hbase, release, notice, revision]);
 
   const uncertain = notice === "invalid" || notice === "readerUnknown";
   return <section data-testid="fleet-db-session" className="space-y-2 rounded border border-[var(--taomni-card-border)] p-3 text-xs">
@@ -314,6 +342,7 @@ export function FleetDatabaseSession({ generation, task, epoch, readOnly }: Prop
     <h4 className="font-semibold">{t(action ? databaseOptions[action].title : "orchestration.dbTitle")}</h4>
     <p className="text-[var(--taomni-text-muted)]">{t(!runnable ? "orchestration.dbReadOnly"
       : readingFields ? "orchestration.objectFieldsHint" : listing ? "orchestration.objectListHint" : storage ? "orchestration.objectTaskHint"
+      : release ? "orchestration.sftpReleaseHint"
       : remote ? "orchestration.remoteSessionHint" : redis ? "orchestration.redisHint"
       : hbase ? "orchestration.hbaseHint"
       : action === mysqlIndexesAction ? "orchestration.mysqlIndexesHint"
@@ -329,10 +358,14 @@ export function FleetDatabaseSession({ generation, task, epoch, readOnly }: Prop
     </div>
     {notice && <p role={uncertain ? "alert" : "status"} data-testid="fleet-db-notice">
       {t(notice === "readerBound" ? "orchestration.hbaseBound" : notice === "readerUnknown"
-        ? "orchestration.hbaseUnknown" : notice === "invalid" ? "orchestration.dbInvalid" : "orchestration.dbDismissed")}
+        ? "orchestration.hbaseUnknown" : release && notice === "dismissed" ? "orchestration.sftpReleaseDismissed"
+        : notice === "invalid" ? "orchestration.dbInvalid" : "orchestration.dbDismissed")}
     </p>}
     {runnable && !active && targets.length > 0 && <fieldset disabled={!!busy} className="min-w-0 space-y-2">
-      <Picker targets={targets} selected={target} onChange={select} />
+      <Picker targets={targets} selected={target} onChange={(value) => {
+        setPublicConsent(undefined);
+        select(value);
+      }} />
       {target && <>
         <dl className="space-y-1 break-all" data-testid="fleet-db-selection">
           <dt>{t(storage ? "orchestration.objectOrigin" : "orchestration.dbServer")}</dt>
@@ -357,6 +390,10 @@ export function FleetDatabaseSession({ generation, task, epoch, readOnly }: Prop
             <dt>{t(target.engine === "ssh" ? "orchestration.remoteGitExpected" : "orchestration.remoteFileExpected")}</dt>
             <dd data-testid="fleet-remote-pin" className="font-mono">{target.engine === "ssh" ? target.ssh.expectedRevision
               : t("orchestration.remoteFilePin", { bytes: target.ssh.bytes, digest: target.ssh.fileSha256 })}</dd>
+            {publicTimes && <>
+              <dt>{t("orchestration.sftpReleaseSnapshot")}</dt>
+              <dd data-testid="fleet-sftp-release-times">{t("orchestration.sftpReleaseTimes", publicTimes)}</dd>
+            </>}
           </> : target.engine === "hbase" ? <>
             <dt>{t("orchestration.hbaseCell")}</dt>
             <dd className="break-all font-mono" data-testid="fleet-hbase-cell">{table(target)}</dd>
@@ -373,12 +410,19 @@ export function FleetDatabaseSession({ generation, task, epoch, readOnly }: Prop
         </dl>
         <AcpProxyFields mode={mode} includeSession={false} testIdPrefix="fleet-db-route"
           proxyUrl={route.mode === "custom" ? route.url : ""} onChange={(patch) => {
+            setPublicConsent(undefined);
             if (patch.proxy_mode === "app") setRoute({ mode: "settings" });
             else if (patch.proxy_mode === "direct") setRoute({ mode: "direct" });
             else setRoute({ mode: "custom", url: patch.proxy_url ?? "" });
           }} />
         {!validDatabaseRoute(route) && <p role="alert">{t("orchestration.dbRouteInvalid")}</p>}
-        <Button ref={reviewButton} data-testid="fleet-db-review" variant="primary" disabled={!!busy || !validDatabaseRoute(route)}
+        {published && <label className="flex min-h-6 items-start gap-2">
+          <input ref={consentInput} type="checkbox" className="taomni-checkbox" data-testid="fleet-sftp-release-consent"
+            checked={canDisclose} disabled={!!busy || !validDatabaseRoute(route)}
+            onChange={(e) => setPublicConsent(e.target.checked ? published.targetRef : undefined)} />
+          {t("orchestration.sftpReleasePublic", { task: task.id, agent: task.agentId })}
+        </label>}
+        <Button ref={reviewButton} data-testid="fleet-db-review" variant="primary" disabled={!!busy || !validDatabaseRoute(route) || !canDisclose}
           busy={busy === "read"} onClick={() => void act("read")}>{t("orchestration.dbReview")}</Button>
       </>}
     </fieldset>}
@@ -387,7 +431,7 @@ export function FleetDatabaseSession({ generation, task, epoch, readOnly }: Prop
     <ol className="space-y-2" data-testid="fleet-db-history">
       {history?.map((item) => <li key={item.operationId} className="break-words">
         <span className="text-[var(--taomni-text-muted)]">{new Date(item.updatedAtMs).toLocaleString(locale)}</span>
-        <p role={item === active ? "status" : undefined}>{t(storage ? storageStatus(item.state, listing, readingFields) : remote ? remoteStatus(item.state) : redis && item.state === "reading" ? "orchestration.redisReading" : redis && item.state === "failed" ? "orchestration.redisFailed"
+        <p role={item === active ? "status" : undefined}>{t(storage ? storageStatus(item.state, listing, readingFields) : remote ? remoteStatus(item.state, release) : redis && item.state === "reading" ? "orchestration.redisReading" : redis && item.state === "failed" ? "orchestration.redisFailed"
           : hbase && item.state === "permissions" ? "orchestration.hbasePermissions"
           : hbase && item.state === "reading" ? "orchestration.hbaseReading"
           : hbase && item.state === "failed" ? "orchestration.hbaseFailed"

@@ -1,5 +1,5 @@
 import {
-  databaseStates, hostname, readDatabaseHistory, sshRevisionAction, sftpVerifyAction, validDatabaseRoute,
+  databaseStates, hostname, readDatabaseHistory, sshRevisionAction, sftpVerifyAction, sftpReleaseAction, validDatabaseRoute,
   type DatabaseAction, type DatabaseRecord, type DatabaseRoute,
 } from "./databaseSession";
 import { fields, operationApi, time, uuid, type OperationBinding } from "./workerOperation";
@@ -23,7 +23,18 @@ interface File extends Endpoint {
   engine: "sftp";
   ssh: { root: "/"; hostKeySha256: string; fileName: string; bytes: number; fileSha256: string };
 }
-export type RemoteTarget = Project | File;
+interface Publication extends File {
+  classification: "public";
+  ssh: File["ssh"] & {
+    publicRelease: { format: "release-v1"; rootModifiedSeconds: number; fileModifiedSeconds: number };
+  };
+}
+export type RemoteTarget = Project | File | Publication;
+
+export function isPublicRelease(target: RemoteTarget): target is Publication {
+  return target.engine === "sftp" && "classification" in target && target.classification === "public"
+    && "publicRelease" in target.ssh;
+}
 
 const api = operationApi("orchestration_remote_session");
 export const cancelRemote = api.cancel;
@@ -38,7 +49,7 @@ function validDigest(value: string, git = false) {
     && /^[0-9a-f]+$/.test(value) && /[1-9a-f]/.test(value);
 }
 function validTarget(t: RemoteTarget, action: DatabaseAction) {
-  if (!fields(t, 8) || (t.environment !== "development" && t.environment !== "test")
+  if (!fields(t, action === sftpReleaseAction ? 9 : 8) || (t.environment !== "development" && t.environment !== "test")
     || !validDigest(t.targetRef) || !hostname(t.host) || !Number.isInteger(t.port) || t.port < 1 || t.port > 65535
     || typeof t.id !== "string" || !/^[a-z][a-z0-9_]{0,62}$/.test(t.id)
     || typeof t.principal !== "string" || !/^[a-z][a-z0-9_]{0,31}$/.test(t.principal)
@@ -52,6 +63,14 @@ function validTarget(t: RemoteTarget, action: DatabaseAction) {
     const parts = root.slice("/srv/taomni/".length).split("/");
     return parts.length <= 8 && parts.every(validComponent) && validDigest(expectedRevision, true);
   }
+  if (action === sftpReleaseAction) {
+    if (!isPublicRelease(t) || !fields(t.ssh, 6) || t.ssh.root !== "/" || t.ssh.fileName !== "release.txt"
+      || !Number.isInteger(t.ssh.bytes) || t.ssh.bytes < 40 || t.ssh.bytes > 54 || !validDigest(t.ssh.fileSha256)) return false;
+    const pin = t.ssh.publicRelease;
+    return fields(pin, 3) && pin.format === "release-v1"
+      && [pin.fileModifiedSeconds, pin.rootModifiedSeconds].every((time) => Number.isInteger(time)
+        && time > 0 && time <= 4294967295 && time * 1000 <= Date.now());
+  }
   return t.engine === "sftp" && action === sftpVerifyAction && fields(t.ssh, 5) && t.ssh.root === "/"
     && validComponent(t.ssh.fileName) && validDigest(t.ssh.fileSha256)
     && Number.isInteger(t.ssh.bytes) && t.ssh.bytes >= 1 && t.ssh.bytes <= 8 * 1024 * 1024;
@@ -62,6 +81,8 @@ export async function readRemoteCatalog(binding: OperationBinding, action: Datab
   const { targets, route } = data;
   if (data.status !== "catalog" || !Array.isArray(targets) || targets.length < 1 || targets.length > 32
     || !targets.every((target) => validTarget(target, action))
+    || (action === sftpReleaseAction
+      && new Set(targets.map((row) => JSON.stringify([row.host, row.port, row.principal]))).size !== targets.length)
     || new Set(targets.map((row) => row.targetRef)).size !== targets.length
     || new Set(targets.map((row) => row.id)).size !== targets.length || !validDatabaseRoute(route)) throw new Error();
   return { targets, route };
@@ -82,6 +103,22 @@ export async function reviewRemote(binding: OperationBinding, selected: RemoteTa
   return { review, expiresAtMs, hostChanged };
 }
 
+// Only a reviewed public release uses this extra disclosure. Never attach
+// the target or turn a legacy equality review into permission to read.
+export async function startRelease(binding: OperationBinding, review: string, target: RemoteTarget, changed: boolean) {
+  if (!uuid(review) || !validTarget(target, sftpReleaseAction) || typeof changed !== "boolean") throw new Error();
+  const reply = await api.request<{
+    status: string; review: string; operationId: string; expiresAtMs: number; publicReleaseTarget: string;
+  }>(binding, {
+    type: "start", review, confirmed: true, ...(changed ? { acknowledgeHostChange: true } : {}),
+    acknowledgePublicRelease: { confirmed: true, targetRef: target.targetRef },
+  }, 5);
+  if (reply.status !== "started" || reply.review !== review || !uuid(reply.operationId)
+    || reply.publicReleaseTarget !== target.targetRef
+    || !time(reply.expiresAtMs) || reply.expiresAtMs > Date.now() + 90000 || reply.expiresAtMs <= Date.now()) throw new Error();
+  return reply.operationId;
+}
+
 const statuses = {
   ...databaseStates,
   reading: "orchestration.remoteReading",
@@ -92,4 +129,6 @@ const statuses = {
   unconfirmed: "orchestration.remoteUnconfirmed",
   interrupted: "orchestration.remoteInterrupted",
 } as const;
-export const remoteStatus = (state: DatabaseRecord["state"]) => statuses[state];
+export const remoteStatus = (state: DatabaseRecord["state"], publication = false) =>
+  publication && state === "failed" ? "orchestration.sftpReleaseFailed"
+    : publication && state === "ready" ? "orchestration.sftpReleaseReady" : statuses[state];

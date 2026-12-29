@@ -1,7 +1,7 @@
 import { geminiAgent, safeGeminiText } from "./geminiReview";
 import { canPlanLocal, chat, documentOutline, followChapter, canPlanNotes, type NoteAction } from "./localPlan";
 import { canPlanJob, type WorkspaceAction } from "./workspaceJob";
-import { canPlanDatabase, objectAction, sshRevisionAction, sftpVerifyAction, databaseAction, pgIndexesAction, mysqlAction, mysqlIndexesAction, redisKeysAction, redisFlagAction, redisCountersAction, hbaseAction } from "./databaseSession";
+import { canPlanDatabase, objectAction, remoteAction, databaseAction, pgIndexesAction, mysqlAction, mysqlIndexesAction, redisKeysAction, redisFlagAction, redisCountersAction, hbaseAction } from "./databaseSession";
 import { canDelegate, validDelegateBudget, type DelegateBudget } from "./delegatePlan";
 import { canPlanPeer, type AcpPeer } from "./acpPeer";
 import { canReviewModel } from "./modelReview";
@@ -19,7 +19,7 @@ export interface RunPlan {
   allowWrite?: boolean;
   workspaceAction?: WorkspaceAction | typeof chat | typeof documentOutline | typeof followChapter;
   noteAction?: NoteAction;
-  remoteCheck?: "terminal.run" | "sftp.verify_file" | "storage.object_size" | "storage.verify_object" | "storage.list_prefix" | "storage.read_fields";
+  remoteCheck?: "terminal.run" | "sftp.verify_file" | "sftp.read_release" | "storage.object_size" | "storage.verify_object" | "storage.list_prefix" | "storage.read_fields";
   requestPostgres?: boolean;
   indexAction?: typeof pgIndexesAction | typeof mysqlIndexesAction;
   requestMysql?: boolean;
@@ -81,7 +81,7 @@ export function planScope(input: RunPlan, context: Context): string[] | null {
     if (!main || input.continuationOf || ptyPeerRef !== undefined || input.delegateBudget || allowWrite
       || database || requestModel
       || input.workspaceAction !== undefined || optional.length
-      || (input.remoteCheck !== sshRevisionAction && input.remoteCheck !== sftpVerifyAction && !objectAction(input.remoteCheck))
+      || (!remoteAction(input.remoteCheck) && !objectAction(input.remoteCheck))
       || !canPlanDatabase(leadAgent, capabilities, input.remoteCheck)) return null;
     return [...requested, input.remoteCheck];
   }

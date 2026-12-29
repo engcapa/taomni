@@ -109,6 +109,20 @@ export function remoteTarget(sftp: boolean) {
   };
 }
 
+// An explicit browser-only catalog example. No successful connection or
+// release data is synthesized. Successful delivery requires a native receipt.
+export function publicReleaseTarget() {
+  return {
+    id: "release", engine: "sftp", host: "release.invalid", port: 22, principal: "release_reader",
+    environment: "test", targetRef: "d".repeat(64), classification: "public",
+    ssh: {
+      root: "/", fileName: "release.txt", hostKeySha256: "SHA256:AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+      bytes: 43, fileSha256: "169ea2b401c4164170b79ef85d15dfb84faf721db9e1049912fe01bea392b027",
+      publicRelease: { format: "release-v1", rootModifiedSeconds: 1704067200, fileModifiedSeconds: 1704153600 },
+    },
+  };
+}
+
 export function remoteFixture(args: Record<string, unknown>, generation: string) {
   const request = args.request as { taskId: string; dispatchId: string; generation: string;
     command: { type: string; review?: string; route?: unknown; targetRef?: string } };
@@ -116,7 +130,8 @@ export function remoteFixture(args: Record<string, unknown>, generation: string)
   const sftp = taskId === "T-142" && dispatchId === "disp-142";
   if (new URLSearchParams(window.location.search).get("fleetFixture") !== "ssh-session"
     || (!sftp && (taskId !== "T-141" || dispatchId !== "disp-141")) || generation !== request.generation) throw new Error();
-  const target = remoteTarget(sftp);
+  const selection = new URLSearchParams(window.location.search).get("publicRelease");
+  const target = sftp && selection !== null ? publicReleaseTarget() : remoteTarget(sftp);
   const binding = { generation, taskId, dispatchId };
   const review = "430bd130-fa2f-4561-8e1f-a4bdc35f1252";
   const time = Date.now() - 300000;
@@ -126,7 +141,7 @@ export function remoteFixture(args: Record<string, unknown>, generation: string)
   }] };
   if (command.type === "list") return { ...binding, status: "catalog", targets: [target], route: { mode: "settings" } };
   if (command.type === "review" && command.targetRef === target.targetRef) return {
-    ...binding, status: "review", target, review, route: command.route, hostChanged: !sftp, expiresAtMs: Date.now() + 60000,
+    ...binding, status: "review", target, review, route: command.route, hostChanged: !sftp || selection === "host", expiresAtMs: Date.now() + 60000,
   };
   if (command.type === "dismiss" && command.review === review) return { ...binding, status: "dismissed", review };
   throw new Error("A real SSH session is required");

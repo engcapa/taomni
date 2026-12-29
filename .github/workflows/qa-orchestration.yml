@@ -459,6 +459,12 @@ jobs:
           grep -F 'Verified OpenSSH ssh replaced' ../evidence/ssh-session.log
           grep -F 'Verified OpenSSH ssh cancel' ../evidence/ssh-session.log
           grep -F 'Verified OpenSSH sftp link' ../evidence/ssh-session.log
+          python tests/fixtures/ssh-session.py --public-release 2>&1 | tee ../evidence/sftp-release.log
+          test "$(grep -Fc 'orchestration_native_sftp_public_release_uses_one_verified_snapshot ... ok' ../evidence/sftp-release.log)" -eq 11
+          test "$(grep -Fc 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/sftp-release.log)" -eq 11
+          for outcome in match withdraw different extra size modified host interrupt file-mode root-mode link; do
+            grep -Fx "Checked public release $outcome" ../evidence/sftp-release.log
+          done
           python tests/fixtures/postgres-session.py 2>&1 | tee ../evidence/postgres-session.log
           test "$(grep -Fc 'orchestration_native_independent_postgres_tls_projection_cancel_and_reconnect ... ok' ../evidence/postgres-session.log)" -eq 2
           grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/postgres-session.log

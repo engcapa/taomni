@@ -17,6 +17,12 @@ pub(in crate::orchestration::worker_sessions) struct Pin {
     pub file_sha256: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bytes: Option<u64>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "publication"
+    )]
+    pub public_release: Option<Publication>,
 }
 
 fn component(name: &str) -> bool {
@@ -54,6 +60,7 @@ impl Pin {
             return false;
         }
         match engine {
+            Engine::Ssh if self.public_release.is_some() => false,
             Engine::Ssh => {
                 self.root.len() <= 512
                     && self.root.strip_prefix("/srv/taomni/").is_some_and(|path| {
@@ -69,6 +76,10 @@ impl Pin {
             }
             Engine::Sftp => {
                 self.root == "/"
+                    && self
+                        .public_release
+                        .as_ref()
+                        .is_none_or(|publication| publication.accepts(self))
                     && self.expected_revision.is_none()
                     && self.file_name.as_deref().is_some_and(component)
                     && self
@@ -82,4 +93,29 @@ impl Pin {
             _ => false,
         }
     }
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(in crate::orchestration::worker_sessions) struct Publication {
+    pub format: String,
+    pub root_modified_seconds: u32,
+    pub file_modified_seconds: u32,
+}
+
+impl Publication {
+    fn accepts(&self, pin: &Pin) -> bool {
+        let now = crate::orchestration::store::now_ms() / 1000;
+        cfg!(target_os = "linux")
+            && self.format == "release-v1"
+            && pin.file_name.as_deref() == Some("release.txt")
+            && pin.bytes.is_some_and(|size| (40..=54).contains(&size))
+            && [self.root_modified_seconds, self.file_modified_seconds]
+                .iter()
+                .all(|&mtime| mtime > 0 && i64::from(mtime) <= now)
+    }
+}
+
+fn publication<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Publication>, D::Error> {
+    Publication::deserialize(d).map(Some)
 }

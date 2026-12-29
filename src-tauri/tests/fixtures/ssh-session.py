@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import secrets
 import subprocess
+import sys
 import tempfile
 import time
 
@@ -21,9 +22,11 @@ ENTRYPOINT ["/usr/local/bin/start"]
 START = """#!/bin/sh
 set -eu
 ssh-keygen -q -t ed25519 -N '' -f /run/fixture_key
-printf 'public release sample' >/srv/transfer/release.bin
-ln -s release.bin /srv/transfer/link.bin
-chmod 444 /srv/transfer/release.bin
+if test "$TAOMNI_QA_SFTP_PUBLIC" = 0; then
+    printf 'public release sample' >/srv/transfer/release.bin
+    ln -s release.bin /srv/transfer/link.bin
+    chmod 444 /srv/transfer/release.bin
+fi
 cd /srv/taomni/example
 git init -q -b main
 printf 'example' > sample
@@ -75,11 +78,68 @@ def docker(*args, **kwargs):
     ).stdout.strip()
 
 
-def check_runner(root, image, name):
+def check_publication(name, target, fingerprint, password):
+    """Only an isolated, read-only publication root, with one ordinary member."""
+    case = "orchestration_native_sftp_public_release_uses_one_verified_snapshot"
+    public = "version=2.14.7\nchannel=stable\nstatus=ready\n"
+    folder = "/srv/transfer"
+    path = folder + "/release.txt"
+    effective = docker("exec", name, "/usr/sbin/sshd", "-T", "-f", "/etc/ssh/taomni_config",
+                       "-C", "user=release_reader,host=localhost,addr=127.0.0.1")
+    required = {"chrootdirectory /srv/transfer", "forcecommand internal-sftp -R -d /",
+                "disableforwarding yes", "permittty no", "pubkeyauthentication no"}
+    if not required.issubset(set(effective.splitlines())):
+        raise RuntimeError("dedicated read-only SFTP restrictions missing")
+    if docker("exec", name, "ls", "-A", folder):
+        raise RuntimeError("expected an empty dedicated publication root")
+    # Keep the link example last. The early interruption pauses only this
+    # disposable server. No user SSH keys, public interfaces or live data.
+    for mode in ("match", "withdraw", "different", "extra", "size", "modified", "host",
+                 "interrupt", "file-mode", "root-mode", "link"):
+        text = public + ("extra=1\n" if mode == "extra" else "")
+        docker("exec", "--interactive", name, "sh", "-ec",
+               "cat > /srv/transfer/release.txt", input=text)
+        docker("exec", name, "chmod", "644" if mode == "file-mode" else "444", path)
+        docker("exec", name, "chmod", "755" if mode == "root-mode" else "555", folder)
+        if mode == "link":
+            docker("exec", name, "mv", path, folder + "/other.txt")
+            docker("exec", name, "ln", "-s", "other.txt", path)
+        if mode == "match":
+            if docker("exec", name, "stat", "-c", "%u:%g:%a:%h", path) != "0:0:444:1":
+                raise RuntimeError("unexpected release ownership, permissions or links")
+            if docker("exec", name, "stat", "-c", "%u:%g:%a", folder) != "0:0:555":
+                raise RuntimeError("unexpected publication root")
+            docker("exec", "--user", "release_reader", name, "sh", "-ec",
+                   "test -r /srv/transfer/release.txt && test ! -w /srv/transfer/release.txt && test ! -w /srv/transfer")
+        root_time = int(docker("exec", name, "stat", "-c", "%Y", folder))
+        file_time = int(docker("exec", name, "stat", "-c", "%Y", path))
+        record = dict(format="release-v1", rootModifiedSeconds=root_time,
+                      fileModifiedSeconds=file_time - int(mode == "modified"))
+        pin = dict(root="/", fileName="release.txt", bytes=len(text.encode()) + int(mode == "size"),
+                   fileSha256=hashlib.sha256(("other" if mode == "different" else text).encode()).hexdigest(),
+                   hostKeySha256="SHA256:AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE" if mode == "host" else fingerprint,
+                   publicRelease=record)
+        catalog = [{**target, "engine": "sftp", "principal": "release_reader",
+                    "classification": "public", "ssh": pin}]
+        env = dict(os.environ, TAOMNI_ORCH_SSH_CATALOG=json.dumps(catalog),
+                   TAOMNI_QA_PUBLIC_MODE=mode, TAOMNI_QA_SSH_PASSWORD=password)
+        if mode == "interrupt":
+            docker("pause", name)
+        try:
+            subprocess.run(["cargo", "test", "--locked", "--lib", case, "--", "--ignored", "--test-threads=1"],
+                           env=env, check=True, timeout=240)
+        finally:
+            if mode == "interrupt":
+                docker("unpause", name)
+        print("Checked public release", mode, flush=True)
+
+
+def check_runner(root, image, name, publication):
     for filename, data in [("Dockerfile", IMAGE), ("start", START), ("sshd_config", CONFIG), ("check", CHECK)]:
         (root / filename).write_text(data, encoding="utf-8")
     docker("build", "--tag", image, str(root))
-    docker("run", "--detach", "--name", name, "--publish", "127.0.0.1::2222", image)
+    docker("run", "--detach", "--name", name, "--env", f"TAOMNI_QA_SFTP_PUBLIC={int(publication)}",
+           "--publish", "127.0.0.1::2222", image)
     # A one-time password travels only over standard input. Do not bake it
     # into an image or pass it as a command argument.
     password = secrets.token_hex(32)
@@ -103,6 +163,8 @@ def check_runner(root, image, name):
         credentialId="9cb3e4a7-a9f4-4400-88c8-0adb1ec84786", environment="test",
         classification="internal", host=host, port=int(port),
     )
+    if publication:
+        return check_publication(name, target, fingerprint, password)
     sample = b"public release sample"
     for engine, modes in [("ssh", ["match", "different", "replaced", "cancel"]),
                           ("sftp", ["match", "different", "link"])]:
@@ -129,11 +191,13 @@ def check_runner(root, image, name):
 def main():
     if os.environ.get("GITHUB_ACTIONS") != "true" or os.environ.get("RUNNER_OS") != "Linux":
         raise RuntimeError("Only the hosted Linux QA job may provision the disposable service")
+    if sys.argv[1:] not in ([], ["--public-release"]):
+        raise RuntimeError("unrecognized fixture mode")
     name = "taomni-qa-ssh-" + secrets.token_hex(8)
     image = name + ":temporary"
     try:
         with tempfile.TemporaryDirectory() as root:
-            check_runner(Path(root), image, name)
+            check_runner(Path(root), image, name, sys.argv[1:] == ["--public-release"])
     finally:
         for args in [["rm", "--force", name], ["image", "rm", image]]:
             subprocess.run(["docker", *args], check=False, capture_output=True, timeout=30)

@@ -4602,7 +4602,11 @@
 - `[data-testid="fleet-acp-cancel"]` — interactive [optional] — F-WS-6.fleet-acp-cancel
 - `[data-testid="fleet-request-ssh-revision"]` — interactive [optional] — F-WS-6.fleet-request-ssh-revision
 - `[data-testid="fleet-approve-ssh-revision"]` — interactive [optional] — F-WS-6.fleet-approve-ssh-revision
+- `[data-testid="fleet-sftp-release-times"]` — display [optional] — F-WS-6.fleet-sftp-release-times
+- `[data-testid="fleet-sftp-release-consent"]` — interactive [optional] — F-WS-6.fleet-sftp-release-consent
 - `[data-testid="fleet-remote-pin"]` — display [optional] — F-WS-6.fleet-remote-pin
+- `[data-testid="fleet-request-sftp-release"]` — interactive [optional] — F-WS-6.fleet-request-sftp-release
+- `[data-testid="fleet-approve-sftp-release"]` — interactive [optional] — F-WS-6.fleet-approve-sftp-release
 - `[data-testid="fleet-request-sftp-verify"]` — interactive [optional] — F-WS-6.fleet-request-sftp-verify
 - `[data-testid="fleet-approve-sftp-verify"]` — interactive [optional] — F-WS-6.fleet-approve-sftp-verify
 - `[data-testid="fleet-request-object-size"]` — interactive [optional] — F-WS-6.fleet-request-object-size

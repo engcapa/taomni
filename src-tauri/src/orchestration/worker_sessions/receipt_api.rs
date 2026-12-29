@@ -65,6 +65,8 @@ enum Command {
         acknowledge_public_chat: Option<bool>,
         acknowledge_public_document: Option<bool>,
         acknowledge_public_link: Option<bool>,
+        #[serde(default, deserialize_with = "release_consent")]
+        acknowledge_public_release: Option<ReleaseConsent>,
         project_digest: Option<String>,
     },
     Cancel {
@@ -292,11 +294,18 @@ impl Request {
                 acknowledge_public_chat,
                 acknowledge_public_document,
                 acknowledge_public_link,
+                acknowledge_public_release,
                 project_digest,
             } => {
                 let approved = take(&review)?;
                 let needs_ack = approved.resource.trust().is_some_and(ssh::Trust::blocked);
-                if project_digest.as_deref() != approved.resource.project_digest()
+                let target = (approved.access.scope == Scope::SftpRelease)
+                    .then(|| approved.resource.digest());
+                if acknowledge_public_release
+                    .as_ref()
+                    .map(|c| (c.confirmed, &c.target_ref))
+                    != target.as_ref().map(|id| (true, id))
+                    || project_digest.as_deref() != approved.resource.project_digest()
                     || acknowledge_host_change != needs_ack.then_some(true)
                     || acknowledge_public_chat != (endpoint == LOCAL_CHAT).then_some(true)
                     || acknowledge_public_document
@@ -310,6 +319,9 @@ impl Request {
                 let op = Operation::new(approved)?;
                 op.start(owner)?;
                 let mut view = json!({"status":"started","operationId":op.id,"review":review,"expiresAtMs":op.expires});
+                if let Some(reference) = target {
+                    view["publicReleaseTarget"] = json!(reference);
+                }
                 if let Some(digest) = project_digest {
                     view["projectDigest"] = json!(digest);
                 }
@@ -416,4 +428,17 @@ async fn execute_for(
     tokio::task::spawn_blocking(move || request.apply_for(&owner, epoch, endpoint))
         .await
         .map_err(|_| unavailable())?
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct ReleaseConsent {
+    confirmed: bool,
+    target_ref: String,
+}
+
+fn release_consent<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> std::result::Result<Option<ReleaseConsent>, D::Error> {
+    ReleaseConsent::deserialize(d).map(Some)
 }

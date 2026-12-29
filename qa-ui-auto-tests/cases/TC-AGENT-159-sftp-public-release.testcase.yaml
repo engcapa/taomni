@@ -1,0 +1,716 @@
+id: TC-AGENT-159
+title: Approve and withdraw a public SFTP release summary under a separate worker grant
+description: Review one registered text snapshot and its approved disclosure. The isolated renderer refuses real connections.
+  A hosted OpenSSH case checks the actual read-only transfer and single original-worker claim.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 180
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=ssh-session&publicRelease=1
+- vault_first_run: qa-agent-159
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-142"]'
+- click: '[data-testid="fleet-task-item-T-142"]'
+- assert_text:
+    selector: '[data-testid="fleet-db-session"]'
+    contains: Public SFTP release summary
+- assert_text:
+    selector: '[data-testid="fleet-db-history"]'
+    contains: remote outcome is unknown
+- assert_enabled: '[data-testid="fleet-db-list"]'
+- click: '[data-testid="fleet-db-list"]'
+- select_option:
+    selector: '[data-testid="fleet-db-target"]'
+    value: dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+- assert_text:
+    selector: '[data-testid="fleet-db-selection"]'
+    contains: release_reader@release.invalid:22
+- assert_text:
+    selector: '[data-testid="fleet-db-selection"]'
+    contains: /release.txt
+- assert_text:
+    selector: '[data-testid="fleet-db-selection"]'
+    contains: SHA256:AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE
+- assert_text:
+    selector: '[data-testid="fleet-remote-pin"]'
+    contains: 169ea2b401c4164170b79ef85d15dfb84faf721db9e1049912fe01bea392b027
+- assert_text:
+    selector: '[data-testid="fleet-remote-pin"]'
+    contains: 43 bytes
+- assert_text:
+    selector: '[data-testid="fleet-sftp-release-times"]'
+    contains: Root 2024-01-01T00:00:00.000Z
+- assert_text:
+    selector: '[data-testid="fleet-sftp-release-times"]'
+    contains: File 2024-01-02T00:00:00.000Z
+- assert_disabled: '[data-testid="fleet-db-review"]'
+- press:
+    selector: '[data-testid="fleet-sftp-release-consent"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-db-review"]'
+- click: '[data-testid="fleet-db-route-direct"]'
+- assert_disabled: '[data-testid="fleet-db-review"]'
+- click: '[data-testid="fleet-sftp-release-consent"]'
+- click: '[data-testid="fleet-db-route-manual"]'
+- assert_disabled: '[data-testid="fleet-db-review"]'
+- fill:
+    selector: '[data-testid="fleet-db-route-manual-url"]'
+    value: socks5h://localhost:1080
+- assert_disabled: '[data-testid="fleet-db-review"]'
+- click: '[data-testid="fleet-sftp-release-consent"]'
+- assert_enabled: '[data-testid="fleet-db-review"]'
+- click: '[data-testid="fleet-db-route-app"]'
+- assert_disabled: '[data-testid="fleet-db-review"]'
+- click: '[data-testid="fleet-sftp-release-consent"]'
+- select_option:
+    selector: '[data-testid="fleet-db-target"]'
+    value: ''
+- assert_not_visible: '[data-testid="fleet-sftp-release-consent"]'
+- select_option:
+    selector: '[data-testid="fleet-db-target"]'
+    value: dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+- assert_disabled: '[data-testid="fleet-db-review"]'
+- press:
+    selector: '[data-testid="fleet-sftp-release-consent"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-db-review"]'
+- click: '[data-testid="fleet-db-review"]'
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: /release.txt
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: 43 bytes
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: 169ea2b401c4164170b79ef85d15dfb84faf721db9e1049912fe01bea392b027
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: '2024-01-02T00:00:00.000Z'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: T-142
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: version, channel and status once
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: 90 seconds
+- press:
+    selector: '[data-testid="confirm-dialog-cancel"]'
+    key: Escape
+- assert_text:
+    selector: '[data-testid="fleet-db-notice"]'
+    contains: No SFTP connection was opened
+- assert_disabled: '[data-testid="fleet-db-review"]'
+- assert_focus_on: '[data-testid="fleet-sftp-release-consent"]'
+- press:
+    selector: '[data-testid="fleet-sftp-release-consent"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-db-review"]'
+- click: '[data-testid="fleet-db-review"]'
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: /release.txt
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: 43 bytes
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: 169ea2b401c4164170b79ef85d15dfb84faf721db9e1049912fe01bea392b027
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: '2024-01-02T00:00:00.000Z'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: T-142
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: version, channel and status once
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: 90 seconds
+- click: '[data-testid="confirm-dialog-confirm"]'
+- assert_text:
+    selector: '[data-testid="fleet-db-notice"]'
+    contains: Could not verify
+- assert_not_visible: '[data-testid="fleet-sftp-release-times"]'
+- assert_not_visible: '[data-testid="fleet-sftp-release-consent"]'
+- assert_disabled: '[data-testid="fleet-db-list"]'
+- click: '[data-testid="fleet-db-refresh"]'
+- assert_enabled: '[data-testid="fleet-db-list"]'
+- assert_no_runtime_errors: null
+- click: '[data-testid="agents-dispatch-open"]'
+- wait_for: '[data-testid="fleet-new-run-modal"]'
+- fill:
+    selector: '[data-testid="fleet-new-run-project"]'
+    value: sample
+- fill:
+    selector: '[data-testid="fleet-new-run-objective"]'
+    value: Review the approved public release status
+- press:
+    selector: '[data-testid="fleet-request-sftp-release"]'
+    key: Space
+- assert_text:
+    selector: '[data-testid="fleet-plan-scope"]'
+    contains: sftp.read_release
+- assert_text:
+    selector: '[data-testid="fleet-new-run-modal"]'
+    contains: only its version, channel and status
+- assert_disabled: '[data-testid="fleet-request-sftp-verify"]'
+- assert_disabled: '[data-testid="fleet-request-ssh-revision"]'
+- assert_disabled: '[data-testid="fleet-new-run-scope"]'
+- click: '[data-testid="fleet-new-run-submit"]'
+- wait_for: '[data-testid="fleet-approve-sftp-release"]'
+- assert_not_visible: '[data-testid="fleet-approve-sftp-verify"]'
+- assert_disabled: '[data-testid="fleet-plan-approve"]'
+- press:
+    selector: '[data-testid="fleet-approve-sftp-release"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-plan-approve"]'
+- click: '[data-testid="fleet-plan-cancel"]'
+- assert_not_visible: '[data-testid="fleet-approve-sftp-release"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=ssh-session&publicRelease=host
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-142"]'
+- click: '[data-testid="fleet-task-item-T-142"]'
+- assert_text:
+    selector: '[data-testid="fleet-db-session"]'
+    contains: Public SFTP release summary
+- assert_text:
+    selector: '[data-testid="fleet-db-history"]'
+    contains: remote outcome is unknown
+- assert_enabled: '[data-testid="fleet-db-list"]'
+- click: '[data-testid="fleet-db-list"]'
+- select_option:
+    selector: '[data-testid="fleet-db-target"]'
+    value: dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+- assert_text:
+    selector: '[data-testid="fleet-db-selection"]'
+    contains: release_reader@release.invalid:22
+- assert_text:
+    selector: '[data-testid="fleet-db-selection"]'
+    contains: /release.txt
+- assert_text:
+    selector: '[data-testid="fleet-db-selection"]'
+    contains: SHA256:AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE
+- assert_text:
+    selector: '[data-testid="fleet-remote-pin"]'
+    contains: 169ea2b401c4164170b79ef85d15dfb84faf721db9e1049912fe01bea392b027
+- assert_text:
+    selector: '[data-testid="fleet-remote-pin"]'
+    contains: 43 bytes
+- assert_text:
+    selector: '[data-testid="fleet-sftp-release-times"]'
+    contains: Root 2024-01-01T00:00:00.000Z
+- assert_text:
+    selector: '[data-testid="fleet-sftp-release-times"]'
+    contains: File 2024-01-02T00:00:00.000Z
+- assert_disabled: '[data-testid="fleet-db-review"]'
+- press:
+    selector: '[data-testid="fleet-sftp-release-consent"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-db-review"]'
+- click: '[data-testid="fleet-db-review"]'
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: trusted channel
+- press:
+    selector: '[data-testid="confirm-dialog-cancel"]'
+    key: Escape
+- assert_text:
+    selector: '[data-testid="fleet-db-notice"]'
+    contains: No SFTP connection was opened
+- assert_disabled: '[data-testid="fleet-db-review"]'
+- assert_focus_on: '[data-testid="fleet-sftp-release-consent"]'
+- press:
+    selector: '[data-testid="fleet-sftp-release-consent"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-db-review"]'
+- click: '[data-testid="fleet-db-review"]'
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: trusted channel
+- click: '[data-testid="confirm-dialog-confirm"]'
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: /release.txt
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: 43 bytes
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: 169ea2b401c4164170b79ef85d15dfb84faf721db9e1049912fe01bea392b027
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: '2024-01-02T00:00:00.000Z'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: T-142
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: version, channel and status once
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: 90 seconds
+- press:
+    selector: '[data-testid="confirm-dialog-cancel"]'
+    key: Escape
+- assert_text:
+    selector: '[data-testid="fleet-db-notice"]'
+    contains: No SFTP connection was opened
+- assert_disabled: '[data-testid="fleet-db-review"]'
+- assert_focus_on: '[data-testid="fleet-sftp-release-consent"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Bind one public snapshot and route. Revoke the old choice when either changes. Require distinct disclosure
+      and connection decisions.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-I18N-01
+    - UI-KEY-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-FOC-02
+    - UI-PAT-06
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-INP-01
+    - UI-INP-02
+    - UI-SEL-01
+    - UI-DLG-07
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 10
+    - 11
+    - 20
+    - 22
+    - 24
+    - 25
+    - 27
+    - 29
+    - 31
+    - 33
+    - 34
+    - 36
+    - 38
+    - 40
+    - 49
+    - 53
+    - 55
+    - 64
+    - 69
+    checkpoints:
+    - step: 3
+      expectation: Start the isolated fixture in the owner window.
+    - step: 5
+      expectation: Select the active release task.
+    - step: 7
+      expectation: Distinguish this operation from the equality check.
+    - step: 8
+      expectation: Never reinterpret a previous interruption as success.
+    - step: 9
+      expectation: The exact release grant permits choosing a registered target.
+    - step: 12
+      expectation: Display the saved principal and server before any disclosure.
+    - step: 13
+      expectation: Use the fixed direct child of the SFTP root.
+    - step: 14
+      expectation: Require prior verification of the full host key.
+    - step: 15
+      expectation: Bind the full file digest.
+    - step: 16
+      expectation: Bind the exact byte count.
+    - step: 17
+      expectation: Show the expected publication root time in UTC.
+    - step: 18
+      expectation: Distinguish the expected file modification time.
+    - step: 19
+      expectation: The disclosure checkbox starts clear.
+    - step: 21
+      expectation: Enable the exact target only after consent.
+    - step: 23
+      expectation: Switching to direct invalidates the prior route consent.
+    - step: 26
+      expectation: An invalid manual route cannot be approved.
+    - step: 28
+      expectation: Typing a valid proxy never implies consent.
+    - step: 30
+      expectation: Allow the per-feature route only after a new decision.
+    - step: 32
+      expectation: Returning to Settings clears the prior grant.
+    - step: 35
+      expectation: A missing target cannot retain disclosure.
+    - step: 37
+      expectation: Selecting the same target again also requires consent.
+    - step: 39
+      expectation: A separate owner decision is now available.
+    - step: 41
+      expectation: Default focus remains on the safe action.
+    - step: 42
+      expectation: Confirm the original file at the connection boundary.
+    - step: 43
+      expectation: Keep the length bound to the reviewed operation.
+    - step: 44
+      expectation: Check the full content digest again.
+    - step: 45
+      expectation: The expected file time cannot change in transit.
+    - step: 46
+      expectation: Name the receiving task.
+    - step: 47
+      expectation: Describe the limited one-time disclosure.
+    - step: 48
+      expectation: Specify the maximum retrieval interval.
+    - step: 50
+      expectation: Withdrawing consent never starts the reader.
+    - step: 51
+      expectation: Require a new publication decision after dismissal.
+    - step: 52
+      expectation: Focus returns to the disclosure checkbox.
+    - step: 54
+      expectation: A separate owner decision is now available.
+    - step: 56
+      expectation: Default focus remains on the safe action.
+    - step: 57
+      expectation: Confirm the original file at the connection boundary.
+    - step: 58
+      expectation: Keep the length bound to the reviewed operation.
+    - step: 59
+      expectation: Check the full content digest again.
+    - step: 60
+      expectation: The expected file time cannot change in transit.
+    - step: 61
+      expectation: Name the receiving task.
+    - step: 62
+      expectation: Describe the limited one-time disclosure.
+    - step: 63
+      expectation: Specify the maximum retrieval interval.
+    - step: 65
+      expectation: The renderer cannot supply a real SFTP response.
+    - step: 66
+      expectation: Hide the stale root and file selection.
+    - step: 67
+      expectation: Discard the old disclosure.
+    - step: 68
+      expectation: Require fresh status before retrying.
+    - step: 70
+      expectation: Allow a fresh selection only after readback.
+    - step: 71
+      expectation: Check the renderer after an unavailable remote connection.
+    results:
+    - 3
+    - 5
+    - 7
+    - 8
+    - 9
+    - 12
+    - 13
+    - 14
+    - 15
+    - 16
+    - 17
+    - 18
+    - 19
+    - 21
+    - 23
+    - 26
+    - 28
+    - 30
+    - 32
+    - 35
+    - 37
+    - 39
+    - 41
+    - 42
+    - 43
+    - 44
+    - 45
+    - 46
+    - 47
+    - 48
+    - 50
+    - 51
+    - 52
+    - 54
+    - 56
+    - 57
+    - 58
+    - 59
+    - 60
+    - 61
+    - 62
+    - 63
+    - 65
+    - 66
+    - 67
+    - 68
+    - 70
+    - 71
+  - id: R2
+    requirement: Keep scope selection exclusive from SFTP verification, SSH and write permissions. Require a separate review
+      of the plan.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-I18N-01
+    - UI-KEY-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-FOC-02
+    - UI-PAT-06
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-INP-01
+    - UI-INP-02
+    - UI-SEL-01
+    - UI-DLG-07
+    actions:
+    - 72
+    - 74
+    - 75
+    - 76
+    - 82
+    - 86
+    - 88
+    checkpoints:
+    - step: 73
+      expectation: Prepare a fresh plan.
+    - step: 77
+      expectation: Only the distinct release permission is requested.
+    - step: 78
+      expectation: Explain the public projection before saving.
+    - step: 79
+      expectation: The older comparison is independent.
+    - step: 80
+      expectation: Do not include terminal permissions.
+    - step: 81
+      expectation: Do not add worktree write access.
+    - step: 83
+      expectation: Present the release-specific permission review.
+    - step: 84
+      expectation: The older file comparison is not an approval substitute.
+    - step: 85
+      expectation: The owner has not yet accepted this plan.
+    - step: 87
+      expectation: Approve only the named plan.
+    - step: 89
+      expectation: Cancel the draft plan without running it.
+    - step: 90
+      expectation: Check the modal and plan view after dismissal.
+    results:
+    - 73
+    - 77
+    - 78
+    - 79
+    - 80
+    - 81
+    - 83
+    - 84
+    - 85
+    - 87
+    - 89
+    - 90
+  - id: R3
+    requirement: Require separate host identity resolution. A host decision alone cannot authorize sharing any file data.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-I18N-01
+    - UI-KEY-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-FOC-02
+    - UI-PAT-06
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-INP-01
+    - UI-INP-02
+    - UI-SEL-01
+    - UI-DLG-07
+    actions:
+    - 91
+    - 93
+    - 95
+    - 99
+    - 100
+    - 109
+    - 111
+    - 114
+    - 118
+    - 120
+    - 123
+    - 132
+    checkpoints:
+    - step: 92
+      expectation: Start the isolated fixture in the owner window.
+    - step: 94
+      expectation: Select the active release task.
+    - step: 96
+      expectation: Distinguish this operation from the equality check.
+    - step: 97
+      expectation: Never reinterpret a previous interruption as success.
+    - step: 98
+      expectation: The exact release grant permits choosing a registered target.
+    - step: 101
+      expectation: Display the saved principal and server before any disclosure.
+    - step: 102
+      expectation: Use the fixed direct child of the SFTP root.
+    - step: 103
+      expectation: Require prior verification of the full host key.
+    - step: 104
+      expectation: Bind the full file digest.
+    - step: 105
+      expectation: Bind the exact byte count.
+    - step: 106
+      expectation: Show the expected publication root time in UTC.
+    - step: 107
+      expectation: Distinguish the expected file modification time.
+    - step: 108
+      expectation: The disclosure checkbox starts clear.
+    - step: 110
+      expectation: A separate owner decision is now available.
+    - step: 112
+      expectation: Default focus remains on the safe action.
+    - step: 113
+      expectation: A previous host mismatch requires independent verification.
+    - step: 115
+      expectation: Withdrawing consent never starts the reader.
+    - step: 116
+      expectation: Require a new publication decision after dismissal.
+    - step: 117
+      expectation: Focus returns to the disclosure checkbox.
+    - step: 119
+      expectation: A separate owner decision is now available.
+    - step: 121
+      expectation: Default focus remains on the safe action.
+    - step: 122
+      expectation: No prior host acknowledgement is reused.
+    - step: 124
+      expectation: The final approval is still a separate safe-default dialog.
+    - step: 125
+      expectation: Confirm the original file at the connection boundary.
+    - step: 126
+      expectation: Keep the length bound to the reviewed operation.
+    - step: 127
+      expectation: Check the full content digest again.
+    - step: 128
+      expectation: The expected file time cannot change in transit.
+    - step: 129
+      expectation: Name the receiving task.
+    - step: 130
+      expectation: Describe the limited one-time disclosure.
+    - step: 131
+      expectation: Specify the maximum retrieval interval.
+    - step: 133
+      expectation: Withdrawing consent never starts the reader.
+    - step: 134
+      expectation: Require a new publication decision after dismissal.
+    - step: 135
+      expectation: Focus returns to the disclosure checkbox.
+    - step: 136
+      expectation: Check the renderer after the two different decisions.
+    results:
+    - 92
+    - 94
+    - 96
+    - 97
+    - 98
+    - 101
+    - 102
+    - 103
+    - 104
+    - 105
+    - 106
+    - 107
+    - 108
+    - 110
+    - 112
+    - 113
+    - 115
+    - 116
+    - 117
+    - 119
+    - 121
+    - 122
+    - 124
+    - 125
+    - 126
+    - 127
+    - 128
+    - 129
+    - 130
+    - 131
+    - 133
+    - 134
+    - 135
+    - 136
+  visual:
+  - check: Consent, UTC times, route and recipient remain visible in the owner window
+    method: manual
+    reason: Check narrow and wide layouts, long digest and fingerprint alignment, both themes and locales, font-size endpoints,
+      Tab order, Space on the checkbox, Escape on each dialog and visible return focus. Exercise IME while editing proxy fields.
+      Verify actual AppKit focus and shortcut delivery separately.
+  native:
+  - check: Use a matching hosted Linux instance for an actual transfer
+    method: external
+    reason: Run orchestration_native_sftp_public_release_uses_one_verified_snapshot in the dedicated --public-release mode
+      of the disposable OpenSSH fixture. Retain source, build and runner identity, eleven separate scenario outcomes, exact
+      chroot ownership, service read-only settings and single-consumption evidence. Inspect metadata-only history and independent
+      denial for changed hosts, timestamps, links, size, digest, modes, unexpected content, interrupted connection and withdrawal.
+  - check: Check the original main desktop owner and current CLI lease
+    method: external
+    reason: Use an isolated signed QA build with a nonproduction restricted SFTP account. Check effective daemon policy, no
+      ACL write access or extra hard links, exact credential identity, Settings, custom proxy and direct modes, no fallback,
+      read-only approval and withdrawal, lock and relaunch. Exercise sftp-read-release over original local IPC with matching
+      dispatch and lease. Inspect logs, backup, history and output for leakage. Do not infer persistent remote inode identity
+      from SFTP v3.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-BTN-01
+- UI-BTN-03
+- UI-BTN-04
+- UI-CHK-01
+- UI-CHK-03
+- UI-DLG-04
+- UI-DLG-06
+- UI-DLG-07
+- UI-FOC-02
+- UI-I18N-01
+- UI-INP-01
+- UI-INP-02
+- UI-KEY-01
+- UI-PAT-06
+- UI-SEL-01
