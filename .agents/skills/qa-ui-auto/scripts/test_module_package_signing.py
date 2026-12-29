@@ -86,7 +86,8 @@ class OfficialPackageSigningGuardTests(unittest.TestCase):
         workflow = yaml.safe_load((ROOT / ".github/workflows/qa-modular-packages.yml").read_text())
         guard = next(step["run"] for step in workflow["jobs"]["sign"]["steps"]
                      if step.get("name", "").startswith("Restrict QA signing"))
-        source = guard.split("\n", 1)[1].rsplit("\nPY", 1)[0]
+        self.assertEqual(guard, "python .github/scripts/qa_verify_module.py candidate")
+        checker = ROOT / ".github/scripts/qa_verify_module.py"
         scripts = root / "scripts"
         scripts.mkdir(exist_ok=True)
         for helper in ("local_voice_runtime.py", "sockscap_linux_resource.py", "sockscap_redirector_resource.py",
@@ -96,7 +97,8 @@ class OfficialPackageSigningGuardTests(unittest.TestCase):
             "QA_MODULE": module, "MODULE_PLATFORM": platform, "MODULE_SOURCE_SHA": "a" * 40,
             "MODULE_LEGACY_ROSTER": legacy_roster, "MODULE_LIFECYCLE": lifecycle,
         }):
-            exec(compile(source, "trusted-workflow-payload-guard", "exec"), {})
+            with patch.object(sys, "argv", [str(checker), "candidate"]):
+                runpy.run_path(str(checker), run_name="__main__")
 
     def seed_macos_redirector(self, root, payload):
         resource = Path("resources/macos/redirector/0.12.11")
@@ -393,16 +395,21 @@ class OfficialPackageSigningGuardTests(unittest.TestCase):
         from qa_ui_auto.ci_lanes import APPLE_HOSTS
         self.assertEqual(APPLE_HOSTS, {"calculator", "rdp-server", "taoffice-video", "taoffice-excel"})
         for name, job in jobs.items():
-            if (job.get("uses") != "./.github/workflows/qa-modular-packages.yml"
-                    or not job.get("with", {}).get("native_macos_signing")):
-                continue
-            with self.subTest(job=name):
-                for secret in ("APPLE_CERTIFICATE", "APPLE_CERTIFICATE_PASSWORD", "APPLE_SIGNING_IDENTITY"):
-                    if name.startswith("packages-macos-"):
-                        self.assertEqual(job["secrets"].get(secret),
-                                         "${{ matrix.apple && secrets." + secret + " || '' }}")
+            for secret in ("APPLE_CERTIFICATE", "APPLE_CERTIFICATE_PASSWORD", "APPLE_SIGNING_IDENTITY"):
+                with self.subTest(job=name, secret=secret):
+                    if name in ("packages-macos-shared", "packages-macos-independent"):
+                        self.assertEqual(job["uses"], "./.github/workflows/qa-macos-packages.yml")
+                        wave = name.rsplit("-", 1)[-1]
+                        self.assertEqual(job["secrets"][secret],
+                            "${{ contains(needs.plan.outputs.macos_" + wave + ", '\"apple\":true') && secrets." + secret + " || '' }}")
                     else:
-                        self.assertNotIn(secret, job["secrets"])
+                        self.assertNotIn(secret, job.get("secrets", {}))
+        group = yaml.safe_load((ROOT / ".github/workflows/qa-macos-packages.yml").read_text())["jobs"]
+        matrix = group["packages"]
+        self.assertEqual(matrix["with"]["native_macos_signing"], "${{ matrix.apple }}")
+        for secret in ("APPLE_CERTIFICATE", "APPLE_CERTIFICATE_PASSWORD", "APPLE_SIGNING_IDENTITY"):
+            self.assertEqual(matrix["secrets"][secret],
+                             "${{ matrix.apple && !inputs.apple_batch && secrets." + secret + " || '' }}")
 
     def test_visio_stages_the_verified_drawio_editor_and_licenses(self):
         helpers = runpy.run_path(str(ROOT / "scripts/stage-vnc-frontend.py"))

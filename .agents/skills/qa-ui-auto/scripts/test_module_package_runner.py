@@ -40,7 +40,12 @@ class OfficialPackageRunnerTests(unittest.TestCase):
                                  if step.get("uses") == "./.github/actions/qa-unsigned-module")
                     steps = steps[:index] + composite["runs"]["steps"]
                 setup = next(i for i, step in enumerate(steps) if step.get("uses", "").startswith("actions/setup-python@"))
-                verifier = next(i for i, step in enumerate(steps) if "project_source" in step.get("run", ""))
+                if workflow is self.workflow and job == "sign":
+                    verifier = next(i for i, step in enumerate(steps)
+                                    if step.get("run") == "python .github/scripts/qa_verify_module.py candidate")
+                    self.assertIn("from project_source import verify", (ROOT / ".github/scripts/qa_verify_module.py").read_text())
+                else:
+                    verifier = next(i for i, step in enumerate(steps) if "project_source" in step.get("run", ""))
                 self.assertLess(setup, verifier)
                 self.assertEqual(steps[setup]["if"], selector + " == 'taoffice-project'")
                 self.assertEqual(steps[setup]["with"]["python-version"], "3.12")

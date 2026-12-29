@@ -40,6 +40,9 @@ class WaitArtifactTests(unittest.TestCase):
                 os_name = wait.PLATFORMS[platform]
                 caller = jobs[f"packages-{os_name}-independent"]
                 self.assertIn(f"packages-{os_name}-independent", jobs["summarize"]["needs"])
+                if os_name == "macos":
+                    self.assertEqual(caller["uses"], "./.github/workflows/qa-macos-packages.yml")
+                    caller = yaml.safe_load((ROOT / caller["uses"]).read_text())["jobs"]["packages"]
                 self.assertEqual(caller["name"], "${{ matrix.caller }}")
                 self.assertEqual(caller["with"]["module"], "${{ matrix.module }}")
                 self.assertEqual(caller["with"]["artifact_key"], "${{ matrix.key }}")
@@ -74,6 +77,26 @@ class WaitArtifactTests(unittest.TestCase):
         self.assertEqual(wait.producer_result(MAIL, [job("signed-mail / source", "failure")]), "failure")
         self.assertEqual(wait.producer_result(MAIL, [job("signed-mail / desktop-frontend / frontend", "timed_out")]),
                          "timed_out")
+
+    def test_apple_batch_replaces_only_the_matching_deferred_darwin_signers(self):
+        batch = "packages-macos-shared / Sign Apple ARM64 hosts"
+        for cap in ("signed-local-rdp", "signed-calculator", "signed-taoffice-excel", "signed-taoffice-video"):
+            item, = wait.packages("darwin-aarch64", "key", [cap])
+            skipped = job("packages-macos-shared / " + item.signer, "skipped")
+            self.assertEqual(wait.producer_result(item, [skipped, job(batch, "skipped")]), "skipped")
+            self.assertIsNone(wait.producer_result(item, [skipped, job(batch)]))
+            for state in ("success", "cancelled", "failure"):
+                self.assertEqual(wait.producer_result(item, [skipped, job(batch, state)]), state)
+            failed = job("packages-macos-shared / " + item.builder, "failure")
+            self.assertEqual(wait.producer_result(item, [job(batch, "success"), skipped, failed]), "failure")
+            for platform in ("darwin-x86_64", "windows-x86_64", "linux-x86_64"):
+                other, = wait.packages(platform, "key", [cap])
+                self.assertIsNone(wait.producer_result(other, [job(batch, "failure")]))
+        mac_mail, = wait.packages("darwin-aarch64", "key", ["signed-mail"])
+        self.assertIsNone(wait.producer_result(mac_mail, [job(batch, "failure")]))
+        for wave in ("shared", "independent"):
+            self.assertEqual(wait.producer_result(mac_mail, [
+                job(f"packages-macos-{wave} / " + mac_mail.signer, "cancelled")]), "cancelled")
 
     def test_gh_nonzero_304_is_cached_per_page_and_retry_does_not_lose_pages(self):
         page = {"artifacts": [{"id": i} for i in range(100)]}

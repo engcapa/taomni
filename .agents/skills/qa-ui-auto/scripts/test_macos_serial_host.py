@@ -131,8 +131,8 @@ class MacSerialHostTests(unittest.TestCase):
         self.assertEqual([(row["caller"], row["key"]) for row in producers],
                          [("signed-mail-macos", "test-mail")])
         self.assertIn("packages-macos-independent", root["summarize"]["needs"])
-        self.assertEqual(root["packages-macos-independent"]["strategy"]["matrix"],
-                         "${{ fromJSON(needs.plan.outputs.macos_independent) }}")
+        self.assertEqual(root["packages-macos-independent"]["with"]["matrix"],
+                         "${{ needs.plan.outputs.macos_independent }}")
         self.assertEqual(execute["with"]["matrix"],
                          "${{ needs.plan.outputs.macos_inline == 'true' && needs.plan.outputs.macos_inline_matrix || needs.plan.outputs.macos_early }}")
         self.assertEqual(execute["with"]["inline_macos_build"],"${{ needs.plan.outputs.macos_inline == 'true' }}")

@@ -16,6 +16,8 @@ def main():
         required.add("execute-linux-native-after-browser")
     if outputs.get("macos_batch"):
         required.update({"macos-exports", "macos-hosts"})
+    if outputs.get("macos_apple_batch") == "true":
+        required.add("packages-macos-shared")
     if outputs.get("macos_native_browser") == "true":
         required.update({"execute-macos-native", "execute-macos-native-extra"})
     if outputs.get("macos_peer_matrix"):
@@ -27,6 +29,11 @@ def main():
     failures = {name for name, status in jobs.items() if status not in ("success", "skipped")}
     failures.update(name for name in required if jobs.get(name) != "success")
     missing = {}
+    if outputs.get("macos_apple_batch") == "true":
+        signing = needs.get("packages-macos-shared", {}).get("outputs") or {}
+        if signing.get("apple_signed") != "true":
+            missing["packages-macos-shared"] = ["apple_signed"]
+            failures.add("packages-macos-shared")
     for name, keys in (("macos-hosts", ("runtime_ready", "hosts_built")),
                        ("macos-exports", ("runtime_ready", "hosts_ready"))):
         if name in required:

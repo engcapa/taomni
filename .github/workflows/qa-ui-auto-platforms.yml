@@ -298,7 +298,7 @@ jobs:
           persist-credentials: false
       - name: Verify the workflow revision's macOS allocation contracts
         if: ${{ !cancelled() && steps.tool-deps.outcome == 'success' }}
-        run: python -m unittest test_ci_macos_peer test_ci_macos_browser test_ci_macos_exports
+        run: python -m unittest test_ci_macos_peer test_ci_macos_browser test_ci_macos_exports test_ci_apple_signing
 
   plan:
     runs-on: ubuntu-24.04
@@ -327,6 +327,7 @@ jobs:
       macos_independent: ${{ steps.lanes.outputs.macos_independent }}
       macos_batch: ${{ steps.lanes.outputs.macos_batch }}
       macos_host_matrix: ${{ steps.lanes.outputs.macos_host_matrix }}
+      macos_apple_batch: ${{ steps.lanes.outputs.macos_apple_batch }}
       macos_native_browser: ${{ steps.lanes.outputs.macos_native_browser }}
       linux_build_matrix: ${{ steps.plan.outputs.linux_build_matrix }}
       has_linux_native: ${{ steps.plan.outputs.has_linux_native }}
@@ -494,28 +495,23 @@ jobs:
       host_matrix: ${{ needs.plan.outputs.macos_host_matrix }}
 
   packages-macos-shared:
-    name: ${{ matrix.caller }}
     needs: [plan, macos-exports]
     if: ${{ !cancelled() && needs.plan.result == 'success' && github.event_name != 'pull_request' && needs.plan.outputs.macos_shared != '' }}
-    strategy:
-      fail-fast: false
-      max-parallel: ${{ needs.plan.outputs.macos_batch != '' && 3 || 2 }}
-      matrix: ${{ fromJSON(needs.plan.outputs.macos_shared) }}
-    uses: ./.github/workflows/qa-modular-packages.yml
-    with: &macos-module-inputs
+    uses: ./.github/workflows/qa-macos-packages.yml
+    with:
       head: ${{ needs.plan.outputs.head }}
-      module: ${{ matrix.module }}
-      artifact_key: ${{ matrix.key }}
+      artifact_key: ${{ needs.plan.outputs.artifact_key }}
       macos_runner: ${{ inputs.macos_runner || 'macos-15' }}
       native_builds: ${{ needs.plan.outputs.macos_build_matrix }}
-      staged_macos_host: ${{ matrix.staged }}
-      native_macos_signing: ${{ matrix.apple }}
-    secrets: &qa-macos-signing
+      matrix: ${{ needs.plan.outputs.macos_shared }}
+      max_parallel: ${{ needs.plan.outputs.macos_batch != '' && 3 || 2 }}
+      apple_batch: ${{ needs.plan.outputs.macos_apple_batch == 'true' }}
+    secrets:
       TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
       TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-      APPLE_CERTIFICATE: ${{ matrix.apple && secrets.APPLE_CERTIFICATE || '' }}
-      APPLE_CERTIFICATE_PASSWORD: ${{ matrix.apple && secrets.APPLE_CERTIFICATE_PASSWORD || '' }}
-      APPLE_SIGNING_IDENTITY: ${{ matrix.apple && secrets.APPLE_SIGNING_IDENTITY || '' }}
+      APPLE_CERTIFICATE: ${{ contains(needs.plan.outputs.macos_shared, '"apple":true') && secrets.APPLE_CERTIFICATE || '' }}
+      APPLE_CERTIFICATE_PASSWORD: ${{ contains(needs.plan.outputs.macos_shared, '"apple":true') && secrets.APPLE_CERTIFICATE_PASSWORD || '' }}
+      APPLE_SIGNING_IDENTITY: ${{ contains(needs.plan.outputs.macos_shared, '"apple":true') && secrets.APPLE_SIGNING_IDENTITY || '' }}
 
   packages-linux-independent:
     name: ${{ matrix.caller }}
@@ -540,18 +536,22 @@ jobs:
     secrets: *qa-module-signing
 
   packages-macos-independent:
-    name: ${{ matrix.caller }}
     needs: [plan, macos-exports, packages-macos-shared]
-    if: >-
-      ${{ !cancelled() && needs.plan.result == 'success' && github.event_name != 'pull_request'
-      && needs.plan.outputs.macos_independent != '' }}
-    strategy:
-      fail-fast: false
-      max-parallel: 2
-      matrix: ${{ fromJSON(needs.plan.outputs.macos_independent) }}
-    uses: ./.github/workflows/qa-modular-packages.yml
-    with: *macos-module-inputs
-    secrets: *qa-macos-signing
+    if: ${{ !cancelled() && needs.plan.result == 'success' && github.event_name != 'pull_request' && needs.plan.outputs.macos_independent != '' }}
+    uses: ./.github/workflows/qa-macos-packages.yml
+    with:
+      head: ${{ needs.plan.outputs.head }}
+      artifact_key: ${{ needs.plan.outputs.artifact_key }}
+      macos_runner: ${{ inputs.macos_runner || 'macos-15' }}
+      native_builds: ${{ needs.plan.outputs.macos_build_matrix }}
+      matrix: ${{ needs.plan.outputs.macos_independent }}
+      max_parallel: 2
+    secrets:
+      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+      APPLE_CERTIFICATE: ${{ contains(needs.plan.outputs.macos_independent, '"apple":true') && secrets.APPLE_CERTIFICATE || '' }}
+      APPLE_CERTIFICATE_PASSWORD: ${{ contains(needs.plan.outputs.macos_independent, '"apple":true') && secrets.APPLE_CERTIFICATE_PASSWORD || '' }}
+      APPLE_SIGNING_IDENTITY: ${{ contains(needs.plan.outputs.macos_independent, '"apple":true') && secrets.APPLE_SIGNING_IDENTITY || '' }}
 
   taoffice-visio-browser-frontend:
     needs: plan

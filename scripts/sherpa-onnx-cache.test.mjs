@@ -45,7 +45,18 @@ test("Local Voice packages refresh Sherpa state after restoring Rust caches", ()
     assert(caller.includes(`uses: ${action}`));
     checkVoiceBuild(setup + caller.replace(`uses: ${action}`, () => recipe), "${{ fromJSON(inputs.target).target }}");
   }
-  assert(qa.includes("verify_runtime("));
+  const guardPath = ".github/scripts/qa_verify_module.py";
+  const guard = readFileSync(new URL(`../${guardPath}`, import.meta.url), "utf8");
+  assert(guard.includes("from local_voice_runtime import runtime_files, verify_runtime"));
+  assert(guard.includes("verify_runtime(slug, platform, payload)"));
+  const signer = qa.split("\n  sign:\n")[1];
+  const verify = signer.indexOf(`run: python ${guardPath} candidate`);
+  assert(verify > 0 && verify < signer.indexOf("TAURI_SIGNING_PRIVATE_KEY:"));
+  const apple = readFileSync(new URL("../.github/actions/qa-stage-apple/action.yml", import.meta.url), "utf8");
+  assert(apple.includes(`python ${guardPath} "$candidate"`));
+  const batchSigner = workflow("qa-macos-packages").split("\n  apple:\n")[1];
+  const stage = batchSigner.lastIndexOf("uses: ./.github/actions/qa-stage-apple");
+  assert(stage > 0 && stage < batchSigner.indexOf("APPLE_CERTIFICATE:"));
   assert(!workflow("release").includes("run: node scripts/refresh-sherpa-onnx-cache.mjs"));
 });
 

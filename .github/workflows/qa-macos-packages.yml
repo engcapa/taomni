@@ -1,0 +1,184 @@
+name: QA macOS package producers
+
+on:
+  workflow_call:
+    inputs:
+      head: {type: string, required: true}
+      matrix: {type: string, required: true}
+      artifact_key: {type: string, required: true}
+      macos_runner: {type: string, required: true}
+      native_builds: {type: string, required: true}
+      max_parallel: {type: number, default: 2}
+      apple_batch: {type: boolean, default: false}
+    secrets:
+      TAURI_SIGNING_PRIVATE_KEY: {required: true}
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: {required: false}
+      APPLE_CERTIFICATE: {required: false}
+      APPLE_CERTIFICATE_PASSWORD: {required: false}
+      APPLE_SIGNING_IDENTITY: {required: false}
+    outputs:
+      apple_signed:
+        value: ${{ jobs.apple.outputs.apple_signed }}
+
+permissions:
+  contents: read
+  actions: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  packages:
+    name: ${{ matrix.caller }}
+    if: github.event_name != 'pull_request'
+    strategy:
+      fail-fast: false
+      max-parallel: ${{ inputs.max_parallel }}
+      matrix: ${{ fromJSON(inputs.matrix) }}
+    uses: ./.github/workflows/qa-modular-packages.yml
+    with:
+      head: ${{ inputs.head }}
+      module: ${{ matrix.module }}
+      artifact_key: ${{ matrix.key }}
+      macos_runner: ${{ inputs.macos_runner }}
+      native_builds: ${{ inputs.native_builds }}
+      staged_macos_host: ${{ matrix.staged }}
+      native_macos_signing: ${{ matrix.apple }}
+      defer_apple_signing: ${{ inputs.apple_batch && matrix.apple }}
+    secrets:
+      TAURI_SIGNING_PRIVATE_KEY: ${{ !(inputs.apple_batch && matrix.apple) && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ !(inputs.apple_batch && matrix.apple) && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
+      APPLE_CERTIFICATE: ${{ matrix.apple && !inputs.apple_batch && secrets.APPLE_CERTIFICATE || '' }}
+      APPLE_CERTIFICATE_PASSWORD: ${{ matrix.apple && !inputs.apple_batch && secrets.APPLE_CERTIFICATE_PASSWORD || '' }}
+      APPLE_SIGNING_IDENTITY: ${{ matrix.apple && !inputs.apple_batch && secrets.APPLE_SIGNING_IDENTITY || '' }}
+
+  apple:
+    name: Sign Apple ARM64 hosts
+    needs: packages
+    if: >-
+      inputs.apple_batch && needs.packages.result == 'success' &&
+      github.event_name == 'workflow_dispatch' && github.repository == 'engcapa/taomni' &&
+      startsWith(github.ref, 'refs/heads/') && inputs.head == github.sha && inputs.head == github.workflow_sha &&
+      github.workflow_ref == format('{0}/.github/workflows/qa-ui-auto-platforms.yml@{1}', github.repository, github.ref) &&
+      (inputs.macos_runner == 'macos-15' || inputs.macos_runner == 'macos-26')
+    runs-on: ${{ inputs.macos_runner == 'macos-26' && 'macos-26' || 'macos-15' }}
+    timeout-minutes: 30
+    outputs:
+      apple_signed: >-
+        ${{ steps.upload-rdp-server.outcome == 'success' && steps.upload-calculator.outcome == 'success' &&
+        steps.upload-taoffice-excel.outcome == 'success' && steps.upload-taoffice-video.outcome == 'success' }}
+    env:
+      PYTHONPATH: .agents/skills/qa-ui-auto/scripts
+      MODULE_SOURCE_SHA: ${{ github.sha }}
+      MODULE_PLATFORM: darwin-aarch64
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.workflow_sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Compile trusted signer without private-key environment
+        run: |
+          cargo test --manifest-path scripts/plugin-package/Cargo.toml --lib --locked
+          cargo build --manifest-path scripts/plugin-package/Cargo.toml --release --locked
+      - uses: actions/download-artifact@v4
+        with:
+          name: qa-selection-${{ inputs.artifact_key }}
+          path: qa-ui-auto-report
+      - name: Bind the four official Apple modules to this invocation
+        id: approved
+        env:
+          QA_SIGNING_RUNNER: ${{ inputs.macos_runner }}
+          QA_ARTIFACT_KEY: ${{ inputs.artifact_key }}
+          QA_SHARED_MATRIX: ${{ inputs.matrix }}
+          QA_NATIVE_BUILDS: ${{ inputs.native_builds }}
+          QA_WORKFLOW_SHA: ${{ github.workflow_sha }}
+        run: python -m qa_ui_auto.ci_apple_signing
+      - name: Verify rdp-server
+        id: stage-rdp-server
+        uses: ./.github/actions/qa-stage-apple
+        with:
+          module: rdp-server
+          recipe: ${{ steps.approved.outputs.rdp-server }}
+      - name: Verify calculator
+        id: stage-calculator
+        uses: ./.github/actions/qa-stage-apple
+        with:
+          module: calculator
+          recipe: ${{ steps.approved.outputs.calculator }}
+      - name: Verify taoffice-excel
+        id: stage-taoffice-excel
+        uses: ./.github/actions/qa-stage-apple
+        with:
+          module: taoffice-excel
+          recipe: ${{ steps.approved.outputs.taoffice-excel }}
+      - name: Verify taoffice-video
+        id: stage-taoffice-video
+        uses: ./.github/actions/qa-stage-apple
+        with:
+          module: taoffice-video
+          recipe: ${{ steps.approved.outputs.taoffice-video }}
+      - name: Import the fixed macOS signing identity
+        env:
+          RELEASE_PLATFORM: macOS
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          MACOS_SIGNING_CERT_SHA1: ${{ vars.MACOS_SIGNING_CERT_SHA1 }}
+        run: node scripts/configure-release-signing.mjs
+      - name: Sign and verify the selected hosts with the fixed certificate
+        env:
+          MODULES: ${{ steps.approved.outputs.modules }}
+          LIFECYCLE: ${{ steps.approved.outputs.lifecycle }}
+        run: |
+          for slug in $MODULES; do
+            lifecycle=false
+            if [[ " $LIFECYCLE " == *" $slug "* ]]; then lifecycle=true; fi
+            QA_MODULE="$slug" MODULE_LIFECYCLE="$lifecycle" bash .github/scripts/qa-sign-host.sh "qa-apple/$slug"
+          done
+      - name: Clean temporary macOS signing keychain
+        if: always() && env.MACOS_SIGNING_WORK_DIR != ''
+        run: node scripts/configure-release-signing.mjs --cleanup-macos
+      - name: Sign and independently verify all business packages and lifecycle variants
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          MODULES: ${{ steps.approved.outputs.modules }}
+          LIFECYCLE: ${{ steps.approved.outputs.lifecycle }}
+        run: |
+          for slug in $MODULES; do
+            lifecycle=false
+            if [[ " $LIFECYCLE " == *" $slug "* ]]; then lifecycle=true; fi
+            QA_MODULE="$slug" MODULE_LIFECYCLE="$lifecycle" bash .github/scripts/qa-sign-business.sh "qa-apple/$slug"
+          done
+      - name: Upload rdp-server
+        id: upload-rdp-server
+        uses: ./.github/actions/qa-upload-apple
+        with:
+          module: rdp-server
+          recipe: ${{ steps.approved.outputs.rdp-server }}
+      - name: Upload calculator
+        id: upload-calculator
+        uses: ./.github/actions/qa-upload-apple
+        with:
+          module: calculator
+          recipe: ${{ steps.approved.outputs.calculator }}
+      - name: Upload taoffice-excel
+        id: upload-taoffice-excel
+        uses: ./.github/actions/qa-upload-apple
+        with:
+          module: taoffice-excel
+          recipe: ${{ steps.approved.outputs.taoffice-excel }}
+      - name: Upload taoffice-video
+        id: upload-taoffice-video
+        uses: ./.github/actions/qa-upload-apple
+        with:
+          module: taoffice-video
+          recipe: ${{ steps.approved.outputs.taoffice-video }}

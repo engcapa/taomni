@@ -12,7 +12,7 @@ from typing import NamedTuple
 import zipfile
 
 from ci_live_shards import GitHubArtifacts
-from qa_ui_auto.ci_lanes import MODULES
+from qa_ui_auto.ci_lanes import APPLE_HOSTS, MODULES
 
 
 PLATFORMS = {"linux-x86_64": "linux", "windows-x86_64": "windows",
@@ -51,8 +51,17 @@ def packages(platform: str, key: str, capabilities: list[str]) -> list[Package]:
 def producer_result(package: Package, jobs: list[dict]) -> str | None:
     """Only the target builder, signer or a shared prerequisite can block this package."""
     prefix = package.caller + " / "
+    apple = package.signer.endswith(" (darwin-aarch64)") and any(
+        f" / Sign official {slug} (" in package.signer for slug in APPLE_HOSTS)
+    # The full, pinned ARM64 matrix defers only four individual signing
+    # jobs to one isolated Mac. Their original source/build jobs still gate
+    # the corresponding package, and every consumer needs its exact upload.
+    batch = next((j for j in jobs if apple and j["name"] == "packages-macos-shared / Sign Apple ARM64 hosts"
+                  and j.get("conclusion") != "skipped"), None)
     for job in jobs:
         name = job["name"]
+        for outer in ("packages-macos-shared", "packages-macos-independent"):
+            name = name.removeprefix(outer + " / ")
         # Matrix callers include the platform in their display name. Keep
         # matching old producer names for existing reusable callers.
         platform = next(os_name for target, os_name in PLATFORMS.items()
@@ -64,6 +73,8 @@ def producer_result(package: Package, jobs: list[dict]) -> str | None:
             continue
         conclusion = job["conclusion"]
         if name == package.signer:
+            if batch and conclusion == "skipped":
+                continue
             return conclusion
         if name == package.caller and conclusion in FAILED | {"skipped"}:
             return conclusion
@@ -75,6 +86,8 @@ def producer_result(package: Package, jobs: list[dict]) -> str | None:
             continue
         if name.startswith(prefix) and conclusion in FAILED:
             return conclusion
+    if batch and batch["status"] == "completed":
+        return batch["conclusion"]
     return None
 
 

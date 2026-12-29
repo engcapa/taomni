@@ -215,8 +215,8 @@ Explicit serial selections, focused selected cases and modular release plans
 retain their existing selection and runtime identities. Weights for passing
 native cases from run 52103847374 were refreshed with refresh_qa_durations.py.
 
-Each module/target pair has its own build and sign chain. A missing target
-cannot stall another platform's signature. The early matrix starts on runtime
+Each module/target pair has separate build and signature evidence. A missing
+target cannot stall another platform's signature. The early matrix starts on runtime
 availability with up to four Linux and two Windows slots for broad signed runs.
 For long four-desktop Linux runs the second matrix can reuse four frontend
 slots as described below. Other extra matrices open up to four Linux and two
@@ -233,10 +233,11 @@ uploads its current, previous and roster variants. On pinned manual full
 runs the producer can then run the first unsigned native and browser pair
 from clean checkouts. A bounded Linux check verifies the runtime and candidate
 uploads for this invocation, releasing consumers before those tests finish.
-Each signer still verifies its own input in isolation. Frontend-only modules
-keep Linux builders. The producer, both export checks and every nonempty
-signing matrix must succeed. Previous lifecycle hosts require distinct bytes,
-including hello-plugin. The handshake fixture uses the current host.
+When all four Apple hosts share this plan, one isolated signer checks every
+candidate and UI receipt before importing the fixed certificate. Each module
+keeps separate signed packages and Apple evidence. The producer, export checks,
+all signing jobs and uploads must succeed. Lifecycle versions require distinct
+hosts. The handshake fixture uses the current host.
 An unassigned runner can fail even with one pending request. Queue duration
 alone cannot identify a capacity failure. Check the job annotations.
 The other browser platforms do not wait. Frontend checkouts use one commit for

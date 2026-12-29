@@ -168,6 +168,23 @@ def reserve_producer(plan, sha, groups):
     return None
 
 
+def apple_recipes(shared, batch):
+    """Only one complete set of shared, staged business hosts uses the Apple signing job."""
+    selected = [row for row in shared if row["apple"]]
+    if len(selected) != len(APPLE_HOSTS) or {r["module"] for r in selected} != APPLE_HOSTS:
+        return {}
+    recipes = {}
+    for row in selected:
+        slug = row["module"]
+        target = batch.get(slug)
+        if (not target or row["key"] != target["key"] or target["legacy_roster"]
+                or target["platform"] != "darwin-aarch64" or target["target"] != "aarch64-apple-darwin"
+                or target["host_package"] != f"taomni-plugin-{slug}"):
+            return {}
+        recipes[slug] = target
+    return recipes
+
+
 def main():
     plan = json.loads(Path("qa-ui-auto-report/selection.json").read_text(encoding="utf-8"))
     batch = macos_batch(plan, os.environ["QA_ARTIFACT_KEY"], os.environ.get("GITHUB_SHA", ""))
@@ -189,6 +206,8 @@ def main():
                     primary = reserve_producer(plan, os.environ["GITHUB_SHA"], groups)
                 producer = json.dumps({"include": [primary]}, separators=(",", ":")) if primary else ""
                 print(f"macos_host_matrix={producer}", file=out)
+                signing = bool(primary and apple_recipes(groups["shared"], batch))
+                print(f"macos_apple_batch={str(signing).lower()}", file=out)
                 print(f"macos native shard on build host: {primary['id'] if primary else 'none'}")
                 print(f"macos_native_browser={str(attached).lower()}", file=out)
                 print(f"macos native allocations with browser followups: {4 if attached else 0}")

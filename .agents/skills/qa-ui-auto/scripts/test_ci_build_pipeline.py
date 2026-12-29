@@ -124,16 +124,24 @@ class BuildPipelineTests(unittest.TestCase):
             for lane in ("shared", "independent"):
                 producer = f"packages-{platform}-{lane}"
                 self.assertIn(producer, jobs["summarize"]["needs"])
-                self.assertFalse(jobs[producer]["strategy"]["fail-fast"])
+                matrix = jobs[producer]
                 if platform == "macos":
                     cap = "${{ needs.plan.outputs.macos_batch != '' && 3 || 2 }}" if lane == "shared" else 2
-                    self.assertEqual(jobs[producer]["strategy"]["max-parallel"], cap)
+                    self.assertEqual(jobs[producer]["with"]["max_parallel"], cap)
                     self.assertIn("macos-exports", jobs[producer]["needs"])
-                    self.assertEqual(jobs[producer]["with"]["staged_macos_host"], "${{ matrix.staged }}")
+                    self.assertEqual(jobs[producer]["uses"], "./.github/workflows/qa-macos-packages.yml")
+                    self.assertEqual(jobs[producer]["with"]["matrix"], "${{ needs.plan.outputs.macos_" + lane + " }}")
+                    matrix = yaml.safe_load((ROOT / jobs[producer]["uses"]).read_text())["jobs"]["packages"]
+                    self.assertEqual(matrix["strategy"]["matrix"], "${{ fromJSON(inputs.matrix) }}")
+                    self.assertEqual(matrix["strategy"]["max-parallel"], "${{ inputs.max_parallel }}")
+                    self.assertEqual(matrix["with"]["staged_macos_host"], "${{ matrix.staged }}")
+                    self.assertEqual(matrix["with"]["native_builds"], "${{ inputs.native_builds }}")
+                else:
+                    self.assertEqual(matrix["strategy"]["matrix"],
+                                     "${{ fromJSON(needs.plan.outputs." + platform + "_" + lane + ") }}")
+                self.assertFalse(matrix["strategy"]["fail-fast"])
                 self.assertEqual(jobs[producer]["with"]["native_builds"],
                                  "${{ needs.plan.outputs." + platform + "_build_matrix }}")
-                self.assertEqual(jobs[producer]["strategy"]["matrix"],
-                                 "${{ fromJSON(needs.plan.outputs." + platform + "_" + lane + ") }}")
                 self.assertIn("github.event_name != 'pull_request'", jobs[producer]["if"])
             extra = f"execute-{platform}-native-extra"
             self.assertIn(extra, jobs["summarize"]["needs"])
