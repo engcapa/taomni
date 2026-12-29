@@ -12,7 +12,7 @@ enum Action<'a> {
     },
 }
 
-fn valid(id: &str) -> bool {
+pub(super) fn valid(id: &str) -> bool {
     uuid::Uuid::parse_str(id).is_ok_and(|v| {
         v.get_version_num() == 4 && v.get_variant() == uuid::Variant::RFC4122 && v.to_string() == id
     })
@@ -43,7 +43,7 @@ fn option(args: &[String]) -> Option<Action<'_>> {
 }
 
 #[cfg(any(windows, test))]
-fn digest(path: &str, id: &str, evidence: &[u8]) -> String {
+pub(super) fn digest(path: &str, id: &str, evidence: &[u8]) -> String {
     use sha2::{Digest, Sha256};
     let mut hash = Sha256::new();
     hash.update(b"taomni.profile-privacy.agent-previous.v1\0");

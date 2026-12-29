@@ -6,7 +6,8 @@ use crate::staged_archive::{DATABASE, Profile, Staged, StagedArchiveReview};
 #[path = "windows_previous_agent.rs"]
 mod previous;
 pub use previous::{
-    inspect_previous_agents, list_previous_agents_offline, review_previous_agent_acl,
+    inspect_previous_agents, inspect_restore_parents, list_previous_agents_offline,
+    list_restore_parents_offline, review_previous_agent_acl, review_restore_parent_acl,
 };
 
 const DATABASES: &str = "databases";

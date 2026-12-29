@@ -5,6 +5,8 @@ use std::process::ExitCode;
 
 #[path = "profile_previous.rs"]
 mod previous;
+#[path = "profile_restore_parent.rs"]
+mod restore_parent;
 #[path = "profile_staging.rs"]
 mod staging;
 
@@ -35,6 +37,14 @@ fn failure(code: &str, status: u8) -> ExitCode {
 }
 
 pub(super) fn run(args: &[String]) -> ExitCode {
+    if args.first().is_some_and(|scope| {
+        matches!(
+            scope.as_str(),
+            "--agent-restore-parent-list" | "--agent-restore-parent"
+        )
+    }) {
+        return restore_parent::run(args);
+    }
     if args
         .first()
         .is_some_and(|scope| matches!(scope.as_str(), "--agent-previous-list" | "--agent-previous"))

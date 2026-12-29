@@ -65,19 +65,80 @@ export function validPreviousAgents(value: unknown, id: string): value is Previo
   return true;
 }
 
-// The inspector accepts a request identity and a cancellation flag only.
-// It cannot mint a restore approval or a CLI protection receipt.
-export async function inspectPreviousAgents(signal: AbortSignal) {
+export interface RestoreParentEntry {
+  id: string;
+  files: string[];
+  databaseBytes: string;
+  numberedFiles: number;
+  numberedBytes: string;
+  changeDirectory: boolean;
+}
+
+export interface RestoreParentHistory {
+  scope: "agent-restore-parent-list";
+  requestId: string;
+  parents: RestoreParentEntry[];
+  empty: number;
+  needsPrevious: number;
+  blocked: number;
+  backupsReadShared: boolean;
+}
+
+function count(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+}
+
+function bytes(value: unknown) {
+  return typeof value === "string" && /^(0|[1-9][0-9]{0,19})$/.test(value)
+    && BigInt(value) <= 0xffffffffffffffffn;
+}
+
+function parentEntry(value: unknown): value is RestoreParentEntry {
+  return shape(value, "changeDirectory databaseBytes files id numberedBytes numberedFiles")
+    && identifier(value.id) && bytes(value.databaseBytes) && value.databaseBytes !== "0"
+    && subset(value.files, members) && value.files[0] === members[0]
+    && count(value.numberedFiles) && value.numberedFiles <= 256 && bytes(value.numberedBytes)
+    && (value.numberedFiles > 0 || value.numberedBytes === "0") && typeof value.changeDirectory === "boolean";
+}
+
+export function validRestoreParents(value: unknown, id: string): value is RestoreParentHistory {
+  if (!identifier(id) || !shape(value, "backupsReadShared blocked empty needsPrevious parents requestId scope")
+    || value.scope !== "agent-restore-parent-list" || value.requestId !== id || !Array.isArray(value.parents)
+    || typeof value.backupsReadShared !== "boolean" || !count(value.blocked) || !count(value.empty)
+    || !count(value.needsPrevious)) return false;
+  const total = value.parents.length + value.blocked + value.empty + value.needsPrevious;
+  if (total > 512 || (value.backupsReadShared && total !== 0)) return false;
+  let last = "";
+  for (const row of value.parents) {
+    if (!parentEntry(row) || row.id <= last) return false;
+    last = row.id;
+  }
+  return true;
+}
+
+// Use separate scopes and exact cancellation even on a late reply. The
+// previous-copy wire format stays unchanged for callers of the old mode.
+async function inspect<T>(signal: AbortSignal, accept: (view: unknown, id: string) => view is T, lookup?: "restoreParents") {
   if (signal.aborted) throw new Error("AGENT_PREVIOUS_UNAVAILABLE");
   const requestId = crypto.randomUUID();
-  const submit = (cancel: boolean) => invoke<unknown>("backup_inspect", { path: "", agentPrevious: { requestId, cancel } });
+  const submit = (cancel: boolean) => invoke<unknown>("backup_inspect", {
+    path: "", agentPrevious: lookup ? { requestId, cancel, lookup } : { requestId, cancel },
+  });
   const stop = () => { void submit(true).catch(() => {}); };
   signal.addEventListener("abort", stop, { once: true });
   try {
     const view = await submit(false);
-    if (!signal.aborted && validPreviousAgents(view, requestId)) return view;
+    if (!signal.aborted && accept(view, requestId)) return view;
     throw new Error("AGENT_PREVIOUS_UNAVAILABLE");
   } finally {
     signal.removeEventListener("abort", stop);
   }
+}
+
+export function inspectPreviousAgents(signal: AbortSignal) {
+  return inspect(signal, validPreviousAgents);
+}
+
+export function inspectRestoreParents(signal: AbortSignal) {
+  return inspect(signal, validRestoreParents, "restoreParents");
 }

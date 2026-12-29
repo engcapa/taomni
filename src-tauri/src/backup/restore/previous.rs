@@ -12,9 +12,20 @@ use tauri::{AppHandle, WebviewWindow};
 const UNAVAILABLE: &str = "AGENT_PREVIOUS_UNAVAILABLE";
 const INVALID: &str = "AGENT_PREVIOUS_INVALID";
 
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+enum Lookup {
+    #[default]
+    #[serde(skip_deserializing)]
+    Previous,
+    RestoreParents,
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PreviousRequest {
+    #[serde(default)]
+    lookup: Lookup,
     request_id: String,
     cancel: bool,
 }
@@ -42,6 +53,33 @@ pub enum InspectReply {
     Archive(Inspection),
     #[cfg(any(windows, test))]
     Previous(History),
+    #[cfg(any(windows, test))]
+    Parents(ParentHistory),
+}
+
+#[cfg(any(windows, test))]
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ParentHistory {
+    scope: &'static str,
+    request_id: String,
+    parents: Vec<ParentDisplay>,
+    needs_previous: usize,
+    empty: usize,
+    blocked: usize,
+    backups_read_shared: bool,
+}
+
+#[cfg(any(windows, test))]
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ParentDisplay {
+    id: String,
+    database_bytes: String,
+    files: Vec<&'static str>,
+    numbered_files: usize,
+    numbered_bytes: String,
+    change_directory: bool,
 }
 
 #[cfg(any(windows, test))]
@@ -70,6 +108,7 @@ struct Display {
 #[cfg(any(windows, test))]
 struct Scan {
     id: String,
+    lookup: Lookup,
     owner: Origin,
     stopped: Weak<AtomicBool>,
 }
@@ -92,7 +131,10 @@ impl Checks {
         let mut active = self.0.lock().map_err(|_| UNAVAILABLE)?;
         if let Some(scan) = active.as_ref() {
             if request.cancel {
-                if scan.owner == *owner && scan.id == request.request_id {
+                if scan.owner == *owner
+                    && scan.id == request.request_id
+                    && scan.lookup == request.lookup
+                {
                     if let Some(flag) = scan.stopped.upgrade() {
                         flag.store(true, Ordering::Release);
                     }
@@ -114,6 +156,7 @@ impl Checks {
         *active = Some(Scan {
             owner: owner.clone(),
             id: request.request_id.clone(),
+            lookup: request.lookup,
             stopped: Arc::downgrade(&stopped),
         });
         Ok(Some(stopped))
@@ -138,7 +181,7 @@ pub(in crate::backup) async fn inspect(
     owner.require(&Origin::capture(&app, &window))?;
     #[cfg(not(windows))]
     {
-        let _ = request.cancel;
+        let _ = (request.cancel, request.lookup);
         Err(UNAVAILABLE.into())
     }
     #[cfg(windows)]
@@ -158,27 +201,54 @@ pub(in crate::backup) async fn inspect(
             let _operation = settings.operation.try_lock().map_err(|_| UNAVAILABLE)?;
             let current = || available(&owner, &Origin::capture(&app, &window), &stopped);
             let profile = crate::resolved_app_data_dir(&app).map_err(|_| UNAVAILABLE)?;
-            let list = taomni_profile_locks::windows_private_files::inspect_previous_agents(
-                &profile, current,
-            )
-            .map_err(|_| UNAVAILABLE)?;
-            let report = History {
-                scope: "agent-previous-list",
-                request_id: request.request_id,
-                empty: list.empty,
-                blocked: list.blocked,
-                copies: list
-                    .copies
-                    .into_iter()
-                    .map(|entry| Display {
-                        id: entry.id,
-                        files: entry.files,
-                        database_bytes: entry.database_bytes.to_string(),
-                        change_files: entry.change_files,
-                        change_directory: entry.change_directory,
-                        outer_read_shared: entry.outer_read_shared,
-                    })
-                    .collect(),
+            let report = if request.lookup == Lookup::RestoreParents {
+                let list = taomni_profile_locks::windows_private_files::inspect_restore_parents(
+                    &profile, &current,
+                )
+                .map_err(|_| UNAVAILABLE)?;
+                InspectReply::Parents(ParentHistory {
+                    scope: "agent-restore-parent-list",
+                    request_id: request.request_id,
+                    needs_previous: list.needs_previous,
+                    empty: list.empty,
+                    blocked: list.blocked,
+                    backups_read_shared: list.backups_read_shared,
+                    parents: list
+                        .parents
+                        .into_iter()
+                        .map(|entry| ParentDisplay {
+                            id: entry.id,
+                            files: entry.files,
+                            database_bytes: entry.database_bytes.to_string(),
+                            numbered_files: entry.numbered_files,
+                            numbered_bytes: entry.numbered_bytes.to_string(),
+                            change_directory: entry.change_directory,
+                        })
+                        .collect(),
+                })
+            } else {
+                let list = taomni_profile_locks::windows_private_files::inspect_previous_agents(
+                    &profile, current,
+                )
+                .map_err(|_| UNAVAILABLE)?;
+                InspectReply::Previous(History {
+                    scope: "agent-previous-list",
+                    request_id: request.request_id,
+                    empty: list.empty,
+                    blocked: list.blocked,
+                    copies: list
+                        .copies
+                        .into_iter()
+                        .map(|entry| Display {
+                            id: entry.id,
+                            files: entry.files,
+                            database_bytes: entry.database_bytes.to_string(),
+                            change_files: entry.change_files,
+                            change_directory: entry.change_directory,
+                            outer_read_shared: entry.outer_read_shared,
+                        })
+                        .collect(),
+                })
             };
             let state = app.state::<crate::state::AppState>();
             let service = state.core.orchestration.service();
@@ -188,7 +258,7 @@ pub(in crate::backup) async fn inspect(
             if !current() {
                 return Err(UNAVAILABLE.into());
             }
-            Ok(Some(InspectReply::Previous(report)))
+            Ok(Some(report))
         })
         .await
         .map_err(|_| UNAVAILABLE)?

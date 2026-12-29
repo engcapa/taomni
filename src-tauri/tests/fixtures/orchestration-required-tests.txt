@@ -7,6 +7,10 @@ backup::restore::review::previous::tests::r516_archive_wire_fields_are_preserved
 backup::restore::review::previous::tests::r516_history_request_cannot_replace_an_archive_or_supply_an_approval
 backup::restore::review::previous::tests::r516_history_visibility_requires_original_main_writer_and_vault_epoch
 backup::restore::review::previous::tests::r516_interrupted_inventory_and_late_cancel_do_not_control_a_new_scan
+backup::restore::review::previous::tests::r546_parent_visibility_expires_with_the_original_main_owner_and_vault
+backup::restore::review::previous::tests::r546_restore_parent_history_is_an_explicit_metadata_mode_without_input_authority
+backup::restore::review::previous::tests::r546_restore_parent_report_has_no_ordinal_paths_proofs_or_rollback_authority
+backup::restore::review::previous::tests::r546_restore_parent_withdrawal_cannot_cancel_a_previous_generation_check
 backup::restore::review::tests::r391_agent_review_is_bound_to_the_main_window_current_origin_and_one_inspection
 backup::restore::review::tests::r391_cancel_releases_only_the_original_review_and_cannot_revoke_a_new_selection
 backup::restore::review::tests::r391_commit_guard_rechecks_vault_and_preserves_pending_or_journal_material

@@ -13940,6 +13940,62 @@ controls:
   selector: '[data-testid="backup-previous-clear"]'
   kind: interactive
   optional: true
+- id: backup-parent-inspect
+  selector: '[data-testid="backup-parent-inspect"]'
+  kind: interactive
+  optional: true
+- id: backup-parent-failed
+  selector: '[data-testid="backup-parent-failed"]'
+  kind: display
+  optional: true
+- id: backup-parent-detail
+  selector: '[data-testid="backup-parent-detail"]'
+  kind: display
+  optional: true
+- id: backup-parent-guide
+  selector: '[data-testid="backup-parent-guide"]'
+  kind: display
+  optional: true
+- id: backup-parent-command
+  selector: '[data-testid="backup-parent-command"]'
+  kind: display
+  optional: true
+- id: backup-parent-private
+  selector: '[data-testid="backup-parent-private"]'
+  kind: display
+  optional: true
+- id: backup-parent-root
+  selector: '[data-testid="backup-parent-root"]'
+  kind: display
+  optional: true
+- id: backup-parent-summary
+  selector: '[data-testid="backup-parent-summary"]'
+  kind: display
+  optional: true
+- id: backup-parent-prior
+  selector: '[data-testid="backup-parent-prior"]'
+  kind: display
+  optional: true
+- id: backup-parent-blocked
+  selector: '[data-testid="backup-parent-blocked"]'
+  kind: display
+  optional: true
+- id: backup-parent-choice
+  selector: '[data-testid="backup-parent-choice"]'
+  kind: interactive
+  optional: true
+- id: backup-parent-back
+  selector: '[data-testid="backup-parent-back"]'
+  kind: interactive
+  optional: true
+- id: backup-parent-page
+  selector: '[data-testid="backup-parent-page"]'
+  kind: display
+  optional: true
+- id: backup-parent-next
+  selector: '[data-testid="backup-parent-next"]'
+  kind: interactive
+  optional: true
 - id: backup-previous-inspect
   selector: '[data-testid="backup-previous-inspect"]'
   kind: interactive
@@ -19613,6 +19669,8 @@ R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013
 R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中断回滚、原 WAL 保留和冻结历史。完整归档、三端重启与 Windows 句柄需要相同版本的原生回执。
 
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
+
+R546–R550 的 TC-AGENT-140 核对历史还原副本的上层目录、独立检查、保护前提、选定和取消。Windows SID/LUID、历史轮换来源、离线 ACL 与真实重启须另取同源证据。
 
 R541–R545 的 TC-AGENT-139 复核单个 HBase 开关及专用令牌，保存后另行审批，覆盖撤销与不确定结果。Vault、固定证书、代理、真实 HBase 权限和一次领取需另行取证。
 

@@ -8,7 +8,8 @@ use std::collections::BTreeMap;
 #[path = "windows_staged_archive.rs"]
 mod staged_archive;
 pub use staged_archive::{
-    inspect_previous_agents, list_previous_agents_offline, review_previous_agent_acl,
+    inspect_previous_agents, inspect_restore_parents, list_previous_agents_offline,
+    list_restore_parents_offline, review_previous_agent_acl, review_restore_parent_acl,
     review_staged_archive_acl, staged_archive_needs_review,
 };
 

@@ -1,0 +1,659 @@
+id: TC-AGENT-140
+title: Check one enclosing Windows restore folder and preserve all rollback files
+description: Use Backup Settings to check one named enclosing folder after its Agent copy is private. Require exact independent
+  offline review. Exercise separate scopes, paging, cancellation and protected or unavailable inputs. Browser fixtures never
+  authorize a restore or perform real Windows permission changes.
+modes:
+- browser
+covers:
+- F-WS-6
+- F-BACKUP-1
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- backup
+- regression
+timeout_sec: 180
+steps:
+- open: ${cfg.app.base_url}/?agentRestoreFixture=parents
+- vault_first_run: qa-agent-140
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="ribbon-settings"]'
+- fill:
+    selector: '[data-testid="settings-search-input"]'
+    value: backup
+- wait_for: '[data-testid="backup-parent-inspect"]'
+- assert_not_visible: '[data-testid="backup-parent-summary"]'
+- assert_not_visible: '[data-testid="backup-parent-command"]'
+- assert_text:
+    selector: '[data-testid="backup-previous-panel"]'
+    contains: The Agent copy inside must already be private
+- assert_text:
+    selector: '[data-testid="backup-previous-panel"]'
+    contains: up to 256 numbered rollback files per folder
+- press:
+    selector: '[data-testid="backup-parent-inspect"]'
+    key: Enter
+- wait_for: '[data-testid="backup-parent-summary"]'
+- assert_text:
+    selector: '[data-testid="backup-parent-summary"]'
+    contains: Eligible folders 12 · Empty copies 1 · Agent copies to protect first 3 · Unverified entries 2
+- assert_text:
+    selector: '[data-testid="backup-parent-prior"]'
+    contains: --agent-previous
+- assert_text:
+    selector: '[data-testid="backup-parent-blocked"]'
+    contains: Keep empty or unverified copies untouched
+- assert_text:
+    selector: '[data-testid="backup-parent-page"]'
+    contains: Folders 1–10 of 12
+- assert_disabled: '[data-testid="backup-parent-back"]'
+- assert_enabled: '[data-testid="backup-parent-next"]'
+- assert_not_visible: '[data-testid="backup-parent-detail"]'
+- assert_not_visible: '[data-testid="backup-previous-summary"]'
+- select_option:
+    selector: '[data-testid="backup-parent-choice"]'
+    value: 00000001-65e0-4ca7-9af2-6981a8e5bc83
+- assert_text:
+    selector: '[data-testid="backup-parent-detail"]'
+    contains: 00000001-65e0-4ca7-9af2-6981a8e5bc83
+- assert_text:
+    selector: '[data-testid="backup-parent-detail"]'
+    contains: Primary database size 4096 bytes
+- assert_text:
+    selector: '[data-testid="backup-parent-detail"]'
+    contains: orchestration.db · orchestration.db-wal
+- assert_text:
+    selector: '[data-testid="backup-parent-detail"]'
+    contains: Private numbered rollback files 2 · 1000 bytes in total
+- assert_text:
+    selector: '[data-testid="backup-parent-guide"]'
+    contains: Only the enclosing folder permission and future inheritance can change
+- assert_text:
+    selector: '[data-testid="backup-parent-guide"]'
+    contains: Verify the original Agent rotation
+- assert_text:
+    selector: '[data-testid="backup-parent-guide"]'
+    contains: If evidence is missing, leave the folder untouched
+- assert_text:
+    selector: '[data-testid="backup-parent-command"]'
+    contains: --agent-restore-parent 00000001-65e0-4ca7-9af2-6981a8e5bc83 --profile-dir "<data-directory>" --json
+- assert_text:
+    selector: '[data-testid="backup-parent-guide"]'
+    contains: --verified-agent-rotation --verified-read-only-history after the ID
+- assert_text:
+    selector: '[data-testid="backup-parent-guide"]'
+    contains: current.changeDirectory is false
+- assert_text:
+    selector: '[data-testid="backup-parent-guide"]'
+    contains: Protecting a folder cannot approve a restore
+- assert_not_visible: '[data-testid="backup-restore-dialog"]'
+- select_option:
+    selector: '[data-testid="backup-parent-choice"]'
+    value: 00000002-65e0-4ca7-9af2-6981a8e5bc83
+- assert_text:
+    selector: '[data-testid="backup-parent-private"]'
+    contains: meets current privacy checks
+- assert_text:
+    selector: '[data-testid="backup-parent-private"]'
+    contains: origin and earlier access still require independent verification
+- assert_text:
+    selector: '[data-testid="backup-parent-detail"]'
+    contains: Private numbered rollback files 0 · 0 bytes in total
+- assert_not_visible: '[data-testid="backup-parent-command"]'
+- press:
+    selector: '[data-testid="backup-parent-next"]'
+    key: Space
+- assert_focus_on: '[data-testid="backup-parent-choice"]'
+- assert_text:
+    selector: '[data-testid="backup-parent-page"]'
+    contains: Folders 11–12 of 12
+- assert_disabled: '[data-testid="backup-parent-next"]'
+- assert_not_visible: '[data-testid="backup-parent-detail"]'
+- select_option:
+    selector: '[data-testid="backup-parent-choice"]'
+    value: 00000011-65e0-4ca7-9af2-6981a8e5bc83
+- assert_text:
+    selector: '[data-testid="backup-parent-command"]'
+    contains: --agent-restore-parent 00000011-65e0-4ca7-9af2-6981a8e5bc83
+- press:
+    selector: '[data-testid="backup-parent-back"]'
+    key: Enter
+- assert_focus_on: '[data-testid="backup-parent-choice"]'
+- assert_not_visible: '[data-testid="backup-parent-command"]'
+- select_option:
+    selector: '[data-testid="backup-parent-choice"]'
+    value: 00000001-65e0-4ca7-9af2-6981a8e5bc83
+- press:
+    selector: '[data-testid="backup-parent-inspect"]'
+    key: Enter
+- wait_for: '[data-testid="backup-parent-summary"]'
+- assert_not_visible: '[data-testid="backup-parent-detail"]'
+- select_option:
+    selector: '[data-testid="backup-parent-choice"]'
+    value: 00000001-65e0-4ca7-9af2-6981a8e5bc83
+- click: '[data-testid="backup-previous-inspect"]'
+- wait_for: '[data-testid="backup-previous-summary"]'
+- assert_not_visible: '[data-testid="backup-parent-summary"]'
+- assert_not_visible: '[data-testid="backup-parent-command"]'
+- press:
+    selector: '[data-testid="backup-parent-inspect"]'
+    key: Enter
+- wait_for: '[data-testid="backup-parent-summary"]'
+- press:
+    selector: '[data-testid="backup-previous-clear"]'
+    key: Enter
+- assert_focus_on: '[data-testid="backup-parent-inspect"]'
+- assert_not_visible: '[data-testid="backup-parent-summary"]'
+- assert_not_visible: '[data-testid="backup-restore-staged"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?agentRestoreFixture=parent-cancel
+- vault_first_run: qa-agent-140
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="ribbon-settings"]'
+- fill:
+    selector: '[data-testid="settings-search-input"]'
+    value: backup
+- wait_for: '[data-testid="backup-parent-inspect"]'
+- assert_not_visible: '[data-testid="backup-parent-summary"]'
+- assert_not_visible: '[data-testid="backup-parent-command"]'
+- press:
+    selector: '[data-testid="backup-parent-inspect"]'
+    key: Enter
+- wait_for: '[data-testid="backup-previous-clear"]'
+- assert_text:
+    selector: '[data-testid="backup-previous-clear"]'
+    contains: Cancel inspection
+- assert_disabled: '[data-testid="backup-parent-inspect"]'
+- assert_disabled: '[data-testid="backup-previous-inspect"]'
+- press:
+    selector: '[data-testid="backup-previous-clear"]'
+    key: Enter
+- assert_focus_on: '[data-testid="backup-parent-inspect"]'
+- assert_not_visible: '[data-testid="backup-parent-failed"]'
+- assert_not_visible: '[data-testid="backup-parent-summary"]'
+- press:
+    selector: '[data-testid="backup-parent-inspect"]'
+    key: Enter
+- wait_for: '[data-testid="backup-parent-summary"]'
+- select_option:
+    selector: '[data-testid="backup-parent-choice"]'
+    value: 00000001-65e0-4ca7-9af2-6981a8e5bc83
+- assert_text:
+    selector: '[data-testid="backup-parent-command"]'
+    contains: 00000001-65e0-4ca7-9af2-6981a8e5bc83
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?agentRestoreFixture=parent-root
+- vault_first_run: qa-agent-140
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="ribbon-settings"]'
+- fill:
+    selector: '[data-testid="settings-search-input"]'
+    value: backup
+- wait_for: '[data-testid="backup-parent-inspect"]'
+- assert_not_visible: '[data-testid="backup-parent-summary"]'
+- assert_not_visible: '[data-testid="backup-parent-command"]'
+- press:
+    selector: '[data-testid="backup-parent-inspect"]'
+    key: Enter
+- wait_for: '[data-testid="backup-parent-root"]'
+- assert_text:
+    selector: '[data-testid="backup-parent-root"]'
+    contains: --agent-safety-copy
+- assert_text:
+    selector: '[data-testid="backup-parent-root"]'
+    contains: Preserve the current backup and any pending restore
+- assert_not_visible: '[data-testid="backup-parent-choice"]'
+- assert_not_visible: '[data-testid="backup-parent-summary"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?agentRestoreFixture=parent-unavailable
+- vault_first_run: qa-agent-140
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="ribbon-settings"]'
+- fill:
+    selector: '[data-testid="settings-search-input"]'
+    value: backup
+- wait_for: '[data-testid="backup-parent-inspect"]'
+- assert_not_visible: '[data-testid="backup-parent-summary"]'
+- assert_not_visible: '[data-testid="backup-parent-command"]'
+- press:
+    selector: '[data-testid="backup-parent-inspect"]'
+    key: Enter
+- wait_for: '[data-testid="backup-parent-failed"]'
+- assert_text:
+    selector: '[data-testid="backup-parent-failed"]'
+    contains: Keep any restore journal in place
+- assert_text:
+    selector: '[data-testid="backup-parent-failed"]'
+    contains: Never create or replace a lock
+- assert_not_visible: '[data-testid="backup-parent-choice"]'
+- assert_not_visible: '[data-testid="backup-parent-command"]'
+- press:
+    selector: '[data-testid="backup-previous-clear"]'
+    key: Enter
+- assert_focus_on: '[data-testid="backup-parent-inspect"]'
+- assert_not_visible: '[data-testid="backup-parent-failed"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Check enclosing folders independently and identify earlier or unverifiable copies without granting any restore
+      authority.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-I18N-04
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-A11Y-03
+    actions:
+    - 1
+    - 2
+    - 4
+    - 5
+    - 11
+    checkpoints:
+    - step: 3
+      expectation: The disposable desktop is ready.
+    - step: 6
+      expectation: The separate enclosing folder check is available in Settings.
+    - step: 7
+      expectation: Opening Settings does not inspect backup history.
+    - step: 8
+      expectation: No selection or CLI command appears automatically.
+    - step: 9
+      expectation: Confirm the inner family prerequisite.
+    - step: 10
+      expectation: Explain the rollback file limit.
+    - step: 12
+      expectation: A read-only response is available.
+    - step: 13
+      expectation: Only eligible folders can be selected.
+    - step: 14
+      expectation: Direct separate inner Agent protection to its own review.
+    - step: 15
+      expectation: Preserve indeterminate recovery objects.
+    - step: 16
+      expectation: Limit the first page to ten entries.
+    - step: 17
+      expectation: No previous page is available.
+    - step: 18
+      expectation: The last two entries remain reachable.
+    - step: 19
+      expectation: A folder must be selected by the user.
+    - step: 20
+      expectation: The earlier-copy view is separate from the enclosing folder list.
+    results:
+    - 3
+    - 6
+    - 7
+    - 8
+    - 9
+    - 10
+    - 12
+    - 13
+    - 14
+    - 15
+    - 16
+    - 17
+    - 18
+    - 19
+    - 20
+  - id: R2
+    requirement: Inspect one current folder and require independent provenance and read-only history before any offline change.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-I18N-04
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-A11Y-03
+    - UI-SEL-01
+    - UI-FOC-02
+    actions:
+    - 21
+    - 34
+    checkpoints:
+    - step: 22
+      expectation: The original selected ID appears in full.
+    - step: 23
+      expectation: Identify the already private database.
+    - step: 24
+      expectation: Display only the fixed Agent names.
+    - step: 25
+      expectation: Show aggregate size without sibling identifiers.
+    - step: 26
+      expectation: Exclude enclosed data and all other folders.
+    - step: 27
+      expectation: Require separate verification of the original generation.
+    - step: 28
+      expectation: Protect any unidentified historical data.
+    - step: 29
+      expectation: Suggest a preview bound to this ID without a confirmation.
+    - step: 30
+      expectation: Show both independent declarations in the guidance.
+    - step: 31
+      expectation: Verify an authoritative receipt after a possible interruption.
+    - step: 32
+      expectation: No recovery decision follows from permission changes.
+    - step: 33
+      expectation: Inspection never opens the restore dialog.
+    - step: 35
+      expectation: This enclosing folder has no proposed change.
+    - step: 36
+      expectation: Current permissions cannot establish the past.
+    - step: 37
+      expectation: A sparse set can have no saved rollback data.
+    - step: 38
+      expectation: The preview for a different target is gone.
+    results:
+    - 22
+    - 23
+    - 24
+    - 25
+    - 26
+    - 27
+    - 28
+    - 29
+    - 30
+    - 31
+    - 32
+    - 33
+    - 35
+    - 36
+    - 37
+    - 38
+  - id: R3
+    requirement: Invalidate a previous selection on page changes, repeated checks, switching scope and dismissal.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-I18N-04
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-A11Y-03
+    - UI-SEL-01
+    - UI-FOC-02
+    actions:
+    - 39
+    - 44
+    - 46
+    - 49
+    - 50
+    - 53
+    - 54
+    - 58
+    - 60
+    checkpoints:
+    - step: 40
+      expectation: Return focus to the new list.
+    - step: 41
+      expectation: The last page contains two folders.
+    - step: 42
+      expectation: There is no further page.
+    - step: 43
+      expectation: A choice from page one cannot cross pages.
+    - step: 45
+      expectation: The selected second-page entry is the only preview target.
+    - step: 47
+      expectation: The first-page choice regains focus.
+    - step: 48
+      expectation: Changing page clears the old target.
+    - step: 51
+      expectation: A fresh enclosing folder check finished.
+    - step: 52
+      expectation: Refreshing clears the selected ID.
+    - step: 55
+      expectation: The separate earlier-copy check is available.
+    - step: 56
+      expectation: No parent result is reused as the earlier Agent list.
+    - step: 57
+      expectation: Changing scope removes the parent command.
+    - step: 59
+      expectation: The folder check can be repeated.
+    - step: 61
+      expectation: Clearing restores focus to the original action.
+    - step: 62
+      expectation: All folder metadata is dismissed.
+    - step: 63
+      expectation: The renderer has not staged any restore.
+    - step: 64
+      expectation: Switching pages and views is stable.
+    results:
+    - 40
+    - 41
+    - 42
+    - 43
+    - 45
+    - 47
+    - 48
+    - 51
+    - 52
+    - 55
+    - 56
+    - 57
+    - 59
+    - 61
+    - 62
+    - 63
+    - 64
+  - id: R4
+    requirement: Hold a pending read, cancel it from the keyboard and recover with a new inspection.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-I18N-04
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-A11Y-03
+    - UI-SEL-01
+    - UI-FOC-02
+    actions:
+    - 65
+    - 66
+    - 68
+    - 69
+    - 73
+    - 78
+    - 82
+    - 84
+    checkpoints:
+    - step: 67
+      expectation: The disposable desktop is ready.
+    - step: 70
+      expectation: The separate enclosing folder check is available in Settings.
+    - step: 71
+      expectation: Opening Settings does not inspect backup history.
+    - step: 72
+      expectation: No selection or CLI command appears automatically.
+    - step: 74
+      expectation: A pending read can be withdrawn.
+    - step: 75
+      expectation: The control cancels the current pending request.
+    - step: 76
+      expectation: A second concurrent parent request is unavailable.
+    - step: 77
+      expectation: Changing to a different inspection is unavailable until cancellation.
+    - step: 79
+      expectation: The keyboard returns to the original inspection control.
+    - step: 80
+      expectation: A cancelled read produces no failure.
+    - step: 81
+      expectation: No result from a withdrawn request is shown.
+    - step: 83
+      expectation: A fresh scan is available after cancellation.
+    - step: 85
+      expectation: The freshly selected ID owns the preview.
+    - step: 86
+      expectation: Withdrawing and retrying leaves the view stable.
+    results:
+    - 67
+    - 70
+    - 71
+    - 72
+    - 74
+    - 75
+    - 76
+    - 77
+    - 79
+    - 80
+    - 81
+    - 83
+    - 85
+    - 86
+  - id: R5
+    requirement: Protect the backups directory separately when that prerequisite is missing.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-I18N-04
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-A11Y-03
+    actions:
+    - 87
+    - 88
+    - 90
+    - 91
+    - 95
+    checkpoints:
+    - step: 89
+      expectation: The disposable desktop is ready.
+    - step: 92
+      expectation: The separate enclosing folder check is available in Settings.
+    - step: 93
+      expectation: Opening Settings does not inspect backup history.
+    - step: 94
+      expectation: No selection or CLI command appears automatically.
+    - step: 96
+      expectation: The backup folder must be protected first.
+    - step: 97
+      expectation: The enclosing folder request cannot change backups itself.
+    - step: 98
+      expectation: Keep staged objects in place.
+    - step: 99
+      expectation: No partial result or inherited target can be selected.
+    - step: 100
+      expectation: A blocked root cannot be mistaken for an empty list.
+    - step: 101
+      expectation: The backup root warning is stable.
+    results:
+    - 89
+    - 92
+    - 93
+    - 94
+    - 96
+    - 97
+    - 98
+    - 99
+    - 100
+    - 101
+  - id: R6
+    requirement: Retain incomplete restores and do not create lock files after a failed check.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-I18N-04
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-A11Y-03
+    - UI-FOC-02
+    actions:
+    - 102
+    - 103
+    - 105
+    - 106
+    - 110
+    - 116
+    checkpoints:
+    - step: 104
+      expectation: The disposable desktop is ready.
+    - step: 107
+      expectation: The separate enclosing folder check is available in Settings.
+    - step: 108
+      expectation: Opening Settings does not inspect backup history.
+    - step: 109
+      expectation: No selection or CLI command appears automatically.
+    - step: 111
+      expectation: An unavailable read shows a recovery message.
+    - step: 112
+      expectation: Preserve the original journal.
+    - step: 113
+      expectation: Do not weaken the original offline ownership requirement.
+    - step: 114
+      expectation: A failed check has no eligible target.
+    - step: 115
+      expectation: A failed check has no offline command.
+    - step: 117
+      expectation: The parent check regains keyboard focus.
+    - step: 118
+      expectation: The recovery message can be dismissed.
+    - step: 119
+      expectation: The failure path leaves no runtime errors.
+    results:
+    - 104
+    - 107
+    - 108
+    - 109
+    - 111
+    - 112
+    - 113
+    - 114
+    - 115
+    - 117
+    - 118
+    - 119
+  visual:
+  - check: Review the main Windows desktop guidance and keyboard behavior in two languages
+    method: manual
+    reason: Check English and Chinese, both themes, both font-size endpoints and a narrow window. Check selectable full IDs,
+      byte counts, wrapping commands and independent history warnings. Test IME composition in Settings search, native select
+      navigation, screen-reader announcements, busy cancellation, keyboard focus and clearing on Vault transitions, archive
+      selection and profile changes.
+  native:
+  - check: Check one ACL with an isolated Windows logon, disposable NTFS profiles and matching binaries
+    method: external
+    reason: Run native_restore_parent_limits_changes_to_one_reviewed_directory and windows_cli_checks_the_selected_restore_parent_after_interruption.
+      Check online inventory, offline list, selection and a preview against independent rotation records. Verify both declarations,
+      stale confirmation rejection, lock conflicts, SID, LUID, volume and ancestor DACL checks, untrusted sibling refusal
+      and restart after losing a receipt. Keep the inner family, numbered members, other directories, live files, staged instruction
+      and journals unchanged. Retain redacted before and after evidence, runner and binary digests.
+  - check: Verify the real main window and repeated rotations after restart
+    method: external
+    reason: Run native_previous_agent_lists_only_retired_generations_after_restart_rotation on the same source. Check a first
+      empty generation and two actual retired copies. Verify cancellation, Vault lock and unlock, profile generation changes,
+      a detached window and denied write access. Confirm the old historical inspector and archive approval remain independent.
+      Retain exact hosted results for browser, UI, crash and native gates.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-A11Y-03
+- UI-BTN-01
+- UI-BTN-03
+- UI-BTN-04
+- UI-FOC-02
+- UI-I18N-01
+- UI-I18N-04
+- UI-KEY-01
+- UI-SEL-01

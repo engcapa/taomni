@@ -1,12 +1,14 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { useT } from "../../../lib/i18n";
 import {
-  inspectPreviousAgents, previousPageSize, type PreviousAgentCopy, type PreviousAgentHistory,
+  inspectPreviousAgents, inspectRestoreParents, previousPageSize, type PreviousAgentCopy,
+  type PreviousAgentHistory, type RestoreParentHistory,
 } from "../../../lib/backupPreviousAgents";
 import { getAppPlatform, isTauriRuntime } from "../../../lib/runtime";
 import { currentWindowLabel } from "../../../lib/windowLabel";
 import { useVaultStore } from "../../../stores/vaultStore";
 import { Button } from "../../ui/Button";
+import { BackupRestoreParents } from "./BackupRestoreParents";
 
 function Preview({ selected }: { selected: PreviousAgentCopy }) {
   const t = useT();
@@ -90,11 +92,13 @@ function History({ report }: { report: PreviousAgentHistory }) {
 function Panel({ epoch }: { epoch: number }) {
   const t = useT();
   const action = useRef<HTMLButtonElement>(null);
+  const parentAction = useRef<HTMLButtonElement>(null);
+  const [parents, setParents] = useState(false);
   const request = useRef<AbortController | null>(null);
   const returnFocus = useRef(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
-  const [report, setReport] = useState<PreviousAgentHistory>();
+  const [report, setReport] = useState<PreviousAgentHistory | RestoreParentHistory>();
   const active = busy || !!report || error;
 
   useLayoutEffect(() => () => {
@@ -104,9 +108,9 @@ function Panel({ epoch }: { epoch: number }) {
   useLayoutEffect(() => {
     if (returnFocus.current && !active) {
       returnFocus.current = false;
-      action.current?.focus();
+      (parents ? parentAction : action).current?.focus();
     }
-  }, [active]);
+  }, [active, parents]);
 
   const live = () => {
     const v = useVaultStore.getState();
@@ -121,15 +125,17 @@ function Panel({ epoch }: { epoch: number }) {
     setReport(undefined);
     setError(false);
   };
-  const inspect = async () => {
+  const inspect = async (mode: "previous" | "parents") => {
     if (request.current || !live()) return;
     const pending = new AbortController();
     request.current = pending;
+    setParents(mode === "parents");
     setReport(undefined);
     setBusy(true);
     setError(false);
     try {
-      const result = await inspectPreviousAgents(pending.signal);
+      const load = mode === "parents" ? inspectRestoreParents : inspectPreviousAgents;
+      const result = await load(pending.signal);
       if (request.current === pending && live()) setReport(result);
     } catch {
       if (request.current === pending && live()) setError(true);
@@ -146,17 +152,25 @@ function Panel({ epoch }: { epoch: number }) {
       <h4 className="text-sm font-medium">{t("orchestration.previousTitle")}</h4>
       <p className="text-theme-muted">{t("orchestration.previousScope")}</p>
       <p className="text-theme-muted">{t("orchestration.previousLimit")}</p>
+      <p className="text-theme-muted">{t("orchestration.parentScope")}</p>
       <div className="flex flex-wrap items-center gap-2">
         {active && <Button data-testid="backup-previous-clear" onClick={clear}>
           {t(busy ? "orchestration.previousCancel" : "orchestration.previousClear")}
         </Button>}
-        <Button ref={action} data-testid="backup-previous-inspect" busy={busy} onClick={() => void inspect()}>
+        <Button ref={action} data-testid="backup-previous-inspect" busy={busy && !parents}
+          disabled={busy} onClick={() => void inspect("previous")}>
           {t("orchestration.previousInspect")}
+        </Button>
+        <Button ref={parentAction} data-testid="backup-parent-inspect" busy={busy && parents}
+          disabled={busy} onClick={() => void inspect("parents")}>
+          {t("orchestration.parentInspect")}
         </Button>
       </div>
       {busy && <p role="status">{t("orchestration.previousBusy")}</p>}
-      {error && <p role="alert" data-testid="backup-previous-failed" className="text-ui-danger">{t("orchestration.previousFailed")}</p>}
-      {report && <History key={report.requestId} report={report} />}
+      {error && parents && <p role="alert" data-testid="backup-parent-failed" className="text-ui-danger">{t("orchestration.parentFailed")}</p>}
+      {error && !parents && <p role="alert" data-testid="backup-previous-failed" className="text-ui-danger">{t("orchestration.previousFailed")}</p>}
+      {report?.scope === "agent-previous-list" && <History key={report.requestId} report={report} />}
+      {report?.scope === "agent-restore-parent-list" && <BackupRestoreParents key={report.requestId} report={report} />}
     </section>
   );
 }

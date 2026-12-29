@@ -7,7 +7,10 @@ use crate::backup::{
 };
 use crate::runtime::generation;
 use taomni_profile_locks::{
-    ProfileRestoreLease, ProfileRoot, windows_private_files::inspect_previous_agents,
+    ProfileRestoreLease, ProfileRoot,
+    windows_private_files::{
+        inspect_previous_agents, inspect_restore_parents, write_private_atomic,
+    },
 };
 
 #[test]
@@ -17,6 +20,12 @@ fn native_previous_agent_lists_only_retired_generations_after_restart_rotation()
     let (temp, profile) = root();
     let owner = ProfileRoot::prepare(&profile).unwrap();
     let _exclusive = ProfileRestoreLease::try_acquire(&owner).unwrap();
+    // This direct staging fixture does not acquire the desktop operation
+    // guard. Create its normal persistent marker in the disposable profile.
+    let marker = profile.join(".backup-operation.lock");
+    if !marker.exists() {
+        write_private_atomic(&marker, b"", false).unwrap();
+    }
     let mut epoch = generation::current(&profile).unwrap();
     let live = profile.join(DATABASE);
     let mut current = OrchestrationStore::open(&live, "initial").unwrap();
@@ -54,6 +63,20 @@ fn native_previous_agent_lists_only_retired_generations_after_restart_rotation()
         let copies = inspect_previous_agents(&profile, || true).unwrap();
         assert_eq!((copies.blocked, copies.empty), (0, 1));
         assert_eq!(copies.copies.len(), prior.len());
+        let parents = inspect_restore_parents(&profile, || true).unwrap();
+        assert!(!parents.backups_read_shared);
+        assert_eq!(
+            (parents.blocked, parents.empty, parents.needs_previous),
+            (0, 1, 0)
+        );
+        assert_eq!(parents.parents.len(), prior.len());
+        for (parent, copy) in parents.parents.iter().zip(&copies.copies) {
+            assert_eq!(parent.id, copy.id);
+            assert_eq!(parent.files, copy.files);
+            assert_eq!(parent.database_bytes, copy.database_bytes);
+            assert!(!parent.change_directory);
+            assert!(parent.numbered_files > 0 && parent.numbered_bytes > 0);
+        }
         let mut found = Vec::new();
         for copy in &copies.copies {
             assert!(!copy.changes() && !copy.outer_read_shared);
@@ -71,6 +94,7 @@ fn native_previous_agent_lists_only_retired_generations_after_restart_rotation()
         apply_pending_restore(&profile).unwrap();
         assert_eq!(generation::current(&profile).unwrap(), epoch);
         assert_eq!(inspect_previous_agents(&profile, || true).unwrap(), copies);
+        assert_eq!(inspect_restore_parents(&profile, || true).unwrap(), parents);
         assert_eq!(
             OrchestrationStore::open_read_only(&live, "current")
                 .unwrap()

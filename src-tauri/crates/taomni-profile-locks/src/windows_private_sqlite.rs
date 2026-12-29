@@ -292,10 +292,12 @@ pub use worker_leases::{remove_worker_lease_if, write_worker_lease};
 #[path = "windows_safety_copy.rs"]
 mod safety_copy;
 pub use crate::previous_agent::{PreviousCopies, PreviousCopy};
+pub use crate::restore_parent::{RestoreParent, RestoreParents};
 pub use crate::safety_copy::SafetyCopyReview;
 pub use crate::staged_archive::StagedArchiveReview;
 pub use safety_copy::{
-    inspect_previous_agents, list_previous_agents_offline, review_previous_agent_acl,
+    inspect_previous_agents, inspect_restore_parents, list_previous_agents_offline,
+    list_restore_parents_offline, review_previous_agent_acl, review_restore_parent_acl,
     review_safety_copy_acl, review_staged_archive_acl, staged_archive_needs_review,
 };
 

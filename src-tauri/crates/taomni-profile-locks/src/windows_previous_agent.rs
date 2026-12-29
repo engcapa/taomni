@@ -1,8 +1,17 @@
 //! Review a historical Agent family without opening a database or
 //! following a path from the archive, a journal or the caller. Both
-//! containers and unlabelled numeric rollback files are out of scope.
+//! containers and unlabelled numeric rollback files are outside the
+//! previous-copy permission scope. The separate parent mode below can
+//! only protect the enclosing directory after verifying the whole set.
 use super::*;
 use crate::previous_agent::{Family, Names, PreviousCopies, PreviousCopy, Selection, valid_id};
+use crate::restore_parent::PREVIOUS;
+
+#[path = "windows_restore_parent.rs"]
+mod parent;
+pub use parent::{
+    inspect_restore_parents, list_restore_parents_offline, review_restore_parent_acl,
+};
 
 // FILE_BASIC_INFO also records metadata-only changes. Returning to the
 // same ACL and restoring LastWriteTime must not revive an old review.
@@ -51,7 +60,6 @@ fn stamp(bytes: &mut Vec<u8>, file: &File) -> io::Result<()> {
     Ok(())
 }
 
-const PREVIOUS: &str = "previous-agent";
 const DOMAIN: &[u8] = b"taomni.agent.previous-agent.v1\0";
 
 fn folder(path: &Path, write: bool, expected: &str, volume: u32) -> io::Result<Folder> {

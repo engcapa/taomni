@@ -464,3 +464,6 @@ mod staged_archive_tests;
 
 #[path = "windows_previous_agent_tests.rs"]
 mod previous_agent_tests;
+
+#[path = "windows_restore_parent_tests.rs"]
+mod restore_parent_tests;
