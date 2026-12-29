@@ -259,3 +259,6 @@ mod background;
 
 #[path = "acp_history_record_tests.rs"]
 mod history_tests;
+
+#[path = "acp_tree_record_tests.rs"]
+mod tree_tests;

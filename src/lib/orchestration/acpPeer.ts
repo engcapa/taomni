@@ -9,19 +9,24 @@ export interface AcpPeer {
   residentResume?: true;
   backgroundResume?: true;
   backgroundHistoryResume?: true;
+  backgroundTreeResume?: true;
   isolation?: "windows-lpac-text-v1" | "windows-lpac-workspace-v1" | "macos-wasi-text-v1" | "macos-wasi-workspace-v1";
 }
 
 export function readAcpPeer(value: unknown): AcpPeer | null {
   if (!value || typeof value !== "object") return null;
-  const { name, version, peerRef, isolation, activeResume, residentResume, backgroundResume, backgroundHistoryResume } = value as Partial<AcpPeer>;
+  const {
+    name, version, peerRef, isolation, activeResume, residentResume, backgroundResume, backgroundHistoryResume, backgroundTreeResume,
+  } = value as Partial<AcpPeer>;
   const valid = (label: unknown): label is string => typeof label === "string"
     && /^[a-zA-Z0-9][a-zA-Z0-9_.+-]{0,95}$/.test(label);
   const offline = isolation === "windows-lpac-text-v1" || isolation === "windows-lpac-workspace-v1"
     || isolation === "macos-wasi-text-v1" || isolation === "macos-wasi-workspace-v1";
   const expected = 3 + Number(offline) + Number(!!activeResume) + Number(!!residentResume)
-    + Number(!!backgroundResume) + Number(!!backgroundHistoryResume);
-  if ((backgroundHistoryResume !== undefined && (backgroundHistoryResume !== true || backgroundResume !== true))
+    + Number(!!backgroundResume) + Number(!!backgroundHistoryResume) + Number(!!backgroundTreeResume);
+  if ((backgroundTreeResume !== undefined && (backgroundTreeResume !== true || backgroundResume !== true
+    || backgroundHistoryResume !== undefined))
+    || (backgroundHistoryResume !== undefined && (backgroundHistoryResume !== true || backgroundResume !== true))
     || (backgroundResume !== undefined && (backgroundResume !== true || activeResume !== true))
     || (residentResume !== undefined && (residentResume !== true || activeResume !== true))
     || (activeResume !== undefined && (activeResume !== true || offline)) || (!offline && isolation !== undefined)
@@ -31,6 +36,7 @@ export function readAcpPeer(value: unknown): AcpPeer | null {
     name, version, peerRef, activeResume,
     ...(residentResume ? { residentResume } : {}), ...(backgroundResume ? { backgroundResume } : {}),
     ...(backgroundHistoryResume ? { backgroundHistoryResume } : {}),
+    ...(backgroundTreeResume ? { backgroundTreeResume } : {}),
   };
   return offline ? { name, version, peerRef, isolation } : { name, version, peerRef };
 }
@@ -40,6 +46,9 @@ export function workspacePeer(peer: AcpPeer | null | undefined) {
 }
 
 export function peerDescription(peer: AcpPeer) {
+  if (peer.backgroundTreeResume) {
+    return peer.residentResume ? "orchestration.acpTreeResidentPeer" : "orchestration.acpTreeFirstPeer";
+  }
   if (peer.backgroundHistoryResume) {
     return peer.residentResume ? "orchestration.acpHistoryResidentPeer" : "orchestration.acpHistoryFirstPeer";
   }

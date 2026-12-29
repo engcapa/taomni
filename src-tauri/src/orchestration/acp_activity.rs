@@ -8,6 +8,11 @@ use super::{
 };
 use rusqlite::params;
 #[cfg(target_os = "linux")]
+#[path = "acp_tree_summary.rs"]
+mod tree_summary;
+#[cfg(target_os = "linux")]
+pub(super) use tree_summary::AcpTreeSummary;
+#[cfg(target_os = "linux")]
 #[path = "acp_interrupt_log.rs"]
 mod interrupt_log;
 

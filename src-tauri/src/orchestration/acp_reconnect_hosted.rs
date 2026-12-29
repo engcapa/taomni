@@ -23,22 +23,45 @@ async fn until(mut check: impl FnMut() -> bool) {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "Hosted Linux namespaces, actual paired CLI and two isolated pinned ACP processes"]
 async fn orchestration_native_acp_reconnects_without_repeating_the_inserted_message() {
-    cases(false, false).await;
+    cases(Scenario::Foreground).await;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "Hosted Linux namespaces and paired CLI, original and replacement background peers"]
 async fn orchestration_native_acp_recovers_only_live_background_entities() {
-    cases(true, false).await;
+    cases(Scenario::Direct).await;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "Hosted isolated ACP replay with both closed and live background objects"]
 async fn orchestration_native_acp_confirms_finished_history_and_fresh_controls() {
-    cases(true, true).await;
+    cases(Scenario::History).await;
 }
 
-async fn cases(background: bool, history: bool) {
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "Hosted isolated ACP recovery and cancellation inside a descendant session"]
+async fn orchestration_native_acp_validates_deep_background_owners_and_child_barriers() {
+    cases(Scenario::Tree).await;
+}
+
+#[derive(Clone, Copy)]
+enum Scenario {
+    Foreground,
+    Direct,
+    History,
+    Tree,
+}
+
+async fn cases(mode: Scenario) {
+    let background = !matches!(mode, Scenario::Foreground);
+    let tree = matches!(mode, Scenario::Tree);
+    let history = matches!(mode, Scenario::History);
+    assert_eq!(
+        acp_peer::Pin::configured()
+            .unwrap()
+            .background_tree_resume(),
+        tree
+    );
     assert_eq!(
         acp_peer::Pin::configured()
             .unwrap()
@@ -112,7 +135,14 @@ async fn cases(background: bool, history: bool) {
                         project_id: project.into(),
                         lead_agent: "acp-v2".into(),
                         base_ref: "main".into(),
-                        objective: if history {
+                        objective: if tree {
+                            match (followup, bad_replay) {
+                                (true, true) => "RESIDENT_TREE_BACKGROUND_DRIFT",
+                                (true, false) => "RESIDENT_TREE_BACKGROUND",
+                                (false, true) => "TREE_BACKGROUND_DRIFT",
+                                (false, false) => "TREE_BACKGROUND",
+                            }
+                        } else if history {
                             match (followup, bad_replay) {
                                 (true, true) => "RESIDENT_HISTORY_BACKGROUND_DRIFT",
                                 (true, false) => "RESIDENT_HISTORY_BACKGROUND",
@@ -242,7 +272,12 @@ async fn cases(background: bool, history: bool) {
         }
         let prior = review(Value::Null).await.unwrap();
         if background {
-            assert_eq!(prior["items"].as_array().unwrap().len(), 3);
+            assert_eq!(
+                prior["items"].as_array().unwrap().len(),
+                if tree { 6 } else { 3 }
+            );
+            assert!(prior["tree"].is_null());
+            assert!(snapshot()["acpRecoveredTree"].is_null());
             assert_eq!(prior["items"][0]["ordinal"], if history { 4 } else { 1 });
             assert!(snapshot()["acpRecoveredHistory"].is_null());
             assert!(!prior.to_string().contains("private-"));
@@ -250,6 +285,7 @@ async fn cases(background: bool, history: bool) {
         fs::write(home.join("disconnect"), "").unwrap();
         until(|| home.join("reattaching").exists()).await;
         assert_eq!(snapshot()["acpRecovery"], "reconnecting");
+        assert!(snapshot()["acpRecoveredTree"].is_null());
         assert!(snapshot()["acpRecoveredHistory"].is_null());
         assert!(review(Value::Null).await.is_err());
         assert_eq!(
@@ -259,6 +295,7 @@ async fn cases(background: bool, history: bool) {
         fs::write(home.join("replay"), "").unwrap();
         if bad_replay {
             until(|| snapshot()["acpRecovery"] == "unverified").await;
+            assert!(snapshot()["acpRecoveredTree"].is_null());
             assert!(snapshot()["acpRecoveredHistory"].is_null());
             assert!(review(Value::Null).await.is_err());
         } else {
@@ -267,8 +304,7 @@ async fn cases(background: bool, history: bool) {
                 service.store_guard().unwrap().active_slot_count().unwrap(),
                 1
             );
-            let decision =
-                |value: &Value| json!({"review":value["review"],"confirmed":true,"ordinal":1});
+            let decision = |value: &Value| json!({"review":value["review"],"confirmed":true,"ordinal":if tree {5}else{1}});
             assert!(review(decision(&prior)).await.is_err());
             let fresh = timeout(Duration::from_secs(5), async {
                 loop {
@@ -282,7 +318,25 @@ async fn cases(background: bool, history: bool) {
             .unwrap();
             if background {
                 assert_eq!(snapshot()["acpBackground"], counts);
-                assert_eq!(fresh["items"].as_array().unwrap().len(), 3);
+                assert_eq!(
+                    fresh["items"].as_array().unwrap().len(),
+                    if tree { 6 } else { 3 }
+                );
+                if tree {
+                    let summary = snapshot()["acpRecoveredTree"].clone();
+                    assert_eq!(summary["levels"], 2);
+                    assert_eq!(summary["root"], counts);
+                    assert_eq!(
+                        summary["total"],
+                        json!({"reported":true,"terminals":2,"toolCalls":2,"subagents":2,"other":0})
+                    );
+                    assert_eq!(fresh["tree"]["nodes"][3]["parent"], 3);
+                    assert_eq!(fresh["tree"]["nodes"][4]["parent"], 4);
+                    assert_eq!(fresh["items"][4]["kind"], "terminal");
+                } else {
+                    assert!(snapshot()["acpRecoveredTree"].is_null());
+                    assert!(fresh["tree"].is_null());
+                }
                 assert_eq!(fresh["items"][0]["kind"], "terminal");
                 assert_eq!(fresh["items"][0]["ordinal"], 1);
                 if history {
@@ -304,9 +358,33 @@ async fn cases(background: bool, history: bool) {
                     service.store_guard().unwrap().active_slot_count().unwrap(),
                     1
                 );
+                if tree {
+                    fs::write(home.join("hold-descendants"), "").unwrap();
+                    let branch = timeout(Duration::from_secs(5), async {
+                        loop {
+                            if let Ok(view) = review(Value::Null).await
+                                && view["tree"]["nodes"][3]["mode"] == "waiting"
+                            {
+                                break view;
+                            }
+                            tokio::time::sleep(Duration::from_millis(25)).await;
+                        }
+                    })
+                    .await
+                    .unwrap();
+                    assert_eq!(branch["items"].as_array().unwrap().len(), 5);
+                    assert_eq!(branch["tree"]["nodes"][4]["mode"], "requested");
+                    assert_eq!(branch["tree"]["nodes"][5]["mode"], "ready");
+                    assert_eq!(
+                        service.store_guard().unwrap().active_slot_count().unwrap(),
+                        1
+                    );
+                    assert_eq!(snapshot()["acpBackground"], counts);
+                }
                 fs::write(home.join("finish-background"), "").unwrap();
                 until(|| service.store_guard().unwrap().active_slot_count().unwrap() == 0).await;
                 assert!(snapshot()["acpBackground"].is_null());
+                assert!(snapshot()["acpRecoveredTree"].is_null());
                 assert!(snapshot()["acpRecoveredHistory"].is_null());
                 assert!(review(Value::Null).await.is_err());
                 let proof = runtime.stop_and_settle(&c.dispatch_id).await.unwrap();
@@ -347,6 +425,10 @@ async fn cases(background: bool, history: bool) {
                 "SELECT count(*) FROM question_wakes WHERE dispatch_id=?1 AND wake_generation=1 AND status='delivered'",
                 [&c.dispatch_id],|r|r.get::<_,i64>(0)).unwrap(),1);
         }
+        assert_eq!(
+            count("dispatch.acp_tree_verified"),
+            i64::from(tree && !bad_replay)
+        );
         assert_eq!(count("dispatch.acp_reconnecting"), 1);
         assert_eq!(count("dispatch.acp_reconnected"), i64::from(!bad_replay));
         assert_eq!(

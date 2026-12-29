@@ -57,6 +57,7 @@ export interface OrchestrationTask {
   acpTextPeerRef?: string | null;
   acpRecovery?: "reconnecting" | "reconnected" | "unverified";
   acpInterruption?: "available" | "requested" | "sent" | "stopped" | "idle" | "unconfirmed";
+  acpRecoveredTree?: import("./acpControl").AcpTreeSummary;
   acpRecoveredHistory?: OrchestrationTask["acpBackground"];
   acpBackground?: {
     reported: boolean;

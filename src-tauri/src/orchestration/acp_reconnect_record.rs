@@ -71,6 +71,17 @@ impl Binding {
             None => evidence,
             Some(progress) => self.background_proof(s, progress, evidence)?,
         };
+        let evidence = if self.pin.background_tree_resume() && self.waiting.is_some() {
+            let grant = crate::orchestration::grant_lineage::dispatch_binding(
+                s,
+                &c.run_id,
+                &c.dispatch_id,
+                now,
+            )?;
+            json!(["acp.tree.v1", evidence, grant]).to_string()
+        } else {
+            evidence
+        };
         Ok((row, evidence))
     }
 

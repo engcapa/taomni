@@ -82,6 +82,60 @@ def running_background(resume=False, drift=False, mixed=False):
     update("state_update", state="idle", stopReason="end_turn", background=active)
 
 
+PARENT = "private-parent"
+NESTED = "private-deep-child"
+DEEP_TERM = "private-deep-terminal"
+DEEP_TOOL = "private-deep-tool"
+CANCEL = dict(cancel={})
+ANCESTRY = [dict(type="subagent", sessionId=NESTED)]
+INNER = [dict(type="terminal", terminalId=DEEP_TERM), dict(type="tool_call", toolCallId=DEEP_TOOL)]
+
+
+def tree_root():
+    update("terminal_update", terminalId="private-terminal", capabilities=CANCEL)
+    update("tool_call_update", toolCallId="private-tool", status="in_progress", capabilities=CANCEL)
+    update("subagent_update", sessionId=PARENT, capabilities=CANCEL, state=dict(state="running", background=ANCESTRY))
+
+
+def tree_branch():
+    update("subagent_update", session=PARENT, sessionId=NESTED, capabilities=CANCEL,
+           state=dict(state="running", background=INNER))
+
+
+def tree_leaves(drift=False):
+    # Counts, IDs and the held root stay the same. Changing a terminal's
+    # owning session alone must make this replay ineligible.
+    update("terminal_update", session=PARENT if drift else NESTED, terminalId=DEEP_TERM, capabilities=CANCEL)
+    update("tool_call_update", session=NESTED, toolCallId=DEEP_TOOL, status="in_progress", capabilities=CANCEL)
+
+
+def tree_live(resume=False, drift=False):
+    tree_root()
+    update("user_message", session=PARENT, messageId="parent-turn")
+    if resume:
+        tree_branch()
+        update("replay_complete", session=PARENT)
+    tree_branch()
+    update("state_update", session=PARENT, state="running", background=ANCESTRY)
+    update("user_message", session=NESTED, messageId="deep-turn")
+    if resume:
+        tree_leaves()
+        update("replay_complete", session=NESTED)
+    tree_leaves(drift=drift)
+    update("state_update", session=NESTED, state="running", background=INNER)
+    update("state_update", state="idle", stopReason="end_turn", background=[
+        dict(type="terminal", terminalId="private-terminal"),
+        dict(type="tool_call", toolCallId="private-tool"),
+        dict(type="subagent", sessionId=PARENT),
+    ])
+
+
+def tree_idle(background):
+    report = dict(state="idle", stopReason="end_turn", background=background)
+    update("state_update", session=NESTED, **report)
+    update("subagent_update", session=PARENT, sessionId=NESTED, state=report)
+
+
 def wait_for(path):
     deadline = time.monotonic() + 30
     while not path.exists():
@@ -132,7 +186,11 @@ if not first.exists():
         if mixed:
             (home / "history").touch(exist_ok=False)
             open_history()
-        running_background(mixed=mixed)
+        if "TREE_BACKGROUND" in json.dumps(content):
+            (home / "tree").touch(exist_ok=False)
+            tree_live()
+        else:
+            running_background(mixed=mixed)
     wait_for(home / "disconnect")
     raise SystemExit(0)
 
@@ -149,17 +207,23 @@ if (home / "second").exists():
     # Keep the current identity correct even for a corrupt prior message.
     update("user_message", messageId="answer-qa", content=[{"type": "text", "text": "retained answer"}])
 mixed = (home / "history").exists()
+tree = (home / "tree").exists()
 drift = background.exists() and background.read_text(encoding="utf-8") == "drift"
 if mixed:
     open_history(resume=True)
     close_history(resume=True, drift=drift)
+if tree:
+    tree_root()
 update("replay_complete")
 if mixed:
     verify_history_child()
 if identity == "other":
     raise SystemExit(0)
 if background.exists():
-    running_background(resume=True, drift=drift and not mixed, mixed=mixed)
+    if tree:
+        tree_live(resume=True, drift=drift)
+    else:
+        running_background(resume=True, drift=drift and not mixed, mixed=mixed)
     send(id=resume["id"], result={})
     if drift:
         # Keep the replacement alive. A self-inflicted EOF could mask an
@@ -169,14 +233,25 @@ if background.exists():
             assert json.loads(line)["method"] == "session/close"
         raise SystemExit(0)
     cancel = receive("terminal/cancel")
-    assert cancel["params"] == {"sessionId": "session-qa", "terminalId": "private-terminal"}
+    if tree:
+        assert cancel["params"] == {"sessionId": NESTED, "terminalId": DEEP_TERM}
+    else:
+        assert cancel["params"] == {"sessionId": "session-qa", "terminalId": "private-terminal"}
     send(id=cancel["id"], result={})
+    if tree:
+        wait_for(home / "hold-descendants")
+        tree_idle(INNER)
     wait_for(home / "finish-background")
+    if tree:
+        update("terminal_update", session=NESTED, terminalId=DEEP_TERM, exitStatus=dict(exitCode=0))
+        update("tool_call_update", session=NESTED, toolCallId=DEEP_TOOL, status="completed")
+        tree_idle([])
     update("terminal_update", terminalId="private-terminal", exitStatus=dict(exitCode=0))
     update("tool_call_update", toolCallId="private-tool", status="completed")
     stopped = dict(state="idle", stopReason="end_turn", background=[])
-    update("state_update", session="private-child", **stopped)
-    update("subagent_update", sessionId="private-child", state=stopped)
+    root_child = PARENT if tree else "private-child"
+    update("state_update", session=root_child, **stopped)
+    update("subagent_update", sessionId=root_child, state=stopped)
     update("state_update", **stopped)
 else:
     update("state_update", state="running", background=[])

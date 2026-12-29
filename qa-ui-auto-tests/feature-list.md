@@ -18294,6 +18294,14 @@ controls:
   selector: '[data-testid="fleet-acp-background-history"]'
   kind: display
   optional: true
+- id: fleet-acp-background-tree
+  selector: '[data-testid="fleet-acp-background-tree"]'
+  kind: display
+  optional: true
+- id: fleet-acp-tree-review
+  selector: '[data-testid="fleet-acp-tree-review"]'
+  kind: display
+  optional: true
 - id: fleet-acp-background-recovered
   selector: '[data-testid="fleet-acp-background-recovered"]'
   kind: display
@@ -19030,6 +19038,8 @@ R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013
 R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中断回滚、原 WAL 保留和冻结历史。完整归档、三端重启与 Windows 句柄需要相同版本的原生回执。
 
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
+
+R451–R455 的 TC-AGENT-121 覆盖 ACP v2 多级子会话独立批准、重连汇总与活动根计数、完整所属路径、等待下级的非操作会话、错误父级拒绝和深层取消确认。真实命名空间、逐会话回放、旧进程退出、正确子会话路由及最终清理仍待托管与获准真实程序证据。
 
 R446–R450 的 TC-AGENT-120 核对 PR 反馈的独立授权、短文本过滤、三类分页、变更和撤回。真实凭据、原生主窗口、GitHub 及大规模分页另验。
 

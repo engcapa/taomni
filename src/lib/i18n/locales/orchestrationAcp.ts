@@ -1,4 +1,13 @@
 export const acpEN = {
+  acpTreeFirstPeer: "ACP v2 · {name} · {version}. Only the first read-only turn can reconnect once. Verify the accepted message and every owner, active terminal, tool call and child session across up to four child levels. The prompt is never resent.",
+  acpTreeResidentPeer: "ACP v2 · {name} · {version}. One reconnection per read-only dispatch, including follow-up answers. Verify the accepted message sequence and every owner, active terminal, tool call and child session across up to four child levels. No prompt will be resent.",
+  acpReconnectedTree: "Verified at reconnection · {count} items · {levels} child levels. The main counts show direct work. Inspect the current hierarchy before choosing a cancellation target.",
+  acpTreeReview: "Current session hierarchy · {count} items. A child can finish its foreground turn while its background work continues.",
+  acpTreeList: "Current background work and its owners",
+  acpTreeWaiting: "Waiting for descendants",
+  acpTreeUnavailable: "Cancellation unavailable",
+  acpTreeReady: "Can request cancellation",
+  acpTreeRequested: "Cancellation already requested",
   acpHistoryFirstPeer: "ACP v2 · {name} · {version}. Only the first read-only turn can reconnect once. The accepted message, final results of finished background work and every live terminal, tool call and direct child session must match. The prompt is never resent.",
   acpHistoryResidentPeer: "ACP v2 · {name} · {version}. One reconnection per read-only dispatch, including follow-up answers. The accepted message sequence, final results of finished background work and every live terminal, tool call and direct child session must match. No prompt will be resent.",
   acpRecoveredHistory: "Already finished at reconnection · Terminals {terminals} · Tool calls {toolCalls} · Child sessions {subagents}. Only the remaining live work can be selected for cancellation.",
@@ -68,6 +77,15 @@ export const acpEN = {
 };
 
 export const acpZHCN: typeof acpEN = {
+  acpTreeFirstPeer: "ACP v2 · {name} · {version}。仅首个只读回合可重连一次。须核对已接收的消息、各层所属会话和所有活动终端、工具调用及子会话，最多四层子会话。不会重发提示词。",
+  acpTreeResidentPeer: "ACP v2 · {name} · {version}。每次只读派发可重连一次，包括后续答复回合。须依次核对已接收的消息、各层所属会话和所有活动终端、工具调用及子会话，最多四层子会话。不会重发提示词。",
+  acpReconnectedTree: "重连时已核对 {count} 项工作，包含 {levels} 层子会话。上方计数仅含直属工作。请先查看当前层级，再选择要申请取消的目标。",
+  acpTreeReview: "当前会话层级 · {count} 项。子会话结束前台回合后，其后台工作仍可继续。",
+  acpTreeList: "当前后台工作和所属会话",
+  acpTreeWaiting: "等待下级工作结束",
+  acpTreeUnavailable: "无法申请取消",
+  acpTreeReady: "可申请取消",
+  acpTreeRequested: "已申请取消",
   acpHistoryFirstPeer: "ACP v2 · {name} · {version}。仅首个只读回合可重连一次。须核对已接收的消息、已结束后台工作的最终结果和仍在运行的每个终端、工具调用及直属子会话。不会重发提示词。",
   acpHistoryResidentPeer: "ACP v2 · {name} · {version}。每次只读派发可重连一次，包括后续答复回合。须依次核对已接收的消息、已结束后台工作的最终结果和仍在运行的每个终端、工具调用及直属子会话。不会重发提示词。",
   acpRecoveredHistory: "重连时已结束 · 终端 {terminals} · 工具调用 {toolCalls} · 子会话 {subagents}。只能重新选择仍在运行的工作申请取消。",

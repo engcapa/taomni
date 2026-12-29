@@ -302,3 +302,100 @@ it("refuses a nested or wrong-sized post-reconnect inspection, then permits a cl
   expect(query("choice")).toBeNull();
   expect(query("inspect")).toBeNull();
 });
+
+const rootCounts = { reported: true, terminals: 1, toolCalls: 1, subagents: 1, other: 0 };
+const treeCounts = { ...rootCounts, terminals: 2, toolCalls: 2, subagents: 2 };
+function treeTask(levels = 2) {
+  act(() => fleet.setState((s) => ({
+    acpV2Peer: { name: "tree", version: "1", peerRef: "5".repeat(64),
+      activeResume: true as const, backgroundResume: true as const, backgroundTreeResume: true as const },
+    tasks: s.tasks.map((task) => task.id === request.taskId ? {
+      ...task, acpRecovery: "reconnected" as const, acpBackground: rootCounts,
+      acpRecoveredTree: { version: 1 as const, levels, root: rootCounts, total: treeCounts },
+    } : task),
+  })));
+}
+
+function treeReview() {
+  const nodes = [
+    { ordinal: 1, kind: "terminal", parent: 0, mode: "ready" },
+    { ordinal: 2, kind: "toolCall", parent: 0, mode: "ready" },
+    { ordinal: 3, kind: "subagent", parent: 0, mode: "ready" },
+    { ordinal: 4, kind: "subagent", parent: 3, mode: "waiting" },
+    { ordinal: 5, kind: "terminal", parent: 4, mode: "ready" },
+    { ordinal: 6, kind: "toolCall", parent: 4, mode: "ready" },
+  ];
+  return { ...report(), tree: { version: 1, nodes }, items: nodes.filter((n) => n.mode === "ready")
+    .map(({ kind, ordinal, parent }) => ({ kind, ordinal, parent, attempted: false })) };
+}
+
+it("describes the entire session path and requires a fresh cancellation without sending ancestry", async () => {
+  treeTask();
+  expect(control("background-tree")).toHaveTextContent("Verified at reconnection · 6 items · 2 child levels");
+  expect(query("tree-review")).toBeNull();
+  invoke.mockResolvedValueOnce(treeReview());
+  await read();
+  const path = "Child session #3 → Child session #4 → Terminal #5";
+  expect(control("tree-review")).toHaveTextContent("Child session #3 → Child session #4 · Waiting for descendants");
+  expect(control("tree-review")).toHaveTextContent(path);
+  expect(screen.queryByRole("option", { name: "Child session #3 → Child session #4" })).toBeNull();
+  expect(screen.getByRole("option", { name: path })).toBeEnabled();
+  expect(await choose("5")).toHaveTextContent(path);
+  await act(async () => { fireEvent.keyDown(screen.getByTestId("confirm-dialog-cancel"), { key: "Escape" }); });
+  expect(control("cancel")).toHaveFocus();
+  expect(calls()).toHaveLength(1);
+  expect(await choose("5")).toHaveTextContent(path);
+  invoke.mockResolvedValueOnce(receipt(5, "terminal", "accepted"));
+  await submit();
+  expect(calls().at(-1)?.[1]).toEqual({ request: { ...request, answer: { review: report().review, ordinal: 5, confirmed: true } } });
+  expect(control("notice")).toHaveTextContent("item may still be running");
+  expect(query("tree-review")).toBeNull();
+  expect(control("background-tree")).toHaveTextContent("6 items");
+});
+
+it("invalidates a nested decision when the root, level count, permission or Vault owner changes", async () => {
+  treeTask();
+  invoke.mockResolvedValueOnce(treeReview());
+  await read();
+  act(() => setLocale("zh-CN"));
+  expect(control("tree-review")).toHaveTextContent("等待下级工作结束");
+  expect(await choose("6")).toHaveTextContent("子会话 #3 → 子会话 #4 → 工具调用 #6");
+  const prior = screen.getByTestId("confirm-dialog-confirm");
+  treeTask(1);
+  expect(query("tree-review")).toBeNull();
+  expect(query("inspect")).toBeNull();
+  expect(screen.queryByTestId("confirm-dialog-message")).toBeNull();
+  await act(async () => { fireEvent.click(prior); });
+  expect(calls()).toHaveLength(1);
+  treeTask();
+  invoke.mockResolvedValueOnce(treeReview());
+  await read();
+  await choose("5");
+  const locked = screen.getByTestId("confirm-dialog-confirm");
+  act(() => vault.setState({ transitionPending: true }));
+  expect(query("inspect")).toBeNull();
+  expect(screen.queryByTestId("confirm-dialog-message")).toBeNull();
+  await act(async () => { fireEvent.click(locked); });
+  expect(calls()).toHaveLength(2);
+  act(() => vault.setState({ transitionPending: false, securityEpoch: 12 }));
+  act(() => fleet.setState({ acpV2Peer: null }));
+  expect(query("inspect")).toBeNull();
+});
+
+it("refuses a stale flat review or a leaf assigned to a terminal, then accepts a verified hierarchy", async () => {
+  treeTask();
+  const bad = treeReview();
+  bad.tree.nodes[4].parent = 1;
+  bad.items[3].parent = 1;
+  for (const raw of [report(), bad]) {
+    invoke.mockResolvedValueOnce(raw);
+    await act(async () => { fireEvent.click(control("inspect")); });
+    expect(control("notice")).toHaveTextContent("could not be verified");
+    expect(query("choice")).toBeNull();
+    expect(query("tree-review")).toBeNull();
+  }
+  invoke.mockResolvedValueOnce(treeReview());
+  await read();
+  expect(control("tree-review")).toHaveTextContent("Current session hierarchy");
+  expect(control("cancel")).toBeDisabled();
+});

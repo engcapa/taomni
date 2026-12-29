@@ -91,3 +91,53 @@ fn r441_completed_history_is_a_new_independent_opt_in_and_never_an_offline_capab
         assert!(Pin::parse(&data.to_string()).is_err());
     }
 }
+
+#[test]
+fn r451_tree_recovery_is_explicit_and_disjoint_from_direct_history_and_offline_modes() {
+    let mut value = json!({"name":"tree.qa","version":"2","workerSha256":"a".repeat(64),
+        "cliSha256":"b".repeat(64),"backgroundTreeResume":true});
+    assert!(Pin::parse(&value.to_string()).is_err());
+    value["activeResume"] = json!(true);
+    assert!(Pin::parse(&value.to_string()).is_err());
+    value["backgroundResume"] = json!(true);
+    let tree = Pin::parse(&value.to_string()).unwrap();
+    assert_eq!(tree.background_tree_resume(), cfg!(target_os = "linux"));
+    assert_eq!(
+        tree.preview()["backgroundTreeResume"] == true,
+        cfg!(target_os = "linux")
+    );
+    let mut old = value.clone();
+    old.as_object_mut().unwrap().remove("backgroundTreeResume");
+    let direct = Pin::parse(&old.to_string()).unwrap();
+    assert_ne!(tree.binding(), direct.binding());
+    old["backgroundHistoryResume"] = json!(true);
+    let mixed = Pin::parse(&old.to_string()).unwrap();
+    assert_ne!(tree.binding(), mixed.binding());
+    old["backgroundTreeResume"] = json!(true);
+    assert!(Pin::parse(&old.to_string()).is_err());
+    value["residentResume"] = json!(true);
+    assert_ne!(
+        Pin::parse(&value.to_string()).unwrap().binding(),
+        tree.binding()
+    );
+    for raw in [
+        json!(false),
+        Value::Null,
+        json!(1),
+        json!("true"),
+        json!({}),
+    ] {
+        value["backgroundTreeResume"] = raw;
+        assert!(Pin::parse(&value.to_string()).is_err());
+    }
+    value["backgroundTreeResume"] = json!(true);
+    for mode in [
+        WINDOWS_TEXT,
+        MAC_TEXT,
+        "windows-lpac-workspace-v1",
+        "macos-wasi-workspace-v1",
+    ] {
+        value["isolation"] = json!(mode);
+        assert!(Pin::parse(&value.to_string()).is_err());
+    }
+}

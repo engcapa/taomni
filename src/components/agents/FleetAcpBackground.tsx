@@ -1,4 +1,5 @@
 import { useT } from "../../lib/i18n";
+import { treeSize, validTreeSummary } from "../../lib/orchestration/acpControl";
 import type { OrchestrationTask } from "../../lib/orchestration/ipc";
 import { FleetAcpControl } from "./FleetAcpControl";
 
@@ -20,12 +21,18 @@ export function FleetAcpBackground({ task }: { task: OrchestrationTask }) {
     && history.reported === true && history.other === 0 && other === 0
     && finished?.every((n) => Number.isSafeInteger(n) && n >= 0)
     && total > 0 && total + terminals + toolCalls + subagents <= 32;
-  const valid = history === undefined || verified;
+  const tree = task.acpRecoveredTree;
+  const verifiedTree = reported && task.acpRecovery === "reconnected" && history === undefined
+    && tree && validTreeSummary(tree, info);
+  const valid = tree === undefined ? history === undefined || verified : verifiedTree;
   return <div data-testid="fleet-acp-background"
     className="space-y-1 break-words rounded border border-[var(--taomni-card-border)] p-2 text-xs">
     <p role="status">{reported ? t("orchestration.acpBackground", { terminals, toolCalls, subagents, other })
       : t("orchestration.acpBackgroundUnknown")}</p>
-    {verified && history && <p data-testid="fleet-acp-background-history" role="status">
+    {verifiedTree && tree && <p data-testid="fleet-acp-background-tree" role="status">
+      {t("orchestration.acpReconnectedTree", { count: treeSize(tree.total), levels: tree.levels })}
+    </p>}
+    {valid && verified && history && <p data-testid="fleet-acp-background-history" role="status">
       {t("orchestration.acpRecoveredHistory", { terminals: history.terminals, toolCalls: history.toolCalls, subagents: history.subagents })}
     </p>}
     {!valid && <p role="alert">{t("orchestration.acpUnavailable")}</p>}

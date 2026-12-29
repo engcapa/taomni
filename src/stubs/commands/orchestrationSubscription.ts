@@ -50,6 +50,7 @@ export function subscriptionFixture(
   const recovery = fixture === "acp-recovery";
   const backgroundResume = recovery && new URLSearchParams(location.search).get("backgroundResume") === "1";
   const mixed = backgroundResume && new URLSearchParams(location.search).get("backgroundHistoryResume") === "1";
+  const tree = backgroundResume && !mixed && new URLSearchParams(location.search).get("backgroundTreeResume") === "1";
   const resident = recovery && new URLSearchParams(location.search).get("resident") === "1";
   const link = fixture === "public-link";
   const document = link || fixture === "public-document";
@@ -111,7 +112,7 @@ export function subscriptionFixture(
     ...(textOnly && new URLSearchParams(window.location.search).get("document") === "1"
       ? { windowLabel: "main", capabilities: ["run.tools", "run.plan", "acp.document", ...(workspace ? ["acp.workspaceSnapshot"] : [])] } : {}),
     ...(recovery ? { windowLabel: "main", capabilities: ["run.plan", "run.tools", "acp.interrupt",
-      ...(mixed ? ["acp.cancel"] : [])] } : {}),
+      ...(mixed || tree ? ["acp.cancel"] : [])] } : {}),
     ...(fixture === "acp-interrupt" ? { windowLabel: "main", capabilities: ["acp.interrupt"] } : {}),
     ...(fixture === "acp-background" ? { windowLabel: "main", capabilities: ["acp.cancel"] } : {}),
     ...(modelReview ? { windowLabel: "main", capabilities: ["run.plan", "run.tools", "model.review", "document.proposals",
@@ -175,6 +176,10 @@ export function subscriptionFixture(
           acpRecovery: task.id === "T-141" ? "reconnecting" as const : task.id === "T-142" ? "reconnected" as const : "unverified" as const,
           ...(task.id === "T-142" ? backgroundResume
             ? { acpBackground: { reported: true, terminals: 1, toolCalls: 1, subagents: 1, other: 0 },
+              ...(tree ? { acpRecoveredTree: {
+                version: 1 as const, levels: 2, root: { reported: true, terminals: 1, toolCalls: 1, subagents: 1, other: 0 },
+                total: { reported: true, terminals: 2, toolCalls: 2, subagents: 2, other: 0 },
+              } } : {}),
               ...(mixed ? { acpRecoveredHistory: { reported: true, terminals: 2, toolCalls: 1, subagents: 1, other: 0 } } : {}) }
             : { acpInterruption: "available" as const } : {}) } : {}),
       ...(fixture === "acp-interrupt" && ["T-141", "T-142"].includes(task.id)
@@ -212,8 +217,10 @@ export function subscriptionFixture(
         isolation: workspace ? (mac ? "macos-wasi-workspace-v1" : "windows-lpac-workspace-v1")
           : mac ? "macos-wasi-text-v1" : "windows-lpac-text-v1",
       } } : {}),
-      ...(recovery ? { acpV2Peer: { name: "review-example", version: "2.1.0", peerRef: (mixed ? (resident ? "6" : "7") : backgroundResume
+      ...(recovery ? { acpV2Peer: { name: "review-example", version: "2.1.0", peerRef: (tree
+        ? (resident ? "4" : "5") : mixed ? (resident ? "6" : "7") : backgroundResume
         ? resident ? "a" : "b" : resident ? "e" : "f").repeat(64), activeResume: true,
+        ...(tree ? { backgroundTreeResume: true as const } : {}),
         ...(mixed ? { backgroundHistoryResume: true as const } : {}),
         ...(resident ? { residentResume: true as const } : {}), ...(backgroundResume ? { backgroundResume: true as const } : {}) } } : {}),
       ...(fixture === "acp-peer" || fixture === "acp-background" || fixture === "acp-interrupt" ? { acpV2Peer: { name: "review-example", version: "2.1.0", peerRef: "c".repeat(64) } } : {}),

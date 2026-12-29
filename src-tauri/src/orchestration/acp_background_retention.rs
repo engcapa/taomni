@@ -10,6 +10,8 @@ use std::collections::BTreeMap;
 mod history;
 #[path = "acp_retained_proof.rs"]
 mod proof;
+#[path = "acp_background_tree.rs"]
+mod tree;
 
 type Members = BTreeMap<String, Kind>;
 const MAX_ACTIVE: usize = 32;
@@ -19,6 +21,7 @@ const MAX_OBSERVED: usize = 256;
 pub(in crate::orchestration::acp_actor) struct Retained {
     session: String,
     archive: Option<history::Proof>,
+    tree: Option<tree::Shape>,
     members: Members,
     messages: BTreeMap<String, [u8; 32]>,
     pub(in crate::orchestration::acp_actor) activity: AcpActivity,
@@ -32,6 +35,13 @@ impl Retained {
     pub(in crate::orchestration::acp_actor) fn matches_turn(&self, message: &str) -> bool {
         let mark: [u8; 32] = Sha256::digest(message.as_bytes()).into();
         self.archive.as_ref().is_none_or(|proof| proof.turn == mark)
+            && self.tree.as_ref().is_none_or(|proof| proof.turn == mark)
+    }
+
+    pub(in crate::orchestration::acp_actor) fn tree_summary(
+        &self,
+    ) -> Option<crate::orchestration::acp_activity::AcpTreeSummary> {
+        self.tree.as_ref().map(|proof| proof.summary)
     }
 
     pub(in crate::orchestration::acp_actor) fn prior_activity(&self) -> Vec<AcpActivity> {
@@ -198,6 +208,7 @@ impl Fact {
 
 #[derive(Default)]
 pub(super) struct Tracker {
+    tree: Option<tree::Tree>,
     archive: Option<history::Archive>,
     facts: BTreeMap<String, Fact>,
     listed: Members,
@@ -221,6 +232,9 @@ impl Tracker {
         history: bool,
     ) -> Result<()> {
         if self.released {
+            if let Some(shape) = self.expected.as_ref().and_then(|v| v.tree.as_ref()) {
+                shape.refuse_reuse(session, update)?;
+            }
             if let Some(expected) = &self.expected
                 && let Some(proof) = &expected.archive
             {
@@ -246,6 +260,17 @@ impl Tracker {
             .is_some_and(|original| !original.belongs_to(root))
         {
             return Err(invalid());
+        }
+        if let Some(tree) = &mut self.tree {
+            self.released = tree.record(
+                root,
+                session,
+                update,
+                history,
+                self.expected.as_ref(),
+                self.attached,
+            )?;
+            return Ok(());
         }
         let name = update["sessionUpdate"].as_str().ok_or_else(invalid)?;
         if let Some(archive) = &mut self.archive

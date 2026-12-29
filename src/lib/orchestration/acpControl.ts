@@ -17,7 +17,109 @@ export interface AcpView extends AcpTarget {
   review: string;
   expiresAtMs: number;
   items: AcpItem[];
+  tree?: AcpTreeView;
 }
+
+export interface AcpCounts {
+  reported: boolean;
+  terminals: number;
+  toolCalls: number;
+  subagents: number;
+  other: number;
+}
+
+export interface AcpTreeSummary {
+  version: 1;
+  levels: number;
+  root: AcpCounts;
+  total: AcpCounts;
+}
+
+export interface AcpTreeNode extends Omit<AcpItem, "attempted"> {
+  mode: "ready" | "requested" | "unavailable" | "waiting";
+}
+
+export interface AcpTreeView {
+  version: 1;
+  nodes: AcpTreeNode[];
+}
+
+interface TreeScope {
+  summary: AcpTreeSummary;
+  live: AcpCounts;
+}
+
+const categories = ["terminals", "toolCalls", "subagents"] as const;
+const countKey = { terminal: "terminals", toolCall: "toolCalls", subagent: "subagents" } as const;
+
+export function treeSize(counts: AcpCounts) {
+  return counts.terminals + counts.toolCalls + counts.subagents;
+}
+
+function validCounts(raw: AcpCounts) {
+  return !!raw && Object.keys(raw).length === 5 && raw.reported === true && raw.other === 0
+    && categories.every((key) => Number.isSafeInteger(raw[key]) && raw[key] >= 0 && raw[key] <= 32)
+    && treeSize(raw) >= 1 && treeSize(raw) <= 32;
+}
+
+export function validTreeSummary(summary: AcpTreeSummary, live: AcpCounts) {
+  if (!summary || summary.version !== 1 || Object.keys(summary).length !== 4) return false;
+  const { levels, root, total } = summary;
+  return validCounts(live) && validCounts(root) && validCounts(total)
+    && categories.every((k) => live[k] <= root[k] && root[k] <= total[k])
+    && Number.isSafeInteger(levels) && levels >= 0 && levels <= 4 && levels <= total.subagents
+    && (root.subagents === 0 ? levels === 0 && treeSize(root) === treeSize(total)
+      : levels >= 1 && (total.subagents === root.subagents) === (levels === 1)
+        && total.subagents - root.subagents + 1 >= levels);
+}
+
+/** Local ordinals only. A non-actionable parent stays in the path. */
+export function treePath(tree: AcpTreeView, id: number): AcpTreeNode[] {
+  const result: AcpTreeNode[] = [];
+  const seen = new Set<number>();
+  while (id !== 0) {
+    const node = tree.nodes.find((row) => row.ordinal === id);
+    if (!node || seen.has(id) || (result.length > 0 && node.kind !== "subagent") || result.length > 4) return [];
+    seen.add(id);
+    result.unshift(node);
+    id = node.parent;
+  }
+  return result;
+}
+
+function verifyTree(view: AcpView, scope: TreeScope) {
+  const tree = view.tree;
+  if (!tree || Object.keys(tree).length !== 2 || tree.version !== 1
+    || !Array.isArray(tree.nodes) || !validTreeSummary(scope.summary, scope.live)
+    || tree.nodes.length < 1 || tree.nodes.length > treeSize(scope.summary.total)) return false;
+  let prior = 0;
+  const root = { terminals: 0, toolCalls: 0, subagents: 0 };
+  const all = { ...root };
+  let count = 0;
+  for (const row of tree.nodes) {
+    if (!row || Object.keys(row).length !== 4 || !ordinal(row.ordinal) || row.ordinal <= prior || row.ordinal > 32
+      || !["terminal", "toolCall", "subagent"].includes(row.kind)
+      || !["ready", "requested", "unavailable", "waiting"].includes(row.mode)
+      || (row.parent !== 0 && (!ordinal(row.parent) || row.parent > 32 || row.parent === row.ordinal))) return false;
+    prior = row.ordinal;
+    all[countKey[row.kind]]++;
+    if (!row.parent) root[countKey[row.kind]]++;
+    if (row.mode === "ready" || row.mode === "requested") {
+      const item = view.items[count++];
+      if (!item || item.ordinal !== row.ordinal || item.parent !== row.parent || item.kind !== row.kind
+        || item.attempted !== (row.mode === "requested")) return false;
+    }
+  }
+  if (view.items.length !== count || !categories.every((k) =>
+    root[k] === scope.live[k] && all[k] <= scope.summary.total[k])) return false;
+  for (const row of tree.nodes) {
+    const path = treePath(tree, row.ordinal);
+    if (path.length === 0 || path.filter((step) => step.kind === "subagent").length > scope.summary.levels
+      || row.mode === "waiting" && (row.kind !== "subagent" || !tree.nodes.some((n) => n.parent === row.ordinal))) return false;
+  }
+  return true;
+}
+
 
 const uuid = (s: unknown) => typeof s === "string" && /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(s);
 const ordinal = (n: number) => Number.isSafeInteger(n) && n > 0 && n <= 4096;
@@ -26,9 +128,9 @@ function same(view: AcpTarget, target: AcpTarget) {
   return !!view && view.taskId === target.taskId && view.dispatchId === target.dispatchId && view.generation === target.generation;
 }
 
-export function acpView(value: unknown, target: AcpTarget): AcpView | null {
+export function acpView(value: unknown, target: AcpTarget, tree?: TreeScope): AcpView | null {
   const view = value as AcpView;
-  if (!same(view, target) || Object.keys(view).length !== 7 || view.status !== "available"
+  if (!same(view, target) || Object.keys(view).length !== (tree ? 8 : 7) || view.status !== "available"
     || !uuid(view.review) || !Number.isSafeInteger(view.expiresAtMs) || view.expiresAtMs < 0
     || view.expiresAtMs > Date.now() + 60_000 || !Array.isArray(view.items) || view.items.length > 4096) return null;
   const seen = new Map<number, AcpItem>();
@@ -47,6 +149,7 @@ export function acpView(value: unknown, target: AcpTarget): AcpView | null {
       parent = seen.get(parent.parent);
     }
   }
+  if (tree && !verifyTree(view, tree)) return null;
   return view;
 }
 

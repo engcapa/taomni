@@ -19,6 +19,8 @@ use crate::orchestration::{
 
 #[path = "acp_reconnect_record.rs"]
 mod record;
+#[path = "acp_reconnect_tree.rs"]
+mod tree;
 type Result<T> = std::result::Result<T, OrchestrationError>;
 type Link = (WorkerActor, broadcast::Receiver<AdapterEventEnvelope>);
 
@@ -95,10 +97,11 @@ impl Ticket {
             let message = state.v2.lost_message().ok_or_else(stale)?;
             let prior = state.v2.prior_messages(worker.claim.epoch, &message)?;
             let background = state.v2.lost_background();
-            if background
-                .as_ref()
-                .is_some_and(|v| !pin.background_resume() || !v.belongs_to(&env.session_ref))
-            {
+            if background.as_ref().is_some_and(|v| {
+                !pin.background_resume()
+                    || !v.belongs_to(&env.session_ref)
+                    || pin.background_tree_resume() != v.tree_summary().is_some()
+            }) {
                 return Err(stale());
             }
             (
@@ -284,7 +287,8 @@ impl Ticket {
             {
                 return Err(stale());
             }
-            self.bound.transition(s, false, now)
+            self.bound.transition(s, false, now)?;
+            self.bound.confirm_tree(s, state.v2.recovered_tree(), now)
         })?;
         worker.actor = WorkerActor::Acp(peer.clone());
         worker.event_cursor = ActorEventCursor::new(

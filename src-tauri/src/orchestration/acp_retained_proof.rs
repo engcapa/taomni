@@ -7,6 +7,23 @@ impl Entities {
         self.tracker = Some(Tracker::default());
     }
 
+    pub(in crate::orchestration::acp_actor::v2) fn enable_background_tree(&mut self) {
+        self.tracker = Some(Tracker {
+            tree: Some(tree::Tree::default()),
+            ..Default::default()
+        });
+    }
+
+    pub(in crate::orchestration::acp_actor::v2) fn tree_summary(
+        &self,
+    ) -> Option<crate::orchestration::acp_activity::AcpTreeSummary> {
+        let trace = self
+            .tracker
+            .as_ref()
+            .filter(|v| v.attached && !v.rejected && !v.released)?;
+        trace.expected.as_ref()?.tree_summary()
+    }
+
     pub(in crate::orchestration::acp_actor::v2) fn enable_background_history(&mut self) {
         self.tracker = Some(Tracker {
             archive: Some(history::Archive::default()),
@@ -50,6 +67,7 @@ impl Entities {
             || trace.expected.is_some()
             || trace.rejected
             || proof.archive.is_some() && trace.archive.is_none()
+            || trace.tree.is_some() != proof.tree.is_some()
         {
             return Err(invalid());
         }
@@ -63,6 +81,12 @@ impl Entities {
     ) -> Result<Retained> {
         let trace = self.tracker.as_ref().ok_or_else(invalid)?;
         let root = identity(&self.root)?;
+        if let Some(tree) = &trace.tree {
+            if trace.rejected || trace.released || trace.archive.is_some() {
+                return Err(invalid());
+            }
+            return tree.proof(self, activity);
+        }
         let set = &trace.listed;
         let expected = trace
             .expected
@@ -138,6 +162,7 @@ impl Entities {
         Ok(Retained {
             session: root.into(),
             archive,
+            tree: None,
             members: set.clone(),
             messages,
             activity,

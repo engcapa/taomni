@@ -210,6 +210,14 @@ impl Session {
                 .v2
                 .recovered_history();
             store.verify_background_history(c, archived)?
+        } else if pin.background_tree_resume() && !self.foreground {
+            let summary = actor
+                .shared
+                .lock()
+                .map_err(|_| stale())?
+                .v2
+                .recovered_tree();
+            store.verify_background_tree(c, summary)?
         } else {
             None
         };

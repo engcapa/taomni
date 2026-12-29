@@ -2,7 +2,9 @@ import { invoke } from "@tauri-apps/api/core";
 import { useLayoutEffect, useRef, useState } from "react";
 import { confirmAppDialog } from "../../lib/appDialogs";
 import { useT } from "../../lib/i18n";
-import { acpReceipt, acpView, type AcpItem, type AcpTarget, type AcpView } from "../../lib/orchestration/acpControl";
+import {
+  acpReceipt, acpView, treePath, type AcpItem, type AcpTarget, type AcpView,
+} from "../../lib/orchestration/acpControl";
 import type { OrchestrationTask } from "../../lib/orchestration/ipc";
 import { useOrchestrationStore } from "../../stores/orchestrationStore";
 import { useVaultStore } from "../../stores/vaultStore";
@@ -15,6 +17,12 @@ const labels = {
   terminal: "orchestration.acpItemTerminal",
   toolCall: "orchestration.acpItemTool",
   subagent: "orchestration.acpItemChild",
+} as const;
+const treeModes = {
+  waiting: "orchestration.acpTreeWaiting",
+  requested: "orchestration.acpTreeRequested",
+  ready: "orchestration.acpTreeReady",
+  unavailable: "orchestration.acpTreeUnavailable",
 } as const;
 const notices = {
   unavailable: "orchestration.acpUnavailable",
@@ -30,7 +38,7 @@ function context(task: OrchestrationTask | undefined) {
     || !/^acp-v2(?::.+)?$/i.test(task.agentId.trim())) return null;
   return JSON.stringify([
     task.runId, task.id, task.revision, task.agentId, task.activeDispatchId, task.attemptCount, task.acpRecovery, task.acpBackground,
-    task.acpRecoveredHistory,
+    task.acpRecoveredHistory, task.acpRecoveredTree,
   ]);
 }
 
@@ -47,12 +55,14 @@ function currentMembers(task: OrchestrationTask | undefined, view: AcpView) {
 export function FleetAcpControl({ task }: { task: OrchestrationTask }) {
   const generation = useOrchestrationStore((s) => s.generation);
   const peer = useOrchestrationStore((s) => s.acpV2Peer?.peerRef);
+  const tree = useOrchestrationStore((s) => s.acpV2Peer?.backgroundTreeResume === true);
   const history = useOrchestrationStore((s) => s.acpV2Peer?.backgroundHistoryResume === true);
   const owner = useOrchestrationStore((s) => s.connected && s.windowLabel === "main" && s.capabilities.includes("acp.cancel"));
   const epoch = useVaultStore((s) => s.securityEpoch);
   const locked = useVaultStore((s) => s.state === "locked" || s.transitionPending || s.requiresUnlock);
   const session = context(task);
   if (task.acpRecoveredHistory !== undefined && !history) return null;
+  if (task.acpRecoveredTree !== undefined && !tree) return null;
   if (!owner || !peer || locked || !session || !generation || !task.activeDispatchId) return null;
   return <Control key={JSON.stringify([generation, session, epoch, peer])} epoch={epoch} session={session} peer={peer}
     target={{ generation, taskId: task.id, dispatchId: task.activeDispatchId }} />;
@@ -96,9 +106,14 @@ function Control({ target, epoch, session, peer }: Props) {
       && state.windowLabel === "main" && state.capabilities.includes("acp.cancel") && state.acpV2Peer?.peerRef === peer
       && context(state.tasks.find((row) => row.id === target.taskId)) === session;
   }
+  function hierarchy(ordinal: number) {
+    const path = view?.tree ? treePath(view.tree, ordinal) : [];
+    return path.map((n) => t(labels[n.kind], { number: n.ordinal })).join(" → ");
+  }
   function describe(item: AcpItem) {
     const label = t(labels[item.kind], { number: item.ordinal });
-    const text = item.parent ? t("orchestration.acpChildOwner", { item: label, number: item.parent }) : label;
+    const text = view?.tree ? hierarchy(item.ordinal)
+      : item.parent ? t("orchestration.acpChildOwner", { item: label, number: item.parent }) : label;
     return item.attempted ? t("orchestration.acpAttempted", { item: text }) : text;
   }
   function clear() {
@@ -114,8 +129,10 @@ function Control({ target, epoch, session, peer }: Props) {
     try {
       const reply = await invoke(command, { request: target });
       if (!current()) return;
-      const snapshot = acpView(reply, target);
       const task = useOrchestrationStore.getState().tasks.find((row) => row.id === target.taskId);
+      const tree = task?.acpRecoveredTree && task.acpBackground
+        ? { summary: task.acpRecoveredTree, live: task.acpBackground } : undefined;
+      const snapshot = acpView(reply, target, tree);
       if (snapshot && currentMembers(task, snapshot)) setView(snapshot);
       else setNotice("unavailable");
     } catch {
@@ -170,6 +187,15 @@ function Control({ target, epoch, session, peer }: Props) {
       {t(notices[notice])}
     </p>}
     {expired && <p role="alert">{t("orchestration.acpExpired")}</p>}
+    {view?.tree && !expired && <section className="space-y-1" data-testid="fleet-acp-tree-review">
+      <p role="status">{t("orchestration.acpTreeReview", { count: view.tree.nodes.length })}</p>
+      <ul className="max-h-48 space-y-1 overflow-auto break-words" tabIndex={0}
+        aria-label={t("orchestration.acpTreeList")}>
+        {view.tree.nodes.map((row) => <li key={row.ordinal}>
+          <bdi>{hierarchy(row.ordinal)}</bdi> · {t(treeModes[row.mode])}
+        </li>)}
+      </ul>
+    </section>}
     {view && !expired && !items && <p role="status">{t("orchestration.acpEmpty")}</p>}
     {items && <>
       <p>{t("orchestration.acpInfo")}</p>

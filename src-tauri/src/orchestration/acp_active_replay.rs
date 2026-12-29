@@ -89,6 +89,16 @@ impl State {
         self.entities.enable_background();
     }
 
+    pub(in crate::orchestration::acp_actor) fn enable_background_tree(&mut self) {
+        self.entities.enable_background_tree();
+    }
+
+    pub(in crate::orchestration::acp_actor) fn recovered_tree(
+        &self,
+    ) -> Option<crate::orchestration::acp_activity::AcpTreeSummary> {
+        self.entities.tree_summary()
+    }
+
     pub(in crate::orchestration::acp_actor) fn enable_background_history(&mut self) {
         self.entities.enable_background_history();
     }
@@ -380,3 +390,7 @@ mod tests;
 #[cfg(test)]
 #[path = "acp_background_replay_tests.rs"]
 mod background_tests;
+
+#[cfg(test)]
+#[path = "acp_tree_replay_tests.rs"]
+mod tree_tests;

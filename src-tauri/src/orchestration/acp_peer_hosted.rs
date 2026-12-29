@@ -56,6 +56,7 @@ async fn orchestration_native_pinned_worker_verifies_actual_acp_mount() {
         resident_resume: None,
         background_resume: None,
         background_history_resume: None,
+        background_tree_resume: None,
         isolation: None,
         name: "fixture".into(),
         version: "2".into(),

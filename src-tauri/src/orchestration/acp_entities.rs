@@ -340,6 +340,14 @@ impl Entities {
             "ordinal":item.ordinal, "kind":key.kind.name(),"parent":parent,"attempted":item.attempted
         })).collect::<Vec<_>>();
         let view = json!({"status":"available","review":review.token,"expiresAtMs":review.expires,"items":rows});
+        #[cfg(target_os = "linux")]
+        let view = if let Some(tree) = self.tree_review()? {
+            let mut value = view;
+            value["tree"] = tree;
+            value
+        } else {
+            view
+        };
         self.review = Some(review);
         Ok(view)
     }
@@ -351,6 +359,8 @@ impl Entities {
         authority: &str,
         now: i64,
     ) -> Result<Selection> {
+        #[cfg(target_os = "linux")]
+        let _ = self.tree_review()?;
         let review = self.review.as_ref().ok_or_else(invalid)?;
         if review.revision != self.revision
             || review.authority != authority
@@ -391,6 +401,10 @@ impl Entities {
     }
 
     pub(super) fn current(&self, selection: &Selection, now: i64) -> bool {
+        #[cfg(target_os = "linux")]
+        if self.tree_review().is_err() {
+            return false;
+        }
         self.revision == selection.revision
             && now < selection.expires
             && self.items.get(&selection.key).is_some_and(|item| {

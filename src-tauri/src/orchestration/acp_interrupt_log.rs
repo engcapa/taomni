@@ -138,16 +138,28 @@ impl OrchestrationStore {
                 && let Some(id) = task["id"].as_str()
             {
                 let recovery = self.acp_recovery_status(id)?;
+                let held = task["acpBackground"].is_object() && task["slotHeld"] == true;
+                let tree = if held && matches!(recovery, Some(("reconnected", _))) {
+                    self.acp_recovered_tree(id)
+                } else {
+                    Ok(None)
+                };
                 if let Some(latest) = self.latest_interrupt(id)? {
                     task["acpInterruption"] = Value::String(latest.phase.into());
                 }
                 if let Some((phase, history)) = recovery {
                     task["acpRecovery"] = Value::String(phase.into());
-                    if let Some(counts) = history
-                        && task["acpBackground"].is_object()
-                        && task["slotHeld"] == true
-                    {
-                        task["acpRecoveredHistory"] = serde_json::json!(counts);
+                    match (tree, history) {
+                        (Ok(None), Some(counts)) if held => {
+                            task["acpRecoveredHistory"] = serde_json::json!(counts)
+                        }
+                        (Ok(Some(summary)), None) => {
+                            task["acpRecoveredTree"] = serde_json::json!(summary)
+                        }
+                        (Err(_), _) | (Ok(Some(_)), Some(_)) => {
+                            task["acpRecovery"] = Value::String("unverified".into())
+                        }
+                        _ => {}
                     }
                 }
             }

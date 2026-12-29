@@ -146,6 +146,23 @@ export function acpControlFixture(args: Record<string, unknown>, generation: str
   const request = args.request as Record<string, unknown> | undefined;
   const params = new URLSearchParams(window.location.search);
   if (params.get("fleetFixture") === "acp-recovery" && params.get("backgroundResume") === "1"
+    && params.get("backgroundTreeResume") === "1" && params.get("backgroundHistoryResume") !== "1"
+    && request?.generation === generation && request.taskId === "T-142" && request.dispatchId === "disp-142"
+    && request.answer === undefined && request.foreground === undefined) {
+    const nodes = [
+      { ordinal: 1, kind: "terminal", parent: 0, mode: "ready" },
+      { ordinal: 2, kind: "toolCall", parent: 0, mode: "ready" },
+      { ordinal: 3, kind: "subagent", parent: 0, mode: "ready" },
+      { ordinal: 4, kind: "subagent", parent: 3, mode: "waiting" },
+      { ordinal: 5, kind: "terminal", parent: params.get("badTree") === "1" ? 1 : 4, mode: "ready" },
+      { ordinal: 6, kind: "toolCall", parent: 4, mode: "ready" },
+    ];
+    return { generation, taskId: request.taskId, dispatchId: request.dispatchId, status: "available",
+      review: crypto.randomUUID(), expiresAtMs: Date.now() + 60_000, tree: { version: 1, nodes },
+      items: nodes.filter((row) => row.mode === "ready").map(({ ordinal, kind, parent }) =>
+        ({ ordinal, kind, parent, attempted: false })) };
+  }
+  if (params.get("fleetFixture") === "acp-recovery" && params.get("backgroundResume") === "1"
     && params.get("backgroundHistoryResume") === "1" && request?.generation === generation
     && request.taskId === "T-142" && request.dispatchId === "disp-142" && request.answer === undefined
     && request.foreground === undefined) {
