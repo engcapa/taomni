@@ -100,8 +100,9 @@ const BLOCKED: &str = concat!(
     "Cannot verify a numbered Agent recovery file. Keep the original journal, intent, backups and staging. ",
     "Close all Taomni instances. To check for eligible read sharing offline, run ",
     "taomni-cli orchestration profile-privacy --agent-journal-members --profile-dir \"<absolute-path>\" --json. ",
-    "If the original rotation already moved or published a file, use --agent-rotating-members ",
-    "for the separate progress preview. ",
+    "For an incomplete rotation use --agent-rotating-members. ",
+    "If the entire Agent family was published and both original controls remain, ",
+    "use --agent-published-members. If either control is missing, stop. ",
     "Never approve unknown or writable history."
 );
 
@@ -135,12 +136,29 @@ fn saved_member(folder: &Directory, entry: &RollbackEntry) -> Result<Option<Stri
     result
 }
 
-// The hosted restart tests stop before the first move or immediately
-// after a verified rename. No hook is present in shipping builds.
+// Preserve the producer's original filtering and ordinal order. On a
+// committed restart this compatibility loop is skipped. The private review
+// can only attest the visible prefix and never authorizes copying a file.
+pub(super) fn desktop_copies<'a>(
+    root: &'a Path,
+    entries: &'a [RollbackEntry],
+) -> impl Iterator<Item = (&'a Path, &'a std::ffi::OsStr)> + 'a {
+    entries.iter().filter_map(move |entry| {
+        if !entry.existed || entry.path.parent() != Some(root) || agent::member(root, &entry.path) {
+            return None;
+        }
+        Some((entry.saved.as_path(), entry.path.file_name()?))
+    })
+}
+
+// The hosted restart tests stop at the original commit or a single
+// production boundary. No hook is present in shipping builds.
 #[cfg(all(windows, test))]
 std::thread_local! {
     pub(super) static INTERRUPT_ONCE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     pub(super) static INTERRUPT_AFTER_MOVE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    pub(super) static INTERRUPT_AFTER_PUBLISH: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    pub(super) static INTERRUPT_AFTER_COMPATIBILITY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 pub(super) fn finish(root: &Path, journal: &RestoreJournal) -> Result<()> {
@@ -219,6 +237,10 @@ pub(super) fn finish(root: &Path, journal: &RestoreJournal) -> Result<()> {
         }
     }
     rolling.family(true)?;
+    #[cfg(all(windows, test))]
+    if INTERRUPT_AFTER_PUBLISH.with(|stop| stop.replace(false)) {
+        return Err(ERROR.into());
+    }
     Ok(())
 }
 
@@ -232,6 +254,47 @@ mod tests {
             existed: exists,
             saved_sha256: exists.then(|| "0".repeat(64)),
         }
+    }
+
+    #[test]
+    fn r626_final_publication_checks_only_existing_desktop_companions_in_original_ordinal_order() {
+        let root = Path::new("owner");
+        let backup = Path::new("copy");
+        let rows = [
+            row("notes.db", 0, true),
+            row("notes.db-journal", 1, true),
+            row("notes.db-shm", 2, false),
+            row("notes.db-wal", 3, true),
+            row(MEMBERS[0], 4, true),
+            row(MEMBERS[3], 5, true),
+            row(MEMBERS[2], 6, true),
+            row(MEMBERS[1], 7, true),
+            row("taomni.db", 8, true),
+            row("taomni.db-journal", 9, false),
+            row("taomni.db-shm", 10, true),
+            row("taomni.db-wal", 11, false),
+            row("mail-cache/account.db", 12, true),
+        ];
+        let desktop = desktop_copies(root, &rows)
+            .map(|(path, name)| (path.to_owned(), name.to_str().unwrap()))
+            .collect::<Vec<_>>();
+        assert_eq!(
+            desktop,
+            [
+                (backup.join("0"), "notes.db"),
+                (backup.join("1"), "notes.db-journal"),
+                (backup.join("3"), "notes.db-wal"),
+                (backup.join("8"), "taomni.db"),
+                (backup.join("10"), "taomni.db-shm")
+            ]
+        );
+        let agent = ordered(root, backup, &rows).unwrap();
+        let published = agent
+            .into_iter()
+            .rev()
+            .map(|e| e.saved.clone())
+            .collect::<Vec<_>>();
+        assert_eq!(published, [5, 6, 7, 4].map(|n| backup.join(n.to_string())));
     }
 
     #[test]

@@ -6311,6 +6311,12 @@
 - `[data-testid="backup-previous-panel"]` — display [optional] — F-BACKUP-1.backup-previous-panel
 - `[data-testid="backup-previous-clear"]` — interactive [optional] — F-BACKUP-1.backup-previous-clear
 - `[data-testid="backup-journal-phase"]` — interactive [optional] — F-BACKUP-1.backup-journal-phase
+- `[data-testid="backup-published-guide"]` — display [optional] — F-BACKUP-1.backup-published-guide
+- `[data-testid="backup-published-command"]` — display [optional] — F-BACKUP-1.backup-published-command
+- `[data-testid="backup-published-result"]` — interactive [optional] — F-BACKUP-1.backup-published-result
+- `[data-testid="backup-published-moved"]` — interactive [optional] — F-BACKUP-1.backup-published-moved
+- `[data-testid="backup-published-count"]` — interactive [optional] — F-BACKUP-1.backup-published-count
+- `[data-testid="backup-published-next"]` — display [optional] — F-BACKUP-1.backup-published-next
 - `[data-testid="backup-rotation-guide"]` — display [optional] — F-BACKUP-1.backup-rotation-guide
 - `[data-testid="backup-rotation-command"]` — display [optional] — F-BACKUP-1.backup-rotation-command
 - `[data-testid="backup-rotation-result"]` — interactive [optional] — F-BACKUP-1.backup-rotation-result

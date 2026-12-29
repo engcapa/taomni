@@ -7,7 +7,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 #[path = "windows_journal_member.rs"]
 mod journal;
-pub use journal::{review_committed_agent_member, review_rotating_agent_member};
+pub use journal::{
+    review_committed_agent_member, review_published_agent_member, review_rotating_agent_member,
+};
 
 const DOMAIN: &[u8] = b"taomni.agent.restore-parent.v1\0";
 const OPERATION: &str = ".backup-operation.lock";

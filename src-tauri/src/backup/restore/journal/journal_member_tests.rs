@@ -10,8 +10,8 @@ use crate::runtime::generation;
 use taomni_profile_locks::{
     LegacyDesktopLease, ProfileRestoreLease, ProfileRoot,
     windows_private_files::{
-        inspect_restore_parents, review_committed_agent_member, review_restore_parent_acl,
-        review_rotating_agent_member, write_private_atomic,
+        inspect_restore_parents, review_committed_agent_member, review_published_agent_member,
+        review_restore_parent_acl, review_rotating_agent_member, write_private_atomic,
     },
 };
 
@@ -48,7 +48,24 @@ fn native_agent_partial_rotation_preserves_the_original_generation_and_resumes_o
     run(false, true);
 }
 
+#[test]
+#[ignore = "Hosted Windows NTFS after Agent publication and before the original intent is cleared"]
+fn native_agent_finished_publication_rechecks_all_original_evidence_across_both_restart_boundaries()
+{
+    assert_eq!(std::env::var("GITHUB_ACTIONS").as_deref(), Ok("true"));
+    run_until(true, true, Some(false));
+    run_until(false, true, Some(false));
+    run_until(false, false, Some(true));
+}
+
 fn run(mismatched_generation: bool, partial: bool) {
+    run_until(mismatched_generation, partial, None)
+}
+
+// An explicit publication stop tests the real producer first before,
+// then after, its additional desktop compatibility copies.
+fn run_until(mismatched_generation: bool, has_prior: bool, after_compatibility: Option<bool>) {
+    let published = after_compatibility.is_some();
     let (temp, profile) = root();
     let owner = ProfileRoot::prepare(&profile).unwrap();
     let mode = LegacyDesktopLease::try_acquire(&owner).unwrap();
@@ -92,7 +109,7 @@ fn run(mismatched_generation: bool, partial: bool) {
         &archive,
     )
     .unwrap();
-    let prior = partial.then(|| {
+    let prior = has_prior.then(|| {
         let backups = profile.join("backups");
         let _parent = agent::private_child(&backups).unwrap();
         let safety = backups.join("pre_restore_safety_copy");
@@ -105,7 +122,13 @@ fn run(mismatched_generation: bool, partial: bool) {
     });
     stage_restore_to_dir(&profile, &archive, None).unwrap();
 
-    if partial {
+    if let Some(after) = after_compatibility {
+        if after {
+            agent_copies::INTERRUPT_AFTER_COMPATIBILITY.with(|stop| stop.set(true));
+        } else {
+            agent_copies::INTERRUPT_AFTER_PUBLISH.with(|stop| stop.set(true));
+        }
+    } else if has_prior {
         agent_copies::INTERRUPT_AFTER_MOVE.with(|stop| stop.set(true));
     } else {
         agent_copies::INTERRUPT_ONCE.with(|stop| stop.set(true));
@@ -134,7 +157,14 @@ fn run(mismatched_generation: bool, partial: bool) {
     let rolling = profile
         .join("backups/pre_restore_safety_copy")
         .join(DATABASE);
-    assert!(!rolling.exists());
+    if published {
+        assert_eq!(
+            file_sha256(&rolling).unwrap(),
+            file_sha256(&member.saved).unwrap()
+        );
+    } else {
+        assert!(!rolling.exists());
+    }
     share(&member.saved);
     let saved_control = fs::read(&control).unwrap();
     let expected_epoch = if mismatched_generation {
@@ -152,12 +182,28 @@ fn run(mismatched_generation: bool, partial: bool) {
     if let Some(digest) = &prior {
         assert!(error.contains("--agent-rotating-members"));
         assert_eq!(file_sha256(&retired).unwrap(), *digest);
+    } else if published {
+        assert!(
+            fs::read_dir(dir.join("previous-agent"))
+                .unwrap()
+                .next()
+                .is_none()
+        );
     } else {
         assert!(!dir.join("previous-agent").exists());
     }
     assert_eq!(fs::read(&control).unwrap(), saved_control);
     assert_eq!(generation::current(&profile).unwrap(), expected_epoch);
-    assert!(!rolling.exists());
+    if published {
+        assert!(error.contains("--agent-published-members"));
+        assert_eq!(
+            file_sha256(&rolling).unwrap(),
+            file_sha256(&member.saved).unwrap()
+        );
+    } else {
+        assert!(!rolling.exists());
+    }
+    assert!(review_published_agent_member(&profile, None, |_, _, _, _| panic!("active")).is_err());
     assert!(review_committed_agent_member(&profile, None, |_, _| panic!("active")).is_err());
     assert!(review_rotating_agent_member(&profile, None, |_, _, _| panic!("active")).is_err());
     drop(mode);
@@ -165,6 +211,12 @@ fn run(mismatched_generation: bool, partial: bool) {
     assert!(review_restore_parent_acl(&profile, id, true, |_, _, _| panic!("journal")).is_err());
 
     if mismatched_generation {
+        assert!(
+            review_published_agent_member(&profile, None, |_, _, _, _| panic!(
+                "changed generation"
+            ))
+            .is_err()
+        );
         assert!(
             review_committed_agent_member(&profile, None, |_, _| panic!("changed generation"))
                 .is_err()
@@ -191,7 +243,62 @@ fn run(mismatched_generation: bool, partial: bool) {
         .map(|file| file_sha256(file).unwrap())
     };
     let original = snapshot();
-    if let Some(digest) = &prior {
+    if let Some(after) = after_compatibility {
+        assert!(
+            review_committed_agent_member(&profile, None, |_, _| panic!("earlier stage")).is_err()
+        );
+        assert!(
+            review_rotating_agent_member(&profile, None, |_, _, _| panic!("partial stage"))
+                .is_err()
+        );
+        let extra = rolling.parent().unwrap().join("taomni.db");
+        let extra_digest = after.then(|| file_sha256(&extra).unwrap());
+        if let Some(digest) = &extra_digest {
+            assert_eq!(digest, &original[1])
+        } else {
+            assert!(!extra.exists())
+        }
+        let counts = (usize::from(has_prior), 1usize);
+        let mut evidence = Vec::new();
+        assert!(
+            review_published_agent_member(&profile, None, |view, position, matched, proof| {
+                assert_eq!(view.id, id);
+                assert_eq!(view.guarded_files, 1);
+                assert_eq!(view.remaining(), 1);
+                assert_eq!(view.members[0].ordinal, 0);
+                assert_eq!(position.moved.len(), counts.0);
+                assert_eq!(position.published, [DATABASE]);
+                assert!(position.remaining_old.is_empty());
+                assert!(position.pending_publish.is_empty());
+                assert_eq!(matched, usize::from(after));
+                evidence = proof.to_vec();
+                false
+            })
+            .unwrap()
+            .is_none()
+        );
+        let chosen = Some((id, 0, counts.0, counts.1));
+        let (current, progress, checked) =
+            review_published_agent_member(&profile, chosen, |_, _, _, proof| proof == evidence)
+                .unwrap()
+                .unwrap();
+        assert_eq!(current.remaining(), 0);
+        assert_eq!(progress.published, [DATABASE]);
+        assert_eq!(checked, usize::from(after));
+        assert!(
+            review_published_agent_member(&profile, chosen, |_, _, _, _| true)
+                .unwrap()
+                .is_none()
+        );
+        assert_eq!(file_sha256(&rolling).unwrap(), original[0]);
+        if let Some(digest) = extra_digest {
+            assert_eq!(file_sha256(&extra).unwrap(), digest)
+        } else {
+            assert!(!extra.exists())
+        }
+        assert_eq!(snapshot(), original);
+        assert_eq!(generation::current(&profile).unwrap(), next);
+    } else if let Some(digest) = &prior {
         assert!(
             review_committed_agent_member(&profile, None, |_, _| panic!("wrong scope")).is_err()
         );
@@ -293,6 +400,9 @@ fn run(mismatched_generation: bool, partial: bool) {
     }
     drop(second);
     drop(_mode);
+    assert!(
+        review_published_agent_member(&profile, None, |_, _, _, _| panic!("no journal")).is_err()
+    );
     assert!(review_rotating_agent_member(&profile, None, |_, _, _| panic!("no journal")).is_err());
     assert!(review_committed_agent_member(&profile, None, |_, _| panic!("no journal")).is_err());
 }

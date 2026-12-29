@@ -415,14 +415,12 @@ pub fn apply_pending_restore(app_data: &Path) -> Result<(), String> {
     agent_copies::finish(app_data, &journal)?;
     // Retain the historical safety-copy location for existing users and tooling.
     super::super::policy::create_local_directory(&legacy, true).map_err(|e| e.to_string())?;
-    for entry in &journal.entries {
-        if entry.existed && entry.path.parent() == Some(app_data) {
-            if let Some(name) = entry.path.file_name() {
-                if !agent::member(app_data, &entry.path) {
-                    std::fs::copy(&entry.saved, legacy.join(name)).map_err(|e| e.to_string())?;
-                }
-            }
-        }
+    for (saved, name) in agent_copies::desktop_copies(app_data, &journal.entries) {
+        std::fs::copy(saved, legacy.join(name)).map_err(|e| e.to_string())?;
+    }
+    #[cfg(all(windows, test))]
+    if agent_copies::INTERRUPT_AFTER_COMPATIBILITY.with(|stop| stop.replace(false)) {
+        return Err("Hosted interruption before clearing restore evidence".into());
     }
     std::fs::remove_file(&intent_path).map_err(|e| e.to_string())?;
     std::fs::remove_dir_all(&pending).map_err(|e| e.to_string())?;

@@ -3,6 +3,7 @@
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { useT } from "../../../lib/i18n";
 import { Button } from "../../ui/Button";
+import { BackupPublishedGuide } from "./BackupPublishedGuide";
 import { BackupRotationGuide } from "./BackupRotationGuide";
 
 export function BackupJournalGuide() {
@@ -11,7 +12,7 @@ export function BackupJournalGuide() {
   const action = useRef<HTMLButtonElement>(null);
   const choice = useRef<HTMLSelectElement>(null);
   const [open, setOpen] = useState(false);
-  const [partial, setPartial] = useState(false);
+  const [phase, setPhase] = useState("before");
   const [result, setResult] = useState("");
 
   useLayoutEffect(() => {
@@ -21,7 +22,7 @@ export function BackupJournalGuide() {
   const close = () => {
     setResult("");
     setOpen(false);
-    setPartial(false);
+    setPhase("before");
     action.current?.focus();
   };
 
@@ -43,18 +44,20 @@ export function BackupJournalGuide() {
           }}>
           <label className="block">{t("orchestration.rotationStage")}
             <select className="taomni-input w-full" data-testid="backup-journal-phase"
-              value={partial ? "partial" : "before"} onChange={(event) => {
+              value={phase} onChange={(event) => {
                 setResult("");
-                setPartial(event.target.value === "partial");
+                setPhase(event.target.value);
               }}>
               <option value="before">{t("orchestration.rotationBefore")}</option>
               <option value="partial">{t("orchestration.rotationPartial")}</option>
+              <option value="published">{t("orchestration.publicationFinished")}</option>
             </select>
           </label>
-          <p>{t(partial ? "orchestration.rotationScope" : "orchestration.journalScope")}</p>
+          <p>{t(phase === "published" ? "orchestration.publicationScope"
+            : phase === "partial" ? "orchestration.rotationScope" : "orchestration.journalScope")}</p>
           <p className="text-ui-warning" data-testid="backup-journal-trust">{t("orchestration.journalTrust")}</p>
           <p>{t("orchestration.journalPreview")}</p>
-          {partial ? <BackupRotationGuide /> : (
+          {phase === "published" ? <BackupPublishedGuide /> : phase === "partial" ? <BackupRotationGuide /> : (
             <>
               <code className="block select-text break-all" data-testid="backup-journal-command">
                 {'taomni-cli orchestration profile-privacy --agent-journal-members --profile-dir "<data-directory>" --json'}

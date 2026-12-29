@@ -1,7 +1,7 @@
 //! Match the exact prefix of backup::restore::journal::agent_copies::finish.
 //! Ordinals follow lexical destination order, while the actual moves start
 //! with the primary and the copies end with the primary. Never sort by ID.
-use super::{MEMBERS, Plan};
+use super::{MEMBERS, NOTES, Plan, SESSION};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RotationProgress {
@@ -18,6 +18,18 @@ impl RotationProgress {
 
     pub fn total_steps(&self) -> usize {
         self.completed_steps() + self.remaining_old.len() + self.pending_publish.len()
+    }
+
+    pub(crate) fn bind_publication(&self, companions: usize, proof: &mut Vec<u8>) {
+        proof.extend_from_slice(b"taomni.profile-privacy.complete-publication.v1\0");
+        proof.extend_from_slice(&(companions as u64).to_le_bytes());
+        for group in [&self.moved, &self.published] {
+            proof.extend_from_slice(&(group.len() as u64).to_le_bytes());
+            for role in group {
+                proof.extend_from_slice(role.as_bytes());
+                proof.push(0);
+            }
+        }
     }
 
     pub(crate) fn bind(&self, proof: &mut Vec<u8>) {
@@ -49,11 +61,7 @@ impl Plan {
         matches.next().is_none().then_some(value.sha256.as_str())
     }
 
-    pub(crate) fn partial_rotation(
-        &self,
-        previous: [bool; 4],
-        rolling: [bool; 4],
-    ) -> Option<RotationProgress> {
+    fn ordered_roles(&self) -> Option<(Vec<&'static str>, Vec<&'static str>)> {
         let old = MEMBERS
             .into_iter()
             .enumerate()
@@ -76,6 +84,79 @@ impl Plan {
             return None;
         }
 
+        Some((old, new))
+    }
+
+    // Every named object is checked again by digest on the pinned Windows
+    // handles. A matching count alone never identifies an old or new role.
+    pub(crate) fn published_rotation(
+        &self,
+        previous: [bool; 4],
+        rolling: [bool; 4],
+    ) -> Option<RotationProgress> {
+        let (moved, published) = self.ordered_roles()?;
+        if previous != MEMBERS.map(|name| moved.contains(&name))
+            || rolling != MEMBERS.map(|name| published.contains(&name))
+        {
+            return None;
+        }
+        Some(RotationProgress {
+            moved,
+            remaining_old: vec![],
+            published,
+            pending_publish: vec![],
+        })
+    }
+
+    // On the first startup path, journal.rs may copy additional non-Agent
+    // rollback bytes only after the Agent primary has been published. The
+    // recovery path can skip this loop entirely. Validate visible positions
+    // in ORIGINAL ordinal order, without claiming their provenance or
+    // granting any operation on another database.
+    pub(crate) fn companion_prefix(&self, present: impl Fn(&str) -> bool) -> Option<usize> {
+        let mut members = std::collections::BTreeSet::new();
+        let mut count = 0;
+        let mut gap = false;
+        for saved in self
+            .numbered
+            .values()
+            .filter(|v| !MEMBERS.contains(&v.name))
+        {
+            let name = saved.name;
+            if !members.insert(name)
+                || ![NOTES, SESSION]
+                    .into_iter()
+                    .any(|family| family.contains(&name) && self.stage.contains_key(family[0]))
+            {
+                return None;
+            }
+            if present(name) {
+                if gap {
+                    return None;
+                }
+                count += 1;
+            } else {
+                gap = true;
+            }
+        }
+        for family in [NOTES, SESSION] {
+            if self.stage.contains_key(family[0])
+                && family
+                    .into_iter()
+                    .any(|n| present(n) && !members.contains(n))
+            {
+                return None;
+            }
+        }
+        Some(count)
+    }
+
+    pub(crate) fn partial_rotation(
+        &self,
+        previous: [bool; 4],
+        rolling: [bool; 4],
+    ) -> Option<RotationProgress> {
+        let (old, new) = self.ordered_roles()?;
         // An earlier edition may have retained a private empty folder.
         // Only the exact joint state of both families can prove progress.
         let retired = previous.into_iter().filter(|v| *v).count();

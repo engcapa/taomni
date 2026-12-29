@@ -40,6 +40,13 @@ fn permitted(name: &str) -> Role {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Stage {
+    Original,
+    Partial,
+    Published,
+}
+
 struct Journal {
     base: PinnedProfile,
     plan: Plan,
@@ -50,11 +57,12 @@ struct Journal {
     saved: Region,
     previous: Option<Region>,
     progress: Option<RotationProgress>,
+    published_companions: Option<usize>,
     entries: BTreeMap<u32, Entry>,
 }
 
 impl Journal {
-    fn open(path: &Path, partial: bool) -> io::Result<Self> {
+    fn open(path: &Path, phase: Stage) -> io::Result<Self> {
         let (base, plan) = PinnedProfile::open(path)?;
         let volume = base.volume;
         let staged = Region::open(path.join(STAGED), [], volume)?;
@@ -81,18 +89,28 @@ impl Journal {
         let folder = saved.path.join(PREVIOUS);
         let previous = present(&folder)?
             .then(|| {
-                let names = MEMBERS.into_iter().filter(|_| partial);
+                let names = MEMBERS.into_iter().filter(|_| phase != Stage::Original);
                 Region::open(folder, names, volume)
             })
             .transpose()?;
-        let progress = if partial {
-            // Only the original writer's strict two-phase prefix can
-            // explain this exact pair of private directory inventories.
+        let progress = if phase != Stage::Original {
+            // Both post-move scopes require the original private folder,
+            // even when the previous family was empty.
             let archive = previous.as_ref().ok_or_else(unsafe_object)?;
             let moved = MEMBERS.map(|name| archive.entries[name].is_some());
             let visible = MEMBERS.map(|name| rolling.entries[name].is_some());
+            let current = match phase {
+                Stage::Partial => plan.partial_rotation(moved, visible),
+                Stage::Published => plan.published_rotation(moved, visible),
+                Stage::Original => None,
+            };
+            Some(current.ok_or_else(unsafe_object)?)
+        } else {
+            None
+        };
+        let published_companions = if phase == Stage::Published {
             Some(
-                plan.partial_rotation(moved, visible)
+                plan.companion_prefix(|name| rolling.entries[name].is_some())
                     .ok_or_else(unsafe_object)?,
             )
         } else {
@@ -119,6 +137,7 @@ impl Journal {
             saved,
             previous,
             progress,
+            published_companions,
             entries,
         })
     }
@@ -153,6 +172,22 @@ impl Journal {
                     .any(|n| self.rolling.entries[*n].is_some())
             {
                 return Err(unsafe_object());
+            }
+        }
+        if let Some(count) = self.published_companions {
+            for other in self
+                .plan
+                .numbered
+                .values()
+                .filter(|v| permitted(v.name) == Role::Private)
+                .take(count)
+            {
+                verify_hash(
+                    item(&self.rolling.entries, other.name)?,
+                    &other.sha256,
+                    &mut left,
+                    other.name.ends_with(".db"),
+                )?;
             }
         }
         for (ordinal, record) in &self.plan.numbered {
@@ -226,7 +261,11 @@ impl Journal {
         if let Some(dir) = &self.previous {
             dir.check(base, &mut out)?;
             if let Some(progress) = &self.progress {
-                progress.bind(&mut out);
+                if let Some(count) = self.published_companions {
+                    progress.bind_publication(count, &mut out);
+                } else {
+                    progress.bind(&mut out);
+                }
                 exact(&dir.path, progress.moved.iter().map(|v| (*v).to_owned()))?;
             } else {
                 exact(&dir.path, [])?;
@@ -286,8 +325,8 @@ impl Journal {
         Ok(result)
     }
 
-    fn inspected(path: &Path, partial: bool) -> io::Result<(Self, Vec<u8>, JournalReview)> {
-        let journal = Self::open(path, partial)?;
+    fn inspected(path: &Path, phase: Stage) -> io::Result<(Self, Vec<u8>, JournalReview)> {
+        let journal = Self::open(path, phase)?;
         let proof = journal.snapshot(None)?;
         journal.verify_bytes()?;
         let review = journal.review()?;
@@ -358,7 +397,7 @@ pub fn review_committed_agent_member(
     if selected.is_some_and(|(id, n)| !valid_id(id) || n >= 12) {
         return Err(unsafe_object());
     }
-    let (journal, proof, review) = Journal::inspected(path, false)?;
+    let (journal, proof, review) = Journal::inspected(path, Stage::Original)?;
     if !confirm(&review, &proof) {
         return Ok(None);
     }
@@ -379,7 +418,7 @@ pub fn review_rotating_agent_member(
     if selected.is_some_and(|(id, n, steps)| !valid_id(id) || n >= 12 || !(1..8).contains(&steps)) {
         return Err(unsafe_object());
     }
-    let (journal, proof, review) = Journal::inspected(path, true)?;
+    let (journal, proof, review) = Journal::inspected(path, Stage::Partial)?;
     let progress = journal.progress.clone().ok_or_else(unsafe_object)?;
     if !confirm(&review, &progress, &proof) {
         return Ok(None);
@@ -393,4 +432,43 @@ pub fn review_rotating_agent_member(
     };
     let current = journal.protect(&target, review, &proof)?;
     Ok(Some((current, progress)))
+}
+
+/// The original private journal AND intent still exist after the Agent
+/// primary is published. Selection refers to one numbered rollback file
+/// only. Moved and published counts are explicit separate decisions.
+pub fn review_published_agent_member(
+    path: &Path,
+    selected: Option<(&str, u32, usize, usize)>,
+    confirm: impl FnOnce(&JournalReview, &RotationProgress, usize, &[u8]) -> bool,
+) -> io::Result<Option<(JournalReview, RotationProgress, usize)>> {
+    if selected.is_some_and(|(id, n, moved, published)| {
+        !valid_id(id) || n >= 12 || moved > 4 || !(1..=4).contains(&published)
+    }) {
+        return Err(unsafe_object());
+    }
+    let (journal, proof, review) = Journal::inspected(path, Stage::Published)?;
+    let progress = journal.progress.clone().ok_or_else(unsafe_object)?;
+    let others = journal.published_companions.ok_or_else(unsafe_object)?;
+    if others > review.guarded_files
+        || progress.published.len() != review.members.len()
+        || !progress.remaining_old.is_empty()
+        || !progress.pending_publish.is_empty()
+        || progress.completed_steps() != progress.total_steps()
+        || progress.published.last().copied() != Some(MEMBERS[0])
+    {
+        return Err(unsafe_object());
+    }
+    if !confirm(&review, &progress, others, &proof) {
+        return Ok(None);
+    }
+    let Some(target) = selected
+        .filter(|(_, _, m, p)| *m == progress.moved.len() && *p == progress.published.len())
+        .and_then(|(id, n, _, _)| review.find(id, n))
+        .cloned()
+    else {
+        return Ok(None);
+    };
+    let current = journal.protect(&target, review, &proof)?;
+    Ok(Some((current, progress, others)))
 }

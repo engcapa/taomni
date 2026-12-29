@@ -178,3 +178,6 @@ fn r596_ordered_evidence_separates_empty_phases_identical_hashes_and_newly_publi
     }
     assert_eq!(keys.len(), 7);
 }
+
+#[path = "published_rotation_tests.rs"]
+mod published;

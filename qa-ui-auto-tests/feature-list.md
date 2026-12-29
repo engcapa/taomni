@@ -13944,6 +13944,30 @@ controls:
   selector: '[data-testid="backup-journal-phase"]'
   kind: interactive
   optional: true
+- id: backup-published-guide
+  selector: '[data-testid="backup-published-guide"]'
+  kind: display
+  optional: true
+- id: backup-published-command
+  selector: '[data-testid="backup-published-command"]'
+  kind: display
+  optional: true
+- id: backup-published-result
+  selector: '[data-testid="backup-published-result"]'
+  kind: interactive
+  optional: true
+- id: backup-published-moved
+  selector: '[data-testid="backup-published-moved"]'
+  kind: interactive
+  optional: true
+- id: backup-published-count
+  selector: '[data-testid="backup-published-count"]'
+  kind: interactive
+  optional: true
+- id: backup-published-next
+  selector: '[data-testid="backup-published-next"]'
+  kind: display
+  optional: true
 - id: backup-rotation-guide
   selector: '[data-testid="backup-rotation-guide"]'
   kind: display
@@ -20369,6 +20393,8 @@ R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013
 R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中断回滚、原 WAL 保留和冻结历史。完整归档、三端重启与 Windows 句柄需要相同版本的原生回执。
 
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
+
+R626–R630 的 TC-AGENT-156 核对 Windows 还原日志仍在时已经全部就位的 Agent 副本，明确区分完整发布、初始和中途三个阶段，核对两组数量、单项授权和不确定结果。实际文件、权限、登录、审批及重启另须托管证据。
 
 R621–R625 的 TC-AGENT-155 核对本机开发浏览器会话的新建和复制、原配置、分页、输入和取消。浏览器夹具不确认真实保存。独立会话库、重启、撤权及无网络效果另取证。
 
