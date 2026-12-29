@@ -223,3 +223,33 @@ The first build stopped because the isolated development shell mapped the system
 Both Wayland runs ended with `bad-packet` following `close-sent`. All six left no owned process after cleanup. Control duration includes shutdown and cannot serve as a performance baseline. The next isolated control will use CEF Views for the native Wayland top-level window.
 
 The independent [v2 replay](#linux-control-matrix) checked 191 inputs and 33 files for `cef-lifecycle4/receipt.json`, SHA-256 `364596610ce0d0b87d816d7d4990e944f22615047597479ef4518e015293f105`. The Rust installer is identical to the default comparison. The empty-profile install, 11 materialization refusals, signed update, three rejected rollbacks, verified rollback, removal and retention passed. Ten host and eight direct supervision controls passed. The startup and heartbeat expiries were 25,024.41 / 3,001.93 ms for the host and 25,022.06 / 3,001.27 ms for direct. The probe exited 1 at the X11 admission check after cleanup. Neither topology is approved.
+
+<a id="linux-wayland-views"></a>
+## Linux Wayland close control · 2026-12-29
+
+The [previous control](#linux-network-request) twice lost its shutdown acknowledgement on native Wayland. The locked CEF [native Linux delegate](https://github.com/chromiumembedded/cef/blob/89004482e7003e635a6178275ac8c294c1512103/libcef/browser/native/browser_platform_delegate_native_linux.cc#L113) closes an X11 window. The [Views delegate](https://github.com/chromiumembedded/cef/blob/89004482e7003e635a6178275ac8c294c1512103/libcef/browser/views/browser_platform_delegate_views.cc#L95) can close its widget. Keep the X11 control unchanged and use a single Alloy BrowserView only in a Wayland-only namespace. The signed client rejects mixed backends or a supplied socket descriptor. It requires an authenticated close, browser shutdown and the ordered window callbacks before reporting a clean exit. A compositor-initiated close cannot produce that receipt.
+
+| Input or check | Local x86-64 evidence |
+| --- | --- |
+| Two clean offline builds | 234 files, 1,607,033,985 bytes, identical inventory `c93b3aaf4867bee0ae6fd0976f8ce27e2b87c468c0953d70fce03dcb94368200` |
+| Changed runtime file | Only `taomni_cef_qa`, glibc 2.34, SHA-256 `1c79ab8e7e1961d6b0cff79beed05c56172e3b693c535bb0109773a8e21352f1` |
+| Base and update ZIPs | 1,607,119,037 bytes each, SHA-256 `b48dad8fb5f55fb4b3d261ade66436dfecaab6adfb07e7ab3ea0d80d119764ed` and `36892651a83a319ed8a5f77b35576089d154bc6d2721e33e9fabbbd9eb46cf58` |
+| CycloneDX and notices | 267 components, 6 dependency records, 488 entries, 480 titles. SHA-256 `2e43446f31de1229cd8fa150ca553f98a5ab9e0abb0742e81d5914c8380874a9` and `3dc3f6893e24ecc9d2b6778ae45b38697e0b659ce1315347d16489fa4dc0f261` |
+| QA controls | Initial three failing checks retained locally. Both runs of 80 unit checks passed including the C++ lifetime and display cases. |
+
+| Path | Control ms | Pongs | Blank ownership and pixels | Fixture | Process exit |
+| --- | ---: | ---: | --- | --- | ---: |
+| X11 host | 5028.21 | 3 | verified | withheld | 0 |
+| X11 direct | 5445.61 | 3 | unverified | withheld | 0 |
+| XWayland host | 5952.37 | 3 | verified | withheld | 0 |
+| XWayland direct | 8150.80 | 3 | verified | withheld | 0 |
+| Wayland host | 5392.39 | 3 | unverified | withheld | 0 |
+| Wayland direct | 4136.54 | 3 | unverified | withheld | 0 |
+
+All six acknowledged shutdown and exited with no owned residue before cleanup. Keep the X11 direct owner's incomplete startup and failed blank check. Wayland surface ownership stays unverified on both paths. A normal close proves neither ownership nor sandbox admission. Control duration includes shutdown.
+
+All 18 network samples reported type `network` with the outer PID, user and network namespaces. One early Wayland direct sample had only the inherited filter. The other 17 had two. All 18 GPU samples shared the outer namespaces and inherited filter. One zygote per sample was explicitly unsandboxed. The history also contained unclassified children and a rejected renderer option. No fixed page, script or external request was authorized.
+
+The independent [v2 replay](#linux-control-matrix) checked 195 inputs and 32 output files against `cef-lifecycle5/receipt.json`, SHA-256 `1b8701f9b69841a2fb7a165ac76c165f994ed4ab2162786f22a25ce24c7efe21`. The empty-profile install, 11 refusal controls, signed update, three rollback refusals, exact rollback, uninstall and retention passed. The installer SHA-256 was `d4122aba825b26470a236204390780d4a14568931fffbd92459209e51e9d0dab`.
+
+**Supervision failed in this run.** Ten host controls and seven of eight direct controls passed. The host startup and heartbeat expiries were 25,041.89 and 3,013.53 ms. Direct recorded 25,039.24 and 3,003.79 ms. In `direct-blank-owner-loss`, the observer confirmed the controller was killed after authenticated startup, blank and pong. The entry exited 119. The required kernel parent-death signal was unconfirmed. No owned child survived at 151.79 ms and the unrelated process survived. These cleanup results cannot substitute for the missing signal. The probe exited 1 after uninstall. Keep this failure even if the next control passes.

@@ -1,10 +1,12 @@
 """An isolated display control must never gain a second display route."""
 from pathlib import Path
 import os
+import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
 
+import build_candidate as candidate
 from control import display_environment
 from nested_display import bindings, check_peer, server_command
 
@@ -49,7 +51,17 @@ class DisplayBoundaries(unittest.TestCase):
             **wayland, "XDG_SESSION_TYPE": "wayland", "GDK_BACKEND": "wayland",
         })
         for item in ({}, extras, {**x11, **wayland}, {"DISPLAY": ":95"},
+                     {**x11, "WAYLAND_SOCKET": "5"}, {**wayland, "WAYLAND_SOCKET": "5"},
                      {"WAYLAND_DISPLAY": "wayland-system"}, {**wayland, "XAUTHORITY": "/other"},
                      {**x11, "XAUTHORITY": "/system"}, {**x11, "DISPLAY": "host:0"}):
             with self.subTest(item=item), self.assertRaises(ValueError):
                 display_environment(item)
+
+    def test_display_selection_and_window_lifetime_in_the_qa_client(self):
+        for header in ("wayland_policy.h", "wayland_window.h", "cef_handlers.h"):
+            self.assertIn(header, candidate.SOURCES)
+        with tempfile.TemporaryDirectory() as work:
+            binary = str(Path(work) / "wayland-policy-test")
+            subprocess.run([candidate.CXX, *candidate.FLAGS, "test_wayland_policy.cc", "-o", binary],
+                           cwd=candidate.HERE, check=True, timeout=90, env=candidate.ENV)
+            subprocess.run([binary], cwd=work, check=True, timeout=10, env=candidate.ENV)

@@ -82,6 +82,7 @@ class Link:
 
 
 def display_environment(env) -> dict:
+    require("WAYLAND_SOCKET" not in env, "unexpected-display-descriptor")
     if "WAYLAND_DISPLAY" in env:
         require(env["WAYLAND_DISPLAY"] == "/run/bv2-wayland" and "DISPLAY" not in env
                 and "XAUTHORITY" not in env, "unexpected-wayland-environment")

@@ -1,6 +1,7 @@
 // Standalone C control only. The parent never supplies a URL, frame or script.
 #include "channel.h"
 #include "network_policy.h"
+#include "wayland_window.h"
 
 #include "include/capi/cef_app_capi.h"
 #include "include/capi/cef_browser_capi.h"
@@ -10,10 +11,8 @@
 #include "include/cef_version.h"
 #include "include/cef_version_info.h"
 
-#include <atomic>
 #include <chrono>
 #include <cstdio>
-#include <type_traits>
 
 #if !defined(__linux__) || !defined(__x86_64__) || CEF_API_VERSION != 15800
 #error "This entry is only for the pinned Linux x86-64 CEF QA build."
@@ -38,6 +37,7 @@ static_assert(std::string_view(CEF_COMMIT_HASH) == kCommit);
 static_assert(std::string_view(CEF_SANDBOX_COMPAT_HASH).empty());
 
 struct State {
+  bool wayland = false;
   bool policyRequested = false;
   bool blank = false;
   bool released = false;
@@ -47,36 +47,8 @@ struct State {
   std::string fixture;
 } state;  // Accessed only from the main CEF UI thread.
 
-template <class T>
-struct Handler {
-  T api{};
-  std::atomic_int references{1};
-
-  static Handler* instance(cef_base_ref_counted_t* base) {
-    static_assert(std::is_standard_layout_v<Handler> && offsetof(Handler, api) == 0);
-    return reinterpret_cast<Handler*>(base);
-  }
-
-  Handler() {
-    api.base.size = sizeof(T);
-    api.base.add_ref = [](auto* base) { ++instance(base)->references; };
-    api.base.release = [](auto* base) -> int {
-      auto* current = instance(base);
-      if (--current->references != 0) return 0;
-      delete current;
-      return 1;
-    };
-    api.base.has_one_ref = [](auto* base) -> int { return instance(base)->references == 1; };
-    api.base.has_at_least_one_ref = [](auto* base) -> int {
-      return instance(base)->references > 0;
-    };
-  }
-};
-
-template <class T>
-void drop(T* ref) {
-  if (ref) ref->base.release(&ref->base);
-}
+using qa::Handler;
+using qa::drop;
 
 bool matches(const cef_string_t* value, std::string_view ascii) {
   return value && value->length == ascii.size() &&
@@ -135,6 +107,18 @@ void request_network_sandbox(cef_command_line_t* args) {
             feature_list(args, "disable-features") == disabled);
 }
 
+void require_wayland(cef_command_line_t* args) {
+  cef_string_t name{}, backend{};
+  assign(&name, "ozone-platform");
+  assign(&backend, "wayland");
+  if (!args->has_switch(args, &name)) {
+    args->append_switch_with_value(args, &name, &backend);
+  }
+  qa::check(consume(args->get_switch_value(args, &name), "wayland"));
+  cef_string_clear(&backend);
+  cef_string_clear(&name);
+}
+
 cef_app_t* browser_policy() {
   auto* app = &((new Handler<cef_app_t>)->api);
   app->on_before_command_line_processing = [](cef_app_t*, const cef_string_t* kind,
@@ -142,6 +126,7 @@ cef_app_t* browser_policy() {
     try {
       qa::check(!state.policyRequested && (!kind || !kind->length));
       request_network_sandbox(args);
+      if (state.wayland) require_wayland(args);
       drop(args);
       state.policyRequested = true;
     } catch (...) {
@@ -246,8 +231,10 @@ cef_browser_t* create_blank() {
   settings.size = sizeof(settings);
   cef_string_t blank{};
   assign(&blank, "about:blank");
-  auto* browser = cef_browser_host_create_browser_sync(
-      &window, create_client(), &blank, &settings, nullptr, nullptr);
+  auto* browser = state.wayland
+      ? qa::views::create(create_client(), &blank, &settings)
+      : cef_browser_host_create_browser_sync(
+            &window, create_client(), &blank, &settings, nullptr, nullptr);
   cef_string_clear(&window.window_name);
   cef_string_clear(&blank);
   qa::check(browser != nullptr);
@@ -255,7 +242,8 @@ cef_browser_t* create_blank() {
 }
 
 void release_fixture(cef_browser_t* browser) {
-  qa::check(!state.released && state.blank && !state.rejected);
+  // There is no compositor pixel proof yet on native Wayland.
+  qa::check(!state.wayland && !state.released && state.blank && !state.rejected);
   auto* frame = browser->get_main_frame(browser);
   qa::check(frame && consume(frame->get_url(frame), "about:blank"));
   auto encoded = cef_base64_encode(kFixture, sizeof(kFixture) - 1);
@@ -279,13 +267,20 @@ void run(qa::Channel& channel, cef_browser_t* browser) {
   bool script_sent = false;
   bool closing = false;
   auto deadline = Clock::now() + std::chrono::milliseconds(qa::kIdleMs);
-  while (!state.closed && Clock::now() < deadline) {
+  while (Clock::now() < deadline) {
     cef_do_message_loop_work();
-    if (state.closed) break;
-    qa::check(!state.rejected);
+    qa::check(!state.rejected && !qa::views::rejected);
+    if (state.closed) {
+      qa::check(closing);
+      if (!state.wayland || qa::views::destroyed()) break;
+      usleep(5000);
+      continue;
+    }
     if (state.blank && !notified && !closing) {
       auto* host = browser->get_host(browser);
-      qa::check(host != nullptr && host->get_window_handle(host) != 0);
+      qa::check(host);
+      const auto handle = host->get_window_handle(host);
+      qa::check(handle && (!state.wayland || qa::views::ready(handle)));
       drop(host);
       channel.send("blank");
       notified = true;
@@ -305,6 +300,7 @@ void run(qa::Channel& channel, cef_browser_t* browser) {
     } else if (command == "fixture" && notified) {
       release_fixture(browser);
     } else if (command == "close") {
+      if (state.wayland) qa::check(qa::views::lifetime.request());
       closing = true;
       auto* host = browser->get_host(browser);
       qa::check(host != nullptr);
@@ -315,7 +311,7 @@ void run(qa::Channel& channel, cef_browser_t* browser) {
     }
     deadline = Clock::now() + std::chrono::milliseconds(qa::kIdleMs);
   }
-  qa::check(closing && state.closed);
+  qa::check(closing && state.closed && (!state.wayland || qa::views::destroyed()));
   drop(browser);
   cef_shutdown();
   channel.send("stopped");
@@ -359,6 +355,11 @@ int main(int argc, char** argv) {
     qa::Channel channel(fd, getppid());
     channel.connect_to_owner("client");
     qa::check(cef_execute_process(&args, nullptr, nullptr) < 0);
+    auto display = qa::display(getenv("DISPLAY"), getenv("XAUTHORITY"), getenv("WAYLAND_DISPLAY"),
+                               getenv("WAYLAND_SOCKET"), getenv("XDG_SESSION_TYPE"),
+                               getenv("GDK_BACKEND"));
+    qa::check(display != qa::Display::Invalid);
+    state.wayland = display == qa::Display::Wayland;
     qa::check(initialize(args));
     channel.send("initialized");
     run(channel, create_blank());

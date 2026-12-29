@@ -365,6 +365,8 @@
 
 - **Linux 网络策略对照**　[固定版 CEF 请求网络沙箱、调用过滤和文件允许列表](cef-linux-observations.md#linux-network-request)。18 次网络采样全部从 none 变为 network，过滤器由 1 增至 2，但 PID、用户和网络命名空间均未分离。GPU、zygote、未分类子进程及 Wayland 关闭问题仍在。191 个输入、33 个文件已复核，签名包生命周期与 18 项监督通过，六组均未放行，02B 仍未通过。
 
+- **Linux 原生 Wayland 退出**　[单个 CEF Views 窗口对照](cef-linux-observations.md#linux-wayland-views)两入口均收到停机回执，六条通路退出后无残留。三条通路没有可信空白帧，网络、GPU、zygote 及未分类进程仍拒绝放行。监督 17/18，直连入口的父进程死亡信号未确认。保留失败，不以进程清空替代信号证据。
+
 <a id="task-02c"></a>
 ### TASK-02C　画面呈现与真实输入
 

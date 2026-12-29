@@ -19,7 +19,8 @@ from runtime_image import CLIENT, EXECUTABLES, HOST, check_root, inspect_runtime
 
 HERE = Path(__file__).resolve().parent
 SOURCES = (
-    "channel.h", "network_policy.h", "host.cc", "client.cc",
+    "channel.h", "network_policy.h", "cef_handlers.h", "wayland_policy.h", "wayland_window.h",
+    "host.cc", "client.cc",
     "build_candidate.py", "distribution.py", "runtime_image.py",
 )
 CXX = "/usr/bin/g++-14"
