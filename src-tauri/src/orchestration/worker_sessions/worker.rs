@@ -24,6 +24,7 @@ pub(in crate::orchestration) fn matches_request(request: &OrchestrationRequest) 
                     | REVISION
                     | SFTP_VERIFY
                     | OBJECT_SIZE
+                    | OBJECT_FIELDS
                     | OBJECT_VERIFY
                     | OBJECT_LIST
                     | SNAPSHOT
@@ -107,6 +108,9 @@ impl OrchestrationService {
                 }
                 let output=data.as_ref().ok_or_else(denied)?;
                 if let Projection::Counters(values)=output && !values.belongs_to(approval) {
+                    return Err(denied());
+                }
+                if let Projection::ObjectFields(values)=output && !values.belongs_to(approval) {
                     return Err(denied());
                 }
                 let seq=op.transition(s,"consumed")?;

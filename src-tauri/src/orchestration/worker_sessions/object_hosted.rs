@@ -5,6 +5,16 @@ use super::*;
 #[tokio::test(flavor = "current_thread")]
 #[ignore = "Hosted Linux only with the matching TLS MinIO container"]
 async fn orchestration_native_storage_object_size_verification_and_denial() {
+    exercise(false).await;
+}
+
+#[tokio::test(flavor = "current_thread")]
+#[ignore = "Hosted Linux with a disposable single-key MinIO account over TLS"]
+async fn orchestration_native_ordered_json_fields_bind_the_verified_object_and_direct_claim() {
+    exercise(true).await;
+}
+
+async fn exercise(fields: bool) {
     assert_eq!(std::env::var("GITHUB_ACTIONS").as_deref(), Ok("true"));
     let targets = catalog::for_endpoint(STORAGE).unwrap();
     let [target] = targets.as_slice() else {
@@ -16,6 +26,8 @@ async fn orchestration_native_storage_object_size_verification_and_denial() {
     let secret = zeroize::Zeroizing::new(std::env::var("TAOMNI_QA_OBJECT_SECRET").unwrap());
     assert_eq!(secret.len(), 64);
     let mode = std::env::var("TAOMNI_QA_OBJECT_MODE").unwrap();
+    assert_eq!(mode.starts_with("fields"), fields);
+    assert_eq!(target.scope() == Scope::ObjectFields, fields);
     let f = Fixture::setup(serde_json::to_value(target).unwrap(), &secret);
     let call = |command| execute_storage(f.owner.clone(), "main", f.request(command));
     let approved =
@@ -31,7 +43,9 @@ async fn orchestration_native_storage_object_size_verification_and_denial() {
     assert!(call(decision).await.is_err());
     let expected = match mode.as_str() {
         "size" | "match" | "mismatch" | "list" | "list-limited" => "ready",
-        "forbidden" | "list-forbidden" => "permissions",
+        "forbidden" | "list-forbidden" | "fields-denied" => "permissions",
+        "fields" => "ready",
+        "fields-changed" | "fields-missing" | "fields-duplicate" => "failed",
         "cancel" => {
             tokio::time::sleep(Duration::from_millis(500)).await;
             let response = call(json!({"type":"cancel","operationId":id}))
@@ -63,7 +77,13 @@ async fn orchestration_native_storage_object_size_verification_and_denial() {
     let read = json!({"action":action,"operationId":id});
     if expected == "ready" {
         let response = f.invoke(read.clone()).result.unwrap();
-        if mode == "size" {
+        if fields {
+            assert_eq!(
+                response,
+                json!({"operationId":id,"action":OBJECT_FIELDS,
+                "fields":[{"name":"available_units","value":-2407},{"name":"ready","value":true}]})
+            );
+        } else if mode == "size" {
             assert_eq!(
                 response,
                 json!({"operationId":id,"action":OBJECT_SIZE,"bytes":4})
@@ -91,4 +111,28 @@ async fn orchestration_native_storage_object_size_verification_and_denial() {
         assert!(!response.to_string().contains("reports"));
     }
     assert!(!f.invoke(read).ok);
+    if fields {
+        let history = call(json!({"type":"history"})).await.unwrap();
+        let final_state = if expected == "ready" {
+            "consumed"
+        } else {
+            expected
+        };
+        assert_eq!(history["items"][0]["state"], final_state);
+        redacted(&history);
+        for marker in [
+            "approved/",
+            "available_units",
+            "unrelated",
+            "not_disclosed",
+            "-2407",
+            "sha256",
+        ] {
+            assert!(!history.to_string().contains(marker));
+        }
+        assert!(
+            !f.invoke(json!({"action":OBJECT_VERIFY,"operationId":id}))
+                .ok
+        );
+    }
 }

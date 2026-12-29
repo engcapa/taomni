@@ -8,6 +8,8 @@ use super::{
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+mod fields;
+pub(super) use fields::Fields;
 mod listing;
 #[cfg(target_os = "linux")]
 mod transport;
@@ -17,6 +19,8 @@ pub(super) use transport::read;
 
 #[cfg(all(test, target_os = "linux"))]
 pub(super) mod tests;
+#[cfg(all(test, target_os = "linux"))]
+pub(super) use fields::sample;
 #[cfg(test)]
 thread_local! {
     pub(in crate::orchestration::worker_sessions) static CATALOG:std::cell::RefCell<Option<String>>= const {std::cell::RefCell::new(None)};
@@ -66,6 +70,12 @@ pub(super) struct Pin {
     root_sha256: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     verify: Option<Expected>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "fields::explicit"
+    )]
+    fields: Option<Vec<fields::Column>>,
 }
 
 fn digest(s: &str) -> bool {
@@ -97,6 +107,8 @@ impl Pin {
     pub(super) fn scope(&self) -> Scope {
         if self.list.is_some() {
             Scope::ObjectList
+        } else if self.fields.is_some() {
+            Scope::ObjectFields
         } else if self.verify.is_some() {
             Scope::ObjectVerify
         } else {
@@ -130,6 +142,7 @@ impl Pin {
         if !(3..=63).contains(&self.bucket.len())
             || !label(&self.bucket)
             || self.bucket.starts_with("xn--")
+            || (self.fields.is_some() && !fields::valid(self))
             || !self.prefix.ends_with('/')
             || !match (&self.key, &self.list) {
                 (Some(key), None) => {

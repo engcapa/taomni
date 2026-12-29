@@ -39,6 +39,7 @@ pub(super) enum Projection {
     FileMatch(bool),
     ObjectSize(u64),
     ObjectMatch(bool),
+    ObjectFields(super::objects::Fields),
     ObjectList(super::objects::Listing),
 }
 impl Projection {
@@ -80,6 +81,7 @@ impl Projection {
                     .ok_or_else(denied)?;
                 list.response(pin, id, action)
             }
+            (Self::ObjectFields(fields), Scope::ObjectFields) => fields.response(t, id),
             (Self::ObjectMatch(same), Scope::ObjectVerify) => {
                 Ok(json!({"operationId":id,"action":action,"matches":same}))
             }

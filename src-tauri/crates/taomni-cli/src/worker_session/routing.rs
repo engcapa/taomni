@@ -17,6 +17,7 @@ pub(crate) fn supports(command: &str) -> bool {
             | "sftp-verify"
             | "object-size"
             | "object-verify"
+            | "object-fields"
             | "object-list"
             | "redis-list-keys"
             | "redis-flag"

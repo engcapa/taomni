@@ -18,7 +18,7 @@ export interface RunPlan {
   allowWrite?: boolean;
   workspaceAction?: WorkspaceAction | typeof chat | typeof documentOutline | typeof followChapter;
   noteAction?: NoteAction;
-  remoteCheck?: "terminal.run" | "sftp.verify_file" | "storage.object_size" | "storage.verify_object" | "storage.list_prefix";
+  remoteCheck?: "terminal.run" | "sftp.verify_file" | "storage.object_size" | "storage.verify_object" | "storage.list_prefix" | "storage.read_fields";
   requestPostgres?: boolean;
   indexAction?: typeof pgIndexesAction | typeof mysqlIndexesAction;
   requestMysql?: boolean;

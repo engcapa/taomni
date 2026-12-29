@@ -1,4 +1,14 @@
 export const objectsEN = {
+  objectFieldsPlan: "Read selected fields from one verified JSON object",
+  objectFieldsApprove: "Allow a single read of selected integers and booleans. I will review the exact object, digest and field names before connecting.",
+  objectFieldsTitle: "Read JSON fields",
+  objectFieldsHint: "Use a dedicated test or development object. The worker can collect the named values once. Even a number can be sensitive. Check that every field is safe to share.",
+  objectFieldsCaption: "Fields shared with the worker",
+  objectFieldBoolean: "boolean",
+  objectFieldInteger: "integer",
+  objectFieldsConsent: "Read {server} via {route} using the saved Vault credential? Check {bytes} bytes against SHA-256 {digest}. For task {task}, {agent} can collect these fields once within 90 seconds.\n\n{fields}\n\nAll other fields stay private.",
+  objectFieldsReading: "Checking the JSON object and the selected fields",
+  objectFieldsFailed: "Could not verify all fields. Check the object size, SHA-256, JSON content type and field types. No values were shared.",
   objectListPlan: "List names and sizes under one approved storage prefix",
   objectListApprove: "Allow a read-only listing. I will confirm the prefix, number of names and page limit before connecting.",
   objectListTitle: "List storage objects",
@@ -28,6 +38,16 @@ export const objectsEN = {
 };
 
 export const objectsZHCN: typeof objectsEN = {
+  objectFieldsPlan: "从一个核实过的 JSON 对象读取指定字段",
+  objectFieldsApprove: "允许读取一次指定的整数和布尔值。连接前我会确认具体对象、摘要及字段名称。",
+  objectFieldsTitle: "读取 JSON 字段",
+  objectFieldsHint: "请使用专用测试或开发对象。执行者可领取一次指定字段的值。数字也可能包含敏感信息，请确认每个字段均可分享。",
+  objectFieldsCaption: "与执行者分享的字段",
+  objectFieldBoolean: "布尔值",
+  objectFieldInteger: "整数",
+  objectFieldsConsent: "使用保险库中的凭据经{route}读取 {server}？核对大小 {bytes} 字节和 SHA-256 摘要 {digest}。任务 {task} 中的 {agent} 可在 90 秒内领取一次下列字段。\n\n{fields}\n\n其他字段不会共享。",
+  objectFieldsReading: "正在核对 JSON 对象及指定字段",
+  objectFieldsFailed: "未能核实全部字段。请检查对象大小、SHA-256、JSON 内容类型及字段类型。未分享任何值。",
   objectListPlan: "列出一个已批准存储前缀下的对象名称和大小",
   objectListApprove: "允许只读列举。连接前我会确认存储前缀、名称数量和页数上限。",
   objectListTitle: "列举存储对象",

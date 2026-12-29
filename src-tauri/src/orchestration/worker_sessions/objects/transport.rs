@@ -183,7 +183,7 @@ impl Pin {
     }
 }
 
-fn one<'a>(headers: &'a HeaderMap, name: &str) -> Result<&'a str> {
+pub(super) fn one<'a>(headers: &'a HeaderMap, name: &str) -> Result<&'a str> {
     let mut all = headers.get_all(name).iter();
     let v = all.next().ok_or(Failed)?.to_str().map_err(|_| Failed)?;
     if v.is_empty() || all.next().is_some() {
@@ -192,7 +192,7 @@ fn one<'a>(headers: &'a HeaderMap, name: &str) -> Result<&'a str> {
     Ok(v)
 }
 
-fn check_headers(pin: &Pin, status: StatusCode, headers: &HeaderMap) -> Result<()> {
+pub(super) fn check_headers(pin: &Pin, status: StatusCode, headers: &HeaderMap) -> Result<()> {
     if matches!(status, StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN) {
         return Err(Permissions);
     }
@@ -229,7 +229,7 @@ pub(super) async fn consume(
     body: Body,
 ) -> Result<Projection> {
     check_headers(pin, status, headers)?;
-    if pin.list.is_some() || headers.contains_key("transfer-encoding") {
+    if pin.fields.is_some() || pin.list.is_some() || headers.contains_key("transfer-encoding") {
         return Err(Failed);
     }
     let raw = one(headers, "content-length")?;
@@ -369,6 +369,16 @@ async fn exchange_once(review: &Review, pages: &mut listing::Pages) -> Result<Re
             )
             .await
             .map(Reply::Page)
+        } else if pin.fields.is_some() {
+            super::fields::consume(
+                target,
+                &review.token,
+                parts.status,
+                &parts.headers,
+                Body::new(body),
+            )
+            .await
+            .map(Reply::Complete)
         } else {
             consume(pin, parts.status, &parts.headers, Body::new(body))
                 .await

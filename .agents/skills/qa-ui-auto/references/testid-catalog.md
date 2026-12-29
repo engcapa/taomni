@@ -4512,6 +4512,9 @@
 - `[data-testid="fleet-storage-object"]` — display [optional] — F-WS-6.fleet-storage-object
 - `[data-testid="fleet-request-object-verify"]` — interactive [optional] — F-WS-6.fleet-request-object-verify
 - `[data-testid="fleet-approve-object-verify"]` — interactive [optional] — F-WS-6.fleet-approve-object-verify
+- `[data-testid="fleet-request-object-fields"]` — interactive [optional] — F-WS-6.fleet-request-object-fields
+- `[data-testid="fleet-approve-object-fields"]` — interactive [optional] — F-WS-6.fleet-approve-object-fields
+- `[data-testid="fleet-storage-fields"]` — display [optional] — F-WS-6.fleet-storage-fields
 - `[data-testid="fleet-request-object-list"]` — interactive [optional] — F-WS-6.fleet-request-object-list
 - `[data-testid="fleet-approve-object-list"]` — interactive [optional] — F-WS-6.fleet-approve-object-list
 - `[data-testid="fleet-storage-list-limits"]` — display [optional] — F-WS-6.fleet-storage-list-limits

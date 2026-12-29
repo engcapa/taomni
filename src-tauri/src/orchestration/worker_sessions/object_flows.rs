@@ -284,3 +284,6 @@ async fn r235_prefix_grant_is_separate_consumable_once_and_revoked_on_credential
         op.finish("cancelled");
     }
 }
+
+#[path = "object_fields_flows.rs"]
+mod fields;

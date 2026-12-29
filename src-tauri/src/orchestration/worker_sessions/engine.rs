@@ -58,6 +58,7 @@ pub(super) enum Scope {
     Link,
     ObjectSize,
     ObjectVerify,
+    ObjectFields,
     ObjectList,
     Build,
     Test,
@@ -95,7 +96,7 @@ impl Scope {
             super::REMOTE
         } else if matches!(
             self,
-            Self::ObjectSize | Self::ObjectVerify | Self::ObjectList
+            Self::ObjectSize | Self::ObjectVerify | Self::ObjectList | Self::ObjectFields
         ) {
             super::STORAGE
         } else {
@@ -120,6 +121,7 @@ impl Scope {
             super::OBJECT_SIZE => Some(Self::ObjectSize),
             super::OBJECT_LIST => Some(Self::ObjectList),
             super::OBJECT_VERIFY => Some(Self::ObjectVerify),
+            super::OBJECT_FIELDS => Some(Self::ObjectFields),
             super::ACTION => Some(Self::PostgresColumns),
             super::PG_INDEXES => Some(Self::PostgresIndexes),
             super::MYSQL => Some(Self::MysqlColumns),
@@ -138,6 +140,7 @@ impl Scope {
             Self::ObjectSize => super::OBJECT_SIZE,
             Self::ObjectList => super::OBJECT_LIST,
             Self::ObjectVerify => super::OBJECT_VERIFY,
+            Self::ObjectFields => super::OBJECT_FIELDS,
             Self::Chat => super::CHAT,
             Self::Web => super::SNAPSHOT,
             Self::Link => super::FOLLOW,
@@ -176,7 +179,9 @@ impl Scope {
             Self::HbaseFlag => "session:hbase",
             Self::SshRevision => "session:ssh",
             Self::SftpVerify => "session:sftp",
-            Self::ObjectSize | Self::ObjectVerify | Self::ObjectList => "session:object",
+            Self::ObjectSize | Self::ObjectVerify | Self::ObjectList | Self::ObjectFields => {
+                "session:object"
+            }
         }
     }
     pub(super) fn policy(self) -> &'static str {
@@ -184,6 +189,7 @@ impl Scope {
             Self::ObjectSize => "worker.session.object.size.v1",
             Self::ObjectList => "worker.session.object.list.v1",
             Self::ObjectVerify => "worker.session.object.verify.v1",
+            Self::ObjectFields => "worker.session.object.fields.v1",
             Self::Chat => "worker.local.chat.v1",
             Self::Web => "worker.browser.document.v1",
             Self::Link => "worker.browser.link.v1",
@@ -226,11 +232,13 @@ pub(super) async fn read(
         #[cfg(target_os = "linux")]
         Scope::Web | Scope::Link => super::web::run(review, stop).await,
         #[cfg(target_os = "linux")]
-        Scope::ObjectSize | Scope::ObjectVerify | Scope::ObjectList => {
+        Scope::ObjectSize | Scope::ObjectVerify | Scope::ObjectList | Scope::ObjectFields => {
             super::objects::read(review, stop).await
         }
         #[cfg(not(target_os = "linux"))]
-        Scope::ObjectSize | Scope::ObjectVerify | Scope::ObjectList => Err(Failure::Revoked),
+        Scope::ObjectSize | Scope::ObjectVerify | Scope::ObjectList | Scope::ObjectFields => {
+            Err(Failure::Revoked)
+        }
         #[cfg(target_os = "linux")]
         Scope::HbaseFlag => super::hbase::read(review, stop).await,
         #[cfg(not(target_os = "linux"))]

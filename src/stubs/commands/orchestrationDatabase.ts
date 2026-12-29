@@ -141,7 +141,13 @@ export function storageFixture(args: Record<string, unknown>, generation: string
     || (!verify && (taskId !== "T-141" || dispatchId !== "disp-141")) || generation !== request.generation) throw new Error();
   const object = { bucket: "reports", prefix: "approved/", key: "approved/Q1.json" };
   const listing = !verify && new URLSearchParams(window.location.search).get("prefixList") === "1";
-  const target = listing
+  const selected = !verify && new URLSearchParams(window.location.search).get("objectFields") === "1";
+  const target = selected
+    ? { id: "inventory", engine: "s3", environment: "test", host: "reports.s3.us-east-1.amazonaws.com", port: 443,
+      targetRef: "b".repeat(64), object: { ...object, provider: "aws", expectedOwner: "123456789012", region: "us-east-1",
+        verify: { bytes: 116, sha256: "a".repeat(64) },
+        fields: [{ name: "available_units", kind: "integer" }, { name: "ready", kind: "boolean" }] } }
+    : listing
     ? { id: "daily", engine: "s3", environment: "test", host: "objects.invalid", port: 9000,
       targetRef: "e".repeat(64), object: { bucket: "reports", prefix: "public/", provider: "minio",
         region: "us-east-1", rootSha256: "a".repeat(64), list: { maxKeys: 10, maxPages: 2 } } }

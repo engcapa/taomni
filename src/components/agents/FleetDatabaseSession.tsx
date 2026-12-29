@@ -4,13 +4,13 @@ import { confirmAppDialog } from "../../lib/appDialogs";
 import { useLocale, useT } from "../../lib/i18n";
 import {
   bindHbaseReader, cancelDatabase, databaseStates, databaseTask, decideDatabase, liveRecord, readDatabaseCatalog, readDatabaseHistory,
-  reviewDatabase, validDatabaseRoute, pgIndexesAction, mysqlIndexesAction, databaseOptions, hbaseAction, redisAction, selectedDatabase, objectAction, objectListAction, remoteAction, type DatabaseRecord, type DatabaseRoute, type DatabaseTarget,
+  reviewDatabase, validDatabaseRoute, pgIndexesAction, mysqlIndexesAction, databaseOptions, hbaseAction, redisAction, selectedDatabase, objectAction, objectFieldsAction, objectListAction, remoteAction, type DatabaseRecord, type DatabaseRoute, type DatabaseTarget,
 } from "../../lib/orchestration/databaseSession";
 import {
   cancelRemote, decideRemote, readRemoteCatalog, readRemoteHistory, remoteStatus, reviewRemote, type RemoteTarget,
 } from "../../lib/orchestration/remoteSession";
 import {
-  cancelStorage, decideStorage, readStorageCatalog, readStorageHistory, reviewStorage, storageStatus, type ObjectTarget,
+  cancelStorage, decideStorage, readStorageCatalog, readStorageHistory, reviewStorage, storageStatus, type ObjectField, type ObjectTarget,
 } from "../../lib/orchestration/storageSession";
 import type { OrchestrationTask } from "../../lib/orchestration/ipc";
 import { useOrchestrationStore } from "../../stores/orchestrationStore";
@@ -114,6 +114,9 @@ export function FleetDatabaseSession({ generation, task, epoch, readOnly }: Prop
   const remote = remoteAction(action);
   const storage = objectAction(action);
   const listing = action === objectListAction;
+  const readingFields = action === objectFieldsAction;
+  const describeFields = (fields: ObjectField[]) => fields.map((col) =>
+    col.name + " · " + t(col.kind === "boolean" ? "orchestration.objectFieldBoolean" : "orchestration.objectFieldInteger")).join("\n");
   const readHistory = storage ? readStorageHistory : remote ? readRemoteHistory : readDatabaseHistory;
   const binding = { generation, taskId: task.id, dispatchId: task.activeDispatchId ?? null };
   const runnable = !readOnly && task.state === "running" && !!binding.dispatchId && task.dispatchState === "active";
@@ -223,7 +226,11 @@ export function FleetDatabaseSession({ generation, task, epoch, readOnly }: Prop
         }
         const common = { server, route: via, agent: task.agentId, task: task.id };
         const message = "object" in target
-          ? target.object.list
+          ? target.object.fields && target.object.verify
+            ? t("orchestration.objectFieldsConsent", {
+              ...common, bytes: target.object.verify.bytes, digest: target.object.verify.sha256, fields: describeFields(target.object.fields),
+            })
+            : target.object.list
             ? t("orchestration.objectListConsent", { ...common, ...target.object.list })
             : target.object.verify
             ? t("orchestration.objectVerifyConsent", { ...common, bytes: target.object.verify.bytes, digest: target.object.verify.sha256 })
@@ -306,7 +313,7 @@ export function FleetDatabaseSession({ generation, task, epoch, readOnly }: Prop
     {reader.dialog}
     <h4 className="font-semibold">{t(action ? databaseOptions[action].title : "orchestration.dbTitle")}</h4>
     <p className="text-[var(--taomni-text-muted)]">{t(!runnable ? "orchestration.dbReadOnly"
-      : listing ? "orchestration.objectListHint" : storage ? "orchestration.objectTaskHint"
+      : readingFields ? "orchestration.objectFieldsHint" : listing ? "orchestration.objectListHint" : storage ? "orchestration.objectTaskHint"
       : remote ? "orchestration.remoteSessionHint" : redis ? "orchestration.redisHint"
       : hbase ? "orchestration.hbaseHint"
       : action === mysqlIndexesAction ? "orchestration.mysqlIndexesHint"
@@ -340,6 +347,12 @@ export function FleetDatabaseSession({ generation, task, epoch, readOnly }: Prop
                 ? t("orchestration.remoteFilePin", { bytes: target.object.verify.bytes, digest: target.object.verify.sha256 })
                 : t("orchestration.objectMetadataOnly")}
             </dd>
+            {target.object.fields && <>
+              <dt>{t("orchestration.objectFieldsCaption")}</dt>
+              <dd data-testid="fleet-storage-fields" className="whitespace-pre-line break-all font-mono">
+                {describeFields(target.object.fields)}
+              </dd>
+            </>}
           </> : "ssh" in target ? <>
             <dt>{t(target.engine === "ssh" ? "orchestration.remoteGitExpected" : "orchestration.remoteFileExpected")}</dt>
             <dd data-testid="fleet-remote-pin" className="font-mono">{target.engine === "ssh" ? target.ssh.expectedRevision
@@ -374,7 +387,7 @@ export function FleetDatabaseSession({ generation, task, epoch, readOnly }: Prop
     <ol className="space-y-2" data-testid="fleet-db-history">
       {history?.map((item) => <li key={item.operationId} className="break-words">
         <span className="text-[var(--taomni-text-muted)]">{new Date(item.updatedAtMs).toLocaleString(locale)}</span>
-        <p role={item === active ? "status" : undefined}>{t(storage ? storageStatus(item.state, listing) : remote ? remoteStatus(item.state) : redis && item.state === "reading" ? "orchestration.redisReading" : redis && item.state === "failed" ? "orchestration.redisFailed"
+        <p role={item === active ? "status" : undefined}>{t(storage ? storageStatus(item.state, listing, readingFields) : remote ? remoteStatus(item.state) : redis && item.state === "reading" ? "orchestration.redisReading" : redis && item.state === "failed" ? "orchestration.redisFailed"
           : hbase && item.state === "permissions" ? "orchestration.hbasePermissions"
           : hbase && item.state === "reading" ? "orchestration.hbaseReading"
           : hbase && item.state === "failed" ? "orchestration.hbaseFailed"

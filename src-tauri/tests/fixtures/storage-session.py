@@ -16,6 +16,7 @@ from hosted_tls import issue_certificate
 
 IMAGE = "quay.io/minio/minio:RELEASE.2025-09-07T16-13-09Z"
 CASE = "orchestration_native_storage_object_size_verification_and_denial"
+FIELDS_CASE = "orchestration_native_ordered_json_fields_bind_the_verified_object_and_direct_claim"
 
 
 def run(root, name):
@@ -86,11 +87,17 @@ def run(root, name):
     if mc("cat", "qa/reports/public/daily/report-00.txt", restricted=True, check=False).returncode == 0:
         raise RuntimeError("a list-only prefix also grants content reads")
 
-    def scenario(mode, address):
+    def scenario(mode, address, body=None):
         pin = dict(provider="minio", region="us-east-1", bucket="reports", prefix="approved/",
                    key="approved/private.json" if mode == "forbidden" else "approved/Q1.json",
                    rootSha256=hashlib.sha256(ca).hexdigest())
-        if mode.startswith("list"):
+        if mode.startswith("fields"):
+            if mode == "fields-denied":
+                pin["key"] = "approved/private.json"
+            pin["fields"] = [dict(name="available_units", kind="integer"), dict(name="ready", kind="boolean")]
+            expected = body.replace(b"-2407", b"-2406") if mode == "fields-changed" else body
+            pin["verify"] = dict(bytes=len(expected), sha256=hashlib.sha256(expected).hexdigest())
+        elif mode.startswith("list"):
             pin.pop("key")
             pin["prefix"] = "approved/" if mode == "list-forbidden" else "public/"
             pin["list"] = dict(maxKeys=9 if mode == "list-limited" else 16, maxPages=2)
@@ -102,7 +109,8 @@ def run(root, name):
         child_env = dict(os.environ, TAOMNI_ORCH_STORAGE_CATALOG=json.dumps([target]),
                          TAOMNI_QA_OBJECT_MODE=mode, TAOMNI_QA_OBJECT_SECRET=reader,
                          TAOMNI_ORCH_STORAGE_CA_PEM=ca.decode("ascii"))
-        subprocess.run(["cargo", "test", "--locked", "--lib", CASE, "--", "--ignored", "--test-threads=1"],
+        case = FIELDS_CASE if mode.startswith("fields") else CASE
+        subprocess.run(["cargo", "test", "--locked", "--lib", case, "--", "--ignored", "--test-threads=1"],
                        env=child_env, check=True, timeout=240)
         print(f"Verified restricted storage {mode}", flush=True)
 
@@ -110,6 +118,20 @@ def run(root, name):
         scenario(mode, port)
     if mc("cat", "qa/reports/approved/Q1.json", restricted=True).stdout != b"test":
         raise RuntimeError("object changed unexpectedly")
+
+    # Keep the original principal and its single approved key. The fixture
+    # owner changes the test data between isolated runs. A reader never writes.
+    sample = b'{"ready":true,"unrelated":"not_disclosed","available_units":-2407}'
+    for mode, body in [
+        ("fields", sample), ("fields-changed", sample), ("fields-denied", sample),
+        ("fields-missing", b'{"ready":true,"unrelated":0}'),
+        ("fields-duplicate", b'{"ready":true,"available_units":1,"available_units":2}'),
+    ]:
+        mc("pipe", "--attr", "Content-Type=application/json", "qa/reports/approved/Q1.json", data=body)
+        scenario(mode, port, body)
+        if mc("cat", "qa/reports/approved/Q1.json", restricted=True).stdout != body:
+            raise RuntimeError("field review changed the fixture")
+    mc("pipe", "qa/reports/approved/Q1.json", data=b"test")
 
     # A separate listener holds the TLS handshake. Cancellation must close
     # the socket without sending an HTTP request or retrying another route.

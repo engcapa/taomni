@@ -14,6 +14,7 @@ export const sshRevisionAction = "terminal.run";
 export const sftpVerifyAction = "sftp.verify_file";
 export const objectListAction = "storage.list_prefix";
 export const objectSizeAction = "storage.object_size";
+export const objectFieldsAction = "storage.read_fields";
 export const objectVerifyAction = "storage.verify_object";
 export const databaseOptions = {
   [objectListAction]: {
@@ -23,6 +24,10 @@ export const databaseOptions = {
   [objectSizeAction]: {
     setting: "objectSize", capability: "storage.size", id: "object-size", plan: "orchestration.objectSizePlan",
     approve: "orchestration.objectSizeApprove", title: "orchestration.objectSizeTitle",
+  },
+  [objectFieldsAction]: {
+    setting: "objectFields", capability: "storage.fields", id: "object-fields", plan: "orchestration.objectFieldsPlan",
+    approve: "orchestration.objectFieldsApprove", title: "orchestration.objectFieldsTitle",
   },
   [objectVerifyAction]: {
     setting: "objectVerify", capability: "storage.verify", id: "object-verify", plan: "orchestration.objectVerifyPlan",
@@ -71,7 +76,7 @@ export const databaseOptions = {
 } as const;
 export type DatabaseAction = keyof typeof databaseOptions;
 export const databaseActions = Object.keys(databaseOptions) as DatabaseAction[];
-export const objectAction = (v: DatabaseAction | undefined) => v === objectListAction || v === objectSizeAction || v === objectVerifyAction;
+export const objectAction = (v: DatabaseAction | undefined) => v === objectListAction || v === objectSizeAction || v === objectVerifyAction || v === objectFieldsAction;
 export const remoteAction = (v: DatabaseAction | undefined) => v === sshRevisionAction || v === sftpVerifyAction;
 export const redisAction = (v: DatabaseAction | undefined) => v === redisKeysAction || v === redisFlagAction || v === redisCountersAction;
 
@@ -82,6 +87,7 @@ export function selectedDatabase(scope?: string[]): DatabaseAction | undefined {
 export function databaseCapabilities(capabilities: string[], window: string | undefined, settings: {
   objectList?: boolean;
   objectSize?: boolean;
+  objectFields?: boolean;
   objectVerify?: boolean;
   sshRevision?: boolean;
   sftpVerify?: boolean;

@@ -350,6 +350,8 @@ jobs:
           grep -F 'r254_note_receipts_exclude_selectors_and_refuse_a_different_operation_or_projection ... ok' ../evidence/cli-linux.log
           grep -F 'r235_list_accepts_no_prefix_cursor_or_credentials_and_displays_only_a_bounded_projection ... ok' ../evidence/cli-linux.log
           grep -F 'r198_object_commands_accept_only_an_approved_receipt_and_exact_projection ... ok' ../evidence/cli-linux.log
+          grep -F 'r591_object_fields_accepts_an_opaque_operation_only_and_reports_no_object_selector ... ok' ../evidence/cli-linux.log
+          grep -F 'r591_rejects_unsorted_duplicate_sensitive_unbounded_or_non_scalar_object_fields ... ok' ../evidence/cli-linux.log
           grep -F 'r178_remote_session_cli_cannot_set_a_host_path_or_command_and_rejects_foreign_receipts ... ok' ../evidence/cli-linux.log
           grep -F 'r130_cli_refuses_substitution_or_extra_fields_on_private_receipts ... ok' ../evidence/cli-linux.log
           timeout 5m cargo test --locked --lib orchestration_native_archived_artifact_retirement_recovers_after_sql_failure -- --ignored --test-threads=1 2>&1 | tee ../evidence/artifact-retirement.log
@@ -406,8 +408,9 @@ jobs:
           grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/pr-logs.log
           python tests/fixtures/storage-session.py 2>&1 | tee ../evidence/storage-session.log
           test "$(grep -Fc 'orchestration_native_storage_object_size_verification_and_denial ... ok' ../evidence/storage-session.log)" -eq 8
-          test "$(grep -Fc 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/storage-session.log)" -eq 8
-          for outcome in size match mismatch forbidden list list-limited list-forbidden cancel; do
+          test "$(grep -Fc 'orchestration_native_ordered_json_fields_bind_the_verified_object_and_direct_claim ... ok' ../evidence/storage-session.log)" -eq 5
+          test "$(grep -Fc 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/storage-session.log)" -eq 13
+          for outcome in size match mismatch forbidden list list-limited list-forbidden fields fields-changed fields-denied fields-missing fields-duplicate cancel; do
             grep -F "Verified restricted storage $outcome" ../evidence/storage-session.log
           done
           python tests/fixtures/ssh-session.py 2>&1 | tee ../evidence/ssh-session.log

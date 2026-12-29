@@ -1,13 +1,19 @@
 import {
-  databaseStates, hostname, objectListAction, objectSizeAction, objectVerifyAction, readDatabaseHistory, validDatabaseRoute,
+  databaseStates, hostname, objectFieldsAction, objectListAction, objectSizeAction, objectVerifyAction, readDatabaseHistory, validDatabaseRoute,
   type DatabaseAction, type DatabaseRecord, type DatabaseRoute,
 } from "./databaseSession";
 import { fields, operationApi, time, uuid, type OperationBinding } from "./workerOperation";
+
+export interface ObjectField {
+  name: string;
+  kind: "integer" | "boolean";
+}
 
 type ObjectPin = {
   provider: "aws" | "minio" | "azure";
   bucket: string;
   prefix: string;
+  fields?: ObjectField[];
   region?: string;
   expectedOwner?: string;
   rootSha256?: string;
@@ -34,7 +40,24 @@ export const readStorageHistory = (binding: OperationBinding) => readDatabaseHis
 const digest = (value: unknown) => typeof value === "string" && /^[0-9a-f]{64}$/.test(value);
 const label = (value: string) => typeof value === "string" && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value);
 
+function validFieldName(s: unknown): s is string {
+  return typeof s === "string" && /^[a-z][a-z0-9_]{0,31}$/.test(s) && !s.endsWith("_") && !s.includes("__")
+    && !/(secret|token|password|passwd|passcode|credential|cookie|auth|private|otp|session|apikey|api_key|signature|seed|recovery|constructor|prototype)/.test(s)
+    && !s.split("_").some((piece) => ["pin", "key", "code", "pw", "pwd", "sms", "mfa", "jwt"].includes(piece));
+}
+
+function validFieldSelection(o: ObjectPin) {
+  const columns = o.fields;
+  return typeof o.key === "string" && o.key.endsWith(".json") && o.key.split("/").every((part) =>
+    !part.startsWith(".") && !/^(id_rsa|id_ecdsa|id_ed25519|credentials|authorized_keys|secrets\.json|kubeconfig|netrc|credentials\.json|passwd|shadow)$/i.test(part)
+    && !/\.(pem|p12|pfx|key|jks|kdbx|env|keystore)$/i.test(part))
+    && Array.isArray(columns) && columns.length >= 1 && columns.length <= 16
+    && columns.every((col, i) => fields(col, 2) && validFieldName(col.name)
+      && (col.kind === "integer" || col.kind === "boolean") && (!i || columns[i - 1].name < col.name));
+}
+
 function validProjection(o: ObjectPin, action: DatabaseAction) {
+  if ((action === objectFieldsAction) !== Object.hasOwn(o, "fields")) return false;
   if (typeof o.prefix !== "string" || !o.prefix.endsWith("/")) return false;
   if (action === objectListAction) {
     return !!o.list && fields(o.list, 2) && o.key === undefined && o.verify === undefined
@@ -47,6 +70,10 @@ function validProjection(o: ObjectPin, action: DatabaseAction) {
   }
   if (o.list !== undefined || typeof o.key !== "string" || !o.key.startsWith(o.prefix) || o.key.length > 512
     || !o.key.split("/").every((s) => s !== "." && s !== ".." && /^[a-zA-Z0-9_.-]{1,128}$/.test(s))) return false;
+  if (action === objectFieldsAction) {
+    return !!o.verify && fields(o.verify, 2) && digest(o.verify.sha256) && Number.isSafeInteger(o.verify.bytes)
+      && o.verify.bytes >= 1 && o.verify.bytes <= 16 * 1024 && validFieldSelection(o);
+  }
   if (action === objectVerifyAction) {
     return !!o.verify && fields(o.verify, 2) && digest(o.verify.sha256) && Number.isSafeInteger(o.verify.bytes)
       && o.verify.bytes >= 0 && o.verify.bytes <= 16 * 1024 * 1024;
@@ -60,7 +87,7 @@ function validTarget(t: ObjectTarget, action: DatabaseAction) {
     || !hostname(t.host) || t.host.includes(":") || !Number.isSafeInteger(t.port) || t.port < 1 || t.port > 65535) return false;
   const o = t.object;
   if (!o || !label(o.bucket) || o.bucket.length < 3 || o.bucket.length > 63 || !validProjection(o, action)) return false;
-  const base = o.verify ? 5 : 4;
+  const base = o.fields ? 6 : o.verify ? 5 : 4;
   if (o.provider === "azure") {
     return fields(o, base) && t.port === 443 && t.engine === "azure"
       && /^[a-z0-9]{3,24}\.blob\.core\.windows\.net$/.test(t.host);
@@ -116,4 +143,11 @@ const listingStatuses = {
   permissions: "orchestration.objectListPermissions",
 } as const;
 
-export const storageStatus = (state: DatabaseRecord["state"], listing = false) => (listing ? listingStatuses : statuses)[state];
+const fieldStatuses = {
+  ...statuses,
+  reading: "orchestration.objectFieldsReading",
+  failed: "orchestration.objectFieldsFailed",
+} as const;
+
+export const storageStatus = (state: DatabaseRecord["state"], listing = false, readingFields = false) =>
+  (readingFields ? fieldStatuses : listing ? listingStatuses : statuses)[state];

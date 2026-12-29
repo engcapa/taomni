@@ -170,6 +170,7 @@ export interface OrchestrationSubscriptionSnapshot {
     sshRevision?: boolean;
     objectList?: boolean;
     objectSize?: boolean;
+    objectFields?: boolean;
     objectVerify?: boolean;
     sftpVerify?: boolean;
     postgresMetadata?: boolean;

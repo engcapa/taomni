@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { AppDialogProvider } from "../../../lib/appDialogs";
 import { getLocale, setLocale } from "../../../lib/i18n";
-import { databaseCapabilities, objectListAction, objectSizeAction, objectVerifyAction, readDatabaseCatalog } from "../../../lib/orchestration/databaseSession";
+import { databaseCapabilities, objectFieldsAction, objectListAction, objectSizeAction, objectVerifyAction, readDatabaseCatalog } from "../../../lib/orchestration/databaseSession";
 import { readStorageCatalog, reviewStorage } from "../../../lib/orchestration/storageSession";
 import { planScope } from "../../../lib/orchestration/runPlan";
 import { useOrchestrationStore as fleet } from "../../../stores/orchestrationStore";
@@ -283,5 +283,142 @@ it("rejects mixed scopes, cursor injection, unsafe prefixes and any change to th
     invoke.mockResolvedValueOnce({ ...binding, status: "review", target: change(patch), route,
       review: "ab77d7a4-3bde-4a96-877f-24daee60eaef", expiresAtMs: Date.now() + 30000 });
     await expect(reviewStorage(binding, target, route, objectListAction)).rejects.toThrow();
+  }
+});
+
+function useFields() {
+  window.history.replaceState({}, "", "/?fleetFixture=storage-session&objectFields=1");
+}
+
+async function loadFields() {
+  useFields();
+  await open();
+  fireEvent.click(id("db-list"));
+  await screen.findByTestId("fleet-db-target");
+  change("db-target", "b".repeat(64));
+}
+
+it("confirms only the named values of the selected JSON object and keeps the draft private on cancellation", async () => {
+  await loadFields();
+  expect(id("db-session")).toHaveTextContent("Read JSON fields");
+  expect(id("db-session")).toHaveTextContent("Even a number can be sensitive");
+  expect(id("storage-fields")).toHaveTextContent("available_units · integer ready · boolean");
+  expect(id("storage-object")).toHaveTextContent("116 bytes");
+  fireEvent.click(id("db-route-direct"));
+  id("db-review").focus();
+  fireEvent.click(id("db-review"));
+  const message = await screen.findByTestId("confirm-dialog-message");
+  for (const part of ["available_units · integer", "ready · boolean", "reports/approved/Q1.json",
+    "a".repeat(64), "116 bytes", "within 90 seconds", "All other fields stay private"]) {
+    expect(message).toHaveTextContent(part);
+  }
+  expect(screen.getByTestId("confirm-dialog-cancel")).toHaveFocus();
+  await act(async () => { fireEvent.keyDown(screen.getByTestId("confirm-dialog-cancel"), { key: "Escape" }); });
+  expect(id("db-review")).toHaveFocus();
+  expect(id("db-notice")).toHaveTextContent("No connection was opened");
+  expect(operations().some((cmd) => cmd.type === "start")).toBe(false);
+  fireEvent.click(id("db-review"));
+  await screen.findByTestId("confirm-dialog-confirm");
+  await act(async () => { accept(); });
+  expect(operations().filter((cmd) => cmd.type === "review")).toEqual(Array(2).fill({
+    type: "review", targetRef: "b".repeat(64), route: { mode: "direct" },
+  }));
+  expect(operations().filter((cmd) => cmd.type === "start")).toEqual([{
+    type: "start", review: "ab77d7a4-3bde-4a96-877f-24daee60eaef", confirmed: true,
+  }]);
+  expect(id("db-notice")).toHaveTextContent("Could not verify");
+  expect(screen.queryByTestId("fleet-storage-fields")).toBeNull();
+  expect(JSON.stringify(fleet.getState())).not.toContain("available_units");
+  expect(invoke.mock.calls.some(([cmd]) => /^(storage_|orchestration_(database|remote)_session)/.test(cmd))).toBe(false);
+});
+
+it("clears the selected names and consent if the Vault starts locking in the original window", async () => {
+  setLocale("zh-CN");
+  await loadFields();
+  expect(id("db-session")).toHaveTextContent("读取 JSON 字段");
+  expect(id("storage-fields")).toHaveTextContent("available_units · 整数 ready · 布尔值");
+  fireEvent.click(id("db-review"));
+  expect(await screen.findByTestId("confirm-dialog-message")).toHaveTextContent("其他字段不会共享");
+  act(() => vault.setState({ transitionPending: true }));
+  expect(screen.queryByTestId("confirm-dialog-message")).toBeNull();
+  expect(screen.queryByTestId("fleet-storage-fields")).toBeNull();
+  expect(screen.queryByTestId("fleet-storage-object")).toBeNull();
+  expect(operations().some((cmd) => cmd.type === "start")).toBe(false);
+});
+
+it("requires the explicit JSON scope and personal approval in a separate read-only plan", async () => {
+  useFields();
+  await open();
+  fireEvent.click(screen.getByTestId("agents-dispatch-open"));
+  await screen.findByTestId("fleet-new-run-modal");
+  change("new-run-project", "repo");
+  change("new-run-objective", "Read reviewed test counts");
+  expect(screen.queryByTestId("fleet-request-model")).toBeNull();
+  act(() => fleet.setState((state) => ({
+    capabilities: [...new Set([...state.capabilities, "run.tools", "model.review", "model.responses"])],
+  })));
+  expect(id("request-model")).toBeEnabled();
+  fireEvent.click(id("request-object-fields"));
+  for (const name of ["request-object-list", "request-object-size", "request-object-verify", "new-run-scope", "request-model"]) {
+    expect(id(name)).toBeDisabled();
+  }
+  expect(id("plan-scope")).toHaveTextContent(objectFieldsAction);
+  expect(id("new-run-modal")).toHaveTextContent("every field is safe to share");
+  fireEvent.click(id("new-run-submit"));
+  const decision = await screen.findByTestId("fleet-approve-object-fields");
+  expect(id("plan-approve")).toBeDisabled();
+  expect(screen.queryByTestId("fleet-approve-object-verify")).toBeNull();
+  fireEvent.click(decision);
+  fireEvent.click(id("plan-approve"));
+  await waitFor(() => expect(invoke.mock.calls.find(([, args]) => args?.request?.command === "run.approve")?.[1]
+    .request.params.approvedScope).toEqual(["worktree:read", objectFieldsAction]));
+});
+
+it("fails closed on a mixed plan, a foreign window or a missing data permission", () => {
+  const plan = { objective: "peek", projectId: "p", baseRef: "main", leadAgent: "Codex", remoteCheck: objectFieldsAction } as const;
+  const context = (windowLabel: string, enabled: boolean) => ({
+    windowLabel, acpV2Peer: null, ptyPresets: [],
+    capabilities: databaseCapabilities(["run.plan", "storage.fields"], windowLabel,
+      { objectFields: enabled, objectVerify: true, objectSize: true, objectList: true }),
+  });
+  expect(planScope(plan, context("main", true))).toEqual(["worktree:read", objectFieldsAction]);
+  expect(planScope(plan, context("detached", true))).toBeNull();
+  expect(planScope(plan, context("main", false))).toBeNull();
+  for (const patch of [{ requestModel: true }, { allowWrite: true }, { requestFileStat: true },
+    { requestMysql: true }, { workspaceAction: "workspace.test" as const }, { redisProjection: "boolean" as const }]) {
+    expect(planScope({ ...plan, ...patch }, context("main", true))).toBeNull();
+  }
+});
+
+it("rejects malformed, sensitive or replaced field selections even at the same object and endpoint", async () => {
+  useFields();
+  const route = { mode: "settings" } as const;
+  const { targets: [target] } = await readStorageCatalog(binding, objectFieldsAction);
+  const patched = (patch: Record<string, unknown>) => ({ ...target, object: { ...target.object, ...patch } });
+  const catalog = { ...binding, route, status: "catalog" };
+  const first = { name: "a", kind: "integer" };
+  for (const patch of [
+    { fields: null }, { fields: [] }, { fields: [null] }, { fields: [first, first] },
+    { fields: [{ name: "z", kind: "integer" }, first] }, { fields: [{ ...first, kind: "text" }] },
+    { fields: [{ ...first, other: 42 }] }, { fields: [{ ...first, name: "account_pin" }] },
+    { fields: [{ ...first, name: "token" }] }, { fields: [{ ...first, name: "key" }] },
+    { fields: [{ ...first, name: "a/b" }] }, { fields: [{ ...first, name: "a".repeat(33) }] },
+    { fields: Array.from({ length: 17 }, (_, i) => ({ ...first, name: "a" + String(i).padStart(2, "0") })) },
+    { key: "approved/.hidden.json" }, { key: "approved/secrets.json" }, { key: "approved/a.txt" },
+    { verify: null }, { verify: { bytes: 0, sha256: "b".repeat(64) } },
+    { verify: { bytes: 16385, sha256: "b".repeat(64) } }, { list: { maxPages: 1, maxKeys: 1 } },
+  ]) {
+    invoke.mockResolvedValueOnce({ ...catalog, targets: [patched(patch)] });
+    await expect(readStorageCatalog(binding, objectFieldsAction)).rejects.toThrow();
+  }
+  for (const other of [objectVerifyAction, objectSizeAction, objectListAction] as const) {
+    invoke.mockResolvedValueOnce({ ...catalog, targets: [target] });
+    await expect(readStorageCatalog(binding, other)).rejects.toThrow();
+  }
+  for (const patch of [{ fields: [first] }, { fields: [{ name: "ready", kind: "integer" }] },
+    { key: "approved/other.json" }, { verify: { bytes: 116, sha256: "c".repeat(64) } }]) {
+    invoke.mockResolvedValueOnce({ ...binding, status: "review", target: patched(patch), route,
+      review: "ab77d7a4-3bde-4a96-877f-24daee60eaef", expiresAtMs: Date.now() + 30000 });
+    await expect(reviewStorage(binding, target, route, objectFieldsAction)).rejects.toThrow();
   }
 });
