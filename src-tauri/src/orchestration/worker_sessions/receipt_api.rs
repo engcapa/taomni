@@ -26,6 +26,7 @@ enum Command {
     Inspect {
         recipe: workspace::Recipe,
         relative_path: String,
+        query: Option<workspace::Query>,
     },
     Review {
         target_ref: String,
@@ -163,12 +164,13 @@ impl Request {
             Command::Inspect {
                 recipe,
                 relative_path,
+                query,
             } => {
                 if endpoint != workspace::COMMAND {
                     return Err(denied());
                 }
                 let access = access()?;
-                let input = Resource::inspect(&access, recipe, relative_path)?;
+                let input = Resource::inspect(&access, recipe, relative_path, query)?;
                 approve(access, input)?
             }
             Command::Dismiss { review } => {

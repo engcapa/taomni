@@ -13,6 +13,7 @@ import { useVaultStore } from "../../stores/vaultStore";
 import { canReviewModel } from "../../lib/orchestration/modelReview";
 import { useEffect, useState } from "react";
 import { useOrchestrationStore } from "../../stores/orchestrationStore";
+import { isLanguage } from "../../lib/orchestration/languageJob";
 import { useT } from "../../lib/i18n";
 import { Button } from "../ui/Button";
 import { FleetAgentCapabilities } from "./FleetAgentCapabilities";
@@ -264,7 +265,8 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
             </option>)}
           </select>
         </label>}
-        {jobDraft && <p role={job ? "status" : "alert"}>{t(job ? isNote(job) ? "orchestration.notesPlanHint" : "orchestration.jobPlanHint" : "orchestration.jobChanged")}</p>}
+        {jobDraft && <p role={job ? "status" : "alert"}>{t(job ? isNote(job) ? "orchestration.notesPlanHint"
+          : isLanguage(job) ? "orchestration.languagePlanHint" : "orchestration.jobPlanHint" : "orchestration.jobChanged")}</p>}
         {databaseActions.map((action) => (canRequestDatabase(action) || dbDraft?.action === action)
           && <label key={action} className="flex min-h-6 items-center gap-2">
             <input className="taomni-checkbox" type="checkbox"

@@ -14,6 +14,9 @@ pub(in crate::orchestration::worker_sessions) enum Recipe {
     RustMetadata,
     PythonTests,
     NodeTests,
+    CppDefinition,
+    CppReferences,
+    CppRenamePreview,
 }
 use Recipe::*;
 
@@ -26,12 +29,18 @@ impl Recipe {
             RustMetadata => "rust-metadata",
             PythonTests => "python-tests",
             NodeTests => "node-tests",
+            CppDefinition => "cpp-definition",
+            CppReferences => "cpp-references",
+            CppRenamePreview => "cpp-rename-preview",
         }
     }
     pub(in crate::orchestration::worker_sessions) fn scope(self) -> Scope {
         match self {
             PythonBytecode | CObject | CppObject | RustMetadata => Scope::Build,
             PythonTests | NodeTests => Scope::Test,
+            CppDefinition => Scope::Definition,
+            CppReferences => Scope::References,
+            CppRenamePreview => Scope::Rename,
         }
     }
 
@@ -42,6 +51,7 @@ impl Recipe {
             CObject => "/usr/bin/gcc",
             CppObject => "/usr/bin/g++",
             RustMetadata => "/usr/bin/rustc",
+            CppDefinition | CppReferences | CppRenamePreview => super::language::PROGRAM,
         }
     }
 
@@ -51,7 +61,7 @@ impl Recipe {
             PythonTests => "/review/test_case.py",
             NodeTests => "/review/case.test.mjs",
             CObject => "/review/source.c",
-            CppObject => "/review/source.cpp",
+            CppObject | CppDefinition | CppReferences | CppRenamePreview => "/review/source.cpp",
             RustMetadata => "/review/source.rs",
         }
     }
@@ -87,6 +97,17 @@ impl Recipe {
                 "-o",
                 "/tmp/out.rmeta",
                 self.input(),
+            ],
+            CppDefinition | CppReferences | CppRenamePreview => vec![
+                "--background-index=0",
+                "--enable-config=0",
+                "--clang-tidy=0",
+                "--pch-storage=memory",
+                "--limit-results=0",
+                "--offset-encoding=utf-16",
+                "--compile-commands-dir=/review",
+                "--log=error",
+                "-j=1",
             ],
             CObject | CppObject => vec![
                 if self == CObject {
@@ -154,6 +175,9 @@ pub(in crate::orchestration::worker_sessions) fn recipes(scope: Scope) -> Vec<Va
         RustMetadata,
         PythonTests,
         NodeTests,
+        CppDefinition,
+        CppReferences,
+        CppRenamePreview,
     ]
     .into_iter()
     .filter(|r| r.scope() == scope && r.available())

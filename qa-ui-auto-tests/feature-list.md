@@ -17368,6 +17368,26 @@ controls:
   selector: '[data-testid="fleet-job-recipe"]'
   kind: interactive
   optional: true
+- id: fleet-language-line
+  selector: '[data-testid="fleet-language-line"]'
+  kind: interactive
+  optional: true
+- id: fleet-language-column
+  selector: '[data-testid="fleet-language-column"]'
+  kind: interactive
+  optional: true
+- id: fleet-language-identifier
+  selector: '[data-testid="fleet-language-identifier"]'
+  kind: interactive
+  optional: true
+- id: fleet-language-replacement
+  selector: '[data-testid="fleet-language-replacement"]'
+  kind: interactive
+  optional: true
+- id: fleet-language-hint
+  selector: '[data-testid="fleet-language-hint"]'
+  kind: display
+  optional: true
 - id: fleet-job-path
   selector: '[data-testid="fleet-job-path"]'
   kind: interactive
@@ -18120,6 +18140,8 @@ R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013
 R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中断回滚、原 WAL 保留和冻结历史。完整归档、三端重启与 Windows 句柄需要相同版本的原生回执。
 
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
+
+R274–R279 的 TC-AGENT-086 覆盖 C++ 单文件定义、引用和重命名预览，检查位置、候选名称和取消。实际语言服务器、隔离、退出与配对 CLI 需托管原生证据。
 
 R269–R273 的 TC-AGENT-085 覆盖独立列目录计划、收窄授权、翻页、切换路径、空结果与重试。Unix 工作树句柄与 CLI 撤权另取原生证据。
 

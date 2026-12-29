@@ -34,7 +34,8 @@ export function subscriptionFixture(
   const directory = fixture === "run-tools" && new URLSearchParams(window.location.search).get("directory") === "1";
   const recovery = fixture === "acp-recovery";
   const notes = fixture === "note-session";
-  const job = fixture === "workspace-job" || notes;
+  const language = fixture === "language-job";
+  const job = fixture === "workspace-job" || notes || language;
   const mysql = fixture === "mysql-session";
   const redis = fixture === "redis-session";
   const storage = fixture === "storage-session";
@@ -98,9 +99,10 @@ export function subscriptionFixture(
       : responsesReview && run.id === "run-billing-1" ? { ...run, leadAgent: "Codex" } : run),
     tasks: state.tasks.map((task) => ({
       ...task,
-      ...(job && ["T-141", "T-142"].includes(task.id) ? {
+      ...(job && (["T-141", "T-142"].includes(task.id) || (language && task.id === "T-143")) ? {
         state: "running" as const, uiKind: "work" as const, dispatchState: "active" as const,
-        requestedScope: ["worktree:read", notes ? (task.id === "T-141" ? "notes.search" : "notes.read")
+        requestedScope: ["worktree:read", language ? (task.id === "T-141" ? "lsp.rename" : task.id === "T-142" ? "lsp.references" : "lsp.definition")
+          : notes ? (task.id === "T-141" ? "notes.search" : "notes.read")
           : task.id === "T-141" ? "workspace.build" : "workspace.test"],
       } : {}),
       ...(databaseReview && ["T-141", "T-142"].includes(task.id) ? {
@@ -145,7 +147,8 @@ export function subscriptionFixture(
     approvals: recovery || job || databaseReview || ptyReview || fixture === "acp-interrupt" ? [] : structuredClone(state.approvals),
     questions: recovery || job || databaseReview || ptyReview || fixture === "acp-interrupt" ? [] : structuredClone(state.questions),
     settings: {
-      ...(notes ? { publicNotes: true } : job ? { workspaceActions: ["workspace.build", "workspace.test"] } : {}),
+      ...(language ? { workspaceActions: ["lsp.definition", "lsp.references", "lsp.rename"] }
+        : notes ? { publicNotes: true } : job ? { workspaceActions: ["workspace.build", "workspace.test"] } : {}),
       ...(databaseReview ? { objectList: storage, objectSize: storage, objectVerify: storage, sshRevision: remote, sftpVerify: remote, postgresMetadata: !redis && !remote && !storage, mysqlMetadata: mysql, redisKeys: redis, redisFlag: redis } : {}),
       ...(ptyReview ? { ptyPresets: [fixture === "pty-follow" ? multiLine : ptyPreset] } : {}),
       ...(textOnly ? { acpV2Peer: {

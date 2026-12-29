@@ -52,14 +52,20 @@ pub(super) enum Scope {
     ObjectList,
     Build,
     Test,
+    Definition,
+    References,
+    Rename,
 }
 
 impl Scope {
     pub(super) fn notes(self) -> bool {
         matches!(self, Self::NoteRead | Self::NoteSearch)
     }
+    pub(super) fn language(self) -> bool {
+        matches!(self, Self::Definition | Self::References | Self::Rename)
+    }
     pub(super) fn workspace(self) -> bool {
-        matches!(self, Self::Build | Self::Test)
+        self.language() || matches!(self, Self::Build | Self::Test)
     }
     pub(super) fn command(self) -> &'static str {
         if self.notes() {
@@ -83,6 +89,10 @@ impl Scope {
             super::NOTE_SEARCH => Some(Self::NoteSearch),
             super::workspace::BUILD => Some(Self::Build),
             super::workspace::TEST => Some(Self::Test),
+            super::workspace::DEFINITION => Some(Self::Definition),
+            super::workspace::REFERENCES => Some(Self::References),
+            super::workspace::RENAME => Some(Self::Rename),
+
             super::OBJECT_SIZE => Some(Self::ObjectSize),
             super::OBJECT_LIST => Some(Self::ObjectList),
             super::OBJECT_VERIFY => Some(Self::ObjectVerify),
@@ -104,6 +114,10 @@ impl Scope {
             Self::NoteSearch => super::NOTE_SEARCH,
             Self::Build => super::workspace::BUILD,
             Self::Test => super::workspace::TEST,
+            Self::Definition => super::workspace::DEFINITION,
+            Self::References => super::workspace::REFERENCES,
+            Self::Rename => super::workspace::RENAME,
+
             Self::PostgresColumns => super::ACTION,
             Self::MysqlColumns => super::MYSQL,
             Self::RedisKeys => super::REDIS_KEYS,
@@ -116,6 +130,7 @@ impl Scope {
         match self {
             Self::NoteRead | Self::NoteSearch => "local:notes",
             Self::Build | Self::Test => "local:execution",
+            Self::Definition | Self::References | Self::Rename => "local:language",
             Self::PostgresColumns => "session:postgresql",
             Self::MysqlColumns => "session:mysql",
             Self::RedisKeys | Self::RedisFlag => "session:redis",
@@ -133,6 +148,10 @@ impl Scope {
             Self::NoteSearch => "worker.notes.search.v1",
             Self::Build => "worker.workspace.build.v1",
             Self::Test => "worker.workspace.test.v1",
+            Self::Definition => "worker.language.definition.v1",
+            Self::References => "worker.language.references.v1",
+            Self::Rename => "worker.language.rename.v1",
+
             Self::PostgresColumns => "worker.session.postgres.v1",
             Self::MysqlColumns => "worker.session.mysql.v1",
             Self::RedisKeys => "worker.session.redis.keys.v1",
@@ -159,7 +178,9 @@ pub(super) async fn read(
         Scope::ObjectSize | Scope::ObjectVerify | Scope::ObjectList => Err(Failure::Revoked),
         Scope::SshRevision | Scope::SftpVerify => super::ssh::read(review, stop).await,
         Scope::NoteRead | Scope::NoteSearch => super::notes::read(review, stop).await,
-        Scope::Build | Scope::Test => super::workspace::run(review, stop).await,
+        Scope::Build | Scope::Test | Scope::Definition | Scope::References | Scope::Rename => {
+            super::workspace::run(review, stop).await
+        }
         Scope::PostgresColumns => super::postgres::read(review, stop).await,
         #[cfg(target_os = "linux")]
         Scope::MysqlColumns => super::mysql::read(review, stop).await,

@@ -5,6 +5,14 @@ use std::sync::Arc;
 use tokio_util::sync::CancellationToken;
 
 mod recipe;
+mod upgrade;
+pub(in crate::orchestration) use upgrade::migrate;
+mod language;
+#[cfg(target_os = "linux")]
+pub(in crate::orchestration::worker_sessions) use language::Answer;
+pub(in crate::orchestration::worker_sessions) use language::Query;
+#[cfg(target_os = "linux")]
+mod protocol;
 pub(super) use recipe::{Recipe, recipes};
 #[cfg(target_os = "linux")]
 mod source;
@@ -15,6 +23,9 @@ mod runner;
 
 pub(in crate::orchestration) const BUILD: &str = "workspace.build";
 pub(in crate::orchestration) const TEST: &str = "workspace.test";
+pub(in crate::orchestration) const DEFINITION: &str = "lsp.definition";
+pub(in crate::orchestration) const REFERENCES: &str = "lsp.references";
+pub(in crate::orchestration) const RENAME: &str = "lsp.rename";
 pub(crate) const COMMAND: &str = "orchestration_workspace_job";
 pub(super) const TIMEOUT_MS: u64 = 30_000;
 

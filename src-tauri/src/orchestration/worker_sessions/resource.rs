@@ -47,14 +47,15 @@ impl Resource {
         access: &Access,
         recipe: workspace::Recipe,
         path: String,
+        query: Option<workspace::Query>,
     ) -> Result<Self> {
         #[cfg(target_os = "linux")]
         return Ok(Self::Workspace(Box::new(workspace::Input::capture(
-            access, recipe, path,
+            access, recipe, path, query,
         )?)));
         #[cfg(not(target_os = "linux"))]
         {
-            let _ = (access, recipe, path);
+            let _ = (access, recipe, path, query);
             Err(denied())
         }
     }
@@ -81,12 +82,14 @@ impl Resource {
         match (self, output) {
             #[cfg(target_os = "linux")]
             (Self::Workspace(input), Projection::Process { recipe, exit })
-                if input.recipe == *recipe =>
+                if input.recipe == *recipe && !input.recipe.scope().language() =>
             {
                 Ok(
                     json!({"operationId":id,"action":self.scope().action(),"recipe":recipe,"exitCode":exit}),
                 )
             }
+            #[cfg(target_os = "linux")]
+            (Self::Workspace(input), Projection::Language(answer)) => answer.response(input, id),
             (Self::Notes(input), _) => input.response(id, output),
             (Self::Connection(remote), _) => output.response(&remote.source.target, id),
             #[cfg(target_os = "linux")]

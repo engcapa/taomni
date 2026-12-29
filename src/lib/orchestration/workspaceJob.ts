@@ -1,23 +1,26 @@
 import { fields, operationApi, time, uuid, type OperationBinding } from "./workerOperation";
 import type { OrchestrationTask } from "./ipc";
 
+import { isLanguage, languageActions, languageRecipes, sameQuery, validQuery, type LanguageAction, type LanguageQuery } from "./languageJob";
+
 export const build = "workspace.build";
 export const test = "workspace.test";
-export type WorkspaceAction = typeof build | typeof test;
+export type WorkspaceAction = typeof build | typeof test | LanguageAction;
+const isJob = (s: unknown): s is WorkspaceAction => s === build || s === test || isLanguage(s);
 
 export function jobAction(scope?: string[]) {
-  return scope?.find((s): s is WorkspaceAction => s === build || s === test);
+  return scope?.find(isJob);
 }
 
 export function jobCapabilities(previous: string[], windowLabel: string | undefined, raw: unknown) {
-  const capabilities = previous.filter((s) => s !== build && s !== test);
-  if (windowLabel === "main" && Array.isArray(raw) && raw.length <= 2 && new Set(raw).size === raw.length
-    && raw.every((s) => s === build || s === test)) capabilities.push(...raw);
+  const capabilities = previous.filter((s) => !isJob(s));
+  if (windowLabel === "main" && Array.isArray(raw) && raw.length <= 2 + languageActions.length && new Set(raw).size === raw.length
+    && raw.every(isJob)) capabilities.push(...raw);
   return capabilities;
 }
 
 export function canPlanJob(agent: string, capabilities: string[], action: WorkspaceAction) {
-  return (action === build || action === test) && capabilities.includes(action) && capabilities.includes("run.plan")
+  return isJob(action) && capabilities.includes(action) && capabilities.includes("run.plan")
     && ["Codex", "Claude Code", "ACP · Gemini", "acp-v2"].includes(agent);
 }
 
@@ -36,6 +39,7 @@ export interface Recipe {
 }
 
 const recipes: Recipe[] = [
+  ...languageRecipes,
   { action: build, recipe: "python-bytecode", program: "/usr/bin/python3", input: "/review/source.py",
     args: ["-I", "-S", "-X", "pycache_prefix=/tmp/cache", "-m", "py_compile", "/review/source.py"] },
   { action: build, recipe: "c-object", program: "/usr/bin/gcc", input: "/review/source.c",
@@ -51,6 +55,9 @@ const recipes: Recipe[] = [
 ];
 
 export const recipeNames: Record<string, string> = {
+  "cpp-definition": "orchestration.languageDefinition",
+  "cpp-references": "orchestration.languageReferences",
+  "cpp-rename-preview": "orchestration.languageRename",
   "python-bytecode": "orchestration.jobPython",
   "c-object": "orchestration.jobC",
   "cpp-object": "orchestration.jobCpp",
@@ -85,6 +92,7 @@ export interface JobRecord {
 }
 
 interface Preview extends Recipe {
+  query?: LanguageQuery;
   relativePath: string;
   head: string;
   base: string;
@@ -114,16 +122,18 @@ export async function readRecipes(binding: OperationBinding, action: WorkspaceAc
   return reply.recipes;
 }
 
-export async function inspectJob(binding: OperationBinding, recipe: Recipe, relativePath: string) {
+export async function inspectJob(binding: OperationBinding, recipe: Recipe, relativePath: string, query?: LanguageQuery) {
+  if (isLanguage(recipe.action) ? !validQuery(recipe.action, query) : query !== undefined) throw new Error();
   if (!recipes.some((v) => match(v, recipe)) || !validJobPath(relativePath, recipe)) throw new Error();
   const reply = await api.request<{ status: string; review: string; expiresAtMs: number; target: Preview }>(
-    binding, { type: "inspect", recipe: recipe.recipe, relativePath }, 4);
+    binding, { type: "inspect", recipe: recipe.recipe, relativePath, ...(query ? { query } : {}) }, 4);
   const { target, review, expiresAtMs } = reply;
   if (reply.status !== "review" || !uuid(review) || !time(expiresAtMs) || expiresAtMs <= Date.now()
-    || expiresAtMs > Date.now() + 60000 || !fields(target, 11) || !match(recipe, target)
+    || expiresAtMs > Date.now() + 60000 || !fields(target, query ? 12 : 11) || !match(recipe, target)
+    || (query && (!isLanguage(recipe.action) || !sameQuery(recipe.action, query, target.query)))
     || target.relativePath !== relativePath || !oid(target.head) || !oid(target.base)
     || typeof target.sha256 !== "string" || !/^[0-9a-f]{64}$/.test(target.sha256)
-    || !Number.isInteger(target.bytes) || target.bytes < 1 || target.bytes > 524288
+    || !Number.isInteger(target.bytes) || target.bytes < 1 || target.bytes > (query ? 131072 : 524288)
     || target.timeoutMs !== 30000) throw new Error();
   return { target, review, expiresAtMs };
 }
@@ -140,7 +150,7 @@ function validJob(r: JobRecord, action: WorkspaceAction) {
     || r.expiresAtMs <= r.startedAtMs || r.expiresAtMs - r.startedAtMs > 90000) return false;
   if (r.exitCode === null) return !["ready", "consumed"].includes(r.state);
   return ["ready", "consumed", "expired", "revoked"].includes(r.state)
-    && Number.isInteger(r.exitCode) && r.exitCode >= 0 && r.exitCode <= 255;
+    && (!isLanguage(action) || r.exitCode === 0) && Number.isInteger(r.exitCode) && r.exitCode >= 0 && r.exitCode <= 255;
 }
 
 export async function readJobHistory(binding: OperationBinding, action: WorkspaceAction) {

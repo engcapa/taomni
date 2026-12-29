@@ -182,7 +182,7 @@ jobs:
         run: |
           bash .agents/skills/qa-ui-auto/scripts/ci_linux_setup.sh
           python .agents/skills/qa-ui-auto/scripts/ci_setup_protoc.py
-          sudo apt-get install -y bubblewrap postgresql-16 postgresql-client-16 mysql-server-core-8.0 mysql-client-core-8.0 redis-server redis-tools openssl
+          sudo apt-get install -y bubblewrap clangd-18 postgresql-16 postgresql-client-16 mysql-server-core-8.0 mysql-client-core-8.0 redis-server redis-tools openssl
       - name: Verify runner isolation prerequisites
         run: |
           { rustc -Vv; cargo -V; git --version; protoc --version; /usr/bin/bwrap --version; } | tee evidence/tools.txt
@@ -221,6 +221,7 @@ jobs:
           grep -F 'r141_workspace_cli_cannot_launch_code_or_replace_a_build_with_a_test_report ... ok' ../evidence/cli-linux.log
           grep -F 'r136_redis_cli_never_accepts_a_key_selector_or_arbitrary_result ... ok' ../evidence/cli-linux.log
           grep -F 'r133_mysql_cli_binds_the_protocol_before_displaying_results ... ok' ../evidence/cli-linux.log
+          grep -F 'r274_cli_binds_query_ranges_and_preview_without_server_edits_or_source ... ok' ../evidence/cli-linux.log
           grep -F 'r269_directory_pages_require_a_live_lease_and_a_matching_offset_review_pair ... ok' ../evidence/cli-linux.log
           grep -F 'r254_note_receipts_exclude_selectors_and_refuse_a_different_operation_or_projection ... ok' ../evidence/cli-linux.log
           grep -F 'r235_list_accepts_no_prefix_cursor_or_credentials_and_displays_only_a_bounded_projection ... ok' ../evidence/cli-linux.log
@@ -251,6 +252,10 @@ jobs:
           timeout 5m cargo test --locked --lib orchestration_native_notes_isolated_cli_and_content_revocation -- --ignored --test-threads=1 2>&1 | tee ../evidence/public-notes.log
           grep -F 'orchestration_native_notes_isolated_cli_and_content_revocation ... ok' ../evidence/public-notes.log
           grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/public-notes.log
+          /usr/lib/llvm-18/bin/clangd --version | tee ../evidence/clangd-version.log
+          timeout 5m cargo test --locked --lib orchestration_native_language_locations_and_rename_preview_never_edit_the_worktree -- --ignored --test-threads=1 2>&1 | tee ../evidence/workspace-language.log
+          grep -F 'orchestration_native_language_locations_and_rename_preview_never_edit_the_worktree ... ok' ../evidence/workspace-language.log
+          grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/workspace-language.log
           timeout 5m cargo test --locked --lib orchestration_native_workspace_single_file_isolation_and_exit -- --ignored --test-threads=1 2>&1 | tee ../evidence/workspace-single.log
           grep -F 'orchestration_native_workspace_single_file_isolation_and_exit ... ok' ../evidence/workspace-single.log
           grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/workspace-single.log
@@ -342,6 +347,15 @@ jobs:
           cargo test --locked --lib orchestration -- --test-threads=1 --show-output \
             2>&1 | tee ../evidence/unit-regressions.log
           grep -F 'temp_index_checkpoint_restores_managed_worktree_and_enforces_r3_03_in_place_guards ... ok' ../evidence/unit-regressions.log
+          grep -F 'r274_language_scope_cannot_be_inferred_from_a_build_or_missing_program ... ok' ../evidence/unit-regressions.log
+          grep -F 'r274_lsp_query_pins_standalone_ascii_tokens_at_utf16_boundaries ... ok' ../evidence/unit-regressions.log
+          grep -F 'r274_lsp_locations_are_exact_local_bounded_and_canonical ... ok' ../evidence/unit-regressions.log
+          grep -F 'r274_rename_accepts_only_the_reviewed_dry_run_and_never_resource_operations ... ok' ../evidence/unit-regressions.log
+          grep -F 'r274_language_client_limits_messages_to_one_document_and_requires_a_clean_close ... ok' ../evidence/unit-regressions.log
+          grep -F 'r274_unexpected_server_versions_capabilities_and_position_units_stop_before_source ... ok' ../evidence/unit-regressions.log
+          grep -F 'r274_unexpected_server_requests_partial_messages_and_unbounded_replies_cannot_publish ... ok' ../evidence/unit-regressions.log
+          grep -F 'r274_v29_preserves_prior_job_receipts_and_binds_language_actions_and_exit_once ... ok' ../evidence/unit-regressions.log
+          grep -F 'r274_v30_rolls_back_if_a_previous_recipe_cannot_be_preserved ... ok' ../evidence/unit-regressions.log
           grep -F 'r269_listing_requires_its_own_main_window_approval_and_both_live_grants ... ok' ../evidence/unit-regressions.log
           grep -F 'r269_only_direct_nonlinked_safe_names_are_returned_or_released ... ok' ../evidence/unit-regressions.log
           grep -F 'r269_pages_bind_the_principal_attempt_directory_and_current_contents ... ok' ../evidence/unit-regressions.log

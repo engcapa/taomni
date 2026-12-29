@@ -1,13 +1,16 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useT } from "../../lib/i18n";
 import { confirmAppDialog } from "../../lib/appDialogs";
 import type { OrchestrationTask } from "../../lib/orchestration/ipc";
 import {
-  activeJob, build, cancelJob, canApproveJob, decideJob, inspectJob, jobAction, jobStates, readJobHistory, readRecipes,
+  activeJob, cancelJob, canApproveJob, decideJob, inspectJob, jobAction, jobStates, readJobHistory, readRecipes,
   recipeNames, validJobPath, type JobRecord, type Recipe, type WorkspaceAction,
 } from "../../lib/orchestration/workspaceJob";
 import { useOrchestrationStore } from "../../stores/orchestrationStore";
 import { useVaultStore } from "../../stores/vaultStore";
+import { isLanguage, languageQuery, emptyToken } from "../../lib/orchestration/languageJob";
+import { localTitles } from "../../lib/orchestration/localPlan";
+import { FleetLanguageFields } from "./FleetLanguageFields";
 import { Button } from "../ui/Button";
 
 interface Props {
@@ -25,6 +28,10 @@ export function FleetWorkspaceJob({ generation, epoch, action, task, readOnly }:
   const [tools, setTools] = useState<Recipe[]>([]);
   const [selected, setSelected] = useState("");
   const [path, setPath] = useState("");
+  const [token, setToken] = useState(emptyToken);
+  const composing = useRef(false);
+  const language = isLanguage(action);
+  const query = language ? languageQuery(action, token) : undefined;
   const [rows, setRows] = useState<JobRecord[]>();
   const [issue, setIssue] = useState<"dismissed" | "invalid">();
   const [busy, setBusy] = useState<"load" | "inspect" | "cancel" | "refresh">();
@@ -36,13 +43,15 @@ export function FleetWorkspaceJob({ generation, epoch, action, task, readOnly }:
   const refresh = useRef<HTMLButtonElement>(null);
   const active = rows?.find((r) => r.dispatchId === binding.dispatchId && activeJob(r));
   const recipe = tools.find((tool) => tool.recipe === selected);
-  const valid = !!recipe && validJobPath(path, recipe);
+  const pathValid = !!recipe && validJobPath(path, recipe);
+  const valid = pathValid && (!language || !!query);
 
   function current(launch = false) {
     const fleet = useOrchestrationStore.getState();
     const vault = useVaultStore.getState();
     const now = fleet.tasks.find((r) => r.id === task.id);
     return mounted.current && fleet.connected && fleet.windowLabel === "main" && fleet.generation === generation
+      && fleet.selectedTaskId === task.id && fleet.page === "feed"
       && !vault.requiresUnlock && !vault.transitionPending && vault.state !== "locked" && vault.securityEpoch === epoch
       && !!now && now.agentId === task.agentId && now.runId === task.runId && !now.planOnly && now.revision === task.revision
       && now.activeDispatchId === task.activeDispatchId && jobAction(now.requestedScope) === action
@@ -53,10 +62,12 @@ export function FleetWorkspaceJob({ generation, epoch, action, task, readOnly }:
   function clear() {
     setTools([]);
     setSelected("");
+    setToken(emptyToken);
     setPath("");
+    composing.current = false;
   }
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     mounted.current = true;
     return () => { mounted.current = false; serial.current++; abort.current?.abort(); };
   }, []);
@@ -91,7 +102,7 @@ export function FleetWorkspaceJob({ generation, epoch, action, task, readOnly }:
 
   async function perform(verb: NonNullable<typeof busy>) {
     const launch = verb === "inspect" || verb === "load";
-    if (pending.current || !current(launch) || (launch && (!rows || !!active || issue === "invalid"))) return;
+    if ((verb === "inspect" && composing.current) || pending.current || !current(launch) || (launch && (!rows || !!active || issue === "invalid"))) return;
     pending.current = true;
     serial.current++;
     setBusy(verb);
@@ -104,21 +115,23 @@ export function FleetWorkspaceJob({ generation, epoch, action, task, readOnly }:
         if (!current(true)) return;
         setTools(options);
       } else if (verb === "inspect" && recipe && valid) {
-        const { target, review, expiresAtMs } = await inspectJob(binding, recipe, path);
+        const { target, review, expiresAtMs } = await inspectJob(binding, recipe, path, query);
         if (!current(true)) return;
         const controller = new AbortController();
         abort.current = controller;
         const timeout = setTimeout(() => controller.abort(), Math.max(0, expiresAtMs - Date.now()));
         const allow = await confirmAppDialog({
           signal: controller.signal, danger: true, title: t("orchestration.jobReview"),
-          message: t("orchestration.jobConsent", {
+          message: t(query ? "orchestration.languageConsent" : "orchestration.jobConsent", {
+            purpose: t(localTitles[action]), line: token.line, column: token.column,
+            identifier: token.identifier, replacement: token.replacement || "—",
             task: task.id, agent: task.agentId, path: target.relativePath, bytes: target.bytes, sha: target.sha256,
             command: [recipe.program, ...recipe.args].join(" "), head: target.head, base: target.base,
           }),
           confirmLabel: t("orchestration.jobRun"),
         }).finally(() => { clearTimeout(timeout); abort.current = null; });
         if (!current(true)) return;
-        if (Date.now() >= expiresAtMs) throw new Error();
+        if (controller.signal.aborted || Date.now() >= expiresAtMs) throw new Error();
         started = await decideJob(binding, review, allow);
         if (!current(true)) return;
         if (allow) clear();
@@ -147,8 +160,8 @@ export function FleetWorkspaceJob({ generation, epoch, action, task, readOnly }:
   }
 
   return <section data-testid="fleet-job" className="min-w-0 space-y-2 rounded border border-[var(--taomni-card-border)] p-3 text-xs">
-    <h4 className="font-semibold">{t(action === build ? "orchestration.jobBuild" : "orchestration.jobTest")}</h4>
-    <p className="text-[var(--taomni-text-muted)]">{t(ready ? "orchestration.jobHint" : "orchestration.jobInactive")}</p>
+    <h4 className="font-semibold">{t(localTitles[action])}</h4>
+    <p className="text-[var(--taomni-text-muted)]">{t(ready ? language ? "orchestration.languageHint" : "orchestration.jobHint" : "orchestration.jobInactive")}</p>
     <div className="flex flex-wrap gap-2">
       <Button data-testid="fleet-job-refresh" ref={refresh} disabled={!!busy} busy={busy === "refresh"}
         onClick={() => void perform("refresh")}>{t("orchestration.dbRefresh")}</Button>
@@ -162,11 +175,26 @@ export function FleetWorkspaceJob({ generation, epoch, action, task, readOnly }:
     {issue && <p role={issue === "invalid" ? "alert" : "status"} data-testid="fleet-job-notice">
       {t(issue === "invalid" ? "orchestration.jobInvalid" : "orchestration.jobDismissed")}
     </p>}
-    {ready && !active && tools.length > 0 && <fieldset disabled={!!busy} className="min-w-0 space-y-2">
+    {ready && !active && tools.length > 0 && <fieldset disabled={!!busy} className="min-w-0 space-y-2"
+      onCompositionStart={() => { composing.current = true; }}
+      onCompositionEnd={() => { composing.current = false; }}
+      onKeyDown={(e) => {
+        if (!(e.target instanceof HTMLInputElement) || composing.current || e.nativeEvent.isComposing || e.keyCode === 229) return;
+        if (e.key === "Enter") {
+          e.preventDefault();
+          e.stopPropagation();
+          if (!e.repeat && valid && !busy) void perform("inspect");
+        } else if (e.key === "Escape" && (path || Object.values(token).some(Boolean))) {
+          e.preventDefault();
+          e.stopPropagation();
+          setPath("");
+          setToken(emptyToken);
+        }
+      }}>
       <label className="block">
         {t("orchestration.jobRecipe")}
         <select data-testid="fleet-job-recipe" className="taomni-input w-full" value={selected}
-          onChange={(e) => { setSelected(e.target.value); setPath(""); setIssue(undefined); }}>
+          onChange={(e) => { setSelected(e.target.value); setPath(""); setToken(emptyToken); setIssue(undefined); }}>
           <option value="">{t("orchestration.jobSelect")}</option>
           {tools.map((r) => <option key={r.recipe} value={r.recipe}>{t(recipeNames[r.recipe])}</option>)}
         </select>
@@ -177,9 +205,11 @@ export function FleetWorkspaceJob({ generation, epoch, action, task, readOnly }:
           {t("orchestration.jobFile", { extension: recipe.input.slice(recipe.input.lastIndexOf(".")) })}
           <input type="text" className="taomni-input w-full" data-testid="fleet-job-path"
             spellCheck={false} autoComplete="off" maxLength={512} value={path}
-            onChange={(e) => { setPath(e.target.value); setIssue(undefined); }} />
+            onChange={(e) => { setPath(e.target.value); setToken(emptyToken); setIssue(undefined); }} />
         </label>
-        {path && !valid && <p role="alert" data-testid="fleet-job-path-error">{t("orchestration.jobPathInvalid")}</p>}
+        {path && !pathValid && <p role="alert" data-testid="fleet-job-path-error">{t("orchestration.jobPathInvalid")}</p>}
+        {language && <FleetLanguageFields key={recipe.recipe} action={action} value={token}
+          onChange={(draft) => { setToken(draft); setIssue(undefined); }} />}
         <Button data-testid="fleet-job-review" variant="primary" disabled={!!busy || !valid} busy={busy === "inspect"}
           onClick={() => void perform("inspect")}>{t("orchestration.jobReview")}</Button>
       </>}
@@ -189,7 +219,10 @@ export function FleetWorkspaceJob({ generation, epoch, action, task, readOnly }:
     <ol className="space-y-2" data-testid="fleet-job-history">
       {rows?.map((row) => <li key={row.operationId}>
         <p className="text-[var(--taomni-text-muted)]">{new Date(row.updatedAtMs).toLocaleString()} · {t(recipeNames[row.recipe])}</p>
-        <p role={row === active ? "status" : undefined}>{t(jobStates[row.state])}</p>
+        <p role={row === active ? "status" : undefined}>{t(language && row.state === "ready" ? "orchestration.languageReady"
+          : language && row.state === "consumed" ? "orchestration.languageCollected"
+          : language && row.state === "failed" ? "orchestration.languageFailed"
+          : jobStates[row.state])}</p>
         {row.exitCode !== null && <p>{t("orchestration.jobExit", { code: row.exitCode })}</p>}
         <p className="break-all font-mono">{row.operationId}</p>
       </li>)}

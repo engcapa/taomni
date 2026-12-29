@@ -1,0 +1,484 @@
+id: TC-AGENT-086
+title: Check C++ identifier locations and review a rename without applying it
+description: Browser-only language examples. A real language server, process exit, IPC and unchanged worktree require independent
+  hosted evidence.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 150
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=language-job
+- vault_first_run: qa-agent-086
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- assert_text:
+    selector: '[data-testid="fleet-job"]'
+    contains: Preview a C++ rename
+- assert_text:
+    selector: '[data-testid="fleet-job-history"]'
+    contains: The worker collected the result
+- assert_enabled: '[data-testid="fleet-job-tools"]'
+- click: '[data-testid="fleet-job-tools"]'
+- wait_for: '[data-testid="fleet-job-recipe"]'
+- select_option:
+    selector: '[data-testid="fleet-job-recipe"]'
+    value: cpp-rename-preview
+- assert_text:
+    selector: '[data-testid="fleet-job-command"]'
+    contains: /usr/lib/llvm-18/bin/clangd
+- assert_text:
+    selector: '[data-testid="fleet-job-command"]'
+    contains: --enable-config=0
+- fill:
+    selector: '[data-testid="fleet-job-path"]'
+    value: src/example.cpp
+- assert_disabled: '[data-testid="fleet-job-review"]'
+- fill:
+    selector: '[data-testid="fleet-language-line"]'
+    value: '3'
+- fill:
+    selector: '[data-testid="fleet-language-column"]'
+    value: '10'
+- fill:
+    selector: '[data-testid="fleet-language-identifier"]'
+    value: total
+- fill:
+    selector: '[data-testid="fleet-language-replacement"]'
+    value: total
+- assert_text:
+    selector: '[data-testid="fleet-language-hint"]'
+    contains: distinct names
+- assert_disabled: '[data-testid="fleet-job-review"]'
+- fill:
+    selector: '[data-testid="fleet-language-replacement"]'
+    value: amount
+- assert_enabled: '[data-testid="fleet-job-review"]'
+- click: '[data-testid="fleet-job-review"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Line 3, column 10 (UTF-16)
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Proposed name amount
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: No file will be changed
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- press:
+    selector: '[data-testid="confirm-dialog-cancel"]'
+    key: Escape
+- assert_text:
+    selector: '[data-testid="fleet-job-notice"]'
+    contains: Review dismissed
+- fill:
+    selector: '[data-testid="fleet-job-path"]'
+    value: src/other.cpp
+- assert_disabled: '[data-testid="fleet-job-review"]'
+- click: '[data-testid="fleet-task-item-T-142"]'
+- assert_text:
+    selector: '[data-testid="fleet-job"]'
+    contains: Find C++ references
+- assert_text:
+    selector: '[data-testid="fleet-job-history"]'
+    contains: The worker collected the result
+- assert_enabled: '[data-testid="fleet-job-tools"]'
+- click: '[data-testid="fleet-job-tools"]'
+- wait_for: '[data-testid="fleet-job-recipe"]'
+- select_option:
+    selector: '[data-testid="fleet-job-recipe"]'
+    value: cpp-references
+- assert_text:
+    selector: '[data-testid="fleet-job-command"]'
+    contains: /usr/lib/llvm-18/bin/clangd
+- assert_text:
+    selector: '[data-testid="fleet-job-command"]'
+    contains: --enable-config=0
+- fill:
+    selector: '[data-testid="fleet-job-path"]'
+    value: src/example.cpp
+- assert_disabled: '[data-testid="fleet-job-review"]'
+- fill:
+    selector: '[data-testid="fleet-language-line"]'
+    value: '3'
+- fill:
+    selector: '[data-testid="fleet-language-column"]'
+    value: '10'
+- fill:
+    selector: '[data-testid="fleet-language-identifier"]'
+    value: total
+- assert_not_visible: '[data-testid="fleet-language-replacement"]'
+- press:
+    selector: '[data-testid="fleet-language-identifier"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Find C++ references
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: src/example.cpp
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- press:
+    selector: '[data-testid="confirm-dialog-cancel"]'
+    key: Escape
+- assert_text:
+    selector: '[data-testid="fleet-job-notice"]'
+    contains: Review dismissed
+- click: '[data-testid="fleet-task-item-T-143"]'
+- assert_text:
+    selector: '[data-testid="fleet-job"]'
+    contains: Find a C++ definition
+- assert_text:
+    selector: '[data-testid="fleet-job-history"]'
+    contains: The worker collected the result
+- assert_enabled: '[data-testid="fleet-job-tools"]'
+- click: '[data-testid="fleet-job-tools"]'
+- wait_for: '[data-testid="fleet-job-recipe"]'
+- select_option:
+    selector: '[data-testid="fleet-job-recipe"]'
+    value: cpp-definition
+- assert_text:
+    selector: '[data-testid="fleet-job-command"]'
+    contains: /usr/lib/llvm-18/bin/clangd
+- assert_text:
+    selector: '[data-testid="fleet-job-command"]'
+    contains: --enable-config=0
+- fill:
+    selector: '[data-testid="fleet-job-path"]'
+    value: src/example.cpp
+- assert_disabled: '[data-testid="fleet-job-review"]'
+- fill:
+    selector: '[data-testid="fleet-language-line"]'
+    value: '3'
+- fill:
+    selector: '[data-testid="fleet-language-column"]'
+    value: '10'
+- fill:
+    selector: '[data-testid="fleet-language-identifier"]'
+    value: total
+- assert_not_visible: '[data-testid="fleet-language-replacement"]'
+- press:
+    selector: '[data-testid="fleet-language-identifier"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Find a C++ definition
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: src/example.cpp
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- press:
+    selector: '[data-testid="confirm-dialog-cancel"]'
+    key: Escape
+- assert_text:
+    selector: '[data-testid="fleet-job-notice"]'
+    contains: Review dismissed
+- click: '[data-testid="agents-dispatch-open"]'
+- wait_for: '[data-testid="fleet-new-run-modal"]'
+- fill:
+    selector: '[data-testid="fleet-new-run-project"]'
+    value: sample
+- fill:
+    selector: '[data-testid="fleet-new-run-objective"]'
+    value: Preview a name change
+- select_option:
+    selector: '[data-testid="fleet-new-run-scope"]'
+    value: edit
+- assert_disabled: '[data-testid="fleet-request-job"]'
+- select_option:
+    selector: '[data-testid="fleet-new-run-scope"]'
+    value: read
+- select_option:
+    selector: '[data-testid="fleet-request-job"]'
+    value: lsp.rename
+- assert_text:
+    selector: '[data-testid="fleet-plan-scope"]'
+    contains: lsp.rename
+- assert_disabled: '[data-testid="fleet-new-run-scope"]'
+- click: '[data-testid="fleet-new-run-submit"]'
+- wait_for: '[data-testid="fleet-approve-job"]'
+- assert_disabled: '[data-testid="fleet-plan-approve"]'
+- click: '[data-testid="fleet-approve-job"]'
+- assert_enabled: '[data-testid="fleet-plan-approve"]'
+- click: '[data-testid="fleet-plan-cancel"]'
+- assert_not_visible: '[data-testid="fleet-plan-approve"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Review the current file, position and candidate and cancel without giving write permission.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-SEL-01
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-05
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-I18N-01
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 10
+    - 12
+    - 15
+    - 17
+    - 18
+    - 19
+    - 20
+    - 23
+    - 25
+    - 31
+    - 33
+    checkpoints:
+    - step: 3
+      expectation: The main desktop is ready.
+    - step: 5
+      expectation: The three isolated tasks are ready.
+    - step: 7
+      expectation: The correct action belongs to this task.
+    - step: 8
+      expectation: The history contains only the outcome.
+    - step: 9
+      expectation: This active main window can inspect a new file.
+    - step: 11
+      expectation: The command comes from the host list.
+    - step: 13
+      expectation: Use the approved system binary.
+    - step: 14
+      expectation: Disable project configuration.
+    - step: 16
+      expectation: The file alone does not identify an approved query.
+    - step: 21
+      expectation: The candidate must differ from the current token.
+    - step: 22
+      expectation: An unchanged token cannot start a preview.
+    - step: 24
+      expectation: The current document and new name are ready to review.
+    - step: 26
+      expectation: Display the exact one-based offset and encoding.
+    - step: 27
+      expectation: Show the approved candidate.
+    - step: 28
+      expectation: The result is a preview.
+    - step: 29
+      expectation: Bind the selected source digest.
+    - step: 30
+      expectation: The safer choice starts focused.
+    - step: 32
+      expectation: No process was started.
+    - step: 34
+      expectation: Changing files drops the previous position and names.
+    results:
+    - 3
+    - 5
+    - 7
+    - 8
+    - 9
+    - 11
+    - 13
+    - 14
+    - 16
+    - 21
+    - 22
+    - 24
+    - 26
+    - 27
+    - 28
+    - 29
+    - 30
+    - 32
+    - 34
+  - id: R2
+    requirement: Distinguish same-file references and definitions through separate non-editing tasks.
+    ui_standard:
+    - UI-KEY-01
+    - UI-INP-01
+    - UI-INP-05
+    - UI-INP-06
+    - UI-INP-07
+    - UI-SEL-01
+    - UI-BTN-04
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-I18N-01
+    actions:
+    - 35
+    - 39
+    - 41
+    - 44
+    - 46
+    - 47
+    - 48
+    - 50
+    - 54
+    - 56
+    - 60
+    - 62
+    - 65
+    - 67
+    - 68
+    - 69
+    - 71
+    - 75
+    checkpoints:
+    - step: 36
+      expectation: The correct action belongs to this task.
+    - step: 37
+      expectation: The history contains only the outcome.
+    - step: 38
+      expectation: This active main window can inspect a new file.
+    - step: 40
+      expectation: The command comes from the host list.
+    - step: 42
+      expectation: Use the approved system binary.
+    - step: 43
+      expectation: Disable project configuration.
+    - step: 45
+      expectation: The file alone does not identify an approved query.
+    - step: 49
+      expectation: A lookup has no replacement field.
+    - step: 51
+      expectation: Use only the requested lookup.
+    - step: 52
+      expectation: Confirm the single file.
+    - step: 53
+      expectation: The safer choice starts focused.
+    - step: 55
+      expectation: No process was started.
+    - step: 57
+      expectation: The correct action belongs to this task.
+    - step: 58
+      expectation: The history contains only the outcome.
+    - step: 59
+      expectation: This active main window can inspect a new file.
+    - step: 61
+      expectation: The command comes from the host list.
+    - step: 63
+      expectation: Use the approved system binary.
+    - step: 64
+      expectation: Disable project configuration.
+    - step: 66
+      expectation: The file alone does not identify an approved query.
+    - step: 70
+      expectation: A lookup has no replacement field.
+    - step: 72
+      expectation: Use only the requested lookup.
+    - step: 73
+      expectation: Confirm the single file.
+    - step: 74
+      expectation: The safer choice starts focused.
+    - step: 76
+      expectation: No process was started.
+    results:
+    - 36
+    - 37
+    - 38
+    - 40
+    - 42
+    - 43
+    - 45
+    - 49
+    - 51
+    - 52
+    - 53
+    - 55
+    - 57
+    - 58
+    - 59
+    - 61
+    - 63
+    - 64
+    - 66
+    - 70
+    - 72
+    - 73
+    - 74
+    - 76
+  - id: R3
+    requirement: Request one read-only language action and cancel before dispatch.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-SEL-01
+    - UI-INP-01
+    - UI-KEY-01
+    - UI-I18N-01
+    actions:
+    - 77
+    - 79
+    - 80
+    - 81
+    - 83
+    - 84
+    - 87
+    - 90
+    - 92
+    checkpoints:
+    - step: 78
+      expectation: Open a separate plan.
+    - step: 82
+      expectation: Cannot authorize language access alongside writes.
+    - step: 85
+      expectation: One language scope accompanies worktree read.
+    - step: 86
+      expectation: Adding write access is disabled.
+    - step: 88
+      expectation: The personal decision is separate from the plan.
+    - step: 89
+      expectation: No implicit approval on a submitted plan.
+    - step: 91
+      expectation: Allow only an independent rename preview.
+    - step: 93
+      expectation: Plan cancellation dismisses the original decision.
+    - step: 94
+      expectation: No runtime errors or unhandled cancellation.
+    results:
+    - 78
+    - 82
+    - 85
+    - 86
+    - 88
+    - 89
+    - 91
+    - 93
+    - 94
+  visual:
+  - check: Coordinates, overflow, IME and safe focus
+    method: manual
+    reason: Review English and Chinese, both theme and font endpoints, min/max and clamping, unfocused wheel, composition, menu
+      ownership, focus return, and dismissal on lock or task switch.
+  native:
+  - check: Isolated clangd 18 and paired Worker on Linux
+    method: external
+    reason: Use the disposable bwrap namespace and matching CLI. Require exact validated UTF-16 ranges, independent exit confirmation,
+      one collection, no editor or network reuse, refusal of mismatched actions, source swaps and foreign URIs, revocation and
+      no change to source or sibling files. Require separate evidence for unsupported project layouts.
+ui_standard:
+- UI-BTN-01
+- UI-BTN-04
+- UI-DLG-04
+- UI-DLG-06
+- UI-I18N-01
+- UI-INP-01
+- UI-INP-02
+- UI-INP-05
+- UI-INP-06
+- UI-INP-07
+- UI-KEY-01
+- UI-SEL-01

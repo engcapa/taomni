@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 pub(in crate::orchestration) fn recover(conn: &rusqlite::Connection, now: i64) -> Result<()> {
     conn.execute(
         "UPDATE audit_log SET result=CASE WHEN result='ready' THEN 'revoked' ELSE 'interrupted' END
-         WHERE policy IN ('worker.session.postgres.v1','worker.session.mysql.v1','worker.session.redis.keys.v1','worker.session.redis.flag.v1','worker.notes.read.v1','worker.notes.search.v1','worker.workspace.build.v1','worker.workspace.test.v1','worker.session.ssh.revision.v1','worker.session.sftp.verify.v1','worker.session.object.size.v1','worker.session.object.verify.v1','worker.session.object.list.v1') AND operation_id IN (
+         WHERE policy IN ('worker.session.postgres.v1','worker.session.mysql.v1','worker.session.redis.keys.v1','worker.session.redis.flag.v1','worker.notes.read.v1','worker.notes.search.v1','worker.workspace.build.v1','worker.workspace.test.v1','worker.language.definition.v1','worker.language.references.v1','worker.language.rename.v1','worker.session.ssh.revision.v1','worker.session.sftp.verify.v1','worker.session.object.size.v1','worker.session.object.verify.v1','worker.session.object.list.v1') AND operation_id IN (
             SELECT operation_id FROM worker_session_receipts WHERE state IN ('reading','cancelling','ready'))", []
     ).map_err(|e|store_err("close interrupted session audit records",e))?;
     conn.execute(
@@ -167,7 +167,7 @@ pub(super) fn jobs(s: &OrchestrationStore, task: &str) -> Result<Vec<Value>> {
             "SELECT r.operation_id,r.dispatch_id,r.state,r.started_at,r.updated_at,r.expires_at,
             r.action,j.recipe,j.exit_code
          FROM worker_session_receipts r JOIN workspace_jobs j USING(operation_id)
-         WHERE r.generation=?1 AND r.task_id=?2 AND r.action IN ('workspace.build','workspace.test')
+         WHERE r.generation=?1 AND r.task_id=?2 AND r.action IN ('workspace.build','workspace.test','lsp.definition','lsp.references','lsp.rename')
          ORDER BY r.updated_at DESC,r.rowid DESC LIMIT 20",
         )
         .map_err(|_| denied())?;

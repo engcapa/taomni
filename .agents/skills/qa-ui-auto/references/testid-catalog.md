@@ -4217,6 +4217,11 @@
 - `[data-testid="fleet-job-refresh"]` — interactive [optional] — F-WS-6.fleet-job-refresh
 - `[data-testid="fleet-job-stop"]` — interactive [optional] — F-WS-6.fleet-job-stop
 - `[data-testid="fleet-job-recipe"]` — interactive [optional] — F-WS-6.fleet-job-recipe
+- `[data-testid="fleet-language-line"]` — interactive [optional] — F-WS-6.fleet-language-line
+- `[data-testid="fleet-language-column"]` — interactive [optional] — F-WS-6.fleet-language-column
+- `[data-testid="fleet-language-identifier"]` — interactive [optional] — F-WS-6.fleet-language-identifier
+- `[data-testid="fleet-language-replacement"]` — interactive [optional] — F-WS-6.fleet-language-replacement
+- `[data-testid="fleet-language-hint"]` — display [optional] — F-WS-6.fleet-language-hint
 - `[data-testid="fleet-job-path"]` — interactive [optional] — F-WS-6.fleet-job-path
 - `[data-testid="fleet-job-review"]` — interactive [optional] — F-WS-6.fleet-job-review
 - `[data-testid="fleet-job"]` — display [optional] — F-WS-6.fleet-job

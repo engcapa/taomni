@@ -1,0 +1,200 @@
+//! Single-document LSP 3.17 client for the fixed offline clangd program.
+//! Never service server-initiated requests, uploads, edits or command callbacks.
+//! Process completion and revocation are supervised separately in runner.rs.
+use super::{
+    Recipe, Scope,
+    language::{Answer, Query, URI},
+};
+use crate::orchestration::worker_sessions::Failure::{self, Failed};
+use serde_json::{Value, json};
+use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader};
+use zeroize::{Zeroize, Zeroizing};
+
+type Result<T> = std::result::Result<T, Failure>;
+const MAX_FRAME: usize = 256 * 1024;
+const MAX_TRAFFIC: usize = 512 * 1024;
+
+async fn send(w: &mut (impl AsyncWrite + Unpin), mut value: Value) -> Result<()> {
+    let raw = Zeroizing::new(serde_json::to_vec(&value).map_err(|_| Failed)?);
+    if let Some(Value::String(code)) = value.pointer_mut("/params/textDocument/text") {
+        code.zeroize();
+    }
+    if raw.len() > MAX_FRAME {
+        return Err(Failed);
+    }
+    let header = format!("Content-Length: {}\r\n\r\n", raw.len());
+    w.write_all(header.as_bytes()).await.map_err(|_| Failed)?;
+    w.write_all(&raw).await.map_err(|_| Failed)?;
+    w.flush().await.map_err(|_| Failed)
+}
+
+struct Messages<R> {
+    reader: BufReader<R>,
+    remaining: usize,
+    received: usize,
+}
+impl<R: AsyncRead + Unpin> Messages<R> {
+    fn new(reader: R) -> Self {
+        Self {
+            reader: BufReader::new(reader),
+            remaining: MAX_TRAFFIC,
+            received: 0,
+        }
+    }
+
+    async fn read(&mut self) -> Result<Value> {
+        if self.received >= 64 {
+            return Err(Failed);
+        }
+        self.received += 1;
+        let mut header = Vec::new();
+        (&mut self.reader)
+            .take(64)
+            .read_until(b'\n', &mut header)
+            .await
+            .map_err(|_| Failed)?;
+        let count = std::str::from_utf8(&header)
+            .ok()
+            .and_then(|v| v.strip_prefix("Content-Length: "))
+            .and_then(|v| v.strip_suffix("\r\n"))
+            .filter(|v| v.bytes().all(|b| b.is_ascii_digit()))
+            .and_then(|v| v.parse::<usize>().ok())
+            .filter(|n| (2..=MAX_FRAME).contains(n) && *n <= self.remaining)
+            .ok_or(Failed)?;
+        let mut separator = [0u8; 2];
+        self.reader
+            .read_exact(&mut separator)
+            .await
+            .map_err(|_| Failed)?;
+        if separator != *b"\r\n" {
+            return Err(Failed);
+        }
+        self.remaining -= count;
+        let mut raw = Zeroizing::new(vec![0; count]);
+        self.reader.read_exact(&mut raw).await.map_err(|_| Failed)?;
+        let row: Value = serde_json::from_slice(&raw).map_err(|_| Failed)?;
+        if row["jsonrpc"] != "2.0" || row.get("error").is_some() {
+            return Err(Failed);
+        }
+        Ok(row)
+    }
+
+    async fn result(&mut self, id: u8) -> Result<Value> {
+        loop {
+            let mut row = self.read().await?;
+            if row.get("method").is_some() {
+                if row.get("id").is_some() || row.get("result").is_some() {
+                    return Err(Failed);
+                }
+                match row["method"].as_str() {
+                    Some("textDocument/publishDiagnostics" | "textDocument/clangd.fileStatus")
+                        if row["params"]["uri"] == URI =>
+                    {
+                        continue;
+                    }
+                    Some("window/logMessage" | "$/progress") => continue,
+                    _ => return Err(Failed),
+                }
+            }
+            if row["id"] != id
+                || row.as_object().is_none_or(|m| m.len() != 3)
+                || row.get("result").is_none()
+            {
+                return Err(Failed);
+            }
+            return Ok(row["result"].take());
+        }
+    }
+}
+
+fn initialized(data: &Value, scope: Scope) -> bool {
+    let caps = &data["capabilities"];
+    let action = match scope {
+        Scope::Definition => "definitionProvider",
+        Scope::References => "referencesProvider",
+        Scope::Rename => "renameProvider",
+        _ => return false,
+    };
+    let server = &data["serverInfo"];
+    server["name"] == "clangd"
+        && server["version"].as_str().is_some_and(|version| {
+            version.len() <= 512 && version.split_whitespace().any(|v| v.starts_with("18."))
+        })
+        && data.get("offsetEncoding").is_none_or(|v| v == "utf-16")
+        && caps.get("positionEncoding").is_none_or(|v| v == "utf-16")
+        && (caps[action] == true || caps[action].is_object())
+}
+
+pub(super) async fn exchange(
+    output: impl AsyncRead + Unpin,
+    mut input: impl AsyncWrite + Unpin,
+    recipe: Recipe,
+    query: &Query,
+    source: &[u8],
+    binding: String,
+) -> Result<Answer> {
+    let text = std::str::from_utf8(source).map_err(|_| Failed)?;
+    query.verify(recipe, text).map_err(|_| Failed)?;
+    let (method, params) = query.request(recipe.scope()).map_err(|_| Failed)?;
+    let mut messages = Messages::new(output);
+    send(&mut input,json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{
+        "processId":null,"rootUri":"file:///review",
+        "capabilities":{"general":{"positionEncodings":["utf-16"]},"offsetEncoding":["utf-16"],
+            "workspace":{"applyEdit":false,"workspaceEdit":{"documentChanges":false}}},
+        "initializationOptions":{"fallbackFlags":["-std=c++17","-nostdinc","-nostdinc++","-fno-modules"]}
+    }})).await?;
+    if !initialized(&messages.result(1).await?, recipe.scope()) {
+        return Err(Failed);
+    }
+    send(
+        &mut input,
+        json!({"jsonrpc":"2.0","method":"initialized","params":{}}),
+    )
+    .await?;
+    send(
+        &mut input,
+        json!({"jsonrpc":"2.0","method":"textDocument/didOpen","params":{
+            "textDocument":{"uri":URI,"languageId":"cpp","version":1,"text":text}
+        }}),
+    )
+    .await?;
+    send(
+        &mut input,
+        json!({"jsonrpc":"2.0","id":2,"method":method,"params":params}),
+    )
+    .await?;
+    let result = messages.result(2).await?;
+    let answer = query
+        .parse(recipe, text, &result, binding)
+        .map_err(|_| Failed)?;
+    send(&mut input,json!({"jsonrpc":"2.0","method":"textDocument/didClose","params":{"textDocument":{"uri":URI}}})).await?;
+    send(
+        &mut input,
+        json!({"jsonrpc":"2.0","id":3,"method":"shutdown","params":null}),
+    )
+    .await?;
+    if !messages.result(3).await?.is_null() {
+        return Err(Failed);
+    }
+    send(
+        &mut input,
+        json!({"jsonrpc":"2.0","method":"exit","params":null}),
+    )
+    .await?;
+    input.shutdown().await.map_err(|_| Failed)?;
+    drop(input);
+    if !messages
+        .reader
+        .fill_buf()
+        .await
+        .map_err(|_| Failed)?
+        .is_empty()
+    {
+        return Err(Failed);
+    }
+    Ok(answer)
+}
+
+#[cfg(test)]
+#[path = "protocol_tests.rs"]
+mod tests;

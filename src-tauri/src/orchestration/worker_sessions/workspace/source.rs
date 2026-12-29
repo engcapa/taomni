@@ -57,10 +57,23 @@ pub(super) struct Tool {
 
 pub(super) fn system_program(raw: &str) -> Result<Tool> {
     let path = std::fs::canonicalize(raw).map_err(|_| denied())?;
-    if path.parent() != Some(Path::new("/usr/bin")) {
-        return Err(denied());
-    }
-    for dir in ["/usr", "/usr/bin"] {
+    let parents: &[&str] = if raw == super::language::PROGRAM {
+        if path != Path::new(raw) {
+            return Err(denied());
+        }
+        &[
+            "/usr",
+            "/usr/lib",
+            "/usr/lib/llvm-18",
+            "/usr/lib/llvm-18/bin",
+        ]
+    } else {
+        if path.parent() != Some(Path::new("/usr/bin")) {
+            return Err(denied());
+        }
+        &["/usr", "/usr/bin"]
+    };
+    for dir in parents {
         let m = std::fs::symlink_metadata(dir).map_err(|_| denied())?;
         if !m.is_dir() || m.uid() != 0 || m.mode() & 0o022 != 0 {
             return Err(denied());
@@ -85,7 +98,8 @@ pub(in crate::orchestration::worker_sessions) struct Input {
     relative: String,
     head: String,
     file: Stamp,
-    sha: String,
+    pub(super) sha: String,
+    pub(super) query: Option<super::Query>,
 }
 
 fn read_file(root: &Path, relative: &str, epoch: u64) -> Result<(Stamp, Zeroizing<Vec<u8>>)> {
@@ -129,12 +143,20 @@ impl Input {
         access: &Access,
         recipe: Recipe,
         relative: String,
+        query: Option<super::Query>,
     ) -> Result<Self> {
         recipe.require(access.scope, &relative)?;
         let target = access.worktree.clone().ok_or_else(denied)?;
         let head = read_head(&target)?;
         let (file, bytes) = read_file(&target.worktree, &relative, access.vault)?;
+        if recipe.scope().language() != query.is_some() {
+            return Err(denied());
+        }
+        if let Some(check) = &query {
+            check.verify(recipe, std::str::from_utf8(&bytes).map_err(|_| denied())?)?;
+        }
         let input = Self {
+            query,
             tool: system_program(recipe.program())?,
             sandbox: system_program(BWRAP)?,
             recipe,
@@ -178,6 +200,9 @@ impl Input {
         data["bytes"] = json!(self.file.size);
         data["sha256"] = json!(self.sha);
         data["timeoutMs"] = json!(super::TIMEOUT_MS);
+        if let Some(query) = &self.query {
+            data["query"] = json!(query);
+        }
         data
     }
 

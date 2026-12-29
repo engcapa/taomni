@@ -19,6 +19,8 @@ impl Drop for Column {
 
 pub(super) enum Projection {
     Notes([u8; 32]),
+    #[cfg(target_os = "linux")]
+    Language(super::workspace::Answer),
     Process {
         recipe: super::workspace::Recipe,
         exit: u8,

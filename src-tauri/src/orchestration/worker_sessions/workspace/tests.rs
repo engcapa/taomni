@@ -26,7 +26,11 @@ struct Fixture {
 }
 impl Fixture {
     fn new(scope: Scope) -> Self {
-        let temp = tempfile::tempdir().unwrap();
+        let temp = crate::orchestration::store::snapshot::temporary(
+            &std::env::temp_dir(),
+            "language-job-",
+        )
+        .unwrap();
         let root = temp.path().canonicalize().unwrap();
         let repo = root.join("repo");
         let tree = root.join("wt");
@@ -240,3 +244,6 @@ async fn r141_workspace_uses_immutable_exit_receipts_and_never_treats_cli_as_a_l
 
 #[path = "hosted.rs"]
 mod hosted;
+
+#[path = "language_flows.rs"]
+mod language;

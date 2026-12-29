@@ -26,6 +26,9 @@ pub(in crate::orchestration) fn matches_request(request: &OrchestrationRequest) 
                     | NOTE_SEARCH
                     | workspace::BUILD
                     | workspace::TEST
+                    | workspace::DEFINITION
+                    | workspace::REFERENCES
+                    | workspace::RENAME
             )
         )
 }

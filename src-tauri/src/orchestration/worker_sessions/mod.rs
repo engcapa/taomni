@@ -30,7 +30,7 @@ mod resource;
 mod route;
 mod ssh;
 mod worker;
-mod workspace;
+pub(in crate::orchestration) mod workspace;
 
 use access::Access;
 pub(super) use access::remember;
@@ -81,11 +81,17 @@ pub(super) fn single_plan(agent: &str, optional: &[String]) -> Result<bool> {
 }
 
 pub(super) fn workspace_actions() -> Vec<&'static str> {
-    [Scope::Build, Scope::Test]
-        .into_iter()
-        .filter(|s| !workspace::recipes(*s).is_empty())
-        .map(Scope::action)
-        .collect()
+    [
+        Scope::Build,
+        Scope::Test,
+        Scope::Definition,
+        Scope::References,
+        Scope::Rename,
+    ]
+    .into_iter()
+    .filter(|s| !workspace::recipes(*s).is_empty())
+    .map(Scope::action)
+    .collect()
 }
 
 pub(super) fn configured(action: &str) -> bool {
@@ -309,10 +315,19 @@ impl Operation {
                     trust.success(s)?;
                 }
                 self.transition(s, "ready")?;
-                if let Projection::Process{recipe,exit}=&projection{
+                let job = match &projection {
+                    Projection::Process{recipe,exit} if !recipe.scope().language()=>Some((*recipe,*exit)),
+                    #[cfg(target_os="linux")]
+                    Projection::Language(answer) => {
+                        review.resource.response(&self.id,&projection)?;
+                        Some((answer.recipe,0))
+                    }
+                    _=>None,
+                };
+                if let Some((recipe,exit))=job{
                     if recipe.scope()!=review.access.scope{return Err(denied())}
                     let rows=s.conn.execute("UPDATE workspace_jobs SET exit_code=?1 WHERE operation_id=?2 AND recipe=?3 AND exit_code IS NULL",
-                        rusqlite::params![i64::from(*exit),self.id,recipe.id()]).map_err(|_|denied())?;
+                        rusqlite::params![i64::from(exit),self.id,recipe.id()]).map_err(|_|denied())?;
                     if rows!=1{return Err(denied())}
                 }else if review.access.scope.workspace(){return Err(denied())}
                 *data = Some(projection);

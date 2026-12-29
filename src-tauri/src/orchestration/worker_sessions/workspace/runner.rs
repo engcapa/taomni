@@ -116,8 +116,16 @@ fn command(input: &Input, source_fd: i32, status_fd: i32) -> Command {
         .arg("--")
         .arg(&input.tool.path)
         .args(input.recipe.arguments())
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
+        .stdin(if input.query.is_some() {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
+        .stdout(if input.query.is_some() {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
         .stderr(Stdio::null());
     // SAFETY: all allocation and path construction occurred before fork.
     // Only async-signal-safe descriptor and resource-limit calls are made.
@@ -149,7 +157,10 @@ fn command(input: &Input, source_fd: i32, status_fd: i32) -> Command {
     cmd
 }
 
-async fn prepare(review: Arc<Review>, stop: CancellationToken) -> Result<File> {
+async fn prepare(
+    review: Arc<Review>,
+    stop: CancellationToken,
+) -> Result<(File, Option<Zeroizing<Vec<u8>>>)> {
     tokio::task::spawn_blocking(move || {
         let live = || !stop.is_cancelled() && review.check().is_ok();
         if !live() {
@@ -169,14 +180,14 @@ async fn prepare(review: Arc<Review>, stop: CancellationToken) -> Result<File> {
         if !live() {
             return Err(Revoked);
         }
-        Ok(file)
+        Ok((file, review.input()?.query.is_some().then_some(code)))
     })
     .await
     .map_err(|_| Failed)?
 }
 
 pub(super) async fn execute(review: Arc<Review>, stop: CancellationToken) -> Result<Projection> {
-    let source = prepare(review.clone(), stop.clone()).await?;
+    let (source, document) = prepare(review.clone(), stop.clone()).await?;
     let input = review.input()?;
     let (reader, writer) = UnixStream::pair().map_err(|_| Failed)?;
     reader.set_nonblocking(true).map_err(|_| Failed)?;
@@ -204,6 +215,19 @@ pub(super) async fn execute(review: Arc<Review>, stop: CancellationToken) -> Res
     drop(source);
     drop(cmd);
     drop(owner);
+    let pipes = (child.stdin.take(), child.stdout.take());
+    let communicate = async {
+        match (pipes, document, input.query.as_ref()) {
+            ((None, None), None, None) if !input.recipe.scope().language() => Ok(None),
+            ((Some(write), Some(read)), Some(bytes), Some(query)) => {
+                review.check().map_err(|_| Revoked)?;
+                super::protocol::exchange(read, write, input.recipe, query, &bytes, input.digest())
+                    .await
+                    .map(Some)
+            }
+            _ => Err(Failed),
+        }
+    };
     let mut report = Vec::new();
     let mut read = BufReader::new(reader.take(4097));
     let completed = async {
@@ -222,9 +246,11 @@ pub(super) async fn execute(review: Arc<Review>, stop: CancellationToken) -> Res
                 .observed_workspace_child
                 .store(pid, std::sync::atomic::Ordering::SeqCst);
         }
-        let (exit, read_result) = tokio::join!(child.wait(), read.read_to_end(&mut report));
+        let (exit, read_result, language) =
+            tokio::join!(child.wait(), read.read_to_end(&mut report), communicate);
         read_result.map_err(|_| Unconfirmed)?;
-        status(&report, exit.map_err(|_| Unconfirmed)?.code())
+        let exit = status(&report, exit.map_err(|_| Unconfirmed)?.code())?;
+        Ok::<_, Failure>((exit, language?))
     };
     let outcome = tokio::select! {
         biased;
@@ -239,11 +265,18 @@ pub(super) async fn execute(review: Arc<Review>, stop: CancellationToken) -> Res
         let _ = timeout(Duration::from_secs(2), child.wait()).await;
         return Err(Unconfirmed);
     };
-    let exit = result?;
+    let (exit, language) = result?;
     if stop.is_cancelled() {
         return Err(Revoked);
     }
     review.check().map_err(|_| Revoked)?;
+    if let Some(answer) = language {
+        return if exit == 0 {
+            Ok(Projection::Language(answer))
+        } else {
+            Err(Failed)
+        };
+    }
     Ok(Projection::Process {
         recipe: input.recipe,
         exit,

@@ -3,7 +3,9 @@
 use serde_json::{Value, json};
 use uuid::Uuid;
 
+mod language;
 mod listing;
+use language::{DEFINITION, REFERENCES, RENAME};
 mod notes;
 use notes::{NOTE_READ, NOTE_SEARCH};
 
@@ -65,6 +67,9 @@ pub(super) fn parse(
         ("session-list", None) => json!({"action":"session.list"}),
         ("session-get", Some(id)) => json!({"action":"session.get","operationId":id}),
         ("build-result", Some(id)) => json!({"action":BUILD,"operationId":id}),
+        ("definition-result", Some(id)) => json!({"action":DEFINITION,"operationId":id}),
+        ("references-result", Some(id)) => json!({"action":REFERENCES,"operationId":id}),
+        ("rename-preview", Some(id)) => json!({"action":RENAME,"operationId":id}),
         ("test-result", Some(id)) => json!({"action":TEST,"operationId":id}),
         ("ssh-revision", Some(id)) => json!({"action":REVISION,"operationId":id}),
         ("notes-search", Some(id)) => json!({"action":NOTE_SEARCH,"operationId":id}),
@@ -94,6 +99,9 @@ pub(super) fn expected(params: &Value) -> Option<Value> {
                 | FLAG
                 | BUILD
                 | TEST
+                | DEFINITION
+                | REFERENCES
+                | RENAME
                 | REVISION
                 | VERIFY
                 | OBJECT_SIZE
@@ -133,6 +141,9 @@ fn status(item: &Value) -> bool {
                     | FLAG
                     | BUILD
                     | TEST
+                    | DEFINITION
+                    | REFERENCES
+                    | RENAME
                     | REVISION
                     | VERIFY
                     | OBJECT_SIZE
@@ -168,6 +179,7 @@ pub(super) fn valid(expected: &Value, response: &Value, request_id: &str) -> boo
         }
         Some("session.get") => status(body) && expected["operationId"] == body["operationId"],
         Some(NOTE_READ | NOTE_SEARCH) => notes::valid(expected, body),
+        Some(DEFINITION | REFERENCES | RENAME) => language::valid(expected, body),
         Some(OBJECT_LIST) => listing::valid(expected, body),
         Some(OBJECT_SIZE) => {
             size(body, 3)
@@ -280,6 +292,9 @@ mod tests {
             ("redis-flag", FLAG),
             ("build-result", BUILD),
             ("test-result", TEST),
+            ("definition-result", DEFINITION),
+            ("references-result", REFERENCES),
+            ("rename-preview", RENAME),
             ("redis-list-keys", KEYS),
         ] {
             let cmd = format!("{name} --lease-stdin --operation-id {ID}");
