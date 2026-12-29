@@ -151,6 +151,7 @@ export interface OrchestrationSubscriptionSnapshot {
   approvals: OrchestrationApproval[];
   questions: OrchestrationQuestion[];
   settings: {
+    localChat?: boolean;
     workspaceActions?: string[];
     publicNotes?: boolean;
     personalMail?: boolean;

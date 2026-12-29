@@ -1,4 +1,5 @@
 // Renderer examples only. The simulated worker cannot read the Notes store.
+import { chatExample } from "./orchestrationLocalChat";
 import { workspaceJobFixture } from "./orchestrationWorkspaceJob";
 import { databaseFixture, remoteFixture, storageFixture } from "./orchestrationDatabase";
 
@@ -8,6 +9,7 @@ const sessions = new WeakMap<Lifecycle, Map<string, Demo>>();
 
 export function workerFixture(cmd: string, args: Record<string, unknown>, state: Lifecycle) {
   switch (cmd) {
+    case "orchestration_local_chat": return chatExample(state, args);
     case "orchestration_workspace_job": return workspaceJobFixture(args, state.generation, state);
     case "orchestration_storage_session": return storageFixture(args, state.generation);
     case "orchestration_remote_session": return remoteFixture(args, state.generation);

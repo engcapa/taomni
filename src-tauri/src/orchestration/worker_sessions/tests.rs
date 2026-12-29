@@ -685,3 +685,6 @@ async fn r190_lease_extension_does_not_extend_a_database_approval() {
     original.deadline = now_ms();
     assert!(original.verify(&f.owner, &store).is_err());
 }
+
+#[path = "chat_flows.rs"]
+mod chat_flows;

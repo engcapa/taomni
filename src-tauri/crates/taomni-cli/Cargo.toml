@@ -21,3 +21,12 @@ taomni-profile-locks = { path = "../taomni-profile-locks" }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 taomni-agent-isolation = { path = "../taomni-agent-isolation" }
+
+# Build the offline CPU decoder only into the bundled Linux companion.
+# The desktop never links GGUF parsing or native inference into its process.
+[features]
+agent-llm = ["dep:llama-cpp-2", "dep:encoding_rs"]
+
+[target.'cfg(target_os = "linux")'.dependencies]
+llama-cpp-2 = { version = "=0.1.156", default-features = false, optional = true }
+encoding_rs = { version = "0.8", optional = true }

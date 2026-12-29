@@ -47,6 +47,7 @@ pub(super) enum Scope {
     SftpVerify,
     NoteRead,
     NoteSearch,
+    Chat,
     ObjectSize,
     ObjectVerify,
     ObjectList,
@@ -68,7 +69,9 @@ impl Scope {
         self.language() || matches!(self, Self::Build | Self::Test)
     }
     pub(super) fn command(self) -> &'static str {
-        if self.notes() {
+        if self == Self::Chat {
+            super::LOCAL_CHAT
+        } else if self.notes() {
             super::NOTES
         } else if self.workspace() {
             super::workspace::COMMAND
@@ -85,6 +88,7 @@ impl Scope {
     }
     pub(super) fn from_action(action: &str) -> Option<Self> {
         match action {
+            super::CHAT => Some(Self::Chat),
             super::NOTE_READ => Some(Self::NoteRead),
             super::NOTE_SEARCH => Some(Self::NoteSearch),
             super::workspace::BUILD => Some(Self::Build),
@@ -110,6 +114,7 @@ impl Scope {
             Self::ObjectSize => super::OBJECT_SIZE,
             Self::ObjectList => super::OBJECT_LIST,
             Self::ObjectVerify => super::OBJECT_VERIFY,
+            Self::Chat => super::CHAT,
             Self::NoteRead => super::NOTE_READ,
             Self::NoteSearch => super::NOTE_SEARCH,
             Self::Build => super::workspace::BUILD,
@@ -128,6 +133,7 @@ impl Scope {
     }
     pub(super) fn destination(self) -> &'static str {
         match self {
+            Self::Chat => "local:model",
             Self::NoteRead | Self::NoteSearch => "local:notes",
             Self::Build | Self::Test => "local:execution",
             Self::Definition | Self::References | Self::Rename => "local:language",
@@ -144,6 +150,7 @@ impl Scope {
             Self::ObjectSize => "worker.session.object.size.v1",
             Self::ObjectList => "worker.session.object.list.v1",
             Self::ObjectVerify => "worker.session.object.verify.v1",
+            Self::Chat => "worker.local.chat.v1",
             Self::NoteRead => "worker.notes.read.v1",
             Self::NoteSearch => "worker.notes.search.v1",
             Self::Build => "worker.workspace.build.v1",
@@ -170,6 +177,10 @@ pub(super) async fn read(
         return Err(Failure::Revoked);
     }
     match review.access.scope {
+        #[cfg(target_os = "linux")]
+        Scope::Chat => super::chat::run(review, stop).await,
+        #[cfg(not(target_os = "linux"))]
+        Scope::Chat => Err(Failure::Revoked),
         #[cfg(target_os = "linux")]
         Scope::ObjectSize | Scope::ObjectVerify | Scope::ObjectList => {
             super::objects::read(review, stop).await

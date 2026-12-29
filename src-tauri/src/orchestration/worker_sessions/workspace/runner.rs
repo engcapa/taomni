@@ -50,7 +50,10 @@ fn sealed(bytes: &[u8]) -> io::Result<File> {
     Ok(file)
 }
 
-fn status(bytes: &[u8], code: Option<i32>) -> Result<u8> {
+pub(in crate::orchestration::worker_sessions) fn status(
+    bytes: &[u8],
+    code: Option<i32>,
+) -> Result<u8> {
     if bytes.len() > 4096 || !bytes.ends_with(b"\n") {
         return Err(Unconfirmed);
     }

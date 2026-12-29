@@ -1,0 +1,449 @@
+id: TC-AGENT-104
+title: Review one public question for local inference and withdraw its undelivered answer
+description: Synthetic renderer state only. No inference, model access, broker or native process is simulated as execution evidence.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 150
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=local-chat
+- vault_first_run: qa-agent-104
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- assert_text:
+    selector: '[data-testid="fleet-chat-panel"]'
+    contains: Only this worker
+- assert_disabled: '[data-testid="fleet-chat-text"]'
+- select_option:
+    selector: '[data-testid="fleet-chat-model"]'
+    value: qwen3-0-6b-q8-0
+- fill:
+    selector: '[data-testid="fleet-chat-text"]'
+    value: password=example
+- assert_disabled: '[data-testid="fleet-chat-review"]'
+- fill:
+    selector: '[data-testid="fleet-chat-text"]'
+    value: Explain a public example.
+- assert_text:
+    selector: '[data-testid="fleet-chat-limit"]'
+    contains: 25 / 768 UTF-8 bytes
+- click: '[data-testid="fleet-chat-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-chat-binding"]'
+    contains: Qwen3-0.6B-Q8_0.gguf
+- assert_text:
+    selector: '[data-testid="fleet-chat-binding"]'
+    contains: disp-141
+- assert_text:
+    selector: '[data-testid="fleet-chat-binding"]'
+    contains: Question SHA-256
+- assert_focus_on: '[data-testid="fleet-chat-discard"]'
+- assert_disabled: '[data-testid="fleet-chat-confirm"]'
+- press:
+    selector: '[data-testid="fleet-chat-consent"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-chat-confirm"]'
+- press:
+    selector: '[data-testid="fleet-chat-discard"]'
+    key: Escape
+- assert_text:
+    selector: '[data-testid="fleet-chat-notice"]'
+    contains: Review discarded
+- assert_focus_on: '[data-testid="fleet-chat-text"]'
+- assert_not_visible: '[data-testid="fleet-chat-binding"]'
+- fill:
+    selector: '[data-testid="fleet-chat-text"]'
+    value: Explain a public example.
+- assert_text:
+    selector: '[data-testid="fleet-chat-limit"]'
+    contains: 25 / 768 UTF-8 bytes
+- click: '[data-testid="fleet-chat-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-chat-binding"]'
+    contains: Qwen3-0.6B-Q8_0.gguf
+- assert_text:
+    selector: '[data-testid="fleet-chat-binding"]'
+    contains: disp-141
+- assert_text:
+    selector: '[data-testid="fleet-chat-binding"]'
+    contains: Question SHA-256
+- assert_focus_on: '[data-testid="fleet-chat-discard"]'
+- assert_disabled: '[data-testid="fleet-chat-confirm"]'
+- click: '[data-testid="fleet-chat-discard"]'
+- assert_text:
+    selector: '[data-testid="fleet-chat-history"]'
+    contains: No local requests
+- fill:
+    selector: '[data-testid="fleet-chat-text"]'
+    value: Explain a public example.
+- assert_text:
+    selector: '[data-testid="fleet-chat-limit"]'
+    contains: 25 / 768 UTF-8 bytes
+- click: '[data-testid="fleet-chat-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-chat-binding"]'
+    contains: Qwen3-0.6B-Q8_0.gguf
+- assert_text:
+    selector: '[data-testid="fleet-chat-binding"]'
+    contains: disp-141
+- assert_text:
+    selector: '[data-testid="fleet-chat-binding"]'
+    contains: Question SHA-256
+- assert_focus_on: '[data-testid="fleet-chat-discard"]'
+- assert_disabled: '[data-testid="fleet-chat-confirm"]'
+- click: '[data-testid="fleet-chat-consent"]'
+- click: '[data-testid="fleet-chat-confirm"]'
+- assert_text:
+    selector: '[data-testid="fleet-chat-history"]'
+    contains: Answer available for one collection
+- assert_not_visible: '[data-testid="fleet-chat-text"]'
+- assert_not_visible: '[data-testid="fleet-chat-binding"]'
+- click: '[data-testid="fleet-chat-refresh"]'
+- assert_enabled: '[data-testid="fleet-chat-stop"]'
+- click: '[data-testid="fleet-chat-stop"]'
+- assert_text:
+    selector: '[data-testid="fleet-chat-history"]'
+    contains: Answer withdrawn
+- assert_disabled: '[data-testid="fleet-chat-review"]'
+- click: '[data-testid="fleet-task-item-T-142"]'
+- assert_text:
+    selector: '[data-testid="fleet-chat-empty"]'
+    contains: No complete model file
+- assert_not_visible: '[data-testid="fleet-chat-confirm"]'
+- click: '[data-testid="agents-dispatch-open"]'
+- wait_for: '[data-testid="fleet-new-run-modal"]'
+- fill:
+    selector: '[data-testid="fleet-new-run-project"]'
+    value: example
+- fill:
+    selector: '[data-testid="fleet-new-run-objective"]'
+    value: Review a public question
+- select_option:
+    selector: '[data-testid="fleet-new-run-scope"]'
+    value: edit
+- assert_disabled: '[data-testid="fleet-request-job"]'
+- select_option:
+    selector: '[data-testid="fleet-new-run-scope"]'
+    value: read
+- select_option:
+    selector: '[data-testid="fleet-request-job"]'
+    value: llm.chat
+- assert_text:
+    selector: '[data-testid="fleet-plan-scope"]'
+    contains: llm.chat
+- assert_disabled: '[data-testid="fleet-new-run-scope"]'
+- click: '[data-testid="fleet-new-run-submit"]'
+- wait_for: '[data-testid="fleet-approve-job"]'
+- assert_disabled: '[data-testid="fleet-plan-approve"]'
+- click: '[data-testid="fleet-approve-job"]'
+- assert_enabled: '[data-testid="fleet-plan-approve"]'
+- click: '[data-testid="fleet-plan-cancel"]'
+- assert_not_visible: '[data-testid="fleet-approve-job"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=local-chat&staleChat=1
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- select_option:
+    selector: '[data-testid="fleet-chat-model"]'
+    value: qwen3-0-6b-q8-0
+- fill:
+    selector: '[data-testid="fleet-chat-text"]'
+    value: Explain a public example.
+- click: '[data-testid="fleet-chat-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-chat-notice"]'
+    contains: did not match
+- assert_not_visible: '[data-testid="fleet-chat-confirm"]'
+- click: '[data-testid="fleet-chat-refresh"]'
+- assert_not_visible: '[data-testid="fleet-chat-notice"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Inspect a bounded public question, decline with Escape and discard the consent.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-SEL-01
+    - UI-INP-01
+    - UI-INP-02
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-FOC-02
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 9
+    - 10
+    - 12
+    - 14
+    - 20
+    - 22
+    checkpoints:
+    - step: 3
+      expectation: The desktop is ready.
+    - step: 5
+      expectation: The example worker is available.
+    - step: 7
+      expectation: The panel is scoped to this worker.
+    - step: 8
+      expectation: No model is preselected.
+    - step: 11
+      expectation: Credential-like text cannot be submitted.
+    - step: 13
+      expectation: Count encoded bytes against the limit.
+    - step: 15
+      expectation: Check the exact model file.
+    - step: 16
+      expectation: The dispatch is named before disclosure.
+    - step: 17
+      expectation: The approval includes the question digest.
+    - step: 18
+      expectation: Initial focus stays on withdrawal.
+    - step: 19
+      expectation: The prior checkbox cannot approve another review.
+    - step: 21
+      expectation: An explicit choice permits review completion.
+    - step: 23
+      expectation: Escape declines the request.
+    - step: 24
+      expectation: Focus returns to the input.
+    - step: 25
+      expectation: The question digest disappears.
+    results:
+    - 3
+    - 5
+    - 7
+    - 8
+    - 11
+    - 13
+    - 15
+    - 16
+    - 17
+    - 18
+    - 19
+    - 21
+    - 23
+    - 24
+    - 25
+  - id: R2
+    requirement: Allow one simulated delivery and revoke it before collection. Keep model choices separate.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-SEL-01
+    - UI-INP-01
+    - UI-INP-02
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-FOC-02
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    actions:
+    - 26
+    - 28
+    - 34
+    - 36
+    - 38
+    - 44
+    - 45
+    - 49
+    - 51
+    - 54
+    checkpoints:
+    - step: 27
+      expectation: Count encoded bytes against the limit.
+    - step: 29
+      expectation: Check the exact model file.
+    - step: 30
+      expectation: The dispatch is named before disclosure.
+    - step: 31
+      expectation: The approval includes the question digest.
+    - step: 32
+      expectation: Initial focus stays on withdrawal.
+    - step: 33
+      expectation: The prior checkbox cannot approve another review.
+    - step: 35
+      expectation: No answer was generated.
+    - step: 37
+      expectation: Count encoded bytes against the limit.
+    - step: 39
+      expectation: Check the exact model file.
+    - step: 40
+      expectation: The dispatch is named before disclosure.
+    - step: 41
+      expectation: The approval includes the question digest.
+    - step: 42
+      expectation: Initial focus stays on withdrawal.
+    - step: 43
+      expectation: The prior checkbox cannot approve another review.
+    - step: 46
+      expectation: The worker may collect the bound result once.
+    - step: 47
+      expectation: An active operation blocks a second submission.
+    - step: 48
+      expectation: The public question does not appear in history.
+    - step: 50
+      expectation: A pending delivery may be withdrawn.
+    - step: 52
+      expectation: Check the actual withdrawal state.
+    - step: 53
+      expectation: No automatic question replay.
+    - step: 55
+      expectation: The second worker cannot borrow an unrelated selection.
+    - step: 56
+      expectation: No unreviewed delivery from the other dispatch.
+    results:
+    - 27
+    - 29
+    - 30
+    - 31
+    - 32
+    - 33
+    - 35
+    - 37
+    - 39
+    - 40
+    - 41
+    - 42
+    - 43
+    - 46
+    - 47
+    - 48
+    - 50
+    - 52
+    - 53
+    - 55
+    - 56
+  - id: R3
+    requirement: Plan a local model action without a write grant and cancel before execution.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-SEL-01
+    - UI-INP-01
+    - UI-INP-02
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-FOC-02
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    actions:
+    - 57
+    - 59
+    - 60
+    - 61
+    - 63
+    - 64
+    - 67
+    - 70
+    - 72
+    checkpoints:
+    - step: 58
+      expectation: Plan authority is separate from per-question approval.
+    - step: 62
+      expectation: Write access excludes the local model grant.
+    - step: 65
+      expectation: Only the local model action is added.
+    - step: 66
+      expectation: The model task is read only.
+    - step: 68
+      expectation: The operator must authorize the exact plan.
+    - step: 69
+      expectation: Approval is initially clear.
+    - step: 71
+      expectation: A selection cannot itself start the decoder.
+    - step: 73
+      expectation: The cancelled plan cannot be used later.
+    - step: 74
+      expectation: The review and cleanup incurred no runtime errors.
+    results:
+    - 58
+    - 62
+    - 65
+    - 66
+    - 68
+    - 69
+    - 71
+    - 73
+    - 74
+  - id: R4
+    requirement: Reject a stale question digest and explicitly refresh the history.
+    ui_standard:
+    - UI-FBK-03
+    - UI-INP-02
+    - UI-BTN-01
+    - UI-I18N-01
+    - UI-SEL-01
+    actions:
+    - 75
+    - 77
+    - 79
+    - 80
+    - 81
+    - 82
+    - 85
+    checkpoints:
+    - step: 76
+      expectation: The stale approval fixture is ready.
+    - step: 78
+      expectation: Reconnect to the original example.
+    - step: 83
+      expectation: A substituted prompt hash is refused.
+    - step: 84
+      expectation: No altered reply can be approved.
+    - step: 86
+      expectation: Reload clears the mismatch without repeating the question.
+    - step: 87
+      expectation: The refusal is handled in the original window.
+    results:
+    - 76
+    - 78
+    - 83
+    - 84
+    - 86
+    - 87
+  visual:
+  - check: Explicit model and consent, expiry, multilingual question and CLI version
+    method: manual
+    reason: Inspect English and Chinese at both font endpoints and themes, Escape and IME composition, focus restoration, long
+      digests, generation changes, Vault lock and single-use warning.
+  native:
+  - check: One real CPU decoder and one approved worker result
+    method: external
+    reason: Require matching Linux CLI and application builds with agent-llm, isolated bwrap, the verified offline Qwen fixture,
+      sealed image proof and positive child exit. Test denial, invalid digest, network and file isolation, stop or lock during
+      verification, original worker claim, receipt-only retry and restart. No user model cache, Vault session or third-party provider
+      may be used.
+ui_standard:
+- UI-A11Y-01
+- UI-BTN-01
+- UI-BTN-04
+- UI-CHK-01
+- UI-CHK-03
+- UI-FBK-03
+- UI-FOC-02
+- UI-I18N-01
+- UI-INP-01
+- UI-INP-02
+- UI-KEY-01
+- UI-SEL-01

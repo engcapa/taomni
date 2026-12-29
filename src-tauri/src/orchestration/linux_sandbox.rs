@@ -31,15 +31,30 @@ const JOB_READ_ROOTS: &[&str] = &[
 ];
 
 pub(super) fn base_args() -> Vec<OsString> {
-    mounts(None)
+    mounts(None, SYSTEM_READ_ROOTS)
 }
 
 /// The scratch volume for an approved workspace job is never a host bind.
 pub(super) fn limited_args(bytes: u64) -> Vec<OsString> {
-    mounts(Some(bytes))
+    mounts(Some(bytes), JOB_READ_ROOTS)
 }
 
-fn mounts(size: Option<u64>) -> Vec<OsString> {
+/// Inference can load the dynamic runtime. No host programs, sources,
+/// trust stores, proxy settings or home directories are mounted.
+pub(super) fn inference_args() -> Vec<OsString> {
+    mounts(
+        Some(8 * 1024 * 1024),
+        &[
+            "/usr/lib",
+            "/usr/lib64",
+            "/lib",
+            "/lib64",
+            "/etc/ld.so.cache",
+        ],
+    )
+}
+
+fn mounts(size: Option<u64>, roots: &[&str]) -> Vec<OsString> {
     let mut args: Vec<OsString> = [
         "--die-with-parent",
         "--unshare-all",
@@ -61,11 +76,6 @@ fn mounts(size: Option<u64>) -> Vec<OsString> {
         args.extend([OsString::from("--size"), OsString::from(bytes.to_string())]);
     }
     args.extend([OsString::from("--tmpfs"), OsString::from("/tmp")]);
-    let roots = if size.is_some() {
-        JOB_READ_ROOTS
-    } else {
-        SYSTEM_READ_ROOTS
-    };
     for src in roots {
         if Path::new(src).exists() {
             args.extend(["--ro-bind".into(), (*src).into(), (*src).into()]);

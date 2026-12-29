@@ -345,6 +345,8 @@ impl OrchestrationStore {
                 "ptyPresets":if allow_main_private && window_label=="main" && !self.conn.is_readonly("main").unwrap_or(true){
                     super::pty_catalog::projection()
                 }else{Vec::new()},
+                "localChat":allow_main_private && window_label=="main"
+                    && !self.conn.is_readonly("main").unwrap_or(true) && super::worker_sessions::configured(super::worker_sessions::CHAT),
                 "publicNotes":allow_main_private && window_label=="main"
                     && !self.conn.is_readonly("main").unwrap_or(true) && super::worker_sessions::configured(super::worker_sessions::NOTE_READ),
                 "workspaceActions":if allow_main_private && window_label=="main" && !self.conn.is_readonly("main").unwrap_or(true) {

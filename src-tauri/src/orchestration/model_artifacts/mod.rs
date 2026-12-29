@@ -22,6 +22,8 @@ use uuid::Uuid;
 mod catalog;
 mod disk;
 mod jobs;
+#[cfg(target_os = "linux")]
+pub(super) mod reader;
 #[cfg(test)]
 mod tests;
 

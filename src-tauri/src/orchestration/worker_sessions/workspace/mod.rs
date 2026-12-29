@@ -20,6 +20,8 @@ mod source;
 pub(super) use source::Input;
 #[cfg(target_os = "linux")]
 mod runner;
+#[cfg(target_os = "linux")]
+pub(super) use runner::status as child_status;
 
 pub(in crate::orchestration) const BUILD: &str = "workspace.build";
 pub(in crate::orchestration) const TEST: &str = "workspace.test";

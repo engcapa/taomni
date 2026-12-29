@@ -12,6 +12,11 @@ if [[ -n "${TAURI_ENV_TARGET_TRIPLE:-}" && "$TAURI_ENV_TARGET_TRIPLE" != "$targe
   exit 1
 fi
 cargo_args=(build --locked -p taomni-cli --target "$target_triple")
+case "$target_triple" in
+  x86_64-unknown-linux-gnu|aarch64-unknown-linux-gnu)
+    cargo_args+=(--features agent-llm)
+    ;;
+esac
 case "$profile" in
   release) cargo_args+=(--release) ;;
   debug) ;;

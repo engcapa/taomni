@@ -1,3 +1,4 @@
+import { offlineEN, offlineZHCN } from "./orchestrationLocalChat";
 import { modelFilesEN, modelFilesZHCN } from "./orchestrationModelFiles";
 import { recoveryEN, recoveryZHCN } from "./orchestrationRecovery";
 import { ocrEN, ocrZHCN } from "./orchestrationOcr";
@@ -39,6 +40,7 @@ export const automationEN = {
   ...subscriptionEN,
   ...costsEN,
   ...artifactEN,
+  ...offlineEN,
   ...modelFilesEN,
   ...recoveryEN,
   ...ptyEN,
@@ -295,6 +297,7 @@ export const automationZHCN = {
   ...subscriptionZHCN,
   ...costsZHCN,
   ...artifactZHCN,
+  ...offlineZHCN,
   ...modelFilesZHCN,
   ...recoveryZHCN,
   ...ptyZHCN,

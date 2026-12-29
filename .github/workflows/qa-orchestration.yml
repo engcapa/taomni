@@ -215,13 +215,17 @@ jobs:
         run: |
           pnpm build:mobile
           cd src-tauri
-          cargo build --locked -p taomni-cli
+          cargo build --locked -p taomni-cli --features agent-llm
           sha256sum "$CARGO_TARGET_DIR/debug/taomni-cli" > ../evidence/cli.sha256
       - name: Run orchestration scenarios serially with disposable profiles
         working-directory: src-tauri
         run: |
           export TAOMNI_QA_CLI="$CARGO_TARGET_DIR/debug/taomni-cli"
-          cargo test --locked -p taomni-cli 2>&1 | tee ../evidence/cli-linux.log
+          cargo test --locked -p taomni-cli --features agent-llm 2>&1 | tee ../evidence/cli-linux.log
+          grep -F 'r366_incomplete_or_changed_stream_never_becomes_an_input_image ... ok' ../evidence/cli-linux.log
+          cargo test --locked -p taomni-cli --features agent-llm --bin taomni-cli native_offline_llm_copy_cannot_be_modified_or_truncated -- --ignored --test-threads=1 2>&1 | tee ../evidence/model-seals.log
+          grep -F 'native_offline_llm_copy_cannot_be_modified_or_truncated ... ok' ../evidence/model-seals.log
+          grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/model-seals.log
           grep -F 'r106_isolation_check_never_accepts_a_destination_or_program ... ok' ../evidence/cli-linux.log
           cargo test --locked -p taomni-profile-locks --lib r145_ 2>&1 | tee ../evidence/worker-batches.log
           grep -E 'test result: ok\. 3 passed; 0 failed; 0 ignored' ../evidence/worker-batches.log
@@ -407,6 +411,24 @@ jobs:
             2>&1 | tee ../evidence/controlled-execution.log
           grep -F 'orchestration_native_controlled_exec_isolation_and_cancel ... ok' ../evidence/controlled-execution.log
           grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/controlled-execution.log
+      - name: Verify the provisioned offline Qwen model with the bundled CLI
+        if: vars.TAOMNI_QA_QWEN_MODEL != ''
+        working-directory: src-tauri
+        env:
+          TAOMNI_QA_QWEN_MODEL: ${{ vars.TAOMNI_QA_QWEN_MODEL }}
+        run: |
+          export TAOMNI_QA_CLI="$CARGO_TARGET_DIR/debug/taomni-cli"
+          test -f "$TAOMNI_QA_QWEN_MODEL"
+          test ! -L "$TAOMNI_QA_QWEN_MODEL"
+          digest="$(sha256sum < "$TAOMNI_QA_QWEN_MODEL" | cut -d ' ' -f1)"
+          test "$digest" = 9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031
+          printf '%s\n' "$digest" > ../evidence/model-weights.sha256
+          timeout 4m cargo test --locked --lib native_agent_local_qwen_chat_uses_one_offline_approved_answer -- --ignored --test-threads=1 2>&1 | tee ../evidence/offline-qwen.log
+          grep -F 'native_agent_local_qwen_chat_uses_one_offline_approved_answer ... ok' ../evidence/offline-qwen.log
+          grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/offline-qwen.log
+      - name: Record missing offline inference fixture
+        if: vars.TAOMNI_QA_QWEN_MODEL == ''
+        run: echo 'NOT RUN. An isolated Qwen3-0.6B Q8_0 image was not provisioned.' > evidence/offline-qwen-unrun.txt
       - name: Probe provisioned Codex app-server without login or network
         if: vars.TAOMNI_QA_CODEX_BINARY != ''
         env:

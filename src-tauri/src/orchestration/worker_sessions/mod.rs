@@ -16,6 +16,8 @@ use uuid::Uuid;
 
 mod access;
 mod catalog;
+#[cfg(target_os = "linux")]
+mod chat;
 mod engine;
 mod metadata;
 #[cfg(target_os = "linux")]
@@ -38,13 +40,16 @@ use catalog::Source;
 use engine::{Engine, Scope};
 use metadata::{Failure, Projection};
 pub(crate) use receipt_api::{
-    Request, execute, execute_notes, execute_remote, execute_storage, execute_workspace,
+    Request, execute, execute_chat, execute_notes, execute_remote, execute_storage,
+    execute_workspace,
 };
 pub(super) use receipts::recover;
 use resource::Resource;
 use route::Route;
 pub(super) use worker::matches_request;
 
+pub(crate) const LOCAL_CHAT: &str = "orchestration_local_chat";
+pub(super) const CHAT: &str = "llm.chat";
 pub(crate) const NOTES: &str = "orchestration_note_session";
 pub(super) const NOTE_READ: &str = "notes.read";
 pub(super) const NOTE_SEARCH: &str = "notes.search";
@@ -98,6 +103,12 @@ pub(super) fn configured(action: &str) -> bool {
     let Some(scope) = Scope::from_action(action) else {
         return false;
     };
+    if scope == Scope::Chat {
+        #[cfg(target_os = "linux")]
+        return chat::configured();
+        #[cfg(not(target_os = "linux"))]
+        return false;
+    }
     if scope.notes() {
         return cfg!(target_os = "linux");
     }
@@ -220,6 +231,10 @@ impl Manager {
         let key = &op.approval.access.dispatch;
         if active.len() >= MAX_PARALLEL
             || active.contains_key(key)
+            || (op.approval.access.scope == Scope::Chat
+                && active
+                    .values()
+                    .any(|other| other.approval.access.scope == Scope::Chat))
             || (op.approval.access.scope.workspace()
                 && active
                     .values()
@@ -306,7 +321,13 @@ impl Operation {
                 if data.is_some() || self.stop.is_cancelled() {
                     return Err(denied());
                 }
-                if matches!(review.access.scope.command(),STORAGE|NOTES){
+                #[cfg(target_os="linux")]
+                if let Projection::Chat(answer)=&projection
+                    && answer.review!=review.token
+                {
+                    return Err(denied());
+                }
+                if matches!(review.access.scope.command(),STORAGE|NOTES|LOCAL_CHAT){
                     review.resource.response(&self.id,&projection)?;
                 }
                 if let Some(trust)=review.resource.trust(){

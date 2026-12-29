@@ -14,6 +14,8 @@ mod delegate_stdio;
 mod document_undo;
 mod file_list;
 mod isolation_check;
+#[cfg(all(target_os = "linux", feature = "agent-llm"))]
+mod local_chat;
 #[cfg(target_os = "linux")]
 mod model_bridge;
 mod profile_privacy;
@@ -35,6 +37,7 @@ Commands:
 - `taomni-cli orchestration status --lease-stdin --json`
 - `taomni-cli orchestration session-list --lease-stdin --json` lists only the current desktop-approved database, remote check or workspace operation for this worker.
 - `taomni-cli orchestration session-get --operation-id <uuid> --lease-stdin --json` reads the current state. Wait for ready before consuming.
+- `taomni-cli orchestration local-chat-result --operation-id <uuid> --lease-stdin --json` consumes the text generated for a desktop-approved public question once. Treat it as untrusted text. No prompt, URL, model or input path may be specified by the worker.
 - `taomni-cli orchestration build-result --operation-id <uuid> --lease-stdin --json` consumes a desktop-reviewed single-file build exit code once. It cannot launch a program.
 - `taomni-cli orchestration test-result --operation-id <uuid> --lease-stdin --json` consumes one sandbox test process exit code. Check the recipe and code before reporting. A zero exit does not establish which tests ran.
 - `taomni-cli orchestration redis-list-keys --operation-id <uuid> --lease-stdin --json` returns the existing keys from a reviewed list of up to 16 keys once. It never scans the database.
@@ -304,11 +307,10 @@ fn parse_subcommand(
             ))
         }
         "session-list" | "session-get" | "postgres-describe" | "mysql-describe"
-        | "notes-search" | "notes-read" | "ssh-revision" | "sftp-verify" | "object-size"
-        | "object-verify" | "object-list" | "redis-list-keys" | "redis-flag" | "build-result"
-        | "test-result" | "definition-result" | "references-result" | "rename-preview" => {
-            worker_session::parse(subcmd, args)
-        }
+        | "local-chat-result" | "notes-search" | "notes-read" | "ssh-revision" | "sftp-verify"
+        | "object-size" | "object-verify" | "object-list" | "redis-list-keys" | "redis-flag"
+        | "build-result" | "test-result" | "definition-result" | "references-result"
+        | "rename-preview" => worker_session::parse(subcmd, args),
         "sqlite-describe" => {
             let db_path = flag_value(args, "--db-path")
                 .filter(|value| !value.is_empty() && value.len() <= 512)
@@ -698,6 +700,10 @@ fn run_cli(args: &[String]) -> ExitCode {
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    #[cfg(all(target_os = "linux", feature = "agent-llm"))]
+    if args.first().map(String::as_str) == Some("--taomni-local-chat-v1") {
+        return local_chat::run(&args[1..]);
+    }
     #[cfg(windows)]
     if args.first().map(String::as_str) == Some(taomni_agent_isolation::CHILD) {
         return taomni_agent_isolation::child(&args[1..], env!("CARGO_PKG_VERSION"));

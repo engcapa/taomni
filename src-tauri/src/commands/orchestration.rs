@@ -8,6 +8,8 @@ use crate::orchestration::store::now_ms;
 use crate::state::AppState;
 use tauri::{Emitter, State, WebviewWindow};
 
+mod sessions;
+
 #[tauri::command]
 pub async fn orchestration_request(
     window: WebviewWindow,
@@ -606,18 +608,6 @@ pub(crate) async fn orchestration_acp_background(
 }
 
 #[tauri::command]
-pub(crate) async fn orchestration_database_session(
-    window: WebviewWindow,
-    state: State<'_, AppState>,
-    request: crate::orchestration::worker_sessions::Request,
-) -> Result<serde_json::Value, String> {
-    let owner = state.core.orchestration.service().clone();
-    crate::orchestration::worker_sessions::execute(owner, window.label(), request)
-        .await
-        .map_err(|_| "orch.error.sessionReadUnavailable".into())
-}
-
-#[tauri::command]
 pub(crate) async fn orchestration_history_search(
     window: WebviewWindow,
     state: State<'_, AppState>,
@@ -654,54 +644,6 @@ pub(crate) async fn orchestration_personal_mail(
 }
 
 #[tauri::command]
-pub(crate) async fn orchestration_storage_session(
-    window: WebviewWindow,
-    state: State<'_, AppState>,
-    request: crate::orchestration::worker_sessions::Request,
-) -> Result<serde_json::Value, String> {
-    let owner = state.core.orchestration.service().clone();
-    crate::orchestration::worker_sessions::execute_storage(owner, window.label(), request)
-        .await
-        .map_err(|_| "orch.error.sessionReadUnavailable".into())
-}
-
-#[tauri::command]
-pub(crate) async fn orchestration_remote_session(
-    window: WebviewWindow,
-    state: State<'_, AppState>,
-    request: crate::orchestration::worker_sessions::Request,
-) -> Result<serde_json::Value, String> {
-    let owner = state.core.orchestration.service().clone();
-    crate::orchestration::worker_sessions::execute_remote(owner, window.label(), request)
-        .await
-        .map_err(|_| "orch.error.sessionReadUnavailable".into())
-}
-
-#[tauri::command]
-pub(crate) async fn orchestration_note_session(
-    window: WebviewWindow,
-    state: State<'_, AppState>,
-    request: crate::orchestration::worker_sessions::Request,
-) -> Result<serde_json::Value, String> {
-    let owner = state.core.orchestration.service().clone();
-    crate::orchestration::worker_sessions::execute_notes(owner, window.label(), request)
-        .await
-        .map_err(|_| "orch.error.noteSessionUnavailable".into())
-}
-
-#[tauri::command]
-pub(crate) async fn orchestration_workspace_job(
-    window: WebviewWindow,
-    state: State<'_, AppState>,
-    request: crate::orchestration::worker_sessions::Request,
-) -> Result<serde_json::Value, String> {
-    let owner = state.core.orchestration.service().clone();
-    crate::orchestration::worker_sessions::execute_workspace(owner, window.label(), request)
-        .await
-        .map_err(|_| "orch.error.workspaceJobUnavailable".into())
-}
-
-#[tauri::command]
 pub(crate) async fn orchestration_model_artifacts(
     window: WebviewWindow,
     state: State<'_, AppState>,
@@ -718,6 +660,7 @@ pub(super) fn handles(command: &str) -> bool {
         command,
         "orchestration_cli"
             | "orchestration_provider_accounts"
+            | "orchestration_local_chat"
             | "orchestration_model_artifacts"
             | "orchestration_model_review"
             | "orchestration_pty_review"
@@ -752,18 +695,19 @@ pub(super) fn handle(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
     let handler: fn(tauri::ipc::Invoke<tauri::Wry>) -> bool = tauri::generate_handler![
         crate::commands::orchestration::orchestration_cli,
         crate::commands::orchestration::orchestration_provider_accounts,
+        crate::commands::orchestration::sessions::orchestration_local_chat,
         crate::commands::orchestration::orchestration_model_artifacts,
         crate::commands::orchestration::orchestration_model_review,
         crate::commands::orchestration::orchestration_pty_review,
         crate::commands::orchestration::orchestration_acp_background,
-        crate::commands::orchestration::orchestration_database_session,
-        crate::commands::orchestration::orchestration_remote_session,
-        crate::commands::orchestration::orchestration_storage_session,
+        crate::commands::orchestration::sessions::orchestration_database_session,
+        crate::commands::orchestration::sessions::orchestration_remote_session,
+        crate::commands::orchestration::sessions::orchestration_storage_session,
         crate::commands::orchestration::orchestration_history_search,
         crate::commands::orchestration::orchestration_personal_mail,
         crate::commands::orchestration::orchestration_local_ocr,
-        crate::commands::orchestration::orchestration_note_session,
-        crate::commands::orchestration::orchestration_workspace_job,
+        crate::commands::orchestration::sessions::orchestration_note_session,
+        crate::commands::orchestration::sessions::orchestration_workspace_job,
         crate::commands::orchestration::orchestration_document_history,
         crate::commands::orchestration::orchestration_document_recover,
         crate::commands::orchestration::orchestration_artifact_retirement,

@@ -31,7 +31,7 @@ const uuid = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/;
 const exact = (value: unknown, keys: string) => !!value && typeof value === "object" && !Array.isArray(value)
   && Object.keys(value).sort().join(" ") === keys;
 
-function sameModel(model: ModelPin, expected: ModelPin) {
+export function sameModel(model: ModelPin, expected: ModelPin) {
   return exact(model, "bytes filename id repo revision sha256")
     && model.id === expected.id && model.repo === expected.repo && model.revision === expected.revision
     && model.filename === expected.filename && model.bytes === expected.bytes && model.sha256 === expected.sha256;

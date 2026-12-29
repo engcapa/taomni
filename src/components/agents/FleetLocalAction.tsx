@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useT } from "../../lib/i18n";
 import type { OrchestrationTask } from "../../lib/orchestration/ipc";
 import {
-  canApproveLocal, isNote, localAction, localTitles, noteRead, type LocalAction, type NoteAction,
+  canApproveLocal, chat, isNote, localAction, localTitles, noteRead, type LocalAction, type NoteAction,
 } from "../../lib/orchestration/localPlan";
 import {
   decideNote, liveNote, noteHistory, noteStates, previewNotes, revokeNote, validNoteQuery,
@@ -12,6 +12,7 @@ import { useOrchestrationStore as fleet } from "../../stores/orchestrationStore"
 import { useVaultStore as vault } from "../../stores/vaultStore";
 import { Button } from "../ui/Button";
 import { useDeadline } from "./FleetApproval";
+import { FleetLocalChat } from "./FleetLocalChat";
 import { FleetWorkspaceJob } from "./FleetWorkspaceJob";
 
 interface Props {
@@ -22,6 +23,7 @@ interface Props {
 }
 
 export function FleetLocalAction({ action, ...props }: Props & { action: LocalAction }) {
+  if (action === chat) return <FleetLocalChat {...props} />;
   return isNote(action) ? <NoteSession action={action} {...props} /> : <FleetWorkspaceJob action={action} {...props} />;
 }
 

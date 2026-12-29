@@ -17739,6 +17739,62 @@ controls:
   selector: '[data-testid="fleet-notes-share"]'
   kind: interactive
   optional: true
+- id: fleet-chat-refresh
+  selector: '[data-testid="fleet-chat-refresh"]'
+  kind: interactive
+  optional: true
+- id: fleet-chat-model
+  selector: '[data-testid="fleet-chat-model"]'
+  kind: interactive
+  optional: true
+- id: fleet-chat-text
+  selector: '[data-testid="fleet-chat-text"]'
+  kind: interactive
+  optional: true
+- id: fleet-chat-review
+  selector: '[data-testid="fleet-chat-review"]'
+  kind: interactive
+  optional: true
+- id: fleet-chat-consent
+  selector: '[data-testid="fleet-chat-consent"]'
+  kind: interactive
+  optional: true
+- id: fleet-chat-confirm
+  selector: '[data-testid="fleet-chat-confirm"]'
+  kind: interactive
+  optional: true
+- id: fleet-chat-discard
+  selector: '[data-testid="fleet-chat-discard"]'
+  kind: interactive
+  optional: true
+- id: fleet-chat-stop
+  selector: '[data-testid="fleet-chat-stop"]'
+  kind: interactive
+  optional: true
+- id: fleet-chat-panel
+  selector: '[data-testid="fleet-chat-panel"]'
+  kind: display
+  optional: true
+- id: fleet-chat-binding
+  selector: '[data-testid="fleet-chat-binding"]'
+  kind: display
+  optional: true
+- id: fleet-chat-notice
+  selector: '[data-testid="fleet-chat-notice"]'
+  kind: display
+  optional: true
+- id: fleet-chat-empty
+  selector: '[data-testid="fleet-chat-empty"]'
+  kind: display
+  optional: true
+- id: fleet-chat-history
+  selector: '[data-testid="fleet-chat-history"]'
+  kind: display
+  optional: true
+- id: fleet-chat-limit
+  selector: '[data-testid="fleet-chat-limit"]'
+  kind: display
+  optional: true
 - id: fleet-request-job
   selector: '[data-testid="fleet-request-job"]'
   kind: interactive
@@ -18603,6 +18659,8 @@ R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013
 R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中断回滚、原 WAL 保留和冻结历史。完整归档、三端重启与 Windows 句柄需要相同版本的原生回执。
 
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
+
+R366–R370 的 TC-AGENT-104 复核独立只读计划、固定模型选择、公开问题、交付确认、撤回及摘要错配。真实 CPU 推理、模型文件、隔离与单次 CLI 领取仍需托管实证。
 
 R361–R365 的 TC-AGENT-103 覆盖 Linux 签名账户原始派发、跨预算回合去重、无用量、原币账单与美元结算、换代、限流账户核对和过期游标恢复。真实登录、撤权、持久化和原生输入仍待托管取证。
 

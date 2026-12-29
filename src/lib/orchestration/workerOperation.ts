@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 
-type Endpoint = "orchestration_note_session" | "orchestration_storage_session" | "orchestration_remote_session" | "orchestration_database_session" | "orchestration_workspace_job";
+type Endpoint = "orchestration_local_chat" | "orchestration_note_session" | "orchestration_storage_session" | "orchestration_remote_session" | "orchestration_database_session" | "orchestration_workspace_job";
 export interface OperationBinding {
   generation: string;
   taskId: string;
@@ -21,7 +21,8 @@ export function operationApi(endpoint: Endpoint) {
     return result;
   }
 
-  async function decide(binding: OperationBinding, review: string, allow: boolean, acknowledgeHostChange = false, publicNotes = false) {
+  async function decide(binding: OperationBinding, review: string, allow: boolean, acknowledgeHostChange = false, publicNotes = false, publicChat = false) {
+    if (publicChat !== (allow && endpoint === "orchestration_local_chat")) throw new Error();
     if (acknowledgeHostChange && endpoint !== "orchestration_remote_session") throw new Error();
     if (!uuid(review) || publicNotes !== (allow && endpoint === "orchestration_note_session")) throw new Error();
     if (!allow) {
@@ -31,6 +32,7 @@ export function operationApi(endpoint: Endpoint) {
     }
     const reply = await request<{ status: string; review: string; operationId: string; expiresAtMs: number }>(
       binding, { type: "start", review, confirmed: true, ...(acknowledgeHostChange ? { acknowledgeHostChange: true } : {}),
+        ...(publicChat ? { acknowledgePublicChat: true } : {}),
         ...(publicNotes ? { acknowledgePublicNotes: true } : {}) }, 4);
     if (reply.status !== "started" || reply.review !== review || !uuid(reply.operationId)
       || !time(reply.expiresAtMs) || reply.expiresAtMs > Date.now() + 90000 || reply.expiresAtMs <= Date.now()) throw new Error();

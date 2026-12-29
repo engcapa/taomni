@@ -20,6 +20,11 @@ pub(crate) struct Request {
 enum Command {
     History {},
     List {},
+    #[cfg(target_os = "linux")]
+    AskPublic {
+        model_id: String,
+        prompt: String,
+    },
     SelectNotes {
         query: String,
     },
@@ -37,6 +42,7 @@ enum Command {
         confirmed: bool,
         acknowledge_host_change: Option<bool>,
         acknowledge_public_notes: Option<bool>,
+        acknowledge_public_chat: Option<bool>,
     },
     Cancel {
         operation_id: String,
@@ -106,6 +112,26 @@ impl Request {
             Ok(view)
         };
         let mut response = match self.command {
+            Command::History {} if endpoint == LOCAL_CHAT => {
+                let store = owner.store_guard()?;
+                json!({"status":"history","items":receipts::chat_history(&store,task)?})
+            }
+            #[cfg(target_os = "linux")]
+            Command::List {} if endpoint == LOCAL_CHAT => {
+                if access()?.scope != Scope::Chat {
+                    return Err(denied());
+                }
+                chat::available(owner)?
+            }
+            #[cfg(target_os = "linux")]
+            Command::AskPublic { model_id, prompt } => {
+                if endpoint != LOCAL_CHAT {
+                    return Err(denied());
+                }
+                let access = access()?;
+                let input = chat::Input::capture(owner, &access, &model_id, prompt)?;
+                approve(access, Resource::Chat(Box::new(input)))?
+            }
             Command::History {} if endpoint == NOTES => {
                 let store = owner.store_guard()?;
                 json!({"status":"history","items":receipts::notes_history(&store,task)?})
@@ -182,10 +208,12 @@ impl Request {
                 confirmed: true,
                 acknowledge_host_change,
                 acknowledge_public_notes,
+                acknowledge_public_chat,
             } => {
                 let approved = take(&review)?;
                 let needs_ack = approved.resource.trust().is_some_and(ssh::Trust::blocked);
                 if acknowledge_host_change != needs_ack.then_some(true)
+                    || acknowledge_public_chat != (endpoint == LOCAL_CHAT).then_some(true)
                     || acknowledge_public_notes != (endpoint == NOTES).then_some(true)
                 {
                     return Err(denied());
@@ -249,6 +277,14 @@ pub(crate) async fn execute_remote(
     request: Request,
 ) -> Result<Value> {
     execute_for(owner, window, request, REMOTE).await
+}
+
+pub(crate) async fn execute_chat(
+    owner: Arc<OrchestrationService>,
+    window: &str,
+    request: Request,
+) -> Result<Value> {
+    execute_for(owner, window, request, LOCAL_CHAT).await
 }
 
 pub(crate) async fn execute_notes(
