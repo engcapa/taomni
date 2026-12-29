@@ -1,4 +1,4 @@
-"""One read-only in-memory HTML file served on the Windows QA loopback.
+"""One read-only in-memory HTML file served on the Windows or Linux QA loopback.
 
 The PTY request only keeps the attached SFTP session alive. No command
 interpreter, port forwarding, host files or existing accounts are involved.

@@ -9,7 +9,7 @@ description: >-
   uses the real command. Testing an installed module and CEF process state
   requires the later host integration.
 modes: [browser, native]
-native_platforms: [Windows]
+native_platforms: [Windows, Linux]
 covers: [F-AI-2.4, F-BROWSER-1]
 fixtures: [reset_db, browser_site]
 tags: [p0, regression, browser, ai, approval, permissions]
@@ -107,7 +107,7 @@ verification:
     - {step: 45, expectation: 'The normal decision and subsequent refusal completed without runtime errors.'}
     results: [28, 29, 30, 32, 33, 36, 37, 38, 39, 40, 42, 43, 44, 45]
   native:
-  - {check: Core command and uninstalled registry, method: automated, reason: Windows runs the production Agent command against the isolated registry and both real pending-approval projections.}
+  - {check: Core command and uninstalled registry, method: automated, reason: Windows and Linux run the production Agent command against the isolated registry and both real pending-approval projections.}
   - {check: Installed module lifecycle and process inventory, method: external, reason: The signed browser package and runtime service are prerequisites for disabled and disconnected lifecycle receipts.}
   visual:
   - {check: Localized unavailable notice, method: manual, reason: Inspect agent-browser-off.png for clipping and overlap with the normal chat surface.}

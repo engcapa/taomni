@@ -6,7 +6,7 @@ description: >-
   bytes, reuse, deletion and fresh delivery. Refresh the Core permission after
   the final close and confirm there is no preview access or pending review.
 modes: [native]
-native_platforms: [Windows]
+native_platforms: [Windows, Linux]
 covers: [F-FILEOPEN-1, F-MAIL-5, F-BROWSER-1]
 fixtures: [reset_db, file_open_files, file_open_mail]
 tags: [p0, regression, local, native, mail, temporary-file, lifecycle]

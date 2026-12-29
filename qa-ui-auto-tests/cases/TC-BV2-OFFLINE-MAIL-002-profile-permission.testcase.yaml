@@ -5,7 +5,7 @@ description: >-
   with the keyboard and reopen Settings. Native uses the real Core owner and
   profile store. No Mail package, attachment or system prompt is involved.
 modes: [browser, native]
-native_platforms: [Windows]
+native_platforms: [Windows, Linux]
 covers: [F-FILEOPEN-1, F-MAIL-5, F-BROWSER-1]
 fixtures: [reset_db]
 tags: [p0, regression, local, mail, permissions, keyboard]
@@ -81,6 +81,6 @@ verification:
     - {step: 31, expectation: No runtime error occurred.}
     results: [27, 28, 29, 30, 31]
   native:
-  - {check: Current main window and profile permission inspection, method: automated, reason: Windows calls Core through the actual viewer owner and profile-state lease.}
+  - {check: Current main window and profile permission inspection, method: automated, reason: Native Settings calls Core through the actual viewer owner and profile-state lease.}
   visual:
   - {check: Long localized labels and narrow layout, method: manual, reason: Check both themes and font-size endpoints in the current Settings window.}

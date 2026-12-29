@@ -5866,7 +5866,7 @@ controls:
 - 历史对话面板可删除 thread；删除当前 thread 时自动落到下一个或新建
 - 左/右固定时抽屉与原 tab 并列并占用宽度；左/右悬浮以及上/下位置覆盖在 tab 上方；宽度/高度、位置、固定状态，以及顶部/底部悬浮透明度持久化
 
-TC-BV2-027 复用隔离审批探针，在 Browser 与 Windows Native 中通过现有 Agent 命令请求固定的浏览器动作。没有模块时显示明确的不可用原因，不产生 CC 或 ACP 审批，不打开网页或回退到系统浏览器。重复消息合并，键盘可关闭，之后普通审批仍可单独拒绝。TC-BV2-AGENT-OFF-001 在 Windows Native 中复验未签名残留目录被隔离的状态，比较操作前后程序映像、窗口、Core 监听端点、占位记录与文件摘要。正式签名插件的停用和平台断连仍需要独立原生回执。
+TC-BV2-027 复用隔离审批探针，在 Browser 与 Windows、Linux Native 中通过现有 Agent 命令请求固定的浏览器动作。没有模块时显示明确的不可用原因，不产生 CC 或 ACP 审批，不打开网页或回退到系统浏览器。重复消息合并，键盘可关闭，之后普通审批仍可单独拒绝。TC-BV2-AGENT-OFF-001 在 Windows、Linux Native 中复验未签名残留目录被隔离的状态，比较操作前后程序映像、窗口、Core 监听端点、占位记录与文件摘要。正式签名插件的停用和平台断连仍需要独立原生回执。
 
 ### 14.5 Web Search Provider 矩阵 ✅
 
@@ -23527,9 +23527,9 @@ TC-BV2-003 (Browser V2 Core exit approval) checks the application menu exit with
 
 TC-BV2-APP-PROXY-001 exercises the application settings editor after an invalid stored configuration and a competing edit in browser preview. Keyboard retry restores focus and a fresh save preserves the newer endpoint.
 
-TC-BV2-APP-PROXY-002 verifies the Windows application proxy before and after a normal process restart. Native Settings must retire pending input at Vault lock, withhold credentials through a failed unlock, restore only redacted fields after success and commit a saved proxy session before switching modes. Neither settings flow selects the Browser workspace.
+TC-BV2-APP-PROXY-002 verifies the application proxy on Windows and Linux before and after a normal process restart. Native Settings must retire pending input at Vault lock, withhold credentials through a failed unlock, restore only redacted fields after success and commit a saved proxy session before switching modes. Neither settings flow selects the Browser workspace.
 
-TC-BV2-APP-PROXY-003 enters Voice through the main Windows ASR settings. It reads back custom, direct and application modes after native writes and renderer reloads. The stored custom endpoint remains independent and the application switch stays disabled. This case does not use a microphone or download a model.
+TC-BV2-APP-PROXY-003 enters Voice through the main ASR settings on Windows and Linux. It reads back custom, direct and application modes after native writes and renderer reloads. The stored custom endpoint remains independent and the application switch stays disabled. This case does not use a microphone or download a model.
 
 TC-BV2-004 (Browser V2 application proxy/consumer ownership) verifies the global application toggle and loopback endpoint across the independent module store's custom, direct and application route selection and renderer reload. Each owner retains its own values; browser workspace selection stays absent. Separate native cases prove actual egress, process restart and denied writes.
 
@@ -23549,13 +23549,15 @@ TC-BV2-006 (F-BACKUP-1, F-BROWSER-1, F-FILEOPEN-1) rejects plaintext history, ba
 
 TC-BV2-RESTORE-001 (F-BACKUP-1, F-BROWSER-1) checks the mixed warning, full inventory, focus, Escape and name confirmation in the renderer. Change a reviewed archive in place. Require stale confirmation to fail, then inspect the standalone replacement, press Enter to verify it, check the explicit no-change result and return focus without requesting a restart. Opening a normal archive must clear the warning and restore the ordinary confirmation. The preview uses metadata and does not attest disk or encryption.
 
+Linux X11 Native also covers the main and detached Vault lock, Explorer transfer, loopback SFTP, attachment and permission cases below. The attachment case requires Mail. Its automated source checks do not cover the attended permission flow.
+
 TC-BV2-OFFLINE-LOCK-001 and TC-BV2-OFFLINE-LOCK-002 lock the Vault while a report has unsaved edits in main or in a real detached window. Lock must clear the frame, source and pending close dialog. An incorrect password keeps the document covered. A successful unlock restores the same reference without navigating. Explicit reopen recovers the draft for editing and a new close decision. Original file bytes must survive.
 
-TC-BV2-OFFLINE-RESTART-001 exercises full Windows shutdown after an explicit discard in main and in the detached report owner. It requires an unchanged recovery entry at the final application prompt, normal application and WebView2 exits, a clean reopen and the original source digest.
+TC-BV2-OFFLINE-RESTART-001 exercises full Windows and Linux X11 shutdown after an explicit discard in main and in the detached report owner. It requires an unchanged recovery entry at the final application prompt, normal application and WebView2 or WebKitGTK exits, a clean reopen and the original source digest.
 
 TC-BV2-OFFLINE-MAIL-001 opens a real loopback IMAP HTML attachment through its Notepad file association. Check the read-only source, MIME digest and same-path reuse. The last close removes the directory. Reopening must use a fresh copy without adding it to recovery, drafts or recent files. After final close, refresh the actual Core permission in Settings and require no preview access or pending review. This source-only case must not request approval. The separately attended Mail return checks require the matching signed module and a human decision before the existing preview can be transferred.
 
-TC-BV2-OFFLINE-MAIL-002 inspects the current Core profile in File opening settings and refreshes the empty permission by keyboard on Browser and Windows Native. TC-BV2-OFFLINE-MAIL-003 exercises cancellation, focus and revocation with a management-only Browser sample. Check the frozen Mail identity ledger byte for byte before and after withdrawal. It cannot preauthorize Core or be changed by a Core revocation. Real signed delivery, scope lifetime and cross-window withdrawal require the [Mail HTML native checks](../docs-feature/tao-browser-v2/mail-html-permission.md).
+TC-BV2-OFFLINE-MAIL-002 inspects the current Core profile in File opening settings and refreshes the empty permission by keyboard on Browser and Windows and Linux Native. TC-BV2-OFFLINE-MAIL-003 exercises cancellation, focus and revocation with a management-only Browser sample. Check the frozen Mail identity ledger byte for byte before and after withdrawal. It cannot preauthorize Core or be changed by a Core revocation. Real signed delivery, scope lifetime and cross-window withdrawal require the [Mail HTML native checks](../docs-feature/tao-browser-v2/mail-html-permission.md).
 
 TC-BV2-OFFLINE-SFTP-001 opens a loopback SFTP report from the real attached file browser. Compare the Notepad and offline viewer paths, transfer the preview to a native child, and verify both close orders. Each source and preview pair must share one download until the final close. Require matching bytes and an empty temporary directory after cleanup.
 
@@ -23567,7 +23569,7 @@ TC-BV2-OFFLINE-EXPLORER-001 moves two explicit Explorer HTML selections to one d
 
 TC-BV2-OFFLINE-FILE-001 saves a local File session without opening it, then checks that an explicit open, project tree selection and reactivation share a single offline report, one recent file and the original dirty source. All four Explorer entry points must reuse that document. Closing discards the approved draft without changing the saved session or source bytes. An explicit Open with choice starts a separate offline preview for a second file and returns to Explorer on close.
 
-TC-BV2-OFFLINE-PASTE-001 uses the ordinary Explorer text editor and the independent HTML source editor with the same clipboard method. Assert complete Unicode text, trailing line break, the unmodified HTML file before saving and the exact bytes and source after save and reopen. Windows uses OS input on the isolated QA application.
+TC-BV2-OFFLINE-PASTE-001 uses the ordinary Explorer text editor and the independent HTML source editor with the same clipboard method. Assert complete Unicode text, trailing line break, the unmodified HTML file before saving and the exact bytes and source after save and reopen. Windows and Linux X11 use OS input on the isolated QA application.
 
 TC-BV2-OFFLINE-PICK-001 (Browser) and TC-BV2-OFFLINE-PICK-002 (Native) check cancellation, a rejected text file and an explicit HTML selection on the recovery home. A keyboard close must leave the unrelated recovery reference intact. Both file digests must remain unchanged.
 

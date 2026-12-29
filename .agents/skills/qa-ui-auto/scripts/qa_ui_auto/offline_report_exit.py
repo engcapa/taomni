@@ -1,4 +1,4 @@
-"""One exact draft decision for the owned Windows offline report restart case."""
+"""One exact draft decision for the owned Windows or Linux X11 offline report restart case."""
 from __future__ import annotations
 
 import hashlib
@@ -72,9 +72,11 @@ def _select(session, handle):
 class ReportExit:
     def __init__(self, ctx, location):
         fixture = ctx.fixture_context
-        _require(platform.system() == "Windows" and ctx.session.transport == "tauri-driver"
+        from native_application_restart import uses_x11_window_close
+        supported = platform.system() == "Windows" or uses_x11_window_close()
+        _require(supported and ctx.session.transport == "tauri-driver"
                  and fixture.case_id == CASE_ID and location in ("main", "detached"),
-                 "requires the registered Windows fixture and owner")
+                 "requires the registered Windows or Linux X11 fixture and owner")
         self.location = location
         root = Path(fixture.values["file_open_root"])
         work = Path(ctx.case_dir).resolve().parent / "platform-workspaces"

@@ -32,7 +32,7 @@ class AgentBoundaryTests(TestCase):
         self.images = {"pid": 12, "created": 13, "binarySha256": "a" * 64}
         self.windows = {"main": True, "extra": False, "count": 1}
 
-    def observe(self, phase):
+    def observe(self, phase, system="Windows"):
         def census(session, digest, *, listeners):
             self.assertIs(session, self.ctx.session)
             self.assertEqual(digest, "a" * 64)
@@ -40,7 +40,9 @@ class AgentBoundaryTests(TestCase):
             return dict(self.images)
 
         record = {}
-        with patch.object(agent, "observe_core", side_effect=census), \
+        entry = "observe_linux_core" if system == "Linux" else "observe_core"
+        with patch.object(agent.platform, "system", return_value=system), \
+                patch.object(agent, entry, side_effect=census), \
                 patch.object(agent, "candidate_windows", return_value=dict(self.windows)):
             agent.observe_agent_boundary(self.ctx, phase, record)
         return record
@@ -70,6 +72,26 @@ class AgentBoundaryTests(TestCase):
         for phase in ("before-agent", "after-agent"):
             with self.assertRaises(StepError):
                 self.observe(phase)
+
+    def test_linux_requires_the_same_process_windows_and_listeners(self):
+        with self.assertRaisesRegex(StepError, "platform-specific"):
+            self.observe("before-agent", "unknown")
+        first = self.observe("before-agent", "Linux")
+        self.assertEqual(first["platform"], "Linux")
+        with self.assertRaisesRegex(StepError, "changed"):
+            self.observe("after-agent", "Windows")
+        self.endpoints.add(("::1", 41813))
+        with self.assertRaisesRegex(StepError, "changed"):
+            self.observe("after-agent", "Linux")
+        self.endpoints.remove(("::1", 41813))
+        original = self.windows.copy()
+        self.windows.update(extra=True, count=2)
+        with self.assertRaisesRegex(StepError, "changed"):
+            self.observe("after-agent", "Linux")
+        self.windows = original
+        last = self.observe("after-agent", "Linux")
+        self.assertTrue(last["sameCoreListeners"])
+        self.assertNotIn("45842", json.dumps(last))
 
     def test_no_after_receipt_without_matching_before(self):
         with self.assertRaises(StepError):

@@ -6,7 +6,7 @@ description: >-
   file and then return to the first draft. Verify stable document identities,
   per-file activation, close review, cleanup and both original digests.
 modes: [native]
-native_platforms: [Windows]
+native_platforms: [Windows, Linux]
 covers: [F-BROWSER-1, F-FILEOPEN-1, F-EXPLORER-1, F-Confirm-1]
 fixtures: [reset_db, file_open_files]
 tags: [p0, regression, local, native, explorer, window, transfer, lifecycle]

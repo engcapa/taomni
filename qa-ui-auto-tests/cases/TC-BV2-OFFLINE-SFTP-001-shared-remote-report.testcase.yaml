@@ -7,7 +7,7 @@ description: >-
   server's complete reads, observed paths, local digests and final deletion.
   The fixture provides a fixed terminal banner and no operating system shell.
 modes: [native]
-native_platforms: [Windows]
+native_platforms: [Windows, Linux]
 covers: [F-FILEOPEN-1, F-BROWSER-1, F7.2, F7.3, F1.2, F1.3, F1.9, F2.2, F3.1]
 fixtures: [reset_db, file_open_files, isolated_html_sftp]
 tags: [p0, regression, local, native, sftp, temporary-file, lifecycle, window]
@@ -245,6 +245,6 @@ verification:
     - {step: 148, expectation: 'The main session remains free of runtime errors.'}
     results: [89, 90, 91, 92, 94, 95, 96, 103, 109, 110, 111, 112, 113, 116, 120, 121, 124, 125, 126, 127, 130, 131, 132, 135, 136, 140, 141, 144, 145, 146, 147, 148]
   native:
-  - {check: SFTP transfers and registered copies, method: automated, reason: Compare completed server reads with both real Windows editors and the independently observed files.}
+  - {check: SFTP transfers and registered copies, method: automated, reason: Compare completed server reads with both real desktop editors and the independently observed files.}
   visual:
   - {check: Two read-only surfaces, method: manual, reason: Inspect the Notepad warning and detached preview source and controls.}

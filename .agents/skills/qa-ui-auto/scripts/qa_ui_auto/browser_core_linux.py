@@ -45,7 +45,15 @@ def _children(app) -> int:
     return len(children)
 
 
-def observe_linux_core(session, expected: str) -> dict:
+def _listeners(app) -> set[tuple[str, int]]:
+    """Use only the already verified Core process. Keep TCP endpoints in memory."""
+    import psutil
+
+    return {(item.laddr.ip, item.laddr.port) for item in app.net_connections(kind="tcp")
+            if item.status == psutil.CONN_LISTEN}
+
+
+def observe_linux_core(session, expected: str, *, listeners: set[tuple[str, int]] | None = None) -> dict:
     """Never infer a pass from a missing owner, unreadable maps or an empty tree."""
     import psutil
 
@@ -66,6 +74,8 @@ def observe_linux_core(session, expected: str) -> dict:
     _check_images(images, "application mappings")
     if binary.name not in images:
         raise StepError("Missing the Linux QA application in its mapped images")
+    if listeners is not None:
+        listeners.update(_listeners(app))
     after = _children(app)
     final = capture()
     if (owned_application_pid(binary, final) != pid or group[pid] != final[pid]

@@ -217,7 +217,11 @@ def close_application_window(session, timeout: float = 15,
         if session.transport == "macOS WKWebView bridge":
             observation = close_macos_application_window(session.application)
         elif processes is not None and uses_x11_window_close():
-            observation = close_x11_application_window(session.application, processes)
+            if offline_report is not None:
+                from qa_ui_auto.offline_report_linux import close_main
+                observation = close_main(session, processes, offline_report)
+            else:
+                observation = close_x11_application_window(session.application, processes)
             # Preserve independent native evidence even if WebDriver loses its
             # reply while the normal close handler destroys the WebView.
             session.application_restart_observation["native_close"] = observation

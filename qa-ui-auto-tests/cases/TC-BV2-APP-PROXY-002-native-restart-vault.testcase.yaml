@@ -1,5 +1,5 @@
 id: TC-BV2-APP-PROXY-002
-title: Application proxy survives a Windows restart and requires fresh authority after Vault lock
+title: Application proxy survives a desktop restart and requires fresh authority after Vault lock
 description: >-
   TASK-01B and V-14. Save an isolated loopback endpoint in the main shell,
   restart on the same profile and save a disposable Vault credential through
@@ -7,7 +7,7 @@ description: >-
   successful recovery and an opaque saved session without opening Browser.
   No network probe, external service or OS file picker is needed.
 modes: [native]
-native_platforms: [Windows]
+native_platforms: [Windows, Linux]
 covers: [F-BROWSER-1, F12.1]
 fixtures: [reset_db, browser_site]
 tags: [p0, regression, native, proxy, lifecycle, vault]
@@ -171,7 +171,7 @@ verification:
     - {step: 87, expectation: 'The session switch and final disable did not raise runtime errors.'}
     results: [73, 74, 75, 76, 78, 79, 81, 82, 84, 85, 86, 87]
   native:
-  - {check: Real restart and native authority, method: automated, reason: The Windows QA launcher performs a normal restart on the same profile. Settings drives the actual Vault and session commands.}
+  - {check: Real restart and native authority, method: automated, reason: The Windows or Linux QA launcher performs a normal restart on the same profile. Settings drives the actual Vault and session commands.}
   - {check: Credential bytes and outbound transport, method: external, reason: Independent Rust transaction tests and native networking cases verify storage internals and route behavior.}
   visual:
   - {check: Main-window settings and lock coverage, method: manual, reason: Inspect the two screenshots separately from the lifecycle assertions.}

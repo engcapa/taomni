@@ -1,5 +1,5 @@
 id: TC-BV2-AGENT-OFF-001
-title: Disabled browser residue grants no Agent authority or new Core listener on Windows
+title: Disabled browser residue grants no Agent authority or new Core listener on Windows and Linux
 description: >-
   TASK-06A and V-11. A stale enabled preference and unsigned inert files
   produce one disabled placeholder. Invoke a fixed unavailable action through
@@ -7,7 +7,7 @@ description: >-
   windows, listening endpoints, placeholder and all three file digests remain
   unchanged. Point-in-time snapshots are not a signed plugin lifecycle test.
 modes: [native]
-native_platforms: [Windows]
+native_platforms: [Windows, Linux]
 covers: [F-AI-2.4, F-BROWSER-1, F-Modules-1]
 fixtures: [reset_db, browser_site, browser_residue]
 tags: [p0, regression, native, ai, modules, lifecycle, permissions]

@@ -1,5 +1,5 @@
 id: TC-BV2-APP-PROXY-003
-title: Windows Voice model downloads retain independent routes without starting capture
+title: Voice model downloads retain independent routes without starting capture
 description: >-
   TASK-01B and V-14. Drive the main Settings ASR panel on a fresh native
   profile. Verify that custom, direct and application modes are separately
@@ -7,7 +7,7 @@ description: >-
   global application proxy stays disabled. No microphone, download, external
   model service, shell session or online Browser workspace is required.
 modes: [native]
-native_platforms: [Windows]
+native_platforms: [Windows, Linux]
 covers: [F-AI-2.3, F-BROWSER-1]
 fixtures: [reset_db, browser_site]
 tags: [p0, regression, proxy, native, voice, lifecycle]
@@ -146,7 +146,7 @@ verification:
     - {step: 73, expectation: 'The final native readback is free of runtime errors.'}
     results: [33, 35, 37, 38, 39, 41, 43, 45, 47, 48, 49, 51, 53, 55, 56, 57, 59, 61, 63, 65, 66, 67, 69, 71, 72, 73]
   native:
-  - {check: Native configuration writes and renderer reload, method: automated, reason: Windows Settings saves real ASR preferences and reads them back on a fresh renderer.}
+  - {check: Native configuration writes and renderer reload, method: automated, reason: Native Settings saves real ASR preferences and reads them back on a fresh renderer.}
   - {check: Model download transport, method: external, reason: Independent local-server tests cover routing and direct bypass. This flow makes no downloads.}
   visual:
   - {check: Saved Voice custom endpoint, method: manual, reason: Inspect the screenshot for wrapping and field visibility.}

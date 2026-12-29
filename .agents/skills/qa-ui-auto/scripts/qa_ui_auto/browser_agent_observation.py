@@ -1,10 +1,12 @@
 """Point-in-time checks around one fixed negative Agent call, no control channel."""
 import json
 from pathlib import Path
+import platform
 import re
 
 from native_build import QA_APP_ID
 
+from .browser_core_linux import observe_linux_core
 from .browser_core_windows import observe_core
 from .browser_upgrade_observation import candidate_windows
 from .fixtures.browser_residue import AGENT_CASE
@@ -24,11 +26,15 @@ def observe_agent_boundary(ctx, phase, record):
             or not re.fullmatch(r"[0-9a-f]{64}", str(identity.get("binary_sha256", "")))):
         raise StepError("The Agent check requires the run-owned QA binary identity")
 
+    system = platform.system()
+    if system not in ("Windows", "Linux"):
+        raise StepError("Missing a platform-specific Agent boundary observation")
+    observe = observe_linux_core if system == "Linux" else observe_core
     listeners = set()
-    core = observe_core(ctx.session, identity["binary_sha256"], listeners=listeners)
+    core = observe(ctx.session, identity["binary_sha256"], listeners=listeners)
     windows = candidate_windows(ctx.session)
-    record.update(core=core, nativeWindows=windows, coreListenerCount=len(listeners))
-    snapshot = (core["pid"], core["created"], core["binarySha256"], frozenset(listeners), windows)
+    record.update(platform=system, core=core, nativeWindows=windows, coreListenerCount=len(listeners))
+    snapshot = (system, core["pid"], core["created"], core["binarySha256"], frozenset(listeners), windows)
     previous = getattr(owner, "browser_agent_before", None)
     if phase == "before-agent":
         if previous is not None:

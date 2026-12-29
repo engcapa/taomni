@@ -112,6 +112,30 @@ class LinuxCore(unittest.TestCase):
         with self.assertRaisesRegex(StepError, "ownership"):
             linux.observe_linux_core(self.session, self.sha)
 
+    def test_only_owned_listeners_are_compared_without_exporting_addresses(self):
+        import psutil
+
+        with patch.object(linux, "owned_application_pid", return_value=120), \
+             patch("psutil.Process") as process, patch.object(linux.os.path, "samefile", return_value=True):
+            app = process.return_value
+            app.children.return_value = children(*CHILDREN)
+            app.memory_maps.return_value = [SimpleNamespace(path="/app/taomni"),
+                                            SimpleNamespace(path="/lib/" + WEBKIT)]
+            app.net_connections.return_value = [
+                SimpleNamespace(status=psutil.CONN_ESTABLISHED, laddr=None),
+                SimpleNamespace(status=psutil.CONN_LISTEN, laddr=SimpleNamespace(ip="::1", port=41921)),
+            ]
+            linux.observe_linux_core(self.session, self.sha)
+            app.net_connections.assert_not_called()
+            listeners = set()
+            evidence = linux.observe_linux_core(self.session, self.sha, listeners=listeners)
+            app.net_connections.assert_called_once_with(kind="tcp")
+            self.assertEqual(listeners, {("::1", 41921)})
+            self.assertNotIn("41921", json.dumps(evidence))
+            app.net_connections.side_effect = psutil.AccessDenied(120)
+            with self.assertRaises(psutil.AccessDenied):
+                linux.observe_linux_core(self.session, self.sha, listeners=set())
+
     def test_real_owner_and_positive_controls_are_needed_in_both_snapshots(self):
         with patch.object(linux, "owned_application_pid", return_value=120), \
              patch("psutil.Process") as process, patch.object(linux.os.path, "samefile", return_value=True):

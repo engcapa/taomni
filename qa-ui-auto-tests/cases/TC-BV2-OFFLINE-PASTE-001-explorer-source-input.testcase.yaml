@@ -5,7 +5,7 @@ description: >-
   source with a final line break into the offline HTML editor. Require exact
   editor lines and unchanged disk until Save, then reopen the saved document.
 modes: [browser, native]
-native_platforms: [Windows]
+native_platforms: [Windows, Linux]
 covers: [F-FILEOPEN-1, F-EXPLORER-1, F-BROWSER-1]
 fixtures: [reset_db, file_open_files]
 tags: [p0, regression, local, explorer, editor, clipboard]
@@ -89,6 +89,6 @@ verification:
     - {step: 50, expectation: 'Both source editors completed without an unhandled error.'}
     results: [27, 29, 31, 35, 45, 46, 49, 50]
   native:
-  - {check: Windows OS paste and disk writes, method: automated, reason: Compare both clipboard readbacks with editor lines and independent host reads before and after saving.}
+  - {check: Windows and Linux OS paste and disk writes, method: automated, reason: Compare both clipboard readbacks with editor lines and independent host reads before and after saving.}
   visual:
   - {check: Dirty HTML source, method: manual, reason: Inspect the Unicode source and visible pending edit banner before saving.}
