@@ -186,6 +186,8 @@
 
 - **Explorer 复用**　四个入口均可找回已有 Core 预览及分离窗草稿。显式「打开方式」支持新文件，双击和两处工具栏对尚无 Core 归属的普通文件仍沿用旧流程。TC-BV2-OFFLINE-FILE-001 扩至 135 步，新增 TC-BV2-OFFLINE-EXPLORER-001 和 PASTE-001。Windows 扩大回归 B 14/14、N 首轮 23/25，004 和 EXPLORER-013 复测通过，详见[证据与间歇性失败](development-checkpoints.md#cp-01c--explorer-activation-of-offline-documents-2026-12-29)。
 
+- **Mail 授权决策（2026-12-29）**　用户已确认按当前应用配置由 Core 独立审批 HTML 附件只读预览，保留仅本次、当前会话、持久三种期限和撤销入口。新配置不继承旧 Browser 身份的授权。文件交付证明与审批分别核对。具体边界见[总设计 §3.2、§3.3](../tao-browser-v2-design.md)。签名模块的真实授权、预览与撤销需分别提供验收记录。
+
 <a id="task-01d"></a>
 ### TASK-01D　本地策略与备份兼容
 

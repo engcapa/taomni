@@ -134,6 +134,7 @@ flowchart TD
 - 统一请求携带 requestId、documentKey、source、只读原因、workspace 及取消信号，返回 opened/reused 与稳定 previewRef，或 stale/cancelled/failed。
 - grant 沿用现有约束：最长 60 秒（`R/browser/local/grant.rs::GRANT_TTL_MS`）、单次使用、绑定窗口实例、generation、来源和真实文件。刷新轮换 token，切换使旧会话失效，迟到结果不得改焦点、最近文件或写盘。
 - 保留文件句柄身份、逐段 no-follow、声明关联集及单文件临时根。
+- Mail 的只读 HTML / HTM 附件由 Core 按当前应用配置单独审批。用户可选仅本次、当前应用会话或持久授权，可在「常规 → 文件打开 → 本地 HTML」撤销。旧 Browser 身份授权不读取、不迁移，新的授权不随普通备份恢复。每次仍须核对启用的签名 Mail、来源窗口、请求时效和真实下载的单个文件。允许预览不授予相邻文件、写入、联网或恢复权限。
 - Windows 映射域、Linux 自定义协议、macOS 随机端口 loopback 分别验证。macOS 路径缺 WebView label，必须严格验证 authority 与 bearer token，禁止记录或外传。
 - 保留 opaque sandbox、响应 CSP、nonce 桥和净化。桥消息不能单独证明用户手势。
 
@@ -177,7 +178,7 @@ flowchart TD
 | 网络 / `browser-network` | 插件「网络代理」。身份名称、三态选择、生效状态、独立配置和测试。详见 §5.3 | 无浏览器编辑器，Core 应用代理照常使用 |
 | 隐私 / `browser-data` | 插件「隐私与权限」。站点、弹窗、模块授权、分类清除及重试 | 仅模块管理可显示留存数据和单独永久删除确认 |
 | 下载 / `browser-downloads` | 插件「下载」。当前身份的显示偏好、保存与冲突策略，预留任务不随视图删除 | 保留模块商店自身下载入口 |
-| 本地 / `browser-local-html` | Core「常规 → 文件打开 → 本地 HTML」。替换 FileOpenSettings 中的旧跳转和双语说明，去掉 HTML 联网/代理开关，保留受限脚本开关、迁移提示和离线说明 | 完整可用。Markdown 图片原有代理独立保留 |
+| 本地 / `browser-local-html` | Core「常规 → 文件打开 → 本地 HTML」。替换 FileOpenSettings 中的旧跳转和双语说明，去掉 HTML 联网/代理开关，保留受限脚本开关、迁移提示和离线说明。显示当前应用配置下 Mail 的只读附件预览授权状态及撤销入口 | 完整可用。Markdown 图片原有代理独立保留 |
 | 关于 / `browser-about` | 插件「关于」。CEF/Chromium 版本、更新、沙箱、WebRTC、DNS、网络覆盖分别显示已验证、未知或受限 | 由模块管理提供版本与修复，不用系统 WebView 代测 |
 | 网络 / `app-proxy` | Core「网络 → 应用代理」。保留手工、会话、测试和写入回执。全新安装默认关闭，升级保留用户值 | 不挂载浏览器 store，不依赖插件进程 |
 | 模块商店 / 模块下载、备份、移动服务 | Core 保留商店网络与通用备份协调。去掉旧浏览历史和旧远控浏览入口，获授权的 V2 历史在插件范围独立选入 | 可安装、修复、管理保留数据。旧历史不随普通备份导入 |
