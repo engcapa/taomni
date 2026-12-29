@@ -172,6 +172,7 @@ export interface OrchestrationSubscriptionSnapshot {
     postgresIndexes?: boolean;
     mysqlMetadata?: boolean;
     mysqlIndexes?: boolean;
+    hbaseFlag?: boolean;
     redisKeys?: boolean;
     redisFlag?: boolean;
     redisCounters?: boolean;

@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
+import { useHbaseReader } from "./useHbaseReader";
 import { confirmAppDialog } from "../../lib/appDialogs";
 import { useLocale, useT } from "../../lib/i18n";
 import {
-  cancelDatabase, databaseStates, databaseTask, decideDatabase, liveRecord, readDatabaseCatalog, readDatabaseHistory,
-  reviewDatabase, validDatabaseRoute, pgIndexesAction, mysqlIndexesAction, databaseOptions, redisAction, selectedDatabase, objectAction, objectListAction, remoteAction, type DatabaseRecord, type DatabaseRoute, type DatabaseTarget,
+  bindHbaseReader, cancelDatabase, databaseStates, databaseTask, decideDatabase, liveRecord, readDatabaseCatalog, readDatabaseHistory,
+  reviewDatabase, validDatabaseRoute, pgIndexesAction, mysqlIndexesAction, databaseOptions, hbaseAction, redisAction, selectedDatabase, objectAction, objectListAction, remoteAction, type DatabaseRecord, type DatabaseRoute, type DatabaseTarget,
 } from "../../lib/orchestration/databaseSession";
 import {
   cancelRemote, decideRemote, readRemoteCatalog, readRemoteHistory, remoteStatus, reviewRemote, type RemoteTarget,
@@ -30,6 +31,10 @@ type Target = DatabaseTarget | RemoteTarget | ObjectTarget;
 function table(target: Target) {
   if ("object" in target) return target.object.bucket + "/" + (target.object.key ?? target.object.prefix);
   if ("ssh" in target) return target.engine === "ssh" ? target.ssh.root : "/" + target.ssh.fileName;
+  if (target.engine === "hbase") {
+    const p = target.hbase;
+    return p.namespace + ":" + p.table + "/" + p.row + "/" + p.family + ":" + p.qualifier;
+  }
   if (target.redis) return target.redis.keys.join(", ");
   return (target.mysql ? [target.database, target.table] : [target.database, target.schema, target.table]).join(".");
 }
@@ -44,6 +49,11 @@ function endpoint(target: Target) {
   }
   if ("ssh" in target) return [target.engine.toUpperCase(), target.principal + "@" + host + ":" + target.port,
     target.ssh.hostKeySha256, table(target)].join(" · ");
+  if (target.engine === "hbase") {
+    const pin = target.hbase;
+    return ["HBase", target.principal + "@" + host + ":" + target.port, pin.serviceId,
+      "TLS SHA-256 " + pin.certificateSha256, pin.rootSha256 && "CA SHA-256 " + pin.rootSha256].filter(Boolean).join(" · ");
+  }
   if (target.redis) {
     const pin = target.redis;
     return ["Redis " + pin.serverVersion, pin.runId, target.principal + "@" + host + ":" + target.port + "/0",
@@ -65,6 +75,7 @@ function Picker({ targets, selected, onChange }: {
   const t = useT();
   const options = [{ value: "", label: t(targets[0] && "object" in targets[0] ? targets[0].object.list ? "orchestration.objectListChoose" : "orchestration.objectChoose"
     : targets[0] && "ssh" in targets[0] ? "orchestration.remoteChoose"
+    : targets[0]?.engine === "hbase" ? "orchestration.hbaseChoose"
     : targets[0]?.redis ? "orchestration.redisChoose" : "orchestration.dbTargetHint") }, ...targets.map((target) => ({
     value: target.targetRef, label: target.id + " · " + table(target),
   }))];
@@ -88,7 +99,8 @@ export function FleetDatabaseSession({ generation, task, epoch, readOnly }: Prop
   const [route, setRoute] = useState<DatabaseRoute>({ mode: "settings" });
   const [history, setHistory] = useState<DatabaseRecord[]>();
   const [busy, setBusy] = useState<"list" | "read" | "cancel" | "refresh">();
-  const [notice, setNotice] = useState<"invalid" | "dismissed">();
+  const reader = useHbaseReader();
+  const [notice, setNotice] = useState<"invalid" | "dismissed" | "readerBound" | "readerUnknown">();
   const [revision, setRevision] = useState(0);
   const mounted = useRef(false);
   const operation = useRef(0);
@@ -98,6 +110,7 @@ export function FleetDatabaseSession({ generation, task, epoch, readOnly }: Prop
   const reviewButton = useRef<HTMLButtonElement>(null);
   const action = selectedDatabase(task.requestedScope);
   const redis = redisAction(action);
+  const hbase = action === hbaseAction;
   const remote = remoteAction(action);
   const storage = objectAction(action);
   const listing = action === objectListAction;
@@ -105,7 +118,7 @@ export function FleetDatabaseSession({ generation, task, epoch, readOnly }: Prop
   const binding = { generation, taskId: task.id, dispatchId: task.activeDispatchId ?? null };
   const runnable = !readOnly && task.state === "running" && !!binding.dispatchId && task.dispatchState === "active";
   const target = targets.find((row) => row.targetRef === selected);
-  const indexes = target && !("object" in target) && !("ssh" in target) && !target.redis
+  const indexes = target && !("object" in target) && !("ssh" in target) && target.engine !== "hbase" && !target.redis
     ? target.mysqlIndexes?.map(({ name, keyParts }) => t("orchestration.mysqlIndexWidth", { name, keyParts }))
       ?? target.indexes : undefined;
   const active = history?.find((row) => row.dispatchId === binding.dispatchId && liveRecord(row));
@@ -163,6 +176,7 @@ export function FleetDatabaseSession({ generation, task, epoch, readOnly }: Prop
     setBusy(kind);
     setNotice(undefined);
     operation.current++;
+    let bindingReader = false;
     try {
       let started: string | undefined;
       if (kind === "list") {
@@ -185,6 +199,28 @@ export function FleetDatabaseSession({ generation, task, epoch, readOnly }: Prop
         dialog.current = controller;
         const expire = setTimeout(() => controller.abort(), Math.max(0, ticket.expiresAtMs - Date.now()));
         const server = endpoint(target) + " · " + t(target.environment === "test" ? "orchestration.dbTest" : "orchestration.dbDev");
+        if ("needsReader" in ticket && ticket.needsReader) {
+          try {
+            if (target.engine !== "hbase") throw new Error();
+            const token = await reader.ask(controller.signal, {
+              server, cell: table(target), digest: target.scopeSha256, binding: target.targetRef.slice(0, 16),
+              opener: reviewButton.current,
+            });
+            if (!live(true)) return;
+            if (Date.now() >= ticket.expiresAtMs) throw new Error();
+            if (token) {
+              bindingReader = true;
+              await bindHbaseReader(binding, ticket.review, target.targetRef, token);
+            } else {
+              await decideDatabase(binding, ticket.review, false);
+            }
+            if (live(true)) setNotice(token ? "readerBound" : "dismissed");
+          } finally {
+            clearTimeout(expire);
+            dialog.current = null;
+          }
+          return;
+        }
         const common = { server, route: via, agent: task.agentId, task: task.id };
         const message = "object" in target
           ? target.object.list
@@ -195,6 +231,8 @@ export function FleetDatabaseSession({ generation, task, epoch, readOnly }: Prop
           : "ssh" in target
           ? target.engine === "ssh" ? t("orchestration.sshRevisionConsent", { ...common, oid: target.ssh.expectedRevision })
             : t("orchestration.sftpVerifyConsent", { ...common, bytes: target.ssh.bytes, digest: target.ssh.fileSha256 })
+          : target.engine === "hbase"
+          ? t("orchestration.hbaseConsent", { ...common, cell: table(target), digest: target.scopeSha256 })
           : !target.redis && indexes
           ? t("orchestration.dbIndexesConsent", {
             ...common, indexes: indexes.join(", "), columns: target.columns.join(", "),
@@ -241,7 +279,7 @@ export function FleetDatabaseSession({ generation, task, epoch, readOnly }: Prop
       if (live()) {
         clear();
         setHistory(undefined);
-        setNotice("invalid");
+        setNotice(bindingReader ? "readerUnknown" : "invalid");
       }
     } finally {
       pending.current = false;
@@ -253,30 +291,38 @@ export function FleetDatabaseSession({ generation, task, epoch, readOnly }: Prop
   }
 
   useEffect(() => {
-    if (busy || !revision || document.activeElement !== document.body) return;
-    const previous = notice === "dismissed" ? reviewButton.current : null;
+    if (busy || !revision) return;
+    const previous = notice === "dismissed" || notice === "readerBound" ? reviewButton.current : null;
+    // A nested discard confirmation can restore the history fallback
+    // while the original review button is still disabled by the request.
+    if (document.activeElement !== document.body
+      && !(hbase && previous && document.activeElement === refresh.current)) return;
     const button = previous && !previous.disabled ? previous : refresh.current;
     button?.focus({ preventScroll: true });
-  }, [busy, notice, revision]);
+  }, [busy, hbase, notice, revision]);
 
+  const uncertain = notice === "invalid" || notice === "readerUnknown";
   return <section data-testid="fleet-db-session" className="space-y-2 rounded border border-[var(--taomni-card-border)] p-3 text-xs">
+    {reader.dialog}
     <h4 className="font-semibold">{t(action ? databaseOptions[action].title : "orchestration.dbTitle")}</h4>
     <p className="text-[var(--taomni-text-muted)]">{t(!runnable ? "orchestration.dbReadOnly"
       : listing ? "orchestration.objectListHint" : storage ? "orchestration.objectTaskHint"
       : remote ? "orchestration.remoteSessionHint" : redis ? "orchestration.redisHint"
+      : hbase ? "orchestration.hbaseHint"
       : action === mysqlIndexesAction ? "orchestration.mysqlIndexesHint"
       : action === pgIndexesAction ? "orchestration.dbIndexesHint" : "orchestration.dbSafety")}</p>
     <div className="flex flex-wrap items-center gap-2">
       <Button ref={refresh} data-testid="fleet-db-refresh" disabled={!!busy} busy={busy === "refresh"}
         onClick={() => void act("refresh")}>{t("orchestration.dbRefresh")}</Button>
-      {runnable && !active && <Button data-testid="fleet-db-list" disabled={!!busy || !history || notice === "invalid"} busy={busy === "list"}
-        onClick={() => void act("list")}>{t(listing ? "orchestration.objectListChoose" : storage ? "orchestration.objectChoose" : remote ? "orchestration.remoteList" : redis ? "orchestration.redisList" : "orchestration.dbList")}</Button>}
+      {runnable && !active && <Button data-testid="fleet-db-list" disabled={!!busy || !history || uncertain} busy={busy === "list"}
+        onClick={() => void act("list")}>{t(listing ? "orchestration.objectListChoose" : storage ? "orchestration.objectChoose" : remote ? "orchestration.remoteList" : hbase ? "orchestration.hbaseList" : redis ? "orchestration.redisList" : "orchestration.dbList")}</Button>}
       {active && active.state !== "cancelling" &&
         <Button variant="danger" data-testid="fleet-db-cancel" disabled={!!busy} busy={busy === "cancel"}
           onClick={() => void act("cancel")}>{t(active.state === "ready" ? "orchestration.dbWithdraw" : "orchestration.dbStop")}</Button>}
     </div>
-    {notice && <p role={notice === "invalid" ? "alert" : "status"} data-testid="fleet-db-notice">
-      {t(notice === "invalid" ? "orchestration.dbInvalid" : "orchestration.dbDismissed")}
+    {notice && <p role={uncertain ? "alert" : "status"} data-testid="fleet-db-notice">
+      {t(notice === "readerBound" ? "orchestration.hbaseBound" : notice === "readerUnknown"
+        ? "orchestration.hbaseUnknown" : notice === "invalid" ? "orchestration.dbInvalid" : "orchestration.dbDismissed")}
     </p>}
     {runnable && !active && targets.length > 0 && <fieldset disabled={!!busy} className="min-w-0 space-y-2">
       <Picker targets={targets} selected={target} onChange={select} />
@@ -298,6 +344,11 @@ export function FleetDatabaseSession({ generation, task, epoch, readOnly }: Prop
             <dt>{t(target.engine === "ssh" ? "orchestration.remoteGitExpected" : "orchestration.remoteFileExpected")}</dt>
             <dd data-testid="fleet-remote-pin" className="font-mono">{target.engine === "ssh" ? target.ssh.expectedRevision
               : t("orchestration.remoteFilePin", { bytes: target.ssh.bytes, digest: target.ssh.fileSha256 })}</dd>
+          </> : target.engine === "hbase" ? <>
+            <dt>{t("orchestration.hbaseCell")}</dt>
+            <dd className="break-all font-mono" data-testid="fleet-hbase-cell">{table(target)}</dd>
+            <dt>{t("orchestration.hbaseScope")}</dt>
+            <dd className="break-all font-mono" data-testid="fleet-hbase-digest">{target.scopeSha256}</dd>
           </> : <>
             {indexes && <>
               <dt>{t("orchestration.dbIndexes")}</dt>
@@ -324,6 +375,9 @@ export function FleetDatabaseSession({ generation, task, epoch, readOnly }: Prop
       {history?.map((item) => <li key={item.operationId} className="break-words">
         <span className="text-[var(--taomni-text-muted)]">{new Date(item.updatedAtMs).toLocaleString(locale)}</span>
         <p role={item === active ? "status" : undefined}>{t(storage ? storageStatus(item.state, listing) : remote ? remoteStatus(item.state) : redis && item.state === "reading" ? "orchestration.redisReading" : redis && item.state === "failed" ? "orchestration.redisFailed"
+          : hbase && item.state === "permissions" ? "orchestration.hbasePermissions"
+          : hbase && item.state === "reading" ? "orchestration.hbaseReading"
+          : hbase && item.state === "failed" ? "orchestration.hbaseFailed"
           : action === mysqlIndexesAction && item.state === "permissions" ? "orchestration.mysqlIndexPermissions"
           : action === pgIndexesAction && item.state === "permissions" ? "orchestration.dbIndexPermissions"
           : databaseStates[item.state])}</p>

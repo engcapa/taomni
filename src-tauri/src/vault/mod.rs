@@ -1,3 +1,4 @@
+mod agent_reader;
 mod commands;
 mod core_access;
 pub mod crypto;
@@ -183,7 +184,7 @@ impl Vault {
     }
 
     pub fn update(&self, id: &str, plaintext: &str) -> Result<(), String> {
-        if is_protected_entry(id) {
+        if is_protected_entry(id) || agent_reader::reserved(id) {
             return Err(ERR_VAULT_ENTRY_PROTECTED.into());
         }
         self.with_sensitive_data(OperationKind::WriteData, |inner| {
@@ -210,6 +211,9 @@ impl Vault {
         label: &str,
         plaintext: &str,
     ) -> Result<(), String> {
+        if agent_reader::reserved(id) {
+            return Err(ERR_VAULT_ENTRY_PROTECTED.into());
+        }
         self.with_sensitive_data(OperationKind::WriteData, |inner| {
             let key = inner
                 .root_key
@@ -233,6 +237,9 @@ impl Vault {
     }
 
     pub fn get_fixed(&self, id: &str) -> Result<Option<Zeroizing<String>>, String> {
+        if agent_reader::reserved(id) {
+            return Err(ERR_VAULT_ENTRY_PROTECTED.into());
+        }
         self.with_sensitive_data(OperationKind::ReadData, |inner| {
             let key = inner
                 .root_key
@@ -310,7 +317,9 @@ impl Vault {
                 .ok_or_else(|| ERR_VAULT_LOCKED.to_string())?;
             let entry = db::get_entry(&inner.conn, id)
                 .map_err(|e| e.to_string())?
-                .filter(|_| id != document_drafts::PDF_DRAFT_KEY_ID)
+                .filter(|_| {
+                    id != document_drafts::PDF_DRAFT_KEY_ID && agent_reader::accepts(id, kind)
+                })
                 .filter(|entry| kind.is_none_or(|kind| entry.kind == kind))
                 .ok_or_else(|| ERR_VAULT_NOT_FOUND.to_string())?;
             let nonce: [u8; crypto::NONCE_LEN] = entry

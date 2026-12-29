@@ -218,6 +218,9 @@ impl Review {
         match &self.resource {
             Resource::Notes(input) => view["target"] = input.preview(),
             Resource::Connection(remote) => {
+                if remote.source.needs_reader {
+                    view["status"] = json!("readerTokenRequired");
+                }
                 view["target"] = remote.source.target.preview();
                 view["route"] = json!(remote.route.choice);
                 if let Some(trust) = &remote.trust {

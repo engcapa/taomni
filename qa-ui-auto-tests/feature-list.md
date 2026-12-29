@@ -18361,6 +18361,34 @@ controls:
   selector: '[data-testid="fleet-db-route-direct"]'
   kind: interactive
   optional: true
+- id: fleet-hbase-cell
+  selector: '[data-testid="fleet-hbase-cell"]'
+  kind: display
+  optional: true
+- id: fleet-hbase-digest
+  selector: '[data-testid="fleet-hbase-digest"]'
+  kind: display
+  optional: true
+- id: fleet-hbase-setup
+  selector: '[data-testid="fleet-hbase-setup"]'
+  kind: display
+  optional: true
+- id: fleet-hbase-token
+  selector: '[data-testid="fleet-hbase-token"]'
+  kind: interactive
+  optional: true
+- id: fleet-hbase-format
+  selector: '[data-testid="fleet-hbase-format"]'
+  kind: display
+  optional: true
+- id: fleet-hbase-dismiss
+  selector: '[data-testid="fleet-hbase-dismiss"]'
+  kind: interactive
+  optional: true
+- id: fleet-hbase-bind
+  selector: '[data-testid="fleet-hbase-bind"]'
+  kind: interactive
+  optional: true
 - id: fleet-db-review
   selector: '[data-testid="fleet-db-review"]'
   kind: interactive
@@ -18373,6 +18401,10 @@ controls:
   selector: '[data-testid="fleet-request-redis-counters"]'
   kind: interactive
   optional: true
+- id: fleet-request-hbase-flag
+  selector: '[data-testid="fleet-request-hbase-flag"]'
+  kind: interactive
+  optional: true
 - id: fleet-request-redis-flag
   selector: '[data-testid="fleet-request-redis-flag"]'
   kind: interactive
@@ -18383,6 +18415,10 @@ controls:
   optional: true
 - id: fleet-approve-redis-counters
   selector: '[data-testid="fleet-approve-redis-counters"]'
+  kind: interactive
+  optional: true
+- id: fleet-approve-hbase-flag
+  selector: '[data-testid="fleet-approve-hbase-flag"]'
   kind: interactive
   optional: true
 - id: fleet-approve-redis-flag
@@ -19577,6 +19613,8 @@ R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013
 R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中断回滚、原 WAL 保留和冻结历史。完整归档、三端重启与 Windows 句柄需要相同版本的原生回执。
 
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
+
+R541–R545 的 TC-AGENT-139 复核单个 HBase 开关及专用令牌，保存后另行审批，覆盖撤销与不确定结果。Vault、固定证书、代理、真实 HBase 权限和一次领取需另行取证。
 
 R536–R540 的 TC-AGENT-138 覆盖同一完整登录及精确复合账号策略下跨项目、跨主控历史运行的单独核对，逐项目、逐运行、在途保全与最终确认。实际签发方、原生私有文件、Vault、登录、进程和结算需独立托管证据。
 

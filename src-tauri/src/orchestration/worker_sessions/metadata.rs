@@ -33,6 +33,7 @@ pub(super) enum Projection {
     Indexes(Vec<super::indexes::Index>),
     Keys(Vec<usize>),
     Flag(bool),
+    HbaseFlag(super::hbase::Flag),
     Counters(super::redis::Counters),
     RevisionMatch(bool),
     FileMatch(bool),
@@ -86,6 +87,7 @@ impl Projection {
                 Ok(json!({"operationId":id,"action":action,"matches":same}))
             }
             (Self::Counters(values), Scope::RedisCounters) => values.response(t, id),
+            (Self::HbaseFlag(value), Scope::HbaseFlag) => value.response(t, id),
             (Self::Flag(value), Scope::RedisFlag) => {
                 let [key] = t.redis.as_ref().ok_or_else(denied)?.keys.as_slice() else {
                     return Err(denied());

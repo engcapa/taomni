@@ -29,6 +29,8 @@ pub(super) struct Target {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub redis: Option<RedisPin>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hbase: Option<super::hbase::Pin>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ssh: Option<super::ssh::Pin>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub object: Option<super::objects::Pin>,
@@ -184,6 +186,7 @@ impl Target {
                 Some(RedisProjection::Keys) => Scope::RedisKeys,
                 Some(RedisProjection::Boolean) | None => Scope::RedisFlag,
             },
+            Engine::Hbase => Scope::HbaseFlag,
             Engine::Ssh => Scope::SshRevision,
             Engine::Sftp => Scope::SftpVerify,
             Engine::S3 | Engine::Azure => self
@@ -199,6 +202,7 @@ impl Target {
                 && (self.engine != Engine::Mysql || !super::indexes::mysql_supported(self)))
             || self.engine.remote() != self.ssh.is_some()
             || self.engine.storage() != self.object.is_some()
+            || (self.engine == Engine::Hbase) != self.hbase.is_some()
         {
             return false;
         }
@@ -225,6 +229,7 @@ impl Target {
                     && self.principal.len() <= 32
                     && self.ssh.as_ref().is_some_and(|pin| pin.valid(self.engine))
             }
+            Engine::Hbase => self.hbase.as_ref().is_some_and(|p| p.valid(self)),
             Engine::Redis => {
                 self.mysql.is_none()
                     && self.database.is_empty()
@@ -264,7 +269,7 @@ impl Target {
             && self.principal != "postgres"
             && (self.engine.remote()
                 || self.engine.storage()
-                || self.engine == Engine::Redis
+                || matches!(self.engine, Engine::Redis | Engine::Hbase)
                 || (self.redis.is_none()
                     && [&self.database, &self.schema, &self.table]
                         .iter()
@@ -284,8 +289,12 @@ impl Target {
                     Engine::Postgresql => "worker.session.pg.v1",
                     Engine::Mysql if !self.mysql_indexes.is_empty() => self.scope().policy(),
                     Engine::Mysql => "worker.session.mysql.v1",
-                    Engine::Redis | Engine::Ssh | Engine::Sftp | Engine::S3 | Engine::Azure =>
-                        self.scope().policy(),
+                    Engine::Hbase
+                    | Engine::Redis
+                    | Engine::Ssh
+                    | Engine::Sftp
+                    | Engine::S3
+                    | Engine::Azure => self.scope().policy(),
                 },
                 self
             ])
@@ -300,6 +309,9 @@ impl Target {
         if let Some(pin) = &self.ssh {
             return json!({"id":self.id,"targetRef":self.digest(),"engine":self.engine,"environment":self.environment,
                 "host":self.host,"port":self.port,"principal":self.principal,"ssh":pin});
+        }
+        if let Some(pin) = &self.hbase {
+            return pin.preview(self);
         }
         if let Some(pin) = &self.redis {
             return json!({"id":self.id,"targetRef":self.digest(),"engine":self.engine,"environment":self.environment,
@@ -367,6 +379,8 @@ impl Target {
                     .get(key)
                     .is_none_or(|v| v.as_array().is_some_and(Vec::is_empty))
             })
+        } else if let Some(pin) = &self.hbase {
+            pin.session(&options)
         } else if self.engine == Engine::Redis {
             options["dbSsl"] == true
                 && options["dbRedisIndex"] == "0"
@@ -375,7 +389,13 @@ impl Target {
             options["dbSsl"] == true && options["dbDatabase"] == self.database
         };
         if !valid_options
-            || options["passwordRef"] != self.reference()
+            || if self.engine == Engine::Hbase {
+                options
+                    .get("passwordRef")
+                    .is_some_and(|v| v != "" && !v.is_null())
+            } else {
+                options["passwordRef"] != self.reference()
+            }
             || options.get("password").is_some()
             || (!network.is_null()
                 && (!network.is_object()
@@ -410,6 +430,7 @@ pub(super) fn parse(raw: &str) -> Result<Vec<Target>> {
         let origin = (
             target.engine,
             &target.mysql,
+            &target.hbase,
             target.object.as_ref().map(super::objects::Pin::origin),
             target
                 .ssh
@@ -469,7 +490,8 @@ pub(super) struct Source {
     pub target: Target,
     pub session: SqliteRevision,
     pub secret: VaultRouteRevision,
-    vault: Weak<Vault>,
+    pub(super) vault: Weak<Vault>,
+    pub(super) needs_reader: bool,
 }
 
 impl Source {
@@ -500,7 +522,12 @@ impl Source {
             .read(|db| target.session(db))
             .map_err(|_| denied())?;
         let secret = vault.observe_route_revision().map_err(|_| denied())?;
+        let needs_reader = target.engine == Engine::Hbase
+            && !vault
+                .has_hbase_reader(&target.digest())
+                .map_err(|_| denied())?;
         let source = Self {
+            needs_reader,
             target,
             session,
             secret,
@@ -526,6 +553,16 @@ impl Source {
     pub(super) fn credential(&self) -> Result<Zeroizing<String>> {
         self.check()?;
         let vault = self.vault.upgrade().ok_or_else(denied)?;
+        if self.target.engine == Engine::Hbase {
+            if self.needs_reader {
+                return Err(denied());
+            }
+            let token = vault
+                .hbase_reader(&self.target.digest())
+                .map_err(|_| denied())?;
+            self.check()?;
+            return Ok(token);
+        }
         let value = vault
             .resolve_for_kind(
                 &self.target.reference(),
@@ -533,6 +570,7 @@ impl Source {
                     Engine::Ssh | Engine::Sftp => "ssh-password",
                     Engine::S3 => "s3-secret-key",
                     Engine::Azure => "azure-bearer",
+                    Engine::Hbase => return Err(denied()),
                     _ => "db-password",
                 },
             )

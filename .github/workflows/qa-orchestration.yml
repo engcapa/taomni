@@ -275,6 +275,7 @@ jobs:
           grep -F 'test result: ok. 3 passed; 0 failed; 0 ignored' ../evidence/agent-safety-rules.log
           grep -F 'r491_staged_scope_is_exclusive_and_does_not_accept_member_names ... ok' ../evidence/cli-linux.log
           grep -F 'r506_accepts_exact_signed_counters_only_for_the_original_operation_and_request ... ok' ../evidence/cli-linux.log
+          grep -F 'r541_hbase_accepts_a_single_boolean_and_no_caller_supplied_cell_or_server ... ok' ../evidence/cli-linux.log
           grep -F 'r506_refuses_noncanonical_numbers_extra_fields_empty_duplicate_or_excess_keys ... ok' ../evidence/cli-linux.log
           grep -F 'r491_staging_authorization_is_not_a_safety_copy_or_worker_review ... ok' ../evidence/cli-linux.log
           cargo test --locked -p taomni-profile-locks --lib r491_ -- --test-threads=1 2>&1 | tee ../evidence/agent-staging-rules.log
@@ -401,6 +402,20 @@ jobs:
           for name in by_name hidden_key short_name invisible_by_name with_expression missing_key changed_width; do
             grep -Fx "Verified MySQL named index case $name" ../evidence/mysql-session.log
           done
+          (
+            set -euo pipefail
+            reader_dir="$(mktemp -d "$RUNNER_TEMP/agent-hbase.XXXXXXXX")"
+            trap 'rm -rf -- "$reader_dir"' EXIT
+            jdk="${JAVA_HOME_17_X64:?JDK 17 is required}"
+            "$jdk/bin/javac" --release 17 -proc:none -d "$reader_dir" ../scripts/agent-hbase/FlagPolicy{,Test}.java
+            "$jdk/bin/java" -ea -cp "$reader_dir" com.taomni.agent.hbase.FlagPolicyTest | tee ../evidence/hbase-policy.log
+            grep -Fx 'HBase flag policy, grants and framing passed' ../evidence/hbase-policy.log
+          )
+          timeout 10m python tests/fixtures/hbase-session.py 2>&1 | tee ../evidence/hbase-session.log
+          grep -F 'orchestration_native_hbase_leaf_mismatch_exposes_no_http_request ... ok' ../evidence/hbase-session.log
+          grep -F 'orchestration_native_hbase_https_checks_identity_framing_and_cancellation ... ok' ../evidence/hbase-session.log
+          test "$(grep -Fc 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/hbase-session.log)" -eq 2
+          grep -Fx 'HBase HTTPS transport only, no live HBase refused redirect old-nonce other-cell extra short enabled disabled cancel locked' ../evidence/hbase-session.log
           python tests/fixtures/redis-session.py 2>&1 | tee ../evidence/redis-session.log
           grep -F 'orchestration_native_redis_acl_exact_keys_and_typed_flag ... ok' ../evidence/redis-session.log
           test "$(grep -Fc 'orchestration_native_redis_counter_group_requires_all_exact_values_and_exclusive_authority ... ok' ../evidence/redis-session.log)" -eq 7

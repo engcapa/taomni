@@ -45,6 +45,14 @@ enum Command {
         project_files: Option<Vec<String>>,
         query: Option<workspace::Query>,
     },
+    #[cfg(target_os = "linux")]
+    BindHbaseReader {
+        review: String,
+        target_ref: String,
+        #[serde(deserialize_with = "secret")]
+        token: zeroize::Zeroizing<String>,
+        confirmed: bool,
+    },
     Review {
         target_ref: String,
         route: route::Choice,
@@ -65,6 +73,13 @@ enum Command {
     Dismiss {
         review: String,
     },
+}
+
+#[cfg(target_os = "linux")]
+fn secret<'de, D: serde::Deserializer<'de>>(
+    input: D,
+) -> std::result::Result<zeroize::Zeroizing<String>, D::Error> {
+    String::deserialize(input).map(zeroize::Zeroizing::new)
 }
 
 impl Request {
@@ -224,6 +239,20 @@ impl Request {
                     .map(|target| target.preview())
                     .collect::<Vec<_>>();
                 json!({"status":"catalog","targets":entries,"route":route::Choice::saved_for(&store,endpoint)?})
+            }
+            #[cfg(target_os = "linux")]
+            Command::BindHbaseReader {
+                review,
+                target_ref,
+                token,
+                confirmed,
+            } => {
+                if endpoint != COMMAND || !confirmed {
+                    return Err(denied());
+                }
+                let pending = take(&review)?;
+                hbase::bind(owner, &pending, &target_ref, &token)?;
+                json!({"status":"readerBound","review":review,"targetRef":target_ref})
             }
             Command::Review { target_ref, route } => {
                 if !matches!(endpoint, COMMAND | REMOTE | STORAGE) {

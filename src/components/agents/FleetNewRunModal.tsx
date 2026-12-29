@@ -2,7 +2,7 @@ import { peerDescription, workspacePeer } from "../../lib/orchestration/acpPeer"
 import { canPlanLocal, chat, documentOutline, followChapter, isNote, localTitles, localActions, type LocalAction } from "../../lib/orchestration/localPlan";
 import {
   canPlanDatabase, databaseAction, databaseActions, databaseOptions, pgIndexesAction, mysqlIndexesAction, mysqlAction, objectAction, objectListAction, redisAction, remoteAction,
-  redisKeysAction, redisFlagAction, redisCountersAction, type DatabaseAction,
+  redisKeysAction, redisFlagAction, redisCountersAction, hbaseAction, type DatabaseAction,
 } from "../../lib/orchestration/databaseSession";
 import { useDelegateDraft } from "./FleetDelegatePlan";
 import { canDelegate } from "../../lib/orchestration/delegatePlan";
@@ -139,6 +139,7 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
         ...(database && dbDraft?.action === databaseAction ? { requestPostgres: true } : {}),
         ...(database && (dbDraft?.action === pgIndexesAction || dbDraft?.action === mysqlIndexesAction)
           ? { indexAction: dbDraft.action } : {}),
+        ...(database && dbDraft?.action === hbaseAction ? { requestHbaseFlag: true } : {}),
         ...(database && dbDraft?.action === mysqlAction ? { requestMysql: true } : {}),
         ...(database && dbDraft?.action === redisKeysAction ? { redisProjection: "keys" as const } : {}),
         ...(database && dbDraft?.action === redisCountersAction ? { redisProjection: "counters" as const } : {}),
@@ -299,6 +300,7 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
         {dbDraft && <p role={database ? "status" : "alert"}>{t(database
           ? dbDraft.action === objectListAction ? "orchestration.objectListHint"
             : objectAction(dbDraft.action) ? "orchestration.objectTaskHint" : remoteAction(dbDraft.action) ? "orchestration.remoteSessionHint"
+            : dbDraft.action === hbaseAction ? "orchestration.hbaseHint"
             : dbDraft.action === mysqlIndexesAction ? "orchestration.mysqlIndexesHint"
             : dbDraft.action === pgIndexesAction ? "orchestration.dbIndexesHint"
             : redisAction(dbDraft.action) ? "orchestration.redisHint" : "orchestration.dbPlanHint"

@@ -21,6 +21,7 @@ mod chat;
 #[cfg(target_os = "linux")]
 mod companion;
 mod engine;
+mod hbase;
 mod indexes;
 mod metadata;
 #[cfg(target_os = "linux")]
@@ -70,6 +71,7 @@ pub(crate) const REMOTE: &str = "orchestration_remote_session";
 pub(super) const REVISION: &str = "terminal.run";
 pub(super) const SFTP_VERIFY: &str = "sftp.verify_file";
 pub(crate) const COMMAND: &str = "orchestration_database_session";
+pub(super) const HBASE_GET: &str = "hbase.get";
 pub(super) const REDIS_KEYS: &str = "redis.list_keys";
 pub(super) const REDIS_GET: &str = "redis.get";
 pub(super) const REDIS_COUNTERS: &str = "redis.get_counters";
@@ -288,7 +290,10 @@ impl Operation {
     fn new(review: Arc<Review>) -> Result<Arc<Self>> {
         let now = now_ms();
         let expires = review.access.deadline.min(now.saturating_add(90_000));
-        if review.expires <= now || expires <= now {
+        if review.expires <= now
+            || expires <= now
+            || matches!(&review.resource, Resource::Connection(remote) if remote.source.needs_reader)
+        {
             return Err(denied());
         }
         Ok(Arc::new(Self {
@@ -345,6 +350,9 @@ impl Operation {
                 }
                 #[cfg(target_os="linux")]
                 if let Projection::Web(snapshot)=&projection && snapshot.review!=review.token {return Err(denied());}
+                if let Projection::HbaseFlag(value)=&projection && !value.belongs_to(review) {
+                    return Err(denied());
+                }
                 if let Projection::Counters(values)=&projection && !values.belongs_to(review) {
                     return Err(denied());
                 }

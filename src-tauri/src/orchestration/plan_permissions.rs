@@ -19,6 +19,7 @@ pub(crate) fn is_optional_plan_scope(scope: &str) -> bool {
                     | "db.mysql.indexes"
                     | "redis.get"
                     | "redis.get_counters"
+                    | "hbase.get"
                     | "redis.list_keys"
                     | "terminal.run"
                     | "sftp.verify_file"
@@ -92,7 +93,7 @@ impl OrchestrationStore {
                     "SELECT EXISTS(SELECT 1 FROM tasks t, json_each(t.requested_scope_json) a
                  WHERE t.run_id=?1 AND json_extract(t.spec_json,'$.planOnly')=1
                    AND a.value IN ('redis.info_readonly','db.describe_table','viewer.read_docx',
-                     'fs.stat','fs.list','git.list_branches','document.edit','model.request','pty.review','delegate.task','db.postgres.describe','db.postgres.indexes','db.mysql.describe','db.mysql.indexes','redis.get','redis.list_keys','redis.get_counters','terminal.run','sftp.verify_file','storage.object_size','storage.verify_object','storage.list_prefix','llm.chat','browser.snapshot','browser.click','notes.search','notes.read','workspace.build','workspace.test','workspace.build_project','workspace.test_project','lsp.definition','lsp.references','lsp.rename'))",
+                     'fs.stat','fs.list','git.list_branches','document.edit','model.request','pty.review','delegate.task','db.postgres.describe','db.postgres.indexes','db.mysql.describe','db.mysql.indexes','redis.get','redis.list_keys','redis.get_counters','hbase.get','terminal.run','sftp.verify_file','storage.object_size','storage.verify_object','storage.list_prefix','llm.chat','browser.snapshot','browser.click','notes.search','notes.read','workspace.build','workspace.test','workspace.build_project','workspace.test_project','lsp.definition','lsp.references','lsp.rename'))",
                     [run_id],
                     |r| r.get(0),
                 )
@@ -134,6 +135,7 @@ impl OrchestrationStore {
                     | "db.mysql.indexes"
                     | "redis.get"
                     | "redis.get_counters"
+                    | "hbase.get"
                     | "redis.list_keys"
                     | "terminal.run"
                     | "sftp.verify_file"

@@ -6,6 +6,7 @@ export const databaseAction = "db.postgres.describe";
 export const pgIndexesAction = "db.postgres.indexes";
 export const mysqlIndexesAction = "db.mysql.indexes";
 export const mysqlAction = "db.mysql.describe";
+export const hbaseAction = "hbase.get";
 export const redisKeysAction = "redis.list_keys";
 export const redisFlagAction = "redis.get";
 export const redisCountersAction = "redis.get_counters";
@@ -51,6 +52,10 @@ export const databaseOptions = {
     setting: "mysqlIndexes", capability: "db.mysql.indexes", id: "mysql-indexes",
     plan: "orchestration.mysqlIndexesPlan", approve: "orchestration.mysqlIndexesApprove", title: "orchestration.mysqlIndexesTitle",
   },
+  [hbaseAction]: {
+    setting: "hbaseFlag", capability: "hbase.flag", id: "hbase-flag",
+    plan: "orchestration.hbasePlan", approve: "orchestration.hbaseApprove", title: "orchestration.hbaseTitle",
+  },
   [redisKeysAction]: {
     setting: "redisKeys", capability: "redis.keys", id: "redis-keys",
     plan: "orchestration.redisKeysPlan", approve: "orchestration.redisKeysApprove", title: "orchestration.redisKeysTitle",
@@ -84,6 +89,7 @@ export function databaseCapabilities(capabilities: string[], window: string | un
   postgresIndexes?: boolean;
   mysqlMetadata?: boolean;
   mysqlIndexes?: boolean;
+  hbaseFlag?: boolean;
   redisKeys?: boolean;
   redisFlag?: boolean;
   redisCounters?: boolean;
@@ -151,7 +157,24 @@ interface SqlTarget extends DatabaseEndpoint {
   mysqlIndexes?: Array<{ name: string; keyParts: number }>;
 }
 
-export type DatabaseTarget = SqlTarget | RedisTarget;
+interface HbaseTarget extends Omit<DatabaseEndpoint, "serverMajor"> {
+  engine: "hbase";
+  redis?: never;
+  mysql?: never;
+  scopeSha256: string;
+  hbase: {
+    serviceId: string;
+    namespace: string;
+    table: string;
+    row: string;
+    family: string;
+    qualifier: string;
+    certificateSha256: string;
+    rootSha256?: string;
+  };
+}
+
+export type DatabaseTarget = SqlTarget | RedisTarget | HbaseTarget;
 
 export interface DatabaseCatalog {
   targets: DatabaseTarget[];
@@ -249,7 +272,29 @@ function redisValid(t: RedisTarget) {
     && r.keys.every((key) => typeof key === "string" && key.length <= 128 && key.split(":").every(identifier));
 }
 
+function hbaseValid(t: HbaseTarget) {
+  const p = t.hbase;
+  const digest = (s: unknown) => typeof s === "string" && /^[a-f0-9]{64}$/.test(s) && s !== "0".repeat(64);
+  return fields(t, 9) && !!p && fields(p, p.rootSha256 === undefined ? 7 : 8)
+    && !t.host.includes(":") && !["root", "admin", "hbase", "administrator"].includes(t.principal)
+    && !["default", "hbase", "system"].includes(p.namespace)
+    && [p.namespace, p.table, p.row, p.family, p.qualifier].every(identifier)
+    && typeof p.serviceId === "string" && /^[0-9a-f]{32}$/.test(p.serviceId) && p.serviceId !== "0".repeat(32)
+    && digest(t.scopeSha256) && digest(p.certificateSha256)
+    && (p.rootSha256 === undefined || digest(p.rootSha256));
+}
+
+async function checkStatusCell(target: DatabaseTarget) {
+  if (target.engine !== "hbase") return;
+  const pin = target.hbase;
+  const scope = ["taomni.hbase.flag.v1", pin.serviceId, target.environment, target.principal, pin.namespace,
+    pin.table, pin.row, pin.family, pin.qualifier].join("\0");
+  const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(scope)));
+  if (Array.from(hash, (v) => v.toString(16).padStart(2, "0")).join("") !== target.scopeSha256) throw new Error();
+}
+
 function actionOf(t: DatabaseTarget) {
+  if (t.engine === "hbase") return hbaseAction;
   if (t.engine === "redis") {
     if (t.redis.projection === "counters") return redisCountersAction;
     return t.redis.projection === "keys" ? redisKeysAction : redisFlagAction;
@@ -261,8 +306,10 @@ function actionOf(t: DatabaseTarget) {
 function targetValid(t: DatabaseTarget) {
   if (!t || (t.environment !== "development" && t.environment !== "test")
     || typeof t.targetRef !== "string" || !/^[a-f0-9]{64}$/.test(t.targetRef)
-    || !hostname(t.host) || !port(t.port) || !Number.isInteger(t.serverMajor)
+    || !hostname(t.host) || !port(t.port)
     || !identifier(t.id) || !identifier(t.principal) || t.principal.startsWith("pg_") || t.principal === "postgres") return false;
+  if (t.engine === "hbase") return hbaseValid(t);
+  if (!Number.isInteger(t.serverMajor)) return false;
   if (t.engine === "redis") return redisValid(t);
   return engineValid(t) && [t.database, t.schema, t.table].every(identifier)
     && !t.schema.startsWith("pg_") && t.schema !== "information_schema"
@@ -298,20 +345,33 @@ export async function readDatabaseCatalog(binding: DatabaseBinding, action: Data
     || !targets.every((item) => targetValid(item) && actionOf(item) === action)
     || new Set(targets.map((t) => t.targetRef)).size !== targets.length
     || new Set(targets.map((t) => t.id)).size !== targets.length || !validDatabaseRoute(route)) throw new Error();
+  if (action === hbaseAction) await Promise.all(targets.map(checkStatusCell));
   return { targets, route };
 }
 
 export async function reviewDatabase(binding: DatabaseBinding, selected: DatabaseTarget, route: DatabaseRoute) {
   if (!targetValid(selected) || !validDatabaseRoute(route)) throw new Error();
+  if (selected.engine === "hbase") await checkStatusCell(selected);
   const reply = await request<{ status: string; review: string; expiresAtMs: number; target: DatabaseTarget; route: DatabaseRoute }>(
     binding, { type: "review", targetRef: selected.targetRef, route }, 5);
   const { target, review, expiresAtMs } = reply;
-  if (reply.status !== "review" || !uuid(review) || !time(expiresAtMs)
+  const needsReader = reply.status === "readerTokenRequired" && selected.engine === "hbase";
+  if ((!needsReader && reply.status !== "review") || !uuid(review) || !time(expiresAtMs)
     || expiresAtMs <= Date.now() || expiresAtMs > Date.now() + 60000
     || !validDatabaseRoute(reply.route) || reply.route.mode !== route.mode
     || (route.mode === "custom" && (reply.route.mode !== "custom" || route.url !== reply.route.url))
     || !targetValid(target) || actionOf(target) !== actionOf(selected)
     || (Object.keys(selected) as (keyof DatabaseTarget)[]).some(
       (key) => JSON.stringify(target[key]) !== JSON.stringify(selected[key]))) throw new Error();
-  return { review, expiresAtMs };
+  if (target.engine === "hbase") await checkStatusCell(target);
+  return { review, expiresAtMs, ...(needsReader ? { needsReader: true } : {}) };
+}
+
+export const validReaderToken = (value: string) => /^[A-Za-z0-9_-]{43,128}$/.test(value);
+
+export async function bindHbaseReader(binding: DatabaseBinding, review: string, targetRef: string, token: string) {
+  if (!uuid(review) || !/^[0-9a-f]{64}$/.test(targetRef) || !validReaderToken(token)) throw new Error();
+  const reply = await request<{ status: string; review: string; targetRef: string }>(
+    binding, { type: "bindHbaseReader", review, targetRef, token, confirmed: true }, 3);
+  if (reply.status !== "readerBound" || reply.review !== review || reply.targetRef !== targetRef) throw new Error();
 }

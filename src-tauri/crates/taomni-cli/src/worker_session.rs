@@ -29,6 +29,7 @@ const TEST: &str = "workspace.test";
 const PROJECT_TEST: &str = "workspace.test_project";
 const PROJECT_BUILD: &str = "workspace.build_project";
 const FLAG: &str = "redis.get";
+const HBASE: &str = "hbase.get";
 const COUNTERS: &str = "redis.get_counters";
 const MYSQL: &str = "db.mysql.describe";
 const MYSQL_INDEXES: &str = "db.mysql.indexes";
@@ -99,6 +100,7 @@ pub(super) fn parse(
         ("sftp-verify", Some(id)) => json!({"action":VERIFY,"operationId":id}),
         ("redis-list-keys", Some(id)) => json!({"action":KEYS,"operationId":id}),
         ("redis-counters", Some(id)) => json!({"action":COUNTERS,"operationId":id}),
+        ("hbase-flag", Some(id)) => json!({"action":HBASE,"operationId":id}),
         ("redis-flag", Some(id)) => json!({"action":FLAG,"operationId":id}),
         ("mysql-describe", Some(id)) => json!({"action":MYSQL,"operationId":id}),
         ("mysql-indexes", Some(id)) => json!({"action":MYSQL_INDEXES,"operationId":id}),
@@ -122,6 +124,7 @@ pub(super) fn expected(params: &Value) -> Option<Value> {
                 | KEYS
                 | FLAG
                 | COUNTERS
+                | HBASE
                 | BUILD
                 | TEST
                 | PROJECT_BUILD
@@ -172,6 +175,7 @@ fn status(item: &Value) -> bool {
                     | KEYS
                     | FLAG
                     | COUNTERS
+                    | HBASE
                     | BUILD
                     | TEST
                     | PROJECT_BUILD
@@ -250,6 +254,13 @@ pub(super) fn valid(expected: &Value, response: &Value, request_id: &str) -> boo
                 })
         }
         Some(COUNTERS) => counters::valid(expected, body),
+        Some(HBASE) => {
+            size(body, 3)
+                && body["action"] == HBASE
+                && body["operationId"] == expected["operationId"]
+                && body["operationId"].as_str().is_some_and(operation)
+                && body["value"].is_boolean()
+        }
         Some(FLAG) => {
             size(body, 4)
                 && body["action"] == FLAG
@@ -322,6 +333,7 @@ mod tests {
             ("mysql-indexes", MYSQL_INDEXES),
             ("mysql-describe", MYSQL),
             ("redis-flag", FLAG),
+            ("hbase-flag", HBASE),
             ("redis-counters", COUNTERS),
             ("build-result", BUILD),
             ("project-build-result", PROJECT_BUILD),
@@ -438,6 +450,41 @@ mod tests {
                 altered["result"][key] = wrong;
                 assert!(!valid(&params, &altered, "req"));
             }
+        }
+    }
+
+    #[test]
+    fn r541_hbase_accepts_a_single_boolean_and_no_caller_supplied_cell_or_server() {
+        let cmd = format!("hbase-flag --operation-id {ID} --lease-stdin --json");
+        let (request, expected) = command(&cmd).unwrap();
+        assert_eq!(request, "domain.execute");
+        assert_eq!(expected, json!({"action":HBASE,"operationId":ID}));
+        for field in [
+            "row",
+            "table",
+            "family",
+            "qualifier",
+            "column",
+            "command",
+            "url",
+            "password",
+        ] {
+            assert!(command(&format!("{cmd} --{field} other")).is_err());
+        }
+        let response = json!({"requestId":"id","ok":true,"seq":"1","result":{
+            "operationId":ID,"action":"hbase.get","value":false}});
+        assert!(valid(&expected, &response, "id"));
+        for (key, field) in [
+            ("action", json!(FLAG)),
+            ("value", json!("true")),
+            ("operationId", json!("other")),
+            ("table", json!("rollout")),
+            ("row", json!("private")),
+            ("data", json!(true)),
+        ] {
+            let mut forged = response.clone();
+            forged["result"][key] = field;
+            assert!(!valid(&expected, &forged, "id"));
         }
     }
 

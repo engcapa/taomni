@@ -1,6 +1,6 @@
 import { canPlanLocal, chat, documentOutline, followChapter, canPlanNotes, type NoteAction } from "./localPlan";
 import { canPlanJob, type WorkspaceAction } from "./workspaceJob";
-import { canPlanDatabase, objectAction, sshRevisionAction, sftpVerifyAction, databaseAction, pgIndexesAction, mysqlAction, mysqlIndexesAction, redisKeysAction, redisFlagAction, redisCountersAction } from "./databaseSession";
+import { canPlanDatabase, objectAction, sshRevisionAction, sftpVerifyAction, databaseAction, pgIndexesAction, mysqlAction, mysqlIndexesAction, redisKeysAction, redisFlagAction, redisCountersAction, hbaseAction } from "./databaseSession";
 import { canDelegate, validDelegateBudget, type DelegateBudget } from "./delegatePlan";
 import { canPlanPeer, type AcpPeer } from "./acpPeer";
 import { canReviewModel } from "./modelReview";
@@ -22,6 +22,7 @@ export interface RunPlan {
   requestPostgres?: boolean;
   indexAction?: typeof pgIndexesAction | typeof mysqlIndexesAction;
   requestMysql?: boolean;
+  requestHbaseFlag?: boolean;
   redisProjection?: "keys" | "boolean" | "counters";
   requestRedisVersion?: boolean;
   requestSqliteDescription?: boolean;
@@ -56,7 +57,7 @@ export function planScope(input: RunPlan, context: Context): string[] | null {
   ].filter((s): s is string => typeof s === "string");
   const requested = ["worktree:read"];
   const main = atomic && windowLabel === "main";
-  const database = input.requestPostgres || input.requestMysql || input.redisProjection !== undefined
+  const database = input.requestHbaseFlag !== undefined || input.requestPostgres || input.requestMysql || input.redisProjection !== undefined
     || input.indexAction !== undefined;
   if (input.requestBranches && (!main || !capabilities.includes("git.list_branches") || optional.length !== 1
     || allowWrite || input.continuationOf || !input.projectId.trim().startsWith("/")
@@ -95,9 +96,10 @@ export function planScope(input: RunPlan, context: Context): string[] | null {
   if (database) {
     if (input.indexAction !== undefined && input.indexAction !== pgIndexesAction && input.indexAction !== mysqlIndexesAction) return null;
     if (input.redisProjection !== undefined && !["keys", "boolean", "counters"].includes(input.redisProjection)) return null;
-    const action = input.redisProjection === "keys" ? redisKeysAction : input.redisProjection === "boolean"
+    if (input.requestHbaseFlag !== undefined && input.requestHbaseFlag !== true) return null;
+    const action = input.requestHbaseFlag ? hbaseAction : input.redisProjection === "keys" ? redisKeysAction : input.redisProjection === "boolean"
       ? redisFlagAction : input.redisProjection === "counters" ? redisCountersAction : input.indexAction ?? (input.requestMysql ? mysqlAction : databaseAction);
-    if ([input.requestMysql, input.requestPostgres, input.redisProjection, input.indexAction].filter(Boolean).length !== 1) return null;
+    if ([input.requestMysql, input.requestPostgres, input.requestHbaseFlag, input.redisProjection, input.indexAction].filter(Boolean).length !== 1) return null;
     if (!main || input.continuationOf || ptyPeerRef !== undefined || input.delegateBudget || allowWrite
       || requestModel || optional.length || !canPlanDatabase(leadAgent, capabilities, action)) return null;
     return [...requested, action];

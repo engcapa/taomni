@@ -20,6 +20,7 @@ pub(in crate::orchestration) fn matches_request(request: &OrchestrationRequest) 
                     | REDIS_KEYS
                     | REDIS_GET
                     | REDIS_COUNTERS
+                    | HBASE_GET
                     | REVISION
                     | SFTP_VERIFY
                     | OBJECT_SIZE

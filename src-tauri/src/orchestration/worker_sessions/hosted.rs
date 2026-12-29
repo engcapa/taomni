@@ -407,3 +407,6 @@ async fn orchestration_native_redis_counter_group_requires_all_exact_values_and_
             .ok
     );
 }
+
+#[path = "hbase_hosted.rs"]
+mod hbase_hosted;

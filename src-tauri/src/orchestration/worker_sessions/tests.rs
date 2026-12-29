@@ -70,19 +70,27 @@ impl Fixture {
         .unwrap();
         let vault = Arc::new(Vault::open(&temp.path().join("vault.db")).unwrap());
         vault.init("unit-only-vault-key").unwrap();
-        vault
-            .put_fixed(
-                CREDENTIAL,
-                match source.engine {
-                    Engine::Ssh | Engine::Sftp => "ssh-password",
-                    Engine::S3 => "s3-secret-key",
-                    Engine::Azure => "azure-bearer",
-                    _ => "db-password",
-                },
-                "session",
-                password,
-            )
-            .unwrap();
+        if source.engine == Engine::Hbase {
+            if !password.is_empty() {
+                vault
+                    .bind_hbase_reader(&source.digest(), password, || Some(()))
+                    .unwrap();
+            }
+        } else {
+            vault
+                .put_fixed(
+                    CREDENTIAL,
+                    match source.engine {
+                        Engine::Ssh | Engine::Sftp => "ssh-password",
+                        Engine::S3 => "s3-secret-key",
+                        Engine::Azure => "azure-bearer",
+                        _ => "db-password",
+                    },
+                    "session",
+                    password,
+                )
+                .unwrap();
+        }
         let path = temp.path().join("sessions.db");
         let db = Connection::open(&path).unwrap();
         crate::session::db::init_db(&db).unwrap();
@@ -91,6 +99,16 @@ impl Fixture {
             params![SESSION,target["host"].as_str(),target["port"].as_i64(),target["principal"].as_str(),
                 json!({"dbSsl":true,"dbDatabase":source.database,"dbRedisIndex":"0","passwordRef":format!("vault:{CREDENTIAL}"),
                     "networkSettings":{"proxyKind":"none","localForwards":[],"jumpSessionId":""}}).to_string(),source.engine.session_type()]).unwrap();
+        if let Some(pin) = &source.hbase {
+            let options = json!({"dbSsl":true,"hbaseConnectionMode":"rest","hbaseRestPath":"/taomni/hbase/v1/flag",
+                "hbaseNamespace":pin.namespace,"hbaseAuthMethod":"simple",
+                "networkSettings":{"proxyKind":"none","localForwards":[],"jumpSessionId":""}});
+            db.execute(
+                "UPDATE sessions SET options_json=?1 WHERE id=?2",
+                params![options.to_string(), SESSION],
+            )
+            .unwrap();
+        }
         if source.engine.storage() {
             let options = object_flows::options(&target);
             db.execute(
@@ -576,6 +594,9 @@ mod redis_flows;
 
 #[path = "redis_counter_flows.rs"]
 mod redis_counter_flows;
+
+#[path = "hbase_flows.rs"]
+mod hbase_flows;
 
 #[tokio::test]
 async fn r139_only_terminal_failures_can_carry_a_fixed_reason_and_recovery_preserves_it() {

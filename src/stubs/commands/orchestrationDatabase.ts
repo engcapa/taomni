@@ -27,6 +27,14 @@ export const redisFixtureTarget = (flag: boolean) => ({
     serverVersion: "7.0.15", keys: flag ? ["qa_flags:review"] : ["qa_flags:review", "qa_flags:unused"] },
 });
 
+export const hbaseFixture = {
+  id: "feature_status", environment: "test", engine: "hbase", host: "reader.example.test", port: 8443,
+  targetRef: "9".repeat(64), principal: "worker_ro",
+  hbase: { serviceId: "a".repeat(32), namespace: "qa", table: "rollout", row: "builds", family: "config",
+    qualifier: "active", certificateSha256: "b".repeat(64), rootSha256: "c".repeat(64) },
+  scopeSha256: "f2d29a5bd0c0bdff1fff58d978a112183517fa277bbdd30a153cc9bcc1107b57",
+} as const;
+
 export const redisCountersFixture = {
   id: "counters", targetRef: "8".repeat(64), engine: "redis", environment: "test",
   host: "metrics.invalid", port: 6379, serverMajor: 7, principal: "counter_reader",
@@ -35,18 +43,19 @@ export const redisCountersFixture = {
 };
 
 export function databaseFixture(args: Record<string, unknown>, generation: string,
-  lifecycle: { dbCancelRequested?: boolean } = {}) {
+  lifecycle: { dbCancelRequested?: boolean; readerBound?: boolean } = {}) {
   const request = args.request as { taskId: string; dispatchId: string; generation: string;
-    command: { type: string; operationId?: string; review?: string; route?: unknown; targetRef?: string } };
+    command: { type: string; operationId?: string; review?: string; route?: unknown; targetRef?: string; confirmed?: boolean } };
   const { taskId, dispatchId, command } = request;
   const fixture = new URLSearchParams(window.location.search).get("fleetFixture");
   const redis = fixture === "redis-session";
+  const hbase = fixture === "hbase-flag";
   const counters = fixture === "redis-counters";
   const pgIndexes = fixture === "postgres-indexes";
   const mysqlIndexes = fixture === "mysql-indexes";
-  if ((!redis && !counters && !pgIndexes && !mysqlIndexes && fixture !== "postgres-session" && fixture !== "mysql-session")
+  if ((!hbase && !redis && !counters && !pgIndexes && !mysqlIndexes && fixture !== "postgres-session" && fixture !== "mysql-session")
     || generation !== request.generation) throw new Error();
-  const target = counters ? redisCountersFixture : redis ? redisFixtureTarget(taskId === "T-142")
+  const target = hbase ? hbaseFixture : counters ? redisCountersFixture : redis ? redisFixtureTarget(taskId === "T-142")
     : mysqlIndexes ? mysqlIndexesFixtureTarget : fixture === "mysql-session" ? mysqlFixtureTarget
     : pgIndexes ? pgIndexesFixtureTarget : databaseFixtureTarget;
   const binding = { generation, taskId, dispatchId };
@@ -77,8 +86,14 @@ export function databaseFixture(args: Record<string, unknown>, generation: strin
     return { ...binding, status: "catalog", targets: [structuredClone(target)], route: { mode: "settings" } };
   }
   if (command.type === "review" && command.targetRef === target.targetRef) {
-    return { ...binding, status: "review", review, target: structuredClone(target),
+    const pending = hbase && new URLSearchParams(window.location.search).has("bindReader") && !lifecycle.readerBound;
+    return { ...binding, status: pending ? "readerTokenRequired" : "review", review, target: structuredClone(target),
       expiresAtMs: Date.now() + 60000, route: command.route };
+  }
+  if (hbase && command.type === "bindHbaseReader" && command.review === review
+    && command.targetRef === target.targetRef && command.confirmed === true && !lifecycle.readerBound) {
+    lifecycle.readerBound = true;
+    return { ...binding, status: "readerBound", review, targetRef: command.targetRef };
   }
   if (command.type === "dismiss" && command.review === review) return { ...binding, status: "dismissed", review };
   throw new Error("orch.error.sessionReadUnavailable");

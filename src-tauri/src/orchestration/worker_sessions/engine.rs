@@ -11,6 +11,7 @@ pub(super) enum Engine {
     Postgresql,
     Mysql,
     Redis,
+    Hbase,
     Ssh,
     Sftp,
     S3,
@@ -29,6 +30,7 @@ impl Engine {
             Self::Postgresql => "PostgreSQL",
             Self::Mysql => "MySQL",
             Self::Redis => "Redis",
+            Self::Hbase => "HBaseShell",
             Self::Ssh => "SSH",
             Self::Sftp => "SFTP",
             Self::S3 => "S3",
@@ -46,6 +48,7 @@ pub(super) enum Scope {
     RedisKeys,
     RedisFlag,
     RedisCounters,
+    HbaseFlag,
     SshRevision,
     SftpVerify,
     NoteRead,
@@ -126,6 +129,7 @@ impl Scope {
             super::REDIS_KEYS => Some(Self::RedisKeys),
             super::REDIS_GET => Some(Self::RedisFlag),
             super::REDIS_COUNTERS => Some(Self::RedisCounters),
+            super::HBASE_GET => Some(Self::HbaseFlag),
             _ => None,
         }
     }
@@ -156,6 +160,7 @@ impl Scope {
             Self::SftpVerify => super::SFTP_VERIFY,
             Self::RedisFlag => super::REDIS_GET,
             Self::RedisCounters => super::REDIS_COUNTERS,
+            Self::HbaseFlag => super::HBASE_GET,
         }
     }
     pub(super) fn destination(self) -> &'static str {
@@ -168,6 +173,7 @@ impl Scope {
             Self::PostgresColumns | Self::PostgresIndexes => "session:postgresql",
             Self::MysqlColumns | Self::MysqlIndexes => "session:mysql",
             Self::RedisKeys | Self::RedisFlag | Self::RedisCounters => "session:redis",
+            Self::HbaseFlag => "session:hbase",
             Self::SshRevision => "session:ssh",
             Self::SftpVerify => "session:sftp",
             Self::ObjectSize | Self::ObjectVerify | Self::ObjectList => "session:object",
@@ -198,6 +204,7 @@ impl Scope {
             Self::RedisKeys => "worker.session.redis.keys.v1",
             Self::RedisFlag => "worker.session.redis.flag.v1",
             Self::RedisCounters => "worker.session.redis.counters.v1",
+            Self::HbaseFlag => "worker.session.hbase.flag.v1",
             Self::SshRevision => "worker.session.ssh.revision.v1",
             Self::SftpVerify => "worker.session.sftp.verify.v1",
         }
@@ -224,6 +231,10 @@ pub(super) async fn read(
         }
         #[cfg(not(target_os = "linux"))]
         Scope::ObjectSize | Scope::ObjectVerify | Scope::ObjectList => Err(Failure::Revoked),
+        #[cfg(target_os = "linux")]
+        Scope::HbaseFlag => super::hbase::read(review, stop).await,
+        #[cfg(not(target_os = "linux"))]
+        Scope::HbaseFlag => Err(Failure::Revoked),
         Scope::SshRevision | Scope::SftpVerify => super::ssh::read(review, stop).await,
         Scope::NoteRead | Scope::NoteSearch => super::notes::read(review, stop).await,
         Scope::Build
