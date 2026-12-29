@@ -4160,6 +4160,12 @@
 - `[data-testid="fleet-pty-history"]` — interactive [optional] — F-WS-6.fleet-pty-history
 - `[data-testid="fleet-pty-screen"]` — display [optional] — F-WS-6.fleet-pty-screen
 - `[data-testid="fleet-pty-position"]` — display [optional] — F-WS-6.fleet-pty-position
+- `[data-testid="fleet-wsl-scope"]` — display [optional] — F-WS-6.fleet-wsl-scope
+- `[data-testid="fleet-wsl-review"]` — interactive [optional] — F-WS-6.fleet-wsl-review
+- `[data-testid="fleet-wsl-cancel"]` — interactive [optional] — F-WS-6.fleet-wsl-cancel
+- `[data-testid="fleet-wsl-clear"]` — interactive [optional] — F-WS-6.fleet-wsl-clear
+- `[data-testid="fleet-wsl-status"]` — display [optional] — F-WS-6.fleet-wsl-status
+- `[data-testid="fleet-wsl-names"]` — display [optional] — F-WS-6.fleet-wsl-names
 - `[data-testid="fleet-personal-open"]` — interactive [optional] — F-WS-6.fleet-personal-open
 - `[data-testid="fleet-personal-modal"]` — display [optional] — F-WS-6.fleet-personal-modal
 - `[data-testid="fleet-personal-scope"]` — display [optional] — F-WS-6.fleet-personal-scope

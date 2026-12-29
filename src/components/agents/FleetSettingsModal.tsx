@@ -1,3 +1,4 @@
+import { FleetWslInventory } from "./FleetWslInventory";
 import { FleetUsageImport } from "./FleetUsageImport";
 import { useState } from "react";
 import { useOrchestrationStore } from "../../stores/orchestrationStore";
@@ -194,6 +195,7 @@ export function FleetSettingsModal({ maxConcurrentSlots, onClose, onSave }: Flee
           />
         </div>
 
+        {connected && main && generation && <FleetWslInventory key={"wsl-" + generation} generation={generation} disabled={saving} />}
         <FleetProviderAccounts disabled={saving} />
         {connected && main && generation && <FleetCliSection key={generation} generation={generation} disabled={saving} />}
         <FleetP3ControlsSection />

@@ -22,22 +22,13 @@ import { artifactFixture } from "./orchestrationArtifacts";
 import { undoExpiryFixture } from "./orchestrationExpiry";
 import { workerFixture } from "./orchestrationWorker";
 import { acpControlFixture, accountFixture, isolationFixture, streamFixture, ptyFixture } from "./orchestrationAccounts";
-import { directoryFixture, subscriptionFixture } from "./orchestrationSubscription";
+import { wslFixture } from "./orchestrationWsl";
+import { directoryFixture, subscriptionFixture, SAMPLE_DIFF_LINES } from "./orchestrationSubscription";
 import { cliFixture, localReceiptFixture, resetCliFixture } from "./orchestrationCli";
 import { retentionFixture, resetRetentionFixture } from "./orchestrationRetention";
 import { handleP3StubCommand, resetP3StubState } from "./orchestrationP3";
 import { calendarFixture, documentHistoryFixture, billingHistoryFixture, usagePricingFixture, usageSummaryFixture } from "./orchestrationUsage";
 import { handleBudgetRenewalFixture, handleAutomationFixture, resetBudgetRenewalFixture } from "./orchestrationBudget";
-
-const SAMPLE_DIFF_LINES = [
-  { line: 40, kind: "ctx" as const, text: "export async function handleCallback(event: PaymentEvent) {" },
-  { line: 41, kind: "ctx" as const, text: "  const merchantId = event.merchantId;" },
-  { line: 42, kind: "del" as const, text: "  const key = event.id;" },
-  { line: 43, kind: "add" as const, text: "  const key = `${merchantId}:${event.provider}:${event.id}`;" },
-  { line: 44, kind: "add" as const, text: "  if (await ledger.hasCommitted(key)) return { duplicate: true };" },
-  { line: 45, kind: "ctx" as const, text: "  return ledger.writeIdempotent(key, event.amountCents);" },
-  { line: 46, kind: "ctx" as const, text: "}" },
-];
 
 interface StubHandoff {
   handoffId: string;
@@ -759,6 +750,7 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
       && new URLSearchParams(window.location.search).get("fleetFixture") === "checkpoint-quota") {
       return checkpointFixture(params, requestId) as T;
     }
+    if (command === "domain.execute" && params.action === "wsl.list") return wslFixture(state, params, requestId) as T;
     if (command === "domain.execute" && params.action === "fs.list") return directoryFixture(params, requestId) as T;
     if (command === "run.retention") return retentionFixture(params, requestId, state.generation) as T;
     const budgetFixture = handleBudgetRenewalFixture(command, params, requestId);

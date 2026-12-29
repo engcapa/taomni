@@ -202,6 +202,14 @@ pub(super) fn execute_domain_command(
                 json!({ "written": true, "path": written.to_string_lossy(), "bytes": content.len() }),
             )
         }
+        super::wsl_inventory::ACTION => super::wsl_inventory::admit(
+            store,
+            principal,
+            &req.params,
+            &grant,
+            host.vault_epoch,
+            now,
+        ),
         "plugin.list" => {
             authorize_domain_action(
                 store,

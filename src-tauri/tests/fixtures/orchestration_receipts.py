@@ -1,0 +1,33 @@
+"""Require a unique successful libtest record for each selected test path."""
+
+from collections import defaultdict
+from pathlib import Path
+import re
+import sys
+
+
+REQUIRED = Path(__file__).with_name("orchestration-required-tests.txt")
+NAME = r"[a-zA-Z_0-9]+(?:::[a-zA-Z_0-9]+)+"
+RECORD = re.compile(rf"test ({NAME}) \.\.\. (.*)")
+
+
+def verify(required: list[str], lines) -> int:
+    if not required or len(set(required)) != len(required):
+        raise ValueError("The orchestration test inventory is empty or duplicated")
+    if any(not re.fullmatch(NAME, name) for name in required):
+        raise ValueError("Invalid test path in the orchestration test inventory")
+    records = defaultdict(list)
+    for line in lines:
+        match = RECORD.fullmatch(line.rstrip("\r\n"))
+        if match:
+            records[match[1]].append(match[2])
+    missing = [name for name in required if records.get(name) != ["ok"]]
+    if missing:
+        raise ValueError("Expected exactly one successful test record for " + ", ".join(missing))
+    return len(required)
+
+
+if __name__ == "__main__":
+    with Path(sys.argv[1]).open(encoding="utf-8", errors="replace") as output:
+        count = verify(REQUIRED.read_text(encoding="utf-8").splitlines(), output)
+    print(f"Verified {count} required orchestration unit test receipts")

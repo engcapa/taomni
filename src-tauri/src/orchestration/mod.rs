@@ -220,5 +220,6 @@ pub(crate) mod worker_sessions;
 pub mod worktree_mgr;
 pub mod worktrees;
 mod writer_lease;
+mod wsl_inventory;
 
 pub use service::{OrchestrationClient, OrchestrationService};

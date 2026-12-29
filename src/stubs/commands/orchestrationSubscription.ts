@@ -10,6 +10,16 @@ import { budgetRenewalFixtureActive } from "./orchestrationBudget";
 import { addDocumentReview } from "./orchestrationCli";
 import { usagePricingFixture } from "./orchestrationUsage";
 
+export const SAMPLE_DIFF_LINES = [
+  { line: 40, kind: "ctx" as const, text: "export async function handleCallback(event: PaymentEvent) {" },
+  { line: 41, kind: "ctx" as const, text: "  const merchantId = event.merchantId;" },
+  { line: 42, kind: "del" as const, text: "  const key = event.id;" },
+  { line: 43, kind: "add" as const, text: "  const key = `${merchantId}:${event.provider}:${event.id}`;" },
+  { line: 44, kind: "add" as const, text: "  if (await ledger.hasCommitted(key)) return { duplicate: true };" },
+  { line: 45, kind: "ctx" as const, text: "  return ledger.writeIdempotent(key, event.amountCents);" },
+  { line: 46, kind: "ctx" as const, text: "}" },
+];
+
 interface SubscriptionState {
   fixtureApplied?: string;
   generation: string;
@@ -67,7 +77,7 @@ export function subscriptionFixture(
   const activeSlots = state.tasks.filter((t) => t.state === "running").length;
   const snapshot: OrchestrationSubscriptionSnapshot = {
     subscriptionId: `sub-browser-${Date.now()}`,
-    ...(fixture === "personal-mail" ? { windowLabel: "main" } : {}),
+    ...(fixture === "personal-mail" || fixture === "wsl-list" ? { windowLabel: "main" } : {}),
     // Explicit browser-only renderer fixture. It does not simulate actual
     // provider dispatch or mobile authority.
     ...((recovery || job || databaseReview || fixture === "history-index" || fixture === "checkpoint-quota" || fixture === "run-tools" || fixture === "frozen-run" || fixture === "acp-peer" || textOnly || ptyReview)
@@ -149,6 +159,7 @@ export function subscriptionFixture(
     questions: recovery || job || databaseReview || ptyReview || fixture === "acp-interrupt" ? [] : structuredClone(state.questions),
     settings: {
       personalMail: fixture === "personal-mail",
+      wslInventory: fixture === "wsl-list",
       ...(language ? { workspaceActions: ["lsp.definition", "lsp.references", "lsp.rename"] }
         : notes ? { publicNotes: true } : job ? { workspaceActions: ["workspace.build", "workspace.test"] } : {}),
       ...(databaseReview ? { objectList: storage, objectSize: storage, objectVerify: storage, sshRevision: remote, sftpVerify: remote, postgresMetadata: !redis && !remote && !storage, mysqlMetadata: mysql, redisKeys: redis, redisFlag: redis } : {}),

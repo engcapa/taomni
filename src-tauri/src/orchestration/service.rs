@@ -40,6 +40,7 @@ pub struct OrchestrationService {
     pub(super) acp_documents: Arc<super::acp_document::Reviews>,
     pub(super) cost_reports: super::cost_report::Reports,
     pub(super) personal_mail: super::personal_mail::Manager,
+    pub(super) wsl_inventory: super::wsl_inventory::Manager,
     pub(super) subscription_review: Mutex<Option<super::billing_receipts::entitlement::Ticket>>,
     pub(super) billing_review: Mutex<Option<super::billing_receipts::batch::Review>>,
     pub(crate) live_reads: Option<super::live_reads::LiveReads>,
@@ -94,6 +95,7 @@ impl OrchestrationService {
             acp_documents: Default::default(),
             cost_reports: Default::default(),
             personal_mail: Default::default(),
+            wsl_inventory: Default::default(),
             leases: Default::default(),
             store: Mutex::new(store),
             scan_jobs: Default::default(),
@@ -145,6 +147,7 @@ impl OrchestrationService {
             acp_documents: Default::default(),
             cost_reports: Default::default(),
             personal_mail: Default::default(),
+            wsl_inventory: Default::default(),
             leases: Default::default(),
             store: Mutex::new(store),
             scan_jobs: Default::default(),
@@ -193,6 +196,7 @@ impl OrchestrationService {
             acp_documents: Default::default(),
             cost_reports: Default::default(),
             personal_mail: Default::default(),
+            wsl_inventory: Default::default(),
             leases: Default::default(),
             store: Mutex::new(store),
             scan_jobs: Default::default(),
@@ -408,6 +412,7 @@ impl OrchestrationService {
         self.acp_documents.revoke();
         self.cost_reports.revoke();
         self.personal_mail.revoke();
+        self.wsl_inventory.revoke();
         if let Ok(mut review) = self.subscription_review.lock() {
             *review = None;
         }
@@ -547,6 +552,7 @@ impl OrchestrationService {
         self.acp_documents.revoke();
         self.cost_reports.revoke();
         self.personal_mail.revoke();
+        self.wsl_inventory.revoke();
         if let Ok(mut review) = self.subscription_review.lock() {
             *review = None;
         }
@@ -623,6 +629,10 @@ impl OrchestrationService {
         // Read installed metadata before the writer. Never start a host
         // merely to decide whether to offer the personal lookup.
         let personal_mail = label == "main" && super::personal_mail::advertised(self);
+        let wsl = label == "main"
+            && self.is_primary_writer()
+            && !self.is_vault_locked()
+            && super::wsl_inventory::available();
         let sub_id = format!("sub-{}", Uuid::new_v4().simple());
         let store = self.store_guard().map_err(|err| {
             if let Some(key) = startup_guidance(&err.message_key, cfg!(windows)) {
@@ -645,6 +655,7 @@ impl OrchestrationService {
             !self.read_only && !self.is_vault_locked(),
         )?;
         snapshot.settings["personalMail"] = json!(personal_mail && !self.is_vault_locked());
+        snapshot.settings["wslInventory"] = json!(wsl && !self.is_vault_locked());
         if let Ok(mut subs) = self.subscriptions.lock() {
             subs.insert(
                 sub_id.clone(),

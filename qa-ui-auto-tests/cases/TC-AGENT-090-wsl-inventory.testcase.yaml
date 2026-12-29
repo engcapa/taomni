@@ -1,0 +1,272 @@
+id: TC-AGENT-090
+title: Review WSL distribution names for the current Windows account
+description: The browser fixture holds one confirmed check before retry. Registration, native IPC and non-launch evidence require
+  a disposable Windows machine.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 140
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=wsl-list&wslWait=1
+- vault_first_run: qa-agent-090
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-settings-btn"]'
+- wait_for: '[data-testid="fleet-settings-modal"]'
+- assert_text:
+    selector: '[data-testid="fleet-wsl-scope"]'
+    contains: does not start
+- assert_enabled: '[data-testid="fleet-wsl-review"]'
+- click: '[data-testid="fleet-wsl-review"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: 64 names
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: 30 seconds
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- press:
+    selector: '[data-testid="confirm-dialog-cancel"]'
+    key: Escape
+- assert_text:
+    selector: '[data-testid="fleet-wsl-status"]'
+    contains: cancelled
+- assert_not_visible: '[data-testid="fleet-wsl-names"]'
+- assert_focus_on: '[data-testid="fleet-wsl-review"]'
+- wait_for: '[data-testid="fleet-settings-modal"]'
+- assert_enabled: '[data-testid="fleet-wsl-review"]'
+- click: '[data-testid="fleet-wsl-review"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: 64 names
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: 30 seconds
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- click: '[data-testid="confirm-dialog-confirm"]'
+- assert_not_visible: '[data-testid="confirm-dialog-message"]'
+- assert_disabled: '[data-testid="fleet-wsl-review"]'
+- wait_for: '[data-testid="fleet-wsl-cancel"]'
+- click: '[data-testid="fleet-wsl-cancel"]'
+- assert_text:
+    selector: '[data-testid="fleet-wsl-status"]'
+    contains: cancelled
+- assert_not_visible: '[data-testid="fleet-wsl-names"]'
+- assert_focus_on: '[data-testid="fleet-wsl-review"]'
+- assert_enabled: '[data-testid="fleet-wsl-review"]'
+- click: '[data-testid="fleet-wsl-review"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: 64 names
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: 30 seconds
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- click: '[data-testid="confirm-dialog-confirm"]'
+- assert_text:
+    selector: '[data-testid="fleet-wsl-names"]'
+    contains: Debian-QA
+- assert_text:
+    selector: '[data-testid="fleet-wsl-names"]'
+    contains: Ubuntu-QA
+- assert_not_visible: '[data-testid="fleet-wsl-cancel"]'
+- assert_disabled: '[data-testid="fleet-wsl-review"]'
+- assert_focus_on: '[data-testid="fleet-wsl-clear"]'
+- click: '[data-testid="fleet-wsl-clear"]'
+- assert_not_visible: '[data-testid="fleet-wsl-names"]'
+- assert_focus_on: '[data-testid="fleet-wsl-review"]'
+- press:
+    selector: '[data-testid="fleet-wsl-review"]'
+    key: Escape
+- assert_not_visible: '[data-testid="fleet-settings-modal"]'
+- assert_focus_on: '[data-testid="fleet-settings-btn"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Review the current account and time limit, then cancel with Escape.
+    ui_standard:
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-KEY-01
+    - UI-I18N-01
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 10
+    - 14
+    checkpoints:
+    - step: 3
+      expectation: The unlocked desktop has loaded.
+    - step: 5
+      expectation: The Fleet connection is established.
+    - step: 7
+      expectation: The settings dialog belongs to this desktop.
+    - step: 8
+      expectation: The scope rules out launching distributions.
+    - step: 9
+      expectation: Each attempt requires a new decision.
+    - step: 11
+      expectation: The review limits the number of registrations.
+    - step: 12
+      expectation: The review limits visibility in the current window.
+    - step: 13
+      expectation: Cancel is the safe initial decision.
+    - step: 15
+      expectation: A declined or stopped check has been retired.
+    - step: 16
+      expectation: No names have been disclosed.
+    - step: 17
+      expectation: Focus returns to the original action.
+    - step: 18
+      expectation: Escape dismisses the decision only.
+    results:
+    - 3
+    - 5
+    - 7
+    - 8
+    - 9
+    - 11
+    - 12
+    - 13
+    - 15
+    - 16
+    - 17
+    - 18
+  - id: R2
+    requirement: Stop a pending list and suppress its late response.
+    ui_standard:
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-I18N-01
+    actions:
+    - 20
+    - 24
+    - 28
+    checkpoints:
+    - step: 19
+      expectation: Each attempt requires a new decision.
+    - step: 21
+      expectation: The review limits the number of registrations.
+    - step: 22
+      expectation: The review limits visibility in the current window.
+    - step: 23
+      expectation: Cancel is the safe initial decision.
+    - step: 25
+      expectation: The decision closed and the first confirmed listing is pending.
+    - step: 26
+      expectation: A second check cannot overlap this one.
+    - step: 27
+      expectation: Cancellation stays available while the IPC reply is held.
+    - step: 29
+      expectation: A declined or stopped check has been retired.
+    - step: 30
+      expectation: No names have been disclosed.
+    - step: 31
+      expectation: Focus returns to the original action.
+    results:
+    - 19
+    - 21
+    - 22
+    - 23
+    - 25
+    - 26
+    - 27
+    - 29
+    - 30
+    - 31
+  - id: R3
+    requirement: Confirm a fresh check and clear all names before closing Settings.
+    ui_standard:
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-FND-07
+    - UI-KEY-01
+    - UI-I18N-01
+    actions:
+    - 33
+    - 37
+    - 43
+    - 46
+    checkpoints:
+    - step: 32
+      expectation: Each attempt requires a new decision.
+    - step: 34
+      expectation: The review limits the number of registrations.
+    - step: 35
+      expectation: The review limits visibility in the current window.
+    - step: 36
+      expectation: Cancel is the safe initial decision.
+    - step: 38
+      expectation: A fresh approval displays the first synthetic distribution.
+    - step: 39
+      expectation: The second distribution is also visible.
+    - step: 40
+      expectation: The pending operation ended.
+    - step: 41
+      expectation: Visible results cannot be requested twice.
+    - step: 42
+      expectation: The next action clears the projection.
+    - step: 44
+      expectation: Clearing immediately removes the names.
+    - step: 45
+      expectation: The first decision is available again.
+    - step: 47
+      expectation: Escape dismisses settings.
+    - step: 48
+      expectation: The invoking window retains focus.
+    - step: 49
+      expectation: No errors from cancellation or retry.
+    results:
+    - 32
+    - 34
+    - 35
+    - 36
+    - 38
+    - 39
+    - 40
+    - 41
+    - 42
+    - 44
+    - 45
+    - 47
+    - 48
+    - 49
+  visual:
+  - check: Privacy and focus in Settings
+    method: manual
+    reason: Check English and Chinese, both themes, keyboard navigation, long names and font endpoints. Check focus return and
+      cancellation with IME and a secondary window open.
+  native:
+  - check: Only the current account, no launch, stale approval rejection
+    method: external
+    reason: Run the opt-in Windows WSL receipt with synthetic, preinstalled distributions and compare registered and running sets
+      before and after. Require matching QA release IPC evidence for main, secondary, Vault lock, cancellation, expiry, replay,
+      changed registrations, absence of distribution startup, network or file access and unsupported platforms.
+ui_standard:
+- UI-BTN-01
+- UI-BTN-04
+- UI-DLG-04
+- UI-DLG-06
+- UI-DLG-07
+- UI-FND-07
+- UI-I18N-01
+- UI-KEY-01
