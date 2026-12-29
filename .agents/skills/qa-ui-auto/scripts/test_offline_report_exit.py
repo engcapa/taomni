@@ -58,6 +58,7 @@ class OfflineReportExitTests(TestCase):
                                         ("detached", "child", "application-control-denied")]:
             before = {**self.before, "label": self.labels[owner]}
             refused = {"exit_app": reason, "restart_app": reason, "plugin_mfa_migrate_and_restart": reason,
+                       "updater_install_on_exit": "update-resource-unavailable" if location == "main" else reason,
                        "sameDraft": True, "sameOwner": True}
             self.session.request.side_effect = [before, {**refused, "secret": "ignored"}, before]
             ReportExit(self.ctx, location).check_authority(self.session)
@@ -71,10 +72,12 @@ class OfflineReportExitTests(TestCase):
     def test_wrong_owner_changed_draft_and_wrong_error_never_pass(self):
         self.ctx.case_dir.mkdir()
         denied = {"exit_app": "application-control-denied", "restart_app": "application-control-denied",
-                  "plugin_mfa_migrate_and_restart": "application-control-denied", "sameDraft": True, "sameOwner": True}
+                  "plugin_mfa_migrate_and_restart": "application-control-denied",
+                  "updater_install_on_exit": "application-control-denied", "sameDraft": True, "sameOwner": True}
         for calls in [[{**self.before, "label": "main"}], [self.before, None],
                       [self.before, {**denied, "sameDraft": 1}], [self.before, {**denied, "sameOwner": False}],
                       [self.before, {**denied, "restart_app": "browser-exit-stale"}],
+                      [self.before, {**denied, "updater_install_on_exit": "update-resource-unavailable"}],
                       [self.before, denied, {**self.before, "id": "0" * 32}]]:
             self.session.request.side_effect = calls
             with self.assertRaises(StepError):

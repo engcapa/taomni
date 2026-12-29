@@ -6,25 +6,33 @@ use tauri::Manager;
 pub(crate) enum ExitAction {
     Quit(Option<String>),
     Restart(Option<String>),
+    InstallUpdate(
+        std::sync::Arc<crate::update::exit_install::ExitInstall>,
+        Option<String>,
+    ),
     UpgradeMfa(super::mfa_restart::MfaRestart, Option<String>),
 }
 
 pub(crate) async fn request(app: tauri::AppHandle, action: ExitAction) -> Result<(), String> {
     let quiet = std::sync::Mutex::new(None);
     let restarting = !matches!(&action, ExitAction::Quit(_));
-    let relaunch = matches!(&action, ExitAction::Restart(_));
+    let relaunch = matches!(
+        &action,
+        ExitAction::Restart(_) | ExitAction::InstallUpdate(_, _)
+    );
     let approval = match &action {
-        ExitAction::Quit(id) | ExitAction::Restart(id) | ExitAction::UpgradeMfa(_, id) => {
-            id.clone()
-        }
+        ExitAction::Quit(id)
+        | ExitAction::Restart(id)
+        | ExitAction::InstallUpdate(_, id)
+        | ExitAction::UpgradeMfa(_, id) => id.clone(),
     };
     document_lifecycle::require_approval(&app, approval.as_deref())?;
     let (completion, finished) = tokio::sync::oneshot::channel();
     app.state::<crate::app_exit::ExitGate>()
         .run(
             async {
-                // The user may have restarted capture since installation.
-                // Run the stricter update cleanup only on an admitted relaunch.
+                // Run strict capture cleanup only after admission. The user
+                // can re-enable capture between installation and relaunch.
                 if relaunch {
                     crate::sockscap::prepare_for_relaunch(
                         app.clone(),
@@ -78,6 +86,21 @@ pub(crate) async fn request(app: tauri::AppHandle, action: ExitAction) -> Result
                         ExitAction::Restart(_) => {
                             let _ = completion.send(Ok(()));
                             app.restart();
+                        }
+                        ExitAction::InstallUpdate(pending, _) => {
+                            let result = tauri::async_runtime::spawn_blocking(move || {
+                                pending.install_after_shutdown()
+                            }).await;
+                            if matches!(result, Ok(Ok(()))) {
+                                let _ = completion.send(Ok(()));
+                                app.exit(0);
+                            } else {
+                                // Teardown is committed. Returning to a stopped UI
+                                // would leave all document and service owners closed.
+                                tracing::error!("Signed installer handoff failed after shutdown");
+                                let _ = completion.send(Err("Update handoff failed".into()));
+                                app.restart();
+                            }
                         }
                         ExitAction::UpgradeMfa(handoff, _) => match handoff.approve() {
                             Ok(approval) => {

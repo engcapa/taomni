@@ -145,6 +145,8 @@
 
 - **Linux 主窗与退出复核**　[退出命令与清理顺序](linux-core-checkpoints.md#linux-lifecycle-authority)已补上。TC-BV2-OFFLINE-RESTART-001 在主窗和分离窗分别核对退出、重启、MFA 迁移的真实拒绝结果。保留脏稿、原件、取消及重新打开断言。未使用真实凭据或安装包，本轮原生回执另记。
 
+- **安装时自动退出**　[升级与批准](linux-core-checkpoints.md#linux-updater-exit)将会结束进程的安装动作交给 Core 已批准的退出事务。安装与重启分开的平台保留原使用方式。Linux 已核对合同，未执行 Windows 安装。
+
 <a id="task-01b"></a>
 ### TASK-01B　应用代理与其他消费者解耦
 

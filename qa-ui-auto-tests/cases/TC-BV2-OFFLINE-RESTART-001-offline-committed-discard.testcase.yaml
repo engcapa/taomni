@@ -3,7 +3,7 @@ title: Committed exit discards only the approved offline report across desktop c
 description: >-
   TASK-01A and TASK-01C. In a disposable release profile, confirm exit twice.
   The document prompts belong to the main and detached editor respectively.
-  Exercise only unissued exit and restart operations, including the MFA path.
+  Exercise unissued exit and restart operations, including MFA and an unavailable update handle.
   Require the exact ownership or approval refusal without changing the draft.
   Observe actual application and WebView2 or WebKitGTK process exits. Keep the
   recovery draft through the last application decision and check storage
@@ -115,7 +115,7 @@ verification:
     - {step: 18, expectation: 'The explicitly opened report is clean.'}
     - {step: 23, expectation: 'The exact draft is visible in the selected source.'}
     - {step: 24, expectation: 'Recovery data exists before exit.'}
-    - {step: 25, expectation: 'Main rejects an unissued operation before exit, restart or MFA preparation and keeps the draft and original bytes.'}
+    - {step: 25, expectation: 'Main rejects an unissued operation before exit, restart or MFA preparation and rejects an unavailable update handle. Draft and file bytes stay unchanged.'}
     - {step: 26, expectation: 'The edited source has no runtime errors.'}
     - {step: 29, expectation: 'The same isolated profile restarts in a real main window.'}
     - {step: 30, expectation: 'A committed discard removed the sole recovery entry.'}
@@ -135,7 +135,7 @@ verification:
     - {step: 52, expectation: 'The explicitly opened report is clean.'}
     - {step: 57, expectation: 'The exact draft is visible in the selected source.'}
     - {step: 58, expectation: 'Recovery data exists before exit.'}
-    - {step: 59, expectation: 'The detached owner is denied all three lifecycle commands before document approval and retains the original draft and file.'}
+    - {step: 59, expectation: 'The detached owner is denied all four lifecycle commands before document approval and retains the original draft and file.'}
     - {step: 60, expectation: 'The edited source has no runtime errors.'}
     - {step: 64, expectation: 'The same isolated profile restarts in a real main window.'}
     - {step: 65, expectation: 'A committed discard removed the sole recovery entry.'}
@@ -158,7 +158,7 @@ verification:
     - {step: 84, expectation: 'The reopened report has no runtime errors.'}
     results: [73, 76, 79, 80, 81, 82, 83, 84]
   native:
-  - {check: Local shell lifecycle authority, method: automated, reason: Compare the three fixed error codes and both immutable lifecycle-authority receipts. No real package or credential is provided.}
+  - {check: Local shell lifecycle authority, method: automated, reason: Compare the four fixed error codes and both immutable lifecycle-authority receipts. No real package or credential is provided.}
   - {check: Windows and Linux X11 normal shutdown and draft cleanup, method: automated, reason: Require the registered synthetic report plus a fresh exit prompt and one application confirmation. On Windows hold application and WebView2 root handles. On X11 match the owned main client geometry twice and wait for the application and WebKit processes to exit. Require a new session without storage resets.}
   visual:
   - {check: Dirty owner, method: manual, reason: Inspect both edited source screenshots before their confirmed exits.}

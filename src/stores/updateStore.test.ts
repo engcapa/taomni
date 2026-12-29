@@ -351,3 +351,27 @@ describe("updateStore.startDownload", () => {
     expect(get().authorizationError).toBe("Sudo password incorrect or authentication failed. Please try again.");
   });
 });
+
+describe("update confirmation while a document needs review", () => {
+  it("returns to available when the user cancels an install that would exit", async () => {
+    useUpdateStore.setState({ status: "available", targetStatus: "ok", availableVersion: "0.2.14" });
+    mocked.downloadAndInstall.mockRejectedValueOnce(new Error("browser-exit-cancelled"));
+    await get().startDownload();
+    expect(get()).toMatchObject({ status: "available", error: null, progress: null });
+    expect(mocked.relaunchApp).not.toHaveBeenCalled();
+  });
+
+  it("keeps an installed update ready when relaunch is cancelled", async () => {
+    useUpdateStore.setState({ status: "ready", error: null });
+    mocked.relaunchApp.mockRejectedValueOnce(new Error("browser-exit-cancelled"));
+    await get().restart();
+    expect(get()).toMatchObject({ status: "ready", error: null });
+  });
+
+  it("surfaces a real teardown failure", async () => {
+    useUpdateStore.setState({ status: "ready" });
+    mocked.relaunchApp.mockRejectedValueOnce(new Error("unconfirmed cleanup"));
+    await get().restart();
+    expect(get()).toMatchObject({ status: "error", error: "unconfirmed cleanup" });
+  });
+});

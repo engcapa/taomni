@@ -208,7 +208,9 @@ export const useUpdateStore = create<UpdateState>((set, get) => ({
       if (isCurrent()) set({ status: "ready" });
     } catch (e) {
       if (!isCurrent()) return;
-      if (isSocksCapUpgradeAuthorizationRequired(e)) {
+      if (errMsg(e) === "browser-exit-cancelled") {
+        set({ status: "available", error: null, progress: null });
+      } else if (isSocksCapUpgradeAuthorizationRequired(e)) {
         set({ status: "authorizing", authorizationError: null });
       } else {
         set({ status: "error", error: errMsg(e) });
@@ -267,6 +269,7 @@ export const useUpdateStore = create<UpdateState>((set, get) => ({
     try {
       await relaunchApp();
     } catch (e) {
+      if (errMsg(e) === "browser-exit-cancelled") return;
       set({ status: "error", error: errMsg(e) });
     }
   },

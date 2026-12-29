@@ -78,6 +78,16 @@ async function check() {
       results[command] = reason;
     }
   }
+  if (!owner() || before !== draft()) return null;
+  const install = "updater_install_on_exit";
+  try {
+    await api.invoke(install, {operationId, downloadRid: 0});
+    return null;
+  } catch (reason) {
+    const refusal = label === "main" ? "update-resource-unavailable" : "application-control-denied";
+    if (reason !== refusal) return {unexpected: install};
+    results[install] = reason;
+  }
   return {...results, sameDraft: before === draft(), sameOwner: owner()};
 }
 check().then(finish, () => finish(null));
@@ -152,8 +162,9 @@ class ReportExit:
         results = session.request("POST", session.endpoint("/execute/async"), {
             "script": AUTHORITY, "args": [before["label"], before["id"]],
         })
+        invalid = "update-resource-unavailable" if self.location == "main" else expected
         required = {"exit_app": expected, "restart_app": expected, "plugin_mfa_migrate_and_restart": expected,
-                    "sameDraft": True, "sameOwner": True}
+                    "updater_install_on_exit": invalid, "sameDraft": True, "sameOwner": True}
         _require(_matches(results, required), f"{self.location} failed the lifecycle authority check")
         _require(self._owned_dirty_report(session) == before, "editor changed after denied requests")
         self._verify_file()

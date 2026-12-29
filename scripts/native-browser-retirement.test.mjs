@@ -103,7 +103,7 @@ test("Core admits one reviewed relaunch before touching update network state", (
   const gate = shutdown.indexOf("app.state::<crate::app_exit::ExitGate>()");
   const cleanup = shutdown.indexOf("crate::sockscap::prepare_for_relaunch(");
   assert.ok(review > 0 && review < gate && gate < cleanup);
-  assert.match(shutdown, /let relaunch = matches!\(&action, ExitAction::Restart\(_\)\);/);
+  assert.match(shutdown, /let relaunch = matches!\(\s*&action,\s*ExitAction::Restart\(_\) \| ExitAction::InstallUpdate\(_, _\)\s*\);/);
   assert.match(shutdown, /if relaunch \{\s*crate::sockscap::prepare_for_relaunch\([\s\S]*?approval\.as_deref\(\),?\s*\)\s*\.await\?;/);
   assert.ok(cleanup < shutdown.indexOf("crate::sockscap::prepare_for_exit("));
   assert.ok(cleanup < shutdown.indexOf("document_lifecycle::prepare(&app, approval.as_deref())"));
@@ -117,4 +117,28 @@ test("Core admits one reviewed relaunch before touching update network state", (
   assert.ok(lock > 0 && lock < body.indexOf("prepare_update_locked("));
   assert.match(body, /&state\.legacy\.sockscap\.operation,\s*&state\.core\.local_html,\s*approval,?\s*\)\s*\.await\?;/);
   assert.match(body, /prepare_update_locked\(app, state\.clone\(\), None\)\.await/);
+});
+
+test("installers which exit cannot bypass the Core document exit gate", () => {
+  const capabilities = readdirSync(new URL("src-tauri/capabilities/", root))
+    .filter(file => file.endsWith(".json"))
+    .map(file => JSON.parse(native("capabilities/" + file)));
+  const grants = capabilities.filter(cap => cap.permissions.some(permission => {
+    const id = typeof permission === "string" ? permission : permission.identifier;
+    return /^updater:(?:default|allow-(?:install|download-and-install))$/.test(id);
+  }));
+  assert.deepEqual(grants.map(cap => [cap.windows, cap.platforms]), [[["main"], ["linux", "macOS"]]]);
+  const controller = native("src/update/exit_install.rs");
+  for (const name of ["updater_download_for_exit", "updater_install_on_exit"]) {
+    assert(nativeCommands().some(command => command.name === name));
+    const body = controller.split("pub(crate) async fn " + name + "(")[1].split("\n}")[0];
+    assert(body.indexOf("require_lifecycle_owner(") >= 0);
+    assert(body.indexOf("require_lifecycle_owner(") < body.indexOf("resources_table()"));
+    assert(!body.includes(".install("));
+  }
+  const shutdown = native("src/runtime/shutdown.rs");
+  assert(shutdown.includes("ExitAction::InstallUpdate("));
+  const commit = shutdown.split("let _guard = guard;")[1];
+  assert(commit.indexOf("documents") < commit.indexOf("pending.install_after_shutdown()"));
+  assert(commit.indexOf("allow_platform_exit()") < commit.indexOf("pending.install_after_shutdown()"));
 });

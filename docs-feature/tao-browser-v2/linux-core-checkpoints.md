@@ -169,3 +169,10 @@ bash "$tools/linux-display/run.sh" wayland
 - 原重启路径在用户确认脏稿前就调用升级清理。现由 Core 受理后执行，排队取得操作锁时重新核对文档集合与原批准。安装前的准备与实际重启前的检查为两个阶段，仍允许用户在其间重新启用捕获。
 - `TC-BV2-OFFLINE-RESTART-001` 保留原流程，新增 `assert_offline_lifecycle_authority`。对三个命令只传从未签发的操作 ID 和空的测试参数。主窗应收到 `browser-exit-stale`，分离窗应先收到 `application-control-denied`。任何意外成功、其它拒绝、文档状态改变或原始文件变化均失败。不得将无有效安装包、无实际 MFA 迁移的对照记录为安装成功。
 - Linux 隔离工作树的 Node 退役合同与前端重启检查先复现旧行为，修正后分别 5/5、54/54。新增 Python 步骤与退出相关检查通过，YAML 干跑通过，`pnpm build` 通过。保留 `qa-ui-auto-report/_local/linux-01a-{auth,relaunch}-{red,green}.log`。Linux Native、真实更新、签名 MFA 与托管结果独立验收。
+
+<a id="linux-updater-exit"></a>
+## 01A · 会结束进程的升级安装
+
+- 依赖锁定的 `tauri-plugin-updater 2.11.0` 中，Windows 安装器路径可在启动安装后直接退出进程。单独保护重启命令不能覆盖该路径。Core 现在由平台决定 `installOnExit`，直接下载及安装能力限于 Linux 和 macOS 主窗。Windows 走主窗校验、上游原签名校验、同 WebView 的不透明资源及文档批准。拒绝时不启动安装器，不向前端传递安装器字节、下载 URL 或认证错误详情。
+- 新的 `updater_download_for_exit`、`updater_install_on_exit` 登记在命令合同中。下载完成后复核主窗与原始资源对象，过期时丢弃。安装进入同一文档冻结和捕获清理流程，取消时按下载或已安装阶段恢复界面状态。原 TC-BV2-OFFLINE-RESTART-001 在两窗再尝试未分配的下载句柄，主窗应拒绝资源，分离窗应先拒绝调用者。
+- Linux 隔离工作树 `linux-ux-red.log` 记录新增检查的失败和一次原有取消用例超时。隔离 CPU 后 `linux-ux-green.log` 61/61，Node 退役合同 6/6，Python 步骤测试 7/7，YAML 干跑与 `pnpm build` 通过。没有跨平台执行，没有真实安装或升级授权，仍须在 Windows 核验安装前取消、资源过期、捕获清理失败、签名与单次退出。
