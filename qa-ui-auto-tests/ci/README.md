@@ -237,12 +237,12 @@ When all four Apple hosts share this plan, one isolated signer checks every
 candidate and UI receipt before importing the fixed certificate. Each module
 keeps separate signed packages and Apple evidence. All exports, signatures and
 uploads must succeed. Lifecycle hosts are distinct. Handshakes use the current host.
-Pinned full runs without a release roster can run both signed native/browser pairs
-on one keyless ARM64 VM within a three-hour estimate. Each shard keeps a fresh
-checkout, inputs and report. Check job annotations for ARM64 capacity failures.
-The other browser platforms do not wait. Frontend checkouts use one commit for
-identical source and tooling SHAs, retain history for cross-revision comparisons
-and retry a stalled checkout once before the trusted input comparison.
+Pinned full runs without a release roster can share one keyless ARM64 VM for the
+two signed pairs (three-hour estimate). With a matching runtime and a five-hour
+budget including build time, each early Mac takes one signed pair instead. The
+runtime releases the second Mac early. All 15 host uploads still gate signing.
+Every shard keeps its own checkout, inputs and report. Other browsers run
+independently. Frontend checkouts keep cross-revision history and retry a stall.
 
 When GitHub confirms an ARM64 allocation failure, the summary can include
 `macos-capacity.json`. Each `inputs_by_shard` record is an exact manual dispatch

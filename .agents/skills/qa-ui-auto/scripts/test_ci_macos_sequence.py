@@ -43,9 +43,9 @@ def write_plan(plan):
     return path.resolve().parent
 
 
-def run_planner(plan, *, pinned=True, release=""):
+def run_planner(plan, *, pinned=True, release="", recipes=""):
     env = dict(GITHUB_OUTPUT="out", GITHUB_SHA=HEAD, QA_ARTIFACT_KEY=KEY, QA_PINNED_MAIL="false",
-               QA_INLINE_HOSTS=str(pinned).lower(), QA_FIRST_RELEASE_RUN=release)
+               QA_INLINE_HOSTS=str(pinned).lower(), QA_FIRST_RELEASE_RUN=release, QA_ARM64_REUSE=recipes)
     with TemporaryDirectory() as tmp, chdir(tmp), patch.dict(os.environ, env):
         write_plan(plan)
         ci_lanes.main()

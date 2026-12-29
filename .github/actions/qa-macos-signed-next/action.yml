@@ -68,7 +68,13 @@ runs:
       shell: bash
       env:
         GH_TOKEN: ${{ github.token }}
-      run: python -m qa_ui_auto.legacy_release qa-ui-auto-report/legacy-installer-input
+        QA_FIRST_UPGRADE: ${{ contains(fromJSON(inputs.sequence).next_pair.capabilities, 'first-upgrade-installer') }}
+      run: |
+        if [[ "$QA_FIRST_UPGRADE" == true ]]; then
+          python -m qa_ui_auto.legacy_release qa-ui-auto-report/legacy-installer-input --first-upgrade
+        else
+          python -m qa_ui_auto.legacy_release qa-ui-auto-report/legacy-installer-input
+        fi
     - name: Fetch this shard's own signed module inputs
       uses: ./.github/actions/qa-wait-artifact
       with:

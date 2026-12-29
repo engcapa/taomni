@@ -145,7 +145,7 @@ class IntegrationTests(unittest.TestCase):
         self.assertIn("test_ci_macos_exports", str(root["tool-contracts"]))
         plan = root["plan"]
         self.assertEqual(plan["outputs"]["macos_host_matrix"], "${{ steps.lanes.outputs.macos_host_matrix }}")
-        env = next(s["env"] for s in plan["steps"] if s.get("id") == "lanes")
+        env = plan["env"]
         for guard in ("workflow_dispatch", "refs/heads/", "inputs.head == github.sha",
                       "inputs.head == github.workflow_sha"):
             self.assertIn(guard, env["QA_INLINE_HOSTS"])

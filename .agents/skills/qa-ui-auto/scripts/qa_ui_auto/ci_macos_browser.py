@@ -163,9 +163,39 @@ def signed_sequence(plan, sha):
     return dict(first, next_pair=second)
 
 
+def host_sequences(plan, sha):
+    """Attach the two signed pairs to separate unprivileged ARM64 allocations."""
+    sequence = signed_sequence(plan, sha)
+    if not sequence:
+        return None
+    producer = producer_pair(plan, sha)
+    peer, = [row for row in pair_native_browser(plan, sha) if row["id"] == "macos-native-shard-2"]
+    if not set(peer["capabilities"]) <= _PRODUCER_CAPS | {"ard", "audio", "mobile", "updater"}:
+        return None
+    first = sequence.copy()
+    second = first.pop("next_pair")
+    # Reserve an hour for runtime/host production. Give its runner the
+    # shorter serial browser fixture. The other runner starts on runtime
+    # export and can handle the longer parallel browser shard.
+    result = (dict(producer, next_pair=second), dict(peer, next_pair=first))
+    entries = {row["id"]: row for row in plan["entries"]}
+    for allocation, reserve in zip(result, (3600, 0), strict=True):
+        rows = [row for pair in (allocation, allocation["next_pair"]) for row in (pair, pair["followup"])]
+        if reserve + sum(entries[row["id"]]["estimated_seconds"] for row in rows) > 5 * 3600:
+            return None
+    return result
+
+
+def expected_producer(plan, sha, matrix):
+    if "next_pair" in matrix:
+        sequences = host_sequences(plan, sha)
+        return sequences[0] if sequences else None
+    return producer_pair(plan, sha)
+
+
 def verify_pair(plan, pair, sha, run, attempt):
     if "next_pair" in pair:
-        expected = [signed_sequence(plan, sha)]
+        expected = [signed_sequence(plan, sha), *(host_sequences(plan, sha) or ())]
     elif "build_capabilities" in pair:
         expected = [producer_pair(plan, sha)]
     else:
@@ -193,9 +223,17 @@ def verify_next(pair, env, root):
         raise ValueError("expected a same-source ARM64 signed sequence")
     paths = input_paths(root)
     paths["QA_LEGACY_INSTALLER_DIR"] = root / "legacy-installer-input"
+    # An unsigned initial shard has no module paths. Only a verified
+    # assignment may create them, after the clean checkout was checked.
+    configure = pair["id"] in {"macos-native-shard-1", "macos-native-shard-2"}
     for name, path in paths.items():
-        if env.get(name) != str(path) or path.exists() or path.is_symlink():
+        expected = None if configure else str(path)
+        if env.get(name) != expected or path.exists() or path.is_symlink():
             raise ValueError(f"stale or mismatched native input: {name}")
+    if configure:
+        with open(env["GITHUB_ENV"], "a", encoding="utf-8") as stream:
+            for name, path in paths.items():
+                print(f"{name}={path}", file=stream)
 
 
 def main():

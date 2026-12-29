@@ -5,13 +5,38 @@ from pathlib import Path
 import sys
 
 
+def distributed_shards(plan, outputs):
+    """Only retire the extra job for two exact, independently verifiable assignments."""
+    if (not plan or outputs.get("macos_native_browser") != "true" or outputs.get("macos_extra")
+            or outputs.get("macos_apple_batch") != "true" or not outputs.get("macos_batch")
+            or not outputs.get("macos_shared") or not outputs.get("macos_independent")):
+        return {}
+    from .ci_macos_browser import host_sequences
+    assignments = host_sequences(plan, os.environ["GITHUB_SHA"])
+    if not assignments:
+        return {}
+    result = {}
+    for field, job, pair in zip(("macos_host_matrix", "macos_early"),
+                                ("macos-hosts", "execute-macos-native"), assignments, strict=True):
+        try:
+            matrix = json.loads(outputs.get(field) or "null")
+        except (TypeError, ValueError):
+            return {}
+        if matrix != {"include": [pair]}:
+            return {}
+        result[job] = [row["id"] for p in (pair, pair["next_pair"]) for row in (p, p["followup"])]
+    return result
+
+
 def main():
     needs = json.loads(os.environ["QA_JOB_RESULTS"])
     jobs = {name: job["result"] for name, job in needs.items()}
     outputs = needs.get("plan", {}).get("outputs") or {}
     required = {"macos-hosts"} if os.environ.get("QA_MACOS_BATCH_REQUIRED") == "true" else set()
     selection = Path("qa-ui-auto-report/selection.json")
-    scope = json.loads(selection.read_bytes()).get("scope") if selection.is_file() else None
+    plan = json.loads(selection.read_bytes()) if selection.is_file() else {}
+    scope = plan.get("scope")
+    distributed = distributed_shards(plan, outputs)
     if outputs.get("has_contracts") == "true":
         required.add("native-contracts")
     if scope in {"all", "smoke", "impacted"}:
@@ -31,7 +56,9 @@ def main():
     if outputs.get("macos_apple_batch") == "true":
         required.add("packages-macos-shared")
     if outputs.get("macos_native_browser") == "true":
-        required.update({"execute-macos-native", "execute-macos-native-extra"})
+        required.add("execute-macos-native")
+        if not distributed:
+            required.add("execute-macos-native-extra")
     if outputs.get("macos_peer_matrix"):
         required.add("execute-macos-native-peer")
     for platform in ("linux", "windows", "macos"):
@@ -46,19 +73,36 @@ def main():
         if signing.get("apple_signed") != "true":
             missing["packages-macos-shared"] = ["apple_signed"]
             failures.add("packages-macos-shared")
-    for name, keys in (("macos-hosts", ("runtime_ready", "hosts_built")),
-                       ("macos-exports", ("runtime_ready", "hosts_ready"))):
+    checks = {"macos-hosts": ("runtime_ready", "hosts_built"),
+              "macos-exports": ("runtime_ready", "hosts_ready")}
+    if distributed:
+        # The first gate releases the unsigned peer. The package workflow
+        # must independently verify the runtime AND all candidate uploads.
+        checks["packages-macos-shared"] = checks["macos-exports"]
+        checks["macos-exports"] = ("runtime_ready",)
+        if jobs.get("execute-macos-native-extra") != "skipped":
+            failures.add("execute-macos-native-extra")
+    for name, keys in checks.items():
         if name in required:
             exports = needs.get(name, {}).get("outputs") or {}
             absent = [key for key in keys if exports.get(key) != "true"]
             if absent:
-                missing[name] = absent
+                missing.setdefault(name, []).extend(absent)
                 failures.add(name)
     root = Path("qa-ui-auto-report")
     path = root / "ci-summary.json"
     if path.is_file():
         result = json.loads(path.read_bytes())
         result["job_results"] = jobs
+        if distributed:
+            expected = {e["id"]: len(e["selected_ids"]) for e in plan["entries"]}
+            reported = {e["id"]: sum(e["counts"].values()) for e in result["entries"] if not e["errors"]}
+            for name, labels in distributed.items():
+                absent = [label for label in labels if reported.get(label) != expected[label]]
+                if absent:
+                    failures.add(name)
+                    missing.setdefault(name, []).extend(absent)
+            result["macos_shards_by_job"] = distributed
         for name in sorted(failures):
             result["passed"] = result["report_ok"] = False
             message = f"Workflow job failed: {name} ({jobs.get(name, 'missing')})"

@@ -970,7 +970,7 @@ jobs:
           artifact_key: ${{ inputs.artifact_key }}
           pair: ${{ toJSON(matrix) }}
       - name: Run the second signed macOS pair
-        if: ${{ !cancelled() && matrix.next_pair.id != '' && runner.os == 'macOS' && inputs.operation == 'run' && !inputs.inline_macos_build && inputs.first_release_run == '' && env.QA_BRANCH_ARTIFACTS == 'true' && inputs.head == github.workflow_sha }}
+        if: ${{ !cancelled() && matrix.next_pair.id != '' && runner.os == 'macOS' && inputs.operation == 'run' && (!inputs.inline_macos_build || (steps.runtime-upload.outcome == 'success' && inputs.macos_hosts != '')) && inputs.first_release_run == '' && env.QA_BRANCH_ARTIFACTS == 'true' && inputs.head == github.workflow_sha }}
         uses: ./.github/actions/qa-macos-signed-next
         with:
           head: ${{ inputs.head }}
