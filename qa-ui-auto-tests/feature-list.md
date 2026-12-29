@@ -17396,6 +17396,10 @@ controls:
   selector: '[data-testid="fleet-approve-pty"]'
   kind: interactive
   optional: true
+- id: fleet-acp-recovery
+  selector: '[data-testid="fleet-acp-recovery"]'
+  kind: display
+  optional: true
 - id: fleet-acp-foreground
   selector: '[data-testid="fleet-acp-foreground"]'
   kind: display
@@ -18064,6 +18068,8 @@ R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013
 R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中断回滚、原 WAL 保留和冻结历史。完整归档、三端重启与 Windows 句柄需要相同版本的原生回执。
 
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
+
+R259–R263 的 TC-AGENT-083 区分核对中、已重连和无法核实，检查重连选项与只读计划。真实进程、CLI 及原签名提供商仍需分别取证。
 
 R254–R258 由 TC-AGENT-082 核对公开标题搜索、单条正文独立授权、撤回、过期、切换任务及计划取消。真实笔记、独立 CLI 和原生授权另行取证。
 

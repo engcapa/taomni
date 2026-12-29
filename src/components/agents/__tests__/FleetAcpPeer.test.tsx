@@ -238,3 +238,28 @@ it("requires the exact macOS isolation mode and rejects wider scopes before IPC"
   })).toBe(false);
   expect(requests()).toEqual([]);
 });
+
+it("binds one eligible Linux replay option to the exact host peer without accepting it on text helpers", async () => {
+  const configured = { ...peer, activeResume: true as const };
+  expect(readAcpPeer(configured)).toEqual(configured);
+  for (const invalid of [false, "true", null, 1]) {
+    expect(readAcpPeer({ ...configured, activeResume: invalid })).toBeNull();
+  }
+  for (const isolation of ["macos-wasi-text-v1", "windows-lpac-text-v1"]) {
+    expect(readAcpPeer({ ...configured, isolation })).toBeNull();
+  }
+  window.history.replaceState({}, "", "/?fleetFixture=acp-recovery");
+  await open();
+  change("acp-v2");
+  const notice = screen.getByTestId("fleet-acp-peer");
+  expect(notice).toHaveTextContent("can reconnect once");
+  expect(notice).toHaveTextContent("The prompt is never resent");
+  act(() => setLocale("zh-CN"));
+  expect(notice).toHaveTextContent("可重连一次");
+  fireEvent.click(el("submit"));
+  await screen.findByTestId("fleet-plan-approve");
+  expect(requests()).toEqual([{
+    projectId: "example", objective: "Inspect a fixture", baseRef: "main", leadAgent: "acp-v2",
+    requestedScope: ["worktree:read"], acpPeerRef: "f".repeat(64),
+  }]);
+});

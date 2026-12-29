@@ -6,6 +6,9 @@ use super::*;
 mod background;
 #[path = "acp_entities.rs"]
 mod entities;
+#[cfg(target_os = "linux")]
+#[path = "acp_active_replay.rs"]
+mod recovery;
 pub(super) use entities::Selection;
 #[cfg(target_os = "linux")]
 #[path = "acp_interrupt.rs"]
@@ -17,6 +20,8 @@ pub(super) use interrupt::Interruption;
 pub(super) struct State {
     pub(super) stdio: bool,
     opening: Option<Opening>,
+    #[cfg(target_os = "linux")]
+    recovery: recovery::Replay,
     foreground: Foreground,
     turn: Option<Turn>,
     failed: bool,
@@ -105,6 +110,8 @@ impl State {
         if self.failed || self.opening.is_some() || self.closing.is_some() || self.closed {
             return Err(invalid());
         }
+        #[cfg(target_os = "linux")]
+        self.validate_open(method, params)?;
         match method {
             "session/resume" | "session/new" => {
                 if bound.is_some() {
@@ -188,6 +195,8 @@ impl State {
             self.failed = true;
             return Err(invalid());
         }
+        #[cfg(target_os = "linux")]
+        self.complete_recovery()?;
         Ok(Some(
             returned
                 .map(String::from)
@@ -228,6 +237,8 @@ impl State {
             if open.session.as_deref().is_some_and(|sid| sid != session) {
                 return Ok(());
             }
+            #[cfg(target_os = "linux")]
+            self.recovery.observe(open.replay, kind, update)?;
             if open.replay {
                 if kind == "replay_complete" {
                     open.replay = false;

@@ -47,8 +47,15 @@ pub(crate) fn resolve_bound_caller(
              JOIN tasks t ON d.id = t.active_dispatch_id AND d.task_id = t.id
              JOIN runs r ON t.run_id = r.id
              WHERE d.id = ?1 AND t.run_id = ?2 AND d.epoch = ?3
-               AND d.state = 'active' AND d.fenced_at IS NULL AND r.state = 'active'",
-            params![dispatch_id, run_id, epoch],
+               AND d.state = 'active' AND d.fenced_at IS NULL AND r.state = 'active'
+               AND NOT EXISTS (SELECT 1 FROM sessions s WHERE s.dispatch_id=d.id
+                   AND s.context_generation=d.epoch AND s.foreground_state='reconnecting')
+               AND (d.agent_id!='acp-v2' OR COALESCE((
+                  SELECT e.event_type='dispatch.acp_reconnected' FROM events e
+                  WHERE e.generation=?4 AND e.entity_id=d.id AND e.run_id=t.run_id AND e.revision=d.epoch
+                    AND e.event_type IN ('dispatch.acp_reconnecting','dispatch.acp_reconnected','dispatch.acp_reconnect_failed')
+                  ORDER BY e.seq DESC LIMIT 1),1))",
+            params![dispatch_id, run_id, epoch,store.generation()],
             |r| Ok((r.get(0)?, r.get(1)?)),
         )
         .optional()

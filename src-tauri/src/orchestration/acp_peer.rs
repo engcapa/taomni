@@ -14,6 +14,8 @@ pub(super) struct Pin {
     pub(super) cli_sha256: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     isolation: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    active_resume: Option<bool>,
 }
 
 #[path = "acp_text_plan.rs"]
@@ -85,6 +87,10 @@ pub(super) fn check_claim(
 }
 
 impl Pin {
+    pub(super) fn active_resume(&self) -> bool {
+        cfg!(target_os = "linux") && self.active_resume == Some(true) && self.isolation.is_none()
+    }
+
     pub(super) fn text_only(&self) -> bool {
         self.mac_text() || self.isolation.as_deref() == Some(WINDOWS_TEXT)
     }
@@ -96,6 +102,9 @@ impl Pin {
     pub(super) fn preview(&self) -> Value {
         let mut result =
             serde_json::json!({"name":self.name,"version":self.version,"peerRef":self.binding()});
+        if self.active_resume() {
+            result["activeResume"] = serde_json::json!(true);
+        }
         if self.text_only() {
             result["isolation"] = serde_json::json!(self.isolation);
         }
@@ -181,6 +190,8 @@ impl Pin {
             || !digest(&value.cli_sha256)
             || value.worker_sha256 == value.cli_sha256
             || value.isolation.is_some() && !value.text_only()
+            || value.active_resume.is_some()
+                && (value.active_resume != Some(true) || value.isolation.is_some())
             || value.worker_sha256.bytes().all(|b| b == b'0')
             || value.cli_sha256.bytes().all(|b| b == b'0')
         {
@@ -303,6 +314,20 @@ mod tests {
             assert!(Pin::parse(&v.to_string()).is_err(), "{key}");
         }
         let expected = Pin::parse(&pin().to_string()).unwrap();
+        let mut with_recovery = pin();
+        with_recovery["activeResume"] = json!(true);
+        let pinned = Pin::parse(&with_recovery.to_string()).unwrap();
+        assert_ne!(expected.binding(), pinned.binding());
+        assert_eq!(pinned.active_resume(), cfg!(target_os = "linux"));
+        for mode in [WINDOWS_TEXT, MAC_TEXT] {
+            let mut private = with_recovery.clone();
+            private["isolation"] = json!(mode);
+            assert!(Pin::parse(&private.to_string()).is_err());
+        }
+        for bad in [json!(false), json!("true"), json!(1)] {
+            with_recovery["activeResume"] = bad;
+            assert!(Pin::parse(&with_recovery.to_string()).is_err());
+        }
         let handshake = json!({"protocolVersion":2,"info":{"name":expected.name,"version":expected.version},"capabilities":{"session":{}}});
         expected.verify_info(&handshake).unwrap();
         for (key, bad) in [

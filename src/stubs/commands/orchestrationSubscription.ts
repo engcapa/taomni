@@ -30,6 +30,7 @@ export function subscriptionFixture(
   const textOnly = fixture === "acp-text" || mac;
   const textPeer = (mac ? "e" : "d").repeat(64);
   const ptyReview = fixture === "pty-review" || fixture === "pty-follow";
+  const recovery = fixture === "acp-recovery";
   const notes = fixture === "note-session";
   const job = fixture === "workspace-job" || notes;
   const mysql = fixture === "mysql-session";
@@ -65,7 +66,7 @@ export function subscriptionFixture(
     subscriptionId: `sub-browser-${Date.now()}`,
     // Explicit browser-only renderer fixture. It does not simulate actual
     // provider dispatch or mobile authority.
-    ...((job || databaseReview || fixture === "history-index" || fixture === "checkpoint-quota" || fixture === "run-tools" || fixture === "frozen-run" || fixture === "acp-peer" || textOnly || ptyReview)
+    ...((recovery || job || databaseReview || fixture === "history-index" || fixture === "checkpoint-quota" || fixture === "run-tools" || fixture === "frozen-run" || fixture === "acp-peer" || textOnly || ptyReview)
       ? { windowLabel: "main", capabilities: ["run.tools", "run.plan", "document.proposals"] } : {}),
     ...(fixture === "archived-run" && new URLSearchParams(window.location.search).get("artifacts") === "1"
       ? { windowLabel: "main", capabilities: ["artifact.retirement"] } : {}),
@@ -76,6 +77,7 @@ export function subscriptionFixture(
     ...(fixture === "delegate-plan" ? { windowLabel: "main", capabilities: ["delegate.plan", "run.plan", "run.tools", "model.review"] } : {}),
     ...(textOnly && new URLSearchParams(window.location.search).get("document") === "1"
       ? { windowLabel: "main", capabilities: ["run.tools", "run.plan", "acp.document"] } : {}),
+    ...(recovery ? { windowLabel: "main", capabilities: ["run.plan", "run.tools", "acp.interrupt"] } : {}),
     ...(fixture === "acp-interrupt" ? { windowLabel: "main", capabilities: ["acp.interrupt"] } : {}),
     ...(fixture === "acp-background" ? { windowLabel: "main", capabilities: ["acp.cancel"] } : {}),
     ...(modelReview ? { windowLabel: "main", capabilities: ["run.plan", "run.tools", "model.review", "document.proposals",
@@ -116,6 +118,11 @@ export function subscriptionFixture(
         ? { agentId: "pty:aider", requestedScope: ["worktree:read", "pty.review"],
             dispatchState: "active" as const, state: "running" as const, slotHeld: true } : {}),
       ...(textOnly && task.agentId === "acp-v2" && task.planOnly ? { acpTextPeerRef: textPeer } : {}),
+      ...(recovery && ["T-141", "T-142", "T-143"].includes(task.id)
+        ? { agentId: "acp-v2", state: "running" as const, uiKind: "work" as const, dispatchState: "active" as const,
+          activeDispatchId: task.activeDispatchId ?? "disp-143", slotHeld: true, requestedScope: ["worktree:read"],
+          acpRecovery: task.id === "T-141" ? "reconnecting" as const : task.id === "T-142" ? "reconnected" as const : "unverified" as const,
+          ...(task.id === "T-142" ? { acpInterruption: "available" as const } : {}) } : {}),
       ...(fixture === "acp-interrupt" && ["T-141", "T-142"].includes(task.id)
         ? { agentId: "acp-v2", state: "running" as const, uiKind: "work" as const, dispatchState: "active" as const, slotHeld: true,
             requestedScope: ["worktree:read"], acpInterruption: task.id === "T-141" ? "available" as const : "requested" as const } : {}),
@@ -133,8 +140,8 @@ export function subscriptionFixture(
         lines,
       },
     })),
-    approvals: job || databaseReview || ptyReview || fixture === "acp-interrupt" ? [] : structuredClone(state.approvals),
-    questions: job || databaseReview || ptyReview || fixture === "acp-interrupt" ? [] : structuredClone(state.questions),
+    approvals: recovery || job || databaseReview || ptyReview || fixture === "acp-interrupt" ? [] : structuredClone(state.approvals),
+    questions: recovery || job || databaseReview || ptyReview || fixture === "acp-interrupt" ? [] : structuredClone(state.questions),
     settings: {
       ...(notes ? { publicNotes: true } : job ? { workspaceActions: ["workspace.build", "workspace.test"] } : {}),
       ...(databaseReview ? { objectList: storage, objectSize: storage, objectVerify: storage, sshRevision: remote, sftpVerify: remote, postgresMetadata: !redis && !remote && !storage, mysqlMetadata: mysql, redisKeys: redis, redisFlag: redis } : {}),
@@ -143,6 +150,7 @@ export function subscriptionFixture(
         name: mac ? "wasi-example" : "offline-example", version: "1.0", peerRef: textPeer,
         isolation: mac ? "macos-wasi-text-v1" : "windows-lpac-text-v1",
       } } : {}),
+      ...(recovery ? { acpV2Peer: { name: "review-example", version: "2.1.0", peerRef: "f".repeat(64), activeResume: true } } : {}),
       ...(fixture === "acp-peer" || fixture === "acp-background" || fixture === "acp-interrupt" ? { acpV2Peer: { name: "review-example", version: "2.1.0", peerRef: "c".repeat(64) } } : {}),
       maxConcurrentSlots: state.maxConcurrentSlots,
       activeSlots,

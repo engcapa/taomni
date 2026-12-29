@@ -27,11 +27,30 @@ function NoticeText({ phase }: { phase: Notice }) {
 }
 
 function eligible(task?: OrchestrationTask) {
-  if (!task || task.acpInterruption !== "available" || task.parentTaskId || task.acpBackground
+  if (!task || (task.acpRecovery !== undefined && task.acpRecovery !== "reconnected")
+    || task.acpInterruption !== "available" || task.parentTaskId || task.acpBackground
     || task.planOnly || task.dispatchState !== "active" || !task.slotHeld || !task.activeDispatchId
     || task.state !== "running" || !/^acp-v2(?::.+)?$/i.test(task.agentId.trim())
     || task.requestedScope?.length !== 1 || task.requestedScope[0] !== "worktree:read") return null;
-  return JSON.stringify([task.runId, task.id, task.revision, task.agentId, task.attemptCount, task.activeDispatchId]);
+  return JSON.stringify([task.runId, task.id, task.revision, task.agentId, task.attemptCount, task.activeDispatchId, task.acpRecovery]);
+}
+
+const recoveryLabels = {
+  reconnecting: "orchestration.acpReconnecting",
+  reconnected: "orchestration.acpReconnected",
+  unverified: "orchestration.acpReconnectUnknown",
+} as const;
+
+export function FleetAcpRecovery({ task }: { task: OrchestrationTask }) {
+  const t = useT();
+  const owner = useOrchestrationStore((s) => s.connected && s.windowLabel === "main" && !!s.generation);
+  const locked = useVaultStore((s) => s.state === "locked" || s.transitionPending || s.requiresUnlock);
+  const phase = task.acpRecovery;
+  if (!owner || locked || task.agentId !== "acp-v2" || task.planOnly || !phase || !Object.hasOwn(recoveryLabels, phase)) return null;
+  const invalid = phase === "reconnecting" && (!task.activeDispatchId || !task.slotHeld || task.dispatchState !== "active");
+  const checked = invalid ? "unverified" : phase;
+  return <p data-testid="fleet-acp-recovery" className="text-xs"
+    role={checked === "unverified" ? "alert" : "status"}>{t(recoveryLabels[checked])}</p>;
 }
 
 export function FleetAcpInterrupt({ task }: { task: OrchestrationTask }) {

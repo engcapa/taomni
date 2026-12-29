@@ -184,6 +184,52 @@ impl Owner {
             .min(limit))
     }
 
+    // Reattaching the same read-only transport neither creates a lease nor
+    // extends its deadline. Require the original live grant and Vault epoch.
+    #[cfg(target_os = "linux")]
+    pub(super) fn reconnect(
+        &self,
+        host: &OrchestrationService,
+        store: &OrchestrationStore,
+        claim: &ClaimedDispatch,
+        path: &std::path::Path,
+        epoch: u64,
+    ) -> Result<i64> {
+        use sha2::{Digest, Sha256};
+        let now = self.time(now_ms());
+        if &self.claim != claim
+            || self.agent != "acp-v2"
+            || self.role != PrincipalRole::Worker
+            || self.vault != epoch
+            || self.vault != host.vault_epoch()
+            || host.is_vault_locked()
+            || !self.active(store)?
+            || self.until(store, now)? <= now
+            || self.due(now)
+            || self.billing.is_some()
+        {
+            return Err(unavailable());
+        }
+        let (principal, registered, expiry) = host.leases.current_worker(
+            host.generation(),
+            host.instance_id(),
+            &claim.dispatch_id,
+            u64::try_from(claim.epoch).map_err(|_| unavailable())?,
+            now,
+        )?;
+        let token = super::worker_authority::lease_token(path)?;
+        let digest: [u8; 32] = Sha256::digest(token.trim().as_bytes()).into();
+        if digest != registered
+            || token.strip_suffix('\n') != Some(token.trim())
+            || principal.subject != self.subject
+            || principal.run_id.as_deref() != Some(claim.run_id.as_str())
+            || expiry != self.expires
+        {
+            return Err(unavailable());
+        }
+        Ok(now)
+    }
+
     fn extend(
         &self,
         host: &OrchestrationService,

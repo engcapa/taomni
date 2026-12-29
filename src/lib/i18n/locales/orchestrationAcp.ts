@@ -1,4 +1,8 @@
 export const acpEN = {
+  acpRecoveryPeer: "Configured ACP v2 peer · {name} · {version}. After a disconnect, a verified first turn with read-only workspace access alone can reconnect once. The prompt is never resent.",
+  acpReconnecting: "Checking the original ACP turn. The slot and budget remain reserved. Worker commands are paused.",
+  acpReconnected: "Reconnected to the original ACP turn without resending the prompt. Check the separate task status for completion.",
+  acpReconnectUnknown: "Could not confirm the original ACP turn. The prompt was not resent. Verify the worker and its exit before retrying.",
   acpInterrupt: "Interrupt this turn",
   acpInterruptHint: "Request a stop for the current read-only ACP turn. The execution slot stays in use until the program exits.",
   acpInterruptConfirm: "Interrupt the current foreground turn for task {task}? This sends one cancellation request to the active session. It cannot undo earlier work or resubmit the prompt. Wait for the program to stop.",
@@ -41,6 +45,10 @@ export const acpEN = {
 };
 
 export const acpZHCN: typeof acpEN = {
+  acpRecoveryPeer: "已配置的 ACP v2 程序 · {name} · {version}。断线后，仅有工作树只读权限且已核实的首个回合可重连一次，不重发提示词。",
+  acpReconnecting: "正在核对原 ACP 回合，继续保留执行槽和预算，执行者命令已暂停。",
+  acpReconnected: "已重连原 ACP 回合，未重发提示词。是否完成请查看任务状态。",
+  acpReconnectUnknown: "无法确认原 ACP 回合，未重发提示词。请先核对执行者及退出状态再考虑重试。",
   acpInterrupt: "中断当前回合",
   acpInterruptHint: "请求停止当前只读 ACP 回合。程序退出经确认前仍占用执行槽。",
   acpInterruptConfirm: "中断任务 {task} 当前的前台回合？只会向活动会话发送一次取消请求，不会撤销先前工作或重新提交提示词。请等待程序停止。",

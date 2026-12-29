@@ -1,0 +1,217 @@
+id: TC-AGENT-083
+title: Distinguish active ACP replay from task completion and a missing insertion receipt
+description: Browser-only examples of the supervisor projection. Actual transport loss and replacement require isolated native
+  evidence.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 120
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=acp-recovery
+- vault_first_run: qa-agent-083
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- assert_text:
+    selector: '[data-testid="fleet-acp-recovery"]'
+    contains: The slot and budget remain reserved
+- assert_text:
+    selector: '[data-testid="fleet-acp-recovery"]'
+    contains: Worker commands are paused
+- assert_not_visible: '[data-testid="fleet-acp-interrupt"]'
+- assert_not_visible: '[data-testid="fleet-acp-inspect"]'
+- click: '[data-testid="fleet-task-item-T-142"]'
+- assert_text:
+    selector: '[data-testid="fleet-acp-recovery"]'
+    contains: without resending the prompt
+- assert_text:
+    selector: '[data-testid="fleet-acp-recovery"]'
+    contains: separate task status
+- assert_enabled: '[data-testid="fleet-acp-interrupt"]'
+- click: '[data-testid="fleet-task-item-T-143"]'
+- assert_text:
+    selector: '[data-testid="fleet-acp-recovery"]'
+    contains: Could not confirm the original ACP turn
+- assert_text:
+    selector: '[data-testid="fleet-acp-recovery"]'
+    contains: The prompt was not resent
+- assert_not_visible: '[data-testid="fleet-acp-interrupt"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- assert_text:
+    selector: '[data-testid="fleet-acp-recovery"]'
+    contains: Checking the original ACP turn
+- click: '[data-testid="agents-dispatch-open"]'
+- wait_for: '[data-testid="fleet-new-run-modal"]'
+- fill:
+    selector: '[data-testid="fleet-new-run-project"]'
+    value: example
+- fill:
+    selector: '[data-testid="fleet-new-run-objective"]'
+    value: Inspect a fixture
+- select_option:
+    selector: '[data-testid="fleet-new-run-agent"]'
+    value: acp-v2
+- assert_text:
+    selector: '[data-testid="fleet-acp-peer"]'
+    contains: review-example
+- assert_text:
+    selector: '[data-testid="fleet-acp-peer"]'
+    contains: can reconnect once
+- assert_text:
+    selector: '[data-testid="fleet-acp-peer"]'
+    contains: The prompt is never resent
+- select_option:
+    selector: '[data-testid="fleet-new-run-agent"]'
+    value: Codex
+- assert_not_visible: '[data-testid="fleet-acp-peer"]'
+- select_option:
+    selector: '[data-testid="fleet-new-run-agent"]'
+    value: acp-v2
+- select_option:
+    selector: '[data-testid="fleet-new-run-scope"]'
+    value: read
+- assert_enabled: '[data-testid="fleet-new-run-submit"]'
+- click: '[data-testid="fleet-new-run-submit"]'
+- wait_for: '[data-testid="fleet-plan-approve"]'
+- click: '[data-testid="fleet-plan-cancel"]'
+- assert_not_visible: '[data-testid="fleet-plan-approve"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Inspect the separate states of three read-only turns and ensure a pending or failed replay cannot be mistaken
+      for a successful task.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-KEY-01
+    - UI-I18N-01
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 11
+    - 15
+    - 19
+    checkpoints:
+    - step: 3
+      expectation: The main window is ready.
+    - step: 5
+      expectation: The running task is visible.
+    - step: 7
+      expectation: Hold the existing reservations during synchronization.
+    - step: 8
+      expectation: The new transport has no active worker commands during replay.
+    - step: 9
+      expectation: No decisions on a disconnected actor.
+    - step: 10
+      expectation: Background controls cannot target a disconnected actor.
+    - step: 12
+      expectation: A matching active turn continues.
+    - step: 13
+      expectation: Do not present task completion.
+    - step: 14
+      expectation: The owner may review interruption on the new actor.
+    - step: 16
+      expectation: Treat a failed resume as uncertain.
+    - step: 17
+      expectation: No automatic submission occurred.
+    - step: 18
+      expectation: The failed session cannot accept new controls.
+    - step: 20
+      expectation: The original task still needs synchronization.
+    results:
+    - 3
+    - 5
+    - 7
+    - 8
+    - 9
+    - 10
+    - 12
+    - 13
+    - 14
+    - 16
+    - 17
+    - 18
+    - 20
+  - id: R2
+    requirement: Review the pinned program and optional recovery behavior before authorizing a read-only plan. Cancel before execution.
+    ui_standard:
+    - UI-BTN-01
+    - UI-SEL-01
+    - UI-INP-01
+    - UI-INP-02
+    - UI-DLG-04
+    - UI-KEY-01
+    - UI-I18N-01
+    actions:
+    - 21
+    - 23
+    - 24
+    - 25
+    - 29
+    - 31
+    - 32
+    - 34
+    - 36
+    checkpoints:
+    - step: 22
+      expectation: Open a plan through the normal entry point.
+    - step: 26
+      expectation: Show the host-selected program.
+    - step: 27
+      expectation: The choice discloses the one-time policy.
+    - step: 28
+      expectation: Disclose the non-resubmission rule.
+    - step: 30
+      expectation: The previous policy does not transfer to a different host.
+    - step: 33
+      expectation: A fresh read-only selection can be submitted.
+    - step: 35
+      expectation: A separate plan decision is required.
+    - step: 37
+      expectation: The owner can cancel before any dispatch.
+    - step: 38
+      expectation: No lifecycle errors after switching tasks or peers.
+    results:
+    - 22
+    - 26
+    - 27
+    - 28
+    - 30
+    - 33
+    - 35
+    - 37
+    - 38
+  visual:
+  - check: Review the host option and task status in both languages
+    method: manual
+    reason: Check keyboard selection, IME, focus after cancellation, wrapped status text, both theme and font endpoints, and Vault
+      relock while an old control is open.
+  native:
+  - check: Retained message, original slot and a new physical transport
+    method: external
+    reason: Use the matching Linux CLI and pinned offline ACP peer. Require verified exit of the first process, retained message
+      ID, root replay barrier, current running state, no prompt retry, rejection of an old interruption decision, stop on the new
+      transport and slot release only after confirmed close and exit. A different message ID, pending prompt or truncated frame
+      must not restore worker authority. Separately require the same evidence with a real compatible provider and live user-approved
+      session.
+ui_standard:
+- UI-BTN-01
+- UI-BTN-04
+- UI-DLG-04
+- UI-I18N-01
+- UI-INP-01
+- UI-INP-02
+- UI-KEY-01
+- UI-SEL-01

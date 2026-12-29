@@ -179,3 +179,47 @@ it("requires a matching actual foreground notification receipt, target, lifetime
     expect(interruptSent({ ...receipt, ...patch }, view)).toBe(false);
   }
 });
+
+it("withdraws a pending interruption and requires a new review even if the reconnecting snapshot was skipped", async () => {
+  await open();
+  await ask();
+  update({ acpRecovery: "reconnected" });
+  expect(dialog()).toBeNull();
+  expect(calls()).toEqual([request]);
+  const status = screen.getByTestId("fleet-acp-recovery");
+  expect(status).toHaveTextContent("without resending the prompt");
+  expect(status).toHaveTextContent("separate task status");
+  expect(button()).toBeEnabled();
+  await ask();
+  expect(calls()).toEqual([request, request]);
+  update({ acpRecovery: "reconnecting" });
+  expect(dialog()).toBeNull();
+  expect(screen.queryByTestId("fleet-acp-interrupt")).toBeNull();
+  expect(status).toHaveTextContent("remain reserved");
+  update({ slotHeld: false });
+  expect(status).toHaveTextContent("Could not confirm");
+  act(() => vault.setState({ state: "locked", securityEpoch: 7 }));
+  expect(screen.queryByTestId("fleet-acp-recovery")).toBeNull();
+  expect(calls()).toEqual([request, request]);
+});
+
+it("distinguishes pending, confirmed and unverified original turns without sending a command", async () => {
+  window.history.replaceState({}, "", "/?fleetFixture=acp-recovery");
+  render(<AppDialogProvider><AgentsPlatformView /></AppDialogProvider>);
+  fireEvent.click(await screen.findByTestId("fleet-task-item-T-141"));
+  const phase = () => screen.getByTestId("fleet-acp-recovery");
+  expect(phase()).toHaveTextContent("Worker commands are paused");
+  expect(screen.queryByTestId("fleet-acp-interrupt")).toBeNull();
+  fireEvent.click(screen.getByTestId("fleet-task-item-T-142"));
+  expect(phase()).toHaveTextContent("Reconnected to the original ACP turn");
+  expect(button()).toBeEnabled();
+  fireEvent.click(screen.getByTestId("fleet-task-item-T-143"));
+  expect(phase()).toHaveAttribute("role", "alert");
+  expect(phase()).toHaveTextContent("The prompt was not resent");
+  expect(screen.queryByTestId("fleet-acp-interrupt")).toBeNull();
+  act(() => setLocale("zh-CN"));
+  expect(phase()).toHaveTextContent("无法确认原 ACP 回合");
+  act(() => fleet.setState({ windowLabel: "detached" }));
+  expect(screen.queryByTestId("fleet-acp-recovery")).toBeNull();
+  expect(calls()).toHaveLength(0);
+});

@@ -27,7 +27,7 @@ import type {
 } from "../../lib/orchestration/ipc";
 import { useOrchestrationStore, type DiffAnnotation } from "../../stores/orchestrationStore";
 import { SectionTabs, sectionTab } from "../ui/SectionTabs";
-import { FleetAcpInterrupt } from "./FleetAcpInterrupt";
+import { FleetAcpInterrupt, FleetAcpRecovery } from "./FleetAcpInterrupt";
 import { FleetAcpBackground } from "./FleetAcpBackground";
 import { useVaultStore } from "../../stores/vaultStore";
 import { FleetPtyReview } from "./FleetPtyReview";
@@ -247,7 +247,8 @@ export function FleetTaskDetail({
             <span>{task.attemptCount ? t("orchestration.attempt", { count: task.attemptCount }) : t("orchestration.noGrant")}</span>
             {task.slotHeld != null && <span>{t(task.slotHeld ? "orchestration.slotHeld" : "orchestration.slotFree")}</span>}
           </div>
-          {connected && !readOnly && <FleetAcpBackground task={task} />}
+          {connected && !readOnly && <FleetAcpRecovery task={task} />}
+          {connected && !readOnly && (!task.acpRecovery || task.acpRecovery === "reconnected") && <FleetAcpBackground task={task} />}
           {connected && !readOnly && <FleetAcpInterrupt task={task} />}
           {(task.summary || task.progressNote) && <p className="text-xs text-[var(--taomni-text-muted)]">{task.summary || task.progressNote}</p>}
         </div>

@@ -482,3 +482,7 @@ async fn execute_live(
 #[cfg(test)]
 #[path = "acp_control_hosted.rs"]
 mod hosted;
+
+#[cfg(test)]
+#[path = "acp_reconnect_hosted.rs"]
+mod reconnect_hosted;

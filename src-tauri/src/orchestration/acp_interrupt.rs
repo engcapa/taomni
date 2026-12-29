@@ -36,7 +36,7 @@ impl Interrupt {
 }
 
 impl State {
-    fn running_turn(&self) -> Result<&super::Turn> {
+    pub(super) fn running_turn(&self) -> Result<&super::Turn> {
         let turn = self.turn.as_ref().ok_or_else(invalid)?;
         if self.failed
             || self.closed

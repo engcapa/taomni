@@ -281,12 +281,14 @@ async fn drain_stopping_workers(
     }
 }
 
-async fn spawn_worker_pump(
+pub(super) async fn spawn_worker_pump(
     supervisor: Arc<OrchestrationSupervisor>,
     dispatch_id: String,
     cancel: CancellationToken,
 ) -> Option<tokio::task::JoinHandle<()>> {
     let (actor, agent_id, mut rx) = supervisor.take_unpumped_worker(&dispatch_id).await?;
+    #[cfg(target_os = "linux")]
+    let mut actor = actor;
     Some(tokio::spawn(async move {
         if !actor.pending_permissions().is_empty() {
             if let Err(err) = supervisor
@@ -313,6 +315,21 @@ async fn spawn_worker_pump(
                     match res {
                         Ok(env) => {
                             if !supervisor.owns_actor(&dispatch_id, &actor).await { break; }
+                            #[cfg(target_os="linux")]
+                            if matches!(&env.event,super::adapters::AdapterEvent::Disconnected{reason} if reason=="acp_transport_closed"){
+                                let reattached=tokio::select!{
+                                    biased;
+                                    _=cancel.cancelled()=>break,
+                                    link=super::acp_actor::reconnect::try_reconnect(
+                                        &supervisor,&dispatch_id,&actor,&env,
+                                    )=>link,
+                                };
+                                if let Some((replacement,events))=reattached{
+                                    actor=replacement;
+                                    rx=events;
+                                    continue;
+                                }
+                            }
                             match supervisor
                                 .handle_actor_event(&dispatch_id, &agent_id, &actor, env, "main")
                                 .await

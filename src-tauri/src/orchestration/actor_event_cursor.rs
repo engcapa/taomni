@@ -35,6 +35,20 @@ impl ActorEventCursor {
             && !self.ended_turns.contains(turn)
     }
 
+    #[cfg(target_os = "linux")]
+    pub(super) fn reconnecting(&self, env: &AdapterEventEnvelope) -> bool {
+        self.last_seq.checked_add(1) == Some(env.source_seq)
+            && env.turn_ref.as_ref().is_some_and(|turn| {
+                self.controls(
+                    env.attempt_epoch,
+                    env.context_generation,
+                    &env.session_ref,
+                    turn,
+                )
+            })
+            && matches!(&env.event, AdapterEvent::Disconnected{reason} if reason=="acp_transport_closed")
+    }
+
     pub(super) fn accepts(&mut self, env: &AdapterEventEnvelope) -> bool {
         if env.attempt_epoch != self.launch_epoch
             || env.context_generation != self.generation

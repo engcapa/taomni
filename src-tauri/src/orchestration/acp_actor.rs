@@ -8,8 +8,15 @@
 //! - v2: separate capability negotiation rejecting v1 masquerading; idle is driven by real-time
 //!   `state_update` notifications rather than v1 prompt return.
 
+#[path = "acp_reader.rs"]
+mod reader;
+#[cfg(target_os = "linux")]
+#[path = "acp_reconnect.rs"]
+pub(super) mod reconnect;
 #[path = "acp_session.rs"]
 mod session;
+#[path = "acp_transport.rs"]
+mod transport;
 #[path = "acp_v2.rs"]
 mod v2;
 use super::acp_permission_options::Options;
@@ -148,214 +155,15 @@ impl AcpActor {
 
         let writer_task = writer::start(stdin, writer_rx, stopped.clone());
 
-        let r_shared = shared.clone();
-        let r_events = events_tx.clone();
-        let r_writer = writer_tx.clone();
-        let reader_stopped = stopped.clone();
-        let epoch = plan.attempt_epoch;
-        let gen_id = plan.context_generation;
-        let reader_task = tokio::spawn(async move {
-            let mut reader = BufReader::new(stdout);
-            let mut buf = Vec::new();
-            loop {
-                buf.clear();
-                match read_bounded_line(&mut reader, &mut buf, MAX_STDOUT_LINE_BYTES).await {
-                    Ok(LineRead::Eof) | Ok(LineRead::Truncated) | Err(_) => break,
-                    Ok(LineRead::Line) => {
-                        let line = String::from_utf8_lossy(&buf);
-                        let Ok(val) = serde_json::from_str::<Value>(line.trim()) else {
-                            continue;
-                        };
-                        let has_id = val.get("id").is_some_and(|v| !v.is_null());
-                        let method = val.get("method").and_then(Value::as_str);
-                        let v2 = plan.requested_version == AcpProtocolVersion::V2;
-                        if v2 && val["jsonrpc"] != "2.0" {
-                            break;
-                        }
-                        if v2 && !has_id && method == Some("session/update") {
-                            let mut st = r_shared.lock().unwrap_or_else(|e| e.into_inner());
-                            let bound = st.session_id.clone();
-                            if st.v2.observe(&val["params"], bound.as_deref()).is_err() {
-                                break;
-                            }
-                            st.v2_events(&r_events, epoch, gen_id, false);
-                            continue;
-                        }
-                        if v2 && !has_id && method == Some("$/cancel_request") {
-                            let request = &val["params"]["requestId"];
-                            let mut st = r_shared.lock().unwrap_or_else(|e| e.into_inner());
-                            let before = st.pending_permissions.len();
-                            st.pending_permissions
-                                .retain(|_, (p, _)| p.raw_request_id != *request);
-                            if before != st.pending_permissions.len() {
-                                let _=r_writer.send(json!({"jsonrpc":"2.0","id":request,"error":{"code":-32800,"message":"Cancelled"}}).to_string().into());
-                            }
-                            continue;
-                        }
-                        if let Some(session) =
-                            val.pointer("/params/sessionId").and_then(Value::as_str)
-                        {
-                            let st = r_shared.lock().unwrap_or_else(|e| e.into_inner());
-                            if st.session_id.as_deref() != Some(session) {
-                                if has_id {
-                                    let _=r_writer.send(json!({"jsonrpc":"2.0","id":val["id"],"error":{"code":-32602,"message":"session mismatch"}}).to_string().into());
-                                }
-                                continue;
-                            }
-                        }
-                        match (has_id, method) {
-                            (true, None) => {
-                                if let Some(id) = val.get("id").and_then(Value::as_u64) {
-                                    let mut st = r_shared.lock().unwrap_or_else(|e| e.into_inner());
-                                    let tx = st.pending_rpc.remove(&id);
-                                    if let Some(tx) = tx {
-                                        let res = if let Some(err) = val.get("error") {
-                                            Err(err.to_string())
-                                        } else {
-                                            Ok(val.get("result").cloned().unwrap_or(Value::Null))
-                                        };
-                                        if v2 && res.is_ok() {
-                                            if st.v2.closing(id)
-                                                && !st.pending_permissions.is_empty()
-                                            {
-                                                let _ =
-                                                    tx.send(Err("unresolved permissions".into()));
-                                                continue;
-                                            }
-                                            match st.v2.complete_open(id, &val["result"]) {
-                                                Ok(Some(sid)) => st.session_id = Some(sid),
-                                                Ok(None) => {}
-                                                Err(_) => {
-                                                    let _ = tx
-                                                        .send(Err("unsynchronized session".into()));
-                                                    continue;
-                                                }
-                                            }
-                                        }
-                                        let _ = tx.send(res);
-                                    }
-                                }
-                            }
-                            (true, Some("session/request_permission")) if text_only => {
-                                let _ = r_writer.send(
-                                    json!({"jsonrpc":"2.0","id":val["id"],
-                                    "error":{"code":-32601,"message":"tools disabled"}})
-                                    .to_string()
-                                    .into(),
-                                );
-                            }
-                            (true, Some("session/request_permission")) => {
-                                let raw_id = val["id"].clone();
-                                let id_str = raw_id
-                                    .as_str()
-                                    .map(ToOwned::to_owned)
-                                    .unwrap_or_else(|| raw_id.to_string());
-                                let params = val.get("params").cloned().unwrap_or(json!({}));
-                                let Some(options) = Options::parse(&params["options"]) else {
-                                    let _ = r_writer.send(json!({"jsonrpc":"2.0","id":raw_id,"error":{"code":-32602,"message":"invalid permission options"}}).to_string().into());
-                                    continue;
-                                };
-                                let (title, call) = if v2 {
-                                    let Some(binding) = v2::permission(&params) else {
-                                        let _=r_writer.send(json!({"jsonrpc":"2.0","id":raw_id,"error":{"code":-32602,"message":"invalid permission subject"}}).to_string().into());
-                                        continue;
-                                    };
-                                    binding
-                                } else {
-                                    (
-                                        params
-                                            .pointer("/toolCall/title")
-                                            .and_then(Value::as_str)
-                                            .unwrap_or("acp_tool"),
-                                        params
-                                            .pointer("/toolCall/toolCallId")
-                                            .and_then(Value::as_str)
-                                            .unwrap_or_default(),
-                                    )
-                                };
-                                let tool_name = title.to_owned();
-                                let call_id = Some(call.to_owned());
-                                {
-                                    let mut st = r_shared.lock().unwrap_or_else(|e| e.into_inner());
-                                    if st
-                                        .session_id
-                                        .as_deref()
-                                        .is_none_or(|sid| params["sessionId"].as_str() != Some(sid))
-                                        || st.active_prompt.is_none()
-                                        || (v2 && !st.v2.can_request())
-                                        || call_id.as_deref().is_none_or(str::is_empty)
-                                        || st
-                                            .pending_permissions
-                                            .values()
-                                            .any(|(p, _)| p.raw_request_id == raw_id)
-                                    {
-                                        let _ = r_writer.send(json!({"jsonrpc":"2.0","id":raw_id,"error":{"code":-32602,"message":"unbound or duplicate permission request"}}).to_string().into());
-                                        continue;
-                                    }
-                                    let key = PermissionKey {
-                                        actor_generation: gen_id,
-                                        provider_request_id: id_str,
-                                        session_ref: st.session_id.clone().unwrap_or_default(),
-                                        turn_ref: st.active_prompt.map(|id| format!("acp-{id}")),
-                                        tool_call_id: call_id,
-                                    };
-                                    st.pending_permissions.insert(
-                                        key.clone(),
-                                        (
-                                            PendingPermission {
-                                                key,
-                                                raw_request_id: raw_id.clone(),
-                                                tool_name: tool_name.clone(),
-                                                tool_input: params,
-                                            },
-                                            options.clone(),
-                                        ),
-                                    );
-                                }
-                                emit_acp(
-                                    &r_shared,
-                                    &r_events,
-                                    epoch,
-                                    gen_id,
-                                    AdapterEvent::RequiresAction {
-                                        request_id: raw_id,
-                                        tool_name,
-                                        offered_options: options.ids(),
-                                    },
-                                );
-                            }
-                            (true, Some(other)) => {
-                                let err_resp = json!({
-                                    "jsonrpc": "2.0",
-                                    "id": val["id"],
-                                    "error": { "code": -32601, "message": format!("unsupported ACP request {other}") }
-                                })
-                                .to_string();
-                                let _ = r_writer.send(err_resp.into());
-                            }
-                            _ => {}
-                        }
-                    }
-                }
-            }
-            let mut st = r_shared.lock().unwrap_or_else(|e| e.into_inner());
-            // Dropping pending senders marks delivery unknown on EOF.
-            st.pending_rpc.clear();
-            st.v2.disconnect();
-            st.pending_permissions.clear();
-            drop(st);
-            if !reader_stopped.load(Ordering::Acquire) {
-                emit_acp(
-                    &r_shared,
-                    &r_events,
-                    epoch,
-                    gen_id,
-                    AdapterEvent::Disconnected {
-                        reason: "acp_transport_closed".into(),
-                    },
-                );
-            }
-        });
+        let reader_task = reader::start(
+            &plan,
+            stdout,
+            text_only,
+            shared.clone(),
+            events_tx.clone(),
+            writer_tx.clone(),
+            stopped.clone(),
+        );
 
         let actor = Self {
             attempt_epoch: plan.attempt_epoch,
@@ -706,20 +514,12 @@ impl AcpActor {
             }
             *close = Some(verified);
         }
-        self.stopped.store(true, Ordering::Release);
-        let _ = self.writer_tx.send(String::new().into());
-        if let Some(h) = self.writer_task.lock().await.take() {
-            let _ = tokio::time::timeout(Duration::from_millis(400), h).await;
-        }
-        let mut proof = self.child.lock().await.stop().await;
+        let mut proof = self.stop_transport().await;
         // A local process exit alone cannot verify a session that might
         // still own detached work. Never release its accounting hold.
         if *close == Some(false) {
             proof.confirmed_exited = false;
             proof.liveness = super::adapters::LivenessState::Unverifiable;
-        }
-        if let Some(h) = self.reader_task.lock().await.take() {
-            let _ = tokio::time::timeout(Duration::from_secs(1), h).await;
         }
         proof
     }

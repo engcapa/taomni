@@ -4224,6 +4224,7 @@
 - `[data-testid="fleet-acp-notice"]` — display [optional] — F-WS-6.fleet-acp-notice
 - `[data-testid="fleet-pty-plan"]` — display [optional] — F-WS-6.fleet-pty-plan
 - `[data-testid="fleet-approve-pty"]` — interactive [optional] — F-WS-6.fleet-approve-pty
+- `[data-testid="fleet-acp-recovery"]` — display [optional] — F-WS-6.fleet-acp-recovery
 - `[data-testid="fleet-acp-foreground"]` — display [optional] — F-WS-6.fleet-acp-foreground
 - `[data-testid="fleet-acp-interrupt"]` — interactive [optional] — F-WS-6.fleet-acp-interrupt
 - `[data-testid="fleet-acp-interrupt-notice"]` — display [optional] — F-WS-6.fleet-acp-interrupt-notice

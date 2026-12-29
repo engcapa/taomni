@@ -300,6 +300,12 @@ jobs:
             timeout 5m cargo test --locked --lib orchestration_native_acp_individual_controls_preserve_siblings_and_slot -- --ignored --test-threads=1 2>&1 | tee ../evidence/acp-background.log
             grep -F 'orchestration_native_acp_individual_controls_preserve_siblings_and_slot ... ok' ../evidence/acp-background.log
             grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/acp-background.log
+            install -m 700 tests/fixtures/acp-reconnect.py "$TAOMNI_ORCH_ACP_BIN"
+            peer_sha="$(sha256sum "$TAOMNI_ORCH_ACP_BIN" | cut -d' ' -f1)"
+            export TAOMNI_ORCH_ACP_V2_PIN="$(printf '{"name":"reconnect.qa","version":"1.0","workerSha256":"%s","cliSha256":"%s","activeResume":true}' "$peer_sha" "$cli_sha")"
+            timeout 5m cargo test --locked --lib orchestration_native_acp_reconnects_without_repeating_the_inserted_message -- --ignored --test-threads=1 2>&1 | tee ../evidence/acp-reconnect.log
+            grep -F 'orchestration_native_acp_reconnects_without_repeating_the_inserted_message ... ok' ../evidence/acp-reconnect.log
+            grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/acp-reconnect.log
           )
           timeout 5m cargo test --locked --lib orchestration_native_pty_dispatch_reads_reviews_and_exits_without_host_lease -- --ignored --test-threads=1 2>&1 | tee ../evidence/pty-session.log
           grep -F 'orchestration_native_pty_dispatch_reads_reviews_and_exits_without_host_lease ... ok' ../evidence/pty-session.log
@@ -332,6 +338,13 @@ jobs:
           cargo test --locked --lib orchestration -- --test-threads=1 --show-output \
             2>&1 | tee ../evidence/unit-regressions.log
           grep -F 'temp_index_checkpoint_restores_managed_worktree_and_enforces_r3_03_in_place_guards ... ok' ../evidence/unit-regressions.log
+          grep -F 'r259_replay_binds_one_retained_message_and_only_the_new_live_end_can_finish_it ... ok' ../evidence/unit-regressions.log
+          grep -F 'r259_replay_rejects_foreign_newer_missing_or_unconfirmed_messages_and_ambiguous_state ... ok' ../evidence/unit-regressions.log
+          grep -F 'r259_only_an_inserted_echoed_running_root_without_interrupt_can_transfer_once ... ok' ../evidence/unit-regressions.log
+          grep -F 'r259_dispatch_blocks_cli_and_retains_the_same_slot_and_budget_until_reattachment ... ok' ../evidence/unit-regressions.log
+          grep -F 'r259_recovery_refuses_changed_owner_task_scope_session_peer_and_prior_interrupt ... ok' ../evidence/unit-regressions.log
+          grep -F 'r259_same_original_lease_must_be_current_and_a_vault_transition_ends_the_attempt ... ok' ../evidence/unit-regressions.log
+          grep -F 'r259_replacement_turn_never_accepts_an_event_from_the_lost_physical_transport ... ok' ../evidence/unit-regressions.log
           grep -F 'r254_public_notes_only_deliver_the_reviewed_projection_once_on_the_exact_lease ... ok' ../evidence/unit-regressions.log
           grep -F 'r254_unlabelled_linked_unsafe_duplicate_or_excess_notes_never_reach_a_review ... ok' ../evidence/unit-regressions.log
           grep -F 'r254_notes_mutation_even_if_reverted_revokes_preview_ready_result_and_live_grant ... ok' ../evidence/unit-regressions.log

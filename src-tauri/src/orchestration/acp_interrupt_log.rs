@@ -136,9 +136,14 @@ impl OrchestrationStore {
                 .as_str()
                 .is_some_and(crate::orchestration::acp_peer::requested)
                 && let Some(id) = task["id"].as_str()
-                && let Some(latest) = self.latest_interrupt(id)?
             {
-                task["acpInterruption"] = Value::String(latest.phase.into());
+                let recovery = self.acp_recovery_status(id)?;
+                if let Some(latest) = self.latest_interrupt(id)? {
+                    task["acpInterruption"] = Value::String(latest.phase.into());
+                }
+                if let Some(phase) = recovery {
+                    task["acpRecovery"] = Value::String(phase.into());
+                }
             }
         }
         Ok(())
