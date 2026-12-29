@@ -23360,6 +23360,8 @@ TC-BV2-OFFLINE-RESTART-001 exercises full Windows shutdown after an explicit dis
 
 TC-BV2-OFFLINE-TEMP-001 opens a ZIP member from Explorer in the offline HTML owner. Check the read-only editor, disabled save and Code actions, refresh, switching to the archive and back, two distinct temporary copies and absence of each file after its final close. Preserve the original ZIP digest and exclude the copy from recents, drafts and recovery.
 
+TC-BV2-OFFLINE-TEMP-002 moves a read-only ZIP member to a native child, compares both windows' observed paths and source hashes, and requires cleanup after closing both a rendered and an unopened reference. The archive stays unchanged and neither temporary path may be recovered.
+
 TC-BV2-OFFLINE-FILE-001 saves a local File session without opening it, then checks that an explicit open, project tree selection and reactivation share a single offline report, one recent file and the original dirty source. Closing discards the approved draft without changing the saved session or source bytes.
 
 TC-BV2-OFFLINE-PICK-001 (Browser) and TC-BV2-OFFLINE-PICK-002 (Native) check cancellation, a rejected text file and an explicit HTML selection on the recovery home. A keyboard close must leave the unrelated recovery reference intact. Both file digests must remain unchanged.

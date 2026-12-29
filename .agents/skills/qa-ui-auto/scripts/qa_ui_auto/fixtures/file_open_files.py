@@ -82,7 +82,7 @@ def setup(ctx: Any) -> None:
         from ..html_asset_observation import asset_files
         files.update(asset_files())
         ctx.values["file_open_assets_sha"] = hashlib.sha256(files["asset-check.htm"]).hexdigest()
-    if ctx.case_id == "TC-BV2-OFFLINE-TEMP-001":
+    if ctx.case_id in {"TC-BV2-OFFLINE-TEMP-001", "TC-BV2-OFFLINE-TEMP-002"}:
         report = (b'<!doctype html><meta charset="utf-8"><h1>Offline ZIP report</h1>'
                   b'<img src="sibling.png" alt="No sibling access">'
                   b'<script>document.body.replaceChildren()</script>')

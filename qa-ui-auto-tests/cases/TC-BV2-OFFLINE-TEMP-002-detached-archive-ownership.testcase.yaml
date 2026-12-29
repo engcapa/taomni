@@ -1,0 +1,149 @@
+id: TC-BV2-OFFLINE-TEMP-002
+title: A detached ZIP preview keeps its exact read-only copy until its last window closes
+description: >-
+  TASK-01C. Transfer a ZIP member from Explorer to a real offline window.
+  Verify the pending path, explicit reopen, original bytes, read-only editor
+  and cleanup. Repeat with a different copy and close before giving the
+  child permission to display it.
+modes: [native]
+native_platforms: [Windows, Linux]
+covers: [F-FILEOPEN-1, F-EXPLORER-1, F-BROWSER-1]
+fixtures: [reset_db, file_open_files]
+tags: [p0, regression, local, archive, temporary-file, lifecycle, native]
+ui_standard: [UI-SRF-01, UI-TAB-03, UI-WIN-02, UI-TAB-01, UI-DST-02, UI-BTN-09, UI-TAB-05]
+timeout_sec: 240
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: bv2-detached-archive
+- reload_window: null
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
+- press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- dblclick: '[data-testid="explorer-file-row"][data-name="reports.zip"]'
+- wait_for: '[data-testid="archive-entry"][data-name="review/static.htm"]'
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/reports.zip', sha256: '${fixture.file_open_zip_sha}'}
+- click: '[data-testid="archive-entry"][data-name="review/static.htm"] [data-testid="archive-preview"]'
+- wait_for: '[data-testid="html-preview"][data-loaded="true"][data-local-source="remote-temp"]'
+- assert_file_open_bytes: {selector: '[data-testid="html-preview"][data-local-source="remote-temp"]', remember: live, sha256: '${fixture.file_open_zip_member_sha}'}
+- record_browser_tabs: {label: live}
+- assert_browser_tabs: {count: 1, active_kind: local, active_title_contains: static.htm, unique_ids: true, surface_detached: false}
+- click: '[data-testid="html-mode-split"]'
+- wait_for: '[data-testid="html-source"] .cm-content'
+- assert_attribute: {selector: '[data-testid="html-source"] .cm-content', name: contenteditable, equals: 'false'}
+- click: '[data-testid="html-detach-group"]'
+- switch_window: {selector: '[data-testid="html-preview-window"]', timeout_sec: 60}
+- wait_for: '[data-testid="html-needs-open"]'
+- assert_browser_tabs: {same_ids_as: live, same_active_as: live, phases: [pending], surface_detached: true}
+- assert_text: {selector: '[data-testid="html-needs-open-path"]', contains: static.htm}
+- assert_count: {selector: '[data-testid="html-frame"], [data-testid="html-source"], [data-testid="browser-workspace"]', equal: 0}
+- assert_file_open_bytes: {remember: live, sha256: '${fixture.file_open_zip_member_sha}'}
+- switch_window: {selector: '[data-testid="sidebar-rail"]', timeout_sec: 30}
+- wait_for: '[data-testid="archive-entry"][data-name="review/static.htm"]'
+- assert_count: {selector: '[data-testid="html-document-tab"], [data-testid="html-frame"], [data-testid="side-tab-html-preview"]', equal: 0}
+- switch_window: {selector: '[data-testid="html-preview-window"]', timeout_sec: 30}
+- click: '[data-testid="html-needs-open-open"]'
+- wait_for: '[data-testid="html-preview"][data-loaded="true"][data-local-source="remote-temp"]'
+- assert_browser_tabs: {same_ids_as: live, same_active_as: live, phases: [ready], surface_detached: true}
+- assert_attribute: {selector: '[data-testid="html-frame"]', name: sandbox, equals: allow-scripts}
+- assert_text: {selector: '[data-testid="html-network-banner"]', contains: Page scripts are disabled}
+- assert_text: {selector: '[data-testid="html-network-banner"]', contains: Network requests blocked}
+- assert_text: {selector: '[data-testid="html-readonly-reason"]', contains: Read-only archive entry}
+- wait_for: '[data-testid="html-source"] .cm-content'
+- assert_text: {selector: '[data-testid="html-source"]', contains: Offline ZIP report}
+- assert_attribute: {selector: '[data-testid="html-source"] .cm-content', name: contenteditable, equals: 'false'}
+- assert_disabled: '[data-testid="html-save-refresh"]'
+- assert_disabled: '[data-testid="html-workspace-open"]'
+- assert_file_open_bytes: {selector: '[data-testid="html-preview"][data-local-source="remote-temp"]', remember: child, same_path_as: live, sha256: '${fixture.file_open_zip_member_sha}'}
+- click: '[data-testid="html-refresh"]'
+- wait_for: '[data-testid="html-preview"][data-loaded="true"]'
+- assert_file_open_bytes: {remember: live, sha256: '${fixture.file_open_zip_member_sha}'}
+- assert_disabled: '[data-testid="html-save-refresh"]'
+- screenshot: offline-archive-detached.png
+- assert_no_runtime_errors: null
+- switch_window: {selector: '[data-testid="sidebar-rail"]', close_with: '[data-testid="window-close"]', timeout_sec: 30}
+- wait_for: '[data-testid="archive-entry"][data-name="review/static.htm"]'
+- assert_file_open_bytes: {remember: live, absent: true}
+- assert_file_open_bytes: {remember: child, absent: true}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/reports.zip', sha256: '${fixture.file_open_zip_sha}'}
+- click: '[data-testid="archive-entry"][data-name="review/static.htm"] [data-testid="archive-preview"]'
+- wait_for: '[data-testid="html-preview"][data-loaded="true"][data-local-source="remote-temp"]'
+- assert_file_open_bytes: {selector: '[data-testid="html-preview"][data-local-source="remote-temp"]', remember: fresh, sha256: '${fixture.file_open_zip_member_sha}'}
+- assert_file_open_bytes: {remember: live, absent: true}
+- record_browser_tabs: {label: pending}
+- click: '[data-testid="html-detach-group"]'
+- switch_window: {selector: '[data-testid="html-preview-window"]', timeout_sec: 60}
+- wait_for: '[data-testid="html-needs-open"]'
+- assert_browser_tabs: {count: 1, same_ids_as: pending, same_active_as: pending, phases: [pending], surface_detached: true}
+- assert_count: {selector: '[data-testid="html-frame"], [data-testid="html-source"]', equal: 0}
+- assert_file_open_bytes: {remember: fresh, sha256: '${fixture.file_open_zip_member_sha}'}
+- assert_no_runtime_errors: null
+- switch_window: {selector: '[data-testid="sidebar-rail"]', close_with: '[data-testid="html-needs-open-remove"]', timeout_sec: 30}
+- wait_for: '[data-testid="archive-entry"][data-name="review/static.htm"]'
+- assert_file_open_bytes: {remember: fresh, absent: true}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/reports.zip', sha256: '${fixture.file_open_zip_sha}'}
+- assert_count: {selector: '[data-testid="html-document-tab"], [data-testid="html-pending-card"], [data-testid="side-tab-html-preview"]', equal: 0}
+- eval_readonly: {expression: '!(localStorage.getItem("taomni.notepad.recentFiles.v1") || "").includes("static.htm") && !(localStorage.getItem("taomni.browser.localHtmlPending.v1") || "").includes("static.htm") && !(localStorage.getItem("taomni.viewer.drafts.v1") || "").includes("static.htm")', expect_truthy: true}
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: V-02-HANDOFF
+    requirement: Moving a read-only preview retains the same temporary file and original document identity. The recipient must request a fresh render.
+    ui_standard: [UI-SRF-01, UI-TAB-03, UI-WIN-02, UI-TAB-01]
+    actions: [1, 2, 3, 4, 6, 7, 8, 9, 12, 17, 20, 21, 27, 30, 31]
+    checkpoints:
+    - {step: 11, expectation: 'The source archive matches the fixture.'}
+    - {step: 14, expectation: 'The observed main copy is the selected HTML member without siblings.'}
+    - {step: 16, expectation: 'Main owns a single offline document before detach.'}
+    - {step: 19, expectation: 'The source cannot be edited before the move.'}
+    - {step: 23, expectation: 'The original ID is pending in the new window.'}
+    - {step: 24, expectation: 'The pending path identifies the moved member.'}
+    - {step: 25, expectation: 'Transferring ownership cannot load content or start the online workspace.'}
+    - {step: 26, expectation: 'The registered copy survives the pending transfer.'}
+    - {step: 29, expectation: 'Main has returned to the archive without retaining the moved tab.'}
+    - {step: 33, expectation: 'Explicit reopen renders only the moved document.'}
+    results: [11, 14, 16, 19, 23, 24, 25, 26, 29, 33]
+  - id: V-02-READONLY
+    requirement: Only one read-only member survives the transfer. Closing the live child removes its copy without changing the archive.
+    ui_standard: [UI-DST-02, UI-BTN-09, UI-TAB-05, UI-WIN-02]
+    actions: [44, 50]
+    checkpoints:
+    - {step: 34, expectation: 'The renderer still uses an opaque sandbox.'}
+    - {step: 35, expectation: 'Author scripts remain disabled.'}
+    - {step: 36, expectation: 'The copy has no network permission.'}
+    - {step: 37, expectation: 'The child explains the restriction.'}
+    - {step: 39, expectation: 'The child displays the selected source.'}
+    - {step: 40, expectation: 'Split view retained read-only ownership.'}
+    - {step: 41, expectation: 'Saving cannot modify the archive.'}
+    - {step: 42, expectation: 'The read-only copy cannot become a writable editor.'}
+    - {step: 43, expectation: 'The child displays the exact member with no extracted sibling.'}
+    - {step: 46, expectation: 'Refresh keeps the main copy intact.'}
+    - {step: 47, expectation: 'Refresh preserves read-only behavior.'}
+    - {step: 49, expectation: 'The recipient reports no errors.'}
+    - {step: 52, expectation: 'The original registered file was deleted after final close.'}
+    - {step: 53, expectation: 'The observed child file is gone.'}
+    - {step: 54, expectation: 'Closing the active child did not modify the archive.'}
+    results: [34, 35, 36, 37, 39, 40, 41, 42, 43, 46, 47, 49, 52, 53, 54]
+  - id: V-02-PENDING
+    requirement: A second selection uses a new copy. Dismissing the pending child must release its file even if the report never renders.
+    ui_standard: [UI-TAB-05, UI-WIN-02, UI-SRF-01]
+    actions: [55, 60, 61, 67]
+    checkpoints:
+    - {step: 57, expectation: 'The fresh copy contains the original member and no sibling.'}
+    - {step: 58, expectation: 'The old temporary path was not reused.'}
+    - {step: 63, expectation: 'The second document has only one pending owner.'}
+    - {step: 64, expectation: 'No automatic reopen occurred.'}
+    - {step: 65, expectation: 'The file still exists while the pending reference is visible.'}
+    - {step: 66, expectation: 'The pending window reports no errors.'}
+    - {step: 69, expectation: 'Dismissing an unopened reference releases its file.'}
+    - {step: 70, expectation: 'Both transfer paths preserve the original ZIP.'}
+    - {step: 71, expectation: 'The sender did not silently reclaim a temporary document.'}
+    - {step: 72, expectation: 'Neither temporary copy was persisted as a draft, recent file or recovery reference.'}
+    - {step: 73, expectation: 'The original main window reports no errors.'}
+    results: [57, 58, 63, 64, 65, 66, 69, 70, 71, 72, 73]
+  native:
+  - {check: Transfer and release, method: automated, reason: Compare the original and detached document IDs and read the captured temporary file before and after both native window closes.}
+  visual:
+  - {check: Detached read-only document, method: manual, reason: 'Inspect the read-only source, blocked network notice and rendered report in the child window.'}

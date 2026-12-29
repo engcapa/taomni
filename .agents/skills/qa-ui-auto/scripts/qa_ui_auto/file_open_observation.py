@@ -45,8 +45,15 @@ def single_archive_entry(ctx: Any, mode: str, path: str) -> bool:
 
 
 def validate(args: Any) -> dict:
-    if not isinstance(args, dict) or set(args) - {"path", "selector", "remember", "absent", "equals", "sha256", "timeout_sec"}:
+    if not isinstance(args, dict) or set(args) - {
+        "path", "selector", "remember", "same_path_as", "absent", "equals", "sha256", "timeout_sec",
+    }:
         raise StepError("assert_file_open_bytes: expected path/selector/remember with equals, sha256 or absent")
+    if "same_path_as" in args and (
+        not isinstance(args["same_path_as"], str) or not args["same_path_as"].strip()
+        or not args.get("selector") or "path" in args or "absent" in args
+    ):
+        raise StepError("assert_file_open_bytes: same_path_as needs a live selector and an earlier label")
     if sum(key in args for key in ("equals", "sha256", "absent")) != 1:
         raise StepError("assert_file_open_bytes: one byte postcondition is required")
     if "sha256" in args and not re.fullmatch(r"[a-f0-9]{64}", str(args["sha256"])):
@@ -67,7 +74,7 @@ def run(ctx: Any, args: Any, *, mode: str) -> str:
         ctx._file_open_paths = {}
     path = args.get("path")
     observed_temp = False
-    archive_copy = (ctx.case_dir.name == "TC-BV2-OFFLINE-TEMP-001"
+    archive_copy = (ctx.case_dir.name in {"TC-BV2-OFFLINE-TEMP-001", "TC-BV2-OFFLINE-TEMP-002"}
                     and args.get("selector") == '[data-testid="html-preview"][data-local-source="remote-temp"]')
     if args.get("selector"):
         attribute = "data-local-path" if archive_copy else "data-path"
@@ -77,6 +84,8 @@ def run(ctx: Any, args: Any, *, mode: str) -> str:
         if not isinstance(paths, list) or len(paths) != 1 or not paths[0]:
             raise StepError("assert_file_open_bytes: expected one observed file viewer path")
         path = paths[0]
+        if "same_path_as" in args and path != ctx._file_open_paths.get(args["same_path_as"]):
+            raise StepError("assert_file_open_bytes: observed path does not match the retained path")
         observed_temp = True
     if not path:
         path = ctx._file_open_paths.get(args.get("remember"))
@@ -116,6 +125,8 @@ def run(ctx: Any, args: Any, *, mode: str) -> str:
     started = time.monotonic()
     timeout = float(args.get("timeout_sec", 10))
     record: dict[str, Any] = {"mode": mode, "path": path, "passed": False, "samples": []}
+    if "same_path_as" in args:
+        record["samePathAs"] = args["same_path_as"]
     if archive_copy:
         record["onlyMember"] = True
     try:

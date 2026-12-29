@@ -31,6 +31,46 @@ class ArchiveCopyTests(unittest.TestCase):
         self.args = {"selector": SELECTOR, "remember": "copy",
                      "sha256": self.ctx.values["file_open_zip_member_sha"], "timeout_sec": 0}
 
+    def test_fresh_window_observation_rejects_a_second_path_with_identical_bytes(self):
+        case_id = "TC-BV2-OFFLINE-TEMP-002"
+        root = self.ctx.report_root
+        ctx = SimpleNamespace(cfg=self.ctx.cfg, values={}, report_root=root, case_dir=root / case_id,
+                              case_id=case_id, worker_id=0, session=Mock())
+        file_open_files.setup(ctx)
+        self.addCleanup(file_open_files.teardown, ctx)
+        data = (Path(ctx.values["file_open_root"]) / "reports.zip").read_bytes()
+        with ZipFile(BytesIO(data)) as archive:
+            html = archive.read("review/static.htm")
+        with TemporaryDirectory(prefix="taomni-viewer-") as first, TemporaryDirectory(prefix="taomni-viewer-") as other:
+            path, copy = Path(first) / "static.htm", Path(other) / "static.htm"
+            path.write_bytes(html)
+            copy.write_bytes(html)
+            ctx.session.execute.return_value = [str(path)]
+            current = {**self.args, "remember": "child", "same_path_as": "copy"}
+            with self.assertRaisesRegex(StepError, "does not match the retained path"):
+                oracle.native(ctx, current)
+            oracle.native(ctx, self.args)
+            ctx.session.execute.return_value = [str(copy)]
+            with self.assertRaisesRegex(StepError, "does not match the retained path"):
+                oracle.native(ctx, current)
+            self.assertEqual(ctx._file_open_paths, {"copy": str(path)})
+            ctx.session.execute.return_value = [str(path)]
+            oracle.native(ctx, current)
+            self.assertEqual(ctx._file_open_paths, {"copy": str(path), "child": str(path)})
+            events = (ctx.case_dir / "file-open-byte-observations.jsonl").read_text(encoding="utf-8")
+            self.assertEqual(json.loads(events.splitlines()[-1])["samePathAs"], "copy")
+
+    def test_matching_an_earlier_path_requires_real_live_selector_evidence(self):
+        for bad in [
+            {"same_path_as": "", **self.args},
+            {"same_path_as": 1, **self.args},
+            {"same_path_as": "copy", "remember": "copy", "sha256": "0" * 64},
+            {"same_path_as": "copy", "path": "/another", **self.args},
+            {"same_path_as": "copy", "selector": SELECTOR, "absent": True},
+        ]:
+            with self.subTest(bad=bad), self.assertRaisesRegex(StepError, "needs a live selector"):
+                oracle.validate(bad)
+
     def test_native_copy_only_with_an_independently_observed_temp_directory(self):
         self.assertEqual(hashlib.sha256(self.data).hexdigest(), self.ctx.values["file_open_zip_sha"])
         with ZipFile(BytesIO(self.data)) as archive:

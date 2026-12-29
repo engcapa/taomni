@@ -2430,6 +2430,10 @@
               "type": "string",
               "minLength": 1
             },
+            "same_path_as": {
+              "type": "string",
+              "minLength": 1
+            },
             "equals": {
               "type": "string"
             },
