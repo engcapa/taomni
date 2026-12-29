@@ -1,11 +1,16 @@
-//! Scoped metadata of one explicitly named regular file in an active Core-owned
-//! worktree. Never open the leaf, enumerate files, expose content/host identities,
-//! or follow a symbolic link. Unsupported platforms are fail-closed.
+//! Scope resolution for worktree metadata. A stat grant still authorizes
+//! just one named file. Listing safe child names needs a separate grant.
+//! Neither operation opens file contents or follows symbolic links.
 use super::contract::{AuthenticatedPrincipal, ErrorCode, OrchestrationError};
 use super::store::OrchestrationStore;
 use serde_json::Value;
 
 pub(super) const ACTION: &str = "fs.stat";
+pub(super) const LIST: &str = "fs.list";
+
+#[cfg(unix)]
+#[path = "file_list.rs"]
+mod listing;
 
 #[cfg(not(unix))]
 pub(super) fn read(
@@ -62,27 +67,33 @@ mod unix {
     }
 
     #[derive(Debug, PartialEq, Eq)]
-    struct Target {
-        run: String,
-        task: String,
-        dispatch: String,
-        epoch: i64,
-        root: PathBuf,
+    pub(super) struct Target {
+        pub(super) run: String,
+        pub(super) task: String,
+        pub(super) dispatch: String,
+        pub(super) epoch: i64,
+        pub(super) root: PathBuf,
+        action: &'static str,
     }
 
-    fn target(
+    pub(super) fn target(
         store: &OrchestrationStore,
         caller: &AuthenticatedPrincipal,
         args: &Value,
         now: i64,
         vault_epoch: u64,
     ) -> Result<(Target, GrantScope), OrchestrationError> {
+        let action = match args["action"].as_str() {
+            Some(ACTION) => ACTION,
+            Some(LIST) => LIST,
+            _ => return Err(denied()),
+        };
         if args.as_object().is_none_or(|object| {
             object.keys().any(|key| {
                 !matches!(
                     key.as_str(),
                     "action" | "path" | "runId" | "taskId" | "dispatchId"
-                )
+                ) && !(action == LIST && matches!(key.as_str(), "offset" | "review"))
             })
         }) {
             return Err(denied());
@@ -149,12 +160,13 @@ mod unix {
             caller.clone()
         };
         let (grant, effective_root) =
-            resolve_caller_grant_and_root(store, &verifier, ACTION, None, vault_epoch, false, now)?;
+            resolve_caller_grant_and_root(store, &verifier, action, None, vault_epoch, false, now)?;
         if effective_root.as_deref() != Some(root.as_str()) {
             return Err(denied());
         }
         Ok((
             Target {
+                action,
                 run,
                 task,
                 dispatch,
@@ -183,7 +195,7 @@ mod unix {
         Ok(path)
     }
 
-    fn authorize(
+    pub(super) fn authorize(
         store: &OrchestrationStore,
         selected: &Target,
         grant: &GrantScope,
@@ -195,7 +207,7 @@ mod unix {
         authorize_domain_action(
             store,
             grant,
-            ACTION,
+            selected.action,
             &[SensitivityLabel::Internal],
             "local:workspace",
             Some(&path),
@@ -245,6 +257,9 @@ mod unix {
         vault_epoch: u64,
         now: i64,
     ) -> Result<(), OrchestrationError> {
+        if args["action"] == LIST {
+            return listing::verify_release(store, caller, args, result, vault_epoch, now);
+        }
         let now = store.authorization_now(now);
         let relative = relative(args)?;
         let (selected, grant) = target(store, caller, args, now, vault_epoch)?;
@@ -267,6 +282,9 @@ mod unix {
         vault_epoch: u64,
         now: i64,
     ) -> Result<Value, OrchestrationError> {
+        if args["action"] == LIST {
+            return listing::read(store, caller, args, vault_epoch, now);
+        }
         let now = store.authorization_now(now);
         let relative = relative(args)?;
         let (selected, grant) = target(store, caller, args, now, vault_epoch)?;

@@ -4,6 +4,9 @@ use std::fs::{self, File};
 use std::io;
 use std::path::{Component, Path, PathBuf};
 
+#[cfg(unix)]
+mod directory;
+
 pub(crate) fn io_error(operation: &str, error: io::Error) -> String {
     let kind = match error.kind() {
         io::ErrorKind::NotFound => "not_found",

@@ -104,7 +104,9 @@ pub(super) fn execute_domain_command(
     let cursors = CaptureCursorRegistry::default();
 
     match action.as_str() {
-        "fs.stat" => super::file_stat::read(store, principal, &req.params, host.vault_epoch, now),
+        "fs.stat" | "fs.list" => {
+            super::file_stat::read(store, principal, &req.params, host.vault_epoch, now)
+        }
         "git.branch" => super::git_branch_read::read_branch(
             store,
             principal,

@@ -35,8 +35,40 @@ struct Fixture {
     dispatch: String,
 }
 
+fn approved_list_plan(
+    store: &mut OrchestrationStore,
+    now: i64,
+) -> Result<(String, String), OrchestrationError> {
+    let scope = ["worktree:read".into(), LIST.into()];
+    let (run, task, _) = store.create_scoped_plan(
+        "desktop-human",
+        &CreateRunParams {
+            project_id: "directory-fixture".into(),
+            base_ref: "main".into(),
+            objective: "List sample names".into(),
+            lead_agent: "Claude Code".into(),
+            policy_ref: None,
+        },
+        &scope[1..],
+        now,
+    )?;
+    store.approve_or_cancel_plan(
+        &run,
+        "desktop-human",
+        "approve",
+        None,
+        None,
+        Some(&scope),
+        now,
+    )?;
+    Ok((run, task))
+}
+
 impl Fixture {
     fn new() -> Self {
+        Self::with_action(ACTION)
+    }
+    fn with_action(action: &str) -> Self {
         let dir = tempfile::tempdir().unwrap();
         let base = dir.path().canonicalize().unwrap();
         let root = base.join("worktree");
@@ -45,14 +77,19 @@ impl Fixture {
         let service = OrchestrationService::open_in_memory("fs-stat").unwrap();
         let human = AuthenticatedPrincipal::desktop_human("main", now_ms());
         let (run,task,dispatch,epoch)=service.commit(|s|{
-            let (run,_)=s.create_run("human",&CreateRunParams {
-                project_id:root.to_string_lossy().into_owned(),
-                base_ref:"main".into(),objective:"Inspect one file".into(),lead_agent:"Claude Code".into(),policy_ref:None,
-            },now_ms())?;
-            let (task,_,_)=s.create_task(&CreateTaskParams {
-                run_id:run.clone(),title:"File metadata".into(),agent_id:"Claude Code".into(),
-                parent_task_id:None,depends_on:vec![],spec:json!({}),requested_scope:vec!["worktree:read".into(),ACTION.into()],branch:None,
-            },now_ms())?;
+            let (run,task) = if action == LIST {
+                approved_list_plan(s,now_ms())?
+            } else {
+                let (run,_)=s.create_run("human",&CreateRunParams {
+                    project_id:root.to_string_lossy().into_owned(),
+                    base_ref:"main".into(),objective:"Inspect one file".into(),lead_agent:"Claude Code".into(),policy_ref:None,
+                },now_ms())?;
+                let (task,_,_)=s.create_task(&CreateTaskParams {
+                    run_id:run.clone(),title:"File metadata".into(),agent_id:"Claude Code".into(),
+                    parent_task_id:None,depends_on:vec![],spec:json!({}),requested_scope:vec!["worktree:read".into(),action.into()],branch:None,
+                },now_ms())?;
+                (run,task)
+            };
             let claim=s.claim_next(now_ms())?.unwrap();
             s.mark_dispatch_active(&claim.dispatch_id,now_ms())?;
             s.conn.execute("INSERT INTO worktrees(id,run_id,task_id,repo_root,worktree_path,branch,base_commit,owner_dispatch_id,created_at) VALUES('fs-wt',?1,?2,?3,?3,'taomni/file-stat','0123456789abcdef0123456789abcdef01234567',?4,?5)",
@@ -340,8 +377,15 @@ fn file_stat_named_source_recheck_rejects_replaced_leaf_or_parent() {
     assert!(super::unix::verify_named(&root, &parent, &leaf, &fresh).is_err());
 }
 
+#[path = "file_list_tests.rs"]
+mod listing;
+
 #[test]
 fn file_stat_plan_scope_requires_explicit_main_request_and_approval() {
+    verify_explicit_plan(ACTION);
+}
+
+fn verify_explicit_plan(action: &str) {
     let svc = OrchestrationService::open_in_memory("fs-stat-plan").unwrap();
     let main = AuthenticatedPrincipal::desktop_human("main", now_ms());
     let detached = AuthenticatedPrincipal::desktop_human("detached", now_ms());
@@ -356,13 +400,13 @@ fn file_stat_plan_scope_requires_explicit_main_request_and_approval() {
             },
         )
     };
-    let input = json!({"projectId":"fs-stat-fixture","baseRef":"main","objective":"Inspect metadata","leadAgent":"Codex","requestedScope":["worktree:read","fs.stat"]});
+    let input = json!({"projectId":"fs-stat-fixture","baseRef":"main","objective":"Inspect metadata","leadAgent":"Codex","requestedScope":["worktree:read",action]});
     assert!(!execute(&detached, "detached-request", "run.plan", input.clone()).ok);
     let plan = execute(&main, "plan", "run.plan", input);
     assert!(plan.ok, "{plan:?}");
     let run = plan.result.unwrap()["runId"].as_str().unwrap().to_owned();
     assert!(!execute(&main, "implicit", "run.approve", json!({"runId":run})).ok);
-    let approved = json!({"runId":run,"approvedScope":["worktree:read","fs.stat"]});
+    let approved = json!({"runId":run,"approvedScope":["worktree:read",action]});
     assert!(
         !execute(
             &detached,
@@ -375,6 +419,12 @@ fn file_stat_plan_scope_requires_explicit_main_request_and_approval() {
     assert!(svc.commit(|s| s.claim_next(now_ms())).unwrap().is_none());
     let response = execute(&main, "approval", "run.approve", approved);
     assert!(response.ok, "{response:?}");
+    let receipt = response.result.unwrap();
+    assert_eq!(receipt["affectedTasks"], 3);
+    assert_eq!(receipt.get("directoryApproved").is_some(), action == LIST);
+    if action == LIST {
+        assert_eq!(receipt["directoryApproved"], true);
+    }
     let claimed = svc.commit(|s| s.claim_next(now_ms())).unwrap().unwrap();
     svc.commit(|s| {
         let granted: String = s
@@ -386,7 +436,9 @@ fn file_stat_plan_scope_requires_explicit_main_request_and_approval() {
             )
             .unwrap();
         let granted: Vec<String> = serde_json::from_str(&granted).unwrap();
-        assert!(granted.contains(&ACTION.to_owned()));
+        assert!(granted.contains(&action.to_owned()));
+        let other = if action == ACTION { LIST } else { ACTION };
+        assert!(!granted.contains(&other.to_owned()));
         assert!(granted.contains(&"worktree:read".to_owned()));
         assert!(!granted.contains(&"worktree:write".to_owned()));
         Ok(())

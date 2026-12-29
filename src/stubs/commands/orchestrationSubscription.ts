@@ -31,6 +31,7 @@ export function subscriptionFixture(
   const textPeer = (mac ? "e" : "d").repeat(64);
   const ptyReview = fixture === "pty-review" || fixture === "pty-follow";
   const multiLine = fixture === "pty-follow" && ptyViewportFixture() ? { ...ptyMultiple, viewport: true as const } : ptyMultiple;
+  const directory = fixture === "run-tools" && new URLSearchParams(window.location.search).get("directory") === "1";
   const recovery = fixture === "acp-recovery";
   const notes = fixture === "note-session";
   const job = fixture === "workspace-job" || notes;
@@ -68,7 +69,7 @@ export function subscriptionFixture(
     // Explicit browser-only renderer fixture. It does not simulate actual
     // provider dispatch or mobile authority.
     ...((recovery || job || databaseReview || fixture === "history-index" || fixture === "checkpoint-quota" || fixture === "run-tools" || fixture === "frozen-run" || fixture === "acp-peer" || textOnly || ptyReview)
-      ? { windowLabel: "main", capabilities: ["run.tools", "run.plan", "document.proposals"] } : {}),
+      ? { windowLabel: "main", capabilities: ["run.tools", "run.plan", "document.proposals", ...(directory ? ["fs.list"] : [])] } : {}),
     ...(fixture === "archived-run" && new URLSearchParams(window.location.search).get("artifacts") === "1"
       ? { windowLabel: "main", capabilities: ["artifact.retirement"] } : {}),
     ...(fixture === "archived-run" && new URLSearchParams(window.location.search).get("undoCopies") === "1"
@@ -111,7 +112,7 @@ export function subscriptionFixture(
         ? { agentId: responsesReview ? "Codex" : "Claude Code",
             dispatchState: "active" as const, requestedScope: ["worktree:read", "model.request"] } : {}),
       ...(fixture === "run-tools" && task.id === "T-141"
-        ? { dispatchState: "active" as const, requestedScope: [...(task.requestedScope ?? []), "redis.info_readonly", "viewer.read_docx", "fs.stat", "document.edit"] } : {}),
+        ? { dispatchState: "active" as const, requestedScope: [...(task.requestedScope ?? []), "redis.info_readonly", "viewer.read_docx", "fs.stat", "document.edit", ...(directory ? ["fs.list"] : [])] } : {}),
       ...(fixture === "frozen-run" && task.id === "T-141"
         ? { state: "failed" as const, dispatchState: "fenced" as const, failureReason: "EXIT_UNVERIFIED" } : {}),
       slotHeld: task.state === "running",
@@ -158,4 +159,25 @@ export function subscriptionFixture(
     },
   };
   return snapshot;
+}
+
+export function directoryFixture(params: Record<string, unknown>, requestId: string) {
+  const query = new URLSearchParams(window.location.search);
+  const review = "c".repeat(64);
+  const path = params.path;
+  const offset = params.offset ?? 0;
+  if (query.get("fleetFixture") !== "run-tools" || query.get("directory") !== "1"
+    || params.dispatchId !== "disp-141" || params.runId !== "run-billing-1" || params.taskId !== "T-141"
+    || (path !== "." && path !== "docs" && path !== "empty")
+    || (offset !== 0 && (offset !== 32 || path !== "." || params.review !== review))) {
+    return { ok: false, requestId, error: { code: "TOOL_UNAVAILABLE", retryable: false, messageKey: "orch.error.previewOnly" } };
+  }
+  const entries = path === "." ? [
+    { kind: "directory", name: "docs" },
+    ...Array.from({ length: 33 }, (_, i) => ({ name: "sample-" + String(i).padStart(2, "0") + ".md", kind: "regular-file" })),
+  ] : path === "docs" ? [{ name: "report.md", kind: "regular-file" }] : [];
+  return { ok: true, requestId, seq: "10", result: {
+    action: "fs.list", runId: params.runId, taskId: params.taskId, dispatchId: params.dispatchId, path, offset,
+    review, nextOffset: offset === 0 && entries.length > 32 ? 32 : null, entries: entries.slice(offset, offset + 32),
+  } };
 }

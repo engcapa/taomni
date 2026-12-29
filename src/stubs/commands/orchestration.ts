@@ -21,7 +21,7 @@ import { artifactFixture } from "./orchestrationArtifacts";
 import { undoExpiryFixture } from "./orchestrationExpiry";
 import { workerFixture } from "./orchestrationWorker";
 import { acpControlFixture, accountFixture, isolationFixture, streamFixture, ptyFixture } from "./orchestrationAccounts";
-import { subscriptionFixture } from "./orchestrationSubscription";
+import { directoryFixture, subscriptionFixture } from "./orchestrationSubscription";
 import { cliFixture, localReceiptFixture, resetCliFixture } from "./orchestrationCli";
 import { retentionFixture, resetRetentionFixture } from "./orchestrationRetention";
 import { handleP3StubCommand, resetP3StubState } from "./orchestrationP3";
@@ -371,6 +371,7 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
         requestId,
         seq: String(state.seq),
         result: { runId, decision, affectedTasks: planned.length,
+          ...(decision === "approve" && Array.isArray(params.approvedScope) && params.approvedScope.includes("fs.list") ? { directoryApproved: true } : {}),
           ...(params.acpDocumentReview ? { acpDocumentReviewed: true } : {}) },
       } as unknown as T;
     }
@@ -756,6 +757,7 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
       && new URLSearchParams(window.location.search).get("fleetFixture") === "checkpoint-quota") {
       return checkpointFixture(params, requestId) as T;
     }
+    if (command === "domain.execute" && params.action === "fs.list") return directoryFixture(params, requestId) as T;
     if (command === "run.retention") return retentionFixture(params, requestId, state.generation) as T;
     const budgetFixture = handleBudgetRenewalFixture(command, params, requestId);
     if (budgetFixture) return budgetFixture as unknown as T;

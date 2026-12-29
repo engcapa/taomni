@@ -26,6 +26,7 @@ export interface RunPlan {
   requestSqliteDescription?: boolean;
   requestDocxRead?: boolean;
   requestFileStat?: boolean;
+  requestDirectory?: boolean;
   requestDocumentEdit?: boolean;
   requestModel?: boolean;
 }
@@ -48,6 +49,7 @@ export function planScope(input: RunPlan, context: Context): string[] | null {
     input.requestDocxRead && "viewer.read_docx",
     input.requestDocumentEdit && "document.edit",
     input.requestFileStat && "fs.stat",
+    input.requestDirectory && "fs.list",
   ].filter((s): s is string => typeof s === "string");
   const requested = ["worktree:read"];
   const main = atomic && windowLabel === "main";
@@ -105,6 +107,7 @@ export function planScope(input: RunPlan, context: Context): string[] | null {
   }
   if (allowWrite) requested.push("worktree:write");
   if (optional.length && (!main || !capabilities.includes("run.tools") || leadAgent === "Taomni Built-in"
+    || (input.requestDirectory && !capabilities.includes("fs.list"))
     || (input.requestDocumentEdit && !capabilities.includes("document.proposals")))) return null;
   return [...requested, ...optional];
 }

@@ -12,6 +12,7 @@ use std::process::ExitCode;
 #[cfg(target_os = "linux")]
 mod delegate_stdio;
 mod document_undo;
+mod file_list;
 mod isolation_check;
 #[cfg(target_os = "linux")]
 mod model_bridge;
@@ -48,6 +49,7 @@ Commands:
 - `taomni-cli orchestration mysql-describe --operation-id <uuid> --lease-stdin --json` consumes the approved MySQL column metadata once. Use only the action shown by session-list.
 - `taomni-cli orchestration postgres-describe --operation-id <uuid> --lease-stdin --json` consumes approved column metadata once. A retry returns only a receipt. Do not include database credentials, connection options, or SQL.
 - `taomni-cli orchestration redis-version --session-id <id> --lease-stdin --json` consumes a single version snapshot released by the desktop for this worker.
+- `taomni-cli orchestration file-list --path <relative-dir-or-.> [--offset <nextOffset> --review <review>] --lease-stdin --json` returns up to 32 safe direct names and kinds per page (Unix, fs.list plus worktree:read). Use a fresh request ID for each read. Restart at page one if the directory changed.
 - `taomni-cli orchestration file-stat --path <worktree-relative-file> --lease-stdin --json` inspects one regular file without reading its contents (Unix; requires fs.stat and worktree:read).
 - `taomni-cli orchestration git-branch --lease-stdin --json` reads only the live worker's registered branch and current HEAD reference (supported Unix linked worktrees; requires git.branch scope).
 - `taomni-cli orchestration document-edit --path <relative-file> --body-file <local-filename> --expected-sha256 <digest-or-ABSENT> [--approval-id <id>] --lease-stdin --json` proposes one UTF-8 file change. Use a regular single-link file in the working directory. After personal approval repeat with the same file and a fresh request ID. The aliases `note-write` and `note-undo` require notes.write and affect worktree files only.
@@ -281,6 +283,7 @@ fn parse_subcommand(
         "document-undo" | "document-edit" | "note-write" | "note-undo" => {
             document_undo::parse(args)
         }
+        "file-list" => file_list::parse(args),
         "file-stat" => {
             let path = flag_value(args, "--path")
                 .filter(|path| !path.is_empty() && path.len() <= 1024)
@@ -622,6 +625,7 @@ fn run_cli(args: &[String]) -> ExitCode {
     };
 
     let worker_session = worker_session::expected(&params);
+    let directory = (subcmd == "file-list").then(|| params.clone());
     let (proof, envelope) = request_envelope(
         &discovery,
         lease_token.as_deref(),
@@ -644,6 +648,14 @@ fn run_cli(args: &[String]) -> ExitCode {
     match send_framed_request(&discovery.endpoint, &envelope) {
         Ok(resp) => {
             let ok = resp.get("ok").and_then(Value::as_bool).unwrap_or(false);
+            if ok && directory.is_some_and(|params| !file_list::valid(&params, &resp, &request_id))
+            {
+                return emit_json_and_exit(
+                    &json!({"ok":false,"requestId":request_id,
+                    "error":{"code":"CONFLICT","messageKey":"cli.invalidDirectoryReceipt"}}),
+                    4,
+                );
+            }
             if ok
                 && !query
                 && worker_session

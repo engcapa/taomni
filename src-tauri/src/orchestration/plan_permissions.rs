@@ -6,7 +6,7 @@ pub(crate) fn is_optional_plan_scope(scope: &str) -> bool {
     matches!(
         scope,
         "redis.info_readonly" | "db.describe_table" | "viewer.read_docx" | "fs.stat"
-    ) || (cfg!(unix) && scope == "document.edit")
+    ) || (cfg!(unix) && matches!(scope, "document.edit" | "fs.list"))
         || (cfg!(target_os = "linux")
             && matches!(
                 scope,
@@ -40,6 +40,25 @@ impl OrchestrationStore {
         if let Some(scope) = approved_scope {
             self.narrow_plan_scope(run_id, scope)?;
             self.remember_model_plan(run_id, planned_ids, scope, now)?;
+            #[cfg(unix)]
+            if scope.iter().any(|action| action == "fs.list") {
+                for task in planned_ids {
+                    let inserted = self.conn.execute(
+                        "INSERT INTO settings(key,value_json,updated_at)
+                         SELECT 'directory.plan.v1.'||t.id,
+                            json_object('generation',?3,'run',t.run_id,'agent',t.agent_id,
+                                        'scope',t.requested_scope_json,'project',r.project_id,
+                                        'base',r.base_ref,'repo',r.pinned_repo_root,'commit',r.pinned_base_commit),?4
+                         FROM tasks t JOIN runs r ON r.id=t.run_id
+                         WHERE t.id=?1 AND t.run_id=?2 AND t.parent_task_id IS NULL
+                           AND t.active_dispatch_id IS NULL AND json_extract(t.spec_json,'$.planOnly')=1",
+                        params![task,run_id,self.generation(),now],
+                    ).map_err(|e|store_err("approve directory listing plan",e))?;
+                    if inserted != 1 {
+                        return Err(super::stale());
+                    }
+                }
+            }
         } else {
             let explicit: bool = self
                 .conn
@@ -47,7 +66,7 @@ impl OrchestrationStore {
                     "SELECT EXISTS(SELECT 1 FROM tasks t, json_each(t.requested_scope_json) a
                  WHERE t.run_id=?1 AND json_extract(t.spec_json,'$.planOnly')=1
                    AND a.value IN ('redis.info_readonly','db.describe_table','viewer.read_docx',
-                     'fs.stat','document.edit','model.request','pty.review','delegate.task','db.postgres.describe','db.mysql.describe','redis.get','redis.list_keys','terminal.run','sftp.verify_file','storage.object_size','storage.verify_object','storage.list_prefix','notes.search','notes.read','workspace.build','workspace.test'))",
+                     'fs.stat','fs.list','document.edit','model.request','pty.review','delegate.task','db.postgres.describe','db.mysql.describe','redis.get','redis.list_keys','terminal.run','sftp.verify_file','storage.object_size','storage.verify_object','storage.list_prefix','notes.search','notes.read','workspace.build','workspace.test'))",
                     [run_id],
                     |r| r.get(0),
                 )
@@ -97,7 +116,7 @@ impl OrchestrationStore {
                     | "workspace.test"
             )
         }) && scope.len() != 2)
-            || scope.len() > 7
+            || scope.len() > 8
             || scope.iter().collect::<std::collections::HashSet<_>>().len() != scope.len()
             || !scope.iter().any(|s| s == "worktree:read")
             || scope.iter().any(|s| {

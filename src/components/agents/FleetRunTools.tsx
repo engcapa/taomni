@@ -13,6 +13,7 @@ import { Button } from "../ui/Button";
 import { Modal } from "../ui/Modal";
 import { FleetCompositeBudget } from "./FleetCompositeBudget";
 import { FleetDocxRead } from "./FleetDocxRead";
+import { FleetDirectory } from "./FleetDirectory";
 import { FleetFileStat } from "./FleetFileStat";
 import { type EarlierHistory, completeBudgetPeriod, matchingRenewal, readableBudget, usd, type Budget } from "./budgetPeriod";
 
@@ -368,6 +369,7 @@ export function FleetRunTools({ run, task, onClose }: Props) {
         {windowLabel === "main" && run.state === "active" && task.dispatchState === "active" && task.activeDispatchId &&
           task.requestedScope?.includes("fs.stat") && task.requestedScope?.includes("worktree:read") &&
           <FleetFileStat key={"file-stat:" + branchKey} run={run} task={task} />}
+        {task.activeDispatchId && <FleetDirectory runId={run.id} taskId={task.id} dispatchId={task.activeDispatchId} />}
         {windowLabel === "main" && task.activeDispatchId && task.dispatchState === "active" && <div>
           <label>{t("orchestration.sessionId")}
             <input className={field} data-testid="fleet-grant-session" value={session} onChange={(e) => setSession(e.target.value)} />

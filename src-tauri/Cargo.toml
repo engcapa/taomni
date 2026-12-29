@@ -361,6 +361,10 @@ vulkan-detect = ["dep:ash"]
 local-llm-fim = ["dep:llama-cpp-2"]
 hbase-kerberos = ["dep:cross-krb5"]
 
+[target.'cfg(unix)'.dependencies]
+# Enumerate a pinned worktree directory without passing paths back to the OS.
+rustix = { version = "1.1.6", features = ["fs"] }
+
 [target.'cfg(windows)'.dependencies]
 taomni-agent-isolation = { path = "crates/taomni-agent-isolation" }
 dwrote = "0.11.5"

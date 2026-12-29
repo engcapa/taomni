@@ -16235,12 +16235,52 @@ controls:
 - id: fleet-docx-result
   selector: '[data-testid="fleet-docx-result"]'
   kind: display
+- id: fleet-request-directory
+  selector: '[data-testid="fleet-request-directory"]'
+  kind: interactive
+  optional: true
 - id: fleet-request-file-stat
   selector: '[data-testid="fleet-request-file-stat"]'
   kind: interactive
+- id: fleet-approve-directory
+  selector: '[data-testid="fleet-approve-directory"]'
+  kind: interactive
+  optional: true
 - id: fleet-approve-file-stat
   selector: '[data-testid="fleet-approve-file-stat"]'
   kind: interactive
+- id: fleet-directory-path
+  selector: '[data-testid="fleet-directory-path"]'
+  kind: interactive
+  optional: true
+- id: fleet-directory-read
+  selector: '[data-testid="fleet-directory-read"]'
+  kind: interactive
+  optional: true
+- id: fleet-directory-clear
+  selector: '[data-testid="fleet-directory-clear"]'
+  kind: interactive
+  optional: true
+- id: fleet-directory-previous
+  selector: '[data-testid="fleet-directory-previous"]'
+  kind: interactive
+  optional: true
+- id: fleet-directory-next
+  selector: '[data-testid="fleet-directory-next"]'
+  kind: interactive
+  optional: true
+- id: fleet-directory-rows
+  selector: '[data-testid="fleet-directory-rows"]'
+  kind: display
+  optional: true
+- id: fleet-directory-summary
+  selector: '[data-testid="fleet-directory-summary"]'
+  kind: display
+  optional: true
+- id: fleet-directory-error
+  selector: '[data-testid="fleet-directory-error"]'
+  kind: display
+  optional: true
 - id: fleet-file-stat-path
   selector: '[data-testid="fleet-file-stat-path"]'
   kind: interactive
@@ -18080,6 +18120,8 @@ R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013
 R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中断回滚、原 WAL 保留和冻结历史。完整归档、三端重启与 Windows 句柄需要相同版本的原生回执。
 
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
+
+R269–R273 的 TC-AGENT-085 覆盖独立列目录计划、收窄授权、翻页、切换路径、空结果与重试。Unix 工作树句柄与 CLI 撤权另取原生证据。
 
 R264–R268 的 TC-AGENT-084 区分运行中终端主屏或备用屏快照与覆盖前的输出，检查撤回、切换任务和重新查看。真实 PTY 及 37 个程序版本需分别取证。
 

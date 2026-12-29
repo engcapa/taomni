@@ -44,6 +44,7 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
   const [documentEdit, setDocumentEdit] = useState(false);
   const [modelReview, setModelReview] = useState(false);
   const [fileStat, setFileStat] = useState(false);
+  const [listSelection, setListSelection] = useState<string>();
   const builtIn = leadAgent === "Taomni Built-in";
   const { connected, capabilities, error, generation, windowLabel, acpV2Peer, ptyPresets } = useOrchestrationStore();
   const peer = windowLabel === "main" && !locked && connected && capabilities.includes("run.plan") ? acpV2Peer : null;
@@ -62,6 +63,10 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
   const stale = (terminal || v2) && (!binding || pinned !== binding);
   useEffect(() => { if (stale) setPinned(undefined); }, [stale]);
   const canRequestRedis = !builtIn && !terminal && !textOnly && windowLabel === "main" && capabilities.includes("run.plan") && capabilities.includes("run.tools");
+  const canList = canRequestRedis && capabilities.includes("fs.list");
+  const directoryPlan = canList && !locked && connected ? JSON.stringify([generation, vaultEpoch, leadAgent]) : undefined;
+  const directory = !!directoryPlan && listSelection === directoryPlan;
+  useEffect(() => { if (!directoryPlan) setListSelection(undefined); }, [directoryPlan]);
   const canRequestModel = canRequestRedis && canReviewModel(leadAgent, capabilities);
   const selectedModel = canRequestModel && modelReview;
   const dbBinding = JSON.stringify([generation, vaultEpoch, leadAgent, binding]);
@@ -73,7 +78,7 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
   const job = jobDraft && jobDraft.binding === dbBinding && jobOptions.includes(jobDraft.action) ? jobDraft.action : undefined;
   const delegation = useDelegateDraft(leadAgent,
     !textOnly && connected && !locked && !stale && restoredObjective === undefined && windowLabel === "main" && canDelegate(leadAgent, capabilities),
-    write || redis || sqlite || docx || documentEdit || selectedModel || fileStat || database || !!jobDraft);
+    write || redis || sqlite || docx || documentEdit || selectedModel || fileStat || directory || database || !!jobDraft);
   const exclusive = textOnly || selectedModel || delegation.selected || database || !!jobDraft;
   const canPropose = canRequestRedis && capabilities.includes("document.proposals");
   const canInspect = capabilities.includes("local.inspect");
@@ -94,6 +99,7 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
     setSqlite(false);
     setDocx(false);
     setFileStat(false);
+    setListSelection(undefined);
     setDocumentEdit(false);
   };
   const agentOptions = [
@@ -113,6 +119,7 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
         requestSqliteDescription: canRequestRedis && sqlite,
         requestDocxRead: canRequestRedis && docx,
         requestFileStat: canRequestRedis && fileStat,
+        ...(directory ? { requestDirectory: true } : {}),
         requestDocumentEdit: canPropose && documentEdit,
         ...(job ? isNote(job) ? { noteAction: job } : { workspaceAction: job } : {}),
         ...(database && dbDraft && (remoteAction(dbDraft.action) || objectAction(dbDraft.action)) ? { remoteCheck: dbDraft.action } : {}),
@@ -236,7 +243,7 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
         {delegation.options(submitting)}
         {canRequestModel && <label className="flex min-h-6 items-center gap-2">
           <input className="taomni-checkbox" type="checkbox" data-testid="fleet-request-model"
-            disabled={submitting || delegation.selected || database || !!jobDraft || !connected || write || redis || sqlite || docx || fileStat || documentEdit}
+            disabled={submitting || delegation.selected || database || !!jobDraft || !connected || write || redis || sqlite || docx || fileStat || directory || documentEdit}
             checked={selectedModel} onChange={(event) => setModelReview(event.target.checked)} />
           {t("orchestration.modelPlan")}
         </label>}
@@ -245,7 +252,7 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
         {(jobOptions.length > 0 || jobDraft) && <label className="block">
           {t(jobOptions.some(isNote) ? "orchestration.localPlan" : "orchestration.jobPlan")}
           <select className="taomni-input w-full" data-testid="fleet-request-job"
-            disabled={submitting || !!dbDraft || delegation.selected || selectedModel || write || redis || sqlite || docx || fileStat || documentEdit}
+            disabled={submitting || !!dbDraft || delegation.selected || selectedModel || write || redis || sqlite || docx || fileStat || directory || documentEdit}
             value={jobDraft?.action ?? ""} onChange={(event) => {
               const action = jobOptions.find((v) => v === event.target.value);
               setJobDraft(action && { action, binding: dbBinding });
@@ -262,7 +269,7 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
           && <label key={action} className="flex min-h-6 items-center gap-2">
             <input className="taomni-checkbox" type="checkbox"
               data-testid={"fleet-request-" + databaseOptions[action].id}
-              disabled={submitting || delegation.selected || selectedModel || !!jobDraft || write || redis || sqlite || docx || fileStat
+              disabled={submitting || delegation.selected || selectedModel || !!jobDraft || write || redis || sqlite || docx || fileStat || directory
                 || documentEdit || (!!dbDraft && dbDraft.action !== action)}
               checked={dbDraft?.action === action}
               onChange={(event) => setDbDraft(event.target.checked ? { action, binding: dbBinding } : undefined)} />
@@ -292,6 +299,12 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
           <input className="taomni-checkbox" type="checkbox" data-testid="fleet-request-file-stat"
             checked={fileStat} disabled={exclusive || !connected || submitting} onChange={(e) => setFileStat(e.target.checked)} />
           {t("orchestration.requestFileStat")}
+        </label>}
+        {canList && <label className="flex min-h-6 items-center gap-2">
+          <input className="taomni-checkbox" type="checkbox" data-testid="fleet-request-directory"
+            checked={directory} disabled={exclusive || !directoryPlan || submitting}
+            onChange={(e) => setListSelection(e.target.checked ? directoryPlan : undefined)} />
+          {t("orchestration.requestDirectory")}
         </label>}
         {canPropose && <label className="flex min-h-6 items-center gap-2">
           <input className="taomni-checkbox" type="checkbox" data-testid="fleet-request-document-edit"
@@ -327,6 +340,7 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
               {canRequestRedis && sqlite && " · db.describe_table"}
               {canRequestRedis && docx && " · viewer.read_docx"}
               {canRequestRedis && fileStat && " · fs.stat"}
+              {directory && " · fs.list"}
               {canPropose && documentEdit && " · document.edit"}
             </p>
           </div>

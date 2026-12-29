@@ -297,6 +297,8 @@ impl OrchestrationStore {
                 "p3.controls".into(),
                 "run.tools".into(),
                 #[cfg(unix)]
+                "fs.list".into(),
+                #[cfg(unix)]
                 "document.proposals".into(),
                 #[cfg(unix)]
                 "document.expiry".into(),

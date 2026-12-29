@@ -246,6 +246,19 @@ impl OrchestrationStore {
         now: i64,
     ) -> Result<(String, String, u64), OrchestrationError> {
         use super::contract::PrincipalRole;
+        // Directory enumeration requires a desktop-approved scoped plan.
+        // A task spec or a coordinator's inherited scope is not that receipt.
+        if params
+            .requested_scope
+            .iter()
+            .any(|s| s == super::file_stat::LIST)
+        {
+            return Err(OrchestrationError::new(
+                ErrorCode::ScopeDenied,
+                false,
+                "orch.error.invalidApprovedScope",
+            ));
+        }
         if params.spec.get("originTaskId").is_some()
             || params.spec.get("originRunId").is_some()
             || params.spec["kind"].as_str() == Some("review_revision")

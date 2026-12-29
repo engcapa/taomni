@@ -184,6 +184,13 @@ pub(super) fn dispatch_command(
                 "decision": decision,
                 "affectedTasks": count
             });
+            if decision == "approve"
+                && approved_scope
+                    .as_ref()
+                    .is_some_and(|scope| scope.iter().any(|s| s == super::file_stat::LIST))
+            {
+                receipt["directoryApproved"] = json!(true);
+            }
             if req.params.get("acpDocumentReview").is_some() {
                 receipt["acpDocumentReviewed"] = json!(true);
             }

@@ -19,6 +19,8 @@ export function FleetStartupIssue({ error }: { error: string }) {
       return t("orchestration.acpPlanUnknown");
     case "orch.error.delegatePlanChanged":
       return t("orchestration.delegateStale");
+    case "orch.error.directoryReceiptMissing":
+      return t("orchestration.directoryMissing");
     case "orch.error.delegateReceiptMissing":
       return t("orchestration.delegateMissing");
     case "orch.error.writerBusy":

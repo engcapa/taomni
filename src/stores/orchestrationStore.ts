@@ -386,6 +386,14 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
     const database = decision === "approve" && selectedDatabase(approvedScope);
     const planned = state.tasks.filter((task) => task.runId === runId && task.planOnly);
     const job = decision === "approve" && localAction(approvedScope);
+    const directory = decision === "approve" && approvedScope?.includes("fs.list");
+    if (directory) {
+      const vault = useVaultStore.getState();
+      if (state.windowLabel !== "main" || state.loading || !planned.length || !state.capabilities.includes("fs.list")
+        || state.error === "orch.error.directoryReceiptMissing" || !approvedScope?.includes("worktree:read")
+        || vault.state === "locked" || vault.requiresUnlock || vault.transitionPending
+        || planned.some((task) => !task.requestedScope?.includes("fs.list") || !task.requestedScope.includes("worktree:read"))) return false;
+    }
     const text = decision === "approve" ? planned.map((item) => textApproval(item, state.acpV2Peer))
       .find((peer) => peer !== undefined) : undefined;
     if (text !== undefined) {
@@ -427,6 +435,11 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
     if (expectedBaseRef) params.expectedBaseRef = expectedBaseRef;
     const resp = await orchestrationRequest("run.approve", params);
     if (generation !== get().generation) return false;
+    if (directory && resp.ok && (resp.result?.runId !== runId || resp.result?.decision !== decision
+      || resp.result?.affectedTasks !== planned.length || resp.result?.directoryApproved !== true)) {
+      set({ error: "orch.error.directoryReceiptMissing" });
+      return false;
+    }
     const missingFile = attachment && (resp.result as { acpDocumentReviewed?: unknown } | undefined)?.acpDocumentReviewed !== true;
     if ((text || database || job || delegateReview) && resp.ok && (missingFile || !delegateReceipt(resp.result, runId, decision))) {
       set({ error: text ? "orch.error.acpUnsynchronized" : database || job ? "orch.error.sessionReadUnavailable" : "orch.error.delegateReceiptMissing" });

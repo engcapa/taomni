@@ -221,6 +221,7 @@ jobs:
           grep -F 'r141_workspace_cli_cannot_launch_code_or_replace_a_build_with_a_test_report ... ok' ../evidence/cli-linux.log
           grep -F 'r136_redis_cli_never_accepts_a_key_selector_or_arbitrary_result ... ok' ../evidence/cli-linux.log
           grep -F 'r133_mysql_cli_binds_the_protocol_before_displaying_results ... ok' ../evidence/cli-linux.log
+          grep -F 'r269_directory_pages_require_a_live_lease_and_a_matching_offset_review_pair ... ok' ../evidence/cli-linux.log
           grep -F 'r254_note_receipts_exclude_selectors_and_refuse_a_different_operation_or_projection ... ok' ../evidence/cli-linux.log
           grep -F 'r235_list_accepts_no_prefix_cursor_or_credentials_and_displays_only_a_bounded_projection ... ok' ../evidence/cli-linux.log
           grep -F 'r198_object_commands_accept_only_an_approved_receipt_and_exact_projection ... ok' ../evidence/cli-linux.log
@@ -244,6 +245,9 @@ jobs:
           timeout 5m cargo test --locked --lib orchestration_native_private_copy_interruption_needs_new_consent -- --ignored --test-threads=1 2>&1 | tee ../evidence/private-copy-recovery.log
           grep -F 'orchestration_native_private_copy_interruption_needs_new_consent ... ok' ../evidence/private-copy-recovery.log
           grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/private-copy-recovery.log
+          timeout 5m cargo test --locked --lib orchestration_native_directory_pages_follow_the_approved_dispatch_and_revoke -- --ignored --test-threads=1 2>&1 | tee ../evidence/directory-pages.log
+          grep -F 'orchestration_native_directory_pages_follow_the_approved_dispatch_and_revoke ... ok' ../evidence/directory-pages.log
+          grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/directory-pages.log
           timeout 5m cargo test --locked --lib orchestration_native_notes_isolated_cli_and_content_revocation -- --ignored --test-threads=1 2>&1 | tee ../evidence/public-notes.log
           grep -F 'orchestration_native_notes_isolated_cli_and_content_revocation ... ok' ../evidence/public-notes.log
           grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/public-notes.log
@@ -338,6 +342,12 @@ jobs:
           cargo test --locked --lib orchestration -- --test-threads=1 --show-output \
             2>&1 | tee ../evidence/unit-regressions.log
           grep -F 'temp_index_checkpoint_restores_managed_worktree_and_enforces_r3_03_in_place_guards ... ok' ../evidence/unit-regressions.log
+          grep -F 'r269_listing_requires_its_own_main_window_approval_and_both_live_grants ... ok' ../evidence/unit-regressions.log
+          grep -F 'r269_only_direct_nonlinked_safe_names_are_returned_or_released ... ok' ../evidence/unit-regressions.log
+          grep -F 'r269_pages_bind_the_principal_attempt_directory_and_current_contents ... ok' ../evidence/unit-regressions.log
+          grep -F 'r269_changed_directory_or_grant_invalidates_a_result_before_disclosure ... ok' ../evidence/unit-regressions.log
+          grep -F 'r269_unsafe_paths_overflow_and_root_or_parent_substitution_fail_closed ... ok' ../evidence/unit-regressions.log
+          grep -F 'r269_scope_strings_and_restored_settings_do_not_grant_enumeration ... ok' ../evidence/unit-regressions.log
           grep -F 'r264_cursor_redraw_alternate_buffer_and_quarantined_strings_survive_every_split ... ok' ../evidence/unit-regressions.log
           grep -F 'r264_view_and_tail_have_separate_bounds_and_do_not_share_omitted_control_payloads ... ok' ../evidence/unit-regressions.log
           grep -F 'r264_control_edits_cannot_assemble_protected_text_in_the_reviewed_view ... ok' ../evidence/unit-regressions.log

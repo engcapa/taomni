@@ -90,6 +90,7 @@ export function FleetTaskDetail({
   const [dbTarget, setDbTarget] = useState<string | null>(null);
   const [ptyTarget, setPtyTarget] = useState<string | null>(null);
   const [modelTarget, setModelTarget] = useState<string | null>(null);
+  const [directoryTarget, setDirectoryTarget] = useState<string | null>(null);
   const [fileStatTarget, setFileStatTarget] = useState<string | null>(null);
   const [editTask, setEditTask] = useState<string | null>(null);
   const [changesOnly, setChangesOnly] = useState(false);
@@ -154,6 +155,12 @@ export function FleetTaskDetail({
   const hasBroker = useOrchestrationStore((s) => canReviewModel(task?.agentId, s.capabilities));
   const modelPlan = hasBroker && label === "main" && task?.requestedScope?.includes("model.request")
     ? JSON.stringify([generation, task.runId, task.id, task.revision, task.agentId]) : null;
+  const directoryUnverified = useOrchestrationStore((s) => s.error === "orch.error.directoryReceiptMissing");
+  const canList = useOrchestrationStore((s) => s.capabilities.includes("fs.list"));
+  const directoryPlan = !directoryUnverified && !locked && connected && canList && label === "main" && task?.requestedScope?.includes("fs.list")
+    && task.requestedScope.includes("worktree:read") && task.planOnly
+    ? JSON.stringify([generation, epoch, task.runId, task.id, task.revision, task.agentId, task.requestedScope]) : null;
+  useEffect(() => { if (!directoryPlan) setDirectoryTarget(null); }, [directoryPlan]);
   const fileStatPlan = label === "main" && task?.requestedScope?.includes("fs.stat")
     ? JSON.stringify([generation, task.runId, task.id, task.revision]) : null;
   const draftKey = JSON.stringify([task?.id, task?.activeDispatchId, task?.review?.id]);
@@ -429,6 +436,12 @@ export function FleetTaskDetail({
             {t("orchestration.modelPlanApprove")}
             {task.agentId === "Codex" && t("orchestration.modelResponses")}
           </label>}
+          {directoryPlan && <label className="flex min-h-6 items-center gap-2">
+            <input className="taomni-checkbox" type="checkbox" data-testid="fleet-approve-directory"
+              checked={directoryTarget === directoryPlan} disabled={Boolean(busyAction)}
+              onChange={(event) => setDirectoryTarget(event.target.checked ? directoryPlan : null)} />
+            {t("orchestration.approveDirectory")}
+          </label>}
           {fileStatPlan && <label className="flex min-h-6 items-center gap-2">
             <input className="taomni-checkbox" type="checkbox" data-testid="fleet-approve-file-stat"
               checked={fileStatTarget === fileStatPlan} disabled={Boolean(busyAction)}
@@ -441,9 +454,9 @@ export function FleetTaskDetail({
                 variant="primary"
                 data-testid="fleet-plan-approve"
                 busy={busyAction === "plan-approve"}
-                disabled={!connected || textPending || attachment.missing || delegation.missing || dbPending || jobPending || needsPtyReview || Boolean(busyAction) || (!!modelPlan && modelTarget !== modelPlan)}
+                disabled={!connected || directoryUnverified || textPending || attachment.missing || delegation.missing || dbPending || jobPending || needsPtyReview || Boolean(busyAction) || (!!modelPlan && modelTarget !== modelPlan)}
                 onClick={() => {
-                  if (!canMutateCurrentRun() || textPending || attachment.missing || delegation.missing || dbPending || jobPending || needsPtyReview || (modelPlan && modelTarget !== modelPlan)) return;
+                  if (!canMutateCurrentRun() || directoryUnverified || textPending || attachment.missing || delegation.missing || dbPending || jobPending || needsPtyReview || (modelPlan && modelTarget !== modelPlan)) return;
                   setBusyAction("plan-approve");
                   const scope = ["worktree:read"];
                   if (editTask === task.id && task.requestedScope?.includes("worktree:write")) scope.push("worktree:write");
@@ -457,6 +470,7 @@ export function FleetTaskDetail({
                   if (ptyPlan && ptyTarget === ptyPlan) scope.push("pty.review");
                   if (modelPlan && modelTarget === modelPlan) scope.push("model.request");
                   if (fileStatPlan && fileStatTarget === fileStatPlan) scope.push("fs.stat");
+                  if (directoryPlan && directoryTarget === directoryPlan) scope.push("fs.list");
                   void approvePlan(run.id, "approve", run.projectId, run.baseRef, scope, delegation.review, attachment.decision)
                     .then((ok) => { if (!ok && attachment.decision) attachment.failed(); })
                     .finally(() => setBusyAction(null));
