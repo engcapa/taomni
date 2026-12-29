@@ -1,6 +1,9 @@
 //! Production subscription and budget commands on disposable signed facts.
 use super::*;
 
+#[path = "subscription_independent_tests.rs"]
+mod independent;
+
 fn status(d: &Data) -> Value {
     d.send("main", "budget.status", json!({"scopeKey":d.scope}))
         .result

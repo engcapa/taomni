@@ -141,6 +141,7 @@ enum Phase {
 pub(in crate::orchestration) struct Manager {
     periods: Queue<Phase>,
     windows: Queue<Box<windows::Job>>,
+    independent: Queue<windows::independent::Phase>,
     pub(in crate::orchestration::billing_receipts::entitlement) comparisons:
         Queue<Box<comparison_scan::Job>>,
 }
@@ -149,6 +150,7 @@ impl Manager {
     pub(in crate::orchestration) fn revoke(&self) {
         self.periods.revoke();
         self.windows.revoke();
+        self.independent.revoke();
         self.comparisons.revoke();
     }
 

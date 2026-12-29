@@ -1,0 +1,95 @@
+// Browser-only signed-period examples for the explicit budget-renewal fixture.
+// No desktop authorization, persistent write or provider admission is simulated.
+import type { IndependentAccount, IndependentEvidence } from "../../lib/orchestration/independentPeriods";
+import { localExample } from "./orchestrationLocalPeriod";
+
+type Budget = { renewalReview: string; scopeKey: string; resetAtMs: number; carryReview?: string };
+type Header = Pick<Budget, "scopeKey" | "resetAtMs" | "renewalReview"> & {
+  target: { runId: string }; checked: number; turns: number; ticket: string; expiresAtMs: number; limit: number;
+};
+
+let pending: { phase: "reading" | "ready" | "checking"; header: Header; account: string } | undefined;
+
+export function resetIndependentExample() {
+  pending = undefined;
+}
+
+export function independentMode() {
+  return typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("independentPeriods") : null;
+}
+
+function evidence(header: Header, account: Budget, mode: string): IndependentEvidence {
+  const { comparison, accounts } = localExample(header, {
+    expectedResetAtMs: header.resetAtMs, resetAtMs: Date.UTC(2098, 0, 1), limitNano: "4000000000",
+  });
+  const gap = mode === "gap";
+  const ambiguous = mode === "identity" || mode === "duplicate";
+  const frozen = !!account.carryReview;
+  const state: IndependentAccount["state"] = gap ? "gap" : ambiguous ? "ambiguous" : frozen ? "frozen"
+    : account.resetAtMs > Date.now() ? "running" : "eligible";
+  const [expired, active] = accounts;
+  const history = expired.reports.slice(0, 1);
+  if (gap) history.push({
+    ...expired.reports[1], startMs: Date.UTC(2019, 11, 27), endMs: Date.UTC(2019, 11, 28),
+    issuedAtMs: Date.UTC(2019, 11, 28), observedAtMs: Date.UTC(2019, 11, 28),
+  });
+  active.reports[1].endMs = Date.UTC(2099, 0, 1);
+  const rows = [expired, active].map<IndependentAccount>(({ review: _ignored, ...rest }, index) => index === 0
+    ? { ...rest, reports: history, gap, current: false, state: "ended" }
+    : { ...rest, current: true, gap: false, state,
+      ...(state === "eligible" ? { reference: header.ticket.replaceAll("-", "").repeat(2) } : {}) });
+  if (mode === "partial") rows[1].reports[0].usedNano = "0";
+  return { accounts: rows, gap, ambiguous, frozen, allCurrent: false, asOfMs: Date.now(), comparison };
+}
+
+export function independentFixture(operation: Record<string, unknown>, run: Budget, account: Budget) {
+  const mode = independentMode();
+  if (!mode || run.resetAtMs > Date.now()) throw new Error();
+  if (operation.type === "begin") {
+    if (run.scopeKey !== operation.scopeKey || run.renewalReview !== operation.renewalReview
+      || operation.runId !== "run-billing-1") throw new Error();
+    resetIndependentExample();
+    const common = { scopeKey: run.scopeKey, target: { runId: "run-billing-1" }, renewalReview: run.renewalReview,
+      resetAtMs: run.resetAtMs, limit: 1024 };
+    if (mode === "limit") return { ...common, status: "limit", turns: 1025 };
+    if (mode === "absent") return { ...common, status: "absent", turns: 1 };
+    const header = { ...common, turns: mode === "bulk" ? 131 : account.carryReview ? 4 : 2,
+      ticket: crypto.randomUUID(), checked: 0, expiresAtMs: Date.now() + 300000 };
+    pending = { phase: "reading", header, account: account.renewalReview };
+    return { ...header, status: "scanning", selecting: false };
+  }
+  const current = pending;
+  const header = current?.header;
+  if (!current || !header || operation.ticket !== header.ticket || header.expiresAtMs <= Date.now()
+    || header.renewalReview !== run.renewalReview || current.account !== account.renewalReview) throw new Error();
+  if (operation.type === "cancel") {
+    resetIndependentExample();
+    return { status: "cancelled", ticket: header.ticket };
+  }
+  if (operation.type === "select") {
+    const row = evidence(header, account, mode).accounts[1];
+    if (current.phase !== "ready" || operation.confirmed !== true || operation.accountAlias !== row.accountAlias
+      || !row.reference || operation.reference !== row.reference) throw new Error();
+    current.phase = "checking";
+    header.checked = 0;
+    return { ...header, status: "scanning", selecting: true };
+  }
+  if (current.phase === "ready" || operation.type !== "advance" || operation.checked !== header.checked) throw new Error();
+  header.checked = Math.min(header.checked + 16, header.turns);
+  const selecting = current.phase === "checking";
+  if (header.checked < header.turns) return { ...header, status: "scanning", selecting };
+  const view = evidence(header, account, mode);
+  const row = view.accounts[1];
+  if (!selecting) {
+    current.phase = "ready";
+    if (!row.reference) resetIndependentExample();
+    return { ...header, status: "compared", ...view };
+  }
+  resetIndependentExample();
+  if (mode === "changed" || !row.reference) throw new Error();
+  return { ...header, status: "selected", asOfMs: Date.now(), route: {
+    accountAlias: row.accountAlias, provider: row.provider, endMs: row.reports[1].endMs,
+    reference: row.reference, scopeKey: account.scopeKey, resetAtMs: account.resetAtMs,
+    renewalReview: mode === "stale" ? "7".repeat(64) : account.renewalReview,
+  } };
+}

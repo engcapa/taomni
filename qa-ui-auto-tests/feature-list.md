@@ -16639,6 +16639,65 @@ controls:
   selector: '[data-testid="fleet-automation-renew"]'
   kind: interactive
   optional: true
+- id: fleet-independent-read
+  selector: '[data-testid="fleet-independent-read"]'
+  kind: interactive
+  optional: true
+- id: fleet-independent-dismiss
+  selector: '[data-testid="fleet-independent-dismiss"]'
+  kind: interactive
+  optional: true
+- id: fleet-independent-continue
+  selector: '[data-testid="fleet-independent-continue"]'
+  kind: interactive
+  optional: true
+- id: fleet-independent-progress
+  selector: '[data-testid="fleet-independent-progress"]'
+  kind: display
+  optional: true
+- id: fleet-independent-error
+  selector: '[data-testid="fleet-independent-error"]'
+  kind: display
+  optional: true
+- id: fleet-independent-stopped
+  selector: '[data-testid="fleet-independent-stopped"]'
+  kind: display
+  optional: true
+- id: fleet-independent-absent
+  selector: '[data-testid="fleet-independent-absent"]'
+  kind: display
+  optional: true
+- id: fleet-independent-limit
+  selector: '[data-testid="fleet-independent-limit"]'
+  kind: display
+  optional: true
+- id: fleet-independent-result
+  selector: '[data-testid="fleet-independent-result"]'
+  kind: display
+  optional: true
+- id: fleet-independent-choice
+  selector: '[data-testid^="fleet-independent-choice-"]'
+  kind: interactive
+  optional: true
+  aliases:
+  - '[data-testid="fleet-independent-choice-1"]'
+  - '[data-testid="fleet-independent-choice-2"]'
+- id: fleet-independent-open
+  selector: '[data-testid="fleet-independent-open"]'
+  kind: interactive
+  optional: true
+- id: fleet-independent-destination
+  selector: '[data-testid="fleet-independent-destination"]'
+  kind: display
+  optional: true
+- id: fleet-independent-warning
+  selector: '[data-testid="fleet-independent-warning"]'
+  kind: display
+  optional: true
+- id: fleet-independent-return
+  selector: '[data-testid="fleet-independent-return"]'
+  kind: interactive
+  optional: true
 - id: fleet-windows-read
   selector: '[data-testid="fleet-windows-read"]'
   kind: interactive
@@ -20393,6 +20452,8 @@ R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013
 R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中断回滚、原 WAL 保留和冻结历史。完整归档、三端重启与 Windows 句柄需要相同版本的原生回执。
 
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
+
+R631–R635 的 TC-AGENT-157 逐户复核无共同有效时段的签名报告，要求单一精确预算与运行逐笔出资一致。明确选择、复验两账簿后重新审批单户，原运行限额及冻结继续生效。实际签发方、登录、原生窗口和派发拒绝另需托管证据。
 
 R626–R630 的 TC-AGENT-156 核对 Windows 还原日志仍在时已经全部就位的 Agent 副本，明确区分完整发布、初始和中途三个阶段，核对两组数量、单项授权和不确定结果。实际文件、权限、登录、审批及重启另须托管证据。
 

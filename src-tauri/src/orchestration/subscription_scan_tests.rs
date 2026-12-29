@@ -1,6 +1,10 @@
 use super::*;
 
 fn extend(d: &Data, dispatch: &str, n: usize) {
+    extend_with_account(d, dispatch, n, None);
+}
+
+fn extend_with_account(d: &Data, dispatch: &str, n: usize, account: Option<&str>) {
     // Reserve every turn, including a signed receipt and native turn link.
     // Reconcile once after staging just like the production batch writer.
     d.owner
@@ -19,6 +23,9 @@ fn extend(d: &Data, dispatch: &str, n: usize) {
                 let native = format!("native-{index}");
                 let receipt = format!("bill-{index}");
                 s.reserve_budget_turn(&d.scope, dispatch, &turn, Some(20), true, 104)?;
+                if let Some(scope) = account {
+                    s.reserve_budget_turn(scope, dispatch, &turn, Some(20), true, 104)?;
+                }
                 s.record_reservation_request_link(
                     dispatch,
                     &turn,

@@ -90,7 +90,7 @@ export function validLocalTerms(terms: LocalTerms) {
     && (!("carryReview" in terms) || digest(terms.carryReview));
 }
 
-function validReport(report: Report, previousEnd: number) {
+export function validReport(report: Report, previousEnd: number) {
   return fields(report, 8) && report.startMs === previousEnd && date(report.endMs) && report.endMs > previousEnd
     && date(report.observedAtMs) && date(report.issuedAtMs) && report.issuedAtMs <= Date.now()
     && report.observedAtMs >= previousEnd && report.observedAtMs <= Math.min(report.endMs, report.issuedAtMs)

@@ -197,6 +197,9 @@ enum Action {
     PeriodScan {
         operation: boundary::period_scan::Operation,
     },
+    IndependentPeriods {
+        operation: boundary::period_scan::windows::independent::Operation,
+    },
     PeriodWindows {
         operation: boundary::period_scan::windows::Operation,
     },
@@ -291,6 +294,10 @@ pub(crate) fn execute(
         let result = comparison_scan::execute(owner, epoch, operation)?;
         return Ok(json!({"generation":generation,"result":result}));
     }
+    if let Action::IndependentPeriods { operation } = &request.action {
+        let result = boundary::period_scan::windows::independent::execute(owner, epoch, operation)?;
+        return Ok(json!({"generation":generation,"result":result}));
+    }
     if let Action::PeriodWindows { operation } = &request.action {
         let result = boundary::period_scan::windows::execute(owner, epoch, operation)?;
         return Ok(json!({"generation":generation,"result":result}));
@@ -307,7 +314,7 @@ pub(crate) fn execute(
         if generation!=s.generation() {return Err(changed());}
         let now=now_ms();
         match request.action {
-            Action::Inbox{..}|Action::PeriodWindows{..}|Action::PeriodScan{..}|Action::ComparisonScan{..}=>Err(invalid()),
+            Action::Inbox{..}|Action::IndependentPeriods{..}|Action::PeriodWindows{..}|Action::PeriodScan{..}|Action::ComparisonScan{..}=>Err(invalid()),
             Action::History{cursor}=>ledger::history(s,cursor),
             Action::Boundary{run_id,scope_key,renewal_review,include_accounts} =>
                 boundary::offer(s,owner,epoch,now,boundary::Target::Run(&run_id),&scope_key,&renewal_review,include_accounts),

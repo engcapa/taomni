@@ -13,6 +13,8 @@ use crate::orchestration::{
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+#[path = "independent.rs"]
+pub(in crate::orchestration::billing_receipts::entitlement) mod independent;
 #[path = "local.rs"]
 pub(in crate::orchestration::billing_receipts::entitlement) mod local;
 #[path = "window_rows.rs"]
@@ -122,6 +124,15 @@ impl Job {
     }
 
     fn advance(&mut self, owner: &OrchestrationService, lease: &Lease) -> Result<bool> {
+        self.advance_tracked(owner, lease, None)
+    }
+
+    fn advance_tracked(
+        &mut self,
+        owner: &OrchestrationService,
+        lease: &Lease,
+        mut funding: Option<&mut independent::Funding>,
+    ) -> Result<bool> {
         let size = PAGE.min(self.total - self.checked);
         let rows = {
             let s = owner.store_guard()?;
@@ -183,6 +194,9 @@ impl Job {
                 report,
             )? {
                 return Ok(false);
+            }
+            if let Some(funds) = funding.as_deref_mut() {
+                funds.add(&bill)?;
             }
             self.checked += 1;
         }

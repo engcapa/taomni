@@ -1,0 +1,253 @@
+import { useLayoutEffect, useRef, useState } from "react";
+import { useT } from "../../lib/i18n";
+import { orchestrationRequest } from "../../lib/orchestration/ipc";
+import {
+  cancelIndependent, inspectIndependent, type IndependentAccount, type IndependentChoice,
+  type IndependentEvidence, type IndependentRoute, type IndependentTarget,
+} from "../../lib/orchestration/independentPeriods";
+import { PERIOD_LIMIT, type PeriodProgress } from "../../lib/orchestration/periodScan";
+import { useOrchestrationStore as fleet } from "../../stores/orchestrationStore";
+import { useVaultStore as vault } from "../../stores/vaultStore";
+import { Button } from "../ui/Button";
+import { useDeadline } from "./FleetApproval";
+import { completeBudgetPeriod, usd, type Budget } from "./budgetPeriod";
+
+export type IndependentDestination = {
+  route: IndependentRoute;
+  epoch: number;
+  subscription: string;
+  budget: Budget;
+};
+
+type Props = {
+  target: IndependentTarget;
+  epoch: number;
+  generation: string;
+  subscription: string;
+  onOpen: (next: IndependentDestination) => void;
+};
+
+type State = { phase: "busy" | "paused"; progress?: PeriodProgress; choice?: IndependentChoice }
+  | { phase: "compared"; progress: PeriodProgress; evidence: IndependentEvidence; selected?: string }
+  | { phase: "absent" | "limit"; turns: number }
+  | { phase: "error" | "stopped" };
+
+export function independentAccess(owner: ReturnType<typeof fleet.getState>, runId: string) {
+  return owner.connected && owner.windowLabel === "main" && !owner.loading && owner.generation
+    && owner.runs?.some((run) => run.id === runId && run.state === "active")
+    && ["billing.boundary", "billing.turnBoundary", "billing.sharedBoundary", "billing.periodWindows",
+      "billing.independentPeriods", "billing.periodScan", "billing.periodRollover", "billing.accountRollover"]
+      .every((c) => owner.capabilities.includes(c)) ? owner.subscriptionId : null;
+}
+
+function live({ epoch, subscription, target, generation }: Props) {
+  const v = vault.getState();
+  const owner = fleet.getState();
+  return v.securityEpoch === epoch && v.state === "unlocked" && !v.transitionPending && !v.requiresUnlock
+    && owner.generation === generation && subscription === independentAccess(owner, target.runId);
+}
+
+async function readBudget(expected: Pick<IndependentRoute, "scopeKey" | "renewalReview" | "resetAtMs">) {
+  const { scopeKey, renewalReview, resetAtMs } = expected;
+  const { ok, result } = await orchestrationRequest<Budget>("budget.status", { scopeKey });
+  if (!ok || !result || !completeBudgetPeriod(result, scopeKey) || result.renewalReview !== renewalReview
+    || result.resetAtMs !== resetAtMs || result.reservedNano !== "0" || result.unknownNano !== "0"
+    || result.actorRecoveryRequired || result.previousPeriodUnresolved || result.carryReview) throw new Error();
+  return result;
+}
+
+const detail = {
+  eligible: "orchestration.independentEligible",
+  ended: "orchestration.independentEnded",
+  current: "orchestration.independentCurrent",
+  gap: "orchestration.independentGap",
+  ambiguous: "orchestration.independentAmbiguous",
+  frozen: "orchestration.independentFrozen",
+  mismatch: "orchestration.independentMismatch",
+  missing: "orchestration.independentMissing",
+  running: "orchestration.independentRunning",
+} as const;
+const utc = (n: number) => new Date(n).toISOString();
+
+function History({ evidence, selected, onChoose }: {
+  evidence: IndependentEvidence; selected?: string; onChoose: (reference?: string) => void;
+}) {
+  const t = useT();
+  return <div className="space-y-2 tabular-nums" data-testid="fleet-independent-result">
+    <p role="status">{t(evidence.gap ? "orchestration.independentGap" : evidence.allCurrent
+      ? "orchestration.independentTogether" : "orchestration.independentSeparate", { time: utc(evidence.asOfMs) })}</p>
+    {evidence.frozen && <p>{t("orchestration.independentFrozen")}</p>}
+    {evidence.ambiguous && <p>{t("orchestration.independentAmbiguous")}</p>}
+    <p>{t("orchestration.independentRunLimit")}</p>
+    <ol tabIndex={0} className="max-h-72 space-y-2 overflow-y-auto" aria-label={t("orchestration.independentRead")}>
+      {evidence.accounts.map((row, index) => {
+        const money = (n: string) => row.currency + " " + usd(n);
+        return <li key={row.accountAlias} className="space-y-1 border-t border-[var(--taomni-card-border)] py-2">
+          <p className="font-medium">{t("orchestration.periodSourcesIdentity", {
+            provider: row.provider, issuer: row.issuerAlias, account: row.accountAlias,
+          })}</p>
+          {row.reports.map((r, i) => {
+            const billed = evidence.comparison.windows.find((w) => w.accountAlias === row.accountAlias && w.startMs === r.startMs);
+            return <div key={r.startMs} className="space-y-1">
+              {i > 0 && row.reports[i - 1].endMs < r.startMs && <p>{t("orchestration.independentInterval", {
+                start: utc(row.reports[i - 1].endMs), end: utc(r.startMs),
+              })}</p>}
+              <p>{t("orchestration.windowsDates", { plan: row.planId, version: r.revision, start: utc(r.startMs), end: utc(r.endMs) })}</p>
+              <p>{t("orchestration.windowsSigned", { time: utc(r.observedAtMs), used: money(r.usedNano), left: money(r.remainingNano) })}</p>
+              <p>{billed ? t("orchestration.localPeriodBilled", { count: billed.turns, net: money(billed.netNano),
+                covered: money(billed.throughReportNano), held: billed.held }) : t("orchestration.independentOther")}</p>
+            </div>;
+          })}
+          <p>{t(detail[row.state])}</p>
+          {row.reference && <label className="flex min-h-6 items-start gap-2">
+            <input type="checkbox" className="taomni-checkbox" data-testid={`fleet-independent-choice-${index + 1}`}
+              checked={selected === row.reference} onChange={(e) => onChoose(e.target.checked ? row.reference : undefined)} />
+            {t("orchestration.independentConsent", { account: row.accountAlias })}
+          </label>}
+        </li>;
+      })}
+    </ol>
+  </div>;
+}
+
+function deadline(state?: State) {
+  if (!state || !("progress" in state) || !state.progress) return;
+  const ends = state.phase === "compared"
+    ? state.evidence.accounts.filter((a) => a.current).map((a) => a.reports.at(-1)!.endMs)
+    : state.choice ? [state.choice.account.reports.at(-1)!.endMs] : [];
+  return Math.min(state.progress.expiresAtMs, ...ends);
+}
+
+// The parent keys this control by the source budget and the active form.
+// An unrelated edit or subscription change discards an outstanding choice.
+export function FleetIndependentPeriods(props: Props) {
+  const { generation, epoch, subscription, target, onOpen } = props;
+  const t = useT();
+  const [state, setState] = useState<State>();
+  const version = useRef(0);
+  const ticket = useRef<string | null>(null);
+  const loading = useRef(false);
+  const restore = useRef(false);
+  const opener = useRef<HTMLButtonElement>(null);
+  const dismiss = useRef<HTMLButtonElement>(null);
+  const expired = useDeadline(deadline(state));
+  const busy = !expired && (state?.phase === "busy" || state?.phase === "paused");
+  const details = !expired && state?.phase === "compared" ? state : undefined;
+  const choice = details?.evidence.accounts.find((row) => row.reference && row.reference === details.selected);
+  const progress = busy ? state.progress : undefined;
+
+  function release() {
+    version.current++;
+    loading.current = false;
+    const active = ticket.current;
+    ticket.current = null;
+    if (active) void cancelIndependent(generation, active).catch(() => {});
+  }
+
+  function stop() {
+    release();
+    restore.current = true;
+    setState({ phase: "stopped" });
+  }
+
+  useLayoutEffect(() => release, [generation, epoch, subscription]);
+  useLayoutEffect(() => {
+    if (expired) release();
+    const node = busy ? dismiss.current : opener.current;
+    if (state && node?.isConnected && (restore.current || node.ownerDocument.activeElement === node.ownerDocument.body)) {
+      restore.current = false;
+      node.focus({ preventScroll: true });
+    }
+  }, [state, expired, busy]);
+
+  async function check(resume?: PeriodProgress, account?: IndependentAccount) {
+    if (loading.current || !live(props)) return;
+    if (resume && (expired || state?.phase !== "paused" || ticket.current !== resume.ticket)) return;
+    if (account && (!details || account !== choice || ticket.current !== details.progress.ticket)) return;
+    const selecting = account && details ? { account, progress: details.progress }
+      : resume && state?.phase === "paused" ? state.choice : undefined;
+    if (!resume && !account) release();
+    const stamp = ++version.current;
+    const current = () => version.current === stamp && live(props);
+    loading.current = true;
+    let cursor = resume;
+    setState({ phase: "busy", progress: resume, choice: selecting });
+    try {
+      for (;;) {
+        const reply = await inspectIndependent(generation, target, cursor, selecting);
+        if (!current()) {
+          if ("progress" in reply) void cancelIndependent(generation, reply.progress.ticket).catch(() => {});
+          return;
+        }
+        if (!("progress" in reply)) {
+          ticket.current = null;
+          setState({ phase: reply.status, turns: reply.turns });
+          return;
+        }
+        ticket.current = reply.progress.ticket;
+        if (reply.status === "compared") {
+          if (!reply.evidence.accounts.some((row) => row.reference)) ticket.current = null;
+          setState({ phase: "compared", progress: reply.progress, evidence: reply.evidence });
+          return;
+        }
+        if (reply.status === "selected") {
+          ticket.current = null;
+          const budget = await readBudget(reply.route);
+          if (!current()) return;
+          await readBudget(target);
+          if (!current()) return;
+          if (Date.now() >= Math.min(reply.route.endMs, reply.progress.expiresAtMs)) throw new Error();
+          onOpen({ route: reply.route, budget, epoch, subscription });
+          return;
+        }
+        if (!cursor && reply.progress.turns > 128) {
+          setState({ phase: "paused", progress: reply.progress, choice: selecting });
+          return;
+        }
+        cursor = reply.progress;
+        setState({ phase: "busy", progress: cursor, choice: selecting });
+      }
+    } catch {
+      if (current()) {
+        release();
+        setState({ phase: "error" });
+      }
+    } finally {
+      if (stamp === version.current) loading.current = false;
+    }
+  }
+
+  return <div className="space-y-2 break-words" onKeyDown={(e) => {
+    if ((!details && !busy) || e.key !== "Escape" || e.repeat || e.nativeEvent.isComposing || e.keyCode === 229) return;
+    e.preventDefault();
+    e.stopPropagation();
+    stop();
+  }}>
+    <p className="text-[var(--taomni-text-muted)]">{t("orchestration.independentHint")}</p>
+    <div className="flex flex-wrap gap-2">
+      <Button ref={opener} data-testid="fleet-independent-read" disabled={busy} busy={busy && state.phase === "busy"}
+        onClick={() => void check()}>{t("orchestration.independentRead")}</Button>
+      {(busy || details) && <Button ref={dismiss} data-testid="fleet-independent-dismiss" onClick={stop}>
+        {t(busy ? "orchestration.periodScanStop" : "orchestration.windowsClose")}
+      </Button>}
+      {busy && state.phase === "paused" && progress && <Button data-testid="fleet-independent-continue"
+        onClick={() => void check(progress)}>{t("orchestration.periodScanStart")}</Button>}
+    </div>
+    {progress && <p role="progressbar" aria-live="polite" data-testid="fleet-independent-progress"
+      aria-label={t("orchestration.independentRead")} aria-valuemin={0} aria-valuenow={progress.checked} aria-valuemax={progress.turns}>
+      {t("orchestration.periodScanProgress", { checked: progress.checked, turns: progress.turns, limit: PERIOD_LIMIT })}
+    </p>}
+    {(expired || state?.phase === "error") && <p role="alert" data-testid="fleet-independent-error">{t("orchestration.independentError")}</p>}
+    {state?.phase === "stopped" && <p role="status" data-testid="fleet-independent-stopped">{t("orchestration.windowsStopped")}</p>}
+    {state?.phase === "limit" && <p role="status" data-testid="fleet-independent-limit">
+      {t("orchestration.windowsLimit", { turns: state.turns, limit: PERIOD_LIMIT })}
+    </p>}
+    {state?.phase === "absent" && <p role="status" data-testid="fleet-independent-absent">{t("orchestration.independentAbsent")}</p>}
+    {details && <>
+      <History evidence={details.evidence} selected={details.selected}
+        onChoose={(selected) => setState({ ...details, selected })} />
+      {details.evidence.accounts.some((row) => row.reference) && <Button data-testid="fleet-independent-open"
+        disabled={!choice} onClick={() => void check(undefined, choice)}>{t("orchestration.independentOpen")}</Button>}
+    </>}
+  </div>;
+}

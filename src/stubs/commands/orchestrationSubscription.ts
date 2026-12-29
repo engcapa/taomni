@@ -157,6 +157,7 @@ export function subscriptionFixture(
       ...(["sources", "sources-mismatch"].includes(new URLSearchParams(window.location.search).get("signedCycle") ?? "")
         ? ["billing.sharedBoundary", "billing.triggerBoundary", "billing.periodScan", "billing.sourceBoundary",
           ...(new URLSearchParams(window.location.search).get("periodWindows") ? ["billing.periodWindows"] : []),
+          ...(new URLSearchParams(window.location.search).get("independentPeriods") ? ["billing.independentPeriods"] : []),
           ...(new URLSearchParams(window.location.search).get("localPeriod") ? ["billing.periodRollover"] : []),
           ...(new URLSearchParams(window.location.search).get("accountPeriod")?.startsWith("runs") ? ["billing.accountRunsRollover"] : []),
           ...(new URLSearchParams(window.location.search).get("accountPeriod")?.startsWith("runs-projects")

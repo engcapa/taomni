@@ -76,7 +76,7 @@ impl Terms {
 
 // Bound the entire report chain, including cycles with no local usage. Only
 // identifiers are read here. Each exact latest revision is captured below.
-fn cycles(s: &OrchestrationStore, origin: &Origin, now: i64) -> Result<Vec<String>> {
+pub(super) fn cycles(s: &OrchestrationStore, origin: &Origin, now: i64) -> Result<Vec<String>> {
     let mut q = s
         .conn
         .prepare(

@@ -317,6 +317,7 @@ impl OrchestrationStore {
                 "billing.triggerBoundary".into(),
                 "billing.periodScan".into(),
                 "billing.periodWindows".into(),
+                "billing.independentPeriods".into(),
                 "billing.periodRollover".into(),
                 "billing.accountRollover".into(),
                 "billing.accountRunsRollover".into(),

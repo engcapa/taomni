@@ -20,6 +20,16 @@ fn funded_policy(
     composite: Option<&str>,
     all_runs: bool,
 ) -> (Data, String) {
+    funded_with_account(trigger, settle, composite, all_runs, false)
+}
+
+fn funded_with_account(
+    trigger: bool,
+    settle: bool,
+    composite: Option<&str>,
+    all_runs: bool,
+    extra_exact: bool,
+) -> (Data, String) {
     let f = Fixture::new();
     let folder = tempfile::tempdir().unwrap();
     let profile = folder.path().canonicalize().unwrap().join("profile");
@@ -51,6 +61,11 @@ fn funded_policy(
                 };
             }
             s.set_budget_policy(&scope,100,Some(200),101).unwrap();
+            if extra_exact {
+                assert_eq!(scope,format!("run:{actual}"));
+                let account=build_budget_scope_key("verified-a","claude-code","local",actual,Some(200));
+                s.set_budget_policy(&account,50000,Some(200),101).unwrap();
+            }
         });
         s.fence_stopped_actor(&id,Some(epoch),&exit(true),106)?;
         Ok(id)

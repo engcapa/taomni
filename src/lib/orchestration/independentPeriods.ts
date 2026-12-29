@@ -1,0 +1,154 @@
+import { invoke } from "@tauri-apps/api/core";
+import { billingIdentifier } from "./billingTerms";
+import { accountProvider, validReport, type LocalAccount } from "./periodRollover";
+import { checkedProgress, PERIOD_LIMIT, samePeriodTarget, type PeriodProgress } from "./periodScan";
+import { validWindowComparison, type BillingWindow, type WindowComparison } from "./periodWindows";
+import { fields, uuid } from "./workerOperation";
+
+export type IndependentTarget = {
+  runId: string; scopeKey: string; renewalReview: string; resetAtMs: number;
+};
+
+export type IndependentAccount = Omit<LocalAccount, "review"> & {
+  state: "current" | "ended" | "gap" | "frozen" | "missing" | "ambiguous" | "running" | "mismatch" | "eligible";
+  current: boolean; gap: boolean; reference?: string;
+};
+
+export type IndependentRoute = Pick<IndependentTarget, "scopeKey" | "renewalReview" | "resetAtMs">
+  & Pick<IndependentAccount, "accountAlias" | "provider"> & { endMs: number; reference: string };
+
+export type IndependentEvidence = {
+  accounts: IndependentAccount[]; asOfMs: number; comparison: WindowComparison;
+  frozen: boolean; ambiguous: boolean; gap: boolean; allCurrent: boolean;
+};
+
+export type IndependentChoice = {
+  progress: PeriodProgress;
+  account: IndependentAccount;
+};
+
+type Reply = IndependentEvidence & PeriodProgress & Omit<IndependentTarget, "runId"> & {
+  target: { runId: string }; limit: number; status: string; selecting: boolean; route: IndependentRoute;
+};
+
+type Outcome = { status: "limit" | "absent"; turns: number }
+  | { status: "scanning"; progress: PeriodProgress }
+  | { status: "compared"; progress: PeriodProgress; evidence: IndependentEvidence }
+  | { status: "selected"; route: IndependentRoute; progress: PeriodProgress };
+
+const digest = (v: unknown) => typeof v === "string" && /^[0-9a-f]{64}$/.test(v);
+const date = (n: number) => Number.isSafeInteger(n) && n >= 0 && n <= 8.64e15;
+const allowed = ["eligible", "running", "frozen", "mismatch", "missing"];
+
+function matchesHistory(row: IndependentAccount, windows: BillingWindow[], asOf: number) {
+  if (!windows.length || !Array.isArray(row.reports) || !row.reports.length || row.reports.length > 32
+    || row.reports[0]?.startMs !== windows[0].startMs) return false;
+  let priorEnd = windows[0].startMs;
+  let gap = false;
+  for (const report of row.reports) {
+    if (!report || !date(report.startMs) || report.startMs < priorEnd || report.issuedAtMs > asOf
+      || !validReport(report, report.startMs)) return false;
+    gap ||= report.startMs !== priorEnd;
+    priorEnd = report.endMs;
+  }
+  if (row.gap !== gap || row.current !== (priorEnd > asOf)
+    || (row.current && priorEnd <= Date.now())) return false;
+  return windows.every((w) => {
+    const report = row.reports.find((r) => r.startMs === w.startMs);
+    return w.provider === row.provider && w.issuerAlias === row.issuerAlias && w.planId === row.planId
+      && !w.newer && !w.unmatched && !w.afterReset && w.comparison !== "scopeHigher"
+      && w.currency === row.currency && !!report && report.endMs === w.endMs && report.revision === w.revision
+      && report.observedAtMs === w.observedAtMs && report.usedNano === w.usedNano
+      && report.grantedNano === w.grantedNano && report.remainingNano === w.remainingNano;
+  });
+}
+
+// Display every issuer period, including periods with no turn on this run.
+// An internal gap cannot be silently converted to an ended subscription.
+export function validIndependentEvidence(view: IndependentEvidence, reset: number, turns: number) {
+  if (!date(view.asOfMs) || view.asOfMs < reset || view.asOfMs > Date.now()
+    || !validWindowComparison(view.comparison, reset, turns, false)
+    || view.comparison.accounts < 2 || !Array.isArray(view.accounts)
+    || view.accounts.length !== view.comparison.accounts
+    || typeof view.frozen !== "boolean" || typeof view.ambiguous !== "boolean"
+    || (!view.frozen && view.comparison.windows.some((w) => w.held))) return false;
+  let prior = "";
+  let count = 0;
+  const references = new Set<string>();
+  for (const row of view.accounts) {
+    if (!row || !fields(row, row.state === "eligible" ? 10 : 9) || row.accountAlias <= prior
+      || !matchesHistory(row, view.comparison.windows.filter((w) => w.accountAlias === row.accountAlias), view.asOfMs)) return false;
+    const state = !row.current ? "ended" : view.gap ? "gap" : view.ambiguous ? "ambiguous"
+      : view.frozen ? "frozen" : view.allCurrent ? "current" : undefined;
+    if (state ? state !== row.state : !allowed.includes(row.state)) return false;
+    if (row.state === "eligible") {
+      if (!row.reference || !digest(row.reference) || references.has(row.reference)) return false;
+      references.add(row.reference);
+    } else if ("reference" in row) return false;
+    count += row.reports.length;
+    prior = row.accountAlias;
+  }
+  return count <= 32 && view.gap === view.accounts.some((row) => row.gap)
+    && view.allCurrent === (!view.gap && view.accounts.every((row) => row.current));
+}
+
+async function request<T>(generation: string, operation: Record<string, unknown>) {
+  const view = await invoke<{ generation: string; result: T }>("orchestration_subscription_balance", {
+    request: { generation, action: { type: "independentPeriods", operation } },
+  });
+  if (!fields(view, 2) || !generation || view.generation !== generation) throw new Error();
+  return view.result;
+}
+
+export async function cancelIndependent(generation: string, ticket: string) {
+  if (!uuid(ticket)) throw new Error();
+  const reply = await request<{ status: string; ticket: string }>(generation, { type: "cancel", ticket });
+  if (!fields(reply, 2) || reply.status !== "cancelled" || reply.ticket !== ticket) throw new Error();
+}
+
+export async function inspectIndependent(generation: string, target: IndependentTarget,
+  previous?: PeriodProgress, choice?: IndependentChoice): Promise<Outcome> {
+  const { runId, scopeKey, renewalReview, resetAtMs } = target;
+  if (!billingIdentifier(runId) || scopeKey !== "run:" + runId || !digest(renewalReview)
+    || !date(resetAtMs) || !resetAtMs || resetAtMs > Date.now()) throw new Error();
+  const anchor = choice?.progress;
+  const account = choice?.account;
+  const end = account?.reports.at(-1)?.endMs;
+  if (choice && (!anchor || !uuid(anchor.ticket) || anchor.expiresAtMs <= Date.now()
+    || account?.state !== "eligible" || !end || end <= Date.now() || !digest(account.reference))) throw new Error();
+  const view = await request<Reply>(generation, previous ? {
+    type: "advance", ticket: previous.ticket, checked: previous.checked,
+  } : anchor && account ? {
+    type: "select", ticket: anchor.ticket, accountAlias: account.accountAlias, reference: account.reference, confirmed: true,
+  } : { type: "begin", runId, scopeKey, renewalReview });
+  if (!view || view.scopeKey !== scopeKey || view.renewalReview !== renewalReview || view.resetAtMs !== resetAtMs
+    || !samePeriodTarget(view.target, target) || view.limit !== PERIOD_LIMIT
+    || !Number.isSafeInteger(view.turns) || view.turns < 0
+    || (previous && previous.turns !== view.turns)
+    || (anchor && (anchor.turns !== view.turns || anchor.ticket !== view.ticket
+      || anchor.expiresAtMs !== view.expiresAtMs))) throw new Error();
+  const { status, turns } = view;
+  if (!choice && fields(view, 7)) {
+    if (status === "limit" && !previous && turns > PERIOD_LIMIT) return { status, turns };
+    if (status === "absent" && (previous || turns < 2)) return { status, turns };
+    throw new Error();
+  }
+  if (turns < 2) throw new Error();
+  const progress = checkedProgress(view, previous);
+  if (status === "scanning" && progress.checked < turns && fields(view, 11)
+    && view.selecting === !!choice) return { status, progress };
+  if (!previous || progress.checked !== turns || !date(view.asOfMs) || view.asOfMs < resetAtMs
+    || view.asOfMs > Date.now()) throw new Error();
+  if (!choice && status === "compared" && fields(view, 17) && validIndependentEvidence(view, resetAtMs, turns)) {
+    const { accounts, comparison, allCurrent, frozen, ambiguous, gap, asOfMs } = view;
+    return { status, progress, evidence: { accounts, comparison, allCurrent, frozen, ambiguous, gap, asOfMs } };
+  }
+  const { route } = view;
+  if (account && status === "selected" && fields(view, 12) && fields(route, 7)
+    && route.accountAlias === account.accountAlias && route.provider === account.provider
+    && route.endMs === end && route.endMs > Date.now() && route.reference === account.reference
+    && digest(route.renewalReview) && route.renewalReview !== renewalReview
+    && typeof route.scopeKey === "string" && route.resetAtMs <= view.asOfMs
+    && accountProvider(route.scopeKey, runId, route.resetAtMs) === account.provider) return { status, route, progress };
+  throw new Error();
+}

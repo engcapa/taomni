@@ -1,3 +1,4 @@
+import { independentFixture, independentMode, resetIndependentExample } from "./orchestrationIndependent";
 import type { LocalTerms } from "../../lib/orchestration/periodRollover";
 import { confirmLocal, localExample, localMode, localScopes, localWindows } from "./orchestrationLocalPeriod";
 import { projectBudgetHistory } from "./orchestrationBudgetHistory";
@@ -57,6 +58,7 @@ export function resetBudgetRenewalFixture() {
   localTerms = undefined;
   localStale = false;
   windowScan = undefined;
+  resetIndependentExample();
   invalidWindowShown = false;
   budgets = seedBudgets(); archivedEnabled = true; legacyReviewed = false; legacyEnabled = true;
 }
@@ -148,6 +150,11 @@ function windowRows(state: Scan) {
     comparison: "scopeHigher", differenceNano: "1",
   };
   return { accounts: 2, occurrences: trigger ? 21 : null, windows: aligned ? [one, other] : [one, later, other] };
+}
+
+export function independentExample(operation: Record<string, unknown>) {
+  if (!budgetRenewalFixtureActive() || !sources() || !accountPeriod() || !localMode()) throw new Error();
+  return independentFixture(operation, budgets.get(scopeKey)!, budgets.get(accountKey)!);
 }
 
 export function periodWindowExample(operation: Record<string, unknown>) {
@@ -402,7 +409,8 @@ export function handleBudgetRenewalFixture(command: string, params: Record<strin
   const rejected = (messageKey: string) => ({ ok: false, requestId,
     error: { code: "INVALID_INPUT", retryable: false, messageKey } });
   if (command === "budget.status" && params.compositeForRun === "run-billing-1") {
-    const scopes = accountPeriod() ? [compositeKey, accountKey] : [compositeKey];
+    const scopes = accountPeriod() && independentMode() && independentMode() !== "duplicate" ? [accountKey]
+      : accountPeriod() ? [compositeKey, accountKey] : [compositeKey];
     return { ok: true, requestId, result: { runId: params.compositeForRun, scopes, more: false } };
   }
   if (typeof params.scopeKey !== "string") return rejected("orch.error.previewOnly");
