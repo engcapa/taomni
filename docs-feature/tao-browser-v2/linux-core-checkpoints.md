@@ -284,3 +284,14 @@ TC-BV2-OFFLINE-PASTE-001 第 12 步在普通文本对照上拒绝派发。Xfwm4 
 - 仅在 Linux 主窗补认这个精确地址，保持原有路径、顶层窗口、应用标签、活动脏标签和同一草稿检查。没有修改产品权限或四条 IPC 的预期拒绝。相邻脚本测试共 86 通过，含执行原 JS 预检的地址、窗口和标签反例。Linux 主窗特例不能用于分离窗。
 - `linux-qa2-authority-1/run-20261229-231839-028810111` 运行器 `bfb2bf42be5a`，84 步通过（63.62 s，37 份产物）。主窗三项过期审批返回 `browser-exit-stale`，未分配的更新句柄返回 `update-resource-unavailable`。分离窗四项都返回 `application-control-denied`。两份 `lifecycle-authority-*.json` 均确认草稿、归属、源文件不变。两次原生关闭与冷启动均保留最后决定前的草稿，最终明确丢弃，原文件字节不变。截图见 `main-before-committed-discard.png`、`child-before-committed-discard.png`。
 - 对 `58a3c298b` 的开发契约和目录审计通过。Linux 本地选择计划为 Browser 19、Native 33，缺口和未审项均为 0。该计划早于本次运行器修正，仅记选择，不记执行。
+
+<a id="linux-bookmark-picker"></a>
+## 01E · Linux 实盘导出和无驱动导入
+
+TC-BV2-SESSION-001 的 61 步 Browser 往返全部保留。新增 [TC-BV2-SESSION-002](../../qa-ui-auto-tests/cases/TC-BV2-SESSION-002-linux-bookmark-dialogs.testcase.yaml) 限定 Linux Native。使用原有长度 559 的合成 URL，取消系统 Save 后在同一空路径重试，用操作系统键盘分别保存 JSON 和 CSV。从两份磁盘文件读取名称、类型和完整地址。两次导出合计零交付，原记录双击一次仅有一次系统接收。
+
+- 79 步早期草案分别用 Open File 和 Select File 定位系统导入框，`linux-sess-red-1/run-20261229-223343-099279223` 与 `linux-sess-red-2/run-20261229-224201-037076751` 均在第 36 步失败，各 49 份产物。WebKitGTK 2.52.6 的 [WebPageProxy](https://github.com/WebKit/WebKit/blob/webkitgtk-2.52.6/Source/WebKit/UIProcess/WebPageProxy.cpp#L9826-L9832) 在 WebDriver 下转交选择器，无预排的文件时 [WebAutomationSession](https://github.com/WebKit/WebKit/blob/webkitgtk-2.52.6/Source/WebKit/UIProcess/Automation/WebAutomationSession.cpp#L1300) 取消请求。故单独实测系统导入框，不以脚本给 input 赋值代替。
+- Linux QA Release `b5d8ff441653`，实际保存的 49 步在 `linux-qa2-bookmark/run-20261229-230426-646977387`（运行器 `841b26bf5c48`，57.3 s）与 `linux-qa2-bookmark-2/run-20261229-233205-967665143`（运行器 `bfb2bf42be5a`，73.8 s）均通过，各 45 份产物，零跳过。第二次 JSON 的 SHA-256 为 `a03b7f93bf197271e8a9cffaa25915a83922b6dc684dc36bde6b6ba01c337a6c`，CSV 为 `29d5334c36ed9beab3e12cd8439871ac2ba68d45db2d663664a76501c2a38695`。
+- [独立导入观察](../../qa-ui-auto-tests/native/browser-v2/bookmarks/)核验单例回执、源码、运行器、二进制、用例及实际三次保存决策，仅接纳两个完整的合成记录。在无外网、私有 X11、独立 DBus 和空用户目录中重新启动同一 QA 程序。用真实鼠标键盘、窗口归属、AT-SPI、只读 SQLite、独立剪贴板和外链接收器核对取消、预览、重试、重名、最近连接归属和每次交付。5 项离线单测拒绝错包、错路径、错身份、数据变化和缺失观察。该专项不产生托管或 Native 运行器回执。
+- 初版观察中，桌面未映射时缺少窗口列表，改为等待真实窗口。两次手工路径已输入但未见预览，快速选择一次成功（`linux-bookmarks-13nteobk`，记录 SHA-256 `9c4aae3607feb5115a5e78d01932c8d129bea3d17475befe95984241a324f776`），相同桌面额外停留 8 秒再次未见预览，数据库和接收器为空。保留失败截图。新观察加上首次系统取消，并强制后续每次停留至少 8 秒。一次首次读取 AT-SPI 超时，现丢弃超时快照并在原窗口重读，不重复输入。
+- `linux-bookmarks-zpll2t57` 使用第二次的原始导出，弹框停留 8052、8083、8559 ms。17 个检查点、29 张截图、合计 55 份证据和 6 份观察源码重新核对，`driverless.json` SHA-256 `3a01a17c3af63e50acd85cda8376e2f7a075f5cf66c801b086fb549b37d8e014`。系统取消和 JSON 预览取消都未落库，JSON 与 CSV 各导入一次，预览中第二项为同名加 ` (2)`。复制不交付，依次选择系统打开后两行分别变为最近连接，正常退出时接收器恰有两条完整 URL。该次通过仍保留前述间歇丢失问题。独立 WebKitGTK 实测中原始未挂载 input 在延迟选择后仍停在等待状态，待修正后用新 QA 程序复核。

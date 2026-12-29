@@ -255,6 +255,8 @@
 
 - **Linux 主窗根地址**　[实测与修复](linux-core-checkpoints.md#linux-link-root)发现 Linux 首次进入网页链接设置失败，预览确认后也未能交付。补齐无尾斜杠的精确打包主窗地址，保留活动窗口、来源、租约、Vault、文档与目标检查。TC-BV2-LINK-001 在首次读取和两次重载均拒绝把回退值记为成功。[新构建的六条链接与相邻用例](linux-core-checkpoints.md#linux-release-2)均已通过。
 
+- **Linux 书签导入导出**　[TC-BV2-SESSION-002 和独立导入观察](linux-core-checkpoints.md#linux-bookmark-picker)核对系统保存取消、JSON/CSV 完整落盘、长地址和真实选择框。单次 17 项检查通过，保留延迟选取后预览偶发缺失的失败与修复待办。原 61 步 Browser 往返不变。
+
 <a id="task-01f"></a>
 ### TASK-01F　重整 Core Settings 与预览 UI
 
