@@ -2032,6 +2032,10 @@
 
 ## files/viewer (F-FILEOPEN-1)
 
+- `[data-testid="side-tab-html-preview"]` — interactive — F-FILEOPEN-1.side-tab-html-preview
+- `[data-testid="html-preview-surface"]` — display — F-FILEOPEN-1.html-preview-surface
+- `[data-testid="html-document-strip-host"]` — display — F-FILEOPEN-1.html-document-strip-host
+- `[data-testid="html-recovery-toggle"]` — interactive — F-FILEOPEN-1.html-recovery-toggle
 - `[data-testid="live-window"]` — display — F-FILEOPEN-1.live-window
 - `[data-testid="git-sidebar"]` — display — F-FILEOPEN-1.git-sidebar
   ↳ `[data-testid="terminal"] [data-testid="git-sidebar"]` — alias

@@ -79,6 +79,7 @@ export function Sidebar({
         // Explorer is a rail-only surface (U6): the old side panel duplicated
         // the in-tab navigation tree and was removed.
         return null;
+      case "html-preview":
       case "browser":
         // Browser is a rail-only surface (design §1): its tabs, address bar
         // and panels live in the content area, never in a left side panel.

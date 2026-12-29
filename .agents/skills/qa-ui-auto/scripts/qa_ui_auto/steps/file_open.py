@@ -13,6 +13,12 @@ def measure(ctx: StepContext, args: Any) -> None:
         run(ctx, args)
 
 
+@verb("assert_html_local_assets")
+def local_asset_pixels(ctx: StepContext, args: Any) -> None:
+    from ..html_asset_observation import observe
+    observe(ctx, args, "browser")
+
+
 @verb("assert_cancelled_local_grant")
 def cancelled_grant(ctx: StepContext, args: Any) -> None:
     from ..local_grant_observation import run

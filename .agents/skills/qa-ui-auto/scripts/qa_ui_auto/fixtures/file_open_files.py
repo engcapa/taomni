@@ -75,6 +75,10 @@ def setup(ctx: Any) -> None:
     # change Explorer contents or assumptions for any older file-open case.
     if ctx.case_id == "TC-BV2-005":
         files["preview-owner.htm"] = b"<!doctype html><h1>Core preview owner</h1>"
+    if ctx.case_id == "TC-BV2-OFFLINE-NAV-001":
+        from ..html_asset_observation import asset_files
+        files.update(asset_files())
+        ctx.values["file_open_assets_sha"] = hashlib.sha256(files["asset-check.htm"]).hexdigest()
     browser_origin = ctx.values.get("browser_site_origin") if isinstance(ctx.values, dict) else None
     if isinstance(browser_origin, str) and browser_origin.startswith("http://127.0.0.1:"):
         files["browser-link.md"] = (

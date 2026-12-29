@@ -8,6 +8,7 @@ import { abortHtmlPrompt } from "../../../lib/openFile/localHtmlClosePrompt";
 import { useDocumentStore } from "../../../stores/documentStore";
 import { HtmlCloseDialog } from "./HtmlCloseDialog";
 import { OfflineHtmlWorkspace } from "./OfflineHtmlWorkspace";
+import { htmlPreviewCommands } from "../../../lib/openFile/htmlPreviewCommands";
 
 const mock = vi.hoisted(() => ({
   native: true,
@@ -80,6 +81,22 @@ afterEach(() => {
 });
 
 describe("standalone HTML document tabs", () => {
+  it("binds menu operations to the visible document revision and retires them on unmount", async () => {
+    const { close, view } = await setup(["a", "b", "c"]);
+    const old = htmlPreviewCommands()!;
+    act(() => old.select(-1));
+    expect(active()).toHaveTextContent("c.html");
+    act(() => old.close());
+    expect(close).not.toHaveBeenCalled();
+    act(() => htmlPreviewCommands()!.close());
+    await waitFor(() => expect(tabs()).toHaveLength(2));
+    expect(active()).toHaveTextContent("b.html");
+    view.unmount();
+    expect(htmlPreviewCommands()).toBeUndefined();
+    await setup(["x"], true);
+    expect(htmlPreviewCommands()).toBeUndefined();
+  });
+
   it("cycles tabs with the keyboard, skips IME and closes only the active document", async () => {
     const { close, onEmpty } = await setup(["a", "b", "c"]);
     expect(active()).toHaveTextContent("a.html");

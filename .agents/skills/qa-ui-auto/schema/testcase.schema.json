@@ -3457,6 +3457,10 @@
           },
           "description": "Hosted Linux native only: owned noexec bind fault on one verified installed hello version, fixed real IPC rejection/recovery, unchanged code/data and native writer lease. No YAML paths, commands or registry mutations. Fault cleanup restores the original mount."
         },
+        "assert_html_local_assets": {
+          "enum": ["open", "return"],
+          "description": "TC-BV2-OFFLINE-NAV-001. Check the CSS, PNG and SVG fixture pixels in the active opaque main preview."
+        },
         "assert_cancelled_local_grant": {
           "type": "null",
           "description": "TC-BV2-005 only. Return an unused report.html grant twice and require grant-unknown before its expiry."

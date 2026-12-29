@@ -1,40 +1,20 @@
-import { useCallback, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { FileCode2, FolderOpen, ShieldAlert, X } from "lucide-react";
 import { useT } from "../../../lib/i18n";
 import {
-  PENDING_LOCAL_HTML_EVENT, PENDING_LOCAL_HTML_KEY, readPendingLocalHtml, removePendingLocalHtml,
+  readPendingLocalHtml, removePendingLocalHtml,
   type PendingLocalHtmlRef,
 } from "../../../lib/openFile/localHtmlRecovery";
 import { openOfflineHtml } from "../../../lib/openFile/offlineHtml";
+import { pendingHtmlVersion, subscribePendingHtml } from "../../../lib/openFile/pendingHtmlChanges";
 import { documentPathKey } from "../../../lib/openFile/pathIdentity";
 import { selectFilePath } from "../../../lib/ipc/files";
 import { Button } from "../../ui/Button";
 
-const listeners = new Set<() => void>();
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener);
-  const onStorage = (event: StorageEvent) => { if (event.key === PENDING_LOCAL_HTML_KEY || event.key === null) listener(); };
-  const onPending = () => listener();
-  window.addEventListener("storage", onStorage);
-  window.addEventListener(PENDING_LOCAL_HTML_EVENT, onPending);
-  return () => {
-    listeners.delete(listener);
-    window.removeEventListener("storage", onStorage);
-    window.removeEventListener(PENDING_LOCAL_HTML_EVENT, onPending);
-  };
-}
-function pendingVersion(): string {
-  try { return localStorage.getItem(PENDING_LOCAL_HTML_KEY) ?? ""; } catch { return ""; }
-}
-
 /** Reactive pending local references converted from legacy HTML preview records. */
-export function usePendingLocalHtml(): PendingLocalHtmlRef[] {
-  useSyncExternalStore(subscribe, pendingVersion, () => "");
-  return readPendingLocalHtml();
-}
-
-export function usePendingLocalHtmlCount(): number {
-  return usePendingLocalHtml().length;
+function usePendingLocalHtml(): PendingLocalHtmlRef[] {
+  const version = useSyncExternalStore(subscribePendingHtml, pendingHtmlVersion, () => "");
+  return useMemo(() => readPendingLocalHtml(), [version]);
 }
 
 /**
@@ -42,56 +22,59 @@ export function usePendingLocalHtmlCount(): number {
  * local references. Each card grants and opens only when the user clicks it;
  * no script, request or grant happens on mount.
  */
-export function LocalHtmlPendingPanel({ onOpened }: { onOpened?: (tabId: string) => void } = {}) {
+export function LocalHtmlPendingPanel({ onOpened, signal, expanded = true }: {
+  onOpened?: (tabId: string) => void;
+  signal?: AbortSignal;
+  expanded?: boolean;
+} = {}) {
   const t = useT();
   const pending = usePendingLocalHtml();
-  const [busy, setBusy] = useState<string | null>(null);
+  const [busy, setBusy] = useState<{ key: string; relocate: boolean } | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const opening = useRef(false);
 
-  const open = useCallback(async (ref: PendingLocalHtmlRef, targetPath = ref.path) => {
-    if (opening.current) return;
+  const open = useCallback(async (ref: PendingLocalHtmlRef, relocate = false) => {
+    if (opening.current || signal?.aborted) return;
     opening.current = true;
-    setBusy(ref.docKey);
+    setBusy({ key: ref.docKey, relocate });
     setErrors((current) => { const next = { ...current }; delete next[ref.docKey]; return next; });
+    const stillCurrent = () => !signal?.aborted && readPendingLocalHtml().some(item =>
+      item.docKey === ref.docKey && item.path === ref.path && item.addedAt === ref.addedAt &&
+      item.source === ref.source && item.readOnlyReason === ref.readOnlyReason);
     try {
-      const stillCurrent = () => readPendingLocalHtml().some(item =>
-        item.docKey === ref.docKey && item.path === ref.path && item.addedAt === ref.addedAt &&
-        item.source === ref.source && item.readOnlyReason === ref.readOnlyReason);
       if (!stillCurrent()) return;
+      const targetPath = relocate ? await selectFilePath(ref.path) : ref.path;
+      if (!targetPath || !stillCurrent()) return;
       const outcome = await openOfflineHtml({
         documentKey: documentPathKey(targetPath),
         path: targetPath,
         originalPath: ref.path,
         source: ref.source,
         readOnlyReason: ref.readOnlyReason,
+        signal,
         stillCurrent,
         // A document key can exceed the IPC limit and is stable across retries.
         // Each explicit attempt uses a different grant and replay identity.
         requestId: `pending-${crypto.randomUUID()}`,
       });
+      if (!stillCurrent()) return;
       if (outcome.kind === "opened" || outcome.kind === "reused") {
-        if (!stillCurrent()) return;
         removePendingLocalHtml(ref.docKey);
         if (outcome.ownerId && !outcome.elsewhere) onOpened?.(outcome.ownerId);
       } else if (outcome.kind === "failed") {
         setErrors((current) => ({ ...current, [ref.docKey]: outcome.detail }));
       }
-    } catch (cause) {
-      setErrors((current) => ({ ...current, [ref.docKey]: cause instanceof Error ? cause.message : String(cause) }));
+    } catch {
+      if (stillCurrent()) setErrors((current) => ({ ...current, [ref.docKey]: t("html.errorGeneric") }));
     } finally {
       opening.current = false;
       setBusy(null);
     }
-  }, [onOpened]);
+  }, [onOpened, signal, t]);
 
-  const relocate = useCallback(async (ref: PendingLocalHtmlRef) => {
-    let picked: string | null = null;
-    try { picked = await selectFilePath(ref.path); } catch { picked = null; }
-    if (picked) await open(ref, picked);
-  }, [open]);
-
-  if (!pending.length) return null;
+  // Collapsing the list hides every path and keeps the one in-flight
+  // selection. A quick reopen must not start a second picker or grant.
+  if (!expanded || !pending.length) return null;
   return (
     <section className="html-pending-list" data-testid="html-pending-list" aria-label={t("html.restoreCardTitle")}>
       <div className="html-pending-title">{t("html.restoreCardTitle")}</div>
@@ -104,13 +87,15 @@ export function LocalHtmlPendingPanel({ onOpened }: { onOpened?: (tabId: string)
             {errors[ref.docKey] && <div className="html-pending-error" role="alert" data-testid="html-pending-error">{errors[ref.docKey]}</div>}
           </div>
           <div className="html-pending-actions">
-            <Button className="fv-button" data-testid="html-pending-open" disabled={!!busy} busy={busy === ref.docKey} onClick={() => void open(ref)}>
+            <Button data-testid="html-pending-open" disabled={!!busy}
+              busy={busy?.key === ref.docKey && !busy.relocate} onClick={() => void open(ref)}>
               <ShieldAlert aria-hidden="true" className="size-3.5" />{t("html.restoreOpen")}
             </Button>
-            <Button className="fv-button" data-testid="html-pending-relocate" disabled={!!busy} onClick={() => void relocate(ref)}>
+            <Button data-testid="html-pending-relocate" disabled={!!busy}
+              busy={busy?.key === ref.docKey && busy.relocate} onClick={() => void open(ref, true)}>
               <FolderOpen aria-hidden="true" className="size-3.5" />{t("html.relocate")}
             </Button>
-            <Button className="fv-button" data-testid="html-pending-remove" disabled={!!busy} onClick={() => removePendingLocalHtml(ref.docKey)}>
+            <Button data-testid="html-pending-remove" disabled={!!busy} onClick={() => removePendingLocalHtml(ref.docKey)}>
               <X aria-hidden="true" className="size-3.5" />{t("html.restoreRemove")}
             </Button>
           </div>

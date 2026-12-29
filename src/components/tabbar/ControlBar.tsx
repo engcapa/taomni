@@ -1,3 +1,4 @@
+import { htmlPreviewCommands } from "../../lib/openFile/htmlPreviewCommands";
 import { tabSurface } from "../../stores/app/tabSurface";
 import { pageZoomCommands, zoomBinding } from "../../lib/pageZoom";
 import {
@@ -113,6 +114,7 @@ export function ControlBar({
   const menuHost = useMainRailHostStore((s) => s.menuHost);
   const hasToolsSurfaceTabs = useAppStore((state) => state.tabs.some((tab) => tabSurface(tab) === "tools"));
   const activeSideTab = useAppStore((state) => state.activeSideTab);
+  const ownsTabStrip = activeSideTab === "browser" || activeSideTab === "html-preview";
   const t = useT();
   const {
     hasSessions,
@@ -137,6 +139,7 @@ export function ControlBar({
     const mode = useAppStore.getState().activeSideTab;
     const canCloseActiveTab = mode === "workspaces"
       ? !!workspace?.openTabs.find((tab) => tab.id === workspace.activeTabId)?.closable
+      : mode === "html-preview" ? !!htmlPreviewCommands()
       : mode === "browser"
         ? true
         : mode === "explorer" || isDocumentWorkspace(mode)
@@ -259,7 +262,7 @@ export function ControlBar({
       {ctx.render}
       {previewNode}
       <div className="flex items-center gap-1 px-1.5 shrink-0">
-        {activeSideTab !== "home" && activeSideTab !== "explorer" && activeSideTab !== "browser" && !isDocumentWorkspace(activeSideTab) && <BarButton
+        {activeSideTab !== "home" && activeSideTab !== "explorer" && !ownsTabStrip && !isDocumentWorkspace(activeSideTab) && <BarButton
           testId="toggle-left-sidebar"
           title={`${t("platform.toggleLeftSidebar")} (${IS_MAC ? "Cmd+B" : "Ctrl+B"})`}
           icon={leftSidebarCollapsed ? <PanelRight className="w-4 h-4" /> : <PanelLeft className="w-4 h-4" />}
@@ -274,17 +277,15 @@ export function ControlBar({
         )}
       </div>
       <div className="min-w-0 flex-1 self-stretch">
-        {/* Stable portal host. BrowserChrome portals its tab strip here; React
-            must never unmount this node while a portal still references it, so
-            it stays mounted (hidden) outside Browser mode. Switching modes
-            unmounts the portal first and cannot race removeChild on the host. */}
+        {/* Keep the portal host mounted across rail changes. Only the active
+            document surface can portal a tab strip into it. */}
         <div
-          data-testid="browser-tab-strip-host"
+          data-testid={activeSideTab === "html-preview" ? "html-document-strip-host" : "browser-tab-strip-host"}
           ref={onBrowserTabStripHost}
-          hidden={activeSideTab !== "browser"}
-          className={activeSideTab === "browser" ? "min-w-0 flex-1 h-full" : "hidden"}
+          hidden={!ownsTabStrip}
+          className={ownsTabStrip ? "min-w-0 flex-1 h-full" : "hidden"}
         />
-        {activeSideTab === "browser" ? null : activeSideTab === "workspaces" ? (
+        {ownsTabStrip ? null : activeSideTab === "workspaces" ? (
           <div className="flex h-full min-w-0 items-center gap-1">
             <WorkspaceTabStrip />
           </div>
@@ -307,7 +308,7 @@ export function ControlBar({
       {/* Update hint sits just left of the tab-action group (centre-right of the
           bar). It only appears once a new version is staged. */}
       <UpdateHint />
-      {activeSideTab !== "browser" && (
+      {!ownsTabStrip && (
         <PlatformToolbarActions onOpenSearch={onOpenGlobalSearch} slotRef={slotRef} onDetachActiveTab={onDetachActiveTab}>
           {(activeSideTab === "sessions" || activeSideTab === "tools" || activeSideTab === "taoffice-mail") && <TabMore onDetachActiveTab={onDetachActiveTab} />}
           {activeSideTab === "workspaces" && <WorkspaceTabsFilter />}

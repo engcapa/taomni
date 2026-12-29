@@ -21,7 +21,7 @@ steps:
 - wait_for: '[data-testid="explorer-tab-new-home"]'
 - click: '[data-testid="explorer-tab-new-home"]'
 - wait_for: '[data-testid="explorer-tab"][data-active="true"]'
-- click: '[data-testid="side-tab-browser"]'
+- click: '[data-testid="side-tab-html-preview"]'
 - wait_for: '[data-testid="html-pending-card"]'
 - assert_count: {selector: '[data-testid="html-frame"]', equal: 0}
 - click: '[data-testid="html-pending-open"]'
@@ -50,8 +50,8 @@ steps:
 - wait_for: '[data-testid="vault-lock-button"]:enabled'
 - click: '[data-testid="vault-lock-button"]'
 - wait_for: '[data-testid="vault-unlock-button"]:enabled'
-- click: '[data-testid="side-tab-browser"]'
-- wait_for: '[data-testid="browser-surface-slot"]'
+- click: '[data-testid="side-tab-html-preview"]'
+- wait_for: '[data-testid="html-document-locked"]'
 - assert_count: {selector: '[data-testid="html-preview"], [data-testid="html-frame"], [data-testid="html-source"], [data-testid="browser-close-dialog"], [data-testid="html-document-tab"], [data-testid="html-needs-open-path"]', equal: 0}
 - assert_visible: '[data-testid="html-document-locked"]'
 - assert_localstorage: {key: taomni.viewer.drafts.v1, contains: BV2_VAULT_UNSAVED}
@@ -83,7 +83,7 @@ steps:
 - fill: {selector: '[data-testid="vault-unlock-pw"]', value: bv2-lock-qa}
 - click: '[data-testid="vault-unlock-confirm"]'
 - wait_for: '[data-testid="vault-lock-button"]:enabled'
-- click: '[data-testid="side-tab-browser"]'
+- click: '[data-testid="side-tab-html-preview"]'
 - wait_for: '[data-testid="html-needs-open"]'
 - assert_browser_tabs: {same_ids_as: original, same_active_as: original, count: 1, phases: [pending], surface_detached: false}
 - assert_text: {selector: '[data-testid="html-needs-open-path"]', contains: report.html}

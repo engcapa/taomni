@@ -17684,7 +17684,23 @@ files:
   - src/components/viewer/markdown/docxImages.ts
   - src/components/viewer/markdown/exportDocx.ts
   - src-tauri/src/viewer/mod.rs
+  - src/components/viewer/localHtml/**
+  - src/lib/openFile/htmlPreviewCommands.ts
+  - src/lib/openFile/offlineHtml.ts
+  - src/lib/openFile/pendingHtmlChanges.ts
 controls:
+  - id: side-tab-html-preview
+    selector: '[data-testid="side-tab-html-preview"]'
+    kind: interactive
+  - id: html-preview-surface
+    selector: '[data-testid="html-preview-surface"]'
+    kind: display
+  - id: html-document-strip-host
+    selector: '[data-testid="html-document-strip-host"]'
+    kind: display
+  - id: html-recovery-toggle
+    selector: '[data-testid="html-recovery-toggle"]'
+    kind: interactive
   - id: live-window
     selector: '[data-testid="live-window"]'
     kind: display
@@ -23325,6 +23341,8 @@ TC-BV2-005 (Browser V2 workspace local preview owner) opens a real case-owned HT
 TC-BV2-OFFLINE-LOCK-001 and TC-BV2-OFFLINE-LOCK-002 lock the Vault while a report has unsaved edits in main or in a real detached window. Lock must clear the frame, source and pending close dialog. An incorrect password keeps the document covered. A successful unlock restores the same reference without navigating. Explicit reopen recovers the draft for editing and a new close decision. Original file bytes must survive.
 
 TC-BV2-OFFLINE-RESTART-001 exercises full Windows shutdown after an explicit discard in main and in the detached report owner. It requires an unchanged recovery entry at the final application prompt, normal application and WebView2 exits, a clean reopen and the original source digest.
+
+TC-BV2-OFFLINE-NAV-001 checks the temporary `side-tab-html-preview` entry and the separate `html-preview-surface`. Recovery requires an explicit open. Switching to the online group preserves the draft. The main Close Active Tab command must target the foreground report, preserve it on Escape and return to the original browser tab after discard.
 
 TC-BV2-OFFLINE-MAIN-001 and TC-BV2-OFFLINE-EXIT-001 open a report in the main and detached offline viewer, respectively. The original editor must review application exit. Cancelling the later application prompt after a provisional discard must preserve its tab ID, draft and source file. A new edit and another exit must prompt again.
 

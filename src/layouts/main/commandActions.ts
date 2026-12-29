@@ -10,6 +10,7 @@ import { useWorkspacePlatformStore } from "../../stores/workspacePlatformStore";
 import { activeExplorerTab, useExplorerStore } from "../../stores/explorerStore";
 import { openExplorer } from "../../lib/explorer/openExplorer";
 import { executeBrowserCommand } from "../../components/browser/browserCommands";
+import { htmlPreviewCommands } from "../../lib/openFile/htmlPreviewCommands";
 import { openBrowserHome } from "../../lib/browser/openBrowser";
 import { parseQuickConnectInput } from "../../lib/quickConnect";
 import { type SessionConfig } from "../../lib/ipc";
@@ -140,6 +141,10 @@ export function createHandleCommand(controllerContext: HandleCommandContext): (c
       case "close-active": {
         const app = useAppStore.getState();
         const mode = app.activeSideTab;
+        if (mode === "html-preview") {
+          htmlPreviewCommands()?.close();
+          break;
+        }
         if (mode === "browser") {
           // Browser tabs belong to the browser group, never to background
           // Sessions tabs; closing the last page shows the local new tab.

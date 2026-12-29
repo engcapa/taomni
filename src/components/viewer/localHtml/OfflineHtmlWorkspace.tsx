@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { FileCode2, FolderOpen, LockKeyhole, X } from "lucide-react";
 import { useT, type TranslateFn } from "../../../lib/i18n";
 import { getAppPlatform, isTauriRuntime } from "../../../lib/runtime";
 import { localPreviewFailure, orderedHtmlReferences, type LocalHtmlOwner } from "../../../lib/openFile/localHtmlOwner";
 import { closeHtmlSelection } from "../../../lib/openFile/localHtmlClose";
+import { bindHtmlPreviewCommands } from "../../../lib/openFile/htmlPreviewCommands";
 import { useOfflineExit } from "../../../lib/openFile/localHtmlExit";
 import { offlineHtml } from "../../../lib/openFile/offlineHtml";
 import { openWebLink } from "../../../lib/browser/openWebLink";
@@ -106,13 +107,22 @@ export function OfflineHtmlWorkspace({ owner = offlineHtml, tabStripHost, detach
     return () => window.removeEventListener("keydown", key, true);
   }, [owner, state, run]);
 
-  if (state.covered) return (
-    <section role="status" className="html-doc-pending" data-testid="html-document-locked">
-      <LockKeyhole aria-hidden="true" className="size-5" />
-      <h2>{t("html.lockedTitle")}</h2>
-      <p>{t("html.lockedBody")}</p>
-    </section>
-  );
+  useLayoutEffect(() => {
+    const id = state.activeId;
+    if (detached || !id || busy) return;
+    const current = () => !running.current && !useOfflineExit.getState().held &&
+      owner.getSnapshot() === state && !document.querySelector('[aria-modal="true"]');
+    return bindHtmlPreviewCommands({
+      close: () => { if (current()) void run("close", [id]); },
+      select: index => {
+        if (!current()) return;
+        const doc = orderedHtmlReferences(state).at(index);
+        if (doc) owner.activate(doc.id);
+      },
+    });
+  }, [detached, state, busy, owner, run]);
+
+  if (state.covered) return <HtmlPreviewLocked />;
 
   const tabs = <HtmlDocumentTabs state={state} owner={owner} detached={detached} busy={busy}
     canDetach={isTauriRuntime() && !detached && !state.pending?.length}
@@ -151,6 +161,17 @@ export function OfflineHtmlWorkspace({ owner = offlineHtml, tabStripHost, detach
           </div>
         ) : <p role="status" className="html-doc-status">{t("html.emptyWindow")}</p>}
       </div>
+    </section>
+  );
+}
+
+export function HtmlPreviewLocked() {
+  const t = useT();
+  return (
+    <section role="status" className="html-doc-pending" data-testid="html-document-locked">
+      <LockKeyhole aria-hidden="true" className="size-5" />
+      <h2>{t("html.lockedTitle")}</h2>
+      <p>{t("html.lockedBody")}</p>
     </section>
   );
 }

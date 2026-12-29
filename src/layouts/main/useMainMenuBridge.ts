@@ -14,6 +14,7 @@ import { useAppStore } from "../../stores/appStore";
 import { useDocumentStore } from "../../stores/documentStore";
 import { macCommandDigitIndex } from "./sessionPolicy";
 import { activeWorkspaceRuntimeTabId, workspaceEditorRuntimeId } from "../../lib/workspaceRuntimeIdentity";
+import { htmlPreviewCommands, subscribeHtmlPreviewCommands } from "../../lib/openFile/htmlPreviewCommands";
 import { executeBrowserCommand } from "../../components/browser/browserCommands";
 
 export interface UseMainMenuBridgeContext {
@@ -68,7 +69,8 @@ export function useMainMenuBridge(context: UseMainMenuBridgeContext) {
       const workspace = useWorkspacePlatformStore.getState().getWorkspace();
       const appState = useAppStore.getState();
       const browserActive = appState.activeSideTab === "browser" && mainFocusedRef.current;
-      const closable = appState.activeSideTab === "browser"
+      const closable = appState.activeSideTab === "html-preview" ? mainFocusedRef.current && !!htmlPreviewCommands()
+        : appState.activeSideTab === "browser"
         ? true
         : appState.activeSideTab === "workspaces"
         ? !!workspace?.openTabs.find((tab) => tab.id === workspace.activeTabId)?.closable
@@ -114,6 +116,7 @@ export function useMainMenuBridge(context: UseMainMenuBridgeContext) {
     const unsubscribePlatform = useWorkspacePlatformStore.subscribe(refresh);
     const unsubscribeApp = useAppStore.subscribe(refresh);
     const unsubscribeViewer = useDocumentStore.subscribe(refresh);
+    const unsubscribePreview = subscribeHtmlPreviewCommands(refresh);
     return () => {
       cancelled = true;
       window.removeEventListener("focus", handleFocus);
@@ -122,6 +125,7 @@ export function useMainMenuBridge(context: UseMainMenuBridgeContext) {
       unsubscribePlatform();
       unsubscribeApp();
       unsubscribeViewer();
+      unsubscribePreview();
     };
   }, [
     nativeMenu,
@@ -135,6 +139,7 @@ export function useMainMenuBridge(context: UseMainMenuBridgeContext) {
 
   useEffect(() => {
     const handler = (event: KeyboardEvent) => {
+      if (useAppStore.getState().activeSideTab === "html-preview" && (event.isComposing || event.keyCode === 229)) return;
       const tabIndex = macCommandDigitIndex(event);
       // A focused surface that binds the same chord (Code Workspace Cmd+1
       // Project on macOS) keeps it; its own keymap dispatches the action.
@@ -143,6 +148,10 @@ export function useMainMenuBridge(context: UseMainMenuBridgeContext) {
         event.stopPropagation();
 
         const state = useAppStore.getState();
+        if (state.activeSideTab === "html-preview") {
+          htmlPreviewCommands()?.select(tabIndex);
+          return;
+        }
         if (state.activeSideTab === "browser") {
           // Cmd+1..8 select the matching browser tab; Cmd+9 selects the last.
           const index = tabIndex === -1 ? 0 : tabIndex + 1;
@@ -188,7 +197,8 @@ export function useMainMenuBridge(context: UseMainMenuBridgeContext) {
       if (key === "t") {
         // In Browser mode Ctrl/Cmd+Shift+T reopens a closed browser tab and is
         // owned by the browser key handler; the shell must not open a terminal.
-        if (useAppStore.getState().activeSideTab === "browser") return;
+        const foreground = useAppStore.getState().activeSideTab;
+        if (foreground === "browser" || foreground === "html-preview") return;
         // W0 §8.20.1 root routing: the active workspace's reopen claim (via
         // its command registration) outranks the shell's new-terminal owner.
         // Read the registration map synchronously because the workspace can
@@ -229,7 +239,7 @@ export function useMainMenuBridge(context: UseMainMenuBridgeContext) {
       const workspace = platform.getWorkspace();
       // Browser mode shows no shell tabs; Ctrl/Cmd+Shift+N must never target a
       // hidden background session or editor from the browser surface.
-      if (state.activeSideTab === "browser") return;
+      if (state.activeSideTab === "browser" || state.activeSideTab === "html-preview") return;
       // The workspace has a live file navigator even before its first file
       // opens. A shell New Session must not share that Ctrl+Shift+N stroke.
       if (state.activeSideTab === "workspaces" && workspace) {

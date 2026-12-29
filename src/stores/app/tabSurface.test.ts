@@ -4,6 +4,7 @@ import { useAppStore } from "../appStore";
 import { useExplorerStore } from "../explorerStore";
 import { activeViewerCommands } from "../../lib/openFile/viewerCommands";
 import { createHandleCommand } from "../../layouts/main/commandActions";
+import { bindHtmlPreviewCommands } from "../../lib/openFile/htmlPreviewCommands";
 import type { Tab } from "../../types";
 
 const browserMocks = vi.hoisted(() => ({
@@ -171,6 +172,44 @@ describe("TASK-21 tab surface ownership, media workspaces, and singleton placeho
     useAppStore.getState().setActiveSideTab("sessions");
     expect(useAppStore.getState().sidebarCollapsed).toBe(false);
     expect(useAppStore.getState().activeTabId).toBe("term-1");
+  });
+
+  it("records the last real surface and preserves the original session across HTML selections", () => {
+    useAppStore.setState({
+      activeTabId: "shell", tabs: [{ id: "shell", type: "terminal", title: "Shell", closable: true }],
+      activeSideTab: "sessions", sidebarCollapsed: false,
+    });
+    const select = useAppStore.getState().setActiveSideTab;
+    select("html-preview");
+    select("html-preview");
+    expect(useAppStore.getState()).toMatchObject({
+      htmlReturnTab: "sessions", activeTabId: "shell", sidebarCollapsed: true, sessionsSidebarCollapsed: false,
+    });
+    select("browser");
+    select("html-preview");
+    expect(useAppStore.getState()).toMatchObject({ htmlReturnTab: "browser", activeTabId: "shell" });
+    select("sessions");
+    expect(useAppStore.getState()).toMatchObject({ activeTabId: "shell", sidebarCollapsed: false });
+  });
+
+  it("never forwards the offline menu close to a hidden session or browser", () => {
+    const removeTab = vi.fn();
+    const previous = vi.fn();
+    const close = vi.fn();
+    const first = bindHtmlPreviewCommands({ close: previous, select: vi.fn() });
+    const second = bindHtmlPreviewCommands({ close, select: vi.fn() });
+    first();
+    useAppStore.getState().setActiveSideTab("html-preview");
+    const handle = createHandleCommand({
+      removeTab, tabsRef: { current: useAppStore.getState().tabs },
+    } as unknown as Parameters<typeof createHandleCommand>[0]);
+    handle("close-active");
+    second();
+    handle("close-active");
+    expect(previous).not.toHaveBeenCalled();
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(browserMocks.executeBrowserCommand).not.toHaveBeenCalled();
+    expect(removeTab).not.toHaveBeenCalled();
   });
 
   it("routes close-active and zoom commands to the browser without touching background sessions", () => {

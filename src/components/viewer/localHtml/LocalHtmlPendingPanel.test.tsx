@@ -25,6 +25,41 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("LocalHtmlPendingPanel", () => {
+  it("keeps an unfinished picker exclusive when the recovery list is collapsed and expanded", async () => {
+    enqueue("/docs/report.html");
+    let finish!: (path: string) => void;
+    mocks.selectFilePath.mockReturnValueOnce(new Promise<string>(resolve => { finish = resolve; }));
+    const view = render(<LocalHtmlPendingPanel />);
+    fireEvent.click(screen.getByTestId("html-pending-relocate"));
+    view.rerender(<LocalHtmlPendingPanel expanded={false} />);
+    expect(screen.queryByTestId("html-pending-path")).toBeNull();
+    view.rerender(<LocalHtmlPendingPanel />);
+    expect(screen.getByTestId("html-pending-open")).toBeDisabled();
+    fireEvent.click(screen.getByTestId("html-pending-relocate"));
+    expect(mocks.selectFilePath).toHaveBeenCalledTimes(1);
+    finish("/docs/relocated.html");
+    await waitFor(() => expect(screen.queryByTestId("html-pending-card")).toBeNull());
+    expect(mocks.openLocalHtml).toHaveBeenCalledTimes(1);
+  });
+
+  it("never spends a delayed relocation after leaving the offline surface", async () => {
+    enqueue("/docs/report.html");
+    const controller = new AbortController();
+    let finish!: (path: string) => void;
+    mocks.selectFilePath.mockReturnValueOnce(new Promise<string>(resolve => { finish = resolve; }));
+    render(<LocalHtmlPendingPanel signal={controller.signal} />);
+    fireEvent.click(screen.getByTestId("html-pending-relocate"));
+    expect(screen.getByTestId("html-pending-relocate")).toHaveAttribute("aria-busy", "true");
+    expect(screen.getByTestId("html-pending-open")).toBeDisabled();
+    fireEvent.click(screen.getByTestId("html-pending-relocate"));
+    expect(mocks.selectFilePath).toHaveBeenCalledTimes(1);
+    controller.abort();
+    finish("/other/copy.html");
+    await waitFor(() => expect(screen.getByTestId("html-pending-open")).toBeEnabled());
+    expect(mocks.openLocalHtml).not.toHaveBeenCalled();
+    expect(readPendingLocalHtml()[0].path).toBe("/docs/report.html");
+  });
+
   it("renders nothing without pending references and never opens anything automatically", () => {
     const { container, unmount } = render(<LocalHtmlPendingPanel />);
     expect(container).toBeEmptyDOMElement();

@@ -1,6 +1,7 @@
 import {
   Boxes,
   FolderOpen,
+  FileCode2,
   AppWindow,
   Home,
   KeyRound,
@@ -10,7 +11,7 @@ import {
   Settings,
   Wrench,
 } from "lucide-react";
-import { Fragment, useState, type ReactNode } from "react";
+import { Fragment, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useWorkspacePlatformStore } from "../../stores/workspacePlatformStore";
 import { useMainRailHostStore } from "../../stores/mainRailHostStore";
 import { ContextMenu } from "../ContextMenu";
@@ -27,6 +28,8 @@ import { LanguageSwitcher } from "../window/LanguageSwitcher";
 import { useAppThemeI18nLabel } from "../../lib/i18n/labels";
 import { openExplorer } from "../../lib/explorer/openExplorer";
 import { useExplorerStore } from "../../stores/explorerStore";
+import { offlineHtml } from "../../lib/openFile/offlineHtml";
+import { useHasPendingHtml } from "../../lib/openFile/pendingHtmlChanges";
 import { openBrowserHome } from "../../lib/browser/openBrowser";
 
 import { OfficeWorkspaceDrawer } from "./OfficeWorkspaceDrawer";
@@ -65,6 +68,11 @@ export function PrimaryNavigationRail({
   const { mode: themeMode, setMode: setThemeMode } = useAppTheme();
   const themeLabel = useAppThemeI18nLabel();
   const activeSideTab = useAppStore((s) => s.activeSideTab);
+  const hasHtmlDocuments = useSyncExternalStore(offlineHtml.subscribe, () => {
+    const { activeId, covered } = offlineHtml.getSnapshot();
+    return Boolean(activeId || covered);
+  });
+  const hasHtmlReferences = useHasPendingHtml();
   const hasExplorerTabs = useExplorerStore((s) => s.tabs.some((tab) => !tab.fileWorkspace));
   const setActiveSideTab = useAppStore((s) => s.setActiveSideTab);
   const setSidebarCollapsed = useAppStore((s) => s.setSidebarCollapsed);
@@ -86,6 +94,9 @@ export function PrimaryNavigationRail({
     { mode: "workspaces", testId: "nav-mode-workspaces", label: t("platform.workspaces"), icon: <Boxes /> },
     { mode: "sessions", testId: "side-tab-sessions", label: t("sidebar.sideTabSessions"), icon: <PanelsTopLeft /> },
     { mode: "browser", testId: "side-tab-browser", label: t("sidebar.sideTabBrowser"), icon: <AppWindow /> },
+    ...(hasHtmlDocuments || hasHtmlReferences ? [{
+      mode: "html-preview" as const, testId: "side-tab-html-preview", label: t("html.workspaceTitle"), icon: <FileCode2 />,
+    }] : []),
     { mode: "explorer", testId: "side-tab-explorer", label: t("menu.fileExplorer"), icon: <FolderOpen /> },
     { mode: "notepad", testId: "side-tab-notepad", label: "Tao Notepad", icon: <NotebookPen /> },
     { mode: "tools", testId: "side-tab-tools", label: t("sidebar.sideTabTools"), icon: <Wrench /> },
@@ -101,6 +112,10 @@ export function PrimaryNavigationRail({
       void openBrowserHome("primary-rail").catch((error) => {
         useAppStore.getState().setStatusMessage(error instanceof Error ? error.message : String(error));
       });
+      return;
+    }
+    if (mode === "html-preview") {
+      if (clickCount < 2) setActiveSideTab(mode);
       return;
     }
     if (mode === "explorer") {
@@ -173,7 +188,7 @@ export function PrimaryNavigationRail({
               onClick={(event) => activateMode(entry.mode, event.detail)}
               onDoubleClick={(event) => {
                 event.preventDefault();
-                if (entry.mode !== "explorer" && entry.mode !== "browser") setSidebarCollapsed(true);
+                if (entry.mode !== "explorer" && entry.mode !== "browser" && entry.mode !== "html-preview") setSidebarCollapsed(true);
               }}
             />
             {entry.mode === "notepad" && <OfficeWorkspaceDrawer showNames={showNames} />}

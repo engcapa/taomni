@@ -11,7 +11,7 @@ import { type SidebarCollapsedByGroup } from "../sidebarRailPolicy";
  * automation and stored preferences stay valid; `home`, `workspaces` and
  * `agents` extend the same rail.
  */
-export type PrimaryNavMode = "home" | "workspaces" | "sessions" | "browser" | "explorer" | "agents" | "tools" | "taoffice-mail" | DocumentWorkspace;
+export type PrimaryNavMode = "home" | "workspaces" | "sessions" | "browser" | "html-preview" | "explorer" | "agents" | "tools" | "taoffice-mail" | DocumentWorkspace;
 
 /** Backwards-compatible alias for the former two-value sidebar tab type. */
 export type SideTab = PrimaryNavMode;
@@ -150,6 +150,8 @@ export interface AppState {
   lastSurfaceTabs?: Partial<Record<SideTab, string>>;
   sessionsSidebarCollapsed?: boolean;
   activeSideTab: SideTab;
+  /** Session-only destination after closing the last offline preview. */
+  htmlReturnTab?: Exclude<SideTab, "html-preview">;
   /** Bottom-left floating MFA authenticator window (v6.1 AC-04). */
   floatingMfa: FloatingMfaWindowState;
   /**

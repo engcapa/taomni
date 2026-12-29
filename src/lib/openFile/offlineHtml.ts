@@ -13,7 +13,7 @@ export async function openOfflineHtml(request: OpenLocalHtmlRequest): Promise<Pr
   if (request.stillCurrent?.() === false) return { kind: "stale" };
   if (!receipt.elsewhere) {
     const app = useAppStore.getState();
-    if (app.activeSideTab !== "browser") app.setActiveSideTab("browser");
+    if (app.activeSideTab !== "html-preview") app.setActiveSideTab("html-preview");
   }
   return receipt;
 }

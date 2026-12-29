@@ -23,7 +23,7 @@ steps:
 - wait_for: '[data-testid="explorer-tab-new-home"]'
 - click: '[data-testid="explorer-tab-new-home"]'
 - wait_for: '[data-testid="explorer-tab"][data-active="true"]'
-- click: '[data-testid="side-tab-browser"]'
+- click: '[data-testid="side-tab-html-preview"]'
 - wait_for: '[data-testid="html-pending-card"]'
 - assert_count: {selector: '[data-testid="html-frame"]', equal: 0}
 - click: '[data-testid="html-pending-open"]'
@@ -49,7 +49,7 @@ steps:
 - assert_no_runtime_errors: null
 - seed_storage: {key: taomni.browser.localHtmlPending.v1, value: '[{"docKey":"old-report","path":"${fixture.file_open_root}/report.html","name":"report.html","origin":"viewer-tabs","source":"local","addedAt":1,"allowNetwork":true,"token":"retired"}]'}
 - reload_window: null
-- click: '[data-testid="side-tab-browser"]'
+- click: '[data-testid="side-tab-html-preview"]'
 - wait_for: '[data-testid="html-pending-card"]'
 - assert_count: {selector: '[data-testid="html-frame"]', equal: 0}
 - click: '[data-testid="html-pending-open"]'
@@ -83,7 +83,7 @@ steps:
 - assert_no_runtime_errors: null
 - seed_storage: {key: taomni.browser.localHtmlPending.v1, value: '[{"docKey":"old-report","path":"${fixture.file_open_root}/report.html","name":"report.html","origin":"viewer-tabs","source":"local","addedAt":1,"allowNetwork":true,"token":"retired"}]'}
 - reload_window: null
-- click: '[data-testid="side-tab-browser"]'
+- click: '[data-testid="side-tab-html-preview"]'
 - wait_for: '[data-testid="html-pending-card"]'
 - assert_count: {selector: '[data-testid="html-frame"]', equal: 0}
 - click: '[data-testid="html-pending-open"]'

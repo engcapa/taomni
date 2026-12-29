@@ -1,7 +1,8 @@
 import { readWindowTab } from "../../lib/pluginTabs";
 import { toolWorkspace } from "../../stores/app/tabSurface";
 import { ExplorerTabStrip } from "../../components/explorer/ExplorerTabStrip";
-import { useEffect } from "react";
+import { lazy, Suspense, useEffect } from "react";
+import { useT } from "../../lib/i18n";
 import { createPortal } from "react-dom";
 import { Panel, Group as PanelGroup, Separator as PanelResizeHandle, type PanelSize } from "react-resizable-panels";
 import { AboutDialog } from "../../components/AboutDialog";
@@ -66,7 +67,12 @@ export interface MainLayoutViewProps {
   utilityTabs: ReturnType<typeof useMainUtilityTabs>;
 }
 
+const HtmlPreviewSurface = lazy(() =>
+  import("../../components/viewer/localHtml/HtmlPreviewSurface").then(module => ({ default: module.HtmlPreviewSurface })),
+);
+
 export function MainLayoutView(props: MainLayoutViewProps) {
+  const t = useT();
   const { layout, chrome, menuActions, sessionActions, connections, terminals, windowLifecycle, workspaceOpening, utilityTabs } = props;
   const { pendingAuth } = layout;
   const activeSideTab = useAppStore((s) => s.activeSideTab);
@@ -76,7 +82,8 @@ export function MainLayoutView(props: MainLayoutViewProps) {
   // draggable divider, so no gesture can pull the retired panel back open.
   const documentWorkspace = isDocumentWorkspace(activeSideTab) ? activeSideTab : undefined;
   const media = activeSideTab === "tools" ? toolWorkspace(layout.activeTab) : undefined;
-  const railOnlyExplorer = activeSideTab === "explorer" || activeSideTab === "browser" || !!documentWorkspace;
+  const htmlPreview = activeSideTab === "html-preview";
+  const railOnlyExplorer = activeSideTab === "explorer" || activeSideTab === "browser" || htmlPreview || !!documentWorkspace;
   const setForceRailMerge = useWorkspaceRailStore((s) => s.setForceMerge);
   const openGlobalSearch = useWorkspaceUiStore((s) => s.openGlobalSearch);
   usePlatformShortcuts();
@@ -106,7 +113,7 @@ export function MainLayoutView(props: MainLayoutViewProps) {
   // rail-only after U6. Both modes have no expanded sidebar content, so entering
   // them collapses the navigator instead of revealing an empty panel.
   useEffect(() => {
-    if (activeSideTab !== "home" && activeSideTab !== "explorer" && activeSideTab !== "browser") return;
+    if (activeSideTab !== "home" && activeSideTab !== "explorer" && activeSideTab !== "browser" && activeSideTab !== "html-preview") return;
     useAppStore.getState().setSidebarCollapsed(true);
   }, [activeSideTab]);
 
@@ -301,10 +308,17 @@ export function MainLayoutView(props: MainLayoutViewProps) {
                   <ExplorerPlatformView visible={activeSideTab === "explorer"} onOpenTerminal={(path) => { void sessionActions.openLocalTab(undefined, undefined, undefined, undefined, path); }} />
                   {media && <ExplorerTabStrip key={media} workspace={media} />}
                   <DocumentWorkspacesView workspace={documentWorkspace ?? media} />
+                  {htmlPreview && <Suspense fallback={(
+                    <div role="status" className="flex flex-1 items-center justify-center text-ui-body text-[var(--taomni-text-muted)]">
+                      {t("html.loading")}
+                    </div>
+                  )}>
+                    <HtmlPreviewSurface tabStripHost={layout.browserTabStripHost} />
+                  </Suspense>}
                   <BrowserSurfaceSlot active={activeSideTab === "browser"} tabStripHost={layout.browserTabStripHost} />
                   <div data-testid="global-session-surface" className="flex min-h-0 flex-1 flex-col" style={{ display: activeSideTab === "workspaces" || activeSideTab === "agents" || railOnlyExplorer || media ? "none" : "flex" }}>
                   <TabContentRouter
-                    activeTab={activeSideTab === "home" || activeSideTab === "browser" || media ? undefined : layout.activeTab}
+                    activeTab={activeSideTab === "home" || activeSideTab === "browser" || htmlPreview || media ? undefined : layout.activeTab}
                     showHome={activeSideTab === "home"}
                     mailView={activeSideTab === "taoffice-mail"}
                     toolsView={activeSideTab === "tools"}
