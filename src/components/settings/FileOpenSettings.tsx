@@ -1,9 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { MAX_OFFICE_OPEN_MIB, validOfficeOpenMiB } from "../../../src-tauri/crates/taomni-plugin-api/frontend/taofficeLimits";
 import { FileText, RotateCcw } from "lucide-react";
 import { AppProxyPanel } from "./AppProxyPanel";
 import { MailHtmlPermission } from "./MailHtmlPermission";
 import { useLocale } from "../../lib/i18n";
+import { getAppPlatform } from "../../lib/runtime";
+import { formatAccelerator } from "../../lib/screenshot";
 import { SettingsAnchor } from "./panel/search";
 import { LocalDocumentSettings } from "./LocalDocumentSettings";
 import { isOfficeExtension } from "../../lib/openFile/handlers";
@@ -32,6 +34,8 @@ const SELECTABLE_HANDLERS: readonly FileHandler[] = ["taomni", "notepad", "works
 export function FileOpenSettings() {
   const { locale } = useLocale();
   const label = (zh: string, en: string) => locale.startsWith("zh") ? zh : en;
+  const alternativeHint = useId();
+  const alternative = formatAccelerator(`CmdOrCtrl+${label("双击", "double-click")}`, getAppPlatform() === "macos");
   const preferences = useFileOpenPreferences();
   const [officeLimit, setOfficeLimit] = useState(String(preferences.officeOpenMiB));
   useEffect(() => setOfficeLimit(String(preferences.officeOpenMiB)), [preferences.officeOpenMiB]);
@@ -96,14 +100,17 @@ export function FileOpenSettings() {
 
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <span className="w-40">{label("双击文件时", "When double-clicking a file")}</span>
-        <div role="radiogroup" aria-label={label("双击文件时", "When double-clicking a file")} className="inline-flex rounded border border-[var(--taomni-divider)]">
+        <div role="radiogroup" aria-label={label("双击文件时", "When double-clicking a file")} aria-describedby={alternativeHint}
+          className="inline-flex rounded border border-[var(--taomni-divider)]">
           {(["taomni", "system"] as const).map((handler) => (
             <button key={handler} type="button" role="radio" aria-checked={preferences.defaultHandler === handler} data-testid={`file-open-default-${handler}`}
               className="px-3 py-1.5" style={preferences.defaultHandler === handler ? { background: "var(--taomni-selected)", color: "var(--taomni-accent)" } : undefined}
               onClick={() => update({ defaultHandler: handler })}>{handlerLabel(handler)}</button>
           ))}
         </div>
-        <span className="text-[var(--taomni-text-muted)]">{label("Ctrl/⌘ + 双击 取另一种", "Ctrl/⌘ + double-click uses the alternative")}</span>
+        <span id={alternativeHint} data-testid="file-open-alternative-hint" className="text-[var(--taomni-text-muted)]">
+          {label(`${alternative} 使用另一种打开方式`, `${alternative} uses the alternative`)}
+        </span>
       </div>
 
       <label className="mb-4 flex flex-wrap items-center gap-2">

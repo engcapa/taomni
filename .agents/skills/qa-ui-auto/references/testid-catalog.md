@@ -3174,6 +3174,7 @@
 - `[data-testid="mail-html-refreshed"]` — display — F-FILEOPEN-1.mail-html-refreshed
 - `[data-testid="mail-html-refresh"]` — interactive — F-FILEOPEN-1.mail-html-refresh
 - `[data-testid="mail-html-revoke"]` — interactive — F-FILEOPEN-1.mail-html-revoke
+- `[data-testid="file-open-alternative-hint"]` — display — F-FILEOPEN-1.file-open-alternative-hint
 - `[data-testid="file-open-local-html-settings"]` — display — F-FILEOPEN-1.file-open-local-html-settings
   ↳ `[data-testid="settings-group-general"][data-expanded="true"] [data-testid="file-open-local-html-settings"]` — alias
 

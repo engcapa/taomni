@@ -10,7 +10,7 @@ covers: [F-BROWSER-1, F-FILEOPEN-1]
 fixtures: [reset_db]
 tags: [p0, regression, settings, local]
 timeout_sec: 110
-ui_standard: [UI-CHK-03, UI-FBK-04, UI-BTN-04, UI-DLG-04, UI-DLG-06, UI-DLG-07]
+ui_standard: [UI-CHK-03, UI-FBK-04, UI-BTN-04, UI-SRF-04, UI-DLG-04, UI-DLG-06, UI-DLG-07]
 steps:
 - open: ${cfg.app.base_url}
 - vault_first_run: qa-bv2-policy-state
@@ -23,6 +23,9 @@ steps:
 - assert_text: {selector: '[data-testid="local-document-error"]', contains: 'Scripts remain disabled'}
 - assert_count: {selector: '[data-testid="local-document-scripts"]', equal: 0}
 - assert_visible: '[data-testid="local-document-reset"]:disabled'
+- assert_visible: '[data-testid="file-open-default-taomni"][aria-checked="true"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: 本地 HTML}
+- assert_attribute: {selector: '[data-search-id="file-open-local-html"]', name: data-search-match, equals: 'true'}
 - seed_storage: {key: taomni.core.localDocument.v1, value: '{"migration":"conflict","revision":6,"scripts":false}'}
 - click: '[data-testid="local-document-retry"]'
 - wait_for: '[data-testid="local-document-scripts"][aria-checked="false"]'
@@ -64,43 +67,45 @@ verification:
   requirements:
   - id: REPAIR
     requirement: "A damaged Core row never enables the switch. A fresh read is required after repair."
-    ui_standard: [UI-CHK-03, UI-FBK-04, UI-BTN-04]
-    actions: [1, 2, 3, 4, 5, 6, 7, 12, 13]
+    ui_standard: [UI-CHK-03, UI-FBK-04, UI-BTN-04, UI-SRF-04]
+    actions: [1, 2, 3, 4, 5, 6, 7, 13, 15, 16]
     checkpoints:
     - {step: 8, expectation: "A damaged record yields a visible error."}
     - {step: 9, expectation: "The error explains the execution state."}
     - {step: 10, expectation: "No false saved switch appears."}
     - {step: 11, expectation: "Reset cannot overwrite a damaged row."}
-    - {step: 14, expectation: "Explicit retry reads back the repaired value."}
-    - {step: 15, expectation: "The current receipt supersedes the unrelated legacy marker."}
-    - {step: 16, expectation: "A prior conflict remains visible."}
-    - {step: 17, expectation: "The read error clears on success."}
-    results: [8, 9, 10, 11, 14, 15, 16, 17]
+    - {step: 12, expectation: "The read error leaves unrelated file controls available."}
+    - {step: 14, expectation: "The search toolbar stays usable while the failed preference offers Retry."}
+    - {step: 17, expectation: "Explicit retry reads back the repaired value."}
+    - {step: 18, expectation: "The current receipt supersedes the unrelated legacy marker."}
+    - {step: 19, expectation: "A prior conflict remains visible."}
+    - {step: 20, expectation: "The read error clears on success."}
+    results: [8, 9, 10, 11, 12, 14, 17, 18, 19, 20]
   - id: REVIEW-RETRY
     requirement: "A later Core revision wins. The user can abandon a retry, review again and confirm a fresh edit."
     ui_standard: [UI-CHK-03, UI-FBK-04, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-BTN-04]
-    actions: [18, 20, 21, 27, 30, 34, 36, 42]
+    actions: [21, 23, 24, 30, 33, 37, 39, 45]
     checkpoints:
-    - {step: 22, expectation: "The same choice cannot be applied to an unexpected revision."}
-    - {step: 23, expectation: "The error describes a changed preference."}
-    - {step: 24, expectation: "The attempted selection is retained separately."}
-    - {step: 25, expectation: "The saved switch still displays Off."}
-    - {step: 26, expectation: "The competing revision is shown."}
-    - {step: 29, expectation: "A retry requires another confirmation and initially focuses Cancel."}
-    - {step: 31, expectation: "Focus returns to the retry action."}
-    - {step: 32, expectation: "Cancelling the second prompt leaves the draft available."}
-    - {step: 33, expectation: "Cancelling never increments the stored revision."}
-    - {step: 37, expectation: "The latest deliberate confirmation updates the preference."}
-    - {step: 38, expectation: "One committed edit preserves the earlier migration outcome."}
-    - {step: 39, expectation: "The conflict is resolved."}
-    - {step: 40, expectation: "No pending draft remains."}
-    - {step: 41, expectation: "A saved preference still cannot authorize script execution."}
-    - {step: 43, expectation: "Direct switch-off requires no new permission."}
-    - {step: 44, expectation: "Switch-off did not create another review."}
-    - {step: 45, expectation: "The switch-off is its own persisted edit."}
-    - {step: 46, expectation: "The historical owner is preserved."}
-    - {step: 47, expectation: "The renderer reported no runtime errors during recovery."}
-    results: [22, 23, 24, 25, 26, 29, 31, 32, 33, 37, 38, 39, 40, 41, 43, 44, 45, 46, 47]
+    - {step: 25, expectation: "The same choice cannot be applied to an unexpected revision."}
+    - {step: 26, expectation: "The error describes a changed preference."}
+    - {step: 27, expectation: "The attempted selection is retained separately."}
+    - {step: 28, expectation: "The saved switch still displays Off."}
+    - {step: 29, expectation: "The competing revision is shown."}
+    - {step: 32, expectation: "A retry requires another confirmation and initially focuses Cancel."}
+    - {step: 34, expectation: "Focus returns to the retry action."}
+    - {step: 35, expectation: "Cancelling the second prompt leaves the draft available."}
+    - {step: 36, expectation: "Cancelling never increments the stored revision."}
+    - {step: 40, expectation: "The latest deliberate confirmation updates the preference."}
+    - {step: 41, expectation: "One committed edit preserves the earlier migration outcome."}
+    - {step: 42, expectation: "The conflict is resolved."}
+    - {step: 43, expectation: "No pending draft remains."}
+    - {step: 44, expectation: "A saved preference still cannot authorize script execution."}
+    - {step: 46, expectation: "Direct switch-off requires no new permission."}
+    - {step: 47, expectation: "Switch-off did not create another review."}
+    - {step: 48, expectation: "The switch-off is its own persisted edit."}
+    - {step: 49, expectation: "The historical owner is preserved."}
+    - {step: 50, expectation: "The renderer reported no runtime errors during recovery."}
+    results: [25, 26, 27, 28, 29, 32, 34, 35, 36, 40, 41, 42, 43, 44, 46, 47, 48, 49, 50]
   native:
   - {check: Stored application preference, method: external, reason: TC-BV2-008 covers the real Core edit and reload path. Fault injection here uses the renderer model.}
   visual:

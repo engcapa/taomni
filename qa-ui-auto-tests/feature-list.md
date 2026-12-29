@@ -21026,6 +21026,9 @@ controls:
   - id: mail-html-revoke
     selector: '[data-testid="mail-html-revoke"]'
     kind: interactive
+  - id: file-open-alternative-hint
+    selector: '[data-testid="file-open-alternative-hint"]'
+    kind: display
   - id: file-open-local-html-settings
     selector: '[data-testid="file-open-local-html-settings"]'
     kind: display

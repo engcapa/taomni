@@ -9,6 +9,7 @@ vi.mock("../../lib/openFile/documentPolicy", () => ({
 }));
 vi.mock("./AppProxyPanel", () => ({ AppProxyPanel: ({ value, onSave }: { value: { host: string }; onSave: (value: object) => Promise<void> }) => <input data-testid="feature-custom-proxy-host" value={value.host} onChange={(event) => { void onSave({ ...value, host: event.target.value }); }} /> }));
 import { setLocale } from "../../lib/i18n";
+import { getAppPlatform } from "../../lib/runtime";
 import { FILE_OPEN_PREFERENCES_KEY, resetFileOpenPreferences, useFileOpenPreferences } from "../../lib/openFile/preferences";
 import { clearPendingSettingsSection, consumePendingSettingsSection } from "../../lib/settingsNavigation";
 import { FileOpenSettings } from "./FileOpenSettings";
@@ -83,7 +84,10 @@ describe("global file-opening settings", () => {
     setLocale("zh-CN");
     render(<FileOpenSettings />);
     expect(screen.getByRole("heading", { name: "文件与打开方式" })).toBeInTheDocument();
-    expect(screen.getByText("Ctrl/⌘ + 双击 取另一种")).toBeInTheDocument();
+    const gesture = getAppPlatform() === "macos" ? "⌘双击" : "Ctrl+双击";
+    expect(screen.getByRole("radiogroup", { name: "双击文件时" }))
+      .toHaveAccessibleDescription(`${gesture} 使用另一种打开方式`);
+    expect(screen.getByTestId("file-open-alternative-hint")).not.toHaveTextContent("Ctrl/⌘");
     expect(screen.getByRole("heading", { name: "本地 HTML" })).toBeInTheDocument();
     expect(screen.getByTestId("file-open-local-html-settings")).toHaveTextContent("本地 HTML 在独立文档中离线打开");
     expect(screen.getByRole("option", { name: /离线 HTML 文档/ })).toBeInTheDocument();
