@@ -85,6 +85,24 @@ class ControllerInputsTests(unittest.TestCase):
         self.assertEqual(digest(self.build.read_bytes()), self.expected)
         self.assertEqual(list(self.candidate.iterdir()), [self.build])
 
+    def test_replay_uses_recorded_digests_without_replacing_them_with_current_sources(self):
+        report = self.compare().report()
+        (self.project / "engine.py").write_bytes(b"different future engine")
+        self.assertNotEqual(self.compare().controller_sha256, report["controllerSha256"])
+        self.assertEqual(sources.recorded_build(self.candidate, self.expected), self.record)
+        self.assertEqual(sources.controller_digest(self.expected, report["runner"], report["verifiers"]),
+                         report["controllerSha256"])
+
+    def test_only_the_documented_modes_can_share_a_receipt(self):
+        for modes in [["window", "stop", "deny", "host-window", "host-stop", "host-deny", "host-crash"],
+                      ["window"] * 10, ["registered-deny"], ["install-window"]]:
+            with self.subTest(modes=modes):
+                probe.validate_modes(modes)
+        for modes in [[], ["window"] * 11, ["custom"], ["window", "install-window"],
+                      ["registered-deny", "host-deny"], ["registered-deny", "registered-deny"]]:
+            with self.subTest(modes=modes), self.assertRaises(ValueError):
+                probe.validate_modes(modes)
+
     def test_controller_pin_cannot_approve_changed_compilation_or_signing_inputs(self):
         for name in ("candidate.py", "client.cc", "control.h", "CMakeLists.txt",
                      "host.cc", "sign-qa.ps1", "Authenticode.cs", "new.cc"):

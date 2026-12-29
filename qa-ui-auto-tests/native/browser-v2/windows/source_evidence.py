@@ -56,7 +56,7 @@ def validate_sources(entries: dict) -> None:
         seen.add(name.casefold())
 
 
-def recorded_sources(candidate: Path, expected: str) -> dict:
+def recorded_build(candidate: Path, expected: str) -> dict:
     path = candidate / "build.json"
     limit = 1024**2
     require(regular_file(path).st_size <= limit, "oversized build receipt")
@@ -70,7 +70,11 @@ def recorded_sources(candidate: Path, expected: str) -> dict:
             "unexpected distribution")
     entries = record.get("sources")
     validate_sources(entries)
-    return entries
+    return record
+
+
+def recorded_sources(candidate: Path, expected: str) -> dict:
+    return recorded_build(candidate, expected)["sources"]
 
 
 def current_digest(path: Path) -> str:
@@ -115,6 +119,12 @@ class SourceEvidence:
         compare_sources(self.candidate, self.build_sha256).require_pin(self.controller_sha256)
 
 
+def controller_digest(expected: str, runner: dict, verifiers: dict) -> str:
+    identity = {"buildReceiptSha256": expected, "runner": runner, "verifiers": verifiers}
+    encoded = json.dumps(identity, sort_keys=True, separators=(",", ":")).encode("ascii")
+    return hashlib.sha256(encoded).hexdigest()
+
+
 def compare_sources(candidate: Path, expected: str) -> SourceEvidence:
     recorded = recorded_sources(candidate, expected)
     current = {path.name: current_digest(path) for path in PROJECT.iterdir()
@@ -123,9 +133,7 @@ def compare_sources(candidate: Path, expected: str) -> SourceEvidence:
     changes = source_changes(recorded, current)
     runner = {name: digest for name, digest in current.items() if Path(name).suffix in RUNNER_TYPES}
     verifiers = {name: current_digest(ROOT / name) for name in VERIFIERS}
-    identity = {"buildReceiptSha256": expected, "runner": runner, "verifiers": verifiers}
-    encoded = json.dumps(identity, sort_keys=True, separators=(",", ":")).encode("ascii")
-    return SourceEvidence(candidate, expected, hashlib.sha256(encoded).hexdigest(),
+    return SourceEvidence(candidate, expected, controller_digest(expected, runner, verifiers),
                           runner, verifiers, changes)
 
 

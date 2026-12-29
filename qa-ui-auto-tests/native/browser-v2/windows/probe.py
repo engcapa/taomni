@@ -13,7 +13,7 @@ import secrets
 import subprocess
 
 from candidate import ROOT, WORK, require
-from probe_modes import INSTALL_WINDOW, MODES
+from probe_modes import INSTALL_WINDOW, MODES, validate_modes
 from package_qa import Package, guarded_cleanup, installed, verify_active
 from runtime_tree import materialize, verify_for_launch
 from source_evidence import compare_sources
@@ -49,11 +49,7 @@ def platform_trust(package: Package, runtimes: list[Path], record: dict):
 
 def run(source: Path, expected: str, modes: list[str], *, controller_sha256: str) -> Path:
     require(source.parent == WORK and source.name.startswith("candidate-"), "unexpected QA source")
-    require(0 < len(modes) <= 10 and set(modes) <= set(MODES), "invalid modes")
-    require(INSTALL_WINDOW not in modes or modes == [INSTALL_WINDOW],
-            "the installation comparison requires a single installation copy")
-    require("registered-deny" not in modes or modes == ["registered-deny"],
-            "the pre-registered control requires a separate deny-only run")
+    validate_modes(modes)
     sources = compare_sources(source, expected)
     sources.require_pin(controller_sha256)
     output = source / ("run-" + secrets.token_hex(8))
