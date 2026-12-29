@@ -10,12 +10,12 @@ import { useDocumentStore } from "../../../../stores/documentStore";
 import { useWorkspacePlatformStore } from "../../../../stores/workspacePlatformStore";
 import { createWorkspaceDocumentOpener } from "./workspaceOpenService";
 
-const mocks = vi.hoisted(() => ({ openLocalHtml: vi.fn() }));
+const mocks = vi.hoisted(() => ({ openOfflineHtml: vi.fn() }));
 vi.mock("../../../../lib/explorer", () => ({ explorerCanonicalPath: vi.fn(async (path: string) => path) }));
 vi.mock("../../../../lib/openFile/projectXml", () => ({ isProjectXml: vi.fn(async () => false) }));
-vi.mock("../../../../lib/browser/openLocalHtml", () => ({ openLocalHtml: mocks.openLocalHtml }));
+vi.mock("../../../../lib/openFile/offlineHtml", () => ({ openOfflineHtml: mocks.openOfflineHtml }));
 
-describe("workspace direct-open HTML → browser local tab", () => {
+describe("workspace direct-open HTML → offline document", () => {
   let workspaceId: string;
   let instanceId: string;
   let rootId: string;
@@ -35,8 +35,8 @@ describe("workspace direct-open HTML → browser local tab", () => {
     useCodeWorkspaceStore.getState().disposeInstance(instanceId);
     clearWorkspaceOpenSequences(instanceId);
     vi.mocked(explorerCanonicalPath).mockImplementation(async (path) => path);
-    mocks.openLocalHtml.mockResolvedValue({
-      kind: "opened", tabId: "tab-html", reference: "browser:tab-html", disposition: "opened",
+    mocks.openOfflineHtml.mockResolvedValue({
+      kind: "opened", ownerId: "tab-html", previewRef: "preview:tab-html", disposition: "opened",
       path: "/atlas/page.html", source: "local",
     });
   });
@@ -48,10 +48,10 @@ describe("workspace direct-open HTML → browser local tab", () => {
       target: { kind: "root", rootId, path: "page.html" }, origin: "tree",
     });
     expect(outcome).toEqual({
-      kind: "browser", docKey: "/atlas/page.html", tabId: "tab-html", reference: "browser:tab-html", disposition: "opened",
+      kind: "html-preview", docKey: "/atlas/page.html", recentPath: "/atlas/page.html", ownerId: "tab-html", previewRef: "preview:tab-html", disposition: "opened",
     });
-    expect(mocks.openLocalHtml).toHaveBeenCalledTimes(1);
-    expect(mocks.openLocalHtml).toHaveBeenCalledWith(expect.objectContaining({
+    expect(mocks.openOfflineHtml).toHaveBeenCalledTimes(1);
+    expect(mocks.openOfflineHtml).toHaveBeenCalledWith(expect.objectContaining({
       documentKey: "/atlas/page.html", path: "/atlas/page.html", source: "local",
       workspaceId, stillCurrent: expect.any(Function),
     }));
@@ -62,9 +62,9 @@ describe("workspace direct-open HTML → browser local tab", () => {
     expect(useWorkspacePlatformStore.getState().getWorkspace(workspaceId)?.openTabs ?? []).toEqual([]);
   });
 
-  it("passes read-only temporary identity and source through to the browser transaction", async () => {
-    mocks.openLocalHtml.mockResolvedValueOnce({
-      kind: "reused", tabId: "tab-temp", reference: "browser:tab-temp", disposition: "opened",
+  it("passes read-only temporary identity and source through to the offline transaction", async () => {
+    mocks.openOfflineHtml.mockResolvedValueOnce({
+      kind: "reused", ownerId: "tab-temp", previewRef: "preview:tab-temp", disposition: "opened",
       path: "/tmp/attachment.html", source: "remote-temp",
     });
     const opener = createWorkspaceDocumentOpener();
@@ -73,22 +73,40 @@ describe("workspace direct-open HTML → browser local tab", () => {
       target: { kind: "absolute", path: "/tmp/attachment.html" }, origin: "tree",
       source: "remote-temp", readOnlyReason: "Read-only copy",
     });
-    expect(outcome).toMatchObject({ kind: "browser", tabId: "tab-temp", reference: "browser:tab-temp" });
-    expect(mocks.openLocalHtml).toHaveBeenCalledWith(expect.objectContaining({ source: "remote-temp", readOnlyReason: "Read-only copy" }));
+    expect(outcome).toMatchObject({ kind: "html-preview", ownerId: "tab-temp", previewRef: "preview:tab-temp" });
+    expect(mocks.openOfflineHtml).toHaveBeenCalledWith(expect.objectContaining({ source: "remote-temp", readOnlyReason: "Read-only copy" }));
     expect(useCodeWorkspaceStore.getState().byInstanceId[instanceId]).toBeUndefined();
   });
 
-  it("propagates browser failure, stale and cancellation outcomes without side effects", async () => {
+  it("propagates preview failure, stale and cancellation outcomes without side effects", async () => {
     const opener = createWorkspaceDocumentOpener();
-    mocks.openLocalHtml.mockResolvedValueOnce({ kind: "failed", code: "POLICY_DENIED", detail: "Access denied", retryable: false });
+    mocks.openOfflineHtml.mockResolvedValueOnce({ kind: "failed", code: "POLICY_DENIED", detail: "Access denied", retryable: false });
     expect(await opener({ workspaceId, workspaceInstanceId: instanceId, target: { kind: "root", rootId, path: "secret.html" }, origin: "tree" }))
       .toEqual({ kind: "failed", code: "POLICY_DENIED", detail: "Access denied", retryable: false });
-    mocks.openLocalHtml.mockResolvedValueOnce({ kind: "stale" });
+    mocks.openOfflineHtml.mockResolvedValueOnce({ kind: "stale" });
     expect(await opener({ workspaceId, workspaceInstanceId: instanceId, target: { kind: "root", rootId, path: "page.html" }, origin: "tree" }))
       .toEqual({ kind: "stale" });
-    mocks.openLocalHtml.mockResolvedValueOnce({ kind: "cancelled" });
+    mocks.openOfflineHtml.mockResolvedValueOnce({ kind: "cancelled" });
     expect(await opener({ workspaceId, workspaceInstanceId: instanceId, target: { kind: "root", rootId, path: "page.html" }, origin: "tree" }))
       .toEqual({ kind: "cancelled" });
+    expect(useCodeWorkspaceStore.getState().byInstanceId[instanceId]).toBeUndefined();
+  });
+
+  it.each(["another selection", "a rebuilt workspace"])("rejects a delayed HTML path after %s", async scenario => {
+    const opener = createWorkspaceDocumentOpener();
+    let finish!: (value: string) => void;
+    vi.mocked(explorerCanonicalPath).mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+    const request = {
+      workspaceId, workspaceInstanceId: instanceId, origin: "tree" as const,
+      target: { kind: "root" as const, rootId, path: "late.html" },
+    };
+    const late = opener(request);
+    if (scenario === "a rebuilt workspace") clearWorkspaceOpenSequences(instanceId);
+    await opener({ ...request, target: { ...request.target, path: "page.html" } });
+    finish("/atlas/late.html");
+    expect(await late).toEqual({ kind: "stale" });
+    expect(mocks.openOfflineHtml).toHaveBeenCalledTimes(1);
+    expect(mocks.openOfflineHtml.mock.calls[0][0].path).toBe("/atlas/page.html");
     expect(useCodeWorkspaceStore.getState().byInstanceId[instanceId]).toBeUndefined();
   });
 
@@ -100,18 +118,18 @@ describe("workspace direct-open HTML → browser local tab", () => {
       editor: "html",
     });
     expect(outcome).toEqual({ kind: "stale" });
-    expect(mocks.openLocalHtml).not.toHaveBeenCalled();
+    expect(mocks.openOfflineHtml).not.toHaveBeenCalled();
     expect(useCodeWorkspaceStore.getState().byInstanceId[instanceId]).toBeUndefined();
   });
 
-  it("keeps explicit code/notepad intents and associations out of the browser route", async () => {
+  it("keeps explicit code/notepad intents and associations out of the preview route", async () => {
     const opener = createWorkspaceDocumentOpener();
     const code = await opener({
       workspaceId, workspaceInstanceId: instanceId,
       target: { kind: "root", rootId, path: "page.html" }, origin: "tree", editor: "code",
     });
     expect(code.kind).toBe("opened");
-    expect(mocks.openLocalHtml).not.toHaveBeenCalled();
+    expect(mocks.openOfflineHtml).not.toHaveBeenCalled();
     const notepad = await opener({
       workspaceId, workspaceInstanceId: instanceId,
       target: { kind: "root", rootId, path: "note.html" }, origin: "tree", editor: "notepad",
@@ -120,15 +138,15 @@ describe("workspace direct-open HTML → browser local tab", () => {
     const ui = selectCodeWorkspaceUi(useCodeWorkspaceStore.getState(), instanceId);
     expect(ui.workspaceEntries[`root:${rootId}:page.html`]?.editor).toBe("code");
     expect(ui.workspaceEntries[`root:${rootId}:note.html`]?.editor).toBe("notepad");
-    expect(mocks.openLocalHtml).not.toHaveBeenCalled();
+    expect(mocks.openOfflineHtml).not.toHaveBeenCalled();
 
-    // A saved notepad association keeps HTML out of the browser; workspace
+    // A saved notepad association keeps HTML out of preview; workspace
     // association routes it to the code editor.
     useFileOpenPreferences.setState({ associations: { html: "notepad" } });
     await opener({ workspaceId, workspaceInstanceId: instanceId, target: { kind: "root", rootId, path: "assoc-source.html" }, origin: "tree" });
     useFileOpenPreferences.setState({ associations: { html: "workspace" } });
     await opener({ workspaceId, workspaceInstanceId: instanceId, target: { kind: "root", rootId, path: "assoc-code.html" }, origin: "tree" });
-    expect(mocks.openLocalHtml).not.toHaveBeenCalled();
+    expect(mocks.openOfflineHtml).not.toHaveBeenCalled();
     const after = selectCodeWorkspaceUi(useCodeWorkspaceStore.getState(), instanceId);
     expect(after.workspaceEntries[`root:${rootId}:assoc-source.html`]?.editor).toBe("notepad");
     expect(after.workspaceEntries[`root:${rootId}:assoc-code.html`]?.editor).toBe("code");
@@ -141,7 +159,7 @@ describe("workspace direct-open HTML → browser local tab", () => {
       target: { kind: "root", rootId, path: "page.html" }, origin: "tree", isCurrent: () => false,
     });
     expect(outcome).toEqual({ kind: "stale" });
-    expect(mocks.openLocalHtml).not.toHaveBeenCalled();
+    expect(mocks.openOfflineHtml).not.toHaveBeenCalled();
     expect(useCodeWorkspaceStore.getState().byInstanceId[instanceId]).toBeUndefined();
   });
 });

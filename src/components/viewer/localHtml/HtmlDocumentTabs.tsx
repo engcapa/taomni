@@ -116,6 +116,7 @@ export function HtmlDocumentTabs({ owner, state, busy, canDetach, detached, clos
           return (
             <div className="html-doc-tab" key={doc.id} data-testid="html-document-tab" data-tab-id={doc.id}
               data-kind="local" data-active={active} data-phase={pending ? "pending" : "ready"}
+              data-generation={doc.generation}
               data-drop-side={drop?.id === doc.id ? (drop.after ? "after" : "before") : undefined}
               data-dirty={!!dirty} draggable={!busy}
               onDragStart={event => {

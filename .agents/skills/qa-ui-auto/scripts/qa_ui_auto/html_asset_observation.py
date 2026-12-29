@@ -11,6 +11,7 @@ import json
 from pathlib import Path
 
 from .deadline import budget_time as time
+from . import offline_workspace_report as report
 from .steps import StepError
 
 CASE = "TC-BV2-OFFLINE-NAV-001"
@@ -20,13 +21,19 @@ GEOMETRY = """(() => {
   const active = document.querySelectorAll('[data-testid="html-document-tab"][data-active="true"]');
   if (frames.length !== 1 || active.length !== 1 || !active[0].textContent.includes("asset-check.htm")) return null;
   const frame = frames[0];
+  const doc = active[0];
+  const generation = Number(doc.dataset.generation);
+  if (!doc.dataset.tabId || !Number.isSafeInteger(generation) || generation < 1 ||
+      doc.dataset.phase !== 'ready' || !frame.closest('[data-testid="html-preview"][data-loaded="true"]') ||
+      frame.referrerPolicy !== 'no-referrer' || frame.contentDocument !== null) return null;
   const box = frame.getBoundingClientRect();
   if (frame.getAttribute("sandbox") !== "allow-scripts" || frame.offsetWidth < 192 || frame.offsetHeight < 64) return null;
   const centers = [32, 96, 160].map(left => [
     box.x + left * box.width / frame.offsetWidth, box.y + 32 * box.height / frame.offsetHeight
   ]);
   if (!centers.every(([x, y]) => document.elementFromPoint(x, y) === frame)) return null;
-  return {width: innerWidth, height: innerHeight, centers};
+  return {width: innerWidth, height: innerHeight, centers, generation, owner: doc.dataset.tabId,
+    opaque: true, detached: !!frame.closest('[data-testid="html-preview-window"]')};
 })()"""
 
 
@@ -48,14 +55,14 @@ def asset_files() -> dict[str, bytes]:
     }
 
 
-def matching_pixels(image, geometry: dict) -> list[int]:
+def matching_pixels(image, geometry: dict, colors=COLORS) -> list[int]:
     if not geometry or len(geometry.get("centers", [])) != 3:
         raise StepError("expected the three unobscured asset positions")
     if not geometry.get("width") or not geometry.get("height"):
         raise StepError("empty HTML viewport")
     rgb = image.convert("RGB")
     counts = []
-    for (x, y), expected in zip(geometry["centers"], COLORS, strict=True):
+    for (x, y), expected in zip(geometry["centers"], colors, strict=True):
         px = round(x * rgb.width / geometry["width"])
         py = round(y * rgb.height / geometry["height"])
         if not (5 <= px < rgb.width - 5 and 5 <= py < rgb.height - 5):
@@ -67,19 +74,39 @@ def matching_pixels(image, geometry: dict) -> list[int]:
     return counts
 
 
+def fresh_frame(view, label, saved):
+    if not view or view["detached"] != (label == "detached"):
+        return False
+    if label == "after-save":
+        return view["owner"] == saved["owner"] and view["generation"] > saved["generation"]
+    return True
+
+
 def observe(ctx, label, mode: str) -> str:
-    if label not in ("open", "return"):
-        raise StepError("assert_html_local_assets requires open or return")
+    if label not in ("open", "return", "workspace", "before-save", "after-save", "detached"):
+        raise StepError("unknown local HTML observation phase")
     if getattr(ctx, "dry_run", False):
         return ""
     from PIL import Image
     folder = Path(ctx.case_dir)
     manifest = json.loads((folder / "file-open-fixture.json").read_text("utf8"))
-    if (folder.name != CASE or manifest.get("mode") != mode
-            or manifest.get("schema") != "qa.file-open-fixture.v1"
-            or not all(manifest["files"].get(name) == hashlib.sha256(data).hexdigest()
-                       for name, data in asset_files().items())):
+    if manifest.get("mode") != mode or manifest.get("schema") != "qa.file-open-fixture.v1":
         raise StepError("missing current offline asset fixture")
+    workspace = folder.name in report.PHASES
+    if workspace:
+        report.verify_report(folder, manifest, mode, label)
+    elif (folder.name != CASE or label not in ("open", "return")
+          or not all(manifest["files"].get(name) == hashlib.sha256(data).hexdigest()
+                     for name, data in asset_files().items())):
+        raise StepError("missing current offline asset fixture")
+    script = GEOMETRY.replace("asset-check.htm", "report.html") if workspace else GEOMETRY
+    colors = report.COLORS if workspace else COLORS
+    saved = None
+    if label == "after-save":
+        previous = json.loads((folder / "html-assets-before-save.json").read_text("utf8"))
+        if not previous.get("passed") or previous.get("phase") != "before-save" or previous.get("mode") != mode:
+            raise StepError("no matching pre-save observation")
+        saved = previous["viewport"]
     image = folder / f"html-assets-{label}.png"
     log = image.with_suffix(".json")
     if image.exists() or log.exists():
@@ -87,24 +114,29 @@ def observe(ctx, label, mode: str) -> str:
 
     def geometry():
         if mode == "browser":
-            return ctx.page.evaluate(GEOMETRY)
-        return ctx.session.execute("return " + GEOMETRY)
+            return ctx.page.evaluate(script)
+        return ctx.session.execute("return " + script)
 
     deadline = time.monotonic() + 8
     observation = {"mode": mode, "phase": label, "passed": False}
     try:
         while time.monotonic() < deadline:
             before = geometry()
-            if before:
+            if fresh_frame(before, label, saved):
                 if mode == "browser":
                     ctx.page.screenshot(path=str(image), full_page=False)
                 else:
                     ctx.session.screenshot(image)
                 if geometry() == before:
                     with Image.open(image) as source:
-                        hits = matching_pixels(source, before)
+                        hits = matching_pixels(source, before, colors)
                     observation.update(viewport=before, cssPngSvgPixels=hits)
                     if min(hits) >= 115:  # 95% of each interior 11 x 11 patch
+                        if workspace:
+                            time.sleep(0.25)
+                            if geometry() != before:
+                                continue
+                            observation.update(report.verify_requests(folder))
                         observation["passed"] = True
                         return f"HTML CSS, PNG and SVG matched {hits} of 121 pixels"
             time.sleep(0.1)

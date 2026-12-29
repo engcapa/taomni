@@ -3458,8 +3458,8 @@
           "description": "Hosted Linux native only: owned noexec bind fault on one verified installed hello version, fixed real IPC rejection/recovery, unchanged code/data and native writer lease. No YAML paths, commands or registry mutations. Fault cleanup restores the original mount."
         },
         "assert_html_local_assets": {
-          "enum": ["open", "return"],
-          "description": "TC-BV2-OFFLINE-NAV-001. Check the CSS, PNG and SVG fixture pixels in the active opaque main preview."
+          "enum": ["open", "return", "workspace", "before-save", "after-save", "detached"],
+          "description": "Verify three local resource samples in the active opaque frame. Workspace and transfer phases require the independent loopback control and no preview requests."
         },
         "assert_cancelled_local_grant": {
           "type": "null",

@@ -8,7 +8,7 @@ description: >-
 modes: [native]
 native_platforms: [Linux, Windows]
 covers: [F-BROWSER-1, F-FILEOPEN-1, F-EXPLORER-1]
-fixtures: [reset_db, file_open_files]
+fixtures: [reset_db, browser_site, file_open_files]
 tags: [p0, regression, local, workspace, window, transfer]
 ui_standard: [UI-TAB-03, UI-WIN-02, UI-SRF-01, UI-BTN-07, UI-BTN-09]
 timeout_sec: 240
@@ -29,8 +29,8 @@ steps:
 - wait_for: '[data-testid="html-preview"][data-loaded="true"]'
 - record_browser_tabs: {label: main-owner}
 - assert_browser_tabs: {label: main-owner, kind_counts: {local: 1}, active_kind: local, surface_detached: false, unique_ids: true}
-- click: '[data-testid="browser-move-group"]'
-- switch_window: {selector: '[data-testid="browser-window"]', timeout_sec: 60}
+- click: '[data-testid="html-detach-group"]'
+- switch_window: {selector: '[data-testid="html-preview-window"]', timeout_sec: 60}
 - wait_for: '[data-testid="html-needs-open"]'
 - assert_count: {selector: '[data-testid="html-frame"]', equal: 0}
 - record_browser_tabs: {label: detached-before}
@@ -41,14 +41,14 @@ steps:
 - wait_for: '[data-testid="code-workspace-tree-file"][data-path="report.html"]'
 - right_click: '[data-testid="code-workspace-tree-file"][data-path="report.html"]'
 - click: '[data-testid="code-workspace-tree-open-taomni"]'
-- switch_window: {selector: '[data-testid="browser-window"]', timeout_sec: 30}
+- switch_window: {selector: '[data-testid="html-preview-window"]', timeout_sec: 30}
 - wait_for: {selector: '[data-testid="html-preview"][data-loaded="true"]', timeout_sec: 20}
 - record_browser_tabs: {label: detached-after}
 - assert_browser_tabs: {label: detached-after, same_ids_as: main-owner, kind_counts: {local: 1}, active_kind: local, surface_detached: true, unique_ids: true}
 - assert_attribute: {selector: '[data-testid="html-frame"]', name: sandbox, equals: allow-scripts}
 - assert_text: {selector: '[data-testid="html-network-banner"]', contains: Network requests blocked}
 - click: '[data-testid="html-console-toggle"]'
-- assert_text: {selector: '[data-testid="html-console"]', contains: "FILE_OPEN_RESOURCES rgb(12, 34, 56) 1", timeout_sec: 20}
+- assert_html_local_assets: detached
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/report.html', sha256: '${fixture.file_open_html_sha}'}
 - assert_no_runtime_errors: null
 - assert_computed_style: {selector: '[data-testid="html-toolbar"]', property: display, equals: flex}
@@ -70,7 +70,7 @@ steps:
 - switch_window: {selector: '[data-testid="sidebar-rail"]', close_with: '[data-testid="window-close"]', timeout_sec: 30}
 - click: '[data-testid="side-tab-browser"]'
 - wait_for: '[data-testid="browser-home"]'
-- assert_count: {selector: '[data-testid="browser-tab"][data-kind="local"]', equal: 0}
+- assert_count: {selector: '[data-testid="html-document-tab"], [data-testid="browser-tab"][data-kind="local"]', equal: 0}
 - click: '[data-testid="side-tab-sessions"]'
 - click: '[data-testid="nav-mode-workspaces"]'
 - wait_for: '[data-testid="code-workspace-tree-file"][data-path="report.html"]'
@@ -98,7 +98,7 @@ verification:
     - {step: 32, expectation: 'The child reuses the exact original tab set.'}
     - {step: 33, expectation: 'Only sandboxed scripts are allowed.'}
     - {step: 34, expectation: 'Network requests remain blocked.'}
-    - {step: 36, expectation: 'The report loads the expected CSS and image.'}
+    - {step: 36, expectation: 'The detached owner paints CSS, PNG and SVG with no preview request at the controlled origin.'}
     - {step: 37, expectation: 'The original report bytes have not changed.'}
     - {step: 38, expectation: 'The detached window reports no runtime errors.'}
     results: [14, 16, 19, 20, 22, 30, 32, 33, 34, 36, 37, 38]

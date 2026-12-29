@@ -85,6 +85,10 @@ Windows B 基线列来自实际 `run-20261227-184630-534277100`；斜线后的 P
 | TC-BROWSER-077 | N / 10 | V-13(5) | 退原子项 / 02B/02E | Linux 旧 engine/SDK qualification 退役，真实 CEF sandbox 失败留 owner、零请求、无外部恢复/危险 retry。 | UNRUN |
 | TC-BROWSER-078 | B / 30 | R-RETRY(6)、R-CANCEL(6) | 转 / 05D | 错误 chooser 保留 offer；重试仅一次原任务，取消不创建额外传输。 | PASS |
 
+## 2026-12-29 工作区独立预览
+
+TC-BV2-005 和 TC-BV2-TRANSFER-001 通过真实工作区入口验证独立标签、跨窗接收、原文摘要、主题字号和保存刷新。D-09 要求未证实隔离时关闭作者脚本，因此这两项改由宿主核验 opaque frame、CSS 实际颜色、放大的一像素 PNG、SVG 和回环请求次数。旧 TC-BROWSER-004、008 和 TC-FILE-OPEN-005 的脚本对照仍保留。TC-BV2-007 在确认前检查系统目标文本，保留系统接收器的精确次数与取消断言。工作区 Browser 11 项、Windows Native 15 项均通过，见[回执及未覆盖范围](development-checkpoints.md#cp-01c--workspace-opens-and-detached-ownership-2026-12-29)。未据此合并或退役任何旧 ID。
+
 ## 2026-12-28 逐步静态核对
 
 使用 qa-ui-auto 的 Python 环境在仓库根目录执行 `python scripts/browser-v2/check_legacy_qa.py --full`。脚本直接读取冻结提交中的 YAML，按原文件、ID、步骤编号、动作、结果、检查点文案和 UI 规则核对工作树。输出每个步骤的映射与摘要，不打印夹具内容。另用 `python scripts/browser-v2/test_check_legacy_qa.py` 验证更改原步骤、错误偏移、降低检查强度和删除模式时会被拒绝。

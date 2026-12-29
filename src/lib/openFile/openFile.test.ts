@@ -12,8 +12,11 @@ import { sftpOpenPath } from "../sftp";
 import { resetFileOpenPreferences, setFileOpenPreferences } from "./preferences";
 import { useRecentFilesStore } from "../../stores/app/recentFiles";
 import { registerWorkspaceDocumentOpener } from "./editorRouting";
-const htmlMock = vi.hoisted(() => ({ openLocalHtml: vi.fn() }));
+const htmlMock = vi.hoisted(() => ({ openLocalHtml: vi.fn(), openOfflineHtml: vi.fn() }));
 vi.mock("../browser/openLocalHtml", () => ({ openLocalHtml: htmlMock.openLocalHtml }));
+vi.mock("./offlineHtml", async original => ({
+  ...await original<typeof import("./offlineHtml")>(), openOfflineHtml: htmlMock.openOfflineHtml,
+}));
 vi.mock("../explorer", () => ({ explorerCanonicalPath: vi.fn(async (path: string) => path) }));
 vi.mock("../sftp", async (original) => ({ ...await original<typeof import("../sftp")>(), sftpOpenPath: vi.fn(async () => {}) }));
 vi.mock("../openPlatformCodeWorkspace", () => ({ openPlatformCodeWorkspace: vi.fn(() => "code") }));
@@ -319,20 +322,51 @@ describe("HTML browser local routing", () => {
     expect(htmlMock.openLocalHtml).toHaveBeenCalledTimes(1);
   });
 
-  it("returns the browser reference from workspace direct-open instead of a workspace viewId", async () => {
+  it("uses the same offline owner before the workspace mounts and never spends a restore", async () => {
+    const path = "/project/page.htm";
+    const opts = { workspaceId: DEFAULT_WORKSPACE_ID, context: "workspace-tree" };
+    htmlMock.openOfflineHtml.mockResolvedValueOnce({
+      kind: "reused", ownerId: "owner", previewRef: "preview:owner", source: "local", path,
+    });
+    expect(await openFile(path, { ...opts, context: "restore" })).toBeUndefined();
+    expect(htmlMock.openOfflineHtml).not.toHaveBeenCalled();
+    expect(await openFile(path, opts)).toBe("preview:owner");
+    expect(htmlMock.openOfflineHtml).toHaveBeenCalledWith(expect.objectContaining({
+      documentKey: path, path, workspaceId: DEFAULT_WORKSPACE_ID, source: "local", stillCurrent: expect.any(Function),
+    }));
+    expect(htmlMock.openLocalHtml).not.toHaveBeenCalled();
+    expect(useRecentFilesStore.getState().recentFiles.map(item => item.path)).toEqual([path]);
+  });
+
+  it("does not add an inherited read-only workspace preview or a late selection to recent files", async () => {
+    const opener = vi.fn()
+      .mockResolvedValueOnce({ kind: "html-preview", docKey: "/project/a.html", ownerId: "a", previewRef: "preview:a" })
+      .mockResolvedValueOnce({ kind: "stale" });
+    const unregister = registerWorkspaceDocumentOpener(DEFAULT_WORKSPACE_ID, opener);
+    try {
+      const opts = { workspaceId: DEFAULT_WORKSPACE_ID, context: "workspace-tree" };
+      expect(await openFile("/project/a.html", opts)).toBe("preview:a");
+      expect(await openFile("/project/b.html", opts)).toBeUndefined();
+      expect(htmlMock.openLocalHtml).not.toHaveBeenCalled();
+      expect(useRecentFilesStore.getState().recentFiles).toHaveLength(0);
+    } finally { unregister(); }
+  });
+
+  it("returns the Core preview reference and records the canonical workspace file", async () => {
     const unregister = registerWorkspaceDocumentOpener(DEFAULT_WORKSPACE_ID, async () => ({
-      kind: "browser", docKey: "/project/page.html", tabId: "tab-w", reference: "browser:tab-w", disposition: "opened",
+      kind: "html-preview", docKey: "/project/page.html", ownerId: "tab-w", previewRef: "preview:tab-w",
+      disposition: "opened", recentPath: "/project/page.html",
     }));
     try {
       const reference = await openFile({ path: "/project/page.html" }, { context: "workspace-tree", workspaceId: DEFAULT_WORKSPACE_ID });
-      expect(reference).toBe("browser:tab-w");
+      expect(reference).toBe("preview:tab-w");
       expect(htmlMock.openLocalHtml).not.toHaveBeenCalled();
       expect(useWorkspacePlatformStore.getState().getWorkspace(DEFAULT_WORKSPACE_ID)?.openTabs).toEqual([]);
       expect(useRecentFilesStore.getState().recentFiles[0].path).toBe("/project/page.html");
     } finally { unregister(); }
   });
 
-  it("propagates a workspace browser failure without recording recent", async () => {
+  it("propagates a workspace preview failure without recording recent", async () => {
     const unregister = registerWorkspaceDocumentOpener(DEFAULT_WORKSPACE_ID, async () => ({
       kind: "failed", code: "POLICY_DENIED", detail: "Access denied", retryable: false,
     }));

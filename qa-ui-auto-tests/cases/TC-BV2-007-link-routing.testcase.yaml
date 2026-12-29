@@ -33,7 +33,7 @@ steps:
 - wait_for: '[data-testid="code-workspace-tree-file"][data-path="browser-link.html"]'
 - right_click: '[data-testid="code-workspace-tree-file"][data-path="browser-link.html"]'
 - click: '[data-testid="code-workspace-tree-open-taomni"]'
-- wait_for: '[data-testid="browser-workspace"]'
+- wait_for: '[data-testid="html-preview-surface"]'
 - wait_for: '[data-testid="html-preview"][data-loaded="true"]'
 - record_browser_tabs: {label: bv2-link-before}
 - assert_browser_tabs: {label: bv2-link-before, count: 1, kinds: [local], active_kind: local, unique_ids: true}
@@ -52,7 +52,7 @@ steps:
 - assert_browser_tabs: {label: bv2-link-cancel, same_ids_as: bv2-link-before, count: 1, kinds: [local], active_kind: local, unique_ids: true}
 - click_in_frame: {frame: '[data-testid="html-frame"]', selector: 'a#external-public', point: {x: 300, y: 26}}
 - wait_for: '[data-testid="html-external-dialog"]'
-- click: '[data-testid="html-external-target-system"]'
+- assert_text: {selector: '[data-testid="html-external-dialog"] .html-external-choice', contains: System browser}
 - click: '[data-testid="html-external-open"]'
 - assert_not_visible: '[data-testid="html-external-dialog"]'
 - assert_system_open: {url: 'https://example.test/from-local', log: '${fixture.browser_site_system_log}', count: 1, timeout_sec: 3}
@@ -62,7 +62,7 @@ steps:
 - assert_browser_tabs: {label: bv2-link-once, same_ids_as: bv2-link-before, count: 1, kinds: [local], active_kind: local, unique_ids: true}
 - click_in_frame: {frame: '[data-testid="html-frame"]', selector: 'a#external-public', point: {x: 300, y: 26}}
 - wait_for: '[data-testid="html-external-dialog"]'
-- click: '[data-testid="html-external-target-system"]'
+- assert_text: {selector: '[data-testid="html-external-dialog"] .html-external-choice', contains: System browser}
 - click: '[data-testid="html-external-open"]'
 - assert_not_visible: '[data-testid="html-external-dialog"]'
 - assert_system_open: {url: 'https://example.test/from-local', log: '${fixture.browser_site_system_log}', count: 2, timeout_sec: 3}
@@ -170,12 +170,14 @@ verification:
   - id: LINK-EXPLICIT
     requirement: Every separately confirmed system handoff dispatches exactly once without creating another local or web tab.
     ui_standard: [UI-DLG-04, UI-DLG-10]
-    actions: [31, 33, 34, 41, 43, 44]
+    actions: [31, 34, 41, 44]
     checkpoints:
+    - {step: 33, expectation: 'The offline confirmation identifies the system browser before dispatch.'}
     - {step: 35, expectation: 'The first confirmed dialog closes.'}
     - {step: 36, expectation: 'Exactly one handoff is recorded.'}
     - {step: 38, expectation: 'The first handoff is not duplicated.'}
     - {step: 40, expectation: 'The original owner is unchanged.'}
+    - {step: 43, expectation: 'The independent second confirmation also identifies the system browser.'}
     - {step: 45, expectation: 'The second confirmed dialog closes.'}
     - {step: 46, expectation: 'Exactly two handoffs are recorded.'}
     - {step: 48, expectation: 'The second handoff is not duplicated.'}
@@ -183,7 +185,7 @@ verification:
     - {step: 51, expectation: 'Original source digest remains unchanged.'}
     - {step: 52, expectation: 'The local preview is still loaded.'}
     - {step: 53, expectation: 'No renderer runtime errors occur.'}
-    results: [35, 36, 38, 40, 45, 46, 48, 50, 51, 52, 53]
+    results: [33, 35, 36, 38, 40, 43, 45, 46, 48, 50, 51, 52, 53]
   - id: LINK-RELOAD-ESCAPE
     requirement: A refreshed preview requires fresh parent consent and Escape leaves the receiver and owner unchanged.
     ui_standard: [UI-DLG-04, UI-DLG-10]

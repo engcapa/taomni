@@ -75,6 +75,9 @@ def setup(ctx: Any) -> None:
     # change Explorer contents or assumptions for any older file-open case.
     if ctx.case_id == "TC-BV2-005":
         files["preview-owner.htm"] = b"<!doctype html><h1>Core preview owner</h1>"
+    if ctx.case_id in {"TC-BV2-005", "TC-BV2-TRANSFER-001"}:
+        from ..offline_workspace_report import prepare
+        prepare(ctx, files)
     if ctx.case_id == "TC-BV2-OFFLINE-NAV-001":
         from ..html_asset_observation import asset_files
         files.update(asset_files())
@@ -466,8 +469,8 @@ def setup(ctx: Any) -> None:
         "file_open_svg_saved_sha": hashlib.sha256(SVG_SAVED.encode()).hexdigest(),
         "file_open_markdown_sha": hashlib.sha256(MARKDOWN.encode()).hexdigest(),
         "file_open_table_sha": hashlib.sha256(MARKDOWN_TABLE.encode()).hexdigest(),
-        "file_open_png_sha": hashlib.sha256(PNG).hexdigest(),
-        "file_open_html_sha": hashlib.sha256(HTML.encode()).hexdigest(),
+        "file_open_png_sha": hashlib.sha256(files["assets/pixel.png"]).hexdigest(),
+        "file_open_html_sha": hashlib.sha256(files["report.html"]).hexdigest(),
         "file_open_html_saved_sha": hashlib.sha256(HTML_SAVED.encode()).hexdigest(),
         "file_open_html_close_saved_sha": hashlib.sha256(HTML_CLOSE_SAVED.encode()).hexdigest(),
         "file_open_next_sha": hashlib.sha256(b"<!doctype html><h1>Next local page</h1>").hexdigest(),

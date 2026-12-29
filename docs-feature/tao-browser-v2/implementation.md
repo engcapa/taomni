@@ -58,7 +58,7 @@
 | [00B](#task-00b) | 保留行为与旧断言台账 | 00A | V-01 | R-18 | IN_PROGRESS（`feat/browser-v2`，已核对保留版本逐步映射，最终替代与审查待 00A） |
 | [01A](#task-01a) | Core 授权、退出和锁定 | 00A | V-03 | R-01 | IN_PROGRESS（`feat/browser-v2`，用户允许独立可实施工作；前置未验收） |
 | [01B](#task-01b) | 应用代理与其他消费者解耦 | 01A | V-03、V-14 | R-04 | IN_PROGRESS（`feat/browser-v2`，Core 代理写事务及共享 staged Book 所有权已抽取；前置、最终授权与验收未完成） |
-| [01C](#task-01c) | 独立本地预览与授权 | 00B | V-01、V-02 | R-03 | IN_PROGRESS（`feat/browser-v2`，独立恢复导航、文档标签及分离窗已实测，普通文件与工作区、附件和旧适配层仍待切换） |
+| [01C](#task-01c) | 独立本地预览与授权 | 00B | V-01、V-02 | R-03 | IN_PROGRESS（`feat/browser-v2`，独立恢复导航、工作区打开及跨窗复用已实测，普通文件、附件和旧适配层仍待切换） |
 | [01D](#task-01d) | 本地策略与备份兼容 | 01C | V-02、V-10 | R-02、R-03 | IN_PROGRESS（`feat/browser-v2`，独立策略行、普通身份目录窄解析、旧档兼容原语；生产迁移尚未接入、前置未验收） |
 | [01E](#task-01e) | 链接、Browser 会话与旧远控入口 | 01A、01C、01D | V-02、V-03、V-16 | R-02、R-15 | IN_PROGRESS（`feat/browser-v2`，书签分派、最近连接及 JSON/CSV 往返已接入；默认询问与旧在线入口切换待完成） |
 | [01F](#task-01f) | Core Settings 与预览 UI | 01B、01C、01D、01E | V-01、V-02、V-13 | R-03 | IN_PROGRESS（`feat/browser-v2`，已修正分离窗预览、键盘与字号，Settings 目录和深链已准备；最终组及强制离线待前置） |
@@ -167,6 +167,8 @@
 - **独立离线窗口**　`3f62e1bf7` 撤销刷新、移交、销毁前的过期选择。恢复卡片已接入独立文档标签和 `html-preview-*` 窗口。TC-BV2-OFFLINE-001 用真实子窗检查取消草稿、显式重开和从主窗聚焦原件。Windows B 3/3，N 首轮 4/5（005 在初始化阶段超时），同构建最终 5/5。保留旧 TRANSFER 用例及 004 的在线组回归，详见[范围与回执](development-checkpoints.md#cp-01c--independent-offline-document-windows-2026-12-28)。后续已接入 01A 的逐窗退出、取消与真正退出后的草稿复核。跨窗锁定已接入 01A，Windows 主窗与分离窗原生复验通过。普通打开、正式脚本偏好和签名 Mail 仍待完成。
 
 - **独立导航**　主窗恢复入口和编辑区已从 Browser 页分离。离开或锁定时撤销迟到的选择，返回时保持草稿，关闭最后一篇后恢复原入口。新增 TC-BV2-OFFLINE-NAV-001 验证键盘、菜单和两次 CSS、PNG、SVG 实际绘制。Windows Browser 14/14，Native 首轮 20/21，修正取证后最终 21/21，详见[开发记录](development-checkpoints.md#cp-01c--independent-html-navigation-and-rendered-resources-2026-12-29)。普通打开与附件审批仍待切换。
+
+- **工作区入口**　工作区普通 HTML / HTM 预览、未挂载时的同源分派与分离窗复用已切换到 Core。并发解析和工作区重建不再接受旧选择。TC-BV2-005、007 和 TRANSFER-001 用实际资源像素、版本变化、显式外链与独立回环站点承接。Windows Browser 11/11、Native 15/15 通过，两个旧 Python 摘要失败在 `origin/main` 同样复现。详见[开发记录](development-checkpoints.md#cp-01c--workspace-opens-and-detached-ownership-2026-12-29)。仍须切换全局入口、验证临时文件和签名 Mail，继续禁止作者脚本。
 
 <a id="task-01d"></a>
 ### TASK-01D　本地策略与备份兼容

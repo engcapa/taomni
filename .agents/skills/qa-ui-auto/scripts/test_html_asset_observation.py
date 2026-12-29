@@ -8,7 +8,7 @@ from unittest.mock import Mock
 
 from PIL import Image, ImageDraw
 
-from qa_ui_auto.html_asset_observation import CASE, COLORS, asset_files, matching_pixels, observe
+from qa_ui_auto.html_asset_observation import CASE, COLORS, asset_files, fresh_frame, matching_pixels, observe
 from qa_ui_auto.native_steps import NativeStepContext
 from qa_ui_auto.steps import StepError
 
@@ -22,7 +22,8 @@ class HtmlAssetObservationTests(unittest.TestCase):
                         "files": {k: hashlib.sha256(v).hexdigest() for k, v in asset_files().items()}}
             (folder / "file-open-fixture.json").write_text(json.dumps(manifest), encoding="utf8")
             session = Mock()
-            session.execute.return_value = {"width": 192, "height": 64, "centers": [[32, 32], [96, 32], [160, 32]]}
+            session.execute.return_value = {"width": 192, "height": 64, "centers": [[32, 32], [96, 32], [160, 32]],
+                                            "owner": "a", "generation": 1, "detached": False}
             image = Image.new("RGB", (192, 64))
             for index, color in enumerate(COLORS):
                 image.paste(color, (index * 64, 0, (index + 1) * 64, 64))
@@ -53,7 +54,14 @@ class HtmlAssetObservationTests(unittest.TestCase):
             with self.subTest(geometry=geometry), self.assertRaises(StepError):
                 matching_pixels(Image.new("RGB", (18, 12)), geometry)
 
-    def test_only_the_two_literal_labels_are_allowed(self):
+    def test_a_save_must_replace_only_the_original_frame_in_the_original_window(self):
+        before = {"owner": "a", "generation": 8, "detached": False}
+        for changes in ({}, {"generation": 7}, {"generation": 9, "owner": "b"}, {"generation": 9, "detached": True}):
+            self.assertFalse(fresh_frame({**before, **changes}, "after-save", before))
+        self.assertTrue(fresh_frame({**before, "generation": 9}, "after-save", before))
+        self.assertFalse(fresh_frame(before, "detached", None))
+
+    def test_only_the_literal_labels_are_allowed(self):
         for args in (None, "other", "../report", {"name": "open"}):
             with self.assertRaises(StepError):
                 observe(SimpleNamespace(dry_run=True), args, "browser")
