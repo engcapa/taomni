@@ -247,24 +247,30 @@ class OfficialModuleArtifactTests(unittest.TestCase):
         self.assertEqual(macos_identity["env"]["APPLE_CERTIFICATE"], "${{ secrets.APPLE_CERTIFICATE }}")
         macos_host = next(step for step in signing if step.get("name") == "Sign and verify the macOS host")
         self.assertEqual(macos_host["if"], macos_condition)
-        self.assertEqual(macos_host["run"].splitlines(), [
+        self.assertEqual(macos_host["run"], "bash .github/scripts/qa-sign-host.sh")
+        commands = (ROOT / ".github/scripts/qa-sign-host.sh").read_text()
+        self.assertIn('tooling="$PWD"', commands)
+        self.assertEqual(commands[commands.index("export MODULE_SLUG="):].splitlines(), [
             'export MODULE_SLUG="$QA_MODULE"',
-            'bash scripts/sign-macos-module-host.sh "candidate/unsigned-module/taomni-plugin-$MODULE_SLUG" macos-signing',
+            'bash "$tooling/scripts/sign-macos-module-host.sh" "candidate/unsigned-module/taomni-plugin-$MODULE_SLUG" macos-signing',
             'if [[ "$MODULE_LIFECYCLE" == \'true\' ]]; then',
             '  host="taomni-plugin-$MODULE_SLUG"',
-            '  bash scripts/sign-macos-module-host.sh "candidate/unsigned-previous/$host" macos-signing/previous',
+            '  bash "$tooling/scripts/sign-macos-module-host.sh" "candidate/unsigned-previous/$host" macos-signing/previous',
             '  cp "candidate/unsigned-module/$host" "candidate/handshake-failure/$host"',
             'fi',
         ])
         self.assertLess(signing.index(macos_identity), signing.index(macos_host))
-        for step in package_steps:
-            self.assertTrue('scripts/plugin-package/target/release/taomni-plugin-package' in step["run"])
-            self.assertNotIn("cargo", step["run"])
-            self.assertNotIn("TAURI_SIGNING_PRIVATE_KEY", step["run"])
+        self.assertEqual(package_steps[1]["run"], "bash .github/scripts/qa-sign-business.sh")
+        business = (ROOT / ".github/scripts/qa-sign-business.sh").read_text()
+        self.assertIn('tooling="$PWD"', business)
+        for step, command in zip(package_steps, (package_steps[0]["run"], business), strict=True):
+            self.assertIn("scripts/plugin-package/target/release/taomni-plugin-package", command)
+            self.assertNotIn("cargo", command)
+            self.assertNotIn("TAURI_SIGNING_PRIVATE_KEY", command)
             self.assertLess(signing.index(macos_host), signing.index(step))
-        else_branch = package_steps[1]["run"].split("else\n", 1)[1]
+        else_branch = business.split("else\n", 1)[1]
         self.assertNotIn("--qa-catalog", else_branch)
-        self.assertIn("--qa-catalog true", package_steps[1]["run"])
+        self.assertIn("--qa-catalog true", business)
         self.assertNotIn("release", json.dumps([step for step in signing if "upload-artifact" in step.get("uses", "")]).lower())
 
 

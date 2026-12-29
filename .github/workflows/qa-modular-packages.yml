@@ -33,6 +33,8 @@ on:
       module: {type: string, default: hello-plugin}
       macos_runner: {type: string, default: macos-15}
       native_builds: {type: string, default: ''}
+      staged_macos_host: {type: boolean, default: false}
+      defer_apple_signing: {type: boolean, default: false}
       native_macos_signing: {type: boolean, default: false}
     secrets:
       TAURI_SIGNING_PRIVATE_KEY: {required: true}
@@ -119,6 +121,11 @@ jobs:
           PACKAGE_TARGET: ${{ inputs.package_target || 'all' }}
           PACKAGE_NATIVE_BUILDS: ${{ inputs.native_builds }}
           PACKAGE_ARTIFACT_KEY: ${{ inputs.artifact_key || github.run_id }}
+          PACKAGE_STAGED_MACOS_HOST: ${{ inputs.staged_macos_host }}
+          PACKAGE_DEFER_APPLE: ${{ inputs.defer_apple_signing }}
+          PACKAGE_SIGN_APPLE: ${{ inputs.native_macos_signing }}
+          PACKAGE_WORKFLOW_SHA: ${{ github.workflow_sha }}
+          PACKAGE_SOURCE: ${{ steps.source.outputs.sha }}
         run: |
           python - <<'PY'
           import json, os
@@ -168,6 +175,16 @@ jobs:
               targets = [target for target in targets if target['platform'] == os.environ['PACKAGE_TARGET']]
               if len(targets) != 1:
                   raise SystemExit('Unknown QA package target')
+          if os.environ.get('PACKAGE_STAGED_MACOS_HOST') == 'true':
+              if (not raw or [t['platform'] for t in targets] != ['darwin-aarch64']
+                      or runner not in {'macos-15', 'macos-26'} or os.environ['PACKAGE_SOURCE'] != os.environ['GITHUB_SHA']):
+                  raise SystemExit('Shared macOS hosts require a single pinned ARM64 target')
+          if os.environ.get('PACKAGE_DEFER_APPLE') == 'true':
+              if (os.environ.get('PACKAGE_STAGED_MACOS_HOST') != 'true'
+                      or os.environ.get('PACKAGE_SIGN_APPLE') != 'true'
+                      or os.environ['PACKAGE_SOURCE'] != os.environ['PACKAGE_WORKFLOW_SHA']
+                      or os.environ['QA_MODULE'] not in {'rdp-server', 'calculator', 'taoffice-excel', 'taoffice-video'}):
+                  raise SystemExit('Only pinned, staged ARM64 business hosts may use the shared Apple signer')
           for target in targets:
               target['legacy_roster'] = target['platform'] in roster
               target['lifecycle'] = capability == 'signed-module' or target['platform'] in lifecycle
@@ -209,7 +226,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.source.outputs.build_matrix) }}
-    runs-on: ${{ needs.source.outputs.host_package == '' && 'ubuntu-24.04' || startsWith(matrix.platform, 'darwin-') && needs.source.outputs.macos_runner || matrix.os }}
+    runs-on: ${{ needs.source.outputs.host_package == '' && 'ubuntu-24.04' || inputs.staged_macos_host && 'ubuntu-24.04' || startsWith(matrix.platform, 'darwin-') && needs.source.outputs.macos_runner || matrix.os }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -222,11 +239,11 @@ jobs:
         with:
           python-version: '3.12'
       - uses: dtolnay/rust-toolchain@stable
-        if: needs.source.outputs.host_package != ''
+        if: ${{ !inputs.staged_macos_host && needs.source.outputs.host_package != '' }}
         with:
           targets: ${{ matrix.target }}
       - uses: Swatinem/rust-cache@v2
-        if: needs.source.outputs.host_package != ''
+        if: ${{ !inputs.staged_macos_host && needs.source.outputs.host_package != '' }}
         with:
           workspaces: src-tauri -> target
           # Share dependency intermediates across modules for the same target
@@ -245,153 +262,45 @@ jobs:
           "OPENSSL_SRC_PERL=$perl" >> $env:GITHUB_ENV
           'C:\Strawberry\perl\bin' >> $env:GITHUB_PATH
       - name: Install Linux dependencies for the RDP Server host
-        if: env.QA_MODULE == 'rdp-server' && runner.os == 'Linux'
+        if: env.QA_MODULE == 'rdp-server' && runner.os == 'Linux' && matrix.platform == 'linux-x86_64'
         run: |
           sudo apt-get -o Acquire::Retries=3 update
           sudo apt-get -o Acquire::Retries=3 install -y libpipewire-0.3-dev libasound2-dev libxkbcommon-dev libclang-dev libdbus-1-dev libudev-dev meson ninja-build pkg-config
           bash scripts/install-release-pipewire.sh
-      - name: Refresh cached Local Voice runtime
-        if: env.QA_MODULE == 'ai-voice-local'
-        run: node scripts/refresh-sherpa-onnx-cache.mjs src-tauri/Cargo.toml '${{ matrix.target }}'
-      - name: Build the TaOffice Media shared runtime
-        if: env.QA_MODULE == 'taoffice-video'
-        uses: ./.github/actions/taoffice-media-runtime
+      - name: Restore the unsigned build action for older candidate revisions
+        if: needs.source.outputs.sha != github.workflow_sha
+        uses: actions/checkout@v4
         with:
-          platform: ${{ matrix.platform }}
-      # Candidate code, Cargo build scripts and host binaries never share a
-      # runner/job with signing secrets. Nothing from this job is executed by
-      # the signing job; it receives only an inert payload directory.
-      - name: Build candidate without signing credentials
-        if: needs.source.outputs.host_package != ''
-        env:
-          MODULE_PACKAGE: ${{ needs.source.outputs.host_package }}
-        run: cargo build --manifest-path src-tauri/Cargo.toml -p "$MODULE_PACKAGE" --bin "$MODULE_PACKAGE" --release --target '${{ matrix.target }}' --locked
-      - name: Build the Windows VNC key helper
-        if: env.QA_MODULE == 'vnc-client' && runner.os == 'Windows'
-        run: cargo build --manifest-path src-tauri/Cargo.toml -p taomni-vnc-key-helper --bin taomni-vnc-key-helper --release --target '${{ matrix.target }}' --locked
-      - name: Build the Windows SocksCap capture helper
-        if: env.QA_MODULE == 'sockscap' && runner.os == 'Windows'
-        run: cargo build --manifest-path src-tauri/Cargo.toml -p taomni-sockscap-tools --bin sockscap-helper --release --target '${{ matrix.target }}' --locked
-      - name: Build the second first-upgrade module
-        if: matrix.legacy_roster
-        run: cargo build --manifest-path src-tauri/Cargo.toml -p taomni-plugin-mfa --bin taomni-plugin-mfa --release --target '${{ matrix.target }}' --locked
-      - name: Verify the upstream-signed macOS SocksCap installer
-        if: env.QA_MODULE == 'sockscap' && runner.os == 'macOS'
-        run: bash scripts/stage-mitmproxy-redirector-macos.sh --stage
-      - name: Stage the platform payload
-        env:
-          MODULE_TARGET: ${{ matrix.target }}
-          MODULE_PLATFORM: ${{ matrix.platform }}
-          MODULE_SOURCE_SHA: ${{ needs.source.outputs.sha }}
-          MODULE_LEGACY_ROSTER: ${{ matrix.legacy_roster }}
+          ref: ${{ github.workflow_sha }}
+          persist-credentials: false
+          path: qa-build-tooling
+          sparse-checkout: .github/actions/qa-unsigned-module
+      - name: Use the workflow's build recipe on the candidate checkout
+        if: needs.source.outputs.sha != github.workflow_sha
         run: |
-          python - <<'PY'
-          import json, os, pathlib, shutil, sys
-          sys.path.insert(0, 'scripts')
-          from local_voice_runtime import stage_runtime
-          import sockscap_redirector_resource as redirector
-          def stage(slug, folder):
-              source = pathlib.Path('src-tauri/plugins') / slug
-              output = pathlib.Path(folder)
-              output.mkdir()
-              manifest = json.loads((source / 'module.json').read_text(encoding='utf-8'))
-              host = manifest['entry'].get('host')
-              if host and os.environ['MODULE_PLATFORM'].startswith('windows'):
-                  host += '.exe'
-                  manifest['entry']['host'] = host
-              (output / 'module.json').write_text(json.dumps(manifest, indent=2), encoding='utf-8')
-              target_dir = pathlib.Path('src-tauri/target')
-              binaries = target_dir / os.environ['MODULE_TARGET'] / 'release'
-              if host:
-                  shutil.copyfile(binaries / host, output / host)
-              stage_runtime(slug, os.environ['MODULE_PLATFORM'], binaries, output)
-              redirector.stage(slug, os.environ['MODULE_PLATFORM'], source, output)
-              if slug == 'vnc-client' and os.environ['MODULE_PLATFORM'] == 'windows-x86_64':
-                  helper = 'taomni-vnc-key-helper.exe'
-                  shutil.copyfile(binaries / helper, output / helper)
-              if slug not in {'vnc-client', 'rdp-client', 'mail', 'mfa', 'screenshot', 'sockscap',
-                              'calculator', 'rdp-server', 'vnc-server', 'servers', 'taoffice-pdf', 'taoffice-excel', 'taoffice-word', 'taoffice-project', 'taoffice-ppt', 'taoffice-visio', 'taoffice-image', 'taoffice-video'} and manifest['entry'].get('frontend'):
-                  shutil.copytree(source / 'frontend', output / 'frontend')
-
-          stage(os.environ['QA_MODULE'], 'unsigned-module')
-          if os.environ['MODULE_LEGACY_ROSTER'] == 'true':
-              stage('mfa', 'unsigned-roster-mfa')
-          pathlib.Path('candidate-source.json').write_text(json.dumps({'sourceSha': os.environ['MODULE_SOURCE_SHA'], 'platform': os.environ['MODULE_PLATFORM'], 'module': os.environ['QA_MODULE']}), encoding='utf-8')
-          PY
-      - name: Include the locked Project reader source, license and relink instructions
-        if: env.QA_MODULE == 'taoffice-project'
-        env:
-          MODULE_SOURCE_SHA: ${{ needs.source.outputs.sha }}
-        run: python src-tauri/plugins/taoffice-project/packaging/project_source.py stage unsigned-module "$MODULE_SOURCE_SHA"
-      - name: Stage the TaOffice Media shared runtime and source notices
-        if: env.QA_MODULE == 'taoffice-video'
-        env:
-          MODULE_PLATFORM: ${{ matrix.platform }}
-        run: python src-tauri/plugins/taoffice-video/packaging/stage.py "$MODULE_PLATFORM" unsigned-module
-      - name: Stage pinned SocksCap Xray payload
-        if: env.QA_MODULE == 'sockscap'
-        env:
-          MODULE_PLATFORM: ${{ matrix.platform }}
-        run: python scripts/sockscap_xray_resource.py stage src-tauri/plugins/sockscap "$MODULE_PLATFORM" unsigned-module
-      - name: Stage pinned WinDivert and the module capture helper
-        if: env.QA_MODULE == 'sockscap' && runner.os == 'Windows'
-        env:
-          MODULE_TARGET: ${{ matrix.target }}
-        run: python scripts/sockscap_windows_resource.py src-tauri/plugins/sockscap unsigned-module --helper "src-tauri/target/$MODULE_TARGET/release/sockscap-helper.exe"
-      - name: Build and stage Linux SocksCap trace launcher
-        if: env.QA_MODULE == 'sockscap' && runner.os == 'Linux'
-        run: python scripts/sockscap_linux_resource.py stage src-tauri/plugins/sockscap unsigned-module
-      - name: Compile the previous host version for the native lifecycle test
-        if: matrix.lifecycle
-        env:
-          MODULE_TARGET: ${{ matrix.target }}
-          MODULE_PACKAGE: ${{ needs.source.outputs.host_package }}
-        run: |
-          python - <<'PY'
-          import json, os, pathlib, shutil, subprocess, sys
-          sys.path.insert(0, '.agents/skills/qa-ui-auto/scripts')
-          from qa_ui_auto.module_qa_versions import lifecycle_versions
-
-          slug, package, target = (os.environ[key] for key in ('QA_MODULE', 'MODULE_PACKAGE', 'MODULE_TARGET'))
-          manifest_path = pathlib.Path('unsigned-module/module.json')
-          manifest = json.loads(manifest_path.read_text(encoding='utf-8'))
-          current = manifest['version']
-          previous_version, _ = lifecycle_versions(slug, current)
-          old = f'name = "{package}"\nversion = "{current}"'.encode()
-          new = f'name = "{package}"\nversion = "{previous_version}"'.encode()
-          sources = [pathlib.Path('src-tauri/plugins') / slug / 'Cargo.toml', pathlib.Path('src-tauri/Cargo.lock')]
-          originals = {source: source.read_bytes() for source in sources}
-          try:
-              for source, content in originals.items():
-                  # core.autocrlf may change tracked file endings on Windows.
-                  delimiter = b'\r\n' if b'\r\n' in content else b'\n'
-                  old_marker, new_marker = (marker.replace(b'\n', delimiter) for marker in (old, new))
-                  if content.count(old_marker) != 1:
-                      raise RuntimeError(f'Expected one {package} version in {source}')
-                  source.write_bytes(content.replace(old_marker, new_marker))
-              subprocess.run(['cargo', 'build', '--manifest-path', 'src-tauri/Cargo.toml', '-p', package,
-                              '--bin', package, '--release', '--target', target, '--locked'], check=True)
-          finally:
-              for source, content in originals.items():
-                  source.write_bytes(content)
-
-          previous = pathlib.Path('unsigned-previous')
-          shutil.copytree(manifest_path.parent, previous)
-          manifest['version'] = previous_version
-          (previous / 'module.json').write_text(json.dumps(manifest, indent=2), encoding='utf-8')
-          host = manifest['entry']['host']
-          shutil.copyfile(pathlib.Path('src-tauri/target') / target / 'release' / host, previous / host)
-          PY
-      - uses: actions/upload-artifact@v4
+          mkdir -p .github/actions/qa-unsigned-module
+          cp qa-build-tooling/.github/actions/qa-unsigned-module/action.yml .github/actions/qa-unsigned-module/
+      - name: Build and upload the selected candidate
+        if: ${{ !inputs.staged_macos_host }}
+        uses: ./.github/actions/qa-unsigned-module
         with:
-          name: unsigned-module-${{ matrix.platform }}-${{ inputs.artifact_key || github.run_id }}
-          path: |
-            unsigned-module/
-            unsigned-previous/
-            unsigned-roster-mfa/
-            candidate-source.json
-          if-no-files-found: error
-          retention-days: 7
+          target: ${{ toJSON(matrix) }}
+          source: ${{ needs.source.outputs.sha }}
+          host_package: ${{ needs.source.outputs.host_package }}
+          artifact_key: ${{ inputs.artifact_key || github.run_id }}
+      - name: Download the exact unsigned host from the ARM64 batch
+        if: inputs.staged_macos_host
+        uses: ./.github/actions/qa-download-artifact
+        with:
+          name: unsigned-module-${{ matrix.platform }}-${{ inputs.artifact_key }}
+          path: staged-host
+      - name: Require the selected macOS target, source and variants
+        if: inputs.staged_macos_host
+        env:
+          PYTHONPATH: .agents/skills/qa-ui-auto/scripts
+          QA_HOST_RECIPE: ${{ toJSON(matrix) }}
+          MODULE_SOURCE_SHA: ${{ needs.source.outputs.sha }}
+        run: python -m qa_ui_auto.ci_macos_packages check staged-host
 
   sign:
     name: Sign official ${{ inputs.module || 'hello-plugin' }} (${{ matrix.platform }})
@@ -401,7 +310,7 @@ jobs:
     # Hosted calls contain one target, so never start signing a missing build.
     # Standalone multi-target dispatch still verifies each immutable artifact
     # and verify its source, platform and manifest before signing.
-    if: ${{ !cancelled() && github.event_name != 'pull_request' && github.repository == 'engcapa/taomni' && needs.source.result == 'success' && (needs.build.result == 'success' || (inputs.native_builds == '' && needs.build.result != 'skipped')) && (needs.desktop-frontend.result == 'success' || (needs.source.outputs.frontend_artifact == '' && needs.desktop-frontend.result == 'skipped')) && (needs.roster-mfa-frontend.result == 'success' || (needs.source.outputs.roster_mfa_frontend_artifact == '' && needs.roster-mfa-frontend.result == 'skipped')) }}
+    if: ${{ !cancelled() && !inputs.defer_apple_signing && github.event_name != 'pull_request' && github.repository == 'engcapa/taomni' && needs.source.result == 'success' && (needs.build.result == 'success' || (inputs.native_builds == '' && needs.build.result != 'skipped')) && (needs.desktop-frontend.result == 'success' || (needs.source.outputs.frontend_artifact == '' && needs.desktop-frontend.result == 'skipped')) && (needs.roster-mfa-frontend.result == 'success' || (needs.source.outputs.roster_mfa_frontend_artifact == '' && needs.roster-mfa-frontend.result == 'skipped')) }}
     runs-on: ${{ inputs.native_macos_signing && needs.source.outputs.host_package != '' && startsWith(matrix.platform, 'darwin-') && needs.source.outputs.macos_runner || 'ubuntu-24.04' }}
     timeout-minutes: 20
     strategy:
@@ -436,92 +345,7 @@ jobs:
           MODULE_SOURCE_SHA: ${{ needs.source.outputs.sha }}
           MODULE_LEGACY_ROSTER: ${{ matrix.legacy_roster }}
           MODULE_LIFECYCLE: ${{ matrix.lifecycle }}
-        run: |
-          python - <<'PY'
-          import filecmp, json, os, pathlib, shutil, sys
-          sys.path.insert(0, 'scripts')
-          sys.path.insert(0, '.agents/skills/qa-ui-auto/scripts')
-          from qa_ui_auto.module_qa_versions import lifecycle_versions
-          from local_voice_runtime import runtime_files, verify_runtime
-          import sockscap_linux_resource as linux_capture
-          import sockscap_redirector_resource as redirector
-          import sockscap_windows_resource as windows_capture
-          import sockscap_xray_resource as xray
-          root = pathlib.Path('candidate')
-          module = os.environ['QA_MODULE']
-          assert module in {'hello-plugin', 'calculator', 'mfa', 'mail', 'vnc-client', 'vnc-server', 'rdp-client', 'rdp-server', 'screenshot', 'servers', 'ai-voice-local', 'sockscap', 'taoffice-video', 'taoffice-pdf', 'taoffice-excel', 'taoffice-word', 'taoffice-project', 'taoffice-ppt', 'taoffice-visio', 'taoffice-image'}, 'Unknown official QA module'
-          observed = json.loads((root / 'candidate-source.json').read_text(encoding='utf-8'))
-          assert observed == {'sourceSha': os.environ['MODULE_SOURCE_SHA'], 'platform': os.environ['MODULE_PLATFORM'], 'module': module}
-          assert not any(p.is_symlink() for p in root.rglob('*'))
-
-          def check_payload(slug, folder, version=None):
-              trusted_source = pathlib.Path('src-tauri/plugins') / slug
-              expected = json.loads((trusted_source / 'module.json').read_text(encoding='utf-8'))
-              platform = os.environ['MODULE_PLATFORM']
-              if expected['entry'].get('host') and platform.startswith('windows'):
-                  expected['entry']['host'] += '.exe'
-              assert expected['id'] == 'taomni-plugin-' + slug
-              binaries = set(runtime_files(slug, platform))
-              if host := expected['entry'].get('host'):
-                  binaries.add(host)
-              if slug == 'vnc-client' and platform == 'windows-x86_64':
-                  binaries.add('taomni-vnc-key-helper.exe')
-              payload = root / folder
-              resources = set(redirector.files(slug, platform))
-              if slug == 'taoffice-project':
-                  sys.path.insert(0, str(trusted_source / 'packaging'))
-                  from project_source import verify as verify_project_source
-                  resources.update(verify_project_source(payload, os.environ['MODULE_SOURCE_SHA']))
-              if slug == 'taoffice-video' and expected['entry'].get('host'):
-                  sys.path.insert(0, str(trusted_source / 'packaging'))
-                  from stage import runtime_files as media_files, verify_payload as verify_media
-                  resources.update(media_files(platform))
-                  verify_media(platform, payload)
-              if slug == 'sockscap':
-                  resources.update(xray.files(platform))
-                  xray.verify(trusted_source, platform, payload)
-                  if platform == 'windows-x86_64':
-                      resources.update(windows_capture.files(trusted_source))
-                      windows_capture.verify(trusted_source, payload)
-                  resources.update(linux_capture.files(slug, platform))
-              allowed = {'module.json', *binaries, *resources}
-              frontend = expected['entry'].get('frontend')
-              if frontend and slug not in {'vnc-client', 'rdp-client', 'mail', 'mfa', 'screenshot', 'sockscap',
-                                           'calculator', 'rdp-server', 'vnc-server', 'servers', 'taoffice-pdf', 'taoffice-excel', 'taoffice-word', 'taoffice-project', 'taoffice-ppt', 'taoffice-visio', 'taoffice-image', 'taoffice-video'}:
-                  assert (trusted_source / frontend).is_file()
-                  for source in (trusted_source / 'frontend').rglob('*'):
-                      assert not source.is_symlink()
-                      if source.is_file():
-                          allowed.add(source.relative_to(trusted_source).as_posix())
-              verify_runtime(slug, platform, payload)
-              redirector.verify(slug, platform, trusted_source, payload)
-              linux_capture.verify(slug, platform, payload)
-              manifest = json.loads((payload / 'module.json').read_text(encoding='utf-8'))
-              expected_version = expected['version'] if version is None else version
-              assert manifest == {**expected, 'version': expected_version}, 'Candidate metadata differs from the trusted official contract'
-              files = {p.relative_to(payload).as_posix() for p in payload.rglob('*') if p.is_file()}
-              assert files == allowed, 'Unexpected files in official QA payload'
-              for relative in allowed - {'module.json'} - binaries - resources:
-                  assert (payload / relative).read_bytes() == (trusted_source / relative).read_bytes(), 'Candidate changed official frontend without a trusted revision'
-              return expected
-
-          expected = check_payload(module, 'unsigned-module')
-          if os.environ['MODULE_LEGACY_ROSTER'] == 'true':
-              assert module == 'hello-plugin'
-              check_payload('mfa', 'unsigned-roster-mfa')
-          if module == 'hello-plugin' or os.environ['MODULE_LIFECYCLE'] == 'true':
-              previous_version, failing_version = lifecycle_versions(module, expected['version'])
-              check_payload(module, 'unsigned-previous', previous_version)
-              if module != 'hello-plugin':
-                  binary = expected['entry']['host']
-                  assert not filecmp.cmp(root / 'unsigned-module' / binary, root / 'unsigned-previous' / binary, shallow=False), f'Previous {module} host must be independently compiled'
-              # This signed test input deliberately changes only the declared
-              # version. The binary will reject the host handshake, exercising
-              # recovery through the actual installer and verified registry.
-              failing = root / 'handshake-failure'
-              shutil.copytree(root / 'unsigned-module', failing)
-              (failing / 'module.json').write_text(json.dumps({**expected, 'version': failing_version}), encoding='utf-8')
-          PY
+        run: python .github/scripts/qa_verify_module.py candidate
       - uses: actions/download-artifact@v4
         if: needs.source.outputs.frontend_artifact != ''
         with:
@@ -580,14 +404,7 @@ jobs:
           MODULE_PLATFORM: ${{ matrix.platform }}
           MODULE_SOURCE_SHA: ${{ needs.source.outputs.sha }}
           MODULE_LIFECYCLE: ${{ matrix.lifecycle }}
-        run: |
-          export MODULE_SLUG="$QA_MODULE"
-          bash scripts/sign-macos-module-host.sh "candidate/unsigned-module/taomni-plugin-$MODULE_SLUG" macos-signing
-          if [[ "$MODULE_LIFECYCLE" == 'true' ]]; then
-            host="taomni-plugin-$MODULE_SLUG"
-            bash scripts/sign-macos-module-host.sh "candidate/unsigned-previous/$host" macos-signing/previous
-            cp "candidate/unsigned-module/$host" "candidate/handshake-failure/$host"
-          fi
+        run: bash .github/scripts/qa-sign-host.sh
       - name: Sign and independently verify against the production pinned public key
         if: env.QA_MODULE == 'hello-plugin' || env.QA_MODULE == 'mfa'
         env:
@@ -624,23 +441,7 @@ jobs:
           MODULE_PLATFORM: ${{ matrix.platform }}
           MODULE_SOURCE_SHA: ${{ needs.source.outputs.sha }}
           MODULE_LIFECYCLE: ${{ matrix.lifecycle }}
-        run: |
-          if [[ "$MODULE_LIFECYCLE" == 'true' ]]; then
-            scripts/plugin-package/target/release/taomni-plugin-package \
-              --payload candidate/unsigned-module --platform "$MODULE_PLATFORM" \
-              --output signed-module --source-sha "$MODULE_SOURCE_SHA" \
-              --qa-catalog true
-            for pair in 'unsigned-previous previous' 'handshake-failure handshake-failure'; do
-              read -r payload destination <<< "$pair"
-              scripts/plugin-package/target/release/taomni-plugin-package \
-                --payload "candidate/$payload" --platform "$MODULE_PLATFORM" \
-                --output "signed-module/$destination" --source-sha "$MODULE_SOURCE_SHA"
-            done
-          else
-            scripts/plugin-package/target/release/taomni-plugin-package \
-              --payload candidate/unsigned-module --platform "$MODULE_PLATFORM" \
-              --output signed-module --source-sha "$MODULE_SOURCE_SHA"
-          fi
+        run: bash .github/scripts/qa-sign-business.sh
       - uses: actions/upload-artifact@v4
         with:
           name: qa-modular-package-${{ matrix.platform }}-${{ inputs.artifact_key || github.run_id }}

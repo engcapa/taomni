@@ -82,6 +82,17 @@ class ExecuteOutcomeTests(unittest.TestCase):
             self.assertEqual(result["case_result_exit_code"], 1)
             self.assertNotIn("error", result)
 
+    def test_abnormal_exit_after_writing_a_summary_is_an_execution_failure(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            self.write_summary(root)
+            for code in (-9, 2, 137):
+                with self.subTest(code=code):
+                    result = _classify_runner_result(root, runner_exit_code=code)
+                    self.assertNotEqual(result["exit_code"], 0)
+                    self.assertEqual(result["runner_exit_code"], code)
+                    self.assertNotIn("case_result_exit_code", result)
+
     def test_missing_report_is_an_execution_failure(self):
         with tempfile.TemporaryDirectory() as directory:
             result = _classify_runner_result(Path(directory), runner_exit_code=1)

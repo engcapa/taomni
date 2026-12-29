@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import contextlib
+import io
 import json
 import os
 from pathlib import Path
@@ -11,6 +12,9 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest.mock import patch
+
+import background_job
 
 SCRIPTS_DIR = Path(__file__).resolve().parent
 BACKGROUND_JOB = SCRIPTS_DIR / "background_job.py"
@@ -78,6 +82,53 @@ def wait_for_pid_line(log: Path, timeout: float = 15) -> int:
                 pass
         time.sleep(0.2)
     raise AssertionError(f"no pid line appeared in {log}")
+
+
+class BackgroundJobRestartTests(unittest.TestCase):
+    @unittest.skipIf(os.name == "nt", "POSIX wrapper PID handoff")
+    def test_restart_waits_for_a_fresh_complete_wrapper_pid(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            pidfile = root / "state.pid"
+            pidfile.write_text("12345\n")
+            reports = iter(["", "42", "42567\n"])
+
+            def publish(_delay):
+                pidfile.write_text(next(reports))
+
+            with (patch.object(background_job.os, "fork", return_value=10),
+                  patch.object(background_job.os, "waitpid", return_value=(10, 0)),
+                  patch.object(background_job.time, "sleep", side_effect=publish)):
+                pid = background_job._start_posix(root / "wrapper", {}, pidfile)
+            self.assertEqual(pid, 42567)
+
+    @unittest.skipIf(os.name == "nt", "POSIX launch stub")
+    def test_reusing_log_cannot_reuse_a_previous_success(self):
+        with tempfile.TemporaryDirectory() as directory, contextlib.redirect_stdout(io.StringIO()) as output:
+            log = Path(directory) / "monitor.log"
+            previous = "早先的任务\nEXITCODE=0\n"
+            log.write_text(previous, encoding="utf-8")
+            state = str(state_for(log))
+            with patch.object(background_job, "_start_posix", return_value=42567):
+                background_job.main(["start", "--name", "monitor", "--log", str(log), "--", "unused"])
+            with patch.object(background_job, "_pid_alive", return_value=False):
+                background_job.main(["status", "--state", state])
+                self.assertNotIn("exit_code=", output.getvalue())
+                self.assertNotIn("EXITCODE=0", output.getvalue())
+                self.assertEqual(background_job.main(["wait", "--state", state]), 1)
+                with log.open("a", encoding="utf-8") as stream:
+                    stream.write("EXITCODE=3\n")
+                self.assertEqual(background_job.main(["wait", "--state", state]), 3)
+            self.assertTrue(log.read_text(encoding="utf-8").startswith(previous))
+
+    def test_wait_supports_state_written_before_log_offsets(self):
+        with tempfile.TemporaryDirectory() as directory, contextlib.redirect_stdout(io.StringIO()):
+            log = Path(directory) / "monitor.log"
+            log.write_text("EXITCODE=7\n")
+            state = state_for(log)
+            state.write_text(json.dumps({"pid": 42567, "log": str(log)}))
+            with patch.object(background_job, "_pid_alive", return_value=False):
+                self.assertEqual(background_job.main(["wait", "--state", str(state)]), 7)
 
 
 class BackgroundJobTest(unittest.TestCase):

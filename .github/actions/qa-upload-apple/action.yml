@@ -1,0 +1,36 @@
+name: Upload one signed QA package and Apple receipts
+description: Retain both invocation-specific artifacts and require successful uploads
+inputs:
+  module:
+    description: Official Apple module slug
+    required: true
+  recipe:
+    description: Reconstructed target and invocation-specific key
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: actions/upload-artifact@v4
+      id: package
+      with:
+        name: qa-modular-package-darwin-aarch64-${{ fromJSON(inputs.recipe).key }}
+        path: qa-apple/${{ inputs.module }}/signed-module/
+        if-no-files-found: error
+        retention-days: 14
+    - uses: actions/upload-artifact@v4
+      id: receipts
+      with:
+        name: qa-module-macos-signature-darwin-aarch64-${{ fromJSON(inputs.recipe).key }}
+        path: qa-apple/${{ inputs.module }}/macos-signing/
+        if-no-files-found: error
+        retention-days: 14
+    - name: Require both artifact IDs and digests
+      shell: bash
+      env:
+        PACKAGE_ID: ${{ steps.package.outputs.artifact-id }}
+        RECEIPT_ID: ${{ steps.receipts.outputs.artifact-id }}
+        PACKAGE_DIGEST: ${{ steps.package.outputs.artifact-digest }}
+        RECEIPT_DIGEST: ${{ steps.receipts.outputs.artifact-digest }}
+      run: |
+        [[ "$PACKAGE_ID" =~ ^[0-9]+$ && "$RECEIPT_ID" =~ ^[0-9]+$ && "$PACKAGE_ID" != "$RECEIPT_ID" ]]
+        [[ "$PACKAGE_DIGEST" =~ ^(sha256:)?[0-9a-f]{64}$ && "$RECEIPT_DIGEST" =~ ^(sha256:)?[0-9a-f]{64}$ ]]

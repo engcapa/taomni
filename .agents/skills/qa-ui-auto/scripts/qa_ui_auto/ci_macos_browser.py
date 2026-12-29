@@ -1,0 +1,165 @@
+"""Use a separate checkout for every browser shard sharing a hosted macOS allocation."""
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+import re
+
+from ci_live_shards import GitHubArtifacts
+from .ci_sharding import MATRIX_FIELDS, validate_partition
+from .ci_wait_exports import wait_for_exports
+
+_PREVIEWS = {f"taoffice-{slug}" for slug in (
+    "excel", "image", "pdf", "ppt", "project", "video", "visio", "word",
+)}
+HOSTED_PREVIEWS = _PREVIEWS - {"taoffice-project", "taoffice-video"}
+_SERIAL = {"ssh", "ssh_posix", "vnc"}
+_MAX_PAIR_SECONDS = 4 * 60 * 60
+
+
+def pair_browser(plan, workflow_sha):
+    """Keep three parallel shards and one fixture shard on two sequential queues."""
+    if (plan["scope"] != "all" or plan["head"] != workflow_sha
+            or not re.fullmatch(r"[0-9a-f]{40}", workflow_sha or "")
+            or plan["macos_runner"] not in {"macos-15", "macos-26"}
+            or plan.get("paired_selection") or plan.get("module_profile")):
+        return []
+    rows = [e for e in plan["entries"] if e["platform_key"] == "macos" and e["mode"] == "browser"]
+    if len(rows) != 4 or {e["id"] for e in rows} != {f"macos-browser-shard-{i}" for i in range(1, 5)}:
+        return []
+    parallel, serial = [], []
+    for e in rows:
+        if (e["runner"] != plan["macos_runner"] or e["arch"] != "ARM64" or e["build_id"]
+                or e["group_id"] != "macos-browser" or not e["selected_ids"]
+                or not 0 < e["estimated_seconds"] <= _MAX_PAIR_SECONDS):
+            return []
+        caps = set(e["capabilities"])
+        if e["workers"] == 2 and caps <= _PREVIEWS:
+            parallel.append(e)
+        elif e["workers"] == 1 and caps and caps <= _SERIAL:
+            serial.append(e)
+        else:
+            return []
+    if len(parallel) != 3 or len(serial) != 1:
+        return []
+    parallel.sort(key=lambda e: (-e["estimated_seconds"], e["id"]))
+    # The fixture shard comes last on its runner. No SSH account or VNC
+    # service is ever shared by concurrent browser shards.
+    def matrix(entry):
+        return {k: entry[k] for k in MATRIX_FIELDS}
+    paired = []
+    for first, second in ((parallel[0], serial[0]), (parallel[1], parallel[2])):
+        if first["estimated_seconds"] + second["estimated_seconds"] > _MAX_PAIR_SECONDS:
+            return []
+        paired.append({**matrix(first), "followup": matrix(second)})
+    return paired
+
+
+def pair_native_browser(plan, workflow_sha):
+    """Assign one independent browser follow-up per native VM in the full ARM64 layout."""
+    browser = pair_browser(plan, workflow_sha)
+    if not browser or plan.get("native_release") is not True:
+        return []
+    builds = [b for b in plan["builds"] if b["platform_key"] == "macos"]
+    if (len(builds) != 1 or builds[0]["id"] != "native-build-macos-arm64-release"
+            or builds[0]["profile"] != "release" or builds[0]["arch"] != "ARM64"
+            or builds[0]["runner"] != plan["macos_runner"]):
+        return []
+    native = [e for e in plan["entries"] if e["mode"] == "native" and e["platform_key"] == "macos"]
+    if len(native) != 4:
+        return []
+    signed = []
+    for index, row in enumerate(native):
+        if (row["id"] != f"macos-native-shard-{index + 1}" or row["group_id"] != "macos-native"
+                or row["shard_count"] != 4 or row["shard_index"] != index or row["workers"] != 1
+                or row["arch"] != "ARM64" or row["runner"] != plan["macos_runner"]
+                or row["build_id"] != builds[0]["id"] or "release" not in row["capabilities"]
+                or not row["selected_ids"] or not 0 < row["estimated_seconds"] <= _MAX_PAIR_SECONDS):
+            return []
+        if any(cap.startswith("signed-") for cap in row["capabilities"]):
+            signed.append(row)
+    if len(signed) != 2:
+        return []
+    # Keep the serial SSH/VNC browser fixture off hosts that already used
+    # those services. The other browsers need only their preview frontends.
+    isolated = next((e for e in signed if not set(e["capabilities"]) &
+                     (_SERIAL | {"ssh_features", "ard"})), None)
+    if not isolated:
+        return []
+    second = [e for e in plan["entries"] if e["platform_key"] == "macos" and e["mode"] == "browser"]
+    second.sort(key=lambda e: (e["workers"], -e["estimated_seconds"], e["id"]))
+    order = [isolated] + sorted((e for e in native if e is not isolated),
+                               key=lambda e: (e["estimated_seconds"], e["id"]))
+    result = []
+    for first, followup in zip(order, second, strict=True):
+        if first["estimated_seconds"] + followup["estimated_seconds"] > _MAX_PAIR_SECONDS:
+            return []
+        row = {k: first[k] for k in MATRIX_FIELDS}
+        row["followup"] = {k: followup[k] for k in MATRIX_FIELDS}
+        result.append(row)
+    return result
+
+
+# Only the first unsigned shard has no mobile/updater installation, signed
+# package or legacy installer to preserve across the producer's clean checkout.
+_PRODUCER_CAPS = {"clickhouse", "display", "java", "java-bundles", "java-real-project",
+                  "legacy-mail-imap", "mysql", "rdp", "release", "secret-service", "ssh",
+                  "ssh_features", "ssh_posix", "vnc", "x11_session"}
+
+
+def producer_pair(plan, sha):
+    """Select an existing pair for the unprivileged producer without reallocating cases."""
+    pairs = pair_native_browser(plan, sha)
+    primary = next((row for row in pairs if row["id"] == "macos-native-shard-1"), None)
+    if (not primary or not set(primary["capabilities"]) <= _PRODUCER_CAPS
+            or primary["followup"]["workers"] != 2 or not plan.get("groups")):
+        return None
+    try:
+        validate_partition(plan["groups"], plan["entries"])
+    except ValueError:
+        return None
+    native = [e for e in plan["entries"] if e["platform_key"] == "macos" and e["mode"] == "native"]
+    caps = sorted({cap for e in native for cap in e["capabilities"]})
+    build = next(b for b in plan["builds"] if b["platform_key"] == "macos")
+    if build["capabilities"] != caps or any(e["build_id"] != build["id"] for e in native):
+        return None
+    for row in native:
+        if (set(row["case_digests"]) != set(row["selected_ids"])
+                or not all(re.fullmatch(r"[a-f0-9]{64}", v) for v in row["case_digests"].values())):
+            return None
+    return dict(primary, profile=build["profile"], build_capabilities=caps)
+
+
+def verify_pair(plan, pair, sha, run, attempt):
+    if "build_capabilities" in pair:
+        expected = [producer_pair(plan, sha)]
+    else:
+        expected = pair_native_browser(plan, sha) if pair.get("mode") == "native" else pair_browser(plan, sha)
+    if (plan["run_id"], plan["attempt"]) != (run, attempt) or pair not in expected:
+        raise ValueError("macOS browser pair differs from the original selection or workflow invocation")
+
+
+def wait_previews(client: GitHubArtifacts, plan: dict, shard: dict, key: str, *,
+                  timeout=60 * 60, **options) -> None:
+    if not key:
+        raise ValueError("missing preview artifact key")
+    required = {
+        f"{slug}-browser-{key}": f"{slug}-browser-frontend / frontend"
+        for slug in HOSTED_PREVIEWS.intersection(shard["capabilities"])
+    }
+    wait_for_exports(client, plan, required, timeout=timeout, **options)
+
+
+def main():
+    env = os.environ
+    plan = json.loads(Path("qa-ui-auto-report/selection.json").read_bytes())
+    pair = json.loads(env["QA_BROWSER_PAIR"])
+    verify_pair(plan, pair, env["GITHUB_SHA"], env["GITHUB_RUN_ID"], env["GITHUB_RUN_ATTEMPT"])
+    if pair["mode"] == "native":
+        client = GitHubArtifacts(env["GITHUB_REPOSITORY"], plan["run_id"])
+        wait_previews(client, plan, pair["followup"], env["QA_ARTIFACT_KEY"])
+
+
+if __name__ == "__main__":
+    main()
