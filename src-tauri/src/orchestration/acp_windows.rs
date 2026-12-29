@@ -73,6 +73,7 @@ impl AcpActor {
         &self,
         owner: &OrchestrationService,
         pin: &Pin,
+        claim: &ClaimedDispatch,
         bytes: &[u8],
         approve: impl FnOnce(&mut dyn FnMut() -> bool) -> bool,
     ) -> bool {
@@ -86,7 +87,11 @@ impl AcpActor {
         let Process::Text(text) = &mut *process else {
             return false;
         };
-        if text.binding.pin != *pin {
+        if text.binding.pin != *pin
+            || !text.binding.matches(claim)
+            || self.attempt_epoch != claim.epoch as u64
+            || !text.binding.live(owner)
+        {
             return false;
         }
         let Ok(stop) = text.session.snapshot_revocation() else {

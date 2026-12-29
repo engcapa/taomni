@@ -7,6 +7,8 @@ use tempfile::TempDir;
 
 pub(super) const MODE: &str = "--taomni-acp-wasi-v1";
 pub const READY: &[u8] = b"taomni.offline-text.ready.v1\n";
+pub(super) const WORKSPACE_MODE: &str = "--taomni-acp-wasi-workspace-v1";
+const WORKSPACE_READY: &[u8] = b"taomni.offline-workspace.ready.v1\n";
 pub const START: &[u8] = MARKER;
 const LIMIT: u64 = 16 * 1024 * 1024;
 
@@ -78,6 +80,7 @@ fn module(path: &Path, digest: &str) -> Result<Vec<u8>> {
 }
 
 pub struct Plan {
+    workspace: bool,
     path: PathBuf,
     executable: File,
     temp: TempDir,
@@ -96,6 +99,25 @@ impl Plan {
         Self::checked(cli, cli_sha256, program, worker_sha256).map_err(refused)
     }
 
+    pub fn prepare_workspace(
+        cli: &Path,
+        cli_sha256: &str,
+        program: &Path,
+        worker_sha256: &str,
+    ) -> io::Result<Self> {
+        let mut plan = Self::prepare(cli, cli_sha256, program, worker_sha256)?;
+        plan.workspace = true;
+        Ok(plan)
+    }
+
+    pub fn ready(&self) -> &'static [u8] {
+        if self.workspace {
+            WORKSPACE_READY
+        } else {
+            READY
+        }
+    }
+
     fn checked(cli: &Path, cli_sha256: &str, program: &Path, worker_sha256: &str) -> Result<Self> {
         executable(cli, cli_sha256)?;
         let wire = module(program, worker_sha256)?;
@@ -111,6 +133,7 @@ impl Plan {
         require(std::fs::read(&sealed).map_err(|_| ())? == MARKER)?;
         let listener = host_listener()?;
         Ok(Self {
+            workspace: false,
             path,
             executable,
             temp,
@@ -127,7 +150,7 @@ impl Plan {
         let mut cmd = Command::new(&self.path);
         cmd.env_clear()
             .current_dir("/")
-            .arg(MODE)
+            .arg(if self.workspace { WORKSPACE_MODE } else { MODE })
             .arg(&self.sealed)
             .arg(port.to_string())
             .stdin(Stdio::piped())
@@ -137,7 +160,7 @@ impl Plan {
     }
 
     pub fn release(self, pid: u32, ready: &[u8]) -> io::Result<Vec<u8>> {
-        if ready != READY
+        if ready != self.ready()
             || !self
                 .listener
                 .accept()
@@ -158,14 +181,14 @@ pub fn running(pid: u32) -> bool {
 }
 
 #[cfg(feature = "mac-helper")]
-pub(super) fn serve() -> Result<u8> {
+pub(super) fn serve(workspace: bool) -> Result<u8> {
     use std::io::Write;
     signing::desktop_parent()?;
-    let bits = run_child(MODE)?;
+    let bits = run_child(if workspace { WORKSPACE_MODE } else { MODE })?;
     require(bits == super::super::encode(true, true, true, true))?;
     {
         let mut out = io::stdout().lock();
-        out.write_all(READY)
+        out.write_all(if workspace { WORKSPACE_READY } else { READY })
             .and_then(|_| out.flush())
             .map_err(|_| ())?;
     }
@@ -177,6 +200,11 @@ pub(super) fn serve() -> Result<u8> {
     io::stdin().read_exact(&mut program).map_err(|_| ())?;
     require(Sha256::digest(&program)[..] == header[4..])?;
     signing::desktop_parent()?;
-    crate::wasi_text::serve(&program).map_err(|_| ())?;
+    if workspace {
+        crate::wasi_text::serve_workspace(&program)
+    } else {
+        crate::wasi_text::serve(&program)
+    }
+    .map_err(|_| ())?;
     Ok(0)
 }

@@ -76,8 +76,13 @@ fn run_child(mode: &str) -> Result<u8> {
 
 pub fn child() -> ExitCode {
     #[cfg(feature = "mac-helper")]
-    if std::env::args_os().nth(1).as_deref() == Some(OsStr::new(text::MODE)) {
-        return ExitCode::from(text::serve().unwrap_or(1));
+    if let Some(mode) = std::env::args_os().nth(1) {
+        if mode == OsStr::new(text::MODE) {
+            return ExitCode::from(text::serve(false).unwrap_or(1));
+        }
+        if mode == OsStr::new(text::WORKSPACE_MODE) {
+            return ExitCode::from(text::serve(true).unwrap_or(1));
+        }
     }
     ExitCode::from(run_child(EVIDENCE).unwrap_or(1))
 }

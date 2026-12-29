@@ -1,6 +1,6 @@
 import { FleetWorktreeRecovery } from "./FleetWorktreeRecovery";
 import { useAcpDocument } from "./FleetAcpDocument";
-import { peerDescription, textApproval } from "../../lib/orchestration/acpPeer";
+import { peerDescription, textApproval, workspacePeer } from "../../lib/orchestration/acpPeer";
 import { canApproveLocal, localAction, localApprovals } from "../../lib/orchestration/localPlan";
 import { FleetLocalAction } from "./FleetLocalAction";
 import { databaseTask, databaseOptions, selectedDatabase, objectAction, remoteAction } from "../../lib/orchestration/databaseSession";
@@ -423,7 +423,7 @@ export function FleetTaskDetail({
             role={textPending ? "alert" : "status"}>
             {textPending || !textPeer ? t("orchestration.acpPeerChanged") : <>
               {t(peerDescription(textPeer), { name: textPeer.name, version: textPeer.version })}{" "}
-              {t(textPeer.isolation === "windows-lpac-workspace-v1" ? "orchestration.acpWorkspaceScope" : "orchestration.acpTextScope")}
+              {t(workspacePeer(textPeer) ? "orchestration.acpWorkspaceScope" : "orchestration.acpTextScope")}
             </>}
           </p>}
           {attachment.control}

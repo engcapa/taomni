@@ -11479,12 +11479,14 @@ dependencies = [
  "hex",
  "libc",
  "security-framework-sys",
+ "serde_json",
  "sha2 0.11.0",
  "tempfile",
  "uuid",
  "wasmi",
  "wat",
  "windows-sys 0.61.2",
+ "zeroize",
 ]
 
 [[package]]

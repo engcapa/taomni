@@ -4225,6 +4225,7 @@
 - `[data-testid^="fleet-acp-workspace-row-"]` — interactive [optional] — F-WS-6.fleet-acp-workspace-row
   ↳ `[data-testid="fleet-acp-workspace-row-1"]` — alias
   ↳ `[data-testid="fleet-acp-workspace-row-2"]` — alias
+- `[data-testid="fleet-acp-workspace-memory"]` — display [optional] — F-WS-6.fleet-acp-workspace-memory
 - `[data-testid="fleet-acp-workspace-confirm"]` — interactive [optional] — F-WS-6.fleet-acp-workspace-confirm
 - `[data-testid="fleet-acp-file-confirm"]` — interactive [optional] — F-WS-6.fleet-acp-file-confirm
 - `[data-testid="fleet-acp-text-approval"]` — display [optional] — F-WS-6.fleet-acp-text-approval

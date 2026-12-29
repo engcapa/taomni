@@ -41,7 +41,17 @@ async fn orchestration_native_windows_workspace_lpac_review_and_teardown() {
 #[tokio::test]
 #[ignore = "Requires signed macOS QA host, matching App Sandbox helper, CLI, WASI program and UDS"]
 async fn orchestration_native_macos_signed_wasi_text_release_and_cleanup() {
+    assert!(!Pin::configured().unwrap().mac_workspace());
     hosted("wasi.qa").await;
+}
+
+#[cfg(target_os = "macos")]
+#[tokio::test]
+#[ignore = "Hosted macOS signed helper and actual reviewed WASI stream"]
+async fn orchestration_native_macos_signed_wasi_workspace_review_and_teardown() {
+    assert!(Pin::configured().unwrap().mac_workspace());
+    hosted("wasi.qa").await;
+    exercise("wasi.qa", true, true).await;
 }
 
 async fn hosted(name: &str) {
@@ -51,8 +61,9 @@ async fn hosted(name: &str) {
 }
 
 async fn exercise(name: &str, with_document: bool, revoke: bool) {
-    #[cfg(not(windows))]
-    assert!(!revoke);
+    if revoke {
+        assert!(with_document && Pin::configured().unwrap().workspace_snapshot());
+    }
     assert_eq!(std::env::var("GITHUB_ACTIONS").as_deref(), Ok("true"));
     let peer = Pin::configured().unwrap();
     assert!(peer.text_only());
@@ -123,7 +134,7 @@ async fn exercise(name: &str, with_document: bool, revoke: bool) {
             );
         }
         std::fs::write(&source, "public QA text 文字").unwrap();
-        let mode = if peer.windows_workspace() {
+        let mode = if peer.workspace_snapshot() {
             std::fs::write(
                 project.join("second-source-qa.rs"),
                 "pub const QA: i32 = 7;",
@@ -181,7 +192,7 @@ async fn exercise(name: &str, with_document: bool, revoke: bool) {
     assert!(answer.ok, "{:?}", answer.error);
     let receipt = answer.result.unwrap();
     assert_eq!(receipt["affectedTasks"], 1);
-    if with_document && peer.windows_workspace() {
+    if with_document && peer.workspace_snapshot() {
         assert_eq!(receipt["acpWorkspaceReviewed"]["files"], 2);
         assert_eq!(
             receipt["acpWorkspaceReviewed"]["reviewRef"]
@@ -255,6 +266,10 @@ async fn exercise(name: &str, with_document: bool, revoke: bool) {
         );
         assert!(!file.contains("private unselected text") && !file.contains("chosen-source-qa"));
         assert!(std::fs::write(&path, "changed").is_err());
+    } else {
+        assert!(!stage.join("reviewed-workspace.json").exists());
+    }
+    if peer.workspace_snapshot() && with_document {
         let raw:String=owner.store_guard().unwrap().conn.query_row(
             "SELECT projection_json FROM events WHERE event_type='dispatch.acp_document' AND entity_id=?1",
             [&dispatch.dispatch_id],|r|r.get(0)
@@ -263,8 +278,6 @@ async fn exercise(name: &str, with_document: bool, revoke: bool) {
             serde_json::from_str::<Value>(&raw).unwrap(),
             json!({"status":"releaseAuthorized","count":2,"readOnlySnapshot":true})
         );
-    } else {
-        assert!(!stage.join("reviewed-workspace.json").exists());
     }
     #[cfg(windows)]
     assert_eq!(
@@ -279,7 +292,6 @@ async fn exercise(name: &str, with_document: bool, revoke: bool) {
             .verify_text(&owner, &dispatch, &lease, Some("replaced"), &agent)
             .is_err()
     );
-    #[cfg(windows)]
     if revoke {
         owner.on_vault_locked(now_ms()).unwrap();
         tokio::time::timeout(Duration::from_secs(8), async {
@@ -292,7 +304,10 @@ async fn exercise(name: &str, with_document: bool, revoke: bool) {
                     text.session.try_wait().unwrap()
                 };
                 if let Some(code) = exit {
+                    #[cfg(windows)]
                     assert_eq!(code, 254);
+                    #[cfg(target_os = "macos")]
+                    assert!(!code.success());
                     break;
                 }
                 tokio::time::sleep(Duration::from_millis(20)).await;
@@ -300,6 +315,7 @@ async fn exercise(name: &str, with_document: bool, revoke: bool) {
         })
         .await
         .unwrap();
+        #[cfg(windows)]
         assert!(!stage.exists());
         runtime.shutdown_all().await;
         listener.stop();
@@ -324,6 +340,15 @@ async fn exercise(name: &str, with_document: bool, revoke: bool) {
         let other = "a".repeat(64);
         assert!(Plan::prepare(&cli, &peer.cli_sha256, &program, &other).is_err());
         assert!(Plan::prepare(&cli, &other, &program, &peer.worker_sha256).is_err());
+        if peer.mac_workspace() {
+            let contract =
+                Plan::prepare_workspace(&cli, &peer.cli_sha256, &program, &peer.worker_sha256)
+                    .unwrap();
+            let legacy = taomni_agent_isolation::macos::text::READY;
+            assert_ne!(contract.ready(), legacy);
+            assert!(contract.release(std::process::id(), legacy).is_err());
+            assert!(Plan::prepare_workspace(&cli, &peer.cli_sha256, &program, &other).is_err());
+        }
     }
     listener.stop();
 }

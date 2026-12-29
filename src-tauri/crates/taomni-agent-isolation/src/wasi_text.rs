@@ -11,6 +11,9 @@ use wasmi::{
     StoreLimitsBuilder,
 };
 
+#[path = "wasi_workspace.rs"]
+mod workspace;
+
 const NAMESPACE: &str = "wasi_snapshot_preview1";
 const ARGS: &[u8] = b"taomni-acp\0--acp\0";
 const MAX_TRANSFER: usize = 65536;
@@ -23,6 +26,7 @@ type Result<T> = std::result::Result<T, Error>;
 struct Context {
     limits: StoreLimits,
     input: Box<dyn Read>,
+    workspace: Option<workspace::Input>,
     output: Box<dyn Write>,
     errors: Box<dyn Write>,
     remaining: [usize; 3],
@@ -91,6 +95,17 @@ fn transfer(
     out: i32,
     reading: bool,
 ) -> Result<i32> {
+    if fd == 3 && reading {
+        let (bytes, state) = memory(&mut caller)?;
+        let Some(input) = state.workspace.as_mut().filter(|v| v.available()) else {
+            return Ok(BAD_FD);
+        };
+        let span = buffer(bytes, table, n)?;
+        bounded(out, 4, bytes.len())?;
+        let done = input.read_snapshot(&mut bytes[span])?;
+        count(bytes, out, done)?;
+        return Ok(0);
+    }
     if !matches!((fd, reading), (0, true) | (1 | 2, false)) {
         return Ok(BAD_FD);
     }
@@ -107,7 +122,10 @@ fn transfer(
     }
     let span = span.start..span.end.min(span.start + *remaining);
     let done = match fd {
-        0 => state.input.read(&mut bytes[span]).map_err(|_| refused())?,
+        0 => match state.workspace.as_mut() {
+            Some(input) => input.read_command(&mut bytes[span])?,
+            None => state.input.read(&mut bytes[span]).map_err(|_| refused())?,
+        },
         1 | 2 => {
             let stream = if fd == 1 {
                 &mut state.output
@@ -148,13 +166,19 @@ fn imports(engine: &Engine) -> Result<Linker<Context>> {
         NAMESPACE,
         "fd_fdstat_get",
         |mut c: Caller<'_, Context>, fd: i32, addr: i32| -> Result<i32> {
-            if !(0..=2).contains(&fd) {
+            if !(0..=2).contains(&fd)
+                && !(fd == 3
+                    && c.data()
+                        .workspace
+                        .as_ref()
+                        .is_some_and(workspace::Input::available))
+            {
                 return Ok(BAD_FD);
             }
             let (buf, _) = memory(&mut c)?;
             let mut stat = [0u8; 24];
-            stat[0] = 2; // Character device
-            stat[8] = if fd == 0 { 2 } else { 64 }; // FD_READ or FD_WRITE only
+            stat[0] = if fd == 3 { 4 } else { 2 }; // Regular file or character device
+            stat[8] = if matches!(fd, 0 | 3) { 2 } else { 64 }; // FD_READ or FD_WRITE only
             put(buf, addr, &stat)?;
             Ok(0)
         },
@@ -232,6 +256,16 @@ fn run(program: &[u8], state: Context, fuel: u64) -> Result<()> {
 }
 
 impl Context {
+    fn offline_workspace(
+        input: impl Read + 'static,
+        output: impl Write + 'static,
+        errors: impl Write + 'static,
+    ) -> Self {
+        let mut state = Self::new(std::io::empty(), output, errors);
+        state.workspace = Some(workspace::Input::new(input));
+        state
+    }
+
     fn new(
         input: impl Read + 'static,
         output: impl Write + 'static,
@@ -239,6 +273,7 @@ impl Context {
     ) -> Self {
         Self {
             input: Box::new(input),
+            workspace: None,
             output: Box::new(output),
             errors: Box::new(errors),
             calls: 100_000,
@@ -262,6 +297,19 @@ pub(super) fn serve(program: &[u8]) -> Result<()> {
         FUEL,
     )
 }
+
+#[cfg(target_os = "macos")]
+pub(super) fn serve_workspace(program: &[u8]) -> Result<()> {
+    run(
+        program,
+        Context::offline_workspace(std::io::stdin(), std::io::stdout(), std::io::stderr()),
+        FUEL,
+    )
+}
+
+#[cfg(test)]
+#[path = "wasi_workspace_tests.rs"]
+mod workspace_tests;
 
 #[cfg(test)]
 #[path = "wasi_text_tests.rs"]

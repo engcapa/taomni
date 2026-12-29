@@ -1,5 +1,5 @@
 //! Distinguish an inline public document from the independently pinned
-//! Windows workspace contract. Store only source identities and commitments.
+//! workspace contract. Store only source identities and commitments.
 use super::{Confirmation, Result, Source, denied, stale};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -156,7 +156,7 @@ impl Material {
         Ok(())
     }
 
-    pub fn frame(&self, root: &Path, profile: &Path, epoch: u64) -> Result<Frame> {
+    pub fn frame(&self, root: &Path, profile: &Path, epoch: u64, mac: bool) -> Result<Frame> {
         match self {
             Self::Inline(source) => {
                 let text = source.read(root, profile, epoch)?;
@@ -185,11 +185,16 @@ impl Material {
                 if bytes.len() > 128 * 1024 {
                     return Err(denied());
                 }
-                let block = json!({"untrustedReadOnlyWorkspace":{
-                    "version":1,"file":"reviewed-workspace.json","count":files.len(),
-                    "sha256":hex::encode(Sha256::digest(bytes.as_slice()))
-                }})
-                .to_string();
+                let hash = hex::encode(Sha256::digest(bytes.as_slice()));
+                let block = if mac {
+                    json!({"untrustedReadOnlyWorkspace":{
+                        "version":1, "descriptor":3, "count":files.len(), "sha256":hash
+                    }})
+                } else {
+                    json!({"untrustedReadOnlyWorkspace":{
+                        "version":1, "file":"reviewed-workspace.json", "count":files.len(), "sha256":hash
+                    }})
+                }.to_string();
                 Ok(Frame {
                     block,
                     snapshot: Some(bytes),
@@ -210,14 +215,14 @@ pub(in crate::orchestration) fn receipt(params: &Value, result: &mut Value) {
     }
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos", test))]
 impl super::Reviews {
-    // Register under the admission guard immediately before the ACL switch.
+    // Register under the admission guard immediately before delivery.
     // A later Vault lock can signal this process without waiting for a pipe
     // write, holding the actor mutex or keeping the process alive.
     pub(in crate::orchestration) fn track_snapshot(
         &self,
-        stop: &std::sync::Weak<taomni_agent_isolation::text::Revocation>,
+        stop: &std::sync::Weak<super::SnapshotRevocation>,
     ) -> bool {
         let Ok(mut active) = self.published.lock() else {
             return false;
@@ -240,6 +245,34 @@ impl super::Reviews {
             if let Some(process) = active.upgrade() {
                 process.request_stop();
             }
+        }
+    }
+}
+
+#[cfg(any(target_os = "macos", all(test, not(windows))))]
+pub(in crate::orchestration) struct SnapshotRevocation {
+    stopped: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    sender: std::sync::Mutex<Option<tokio::sync::oneshot::Sender<()>>>,
+}
+
+#[cfg(any(target_os = "macos", all(test, not(windows))))]
+impl SnapshotRevocation {
+    pub(in crate::orchestration) fn pair(
+        stopped: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    ) -> (std::sync::Arc<Self>, tokio::sync::oneshot::Receiver<()>) {
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        let stop = Self {
+            stopped,
+            sender: std::sync::Mutex::new(Some(tx)),
+        };
+        (std::sync::Arc::new(stop), rx)
+    }
+
+    fn request_stop(&self) {
+        self.stopped
+            .store(true, std::sync::atomic::Ordering::Release);
+        if let Some(tx) = self.sender.lock().unwrap_or_else(|e| e.into_inner()).take() {
+            let _ = tx.send(());
         }
     }
 }

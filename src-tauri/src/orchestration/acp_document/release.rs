@@ -20,8 +20,14 @@ use std::{
     time::{Duration, Instant},
 };
 
+pub(in crate::orchestration) struct WorkspacePrelude {
+    pub bytes: zeroize::Zeroizing<Vec<u8>>,
+    pub live: Arc<AtomicBool>,
+}
+
 pub(in crate::orchestration) struct Attachment {
     pub block: String,
+    pub prelude: Option<WorkspacePrelude>,
     pub admitted: Box<dyn FnOnce() -> bool + Send>,
 }
 
@@ -133,8 +139,9 @@ impl Release {
             &review.plan.root,
             owner.data_dir().ok_or_else(denied)?,
             epoch,
+            pin.mac_workspace(),
         )?;
-        if pin.windows_workspace() != frame.snapshot.is_some() {
+        if pin.workspace_snapshot() != frame.snapshot.is_some() {
             return Err(stale());
         }
         release.snapshot = frame.snapshot;
@@ -155,7 +162,7 @@ impl Release {
         publish: Option<&mut dyn FnMut() -> bool>,
     ) -> Result<()> {
         if self.snapshot.is_some() != publish.is_some()
-            || self.pin.windows_workspace() != publish.is_some()
+            || self.pin.workspace_snapshot() != publish.is_some()
             || !live.load(Ordering::Acquire)
         {
             return Err(stale());
@@ -163,7 +170,12 @@ impl Release {
         let item = owner.acp_documents.lookup(&self.id, self.epoch, now_ms())?;
         let profile = owner.data_dir().ok_or_else(denied)?;
         if let Some(bytes) = &self.snapshot {
-            let fresh = item.source.frame(&item.plan.root, profile, self.epoch)?;
+            let fresh = item.source.frame(
+                &item.plan.root,
+                profile,
+                self.epoch,
+                self.pin.mac_workspace(),
+            )?;
             if !fresh
                 .snapshot
                 .as_ref()
@@ -217,7 +229,7 @@ impl Release {
         }
         if let Some(grant_file) = publish {
             // Recheck the same writer, current lease, plan, dispatch and
-            // grant after committing. Only the ACL update occurs under
+            // grant after committing. Only the final access switch occurs under
             // these guards. A failed grant never opens another attempt.
             let s = owner.store_guard()?;
             let (grant, lease) = authority(&s, owner, &self.claim, now_ms())?;
@@ -260,7 +272,15 @@ pub(in crate::orchestration) fn prepare(
             return Ok(None);
         };
         let weak = Arc::downgrade(&owner);
-        #[cfg(windows)]
+        let prelude = if pin.mac_workspace() {
+            release.snapshot.clone().map(|bytes| WorkspacePrelude {
+                bytes,
+                live: live.clone(),
+            })
+        } else {
+            None
+        };
+        #[cfg(any(windows, target_os = "macos"))]
         let actor = Arc::downgrade(peer);
         let admitted = Box::new(move || {
             let Some(owner) = weak.upgrade() else {
@@ -269,17 +289,25 @@ pub(in crate::orchestration) fn prepare(
             if !live.load(Ordering::Acquire) || !Pin::configured().is_ok_and(|p| p == release.pin) {
                 return false;
             }
-            #[cfg(windows)]
+            #[cfg(any(windows, target_os = "macos"))]
             if let Some(bytes) = &release.snapshot {
                 return actor.upgrade().is_some_and(|peer| {
-                    peer.publish_snapshot(&owner, &release.pin, bytes.as_slice(), |grant| {
-                        release.commit(&owner, &live, Some(grant)).is_ok()
-                    })
+                    peer.publish_snapshot(
+                        &owner,
+                        &release.pin,
+                        &release.claim,
+                        bytes.as_slice(),
+                        |grant| release.commit(&owner, &live, Some(grant)).is_ok(),
+                    )
                 });
             }
             release.commit(&owner, &live, None).is_ok()
         });
-        Ok(Some(Attachment { block, admitted }))
+        Ok(Some(Attachment {
+            block,
+            prelude,
+            admitted,
+        }))
     }
     #[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
     Err(denied())

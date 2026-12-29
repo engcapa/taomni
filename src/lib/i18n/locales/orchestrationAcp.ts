@@ -1,4 +1,7 @@
 export const acpEN = {
+  acpMacWorkspacePeer: "macOS offline ACP v2 · {name} · {version}. The signed App Sandbox helper can give this WASI program one read-only stream of approved public text. The repository stays unmounted.",
+  acpMacWorkspaceHint: "Choose 2–8 public UTF-8 files from this repository, up to 16 KiB each and 32 KiB total. Review each file and exclude secrets and personal details. WASI can read the numbered text once from memory, without original names or paths. The program can keep a copy during this session and may quote it in replies. Locking the Vault requests that the session stop.",
+  acpMacWorkspaceConfirm: "Allow this offline WASI program to read one in-memory copy of the selected public text for this task.",
   acpWorkspacePeer: "Windows offline ACP v2 · {name} · {version}. The isolated AppContainer can read one temporary copy of the public files you approve. It cannot browse your repository.",
   acpWorkspaceScope: "Only the task text is sent by default. With an absolute repository path you can approve a read-only copy of selected public text for this process. No credentials, network, tools or original file access.",
   acpWorkspaceReadOnly: "Task text and optional reviewed copy",
@@ -62,6 +65,9 @@ export const acpEN = {
 };
 
 export const acpZHCN: typeof acpEN = {
+  acpMacWorkspacePeer: "macOS 离线 ACP v2 · {name} · {version}。已签名的 App Sandbox 辅助程序可将你批准的公开文字以只读流交给此 WASI 程序。原仓库不会被挂载。",
+  acpMacWorkspaceHint: "在本仓库中选择 2 至 8 个公开 UTF-8 文件，每个最多 16 KiB，总计最多 32 KiB。请逐份复核并排除密钥及个人信息。WASI 可从内存按编号顺序读取一次文字，无法获取原文件名或路径。程序可在本次会话内保留副本，回复可能引用内容。锁定 Vault 时将请求结束会话。",
+  acpMacWorkspaceConfirm: "我同意此离线 WASI 程序为本任务读取一份所选公开文字的内存副本。",
   acpWorkspacePeer: "Windows 离线 ACP v2 · {name} · {version}。隔离的 AppContainer 可读取一份经你批准的公开文件临时副本，无法浏览原仓库。",
   acpWorkspaceScope: "默认只发送任务文字。填写仓库绝对路径后，可为本次进程批准一份所选公开文字的只读副本。程序无法访问凭据、网络、工具或原始文件。",
   acpWorkspaceReadOnly: "任务文字及可选的已复核副本",

@@ -1,4 +1,4 @@
-import { peerDescription } from "../../lib/orchestration/acpPeer";
+import { peerDescription, workspacePeer } from "../../lib/orchestration/acpPeer";
 import { canPlanLocal, chat, documentOutline, followChapter, isNote, localTitles, localActions, type LocalAction } from "../../lib/orchestration/localPlan";
 import {
   canPlanDatabase, databaseAction, databaseActions, databaseOptions, mysqlAction, objectAction, objectListAction, redisAction, remoteAction,
@@ -63,7 +63,7 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
   const binding = selection(leadAgent);
   const v2 = leadAgent === "acp-v2";
   const textOnly = v2 && !!peer?.isolation;
-  const offlineLabel = peer?.isolation === "windows-lpac-workspace-v1"
+  const offlineLabel = workspacePeer(peer)
     ? "orchestration.acpWorkspaceReadOnly" : "orchestration.acpTextOnly";
   const stale = (terminal || v2) && (!binding || pinned !== binding);
   useEffect(() => { if (stale) setPinned(undefined); }, [stale]);
@@ -358,7 +358,7 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
               </>}
             </ol>
             <p data-testid="fleet-plan-scope" className="mt-2">
-              {t(textOnly ? peer?.isolation === "windows-lpac-workspace-v1" ? "orchestration.acpWorkspaceScope"
+              {t(textOnly ? workspacePeer(peer) ? "orchestration.acpWorkspaceScope"
                 : "orchestration.acpTextScope" : builtIn ? "orchestration.limited" : write ? "orchestration.scopeEdit" : "orchestration.scopeNote")}
               {job && " · " + job}
               {database && " · " + dbDraft?.action}

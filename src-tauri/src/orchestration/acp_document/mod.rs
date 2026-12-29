@@ -1,10 +1,14 @@
 //! Optional, one-shot public inputs for offline ACP v2. The native picker
-//! selects one inline document or an independently pinned Windows snapshot.
+//! selects one inline document or an independently pinned snapshot.
 //! No original workspace path or handle is delivered to the worker.
 mod release;
 mod source;
 mod workspace;
+#[cfg(windows)]
+use taomni_agent_isolation::text::Revocation as SnapshotRevocation;
 use workspace::Material;
+#[cfg(any(target_os = "macos", all(test, not(windows))))]
+pub(super) use workspace::SnapshotRevocation;
 #[cfg(test)]
 mod tests;
 
@@ -27,7 +31,7 @@ use std::{
 };
 use uuid::Uuid;
 
-pub(super) use release::{Attachment, prepare};
+pub(super) use release::{Attachment, WorkspacePrelude, prepare};
 type Result<T> = std::result::Result<T, OrchestrationError>;
 const TTL_MS: i64 = 120_000;
 const COMMAND: &str = "orchestration_acp_document";
@@ -161,14 +165,14 @@ impl Review {
 #[derive(Default)]
 pub(super) struct Reviews {
     pending: Mutex<BTreeMap<String, Review>>,
-    #[cfg(windows)]
-    published: Mutex<Vec<std::sync::Weak<taomni_agent_isolation::text::Revocation>>>,
+    #[cfg(any(windows, target_os = "macos", test))]
+    published: Mutex<Vec<std::sync::Weak<SnapshotRevocation>>>,
     picking: std::sync::atomic::AtomicBool,
 }
 
 impl Reviews {
     pub(super) fn revoke(&self) {
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "macos", test))]
         self.stop_snapshots();
         self.pending
             .lock()
@@ -215,7 +219,7 @@ fn preview(
     pin: Pin,
     choose: impl FnOnce(&Path) -> Result<Option<PathBuf>>,
 ) -> Result<Value> {
-    if pin.windows_workspace() {
+    if pin.workspace_snapshot() {
         return Err(denied());
     }
     preview_files(owner, label, req, pin, |root| {
@@ -265,7 +269,7 @@ fn preview_files(
         return Err(stale());
     }
     let (source, fields) =
-        Material::capture(&plan.root, profile, &paths, epoch, pin.windows_workspace())?;
+        Material::capture(&plan.root, profile, &paths, epoch, pin.workspace_snapshot())?;
     let issued = now_ms();
     let review = Uuid::new_v4().to_string();
     let mut receipt = json!({"generation":req.generation,"runId":plan.run,"taskId":plan.task,"peerRef":plan.peer,
@@ -307,8 +311,10 @@ pub(crate) fn choose(
         return Err(denied());
     }
     let pin = Pin::configured()?;
-    if pin.windows_workspace() {
-        if !cfg!(all(windows, target_arch = "x86_64")) {
+    if pin.workspace_snapshot() {
+        if pin.mac_workspace() && !cfg!(target_os = "macos")
+            || pin.windows_workspace() && !cfg!(all(windows, target_arch = "x86_64"))
+        {
             return Err(denied());
         }
         return preview_files(owner, window.label(), req, pin.clone(), |root| {
@@ -397,7 +403,7 @@ pub(super) fn approve(
     }
     let pin = Pin::configured()?;
     if req.params["acpPeerRef"] != pin.binding()
-        || pin.windows_workspace()
+        || pin.workspace_snapshot()
             && (principal.audience != "taomni.orchestration.desktop"
                 || principal.device_id.as_deref() != Some("local-desktop")
                 || req.params["expectedProjectId"].as_str().is_none()
@@ -435,8 +441,8 @@ impl Reviews {
         let item = self.lookup(&id, epoch, now)?;
         let plan = Plan::read(s, pin, run, &item.plan.task, true)?;
         if item.plan != plan
-            || confirmation.get("entries").is_some() != pin.windows_workspace()
-            || !item.source.consent(&c, pin.windows_workspace())
+            || confirmation.get("entries").is_some() != pin.workspace_snapshot()
+            || !item.source.consent(&c, pin.workspace_snapshot())
         {
             return Err(stale());
         }

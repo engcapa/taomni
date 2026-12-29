@@ -208,40 +208,7 @@ impl AcpActor {
         params: Value,
         admitted: Option<Box<dyn FnOnce() -> bool + Send>>,
     ) -> Result<(u64, oneshot::Receiver<Result<Value, String>>), OrchestrationError> {
-        let id = self.next_id.fetch_add(1, Ordering::AcqRel);
-        let (tx, rx) = oneshot::channel();
-        {
-            let mut st = self.shared.lock().unwrap_or_else(|e| e.into_inner());
-            if st
-                .capabilities
-                .as_ref()
-                .is_some_and(|caps| caps.version == AcpProtocolVersion::V2)
-            {
-                let sid = st.session_id.clone();
-                st.v2.begin(id, method, &params, sid.as_deref())?;
-            }
-            if method == "session/prompt" {
-                if st.active_prompt.is_some() || self.stopped.load(Ordering::Acquire) {
-                    return Err(OrchestrationError::new(
-                        ErrorCode::Conflict,
-                        false,
-                        "orch.error.turnAlreadyActive",
-                    ));
-                }
-                st.active_prompt = Some(id);
-            }
-            st.pending_rpc.insert(id, tx);
-        }
-        let payload = json!({"jsonrpc":"2.0","id":id,"method":method,"params":params}).to_string();
-        if let Err(err) = self.write_admitted(method, payload, admitted).await {
-            self.shared
-                .lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .pending_rpc
-                .remove(&id);
-            return Err(err);
-        }
-        Ok((id, rx))
+        self.begin_packet(method, params, admitted, None).await
     }
 
     async fn wait_rpc(
@@ -288,7 +255,7 @@ impl AcpActor {
     async fn begin_prompt(
         &self,
         text: &str,
-        attachment: Option<super::acp_document::Attachment>,
+        mut attachment: Option<super::acp_document::Attachment>,
     ) -> Result<(u64, oneshot::Receiver<Result<Value, String>>), OrchestrationError> {
         let sid = self
             .shared
@@ -300,14 +267,16 @@ impl AcpActor {
                 OrchestrationError::new(ErrorCode::Conflict, false, "orch.error.acpNoSession")
             })?;
         let mut prompt = vec![json!({"type":"text","text":text})];
+        let prelude = attachment.as_mut().and_then(|a| a.prelude.take());
         let admitted = attachment.map(|attachment| {
             prompt.push(json!({"type":"text","text":attachment.block}));
             attachment.admitted
         });
-        self.begin_rpc(
+        self.begin_packet(
             "session/prompt",
             json!({"sessionId":sid,"prompt":prompt}),
             admitted,
+            prelude,
         )
         .await
     }

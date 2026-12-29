@@ -15,7 +15,7 @@ import { databaseCapabilities, databaseTask, selectedDatabase } from "../lib/orc
 import { canDelegate, delegateReceipt, delegationReview, invalidDelegateReview } from "../lib/orchestration/delegatePlan";
 import { planScope, type RunPlan } from "../lib/orchestration/runPlan";
 import { readPtyPresets, type PtyPreset } from "../lib/orchestration/ptyReview";
-import { readAcpPeer, textApproval, type AcpPeer } from "../lib/orchestration/acpPeer";
+import { readAcpPeer, textApproval, workspacePeer, type AcpPeer } from "../lib/orchestration/acpPeer";
 import {
   orchestrationRequest,
   orchestrationSubscribe,
@@ -406,7 +406,7 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
       const vault = useVaultStore.getState();
       if (!text || !generation || !state.capabilities.includes("acp.document")
         || vault.state === "locked" || vault.requiresUnlock || vault.transitionPending) return false;
-      const snapshot = text.isolation === "windows-lpac-workspace-v1";
+      const snapshot = workspacePeer(text);
       if (snapshot && !state.capabilities.includes("acp.workspaceSnapshot")) return false;
       const review = approveDocument(attachment, {
         generation, taskId: planned[0].id, runId, peerRef: text.peerRef,

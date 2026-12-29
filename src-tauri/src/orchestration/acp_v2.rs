@@ -382,7 +382,7 @@ impl State {
         self.failed = true;
     }
 
-    #[cfg(any(windows, test))]
+    #[cfg(any(windows, target_os = "macos", test))]
     pub(super) fn awaiting_snapshot(&self) -> bool {
         !self.failed
             && !self.closed

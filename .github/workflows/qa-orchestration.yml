@@ -159,6 +159,8 @@ jobs:
           cd src-tauri
           cargo test --locked -p taomni-agent-isolation --features mac-helper --lib r186_wasi -- --test-threads=1 2>&1 | tee ../evidence/wasi.log
           grep -E 'test result: ok\. 4 passed; 0 failed; 0 ignored' ../evidence/wasi.log
+          cargo test --locked -p taomni-agent-isolation --features mac-helper --lib r431_wasi -- --test-threads=1 2>&1 | tee ../evidence/wasi-workspace.log
+          grep -F 'test result: ok. 5 passed; 0 failed; 0 ignored' ../evidence/wasi-workspace.log
           cargo test --locked --lib native_agent_billing_inbox_private_delivery_reopen_and_link_denial -- --ignored --test-threads=1 2>&1 | tee ../evidence/macos-billing-inbox.log
           grep -F 'native_agent_billing_inbox_private_delivery_reopen_and_link_denial ... ok' ../evidence/macos-billing-inbox.log
           grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/macos-billing-inbox.log
@@ -174,6 +176,8 @@ jobs:
           python tests/fixtures/macos-acp-text.py 2>&1 | tee ../evidence/macos-acp.log
           grep -F 'orchestration_native_macos_signed_wasi_text_release_and_cleanup ... ok' ../evidence/macos-acp.log
           grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/macos-acp.log
+          grep -F 'orchestration_native_macos_signed_wasi_workspace_review_and_teardown ... ok' ../evidence/macos-acp.log
+          test "$(grep -Fc 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/macos-acp.log)" = 2
       - uses: actions/upload-artifact@v4
         if: always()
         with:

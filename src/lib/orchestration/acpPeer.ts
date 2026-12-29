@@ -8,7 +8,7 @@ export interface AcpPeer {
   activeResume?: true;
   residentResume?: true;
   backgroundResume?: true;
-  isolation?: "windows-lpac-text-v1" | "windows-lpac-workspace-v1" | "macos-wasi-text-v1";
+  isolation?: "windows-lpac-text-v1" | "windows-lpac-workspace-v1" | "macos-wasi-text-v1" | "macos-wasi-workspace-v1";
 }
 
 export function readAcpPeer(value: unknown): AcpPeer | null {
@@ -17,7 +17,7 @@ export function readAcpPeer(value: unknown): AcpPeer | null {
   const valid = (label: unknown): label is string => typeof label === "string"
     && /^[a-zA-Z0-9][a-zA-Z0-9_.+-]{0,95}$/.test(label);
   const offline = isolation === "windows-lpac-text-v1" || isolation === "windows-lpac-workspace-v1"
-    || isolation === "macos-wasi-text-v1";
+    || isolation === "macos-wasi-text-v1" || isolation === "macos-wasi-workspace-v1";
   const expected = 3 + Number(offline) + Number(!!activeResume) + Number(!!residentResume) + Number(!!backgroundResume);
   if ((backgroundResume !== undefined && (backgroundResume !== true || activeResume !== true))
     || (residentResume !== undefined && (residentResume !== true || activeResume !== true))
@@ -31,6 +31,10 @@ export function readAcpPeer(value: unknown): AcpPeer | null {
   return offline ? { name, version, peerRef, isolation } : { name, version, peerRef };
 }
 
+export function workspacePeer(peer: AcpPeer | null | undefined) {
+  return peer?.isolation === "windows-lpac-workspace-v1" || peer?.isolation === "macos-wasi-workspace-v1";
+}
+
 export function peerDescription(peer: AcpPeer) {
   if (peer.backgroundResume) {
     return peer.residentResume ? "orchestration.acpBackgroundResidentPeer" : "orchestration.acpBackgroundResumePeer";
@@ -38,6 +42,7 @@ export function peerDescription(peer: AcpPeer) {
   if (peer.residentResume) return "orchestration.acpResidentPeer";
   if (peer.activeResume) return "orchestration.acpRecoveryPeer";
   if (peer.isolation === "windows-lpac-workspace-v1") return "orchestration.acpWorkspacePeer";
+  if (peer.isolation === "macos-wasi-workspace-v1") return "orchestration.acpMacWorkspacePeer";
   if (peer.isolation === "macos-wasi-text-v1") return "orchestration.acpMacPeer";
   return peer.isolation ? "orchestration.acpTextPeer" : "orchestration.acpPeer";
 }

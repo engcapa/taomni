@@ -9,6 +9,8 @@ description = "Private operating system isolation checks for the Taomni desktop 
 [dependencies]
 sha2 = "0.11"
 hex = "0.4"
+serde_json = { version = "1", optional = true }
+zeroize = { version = "1", optional = true }
 wasmi = { version = "2.0.6", default-features = false, features = ["stable", "std", "validate", "extra-checks", "portable-dispatch"], optional = true }
 
 [target.'cfg(windows)'.dependencies]
@@ -26,7 +28,7 @@ windows-sys = { version = "0.61.2", features = [
 ] }
 
 [features]
-mac-helper = ["dep:wasmi"]
+mac-helper = ["dep:wasmi", "dep:serde_json", "dep:zeroize"]
 
 [[bin]]
 name = "taomni-agent-check"

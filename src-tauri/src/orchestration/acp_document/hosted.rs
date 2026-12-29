@@ -14,7 +14,7 @@ pub(in crate::orchestration) fn hosted_preview(
         peer_ref: pin.binding(),
         dismiss: None,
     };
-    if pin.windows_workspace() {
+    if pin.workspace_snapshot() {
         let sibling = path.with_file_name("second-source-qa.rs");
         let view = preview_files(owner, "main", request, pin.clone(), |_| {
             Ok(Some(vec![path, sibling]))

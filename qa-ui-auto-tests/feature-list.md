@@ -17406,6 +17406,10 @@ controls:
   aliases:
   - '[data-testid="fleet-acp-workspace-row-1"]'
   - '[data-testid="fleet-acp-workspace-row-2"]'
+- id: fleet-acp-workspace-memory
+  selector: '[data-testid="fleet-acp-workspace-memory"]'
+  kind: display
+  optional: true
 - id: fleet-acp-workspace-confirm
   selector: '[data-testid="fleet-acp-workspace-confirm"]'
   kind: interactive
@@ -18938,6 +18942,8 @@ R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013
 R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中断回滚、原 WAL 保留和冻结历史。完整归档、三端重启与 Windows 句柄需要相同版本的原生回执。
 
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
+
+R431–R435 的 TC-AGENT-117 覆盖 macOS WASI 多选公开文本的逐项同意、内存副本提示、取消、撤回和错摘要拒绝。匹配源码的双架构真实签名辅助程序、系统选择器、隔离边界、Vault 撤销与正式离线程序均待托管验收。
 
 R426–R430 的 TC-AGENT-116 覆盖原任务中关注的 PR 检查分页、当前提交与其他评审分列、错误和旧页撤回。真实 IPC、轮询回执、Vault 及 GitHub 接口行为需独立取证。
 

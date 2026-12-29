@@ -12,6 +12,7 @@ import tempfile
 import uuid
 
 CASE = "orchestration_native_macos_signed_wasi_text_release_and_cleanup"
+WORKSPACE_CASE = "orchestration_native_macos_signed_wasi_workspace_review_and_teardown"
 
 
 def run(*args, **options):
@@ -99,15 +100,17 @@ def verify(root, artifacts):
     pin = dict(name="wasi.qa", version="1.0", isolation="macos-wasi-text-v1",
                workerSha256=fingerprint(worker), cliSha256=fingerprint(cli))
     report = dict(source=os.environ["GITHUB_SHA"], architecture=platform.machine(), helper=fingerprint(helper),
-                  host=fingerprint(test), pin=pin, identity="disposable-qa")
-    print(json.dumps(report), flush=True)
-    run(test, CASE, "--ignored", "--test-threads=1", "--show-output", timeout=180, env={
-        "HOME": os.environ["HOME"], "TMPDIR": str(root), "GITHUB_ACTIONS": "true",
-        "PATH": "/usr/bin:/usr/sbin:/bin", "TAOMNI_ORCH_ACP_BIN": str(worker),
-        "TAOMNI_ORCH_ACP_V2_PIN": json.dumps(pin),
-    })
-    if fingerprint(helper) != report["helper"] or fingerprint(cli) != pin["cliSha256"]:
-        raise RuntimeError("QA companions changed during the test")
+                  host=fingerprint(test), identity="disposable-qa")
+    for case, profile in [(CASE, pin), (WORKSPACE_CASE, dict(pin, isolation="macos-wasi-workspace-v1"))]:
+        print(json.dumps(dict(report, pin=profile, case=case)), flush=True)
+        run(test, case, "--ignored", "--test-threads=1", "--show-output", timeout=180, env={
+            "HOME": os.environ["HOME"], "TMPDIR": str(root), "GITHUB_ACTIONS": "true",
+            "PATH": "/usr/bin:/usr/sbin:/bin", "TAOMNI_ORCH_ACP_BIN": str(worker),
+            "TAOMNI_ORCH_ACP_V2_PIN": json.dumps(profile),
+        })
+        if (fingerprint(helper) != report["helper"] or fingerprint(cli) != profile["cliSha256"]
+                or fingerprint(test) != report["host"] or fingerprint(worker) != profile["workerSha256"]):
+            raise RuntimeError("QA companions changed during the test")
 
 
 def main():

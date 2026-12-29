@@ -6,6 +6,8 @@ use crate::orchestration::{
 use release::Release;
 use std::fs;
 
+#[path = "mac_workspace_tests.rs"]
+mod mac_workspace_tests;
 #[path = "workspace_tests.rs"]
 mod workspace_tests;
 

@@ -36,6 +36,7 @@ fn background_opt_in<'de, D: serde::Deserializer<'de>>(value: D) -> Result<Optio
 pub(super) mod text_plan;
 
 const MAC_TEXT: &str = "macos-wasi-text-v1";
+const MAC_WORKSPACE: &str = "macos-wasi-workspace-v1";
 const WINDOWS_TEXT: &str = "windows-lpac-text-v1";
 const WINDOWS_WORKSPACE: &str = "windows-lpac-workspace-v1";
 
@@ -125,7 +126,15 @@ impl Pin {
     }
 
     pub(super) fn mac_text(&self) -> bool {
-        self.isolation.as_deref() == Some(MAC_TEXT)
+        self.isolation.as_deref() == Some(MAC_TEXT) || self.mac_workspace()
+    }
+
+    pub(super) fn mac_workspace(&self) -> bool {
+        self.isolation.as_deref() == Some(MAC_WORKSPACE)
+    }
+
+    pub(super) fn workspace_snapshot(&self) -> bool {
+        self.windows_workspace() || self.mac_workspace()
     }
 
     pub(super) fn preview(&self) -> Value {
@@ -338,6 +347,35 @@ mod tests {
     }
 
     #[test]
+    fn r431_macos_workspace_needs_a_fresh_explicit_pin_without_resume_or_launch_options() {
+        let mut data = pin();
+        let mut bindings = std::collections::BTreeSet::new();
+        for mode in [MAC_WORKSPACE, MAC_TEXT, WINDOWS_WORKSPACE, WINDOWS_TEXT] {
+            data["isolation"] = json!(mode);
+            let peer = Pin::parse(&data.to_string()).unwrap();
+            assert!(bindings.insert(peer.binding()));
+            assert_eq!(peer.mac_workspace(), mode == MAC_WORKSPACE);
+            assert_eq!(
+                peer.workspace_snapshot(),
+                matches!(mode, MAC_WORKSPACE | WINDOWS_WORKSPACE)
+            );
+            assert_eq!(peer.mac_text(), matches!(mode, MAC_WORKSPACE | MAC_TEXT));
+            assert_eq!(peer.preview()["isolation"], mode);
+            assert!(
+                peer.check_options("acp-v2", &["--flag".to_owned()])
+                    .is_err()
+            );
+            assert!(peer.check_options("acp-v2:alternate", &[]).is_err());
+            let mut resume = data.clone();
+            resume["activeResume"] = json!(true);
+            resume["backgroundResume"] = json!(true);
+            assert!(Pin::parse(&resume.to_string()).is_err());
+        }
+        data["isolation"] = json!("macos-wasi-workspace-v2");
+        assert!(Pin::parse(&data.to_string()).is_err());
+    }
+
+    #[test]
     fn r316_resident_recovery_requires_explicit_new_consent_and_the_same_pinned_pair() {
         let mut data = pin();
         data["residentResume"] = json!(true);
@@ -358,7 +396,7 @@ mod tests {
             data["residentResume"] = wrong;
             assert!(Pin::parse(&data.to_string()).is_err());
         }
-        for offline in [WINDOWS_TEXT, MAC_TEXT] {
+        for offline in [WINDOWS_TEXT, MAC_TEXT, WINDOWS_WORKSPACE, MAC_WORKSPACE] {
             data["residentResume"] = json!(true);
             data["isolation"] = json!(offline);
             assert!(Pin::parse(&data.to_string()).is_err());
@@ -386,7 +424,7 @@ mod tests {
         let pinned = Pin::parse(&with_recovery.to_string()).unwrap();
         assert_ne!(expected.binding(), pinned.binding());
         assert_eq!(pinned.active_resume(), cfg!(target_os = "linux"));
-        for mode in [WINDOWS_TEXT, MAC_TEXT] {
+        for mode in [WINDOWS_TEXT, MAC_TEXT, WINDOWS_WORKSPACE, MAC_WORKSPACE] {
             let mut private = with_recovery.clone();
             private["isolation"] = json!(mode);
             assert!(Pin::parse(&private.to_string()).is_err());

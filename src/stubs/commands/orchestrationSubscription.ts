@@ -40,8 +40,8 @@ export function subscriptionFixture(
   const fixture = new URLSearchParams(window.location.search).get("fleetFixture");
   const mac = fixture === "acp-macos";
   const textOnly = fixture === "acp-text" || mac;
-  const workspace = !mac && textOnly && new URLSearchParams(location.search).get("workspace") === "1";
-  const textPeer = (workspace ? "9" : mac ? "e" : "d").repeat(64);
+  const workspace = textOnly && new URLSearchParams(location.search).get("workspace") === "1";
+  const textPeer = (workspace ? (mac ? "8" : "9") : mac ? "e" : "d").repeat(64);
   const ptyReview = fixture === "pty-review" || fixture === "pty-follow";
   const multiLine = fixture === "pty-follow" && ptyViewportFixture() ? { ...ptyMultiple, viewport: true as const } : ptyMultiple;
   const prChecks = fixture === "run-tools" && ["1", "changed"].includes(new URLSearchParams(location.search).get("prChecks") ?? "");
@@ -204,7 +204,8 @@ export function subscriptionFixture(
       ...(ptyReview ? { ptyPresets: [fixture === "pty-follow" ? multiLine : ptyPreset] } : {}),
       ...(textOnly ? { acpV2Peer: {
         name: mac ? "wasi-example" : "offline-example", version: "1.0", peerRef: textPeer,
-        isolation: workspace ? "windows-lpac-workspace-v1" : mac ? "macos-wasi-text-v1" : "windows-lpac-text-v1",
+        isolation: workspace ? (mac ? "macos-wasi-workspace-v1" : "windows-lpac-workspace-v1")
+          : mac ? "macos-wasi-text-v1" : "windows-lpac-text-v1",
       } } : {}),
       ...(recovery ? { acpV2Peer: { name: "review-example", version: "2.1.0", peerRef: (backgroundResume
         ? resident ? "a" : "b" : resident ? "e" : "f").repeat(64), activeResume: true,

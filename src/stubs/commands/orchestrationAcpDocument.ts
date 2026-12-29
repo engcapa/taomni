@@ -7,8 +7,10 @@ export function publicTextFixture(args: Record<string, unknown>, state: { genera
   const { generation } = state;
   const q = new URLSearchParams(window.location.search);
   const r = args.request as DocumentTarget;
-  const workspace = q.get("fleetFixture") === "acp-text" && q.get("workspace") === "1";
-  const ref = workspace ? "9" : q.get("fleetFixture") === "acp-macos" ? "e" : q.get("fleetFixture") === "acp-text" ? "d" : null;
+  const mac = q.get("fleetFixture") === "acp-macos";
+  const windows = q.get("fleetFixture") === "acp-text";
+  const workspace = (mac || windows) && q.get("workspace") === "1";
+  const ref = workspace ? (mac ? "8" : "9") : mac ? "e" : windows ? "d" : null;
   if (!ref || q.get("document") !== "1" || r.generation !== generation || r.peerRef !== ref.repeat(64)) {
     throw new Error("No offline text example");
   }

@@ -3,6 +3,7 @@ import { useT } from "../../lib/i18n";
 import {
   chooseDocument, chooseWorkspace, removeDocument, type DocumentDecision, type DocumentPreview, type WorkspacePreview,
 } from "../../lib/orchestration/acpDocument";
+import { workspacePeer } from "../../lib/orchestration/acpPeer";
 import type { OrchestrationTask } from "../../lib/orchestration/ipc";
 import { useOrchestrationStore as fleet } from "../../stores/orchestrationStore";
 import { useVaultStore as vault } from "../../stores/vaultStore";
@@ -39,7 +40,9 @@ export function useAcpDocument(
   const request = useRef(0);
   const generation = fleet((s) => s.generation);
   const withdraw = useRef<(() => void) | null>(null);
-  const workspace = fleet((s) => s.acpV2Peer?.isolation === "windows-lpac-workspace-v1");
+  const peer = fleet((s) => s.acpV2Peer);
+  const workspace = workspacePeer(peer);
+  const memory = peer?.isolation === "macos-wasi-workspace-v1";
   const capability = fleet((s) => s.connected && s.windowLabel === "main" && s.capabilities.includes("acp.document")
     && (!workspace || s.capabilities.includes("acp.workspaceSnapshot")));
   const loading = fleet((s) => s.loading);
@@ -48,7 +51,7 @@ export function useAcpDocument(
   const target = task?.planOnly && project && absoluteProject(project) && generation && peerRef && capability && !locked
     ? { generation, runId: task.runId, taskId: task.id, peerRef } : null;
   const taskKey = task?.planOnly ? JSON.stringify([task.id, task.runId, generation]) : "";
-  const binding = target ? JSON.stringify([taskKey, project, task?.revision, epoch, peerRef, workspace]) : "";
+  const binding = target ? JSON.stringify([taskKey, project, task?.revision, epoch, peerRef, peer?.isolation]) : "";
   const item = selection && selection.task === taskKey ? selection : undefined;
   const picking = (item?.status === "picking" || item?.status === "removing") && item.binding === binding;
   const review = item?.status === "review" && item.binding === binding ? item : undefined;
@@ -136,7 +139,8 @@ export function useAcpDocument(
 
   const control = target ? <section className="space-y-2"
     aria-label={t(workspace ? "orchestration.acpWorkspaceSection" : "orchestration.acpFileSection")}>
-    <p>{t(workspace ? "orchestration.acpWorkspaceHint" : "orchestration.acpFileHint")}</p>
+    {memory ? <p data-testid="fleet-acp-workspace-memory">{t("orchestration.acpMacWorkspaceHint")}</p>
+      : <p>{t(workspace ? "orchestration.acpWorkspaceHint" : "orchestration.acpFileHint")}</p>}
     <div className="flex flex-wrap items-center gap-2">
       <Button ref={chooseButton} busy={picking} disabled={disabled || !!receipt || picking}
         onClick={() => void choose()} data-testid="fleet-acp-file-choose">
@@ -173,7 +177,7 @@ export function useAcpDocument(
         <input type="checkbox" className="taomni-checkbox" data-testid="fleet-acp-workspace-confirm"
           checked={complete && review.confirmed} disabled={disabled || !complete}
           onChange={(e) => setSelection({ ...review, confirmed: e.target.checked })} />
-        {t("orchestration.acpWorkspaceConfirm")}
+        {t(memory ? "orchestration.acpMacWorkspaceConfirm" : "orchestration.acpWorkspaceConfirm")}
       </label>
     </div>}
     {receipt && "relative" in receipt && review && <>

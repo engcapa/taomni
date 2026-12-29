@@ -12,6 +12,7 @@ struct Vector {
 unsafe extern "C" {
     fn fd_read(fd: u32, vec: *const Vector, n: u32, done: *mut u32) -> u32;
     fn fd_write(fd: u32, vec: *const Vector, n: u32, done: *mut u32) -> u32;
+    fn fd_fdstat_get(fd: u32, stat: *mut u8) -> u32;
     fn fd_prestat_get(fd: u32, stat: *mut u8) -> u32;
     fn environ_sizes_get(n: *mut u32, bytes: *mut u32) -> u32;
 }
@@ -51,6 +52,64 @@ fn send(data: &str) {
     assert_eq!(n as usize, data.len());
 }
 
+fn verify_absent() {
+    let mut stat = [0u8; 24];
+    let mut n = 0;
+    let v = Vector {
+        data: stat.as_mut_ptr(),
+        len: 1,
+    };
+    // SAFETY: both return buffers remain in guest memory.
+    unsafe {
+        assert_eq!(fd_fdstat_get(3, stat.as_mut_ptr()), 8);
+        assert_eq!(fd_read(3, &v, 1, &mut n), 8);
+    }
+}
+
+fn workspace(prompt: &str) {
+    assert!(prompt.contains(r#"\"untrustedReadOnlyWorkspace\""#));
+    assert!(prompt.contains(r#"\"descriptor\":3"#) && prompt.contains(r#"\"count\":2"#));
+    for hidden in [
+        "reviewed-workspace.json",
+        "second-source-qa",
+        "public QA",
+        "pub const",
+        "worktree:read",
+    ] {
+        assert!(!prompt.contains(hidden));
+    }
+    let mut stat = [0u8; 24];
+    let mut chunk = [0u8; 7];
+    let mut data = Vec::new();
+    let v = Vector {
+        data: chunk.as_mut_ptr(),
+        len: chunk.len(),
+    };
+    let mut n = 0;
+    // SAFETY: validated descriptor functions can write only into the live
+    // stat and read buffers supplied in current linear memory.
+    unsafe {
+        assert_eq!(fd_prestat_get(3, stat.as_mut_ptr()), 8);
+        assert_eq!(fd_fdstat_get(3, stat.as_mut_ptr()), 0);
+        assert_eq!(stat[0], 4);
+        assert_eq!(&stat[8..16], &2u64.to_le_bytes());
+        assert_eq!(&stat[16..24], &[0; 8]);
+        assert_eq!(fd_write(3, &v, 1, &mut n), 8);
+        loop {
+            assert_eq!(fd_read(3, &v, 1, &mut n), 0);
+            if n == 0 {
+                break;
+            }
+            assert!(data.len() < 4096);
+            data.extend_from_slice(&chunk[..n as usize]);
+        }
+        assert_eq!(fd_read(3, &v, 1, &mut n), 0);
+        assert_eq!(n, 0);
+    }
+    let expected = r#"{"version":1,"entries":[{"ordinal":1,"text":"public QA text 文字"},{"ordinal":2,"text":"pub const QA: i32 = 7;"}]}"#;
+    assert_eq!(data, expected.as_bytes());
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn _start() {
     let (mut count, mut size) = (1, 1);
@@ -61,6 +120,7 @@ pub extern "C" fn _start() {
         assert_eq!((count, size), (0, 0));
         assert_eq!(fd_prestat_get(3, stat.as_mut_ptr()), 8);
     }
+    verify_absent();
     assert!(receive("initialize").contains(r#""protocolVersion":2"#));
     send(
         r#"{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":2,"capabilities":{"session":{}},"info":{"name":"wasi.qa","version":"1.0"}}}
@@ -72,7 +132,14 @@ pub extern "C" fn _start() {
         r#"{"jsonrpc":"2.0","id":2,"result":{"sessionId":"root"}}
 "#,
     );
+    verify_absent();
     let prompt = receive("session/prompt");
+    let reviewed = prompt.contains(" attach-workspace\"");
+    if reviewed {
+        workspace(&prompt);
+    } else {
+        verify_absent();
+    }
     let attached = prompt.contains(" attach-sample\"");
     assert!(!prompt.contains("chosen-source-qa") && !prompt.contains("review-only-qa"));
     assert_eq!(
@@ -82,7 +149,9 @@ pub extern "C" fn _start() {
     if attached {
         assert!(prompt.contains(r#"{\"untrustedPublicText\":\"public QA text 文字\"}"#));
     }
-    assert!(prompt.contains(if attached {
+    assert!(prompt.contains(if reviewed {
+        r#""text":"approved example attach-workspace""#
+    } else if attached {
         r#""text":"approved example attach-sample""#
     } else {
         r#""text":"approved example""#
@@ -92,6 +161,7 @@ pub extern "C" fn _start() {
 "#,
     );
     assert!(receive("tool").contains(r#""code":-32601"#));
+    verify_absent();
     send(
         r#"{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"root","update":{"sessionUpdate":"user_message","messageId":"one"}}}
 {"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"root","update":{"sessionUpdate":"state_update","state":"running","background":[]}}}
