@@ -1,6 +1,8 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { browserQa, STUB_STATE_KEY } from "../../stubs/commands/browserStubState";
+import {
+  browserQa, freshState, loadState, resetBrowserStubForTests, saveState, STUB_STATE_KEY,
+} from "../../stubs/commands/browserStubState";
 import { webLinkStub } from "../../stubs/webLinkStub";
 import { AppDialogProvider, confirmAppDialog, webLinkAppDialog } from "../appDialogs";
 import { openWebLink, resetWebLinkState, type OpenWebLinkResult } from "../browser/openWebLink";
@@ -58,6 +60,26 @@ afterEach(() => {
 });
 
 describe("Core web link decisions", () => {
+  it("retains legacy fixtures through the old renderer's own load and save lifecycle", async () => {
+    try {
+      resetBrowserStubForTests();
+      localStorage.setItem(STUB_STATE_KEY, JSON.stringify({ preferences: { linkTarget: "system" } }));
+      // The old settings service discards an incomplete history projection.
+      expect(loadState().preferences.linkTarget).toBe("internal");
+      for (const target of ["system", "internal", "unknown"] as const) {
+        const snapshot = freshState({});
+        const preferences = { ...snapshot.preferences, linkTarget: target, revision: 1 };
+        localStorage.setItem(STUB_STATE_KEY, JSON.stringify({ ...snapshot, revision: 1, preferences }));
+        saveState(loadState());
+        expect(await readWebLinkPreference()).toMatchObject({
+          target: target === "system" ? "system" : "ask", warning: target === "unknown",
+        });
+      }
+    } finally {
+      resetBrowserStubForTests();
+    }
+  });
+
   it.each([undefined, "internal", "unknown"])("asks for %s and never repairs the old record on cancel", async old => {
     const legacy = JSON.stringify({ preferences: { linkTarget: old }, untouched: 1 });
     localStorage.setItem(STUB_STATE_KEY, legacy);

@@ -44,13 +44,15 @@ class SignedMailEntry(unittest.TestCase):
         from types import SimpleNamespace
         from qa_ui_auto.browser_mail import CASE, use_release
         cases = {cid: SimpleNamespace(fixtures=["module_signed_mail_archive"])
-                 for cid in [CASE, "TC-MODULES-101"]}
+                 for cid in [CASE, "TC-MODULES-101", "TC-BV2-LINK-MAIL-001"]}
         cases["other"] = SimpleNamespace(fixtures=[])
         entry = dict(mode="native", platform_key="linux", arch="X64",
                      capabilities=["signed-mail"], selected_ids=[CASE, "other"])
         self.assertTrue(use_release({"entries": [entry]}, cases))
         self.assertFalse(use_release({"entries": [entry], "module_profile": "full"}, cases))
         for change in [dict(platform_key="macos"), dict(arch="ARM64"),
+                       dict(selected_ids=["TC-BV2-LINK-MAIL-001"]),
+                       dict(selected_ids=[CASE, "TC-BV2-LINK-MAIL-001"]),
                        dict(selected_ids=[CASE, "TC-MODULES-101"]), dict(selected_ids=["other"])]:
             self.assertFalse(use_release({"entries": [entry, dict(entry, **change)]}, cases))
 

@@ -135,7 +135,7 @@ steps:
 - click: '[data-testid="web-links-system"]'
 - wait_for: '[data-testid="web-links-system"]:checked:enabled'
 - assert_visible: '[data-testid="web-links-modified"]'
-- click: '[data-testid="side-tab-sessions"]'
+- assert_visible: '[data-testid="session-tree-item"][data-session-name="BV2 saved document"]'
 - wait_for: '[data-testid="quick-connect"]'
 - fill: {selector: '[data-testid="qc-input"]', value: 'https://example.test/quick-document'}
 - press: {selector: '[data-testid="qc-input"]', key: Enter}
@@ -247,10 +247,11 @@ verification:
   - id: LINK-SAVED-SESSION
     ui_standard: [UI-FRM-04, UI-FRM-05]
     requirement: Saving only records the bookmark. A confirmed double-click and a subsequent Quick Connect each dispatch once.
-    actions: [76, 77, 79, 80, 81, 82, 83, 99, 102, 108, 110, 112, 115, 117, 118]
+    actions: [76, 77, 79, 80, 81, 82, 83, 99, 102, 108, 110, 112, 117, 118]
     checkpoints:
     - {step: 113, expectation: 'The system link preference is selected.'}
     - {step: 114, expectation: 'The modified indicator is visible after saving.'}
+    - {step: 115, expectation: 'The original bookmark stays visible while changing the preference.'}
     - {step: 84, expectation: 'The saved bookmark is present in the Sessions tree.'}
     - {step: 85, expectation: 'Saving a session does not dispatch its URL.'}
     - {step: 104, expectation: 'Double-click dispatches the exact saved destination once.'}
@@ -262,7 +263,7 @@ verification:
     - {step: 124, expectation: 'The session pane remains in the foreground.'}
     - {step: 125, expectation: 'The bookmark name is unchanged.'}
     - {step: 126, expectation: 'No session dispatch runtime errors occurred.'}
-    results: [113, 114, 84, 85, 104, 105, 119, 121, 122, 123, 124, 125, 126]
+    results: [113, 114, 115, 84, 85, 104, 105, 119, 121, 122, 123, 124, 125, 126]
   - id: LINK-RECENT
     requirement: Only a saved bookmark appears in recents. Explicitly opening it again sends the original URL once.
     actions: [99, 118, 129]
