@@ -1,4 +1,13 @@
 export const subscriptionEN = {
+  accountRunsCheck: "Review every contributing run",
+  accountRunsHint: "This local {provider} budget covers all matching runs. Check 2 to 16 runs from the same project and lead, including {run}. Enter the next USD limit and local end date.",
+  accountRunsSeparate: "Review the original charges for each run below. The provider’s periods and your other budget limits stay unchanged.",
+  accountRunsCount: "Contributing runs · {count}",
+  accountRunActive: "Confirm active run {run}",
+  accountRunSettled: "Confirm settled run {run}",
+  accountRunTerms: "{count} turns · Net {net} · Subscription credit {covered}",
+  accountRunsConsent: "I understand that the shared USD {limit} limit through {until} applies to all matching local runs on this account, including future runs in other projects.",
+  accountRunsError: "Could not verify all runs. Check each run’s owner, lead, project and signed charges, then refresh the budget.",
   accountPeriodCheck: "Review this account and its billed turns",
   accountPeriodHint: "Only the selected {provider} account and run {run} are covered. Enter a local USD limit and end date to verify all turns and up to 32 consecutive signed reports.",
   accountPeriodSeparate: "Each charge must belong to the original login and this run. Only the selected budget renews. Provider dates, other budgets and credits stay unchanged.",
@@ -155,6 +164,15 @@ export const subscriptionEN = {
 };
 
 export const subscriptionZHCN: typeof subscriptionEN = {
+  accountRunsCheck: "逐项复核使用该预算的运行",
+  accountRunsHint: "这份 {provider} 本机预算适用于所有符合条件的运行。请输入下一期美元限额和本机截止时间，复核包括 {run} 在内的 2 至 16 个同项目、同主控 Agent 的运行。",
+  accountRunsSeparate: "请分别核对下方各次运行的原始费用。提供商账期及其他预算限额保持不变。",
+  accountRunsCount: "使用该预算的运行 · {count}",
+  accountRunActive: "确认进行中的运行 {run}",
+  accountRunSettled: "确认已结算的运行 {run}",
+  accountRunTerms: "{count} 个回合 · 净额 {net} · 订阅抵扣 {covered}",
+  accountRunsConsent: "我已知悉，截至 {until} 的 {limit} 美元为该账号下所有匹配本机运行共享的限额，今后其他项目的匹配运行也会使用这份预算。",
+  accountRunsError: "未能核对所有运行。请检查各次运行的所有者、主控 Agent、项目和签名费用，然后刷新预算。",
   accountPeriodCheck: "复核该账户及已计费回合",
   accountPeriodHint: "仅核对选定的 {provider} 账户与运行 {run}。填写本机美元限额和截止时间后，核实每个回合及最多 32 份连续签名报告。",
   accountPeriodSeparate: "每笔费用都需属于原登录与这次运行。仅续办选定的预算。提供商日期、其他预算及订阅抵扣保持不变。",

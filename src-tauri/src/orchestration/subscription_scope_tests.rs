@@ -11,6 +11,15 @@ fn direct(trigger: bool, settle: bool) -> (Data, String) {
 }
 
 fn funded(trigger: bool, settle: bool, composite: Option<&str>) -> (Data, String) {
+    funded_policy(trigger, settle, composite, false)
+}
+
+fn funded_policy(
+    trigger: bool,
+    settle: bool,
+    composite: Option<&str>,
+    all_runs: bool,
+) -> (Data, String) {
     let f = Fixture::new();
     let folder = tempfile::tempdir().unwrap();
     let profile = folder.path().canonicalize().unwrap().join("profile");
@@ -37,7 +46,7 @@ fn funded(trigger: bool, settle: bool, composite: Option<&str>) -> (Data, String
             }else{
                 run=actual.into();
                 scope=match composite{
-                    Some(name)=>build_budget_scope_key(name,"claude-code","local",actual,Some(200)),
+                    Some(name)=>build_budget_scope_key(name,"claude-code","local",if all_runs{"*"}else{actual},Some(200)),
                     None=>format!("run:{run}"),
                 };
             }

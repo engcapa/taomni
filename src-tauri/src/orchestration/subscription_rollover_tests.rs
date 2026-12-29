@@ -310,5 +310,8 @@ fn r461_spliced_older_partial_or_reordered_consent_never_closes_a_budget() {
 #[path = "subscription_account_period_tests.rs"]
 mod account_policy;
 
+#[path = "subscription_account_run_tests.rs"]
+mod shared_account;
+
 #[path = "subscription_rollover_lifecycle_tests.rs"]
 mod lifecycle;

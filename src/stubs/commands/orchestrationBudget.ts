@@ -91,6 +91,7 @@ type Scan = {
   separateSources?: true;
   localPeriod?: true;
   accountScope?: true;
+  allRuns?: true;
   ticket: string;
   checked: number;
   turns: number;
@@ -205,14 +206,15 @@ function sourceExample(current: Scan) {
 
 export function periodExample(operation: Record<string, unknown>) {
   if (!budgetRenewalFixtureActive() || !bulk()) throw new Error();
-  const account = !!accountPeriod() && operation.type === "beginAccount";
+  const shared = !!accountPeriod()?.startsWith("runs") && operation.type === "beginAccountRuns";
+  const account = shared || (!!accountPeriod() && operation.type === "beginAccount");
   if (account || operation.type === "begin" || (sources() && operation.type === "beginSources")
     || (sources() && localMode() && operation.type === "beginLocal")) {
     const key = String(operation.scopeKey);
     const current = budgets.get(key);
     const target = operation.target as Record<string, unknown>;
     if (!current || current.resetAtMs !== expiredAt || operation.renewalReview !== current.renewalReview
-      || account !== (key === accountKey)
+      || account !== (key === (shared ? compositeKey : accountKey))
       || Object.keys(target).length !== 1 || (account || key === scopeKey ? target.runId !== "run-billing-1"
         : !matchSchedule(key, target.trigger))) throw new Error();
     scan = undefined;
@@ -224,8 +226,8 @@ export function periodExample(operation: Record<string, unknown>) {
         || typeof terms.limitNano !== "string" || !/^[1-9]\d{0,17}$/.test(terms.limitNano)
         || terms.resetAtMs <= Date.now() || terms.resetAtMs > Date.UTC(2099, 0, 1)) throw new Error();
       localTerms = structuredClone(terms);
-      const count = accountPeriod() === "bulk" ? 130 : terms.carryReview ? 3 : 1;
-      scan = { ...header, ...(account ? { accountScope: true as const } : {}),
+      const count = accountPeriod() === "bulk" || accountPeriod() === "runs-bulk" ? 130 : shared || terms.carryReview ? 3 : 1;
+      scan = { ...header, ...(account ? { accountScope: true as const } : {}), ...(shared ? { allRuns: true as const } : {}),
         turns: account ? count : key === scopeKey ? 3 : 133, localPeriod: true,
         ticket: crypto.randomUUID(), checked: 0, expiresAtMs: Date.now() + 300000 };
       return { ...scan, status: "scanning", limit: 1024 };

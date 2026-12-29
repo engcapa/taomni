@@ -211,7 +211,11 @@ impl Scan {
             terms.validate(&s, &job.intent.scope, job.reset)?;
         }
         let scan = Box::new(Self { job, terms });
-        let minimum = if scan.job.intent.account_mode { 1 } else { 2 };
+        let minimum = if scan.job.intent.account() && !scan.job.intent.shared() {
+            1
+        } else {
+            2
+        };
         if !(minimum..=MAX).contains(&scan.job.total) {
             return Ok(Step::Direct(scan.response(if scan.job.total > MAX {
                 "limit"
@@ -281,7 +285,7 @@ impl Scan {
                 .last()
                 .copied()
         };
-        let account_mode = self.job.intent.account_mode;
+        let account_mode = self.job.intent.account();
         let (origins, held) = self.job.table.origins(previous, account_mode)?;
         if (held > 0) != self.terms.carry_review.is_some() {
             return Err(changed());
@@ -312,7 +316,9 @@ impl Scan {
         lease.attach(&mut response, turns);
         let comparison = &verified.view["comparison"];
         let review = hex::encode(fingerprint(&json!([
-            if account_mode {
+            if intent.shared() {
+                "taomni.subscription.account-runs.v1"
+            } else if account_mode {
                 "taomni.subscription.account-period.v1"
             } else {
                 "taomni.subscription.local-period.v1"
@@ -364,12 +370,25 @@ impl Scan {
             choice["accountScope"] = json!(true);
             receipt["accountScope"] = json!(true);
         }
+        let mut runs = verified.runs;
+        let run_reviews = runs.as_mut().map(|rows| {
+            super::super::scope_evidence::account_runs::bind(
+                rows,
+                &review,
+                &mut choice,
+                &mut receipt,
+            )
+        });
         response["boundary"] = json!({"review":review,"terms":self.terms,"comparison":comparison,
             "accounts":reports.accounts,"receipt":receipt});
-        let audit = json!({"scopeSha256":hex::encode(Sha256::digest(intent.scope.as_bytes())),
+        let mut audit = json!({"scopeSha256":hex::encode(Sha256::digest(intent.scope.as_bytes())),
             "fromMs":reset,"receipt":receipt,"accountReviews":reviews,
             "occurrences":comparison["occurrences"],"renewalReview":intent.renewal,
             "carryReview":self.terms.carry_review});
+        if let (Some(rows), Some(reviews)) = (runs, run_reviews) {
+            response["boundary"]["runs"] = json!(rows);
+            audit["runReviews"] = json!(reviews);
+        }
         Ok(Candidate {
             initial: verified.initial,
             version,

@@ -12,6 +12,9 @@ use rusqlite::OptionalExtension;
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 
+#[path = "account_runs.rs"]
+pub(super) mod account_runs;
+
 pub(super) const MAX_TURNS: usize = 128;
 
 pub(super) const MAX_ACCOUNTS: usize = 8;
@@ -217,6 +220,7 @@ pub(super) struct Accumulator {
     origin: Origin,
     run: Option<String>,
     registration: Option<Registration>,
+    roster: Option<account_runs::Roster>,
     accounts: BTreeMap<String, Account>,
     digest: Sha256,
     position: Option<(String, String)>,
@@ -245,10 +249,18 @@ impl Accumulator {
             origin,
             run,
             registration,
+            roster: None,
             digest,
             accounts: BTreeMap::new(),
             position: None,
         })
+    }
+
+    pub(super) fn for_account_runs(s: &OrchestrationStore, anchor: &str) -> Result<Self> {
+        let mut source = Self::start(s, Target::Run(anchor), &format!("run:{anchor}"))?;
+        source.roster = Some(account_runs::Roster::new(anchor));
+        source.digest.update(b"taomni.subscription.account-runs.v1");
+        Ok(source)
     }
 
     pub(super) fn page(
@@ -275,11 +287,16 @@ impl Accumulator {
         self.track(s, scope, now, Grouping::Separate, turn, bill)
     }
 
-    pub(super) fn window_proof(self) -> (String, Option<usize>) {
-        (
+    pub(super) fn window_proof(
+        self,
+    ) -> Result<(String, Option<usize>, Option<Vec<serde_json::Value>>)> {
+        Ok((
             hex::encode(self.digest.finalize()),
             self.registration.map(|r| r.count()),
-        )
+            self.roster
+                .map(account_runs::Roster::complete)
+                .transpose()?,
+        ))
     }
 
     fn track(
@@ -301,7 +318,7 @@ impl Accumulator {
         ) else {
             return Ok(None);
         };
-        if !origin.matches(s, &turn, self.run.as_deref(), scope)? {
+        if self.roster.is_none() && !origin.matches(s, &turn, self.run.as_deref(), scope)? {
             return Ok(None);
         }
         if bill.profile_generation != s.generation()
@@ -336,7 +353,9 @@ impl Accumulator {
             // Run sponsorship alone is not the identity of an occurrence.
             // A different Run must be reviewed under its own exact target.
             let actual = turn.run.as_deref().ok_or_else(invalid)?;
-            if self.run.as_deref() != Some(actual) {
+            if let Some(roster) = &mut self.roster {
+                roster.record(s, actual, bill)?;
+            } else if self.run.as_deref() != Some(actual) {
                 return Ok(None);
             }
             let Some(proof) = source_boundary::run_proof(s, actual, bill)? else {

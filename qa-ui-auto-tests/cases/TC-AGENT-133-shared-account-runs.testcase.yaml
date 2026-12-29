@@ -1,0 +1,629 @@
+id: TC-AGENT-133
+title: Renew an account-wide local budget with individual run confirmations
+description: An isolated renderer fixture supplies two runs on the same account, a later revision and held turns. No provider is
+  contacted.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 190
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=budget-renewal&signedCycle=sources-mismatch&accountPeriod=runs&localPeriod=1
+- vault_first_run: qa-agent-133
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-run-tools"]'
+- wait_for: '[data-testid="fleet-budget-target"]'
+- assert_focus_on: '[data-testid="fleet-limit"]'
+- select_option:
+    selector: '[data-testid="fleet-budget-target"]'
+    value: composite
+- wait_for: '[data-testid="fleet-composite-policy"]'
+- select_option:
+    selector: '[data-testid="fleet-composite-policy"]'
+    value: acct:demo|src:codex|env:local|run:*|reset:1546300800000
+- assert_text:
+    selector: '[data-testid="fleet-composite-selected"]'
+    contains: acct:demo|src:codex|env:local|run:*|reset:1546300800000
+- click: '[data-testid="fleet-budget-read"]'
+- assert_text:
+    selector: '[data-testid="fleet-account-runs-scope"]'
+    contains: This local codex budget covers all matching runs
+- assert_not_visible: '[data-testid="fleet-period-source-lookup"]'
+- assert_disabled: '[data-testid="fleet-local-period-check"]'
+- fill:
+    selector: '[data-testid="fleet-limit"]'
+    value: '4'
+- assert_disabled: '[data-testid="fleet-local-period-check"]'
+- fill:
+    selector: '[data-testid="fleet-budget-reset-date"]'
+    value: 2098-01-01T12:00
+- press:
+    selector: '[data-testid="fleet-local-period-check"]'
+    key: Space
+- assert_text:
+    selector: '[data-testid="fleet-local-period-offer"]'
+    contains: Accounts 1 · Reports 2 · Turns 3 · Pending settlement 0
+- assert_text:
+    selector: '[data-testid="fleet-account-runs"]'
+    contains: Confirm active run run-billing-1
+- assert_text:
+    selector: '[data-testid="fleet-account-runs"]'
+    contains: Confirm settled run run-billing-2
+- assert_text:
+    selector: '[data-testid="fleet-account-runs"]'
+    contains: Net EUR 0.249999999
+- assert_text:
+    selector: '[data-testid="fleet-account-runs"]'
+    contains: Subscription credit EUR 0.400000001
+- assert_text:
+    selector: '[data-testid="fleet-account-runs"]'
+    contains: future runs in other projects
+- assert_not_visible: '[data-testid="fleet-account-period-scope"]'
+- assert_disabled: '[data-testid="fleet-period-lookup"]'
+- assert_focus_on: '[data-testid="fleet-local-period-account-1"]'
+- assert_disabled: '[data-testid="fleet-budget-renew-confirm"]'
+- click: '[data-testid="fleet-local-period-account-1"]'
+- assert_disabled: '[data-testid="fleet-budget-renew-confirm"]'
+- click: '[data-testid="fleet-account-run-2"]'
+- assert_disabled: '[data-testid="fleet-budget-renew-confirm"]'
+- click: '[data-testid="fleet-account-run-1"]'
+- assert_disabled: '[data-testid="fleet-budget-renew-confirm"]'
+- click: '[data-testid="fleet-account-runs-consent"]'
+- click: '[data-testid="fleet-budget-renew-confirm"]'
+- assert_enabled: '[data-testid="fleet-budget-renew"]'
+- click: '[data-testid="fleet-account-run-1"]'
+- assert_disabled: '[data-testid="fleet-budget-renew"]'
+- click: '[data-testid="fleet-account-run-1"]'
+- click: '[data-testid="fleet-budget-renew-confirm"]'
+- click: '[data-testid="fleet-budget-renew"]'
+- assert_text:
+    selector: '[data-testid="fleet-tools-result"]'
+    contains: New period saved
+- assert_text:
+    selector: '[data-testid="fleet-budget-history"]'
+    contains: $2.5
+- assert_not_visible: '[data-testid="fleet-budget-renew"]'
+- press:
+    selector: '[data-testid="fleet-tools-close"]'
+    key: Escape
+- assert_focus_on: '[data-testid="fleet-run-tools"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=budget-renewal&signedCycle=sources-mismatch&accountPeriod=runs&localPeriod=stale&pendingTurns=1
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-run-tools"]'
+- wait_for: '[data-testid="fleet-budget-target"]'
+- assert_focus_on: '[data-testid="fleet-limit"]'
+- select_option:
+    selector: '[data-testid="fleet-budget-target"]'
+    value: composite
+- wait_for: '[data-testid="fleet-composite-policy"]'
+- select_option:
+    selector: '[data-testid="fleet-composite-policy"]'
+    value: acct:demo|src:codex|env:local|run:*|reset:1546300800000
+- assert_text:
+    selector: '[data-testid="fleet-composite-selected"]'
+    contains: acct:demo|src:codex|env:local|run:*|reset:1546300800000
+- click: '[data-testid="fleet-budget-read"]'
+- assert_text:
+    selector: '[data-testid="fleet-account-runs-scope"]'
+    contains: This local codex budget covers all matching runs
+- assert_not_visible: '[data-testid="fleet-period-source-lookup"]'
+- assert_disabled: '[data-testid="fleet-local-period-check"]'
+- fill:
+    selector: '[data-testid="fleet-limit"]'
+    value: '4'
+- assert_disabled: '[data-testid="fleet-local-period-check"]'
+- fill:
+    selector: '[data-testid="fleet-budget-reset-date"]'
+    value: 2098-01-01T12:00
+- press:
+    selector: '[data-testid="fleet-local-period-check"]'
+    key: Space
+- assert_text:
+    selector: '[data-testid="fleet-local-period-error"]'
+    contains: Could not verify all runs
+- assert_not_visible: '[data-testid="fleet-account-runs"]'
+- assert_disabled: '[data-testid="fleet-budget-renew-confirm"]'
+- click: '[data-testid="fleet-local-period-check"]'
+- assert_text:
+    selector: '[data-testid="fleet-local-period-offer"]'
+    contains: Pending settlement 2
+- click: '[data-testid="fleet-local-period-account-1"]'
+- click: '[data-testid="fleet-account-run-1"]'
+- click: '[data-testid="fleet-account-run-2"]'
+- click: '[data-testid="fleet-account-runs-consent"]'
+- assert_disabled: '[data-testid="fleet-budget-renew-confirm"]'
+- click: '[data-testid="fleet-local-period-carry"]'
+- click: '[data-testid="fleet-budget-renew-confirm"]'
+- assert_enabled: '[data-testid="fleet-budget-renew"]'
+- fill:
+    selector: '[data-testid="fleet-limit"]'
+    value: '6'
+- assert_text:
+    selector: '[data-testid="fleet-local-period-stale"]'
+    contains: Your terms changed
+- assert_not_visible: '[data-testid="fleet-account-runs"]'
+- assert_disabled: '[data-testid="fleet-budget-renew"]'
+- click: '[data-testid="fleet-local-period-check"]'
+- assert_text:
+    selector: '[data-testid="fleet-local-period-offer"]'
+    contains: USD 6
+- click: '[data-testid="fleet-local-period-account-1"]'
+- click: '[data-testid="fleet-account-run-1"]'
+- click: '[data-testid="fleet-account-run-2"]'
+- click: '[data-testid="fleet-account-runs-consent"]'
+- assert_disabled: '[data-testid="fleet-budget-renew-confirm"]'
+- click: '[data-testid="fleet-local-period-carry"]'
+- click: '[data-testid="fleet-budget-renew-confirm"]'
+- click: '[data-testid="fleet-budget-renew"]'
+- assert_text:
+    selector: '[data-testid="fleet-tools-result"]'
+    contains: Dispatch and resume remain blocked
+- assert_not_visible: '[data-testid="fleet-account-runs"]'
+- press:
+    selector: '[data-testid="fleet-tools-close"]'
+    key: Escape
+- assert_focus_on: '[data-testid="fleet-run-tools"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=budget-renewal&signedCycle=sources-mismatch&accountPeriod=runs-bulk&localPeriod=1
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-run-tools"]'
+- wait_for: '[data-testid="fleet-budget-target"]'
+- assert_focus_on: '[data-testid="fleet-limit"]'
+- select_option:
+    selector: '[data-testid="fleet-budget-target"]'
+    value: composite
+- wait_for: '[data-testid="fleet-composite-policy"]'
+- select_option:
+    selector: '[data-testid="fleet-composite-policy"]'
+    value: acct:demo|src:codex|env:local|run:*|reset:1546300800000
+- assert_text:
+    selector: '[data-testid="fleet-composite-selected"]'
+    contains: acct:demo|src:codex|env:local|run:*|reset:1546300800000
+- click: '[data-testid="fleet-budget-read"]'
+- assert_text:
+    selector: '[data-testid="fleet-account-runs-scope"]'
+    contains: This local codex budget covers all matching runs
+- assert_not_visible: '[data-testid="fleet-period-source-lookup"]'
+- assert_disabled: '[data-testid="fleet-local-period-check"]'
+- fill:
+    selector: '[data-testid="fleet-limit"]'
+    value: '4'
+- assert_disabled: '[data-testid="fleet-local-period-check"]'
+- fill:
+    selector: '[data-testid="fleet-budget-reset-date"]'
+    value: 2098-01-01T12:00
+- press:
+    selector: '[data-testid="fleet-local-period-check"]'
+    key: Space
+- wait_for: '[data-testid="fleet-local-period-continue"]'
+- assert_text:
+    selector: '[data-testid="fleet-local-period-progress"]'
+    contains: '130'
+- assert_not_visible: '[data-testid="fleet-account-runs"]'
+- click: '[data-testid="fleet-local-period-dismiss"]'
+- assert_not_visible: '[data-testid="fleet-local-period-continue"]'
+- click: '[data-testid="fleet-local-period-check"]'
+- wait_for: '[data-testid="fleet-local-period-continue"]'
+- click: '[data-testid="fleet-local-period-continue"]'
+- assert_text:
+    selector: '[data-testid="fleet-local-period-offer"]'
+    contains: Turns 130
+- assert_text:
+    selector: '[data-testid="fleet-account-runs"]'
+    contains: 129 turns
+- press:
+    selector: '[data-testid="fleet-account-run-2"]'
+    key: Escape
+- assert_focus_on: '[data-testid="fleet-local-period-check"]'
+- assert_not_visible: '[data-testid="fleet-account-runs"]'
+- assert_disabled: '[data-testid="fleet-budget-renew"]'
+- press:
+    selector: '[data-testid="fleet-tools-close"]'
+    key: Escape
+- assert_focus_on: '[data-testid="fleet-run-tools"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: One account may share its budget across multiple runs only after every original contribution and the future scope
+      are reviewed.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-SEL-01
+    - UI-INP-01
+    - UI-INP-02
+    - UI-KEY-01
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-I18N-01
+    - UI-PAT-06
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 7
+    - 10
+    - 12
+    - 14
+    - 18
+    - 20
+    - 21
+    - 32
+    - 34
+    - 36
+    - 38
+    - 39
+    - 41
+    - 43
+    - 44
+    - 45
+    - 49
+    checkpoints:
+    - step: 3
+      expectation: The isolated desktop is ready.
+    - step: 5
+      expectation: The selected run is available.
+    - step: 8
+      expectation: Local budget controls belong to this run.
+    - step: 9
+      expectation: The initial limit field is keyboard accessible.
+    - step: 11
+      expectation: Available policy keys are loaded for this run.
+    - step: 13
+      expectation: The original account and all-run selector remain visible.
+    - step: 15
+      expectation: The account provider and actual run must match the policy.
+    - step: 16
+      expectation: A multi-account approval cannot substitute for the original login.
+    - step: 17
+      expectation: Enter the amount and end date first.
+    - step: 19
+      expectation: A limit alone cannot determine the new cycle.
+    - step: 22
+      expectation: The single account has three signed turns.
+    - step: 23
+      expectation: The anchor is the original active run.
+    - step: 24
+      expectation: A settled contributor is identified separately.
+    - step: 25
+      expectation: The original net amount retains nine digits.
+    - step: 26
+      expectation: The credit stays with its original run.
+    - step: 27
+      expectation: The successor has the same broad selector.
+    - step: 28
+      expectation: The single-run workflow is not substituted.
+    - step: 29
+      expectation: The alternative calendar cannot borrow this approval.
+    - step: 30
+      expectation: Focus belongs to the reviewed account.
+    - step: 31
+      expectation: All contributing runs and the shared limit require personal confirmation.
+    - step: 33
+      expectation: All contributing runs and the shared limit require personal confirmation.
+    - step: 35
+      expectation: All contributing runs and the shared limit require personal confirmation.
+    - step: 37
+      expectation: All contributing runs and the shared limit require personal confirmation.
+    - step: 40
+      expectation: The precise local terms have been approved.
+    - step: 42
+      expectation: Withdrawing a single run revokes the final confirmation.
+    - step: 46
+      expectation: The returned count and review match the shared policy.
+    - step: 47
+      expectation: Prior local settlement is still available.
+    - step: 48
+      expectation: Only one new period may be created.
+    - step: 50
+      expectation: The original run regains keyboard focus.
+    - step: 51
+      expectation: The page transitions finish without renderer errors.
+    results:
+    - 3
+    - 5
+    - 8
+    - 9
+    - 11
+    - 13
+    - 15
+    - 16
+    - 17
+    - 19
+    - 22
+    - 23
+    - 24
+    - 25
+    - 26
+    - 27
+    - 28
+    - 29
+    - 30
+    - 31
+    - 33
+    - 35
+    - 37
+    - 40
+    - 42
+    - 46
+    - 47
+    - 48
+    - 50
+    - 51
+  - id: R2
+    requirement: Invalidate partial evidence and all consent after a correction or edit. Retain unresolved reservations across
+      the close.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-SEL-01
+    - UI-INP-01
+    - UI-INP-02
+    - UI-KEY-01
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-I18N-01
+    - UI-PAT-06
+    actions:
+    - 52
+    - 54
+    - 56
+    - 57
+    - 60
+    - 62
+    - 64
+    - 68
+    - 70
+    - 71
+    - 75
+    - 77
+    - 78
+    - 79
+    - 80
+    - 82
+    - 83
+    - 85
+    - 89
+    - 91
+    - 92
+    - 93
+    - 94
+    - 96
+    - 97
+    - 98
+    - 101
+    checkpoints:
+    - step: 53
+      expectation: The isolated desktop is ready.
+    - step: 55
+      expectation: The selected run is available.
+    - step: 58
+      expectation: Local budget controls belong to this run.
+    - step: 59
+      expectation: The initial limit field is keyboard accessible.
+    - step: 61
+      expectation: Available policy keys are loaded for this run.
+    - step: 63
+      expectation: The original account and all-run selector remain visible.
+    - step: 65
+      expectation: The account provider and actual run must match the policy.
+    - step: 66
+      expectation: A multi-account approval cannot substitute for the original login.
+    - step: 67
+      expectation: Enter the amount and end date first.
+    - step: 69
+      expectation: A limit alone cannot determine the new cycle.
+    - step: 72
+      expectation: A gap in signed coverage invalidates the whole offer.
+    - step: 73
+      expectation: A failed scan reveals no incomplete identities.
+    - step: 74
+      expectation: No decision can be made yet.
+    - step: 76
+      expectation: Outstanding charges must remain held.
+    - step: 81
+      expectation: A separate hold decision is still needed.
+    - step: 84
+      expectation: All current decisions match the same amount.
+    - step: 86
+      expectation: A limit edit invalidates all existing decisions.
+    - step: 87
+      expectation: The previous run projection is gone.
+    - step: 88
+      expectation: No previous confirmation is accepted.
+    - step: 90
+      expectation: Approval must be renewed for the new amount.
+    - step: 95
+      expectation: Carry approval cannot be reused.
+    - step: 99
+      expectation: No held turn is released.
+    - step: 100
+      expectation: Previously approved rows are gone.
+    - step: 102
+      expectation: The original run regains keyboard focus.
+    - step: 103
+      expectation: The page transitions finish without renderer errors.
+    results:
+    - 53
+    - 55
+    - 58
+    - 59
+    - 61
+    - 63
+    - 65
+    - 66
+    - 67
+    - 69
+    - 72
+    - 73
+    - 74
+    - 76
+    - 81
+    - 84
+    - 86
+    - 87
+    - 88
+    - 90
+    - 95
+    - 99
+    - 100
+    - 102
+    - 103
+  - id: R3
+    requirement: Wait for complete paged evidence and allow cancellation before or after verification.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-SEL-01
+    - UI-INP-01
+    - UI-INP-02
+    - UI-KEY-01
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-I18N-01
+    - UI-PAT-06
+    actions:
+    - 104
+    - 106
+    - 108
+    - 109
+    - 112
+    - 114
+    - 116
+    - 120
+    - 122
+    - 123
+    - 127
+    - 129
+    - 131
+    - 134
+    - 138
+    checkpoints:
+    - step: 105
+      expectation: The isolated desktop is ready.
+    - step: 107
+      expectation: The selected run is available.
+    - step: 110
+      expectation: Local budget controls belong to this run.
+    - step: 111
+      expectation: The initial limit field is keyboard accessible.
+    - step: 113
+      expectation: Available policy keys are loaded for this run.
+    - step: 115
+      expectation: The original account and all-run selector remain visible.
+    - step: 117
+      expectation: The account provider and actual run must match the policy.
+    - step: 118
+      expectation: A multi-account approval cannot substitute for the original login.
+    - step: 119
+      expectation: Enter the amount and end date first.
+    - step: 121
+      expectation: A limit alone cannot determine the new cycle.
+    - step: 124
+      expectation: More than 128 turns require deliberate continuation.
+    - step: 125
+      expectation: The original total is clear.
+    - step: 126
+      expectation: No names or totals are released early.
+    - step: 128
+      expectation: Cancel the correct lease.
+    - step: 130
+      expectation: The next review obtains its own ticket.
+    - step: 132
+      expectation: The complete review includes every page.
+    - step: 133
+      expectation: All contributing turns of the first run are counted.
+    - step: 135
+      expectation: Escape returns to the original lookup.
+    - step: 136
+      expectation: Withdrawing hides the complete run list.
+    - step: 137
+      expectation: Withdrawal cannot save a budget.
+    - step: 139
+      expectation: The original run regains keyboard focus.
+    - step: 140
+      expectation: The page transitions finish without renderer errors.
+    results:
+    - 105
+    - 107
+    - 110
+    - 111
+    - 113
+    - 115
+    - 117
+    - 118
+    - 119
+    - 121
+    - 124
+    - 125
+    - 126
+    - 128
+    - 130
+    - 132
+    - 133
+    - 135
+    - 136
+    - 137
+    - 139
+    - 140
+  visual:
+  - check: Main window shared policy and original currency
+    method: manual
+    reason: Check long run identifiers, distinct dates, exact amounts, focus order, Escape, both themes, fonts, both locales, IME
+      and AppKit ownership.
+  native:
+  - check: Signed charges and original run ownership
+    method: external
+    reason: With a matching isolated QA desktop and signed reports, verify active and settled runs, a foreign owner or project,
+      replaced login, intervening correction, Vault relock, explicit holds, cancellation, restart, billing and the unchanged selector.
+      Keep only redacted receipts.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-BTN-01
+- UI-BTN-03
+- UI-BTN-04
+- UI-CHK-01
+- UI-CHK-03
+- UI-DLG-04
+- UI-DLG-06
+- UI-I18N-01
+- UI-INP-01
+- UI-INP-02
+- UI-KEY-01
+- UI-PAT-06
+- UI-SEL-01

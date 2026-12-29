@@ -3,7 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { getLocale, useT } from "../../lib/i18n";
 import { billingCurrency, billingIdentifier } from "../../lib/orchestration/billingTerms";
 import { cancelPeriod, PERIOD_LIMIT, scanPeriod, type PeriodProgress } from "../../lib/orchestration/periodScan";
-import { accountProvider, matchesRollover } from "../../lib/orchestration/periodRollover";
+import { accountProvider, allRunsProvider, matchesRollover } from "../../lib/orchestration/periodRollover";
 import { validNano } from "../../lib/orchestration/nanoUsd";
 import { fields } from "../../lib/orchestration/workerOperation";
 import { useOrchestrationStore as fleet } from "../../stores/orchestrationStore";
@@ -149,7 +149,7 @@ export function useSubscriptionBoundary({ runId, trigger, generation, epoch, bud
   const paged = scans && shared && (!!direct || scopeKey === "run:" + runId);
   const sourcesEnabled = separateCapability && paged;
   const accountScope = !direct && !!scopeKey && !!budget?.resetAtMs
-    && !!accountProvider(scopeKey, runId, budget.resetAtMs);
+    && !!(accountProvider(scopeKey, runId, budget.resetAtMs) ?? allRunsProvider(scopeKey, runId, budget.resetAtMs));
   const provider = byTurn ? "invoices" : scope && (scope[3] === runId || scope[3] === "*") ? scope[2] : undefined;
   const key = enabled && generation && scopeKey && renewalReview && provider
     ? JSON.stringify([generation, epoch, runId, scopeKey, renewalReview, budget?.resetAtMs, shared, direct, paged, sourcesEnabled]) : "";

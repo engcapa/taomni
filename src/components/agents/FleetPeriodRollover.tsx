@@ -2,7 +2,7 @@ import { useEffectEvent, useLayoutEffect, useRef, useState, type RefObject } fro
 import { getLocale, useT } from "../../lib/i18n";
 import { cancelPeriod, PERIOD_LIMIT, type PeriodProgress, type PeriodRequest } from "../../lib/orchestration/periodScan";
 import {
-  accountProvider, inspectRollover, localDecision, validLocalTerms, type LocalOffer, type LocalTerms,
+  accountProvider, allRunsProvider, inspectRollover, localDecision, validLocalTerms, type LocalOffer, type LocalTerms,
 } from "../../lib/orchestration/periodRollover";
 import { useOrchestrationStore as fleet } from "../../stores/orchestrationStore";
 import { useVaultStore as vault } from "../../stores/vaultStore";
@@ -10,7 +10,7 @@ import { Button } from "../ui/Button";
 import { useDeadline } from "./FleetApproval";
 import { usd, type Budget } from "./budgetPeriod";
 
-type Ready = { phase: "ready"; progress: PeriodProgress; offer: LocalOffer; approved: string[]; carry: boolean };
+type Ready = { phase: "ready"; progress: PeriodProgress; offer: LocalOffer; approved: string[]; carry: boolean; allRuns: boolean };
 type State = Ready
   | { phase: "checking" | "paused"; progress?: PeriodProgress }
   | { phase: "limit"; turns: number }
@@ -28,10 +28,11 @@ type Props = {
   onChange: () => void;
 };
 
-function enabled(owner: ReturnType<typeof fleet.getState>, generation: string, trigger: boolean, account: boolean) {
+function enabled(owner: ReturnType<typeof fleet.getState>, generation: string, trigger: boolean, account: boolean, shared: boolean) {
   return owner.connected && owner.windowLabel === "main" && owner.generation === generation
     && (!trigger || owner.capabilities.includes("billing.triggerBoundary"))
     && (!account || owner.capabilities.includes("billing.accountRollover"))
+    && (!shared || owner.capabilities.includes("billing.accountRunsRollover"))
     && ["billing.boundary", "billing.sharedBoundary", "billing.turnBoundary", "billing.periodScan", "billing.periodRollover"]
       .every((name) => owner.capabilities.includes(name));
 }
@@ -62,7 +63,7 @@ function LocalReview({ state, target, first, onChange }: {
       </p>}
       <p>{t("orchestration.batchExpires", { time: utc(Math.min(terms.resetAtMs, progress.expiresAtMs)) })}</p>
     </div>
-    <p className="text-[var(--taomni-text-muted)]">{t(receipt.accountScope
+    <p className="text-[var(--taomni-text-muted)]">{t(offer.runs ? "orchestration.accountRunsSeparate" : receipt.accountScope
       ? "orchestration.accountPeriodSeparate" : "orchestration.localPeriodSeparate")}</p>
     {offer.accounts.map((account, index) => {
       const money = (value: string) => account.currency + " " + usd(value);
@@ -97,6 +98,26 @@ function LocalReview({ state, target, first, onChange }: {
         </label>
       </fieldset>;
     })}
+    {offer.runs && <fieldset data-testid="fleet-account-runs" className="min-w-0 space-y-2">
+      <legend className="font-medium">{t("orchestration.accountRunsCount", { count: offer.runs.length })}</legend>
+      {offer.runs.map((row, index) => <label key={row.review} className="flex min-h-6 items-start gap-2">
+        <input type="checkbox" className="taomni-checkbox" checked={approved.includes(row.review)}
+          data-testid={`fleet-account-run-${index + 1}`}
+          onChange={(e) => onChange({ ...state, approved: e.target.checked ? [...approved, row.review]
+            : approved.filter((id) => id !== row.review) })} />
+        <span className="min-w-0 break-words">
+          {t(row.state === "active" ? "orchestration.accountRunActive" : "orchestration.accountRunSettled", { run: row.runId })}
+          {" · "}{t("orchestration.accountRunTerms", { count: row.turns,
+            net: offer.accounts[0].currency + " " + usd(row.netNano),
+            covered: offer.accounts[0].currency + " " + usd(row.coveredNano) })}
+        </span>
+      </label>)}
+      <label className="flex min-h-6 items-start gap-2">
+        <input type="checkbox" className="taomni-checkbox" checked={state.allRuns} data-testid="fleet-account-runs-consent"
+          onChange={(e) => onChange({ ...state, allRuns: e.target.checked })} />
+        {t("orchestration.accountRunsConsent", { limit: usd(terms.limitNano), until: utc(terms.resetAtMs) })}
+      </label>
+    </fieldset>}
     {terms.carryReview && <label className="flex min-h-6 items-start gap-2">
       <input type="checkbox" className="taomni-checkbox" checked={state.carry} data-testid="fleet-local-period-carry"
         onChange={(e) => onChange({ ...state, carry: e.target.checked })} />
@@ -114,8 +135,10 @@ export function usePeriodRollover({
   const trigger = !!target && "trigger" in target;
   const provider = target && "runId" in target && budget?.resetAtMs
     ? accountProvider(target.scopeKey, target.runId, budget.resetAtMs) : undefined;
-  const main = fleet((s) => enabled(s, generation, trigger, !!provider));
-  const checkLabel = t(provider ? "orchestration.accountPeriodCheck" : "orchestration.localPeriodCheck");
+  const shared = target && "runId" in target && budget?.resetAtMs
+    ? allRunsProvider(target.scopeKey, target.runId, budget.resetAtMs) : undefined;
+  const main = fleet((s) => enabled(s, generation, trigger, !!(provider || shared), !!shared));
+  const checkLabel = t(shared ? "orchestration.accountRunsCheck" : provider ? "orchestration.accountPeriodCheck" : "orchestration.localPeriodCheck");
   const unlocked = vault((s) => s.securityEpoch === epoch && !s.requiresUnlock && !s.transitionPending && s.state !== "locked");
   const permitted = main && unlocked && !!target && !!budget && !budget.previousPeriodUnresolved
     && (!!budget.carryReview || (!budget.actorRecoveryRequired && budget.reservedNano === "0" && budget.unknownNano === "0"));
@@ -131,6 +154,7 @@ export function usePeriodRollover({
   const cancel = useRef<HTMLButtonElement>(null);
   const first = useRef<HTMLInputElement>(null);
   const restore = useRef(false);
+  const reviewFocus = useRef<Element | null>(null);
   const progress = state && "progress" in state ? state.progress : undefined;
   const expired = useDeadline(progress && Number.isFinite(resetAtMs) ? Math.min(progress.expiresAtMs, resetAtMs) : undefined);
   const busy = !expired && (state?.phase === "checking" || state?.phase === "paused");
@@ -141,6 +165,7 @@ export function usePeriodRollover({
   function release() {
     sequence.current++;
     loading.current = false;
+    reviewFocus.current = null;
     const id = ticket.current;
     ticket.current = null;
     if (id) void cancelPeriod(generation, id).catch(() => {});
@@ -168,7 +193,17 @@ export function usePeriodRollover({
       read.current?.focus({ preventScroll: true });
     }
     const next = busy ? cancel.current : ready ? first.current : read.current;
-    if (active && next?.isConnected && next.ownerDocument.activeElement === next.ownerDocument.body) next.focus({ preventScroll: true });
+    if (active && next?.isConnected) {
+      const current = next.ownerDocument.activeElement;
+      // Some WebViews leave focus on the initiating field, others blur a
+      // disabled button. Never move it back from a newer editing target.
+      if (current === next.ownerDocument.body || current === reviewFocus.current) {
+        next.focus({ preventScroll: true });
+        reviewFocus.current = busy ? next : null;
+      } else {
+        reviewFocus.current = null;
+      }
+    }
   }, [active, busy, expired, ready]);
 
   function dismiss() {
@@ -189,16 +224,17 @@ export function usePeriodRollover({
     const live = () => {
       const secure = vault.getState();
       return key === sequence.current && secure.securityEpoch === epoch && !secure.requiresUnlock
-        && !secure.transitionPending && secure.state !== "locked" && enabled(fleet.getState(), generation, trigger, !!provider);
+        && !secure.transitionPending && secure.state !== "locked" && enabled(fleet.getState(), generation, trigger, !!(provider || shared), !!shared);
     };
     if (!live()) return;
     loading.current = true;
+    reviewFocus.current = read.current?.ownerDocument.activeElement ?? null;
     onChange();
     let cursor = previous;
     setState({ phase: "checking", progress: previous });
     try {
       for (;;) {
-        const reply = await inspectRollover(generation, target, terms, cursor);
+        const reply = await inspectRollover(generation, target, terms, cursor, !!shared);
         if (!live()) {
           if (!cursor && reply.status === "scanning") void cancelPeriod(generation, reply.progress.ticket).catch(() => {});
           return;
@@ -210,7 +246,7 @@ export function usePeriodRollover({
         }
         ticket.current = reply.progress.ticket;
         if (reply.status === "ready") {
-          setState({ phase: "ready", progress: reply.progress, offer: reply.offer, approved: [], carry: false });
+          setState({ phase: "ready", progress: reply.progress, offer: reply.offer, approved: [], carry: false, allRuns: false });
           return;
         }
         if (!cursor && reply.progress.turns > 128) {
@@ -231,7 +267,7 @@ export function usePeriodRollover({
   }
 
   const decision = permitted && target && ready && !disabled
-    ? localDecision(ready.offer, target, ready.progress, ready.approved, ready.carry) : undefined;
+    ? localDecision(ready.offer, target, ready.progress, ready.approved, ready.carry, ready.allRuns) : undefined;
 
   const control = permitted && target ? <div className="space-y-2 break-words" onKeyDown={(event) => {
     if (!active || event.key !== "Escape" || event.repeat || event.nativeEvent.isComposing || event.keyCode === 229) return;
@@ -239,7 +275,10 @@ export function usePeriodRollover({
     event.stopPropagation();
     dismiss();
   }}>
-    {provider && "runId" in target
+    {shared && "runId" in target
+      ? <p className="text-[var(--taomni-text-muted)]" data-testid="fleet-account-runs-scope">
+        {t("orchestration.accountRunsHint", { provider: shared, run: target.runId })}</p>
+      : provider && "runId" in target
       ? <p className="text-[var(--taomni-text-muted)]" data-testid="fleet-account-period-scope">
         {t("orchestration.accountPeriodHint", { provider, run: target.runId })}</p>
       : <p className="text-[var(--taomni-text-muted)]">{t("orchestration.localPeriodHint")}</p>}
@@ -261,7 +300,7 @@ export function usePeriodRollover({
         turns: progress.turns.toLocaleString(getLocale()), limit: PERIOD_LIMIT.toLocaleString(getLocale()) })}
     </p>}
     {(expired || state?.phase === "failed" || state?.phase === "absent") && <p role="alert" data-testid="fleet-local-period-error">
-      {t(provider ? "orchestration.accountPeriodError" : "orchestration.localPeriodError")}
+      {t(shared ? "orchestration.accountRunsError" : provider ? "orchestration.accountPeriodError" : "orchestration.localPeriodError")}
     </p>}
     {state?.phase === "limit" && <p role="alert">{t("orchestration.windowsLimit", { turns: state.turns, limit: PERIOD_LIMIT })}</p>}
     {state?.phase === "stale" && <p role="status" data-testid="fleet-local-period-stale">{t("orchestration.localPeriodChanged")}</p>}

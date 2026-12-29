@@ -49,6 +49,12 @@ pub(in crate::orchestration::billing_receipts::entitlement) enum Operation {
         scope_key: String,
         renewal_review: String,
     },
+    BeginAccountRuns {
+        target: Subject,
+        scope_key: String,
+        renewal_review: String,
+        terms: Terms,
+    },
     BeginAccount {
         target: Subject,
         scope_key: String,
@@ -70,9 +76,16 @@ pub(in crate::orchestration::billing_receipts::entitlement) enum Operation {
     },
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum AccountMode {
+    Unbound,
+    SingleRun,
+    AllRuns,
+}
+
 #[derive(Clone)]
 struct Intent {
-    account_mode: bool,
+    account_mode: AccountMode,
     separate: bool,
     subject: Subject,
     scope: String,
@@ -304,7 +317,7 @@ pub(in crate::orchestration::billing_receipts::entitlement) fn execute(
             renewal_review,
         } => {
             let intent = Intent {
-                account_mode: false,
+                account_mode: AccountMode::Unbound,
                 separate: matches!(operation, Operation::BeginSources { .. }),
                 subject: target.clone(),
                 scope: scope_key.clone(),
@@ -320,7 +333,13 @@ pub(in crate::orchestration::billing_receipts::entitlement) fn execute(
             });
             (lease, step)
         }
-        Operation::BeginAccount {
+        Operation::BeginAccountRuns {
+            target,
+            scope_key,
+            renewal_review,
+            terms,
+        }
+        | Operation::BeginAccount {
             target,
             scope_key,
             renewal_review,
@@ -333,13 +352,17 @@ pub(in crate::orchestration::billing_receipts::entitlement) fn execute(
             terms,
         } => {
             let intent = Intent {
-                account_mode: matches!(operation, Operation::BeginAccount { .. }),
+                account_mode: match operation {
+                    Operation::BeginAccount { .. } => AccountMode::SingleRun,
+                    Operation::BeginAccountRuns { .. } => AccountMode::AllRuns,
+                    _ => AccountMode::Unbound,
+                },
                 separate: false,
                 subject: target.clone(),
                 scope: scope_key.clone(),
                 renewal: renewal_review.clone(),
             };
-            if intent.account_mode {
+            if intent.account() {
                 intent.account_policy()?;
             }
             let lease = {

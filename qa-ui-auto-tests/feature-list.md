@@ -16491,6 +16491,82 @@ controls:
   selector: '[data-testid="fleet-windows-result"]'
   kind: display
   optional: true
+- id: fleet-account-runs-scope
+  selector: '[data-testid="fleet-account-runs-scope"]'
+  kind: display
+  optional: true
+- id: fleet-account-runs
+  selector: '[data-testid="fleet-account-runs"]'
+  kind: display
+  optional: true
+- id: fleet-account-runs-consent
+  selector: '[data-testid="fleet-account-runs-consent"]'
+  kind: interactive
+  optional: true
+- id: fleet-account-run-1
+  selector: '[data-testid="fleet-account-run-1"]'
+  kind: interactive
+  optional: true
+- id: fleet-account-run-2
+  selector: '[data-testid="fleet-account-run-2"]'
+  kind: interactive
+  optional: true
+- id: fleet-account-run-3
+  selector: '[data-testid="fleet-account-run-3"]'
+  kind: interactive
+  optional: true
+- id: fleet-account-run-4
+  selector: '[data-testid="fleet-account-run-4"]'
+  kind: interactive
+  optional: true
+- id: fleet-account-run-5
+  selector: '[data-testid="fleet-account-run-5"]'
+  kind: interactive
+  optional: true
+- id: fleet-account-run-6
+  selector: '[data-testid="fleet-account-run-6"]'
+  kind: interactive
+  optional: true
+- id: fleet-account-run-7
+  selector: '[data-testid="fleet-account-run-7"]'
+  kind: interactive
+  optional: true
+- id: fleet-account-run-8
+  selector: '[data-testid="fleet-account-run-8"]'
+  kind: interactive
+  optional: true
+- id: fleet-account-run-9
+  selector: '[data-testid="fleet-account-run-9"]'
+  kind: interactive
+  optional: true
+- id: fleet-account-run-10
+  selector: '[data-testid="fleet-account-run-10"]'
+  kind: interactive
+  optional: true
+- id: fleet-account-run-11
+  selector: '[data-testid="fleet-account-run-11"]'
+  kind: interactive
+  optional: true
+- id: fleet-account-run-12
+  selector: '[data-testid="fleet-account-run-12"]'
+  kind: interactive
+  optional: true
+- id: fleet-account-run-13
+  selector: '[data-testid="fleet-account-run-13"]'
+  kind: interactive
+  optional: true
+- id: fleet-account-run-14
+  selector: '[data-testid="fleet-account-run-14"]'
+  kind: interactive
+  optional: true
+- id: fleet-account-run-15
+  selector: '[data-testid="fleet-account-run-15"]'
+  kind: interactive
+  optional: true
+- id: fleet-account-run-16
+  selector: '[data-testid="fleet-account-run-16"]'
+  kind: interactive
+  optional: true
 - id: fleet-account-period-scope
   selector: '[data-testid="fleet-account-period-scope"]'
   kind: display
@@ -19241,6 +19317,8 @@ R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013
 R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中断回滚、原 WAL 保留和冻结历史。完整归档、三端重启与 Windows 句柄需要相同版本的原生回执。
 
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
+
+R511–R515 的 TC-AGENT-133 针对原账号所有匹配本机运行的精确策略，逐项批准同一项目的 2–16 个出资运行、账号、共享限额与在途冻结。真实派发与结算另取证。
 
 R506–R510 的 TC-AGENT-132 单独批准和逐项核对最多 16 个 Redis 整数计数器。未知取消不重发。实际 TLS、服务端角色、七组完整性场景和独立领取需托管实测。
 

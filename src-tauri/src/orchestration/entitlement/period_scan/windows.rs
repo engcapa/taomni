@@ -51,7 +51,7 @@ pub(super) struct Job {
 
 impl Job {
     fn start(owner: &OrchestrationService, lease: &Lease, intent: Intent) -> Result<Self> {
-        if !intent.account_mode
+        if !intent.account()
             && let Subject::Run { run_id } = &intent.subject
             && intent.scope != format!("run:{run_id}")
         {
@@ -62,7 +62,7 @@ impl Job {
         let initial = Stamp::current(&s)?;
         let context = intent.context(owner, lease);
         let (reset, selected) = context.resolve(&s)?;
-        if intent.account_mode {
+        if intent.account() {
             let (name, provider, original) = intent.account_policy()?;
             if selected != Some((name, provider)) || original > reset {
                 return Err(invalid());
@@ -70,7 +70,14 @@ impl Job {
         } else if selected.is_some() || intent.separate {
             return Err(invalid());
         }
-        let origin = Accumulator::start(&s, context.target, &intent.scope)?;
+        let origin = if intent.shared() {
+            let Subject::Run { run_id } = &intent.subject else {
+                return Err(invalid());
+            };
+            Accumulator::for_account_runs(&s, run_id)?
+        } else {
+            Accumulator::start(&s, context.target, &intent.scope)?
+        };
         let total = count(&s, &intent.scope, reset)?;
         Ok(Self {
             intent,
@@ -194,7 +201,10 @@ impl Job {
             version
         };
         let mut view = self.response("compared", Some(lease));
-        let (turns, occurrences) = self.origin.window_proof();
+        let (turns, occurrences, runs) = self.origin.window_proof()?;
+        if runs.is_some() != self.intent.shared() {
+            return Err(changed());
+        }
         let (comparison, reports) = self.table.finish(self.total, occurrences)?;
         view["comparison"] = comparison;
         Ok(Verified {
@@ -202,7 +212,17 @@ impl Job {
             version,
             intent: self.intent,
             view,
-            proof: fingerprint(&json!(["taomni.period-windows.v1", turns, reports])),
+            proof: if let Some(values) = &runs {
+                fingerprint(&json!([
+                    "taomni.account-run-windows.v1",
+                    turns,
+                    reports,
+                    values
+                ]))
+            } else {
+                fingerprint(&json!(["taomni.period-windows.v1", turns, reports]))
+            },
+            runs,
         })
     }
 }
@@ -213,6 +233,7 @@ struct Verified {
     intent: Intent,
     view: Value,
     proof: [u8; 32],
+    runs: Option<Vec<Value>>,
 }
 
 impl Verified {
@@ -267,7 +288,7 @@ pub(in crate::orchestration::billing_receipts::entitlement) fn execute(
                 queue.begin(epoch)?
             };
             let input = Intent {
-                account_mode: false,
+                account_mode: super::AccountMode::Unbound,
                 subject: target.clone(),
                 scope: scope_key.clone(),
                 renewal: renewal_review.clone(),
