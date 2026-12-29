@@ -7,13 +7,10 @@ a launch, attest a signature or trust store, or decide the CEF gate.
 from __future__ import annotations
 
 import argparse
-from hashlib import sha256
 from io import BytesIO
 import json
-import math
 from pathlib import Path
 import re
-import stat
 import struct
 import zlib
 
@@ -21,62 +18,20 @@ from PIL import Image
 
 from candidate import QA_IMAGES, VENDOR, require
 from engine_protocol import fixture_pixels
-from lifecycle_trace import DENIED, ERROR_FIELDS, INVALID, REJECTED, review_success, unsigned
+from lifecycle_trace import DENIED, ERROR_FIELDS, REJECTED, review_success, unsigned
 from probe_modes import MODES, validate_modes
+from receipt_archive import (
+    INVALID, MAX_RECEIPT, READ_ERRORS, check_directory, check_package, digest, flag, read_bytes, read_receipt,
+)
 from service_labels import NETWORK
 from source_evidence import (
-    RUNNER_TYPES, VERIFIERS, controller_digest, recorded_build, regular_file, source_changes,
-    unique_object, validate_sources,
+    RUNNER_TYPES, VERIFIERS, controller_digest, recorded_build, source_changes, validate_sources,
 )
 
 PINS = ("buildReceiptSha256", "controllerSha256", "archiveSha256")
 PHASES = {"runtime-access", "verify-runtime", "seed-profile", "verify-access", "prepare-job",
           "verify-controller", "observe-job", "launch", "starting", "checking", "loading",
           "closing", "cleanup", "verify-job", "verify-profile", "verify-code", "collect-logs", "completed"}
-READ_ERRORS = (*INVALID, OSError, RecursionError, RuntimeError)
-MAX_RECEIPT = 8 * 1024**2
-
-
-def check_directory(path: Path) -> None:
-    require(path.is_absolute() and not path.drive.startswith("\\") and ".." not in path.parts,
-            "expected a local QA directory")
-    for part in (*reversed(path.parents), path):
-        info = part.lstat()
-        require(stat.S_ISDIR(info.st_mode) and not getattr(info, "st_file_attributes", 0)
-                & stat.FILE_ATTRIBUTE_REPARSE_POINT, "redirected QA directory")
-
-
-def read_bytes(path: Path, report: dict) -> bytes:
-    require(regular_file(path).st_size <= MAX_RECEIPT, "oversized receipt")
-    with path.open("rb") as stream:
-        data = stream.read(MAX_RECEIPT + 1)
-    require(len(data) <= MAX_RECEIPT, "oversized receipt")
-    report["sha256"][path.name] = sha256(data).hexdigest()
-    return data
-
-
-def finite(text: str) -> float:
-    number = float(text)
-    require(math.isfinite(number), "non-finite receipt number")
-    return number
-
-
-def read_receipt(path: Path, report: dict) -> dict:
-    try:
-        try:
-            path.with_suffix(".partial").lstat()
-            report["issues"].append(path.stem + ".partial")
-        except FileNotFoundError:
-            pass
-        data = json.loads(read_bytes(path, report), object_pairs_hook=unique_object,
-                          parse_float=finite, parse_constant=finite)
-        require(isinstance(data, dict), "expected receipt object")
-        return data
-    except FileNotFoundError:
-        report["issues"].append(path.name + ":missing")
-    except READ_ERRORS:
-        report["issues"].append(path.name + ":invalid")
-    return {}
 
 
 def check_frame(path: Path, mode: str, report: dict) -> None:
@@ -95,10 +50,6 @@ def check_frame(path: Path, mode: str, report: dict) -> None:
                     and not image.is_animated and fixture_pixels(image), "invalid fixture")
     except (*READ_ERRORS, SyntaxError, struct.error, zlib.error, Image.DecompressionBombError):
         report["issues"].append("window.png")
-
-
-def digest(value) -> bool:
-    return isinstance(value, str) and bool(re.fullmatch("[a-f0-9]{64}", value))
 
 
 def check_sources(candidate: Path, run: dict, build_pin: str, controller_pin: str) -> None:
@@ -128,18 +79,6 @@ def check_sources(candidate: Path, run: dict, build_pin: str, controller_pin: st
             "inconsistent recorded signing identity")
 
 
-def check_package(package: dict, run: dict) -> None:
-    require(package["platform"] == "windows-x86_64" and package["qaOnly"] is True
-            and package["candidate"] == run["buildReceiptSha256"]
-            and digest(run["archiveSha256"]) and package["archive"]["sha256"] == run["archiveSha256"]
-            and type(package["archive"]["bytes"]) is int and package["archive"]["bytes"] > 0
-            and package["phase"] == "finalized" and package["reopened"] is True
-            and package["removed"] is True and package["cleaned"] is True
-            and package["negativeControls"] == {"damagedImage": "80096010",
-                                                 "differentIdentity": "Unexpected QA code-signing identity"},
-            "incomplete or mismatched package receipt")
-
-
 def check_platform(run: dict) -> None:
     platform = run["platform"]
     require(run["architecture"] == "AMD64" and isinstance(run["windows"], list)
@@ -147,11 +86,6 @@ def check_platform(run: dict) -> None:
             and run["windows"][1] and re.fullmatch("[a-f0-9]{40}", run["commit"])
             and platform["initial"] == "untrusted" and platform["trusted"] is True
             and platform["restored"] is True, "incomplete platform receipt")
-
-
-def flag(record: dict, key: str) -> bool | None:
-    value = record.get(key) if isinstance(record, dict) else None
-    return value if type(value) is bool else None
 
 
 def diagnostic(text) -> str:
@@ -211,6 +145,10 @@ def failure_details(record: dict, report: dict) -> None:
         report["clientError"] = {key: diagnostic(client[key]) for key in ("phase", "event", "name") if key in client}
         if type(client.get("code")) is int and -(2**31) <= client["code"] < 2**31:
             report["clientError"]["code"] = client["code"]
+    late = record.get("lateCommand")
+    if (isinstance(late, dict) and late.get("command") in ("H", "F", "Q")
+            and type(late.get("ms")) in (int, float) and 0 <= late["ms"] < 2**53):
+        report["lateCommand"] = {"command": late["command"], "ms": late["ms"]}
     for key in ("exitCode", "childExitCode", "hostError"):
         if unsigned(record.get(key)):
             report[key] = record[key]
@@ -233,6 +171,9 @@ def review_engine(path: Path, mode: str, run: dict, identities: set[str]) -> dic
             issues.append("emptyEngine")
         return report
     report["recordedPassed"] = flag(record, "passed")
+    elapsed = record.get("controlElapsedMs")
+    if type(elapsed) in (int, float) and 0 <= elapsed < 2**53:
+        report["controlElapsedMs"] = elapsed
     if record.get("mode") != mode:
         issues.append("modeMismatch")
     if any(not digest(record.get(key)) or record[key] != run.get(key) for key in PINS):

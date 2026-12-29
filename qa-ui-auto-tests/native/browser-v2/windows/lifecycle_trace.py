@@ -9,16 +9,18 @@ import math
 import re
 
 from candidate import CLIENT, EXE, QA_IMAGES, VENDOR, require
-from engine_protocol import BOOTSTRAP, LAUNCHES, check_history, check_sandbox, check_shutdown
+from engine_protocol import (
+    BOOTSTRAP, CONTROL_MS, HEARTBEAT_MS, LAUNCHES, check_history, check_sandbox, check_shutdown,
+)
 from probe_modes import INSTALL_WINDOW
+from receipt_archive import INVALID
 from service_labels import NETWORK, UNKNOWN_LAUNCHES
 
 DENIED = {"deny", "host-deny", "registered-deny"}
 FORCED = {"stop", "host-stop"}
 REJECTED = UNKNOWN_LAUNCHES | {"launch unverified-network"}
-ERROR_FIELDS = {"error", "failures", "failureSnapshot", "clientError", "hostError"}
+ERROR_FIELDS = {"error", "failures", "failureSnapshot", "clientError", "hostError", "lateCommand"}
 MAPPED = sorted({CLIENT, "chrome_elf.dll", "libcef.dll"})
-INVALID = (AttributeError, IndexError, KeyError, OverflowError, TypeError, ValueError)
 
 
 def unsigned(value, bits=32) -> bool:
@@ -54,12 +56,15 @@ def check_window(record: dict) -> None:
 def protocol_events(record: dict) -> list[str]:
     events = record["events"]
     require(isinstance(events, list) and events, "missing engine events")
+    completed = record["controlElapsedMs"]
+    require(duration(completed) and completed < CONTROL_MS, "missing or expired control lifetime")
     ordered, seen, launches = [], set(), set()
     previous = 0
     sent_at, replies = None, 0
     for item in events:
         event, elapsed = item["event"], item["ms"]
-        require(isinstance(event, str) and duration(elapsed) and elapsed >= previous, "invalid event order")
+        require(isinstance(event, str) and duration(elapsed) and previous <= elapsed <= completed,
+                "invalid event order")
         previous = elapsed
         if event in LAUNCHES:
             require(BOOTSTRAP in seen and "visible" not in seen and "denied-before-fixture" not in seen
@@ -77,7 +82,7 @@ def protocol_events(record: dict) -> list[str]:
                 # interval. Allow rounding of both event and duration fields.
                 require(sent_at is not None and isinstance(samples, list) and replies < len(samples)
                         and duration(samples[replies]) and elapsed - sent_at <= samples[replies] + 0.02
-                        and samples[replies] < 3000, "heartbeat duration mismatch")
+                        and samples[replies] < HEARTBEAT_MS, "heartbeat duration mismatch")
                 sent_at, replies = None, replies + 1
     require(sent_at is None and replies == len(record.get("heartbeatMs", [])), "unpaired heartbeat")
     require({"launch renderer", "launch gpu", "launch network"} <= launches, "missing launch evidence")
@@ -144,7 +149,8 @@ def check_processes(record: dict) -> None:
     for row in rows:
         check_token(row, record)
         require(unsigned(row["exitCode"]) and "liveAtStop" not in row
-                and duration(row["firstMs"]) and duration(row["exitMs"]) and row["firstMs"] <= row["exitMs"],
+                and duration(row["firstMs"]) and duration(row["exitMs"])
+                and row["firstMs"] <= row["exitMs"] <= record["controlElapsedMs"],
                 "incomplete final Job status")
         if row.get("service") == NETWORK:
             require(row["expectedContainer"] is True, "network identity mismatch")

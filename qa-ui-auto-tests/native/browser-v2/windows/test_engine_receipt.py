@@ -150,7 +150,7 @@ class FailureReceiptTests(unittest.TestCase):
         self.job.terminate.assert_called_once()
         self.pipe.command.assert_not_called()
 
-    def test_the_same_denied_launch_is_tied_to_its_actual_protocol_phase(self):
+    def mock_census(self):
         members = [
             {"role": "browser", "pid": 17, "integrityRid": 8192},
             {"role": "renderer", "pid": 18, "restricted": True, "integrityRid": 0},
@@ -168,6 +168,9 @@ class FailureReceiptTests(unittest.TestCase):
         self.mocks["loaded_libraries"].return_value = []
         self.mocks["observe_members"].return_value = members
         self.mocks["frame"].return_value = True
+
+    def test_the_same_denied_launch_is_tied_to_its_actual_protocol_phase(self):
+        self.mock_census()
         blank = [engine.BOOTSTRAP, "profile-ready", "window 1", "blank"]
         for phase, replies, commands in (
             ("checking", [], [b"H"]),
@@ -183,6 +186,83 @@ class FailureReceiptTests(unittest.TestCase):
                 report = self.failure(phase)
                 self.assertEqual(report["events"][-1]["event"], "launch other-decoder")
                 self.assertEqual(self.pipe.command.mock_calls, [call(command) for command in commands])
+
+    def test_late_initial_heartbeat_preserves_the_timeout_and_runs_independent_cleanup(self):
+        self.mock_census()
+        now = 10.0
+
+        def receive(_pid):
+            nonlocal now
+            if not self.pipe.command.called:
+                return [engine.BOOTSTRAP, "profile-ready", "window 1", "blank"]
+            now = 13.0
+            return ["heartbeat"]
+
+        self.mocks["capture_failure"].side_effect = PermissionError("private-path")
+        self.job.members.side_effect = [{17}, {17}, set(), set()]
+        self.pipe.receive.side_effect = receive
+        clock = SimpleNamespace(monotonic=lambda: now, sleep=lambda _: None)
+        with patch.object(engine, "time", clock), self.assertRaises(ExceptionGroup):
+            self.run_control()
+        report = self.failure("checking")
+        self.assertEqual(report["failures"], ["CEF UI heartbeat did not return", "PermissionError"])
+        self.assertEqual(report["remainingBeforeCleanup"], [17])
+        self.assertEqual(report["remainingAfterCleanup"], [])
+        self.assertNotIn("release", report)
+        self.pipe.command.assert_called_once_with(b"H")
+        self.job.terminate.assert_called_once()
+
+    def test_overdue_job_observer_cannot_launch_and_cleanup_is_still_checked(self):
+        now = 0.0
+
+        def install():
+            nonlocal now
+            now = 25.0
+
+        self.mocks["JobTimeline"].return_value.__enter__.side_effect = install
+        with patch.object(engine, "time", SimpleNamespace(monotonic=lambda: now)), \
+                self.assertRaisesRegex(TimeoutError, "control timeout during launch"):
+            self.run_control()
+        self.job.launch.assert_not_called()
+        self.assertEqual(self.failure("launch")["remainingAfterCleanup"], [])
+
+    def test_success_is_not_published_after_any_late_post_exit_check(self):
+        for point, phase in [("exercise", "cleanup"), ("check_history", "verify-job"),
+                             ("profile_observation", "verify-profile"), ("check_tree", "verify-code"),
+                             ("copy_logs", "collect-logs"), ("within-budget", "completed")]:
+            now = 10.0
+
+            def delay(name):
+                def delayed(*_args):
+                    nonlocal now
+                    if name == point:
+                        now = 35.0
+                    elif name == "copy_logs" and point == "within-budget":
+                        now = 34.999
+                    if name == "profile_observation":
+                        return {"requested": True, "defaultCreated": True, "stateBesideExecutable": False}
+                return delayed
+
+            self.output = self.root / point
+            with self.subTest(point=point), patch.object(engine, "time", SimpleNamespace(monotonic=lambda: now)), \
+                    patch.object(engine, "exercise", side_effect=delay("exercise")), \
+                    patch.object(engine, "check_history", side_effect=delay("check_history")), \
+                    patch.object(engine, "check_tree", side_effect=delay("check_tree")), \
+                    patch.object(engine, "profile_observation", side_effect=delay("profile_observation")), \
+                    patch.object(engine, "copy_logs", side_effect=delay("copy_logs")) as logs:
+                if point == "within-budget":
+                    self.run_control()
+                    record = json.loads((self.output / "engine.json").read_bytes())
+                    self.assertIs(record["passed"], True)
+                    self.assertEqual(record["phase"], phase)
+                    self.assertEqual(record["controlElapsedMs"], 24999.0)
+                else:
+                    with self.assertRaisesRegex(TimeoutError, "control timeout"):
+                        self.run_control()
+                    report = self.failure(phase)
+                    self.assertEqual(report["remainingAfterCleanup"], [])
+                    self.assertNotIn("controlElapsedMs", report)
+                logs.assert_called_once()
 
     def test_failed_receipt_publication_preserves_both_errors_and_no_final_file(self):
         self.mocks["verify_for_launch"].side_effect = ValueError("image identity mismatch")

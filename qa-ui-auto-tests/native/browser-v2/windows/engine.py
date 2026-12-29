@@ -14,7 +14,9 @@ from PIL import ImageGrab
 import psutil
 
 from candidate import CLIENT, EXE, HOST, require
-from engine_protocol import BOOTSTRAP, LAUNCHES, check_history, check_sandbox, check_shutdown, fixture_pixels
+from engine_protocol import (
+    BOOTSTRAP, CONTROL_MS, HEARTBEAT_MS, LAUNCHES, check_history, check_sandbox, check_shutdown, fixture_pixels,
+)
 from engine_receipt import copy_logs, engine_receipt
 from package_qa import guarded_cleanup
 from job_timeline import (
@@ -161,6 +163,31 @@ def capture_failure(job: Job, runtime: Path, record: dict, started: float) -> No
         record["exitCode"] = status
 
 
+def elapsed_ms(started: float, now: float) -> float:
+    return round((now - started) * 1000, 2)
+
+
+def check_time(started: float, record: dict, *, heartbeat: float | None = None,
+               written: bytes | None = None) -> float:
+    """Sample after blocking observations and on both sides of a command.
+
+    A completed write cannot be recalled. Document it even when the deadline
+    prevents recording a successful release or accepting a subsequent reply.
+    Cleanup must still run when the control budget has been exhausted.
+    """
+    now = time.monotonic()
+    elapsed = elapsed_ms(started, now)
+    if elapsed >= CONTROL_MS:
+        error = "CEF control timeout during " + record["phase"]
+    elif heartbeat is not None and elapsed_ms(heartbeat, now) >= HEARTBEAT_MS:
+        error = "CEF UI heartbeat did not return"
+    else:
+        return now
+    if written is not None:
+        record["lateCommand"] = {"command": written.decode("ascii"), "ms": elapsed}
+    raise TimeoutError(error)
+
+
 def exercise(job: Job, pipe: LocalPipe, runtime: Path, output: Path, mode: str,
              record: dict, started: float) -> None:
     events = record["events"]
@@ -171,12 +198,22 @@ def exercise(job: Job, pipe: LocalPipe, runtime: Path, output: Path, mode: str,
     ping_sent = None
     ping_at = 0.0
 
-    def mark(event):
-        events.append({"event": event, "ms": round((time.monotonic() - started) * 1000, 2)})
+    def mark(event, observed=None):
+        now = check_time(started, record) if observed is None else observed
+        events.append({"event": event, "ms": elapsed_ms(started, now)})
         print(event, events[-1]["ms"], flush=True)
 
+    def send(command, event=None):
+        sent = check_time(started, record)
+        pipe.command(command)
+        observed = check_time(started, record, heartbeat=sent if command == b"H" else None, written=command)
+        if event:
+            mark(event, observed)
+        return sent
+
     seen = set()
-    while time.monotonic() - started < 25:
+    while True:
+        check_time(started, record)
         for line in pipe.receive(job.pid):
             if topology.event(line, phase, seen):
                 mark(line)
@@ -201,8 +238,8 @@ def exercise(job: Job, pipe: LocalPipe, runtime: Path, output: Path, mode: str,
                 require(BOOTSTRAP in seen and line not in seen and not hwnd, "unexpected CEF profile")
             elif line == "heartbeat":
                 require(ping_sent is not None and phase in {"checking", "loading"}, "unsolicited heartbeat")
-                now = time.monotonic()
-                record.setdefault("heartbeatMs", []).append(round((now - ping_sent) * 1000, 2))
+                now = check_time(started, record, heartbeat=ping_sent)
+                record.setdefault("heartbeatMs", []).append(elapsed_ms(ping_sent, now))
                 ping_sent, ping_at = None, now + 1
             elif line.startswith("window "):
                 require("profile-ready" in seen and not hwnd, "unexpected control window")
@@ -216,6 +253,7 @@ def exercise(job: Job, pipe: LocalPipe, runtime: Path, output: Path, mode: str,
                 check_shutdown(line, phase, seen)
             seen.add(line)
         status = job.exit_status()
+        check_time(started, record, heartbeat=ping_sent)
         if status is not None:
             # A client can write its last receipt between polling and exit.
             # Drain the already-connected pipe before classifying completion.
@@ -229,6 +267,7 @@ def exercise(job: Job, pipe: LocalPipe, runtime: Path, output: Path, mode: str,
             require(status == 0 and phase == "closing" and {"closed", "shutdown"} <= seen,
                     f"unexpected bootstrap exit {status:#x} during {phase}")
             topology.verify_exit(seen)
+            check_time(started, record)
             job.wait_empty()
             mark("normal-exit")
             return
@@ -238,6 +277,7 @@ def exercise(job: Job, pipe: LocalPipe, runtime: Path, output: Path, mode: str,
             record["blank"] = observe_members(job, runtime, topology.browser_pid)
             check_sandbox(record["blank"], record["expectedNetworkSid"])
             check_history(record, record["blank"])
+            check_time(started, record)
             if action in {"deny", "registered-deny"}:
                 require("loaded" not in seen and "script-ready" not in seen, "early fixture release")
                 job.terminate()
@@ -245,33 +285,32 @@ def exercise(job: Job, pipe: LocalPipe, runtime: Path, output: Path, mode: str,
                 return
             phase = record["phase"] = "checking"
         if phase in {"checking", "loading"}:
-            now = time.monotonic()
-            if ping_sent is not None and now - ping_sent >= 3:
-                raise TimeoutError("CEF UI heartbeat did not return")
+            now = check_time(started, record, heartbeat=ping_sent)
             if ping_sent is None and now >= ping_at:
-                pipe.command(b"H")
-                ping_sent = now
-                mark("heartbeat-sent")
+                ping_sent = send(b"H", "heartbeat-sent")
         if phase == "checking" and ping_sent is None and record.get("heartbeatMs"):
             # No acknowledgement can replace a fresh census before release.
             record["release"] = observe_members(job, runtime, topology.browser_pid)
             check_sandbox(record["release"], record["expectedNetworkSid"])
             check_history(record, record["release"])
-            pipe.command(b"F")
-            mark("released")
+            send(b"F", "released")
             phase = record["phase"] = "loading"
         if phase == "loading" and ping_sent is None and {"loaded", "script-ready"} <= seen:
             window_receipt(hwnd, topology.browser_pid)
+            check_time(started, record)
             if frame(hwnd, output / "window.png"):
                 mark("visible")
                 record["fixture"] = observe_members(job, runtime, topology.browser_pid)
                 check_sandbox(record["fixture"], record["expectedNetworkSid"])
                 check_history(record, record["fixture"])
+                check_time(started, record)
                 if mode == "host-crash":
                     # Terminate only the small host. Its private kill-on-close
                     # Job must release CEF while the outer supervisor survives.
                     _winapi.TerminateProcess(job.process, 94)
+                    check_time(started, record)
                     job.wait_empty()
+                    check_time(started, record)
                     require(job.exit_status() == 94, "unexpected small host crash result")
                     record["exitCode"] = 94
                     mark("host-crashed-job-empty")
@@ -280,15 +319,14 @@ def exercise(job: Job, pipe: LocalPipe, runtime: Path, output: Path, mode: str,
                     job.terminate()
                     mark("forced-exit")
                     return
-                pipe.command(b"Q")
+                send(b"Q")
                 phase = record["phase"] = "closing"
             else:
                 time.sleep(0.04)
         time.sleep(0.005)
-    raise TimeoutError("CEF control timeout during " + phase)
 
 
-def run_control(runtime: Path, output: Path, cwd: Path, record: dict, sources: SourceEvidence) -> None:
+def run_control(runtime: Path, output: Path, cwd: Path, record: dict, sources: SourceEvidence) -> float:
     mode = record["mode"]
     record["phase"] = "prepare-job"
     with LocalPipe() as pipe, Job() as job, network_profile(
@@ -314,6 +352,7 @@ def run_control(runtime: Path, output: Path, cwd: Path, record: dict, sources: S
             started = time.monotonic()
             with JobTimeline(job, runtime, started, record):
                 record["phase"] = "launch"
+                check_time(started, record)
                 job.launch(runtime / (HOST if mode.startswith("host-") else EXE), cwd, environment)
                 record["pid"] = job.pid
                 with guarded_cleanup("engine and Job stop failed", stop):
@@ -327,6 +366,8 @@ def run_control(runtime: Path, output: Path, cwd: Path, record: dict, sources: S
                                                  [primary, secondary]) from None
                         raise
                     record["phase"] = "cleanup"
+    check_time(started, record)
+    return started
 
 
 def run_engine(package, runtime: Path, output: Path, mode: str, *, sources: SourceEvidence) -> None:
@@ -360,22 +401,26 @@ def run_engine(package, runtime: Path, output: Path, mode: str, *, sources: Sour
                 record["networkCodeAccess"] = observed_access(runtime, expected_sid)
                 require(all(all(item.values()) for item in record["networkCodeAccess"].values()),
                         "missing inherited RX on network service files")
-            run_control(runtime, output, cwd, record, sources)
+            started = run_control(runtime, output, cwd, record, sources)
             record["phase"] = "verify-job"
             require(not record["remainingBeforeCleanup"] and not record["remainingAfterCleanup"],
                     "owned processes required unexpected cleanup")
             check_history(record)
+            check_time(started, record)
             record["phase"] = "verify-profile"
             profile = record["networkProfile"] = profile_observation(cwd, runtime)
             require(profile.get("requested") and not profile.get("failedLaunchVersion"),
                     "network sandbox was disabled or failed during the run")
             require(profile["defaultCreated"] and not profile["stateBesideExecutable"],
                     "CEF did not use its independent profile")
+            check_time(started, record)
             record["phase"] = "verify-code"
             check_tree(runtime, inventory(package))
             if install:
                 check_permissions(runtime, public_files(package), applied=True)
+            check_time(started, record)
             record["codeIntact"] = True
             record["phase"] = "collect-logs"
+        record["controlElapsedMs"] = elapsed_ms(started, check_time(started, record))
         record["phase"] = "completed"
         record["passed"] = True

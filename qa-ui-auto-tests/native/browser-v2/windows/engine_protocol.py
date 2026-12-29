@@ -9,6 +9,10 @@ from candidate import VERSION, require
 from probe_modes import INSTALL_WINDOW
 from service_labels import NETWORK as SERVICE, UNKNOWN_LAUNCHES
 
+# Both the live supervisor and archived success checks use the same
+# millisecond precision and exclusive upper limits.
+CONTROL_MS = 25_000
+HEARTBEAT_MS = 3_000
 BOOTSTRAP = "bootstrap " + VERSION + " 289b33a8be8a12a3"
 LAUNCHES = UNKNOWN_LAUNCHES | {"launch " + role for role in
                               ("renderer", "gpu", "storage", "network", "unverified-network")}

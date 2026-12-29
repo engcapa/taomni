@@ -58,7 +58,7 @@ def observation(mode: str, pins: dict, slot: int) -> dict:
     lifecycle = {"before": absent, "afterExit": present, "afterCleanup": absent, "restored": True,
                  "removeResult": "0x00000000"}
     record = {
-        **pins, "mode": mode, "phase": "completed", "passed": True,
+        **pins, "mode": mode, "phase": "completed", "passed": True, "controlElapsedMs": 30.0,
         "layout": "small-host" if hosted else "direct", "pid": owner, "expectedNetworkSid": sid,
         "window": {"hwnd": 389, "ownerPid": child, "topLevel": True, "dpi": 144},
         "mapped": sorted([CLIENT, "chrome_elf.dll", "libcef.dll"]), "blank": census,
@@ -212,6 +212,9 @@ class LifecycleTests(unittest.TestCase):
         self.populate("window")
         self.reject_fields([
             ("phase", "cleanup", "completion"), ("error", "unexpected", "completion"),
+            ("lateCommand", {"command": "F", "ms": 25000}, "completion"),
+            ("controlElapsedMs", 25000, "protocol"), ("controlElapsedMs", 13, "protocol"),
+            ("controlElapsedMs", 20, "processes"), ("controlElapsedMs", False, "protocol"),
             ("failureSnapshot", {}, "completion"), ("mode", "host-window", "modeMismatch"),
             ("archiveSha256", "f" * 64, "engineIdentity"), ("controllerSha256", "0" * 64, "engineIdentity"),
             ("layout", "small-host", "window"), ("window.ownerPid", 404, "window"),
@@ -329,6 +332,7 @@ class LifecycleTests(unittest.TestCase):
             "events": [{"ms": 1, "event": "launch other-utility"}, {"ms": 2, "event": "private/path"}],
             "error": reason, "failures": [reason, "PermissionError:5", "C:\\private\\path"],
             "remainingBeforeCleanup": [10, 11], "remainingAfterCleanup": [],
+            "lateCommand": {"command": "F", "ms": 25000.05},
             "failureSnapshot": {"censusError": "NoSuchProcess"},
             "clientError": {"phase": "starting", "event": "load-error", "name": "ERR_ABORTED", "code": -3},
             "jobTimeline": {"processes": [{"service": NETWORK, "exitCode": 0x80000003}]},
@@ -347,6 +351,7 @@ class LifecycleTests(unittest.TestCase):
         self.assertEqual(item["censusError"], "NoSuchProcess")
         self.assertEqual([item["remainingBeforeCleanup"], item["remainingAfterCleanup"]], [2, 0])
         self.assertEqual(item["phase"], "starting")
+        self.assertEqual(item["lateCommand"], {"command": "F", "ms": 25000.05})
 
     def test_optional_startup_markers_stay_separate_across_network_restarts(self):
         self.populate("window")
