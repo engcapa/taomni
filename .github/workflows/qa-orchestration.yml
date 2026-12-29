@@ -294,6 +294,15 @@ jobs:
           cargo test --locked --lib orchestration -- --test-threads=1 --show-output \
             2>&1 | tee ../evidence/unit-regressions.log
           grep -F 'temp_index_checkpoint_restores_managed_worktree_and_enforces_r3_03_in_place_guards ... ok' ../evidence/unit-regressions.log
+          grep -F 'r212_cost_amounts_keep_signed_decimal_tokens_and_distinct_currency_units ... ok' ../evidence/unit-regressions.log
+          grep -F 'r212_cost_reports_preserve_exact_signs_and_missing_days_without_zero_filling ... ok' ../evidence/unit-regressions.log
+          grep -F 'r212_cost_pages_reject_mixed_projects_invalid_units_and_replayed_or_incomplete_pages ... ok' ../evidence/unit-regressions.log
+          grep -F 'r212_claude_costs_validate_workspace_snapshot_and_cents_without_inferring_credits ... ok' ../evidence/unit-regressions.log
+          grep -F 'r212_cost_ranges_require_closed_utc_days_and_typed_project_ids ... ok' ../evidence/unit-regressions.log
+          grep -F 'r212_cost_reviews_bind_main_window_generation_exact_owner_and_vault_without_network ... ok' ../evidence/unit-regressions.log
+          grep -F 'r212_cost_cancellation_discards_a_completed_body_and_preserves_only_the_independent_route ... ok' ../evidence/unit-regressions.log
+          grep -F 'r212_cost_requests_pin_origin_scope_units_and_credential_channel ... ok' ../evidence/unit-regressions.log
+          grep -F 'r212_cost_transport_rejects_partial_mixed_oversize_and_redirected_bodies ... ok' ../evidence/unit-regressions.log
           grep -F 'r207_signed_batch_dry_run_and_offsetting_corrections_never_trigger_an_intermediate_alarm ... ok' ../evidence/unit-regressions.log
           grep -F 'r207_signed_batch_rejects_duplicate_turns_partial_proofs_and_wrong_groups_without_writes ... ok' ../evidence/unit-regressions.log
           grep -F 'r207_signed_batch_requires_the_original_main_window_review_and_vault_epoch ... ok' ../evidence/unit-regressions.log

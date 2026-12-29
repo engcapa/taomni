@@ -1,0 +1,366 @@
+id: TC-AGENT-072
+title: Review a scoped provider cost window and cancel or inspect a daily report
+description: Only a browser fixture is used. It accepts no API credential and produces no network evidence.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 145
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=usage-pricing
+- vault_first_run: qa-agent-072
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="nav-mode-home"]'
+- press: Mod+b
+- wait_for: '[data-testid="home-nav-agents"]'
+- click: '[data-testid="home-nav-agents"]'
+- wait_for: '[data-testid="agents-platform-view"]'
+- click: '[data-testid="fleet-tab-usage"]'
+- wait_for: '[data-testid="fleet-usage-view"]'
+- click: '[data-testid="usage-cost-open"]'
+- wait_for: '[data-testid="usage-cost-project"]'
+- assert_disabled: '[data-testid="usage-cost-review"]'
+- fill:
+    selector: '[data-testid="usage-cost-project"]'
+    value: wrong
+- assert_text:
+    selector: '[data-testid="usage-cost-hint"]'
+    contains: proj_
+- assert_disabled: '[data-testid="usage-cost-review"]'
+- fill:
+    selector: '[data-testid="usage-cost-project"]'
+    value: proj_pause
+- click: '[data-testid="usage-cost-route-manual"]'
+- fill:
+    selector: '[data-testid="usage-cost-route-manual-url"]'
+    value: not-a-url
+- assert_disabled: '[data-testid="usage-cost-review"]'
+- fill:
+    selector: '[data-testid="usage-cost-route-manual-url"]'
+    value: http://127.0.0.1:3131
+- press:
+    selector: '[data-testid="usage-cost-project"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="usage-cost-target"]'
+    contains: api.openai.com/v1/organization/costs
+- assert_text:
+    selector: '[data-testid="usage-cost-target"]'
+    contains: 127.0.0.1:3131
+- assert_text:
+    selector: '[data-testid="usage-cost-exercise"]'
+    contains: No API key
+- assert_not_visible: '[data-testid="usage-cost-key"]'
+- click: '[data-testid="usage-cost-send"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: proj_pause
+- click: '[data-testid="confirm-dialog-cancel"]'
+- assert_text:
+    selector: '[data-testid="usage-cost-status"]'
+    contains: Waiting for your confirmation
+- click: '[data-testid="usage-cost-send"]'
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- click: '[data-testid="confirm-dialog-confirm"]'
+- assert_text:
+    selector: '[data-testid="usage-cost-progress"]'
+    contains: 128 bytes
+- click: '[data-testid="usage-cost-open"]'
+- assert_not_visible: '[data-testid="usage-cost-progress"]'
+- click: '[data-testid="usage-cost-open"]'
+- assert_text:
+    selector: '[data-testid="usage-cost-progress"]'
+    contains: 128 bytes
+- click: '[data-testid="usage-cost-refresh"]'
+- assert_text:
+    selector: '[data-testid="usage-cost-target"]'
+    contains: proj_pause
+- click: '[data-testid="usage-cost-cancel"]'
+- assert_text:
+    selector: '[data-testid="usage-cost-status"]'
+    contains: Request stopped
+- assert_not_visible: '[data-testid="usage-cost-results"]'
+- click: '[data-testid="usage-cost-clear"]'
+- assert_visible: '[data-testid="usage-cost-route-manual-url"]'
+- select_option:
+    selector: '[data-testid="usage-cost-provider"]'
+    value: anthropic
+- assert_text:
+    selector: '[data-testid="usage-cost-hint"]'
+    contains: wrkspc_
+- fill:
+    selector: '[data-testid="usage-cost-project"]'
+    value: wrkspc_daily
+- click: '[data-testid="usage-cost-route-app"]'
+- click: '[data-testid="usage-cost-review"]'
+- assert_text:
+    selector: '[data-testid="usage-cost-target"]'
+    contains: api.anthropic.com/v1/organizations/analytics/cost
+- click: '[data-testid="usage-cost-send"]'
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- click: '[data-testid="confirm-dialog-confirm"]'
+- wait_for: '[data-testid="usage-cost-results"]'
+- assert_text:
+    selector: '[data-testid="usage-cost-results"]'
+    contains: Reported 2 of 7 days
+- assert_text:
+    selector: '[data-testid="usage-cost-results"]'
+    contains: After discounts, before credits
+- assert_text:
+    selector: '[data-testid="usage-cost-results"]'
+    contains: −$0.05
+- assert_text:
+    selector: '[data-testid="usage-cost-results"]'
+    contains: $1.1845
+- assert_text:
+    selector: '[data-testid="usage-cost-results"]'
+    contains: Not reported
+- click: '[data-testid="usage-cost-clear"]'
+- select_option:
+    selector: '[data-testid="usage-cost-provider"]'
+    value: openai
+- click: '[data-testid="usage-cost-route-direct"]'
+- fill:
+    selector: '[data-testid="usage-cost-project"]'
+    value: proj_rejected
+- click: '[data-testid="usage-cost-review"]'
+- click: '[data-testid="usage-cost-send"]'
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- click: '[data-testid="confirm-dialog-confirm"]'
+- assert_text:
+    selector: '[data-testid="usage-cost-status"]'
+    contains: Check the proxy
+- assert_not_visible: '[data-testid="usage-cost-results"]'
+- click: '[data-testid="usage-cost-clear"]'
+- fill:
+    selector: '[data-testid="usage-cost-from"]'
+    value: ''
+- assert_disabled: '[data-testid="usage-cost-review"]'
+- fill:
+    selector: '[data-testid="usage-cost-until"]'
+    value: ''
+- assert_disabled: '[data-testid="usage-cost-review"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Validate the owner, project and manual proxy before any exercise and cancel the confirmation.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-INP-01
+    - UI-INP-06
+    - UI-INP-07
+    - UI-CHK-01
+    - UI-DLG-06
+    - UI-I18N-01
+    actions:
+    - 1
+    - 2
+    - 4
+    - 5
+    - 7
+    - 9
+    - 11
+    - 14
+    - 17
+    - 18
+    - 19
+    - 21
+    - 22
+    - 27
+    - 29
+    checkpoints:
+    - step: 3
+      expectation: The isolated profile is ready.
+    - step: 6
+      expectation: Fleet is available in the home sidebar.
+    - step: 8
+      expectation: The workspace opens.
+    - step: 10
+      expectation: The ledger opens.
+    - step: 12
+      expectation: The owner explicitly opens the cost report.
+    - step: 13
+      expectation: An empty project cannot be submitted.
+    - step: 15
+      expectation: The project prefix is explicit.
+    - step: 16
+      expectation: The wrong provider identifier is rejected.
+    - step: 20
+      expectation: An invalid proxy does not enable a direct request.
+    - step: 23
+      expectation: The origin is fixed by the provider.
+    - step: 24
+      expectation: The reviewed route is the chosen proxy.
+    - step: 25
+      expectation: The browser exercise cannot accept credentials.
+    - step: 26
+      expectation: There is no secret input in preview.
+    - step: 28
+      expectation: The original project is shown.
+    - step: 30
+      expectation: Declining leaves the read unsubmitted.
+    results:
+    - 3
+    - 6
+    - 8
+    - 10
+    - 12
+    - 13
+    - 15
+    - 16
+    - 20
+    - 23
+    - 24
+    - 25
+    - 26
+    - 28
+    - 30
+  - id: R2
+    requirement: Restore only the same progress after reopening, then cancel and clear it.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-DLG-06
+    - UI-FOC-02
+    - UI-I18N-01
+    actions:
+    - 31
+    - 33
+    - 35
+    - 37
+    - 39
+    - 41
+    - 44
+    checkpoints:
+    - step: 32
+      expectation: The decision starts on the safe action.
+    - step: 34
+      expectation: Bytes remain visible without a content length.
+    - step: 36
+      expectation: Closing hides the report.
+    - step: 38
+      expectation: Reopening shows the same in-progress job.
+    - step: 40
+      expectation: Refreshing remains bound to the original project.
+    - step: 42
+      expectation: Cancellation discards the partial body.
+    - step: 43
+      expectation: Partial amounts are never a finished report.
+    - step: 45
+      expectation: The selected manual route remains available.
+    results:
+    - 32
+    - 34
+    - 36
+    - 38
+    - 40
+    - 42
+    - 43
+    - 45
+  - id: R3
+    requirement: Compare the two fixed services, the amount and list price, then fail closed on changed or missing inputs.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-SEL-01
+    - UI-INP-01
+    - UI-CHK-01
+    - UI-DLG-06
+    - UI-I18N-01
+    actions:
+    - 46
+    - 48
+    - 49
+    - 50
+    - 52
+    - 54
+    - 61
+    - 62
+    - 63
+    - 64
+    - 65
+    - 66
+    - 68
+    - 71
+    - 72
+    - 74
+    checkpoints:
+    - step: 47
+      expectation: Claude uses workspace identifiers.
+    - step: 51
+      expectation: The workspace uses the Claude cost endpoint.
+    - step: 53
+      expectation: The decision starts on the safe action.
+    - step: 55
+      expectation: The read completes the verified page sequence.
+    - step: 56
+      expectation: Unknown days are distinguished from explicit zero amounts.
+    - step: 57
+      expectation: The provider basis is explicit.
+    - step: 58
+      expectation: Negative adjustments remain visible.
+    - step: 59
+      expectation: The reported subtotal preserves fractional cents.
+    - step: 60
+      expectation: There is no fabricated zero on missing days.
+    - step: 67
+      expectation: The decision starts on the safe action.
+    - step: 69
+      expectation: A route failure is actionable and cannot silently retry.
+    - step: 70
+      expectation: A previous project never substitutes for a failed one.
+    - step: 73
+      expectation: A missing UTC start day is rejected.
+    - step: 75
+      expectation: A missing end boundary stays invalid.
+    - step: 76
+      expectation: The entire renderer exercise stays free of runtime errors.
+    results:
+    - 47
+    - 51
+    - 53
+    - 55
+    - 56
+    - 57
+    - 58
+    - 59
+    - 60
+    - 67
+    - 69
+    - 70
+    - 73
+    - 75
+    - 76
+  visual:
+  - check: Daily amount and consent usability
+    method: manual
+    reason: Use English, Chinese, both themes, both font endpoints and a narrow view. Check UTC controls, signed adjustments, missing
+      days, long identifiers, indeterminate progress and focus. Use Tab, Space, Return and Escape with and without an active IME.
+      Check delivery through the native macOS menus separately.
+  native:
+  - check: Authorization and transport
+    method: external
+    reason: With separately authorized test organizations, compare same-project UTC windows with provider reports. Keep credentials
+      out of artifacts. Verify TLS, redirects, direct proxy bypass, failed proxies without retry, settings replacement, cancellation
+      before and during page reads, malformed status and pagination, Vault relock and secondary-window denial. Check that neither
+      budget reservations nor per-turn invoices change.
+ui_standard:
+- UI-BTN-01
+- UI-BTN-04
+- UI-CHK-01
+- UI-DLG-06
+- UI-FOC-02
+- UI-I18N-01
+- UI-INP-01
+- UI-INP-06
+- UI-INP-07
+- UI-SEL-01

@@ -1,0 +1,186 @@
+id: TC-AGENT-073
+title: Recover and cancel a native report review before submitting any credential
+description: No admin credentials or external service are required. This path cannot authorize network access.
+modes:
+- native
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 145
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-agent-073
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="nav-mode-home"]'
+- press: Mod+b
+- wait_for: '[data-testid="home-nav-agents"]'
+- click: '[data-testid="home-nav-agents"]'
+- wait_for: '[data-testid="agents-platform-view"]'
+- click: '[data-testid="fleet-tab-usage"]'
+- wait_for: '[data-testid="fleet-usage-view"]'
+- click: '[data-testid="usage-cost-open"]'
+- wait_for: '[data-testid="usage-cost-project"]'
+- assert_disabled: '[data-testid="usage-cost-review"]'
+- click: '[data-testid="usage-cost-route-direct"]'
+- fill:
+    selector: '[data-testid="usage-cost-project"]'
+    value: proj_qa_local_only
+- click: '[data-testid="usage-cost-review"]'
+- assert_text:
+    selector: '[data-testid="usage-cost-target"]'
+    contains: proj_qa_local_only
+- assert_text:
+    selector: '[data-testid="usage-cost-status"]'
+    contains: Waiting for your confirmation
+- assert_visible: '[data-testid="usage-cost-key"]'
+- assert_not_visible: '[data-testid="usage-cost-exercise"]'
+- fill:
+    selector: '[data-testid="usage-cost-key"]'
+    value: invalid-example
+- assert_disabled: '[data-testid="usage-cost-send"]'
+- press:
+    selector: '[data-testid="usage-cost-key"]'
+    key: Escape
+- assert_disabled: '[data-testid="usage-cost-send"]'
+- click: '[data-testid="usage-cost-open"]'
+- click: '[data-testid="usage-cost-open"]'
+- assert_text:
+    selector: '[data-testid="usage-cost-target"]'
+    contains: proj_qa_local_only
+- assert_disabled: '[data-testid="usage-cost-send"]'
+- click: '[data-testid="usage-cost-cancel"]'
+- assert_text:
+    selector: '[data-testid="usage-cost-status"]'
+    contains: Request stopped
+- assert_not_visible: '[data-testid="usage-cost-key"]'
+- assert_not_visible: '[data-testid="usage-cost-results"]'
+- click: '[data-testid="usage-cost-clear"]'
+- assert_visible: '[data-testid="usage-cost-project"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Open the native main-window review and reject an invalid placeholder without contacting a provider.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-INP-01
+    - UI-INP-04
+    - UI-INP-06
+    - UI-CHK-01
+    - UI-KEY-01
+    - UI-I18N-01
+    actions:
+    - 1
+    - 2
+    - 4
+    - 5
+    - 7
+    - 9
+    - 11
+    - 14
+    - 15
+    - 16
+    - 21
+    - 23
+    checkpoints:
+    - step: 3
+      expectation: The isolated profile is ready.
+    - step: 6
+      expectation: Fleet is available in the home sidebar.
+    - step: 8
+      expectation: The workspace opens.
+    - step: 10
+      expectation: The ledger opens.
+    - step: 12
+      expectation: The owner explicitly opens the cost report.
+    - step: 13
+      expectation: An empty project cannot be submitted.
+    - step: 17
+      expectation: The native review is bound to the QA project.
+    - step: 18
+      expectation: Preparing the plan has not started network I/O.
+    - step: 19
+      expectation: Only a native primary window can present the one-use key field.
+    - step: 20
+      expectation: A native build cannot use the browser exercise.
+    - step: 22
+      expectation: A non-credential cannot start any remote read.
+    - step: 24
+      expectation: Escape keeps the empty key unarmed.
+    results:
+    - 3
+    - 6
+    - 8
+    - 10
+    - 12
+    - 13
+    - 17
+    - 18
+    - 19
+    - 20
+    - 22
+    - 24
+  - id: R2
+    requirement: Recover the outstanding native review, cancel it and return to the form with no network request.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-INP-04
+    - UI-I18N-01
+    actions:
+    - 25
+    - 26
+    - 29
+    - 33
+    checkpoints:
+    - step: 27
+      expectation: Reopening reattaches to the same native review.
+    - step: 28
+      expectation: The key is not retained across panel closure.
+    - step: 30
+      expectation: The review is cancelled before submission.
+    - step: 31
+      expectation: The password field disappears.
+    - step: 32
+      expectation: No provider amounts are inferred.
+    - step: 34
+      expectation: Clearing returns to a new query.
+    - step: 35
+      expectation: The native review lifecycle has no runtime errors.
+    results:
+    - 27
+    - 28
+    - 30
+    - 31
+    - 32
+    - 34
+    - 35
+  visual:
+  - check: Daily amount and consent usability
+    method: manual
+    reason: Use English, Chinese, both themes, both font endpoints and a narrow view. Check UTC controls, signed adjustments, missing
+      days, long identifiers, indeterminate progress and focus. Use Tab, Space, Return and Escape with and without an active IME.
+      Check delivery through the native macOS menus separately.
+  native:
+  - check: Authorization and transport
+    method: external
+    reason: With separately authorized test organizations, compare same-project UTC windows with provider reports. Keep credentials
+      out of artifacts. Verify TLS, redirects, direct proxy bypass, failed proxies without retry, settings replacement, cancellation
+      before and during page reads, malformed status and pagination, Vault relock and secondary-window denial. Check that neither
+      budget reservations nor per-turn invoices change.
+ui_standard:
+- UI-BTN-01
+- UI-BTN-04
+- UI-CHK-01
+- UI-I18N-01
+- UI-INP-01
+- UI-INP-04
+- UI-INP-06
+- UI-KEY-01

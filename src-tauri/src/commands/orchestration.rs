@@ -388,6 +388,21 @@ pub(crate) async fn orchestration_document_recover(
 }
 
 #[tauri::command]
+pub(crate) async fn orchestration_cost_report(
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    request: crate::orchestration::cost_report::Request,
+) -> Result<serde_json::Value, String> {
+    crate::orchestration::cost_report::execute(
+        state.core.orchestration.service().clone(),
+        window.label(),
+        request,
+    )
+    .await
+    .map_err(|e| e.message_key)
+}
+
+#[tauri::command]
 pub(crate) async fn orchestration_billing_batch(
     window: WebviewWindow,
     state: State<'_, AppState>,
@@ -637,6 +652,7 @@ pub(super) fn handles(command: &str) -> bool {
             | "orchestration_usage_import_directory"
             | "orchestration_billing_history"
             | "orchestration_billing_batch"
+            | "orchestration_cost_report"
             | "orchestration_cli_receipt"
             | "orchestration_request"
             | "orchestration_subscribe"
@@ -664,6 +680,7 @@ pub(super) fn handle(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
         crate::commands::orchestration::orchestration_usage_import_directory,
         crate::commands::orchestration::orchestration_billing_history,
         crate::commands::orchestration::orchestration_billing_batch,
+        crate::commands::orchestration::orchestration_cost_report,
         crate::commands::orchestration::orchestration_cli_receipt,
         crate::commands::orchestration::orchestration_request,
         crate::commands::orchestration::orchestration_subscribe,

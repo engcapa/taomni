@@ -1,3 +1,4 @@
+import { FleetCostReport } from "./FleetCostReport";
 import { FleetUsageRange } from "./FleetUsageRange";
 import { ledgerWeek } from "../../lib/orchestration/usageCalendar";
 import { useEffect, useState } from "react";
@@ -148,6 +149,7 @@ export function FleetUsageView({ tasks }: FleetUsageViewProps) {
       </div>
 
       {hasLedgerCapability && main && connected && !locked && <FleetBillingImport generation={generation} key={JSON.stringify([generation, epoch])} />}
+      {hasLedgerCapability && main && connected && !locked && <FleetCostReport generation={generation} epoch={epoch} key={JSON.stringify(["cost", generation, epoch])} />}
       {(usageSummary?.pricingStale || usageSummary?.pricingUnverified) && (
         <div
           role="status"

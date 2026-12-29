@@ -17392,6 +17392,94 @@ controls:
   selector: '[data-testid="usage-batch-hint"]'
   kind: display
   optional: true
+- id: usage-cost-open
+  selector: '[data-testid="usage-cost-open"]'
+  kind: interactive
+  optional: true
+- id: usage-cost-refresh
+  selector: '[data-testid="usage-cost-refresh"]'
+  kind: interactive
+  optional: true
+- id: usage-cost-provider
+  selector: '[data-testid="usage-cost-provider"]'
+  kind: interactive
+  optional: true
+- id: usage-cost-project
+  selector: '[data-testid="usage-cost-project"]'
+  kind: interactive
+  optional: true
+- id: usage-cost-from
+  selector: '[data-testid="usage-cost-from"]'
+  kind: interactive
+  optional: true
+- id: usage-cost-until
+  selector: '[data-testid="usage-cost-until"]'
+  kind: interactive
+  optional: true
+- id: usage-cost-route-direct
+  selector: '[data-testid="usage-cost-route-direct"]'
+  kind: interactive
+  optional: true
+- id: usage-cost-route-app
+  selector: '[data-testid="usage-cost-route-app"]'
+  kind: interactive
+  optional: true
+- id: usage-cost-route-manual
+  selector: '[data-testid="usage-cost-route-manual"]'
+  kind: interactive
+  optional: true
+- id: usage-cost-route-manual-url
+  selector: '[data-testid="usage-cost-route-manual-url"]'
+  kind: interactive
+  optional: true
+- id: usage-cost-review
+  selector: '[data-testid="usage-cost-review"]'
+  kind: interactive
+  optional: true
+- id: usage-cost-send
+  selector: '[data-testid="usage-cost-send"]'
+  kind: interactive
+  optional: true
+- id: usage-cost-cancel
+  selector: '[data-testid="usage-cost-cancel"]'
+  kind: interactive
+  optional: true
+- id: usage-cost-clear
+  selector: '[data-testid="usage-cost-clear"]'
+  kind: interactive
+  optional: true
+- id: usage-cost-hint
+  selector: '[data-testid="usage-cost-hint"]'
+  kind: display
+  optional: true
+- id: usage-cost-target
+  selector: '[data-testid="usage-cost-target"]'
+  kind: display
+  optional: true
+- id: usage-cost-status
+  selector: '[data-testid="usage-cost-status"]'
+  kind: display
+  optional: true
+- id: usage-cost-progress
+  selector: '[data-testid="usage-cost-progress"]'
+  kind: display
+  optional: true
+- id: usage-cost-results
+  selector: '[data-testid="usage-cost-results"]'
+  kind: display
+  optional: true
+- id: usage-cost-exercise
+  selector: '[data-testid="usage-cost-exercise"]'
+  kind: display
+  optional: true
+- id: usage-cost-error
+  selector: '[data-testid="usage-cost-error"]'
+  kind: display
+  optional: true
+- id: usage-cost-key
+  selector: '[data-testid="usage-cost-key"]'
+  kind: interactive
+  optional: true
 - id: usage-billing-history
   selector: '[data-testid="usage-billing-history"]'
   kind: interactive
@@ -17742,6 +17830,10 @@ R78 由 `TC-AGENT-005` R3 核对同一派发的多张审批单、边界按钮和
 R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013` 要求完整目录、旧确认、分批保护和实际 CLI 的原生回执。
 
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
+
+R212–R216 `TC-AGENT-073` 原生 QA 主窗口用无效占位符检查复核、密钥字段、重开和取消，不提交读取请求。
+
+R212–R216 `TC-AGENT-072` 用浏览器样例核对服务商范围、代理、取消、重开、UTC 日缺失、金额与失败。实际报表和网络需独立取证。
 
 R207–R211 `TC-AGENT-071` 覆盖批量签名账单的来源及逐行校验、双向更正、取消、错序回执拒绝与重新确认。仅托管原生场景可核对到账、Vault 权限与写事务。
 

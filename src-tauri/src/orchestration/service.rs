@@ -37,6 +37,7 @@ pub struct OrchestrationService {
     pub(super) worker_sessions: super::worker_sessions::Manager,
     pub(super) session_grants: Mutex<super::session_grants::Grants>,
     pub(super) sqlite_object_read: Mutex<()>,
+    pub(super) cost_reports: super::cost_report::Reports,
     pub(super) billing_review: Mutex<Option<super::billing_receipts::batch::Review>>,
     pub(crate) live_reads: Option<super::live_reads::LiveReads>,
     pub(crate) leases: super::ipc::ProxyLeaseRegistry,
@@ -86,6 +87,7 @@ impl OrchestrationService {
             session_grants: Mutex::default(),
             sqlite_object_read: Mutex::default(),
             billing_review: Mutex::default(),
+            cost_reports: Default::default(),
             leases: Default::default(),
             store: Mutex::new(store),
             scan_jobs: Default::default(),
@@ -133,6 +135,7 @@ impl OrchestrationService {
             session_grants: Mutex::default(),
             sqlite_object_read: Mutex::default(),
             billing_review: Mutex::default(),
+            cost_reports: Default::default(),
             leases: Default::default(),
             store: Mutex::new(store),
             scan_jobs: Default::default(),
@@ -177,6 +180,7 @@ impl OrchestrationService {
             session_grants: Mutex::default(),
             sqlite_object_read: Mutex::default(),
             billing_review: Mutex::default(),
+            cost_reports: Default::default(),
             leases: Default::default(),
             store: Mutex::new(store),
             scan_jobs: Default::default(),
@@ -386,6 +390,10 @@ impl OrchestrationService {
         #[cfg(target_os = "linux")]
         self.pty_sessions.revoke();
         self.worker_sessions.revoke();
+        self.cost_reports.revoke();
+        if let Ok(mut review) = self.billing_review.lock() {
+            *review = None;
+        }
         self.scan_jobs.cancel_all();
         self.previews.close();
         if let Ok(mut grants) = self.session_grants.lock() {
@@ -516,6 +524,10 @@ impl OrchestrationService {
         #[cfg(target_os = "linux")]
         self.pty_sessions.revoke();
         self.worker_sessions.revoke();
+        self.cost_reports.revoke();
+        if let Ok(mut review) = self.billing_review.lock() {
+            *review = None;
+        }
         self.scan_jobs.cancel_all();
         self.previews.close();
         if let Ok(mut grants) = self.session_grants.lock() {

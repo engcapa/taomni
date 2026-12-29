@@ -111,7 +111,7 @@ tauri-plugin-updater = "2"
 tauri-plugin-process = "2"
 tauri-plugin-shell = "2"
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+serde_json = { version = "1", features = ["raw_value"] }
 taomni-asr-models = { path = "crates/taomni-asr-models" }
 taomni-local-voice-api = { path = "crates/taomni-local-voice-api" }
 taomni-local-voice-engine = { path = "plugins/ai-voice-local/engine", optional = true }
