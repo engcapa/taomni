@@ -121,7 +121,8 @@ export function subscriptionFixture(
       ...(["bulk", "bulk-limit"].includes(new URLSearchParams(window.location.search).get("signedCycle") ?? "")
         ? ["billing.sharedBoundary", "billing.triggerBoundary", "billing.periodScan"] : []),
       ...(["sources", "sources-mismatch"].includes(new URLSearchParams(window.location.search).get("signedCycle") ?? "")
-        ? ["billing.sharedBoundary", "billing.triggerBoundary", "billing.periodScan", "billing.sourceBoundary"] : []),
+        ? ["billing.sharedBoundary", "billing.triggerBoundary", "billing.periodScan", "billing.sourceBoundary",
+          ...(new URLSearchParams(window.location.search).get("periodWindows") ? ["billing.periodWindows"] : [])] : []),
       ...(new URLSearchParams(window.location.search).get("signedCycle") === "trigger" ? ["billing.sharedBoundary", "billing.triggerBoundary"] : [])] } : {}),
     generation: state.generation,
     watermarkSeq: String(state.seq),

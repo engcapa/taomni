@@ -303,6 +303,7 @@ impl OrchestrationStore {
                 "billing.sharedBoundary".into(),
                 "billing.triggerBoundary".into(),
                 "billing.periodScan".into(),
+                "billing.periodWindows".into(),
                 "p3.controls".into(),
                 "run.tools".into(),
                 #[cfg(unix)]

@@ -74,14 +74,9 @@ pub(super) fn project(
         let before = &account.previous;
         let current = &account.current;
         let identity = &current.identity;
-        let issuer = hex::encode(fingerprint(&json!([
-            "taomni.subscription.issuer-alias.v1",
-            current.profile_generation,
-            identity.provider,
-            identity.issuer
-        ])));
+        let issuer = super::issuer_alias(current);
         let mut row = json!({
-            "provider":identity.provider, "issuerAlias":&issuer[..16],
+            "provider":identity.provider, "issuerAlias":issuer,
             "accountAlias":identity.account_alias(&current.profile_generation),
             "currency":current.currency, "planId":current.plan_id, "turns":account.turns,
             "previousRevision":before.revision.to_string(), "revision":current.revision.to_string(),

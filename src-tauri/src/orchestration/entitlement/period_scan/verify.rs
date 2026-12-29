@@ -11,7 +11,11 @@ use rusqlite::params;
 use serde_json::{Value, json};
 
 impl Intent {
-    fn context<'a>(&'a self, owner: &'a OrchestrationService, lease: &Lease) -> Context<'a> {
+    pub(super) fn context<'a>(
+        &'a self,
+        owner: &'a OrchestrationService,
+        lease: &Lease,
+    ) -> Context<'a> {
         Context {
             instance: owner.instance_id(),
             epoch: lease.epoch,
@@ -36,7 +40,7 @@ impl Intent {
     }
 }
 
-fn count(s: &OrchestrationStore, scope: &str, reset: i64) -> Result<usize> {
+pub(super) fn count(s: &OrchestrationStore, scope: &str, reset: i64) -> Result<usize> {
     s.conn
         .query_row(
             "SELECT COUNT(*) FROM budget_reservations

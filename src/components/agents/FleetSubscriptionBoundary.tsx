@@ -9,6 +9,7 @@ import { useOrchestrationStore as fleet } from "../../stores/orchestrationStore"
 import { useVaultStore as vault } from "../../stores/vaultStore";
 import { Button } from "../ui/Button";
 import { useDeadline } from "./FleetApproval";
+import { FleetPeriodWindows } from "./FleetPeriodWindows";
 import { FleetPeriodSources, sourceConsents, validSources, type SourceBoundary } from "./FleetPeriodSources";
 import type { Budget } from "./budgetPeriod";
 
@@ -333,6 +334,9 @@ export function useSubscriptionBoundary({ runId, trigger, generation, epoch, bud
     {sourceOffer && <Button data-testid="fleet-period-source-dismiss" onClick={stop}>
       {t("orchestration.periodSourcesDismiss")}
     </Button>}
+    {shared && (!!direct || scopeKey === "run:" + runId) && budget?.resetAtMs && scopeKey && renewalReview
+      && <FleetPeriodWindows key={key} generation={generation} epoch={epoch} budget={budget}
+        target={{ ...(direct ? { trigger: direct } : { runId }), scopeKey, renewalReview, resetAtMs: budget.resetAtMs }} />}
   </div> : null;
   return {
     control, busy, selected, pending, expired: (selected || pending) && expired,

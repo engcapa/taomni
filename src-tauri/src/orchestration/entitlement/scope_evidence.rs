@@ -259,17 +259,36 @@ impl Accumulator {
         turns(s, scope, reset, &self.origin, self.position.as_ref(), limit)
     }
 
-    pub(super) fn add(
+    // Every comparison uses the full independent-source ownership check,
+    // including the dispatch login witness. The signed calendar itself is
+    // checked against the exact account report in the read-only collector.
+    pub(super) fn track_window(
         &mut self,
         s: &OrchestrationStore,
         scope: &str,
-        reset: i64,
+        now: i64,
+        turn: Turn,
+        bill: &Statement,
+    ) -> Result<Option<u128>> {
+        self.track(s, scope, now, Grouping::Separate, turn, bill)
+    }
+
+    pub(super) fn window_proof(self) -> (String, Option<usize>) {
+        (
+            hex::encode(self.digest.finalize()),
+            self.registration.map(|r| r.count()),
+        )
+    }
+
+    fn track(
+        &mut self,
+        s: &OrchestrationStore,
+        scope: &str,
         now: i64,
         grouping: Grouping,
         turn: Turn,
-        bill: Statement,
-    ) -> Result<bool> {
-        let accounts = &mut self.accounts;
+        bill: &Statement,
+    ) -> Result<Option<u128>> {
         let digest = &mut self.digest;
         let origin = &self.origin;
         let (Some(raw), Some(agent), Some(revision), Some(received)) = (
@@ -278,17 +297,16 @@ impl Accumulator {
             turn.revision,
             turn.received,
         ) else {
-            return Ok(false);
+            return Ok(None);
         };
         if !origin.matches(s, &turn, self.run.as_deref(), scope)? {
-            return Ok(false);
+            return Ok(None);
         }
         if bill.profile_generation != s.generation()
             || bill.dispatch_id != turn.dispatch
             || bill.reservation_turn_id != turn.turn
             || bill.revision != revision
             || bill.issued_at_ms > now
-            || bill.cycle_end_ms != reset
             || !resolve_provider_model(agent, None)
                 .is_ok_and(|m| m.provider_instance == bill.identity.provider)
             || !resolve_provider_model(&origin.lead, None).is_ok_and(|m| {
@@ -299,17 +317,17 @@ impl Accumulator {
                 }
             })
         {
-            return Ok(false);
+            return Ok(None);
         }
         let (_, amount) = bill.validate(s, received)?;
-        if !accepted_charge(s, &bill, amount)? {
-            return Ok(false);
+        if !accepted_charge(s, bill, amount)? {
+            return Ok(None);
         }
         if let Some(live) = &mut self.registration {
             let Some(proof) =
-                live.verify(s, turn.run.as_deref().ok_or_else(invalid)?, &bill, scope)?
+                live.verify(s, turn.run.as_deref().ok_or_else(invalid)?, bill, scope)?
             else {
-                return Ok(false);
+                return Ok(None);
             };
             digest.update(proof.as_bytes());
         } else if grouping == Grouping::Separate {
@@ -317,13 +335,43 @@ impl Accumulator {
             // A different Run must be reviewed under its own exact target.
             let actual = turn.run.as_deref().ok_or_else(invalid)?;
             if self.run.as_deref() != Some(actual) {
-                return Ok(false);
+                return Ok(None);
             }
-            let Some(proof) = source_boundary::run_proof(s, actual, &bill)? else {
-                return Ok(false);
+            let Some(proof) = source_boundary::run_proof(s, actual, bill)? else {
+                return Ok(None);
             };
             digest.update(proof);
         }
+        self.position = Some((turn.dispatch, turn.turn));
+        digest.update(
+            serde_json::json!([
+                turn.run,
+                turn.trigger,
+                turn.schedule,
+                received,
+                hex::encode(Sha256::digest(raw.as_bytes()))
+            ])
+            .to_string(),
+        );
+
+        Ok(Some(amount))
+    }
+
+    pub(super) fn add(
+        &mut self,
+        s: &OrchestrationStore,
+        scope: &str,
+        reset: i64,
+        now: i64,
+        grouping: Grouping,
+        turn: Turn,
+        bill: Statement,
+    ) -> Result<bool> {
+        if bill.cycle_end_ms != reset || self.track(s, scope, now, grouping, turn, &bill)?.is_none()
+        {
+            return Ok(false);
+        }
+        let accounts = &mut self.accounts;
         let alias = bill.identity.account_alias(s.generation());
         if !accounts.contains_key(&alias) {
             if accounts.len() >= MAX_ACCOUNTS
@@ -358,19 +406,7 @@ impl Accumulator {
         if !account.matches(&bill) {
             return Ok(false);
         }
-        self.position = Some((turn.dispatch, turn.turn));
         account.turns += 1;
-        digest.update(
-            serde_json::json!([
-                turn.run,
-                turn.trigger,
-                turn.schedule,
-                received,
-                hex::encode(Sha256::digest(raw.as_bytes()))
-            ])
-            .to_string(),
-        );
-
         Ok(true)
     }
 

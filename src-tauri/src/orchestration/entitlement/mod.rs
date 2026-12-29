@@ -99,6 +99,11 @@ fn changed() -> OrchestrationError {
 impl Balance {
     fn verified(store: &OrchestrationStore, raw: &str, received: i64) -> Result<Self> {
         let bill: Self = authenticate(raw)?;
+        bill.validate(store, received)
+    }
+
+    fn validate(self, store: &OrchestrationStore, received: i64) -> Result<Self> {
+        let bill = self;
         let i = &bill.identity;
         if bill.profile_generation != store.generation()
             || bill.revision < 1
@@ -132,14 +137,27 @@ impl Balance {
         Ok(bill)
     }
 
-    fn series(&self) -> String {
+    fn series_for(generation: &str, identity: &Identity, plan: &str) -> String {
         hex::encode(fingerprint(&json!([
-            self.profile_generation,
-            self.identity.issuer,
-            self.identity.provider,
-            self.identity.account,
-            self.plan_id
+            generation,
+            identity.issuer,
+            identity.provider,
+            identity.account,
+            plan
         ])))
+    }
+
+    fn series(&self) -> String {
+        Self::series_for(&self.profile_generation, &self.identity, &self.plan_id)
+    }
+
+    fn statement_cycle(bill: &Statement) -> Result<String> {
+        let plan = &bill.subscription.as_ref().ok_or_else(invalid)?.plan_id;
+        let series = Self::series_for(&bill.profile_generation, &bill.identity, plan);
+        Ok(hex::encode(fingerprint(&json!([
+            series,
+            bill.cycle_start_ms
+        ]))))
     }
 
     fn cycle(&self) -> String {
@@ -178,6 +196,9 @@ enum Action {
     },
     PeriodScan {
         operation: boundary::period_scan::Operation,
+    },
+    PeriodWindows {
+        operation: boundary::period_scan::windows::Operation,
     },
     Inbox {
         operation: inbox::Operation,
@@ -270,6 +291,10 @@ pub(crate) fn execute(
         let result = comparison_scan::execute(owner, epoch, operation)?;
         return Ok(json!({"generation":generation,"result":result}));
     }
+    if let Action::PeriodWindows { operation } = &request.action {
+        let result = boundary::period_scan::windows::execute(owner, epoch, operation)?;
+        return Ok(json!({"generation":generation,"result":result}));
+    }
     if let Action::PeriodScan { operation } = &request.action {
         let result = boundary::period_scan::execute(owner, epoch, operation)?;
         return Ok(json!({"generation":generation,"result":result}));
@@ -282,7 +307,7 @@ pub(crate) fn execute(
         if generation!=s.generation() {return Err(changed());}
         let now=now_ms();
         match request.action {
-            Action::Inbox{..}|Action::PeriodScan{..}|Action::ComparisonScan{..}=>Err(invalid()),
+            Action::Inbox{..}|Action::PeriodWindows{..}|Action::PeriodScan{..}|Action::ComparisonScan{..}=>Err(invalid()),
             Action::History{cursor}=>ledger::history(s,cursor),
             Action::Boundary{run_id,scope_key,renewal_review,include_accounts} =>
                 boundary::offer(s,owner,epoch,now,boundary::Target::Run(&run_id),&scope_key,&renewal_review,include_accounts),

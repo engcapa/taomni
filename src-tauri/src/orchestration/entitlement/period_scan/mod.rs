@@ -20,6 +20,7 @@ use serde_json::{Value, json};
 use verify::{Candidate, Job, Start};
 
 mod verify;
+pub(in crate::orchestration::billing_receipts::entitlement) mod windows;
 
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(untagged, rename_all_fields = "camelCase", deny_unknown_fields)]
@@ -71,6 +72,7 @@ enum Phase {
 #[derive(Default)]
 pub(in crate::orchestration) struct Manager {
     periods: Queue<Phase>,
+    windows: Queue<Box<windows::Job>>,
     pub(in crate::orchestration::billing_receipts::entitlement) comparisons:
         Queue<Box<comparison_scan::Job>>,
 }
@@ -78,6 +80,7 @@ pub(in crate::orchestration) struct Manager {
 impl Manager {
     pub(in crate::orchestration) fn revoke(&self) {
         self.periods.revoke();
+        self.windows.revoke();
         self.comparisons.revoke();
     }
 

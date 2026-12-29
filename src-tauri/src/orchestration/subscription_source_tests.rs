@@ -1,5 +1,8 @@
 //! Explicit opt-in to dates only. Fixtures supply separate trust tuples and
 //! stored dispatch evidence. No provider account is contacted by these tests.
+#[path = "subscription_window_tests.rs"]
+mod window_tests;
+
 use super::super::super::group_tests::{Another, lookup};
 use super::*;
 

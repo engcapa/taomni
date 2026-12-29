@@ -3,7 +3,7 @@ import { fields, uuid } from "./workerOperation";
 
 type Trigger = { id: string; kind: string; projectId: string };
 type Target = { runId: string } | { trigger: Trigger };
-type Request = Target & { scopeKey: string; renewalReview: string };
+export type PeriodRequest = Target & { scopeKey: string; renewalReview: string };
 export type PeriodProgress = { ticket: string; checked: number; turns: number; expiresAtMs: number };
 type Result<T> = { status: "standard" | "absent" | "limit"; turns: number }
   | { status: "scanning"; progress: PeriodProgress }
@@ -16,7 +16,7 @@ type Reply<T> = PeriodProgress & {
 export const PERIOD_LIMIT = 1024;
 const PAGE = 16;
 
-function same(target: Target, selected: Request) {
+export function samePeriodTarget(target: Target, selected: PeriodRequest) {
   if (!fields(target, 1)) return false;
   return "runId" in selected ? "runId" in target && target.runId === selected.runId
     : "trigger" in target && fields(target.trigger, 3) && target.trigger.id === selected.trigger.id
@@ -49,13 +49,13 @@ export function checkedProgress(value: PeriodProgress, previous?: PeriodProgress
 
 // Each step must belong to the same profile, exact funding target and
 // closing ledger. Progress receipts never carry dates or signed projections.
-export async function scanPeriod<T>(generation: string, selected: Request, previous?: PeriodProgress, separate = false): Promise<Result<T>> {
+export async function scanPeriod<T>(generation: string, selected: PeriodRequest, previous?: PeriodProgress, separate = false): Promise<Result<T>> {
   const { scopeKey, renewalReview } = selected;
   const target = "runId" in selected ? { runId: selected.runId } : { trigger: selected.trigger };
   const result = await request<Reply<T>>(generation, previous
     ? { type: "advance", ticket: previous.ticket, checked: previous.checked }
     : { type: separate ? "beginSources" : "begin", target, scopeKey, renewalReview });
-  if (!result || result.scopeKey !== scopeKey || result.renewalReview !== renewalReview || !same(result.target, selected)
+  if (!result || result.scopeKey !== scopeKey || result.renewalReview !== renewalReview || !samePeriodTarget(result.target, selected)
     || (separate ? result.separateSources !== true : "separateSources" in result)
     || result.limit !== PERIOD_LIMIT || !Number.isSafeInteger(result.turns) || result.turns < 0
     || (previous && previous.turns !== result.turns)) throw new Error();

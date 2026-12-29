@@ -50,6 +50,8 @@ let budgets = seedBudgets();
 
 export function resetBudgetRenewalFixture() {
   scan = undefined;
+  windowScan = undefined;
+  invalidWindowShown = false;
   budgets = seedBudgets(); archivedEnabled = true; legacyReviewed = false; legacyEnabled = true;
 }
 
@@ -94,6 +96,82 @@ const sources = () => signedCycle() === "sources" || signedCycle() === "sources-
 const bulk = () => sources() || signedCycle() === "bulk" || signedCycle() === "bulk-limit";
 const sampleGroup = [{ ...accounts[0], turns: 61 }, { ...accounts[1], turns: 70 }];
 const bulkReview = (scope: string) => (scope === scopeKey ? "7" : "8").repeat(64);
+
+// Read-only window comparisons are intentionally disjoint from scan, the
+// in-memory date approval fixture above. No comparison ID can renew a plan.
+let windowScan: (Scan & { resetAtMs: number; limit: number }) | undefined;
+let invalidWindowShown = false;
+
+function windowRows(state: Scan) {
+  const trigger = state.scopeKey !== scopeKey;
+  const aligned = signedCycle() === "sources";
+  const one = {
+    provider: "claude-code", issuerAlias: "a".repeat(16), accountAlias: accounts[0].accountAlias,
+    planId: "monthly", currency: "USD", revision: "3", turns: trigger ? 61 : 1, held: 0, unmatched: 0, newer: 0, afterReset: 0,
+    startMs: aligned ? Date.UTC(2019, 0, 1) : Date.UTC(2019, 11, 1), endMs: aligned ? expiredAt : Date.UTC(2019, 11, 25),
+    observedAtMs: aligned ? expiredAt - 60000 : Date.UTC(2019, 11, 24),
+    grossNano: "1500000000", discountNano: "125000000", netNano: "1000000000",
+    throughReportNano: "375000000", afterReportNano: "0",
+    usedNano: "500000000", remainingNano: "100000000", grantedNano: "600000000",
+    comparison: "reportHigher", differenceNano: "125000000",
+  };
+  const held = new URLSearchParams(window.location.search).get("pendingTurns") === "1" ? 1 : 0;
+  const later = {
+    ...one, startMs: one.endMs, endMs: Date.UTC(2020, 0, 25), observedAtMs: Date.UTC(2020, 0, 2),
+    revision: "1", turns: 1, held, newer: 1, afterReset: 1,
+    grossNano: "750000000", discountNano: "0", netNano: "250000000",
+    throughReportNano: "0", afterReportNano: "500000000", usedNano: "0",
+    remainingNano: "1000000000", grantedNano: "1000000000", comparison: "equal", differenceNano: "0",
+  };
+  const other = {
+    ...one, issuerAlias: "b".repeat(16), accountAlias: accounts[1].accountAlias,
+    provider: trigger ? "claude-code" : "codex", currency: "EUR", planId: "studio",
+    turns: state.turns - one.turns - Number(!aligned), held, revision: "7",
+    startMs: aligned ? one.startMs : Date.UTC(2019, 11, 9),
+    endMs: aligned ? expiredAt : Date.UTC(2020, 0, 9), observedAtMs: expiredAt - 30000,
+    grossNano: "2000000000", discountNano: "250000000", netNano: "1249999999",
+    throughReportNano: "500000001", usedNano: "500000000", remainingNano: "500000001", grantedNano: "1000000001",
+    comparison: "scopeHigher", differenceNano: "1",
+  };
+  return { accounts: 2, occurrences: trigger ? 21 : null, windows: aligned ? [one, other] : [one, later, other] };
+}
+
+export function periodWindowExample(operation: Record<string, unknown>) {
+  const mode = new URLSearchParams(window.location.search).get("periodWindows");
+  if (!budgetRenewalFixtureActive() || !sources() || !mode) throw new Error();
+  if (operation.type === "begin") {
+    const key = String(operation.scopeKey);
+    const current = budgets.get(key);
+    const target = operation.target as Record<string, unknown>;
+    if (!current || current.resetAtMs !== expiredAt || operation.renewalReview !== current.renewalReview
+      || Object.keys(target).length !== 1 || (key === scopeKey ? target.runId !== "run-billing-1"
+        : !matchSchedule(key, target.trigger))) throw new Error();
+    const header = { scopeKey: key, target, renewalReview: current.renewalReview, resetAtMs: expiredAt, limit: 1024 };
+    if (mode === "limit") return { ...header, status: "limit", turns: 1025 };
+    windowScan = { ...header, turns: key === scopeKey ? 3 : 133, checked: 0, ticket: crypto.randomUUID(), expiresAtMs: Date.now() + 300000 };
+    return { ...windowScan, status: "scanning" };
+  }
+  const state = windowScan;
+  if (!state || state.ticket !== operation.ticket || state.expiresAtMs <= Date.now()) throw new Error();
+  if (operation.type === "cancel") {
+    windowScan = undefined;
+    return { status: "cancelled", ticket: operation.ticket };
+  }
+  if (operation.type !== "advance" || state.checked !== operation.checked) throw new Error();
+  state.checked = Math.min(state.checked + 16, state.turns);
+  if (state.checked < state.turns) return { ...state, status: "scanning" };
+  windowScan = undefined;
+  if (mode === "absent") {
+    return { status: "absent", scopeKey: state.scopeKey, target: state.target,
+      renewalReview: state.renewalReview, resetAtMs: expiredAt, turns: state.turns, limit: 1024 };
+  }
+  const comparison = windowRows(state);
+  if (mode === "stale" && !invalidWindowShown) {
+    invalidWindowShown = true;
+    comparison.windows[0].differenceNano = "0";
+  }
+  return { ...state, status: "compared", comparison };
+}
 
 function sourceExample(current: Scan) {
   const direct = current.scopeKey === scopeKey;

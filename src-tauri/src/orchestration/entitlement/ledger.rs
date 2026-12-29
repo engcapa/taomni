@@ -69,7 +69,11 @@ impl Fact {
         })
     }
     fn check(&self, s: &OrchestrationStore) -> Result<Balance> {
-        let balance = Balance::verified(s, &self.raw, self.received)?;
+        self.authenticate()?.validate(s, self.received)
+    }
+
+    fn authenticate(&self) -> Result<Balance> {
+        let balance: Balance = super::authenticate(&self.raw)?;
         if balance.cycle() != self.cycle
             || balance.series() != self.series
             || balance.revision != self.revision
@@ -87,7 +91,44 @@ pub(super) struct Latest {
     pub(super) raw: String,
 }
 
+// The issued balance and its indexed fields are authenticated without a
+// SQLite guard. Session and credential ownership are checked under the next
+// guard before any caller may use the signed amounts.
+pub(super) struct Captured(Fact);
+
+pub(super) struct Issued {
+    balance: Balance,
+    raw: String,
+    received: i64,
+}
+
+impl Captured {
+    pub fn authenticate(self) -> Result<Issued> {
+        let balance = self.0.authenticate()?;
+        Ok(Issued {
+            balance,
+            raw: self.0.raw,
+            received: self.0.received,
+        })
+    }
+}
+
+impl Issued {
+    pub fn check(self, s: &OrchestrationStore) -> Result<Latest> {
+        Ok(Latest {
+            balance: self.balance.validate(s, self.received)?,
+            raw: self.raw,
+        })
+    }
+}
+
 pub(super) fn latest(s: &OrchestrationStore, cycle: &str) -> Result<Option<Latest>> {
+    capture(s, cycle)?
+        .map(|row| row.authenticate()?.check(s))
+        .transpose()
+}
+
+pub(super) fn capture(s: &OrchestrationStore, cycle: &str) -> Result<Option<Captured>> {
     if cycle.len() != 64 || !cycle.bytes().all(|v| v.is_ascii_hexdigit()) {
         return Err(invalid());
     }
@@ -100,14 +141,7 @@ pub(super) fn latest(s: &OrchestrationStore, cycle: &str) -> Result<Option<Lates
         )
         .optional()
         .map_err(|_| invalid())?;
-    current
-        .map(|f| {
-            Ok(Latest {
-                balance: f.check(s)?,
-                raw: f.raw,
-            })
-        })
-        .transpose()
+    Ok(current.map(Captured))
 }
 
 pub(super) struct Change {

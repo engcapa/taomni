@@ -3969,6 +3969,15 @@
 - `[data-testid="fleet-period-turns"]` — display [optional] — F-WS-6.fleet-period-turns
 - `[data-testid="fleet-automation-renew-confirm"]` — interactive [optional] — F-WS-6.fleet-automation-renew-confirm
 - `[data-testid="fleet-automation-renew"]` — interactive [optional] — F-WS-6.fleet-automation-renew
+- `[data-testid="fleet-windows-read"]` — interactive [optional] — F-WS-6.fleet-windows-read
+- `[data-testid="fleet-windows-dismiss"]` — interactive [optional] — F-WS-6.fleet-windows-dismiss
+- `[data-testid="fleet-windows-start"]` — interactive [optional] — F-WS-6.fleet-windows-start
+- `[data-testid="fleet-windows-progress"]` — display [optional] — F-WS-6.fleet-windows-progress
+- `[data-testid="fleet-windows-stopped"]` — display [optional] — F-WS-6.fleet-windows-stopped
+- `[data-testid="fleet-windows-error"]` — display [optional] — F-WS-6.fleet-windows-error
+- `[data-testid="fleet-windows-absent"]` — display [optional] — F-WS-6.fleet-windows-absent
+- `[data-testid="fleet-windows-limit"]` — display [optional] — F-WS-6.fleet-windows-limit
+- `[data-testid="fleet-windows-result"]` — display [optional] — F-WS-6.fleet-windows-result
 - `[data-testid="fleet-period-lookup"]` — interactive [optional] — F-WS-6.fleet-period-lookup
 - `[data-testid="fleet-period-accounts"]` — display [optional] — F-WS-6.fleet-period-accounts
 - `[data-testid="fleet-period-trigger"]` — display [optional] — F-WS-6.fleet-period-trigger

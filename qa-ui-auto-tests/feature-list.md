@@ -16447,6 +16447,42 @@ controls:
   selector: '[data-testid="fleet-automation-renew"]'
   kind: interactive
   optional: true
+- id: fleet-windows-read
+  selector: '[data-testid="fleet-windows-read"]'
+  kind: interactive
+  optional: true
+- id: fleet-windows-dismiss
+  selector: '[data-testid="fleet-windows-dismiss"]'
+  kind: interactive
+  optional: true
+- id: fleet-windows-start
+  selector: '[data-testid="fleet-windows-start"]'
+  kind: interactive
+  optional: true
+- id: fleet-windows-progress
+  selector: '[data-testid="fleet-windows-progress"]'
+  kind: display
+  optional: true
+- id: fleet-windows-stopped
+  selector: '[data-testid="fleet-windows-stopped"]'
+  kind: display
+  optional: true
+- id: fleet-windows-error
+  selector: '[data-testid="fleet-windows-error"]'
+  kind: display
+  optional: true
+- id: fleet-windows-absent
+  selector: '[data-testid="fleet-windows-absent"]'
+  kind: display
+  optional: true
+- id: fleet-windows-limit
+  selector: '[data-testid="fleet-windows-limit"]'
+  kind: display
+  optional: true
+- id: fleet-windows-result
+  selector: '[data-testid="fleet-windows-result"]'
+  kind: display
+  optional: true
 - id: fleet-period-lookup
   selector: '[data-testid="fleet-period-lookup"]'
   kind: interactive
@@ -18807,6 +18843,8 @@ R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013
 R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中断回滚、原 WAL 保留和冻结历史。完整归档、三端重启与 Windows 句柄需要相同版本的原生回执。
 
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
+
+R411–R415 的 TC-AGENT-113 覆盖同一本机预算下不同签发方、账户和 UTC 账期的原币核对，区分观察后收费、抵扣差额和在途未决。保留日期审批，核对大批量定时账期取消、错配重试、缺失和超限。真实授权、签名原件、原生撤权及持续交付仍待取证。
 
 R406–R410 的 TC-AGENT-112 覆盖模型响应计量、原登录用量、本机日志与账单分列，缺失、错配、翻页、切换提供商及取消。真实 Claude 和 Codex 计量与已签账单仍需授权验证。
 

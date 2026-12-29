@@ -55,6 +55,16 @@ struct Member {
     turns: usize,
 }
 
+fn issuer_alias(current: &Balance) -> String {
+    hex::encode(fingerprint(&json!([
+        "taomni.subscription.issuer-alias.v1",
+        current.profile_generation,
+        current.identity.provider,
+        current.identity.issuer
+    ])))[..16]
+        .to_owned()
+}
+
 struct Selection {
     accounts: Vec<Account>,
     digest: String,
