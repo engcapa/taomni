@@ -532,6 +532,7 @@
 - `[data-testid="html-pending-relocate"]` — interactive [optional] — F-BROWSER-1.html-pending-relocate
 - `[data-testid="html-pending-remove"]` — interactive [optional] — F-BROWSER-1.html-pending-remove
 - `[data-testid="html-readonly-reason"]` — display [optional] — F-BROWSER-1.html-readonly-reason
+- `[data-testid="html-source-readonly"]` — display [optional] — F-BROWSER-1.html-source-readonly
 - `[data-testid="html-return-entry"]` — interactive [optional] — F-BROWSER-1.html-return-entry
 - `[data-testid="html-stage"]` — display [optional] — F-BROWSER-1.html-stage
 - `[data-testid="html-system-open"]` — interactive [optional] — F-BROWSER-1.html-system-open

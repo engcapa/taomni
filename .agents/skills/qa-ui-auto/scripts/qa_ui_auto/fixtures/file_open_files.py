@@ -82,6 +82,17 @@ def setup(ctx: Any) -> None:
         from ..html_asset_observation import asset_files
         files.update(asset_files())
         ctx.values["file_open_assets_sha"] = hashlib.sha256(files["asset-check.htm"]).hexdigest()
+    if ctx.case_id == "TC-BV2-OFFLINE-TEMP-001":
+        report = (b'<!doctype html><meta charset="utf-8"><h1>Offline ZIP report</h1>'
+                  b'<img src="sibling.png" alt="No sibling access">'
+                  b'<script>document.body.replaceChildren()</script>')
+        archive = io.BytesIO()
+        with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED) as bundle:
+            bundle.writestr("review/static.htm", report)
+            bundle.writestr("review/sibling.png", PNG)
+        files["reports.zip"] = archive.getvalue()
+        ctx.values["file_open_zip_sha"] = hashlib.sha256(archive.getvalue()).hexdigest()
+        ctx.values["file_open_zip_member_sha"] = hashlib.sha256(report).hexdigest()
     browser_origin = ctx.values.get("browser_site_origin") if isinstance(ctx.values, dict) else None
     if isinstance(browser_origin, str) and browser_origin.startswith("http://127.0.0.1:"):
         files["browser-link.md"] = (

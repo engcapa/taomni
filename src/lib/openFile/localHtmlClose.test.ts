@@ -13,6 +13,7 @@ import {
   saveLocalHtmlUiState, takeLocalHtmlTransferUiState,
 } from "./localHtmlTransferState";
 import { documentPathKey } from "./pathIdentity";
+import { attachViewerHost } from "./viewerHosts";
 
 vi.mock("../viewer", async importOriginal => ({
   ...await importOriginal<typeof import("../viewer")>(),
@@ -239,5 +240,21 @@ describe("offline HTML transfer rollback", () => {
     expect(viewerReleaseTemp).not.toHaveBeenCalled();
     await expect(run()).resolves.toBe(true);
     expect(viewerReleaseTemp).toHaveBeenCalledExactlyOnceWith(doc.path);
+  });
+
+  it("keeps a copy that is still attached to a source viewer", async () => {
+    const doc = file("temp", { source: "remote-temp", readOnlyReason: "copy" });
+    const { run, release } = await setup(doc);
+    const done = vi.fn();
+    const other = attachViewerHost(documentPathKey(doc.path), done);
+    try {
+      await expect(run()).resolves.toBe(true);
+      expect(viewerReleaseTemp).not.toHaveBeenCalled();
+      expect(release).not.toHaveBeenCalled();
+    } finally {
+      other();
+      await Promise.resolve();
+    }
+    expect(done).toHaveBeenCalledOnce();
   });
 });

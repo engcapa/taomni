@@ -22693,6 +22693,10 @@ controls:
     selector: '[data-testid="html-readonly-reason"]'
     kind: display
     optional: true
+  - id: html-source-readonly
+    selector: '[data-testid="html-source-readonly"]'
+    kind: display
+    optional: true
   - id: html-return-entry
     selector: '[data-testid="html-return-entry"]'
     kind: interactive
@@ -23341,6 +23345,8 @@ TC-BV2-005 (Browser V2 workspace local preview owner) opens a real case-owned HT
 TC-BV2-OFFLINE-LOCK-001 and TC-BV2-OFFLINE-LOCK-002 lock the Vault while a report has unsaved edits in main or in a real detached window. Lock must clear the frame, source and pending close dialog. An incorrect password keeps the document covered. A successful unlock restores the same reference without navigating. Explicit reopen recovers the draft for editing and a new close decision. Original file bytes must survive.
 
 TC-BV2-OFFLINE-RESTART-001 exercises full Windows shutdown after an explicit discard in main and in the detached report owner. It requires an unchanged recovery entry at the final application prompt, normal application and WebView2 exits, a clean reopen and the original source digest.
+
+TC-BV2-OFFLINE-TEMP-001 opens a ZIP member from Explorer in the offline HTML owner. Check the read-only editor, disabled save and Code actions, refresh, switching to the archive and back, two distinct temporary copies and absence of each file after its final close. Preserve the original ZIP digest and exclude the copy from recents, drafts and recovery.
 
 TC-BV2-OFFLINE-NAV-001 checks the temporary `side-tab-html-preview` entry and the separate `html-preview-surface`. Recovery requires an explicit open. Switching to the online group preserves the draft. The main Close Active Tab command must target the foreground report, preserve it on Escape and return to the original browser tab after discard.
 

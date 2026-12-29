@@ -312,11 +312,11 @@ export function openFile(target: OpenFileTarget | string, request: OpenFileOptio
       }, basename(path));
     }
     // A workspace can open before its editor mounts. Use the same offline
-    // owner then as in the registered workspace. General opens and signed
-    // mail handoffs still use the original provider during migration.
+    // owner then as in the registered workspace. Registered temporary
+    // copies are single-file previews. Mail requires its signed handoff.
     const openHtmlPreview = async (): Promise<string | void> => {
       const workspaceId = options.workspaceId;
-      const offline = workspaceId && input.source !== "mail-attachment";
+      const offline = input.source === "remote-temp" || (workspaceId && input.source !== "mail-attachment");
       if (offline && options.context === "restore") return;
       const current = () => (!workspaceId || !!useWorkspacePlatformStore.getState().getWorkspace(workspaceId))
         && options.stillCurrent?.() !== false;

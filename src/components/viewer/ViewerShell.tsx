@@ -16,6 +16,9 @@ import { readViewerDrafts } from "../../stores/viewerDrafts";
 import { CraftSandboxHost } from "./craftSandboxEviction";
 import { ModuleDocumentPane } from "./ModuleDocumentPane";
 import { viewerReleaseTemp } from "../../lib/viewer";
+import { attachViewerHost } from "../../lib/openFile/viewerHosts";
+import { offlineHtml } from "../../lib/openFile/offlineHtml";
+import { orderedHtmlReferences } from "../../lib/openFile/localHtmlOwner";
 import type { DocumentWorkspace } from "../../lib/documentWorkspaces";
 import type { Location, WorkspaceSplitDirection } from "../../lib/openFile/editorRouting";
 import type { FileViewerTabInfo } from "../../types";
@@ -23,7 +26,6 @@ import "./viewer.css";
 
 const ImageViewer = lazy(() => import("./ImageViewer").then((module) => ({ default: module.ImageViewer })));
 const MarkdownEditor = lazy(() => import("./markdown/MarkdownEditor").then((module) => ({ default: module.MarkdownEditor })));
-const hosts = new Map<string, number>();
 const ArchiveViewer = lazy(() => import("./ArchiveViewer").then((module) => ({ default: module.ArchiveViewer })));
 
 export interface ViewerShellProps {
@@ -74,19 +76,14 @@ function ViewerContents(props: ViewerShellProps) {
   const { viewer, active = true } = props;
   const key = documentPathKey(viewer.path);
   const temporary = viewer.source === "remote-temp" || viewer.source === "mail-attachment";
-  useEffect(() => {
-    hosts.set(key, (hosts.get(key) ?? 0) + 1);
-    return () => {
-      hosts.set(key, (hosts.get(key) ?? 1) - 1);
-      queueMicrotask(() => {
-        if (hosts.get(key) !== 0) return;
-        hosts.delete(key);
-        const store = useDocumentStore.getState();
-        if (store.documents[key]) store.release(viewer.path);
-        else if (temporary) void viewerReleaseTemp(viewer.path).catch(() => {});
-      });
-    };
-  }, [key, viewer.path, temporary]);
+  useEffect(() => attachViewerHost(key, () => {
+    // The offline owner survives surface changes and pending reopens. Its
+    // close will release the copy if this is the last regular viewer.
+    if (temporary && orderedHtmlReferences(offlineHtml.getSnapshot()).some(doc => documentPathKey(doc.path) === key)) return;
+    const store = useDocumentStore.getState();
+    if (store.documents[key]) store.release(viewer.path);
+    else if (temporary) void viewerReleaseTemp(viewer.path).catch(() => {});
+  }), [key, viewer.path, temporary]);
   const explorerHost = props.host === "explorer" ? props.host : undefined;
   if (viewer.kind === "archive" && viewer.mode !== "notepad" && viewer.mode !== "source") {
     return <Suspense fallback={<span role="status">…</span>}><ArchiveViewer key={key} {...props} host={explorerHost} /></Suspense>;

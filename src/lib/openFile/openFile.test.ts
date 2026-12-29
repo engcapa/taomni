@@ -22,6 +22,7 @@ vi.mock("../sftp", async (original) => ({ ...await original<typeof import("../sf
 vi.mock("../openPlatformCodeWorkspace", () => ({ openPlatformCodeWorkspace: vi.fn(() => "code") }));
 beforeEach(() => {
   localStorage.clear(); vi.clearAllMocks(); resetFileOpenPreferences();
+  htmlMock.openOfflineHtml.mockReset();
   useAppStore.setState({ tabs: [], activeTabId: null, activeSideTab: "home", codeWorkspaceByTab: {} });
   useExplorerStore.setState({ tabs: [], activeTabId: null, activeDocumentTabs: {} });
   useWorkspacePlatformStore.getState().reloadFromStorage();
@@ -292,12 +293,35 @@ describe("HTML browser local routing", () => {
     expect(useExplorerStore.getState().tabs.find((tab) => tab.id === id)?.fileViewer).toMatchObject({ kind: "text", mode: "source" });
   });
 
-  it("opens read-only temporary HTML copies in the browser without recent entries and passes the read-only reason", async () => {
-    await openFile({ path: "/tmp/attachment.html", source: "remote-temp" }, { context: "sftp" });
-    expect(htmlMock.openLocalHtml).toHaveBeenCalledWith(expect.objectContaining({
+  it("opens registered remote HTML in the offline owner without recent entries and passes the read-only reason", async () => {
+    htmlMock.openOfflineHtml.mockResolvedValueOnce({
+      kind: "opened", path: "/tmp/attachment.html", source: "remote-temp", ownerId: "one", previewRef: "preview:one",
+    });
+    const result = await openFile({ path: "/tmp/attachment.html", source: "remote-temp" }, { context: "sftp" });
+    expect(result).toBe("preview:one");
+    expect(htmlMock.openLocalHtml).not.toHaveBeenCalled();
+    expect(htmlMock.openOfflineHtml).toHaveBeenCalledWith(expect.objectContaining({
       path: "/tmp/attachment.html", source: "remote-temp", readOnlyReason: expect.stringContaining("Read-only"),
     }));
     expect(useRecentFilesStore.getState().recentFiles).toHaveLength(0);
+  });
+
+  it("never falls through to the legacy provider when the offline copy is unregistered", async () => {
+    htmlMock.openOfflineHtml.mockResolvedValueOnce({ kind: "failed", code: "POLICY_DENIED", detail: "Unregistered" });
+    await expect(openFile({ path: "/tmp/late.htm", source: "remote-temp" }, { context: "archive-preview" }))
+      .rejects.toThrow("Unregistered");
+    expect(htmlMock.openLocalHtml).not.toHaveBeenCalled();
+    expect(sftpOpenPath).not.toHaveBeenCalled();
+    expect(useRecentFilesStore.getState().recentFiles).toEqual([]);
+  });
+
+  it("keeps Mail on its reviewed module handoff until Core can approve attachments", async () => {
+    await openFile({ path: "/tmp/mail.htm", source: "mail-attachment" }, { context: "mail-attachment" });
+    expect(htmlMock.openOfflineHtml).not.toHaveBeenCalled();
+    expect(htmlMock.openLocalHtml).toHaveBeenCalledWith(expect.objectContaining({
+      source: "mail-attachment", readOnlyReason: expect.stringContaining("Read-only"),
+    }));
+    expect(useRecentFilesStore.getState().recentFiles).toEqual([]);
   });
 
   it("does not call the browser service or record recent when the request became stale", async () => {

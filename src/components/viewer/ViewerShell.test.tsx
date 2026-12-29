@@ -9,6 +9,7 @@ import { AppDialogProvider } from "../../lib/appDialogs";
 import type { FileViewerTabInfo } from "../../types";
 import { guardViewerClose, trackModuleDocumentDraft } from "../../lib/openFile/closeGuard";
 import { viewerReadText, viewerStat, viewerWriteText } from "../../lib/viewer";
+import { offlineHtml } from "../../lib/openFile/offlineHtml";
 vi.mock("../../lib/viewer", async (original) => ({ ...await original<typeof import("../../lib/viewer")>(), viewerStat: vi.fn(), viewerReadText: vi.fn(), viewerWriteText: vi.fn() }));
 const backups = vi.hoisted(() => new Map<string, { entry: { id: string; docId: string; path: string | null; name: string; encoding: string; bom: boolean; eol: string; savedHash: string; updatedAt: number; size: number }; content: string }[]>());
 vi.mock("../../lib/notepad/ipc", () => {
@@ -36,6 +37,26 @@ vi.mock("../../lib/notepad/ipc", () => {
 });
 import { notepadBackupWrite } from "../../lib/notepad/ipc";
 const path = "/viewer.txt";
+it("does not release the last source view while an offline preview still owns its temporary file", async () => {
+  const source = { path: "/temp/copy.htm", source: "remote-temp" as const, readOnlyReason: "copy", kind: "text" as const };
+  const snapshot = vi.spyOn(offlineHtml, "getSnapshot").mockReturnValue({
+    documents: [], activeId: "ref", order: ["ref"], pending: [{
+      ...source, id: "ref", generation: 3, name: "copy.htm",
+    }],
+  });
+  const release = vi.spyOn(useDocumentStore.getState(), "release");
+  try {
+    const mounted = render(<ViewerShell viewer={source} />);
+    await screen.findByTestId("viewer-readonly");
+    mounted.unmount();
+    await Promise.resolve();
+    expect(release).not.toHaveBeenCalledWith(source.path);
+    expect(useDocumentStore.getState().documents[source.path]).toBeDefined();
+  } finally {
+    snapshot.mockRestore();
+    release.mockRestore();
+  }
+});
 const viewer = { path, kind: "text" as const };
 const addViewerTab = (fileViewer: FileViewerTabInfo = viewer) => useAppStore.setState({
   tabs: [{ id: "viewer", type: "file-viewer", fileViewer, title: fileViewer.path, closable: true }], activeTabId: "viewer",

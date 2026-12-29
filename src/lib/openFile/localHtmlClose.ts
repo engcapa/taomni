@@ -6,6 +6,7 @@ import { useDocumentStore } from "../../stores/documentStore";
 import type { LocalHtmlReference, LocalHtmlVersion } from "../ipc/localHtml";
 import { browserOwnsExitDecision } from "./exitDecisions";
 import { viewerReleaseTemp } from "../viewer";
+import { hasViewerHost } from "./viewerHosts";
 import {
   beginOperation, captureReturnFocus, closePrompt, decisionError, endOperation, nextOperationId,
   useHtmlClosePromptStore, waitForDecision, type DirtyHtmlDocument, type HtmlCloseIntent,
@@ -109,12 +110,13 @@ async function decisions(review: Review, intent: HtmlCloseIntent, current: () =>
 function release(review: Review, transferred: boolean): void {
   for (const doc of review.selected) resetLocalHtmlTabUiState(doc.id);
   for (const [key, ref] of review.files) {
+    const temporary = ref.source === "remote-temp" || ref.source === "mail-attachment";
+    if (temporary && hasViewerHost(key)) continue;
     const store = useDocumentStore.getState();
     const version = review.revisions.get(key);
     if (review.discard.has(key) && version !== undefined && !store.discardIfVersion(ref.path, version)) continue;
     const current = useDocumentStore.getState().documents[key];
     if (current?.dirty || current?.saving || current?.loading) continue;
-    const temporary = ref.source === "remote-temp" || ref.source === "mail-attachment";
     if (transferred && (temporary || ref.readOnlyReason)) continue;
     if (current) store.release(ref.path);
     else if (temporary) void viewerReleaseTemp(ref.path).catch(() => undefined);
