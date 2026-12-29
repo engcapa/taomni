@@ -20,6 +20,7 @@ from service_labels import DIAGNOSTIC_SERVICES, NETWORK as SERVICE
 from candidate import EXE, HOST, require
 from sandbox_access import code_access, token_evidence
 from startup_access import sample_thread
+from network_startup import observe_network_threads
 from win_process import (
     HANDLE, INVALID, PTR, Job, api, checked, close, kernel, set_job,
 )
@@ -37,6 +38,8 @@ LIMIT = 128
 # observation. No sample is a prerequisite or substitute for live checks.
 FOLLOWUP_MS = (1, 4, 10, 20)
 STARTUP_LIMIT_MS = 32
+NETWORK_MS = (3, 8, 14, 20, 26, 32, 40, 55, 75, 110, 155)
+NETWORK_LIMIT_MS = 200
 FORBIDDEN = frozenset({
     "--no-sandbox", "--disable-gpu-sandbox", "--single-process",
     "--remote-debugging-port", "--remote-debugging-pipe",
@@ -284,6 +287,43 @@ class JobTimeline:
                 waiting = True
         return waiting
 
+    def _follow_network(self) -> bool:
+        """Sample only verified network LPACs, without delaying fixture checks."""
+        if self.control_image or not self.network_sid:
+            return False
+        waiting = False
+        for pid, (handle, item) in self.pending.items():
+            if (pid == self.job.pid or item.get("role") != "utility"
+                    or item.get("service") != SERVICE or item.get("sandbox") != "network"
+                    or item.get("appContainer") is not True or item.get("expectedContainer") is not True
+                    or item.get("containerSid") != self.network_sid
+                    or item.get("lpac") is not True or item.get("lpacProbeError")
+                    or "sampleError" in item or "tokenError" in item or "exitCode" in item
+                    or not 0 <= item.get("integrityRid", -1) <= 4096 or "exitNotice" in item):
+                continue
+            rows = item.get("networkStartup", [])
+            if len(rows) >= len(NETWORK_MS) or (rows and rows[-1]["state"] != "sampled"):
+                continue
+            if any(row.get("utilityMain") and row.get("childIo") for row in rows):
+                continue
+            elapsed = self.ms() - item["firstMs"]
+            if elapsed > NETWORK_LIMIT_MS:
+                continue
+            if elapsed < NETWORK_MS[len(rows)]:
+                waiting = True
+                continue
+            try:
+                if process_status(handle) is not None:
+                    result = {"state": "exited"}
+                else:
+                    result = observe_network_threads(handle, pid, self.job.handle, self.runtime)
+            except (OSError, ValueError) as error:
+                result = {"state": "unavailable", "error": error_kind(error)}
+            item.setdefault("networkStartup", []).append({**result, "ms": self.ms()})
+            waiting |= (result["state"] == "sampled" and len(item["networkStartup"]) < len(NETWORK_MS)
+                        and not (result.get("utilityMain") and result.get("childIo")))
+        return waiting
+
     def _scan(self, final=False):
         if not final:
             for pid in self.job.members() - self.pending.keys():
@@ -308,6 +348,8 @@ class JobTimeline:
             while True:
                 done = self.stop.is_set()
                 waiting = not done and self._follow_startup()
+                if not done:
+                    waiting |= self._follow_network()
                 notice = self._notice(0 if done else 1 if waiting else 8)
                 if notice:
                     code, pid = notice

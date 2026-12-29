@@ -1,8 +1,9 @@
 """Read-only startup observations for a verified child of the private QA Job.
 
 Chromium can supply the initial thread with a different token. Only sample
-an unambiguous single-thread child. Never choose an arbitrary worker thread
-or borrow a handle from the target. These observations cannot authorize load.
+a token on an unambiguous single-thread child. The separate network startup
+observer reads fixed name markers without accessing any thread tokens.
+Neither observation can authorize load.
 """
 from __future__ import annotations
 
@@ -42,20 +43,21 @@ def _ok(status: int) -> None:
         raise c.WinError(status)
 
 
-def _threads(process: int, pid: int) -> list[int]:
-    """Read just the PID and TID from up to two PSS_THREAD_ENTRY records.
+def thread_ids(process: int, pid: int, limit: int) -> list[int]:
+    """Read just the PID and TID from a bounded set of PSS_THREAD_ENTRY records.
 
     Windows x64 ProcessSnapshot.h places these DWORDs at offsets 16 and 20.
     No contexts, process clone, memory contents or handle table are requested.
     """
     require(c.sizeof(HANDLE) == 8, "x64 Windows thread layout required")
+    require(1 <= limit <= 33, "invalid thread sample limit")
     snapshot, marker = HANDLE(), HANDLE()
     _ok(capture(process, CAPTURE_THREADS, 0, c.byref(snapshot)))
     try:
         _ok(create_marker(None, c.byref(marker)))
         try:
             result = []
-            for _ in range(2):
+            for _ in range(limit):
                 entry = c.create_string_buffer(120)
                 status = walk(snapshot, WALK_THREADS, marker, entry, len(entry))
                 if status == NO_MORE_ITEMS:
@@ -68,6 +70,10 @@ def _threads(process: int, pid: int) -> list[int]:
             _ok(free_marker(marker))
     finally:
         _ok(free_snapshot(current_process(), snapshot))
+
+
+def _threads(process: int, pid: int) -> list[int]:
+    return thread_ids(process, pid, 2)
 
 
 def check_member(process: int, pid: int, job: int, runtime: Path, control: bool) -> None:

@@ -265,6 +265,8 @@
 
 - **失败诊断**　按进程独立记录失败现场，先核对 Job 归属再读取进程信息。已对照固定版 Chromium 服务注册表，增加 26 个拒绝项的精确分类。MSVC 编译、2 个 CTest、104 个 Windows Python 检查及 14 个无网络对照通过，[回执](cef-windows-observations.md#preserving-failed-launch-evidence-on-windows-2026-12-29)保留历史失败。新分类尚未用于签名启动，不能追溯推断旧未知服务。02B 仍未通过。
 
+- **网络服务阶段标记**　固定版 Chromium 在创建主任务执行器、建立子进程 I/O 线程时有两个可观测标记。仅针对已核验的本次 Job 网络进程做有限只读采样，不保存线程名，不参与放行。110 项 Python 测试、额外 3 次无网络子进程读取及 14 项加载器对照通过。[结果](cef-windows-observations.md#network-startup-markers-on-windows-2026-12-29)仅证明观察器可用，真实故障位置与 02B 仍待核验。
+
 <a id="task-02c"></a>
 ### TASK-02C　画面呈现与真实输入
 

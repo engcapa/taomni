@@ -240,7 +240,7 @@ def run(hashes: dict[str, str], *, compare_install: bool = False) -> Path:
               *(PROJECT / name for name in ("network_sandbox.py", "network_profile.py", "win_process.py",
                                             "engine.py", "package_qa.py", "job_timeline.py", "candidate.py",
                                             "sandbox_access.py", "startup_access.py", "loader_install.py",
-                                            "service_labels.py"))]
+                                            "service_labels.py", "network_startup.py"))]
     receipt = {"windows": platform.win32_ver(), "images": hashes, "passed": False,
                "sources": {item.name: file_digest(item) for item in inputs if item.is_file()}, "runs": []}
     print("Report", report, flush=True)
