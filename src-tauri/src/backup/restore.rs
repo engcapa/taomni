@@ -6,6 +6,8 @@ mod legacy_session;
 mod mixed_tests;
 mod paths;
 mod rdp_pins;
+mod review;
+pub use review::ArchiveReview;
 
 use super::{legacy_browser, manifest::BackupManifest};
 use archive::{verified_archive, verified_archive_with_context};
@@ -58,7 +60,17 @@ pub fn stage_restore_to_dir(
     path: &Path,
     password: Option<&str>,
 ) -> Result<StageRestoreResult, String> {
+    stage_reviewed_restore_to_dir(app_data, path, password, None)
+}
+
+pub(super) fn stage_reviewed_restore_to_dir(
+    app_data: &Path,
+    path: &Path,
+    password: Option<&str>,
+    review_id: Option<&str>,
+) -> Result<StageRestoreResult, String> {
     let (manifest, mut archive) = verified_archive(path, password)?;
+    review::require_match(&manifest, review_id)?;
     super::plugins::check_restore_dependencies(app_data, &manifest)?;
     let plugin_entries = super::plugins::contracts::validate_manifest(&manifest)?;
     if app_data.join(RESTORE_INTENT_FILE).exists() || app_data.join(JOURNAL_FILE).exists() {

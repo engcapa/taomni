@@ -61,7 +61,7 @@ export function backupHarness() {
       if (cmd === "backup_get_default_dir") return "/backups";
       if (cmd === "backup_run_manual") return [{ targetId: "local", jobId: null, localPath: "/backups/manual.taobak", error: null }];
       if (cmd === "backup_delete_item") { h.history = []; return; }
-      if (cmd === "backup_inspect") return { formatVersion: 1, appName: "Taomni", appVersion: "0.3.0", createdAt: 1788500000000, backupScope: "core", encrypted: false, files: [] };
+      if (cmd === "backup_inspect") return { formatVersion: 1, appName: "Taomni", appVersion: "0.3.0", createdAt: 1788500000000, backupScope: "core", encrypted: false, files: [], reviewId: "1".repeat(64) };
       if (cmd === "backup_stage_restore") return { restartRequired: true, manifest: {}, message: "Stage complete" };
       return null;
     },

@@ -179,6 +179,12 @@ class BackupCloudFixtureTest(TestCase):
                 self.assertEqual(token in script, case == "TC-BV2-RESTORE-001")
             self.assertNotIn("QA Restored Identity", script)
             self.assertNotIn("taomni.stub.backup.staged", script)
+            if case == "TC-BV2-RESTORE-001":
+                replacement = json.loads(ctx.values["changed_restore_preview"])
+                inventory = replacement["/preview/backups/browser-mixed.taobak"]["manifest"]["files"]
+                self.assertEqual([entry["path"] for entry in inventory], [browser_portable.MEMBER])
+            else:
+                self.assertNotIn("changed_restore_preview", ctx.values)
 
     def test_native_snapshot_observer_uses_an_external_releasable_os_lock(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -51,13 +51,17 @@ export function backupRestoreStub(command: string, args: Record<string, unknown>
   const archive = stored[path];
   if (!archive) throw new Error("Preview archive is unavailable; create a local backup first");
   if (archive.encrypted) throw new Error("Encrypted archive verification requires native testing");
-  if (command === "backup_inspect") return archive.manifest;
+  // A deterministic metadata comparison is enough for the renderer model.
+  // Only Native authenticates archive bytes and computes their real digest.
+  const reviewId = JSON.stringify(archive.manifest);
+  if (command === "backup_inspect") return { ...archive.manifest, reviewId };
   if (command !== "backup_stage_restore") throw new Error("Unsupported preview restore operation");
   const vault = loadStubVault();
   if (vault.state !== "empty") {
     if (typeof args.vaultPassword !== "string" || !args.vaultPassword.trim()) throw new Error("VAULT_PASSWORD_REQUIRED");
     if (args.vaultPassword !== vault.masterPassword) throw new Error("VAULT_BAD_PASSWORD");
   }
+  if (args.reviewId !== undefined && args.reviewId !== reviewId) throw new Error("BACKUP_REVIEW_CHANGED");
   localStorage.setItem(stagedKey, JSON.stringify({ path, manifest: archive.manifest }));
   return { manifest: archive.manifest, restartRequired: true, message: "Preview restore staged; native apply is not simulated" };
 }

@@ -1,13 +1,15 @@
 """Unit contracts for the isolated mixed restore observer. No app is started."""
 from contextlib import closing
+import hashlib
 import json
 from pathlib import Path
 from types import SimpleNamespace
 import sqlite3
 import tempfile
 from unittest import TestCase
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 import uuid
+import zipfile
 
 from qa_ui_auto import document_policy_observation as observation
 from qa_ui_auto.fixtures.browser_portable import seed_mixed, _session_bytes
@@ -75,6 +77,34 @@ class MixedRestoreEvidenceTest(TestCase):
         with self.assertRaisesRegex(StepError, "archive changed"):
             observation.run(self.ctx, "before")
         self.assertFalse(self.log.exists())
+
+    def test_replacement_requires_a_visible_review_and_preserves_all_source_archives(self):
+        owner = self.ctx.fixture_context
+        self.ctx.session = Mock()
+        review = Path(owner.values["review_path"])
+        digest = lambda path: hashlib.sha256(path.read_bytes()).hexdigest()
+        self.ctx.session.execute.return_value = False
+        with self.assertRaisesRegex(StepError, "visible"):
+            observation.replace_review_copy(self.ctx, None)
+        self.assertEqual(digest(review), owner.values["mixed_sha"])
+        self.ctx.session.execute.return_value = True
+        with self.assertRaises(StepError):
+            observation.replace_review_copy(self.ctx, {"path": str(review)})
+        observation.replace_review_copy(self.ctx, None)
+        self.assertEqual(digest(review), owner.values["review_replacement_sha"])
+        with zipfile.ZipFile(review) as archive:
+            self.assertCountEqual(archive.namelist(), ["manifest.json", "browser/portable-v1.json"])
+        for name in ("mixed", "history", "damaged"):
+            self.assertEqual(digest(Path(owner.values[f"{name}_path"])), owner.values[f"{name}_sha"])
+        with self.assertRaises(StepError):
+            observation.replace_review_copy(self.ctx, None)
+
+    def test_replacement_never_overwrites_an_unrecognized_copy(self):
+        review = Path(self.ctx.fixture_context.values["review_path"])
+        review.write_bytes(b"unrecognized")
+        with self.assertRaisesRegex(StepError, "input changed"):
+            observation.replace_review_copy(self.ctx, None)
+        self.assertEqual(review.read_bytes(), b"unrecognized")
 
     def test_stale_import_intent_raw_bookmark_and_unexpected_policy_fail_verification(self):
         self.session(restored=True, raw=True)

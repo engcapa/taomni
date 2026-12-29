@@ -2,7 +2,7 @@ import { confirmAppDialog } from "../../lib/appDialogs";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { useEffect, useRef, useState } from "react";
 import { basename } from "../../lib/filePaths";
-import type { BackupManifest } from "../../lib/backup";
+import type { BackupInspection } from "../../lib/backup";
 import { useT } from "../../lib/i18n";
 import { selectFilePath, selectSaveDirectory, selectSaveFilePath } from "../../lib/ipc";
 import { relaunchApp } from "../../lib/updateService";
@@ -47,7 +47,7 @@ export function BackupSettingsPanel() {
   const staging = useRef(false);
   const [selectedRestorePath, setSelectedRestorePath] = useState<string | null>(null);
   const [inspecting, setInspecting] = useState(false);
-  const [manifest, setManifest] = useState<BackupManifest | null>(null);
+  const [manifest, setManifest] = useState<BackupInspection | null>(null);
   const [restorePassword, setRestorePassword] = useState("");
   const [restoreVaultPassword, setRestoreVaultPassword] = useState("");
   const [inspectError, setInspectError] = useState<string | null>(null);
@@ -204,7 +204,13 @@ export function BackupSettingsPanel() {
   // Execute restore and relaunch
   const handleConfirmRestore = async (confirmation: string) => {
     if (!manifest || !selectedRestorePath || confirmation !== basename(selectedRestorePath) ||
-        staging.current || restoreStaged) return;
+        staging.current || restoreStaged || inspectError === "coreDocuments.restoreChanged") return;
+    if (!manifest.reviewId) {
+      setRestoreVaultPassword("");
+      setRestorePassword("");
+      setInspectError("coreDocuments.restoreChanged");
+      return;
+    }
     setInspectError(null);
 
     if (vaultState !== "empty" && !restoreVaultPassword.trim()) {
@@ -218,13 +224,19 @@ export function BackupSettingsPanel() {
         selectedRestorePath,
         restorePassword.trim() ? restorePassword.trim() : undefined,
         vaultState !== "empty" ? restoreVaultPassword.trim() : undefined,
+        manifest.reviewId,
       );
       setRestoreStaged(true);
       setTimeout(() => void restartAfterRestore(), 1500);
     } catch (e) {
       staging.current = false;
       const msg = e instanceof Error ? e.message : String(e);
-      if (msg.includes("VAULT_BAD_PASSWORD")) {
+      if (msg.includes("BACKUP_REVIEW_CHANGED")) {
+        clearError();
+        setRestoreVaultPassword("");
+        setRestorePassword("");
+        setInspectError("coreDocuments.restoreChanged");
+      } else if (msg.includes("VAULT_BAD_PASSWORD")) {
         setInspectError("backupSettings.vaultBadPassword");
       } else if (msg.includes("VAULT_PASSWORD_REQUIRED")) {
         setInspectError("backupSettings.vaultPasswordRequired");

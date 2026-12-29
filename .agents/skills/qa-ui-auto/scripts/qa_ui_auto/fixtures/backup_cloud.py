@@ -62,6 +62,11 @@ def setup(ctx: Any) -> None:
                 "/preview/backups/browser-mixed.taobak": {"manifest": mixed, "encrypted": False},
                 "/preview/backups/core.taobak": {"manifest": other, "encrypted": False},
             }
+            standalone = {**mixed, "files": [mixed["files"][0]]}
+            ctx.values["changed_restore_preview"] = json.dumps({
+                **previews,
+                "/preview/backups/browser-mixed.taobak": {"manifest": standalone, "encrypted": False},
+            })
             script += ("if (!sessionStorage.getItem('qa.backup.previews')) { "
                        "localStorage.setItem('taomni.stub.backup.archives.v1', " + json.dumps(json.dumps(previews)) + "); "
                        "sessionStorage.setItem('qa.backup.previews','1'); }")

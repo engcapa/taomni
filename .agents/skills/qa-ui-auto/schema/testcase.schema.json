@@ -3550,6 +3550,10 @@
           },
           "description": "Verify installed signed business module version hashes, host and desktop process lineage, writer ownership, and retained module data across updates, rollback, handshake recovery, and uninstall."
         },
+        "replace_reviewed_backup": {
+          "type": "null",
+          "description": "Change only the separately reviewed mixed QA copy before confirmation in native TC-BV2-006."
+        },
         "assert_document_policy_restore": {
           "enum": ["before", "cancelled", "restored", "previewed"],
           "description": "Read only the fixed isolated Core profile after cancellation, automatic mixed restore and offline preview."

@@ -17,26 +17,30 @@ export function BackupRestoreDialog({
 }: RestoreProps) {
   const [confirmation, setConfirmation] = useState("");
   const password = useRef<HTMLInputElement>(null);
+  const cancel = useRef<HTMLButtonElement>(null);
   const errorId = useId();
   const hintId = useId();
   const excludedId = useId();
-  const mixedRestore = !!manifest && manifest.files.length > 1 &&
+  const staleReview = inspectError === "coreDocuments.restoreChanged";
+  const mixedRestore = !staleReview && !!manifest && manifest.files.length > 1 &&
     manifest.files.some(file => file.path === "browser/portable-v1.json");
   const locked = restoring || restoreStaged;
   const vaultPasswordError = inspectError === "backupSettings.vaultBadPassword" || inspectError === "backupSettings.vaultPasswordRequired";
   const archivePasswordError = inspectError === "backupSettings.badArchivePassword";
   useEffect(() => {
-    if (vaultPasswordError || archivePasswordError) password.current?.focus();
-  }, [vaultPasswordError, archivePasswordError]);
+    if (staleReview) cancel.current?.focus();
+    else if (vaultPasswordError || archivePasswordError) password.current?.focus();
+  }, [vaultPasswordError, archivePasswordError, staleReview]);
 
   return <Modal title={t("backupSettings.restoreModalTitle")} testId="backup-restore-dialog"
     initialFocus='[data-testid="backup-restore-cancel"]' onCancel={dismissRestore}
     footer={<>
-      <Button data-testid="backup-restore-cancel" disabled={locked && relaunchError === null} onClick={dismissRestore}>{t("common.cancel")}</Button>
+      <Button ref={cancel} data-testid="backup-restore-cancel" disabled={locked && relaunchError === null}
+        aria-describedby={staleReview ? errorId : undefined} onClick={dismissRestore}>{t("common.cancel")}</Button>
       {relaunchError !== null && <Button onClick={() => void restartAfterRestore()}>{t("update.restartNow")}</Button>}
       {manifest && <Button variant="danger" data-testid="backup-restore-confirm" busy={restoring}
-        disabled={restoreStaged || !archiveName || confirmation !== archiveName}
-        aria-describedby={mixedRestore ? `${hintId} ${excludedId}` : hintId}
+        disabled={restoreStaged || staleReview || !archiveName || confirmation !== archiveName}
+        aria-describedby={staleReview ? errorId : mixedRestore ? `${hintId} ${excludedId}` : hintId}
         onClick={() => void handleConfirmRestore(confirmation)}>
         {t(restoring ? "backupSettings.restoring" : "backupSettings.confirmRestoreAndRestart")}
       </Button>}
@@ -47,7 +51,7 @@ export function BackupRestoreDialog({
       </p>
       {inspectError && inspectError !== "backupSettings.inputPasswordForDecrypt" &&
         <p id={errorId} role="alert" data-testid="backup-restore-error" className="rounded border border-ui-danger-border bg-ui-danger-surface p-2 text-ui-danger">
-          {inspectError.startsWith("backupSettings.") ? t(inspectError) : inspectError}
+          {staleReview || inspectError.startsWith("backupSettings.") ? t(inspectError) : inspectError}
         </p>}
       {inspecting ? <p role="status">{t("backupSettings.inspecting")}</p> : manifest ? <>
         <p className="text-theme-muted">{t("backupSettings.provenance", {
@@ -69,13 +73,13 @@ export function BackupRestoreDialog({
           </li>)}
         </ul>
         <label className="block"><span id={hintId}>{t("backupSettings.typeArchiveName", { name: archiveName })}</span>
-          <input className="taomni-input mt-1 w-full" value={confirmation} disabled={locked}
+          <input className="taomni-input mt-1 w-full" value={confirmation} disabled={locked || staleReview}
             data-testid="backup-restore-name" autoComplete="off" spellCheck={false}
             onChange={(event) => setConfirmation(event.target.value)} />
         </label>
         {vaultState !== "empty" ? <>
           <label className="block">{t("backupSettings.restoreVaultPasswordLabel")}
-            <input ref={password} type="password" className="taomni-input mt-1 w-full" disabled={locked}
+            <input ref={password} type="password" className="taomni-input mt-1 w-full" disabled={locked || staleReview}
               autoComplete="current-password" required aria-invalid={vaultPasswordError || undefined}
               aria-describedby={vaultPasswordError ? errorId : undefined}
               data-testid="backup-restore-vault-password" value={restoreVaultPassword}

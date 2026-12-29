@@ -102,4 +102,11 @@ def seed_mixed(root: Path) -> dict:
                          bad_digest=kind == "damaged")
         values[kind + "_path"] = str(archive)
         values[kind + "_sha"] = hashlib.sha256(archive.read_bytes()).hexdigest()
+    # Keep all three source archives immutable. Only this separate review
+    # copy can be replaced during the confirmation race.
+    review = root / "backups" / "browser-review.taobak"
+    with review.open("xb") as output:
+        output.write(Path(values["mixed_path"]).read_bytes())
+    replacement = _write(root, ".review-replacement.zip", {MEMBER: json.dumps(_profile()).encode()})
+    values.update(review_path=str(review), review_replacement_sha=hashlib.sha256(replacement.read_bytes()).hexdigest())
     return values

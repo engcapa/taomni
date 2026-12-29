@@ -134,8 +134,9 @@ def register(register_verb: RegisterVerb, verbs: dict[str, NativeVerb]) -> None:
     register_verb("assert_signed_module_lifecycle")(assert_signed_module_lifecycle)
     from .module_mfa_backup_observation import run as assert_signed_mfa_backup
     register_verb("assert_signed_mfa_backup")(assert_signed_mfa_backup)
-    from .document_policy_observation import run as assert_document_policy_restore
+    from .document_policy_observation import replace_review_copy, run as assert_document_policy_restore
     register_verb("assert_document_policy_restore")(assert_document_policy_restore)
+    register_verb("replace_reviewed_backup")(replace_review_copy)
     from .module_sockscap_observation import run as assert_signed_sockscap_host, resource_fixture
     from .sockscap_redirector_observation import run as assert_signed_redirector_bridge
     register_verb("assert_signed_redirector_bridge")(assert_signed_redirector_bridge)

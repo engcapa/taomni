@@ -108,6 +108,49 @@ fn restore_mixed_archives_authenticates_both_entries_and_only_applies_core_files
 }
 
 #[test]
+fn same_path_replacement_cannot_change_the_reviewed_browser_import_decision() {
+    for (first_mixed, second_mixed) in [(true, false), (false, true), (true, true)] {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let path = pack(root, &portable(), first_mixed, None);
+        let first = serde_json::to_value(ArchiveReview::inspect(&path, None).unwrap()).unwrap();
+        let reviewed = first["reviewId"].as_str().unwrap();
+        assert_eq!(reviewed.len(), 64);
+        assert_eq!(first["files"][0]["path"], PORTABLE);
+        assert_eq!(
+            first["files"].as_array().unwrap().len(),
+            if first_mixed { 2 } else { 1 }
+        );
+        let mut changed: Value = serde_json::from_slice(&portable()).unwrap();
+        changed["identities"][0]["name"] = json!("Another valid owner");
+        fs::remove_file(&path).unwrap();
+        let replacement = pack(
+            root,
+            &serde_json::to_vec(&changed).unwrap(),
+            second_mixed,
+            None,
+        );
+        assert_eq!(replacement, path);
+        let latest = serde_json::to_value(ArchiveReview::inspect(&path, None).unwrap()).unwrap();
+        let latest_id = latest["reviewId"].as_str().unwrap();
+        assert_ne!(reviewed, latest_id);
+        let digest = file_sha256(&path).unwrap();
+        for id in [reviewed, "", "invalid"] {
+            let error = stage_reviewed_restore_to_dir(root, &path, None, Some(id)).unwrap_err();
+            assert_eq!(error, "BACKUP_REVIEW_CHANGED");
+            assert_clean(root);
+            assert_eq!(file_sha256(&path).unwrap(), digest);
+        }
+        let result = stage_reviewed_restore_to_dir(root, &path, None, Some(latest_id)).unwrap();
+        assert_eq!(result.message.contains("not imported"), second_mixed);
+        apply_pending_restore(root).unwrap();
+        assert_eq!(root.join(INBOX).exists(), !second_mixed);
+        assert_eq!(root.join("tunnels.json").exists(), second_mixed);
+        assert_eq!(file_sha256(&path).unwrap(), digest);
+    }
+}
+
+#[test]
 fn standalone_identity_restore_remains_with_the_transition_adapter_until_retirement() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();

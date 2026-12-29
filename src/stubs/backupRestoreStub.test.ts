@@ -25,6 +25,20 @@ it("lists and removes only registered backups in the renderer's preview director
   expect(backupRestoreStub("backup_inspect", { path: "/preview/export.taobak" })).toHaveProperty("files");
 });
 
+it("rejects a changed preview inventory until that same path is inspected again", () => {
+  const path = "/preview/backups/mixed.taobak";
+  rememberBackupPreview(path, { scope: "core", customOptions: null }, false);
+  const inspect = () => backupRestoreStub("backup_inspect", { path }) as { reviewId: string };
+  const first = inspect().reviewId;
+  expect(first).toBeTruthy();
+  rememberBackupPreview(path, { scope: "custom", customOptions: { includeVault: false } }, false);
+  expect(() => backupRestoreStub("backup_stage_restore", { path, reviewId: first })).toThrow("BACKUP_REVIEW_CHANGED");
+  expect(localStorage.getItem("taomni.stub.backup.staged.v1")).toBeNull();
+  const next = inspect().reviewId;
+  expect(next).not.toEqual(first);
+  expect(backupRestoreStub("backup_stage_restore", { path, reviewId: next })).toMatchObject({ restartRequired: true });
+});
+
 it("keeps failed verification unstaged and never persists the submitted password", () => {
   saveStubVault({ state: "unlocked", masterPassword: "current", entries: [] });
   localStorage.setItem("taomni.stub.mfa.v1", JSON.stringify({ accounts: [{ id: "account" }] }));

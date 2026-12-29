@@ -75,3 +75,33 @@ def run(ctx, phase):
     with log.open("a", encoding="utf-8") as output:
         output.write(json.dumps({"phase": phase, **receipt}, sort_keys=True) + "\n")
     return f"Core policy checked at {phase} with revision {receipt['revision']}"
+
+
+def replace_review_copy(ctx, args):
+    """Replace a reviewed mixed QA copy with a different valid identity-only ZIP."""
+    owner = getattr(ctx, "fixture_context", None)
+    if (getattr(owner, "case_id", None) != "TC-BV2-006" or args is not None
+            or not {"mixed_sha", "review_replacement_sha"}.issubset(getattr(owner, "values", {}))):
+        raise StepError("The review race requires the isolated mixed restore fixture")
+    profile = isolated_data_root(owner)
+    require_clean(profile)
+    review = profile / "backups" / "browser-review.taobak"
+    incoming = review.with_name(".review-replacement.zip")
+    for path, key in [(review, "mixed_sha"), (incoming, "review_replacement_sha")]:
+        ordinary(path)
+        if (path.stat().st_nlink != 1 or path.stat().st_size > 2 * 1024 * 1024
+                or hashlib.sha256(path.read_bytes()).hexdigest() != owner.values[key]):
+            raise StepError("The case-owned review input changed")
+    displayed = ctx.session.execute("""
+        const dialog = document.querySelector('[data-testid="backup-restore-dialog"]');
+        const name = dialog?.querySelector('[data-testid="backup-restore-name"]');
+        const files = dialog?.querySelector('[data-testid="backup-restore-files"]');
+        const confirm = dialog?.querySelector('[data-testid="backup-restore-confirm"]');
+        return dialog?.open === true && name?.value === 'browser-review.taobak' && confirm?.disabled === false &&
+          files?.textContent.includes('browser/portable-v1.json') &&
+          files?.textContent.includes('databases/taomni.db');
+    """)
+    if displayed is not True:
+        raise StepError("The reviewed mutable copy must be visible and ready to confirm")
+    incoming.replace(review)
+    return "Replaced only the separately reviewed QA copy with an identity-only archive"
