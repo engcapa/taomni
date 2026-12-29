@@ -139,6 +139,7 @@ class BuildPipelineTests(unittest.TestCase):
             self.assertIn(extra, jobs["summarize"]["needs"])
             expected_needs = ["plan", f"build-{platform}", f"packages-{platform}-shared"]
             if platform == "macos":
+                expected_needs.insert(2, "macos-hosts")
                 expected_needs.append("packages-macos-independent")
             self.assertEqual(jobs[extra]["needs"], expected_needs)
             self.assertIn("!cancelled()", jobs[extra]["if"])
@@ -146,7 +147,10 @@ class BuildPipelineTests(unittest.TestCase):
             # Native shards start as soon as their own platform build exists;
             # optional signed modules are awaited per shard by artifact name so a
             # cancelled macOS module can no longer skip Linux/Windows native QA.
-            self.assertEqual(jobs[f'execute-{platform}-native']['needs'], ['plan', f'build-{platform}'])
+            producers = ['plan', f'build-{platform}']
+            if platform == 'macos':
+                producers.append('macos-hosts')
+            self.assertEqual(jobs[f'execute-{platform}-native']['needs'], producers)
             self.assertNotIn('signed-', jobs[f'execute-{platform}-native']['if'])
             self.assertIn(f'execute-{platform}-native', jobs['summarize']['needs'])
             self.assertIn(f'build-{platform}', jobs['summarize']['needs'])

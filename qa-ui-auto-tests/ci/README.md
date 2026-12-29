@@ -226,8 +226,10 @@ artifacts, including after a producer fails. If there is no intersection, the
 original bounded matrix runs without an unrelated barrier. Failures stay in
 the strict infrastructure gate. Native execution is serial inside each VM.
 
-On same-commit `all` runs with multiple ARM64 hosts, `qa-macos-hosts.yml`
-compiles the selected Darwin candidates on one native ARM64 runner. Each host
+On same-commit `all` runs with one ARM64 core and multiple module hosts,
+the core producer exports the runtime and checks its helpers before calling
+the `qa-macos-hosts` action on the same machine. The core and modules have
+separate Cargo target directories. Each host
 uses the same unsigned build action as standalone packaging, with its own
 current/previous/roster files and immutable upload. The job has no signing
 secrets. Per-module jobs verify that exact input before their original

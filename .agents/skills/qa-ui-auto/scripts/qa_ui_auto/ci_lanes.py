@@ -59,6 +59,8 @@ def macos_batch(plan, key, workflow_sha):
     builds = [b for b in plan["builds"] if b["platform_key"] == "macos"]
     if any(b["arch"] != "ARM64" or b["runner"] != runner for b in builds):
         raise ValueError("macOS builds do not match the selected ARM64 runner")
+    if len(builds) != 1:
+        return {}
     caps = {cap for build in builds for cap in build["capabilities"]}
     result = {}
     for cap, row in producers(builds, "macos", key, False).items():

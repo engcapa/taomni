@@ -76,7 +76,7 @@ runs:
                 host += '.exe'
                 manifest['entry']['host'] = host
             (output / 'module.json').write_text(json.dumps(manifest, indent=2), encoding='utf-8')
-            target_dir = pathlib.Path('src-tauri/target')
+            target_dir = pathlib.Path(os.environ.get('CARGO_TARGET_DIR') or 'src-tauri/target')
             binaries = target_dir / os.environ['MODULE_TARGET'] / 'release'
             if host:
                 shutil.copyfile(binaries / host, output / host)
@@ -162,7 +162,8 @@ runs:
         manifest['version'] = previous_version
         (previous / 'module.json').write_text(json.dumps(manifest, indent=2), encoding='utf-8')
         host = manifest['entry']['host']
-        shutil.copyfile(pathlib.Path('src-tauri/target') / target / 'release' / host, previous / host)
+        target_dir = pathlib.Path(os.environ.get('CARGO_TARGET_DIR') or 'src-tauri/target')
+        shutil.copyfile(target_dir / target / 'release' / host, previous / host)
         PY
     - name: Verify the ARM64 candidate and selected variants before upload
       if: inputs.batch == 'true'

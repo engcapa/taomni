@@ -38,7 +38,6 @@ class MacOSPackageTests(unittest.TestCase):
 
     def test_each_selected_host_has_one_immutable_target_and_the_original_artifact_key(self):
         p = plan()
-        p["builds"] *= 2
         selected = macos_batch(p, KEY, HEAD)
         expected = producers(p["builds"], "macos", KEY, False)
         for cap, row in expected.items():
@@ -55,6 +54,8 @@ class MacOSPackageTests(unittest.TestCase):
             else:
                 self.assertNotIn(slug, selected)
         self.assertEqual(len(selected), 15)
+        self.assertFalse(macos_batch(dict(p, builds=p["builds"] * 2), KEY, HEAD))
+        self.assertEqual(producers(p["builds"] * 2, "macos", KEY, False), expected)
 
     def test_explicit_selection_cross_revision_and_other_platforms_keep_their_own_builder(self):
         p = plan()
@@ -121,13 +122,41 @@ class MacOSPackageTests(unittest.TestCase):
         def jobs(filename):
             return yaml.safe_load((WORKFLOWS / filename).read_text())["jobs"]
         main = jobs("qa-ui-auto-platforms.yml")
-        batch = jobs("qa-macos-hosts.yml")["hosts"]
+        combined = main["macos-hosts"]
+        entry = jobs("qa-ui-auto-entry.yml")["entry"]
+        batch = yaml.safe_load((ROOT / ".github/actions/qa-macos-hosts/action.yml").read_text())["runs"]
         official = jobs("qa-modular-packages.yml")
         self.assertIn("macos-hosts", main["summarize"]["needs"])
-        self.assertNotIn("secrets", main["macos-hosts"])
+        self.assertNotIn("secrets", combined)
+        self.assertEqual(combined["uses"], "./.github/workflows/qa-ui-auto-entry.yml")
+        self.assertEqual(combined["with"], {**main["build-macos"]["with"],
+                                            "macos_hosts": "${{ needs.plan.outputs.macos_batch }}"})
+        self.assertIn("needs.plan.outputs.macos_batch != ''", combined["if"])
+        self.assertIn("needs.plan.outputs.macos_batch == ''", main["build-macos"]["if"])
+        self.assertEqual(entry["runs-on"], "${{ matrix.runner }}")
+        steps = entry["steps"]
+        runtime = next(s for s in steps if s.get("name") == "Upload native runtime once per build")
+        compile_hosts = next(s for s in steps if s.get("uses") == "./.github/actions/qa-macos-hosts")
+        self.assertLess(steps.index(runtime), steps.index(compile_hosts))
+        self.assertTrue(runtime["id"])
+        self.assertIn("inputs.macos_hosts != ''", compile_hosts["if"])
+        self.assertNotIn("continue-on-error", compile_hosts)
+        self.assertIn("qa-arm64-hosts", compile_hosts["env"]["CARGO_TARGET_DIR"])
+        self.assertIn("qa-arm64-hosts", next(s for s in batch["steps"]
+                                            if s.get("uses") == "Swatinem/rust-cache@v2")["with"]["workspaces"])
         self.assertNotIn("secrets.", json.dumps(batch))
-        self.assertIn("macos-26", batch["runs-on"])
-        self.assertNotIn("intel", batch["runs-on"])
+        self.assertEqual(compile_hosts["with"]["runner"], "${{ matrix.runner }}")
+        self.assertEqual(compile_hosts["with"]["hosts"], "${{ inputs.macos_hosts }}")
+        self.assertEqual(entry["outputs"]["runtime_ready"], "${{ steps.runtime-upload.outcome == 'success' }}")
+        self.assertEqual(entry["outputs"]["hosts_built"], "${{ steps.macos-hosts.outcome == 'success' }}")
+        self.assertEqual(compile_hosts["id"], "macos-hosts")
+        self.assertEqual(runtime["id"], "runtime-upload")
+        for action in batch["steps"]:
+            if "run" in action:
+                self.assertEqual(action["shell"], "bash")
+        for phase in ("execute-macos-native", "execute-macos-native-extra"):
+            self.assertIn("macos-hosts", main[phase]["needs"])
+            self.assertIn("needs.macos-hosts.outputs.runtime_ready == 'true'", main[phase]["if"])
         action = "./.github/actions/qa-unsigned-module"
         build_steps = [s for s in batch["steps"] if s.get("uses") == action]
         self.assertCountEqual([step["env"]["QA_MODULE"] for step in build_steps],
@@ -148,11 +177,40 @@ class MacOSPackageTests(unittest.TestCase):
         recipe = yaml.safe_load((ROOT / action / "action.yml").read_text())
         self.assertNotIn("secrets.", json.dumps(recipe))
         steps = recipe["runs"]["steps"]
+        for name in ("Stage the platform payload", "Compile the previous host version for the native lifecycle test"):
+            self.assertIn("CARGO_TARGET_DIR", next(s for s in steps if s.get("name") == name)["run"])
         uploads = [i for i, s in enumerate(steps) if s.get("uses") == "actions/upload-artifact@v4"]
         self.assertEqual(len(uploads), 1)
         self.assertEqual(steps[uploads[0]]["with"]["if-no-files-found"], "error")
         self.assertIn("verify", steps[uploads[0]-1]["name"].lower())
         self.assertIn("always()", steps[uploads[0]+1]["if"])
+
+    def test_runtime_guard_contracts_must_finish_before_the_shared_upload(self):
+        workflow = yaml.safe_load((WORKFLOWS / "qa-ui-auto-entry.yml").read_text())
+        entry = workflow["jobs"]["entry"]
+        guard = "./.github/actions/qa-runtime-guards"
+        steps = entry["steps"]
+        check = next(s for s in steps if s.get("uses") == guard)
+        build = next(s for s in steps if s.get("name") == "Build and export the verified native runtime")
+        publish = next(s for s in steps if s.get("id") == "runtime-upload")
+        self.assertLess(steps.index(build), steps.index(check))
+        self.assertLess(steps.index(check), steps.index(publish))
+        self.assertEqual(check["if"], "env.QA_DO_BUILD == 'true' && runner.os != 'Linux'")
+        self.assertNotIn("continue-on-error", check)
+        self.assertNotIn("continue-on-error", publish)
+        self.assertEqual(check["with"]["profile"], "${{ matrix.profile }}")
+        actions = yaml.safe_load((ROOT / guard / "action.yml").read_text())["runs"]["steps"]
+        self.assertEqual(len(actions), 3)
+        for step, platform, commands in zip(actions, ("Windows", "Windows", "macOS"), (
+                ("sockscap-helper.exe", "denied.returncode != 2"),
+                ("taomni-vnc-key-protocol", "ci_vnc_key_helper.py"),
+                ("taomni-redirector", "taomni-sockscap-tools", "ci_redirector_bridge.py"))):
+            self.assertEqual(step["if"], f"runner.os == '{platform}'")
+            self.assertEqual(step["env"]["QA_RELEASE"], "${{ inputs.profile == 'release' }}")
+            self.assertEqual(step["shell"], "bash")
+            self.assertNotIn("continue-on-error", step)
+            for command in commands:
+                self.assertIn(command, step["run"])
 
     def test_required_batch_cannot_be_omitted_or_skipped_even_with_other_results(self):
         from contextlib import chdir
@@ -168,6 +226,20 @@ class MacOSPackageTests(unittest.TestCase):
                 result = json.loads(path.read_bytes())
                 self.assertFalse(result["report_ok"])
                 self.assertEqual(result["infrastructure_errors"][0]["entry"], "macos-hosts")
+
+    def test_batch_job_must_export_both_runtime_and_host_success(self):
+        from contextlib import chdir
+        for status in ({}, {"runtime_ready": "true"}, {"hosts_built": "true"},
+                       {"runtime_ready": "true", "hosts_built": "true"}):
+            jobs = {"macos-hosts": {"result": "success", "outputs": status}}
+            with self.subTest(status=status), tempfile.TemporaryDirectory() as tmp, chdir(tmp), patch.dict(
+                    os.environ, QA_MACOS_BATCH_REQUIRED="true", GITHUB_STEP_SUMMARY="step.md",
+                    QA_JOB_RESULTS=json.dumps(jobs)):
+                path = Path("qa-ui-auto-report/ci-summary.json")
+                path.parent.mkdir()
+                path.write_text(json.dumps(dict(report_ok=True, passed=False, infrastructure_errors=[], failures=[])))
+                self.assertEqual(ci_job_results.main(), int(len(status) != 2))
+                self.assertEqual(json.loads(path.read_bytes())["report_ok"], len(status) == 2)
 
     def test_each_nonempty_package_matrix_requires_its_own_success(self):
         from contextlib import chdir

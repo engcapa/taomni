@@ -149,6 +149,15 @@ def blocked_entries(entries: dict[str, dict], jobs: list[dict]) -> set[str]:
                 blocked.add(identifier)
             continue
         if entry["mode"] == "native":
+            if entry["platform_key"] == "macos":
+                combined = [job for job in jobs if job["name"] == f"macos-hosts / {entry['build_id']}"]
+                if combined:
+                    # A failed host after a successful runtime upload need not
+                    # block a shard. Let the explicit execution jobs decide.
+                    if all(job["status"] == "completed" and job.get("conclusion") == "cancelled"
+                           for job in combined):
+                        blocked.add(identifier)
+                    continue
             prefix = f"build-{entry['platform_key']}"
             producers = [job for job in jobs if job["name"] == prefix
                          or job["name"] == f"{prefix} / {entry['build_id']}"]

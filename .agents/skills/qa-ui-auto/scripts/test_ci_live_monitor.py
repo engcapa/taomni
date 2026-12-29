@@ -191,6 +191,19 @@ class MonitorCommandTests(unittest.TestCase):
 
 
 class LiveCollectionTests(unittest.TestCase):
+    def test_standalone_skip_is_not_terminal_while_the_joint_macos_producer_runs(self):
+        name = "macos-native-shard-1"
+        build = "native-build-macos-arm64-release"
+        entries = {name: dict(id=name, mode="native", platform_key="macos", build_id=build)}
+        skip = dict(name="build-macos", status="completed", conclusion="skipped")
+        both = dict(name="macos-hosts / " + build, status="in_progress", conclusion=None)
+        self.assertFalse(blocked_entries(entries, [skip, both]))
+        for state in ("success", "failure"):
+            # An unrelated module error after export must not hide the runtime.
+            self.assertFalse(blocked_entries(entries, [skip, dict(both, status="completed", conclusion=state)]))
+        self.assertEqual(blocked_entries(entries, [skip, dict(both, status="completed", conclusion="cancelled")]),
+                         {name})
+
     def test_terminal_run_can_omit_an_entire_matrix_but_never_counts_it_as_reported(self):
         clock = Clock()
         client = Mock()

@@ -123,7 +123,7 @@ class MacSerialHostTests(unittest.TestCase):
         self.assertIn("(needs.plan.outputs.macos_inline == 'true' && needs.build-macos.result == 'skipped')",execute["if"])
         # The one-allocation mode preserves the invocation's Mail identity, but it
         # now uses the same per-shard wait as ordinary native runs.
-        self.assertEqual(execute["needs"],["plan","build-macos"])
+        self.assertEqual(execute["needs"],["plan","build-macos","macos-hosts"])
         from qa_ui_auto.ci_lanes import lanes
         p = plan()
         p["entries"][0]["estimated_seconds"] = 10

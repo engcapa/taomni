@@ -1,0 +1,58 @@
+name: Check native QA helpers
+description: Verify Windows helper behavior and the macOS Redirector bridge before publishing a runtime
+inputs:
+  profile:
+    description: Selected QA build profile
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Verify the exported Windows SocksCap helper
+      if: runner.os == 'Windows'
+      env:
+        QA_RELEASE: ${{ inputs.profile == 'release' }}
+      shell: bash
+      run: |
+        set -o pipefail
+        python - <<'PYTHON' 2>&1 | tee qa-build-output/sockscap-helper-launch.log
+        import os, subprocess
+        from native_build import qa_binary, verify_identity
+        app = qa_binary(release=os.environ['QA_RELEASE'] == 'true')
+        verify_identity(app)
+        helper = app.with_name('sockscap-helper.exe')
+        denied = subprocess.run([str(helper)], capture_output=True, text=True, timeout=15)
+        if denied.returncode != 2 or '--token and --port are required' not in denied.stderr:
+            raise SystemExit(f'Unexpected unconfigured SocksCap helper result: {denied.returncode}, {denied.stderr}')
+        print('Verified packaged SocksCap helper rejects an unconfigured launch.')
+        PYTHON
+    - name: Windows VNC helper process ownership
+      if: runner.os == 'Windows'
+      env:
+        QA_RELEASE: ${{ inputs.profile == 'release' }}
+      shell: bash
+      run: |
+        set -o pipefail
+        cargo test --manifest-path src-tauri/Cargo.toml -p taomni-vnc-key-protocol --lib --locked
+        args=()
+        if [[ "$QA_RELEASE" == "true" ]]; then
+          args+=(--release)
+        fi
+        python .agents/skills/qa-ui-auto/scripts/ci_vnc_key_helper.py \
+          --receipt qa-build-output/vnc-key-helper-receipt.json "${args[@]}" \
+          2>&1 | tee qa-build-output/vnc-key-helper.log
+    - name: macOS Redirector bridge entrypoint and ownership contract
+      if: runner.os == 'macOS'
+      env:
+        QA_RELEASE: ${{ inputs.profile == 'release' }}
+      shell: bash
+      run: |
+        set -o pipefail
+        cargo test --manifest-path src-tauri/Cargo.toml -p taomni-redirector --lib --locked
+        cargo test --manifest-path src-tauri/Cargo.toml -p taomni-sockscap-tools --lib --locked
+        args=()
+        if [[ "$QA_RELEASE" == "true" ]]; then
+          args+=(--release)
+        fi
+        python .agents/skills/qa-ui-auto/scripts/ci_redirector_bridge.py \
+          --receipt qa-build-output/redirector-bridge-receipt.json "${args[@]}" \
+          2>&1 | tee qa-build-output/redirector-bridge.log

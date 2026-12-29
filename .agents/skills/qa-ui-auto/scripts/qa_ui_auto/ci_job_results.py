@@ -17,6 +17,12 @@ def main():
                 required.add(f"packages-{platform}-{phase}")
     failures = {name for name, status in jobs.items() if status not in ("success", "skipped")}
     failures.update(name for name in required if jobs.get(name) != "success")
+    missing = []
+    if "macos-hosts" in required:
+        exports = needs.get("macos-hosts", {}).get("outputs") or {}
+        missing = [key for key in ("runtime_ready", "hosts_built") if exports.get(key) != "true"]
+        if missing:
+            failures.add("macos-hosts")
     root = Path("qa-ui-auto-report")
     path = root / "ci-summary.json"
     if path.is_file():
@@ -25,6 +31,8 @@ def main():
         for name in sorted(failures):
             result["passed"] = result["report_ok"] = False
             message = f"Workflow job failed: {name} ({jobs.get(name, 'missing')})"
+            if name == "macos-hosts" and missing:
+                message += f". Missing successful exports: {', '.join(missing)}"
             result["infrastructure_errors"].append({"entry": name, "message": message})
             result["failures"].append({"entry": name, "group_id": name,
                                        "case": "infrastructure", "message": message})

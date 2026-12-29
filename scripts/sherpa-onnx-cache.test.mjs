@@ -33,10 +33,12 @@ test("Local Voice packages refresh Sherpa state after restoring Rust caches", ()
   assert(recipe.includes("if: env.QA_MODULE == 'ai-voice-local'"));
   const single = buildJob(qa);
   assert(single.includes("target: ${{ toJSON(matrix) }}"));
-  const batch = workflow("qa-macos-hosts");
-  const [beforeVoice, steps] = batch.split("      - name: Build ai-voice-local\n");
+  const entry = workflow("qa-ui-auto-entry");
+  assert(entry.includes("uses: ./.github/actions/qa-macos-hosts"));
+  const batch = readFileSync(new URL("../.github/actions/qa-macos-hosts/action.yml", import.meta.url), "utf8");
+  const [beforeVoice, steps] = batch.split("    - name: Build ai-voice-local\n");
   assert(steps, "Missing Local Voice build in the ARM64 batch");
-  const voice = steps.split("\n      - name:")[0];
+  const voice = steps.split("\n    - name:")[0];
   assert(voice.includes("QA_MODULE: ai-voice-local"));
   assert(voice.includes("target: ${{ toJSON(fromJSON(inputs.hosts)['ai-voice-local']) }}"));
   for (const [setup, caller] of [["", single], [beforeVoice, voice]]) {
