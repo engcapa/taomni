@@ -17,7 +17,8 @@ const categories = {
 type Category = typeof categories[keyof typeof categories];
 type Review = "approved" | "changesRequested" | "commented" | "dismissed" | "other" | "previous" | "unlinked";
 export type CheckState = keyof typeof categories;
-interface Check { id: string; name: string | null; state: CheckState }
+export interface JobSource { runId: string; jobId: string }
+export interface PrCheck { id: string; name: string | null; state: CheckState; job?: JobSource }
 interface Report {
   ticket: string;
   observedAtMs: number;
@@ -25,7 +26,7 @@ interface Report {
   offset: number;
   total: number;
   next: number | null;
-  checks: Check[];
+  checks: PrCheck[];
   totals: Record<Category, number>;
   reviews: Record<Review, number>;
   issueComments: number;
@@ -62,7 +63,7 @@ function matches(actual: PrPage, expected: PrTarget) {
     && actual.repoId === expected.repoId && actual.prNumber === expected.prNumber;
 }
 
-function verifyRows(report: Report, prior: PrPage | undefined) {
+function verifyRows(report: Report, prior: PrPage | undefined, manual: boolean) {
   const previous = prior?.report;
   if (!fields(report, 12) || !uuid(report.ticket) || !count(report.total) || !count(report.excluded)
     || report.total + report.excluded > 1000 || !count(report.issueComments) || !count(report.inlineComments)
@@ -85,8 +86,10 @@ function verifyRows(report: Report, prior: PrPage | undefined) {
   const sums = { passed: 0, attention: 0, pending: 0, other: 0 };
   let last = 0n;
   for (const row of checks) {
-    if (!fields(row, 3) || !u64(row.id) || BigInt(row.id) <= last || !validLabel(row.name)
+    if (!fields(row, row?.job === undefined ? 3 : 4) || !u64(row.id) || BigInt(row.id) <= last || !validLabel(row.name)
       || typeof row.state !== "string" || !Object.prototype.hasOwnProperty.call(categories, row.state)) throw new Error();
+    if (row.job !== undefined && (!manual || !fields(row.job, 2) || !u64(row.job.runId) || !u64(row.job.jobId)
+      || !["failure", "timedOut", "startupFailure"].includes(row.state))) throw new Error();
     last = BigInt(row.id);
     sums[categories[row.state]] += 1;
   }
@@ -117,7 +120,7 @@ export function parsePrChecks(
         || item.expiresAtMs - item.observedAtMs !== (item.totals?.pending ? 30_000 : 120_000))
       : (!view.nextPollAtMs || item.expiresAtMs !== Math.min(view.nextPollAtMs, item.observedAtMs + 120_000)))
     || (prior && (!matches(prior, target) || !prior.report || prior.head !== view.head))) throw new Error();
-  return { ...view, report: verifyRows(item, prior) };
+  return { ...view, report: verifyRows(item, prior, !!manual) };
 }
 
 export async function readPrChecks(target: PrTarget, prior?: PrPage): Promise<PrPage> {

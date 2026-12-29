@@ -349,6 +349,7 @@ impl OrchestrationStore {
                         "pr.checks".to_owned(),
                         "pr.refresh".to_owned(),
                         "pr.feedback".to_owned(),
+                        "pr.actionsTail".to_owned(),
                     ]
                 })
                 .into_iter()

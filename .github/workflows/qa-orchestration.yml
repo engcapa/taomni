@@ -315,6 +315,9 @@ jobs:
           timeout 3m cargo test --locked --lib orchestration_native_manual_pr_refresh_reads_once_and_cancels_without_a_wake -- --ignored --test-threads=1 2>&1 | tee ../evidence/pr-refresh.log
           grep -F 'orchestration_native_manual_pr_refresh_reads_once_and_cancels_without_a_wake ... ok' ../evidence/pr-refresh.log
           grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/pr-refresh.log
+          timeout 3m cargo test --locked --lib orchestration_native_actions_tail_requires_matching_job_before_and_after_a_bounded_read -- --ignored --test-threads=1 2>&1 | tee ../evidence/pr-logs.log
+          grep -F 'orchestration_native_actions_tail_requires_matching_job_before_and_after_a_bounded_read ... ok' ../evidence/pr-logs.log
+          grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/pr-logs.log
           python tests/fixtures/storage-session.py 2>&1 | tee ../evidence/storage-session.log
           test "$(grep -Fc 'orchestration_native_storage_object_size_verification_and_denial ... ok' ../evidence/storage-session.log)" -eq 8
           test "$(grep -Fc 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/storage-session.log)" -eq 8

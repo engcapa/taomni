@@ -4051,6 +4051,14 @@
 - `[data-testid="fleet-pr-feedback-consent"]` — display [optional] — F-WS-6.fleet-pr-feedback-consent
 - `[data-testid="fleet-pr-feedback-range"]` — display [optional] — F-WS-6.fleet-pr-feedback-range
 - `[data-testid="fleet-pr-feedback-list"]` — display [optional] — F-WS-6.fleet-pr-feedback-list
+- `[data-testid="fleet-job-log"]` — display [optional] — F-WS-6.fleet-job-log
+- `[data-testid="fleet-job-log-select"]` — interactive [optional] — F-WS-6.fleet-job-log-select
+- `[data-testid="fleet-job-log-review"]` — interactive [optional] — F-WS-6.fleet-job-log-review
+- `[data-testid="fleet-job-log-clear"]` — interactive [optional] — F-WS-6.fleet-job-log-clear
+- `[data-testid="fleet-job-log-result"]` — display [optional] — F-WS-6.fleet-job-log-result
+- `[data-testid="fleet-job-log-lines"]` — display [optional] — F-WS-6.fleet-job-log-lines
+- `[data-testid="fleet-job-log-dismissed"]` — display [optional] — F-WS-6.fleet-job-log-dismissed
+- `[data-testid="fleet-job-log-progress"]` — display [optional] — F-WS-6.fleet-job-log-progress
 - `[data-testid="fleet-pr-manual-review"]` — interactive [optional] — F-WS-6.fleet-pr-manual-review
 - `[data-testid="fleet-pr-manual-fetch"]` — interactive [optional] — F-WS-6.fleet-pr-manual-fetch
 - `[data-testid="fleet-pr-manual-stop"]` — interactive [optional] — F-WS-6.fleet-pr-manual-stop

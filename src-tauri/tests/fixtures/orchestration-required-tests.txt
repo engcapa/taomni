@@ -438,6 +438,16 @@ orchestration::pr_poll::report::feedback::tests::r446_hidden_values_never_return
 orchestration::pr_poll::report::feedback::tests::r446_ordered_pages_are_complete_and_bounded_with_no_duplicate_or_ambiguous_rows
 orchestration::pr_poll::report::feedback::tests::r446_outdated_lines_reviews_without_commits_and_old_discussions_cannot_cross_scopes
 orchestration::pr_poll::report::feedback::tests::r446_three_feedback_namespaces_share_neither_ids_nor_commit_scope
+orchestration::pr_poll::report::manual::job_tail::tests::r456_accept_only_exact_completed_actions_jobs_on_the_reviewed_repository
+orchestration::pr_poll::report::manual::job_tail::tests::r456_cancelled_replaced_and_cross_task_approvals_cannot_read_the_job
+orchestration::pr_poll::report::manual::job_tail::tests::r456_job_identifiers_and_verified_check_run_must_match_the_pr_head
+orchestration::pr_poll::report::manual::job_tail::tests::r456_log_projection_never_replaces_a_watch_or_enters_the_shared_pr_observation
+orchestration::pr_poll::report::manual::job_tail::tests::r456_log_storage_uses_only_bound_https_destinations_without_credentials_or_redirect_chains
+orchestration::pr_poll::report::manual::job_tail::tests::r456_only_the_last_eight_safe_error_or_warning_lines_are_returned
+orchestration::pr_poll::report::manual::job_tail::tests::r456_partial_line_binary_short_reads_and_hidden_material_never_enter_the_diagnostic_view
+orchestration::pr_poll::report::manual::job_tail::tests::r456_progress_is_owner_bound_monotonic_and_stop_fences_late_bytes
+orchestration::pr_poll::report::manual::job_tail::tests::r456_tail_requires_exact_final_range_identity_and_lengths
+orchestration::pr_poll::report::manual::job_tail::tests::r456_vault_transition_revokes_the_exact_in_flight_log_and_all_content
 orchestration::pr_poll::report::manual::tests::feedback_tests::r446_feedback_needs_both_the_exact_inspection_and_a_matching_launch_decision
 orchestration::pr_poll::report::manual::tests::feedback_tests::r446_invalidation_on_route_vault_credential_or_revision_change_discards_private_text
 orchestration::pr_poll::report::manual::tests::feedback_tests::r446_late_retirement_only_clears_the_same_observation_and_invalid_pages_fail_closed

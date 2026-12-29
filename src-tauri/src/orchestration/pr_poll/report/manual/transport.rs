@@ -28,7 +28,7 @@ fn live(stage: &Option<Session>, proof: &Binding) -> bool {
 }
 
 impl Active<'_> {
-    fn check(&self, owner: &OrchestrationService, route: &Route) -> Result<()> {
+    pub(super) fn check(&self, owner: &OrchestrationService, route: &Route) -> Result<()> {
         let store = owner.store_guard()?;
         let _authority = owner.authority_guard(COMMAND, self.binding.epoch)?;
         let slot = self.engine.session.lock().map_err(|_| stale())?;
@@ -60,6 +60,7 @@ impl Active<'_> {
             (client, base)
         };
         let api = Api {
+            manual: true,
             feedback: self.binding.feedback,
             client,
             base,
@@ -90,6 +91,48 @@ impl Active<'_> {
         self.finish(owner, Arc::clone(&route), sample, baseline)
     }
 
+    pub(super) fn invalidate(&self, owner: &OrchestrationService, route: &Route) -> Result<()> {
+        let proof = &self.binding;
+        // Invalidate pending revision plans and the old local observation.
+        // The regular poll remains responsible for cursor movement, wakes,
+        // terminal notifications and creation of any replacement plan.
+        owner.commit_then(
+            |s| {
+                let _authority = owner.authority_guard(COMMAND, proof.epoch)?;
+                let slot = self.engine.session.lock().map_err(|_| stale())?;
+                if !live(&slot, proof) {
+                    return Err(stale());
+                }
+                let now = now_ms();
+                proof.current(s, &route.choice, now)?;
+                route.while_current(|| {
+                    s.supersede_pr_revision(&proof.link.key, now)?;
+                    let changed = s
+                        .conn
+                        .execute(
+                            "UPDATE pr_watches SET updated_at_ms=MAX(updated_at_ms+1,?1)
+                         WHERE pr_key=?2 AND updated_at_ms=?3 AND paused=0 AND terminated=0",
+                            params![now, proof.link.key, proof.link.revision],
+                        )
+                        .map_err(|_| stale())?;
+                    if changed != 1 {
+                        return Err(stale());
+                    }
+                    Ok(())
+                })?
+            },
+            |()| {
+                owner
+                    .pr_reports
+                    .0
+                    .lock()
+                    .map_err(|_| stale())?
+                    .remove(&proof.link.key);
+                Ok(())
+            },
+        )
+    }
+
     pub(super) fn finish(
         &self,
         owner: &OrchestrationService,
@@ -111,44 +154,7 @@ impl Active<'_> {
             return Err(unavailable());
         }
         if sample.head_oid != proof.link.head || sample.merged_or_closed.is_some() {
-            // Invalidate pending revision plans and the old local observation.
-            // The regular poll remains responsible for cursor movement, wakes,
-            // terminal notifications and creation of any replacement plan.
-            owner.commit_then(
-                |s| {
-                    let _authority = owner.authority_guard(COMMAND, proof.epoch)?;
-                    let slot = self.engine.session.lock().map_err(|_| stale())?;
-                    if !live(&slot, proof) {
-                        return Err(stale());
-                    }
-                    let now = now_ms();
-                    proof.current(s, &route.choice, now)?;
-                    route.while_current(|| {
-                        s.supersede_pr_revision(&proof.link.key, now)?;
-                        let changed = s
-                            .conn
-                            .execute(
-                                "UPDATE pr_watches SET updated_at_ms=MAX(updated_at_ms+1,?1)
-                         WHERE pr_key=?2 AND updated_at_ms=?3 AND paused=0 AND terminated=0",
-                                params![now, proof.link.key, proof.link.revision],
-                            )
-                            .map_err(|_| stale())?;
-                        if changed != 1 {
-                            return Err(stale());
-                        }
-                        Ok(())
-                    })?
-                },
-                |()| {
-                    owner
-                        .pr_reports
-                        .0
-                        .lock()
-                        .map_err(|_| stale())?
-                        .remove(&proof.link.key);
-                    Ok(())
-                },
-            )?;
+            self.invalidate(owner, &route)?;
             return Err(moved());
         }
         let summary = baseline.snapshot.ok_or_else(unavailable)?;
@@ -167,6 +173,7 @@ impl Active<'_> {
         let now = now_ms();
         proof.current(&store, &route.choice, now)?;
         let outcome = Outcome {
+            log: None,
             item: Item {
                 epoch: proof.epoch,
                 head: proof.link.head.clone(),

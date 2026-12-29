@@ -1,0 +1,643 @@
+id: TC-AGENT-122
+title: Review an ephemeral GitHub Actions diagnostic tail for a verified failed job
+description: An explicit browser fixture checks local controls and bounded receipts without a real repository or artifact.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 170
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=run-tools&prChecks=1&prRefresh=1&jobs=1
+- vault_first_run: qa-agent-122
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-run-tools"]'
+- assert_focus_on: '[data-testid="fleet-limit"]'
+- wait_for: '[data-testid="fleet-pr-checks"]'
+- fill:
+    selector: '[data-testid="fleet-pr-repository"]'
+    value: example/widget
+- fill:
+    selector: '[data-testid="fleet-pr-number"]'
+    value: '9'
+- click: '[data-testid="fleet-pr-read"]'
+- wait_for: '[data-testid="fleet-pr-report"]'
+- assert_not_visible: '[data-testid="fleet-job-log-select"]'
+- fill:
+    selector: '[data-testid="fleet-pr-number"]'
+    value: '9'
+- click: '[data-testid="fleet-pr-manual-review"]'
+- wait_for: '[data-testid="fleet-pr-manual-fetch"]'
+- click: '[data-testid="fleet-pr-manual-fetch"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: api.github.com
+- click: '[data-testid="confirm-dialog-confirm"]'
+- wait_for: '[data-testid="fleet-pr-report"]'
+- assert_text:
+    selector: '[data-testid="fleet-pr-totals"]'
+    contains: Needs attention 2
+- wait_for: '[data-testid="fleet-job-log-select"]'
+- assert_disabled: '[data-testid="fleet-job-log-review"]'
+- select_option:
+    selector: '[data-testid="fleet-job-log-select"]'
+    value: '302'
+- assert_enabled: '[data-testid="fleet-job-log-review"]'
+- click: '[data-testid="fleet-job-log-review"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: example/widget
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Check 302 · Run 204 · Job 305
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: 131072 bytes
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: without the GitHub credential
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Settings proxy
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- press:
+    selector: '[data-testid="confirm-dialog-cancel"]'
+    key: Escape
+- assert_text:
+    selector: '[data-testid="fleet-job-log-dismissed"]'
+    contains: No log was requested
+- assert_not_visible: '[data-testid="fleet-job-log-result"]'
+- click: '[data-testid="fleet-job-log-review"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: example/widget
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Check 302 · Run 204 · Job 305
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: 131072 bytes
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: without the GitHub credential
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Settings proxy
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- click: '[data-testid="confirm-dialog-confirm"]'
+- assert_text:
+    selector: '[data-testid="fleet-job-log-result"]'
+    contains: last 131072 bytes of 245701
+- assert_text:
+    selector: '[data-testid="fleet-job-log-result"]'
+    contains: Withheld 2
+- assert_text:
+    selector: '[data-testid="fleet-job-log-lines"]'
+    contains: Error · Line 3 from end
+- assert_text:
+    selector: '[data-testid="fleet-job-log-lines"]'
+    contains: Fixture compile failed
+- assert_text:
+    selector: '[data-testid="fleet-job-log-lines"]'
+    contains: Warning · Line 5 from end
+- assert_text:
+    selector: '[data-testid="fleet-job-log-lines"]'
+    contains: Fixture slow check
+- press:
+    selector: '[data-testid="fleet-job-log-clear"]'
+    key: Enter
+- assert_not_visible: '[data-testid="fleet-job-log-lines"]'
+- assert_focus_on: '[data-testid="fleet-job-log-review"]'
+- select_option:
+    selector: '[data-testid="fleet-job-log-select"]'
+    value: '303'
+- assert_enabled: '[data-testid="fleet-job-log-review"]'
+- click: '[data-testid="fleet-job-log-review"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: example/widget
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Check 303 · Run 204 · Job 306
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: 131072 bytes
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: without the GitHub credential
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Settings proxy
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- click: '[data-testid="confirm-dialog-confirm"]'
+- assert_text:
+    selector: '[data-testid="fleet-job-log-result"]'
+    contains: all 24 bytes
+- assert_text:
+    selector: '[data-testid="fleet-job-log-result"]'
+    contains: No displayable diagnostic
+- assert_not_visible: '[data-testid="fleet-job-log-lines"]'
+- select_option:
+    selector: '[data-testid="fleet-job-log-select"]'
+    value: '302'
+- assert_enabled: '[data-testid="fleet-job-log-review"]'
+- assert_not_visible: '[data-testid="fleet-job-log-result"]'
+- click: '[data-testid="fleet-pr-next"]'
+- assert_text:
+    selector: '[data-testid="fleet-pr-range"]'
+    contains: 17–17 of 17
+- assert_not_visible: '[data-testid="fleet-job-log-select"]'
+- click: '[data-testid="fleet-pr-manual-stop"]'
+- wait_for: '[data-testid="fleet-pr-manual-review"]'
+- fill:
+    selector: '[data-testid="fleet-pr-number"]'
+    value: '23'
+- click: '[data-testid="fleet-pr-manual-review"]'
+- wait_for: '[data-testid="fleet-pr-manual-fetch"]'
+- click: '[data-testid="fleet-pr-manual-fetch"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: api.github.com
+- click: '[data-testid="confirm-dialog-confirm"]'
+- wait_for: '[data-testid="fleet-pr-report"]'
+- assert_text:
+    selector: '[data-testid="fleet-pr-totals"]'
+    contains: Needs attention 2
+- wait_for: '[data-testid="fleet-job-log-select"]'
+- assert_disabled: '[data-testid="fleet-job-log-review"]'
+- select_option:
+    selector: '[data-testid="fleet-job-log-select"]'
+    value: '302'
+- assert_enabled: '[data-testid="fleet-job-log-review"]'
+- click: '[data-testid="fleet-job-log-review"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: example/widget
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Check 302 · Run 204 · Job 305
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: 131072 bytes
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: without the GitHub credential
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Settings proxy
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- click: '[data-testid="confirm-dialog-confirm"]'
+- assert_text:
+    selector: '[data-testid="fleet-pr-manual-notice"]'
+    contains: could not be verified
+- assert_not_visible: '[data-testid="fleet-pr-report"]'
+- assert_not_visible: '[data-testid="fleet-job-log-lines"]'
+- fill:
+    selector: '[data-testid="fleet-pr-number"]'
+    value: '9'
+- click: '[data-testid="fleet-pr-manual-review"]'
+- wait_for: '[data-testid="fleet-pr-manual-fetch"]'
+- click: '[data-testid="fleet-pr-manual-fetch"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: api.github.com
+- click: '[data-testid="confirm-dialog-confirm"]'
+- wait_for: '[data-testid="fleet-pr-report"]'
+- assert_text:
+    selector: '[data-testid="fleet-pr-totals"]'
+    contains: Needs attention 2
+- wait_for: '[data-testid="fleet-job-log-select"]'
+- assert_disabled: '[data-testid="fleet-job-log-review"]'
+- select_option:
+    selector: '[data-testid="fleet-job-log-select"]'
+    value: '302'
+- assert_enabled: '[data-testid="fleet-job-log-review"]'
+- click: '[data-testid="fleet-job-log-review"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: example/widget
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Check 302 · Run 204 · Job 305
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: 131072 bytes
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: without the GitHub credential
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Settings proxy
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- click: '[data-testid="confirm-dialog-confirm"]'
+- assert_text:
+    selector: '[data-testid="fleet-job-log-lines"]'
+    contains: Fixture compile failed
+- fill:
+    selector: '[data-testid="fleet-pr-number"]'
+    value: '10'
+- assert_not_visible: '[data-testid="fleet-job-log-result"]'
+- click: '[data-testid="fleet-tools-close"]'
+- assert_focus_on: '[data-testid="fleet-run-tools"]'
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Require a complete manual observation and a second, independently dismissible confirmation for a specific failed
+      job.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-SEL-01
+    - UI-INP-01
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-02
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 7
+    - 10
+    - 11
+    - 12
+    - 15
+    - 16
+    - 18
+    - 20
+    - 25
+    - 27
+    - 35
+    checkpoints:
+    - step: 3
+      expectation: The isolated desktop is ready.
+    - step: 5
+      expectation: The main window owns the task.
+    - step: 8
+      expectation: The existing tools dialog retains its original initial focus.
+    - step: 9
+      expectation: The read-only control is in the root task tools.
+    - step: 13
+      expectation: Local checks remain available.
+    - step: 14
+      expectation: A local-only observation cannot authorize a log request.
+    - step: 17
+      expectation: The active PR has a count-only refresh review.
+    - step: 19
+      expectation: The destination is explicit.
+    - step: 21
+      expectation: The checks are available under a fresh observation.
+    - step: 22
+      expectation: The job candidates belong to failed checks.
+    - step: 23
+      expectation: Only jobs on the active page can be selected.
+    - step: 24
+      expectation: A specific failed job must be selected.
+    - step: 26
+      expectation: The chosen job can be reviewed.
+    - step: 28
+      expectation: Confirm the original IDs, size, credential boundary and route.
+    - step: 29
+      expectation: Confirm the original IDs, size, credential boundary and route.
+    - step: 30
+      expectation: Confirm the original IDs, size, credential boundary and route.
+    - step: 31
+      expectation: Confirm the original IDs, size, credential boundary and route.
+    - step: 32
+      expectation: Confirm the original IDs, size, credential boundary and route.
+    - step: 33
+      expectation: Confirm the original IDs, size, credential boundary and route.
+    - step: 34
+      expectation: Cancelling is the initial action.
+    - step: 36
+      expectation: Rejecting the extra decision sends no log read.
+    - step: 37
+      expectation: There is no diagnostic projection after dismissal.
+    results:
+    - 3
+    - 5
+    - 8
+    - 9
+    - 13
+    - 14
+    - 17
+    - 19
+    - 21
+    - 22
+    - 23
+    - 24
+    - 26
+    - 28
+    - 29
+    - 30
+    - 31
+    - 32
+    - 33
+    - 34
+    - 36
+    - 37
+  - id: R2
+    requirement: Verify bounded diagnostics, withheld counts, keyboard completion, selection changes and short logs without claiming
+      success.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-SEL-01
+    - UI-KEY-06
+    - UI-DLG-07
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-A11Y-03
+    - UI-I18N-04
+    actions:
+    - 38
+    - 46
+    - 53
+    - 56
+    - 58
+    - 66
+    - 70
+    - 73
+    - 76
+    checkpoints:
+    - step: 39
+      expectation: Confirm the original IDs, size, credential boundary and route.
+    - step: 40
+      expectation: Confirm the original IDs, size, credential boundary and route.
+    - step: 41
+      expectation: Confirm the original IDs, size, credential boundary and route.
+    - step: 42
+      expectation: Confirm the original IDs, size, credential boundary and route.
+    - step: 43
+      expectation: Confirm the original IDs, size, credential boundary and route.
+    - step: 44
+      expectation: Confirm the original IDs, size, credential boundary and route.
+    - step: 45
+      expectation: Cancelling is the initial action.
+    - step: 47
+      expectation: The exact source and projected byte counts are separate.
+    - step: 48
+      expectation: The display gives a count of withheld diagnostic candidates.
+    - step: 49
+      expectation: Error level and line distance are conveyed without color.
+    - step: 50
+      expectation: A permitted diagnostic is present.
+    - step: 51
+      expectation: A warning is not promoted to an error.
+    - step: 52
+      expectation: The second diagnostic is present.
+    - step: 54
+      expectation: Clearing removes only the private diagnostics.
+    - step: 55
+      expectation: The active job review regains keyboard focus.
+    - step: 57
+      expectation: The chosen job can be reviewed.
+    - step: 59
+      expectation: Confirm the original IDs, size, credential boundary and route.
+    - step: 60
+      expectation: Confirm the original IDs, size, credential boundary and route.
+    - step: 61
+      expectation: Confirm the original IDs, size, credential boundary and route.
+    - step: 62
+      expectation: Confirm the original IDs, size, credential boundary and route.
+    - step: 63
+      expectation: Confirm the original IDs, size, credential boundary and route.
+    - step: 64
+      expectation: Confirm the original IDs, size, credential boundary and route.
+    - step: 65
+      expectation: Cancelling is the initial action.
+    - step: 67
+      expectation: A short log can be verified in full.
+    - step: 68
+      expectation: No visible diagnostics is not a successful job.
+    - step: 69
+      expectation: No prior job lines remain.
+    - step: 71
+      expectation: The chosen job can be reviewed.
+    - step: 72
+      expectation: Changing the job invalidates the previous result.
+    - step: 74
+      expectation: The final page of checks is independent of log data.
+    - step: 75
+      expectation: Another page cannot inherit job selection.
+    - step: 77
+      expectation: The original task can be reviewed again.
+    results:
+    - 39
+    - 40
+    - 41
+    - 42
+    - 43
+    - 44
+    - 45
+    - 47
+    - 48
+    - 49
+    - 50
+    - 51
+    - 52
+    - 54
+    - 55
+    - 57
+    - 59
+    - 60
+    - 61
+    - 62
+    - 63
+    - 64
+    - 65
+    - 67
+    - 68
+    - 69
+    - 71
+    - 72
+    - 74
+    - 75
+    - 77
+  - id: R3
+    requirement: Reject inconsistent receipts, withdraw the observation and reacquire a fresh job decision.
+    ui_standard:
+    - UI-BTN-01
+    - UI-DLG-04
+    - UI-DLG-07
+    - UI-SEL-01
+    - UI-KEY-01
+    - UI-A11Y-02
+    - UI-I18N-01
+    actions:
+    - 78
+    - 79
+    - 81
+    - 83
+    - 88
+    - 90
+    - 98
+    - 102
+    - 103
+    - 105
+    - 107
+    - 112
+    - 114
+    - 122
+    - 124
+    - 126
+    checkpoints:
+    - step: 80
+      expectation: The active PR has a count-only refresh review.
+    - step: 82
+      expectation: The destination is explicit.
+    - step: 84
+      expectation: The checks are available under a fresh observation.
+    - step: 85
+      expectation: The job candidates belong to failed checks.
+    - step: 86
+      expectation: Only jobs on the active page can be selected.
+    - step: 87
+      expectation: A specific failed job must be selected.
+    - step: 89
+      expectation: The chosen job can be reviewed.
+    - step: 91
+      expectation: Confirm the original IDs, size, credential boundary and route.
+    - step: 92
+      expectation: Confirm the original IDs, size, credential boundary and route.
+    - step: 93
+      expectation: Confirm the original IDs, size, credential boundary and route.
+    - step: 94
+      expectation: Confirm the original IDs, size, credential boundary and route.
+    - step: 95
+      expectation: Confirm the original IDs, size, credential boundary and route.
+    - step: 96
+      expectation: Confirm the original IDs, size, credential boundary and route.
+    - step: 97
+      expectation: Cancelling is the initial action.
+    - step: 99
+      expectation: An oversized or inconsistent result requires a new observation.
+    - step: 100
+      expectation: An unverifiable job result invalidates the PR projection.
+    - step: 101
+      expectation: No invalid bytes are displayed.
+    - step: 104
+      expectation: The active PR has a count-only refresh review.
+    - step: 106
+      expectation: The destination is explicit.
+    - step: 108
+      expectation: The checks are available under a fresh observation.
+    - step: 109
+      expectation: The job candidates belong to failed checks.
+    - step: 110
+      expectation: Only jobs on the active page can be selected.
+    - step: 111
+      expectation: A specific failed job must be selected.
+    - step: 113
+      expectation: The chosen job can be reviewed.
+    - step: 115
+      expectation: Confirm the original IDs, size, credential boundary and route.
+    - step: 116
+      expectation: Confirm the original IDs, size, credential boundary and route.
+    - step: 117
+      expectation: Confirm the original IDs, size, credential boundary and route.
+    - step: 118
+      expectation: Confirm the original IDs, size, credential boundary and route.
+    - step: 119
+      expectation: Confirm the original IDs, size, credential boundary and route.
+    - step: 120
+      expectation: Confirm the original IDs, size, credential boundary and route.
+    - step: 121
+      expectation: Cancelling is the initial action.
+    - step: 123
+      expectation: Only an independent new approval restores diagnostics.
+    - step: 125
+      expectation: Editing the number clears log content immediately.
+    - step: 127
+      expectation: Focus returns to the root task.
+    results:
+    - 80
+    - 82
+    - 84
+    - 85
+    - 86
+    - 87
+    - 89
+    - 91
+    - 92
+    - 93
+    - 94
+    - 95
+    - 96
+    - 97
+    - 99
+    - 100
+    - 101
+    - 104
+    - 106
+    - 108
+    - 109
+    - 110
+    - 111
+    - 113
+    - 115
+    - 116
+    - 117
+    - 118
+    - 119
+    - 120
+    - 121
+    - 123
+    - 125
+    - 127
+  visual:
+  - check: Read-only text, route, byte counts and keyboard delivery
+    method: manual
+    reason: Check both languages and themes, minimum and maximum type sizes, wrapped numeric IDs, visible focus and dialog return.
+      Confirm native arrow selection, Enter, Escape and IME. No extra shortcut or menu accelerator. Verify progress with a slow
+      native response and accessible received bytes, known percent, cancellation and recovery.
+  native:
+  - check: Isolated job and PR validation with a credential-free storage request
+    method: external
+    reason: Use orchestration_native_actions_tail_requires_matching_job_before_and_after_a_bounded_read on a hosted build. Independently
+      verify actual approved GitHub job log access, exact range, proxy behavior, cancellation, expired redirect, changed head,
+      stale credentials and no disk copy. Never place signed addresses or raw private logs in evidence. Only use a disposable authorized
+      job.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-A11Y-03
+- UI-BTN-01
+- UI-BTN-03
+- UI-BTN-04
+- UI-DLG-04
+- UI-DLG-06
+- UI-DLG-07
+- UI-I18N-01
+- UI-I18N-04
+- UI-INP-01
+- UI-KEY-01
+- UI-KEY-06
+- UI-SEL-01

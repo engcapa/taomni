@@ -1,3 +1,4 @@
+use super::manual::job_tail::{Source, descriptor};
 use super::{BTreeSet, Failure, Value, oid};
 use serde::Serialize;
 
@@ -27,6 +28,8 @@ pub(in crate::orchestration::pr_poll) struct Check {
     id: String,
     state: &'static str,
     name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    job: Option<Source>,
 }
 
 pub(in crate::orchestration::pr_poll) struct Summary {
@@ -118,6 +121,27 @@ fn state(row: &Value, totals: &mut Totals) -> &'static str {
 }
 
 impl Summary {
+    pub(in crate::orchestration::pr_poll) fn bind_jobs(&mut self, repo: &str, rows: &[Value]) {
+        let links = rows
+            .iter()
+            .filter_map(|row| Some((row["id"].as_u64()?.to_string(), descriptor(repo, row)?)))
+            .collect::<std::collections::BTreeMap<_, _>>();
+        for row in &mut self.checks {
+            row.job = links.get(&row.id).cloned();
+        }
+    }
+
+    pub(super) fn job(&self, check: &str) -> Option<(Source, &'static str)> {
+        let row = self.checks.iter().find(|v| v.id == check)?;
+        let conclusion = match row.state {
+            "failure" => "failure",
+            "timedOut" => "timed_out",
+            "startupFailure" => "startup_failure",
+            _ => return None,
+        };
+        Some((row.job.clone()?, conclusion))
+    }
+
     pub(in crate::orchestration::pr_poll) fn project(
         head: &str,
         hash: String,
@@ -162,6 +186,7 @@ impl Summary {
                 id: id.to_string(),
                 state: state(row, &mut result.totals),
                 name: label(row, secret),
+                job: None,
             });
         }
         result

@@ -7,6 +7,7 @@ import { refreshFailure, refreshPr, reviewPr, stopPr, type PrReview } from "../.
 import { useOrchestrationStore } from "../../stores/orchestrationStore";
 import { AcpProxyFields } from "../settings/AcpProxyFields";
 import { Button } from "../ui/Button";
+import { FleetPrJobLog } from "./FleetPrJobLog";
 import { FleetPrFeedback } from "./FleetPrFeedback";
 import { FleetPrPage } from "./FleetPrPage";
 
@@ -21,6 +22,8 @@ type Stage = "idle" | "reviewing" | "review" | "confirming" | "fetching" | "page
 
 export function FleetPrRefresh({ target, enabled, live, onActive }: Props) {
   const t = useT();
+  const canReadJob = useOrchestrationStore((s) => s.capabilities.includes("pr.actionsTail"));
+  const [jobBusy, setJobBusy] = useState(false);
   const canReadFeedback = useOrchestrationStore((s) => s.capabilities.includes("pr.feedback"));
   const invalidId = useId();
   const [route, setRoute] = useState<ModelRoute>({ mode: "settings" });
@@ -130,7 +133,7 @@ export function FleetPrRefresh({ target, enabled, live, onActive }: Props) {
   async function fetchPage(previous?: PrPage) {
     const item = ticket.current;
     const n = serial.current;
-    if (!item || pending.current || !current(n) || !valid
+    if (jobBusy || !item || pending.current || !current(n) || !valid
       || stage !== (previous ? "page" : "review")) return;
     pending.current = true;
     try {
@@ -229,14 +232,18 @@ export function FleetPrRefresh({ target, enabled, live, onActive }: Props) {
       <p role="status" data-testid="fleet-pr-manual-progress">
         {t(stage === "fetching" ? "orchestration.checksRemoteFetching" : "orchestration.checksRemoteChecking")}
       </p>}
-    {page && <FleetPrPage manual page={page} nextButton={next} onNext={() => void fetchPage(page)} />}
-    {canReadFeedback && page && ticket.current?.status === "reviewFeedback" && <FleetPrFeedback
+    {page && <FleetPrPage manual locked={jobBusy} page={page} nextButton={next} onNext={() => void fetchPage(page)} />}
+    {canReadJob && page && ticket.current && <FleetPrJobLog
+      view={ticket.current} page={page} route={route} onBusy={setJobBusy}
+      current={() => current(serial.current) && useOrchestrationStore.getState().capabilities.includes("pr.actionsTail")}
+      onInvalid={() => { void withdraw("jobTailFailed"); }} />}
+    {canReadFeedback && !jobBusy && page && ticket.current?.status === "reviewFeedback" && <FleetPrFeedback
       view={ticket.current} page={page} current={() => current(serial.current)
         && useOrchestrationStore.getState().capabilities.includes("pr.feedback")}
       onInvalid={() => { void withdraw("checksRemoteInvalid"); }} />}
     {active && <Button ref={close} busy={stage === "stopping"} disabled={stage === "confirming"}
       data-testid="fleet-pr-manual-stop" onClick={() => void withdraw()}>
-      {t(stage === "page" ? "orchestration.checksClear" : "orchestration.checksRemoteStop")}
+      {t(jobBusy ? "orchestration.jobTailStop" : stage === "page" ? "orchestration.checksClear" : "orchestration.checksRemoteStop")}
     </Button>}
   </section>;
 }

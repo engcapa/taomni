@@ -11,7 +11,7 @@ fn target() -> Target {
         pr_number: 9,
     }
 }
-fn bound(f: &Fixture) -> Target {
+pub(super) fn bound(f: &Fixture) -> Target {
     Target {
         run_id: f.target["runId"].as_str().unwrap().into(),
         task_id: f.target["taskId"].as_str().unwrap().into(),
@@ -19,13 +19,13 @@ fn bound(f: &Fixture) -> Target {
     }
 }
 
-fn public() -> Credential {
+pub(super) fn public() -> Credential {
     Credential {
         token: None,
         proof: None,
     }
 }
-fn plan(f: &Fixture) -> (Target, String, Arc<Route>) {
+pub(super) fn plan(f: &Fixture) -> (Target, String, Arc<Route>) {
     let t = bound(f);
     let r = f
         .owner
@@ -44,7 +44,7 @@ fn plan(f: &Fixture) -> (Target, String, Arc<Route>) {
     )
 }
 
-fn start<'a>(f: &'a Fixture, t: &Target, ticket: &str, route: &Route) -> Active<'a> {
+pub(super) fn start<'a>(f: &'a Fixture, t: &Target, ticket: &str, route: &Route) -> Active<'a> {
     f.owner
         .pr_reports
         .1
@@ -61,7 +61,7 @@ fn start<'a>(f: &'a Fixture, t: &Target, ticket: &str, route: &Route) -> Active<
         .unwrap()
 }
 
-fn sample() -> PrPollSnapshot {
+pub(super) fn sample() -> PrPollSnapshot {
     PrPollSnapshot {
         head_oid: "a".repeat(40),
         check_event_head_oid: "a".repeat(40),
@@ -85,7 +85,7 @@ fn data() -> Baseline {
     }
 }
 
-fn durable(f: &Fixture) -> Value {
+pub(super) fn durable(f: &Fixture) -> Value {
     let s = f.owner.store_guard().unwrap();
     let row:String=s.conn.query_row(
         "SELECT json_array(w.updated_at_ms,w.last_checked_ms,w.comment_only_streak,w.consecutive_read_failures,

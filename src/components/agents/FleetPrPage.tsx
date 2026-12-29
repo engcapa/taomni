@@ -16,10 +16,11 @@ const statusLabels = {
 interface Props {
   page: PrPage;
   manual?: boolean;
+  locked?: boolean;
   nextButton: RefObject<HTMLButtonElement | null>;
   onNext: () => void;
 }
-export function FleetPrPage({ page, nextButton, manual, onNext }: Props) {
+export function FleetPrPage({ page, nextButton, manual, locked, onNext }: Props) {
   const t = useT();
   const locale = getLocale();
   const date = (ms: number) => new Date(ms).toLocaleString(locale);
@@ -50,7 +51,7 @@ export function FleetPrPage({ page, nextButton, manual, onNext }: Props) {
               {" · "}{row.name ?? t("orchestration.checksUnnamed")} · #{row.id}
             </li>)}
           </ul>
-          {report.next !== null && <Button ref={nextButton} data-testid="fleet-pr-next"
+          {report.next !== null && <Button ref={nextButton} disabled={locked} data-testid="fleet-pr-next"
             onClick={onNext}>{t("orchestration.checksNext")}</Button>}
         </>}
       </div>}

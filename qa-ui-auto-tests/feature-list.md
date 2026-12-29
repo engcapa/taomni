@@ -16766,6 +16766,38 @@ controls:
   selector: '[data-testid="fleet-pr-feedback-list"]'
   kind: display
   optional: true
+- id: fleet-job-log
+  selector: '[data-testid="fleet-job-log"]'
+  kind: display
+  optional: true
+- id: fleet-job-log-select
+  selector: '[data-testid="fleet-job-log-select"]'
+  kind: interactive
+  optional: true
+- id: fleet-job-log-review
+  selector: '[data-testid="fleet-job-log-review"]'
+  kind: interactive
+  optional: true
+- id: fleet-job-log-clear
+  selector: '[data-testid="fleet-job-log-clear"]'
+  kind: interactive
+  optional: true
+- id: fleet-job-log-result
+  selector: '[data-testid="fleet-job-log-result"]'
+  kind: display
+  optional: true
+- id: fleet-job-log-lines
+  selector: '[data-testid="fleet-job-log-lines"]'
+  kind: display
+  optional: true
+- id: fleet-job-log-dismissed
+  selector: '[data-testid="fleet-job-log-dismissed"]'
+  kind: display
+  optional: true
+- id: fleet-job-log-progress
+  selector: '[data-testid="fleet-job-log-progress"]'
+  kind: display
+  optional: true
 - id: fleet-pr-manual-review
   selector: '[data-testid="fleet-pr-manual-review"]'
   kind: interactive
@@ -19038,6 +19070,8 @@ R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013
 R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中断回滚、原 WAL 保留和冻结历史。完整归档、三端重启与 Windows 句柄需要相同版本的原生回执。
 
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
+
+R456–R460 的 TC-AGENT-122 验证失败 GitHub Actions 任务日志的单次审批、区间长度、过滤结果、超额拒绝及撤回。访问和范围响应仍需获准测试仓库及原生托管证据。
 
 R451–R455 的 TC-AGENT-121 覆盖 ACP v2 多级子会话独立批准、重连汇总与活动根计数、完整所属路径、等待下级的非操作会话、错误父级拒绝和深层取消确认。真实命名空间、逐会话回放、旧进程退出、正确子会话路由及最终清理仍待托管与获准真实程序证据。
 

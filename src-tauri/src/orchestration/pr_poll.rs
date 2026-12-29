@@ -98,6 +98,7 @@ fn advance_comments(rows: Vec<Value>, old: &mut u64) -> Result<usize, Failure> {
 }
 
 struct Api<'a> {
+    manual: bool,
     feedback: bool,
     client: &'a Client,
     base: &'a str,
@@ -105,7 +106,7 @@ struct Api<'a> {
 }
 
 impl Api<'_> {
-    async fn get(&self, path: &str) -> Result<Value, Failure> {
+    async fn response(&self, path: &str) -> Result<reqwest::Response, Failure> {
         let mut req = self
             .client
             .get(format!("{}{path}", self.base))
@@ -117,7 +118,7 @@ impl Api<'_> {
             }
             req = req.bearer_auth(token);
         }
-        let mut response = req.send().await.map_err(|_| Failure::Read)?;
+        let response = req.send().await.map_err(|_| Failure::Read)?;
         let headers = response.headers();
         let seconds = |key: &str| headers.get(key)?.to_str().ok()?.parse::<i64>().ok();
         if response.status().as_u16() == 429
@@ -136,6 +137,10 @@ impl Api<'_> {
                 .unwrap_or(60_000);
             return Err(Failure::Throttle(retry.max(1000)));
         }
+        Ok(response)
+    }
+    async fn get(&self, path: &str) -> Result<Value, Failure> {
+        let mut response = self.response(path).await?;
         if !response.status().is_success() {
             return Err(Failure::Read);
         }
@@ -218,6 +223,7 @@ pub async fn poll_github_pr_snapshot(
     bearer_token: Option<&str>,
 ) -> PrPollSnapshot {
     let api = Api {
+        manual: false,
         feedback: false,
         client,
         base: api_base.trim_end_matches('/'),
@@ -362,6 +368,7 @@ pub(super) async fn sweep(
             None
         };
         let api = Api {
+            manual: false,
             feedback: false,
             client: http,
             base: override_base.unwrap_or(API),

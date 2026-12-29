@@ -13,6 +13,7 @@ use std::{
 use tokio::sync::oneshot;
 
 mod details;
+pub(super) mod job_tail;
 mod policy;
 mod transport;
 use policy::Credential;
@@ -71,6 +72,10 @@ struct Request {
 #[derive(Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase", deny_unknown_fields)]
 enum Operation {
+    Log {
+        ticket: String,
+        command: job_tail::Command,
+    },
     Review {},
     ReviewFeedback {},
     Feedback {
@@ -141,6 +146,7 @@ impl Binding {
 }
 
 struct Outcome {
+    log: Option<job_tail::Approval>,
     item: Item,
     route: Arc<Route>,
     expires: i64,
@@ -148,7 +154,10 @@ struct Outcome {
 
 enum Stage {
     Review,
-    Running { _stop: oneshot::Sender<()> },
+    Running {
+        _stop: oneshot::Sender<()>,
+        log: Option<Arc<job_tail::Progress>>,
+    },
     Available(Outcome),
 }
 
@@ -262,7 +271,10 @@ impl Engine {
         credential.check(proof)?;
         route.while_current(|| store.atomic(|s| policy::persist(s, &route.choice, now)))??;
         let (cancel, stop) = oneshot::channel();
-        session.stage = Stage::Running { _stop: cancel };
+        session.stage = Stage::Running {
+            _stop: cancel,
+            log: None,
+        };
         Ok(Active {
             engine: self,
             binding: proof.clone(),
@@ -395,6 +407,11 @@ impl OrchestrationService {
         }
         let engine = &self.pr_reports.1;
         let result = match operation {
+            Operation::Log { ticket, command } => {
+                engine
+                    .log_request(self, &target, epoch, ticket, command)
+                    .await?
+            }
             Operation::Review {} => {
                 engine.review(false, self, target, epoch, &Credential::resolve(self)?)?
             }

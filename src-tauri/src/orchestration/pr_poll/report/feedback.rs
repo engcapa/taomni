@@ -232,3 +232,24 @@ impl Feedback {
 
 #[cfg(test)]
 mod tests;
+
+pub(super) struct LogScreen<'a>(Screen<'a>);
+
+impl<'a> LogScreen<'a> {
+    pub(super) fn new(secret: Option<&'a str>) -> Self {
+        Self(Screen {
+            head: "",
+            secret,
+            filter: EphemeralSecretFilter::new(0, vec![]),
+        })
+    }
+
+    pub(super) fn allowed(&self, line: &str, text: &str) -> bool {
+        self.0.publishable(text)
+            && !restricted(line, &self.0.filter)
+            && !self
+                .0
+                .secret
+                .is_some_and(|secret| !secret.is_empty() && line.contains(secret))
+    }
+}

@@ -35,6 +35,7 @@ export function prChecksFixture(params: Record<string, unknown>, requestId: stri
 }
 
 interface RefreshState {
+  grant?: { review: string; check: string; expires: number };
   feedback: boolean;
   id: string;
   number: number;
@@ -64,6 +65,37 @@ export function refreshFixture(params: Record<string, unknown>, requestId: strin
     return reply({ status: op.type, ticket: session.id, head, target, route: saved, authenticated: false, expiresAtMs: session.expires });
   }
   if (!session || session.number !== n || op.ticket !== session.id) return invalid();
+  const jobs = query.get("jobs") === "1";
+  if (op.type === "log") {
+    const command = op.command as Record<string, unknown>;
+    if (!jobs || !command || !session.at || Object.keys(op).length !== 3
+      || session.at + 30_000 <= Date.now()) return invalid();
+    const shared = { target, ticket: session.id, head };
+    const source = (check: string) => ({ jobId: check === "302" ? "305" : "306", runId: "204" });
+    if (command.type === "review") {
+      if (command.check !== "302" && command.check !== "303") return invalid();
+      const review = crypto.randomUUID();
+      session.grant = { check: command.check, review, expires: session.at + 30_000 };
+      return reply({ ...shared, status: "logReview", review, check: command.check,
+        job: source(command.check), authenticated: false, expiresAtMs: session.grant.expires, maxBytes: 131072, route: saved });
+    }
+    if (!session.grant || command.review !== session.grant.review) return invalid();
+    const { review, check, expires } = session.grant;
+    if (command.type === "progress") {
+      return reply({ ticket: session.id, status: "progress", target, review, phase: "receiving", received: 1024, total: 131072 });
+    }
+    session.grant = undefined;
+    if (command.type === "dismiss") return reply({ ticket: session.id, status: "dismissed", review, target });
+    if (command.type !== "read" || command.confirmed !== true) return invalid();
+    const tail = check === "302" ? {
+      sourceBytes: "245701", received: 131072, partial: true, withheld: 2, omitted: 0, rows: [
+        { fromEnd: 3, level: "error", text: "Fixture compile failed" },
+        { fromEnd: 5, level: "warning", text: "Fixture slow check" },
+      ],
+    } : { sourceBytes: "24", received: 24, partial: false, withheld: 0, omitted: 0, rows: [] };
+    return reply({ ...shared, status: "log", review, check, job: source(check), expiresAtMs: expires,
+      tail: n === 23 ? { ...tail, received: 131073 } : tail });
+  }
   if (op.type === "feedback") {
     if (!session.feedback || !session.at || query.get("feedback") !== "1" || Object.keys(op).length !== 4
       || (op.offset !== 0 && op.offset !== 8)) return invalid();
@@ -103,7 +135,8 @@ export function refreshFixture(params: Record<string, unknown>, requestId: strin
   const last = op.type === "next";
   const checks = Array.from({ length: 17 }, (_, i) => ({
     name: i === 16 ? "Fixture lint" : "Fixture build " + (i + 1),
-    id: String(301 + i), state: i === 0 ? "running" : "success",
+    id: String(301 + i), state: i === 0 ? "running" : jobs && (i === 1 || i === 2) ? "failure" : "success",
+    ...(jobs && (i === 1 || i === 2) && { job: { jobId: i === 1 ? "305" : "306", runId: "204" } }),
   }));
   return reply({ status: "manual", page: {
     ...target, head: last && n === 23 ? "b".repeat(40) : head, status: "observed", failures: 0, nextPollAtMs: null,
@@ -111,7 +144,7 @@ export function refreshFixture(params: Record<string, unknown>, requestId: strin
       ticket: session.id, observedAtMs: session.at, expiresAtMs: session.at + 30_000,
       offset: last ? 16 : 0, next: last ? null : 16, total: 17,
       checks: last ? checks.slice(16) : checks.slice(0, 16), excluded: 0,
-      totals: { passed: 16, attention: 0, pending: 1, other: 0 },
+      totals: { passed: jobs ? 14 : 16, attention: jobs ? 2 : 0, pending: 1, other: 0 },
       reviews: { approved: 0, changesRequested: 0, commented: 1, dismissed: 0, other: 0, previous: 1, unlinked: 0 },
       issueComments: session.feedback ? 9 : 3, inlineComments: session.feedback ? 2 : 0,
     },

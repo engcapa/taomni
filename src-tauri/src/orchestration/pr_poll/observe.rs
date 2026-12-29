@@ -110,6 +110,9 @@ impl Api<'_> {
                 inline.len(),
                 self.token,
             )?;
+            if self.manual {
+                summary.bind_jobs(&watch.repo, &runs);
+            }
             if self.feedback {
                 summary.feedback = Some(report::Feedback::capture(
                     head, self.token, &reviews, &issue, &inline,
