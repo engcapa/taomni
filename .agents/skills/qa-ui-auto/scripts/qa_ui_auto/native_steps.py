@@ -717,8 +717,8 @@ def _command_output(command: list[str]) -> str:
 
 
 def _active_x11_window() -> tuple[str, str]:
-    root = _command_output(["xprop", "-root", "_NET_ACTIVE_WINDOW"])
-    window_id = root.rsplit(" ", 1)[-1]
+    from .x11_focus import active_id
+    window_id = active_id(_command_output)
     if window_id == "0x0":
         raise StepError("native_ime_keys: X11 has no active window")
     identity = _command_output(["xprop", "-id", window_id, "WM_CLASS", "_NET_WM_NAME"])
@@ -729,64 +729,8 @@ def _active_x11_window() -> tuple[str, str]:
 
 def _activate_x11_application(application: Path) -> tuple[str, str]:
     """Activate only the X11 window owned by the exact test executable."""
-    clients = _command_output(["xprop", "-root", "_NET_CLIENT_LIST_STACKING"])
-    window_ids = [token.rstrip(",") for token in clients.split() if token.startswith("0x")]
-    expected_executable = application.resolve()
-    target: tuple[str, str] | None = None
-    for window_id in reversed(window_ids):
-        try:
-            identity = _command_output([
-                "xprop", "-id", window_id, "WM_CLASS", "_NET_WM_NAME", "_NET_WM_PID",
-            ])
-        except StepError:
-            continue
-        # QA builds have a distinct product name; match the executable via PID.
-        pid_match = re.search(r"_NET_WM_PID\(CARDINAL\) = (\d+)", identity)
-        if not pid_match:
-            continue
-        executable = Path(f"/proc/{pid_match.group(1)}/exe")
-        try:
-            if executable.resolve(strict=True) != expected_executable:
-                continue
-        except OSError:
-            continue
-        target = (window_id, identity)
-        break
-    if target is None:
-        raise StepError(f"native X11: no window belongs to {expected_executable}")
-
-    window_id, identity = target
-    active = _command_output(["xprop", "-root", "_NET_ACTIVE_WINDOW"])
-    if active.rsplit(" ", 1)[-1] != window_id:
-        activation = subprocess.run(
-            ["wmctrl", "-ia", window_id],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        if activation.returncode != 0:
-            detail = activation.stderr.strip() or activation.stdout.strip() or f"exit {activation.returncode}"
-            raise StepError(f"native X11: could not activate {window_id}: {detail}")
-        deadline = time.time() + 3
-        while time.time() < deadline:
-            active = _command_output(["xprop", "-root", "_NET_ACTIVE_WINDOW"])
-            if active.rsplit(" ", 1)[-1] == window_id:
-                break
-            time.sleep(0.1)
-        else:
-            raise StepError(f"native X11: {window_id} did not become active")
-    # EWMH activation and the X server's keyboard focus are separate. LXQt can
-    # leave _NET_ACTIVE_WINDOW pointing at the app while GTK has no focused
-    # input context; physical keys then never reach the WebView/IME.
-    _command_output(["xdotool", "windowfocus", "--sync", window_id])
-    focus = _command_output(["xdotool", "getwindowfocus"])
-    try:
-        focus_id = int(focus, 16 if focus.startswith("0x") else 10)
-    except ValueError as exc:
-        raise StepError(f"native X11: invalid keyboard focus {focus!r}") from exc
-    if focus_id != int(window_id, 16):
-        raise StepError(f"native X11: keyboard focus is {focus}, expected {window_id}")
-    return window_id, identity
+    from .x11_focus import activate
+    return activate(application, _command_output)
 
 
 def _x11_keysyms_for_chord(chord: str) -> list[int]:

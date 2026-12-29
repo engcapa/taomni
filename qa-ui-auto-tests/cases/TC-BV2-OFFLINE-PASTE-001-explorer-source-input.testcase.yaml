@@ -4,6 +4,8 @@ description: >-
   TASK-01C. Use the ordinary text viewer as a control. Paste a short UTF-8
   source with a final line break into the offline HTML editor. Require exact
   editor lines and unchanged disk until Save, then reopen the saved document.
+  On Linux X11, require physical input with the QA executable and keyboard
+  focus verified, including desktops without a stacking property.
 modes: [browser, native]
 native_platforms: [Windows, Linux]
 covers: [F-FILEOPEN-1, F-EXPLORER-1, F-BROWSER-1]

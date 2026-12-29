@@ -224,3 +224,22 @@ bash "$tools/linux-display/run.sh" wayland
 - TC-BV2-002、004、APP-PROXY-002 和 APP-PROXY-003 的 16 次应用设置定位采用相同方式。保留 87、65、87 和 73 步及原有验证映射。物理点击仍检查前台窗口、原元素、状态、命中和单次派发。TC-BV2-008 继续用宽搜索核对多个匹配，再切换至明确的模块或应用目标。四条 Native 干跑通过，Browser 和原生正式复测另记。
 - 累计到 `d5d3e83f2` 的开发合同通过，目录审计通过。Linux Release 规划时分支已到 `6bdd5f7b1`，选出 6 条 Browser、17 条 Native，缺口和未审查项均为 0。计划不计执行。改前格式差异对照保持一致。
 - Linux 01A 隔离工作树使用 `a838e2de2`、`b3a40d878` 对应的主窗和更新改动。Rust 定向测试 388 通过、0 失败、6 忽略（`_local/linux-01a-ux-rust.log`，测试二进制摘要 `7078ab3a1733ec45df5f108a735a275737a7b5c43bb9beed5710bb72c749926d`）。其中包括排队后批准失效、资源句柄重用、进度格式、链接和本地文档合同。此版本早于主窗空路径修复；进程级专项与当前构建的结果分别记录。
+
+<a id="linux-offline-x11"></a>
+## 01B、01C、01G · Linux 离线入口与 X11 物理输入
+
+2026-12-29。沿用隔离的 `00b8d606d` QA Release，产物源摘要前缀 `47e463c2e749`，临时 HOME、私有 DBus、独立 Secret Service 和断网 Xvfb。每批仅一个原生 worker。逐项复核 runner 回执、用例摘要、退出码、文件数量、字节数及 SHA-256。以下三批使用运行器 `70585d89d2a5`。没有跳过项。
+
+| 回执 | 通过 / 失败 | 产物 | 范围 |
+|---|---:|---:|---|
+| `linux-base-n5/run-20261229-203434-899910910` | 7 / 0 | 202 | OFFLINE-001、CLOSE、EXIT、EXPLORER、FILE、LOCK-001 和 002 |
+| `linux-base-n6/run-20261229-204830-066939388` | 8 / 1 | 236 | OFFLINE-MAIL-001 和 002、MAIN、NAV、PICK-002、RETURN、TEMP-001 和 002 通过。PASTE 失败 |
+| `linux-base-n7/run-20261229-205812-359528272` | 5 / 0 | 125 | OFFLINE-SFTP、027、AGENT-OFF、DRAFT 和 TRANSFER。真实回环 SFTP 只提供固定文件与终端横幅，双查看器按两种关闭顺序核对读取及最后删除 |
+
+TC-BV2-OFFLINE-PASTE-001 第 12 步在普通文本对照上拒绝派发。Xfwm4 声明支持堆叠属性，`xprop` 实际返回 `_NET_CLIENT_LIST_STACKING:  not found.`。独立测试窗复现，`_NET_CLIENT_LIST` 提供窗口，`_NET_ACTIVE_WINDOW` 在活动 ID 后另带零值。带诊断的两次对照仅用于定位。
+
+- 将 X11 激活与键盘焦点核对从过长的 native_steps.py 抽离。仅在明确缺失堆叠属性时，要求当前活动窗口在普通受管列表中唯一匹配，进程的 `/proc/<pid>/exe` 必须为本次 QA 程序。核对键盘焦点后再查管理列表、前台、进程号与路径。无堆叠顺序时不切到其他应用。列表损坏、身份变化或焦点不一致立即拒绝。
+- 有堆叠顺序的路径仍逐窗核对真实进程并使用 X Server 焦点。保留原来的原生剪贴板写入、独立读回与单次按键约束，两个编辑器都检查 Unicode 正文和末尾换行。保存之前文件不变，保存和重新打开后核对原始字节。12 项 Linux 输入、激活和焦点单测通过。
+- 移除诊断代码后运行器为 `841b26bf5c48`。Xfwm4 的 `linux-x11-paste-1/run-20261229-210654-416398264` 2/2 通过，44 份产物。应用代理 TC-BV2-004 和粘贴分别为 94.5 s、48.7 s。Openbox 3.6.1 的 `linux-openbox-paste-1/run-20261229-211003-857782050` 1/1 通过，33 份产物，55.0 s。两种窗口管理器各记录两次 `X11 OS Ctrl+V`，四次均为 `syntheticClipboardEvent=false`。耗时只记录测试执行时间。
+- 整合前端 `linux-integrated-b1/run-20261229-203959-129136263`，产品摘要 `b5d8ff441653`、运行器 `f44adadf4ca7`，8/8 Browser 通过，78 份产物。覆盖 TC-BV2-002、003、004、007、008、009、LINK-001、WORKSPACE-001。累计到 `3329e15df` 的开发合同、目录审计和 Linux Release 计划通过，选出 11 条 Browser、22 条 Native，缺口和未审查项均为 0。
+- 此处的 Mail 用例不替代独立签名包。使用早期产品的桌面记录不能签收后续 Core 修复。Linux 本地运行不计托管验收。

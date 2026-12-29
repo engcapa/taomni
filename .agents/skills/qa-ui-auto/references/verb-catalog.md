@@ -296,6 +296,10 @@ sends one actual OS Ctrl+V (Linux/Windows) or Cmd+V (macOS) to the exact QA
 executable. Uses X11/Mutter/Win32 input/System Events; permissions/ambiguous
 ownership fail, with no synthetic ClipboardEvent fallback. Seed the real OS
 clipboard with `host_clipboard` first and assert content/disk afterwards.
+On X11 when the window manager explicitly lacks `_NET_CLIENT_LIST_STACKING`,
+only an already active managed window is eligible. Check its XID, PID and
+exact QA executable again after keyboard focus. A missing or ambiguous
+foreground window, malformed list or change of owner aborts input.
 
 `native_copy: {selector}` uses the same focused window and delivers Ctrl+C
 or Cmd+C. Pair it with `native_paste` to verify a system clipboard round trip.
