@@ -92,3 +92,27 @@ All 153 Browser and 10,664 Native artifacts matched length and SHA-256. The plan
 - Isolated `com.taomni.app.qa` Release SHA-256 `496350b08b4f7329b30148d4a13c992372fabb71ab658e6733cf253dcc5479a0`
 
 No system file chooser, trusted CEF run or production installation was requested. The old online runtime still participates in shutdown. Final Core-only migration and real signed-module receipts remain open.
+
+## 2026-12-29 · 01C and 01F offline traffic and explicit catalog loading
+
+TC-FILE-OPEN-009 now checks 155 native steps. TC-FILE-OPEN-010 covers 139 steps in each mode. The fixture first exercises the origin and both forwarding paths with five recorded HTTP requests and completions. It requires a refused port, local source bytes and an outside-directory link fixture. A separate marker is written before entering the Explorer directory. The observer rejects any listener activity after that marker, including refused CONNECT attempts. Every active native phase checks the three expected CSS and PNG color patches, each with all 121 sampled pixels matching. The two authored buttons stay inert. Real anchor clicks still produce parent-owned confirmation with the exact origin and URL. Both cancellation routes preserve the same document and produce zero external handoffs.
+
+The first two failures at step 22 counted five rejected application startup tunnels as preview events. The next run moved the recorded start boundary ahead of file entry and failed at steps 65 and 91. The diagnostic rerun reproduced both failures. Opening unrelated General settings to inspect the Local HTML choice had initiated two GitHub catalog attempts, both blocked by the fixture. The marketplace now starts its automatic refresh on explicit selection or actual visibility outside search. A stale observer cannot start another refresh or replace a manual request. TC-MODULES-052 checks the idle state through an unrelated search, then the requested store load and Mail recovery path.
+
+| Windows run | Result | Summary SHA-256 | Receipt SHA-256 |
+|---|---|---|---|
+| Native `net-n1/run-20261229-192051-512065100` | 3 passed, 2 failed in 130.2 s | `00d273633e1fc3b8de8797fbbad8089cd2ddd71eaf90c00f69c9f3a2cbe0caa5` | `e8b72f0149aadc4c8530b2f715e49902dcdde57956c917b79295f1d42f7c85ee` |
+| Native `net-n2/run-20261229-192530-365171000` | 0 passed, 2 failed in 68.9 s | `31f9141a3c36647767e63a7edc9caa64ca828533e66799f59d9435666b7474ca` | `9d83d33340bfa329d03e179edff6ed18ed4aae7f0b8b96a7247e47e778a11e54` |
+| Native `net-nt/run-20261229-192849-639604400` | 0 passed, 2 failed in 70.4 s | `8e7d575ed7817c43ec1e780ee08dc451c4ec2be695251aaac0f0889b4ccda3dc` | `b492f311cea9c4eefcbeab71a5ee7249f6807b322a0fc1902474964d0de4bf24` |
+| Browser `mkt-b1/run-20261229-193656-851419300` | 12 passed in 163.6 s | `600299c6095e45897070f806873487fd8660f681bfdad690a5349740572618f1` | `959b0e286d267b036e6342f7ef86b0d0f01731579875b453fbf2ac2f9c4524cd` |
+| Native `mkt-n1/run-20261229-194637-160998700` | 8 passed in 314.7 s | `f3bd603bfcb45878a5b0d5ea6e5caab6e4964a37e12da4cd62e4e738da5013b6` | `a53a0f931838c2bc1a30e4a1f28436d01bc413ebbfea353852c27d6f74a049b3` |
+| Browser `market-e2b/run-20261229-195808-815232900` | 1 passed in 29.0 s | `719e89267c5c38b4e52532e941020d074669dcd38bbab7c697d53bd798647162` | `d5bd73affe12e5c865569c2fbafdf837f4c4227415e41322cdc1e692cef790fb` |
+| Native `market-e2n/run-20261229-195820-890727100` | 1 passed in 53.7 s | `216f989fcf5cbe27605164993c2e81d6ddd9cd1e4fdbbe8623240ba07745f8c9` | `648f74115a02e5766d730812c3619b3fdef94e173021e2992570c95f558009d1` |
+
+The first three rows are retained failures. Both offline cases in mkt-n1 recorded five startup denials and zero new events after the boundary. All 11 native phases in 009 and all nine in 010 passed. The last two rows repeat 010 after strengthening all three dialog checks to require both legacy target radios to be absent. No application or runner input changed between the successful batches. All 91 + 300 and 22 + 61 artifacts matched byte counts and digests. Case selection, requirement checkpoints and cleanup of the isolated native sessions matched the receipts.
+
+- Source SHA-256 `89337a744a071133b5af5088b9262030ecb2155bf7710c894b74169af3f0d437`
+- Runner SHA-256 `bbae2ec0912762c7c671af92e563cfd8f547a3b3645126d7ff7a97eb138470a6`
+- Isolated `com.taomni.app.qa` Release SHA-256 `f971191c0f62c2a6d89637b2055ea3e7991aa831b51e30d40e6f9b5c59f573c6`
+
+Local checks passed 9,775 Vitest tests across 1,155 files with 23 existing skips, 174 selected Rust integration tests, 33 observer tests, TypeScript, refactor gates and the catalog audit. The audit matches the zero-count selector sets separately from legacy interactive controls. Its baseline is unchanged. These receipts precede the retirement of the online runtime and do not cover trusted CEF, signed Mail approval or a system file dialog.

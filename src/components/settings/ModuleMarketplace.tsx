@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useT } from "../../lib/i18n";
 import type { ModuleCatalogPlugin, ModuleCatalogSelection } from "../../lib/ipc/plugin";
 import { PLUGIN_CORE_API_VERSION } from "../../lib/pluginRegistry";
@@ -7,6 +7,7 @@ import { useModuleDownloadStore } from "../../stores/moduleDownloadStore";
 import { useModuleMarketplaceStore } from "../../stores/moduleMarketplaceStore";
 import { useModuleStore } from "../../stores/moduleStore";
 import { ConfirmDialog } from "../sidebar/ConfirmDialog";
+import { SettingsSearchContext } from "./panel/search";
 
 export function ModuleMarketplace() {
   const t = useT();
@@ -21,7 +22,34 @@ export function ModuleMarketplace() {
   } | null>(null);
   const [restarting, setRestarting] = useState(false);
   const [restartError, setRestartError] = useState<string | null>(null);
-  useEffect(() => { void state.refresh(); }, [state.refresh]);
+  // General also mounts the store when a file, proxy or link search expands
+  // the group. That alone must not start a catalog download or provisioning.
+  const search = useContext(SettingsSearchContext);
+  const selected = !search || search.activeId === "module-store";
+  const searching = Boolean(search?.searching);
+  const section = useRef<HTMLElement>(null);
+  const requested = useRef(false);
+  const refresh = state.refresh;
+  useEffect(() => {
+    if (requested.current) return;
+    if (selected) {
+      requested.current = true;
+      void refresh();
+      return;
+    }
+    const node = section.current;
+    if (searching || !node || typeof IntersectionObserver === "undefined") return;
+    let disposed = false;
+    const observer = new IntersectionObserver(entries => {
+      if (disposed || !entries.some(entry => entry.isIntersecting)) return;
+      observer.disconnect();
+      if (requested.current) return;
+      requested.current = true;
+      void refresh();
+    });
+    observer.observe(node);
+    return () => { disposed = true; observer.disconnect(); };
+  }, [refresh, searching, selected]);
 
   const entries = useMemo(() => Object.values(state.catalog?.catalog.plugins ?? {})
     .filter((entry) => `${entry.name} ${entry.description ?? ""} ${entry.slug}`.toLowerCase().includes(query.toLowerCase()))
@@ -37,14 +65,14 @@ export function ModuleMarketplace() {
   const displaySize = (size?: number) => size == null ? "—" : `${(size / 1024 / 1024).toFixed(2)} MiB`;
 
   const review = state.review;
-  return <section data-testid="module-marketplace" className="mb-5 rounded-md border border-[var(--taomni-divider)] p-3">
+  return <section ref={section} data-testid="module-marketplace" className="mb-5 rounded-md border border-[var(--taomni-divider)] p-3">
     <h3 className="text-ui-title font-semibold">{t("plugins.marketTitle")}</h3>
     <p className="my-2 text-ui-body text-[var(--taomni-text-muted)]">{t("plugins.marketHint")}</p>
     <div className="flex gap-2">
       <input data-testid="module-marketplace-search" aria-label={t("plugins.marketSearch")} value={query}
         onChange={(event) => setQuery(event.target.value)} className="taomni-input min-w-0 flex-1 text-ui-body" />
       <button type="button" data-testid="module-marketplace-refresh" className="taomni-btn text-ui-body" disabled={state.loading}
-        onClick={() => { void state.refresh(source); }}>{t("plugins.marketRefresh")}</button>
+        onClick={() => { requested.current = true; void refresh(source); }}>{t("plugins.marketRefresh")}</button>
     </div>
     <details className="mt-2 text-ui-body">
       <summary data-testid="module-marketplace-source-toggle" className="cursor-pointer">{t("plugins.marketSource")}</summary>

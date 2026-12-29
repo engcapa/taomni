@@ -7,6 +7,7 @@ import { useModuleMarketplaceStore } from "../../stores/moduleMarketplaceStore";
 import { useModuleStore } from "../../stores/moduleStore";
 import { previewHelloManifest } from "../../stubs/modulePreview";
 import { ModuleMarketplace } from "./ModuleMarketplace";
+import { SettingsSearchContext } from "./panel/search";
 
 const updateMocks = vi.hoisted(() => ({
   relaunchApp: vi.fn().mockResolvedValue(undefined),
@@ -38,6 +39,80 @@ afterEach(() => {
 });
 
 describe("official module catalog", () => {
+  it("leaves unrelated General searches offline and refreshes once on an explicit store search", () => {
+    const refresh = useModuleMarketplaceStore.getState().refresh;
+    const panel = (activeId: string) => (
+      <SettingsSearchContext.Provider value={{
+        searching: true, activeId, matchedSet: new Set([activeId, "module-store"]), register: vi.fn(),
+      }}>
+        <ModuleMarketplace />
+      </SettingsSearchContext.Provider>
+    );
+    const view = render(panel("file-open-local-html"));
+    expect(screen.getByTestId("module-marketplace-card")).toBeInTheDocument();
+    expect(refresh).not.toHaveBeenCalled();
+    view.rerender(panel("web-links"));
+    expect(refresh).not.toHaveBeenCalled();
+    view.rerender(panel("module-store"));
+    expect(refresh).toHaveBeenCalledExactlyOnceWith();
+    view.rerender(panel("file-open"));
+    view.rerender(panel("module-store"));
+    expect(refresh).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByTestId("module-marketplace-refresh"));
+    expect(refresh).toHaveBeenCalledTimes(2);
+    expect(refresh).toHaveBeenLastCalledWith(original.source);
+  });
+
+  it("waits for the store to be visible and ignores a late notification from a previous settings group", () => {
+    const refresh = useModuleMarketplaceStore.getState().refresh;
+    const observers: { show: (visible: boolean) => void; disconnect: ReturnType<typeof vi.fn> }[] = [];
+    vi.stubGlobal("IntersectionObserver", class {
+      disconnect = vi.fn();
+      observe = vi.fn();
+      constructor(listener: (entries: { isIntersecting: boolean }[]) => void) {
+        observers.push({ show: visible => listener([{ isIntersecting: visible }]), disconnect: this.disconnect });
+      }
+    });
+    try {
+      const panel = (id: string | null) => (
+        <SettingsSearchContext.Provider value={{
+          searching: id !== null, activeId: id, matchedSet: new Set(id ? [id] : []), register: vi.fn(),
+        }}>
+          <ModuleMarketplace />
+        </SettingsSearchContext.Provider>
+      );
+      const view = render(panel(null));
+      expect(refresh).not.toHaveBeenCalled();
+      observers[0].show(false);
+      view.rerender(panel("file-open-local-html"));
+      expect(observers[0].disconnect).toHaveBeenCalledOnce();
+      observers[0].show(true);
+      expect(refresh).not.toHaveBeenCalled();
+      view.rerender(panel(null));
+      observers[1].show(true);
+      observers[1].show(true);
+      expect(refresh).toHaveBeenCalledExactlyOnceWith();
+      expect(observers[1].disconnect).toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("lets a manual request take precedence over deferred initial loading", () => {
+    const refresh = useModuleMarketplaceStore.getState().refresh;
+    const panel = (activeId: string) => (
+      <SettingsSearchContext.Provider value={{
+        searching: true, activeId, matchedSet: new Set([activeId]), register: vi.fn(),
+      }}>
+        <ModuleMarketplace />
+      </SettingsSearchContext.Provider>
+    );
+    const view = render(panel("web-links"));
+    fireEvent.click(screen.getByTestId("module-marketplace-refresh"));
+    view.rerender(panel("module-store"));
+    expect(refresh).toHaveBeenCalledExactlyOnceWith(original.source);
+  });
+
   it("shows signed metadata and requires confirmation before downloading without marking installed", () => {
     render(<ModuleMarketplace />);
     expect(screen.getByTestId("module-marketplace-card")).toHaveTextContent("Collaboration");

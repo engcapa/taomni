@@ -2334,7 +2334,26 @@
                 "slow-started",
                 "cancelled",
                 "external-cancelled",
-                "scripts-off"
+                "scripts-off",
+                "offline-ready",
+                "offline-default",
+                "offline-next",
+                "offline-back",
+                "offline-forward",
+                "offline-custom",
+                "offline-none",
+                "offline-invalid",
+                "offline-security",
+                "offline-slow",
+                "offline-closed",
+                "offline-reopened",
+                "offline-first-button",
+                "offline-second-button",
+                "offline-cancelled",
+                "offline-escaped",
+                "offline-scripts",
+                "offline-preference",
+                "offline-scripts-cancel"
               ]
             }
           }

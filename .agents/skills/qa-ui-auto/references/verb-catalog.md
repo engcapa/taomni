@@ -451,6 +451,21 @@ confines `path` to the run's report root (fixture logs/markers); native reads
 the real fixture path. `assert_file_not_contains` tolerates an existing file
 whose body lacks the marker. Neither proves a native disk effect by itself.
 
+`assert_html_network: {state: offline-<phase>}` requires the current
+`html_network_test` and the registered phase order. Both cases use ready
+before the Explorer directory is opened. The runner records the five control
+GETs and any earlier app-proxy CONNECT refusals on port 443. Any event after
+that marker fails the observation, including a refused tunnel. TC-FILE-OPEN-009 uses
+default, next, back, forward, custom, none, invalid, security, slow, closed
+and reopened. TC-FILE-OPEN-010 uses default, first-button, second-button,
+cancelled, escaped, scripts, preference, scripts-cancel and closed. Each
+observation verifies the isolated listener controls, file digests, author
+script inactivity, local document generation, external dispatch counters
+and zero preview requests for at least 1100 ms. Native runs also sample
+three rendered blocks in a WebView-only screenshot and require a real
+file boundary. No test grants the retired network permission. The saved
+`html-offline-<phase>.json` excludes preview URLs and bearer tokens.
+
 `assert_html_network: {state: blocked|app|custom|none|invalid|slow-started|cancelled|external-cancelled|scripts-off}`
 reads independent loopback origin/proxy logs and passively observed transport/
 console outcomes. Browser cannot certify proxy routing; native checks actual
