@@ -83,6 +83,8 @@ def browser_switch(ctx, args):
     end = time.monotonic() + timeout
     source = ctx.page if args.get("close_with") else None
     if source is not None:
+        from .browser_request_history import capture_before_close
+        capture_before_close(ctx)
         try:
             source.locator(args["close_with"]).first.click()
         except Exception:

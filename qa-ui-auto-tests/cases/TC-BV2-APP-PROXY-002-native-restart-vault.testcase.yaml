@@ -34,7 +34,7 @@ steps:
 - assert_not_visible: '[data-testid="browser-workspace"]'
 - assert_no_runtime_errors: null
 - screenshot: proxy-before-restart.png
-- native_restart_app: null
+- native_restart_app: {expect_exit_confirmation: {title: Exit, message: 'There is 1 open tab. Exit Taomni and close it?', confirm_label: Exit}}
 - wait_for: '[data-testid="status-bar"]'
 - click: '[data-testid="side-tab-sessions"]'
 - click: '[data-testid="ribbon-settings"]'

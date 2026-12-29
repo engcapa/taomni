@@ -300,11 +300,10 @@ def assert_browser_requests_browser(ctx: Any, args: Any) -> str:
     if getattr(ctx, "dry_run", False):
         return "dry-run: browser request projection not observed"
 
+    from .browser_request_history import observe
+
     def fetch() -> list[dict]:
-        raw = ctx.page.evaluate("() => (window.__taomniBrowserQa && window.__taomniBrowserQa.requests) || []")
-        if not isinstance(raw, list):
-            return []
-        return [{"url": str(entry.get("url", ""))} for entry in raw if isinstance(entry, dict)]
+        return observe(ctx)
 
     def match(entry: dict) -> bool:
         url = entry["url"]
