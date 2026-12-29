@@ -353,8 +353,8 @@ impl OrchestrationStore {
             )
             .map_err(|e| store_err("insert reservation request link", e))?;
         if changed != 0 {
-            // A late link may contradict a previously accepted full-turn receipt.
-            self.reconcile_dispatch_budgets_from_ledger(dispatch_id, now)?;
+            // A late link may contradict this receipt or a peer's earlier match.
+            self.reconcile_usage_link(dispatch_id, now)?;
         }
         Ok(())
     }
@@ -416,11 +416,12 @@ impl OrchestrationStore {
             let (turn, raw) = amount.map_err(|e| store_err("decode pending invoice floor", e))?;
             costs.invoice_floor.insert(turn, parse_nano(&raw)?);
         }
-        let mut stmt = self.conn.prepare(
+        let disputed = Self::disputed_usage_sql();
+        let mut stmt = self.conn.prepare(&format!(
             "SELECT turn_id,request_id,reported_cost_nano,estimated_cost_nano,price_quality,usage_quality,pricing_version,observed_at_ms,model,pricing_window_id,
-                    input_tokens,cache_read_tokens,cache_write_5m_tokens,cache_write_1h_tokens,output_tokens,reasoning_tokens,source_kind
-             FROM usage_records WHERE dispatch_id=?1"
-        ).map_err(|e|store_err("read budget usage",e))?;
+                    input_tokens,cache_read_tokens,cache_write_5m_tokens,cache_write_1h_tokens,output_tokens,reasoning_tokens,source_kind,{disputed}
+             FROM usage_records u WHERE dispatch_id=?1"
+        )).map_err(|e|store_err("read budget usage",e))?;
         let rows = stmt
             .query_map([dispatch_id], |r| {
                 Ok((
@@ -443,6 +444,7 @@ impl OrchestrationStore {
                         r.get(15)?,
                     ],
                     r.get::<_, String>(16)?,
+                    r.get::<_, bool>(17)?,
                 ))
             })
             .map_err(|e| store_err("query budget usage", e))?;
@@ -460,6 +462,7 @@ impl OrchestrationStore {
                 pricing_window_id,
                 counts,
                 source,
+                disputed,
             ) = row.map_err(|e| store_err("decode budget usage", e))?;
             let reported_partial = if quality == "confirmed" && source != "realtime_provisional" {
                 reported.as_deref().and_then(|n| parse_nano(n).ok())
@@ -510,6 +513,14 @@ impl OrchestrationStore {
             }
             if let Some(t) = turn.filter(|t| turns.contains(t)) {
                 candidates.insert(t);
+            }
+            if disputed {
+                if let Some(t) = candidates.first() {
+                    costs.uncertain.insert(t.clone());
+                    costs.invalid_reported.insert(t.clone());
+                } else {
+                    costs.untagged_unknown = true;
+                }
             }
             if ambiguous || candidates.len() > 1 || candidates.iter().any(|t| !turns.contains(t)) {
                 costs.untagged_unknown = true;

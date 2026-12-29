@@ -334,7 +334,15 @@ impl OrchestrationStore {
                 "acp.interrupt".into(),
                 #[cfg(target_os = "linux")]
                 "delegate.plan".into(),
-            ],
+            ]
+            .into_iter()
+            .chain(
+                (allow_main_private
+                    && window_label == "main"
+                    && !self.conn.is_readonly("main").unwrap_or(true))
+                .then(|| "usage.dispatchAttribution".to_owned()),
+            )
+            .collect(),
             generation: self.generation.clone(),
             watermark_seq: watermark.to_string(),
             runs,

@@ -77,6 +77,13 @@ impl OrchestrationStore {
                     .conn
                     .execute("DELETE FROM settings WHERE key IN ('retention.preview.v1','document.expiry.v1.pending','artifact.retire.v1.preview','checkpoint.review.v1') OR key GLOB 'provider.recheck.v1.*'", [])
                     .map_err(|e| super::scheduler::store_err("expire old cleanup consent", e))?;
+                // Query-local session evidence for usage and budget reconciliation.
+                store.conn.execute_batch(
+                    "CREATE INDEX IF NOT EXISTS usage_identity_session
+                       ON sessions(provider,profile_ref,native_session_ref,dispatch_id);
+                     CREATE INDEX IF NOT EXISTS usage_observation_session
+                       ON usage_records(session_id,provider_instance,account_scope,dispatch_id);"
+                ).map_err(|e|super::scheduler::store_err("index shared usage sessions",e))?;
                 // Additive lookup index only. No persisted row or schema ABI changes.
                 store.conn.execute(
                     "CREATE INDEX IF NOT EXISTS local_ipc_receipt_lookup

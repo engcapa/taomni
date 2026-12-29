@@ -90,6 +90,9 @@ impl OrchestrationStore {
         input: &CanonicalUsageInput,
         now: i64,
     ) -> Result<(), OrchestrationError> {
+        if self.conn.is_autocommit() {
+            return self.atomic(|s| s.upsert_canonical_usage(input, now));
+        }
         let mut normalized = input.clone();
         normalized.provider_instance = canonical_provider_instance(&input.provider_instance);
         let input = &normalized;
@@ -225,6 +228,7 @@ impl OrchestrationStore {
             }
         }
 
+        let previous_ids = existing.as_ref().map(|row| (row.10.clone(), row.9.clone()));
         let (
             nc_in,
             c_read,
@@ -234,7 +238,7 @@ impl OrchestrationStore {
             reas_tok,
             quality,
             reported_nano,
-            mut effective_dispatch_id,
+            effective_dispatch_id,
             effective_turn_id,
             effective_request_id,
         ) = if let Some((ei, ecr, ecw5, ecw1h, eo, er, eq, erep, edisp, eturn, ereq)) = existing {
@@ -299,9 +303,13 @@ impl OrchestrationStore {
                 input.request_id.clone(),
             )
         };
-        if effective_dispatch_id.is_none() {
-            effective_dispatch_id = self.resolve_usage_dispatch_id(input)?;
-        }
+        let effective_dispatch_id = self.resolve_usage_owner(
+            input,
+            effective_dispatch_id.as_deref(),
+            effective_request_id.as_deref(),
+            effective_turn_id.as_deref(),
+            previous_ids.as_ref(),
+        )?;
 
         // Preserve the canonical version and observation timestamp when
         // repricing corrected token counts. An old, unknown version cannot be

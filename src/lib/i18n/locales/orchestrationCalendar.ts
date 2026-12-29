@@ -7,6 +7,11 @@ export const calendarEN = {
   usageRecordGaps: "{count} records with incomplete pricing",
   usageIncluded: "1-hour cache writes {hour} · Reasoning included in output {reasoning} · Ambiguous records {ambiguous}",
   usageEvidenceCounts: "Estimated records {estimated} · Provider-reported records {reported} · Fallback rates {fallback}",
+  usageLinked: "Records linked to dispatches · {count} · {tokens} tokens",
+  usageUnassigned: "Unassigned records · {count} · {tokens} tokens",
+  usageDisputed: "Records with conflicting links · {count} · {tokens} tokens",
+  usagePendingExplanation: "Unassigned records count toward usage. They need a matching dispatch before settlement.",
+  usageDisputeExplanation: "Conflicting links keep their original dispatch and hold the affected budget for review.",
   usageModelHeading: "Model",
   usageRecordsHeading: "Records",
 };
@@ -20,6 +25,11 @@ export const calendarZHCN: typeof calendarEN = {
   usageRecordGaps: "{count} 条记录计价不完整",
   usageIncluded: "1 小时缓存写入 {hour} · 输出已含推理 {reasoning} · 归属存疑 {ambiguous} 条",
   usageEvidenceCounts: "估算 {estimated} 条 · 供应商上报 {reported} 条 · 使用回退费率 {fallback} 条",
+  usageLinked: "已关联派发 · {count} 条 · {tokens} 个 token",
+  usageUnassigned: "未关联派发 · {count} 条 · {tokens} 个 token",
+  usageDisputed: "派发关联冲突 · {count} 条 · {tokens} 个 token",
+  usagePendingExplanation: "未关联记录已计入总用量，匹配派发后才能用于结算。",
+  usageDisputeExplanation: "关联冲突的记录保留原派发，相关预算暂时冻结，等待复核。",
   usageModelHeading: "模型",
   usageRecordsHeading: "记录数",
 };

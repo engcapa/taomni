@@ -595,3 +595,6 @@ mod billing_ceiling_tests;
 
 #[path = "billing_batch_tests.rs"]
 mod billing_batch_tests;
+
+#[path = "usage_attribution_tests.rs"]
+mod usage_attribution_tests;

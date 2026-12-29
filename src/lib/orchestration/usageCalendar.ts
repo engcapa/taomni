@@ -11,7 +11,19 @@ export interface UsageCalendar {
   toMs: number;
 }
 
+export interface DispatchAttribution {
+  generation: string;
+  linkedRecords: number;
+  linkedTokens: number;
+  unassignedRecords: number;
+  unassignedTokens: number;
+  disputedRecords: number;
+  disputedTokens: number;
+}
+
 interface Query {
+  dispatchAttribution?: boolean;
+  generation?: string;
   calendarDays: number | null;
   timezoneName: string;
   source?: string;
@@ -61,6 +73,19 @@ function totals(item: UsageDailyBucket) {
     && input + read + write + output === total && reasoning <= output;
 }
 
+function matchesDispatchTotals(value: DispatchAttribution | undefined, query: Query, records: number, tokens: number) {
+  if (!query.dispatchAttribution) return value === undefined;
+  if (!value || !fields(value, 7) || !query.generation || value.generation !== query.generation) return false;
+  const groups = [
+    [value.linkedRecords, value.linkedTokens],
+    [value.unassignedRecords, value.unassignedTokens],
+    [value.disputedRecords, value.disputedTokens],
+  ];
+  return groups.every(([n, t]) => count(n) && count(t) && (n > 0 || t === 0))
+    && value.linkedRecords + value.unassignedRecords + value.disputedRecords === records
+    && value.linkedTokens + value.unassignedTokens + value.disputedTokens === tokens;
+}
+
 function verify(report: UsageSummaryReport, query: Query) {
   const { byModel, bySource, dailyBuckets, calendar } = report;
   if (!calendar || !validWindow(calendar, query)
@@ -83,6 +108,7 @@ function verify(report: UsageSummaryReport, query: Query) {
   const counters = [report.estimatedRecords, report.reportedRecords, report.fallbackRecords,
     report.ambiguousCount, report.advisorRecordCount, report.pricingGapCount];
   if (!count(records) || !count(report.totalTokens) || sourceTokens !== report.totalTokens
+    || !matchesDispatchTotals(report.dispatchAttribution, query, records, sourceTokens)
     || !counters.every((n) => count(n) && n <= records)
     || !count(report.totalCacheWriteOneHour) || report.totalCacheWriteOneHour > report.totalCacheWrite
     || (!report.reportedRecords && report.knownReportedNanoUsd !== "0")

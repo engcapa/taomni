@@ -260,6 +260,7 @@ export interface UsageModelBreakdown {
 
 export interface UsageSummaryReport {
   calendar?: import("./usageCalendar").UsageCalendar;
+  dispatchAttribution?: import("./usageCalendar").DispatchAttribution;
   estimatedRecords?: number;
   reportedRecords?: number;
   fallbackRecords?: number;

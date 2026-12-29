@@ -5,17 +5,51 @@ use super::{
     calendar::{Window, invalid},
     store_err,
 };
-use crate::orchestration::usage::format_nano_usd_4dp;
+use crate::orchestration::{
+    contract::{AuthenticatedPrincipal, ErrorCode, OrchestrationRequest},
+    domain_auth,
+    usage::format_nano_usd_4dp,
+};
 use rusqlite::params;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
+
+/// Counts describe the stored dispatch links, independently of metering
+/// quality and signed settlement. Reasoning is included once in output.
+#[derive(Default, Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DispatchAttribution {
+    pub generation: String,
+    pub linked_records: u64,
+    pub linked_tokens: u64,
+    pub unassigned_records: u64,
+    pub unassigned_tokens: u64,
+    pub disputed_records: u64,
+    pub disputed_tokens: u64,
+}
+
+impl DispatchAttribution {
+    fn record(&mut self, state: i64, tokens: u64) -> Result<(), OrchestrationError> {
+        let (rows, total) = match state {
+            0 => (&mut self.unassigned_records, &mut self.unassigned_tokens),
+            1 => (&mut self.linked_records, &mut self.linked_tokens),
+            2 => (&mut self.disputed_records, &mut self.disputed_tokens),
+            _ => return Err(invalid()),
+        };
+        *rows = sum(*rows, 1)?;
+        *total = sum(*total, tokens)?;
+        Ok(())
+    }
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UsageSummaryReport {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub calendar: Option<UsageCalendar>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dispatch_attribution: Option<DispatchAttribution>,
     #[serde(default)]
     pub estimated_records: usize,
     #[serde(default)]
@@ -78,7 +112,37 @@ impl OrchestrationStore {
         now: i64,
     ) -> Result<UsageSummaryReport, OrchestrationError> {
         let range = Window::fixed(from_ms, to_ms, source_filter, tz_offset_minutes)?;
-        self.summarize_usage(range, now)
+        self.summarize_usage(range, now, false)
+    }
+
+    pub(in crate::orchestration) fn usage_summary_wire(
+        &self,
+        actor: &AuthenticatedPrincipal,
+        req: &OrchestrationRequest,
+        locked: bool,
+        now: i64,
+    ) -> Result<UsageSummaryReport, OrchestrationError> {
+        if req.requests_usage_attribution() {
+            if locked {
+                return Err(OrchestrationError::new(
+                    ErrorCode::VaultLocked,
+                    false,
+                    "orch.error.vaultLocked",
+                ));
+            }
+            if !domain_auth::is_desktop_human(actor)
+                || actor.channel != "desktop:main"
+                || actor.audience != "taomni.orchestration.desktop"
+                || self.conn.is_readonly("main").unwrap_or(true)
+            {
+                return Err(OrchestrationError::new(
+                    ErrorCode::HumanRequired,
+                    false,
+                    "orch.error.humanRequired",
+                ));
+            }
+        }
+        self.usage_summary_for(&req.params, now)
     }
 
     pub(in crate::orchestration) fn usage_summary_for(
@@ -86,13 +150,30 @@ impl OrchestrationStore {
         params: &Value,
         now: i64,
     ) -> Result<UsageSummaryReport, OrchestrationError> {
-        self.summarize_usage(Window::parse(params, now)?, now)
+        if params.get("dispatchAttribution").is_none() {
+            return self.summarize_usage(Window::parse(params, now)?, now, false);
+        }
+        let mut calendar = params.clone();
+        let object = calendar.as_object_mut().ok_or_else(invalid)?;
+        if object.remove("dispatchAttribution") != Some(Value::Bool(true))
+            || self.generation().is_empty()
+            || object.remove("generation").as_ref().and_then(Value::as_str)
+                != Some(self.generation())
+        {
+            return Err(invalid());
+        }
+        let range = Window::parse(&calendar, now)?;
+        if range.calendar.is_none() {
+            return Err(invalid());
+        }
+        self.summarize_usage(range, now, true)
     }
 
     fn summarize_usage(
         &self,
         range: Window,
         now: i64,
+        include_attribution: bool,
     ) -> Result<UsageSummaryReport, OrchestrationError> {
         let snapshot = self.latest_pricing_snapshot();
         let pricing_stale = !snapshot.valid_at(now);
@@ -107,14 +188,25 @@ impl OrchestrationStore {
         } else {
             "NULL"
         };
+        let mut dispatch_attribution = include_attribution.then(|| DispatchAttribution {
+            generation: self.generation().to_owned(),
+            ..Default::default()
+        });
+        let dispatch_state = if dispatch_attribution.is_some() {
+            let disputed = Self::disputed_usage_sql();
+            format!("CASE WHEN u.dispatch_id IS NULL THEN 0 WHEN ({disputed}) THEN 2 ELSE 1 END")
+        } else {
+            "0".to_owned()
+        };
         let mut stmt = self
             .conn
             .prepare(
                 &format!("SELECT model, source_kind, category, input_tokens, cache_read_tokens,
                         cache_write_5m_tokens, cache_write_1h_tokens, output_tokens,
                         reasoning_tokens, usage_quality, price_quality, reported_cost_nano,
-                        estimated_cost_nano, observed_at_ms, pricing_version, {pricing_window_column}
-                 FROM usage_records
+                        estimated_cost_nano, observed_at_ms, pricing_version, {pricing_window_column},
+                        {dispatch_state}
+                 FROM usage_records u
                  WHERE (?1 IS NULL OR observed_at_ms >= ?1)
                    AND (?2 IS NULL OR observed_at_ms <= ?2)
                    AND (?3 IS NULL OR source_kind = ?3)
@@ -160,6 +252,7 @@ impl OrchestrationStore {
                     r.get::<_, i64>(13)?,
                     r.get::<_, Option<String>>(14)?,
                     r.get::<_, Option<i64>>(15)?,
+                    r.get::<_, i64>(16)?,
                 ))
             })
             .map_err(|e| store_err("iterate usage rows failed", e))?;
@@ -182,10 +275,14 @@ impl OrchestrationStore {
                 ts,
                 version,
                 pricing_window,
+                dispatch_state,
             ) = row.map_err(|e| store_err("read usage counters", e))?;
             let cw = sum(cw5, cw1h)?;
             // Reasoning is already included in output.
             let row_tokens = sum(sum(nc_in, cr)?, sum(cw, out_t)?)?;
+            if let Some(attribution) = dispatch_attribution.as_mut() {
+                attribution.record(dispatch_state, row_tokens)?;
+            }
             total_in = sum(total_in, nc_in)?;
             total_cr = sum(total_cr, cr)?;
             total_cw = sum(total_cw, cw)?;
@@ -252,6 +349,7 @@ impl OrchestrationStore {
         let total_tokens = sum(sum(total_in, total_cr)?, sum(total_cw, total_out)?)?;
 
         Ok(UsageSummaryReport {
+            dispatch_attribution,
             calendar:range.calendar, estimated_records,reported_records,fallback_records,
             total_cache_write_one_hour:one_hour,
             timezone_offset_minutes:range.offset,

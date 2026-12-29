@@ -641,7 +641,7 @@ pub(super) fn dispatch_command(
             store.import_statement(principal, &req.params, host.vault_locked, now)?
         }
         "usage.summary" => {
-            let report = store.usage_summary_for(&req.params, now)?;
+            let report = store.usage_summary_wire(principal, req, host.vault_locked, now)?;
             let seq = store.watermark_seq().unwrap_or(0);
             (
                 seq,

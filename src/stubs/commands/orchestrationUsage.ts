@@ -80,6 +80,8 @@ export function documentHistoryFixture(args: Record<string, unknown>, generation
   };
 }
 
+const malformedCalendarSeen = new WeakSet<object>();
+
 // Calendar-only projection for renderer QA. A stale response changes the
 // selected source so the user must explicitly request a new summary.
 export function calendarFixture(params: Record<string, unknown>, state: { calendarRead?: boolean }): UsageSummaryReport {
@@ -96,7 +98,19 @@ export function calendarFixture(params: Record<string, unknown>, state: { calend
   const source = requested ?? "claude_jsonl";
   const nano = priced ? "640000000" : "0";
   const usd = priced ? "0.6400" : "0.0000";
+  const attribution = params.dispatchAttribution === true && typeof params.generation === "string";
+  const mixed = attribution && priced;
+  const records = mixed ? 3 : 1;
+  const invalid = attribution && requested === "claude_jsonl" && !malformedCalendarSeen.has(state)
+    && new URLSearchParams(window.location.search).get("attribution") === "bad";
+  if (invalid) malformedCalendarSeen.add(state);
   return {
+    ...(attribution ? { dispatchAttribution: {
+      generation: String(params.generation),
+      linkedRecords: empty ? 0 : 1, linkedTokens: empty ? 0 : mixed ? 27_300 : 47_900,
+      unassignedRecords: Number(mixed), unassignedTokens: mixed ? 12_000 : 0,
+      disputedRecords: Number(mixed), disputedTokens: invalid ? 8_601 : mixed ? 8_600 : 0,
+    } } : {}),
     calendar: { days, zone: String(params.timezoneName), source: stale ? "claude_jsonl" : requested,
       startDate: days ? iso(first) : null, endDate: iso(now), fromMs: days ? first.getTime() : null, toMs: now.getTime() },
     timezoneOffsetMinutes: -now.getTimezoneOffset(),
@@ -105,7 +119,7 @@ export function calendarFixture(params: Record<string, unknown>, state: { calend
     totalNonCachedInput: empty ? 0 : 27300, totalCacheRead: empty ? 0 : 12000,
     totalCacheWrite: empty ? 0 : 3800, totalCacheWriteOneHour: empty ? 0 : 900,
     totalOutput: empty ? 0 : 4800, totalReasoning: empty ? 0 : 700, totalTokens: empty ? 0 : 47900,
-    estimatedRecords: Number(priced), reportedRecords: Number(priced), fallbackRecords: Number(priced),
+    estimatedRecords: priced ? records : 0, reportedRecords: priced ? records : 0, fallbackRecords: Number(priced),
     knownEstimatedNanoUsd: nano, knownEstimatedDisplayUsd: usd,
     knownReportedNanoUsd: "0", knownReportedDisplayUsd: "0.0000",
     pricingGapCount: !empty && !priced ? 1 : 0, ambiguousCount: 0, advisorRecordCount: 0,
@@ -114,9 +128,9 @@ export function calendarFixture(params: Record<string, unknown>, state: { calend
       output: 4800, reasoning: 700, totalTokens: 47900, estimatedNanoUsd: nano,
     }],
     byModel: empty ? [] : [{
-      model: priced ? "claude-sonnet-4" : "acp-example", records: 1, totalTokens: 47900,
+      model: priced ? "claude-sonnet-4" : "acp-example", records, totalTokens: 47900,
       estimatedNanoUsd: nano, estimatedDisplayUsd: usd, pricingGaps: priced ? 0 : 1,
     }],
-    bySource: empty ? [] : [{ source, records: 1, totalTokens: 47900 }],
+    bySource: empty ? [] : [{ source, records, totalTokens: 47900 }],
   };
 }

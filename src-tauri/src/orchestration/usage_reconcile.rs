@@ -7,6 +7,9 @@ use super::store::OrchestrationStore;
 use super::usage_ledger::CanonicalUsageInput;
 use rusqlite::{Params, params};
 
+#[path = "usage_attribution.rs"]
+mod attribution;
+
 pub(super) type UsageExistingRow = (
     i64,
     i64,
@@ -205,81 +208,60 @@ impl OrchestrationStore {
         )
     }
 
-    /// Attribute only within provider, account and session. On reused sessions
-    /// choose a unique request match first, then a unique turn match.
-    pub(super) fn resolve_usage_dispatch_id(
-        &self,
-        input: &CanonicalUsageInput,
-    ) -> Result<Option<String>, OrchestrationError> {
-        self.scoped_dispatch(
-            &input.provider_instance,
-            &input.account_scope,
-            &input.session_id,
-            input.request_id.as_deref(),
-            input.turn_id.as_deref(),
-        )
-    }
-
-    fn scoped_dispatch(
-        &self,
-        provider: &str,
-        account: &str,
-        session: &str,
-        request: Option<&str>,
-        turn: Option<&str>,
-    ) -> Result<Option<String>, OrchestrationError> {
-        if session.trim().is_empty() {
-            return Ok(None);
-        }
-        self.conn.query_row(
-            "WITH candidates AS (
-             SELECT DISTINCT s.dispatch_id AS did,
-               CASE WHEN NULLIF(?4,'') IS NOT NULL AND EXISTS(
-                 SELECT 1 FROM reservation_request_links l WHERE l.dispatch_id=s.dispatch_id AND l.provider_request_id=?4
-                 UNION ALL SELECT 1 FROM reservation_turn_links l WHERE l.dispatch_id=s.dispatch_id AND l.native_request_id=?4
-               ) THEN 2
-               WHEN NULLIF(?5,'') IS NOT NULL AND EXISTS(
-                 SELECT 1 FROM reservation_request_links l WHERE l.dispatch_id=s.dispatch_id AND (l.native_turn_id=?5 OR l.local_turn_id=?5)
-                 UNION ALL SELECT 1 FROM reservation_turn_links l WHERE l.dispatch_id=s.dispatch_id AND l.native_turn_id=?5
-               ) THEN 1 ELSE 0 END AS score
-             FROM sessions s WHERE s.provider=?1 AND s.profile_ref=?2 AND s.native_session_ref=?3)
-             SELECT CASE WHEN COUNT(*)=1 THEN MIN(did) END FROM candidates
-             WHERE score=(SELECT MAX(score) FROM candidates)",
-             params![provider,account,session,request,turn], |r| r.get(0)
-        ).map_err(|e| store_err("scope usage attribution",e))
-    }
-
     fn attribute_pending(
         &mut self,
         session: Option<&str>,
         target: Option<&str>,
         now: i64,
     ) -> Result<usize, OrchestrationError> {
-        let rows = self
-            .conn
-            .prepare(
-                "SELECT record_key,provider_instance,account_scope,session_id,request_id,turn_id
-             FROM usage_records WHERE dispatch_id IS NULL AND (?1 IS NULL OR session_id=?1)",
-            )
-            .and_then(|mut stmt| {
-                stmt.query_map([session], |r| {
-                    Ok((
-                        r.get::<_, String>(0)?,
-                        r.get::<_, String>(1)?,
-                        r.get::<_, String>(2)?,
-                        r.get::<_, String>(3)?,
-                        r.get::<_, Option<String>>(4)?,
-                        r.get::<_, Option<String>>(5)?,
-                    ))
-                })?
-                .collect::<rusqlite::Result<Vec<_>>>()
-            })
-            .map_err(|e| store_err("read pending usage", e))?;
+        // A new link should not scan every unrelated unassigned transcript.
+        // On startup advance past unresolved records too. Bound memory even
+        // when an entire imported archive cannot yet be attributed.
+        let filter = if session.is_some() {
+            "AND u.session_id=?2 AND EXISTS(SELECT 1 FROM sessions s WHERE s.dispatch_id=?3
+              AND s.provider=u.provider_instance AND s.profile_ref=u.account_scope
+              AND s.native_session_ref=u.session_id)"
+        } else {
+            "AND ?2 IS NULL AND ?3 IS NULL"
+        };
+        let sql = format!("SELECT u.rowid,u.record_key,u.provider_instance,u.account_scope,u.session_id,u.request_id,u.turn_id
+            FROM usage_records u WHERE u.dispatch_id IS NULL AND u.rowid>=?1 {filter}
+            ORDER BY u.rowid LIMIT 128");
         let mut count = 0;
-        for (key, provider, account, sid, rid, tid) in rows {
-            if let Some(did) =
-                self.scoped_dispatch(&provider, &account, &sid, rid.as_deref(), tid.as_deref())?
-            {
+        let mut start = i64::MIN;
+        loop {
+            let rows = self
+                .conn
+                .prepare_cached(&sql)
+                .and_then(|mut stmt| {
+                    stmt.query_map(params![start, session, target], |r| {
+                        Ok((
+                            r.get::<_, i64>(0)?,
+                            r.get::<_, String>(1)?,
+                            r.get::<_, String>(2)?,
+                            r.get::<_, String>(3)?,
+                            r.get::<_, String>(4)?,
+                            r.get::<_, Option<String>>(5)?,
+                            r.get::<_, Option<String>>(6)?,
+                        ))
+                    })?
+                    .collect::<rusqlite::Result<Vec<_>>>()
+                })
+                .map_err(|e| store_err("read pending usage", e))?;
+            let Some(last) = rows.last().map(|r| r.0) else {
+                break;
+            };
+            for (_, key, provider, account, sid, rid, tid) in rows {
+                let Some(did) = self.scoped_dispatch(
+                    &provider,
+                    &account,
+                    &sid,
+                    rid.as_deref(),
+                    tid.as_deref(),
+                )?
+                else {
+                    continue;
+                };
                 if target.is_some_and(|d| d != did) {
                     continue;
                 }
@@ -287,11 +269,15 @@ impl OrchestrationStore {
                     .conn
                     .execute(
                         "UPDATE usage_records SET dispatch_id=?1,updated_at_ms=?2
-                    WHERE record_key=?3 AND dispatch_id IS NULL",
+                     WHERE record_key=?3 AND dispatch_id IS NULL",
                         params![did, now, key],
                     )
                     .map_err(|e| store_err("attribute pending usage", e))?;
             }
+            let Some(next) = last.checked_add(1) else {
+                break;
+            };
+            start = next;
         }
         Ok(count)
     }
@@ -302,9 +288,16 @@ impl OrchestrationStore {
         dispatch: &str,
         now: i64,
     ) -> Result<usize, OrchestrationError> {
+        if self.conn.is_autocommit() {
+            return self.atomic(|s| s.backfill_usage_dispatch_attribution(session, dispatch, now));
+        }
         let count = self.attribute_pending(Some(session), Some(dispatch), now)?;
+        let mut affected = self.usage_peers(dispatch)?;
         if count > 0 {
-            self.reconcile_dispatch_budgets_from_ledger(dispatch, now)?;
+            affected.insert(dispatch.to_owned());
+        }
+        if !affected.is_empty() {
+            self.reconcile_dispatch_batch(affected.iter().map(String::as_str), now)?;
         }
         Ok(count)
     }

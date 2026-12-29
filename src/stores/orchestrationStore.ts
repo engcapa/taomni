@@ -1,6 +1,8 @@
 import { approveDocument, type DocumentDecision } from "../lib/orchestration/acpDocument";
 import { useVaultStore } from "./vaultStore";
-import { verifiedUsage } from "../lib/orchestration/usageCalendar";
+import {
+  clearPrivateUsage, invalidateUsageRequests, usageSummaryActions, type UsageSummaryActions,
+} from "./usageSummaryActions";
 import type { UsageScanState } from "../lib/orchestration/usageImport";
 import { usageImportActions, type UsageImportActions } from "./usageImportActions";
 /**
@@ -23,12 +25,11 @@ import {
   type OrchestrationRun,
   type OrchestrationTask,
   type P3FeatureSwitches,
-  type UsageSummaryReport,
 } from "../lib/orchestration/ipc";
 
 export type FeedFilter = "all" | "action" | "running" | "blocked" | "done";
 export type FleetPage = "feed" | "usage";
-export type UsageRange = "7d" | "30d" | "92d" | "all";
+export type { UsageRange } from "./usageSummaryActions";
 
 export interface DiffAnnotation {
   id: string;
@@ -44,7 +45,7 @@ export interface DiffAnnotation {
   originalSnippet?: string | null;
 }
 
-export interface OrchestrationUiState extends UsageImportActions {
+export interface OrchestrationUiState extends UsageImportActions, UsageSummaryActions {
   usageScan: UsageScanState | null;
   syncedAt: number | null;
   capabilities: string[];
@@ -74,11 +75,6 @@ export interface OrchestrationUiState extends UsageImportActions {
   annotations: DiffAnnotation[];
   handoffConfirmedIds: string[];
   reconciledTaskIds: string[];
-  usageSummary: UsageSummaryReport | null;
-  usageRange: UsageRange;
-  usageSource: string;
-  usageLoading: boolean;
-  usageFailed: boolean;
   p3Switches: P3FeatureSwitches;
 
   init: () => Promise<void>;
@@ -117,22 +113,9 @@ export interface OrchestrationUiState extends UsageImportActions {
   resolveAnnotation: (annotationId: string) => void;
   discardAnnotation: (annotationId: string) => void;
   markReviewViewed: (snapshotId: string, reviewedBlob: string) => Promise<boolean>;
-  fetchUsageSummary: (range?: UsageRange, source?: string) => Promise<UsageSummaryReport | null>;
-  refreshUsagePricing: (opts?: {
-    proxyMode?: "settings" | "custom" | "direct";
-    proxyUrl?: string;
-    endpointUrl?: string;
-    directMode?: boolean;
-  }) => Promise<boolean>;
 }
 
 let refreshVersion = 0;
-let usageSummaryVersion = 0;
-let pricingRefreshVersion = 0;
-function invalidateUsageRequests() {
-  ++usageSummaryVersion;
-  ++pricingRefreshVersion;
-}
 let syncEventsInFlight = false;
 async function saveReview(command: string, params: Record<string, unknown>): Promise<boolean> {
   const store = useOrchestrationStore.getState();
@@ -181,6 +164,7 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
   handoffConfirmedIds: [],
   reconciledTaskIds: [],
   usageSummary: null,
+  usageAttributionEpoch: null,
   usageScan: null,
   usageRange: "7d",
   usageFailed: false,
@@ -200,19 +184,19 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
       if (version !== refreshVersion || (!changed && BigInt(snap.watermarkSeq) < BigInt(previous.watermarkSeq))) {
         if (version === refreshVersion) {
           invalidateUsageRequests();
-          set({ loading: false, connected: false, usageLoading: false, error: "orch.error.resyncRequired" });
+          set({ ...clearPrivateUsage(previous), loading: false, connected: false, usageLoading: false, error: "orch.error.resyncRequired" });
         }
         if (snap.subscriptionId !== previous.subscriptionId) await release(snap.subscriptionId);
         return;
       }
       if (changed || !previous.connected) {
         invalidateUsageRequests();
-        set({ usageLoading: false });
+        set({ ...clearPrivateUsage(previous), usageLoading: false });
       }
       if (changed) set({
         annotations: [], drafts: {}, handoffConfirmedIds: [], reconciledTaskIds: [], compactDetail: false,
         selectedTaskId: null, newRunOpen: false, settingsOpen: false, searchQuery: "", page: "feed", filter: "all",
-        usageSummary: null, usageScan: null, usageFailed: false,
+        usageSummary: null, usageAttributionEpoch: null, usageScan: null, usageFailed: false,
       });
       if (previous.subscriptionId !== snap.subscriptionId) void release(previous.subscriptionId);
       const prevSelected = get().selectedTaskId;
@@ -223,6 +207,8 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
       set({
         loading: false,
         connected: true,
+        ...((snap.windowLabel !== "main" || !snap.capabilities?.includes("usage.dispatchAttribution")
+          || !snap.capabilities.includes("usage.calendar")) ? clearPrivateUsage(previous) : {}),
         syncedAt: Date.now(),
         subscriptionId: snap.subscriptionId,
         capabilities: localCapabilities(databaseCapabilities(snap.capabilities ?? [], snap.windowLabel, snap.settings),
@@ -250,6 +236,7 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
       if (version !== refreshVersion) return;
       invalidateUsageRequests();
       set({
+        ...clearPrivateUsage(get()),
         loading: false,
         connected: false,
         usageLoading: false,
@@ -288,7 +275,7 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
     ++refreshVersion;
     invalidateUsageRequests();
     const subId = get().subscriptionId;
-    set({ subscriptionId: null, capabilities: [], acpV2Peer: null, ptyPresets: [], loading: false, usageLoading: false });
+    set({ ...clearPrivateUsage(get()), subscriptionId: null, capabilities: [], acpV2Peer: null, ptyPresets: [], loading: false, usageLoading: false });
     await release(subId);
   },
 
@@ -731,63 +718,6 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
     return true;
   },
 
-  fetchUsageSummary: async (range, source) => {
-    const state = get();
-    if (!state.connected) return null;
-    const version = ++usageSummaryVersion;
-    const nextRange = range ?? state.usageRange;
-    const nextSource = source ?? state.usageSource;
-    const named = state.capabilities.includes("usage.calendar");
-    set({ usageRange: nextRange, usageSource: nextSource, usageLoading: true,
-      usageFailed: state.usageFailed && nextRange === state.usageRange && nextSource === state.usageSource,
-      ...(named || nextRange !== state.usageRange || nextSource !== state.usageSource ? { usageSummary: null } : {}) });
-    const days = nextRange === "7d" ? 7 : nextRange === "30d" ? 30 : nextRange === "92d" ? 92 : null;
-    const sourceParam = nextSource === "all" ? {} : { source: nextSource };
-    const query = { timezoneName: Intl.DateTimeFormat().resolvedOptions().timeZone, calendarDays: days, ...sourceParam };
-    const params = named ? query : {
-      timezoneOffsetMinutes: -new Date().getTimezoneOffset(), ...sourceParam,
-      ...(days === null ? {} : { fromMs: Date.now() - days * 86_400_000 }),
-    };
-    const requestId = "usage-summary-" + crypto.randomUUID();
-    const resp = await orchestrationRequest<UsageSummaryReport>("usage.summary", params, requestId);
-    if (version !== usageSummaryVersion || state.generation !== get().generation || !get().connected) return null;
-    if (!resp?.ok || !resp.result || (named && (resp.requestId !== requestId || !verifiedUsage(resp.result, query)))) {
-      set({ usageLoading: false, usageFailed: true, usageSummary: null });
-      return null;
-    }
-    set({ usageSummary: resp.result, usageLoading: false, usageFailed: false });
-    return resp.result;
-  },
-
+  ...usageSummaryActions(set, get),
   ...usageImportActions(set, get),
-
-  refreshUsagePricing: async (opts) => {
-    const state = get();
-    if (!state.connected) return false;
-    const version = ++pricingRefreshVersion;
-    const isCurrent = () => version === pricingRefreshVersion
-      && state.generation === get().generation && get().connected;
-    // R3-15: When called without explicit options (e.g. Usage retry/refresh), send `{}` so the
-    // backend reuses the SQLite-persisted `usage_pricing_route` without clobbering custom proxy/endpoint!
-    const params: Record<string, unknown> = {};
-    if (opts) {
-      const proxyMode = opts.proxyMode ?? (opts.directMode ? "direct" : "settings");
-      params.proxyMode = proxyMode;
-      params.directMode = proxyMode === "direct";
-      if (proxyMode === "custom" && opts.proxyUrl?.trim()) {
-        params.proxyUrl = opts.proxyUrl.trim();
-      }
-      if (opts.endpointUrl !== undefined) {
-        params.endpointUrl = opts.endpointUrl.trim() || null;
-      }
-    }
-    const resp = await orchestrationRequest("usage.pricing_refresh", params);
-    if (!isCurrent()) return false;
-    if (!resp.ok) {
-      set({ error: resp.error?.messageKey ?? "Pricing refresh failed" });
-      return false;
-    }
-    await get().fetchUsageSummary();
-    return isCurrent();
-  },
 }));

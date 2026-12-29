@@ -4396,6 +4396,8 @@
 - `[data-testid="usage-calendar-retry"]` — interactive [optional] — F-WS-6.usage-calendar-retry
 - `[data-testid="usage-calendar-window"]` — display [optional] — F-WS-6.usage-calendar-window
 - `[data-testid="usage-calendar-error"]` — display [optional] — F-WS-6.usage-calendar-error
+- `[data-testid="usage-dispatch-attribution"]` — display [optional] — F-WS-6.usage-dispatch-attribution
+- `[data-testid="usage-dispatch-warning"]` — display [optional] — F-WS-6.usage-dispatch-warning
 - `[data-testid="usage-meter-evidence"]` — display [optional] — F-WS-6.usage-meter-evidence
 - `[data-testid="usage-week"]` — display — F-WS-6.usage-week
 - `[data-testid="usage-input-tokens"]` — display — F-WS-6.usage-input-tokens

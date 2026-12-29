@@ -76,10 +76,11 @@ fn original(
 // only records that agree with this exact session and resolve to one
 // reservation through a native turn, a local turn or a request link.
 fn usage(s: &OrchestrationStore, key: &Key) -> Result<(i64, bool)> {
+    let disputed = OrchestrationStore::disputed_usage_sql();
     s.conn.query_row(
-        "WITH records AS (
+        &format!("WITH records AS (
            SELECT u.record_key,NULLIF(u.turn_id,'') AS tid,NULLIF(u.request_id,'') AS rid,
-             EXISTS(SELECT 1 FROM sessions v WHERE v.dispatch_id=u.dispatch_id
+             NOT ({disputed}) AND EXISTS(SELECT 1 FROM sessions v WHERE v.dispatch_id=u.dispatch_id
                AND v.provider=u.provider_instance AND v.native_session_ref=u.session_id
                AND v.profile_ref=u.account_scope) AS aligned
            FROM usage_records u WHERE u.dispatch_id=?1),
@@ -99,7 +100,7 @@ fn usage(s: &OrchestrationStore, key: &Key) -> Result<(i64, bool)> {
              EXISTS(SELECT 1 FROM budget_reservations r WHERE r.dispatch_id=?1 AND r.turn_id=l.turn)
              THEN min(l.turn) END AS turn
            FROM records u LEFT JOIN links l ON l.record_key=u.record_key GROUP BY u.record_key)
-         SELECT COUNT(*) FILTER(WHERE turn=?2), COUNT(*) FILTER(WHERE turn IS NULL)>0 FROM resolved",
+         SELECT COUNT(*) FILTER(WHERE turn=?2), COUNT(*) FILTER(WHERE turn IS NULL)>0 FROM resolved"),
         params![key.dispatch,key.turn], |r| Ok((r.get(0)?,r.get(1)?))
     ).map_err(|_|invalid())
 }

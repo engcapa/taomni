@@ -355,3 +355,105 @@ fn r361_not_a_mutation_path_and_no_stale_authentication_or_missing_session_can_p
     d.f.pin(true);
     assert!(d.read(fresh).is_err());
 }
+
+#[test]
+fn r381_late_login_link_restores_original_hold_without_charging_the_new_account() {
+    let d = Data::new(1, true);
+    d.fence(false);
+    d.bill(1);
+    d.fence(true);
+    // Legacy data attributed to the first dispatch using request-1 before
+    // the second account had supplied its native turn.
+    let now = d.now + 15000;
+    d.svc.commit(|s| {
+        s.conn.execute(
+            "INSERT INTO usage_records(record_key,source_kind,provider_instance,account_scope,model,
+             session_id,turn_id,request_id,dispatch_id,usage_quality,price_quality,reported_cost_nano,input_tokens,observed_at_ms,updated_at_ms)
+             VALUES('legacy','scan','claude-code','same-label','model','session','native-b','request-1',?1,'confirmed','unknown','2',4,?2,?2)",
+            params![d.dispatch,now]
+        ).unwrap();
+        s.reconcile_dispatch_budgets_from_ledger(&d.dispatch,now)
+    }).unwrap();
+    let before = d.page(0);
+    assert_eq!(before["items"][0]["records"], 1);
+    assert_eq!(before["items"][0]["settledNano"], "34");
+    let prior = catalog(&d.svc);
+    accounts::execute(&d.svc, "main", d.svc.vault_epoch(), choose(&prior, 1)).unwrap();
+    let other=d.svc.commit(|s|{
+        let (run,_) = s.create_run("desktop-human",&CreateRunParams{
+            project_id:"second".into(),base_ref:"main".into(),objective:"second account".into(),
+            lead_agent:"Claude Code".into(),policy_ref:None
+        },now+1)?;
+        s.create_task(&CreateTaskParams{
+            run_id:run,title:"second".into(),agent_id:"Claude Code".into(),parent_task_id:None,
+            depends_on:vec![],spec:json!({"estimatedTurnNano":"20","turnMode":"strict","accountScope":"verified-a"}),
+            requested_scope:vec!["worktree:read".into()],branch:None,
+        },now+2)?;
+        let (claim,pin)=gate::claim(s,true,now+3)?.unwrap();
+        assert!(pin.is_some());
+        let id=claim.dispatch_id;
+        assert_ne!(id,d.dispatch);
+        s.mark_dispatch_active(&id,now+4)?;
+        let identity:Identity=serde_json::from_value(second(&d.f)).unwrap();
+        s.bind_billing_identity(&id,PROVIDER,"session",Some(&identity),now+5)?;
+        s.conn.execute(
+            "INSERT INTO sessions(id,dispatch_id,provider,version,profile_ref,native_session_ref,workspace_identity,updated_at)
+             VALUES('provider-session-two',?1,'claude-code','fixture','same-label','session','second',?2)",
+            params![id,now+5]
+        ).unwrap();
+        s.record_reservation_request_link(&id,"turn-1",Some("turn-1"),Some("native-b"),Some("request-b"),now+6)?;
+        Ok(id)
+    }).unwrap();
+    for pass in 0..2 {
+        if pass == 1 {
+            d.svc
+                .commit(|s| s.reconcile_all_settled_dispatch_budgets(now + 10))
+                .unwrap();
+        }
+        let old = d.page(0);
+        let first = &old["items"][0];
+        assert_eq!(first["turnRef"], before["items"][0]["turnRef"]);
+        assert_eq!(first["records"], 0);
+        assert_eq!(first["unassignedOnDispatch"], true);
+        assert_eq!(first["status"], "unknown");
+        assert_eq!(first["maxHoldNano"], "34");
+        assert_eq!(first["invoice"]["totalNano"], "17");
+        assert!(first["settledNano"].is_null());
+        let next = d.page(1);
+        let second = &next["items"][0];
+        assert_eq!(second["records"], 0);
+        assert_eq!(second["status"], "reserved");
+        assert!(second["invoice"].is_null());
+        let s = d.svc.store_guard().unwrap();
+        let owner: String = s
+            .conn
+            .query_row(
+                "SELECT dispatch_id FROM usage_records WHERE record_key='legacy'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_ne!(owner, other);
+        assert_eq!(owner, d.dispatch);
+        assert_eq!(
+            s.query_budget_status("account:verified-a")
+                .unwrap()
+                .unknown_nano,
+            "34"
+        );
+        assert_eq!(
+            s.query_budget_status("account:account-two")
+                .unwrap()
+                .reserved_nano,
+            "20"
+        );
+        let summary = s
+            .usage_summary_for(
+                &json!({"timezoneName":"UTC","dispatchAttribution":true,"generation":"g"}),
+                now + 10,
+            )
+            .unwrap();
+        assert_eq!(summary.total_tokens, 4);
+        assert_eq!(summary.dispatch_attribution.unwrap().disputed_records, 1);
+    }
+}

@@ -27,12 +27,15 @@ export function FleetUsageView({ tasks }: FleetUsageViewProps) {
   const usageSummary = useOrchestrationStore((s) => s.usageSummary);
   const usageRange = useOrchestrationStore((s) => s.usageRange);
   const usageSource = useOrchestrationStore((s) => s.usageSource);
+  const attributionEpoch = useOrchestrationStore((s) => s.usageAttributionEpoch);
   const failed = useOrchestrationStore((s) => s.usageFailed);
   const [pricingBusy, setPricingBusy] = useState(false);
   const usageLoading = useOrchestrationStore((s) => s.usageLoading);
   const fetchUsageSummary = useOrchestrationStore((s) => s.fetchUsageSummary);
   const refreshUsagePricing = useOrchestrationStore((s) => s.refreshUsagePricing);
   const hasLedgerCapability = capabilities.includes("usage-ledger");
+  const reviewEpoch = capabilities.includes("usage.calendar") && capabilities.includes("usage.dispatchAttribution")
+    && main && !locked ? epoch : null;
   async function updatePrices() {
     if (pricingBusy || !connected || usageLoading) return;
     setPricingBusy(true);
@@ -43,7 +46,7 @@ export function FleetUsageView({ tasks }: FleetUsageViewProps) {
     if (hasLedgerCapability && connected) {
       void fetchUsageSummary();
     }
-  }, [hasLedgerCapability, connected, fetchUsageSummary]);
+  }, [hasLedgerCapability, connected, fetchUsageSummary, reviewEpoch]);
 
   const byAgent = new Map<string, { tasks: number; tokens: number; cost: bigint; unknown: boolean; metered: boolean }>();
   let totalInput = 0;
@@ -82,6 +85,9 @@ export function FleetUsageView({ tasks }: FleetUsageViewProps) {
     return `${scaled / 10_000n}.${String(scaled % 10_000n).padStart(4, "0")}`;
   };
   const hasRecords = !!usageSummary?.byModel.some((m) => m.records > 0);
+  const attribution = reviewEpoch !== null && attributionEpoch === reviewEpoch && connected && !failed && !usageLoading
+    && usageSummary?.calendar && usageSummary.dispatchAttribution?.generation === generation
+    ? usageSummary.dispatchAttribution : undefined;
   const knownEstimate = usageSummary && (usageSummary.estimatedRecords ?? Number(hasRecords)) > 0;
   const reported = usageSummary && (usageSummary.reportedRecords ?? Number(usageSummary.knownReportedNanoUsd !== "0")) > 0;
   const rows = useLedger && usageSummary
@@ -216,6 +222,22 @@ export function FleetUsageView({ tasks }: FleetUsageViewProps) {
         <p>{t("orchestration.usageEvidenceCounts", { estimated: usageSummary.estimatedRecords ?? 0,
           reported: usageSummary.reportedRecords ?? 0, fallback: usageSummary.fallbackRecords ?? 0 })}</p>
       </div>}
+      {attribution && hasRecords && (
+        <div data-testid="usage-dispatch-attribution" role="status" aria-live="polite" className="space-y-1 text-ui-small">
+          <p>{t("orchestration.usageLinked", { count: attribution.linkedRecords,
+            tokens: attribution.linkedTokens.toLocaleString() })}</p>
+          <p>{t("orchestration.usageUnassigned", { count: attribution.unassignedRecords,
+            tokens: attribution.unassignedTokens.toLocaleString() })}</p>
+          <p>{t("orchestration.usageDisputed", { count: attribution.disputedRecords,
+            tokens: attribution.disputedTokens.toLocaleString() })}</p>
+          {(attribution.unassignedRecords > 0 || attribution.disputedRecords > 0) && (
+            <div data-testid="usage-dispatch-warning" className="text-[var(--taomni-warning-text)]">
+              {attribution.unassignedRecords > 0 && <p>{t("orchestration.usagePendingExplanation")}</p>}
+              {attribution.disputedRecords > 0 && <p>{t("orchestration.usageDisputeExplanation")}</p>}
+            </div>
+          )}
+        </div>
+      )}
       <section data-testid="usage-week" className="space-y-2 overflow-x-auto">
         <h3 className="text-xs font-medium">{t("orchestration.usageWeek")}</h3>
         <ol className="flex w-full min-w-max items-end gap-3 text-center text-xs">
