@@ -1,4 +1,14 @@
 export const acpEN = {
+  acpInterrupt: "Interrupt this turn",
+  acpInterruptHint: "Request a stop for the current read-only ACP turn. The execution slot stays in use until the program exits.",
+  acpInterruptConfirm: "Interrupt the current foreground turn for task {task}? This sends one cancellation request to the active session. It cannot undo earlier work or resubmit the prompt. Wait for the program to stop.",
+  acpInterruptDismissed: "No interruption was requested.",
+  acpInterruptPending: "The interruption was recorded. Delivery and exit are still unconfirmed.",
+  acpInterruptSent: "The cancellation request was sent. The program may still be running.",
+  acpInterruptUnknown: "The interruption could not be confirmed. Check the task and exit status before taking further action.",
+  acpInterruptStopped: "The turn was interrupted and the program exited.",
+  acpInterruptIdle: "The session became idle without confirming that this request interrupted the turn.",
+  acpInterruptUnavailable: "The active turn could not be verified. Check the current task and review again.",
   acpFileSection: "Optional public text",
   acpFileHint: "Choose one UTF-8 text or source file in this repository, up to 16 KiB. Only the reviewed text is added to the first prompt. The program may quote it in its reply. Exclude secrets and personal information.",
   acpFileChoose: "Choose public text…",
@@ -31,6 +41,16 @@ export const acpEN = {
 };
 
 export const acpZHCN: typeof acpEN = {
+  acpInterrupt: "中断当前回合",
+  acpInterruptHint: "请求停止当前只读 ACP 回合。程序退出经确认前仍占用执行槽。",
+  acpInterruptConfirm: "中断任务 {task} 当前的前台回合？只会向活动会话发送一次取消请求，不会撤销先前工作或重新提交提示词。请等待程序停止。",
+  acpInterruptDismissed: "未请求中断。",
+  acpInterruptPending: "已登记中断请求，尚未确认送达或退出。",
+  acpInterruptSent: "已发送取消请求，程序可能仍在运行。",
+  acpInterruptUnknown: "无法确认中断结果，请先核对任务和退出状态。",
+  acpInterruptStopped: "回合已中断，程序已退出。",
+  acpInterruptIdle: "会话已空闲，未确认本次请求是否中断了回合。",
+  acpInterruptUnavailable: "无法核实活动回合，请查看当前任务后重新复核。",
   acpFileSection: "可选公开文本",
   acpFileHint: "可从当前仓库选择一个不超过 16 KiB 的 UTF-8 文本或源代码文件。仅在首次提问时附上已复核的文字，程序可能在回复中引用。请先排除密钥和个人信息。",
   acpFileChoose: "选择公开文本…",

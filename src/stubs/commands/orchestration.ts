@@ -21,7 +21,7 @@ import { artifactFixture } from "./orchestrationArtifacts";
 import { undoExpiryFixture } from "./orchestrationExpiry";
 import { workspaceJobFixture } from "./orchestrationWorkspaceJob";
 import { databaseFixture, remoteFixture, storageFixture } from "./orchestrationDatabase";
-import { acpFixture, accountFixture, isolationFixture, streamFixture, ptyFixture } from "./orchestrationAccounts";
+import { acpControlFixture, accountFixture, isolationFixture, streamFixture, ptyFixture } from "./orchestrationAccounts";
 import { subscriptionFixture } from "./orchestrationSubscription";
 import { cliFixture, localReceiptFixture, resetCliFixture } from "./orchestrationCli";
 import { retentionFixture, resetRetentionFixture } from "./orchestrationRetention";
@@ -236,7 +236,7 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
   if (cmd === "orchestration_subscribe") {
     return subscriptionFixture(state, SAMPLE_DIFF_LINES) as T;
   }
-  if (cmd === "orchestration_acp_background") return acpFixture(args, state.generation) as T;
+  if (cmd === "orchestration_acp_background") return acpControlFixture(args, state.generation) as T;
   if (cmd === "orchestration_history_search") return indexFixture(args, state) as T;
   if (cmd === "orchestration_usage_import_directory") return directoryExample(args, state.generation) as T;
   if (cmd === "orchestration_usage_import_status") return usageImportStatus(args, state.generation, state) as T;

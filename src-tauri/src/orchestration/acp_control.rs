@@ -1,4 +1,4 @@
-//! Main-window decisions for a single live ACP v2 background item.
+//! Main-window decisions for one live ACP v2 item or active foreground turn.
 //! The worker session, provider text and RPC IDs never leave this process.
 use super::{AcpActor, AcpProtocolVersion, AcpWrite, SharedAcp, v2};
 use crate::orchestration::{
@@ -37,6 +37,8 @@ pub(crate) struct Request {
     generation: String,
     task_id: String,
     dispatch_id: String,
+    #[serde(default)]
+    foreground: bool,
     answer: Option<Answer>,
 }
 
@@ -65,6 +67,7 @@ struct Session {
     vault: u64,
     session: String,
     prompt: u64,
+    foreground: bool,
 }
 
 impl Session {
@@ -116,6 +119,7 @@ impl Session {
                 vault,
                 session,
                 prompt,
+                foreground: request.foreground,
                 lease: worker
                     .lease_file
                     .as_deref()
@@ -126,7 +130,12 @@ impl Session {
         ))
     }
 
-    fn binding(&self, owner: &OrchestrationService, store: &OrchestrationStore) -> Result<String> {
+    fn binding(
+        &self,
+        owner: &OrchestrationService,
+        store: &OrchestrationStore,
+        queued: Option<&str>,
+    ) -> Result<String> {
         if !std::ptr::eq(self.owner.as_ptr(), owner)
             || !owner.is_primary_writer()
             || owner.vault_epoch() != self.vault
@@ -155,6 +164,16 @@ impl Session {
         {
             return Err(stale());
         }
+        if self.foreground
+            && !store.interrupt_permitted(&c.task_id, &c.dispatch_id, c.epoch, queued)?
+        {
+            return Err(stale());
+        }
+        let foreground = if self.foreground {
+            "running"
+        } else {
+            "waiting_background"
+        };
         let revision: i64 = store
             .conn
             .query_row(
@@ -163,9 +182,16 @@ impl Session {
              JOIN sessions s ON s.dispatch_id=d.id AND s.context_generation=d.epoch
              WHERE t.id=?1 AND d.id=?2 AND d.epoch=?3 AND t.agent_id=?4 AND d.agent_id=t.agent_id
               AND t.state='running' AND d.state='active' AND d.slot_held=1 AND d.fenced_at IS NULL
-              AND s.provider='acp' AND s.foreground_state='waiting_background' AND s.liveness='live'
+              AND s.provider='acp' AND s.foreground_state=?6 AND s.liveness='live'
               AND s.native_session_ref=?5 AND s.id='sess-'||d.id",
-                params![c.task_id, c.dispatch_id, c.epoch, self.agent, self.session],
+                params![
+                    c.task_id,
+                    c.dispatch_id,
+                    c.epoch,
+                    self.agent,
+                    self.session,
+                    foreground
+                ],
                 |r| r.get(0),
             )
             .map_err(|_| stale())?;
@@ -190,6 +216,7 @@ impl Session {
                 grant,
                 self.session,
                 self.prompt,
+                foreground,
                 pin.binding(),
                 hex::encode(Sha256::digest(token.as_bytes()))
             ])
@@ -198,7 +225,8 @@ impl Session {
     }
 
     fn validate(&self, state: &SharedAcp) -> Result<()> {
-        if state.session_id.as_deref() != Some(self.session.as_str())
+        if (self.foreground && !state.pending_permissions.is_empty())
+            || state.session_id.as_deref() != Some(self.session.as_str())
             || state.active_prompt != Some(self.prompt)
             || !state
                 .capabilities
@@ -213,7 +241,7 @@ impl Session {
     fn audit(
         &self,
         store: &OrchestrationStore,
-        selected: &v2::Selection,
+        selected: &Target,
         operation: &str,
         status: &str,
     ) -> Result<()> {
@@ -222,19 +250,29 @@ impl Session {
                 Some(&self.claim.run_id),
                 &self.claim.dispatch_id,
                 self.claim.epoch,
-                "dispatch.acp_cancel",
-                &json!({"operationId":operation,"kind":selected.kind,
-                "ordinal":selected.ordinal,"status":status}),
+                if self.foreground {
+                    "dispatch.acp_interrupt"
+                } else {
+                    "dispatch.acp_cancel"
+                },
+                &json!({"operationId":operation,"kind":selected.kind(),
+                "ordinal":selected.ordinal(),"status":status}),
                 now_ms(),
             )
             .map_err(|e| store_msg_err(&e))?;
         Ok(())
     }
 
-    fn recheck(&self, selection: &v2::Selection, expected: &str, rpc: Option<u64>) -> Result<()> {
+    fn recheck(
+        &self,
+        selection: &Target,
+        expected: &str,
+        operation: &str,
+        rpc: Option<u64>,
+    ) -> Result<()> {
         let owner = self.owner.upgrade().ok_or_else(stale)?;
         let store = owner.store_guard()?;
-        if self.binding(&owner, &store)? != expected {
+        if self.binding(&owner, &store, Some(operation))? != expected {
             return Err(stale());
         }
         let actor = self.actor.upgrade().ok_or_else(stale)?;
@@ -242,7 +280,7 @@ impl Session {
         self.validate(&state)?;
         let _guard = owner.authority_guard(COMMAND, self.vault)?;
         if actor.stopped.load(Ordering::Acquire)
-            || !state.v2.current(selection, now_ms())
+            || !selection.current(&state.v2, now_ms())
             || rpc.is_some_and(|id| !state.pending_rpc.contains_key(&id))
         {
             return Err(stale());
@@ -251,9 +289,42 @@ impl Session {
     }
 }
 
+enum Target {
+    Background(v2::Selection),
+    Foreground(v2::Interruption),
+}
+impl Target {
+    fn kind(&self) -> &'static str {
+        match self {
+            Self::Background(v) => v.kind,
+            Self::Foreground(_) => "foreground",
+        }
+    }
+    fn ordinal(&self) -> usize {
+        match self {
+            Self::Background(v) => v.ordinal,
+            Self::Foreground(_) => 1,
+        }
+    }
+    fn frame(&self, session: &str) -> Value {
+        match self {
+            Self::Background(v) => json!({"jsonrpc":"2.0","method":v.method,"params":v.params}),
+            Self::Foreground(_) => {
+                json!({"jsonrpc":"2.0","method":"session/cancel","params":{"sessionId":session}})
+            }
+        }
+    }
+    fn current(&self, state: &v2::State, now: i64) -> bool {
+        match self {
+            Self::Background(v) => state.current(v, now),
+            Self::Foreground(v) => state.may_interrupt(v, now),
+        }
+    }
+}
+
 struct Permit {
     session: Arc<Session>,
-    selection: Arc<v2::Selection>,
+    selection: Arc<Target>,
     binding: String,
     operation: String,
 }
@@ -267,12 +338,22 @@ impl Permit {
         let actor = session.actor.upgrade().ok_or_else(stale)?;
         let operation = uuid::Uuid::new_v4().to_string();
         owner.commit_admitted(COMMAND, session.vault, |s| {
-            let binding = session.binding(&owner, s)?;
+            let binding = session.binding(&owner, s, None)?;
             let mut state = actor.shared.lock().map_err(|_| stale())?;
             session.validate(&state)?;
-            let selected = state
-                .v2
-                .select(&answer.review, answer.ordinal, &binding, now_ms())?;
+            let selected = if session.foreground {
+                if answer.ordinal != 1 {
+                    return Err(stale());
+                }
+                Target::Foreground(state.v2.interrupt(&answer.review, &binding, now_ms())?)
+            } else {
+                Target::Background(state.v2.select(
+                    &answer.review,
+                    answer.ordinal,
+                    &binding,
+                    now_ms(),
+                )?)
+            };
             session.audit(s, &selected, &operation, "requested")?;
             Ok(Arc::new(Self {
                 session,
@@ -285,13 +366,12 @@ impl Permit {
 
     async fn deliver(self: &Arc<Self>, actor: &AcpActor) -> Result<&'static str> {
         let selection = &self.selection;
-        // The child session control is a notification. A command for a
-        // tool or terminal requires a correlated, empty RPC result.
-        let mut payload =
-            json!({"jsonrpc":"2.0","method":selection.method,"params":selection.params});
+        // A session cancellation is a notification. Only a tool or
+        // terminal has a correlated RPC result.
+        let mut payload = selection.frame(&self.session.session);
         let mut response = None;
         let mut rpc = None;
-        if selection.method != "session/cancel" {
+        if payload["method"] != "session/cancel" {
             let id = actor.next_id.fetch_add(1, Ordering::AcqRel);
             let (tx, rx) = oneshot::channel();
             let mut state = actor.shared.lock().map_err(|_| stale())?;
@@ -332,7 +412,7 @@ impl Permit {
                 queued.load(Ordering::Acquire)
                     && permit
                         .session
-                        .recheck(&permit.selection, &permit.binding, rpc)
+                        .recheck(&permit.selection, &permit.binding, &permit.operation, rpc)
                         .is_ok()
                     && queued.swap(false, Ordering::AcqRel)
             })),
@@ -380,13 +460,17 @@ async fn execute_live(
         let permit = Permit::prepare(session.clone(), &answer)?;
         let status = permit.deliver(&actor).await.unwrap_or("unconfirmed");
         owner.commit(|store| session.audit(store, &permit.selection, &permit.operation, status))?;
-        json!({"status":status,"operationId":permit.operation,"review":answer.review,"kind":permit.selection.kind,"ordinal":answer.ordinal})
+        json!({"status":status,"operationId":permit.operation,"review":answer.review,"kind":permit.selection.kind(),"ordinal":answer.ordinal})
     } else {
         let store = owner.store_guard()?;
-        let binding = session.binding(owner, &store)?;
+        let binding = session.binding(owner, &store, None)?;
         let mut state = actor.shared.lock().map_err(|_| stale())?;
         session.validate(&state)?;
-        state.v2.inspect(binding, now_ms())?
+        if request.foreground {
+            state.v2.inspect_interrupt(binding, now_ms())?
+        } else {
+            state.v2.inspect(binding, now_ms())?
+        }
     };
     let _gate = owner.authority_guard(COMMAND, session.vault)?;
     view["generation"] = json!(request.generation);

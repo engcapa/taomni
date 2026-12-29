@@ -60,3 +60,23 @@ export function acpReceipt(raw: unknown, view: AcpView, item: AcpItem): "accepte
   }
   return "unconfirmed";
 }
+
+export interface InterruptionReview extends AcpTarget {
+  expiresAtMs: number;
+  review: string;
+  status: "running";
+}
+
+export function interruptReview(raw: unknown, target: AcpTarget, now: number): InterruptionReview | null {
+  const view = raw as InterruptionReview;
+  return same(view, target) && Object.keys(view).length === 6 && view.status === "running" && uuid(view.review)
+    && Number.isSafeInteger(view.expiresAtMs) && view.expiresAtMs > now && view.expiresAtMs <= now + 60_000
+    ? view : null;
+}
+
+export function interruptSent(raw: unknown, view: InterruptionReview) {
+  const reply = raw as AcpTarget & { status: string; review: string; ordinal: number; kind: string; operationId: string };
+  return same(reply, view) && Object.keys(reply).length === 8 && reply.review === view.review
+    && reply.kind === "foreground" && reply.ordinal === 1 && reply.status === "sent"
+    && uuid(reply.operationId) && reply.operationId !== view.review;
+}

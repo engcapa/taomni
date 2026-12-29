@@ -55,6 +55,7 @@ export interface OrchestrationTask {
   activeDispatchId?: string | null;
   delegatePlan?: import("./delegatePlan").DelegatePlan;
   acpTextPeerRef?: string | null;
+  acpInterruption?: "available" | "requested" | "sent" | "stopped" | "idle" | "unconfirmed";
   acpBackground?: {
     reported: boolean;
     terminals: number;

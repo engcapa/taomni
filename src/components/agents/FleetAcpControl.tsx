@@ -56,13 +56,14 @@ function Control({ target, epoch, session, peer }: Props) {
   const [notice, setNotice] = useState<keyof typeof notices>();
   const [busy, setBusy] = useState(false);
   const pending = useRef(false);
+  const dialog = useRef<AbortController | null>(null);
   const active = useRef(false);
   const inspect = useRef<HTMLButtonElement>(null);
   const expired = useDeadline(view?.expiresAtMs);
   const chosen = view?.items.find((item) => !item.attempted && String(item.ordinal) === selected);
   useLayoutEffect(() => {
     active.current = true;
-    return () => { active.current = false; };
+    return () => { active.current = false; dialog.current?.abort(); };
   }, []);
   useLayoutEffect(() => {
     const node = inspect.current;
@@ -110,15 +111,18 @@ function Control({ target, epoch, session, peer }: Props) {
   async function cancelOne() {
     if (pending.current || expired || !view || !chosen || !current()) return;
     pending.current = true;
+    const controller = new AbortController();
+    dialog.current = controller;
+    const expire = setTimeout(() => controller.abort(), Math.max(0, view.expiresAtMs - Date.now()));
     try {
       const title = t("orchestration.acpCancel");
       const confirmed = await confirmAppDialog({
-        title, confirmLabel: title, danger: true,
+        title, confirmLabel: title, danger: true, signal: controller.signal,
         message: t(chosen.kind === "subagent" ? "orchestration.acpChildConfirm" : "orchestration.acpConfirm", {
           item: describe(chosen), task: target.taskId,
         }),
       });
-      if (!confirmed || !current() || Date.now() >= view.expiresAtMs) return;
+      if (!confirmed || controller.signal.aborted || !current() || Date.now() >= view.expiresAtMs) return;
       clear();
       setBusy(true);
       const reply = await invoke(command, { request: { ...target,
@@ -128,6 +132,8 @@ function Control({ target, epoch, session, peer }: Props) {
     } catch {
       if (current()) { clear(); setNotice("unconfirmed"); }
     } finally {
+      clearTimeout(expire);
+      dialog.current = null;
       pending.current = false;
       if (active.current) setBusy(false);
     }

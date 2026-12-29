@@ -7,6 +7,9 @@ use super::{
     store::OrchestrationStore,
 };
 use rusqlite::params;
+#[cfg(target_os = "linux")]
+#[path = "acp_interrupt_log.rs"]
+mod interrupt_log;
 
 impl OrchestrationStore {
     pub(super) fn record_acp_activity(

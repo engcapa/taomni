@@ -371,6 +371,14 @@ impl OrchestrationSupervisor {
                 })?;
                 Ok((false, None))
             }
+            #[cfg(target_os = "linux")]
+            AdapterEvent::ForegroundRunning if super::acp_peer::requested(agent_id) => {
+                self.service().commit(|s| {
+                    ensure_current_event(s, dispatch_id, event_epoch)?;
+                    s.record_acp_foreground(dispatch_id, event_epoch, &env.session_ref, now_ms())
+                })?;
+                Ok((false, None))
+            }
             AdapterEvent::AcpBackground { activity } => {
                 self.service().commit(|s| {
                     ensure_current_event(s, dispatch_id, event_epoch)?;

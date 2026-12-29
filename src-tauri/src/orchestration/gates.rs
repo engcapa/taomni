@@ -22,6 +22,8 @@ pub(crate) fn is_main_only_event(event: &OrchestrationEvent) -> bool {
             | "pty.input"
             | "pty.reviewed"
             | "dispatch.acp_cancel"
+            | "dispatch.acp_interrupt"
+            | "dispatch.acp_foreground"
             | "domain.session.operation"
             | "model.requested"
             | "model.dispatched"
@@ -265,6 +267,8 @@ impl OrchestrationStore {
             && !self.conn.is_readonly("main").unwrap_or(true)
         {
             super::delegate_plan::project(self, &mut tasks);
+            #[cfg(target_os = "linux")]
+            self.project_interruptions(&mut tasks)?;
             #[cfg(any(windows, target_os = "macos"))]
             super::acp_peer::text_plan::project(self, &mut tasks);
             super::acp_peer::Pin::configured()
@@ -307,6 +311,8 @@ impl OrchestrationStore {
                 "model.responses".into(),
                 #[cfg(target_os = "linux")]
                 "acp.cancel".into(),
+                #[cfg(target_os = "linux")]
+                "acp.interrupt".into(),
                 #[cfg(target_os = "linux")]
                 "delegate.plan".into(),
             ],

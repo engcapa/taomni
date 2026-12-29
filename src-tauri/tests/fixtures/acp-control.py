@@ -38,6 +38,13 @@ prompt = read("session/prompt")
 update("user_message", messageId="one", content=prompt["params"]["prompt"])
 update("state_update", state="running", background=[])
 send(id=prompt["id"], result=dict(messageId="one"))
+if prompt["params"]["prompt"] == [{"type": "text", "text": "interrupt"}]:
+    notification = read("session/cancel", dict(sessionId="root"))
+    assert "id" not in notification
+    update("state_update", state="idle", stopReason="cancelled", background=[])
+    close = read("session/close", dict(sessionId="root"))
+    send(id=close["id"], result={})
+    raise SystemExit(0)
 caps = dict(cancel={})
 child = "private-child"
 item = "private-index"

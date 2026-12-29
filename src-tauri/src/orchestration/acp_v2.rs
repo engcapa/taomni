@@ -7,6 +7,11 @@ mod background;
 #[path = "acp_entities.rs"]
 mod entities;
 pub(super) use entities::Selection;
+#[cfg(target_os = "linux")]
+#[path = "acp_interrupt.rs"]
+mod interrupt;
+#[cfg(target_os = "linux")]
+pub(super) use interrupt::Interruption;
 
 #[derive(Default)]
 pub(super) struct State {
@@ -40,6 +45,8 @@ enum Foreground {
 
 #[derive(Default)]
 struct Turn {
+    #[cfg(target_os = "linux")]
+    interrupt: interrupt::Interrupt,
     inserted: Option<String>,
     observed: Option<String>,
     started: bool,
@@ -263,6 +270,8 @@ impl State {
                 let changed = self.foreground != state;
                 self.foreground = state;
                 if let Some(turn) = &mut self.turn {
+                    #[cfg(target_os = "linux")]
+                    turn.interrupt.transition()?;
                     if changed && turn.ended.is_some() {
                         // A background item can itself cause more foreground
                         // work before its original idle has been released.
@@ -355,7 +364,13 @@ impl State {
         !self.failed
             && self.closing.is_none()
             && !self.closed
-            && self.turn.as_ref().is_some_and(|t| t.ended.is_none())
+            && self.turn.as_ref().is_some_and(|t| {
+                #[cfg(target_os = "linux")]
+                if t.interrupt.attempted() {
+                    return false;
+                }
+                t.ended.is_none()
+            })
     }
 
     fn drain(&mut self) -> Vec<AdapterEvent> {

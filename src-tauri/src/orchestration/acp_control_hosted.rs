@@ -15,6 +15,16 @@ const AGENT: &str = "acp-v2";
 #[tokio::test]
 #[ignore = "Requires managed Linux namespaces, isolated UDS, matching CLI and disposable ACP peer"]
 async fn orchestration_native_acp_individual_controls_preserve_siblings_and_slot() {
+    control_scenario(false).await;
+}
+
+#[tokio::test]
+#[ignore = "Requires managed Linux namespaces, isolated UDS, matching CLI and disposable ACP peer"]
+async fn orchestration_native_acp_verified_foreground_interruption_requires_exit() {
+    control_scenario(true).await;
+}
+
+async fn control_scenario(foreground: bool) {
     let fixture = ManagedLaunchFixture::new();
     let cli = PathBuf::from(std::env::var_os("TAOMNI_QA_CLI").unwrap())
         .canonicalize()
@@ -126,11 +136,42 @@ async fn orchestration_native_acp_individual_controls_preserve_siblings_and_slot
     );
     let call = |window: &'static str, answer: Value| {
         execute_live(&service,&runtime,window,serde_json::from_value(
-        json!({"generation":"g","taskId":claim.task_id,"dispatchId":claim.dispatch_id,"answer":answer})
+        json!({"generation":"g","taskId":claim.task_id,"dispatchId":claim.dispatch_id,"answer":answer,"foreground":foreground})
     ).unwrap())
     };
     timeout(Duration::from_secs(30),async {
         assert_eq!(actor.ensure_session(None,&fixture.cwd.to_string_lossy()).await.unwrap().0,"root");
+        if foreground {
+            assert_eq!(actor.prompt("interrupt").await.unwrap(),"one");
+            loop {
+                let env=events.recv().await.unwrap();
+                let running=matches!(&env.event,AdapterEvent::ForegroundRunning);
+                runtime.handle_actor_event(&claim.dispatch_id,AGENT,&worker,env,"main").await.unwrap();
+                if running { break; }
+            }
+            assert!(call("detached",Value::Null).await.is_err());
+            let preview=call("main",Value::Null).await.unwrap();
+            assert_eq!(preview["status"],"running");
+            assert!(!preview.to_string().contains("root"));
+            let decision=json!({"ordinal":1,"confirmed":true,"review":preview["review"]});
+            let sent=call("main",decision.clone()).await.unwrap();
+            assert_eq!(sent["status"],"sent");
+            assert_eq!(sent["kind"],"foreground");
+            assert!(call("main",decision).await.is_err());
+            assert_eq!(service.store_guard().unwrap().active_slot_count().unwrap(),1);
+            let env=events.recv().await.unwrap();
+            assert!(matches!(&env.event,AdapterEvent::ForegroundEnded{stop_reason} if stop_reason=="cancelled"));
+            let (finished,proof)=runtime.handle_actor_event(&claim.dispatch_id,AGENT,&worker,env,"main").await.unwrap();
+            assert!(finished && proof.is_some_and(|p|p.confirmed_exited && p.exit_code==Some(0)));
+            let s=service.store_guard().unwrap();
+            assert_eq!(s.active_slot_count().unwrap(),0);
+            let snap=s.build_snapshot_for_window("initial".into(),"main",true).unwrap();
+            assert_eq!(snap.tasks[0]["state"],"cancelled");
+            assert_eq!(snap.tasks[0]["acpInterruption"],"stopped");
+            let count:i64=s.conn.query_row("SELECT COUNT(*) FROM events WHERE event_type='dispatch.acp_interrupt'",[],|r|r.get(0)).unwrap();
+            assert_eq!(count,2);
+            return;
+        }
         assert_eq!(actor.prompt("check").await.unwrap(),"one");
         loop {
             let env=events.recv().await.unwrap();

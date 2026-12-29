@@ -17340,6 +17340,18 @@ controls:
   selector: '[data-testid="fleet-approve-pty"]'
   kind: interactive
   optional: true
+- id: fleet-acp-foreground
+  selector: '[data-testid="fleet-acp-foreground"]'
+  kind: display
+  optional: true
+- id: fleet-acp-interrupt
+  selector: '[data-testid="fleet-acp-interrupt"]'
+  kind: interactive
+  optional: true
+- id: fleet-acp-interrupt-notice
+  selector: '[data-testid="fleet-acp-interrupt-notice"]'
+  kind: display
+  optional: true
 - id: fleet-acp-background
   selector: '[data-testid="fleet-acp-background"]'
   kind: display
@@ -17944,6 +17956,8 @@ R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013
 R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中断回滚、原 WAL 保留和冻结历史。完整归档、三端重启与 Windows 句柄需要相同版本的原生回执。
 
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
+
+R240–R244 由 `TC-AGENT-079` 核对 ACP v2 前台回合中断、Esc 返回、未确认回执及已登记状态。后台单项取消保留 `TC-AGENT-049`。逐次审批撤销、会话关闭、进程退出和执行槽另取托管证据。
 
 R235–R239 由 `TC-AGENT-078` 核对只列举指定前缀的计划、页数与条目上限、本人授权、取消和回执失败。真实 MinIO、AWS S3、Azure Blob 权限和分页分别取证。
 

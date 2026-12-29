@@ -1,0 +1,181 @@
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { AppDialogProvider } from "../../../lib/appDialogs";
+import { getLocale, setLocale } from "../../../lib/i18n";
+import { interruptReview, interruptSent } from "../../../lib/orchestration/acpControl";
+import type { OrchestrationTask } from "../../../lib/orchestration/ipc";
+import { useOrchestrationStore as fleet } from "../../../stores/orchestrationStore";
+import { useVaultStore as vault } from "../../../stores/vaultStore";
+import { invokeOrchestration, resetOrchestrationStub } from "../../../stubs/commands/orchestration";
+import { AgentsPlatformView } from "../AgentsPlatformView";
+
+const invoke = vi.hoisted(() => vi.fn());
+vi.mock("@tauri-apps/api/core", () => ({ invoke }));
+vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => {}) }));
+const url = window.location.href;
+const locale = getLocale();
+const command = "orchestration_acp_background";
+const target = { generation: "browser-stub-gen-1", taskId: "T-141", dispatchId: "disp-141" };
+const request = { ...target, foreground: true };
+const review = "80000000-0000-4000-8000-000000000001";
+const receipt = { ...target, status: "sent", ordinal: 1, kind: "foreground", review,
+  operationId: "80000000-0000-4000-8000-000000000002" };
+const calls = () => invoke.mock.calls.filter(([cmd]) => cmd === command).map(([, args]) => args.request);
+const button = () => screen.getByTestId("fleet-acp-interrupt");
+const notice = () => screen.getByTestId("fleet-acp-interrupt-notice");
+const dialog = () => screen.queryByTestId("confirm-dialog-message");
+const update = (patch: Partial<OrchestrationTask>) => act(() => fleet.setState((state) => ({
+  tasks: state.tasks.map((item) => item.id === target.taskId ? { ...item, ...patch } : item),
+})));
+
+beforeEach(() => {
+  window.history.replaceState({}, "", "/?fleetFixture=acp-interrupt");
+  setLocale("en");
+  fleet.setState(fleet.getInitialState(), true);
+  resetOrchestrationStub();
+  invoke.mockReset().mockImplementation(invokeOrchestration);
+});
+
+afterEach(() => {
+  cleanup();
+  vault.setState(vault.getInitialState(), true);
+  setLocale(locale);
+  window.history.replaceState({}, "", url);
+  vi.restoreAllMocks();
+});
+
+async function open() {
+  render(<AppDialogProvider><AgentsPlatformView /></AppDialogProvider>);
+  fireEvent.click(await screen.findByTestId("fleet-task-item-T-141"));
+  await screen.findByTestId("fleet-acp-interrupt");
+}
+
+async function ask() {
+  button().focus();
+  fireEvent.click(button());
+  await screen.findByTestId("confirm-dialog-message");
+}
+
+async function decide() {
+  await act(async () => { fireEvent.click(screen.getByTestId("confirm-dialog-confirm")); });
+}
+
+it("requests an opaque one-shot review before interrupting and restores keyboard focus after dismissal", async () => {
+  await open();
+  expect(screen.queryByTestId("fleet-acp-inspect")).toBeNull();
+  expect(calls()).toHaveLength(0);
+  await ask();
+  expect(calls()).toEqual([request]);
+  expect(dialog()).toHaveTextContent("task T-141");
+  expect(dialog()).toHaveTextContent("cannot undo earlier work");
+  const cancel = screen.getByTestId("confirm-dialog-cancel");
+  expect(cancel).toHaveFocus();
+  await act(async () => { fireEvent.keyDown(cancel, { key: "Escape" }); });
+  expect(button()).toHaveFocus();
+  expect(notice()).toHaveTextContent("No interruption was requested");
+  expect(calls()).toHaveLength(1);
+  await ask();
+  await decide();
+  expect(calls()).toEqual([request, request, { ...request, answer: { ordinal: 1, review, confirmed: true } }]);
+  expect(button()).toBeDisabled();
+  expect(notice()).toHaveTextContent("could not be confirmed");
+  expect(screen.getByTestId("fleet-acp-foreground")).toHaveFocus();
+  fireEvent.click(button());
+  expect(calls()).toHaveLength(3);
+  fireEvent.click(screen.getByTestId("fleet-task-item-T-142"));
+  expect(screen.queryByTestId("fleet-acp-interrupt")).toBeNull();
+  expect(notice()).toHaveTextContent("Delivery and exit are still unconfirmed");
+  expect(calls()).toHaveLength(3);
+});
+
+it("does not present a sent notification as a verified exit or submit it twice", async () => {
+  await open();
+  await ask();
+  invoke.mockResolvedValueOnce(receipt);
+  await decide();
+  expect(notice()).toHaveTextContent("may still be running");
+  expect(button()).toBeDisabled();
+  expect(screen.getByTestId("fleet-task-stop")).toBeEnabled();
+  update({ acpInterruption: "idle" });
+  expect(notice()).toHaveTextContent("became idle without confirming");
+  update({ acpInterruption: "unconfirmed" });
+  expect(notice()).toHaveTextContent("could not be confirmed");
+  update({ acpInterruption: "stopped" });
+  expect(notice()).toHaveTextContent("could not be confirmed");
+  update({ state: "cancelled", slotHeld: false, failureReason: "INTERRUPTED", activeDispatchId: null, dispatchState: undefined });
+  expect(notice()).toHaveTextContent("program exited");
+  act(() => setLocale("zh-CN"));
+  expect(notice()).toHaveTextContent("回合已中断，程序已退出");
+  expect(calls()).toHaveLength(2);
+});
+
+it("withdraws existing decisions when the Vault, permission or physical prompt context changes", async () => {
+  await open();
+  await ask();
+  const old = screen.getByTestId("confirm-dialog-confirm");
+  act(() => vault.setState({ transitionPending: true }));
+  expect(dialog()).toBeNull();
+  expect(screen.queryByTestId("fleet-acp-interrupt")).toBeNull();
+  act(() => vault.setState({ transitionPending: false, securityEpoch: 8 }));
+  await act(async () => { fireEvent.click(old); });
+  await ask();
+  update({ revision: "4" });
+  expect(dialog()).toBeNull();
+  await ask();
+  act(() => fleet.setState({ windowLabel: "detached" }));
+  expect(dialog()).toBeNull();
+  act(() => fleet.setState({ windowLabel: "main" }));
+  await ask();
+  act(() => fleet.setState({ capabilities: [] }));
+  expect(dialog()).toBeNull();
+  expect(calls()).toEqual([request, request, request, request]);
+});
+
+it("prevents stale late replies from reopening a dialog or authorizing a different worker", async () => {
+  await open();
+  let resolve!: (view: unknown) => void;
+  invoke.mockImplementationOnce(() => new Promise((done) => { resolve = done; }));
+  fireEvent.click(button());
+  expect(button()).toBeDisabled();
+  fireEvent.click(button());
+  update({ activeDispatchId: "disp-replaced" });
+  await act(async () => { resolve({ ...target, status: "running", review, expiresAtMs: Date.now() + 1000 }); });
+  expect(dialog()).toBeNull();
+  expect(calls()).toEqual([request]);
+  update({ requestedScope: ["worktree:read", "worktree:write"] });
+  expect(screen.queryByTestId("fleet-acp-interrupt")).toBeNull();
+  update({ requestedScope: ["worktree:read"], parentTaskId: "other" });
+  expect(screen.queryByTestId("fleet-acp-interrupt")).toBeNull();
+});
+
+it("refuses an expired decision and never retries a malformed receipt", async () => {
+  await open();
+  const now = Date.now();
+  const clock = vi.spyOn(Date, "now").mockReturnValue(now);
+  await ask();
+  clock.mockReturnValue(now + 61_000);
+  await decide();
+  expect(notice()).toHaveTextContent("could not be verified");
+  expect(calls()).toEqual([request]);
+  clock.mockRestore();
+  await ask();
+  invoke.mockResolvedValueOnce({ ...receipt, kind: "subagent" });
+  await decide();
+  expect(notice()).toHaveTextContent("could not be confirmed");
+  expect(button()).toBeDisabled();
+});
+
+it("requires a matching actual foreground notification receipt, target, lifetime and UUID", () => {
+  const view = { ...target, status: "running" as const, review, expiresAtMs: 60_001 };
+  expect(interruptReview(view, target, 1)).toEqual(view);
+  for (const patch of [{ taskId: "other" }, { dispatchId: "old" }, { generation: "other" }, { status: "idle" },
+    { review: "x" }, { expiresAtMs: 1 }, { expiresAtMs: 60_002 }, { expiresAtMs: 2.3 }, { sessionId: "hidden" }]) {
+    expect(interruptReview({ ...view, ...patch }, target, 1)).toBeNull();
+  }
+  expect(interruptSent(receipt, view)).toBe(true);
+  for (const patch of [{ ordinal: 2 }, { kind: "toolCall" }, { generation: "other" }, { dispatchId: "other" },
+    { taskId: "other" }, { status: "accepted" }, { status: "stopped" }, { review: receipt.operationId },
+    { operationId: review }, { operationId: "x" }, { sessionId: "private" }]) {
+    expect(interruptSent({ ...receipt, ...patch }, view)).toBe(false);
+  }
+});

@@ -186,7 +186,8 @@ verification:
     method: external
     reason: Use an isolated paired peer. Verify exact session and entity, revocation during a pending write, child versus tool
       cancellation, blocked replay, unknown delivery, final terminal and idle events, uninterrupted siblings and root close. Record
-      no provider content or raw session identifiers.
+      no provider content or raw session identifiers. Verify that a pending confirmation closes on Vault lock, capability loss,
+      main-window change or expiry. Delayed clicks must not send a control frame.
 ui_standard:
 - UI-BTN-01
 - UI-BTN-04

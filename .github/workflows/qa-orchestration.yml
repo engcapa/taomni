@@ -284,6 +284,9 @@ jobs:
             cli_sha="$(sha256sum "$TAOMNI_QA_CLI" | cut -d' ' -f1)"
             peer_sha="$(sha256sum "$TAOMNI_ORCH_ACP_BIN" | cut -d' ' -f1)"
             export TAOMNI_ORCH_ACP_V2_PIN="$(printf '{"name":"background.qa","version":"1.0","workerSha256":"%s","cliSha256":"%s"}' "$peer_sha" "$cli_sha")"
+            timeout 5m cargo test --locked --lib orchestration_native_acp_verified_foreground_interruption_requires_exit -- --ignored --test-threads=1 2>&1 | tee ../evidence/acp-foreground.log
+            grep -F 'orchestration_native_acp_verified_foreground_interruption_requires_exit ... ok' ../evidence/acp-foreground.log
+            grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/acp-foreground.log
             timeout 5m cargo test --locked --lib orchestration_native_acp_individual_controls_preserve_siblings_and_slot -- --ignored --test-threads=1 2>&1 | tee ../evidence/acp-background.log
             grep -F 'orchestration_native_acp_individual_controls_preserve_siblings_and_slot ... ok' ../evidence/acp-background.log
             grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/acp-background.log
@@ -316,6 +319,11 @@ jobs:
           cargo test --locked --lib orchestration -- --test-threads=1 --show-output \
             2>&1 | tee ../evidence/unit-regressions.log
           grep -F 'temp_index_checkpoint_restores_managed_worktree_and_enforces_r3_03_in_place_guards ... ok' ../evidence/unit-regressions.log
+          grep -F 'r240_foreground_interruption_requires_an_inserted_echoed_and_running_root_with_a_quiet_snapshot ... ok' ../evidence/unit-regressions.log
+          grep -F 'r240_interrupt_consent_is_single_use_and_must_still_match_at_writer_drain ... ok' ../evidence/unit-regressions.log
+          grep -F 'r240_notification_never_proves_cancellation_or_releases_an_incomplete_background ... ok' ../evidence/unit-regressions.log
+          grep -F 'r240_interruption_is_owner_only_and_a_durable_attempt_prevents_replay ... ok' ../evidence/unit-regressions.log
+          grep -F 'r240_only_the_current_interrupted_attempt_with_verified_exit_can_be_shown_as_stopped ... ok' ../evidence/unit-regressions.log
           grep -F 'r235_listing_cannot_expand_an_object_grant_or_exceed_a_reviewed_page_budget ... ok' ../evidence/unit-regressions.log
           grep -F 'r235_listing_request_keeps_cursors_and_signatures_at_the_approved_origin ... ok' ../evidence/unit-regressions.log
           grep -F 'r235_s3_listing_checks_the_entire_document_and_never_decodes_a_second_time ... ok' ../evidence/unit-regressions.log

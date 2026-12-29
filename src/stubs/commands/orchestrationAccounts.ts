@@ -126,6 +126,17 @@ export function ptyFixture(args: Record<string, unknown>, generation: string) {
   };
 }
 
+export function acpControlFixture(args: Record<string, unknown>, generation: string) {
+  const request = args.request as Record<string, unknown> | undefined;
+  if (new URLSearchParams(window.location.search).get("fleetFixture") === "acp-interrupt"
+    && request?.generation === generation && request.foreground === true && request.answer === undefined
+    && request.taskId === "T-141" && request.dispatchId === "disp-141") {
+    return { generation, taskId: request.taskId, dispatchId: request.dispatchId, status: "running",
+      review: "80000000-0000-4000-8000-000000000001", expiresAtMs: Date.now() + 60_000 };
+  }
+  return acpFixture(args, generation);
+}
+
 export function acpFixture(args: Record<string, unknown>, generation: string) {
   const request = args.request as Record<string, unknown> | undefined;
   if (new URLSearchParams(window.location.search).get("fleetFixture") !== "acp-background"
