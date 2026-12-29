@@ -16,7 +16,7 @@ pub(super) fn commit_planned(
     planned: Planned,
     publish: impl FnOnce(&AppProxyConfig) -> Result<bool, String>,
 ) -> Result<bool, String> {
-    let mut writes = Writes::prepare(vault, planned.secret)?;
+    let mut writes = Writes::application(vault, planned.secret)?;
     let changed = publish(&planned.config)?;
     writes.keep();
     Ok(changed)

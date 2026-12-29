@@ -10,6 +10,7 @@ use std::{
 };
 use uuid::Uuid;
 use zeroize::Zeroizing;
+pub(crate) mod application;
 pub(crate) mod commands;
 pub(crate) mod runtime;
 pub(crate) mod writes;
@@ -100,6 +101,7 @@ pub(crate) struct Planned {
 }
 #[derive(Default)]
 pub(crate) struct Book {
+    application: application::Lifecycle,
     slots: VecDeque<Slot>,
 }
 
@@ -119,6 +121,14 @@ impl BookOwner {
         self.lock().clear();
     }
 }
+pub(crate) fn state_db<T>(
+    state: &crate::state::AppState,
+    apply: impl FnOnce(&rusqlite::Connection) -> Result<T, String>,
+) -> Result<T, String> {
+    let db = state.core.db.lock().map_err(|_| "database-unavailable")?;
+    apply(&db)
+}
+
 fn error() -> String {
     "proxy-editor-stale".into()
 }

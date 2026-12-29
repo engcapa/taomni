@@ -315,6 +315,9 @@ pub fn run() {
                 let app_for_main_events = app.handle().clone();
                 main_window.on_window_event(move |event| {
                     if let tauri::WindowEvent::Destroyed = event {
+                        if let Some(state) = app_for_main_events.try_state::<AppState>() {
+                            state.core.proxy_editor.clear();
+                        }
                         crate::browser::windowing::handle_window_event(
                             &app_for_main_events,
                             "main",

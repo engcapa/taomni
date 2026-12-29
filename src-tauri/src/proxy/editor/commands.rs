@@ -1,17 +1,35 @@
 //! No operation accepts a storage row ID, vault reference or arbitrary probe
 //! destination. Only the packaged, trusted main shell may edit or test.
-use super::{
-    runtime::{planned, state_db},
-    writes::Writes,
-    *,
-};
+use super::{writes::Writes, *};
 use crate::{
     state::AppState,
     terminal::network::{NetworkSettings, establish_transport},
 };
-use tauri::{AppHandle, State, WebviewWindow};
+use tauri::{AppHandle, Manager, State, WebviewWindow};
+
+fn access<T>(
+    state: &AppState,
+    db: &rusqlite::Connection,
+    caller: &str,
+    area: Area,
+    apply: impl FnOnce(&mut Book, Owner, &AppProxyConfig) -> Result<T, String>,
+) -> Result<T, String> {
+    if area == Area::Application {
+        super::super::legacy_application::edit(state, db, caller, apply)
+    } else {
+        state
+            .core
+            .browser
+            .with_editor(caller, db, area, true, |book, owner, base, _| {
+                apply(book, owner, base)
+            })
+    }
+}
+
 fn owner<'a>(app: &AppHandle, w: &'a WebviewWindow) -> Result<&'a str, String> {
-    if crate::windowing::origin::main_shell_allowed(app, w) {
+    if app.get_webview_window(w.label()).is_some()
+        && crate::windowing::origin::main_shell_allowed(app, w)
+    {
         Ok(w.label())
     } else {
         Err("proxy-editor-owner".into())
@@ -33,12 +51,9 @@ pub async fn proxy_editor_options(
             .map_err(|_| "proxy-options")?
             .collect::<Result<Vec<_>, _>>()
             .map_err(|_| "proxy-options")?;
-        state
-            .core
-            .browser
-            .with_editor(who, db, area, true, |b, o, c, _| {
-                b.options(&o, c, &edit_id, rows)
-            })
+        access(&state, db, who, area, |b, o, c| {
+            b.options(&o, c, &edit_id, rows)
+        })
     })
 }
 #[tauri::command]
@@ -52,12 +67,9 @@ pub async fn proxy_editor_stage(
 ) -> Result<String, String> {
     let who = owner(&app, &window)?;
     state_db(&state, |db| {
-        state
-            .core
-            .browser
-            .with_editor(who, db, area, true, |b, o, c, _| {
-                b.stage(&o, c, &edit_id, password)
-            })
+        access(&state, db, who, area, |b, o, c| {
+            b.stage(&o, c, &edit_id, password)
+        })
     })
 }
 #[tauri::command]
@@ -71,12 +83,9 @@ pub async fn proxy_editor_discard(
 ) -> Result<(), String> {
     let who = owner(&app, &window)?;
     state_db(&state, |db| {
-        state
-            .core
-            .browser
-            .with_editor(who, db, area, true, |b, o, c, _| {
-                b.discard(&o, c, &edit_id, &change)
-            })
+        access(&state, db, who, area, |b, o, c| {
+            b.discard(&o, c, &edit_id, &change)
+        })
     })
 }
 #[tauri::command]
@@ -89,7 +98,9 @@ pub async fn proxy_editor_test(
 ) -> Result<String, String> {
     let who = owner(&app, &window)?;
     let p = state_db(&state, |db| {
-        let mut p = planned(&state.core.browser, db, who, area, &edit)?;
+        let mut p = access(&state, db, who, area, |book, owner, base| {
+            book.plan(&owner, base, &edit)
+        })?;
         p.config.enabled = true;
         if let Some(secret) = p.secret {
             p.config.password_ref.clear();
@@ -127,6 +138,13 @@ pub async fn proxy_editor_test(
         .await
         .map_err(|_| "proxy-test-failed")?;
     drop(stream);
+    // A successful socket cannot validate a draft retired while the probe ran.
+    let who = owner(&app, &window)?;
+    state_db(&state, |db| {
+        access(&state, db, who, area, |book, owner, base| {
+            book.plan(&owner, base, &edit).map(|_| ())
+        })
+    })?;
     Ok(format!("OK ({}ms)", start.elapsed().as_millis()))
 }
 #[tauri::command]
@@ -138,42 +156,46 @@ pub async fn proxy_editor_save_session(
     edit: Edit,
 ) -> Result<String, String> {
     use crate::session::models::{AuthMethod, SessionConfig, SessionType};
+    let _transition = state.core.vault_transition.lock().await;
     let who = owner(&app, &window)?;
     state_db(&state, |db| {
-        state
-            .core
-            .browser
-            .with_editor(who, db, area, true, |b, o, c, _| {
-                let p = b.plan(&o, c, &edit)?;
-                if p.config.mode != "manual" || p.config.host.is_empty() {
-                    return Err("proxy-manual-required".into());
-                }
-                let v = &p.config;
-                b.share_session(&o, c, &edit.edit_id, v, |id| {
-                    let mut writes = Writes::prepare(&state.core.vault, p.secret.clone())?;
-                    let now = crate::browser::store::now_ms() as i64 / 1000;
-                    let record = SessionConfig {
-                        id: id.into(),
-                        name: format!("{} {}:{}", v.kind.to_uppercase(), v.host, v.port),
-                        session_type: SessionType::Proxy,
-                        group_path: None,
-                        host: v.host.clone(),
-                        port: v.port,
-                        username: (!v.username.is_empty()).then(|| v.username.clone()),
-                        auth_method: AuthMethod::Password,
-                        options_json:
-                            serde_json::json!({"proxyKind":v.kind,"passwordRef":v.password_ref})
-                                .to_string(),
-                        created_at: now,
-                        updated_at: now,
-                        last_connected_at: None,
-                        sort_order: 0,
-                    };
-                    crate::session::db::save_session(db, &record)
-                        .map_err(|_| "proxy-session-save")?;
-                    writes.keep();
-                    Ok(())
-                })
+        access(&state, db, who, area, |b, o, c| {
+            let p = b.plan(&o, c, &edit)?;
+            if p.config.mode != "manual" || p.config.host.is_empty() {
+                return Err("proxy-manual-required".into());
+            }
+            let v = &p.config;
+            b.share_session(&o, c, &edit.edit_id, v, |id| {
+                let mut writes = if area == Area::Application {
+                    Writes::application(&state.core.vault, p.secret.clone())?
+                } else {
+                    Writes::prepare(&state.core.vault, p.secret.clone())?
+                };
+                let now = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap_or_default()
+                    .as_secs() as i64;
+                let record = SessionConfig {
+                    id: id.into(),
+                    name: format!("{} {}:{}", v.kind.to_uppercase(), v.host, v.port),
+                    session_type: SessionType::Proxy,
+                    group_path: None,
+                    host: v.host.clone(),
+                    port: v.port,
+                    username: (!v.username.is_empty()).then(|| v.username.clone()),
+                    auth_method: AuthMethod::Password,
+                    options_json:
+                        serde_json::json!({"proxyKind":v.kind,"passwordRef":v.password_ref})
+                            .to_string(),
+                    created_at: now,
+                    updated_at: now,
+                    last_connected_at: None,
+                    sort_order: 0,
+                };
+                crate::session::db::save_session(db, &record).map_err(|_| "proxy-session-save")?;
+                writes.keep();
+                Ok(())
             })
+        })
     })
 }

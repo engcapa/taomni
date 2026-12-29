@@ -567,23 +567,17 @@ pub async fn browser_app_proxy_preflight(
     expected: Option<crate::proxy::editor::Edit>,
 ) -> Result<Option<BrowserLeaveRequirement>, BrowserError> {
     let label = trusted_shell(&app, &window)?;
-    run(app, move |_app, state| {
+    run(app, move |app, state| {
+        if label != "main" || !main_shell_allowed(app, &window) {
+            return Err(policy("proxy-settings-owner"));
+        }
         with_db(state, |db| {
-            use crate::proxy::editor::{Area, runtime::planned};
-            let rt = &state.core.browser;
-            let resolve = |d: &crate::proxy::editor::Edit| {
-                planned(rt, db, &label, Area::Application, d)
-                    .map(|p| p.config)
-                    .map_err(BrowserError::policy_denied)
-            };
-            let config = config.as_ref().map(resolve).transpose()?;
-            let expected = expected.as_ref().map(resolve).transpose()?;
-            state.core.browser.proxy_preflight_all(
-                &label,
+            crate::proxy::legacy_application::preflight(
+                state,
                 db,
+                &label,
                 config.as_ref(),
                 expected.as_ref(),
-                &crate::proxy::default_app_proxy_path(),
             )
         })
     })

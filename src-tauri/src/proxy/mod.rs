@@ -15,7 +15,7 @@
 
 mod application_change;
 pub(crate) mod editor;
-mod legacy_application;
+pub(crate) mod legacy_application;
 
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -369,7 +369,9 @@ pub async fn save_app_proxy_config(
     if !crate::windowing::origin::main_shell_allowed(&app, &window) {
         return Err("proxy-editor-owner".into());
     }
-    legacy_application::save(&state, &app, &config, approval_token.as_deref())
+    // Keep Vault lock and unlock outside the staged publication/rollback.
+    let _transition = state.core.vault_transition.lock().await;
+    legacy_application::save(&state, &app, &window, &config, approval_token.as_deref())
 }
 
 /// Legacy display-only endpoint. Authentication is never sent to JS;

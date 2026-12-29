@@ -31,23 +31,19 @@ impl BrowserRuntime {
         mutating: bool,
         f: impl FnOnce(&mut Book, Owner, &AppProxyConfig, bool) -> Result<R, String>,
     ) -> Result<R, String> {
+        if area == Area::Application {
+            return Err("proxy-editor-owner".into());
+        }
         let service = self
             .service_for(window)
             .map_err(|_| "proxy-editor-window")?;
-        let base = match area {
-            Area::Application => {
-                AppProxyConfig::load_strict(&crate::proxy::default_app_proxy_path())?
-            }
-            Area::Web | Area::LocalHtml => {
-                let prefs = service
-                    .settings(db, crate::browser::preferences::read_preferences)
-                    .map_err(|_| "proxy-settings-unavailable")?;
-                if area == Area::Web {
-                    prefs.network.custom
-                } else {
-                    prefs.local_html.network.custom
-                }
-            }
+        let prefs = service
+            .settings(db, crate::browser::preferences::read_preferences)
+            .map_err(|_| "proxy-settings-unavailable")?;
+        let base = if area == Area::Web {
+            prefs.network.custom
+        } else {
+            prefs.local_html.network.custom
         };
         let r = self.registry.lock().unwrap_or_else(|e| e.into_inner());
         let allowed = window == MAIN_WINDOW

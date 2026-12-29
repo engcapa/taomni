@@ -110,8 +110,8 @@ impl PreparedDocumentExit {
             }
         }
         state.core.local_html.set_locked(true);
+        state.core.proxy_editor.retire_application();
         state.core.browser.shutdown(&self.app);
-        state.core.proxy_editor.clear();
         sites.finish(&self.app).await;
         Ok(())
     }
@@ -120,13 +120,14 @@ impl PreparedDocumentExit {
 /// Best-effort fallback for a platform exit without the normal worker.
 pub(crate) fn shutdown(app: &AppHandle, state: &AppState) {
     state.core.local_html.set_locked(true);
+    state.core.proxy_editor.retire_application();
     state.core.browser.shutdown(app);
-    state.core.proxy_editor.clear();
 }
 
 /// Keep credential-dependent operations covered and cancelled on the actual
 /// Vault lock boundary. Unlock only clears the lock veto; it does not reload.
 pub(crate) fn vault_locked(state: &AppState, app: &AppHandle) {
+    state.core.proxy_editor.lock_application();
     let labels = state.core.local_html.suspend_for_vault();
     // No document locks are held across window operations. The renderer
     // confirms its redacted tree before it can be shown again.
@@ -140,7 +141,6 @@ pub(crate) fn vault_locked(state: &AppState, app: &AppHandle) {
     }
     notify_viewers(app, labels);
     state.core.browser.on_vault_locked();
-    state.core.proxy_editor.clear();
 }
 
 fn notify_viewers(app: &AppHandle, labels: Vec<String>) {
@@ -155,6 +155,7 @@ fn notify_viewers(app: &AppHandle, labels: Vec<String>) {
 }
 
 pub(crate) fn vault_unlocked(state: &AppState, app: &AppHandle) {
+    state.core.proxy_editor.unlock_application();
     notify_viewers(app, state.core.local_html.resume_after_unlock());
     if let Ok(db) = state.core.db.lock() {
         state

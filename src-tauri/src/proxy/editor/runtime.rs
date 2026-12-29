@@ -1,43 +1,11 @@
 mod regular_owner;
 use super::*;
-use crate::{
-    browser::{
-        model::{BrowserError, BrowserPreferences, BrowserPreferencesWriteResult},
-        service::BrowserRuntime,
-    },
-    state::AppState,
+use crate::browser::{
+    model::{BrowserError, BrowserPreferences, BrowserPreferencesWriteResult},
+    service::BrowserRuntime,
 };
 use rusqlite::Connection;
 use serde_json::{Value, json};
-pub(crate) fn project(
-    rt: &BrowserRuntime,
-    db: &Connection,
-    who: &str,
-    area: Area,
-) -> Result<View, String> {
-    rt.with_editor(who, db, area, false, |book, owner, c, can_edit| {
-        let mut view=book.view(owner,c,can_edit);
-        if area==Area::Application && c.enabled {
-            // Device-side prompting needs only a safe endpoint and whether a
-            // password exists. Never return a stored username, ref or row key.
-            let choice=match c.mode.as_str() {
-              "manual"=>Some((c.host.clone(),c.port,c.kind.clone(),!c.password_ref.is_empty())),
-              "session"=>db.query_row("SELECT host,port,COALESCE(json_extract(options_json,'$.proxyKind'),'http'),length(COALESCE(json_extract(options_json,'$.passwordRef'),''))>0 FROM sessions WHERE session_type='Proxy' AND id=? AND json_valid(options_json)",[&c.session_id],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?))).ok(),
-              _=>None };
-            view.active_endpoint=choice.and_then(|(h,port,kind,needs_password)|Some(Endpoint{host:safe_host(&h).filter(|s|!s.is_empty())?,port:(port>0).then_some(port)?,kind:matches!(kind.as_str(),"http"|"socks5").then_some(kind)?,needs_password}));
-        }
-        Ok(view)
-    })
-}
-pub(crate) fn planned(
-    rt: &BrowserRuntime,
-    db: &Connection,
-    who: &str,
-    area: Area,
-    draft: &Edit,
-) -> Result<Planned, String> {
-    rt.with_editor(who, db, area, true, |book, o, c, _| book.plan(&o, c, draft))
-}
 pub(crate) fn readonly_network(
     n: &crate::browser::model::BrowserNetworkPreferences,
     area: Area,
@@ -161,14 +129,6 @@ pub(crate) fn private_prefs_locked(
 }
 // Legacy browser callers retain the existing import while persistence is Core-owned.
 pub(crate) use super::writes::Writes;
-pub(crate) fn state_db<T>(
-    s: &AppState,
-    f: impl FnOnce(&Connection) -> Result<T, String>,
-) -> Result<T, String> {
-    let db = s.core.db.lock().map_err(|_| "database-unavailable")?;
-    f(&db)
-}
-
 // This entry only handles the existing lease-authenticated settings actions.
 // Incoming storage-shaped documents are not a second path to set credentials.
 pub(crate) fn lease_input_locked(

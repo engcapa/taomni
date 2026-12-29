@@ -15,6 +15,18 @@ impl<'a> Writes<'a> {
         vault: &'a Vault,
         secrets: impl IntoIterator<Item = Secret>,
     ) -> Result<Self, String> {
+        Self::prepare_kind(vault, secrets, "browser_proxy_password")
+    }
+
+    pub(crate) fn application(vault: &'a Vault, secret: Option<Secret>) -> Result<Self, String> {
+        Self::prepare_kind(vault, secret, "app_proxy_password")
+    }
+
+    fn prepare_kind(
+        vault: &'a Vault,
+        secrets: impl IntoIterator<Item = Secret>,
+        kind: &str,
+    ) -> Result<Self, String> {
         let mut x = Self {
             vault,
             inserted: vec![],
@@ -25,12 +37,7 @@ impl<'a> Writes<'a> {
                 && !x.inserted.iter().any(|v| v.id == s.id)
             {
                 vault
-                    .put_with_id(
-                        s.id,
-                        "browser_proxy_password",
-                        "Proxy credentials",
-                        &s.value,
-                    )
+                    .put_with_id(s.id, kind, "Proxy credentials", &s.value)
                     .map_err(|_| "proxy-vault-write")?;
                 x.inserted.push(s)
             }
