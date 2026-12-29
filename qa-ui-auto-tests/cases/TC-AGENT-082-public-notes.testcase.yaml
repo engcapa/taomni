@@ -1,0 +1,352 @@
+id: TC-AGENT-082
+title: Review public Notes titles or one complete body for an isolated worker
+description: Browser-only simulated notes and receipt transitions. Real Core selection and CLI delivery require separate hosted
+  evidence.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 135
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=note-session
+- vault_first_run: qa-agent-082
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- assert_text:
+    selector: '[data-testid="fleet-notes"]'
+    contains: Search public note titles
+- assert_text:
+    selector: '[data-testid="fleet-notes"]'
+    contains: agent-public
+- assert_enabled: '[data-testid="fleet-notes-query"]'
+- fill:
+    selector: '[data-testid="fleet-notes-query"]'
+    value: ' Atlas'
+- assert_disabled: '[data-testid="fleet-notes-preview"]'
+- fill:
+    selector: '[data-testid="fleet-notes-query"]'
+    value: Atlas
+- click: '[data-testid="fleet-notes-preview"]'
+- assert_text:
+    selector: '[data-testid="fleet-notes-content"]'
+    contains: Atlas preview
+- assert_text:
+    selector: '[data-testid="fleet-notes-content"]'
+    contains: Atlas release
+- assert_focus_on: '[data-testid="fleet-notes-dismiss"]'
+- assert_disabled: '[data-testid="fleet-notes-share"]'
+- press:
+    selector: '[data-testid="fleet-notes-public"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-notes-share"]'
+- click: '[data-testid="fleet-notes-dismiss"]'
+- assert_text:
+    selector: '[data-testid="fleet-notes-notice"]'
+    contains: Preview discarded
+- assert_focus_on: '[data-testid="fleet-notes-query"]'
+- assert_not_visible: '[data-testid="fleet-notes-content"]'
+- click: '[data-testid="fleet-notes-preview"]'
+- assert_disabled: '[data-testid="fleet-notes-share"]'
+- click: '[data-testid="fleet-task-item-T-142"]'
+- assert_text:
+    selector: '[data-testid="fleet-notes"]'
+    contains: Read one public note
+- assert_not_visible: '[data-testid="fleet-notes-content"]'
+- assert_enabled: '[data-testid="fleet-notes-query"]'
+- fill:
+    selector: '[data-testid="fleet-notes-query"]'
+    value: Atlas
+- click: '[data-testid="fleet-notes-preview"]'
+- assert_text:
+    selector: '[data-testid="fleet-notes-notice"]'
+    contains: Could not verify the notes
+- assert_disabled: '[data-testid="fleet-notes-query"]'
+- click: '[data-testid="fleet-notes-refresh"]'
+- assert_enabled: '[data-testid="fleet-notes-query"]'
+- fill:
+    selector: '[data-testid="fleet-notes-query"]'
+    value: Atlas release
+- click: '[data-testid="fleet-notes-preview"]'
+- assert_text:
+    selector: '[data-testid="fleet-notes-content"]'
+    contains: Atlas release
+- assert_text:
+    selector: '[data-testid="fleet-notes-content"]'
+    contains: Review the example.
+- assert_text:
+    selector: '[data-testid="fleet-notes"]'
+    contains: T-142
+- assert_disabled: '[data-testid="fleet-notes-share"]'
+- click: '[data-testid="fleet-notes-public"]'
+- click: '[data-testid="fleet-notes-share"]'
+- assert_text:
+    selector: '[data-testid="fleet-notes-history"]'
+    contains: Ready for one retrieval
+- assert_not_visible: '[data-testid="fleet-notes-content"]'
+- assert_not_visible: '[data-testid="fleet-notes-query"]'
+- click: '[data-testid="fleet-notes-revoke"]'
+- assert_text:
+    selector: '[data-testid="fleet-notes-notice"]'
+    contains: Access withdrawn before collection
+- assert_text:
+    selector: '[data-testid="fleet-notes-history"]'
+    contains: Access ended before release
+- assert_focus_on: '[data-testid="fleet-notes-refresh"]'
+- assert_enabled: '[data-testid="fleet-notes-query"]'
+- click: '[data-testid="agents-dispatch-open"]'
+- wait_for: '[data-testid="fleet-new-run-modal"]'
+- fill:
+    selector: '[data-testid="fleet-new-run-project"]'
+    value: example
+- fill:
+    selector: '[data-testid="fleet-new-run-objective"]'
+    value: Review public release titles
+- select_option:
+    selector: '[data-testid="fleet-new-run-scope"]'
+    value: edit
+- assert_disabled: '[data-testid="fleet-request-job"]'
+- select_option:
+    selector: '[data-testid="fleet-new-run-scope"]'
+    value: read
+- select_option:
+    selector: '[data-testid="fleet-request-job"]'
+    value: notes.search
+- assert_text:
+    selector: '[data-testid="fleet-plan-scope"]'
+    contains: notes.search
+- assert_disabled: '[data-testid="fleet-new-run-scope"]'
+- click: '[data-testid="fleet-new-run-submit"]'
+- wait_for: '[data-testid="fleet-approve-job"]'
+- assert_disabled: '[data-testid="fleet-plan-approve"]'
+- click: '[data-testid="fleet-approve-job"]'
+- assert_enabled: '[data-testid="fleet-plan-approve"]'
+- click: '[data-testid="fleet-plan-cancel"]'
+- assert_not_visible: '[data-testid="fleet-approve-job"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Inspect the complete set of matching titles, then discard a selection without transferring consent.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-INP-01
+    - UI-INP-02
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-FOC-02
+    - UI-KEY-01
+    - UI-I18N-01
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 10
+    - 12
+    - 13
+    - 18
+    - 20
+    - 24
+    checkpoints:
+    - step: 3
+      expectation: Desktop navigation is ready.
+    - step: 5
+      expectation: The first task is available.
+    - step: 7
+      expectation: The grant allows titles only.
+    - step: 8
+      expectation: Explain which notes are eligible.
+    - step: 9
+      expectation: History was read for the selected task.
+    - step: 11
+      expectation: A query with surrounding whitespace cannot be submitted.
+    - step: 14
+      expectation: Show the first matching title.
+    - step: 15
+      expectation: Show the second matching title.
+    - step: 16
+      expectation: Start on the reversible decision.
+    - step: 17
+      expectation: The public-content checkbox starts clear.
+    - step: 19
+      expectation: Keyboard consent is possible.
+    - step: 21
+      expectation: Cancellation gives feedback.
+    - step: 22
+      expectation: Return to the original query.
+    - step: 23
+      expectation: Hide the preview on dismissal.
+    - step: 25
+      expectation: Refreshing the preview requires fresh consent.
+    results:
+    - 3
+    - 5
+    - 7
+    - 8
+    - 9
+    - 11
+    - 14
+    - 15
+    - 16
+    - 17
+    - 19
+    - 21
+    - 22
+    - 23
+    - 25
+  - id: R2
+    requirement: Require one exact title, recover from a missing match and revoke a ready operation before retrieval.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-INP-01
+    - UI-INP-02
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-FOC-02
+    - UI-I18N-01
+    actions:
+    - 26
+    - 30
+    - 31
+    - 34
+    - 36
+    - 37
+    - 42
+    - 43
+    - 47
+    checkpoints:
+    - step: 27
+      expectation: The second grant is specific to reading one body.
+    - step: 28
+      expectation: A task switch discards the old selection.
+    - step: 29
+      expectation: Read history for this dispatch first.
+    - step: 32
+      expectation: A partial title cannot select a note.
+    - step: 33
+      expectation: Refresh before a retry.
+    - step: 35
+      expectation: Recover without resubmitting the earlier selection.
+    - step: 38
+      expectation: Show the exact title.
+    - step: 39
+      expectation: Show the entire body including the last line.
+    - step: 40
+      expectation: Show the intended task before sharing.
+    - step: 41
+      expectation: Opening the body never grants access.
+    - step: 44
+      expectation: The receipt distinguishes availability from collection.
+    - step: 45
+      expectation: Remove approved text.
+    - step: 46
+      expectation: An outstanding operation prevents another selection.
+    - step: 48
+      expectation: Require the matching cancellation receipt.
+    - step: 49
+      expectation: History confirms withdrawal.
+    - step: 50
+      expectation: Return to a stable control.
+    - step: 51
+      expectation: The worker needs another owner decision.
+    results:
+    - 27
+    - 28
+    - 29
+    - 32
+    - 33
+    - 35
+    - 38
+    - 39
+    - 40
+    - 41
+    - 44
+    - 45
+    - 46
+    - 48
+    - 49
+    - 50
+    - 51
+  - id: R3
+    requirement: Create the read-only title plan and cancel before dispatch.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-SEL-01
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-INP-01
+    - UI-I18N-01
+    actions:
+    - 52
+    - 54
+    - 55
+    - 56
+    - 58
+    - 59
+    - 62
+    - 65
+    - 67
+    checkpoints:
+    - step: 53
+      expectation: Open the normal plan form.
+    - step: 57
+      expectation: Write access is incompatible with a public Notes grant.
+    - step: 60
+      expectation: Request only a search of public titles.
+    - step: 61
+      expectation: Keep the worktree read-only.
+    - step: 63
+      expectation: The owner must approve the plan.
+    - step: 64
+      expectation: Consent starts clear.
+    - step: 66
+      expectation: The exact scope can now be approved.
+    - step: 68
+      expectation: Cancelling the plan removes the choice.
+    - step: 69
+      expectation: No uncaught errors or lifecycle failures.
+    results:
+    - 53
+    - 57
+    - 60
+    - 61
+    - 63
+    - 64
+    - 66
+    - 68
+    - 69
+  visual:
+  - check: Whole plain-text preview and consent
+    method: manual
+    reason: Check Chinese and English, both font endpoints, light and dark themes, input method composition, keyboard focus, long
+      lines, expiry, task changes and Vault lock clearing the preview.
+  native:
+  - check: Independent Notes storage and paired Linux CLI
+    method: external
+    reason: Use a disposable main writer with public and untagged notes. Require the Linux hosted CLI and socket receipt for both
+      plans, no text in history, single use, rejection on edits and no replay. Separately verify the real Notes editor, sandboxed
+      worker, revocation before collection, interrupted restart, profile change and Vault relock using a matching QA build. Retain
+      redacted events without note text.
+ui_standard:
+- UI-BTN-01
+- UI-BTN-04
+- UI-CHK-01
+- UI-CHK-03
+- UI-FOC-02
+- UI-I18N-01
+- UI-INP-01
+- UI-INP-02
+- UI-KEY-01
+- UI-SEL-01

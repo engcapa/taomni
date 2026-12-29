@@ -22,6 +22,8 @@ pub(crate) fn is_optional_plan_scope(scope: &str) -> bool {
                     | "storage.object_size"
                     | "storage.verify_object"
                     | "storage.list_prefix"
+                    | "notes.read"
+                    | "notes.search"
                     | "workspace.build"
                     | "workspace.test"
             ))
@@ -45,7 +47,7 @@ impl OrchestrationStore {
                     "SELECT EXISTS(SELECT 1 FROM tasks t, json_each(t.requested_scope_json) a
                  WHERE t.run_id=?1 AND json_extract(t.spec_json,'$.planOnly')=1
                    AND a.value IN ('redis.info_readonly','db.describe_table','viewer.read_docx',
-                     'fs.stat','document.edit','model.request','pty.review','delegate.task','db.postgres.describe','db.mysql.describe','redis.get','redis.list_keys','terminal.run','sftp.verify_file','storage.object_size','storage.verify_object','storage.list_prefix','workspace.build','workspace.test'))",
+                     'fs.stat','document.edit','model.request','pty.review','delegate.task','db.postgres.describe','db.mysql.describe','redis.get','redis.list_keys','terminal.run','sftp.verify_file','storage.object_size','storage.verify_object','storage.list_prefix','notes.search','notes.read','workspace.build','workspace.test'))",
                     [run_id],
                     |r| r.get(0),
                 )
@@ -89,6 +91,8 @@ impl OrchestrationStore {
                     | "storage.object_size"
                     | "storage.verify_object"
                     | "storage.list_prefix"
+                    | "notes.read"
+                    | "notes.search"
                     | "workspace.build"
                     | "workspace.test"
             )

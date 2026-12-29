@@ -8,6 +8,7 @@ import { calendarEN, calendarZHCN } from "./orchestrationCalendar";
 import { importEN, importZHCN } from "./orchestrationImport";
 import { checkpointEN, checkpointZHCN } from "./orchestrationCheckpoint";
 import { expiryEN, expiryZHCN } from "./orchestrationExpiry";
+import { notesEN, notesZHCN } from "./orchestrationNotes";
 import { jobEN, jobZHCN } from "./orchestrationWorkspaceJob";
 import { databaseEN, databaseZHCN } from "./orchestrationDatabase";
 import { delegateEN, delegateZHCN } from "./orchestrationDelegate";
@@ -22,6 +23,7 @@ export const automationEN = {
   ...checkpointEN,
   ...expiryEN,
   ...jobEN,
+  ...notesEN,
   ...databaseEN,
   ...delegateEN,
   ...acpEN,
@@ -270,6 +272,7 @@ export const automationZHCN = {
   ...checkpointZHCN,
   ...expiryZHCN,
   ...jobZHCN,
+  ...notesZHCN,
   ...databaseZHCN,
   ...delegateZHCN,
   ...acpZHCN,

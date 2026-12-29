@@ -20,6 +20,9 @@ pub(crate) struct Request {
 enum Command {
     History {},
     List {},
+    SelectNotes {
+        query: String,
+    },
     Inspect {
         recipe: workspace::Recipe,
         relative_path: String,
@@ -32,6 +35,7 @@ enum Command {
         review: String,
         confirmed: bool,
         acknowledge_host_change: Option<bool>,
+        acknowledge_public_notes: Option<bool>,
     },
     Cancel {
         operation_id: String,
@@ -101,6 +105,10 @@ impl Request {
             Ok(view)
         };
         let mut response = match self.command {
+            Command::History {} if endpoint == NOTES => {
+                let store = owner.store_guard()?;
+                json!({"status":"history","items":receipts::notes_history(&store,task)?})
+            }
             Command::History {} if endpoint == workspace::COMMAND => {
                 let store = owner.store_guard()?;
                 json!({"status":"history","items":receipts::jobs(&store,task)?})
@@ -116,6 +124,15 @@ impl Request {
             Command::History {} => {
                 let store = owner.store_guard()?;
                 json!({"status":"history","items":receipts::history(&store,task)?})
+            }
+            Command::List {} if endpoint == NOTES => return Err(denied()),
+            Command::SelectNotes { query } => {
+                if endpoint != NOTES {
+                    return Err(denied());
+                }
+                let access = access()?;
+                let source = notes::Input::capture(owner, &access, query)?;
+                approve(access, Resource::Notes(Box::new(source)))?
             }
             Command::List {} if endpoint == workspace::COMMAND => {
                 let granted = access()?;
@@ -162,10 +179,13 @@ impl Request {
                 review,
                 confirmed: true,
                 acknowledge_host_change,
+                acknowledge_public_notes,
             } => {
                 let approved = take(&review)?;
                 let needs_ack = approved.resource.trust().is_some_and(ssh::Trust::blocked);
-                if acknowledge_host_change != needs_ack.then_some(true) {
+                if acknowledge_host_change != needs_ack.then_some(true)
+                    || acknowledge_public_notes != (endpoint == NOTES).then_some(true)
+                {
                     return Err(denied());
                 }
                 let op = Operation::new(approved)?;
@@ -227,6 +247,14 @@ pub(crate) async fn execute_remote(
     request: Request,
 ) -> Result<Value> {
     execute_for(owner, window, request, REMOTE).await
+}
+
+pub(crate) async fn execute_notes(
+    owner: Arc<OrchestrationService>,
+    window: &str,
+    request: Request,
+) -> Result<Value> {
+    execute_for(owner, window, request, NOTES).await
 }
 
 pub(crate) async fn execute_workspace(

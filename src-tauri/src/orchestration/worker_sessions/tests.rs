@@ -57,8 +57,17 @@ impl Fixture {
     }
 
     fn setup(target: Value, password: &str) -> Self {
+        Self::with_plan(target, password, None)
+    }
+
+    fn with_plan(target: Value, password: &str, action: Option<&str>) -> Self {
         let source: catalog::Target = serde_json::from_value(target.clone()).unwrap();
-        let temp = tempfile::tempdir().unwrap();
+        // Match a private profile even on hosts with a group-writable umask.
+        let temp = crate::orchestration::store::snapshot::temporary(
+            &std::env::temp_dir(),
+            "agent-session-",
+        )
+        .unwrap();
         let vault = Arc::new(Vault::open(&temp.path().join("vault.db")).unwrap());
         vault.init("unit-only-vault-key").unwrap();
         vault
@@ -105,7 +114,10 @@ impl Fixture {
         let now = now_ms();
         let claim = owner
             .commit(|s| {
-                let scope = ["worktree:read".into(), source.scope().action().into()];
+                let scope = [
+                    "worktree:read".into(),
+                    action.unwrap_or_else(|| source.scope().action()).into(),
+                ];
                 let (run, task, _) =
                     s.create_scoped_plan("desktop-human", &plan(), &scope[1..], now)?;
                 s.approve_or_cancel_plan(
@@ -621,6 +633,8 @@ async fn r139_only_terminal_failures_can_carry_a_fixed_reason_and_recovery_prese
     assert_eq!(history.as_array().unwrap().len(), 3);
 }
 
+#[path = "note_flows.rs"]
+mod note_flows;
 #[path = "object_flows.rs"]
 mod object_flows;
 

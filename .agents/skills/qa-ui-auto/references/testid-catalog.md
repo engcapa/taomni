@@ -4187,6 +4187,17 @@
 - `[data-testid="fleet-request-redis-flag"]` — interactive [optional] — F-WS-6.fleet-request-redis-flag
 - `[data-testid="fleet-approve-redis-keys"]` — interactive [optional] — F-WS-6.fleet-approve-redis-keys
 - `[data-testid="fleet-approve-redis-flag"]` — interactive [optional] — F-WS-6.fleet-approve-redis-flag
+- `[data-testid="fleet-notes"]` — display [optional] — F-WS-6.fleet-notes
+- `[data-testid="fleet-notes-content"]` — display [optional] — F-WS-6.fleet-notes-content
+- `[data-testid="fleet-notes-history"]` — display [optional] — F-WS-6.fleet-notes-history
+- `[data-testid="fleet-notes-notice"]` — display [optional] — F-WS-6.fleet-notes-notice
+- `[data-testid="fleet-notes-refresh"]` — interactive [optional] — F-WS-6.fleet-notes-refresh
+- `[data-testid="fleet-notes-revoke"]` — interactive [optional] — F-WS-6.fleet-notes-revoke
+- `[data-testid="fleet-notes-query"]` — interactive [optional] — F-WS-6.fleet-notes-query
+- `[data-testid="fleet-notes-preview"]` — interactive [optional] — F-WS-6.fleet-notes-preview
+- `[data-testid="fleet-notes-public"]` — interactive [optional] — F-WS-6.fleet-notes-public
+- `[data-testid="fleet-notes-dismiss"]` — interactive [optional] — F-WS-6.fleet-notes-dismiss
+- `[data-testid="fleet-notes-share"]` — interactive [optional] — F-WS-6.fleet-notes-share
 - `[data-testid="fleet-request-job"]` — interactive [optional] — F-WS-6.fleet-request-job
 - `[data-testid="fleet-approve-job"]` — interactive [optional] — F-WS-6.fleet-approve-job
 - `[data-testid="fleet-job-tools"]` — interactive [optional] — F-WS-6.fleet-job-tools

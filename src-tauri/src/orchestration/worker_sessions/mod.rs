@@ -20,6 +20,7 @@ mod engine;
 mod metadata;
 #[cfg(target_os = "linux")]
 mod mysql;
+mod notes;
 mod objects;
 mod postgres;
 mod receipt_api;
@@ -37,13 +38,16 @@ use catalog::Source;
 use engine::{Engine, Scope};
 use metadata::{Failure, Projection};
 pub(crate) use receipt_api::{
-    Request, execute, execute_remote, execute_storage, execute_workspace,
+    Request, execute, execute_notes, execute_remote, execute_storage, execute_workspace,
 };
 pub(super) use receipts::recover;
 use resource::Resource;
 use route::Route;
 pub(super) use worker::matches_request;
 
+pub(crate) const NOTES: &str = "orchestration_note_session";
+pub(super) const NOTE_READ: &str = "notes.read";
+pub(super) const NOTE_SEARCH: &str = "notes.search";
 pub(crate) const STORAGE: &str = "orchestration_storage_session";
 pub(super) const OBJECT_SIZE: &str = "storage.object_size";
 pub(super) const OBJECT_LIST: &str = "storage.list_prefix";
@@ -88,6 +92,9 @@ pub(super) fn configured(action: &str) -> bool {
     let Some(scope) = Scope::from_action(action) else {
         return false;
     };
+    if scope.notes() {
+        return cfg!(target_os = "linux");
+    }
     if scope.workspace() {
         return !workspace::recipes(scope).is_empty();
     }
@@ -293,7 +300,7 @@ impl Operation {
                 if data.is_some() || self.stop.is_cancelled() {
                     return Err(denied());
                 }
-                if review.access.scope.command()==STORAGE{
+                if matches!(review.access.scope.command(),STORAGE|NOTES){
                     review.resource.response(&self.id,&projection)?;
                 }
                 if let Some(trust)=review.resource.trust(){

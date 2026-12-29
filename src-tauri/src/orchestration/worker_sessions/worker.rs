@@ -22,6 +22,8 @@ pub(in crate::orchestration) fn matches_request(request: &OrchestrationRequest) 
                     | OBJECT_SIZE
                     | OBJECT_VERIFY
                     | OBJECT_LIST
+                    | NOTE_READ
+                    | NOTE_SEARCH
                     | workspace::BUILD
                     | workspace::TEST
             )

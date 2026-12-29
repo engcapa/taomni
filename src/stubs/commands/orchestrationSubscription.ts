@@ -30,7 +30,8 @@ export function subscriptionFixture(
   const textOnly = fixture === "acp-text" || mac;
   const textPeer = (mac ? "e" : "d").repeat(64);
   const ptyReview = fixture === "pty-review" || fixture === "pty-follow";
-  const job = fixture === "workspace-job";
+  const notes = fixture === "note-session";
+  const job = fixture === "workspace-job" || notes;
   const mysql = fixture === "mysql-session";
   const redis = fixture === "redis-session";
   const storage = fixture === "storage-session";
@@ -95,7 +96,8 @@ export function subscriptionFixture(
       ...task,
       ...(job && ["T-141", "T-142"].includes(task.id) ? {
         state: "running" as const, uiKind: "work" as const, dispatchState: "active" as const,
-        requestedScope: ["worktree:read", task.id === "T-141" ? "workspace.build" : "workspace.test"],
+        requestedScope: ["worktree:read", notes ? (task.id === "T-141" ? "notes.search" : "notes.read")
+          : task.id === "T-141" ? "workspace.build" : "workspace.test"],
       } : {}),
       ...(databaseReview && ["T-141", "T-142"].includes(task.id) ? {
         state: "running" as const, uiKind: "work" as const,
@@ -134,7 +136,7 @@ export function subscriptionFixture(
     approvals: job || databaseReview || ptyReview || fixture === "acp-interrupt" ? [] : structuredClone(state.approvals),
     questions: job || databaseReview || ptyReview || fixture === "acp-interrupt" ? [] : structuredClone(state.questions),
     settings: {
-      ...(job ? { workspaceActions: ["workspace.build", "workspace.test"] } : {}),
+      ...(notes ? { publicNotes: true } : job ? { workspaceActions: ["workspace.build", "workspace.test"] } : {}),
       ...(databaseReview ? { objectList: storage, objectSize: storage, objectVerify: storage, sshRevision: remote, sftpVerify: remote, postgresMetadata: !redis && !remote && !storage, mysqlMetadata: mysql, redisKeys: redis, redisFlag: redis } : {}),
       ...(ptyReview ? { ptyPresets: [fixture === "pty-follow" ? ptyMultiple : ptyPreset] } : {}),
       ...(textOnly ? { acpV2Peer: {

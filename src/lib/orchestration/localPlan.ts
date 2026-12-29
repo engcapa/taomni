@@ -1,0 +1,53 @@
+import type { OrchestrationSubscriptionSnapshot, OrchestrationTask } from "./ipc";
+import { build, canApproveJob, canPlanJob, jobCapabilities, test } from "./workspaceJob";
+
+export const noteRead = "notes.read";
+export const noteSearch = "notes.search";
+export type NoteAction = typeof noteRead | typeof noteSearch;
+export const localActions = [build, test, noteSearch, noteRead] as const;
+export type LocalAction = typeof localActions[number];
+
+export const localTitles = {
+  [build]: "orchestration.jobBuild",
+  [test]: "orchestration.jobTest",
+  [noteRead]: "orchestration.notesRead",
+  [noteSearch]: "orchestration.notesSearch",
+} as const;
+export const localApprovals = {
+  [build]: "orchestration.jobApproveBuild",
+  [test]: "orchestration.jobApproveTest",
+  [noteRead]: "orchestration.notesApproveRead",
+  [noteSearch]: "orchestration.notesApproveSearch",
+} as const;
+
+export function isNote(scope: unknown): scope is NoteAction {
+  return scope === noteSearch || scope === noteRead;
+}
+
+export function localAction(scope?: string[]) {
+  return localActions.find((item) => scope?.includes(item));
+}
+
+export function localCapabilities(
+  raw: string[], label: string | undefined, settings: OrchestrationSubscriptionSnapshot["settings"],
+) {
+  const list = jobCapabilities(raw.filter((item) => !isNote(item)), label, settings.workspaceActions);
+  if (label === "main" && settings.publicNotes === true) list.push(noteSearch, noteRead);
+  return list;
+}
+
+export function canPlanNotes(agent: string, capabilities: string[], action: NoteAction) {
+  return isNote(action) && capabilities.includes(action) && capabilities.includes("run.plan")
+    && ["Codex", "Claude Code", "ACP · Gemini", "acp-v2"].includes(agent);
+}
+
+export function canPlanLocal(agent: string, capabilities: string[], action: LocalAction) {
+  return isNote(action) ? canPlanNotes(agent, capabilities, action) : canPlanJob(agent, capabilities, action);
+}
+
+export function canApproveLocal(task: OrchestrationTask, capabilities: string[], action: LocalAction) {
+  if (!isNote(action)) return canApproveJob(task, capabilities, action);
+  return !task.parentTaskId && canPlanNotes(task.agentId, capabilities, action)
+    && task.requestedScope?.length === 2 && task.requestedScope.includes(action)
+    && task.requestedScope.includes("worktree:read");
+}

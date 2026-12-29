@@ -17248,6 +17248,50 @@ controls:
   selector: '[data-testid="fleet-approve-redis-flag"]'
   kind: interactive
   optional: true
+- id: fleet-notes
+  selector: '[data-testid="fleet-notes"]'
+  kind: display
+  optional: true
+- id: fleet-notes-content
+  selector: '[data-testid="fleet-notes-content"]'
+  kind: display
+  optional: true
+- id: fleet-notes-history
+  selector: '[data-testid="fleet-notes-history"]'
+  kind: display
+  optional: true
+- id: fleet-notes-notice
+  selector: '[data-testid="fleet-notes-notice"]'
+  kind: display
+  optional: true
+- id: fleet-notes-refresh
+  selector: '[data-testid="fleet-notes-refresh"]'
+  kind: interactive
+  optional: true
+- id: fleet-notes-revoke
+  selector: '[data-testid="fleet-notes-revoke"]'
+  kind: interactive
+  optional: true
+- id: fleet-notes-query
+  selector: '[data-testid="fleet-notes-query"]'
+  kind: interactive
+  optional: true
+- id: fleet-notes-preview
+  selector: '[data-testid="fleet-notes-preview"]'
+  kind: interactive
+  optional: true
+- id: fleet-notes-public
+  selector: '[data-testid="fleet-notes-public"]'
+  kind: interactive
+  optional: true
+- id: fleet-notes-dismiss
+  selector: '[data-testid="fleet-notes-dismiss"]'
+  kind: interactive
+  optional: true
+- id: fleet-notes-share
+  selector: '[data-testid="fleet-notes-share"]'
+  kind: interactive
+  optional: true
 - id: fleet-request-job
   selector: '[data-testid="fleet-request-job"]'
   kind: interactive
@@ -18020,6 +18064,8 @@ R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013
 R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中断回滚、原 WAL 保留和冻结历史。完整归档、三端重启与 Windows 句柄需要相同版本的原生回执。
 
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
+
+R254–R258 由 TC-AGENT-082 核对公开标题搜索、单条正文独立授权、撤回、过期、切换任务及计划取消。真实笔记、独立 CLI 和原生授权另行取证。
 
 R250–R253 由 `TC-AGENT-081` 核对运行与独立定时预算的账单归属、日期选择隔离、在途确认以及定时任务状态不变。实际账单、原生派发和签发记录仍待取证。
 

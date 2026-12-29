@@ -1,3 +1,4 @@
+import { canPlanNotes, type NoteAction } from "./localPlan";
 import { canPlanJob, type WorkspaceAction } from "./workspaceJob";
 import { canPlanDatabase, objectAction, sshRevisionAction, sftpVerifyAction, databaseAction, mysqlAction, redisKeysAction, redisFlagAction } from "./databaseSession";
 import { canDelegate, validDelegateBudget, type DelegateBudget } from "./delegatePlan";
@@ -16,6 +17,7 @@ export interface RunPlan {
   delegateBudget?: DelegateBudget;
   allowWrite?: boolean;
   workspaceAction?: WorkspaceAction;
+  noteAction?: NoteAction;
   remoteCheck?: "terminal.run" | "sftp.verify_file" | "storage.object_size" | "storage.verify_object" | "storage.list_prefix";
   requestPostgres?: boolean;
   requestMysql?: boolean;
@@ -51,10 +53,17 @@ export function planScope(input: RunPlan, context: Context): string[] | null {
   const main = atomic && windowLabel === "main";
   if (acpPeerRef && acpV2Peer?.isolation) {
     if (!main || leadAgent !== "acp-v2" || allowWrite || optional.length || ptyPeerRef !== undefined
-      || requestModel || input.workspaceAction !== undefined || input.remoteCheck !== undefined
+      || requestModel || input.workspaceAction !== undefined || input.remoteCheck !== undefined || input.noteAction !== undefined
       || input.requestPostgres || input.requestMysql || input.redisProjection !== undefined
       || input.delegateBudget !== undefined) return null;
     return requested;
+  }
+  if (input.noteAction !== undefined) {
+    if (!main || input.continuationOf || ptyPeerRef !== undefined || input.delegateBudget || allowWrite
+      || input.workspaceAction !== undefined || input.remoteCheck !== undefined || requestModel || optional.length
+      || input.requestPostgres || input.requestMysql || input.redisProjection !== undefined
+      || !canPlanNotes(leadAgent, capabilities, input.noteAction)) return null;
+    return [...requested, input.noteAction];
   }
   if (input.remoteCheck !== undefined) {
     if (!main || input.continuationOf || ptyPeerRef !== undefined || input.delegateBudget || allowWrite

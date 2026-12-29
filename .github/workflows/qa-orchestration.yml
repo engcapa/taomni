@@ -221,6 +221,7 @@ jobs:
           grep -F 'r141_workspace_cli_cannot_launch_code_or_replace_a_build_with_a_test_report ... ok' ../evidence/cli-linux.log
           grep -F 'r136_redis_cli_never_accepts_a_key_selector_or_arbitrary_result ... ok' ../evidence/cli-linux.log
           grep -F 'r133_mysql_cli_binds_the_protocol_before_displaying_results ... ok' ../evidence/cli-linux.log
+          grep -F 'r254_note_receipts_exclude_selectors_and_refuse_a_different_operation_or_projection ... ok' ../evidence/cli-linux.log
           grep -F 'r235_list_accepts_no_prefix_cursor_or_credentials_and_displays_only_a_bounded_projection ... ok' ../evidence/cli-linux.log
           grep -F 'r198_object_commands_accept_only_an_approved_receipt_and_exact_projection ... ok' ../evidence/cli-linux.log
           grep -F 'r178_remote_session_cli_cannot_set_a_host_path_or_command_and_rejects_foreign_receipts ... ok' ../evidence/cli-linux.log
@@ -243,6 +244,9 @@ jobs:
           timeout 5m cargo test --locked --lib orchestration_native_private_copy_interruption_needs_new_consent -- --ignored --test-threads=1 2>&1 | tee ../evidence/private-copy-recovery.log
           grep -F 'orchestration_native_private_copy_interruption_needs_new_consent ... ok' ../evidence/private-copy-recovery.log
           grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/private-copy-recovery.log
+          timeout 5m cargo test --locked --lib orchestration_native_notes_isolated_cli_and_content_revocation -- --ignored --test-threads=1 2>&1 | tee ../evidence/public-notes.log
+          grep -F 'orchestration_native_notes_isolated_cli_and_content_revocation ... ok' ../evidence/public-notes.log
+          grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/public-notes.log
           timeout 5m cargo test --locked --lib orchestration_native_workspace_single_file_isolation_and_exit -- --ignored --test-threads=1 2>&1 | tee ../evidence/workspace-single.log
           grep -F 'orchestration_native_workspace_single_file_isolation_and_exit ... ok' ../evidence/workspace-single.log
           grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/workspace-single.log
@@ -328,6 +332,11 @@ jobs:
           cargo test --locked --lib orchestration -- --test-threads=1 --show-output \
             2>&1 | tee ../evidence/unit-regressions.log
           grep -F 'temp_index_checkpoint_restores_managed_worktree_and_enforces_r3_03_in_place_guards ... ok' ../evidence/unit-regressions.log
+          grep -F 'r254_public_notes_only_deliver_the_reviewed_projection_once_on_the_exact_lease ... ok' ../evidence/unit-regressions.log
+          grep -F 'r254_unlabelled_linked_unsafe_duplicate_or_excess_notes_never_reach_a_review ... ok' ../evidence/unit-regressions.log
+          grep -F 'r254_notes_mutation_even_if_reverted_revokes_preview_ready_result_and_live_grant ... ok' ../evidence/unit-regressions.log
+          grep -F 'r254_notes_require_the_main_writer_separate_consent_and_immediate_cancel_and_vault_revocation ... ok' ../evidence/unit-regressions.log
+          grep -F 'r254_note_replacement_linked_databases_and_untrusted_sidecars_close_the_source ... ok' ../evidence/unit-regressions.log
           grep -F 'r250_run_and_cron_require_real_signed_turns_without_implicit_composite_inheritance ... ok' ../evidence/unit-regressions.log
           grep -F 'r250_run_dates_reject_unsigned_other_plans_sessions_and_unrelated_turns ... ok' ../evidence/unit-regressions.log
           grep -F 'r250_changed_trigger_owner_occurrence_or_configuration_cannot_reuse_renewal ... ok' ../evidence/unit-regressions.log

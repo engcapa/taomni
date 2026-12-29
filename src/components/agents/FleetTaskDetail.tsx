@@ -1,7 +1,7 @@
 import { useAcpDocument } from "./FleetAcpDocument";
 import { peerDescription, textApproval } from "../../lib/orchestration/acpPeer";
-import { build, canApproveJob, jobAction } from "../../lib/orchestration/workspaceJob";
-import { FleetWorkspaceJob } from "./FleetWorkspaceJob";
+import { canApproveLocal, localAction, localApprovals } from "../../lib/orchestration/localPlan";
+import { FleetLocalAction } from "./FleetLocalAction";
 import { databaseTask, databaseOptions, selectedDatabase, objectAction, remoteAction } from "../../lib/orchestration/databaseSession";
 import { FleetDatabaseSession } from "./FleetDatabaseSession";
 import { useDelegateReview } from "./FleetDelegatePlan";
@@ -136,8 +136,8 @@ export function FleetTaskDetail({
   const database = selectedDatabase(task?.requestedScope);
   const dbAllowed = useOrchestrationStore((s) => databaseTask(task, s.capabilities));
   const dbFailed = useOrchestrationStore((s) => s.error === "orch.error.sessionReadUnavailable");
-  const job = jobAction(task?.requestedScope);
-  const jobAllowed = useOrchestrationStore((s) => !!task && !!job && canApproveJob(task, s.capabilities, job));
+  const job = localAction(task?.requestedScope);
+  const jobAllowed = useOrchestrationStore((s) => !!task && !!job && canApproveLocal(task, s.capabilities, job));
   const jobPlan = connected && task && jobAllowed && label === "main" && !locked && !dbFailed
     ? JSON.stringify([generation, epoch, task.runId, task.id, task.revision, task.agentId, job]) : null;
   const jobPending = job && (!jobPlan || jobPlan !== jobTarget);
@@ -397,7 +397,7 @@ export function FleetTaskDetail({
             <input className="taomni-checkbox" type="checkbox" data-testid="fleet-approve-job"
               checked={jobTarget === jobPlan} disabled={Boolean(busyAction)}
               onChange={(event) => setJobTarget(event.target.checked ? jobPlan : null)} />
-            {t(job === build ? "orchestration.jobApproveBuild" : "orchestration.jobApproveTest")}
+            {t(localApprovals[job])}
           </label> : <p role="alert">{t("orchestration.jobChanged")}</p>)}
           {database && (dbPlan ? <label className="flex min-h-6 items-center gap-2">
             <input className="taomni-checkbox" type="checkbox" data-testid={"fleet-approve-" + databaseOptions[database].id}
@@ -481,7 +481,7 @@ export function FleetTaskDetail({
         </section>
       )}
       {job && !task.planOnly && label === "main" && !locked && connected && run &&
-        <FleetWorkspaceJob key={JSON.stringify([generation, epoch, task.id, task.revision, task.activeDispatchId, task.dispatchState,
+        <FleetLocalAction key={JSON.stringify([generation, epoch, task.id, task.revision, task.activeDispatchId, task.dispatchState,
           task.state, task.agentId, run.state, job, jobAllowed, readOnly])}
           generation={generation} epoch={epoch} action={job} task={task} readOnly={readOnly || !jobAllowed || run.state !== "active"} />}
       {database && !task.planOnly && label === "main" && !locked && connected && run &&

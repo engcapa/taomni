@@ -45,6 +45,8 @@ pub(super) enum Scope {
     RedisFlag,
     SshRevision,
     SftpVerify,
+    NoteRead,
+    NoteSearch,
     ObjectSize,
     ObjectVerify,
     ObjectList,
@@ -53,11 +55,16 @@ pub(super) enum Scope {
 }
 
 impl Scope {
+    pub(super) fn notes(self) -> bool {
+        matches!(self, Self::NoteRead | Self::NoteSearch)
+    }
     pub(super) fn workspace(self) -> bool {
         matches!(self, Self::Build | Self::Test)
     }
     pub(super) fn command(self) -> &'static str {
-        if self.workspace() {
+        if self.notes() {
+            super::NOTES
+        } else if self.workspace() {
             super::workspace::COMMAND
         } else if matches!(self, Self::SshRevision | Self::SftpVerify) {
             super::REMOTE
@@ -72,6 +79,8 @@ impl Scope {
     }
     pub(super) fn from_action(action: &str) -> Option<Self> {
         match action {
+            super::NOTE_READ => Some(Self::NoteRead),
+            super::NOTE_SEARCH => Some(Self::NoteSearch),
             super::workspace::BUILD => Some(Self::Build),
             super::workspace::TEST => Some(Self::Test),
             super::OBJECT_SIZE => Some(Self::ObjectSize),
@@ -91,6 +100,8 @@ impl Scope {
             Self::ObjectSize => super::OBJECT_SIZE,
             Self::ObjectList => super::OBJECT_LIST,
             Self::ObjectVerify => super::OBJECT_VERIFY,
+            Self::NoteRead => super::NOTE_READ,
+            Self::NoteSearch => super::NOTE_SEARCH,
             Self::Build => super::workspace::BUILD,
             Self::Test => super::workspace::TEST,
             Self::PostgresColumns => super::ACTION,
@@ -103,6 +114,7 @@ impl Scope {
     }
     pub(super) fn destination(self) -> &'static str {
         match self {
+            Self::NoteRead | Self::NoteSearch => "local:notes",
             Self::Build | Self::Test => "local:execution",
             Self::PostgresColumns => "session:postgresql",
             Self::MysqlColumns => "session:mysql",
@@ -117,6 +129,8 @@ impl Scope {
             Self::ObjectSize => "worker.session.object.size.v1",
             Self::ObjectList => "worker.session.object.list.v1",
             Self::ObjectVerify => "worker.session.object.verify.v1",
+            Self::NoteRead => "worker.notes.read.v1",
+            Self::NoteSearch => "worker.notes.search.v1",
             Self::Build => "worker.workspace.build.v1",
             Self::Test => "worker.workspace.test.v1",
             Self::PostgresColumns => "worker.session.postgres.v1",
@@ -144,6 +158,7 @@ pub(super) async fn read(
         #[cfg(not(target_os = "linux"))]
         Scope::ObjectSize | Scope::ObjectVerify | Scope::ObjectList => Err(Failure::Revoked),
         Scope::SshRevision | Scope::SftpVerify => super::ssh::read(review, stop).await,
+        Scope::NoteRead | Scope::NoteSearch => super::notes::read(review, stop).await,
         Scope::Build | Scope::Test => super::workspace::run(review, stop).await,
         Scope::PostgresColumns => super::postgres::read(review, stop).await,
         #[cfg(target_os = "linux")]

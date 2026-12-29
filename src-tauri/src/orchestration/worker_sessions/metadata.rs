@@ -18,6 +18,7 @@ impl Drop for Column {
 }
 
 pub(super) enum Projection {
+    Notes([u8; 32]),
     Process {
         recipe: super::workspace::Recipe,
         exit: u8,

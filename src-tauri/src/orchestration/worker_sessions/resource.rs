@@ -10,6 +10,7 @@ pub(super) struct Remote {
 
 pub(super) enum Resource {
     Connection(Box<Remote>),
+    Notes(Box<notes::Input>),
     #[cfg(target_os = "linux")]
     Workspace(Box<workspace::Input>),
 }
@@ -35,6 +36,7 @@ impl Resource {
 
     pub(super) fn trust(&self) -> Option<&ssh::Trust> {
         match self {
+            Self::Notes(_) => None,
             Self::Connection(remote) => remote.trust.as_ref(),
             #[cfg(target_os = "linux")]
             Self::Workspace(_) => None,
@@ -59,6 +61,7 @@ impl Resource {
 
     pub(super) fn digest(&self) -> String {
         match self {
+            Self::Notes(input) => input.digest(),
             Self::Connection(remote) => remote.source.target.digest(),
             #[cfg(target_os = "linux")]
             Self::Workspace(input) => input.digest(),
@@ -67,6 +70,7 @@ impl Resource {
 
     pub(super) fn scope(&self) -> Scope {
         match self {
+            Self::Notes(input) => input.scope,
             Self::Connection(remote) => remote.source.target.scope(),
             #[cfg(target_os = "linux")]
             Self::Workspace(input) => input.recipe.scope(),
@@ -83,6 +87,7 @@ impl Resource {
                     json!({"operationId":id,"action":self.scope().action(),"recipe":recipe,"exitCode":exit}),
                 )
             }
+            (Self::Notes(input), _) => input.response(id, output),
             (Self::Connection(remote), _) => output.response(&remote.source.target, id),
             #[cfg(target_os = "linux")]
             _ => Err(denied()),
@@ -91,6 +96,7 @@ impl Resource {
 
     pub(super) fn check(&self) -> Result<()> {
         match self {
+            Self::Notes(input) => input.check(),
             Self::Connection(remote) => {
                 remote.source.check()?;
                 remote.route.check()
@@ -102,6 +108,7 @@ impl Resource {
 
     pub(super) fn opened(&self, s: &OrchestrationStore, id: &str, now: i64) -> Result<()> {
         match self {
+            Self::Notes(_) => Ok(()),
             Self::Connection(remote) => {
                 remote.route.choice.save_for(s, self.scope().command(), now)
             }
@@ -134,6 +141,7 @@ impl Review {
 
     pub(super) fn remote(&self) -> std::result::Result<&Remote, Failure> {
         match &self.resource {
+            Resource::Notes(_) => Err(Failure::Revoked),
             Resource::Connection(remote) => Ok(remote.as_ref()),
             #[cfg(target_os = "linux")]
             Resource::Workspace(_) => Err(Failure::Revoked),
@@ -152,6 +160,7 @@ impl Review {
             return Err(denied());
         }
         match &self.resource {
+            Resource::Notes(input) => input.while_current(action),
             Resource::Connection(remote) => remote.route.while_current(&remote.source, action),
             #[cfg(target_os = "linux")]
             Resource::Workspace(input) => {
@@ -164,6 +173,7 @@ impl Review {
     pub(super) fn preview(&self) -> Value {
         let mut view = json!({"status":"review","review":self.token,"expiresAtMs":self.expires});
         match &self.resource {
+            Resource::Notes(input) => view["target"] = input.preview(),
             Resource::Connection(remote) => {
                 view["target"] = remote.source.target.preview();
                 view["route"] = json!(remote.route.choice);

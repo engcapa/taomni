@@ -4,6 +4,8 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 mod listing;
+mod notes;
+use notes::{NOTE_READ, NOTE_SEARCH};
 
 const OBJECT_LIST: &str = "storage.list_prefix";
 const OBJECT_SIZE: &str = "storage.object_size";
@@ -65,6 +67,8 @@ pub(super) fn parse(
         ("build-result", Some(id)) => json!({"action":BUILD,"operationId":id}),
         ("test-result", Some(id)) => json!({"action":TEST,"operationId":id}),
         ("ssh-revision", Some(id)) => json!({"action":REVISION,"operationId":id}),
+        ("notes-search", Some(id)) => json!({"action":NOTE_SEARCH,"operationId":id}),
+        ("notes-read", Some(id)) => json!({"action":NOTE_READ,"operationId":id}),
         ("object-list", Some(id)) => json!({"action":OBJECT_LIST,"operationId":id}),
         ("object-size", Some(id)) => json!({"action":OBJECT_SIZE,"operationId":id}),
         ("object-verify", Some(id)) => json!({"action":OBJECT_VERIFY,"operationId":id}),
@@ -94,6 +98,8 @@ pub(super) fn expected(params: &Value) -> Option<Value> {
                 | VERIFY
                 | OBJECT_SIZE
                 | OBJECT_VERIFY
+                | NOTE_READ
+                | NOTE_SEARCH
                 | OBJECT_LIST
         )
     )
@@ -131,6 +137,8 @@ fn status(item: &Value) -> bool {
                     | VERIFY
                     | OBJECT_SIZE
                     | OBJECT_VERIFY
+                    | NOTE_READ
+                    | NOTE_SEARCH
                     | OBJECT_LIST
             )
         )
@@ -159,6 +167,7 @@ pub(super) fn valid(expected: &Value, response: &Value, request_id: &str) -> boo
                     .is_some_and(|v| v.len() <= 1 && v.iter().all(status))
         }
         Some("session.get") => status(body) && expected["operationId"] == body["operationId"],
+        Some(NOTE_READ | NOTE_SEARCH) => notes::valid(expected, body),
         Some(OBJECT_LIST) => listing::valid(expected, body),
         Some(OBJECT_SIZE) => {
             size(body, 3)

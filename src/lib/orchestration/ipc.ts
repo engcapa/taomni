@@ -151,6 +151,7 @@ export interface OrchestrationSubscriptionSnapshot {
   questions: OrchestrationQuestion[];
   settings: {
     workspaceActions?: string[];
+    publicNotes?: boolean;
     sshRevision?: boolean;
     objectList?: boolean;
     objectSize?: boolean;

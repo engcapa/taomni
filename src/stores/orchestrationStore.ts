@@ -8,7 +8,7 @@ import { usageImportActions, type UsageImportActions } from "./usageImportAction
  * Connects to desktop `orchestration_*` IPC (and browser preview stub in web QA).
  */
 import { create } from "zustand";
-import { canApproveJob, jobAction, jobCapabilities } from "../lib/orchestration/workspaceJob";
+import { canApproveLocal, localAction, localCapabilities } from "../lib/orchestration/localPlan";
 import { databaseCapabilities, databaseTask, selectedDatabase } from "../lib/orchestration/databaseSession";
 import { canDelegate, delegateReceipt, delegationReview, invalidDelegateReview } from "../lib/orchestration/delegatePlan";
 import { planScope, type RunPlan } from "../lib/orchestration/runPlan";
@@ -225,8 +225,8 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
         connected: true,
         syncedAt: Date.now(),
         subscriptionId: snap.subscriptionId,
-        capabilities: jobCapabilities(databaseCapabilities(snap.capabilities ?? [], snap.windowLabel, snap.settings),
-          snap.windowLabel, snap.settings.workspaceActions),
+        capabilities: localCapabilities(databaseCapabilities(snap.capabilities ?? [], snap.windowLabel, snap.settings),
+          snap.windowLabel, snap.settings),
         ptyPresets: snap.windowLabel === "main" ? readPtyPresets(snap.settings.ptyPresets) : [],
         acpV2Peer: snap.windowLabel === "main" ? readAcpPeer(snap.settings.acpV2Peer) : null,
         windowLabel: snap.windowLabel ?? "main",
@@ -385,7 +385,7 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
     const params: Record<string, unknown> = { runId, decision };
     const database = decision === "approve" && selectedDatabase(approvedScope);
     const planned = state.tasks.filter((task) => task.runId === runId && task.planOnly);
-    const job = decision === "approve" && jobAction(approvedScope);
+    const job = decision === "approve" && localAction(approvedScope);
     const text = decision === "approve" ? planned.map((item) => textApproval(item, state.acpV2Peer))
       .find((peer) => peer !== undefined) : undefined;
     if (text !== undefined) {
@@ -404,9 +404,9 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
       if (!review) return false;
       params.acpDocumentReview = review;
     }
-    if (decision === "approve" && (job || planned.some((task) => jobAction(task.requestedScope)))) {
+    if (decision === "approve" && (job || planned.some((task) => localAction(task.requestedScope)))) {
       if (!job || state.windowLabel !== "main" || state.loading || planned.length !== 1
-        || !canApproveJob(planned[0], state.capabilities, job) || state.error === "orch.error.sessionReadUnavailable"
+        || !canApproveLocal(planned[0], state.capabilities, job) || state.error === "orch.error.sessionReadUnavailable"
         || approvedScope?.length !== 2 || !approvedScope.includes("worktree:read")) return false;
     }
     if (database) {

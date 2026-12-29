@@ -654,6 +654,18 @@ pub(crate) async fn orchestration_remote_session(
 }
 
 #[tauri::command]
+pub(crate) async fn orchestration_note_session(
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    request: crate::orchestration::worker_sessions::Request,
+) -> Result<serde_json::Value, String> {
+    let owner = state.core.orchestration.service().clone();
+    crate::orchestration::worker_sessions::execute_notes(owner, window.label(), request)
+        .await
+        .map_err(|_| "orch.error.noteSessionUnavailable".into())
+}
+
+#[tauri::command]
 pub(crate) async fn orchestration_workspace_job(
     window: WebviewWindow,
     state: State<'_, AppState>,
@@ -677,6 +689,7 @@ pub(super) fn handles(command: &str) -> bool {
             | "orchestration_remote_session"
             | "orchestration_storage_session"
             | "orchestration_history_search"
+            | "orchestration_note_session"
             | "orchestration_workspace_job"
             | "orchestration_document_history"
             | "orchestration_document_recover"
@@ -707,6 +720,7 @@ pub(super) fn handle(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
         crate::commands::orchestration::orchestration_remote_session,
         crate::commands::orchestration::orchestration_storage_session,
         crate::commands::orchestration::orchestration_history_search,
+        crate::commands::orchestration::orchestration_note_session,
         crate::commands::orchestration::orchestration_workspace_job,
         crate::commands::orchestration::orchestration_document_history,
         crate::commands::orchestration::orchestration_document_recover,
