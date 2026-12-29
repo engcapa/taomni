@@ -10,7 +10,7 @@ from qa_ui_auto.fixtures import REGISTRY, module_offline_archive
 class ModuleOfflineArchiveTests(unittest.TestCase):
     def test_fixture_is_report_scoped_untrusted_and_isolated_per_invocation(self):
         with tempfile.TemporaryDirectory() as directory:
-            report = Path(directory)
+            report = Path(directory).resolve(strict=True)
             ctx = SimpleNamespace(case_dir=report / "TC-unit", values={})
             module_offline_archive.setup(ctx)
             archive = Path(ctx.values["module_untrusted_archive"])
