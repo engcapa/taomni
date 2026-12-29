@@ -341,7 +341,8 @@ jobs:
       has_macos_native: ${{ steps.plan.outputs.has_macos_native }}
       contracts_matrix: ${{ steps.plan.outputs.contracts_matrix }}
       has_contracts: ${{ steps.plan.outputs.has_contracts }}
-      browser_matrix: ${{ steps.plan.outputs.browser_matrix }}
+      browser_matrix: ${{ steps.lanes.outputs.linux_browser || steps.plan.outputs.browser_matrix }}
+      windows_browser: ${{ steps.lanes.outputs.windows_browser }}
       macos_browser_matrix: ${{ steps.lanes.outputs.macos_browser_pairs || steps.plan.outputs.macos_browser_matrix }}
       has_macos_browser: ${{ steps.plan.outputs.has_macos_browser }}
       native_matrix: ${{ steps.plan.outputs.native_matrix }}
@@ -608,7 +609,7 @@ jobs:
       artifact: taoffice-image-browser-${{ needs.plan.outputs.artifact_key }}
 
   execute-browser:
-    needs: [plan, taoffice-visio-browser-frontend, taoffice-image-browser-frontend, taoffice-word-browser-frontend, taoffice-ppt-browser-frontend, taoffice-pdf-browser-frontend, taoffice-excel-browser-frontend]
+    needs: &browser-inputs [plan, taoffice-visio-browser-frontend, taoffice-image-browser-frontend, taoffice-word-browser-frontend, taoffice-ppt-browser-frontend, taoffice-pdf-browser-frontend, taoffice-excel-browser-frontend]
     if: >-
       ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.has_browser == 'true'
       && (!contains(needs.plan.outputs.browser_matrix, 'taoffice-visio') || needs.taoffice-visio-browser-frontend.result == 'success')
@@ -619,14 +620,23 @@ jobs:
       && (!contains(needs.plan.outputs.browser_matrix, 'taoffice-excel') || needs.taoffice-excel-browser-frontend.result == 'success') }}
     uses: ./.github/workflows/qa-ui-auto-entry.yml
     with:
-      max_parallel: ${{ needs.plan.outputs.linux_after_browser != '' && 5 || 8 }}
+      max_parallel: ${{ needs.plan.outputs.windows_browser != '' && 3 || needs.plan.outputs.linux_after_browser != '' && 5 || 8 }}
       matrix: ${{ needs.plan.outputs.browser_matrix }}
       head: ${{ needs.plan.outputs.head }}
       artifact_key: ${{ needs.plan.outputs.artifact_key }}
-      operation: run
       run_rdp_unit_contracts: ${{ github.event_name == 'schedule' || inputs.run_rdp_unit_contracts }}
 
-  # Keep browser jobs independent if the joint producer has no runtime.
+  execute-windows-browser:
+    needs: *browser-inputs
+    if: needs.plan.outputs.windows_browser != ''
+    uses: ./.github/workflows/qa-ui-auto-entry.yml
+    with:
+      max_parallel: 2
+      matrix: ${{ needs.plan.outputs.windows_browser }}
+      head: ${{ needs.plan.outputs.head }}
+      artifact_key: ${{ needs.plan.outputs.artifact_key }}
+      run_rdp_unit_contracts: ${{ github.event_name == 'schedule' || inputs.run_rdp_unit_contracts }}
+
   execute-macos-browser:
     needs: [plan, macos-hosts, packages-macos-shared, packages-macos-independent, taoffice-visio-browser-frontend, taoffice-image-browser-frontend, taoffice-word-browser-frontend, taoffice-ppt-browser-frontend, taoffice-pdf-browser-frontend, taoffice-excel-browser-frontend]
     if: >-
@@ -644,7 +654,6 @@ jobs:
       matrix: ${{ needs.plan.outputs.macos_browser_matrix }}
       head: ${{ needs.plan.outputs.head }}
       artifact_key: ${{ needs.plan.outputs.artifact_key }}
-      operation: run
       run_rdp_unit_contracts: ${{ github.event_name == 'schedule' || inputs.run_rdp_unit_contracts }}
 
   build-linux:
@@ -671,7 +680,6 @@ jobs:
       first_release_run: ${{ inputs.first_release_run }}
       head: ${{ needs.plan.outputs.head }}
       artifact_key: ${{ needs.plan.outputs.artifact_key }}
-      operation: run
       workspace_stage_trace: ${{ inputs.workspace_stage_trace || false }}
 
   execute-linux-native-extra:
@@ -685,7 +693,6 @@ jobs:
       first_release_run: ${{ inputs.first_release_run }}
       head: ${{ needs.plan.outputs.head }}
       artifact_key: ${{ needs.plan.outputs.artifact_key }}
-      operation: run
       workspace_stage_trace: ${{ inputs.workspace_stage_trace || false }}
 
   execute-linux-native-after-browser:
@@ -699,7 +706,6 @@ jobs:
       first_release_run: ${{ inputs.first_release_run }}
       head: ${{ needs.plan.outputs.head }}
       artifact_key: ${{ needs.plan.outputs.artifact_key }}
-      operation: run
       workspace_stage_trace: ${{ inputs.workspace_stage_trace || false }}
 
   execute-linux-native-overlap:
@@ -713,7 +719,6 @@ jobs:
       first_release_run: ${{ inputs.first_release_run }}
       head: ${{ needs.plan.outputs.head }}
       artifact_key: ${{ needs.plan.outputs.artifact_key }}
-      operation: run
       workspace_stage_trace: ${{ inputs.workspace_stage_trace || false }}
 
   build-windows:
@@ -740,7 +745,6 @@ jobs:
       first_release_run: ${{ inputs.first_release_run }}
       head: ${{ needs.plan.outputs.head }}
       artifact_key: ${{ needs.plan.outputs.artifact_key }}
-      operation: run
       workspace_stage_trace: ${{ inputs.workspace_stage_trace || false }}
 
   execute-windows-native-extra:
@@ -753,7 +757,6 @@ jobs:
       first_release_run: ${{ inputs.first_release_run }}
       head: ${{ needs.plan.outputs.head }}
       artifact_key: ${{ needs.plan.outputs.artifact_key }}
-      operation: run
       workspace_stage_trace: ${{ inputs.workspace_stage_trace || false }}
 
   build-macos:
@@ -781,7 +784,6 @@ jobs:
       first_release_run: ${{ inputs.first_release_run }}
       head: ${{ needs.plan.outputs.head }}
       artifact_key: ${{ needs.plan.outputs.artifact_key }}
-      operation: run
       workspace_stage_trace: ${{ inputs.workspace_stage_trace || false }}
 
   execute-macos-native-peer:
@@ -793,7 +795,6 @@ jobs:
       first_release_run: ${{ inputs.first_release_run }}
       head: ${{ needs.plan.outputs.head }}
       artifact_key: ${{ needs.plan.outputs.artifact_key }}
-      operation: run
       workspace_stage_trace: ${{ inputs.workspace_stage_trace || false }}
 
   execute-macos-native-extra:
@@ -809,7 +810,6 @@ jobs:
       first_release_run: ${{ inputs.first_release_run }}
       head: ${{ needs.plan.outputs.head }}
       artifact_key: ${{ needs.plan.outputs.artifact_key }}
-      operation: run
       workspace_stage_trace: ${{ inputs.workspace_stage_trace || false }}
 
   native-contracts:
@@ -909,7 +909,7 @@ jobs:
       checks: read
     name: qa-ui-auto-platforms-result
     if: always() && needs.plan.result != 'skipped'
-    needs: [plan, zmodem-platforms, zmodem-live, tool-contracts, sftp-contracts, selected-build-checks, frontend-contracts, packages-linux-shared, packages-windows-shared, macos-hosts, macos-exports, packages-macos-shared, packages-linux-independent, packages-windows-independent, packages-macos-independent, execute-linux-native-extra, execute-linux-native-overlap, execute-linux-native-after-browser, execute-windows-native-extra, execute-macos-native-extra, execute-macos-native-peer, taoffice-visio-browser-frontend, taoffice-image-browser-frontend, taoffice-word-browser-frontend, taoffice-ppt-browser-frontend, taoffice-pdf-browser-frontend, taoffice-excel-browser-frontend, execute-browser, execute-macos-browser, build-linux, build-windows, build-macos, execute-linux-native, execute-windows-native, execute-macos-native, native-contracts]
+    needs: [plan, zmodem-platforms, zmodem-live, tool-contracts, sftp-contracts, selected-build-checks, frontend-contracts, packages-linux-shared, packages-windows-shared, macos-hosts, macos-exports, packages-macos-shared, packages-linux-independent, packages-windows-independent, packages-macos-independent, execute-linux-native-extra, execute-linux-native-overlap, execute-linux-native-after-browser, execute-windows-native-extra, execute-macos-native-extra, execute-macos-native-peer, taoffice-visio-browser-frontend, taoffice-image-browser-frontend, taoffice-word-browser-frontend, taoffice-ppt-browser-frontend, taoffice-pdf-browser-frontend, taoffice-excel-browser-frontend, execute-browser, execute-windows-browser, execute-macos-browser, build-linux, build-windows, build-macos, execute-linux-native, execute-windows-native, execute-macos-native, native-contracts]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4

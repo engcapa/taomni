@@ -7,7 +7,7 @@ import os
 from pathlib import Path
 import re
 
-from .ci_macos_browser import pair_browser, pair_native_browser, producer_pair
+from .ci_macos_browser import HOSTED_PREVIEWS, pair_browser, pair_native_browser, producer_pair
 from .ci_sharding import MATRIX_FIELDS
 
 # capability -> (artifact/directory suffix, module slug, reusable workflow caller)
@@ -106,6 +106,26 @@ def linux_waves(plan, native, primary, signed):
     return first, [], second, []
 
 
+def browser_waves(plan, linux):
+    """Let the three Linux browser slots feed signed shards independently of Windows."""
+    if plan["scope"] != "all" or len(linux.get("after_browser", ())) != 3:
+        return [], []
+    rows = [e for e in plan["entries"] if e["mode"] == "browser" and e["platform_key"] != "macos"]
+    if Counter(row["platform_key"] for row in rows) != {"linux": 5, "windows": 6}:
+        return [], []
+    result = []
+    for platform in ("linux", "windows"):
+        entries = [row for row in rows if row["platform_key"] == platform]
+        # The two matrices share the same six immutable frontend inputs.
+        # Keep the original caller and conditional gates for every other layout.
+        if not HOSTED_PREVIEWS <= {c for entry in entries for c in entry["capabilities"]}:
+            return [], []
+        if platform == "linux":
+            entries.sort(key=lambda row: (-row["estimated_seconds"] / row["workers"], row["id"]))
+        result.append([{k: row[k] for k in MATRIX_FIELDS} for row in entries])
+    return result[0], result[1]
+
+
 def lanes(plan, platform, key, pinned_mail=False):
     packages = producers(plan["builds"], platform, key, pinned_mail)
     native = sorted((e for e in plan["entries"] if e["mode"] == "native"
@@ -199,6 +219,11 @@ def main():
         for platform in PLATFORMS:
             groups = lanes(plan, platform, os.environ["QA_ARTIFACT_KEY"],
                            os.environ["QA_PINNED_MAIL"] == "true")
+            if platform == "linux":
+                linux, windows = browser_waves(plan, groups)
+                for name, rows in (("linux_browser", linux), ("windows_browser", windows)):
+                    value = json.dumps({"include": rows}, separators=(",", ":")) if rows else ""
+                    print(f"{name}={value}", file=out)
             if platform == "macos":
                 attached = bool(batch) and attach_browsers(plan, os.environ["GITHUB_SHA"], groups)
                 primary = None

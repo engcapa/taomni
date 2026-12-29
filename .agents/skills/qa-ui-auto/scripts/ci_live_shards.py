@@ -136,6 +136,8 @@ def blocked_entries(entries: dict[str, dict], jobs: list[dict]) -> set[str]:
         execution = [job for job in jobs if job["name"] == group
                      or (job["name"].startswith(group + " / ")
                          and job["name"].endswith(" / " + identifier))]
+        if group == "execute-browser" and entry["platform_key"] == "windows":
+            execution.extend(job for job in jobs if job["name"] == f"execute-windows-browser / {identifier}")
         if entry["mode"] == "native":
             other = {f"{group}-extra / {identifier}"}
             if entry["platform_key"] == "linux":

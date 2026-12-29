@@ -14,6 +14,8 @@ def main():
         required.add("execute-linux-native-overlap")
     if outputs.get("linux_after_browser"):
         required.add("execute-linux-native-after-browser")
+    if outputs.get("windows_browser"):
+        required.update({"execute-browser", "execute-windows-browser"})
     if outputs.get("macos_batch"):
         required.update({"macos-exports", "macos-hosts"})
     if outputs.get("macos_apple_batch") == "true":

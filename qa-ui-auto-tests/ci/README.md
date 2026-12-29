@@ -328,13 +328,12 @@ shards at build completion. A second matrix can start four more once
 the four frontend contract jobs have finished. When at least three non-Mac
 browser shards each have less than half the estimated wall time of the
 shortest long shard, their completion frees three slots for the longest
-signed shards after shared signing. This caps Linux native at 11 and leaves
-nine slots for Windows and macOS. Before that expansion, up to five non-Mac
-browser jobs run concurrently to leave room for signing and the ARM64 builder.
-The remaining signed shards and four small
-dual-display jobs follow the long shards. Each runner verifies all its inputs.
-Browser and frontend failures still reach the aggregate. Other layouts keep
-the original queues.
+signed shards after shared signing. With five Linux and six Windows browser
+shards using the same six previews, three Linux slots run the longest estimates
+first and two Windows slots continue independently. Linux native can expand to
+11 as soon as Linux browsers finish. Both browser matrices must succeed.
+The remaining signed shards and four small dual-display jobs follow the long
+shards. Each runner verifies its inputs. Other layouts keep the original queues.
 
 Other workflows share the same account capacity. Scheduled runs wait up to 20
 minutes for earlier same-workflow runs before planning (fail-open).

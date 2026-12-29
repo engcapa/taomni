@@ -12,7 +12,8 @@ import yaml
 
 from ci_live_shards import blocked_entries
 from qa_ui_auto import ci_job_results
-from qa_ui_auto.ci_lanes import lanes
+from qa_ui_auto.ci_lanes import browser_waves, lanes
+from qa_ui_auto.ci_macos_browser import HOSTED_PREVIEWS
 from qa_ui_auto.ci_macos_host import MATRIX_FIELDS
 from qa_ui_auto.ci_sharding import schedule, validate_partition
 from qa_ui_auto.linux_profiles import LINUX_PROFILES
@@ -81,6 +82,81 @@ class LinuxOverlapTests(unittest.TestCase):
         plan["entries"][-1].update(platform_key="windows", estimated_seconds=20_000)
         self.assertFalse(lanes(plan, "linux", "run")["after_browser"])
 
+    def test_full_browser_waves_release_three_linux_hosts_without_moving_any_cases(self):
+        plan = full_plan()
+        other = []
+        for platform, n in (("linux", 5), ("windows", 6), ("macos", 4)):
+            for i in range(n):
+                row = entry([f"case-{platform}-{i}"], "browser", platform)
+                row.update(id=f"{platform}-browser-shard-{i + 1}", build_id="", workers=2,
+                           capabilities=sorted(HOSTED_PREVIEWS), estimated_seconds=100 + i)
+                plan["entries"].append(row)
+                if platform != "macos":
+                    other.append({k: row[k] for k in MATRIX_FIELDS})
+        before = deepcopy(plan)
+        groups = lanes(plan, "linux", "key")
+        self.assertEqual(len(groups["after_browser"]), 3)
+        linux, windows = browser_waves(plan, groups)
+        self.assertEqual(plan, before)
+        self.assertCountEqual(linux + windows, other)
+        self.assertEqual([row["id"] for row in linux], [row["id"] for row in reversed(other[:5])])
+        self.assertEqual(windows, other[5:])
+        self.assertEqual(browser_waves(plan, dict(groups, after_browser=[])), ([], []))
+        for change in ("no-preview", "different-count", "selected", "not-desktop"):
+            with self.subTest(change=change):
+                changed = deepcopy(plan)
+                if change == "no-preview":
+                    for row in changed["entries"]:
+                        if row["platform_key"] == "windows":
+                            row["capabilities"].remove("taoffice-image")
+                elif change == "different-count":
+                    changed["entries"].pop(-5)
+                elif change == "selected":
+                    changed["scope"] = "selected"
+                else:
+                    changed["entries"][-5]["platform_key"] = "another"
+                self.assertEqual(browser_waves(changed, groups), ([], []))
+
+    def test_windows_browser_contract_needs_every_preview_and_an_independent_receipt(self):
+        root = Path(__file__).resolve().parents[4]
+        jobs = yaml.safe_load((root / ".github/workflows/qa-ui-auto-platforms.yml").read_text())["jobs"]
+        name = "execute-windows-browser"
+        job = jobs[name]
+        expected = {"plan"} | {f"{slug}-browser-frontend" for slug in HOSTED_PREVIEWS}
+        self.assertEqual(set(job["needs"]), expected)
+        self.assertEqual(job["needs"], jobs["execute-browser"]["needs"])
+        self.assertEqual(job["if"], "needs.plan.outputs.windows_browser != ''")
+        self.assertEqual(job["uses"], jobs["execute-browser"]["uses"])
+        self.assertEqual(job["with"], dict(jobs["execute-browser"]["with"],
+                         matrix="${{ needs.plan.outputs.windows_browser }}", max_parallel=2))
+        defaults = yaml.safe_load((root / ".github/workflows/qa-ui-auto-entry.yml").read_text())[True]
+        self.assertEqual(defaults["workflow_call"]["inputs"]["operation"]["default"], "run")
+        self.assertIn(name, jobs["summarize"]["needs"])
+        self.assertNotIn(name, jobs["execute-linux-native-after-browser"]["needs"])
+        self.assertEqual(jobs["plan"]["outputs"]["browser_matrix"],
+                         "${{ steps.lanes.outputs.linux_browser || steps.plan.outputs.browser_matrix }}")
+        self.assertEqual(jobs["plan"]["outputs"]["windows_browser"], "${{ steps.lanes.outputs.windows_browser }}")
+        row = entry(["a"], "browser", "windows")
+        task = dict(name=name + " / " + row["id"], status="in_progress")
+        self.assertEqual(blocked_entries({row["id"]: row}, [task]), set())
+        task["status"] = "completed"
+        self.assertEqual(blocked_entries({row["id"]: row}, [task]), {row["id"]})
+        for required in ("execute-browser", name):
+            for status in ("skipped", "success", "cancelled", None):
+                results = {"plan": dict(result="success", outputs={"windows_browser": "required"}),
+                           "execute-browser": dict(result="success"), name: dict(result="success")}
+                if status:
+                    results[required]["result"] = status
+                else:
+                    del results[required]
+                with self.subTest(job=required, state=status), TemporaryDirectory() as tmp, chdir(tmp), patch.dict(
+                        os.environ, QA_JOB_RESULTS=json.dumps(results), GITHUB_STEP_SUMMARY="step.md"):
+                    path = Path("qa-ui-auto-report/ci-summary.json")
+                    path.parent.mkdir()
+                    path.write_text(json.dumps(dict(report_ok=True, passed=False, infrastructure_errors=[], failures=[])))
+                    self.assertEqual(ci_job_results.main(), int(status != "success"))
+                    self.assertIs(json.loads(path.read_bytes())["report_ok"], status == "success")
+
     def test_browser_completion_only_releases_capacity_and_missing_wave_blocks_report(self):
         root = Path(__file__).resolve().parents[4]
         jobs = yaml.safe_load((root / ".github/workflows/qa-ui-auto-platforms.yml").read_text())["jobs"]
@@ -88,7 +164,7 @@ class LinuxOverlapTests(unittest.TestCase):
         job = jobs[name]
         self.assertIn(name, jobs["summarize"]["needs"])
         self.assertEqual(jobs["execute-browser"]["with"]["max_parallel"],
-                         "${{ needs.plan.outputs.linux_after_browser != '' && 5 || 8 }}")
+                         "${{ needs.plan.outputs.windows_browser != '' && 3 || needs.plan.outputs.linux_after_browser != '' && 5 || 8 }}")
         self.assertEqual(job["needs"], ["plan", "build-linux", "packages-linux-shared", "execute-browser"])
         self.assertIn("needs.build-linux.result == 'success'", job["if"])
         self.assertIn("!cancelled()", job["if"])
