@@ -54,10 +54,8 @@ impl TestTerminal {
         f.state.legacy.mobile.broker.terminals.lock().unwrap()["feishu-term"].tail(50, 4000)
     }
     async fn stop(mut self, f: &Fixture) {
-        let _ = crate::terminal::send_terminal_signal_inner(&f.state, self.id, "SIGKILL").await;
-        if let Some(reader) = self.reader.take() {
-            let _ = tokio::task::spawn_blocking(move || reader.join()).await;
-        }
+        let reader = self.reader.take().expect("terminal reader missing");
+        f.finish_pty(self.id, reader).await;
     }
 }
 
