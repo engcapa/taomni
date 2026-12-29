@@ -1,9 +1,11 @@
-"""Read-only checks of two historical Windows releases upgrading to this candidate."""
+"""Read-only checks of two historical Windows or Linux QA releases upgrading to this candidate."""
 import json
 import os
+import platform
 import uuid
 from pathlib import Path
 
+from .browser_core_linux import observe_linux_core
 from .browser_core_windows import observe_core
 from .document_policy_evidence import candidate_policy
 from .document_upgrade_backup import startup_backup
@@ -41,12 +43,15 @@ def run(ctx, phase):
     owner = getattr(ctx, "fixture_context", None)
     if (phase not in ("startup", "restart") or getattr(owner, "case_id", None) not in SOURCES
             or not getattr(owner, "browser_upgrade", None)):
-        raise StepError("Browser upgrade observation requires the fixed Windows upgrade fixture")
+        raise StepError("Browser upgrade observation requires the registered native upgrade fixture")
     data = isolated_data_root(owner)
     case_dir = Path(ctx.case_dir).absolute()
     if case_dir != Path(owner.case_dir).absolute() or case_dir.resolve() != case_dir:
         raise StepError("Unexpected upgrade report directory")
     before = owner.browser_upgrade
+    system = platform.system()
+    if system not in ("Windows", "Linux") or before.get("platform") != system:
+        raise StepError("Browser upgrade platform changed since the historical writer")
     partitioned = owner.case_id == BASELINE
     processes = getattr(owner, "browser_upgrade_processes", ())
     starts = len(processes)
@@ -62,13 +67,15 @@ def run(ctx, phase):
         if "error" in registry or registry.get("value") != [] or os.path.lexists(data / "plugins/tao-browser"):
             raise StepError("The candidate installed or registered a browser module")
         record["absent"] = True
-        record["core"] = observe_core(ctx.session, before["candidateSha256"])
+        record["platform"] = system
+        observe = observe_linux_core if system == "Linux" else observe_core
+        record["core"] = observe(ctx.session, before["candidateSha256"])
         process = (record["core"]["pid"], record["core"]["created"])
         if phase == "restart" and (not processes or process in processes):
-            raise StepError("The candidate upgrade did not start a new Windows process")
+            raise StepError(f"The candidate upgrade did not start a new {system} process")
         if partitioned:
             record["nativeWindows"] = candidate_windows(ctx.session)
-        record["requests"] = requests(case_dir, partitioned=partitioned)
+        record["requests"] = requests(case_dir, partitioned=partitioned, linux_markers=system == "Linux")
         if record["requests"] != before["requests"]:
             raise StepError("The candidate replayed a legacy request")
         if (phase == "startup") != (starts == 0) or starts > 2:

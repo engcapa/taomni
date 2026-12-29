@@ -249,10 +249,10 @@ requires_plugin:
 opt_in:
   browser_pre_v2:
     env: [TAOMNI_QA_BROWSER_PRE_V2]
-    reason: A separate clean checkout at design baseline 36fd55db9 with its verified Windows QA release and private windows is required.
+    reason: Requires a clean 36fd55db9 checkout with its verified QA release and private windows on Windows or Linux X11. Linux needs bwrap and an isolated loopback-only network.
   browser_v0613:
     env: [TAOMNI_QA_BROWSER_V0613]
-    reason: A separate clean checkout of the pinned Windows v0.6.13 release with its own verified QA binary is required.
+    reason: Requires a clean v0.6.13 checkout with its verified QA release on Windows or Linux X11. Linux needs bwrap and an isolated loopback-only network.
   taoffice_craft:
     env: [TAOFFICE_CRAFT_ARCHIVES]
     reason: The signed module must be built with the pinned local Craft web release.

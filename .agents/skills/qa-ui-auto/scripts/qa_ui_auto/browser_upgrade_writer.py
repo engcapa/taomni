@@ -1,4 +1,4 @@
-"""Launch a pinned historical Windows QA release for a registered upgrade case.
+"""Launch a pinned historical Windows or Linux QA release for a registered upgrade case.
 
 The calling fixture owns the data directory and a fixed loopback site. This
 process runs in the previous worktree, so its own NativeHarness checks its
@@ -60,21 +60,24 @@ def validate_args(args: dict) -> tuple[Path, str]:
     case = report / args["case"]
     require(case.resolve() == case and case.is_dir(), "expected the isolated upgrade case")
     origin = args["origin"]
-    host = "browser.taomni.test" if args["case"] == BASELINE else "127.0.0.1"
+    linux = sys.platform == "linux"
+    named = not linux and args["case"] == BASELINE
+    host = "browser.taomni.test" if named else "127.0.0.1"
     require(re.fullmatch(r"http://" + re.escape(host) + r":[1-9]\d{3,4}", origin)
             and 1024 <= int(origin.split(":")[-1]) <= 65535,
             "only the case-owned loopback origin is supported")
-    if args["case"] == BASELINE:
+    if named:
         require(os.environ.get("TAOMNI_QA_BROWSER_SITE_PORT") == origin.split(":")[-1],
                 "missing Windows QA port mapping")
     manifest = json.loads((case / "browser-site-fixture.json").read_bytes())
     require(manifest["schema"] == "qa.browser-site.v2" and manifest["mode"] == "native"
             and manifest["origin"] == origin, "origin does not match the current site")
     require(set(args["drivers"]) == {"tauri_driver", "native_driver"}, "wrong driver settings")
-    for key, name in [("tauri_driver", "tauri-driver.exe"), ("native_driver", "msedgedriver.exe")]:
+    names = ("tauri-driver", "WebKitWebDriver") if linux else ("tauri-driver.exe", "msedgedriver.exe")
+    for key, name in zip(("tauri_driver", "native_driver"), names, strict=True):
         path = Path(args["drivers"][key])
         require(path.name == name and path.is_absolute() and path.resolve() == path and path.is_file(),
-                "expected a fixed local Windows QA driver")
+                "expected a fixed local QA driver for the current platform")
     return report, origin
 
 
@@ -136,7 +139,7 @@ def verify_temp_selection(session):
 
 
 def visit_private_partition(session, step, case_dir, data, origin, receipt):
-    """Observe the actual transient store while its Windows WebView is open."""
+    """Observe the actual transient store while its private WebView is open."""
     from qa_ui_auto import browser_leave
 
     step("click", '[data-testid="browser-identity"]')
@@ -161,15 +164,24 @@ def visit_private_partition(session, step, case_dir, data, origin, receipt):
             and marker.stat().st_size == len(entries[0].name), "missing private-session owner")
     receipt["privateLoaded"] = True
     session.screenshot(case_dir / "legacy-private.png")
-    # On Windows the original viewer asks for a generic leave confirmation
-    # on a loaded site. Never click a dialog without first verifying its origin.
-    step("click", '[data-testid="window-close"]')
-    step("wait_for", '[data-testid="browser-leave-dialog"][open]')
-    dialog = session.execute(browser_leave.OBSERVE)
-    browser_leave.validate(dialog, "close", origin)
-    require(dialog["sources"] == [origin], "unexpected private leave target")
-    step("switch_window", {"selector": '[data-testid="sidebar-rail"]',
-                           "close_with": browser_leave.SELECTOR, "timeout_sec": 30})
+    if sys.platform == "linux":
+        # WebKitGTK checks beforeunload directly on these inert pages. The
+        # historical runner verifies that the exact source handle disappears.
+        require(not os.path.lexists(entries[0] / "sites"), "private WebKit site data persisted")
+        receipt["privateSiteTreeAbsent"] = True
+        step("switch_window", {"selector": '[data-testid="sidebar-rail"]',
+                               "close_with": '[data-testid="window-close"]', "timeout_sec": 30})
+        receipt["privateWindowClosed"] = True
+    else:
+        # Windows asks for a generic leave confirmation on a loaded site.
+        # Never click a dialog without first verifying its origin.
+        step("click", '[data-testid="window-close"]')
+        step("wait_for", '[data-testid="browser-leave-dialog"][open]')
+        dialog = session.execute(browser_leave.OBSERVE)
+        browser_leave.validate(dialog, "close", origin)
+        require(dialog["sources"] == [origin], "unexpected private leave target")
+        step("switch_window", {"selector": '[data-testid="sidebar-rail"]',
+                               "close_with": browser_leave.SELECTOR, "timeout_sec": 30})
     step("assert_not_visible", '[data-testid="browser-private-badge"]')
     step("assert_text", {"selector": '[data-testid="browser-tab"][data-active="true"]',
                          "contains": "Site One", "timeout_sec": 20})
@@ -266,7 +278,16 @@ def exercise(session, case_dir, cfg, origin, receipt, data, case):
 
 
 def write_profile(args: dict) -> None:
-    require(sys.platform == "win32", "Windows QA only")
+    require(sys.platform in ("linux", "win32"), "Windows or Linux QA required")
+    linux = sys.platform == "linux"
+    if linux:
+        require(os.getppid() == 1 and os.readlink("/proc/1/exe").endswith("/bwrap")
+                and [s.split(":")[0].strip() for s in
+                     Path("/proc/net/dev").read_text().splitlines()[2:]] == ["lo"]
+                and os.environ.get("XDG_SESSION_TYPE") == "x11"
+                and not os.environ.get("WAYLAND_DISPLAY")
+                and not os.environ.get("WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS"),
+                "isolated offline X11 writer required")
     old = Path.cwd()
     report, origin = validate_args(args)
     case = args["case"]
@@ -280,10 +301,11 @@ def write_profile(args: dict) -> None:
     from native_application_restart import close_application_window, wait_for_application_shutdown
     from tauri_webdriver import NativeHarness, native_isolation_env
 
-    binary = old / "src-tauri/target/qa-ui-auto/release/taomni.exe"
+    binary = old / "src-tauri/target/qa-ui-auto/release" / ("taomni" if linux else "taomni.exe")
     require(binary.resolve() == binary, "redirected legacy binary")
     identity = verify_identity(binary)
-    require(identity["identifier"] == QA_ID and identity["profile"] == "release"
+    require(identity["platform"] == ("Linux" if linux else "Windows")
+            and identity["identifier"] == QA_ID and identity["profile"] == "release"
             and identity["source_sha256"], "missing historical QA release identity")
     isolated = native_isolation_env(report)
     require(all(os.environ.get(key) == value for key, value in isolated.items())
@@ -294,7 +316,7 @@ def write_profile(args: dict) -> None:
            "webdriver": driver_settings(args["drivers"])}
     receipt = {"sourceCommit": source, "sourceSha256": identity["source_sha256"],
                "binarySha256": identity["binary_sha256"], "identifier": QA_ID,
-               "version": version, "profile": "release", "closed": False}
+               "version": version, "profile": "release", "platform": identity["platform"], "closed": False}
     try:
         with NativeHarness(cfg, case_dir, shared_data_env=isolated) as harness:
             require(all(os.environ.get(key) == value for key, value in isolated.items()),
@@ -304,8 +326,24 @@ def write_profile(args: dict) -> None:
                 exercise(session, case_dir, cfg, origin, receipt, data, case)
                 receipt["currentStep"] = ["exit", "normal-close"]
                 session.application_restart_observation = {}
-                close_application_window(
-                    session, timeout=30, browser_origin=origin,
+                processes = {}
+                if linux:
+                    from native_application_shutdown import linux_storage_processes
+                    from native_window_close_x11 import owned_application_pid
+                    processes = linux_storage_processes(harness.driver, binary)
+                    owner = owned_application_pid(binary, processes)
+                    observed = set()
+                    for pid, stamp in processes.items():
+                        proc = Path("/proc") / str(pid)
+                        observed.add((proc / "exe").resolve(strict=True).name)
+                        fields = (proc / "stat").read_text().rsplit(")", 1)[1].split()
+                        require(fields[0] != "Z" and fields[19] == stamp, "storage owner changed")
+                    require({"WebKitWebProcess", "WebKitNetworkProcess"} <= observed,
+                            "missing historical WebKit child")
+                    receipt["webkitStorage"] = True
+                closed = close_application_window(
+                    session, timeout=30, browser_origin=None if linux else origin,
+                    processes=processes if linux else None,
                     expect_exit_confirmation={
                         "title": "Exit",
                         "message": "There are 2 open tabs. Exit Taomni and close them?",
@@ -313,7 +351,16 @@ def write_profile(args: dict) -> None:
                     },
                 )
                 session.session_id = None
-                wait_for_application_shutdown(harness.driver, session, {})
+                shutdown = wait_for_application_shutdown(harness.driver, session, processes)
+                if linux:
+                    require(closed and closed.get("pid") == owner and closed.get("window_closed") is True
+                            and closed.get("transport") == "X11 window-manager close",
+                            "historical X11 client did not close normally")
+                    receipt["nativeClose"] = True
+                    require(shutdown.get("process_ids") == sorted(processes)
+                            and not linux_storage_processes(harness.driver, binary),
+                            "historical WebKit processes did not exit")
+                    receipt["linuxWriterExited"] = True
                 receipt["closed"] = True
                 receipt.pop("currentStep")
             except BaseException:

@@ -428,7 +428,7 @@ class _Handler(BrowserForwardProxy, BaseHTTPRequestHandler):
         elif path == "/probe-page":
             html = pages.probe_page(self.owner.origin, self.owner.nonce)
         elif path in ("/one", "/two", "/three"):
-            html = pages.simple_page(path, self.owner.nonce)
+            html = pages.simple_page(path, self.owner.nonce, upgrade=getattr(self.owner, "linux_upgrade", False))
         elif path in pages.PAGES:
             html = pages.page(path if path != "/search" else self.path, self.owner.origin, self.owner.nonce)
         else:

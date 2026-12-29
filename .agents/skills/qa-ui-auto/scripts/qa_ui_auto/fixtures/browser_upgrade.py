@@ -13,6 +13,7 @@ import sqlite3
 import subprocess
 import sys
 
+from . import browser_upgrade_linux as linux
 from .backup_policy import isolated_data_root
 from .browser_route_origin import owned_windows_origin
 from ..browser_upgrade_writer import BASELINE, CASE, REVISIONS
@@ -95,7 +96,7 @@ def retained(data: Path, *, partitioned=False) -> dict:
     }
 
 
-def requests(case_dir: Path, *, partitioned=False) -> dict:
+def requests(case_dir: Path, *, partitioned=False, linux_markers=False) -> dict:
     log = regular(case_dir / "browser-site.jsonl", 2 * 1024 * 1024)
     rows = [json.loads(line) for line in log.read_text("utf8").splitlines()]
     records = [r for r in rows if r.get("event") == "request"]
@@ -105,7 +106,8 @@ def requests(case_dir: Path, *, partitioned=False) -> dict:
     if partitioned:
         require(paths.count("/three") == 1 and paths.count("/icons/three.png") == 1,
                 "expected one temporary visit and icon")
-    return {"count": len(records), "digest": hashlib.sha256(json.dumps(records, sort_keys=True).encode()).hexdigest()}
+    controls = linux.check_markers(records) if partitioned and linux_markers else {}
+    return {**controls, "count": len(records), "digest": hashlib.sha256(json.dumps(records, sort_keys=True).encode()).hexdigest()}
 
 
 def writer_root(case: str) -> Path:
@@ -119,12 +121,23 @@ def writer_root(case: str) -> Path:
 
 def run_writer(old: Path, args: dict, env: dict, log) -> None:
     """Bound the previous driver lifetime, including a timeout during startup."""
-    with subprocess.Popen([sys.executable, "-I", "-X", "utf8", str(WRITER)], cwd=old,
-                          env=env, stdin=subprocess.PIPE, stdout=log, stderr=subprocess.STDOUT) as child:
+    system = platform.system()
+    require(system in ("Windows", "Linux"), "unsupported previous browser writer platform")
+    command = [sys.executable, "-I", "-X", "utf8", str(WRITER)]
+    if system == "Linux":
+        command = linux.writer_command(WRITER, Path(args["report"]), Path(env["TEMP"]))
+    with subprocess.Popen(command, cwd=old, env=env, stdin=subprocess.PIPE,
+                          stdout=log, stderr=subprocess.STDOUT) as child:
         try:
             child.communicate(json.dumps(args).encode(), timeout=240)
         except BaseException:
             if child.poll() is None:
+                if system == "Linux":
+                    # Terminate this wrapper only. Kernel PID namespace teardown
+                    # contains its descendants even if a driver changed groups.
+                    child.kill()
+                    child.wait(timeout=10)
+                    raise
                 # Match the Windows NativeHarness fallback. Never select a
                 # process by executable name or interrupt the candidate driver.
                 tool = Path(os.environ["SystemRoot"]) / "System32/taskkill.exe"
@@ -142,8 +155,9 @@ def setup(ctx):
     # Load the observer after fixture registration completes.
     from ..document_policy_evidence import historical_profile
 
-    require(platform.system() == "Windows" and ctx.case_id in SOURCES,
-            "legacy browser writer is restricted to the Windows upgrade scenarios")
+    system = platform.system()
+    require(system in ("Windows", "Linux") and ctx.case_id in SOURCES,
+            "legacy browser writer requires a registered Windows or Linux upgrade case")
     case = ctx.case_id
     source, version = REVISIONS[case]
     partitioned = case == BASELINE
@@ -159,19 +173,22 @@ def setup(ctx):
     require(WRITER.resolve() == WRITER and WRITER.is_file(), "missing pinned writer")
     writer_sha256 = digest(WRITER)
     drivers = {}
-    for name, fallback in (("tauri_driver", "tauri-driver"), ("native_driver", "msedgedriver")):
+    native = "WebKitWebDriver" if system == "Linux" else "msedgedriver"
+    for name, fallback in (("tauri_driver", "tauri-driver"), ("native_driver", native)):
         program = shutil.which((ctx.cfg.get("webdriver") or {}).get(name) or fallback)
         require(program is not None, "missing native QA driver")
         drivers[name] = str(Path(program).resolve(strict=True))
     args = {"case": case, "report": str(report), "origin": ctx.values["browser_site_origin"], "drivers": drivers}
     require(args["origin"] == ctx.browser_site_servers.origin, "controlled site changed")
-    if partitioned:
+    if system == "Linux":
+        linux.validate_origin(ctx, args["origin"], partitioned=partitioned)
+    elif partitioned:
         require(owned_windows_origin(ctx, args["origin"]), "unverified pre-V2 test origin")
     # Use the release's own NativeHarness, with the same run-owned roots and
     # different driver sockets. An old runner cannot authorize a new binary.
     env = os.environ.copy()
     temp = case_dir / "previous-temp"
-    temp.mkdir()
+    temp.mkdir(mode=0o700)
     env.update({"TEMP": str(temp), "TMP": str(temp)})
     with (case_dir / "legacy-writer.log").open("xb") as log:
         run_writer(old, args, env, log)
@@ -185,6 +202,9 @@ def setup(ctx):
     if partitioned:
         require(all(receipt.get(key) is True for key in ("privateLoaded", "privateClosed", "privateReleased")),
                 "historical private window was not verified")
+    if system == "Linux":
+        linux.verify_exit(receipt, partitioned=partitioned)
+    elif partitioned:
         log = regular(data / "logs/Taomni QA.log", 2 * 1024 * 1024)
         bindings = re.findall(r"native site binding: (OwnedPersistent|OwnedPrivate)",
                               log.read_text(encoding="utf-8", errors="replace"))
@@ -195,11 +215,11 @@ def setup(ctx):
             and candidate["binary_sha256"] != receipt["binarySha256"]
             and candidate["source_sha256"] != receipt["sourceSha256"], "upgrade requires distinct QA releases")
     require(not os.path.lexists(data / "plugins/tao-browser"), "previous app installed a browser module")
-    before = {"writer": receipt, "writerSha256": writer_sha256,
+    before = {"writer": receipt, "writerSha256": writer_sha256, "platform": system,
               "candidateSha256": candidate["binary_sha256"], "candidateSource": candidate["source_sha256"],
               "legacyPolicy": historical_profile(data, partitioned=partitioned),
               "retained": retained(data, partitioned=partitioned),
-              "requests": requests(case_dir, partitioned=partitioned)}
+              "requests": requests(case_dir, partitioned=partitioned, linux_markers=system == "Linux")}
     (case_dir / "upgrade-before.json").write_text(json.dumps(before, sort_keys=True, indent=2), "utf-8")
     jobs = data / "backup-control/jobs"
     if os.path.lexists(jobs):

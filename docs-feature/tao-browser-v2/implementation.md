@@ -54,7 +54,7 @@
 
 | 卡 | 标题 | 前置 | 验证 | 风险 | 状态 |
 |---|---|---|---|---|---|
-| [00A](#task-00a) | 入口、数据与兼容基线 | — | V-00 | R-01、R-02 | BLOCKED（已核对八版签名目录。Windows Core-only 同名残留、v0.6.13 与改造前普通及临时身份升级已验证，发行安装和托管证据仍缺） |
+| [00A](#task-00a) | 入口、数据与兼容基线 | — | V-00 | R-01、R-02 | BLOCKED（已核对八版签名目录。Windows Core-only 同名残留、v0.6.13 与改造前普通及临时身份升级已验证，Linux X11 已接入两项升级夹具，发行安装和托管证据仍缺） |
 | [00B](#task-00b) | 保留行为与旧断言台账 | 00A | V-01 | R-18 | IN_PROGRESS（`feat/browser-v2`，已核对保留版本逐步映射，最终替代与审查待 00A） |
 | [01A](#task-01a) | Core 授权、退出和锁定 | 00A | V-03 | R-01 | IN_PROGRESS（`feat/browser-v2`，用户允许独立可实施工作；前置未验收） |
 | [01B](#task-01b) | 应用代理与其他消费者解耦 | 01A | V-03、V-14 | R-04 | IN_PROGRESS（`feat/browser-v2`，Core 独立授权应用代理，已移除旧页面复核，Windows 应用与模块代理联测通过，前置及完整验收未完成） |
@@ -105,6 +105,8 @@
 - **隐私窗口实测**　新增 TC-BV2-UPGRADE-002，从设计基线 `36fd55db9` 独立构建 QA Release。普通与隐私 WebView 均有原生绑定证据，旧版实际确认关闭并完成待处理的清理。候选两次启动均未重放页面或图标，原普通身份、历史、密钥和草稿保持不变，只有主窗可见。两项跨版本用例与 4 项相邻回归通过，见[原始记录与范围](development-checkpoints.md#cp-00a--pre-refactor-private-window-2026-12-28)。
 - **工作区与进程复核**　`1ffcb32c7` 修复后台工作区未命名草稿被误转为磁盘文档并抢占记事本的问题。TC-BV2-DRAFT-001 验证相邻旧 HTML 预览保持待重新打开状态，草稿在原工作区修改和二次恢复。两条 Windows 升级用例新增实际进程身份、WebView2 根、映像和进程树检查。最终 Browser 5/5、Native 7/7 通过，[记录](development-checkpoints.md#cp-00a--workspace-draft-and-core-process-ownership-2026-12-28)含失败和复验。安装包及最终 Core-only 独立验收仍开放。
 
+- **Linux 旧写入者**　TC-BV2-UPGRADE-001/002 复用两版原始检出与各自的 QA Release 校验，限定 X11、独立 PID 空间与回环网络。已验证真实夹具的同源存储正反例和沙箱空白页，完整升级仍待实测。见[环境和记录](linux-core-checkpoints.md#linux-upgrades)。
+
 <a id="task-00b"></a>
 ### TASK-00B　保留行为与旧断言台账
 
@@ -115,6 +117,8 @@
 - **前置准备**　70 个旧 ID 的保留/替代/专属断言索引已列出，已逐步核对当前 3,584 步与冻结 3,567 步，原 1,550 个检查点全部保留（含一项加强），见[逐步静态核对](legacy-qa-retention.md)。TC-BV2-002 已注册、Windows B 和匹配 QA Release 的 N 实测通过；待 00A 完成后正式逐步迁移审查。
 
 - **跨窗草稿与选中标签**　TC-BROWSER-004 第 90、223 步在 Windows Native 复现。组快照先于标签增量发布，移交等 Core 确认选中标签，主窗为空时的延迟回收与返回移交共用同一把锁。新增 TC-BV2-DRAFT-002，覆盖两个标签、三次分离与合回。两项 Native 连续两轮通过。另有两项编辑器粘贴间歇失败，已由 `478cdfd72` 修复并在 Windows Native 连续三轮复核，原始记录和复验见[回执](development-checkpoints.md#cp-00b--address-drafts-and-confirmed-tab-selection-2026-12-29)。
+
+- **Linux 相邻对照**　Browser 11 条中 10 条通过。TC-WS-070 冷启动第 15 步超过 165 毫秒，同一 YAML 在重构前 36fd55db9 也失败。未改性能要求。见[本地回执](linux-core-checkpoints.md#linux-adjacent)。
 
 ## 01 · Core 解耦和旧链退役
 

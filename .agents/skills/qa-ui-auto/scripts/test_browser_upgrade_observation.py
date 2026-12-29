@@ -20,6 +20,9 @@ class UpgradeEvidence(unittest.TestCase):
         temp = TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.data = Path(temp.name).resolve()
+        system = patch.object(observation.platform, "system", return_value="Windows")
+        system.start()
+        self.addCleanup(system.stop)
         self.private = self.data / "browser/private"
         self.private.mkdir(parents=True)
         self.key = self.private / "key"
@@ -33,7 +36,7 @@ class UpgradeEvidence(unittest.TestCase):
         ) + "\n" for path in ["/one", "/icons/one.png"]), encoding="utf8")
         self.ctx = SimpleNamespace(
             fixture_context=SimpleNamespace(case_id=CASE, case_dir=self.data, browser_upgrade={
-                "candidateSha256": "a" * 64, "legacyPolicy": {}, "requests": requests(self.data), "retained": retained(self.data)}),
+                "candidateSha256": "a" * 64, "platform": "Windows", "legacyPolicy": {}, "requests": requests(self.data), "retained": retained(self.data)}),
             case_dir=self.data, session=object(),
         )
 
@@ -45,10 +48,10 @@ class UpgradeEvidence(unittest.TestCase):
         finally:
             db.close()
 
-    def check(self, phase="startup", registry=None, process=None):
+    def check(self, phase="startup", registry=None, process=None, census="observe_core"):
         process = process or {"pid": 100, "created": 12 if phase == "startup" else 13}
         with patch.object(observation, "isolated_data_root", return_value=self.data), \
-                patch.object(observation, "observe_core", return_value=process), \
+                patch.object(observation, census, return_value=process), \
                 patch.object(observation, "candidate_policy", return_value={"legacyUnchanged": True}), \
                 patch.object(observation, "startup_backup", return_value={"pendingRows": 0}), \
                 patch.object(observation, "invoke", return_value=registry or {"value": []}):
@@ -90,6 +93,17 @@ class UpgradeEvidence(unittest.TestCase):
             self.ctx.case_dir = self.ctx.case_dir / "other"
             with self.assertRaisesRegex(StepError, "report directory"):
                 self.check()
+
+    def test_cannot_substitute_a_linux_writer_or_reuse_its_core_pid(self):
+        with patch.object(observation.platform, "system", return_value="Linux"):
+            with self.assertRaisesRegex(StepError, "platform changed"):
+                self.check()
+            self.ctx.fixture_context.browser_upgrade["platform"] = "Linux"
+            app = {"pid": 42, "created": "700"}
+            evidence = json.loads(self.check(process=app, census="observe_linux_core"))
+            self.assertEqual(evidence["platform"], "Linux")
+            with self.assertRaisesRegex(StepError, "new Linux process"):
+                self.check("restart", process=app, census="observe_linux_core")
 
     def test_same_windows_process_cannot_count_as_a_restart(self):
         with self.assertRaisesRegex(StepError, "new Windows process"):
@@ -177,7 +191,7 @@ class UpgradeEvidence(unittest.TestCase):
                                          "role": "origin", "path": url}) + "\n")
         self.ctx.fixture_context.case_id = browser_upgrade.BASELINE
         self.ctx.fixture_context.browser_upgrade = {
-            "candidateSha256": "a" * 64, "legacyPolicy": {},
+            "candidateSha256": "a" * 64, "platform": "Windows", "legacyPolicy": {},
             "retained": retained(self.data, partitioned=True),
             "requests": requests(self.data, partitioned=True),
         }

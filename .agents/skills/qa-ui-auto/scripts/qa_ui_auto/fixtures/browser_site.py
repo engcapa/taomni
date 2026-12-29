@@ -58,6 +58,8 @@ def _setup(ctx):
                                           hold_slow=native and ctx.case_id == "TC-BROWSER-002",
                                           observe_store=native and ctx.case_id == "TC-BROWSER-010" and "reset_db" in getattr(ctx, "fixtures", ()))
     ctx.browser_site_servers = servers
+    servers.linux_upgrade = (native and platform.system() == "Linux"
+                             and ctx.case_id == "TC-BV2-UPGRADE-002" and "browser_pre_v2" in fixtures)
     if native:
         browser_route_origin.configure_origin(ctx, servers)
         if platform.system() == "Windows" and ctx.case_id == "TC-BROWSER-052":

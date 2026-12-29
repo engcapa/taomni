@@ -1,11 +1,13 @@
 id: TC-BV2-UPGRADE-002
-title: Preserve the ordinary identity and leave the prior private window closed across a Windows profile upgrade
+title: Preserve the ordinary identity and leave the prior private window closed across a Windows or Linux profile upgrade
 description: >-
   TASK-00A and V-00. Use the design baseline 36fd55db9 with its own verified QA
   release. Visit Site One in the ordinary window and Site Three in a newly
   created private window. Observe a separate temporary partition and owner
-  while the private window is open. Confirm only its controlled leave prompt
-  and verify the original window and tab. If WebView2 cleanup is still pending,
+  while the private window is open. Windows confirms only its controlled leave
+  prompt. Linux requires separate ordinary and private storage observations
+  at one offline origin and normal closure of the owned private window.
+  Verify the original window and tab. If WebView2 cleanup is still pending,
   use the historical app's retry action and require the partition to disappear.
   Start a distinct candidate on the
   same profile. Require the ordinary identity, its encrypted visit and draft,
@@ -17,7 +19,7 @@ description: >-
   Before the first restart, create a real local backup from Settings and
   compare its manifest, checksums and filtered session database with the live profile.
 modes: [native]
-native_platforms: [Windows]
+native_platforms: [Windows, Linux]
 covers: [F-BROWSER-1, F-FILEOPEN-1, F-EXPLORER-1, F-Modules-1, F-BACKUP-1]
 fixtures: [reset_db, browser_site, browser_pre_v2]
 tags: [p0, regression, browser, private, lifecycle, upgrade]
@@ -132,7 +134,7 @@ verification:
     actions: [1, 31]
     checkpoints:
     - {step: 2, expectation: 'The current app starts on the pre-refactor QA profile.'}
-    - {step: 23, expectation: 'A real prior private window and matching temporary owner were observed. Only the main window is visible, any prewarmed screenshot overlay is hidden, and one ordinary identity and one original history entry remain, with the same key, no private session directory or plugin, and no further requests. The candidate runs WebView2 with no adjacent or mapped CEF image and no observed CEF child.'}
+    - {step: 23, expectation: 'A real prior private window and matching temporary owner were observed. Linux requires both local store checks in order and no private sites directory. Only the main window is visible, any prewarmed screenshot overlay is hidden, and one ordinary identity and one original history entry remain, with the same key, no private session directory or plugin, and no further requests. The candidate runs WebView2 with no adjacent or mapped CEF image and no observed CEF child.'}
     - {step: 26, expectation: 'Only the prior ordinary app loaded Site One.'}
     - {step: 27, expectation: 'Only the prior ordinary app loaded its icon.'}
     - {step: 28, expectation: 'Only the prior private window loaded Site Three.'}
@@ -239,5 +241,6 @@ verification:
   - {check: Real private window and lifecycle, method: automated, reason: The pinned old build creates the temporary partition and its owner file and closes the specific private WebView before the candidate takes the profile.}
   - {check: Traffic and storage continuity, method: automated, reason: The origin observes both visits and independent read-only checks compare encrypted history and files across all three candidate processes.}
   - {check: Distribution upgrade, method: external, reason: This compares separately built QA versions without running a production installer.}
+  - {check: Linux X11 process ownership, method: automated, reason: Verify the previous WebKitGTK clients and normal X11 shutdown. Require three distinct driver-owned candidate processes with the expected mapped image and WebKit children.}
   visual:
   - {check: Private badge and retained draft, method: manual, reason: Review the old private title bar and candidate Explorer capture alongside the executable assertions.}
