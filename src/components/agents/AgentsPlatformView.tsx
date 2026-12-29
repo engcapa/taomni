@@ -13,6 +13,7 @@ import { SectionTabs, sectionTab } from "../ui/SectionTabs";
 import { FleetRunContext } from "./FleetRunContext";
 import { FleetInbox } from "./FleetFeedList";
 import { FleetNewRunModal } from "./FleetNewRunModal";
+import { FleetModelArtifacts } from "./FleetModelArtifacts";
 import { FleetSettingsModal } from "./FleetSettingsModal";
 import { FleetTaskDetail } from "./FleetTaskDetail";
 import { FleetUsageView } from "./FleetUsageView";
@@ -222,6 +223,7 @@ export function AgentsPlatformView({ docked = false }: { docked?: boolean } = {}
           {t("orchestration.budgetWarningLive")}
         </p>
       )}
+      {!store.settingsOpen && store.generation && <FleetModelArtifacts generation={store.generation} activity />}
       <FleetTransfers />
 
       {store.error && (

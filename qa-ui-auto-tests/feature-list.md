@@ -17275,6 +17275,90 @@ controls:
   selector: '[data-testid="fleet-wsl-scope"]'
   kind: display
   optional: true
+- id: fleet-files-view
+  selector: '[data-testid="fleet-files-view"]'
+  kind: interactive
+  optional: true
+- id: fleet-files-choice
+  selector: '[data-testid="fleet-files-choice"]'
+  kind: interactive
+  optional: true
+- id: fleet-files-route-app
+  selector: '[data-testid="fleet-files-route-app"]'
+  kind: interactive
+  optional: true
+- id: fleet-files-route-direct
+  selector: '[data-testid="fleet-files-route-direct"]'
+  kind: interactive
+  optional: true
+- id: fleet-files-route-manual
+  selector: '[data-testid="fleet-files-route-manual"]'
+  kind: interactive
+  optional: true
+- id: fleet-files-route-manual-url
+  selector: '[data-testid="fleet-files-route-manual-url"]'
+  kind: interactive
+  optional: true
+- id: fleet-files-refresh
+  selector: '[data-testid="fleet-files-refresh"]'
+  kind: interactive
+  optional: true
+- id: fleet-files-start
+  selector: '[data-testid="fleet-files-start"]'
+  kind: interactive
+  optional: true
+- id: fleet-files-verify
+  selector: '[data-testid="fleet-files-verify"]'
+  kind: interactive
+  optional: true
+- id: fleet-files-remove
+  selector: '[data-testid="fleet-files-remove"]'
+  kind: interactive
+  optional: true
+- id: fleet-files-stop
+  selector: '[data-testid="fleet-files-stop"]'
+  kind: interactive
+  optional: true
+- id: fleet-files-activity
+  selector: '[data-testid="fleet-files-activity"]'
+  kind: display
+  optional: true
+- id: fleet-files-panel
+  selector: '[data-testid="fleet-files-panel"]'
+  kind: display
+  optional: true
+- id: fleet-files-pin
+  selector: '[data-testid="fleet-files-pin"]'
+  kind: display
+  optional: true
+- id: fleet-files-phase
+  selector: '[data-testid="fleet-files-phase"]'
+  kind: display
+  optional: true
+- id: fleet-files-bytes
+  selector: '[data-testid="fleet-files-bytes"]'
+  kind: display
+  optional: true
+- id: fleet-files-problem
+  selector: '[data-testid="fleet-files-problem"]'
+  kind: display
+  optional: true
+- id: fleet-files-progress
+  selector: '[data-testid="fleet-files-progress"]'
+  kind: display
+  optional: true
+- id: fleet-files-notice
+  selector: '[data-testid="fleet-files-notice"]'
+  kind: display
+  optional: true
+- id: fleet-files-restart
+  selector: '[data-testid="fleet-files-restart"]'
+  kind: display
+  optional: true
+- id: fleet-files-error
+  selector: '[data-testid="fleet-files-error"]'
+  kind: display
+  optional: true
 - id: fleet-wsl-review
   selector: '[data-testid="fleet-wsl-review"]'
   kind: interactive
@@ -18483,6 +18567,8 @@ R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013
 R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中断回滚、原 WAL 保留和冻结历史。完整归档、三端重启与 Windows 句柄需要相同版本的原生回执。
 
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
+
+R356–R360 的 TC-AGENT-102 核对本机模型文件下载、固定摘要、单独代理、取消续传、重启提示、离线校验、文件移除和错误恢复。托管网络、真实模型文件和三端原生权限待取证。
 
 R351–R355 的 TC-AGENT-101 覆盖独立跨来源日期核对、逐户同意与撤回、原币展示、同源旧入口拒绝混用、分段触发器核验和不一致时的手动回退。正式签名、逐笔凭证、Vault 撤销和持久化仍待托管取证。
 

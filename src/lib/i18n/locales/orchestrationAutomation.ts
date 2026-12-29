@@ -1,3 +1,4 @@
+import { modelFilesEN, modelFilesZHCN } from "./orchestrationModelFiles";
 import { recoveryEN, recoveryZHCN } from "./orchestrationRecovery";
 import { ocrEN, ocrZHCN } from "./orchestrationOcr";
 import { wslEN, wslZHCN } from "./orchestrationWsl";
@@ -38,6 +39,7 @@ export const automationEN = {
   ...subscriptionEN,
   ...costsEN,
   ...artifactEN,
+  ...modelFilesEN,
   ...recoveryEN,
   ...ptyEN,
   ...directoryEN,
@@ -293,6 +295,7 @@ export const automationZHCN = {
   ...subscriptionZHCN,
   ...costsZHCN,
   ...artifactZHCN,
+  ...modelFilesZHCN,
   ...recoveryZHCN,
   ...ptyZHCN,
   ...directoryZHCN,

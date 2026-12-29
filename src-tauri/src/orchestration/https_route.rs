@@ -51,6 +51,14 @@ impl Choice {
     }
 
     pub(super) fn resolve(&self, service: &OrchestrationService) -> Result<Route> {
+        self.build(service, false)
+    }
+
+    pub(super) fn download(&self, service: &OrchestrationService) -> Result<Route> {
+        self.build(service, true)
+    }
+
+    fn build(&self, service: &OrchestrationService, download: bool) -> Result<Route> {
         self.validate()?;
         let mut settings = None;
         let proxy = match self {
@@ -74,8 +82,19 @@ impl Choice {
             .https_only(true)
             .redirect(reqwest::redirect::Policy::none())
             .retry(reqwest::retry::never())
-            .connect_timeout(Duration::from_secs(10))
-            .timeout(Duration::from_secs(110));
+            .connect_timeout(Duration::from_secs(10));
+        builder = if download {
+            // The receipt covers the encoded file, so transparent compression
+            // has no place on this route. Bound idle reads, not the whole file.
+            builder
+                .no_gzip()
+                .no_brotli()
+                .no_deflate()
+                .no_zstd()
+                .read_timeout(Duration::from_secs(20))
+        } else {
+            builder.timeout(Duration::from_secs(110))
+        };
         if let Some(proxy) = proxy {
             builder = builder.proxy(reqwest::Proxy::all(proxy).map_err(|_| denied())?);
         }

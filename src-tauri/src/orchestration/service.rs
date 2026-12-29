@@ -42,6 +42,7 @@ pub struct OrchestrationService {
     pub(super) acp_documents: Arc<super::acp_document::Reviews>,
     pub(super) cost_reports: super::cost_report::Reports,
     pub(super) personal_mail: super::personal_mail::Manager,
+    pub(super) model_artifacts: super::model_artifacts::Manager,
     pub(super) local_ocr: super::local_ocr::Manager,
     pub(super) wsl_inventory: super::wsl_inventory::Manager,
     pub(super) subscription_review: Mutex<Option<super::billing_receipts::entitlement::Ticket>>,
@@ -100,6 +101,7 @@ impl OrchestrationService {
             acp_documents: Default::default(),
             cost_reports: Default::default(),
             personal_mail: Default::default(),
+            model_artifacts: Default::default(),
             local_ocr: Default::default(),
             wsl_inventory: Default::default(),
             leases: Default::default(),
@@ -154,6 +156,7 @@ impl OrchestrationService {
             acp_documents: Default::default(),
             cost_reports: Default::default(),
             personal_mail: Default::default(),
+            model_artifacts: Default::default(),
             local_ocr: Default::default(),
             wsl_inventory: Default::default(),
             leases: Default::default(),
@@ -205,6 +208,7 @@ impl OrchestrationService {
             acp_documents: Default::default(),
             cost_reports: Default::default(),
             personal_mail: Default::default(),
+            model_artifacts: Default::default(),
             local_ocr: Default::default(),
             wsl_inventory: Default::default(),
             leases: Default::default(),
@@ -426,6 +430,7 @@ impl OrchestrationService {
         self.cost_reports.revoke();
         self.period_scans.revoke();
         self.personal_mail.revoke();
+        self.model_artifacts.revoke();
         self.wsl_inventory.revoke();
         self.local_ocr.revoke();
         if let Ok(mut review) = self.subscription_review.lock() {
@@ -568,6 +573,7 @@ impl OrchestrationService {
         self.cost_reports.revoke();
         self.period_scans.revoke();
         self.personal_mail.revoke();
+        self.model_artifacts.revoke();
         self.wsl_inventory.revoke();
         self.local_ocr.revoke();
         if let Ok(mut review) = self.subscription_review.lock() {

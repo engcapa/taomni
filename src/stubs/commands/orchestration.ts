@@ -15,6 +15,7 @@ import { publicTextFixture } from "./orchestrationAcpDocument";
 import { balanceFixture } from "./orchestrationBalance";
 import { costFixture } from "./orchestrationCosts";
 import { billingBatchFixture } from "./orchestrationBatch";
+import { modelFilesFixture, resetModelFiles } from "./orchestrationModelFiles";
 import { ocrFixture } from "./orchestrationOcr";
 import { personalFixture } from "./orchestrationPersonal";
 import { indexFixture } from "./orchestrationIndex";
@@ -222,6 +223,7 @@ export function resetOrchestrationStub(): void {
   resetBudgetRenewalFixture();
   resetRetentionFixture();
   resetCliFixture();
+  resetModelFiles();
 }
 
 export async function invokeOrchestration<T>(cmd: string, args: Record<string, unknown> = {}): Promise<T> {
@@ -229,6 +231,7 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
     return subscriptionFixture(state, SAMPLE_DIFF_LINES) as T;
   }
   if (cmd === "orchestration_acp_background") return acpControlFixture(args, state.generation) as T;
+  if (cmd === "orchestration_model_artifacts") return modelFilesFixture(args, state.generation) as T;
   if (cmd === "orchestration_local_ocr") return ocrFixture(args, state) as T;
   if (cmd === "orchestration_personal_mail") return personalFixture(args, state) as T;
   if (cmd === "orchestration_history_search") return indexFixture(args, state) as T;

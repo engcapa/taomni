@@ -14,6 +14,14 @@ use std::{
 };
 use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
 
+#[path = "domain_download_request.rs"]
+mod request;
+#[cfg(test)]
+#[path = "domain_download_tests.rs"]
+mod tests;
+pub(super) use request::{Monitor, Step};
+use request::{Transfer, fetch};
+
 const MAX_ARTIFACT_BYTES: u64 = 64 * 1024 * 1024 * 1024;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -224,6 +232,7 @@ async fn publish_verified(
     dest: &Path,
     size: u64,
     cancel: &AtomicBool,
+    monitor: &dyn Monitor,
 ) -> Result<(), OrchestrationError> {
     file.flush()
         .await
@@ -243,14 +252,22 @@ async fn publish_verified(
     drop(named);
     drop(file);
     check_cancel(cancel)?;
-    crate::filebrowser::local_ops::rename_no_replace(partial, dest)
-        .map_err(|_| failed("orch.error.atomicReplaceFailed"))
+    let modified = meta
+        .modified()
+        .map_err(|_| failed("orch.error.checksumReadErr"))?;
+    monitor.publish(identity, modified, &mut || {
+        check_cancel(cancel)?;
+        crate::filebrowser::local_ops::rename_no_replace(partial, dest)
+            .map_err(|_| failed("orch.error.atomicReplaceFailed"))
+    })
 }
 
-async fn hash_partial(
+pub(super) async fn hash_partial(
     file: &mut tokio::fs::File,
     cancel: &AtomicBool,
 ) -> Result<(u64, String), OrchestrationError> {
+    let read_error = |_| failed("orch.error.checksumReadErr");
+    let before = file.metadata().await.map_err(read_error)?;
     file.seek(io::SeekFrom::Start(0))
         .await
         .map_err(|_| failed("orch.error.checksumReadErr"))?;
@@ -268,7 +285,30 @@ async fn hash_partial(
             .ok_or_else(|| error(ErrorCode::Conflict, "orch.error.artifactTooLarge"))?;
         hash.update(&buffer[..n]);
     }
+    let after = file.metadata().await.map_err(read_error)?;
+    if before.len() != size
+        || after.len() != size
+        || before.modified().map_err(read_error)? != after.modified().map_err(read_error)?
+    {
+        return Err(error(
+            ErrorCode::Conflict,
+            "orch.error.artifactPathUnverified",
+        ));
+    }
     Ok((size, hex::encode(hash.finalize())))
+}
+
+fn validate_digest(expected_sha256: &str) -> Result<(), OrchestrationError> {
+    if expected_sha256.len() != 64
+        || !expected_sha256.bytes().all(|b| b.is_ascii_hexdigit())
+        || expected_sha256.bytes().all(|b| b == b'0')
+    {
+        return Err(error(
+            ErrorCode::InvalidInput,
+            "orch.error.invalidDownloadChecksum",
+        ));
+    }
+    Ok(())
 }
 
 /// Cancellation interrupts pending HTTP connection/body reads. A cancelled or
@@ -284,20 +324,7 @@ pub async fn verified_resumable_download(
     cancel: &AtomicBool,
 ) -> Result<DownloadReceipt, OrchestrationError> {
     check_cancel(cancel)?;
-    if expected_sha256.len() != 64
-        || !expected_sha256.bytes().all(|b| b.is_ascii_hexdigit())
-        || expected_sha256.bytes().all(|b| b == b'0')
-    {
-        return Err(error(
-            ErrorCode::InvalidInput,
-            "orch.error.invalidDownloadChecksum",
-        ));
-    }
-    let url = validated_source(url)?;
-    let (dest_path, partial_path) = artifact_paths(dest_path, partial_path)?;
-    let existing = open_partial(&partial_path)?;
-    let mut offset = existing.as_ref().map_or(0, |(_, n, _)| *n);
-    let mut artifact = existing.map(|(file, _, id)| (tokio::fs::File::from_std(file), id));
+    validate_digest(expected_sha256)?;
     let mut builder = reqwest::Client::builder()
         .no_proxy()
         .redirect(reqwest::redirect::Policy::none())
@@ -315,10 +342,59 @@ pub async fn verified_resumable_download(
         .build()
         .map_err(|_| failed("orch.error.httpClientBuild"))?;
 
+    transfer(
+        Transfer {
+            url,
+            dest_path,
+            partial_path,
+            expected_sha256,
+            expected_bytes: None,
+        },
+        &client,
+        cancel,
+        &(),
+    )
+    .await
+}
+
+pub(super) use request::Transfer as Download;
+
+pub(super) async fn transfer(
+    spec: Transfer<'_>,
+    client: &reqwest::Client,
+    cancel: &AtomicBool,
+    monitor: &dyn Monitor,
+) -> Result<DownloadReceipt, OrchestrationError> {
+    check_cancel(cancel)?;
+    let Transfer {
+        url,
+        dest_path,
+        partial_path,
+        expected_sha256,
+        expected_bytes,
+    } = spec;
+    validate_digest(expected_sha256)?;
+    if expected_bytes.is_some_and(|size| size == 0 || size > MAX_ARTIFACT_BYTES) {
+        return Err(invalid_range());
+    }
+    monitor.before_io()?;
+    let url = validated_source(url)?;
+    let (dest_path, partial_path) = artifact_paths(dest_path, partial_path)?;
+    let existing = open_partial(&partial_path)?;
+    let mut offset = existing.as_ref().map_or(0, |(_, n, _)| *n);
+    let mut artifact = existing.map(|(file, _, id)| (tokio::fs::File::from_std(file), id));
+    if expected_bytes.is_some_and(|n| offset > n) {
+        return Err(invalid_range());
+    }
     // A crash/cancel can occur after the last byte, but before publication.
     // Verify the trusted digest locally first, even when offline. Never
     // depend on an untrusted server to say that a partial is complete.
-    if let Some((file, _)) = artifact.as_mut() {
+    let mut restarted = false;
+    if let Some((file, _)) = artifact
+        .as_mut()
+        .filter(|_| expected_bytes.is_none_or(|n| n == offset))
+    {
+        monitor.progress(Step::Verifying, offset, false);
         let (size, digest) = hash_partial(file, cancel).await?;
         if size != offset {
             return Err(error(
@@ -328,7 +404,7 @@ pub async fn verified_resumable_download(
         }
         if digest.eq_ignore_ascii_case(expected_sha256) {
             let (file, id) = artifact.take().expect("verified partial is open");
-            publish_verified(file, &id, &partial_path, &dest_path, size, cancel).await?;
+            publish_verified(file, &id, &partial_path, &dest_path, size, cancel, monitor).await?;
             return Ok(DownloadReceipt {
                 bytes_received: size,
                 resumed_from_bytes: size,
@@ -337,17 +413,17 @@ pub async fn verified_resumable_download(
                 direct_fallback_used: false,
             });
         }
+        if expected_bytes == Some(offset) {
+            check_cancel(cancel)?;
+            reset_partial(file).await?;
+            offset = 0;
+            restarted = true;
+        }
     }
-    let mut restarted = false;
     loop {
         check_cancel(cancel)?;
-        let mut request = client
-            .get(url.clone())
-            .header(reqwest::header::ACCEPT_ENCODING, "identity");
-        if offset > 0 {
-            request = request.header(reqwest::header::RANGE, format!("bytes={offset}-"));
-        }
-        let response = tokio::select! { biased; _=wait_cancel(cancel)=>return Err(cancelled_error()), r=request.send()=>r.map_err(|_|OrchestrationError::new(ErrorCode::RuntimeUnavailable,true,"orch.error.downloadProxyOrNetFailed"))? };
+        monitor.progress(Step::Connecting, offset, restarted);
+        let response = fetch(client, &url, offset, cancel, monitor).await?;
         let (resumed_from, expected_total) = match response.status() {
             reqwest::StatusCode::PARTIAL_CONTENT => {
                 let header = response
@@ -370,7 +446,10 @@ pub async fn verified_resumable_download(
                     .get(reqwest::header::CONTENT_RANGE)
                     .and_then(|v| v.to_str().ok())
                     .ok_or_else(invalid_range)?;
-                unsatisfied_total(header, offset)?;
+                let total = unsatisfied_total(header, offset)?;
+                if expected_bytes.is_some_and(|n| n != total) {
+                    return Err(invalid_range());
+                }
                 // The trusted digest already rejected the partial. Retry
                 // once without Range on the same client/proxy, never direct
                 // fallback. The second request has offset zero, so any 416
@@ -406,6 +485,8 @@ pub async fn verified_resumable_download(
             }
         };
         check_cancel(cancel)?;
+        let expected_total = request::checked_total(expected_bytes, expected_total)?;
+        monitor.before_io()?;
         if artifact.is_none() {
             artifact = Some(new_partial(&partial_path)?);
         }
@@ -418,6 +499,7 @@ pub async fn verified_resumable_download(
             .map_err(|_| failed("orch.error.partialWriteErr"))?;
         let mut stream = response.bytes_stream();
         let mut received = resumed_from;
+        monitor.progress(Step::Downloading, received, restarted);
         loop {
             let next = tokio::select! { biased; _=wait_cancel(cancel)=>return Err(cancelled_error()), item=stream.next()=>item };
             let Some(chunk) = next else {
@@ -438,6 +520,7 @@ pub async fn verified_resumable_download(
                 .ok_or_else(invalid_range)?;
             tokio::select! { biased; _=wait_cancel(cancel)=>return Err(cancelled_error()), r=file.write_all(&chunk)=>r.map_err(|_|failed("orch.error.partialWriteErr"))? };
             received = new_size;
+            monitor.progress(Step::Downloading, received, restarted);
         }
         if expected_total.is_some_and(|total| received != total) {
             return Err(invalid_range());
@@ -445,6 +528,7 @@ pub async fn verified_resumable_download(
         file.flush()
             .await
             .map_err(|_| failed("orch.error.partialWriteErr"))?;
+        monitor.progress(Step::Verifying, received, restarted);
         let (size, digest) = hash_partial(file, cancel).await?;
         if size != received || !digest.eq_ignore_ascii_case(expected_sha256) {
             // Never leave a known corrupted prefix for the next attempt. A
@@ -460,7 +544,7 @@ pub async fn verified_resumable_download(
             return Err(error(ErrorCode::Conflict, "orch.error.checksumMismatch"));
         }
         let (file, id) = artifact.take().expect("verified partial is open");
-        publish_verified(file, &id, &partial_path, &dest_path, size, cancel).await?;
+        publish_verified(file, &id, &partial_path, &dest_path, size, cancel, monitor).await?;
         return Ok(DownloadReceipt {
             bytes_received: received,
             resumed_from_bytes: resumed_from,
@@ -468,299 +552,5 @@ pub async fn verified_resumable_download(
             sha256_hex: digest,
             direct_fallback_used: false,
         });
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn private_artifact_dir() -> tempfile::TempDir {
-        // The transfer primitive requires a host-owned directory without group
-        // or other write access. tempfile defaults depend on process umask.
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            tempfile::Builder::new()
-                .permissions(fs::Permissions::from_mode(0o700))
-                .tempdir()
-                .unwrap()
-        }
-        #[cfg(not(unix))]
-        tempfile::tempdir().unwrap()
-    }
-
-    async fn interrupted_partial(path: &Path, bytes: &[u8]) {
-        // Reproduce a persisted Core-created partial, including its permissions.
-        let (mut file, _) = new_partial(path).unwrap();
-        file.write_all(bytes).await.unwrap();
-        file.flush().await.unwrap();
-        file.sync_all().await.unwrap();
-    }
-
-    #[test]
-    fn range_requires_exact_bounded_suffix() {
-        assert_eq!(suffix_total("bytes 12-43/44", 12).unwrap(), 44);
-        for header in [
-            "bytes 12-23/44",
-            "bytes 12-44/44",
-            "bytes 12-43/*",
-            "bytes 12-43/45",
-            "bytes 0-43/44",
-            "bytes 12-43/44 garbage",
-            "bytes 12-18446744073709551615/0",
-        ] {
-            assert!(suffix_total(header, 12).is_err(), "{header}");
-        }
-        assert!(suffix_total("bytes 0-43/44", 0).is_err());
-    }
-    #[test]
-    fn unsatisfied_range_requires_a_real_bounded_end() {
-        assert_eq!(unsatisfied_total("bytes */12", 12).unwrap(), 12);
-        assert_eq!(unsatisfied_total("bytes */11", 12).unwrap(), 11);
-        for bad in [
-            "bytes */13",
-            "bytes */*",
-            "bytes */-1",
-            "bytes */12 garbage",
-            "bytes 0-11/12",
-        ] {
-            assert!(unsatisfied_total(bad, 12).is_err(), "{bad}");
-        }
-        assert!(unsatisfied_total("bytes */0", 0).is_err());
-    }
-
-    #[tokio::test]
-    async fn completed_partial_is_recovered_without_network() {
-        let dir = private_artifact_dir();
-        let dest = dir.path().join("model");
-        let partial = dir.path().join("model.part");
-        let content = b"verified complete artifact";
-        interrupted_partial(&partial, content).await;
-        let receipt = verified_resumable_download(
-            "https://unused.invalid/artifact",
-            &dest,
-            &partial,
-            &hex::encode(Sha256::digest(content)),
-            Some("http://127.0.0.1:1"),
-            false,
-            &AtomicBool::new(false),
-        )
-        .await
-        .unwrap();
-        assert_eq!(receipt.resumed_from_bytes, content.len() as u64);
-        assert_eq!(fs::read(dest).unwrap(), content);
-        assert!(!partial.exists());
-        assert!(!receipt.restarted_from_zero);
-        assert!(!receipt.direct_fallback_used);
-    }
-
-    #[tokio::test]
-    async fn invalid_partial_is_reset_once_and_never_published_on_checksum_failure() {
-        use axum::{
-            Router,
-            http::{HeaderMap, StatusCode, header},
-            routing::get,
-        };
-        use std::sync::{Arc, Mutex};
-        let content = b"trusted artifact";
-        let digest = hex::encode(Sha256::digest(content));
-        for (prior, malformed_416, bad_full) in [
-            (
-                b"old full artifact with extra bytes".as_slice(),
-                false,
-                false,
-            ),
-            (b"bad".as_slice(), false, false),
-            (b"bad".as_slice(), false, true),
-            (
-                b"old full artifact with extra bytes".as_slice(),
-                true,
-                false,
-            ),
-        ] {
-            let seen = Arc::new(Mutex::new(Vec::<Option<String>>::new()));
-            let requests = seen.clone();
-            let app = Router::new().route(
-                "/artifact",
-                get(move |headers: HeaderMap| {
-                    let requests = requests.clone();
-                    async move {
-                        let range = headers
-                            .get(header::RANGE)
-                            .and_then(|v| v.to_str().ok())
-                            .map(str::to_owned);
-                        requests.lock().unwrap().push(range.clone());
-                        if let Some(range) = range {
-                            let start: usize = range
-                                .strip_prefix("bytes=")
-                                .unwrap()
-                                .strip_suffix('-')
-                                .unwrap()
-                                .parse()
-                                .unwrap();
-                            if start >= content.len() {
-                                let total = if malformed_416 {
-                                    start + 1
-                                } else {
-                                    content.len()
-                                };
-                                return (
-                                    StatusCode::RANGE_NOT_SATISFIABLE,
-                                    [(header::CONTENT_RANGE, format!("bytes */{total}"))],
-                                    Vec::new(),
-                                );
-                            }
-                            return (
-                                StatusCode::PARTIAL_CONTENT,
-                                [(
-                                    header::CONTENT_RANGE,
-                                    format!(
-                                        "bytes {start}-{}/{}",
-                                        content.len() - 1,
-                                        content.len()
-                                    ),
-                                )],
-                                content[start..].to_vec(),
-                            );
-                        }
-                        let data = if bad_full {
-                            b"untrusted content".to_vec()
-                        } else {
-                            content.to_vec()
-                        };
-                        (
-                            StatusCode::OK,
-                            [(header::CONTENT_RANGE, String::new())],
-                            data,
-                        )
-                    }
-                }),
-            );
-            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-            let url = format!("http://{}/artifact", listener.local_addr().unwrap());
-            let server = tokio::spawn(async move {
-                axum::serve(listener, app).await.unwrap();
-            });
-            let dir = private_artifact_dir();
-            let dest = dir.path().join("model");
-            let partial = dir.path().join("model.part");
-            interrupted_partial(&partial, prior).await;
-            let result = verified_resumable_download(
-                &url,
-                &dest,
-                &partial,
-                &digest,
-                None,
-                true,
-                &AtomicBool::new(false),
-            )
-            .await;
-            if malformed_416 {
-                assert_eq!(
-                    result.unwrap_err().message_key,
-                    "orch.error.invalidContentRange"
-                );
-                assert_eq!(fs::read(&partial).unwrap(), prior);
-                assert_eq!(seen.lock().unwrap().len(), 1);
-            } else if bad_full {
-                assert_eq!(
-                    result.unwrap_err().message_key,
-                    "orch.error.checksumMismatch"
-                );
-                assert!(!dest.exists());
-                assert_eq!(fs::metadata(&partial).unwrap().len(), 0);
-                assert_eq!(
-                    seen.lock().unwrap().as_slice(),
-                    &[Some(format!("bytes={}-", prior.len())), None]
-                );
-            } else {
-                let receipt = result.unwrap();
-                assert!(receipt.restarted_from_zero);
-                assert_eq!(receipt.resumed_from_bytes, 0);
-                assert_eq!(fs::read(&dest).unwrap(), content);
-                assert!(!partial.exists());
-                assert_eq!(
-                    seen.lock().unwrap().as_slice(),
-                    &[Some(format!("bytes={}-", prior.len())), None]
-                );
-            }
-            server.abort();
-        }
-    }
-
-    #[cfg(unix)]
-    #[tokio::test]
-    async fn group_writable_artifact_directory_is_rejected_without_access() {
-        use std::os::unix::fs::PermissionsExt;
-        let dir = private_artifact_dir();
-        let dest = dir.path().join("model");
-        let partial = dir.path().join("model.part");
-        let content = b"verified complete artifact";
-        interrupted_partial(&partial, content).await;
-        fs::set_permissions(dir.path(), fs::Permissions::from_mode(0o770)).unwrap();
-        let err = verified_resumable_download(
-            "https://unused.invalid/artifact",
-            &dest,
-            &partial,
-            &hex::encode(Sha256::digest(content)),
-            None,
-            true,
-            &AtomicBool::new(false),
-        )
-        .await
-        .unwrap_err();
-        assert_eq!(err.code, ErrorCode::ScopeDenied);
-        assert_eq!(err.message_key, "orch.error.artifactPathUnverified");
-        assert!(!dest.exists());
-        assert_eq!(fs::read(partial).unwrap(), content);
-    }
-
-    #[tokio::test]
-    async fn cancelled_before_transfer_does_not_touch_artifacts() {
-        let dir = tempfile::tempdir().unwrap();
-        let dest = dir.path().join("model");
-        let partial = dir.path().join("model.part");
-        fs::write(&partial, b"resume").unwrap();
-        let cancel = AtomicBool::new(true);
-        let err = verified_resumable_download(
-            "https://example.invalid/artifact",
-            &dest,
-            &partial,
-            &"a".repeat(64),
-            None,
-            true,
-            &cancel,
-        )
-        .await
-        .unwrap_err();
-        assert_eq!(err.code, ErrorCode::Conflict);
-        assert!(!dest.exists());
-        assert_eq!(fs::read(partial).unwrap(), b"resume");
-    }
-
-    #[tokio::test]
-    async fn placeholder_digest_is_rejected_before_any_transfer_or_file_access() {
-        let dir = tempfile::tempdir().unwrap();
-        let dest = dir.path().join("model");
-        let partial = dir.path().join("model.part");
-        fs::write(&partial, b"resume").unwrap();
-        // A deliberately invalid URL proves the published digest is checked
-        // before even validating the transfer source or touching the partial.
-        let err = verified_resumable_download(
-            "not-an-artifact-url",
-            &dest,
-            &partial,
-            &"0".repeat(64),
-            None,
-            true,
-            &AtomicBool::new(false),
-        )
-        .await
-        .unwrap_err();
-        assert_eq!(err.code, ErrorCode::InvalidInput);
-        assert_eq!(err.message_key, "orch.error.invalidDownloadChecksum");
-        assert!(!dest.exists());
-        assert_eq!(fs::read(partial).unwrap(), b"resume");
     }
 }

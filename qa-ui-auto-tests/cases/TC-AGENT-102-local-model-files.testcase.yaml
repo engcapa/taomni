@@ -1,0 +1,502 @@
+id: TC-AGENT-102
+title: Review pinned local model data, cancel, resume and verify a single selected copy
+description: Renderer-only states with zero network or disk activity. Hosted transport and isolated native IPC are separate.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 150
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=model-files
+- vault_first_run: qa-agent-102
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-settings-btn"]'
+- wait_for: '[data-testid="fleet-files-panel"]'
+- assert_text:
+    selector: '[data-testid="fleet-files-panel"]'
+    contains: No program will be installed or started
+- assert_text:
+    selector: '[data-testid="fleet-files-bytes"]'
+    contains: 63944668 / 639446688 bytes received
+- assert_text:
+    selector: '[data-testid="fleet-files-phase"]'
+    contains: Partial file saved
+- assert_text:
+    selector: '[data-testid="fleet-files-pin"]'
+    contains: 9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031
+- click: '[data-testid="fleet-files-route-manual"]'
+- fill:
+    selector: '[data-testid="fleet-files-route-manual-url"]'
+    value: http://user@proxy.invalid
+- assert_disabled: '[data-testid="fleet-files-start"]'
+- fill:
+    selector: '[data-testid="fleet-files-route-manual-url"]'
+    value: socks5h://127.0.0.1:1080
+- click: '[data-testid="fleet-files-start"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Qwen3-0.6B-Q8_0.gguf
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: SHA-256
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: socks5h://127.0.0.1:1080
+- press:
+    selector: '[data-testid="confirm-dialog-cancel"]'
+    key: Escape
+- assert_text:
+    selector: '[data-testid="fleet-files-notice"]'
+    contains: Review cancelled
+- assert_focus_on: '[data-testid="fleet-files-choice"]'
+- assert_not_visible: '[data-testid="fleet-files-stop"]'
+- click: '[data-testid="fleet-files-route-direct"]'
+- click: '[data-testid="fleet-files-start"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Qwen3-0.6B-Q8_0.gguf
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: SHA-256
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: huggingface.co
+- click: '[data-testid="confirm-dialog-confirm"]'
+- assert_text:
+    selector: '[data-testid="fleet-files-phase"]'
+    contains: Downloading
+- assert_text:
+    selector: '[data-testid="fleet-files-bytes"]'
+    contains: 127889338 / 639446688
+- wait_for: '[data-testid="fleet-files-progress"]'
+- assert_not_visible: '[data-testid="fleet-files-start"]'
+- press:
+    selector: '[data-testid="fleet-files-choice"]'
+    key: Escape
+- assert_text:
+    selector: '[data-testid="fleet-files-activity"]'
+    contains: '127889338'
+- click: '[data-testid="fleet-files-view"]'
+- assert_text:
+    selector: '[data-testid="fleet-files-bytes"]'
+    contains: 127889338 / 639446688
+- click: '[data-testid="fleet-files-stop"]'
+- assert_text:
+    selector: '[data-testid="fleet-files-phase"]'
+    contains: Cancelled
+- assert_text:
+    selector: '[data-testid="fleet-files-start"]'
+    contains: Resume
+- click: '[data-testid="fleet-files-route-app"]'
+- click: '[data-testid="fleet-files-start"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Qwen3-0.6B-Q8_0.gguf
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: SHA-256
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- click: '[data-testid="confirm-dialog-confirm"]'
+- assert_text:
+    selector: '[data-testid="fleet-files-restart"]'
+    contains: restarted from zero
+- assert_text:
+    selector: '[data-testid="fleet-files-phase"]'
+    contains: File verified
+- assert_text:
+    selector: '[data-testid="fleet-files-bytes"]'
+    contains: 100%
+- click: '[data-testid="fleet-files-refresh"]'
+- assert_enabled: '[data-testid="fleet-files-verify"]'
+- select_option:
+    selector: '[data-testid="fleet-files-choice"]'
+    value: qwen3-1-7b-q8-0
+- assert_text:
+    selector: '[data-testid="fleet-files-phase"]'
+    contains: verification required
+- click: '[data-testid="fleet-files-verify"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Qwen3-1.7B-Q8_0.gguf
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: SHA-256
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: will not contact a server
+- click: '[data-testid="confirm-dialog-confirm"]'
+- assert_text:
+    selector: '[data-testid="fleet-files-phase"]'
+    contains: File verified
+- click: '[data-testid="fleet-files-remove"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Qwen3-1.7B-Q8_0.gguf
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: SHA-256
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Permanently remove
+- click: '[data-testid="confirm-dialog-cancel"]'
+- assert_text:
+    selector: '[data-testid="fleet-files-phase"]'
+    contains: File verified
+- click: '[data-testid="fleet-files-remove"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Qwen3-1.7B-Q8_0.gguf
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: SHA-256
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- click: '[data-testid="confirm-dialog-confirm"]'
+- assert_text:
+    selector: '[data-testid="fleet-files-notice"]'
+    contains: selected copy was removed
+- assert_text:
+    selector: '[data-testid="fleet-files-phase"]'
+    contains: Not downloaded
+- select_option:
+    selector: '[data-testid="fleet-files-choice"]'
+    value: qwen3-4b-q4-k-m
+- click: '[data-testid="fleet-files-start"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Qwen3-4B-Q4_K_M.gguf
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: SHA-256
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- click: '[data-testid="confirm-dialog-confirm"]'
+- assert_text:
+    selector: '[data-testid="fleet-files-problem"]'
+    contains: inconsistent length or range
+- assert_text:
+    selector: '[data-testid="fleet-files-bytes"]'
+    contains: 0 / 2497280256
+- assert_enabled: '[data-testid="fleet-files-start"]'
+- select_option:
+    selector: '[data-testid="fleet-files-choice"]'
+    value: qwen3-0-6b-q8-0
+- assert_text:
+    selector: '[data-testid="fleet-files-phase"]'
+    contains: File verified
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Check the publication pin, saved bytes, route validity and withdrawal.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-SEL-01
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-CHK-01
+    - UI-CHK-04
+    - UI-INP-01
+    - UI-INP-02
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 12
+    - 13
+    - 15
+    - 16
+    - 21
+    checkpoints:
+    - step: 3
+      expectation: The desktop is ready.
+    - step: 5
+      expectation: Fleet has connected.
+    - step: 7
+      expectation: The main settings panel offers local file management.
+    - step: 8
+      expectation: Data and process authorization are separate.
+    - step: 9
+      expectation: Show the exact saved prefix after reopen.
+    - step: 10
+      expectation: A partial file must never appear verified.
+    - step: 11
+      expectation: Display the full release digest.
+    - step: 14
+      expectation: Credentials are refused before a request.
+    - step: 17
+      expectation: The confirmation names the original model and quantization.
+    - step: 18
+      expectation: The review includes the expected digest.
+    - step: 19
+      expectation: Cancellation has initial focus.
+    - step: 20
+      expectation: Review only the selected route.
+    - step: 22
+      expectation: Withdrawal leaves the saved prefix alone.
+    - step: 23
+      expectation: Focus returns inside the settings panel.
+    - step: 24
+      expectation: Nothing started on dismissal.
+    results:
+    - 3
+    - 5
+    - 7
+    - 8
+    - 9
+    - 10
+    - 11
+    - 14
+    - 17
+    - 18
+    - 19
+    - 20
+    - 22
+    - 23
+    - 24
+  - id: R2
+    requirement: Keep one task running across view changes and stop the same operation.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-SEL-01
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-CHK-04
+    - UI-FBK-04
+    actions:
+    - 25
+    - 26
+    - 31
+    - 36
+    - 38
+    - 40
+    checkpoints:
+    - step: 27
+      expectation: The confirmation names the original model and quantization.
+    - step: 28
+      expectation: The review includes the expected digest.
+    - step: 29
+      expectation: Cancellation has initial focus.
+    - step: 30
+      expectation: The origin is explicit before transfer.
+    - step: 32
+      expectation: Observe active work.
+    - step: 33
+      expectation: Show exact bytes while the task is active.
+    - step: 34
+      expectation: The progress indicator has a known size.
+    - step: 35
+      expectation: No second transfer may be started.
+    - step: 37
+      expectation: A task remains visible after settings closes.
+    - step: 39
+      expectation: Manage the original task.
+    - step: 41
+      expectation: Cancellation is acknowledged.
+    - step: 42
+      expectation: Resume is explicit.
+    results:
+    - 27
+    - 28
+    - 29
+    - 30
+    - 32
+    - 33
+    - 34
+    - 35
+    - 37
+    - 39
+    - 41
+    - 42
+  - id: R3
+    requirement: Follow a restart through verification, switch models and explicitly recheck a second file.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-SEL-01
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-FBK-04
+    actions:
+    - 43
+    - 44
+    - 48
+    - 52
+    - 54
+    - 56
+    - 61
+    checkpoints:
+    - step: 45
+      expectation: The confirmation names the original model and quantization.
+    - step: 46
+      expectation: The review includes the expected digest.
+    - step: 47
+      expectation: Cancellation has initial focus.
+    - step: 49
+      expectation: Restart after an unusable range is visible.
+    - step: 50
+      expectation: Wait for verification to finish.
+    - step: 51
+      expectation: Verification ran after the last byte.
+    - step: 53
+      expectation: A verified local file can be checked again.
+    - step: 55
+      expectation: An existing file needs its own digest check.
+    - step: 57
+      expectation: The confirmation names the original model and quantization.
+    - step: 58
+      expectation: The review includes the expected digest.
+    - step: 59
+      expectation: Cancellation has initial focus.
+    - step: 60
+      expectation: Disclosure confirms offline checking.
+    - step: 62
+      expectation: Check the chosen local file only.
+    results:
+    - 45
+    - 46
+    - 47
+    - 49
+    - 50
+    - 51
+    - 53
+    - 55
+    - 57
+    - 58
+    - 59
+    - 60
+    - 62
+  - id: R4
+    requirement: Remove only an explicitly confirmed file and keep a failed transfer separate.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-SEL-01
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-BTN-03
+    - UI-FBK-03
+    - UI-FBK-04
+    actions:
+    - 63
+    - 68
+    - 70
+    - 74
+    - 77
+    - 78
+    - 82
+    - 86
+    checkpoints:
+    - step: 64
+      expectation: The confirmation names the original model and quantization.
+    - step: 65
+      expectation: The review includes the expected digest.
+    - step: 66
+      expectation: Cancellation has initial focus.
+    - step: 67
+      expectation: Removal has a separate confirmation.
+    - step: 69
+      expectation: Refused cleanup preserves the file.
+    - step: 71
+      expectation: The confirmation names the original model and quantization.
+    - step: 72
+      expectation: The review includes the expected digest.
+    - step: 73
+      expectation: Cancellation has initial focus.
+    - step: 75
+      expectation: Removal was acknowledged.
+    - step: 76
+      expectation: The selected copy is now absent.
+    - step: 79
+      expectation: The confirmation names the original model and quantization.
+    - step: 80
+      expectation: The review includes the expected digest.
+    - step: 81
+      expectation: Cancellation has initial focus.
+    - step: 83
+      expectation: A range error gives a recovery step.
+    - step: 84
+      expectation: A malformed suffix is not credited.
+    - step: 85
+      expectation: A new decision can retry the file.
+    - step: 87
+      expectation: The first model was never removed.
+    - step: 88
+      expectation: No runtime errors after view changes or errors.
+    results:
+    - 64
+    - 65
+    - 66
+    - 67
+    - 69
+    - 71
+    - 72
+    - 73
+    - 75
+    - 76
+    - 79
+    - 80
+    - 81
+    - 83
+    - 84
+    - 85
+    - 87
+    - 88
+  visual:
+  - check: Long revisions, routes and digests fit the main window and remain selectable
+    method: manual
+    reason: Check Chinese and English, both themes, font endpoints, IME composition and Escape, safe focus, keyboard access and
+      announcements for stopping and transfer errors.
+  native:
+  - check: Private model directory, HTTP suffix, certificate policy, no proxy fallback and guarded publication
+    method: external
+    reason: On matching isolated QA builds run the hosted loopback scenario. In addition verify allowed HTTPS redirects, Settings
+      revision and custom proxy, no direct fallback, exact bytes on disk, pause during pending reads, process restart, local replacement
+      and lock before rename. Confirm only the chosen copy is removed. Check no worker, other window or backup receives these files.
+ui_standard:
+- UI-A11Y-01
+- UI-BTN-01
+- UI-BTN-03
+- UI-BTN-04
+- UI-CHK-01
+- UI-CHK-04
+- UI-DLG-04
+- UI-DLG-06
+- UI-DLG-07
+- UI-FBK-03
+- UI-FBK-04
+- UI-I18N-01
+- UI-INP-01
+- UI-INP-02
+- UI-KEY-01
+- UI-SEL-01

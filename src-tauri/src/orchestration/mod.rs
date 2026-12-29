@@ -107,6 +107,7 @@ pub mod mailbox;
 pub(crate) mod managed_pty;
 mod mcp_recovery;
 mod mobile_handover;
+pub(crate) mod model_artifacts;
 #[cfg(target_os = "linux")]
 pub(crate) mod model_gateway;
 #[cfg(all(test, target_os = "linux"))]

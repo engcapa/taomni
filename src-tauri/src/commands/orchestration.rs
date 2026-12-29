@@ -701,11 +701,24 @@ pub(crate) async fn orchestration_workspace_job(
         .map_err(|_| "orch.error.workspaceJobUnavailable".into())
 }
 
+#[tauri::command]
+pub(crate) async fn orchestration_model_artifacts(
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    request: crate::orchestration::model_artifacts::Request,
+) -> Result<serde_json::Value, String> {
+    let owner = state.core.orchestration.service().clone();
+    crate::orchestration::model_artifacts::execute(owner, window.label(), request)
+        .await
+        .map_err(|e| e.message_key)
+}
+
 pub(super) fn handles(command: &str) -> bool {
     matches!(
         command,
         "orchestration_cli"
             | "orchestration_provider_accounts"
+            | "orchestration_model_artifacts"
             | "orchestration_model_review"
             | "orchestration_pty_review"
             | "orchestration_acp_background"
@@ -739,6 +752,7 @@ pub(super) fn handle(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
     let handler: fn(tauri::ipc::Invoke<tauri::Wry>) -> bool = tauri::generate_handler![
         crate::commands::orchestration::orchestration_cli,
         crate::commands::orchestration::orchestration_provider_accounts,
+        crate::commands::orchestration::orchestration_model_artifacts,
         crate::commands::orchestration::orchestration_model_review,
         crate::commands::orchestration::orchestration_pty_review,
         crate::commands::orchestration::orchestration_acp_background,

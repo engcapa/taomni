@@ -1,3 +1,4 @@
+import { FleetModelArtifacts } from "./FleetModelArtifacts";
 import { FleetLocalOcr } from "./FleetLocalOcr";
 import { FleetWslInventory } from "./FleetWslInventory";
 import { FleetUsageImport } from "./FleetUsageImport";
@@ -140,6 +141,7 @@ export function FleetSettingsModal({ maxConcurrentSlots, onClose, onSave }: Flee
         </div>
 
         <FleetUsageImport />
+        {generation && <FleetModelArtifacts generation={generation} disabled={saving} />}
 
         <div className="border-t border-[var(--taomni-card-border)] pt-3 space-y-2">
           <div className="font-medium text-[var(--taomni-text)]">{t("orchestration.usageProxyMode")}</div>
