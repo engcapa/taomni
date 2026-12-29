@@ -80,7 +80,8 @@ export function subscriptionFixture(
     ...(fixture === "account-review" || fixture === "account-rotation" ? { windowLabel: "main", capabilities: ["provider.accounts"] } : {}),
     ...(usagePricingFixture() ? { capabilities: ["usage-ledger"] } : {}),
     ...(fixture === "subscription-balance" ? { windowLabel: "main", capabilities: ["usage-ledger", "billing.subscription"] } : {}),
-    ...(budgetRenewalFixtureActive() ? { windowLabel: "main", capabilities: ["run.tools"] } : {}),
+    ...(budgetRenewalFixtureActive() ? { windowLabel: "main", capabilities: ["run.tools",
+      ...(new URLSearchParams(window.location.search).get("signedCycle") ? ["billing.boundary"] : [])] } : {}),
     generation: state.generation,
     watermarkSeq: String(state.seq),
     runs: state.runs.map((run) => fixture === "frozen-run" && run.id === "run-billing-1"

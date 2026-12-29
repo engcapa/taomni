@@ -1,4 +1,12 @@
 export const subscriptionEN = {
+  periodLookup: "Check signed cycle dates",
+  periodAbsent: "No unique consecutive pair of signed reports matches this account and plan. You may enter a date manually.",
+  periodFailed: "The signed dates could not be verified. Refresh the budget and check again.",
+  periodPrior: "Previous cycle (v{revision}) · {start} – {end}",
+  periodNext: "Current cycle (v{revision}) · {start} – {end}",
+  periodSelect: "Use the exact end of this signed cycle. I will choose the USD limit separately.",
+  periodChecking: "Checking the two signed cycles…",
+  periodFixed: "The UTC end above is selected. Clear the selection to use a local date.",
   balanceOpen: "Subscription balances",
   balanceClose: "Hide subscription balances",
   balanceHint: "Balances reflect a signed report at a particular time. They do not set a budget or release held funds. Dates are in UTC.",
@@ -38,6 +46,14 @@ export const subscriptionEN = {
 };
 
 export const subscriptionZHCN: typeof subscriptionEN = {
+  periodLookup: "核对签名账期",
+  periodAbsent: "未找到唯一匹配该账户和套餐的连续签名报告，可手动输入日期。",
+  periodFailed: "无法核实签名日期。请刷新预算后重新核对。",
+  periodPrior: "上个账期（v{revision}）· {start} – {end}",
+  periodNext: "本次账期（v{revision}）· {start} – {end}",
+  periodSelect: "使用本次签名账期的准确结束时间，美元限额由我另行填写。",
+  periodChecking: "正在核对两个签名账期…",
+  periodFixed: "已选择上方 UTC 结束时间。取消勾选可改用本地日期。",
   balanceOpen: "订阅权益",
   balanceClose: "收起订阅权益",
   balanceHint: "权益余额来自指定时点的签名报告，不会设置预算或解除冻结。时间均为 UTC。",

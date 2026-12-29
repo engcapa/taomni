@@ -1,5 +1,6 @@
 //! A signed provider balance is a point-in-time statement about a plan.
 //! It cannot price a request, release a reservation, or authorize a new one.
+pub(in crate::orchestration) mod boundary;
 mod comparison;
 mod ledger;
 
@@ -140,6 +141,11 @@ pub(crate) struct Request {
     deny_unknown_fields
 )]
 enum Action {
+    Boundary {
+        run_id: String,
+        scope_key: String,
+        renewal_review: String,
+    },
     History {
         cursor: Option<ledger::Cursor>,
     },
@@ -208,6 +214,8 @@ pub(crate) fn execute(
         let now=now_ms();
         match request.action {
             Action::History{cursor}=>ledger::history(s,cursor),
+            Action::Boundary{run_id,scope_key,renewal_review} =>
+                boundary::offer(s,owner,epoch,now,&run_id,&scope_key,&renewal_review),
             Action::Compare{cycle_ref,revision}=>{
                 let report=ledger::latest(s,&cycle_ref)?.ok_or_else(changed)?;
                 if revision!=report.balance.revision.to_string(){return Err(changed());}

@@ -1,0 +1,221 @@
+id: TC-AGENT-077
+title: Select a verified subscription boundary without releasing pending budget charges
+description: Browser-only date and accounting example. The fixture provides no signing or settlement evidence.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 135
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=budget-renewal&signedCycle=1&pendingTurns=1
+- vault_first_run: qa-agent-077
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-run-tools"]'
+- wait_for: '[data-testid="fleet-budget-target"]'
+- assert_not_visible: '[data-testid="fleet-period-lookup"]'
+- select_option:
+    selector: '[data-testid="fleet-budget-target"]'
+    value: composite
+- wait_for: '[data-testid="fleet-composite-policy"]'
+- select_option:
+    selector: '[data-testid="fleet-composite-policy"]'
+    value: acct:demo|src:codex|env:local|run:*|reset:1546300800000
+- assert_not_visible: '[data-testid="fleet-period-lookup"]'
+- click: '[data-testid="fleet-budget-read"]'
+- assert_text:
+    selector: '[data-testid="fleet-budget-hold-review"]'
+    contains: $1.25 reserved and $0.5 unresolved
+- wait_for: '[data-testid="fleet-period-lookup"]'
+- click: '[data-testid="fleet-period-lookup"]'
+- assert_text:
+    selector: '[data-testid="fleet-period-offer"]'
+    contains: example-plan
+- assert_text:
+    selector: '[data-testid="fleet-period-offer"]'
+    contains: '2099-01-01T00:00:00.987Z'
+- assert_enabled: '[data-testid="fleet-budget-reset-date"]'
+- click: '[data-testid="fleet-period-select"]'
+- assert_disabled: '[data-testid="fleet-budget-reset-date"]'
+- assert_disabled: '[data-testid="fleet-budget-renew-confirm"]'
+- fill:
+    selector: '[data-testid="fleet-limit"]'
+    value: '2'
+- assert_disabled: '[data-testid="fleet-budget-renew"]'
+- click: '[data-testid="fleet-budget-renew-confirm"]'
+- assert_enabled: '[data-testid="fleet-budget-renew"]'
+- click: '[data-testid="fleet-period-select"]'
+- assert_enabled: '[data-testid="fleet-budget-reset-date"]'
+- assert_disabled: '[data-testid="fleet-budget-renew"]'
+- press:
+    selector: '[data-testid="fleet-period-select"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-budget-renew"]'
+- press:
+    selector: '[data-testid="fleet-budget-renew-confirm"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-budget-renew"]'
+- click: '[data-testid="fleet-budget-renew"]'
+- assert_text:
+    selector: '[data-testid="fleet-tools-result"]'
+    contains: Dispatch and resume remain blocked
+- assert_not_visible: '[data-testid="fleet-period-select"]'
+- assert_not_visible: '[data-testid="fleet-budget-renew"]'
+- assert_text:
+    selector: '[data-testid="fleet-budget-warning"]'
+    contains: 80%
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Require a fresh owner review of an expired composite ledger before looking up matching subscription dates.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-SEL-01
+    - UI-DLG-04
+    - UI-I18N-01
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 7
+    - 10
+    - 12
+    - 14
+    checkpoints:
+    - step: 3
+      expectation: A clean browser profile is ready.
+    - step: 5
+      expectation: The active run is available.
+    - step: 8
+      expectation: The main-window budget controls appear.
+    - step: 9
+      expectation: The run-wide policy has no issuer-based choice.
+    - step: 11
+      expectation: The selected run offers its existing composite policies.
+    - step: 13
+      expectation: The user must read this exact expired ledger first.
+    - step: 15
+      expectation: Both held amounts are disclosed before renewal.
+    - step: 16
+      expectation: An exact supported account may request dates.
+    results:
+    - 3
+    - 5
+    - 8
+    - 9
+    - 11
+    - 13
+    - 15
+    - 16
+  - id: R2
+    requirement: Preserve UTC precision and require separate decisions for the boundary and the independent USD limit.
+    ui_standard:
+    - UI-CHK-01
+    - UI-INP-01
+    - UI-INP-02
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-I18N-01
+    actions:
+    - 17
+    - 21
+    - 24
+    - 26
+    - 28
+    checkpoints:
+    - step: 18
+      expectation: The signed plan is identified.
+    - step: 19
+      expectation: The exact milliseconds of the offered end time are visible.
+    - step: 20
+      expectation: Lookup never enables the optional date source by itself.
+    - step: 22
+      expectation: Manual entry is unavailable while signed time is selected.
+    - step: 23
+      expectation: An issuer balance cannot replace the owner-defined USD limit.
+    - step: 25
+      expectation: A separate renewal decision is required.
+    - step: 27
+      expectation: The reviewed holds are confirmed.
+    - step: 29
+      expectation: Deselecting the report returns to manual input.
+    - step: 30
+      expectation: A changed source invalidates the prior decision.
+    results:
+    - 18
+    - 19
+    - 20
+    - 22
+    - 23
+    - 25
+    - 27
+    - 29
+    - 30
+  - id: R3
+    requirement: Renew with reviewed carry and a signed time while preserving admission blocks and threshold history.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-CHK-01
+    - UI-KEY-01
+    - UI-I18N-01
+    actions:
+    - 31
+    - 33
+    - 35
+    checkpoints:
+    - step: 32
+      expectation: A fresh check of the subscription choice does not accept the budget.
+    - step: 34
+      expectation: A new owner decision enables submission.
+    - step: 36
+      expectation: Opening the reviewed period did not release unsettled holds.
+    - step: 37
+      expectation: The previous signed decision is consumed.
+    - step: 38
+      expectation: A second renewal is unavailable.
+    - step: 39
+      expectation: Held charges still count against the manual limit.
+    - step: 40
+      expectation: Switching the source and confirming the new period causes no runtime errors.
+    results:
+    - 32
+    - 34
+    - 36
+    - 37
+    - 38
+    - 39
+    - 40
+  visual:
+  - check: Verify both signed UTC periods and the manual date
+    method: manual
+    reason: Inspect both locales, themes and both font endpoints. Verify Tab, Space, narrow window wrapping and IME through native
+      menu and WebView input separately.
+  native:
+  - check: Signer, account and exact period continuity
+    method: external
+    reason: Use an authorized account with two adjacent reports on the matching primary writer. Try a missing or ambiguous report,
+      a correction without changed amounts, stale generation, relock, a second window and interruption during audit. Check transaction
+      rollback, the selected UTC endpoint, caller-supplied limit and continued holds with on-disk receipts.
+ui_standard:
+- UI-BTN-01
+- UI-BTN-04
+- UI-CHK-01
+- UI-DLG-04
+- UI-I18N-01
+- UI-INP-01
+- UI-INP-02
+- UI-KEY-01
+- UI-SEL-01

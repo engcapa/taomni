@@ -15,6 +15,7 @@ pub(super) struct DispatchHostContext {
     pub acp_documents: std::sync::Arc<super::acp_document::Reviews>,
     pub vault_locked: bool,
     pub vault_epoch: u64,
+    pub instance_id: String,
     pub data_dir: Option<std::path::PathBuf>,
     pub resolved_settings_proxy: Result<Option<String>, String>,
     pub notification_limiter: std::sync::Arc<super::domain_exec::NotificationRateLimiter>,

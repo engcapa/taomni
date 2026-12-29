@@ -5,12 +5,23 @@ use crate::orchestration::{
 };
 
 fn setup(f: &Fixture, confirmed: bool) -> (tempfile::TempDir, OrchestrationService, String) {
+    setup_with_policy(f, confirmed, None)
+}
+
+fn setup_with_policy(
+    f: &Fixture,
+    confirmed: bool,
+    scope: Option<&str>,
+) -> (tempfile::TempDir, OrchestrationService, String) {
     let folder = tempfile::tempdir().unwrap();
     let root = folder.path().canonicalize().unwrap().join("profile");
     crate::orchestration::store::snapshot::Directory::create(&root).unwrap();
     let owner = OrchestrationService::open_persistent(&root, "generation-a").unwrap();
     let dispatch = owner
         .with_store(|s| {
+            if let Some(scope) = scope {
+                s.set_budget_policy(scope, 100, None, 101).unwrap();
+            }
             let (id, epoch) = seeded(s, f, true);
             s.fence_stopped_actor(&id, Some(epoch), &exit(confirmed), 106)
                 .unwrap();
@@ -400,3 +411,6 @@ fn r226_v28_migration_keeps_existing_bills_and_creates_no_inferred_subscription(
     }
     assert_eq!(count(&owner), 0);
 }
+
+#[path = "subscription_boundary_tests.rs"]
+mod boundary_tests;

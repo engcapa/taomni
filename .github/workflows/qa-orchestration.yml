@@ -315,6 +315,13 @@ jobs:
           cargo test --locked --lib orchestration -- --test-threads=1 --show-output \
             2>&1 | tee ../evidence/unit-regressions.log
           grep -F 'temp_index_checkpoint_restores_managed_worktree_and_enforces_r3_03_in_place_guards ... ok' ../evidence/unit-regressions.log
+          grep -F 'r231_signed_dates_do_not_bypass_recovery_for_a_late_policy_without_actor_coverage ... ok' ../evidence/unit-regressions.log
+          grep -F 'r231_signed_boundary_requires_both_consecutive_reports_and_preserves_manual_limit ... ok' ../evidence/unit-regressions.log
+          grep -F 'r231_equal_balance_correction_vault_or_restart_invalidates_boundary_consent ... ok' ../evidence/unit-regressions.log
+          grep -F 'r231_ambiguous_plan_or_unbound_turn_cannot_offer_an_account_period ... ok' ../evidence/unit-regressions.log
+          grep -F 'r231_no_downgrade_to_a_manual_edit_wrong_dates_other_windows_or_mismatched_receipts ... ok' ../evidence/unit-regressions.log
+          grep -F 'r231_signed_alignment_rolls_back_on_audit_failure_and_never_blocks_ordinary_renewal ... ok' ../evidence/unit-regressions.log
+          grep -F 'r231_rejects_a_nonowner_run_and_explicitly_unsupported_dimensions ... ok' ../evidence/unit-regressions.log
           grep -F 'r226_signed_quota_is_separate_from_held_turns_and_never_changes_the_budget ... ok' ../evidence/unit-regressions.log
           grep -F 'r226_invalid_signer_purpose_account_currency_interval_or_full_width_math_has_no_effect ... ok' ../evidence/unit-regressions.log
           grep -F 'r226_revisions_are_monotonic_nonoverlapping_and_immutable_even_for_replace ... ok' ../evidence/unit-regressions.log

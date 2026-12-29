@@ -16343,6 +16343,26 @@ controls:
 - id: fleet-budget-read
   selector: '[data-testid="fleet-budget-read"]'
   kind: interactive
+- id: fleet-period-lookup
+  selector: '[data-testid="fleet-period-lookup"]'
+  kind: interactive
+  optional: true
+- id: fleet-period-offer
+  selector: '[data-testid="fleet-period-offer"]'
+  kind: display
+  optional: true
+- id: fleet-period-none
+  selector: '[data-testid="fleet-period-none"]'
+  kind: display
+  optional: true
+- id: fleet-period-error
+  selector: '[data-testid="fleet-period-error"]'
+  kind: display
+  optional: true
+- id: fleet-period-select
+  selector: '[data-testid="fleet-period-select"]'
+  kind: interactive
+  optional: true
 - id: fleet-budget-reset-date
   selector: '[data-testid="fleet-budget-reset-date"]'
   kind: interactive
@@ -17912,6 +17932,8 @@ R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013
 R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中断回滚、原 WAL 保留和冻结历史。完整归档、三端重启与 Windows 句柄需要相同版本的原生回执。
 
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
+
+R231–R234 `TC-AGENT-077` 复核相邻签名账期、手动限额与在途确认，保留冻结和预警。账期签发及 SQLite 实际重启需独立原生证据。
 
 R226–R230 `TC-AGENT-076` 要求原生主窗口验证空账本、无效输入、刷新重开与键盘焦点，不使用真实签名或凭据。
 

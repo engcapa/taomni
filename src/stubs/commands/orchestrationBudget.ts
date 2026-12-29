@@ -52,6 +52,22 @@ export function budgetRenewalFixtureActive() {
   return new URLSearchParams(window.location.search).get("fleetFixture") === "budget-renewal";
 }
 
+const sampleEnd = Date.UTC(2099, 0, 1) + 987;
+const sampleReview = "f".repeat(64);
+const signedCycle = () => new URLSearchParams(window.location.search).get("signedCycle");
+export function cycleExample(action: Record<string, unknown>) {
+  if (!budgetRenewalFixtureActive() || !signedCycle() || action.runId !== "run-billing-1"
+    || action.scopeKey !== compositeKey || action.renewalReview !== "2".repeat(64)) throw new Error();
+  return {
+    status: "boundary", runId: action.runId, scopeKey: compositeKey, renewalReview: action.renewalReview,
+    boundary: signedCycle() === "absent" ? null : {
+      provider: "codex", accountAlias: "1234567890abcdef", planId: "example-plan",
+      previousStartMs: Date.UTC(2019, 0, 1), startMs: expiredAt, endMs: sampleEnd,
+      previousRevision: "2", revision: "1", review: sampleReview,
+    },
+  };
+}
+
 export function handleAutomationFixture(command: string, params: Record<string, unknown>, requestId: string) {
   if (!budgetRenewalFixtureActive()) return undefined;
   if (command === "trigger.list") return { ok: true, requestId, result: { triggers: [
@@ -107,7 +123,12 @@ export function handleBudgetRenewalFixture(command: string, params: Record<strin
   if (params.renewalReview !== budget.renewalReview) return rejected("orch.error.budgetClosingChanged");
   const carry = !!budget.carryReview;
   if (params.carryReview !== budget.carryReview) return rejected("orch.error.budgetClosingChanged");
-  if (Object.keys(params).length !== (composite ? 6 : 5) + Number(carry) || (composite && params.inheritComposite !== true)
+  const signed = params.subscriptionBoundary as { runId: string; review: string; confirmed: boolean } | undefined;
+  if (signed && (!composite || signedCycle() !== "1" || signed.runId !== "run-billing-1"
+    || signed.review !== sampleReview || signed.confirmed !== true || resetAtMs !== sampleEnd)) {
+    return rejected("orch.error.budgetClosingChanged");
+  }
+  if (Object.keys(params).length !== (composite ? 6 : 5) + Number(carry) + Number(!!signed) || (composite && params.inheritComposite !== true)
     || renewExpectedResetAtMs !== budget.resetAtMs || budget.resetAtMs > Date.now()
     || typeof resetAtMs !== "number" || !Number.isSafeInteger(resetAtMs) || resetAtMs <= Date.now()
     || typeof limitNano !== "string" || !/^[1-9]\d{0,17}$/.test(limitNano)
@@ -130,5 +151,7 @@ export function handleBudgetRenewalFixture(command: string, params: Record<strin
         reservedNano: budget.reservedNano, unknownNano: budget.unknownNano },
     } };
   budgets.set(params.scopeKey, renewed);
-  return { ok: true, requestId, result: projectBudgetHistory(structuredClone(renewed)) };
+  return { ok: true, requestId, result: {
+    ...projectBudgetHistory(structuredClone(renewed)), ...(signed ? { subscriptionBoundaryReview: sampleReview } : {}),
+  } };
 }

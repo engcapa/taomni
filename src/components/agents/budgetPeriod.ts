@@ -31,6 +31,7 @@ export type HistoryRequest = { scopeKey: string; historyBeforeMs: number; histor
 export type EarlierHistory = HistoryPage & HistoryRequest;
 
 export type Budget = HistoryPage & {
+  subscriptionBoundaryReview?: string;
   scopeKey?: string;
   blockReason?: string;
   blocked?: boolean;

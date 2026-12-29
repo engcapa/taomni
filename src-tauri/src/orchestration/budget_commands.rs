@@ -94,6 +94,16 @@ pub(super) fn dispatch(
                     })
                 })
                 .transpose()?;
+            if req.params.get("subscriptionBoundary").is_some()
+                && (req.params.get("renewExpectedResetAtMs").is_none()
+                    || req.params.get("renewalReview").is_none())
+            {
+                return Err(OrchestrationError::new(
+                    ErrorCode::InvalidInput,
+                    false,
+                    "orch.error.invalidBudget",
+                ));
+            }
             let review = req.params.get("renewalReview");
             let carry = req.params.get("carryReview");
             if carry.is_some()
@@ -152,6 +162,7 @@ pub(super) fn dispatch(
                                 | "inheritComposite"
                                 | "renewalReview"
                                 | "carryReview"
+                                | "subscriptionBoundary"
                         )
                     })
                 }) {
@@ -204,6 +215,15 @@ pub(super) fn dispatch(
                         "orch.error.budgetClosingChanged",
                     ));
                 }
+                let boundary = super::billing_receipts::entitlement::boundary::check(
+                    store,
+                    host,
+                    &req.params,
+                    &scope_key,
+                    expected,
+                    next,
+                    now,
+                )?;
                 if let Some(review) = carry.and_then(Value::as_str) {
                     if scope_key.starts_with("acct:") != inherit.is_some() {
                         return Err(OrchestrationError::new(
@@ -231,12 +251,11 @@ pub(super) fn dispatch(
                     )?;
                 }
                 let seq = store.watermark_seq().unwrap_or(0);
-                return Ok((
-                    seq,
-                    super::run_budget::status(store, &scope_key)?,
-                    None,
-                    scope_key,
-                ));
+                let mut receipt = super::run_budget::status(store, &scope_key)?;
+                if let Some(boundary) = boundary {
+                    boundary.record(store, &req.request_id, now, &mut receipt)?;
+                }
+                return Ok((seq, receipt, None, scope_key));
             }
             super::run_budget::configure(store, &scope_key, limit_nano, &req.params)?;
             store.set_budget_policy(&scope_key, limit_nano, reset_at, now)?;

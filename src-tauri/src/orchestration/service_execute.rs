@@ -97,6 +97,7 @@ impl OrchestrationService {
             let mut host_ctx = orch::dispatch_cmd::DispatchHostContext {
                 vault_locked: self.is_vault_locked(),
                 vault_epoch: self.vault_epoch(),
+                instance_id: self.instance_id().to_owned(),
                 data_dir: self.data_dir.clone(),
                 resolved_settings_proxy: resolved_settings_proxy.clone(),
                 notification_limiter: self.notification_limiter.clone(),
@@ -297,6 +298,7 @@ impl OrchestrationService {
         let mut host_ctx = orch::dispatch_cmd::DispatchHostContext {
             vault_locked: self.is_vault_locked(),
             vault_epoch: request_epoch,
+            instance_id: self.instance_id().to_owned(),
             data_dir: self.data_dir.clone(),
             resolved_settings_proxy,
             notification_limiter: self.notification_limiter.clone(),
