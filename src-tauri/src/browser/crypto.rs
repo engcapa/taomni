@@ -26,6 +26,7 @@ fn key_unavailable() -> BrowserError {
 fn key_error(error: local_key::KeyError) -> BrowserError {
     match error {
         local_key::KeyError::Unavailable => key_unavailable(),
+        #[cfg(unix)]
         local_key::KeyError::Permissions => BrowserError::storage("key-permissions"),
     }
 }

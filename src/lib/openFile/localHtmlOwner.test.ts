@@ -47,6 +47,33 @@ function setup() {
 }
 
 describe("Core offline local HTML transactions", () => {
+  it("accepts only the reviewed Mail file and the native read-only reason, with author scripts off", async () => {
+    const { service, transport } = setup();
+    const selected = { ...request, source: "mail-attachment" as const, readOnlyReason: "Mail · read-only copy" };
+    const receipt = { ...grant, source: selected.source, readOnlyReason: selected.source };
+    const doc = { ...preview(), source: selected.source, readOnlyReason: selected.source };
+    transport.grant.mockResolvedValue(receipt);
+    transport.open.mockResolvedValue({ kind: "opened", preview: doc });
+    expect(await service.open(selected)).toMatchObject({ kind: "opened", source: selected.source });
+    expect(service.getSnapshot().documents[0]).toEqual(doc);
+    transport.grant.mockResolvedValueOnce({ ...receipt, path: "/docs/other.html" });
+    expect(await service.open(selected)).toMatchObject({ kind: "failed", detailId: "grant-owner" });
+    transport.grant.mockResolvedValueOnce({ ...receipt, readOnlyReason: selected.readOnlyReason });
+    expect(await service.open(selected)).toMatchObject({ kind: "failed", detailId: "grant-owner" });
+    expect(transport.open).toHaveBeenCalledTimes(1);
+    expect(transport.revoke).toHaveBeenCalledTimes(2);
+    transport.reload.mockResolvedValue({ ...doc, ...preview("a", 2), source: selected.source, readOnlyReason: selected.source, allowScripts: true });
+    await expect(service.reload(doc)).rejects.toMatchObject({ detailId: "invalid-document" });
+    expect(service.getSnapshot().documents[0]).toEqual(doc);
+  });
+
+  it("rejects all Mail requests in detached renderers before prompting the user", async () => {
+    const { service, transport } = setup();
+    transport.attach.mockResolvedValue({ ...lease, label: "html-preview-other" });
+    expect(await service.open({ ...request, source: "mail-attachment" })).toMatchObject({ kind: "failed", detailId: "mail-origin" });
+    expect(transport.grant).not.toHaveBeenCalled();
+  });
+
   it("only reports absence for an explicit checked selection and never publishes it", async () => {
     const { service, transport, notify } = setup();
     transport.open.mockResolvedValue({ kind: "unowned" });

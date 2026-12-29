@@ -17,6 +17,7 @@ use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use tauri::{AppHandle, Emitter, EventTarget, Manager, State, WebviewWindow, WindowEvent};
 
+mod mail;
 #[cfg(test)]
 mod tests;
 mod window;
@@ -48,6 +49,24 @@ enum Request {
         instance: String,
         notice: String,
         accepted: bool,
+    },
+    ReviewMail {
+        instance: String,
+        path: String,
+        request_id: String,
+        language: mail::Language,
+    },
+    ReopenMail {
+        instance: String,
+        id: String,
+        generation: u64,
+    },
+    MailPermission {
+        instance: String,
+    },
+    RevokeMail {
+        instance: String,
+        revision: String,
     },
     Grant {
         instance: String,
@@ -123,6 +142,7 @@ enum Reply {
     Vault(VaultStatus),
     Attached(Lease),
     Granted(LocalGrantSummary),
+    MailPermission(crate::viewer::local_html::owner::mail::Permission),
     Open(Opened),
     Focused(Version),
     Received(DetachedGroup),
@@ -176,6 +196,12 @@ fn operation(owner: &Owner, label: &str, request: Request) -> Result<Reply, Fail
     };
     Ok(match request {
         Request::Attach {} => return Err(denied("native-attach-required")),
+        Request::ReviewMail { .. }
+        | Request::ReopenMail { .. }
+        | Request::MailPermission { .. }
+        | Request::RevokeMail { .. } => {
+            return Err(denied("native-mail-required"));
+        }
         Request::VaultStatus {} | Request::ConfirmCover { .. } => {
             return Err(denied("native-window-required"));
         }
@@ -277,19 +303,33 @@ fn operation(owner: &Owner, label: &str, request: Request) -> Result<Reply, Fail
 
 fn attach(app: &AppHandle, window: &WebviewWindow, owner: &Arc<Owner>) -> Result<Reply, Failure> {
     let (lease, fresh) = owner.attach_native(window.label())?;
+    let mut provisional = None;
     if fresh {
         let captured = lease.clone();
         let weak = Arc::downgrade(owner);
+        let mut changes = owner.watch_mail();
+        let target = EventTarget::labeled(window.label());
+        let app = app.clone();
+        let watch = Arc::new(tauri::async_runtime::spawn(async move {
+            while changes.changed().await.is_ok() {
+                let _ = app.emit_to(target.clone(), "viewer-local-html-mail", ());
+            }
+        }));
+        provisional = Some(watch.clone());
         window.on_window_event(move |event| {
-            if matches!(event, WindowEvent::Destroyed)
-                && let Some(owner) = weak.upgrade()
-            {
-                owner.destroy_native(&captured);
+            if matches!(event, WindowEvent::Destroyed) {
+                watch.abort();
+                if let Some(owner) = weak.upgrade() {
+                    owner.destroy_native(&captured);
+                }
             }
         });
     }
     // Do not leave a lease behind if destruction raced listener registration.
     if !window::allowed(app, window, owner) {
+        if let Some(watch) = provisional {
+            watch.abort();
+        }
         owner.detach(&lease);
         return Err(denied("preview-window"));
     }
@@ -407,13 +447,19 @@ async fn viewer_local_html(
         })?;
         return Ok(Reply::Reloaded(preview));
     }
-    tauri::async_runtime::spawn_blocking(move || operation(&owner, &label, request))
-        .await
-        .map_err(|_| Failure {
-            code: "UNAVAILABLE",
-            detail_id: "preview-worker",
-            retryable: true,
-        })?
+    tauri::async_runtime::spawn_blocking(move || match request {
+        Request::ReviewMail { .. }
+        | Request::ReopenMail { .. }
+        | Request::MailPermission { .. }
+        | Request::RevokeMail { .. } => mail::operation(&app, &window, &owner, request),
+        _ => operation(&owner, &label, request),
+    })
+    .await
+    .map_err(|_| Failure {
+        code: "UNAVAILABLE",
+        detail_id: "preview-worker",
+        retryable: true,
+    })?
 }
 
 pub(super) fn handle(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {

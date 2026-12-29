@@ -16,8 +16,8 @@ pub(super) fn link_caller(app: &AppHandle, window: &WebviewWindow) -> Result<Str
     Ok(label)
 }
 
-/// Detached plugin windows may route web links and scoped attachment grants,
-/// but not manage browser data.
+/// Detached plugin windows may route web links. They cannot issue local
+/// preview grants or manage browser data.
 pub(crate) fn control_shell_label(label: &str) -> bool {
     label == "main" || crate::browser::session::is_detached_label(label)
 }

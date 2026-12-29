@@ -9,6 +9,7 @@ import { localHtmlVaultIpc } from "../ipc/localHtmlVault";
 import { isTauriRuntime } from "../runtime";
 import { viewerReleaseTemp } from "../viewer";
 import { abortHtmlPrompt, useHtmlClosePromptStore } from "./localHtmlClosePrompt";
+import { trackMailPreviews } from "./localHtmlMail";
 import { orderedHtmlReferences, type LocalHtmlOwner } from "./localHtmlOwner";
 import { resetLocalHtmlTabUiState } from "./localHtmlTransferState";
 import { offlineHtml, retireOfflineReceiver } from "./offlineHtml";
@@ -103,6 +104,7 @@ export function trackOfflineHtmlLock(): () => void {
   const native = isTauriRuntime();
   if (native && getCurrentWindow().label !== "main") return () => undefined;
   const observer = new HtmlVaultObserver(offlineHtml, false);
+  const stopMail = native ? trackMailPreviews(offlineHtml) : undefined;
   const refresh = () => { void observer.refresh(); };
   const unsubscribe = useVaultStore.subscribe((current, previous) => {
     if (current.state === "locked" &&
@@ -118,6 +120,7 @@ export function trackOfflineHtmlLock(): () => void {
   }
   return () => {
     unsubscribe();
+    stopMail?.();
     observer.dispose();
     window.removeEventListener("focus", refresh);
   };

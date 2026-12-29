@@ -1,0 +1,86 @@
+id: TC-BV2-OFFLINE-MAIL-002
+title: Inspect Mail HTML access for the current app profile without granting it
+description: >-
+  TASK-01C. Open File opening settings on a clean profile, refresh the permission
+  with the keyboard and reopen Settings. Native uses the real Core owner and
+  profile store. No Mail package, attachment or system prompt is involved.
+modes: [browser, native]
+native_platforms: [Windows]
+covers: [F-FILEOPEN-1, F-MAIL-5, F-BROWSER-1]
+fixtures: [reset_db]
+tags: [p0, regression, local, mail, permissions, keyboard]
+ui_standard: [UI-BTN-04, UI-PAT-14, UI-PAT-15, UI-FOC-03, UI-I18N-01]
+timeout_sec: 100
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: bv2-mail-access
+- click: '[data-testid="side-tab-sessions"]'
+- click: '[data-testid="ribbon-settings"]'
+- wait_for: '[data-testid="settings-panel"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: files and opening}
+- wait_for: '[data-testid="mail-html-permission"][aria-busy="false"]'
+- assert_text: {selector: '[data-testid="mail-html-permission"]', contains: Mail HTML attachments}
+- assert_text: {selector: '[data-testid="mail-html-permission"]', contains: 'read-only, offline and always block scripts'}
+- assert_text: {selector: '[data-testid="mail-html-permission"]', contains: Browser permissions do not apply.}
+- assert_text: {selector: '[data-testid="mail-html-state"]', contains: No access.}
+- assert_disabled: '[data-testid="mail-html-revoke"]'
+- assert_enabled: '[data-testid="mail-html-refresh"]'
+- press: {selector: '[data-testid="mail-html-refresh"]', key: Enter}
+- assert_text: {selector: '[data-testid="mail-html-refreshed"]', contains: Permission refreshed.}
+- assert_focus_on: '[data-testid="mail-html-refresh"]'
+- assert_attribute: {selector: '[data-testid="mail-html-state"]', name: data-state, equals: none}
+- assert_disabled: '[data-testid="mail-html-revoke"]'
+- assert_enabled: '[data-testid="mail-html-refresh"]'
+- screenshot: mail-access-empty.png
+- click: '[data-testid="tab-item"][data-tab-type="settings"] [data-testid="tab-close"]'
+- wait_for: {selector: '[data-testid="settings-panel"]', state: hidden}
+- click: '[data-testid="ribbon-settings"]'
+- wait_for: '[data-testid="settings-panel"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: files and opening}
+- wait_for: '[data-testid="mail-html-permission"][aria-busy="false"]'
+- assert_attribute: {selector: '[data-testid="mail-html-state"]', name: data-state, equals: none}
+- assert_disabled: '[data-testid="mail-html-revoke"]'
+- assert_count: {selector: '[data-testid="mail-html-permission"] [role="alert"]', equal: 0}
+- assert_count: {selector: '[data-testid="html-preview"], [data-testid="html-frame"], [data-testid="confirm-dialog"]', equal: 0}
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: V-01C-EMPTY
+    requirement: The main window describes the permission boundary and offers no grant or withdrawal on a clean profile.
+    ui_standard: [UI-PAT-14, UI-I18N-01]
+    actions: [1, 2, 3, 4, 6]
+    checkpoints:
+    - {step: 8, expectation: File opening settings identifies the Mail HTML attachment permission.}
+    - {step: 9, expectation: The description explains offline read-only previews with scripts blocked.}
+    - {step: 10, expectation: Existing Browser decisions are explicitly separate.}
+    - {step: 11, expectation: No previous access is claimed.}
+    - {step: 12, expectation: Revocation is unavailable without an active decision.}
+    - {step: 13, expectation: The inspection control remains available.}
+    results: [8, 9, 10, 11, 12, 13]
+  - id: V-01C-RECHECK
+    requirement: A keyboard refresh inspects the live profile and leaves the same control ready for the next request.
+    ui_standard: [UI-BTN-04, UI-PAT-15, UI-FOC-03]
+    actions: [14]
+    checkpoints:
+    - {step: 15, expectation: A new permission read completed.}
+    - {step: 16, expectation: Focus rests on Refresh permission.}
+    - {step: 17, expectation: No permission was created.}
+    - {step: 18, expectation: A nonexistent permission still cannot be revoked.}
+    - {step: 19, expectation: Refresh is enabled again.}
+    results: [15, 16, 17, 18, 19]
+  - id: V-01C-REOPEN
+    requirement: Reopening Settings remains an inspection and leaves the profile and attachment views empty.
+    ui_standard: [UI-BTN-04, UI-PAT-14]
+    actions: [21, 23, 25]
+    checkpoints:
+    - {step: 27, expectation: A new Settings instance reads an empty permission.}
+    - {step: 28, expectation: The revoke action remains disabled.}
+    - {step: 29, expectation: There is no stale owner or storage alert.}
+    - {step: 30, expectation: Neither a preview nor an approval was requested.}
+    - {step: 31, expectation: No runtime error occurred.}
+    results: [27, 28, 29, 30, 31]
+  native:
+  - {check: Current main window and profile permission inspection, method: automated, reason: Windows calls Core through the actual viewer owner and profile-state lease.}
+  visual:
+  - {check: Long localized labels and narrow layout, method: manual, reason: Check both themes and font-size endpoints in the current Settings window.}

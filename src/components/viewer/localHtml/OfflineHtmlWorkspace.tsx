@@ -138,7 +138,8 @@ export function OfflineHtmlWorkspace({ owner = offlineHtml, tabStripHost, detach
         aria-labelledby={state.activeId ? `html-tab-${state.activeId}` : undefined}>
         {active ? (
           <LocalHtmlDocument key={active.id} id={active.id} generation={active.generation}
-            path={active.path} source={active.source} readOnlyReason={active.readOnlyReason ?? undefined}
+            path={active.path} source={active.source}
+            readOnlyReason={active.source === "mail-attachment" ? t("html.mailReadOnly") : active.readOnlyReason ?? undefined}
             active preview={active} transferLocked={committing || exiting} allowScripts={active.allowScripts}
             links={links} reload={() => owner.reload(active)} describeFailure={cause => describe(t, cause)} />
         ) : pending ? (
@@ -147,7 +148,9 @@ export function OfflineHtmlWorkspace({ owner = offlineHtml, tabStripHost, detach
             <h2>{t("html.pendingTitle")}</h2>
             <p>{t("html.pendingBody")}</p>
             <code dir="auto" data-testid="html-needs-open-path">{pending.path}</code>
-            {pending.readOnlyReason && <p>{t("html.readOnlyReason", { reason: pending.readOnlyReason })}</p>}
+            {pending.readOnlyReason && <p>{t("html.readOnlyReason", {
+              reason: pending.source === "mail-attachment" ? t("html.mailReadOnly") : pending.readOnlyReason,
+            })}</p>}
             <div className="flex flex-wrap justify-center gap-2">
               <Button data-testid="html-needs-open-remove" disabled={busy} busy={action === "close"}
                 onClick={() => void run("close", [pending.id])}>

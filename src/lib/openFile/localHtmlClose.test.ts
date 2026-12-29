@@ -219,7 +219,7 @@ describe("offline HTML transfer rollback", () => {
 
   it.each(["remote-temp", "mail-attachment"] as const)(
     "cannot overwrite or release a %s source while handing off the read-only copy", async source => {
-      const doc = file("restricted", { source, readOnlyReason: "copy" });
+      const doc = file("restricted", { source, readOnlyReason: source === "mail-attachment" ? source : "copy" });
       const { run, release, detach } = await setup(doc);
       draft(doc);
       const move = run("transfer");

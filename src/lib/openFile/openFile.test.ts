@@ -390,12 +390,39 @@ describe("HTML browser local routing", () => {
     expect(useRecentFilesStore.getState().recentFiles).toEqual([]);
   });
 
-  it("keeps Mail on its reviewed module handoff until Core can approve attachments", async () => {
-    await openFile({ path: "/tmp/mail.htm", source: "mail-attachment" }, { context: "mail-attachment" });
-    expect(htmlMock.openOfflineHtml).not.toHaveBeenCalled();
-    expect(htmlMock.openLocalHtml).toHaveBeenCalledWith(expect.objectContaining({
-      source: "mail-attachment", readOnlyReason: expect.stringContaining("Read-only"),
+  it.each(["htm", "html"])("uses Core's signed Mail handoff for .%s without recents or legacy routing", async extension => {
+    const path = "/tmp/mail." + extension;
+    htmlMock.openOfflineHtml.mockResolvedValueOnce({
+      kind: "opened", source: "mail-attachment", path, previewRef: "preview:mail",
+    });
+    await expect(openFile({ path, source: "mail-attachment" }, { context: "mail-attachment" }))
+      .resolves.toBe("preview:mail");
+    expect(htmlMock.openOfflineHtml).toHaveBeenCalledWith(expect.objectContaining({
+      path, source: "mail-attachment", readOnlyReason: expect.stringContaining("Read-only"),
     }));
+    expect(htmlMock.openLocalHtml).not.toHaveBeenCalled();
+    expect(htmlMock.reuseOfflineHtml).not.toHaveBeenCalled();
+    expect(sftpOpenPath).not.toHaveBeenCalled();
+    expect(useRecentFilesStore.getState().recentFiles).toEqual([]);
+  });
+
+  it.each(["cancelled", "stale"])("a %s Mail review does not report a successful attachment open", async kind => {
+    htmlMock.openOfflineHtml.mockResolvedValueOnce({ kind });
+    await expect(openFile({ path: "/tmp/mail.htm", source: "mail-attachment" },
+      { context: "mail-attachment", mode: "taomni" })).rejects.toThrow();
+    expect(htmlMock.openLocalHtml).not.toHaveBeenCalled();
+    expect(sftpOpenPath).not.toHaveBeenCalled();
+    expect(useRecentFilesStore.getState().recentFiles).toEqual([]);
+  });
+
+  it("a refused Mail preview cannot fall through to a previous browser decision or system handler", async () => {
+    const selection = { path: "/tmp/mail.htm", source: "mail-attachment" as const, readOnlyReason: "Read-only copy" };
+    htmlMock.openOfflineHtml.mockResolvedValueOnce({ kind: "failed", code: "POLICY_DENIED", detail: "Denied by Core" });
+    await expect(openFile(selection, { context: "mail-attachment", mode: "taomni" })).rejects.toThrow("Denied by Core");
+    await expect(openFile(selection, { context: "restore" })).resolves.toBeUndefined();
+    expect(htmlMock.openOfflineHtml).toHaveBeenCalledTimes(1);
+    expect(htmlMock.openLocalHtml).not.toHaveBeenCalled();
+    expect(sftpOpenPath).not.toHaveBeenCalled();
     expect(useRecentFilesStore.getState().recentFiles).toEqual([]);
   });
 

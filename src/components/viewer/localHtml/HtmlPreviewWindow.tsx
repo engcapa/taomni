@@ -8,6 +8,7 @@ import { offlineHtml, receiveOfflineHtml } from "../../../lib/openFile/offlineHt
 import { orderedHtmlReferences } from "../../../lib/openFile/localHtmlOwner";
 import { closeHtmlSelection } from "../../../lib/openFile/localHtmlClose";
 import { HtmlExitParticipant } from "../../../lib/openFile/localHtmlExit";
+import { trackMailPreviews } from "../../../lib/openFile/localHtmlMail";
 import { HtmlVaultObserver } from "../../../lib/openFile/localHtmlVault";
 import { loadLocalHtmlUiState } from "../../../lib/openFile/localHtmlTransferState";
 import { startWindowDrag } from "../../../lib/windowDrag";
@@ -77,6 +78,7 @@ export function HtmlPreviewWindow({ id }: { id: string }) {
       const stopExit = await new HtmlExitParticipant(offlineHtml, true).listen();
       if (disposed) { stopExit(); return; }
       stops.push(stopExit);
+      stops.push(trackMailPreviews(offlineHtml));
       const vault = new HtmlVaultObserver(offlineHtml, true);
       stops.push(() => vault.dispose());
       await vault.listen();

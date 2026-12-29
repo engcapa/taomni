@@ -10,6 +10,7 @@ const KEY_FILE_MAX: u64 = 64;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum KeyError {
     Unavailable,
+    #[cfg(unix)]
     Permissions,
 }
 

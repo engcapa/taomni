@@ -81,6 +81,33 @@ afterEach(() => {
 });
 
 describe("standalone HTML document tabs", () => {
+  it.each(["en", "zh-CN"] as const)("localizes a moved Mail reference and the reopened read-only source in %s", async locale => {
+    setLocale(locale);
+    const report = { ...file("report"), source: "mail-attachment" as const, readOnlyReason: "mail-attachment" };
+    const { id, name, path, source, readOnlyReason, generation } = report;
+    const reopen = vi.fn<LocalHtmlTransport["reopen"]>().mockResolvedValue({
+      ...file(id, 2), source, readOnlyReason,
+    });
+    const owner = new LocalHtmlOwner({
+      ...localHtmlTransport, reopen,
+      attach: async () => ({ label: child, instance: "receiver" }),
+      receiveDetach: async () => ({
+        activeId: id, documents: [{ id, name, path, source, readOnlyReason, generation }],
+      }),
+    });
+    await owner.receiveDetach(child);
+    render(<OfflineHtmlWorkspace owner={owner} detached />);
+    const reason = locale === "en" ? "Mail attachment" : "邮件附件";
+    expect(screen.getByTestId("html-needs-open")).toHaveTextContent(reason);
+    expect(screen.getByTestId("html-needs-open")).not.toHaveTextContent("mail-attachment");
+    expect(reopen).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId("html-needs-open-open"));
+    expect(await screen.findByTestId("html-readonly-reason")).toHaveTextContent(reason);
+    expect(screen.getByTestId("html-readonly-reason")).not.toHaveTextContent("mail-attachment");
+    expect(reopen).toHaveBeenCalledOnce();
+    expect(owner.getSnapshot().documents[0].allowScripts).toBe(false);
+  });
+
   it("binds menu operations to the visible document revision and retires them on unmount", async () => {
     const { close, view } = await setup(["a", "b", "c"]);
     const old = htmlPreviewCommands()!;

@@ -78,7 +78,7 @@ export const browserEn = {
     privateCleanupPending: "Some temporary browser data could not be removed. Reconnect its storage and retry cleanup.",
     modulePermissions: "Module permissions",
     moduleNoGrants: "No module has a saved browser permission.",
-    moduleAttachment: "Open registered HTML attachments (read-only)",
+    moduleAttachment: "Legacy Browser access to read-only HTML attachments",
     moduleSession: "This session",
     modulePersistent: "Until revoked",
     moduleRevoke: "Revoke",

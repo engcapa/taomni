@@ -173,7 +173,7 @@ impl Owner {
         plugins: &PluginRegistry,
         request: MailRequest<'_>,
         current: impl Fn() -> bool,
-        approve: impl FnOnce() -> Option<Allow>,
+        approve: impl FnOnce(&dyn Fn() -> bool) -> Option<Allow>,
     ) -> Result<LocalGrantSummary> {
         if request.target.label != "main"
             || request.caller != request.target.label
@@ -204,9 +204,19 @@ impl Owner {
             .ok_or_else(|| policy("mail-registration"))??;
 
         // No lifecycle, profile, package or file lock survives into the UI.
+        // The duration chooser is a separate dialog. Recheck the original
+        // ticket before either prompt so a stale first response cannot start
+        // another interaction after a revoke, lock or file replacement.
+        let can_prompt = || {
+            if !current() || !fingerprint(request.path).is_ok_and(|file| file == review.expected) {
+                return false;
+            }
+            let state = self.lifecycle();
+            state.verify(request.target).is_ok() && state.mail.valid(&review.ticket)
+        };
         let choice = match review.scope {
             Some(scope) => scope,
-            None => approve().ok_or_else(|| policy("mail-approval-denied"))?,
+            None => approve(&can_prompt).ok_or_else(|| policy("mail-approval-denied"))?,
         };
         if !current() || fingerprint(request.path)? != review.expected {
             return Err(stale("mail-request-changed"));

@@ -332,11 +332,16 @@ export function openFile(target: OpenFileTarget | string, request: OpenFileOptio
       // open. Its older default and toolbar routes still own fresh legacy
       // tabs, but must never duplicate a live or detached Core document.
       const openWith = request.context === "explorer" && request.mode === "taomni";
-      const initial = selection.source === "mail-attachment" ? await openLocalHtml(selection)
-        : fromExplorer && selection.source === "local" && !openWith ? await reuseOfflineHtml(selection)
-        : await openOfflineHtml(selection);
+      const legacyCandidate = fromExplorer && selection.source === "local" && !openWith;
+      const initial = legacyCandidate ? await reuseOfflineHtml(selection) : await openOfflineHtml(selection);
+      if (selection.source === "mail-attachment" &&
+        (!current() || initial.kind === "cancelled" || initial.kind === "stale" || initial.kind === "unowned" ||
+          (initial.kind === "failed" && initial.detailId === "mail-approval-denied"))) {
+        const { t } = await import("../i18n");
+        throw new Error(t("html.mailNotOpened"));
+      }
       if (!current()) return;
-      const outcome = initial.kind === "unowned" ? await openLocalHtml(selection) : initial;
+      const outcome = legacyCandidate && initial.kind === "unowned" ? await openLocalHtml(selection) : initial;
       if (outcome.kind === "failed") throw new Error(outcome.detail);
       if (outcome.kind !== "opened" && outcome.kind !== "reused") return undefined;
       if (!readOnlyReason && input.source !== "remote-temp" && input.source !== "mail-attachment") {

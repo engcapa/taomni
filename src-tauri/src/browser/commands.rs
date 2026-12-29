@@ -388,28 +388,13 @@ pub async fn browser_local_grant(
     request_id: Option<String>,
     language: Option<String>,
 ) -> Result<BrowserLocalGrant, BrowserError> {
-    let label = link_caller(&app, &window)?;
-    // The grant service enforces registered mail-only, read-only, request-bound
-    // handoff for plugin callers; no browser controls or arbitrary path grants.
-    if !control_shell_label(&label)
-        && (!label.starts_with("plugin-") || source != "mail-attachment")
-    {
-        return Err(policy("untrusted-window"));
-    }
-    run(app, move |app, state| {
+    // Keep the optional legacy argument on the wire for older clients.
+    let _ = language;
+    let label = trusted_shell(&app, &window)?;
+    module_approval::check_source(&source)?;
+    run(app, move |_, state| {
         let runtime = &state.core.browser;
         runtime.sync_generation();
-        if source == "mail-attachment" {
-            return module_approval::approved_mail(
-                app,
-                &window,
-                state,
-                &label,
-                &path,
-                request_id.as_deref(),
-                language.as_deref(),
-            );
-        }
         let service = runtime.service_for(&label)?;
         service.local_grant(
             &label,

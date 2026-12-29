@@ -1,18 +1,18 @@
-//! Profile-scoped, user-approved access to already-registered module operations.
-//! An external webview label, a module version, an identity display name or a
-//! future identity is never an authority. The native file grant is produced
-//! only after all mutable bindings are rechecked under the transition gate.
+//! Read, revoke and purge the old Browser identity ledger. The previous
+//! writer is retained only to exercise legacy compatibility in unit tests.
+//! New Mail approvals live exclusively under the offline Core owner.
 use super::*;
+use crate::browser::crypto;
+#[cfg(test)]
 use crate::browser::{
-    crypto,
     local::grant::{self, LocalSource},
     model::BrowserLocalGrant,
 };
 use serde::{Deserialize, Serialize};
 use std::io::Read;
-use taomni_browser_routing::module_grants::{
-    Admission, Duration, Extent, Grant, Key, Ledger, Request,
-};
+#[cfg(test)]
+use taomni_browser_routing::module_grants::{Admission, Duration, Extent, Request};
+use taomni_browser_routing::module_grants::{Grant, Key, Ledger};
 pub(crate) const MAIL_CAP: &str = "mail.attachment-preview";
 pub(crate) const MAIL_MODULE: &str = "taomni-plugin-mail";
 const FILE: &str = "module-grants-v1.sealed";
@@ -73,10 +73,12 @@ fn save_disk(paths: &ProfilePaths, disk: &Ledger) -> Result<(), BrowserError> {
     let dir = crate::browser::paths::ensure_private_dir(paths, None)?;
     crate::browser::download::write_private_atomic(&dir, FILE, &sealed)
 }
+#[cfg(test)]
 #[derive(Clone)]
 pub(crate) struct MailActor {
     pub version: String,
 }
+#[cfg(test)]
 pub(crate) fn mail_actor(
     label: &str,
     registered: Option<&crate::plugin::PluginRecord>,
@@ -99,6 +101,7 @@ pub(crate) fn mail_actor(
         version: r.manifest.version.clone(),
     })
 }
+#[cfg(test)]
 pub(crate) struct Review {
     pub token: String,
     pub needed: bool,
@@ -112,6 +115,7 @@ pub(crate) struct ModuleRow {
     pub grant: Grant,
     pub scope: String,
 }
+#[cfg(test)]
 impl BrowserRuntime {
     fn module_request(
         &self,
@@ -243,6 +247,9 @@ impl BrowserRuntime {
         reg.module_access = book;
         Ok(output)
     }
+}
+
+impl BrowserRuntime {
     /// Called under the runtime transition lock, including on cleanup retry.
     pub(super) fn purge_identity_grants(&self, id: &str) -> Result<(), BrowserError> {
         let mut ledger = read_disk(&self.paths)?;

@@ -59,14 +59,16 @@ function validateReference(doc: LocalHtmlReference): void {
   if (!doc.id || !Number.isSafeInteger(doc.generation) || doc.generation < 1 ||
     !doc.path || !doc.name ||
     !["local", "workspace", "remote-temp", "mail-attachment"].includes(doc.source) ||
-    ((doc.source === "remote-temp" || doc.source === "mail-attachment") && !doc.readOnlyReason)) {
+    (doc.source === "remote-temp" && !doc.readOnlyReason) ||
+    (doc.source === "mail-attachment" && doc.readOnlyReason !== "mail-attachment")) {
     stale("invalid-document");
   }
 }
 
 function validateDocument(doc: LocalHtmlPreview): void {
   validateReference(doc);
-  if (typeof doc.allowScripts !== "boolean") stale("invalid-document");
+  if (typeof doc.allowScripts !== "boolean" ||
+    (doc.source === "mail-attachment" && doc.allowScripts)) stale("invalid-document");
   validatePreviewSession(doc);
   if (!localPreviewHref(doc.url, doc)) stale("invalid-entry");
 }
@@ -340,6 +342,8 @@ export class LocalHtmlOwner {
         const lease = await this.attach(epoch);
         const afterAttach = obsolete();
         if (afterAttach) return afterAttach;
+        const mail = request.source === "mail-attachment";
+        if (mail && (lease.label !== "main" || target)) stale("mail-origin");
         const requestId = request.requestId ?? crypto.randomUUID();
         try {
           const grant = await this.transport.grant(lease, {
@@ -349,7 +353,8 @@ export class LocalHtmlOwner {
           const afterGrant = obsolete();
           if (afterGrant) return afterGrant;
           if (!unused || grant.ownerWindow !== lease.label || grant.source !== request.source ||
-            (request.readOnlyReason && grant.readOnlyReason !== request.readOnlyReason)) stale("grant-owner");
+            (mail ? grant.readOnlyReason !== "mail-attachment" || documentPathKey(grant.path) !== request.documentKey
+              : request.readOnlyReason && grant.readOnlyReason !== request.readOnlyReason)) stale("grant-owner");
           if (target === "existing" && (grant.source !== "local" || documentPathKey(grant.path) !== request.documentKey)) {
             stale("grant-owner");
           }
@@ -480,13 +485,39 @@ export class LocalHtmlOwner {
       if (selected.length === 1) await this.transport.close(this.lease, selected[0]);
       else await this.transport.closeMany(this.lease, selected);
       this.assertCurrent(epoch);
-      const { documents, activeId, pending } = this.state;
-      const current = orderedHtmlReferences(this.state);
-      const keep = (doc: LocalHtmlReference) => !ids.has(doc.id);
-      const refs = current.filter(keep);
-      const index = current.findIndex(doc => doc.id === activeId);
-      const neighbor = refs[Math.min(index, refs.length - 1)];
-      this.publish(documents.filter(keep), activeId && ids.has(activeId) ? neighbor?.id ?? null : activeId, pending?.filter(keep));
+      this.forget(ids);
     });
+  }
+
+  /** A native Mail wakeup may only withdraw existing attachments. It cannot
+   * publish bearers, remove unrelated tabs or select a new document. */
+  refreshMail(current: () => boolean): Promise<readonly LocalHtmlReference[]> {
+    return this.serialize(async epoch => {
+      this.assertCurrent(epoch);
+      const mail = orderedHtmlReferences(this.state).filter(doc => doc.source === "mail-attachment");
+      if (!current() || !mail.length || !this.lease) return [];
+      const lease = this.lease;
+      const active = await this.transport.snapshot(lease);
+      this.assertCurrent(epoch);
+      if (!current()) return [];
+      const waiting = this.state.pending?.some(doc => doc.source === "mail-attachment")
+        ? await this.transport.pending(lease) : [];
+      this.assertCurrent(epoch);
+      if (!current()) return [];
+      const live = new Set([...active, ...waiting].filter(doc => doc.source === "mail-attachment").map(doc => doc.id));
+      const retired = mail.filter(doc => !live.has(doc.id));
+      if (retired.length) this.forget(new Set(retired.map(doc => doc.id)));
+      return retired;
+    });
+  }
+
+  private forget(ids: ReadonlySet<string>): void {
+    const { documents, activeId, pending } = this.state;
+    const current = orderedHtmlReferences(this.state);
+    const keep = (doc: LocalHtmlReference) => !ids.has(doc.id);
+    const refs = current.filter(keep);
+    const index = current.findIndex(doc => doc.id === activeId);
+    const neighbor = refs[Math.min(index, refs.length - 1)];
+    this.publish(documents.filter(keep), activeId && ids.has(activeId) ? neighbor?.id ?? null : activeId, pending?.filter(keep));
   }
 }

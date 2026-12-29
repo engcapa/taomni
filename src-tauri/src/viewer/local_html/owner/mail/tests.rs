@@ -65,8 +65,13 @@ impl Fixture {
     }
 
     fn ask(&self, id: &str, decide: impl FnOnce() -> Option<Allow>) -> Result<LocalGrantSummary> {
-        self.owner
-            .mail_grant(self.data(), &self.plugins, self.req(id), || true, decide)
+        self.owner.mail_grant(
+            self.data(),
+            &self.plugins,
+            self.req(id),
+            || true,
+            |_| decide(),
+        )
     }
 
     fn access(&self) -> Permission {
@@ -216,7 +221,7 @@ fn neither_a_generic_temp_nor_a_registered_path_without_a_signed_mail_actor_can_
                     &f.plugins,
                     request,
                     || true,
-                    || panic!("untrusted")
+                    |_| panic!("untrusted")
                 )
                 .is_err()
         );
@@ -303,7 +308,8 @@ fn approval_loses_to_expiry_revocation_replacement_lock_and_same_version_reactiv
             &f.plugins,
             f.req("first"),
             || alive.get(),
-            || {
+            |can_prompt| {
+                assert!(can_prompt());
                 match edge {
                     "expire" => {
                         f.owner.lifecycle().mail.pending.as_mut().unwrap().1 = Instant::now()
@@ -325,6 +331,7 @@ fn approval_loses_to_expiry_revocation_replacement_lock_and_same_version_reactiv
                     }
                     _ => unreachable!(),
                 }
+                assert!(!can_prompt(), "{edge}");
                 Some(Allow::Persistent)
             },
         );

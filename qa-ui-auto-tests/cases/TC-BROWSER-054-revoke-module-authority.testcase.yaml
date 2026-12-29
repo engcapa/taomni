@@ -44,6 +44,6 @@ verification:
     method: manual
     reason: Runtime layout is separate from permission semantics.
   native:
-  - check: Exercise the signed Mail path, pending delivery and upgrade/identity isolation in TC-BROWSER-053.
+  - check: Exercise signed Mail delivery and pending, upgrade and profile isolation in docs-feature/tao-browser-v2/mail-html-permission.md.
     method: manual
     reason: The preview fixture only proves management UI behavior.

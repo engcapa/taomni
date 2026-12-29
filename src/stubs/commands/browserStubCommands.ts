@@ -469,6 +469,7 @@ export async function invokeBrowser<T = unknown>(command: string, args: Record<s
       return undefined as T;
     }
     case "browser_local_grant":
+      if (args.source === "mail-attachment") throw browserError("POLICY_DENIED", false, "attachment-core-only");
       return grantLocal(args as never) as T;
     case "browser_popup_permissions": {
       const state = loadState();

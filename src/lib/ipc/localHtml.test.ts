@@ -5,6 +5,26 @@ import { localHtmlTransport as transport } from "./localHtml";
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
 describe("offline preview IPC", () => {
+  it("submits only an attachment review or exact reactivation, never a renderer's choice, policy or owner", async () => {
+    vi.mocked(invoke).mockClear();
+    document.documentElement.lang = "zh-CN";
+    try {
+      const lease = { label: "plugin-mail", instance: "instance" };
+      const file = { source: "mail-attachment" as const, requestId: "mail-request", path: "/input/report.htm",
+        readOnlyReason: "not authorized", scope: "persistent", identity: "legacy", allowScripts: true };
+      await transport.grant(lease, file);
+      const old = { ...file, id: "document", generation: 9 };
+      await transport.reopen(lease, old, "fresh");
+      expect(vi.mocked(invoke).mock.calls).toEqual([
+        ["viewer_local_html", { request: { op: "reviewMail", instance: "instance", path: file.path, requestId: file.requestId, language: "zh" } }],
+        ["viewer_local_html", { request: { op: "reopenMail", instance: "instance", id: "document", generation: 9 } }],
+      ]);
+    } finally {
+      document.documentElement.lang = "";
+      vi.mocked(invoke).mockClear();
+    }
+  });
+
   it("sends only the native operation, instance and its narrow inputs", async () => {
     const lease = { label: "another-window", instance: "one" };
     const selection = {

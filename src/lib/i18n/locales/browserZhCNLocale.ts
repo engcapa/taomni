@@ -79,7 +79,7 @@ export const browserZhCN: BrowserLocaleShape = {
     privateCleanupPending: "部分临时浏览数据未能清理。请重新连接保存它的存储设备，然后重试清理。",
     modulePermissions: "模块权限",
     moduleNoGrants: "没有已保存的浏览器模块授权。",
-    moduleAttachment: "打开已登记的只读 HTML 附件",
+    moduleAttachment: "旧版浏览器的只读 HTML 附件授权",
     moduleSession: "仅本次会话",
     modulePersistent: "直至撤销",
     moduleRevoke: "撤销",

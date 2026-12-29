@@ -510,6 +510,12 @@ describe("browser preview IPC stub", () => {
     expect(cleared.failed).toEqual([]);
   });
 
+  it("refuses a Mail attachment via the legacy Browser grant endpoint", async () => {
+    await expect(invokeBrowser("browser_local_grant", {
+      path: "/preview/mail/report.html", source: "mail-attachment", requestId: "mail", language: "en",
+    })).rejects.toMatchObject({ code: "POLICY_DENIED", detailId: "attachment-core-only" });
+  });
+
   it("consumes a local grant through the preview adapter and keeps reload/network updates in tab.local", async () => {
     const open = vi.fn(async (input: { tabId: string; path: string; allowNetwork: boolean; documentGeneration: number }) => ({
       url: `blob:preview-${input.documentGeneration}`,

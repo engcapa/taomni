@@ -66,7 +66,7 @@ export interface LocalHtmlTransport {
   detach(lease: LocalHtmlLease, documents: readonly LocalHtmlVersion[], activeId: string): Promise<void>;
   receiveDetach(lease: LocalHtmlLease): Promise<LocalHtmlGroup>;
   pending(lease: LocalHtmlLease): Promise<LocalHtmlReference[]>;
-  reopen(lease: LocalHtmlLease, version: LocalHtmlVersion, requestId: string): Promise<LocalHtmlPreview>;
+  reopen(lease: LocalHtmlLease, version: LocalHtmlVersion & { source?: LocalHtmlOpenSource }, requestId: string): Promise<LocalHtmlPreview>;
   snapshot(lease: LocalHtmlLease): Promise<LocalHtmlPreview[]>;
   reload(lease: LocalHtmlLease, version: LocalHtmlVersion): Promise<LocalHtmlPreview>;
   close(lease: LocalHtmlLease, version: LocalHtmlVersion): Promise<void>;
@@ -84,6 +84,10 @@ export function cancelLocalHtmlGrant(grantId: string): Promise<void> {
 export const localHtmlTransport: LocalHtmlTransport = {
   attach: () => invoke("viewer_local_html", { request: { op: "attach" } }),
   grant({ instance }, { path, source, requestId, readOnlyReason }) {
+    if (source === "mail-attachment") {
+      const language = document.documentElement.lang.toLowerCase().startsWith("zh") ? "zh" : "en";
+      return invoke("viewer_local_html", { request: { op: "reviewMail", instance, path, requestId, language } });
+    }
     return invoke("viewer_local_html", {
       request: {
         op: "grant", instance, path, source, requestId,
@@ -105,8 +109,9 @@ export const localHtmlTransport: LocalHtmlTransport = {
     } }),
   receiveDetach: ({ instance }) => invoke("viewer_local_html", { request: { op: "receiveDetach", instance } }),
   pending: ({ instance }) => invoke("viewer_local_html", { request: { op: "pending", instance } }),
-  reopen: ({ instance }, { id, generation }, requestId) =>
-    invoke("viewer_local_html", { request: { op: "reopen", instance, id, generation, requestId } }),
+  reopen: ({ instance }, { id, generation, source }, requestId) => source === "mail-attachment"
+    ? invoke("viewer_local_html", { request: { op: "reopenMail", instance, id, generation } })
+    : invoke("viewer_local_html", { request: { op: "reopen", instance, id, generation, requestId } }),
   snapshot: ({ instance }) => invoke("viewer_local_html", { request: { op: "snapshot", instance } }),
   reload: ({ instance }, { id, generation }) =>
     invoke("viewer_local_html", { request: { op: "reload", instance, id, generation } }),

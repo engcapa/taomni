@@ -30,6 +30,17 @@ const grants = new Map<string, Pending>();
 const documents = new Map<string, Live>();
 const references = new Map<string, LocalHtmlReference>();
 let instance: string | null = null;
+let mailRevision: string | undefined;
+
+// Settings-only sample for the browser fixture. The native runtime has no
+// equivalent storage key. Even a populated sample cannot authorize a file.
+const mailSample = "taomni.preview.mail-html-permission.v1";
+function mailPermission() {
+  const value = localStorage.getItem(mailSample);
+  const scope = value === '"persistent"' ? "persistent" : value === '"session"' ? "session" : null;
+  mailRevision ??= token();
+  return { scope, pending: false, active: false, revision: mailRevision + "." + (scope ?? "none") };
+}
 let generation = 0;
 const token = () => crypto.randomUUID().replace(/-/g, "");
 const maxSize = 20 * 1024 * 1024;
@@ -51,6 +62,7 @@ export function suspendOfflineViewer(): void {
 
 function clearSessions(): void {
   instance = null;
+  mailRevision = undefined;
   grants.clear();
   validating.clear();
   for (const { preview } of documents.values()) URL.revokeObjectURL(preview.url);
@@ -201,6 +213,10 @@ async function render(
 
 const fields: Record<string, readonly string[]> = {
   attach: ["op"],
+  reviewMail: ["op", "instance", "path", "requestId", "language"],
+  reopenMail: ["op", "instance", "id", "generation"],
+  mailPermission: ["op", "instance"],
+  revokeMail: ["op", "instance", "revision"],
   grant: ["op", "instance", "path", "source", "requestId", "readOnlyReason"],
   open: ["op", "instance", "grantId", "requestId"],
   reuse: ["op", "instance", "grantId", "requestId"],
@@ -229,6 +245,24 @@ export async function invokeOfflineViewer(input: unknown, authority: Authority):
   if (typeof original !== "string") reject("invalid-operation");
   checkInstance(original, authority);
   switch (op) {
+    // A VFS reservation has no signed native actor or delivery proof.
+    // It must never unlock a preview or inherit the Browser test ledger.
+    case "reviewMail":
+      if (args.language !== "zh" && args.language !== "en") reject("invalid-operation");
+      checkText(requestId, 128, "invalid-request");
+      checkText(path, 4096, "invalid-path");
+      reject("mail-registration");
+    case "reopenMail":
+      if (typeof id !== "string" || !Number.isSafeInteger(version)) reject("invalid-operation");
+      reject("mail-transfer-required");
+    case "mailPermission":
+      return mailPermission();
+    case "revokeMail":
+      if (typeof args.revision !== "string") reject("invalid-operation");
+      if (mailPermission().revision !== args.revision) reject("mail-permission-changed", "STALE_OWNER");
+      localStorage.removeItem(mailSample);
+      mailRevision = token();
+      return null;
     case "grant": {
       checkText(requestId, 128, "invalid-request");
       checkSource(source);

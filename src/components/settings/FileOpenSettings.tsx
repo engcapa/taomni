@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { MAX_OFFICE_OPEN_MIB, validOfficeOpenMiB } from "../../../src-tauri/crates/taomni-plugin-api/frontend/taofficeLimits";
 import { FileText, RotateCcw } from "lucide-react";
 import { AppProxyPanel } from "./AppProxyPanel";
+import { MailHtmlPermission } from "./MailHtmlPermission";
 import { useLocale } from "../../lib/i18n";
 import { openSettingsSection } from "../../lib/settingsNavigation";
 import { isOfficeExtension } from "../../lib/openFile/handlers";
@@ -188,8 +189,8 @@ export function FileOpenSettings() {
       <div className="flex flex-wrap items-center gap-3 rounded border border-[var(--taomni-divider)] bg-[var(--taomni-bg)] p-3">
         <p className="min-w-0 flex-1 text-ui-small text-[var(--taomni-text-muted)]">
           {label(
-            "本地 .html / .htm 文件在浏览器的隔离本地标签中打开。脚本、联网与独立代理现在由「设置 → 浏览器 → 本地 HTML」统一管理。",
-            "Local .html/.htm files open in an isolated browser local tab. Scripts, network access and the dedicated proxy now live in Settings → Browser → Local HTML.",
+            "在「设置 → 浏览器 → 本地 HTML」管理浏览器本地标签的脚本、联网与独立代理。",
+            "Manage scripts, network access and the dedicated proxy for browser local tabs in Settings → Browser → Local HTML.",
           )}
         </p>
         <button
@@ -201,6 +202,8 @@ export function FileOpenSettings() {
           {label("打开浏览器本地 HTML 设置", "Open browser local HTML settings")}
         </button>
       </div>
+
+      <MailHtmlPermission />
 
       <h3 className="mb-3 mt-5 text-ui-body font-semibold">{label("编辑器偏好", "Editor preferences")}</h3>
       <div className="flex flex-wrap items-center gap-5">

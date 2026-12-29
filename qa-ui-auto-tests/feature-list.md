@@ -17587,7 +17587,7 @@ id: F-FILEOPEN-1
 title: Global File Opening and Shared Viewers
 status: implemented
 area: files/viewer
-components: [ViewerShell, LiveWindow, GitSidebar, NotepadEditor, ImageViewer, MarkdownEditor, MarkdownImport, FileOpenSettings]
+components: [ViewerShell, LiveWindow, GitSidebar, NotepadEditor, ImageViewer, MarkdownEditor, MarkdownImport, FileOpenSettings, MailHtmlPermission]
 files:
   - src/lib/i18n/locales/localHtml.ts
   - src/components/viewer/localHtml/**
@@ -17644,6 +17644,11 @@ files:
   - src/lib/openFile/index.ts
   - src/lib/openFile/preferences.ts
   - src/lib/fileOpenTemp.ts
+  - src/components/settings/MailHtmlPermission.tsx
+  - src/lib/openFile/localHtml*.ts
+  - src/stubs/commands/viewerLocalHtml.ts
+  - src-tauri/src/plugin/frontend/mail.rs
+  - src-tauri/src/runtime/local_key.rs
   - src/lib/fileOpenContext.ts
   - src/lib/filePathLinks.ts
   - src/lib/sftpController.ts
@@ -20986,6 +20991,24 @@ controls:
   - id: ai-file-link
     selector: '[data-testid="ai-file-link"]'
     kind: interactive
+  - id: mail-html-permission
+    selector: '[data-testid="mail-html-permission"]'
+    kind: display
+  - id: mail-html-state
+    selector: '[data-testid="mail-html-state"]'
+    kind: display
+  - id: mail-html-native
+    selector: '[data-testid="mail-html-native"]'
+    kind: display
+  - id: mail-html-refreshed
+    selector: '[data-testid="mail-html-refreshed"]'
+    kind: display
+  - id: mail-html-refresh
+    selector: '[data-testid="mail-html-refresh"]'
+    kind: interactive
+  - id: mail-html-revoke
+    selector: '[data-testid="mail-html-revoke"]'
+    kind: interactive
   - id: file-open-local-html-settings
     selector: '[data-testid="file-open-local-html-settings"]'
     kind: interactive
@@ -23373,6 +23396,8 @@ TC-BV2-OFFLINE-LOCK-001 and TC-BV2-OFFLINE-LOCK-002 lock the Vault while a repor
 TC-BV2-OFFLINE-RESTART-001 exercises full Windows shutdown after an explicit discard in main and in the detached report owner. It requires an unchanged recovery entry at the final application prompt, normal application and WebView2 exits, a clean reopen and the original source digest.
 
 TC-BV2-OFFLINE-MAIL-001 opens a real loopback IMAP HTML attachment through its Notepad file association. Check the read-only source, MIME digest and same-path reuse. The last close removes the directory. Reopening must use a fresh copy without adding it to recovery, drafts or recent files. This case leaves HTML preview approval untouched.
+
+TC-BV2-OFFLINE-MAIL-002 inspects the current Core profile in File opening settings and refreshes the empty permission by keyboard on Browser and Windows Native. TC-BV2-OFFLINE-MAIL-003 exercises cancellation, focus and revocation with a management-only Browser sample. The legacy Browser identity grant must neither preauthorize Core nor be removed by Core revocation. Real signed delivery, scope lifetime and cross-window withdrawal require the [Mail HTML native checks](../docs-feature/tao-browser-v2/mail-html-permission.md).
 
 TC-BV2-OFFLINE-SFTP-001 opens a loopback SFTP report from the real attached file browser. Compare the Notepad and offline viewer paths, transfer the preview to a native child, and verify both close orders. Each source and preview pair must share one download until the final close. Require matching bytes and an empty temporary directory after cleanup.
 

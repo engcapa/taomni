@@ -89,6 +89,43 @@ describe("offline VFS authority and resource lifetime", () => {
     expect(await snapshot()).toEqual([preview]);
   });
 
+  it("can withdraw a browser sample without authorizing any real or virtual file or modifying legacy grants", async () => {
+    const key = "taomni.preview.mail-html-permission.v1";
+    const legacy = "taomni.browser.preview.module-grants.v1";
+    localStorage.setItem(legacy, "[{}]");
+    const empty = await send<{ scope: unknown; revision: string }>("mailPermission");
+    expect(empty.scope).toBeNull();
+    localStorage.setItem(key, JSON.stringify("persistent"));
+    const sample = await send<{ scope: unknown; revision: string }>("mailPermission");
+    expect(sample.scope).toBe("persistent");
+    await expect(send("revokeMail", { revision: empty.revision })).rejects.toMatchObject({ code: "STALE_OWNER" });
+    await expect(send("reviewMail", { path, requestId: "review", language: "en" }))
+      .rejects.toMatchObject({ detailId: "mail-registration" });
+    expect(await snapshot()).toEqual([]);
+    await send("revokeMail", { revision: sample.revision });
+    expect(localStorage.getItem(key)).toBeNull();
+    expect(localStorage.getItem(legacy)).toBe("[{}]");
+    expect(await send("mailPermission")).toMatchObject({ scope: null, active: false, pending: false });
+  });
+
+  it("never turns a virtual Mail reservation or a legacy decision into a signed review", async () => {
+    const permission = await send<{ revision: string }>("mailPermission");
+    expect(permission).toEqual({ revision: expect.any(String), scope: null, pending: false, active: false });
+    const review = { op: "reviewMail", instance, path, requestId: "mail", language: "zh" };
+    const reservation = { ...authority, ownsTemp: () => true, isMail: () => true };
+    await expect(invokeOfflineViewer(review, reservation)).rejects.toMatchObject({ detailId: "mail-registration" });
+    for (const field of ["allow", "scope", "legacy", "profile", "identity", "readOnlyReason"]) {
+      await expect(invokeOfflineViewer({ ...review, [field]: "extra" }, reservation))
+        .rejects.toMatchObject({ detailId: "invalid-operation" });
+    }
+    await expect(send("reopenMail", { id: "d", generation: 1 })).rejects.toMatchObject({ detailId: "mail-transfer-required" });
+    await expect(send("revokeMail", { revision: "other" })).rejects.toMatchObject({ detailId: "mail-permission-changed" });
+    await expect(send("revokeMail", { revision: permission.revision })).resolves.toBeNull();
+    await expect(send("revokeMail", { revision: permission.revision })).rejects.toMatchObject({ code: "STALE_OWNER" });
+    expect(await snapshot()).toEqual([]);
+    expect(blobs).toHaveLength(0);
+  });
+
   it("rejects extra authority, direct Mail access, invalid paths and stale window labels", async () => {
     for (const extra of [{ allowScripts: true }, { project: "/preview" }, { owner: "main" }, { allowNetwork: true }]) {
       await expect(grant(extra)).rejects.toMatchObject({ code: "POLICY_DENIED", detailId: "invalid-operation" });

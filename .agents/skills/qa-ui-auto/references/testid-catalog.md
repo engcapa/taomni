@@ -3123,6 +3123,12 @@
 - `[data-testid="ai-chat-drawer"] button[aria-label="History"]` — interactive — F-FILEOPEN-1.file-open-chat-history
 - `xpath=//*[@data-testid="ai-chat-drawer"]//div[text()="QA file path entry"]` — interactive — F-FILEOPEN-1.file-open-chat-thread
 - `[data-testid="ai-file-link"]` — interactive — F-FILEOPEN-1.ai-file-link
+- `[data-testid="mail-html-permission"]` — display — F-FILEOPEN-1.mail-html-permission
+- `[data-testid="mail-html-state"]` — display — F-FILEOPEN-1.mail-html-state
+- `[data-testid="mail-html-native"]` — display — F-FILEOPEN-1.mail-html-native
+- `[data-testid="mail-html-refreshed"]` — display — F-FILEOPEN-1.mail-html-refreshed
+- `[data-testid="mail-html-refresh"]` — interactive — F-FILEOPEN-1.mail-html-refresh
+- `[data-testid="mail-html-revoke"]` — interactive — F-FILEOPEN-1.mail-html-revoke
 - `[data-testid="file-open-local-html-settings"]` — interactive [optional] — F-FILEOPEN-1.file-open-local-html-settings
 
 ## git/diff (F26.1)
