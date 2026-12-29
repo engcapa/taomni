@@ -1,0 +1,506 @@
+id: TC-AGENT-116
+title: Inspect the last complete checks and review counts for a watched PR
+description: A browser fixture supplies a local observation, changed head and unavailable states. No live PR is contacted.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 150
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=run-tools&prChecks=1
+- vault_first_run: qa-agent-116
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-run-tools"]'
+- assert_focus_on: '[data-testid="fleet-limit"]'
+- wait_for: '[data-testid="fleet-pr-checks"]'
+- assert_text:
+    selector: '[data-testid="fleet-pr-checks"]'
+    contains: last complete local poll
+- assert_disabled: '[data-testid="fleet-pr-read"]'
+- fill:
+    selector: '[data-testid="fleet-pr-repository"]'
+    value: example/..
+- fill:
+    selector: '[data-testid="fleet-pr-number"]'
+    value: 09
+- assert_text:
+    selector: '[data-testid="fleet-pr-repository-error"]'
+    contains: owner/name
+- assert_text:
+    selector: '[data-testid="fleet-pr-number-error"]'
+    contains: positive PR number
+- assert_disabled: '[data-testid="fleet-pr-read"]'
+- fill:
+    selector: '[data-testid="fleet-pr-repository"]'
+    value: example/widget
+- fill:
+    selector: '[data-testid="fleet-pr-number"]'
+    value: '9'
+- assert_not_visible: '[data-testid="fleet-pr-repository-error"]'
+- assert_not_visible: '[data-testid="fleet-pr-number-error"]'
+- assert_enabled: '[data-testid="fleet-pr-read"]'
+- press:
+    selector: '[data-testid="fleet-pr-number"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-pr-status"]'
+    contains: Last complete poll
+- assert_focus_on: '[data-testid="fleet-pr-number"]'
+- assert_text:
+    selector: '[data-testid="fleet-pr-head"]'
+    contains: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+- assert_text:
+    selector: '[data-testid="fleet-pr-totals"]'
+    contains: Passed 14 · Needs attention 1 · Pending 1 · Other 1
+- assert_text:
+    selector: '[data-testid="fleet-pr-report"]'
+    contains: different commit · 1
+- assert_text:
+    selector: '[data-testid="fleet-pr-reviews"]'
+    contains: Approved 1 · Changes requested 1
+- assert_text:
+    selector: '[data-testid="fleet-pr-reviews"]'
+    contains: Other commits 3 · Unlinked 1
+- assert_text:
+    selector: '[data-testid="fleet-pr-report"]'
+    contains: Discussion comments 8 · Inline comments 3
+- assert_text:
+    selector: '[data-testid="fleet-pr-range"]'
+    contains: 1–16 of 17
+- assert_text:
+    selector: '[data-testid="fleet-pr-list"]'
+    contains: Failed · Matrix 1
+- assert_text:
+    selector: '[data-testid="fleet-pr-list"]'
+    contains: Running · Matrix 2
+- assert_text:
+    selector: '[data-testid="fleet-pr-list"]'
+    contains: Neutral · Name withheld
+- click: '[data-testid="fleet-pr-next"]'
+- assert_text:
+    selector: '[data-testid="fleet-pr-range"]'
+    contains: 17–17 of 17
+- assert_text:
+    selector: '[data-testid="fleet-pr-list"]'
+    contains: 'Passed · Windows CLI · #117'
+- assert_not_visible: '[data-testid="fleet-pr-next"]'
+- assert_focus_on: '[data-testid="fleet-pr-read"]'
+- click: '[data-testid="fleet-pr-clear"]'
+- assert_not_visible: '[data-testid="fleet-pr-report"]'
+- assert_not_visible: '[data-testid="fleet-pr-head"]'
+- assert_focus_on: '[data-testid="fleet-pr-read"]'
+- fill:
+    selector: '[data-testid="fleet-pr-number"]'
+    value: '10'
+- assert_not_visible: '[data-testid="fleet-pr-status"]'
+- click: '[data-testid="fleet-pr-read"]'
+- assert_text:
+    selector: '[data-testid="fleet-pr-status"]'
+    contains: Waiting for a complete poll
+- assert_not_visible: '[data-testid="fleet-pr-report"]'
+- fill:
+    selector: '[data-testid="fleet-pr-number"]'
+    value: '11'
+- assert_not_visible: '[data-testid="fleet-pr-status"]'
+- click: '[data-testid="fleet-pr-read"]'
+- assert_text:
+    selector: '[data-testid="fleet-pr-status"]'
+    contains: This watch is paused
+- assert_not_visible: '[data-testid="fleet-pr-report"]'
+- fill:
+    selector: '[data-testid="fleet-pr-number"]'
+    value: '12'
+- assert_not_visible: '[data-testid="fleet-pr-status"]'
+- click: '[data-testid="fleet-pr-read"]'
+- assert_text:
+    selector: '[data-testid="fleet-pr-status"]'
+    contains: Consecutive failures · 2
+- assert_not_visible: '[data-testid="fleet-pr-report"]'
+- fill:
+    selector: '[data-testid="fleet-pr-number"]'
+    value: '13'
+- assert_not_visible: '[data-testid="fleet-pr-status"]'
+- click: '[data-testid="fleet-pr-read"]'
+- assert_text:
+    selector: '[data-testid="fleet-pr-status"]'
+    contains: This watch has ended
+- assert_not_visible: '[data-testid="fleet-pr-report"]'
+- fill:
+    selector: '[data-testid="fleet-pr-number"]'
+    value: '14'
+- click: '[data-testid="fleet-pr-read"]'
+- assert_text:
+    selector: '[data-testid="fleet-pr-error"]'
+    contains: Could not verify this watch
+- assert_not_visible: '[data-testid="fleet-pr-report"]'
+- fill:
+    selector: '[data-testid="fleet-pr-number"]'
+    value: '9'
+- click: '[data-testid="fleet-pr-read"]'
+- assert_text:
+    selector: '[data-testid="fleet-pr-range"]'
+    contains: 1–16 of 17
+- fill:
+    selector: '[data-testid="fleet-pr-repository"]'
+    value: example/other
+- assert_not_visible: '[data-testid="fleet-pr-report"]'
+- click: '[data-testid="fleet-tools-close"]'
+- assert_not_visible: '[data-testid="fleet-tools-modal"]'
+- assert_focus_on: '[data-testid="fleet-run-tools"]'
+- open: ${cfg.app.base_url}/?fleetFixture=run-tools&prChecks=changed
+- vault_first_run: qa-agent-116
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-run-tools"]'
+- assert_focus_on: '[data-testid="fleet-limit"]'
+- wait_for: '[data-testid="fleet-pr-checks"]'
+- fill:
+    selector: '[data-testid="fleet-pr-repository"]'
+    value: example/widget
+- fill:
+    selector: '[data-testid="fleet-pr-number"]'
+    value: '9'
+- click: '[data-testid="fleet-pr-read"]'
+- assert_text:
+    selector: '[data-testid="fleet-pr-range"]'
+    contains: 1–16 of 17
+- click: '[data-testid="fleet-pr-next"]'
+- assert_text:
+    selector: '[data-testid="fleet-pr-error"]'
+    contains: Check the repository
+- assert_not_visible: '[data-testid="fleet-pr-report"]'
+- assert_not_visible: '[data-testid="fleet-pr-head"]'
+- click: '[data-testid="fleet-pr-read"]'
+- assert_text:
+    selector: '[data-testid="fleet-pr-range"]'
+    contains: 1–16 of 17
+- press:
+    selector: '[data-testid="fleet-pr-clear"]'
+    key: Space
+- assert_not_visible: '[data-testid="fleet-pr-report"]'
+- press:
+    selector: '[data-testid="fleet-pr-read"]'
+    key: Escape
+- assert_not_visible: '[data-testid="fleet-tools-modal"]'
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Validate both visible fields and read a pre-existing observation from the original task with the keyboard.
+    ui_standard:
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-INP-07
+    - UI-INP-09
+    - UI-KEY-01
+    - UI-KEY-06
+    - UI-BTN-01
+    - UI-DLG-04
+    - UI-A11Y-01
+    - UI-I18N-01
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 7
+    - 12
+    - 13
+    - 17
+    - 18
+    - 22
+    checkpoints:
+    - step: 3
+      expectation: The isolated desktop is ready.
+    - step: 5
+      expectation: The main window owns the task.
+    - step: 8
+      expectation: The existing tools dialog retains its original initial focus.
+    - step: 9
+      expectation: The read-only control is in the root task tools.
+    - step: 10
+      expectation: Inspection does not offer a remote refresh.
+    - step: 11
+      expectation: A missing repository and number cannot select a watch.
+    - step: 14
+      expectation: The field explains a malformed repository.
+    - step: 15
+      expectation: The field explains the invalid number.
+    - step: 16
+      expectation: Invalid targets cannot be read.
+    - step: 19
+      expectation: Validating the repository removes the old explanation.
+    - step: 20
+      expectation: Validating the number removes the old explanation.
+    - step: 21
+      expectation: Only the complete target enables the read.
+    - step: 23
+      expectation: Enter reads a local observation and leaves the watch unchanged.
+    - step: 24
+      expectation: The number keeps focus on keyboard inspection.
+    - step: 25
+      expectation: The exact observed commit is visible.
+    results:
+    - 3
+    - 5
+    - 8
+    - 9
+    - 10
+    - 11
+    - 14
+    - 15
+    - 16
+    - 19
+    - 20
+    - 21
+    - 23
+    - 24
+    - 25
+  - id: R2
+    requirement: Verify commit scope, safe check labels, review event counts, bounded paging, clearing and focus recovery.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-A11Y-03
+    - UI-I18N-01
+    - UI-I18N-04
+    - UI-KEY-01
+    actions:
+    - 35
+    - 40
+    checkpoints:
+    - step: 26
+      expectation: No pending or unknown check is counted as a pass.
+    - step: 27
+      expectation: Old check runs are accounted for separately.
+    - step: 28
+      expectation: Review events remain distinct from approval status.
+    - step: 29
+      expectation: Old and unrelated reviews stay separate.
+    - step: 30
+      expectation: Comments are counted across the PR without rendering remote text.
+    - step: 31
+      expectation: The first page is bounded.
+    - step: 32
+      expectation: Each check shows a textual outcome and only a permitted label.
+    - step: 33
+      expectation: Each check shows a textual outcome and only a permitted label.
+    - step: 34
+      expectation: Each check shows a textual outcome and only a permitted label.
+    - step: 36
+      expectation: The cursor is bound to the same observation.
+    - step: 37
+      expectation: The final page retains the check ID and state.
+    - step: 38
+      expectation: The last page has no cursor.
+    - step: 39
+      expectation: Focus returns to the read control when the last page replaces the next button.
+    - step: 41
+      expectation: Clearing removes all private rows.
+    - step: 42
+      expectation: The commit is withdrawn with the report.
+    - step: 43
+      expectation: The user can read again without leaving the task.
+    results:
+    - 26
+    - 27
+    - 28
+    - 29
+    - 30
+    - 31
+    - 32
+    - 33
+    - 34
+    - 36
+    - 37
+    - 38
+    - 39
+    - 41
+    - 42
+    - 43
+  - id: R3
+    requirement: Keep waiting, pause, failures and termination separate. Recover from an unknown watch without leaving previous
+      results visible.
+    ui_standard:
+    - UI-BTN-01
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-KEY-01
+    - UI-A11Y-02
+    - UI-INP-01
+    - UI-I18N-01
+    actions:
+    - 44
+    - 46
+    - 49
+    - 51
+    - 54
+    - 56
+    - 59
+    - 61
+    - 64
+    - 65
+    - 68
+    - 69
+    - 71
+    - 73
+    checkpoints:
+    - step: 45
+      expectation: Editing withdraws the previous watch state.
+    - step: 47
+      expectation: A missing observation has a distinct explanatory state.
+    - step: 48
+      expectation: No previous checks are reused.
+    - step: 50
+      expectation: Editing withdraws the previous watch state.
+    - step: 52
+      expectation: A missing observation has a distinct explanatory state.
+    - step: 53
+      expectation: No previous checks are reused.
+    - step: 55
+      expectation: Editing withdraws the previous watch state.
+    - step: 57
+      expectation: A missing observation has a distinct explanatory state.
+    - step: 58
+      expectation: No previous checks are reused.
+    - step: 60
+      expectation: Editing withdraws the previous watch state.
+    - step: 62
+      expectation: A missing observation has a distinct explanatory state.
+    - step: 63
+      expectation: No previous checks are reused.
+    - step: 66
+      expectation: A missing task binding offers a local recovery path.
+    - step: 67
+      expectation: Unknown watches cannot display data.
+    - step: 70
+      expectation: A fresh read recovers from the rejected binding.
+    - step: 72
+      expectation: Editing the repository withdraws the observation immediately.
+    - step: 74
+      expectation: The original tools window closes.
+    - step: 75
+      expectation: Focus returns to the task control.
+    results:
+    - 45
+    - 47
+    - 48
+    - 50
+    - 52
+    - 53
+    - 55
+    - 57
+    - 58
+    - 60
+    - 62
+    - 63
+    - 66
+    - 67
+    - 70
+    - 72
+    - 74
+    - 75
+  - id: R4
+    requirement: Reject mixed pages and require a first-page read after a commit changes.
+    ui_standard:
+    - UI-KEY-01
+    - UI-KEY-06
+    - UI-BTN-01
+    - UI-DLG-06
+    - UI-A11Y-02
+    - UI-I18N-01
+    actions:
+    - 76
+    - 77
+    - 79
+    - 81
+    - 82
+    - 85
+    - 86
+    - 87
+    - 89
+    - 93
+    - 95
+    - 97
+    checkpoints:
+    - step: 78
+      expectation: The isolated desktop is ready.
+    - step: 80
+      expectation: The main window owns the task.
+    - step: 83
+      expectation: The existing tools dialog retains its original initial focus.
+    - step: 84
+      expectation: The read-only control is in the root task tools.
+    - step: 88
+      expectation: The first snapshot is complete.
+    - step: 90
+      expectation: The second response identifies a different commit.
+    - step: 91
+      expectation: Reject all rows from a changed commit.
+    - step: 92
+      expectation: Neither commit is presented as authoritative.
+    - step: 94
+      expectation: An explicit new read starts on the first page.
+    - step: 96
+      expectation: Space only clears the local report.
+    - step: 98
+      expectation: Escape dismisses the tools dialog.
+    results:
+    - 78
+    - 80
+    - 83
+    - 84
+    - 88
+    - 90
+    - 91
+    - 92
+    - 94
+    - 96
+    - 98
+  visual:
+  - check: Fields, long commit IDs and localized outcomes
+    method: manual
+    reason: Inspect both themes and locales at minimum and maximum font sizes. Check focus on clear and end of paging, wrapped
+      hashes and indication beyond color. Verify plain Enter on each field, Escape, Space and IME on each platform. No new shortcut
+      or AppKit menu binding.
+  native:
+  - check: Complete recorded PR polling and revocation
+    method: external
+    reason: Use orchestration_native_pr_watch_keeps_only_complete_same_head_reports on the matching hosted build. Verify real IPC
+      in the primary window, deadlines, pause and recovery, the Vault lock boundary, second-window denial and no new run or cursor
+      mutation from the read. A separate approved read-only GitHub repository is required for real API pagination and throttling
+      evidence.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-A11Y-03
+- UI-BTN-01
+- UI-BTN-03
+- UI-BTN-04
+- UI-DLG-04
+- UI-DLG-06
+- UI-DLG-07
+- UI-I18N-01
+- UI-I18N-04
+- UI-INP-01
+- UI-INP-02
+- UI-INP-06
+- UI-INP-07
+- UI-INP-09
+- UI-KEY-01
+- UI-KEY-06

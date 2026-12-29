@@ -25,6 +25,7 @@ import { undoExpiryFixture } from "./orchestrationExpiry";
 import { workerFixture } from "./orchestrationWorker";
 import { acpControlFixture, accountCommand, isolationFixture, streamFixture, ptyFixture } from "./orchestrationAccounts";
 import { wslFixture } from "./orchestrationWsl";
+import { prChecksFixture } from "./orchestrationPrChecks";
 import { branchesFixture } from "./orchestrationBranches";
 import { directoryFixture, subscriptionFixture, SAMPLE_DIFF_LINES } from "./orchestrationSubscription";
 import { cliFixture, localReceiptFixture, resetCliFixture } from "./orchestrationCli";
@@ -268,7 +269,7 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
     const params = req.params ?? {};
     state.seq += 1;
     const now = Date.now();
-
+    if (command === "pr.watch" && params.mode === "checks") return prChecksFixture(params, requestId) as T;
     const isolation = isolationFixture(command, requestId);
     if (isolation) return isolation as T;
     const automationFixture = handleAutomationFixture(command, params, requestId);

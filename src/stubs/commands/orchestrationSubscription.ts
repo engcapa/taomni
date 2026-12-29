@@ -44,6 +44,7 @@ export function subscriptionFixture(
   const textPeer = (workspace ? "9" : mac ? "e" : "d").repeat(64);
   const ptyReview = fixture === "pty-review" || fixture === "pty-follow";
   const multiLine = fixture === "pty-follow" && ptyViewportFixture() ? { ...ptyMultiple, viewport: true as const } : ptyMultiple;
+  const prChecks = fixture === "run-tools" && ["1", "changed"].includes(new URLSearchParams(location.search).get("prChecks") ?? "");
   const branches = fixture === "run-tools" && ["1", "changed"].includes(new URLSearchParams(window.location.search).get("branches") ?? "");
   const directory = fixture === "run-tools" && new URLSearchParams(window.location.search).get("directory") === "1";
   const recovery = fixture === "acp-recovery";
@@ -91,7 +92,8 @@ export function subscriptionFixture(
     // Explicit browser-only renderer fixture. It does not simulate actual
     // provider dispatch or mobile authority.
     ...((recovery || job || databaseReview || fixture === "history-index" || fixture === "checkpoint-quota" || fixture === "run-tools" || fixture === "frozen-run" || fixture === "acp-peer" || textOnly || ptyReview)
-      ? { windowLabel: "main", capabilities: ["run.tools", "run.plan", "document.proposals", ...(directory ? ["fs.list"] : []), ...(branches ? ["git.list_branches"] : [])] } : {}),
+      ? { windowLabel: "main", capabilities: ["run.tools", "run.plan", "document.proposals", ...(directory ? ["fs.list"] : []), ...(branches ? ["git.list_branches"] : []),
+        ...(prChecks ? ["pr.checks"] : [])] } : {}),
     ...(fixture === "archived-run" && new URLSearchParams(window.location.search).get("artifacts") === "1"
       ? { windowLabel: "main", capabilities: ["artifact.retirement",
         ...(new URLSearchParams(location.search).get("cleanup") === "1" ? ["worktree.recovery"] : [])] } : {}),

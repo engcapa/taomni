@@ -7,6 +7,9 @@ use reqwest::Client;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
+mod observe;
+pub(in crate::orchestration) mod report;
+
 const API: &str = "https://api.github.com";
 
 fn segment(s: &str) -> bool {
@@ -24,6 +27,7 @@ pub(super) fn valid_repo(s: &str) -> bool {
 
 #[derive(Default)]
 struct Baseline {
+    snapshot: Option<report::Summary>,
     checks: Option<String>,
     dirty: Option<bool>,
     queued: Option<bool>,
@@ -146,143 +150,28 @@ impl Api<'_> {
 
     async fn pages(&self, path: &str, checks: bool) -> Result<Vec<Value>, Failure> {
         let mut rows = Vec::new();
+        let mut progress = report::Pages::default();
         for page in 1..=10 {
             let mut data = self
                 .get(&format!("{path}?per_page=100&page={page}"))
                 .await?;
-            if checks && !data.is_object() {
-                return Err(Failure::Read);
-            }
+            let last = checks && progress.accept(&data)?;
             let values = if checks {
                 &mut data["check_runs"]
             } else {
                 &mut data
             };
             let items = values.as_array_mut().ok_or(Failure::Read)?;
-            let done = items.len() < 100;
+            if items.len() > 100 {
+                return Err(Failure::Read);
+            }
+            let done = last || items.len() < 100;
             rows.append(items);
             if done {
                 return Ok(rows);
             }
         }
         Err(Failure::Read)
-    }
-
-    async fn observe(
-        &self,
-        watch: &Watch,
-        mut snap: PrPollSnapshot,
-    ) -> Result<(PrPollSnapshot, Baseline), Failure> {
-        if !valid_repo(&watch.repo) || watch.number <= 0 {
-            return Err(Failure::Read);
-        }
-        let root = format!("/repos/{}", watch.repo);
-        let pr = format!("{root}/pulls/{}", watch.number);
-        // A PR ETag does not cover checks and reviews. Read all three at the scheduled deadline.
-        let body = self.get(&pr).await?;
-        let head = body
-            .pointer("/head/sha")
-            .and_then(Value::as_str)
-            .filter(|v| segment(v))
-            .ok_or(Failure::Read)?;
-        snap.head_oid = head.to_string();
-        snap.check_event_head_oid = head.to_string();
-        if body["state"] == "closed" || body["merged"] == true {
-            snap.merged_or_closed = Some(
-                if body["merged"] == true {
-                    "merged"
-                } else {
-                    "closed"
-                }
-                .into(),
-            );
-            return Ok((snap, Baseline::default()));
-        }
-        if body["state"] != "open" {
-            return Err(Failure::Read);
-        }
-        let runs = self
-            .pages(&format!("{root}/commits/{head}/check-runs"), true)
-            .await?;
-        let reviews = self.pages(&format!("{pr}/reviews"), false).await?;
-        let issue = self
-            .pages(&format!("{root}/issues/{}/comments", watch.number), false)
-            .await?;
-        let inline = self.pages(&format!("{pr}/comments"), false).await?;
-        // Check all secondary observations against a final authoritative head.
-        // A mid-poll head transition fences old plans immediately, without
-        // claiming that partial check/comment pages belong to the new head.
-        let final_body = self.get(&pr).await?;
-        let final_head = final_body
-            .pointer("/head/sha")
-            .and_then(Value::as_str)
-            .filter(|v| segment(v))
-            .ok_or(Failure::Read)?;
-        if final_body["state"] == "closed" || final_body["merged"] == true {
-            snap.head_oid = final_head.to_string();
-            snap.merged_or_closed = Some(
-                if final_body["merged"] == true {
-                    "merged"
-                } else {
-                    "closed"
-                }
-                .into(),
-            );
-            return Ok((snap, Baseline::default()));
-        }
-        if final_body["state"] != "open" {
-            return Err(Failure::Read);
-        }
-        if final_head != head {
-            return Err(Failure::HeadMoved(final_head.to_string()));
-        }
-        let mut states = Vec::new();
-        let mut failed = false;
-        for row in runs {
-            if row["head_sha"] != head {
-                continue;
-            }
-            let status = row["status"].as_str().ok_or(Failure::Read)?;
-            let conclusion = row["conclusion"].as_str().unwrap_or("");
-            snap.checks_pending |= status != "completed";
-            failed |= matches!(
-                conclusion,
-                "failure" | "timed_out" | "action_required" | "cancelled"
-            );
-            states
-                .push(serde_json::json!([row["id"], row["name"], status, conclusion]).to_string());
-        }
-        states.sort();
-        let hash = hex::encode(Sha256::digest(states.join("\n").as_bytes()));
-        let before = &watch.baseline;
-        snap.checks_changed = before.checks.as_ref().map_or(failed, |v| v != &hash);
-        let dirty = final_body["mergeable_state"]
-            .as_str()
-            .filter(|s| *s != "unknown")
-            .map(|s| s == "dirty")
-            .or(before.dirty);
-        snap.conflict_changed = dirty.unwrap_or(false) != before.dirty.unwrap_or(false);
-        // Only use an explicit queue field when the API exposes it.
-        let queued = final_body
-            .get("merge_queue_entry")
-            .map(|v| !v.is_null())
-            .or(before.queued);
-        snap.merge_queue_changed = queued.unwrap_or(false) != before.queued.unwrap_or(false);
-        let mut cursor = CommentCursor::decode(watch.cursor.as_deref())?;
-        snap.new_comments = advance_comments(reviews, &mut cursor.review)?
-            + advance_comments(issue, &mut cursor.issue)?
-            + advance_comments(inline, &mut cursor.inline)?;
-        if snap.new_comments > 0 {
-            snap.review_cursor = Some(cursor.encode());
-        }
-        Ok((
-            snap,
-            Baseline {
-                checks: Some(hash),
-                dirty,
-                queued,
-            },
-        ))
     }
 
     async fn poll(&self, w: &Watch) -> (PrPollSnapshot, Baseline) {
@@ -403,6 +292,7 @@ pub(super) async fn sweep(
                 cursor: r.get(4)?,
                 revision: r.get(5)?,
                 baseline: Baseline {
+                    snapshot:None,
                     checks: r.get(6)?,
                     dirty: r.get(7)?,
                     queued: r.get(8)?,
@@ -480,7 +370,7 @@ pub(super) async fn sweep(
         } else {
             now.max(super::store::now_ms())
         };
-        let recorded = service.commit(|s| {
+        let recorded = service.commit_then(|s| {
             let current: bool = s
                 .conn
                 .query_row(
@@ -538,6 +428,11 @@ pub(super) async fn sweep(
                 None
             };
             Ok(Some(revision))
+        },|result|{
+            if let Some(revision)=result {
+                service.pr_reports.publish(service,&watch,revision,baseline.snapshot,epoch,delay_origin);
+            }
+            Ok(result)
         });
         if let Ok(Some(revision)) = recorded {
             polled += 1;

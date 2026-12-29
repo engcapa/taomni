@@ -14,6 +14,7 @@ import { limitEN, limitZHCN } from "./orchestrationLimit";
 import { calendarEN, calendarZHCN } from "./orchestrationCalendar";
 import { safetyEN, safetyZHCN } from "./orchestrationSafety";
 import { importEN, importZHCN } from "./orchestrationImport";
+import { prChecksEN, prChecksZHCN } from "./orchestrationPrChecks";
 import { checkpointEN, checkpointZHCN } from "./orchestrationCheckpoint";
 import { expiryEN, expiryZHCN } from "./orchestrationExpiry";
 import { notesEN, notesZHCN } from "./orchestrationNotes";
@@ -30,6 +31,7 @@ export const automationEN = {
   ...calendarEN,
   ...safetyEN,
   ...importEN,
+  ...prChecksEN,
   ...checkpointEN,
   ...expiryEN,
   ...jobEN,
@@ -289,6 +291,7 @@ export const automationZHCN = {
   ...calendarZHCN,
   ...safetyZHCN,
   ...importZHCN,
+  ...prChecksZHCN,
   ...checkpointZHCN,
   ...expiryZHCN,
   ...jobZHCN,

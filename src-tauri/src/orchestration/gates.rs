@@ -343,7 +343,14 @@ impl OrchestrationStore {
                 (allow_main_private
                     && window_label == "main"
                     && !self.conn.is_readonly("main").unwrap_or(true))
-                .then(|| "usage.dispatchAttribution".to_owned()),
+                .then(|| {
+                    [
+                        "usage.dispatchAttribution".to_owned(),
+                        "pr.checks".to_owned(),
+                    ]
+                })
+                .into_iter()
+                .flatten(),
             )
             .collect(),
             generation: self.generation.clone(),

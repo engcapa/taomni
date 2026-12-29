@@ -16710,6 +16710,70 @@ controls:
 - id: fleet-restore
   selector: '[data-testid="fleet-restore"]'
   kind: interactive
+- id: fleet-pr-repository
+  selector: '[data-testid="fleet-pr-repository"]'
+  kind: interactive
+  optional: true
+- id: fleet-pr-number
+  selector: '[data-testid="fleet-pr-number"]'
+  kind: interactive
+  optional: true
+- id: fleet-pr-read
+  selector: '[data-testid="fleet-pr-read"]'
+  kind: interactive
+  optional: true
+- id: fleet-pr-next
+  selector: '[data-testid="fleet-pr-next"]'
+  kind: interactive
+  optional: true
+- id: fleet-pr-clear
+  selector: '[data-testid="fleet-pr-clear"]'
+  kind: interactive
+  optional: true
+- id: fleet-pr-checks
+  selector: '[data-testid="fleet-pr-checks"]'
+  kind: display
+  optional: true
+- id: fleet-pr-status
+  selector: '[data-testid="fleet-pr-status"]'
+  kind: display
+  optional: true
+- id: fleet-pr-head
+  selector: '[data-testid="fleet-pr-head"]'
+  kind: display
+  optional: true
+- id: fleet-pr-range
+  selector: '[data-testid="fleet-pr-range"]'
+  kind: display
+  optional: true
+- id: fleet-pr-report
+  selector: '[data-testid="fleet-pr-report"]'
+  kind: display
+  optional: true
+- id: fleet-pr-reviews
+  selector: '[data-testid="fleet-pr-reviews"]'
+  kind: display
+  optional: true
+- id: fleet-pr-totals
+  selector: '[data-testid="fleet-pr-totals"]'
+  kind: display
+  optional: true
+- id: fleet-pr-list
+  selector: '[data-testid="fleet-pr-list"]'
+  kind: display
+  optional: true
+- id: fleet-pr-error
+  selector: '[data-testid="fleet-pr-error"]'
+  kind: display
+  optional: true
+- id: fleet-pr-repository-error
+  selector: '[data-testid="fleet-pr-repository-error"]'
+  kind: display
+  optional: true
+- id: fleet-pr-number-error
+  selector: '[data-testid="fleet-pr-number-error"]'
+  kind: display
+  optional: true
 - id: fleet-pr-preview
   selector: '[data-testid="fleet-pr-preview"]'
   kind: interactive
@@ -18874,6 +18938,8 @@ R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013
 R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中断回滚、原 WAL 保留和冻结历史。完整归档、三端重启与 Windows 句柄需要相同版本的原生回执。
 
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
+
+R426–R430 的 TC-AGENT-116 覆盖原任务中关注的 PR 检查分页、当前提交与其他评审分列、错误和旧页撤回。真实 IPC、轮询回执、Vault 及 GitHub 接口行为需独立取证。
 
 R421–R425 的 TC-AGENT-115 覆盖 Windows LPAC 受审临时副本的可选主窗口多选、逐项同意、撤销、错摘要和最终批准。真实文件选择、受保护 DACL、LPAC 逐项读取、Vault 锁定终止与 Job 清理待同提交托管证据。
 

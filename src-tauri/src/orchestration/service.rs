@@ -40,6 +40,7 @@ pub struct OrchestrationService {
     pub(super) session_grants: Mutex<super::session_grants::Grants>,
     pub(super) sqlite_object_read: Mutex<()>,
     pub(super) acp_documents: Arc<super::acp_document::Reviews>,
+    pub(super) pr_reports: super::pr_poll::report::Reports,
     pub(super) cost_reports: super::cost_report::Reports,
     pub(super) personal_mail: super::personal_mail::Manager,
     pub(super) model_artifacts: super::model_artifacts::Manager,
@@ -99,6 +100,7 @@ impl OrchestrationService {
             period_scans: Default::default(),
             billing_review: Mutex::default(),
             acp_documents: Default::default(),
+            pr_reports: Default::default(),
             cost_reports: Default::default(),
             personal_mail: Default::default(),
             model_artifacts: Default::default(),
@@ -154,6 +156,7 @@ impl OrchestrationService {
             period_scans: Default::default(),
             billing_review: Mutex::default(),
             acp_documents: Default::default(),
+            pr_reports: Default::default(),
             cost_reports: Default::default(),
             personal_mail: Default::default(),
             model_artifacts: Default::default(),
@@ -206,6 +209,7 @@ impl OrchestrationService {
             period_scans: Default::default(),
             billing_review: Mutex::default(),
             acp_documents: Default::default(),
+            pr_reports: Default::default(),
             cost_reports: Default::default(),
             personal_mail: Default::default(),
             model_artifacts: Default::default(),
@@ -444,6 +448,7 @@ impl OrchestrationService {
         self.pty_sessions.revoke();
         self.worker_sessions.revoke();
         self.acp_documents.revoke();
+        self.pr_reports.revoke();
         self.cost_reports.revoke();
         self.period_scans.revoke();
         self.personal_mail.revoke();
@@ -587,6 +592,7 @@ impl OrchestrationService {
         self.pty_sessions.revoke();
         self.worker_sessions.revoke();
         self.acp_documents.revoke();
+        self.pr_reports.revoke();
         self.cost_reports.revoke();
         self.period_scans.revoke();
         self.personal_mail.revoke();

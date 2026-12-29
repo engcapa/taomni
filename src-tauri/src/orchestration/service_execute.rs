@@ -190,6 +190,16 @@ impl OrchestrationService {
         #[cfg(not(target_os = "linux"))]
         let pin = None;
         let now = now_ms();
+        // A watch report contains private, revocable metadata. Bypass
+        // mutation receipts so replay cannot revive a prior observation.
+        if request.command == "pr.watch" && request.params["mode"] == "checks" {
+            return match orch::pr_poll::report::execute(self, principal, &request, request_epoch) {
+                Ok((seq, result)) => {
+                    OrchestrationResponse::success(request.request_id, seq, result, None)
+                }
+                Err(err) => OrchestrationResponse::failure(request.request_id, err, None),
+            };
+        }
         if request.command == "pr.delivery" {
             return match self.delivery(principal, &request, request_epoch) {
                 Ok((seq, result)) => {

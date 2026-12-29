@@ -13,6 +13,7 @@ import { Button } from "../ui/Button";
 import { Modal } from "../ui/Modal";
 import { FleetCompositeBudget } from "./FleetCompositeBudget";
 import { FleetDocxRead } from "./FleetDocxRead";
+import { FleetPrChecks, usePrInputs } from "./FleetPrChecks";
 import { FleetBranchList } from "./FleetBranchList";
 import { FleetDirectory } from "./FleetDirectory";
 import { FleetFileStat } from "./FleetFileStat";
@@ -30,7 +31,7 @@ export { nanoUsd };
 const field = "w-full rounded border border-[var(--taomni-card-border)] bg-[var(--taomni-bg)] p-2 text-[var(--taomni-text)]";
 export function FleetRunTools({ run, task, onClose }: Props) {
   const t = useT();
-  const { generation, connected, tasks, windowLabel, refresh } = useOrchestrationStore();
+  const { generation, connected, tasks, windowLabel, refresh, capabilities } = useOrchestrationStore();
   const [amount, setAmount] = useState("");
   const [turn, setTurn] = useState("");
   const [turnMode, setTurnMode] = useState("strict");
@@ -56,6 +57,7 @@ export function FleetRunTools({ run, task, onClose }: Props) {
   const locked = useVaultStore((s) => s.requiresUnlock || s.transitionPending || s.state === "locked");
   const [repoId, setRepoId] = useState("");
   const [number, setNumber] = useState("");
+  const pr = usePrInputs(repoId, number);
   const [schedule, setSchedule] = useState("");
   const [message, setMessage] = useState("");
   const [messageScope, setMessageScope] = useState<string>();
@@ -445,8 +447,9 @@ export function FleetRunTools({ run, task, onClose }: Props) {
         </div>
         {!task.parentTaskId && <div className="space-y-2">
           <label className="block">{t("orchestration.prRepo")}
-            <input className={field} value={repoId} onChange={(e) => { setRepoId(e.target.value); setDelivery(undefined); }} />
+            <input {...pr.repository} data-testid="fleet-pr-repository" value={repoId} onChange={(e) => { setRepoId(e.target.value); setDelivery(undefined); }} />
           </label>
+          {pr.repoHint}
           <details data-testid="fleet-delivery">
             <summary>{t("orchestration.delivery")}</summary>
             <p>{t("orchestration.deliveryNote")}</p>
@@ -471,13 +474,19 @@ export function FleetRunTools({ run, task, onClose }: Props) {
             </div>}
           </details>
           <label className="block">{t("orchestration.prNumber")}
-            <input className={field} inputMode="numeric" value={number} onChange={(e) => setNumber(e.target.value)} />
+            <input {...pr.number} data-testid="fleet-pr-number" inputMode="numeric" value={number} onChange={(e) => setNumber(e.target.value)} />
           </label>
-          <fieldset className="flex flex-wrap gap-2" disabled={!/^[\w.-]+\/[\w.-]+$/.test(repoId) || !/^[1-9]\d{0,9}$/.test(number)}>
+          {pr.numberHint}
+          <fieldset className="flex flex-wrap gap-2" disabled={!repoId || !number || pr.repository["aria-invalid"] || pr.number["aria-invalid"]}>
             <Button disabled={!preview} onClick={() => void watch("start")}>{t("orchestration.watchStart")}</Button>
             <Button onClick={() => void watch("pause")}>{t("orchestration.watchPause")}</Button>
             <Button onClick={() => void watch("resume")}>{t("orchestration.watchResume")}</Button>
           </fieldset>
+          {!busy && connected && !locked && windowLabel === "main" && capabilities.includes("pr.checks")
+            && (run.state === "active" || run.state === "settled") && <FleetPrChecks
+              key={JSON.stringify([generation, epoch, runId, run.state, task.id, task.revision, repoId, number])}
+              generation={generation} epoch={epoch} runId={runId} taskId={task.id} revision={task.revision}
+              repoId={repoId} number={number} readButton={pr.readButton} />}
         </div>}
         {ready && task.requestedScope?.includes("worktree:write") && <div className="space-y-2">
           <p>{t("orchestration.cronBudgetBinding", { scope: triggerScope })}</p>
