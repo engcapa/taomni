@@ -66,6 +66,16 @@ class BudgetedPage:
         self._target = target
         self._deadline = deadline
 
+    def _cdp_target(self, value):
+        # Playwright checks the concrete Page/Frame type before converting
+        # arguments. Keep the time limit on the call and on its result.
+        if not isinstance(value, BudgetedPage):
+            return value
+        value._deadline.remaining()
+        if value._deadline is not self._deadline:
+            raise ValueError("CDP target belongs to another case")
+        return value._target
+
     def __getattr__(self, name):
         target = getattr(self._target, name)
         if not callable(target):
@@ -78,6 +88,9 @@ class BudgetedPage:
             if "timeout" in kwargs:
                 timeout = kwargs["timeout"]
                 kwargs["timeout"] = min(timeout or remaining * 1000, remaining * 1000)
+            if name == "new_cdp_session":
+                args = tuple(self._cdp_target(value) for value in args)
+                kwargs = {key: self._cdp_target(value) for key, value in kwargs.items()}
             if name == "wait_for_timeout":
                 args = (min(args[0], remaining * 1000), *args[1:])
             result = target(*args, **kwargs)
