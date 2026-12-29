@@ -364,8 +364,10 @@ gh workflow run qa-ui-auto-platforms.yml --ref "$(git branch --show-current)" \
 Check that the branch still names this commit, all three groups contain the
 same 50 IDs and each has 50 terminal results. Measure from workflow creation
 to completion, including queues, build checks and aggregation. Report warm
-runtime hits separately from cold builds. This exact sample does not replace
-the mandatory suites or establish a bound for arbitrary sets of 50 cases.
+runtime hits separately from cold builds. Add `-f vendor_cache=rebuild-runtime`
+to reuse Cargo dependencies and force fresh app builds without reading or
+writing reusable app archives. This sample does not replace mandatory suites
+or establish a bound for arbitrary sets of 50 cases.
 
 For an exact manual Release selection pinned to the workflow commit, auto
 sharding keeps eligible ARM64 groups up to 20 estimated minutes on the build

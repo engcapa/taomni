@@ -469,6 +469,34 @@ class NightlyAndCachePipelineTests(unittest.TestCase):
         workflow_text = (ROOT / '.github/workflows/qa-ui-auto-platforms.yml').read_text()
         self.assertIn("vendor_cache: {type: string, default: 'true'}", workflow_text)
 
+    def test_cold_runtime_experiment_preserves_cargo_and_invocation_evidence(self):
+        option = self.platforms[True]["workflow_dispatch"]["inputs"]["vendor_cache"]
+        self.assertEqual(option["default"], "true")
+        self.assertIn("rebuild-runtime", option["description"])
+        jobs = self.platforms["jobs"]
+        hint = next(s for s in jobs["plan"]["steps"] if s.get("id") == "arm64-hint")
+        self.assertIn("inputs.vendor_cache != 'rebuild-runtime'", hint["if"])
+        for job in ("build-linux", "build-windows", "build-macos", "macos-hosts",
+                    "execute-macos-native", "native-contracts"):
+            self.assertEqual(jobs[job]["with"]["vendor_cache"], "${{ inputs.vendor_cache }}")
+        entry = self.entry["jobs"]["entry"]
+        self.assertIn("inputs.vendor_cache != 'false'", entry["env"]["QA_VENDOR_CACHE"])
+        steps = {s["id"]: s for s in entry["steps"] if "id" in s}
+        self.assertIn("inputs.vendor_cache != 'rebuild-runtime'", steps["reusable-key"]["if"])
+        key = "steps.reusable-key.outputs.key != ''"
+        for step in ("branch-runtime", "reusable-runtime-cache", "reusable-runtime", "publish-branch-runtime"):
+            self.assertIn(key, steps[step]["if"])
+        self.assertIn(key, self.step(self.entry, "Save the reusable runtime cache")["if"])
+        self.assertIn("steps.branch-runtime.outputs.run-id != ''", steps["branch-runtime-download"]["if"])
+        build = self.step(self.entry, "Build and export the verified native runtime")
+        self.assertEqual(build["if"], "env.QA_DO_BUILD == 'true'")
+        self.assertIn(key + " && '--reusable-archive qa-build-output/reusable-runtime/reusable.tar.gz' || ''", build["run"])
+        self.assertIn("--archive qa-build-output/runtime.tar.gz", build["run"])
+        self.assertEqual(steps["runtime-upload"]["if"], build["if"])
+        for step in ("branch-cargo-key", "branch-cargo", "branch-cargo-restore", "runtime-upload"):
+            self.assertNotIn("reusable-key", steps[step]["if"])
+            self.assertNotIn("rebuild-runtime", steps[step]["if"])
+
     def test_independent_tool_contract_groups_run_after_a_prior_group_failure(self):
         jobs = yaml.safe_load((ROOT / '.github/workflows/qa-ui-auto-platforms.yml').read_text())['jobs']
         job = jobs['tool-contracts']

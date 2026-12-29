@@ -126,7 +126,7 @@ jobs:
             .agents/skills/qa-ui-auto/scripts/qa_ui_auto
       - name: Native QA reusable runtime key
         id: reusable-key
-        if: matrix.mode == 'native' && env.QA_DO_BUILD == 'true'
+        if: matrix.mode == 'native' && env.QA_DO_BUILD == 'true' && inputs.vendor_cache != 'rebuild-runtime'
         env:
           QA_PLATFORM_KEY: ${{ steps.windows-cache-scope.outputs.platform || matrix.platform_key }}
           QA_ARCH: ${{ matrix.arch }}
@@ -136,7 +136,7 @@ jobs:
         run: python "${{ inputs.head != github.workflow_sha && 'qa-entry-tooling/' || '' }}.agents/skills/qa-ui-auto/scripts/qa_ui_auto/ci_runtime_key.py"
       - name: Find a retained runtime on the dispatch branch
         id: branch-runtime
-        if: env.QA_DO_BUILD == 'true' && env.QA_BRANCH_ARTIFACTS == 'true'
+        if: steps.reusable-key.outputs.key != '' && env.QA_BRANCH_ARTIFACTS == 'true'
         uses: ./.github/actions/qa-branch-artifact
         with:
           name: qa-branch-${{ steps.reusable-key.outputs.key }}
@@ -153,14 +153,14 @@ jobs:
           github-token: ${{ github.token }}
       - name: Native QA reusable runtime cache
         id: reusable-runtime-cache
-        if: matrix.mode == 'native' && env.QA_DO_BUILD == 'true' && steps.branch-runtime-download.outcome != 'success'
+        if: steps.reusable-key.outputs.key != '' && steps.branch-runtime-download.outcome != 'success'
         uses: actions/cache/restore@v4
         with:
           path: qa-build-output/reusable-runtime
           key: ${{ steps.reusable-key.outputs.key }}
       - name: Select the retained native runtime
         id: reusable-runtime
-        if: env.QA_DO_BUILD == 'true'
+        if: steps.reusable-key.outputs.key != ''
         env:
           QA_BRANCH_RUNTIME_DOWNLOADED: ${{ steps.branch-runtime-download.outcome == 'success' }}
         run: |
@@ -643,7 +643,7 @@ jobs:
           python .agents/skills/qa-ui-auto/scripts/ci_native_artifact.py \
             --selection qa-ui-auto-report/selection.json --build "$QA_BUILD_ID" \
             --archive qa-build-output/runtime.tar.gz \
-            --reusable-archive qa-build-output/reusable-runtime/reusable.tar.gz 2>&1 | tee qa-build-output/build.log
+            ${{ steps.reusable-key.outputs.key != '' && '--reusable-archive qa-build-output/reusable-runtime/reusable.tar.gz' || '' }} 2>&1 | tee qa-build-output/build.log
       - name: Use the workflow's entry actions for the selected candidate
         if: inputs.head != github.workflow_sha && (matrix.mode == 'browser' || (env.QA_DO_BUILD == 'true' && runner.os != 'Linux'))
         run: |
@@ -668,7 +668,7 @@ jobs:
           compression-level: 0
       - name: Retain the reusable runtime for this branch
         id: publish-branch-runtime
-        if: env.QA_DO_BUILD == 'true' && env.QA_BRANCH_ARTIFACTS == 'true' && steps.branch-runtime.outputs.run-id == ''
+        if: steps.reusable-key.outputs.key != '' && env.QA_BRANCH_ARTIFACTS == 'true' && steps.branch-runtime.outputs.run-id == ''
         continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
@@ -679,7 +679,7 @@ jobs:
           compression-level: 0
       - name: Save the reusable runtime cache
         if: >-
-          env.QA_DO_BUILD == 'true' && steps.reusable-runtime.outputs.available != 'true' &&
+          steps.reusable-key.outputs.key != '' && steps.reusable-runtime.outputs.available != 'true' &&
           steps.publish-branch-runtime.outcome != 'success'
         uses: actions/cache/save@v4
         with:

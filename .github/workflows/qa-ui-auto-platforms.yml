@@ -92,7 +92,7 @@ on:
         description: Native shared-case sample percent per rotation window (1-100; empty = 20)
         type: string
       vendor_cache:
-        description: Vendored Cargo dependency cache experiment, enabled by default (true/false)
+        description: Vendored Cargo dependencies (true/false), or rebuild-runtime to keep dependencies and recompile the app
         type: string
         default: 'true'
       trusted_cache:
@@ -404,7 +404,7 @@ jobs:
         run: python -m qa_ui_auto.audit --gate
       - id: arm64-hint
         if: >-
-          env.QA_SERIAL_REQUESTED == 'true' && inputs.shards == 'auto' && inputs.head == github.workflow_sha
+          env.QA_SERIAL_REQUESTED == 'true' && inputs.shards == 'auto' && inputs.head == github.workflow_sha && inputs.vendor_cache != 'rebuild-runtime'
           && contains(inputs.platforms, 'macos') && contains(inputs.platforms, 'linux') && contains(inputs.modes, 'native')
         uses: ./.github/actions/qa-macos-runtime-hint
       - name: Plan exact cases and dependencies
