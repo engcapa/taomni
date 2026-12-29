@@ -13,6 +13,7 @@ use super::{
     service::{Registry, Scope},
     source_changed,
 };
+use crate::viewer::temporary::{TempViewer, retain_temp_viewer};
 use serde::Serialize;
 use std::{
     collections::HashMap,
@@ -57,6 +58,9 @@ pub(crate) struct Lease {
 #[derive(Default)]
 struct Lifecycle {
     windows: HashMap<String, String>,
+    // Indexed by the stable document ID. Reload and transfer rotate the
+    // bearer and the target lease, never the temporary file's ownership.
+    temporary: HashMap<String, TempViewer>,
     vault: vault::Suspension,
     activations: focus::Activations,
     transfers: transfer::Transfers,
@@ -192,14 +196,14 @@ impl Owner {
     }
 
     pub(crate) fn detach(&self, lease: &Lease) -> usize {
-        let mut state = self.lifecycle();
+        let state = self.lifecycle();
         if state.verify_instance(lease).is_err() {
             return 0;
         }
-        self.remove_window(&mut state, lease)
+        self.remove_window(state, lease)
     }
 
-    fn remove_window(&self, state: &mut Lifecycle, lease: &Lease) -> usize {
+    fn remove_window(&self, mut state: MutexGuard<'_, Lifecycle>, lease: &Lease) -> usize {
         if let Some(batch) = state.exit.as_mut() {
             batch.forget_window(lease);
         }
@@ -207,6 +211,7 @@ impl Owner {
         state.activations.forget_window(lease);
         state.transfers.forget_window(lease);
         let mut revoked = 0;
+        let mut retired = Vec::new();
         if let Ok(mut profile) = self.scope.active() {
             revoked += state.vault.forget_window(&lease.label, &mut profile);
             let owned = profile
@@ -217,9 +222,15 @@ impl Owner {
                 .collect::<Vec<_>>();
             for doc in owned {
                 revoked += profile.grants.revoke_document(doc.source, &doc.entry_path);
+                if let Some(copy) = state.temporary.remove(&doc.document_id) {
+                    retired.push(copy);
+                }
             }
         }
-        revoked + self.scope.close_window(&lease.label)
+        revoked += self.scope.close_window(&lease.label);
+        drop(state);
+        drop(retired);
+        revoked
     }
 
     pub(crate) fn set_locked(&self, locked: bool) {
@@ -232,6 +243,9 @@ impl Owner {
             state.activations = Default::default();
             state.transfers = Default::default();
             self.scope.invalidate_all();
+            let retired = std::mem::take(&mut state.temporary);
+            drop(state);
+            drop(retired);
         }
     }
 
@@ -293,9 +307,16 @@ impl Owner {
 
     fn publish(&self, lease: &Lease, grant: VerifiedGrant<()>) -> Result<Opened> {
         let record = &grant.0.record;
-        if !record.source.is_temp() && crate::viewer::is_owned_temp(&record.canonical_path) {
-            return Err(policy("temp-source-required"));
-        }
+        // Acquire before taking lifecycle or profile locks. An abandoned
+        // selection leaves its original registration with the creator.
+        let retained = if record.source.is_temp() {
+            Some(retain_temp_viewer(&record.canonical_path).map_err(|_| policy("temp-not-owned"))?)
+        } else {
+            if crate::viewer::is_owned_temp(&record.canonical_path) {
+                return Err(policy("temp-source-required"));
+            }
+            None
+        };
         let mut state = self.lifecycle();
         state.verify(lease)?;
         let mut profile = self.scope.active()?;
@@ -352,6 +373,10 @@ impl Owner {
         let id = new_token();
         let doc = Arc::new(profile.open_document(&id, grant, None, state.scripts)?);
         profile.install(&id, doc.clone());
+        if let Some(mut copy) = retained {
+            copy.adopt();
+            state.temporary.insert(id, copy);
+        }
         Ok(Opened::Opened {
             preview: doc.as_ref().into(),
         })

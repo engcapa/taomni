@@ -544,6 +544,32 @@ async fn viewer_release_temp(path: String) -> Result<(), String> {
     on_worker(move || viewer::release_temp(&path)).await
 }
 
+impl tauri::Resource for viewer::TempViewer {}
+
+/// A source editor can still display a temporary document after its preview
+/// moves to a different WebView. The original resource table releases this
+/// exact hold even if its renderer disappears without a final callback.
+#[tauri::command]
+async fn viewer_retain_temp_html(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+    path: String,
+) -> Result<tauri::ResourceId, String> {
+    let path = std::path::Path::new(&path);
+    if !crate::windowing::origin::local_origin_allowed(&app, &window)
+        || app.get_webview_window(window.label()).is_none()
+        || window.label().starts_with("plugin-")
+        || !path
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("html") || ext.eq_ignore_ascii_case("htm"))
+    {
+        return Err("permission: Invalid temporary HTML viewer".into());
+    }
+    let hold = viewer::retain_temp_viewer(path)?;
+    Ok(window.resources_table().add(hold))
+}
+
 #[tauri::command]
 async fn viewer_temp_allocate(file_name: String) -> Result<TempFile, String> {
     on_worker(move || viewer::allocate_temp(&file_name)).await
@@ -589,6 +615,7 @@ pub(super) fn handles(command: &str) -> bool {
             | "viewer_document_temp_binary"
             | "viewer_create_temp"
             | "viewer_release_temp"
+            | "viewer_retain_temp_html"
             | "viewer_temp_allocate"
             | "viewer_temp_release"
     )
@@ -628,6 +655,7 @@ pub(super) fn handle(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
         crate::commands::viewer::viewer_document_temp_binary,
         crate::commands::viewer::viewer_create_temp,
         crate::commands::viewer::viewer_release_temp,
+        crate::commands::viewer::viewer_retain_temp_html,
         crate::commands::viewer::viewer_temp_allocate,
         crate::commands::viewer::viewer_temp_release,
     ];

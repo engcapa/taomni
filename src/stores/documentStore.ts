@@ -59,7 +59,7 @@ interface DocumentState {
    */
   discardIfVersion: (path: string, editVersion: number) => boolean;
   readChunk: (path: string, offset: number) => Promise<void>;
-  release: (path: string) => void;
+  release: (path: string, options?: { temporaryOwner: "native" }) => void;
   flushDrafts: () => void;
   /** Preserve unsaved buffers before closing. Untitled, oversized and
    * unstorable buffers use native snapshots. Rejects if recovery fails. */
@@ -517,7 +517,7 @@ export const useDocumentStore = create<DocumentState>((set, get) => {
         if (generations.get(current.key) === generation) update(path, (document) => ({ ...document, loading: false, error: message(error) }));
       }
     },
-    release(path) {
+    release(path, options) {
       const key = documentPathKey(path);
       generations.set(key, (generations.get(key) ?? 0) + 1);
       get().flushDrafts();
@@ -526,7 +526,7 @@ export const useDocumentStore = create<DocumentState>((set, get) => {
       checking.delete(key);
       const current = get().documents[key];
       if (current) lastReleased.set(key, { revision: current.revision, dirty: current.dirty });
-      if (current?.readOnlyReason) void viewerReleaseTemp(path).catch(() => {});
+      if (current?.readOnlyReason && options?.temporaryOwner !== "native") void viewerReleaseTemp(path).catch(() => {});
       // Closing a clean document removes its recovery snapshot so a later
       // external change cannot be shadowed by stale backup content; releasing
       // any document clears in-memory timers, queued writes, and fingerprints.

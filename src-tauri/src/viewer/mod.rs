@@ -37,8 +37,8 @@ pub(crate) use filesystem::{
 pub(crate) use network::resolve_proxy as resolve_preview_proxy;
 pub(crate) use paths::{ScopedRoot, display as display_path, io_error as path_io_error};
 pub(crate) use temporary::{
-    allocate_temp, create_temp, create_temp_with_limit, is_owned_temp, register_shutdown_hook,
-    release_temp, release_temp_token, shutdown,
+    TempViewer, allocate_temp, create_temp, create_temp_with_limit, is_owned_temp,
+    register_shutdown_hook, release_temp, release_temp_token, retain_temp_viewer, shutdown,
 };
 pub(crate) use text::{normalize_eol, read_text, write_text};
 

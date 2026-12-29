@@ -133,8 +133,14 @@ impl Owner {
         }
         let removed = profile.remove_matching(|doc| ids.contains(doc.document_id.as_str()));
         debug_assert_eq!(removed.len() + pending.len(), versions.len());
+        let retired: Vec<_> = ids
+            .iter()
+            .filter_map(|id| state.temporary.remove(*id))
+            .collect();
         drop(profile);
+        drop(state);
         drop(removed); // Offline documents own no network cancellation handles.
+        drop(retired);
         Ok(())
     }
 

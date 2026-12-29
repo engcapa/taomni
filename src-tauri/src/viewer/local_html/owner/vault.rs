@@ -86,7 +86,7 @@ impl Owner {
     /// A Destroyed event is tied to the original native window, even while
     /// locked. It never detaches another window that later reused the label.
     pub(crate) fn destroy_native(&self, original: &Lease) -> usize {
-        let mut state = self.lifecycle();
+        let state = self.lifecycle();
         if state.vault.registered.get(&original.label) != Some(&original.instance) {
             return 0;
         }
@@ -94,7 +94,7 @@ impl Owner {
             return 0;
         };
         self.remove_window(
-            &mut state,
+            state,
             &Lease {
                 label: original.label.clone(),
                 instance,
@@ -137,6 +137,9 @@ impl Owner {
             }
         }
         self.scope.invalidate_all();
+        let retired = std::mem::take(&mut state.temporary);
+        drop(state);
+        drop(retired);
         labels
     }
 

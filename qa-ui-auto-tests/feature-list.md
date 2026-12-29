@@ -17690,7 +17690,12 @@ files:
   - src/components/viewer/markdown/docxImages.ts
   - src/components/viewer/markdown/exportDocx.ts
   - src-tauri/src/viewer/mod.rs
-  - src/components/viewer/localHtml/**
+  - src-tauri/src/viewer/temporary.rs
+  - src-tauri/src/commands/viewer.rs
+  - src/lib/viewer.ts
+  - src/lib/openFile/localHtmlClose.ts
+  - src/lib/openFile/localHtmlVault.ts
+  - src/lib/openFile/viewerHosts.ts
   - src/lib/openFile/htmlPreviewCommands.ts
   - src/lib/openFile/offlineHtml.ts
   - src/lib/openFile/pendingHtmlChanges.ts
@@ -23360,7 +23365,7 @@ TC-BV2-OFFLINE-RESTART-001 exercises full Windows shutdown after an explicit dis
 
 TC-BV2-OFFLINE-TEMP-001 opens a ZIP member from Explorer in the offline HTML owner. Check the read-only editor, disabled save and Code actions, refresh, switching to the archive and back, two distinct temporary copies and absence of each file after its final close. Preserve the original ZIP digest and exclude the copy from recents, drafts and recovery.
 
-TC-BV2-OFFLINE-TEMP-002 moves a read-only ZIP member to a native child, compares both windows' observed paths and source hashes, and requires cleanup after closing both a rendered and an unopened reference. The archive stays unchanged and neither temporary path may be recovered.
+TC-BV2-OFFLINE-TEMP-002 moves a read-only ZIP member to a native child, compares both windows' observed paths and source hashes, and requires cleanup after closing both a rendered and an unopened reference. A Vault lock retires a third copy while its pending child remains covered. The archive stays unchanged and no temporary path may be recovered.
 
 TC-BV2-OFFLINE-FILE-001 saves a local File session without opening it, then checks that an explicit open, project tree selection and reactivation share a single offline report, one recent file and the original dirty source. Closing discards the approved draft without changing the saved session or source bytes.
 

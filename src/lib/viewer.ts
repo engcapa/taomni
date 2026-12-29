@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { invoke, Resource } from "@tauri-apps/api/core";
 import { isTauriRuntime } from "./runtime";
 import type { FileKind } from "./openFile/classifyFile";
 
@@ -95,6 +95,12 @@ export function viewerCreateTemp(fileName: string, bytes: number[] | Uint8Array)
 }
 export function viewerReleaseTemp(path: string): Promise<void> {
   return invoke("viewer_release_temp", { path });
+}
+
+/** The resource ID belongs to this WebView. An editor can only retain a
+ * previously registered copy. This command never opens or creates a file. */
+export async function viewerRetainTempHtml(path: string): Promise<Pick<Resource, "close">> {
+  return new Resource(await invoke<number>("viewer_retain_temp_html", { path }));
 }
 
 export function normalizeViewerText(text: string): string {

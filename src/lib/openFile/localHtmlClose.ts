@@ -6,6 +6,7 @@ import { useDocumentStore } from "../../stores/documentStore";
 import type { LocalHtmlReference, LocalHtmlVersion } from "../ipc/localHtml";
 import { browserOwnsExitDecision } from "./exitDecisions";
 import { viewerReleaseTemp } from "../viewer";
+import { isTauriRuntime } from "../runtime";
 import { hasViewerHost } from "./viewerHosts";
 import {
   beginOperation, captureReturnFocus, closePrompt, decisionError, endOperation, nextOperationId,
@@ -117,6 +118,12 @@ function release(review: Review, transferred: boolean): void {
     if (review.discard.has(key) && version !== undefined && !store.discardIfVersion(ref.path, version)) continue;
     const current = useDocumentStore.getState().documents[key];
     if (current?.dirty || current?.saving || current?.loading) continue;
+    // Core keeps the registration through a move and releases it on the
+    // last native close. The outgoing WebView only retires its source text.
+    if (temporary && isTauriRuntime()) {
+      if (current) store.release(ref.path, { temporaryOwner: "native" });
+      continue;
+    }
     if (transferred && (temporary || ref.readOnlyReason)) continue;
     if (current) store.release(ref.path);
     else if (temporary) void viewerReleaseTemp(ref.path).catch(() => undefined);

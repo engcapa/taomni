@@ -5,6 +5,7 @@ use tauri::http::{Request, StatusCode};
 
 mod exit;
 mod focus;
+mod temporary;
 mod transfer;
 mod vault;
 

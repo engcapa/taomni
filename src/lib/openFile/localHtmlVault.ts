@@ -26,8 +26,11 @@ function cover(owner: LocalHtmlOwner, force: boolean) {
     if (doc.source !== "remote-temp" && doc.source !== "mail-attachment") continue;
     const store = useDocumentStore.getState();
     const file = store.documents[documentPathKey(doc.path)];
-    if (!file) void viewerReleaseTemp(doc.path).catch(() => undefined);
-    else if (file.readOnlyReason && !file.dirty && !file.saving) store.release(doc.path);
+    if (!file) {
+      if (!isTauriRuntime()) void viewerReleaseTemp(doc.path).catch(() => undefined);
+    } else if (file.readOnlyReason && !file.dirty && !file.saving) {
+      store.release(doc.path, isTauriRuntime() ? { temporaryOwner: "native" } : undefined);
+    }
   }
 }
 

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useDocumentStore } from "../../stores/documentStore";
 import { localHtmlTransport, type LocalHtmlPreview, type LocalHtmlTransport } from "../ipc/localHtml";
 import { viewerReleaseTemp } from "../viewer";
+import * as runtime from "../runtime";
 import { closeHtmlSelection } from "./localHtmlClose";
 import {
   abortHtmlPrompt, resetOperationStateForTests, submitHtmlCloseDecision as decide,
@@ -69,6 +70,7 @@ afterEach(() => {
   resetLocalHtmlTransferStateForTests();
   useDocumentStore.setState(original, true);
   localStorage.clear();
+  vi.restoreAllMocks();
 });
 
 describe("offline HTML close decisions", () => {
@@ -231,6 +233,19 @@ describe("offline HTML transfer rollback", () => {
       expect(viewerReleaseTemp).not.toHaveBeenCalled();
     },
   );
+
+  it.each(["close", "transfer"] as const)("clears temporary source memory after a native %s without a second path release", async intent => {
+    vi.spyOn(runtime, "isTauriRuntime").mockReturnValue(true);
+    const doc = file("registered", { source: "remote-temp", readOnlyReason: "copy" });
+    const { run } = await setup(doc);
+    const key = documentPathKey(doc.path);
+    store().createUntitled(doc.path, { content: "retained source", dirty: false });
+    useDocumentStore.setState({ documents: { [key]: { ...editor(doc), readOnly: true, readOnlyReason: "copy" } } });
+    expect(editor(doc).content).toBe("retained source");
+    await expect(run(intent)).resolves.toBe(true);
+    expect(editor(doc)).toBeUndefined();
+    expect(viewerReleaseTemp).not.toHaveBeenCalled();
+  });
 
   it("releases an unopened temporary copy only after final close", async () => {
     const doc = file("temp", { source: "remote-temp", readOnlyReason: "copy" });

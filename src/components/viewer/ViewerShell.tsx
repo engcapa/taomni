@@ -1,6 +1,7 @@
 import { LiveWindow } from "../detached/LiveWindow";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { getAppPlatform, isTauriRuntime } from "../../lib/runtime";
+import { useT } from "../../lib/i18n";
 import { AlertCircle, FolderOpen, RefreshCw, Save, Shield } from "lucide-react";
 import { useDocumentStore } from "../../stores/documentStore";
 import { documentPathKey, isUntitledKey } from "../../lib/openFile/pathIdentity";
@@ -15,7 +16,7 @@ import { isDelimitedFile } from "../../lib/openFile/classifyFile";
 import { readViewerDrafts } from "../../stores/viewerDrafts";
 import { CraftSandboxHost } from "./craftSandboxEviction";
 import { ModuleDocumentPane } from "./ModuleDocumentPane";
-import { viewerReleaseTemp } from "../../lib/viewer";
+import { viewerReleaseTemp, viewerRetainTempHtml } from "../../lib/viewer";
 import { attachViewerHost } from "../../lib/openFile/viewerHosts";
 import { offlineHtml } from "../../lib/openFile/offlineHtml";
 import { orderedHtmlReferences } from "../../lib/openFile/localHtmlOwner";
@@ -55,7 +56,7 @@ export interface ViewerShellProps {
 /**
  * Embeddable shared document content host (Scheme B / DEC-01).
  * Renders Notepad, Markdown, TaOffice, Table, Image, or Archive content
- * (local HTML previews live in the browser's local tab).
+ * (local HTML previews have a separate document surface).
  * without an outer LiveWindow wrapper.
  */
 export function ViewerContent(props: ViewerShellProps) {
@@ -97,6 +98,33 @@ function ViewerContents(props: ViewerShellProps) {
     && !useDocumentStore.getState().documents[key]?.dirty && !readViewerDrafts()[key]) {
     return <DelimitedDocumentPane key={key} {...props} host={explorerHost} />;
   }
+  if (viewer.source === "remote-temp" && isTauriRuntime() && /\.html?$/i.test(viewer.path)) {
+    return <TemporaryHtmlSource key={viewer.path} {...props} />;
+  }
+  return <BuiltinViewer {...props} />;
+}
+
+/** A regular source view and the offline preview can belong to two different
+ * windows. Do not start reading until this WebView has its own registration. */
+function TemporaryHtmlSource(props: ViewerShellProps) {
+  const t = useT();
+  const path = props.viewer.path;
+  const [status, setStatus] = useState<"loading" | "ready" | "failed">("loading");
+  useEffect(() => {
+    let current = true;
+    const hold = viewerRetainTempHtml(path).then(resource => {
+      if (current) setStatus("ready");
+      return resource;
+    }, () => {
+      if (current) setStatus("failed");
+    });
+    return () => {
+      current = false;
+      void hold.then(resource => resource?.close()).catch(() => undefined);
+    };
+  }, [path]);
+  if (status === "failed") return <p role="alert" className="fv-banner warn">{t("html.openFailed")}</p>;
+  if (status === "loading") return <p role="status">{t("html.loading")}</p>;
   return <BuiltinViewer {...props} />;
 }
 
