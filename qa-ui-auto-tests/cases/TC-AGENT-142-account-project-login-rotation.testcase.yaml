@@ -1,0 +1,785 @@
+id: TC-AGENT-142
+title: Check two approved login generations before renewing one cross-project account budget
+description: A renderer example presents a confirmed handoff between two funded login generations under the same private issuer,
+  account, instance and provider. Check physical proof files, signature, actual expiry and settlement separately. This fixture
+  cannot change a login or charge a provider.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 210
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=budget-renewal&signedCycle=sources-mismatch&accountPeriod=runs-projects-rotations&localPeriod=1
+- vault_first_run: qa-agent-142
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-run-tools"]'
+- wait_for: '[data-testid="fleet-budget-target"]'
+- assert_focus_on: '[data-testid="fleet-limit"]'
+- select_option:
+    selector: '[data-testid="fleet-budget-target"]'
+    value: composite
+- wait_for: '[data-testid="fleet-composite-policy"]'
+- select_option:
+    selector: '[data-testid="fleet-composite-policy"]'
+    value: acct:demo|src:codex|env:local|run:*|reset:1546300800000
+- assert_text:
+    selector: '[data-testid="fleet-composite-selected"]'
+    contains: acct:demo|src:codex|env:local|run:*|reset:1546300800000
+- click: '[data-testid="fleet-budget-read"]'
+- assert_text:
+    selector: '[data-testid="fleet-account-projects-scope"]'
+    contains: same original login and issuer
+- assert_disabled: '[data-testid="fleet-login-period-check"]'
+- fill:
+    selector: '[data-testid="fleet-limit"]'
+    value: '4'
+- assert_disabled: '[data-testid="fleet-login-period-check"]'
+- fill:
+    selector: '[data-testid="fleet-budget-reset-date"]'
+    value: 2098-01-01T12:00
+- assert_text:
+    selector: '[data-testid="fleet-account-login-scope"]'
+    contains: 2 to 8 funded login generations
+- assert_text:
+    selector: '[data-testid="fleet-account-login-scope"]'
+    contains: Every change must have been scheduled and applied
+- press:
+    selector: '[data-testid="fleet-project-period-check"]'
+    key: Space
+- assert_text:
+    selector: '[data-testid="fleet-local-period-error"]'
+    contains: Could not verify this project history
+- assert_not_visible: '[data-testid="fleet-account-logins"]'
+- assert_disabled: '[data-testid="fleet-budget-renew-confirm"]'
+- press:
+    selector: '[data-testid="fleet-login-period-check"]'
+    key: Space
+- assert_text:
+    selector: '[data-testid="fleet-local-period-offer"]'
+    contains: Accounts 1 · Reports 3 · Turns 3 · Pending settlement 0
+- assert_text:
+    selector: '[data-testid="fleet-account-logins"]'
+    contains: Funded login generations · 2
+- assert_text:
+    selector: '[data-testid="fleet-account-logins"]'
+    contains: Confirm earlier login · generation 3
+- assert_text:
+    selector: '[data-testid="fleet-account-logins"]'
+    contains: Confirm current login · generation 4
+- assert_text:
+    selector: '[data-testid="fleet-account-logins"]'
+    contains: Scheduled 2019-12-12T00:00:00.000Z
+- assert_text:
+    selector: '[data-testid="fleet-account-logins"]'
+    contains: activated 2019-12-15T00:00:01.000Z
+- assert_text:
+    selector: '[data-testid="fleet-account-logins"]'
+    contains: credential expiry 2019-12-15T00:00:00.000Z
+- assert_text:
+    selector: '[data-testid="fleet-account-logins"]'
+    contains: Signed periods 2019-12-01T00:00:00.000Z – 2019-12-15T00:00:00.000Z
+- assert_text:
+    selector: '[data-testid="fleet-account-logins"]'
+    contains: reports 1 · net EUR 1 · credit EUR 0.400000001
+- assert_text:
+    selector: '[data-testid="fleet-account-logins"]'
+    contains: reports 2 · net EUR 0.249999999 · credit EUR 0.1
+- assert_text:
+    selector: '[data-testid="fleet-account-projects"]'
+    contains: Contributing projects · 2
+- assert_text:
+    selector: '[data-testid="fleet-account-runs"]'
+    contains: lead Claude Code
+- assert_text:
+    selector: '[data-testid="fleet-account-runs"]'
+    contains: lead Codex
+- assert_focus_on: '[data-testid="fleet-local-period-account-1"]'
+- click: '[data-testid="fleet-local-period-account-1"]'
+- click: '[data-testid="fleet-account-run-1"]'
+- click: '[data-testid="fleet-account-run-2"]'
+- click: '[data-testid="fleet-account-projects-consent"]'
+- click: '[data-testid="fleet-account-runs-consent"]'
+- click: '[data-testid="fleet-account-project-2"]'
+- click: '[data-testid="fleet-account-project-1"]'
+- assert_disabled: '[data-testid="fleet-budget-renew-confirm"]'
+- click: '[data-testid="fleet-account-login-2"]'
+- assert_disabled: '[data-testid="fleet-budget-renew-confirm"]'
+- press:
+    selector: '[data-testid="fleet-account-login-1"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-budget-renew-confirm"]'
+- click: '[data-testid="fleet-account-logins-consent"]'
+- click: '[data-testid="fleet-budget-renew-confirm"]'
+- assert_enabled: '[data-testid="fleet-budget-renew"]'
+- click: '[data-testid="fleet-account-login-1"]'
+- assert_disabled: '[data-testid="fleet-budget-renew"]'
+- click: '[data-testid="fleet-account-login-1"]'
+- click: '[data-testid="fleet-budget-renew-confirm"]'
+- click: '[data-testid="fleet-account-logins-consent"]'
+- assert_disabled: '[data-testid="fleet-budget-renew"]'
+- click: '[data-testid="fleet-account-logins-consent"]'
+- click: '[data-testid="fleet-budget-renew-confirm"]'
+- click: '[data-testid="fleet-budget-renew"]'
+- assert_text:
+    selector: '[data-testid="fleet-tools-result"]'
+    contains: New period saved
+- assert_text:
+    selector: '[data-testid="fleet-budget-history"]'
+    contains: $2.5
+- assert_not_visible: '[data-testid="fleet-budget-renew"]'
+- press:
+    selector: '[data-testid="fleet-tools-close"]'
+    key: Escape
+- assert_focus_on: '[data-testid="fleet-run-tools"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=budget-renewal&signedCycle=sources-mismatch&accountPeriod=runs-projects-rotations&localPeriod=stale&pendingTurns=1
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-run-tools"]'
+- wait_for: '[data-testid="fleet-budget-target"]'
+- assert_focus_on: '[data-testid="fleet-limit"]'
+- select_option:
+    selector: '[data-testid="fleet-budget-target"]'
+    value: composite
+- wait_for: '[data-testid="fleet-composite-policy"]'
+- select_option:
+    selector: '[data-testid="fleet-composite-policy"]'
+    value: acct:demo|src:codex|env:local|run:*|reset:1546300800000
+- assert_text:
+    selector: '[data-testid="fleet-composite-selected"]'
+    contains: acct:demo|src:codex|env:local|run:*|reset:1546300800000
+- click: '[data-testid="fleet-budget-read"]'
+- assert_text:
+    selector: '[data-testid="fleet-account-projects-scope"]'
+    contains: same original login and issuer
+- assert_disabled: '[data-testid="fleet-login-period-check"]'
+- fill:
+    selector: '[data-testid="fleet-limit"]'
+    value: '4'
+- assert_disabled: '[data-testid="fleet-login-period-check"]'
+- fill:
+    selector: '[data-testid="fleet-budget-reset-date"]'
+    value: 2098-01-01T12:00
+- assert_text:
+    selector: '[data-testid="fleet-account-login-scope"]'
+    contains: 2 to 8 funded login generations
+- assert_text:
+    selector: '[data-testid="fleet-account-login-scope"]'
+    contains: Every change must have been scheduled and applied
+- click: '[data-testid="fleet-login-period-check"]'
+- assert_text:
+    selector: '[data-testid="fleet-local-period-error"]'
+    contains: Could not verify this login history
+- assert_not_visible: '[data-testid="fleet-account-logins"]'
+- assert_disabled: '[data-testid="fleet-budget-renew-confirm"]'
+- click: '[data-testid="fleet-login-period-check"]'
+- assert_text:
+    selector: '[data-testid="fleet-local-period-offer"]'
+    contains: Pending settlement 2
+- click: '[data-testid="fleet-local-period-account-1"]'
+- click: '[data-testid="fleet-account-run-1"]'
+- click: '[data-testid="fleet-account-run-2"]'
+- click: '[data-testid="fleet-account-projects-consent"]'
+- click: '[data-testid="fleet-account-runs-consent"]'
+- click: '[data-testid="fleet-account-project-2"]'
+- click: '[data-testid="fleet-account-project-1"]'
+- assert_disabled: '[data-testid="fleet-budget-renew-confirm"]'
+- click: '[data-testid="fleet-account-login-2"]'
+- assert_disabled: '[data-testid="fleet-budget-renew-confirm"]'
+- press:
+    selector: '[data-testid="fleet-account-login-1"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-budget-renew-confirm"]'
+- click: '[data-testid="fleet-account-logins-consent"]'
+- assert_disabled: '[data-testid="fleet-budget-renew-confirm"]'
+- click: '[data-testid="fleet-local-period-carry"]'
+- click: '[data-testid="fleet-budget-renew-confirm"]'
+- assert_enabled: '[data-testid="fleet-budget-renew"]'
+- fill:
+    selector: '[data-testid="fleet-limit"]'
+    value: '6'
+- assert_text:
+    selector: '[data-testid="fleet-local-period-stale"]'
+    contains: Your terms changed
+- assert_not_visible: '[data-testid="fleet-account-logins"]'
+- assert_disabled: '[data-testid="fleet-budget-renew"]'
+- press:
+    selector: '[data-testid="fleet-login-period-check"]'
+    key: Space
+- assert_text:
+    selector: '[data-testid="fleet-local-period-offer"]'
+    contains: USD 6
+- click: '[data-testid="fleet-local-period-account-1"]'
+- click: '[data-testid="fleet-account-run-1"]'
+- click: '[data-testid="fleet-account-run-2"]'
+- click: '[data-testid="fleet-account-projects-consent"]'
+- click: '[data-testid="fleet-account-runs-consent"]'
+- click: '[data-testid="fleet-account-project-2"]'
+- click: '[data-testid="fleet-account-project-1"]'
+- assert_disabled: '[data-testid="fleet-budget-renew-confirm"]'
+- click: '[data-testid="fleet-account-login-2"]'
+- assert_disabled: '[data-testid="fleet-budget-renew-confirm"]'
+- press:
+    selector: '[data-testid="fleet-account-login-1"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-budget-renew-confirm"]'
+- click: '[data-testid="fleet-account-logins-consent"]'
+- assert_disabled: '[data-testid="fleet-budget-renew-confirm"]'
+- click: '[data-testid="fleet-local-period-carry"]'
+- click: '[data-testid="fleet-budget-renew-confirm"]'
+- click: '[data-testid="fleet-budget-renew"]'
+- assert_text:
+    selector: '[data-testid="fleet-tools-result"]'
+    contains: Dispatch and resume remain blocked
+- press:
+    selector: '[data-testid="fleet-tools-close"]'
+    key: Escape
+- assert_focus_on: '[data-testid="fleet-run-tools"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=budget-renewal&signedCycle=sources-mismatch&accountPeriod=runs-projects-rotations-bulk&localPeriod=1
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-run-tools"]'
+- wait_for: '[data-testid="fleet-budget-target"]'
+- assert_focus_on: '[data-testid="fleet-limit"]'
+- select_option:
+    selector: '[data-testid="fleet-budget-target"]'
+    value: composite
+- wait_for: '[data-testid="fleet-composite-policy"]'
+- select_option:
+    selector: '[data-testid="fleet-composite-policy"]'
+    value: acct:demo|src:codex|env:local|run:*|reset:1546300800000
+- assert_text:
+    selector: '[data-testid="fleet-composite-selected"]'
+    contains: acct:demo|src:codex|env:local|run:*|reset:1546300800000
+- click: '[data-testid="fleet-budget-read"]'
+- assert_text:
+    selector: '[data-testid="fleet-account-projects-scope"]'
+    contains: same original login and issuer
+- assert_disabled: '[data-testid="fleet-login-period-check"]'
+- fill:
+    selector: '[data-testid="fleet-limit"]'
+    value: '4'
+- assert_disabled: '[data-testid="fleet-login-period-check"]'
+- fill:
+    selector: '[data-testid="fleet-budget-reset-date"]'
+    value: 2098-01-01T12:00
+- assert_text:
+    selector: '[data-testid="fleet-account-login-scope"]'
+    contains: 2 to 8 funded login generations
+- assert_text:
+    selector: '[data-testid="fleet-account-login-scope"]'
+    contains: Every change must have been scheduled and applied
+- press:
+    selector: '[data-testid="fleet-login-period-check"]'
+    key: Space
+- wait_for: '[data-testid="fleet-local-period-continue"]'
+- assert_text:
+    selector: '[data-testid="fleet-local-period-progress"]'
+    contains: '130'
+- assert_not_visible: '[data-testid="fleet-account-logins"]'
+- assert_not_visible: '[data-testid="fleet-account-projects"]'
+- click: '[data-testid="fleet-local-period-dismiss"]'
+- assert_focus_on: '[data-testid="fleet-login-period-check"]'
+- click: '[data-testid="fleet-login-period-check"]'
+- wait_for: '[data-testid="fleet-local-period-continue"]'
+- click: '[data-testid="fleet-local-period-continue"]'
+- assert_text:
+    selector: '[data-testid="fleet-local-period-offer"]'
+    contains: Turns 130
+- assert_text:
+    selector: '[data-testid="fleet-account-logins"]'
+    contains: turns 129
+- press:
+    selector: '[data-testid="fleet-account-login-1"]'
+    key: Escape
+- assert_focus_on: '[data-testid="fleet-login-period-check"]'
+- assert_not_visible: '[data-testid="fleet-account-logins"]'
+- assert_disabled: '[data-testid="fleet-budget-renew"]'
+- press:
+    selector: '[data-testid="fleet-tools-close"]'
+    key: Escape
+- assert_focus_on: '[data-testid="fleet-run-tools"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Keep the existing project review independent and require an explicit approval for each funded login.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-SEL-01
+    - UI-INP-01
+    - UI-INP-02
+    - UI-KEY-01
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-I18N-01
+    - UI-PAT-06
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 7
+    - 10
+    - 12
+    - 14
+    - 17
+    - 19
+    - 22
+    - 26
+    - 41
+    - 42
+    - 43
+    - 44
+    - 45
+    - 46
+    - 47
+    - 49
+    - 51
+    - 53
+    - 54
+    - 56
+    - 58
+    - 59
+    - 60
+    - 62
+    - 63
+    - 64
+    - 68
+    checkpoints:
+    - step: 3
+      expectation: Use the isolated workspace.
+    - step: 5
+      expectation: Enter the active funded run.
+    - step: 8
+      expectation: Run Tools opens in the original main window.
+    - step: 9
+      expectation: Keyboard entry starts on the limit.
+    - step: 11
+      expectation: The owner can choose an existing composite policy.
+    - step: 13
+      expectation: Preserve the exact account, provider, local environment, original wildcard and reset.
+    - step: 15
+      expectation: Clearly scope the additional project review.
+    - step: 16
+      expectation: Both next-period terms are required.
+    - step: 18
+      expectation: The limit alone does not authorize a scan.
+    - step: 20
+      expectation: Explain the separate Linux-only scope and historical evidence.
+    - step: 21
+      expectation: Manual switches are ineligible.
+    - step: 23
+      expectation: The original project review cannot combine different logins.
+    - step: 24
+      expectation: A narrow request cannot disclose a broader history.
+    - step: 25
+      expectation: No fallback after the refusal.
+    - step: 27
+      expectation: Use a single continuously reported account.
+    - step: 28
+      expectation: Every generation paid for a distinct signed period.
+    - step: 29
+      expectation: Identify the earlier login.
+    - step: 30
+      expectation: Distinguish the active successor.
+    - step: 31
+      expectation: Display the actual preapproval time.
+    - step: 32
+      expectation: Display actual activation after the old proof expired.
+    - step: 33
+      expectation: The earlier credential expired before activation.
+    - step: 34
+      expectation: Bind the earlier login to its own signed interval.
+    - step: 35
+      expectation: Preserve the earlier original-currency amounts.
+    - step: 36
+      expectation: Assign two consecutive reports to the current login.
+    - step: 37
+      expectation: Keep both original project confirmations.
+    - step: 38
+      expectation: The first lead is still explicit.
+    - step: 39
+      expectation: The second contributing lead remains separate.
+    - step: 40
+      expectation: The fully checked proposal takes focus.
+    - step: 48
+      expectation: The R536 votes alone cannot approve a login transition.
+    - step: 50
+      expectation: The current generation does not authorize the retired login.
+    - step: 52
+      expectation: The owner must still attest the handoff.
+    - step: 55
+      expectation: Allow a single manual renewal.
+    - step: 57
+      expectation: Revoking one historical login withdraws the final consent.
+    - step: 61
+      expectation: Revoking the handoff also cancels the final consent.
+    - step: 65
+      expectation: Confirm only after the login, run and project counts match the receipt.
+    - step: 66
+      expectation: The prior settlement remains visible.
+    - step: 67
+      expectation: No duplicate renewal after acknowledgement.
+    - step: 69
+      expectation: Return to the original run tools action.
+    - step: 70
+      expectation: Changing login review scope and approvals leaves the renderer stable.
+    results:
+    - 3
+    - 5
+    - 8
+    - 9
+    - 11
+    - 13
+    - 15
+    - 16
+    - 18
+    - 20
+    - 21
+    - 23
+    - 24
+    - 25
+    - 27
+    - 28
+    - 29
+    - 30
+    - 31
+    - 32
+    - 33
+    - 34
+    - 35
+    - 36
+    - 37
+    - 38
+    - 39
+    - 40
+    - 48
+    - 50
+    - 52
+    - 55
+    - 57
+    - 61
+    - 65
+    - 66
+    - 67
+    - 69
+    - 70
+  - id: R2
+    requirement: Reject an impossible credential transition and retain every unresolved charge when dates or amounts change.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-SEL-01
+    - UI-INP-01
+    - UI-INP-02
+    - UI-KEY-01
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-I18N-01
+    - UI-PAT-06
+    actions:
+    - 71
+    - 73
+    - 75
+    - 76
+    - 79
+    - 81
+    - 83
+    - 86
+    - 88
+    - 91
+    - 95
+    - 97
+    - 98
+    - 99
+    - 100
+    - 101
+    - 102
+    - 103
+    - 105
+    - 107
+    - 109
+    - 111
+    - 112
+    - 114
+    - 118
+    - 120
+    - 121
+    - 122
+    - 123
+    - 124
+    - 125
+    - 126
+    - 128
+    - 130
+    - 132
+    - 134
+    - 135
+    - 136
+    - 138
+    checkpoints:
+    - step: 72
+      expectation: Use the isolated workspace.
+    - step: 74
+      expectation: Enter the active funded run.
+    - step: 77
+      expectation: Run Tools opens in the original main window.
+    - step: 78
+      expectation: Keyboard entry starts on the limit.
+    - step: 80
+      expectation: The owner can choose an existing composite policy.
+    - step: 82
+      expectation: Preserve the exact account, provider, local environment, original wildcard and reset.
+    - step: 84
+      expectation: Clearly scope the additional project review.
+    - step: 85
+      expectation: Both next-period terms are required.
+    - step: 87
+      expectation: The limit alone does not authorize a scan.
+    - step: 89
+      expectation: Explain the separate Linux-only scope and historical evidence.
+    - step: 90
+      expectation: Manual switches are ineligible.
+    - step: 92
+      expectation: An overlapping activation cannot be approved.
+    - step: 93
+      expectation: Display no partial generation history.
+    - step: 94
+      expectation: There are no reusable decisions.
+    - step: 96
+      expectation: Keep both pending charges frozen.
+    - step: 104
+      expectation: The R536 votes alone cannot approve a login transition.
+    - step: 106
+      expectation: The current generation does not authorize the retired login.
+    - step: 108
+      expectation: The owner must still attest the handoff.
+    - step: 110
+      expectation: An explicit hold decision is required.
+    - step: 113
+      expectation: All separate decisions are now present.
+    - step: 115
+      expectation: Edited terms withdraw the entire review.
+    - step: 116
+      expectation: Hide the superseded handoff.
+    - step: 117
+      expectation: The prior review cannot save new terms.
+    - step: 119
+      expectation: The fresh review uses the new amount.
+    - step: 127
+      expectation: The R536 votes alone cannot approve a login transition.
+    - step: 129
+      expectation: The current generation does not authorize the retired login.
+    - step: 131
+      expectation: The owner must still attest the handoff.
+    - step: 133
+      expectation: A new hold decision is required.
+    - step: 137
+      expectation: Outstanding settlement continues to block dispatch.
+    - step: 139
+      expectation: Return to the original run tools action.
+    - step: 140
+      expectation: Changing login review scope and approvals leaves the renderer stable.
+    results:
+    - 72
+    - 74
+    - 77
+    - 78
+    - 80
+    - 82
+    - 84
+    - 85
+    - 87
+    - 89
+    - 90
+    - 92
+    - 93
+    - 94
+    - 96
+    - 104
+    - 106
+    - 108
+    - 110
+    - 113
+    - 115
+    - 116
+    - 117
+    - 119
+    - 127
+    - 129
+    - 131
+    - 133
+    - 137
+    - 139
+    - 140
+  - id: R3
+    requirement: Pause a long scan without partial login results, cancel and check a fresh complete history.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-SEL-01
+    - UI-INP-01
+    - UI-INP-02
+    - UI-KEY-01
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-I18N-01
+    - UI-PAT-06
+    actions:
+    - 141
+    - 143
+    - 145
+    - 146
+    - 149
+    - 151
+    - 153
+    - 156
+    - 158
+    - 161
+    - 166
+    - 168
+    - 170
+    - 173
+    - 177
+    checkpoints:
+    - step: 142
+      expectation: Use the isolated workspace.
+    - step: 144
+      expectation: Enter the active funded run.
+    - step: 147
+      expectation: Run Tools opens in the original main window.
+    - step: 148
+      expectation: Keyboard entry starts on the limit.
+    - step: 150
+      expectation: The owner can choose an existing composite policy.
+    - step: 152
+      expectation: Preserve the exact account, provider, local environment, original wildcard and reset.
+    - step: 154
+      expectation: Clearly scope the additional project review.
+    - step: 155
+      expectation: Both next-period terms are required.
+    - step: 157
+      expectation: The limit alone does not authorize a scan.
+    - step: 159
+      expectation: Explain the separate Linux-only scope and historical evidence.
+    - step: 160
+      expectation: Manual switches are ineligible.
+    - step: 162
+      expectation: Pause after identifying the size of the ledger.
+    - step: 163
+      expectation: Display the number of paid turns.
+    - step: 164
+      expectation: Do not publish a partial login history.
+    - step: 165
+      expectation: No partial project totals.
+    - step: 167
+      expectation: Return focus to the original scope after withdrawal.
+    - step: 169
+      expectation: A new ticket has a fresh pause.
+    - step: 171
+      expectation: All pages were reviewed in the example.
+    - step: 172
+      expectation: The original generation paid for 129 turns.
+    - step: 174
+      expectation: Escape restores focus to the original action.
+    - step: 175
+      expectation: Clear all login decisions.
+    - step: 176
+      expectation: No renewal vote survives cancellation.
+    - step: 178
+      expectation: Return to the original run tools action.
+    - step: 179
+      expectation: Changing login review scope and approvals leaves the renderer stable.
+    results:
+    - 142
+    - 144
+    - 147
+    - 148
+    - 150
+    - 152
+    - 154
+    - 155
+    - 157
+    - 159
+    - 160
+    - 162
+    - 163
+    - 164
+    - 165
+    - 167
+    - 169
+    - 171
+    - 172
+    - 174
+    - 175
+    - 176
+    - 178
+    - 179
+  visual:
+  - check: Review separate login, project and run decisions in the original desktop window
+    method: manual
+    reason: Check English and Chinese, both themes, narrow layouts and font-size endpoints. Inspect exact UTC timestamps,
+      byte-safe private references, high precision original currency amounts, keyboard order, visible focus, pending cancellation,
+      IME and Vault transitions. Verify that non-Linux native windows retain only supported scopes.
+  native:
+  - check: Use the original scheduled successor on a disposable Linux profile and matching binaries
+    method: external
+    reason: Run native_agent_cross_project_login_rotation_rechecks_the_original_private_documents. Retain source and binary
+      hashes, runner, successful preapproval, activation after expiry, two exact paid claims, signed report revisions and
+      the redacted settlement receipt. Verify replacing an earlier proof with identical bytes, changing the live credential,
+      partial votes, replay and backup redaction. Provider identities, exit observations and issuer keys in this case are
+      test fixtures.
+  - check: Verify independent issuer and current authorization in approved environments
+    method: external
+    reason: Use independently provisioned test identities. Confirm that the same provider, key, account and login instance
+      funded every listed dispatch, with non-overlapping signed usage observations. Test revoke, missing historical records,
+      manual A/B/A, an unsupported host, stale evidence, simultaneous correction, restarted profile and Vault lock. Capture
+      actual signature, billing and hold settlement evidence without credentials.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-BTN-01
+- UI-BTN-03
+- UI-BTN-04
+- UI-CHK-01
+- UI-CHK-03
+- UI-DLG-04
+- UI-DLG-06
+- UI-I18N-01
+- UI-INP-01
+- UI-INP-02
+- UI-KEY-01
+- UI-PAT-06
+- UI-SEL-01

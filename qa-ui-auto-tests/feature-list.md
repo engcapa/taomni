@@ -16599,6 +16599,54 @@ controls:
   selector: '[data-testid="fleet-windows-result"]'
   kind: display
   optional: true
+- id: fleet-account-login-scope
+  selector: '[data-testid="fleet-account-login-scope"]'
+  kind: display
+  optional: true
+- id: fleet-login-period-check
+  selector: '[data-testid="fleet-login-period-check"]'
+  kind: interactive
+  optional: true
+- id: fleet-account-logins
+  selector: '[data-testid="fleet-account-logins"]'
+  kind: display
+  optional: true
+- id: fleet-account-logins-consent
+  selector: '[data-testid="fleet-account-logins-consent"]'
+  kind: interactive
+  optional: true
+- id: fleet-account-login-1
+  selector: '[data-testid="fleet-account-login-1"]'
+  kind: interactive
+  optional: true
+- id: fleet-account-login-2
+  selector: '[data-testid="fleet-account-login-2"]'
+  kind: interactive
+  optional: true
+- id: fleet-account-login-3
+  selector: '[data-testid="fleet-account-login-3"]'
+  kind: interactive
+  optional: true
+- id: fleet-account-login-4
+  selector: '[data-testid="fleet-account-login-4"]'
+  kind: interactive
+  optional: true
+- id: fleet-account-login-5
+  selector: '[data-testid="fleet-account-login-5"]'
+  kind: interactive
+  optional: true
+- id: fleet-account-login-6
+  selector: '[data-testid="fleet-account-login-6"]'
+  kind: interactive
+  optional: true
+- id: fleet-account-login-7
+  selector: '[data-testid="fleet-account-login-7"]'
+  kind: interactive
+  optional: true
+- id: fleet-account-login-8
+  selector: '[data-testid="fleet-account-login-8"]'
+  kind: interactive
+  optional: true
 - id: fleet-account-projects-scope
   selector: '[data-testid="fleet-account-projects-scope"]'
   kind: display
@@ -19685,6 +19733,8 @@ R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013
 R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中断回滚、原 WAL 保留和冻结历史。完整归档、三端重启与 Windows 句柄需要相同版本的原生回执。
 
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
+
+R556–R560 的 TC-AGENT-142 核对同一账号同一实例跨项目预批后实际生效的连续登录轮换、逐代确认、冻结、重查与撤回。Linux 私有凭据、真实签发方、主窗口、Vault 与实际结算仍须托管取证。
 
 R551–R555 的 TC-AGENT-141 在主任务详情区分 Codex 待批、等待写入、原进程写入及不确定状态。CLI、同一物理管道、撤销和真实账号分别要求托管证据。
 

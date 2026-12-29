@@ -2,6 +2,9 @@
 //! expiry. No path, time, identity or billing exception comes from the UI.
 use super::*;
 
+#[path = "lineage.rs"]
+pub(in crate::orchestration) mod lineage;
+
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Rollover {
@@ -147,6 +150,7 @@ pub(super) fn decide(
         }
     };
     let schedule = selection.rotation.is_some();
+    let previous = chosen(store, &req.provider)?.map(|p| p.revision);
     persist(store, &selection, now, schedule)?;
     let mut fresh = inventory(service, store, epoch, req, now_ms())?.response;
     if let Some(change) = &selection.rotation {
@@ -165,7 +169,10 @@ pub(super) fn decide(
     } else {
         "provider.rotation_cancelled"
     };
-    event(store, &req.provider, kind, now)?;
+    let seq = event(store, &req.provider, kind, now)?;
+    if schedule {
+        lineage::scheduled(store, &selection, previous, &decision.review, now, seq)?;
+    }
     let target = if schedule {
         &fresh["rotation"]
     } else {
@@ -207,6 +214,7 @@ pub(in crate::orchestration) fn due(store: &OrchestrationStore, now: i64) -> Res
             continue;
         }
         let mut selection = chosen(store, provider)?.ok_or_else(invalid)?;
+        let pending = lineage::Pending::from_selection(&selection);
         let next = selection.rotation.take().ok_or_else(invalid)?;
         if selection.login.identity.provider != provider {
             return Err(invalid());
@@ -227,7 +235,10 @@ pub(in crate::orchestration) fn due(store: &OrchestrationStore, now: i64) -> Res
             "provider.rotation_blocked"
         };
         persist(store, &selection, now, valid)?;
-        event(store, provider, kind, now)?;
+        let seq = event(store, provider, kind, now)?;
+        if valid {
+            pending.complete(store, &selection, now, seq)?;
+        }
     }
     Ok(())
 }

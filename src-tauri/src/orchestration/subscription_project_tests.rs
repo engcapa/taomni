@@ -9,6 +9,9 @@ mod fx;
 #[path = "subscription_project_hosted.rs"]
 mod hosted;
 
+#[path = "subscription_rotation_tests.rs"]
+mod rotations;
+
 const OTHER: &str = "/private/research/Hidden-Project";
 
 #[test]

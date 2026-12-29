@@ -76,7 +76,7 @@ impl Job {
             let Subject::Run { run_id } = &intent.subject else {
                 return Err(invalid());
             };
-            Accumulator::for_account_runs(&s, run_id, intent.projects())?
+            Accumulator::for_account_runs(&s, run_id, intent.projects(), intent.rotations())?
         } else {
             Accumulator::start(&s, context.target, &intent.scope)?
         };
@@ -206,6 +206,7 @@ impl Job {
         let (turns, occurrences, runs) = self.origin.window_proof()?;
         if runs.is_some() != self.intent.shared()
             || runs.as_ref().and_then(Ledger::login).is_some() != self.intent.projects()
+            || runs.as_ref().and_then(Ledger::rotations).is_some() != self.intent.rotations()
         {
             return Err(changed());
         }

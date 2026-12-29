@@ -20,7 +20,7 @@ use std::{fs, path::Path};
 mod evidence;
 mod recheck;
 mod rotation;
-pub(super) use rotation::due;
+pub(super) use rotation::{due, lineage};
 
 type Result<T> = std::result::Result<T, OrchestrationError>;
 pub(crate) const COMMAND: &str = "orchestration_provider_accounts";
@@ -400,9 +400,8 @@ fn persist(store: &OrchestrationStore, selection: &Selection, now: i64, pin: boo
     Ok(())
 }
 
-fn event(store: &OrchestrationStore, provider: &str, kind: &str, now: i64) -> Result<()> {
+fn event(store: &OrchestrationStore, provider: &str, kind: &str, now: i64) -> Result<u64> {
     store
         .append_event(None, provider, 1, kind, &json!({"provider":provider}), now)
-        .map_err(|e| super::scheduler::store_msg_err(&e))?;
-    Ok(())
+        .map_err(|e| super::scheduler::store_msg_err(&e))
 }

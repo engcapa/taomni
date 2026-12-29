@@ -212,6 +212,26 @@ pub(super) fn verify_seed_window(
     now: i64,
 ) -> Result<Option<(Identity, String, i64)>, OrchestrationError> {
     use sha2::{Digest, Sha256};
+    let Some((credential, witness)) = credential_document(path)? else {
+        return Ok(None);
+    };
+    if credential.identity.provider != provider
+        || credential.valid_from_ms < 0
+        || !(credential.valid_from_ms..credential.valid_until_ms).contains(&now)
+        || credential.credential_sha256 != hex::encode(Sha256::digest(seed))
+    {
+        return Err(invalid());
+    }
+    Ok(Some((
+        credential.identity,
+        witness,
+        credential.valid_until_ms,
+    )))
+}
+
+#[cfg(target_os = "linux")]
+fn credential_document(path: &Path) -> Result<Option<(Credential, String)>, OrchestrationError> {
+    use sha2::{Digest, Sha256};
     use std::{
         io::Read,
         os::unix::fs::{MetadataExt, OpenOptionsExt},
@@ -243,18 +263,35 @@ pub(super) fn verify_seed_window(
         .read_to_string(&mut raw)
         .map_err(|_| invalid())?;
     let credential: Credential = authenticate(&raw)?;
-    if credential.identity.provider != provider
+    Ok(Some((
+        credential,
+        hex::encode(Sha256::digest(raw.as_bytes())),
+    )))
+}
+
+// A retired credential is not a login. Verify only the retained signed
+// document and its original digest without opening the previous seed.
+// Its observation window never grants permission to start another worker.
+#[cfg(target_os = "linux")]
+pub(super) fn retired_window(
+    path: &Path,
+    identity: &Identity,
+    expected: &str,
+) -> Result<(i64, i64), OrchestrationError> {
+    let (credential, proof) = credential_document(path)?.ok_or_else(invalid)?;
+    if &credential.identity != identity
+        || proof != expected
         || credential.valid_from_ms < 0
-        || !(credential.valid_from_ms..credential.valid_until_ms).contains(&now)
-        || credential.credential_sha256 != hex::encode(Sha256::digest(seed))
+        || credential.valid_from_ms >= credential.valid_until_ms
+        || credential.credential_sha256.len() != 64
+        || !credential
+            .credential_sha256
+            .bytes()
+            .all(|v| v.is_ascii_digit() || matches!(v, b'a'..=b'f'))
     {
         return Err(invalid());
     }
-    Ok(Some((
-        credential.identity,
-        hex::encode(Sha256::digest(raw.as_bytes())),
-        credential.valid_until_ms,
-    )))
+    Ok((credential.valid_from_ms, credential.valid_until_ms))
 }
 
 impl OrchestrationStore {

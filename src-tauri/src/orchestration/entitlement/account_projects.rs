@@ -1,7 +1,7 @@
 //! Independent authorization to review all contributors to one existing
 //! wildcard account selector. The narrow same-project scan stays separate.
 //! Project aliases and approval digests are scoped to this profile.
-use super::account_runs;
+use super::{super::period_scan::rotation, account_runs};
 use crate::orchestration::billing_admission::proof_key;
 use crate::orchestration::billing_receipts::{
     Statement, amount,
@@ -26,6 +26,7 @@ struct Project {
 #[derive(Default)]
 struct Projects {
     login: Option<String>,
+    rotations: Option<rotation::Book>,
     members: BTreeMap<String, origin::Assignment>,
     projects: BTreeMap<String, Project>,
 }
@@ -38,10 +39,17 @@ impl Projects {
         bill: &Statement,
     ) -> Result<(String, [u8; 32])> {
         let login = proof_key(&bill.identity)?;
-        if !token(run) || self.login.get_or_insert(login.clone()).as_str() != login.as_str() {
+        if !token(run) {
             return Err(changed());
         }
-        let (assignment, origin) = origin::attest(s, run, bill)?;
+        let first = self.login.get_or_insert(login.clone());
+        let (assignment, mut origin, claim) = origin::attest(s, run, bill)?;
+        if let Some(rotations) = &mut self.rotations {
+            let pin = rotations.add(s, bill, claim)?;
+            origin = fingerprint(&json!(["taomni.account-project-login.v1", origin, pin]));
+        } else if first.as_str() != login.as_str() {
+            return Err(changed());
+        }
         let alias = alias(&assignment.project);
         let project = self.projects.entry(alias).or_insert_with(|| Project {
             id: assignment.project,
@@ -98,6 +106,7 @@ impl Projects {
             .collect();
         Ok(Summary {
             login: self.login.ok_or_else(changed)?,
+            rotations: self.rotations,
             rows,
         })
     }
@@ -114,10 +123,13 @@ pub(super) struct Book {
 }
 
 impl Book {
-    pub(super) fn new(anchor: &str, generation: &str, projects: bool) -> Self {
+    pub(super) fn new(anchor: &str, generation: &str, projects: bool, rotations: bool) -> Self {
         Self {
             accounts: account_runs::Roster::new(anchor),
-            projects: projects.then(Projects::default),
+            projects: projects.then(|| Projects {
+                rotations: rotations.then(rotation::Book::default),
+                ..Projects::default()
+            }),
             generation: generation.into(),
         }
     }
@@ -157,6 +169,7 @@ impl Book {
 struct Summary {
     rows: Vec<Value>,
     login: String,
+    rotations: Option<rotation::Book>,
 }
 
 pub(in super::super) struct Ledger {
@@ -165,6 +178,13 @@ pub(in super::super) struct Ledger {
 }
 
 impl Ledger {
+    pub(in super::super) fn rotations_mut(&mut self) -> Option<&mut rotation::Book> {
+        self.projects.as_mut()?.rotations.as_mut()
+    }
+    pub(in super::super) fn rotations(&self) -> Option<&rotation::Book> {
+        self.projects.as_ref()?.rotations.as_ref()
+    }
+
     pub(in super::super) fn login(&self) -> Option<&str> {
         self.projects.as_ref().map(|p| p.login.as_str())
     }

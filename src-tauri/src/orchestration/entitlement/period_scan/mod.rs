@@ -21,6 +21,7 @@ use verify::{Candidate, Job, Start};
 use windows::local::{Scan, Terms};
 
 pub(super) mod account;
+pub(super) mod rotation;
 mod verify;
 pub(in crate::orchestration::billing_receipts::entitlement) mod windows;
 
@@ -48,6 +49,14 @@ pub(in crate::orchestration::billing_receipts::entitlement) enum Operation {
         target: Subject,
         scope_key: String,
         renewal_review: String,
+    },
+    BeginAccountProjectRotations {
+        target: Subject,
+        scope_key: String,
+        renewal_review: String,
+        terms: Terms,
+        all_projects: bool,
+        all_rotations: bool,
     },
     BeginAccountProjects {
         target: Subject,
@@ -83,13 +92,7 @@ pub(in crate::orchestration::billing_receipts::entitlement) enum Operation {
     },
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum AccountMode {
-    Unbound,
-    SingleRun,
-    AllRuns,
-    AllProjects,
-}
+use account::AccountMode;
 
 #[derive(Clone)]
 struct Intent {
@@ -251,6 +254,11 @@ impl Prepared {
             || !self.lease.fresh(self.lease.epoch, now_ms())
             || s.conn.is_autocommit()
             || s.generation() != owner.generation()
+            || self
+                .candidate
+                .rotation
+                .as_ref()
+                .is_some_and(|gate| !gate.current(owner.data_dir(), now_ms()))
             || Stamp::current(s).ok()? != self.candidate.version
         {
             return None;
@@ -279,6 +287,10 @@ impl Approval {
             || next <= time
             || scope != expected.scope.scope
             || !expected.scope.inherited(p)
+            || expected
+                .rotation
+                .as_ref()
+                .is_some_and(|gate| !gate.current(host.data_dir.as_deref(), time))
             || expected.reset != reset
             || expected.end != next
             || p["renewalReview"] != expected.scope.renewal
@@ -357,7 +369,15 @@ pub(in crate::orchestration::billing_receipts::entitlement) fn execute(
             });
             (lease, step)
         }
-        Operation::BeginAccountProjects {
+        Operation::BeginAccountProjectRotations {
+            target,
+            scope_key,
+            renewal_review,
+            terms,
+            all_projects: true,
+            all_rotations: true,
+        }
+        | Operation::BeginAccountProjects {
             target,
             scope_key,
             renewal_review,
@@ -386,6 +406,12 @@ pub(in crate::orchestration::billing_receipts::entitlement) fn execute(
                 account_mode: match operation {
                     Operation::BeginAccount { .. } => AccountMode::SingleRun,
                     Operation::BeginAccountRuns { .. } => AccountMode::AllRuns,
+                    Operation::BeginAccountProjectRotations { .. } => {
+                        if !cfg!(target_os = "linux") {
+                            return Err(invalid());
+                        }
+                        AccountMode::ProjectRotations
+                    }
                     Operation::BeginAccountProjects { .. } => AccountMode::AllProjects,
                     _ => AccountMode::Unbound,
                 },
@@ -404,7 +430,8 @@ pub(in crate::orchestration::billing_receipts::entitlement) fn execute(
             let start = Scan::start(owner, &lease, intent, terms.clone());
             (lease, start)
         }
-        Operation::BeginAccountProjects {
+        Operation::BeginAccountProjectRotations { .. }
+        | Operation::BeginAccountProjects {
             all_projects: false,
             ..
         } => return Err(invalid()),
@@ -444,6 +471,13 @@ pub(in crate::orchestration::billing_receipts::entitlement) fn execute(
             }
             Step::Ready(proposal) => {
                 let s = stored.ok_or_else(changed)?;
+                if proposal
+                    .rotation
+                    .as_ref()
+                    .is_some_and(|gate| !gate.current(owner.data_dir(), now_ms()))
+                {
+                    return Err(changed());
+                }
                 if Stamp::current(&s)? != proposal.version || proposal.end <= now_ms() {
                     return Err(changed());
                 }

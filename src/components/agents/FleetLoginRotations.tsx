@@ -1,0 +1,62 @@
+import { useT } from "../../lib/i18n";
+import type { FundedLogin } from "../../lib/orchestration/accountRotationCoverage";
+import { usd } from "./budgetPeriod";
+
+type Props = {
+  logins: FundedLogin[];
+  currency: string;
+  reports: { startMs: number; endMs: number }[];
+  approved: string[];
+  allRotations: boolean;
+  onChange: (approved: string[], allRotations: boolean) => void;
+};
+
+const utc = (time: number) => new Date(time).toISOString();
+
+export function FleetLoginRotations({ logins, currency, reports, approved, allRotations, onChange }: Props) {
+  const t = useT();
+  const amount = (nano: string) => currency + " " + usd(nano);
+  const periods = (index: number) => {
+    const from = logins.slice(0, index).reduce((total, row) => total + row.reports, 0);
+    const last = from + logins[index].reports - 1;
+    return t("orchestration.fundedLoginPeriods", {
+      start: utc(reports[from].startMs), end: utc(reports[last].endMs),
+    });
+  };
+  return <fieldset data-testid="fleet-account-logins" className="min-w-0 space-y-2">
+    <legend className="font-medium">{t("orchestration.fundedLogins", { count: logins.length })}</legend>
+    {logins.map((record, index) => <label key={record.review} className="flex min-h-6 items-start gap-2">
+      <input type="checkbox" className="taomni-checkbox" checked={approved.includes(record.review)}
+        data-testid={`fleet-account-login-${index + 1}`}
+        onChange={(event) => onChange(event.target.checked ? [...approved, record.review]
+          : approved.filter((digest) => digest !== record.review), allRotations)} />
+      <span className="min-w-0 space-y-1 break-words">
+        <span className="block font-medium">
+          {t(record.active ? "orchestration.fundedLoginCurrent" : "orchestration.fundedLoginEarlier", {
+            generation: record.credentialGeneration,
+          })}
+        </span>
+        {record.scheduledAtMs !== null && record.activatedAtMs !== null && <span className="block">
+          {t("orchestration.fundedLoginChange", { scheduled: utc(record.scheduledAtMs), activated: utc(record.activatedAtMs) })}
+        </span>}
+        <span className="block">
+          {t("orchestration.fundedLoginWindow", {
+            first: utc(record.firstUseMs), last: utc(record.lastEvidenceMs), end: utc(record.expiresAtMs),
+          })}
+        </span>
+        <span className="block">{periods(index)}</span>
+        <span className="block">
+          {t("orchestration.fundedLoginAmounts", {
+            dispatches: record.dispatches, turns: record.turns, reports: record.reports,
+            net: amount(record.netNano), covered: amount(record.coveredNano),
+          })}
+        </span>
+      </span>
+    </label>)}
+    <label className="flex min-h-6 items-start gap-2">
+      <input type="checkbox" className="taomni-checkbox" checked={allRotations} data-testid="fleet-account-logins-consent"
+        onChange={(event) => onChange(approved, event.target.checked)} />
+      {t("orchestration.fundedLoginConsent")}
+    </label>
+  </fieldset>;
+}

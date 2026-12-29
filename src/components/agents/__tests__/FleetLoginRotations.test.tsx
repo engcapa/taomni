@@ -1,0 +1,344 @@
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { getLocale, setLocale } from "../../../lib/i18n";
+import {
+  inspectRollover, localDecision, matchesRollover, validLocalOffer,
+} from "../../../lib/orchestration/periodRollover";
+import { useOrchestrationStore as fleet } from "../../../stores/orchestrationStore";
+import { useVaultStore as vault } from "../../../stores/vaultStore";
+import { invokeOrchestration, resetOrchestrationStub } from "../../../stubs/commands/orchestration";
+import { periodExample } from "../../../stubs/commands/orchestrationBudget";
+import { AgentsPlatformView } from "../AgentsPlatformView";
+
+const invoke = vi.hoisted(() => vi.fn());
+vi.mock("@tauri-apps/api/core", () => ({ invoke }));
+vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => {}) }));
+const url = window.location.href;
+const locale = getLocale();
+const el = (id: string) => screen.getByTestId("fleet-" + id);
+const ready = (id: string) => screen.findByTestId("fleet-" + id);
+const absent = (id: string) => screen.queryByTestId("fleet-" + id);
+const click = (id: string) => fireEvent.click(el(id));
+const change = (id: string, value: string) => fireEvent.change(el(id), { target: { value } });
+const writes = () => invoke.mock.calls.flatMap(([, a]) => a?.request?.command === "budget.set" ? [a.request.params] : []);
+const actions = () => invoke.mock.calls.flatMap(([, a]) => a?.request?.action?.type === "periodScan" ? [a.request.action.operation] : []);
+const generation = "browser-stub-gen-1";
+const runId = "run-billing-1";
+const scopeKey = "acct:demo|src:codex|env:local|run:*|reset:1546300800000";
+const target = { runId, scopeKey, renewalReview: "2".repeat(64) };
+const end = "2098-01-01T12:00";
+const terms = { expectedResetAtMs: Date.UTC(2020, 0, 1), resetAtMs: Date.parse(end), limitNano: "4000000000" };
+const begin = { type: "beginAccountProjectRotations", allProjects: true, allRotations: true, target: { runId }, scopeKey, renewalReview: target.renewalReview, terms };
+
+function example(mode = "runs-projects-rotations", held = false, stale = false) {
+  window.history.replaceState({}, "", "/?fleetFixture=budget-renewal&signedCycle=sources-mismatch&accountPeriod="
+    + mode + "&localPeriod=" + (stale ? "stale" : "1") + (held ? "&pendingTurns=1" : ""));
+  resetOrchestrationStub();
+}
+
+beforeEach(() => {
+  setLocale("en");
+  fleet.setState(fleet.getInitialState(), true);
+  vault.setState({ ...vault.getInitialState(), state: "unlocked" }, true);
+  invoke.mockReset().mockImplementation(invokeOrchestration);
+  example();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  cleanup();
+  window.history.replaceState({}, "", url);
+  setLocale(locale);
+  vault.setState(vault.getInitialState(), true);
+});
+
+async function select(key = scopeKey) {
+  render(<AgentsPlatformView />);
+  fireEvent.click(await ready("run-tools"));
+  change("budget-target", "composite");
+  await ready("composite-policy");
+  change("composite-policy", key);
+  expect(el("composite-selected")).toHaveTextContent(key);
+  click("budget-read");
+  await ready("period-lookup");
+}
+
+function enter() {
+  expect(el("login-period-check")).toBeDisabled();
+  change("limit", "4");
+  expect(el("login-period-check")).toBeDisabled();
+  change("budget-reset-date", end);
+  expect(el("login-period-check")).toBeEnabled();
+}
+
+const votes = ["local-period-account-1", "account-run-1", "account-run-2", "account-project-2", "account-project-1",
+  "account-projects-consent", "account-runs-consent", "account-login-1", "account-login-2", "account-logins-consent"];
+
+async function open() {
+  await select();
+  enter();
+  click("login-period-check");
+  await ready("account-projects");
+}
+
+function grant() {
+  for (const id of votes) {
+    expect(el(id)).not.toBeChecked();
+    expect(el("budget-renew-confirm")).toBeDisabled();
+    click(id);
+  }
+}
+
+it("keeps shared login history separate until the owner explicitly reviews the activated successors", async () => {
+  await select();
+  enter();
+  expect(el("account-login-scope")).toHaveTextContent("2 to 8 funded login generations");
+  click("project-period-check");
+  expect(await ready("local-period-error")).toHaveTextContent("Could not verify this project history");
+  expect(actions()[0]).not.toHaveProperty("allRotations");
+  expect(absent("account-logins")).toBeNull();
+  el("login-period-check").focus();
+  click("login-period-check");
+  const group = await ready("account-logins");
+  expect(actions().find((v) => v.type === begin.type)).toEqual(begin);
+  expect(group).toHaveTextContent("Funded login generations · 2");
+  expect(group).toHaveTextContent("Confirm earlier login · generation 3");
+  expect(group).toHaveTextContent("Confirm current login · generation 4");
+  expect(group).toHaveTextContent("Scheduled 2019-12-12T00:00:00.000Z · activated 2019-12-15T00:00:01.000Z");
+  expect(group).toHaveTextContent("Signed periods 2019-12-01T00:00:00.000Z – 2019-12-15T00:00:00.000Z");
+  expect(group).toHaveTextContent("Signed periods 2019-12-15T00:00:00.000Z – 2099-01-01T00:00:00.000Z");
+  expect(group).toHaveTextContent("reports 1 · net EUR 1 · credit EUR 0.400000001");
+  expect(group).toHaveTextContent("reports 2 · net EUR 0.249999999 · credit EUR 0.1");
+  expect(el("account-projects")).toHaveTextContent("Contributing projects · 2");
+  expect(el("local-period-offer")).toHaveTextContent("Accounts 1 · Reports 3 · Turns 3");
+  expect(el("local-period-account-1")).toHaveFocus();
+  expect(el("period-lookup")).toBeDisabled();
+  grant();
+  for (const id of ["account-login-1", "account-login-2", "account-logins-consent", "account-project-2", "account-run-1"]) {
+    click("budget-renew-confirm");
+    expect(el("budget-renew")).toBeEnabled();
+    click(id);
+    expect(el("budget-renew-confirm")).not.toBeChecked();
+    expect(el("budget-renew-confirm")).toBeDisabled();
+    click(id);
+  }
+  click("budget-renew-confirm");
+  click("budget-renew");
+  await waitFor(() => expect(absent("budget-renew")).toBeNull());
+  expect(writes()).toHaveLength(1);
+  expect(writes()[0]).toMatchObject({ inheritComposite: true, scopeKey, subscriptionBoundary: {
+    allRotations: true, allProjects: true, allRuns: true, runId, accountScope: true,
+    rotationConsents: [
+      { credentialGeneration: "3", confirmed: true },
+      { credentialGeneration: "4", confirmed: true },
+    ],
+  } });
+  expect(JSON.stringify(writes())).not.toMatch(/proofId|slot|netNano|scheduledAtMs|activatedAtMs|instanceAlias|private/);
+  expect(el("budget-history")).toHaveTextContent("$2.5");
+});
+
+it("withdraws the reviewed logins on a change of terms and preserves unresolved holds", async () => {
+  example("runs-projects-rotations", true);
+  await open();
+  grant();
+  expect(el("budget-renew-confirm")).toBeDisabled();
+  click("local-period-carry");
+  click("budget-renew-confirm");
+  const ticket = actions()[1].ticket;
+  change("limit", "6");
+  await ready("local-period-stale");
+  expect(actions().at(-1)).toEqual({ type: "cancel", ticket });
+  expect(absent("account-logins")).toBeNull();
+  expect(el("budget-renew")).toBeDisabled();
+  click("login-period-check");
+  await ready("account-logins");
+  grant();
+  expect(el("local-period-carry")).not.toBeChecked();
+  click("local-period-carry");
+  click("budget-renew-confirm");
+  click("budget-renew");
+  await screen.findByText(/Dispatch and resume remain blocked/);
+  expect(writes()[0].subscriptionBoundary.carryConfirmed).toBe(true);
+  expect(writes()[0].subscriptionBoundary.batch.ticket).not.toBe(ticket);
+  expect(writes()[0].limitNano).toBe("6000000000");
+});
+
+it("does not reuse votes across scope changes, dismissal, keyboard composition or repeated loading", async () => {
+  await open();
+  grant();
+  const ticket = actions()[1].ticket;
+  click("budget-renew-confirm");
+  click("project-period-check");
+  await ready("local-period-error");
+  expect(actions()).toContainEqual({ type: "cancel", ticket });
+  expect(absent("account-logins")).toBeNull();
+  expect(el("budget-renew-confirm")).not.toBeChecked();
+  click("login-period-check");
+  await ready("account-logins");
+  act(() => setLocale("zh-CN"));
+  expect(el("account-logins")).toHaveTextContent("确认历史登录 · 第 3 代");
+  expect(el("account-logins")).toHaveTextContent("确认当前登录 · 第 4 代");
+  grant();
+  fireEvent.keyDown(el("account-login-1"), { key: "Escape", isComposing: true });
+  expect(el("account-logins")).toBeVisible();
+  fireEvent.keyDown(el("account-login-2"), { key: "Escape" });
+  expect(absent("account-logins")).toBeNull();
+  expect(el("login-period-check")).toHaveFocus();
+  expect(writes()).toHaveLength(0);
+});
+
+it("keeps the existing project review available without the Linux rotation capability", async () => {
+  example("runs-projects");
+  await select();
+  expect(absent("account-login-scope")).toBeNull();
+  expect(absent("login-period-check")).toBeNull();
+  change("limit", "4");
+  change("budget-reset-date", end);
+  click("project-period-check");
+  await ready("account-projects");
+  expect(absent("account-logins")).toBeNull();
+});
+
+it("clears the exact rotation ticket when the capability, active subscription or Vault owner is lost", async () => {
+  await open();
+  grant();
+  click("budget-renew-confirm");
+  const flags = fleet.getState().capabilities;
+  act(() => fleet.setState({ capabilities: flags.filter((value) => value !== "billing.accountProjectRotations") }));
+  expect(absent("account-logins")).toBeNull();
+  expect(absent("login-period-check")).toBeNull();
+  expect(el("project-period-check")).toBeEnabled();
+  expect(el("budget-renew-confirm")).not.toBeChecked();
+  expect(actions().at(-1).type).toBe("cancel");
+  act(() => fleet.setState({ capabilities: flags }));
+  click("login-period-check");
+  await ready("account-logins");
+  act(() => fleet.setState({ subscriptionId: "later" }));
+  expect(absent("account-logins")).toBeNull();
+  click("login-period-check");
+  await ready("account-logins");
+  act(() => vault.setState({ transitionPending: true }));
+  await waitFor(() => expect(absent("account-logins")).toBeNull());
+  expect(absent("login-period-check")).toBeNull();
+  expect(writes()).toHaveLength(0);
+});
+
+it("pauses larger scans before disclosing any login, project or amount", async () => {
+  example("runs-projects-rotations-bulk");
+  await select();
+  enter();
+  el("login-period-check").focus();
+  click("login-period-check");
+  await ready("local-period-continue");
+  expect(el("local-period-progress")).toHaveAttribute("aria-valuemax", "130");
+  expect(el("local-period-dismiss")).toHaveFocus();
+  expect(absent("account-logins")).toBeNull();
+  expect(absent("account-projects")).toBeNull();
+  click("local-period-dismiss");
+  expect(el("login-period-check")).toHaveFocus();
+  const ticket = actions().at(-1).ticket;
+  click("login-period-check");
+  fireEvent.click(await ready("local-period-continue"));
+  expect(await ready("account-logins")).toHaveTextContent("turns 129");
+  expect(actions().at(-1).ticket).not.toBe(ticket);
+  expect(writes()).toHaveLength(0);
+});
+
+it("refuses an overlapping transition and starts a fresh review with no pending approvals", async () => {
+  example("runs-projects-rotations", false, true);
+  await select();
+  enter();
+  click("login-period-check");
+  expect(await ready("local-period-error")).toHaveTextContent("Could not verify this login history");
+  expect(absent("account-logins")).toBeNull();
+  expect(absent("account-projects")).toBeNull();
+  expect(el("budget-renew")).toBeDisabled();
+  expect(actions().at(-1).type).toBe("cancel");
+  click("login-period-check");
+  await ready("account-logins");
+  for (const id of votes) expect(el(id)).not.toBeChecked();
+});
+
+it.each(["count", "subscription", "capability"])("rejects a changed final %s without resending a budget decision", async (fault) => {
+  await open();
+  grant();
+  click("budget-renew-confirm");
+  invoke.mockImplementation(async (cmd, args) => {
+    const result = await invokeOrchestration<{ result: { subscriptionRollover: { logins: number } } }>(cmd, args);
+    if (args?.request?.command === "budget.set") {
+      if (fault === "count") result.result.subscriptionRollover.logins++;
+      else if (fault === "subscription") act(() => fleet.setState({ subscriptionId: "changed" }));
+      else act(() => fleet.setState({ capabilities: fleet.getState().capabilities.filter((v) => v !== "billing.accountProjectRotations") }));
+    }
+    return result;
+  });
+  click("budget-renew");
+  await screen.findByText(/Could not confirm the closing amounts/);
+  expect(writes()).toHaveLength(1);
+  expect(absent("account-logins")).toBeNull();
+});
+
+it("requires the rotation scope on every page and rejects narrow inputs", async () => {
+  await expect(inspectRollover(generation, target, terms, undefined, true, false, true)).rejects.toThrow();
+  await expect(inspectRollover(generation, target, terms, undefined, false, true, true)).rejects.toThrow();
+  await expect(inspectRollover(generation, { ...target, scopeKey: scopeKey.replace("run:*", "run:" + runId) },
+    terms, undefined, true, true, true)).rejects.toThrow();
+  expect(invoke).not.toHaveBeenCalled();
+  const page = periodExample(begin);
+  for (const patch of [{ allProjects: false }, { allRotations: false }, { allRuns: false },
+    { accountScope: false }, { allRotations: undefined }, { logins: [] }]) {
+    invoke.mockResolvedValueOnce({ generation, result: { ...page, ...patch } });
+    await expect(inspectRollover(generation, target, terms, undefined, true, true, true)).rejects.toThrow();
+  }
+  invoke.mockResolvedValueOnce({ generation, result: page });
+  await expect(inspectRollover(generation, target, terms, undefined, true, true)).rejects.toThrow();
+});
+
+it("validates the ordered generation and exact amounts, dates and distinct approval for every signed period", async () => {
+  const first = await inspectRollover(generation, target, terms, undefined, true, true, true);
+  if (first.status !== "scanning") throw new Error("expected rotation scan");
+  const complete = await inspectRollover(generation, target, terms, first.progress, true, true, true);
+  if (complete.status !== "ready" || !complete.offer.logins) throw new Error("expected rotation records");
+  const { offer, progress } = complete;
+  const rows = complete.offer.logins;
+  const votes = [...offer.accounts, ...offer.projects!, ...offer.runs!, ...rows].map((row) => row.review);
+  const make = (approved: string[], selected = true) =>
+    localDecision(offer, target, progress, approved, false, true, true, selected);
+  expect(make(votes)?.rotationConsents).toHaveLength(2);
+  expect(make(votes, false)).toBeUndefined();
+  expect(make(votes.slice(0, -1))).toBeUndefined();
+  expect(make([...votes.slice(0, -1), votes.at(-2)!])).toBeUndefined();
+  expect(validLocalOffer(offer, terms, 3, false, "codex", runId, true)).toBe(false);
+  expect(matchesRollover({ ...offer.receipt, logins: 1 }, offer.receipt)).toBe(false);
+  expect(matchesRollover({ ...offer.receipt, logins: undefined }, offer.receipt)).toBe(false);
+  const valid = (logins: typeof rows) => validLocalOffer({ ...offer, logins }, terms, 3, false, "codex", runId, true, true);
+  expect(valid([...rows].reverse())).toBe(false);
+  expect(valid([rows[0]])).toBe(false);
+  for (const change of [
+    { credentialGeneration: "3" }, { credentialGeneration: "04" }, { credentialGeneration: "9223372036854775808" },
+    { scheduledAtMs: null }, { scheduledAtMs: rows[0].expiresAtMs }, { activatedAtMs: rows[0].expiresAtMs - 1 },
+    { active: false }, { firstUseMs: 1 }, { lastEvidenceMs: rows[1].firstUseMs - 1 },
+    { lastEvidenceMs: Date.now() + 60000 }, { expiresAtMs: terms.resetAtMs - 1 },
+    { dispatches: 2 }, { reports: 1 }, { reports: 3 }, { turns: 2 }, { netNano: "1" }, { coveredNano: "0" },
+    { review: rows[0].review }, { review: offer.review }, { review: offer.projects![0].review }, { slot: "private" },
+  ]) expect(valid([rows[0], { ...rows[1], ...change }])).toBe(false);
+  for (const change of [{ scheduledAtMs: 1 }, { activatedAtMs: 2 }, { active: true }, { reports: 2 },
+    { reports: 0 }, { firstUseMs: terms.expectedResetAtMs }, { expiresAtMs: rows[0].lastEvidenceMs }]) {
+    expect(valid([{ ...rows[0], ...change }, rows[1]])).toBe(false);
+  }
+});
+
+it("expires all approvals together without authorizing any provider login change", async () => {
+  await open();
+  vi.useFakeTimers();
+  grant();
+  click("budget-renew-confirm");
+  expect(el("budget-renew")).toBeEnabled();
+  act(() => { vi.advanceTimersByTime(300001); });
+  expect(absent("account-logins")).toBeNull();
+  expect(el("budget-renew-confirm")).not.toBeChecked();
+  expect(el("budget-renew")).toBeDisabled();
+  expect(el("local-period-error")).toHaveTextContent("Could not verify this login history");
+  expect(actions().at(-1).type).toBe("cancel");
+  expect(writes()).toHaveLength(0);
+});

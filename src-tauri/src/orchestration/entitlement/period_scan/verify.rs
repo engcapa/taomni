@@ -33,6 +33,9 @@ impl Intent {
     pub fn response(&self, status: &str, total: usize) -> Value {
         let mut view = json!({"status":status,"scopeKey":self.scope,"renewalReview":self.renewal,
             "target":self.subject,"turns":total,"limit":MAX});
+        if self.rotations() {
+            view["allRotations"] = json!(true);
+        }
         if self.projects() {
             view["allProjects"] = json!(true);
         }
@@ -241,6 +244,7 @@ impl Job {
         Ok(Candidate {
             initial: self.initial,
             local: None,
+            rotation: None,
             version: final_stamp,
             scope: self.intent,
             choice,
@@ -271,6 +275,7 @@ fn decision(selection: &Selection, intent: &Intent, lease: &Lease, total: usize)
 pub(super) struct Candidate {
     pub initial: Stamp,
     pub local: Option<super::Terms>,
+    pub rotation: Option<super::rotation::Gate>,
     pub version: Stamp,
     pub scope: Intent,
     pub choice: Value,
@@ -282,6 +287,14 @@ pub(super) struct Candidate {
 
 impl Candidate {
     pub fn recheck(mut self, owner: &OrchestrationService, lease: &Lease) -> Result<Self> {
+        // A private login replacement does not change the SQLite stamp.
+        // Reopen the active credential outside both writer gates, even
+        // when the budget and signed report rows are unchanged.
+        if let Some(gate) = &self.rotation {
+            lease.check(owner)?;
+            gate.refresh(owner)?;
+            lease.check(owner)?;
+        }
         // Retry once if another write raced the background recheck. Changes
         // in other scopes are harmless when the complete proof is identical.
         for _ in 0..2 {

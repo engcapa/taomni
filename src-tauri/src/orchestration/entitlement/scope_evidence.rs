@@ -209,14 +209,20 @@ impl Accumulator {
         s: &OrchestrationStore,
         anchor: &str,
         projects: bool,
+        rotations: bool,
     ) -> Result<Self> {
         let mut source = Self::start(s, Target::Run(anchor), &format!("run:{anchor}"))?;
         source.roster = Some(account_projects::Book::new(
             anchor,
             s.generation(),
             projects,
+            rotations,
         ));
-        if projects {
+        if rotations {
+            source
+                .digest
+                .update(b"taomni.subscription.account-project-rotations.v1");
+        } else if projects {
             source
                 .digest
                 .update(b"taomni.subscription.account-projects.v1");

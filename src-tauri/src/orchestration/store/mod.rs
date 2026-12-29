@@ -111,6 +111,13 @@ impl OrchestrationStore {
                      ON events(entity_id,generation,seq)
                      WHERE event_type IN ('run.created','task.created','task.ready','dispatch.claimed')", []
                 ).map_err(|e|super::scheduler::store_err("index original billing assignments",e))?;
+                #[cfg(target_os = "linux")]
+                store.conn.execute(
+                    "CREATE INDEX IF NOT EXISTS provider_rotation_timeline
+                     ON events(entity_id,generation,seq) WHERE event_type IN (
+                     'provider.account_selected','provider.rotation_scheduled','provider.rotation_applied',
+                     'provider.rotation_cancelled','provider.rotation_blocked')", []
+                ).map_err(|e|super::scheduler::store_err("index provider login changes",e))?;
                 // R4-02: Scrub any historical leaked MCP secret receipts & revoke exposed grants.
                 store.scrub_sensitive_receipts_and_revoke_leaked_grants(now)?;
                 // R4-02 / AC-17: Bind external MCP grants and active runtime authorizations to

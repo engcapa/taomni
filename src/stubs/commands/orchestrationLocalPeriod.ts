@@ -1,7 +1,7 @@
 import type { LocalOffer, LocalTerms } from "../../lib/orchestration/periodRollover";
 import type { BillingWindow, WindowComparison } from "../../lib/orchestration/periodWindows";
 
-type Scan = { accountScope?: true; allRuns?: true; allProjects?: true; turns: number; ticket: string; scopeKey: string; target: Record<string, unknown> };
+type Scan = { accountScope?: true; allRuns?: true; allProjects?: true; allRotations?: true; turns: number; ticket: string; scopeKey: string; target: Record<string, unknown> };
 
 export const localMode = () => new URLSearchParams(window.location.search).get("localPeriod");
 
@@ -28,6 +28,16 @@ export function localWindows(scan: Scan): WindowComparison {
     throughReportNano: "500000001", usedNano: "500000001", remainingNano: "500000000", grantedNano: "1000000001",
     comparison: "equal", differenceNano: "0",
   };
+  if (scan.allRotations) {
+    const transition = Date.UTC(2019, 11, 15);
+    return { accounts: 1, occurrences: null, windows: [
+      { ...second, turns: scan.turns - 1, startMs: Date.UTC(2019, 11, 1), endMs: transition,
+        observedAtMs: Date.UTC(2019, 11, 14), grossNano: "1500000000", discountNano: "99999999",
+        netNano: "1000000000", throughReportNano: "400000001", usedNano: "400000001", grantedNano: "900000001" },
+      { ...second, turns: 1, held: 0, startMs: transition, grossNano: "450000000", discountNano: "100000001",
+        netNano: "249999999", throughReportNano: "100000000", usedNano: "100000000", grantedNano: "600000000" },
+    ] };
+  }
   if (scan.accountScope) {
     return { accounts: 1, occurrences: null, windows: [{ ...second, turns: scan.turns }] };
   }
@@ -51,6 +61,21 @@ export function localExample(scan: Scan, terms: LocalTerms): LocalOffer {
       ],
     };
   });
+  const logins = scan.allRotations ? [
+    { credentialGeneration: "3", active: false, scheduledAtMs: null, activatedAtMs: null,
+      expiresAtMs: Date.UTC(2019, 11, 15), firstUseMs: Date.UTC(2019, 11, 3),
+      lastEvidenceMs: accounts[0].reports[0].issuedAtMs, turns: scan.turns - 1, dispatches: 1, reports: 1,
+      netNano: "1000000000", coveredNano: "400000001", review: key + "5".repeat(32) },
+    { credentialGeneration: "4", active: true, scheduledAtMs: Date.UTC(2019, 11, 12),
+      activatedAtMs: Date.UTC(2019, 11, 15) + 1000, expiresAtMs: Date.UTC(2099, 1, 1),
+      firstUseMs: Date.UTC(2019, 11, 20), lastEvidenceMs: accounts[1].reports[1].issuedAtMs,
+      turns: 1, dispatches: 1, reports: 2, netNano: "249999999", coveredNano: "100000000", review: key + "6".repeat(32) },
+  ] : undefined;
+  if (logins) {
+    const successor = accounts.pop()!;
+    successor.reports[1].endMs = Date.UTC(2099, 0, 1);
+    accounts[0].reports.splice(1, 1, ...successor.reports);
+  }
   const first = "2".repeat(16);
   const second = "9".repeat(16);
   const projects = scan.allProjects ? [
@@ -65,14 +90,14 @@ export function localExample(scan: Scan, terms: LocalTerms): LocalOffer {
     { ...(projects ? { projectAlias: second, leadAgent: "codex" as const } : {}), runId: "run-billing-2", state: "settled" as const, turns: 1, netNano: "249999999",
       coveredNano: "100000000", review: key + "8".repeat(32) },
   ] : undefined;
-  const receipt = { ...(projects ? { projects: projects.length } : {}), ...(runs ? { runs: runs.length } : {}), ...(scan.accountScope ? { accountScope: true as const } : {}),
-    review, turns: scan.turns, accounts: accounts.length, reports: accounts.length * 2, held: terms.carryReview ? 2 : 0,
+  const receipt = { ...(logins ? { logins: logins.length } : {}), ...(projects ? { projects: projects.length } : {}), ...(runs ? { runs: runs.length } : {}), ...(scan.accountScope ? { accountScope: true as const } : {}),
+    review, turns: scan.turns, accounts: accounts.length, reports: accounts.reduce((sum, row) => sum + row.reports.length, 0), held: terms.carryReview ? 2 : 0,
     resetAtMs: terms.resetAtMs, limitNano: terms.limitNano };
-  return { review, terms: { ...terms }, comparison, accounts, receipt, ...(projects ? { projects } : {}), ...(runs ? { runs } : {}) };
+  return { review, terms: { ...terms }, comparison, accounts, receipt, ...(logins ? { logins } : {}), ...(projects ? { projects } : {}), ...(runs ? { runs } : {}) };
 }
 
 export function confirmLocal(scan: Scan, signed: Record<string, unknown>, terms: LocalTerms) {
-  const { review, comparison, accounts, runs, projects } = localExample(scan, terms);
+  const { review, comparison, accounts, runs, projects, logins } = localExample(scan, terms);
   const target = scan.target;
   const expected = {
     ...target, ...(target.trigger ? { coverage: { occurrences: comparison.occurrences, turns: scan.turns } } : {}),
@@ -83,6 +108,9 @@ export function confirmLocal(scan: Scan, signed: Record<string, unknown>, terms:
     })) } : {}),
     ...(projects ? { allProjects: true, projectConsents: projects.map((row) => ({
       projectAlias: row.projectAlias, review: row.review, confirmed: true,
+    })) } : {}),
+    ...(logins ? { allRotations: true, rotationConsents: logins.map((row) => ({
+      credentialGeneration: row.credentialGeneration, review: row.review, confirmed: true,
     })) } : {}),
     review, confirmed: true, batch: { ticket: scan.ticket, turns: scan.turns }, localPeriod: terms,
     accountConsents: accounts.map(({ accountAlias, review: digest }) => ({ accountAlias, review: digest, confirmed: true })),

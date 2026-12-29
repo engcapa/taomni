@@ -119,7 +119,7 @@ impl Reports {
         terms: &Terms,
         alias: &str,
         mut origin: Origin,
-        login: Option<&str>,
+        mut runs: Option<&mut super::Ledger>,
     ) -> Result<()> {
         let now = now_ms();
         let refs = {
@@ -145,7 +145,11 @@ impl Reports {
                 let s = owner.store_guard()?;
                 lease.check(owner)?;
                 let report = issued.check(&s)?;
-                if let Some(expected) = login {
+                if let Some(rotations) = runs.as_deref_mut().and_then(super::Ledger::rotations_mut)
+                {
+                    self.signatures
+                        .update(rotations.report(&s, &report.balance)?);
+                } else if let Some(expected) = runs.as_deref().and_then(super::Ledger::login) {
                     let balance = &report.balance;
                     if crate::orchestration::billing_admission::proof_key(&balance.identity)?
                         != expected
@@ -311,12 +315,24 @@ impl Scan {
         }
         let turns = self.job.total;
         let reset = self.job.reset;
-        let verified = self.job.finish(owner, lease)?;
+        let mut verified = self.job.finish(owner, lease)?;
         let mut reports = Reports::default();
-        let login = verified.runs.as_ref().and_then(|r| r.login());
         for (alias, origin) in origins {
-            reports.verify(owner, lease, &self.terms, &alias, origin, login)?;
+            reports.verify(
+                owner,
+                lease,
+                &self.terms,
+                &alias,
+                origin,
+                verified.runs.as_mut(),
+            )?;
         }
+        let rotations = verified
+            .runs
+            .as_ref()
+            .and_then(super::Ledger::rotations)
+            .map(|book| book.seal(owner, lease, self.terms.reset_at_ms))
+            .transpose()?;
         if !account_mode && !reports.asynchronous {
             return Err(changed());
         }
@@ -360,6 +376,9 @@ impl Scan {
             hex::encode(reports.signatures.finalize()),
             reports.accounts,
         ])));
+        let review = rotations
+            .as_ref()
+            .map_or_else(|| review.clone(), |chain| chain.extend(&review));
         let mut consents = Vec::new();
         let mut reviews = Vec::new();
         for row in &mut reports.accounts {
@@ -401,7 +420,10 @@ impl Scan {
         if let Some(ledger) = verified.runs {
             ledger.bind(&review, &mut choice, &mut response, &mut audit);
         }
+        let rotation =
+            rotations.map(|chain| chain.bind(&review, &mut choice, &mut response, &mut audit));
         Ok(Candidate {
+            rotation,
             initial: verified.initial,
             version,
             scope: intent,

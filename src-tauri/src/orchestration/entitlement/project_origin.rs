@@ -114,7 +114,7 @@ pub(super) fn attest(
     s: &OrchestrationStore,
     run: &str,
     statement: &Statement,
-) -> Result<(Assignment, [u8; 32])> {
+) -> Result<(Assignment, [u8; 32], i64)> {
     let dispatch = &statement.dispatch_id;
     let entry = read(s, run, dispatch)?;
     if entry.project.is_empty()
@@ -197,5 +197,6 @@ pub(super) fn attest(
             binding,
         },
         origin,
+        claim.seq,
     ))
 }
