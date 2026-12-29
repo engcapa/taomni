@@ -1,4 +1,14 @@
 export const objectsEN = {
+  objectListPlan: "List names and sizes under one approved storage prefix",
+  objectListApprove: "Allow a read-only listing. I will confirm the prefix, number of names and page limit before connecting.",
+  objectListTitle: "List storage objects",
+  objectListHint: "The worker can collect relative names, sizes, page count and whether more entries exist once. File names may disclose private information. Use a dedicated test prefix. Content, links and page tokens stay private.",
+  objectListChoose: "Choose a storage prefix",
+  objectListLimits: "Up to {maxKeys} names across {maxPages} pages",
+  objectListConsent: "List up to {maxKeys} names across {maxPages} pages under {server} via {route} using the saved Vault credential? For task {task}, {agent} can collect relative names, byte counts, pages read and whether more entries exist once within 90 seconds. No object content or page tokens will be shared.",
+  objectListReading: "Listing the approved storage prefix",
+  objectListFailed: "Could not verify the list. Review the prefix, file names, TLS and saved credential. No partial results were shared.",
+  objectListPermissions: "The service denied this listing. Check list permission for the exact prefix.",
   objectSizePlan: "Read the size of one approved storage object",
   objectVerifyPlan: "Compare one storage object with an expected size and SHA-256",
   objectSizeApprove: "Allow a read-only size check. I will confirm the service, bucket and object before connecting.",
@@ -18,6 +28,16 @@ export const objectsEN = {
 };
 
 export const objectsZHCN: typeof objectsEN = {
+  objectListPlan: "列出一个已批准存储前缀下的对象名称和大小",
+  objectListApprove: "允许只读列举。连接前我会确认存储前缀、名称数量和页数上限。",
+  objectListTitle: "列举存储对象",
+  objectListHint: "执行者只能领取一次相对名称、大小、已读页数和是否还有后续内容。文件名也可能包含隐私，请使用专用测试前缀。对象内容、链接和续页令牌均不共享。",
+  objectListChoose: "选择存储前缀",
+  objectListLimits: "最多 {maxKeys} 个名称，最多读取 {maxPages} 页",
+  objectListConsent: "使用保险库中的凭据经{route}列出 {server} 下的对象？最多 {maxKeys} 个名称，最多读取 {maxPages} 页。任务 {task} 中的 {agent} 可在 90 秒内领取一次相对名称、字节数、已读页数和是否还有后续内容。不会共享对象内容或续页令牌。",
+  objectListReading: "正在列举已批准存储前缀下的对象",
+  objectListFailed: "无法核对清单。请检查前缀、文件名、TLS 和保存的凭据。未共享部分结果。",
+  objectListPermissions: "服务拒绝列举。请检查指定前缀的列举权限。",
   objectSizePlan: "读取一个已批准存储对象的大小",
   objectVerifyPlan: "按预期大小和 SHA-256 核对一个存储对象",
   objectSizeApprove: "允许只读核对大小。连接前我会确认服务、存储桶和对象。",

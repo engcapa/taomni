@@ -215,6 +215,7 @@ jobs:
           grep -F 'r141_workspace_cli_cannot_launch_code_or_replace_a_build_with_a_test_report ... ok' ../evidence/cli-linux.log
           grep -F 'r136_redis_cli_never_accepts_a_key_selector_or_arbitrary_result ... ok' ../evidence/cli-linux.log
           grep -F 'r133_mysql_cli_binds_the_protocol_before_displaying_results ... ok' ../evidence/cli-linux.log
+          grep -F 'r235_list_accepts_no_prefix_cursor_or_credentials_and_displays_only_a_bounded_projection ... ok' ../evidence/cli-linux.log
           grep -F 'r198_object_commands_accept_only_an_approved_receipt_and_exact_projection ... ok' ../evidence/cli-linux.log
           grep -F 'r178_remote_session_cli_cannot_set_a_host_path_or_command_and_rejects_foreign_receipts ... ok' ../evidence/cli-linux.log
           grep -F 'r130_cli_refuses_substitution_or_extra_fields_on_private_receipts ... ok' ../evidence/cli-linux.log
@@ -240,9 +241,9 @@ jobs:
           grep -F 'orchestration_native_workspace_single_file_isolation_and_exit ... ok' ../evidence/workspace-single.log
           grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/workspace-single.log
           python tests/fixtures/storage-session.py 2>&1 | tee ../evidence/storage-session.log
-          test "$(grep -Fc 'orchestration_native_storage_object_size_verification_and_denial ... ok' ../evidence/storage-session.log)" -eq 5
-          test "$(grep -Fc 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/storage-session.log)" -eq 5
-          for outcome in size match mismatch forbidden cancel; do
+          test "$(grep -Fc 'orchestration_native_storage_object_size_verification_and_denial ... ok' ../evidence/storage-session.log)" -eq 8
+          test "$(grep -Fc 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/storage-session.log)" -eq 8
+          for outcome in size match mismatch forbidden list list-limited list-forbidden cancel; do
             grep -F "Verified restricted storage $outcome" ../evidence/storage-session.log
           done
           python tests/fixtures/ssh-session.py 2>&1 | tee ../evidence/ssh-session.log
@@ -315,6 +316,13 @@ jobs:
           cargo test --locked --lib orchestration -- --test-threads=1 --show-output \
             2>&1 | tee ../evidence/unit-regressions.log
           grep -F 'temp_index_checkpoint_restores_managed_worktree_and_enforces_r3_03_in_place_guards ... ok' ../evidence/unit-regressions.log
+          grep -F 'r235_listing_cannot_expand_an_object_grant_or_exceed_a_reviewed_page_budget ... ok' ../evidence/unit-regressions.log
+          grep -F 'r235_listing_request_keeps_cursors_and_signatures_at_the_approved_origin ... ok' ../evidence/unit-regressions.log
+          grep -F 'r235_s3_listing_checks_the_entire_document_and_never_decodes_a_second_time ... ok' ../evidence/unit-regressions.log
+          grep -F 'r235_azure_listing_rejects_other_accounts_typed_blobs_and_foreign_markers ... ok' ../evidence/unit-regressions.log
+          grep -F 'r235_cursor_chain_rechecks_authority_and_enforces_cross_page_order_and_partial_results ... ok' ../evidence/unit-regressions.log
+          grep -F 'r235_listing_requires_one_complete_bounded_identity_xml_response ... ok' ../evidence/unit-regressions.log
+          grep -F 'r235_prefix_grant_is_separate_consumable_once_and_revoked_on_credential_or_catalog_change ... ok' ../evidence/unit-regressions.log
           grep -F 'r231_signed_dates_do_not_bypass_recovery_for_a_late_policy_without_actor_coverage ... ok' ../evidence/unit-regressions.log
           grep -F 'r231_signed_boundary_requires_both_consecutive_reports_and_preserves_manual_limit ... ok' ../evidence/unit-regressions.log
           grep -F 'r231_equal_balance_correction_vault_or_restart_invalidates_boundary_consent ... ok' ../evidence/unit-regressions.log

@@ -219,3 +219,26 @@ async fn r198_projection_requires_a_complete_single_identity_body_or_an_exact_he
         ));
     }
 }
+
+pub(in crate::orchestration::worker_sessions) fn list_entry(provider: &str) -> Value {
+    let mut row = entry(provider, false);
+    row["object"].as_object_mut().unwrap().remove("key");
+    row["object"]["list"] = json!({"maxKeys":10,"maxPages":2});
+    row
+}
+
+pub(in crate::orchestration::worker_sessions) fn projection() -> Projection {
+    let t = parsed(&list_entry("minio"));
+    let pin = t.object.as_ref().unwrap();
+    let mut pages = listing::Pages::default();
+    let xml=br#"<ListBucketResult><Name>reports</Name><EncodingType>url</EncodingType><Prefix>approved/</Prefix>
+        <KeyCount>1</KeyCount><MaxKeys>8</MaxKeys><IsTruncated>false</IsTruncated>
+        <Contents><Key>approved/file.json</Key><Size>42</Size></Contents></ListBucketResult>"#;
+    let batch = listing::parse(xml, &t, &pages.query(pin).unwrap()).unwrap();
+    assert!(
+        !pages
+            .append(pin, batch, &t.principal, "synthetic-db-value")
+            .unwrap()
+    );
+    Projection::ObjectList(pages.finish())
+}

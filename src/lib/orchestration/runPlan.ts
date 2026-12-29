@@ -16,7 +16,7 @@ export interface RunPlan {
   delegateBudget?: DelegateBudget;
   allowWrite?: boolean;
   workspaceAction?: WorkspaceAction;
-  remoteCheck?: "terminal.run" | "sftp.verify_file" | "storage.object_size" | "storage.verify_object";
+  remoteCheck?: "terminal.run" | "sftp.verify_file" | "storage.object_size" | "storage.verify_object" | "storage.list_prefix";
   requestPostgres?: boolean;
   requestMysql?: boolean;
   redisProjection?: "keys" | "boolean";

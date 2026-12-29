@@ -4164,6 +4164,9 @@
 - `[data-testid="fleet-storage-object"]` — display [optional] — F-WS-6.fleet-storage-object
 - `[data-testid="fleet-request-object-verify"]` — interactive [optional] — F-WS-6.fleet-request-object-verify
 - `[data-testid="fleet-approve-object-verify"]` — interactive [optional] — F-WS-6.fleet-approve-object-verify
+- `[data-testid="fleet-request-object-list"]` — interactive [optional] — F-WS-6.fleet-request-object-list
+- `[data-testid="fleet-approve-object-list"]` — interactive [optional] — F-WS-6.fleet-approve-object-list
+- `[data-testid="fleet-storage-list-limits"]` — display [optional] — F-WS-6.fleet-storage-list-limits
 - `[data-testid="fleet-db-session"]` — display [optional] — F-WS-6.fleet-db-session
 - `[data-testid="fleet-db-refresh"]` — interactive [optional] — F-WS-6.fleet-db-refresh
 - `[data-testid="fleet-db-cancel"]` — interactive [optional] — F-WS-6.fleet-db-cancel

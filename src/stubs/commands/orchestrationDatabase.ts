@@ -104,7 +104,12 @@ export function storageFixture(args: Record<string, unknown>, generation: string
   if (new URLSearchParams(window.location.search).get("fleetFixture") !== "storage-session"
     || (!verify && (taskId !== "T-141" || dispatchId !== "disp-141")) || generation !== request.generation) throw new Error();
   const object = { bucket: "reports", prefix: "approved/", key: "approved/Q1.json" };
-  const target = verify
+  const listing = !verify && new URLSearchParams(window.location.search).get("prefixList") === "1";
+  const target = listing
+    ? { id: "daily", engine: "s3", environment: "test", host: "objects.invalid", port: 9000,
+      targetRef: "e".repeat(64), object: { bucket: "reports", prefix: "public/", provider: "minio",
+        region: "us-east-1", rootSha256: "a".repeat(64), list: { maxKeys: 10, maxPages: 2 } } }
+    : verify
     ? { id: "release", engine: "azure", environment: "development", host: "quarter.blob.core.windows.net", port: 443,
       targetRef: "d".repeat(64), object: { ...object, provider: "azure", verify: { bytes: 125, sha256: "f".repeat(64) } } }
     : { id: "financials", engine: "s3", environment: "test", host: "reports.s3.us-east-1.amazonaws.com", port: 443,

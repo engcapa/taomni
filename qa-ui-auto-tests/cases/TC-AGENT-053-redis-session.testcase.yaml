@@ -47,6 +47,7 @@ steps:
 - assert_text:
     selector: '[data-testid="fleet-db-notice"]'
     contains: Review dismissed
+- assert_focus_on: '[data-testid="fleet-db-review"]'
 - click: '[data-testid="fleet-task-item-T-142"]'
 - assert_text:
     selector: '[data-testid="fleet-db-session"]'
@@ -171,6 +172,8 @@ verification:
       expectation: Cancel is the default action.
     - step: 20
       expectation: Dismissing does not authorize the operation.
+    - step: 21
+      expectation: Focus returns to the review button for the same target after dismissal.
     results:
     - 3
     - 5
@@ -183,6 +186,7 @@ verification:
     - 17
     - 18
     - 20
+    - 21
   - id: R2
     requirement: Require a fresh read receipt for one boolean flag.
     ui_standard:
@@ -195,48 +199,48 @@ verification:
     - UI-I18N-01
     - UI-PAT-06
     actions:
-    - 21
-    - 24
-    - 26
-    - 29
-    - 30
-    - 34
-    - 37
-    checkpoints:
-    - step: 22
-      expectation: The operation matches the selected task.
-    - step: 23
-      expectation: The account is available for review.
-    - step: 25
-      expectation: Select an exact Redis target.
-    - step: 27
-      expectation: Database zero, user, endpoint and port are visible.
-    - step: 28
-      expectation: Only the fixed names are presented.
-    - step: 31
-      expectation: The current Redis run ID is shown in the personal review.
-    - step: 32
-      expectation: The review names the exact data being released.
-    - step: 33
-      expectation: Cancel is the default action.
-    - step: 35
-      expectation: The browser fixture has no native delivery authority.
-    - step: 36
-      expectation: Do not retain credentials or stale key names after failure.
-    - step: 38
-      expectation: Reloading history enables owner review without replay.
-    results:
     - 22
-    - 23
     - 25
     - 27
-    - 28
+    - 30
     - 31
+    - 35
+    - 38
+    checkpoints:
+    - step: 23
+      expectation: The operation matches the selected task.
+    - step: 24
+      expectation: The account is available for review.
+    - step: 26
+      expectation: Select an exact Redis target.
+    - step: 28
+      expectation: Database zero, user, endpoint and port are visible.
+    - step: 29
+      expectation: Only the fixed names are presented.
+    - step: 32
+      expectation: The current Redis run ID is shown in the personal review.
+    - step: 33
+      expectation: The review names the exact data being released.
+    - step: 34
+      expectation: Cancel is the default action.
+    - step: 36
+      expectation: The browser fixture has no native delivery authority.
+    - step: 37
+      expectation: Do not retain credentials or stale key names after failure.
+    - step: 39
+      expectation: Reloading history enables owner review without replay.
+    results:
+    - 23
+    - 24
+    - 26
+    - 28
+    - 29
     - 32
     - 33
-    - 35
+    - 34
     - 36
-    - 38
+    - 37
+    - 39
   - id: R3
     requirement: Separate the redis.get request from other permissions and cancel at plan review.
     ui_standard:
@@ -248,42 +252,42 @@ verification:
     - UI-SEL-01
     - UI-I18N-01
     actions:
-    - 39
-    - 41
+    - 40
     - 42
     - 43
-    - 48
-    - 51
-    - 53
+    - 44
+    - 49
+    - 52
+    - 54
     checkpoints:
-    - step: 40
+    - step: 41
       expectation: Create one independent plan.
-    - step: 44
-      expectation: The other operation is mutually exclusive.
     - step: 45
-      expectation: The existing public version release cannot be mixed with this read.
+      expectation: The other operation is mutually exclusive.
     - step: 46
-      expectation: The plan is read-only.
+      expectation: The existing public version release cannot be mixed with this read.
     - step: 47
+      expectation: The plan is read-only.
+    - step: 48
       expectation: The plan names the requested action.
-    - step: 49
-      expectation: Only this plan has an approval.
     - step: 50
+      expectation: Only this plan has an approval.
+    - step: 51
       expectation: No default access.
-    - step: 52
+    - step: 53
       expectation: The person may now make a decision.
-    - step: 54
+    - step: 55
       expectation: The cancelled plan does not carry approval forward.
     results:
-    - 40
-    - 44
+    - 41
     - 45
     - 46
     - 47
-    - 49
+    - 48
     - 50
-    - 52
-    - 54
+    - 51
+    - 53
+    - 55
   - id: R4
     requirement: Separate the redis.list_keys request from other permissions and cancel at plan review.
     ui_standard:
@@ -295,45 +299,45 @@ verification:
     - UI-SEL-01
     - UI-I18N-01
     actions:
-    - 55
-    - 57
+    - 56
     - 58
     - 59
-    - 64
-    - 67
-    - 69
+    - 60
+    - 65
+    - 68
+    - 70
     checkpoints:
-    - step: 56
+    - step: 57
       expectation: Create one independent plan.
-    - step: 60
-      expectation: The other operation is mutually exclusive.
     - step: 61
-      expectation: The existing public version release cannot be mixed with this read.
+      expectation: The other operation is mutually exclusive.
     - step: 62
-      expectation: The plan is read-only.
+      expectation: The existing public version release cannot be mixed with this read.
     - step: 63
+      expectation: The plan is read-only.
+    - step: 64
       expectation: The plan names the requested action.
-    - step: 65
-      expectation: Only this plan has an approval.
     - step: 66
+      expectation: Only this plan has an approval.
+    - step: 67
       expectation: No default access.
-    - step: 68
+    - step: 69
       expectation: The person may now make a decision.
-    - step: 70
-      expectation: The cancelled plan does not carry approval forward.
     - step: 71
+      expectation: The cancelled plan does not carry approval forward.
+    - step: 72
       expectation: No runtime errors.
     results:
-    - 56
-    - 60
+    - 57
     - 61
     - 62
     - 63
-    - 65
+    - 64
     - 66
-    - 68
-    - 70
+    - 67
+    - 69
     - 71
+    - 72
   visual:
   - check: Key list and personal confirmation
     method: manual

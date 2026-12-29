@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { AppDialogProvider } from "../../../lib/appDialogs";
 import { getLocale, setLocale } from "../../../lib/i18n";
-import { databaseCapabilities, objectSizeAction, objectVerifyAction, readDatabaseCatalog } from "../../../lib/orchestration/databaseSession";
+import { databaseCapabilities, objectListAction, objectSizeAction, objectVerifyAction, readDatabaseCatalog } from "../../../lib/orchestration/databaseSession";
 import { readStorageCatalog, reviewStorage } from "../../../lib/orchestration/storageSession";
 import { planScope } from "../../../lib/orchestration/runPlan";
 import { useOrchestrationStore as fleet } from "../../../stores/orchestrationStore";
@@ -156,5 +156,132 @@ it("rejects a different credential origin, scope, method, route or operation dig
   expect(planScope({ ...plan, remoteCheck: objectSizeAction }, ctx)).toBeNull();
   for (const patch of [{ requestModel: true }, { requestMysql: true }, { workspaceAction: "workspace.test" as const }, { allowWrite: true }]) {
     expect(planScope({ ...plan, ...patch }, ctx)).toBeNull();
+  }
+});
+
+function useListing() {
+  window.history.replaceState({}, "", "/?fleetFixture=storage-session&prefixList=1");
+}
+
+it("reviews a dedicated prefix and exact page limits, cancelling without opening a connection", async () => {
+  useListing();
+  await open();
+  expect(id("db-session")).toHaveTextContent("List storage objects");
+  expect(id("db-history")).toHaveTextContent("service denied this listing");
+  fireEvent.click(id("db-list"));
+  await screen.findByTestId("fleet-db-target");
+  change("db-target", "e".repeat(64));
+  expect(id("db-selection")).toHaveTextContent("objects.invalid:9000");
+  expect(id("db-selection")).toHaveTextContent("reports/public/");
+  expect(id("db-selection")).not.toHaveTextContent("undefined");
+  expect(id("storage-list-limits")).toHaveTextContent("Up to 10 names across 2 pages");
+  fireEvent.click(id("db-route-direct"));
+  id("db-review").focus();
+  fireEvent.click(id("db-review"));
+  const confirm = await screen.findByTestId("confirm-dialog-message");
+  expect(confirm).toHaveTextContent("up to 10 names across 2 pages");
+  expect(confirm).toHaveTextContent("reports/public/");
+  expect(confirm).toHaveTextContent("CA SHA-256 " + "a".repeat(64));
+  expect(confirm).toHaveTextContent("No object content or page tokens");
+  expect(screen.getByTestId("confirm-dialog-cancel")).toHaveFocus();
+  await act(async () => { fireEvent.keyDown(screen.getByTestId("confirm-dialog-cancel"), { key: "Escape" }); });
+  expect(id("db-review")).toHaveFocus();
+  expect(id("db-notice")).toHaveTextContent("No connection was opened");
+  expect(operations().some((c) => c.type === "start")).toBe(false);
+  fireEvent.click(id("db-review"));
+  await screen.findByTestId("confirm-dialog-confirm");
+  await act(async () => { accept(); });
+  expect(operations().filter((c) => c.type === "review")).toEqual(Array(2).fill({
+    type: "review", targetRef: "e".repeat(64), route: { mode: "direct" },
+  }));
+  expect(operations().filter((c) => c.type === "start")).toEqual([{
+    type: "start", review: "ab77d7a4-3bde-4a96-877f-24daee60eaef", confirmed: true,
+  }]);
+  expect(id("db-notice")).toHaveTextContent("Could not verify");
+  expect(screen.queryByTestId("fleet-storage-list-limits")).toBeNull();
+  expect(invoke.mock.calls.some(([cmd]) => /^(storage_|orchestration_(database|remote)_session)/.test(cmd))).toBe(false);
+  expect(JSON.stringify(fleet.getState())).not.toContain("public/");
+});
+
+it("drops the listing consent and prefix immediately on a Vault transition", async () => {
+  useListing();
+  setLocale("zh-CN");
+  await open();
+  expect(id("db-session")).toHaveTextContent("列举存储对象");
+  fireEvent.click(id("db-list"));
+  await screen.findByTestId("fleet-db-target");
+  change("db-target", "e".repeat(64));
+  expect(id("storage-list-limits")).toHaveTextContent("最多 10 个名称，最多读取 2 页");
+  fireEvent.click(id("db-review"));
+  expect(await screen.findByTestId("confirm-dialog-message")).toHaveTextContent("不会共享对象内容或续页令牌");
+  act(() => vault.setState({ transitionPending: true }));
+  expect(screen.queryByTestId("confirm-dialog-message")).toBeNull();
+  expect(screen.queryByTestId("fleet-storage-list-limits")).toBeNull();
+  expect(operations().some((c) => c.type === "start")).toBe(false);
+});
+
+it("requires its own plan and approval before any prefix listing", async () => {
+  useListing();
+  await open();
+  fireEvent.click(screen.getByTestId("agents-dispatch-open"));
+  await screen.findByTestId("fleet-new-run-modal");
+  change("new-run-project", "repo");
+  change("new-run-objective", "Inspect the public listing");
+  fireEvent.click(id("request-object-list"));
+  expect(id("request-object-size")).toBeDisabled();
+  expect(id("request-object-verify")).toBeDisabled();
+  expect(id("new-run-scope")).toBeDisabled();
+  expect(id("plan-scope")).toHaveTextContent(objectListAction);
+  expect(id("new-run-modal")).toHaveTextContent("File names may disclose private information");
+  fireEvent.click(id("new-run-submit"));
+  const decision = await screen.findByTestId("fleet-approve-object-list");
+  expect(id("plan-approve")).toBeDisabled();
+  expect(screen.queryByTestId("fleet-approve-object-size")).toBeNull();
+  fireEvent.click(decision);
+  fireEvent.click(id("plan-approve"));
+  await waitFor(() => expect(invoke.mock.calls.find(([, args]) => args?.request?.command === "run.approve")?.[1]
+    .request.params.approvedScope).toEqual(["worktree:read", objectListAction]));
+});
+
+it("binds the listing to a main writer with its own setting and exclusive operation", () => {
+  const plan = { objective: "list", projectId: "p", baseRef: "main", leadAgent: "Codex", remoteCheck: objectListAction } as const;
+  const context = (windowLabel: string, setting: boolean) => ({
+    windowLabel, acpV2Peer: null, ptyPresets: [],
+    capabilities: databaseCapabilities(["run.plan", "storage.list"], windowLabel, { objectList: setting, objectSize: true }),
+  });
+  expect(planScope(plan, context("main", true))).toEqual(["worktree:read", objectListAction]);
+  expect(planScope(plan, context("peer", true))).toBeNull();
+  expect(planScope(plan, context("main", false))).toBeNull();
+  for (const patch of [{ requestModel: true }, { requestMysql: true }, { allowWrite: true }, { requestFileStat: true },
+    { workspaceAction: "workspace.test" as const }, { redisProjection: "boolean" as const }]) {
+    expect(planScope({ ...plan, ...patch }, context("main", true))).toBeNull();
+  }
+});
+
+it("rejects mixed scopes, cursor injection, unsafe prefixes and any change to the reviewed listing", async () => {
+  useListing();
+  const route = { mode: "settings" } as const;
+  const { targets: [target] } = await readStorageCatalog(binding, objectListAction);
+  const change = (patch: Record<string, unknown>) => ({ ...target, object: { ...target.object, ...patch } });
+  const catalog = { ...binding, route, status: "catalog" };
+  for (const patch of [
+    { prefix: "/" }, { prefix: "a//" }, { prefix: "a/../" }, { prefix: ".env/" }, { prefix: "a/.foo/" },
+    { prefix: "a/id_rsa/" }, { prefix: "id.key/" }, { prefix: "x/".repeat(193) },
+    { list: { maxKeys: 10, maxPages: 1 } }, { list: { maxKeys: 0, maxPages: 1 } },
+    { list: { maxKeys: 32, maxPages: 5 } }, { list: { maxKeys: "2", maxPages: 1 } },
+    { list: { maxKeys: 2, maxPages: 1, marker: "x" } }, { key: "public/a" }, { verify: { bytes: 0 } },
+    { marker: "private" }, { list: null },
+  ]) {
+    invoke.mockResolvedValueOnce({ ...catalog, targets: [change(patch)] });
+    await expect(readStorageCatalog(binding, objectListAction)).rejects.toThrow();
+  }
+  for (const other of [objectVerifyAction, objectSizeAction] as const) {
+    invoke.mockResolvedValueOnce({ ...catalog, targets: [target] });
+    await expect(readStorageCatalog(binding, other)).rejects.toThrow();
+  }
+  for (const patch of [{ prefix: "other/" }, { list: { maxKeys: 11, maxPages: 2 } }, { list: { maxKeys: 10, maxPages: 3 } }]) {
+    invoke.mockResolvedValueOnce({ ...binding, status: "review", target: change(patch), route,
+      review: "ab77d7a4-3bde-4a96-877f-24daee60eaef", expiresAtMs: Date.now() + 30000 });
+    await expect(reviewStorage(binding, target, route, objectListAction)).rejects.toThrow();
   }
 });

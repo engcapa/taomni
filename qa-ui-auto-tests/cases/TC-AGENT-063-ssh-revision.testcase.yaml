@@ -52,6 +52,7 @@ steps:
 - assert_text:
     selector: '[data-testid="fleet-db-notice"]'
     contains: No connection was opened
+- assert_focus_on: '[data-testid="fleet-db-review"]'
 - click: '[data-testid="fleet-db-review"]'
 - assert_text:
     selector: '[data-testid="confirm-dialog-message"]'
@@ -70,6 +71,7 @@ steps:
 - assert_text:
     selector: '[data-testid="fleet-db-notice"]'
     contains: No connection was opened
+- assert_focus_on: '[data-testid="fleet-db-review"]'
 - click: '[data-testid="fleet-db-review"]'
 - assert_text:
     selector: '[data-testid="confirm-dialog-message"]'
@@ -129,9 +131,9 @@ verification:
     - 16
     - 17
     - 20
-    - 22
-    - 24
-    - 28
+    - 23
+    - 25
+    - 29
     checkpoints:
     - step: 3
       expectation: The desktop is ready.
@@ -157,16 +159,20 @@ verification:
       expectation: Cancellation is the default after an identity change.
     - step: 21
       expectation: Reject the identity and preserve the original target.
-    - step: 23
+    - step: 22
+      expectation: Focus returns to the review button for the same target after dismissal.
+    - step: 24
       expectation: Identity cannot be silently acknowledged.
-    - step: 25
-      expectation: The owner approves a single, bounded operation.
     - step: 26
-      expectation: The precise target digest remains visible.
+      expectation: The owner approves a single, bounded operation.
     - step: 27
+      expectation: The precise target digest remains visible.
+    - step: 28
       expectation: Put focus on the safer choice.
-    - step: 29
+    - step: 30
       expectation: No request is started after dismissal.
+    - step: 31
+      expectation: Focus returns to the review button for the same target after dismissal.
     results:
     - 3
     - 5
@@ -180,11 +186,13 @@ verification:
     - 18
     - 19
     - 21
-    - 23
-    - 25
+    - 22
+    - 24
     - 26
     - 27
-    - 29
+    - 28
+    - 30
+    - 31
   - id: R2
     requirement: Treat unavailable native operations as unresolved and leave the operator in control of recovery.
     ui_standard:
@@ -193,27 +201,27 @@ verification:
     - UI-BTN-04
     - UI-I18N-01
     actions:
-    - 30
     - 32
     - 34
-    - 37
+    - 36
+    - 39
     checkpoints:
-    - step: 31
-      expectation: Require the additional identity step again.
     - step: 33
-      expectation: Verify the limited scope before confirming.
+      expectation: Require the additional identity step again.
     - step: 35
+      expectation: Verify the limited scope before confirming.
+    - step: 37
       expectation: The browser fixture cannot supply a real connection receipt.
-    - step: 36
-      expectation: The previous target must be cleared.
     - step: 38
+      expectation: The previous target must be cleared.
+    - step: 40
       expectation: A manual retry begins with a fresh target.
     results:
-    - 31
     - 33
     - 35
-    - 36
+    - 37
     - 38
+    - 40
   - id: R3
     requirement: Plan a single independent worker action and require destination-specific approval.
     ui_standard:
@@ -224,42 +232,42 @@ verification:
     - UI-INP-01
     - UI-I18N-01
     actions:
-    - 39
     - 41
-    - 42
     - 43
-    - 47
-    - 50
-    - 52
-    checkpoints:
-    - step: 40
-      expectation: The independent plan entry opens.
-    - step: 44
-      expectation: The scope is specific to this action.
-    - step: 45
-      expectation: The checkout remains read-only.
-    - step: 46
-      expectation: Do not add a second remote scope.
-    - step: 48
-      expectation: The requested action has its own grant.
-    - step: 49
-      expectation: The plan needs an explicit decision.
-    - step: 51
-      expectation: The grant is confirmed for the original action only.
-    - step: 53
-      expectation: Cancelled work cannot retain the old personal approval.
-    - step: 54
-      expectation: Catalog, confirmation and shutdown leave the desktop operational.
-    results:
-    - 40
     - 44
     - 45
-    - 46
-    - 48
     - 49
+    - 52
+    - 54
+    checkpoints:
+    - step: 42
+      expectation: The independent plan entry opens.
+    - step: 46
+      expectation: The scope is specific to this action.
+    - step: 47
+      expectation: The checkout remains read-only.
+    - step: 48
+      expectation: Do not add a second remote scope.
+    - step: 50
+      expectation: The requested action has its own grant.
+    - step: 51
+      expectation: The plan needs an explicit decision.
+    - step: 53
+      expectation: The grant is confirmed for the original action only.
+    - step: 55
+      expectation: Cancelled work cannot retain the old personal approval.
+    - step: 56
+      expectation: Catalog, confirmation and shutdown leave the desktop operational.
+    results:
+    - 42
+    - 46
+    - 47
+    - 48
+    - 50
     - 51
     - 53
-    - 54
+    - 55
+    - 56
   visual:
   - check: Endpoint, path and digest
     method: manual

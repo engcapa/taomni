@@ -193,3 +193,94 @@ async fn r198_storage_does_not_fall_back_to_another_secret_profile_or_route() {
         );
     }
 }
+
+#[tokio::test]
+async fn r235_prefix_grant_is_separate_consumable_once_and_revoked_on_credential_or_catalog_change()
+{
+    for provider in ["aws", "minio", "azure"] {
+        let row = objects::tests::list_entry(provider);
+        let set = |value: &Value| objects::CATALOG.set(Some(json!([value]).to_string()));
+        set(&row);
+        let f = Fixture::setup(row.clone(), "synthetic-db-value");
+        assert!(f.command(json!({"type":"list"})).is_err());
+        let review = f.storage_review().unwrap();
+        assert_eq!(review["target"]["object"]["list"], row["object"]["list"]);
+        assert!(review["target"]["object"].get("key").is_none());
+        redacted(&review);
+        let mut changed = row.clone();
+        changed["object"]["list"]["maxKeys"] = json!(12);
+        let pending = f
+            .owner
+            .worker_sessions
+            .take_for(
+                f.dispatch(),
+                &f.task,
+                review["review"].as_str().unwrap(),
+                f.owner.vault_epoch(),
+                STORAGE,
+            )
+            .unwrap();
+        set(&changed);
+        assert!(Operation::new(pending).unwrap().start(&f.owner).is_err());
+        set(&row);
+        let op = f.storage_operation();
+        assert!(op.publish(Projection::ObjectMatch(true)).is_err());
+        assert!(op.publish(Projection::ObjectSize(99)).is_err());
+        op.publish(objects::tests::projection()).unwrap();
+        let read = json!({"action":OBJECT_LIST,"operationId":op.id});
+        for forbidden in [
+            json!({"action":OBJECT_VERIFY,"operationId":op.id}),
+            json!({"action":OBJECT_SIZE,"operationId":op.id}),
+            json!({"action":OBJECT_LIST,"operationId":op.id,"prefix":"other/"}),
+            json!({"action":OBJECT_LIST,"operationId":op.id,"marker":"cursor"}),
+            json!({"action":OBJECT_LIST,"operationId":op.id,"maxKeys":11}),
+            json!({"action":OBJECT_LIST,"operationId":op.id,"url":"https://other"}),
+        ] {
+            assert!(!f.invoke(forbidden).ok);
+        }
+        let listing = f.invoke(json!({"action":"session.list"})).result.unwrap();
+        assert_eq!(listing["items"][0]["action"], OBJECT_LIST);
+        assert!(!listing.to_string().contains("file.json"));
+        let result = f.invoke(read.clone()).result.unwrap();
+        assert_eq!(
+            result,
+            json!({"action":OBJECT_LIST,"operationId":op.id,"items":[{"name":"file.json","bytes":42}],"pages":1,"hasMore":false})
+        );
+        assert!(!f.invoke(read).ok);
+        let history = f.storage_request(json!({"type":"history"})).unwrap();
+        assert_eq!(history["items"][0]["state"], "consumed");
+        let saved: String = f
+            .owner
+            .store_guard()
+            .unwrap()
+            .conn
+            .query_row(
+                "SELECT action FROM worker_session_receipts WHERE operation_id=?1",
+                [&op.id],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(saved, OBJECT_LIST);
+        assert!(history["items"][0].get("action").is_none());
+        redacted(&history);
+        for text in ["approved/", "file.json", "reports", "marker"] {
+            assert!(!history.to_string().contains(text));
+        }
+        let op = f.storage_operation();
+        op.publish(objects::tests::projection()).unwrap();
+        f.vault.update(CREDENTIAL, "synthetic-db-value").unwrap();
+        assert!(
+            !f.invoke(json!({"action":OBJECT_LIST,"operationId":op.id}))
+                .ok
+        );
+        op.finish("revoked");
+        let op = f.storage_operation();
+        let stopped = f
+            .storage_request(json!({"type":"cancel","operationId":op.id}))
+            .unwrap();
+        assert_eq!(stopped["status"], "cancelling");
+        assert!(op.stop.is_cancelled());
+        assert!(op.publish(objects::tests::projection()).is_err());
+        op.finish("cancelled");
+    }
+}

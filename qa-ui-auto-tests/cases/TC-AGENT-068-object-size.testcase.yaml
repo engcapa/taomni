@@ -61,6 +61,7 @@ steps:
 - assert_text:
     selector: '[data-testid="fleet-db-notice"]'
     contains: No connection was opened
+- assert_focus_on: '[data-testid="fleet-db-review"]'
 - click: '[data-testid="fleet-db-review"]'
 - assert_text:
     selector: '[data-testid="confirm-dialog-message"]'
@@ -145,6 +146,8 @@ verification:
       expectation: Focus the safer action before deciding.
     - step: 23
       expectation: Cancellation discards the current review without network access.
+    - step: 24
+      expectation: Focus returns to the review button for the same target after dismissal.
     results:
     - 3
     - 5
@@ -160,6 +163,7 @@ verification:
     - 20
     - 21
     - 23
+    - 24
   - id: R2
     requirement: Surface missing native evidence, clear the prior selection and recover with a fresh review.
     ui_standard:
@@ -168,23 +172,23 @@ verification:
     - UI-BTN-04
     - UI-I18N-01
     actions:
-    - 24
-    - 26
-    - 29
-    checkpoints:
-    - step: 25
-      expectation: Review again before sharing.
-    - step: 27
-      expectation: The browser cannot supply a valid native receipt.
-    - step: 28
-      expectation: A failed operation clears its old target.
-    - step: 30
-      expectation: Retry must start with a new target review.
-    results:
     - 25
     - 27
-    - 28
     - 30
+    checkpoints:
+    - step: 26
+      expectation: Review again before sharing.
+    - step: 28
+      expectation: The browser cannot supply a valid native receipt.
+    - step: 29
+      expectation: A failed operation clears its old target.
+    - step: 31
+      expectation: Retry must start with a new target review.
+    results:
+    - 26
+    - 28
+    - 29
+    - 31
   - id: R3
     requirement: Request exactly one approved worker operation and return to a safe state after cancelling the plan.
     ui_standard:
@@ -195,42 +199,42 @@ verification:
     - UI-INP-01
     - UI-I18N-01
     actions:
-    - 31
-    - 33
+    - 32
     - 34
     - 35
-    - 39
-    - 42
-    - 44
-    checkpoints:
-    - step: 32
-      expectation: Open the independent worker plan.
-    - step: 36
-      expectation: The plan is restricted to this action.
-    - step: 37
-      expectation: The checkout remains read-only.
-    - step: 38
-      expectation: The plan cannot include a second storage action.
-    - step: 40
-      expectation: The plan requests its own action.
-    - step: 41
-      expectation: No approval is inherited.
-    - step: 43
-      expectation: A new personal grant is available.
-    - step: 45
-      expectation: Cancelling the plan retires the decision.
-    - step: 46
-      expectation: The session view and plan remain safe after cancellation.
-    results:
-    - 32
     - 36
-    - 37
-    - 38
     - 40
-    - 41
     - 43
     - 45
+    checkpoints:
+    - step: 33
+      expectation: Open the independent worker plan.
+    - step: 37
+      expectation: The plan is restricted to this action.
+    - step: 38
+      expectation: The checkout remains read-only.
+    - step: 39
+      expectation: The plan cannot include a second storage action.
+    - step: 41
+      expectation: The plan requests its own action.
+    - step: 42
+      expectation: No approval is inherited.
+    - step: 44
+      expectation: A new personal grant is available.
+    - step: 46
+      expectation: Cancelling the plan retires the decision.
+    - step: 47
+      expectation: The session view and plan remain safe after cancellation.
+    results:
+    - 33
+    - 37
+    - 38
+    - 39
+    - 41
+    - 42
+    - 44
     - 46
+    - 47
   visual:
   - check: Storage location and authority
     method: manual

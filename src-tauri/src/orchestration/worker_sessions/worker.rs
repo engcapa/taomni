@@ -21,6 +21,7 @@ pub(in crate::orchestration) fn matches_request(request: &OrchestrationRequest) 
                     | SFTP_VERIFY
                     | OBJECT_SIZE
                     | OBJECT_VERIFY
+                    | OBJECT_LIST
                     | workspace::BUILD
                     | workspace::TEST
             )

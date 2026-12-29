@@ -3,7 +3,7 @@ import { confirmAppDialog } from "../../lib/appDialogs";
 import { useLocale, useT } from "../../lib/i18n";
 import {
   cancelDatabase, databaseStates, databaseTask, decideDatabase, liveRecord, readDatabaseCatalog, readDatabaseHistory,
-  reviewDatabase, validDatabaseRoute, databaseOptions, redisAction, selectedDatabase, objectAction, remoteAction, type DatabaseRecord, type DatabaseRoute, type DatabaseTarget,
+  reviewDatabase, validDatabaseRoute, databaseOptions, redisAction, selectedDatabase, objectAction, objectListAction, remoteAction, type DatabaseRecord, type DatabaseRoute, type DatabaseTarget,
 } from "../../lib/orchestration/databaseSession";
 import {
   cancelRemote, decideRemote, readRemoteCatalog, readRemoteHistory, remoteStatus, reviewRemote, type RemoteTarget,
@@ -28,7 +28,7 @@ interface Props {
 type Target = DatabaseTarget | RemoteTarget | ObjectTarget;
 
 function table(target: Target) {
-  if ("object" in target) return target.object.bucket + "/" + target.object.key;
+  if ("object" in target) return target.object.bucket + "/" + (target.object.key ?? target.object.prefix);
   if ("ssh" in target) return target.engine === "ssh" ? target.ssh.root : "/" + target.ssh.fileName;
   if (target.redis) return target.redis.keys.join(", ");
   return (target.mysql ? [target.database, target.table] : [target.database, target.schema, target.table]).join(".");
@@ -63,7 +63,7 @@ function Picker({ targets, selected, onChange }: {
   onChange: (ref: string) => void;
 }) {
   const t = useT();
-  const options = [{ value: "", label: t(targets[0] && "object" in targets[0] ? "orchestration.objectChoose"
+  const options = [{ value: "", label: t(targets[0] && "object" in targets[0] ? targets[0].object.list ? "orchestration.objectListChoose" : "orchestration.objectChoose"
     : targets[0] && "ssh" in targets[0] ? "orchestration.remoteChoose"
     : targets[0]?.redis ? "orchestration.redisChoose" : "orchestration.dbTargetHint") }, ...targets.map((target) => ({
     value: target.targetRef, label: target.id + " · " + table(target),
@@ -95,10 +95,12 @@ export function FleetDatabaseSession({ generation, task, epoch, readOnly }: Prop
   const pending = useRef(false);
   const dialog = useRef<AbortController | null>(null);
   const refresh = useRef<HTMLButtonElement>(null);
+  const reviewButton = useRef<HTMLButtonElement>(null);
   const action = selectedDatabase(task.requestedScope);
   const redis = redisAction(action);
   const remote = remoteAction(action);
   const storage = objectAction(action);
+  const listing = action === objectListAction;
   const readHistory = storage ? readStorageHistory : remote ? readRemoteHistory : readDatabaseHistory;
   const binding = { generation, taskId: task.id, dispatchId: task.activeDispatchId ?? null };
   const runnable = !readOnly && task.state === "running" && !!binding.dispatchId && task.dispatchState === "active";
@@ -182,7 +184,9 @@ export function FleetDatabaseSession({ generation, task, epoch, readOnly }: Prop
         const server = endpoint(target) + " · " + t(target.environment === "test" ? "orchestration.dbTest" : "orchestration.dbDev");
         const common = { server, route: via, agent: task.agentId, task: task.id };
         const message = "object" in target
-          ? target.object.verify
+          ? target.object.list
+            ? t("orchestration.objectListConsent", { ...common, ...target.object.list })
+            : target.object.verify
             ? t("orchestration.objectVerifyConsent", { ...common, bytes: target.object.verify.bytes, digest: target.object.verify.sha256 })
             : t("orchestration.objectSizeConsent", common)
           : "ssh" in target
@@ -241,17 +245,20 @@ export function FleetDatabaseSession({ generation, task, epoch, readOnly }: Prop
   }
 
   useEffect(() => {
-    if (!busy && revision && document.activeElement === document.body) refresh.current?.focus({ preventScroll: true });
-  }, [busy, revision]);
+    if (busy || !revision || document.activeElement !== document.body) return;
+    const previous = notice === "dismissed" ? reviewButton.current : null;
+    const button = previous && !previous.disabled ? previous : refresh.current;
+    button?.focus({ preventScroll: true });
+  }, [busy, notice, revision]);
 
   return <section data-testid="fleet-db-session" className="space-y-2 rounded border border-[var(--taomni-card-border)] p-3 text-xs">
     <h4 className="font-semibold">{t(action ? databaseOptions[action].title : "orchestration.dbTitle")}</h4>
-    <p className="text-[var(--taomni-text-muted)]">{t(runnable ? storage ? "orchestration.objectTaskHint" : remote ? "orchestration.remoteSessionHint" : redis ? "orchestration.redisHint" : "orchestration.dbSafety" : "orchestration.dbReadOnly")}</p>
+    <p className="text-[var(--taomni-text-muted)]">{t(runnable ? listing ? "orchestration.objectListHint" : storage ? "orchestration.objectTaskHint" : remote ? "orchestration.remoteSessionHint" : redis ? "orchestration.redisHint" : "orchestration.dbSafety" : "orchestration.dbReadOnly")}</p>
     <div className="flex flex-wrap items-center gap-2">
       <Button ref={refresh} data-testid="fleet-db-refresh" disabled={!!busy} busy={busy === "refresh"}
         onClick={() => void act("refresh")}>{t("orchestration.dbRefresh")}</Button>
       {runnable && !active && <Button data-testid="fleet-db-list" disabled={!!busy || !history || notice === "invalid"} busy={busy === "list"}
-        onClick={() => void act("list")}>{t(storage ? "orchestration.objectChoose" : remote ? "orchestration.remoteList" : redis ? "orchestration.redisList" : "orchestration.dbList")}</Button>}
+        onClick={() => void act("list")}>{t(listing ? "orchestration.objectListChoose" : storage ? "orchestration.objectChoose" : remote ? "orchestration.remoteList" : redis ? "orchestration.redisList" : "orchestration.dbList")}</Button>}
       {active && active.state !== "cancelling" &&
         <Button variant="danger" data-testid="fleet-db-cancel" disabled={!!busy} busy={busy === "cancel"}
           onClick={() => void act("cancel")}>{t(active.state === "ready" ? "orchestration.dbWithdraw" : "orchestration.dbStop")}</Button>}
@@ -269,7 +276,9 @@ export function FleetDatabaseSession({ generation, task, epoch, readOnly }: Prop
             <dt>{t("orchestration.objectScope")}</dt>
             <dd data-testid="fleet-storage-object" className="font-mono">
               {target.object.bucket}/{target.object.prefix}
-              {" · "}{target.object.verify
+              {" · "}{target.object.list
+                ? <span data-testid="fleet-storage-list-limits">{t("orchestration.objectListLimits", target.object.list)}</span>
+                : target.object.verify
                 ? t("orchestration.remoteFilePin", { bytes: target.object.verify.bytes, digest: target.object.verify.sha256 })
                 : t("orchestration.objectMetadataOnly")}
             </dd>
@@ -289,7 +298,7 @@ export function FleetDatabaseSession({ generation, task, epoch, readOnly }: Prop
             else setRoute({ mode: "custom", url: patch.proxy_url ?? "" });
           }} />
         {!validDatabaseRoute(route) && <p role="alert">{t("orchestration.dbRouteInvalid")}</p>}
-        <Button data-testid="fleet-db-review" variant="primary" disabled={!!busy || !validDatabaseRoute(route)}
+        <Button ref={reviewButton} data-testid="fleet-db-review" variant="primary" disabled={!!busy || !validDatabaseRoute(route)}
           busy={busy === "read"} onClick={() => void act("read")}>{t("orchestration.dbReview")}</Button>
       </>}
     </fieldset>}
@@ -298,7 +307,7 @@ export function FleetDatabaseSession({ generation, task, epoch, readOnly }: Prop
     <ol className="space-y-2" data-testid="fleet-db-history">
       {history?.map((item) => <li key={item.operationId} className="break-words">
         <span className="text-[var(--taomni-text-muted)]">{new Date(item.updatedAtMs).toLocaleString(locale)}</span>
-        <p role={item === active ? "status" : undefined}>{t(storage ? storageStatus(item.state) : remote ? remoteStatus(item.state) : redis && item.state === "reading" ? "orchestration.redisReading" : redis && item.state === "failed" ? "orchestration.redisFailed" : databaseStates[item.state])}</p>
+        <p role={item === active ? "status" : undefined}>{t(storage ? storageStatus(item.state, listing) : remote ? remoteStatus(item.state) : redis && item.state === "reading" ? "orchestration.redisReading" : redis && item.state === "failed" ? "orchestration.redisFailed" : databaseStates[item.state])}</p>
         {item.state === "ready" && <p>{t("orchestration.dbUntil", { time: new Date(item.expiresAtMs).toLocaleTimeString(locale) })}</p>}
         <p className="break-all font-mono">{item.operationId}</p>
       </li>)}

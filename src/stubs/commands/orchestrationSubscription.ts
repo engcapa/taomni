@@ -34,6 +34,7 @@ export function subscriptionFixture(
   const mysql = fixture === "mysql-session";
   const redis = fixture === "redis-session";
   const storage = fixture === "storage-session";
+  const prefixList = storage && new URLSearchParams(window.location.search).get("prefixList") === "1";
   const remote = fixture === "ssh-session";
   const databaseReview = fixture === "postgres-session" || mysql || redis || remote || storage;
   const responsesReview = fixture === "responses-review";
@@ -96,7 +97,7 @@ export function subscriptionFixture(
       ...(databaseReview && ["T-141", "T-142"].includes(task.id) ? {
         state: "running" as const, uiKind: "work" as const,
         dispatchState: "active" as const, requestedScope: ["worktree:read",
-          storage ? (task.id === "T-141" ? "storage.object_size" : "storage.verify_object") : remote ? (task.id === "T-141" ? "terminal.run" : "sftp.verify_file") : redis ? (task.id === "T-141" ? "redis.list_keys" : "redis.get") : mysql ? "db.mysql.describe" : "db.postgres.describe"],
+          prefixList && task.id === "T-141" ? "storage.list_prefix" : storage ? (task.id === "T-141" ? "storage.object_size" : "storage.verify_object") : remote ? (task.id === "T-141" ? "terminal.run" : "sftp.verify_file") : redis ? (task.id === "T-141" ? "redis.list_keys" : "redis.get") : mysql ? "db.mysql.describe" : "db.postgres.describe"],
       } : {}),
       ...(modelReview && task.id === "T-141"
         ? { agentId: responsesReview ? "Codex" : "Claude Code",
@@ -128,7 +129,7 @@ export function subscriptionFixture(
     questions: job || databaseReview || ptyReview ? [] : structuredClone(state.questions),
     settings: {
       ...(job ? { workspaceActions: ["workspace.build", "workspace.test"] } : {}),
-      ...(databaseReview ? { objectSize: storage, objectVerify: storage, sshRevision: remote, sftpVerify: remote, postgresMetadata: !redis && !remote && !storage, mysqlMetadata: mysql, redisKeys: redis, redisFlag: redis } : {}),
+      ...(databaseReview ? { objectList: storage, objectSize: storage, objectVerify: storage, sshRevision: remote, sftpVerify: remote, postgresMetadata: !redis && !remote && !storage, mysqlMetadata: mysql, redisKeys: redis, redisFlag: redis } : {}),
       ...(ptyReview ? { ptyPresets: [fixture === "pty-follow" ? ptyMultiple : ptyPreset] } : {}),
       ...(textOnly ? { acpV2Peer: {
         name: mac ? "wasi-example" : "offline-example", version: "1.0", peerRef: textPeer,

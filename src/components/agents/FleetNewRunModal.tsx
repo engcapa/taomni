@@ -1,7 +1,7 @@
 import { peerDescription } from "../../lib/orchestration/acpPeer";
 import { build, canPlanJob, test, type WorkspaceAction } from "../../lib/orchestration/workspaceJob";
 import {
-  canPlanDatabase, databaseAction, databaseActions, databaseOptions, mysqlAction, objectAction, redisAction, remoteAction,
+  canPlanDatabase, databaseAction, databaseActions, databaseOptions, mysqlAction, objectAction, objectListAction, redisAction, remoteAction,
   redisKeysAction, redisFlagAction, type DatabaseAction,
 } from "../../lib/orchestration/databaseSession";
 import { useDelegateDraft } from "./FleetDelegatePlan";
@@ -269,7 +269,8 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
             {t(databaseOptions[action].plan)}
           </label>)}
         {dbDraft && <p role={database ? "status" : "alert"}>{t(database
-          ? objectAction(dbDraft.action) ? "orchestration.objectTaskHint" : remoteAction(dbDraft.action) ? "orchestration.remoteSessionHint"
+          ? dbDraft.action === objectListAction ? "orchestration.objectListHint"
+            : objectAction(dbDraft.action) ? "orchestration.objectTaskHint" : remoteAction(dbDraft.action) ? "orchestration.remoteSessionHint"
             : redisAction(dbDraft.action) ? "orchestration.redisHint" : "orchestration.dbPlanHint"
           : (remoteAction(dbDraft.action) || objectAction(dbDraft.action)) ? "orchestration.remoteSessionChanged" : "orchestration.dbChanged")}</p>}
         {canRequestRedis && <label className="flex min-h-6 items-center gap-2">

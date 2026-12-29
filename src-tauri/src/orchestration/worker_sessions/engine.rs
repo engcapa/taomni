@@ -47,6 +47,7 @@ pub(super) enum Scope {
     SftpVerify,
     ObjectSize,
     ObjectVerify,
+    ObjectList,
     Build,
     Test,
 }
@@ -60,7 +61,10 @@ impl Scope {
             super::workspace::COMMAND
         } else if matches!(self, Self::SshRevision | Self::SftpVerify) {
             super::REMOTE
-        } else if matches!(self, Self::ObjectSize | Self::ObjectVerify) {
+        } else if matches!(
+            self,
+            Self::ObjectSize | Self::ObjectVerify | Self::ObjectList
+        ) {
             super::STORAGE
         } else {
             super::COMMAND
@@ -71,6 +75,7 @@ impl Scope {
             super::workspace::BUILD => Some(Self::Build),
             super::workspace::TEST => Some(Self::Test),
             super::OBJECT_SIZE => Some(Self::ObjectSize),
+            super::OBJECT_LIST => Some(Self::ObjectList),
             super::OBJECT_VERIFY => Some(Self::ObjectVerify),
             super::ACTION => Some(Self::PostgresColumns),
             super::MYSQL => Some(Self::MysqlColumns),
@@ -84,6 +89,7 @@ impl Scope {
     pub(super) fn action(self) -> &'static str {
         match self {
             Self::ObjectSize => super::OBJECT_SIZE,
+            Self::ObjectList => super::OBJECT_LIST,
             Self::ObjectVerify => super::OBJECT_VERIFY,
             Self::Build => super::workspace::BUILD,
             Self::Test => super::workspace::TEST,
@@ -103,12 +109,13 @@ impl Scope {
             Self::RedisKeys | Self::RedisFlag => "session:redis",
             Self::SshRevision => "session:ssh",
             Self::SftpVerify => "session:sftp",
-            Self::ObjectSize | Self::ObjectVerify => "session:object",
+            Self::ObjectSize | Self::ObjectVerify | Self::ObjectList => "session:object",
         }
     }
     pub(super) fn policy(self) -> &'static str {
         match self {
             Self::ObjectSize => "worker.session.object.size.v1",
+            Self::ObjectList => "worker.session.object.list.v1",
             Self::ObjectVerify => "worker.session.object.verify.v1",
             Self::Build => "worker.workspace.build.v1",
             Self::Test => "worker.workspace.test.v1",
@@ -131,9 +138,11 @@ pub(super) async fn read(
     }
     match review.access.scope {
         #[cfg(target_os = "linux")]
-        Scope::ObjectSize | Scope::ObjectVerify => super::objects::read(review, stop).await,
+        Scope::ObjectSize | Scope::ObjectVerify | Scope::ObjectList => {
+            super::objects::read(review, stop).await
+        }
         #[cfg(not(target_os = "linux"))]
-        Scope::ObjectSize | Scope::ObjectVerify => Err(Failure::Revoked),
+        Scope::ObjectSize | Scope::ObjectVerify | Scope::ObjectList => Err(Failure::Revoked),
         Scope::SshRevision | Scope::SftpVerify => super::ssh::read(review, stop).await,
         Scope::Build | Scope::Test => super::workspace::run(review, stop).await,
         Scope::PostgresColumns => super::postgres::read(review, stop).await,

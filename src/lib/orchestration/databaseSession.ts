@@ -8,9 +8,14 @@ export const redisKeysAction = "redis.list_keys";
 export const redisFlagAction = "redis.get";
 export const sshRevisionAction = "terminal.run";
 export const sftpVerifyAction = "sftp.verify_file";
+export const objectListAction = "storage.list_prefix";
 export const objectSizeAction = "storage.object_size";
 export const objectVerifyAction = "storage.verify_object";
 export const databaseOptions = {
+  [objectListAction]: {
+    setting: "objectList", capability: "storage.list", id: "object-list", plan: "orchestration.objectListPlan",
+    approve: "orchestration.objectListApprove", title: "orchestration.objectListTitle",
+  },
   [objectSizeAction]: {
     setting: "objectSize", capability: "storage.size", id: "object-size", plan: "orchestration.objectSizePlan",
     approve: "orchestration.objectSizeApprove", title: "orchestration.objectSizeTitle",
@@ -46,7 +51,7 @@ export const databaseOptions = {
 } as const;
 export type DatabaseAction = keyof typeof databaseOptions;
 export const databaseActions = Object.keys(databaseOptions) as DatabaseAction[];
-export const objectAction = (v: DatabaseAction | undefined) => v === objectSizeAction || v === objectVerifyAction;
+export const objectAction = (v: DatabaseAction | undefined) => v === objectListAction || v === objectSizeAction || v === objectVerifyAction;
 export const remoteAction = (v: DatabaseAction | undefined) => v === sshRevisionAction || v === sftpVerifyAction;
 export const redisAction = (v: DatabaseAction | undefined) => v === redisKeysAction || v === redisFlagAction;
 
@@ -55,6 +60,7 @@ export function selectedDatabase(scope?: string[]): DatabaseAction | undefined {
 }
 
 export function databaseCapabilities(capabilities: string[], window: string | undefined, settings: {
+  objectList?: boolean;
   objectSize?: boolean;
   objectVerify?: boolean;
   sshRevision?: boolean;

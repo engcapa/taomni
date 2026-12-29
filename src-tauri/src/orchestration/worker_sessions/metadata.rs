@@ -29,6 +29,7 @@ pub(super) enum Projection {
     FileMatch(bool),
     ObjectSize(u64),
     ObjectMatch(bool),
+    ObjectList(super::objects::Listing),
 }
 impl Projection {
     pub(super) fn response(&self, t: &Target, id: &str) -> super::Result<Value> {
@@ -57,6 +58,14 @@ impl Projection {
             }
             (Self::ObjectSize(bytes), Scope::ObjectSize) if *bytes <= super::objects::MAX_SIZE => {
                 Ok(json!({"operationId":id,"action":action,"bytes":bytes}))
+            }
+            (Self::ObjectList(list), Scope::ObjectList) => {
+                let pin = t
+                    .object
+                    .as_ref()
+                    .filter(|pin| pin.valid(t))
+                    .ok_or_else(denied)?;
+                list.response(pin, id, action)
             }
             (Self::ObjectMatch(same), Scope::ObjectVerify) => {
                 Ok(json!({"operationId":id,"action":action,"matches":same}))

@@ -1,5 +1,5 @@
 import {
-  databaseStates, hostname, objectSizeAction, objectVerifyAction, readDatabaseHistory, validDatabaseRoute,
+  databaseStates, hostname, objectListAction, objectSizeAction, objectVerifyAction, readDatabaseHistory, validDatabaseRoute,
   type DatabaseAction, type DatabaseRecord, type DatabaseRoute,
 } from "./databaseSession";
 import { fields, operationApi, time, uuid, type OperationBinding } from "./workerOperation";
@@ -8,12 +8,13 @@ type ObjectPin = {
   provider: "aws" | "minio" | "azure";
   bucket: string;
   prefix: string;
-  key: string;
   region?: string;
   expectedOwner?: string;
   rootSha256?: string;
-  verify?: { bytes: number; sha256: string };
-};
+} & (
+  | { key: string; verify?: { bytes: number; sha256: string }; list?: never }
+  | { list: { maxKeys: number; maxPages: number }; key?: never; verify?: never }
+);
 
 export type ObjectTarget = {
   engine: "s3" | "azure";
@@ -33,18 +34,32 @@ export const readStorageHistory = (binding: OperationBinding) => readDatabaseHis
 const digest = (value: unknown) => typeof value === "string" && /^[0-9a-f]{64}$/.test(value);
 const label = (value: string) => typeof value === "string" && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value);
 
+function validProjection(o: ObjectPin, action: DatabaseAction) {
+  if (typeof o.prefix !== "string" || !o.prefix.endsWith("/")) return false;
+  if (action === objectListAction) {
+    return !!o.list && fields(o.list, 2) && o.key === undefined && o.verify === undefined
+      && Number.isSafeInteger(o.list.maxPages) && o.list.maxPages >= 1 && o.list.maxPages <= 4
+      && Number.isSafeInteger(o.list.maxKeys) && o.list.maxKeys >= 1 && o.list.maxKeys <= o.list.maxPages * 8
+      && o.prefix.length <= 384 && o.prefix.slice(0, -1).split("/").every((s) =>
+        /^[a-zA-Z0-9_-][a-zA-Z0-9_.-]{0,127}$/.test(s)
+        && !/^(id_rsa|id_ecdsa|id_ed25519|credentials|authorized_keys|secrets\.json|kubeconfig|netrc|credentials\.json|passwd|shadow)$/i.test(s)
+        && !/\.(pem|p12|pfx|key|jks|kdbx|env|keystore)$/i.test(s));
+  }
+  if (o.list !== undefined || typeof o.key !== "string" || !o.key.startsWith(o.prefix) || o.key.length > 512
+    || !o.key.split("/").every((s) => s !== "." && s !== ".." && /^[a-zA-Z0-9_.-]{1,128}$/.test(s))) return false;
+  if (action === objectVerifyAction) {
+    return !!o.verify && fields(o.verify, 2) && digest(o.verify.sha256) && Number.isSafeInteger(o.verify.bytes)
+      && o.verify.bytes >= 0 && o.verify.bytes <= 16 * 1024 * 1024;
+  }
+  return action === objectSizeAction && o.verify === undefined;
+}
+
 function validTarget(t: ObjectTarget, action: DatabaseAction) {
   if (!fields(t, 7) || !digest(t.targetRef) || (t.environment !== "development" && t.environment !== "test")
     || typeof t.id !== "string" || !/^[a-z][a-z0-9_]{0,62}$/.test(t.id)
     || !hostname(t.host) || t.host.includes(":") || !Number.isSafeInteger(t.port) || t.port < 1 || t.port > 65535) return false;
   const o = t.object;
-  if (!o || !label(o.bucket) || o.bucket.length < 3 || o.bucket.length > 63 || typeof o.prefix !== "string"
-    || !o.prefix.endsWith("/") || typeof o.key !== "string" || !o.key.startsWith(o.prefix) || o.key.length > 512
-    || !o.key.split("/").every((s) => s !== "." && s !== ".." && /^[a-zA-Z0-9_.-]{1,128}$/.test(s))) return false;
-  if (action === objectVerifyAction) {
-    if (!o.verify || !fields(o.verify, 2) || !digest(o.verify.sha256) || !Number.isSafeInteger(o.verify.bytes)
-      || o.verify.bytes < 0 || o.verify.bytes > 16 * 1024 * 1024) return false;
-  } else if (action !== objectSizeAction || o.verify !== undefined) return false;
+  if (!o || !label(o.bucket) || o.bucket.length < 3 || o.bucket.length > 63 || !validProjection(o, action)) return false;
   const base = o.verify ? 5 : 4;
   if (o.provider === "azure") {
     return fields(o, base) && t.port === 443 && t.engine === "azure"
@@ -94,4 +109,11 @@ const statuses = {
   unconfirmed: "orchestration.remoteUnconfirmed",
   interrupted: "orchestration.remoteInterrupted",
 } as const;
-export const storageStatus = (state: DatabaseRecord["state"]) => statuses[state];
+const listingStatuses = {
+  ...statuses,
+  reading: "orchestration.objectListReading",
+  failed: "orchestration.objectListFailed",
+  permissions: "orchestration.objectListPermissions",
+} as const;
+
+export const storageStatus = (state: DatabaseRecord["state"], listing = false) => (listing ? listingStatuses : statuses)[state];

@@ -1,5 +1,5 @@
-//! Independently approved, one-object reads. No environment credentials,
-//! profile commands, session pool, listing or link is exposed to the worker.
+//! Approval covers one exact object or a bounded listing below one prefix.
+//! No environment credentials, session pool, continuation or link is exposed.
 use super::{
     Engine, Result, Scope,
     catalog::{self, Target},
@@ -8,8 +8,10 @@ use super::{
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+mod listing;
 #[cfg(target_os = "linux")]
 mod transport;
+pub(super) use listing::Listing;
 #[cfg(target_os = "linux")]
 pub(super) use transport::read;
 
@@ -52,7 +54,10 @@ pub(super) struct Pin {
     provider: Provider,
     bucket: String,
     prefix: String,
-    key: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    key: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    list: Option<listing::Limits>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     region: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -90,7 +95,9 @@ fn blank(options: &Value, fields: &[&str]) -> bool {
 
 impl Pin {
     pub(super) fn scope(&self) -> Scope {
-        if self.verify.is_some() {
+        if self.list.is_some() {
+            Scope::ObjectList
+        } else if self.verify.is_some() {
             Scope::ObjectVerify
         } else {
             Scope::ObjectSize
@@ -123,10 +130,16 @@ impl Pin {
         if !(3..=63).contains(&self.bucket.len())
             || !label(&self.bucket)
             || self.bucket.starts_with("xn--")
-            || self.key.len() > 512
             || !self.prefix.ends_with('/')
-            || !self.key.starts_with(&self.prefix)
-            || !self.key.split('/').all(component)
+            || !match (&self.key, &self.list) {
+                (Some(key), None) => {
+                    key.len() <= 512
+                        && key.starts_with(&self.prefix)
+                        && key.split('/').all(component)
+                }
+                (None, Some(limits)) => self.verify.is_none() && limits.valid(&self.prefix),
+                _ => false,
+            }
             || self
                 .verify
                 .as_ref()

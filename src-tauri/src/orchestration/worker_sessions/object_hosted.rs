@@ -1,5 +1,5 @@
 //! Hosted disposable loopback TLS service only. The account policy is
-//! restricted to a single synthetic MinIO object by storage-session.py.
+//! restricted to one synthetic object and a separate list-only prefix.
 use super::*;
 
 #[tokio::test(flavor = "current_thread")]
@@ -30,8 +30,8 @@ async fn orchestration_native_storage_object_size_verification_and_denial() {
     let id = started["operationId"].as_str().unwrap();
     assert!(call(decision).await.is_err());
     let expected = match mode.as_str() {
-        "size" | "match" | "mismatch" => "ready",
-        "forbidden" => "permissions",
+        "size" | "match" | "mismatch" | "list" | "list-limited" => "ready",
+        "forbidden" | "list-forbidden" => "permissions",
         "cancel" => {
             tokio::time::sleep(Duration::from_millis(500)).await;
             let response = call(json!({"type":"cancel","operationId":id}))
@@ -68,6 +68,19 @@ async fn orchestration_native_storage_object_size_verification_and_denial() {
                 response,
                 json!({"operationId":id,"action":OBJECT_SIZE,"bytes":4})
             );
+        } else if mode.starts_with("list") {
+            let limited = mode == "list-limited";
+            let count = if limited { 9 } else { 11 };
+            let items = (0..count)
+                .map(|n| json!({"name":format!("daily/report-{n:02}.txt"),"bytes":n+1}))
+                .collect::<Vec<_>>();
+            assert_eq!(
+                response,
+                json!({"operationId":id,"action":OBJECT_LIST,"items":items,"hasMore":limited,"pages":2})
+            );
+            let history = call(json!({"type":"history"})).await.unwrap();
+            assert_eq!(history["items"][0]["state"], "consumed");
+            assert!(!history.to_string().contains("daily/"));
         } else {
             assert_eq!(
                 response,

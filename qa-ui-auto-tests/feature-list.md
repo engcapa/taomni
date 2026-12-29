@@ -17156,6 +17156,18 @@ controls:
   selector: '[data-testid="fleet-approve-object-verify"]'
   kind: interactive
   optional: true
+- id: fleet-request-object-list
+  selector: '[data-testid="fleet-request-object-list"]'
+  kind: interactive
+  optional: true
+- id: fleet-approve-object-list
+  selector: '[data-testid="fleet-approve-object-list"]'
+  kind: interactive
+  optional: true
+- id: fleet-storage-list-limits
+  selector: '[data-testid="fleet-storage-list-limits"]'
+  kind: display
+  optional: true
 - id: fleet-db-session
   selector: '[data-testid="fleet-db-session"]'
   kind: display
@@ -17932,6 +17944,8 @@ R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013
 R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中断回滚、原 WAL 保留和冻结历史。完整归档、三端重启与 Windows 句柄需要相同版本的原生回执。
 
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
+
+R235–R239 由 `TC-AGENT-078` 核对只列举指定前缀的计划、页数与条目上限、本人授权、取消和回执失败。真实 MinIO、AWS S3、Azure Blob 权限和分页分别取证。
 
 R231–R234 `TC-AGENT-077` 复核相邻签名账期、手动限额与在途确认，保留冻结和预警。账期签发及 SQLite 实际重启需独立原生证据。
 

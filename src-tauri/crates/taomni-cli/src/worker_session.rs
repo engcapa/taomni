@@ -3,6 +3,9 @@
 use serde_json::{Value, json};
 use uuid::Uuid;
 
+mod listing;
+
+const OBJECT_LIST: &str = "storage.list_prefix";
 const OBJECT_SIZE: &str = "storage.object_size";
 const OBJECT_VERIFY: &str = "storage.verify_object";
 const REVISION: &str = "terminal.run";
@@ -62,6 +65,7 @@ pub(super) fn parse(
         ("build-result", Some(id)) => json!({"action":BUILD,"operationId":id}),
         ("test-result", Some(id)) => json!({"action":TEST,"operationId":id}),
         ("ssh-revision", Some(id)) => json!({"action":REVISION,"operationId":id}),
+        ("object-list", Some(id)) => json!({"action":OBJECT_LIST,"operationId":id}),
         ("object-size", Some(id)) => json!({"action":OBJECT_SIZE,"operationId":id}),
         ("object-verify", Some(id)) => json!({"action":OBJECT_VERIFY,"operationId":id}),
         ("sftp-verify", Some(id)) => json!({"action":VERIFY,"operationId":id}),
@@ -90,6 +94,7 @@ pub(super) fn expected(params: &Value) -> Option<Value> {
                 | VERIFY
                 | OBJECT_SIZE
                 | OBJECT_VERIFY
+                | OBJECT_LIST
         )
     )
     .then(|| params.clone())
@@ -126,6 +131,7 @@ fn status(item: &Value) -> bool {
                     | VERIFY
                     | OBJECT_SIZE
                     | OBJECT_VERIFY
+                    | OBJECT_LIST
             )
         )
         && matches!(item["state"].as_str(), Some("reading" | "ready"))
@@ -153,6 +159,7 @@ pub(super) fn valid(expected: &Value, response: &Value, request_id: &str) -> boo
                     .is_some_and(|v| v.len() <= 1 && v.iter().all(status))
         }
         Some("session.get") => status(body) && expected["operationId"] == body["operationId"],
+        Some(OBJECT_LIST) => listing::valid(expected, body),
         Some(OBJECT_SIZE) => {
             size(body, 3)
                 && body["action"] == OBJECT_SIZE
@@ -256,6 +263,7 @@ mod tests {
             ("session-get", "session.get"),
             ("ssh-revision", REVISION),
             ("sftp-verify", VERIFY),
+            ("object-list", OBJECT_LIST),
             ("object-size", OBJECT_SIZE),
             ("object-verify", OBJECT_VERIFY),
             ("postgres-describe", DESCRIBE),

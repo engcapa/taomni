@@ -151,6 +151,7 @@ export interface OrchestrationSubscriptionSnapshot {
   settings: {
     workspaceActions?: string[];
     sshRevision?: boolean;
+    objectList?: boolean;
     objectSize?: boolean;
     objectVerify?: boolean;
     sftpVerify?: boolean;

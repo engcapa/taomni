@@ -31,6 +31,8 @@ def run(root, name):
     shutil.copyfile(root / "ca.crt", certs / "ca.crt")
     policy = {"Version": "2012-10-17", "Statement": [
         {"Effect": "Allow", "Action": ["s3:GetObject"], "Resource": ["arn:aws:s3:::reports/approved/Q1.json"]},
+        {"Effect": "Allow", "Action": ["s3:ListBucket"], "Resource": ["arn:aws:s3:::reports"],
+         "Condition": {"StringEquals": {"s3:prefix": "public/"}}},
     ]}
     (certs / "reader.json").write_text(json.dumps(policy))
     setup = secrets.token_hex(32)
@@ -69,6 +71,8 @@ def run(root, name):
     mc("mb", "qa/reports")
     mc("pipe", "qa/reports/approved/Q1.json", data=b"test")
     mc("pipe", "qa/reports/approved/private.json", data=b"nope")
+    for index in range(11):
+        mc("pipe", f"qa/reports/public/daily/report-{index:02}.txt", data=b"z" * (index + 1))
     mc("admin", "user", "add", "qa", user, reader)
     mc("admin", "policy", "create", "qa", "singleobject", "/qa/reader.json")
     mc("admin", "policy", "attach", "qa", "singleobject", "--user", user)
@@ -79,11 +83,18 @@ def run(root, name):
     if mc("cat", "qa/reports/approved/private.json", restricted=True, check=False).returncode == 0:
         raise RuntimeError("read role exceeds its exact key")
 
+    if mc("cat", "qa/reports/public/daily/report-00.txt", restricted=True, check=False).returncode == 0:
+        raise RuntimeError("a list-only prefix also grants content reads")
+
     def scenario(mode, address):
         pin = dict(provider="minio", region="us-east-1", bucket="reports", prefix="approved/",
                    key="approved/private.json" if mode == "forbidden" else "approved/Q1.json",
                    rootSha256=hashlib.sha256(ca).hexdigest())
-        if mode != "size":
+        if mode.startswith("list"):
+            pin.pop("key")
+            pin["prefix"] = "approved/" if mode == "list-forbidden" else "public/"
+            pin["list"] = dict(maxKeys=9 if mode == "list-limited" else 16, maxPages=2)
+        elif mode != "size":
             pin["verify"] = dict(bytes=4, sha256=hashlib.sha256(b"diff" if mode == "mismatch" else b"test").hexdigest())
         target = dict(engine="s3", id="quarter", sessionId="feab64e5-9bdb-43ec-b9dd-c92a5154e97f",
                       credentialId="9cb3e4a7-a9f4-4400-88c8-0adb1ec84786", environment="test",
@@ -95,7 +106,7 @@ def run(root, name):
                        env=child_env, check=True, timeout=240)
         print(f"Verified restricted storage {mode}", flush=True)
 
-    for mode in ["size", "match", "mismatch", "forbidden"]:
+    for mode in ["size", "match", "mismatch", "forbidden", "list", "list-limited", "list-forbidden"]:
         scenario(mode, port)
     if mc("cat", "qa/reports/approved/Q1.json", restricted=True).stdout != b"test":
         raise RuntimeError("object changed unexpectedly")

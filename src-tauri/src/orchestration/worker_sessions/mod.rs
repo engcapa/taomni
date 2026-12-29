@@ -46,6 +46,7 @@ pub(super) use worker::matches_request;
 
 pub(crate) const STORAGE: &str = "orchestration_storage_session";
 pub(super) const OBJECT_SIZE: &str = "storage.object_size";
+pub(super) const OBJECT_LIST: &str = "storage.list_prefix";
 pub(super) const OBJECT_VERIFY: &str = "storage.verify_object";
 pub(crate) const REMOTE: &str = "orchestration_remote_session";
 pub(super) const REVISION: &str = "terminal.run";
