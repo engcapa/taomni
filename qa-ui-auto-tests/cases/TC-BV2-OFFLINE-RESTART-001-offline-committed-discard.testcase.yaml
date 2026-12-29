@@ -3,7 +3,9 @@ title: Committed exit discards only the approved offline report across desktop c
 description: >-
   TASK-01A and TASK-01C. In a disposable release profile, confirm exit twice.
   The document prompts belong to the main and detached editor respectively.
-  Observe the actual application and WebView2 process exits. Keep the
+  Exercise only unissued exit and restart operations, including the MFA path.
+  Require the exact ownership or approval refusal without changing the draft.
+  Observe actual application and WebView2 or WebKitGTK process exits. Keep the
   recovery draft through the last application decision and check storage
   before seeding another explicit document reference. Reopen the original
   report and require a clean buffer and unchanged disk bytes.
@@ -39,6 +41,7 @@ steps:
 - wait_for: '[data-testid="html-dirty-banner"]'
 - assert_text: {selector: '[data-testid="html-source"]', contains: BV2_DISCARD_ON_EXIT}
 - assert_localstorage: {key: taomni.viewer.drafts.v1, contains: BV2_DISCARD_ON_EXIT}
+- assert_offline_lifecycle_authority: main
 - assert_no_runtime_errors: null
 - screenshot: main-before-committed-discard.png
 - native_restart_app: {discard_offline_report: main, expect_exit_confirmation: {title: Exit, message: 'There are 2 open tabs. Exit Taomni and close them?', confirm_label: Exit}}
@@ -72,6 +75,7 @@ steps:
 - wait_for: '[data-testid="html-dirty-banner"]'
 - assert_text: {selector: '[data-testid="html-source"]', contains: BV2_DISCARD_ON_EXIT}
 - assert_localstorage: {key: taomni.viewer.drafts.v1, contains: BV2_DISCARD_ON_EXIT}
+- assert_offline_lifecycle_authority: detached
 - assert_no_runtime_errors: null
 - screenshot: child-before-committed-discard.png
 - switch_window: {selector: '[data-testid="sidebar-rail"]', timeout_sec: 30}
@@ -103,7 +107,7 @@ verification:
   - id: V-03-COMMIT-MAIN
     requirement: Main may drop a provisional discard only after the later application confirmation and normal shutdown.
     ui_standard: [UI-WIN-02, UI-DLG-10, UI-DST-02, UI-TAB-03]
-    actions: [3, 4, 5, 7, 9, 12, 16, 19, 20, 21, 27]
+    actions: [3, 4, 5, 7, 9, 12, 16, 19, 20, 21, 28]
     checkpoints:
     - {step: 11, expectation: 'Loading a recovery reference creates no preview frame.'}
     - {step: 14, expectation: 'The explicitly opened report loads in the offline workspace.'}
@@ -111,47 +115,50 @@ verification:
     - {step: 18, expectation: 'The explicitly opened report is clean.'}
     - {step: 23, expectation: 'The exact draft is visible in the selected source.'}
     - {step: 24, expectation: 'Recovery data exists before exit.'}
-    - {step: 25, expectation: 'The edited source has no runtime errors.'}
-    - {step: 28, expectation: 'The same isolated profile restarts in a real main window.'}
-    - {step: 29, expectation: 'A committed discard removed the sole recovery entry.'}
-    - {step: 30, expectation: 'Startup cannot restore an active preview or run the report.'}
-    - {step: 31, expectation: 'Discarding at exit left the source unchanged.'}
-    - {step: 32, expectation: 'The new main WebView reports no runtime errors.'}
-    results: [11, 14, 15, 18, 23, 24, 25, 28, 29, 30, 31, 32]
+    - {step: 25, expectation: 'Main rejects an unissued operation before exit, restart or MFA preparation and keeps the draft and original bytes.'}
+    - {step: 26, expectation: 'The edited source has no runtime errors.'}
+    - {step: 29, expectation: 'The same isolated profile restarts in a real main window.'}
+    - {step: 30, expectation: 'A committed discard removed the sole recovery entry.'}
+    - {step: 31, expectation: 'Startup cannot restore an active preview or run the report.'}
+    - {step: 32, expectation: 'Discarding at exit left the source unchanged.'}
+    - {step: 33, expectation: 'The new main WebView reports no runtime errors.'}
+    results: [11, 14, 15, 18, 23, 24, 25, 26, 29, 30, 31, 32, 33]
   - id: V-03-COMMIT-CHILD
     requirement: The unmodified report reopens in a new owner and a second exit requires a decision in the detached WebView.
     ui_standard: [UI-WIN-02, UI-DLG-10, UI-DST-02, UI-TAB-03]
-    actions: [33, 34, 35, 38, 42, 43, 46, 49, 52, 53, 54, 60, 61]
+    actions: [34, 35, 36, 39, 43, 44, 47, 50, 53, 54, 55, 62, 63]
     checkpoints:
-    - {step: 37, expectation: 'Loading a recovery reference creates no preview frame.'}
-    - {step: 40, expectation: 'The explicitly opened report loads in the offline workspace.'}
-    - {step: 45, expectation: 'The recipient is inert before explicit reopen.'}
-    - {step: 48, expectation: 'The original document belongs to the child.'}
-    - {step: 51, expectation: 'The explicitly opened report is clean.'}
-    - {step: 56, expectation: 'The exact draft is visible in the selected source.'}
-    - {step: 57, expectation: 'Recovery data exists before exit.'}
-    - {step: 58, expectation: 'The edited source has no runtime errors.'}
-    - {step: 62, expectation: 'The same isolated profile restarts in a real main window.'}
-    - {step: 63, expectation: 'A committed discard removed the sole recovery entry.'}
-    - {step: 64, expectation: 'Startup cannot restore an active preview or run the report.'}
-    - {step: 65, expectation: 'Discarding at exit left the source unchanged.'}
-    - {step: 66, expectation: 'The new main WebView reports no runtime errors.'}
-    results: [37, 40, 45, 48, 51, 56, 57, 58, 62, 63, 64, 65, 66]
+    - {step: 38, expectation: 'Loading a recovery reference creates no preview frame.'}
+    - {step: 41, expectation: 'The explicitly opened report loads in the offline workspace.'}
+    - {step: 46, expectation: 'The recipient is inert before explicit reopen.'}
+    - {step: 49, expectation: 'The original document belongs to the child.'}
+    - {step: 52, expectation: 'The explicitly opened report is clean.'}
+    - {step: 57, expectation: 'The exact draft is visible in the selected source.'}
+    - {step: 58, expectation: 'Recovery data exists before exit.'}
+    - {step: 59, expectation: 'The detached owner is denied all three lifecycle commands before document approval and retains the original draft and file.'}
+    - {step: 60, expectation: 'The edited source has no runtime errors.'}
+    - {step: 64, expectation: 'The same isolated profile restarts in a real main window.'}
+    - {step: 65, expectation: 'A committed discard removed the sole recovery entry.'}
+    - {step: 66, expectation: 'Startup cannot restore an active preview or run the report.'}
+    - {step: 67, expectation: 'Discarding at exit left the source unchanged.'}
+    - {step: 68, expectation: 'The new main WebView reports no runtime errors.'}
+    results: [38, 41, 46, 49, 52, 57, 58, 59, 60, 64, 65, 66, 67, 68]
   - id: V-03-CLEAN-REOPEN
     requirement: Opening the same physical file again must not recover the discarded draft.
     ui_standard: [UI-TAB-03]
-    actions: [67, 68, 69, 72, 75]
+    actions: [69, 70, 71, 74, 77]
     checkpoints:
-    - {step: 71, expectation: 'Loading a recovery reference creates no preview frame.'}
-    - {step: 74, expectation: 'The explicitly opened report loads in the offline workspace.'}
-    - {step: 77, expectation: 'The editor loads the saved report.'}
-    - {step: 78, expectation: 'No approved discard is resurrected as an edit.'}
-    - {step: 79, expectation: 'No stale recovery notice or dirty banner appears.'}
-    - {step: 80, expectation: 'Reopening did not recreate a stale draft.'}
-    - {step: 81, expectation: 'Both exit decisions preserved the original bytes.'}
-    - {step: 82, expectation: 'The reopened report has no runtime errors.'}
-    results: [71, 74, 77, 78, 79, 80, 81, 82]
+    - {step: 73, expectation: 'Loading a recovery reference creates no preview frame.'}
+    - {step: 76, expectation: 'The explicitly opened report loads in the offline workspace.'}
+    - {step: 79, expectation: 'The editor loads the saved report.'}
+    - {step: 80, expectation: 'No approved discard is resurrected as an edit.'}
+    - {step: 81, expectation: 'No stale recovery notice or dirty banner appears.'}
+    - {step: 82, expectation: 'Reopening did not recreate a stale draft.'}
+    - {step: 83, expectation: 'Both exit decisions preserved the original bytes.'}
+    - {step: 84, expectation: 'The reopened report has no runtime errors.'}
+    results: [73, 76, 79, 80, 81, 82, 83, 84]
   native:
+  - {check: Local shell lifecycle authority, method: automated, reason: Compare the three fixed error codes and both immutable lifecycle-authority receipts. No real package or credential is provided.}
   - {check: Windows and Linux X11 normal shutdown and draft cleanup, method: automated, reason: Require the registered synthetic report plus a fresh exit prompt and one application confirmation. On Windows hold application and WebView2 root handles. On X11 match the owned main client geometry twice and wait for the application and WebKit processes to exit. Require a new session without storage resets.}
   visual:
   - {check: Dirty owner, method: manual, reason: Inspect both edited source screenshots before their confirmed exits.}

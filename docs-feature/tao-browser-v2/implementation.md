@@ -56,7 +56,7 @@
 |---|---|---|---|---|---|
 | [00A](#task-00a) | 入口、数据与兼容基线 | — | V-00 | R-01、R-02 | BLOCKED（已核对八版签名目录。Windows Core-only 同名残留、v0.6.13 与改造前普通及临时身份升级已验证，Linux 六份发行包已核验，两版 Deb 真实安装、升级与移除通过，最终候选数据回放和托管证据仍缺） |
 | [00B](#task-00b) | 保留行为与旧断言台账 | 00A | V-01 | R-18 | IN_PROGRESS（`feat/browser-v2`，已核对保留版本逐步映射，最终替代与审查待 00A） |
-| [01A](#task-01a) | Core 授权、退出和锁定 | 00A | V-03 | R-01 | IN_PROGRESS（`feat/browser-v2`，用户允许独立可实施工作；前置未验收） |
+| [01A](#task-01a) | Core 授权、退出和锁定 | 00A | V-03 | R-01 | IN_PROGRESS（`feat/browser-v2`，Core 校验主窗、文档回执与重启前的二次清理，Linux Native 与前置待验收） |
 | [01B](#task-01b) | 应用代理与其他消费者解耦 | 01A | V-03、V-14 | R-04 | IN_PROGRESS（`feat/browser-v2`，Core 独立授权应用代理，已移除旧页面复核，Windows 应用与模块代理联测通过，前置及完整验收未完成） |
 | [01C](#task-01c) | 独立本地预览与授权 | 00B | V-01、V-02 | R-03 | IN_PROGRESS（`feat/browser-v2`，恢复与文件选择、工作区、File 会话、ZIP、SFTP 双窗共享与 Mail 附件源码已实测，Explorer 首次打开、分离窗交还与 Mail 分配置审批已接入，签名包真实审批及最终 Core-only 待验证） |
 | [01D](#task-01d) | 本地策略与备份兼容 | 01C | V-02、V-10 | R-02、R-03 | IN_PROGRESS（`feat/browser-v2`，旧写入者已停用。Windows 两版真实升级、一次性提交、热备过滤、独立校验和混合恢复通过，完整验收待完成） |
@@ -142,6 +142,8 @@
 - **Vault 跨窗锁定**　已在旧版 Windows Native 复现分离窗锁定后仍显示源码、路径和关闭决定。Core 先隐藏原窗口并撤销授权，再按窗口代次核对遮挡。解锁仅返回普通文档引用，退出复核须重新授权。Windows Browser 8/8、Rust 200 项、Vitest 685 项通过，[修复记录](development-checkpoints.md#cp-01a-and-cp-01c--cover-offline-viewers-on-vault-lock-2026-12-28)。合并 main 后重建隔离 QA Release，Windows Browser 8/8、Native 15/15 全通过，含锁定时关闭、解锁后重开及两次正常退出，见[复验回执](development-checkpoints.md#cp-01a-and-cp-01c--windows-vault-verification-after-the-main-merge-2026-12-29)。
 
 - **主窗回收**　已将空组的延迟释放改为由 Core 在同一临界区复核主窗、授权代次、分组、待移交及锁定状态。授权已经释放时，返回移交须等待新主窗测量。已提交的移交只能由原接收者一次性领取，焦点恢复时仅补查移交编号。旧 Browser 适配点随 01G 退役。
+
+- **Linux 主窗与退出复核**　[退出命令与清理顺序](linux-core-checkpoints.md#linux-lifecycle-authority)已补上。TC-BV2-OFFLINE-RESTART-001 在主窗和分离窗分别核对退出、重启、MFA 迁移的真实拒绝结果。保留脏稿、原件、取消及重新打开断言。未使用真实凭据或安装包，本轮原生回执另记。
 
 <a id="task-01b"></a>
 ### TASK-01B　应用代理与其他消费者解耦

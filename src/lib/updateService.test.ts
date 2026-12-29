@@ -4,6 +4,7 @@ const mocks = vi.hoisted(() => ({
   invoke: vi.fn(
     async (_command: string, _args?: Record<string, unknown>): Promise<unknown> => undefined,
   ),
+  review: vi.fn(),
   relaunch: vi.fn(async () => undefined),
   check: vi.fn(),
   download: vi.fn(async () => undefined),
@@ -22,6 +23,10 @@ vi.mock("@tauri-apps/plugin-process", () => ({
 
 vi.mock("@tauri-apps/plugin-updater", () => ({
   Update: function (metadata: unknown) { return metadata; },
+}));
+
+vi.mock("./openFile/documentExit", () => ({
+  prepareDocumentExitApproval: () => mocks.review(),
 }));
 
 vi.mock("./runtime", () => ({
@@ -48,6 +53,7 @@ const update = {
 
 describe("updateService.relaunchApp", () => {
   beforeEach(() => {
+    mocks.review.mockReset();
     mocks.invoke.mockReset();
     mocks.invoke.mockResolvedValue(undefined);
     mocks.relaunch.mockReset();
@@ -121,21 +127,55 @@ describe("updateService.relaunchApp", () => {
     expect(mocks.invoke).not.toHaveBeenCalled();
   });
 
-  it("gracefully tears down SocksCap before relaunching on Linux", async () => {
-    await relaunchApp();
-
-    expect(mocks.invoke).toHaveBeenCalledWith("sockscap_prepare_for_update", {
-      sudoPassword: undefined,
+  it("leaves capture and the dirty editor alone when the restart review is cancelled", async () => {
+    mocks.invoke.mockImplementation(async (command: string) => {
+      if (command === "restart_app") throw "browser-exit-approval-required";
     });
-    expect(mocks.invoke).toHaveBeenNthCalledWith(2, "restart_app");
+    mocks.review.mockResolvedValue(null);
+    await expect(relaunchApp()).rejects.toThrow("browser-exit-cancelled");
+    expect(mocks.review).toHaveBeenCalledOnce();
+    expect(mocks.invoke.mock.calls).toEqual([["restart_app"]]);
+    expect(mocks.install).not.toHaveBeenCalled();
     expect(mocks.relaunch).not.toHaveBeenCalled();
   });
 
-  it("does not relaunch when SocksCap network cleanup fails", async () => {
-    mocks.invoke.mockRejectedValueOnce("Linux capture teardown failed");
-
+  it("retries only the approved restart and releases the exact receipt when cleanup fails", async () => {
+    const approval = {
+      operationId: () => "reviewed", isCurrent: () => true,
+      finalize: vi.fn(), release: vi.fn(),
+    };
+    mocks.review.mockResolvedValue(approval);
+    mocks.invoke.mockImplementation(async (command, args) => {
+      if (command !== "restart_app") return;
+      if (!args) throw "browser-exit-approval-required";
+      throw "Linux capture teardown failed";
+    });
     await expect(relaunchApp()).rejects.toBe("Linux capture teardown failed");
-    expect(mocks.invoke).not.toHaveBeenCalledWith("restart_app");
+    expect(mocks.invoke.mock.calls).toEqual([["restart_app"], ["restart_app", { operationId: "reviewed" }]]);
+    expect(approval.finalize).not.toHaveBeenCalled();
+    expect(approval.release).toHaveBeenCalledOnce();
+    expect(mocks.relaunch).not.toHaveBeenCalled();
+  });
+
+  it("hands the approved relaunch to Core exactly once without another renderer teardown", async () => {
+    const approval = {
+      operationId: () => "confirmed", isCurrent: () => true,
+      finalize: vi.fn(), release: vi.fn(),
+    };
+    mocks.review.mockResolvedValue(approval);
+    mocks.invoke.mockRejectedValueOnce("browser-exit-approval-required").mockResolvedValueOnce(undefined);
+    await relaunchApp();
+    expect(mocks.invoke.mock.calls).toEqual([["restart_app"], ["restart_app", { operationId: "confirmed" }]]);
+    expect(approval.finalize).toHaveBeenCalledOnce();
+    expect(approval.release).toHaveBeenCalledOnce();
+    expect(mocks.relaunch).not.toHaveBeenCalled();
+  });
+
+  it("propagates native SocksCap teardown failure without repeating a restart", async () => {
+    mocks.invoke.mockRejectedValueOnce("Linux capture teardown failed");
+    await expect(relaunchApp()).rejects.toBe("Linux capture teardown failed");
+    expect(mocks.invoke.mock.calls).toEqual([["restart_app"]]);
+    expect(mocks.review).not.toHaveBeenCalled();
     expect(mocks.relaunch).not.toHaveBeenCalled();
   });
 
@@ -145,7 +185,7 @@ describe("updateService.relaunchApp", () => {
       return undefined;
     });
     await expect(relaunchApp()).rejects.toThrow("Recording has not finished");
-    expect(mocks.invoke).toHaveBeenNthCalledWith(2, "restart_app");
+    expect(mocks.invoke.mock.calls).toEqual([["restart_app"]]);
     expect(mocks.relaunch).not.toHaveBeenCalled();
   });
 

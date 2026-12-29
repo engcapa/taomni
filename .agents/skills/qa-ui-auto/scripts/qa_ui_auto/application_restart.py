@@ -9,6 +9,12 @@ from .native_steps import _verb
 from .steps import StepError
 
 
+@_verb("assert_offline_lifecycle_authority")
+def check_offline_lifecycle_authority(ctx, location):
+    from .offline_report_exit import ReportExit
+    ReportExit(ctx, location).check_authority(ctx.session)
+
+
 @_verb("native_restart_app")
 def restart_application(ctx, args):
     expected = None

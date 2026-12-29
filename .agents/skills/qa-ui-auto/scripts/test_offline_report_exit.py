@@ -1,12 +1,13 @@
 """A native restart can make exactly one decision for the named synthetic report."""
 import hashlib
+import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest import TestCase
 from unittest.mock import Mock, patch
 
-from qa_ui_auto.offline_report_exit import CASE_ID, DECISION, DISCARD, REQUIRED, ReportExit
+from qa_ui_auto.offline_report_exit import AUTHORITY, CASE_ID, DECISION, DISCARD, REQUIRED, ReportExit
 from qa_ui_auto.steps import StepError
 
 
@@ -50,6 +51,36 @@ class OfflineReportExitTests(TestCase):
         self.assertEqual((method, path), ("POST", "/execute/sync"))
         self.assertEqual(data["args"][0], self.file.as_posix())
         return self.results.pop(0)
+
+    def test_fixed_lifecycle_denials_preserve_only_safe_outcomes(self):
+        self.ctx.case_dir.mkdir()
+        for location, owner, reason in [("main", "main", "browser-exit-stale"),
+                                        ("detached", "child", "application-control-denied")]:
+            before = {**self.before, "label": self.labels[owner]}
+            refused = {"exit_app": reason, "restart_app": reason, "plugin_mfa_migrate_and_restart": reason,
+                       "sameDraft": True, "sameOwner": True}
+            self.session.request.side_effect = [before, {**refused, "secret": "ignored"}, before]
+            ReportExit(self.ctx, location).check_authority(self.session)
+            self.assertEqual(self.session.request.call_args_list[-2].args, ("POST", "/execute/async", {
+                "script": AUTHORITY, "args": [before["label"], before["id"]],
+            }))
+            receipt = self.ctx.case_dir / f"lifecycle-authority-{location}.json"
+            self.assertEqual(json.loads(receipt.read_text()), {**refused, "location": location, "sameSource": True})
+        self.session.click.assert_not_called()
+
+    def test_wrong_owner_changed_draft_and_wrong_error_never_pass(self):
+        self.ctx.case_dir.mkdir()
+        denied = {"exit_app": "application-control-denied", "restart_app": "application-control-denied",
+                  "plugin_mfa_migrate_and_restart": "application-control-denied", "sameDraft": True, "sameOwner": True}
+        for calls in [[{**self.before, "label": "main"}], [self.before, None],
+                      [self.before, {**denied, "sameDraft": 1}], [self.before, {**denied, "sameOwner": False}],
+                      [self.before, {**denied, "restart_app": "browser-exit-stale"}],
+                      [self.before, denied, {**self.before, "id": "0" * 32}]]:
+            self.session.request.side_effect = calls
+            with self.assertRaises(StepError):
+                ReportExit(self.ctx, "detached").check_authority(self.session)
+        self.assertFalse(list(self.ctx.case_dir.iterdir()))
+        self.session.click.assert_not_called()
 
     def test_exact_child_decision_once_then_restore_main_for_application_confirmation(self):
         report = ReportExit(self.ctx, "detached")

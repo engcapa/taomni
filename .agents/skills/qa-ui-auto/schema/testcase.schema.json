@@ -3507,9 +3507,13 @@
           "enum": ["hash", "query", "clean"],
           "description": "TC-BV2-009 only. Stage the fixed legacy detached hash, query or clean route in the same isolated main window before reload_window."
         },
+        "assert_offline_lifecycle_authority": {
+          "enum": ["main", "detached"],
+          "description": "TC-BV2-OFFLINE-RESTART-001 only. Require distinct main and detached lifecycle denials with a fixed unissued operation and an unchanged dirty report."
+        },
         "assert_browser_core_only": {
           "enum": ["startup", "after-hash", "after-query", "after-clean", "finished"],
-          "description": "TC-BV2-009 only. Check the real Home selection and absence of online controls, 48 retired plus 2 transitional route rejections, and Windows QA process ownership and package observations."
+          "description": "TC-BV2-009 only. Check the real Home selection and absence of online controls, 48 retired plus 2 transitional route rejections, and Windows or Linux Native QA process ownership and package observations."
         },
         "assert_browser_residue": {
           "enum": ["startup", "restart", "before-agent", "after-agent"],
@@ -4421,7 +4425,7 @@
                 },
                 "discard_offline_report": {
                   "enum": ["main", "detached"],
-                  "description": "Only TC-BV2-OFFLINE-RESTART-001 on Windows. Review and discard the known dirty report in its exact original window before the required application confirmation."
+                  "description": "Only TC-BV2-OFFLINE-RESTART-001 on Windows or Linux X11. Review and discard the known dirty report in its exact original window before the required application confirmation."
                 },
                 "verify_mode_lease": {
                   "const": true,

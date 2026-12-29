@@ -67,3 +67,54 @@ test("Core keeps the app WebView, isolated preview and shared networking crates"
     assert.ok(existsSync(new URL(`src-tauri/crates/${name}/Cargo.toml`, root)));
   }
 });
+
+test("native lifecycle IPC checks the invoking shell before reviewing or preparing work", () => {
+  const guard = native("src/windowing/origin.rs");
+  assert.match(guard, /fn require_lifecycle_owner\([\s\S]*?main_shell_allowed\(app, window\)/);
+  for (const [file, command, action] of [
+    ["src/lib.rs", "exit_app", "shutdown::request("],
+    ["src/commands/application.rs", "restart_app", "shutdown::request("],
+    ["src/sockscap/recovery_service/update.rs", "sockscap_prepare_for_update", "prepare_update_locked("],
+    ["src/commands/plugin.rs", "plugin_mfa_migrate_and_restart", "document_lifecycle::require_approval("],
+  ]) {
+    const text = native(file);
+    const start = text.indexOf(`async fn ${command}(`);
+    assert.notEqual(start, -1);
+    const body = text.slice(start, text.indexOf("\n}", start));
+    const check = body.indexOf("origin::require_lifecycle_owner(");
+    assert.match(body, /window: tauri::WebviewWindow/);
+    assert.ok(check > 0 && check < body.indexOf(action), command);
+    assert.match(body, /origin::require_lifecycle_owner\(&app(?:_handle)?, &window\)\?;/);
+    if (command === "plugin_mfa_migrate_and_restart") {
+      const protection = body.indexOf("zeroize::Zeroizing::new(master_password)");
+      assert.ok(protection >= 0 && protection < check);
+      const recheck = body.lastIndexOf("origin::require_lifecycle_owner(");
+      assert.ok(recheck > body.indexOf("MfaRestart::prepare("));
+      assert.ok(recheck < body.indexOf("shutdown::request("));
+    }
+  }
+  const recovery = native("src/webview_recovery/mod.rs");
+  assert.match(recovery, /CloseChoice::Exit =>[\s\S]*?shutdown::request\([\s\S]*?ExitAction::Quit\(None\)/);
+});
+
+test("Core admits one reviewed relaunch before touching update network state", () => {
+  const shutdown = native("src/runtime/shutdown.rs");
+  const review = shutdown.indexOf("document_lifecycle::require_approval(&app, approval.as_deref())?;");
+  const gate = shutdown.indexOf("app.state::<crate::app_exit::ExitGate>()");
+  const cleanup = shutdown.indexOf("crate::sockscap::prepare_for_relaunch(");
+  assert.ok(review > 0 && review < gate && gate < cleanup);
+  assert.match(shutdown, /let relaunch = matches!\(&action, ExitAction::Restart\(_\)\);/);
+  assert.match(shutdown, /if relaunch \{\s*crate::sockscap::prepare_for_relaunch\([\s\S]*?approval\.as_deref\(\),?\s*\)\s*\.await\?;/);
+  assert.ok(cleanup < shutdown.indexOf("crate::sockscap::prepare_for_exit("));
+  assert.ok(cleanup < shutdown.indexOf("document_lifecycle::prepare(&app, approval.as_deref())"));
+  assert.equal(shutdown.match(/sockscap::prepare_for_relaunch\(/g)?.length, 1);
+
+  const update = native("src/sockscap/recovery_service/update.rs");
+  const start = update.indexOf("async fn prepare_for_relaunch(");
+  assert.notEqual(start, -1);
+  const body = update.slice(start, update.indexOf("\n}", start));
+  const lock = body.indexOf("document_lifecycle::reviewed_relaunch_lock(");
+  assert.ok(lock > 0 && lock < body.indexOf("prepare_update_locked("));
+  assert.match(body, /&state\.legacy\.sockscap\.operation,\s*&state\.core\.local_html,\s*approval,?\s*\)\s*\.await\?;/);
+  assert.match(body, /prepare_update_locked\(app, state\.clone\(\), None\)\.await/);
+});

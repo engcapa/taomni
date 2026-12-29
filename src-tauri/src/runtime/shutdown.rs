@@ -12,6 +12,7 @@ pub(crate) enum ExitAction {
 pub(crate) async fn request(app: tauri::AppHandle, action: ExitAction) -> Result<(), String> {
     let quiet = std::sync::Mutex::new(None);
     let restarting = !matches!(&action, ExitAction::Quit(_));
+    let relaunch = matches!(&action, ExitAction::Restart(_));
     let approval = match &action {
         ExitAction::Quit(id) | ExitAction::Restart(id) | ExitAction::UpgradeMfa(_, id) => {
             id.clone()
@@ -22,6 +23,15 @@ pub(crate) async fn request(app: tauri::AppHandle, action: ExitAction) -> Result
     app.state::<crate::app_exit::ExitGate>()
         .run(
             async {
+                // The user may have restarted capture since installation.
+                // Run the stricter update cleanup only on an admitted relaunch.
+                if relaunch {
+                    crate::sockscap::prepare_for_relaunch(
+                        app.clone(),
+                        app.state::<AppState>(),
+                        approval.as_deref(),
+                    ).await?;
+                }
                 // Backup needs live stores/services. No permanent stop until all
                 // fallible cleanup has succeeded, so a refused exit can be retried.
                 crate::backup::scheduler::prepare_exit(&app, restarting).await;

@@ -41,6 +41,19 @@ pub(crate) fn main_shell_allowed(app: &AppHandle, window: &WebviewWindow) -> boo
     main_shell_label_allowed(window.label()) && local_origin_allowed(app, window)
 }
 
+/// Only the application shell may initiate a process-wide exit from IPC.
+/// The document approval is a separate check and never grants window authority.
+pub(crate) fn require_lifecycle_owner(
+    app: &AppHandle,
+    window: &WebviewWindow,
+) -> Result<(), String> {
+    if main_shell_allowed(app, window) {
+        Ok(())
+    } else {
+        Err("application-control-denied".to_owned())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -88,6 +101,8 @@ mod tests {
             "",
             "Main",
             "main-detached",
+            "html-preview-1234567890abcdef1234567890abcdef",
+            "screenshot-overlay",
             "plugin-example",
             "browser-example",
         ] {

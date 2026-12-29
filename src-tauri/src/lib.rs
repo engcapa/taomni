@@ -162,7 +162,12 @@ pub fn resolved_cache_dir() -> Option<std::path::PathBuf> {
 }
 
 #[tauri::command]
-async fn exit_app(app_handle: AppHandle, operation_id: Option<String>) -> Result<(), String> {
+async fn exit_app(
+    app_handle: AppHandle,
+    window: tauri::WebviewWindow,
+    operation_id: Option<String>,
+) -> Result<(), String> {
+    windowing::origin::require_lifecycle_owner(&app_handle, &window)?;
     runtime::shutdown::request(
         app_handle,
         runtime::shutdown::ExitAction::Quit(operation_id),

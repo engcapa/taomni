@@ -21,6 +21,7 @@ pub use stop::{prepare_for_exit, sockscap_stop};
 
 pub(crate) use stop::{__cmd__sockscap_stop, __tauri_command_name_sockscap_stop};
 
+pub(crate) use update::prepare_for_relaunch;
 pub use update::sockscap_prepare_for_update;
 
 #[cfg(target_os = "linux")]

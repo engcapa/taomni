@@ -272,9 +272,8 @@ export async function downloadAndInstall(
 /** Restart into the freshly installed version (confirmation gate #2). */
 export async function relaunchApp(): Promise<void> {
   if (!isTauriRuntime()) return;
-  // The user can start SocksCap again after installation but before accepting
-  // the relaunch prompt, so teardown once more immediately before exit.
-  await prepareSocksCapForUpgrade();
+  // Core repeats the installation cleanup after approving the document
+  // roster. A cancelled relaunch must leave active capture untouched.
   const { invoke } = await import("@tauri-apps/api/core");
   const { withRestartApproval } = await import("./openFile/restartApproval");
   await withRestartApproval((id) => id ? invoke("restart_app", { operationId: id }) : invoke("restart_app"));

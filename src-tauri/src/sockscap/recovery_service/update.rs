@@ -29,10 +29,39 @@ use zeroize::Zeroizing;
 #[tauri::command]
 pub async fn sockscap_prepare_for_update(
     app: AppHandle,
+    window: tauri::WebviewWindow,
     state: State<'_, AppState>,
     sudo_password: Option<String>,
 ) -> Result<(), String> {
+    let sudo_password = sudo_password.map(Zeroizing::new);
+    crate::windowing::origin::require_lifecycle_owner(&app, &window)?;
     let _operation = state.legacy.sockscap.operation.lock().await;
+    crate::windowing::origin::require_lifecycle_owner(&app, &window)?;
+    prepare_update_locked(app, state.clone(), sudo_password).await
+}
+
+/// The user can start capture again between installation and relaunch.
+/// Only the exit coordinator should perform this second cleanup. A queued
+/// request must still own the reviewed document roster when the lock opens.
+pub(crate) async fn prepare_for_relaunch(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    approval: Option<&str>,
+) -> Result<(), String> {
+    let _operation = crate::runtime::document_lifecycle::reviewed_relaunch_lock(
+        &state.legacy.sockscap.operation,
+        &state.core.local_html,
+        approval,
+    )
+    .await?;
+    prepare_update_locked(app, state.clone(), None).await
+}
+
+async fn prepare_update_locked(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    sudo_password: Option<Zeroizing<String>>,
+) -> Result<(), String> {
     let owned_capture = state.legacy.sockscap.has_activation_lock();
     let recovery_required = matches!(
         state.legacy.sockscap.orch.read().await.status().phase,
@@ -65,7 +94,6 @@ pub async fn sockscap_prepare_for_update(
     // accepted only for this call and are zeroized when it returns.
     #[cfg(target_os = "linux")]
     if should_recover_stale_capture_for_update(owned_capture, recovery_required, dirty_journal) {
-        let sudo_password = sudo_password.map(Zeroizing::new);
         let sudo_pw = sudo_password.as_deref().map(|password| password.as_str());
         if let Err(error) = capture::recover_system(&state.plugins, sudo_pw).await {
             let message = format!("automatic SocksCap recovery before updating failed: {error}");

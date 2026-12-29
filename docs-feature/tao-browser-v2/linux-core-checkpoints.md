@@ -161,3 +161,11 @@ bash "$tools/linux-display/run.sh" wayland
 | 同上 | 0.6.14 | 50 | `9b4875d2acf79c3c18ab3b3e3f3c6a2e74ea390dfbb57ea98fa2d48e84d4e78e` |
 
 提取共享目录检查后，10 项 Linux 发行物与安装控制单测、三个脚本语法和 `pnpm check:refactor` 均通过。用最终脚本再独立执行 `linux-historical-deb-1.log`、`linux-historical-rpm-2.log`、`linux-historical-AppImage-3.log`，均退出 0，六次正常关窗、三组哨兵保留。两份 Deb 图与前次相同，RPM 与 AppImage 窗口位置有变化，已看图确认四张均为正常 Home。不将跨运行像素相同作为判据。
+
+<a id="linux-lifecycle-authority"></a>
+## 01A · 主窗、文档批准与重启前清理
+
+- 接手版已检查文档回执，仍有进程级 IPC 未先核对发起窗。现在 `exit_app`、`restart_app`、`plugin_mfa_migrate_and_restart` 和升级用的捕获清理命令要求真实主窗与受信 origin。MFA 先核准回执，异步准备后再核对主窗。等待捕获操作锁后再次检查发起窗。原生 WebView 恢复对话框使用同一退出协调器。
+- 原重启路径在用户确认脏稿前就调用升级清理。现由 Core 受理后执行，排队取得操作锁时重新核对文档集合与原批准。安装前的准备与实际重启前的检查为两个阶段，仍允许用户在其间重新启用捕获。
+- `TC-BV2-OFFLINE-RESTART-001` 保留原流程，新增 `assert_offline_lifecycle_authority`。对三个命令只传从未签发的操作 ID 和空的测试参数。主窗应收到 `browser-exit-stale`，分离窗应先收到 `application-control-denied`。任何意外成功、其它拒绝、文档状态改变或原始文件变化均失败。不得将无有效安装包、无实际 MFA 迁移的对照记录为安装成功。
+- Linux 隔离工作树的 Node 退役合同与前端重启检查先复现旧行为，修正后分别 5/5、54/54。新增 Python 步骤与退出相关检查通过，YAML 干跑通过，`pnpm build` 通过。保留 `qa-ui-auto-report/_local/linux-01a-{auth,relaunch}-{red,green}.log`。Linux Native、真实更新、签名 MFA 与托管结果独立验收。

@@ -24,6 +24,18 @@ pub(crate) fn require_approval(app: &AppHandle, approval: Option<&str>) -> Resul
     check_approval(&app.state::<AppState>().core.local_html, approval)
 }
 
+/// Waiting for an in-flight capture operation can outlive an accepted review.
+/// Return the operation guard only if that exact review is still valid.
+pub(crate) async fn reviewed_relaunch_lock<'a>(
+    operation: &'a tokio::sync::Mutex<()>,
+    owner: &Owner,
+    approval: Option<&str>,
+) -> Result<tokio::sync::MutexGuard<'a, ()>, String> {
+    let guard = operation.lock().await;
+    check_approval(owner, approval)?;
+    Ok(guard)
+}
+
 pub(crate) struct PreparedDocumentExit {
     app: AppHandle,
     offline: offline::Freeze,
@@ -116,6 +128,33 @@ mod tests {
         owner.release_exit(&first, false);
         assert!(check_approval(&owner, Some(&first)).is_err());
         check_approval(&owner, None).unwrap();
+    }
+
+    #[tokio::test]
+    async fn queued_relaunch_cannot_use_a_replaced_review_or_keep_the_lock() {
+        let owner = Owner::for_profile("queued-relaunch");
+        let first = owner.begin_exit().unwrap().operation_id;
+        owner.review_exit(&first).unwrap();
+        check_approval(&owner, Some(&first)).unwrap();
+
+        let operation = tokio::sync::Mutex::new(());
+        let busy = operation.lock().await;
+        let queued = reviewed_relaunch_lock(&operation, &owner, Some(&first));
+        tokio::pin!(queued);
+        assert!(futures::poll!(&mut queued).is_pending());
+        owner.release_exit(&first, false);
+        let next = owner.begin_exit().unwrap().operation_id;
+        owner.review_exit(&next).unwrap();
+        drop(busy);
+
+        assert_eq!(queued.await.unwrap_err(), "browser-exit-stale");
+        let guard = reviewed_relaunch_lock(&operation, &owner, Some(&next))
+            .await
+            .unwrap();
+        assert!(operation.try_lock().is_err());
+        drop(guard);
+        assert!(operation.try_lock().is_ok());
+        owner.verify_exit(&next, Round::Review).unwrap();
     }
 
     #[test]

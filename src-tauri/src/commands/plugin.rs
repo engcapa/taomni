@@ -457,13 +457,15 @@ pub fn plugin_migration_execute(
 #[tauri::command]
 pub async fn plugin_mfa_migrate_and_restart(
     app: AppHandle,
+    window: tauri::WebviewWindow,
     archive: Option<PathBuf>,
     signature: Option<PathBuf>,
     master_password: String,
     operation_id: Option<String>,
 ) -> Result<(), String> {
-    crate::runtime::document_lifecycle::require_approval(&app, operation_id.as_deref())?;
     let request = zeroize::Zeroizing::new(master_password);
+    crate::windowing::origin::require_lifecycle_owner(&app, &window)?;
+    crate::runtime::document_lifecycle::require_approval(&app, operation_id.as_deref())?;
     let owner = app.clone();
     let handoff = tauri::async_runtime::spawn_blocking(move || {
         let package = match (archive, signature) {
@@ -481,6 +483,9 @@ pub async fn plugin_mfa_migrate_and_restart(
     })
     .await
     .map_err(|error| error.to_string())??;
+    // Recheck after asynchronous package preparation, before handing off
+    // ownership. A rejected request drops the unapproved helper.
+    crate::windowing::origin::require_lifecycle_owner(&app, &window)?;
     crate::runtime::shutdown::request(
         app,
         crate::runtime::shutdown::ExitAction::UpgradeMfa(handoff, operation_id),

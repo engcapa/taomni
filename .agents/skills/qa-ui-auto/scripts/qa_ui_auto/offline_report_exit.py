@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 from pathlib import Path
 import platform
 import re
@@ -47,6 +48,41 @@ return {
 };
 """
 
+# No command, payload, operation ID or path is supplied by the testcase.
+# A nonempty, deliberately invalid ID forces the real document check in
+# main even if the roster changes. Never try an unguarded exit here.
+AUTHORITY = r"""
+const [label, id, finish] = arguments;
+const api = window.__TAURI_INTERNALS__;
+const owner = () => window === top &&
+  /^(tauri:\/\/localhost|https?:\/\/tauri\.localhost)\//.test(location.href) &&
+  api?.metadata?.currentWindow?.label === label &&
+  document.querySelector('[data-testid="html-document-tab"][data-active="true"][data-dirty="true"]')
+    ?.dataset.tabId === id;
+const draft = () => localStorage.getItem("taomni.viewer.drafts.v1");
+const operationId = "qa-never-issued-operation";
+const required = label === "main" ? "browser-exit-stale" : "application-control-denied";
+async function check() {
+  const before = draft();
+  if (!before || !owner()) return null;
+  const results = {};
+  for (const command of ["exit_app", "restart_app", "plugin_mfa_migrate_and_restart"]) {
+    if (!owner() || before !== draft()) return null;
+    try {
+      await api.invoke(command, command === "plugin_mfa_migrate_and_restart"
+        ? {operationId, masterPassword: "", archive: null, signature: null}
+        : {operationId});
+      return null;
+    } catch (reason) {
+      if (reason !== required) return {unexpected: command};
+      results[command] = reason;
+    }
+  }
+  return {...results, sameDraft: before === draft(), sameOwner: owner()};
+}
+check().then(finish, () => finish(null));
+"""
+
 REQUIRED = {"tabs": 1, "frames": 1, "active": True, "dirty": True, "report": True,
             "edited": True, "draft": True}
 DECISION = {"dialogs": 1, "modalCount": 1, "intent": "exit", "index": "0", "total": "1",
@@ -78,6 +114,7 @@ class ReportExit:
                  and fixture.case_id == CASE_ID and location in ("main", "detached"),
                  "requires the registered Windows or Linux X11 fixture and owner")
         self.location = location
+        self.case_dir = Path(ctx.case_dir)
         root = Path(fixture.values["file_open_root"])
         work = Path(ctx.case_dir).resolve().parent / "platform-workspaces"
         _require(root.resolve() == root and root.parent.parent == work
@@ -99,6 +136,30 @@ class ReportExit:
             "script": script, "args": [self.path.as_posix(), MARKER],
         })
 
+    def _owned_dirty_report(self, session):
+        before = self._observe(session)
+        _require(_matches(before, {**REQUIRED, "dialogs": 0, "modalCount": 0})
+                 and isinstance(before.get("id"), str) and re.fullmatch("[a-f0-9]{32}", before["id"])
+                 and isinstance(before.get("label"), str)
+                 and (before["label"] == "main" if self.location == "main" else
+                      re.fullmatch("html-preview-[a-f0-9]{32}", before["label"])),
+                 "wrong owner, missing draft or pre-existing prompt")
+        return before
+
+    def check_authority(self, session):
+        before = self._owned_dirty_report(session)
+        expected = "browser-exit-stale" if self.location == "main" else "application-control-denied"
+        results = session.request("POST", session.endpoint("/execute/async"), {
+            "script": AUTHORITY, "args": [before["label"], before["id"]],
+        })
+        required = {"exit_app": expected, "restart_app": expected, "plugin_mfa_migrate_and_restart": expected,
+                    "sameDraft": True, "sameOwner": True}
+        _require(_matches(results, required), f"{self.location} failed the lifecycle authority check")
+        _require(self._owned_dirty_report(session) == before, "editor changed after denied requests")
+        self._verify_file()
+        with (self.case_dir / f"lifecycle-authority-{self.location}.json").open("x", encoding="utf-8") as file:
+            json.dump({"location": self.location, **required, "sameSource": True}, file, indent=2)
+
     def prepare(self, session):
         _require(session.execute(WINDOW) == "main", "expected an application close in main")
         self.main = session.request("GET", session.endpoint("/window"))
@@ -119,12 +180,7 @@ class ReportExit:
         try:
             if self.target != self.main:
                 _select(session, self.target)
-            before = self.record["before"] = self._observe(session)
-            _require(_matches(before, {**REQUIRED, "dialogs": 0, "modalCount": 0})
-                     and re.fullmatch("[a-f0-9]{32}", before.get("id", ""))
-                     and (before["label"] == "main" if self.target == self.main else
-                          re.fullmatch("html-preview-[a-f0-9]{32}", before["label"])),
-                     "wrong owner, missing draft or pre-existing prompt")
+            self.record["before"] = self._owned_dirty_report(session)
         finally:
             if self.target != self.main:
                 _select(session, self.main)
