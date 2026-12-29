@@ -128,6 +128,11 @@ async fn run_supervisor_loop(
 ) {
     let mut events_rx = service.event_receiver();
     let lease_monitor = tokio::spawn(supervisor.clone().monitor_leases(cancel.child_token()));
+    #[cfg(target_os = "linux")]
+    let resident = super::supervisor::resident::watch::Monitor::start(
+        supervisor.clone(),
+        cancel.child_token(),
+    );
     let mut sweep = tokio::time::interval(Duration::from_millis(80));
     sweep.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     let mut pump_handles: Vec<tokio::task::JoinHandle<()>> = Vec::new();
@@ -135,6 +140,11 @@ async fn run_supervisor_loop(
 
     while !stop.load(Ordering::Acquire) && !service.is_frozen() {
         if supervisor.managed && lease_monitor.is_finished() {
+            service.shutdown();
+            break;
+        }
+        #[cfg(target_os = "linux")]
+        if resident.finished() {
             service.shutdown();
             break;
         }
@@ -157,6 +167,12 @@ async fn run_supervisor_loop(
                 should_claim = true;
             }
             ev = events_rx.recv() => {
+                #[cfg(target_os = "linux")]
+                if matches!(&ev,Err(tokio::sync::broadcast::error::RecvError::Lagged(_))) {
+                    // Tokio keeps this receiver at its oldest remaining
+                    // event. Reconcile the gap without dropping other work.
+                    resident.lagged();
+                }
                 if let Ok(event) = ev {
                     match event.event_type.as_str() {
                         "approval.decided" => {
@@ -164,7 +180,7 @@ async fn run_supervisor_loop(
                             let decision = event.projection.get("decision").and_then(|v| v.as_str());
                             if let (Some(aid), Some(dec)) = (appr_id, decision) {
                                 if let Some(did) = supervisor.dispatch_id_for_approval(aid).await {
-                                    let allow = dec == "allow";
+                                    let allow = matches!(dec,"allow"|"allowed");
                                     if let Err(err) = supervisor.relay_approval_decision(&did, aid, allow).await {
                                         tracing::warn!(dispatch_id = %did, approval_id = %aid, key = %err.message_key, "Failed to relay approval decision");
                                     }
@@ -201,6 +217,10 @@ async fn run_supervisor_loop(
 
     // R3-07: Cancel all worker pumps first, stop all actors & process trees, then join pumps with bounded timeout!
     cancel.cancel();
+    #[cfg(target_os = "linux")]
+    if resident.join().await.is_err() {
+        service.shutdown();
+    }
     if lease_monitor.await.is_err() {
         service.shutdown();
     }

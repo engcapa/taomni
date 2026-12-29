@@ -18441,6 +18441,22 @@ controls:
   selector: '[data-testid="fleet-approve-pty"]'
   kind: interactive
   optional: true
+- id: fleet-acp-resident
+  selector: '[data-testid="fleet-acp-resident"]'
+  kind: display
+  optional: true
+- id: fleet-acp-resident-recovered
+  selector: '[data-testid="fleet-acp-resident-recovered"]'
+  kind: display
+  optional: true
+- id: fleet-acp-resident-unknown
+  selector: '[data-testid="fleet-acp-resident-unknown"]'
+  kind: display
+  optional: true
+- id: fleet-acp-resident-blocked
+  selector: '[data-testid="fleet-acp-resident-blocked"]'
+  kind: display
+  optional: true
 - id: fleet-acp-recovery
   selector: '[data-testid="fleet-acp-recovery"]'
   kind: display
@@ -19217,6 +19233,8 @@ R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013
 R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中断回滚、原 WAL 保留和冻结历史。完整归档、三端重启与 Windows 句柄需要相同版本的原生回执。
 
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
+
+R501–R505 的 TC-AGENT-131 区分 ACP v1 原驻留进程待批、决定已保存、已写入、监督补写、未确认和受阻，在切换任务后核对原计数及不重发提示。真实进程、原生管道、Vault、租约和撤回须另取托管及获准提供商证据。
 
 R496–R500 的 TC-AGENT-130 核对原币、原始汇率生效时间、签名毛额、净额与两次独立取整。伪造换算拒绝整页，更正、Vault 重锁、重启与真实签发另取证。
 

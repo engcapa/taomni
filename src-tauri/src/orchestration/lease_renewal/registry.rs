@@ -51,6 +51,39 @@ impl ProxyLeaseRegistry {
         {
             return Err(unavailable());
         }
+        let locked = self.current_issuance(issued, now)?;
+        Ok(Extension {
+            locked,
+            dispatch: issued.dispatch,
+            previous: issued.expires,
+            until,
+        })
+    }
+    // Validation alone cannot extend either authority or rotate a token.
+    #[cfg(target_os = "linux")]
+    pub(in crate::orchestration) fn verify_issuance(
+        &self,
+        issued: &Issuance<'_>,
+        now: i64,
+    ) -> Result<()> {
+        self.current_issuance(issued, now).map(drop)
+    }
+
+    fn current_issuance(
+        &self,
+        issued: &Issuance<'_>,
+        now: i64,
+    ) -> Result<MutexGuard<'_, HashMap<String, ProxyLease>>> {
+        if issued.epoch == 0
+            || issued.expires <= now
+            || !matches!(
+                issued.role,
+                PrincipalRole::Coordinator | PrincipalRole::Worker
+            )
+            || issued.delegate.is_some() && issued.role != PrincipalRole::Coordinator
+        {
+            return Err(unavailable());
+        }
         let locked = self.leases.lock().map_err(|_| unavailable())?;
         let (mut cli, mut child) = (false, false);
         for lease in locked
@@ -80,12 +113,7 @@ impl ProxyLeaseRegistry {
         if !cli || child != issued.delegate.is_some() {
             return Err(unavailable());
         }
-        Ok(Extension {
-            locked,
-            dispatch: issued.dispatch,
-            previous: issued.expires,
-            until,
-        })
+        Ok(locked)
     }
 }
 

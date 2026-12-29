@@ -230,6 +230,74 @@ impl Owner {
         Ok(now)
     }
 
+    #[cfg(target_os = "linux")]
+    pub(super) fn resident_vault(&self) -> u64 {
+        self.vault
+    }
+
+    #[cfg(target_os = "linux")]
+    pub(super) fn with_resident_login<T>(&self, check: impl FnOnce() -> T) -> T {
+        billing_admission::with_renewal_pin(self.billing.clone(), check)
+    }
+
+    // A saved permission is valid only for the same active stored grant,
+    // principal, original physical credentials and current logon epoch.
+    #[cfg(target_os = "linux")]
+    pub(super) fn resident_permission(
+        &self,
+        host: &OrchestrationService,
+        s: &OrchestrationStore,
+        claim: &ClaimedDispatch,
+        agent: &str,
+        file: &PublishedLease,
+    ) -> Result<(i64, [u8; 32], Option<[u8; 32]>)> {
+        let now = self.time(now_ms());
+        if &self.claim != claim
+            || self.agent != agent
+            || self.vault != host.vault_epoch()
+            || !host.is_primary_writer()
+            || host.is_vault_locked()
+            || host.generation() != s.generation()
+            || !self.active(s)?
+            || self.until(s, now)? <= now
+        {
+            return Err(unavailable());
+        }
+        // ACP has no common credential-file contract. A resident
+        // receiver cannot adopt a login or a billing slot mid-turn.
+        s.check_billing_pin(&claim.dispatch_id, None)?;
+        let has_slot: bool = s
+            .conn
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM settings WHERE key='provider.slot.v1.'||?1)",
+                [&claim.dispatch_id],
+                |r| r.get(0),
+            )
+            .map_err(|_| unavailable())?;
+        if self.billing.is_some() || has_slot {
+            return Err(unavailable());
+        }
+        let original = file.original(&claim.dispatch_id)?;
+        let issued = Issuance {
+            subject: &self.subject,
+            role: self.role,
+            run: &claim.run_id,
+            dispatch: &claim.dispatch_id,
+            epoch: u64::try_from(claim.epoch).map_err(|_| unavailable())?,
+            generation: host.generation(),
+            instance: host.instance_id(),
+            cli: original.cli,
+            delegate: original.delegate,
+            expires: self.expires,
+        };
+        let current = self.time(now_ms());
+        if self.until(s, current)? <= current {
+            return Err(unavailable());
+        }
+        host.leases.verify_issuance(&issued, current)?;
+        Ok((current, original.cli, original.delegate))
+    }
+
     fn extend(
         &self,
         host: &OrchestrationService,

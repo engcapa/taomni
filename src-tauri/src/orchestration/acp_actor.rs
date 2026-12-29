@@ -13,6 +13,9 @@ mod reader;
 #[cfg(target_os = "linux")]
 #[path = "acp_reconnect.rs"]
 pub(super) mod reconnect;
+#[cfg(target_os = "linux")]
+#[path = "acp_resident_answer.rs"]
+mod resident_answer;
 #[path = "acp_session.rs"]
 mod session;
 #[path = "acp_transport.rs"]
@@ -67,6 +70,8 @@ use writer::AcpWrite;
 pub(crate) mod control;
 
 struct SharedAcp {
+    #[cfg(target_os = "linux")]
+    resident_identity: Option<String>,
     v2: v2::State,
     session_id: Option<String>,
     active_prompt: Option<u64>,
@@ -93,6 +98,8 @@ pub struct AcpActor {
     stderr_tail: Arc<StdMutex<String>>,
     stopped: Arc<AtomicBool>,
     close_result: Mutex<Option<bool>>,
+    #[cfg(target_os = "linux")]
+    pub(in crate::orchestration) resident_answers: Mutex<()>,
     pub(super) peer_pin: Option<super::acp_peer::Pin>,
     next_id: AtomicU64,
     reader_task: Mutex<Option<tokio::task::JoinHandle<()>>>,
@@ -143,6 +150,8 @@ impl AcpActor {
         let (writer_tx, writer_rx) = mpsc::unbounded_channel::<AcpWrite>();
         let (events_tx, _) = broadcast::channel::<AdapterEventEnvelope>(256);
         let shared = Arc::new(StdMutex::new(SharedAcp {
+            #[cfg(target_os = "linux")]
+            resident_identity: None,
             v2: Default::default(),
             session_id: None,
             active_prompt: None,
@@ -188,6 +197,8 @@ impl AcpActor {
             stderr_tail,
             stopped,
             close_result: Mutex::new(None),
+            #[cfg(target_os = "linux")]
+            resident_answers: Mutex::new(()),
             peer_pin,
             next_id: AtomicU64::new(1),
             reader_task: Mutex::new(Some(reader_task)),

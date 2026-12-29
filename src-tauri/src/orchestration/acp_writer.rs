@@ -164,7 +164,7 @@ impl AcpActor {
         self.write_admitted(method, payload, None, None).await
     }
 
-    async fn write_admitted(
+    pub(super) async fn write_admitted(
         &self,
         method: &str,
         payload: String,

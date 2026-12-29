@@ -377,6 +377,9 @@ jobs:
           timeout 5m cargo test --locked --lib orchestration_native_pinned_worker_verifies_actual_acp_mount -- --ignored --test-threads=1 2>&1 | tee ../evidence/acp-mount.log
           grep -F 'orchestration_native_pinned_worker_verifies_actual_acp_mount ... ok' ../evidence/acp-mount.log
           grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/acp-mount.log
+          timeout 5m cargo test --locked --lib orchestration_native_acp_resident_recovers_missed_decisions_on_the_original_pipe -- --ignored --test-threads=1 2>&1 | tee ../evidence/acp-resident-durable.log
+          grep -F 'orchestration_native_acp_resident_recovers_missed_decisions_on_the_original_pipe ... ok' ../evidence/acp-resident-durable.log
+          grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/acp-resident-durable.log
           (
             peer_dir="$(mktemp -d "$RUNNER_TEMP/taomni-acp.XXXXXXXX")"
             trap 'rm -f "$peer_dir/peer" && rmdir "$peer_dir"' EXIT

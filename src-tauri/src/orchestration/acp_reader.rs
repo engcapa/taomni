@@ -185,6 +185,12 @@ pub(super) fn start(
                                     turn_ref: st.active_prompt.map(|id| format!("acp-{id}")),
                                     tool_call_id: call_id,
                                 };
+                                // Numeric 7 and string "7" share the legacy
+                                // display key. Never replace a pending RPC.
+                                if st.pending_permissions.contains_key(&key) {
+                                    let _=r_writer.send(json!({"jsonrpc":"2.0","id":raw_id,"error":{"code":-32602,"message":"ambiguous request"}}).to_string().into());
+                                    continue;
+                                }
                                 st.pending_permissions.insert(
                                     key.clone(),
                                     (

@@ -11,6 +11,10 @@
 #[path = "supervisor_exit.rs"]
 mod exit;
 
+#[cfg(target_os = "linux")]
+#[path = "resident_permission.rs"]
+pub(super) mod resident;
+
 #[path = "supervisor_shutdown.rs"]
 mod shutdown;
 
@@ -240,7 +244,10 @@ impl OrchestrationSupervisor {
             };
             let (appr_id, hash, _) = self.service.commit(|s| {
                 ensure_current_event(s, dispatch_id, worker.claim.epoch)?;
-                s.create_approval(&plan, now_ms())
+                let issued = s.create_approval(&plan, now_ms())?;
+                #[cfg(target_os = "linux")]
+                resident::bind(self, s, worker, &perm, &plan, &issued.0)?;
+                Ok(issued)
             })?;
             worker.approval_keys.insert(appr_id.clone(), perm.key);
             opened.push((appr_id, hash));
@@ -258,6 +265,19 @@ impl OrchestrationSupervisor {
         let worker = workers.get_mut(dispatch_id).ok_or_else(|| {
             OrchestrationError::new(ErrorCode::NotFound, false, "orch.error.dispatchNotFound")
         })?;
+        #[cfg(target_os = "linux")]
+        if resident::supported(self, worker) {
+            let actor = worker.actor.clone();
+            drop(workers);
+            return resident::deliver(
+                self,
+                dispatch_id,
+                approval_id,
+                Some(actor),
+                resident::Source::Live(allow),
+            )
+            .await;
+        }
         let key = worker
             .approval_keys
             .get(approval_id)

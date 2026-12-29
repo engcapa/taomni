@@ -1,0 +1,40 @@
+import { useT } from "../../lib/i18n";
+import { residentDelivery } from "../../lib/orchestration/acpResident";
+import type { OrchestrationTask } from "../../lib/orchestration/ipc";
+
+interface Props {
+  task: OrchestrationTask;
+  generation: string;
+}
+
+/** Display delivery evidence only. This view cannot start or repeat a request. */
+export function FleetAcpResident({ task, generation }: Props) {
+  const t = useT();
+  const data = residentDelivery(task, generation);
+  if (!data) return null;
+  return (
+    <div className="min-w-0 space-y-1 break-words text-xs text-[var(--taomni-text)]"
+      data-testid="fleet-acp-resident" role="status" aria-atomic="true">
+      <p className="font-medium">{t("orchestration.acpResidentTitle")}</p>
+      <p>{t("orchestration.acpResidentStatus", {
+        waiting: data.waiting, recorded: data.recorded, written: data.written,
+      })}</p>
+      {data.recovered > 0 && (
+        <p data-testid="fleet-acp-resident-recovered">
+          {t("orchestration.acpResidentRecovery", { count: data.recovered })}
+        </p>
+      )}
+      {data.uncertain > 0 && (
+        <p data-testid="fleet-acp-resident-unknown">
+          {t("orchestration.acpResidentUncertain", { count: data.uncertain })}
+        </p>
+      )}
+      {data.blocked > 0 && (
+        <p data-testid="fleet-acp-resident-blocked">
+          {t("orchestration.acpResidentBlocked", { count: data.blocked })}
+        </p>
+      )}
+      <p className="text-[var(--taomni-text-muted)]">{t("orchestration.acpResidentNote")}</p>
+    </div>
+  );
+}

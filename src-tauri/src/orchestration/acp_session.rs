@@ -34,6 +34,21 @@ impl AcpActor {
             if is_v2 {
                 st.v2.stdio = v2::initialize(&res)?;
             }
+            #[cfg(target_os = "linux")]
+            if !is_v2 && !load {
+                use sha2::{Digest, Sha256};
+                // This nonce dies with this physical stdio connection.
+                // Neither PID nor a repeated session ID can substitute it.
+                let source = json!([
+                    "taomni.resident.v1",
+                    uuid::Uuid::new_v4().to_string(),
+                    self.attempt_epoch,
+                    self.context_generation,
+                    res["agentInfo"]
+                ]);
+                st.resident_identity =
+                    Some(hex::encode(Sha256::digest(source.to_string().as_bytes())));
+            }
             st.capabilities = Some(caps.clone());
         }
         emit_acp(

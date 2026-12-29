@@ -333,3 +333,98 @@ fn r190_idle_and_replaced_owners_are_left_untouched() {
         assert!(!f.authorized(&f.cli, f.cli.expires_at_ms));
     }
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn r501_resident_answer_requires_the_original_current_issuance_without_extension() {
+    for delegate in [true, false] {
+        let f = Fixture::new(delegate, None);
+        let verify = || {
+            f.owner.resident_permission(
+                &f.host,
+                &*f.host.store_guard().unwrap(),
+                &f.owner.claim,
+                "Codex",
+                &f.file,
+            )
+        };
+        let (_, _, audience) = verify().unwrap();
+        assert_eq!(audience.is_some(), delegate);
+        assert_eq!(f.owner.expires, f.cli.expires_at_ms);
+        let mut changed = f.owner.claim.clone();
+        changed.epoch += 1;
+        assert!(
+            f.owner
+                .resident_permission(
+                    &f.host,
+                    &*f.host.store_guard().unwrap(),
+                    &changed,
+                    "Codex",
+                    &f.file
+                )
+                .is_err()
+        );
+        assert!(
+            f.owner
+                .resident_permission(
+                    &f.host,
+                    &*f.host.store_guard().unwrap(),
+                    &f.owner.claim,
+                    "acp",
+                    &f.file
+                )
+                .is_err()
+        );
+        f.host
+            .leases
+            .revoke_for_dispatch(&f.owner.claim.dispatch_id);
+        assert!(verify().is_err());
+    }
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn r501_resident_answers_cannot_use_a_replaced_delegate_audience_or_new_vault_epoch() {
+    for failure in [
+        "cli", "delegate", "vault", "grant", "expired", "stopping", "slot",
+    ] {
+        let mut f = Fixture::new(true, None);
+        match failure {
+            "cli" => fs::write(f.file.as_ref(), b"wrong\n").unwrap(),
+            "delegate" => fs::write(f.file.with_extension("delegate.lease"), b"wrong\n").unwrap(),
+            "vault" => {
+                f.host.on_vault_locked(now_ms()).unwrap();
+                f.host.on_vault_unlocked();
+            }
+            "grant" => f
+                .host
+                .store_guard()
+                .unwrap()
+                .conn
+                .execute_batch("UPDATE grants SET expires_at=1")
+                .unwrap(),
+            "expired" => f.owner.expires = 1,
+            "slot" => {
+                f.host.store_guard().unwrap().conn.execute(
+                    "INSERT INTO settings(key,value_json,updated_at)VALUES('provider.slot.v1.'||?1,'null',1)",
+                    [&f.owner.claim.dispatch_id]
+                ).unwrap();
+            }
+            "stopping" => f
+                .host
+                .store_guard()
+                .unwrap()
+                .conn
+                .execute_batch("UPDATE dispatches SET state='stopping'")
+                .unwrap(),
+            _ => unreachable!(),
+        }
+        let s = f.host.store_guard().unwrap();
+        assert!(
+            f.owner
+                .resident_permission(&f.host, &s, &f.owner.claim, "Codex", &f.file)
+                .is_err(),
+            "{failure}"
+        );
+    }
+}

@@ -24,6 +24,7 @@ pub(crate) fn is_main_only_event(event: &OrchestrationEvent) -> bool {
             | "dispatch.acp_cancel"
             | "dispatch.acp_interrupt"
             | "dispatch.acp_foreground"
+            | "dispatch.acp_resident_permission"
             | "domain.personal.read"
             | "domain.personal.draft"
             | "domain.personal.ocr"
@@ -272,6 +273,8 @@ impl OrchestrationStore {
             super::delegate_plan::project(self, &mut tasks);
             #[cfg(target_os = "linux")]
             self.project_interruptions(&mut tasks)?;
+            #[cfg(target_os = "linux")]
+            self.project_resident_permissions(&mut tasks)?;
             #[cfg(any(windows, target_os = "macos"))]
             super::acp_peer::text_plan::project(self, &mut tasks);
             super::acp_peer::Pin::configured()

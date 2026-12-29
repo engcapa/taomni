@@ -29,6 +29,7 @@ import type {
 } from "../../lib/orchestration/ipc";
 import { useOrchestrationStore, type DiffAnnotation } from "../../stores/orchestrationStore";
 import { SectionTabs, sectionTab } from "../ui/SectionTabs";
+import { FleetAcpResident } from "./FleetAcpResident";
 import { FleetAcpInterrupt, FleetAcpRecovery } from "./FleetAcpInterrupt";
 import { FleetAcpBackground } from "./FleetAcpBackground";
 import { useVaultStore } from "../../stores/vaultStore";
@@ -259,6 +260,8 @@ export function FleetTaskDetail({
             {task.slotHeld != null && <span>{t(task.slotHeld ? "orchestration.slotHeld" : "orchestration.slotFree")}</span>}
           </div>
           {connected && !readOnly && <FleetAcpRecovery task={task} />}
+          {connected && !readOnly && !locked && label === "main" && run &&
+            <FleetAcpResident task={task} generation={generation} />}
           {connected && !readOnly && (!task.acpRecovery || task.acpRecovery === "reconnected") && <FleetAcpBackground task={task} />}
           {connected && !readOnly && <FleetAcpInterrupt task={task} />}
           {(task.summary || task.progressNote) && <p className="text-xs text-[var(--taomni-text-muted)]">{task.summary || task.progressNote}</p>}

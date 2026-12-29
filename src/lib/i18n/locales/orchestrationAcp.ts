@@ -1,4 +1,10 @@
 export const acpEN = {
+  acpResidentTitle: "ACP v1 · Resident session",
+  acpResidentStatus: "Waiting for approval {waiting} · Decided, awaiting delivery {recorded} · Written to the original process {written}",
+  acpResidentRecovery: "Of these, the supervisor recovered {count} from saved decisions.",
+  acpResidentUncertain: "Unconfirmed writes {count}. Check the task output before taking further action. These replies will not be sent again.",
+  acpResidentBlocked: "Blocked replies {count}. Check the original request, process and permissions.",
+  acpResidentNote: "Check task output for tool results. This session cannot reopen after disconnection. The prompt is never resent.",
   acpTreeHistoryFirst: "ACP v2 · {name} · {version}. Only the first read-only turn can reconnect once. Verify the accepted message, completed outcomes and live controls for every owner across up to four child levels. The prompt is never resent.",
   acpTreeHistoryResident: "ACP v2 · {name} · {version}. One reconnection per read-only dispatch, including follow-up answers. Verify the original messages, completed outcomes and live controls for every owner across up to four child levels. No prompt will be resent.",
   acpTreeFinished: "Finished before reconnection · Terminals {terminals} · Tool calls {tools} · Child sessions {children}. Direct items {direct} · Original child levels {levels}.",
@@ -81,6 +87,12 @@ export const acpEN = {
 };
 
 export const acpZHCN: typeof acpEN = {
+  acpResidentTitle: "ACP v1 · 驻留会话",
+  acpResidentStatus: "待审批 {waiting} · 已决定待送达 {recorded} · 已写入原进程 {written}",
+  acpResidentRecovery: "监督程序已根据保存的决定向原进程补写了 {count} 条回复。",
+  acpResidentUncertain: "有 {count} 条回复的写入结果尚未确认。请先核对任务输出，系统不会重发这些回复。",
+  acpResidentBlocked: "有 {count} 条回复已受阻。请核对原始请求、进程和权限。",
+  acpResidentNote: "工具执行结果请查看任务输出。断开后无法重开此会话，系统不会重发提示词。",
   acpTreeHistoryFirst: "ACP v2 · {name} · {version}。仅首个只读回合可重连一次。须核对原消息、各层所属会话、已结束工作的最终结果与当前控制权限，最多四层子会话。不会重发提示词。",
   acpTreeHistoryResident: "ACP v2 · {name} · {version}。每次只读派发可重连一次，包括后续答复回合。须核对原消息序列、各层所属会话、已结束工作的最终结果与当前控制权限，最多四层子会话。不会重发提示词。",
   acpTreeFinished: "重连前已结束 · 终端 {terminals} · 工具调用 {tools} · 子会话 {children}。其中直属工作 {direct} 项，原有 {levels} 层子会话。",
