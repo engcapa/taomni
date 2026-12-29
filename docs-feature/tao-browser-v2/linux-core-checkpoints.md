@@ -216,3 +216,11 @@ bash "$tools/linux-display/run.sh" wayland
 - 同一程序搭配增强的用例，`linux-red-n1/run-20261229-202537-616952723`，0 / 2 / 0，49 份产物。终端第 16 步旧菜单没有新目标 ID，HTML 现场仍有旧内置浏览器文案。重启第 25 步旧主窗未满足新增拒绝合同，尚未到分离窗。运行器 `f44adadf4ca7`。这两条均须在新程序复测。
 - 独立诊断 `linux-diag-n1/run-20261229-203104-544186077` 使用改前二进制，加只读观测，不作为验收。TC-BV2-004 精确搜索 application proxy 通过。007 和 LINK-001 分别在第 35、6 步失败。原窗口为可见的 main，打包地址经 URL 解析路径为空，无 query 与 fragment。读取 Core 偏好直接返回 `LINK_STALE`。不记录偏好、票据、用户数据或任意 URL。
 - 以 Rust URL 库单独编译当前路由谓词和回归测试，改前在 `shell_route("main", &root)` 失败，改后通过。Linux 仅另外识别完整的 `tauri://localhost` 与精确 main 标签。其他 origin、用户名、端口、额外页面、query、fragment 和错误标签均不能使用这个分支。其余路径保留原规则。TC-BV2-LINK-001 的全部原步骤和两个 requirement 保留，增加首载和两次重载的三条无错误或回退警告断言。干跑通过。为包含此修复已中止旧源码的增量构建，重新执行完整身份检查；运行结果另记。
+
+<a id="linux-proxy-match"></a>
+## 01B · Linux Settings 物理点击与匹配项
+
+- 上轮 TC-BV2-004 在点击前拒绝了失去命中的原控件。截图与 DOM 确认 `proxy` 同时匹配多个入口，模块下载设置排在前面，应用开关不在指针下。隔离对照将四次搜索定向到 `application proxy`，要求匹配的 `data-search-id="app-proxy"` 和原有 `aria-checked`，同一 Linux QA Release 65 步通过（68.6 s）。该轮附加只读诊断，只作定位。
+- TC-BV2-002、004、APP-PROXY-002 和 APP-PROXY-003 的 16 次应用设置定位采用相同方式。保留 87、65、87 和 73 步及原有验证映射。物理点击仍检查前台窗口、原元素、状态、命中和单次派发。TC-BV2-008 继续用宽搜索核对多个匹配，再切换至明确的模块或应用目标。四条 Native 干跑通过，Browser 和原生正式复测另记。
+- 累计到 `d5d3e83f2` 的开发合同通过，目录审计通过。Linux Release 规划时分支已到 `6bdd5f7b1`，选出 6 条 Browser、17 条 Native，缺口和未审查项均为 0。计划不计执行。改前格式差异对照保持一致。
+- Linux 01A 隔离工作树使用 `a838e2de2`、`b3a40d878` 对应的主窗和更新改动。Rust 定向测试 388 通过、0 失败、6 忽略（`_local/linux-01a-ux-rust.log`，测试二进制摘要 `7078ab3a1733ec45df5f108a735a275737a7b5c43bb9beed5710bb72c749926d`）。其中包括排队后批准失效、资源句柄重用、进度格式、链接和本地文档合同。此版本早于主窗空路径修复；进程级专项与当前构建的结果分别记录。

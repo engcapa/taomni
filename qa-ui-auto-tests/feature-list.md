@@ -23535,6 +23535,8 @@ TC-BV2-APP-PROXY-002 verifies the application proxy on Windows and Linux before 
 
 TC-BV2-APP-PROXY-003 enters Voice through the main ASR settings on Windows and Linux. It reads back custom, direct and application modes after native writes and renderer reloads. The stored custom endpoint remains independent and the application switch stays disabled. This case does not use a microphone or download a model.
 
+TC-BV2-002, TC-BV2-004 and TC-BV2-APP-PROXY-002/003 use the full application proxy search term and require the matching Settings owner before interacting with it. TC-BV2-008 retains the broad proxy search and distinguishes the module download owner.
+
 TC-BV2-004 (Browser V2 application proxy/consumer ownership) verifies the global application toggle and loopback endpoint across the independent module store's custom, direct and application route selection and renderer reload. Each owner retains its own values; browser workspace selection stays absent. Separate native cases prove actual egress, process restart and denied writes.
 
 TC-BV2-DRAFT-002 moves two blank tabs to a child and back three times, including a transfer started immediately after switching tabs. On every focus change the address bar must show the selected tab's unsubmitted value. An edit made in the first child must survive the second trip as an inactive draft. Check tab IDs, pin, active tab and blank phases throughout.

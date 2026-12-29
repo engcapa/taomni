@@ -20,8 +20,8 @@ steps:
 - assert_not_visible: '[data-testid="browser-workspace"]'
 - click: '[data-testid="ribbon-settings"]'
 - wait_for: '[data-testid="settings-panel"]'
-- fill: {selector: '[data-testid="settings-search-input"]', value: 'proxy'}
-- wait_for: '[data-testid="app-proxy-enabled"][aria-checked="false"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: application proxy}
+- wait_for: '[data-search-id="app-proxy"][data-search-match="true"] [data-testid="app-proxy-enabled"][aria-checked="false"]'
 - press: {selector: '[data-testid="app-proxy-enabled"]', key: Enter}
 - wait_for: '[data-testid="app-proxy-write-status"][role="status"][data-state="saved"]'
 - fill: {selector: '[data-testid="app-proxy-host"]', value: '127.0.0.1'}
@@ -39,8 +39,8 @@ steps:
 - click: '[data-testid="side-tab-sessions"]'
 - click: '[data-testid="ribbon-settings"]'
 - wait_for: '[data-testid="settings-panel"]'
-- fill: {selector: '[data-testid="settings-search-input"]', value: 'proxy'}
-- wait_for: '[data-testid="app-proxy-enabled"][aria-checked="true"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: application proxy}
+- wait_for: '[data-search-id="app-proxy"][data-search-match="true"] [data-testid="app-proxy-enabled"][aria-checked="true"]'
 - assert_attribute: {selector: '[data-testid="app-proxy-host"]', name: value, equals: '127.0.0.1'}
 - assert_attribute: {selector: '[data-testid="app-proxy-port"]', name: value, equals: '${fixture.browser_site_proxy_app_port}'}
 - assert_not_visible: '[data-testid="browser-workspace"]'
@@ -52,8 +52,8 @@ steps:
 - fill: {selector: '[data-testid="vault-setup-pw2"]', value: 'qa-app-proxy-01b'}
 - click: '[data-testid="vault-setup-confirm"]'
 - wait_for: '[data-testid="vault-lock-button"]:enabled'
-- fill: {selector: '[data-testid="settings-search-input"]', value: 'proxy'}
-- wait_for: '[data-testid="app-proxy-password"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: application proxy}
+- wait_for: '[data-search-id="app-proxy"][data-search-match="true"] [data-testid="app-proxy-password"]'
 - fill: {selector: '[data-testid="app-proxy-username"]', value: 'qa-app-proxy'}
 - wait_for: '[data-search-id="app-proxy"] [data-testid="proxy-credential-status"][data-has-username="true"][data-has-password="false"]'
 - assert_attribute: {selector: '[data-testid="app-proxy-username"]', name: value, equals: ''}
@@ -65,8 +65,8 @@ steps:
 - fill: {selector: '[data-testid="settings-search-input"]', value: 'vault'}
 - click: '[data-testid="vault-lock-button"]:enabled'
 - wait_for: '[data-testid="vault-unlock-button"]:enabled'
-- fill: {selector: '[data-testid="settings-search-input"]', value: 'proxy'}
-- wait_for: '[data-testid="app-proxy-locked"][role="status"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: application proxy}
+- wait_for: '[data-search-id="app-proxy"][data-search-match="true"] [data-testid="app-proxy-locked"][role="status"]'
 - assert_count: {selector: '[data-testid="app-proxy-enabled"], [data-testid="app-proxy-password"], [data-testid="app-proxy-save-as-session"], [data-testid="app-proxy-test"]', equal: 0}
 - screenshot: proxy-locked.png
 - fill: {selector: '[data-testid="settings-search-input"]', value: 'vault'}
@@ -79,8 +79,8 @@ steps:
 - fill: {selector: '[data-testid="vault-unlock-pw"]', value: 'qa-app-proxy-01b'}
 - click: '[data-testid="vault-unlock-confirm"]'
 - wait_for: '[data-testid="vault-lock-button"]:enabled'
-- fill: {selector: '[data-testid="settings-search-input"]', value: 'proxy'}
-- wait_for: '[data-search-id="app-proxy"] [data-testid="proxy-credential-status"][data-has-username="true"][data-has-password="true"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: application proxy}
+- wait_for: '[data-search-id="app-proxy"][data-search-match="true"] [data-testid="proxy-credential-status"][data-has-username="true"][data-has-password="true"]'
 - assert_attribute: {selector: '[data-testid="app-proxy-username"]', name: value, equals: ''}
 - assert_attribute: {selector: '[data-testid="app-proxy-password"]', name: value, equals: ''}
 - assert_attribute: {selector: '[data-testid="app-proxy-port"]', name: value, equals: '${fixture.browser_site_proxy_app_port}'}

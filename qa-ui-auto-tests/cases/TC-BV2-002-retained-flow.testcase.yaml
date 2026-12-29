@@ -41,8 +41,8 @@ steps:
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/report.html', sha256: '${fixture.file_open_html_sha}'}
 - click: '[data-testid="ribbon-settings"]'
 - wait_for: '[data-testid="settings-panel"]'
-- fill: {selector: '[data-testid="settings-search-input"]', value: proxy}
-- wait_for: '[data-testid="app-proxy-enabled"][aria-checked="false"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: application proxy}
+- wait_for: '[data-search-id="app-proxy"][data-search-match="true"] [data-testid="app-proxy-enabled"][aria-checked="false"]'
 - click: '[data-testid="app-proxy-enabled"]'
 - wait_for: '[data-testid="app-proxy-enabled"][aria-checked="true"]'
 - wait_for: '[data-search-id="app-proxy"] input[aria-label="Port"]'
@@ -69,15 +69,15 @@ steps:
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/report.html', sha256: '${fixture.file_open_html_sha}'}
 - click: '[data-testid="ribbon-settings"]'
 - wait_for: '[data-testid="settings-panel"]'
-- fill: {selector: '[data-testid="settings-search-input"]', value: proxy}
-- wait_for: '[data-testid="app-proxy-enabled"][aria-checked="true"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: application proxy}
+- wait_for: '[data-search-id="app-proxy"][data-search-match="true"] [data-testid="app-proxy-enabled"][aria-checked="true"]'
 - assert_attribute: {selector: '[data-search-id="app-proxy"] input[aria-label="Port"]', name: value, equals: '${fixture.browser_site_proxy_app_port}'}
 - assert_attribute: {selector: '[data-search-id="app-proxy"] input[aria-label="Proxy host"]', name: value, equals: 127.0.0.1}
 - assert_count: {selector: '[data-testid="browser-proxy-mode"]', equal: 0}
 - fill: {selector: '[data-testid="settings-search-input"]', value: 'module store'}
 - wait_for: '[data-testid="module-network-mode"]:has(option[value="none"]:checked)'
-- fill: {selector: '[data-testid="settings-search-input"]', value: 'proxy'}
-- wait_for: '[data-testid="app-proxy-enabled"][aria-checked="true"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: application proxy}
+- wait_for: '[data-search-id="app-proxy"][data-search-match="true"] [data-testid="app-proxy-enabled"][aria-checked="true"]'
 - click: '[data-testid="app-proxy-enabled"]'
 - wait_for: '[data-testid="app-proxy-enabled"][aria-checked="false"]'
 - click: '[data-testid="side-tab-html-preview"]'
@@ -94,8 +94,8 @@ steps:
 - screenshot: bv2-local-draft-unchanged.png
 - click: '[data-testid="ribbon-settings"]'
 - wait_for: '[data-testid="settings-panel"]'
-- fill: {selector: '[data-testid="settings-search-input"]', value: proxy}
-- wait_for: '[data-testid="app-proxy-enabled"][aria-checked="false"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: application proxy}
+- wait_for: '[data-search-id="app-proxy"][data-search-match="true"] [data-testid="app-proxy-enabled"][aria-checked="false"]'
 - assert_count: {selector: '[data-testid="browser-proxy-mode"]', equal: 0}
 - fill: {selector: '[data-testid="settings-search-input"]', value: 'module store'}
 - wait_for: '[data-testid="module-network-mode"]:has(option[value="none"]:checked)'

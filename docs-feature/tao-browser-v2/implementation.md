@@ -162,6 +162,8 @@
 
 - **Linux 代理专项**　[两项隔离的原生模块传输实测](linux-core-checkpoints.md#linux-separate-display)通过，应用代理凭据和失败路径、自定义与直连分别观测，设置 UI 与重启仍独立计数。
 
+- **Linux 应用代理定位**　[物理开关命中检查](linux-core-checkpoints.md#linux-proxy-match)区分应用代理与模块下载代理。四条有定向操作的用例先要求所属设置项匹配。不改鼠标投递和写回断言，TC-BV2-008 保留宽搜索。托管与其余网络路径仍待验收。
+
 <a id="task-01c"></a>
 ### TASK-01C　独立本地预览与授权
 

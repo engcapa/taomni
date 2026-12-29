@@ -21,8 +21,8 @@ steps:
 - assert_not_visible: '[data-testid="browser-workspace"]'
 - click: '[data-testid="ribbon-settings"]'
 - wait_for: '[data-testid="settings-panel"]'
-- fill: {selector: '[data-testid="settings-search-input"]', value: proxy}
-- wait_for: '[data-testid="app-proxy-enabled"][aria-checked="false"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: application proxy}
+- wait_for: '[data-search-id="app-proxy"][data-search-match="true"] [data-testid="app-proxy-enabled"][aria-checked="false"]'
 - click: '[data-testid="app-proxy-enabled"]'
 - wait_for: '[data-testid="app-proxy-enabled"][aria-checked="true"]'
 - wait_for: '[data-search-id="app-proxy"] input[aria-label="Port"]'
@@ -44,15 +44,15 @@ steps:
 - select_option: {selector: '[data-testid="module-network-mode"]', value: none}
 - wait_for: '[data-testid="module-network-save-status"][data-state="saved"]'
 - assert_count: {selector: '[data-testid="module-network-custom"]', equal: 0}
-- fill: {selector: '[data-testid="settings-search-input"]', value: proxy}
-- wait_for: '[data-testid="app-proxy-enabled"][aria-checked="true"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: application proxy}
+- wait_for: '[data-search-id="app-proxy"][data-search-match="true"] [data-testid="app-proxy-enabled"][aria-checked="true"]'
 - assert_attribute: {selector: '[data-search-id="app-proxy"] input[aria-label="Port"]', name: value, equals: '${fixture.browser_site_proxy_app_port}'}
 - reload_window: null
 - wait_for: '[data-testid="status-bar"]'
 - assert_not_visible: '[data-testid="browser-workspace"]'
 - click: '[data-testid="ribbon-settings"]'
-- fill: {selector: '[data-testid="settings-search-input"]', value: proxy}
-- wait_for: '[data-testid="app-proxy-enabled"][aria-checked="true"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: application proxy}
+- wait_for: '[data-search-id="app-proxy"][data-search-match="true"] [data-testid="app-proxy-enabled"][aria-checked="true"]'
 - assert_attribute: {selector: '[data-search-id="app-proxy"] input[aria-label="Port"]', name: value, equals: '${fixture.browser_site_proxy_app_port}'}
 - assert_attribute: {selector: '[data-search-id="app-proxy"] input[aria-label="Proxy host"]', name: value, equals: 127.0.0.1}
 - click: '[data-testid="app-proxy-enabled"]'
@@ -68,8 +68,8 @@ steps:
 - select_option: {selector: '[data-testid="module-network-mode"]', value: app}
 - wait_for: '[data-testid="module-network-save-status"][data-state="saved"]'
 - assert_count: {selector: '[data-testid="module-network-custom"]', equal: 0}
-- fill: {selector: '[data-testid="settings-search-input"]', value: proxy}
-- wait_for: '[data-testid="app-proxy-enabled"][aria-checked="false"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: application proxy}
+- wait_for: '[data-search-id="app-proxy"][data-search-match="true"] [data-testid="app-proxy-enabled"][aria-checked="false"]'
 - click: '[data-testid="app-proxy-enabled"]'
 - wait_for: '[data-testid="app-proxy-enabled"][aria-checked="true"]'
 - assert_attribute: {selector: '[data-search-id="app-proxy"] input[aria-label="Port"]', name: value, equals: '${fixture.browser_site_proxy_app_port}'}
