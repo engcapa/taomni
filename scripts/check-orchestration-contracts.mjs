@@ -79,6 +79,17 @@ for (const cmd of schemaCommands) {
   }
 }
 
+// Check both directions. A renderer-only entry offers unusable imports,
+// while a Core-only entry can hide an otherwise valid signed history page.
+const currencySources = [
+  read("src-tauri/src/orchestration/billing_currency.rs").match(/fn supported\(currency: &str\) -> bool \{([\s\S]*?)\n\}/)?.[1],
+  read("src/lib/orchestration/billingTerms.ts").match(/const currencies = new Set\(\[([\s\S]*?)\]\);/)?.[1],
+];
+const lists = currencySources.map((source) => [...(source ?? "").matchAll(/"([A-Z]{3})"/g)].map((m) => m[1]).sort());
+if (lists.some((list) => !list.includes("USD") || list.length !== new Set(list).size) || lists[0].join() !== lists[1].join()) {
+  errors.push("Supported billing currencies differ between the Rust ledger and desktop renderer");
+}
+
 if (errors.length > 0) {
   for (const err of errors) console.error(`CONTRACT DRIFT: ${err}`);
   process.exit(1);

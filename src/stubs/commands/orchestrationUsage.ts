@@ -42,7 +42,9 @@ export function usageSummaryFixture(params: Record<string, unknown>): UsageSumma
   };
 }
 
-export function billingHistoryFixture(args: Record<string, unknown>, generation: string) {
+const mismatchSeen = new WeakSet<object>();
+
+export function billingHistoryFixture(args: Record<string, unknown>, generation: string, owner: object) {
   if (!usagePricingFixture() || args.generation !== generation) {
     throw new Error("Billing history unavailable in preview");
   }
@@ -51,12 +53,14 @@ export function billingHistoryFixture(args: Record<string, unknown>, generation:
     if (cursor?.offset !== 12 || cursor.watermark !== "13") throw new Error("Invalid cursor");
     return { generation, next: null, unavailable: 1, items: [] };
   }
+  const mismatch = new URLSearchParams(location.search).get("currencyMismatch") === "1" && !mismatchSeen.has(owner);
+  if (mismatch) mismatchSeen.add(owner);
   return {
     generation, next: { watermark: "13", offset: 12 }, unavailable: 11,
     items: [{
       provider: "claude-code", accountAlias: "1234567890abcdef", receiptId: "qa-preview-eur", revision: "2",
       cycleStartMs: 1796083200000, cycleEndMs: 1798761600000, meteredAtMs: 1796169600000,
-      currency: "EUR", grossNano: "2500000000", discountNano: "500000000",
+      currency: mismatch ? "ZZZ" : "EUR", grossNano: "2500000000", discountNano: "500000000",
       coveredNano: "750000000", planId: "preview-plan", totalNano: "1250000000",
       budgetNano: "1375000000", held: true,
       ceiling: { totalNanoUsd: "1200000000", breached: true },

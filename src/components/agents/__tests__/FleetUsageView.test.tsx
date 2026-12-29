@@ -114,7 +114,7 @@ describe("Signed turn statement import", () => {
     invoke.mockImplementation(async (cmd, args) => {
       if (args?.request?.command === "usage.billing_import") {
         imports.push(args.request.params);
-        return { ok: true, result: reply };
+        return { ok: true, requestId: args.request.requestId, result: reply };
       }
       return invokeOrchestration(cmd, args);
     });

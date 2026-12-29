@@ -1,0 +1,201 @@
+id: TC-AGENT-098
+title: Reject unrecognized billing currencies and keep a failed import available for review
+description: Synthetic browser-only currency and page validation. Zero signatures are deliberately unusable.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 120
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=usage-pricing&currencyMismatch=1
+- vault_first_run: qa-agent-098
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="agents-platform-view"]'
+- click: '[data-testid="fleet-tab-usage"]'
+- wait_for: '[data-testid="fleet-usage-view"]'
+- fill:
+    selector: '[data-testid="usage-billing-statement"]'
+    value: '{"payload": "{\"receiptId\": \"qa-receipt\", \"dispatchId\": \"sample\", \"currency\": \"ZZZ\", \"totalNano\": \"129\",
+      \"revision\": 1, \"usdSettlement\": {\"totalNano\": \"132\"}}", "signatureHex": "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"}'
+- assert_text:
+    selector: '[data-testid="usage-billing-status"]'
+    contains: Unsupported billing currency
+- assert_disabled: '[data-testid="usage-billing-import"]'
+- press:
+    selector: '[data-testid="usage-billing-statement"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="usage-billing-status"]'
+    contains: Unsupported billing currency
+- assert_disabled: '[data-testid="usage-batch-open"]'
+- press:
+    selector: '[data-testid="usage-billing-statement"]'
+    key: Escape
+- assert_enabled: '[data-testid="usage-batch-open"]'
+- fill:
+    selector: '[data-testid="usage-billing-statement"]'
+    value: '{"payload": "{\"receiptId\": \"qa-receipt\", \"dispatchId\": \"sample\", \"currency\": \"EUR\", \"totalNano\": \"129\",
+      \"revision\": 1, \"usdSettlement\": {\"totalNano\": \"132\"}}", "signatureHex": "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"}'
+- assert_enabled: '[data-testid="usage-billing-import"]'
+- click: '[data-testid="usage-billing-import"]'
+- assert_text:
+    selector: '[data-testid="usage-billing-status"]'
+    contains: Statement not confirmed
+- assert_disabled: '[data-testid="usage-batch-open"]'
+- press:
+    selector: '[data-testid="usage-billing-statement"]'
+    key: Escape
+- assert_disabled: '[data-testid="usage-billing-import"]'
+- click: '[data-testid="usage-billing-history"]'
+- assert_text:
+    selector: '[data-testid="usage-billing-history-status"]'
+    contains: History unavailable
+- assert_not_visible: '[data-testid="usage-billing-page"]'
+- assert_not_visible: '[data-testid="usage-billing-next"]'
+- click: '[data-testid="usage-billing-history"]'
+- assert_text:
+    selector: '[data-testid="usage-billing-page"]'
+    contains: Net EUR 1.25
+- assert_text:
+    selector: '[data-testid="usage-billing-page"]'
+    contains: Budget amount USD 1.375
+- assert_enabled: '[data-testid="usage-billing-next"]'
+- click: '[data-testid="usage-billing-hide"]'
+- assert_not_visible: '[data-testid="usage-billing-page"]'
+- assert_focus_on: '[data-testid="usage-billing-history"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Reject an unsupported currency without sending it to the importer. Keep the original until dismissed.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-INP-01
+    - UI-INP-02
+    - UI-KEY-01
+    - UI-I18N-01
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 8
+    - 11
+    - 14
+    checkpoints:
+    - step: 3
+      expectation: The main desktop is unlocked.
+    - step: 5
+      expectation: The workspace opens.
+    - step: 7
+      expectation: The usage ledger is available.
+    - step: 9
+      expectation: Give a specific local refusal for an unsupported code.
+    - step: 10
+      expectation: Do not enable the original import.
+    - step: 12
+      expectation: Keyboard submission is also refused locally.
+    - step: 13
+      expectation: The rejected input remains available for correction.
+    - step: 15
+      expectation: Discarding the manual draft returns control to the person.
+    results:
+    - 3
+    - 5
+    - 7
+    - 9
+    - 10
+    - 12
+    - 13
+    - 15
+  - id: R2
+    requirement: A supported code alone cannot stand in for a verified charge. Preserve unconfirmed source input.
+    ui_standard:
+    - UI-BTN-01
+    - UI-INP-01
+    - UI-INP-02
+    - UI-KEY-01
+    - UI-I18N-01
+    actions:
+    - 16
+    - 18
+    - 21
+    checkpoints:
+    - step: 17
+      expectation: A supported original currency with USD settlement can go to Core.
+    - step: 19
+      expectation: The preview has no valid issuer or receipt.
+    - step: 20
+      expectation: A failed response cannot consume the draft.
+    - step: 22
+      expectation: No prior payload may be replayed.
+    results:
+    - 17
+    - 19
+    - 20
+    - 22
+  - id: R3
+    requirement: Reject an unsupported history page as a whole and recover with a fresh request.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-KEY-01
+    - UI-I18N-01
+    actions:
+    - 23
+    - 27
+    - 31
+    checkpoints:
+    - step: 24
+      expectation: An unexpected currency invalidates the entire page.
+    - step: 25
+      expectation: Do not expose a partial page.
+    - step: 26
+      expectation: The prior cursor is not usable.
+    - step: 28
+      expectation: A fresh response restores the source amount.
+    - step: 29
+      expectation: The separately signed settlement remains distinct.
+    - step: 30
+      expectation: The new page supplies a valid cursor.
+    - step: 32
+      expectation: Hiding the ledger clears the rows.
+    - step: 33
+      expectation: Restore the history button.
+    - step: 34
+      expectation: No runtime errors during refusal and recovery.
+    results:
+    - 24
+    - 25
+    - 26
+    - 28
+    - 29
+    - 30
+    - 32
+    - 33
+    - 34
+  visual:
+  - check: Review unsupported currency and amount labels
+    method: manual
+    reason: Check IME, Enter and Escape, focus return, narrow layouts, English and Chinese, both themes and font endpoints.
+  native:
+  - check: Correlate a signed statement with its original request
+    method: external
+    reason: On a matching QA build verify original amount, USD budget, coverage, ceiling breach, Vault lock and corrected revision.
+      Reject swapped request IDs, malformed pagination and unrecognized codes. Confirm the ledger is unchanged by refused input.
+ui_standard:
+- UI-BTN-01
+- UI-BTN-04
+- UI-I18N-01
+- UI-INP-01
+- UI-INP-02
+- UI-KEY-01

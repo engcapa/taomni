@@ -247,7 +247,7 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
   if (cmd === "orchestration_subscription_balance") return balanceFixture(args, state) as T;
   if (cmd === "orchestration_cost_report") return costFixture(args, state) as T;
   if (cmd === "orchestration_billing_batch") return billingBatchFixture(args, state) as T;
-  if (cmd === "orchestration_billing_history") return billingHistoryFixture(args, state.generation) as T;
+  if (cmd === "orchestration_billing_history") return billingHistoryFixture(args, state.generation, state) as T;
   if (cmd === "orchestration_cli_receipt") return localReceiptFixture(args) as T;
   if (cmd === "orchestration_cli") return cliFixture(args) as T;
   if (cmd === "orchestration_unsubscribe") {

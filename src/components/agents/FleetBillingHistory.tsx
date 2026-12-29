@@ -1,3 +1,4 @@
+import { billingCurrency, billingIdentifier } from "../../lib/orchestration/billingTerms";
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useRef, useState } from "react";
 import { useT } from "../../lib/i18n";
@@ -26,32 +27,35 @@ type Charge = {
 };
 type Page = { generation: string; items: Charge[]; unavailable: number; next: Cursor | null };
 
-function identifier(s: unknown) {
-  return typeof s === "string" && /^[a-zA-Z0-9._:-]{1,128}$/.test(s);
-}
+const chargeKeys = new Set([
+  "provider", "accountAlias", "receiptId", "revision", "cycleStartMs", "cycleEndMs", "meteredAtMs", "currency",
+  "grossNano", "discountNano", "planId", "coveredNano", "totalNano", "budgetNano", "held", "ceiling",
+]);
 
 function readable(item: Charge) {
-  return item && ["claude-code", "codex"].includes(item.provider)
+  return item && Object.keys(item).every((key) => chargeKeys.has(key)) && ["claude-code", "codex"].includes(item.provider)
     && typeof item.accountAlias === "string" && /^[a-f0-9]{16}$/.test(item.accountAlias)
-    && identifier(item.receiptId) && validNano(item.revision) && item.revision !== "0"
+    && billingIdentifier(item.receiptId) && validNano(item.revision) && item.revision !== "0"
+    && BigInt(item.revision) <= 9223372036854775807n
     && [item.cycleStartMs, item.cycleEndMs, item.meteredAtMs].every(Number.isSafeInteger)
     && item.cycleStartMs >= 0 && item.cycleStartMs <= item.meteredAtMs
     && item.meteredAtMs < item.cycleEndMs && item.cycleEndMs <= 8_640_000_000_000_000
-    && typeof item.currency === "string" && /^[A-Z]{3}$/.test(item.currency)
+    && billingCurrency(item.currency)
     && [item.grossNano, item.discountNano, item.totalNano, item.budgetNano].every(validNano)
-    && (item.planId === null ? item.coveredNano === null : identifier(item.planId) && validNano(item.coveredNano))
+    && (item.planId === null ? item.coveredNano === null : billingIdentifier(item.planId) && validNano(item.coveredNano))
     && BigInt(item.grossNano) - BigInt(item.discountNano) - BigInt(item.coveredNano ?? "0") === BigInt(item.totalNano)
     && validBilledCeiling(item.ceiling, item.budgetNano)
     && (item.currency !== "USD" || item.budgetNano === item.totalNano) && typeof item.held === "boolean";
 }
 
 function matches(page: Page, generation: string, cursor: Cursor | null) {
-  if (page?.generation !== generation || !Array.isArray(page.items)
+  if (page?.generation !== generation || Object.keys(page).length !== 4 || !Array.isArray(page.items)
     || !Number.isInteger(page.unavailable) || page.unavailable < 0) return false;
   const count = page.items.length + page.unavailable;
   const next = page.next;
   return count <= 12 && page.items.every(readable) && (next === null
-    || (count === 12 && validNano(next?.watermark) && next.watermark !== "0"
+    || (count === 12 && next && Object.keys(next).length === 2 && validNano(next.watermark) && next.watermark !== "0"
+      && BigInt(next.watermark) <= 9223372036854775807n && next.offset <= 4294967295
       && (!cursor || cursor.watermark === next.watermark) && next.offset === (cursor?.offset ?? 0) + 12));
 }
 

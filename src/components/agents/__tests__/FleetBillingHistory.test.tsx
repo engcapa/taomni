@@ -106,12 +106,16 @@ it("requires both source and settlement amounts to match the signed foreign stat
     { ceiling: { totalNanoUsd: "10", breached: false } },
     { ceiling: { totalNanoUsd: "0", breached: true } },
     { currency: "USD" }, { budgetNano: "10" }, { budgetNano: undefined }, { totalNano: "11" }]) {
-    invoke.mockResolvedValueOnce({ ok: true, result: { ...bill, budgetNano: "11", held: false, ...bad } });
+    invoke.mockImplementationOnce(async (_, args) => ({
+      ok: true, requestId: args.request.requestId, result: { ...bill, budgetNano: "11", held: false, ...bad },
+    }));
     fireEvent.click(screen.getByTestId("usage-billing-import"));
     await screen.findByText(/Statement not confirmed/);
     expect(field()).toHaveValue(statement);
   }
-  invoke.mockResolvedValueOnce({ ok: true, result: { ...bill, budgetNano: "11", held: false } });
+  invoke.mockImplementationOnce(async (_, args) => ({
+    ok: true, requestId: args.request.requestId, result: { ...bill, budgetNano: "11", held: false },
+  }));
   fireEvent.click(screen.getByTestId("usage-billing-import"));
   await screen.findByText(/budget reconciled/);
   expect(field()).toHaveValue("");
@@ -122,8 +126,10 @@ it("keeps a prior ceiling breach visible after a lower signed correction", async
   const bill = { receiptId: "r", dispatchId: "d", revision: 3, currency: "USD", totalNano: "5" };
   const statement = JSON.stringify({ payload: JSON.stringify(bill), signatureHex: "c".repeat(128) });
   fireEvent.change(field(), { target: { value: statement } });
-  invoke.mockResolvedValueOnce({ ok: true, result: { ...bill, held: true, budgetNano: "5",
-    ceiling: { totalNanoUsd: "10", breached: true } } });
+  invoke.mockImplementationOnce(async (_, args) => ({
+    ok: true, requestId: args.request.requestId, result: { ...bill, held: true, budgetNano: "5",
+      ceiling: { totalNanoUsd: "10", breached: true } },
+  }));
   fireEvent.click(screen.getByTestId("usage-billing-import"));
   const warning = await screen.findByText(/This turn exceeded its signed maximum/);
   expect(warning).toHaveAttribute("role", "alert");
