@@ -1,4 +1,4 @@
-import { BROWSER_CHANGE_EVENT, type BrowserTransferOwner } from "../../lib/ipc/browser";
+import { BROWSER_CHANGE_EVENT, type BrowserTransferOwner, type BrowserTransferTarget } from "../../lib/ipc/browser";
 import { emitTo } from "../tauri-event";
 import { stubTransferTerminals } from "./browserStubClose";
 import type { BrowserStubState } from "./browserStubState";
@@ -57,6 +57,19 @@ export function acknowledgeTransfer(
     kind: "address", groupId: group.id, epoch: lease.epoch, revision: state.revision, delta: { transferId },
   });
   return true;
+}
+
+export function pendingAddressTransfer(state: BrowserStubState, label: string, target: BrowserTransferTarget) {
+  const lease = state.leases[label];
+  const group = state.groups[label];
+  if (!lease || !group || lease.leaseId !== target.leaseId || lease.epoch !== target.epoch
+    || lease.groupId !== target.groupId || group.id !== target.groupId || group.activeTabId !== target.tabId
+    || !group.tabs.some(item => item.id === target.tabId && item.kind === "web")) return null;
+  for (const [id, entry] of [...previewMailbox(window)].reverse()) {
+    if (entry.label === label && entry.lease === lease.leaseId && entry.group === group.id
+      && Object.hasOwn(entry.drafts, target.tabId)) return id;
+  }
+  return null;
 }
 
 export function takeTransfer(state: BrowserStubState, label: string, owner: BrowserTransferOwner) {

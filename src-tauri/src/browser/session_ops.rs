@@ -511,6 +511,29 @@ impl BrowserService {
         epoch: u64,
     ) -> Result<(), BrowserError> {
         let _ = app;
+        self.release_lease(caller, lease_id, epoch, None)
+            .map(|_| ())
+    }
+
+    /// A delayed empty-surface timer can race an incoming merge. Atomically
+    /// retire only the still-empty main lease, or keep it as the receiver.
+    /// A merge arriving after retirement must wait for a new measurement.
+    pub(crate) fn retire_empty_main(
+        self: &Arc<Self>,
+        lease_id: &str,
+        epoch: u64,
+        group_id: &str,
+    ) -> Result<bool, BrowserError> {
+        self.release_lease(MAIN_WINDOW, lease_id, epoch, Some(group_id))
+    }
+
+    fn release_lease(
+        self: &Arc<Self>,
+        caller: &str,
+        lease_id: &str,
+        epoch: u64,
+        empty_group: Option<&str>,
+    ) -> Result<bool, BrowserError> {
         let (hide_window, aborted_transfers) = {
             let mut inner = self.lock();
             let Some(pos) = inner
@@ -519,11 +542,28 @@ impl BrowserService {
                 .iter()
                 .position(|lease| lease.lease_id == lease_id)
             else {
-                return Ok(());
+                return Ok(false);
             };
             let lease = inner.session.leases[pos].clone();
             if lease.window_label != caller || lease.epoch != epoch {
-                return Ok(());
+                return Ok(false);
+            }
+            if let Some(group_id) = empty_group {
+                let available = !inner.down
+                    && !inner.exiting
+                    && !inner.vault_locked
+                    && lease.group_id == group_id
+                    && inner.session.group(group_id).is_some_and(|group| {
+                        group.kind == GroupKind::Main
+                            && group.window_label == caller
+                            && group.tabs.is_empty()
+                    })
+                    && !inner.session.transfers.iter().any(|transfer| {
+                        transfer.target_window == caller || transfer.source_window == caller
+                    });
+                if !available {
+                    return Ok(false);
+                }
             }
             inner.session.leases.remove(pos);
             inner
@@ -560,7 +600,7 @@ impl BrowserService {
             self.rollback_transfer(&transfer_id, "transfer-aborted", None);
         }
         self.flush();
-        Ok(())
+        Ok(true)
     }
 
     /// Direct `browser_local_grant` command: issue a one-time grant bound to the

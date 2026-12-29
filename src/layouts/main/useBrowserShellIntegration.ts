@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { noteMainBrowserOpen } from "../../lib/browser/emptyMain";
 import { listenBrowserOpenRequests, listenBrowserPreferences } from "../../lib/ipc/browser";
 import { BROWSER_PREFERENCES_CHANGED_EVENT } from "../../lib/settingsNavigation";
 import { useAppStore } from "../../stores/appStore";
@@ -22,6 +23,7 @@ export function useBrowserShellIntegration(): void {
     void listenBrowserOpenRequests((request) => {
       if (disposed) return;
       if (request.mode !== "open" && request.mode !== "focus") return;
+      noteMainBrowserOpen();
       const app = useAppStore.getState();
       // Never replace the active background session tab; Browser mode only
       // changes the foreground surface.

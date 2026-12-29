@@ -1,4 +1,5 @@
 import { draftLocation, sameDraftLocation } from "../../lib/browser/addressHandoffOwnership";
+import { reconcileAddressDraft } from "../../lib/browser/addressDrafts";
 import { scheduleBlankTabFocus } from "./blankTabFocus";
 import { BrowserSiteInfo } from "./BrowserSiteInfo";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -178,6 +179,10 @@ export function BrowserAddressBar({ tab, compact = false }: BrowserAddressBarPro
     setSelectedIndex(-1);
     setSuggestionsOpen(false);
   }, [tabId, leaseId]);
+
+  useEffect(() => {
+    if (focused) void reconcileAddressDraft(useBrowserStore.getState, tabId);
+  }, [focused, tabId, leaseId]);
 
   // A blank tab can take focus before the source has settled the transfer.
   // Only adopt a late handoff when the user has not started editing.

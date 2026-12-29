@@ -50,7 +50,8 @@ import { emitTo } from "../tauri-event";
 import { validateSearchTemplate, validateWebUrl } from "../../lib/browser/url";
 import { applyAction, resetBrowserStubActionsForTests } from "./browserStubActions";
 import { clearBrowsingData, resetBrowserStubEngineForTests, startNavigation } from "./browserStubEngine";
-import { acknowledgeTransfer, pendingHandoffs, takeTransfer } from "./browserStubHandoff";
+import { acknowledgeTransfer, pendingAddressTransfer, pendingHandoffs, takeTransfer } from "./browserStubHandoff";
+import { stubTransferGuards } from "./browserStubClose";
 import { stubExitCancel, stubExitCommit, stubExitFinalizeAck, stubExitPrepare } from "./browserStubExit";
 import {
   decisionResolveCommand,
@@ -445,6 +446,16 @@ export async function invokeBrowser<T = unknown>(command: string, args: Record<s
     }
     case "browser_snapshot":
       return snapshotCommand(args) as T;
+    case "browser_retire_empty_main": {
+      const state = loadState();
+      const main = state.leases.main;
+      const group = state.groups.main;
+      if (currentWindowLabel() !== "main" || !main || main.leaseId !== args.leaseId || main.epoch !== args.epoch
+        || main.groupId !== args.groupId || !group || group.id !== args.groupId || group.tabs.length
+        || [...stubTransferGuards.values()].some(guard => guard.label === "main" || guard.target === "main")) return false as T;
+      releaseBrowser(args as never);
+      return true as T;
+    }
     case "browser_release":
       releaseBrowser(args as never);
       return undefined as T;
@@ -496,6 +507,8 @@ export async function invokeBrowser<T = unknown>(command: string, args: Record<s
       return null as T;
     case "browser_transfer_ack":
       return acknowledgeTransfer(loadState(), currentWindowLabel(), args as never) as T;
+    case "browser_transfer_pending":
+      return pendingAddressTransfer(loadState(), currentWindowLabel(), args as never) as T;
     case "browser_transfer_take":
       return takeTransfer(loadState(), currentWindowLabel(), args as never) as T;
     case "browser_exit_prepare": {

@@ -634,6 +634,8 @@ pub(crate) fn handles(command: &str) -> bool {
             | "browser_exit_cancel"
             | "browser_transfer_close_receipt"
             | "browser_transfer_ack"
+            | "browser_retire_empty_main"
+            | "browser_transfer_pending"
             | "browser_transfer_take"
             | "browser_exit_finalize_ack"
             | "browser_app_proxy_preflight"
@@ -687,6 +689,8 @@ pub(crate) fn handle(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
         browser_exit_cancel,
         transfer_ipc::browser_transfer_close_receipt,
         transfer_ipc::browser_transfer_ack,
+        transfer_ipc::browser_retire_empty_main,
+        transfer_ipc::browser_transfer_pending,
         transfer_ipc::browser_transfer_take,
         browser_exit_finalize_ack,
         browser_app_proxy_preflight,

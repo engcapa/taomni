@@ -23352,6 +23352,8 @@ TC-BV2-003 (Browser V2 Core exit approval) checks the real application menu exit
 
 TC-BV2-004 (Browser V2 application proxy/consumer ownership) verifies the global application toggle and loopback endpoint across the independent module store's custom, direct and application route selection and renderer reload. Each owner retains its own values; browser workspace selection stays absent. Separate native cases prove actual egress, process restart and denied writes.
 
+TC-BV2-DRAFT-002 moves two blank tabs to a child and back three times, including a transfer started immediately after switching tabs. On every focus change the address bar must show the selected tab's unsubmitted value. An edit made in the first child must survive the second trip as an inactive draft. Check tab IDs, pin, active tab and blank phases throughout.
+
 TC-BV2-DRAFT-001 restores an untitled editor and a retired HTML preview in a background workspace. Home and the originally selected workspace stay active until the user switches. The original tab shows the exact draft, accepts edits and survives a second reload. No preview frame or duplicate Notepad editor appears.
 
 TC-BV2-UPGRADE-002 (Windows private identity transition) verifies the design baseline at TAOMNI_QA_BROWSER_PRE_V2. The baseline creates an Explorer draft, visits one origin in the ordinary identity and another page in a private window, observes its session marker and closes it. Compare the exact ordinary identity directory and retained encrypted visit, no private partition, no automatic plugin and no new page or icon requests after two candidate starts.

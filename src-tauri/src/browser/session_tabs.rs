@@ -216,8 +216,10 @@ impl BrowserService {
         }
         inner.session.bump();
         sync_visible_tab(inner, &window, &ctx.group_id, Some(tab_id));
-        push_tab_state(self, inner, tab_id, &window, true);
+        // The active ID belongs to the group. Publish that full state before
+        // the per-tab delta advances the renderer to the same revision.
         self.push_snapshot(inner, &window);
+        push_tab_state(self, inner, tab_id, &window, true);
         let revision = inner.session.revision;
         Ok(BrowserApplyResult::with_result(
             revision,

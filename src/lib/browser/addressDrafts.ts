@@ -1,4 +1,4 @@
-import { browserTransferTake } from "../ipc/browser";
+import { browserTransferPending, browserTransferTake } from "../ipc/browser";
 import { draftLocation, mayAdoptIncomingDraft, sameDraftLocation } from "./addressHandoffOwnership";
 import type { BrowserChange, BrowserMount } from "../ipc/browser";
 import type { BrowserStoreState } from "../../stores/browserStore";
@@ -32,6 +32,36 @@ export function mountHandoffInbox() {
   };
 }
 
+type ReadBrowser = () => BrowserStoreState;
+
+/** A returning tab can regain focus after its address event was lost with
+ * an old listener. Never request text based on the tab or address alone. */
+export async function reconcileAddressDraft(get: ReadBrowser, tabId: string): Promise<void> {
+  const source = draftLocation(get());
+  const { leaseId, groupId, epoch } = source;
+  const selected = () => {
+    const state = get();
+    const group = state.snapshot?.group;
+    return state.status === "ready" && sameDraftLocation(source, state) && group?.id === groupId
+      && group?.activeTabId === tabId && group.tabs.some(t => t.id === tabId && t.kind === "web")
+      && mayAdoptIncomingDraft(state, tabId);
+  };
+  if (!leaseId || !groupId || !selected()) return;
+  let id: string | null;
+  try {
+    id = await browserTransferPending({ leaseId, groupId, epoch, tabId });
+  } catch {
+    // The original event path remains authoritative on transport failure.
+    return;
+  }
+  if (typeof id !== "string" || !id || id.length > 128 || !selected()) return;
+  await receiveAddressDrafts(get, id);
+}
+
+// A focus change and the original event can race. Only a live take for the
+// very same destination can be shared. Neither keys nor entries hold text.
+const taking = new Map<string, ReturnType<typeof draftLocation>>();
+
 /** The notification carries an id only. Core releases text once to the
  * original destination lease. A later local edit always wins. */
 export async function receiveAddressDrafts(get: () => BrowserStoreState, transferId: string): Promise<void> {
@@ -39,11 +69,18 @@ export async function receiveAddressDrafts(get: () => BrowserStoreState, transfe
   const source = draftLocation(get());
   const { leaseId, epoch } = source;
   if (!leaseId) return;
-  const drafts = await browserTransferTake({ leaseId, epoch, transferId }).catch(() => null);
-  if (!drafts) return;
-  for (const [id, text] of Object.entries(drafts)) {
-    const current = get();
-    if (current.status !== "ready" || !sameDraftLocation(source, current)) return;
-    if (mayAdoptIncomingDraft(current, id)) current.setAddressDraft(id, text);
+  const reading = taking.get(transferId);
+  if (reading && sameDraftLocation(reading, source)) return;
+  taking.set(transferId, source);
+  try {
+    const drafts = await browserTransferTake({ leaseId, epoch, transferId }).catch(() => null);
+    if (!drafts) return;
+    for (const [id, text] of Object.entries(drafts)) {
+      const current = get();
+      if (current.status !== "ready" || !sameDraftLocation(source, current)) return;
+      if (mayAdoptIncomingDraft(current, id)) current.setAddressDraft(id, text);
+    }
+  } finally {
+    if (taking.get(transferId) === source) taking.delete(transferId);
   }
 }

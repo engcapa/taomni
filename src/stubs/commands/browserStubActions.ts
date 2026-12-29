@@ -170,9 +170,7 @@ export async function applyAction(state: BrowserStubState, lease: StubLease, act
       const tab = requireTab(action.tabId);
       tab.pinned = action.pinned ?? !tab.pinned;
       state.placeholderTabs = (state.placeholderTabs ?? []).filter((id) => id !== tab.id);
-      const ordered = sortedTabs(group);
-      ordered.sort((a, b) => Number(b.pinned) - Number(a.pinned) || a.order - b.order);
-      ordered.forEach((item, position) => { item.order = position; });
+      // Match Core act_pin. Only an explicit move changes tab order.
       bump();
       return finish("snapshot");
     }

@@ -5,6 +5,7 @@ import { useT } from "../../lib/i18n";
 import { isTauriRuntime } from "../../lib/runtime";
 import { useAppStore } from "../../stores/appStore";
 import { activeTabOf } from "../../lib/browser/browserChangeReducer";
+import { retireEmptyMain } from "../../lib/browser/emptyMain";
 import {
   installBrowserWindowOcclusionObserver,
   mountBrowser,
@@ -221,9 +222,8 @@ export function BrowserChrome({ windowKind, tabStripHost }: BrowserChromeProps) 
     // Only leave the surface after this mount actually lost its last tab.
     if (!hadMainTabs.current || transfer) return undefined;
     const timer = window.setTimeout(() => {
-      if (useBrowserStore.getState().snapshot?.group.tabs.length !== 0) return;
-      const app = useAppStore.getState();
-      if (app.activeSideTab === "browser") app.setActiveSideTab("sessions");
+      hadMainTabs.current = false;
+      void retireEmptyMain(useBrowserStore.getState, useAppStore.getState);
     }, 60);
     return () => window.clearTimeout(timer);
   }, [snapshot, status, transfer, windowKind]);

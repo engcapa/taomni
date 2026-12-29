@@ -60,6 +60,25 @@ describe("browser transfer and exit receipts", () => {
     vi.useRealTimers();
     resetBrowserStubForTests();
   });
+  it("keeps native tab positions and selection when the second blank is pinned before transfer", async () => {
+    const mount = await openMain();
+    const read = () => invokeBrowser<BrowserSnapshot>("browser_snapshot", { leaseId: mount.leaseId, epoch: mount.epoch });
+    await apply(mount, { type: "create", active: true }, mount.snapshot.revision);
+    const initial = await read();
+    const order = (s: BrowserSnapshot) => [...s.group.tabs].sort((a, b) => a.order - b.order).map(t => t.id);
+    const original = order(initial);
+    expect(original).toHaveLength(2);
+    expect(initial.group.activeTabId).toBe(original[1]);
+    for (const pinned of [true, false]) {
+      const before = await read();
+      await apply(mount, { type: "pin", tabId: original[1], pinned }, before.revision);
+      const after = await read();
+      expect(order(after)).toEqual(original);
+      expect(after.group.activeTabId).toBe(original[1]);
+      expect(after.group.tabs.find(t => t.id === original[1])?.pinned).toBe(pinned);
+    }
+  });
+
   it("E1 closes the detached group without starting a transfer", async () => {
     const previous = location.href;
     try {

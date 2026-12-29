@@ -352,6 +352,24 @@ impl BrowserRuntime {
             s.flush();
         }
     }
+    pub(crate) fn retire_empty_main(
+        &self,
+        lease: &str,
+        epoch: u64,
+        group: &str,
+    ) -> Result<bool, BrowserError> {
+        let _switch = self.transition.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(service) = self.peek_for(MAIN_WINDOW) else {
+            return Ok(false);
+        };
+        let released = service.retire_empty_main(lease, epoch, group)?;
+        if released {
+            let _registry = self.registry.lock().unwrap_or_else(|e| e.into_inner());
+            self.proxy_editor.clear();
+        }
+        Ok(released)
+    }
+
     pub(crate) fn release_window(
         &self,
         app: Option<&AppHandle>,

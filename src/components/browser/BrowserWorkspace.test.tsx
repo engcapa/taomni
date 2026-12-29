@@ -388,7 +388,7 @@ describe("BrowserWorkspace (main window, browser preview)", () => {
     await waitFor(() => expect(screen.getByTestId("browser-tab-menu")).toBeInTheDocument());
     fireEvent.click(screen.getByTestId("browser-tab-menu-pin"));
     await waitFor(() => expect(within(host).getAllByTestId("browser-tab")[0]).toHaveAttribute("data-pinned", "true"));
-    // The pinned tab moves to the front; close-others from it keeps just that tab.
+    // Pinning preserves the first position. Closing others keeps just that tab.
     fireEvent.contextMenu(within(host).getAllByTestId("browser-tab")[0]);
     await waitFor(() => expect(screen.getByTestId("browser-tab-menu")).toBeInTheDocument());
     fireEvent.click(screen.getByTestId("browser-tab-menu-close-others"));

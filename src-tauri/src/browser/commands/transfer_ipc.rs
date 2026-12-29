@@ -65,6 +65,46 @@ pub async fn browser_transfer_ack(
 }
 
 #[tauri::command]
+pub async fn browser_retire_empty_main(
+    app: AppHandle,
+    window: WebviewWindow,
+    group_id: String,
+    lease_id: String,
+    epoch: u64,
+) -> Result<bool, BrowserError> {
+    if trusted_shell(&app, &window)? != "main" {
+        return Err(super::policy("main-only"));
+    }
+    super::run(app, move |_, state| {
+        state
+            .core
+            .browser
+            .retire_empty_main(&lease_id, epoch, &group_id)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn browser_transfer_pending(
+    app: AppHandle,
+    window: WebviewWindow,
+    group_id: String,
+    tab_id: String,
+    lease_id: String,
+    epoch: u64,
+) -> Result<Option<String>, BrowserError> {
+    let label = trusted_shell(&app, &window)?;
+    Ok(app
+        .state::<AppState>()
+        .core
+        .browser
+        .peek_for(&label)
+        .and_then(|service| {
+            service.pending_address_transfer(&label, &lease_id, epoch, &group_id, &tab_id)
+        }))
+}
+
+#[tauri::command]
 pub async fn browser_transfer_take(
     app: AppHandle,
     window: WebviewWindow,

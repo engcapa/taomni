@@ -134,6 +134,12 @@ fn last_page_waits_for_source_and_only_target_can_claim_text() {
         )
     };
     let pending = |lease: &str| h.service.pending_handoffs("main", &main.group_id, lease);
+    let lookup = |label: &str, lease: &str, epoch: u64, group: &str, tab: &str| {
+        h.service
+            .pending_address_transfer(label, lease, epoch, group, tab)
+    };
+    let focused = || lookup("main", &main.lease_id, main.epoch, &main.group_id, &tab);
+    assert_eq!(focused(), None);
     assert!(pending(&main.lease_id).is_empty());
     assert!(!ack("stale"));
     assert!(!h.service.lock().closing_windows.contains(&label));
@@ -142,6 +148,29 @@ fn last_page_waits_for_source_and_only_target_can_claim_text() {
     assert!(h.service.lock().closing_windows.contains(&label));
     assert!(!ack(&child.lease_id));
     assert_eq!(pending(&main.lease_id), [id]);
+    assert_eq!(focused().as_deref(), Some(id));
+    assert_eq!(focused().as_deref(), Some(id));
+    assert!(lookup(&label, &main.lease_id, main.epoch, &main.group_id, &tab).is_none());
+    assert!(lookup("main", "stale", main.epoch, &main.group_id, &tab).is_none());
+    assert!(lookup("main", &main.lease_id, main.epoch + 1, &main.group_id, &tab).is_none());
+    assert!(lookup("main", &main.lease_id, main.epoch, "other", &tab).is_none());
+    assert!(lookup("main", &main.lease_id, main.epoch, &main.group_id, "other").is_none());
+    // A pending handoff is not proof that the user has selected that tab.
+    let original = h
+        .service
+        .lock()
+        .session
+        .group_mut(&main.group_id)
+        .unwrap()
+        .active_tab_id
+        .take();
+    assert!(focused().is_none());
+    h.service
+        .lock()
+        .session
+        .group_mut(&main.group_id)
+        .unwrap()
+        .active_tab_id = original;
     assert!(pending("stale").is_empty());
     assert!(
         h.service
@@ -155,7 +184,110 @@ fn last_page_waits_for_source_and_only_target_can_claim_text() {
     assert!(take("stale").is_none());
     assert_eq!(take(&main.lease_id).unwrap()[&tab], "未提交");
     assert!(take(&main.lease_id).is_none());
+    assert!(focused().is_none());
     assert!(pending(&main.lease_id).is_empty());
+}
+
+#[test]
+fn empty_main_retirement_and_a_returning_group_choose_one_destination_lease() {
+    use super::harness::LeaseRef;
+    for retire_first in [true, false] {
+        let h = Harness::new();
+        let initial = h.open_main();
+        let main = LeaseRef::from_mount(&initial);
+        let tab = initial.snapshot.group.active_tab_id.unwrap();
+        let retire = || {
+            h.service
+                .retire_empty_main(&main.lease_id, main.epoch, &main.group_id)
+                .unwrap()
+        };
+        assert!(!retire());
+        let outbound = h
+            .apply(
+                "main",
+                &main,
+                BrowserAction::TransferPrepare {
+                    tab_ids: vec![tab.clone()],
+                    target: "detached".into(),
+                    docs: vec![],
+                },
+            )
+            .result
+            .unwrap();
+        let name = outbound["targetWindow"].as_str().unwrap();
+        let transfer = outbound["transferId"].as_str().unwrap();
+        let child = LeaseRef::from_mount(&h.open_window(name, "child", Some(transfer)));
+        h.apply(name, &child, layout(800.0, 600.0, 1));
+        assert!(h.service.acknowledge_transfer(
+            "main",
+            transfer,
+            &main.lease_id,
+            main.epoch,
+            HashMap::new()
+        ));
+        assert!(h.snapshot("main", &main).group.tabs.is_empty());
+        assert!(
+            !h.service
+                .retire_empty_main(&child.lease_id, child.epoch, &child.group_id)
+                .unwrap()
+        );
+        assert!(
+            !h.service
+                .retire_empty_main(&main.lease_id, main.epoch, "stale")
+                .unwrap()
+        );
+        assert!(
+            !h.service
+                .retire_empty_main(&main.lease_id, main.epoch + 1, &main.group_id)
+                .unwrap()
+        );
+        if retire_first {
+            assert!(retire());
+        }
+        let inbound = h
+            .apply(
+                name,
+                &child,
+                BrowserAction::TransferPrepare {
+                    tab_ids: vec![tab.clone()],
+                    target: "main".into(),
+                    docs: vec![],
+                },
+            )
+            .result
+            .unwrap();
+        let incoming = inbound["transferId"].as_str().unwrap();
+        // A delayed timer must preserve the target of an in-flight merge.
+        assert!(!retire());
+        let receiver = if retire_first {
+            LeaseRef::from_mount(&h.open_window("main", "receiver", None))
+        } else {
+            main.clone()
+        };
+        h.apply("main", &receiver, layout(800.0, 600.0, 2));
+        assert_eq!(
+            h.snapshot("main", &receiver).group.active_tab_id.as_deref(),
+            Some(tab.as_str())
+        );
+        assert!(!retire());
+        assert!(h.service.acknowledge_transfer(
+            name,
+            incoming,
+            &child.lease_id,
+            child.epoch,
+            HashMap::from([(tab.clone(), "draft".into())])
+        ));
+        let take = |lease: &LeaseRef| {
+            h.service
+                .take_transfer_drafts("main", &lease.lease_id, lease.epoch, incoming)
+        };
+        if retire_first {
+            assert_ne!(receiver.lease_id, main.lease_id);
+            assert!(take(&main).is_none());
+        }
+        assert_eq!(take(&receiver).unwrap()[&tab], "draft");
+        assert!(take(&receiver).is_none());
+    }
 }
 
 /// Exercise the same source response as the renderer, and retain the original

@@ -6,10 +6,10 @@ import { executeBrowserCommand } from "./browserCommands";
 import { resetDiscardSettlementForTests } from "./closeDiscard";
 import { readyTabs, webTab } from "./closeTestSupport";
 
-const io = vi.hoisted(() => ({ prepare: vi.fn(), ack: vi.fn(), take: vi.fn() }));
+const io = vi.hoisted(() => ({ prepare: vi.fn(), ack: vi.fn(), take: vi.fn(), pending: vi.fn() }));
 vi.mock("../ipc/browser", async (load) => ({
   ...await load<typeof import("../ipc/browser")>(),
-  browserApply: io.prepare, browserTransferAck: io.ack, browserTransferTake: io.take,
+  browserApply: io.prepare, browserTransferAck: io.ack, browserTransferTake: io.take, browserTransferPending: io.pending,
 }));
 vi.mock("../runtime", async (load) => ({ ...await load<typeof import("../runtime")>(), isTauriRuntime: () => true }));
 vi.mock("../ipc/browserIdentity", async (load) => ({
@@ -34,6 +34,7 @@ beforeEach(() => {
   }});
   io.ack.mockReset().mockReturnValueOnce(new Promise<boolean>(resolve => { complete = resolve; }));
   io.take.mockReset();
+  io.pending.mockReset().mockResolvedValue(null);
 });
 afterEach(() => { cleanup(); resetDiscardSettlementForTests(); vi.clearAllTimers(); vi.useRealTimers(); });
 
@@ -110,4 +111,66 @@ it("a blur before React renders an authenticated incoming draft cannot erase tha
     act(() => input!.focus());
     expect(input.value).toBe(text);
   } finally { stop(); }
+});
+
+it("recovers an acknowledged return when the address notification missed the mounted main window", async () => {
+  await dispatchOriginalMove();
+  complete(true);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(state().addressDrafts.blank).toBeUndefined();
+  // Focus the blank first. The source has not yet acknowledged the merge.
+  const input = focusOriginalBlank();
+  await act(() => vi.advanceTimersByTimeAsync(0));
+  expect(input.value).toBe("");
+  act(() => input.blur());
+  // The original source now acknowledges and closes without a delivered event.
+  io.pending.mockResolvedValueOnce(back.transferId);
+  io.take.mockResolvedValueOnce({ blank: text });
+  act(() => input.focus());
+  await act(() => vi.advanceTimersByTimeAsync(0));
+  expect(input.value).toBe(text);
+  expect(io.pending).toHaveBeenLastCalledWith({ leaseId: "original", epoch: 7, groupId: "group-main", tabId: "blank" });
+  expect(io.take).toHaveBeenCalledExactlyOnceWith(back);
+  expect(io.ack).toHaveBeenCalledTimes(1);
+  expect(io.prepare.mock.calls.map(([request]) => request.action.type)).toEqual([
+    "transfer.prepare", "preferences.read", "library.read",
+  ]);
+});
+
+it.each(["replace", "edit", "switch"] as const)(
+  "does not claim a pending receipt when the focused original changes during reconciliation (%s)", async change => {
+    state().setAddressDraft(blank.id, null);
+    let reply!: (id: string) => void;
+    io.pending.mockReturnValueOnce(new Promise<string>(resolve => { reply = resolve; }));
+    io.take.mockResolvedValue({ blank: text });
+    const input = focusOriginalBlank();
+    expect(io.pending).toHaveBeenCalledTimes(1);
+    act(() => {
+      if (change === "replace") useBrowserStore.setState({ mountId: "other", leaseId: "new", epoch: 8 });
+      if (change === "switch") {
+        const previous = state().snapshot!;
+        useBrowserStore.setState({ snapshot: { ...previous, group: { ...previous.group, activeTabId: tabs[0].id } } });
+      }
+      if (change === "edit") fireEvent.change(input, { target: { value: "new input" } });
+    });
+    await act(async () => { reply(back.transferId); await vi.advanceTimersByTimeAsync(0); });
+    expect(io.take).not.toHaveBeenCalled();
+    expect(input.value).toBe(change === "edit" ? "new input" : "");
+  },
+);
+
+it("keeps a local edit that arrives while Core is releasing the pending draft", async () => {
+  state().setAddressDraft(blank.id, null);
+  let completeTake!: (value: Record<string, string>) => void;
+  io.pending.mockResolvedValueOnce(back.transferId);
+  io.take.mockReturnValueOnce(new Promise<Record<string, string>>(resolve => { completeTake = resolve; }));
+  const input = focusOriginalBlank();
+  await act(() => vi.advanceTimersByTimeAsync(0));
+  expect(io.take).toHaveBeenCalledExactlyOnceWith(back);
+  state().applyBrowserChange({ kind: "address", groupId: "group-main", epoch: 7, revision: 5, delta: { transferId: back.transferId } });
+  expect(io.take).toHaveBeenCalledExactlyOnceWith(back);
+  fireEvent.change(input, { target: { value: "my replacement" } });
+  await act(async () => { completeTake({ blank: text }); await vi.advanceTimersByTimeAsync(0); });
+  expect(input.value).toBe("my replacement");
+  expect(state().addressDrafts.blank).toBe("my replacement");
 });

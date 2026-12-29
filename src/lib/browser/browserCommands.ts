@@ -22,6 +22,7 @@ import { validateWebUrl } from "./url";
 import { confirmBrowserTransfer, prepareBrowserTransfer, requestBrowserClose, type BrowserTransferPrepareResult } from "./closeCoordinator";
 import { prepareLocalHtmlTransfer } from "../openFile/localHtmlTransferState";
 import { finishBrowserHandoff } from "./transferHandoff";
+import { confirmedSelection, pendingSelection, selectTab } from "./tabSelection";
 import { handleBrowserTransferReceipt, watchTransferSettlement } from "./closeDiscard";
 
 export const BROWSER_COMMAND_IDS = [
@@ -109,24 +110,6 @@ function selectByIndex(index: number): BrowserTab | null {
   return tabs[resolved] ?? null;
 }
 
-async function selectTab(tab: BrowserTab | null): Promise<boolean> {
-  if (!tab) return false;
-  const state = useBrowserStore.getState();
-  if (state.snapshot?.group.activeTabId === tab.id) return true;
-  // Optimistic active state keeps tab switching snappy; Core's snapshot wins.
-  useBrowserStore.setState((current) => {
-    if (!current.snapshot) return current;
-    return {
-      snapshot: {
-        ...current.snapshot,
-        group: { ...current.snapshot.group, activeTabId: tab.id },
-      },
-    };
-  });
-  const result = await runBrowserAction({ type: "select", tabId: tab.id });
-  return !!result;
-}
-
 async function zoomActive(mode: "in" | "out" | "reset"): Promise<boolean> {
   const tab = activeBrowserTab();
   if (!tab || tab.kind !== "web") return false;
@@ -143,10 +126,13 @@ async function moveTabs(tabIds: string[], target: "detached" | "main"): Promise<
   if (tabIds.length === 0) return false;
   const store = useBrowserStore.getState();
   if (store.status !== "ready" || store.transfer) return false;
+  const selecting = pendingSelection(store);
+  if (selecting && (!await selecting.result || !confirmedSelection(selecting, useBrowserStore.getState()))) return false;
   // R05: resolve unsaved local HTML source before Core starts the transaction.
   const preflight = await prepareBrowserTransfer(tabIds, target);
   if (!preflight.ok) return false;
   const current = useBrowserStore.getState();
+  if (pendingSelection(current) || (selecting && !confirmedSelection(selecting, current))) return false;
   if (current.status !== "ready" || current.transfer || current.revision !== preflight.baseRevision
     || current.leaseId !== preflight.leaseId || current.epoch !== preflight.epoch
     || current.groupId !== preflight.groupId || (current.windowLabel ?? undefined) !== preflight.windowLabel) return false;
@@ -312,8 +298,10 @@ export async function executeBrowserCommand(
     case "previousTab": {
       const tabs = orderedBrowserTabs();
       if (tabs.length < 2) return false;
-      const active = activeBrowserTab();
-      const index = active ? tabs.findIndex((tab) => tab.id === active.id) : 0;
+      // A repeated shortcut advances from the latest requested tab even
+      // while Core is still acknowledging the previous key press.
+      const requestedId = pendingSelection(useBrowserStore.getState())?.tabId ?? activeBrowserTab()?.id;
+      const index = requestedId ? tabs.findIndex((tab) => tab.id === requestedId) : 0;
       const step = base === "nextTab" ? 1 : -1;
       const next = tabs[(index + step + tabs.length) % tabs.length];
       return selectTab(next);

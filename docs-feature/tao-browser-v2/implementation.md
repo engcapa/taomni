@@ -114,6 +114,8 @@
 - **新增步骤与通过条件**　改前执行可比较路径并保存失败。Explorer 打开 HTML、源码编辑、切换文档、取消批量关闭再打开，核对内容、草稿、活动 owner 和磁盘未误写。候选沿相同夹具复测。
 - **前置准备**　70 个旧 ID 的保留/替代/专属断言索引已列出，已逐步核对当前 3,584 步与冻结 3,567 步，原 1,550 个检查点全部保留（含一项加强），见[逐步静态核对](legacy-qa-retention.md)。TC-BV2-002 已注册、Windows B 和匹配 QA Release 的 N 实测通过；待 00A 完成后正式逐步迁移审查。
 
+- **跨窗草稿与选中标签**　TC-BROWSER-004 第 90、223 步在 Windows Native 复现。组快照先于标签增量发布，移交等 Core 确认选中标签，主窗为空时的延迟回收与返回移交共用同一把锁。新增 TC-BV2-DRAFT-002，覆盖两个标签、三次分离与合回。两项 Native 连续两轮通过。另有两项编辑器粘贴间歇失败，原始记录和复验见[回执](development-checkpoints.md#cp-00b--address-drafts-and-confirmed-tab-selection-2026-12-29)。
+
 ## 01 · Core 解耦和旧链退役
 
 <a id="task-01a"></a>
@@ -132,6 +134,8 @@
 - **退出与恢复副本**　主窗暂选丢弃后，用户仍可取消应用退出，但恢复副本已被删除。Windows B 与 N 均复现，分离窗对照通过。现按文档分别持有临时编辑锁，仅在退出提交后丢弃。新增 TC-BV2-OFFLINE-RESTART-001，原有两个退出用例同时加强。Windows B 3/3、N 8/8 通过，覆盖两次正常进程退出及同一隔离配置的三次启动，见[回执](development-checkpoints.md#cp-01a--recovery-until-committed-exit-2026-12-28)。更新及 MFA 重启仍待实测。
 
 - **Vault 跨窗锁定**　已在旧版 Windows Native 复现分离窗锁定后仍显示源码、路径和关闭决定。Core 先隐藏原窗口并撤销授权，再按窗口代次核对遮挡。解锁仅返回普通文档引用，退出复核须重新授权。Windows Browser 8/8、Rust 200 项、Vitest 685 项通过，[修复记录](development-checkpoints.md#cp-01a-and-cp-01c--cover-offline-viewers-on-vault-lock-2026-12-28)。合并 main 后重建隔离 QA Release，Windows Browser 8/8、Native 15/15 全通过，含锁定时关闭、解锁后重开及两次正常退出，见[复验回执](development-checkpoints.md#cp-01a-and-cp-01c--windows-vault-verification-after-the-main-merge-2026-12-29)。
+
+- **主窗回收**　已将空组的延迟释放改为由 Core 在同一临界区复核主窗、授权代次、分组、待移交及锁定状态。授权已经释放时，返回移交须等待新主窗测量。已提交的移交只能由原接收者一次性领取，焦点恢复时仅补查移交编号。旧 Browser 适配点随 01G 退役。
 
 <a id="task-01b"></a>
 ### TASK-01B　应用代理与其他消费者解耦

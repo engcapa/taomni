@@ -203,6 +203,42 @@ impl BrowserService {
             .collect()
     }
 
+    /// A transfer notification can disappear with an old event listener.
+    /// Only the current, original destination may rediscover an outstanding
+    /// ID for its active web tab. This lookup releases no text and does not
+    /// consume, renew or rebind the original one-shot receipt.
+    pub(crate) fn pending_address_transfer(
+        &self,
+        label: &str,
+        lease: &str,
+        epoch: u64,
+        group: &str,
+        tab: &str,
+    ) -> Option<String> {
+        let inner = self.lock();
+        let active = inner.session.active_lease_for(label)?;
+        if active.lease_id != lease || active.epoch != epoch || active.group_id != group {
+            return None;
+        }
+        let destination = inner.session.group(group)?;
+        if destination.active_tab_id.as_deref() != Some(tab)
+            || !destination
+                .tabs
+                .iter()
+                .any(|t| t.id == tab && t.kind == crate::browser::model::TabKind::Web)
+        {
+            return None;
+        }
+        let handoff = inner.handoffs.iter().rev().find(|h| {
+            h.target == label
+                && h.group == group
+                && h.target_lease == lease
+                && h.moved.iter().any(|id| id == tab)
+        })?;
+        (handoff.expires > Instant::now() && handoff.drafts.as_ref()?.contains_key(tab))
+            .then(|| handoff.id.clone())
+    }
+
     pub(crate) fn take_transfer_drafts(
         &self,
         label: &str,

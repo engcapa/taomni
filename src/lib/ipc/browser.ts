@@ -752,6 +752,17 @@ export function browserTransferAck(owner: BrowserTransferOwner, drafts: Record<s
   return invoke<boolean>("browser_transfer_ack", { ...owner, drafts });
 }
 
+export function browserRetireEmptyMain({ leaseId, epoch, groupId }: Omit<BrowserTransferTarget, "tabId">): Promise<boolean> {
+  return invoke("browser_retire_empty_main", { leaseId, epoch, groupId });
+}
+
+export type BrowserTransferTarget = Pick<BrowserTransferOwner, "leaseId" | "epoch"> & { groupId: string; tabId: string };
+
+/** Recover only the notification ID. The normal one-shot take still checks the destination. */
+export function browserTransferPending({ leaseId, epoch, groupId, tabId }: BrowserTransferTarget): Promise<string | null> {
+  return invoke<string | null>("browser_transfer_pending", { leaseId, epoch, groupId, tabId });
+}
+
 export function browserTransferTake(owner: BrowserTransferOwner): Promise<Record<string, string> | null> {
   return invoke<Record<string, string> | null>("browser_transfer_take", { ...owner });
 }
