@@ -1,4 +1,11 @@
 export const ptyEN = {
+  ptyInterruptedTitle: "Terminal exit verified after restart · Exit code {code}",
+  ptyInterruptedFigures: "Lines written {lines} · Bytes received {bytes}",
+  ptyInterruptedTimes: "Exit observed {exited} · Slot released {reopened}",
+  ptyReviewMissingBeforeRestart: "No result was confirmed before the interruption.",
+  ptyReviewAcceptedBeforeRestart: "You accepted the result before the interruption. Task settlement did not finish.",
+  ptyReviewFailedBeforeRestart: "You reported a failure before the interruption. Task settlement did not finish.",
+  ptyInterruptedBoundary: "The task remains fenced. No input was replayed. Check outstanding charges separately.",
   ptyLimit: "Up to {max} lines, including the objective. Each additional line requires new output, separate approval and a fresh budget check.",
   ptyCount: "{count} of {max} lines written",
   ptyAmount: "Each line reserves {amount} nano-USD in every applicable budget.",
@@ -41,6 +48,13 @@ export const ptyEN = {
 };
 
 export const ptyZHCN: typeof ptyEN = {
+  ptyInterruptedTitle: "重启后已核实终端退出 · 退出码 {code}",
+  ptyInterruptedFigures: "写入 {lines} 行 · 接收 {bytes} 字节",
+  ptyInterruptedTimes: "观测到退出 {exited} · 回收执行槽 {reopened}",
+  ptyReviewMissingBeforeRestart: "中断前尚未确认结果。",
+  ptyReviewAcceptedBeforeRestart: "你在中断前已接受结果，任务收尾未完成。",
+  ptyReviewFailedBeforeRestart: "你在中断前已报告失败，任务收尾未完成。",
+  ptyInterruptedBoundary: "任务仍处于隔离状态。未重放输入。请另行核对未结费用。",
   ptyLimit: "含任务目标最多可写入 {max} 行。每次追加都需要新输出、独立确认和重新核对预算。",
   ptyCount: "已写入 {count} 行，最多 {max} 行",
   ptyAmount: "每行在各适用预算中预留 {amount} 纳美元。",

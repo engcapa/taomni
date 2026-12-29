@@ -34,6 +34,7 @@ import { FleetAcpInterrupt, FleetAcpRecovery } from "./FleetAcpInterrupt";
 import { FleetAcpBackground } from "./FleetAcpBackground";
 import { useVaultStore } from "../../stores/vaultStore";
 import { FleetPtyReview } from "./FleetPtyReview";
+import { FleetPtyInterruptedExit } from "./FleetPtyInterruptedExit";
 import { FleetModelReview } from "./FleetModelReview";
 import { FleetApproval, useDeadline, useFleetTickets } from "./FleetApproval";
 import { FleetRunTools } from "./FleetRunTools";
@@ -262,6 +263,8 @@ export function FleetTaskDetail({
           {connected && !readOnly && <FleetAcpRecovery task={task} />}
           {connected && !readOnly && !locked && label === "main" && run &&
             <FleetAcpResident task={task} generation={generation} />}
+          {connected && !readOnly && !locked && label === "main" && run && task.ptyInterruptedExit &&
+            <FleetPtyInterruptedExit task={task} generation={generation} />}
           {connected && !readOnly && (!task.acpRecovery || task.acpRecovery === "reconnected") && <FleetAcpBackground task={task} />}
           {connected && !readOnly && <FleetAcpInterrupt task={task} />}
           {(task.summary || task.progressNote) && <p className="text-xs text-[var(--taomni-text-muted)]">{task.summary || task.progressNote}</p>}

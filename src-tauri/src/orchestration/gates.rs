@@ -21,6 +21,8 @@ pub(crate) fn is_main_only_event(event: &OrchestrationEvent) -> bool {
             | "provider.rotation_blocked"
             | "pty.input"
             | "pty.reviewed"
+            | "pty.exit_observed"
+            | "pty.exit_recovered"
             | "dispatch.acp_cancel"
             | "dispatch.acp_interrupt"
             | "dispatch.acp_foreground"
@@ -277,6 +279,8 @@ impl OrchestrationStore {
             self.project_interruptions(&mut tasks)?;
             #[cfg(target_os = "linux")]
             self.project_resident_permissions(&mut tasks)?;
+            #[cfg(target_os = "linux")]
+            super::managed_pty::exit_record::project(self, &mut tasks)?;
             #[cfg(any(windows, target_os = "macos"))]
             super::acp_peer::text_plan::project(self, &mut tasks);
             super::acp_peer::Pin::configured()

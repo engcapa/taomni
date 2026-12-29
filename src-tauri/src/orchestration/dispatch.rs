@@ -626,6 +626,8 @@ impl OrchestrationStore {
             ));
         }
 
+        #[cfg(target_os = "linux")]
+        super::managed_pty::exit_record::forget(self, dispatch_id)?;
         let final_task_state = match outcome.as_deref() {
             Some("succeeded") => "completed",
             Some("cancelled") => "cancelled",

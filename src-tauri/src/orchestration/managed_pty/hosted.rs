@@ -125,5 +125,30 @@ fn orchestration_native_pty_dispatch_reads_reviews_and_exits_without_host_lease(
         let proof=actor.stop().await;
         assert!(proof.confirmed_exited);
         assert_eq!(proof.exit_code,Some(0));
+        // Interrupt after the human report and before supervisor settlement.
+        // A newly opened writer must not relaunch, settle or replay a line.
+        drop(actor);
+        let old=Arc::downgrade(&owner);
+        drop(owner);
+        tokio::time::timeout(Duration::from_secs(3),async {
+            while old.upgrade().is_some(){
+                tokio::time::sleep(Duration::from_millis(25)).await;
+            }
+        }).await.unwrap();
+        let reopened=OrchestrationService::open_persistent(&profile,"g").unwrap();
+        let store=reopened.store_guard().unwrap();
+        assert_eq!(store.active_slot_count().unwrap(),0);
+        let tasks=store.build_snapshot_for_window("reopen".into(),"main",true).unwrap().tasks;
+        assert_eq!(tasks[0]["state"],"failed");
+        assert_eq!(tasks[0]["dispatchState"],"fenced");
+        let notice=&tasks[0]["ptyInterruptedExit"];
+        assert_eq!(notice["exitCode"],0);
+        assert_eq!(notice["report"],"accepted");
+        assert_eq!(notice["writtenCount"],2);
+        assert_eq!(notice["bytes"],done["bytes"]);
+        assert!(!notice.to_string().contains("follow-up-received"));
+        assert_eq!(store.conn.query_row("SELECT COUNT(*) FROM effects WHERE kind='pty.input'",[],
+            |r|r.get::<_,i64>(0)).unwrap(),2);
+        assert!(!root.join("write-me").exists());
     });
 }

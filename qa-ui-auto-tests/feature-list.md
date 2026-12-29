@@ -18057,6 +18057,18 @@ controls:
   selector: '[data-testid="fleet-acp-peer"]'
   kind: display
   optional: true
+- id: fleet-pty-interrupted-exit
+  selector: '[data-testid="fleet-pty-interrupted-exit"]'
+  kind: display
+  optional: true
+- id: fleet-pty-interrupted-report
+  selector: '[data-testid="fleet-pty-interrupted-report"]'
+  kind: display
+  optional: true
+- id: fleet-pty-interrupted-timing
+  selector: '[data-testid="fleet-pty-interrupted-timing"]'
+  kind: display
+  optional: true
 - id: fleet-pty-review
   selector: '[data-testid="fleet-pty-review"]'
   kind: display
@@ -19773,6 +19785,8 @@ R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013
 R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中断回滚、原 WAL 保留和冻结历史。完整归档、三端重启与 Windows 句柄需要相同版本的原生回执。
 
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
+
+R571–R575 的 TC-AGENT-145 复核终端已退出、报告中断和重开后的原槽位。Linux 命名空间、派发、主窗口、执行槽、账单及 37 个 PTY 程序的实际行为仍需独立托管证据。
 
 R566–R570 的 TC-AGENT-144 核对 Windows 已提交原还原日志中编号 Agent 文件的离线预览、逐项同意、占用保护与失败恢复说明。原生 NTFS、原始归属、CLI 和重启须独立验证。
 

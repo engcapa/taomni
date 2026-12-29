@@ -24,6 +24,7 @@ use tokio::sync::{Mutex as AsyncMutex, broadcast};
 use tokio_util::sync::CancellationToken;
 
 mod access;
+pub(in crate::orchestration) mod exit_record;
 mod input;
 pub(super) use input::ApprovedInput;
 mod review;
@@ -321,20 +322,24 @@ async fn follow(session: &Arc<Session>, process: &AsyncMutex<ActorProcess>) -> R
             if !proof.confirmed_exited {
                 return Err(denied());
             }
-            let mut panel = session.panel.lock().map_err(|_| denied())?;
-            // Drain a final bounded burst after confirmed namespace exit.
-            for _ in 0..4 {
-                if panel.master.is_none() || panel.read()? {
-                    break;
+            drop(child);
+            {
+                let mut panel = session.panel.lock().map_err(|_| denied())?;
+                // Drain a final bounded burst after confirmed namespace exit.
+                for _ in 0..4 {
+                    if panel.master.is_none() || panel.read()? {
+                        break;
+                    }
+                }
+                if panel.master.is_some() || panel.delivery == Delivery::Sending {
+                    // A final input receipt or EOF may still be in flight.
+                    continue;
                 }
             }
-            if panel.master.is_some() {
-                // EOF may be delayed. Do not discard unread output.
-                continue;
-            }
-            panel.exit = Some(proof.exit_code.ok_or_else(denied)?);
-            panel.ticket = None;
-            finished = true;
+            let held = session.clone();
+            finished = tokio::task::spawn_blocking(move || exit_record::publish(&held, proof))
+                .await
+                .map_err(|_| denied())??;
         }
     }
 }

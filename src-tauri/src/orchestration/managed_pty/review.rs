@@ -210,31 +210,49 @@ impl Panel {
 }
 
 fn finish(owner: &OrchestrationService, session: &Session, answer: &Answer) -> Result<Value> {
-    owner.commit_admitted(COMMAND,session.vault,|s|{
-        let access=session.access(owner,s)?;
-        let mut panel=session.panel.lock().map_err(|_|denied())?;
-        let now=now_ms();
-        let ticket=panel.ticket.take().ok_or_else(denied)?;
-        if let Err(err)=panel.verify(session,&access,answer,&ticket,now){
-            panel.ticket=Some(ticket);
+    owner.commit_admitted(COMMAND, session.vault, |s| {
+        let access = session.access(owner, s)?;
+        let mut panel = session.panel.lock().map_err(|_| denied())?;
+        let now = now_ms();
+        let ticket = panel.ticket.take().ok_or_else(denied)?;
+        if let Err(err) = panel.verify(session, &access, answer, &ticket, now) {
+            panel.ticket = Some(ticket);
             return Err(err);
         }
-        let accepted=answer.action==Action::Accept;
-        let code=panel.exit.ok_or_else(denied)?;
+        let accepted = answer.action == Action::Accept;
+        let code = panel.exit.ok_or_else(denied)?;
         if accepted {
-            panel.verify_history(s,session,None)?;
+            panel.verify_history(s, session, None)?;
         }
-        let outcome=if accepted{WorkerOutcome::Succeeded}else{WorkerOutcome::Failed};
-        let (mut receipt,_)=s.worker_done(&WorkerDoneParams{
-            task_id:session.task.clone(),dispatch_id:session.dispatch.clone(),revision:access.revision.to_string(),
-            outcome,evidence_refs:vec![format!("pty-review:{}",answer.review)],
-        },now)?;
-        s.append_event(Some(&session.run),&session.dispatch,session.epoch,"pty.reviewed",
-            &json!({"accepted":accepted,"exitCode":code,"bytes":panel.screen.bytes,"writtenCount":panel.confirmed.len()}),now)
-            .map_err(|e|store_msg_err(&e))?;
-        panel.ticket=None;
-        receipt["writtenCount"]=json!(panel.confirmed.len());
-        receipt["review"]=json!(answer.review);
+        let outcome = if accepted {
+            WorkerOutcome::Succeeded
+        } else {
+            WorkerOutcome::Failed
+        };
+        let (mut receipt, _) = s.worker_done(
+            &WorkerDoneParams {
+                task_id: session.task.clone(),
+                dispatch_id: session.dispatch.clone(),
+                revision: access.revision.to_string(),
+                outcome,
+                evidence_refs: vec![format!("pty-review:{}", answer.review)],
+            },
+            now,
+        )?;
+        s.append_event(
+            Some(&session.run),
+            &session.dispatch,
+            session.epoch,
+            "pty.reviewed",
+            &json!({"accepted":accepted,"exitCode":code,"bytes":panel.screen.bytes,
+                "writtenCount":panel.confirmed.len(),
+                "binding":exit_record::review_marker(&session.dispatch,&answer.review)}),
+            now,
+        )
+        .map_err(|e| store_msg_err(&e))?;
+        panel.ticket = None;
+        receipt["writtenCount"] = json!(panel.confirmed.len());
+        receipt["review"] = json!(answer.review);
         Ok(receipt)
     })
 }

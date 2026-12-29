@@ -1,0 +1,249 @@
+id: TC-AGENT-145
+title: Check the original terminal exit after an interrupted review
+description: Only the main window receives the historical summary. A prior exit or user report cannot settle a task or authorize
+  any terminal action. The browser fixture demonstrates rendered states only.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 120
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=pty-interrupted-exit
+- vault_first_run: qa-agent-145
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- press:
+    selector: '[data-testid="fleet-task-item-T-141"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-pty-interrupted-exit"]'
+- assert_text:
+    selector: '[data-testid="fleet-pty-interrupted-exit"]'
+    contains: Terminal exit verified after restart · Exit code 0
+- assert_text:
+    selector: '[data-testid="fleet-pty-interrupted-report"]'
+    contains: No result was confirmed before the interruption
+- assert_text:
+    selector: '[data-testid="fleet-pty-interrupted-exit"]'
+    contains: Lines written 1 · Bytes received 207
+- assert_text:
+    selector: '[data-testid="fleet-pty-interrupted-timing"]'
+    contains: Exit observed
+- assert_text:
+    selector: '[data-testid="fleet-pty-interrupted-timing"]'
+    contains: Slot released
+- assert_text:
+    selector: '[data-testid="fleet-pty-interrupted-exit"]'
+    contains: No input was replayed
+- assert_not_visible: '[data-testid="fleet-pty-review"]'
+- assert_not_visible: '[data-testid="fleet-task-retry"]'
+- assert_not_visible: '[data-testid="fleet-task-stop"]'
+- press:
+    selector: '[data-testid="fleet-task-item-T-142"]'
+    key: Space
+- assert_text:
+    selector: '[data-testid="fleet-pty-interrupted-report"]'
+    contains: You accepted the result before the interruption
+- assert_text:
+    selector: '[data-testid="fleet-pty-interrupted-report"]'
+    contains: Task settlement did not finish
+- assert_text:
+    selector: '[data-testid="fleet-pty-interrupted-exit"]'
+    contains: Lines written 2 · Bytes received 207
+- assert_text:
+    selector: '[data-testid="fleet-pty-interrupted-exit"]'
+    contains: The task remains fenced
+- assert_text:
+    selector: '[data-testid="fleet-pty-interrupted-exit"]'
+    contains: Check outstanding charges separately
+- assert_not_visible: '[data-testid="fleet-pty-read"]'
+- assert_not_visible: '[data-testid="fleet-pty-accept"]'
+- assert_not_visible: '[data-testid="fleet-pty-send"]'
+- press:
+    selector: '[data-testid="fleet-task-item-T-143"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-pty-interrupted-exit"]'
+    contains: Exit code 9
+- assert_text:
+    selector: '[data-testid="fleet-pty-interrupted-report"]'
+    contains: You reported a failure before the interruption
+- assert_text:
+    selector: '[data-testid="fleet-pty-interrupted-exit"]'
+    contains: Lines written 1 · Bytes received 89
+- assert_not_visible: '[data-testid="fleet-pty-fail"]'
+- assert_not_visible: '[data-testid="fleet-task-retry"]'
+- press:
+    selector: '[data-testid="fleet-task-item-T-141"]'
+    key: Space
+- assert_text:
+    selector: '[data-testid="fleet-pty-interrupted-report"]'
+    contains: No result was confirmed before the interruption
+- assert_text:
+    selector: '[data-testid="fleet-pty-interrupted-exit"]'
+    contains: Exit code 0
+- assert_not_visible: '[data-testid="fleet-pty-review"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: A verified zero exit with no human report releases the original slot but does not accept a terminal result.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    checkpoints:
+    - step: 3
+      expectation: The test profile is ready.
+    - step: 5
+      expectation: A task interrupted before reporting is available.
+    - step: 7
+      expectation: The prior process exit is explicitly identified.
+    - step: 8
+      expectation: The original process exit code is shown separately.
+    - step: 9
+      expectation: Nothing was accepted by the owner.
+    - step: 10
+      expectation: Input and output counters refer to one attempt.
+    - step: 11
+      expectation: The observed exit time is identified.
+    - step: 12
+      expectation: A separate time indicates reclamation after restart.
+    - step: 13
+      expectation: The historical summary does not imply resumption.
+    - step: 14
+      expectation: No live terminal can be reopened.
+    - step: 15
+      expectation: The interrupted attempt cannot be retried.
+    - step: 16
+      expectation: There is no active process to stop.
+    results:
+    - 3
+    - 5
+    - 7
+    - 8
+    - 9
+    - 10
+    - 11
+    - 12
+    - 13
+    - 14
+    - 15
+    - 16
+  - id: R2
+    requirement: A recorded acceptance is historical and never implies that the interrupted settlement completed.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    actions:
+    - 17
+    checkpoints:
+    - step: 18
+      expectation: The selected attempt has a prior decision.
+    - step: 19
+      expectation: The owner must distinguish acceptance from settlement.
+    - step: 20
+      expectation: The second task has its own final counters.
+    - step: 21
+      expectation: An exit receipt cannot lift the fence.
+    - step: 22
+      expectation: A verified exit is independent of billing.
+    - step: 23
+      expectation: No terminal input or output is accessible.
+    - step: 24
+      expectation: There is no second approval.
+    - step: 25
+      expectation: The earlier prompt cannot be sent again.
+    results:
+    - 18
+    - 19
+    - 20
+    - 21
+    - 22
+    - 23
+    - 24
+    - 25
+  - id: R3
+    requirement: A failure has independent evidence and switching back removes all previous delivery details.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    actions:
+    - 26
+    - 32
+    checkpoints:
+    - step: 27
+      expectation: The original nonzero code is reported.
+    - step: 28
+      expectation: This task had a prior failure report.
+    - step: 29
+      expectation: The counts belong to the third attempt.
+    - step: 30
+      expectation: The existing report cannot be repeated.
+    - step: 31
+      expectation: A previous failure report does not enable a new attempt.
+    - step: 33
+      expectation: The first task continues to have no decision.
+    - step: 34
+      expectation: The nonzero exit from the other attempt disappears.
+    - step: 35
+      expectation: Viewing a receipt never activates live PTY controls.
+    - step: 36
+      expectation: The status remains readable throughout keyboard navigation.
+    results:
+    - 27
+    - 28
+    - 29
+    - 30
+    - 31
+    - 33
+    - 34
+    - 35
+    - 36
+  visual:
+  - check: Check the historical terminal status in both locales and both themes
+    method: manual
+    reason: With each font-size endpoint, check the exit and slot times in the local date format, focus on the selected task, one
+      status announcement and no editable or repeat controls. Verify keyboard, native menu and IME behavior in adjacent fields.
+      Lock Vault and switch windows to check removal.
+  native:
+  - check: Verify Linux namespace exit, two writes, PTY drain and a new writer in a disposable profile
+    method: external
+    reason: Run orchestration_native_pty_dispatch_reads_reviews_and_exits_without_host_lease with a matching CLI. Retain the original
+      process, real devpts and exit evidence, human report, original slot count and the new writer's fence with both input effects
+      unchanged. Verify that the screen, prompt and lease never appear in the projected receipt.
+  - check: Exercise interruption with each independently approved PTY preset
+    method: external
+    reason: Record exact binary versions and digests. Interrupt before positive exit, after exit and after the owner report. Confirm
+      original grant revocation, no retry, worktree quarantine, held costs, no inherited receipt on restore, no output persistence
+      and no writes from another window. A protocol fixture alone cannot certify any installed product.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-BTN-01
+- UI-I18N-01
+- UI-KEY-01
+- UI-PAT-06

@@ -4355,6 +4355,9 @@
 - `[data-testid="fleet-acp-file-confirm"]` — interactive [optional] — F-WS-6.fleet-acp-file-confirm
 - `[data-testid="fleet-acp-text-approval"]` — display [optional] — F-WS-6.fleet-acp-text-approval
 - `[data-testid="fleet-acp-peer"]` — display [optional] — F-WS-6.fleet-acp-peer
+- `[data-testid="fleet-pty-interrupted-exit"]` — display [optional] — F-WS-6.fleet-pty-interrupted-exit
+- `[data-testid="fleet-pty-interrupted-report"]` — display [optional] — F-WS-6.fleet-pty-interrupted-report
+- `[data-testid="fleet-pty-interrupted-timing"]` — display [optional] — F-WS-6.fleet-pty-interrupted-timing
 - `[data-testid="fleet-pty-review"]` — display [optional] — F-WS-6.fleet-pty-review
 - `[data-testid="fleet-pty-count"]` — display [optional] — F-WS-6.fleet-pty-count
 - `[data-testid="fleet-pty-follow"]` — interactive [optional] — F-WS-6.fleet-pty-follow

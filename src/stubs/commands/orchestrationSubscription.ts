@@ -46,6 +46,7 @@ export function subscriptionFixture(
   const workspace = textOnly && new URLSearchParams(location.search).get("workspace") === "1";
   const textPeer = (workspace ? (mac ? "8" : "9") : mac ? "e" : "d").repeat(64);
   const ptyReview = fixture === "pty-review" || fixture === "pty-follow";
+  const ptyExit = fixture === "pty-interrupted-exit";
   const multiLine = fixture === "pty-follow" && ptyViewportFixture() ? { ...ptyMultiple, viewport: true as const } : ptyMultiple;
   const prChecks = fixture === "run-tools" && ["1", "changed"].includes(new URLSearchParams(location.search).get("prChecks") ?? "");
   const branches = fixture === "run-tools" && ["1", "changed"].includes(new URLSearchParams(window.location.search).get("branches") ?? "");
@@ -95,7 +96,8 @@ export function subscriptionFixture(
       : task);
   }
   if (fixture === "approval-queue") addDocumentReview(state.approvals);
-  const activeSlots = state.tasks.filter((t) => t.state === "running" || (approvalDelivery && t.id === "T-142")).length;
+  const activeSlots = state.tasks.filter((t) => !(ptyExit && ["T-141", "T-142", "T-143"].includes(t.id))
+    && (t.state === "running" || (approvalDelivery && t.id === "T-142"))).length;
   const snapshot: OrchestrationSubscriptionSnapshot = {
     subscriptionId: `sub-browser-${Date.now()}`,
     ...(fixture === "personal-mail" || fixture === "personal-ocr" || fixture === "wsl-list" ? { windowLabel: "main" } : {}),
@@ -125,7 +127,7 @@ export function subscriptionFixture(
     ...(recovery ? { windowLabel: "main", capabilities: ["run.plan", "run.tools", "acp.interrupt",
       ...(mixed || tree ? ["acp.cancel"] : [])] } : {}),
     ...(fixture === "acp-interrupt" ? { windowLabel: "main", capabilities: ["acp.interrupt"] } : {}),
-    ...(approvalDelivery ? { windowLabel: "main" } : {}),
+    ...(approvalDelivery || ptyExit ? { windowLabel: "main" } : {}),
     ...(fixture === "acp-background" ? { windowLabel: "main", capabilities: ["acp.cancel"] } : {}),
     ...(modelReview ? { windowLabel: "main", capabilities: ["run.plan", "run.tools", "model.review", "document.proposals",
       ...(fixture === "account-limits" ? ["provider.accounts", ...evidence] : []), ...(responsesReview ? ["model.responses"] : [])] } : {}),
@@ -199,6 +201,18 @@ export function subscriptionFixture(
           uncertain: Number(task.id === "T-143"), blocked: Number(task.id === "T-143"),
         },
       } : {}),
+      ...(ptyExit && ["T-141", "T-142", "T-143"].includes(task.id) ? {
+        agentId: "pty:aider", requestedScope: ["worktree:read", "pty.review"], uiKind: "work" as const,
+        state: "failed" as const, dispatchState: "fenced" as const, slotHeld: false, retryBlocked: true,
+        failureReason: "PTY_REVIEW_INTERRUPTED", summary: undefined,
+        ptyInterruptedExit: {
+          generation: state.generation, taskId: task.id, runId: task.runId, agentId: "pty:aider",
+          dispatchId: task.activeDispatchId!, attempt: task.attemptCount,
+          exitCode: task.id === "T-143" ? 9 : 0, bytes: task.id === "T-143" ? 89 : 207, writtenCount: task.id === "T-142" ? 2 : 1,
+          observedAtMs: task.updatedAtMs - 2000, recoveredAtMs: task.updatedAtMs,
+          report: task.id === "T-141" ? "pending" as const : task.id === "T-142" ? "accepted" as const : "failed" as const,
+        },
+      } : {}),
       ...(ptyReview && ["T-141", "T-142", "T-143"].includes(task.id)
         ? { agentId: "pty:aider", requestedScope: ["worktree:read", "pty.review"],
             dispatchState: "active" as const, state: "running" as const, slotHeld: true } : {}),
@@ -237,8 +251,8 @@ export function subscriptionFixture(
         lines,
       },
     })),
-    approvals: recovery || approvalDelivery || job || databaseReview || ptyReview || fixture === "acp-interrupt" ? [] : structuredClone(state.approvals),
-    questions: recovery || approvalDelivery || job || databaseReview || ptyReview || fixture === "acp-interrupt" ? [] : structuredClone(state.questions),
+    approvals: recovery || approvalDelivery || job || databaseReview || ptyReview || ptyExit || fixture === "acp-interrupt" ? [] : structuredClone(state.approvals),
+    questions: recovery || approvalDelivery || job || databaseReview || ptyReview || ptyExit || fixture === "acp-interrupt" ? [] : structuredClone(state.questions),
     settings: {
       personalMail: fixture === "personal-mail",
       personalDraft: fixture === "personal-mail" && new URLSearchParams(location.search).get("drafts") !== "off",

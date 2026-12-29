@@ -186,9 +186,12 @@ impl Fixture {
         Self::with_config(partial, config("aider"), None)
     }
     fn with_config(partial: bool, preset: Value, limit: Option<u128>) -> Self {
+        Self::program(AGENT, partial, preset, limit)
+    }
+    fn program(agent: &str, partial: bool, preset: Value, limit: Option<u128>) -> Self {
         let root = tempfile::tempdir().unwrap();
         let config = Catalog::use_config(json!([preset]));
-        let (owner, claim, path) = planned(root.path(), limit);
+        let (owner, claim, path) = planned_for(root.path(), limit, agent);
         let now = now_ms();
         let grant = grant_lineage::dispatch_binding(
             &owner.store_guard().unwrap(),
@@ -213,9 +216,9 @@ impl Fixture {
             task: claim.task_id,
             run: claim.run_id,
             epoch: claim.epoch,
-            agent: AGENT.into(),
+            agent: agent.into(),
             lease: path,
-            preset: pty_catalog::target(AGENT).unwrap(),
+            preset: pty_catalog::target(agent).unwrap(),
             grant,
             id: "local-session".into(),
             panel: Mutex::new(Panel {
@@ -399,13 +402,28 @@ fn planned(
     root: &Path,
     limit: Option<u128>,
 ) -> (Arc<OrchestrationService>, ClaimedDispatch, PathBuf) {
+    planned_for(root, limit, AGENT)
+}
+
+fn planned_for(
+    root: &Path,
+    limit: Option<u128>,
+    agent: &str,
+) -> (Arc<OrchestrationService>, ClaimedDispatch, PathBuf) {
     let owner = Arc::new(OrchestrationService::open_persistent(root, "g").unwrap());
     let now = now_ms();
     let claim = owner
         .commit(|s| {
             let scope = SCOPE.map(String::from);
-            let (run, task, _) =
-                s.create_scoped_plan("desktop-human", &input(), &scope[1..], now)?;
+            let (run, task, _) = s.create_scoped_plan(
+                "desktop-human",
+                &CreateRunParams {
+                    lead_agent: agent.into(),
+                    ..input()
+                },
+                &scope[1..],
+                now,
+            )?;
             s.approve_or_cancel_plan(
                 &run,
                 "desktop-human",
@@ -415,7 +433,7 @@ fn planned(
                 Some(&scope),
                 now,
             )?;
-            assert_eq!(pty_catalog::check(s, &task, AGENT)?, PROMPT);
+            assert_eq!(pty_catalog::check(s, &task, agent)?, PROMPT);
             if let Some(limit) = limit {
                 let scope = format!("run:{run}");
                 s.set_budget_policy(&scope, limit, None, now)?;
@@ -449,6 +467,9 @@ fn planned(
 
     (owner, claim, path)
 }
+
+#[path = "exit_tests.rs"]
+mod exit_tests;
 
 #[path = "hosted.rs"]
 mod hosted;

@@ -52,6 +52,8 @@ impl OrchestrationStore {
                 "orch.error.dispatchNotLive",
             ));
         }
+        #[cfg(target_os = "linux")]
+        super::managed_pty::exit_record::forget(self, dispatch_id)?;
         // Revoke before processing descendants. Unlike a proved successful
         // settlement, an abandoned attempt cannot authorize asynchronous work.
         super::grant_lineage::revoke_dispatch_lineage(self, dispatch_id, now)?;

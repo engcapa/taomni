@@ -118,6 +118,12 @@ impl OrchestrationStore {
                      'provider.account_selected','provider.rotation_scheduled','provider.rotation_applied',
                      'provider.rotation_cancelled','provider.rotation_blocked')", []
                 ).map_err(|e|super::scheduler::store_err("index provider login changes",e))?;
+                #[cfg(target_os = "linux")]
+                store.conn.execute(
+                    "CREATE INDEX IF NOT EXISTS dispatch_exit_history
+                     ON events(entity_id,generation,event_type,seq)
+                     WHERE event_type='pty.exit_observed' OR event_type='pty.exit_recovered'",[]
+                ).map_err(|e|super::scheduler::store_err("index dispatch history",e))?;
                 // R4-02: Scrub any historical leaked MCP secret receipts & revoke exposed grants.
                 store.scrub_sensitive_receipts_and_revoke_leaked_grants(now)?;
                 // R4-02 / AC-17: Bind external MCP grants and active runtime authorizations to
@@ -129,8 +135,8 @@ impl OrchestrationStore {
                 // R5-04: Any SSH execution left `starting` or `running` across restart has unknown
                 // remote liveness and MUST become `unverifiable` before serving!
                 store.recover_orphaned_ssh_executions_on_startup(now)?;
-                // No surviving process identity can be proved by this writer. Keep
-                // its slot reserved and revoke the old authorization before serving.
+                // Revoke every surviving authorization. Only a positive exit
+                // already observed by the old writer may reclaim a PTY slot.
                 let orphaned = store
                     .conn
                     .prepare(
@@ -142,6 +148,9 @@ impl OrchestrationStore {
                     })
                     .map_err(|e| super::scheduler::store_err("recover orphaned dispatches", e))?;
                 for id in orphaned {
+                    #[cfg(target_os = "linux")]
+                    super::managed_pty::exit_record::recover(store, &id, now)?;
+                    #[cfg(not(target_os = "linux"))]
                     store.abandon_dispatch(&id, now)?;
                 }
                 // R5-07: Backfill any unattributed usage rows & reconcile settled dispatch budgets on reopen.
@@ -408,7 +417,8 @@ impl OrchestrationStore {
                 "UPDATE approvals SET state='expired',version=version+1,canonical_args_json=NULL
                    WHERE consumed_at IS NULL AND state IN ('open','allowed');
                  UPDATE mobile_handovers SET state='revoked' WHERE state='pending';
-                 DELETE FROM settings WHERE key GLOB 'document.undo.v1.*' OR key GLOB 'billing.inbox.v1.*';
+                 DELETE FROM settings WHERE key GLOB 'document.undo.v1.*' OR key GLOB 'billing.inbox.v1.*'
+                   OR key GLOB 'pty.exit.v1.*' OR key GLOB 'pty.interrupted.v1.*';
                  DELETE FROM pr_delivery WHERE phase='preview';"
             ).map_err(|e|super::scheduler::store_err("invalidate transient authorization on generation change",e))?;
             backup::suspend_automation(&self.conn)
