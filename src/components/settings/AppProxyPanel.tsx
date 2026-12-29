@@ -1,10 +1,11 @@
+import { CopyErrorDetails } from "../ui/Toast";
 import { useAppProxyWriteReceipt } from "./useAppProxyWriteReceipt";
 import { AppProxyHostField } from "./AppProxyHostField";
 import { reasonFor, messageKeys, type ProxyFeedback } from "./appProxyFeedback";
 import { AppProxyPortField } from "./AppProxyPortField";
 import {proxyChoices,stageProxyPassword,discardProxyPassword,testOwnedProxy,saveOwnedProxySession} from "../../lib/ipc/proxyEditor";
 import { useEffect, useId, useRef, useState } from "react";
-import { prepareAppProxyChange } from "./appProxyChange";
+import { isApplicationEditor, prepareAppProxyChange } from "./appProxyChange";
 import { useLegacyAppProxyReview } from "./appProxyLegacyBridge";
 import { Network, Loader2 } from "lucide-react";
 import { getLocale, useT } from "../../lib/i18n";
@@ -120,7 +121,7 @@ export function AppProxyPanel({ value, onDraft, onSave, testHost = "www.google.c
 
   useEffect(() => {
     let live=true; editorLive.current=true;
-    if(!embedded)getAppProxyConfig().then(c=>{if(live){committedRef.current=c;setCfg(c)}}).catch(()=>{if(live)setMsg({ok:false,text:zh?"无法读取代理设置":"Could not read proxy settings"})});
+    if(!embedded && !value)getAppProxyConfig().then(c=>{if(live){committedRef.current=c;setCfg(c)}}).catch(()=>{if(live)setMsg({ok:false,text:zh?"无法读取代理设置":"Could not read proxy settings"})});
     return () => {
       live = false; editorLive.current = false;
       // A still-pending preview, approval or test cannot be continued on
@@ -233,6 +234,8 @@ export function AppProxyPanel({ value, onDraft, onSave, testHost = "www.google.c
           return false;
         }
         const saved = await saveAppProxyConfig(next, approval.token);
+        // A profile-bound Settings writer advances only on its own native receipt.
+        if (isApplicationEditor(value) && !isApplicationEditor(saved)) throw new Error("proxy-editor-stale");
         if (saved) next = saved;
         window.dispatchEvent(new Event("taomni:app-proxy-saved"));
         return settle(saved);
@@ -293,7 +296,8 @@ export function AppProxyPanel({ value, onDraft, onSave, testHost = "www.google.c
       setPassword("");
       setMsg({ ok: true, text: t("settings.appProxySaved") });
     } catch (e) {
-      setMsg({ ok: false, text: String(e) });
+      setMsg({ ok: false, text: cfg.projectionVersion === 1
+        ? t("browserSettings." + messageKeys[reasonFor(e)]) : String(e) });
     } finally {
       setBusy(false);
     }
@@ -367,7 +371,7 @@ export function AppProxyPanel({ value, onDraft, onSave, testHost = "www.google.c
       const text = await testProxyConnection(p.kind, p.host, p.port, p.user, p.pass, testHost, 443);
       publish(true, text);
     } catch (e) {
-      publish(false, String(e));
+      publish(false, cfg.projectionVersion === 1 ? t("settings.appProxyTestFailed") : String(e));
     } finally {
       setTesting(false);
     }
@@ -494,7 +498,8 @@ export function AppProxyPanel({ value, onDraft, onSave, testHost = "www.google.c
       setPassword("");
       setMsg({ ok: true, text: t("settings.appProxySessionSaved") });
     } catch (e) {
-      setMsg({ ok: false, text: String(e) });
+      setMsg({ ok: false, text: cfg.projectionVersion === 1
+        ? t("browserSettings." + messageKeys[reasonFor(e)]) : String(e) });
     } finally {
       setBusy(false);
     }
@@ -684,7 +689,11 @@ export function AppProxyPanel({ value, onDraft, onSave, testHost = "www.google.c
       </div>}
       {msg && <div data-testid={!embedded ? "app-proxy-feedback" : undefined} data-reason={msg.reason}
         role={msg.ok || msg.reason === "cancelled" ? "status" : "alert"}
-        className={`text-ui-small break-all max-w-full ${msg.reason === "cancelled" ? "text-[var(--taomni-text-muted)]" : msg.ok ? "text-ui-success" : "text-ui-danger"}`}>{msg.text}</div>}
+        className={`text-ui-small break-all max-w-full ${msg.reason === "cancelled" ? "text-[var(--taomni-text-muted)]" : msg.ok ? "text-ui-success" : "text-ui-danger"}`}>
+        {msg.text}
+        {!embedded && cfg.projectionVersion === 1 && !msg.ok && msg.reason !== "cancelled" &&
+          <CopyErrorDetails message={msg.text} />}
+      </div>}
     </div>
   );
 }

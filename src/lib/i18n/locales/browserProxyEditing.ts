@@ -1,6 +1,7 @@
 /** Shared shape for the browser proxy editor, its stored-route hints and discard protection. */
 export const browserProxyEn = {
   proxyWriting: "Saving proxy settings…",
+  proxySessionBusy: "Proxy session database busy. Wait a moment and try again.",
   proxyHostInvalid: "Enter a hostname without a scheme, port or credentials. The previous value is kept.",
   proxySaveCancelled: "Proxy change cancelled. The previous settings are unchanged.",
   proxyPreflightOffline: "Proxy change not saved: preflight offline. The previous settings are unchanged. Reopen Settings and retry.",
@@ -26,6 +27,7 @@ export const browserProxyEn = {
 
 export const browserProxyZhCN = {
   proxyWriting: "正在保存代理设置…",
+  proxySessionBusy: "代理会话数据库正忙。请稍后重试。",
   proxyHostInvalid: "请输入不含协议、端口和凭据的主机名。已保留之前的值。",
   proxySaveCancelled: "已取消代理更改，之前的设置未变。",
   proxyPreflightOffline: "代理更改未保存：影响检查不可用，之前的设置未变。请重新打开设置并重试。",

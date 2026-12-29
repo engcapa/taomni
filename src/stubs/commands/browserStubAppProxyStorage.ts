@@ -24,10 +24,16 @@ function safeConfig(input: unknown): AppProxyConfig | undefined {
     port: c.port!, username: c.username ?? "", password_ref: "", session_id: c.session_id,
   };
 }
+export function readPreviewAppProxyStrict(storage: Pick<Storage, "getItem"> = localStorage): AppProxyConfig {
+  const raw = storage.getItem(PREVIEW_APP_PROXY_KEY);
+  if (raw === null) return initialPreviewAppProxy();
+  const safe = safeConfig(JSON.parse(raw));
+  if (!safe) throw new Error("proxy-preview-storage");
+  return safe;
+}
 export function readPreviewAppProxy(storage: Pick<Storage, "getItem"> = localStorage): AppProxyConfig {
   try {
-    const raw = storage.getItem(PREVIEW_APP_PROXY_KEY);
-    return raw ? safeConfig(JSON.parse(raw)) ?? initialPreviewAppProxy() : initialPreviewAppProxy();
+    return readPreviewAppProxyStrict(storage);
   } catch {
     return initialPreviewAppProxy();
   }

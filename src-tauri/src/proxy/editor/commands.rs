@@ -147,6 +147,29 @@ pub async fn proxy_editor_test(
     })?;
     Ok(format!("OK ({}ms)", start.elapsed().as_millis()))
 }
+fn session_error(error: rusqlite::Error) -> &'static str {
+    use rusqlite::ErrorCode::{DatabaseBusy, DatabaseLocked};
+    match error.sqlite_error_code() {
+        Some(DatabaseBusy | DatabaseLocked) => "proxy-session-busy",
+        _ => "proxy-session-save",
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn session_failure_distinguishes_retryable_contention_without_database_details() {
+    use rusqlite::{Error, ffi};
+    for code in [ffi::SQLITE_BUSY, ffi::SQLITE_LOCKED] {
+        let failure = Error::SqliteFailure(ffi::Error::new(code), Some("fixture detail".into()));
+        assert_eq!(session_error(failure), "proxy-session-busy");
+    }
+    let other = Error::SqliteFailure(
+        ffi::Error::new(ffi::SQLITE_FULL),
+        Some("fixture path".into()),
+    );
+    assert_eq!(session_error(other), "proxy-session-save");
+}
+
 #[tauri::command]
 pub async fn proxy_editor_save_session(
     app: AppHandle,
@@ -192,7 +215,7 @@ pub async fn proxy_editor_save_session(
                     last_connected_at: None,
                     sort_order: 0,
                 };
-                crate::session::db::save_session(db, &record).map_err(|_| "proxy-session-save")?;
+                crate::session::db::save_session(db, &record).map_err(session_error)?;
                 writes.keep();
                 Ok(())
             })

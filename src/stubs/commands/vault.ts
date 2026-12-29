@@ -1,5 +1,6 @@
 
 
+import { resetProxyEditors } from "./browserStubProxyEditor";
 import { suspendOfflineViewer } from "./viewerLocalHtml";
 
 export const VAULT_STORAGE_KEY = "taomni.stub.vault.v1";
@@ -73,6 +74,7 @@ export async function invokeVault<T>(cmd: string, args?: any): Promise<T> {
       const v = loadStubVault();
       if (v.state === "unlocked") {
         v.state = "locked";
+        resetProxyEditors();
         suspendOfflineViewer();
         saveStubVault(v);
       }

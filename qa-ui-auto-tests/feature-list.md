@@ -23323,6 +23323,36 @@ controls:
   - id: browser-app-proxy-enable-row
     selector: '[data-testid="app-proxy-enabled"]'
     kind: interactive
+  - id: app-proxy-unavailable
+    selector: '[data-testid="app-proxy-unavailable"]'
+    kind: display
+  - id: app-proxy-retry
+    selector: '[data-testid="app-proxy-retry"]'
+    kind: interactive
+  - id: app-proxy-locked
+    selector: '[data-testid="app-proxy-locked"]'
+    kind: display
+  - id: app-proxy-session
+    selector: '[data-testid="app-proxy-session"]'
+    kind: interactive
+  - id: app-proxy-username
+    selector: '[data-testid="app-proxy-username"]'
+    kind: interactive
+  - id: app-proxy-password
+    selector: '[data-testid="app-proxy-password"]'
+    kind: interactive
+  - id: app-proxy-password-store
+    selector: '[data-testid="app-proxy-password-store"]'
+    kind: interactive
+  - id: app-proxy-save-as-session
+    selector: '[data-testid="app-proxy-save-as-session"]'
+    kind: interactive
+  - id: app-proxy-test
+    selector: '[data-testid="app-proxy-test"]'
+    kind: interactive
+  - id: app-proxy-credential-status
+    selector: '[data-search-id="app-proxy"] [data-testid="proxy-credential-status"]'
+    kind: display
   - id: browser-app-proxy-kind
     selector: '[data-search-id="app-proxy"] input[name$="-kind"]'
     aliases:
@@ -23330,9 +23360,13 @@ controls:
     kind: interactive
   - id: browser-app-proxy-host
     selector: '[data-search-id="app-proxy"] input[aria-label="Proxy host"]'
+    aliases:
+    - '[data-testid="app-proxy-host"]'
     kind: interactive
   - id: browser-app-proxy-port
     selector: '[data-search-id="app-proxy"] input[aria-label="Port"]'
+    aliases:
+    - '[data-testid="app-proxy-port"]'
     kind: interactive
   - id: browser-app-proxy-port-error
     selector: '[data-testid="app-proxy-port-error"][role="alert"]'
@@ -23366,6 +23400,12 @@ TC-BV2-001 (Browser V2 name collision) seeds only an isolated native profile wit
 TC-BV2-002 (Browser V2 retained-flow baseline) exercises the global application proxy control with a case-owned loopback endpoint while a local HTML draft is dirty. Enabling and disabling the global configuration must preserve the same local document identity, the unsaved marker, blocked network policy display, and the original file hash. Reopening Settings verifies the saved control state and unchanged direct browser-identity mode. Browser and native modes have separate evidence; the local policy display alone does not prove native network egress.
 
 TC-BV2-003 (Browser V2 Core exit approval) checks the real application menu exit with an unsaved local HTML draft: cancel the initial document decision, provisionally choose Discard in a second exit and cancel the later application confirmation, then require a fresh third exit prompt. Edit the same document again and cancel a fourth provisional discard, checking both unsaved revisions and the exact active tab. Each canceled transaction preserves the original owner, unsaved source and original file digest. Browser and Windows/Linux native execution establish their own visible/real document evidence; macOS native menu, multiple-window ownership, updater and MFA restart are separate outstanding checks.
+
+TC-BV2-APP-PROXY-001 exercises the application settings editor after an invalid stored configuration and a competing edit in browser preview. Keyboard retry restores focus and a fresh save preserves the newer endpoint.
+
+TC-BV2-APP-PROXY-002 verifies the Windows application proxy before and after a normal process restart. Native Settings must retire pending input at Vault lock, withhold credentials through a failed unlock, restore only redacted fields after success and commit a saved proxy session before switching modes. Neither settings flow selects the Browser workspace.
+
+TC-BV2-APP-PROXY-003 enters Voice through the main Windows ASR settings. It reads back custom, direct and application modes after native writes and renderer reloads. The stored custom endpoint remains independent and the application switch stays disabled. This case does not use a microphone or download a model.
 
 TC-BV2-004 (Browser V2 application proxy/consumer ownership) verifies the global application toggle and loopback endpoint across the independent module store's custom, direct and application route selection and renderer reload. Each owner retains its own values; browser workspace selection stays absent. Separate native cases prove actual egress, process restart and denied writes.
 

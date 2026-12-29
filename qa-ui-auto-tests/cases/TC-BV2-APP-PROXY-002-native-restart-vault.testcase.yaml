@@ -1,0 +1,177 @@
+id: TC-BV2-APP-PROXY-002
+title: Application proxy survives a Windows restart and requires fresh authority after Vault lock
+description: >-
+  TASK-01B and V-14. Save an isolated loopback endpoint in the main shell,
+  restart on the same profile and save a disposable Vault credential through
+  the real application editor. Verify lock, wrong unlock, draft retirement,
+  successful recovery and an opaque saved session without opening Browser.
+  No network probe, external service or OS file picker is needed.
+modes: [native]
+native_platforms: [Windows]
+covers: [F-BROWSER-1, F12.1]
+fixtures: [reset_db, browser_site]
+tags: [p0, regression, native, proxy, lifecycle, vault]
+timeout_sec: 260
+ui_standard: [UI-FRM-04, UI-FBK-04, UI-PAT-15, UI-FOC-03]
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-app-proxy-01b
+- wait_for: '[data-testid="status-bar"]'
+- assert_not_visible: '[data-testid="browser-workspace"]'
+- click: '[data-testid="ribbon-settings"]'
+- wait_for: '[data-testid="settings-panel"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: 'proxy'}
+- wait_for: '[data-testid="app-proxy-enabled"][aria-checked="false"]'
+- press: {selector: '[data-testid="app-proxy-enabled"]', key: Enter}
+- wait_for: '[data-testid="app-proxy-write-status"][role="status"][data-state="saved"]'
+- fill: {selector: '[data-testid="app-proxy-host"]', value: '127.0.0.1'}
+- press: {selector: '[data-testid="app-proxy-host"]', key: Tab}
+- wait_for: '[data-testid="app-proxy-write-status"][role="status"][data-state="saved"]'
+- fill: {selector: '[data-testid="app-proxy-port"]', value: '${fixture.browser_site_proxy_app_port}'}
+- press: {selector: '[data-testid="app-proxy-port"]', key: Tab}
+- wait_for: '[data-testid="app-proxy-write-status"][role="status"][data-state="saved"][data-saved-port="${fixture.browser_site_proxy_app_port}"]'
+- assert_attribute: {selector: '[data-testid="app-proxy-host"]', name: value, equals: '127.0.0.1'}
+- assert_not_visible: '[data-testid="browser-workspace"]'
+- assert_no_runtime_errors: null
+- screenshot: proxy-before-restart.png
+- native_restart_app: null
+- wait_for: '[data-testid="status-bar"]'
+- click: '[data-testid="side-tab-sessions"]'
+- click: '[data-testid="ribbon-settings"]'
+- wait_for: '[data-testid="settings-panel"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: 'proxy'}
+- wait_for: '[data-testid="app-proxy-enabled"][aria-checked="true"]'
+- assert_attribute: {selector: '[data-testid="app-proxy-host"]', name: value, equals: '127.0.0.1'}
+- assert_attribute: {selector: '[data-testid="app-proxy-port"]', name: value, equals: '${fixture.browser_site_proxy_app_port}'}
+- assert_not_visible: '[data-testid="browser-workspace"]'
+- assert_no_runtime_errors: null
+- fill: {selector: '[data-testid="settings-search-input"]', value: 'vault'}
+- wait_for: '[data-testid="vault-init-button"]'
+- click: '[data-testid="vault-init-button"]'
+- fill: {selector: '[data-testid="vault-setup-pw1"]', value: 'qa-app-proxy-01b'}
+- fill: {selector: '[data-testid="vault-setup-pw2"]', value: 'qa-app-proxy-01b'}
+- click: '[data-testid="vault-setup-confirm"]'
+- wait_for: '[data-testid="vault-lock-button"]:enabled'
+- fill: {selector: '[data-testid="settings-search-input"]', value: 'proxy'}
+- wait_for: '[data-testid="app-proxy-password"]'
+- fill: {selector: '[data-testid="app-proxy-username"]', value: 'qa-app-proxy'}
+- wait_for: '[data-search-id="app-proxy"] [data-testid="proxy-credential-status"][data-has-username="true"][data-has-password="false"]'
+- assert_attribute: {selector: '[data-testid="app-proxy-username"]', name: value, equals: ''}
+- fill: {selector: '[data-testid="app-proxy-password"]', value: 'qa-stored-01b'}
+- click: '[data-testid="app-proxy-password-store"]:enabled'
+- wait_for: '[data-search-id="app-proxy"] [data-testid="proxy-credential-status"][data-has-username="true"][data-has-password="true"]'
+- assert_attribute: {selector: '[data-testid="app-proxy-password"]', name: value, equals: ''}
+- fill: {selector: '[data-testid="app-proxy-password"]', value: 'qa-never-committed-01b'}
+- fill: {selector: '[data-testid="settings-search-input"]', value: 'vault'}
+- click: '[data-testid="vault-lock-button"]:enabled'
+- wait_for: '[data-testid="vault-unlock-button"]:enabled'
+- fill: {selector: '[data-testid="settings-search-input"]', value: 'proxy'}
+- wait_for: '[data-testid="app-proxy-locked"][role="status"]'
+- assert_count: {selector: '[data-testid="app-proxy-enabled"], [data-testid="app-proxy-password"], [data-testid="app-proxy-save-as-session"], [data-testid="app-proxy-test"]', equal: 0}
+- screenshot: proxy-locked.png
+- fill: {selector: '[data-testid="settings-search-input"]', value: 'vault'}
+- click: '[data-testid="vault-unlock-button"]:enabled'
+- wait_for: '[data-testid="vault-unlock-pw"]'
+- fill: {selector: '[data-testid="vault-unlock-pw"]', value: 'qa-wrong-01b'}
+- click: '[data-testid="vault-unlock-confirm"]'
+- wait_for: '[data-testid="vault-unlock-error"]'
+- assert_count: {selector: '[data-testid="app-proxy-password"], [data-testid="app-proxy-test"]', equal: 0}
+- fill: {selector: '[data-testid="vault-unlock-pw"]', value: 'qa-app-proxy-01b'}
+- click: '[data-testid="vault-unlock-confirm"]'
+- wait_for: '[data-testid="vault-lock-button"]:enabled'
+- fill: {selector: '[data-testid="settings-search-input"]', value: 'proxy'}
+- wait_for: '[data-search-id="app-proxy"] [data-testid="proxy-credential-status"][data-has-username="true"][data-has-password="true"]'
+- assert_attribute: {selector: '[data-testid="app-proxy-username"]', name: value, equals: ''}
+- assert_attribute: {selector: '[data-testid="app-proxy-password"]', name: value, equals: ''}
+- assert_attribute: {selector: '[data-testid="app-proxy-port"]', name: value, equals: '${fixture.browser_site_proxy_app_port}'}
+- assert_no_runtime_errors: null
+- click: '[data-testid="app-proxy-save-as-session"]:enabled'
+- wait_for: '[data-testid="app-proxy-feedback"][role="status"]'
+- assert_text: {selector: '[data-testid="app-proxy-feedback"]', contains: 'Proxy session saved'}
+- wait_for: '[data-testid="app-proxy-session"]:has(option[value="__kept__"]:checked)'
+- assert_count: {selector: '[data-testid="app-proxy-password"], [data-testid="app-proxy-username"]', equal: 0}
+- select_option: {selector: '[data-testid="app-proxy-session"]', value: ''}
+- wait_for: '[data-testid="app-proxy-write-status"][role="status"][data-state="saved"]'
+- wait_for: '[data-testid="app-proxy-session"]:has(option[value=""]:checked):not(:has(option[value="__kept__"]))'
+- select_option: {selector: '[data-testid="app-proxy-session"]', label: 'HTTP 127.0.0.1:${fixture.browser_site_proxy_app_port} (127.0.0.1:${fixture.browser_site_proxy_app_port})'}
+- wait_for: '[data-testid="app-proxy-session"]:has(option[value="__kept__"]:checked)'
+- wait_for: '[data-testid="app-proxy-write-status"][role="status"][data-state="saved"]'
+- click: '[data-testid="app-proxy-enabled"]'
+- wait_for: '[data-testid="app-proxy-write-status"][role="status"][data-state="saved"]'
+- assert_attribute: {selector: '[data-testid="app-proxy-enabled"]', name: aria-checked, equals: 'false'}
+- assert_not_visible: '[data-testid="browser-workspace"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: V-14-PROXY-RESTART
+    requirement: The application profile owns the disabled default and persists an explicitly enabled endpoint across process restarts.
+    ui_standard: [UI-FRM-04, UI-FBK-04, UI-PAT-15]
+    actions: [1, 2, 5, 7, 9, 11, 12, 14, 15, 21, 23, 24, 26]
+    checkpoints:
+    - {step: 3, expectation: 'The fresh application reaches its normal shell.'}
+    - {step: 4, expectation: 'The Browser workspace is absent at entry.'}
+    - {step: 6, expectation: 'Settings is available in the main window.'}
+    - {step: 8, expectation: 'A new application profile starts with the global proxy disabled.'}
+    - {step: 10, expectation: 'The initial toggle receives a native receipt.'}
+    - {step: 13, expectation: 'The complete loopback hostname is acknowledged.'}
+    - {step: 16, expectation: 'The endpoint is saved at the exact test port.'}
+    - {step: 17, expectation: 'The global route targets only the loopback fixture.'}
+    - {step: 18, expectation: 'The settings workflow never selected Browser.'}
+    - {step: 19, expectation: 'No runtime errors were observed before restart.'}
+    - {step: 22, expectation: 'A new application process returns on the same isolated profile.'}
+    - {step: 25, expectation: 'Settings reopens in the new main window.'}
+    - {step: 27, expectation: 'The global switch stays enabled after a real restart.'}
+    - {step: 28, expectation: 'The configured hostname was reloaded from disk.'}
+    - {step: 29, expectation: 'The exact saved port survived process exit.'}
+    - {step: 30, expectation: 'Startup and inspection did not open the Browser workspace.'}
+    - {step: 31, expectation: 'The new process is usable after the persisted read.'}
+    results: [3, 4, 6, 8, 10, 13, 16, 17, 18, 19, 22, 25, 27, 28, 29, 30, 31]
+  - id: V-14-PROXY-VAULT
+    requirement: An unlocked Vault may store a native credential. A lock removes the editor and uncommitted password until an explicit successful unlock.
+    ui_standard: [UI-FBK-04, UI-FOC-03, UI-FRM-04]
+    actions: [32, 34, 35, 36, 37, 39, 41, 44, 45, 48, 49, 50, 52, 56, 57, 59, 60, 63, 64, 66]
+    checkpoints:
+    - {step: 33, expectation: 'The isolated profile has no master password yet.'}
+    - {step: 38, expectation: 'Vault initialization succeeds.'}
+    - {step: 40, expectation: 'A fresh editor permits credential entry.'}
+    - {step: 42, expectation: 'The native projection reports a username without exposing it.'}
+    - {step: 43, expectation: 'The committed username is absent from the editable input.'}
+    - {step: 46, expectation: 'The native receipt now reports a saved credential.'}
+    - {step: 47, expectation: 'The stored password is absent from the input.'}
+    - {step: 51, expectation: 'Lock completes.'}
+    - {step: 53, expectation: 'The editor is covered by an unlock instruction.'}
+    - {step: 54, expectation: 'No global mutation, staged value or probe remains available.'}
+    - {step: 58, expectation: 'Unlock is owned by the main shell.'}
+    - {step: 61, expectation: 'A wrong password cannot recover the old editor.'}
+    - {step: 62, expectation: 'Failed unlock did not restore private fields or the connectivity test.'}
+    - {step: 65, expectation: 'Successful unlock clears the lock veto.'}
+    - {step: 67, expectation: 'A new editor shows only the existence of the previously saved credential.'}
+    - {step: 68, expectation: 'The saved username remains private.'}
+    - {step: 69, expectation: 'Neither the saved nor the pending password is restored into the form.'}
+    - {step: 70, expectation: 'The committed port survived lock and both unlock attempts.'}
+    - {step: 71, expectation: 'Rejected unlock and subsequent recovery did not produce runtime errors.'}
+    results: [33, 38, 40, 42, 43, 46, 47, 51, 53, 54, 58, 61, 62, 65, 67, 68, 69, 70, 71]
+  - id: V-14-PROXY-SESSION
+    requirement: Saving the committed manual endpoint as a proxy session switches the global owner only after a durable session write.
+    ui_standard: [UI-FRM-04, UI-FBK-04]
+    actions: [72, 77, 80, 83]
+    checkpoints:
+    - {step: 73, expectation: 'The save-and-switch workflow completes.'}
+    - {step: 74, expectation: 'The native session is saved successfully.'}
+    - {step: 75, expectation: 'The selected session is represented by the protected current-session option.'}
+    - {step: 76, expectation: 'Manual credential fields are absent in session mode.'}
+    - {step: 78, expectation: 'The empty session selection has its own receipt.'}
+    - {step: 79, expectation: 'The current-session marker clears before the saved session is reselected.'}
+    - {step: 81, expectation: 'Selecting by visible endpoint resolves the new opaque handle and restores the protected selection.'}
+    - {step: 82, expectation: 'The session is committed before the final switch change.'}
+    - {step: 84, expectation: 'The disable action returns its own receipt.'}
+    - {step: 85, expectation: 'The final application route is explicitly disabled.'}
+    - {step: 86, expectation: 'The complete session workflow stayed outside Browser.'}
+    - {step: 87, expectation: 'The session switch and final disable did not raise runtime errors.'}
+    results: [73, 74, 75, 76, 78, 79, 81, 82, 84, 85, 86, 87]
+  native:
+  - {check: Real restart and native authority, method: automated, reason: The Windows QA launcher performs a normal restart on the same profile. Settings drives the actual Vault and session commands.}
+  - {check: Credential bytes and outbound transport, method: external, reason: Independent Rust transaction tests and native networking cases verify storage internals and route behavior.}
+  visual:
+  - {check: Main-window settings and lock coverage, method: manual, reason: Inspect the two screenshots separately from the lifecycle assertions.}

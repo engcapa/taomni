@@ -3,7 +3,7 @@
 import type {BrowserPreferences} from "../../lib/ipc/browser";
 import type {AppProxyConfig} from "../../lib/ipc/proxy";
 import type {ProxyArea} from "../../lib/ipc/proxyEditor";
-import {browserError,currentWindowLabel,loadState} from "./browserStubState";
+import { browserError, currentWindowLabel, existingPreviewState, loadState } from "./browserStubState";
 import {loadSessions} from "./session";
 type Slot={id:string;owner:string;base:string;expires:number;choices:Map<string,string>};
 const slots=new Map<string,Slot>();
@@ -11,7 +11,19 @@ let actor="";
 function fail(detail:string):never{throw browserError("POLICY_DENIED",false,detail)}
 const id=()=>crypto.randomUUID();
 const safeHost=(s:string)=>{if(!s)return "";if(!/^[a-zA-Z0-9.:\u005b\u005d-]+$/.test(s)||s.length>253)return "";try{return new URL("http://"+s).hostname?s:""}catch{return ""}};
-function owner(area:ProxyArea){const s=loadState(),label=currentWindowLabel();const context=JSON.stringify([s.generation,s.currentIdentity,s.identityRevision]);if(context!==actor){slots.clear();actor=context}return JSON.stringify([context,area,label])}
+function owner(area: ProxyArea) {
+  const state = area === "application" ? existingPreviewState() : loadState();
+  const context = state
+    ? JSON.stringify([state.generation, state.currentIdentity, state.identityRevision])
+    : "unbound";
+  if (context !== actor) {
+    // Opening the first consumer adds a review obligation. A later identity
+    // switch or generation change retires all previous edits.
+    if (actor !== "unbound") slots.clear();
+    actor = context;
+  }
+  return JSON.stringify([area === "application" ? "application" : context, area, currentWindowLabel()]);
+}
 function raw(c:AppProxyConfig){return JSON.stringify([c.enabled,c.mode,c.kind,c.host,c.port,c.username,c.password_ref,c.session_id])}
 function lookup(a:ProxyArea,c:AppProxyConfig,t:unknown){const o=owner(a),s=slots.get(String(t));if(currentWindowLabel()!=="main"||!s||s.owner!==o||s.base!==raw(c)||s.expires<=Date.now())fail("proxy-editor-stale");return s}
 function endpoint(c:AppProxyConfig){if(!c.enabled)return;let {host,port,kind}=c,needsPassword=!!c.password_ref;

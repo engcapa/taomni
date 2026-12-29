@@ -9,6 +9,7 @@
  * when a revision gap is observed. Releasing revokes the lease first.
  */
 import { create } from "zustand";
+import { observeLegacyProxyBinding } from "../lib/browser/appProxyOwner";
 import {
   BROWSER_OPEN_REQUEST_EVENT,
   browserApply,
@@ -708,6 +709,8 @@ export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
     set((state) => ({ pageFocusToken: state.pageFocusToken + 1 }));
   },
 }));
+
+useBrowserStore.subscribe(observeLegacyProxyBinding);
 
 /* Named action wrappers used by browser components and html-dev's LocalHtmlPane. */
 

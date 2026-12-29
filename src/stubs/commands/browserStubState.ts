@@ -345,18 +345,28 @@ function forPreviewWindow(state: BrowserStubState): BrowserStubState {
   return state;
 }
 
-export function loadState(): BrowserStubState {
+/** Read live consumers without allocating an online identity for Core settings. */
+export function existingPreviewState(): BrowserStubState | undefined {
   try {
     const raw = typeof localStorage !== "undefined" ? localStorage.getItem(STUB_STATE_KEY) : null;
-    if (raw) {
-      const parsed = JSON.parse(raw) as BrowserStubState;
-      if (parsed && typeof parsed.revision === "number" && parsed.groups) {
-        ensureStubIdentityState(parsed);
-        return forPreviewWindow(parsed);
-      }
+    if (raw === null) return memoryState ? forPreviewWindow(memoryState) : undefined;
+    const state = JSON.parse(raw) as BrowserStubState;
+    if (state && typeof state.revision === "number" && state.groups) {
+      ensureStubIdentityState(state);
+      return forPreviewWindow(state);
     }
   } catch {
-    /* ignore corrupt preview state */
+    // A failed lookup cannot prove that no active views need review.
+  }
+  throw browserError("UNAVAILABLE", true, "proxy-contexts");
+}
+
+export function loadState(): BrowserStubState {
+  try {
+    const existing = existingPreviewState();
+    if (existing) return existing;
+  } catch {
+    /* preserve preview initialization when storage is unavailable */
   }
   if (memoryState) return forPreviewWindow(memoryState);
   memoryState = freshState();

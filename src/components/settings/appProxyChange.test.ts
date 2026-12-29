@@ -57,10 +57,41 @@ describe("independent application proxy approval", () => {
   it.each([
     { ...impact, token: "new-receipt" },
     { ...impact, rebuildViews: ["anonymous-view-1"] },
+    { ...impact, items: [{ tabId: "background", source: "" }] },
+    { ...impact, state: "unknown" },
+    { ...impact, platformLeaveSupported: false },
   ])("rejects changed review material instead of carrying an old token", async changed => {
     const adapter = fixture();
     adapter.preflight.mockResolvedValueOnce(impact).mockResolvedValueOnce(changed);
     await expect(prepareAppProxyChange(adapter, next, current, () => true)).rejects.toThrow("proxy-preflight-stale");
+  });
+  it("rejects mismatched view boundaries even when concatenating their labels would look identical", async () => {
+    const adapter = fixture();
+    adapter.preflight.mockResolvedValueOnce({ ...impact, rebuildViews: ["a,b", "c"] })
+      .mockResolvedValueOnce({ ...impact, rebuildViews: ["a", "b,c"] });
+    await expect(prepareAppProxyChange(adapter, next, current, () => true)).rejects.toThrow("proxy-preflight-stale");
+  });
+  it("declines missing receipts and still asks about an explicit confirmation with no disclosed pages", async () => {
+    const adapter = fixture();
+    adapter.preflight.mockResolvedValueOnce({ ...impact, token: "", rebuildViews: [] });
+    await expect(prepareAppProxyChange(adapter, next, current, () => true)).rejects.toThrow("proxy-preflight-stale");
+    expect(adapter.review).not.toHaveBeenCalled();
+    adapter.preflight.mockResolvedValue({ ...impact, rebuildViews: [] });
+    await expect(prepareAppProxyChange(adapter, next, current, () => true)).resolves.toEqual({
+      kind: "approved", token: "original",
+    });
+    expect(adapter.review).toHaveBeenCalledOnce();
+  });
+  it.each([
+    { ...impact, state: "unexpected" },
+    { ...impact, token: " " },
+    { ...impact, items: [{ tabId: "", source: "" }] },
+    { ...impact, rebuildViews: [""] },
+  ])("rejects an incompletely identified review before exposing it to the user", async malformed => {
+    const adapter = fixture();
+    adapter.preflight.mockResolvedValue(malformed);
+    await expect(prepareAppProxyChange(adapter, next, current, () => true)).rejects.toThrow("proxy-preflight-stale");
+    expect(adapter.review).not.toHaveBeenCalled();
   });
   it("propagates a refused preflight without requiring user approval", async () => {
     const adapter = fixture();

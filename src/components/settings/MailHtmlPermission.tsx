@@ -5,28 +5,12 @@ import { useT } from "../../lib/i18n";
 import { localHtmlMailIpc, type MailHtmlReview } from "../../lib/ipc/localHtmlMail";
 import { isTauriRuntime } from "../../lib/runtime";
 import { mailHtmlFailureLabel } from "../../lib/openFile/localHtmlMailError";
+import { withProgress } from "./settingsProgress";
 import { Button } from "../ui/Button";
 import { CopyErrorDetails } from "../ui/Toast";
 
 type Operation = "read" | "revoke";
 type Failure = "html.mailReadFailed" | "html.mailRevokeFailed" | ReturnType<typeof mailHtmlFailureLabel>;
-
-/** Short inspections should not flash a spinner. Once visible, keep it in
- * place until the user has had a chance to perceive the operation. */
-async function withProgress<T>(run: () => Promise<T>, show: () => void): Promise<T> {
-  let hideAfter = 0;
-  const timer = window.setTimeout(() => {
-    hideAfter = Date.now() + 300;
-    show();
-  }, 150);
-  try {
-    return await run();
-  } finally {
-    window.clearTimeout(timer);
-    const remaining = hideAfter - Date.now();
-    if (remaining > 0) await new Promise(resolve => window.setTimeout(resolve, remaining));
-  }
-}
 
 /** Settings can inspect or withdraw a decision. Only a signed delivery and
  * the trusted native dialog can create one. */

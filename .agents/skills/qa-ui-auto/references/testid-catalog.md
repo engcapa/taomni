@@ -689,10 +689,22 @@
 - `[data-testid="browser-tab-menu-open-system"]` — interactive [optional] — F-BROWSER-1.browser-tab-menu-open-system
 - `[data-testid="browser-tab-menu"]` — display [optional] — F-BROWSER-1.browser-tab-menu
 - `[data-testid="app-proxy-enabled"]` — interactive — F-BROWSER-1.browser-app-proxy-enable-row
+- `[data-testid="app-proxy-unavailable"]` — display — F-BROWSER-1.app-proxy-unavailable
+- `[data-testid="app-proxy-retry"]` — interactive — F-BROWSER-1.app-proxy-retry
+- `[data-testid="app-proxy-locked"]` — display — F-BROWSER-1.app-proxy-locked
+- `[data-testid="app-proxy-session"]` — interactive — F-BROWSER-1.app-proxy-session
+- `[data-testid="app-proxy-username"]` — interactive — F-BROWSER-1.app-proxy-username
+- `[data-testid="app-proxy-password"]` — interactive — F-BROWSER-1.app-proxy-password
+- `[data-testid="app-proxy-password-store"]` — interactive — F-BROWSER-1.app-proxy-password-store
+- `[data-testid="app-proxy-save-as-session"]` — interactive — F-BROWSER-1.app-proxy-save-as-session
+- `[data-testid="app-proxy-test"]` — interactive — F-BROWSER-1.app-proxy-test
+- `[data-search-id="app-proxy"] [data-testid="proxy-credential-status"]` — display — F-BROWSER-1.app-proxy-credential-status
 - `[data-search-id="app-proxy"] input[name$="-kind"]` — interactive — F-BROWSER-1.browser-app-proxy-kind
   ↳ `[data-search-id="app-proxy"] label:${fixture.browser_site_proxy_kind_position}-child input[name$="-kind"]` — alias
 - `[data-search-id="app-proxy"] input[aria-label="Proxy host"]` — interactive — F-BROWSER-1.browser-app-proxy-host
+  ↳ `[data-testid="app-proxy-host"]` — alias
 - `[data-search-id="app-proxy"] input[aria-label="Port"]` — interactive — F-BROWSER-1.browser-app-proxy-port
+  ↳ `[data-testid="app-proxy-port"]` — alias
 - `[data-testid="app-proxy-port-error"][role="alert"]` — display — F-BROWSER-1.browser-app-proxy-port-error
 - `[data-testid="app-proxy-host-error"][role="alert"]` — display — F-BROWSER-1.browser-app-proxy-host-error
 - `[data-testid="app-proxy-feedback"]` — display — F-BROWSER-1.browser-app-proxy-feedback
