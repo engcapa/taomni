@@ -140,3 +140,49 @@ pub(crate) fn read(
     let _guard = service.authority_guard(COMMAND, epoch)?;
     Ok(value)
 }
+
+// A native account inspection verifies the invoice signature outside the
+// store guard, then rechecks the accepted charge and session at publication.
+#[cfg(target_os = "linux")]
+pub(in crate::orchestration) struct AccountInvoice(Statement);
+
+#[cfg(target_os = "linux")]
+impl AccountInvoice {
+    pub(in crate::orchestration) fn verify(raw: &str) -> Result<Self, OrchestrationError> {
+        authenticate(raw).map(Self)
+    }
+
+    pub(in crate::orchestration) fn issued(&self) -> i64 {
+        self.0.issued_at_ms
+    }
+
+    pub(in crate::orchestration) fn project(
+        &self,
+        store: &OrchestrationStore,
+        identity: &super::Identity,
+        dispatch: &str,
+        turn: &str,
+        revision: i64,
+        received: i64,
+        now: i64,
+    ) -> Result<Value, OrchestrationError> {
+        let bill = &self.0;
+        if &bill.identity != identity
+            || bill.profile_generation != store.generation()
+            || bill.dispatch_id != dispatch
+            || bill.reservation_turn_id != turn
+            || bill.revision != revision
+            || bill.issued_at_ms > now
+        {
+            return Err(invalid());
+        }
+        let (_, net) = bill.validate(store, received)?;
+        if !super::entitlement::accepted_charge(store, bill, net)? {
+            return Err(invalid());
+        }
+        Ok(json!({
+            "revision":revision.to_string(),"meteredAtMs":bill.metered_at_ms,
+            "currency":bill.currency,"totalNano":bill.total_nano,"budgetNano":net.to_string()
+        }))
+    }
+}

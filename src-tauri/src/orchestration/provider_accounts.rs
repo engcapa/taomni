@@ -17,6 +17,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{fs, path::Path};
 
+mod evidence;
 mod recheck;
 mod rotation;
 pub(super) use rotation::due;
@@ -48,6 +49,8 @@ pub(crate) struct Request {
     rotate: Option<rotation::Decision>,
     #[serde(default)]
     recheck: Option<recheck::Decision>,
+    #[serde(default)]
+    evidence: Option<evidence::Query>,
 }
 
 #[derive(Deserialize)]
@@ -289,7 +292,12 @@ pub(crate) fn execute(
     {
         return Err(invalid());
     }
-    let result = if let Some(decision) = req.recheck.as_ref() {
+    let result = if let Some(query) = req.evidence.as_ref() {
+        if req.recheck.is_some() || req.rotate.is_some() || req.activate.is_some() {
+            return Err(invalid());
+        }
+        evidence::read(service, epoch, &req, query)?
+    } else if let Some(decision) = req.recheck.as_ref() {
         if req.activate.is_some() || req.rotate.is_some() {
             return Err(invalid());
         }

@@ -35,6 +35,8 @@ export function subscriptionFixture(
   state: SubscriptionState,
   lines: NonNullable<OrchestrationTask["review"]>["lines"],
 ): OrchestrationSubscriptionSnapshot {
+  const evidence = ["1", "stale"].includes(new URLSearchParams(window.location.search).get("accountEvidence") ?? "")
+    ? ["provider.accountEvidence"] : [];
   const fixture = new URLSearchParams(window.location.search).get("fleetFixture");
   const mac = fixture === "acp-macos";
   const textOnly = fixture === "acp-text" || mac;
@@ -98,8 +100,8 @@ export function subscriptionFixture(
     ...(fixture === "acp-interrupt" ? { windowLabel: "main", capabilities: ["acp.interrupt"] } : {}),
     ...(fixture === "acp-background" ? { windowLabel: "main", capabilities: ["acp.cancel"] } : {}),
     ...(modelReview ? { windowLabel: "main", capabilities: ["run.plan", "run.tools", "model.review", "document.proposals",
-      ...(fixture === "account-limits" ? ["provider.accounts"] : []), ...(responsesReview ? ["model.responses"] : [])] } : {}),
-    ...(fixture === "account-review" || fixture === "account-rotation" ? { windowLabel: "main", capabilities: ["provider.accounts"] } : {}),
+      ...(fixture === "account-limits" ? ["provider.accounts", ...evidence] : []), ...(responsesReview ? ["model.responses"] : [])] } : {}),
+    ...(fixture === "account-review" || fixture === "account-rotation" ? { windowLabel: "main", capabilities: ["provider.accounts", ...evidence] } : {}),
     ...(usagePricingFixture() ? { capabilities: ["usage-ledger"] } : {}),
     ...(usagePricingFixture() && new URLSearchParams(window.location.search).get("inbox") === "1"
       ? { windowLabel: "main", capabilities: ["usage-ledger", "billing.inbox"] } : {}),

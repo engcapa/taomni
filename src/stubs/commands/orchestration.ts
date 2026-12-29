@@ -23,7 +23,7 @@ import { checkpointFixture } from "./orchestrationCheckpoint";
 import { artifactFixture } from "./orchestrationArtifacts";
 import { undoExpiryFixture } from "./orchestrationExpiry";
 import { workerFixture } from "./orchestrationWorker";
-import { acpControlFixture, accountFixture, isolationFixture, streamFixture, ptyFixture } from "./orchestrationAccounts";
+import { acpControlFixture, accountCommand, isolationFixture, streamFixture, ptyFixture } from "./orchestrationAccounts";
 import { wslFixture } from "./orchestrationWsl";
 import { directoryFixture, subscriptionFixture, SAMPLE_DIFF_LINES } from "./orchestrationSubscription";
 import { cliFixture, localReceiptFixture, resetCliFixture } from "./orchestrationCli";
@@ -243,7 +243,7 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
   if (worker !== undefined) return worker as T;
   if (cmd === "orchestration_pty_review") return ptyFixture(args, state.generation) as T;
   if (cmd === "orchestration_model_review") return streamFixture(args, state.generation, state) as T;
-  if (cmd === "orchestration_provider_accounts") return accountFixture(args, state.generation) as T;
+  if (cmd === "orchestration_provider_accounts") return accountCommand(args, state.generation) as T;
   if (cmd === "orchestration_document_recover") throw new Error("Native recovery required");
   if (cmd === "orchestration_document_history") return documentHistoryFixture(args, state.generation) as T;
   if (cmd === "orchestration_acp_document") return publicTextFixture(args, state) as T;

@@ -1,3 +1,11 @@
+import { accountEvidenceFixture } from "./orchestrationAccountEvidence";
+
+export function accountCommand(args: Record<string, unknown>, generation: string) {
+  const sample = accountFixture(args, generation);
+  const request = args.request as Record<string, unknown>;
+  return "evidence" in request ? accountEvidenceFixture(request, sample) : sample;
+}
+
 // Explicit browser projection. An account change needs a native writer and
 // provisioned signatures. Never fabricate a successful change in preview.
 export function accountFixture(args: Record<string, unknown>, generation: string) {

@@ -297,3 +297,45 @@ impl OrchestrationStore {
         Ok(())
     }
 }
+
+// A historical charge belongs to its exact dispatch pin. Active login
+// selection or a new proof for the account must never replace this evidence.
+pub(super) fn reservation_witness(
+    s: &OrchestrationStore,
+    dispatch: &str,
+    identity: &Identity,
+    issued: i64,
+    key: &str,
+) -> Result<Option<serde_json::Value>, OrchestrationError> {
+    let digest = |v: &str| {
+        v.len() == 64
+            && v.bytes()
+                .all(|b| b.is_ascii_digit() || matches!(b, b'a'..=b'f'))
+    };
+    let encoded = serde_json::to_string(identity).map_err(|_| invalid())?;
+    let pins:Option<(i64,i64,i64,i64)>=s.conn.query_row(
+        "SELECT COUNT(*),MIN(epoch),MAX(epoch),MIN(verified_at_ms)
+         FROM dispatch_billing_pins WHERE dispatch_id=?1
+         HAVING COUNT(*)>0 AND MIN(verified_at_ms) BETWEEN 0 AND ?2
+           AND COUNT(*)=SUM(CASE WHEN profile_generation=?3 AND identity_json=?4 THEN 1 ELSE 0 END)",
+        params![dispatch,issued,s.generation(),encoded],
+        |r| Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?)),
+    ).optional().map_err(|_|invalid())?;
+    let Some(pins) = pins else { return Ok(None) };
+    let witness: Option<String> = s
+        .conn
+        .query_row(
+            "SELECT value_json FROM settings WHERE key=?1",
+            [format!("provider.witness.v1.{key}")],
+            |r| r.get(0),
+        )
+        .optional()
+        .map_err(|_| invalid())?;
+    let Some(witness) = witness
+        .and_then(|raw| serde_json::from_str::<String>(&raw).ok())
+        .filter(|v| digest(v))
+    else {
+        return Ok(None);
+    };
+    Ok(Some(serde_json::json!([key, pins, witness])))
+}

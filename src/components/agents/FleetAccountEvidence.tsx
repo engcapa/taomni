@@ -1,0 +1,129 @@
+import { useLayoutEffect, useRef, useState } from "react";
+import { useT } from "../../lib/i18n";
+import type { Catalog, Identity } from "../../lib/orchestration/providerAccounts";
+import {
+  readAccountEvidence, type AccountPage, type AccountTurn,
+} from "../../lib/orchestration/providerAccountEvidence";
+import { useOrchestrationStore } from "../../stores/orchestrationStore";
+import { useVaultStore } from "../../stores/vaultStore";
+import { Button } from "../ui/Button";
+import { usd as decimal } from "./budgetPeriod";
+
+const statusKeys = {
+  reserved: "orchestration.evidenceReserved",
+  unknown: "orchestration.evidenceUnknown",
+  mixed: "orchestration.evidenceMixed",
+  settled: "orchestration.evidenceSettled",
+  released: "orchestration.evidenceReleased",
+} as const;
+
+function Row({ turn }: { turn: AccountTurn }) {
+  const t = useT();
+  const bill = turn.invoice;
+  return <li className="space-y-1 break-words border-t border-[var(--taomni-card-border)] pt-2 tabular-nums">
+    <p className="break-all font-medium">{t("orchestration.evidenceTurn", {
+      ref: turn.turnRef.slice(0, 16), instance: turn.instanceAlias, version: turn.credentialGeneration,
+    })}</p>
+    {!turn.sameCredential && <p>{t("orchestration.evidenceEarlier")}</p>}
+    <p>{t("orchestration.evidenceScopes", {
+      status: t(statusKeys[turn.status]), scopes: turn.scopes, held: turn.heldScopes,
+    })}</p>
+    {turn.maxHoldNano !== null && <p>{t("orchestration.evidenceHold", { amount: decimal(turn.maxHoldNano) })}</p>}
+    {turn.settledNano !== null && <p>{t("orchestration.evidenceDebit", { amount: decimal(turn.settledNano) })}</p>}
+    <p>{turn.bound ? turn.records ? t("orchestration.evidenceMetered", { count: turn.records })
+      : t("orchestration.evidenceUnmetered") : t("orchestration.evidenceUnbound")}</p>
+    {turn.unassignedOnDispatch && <p className="text-[var(--taomni-warning-text)]">{t("orchestration.evidenceUnassigned")}</p>}
+    <p>{bill ? t("orchestration.evidenceBill", {
+      version: bill.revision, at: new Date(bill.meteredAtMs).toISOString(),
+      total: bill.currency + " " + decimal(bill.totalNano), usd: decimal(bill.budgetNano),
+    }) : t("orchestration.evidenceNoBill")}</p>
+  </li>;
+}
+
+type Props = { catalog: Catalog; current?: Identity; candidate?: Identity };
+type View = { target: Identity; state: "loading" | "error" } | { target: Identity; state: "ready"; page: AccountPage };
+
+export function FleetAccountEvidence({ catalog, current, candidate }: Props) {
+  const t = useT();
+  const epoch = useVaultStore((s) => s.securityEpoch);
+  const [view, setView] = useState<View>();
+  const serial = useRef(0);
+  const owner = useRef<HTMLButtonElement>(null);
+  const other = useRef<HTMLButtonElement>(null);
+  const close = useRef<HTMLButtonElement>(null);
+  const restore = useRef<HTMLButtonElement | null>(null);
+  const busy = view?.state === "loading";
+  const page = view?.state === "ready" ? view.page : undefined;
+
+  useLayoutEffect(() => () => { serial.current++; }, []);
+  useLayoutEffect(() => {
+    const next = view ? close.current : restore.current;
+    if (next?.isConnected && next.ownerDocument.activeElement === next.ownerDocument.body) {
+      next.focus({ preventScroll: true });
+    }
+  }, [view]);
+
+  function dismiss() {
+    serial.current++;
+    setView(undefined);
+  }
+
+  async function load(target: Identity, previous?: AccountPage) {
+    if (busy) return;
+    const ticket = ++serial.current;
+    restore.current = target === current ? owner.current : other.current;
+    setView({ target, state: "loading" });
+    const live = () => {
+      const user = useVaultStore.getState();
+      const fleet = useOrchestrationStore.getState();
+      return ticket === serial.current && fleet.connected && fleet.generation === catalog.generation
+        && fleet.windowLabel === "main" && fleet.capabilities.includes("provider.accounts")
+        && fleet.capabilities.includes("provider.accountEvidence") && user.securityEpoch === epoch
+        && !user.transitionPending && !user.requiresUnlock && user.state !== "locked";
+    };
+    try {
+      const result = await readAccountEvidence(catalog, target, previous);
+      if (live()) setView({ target, state: "ready", page: result });
+    } catch {
+      if (live()) setView({ target, state: "error" });
+    }
+  }
+
+  return <section className="space-y-2" data-testid="fleet-login-evidence" onKeyDown={(event) => {
+    if (!view || event.key !== "Escape" || event.repeat || event.nativeEvent.isComposing || event.keyCode === 229) return;
+    event.preventDefault();
+    event.stopPropagation();
+    dismiss();
+  }}>
+    <p className="text-[var(--taomni-text-muted)]">{t("orchestration.evidenceHelp")}</p>
+    <div className="flex flex-wrap gap-2">
+      {current && <Button ref={owner} data-testid="fleet-login-evidence-active" disabled={busy}
+        busy={busy && view.target === current} onClick={() => void load(current)}>
+        {t("orchestration.evidenceActive")}
+      </Button>}
+      {candidate && <Button ref={other} data-testid="fleet-login-evidence-target" disabled={busy}
+        busy={busy && view.target === candidate} onClick={() => void load(candidate)}>
+        {t("orchestration.evidenceCandidate")}
+      </Button>}
+      {view && <Button ref={close} data-testid="fleet-login-evidence-close" onClick={dismiss}>
+        {t("orchestration.evidenceClose")}
+      </Button>}
+    </div>
+    {view && <p className="break-all" data-testid="fleet-login-evidence-account">
+      {t("orchestration.evidenceAccount", { provider: catalog.provider, alias: view.target.accountAlias })}
+    </p>}
+    {busy && <p role="status">{t("orchestration.evidenceLoading")}</p>}
+    {view?.state === "error" && <p role="alert" data-testid="fleet-login-evidence-error">{t("orchestration.evidenceError")}</p>}
+    {page && view && <>
+      <p role="status" data-testid="fleet-login-evidence-count">{page.total ? t("orchestration.evidenceRange", {
+        from: page.offset + 1, to: page.offset + page.items.length, total: page.total,
+      }) : t("orchestration.evidenceNone")}</p>
+      {page.total > 0 && <ol className="space-y-2" data-testid="fleet-login-evidence-list" start={page.offset + 1}>
+        {page.items.map((row) => <Row key={row.turnRef} turn={row} />)}
+      </ol>}
+      {page.next && <Button data-testid="fleet-login-evidence-next" onClick={() => void load(view.target, page)}>
+        {t("orchestration.evidenceNext")}
+      </Button>}
+    </>}
+  </section>;
+}

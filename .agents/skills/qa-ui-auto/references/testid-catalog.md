@@ -4094,6 +4094,15 @@
 - `[data-testid="fleet-login-provider"]` — interactive [optional] — F-WS-6.fleet-login-provider
 - `[data-testid="fleet-login-choice"]` — interactive [optional] — F-WS-6.fleet-login-choice
 - `[data-testid="fleet-login-select"]` — interactive [optional] — F-WS-6.fleet-login-select
+- `[data-testid="fleet-login-evidence"]` — display [optional] — F-WS-6.fleet-login-evidence
+- `[data-testid="fleet-login-evidence-active"]` — interactive [optional] — F-WS-6.fleet-login-evidence-active
+- `[data-testid="fleet-login-evidence-target"]` — interactive [optional] — F-WS-6.fleet-login-evidence-target
+- `[data-testid="fleet-login-evidence-account"]` — display [optional] — F-WS-6.fleet-login-evidence-account
+- `[data-testid="fleet-login-evidence-count"]` — display [optional] — F-WS-6.fleet-login-evidence-count
+- `[data-testid="fleet-login-evidence-list"]` — display [optional] — F-WS-6.fleet-login-evidence-list
+- `[data-testid="fleet-login-evidence-next"]` — interactive [optional] — F-WS-6.fleet-login-evidence-next
+- `[data-testid="fleet-login-evidence-error"]` — display [optional] — F-WS-6.fleet-login-evidence-error
+- `[data-testid="fleet-login-evidence-close"]` — interactive [optional] — F-WS-6.fleet-login-evidence-close
 - `[data-testid="fleet-login-active"]` — display [optional] — F-WS-6.fleet-login-active
 - `[data-testid="fleet-login-schedule"]` — interactive [optional] — F-WS-6.fleet-login-schedule
 - `[data-testid="fleet-login-unschedule"]` — interactive [optional] — F-WS-6.fleet-login-unschedule

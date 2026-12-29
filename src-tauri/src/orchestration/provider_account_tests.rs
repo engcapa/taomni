@@ -269,3 +269,6 @@ fn r96_signed_substitution_with_reused_proof_id_invalidates_consent_and_claims()
 
 #[path = "provider_rotation_tests.rs"]
 mod rotation;
+
+#[path = "provider_account_evidence_tests.rs"]
+mod evidence_tests;

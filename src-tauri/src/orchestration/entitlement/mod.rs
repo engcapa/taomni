@@ -62,7 +62,11 @@ fn fingerprint(value: &Value) -> [u8; 32] {
 // A valid envelope alone does not establish that this is the one
 // accepted charge for this provider receipt and native turn. The writer
 // binds both unique keys on import even if the exit is still unknown.
-fn accepted_charge(s: &OrchestrationStore, bill: &Statement, amount: u128) -> Result<bool> {
+pub(super) fn accepted_charge(
+    s: &OrchestrationStore,
+    bill: &Statement,
+    amount: u128,
+) -> Result<bool> {
     s.conn
         .query_row(
             "SELECT EXISTS(SELECT 1 FROM fenced_turn_final_costs

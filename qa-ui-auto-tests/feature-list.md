@@ -16873,6 +16873,42 @@ controls:
   selector: '[data-testid="fleet-login-select"]'
   kind: interactive
   optional: true
+- id: fleet-login-evidence
+  selector: '[data-testid="fleet-login-evidence"]'
+  kind: display
+  optional: true
+- id: fleet-login-evidence-active
+  selector: '[data-testid="fleet-login-evidence-active"]'
+  kind: interactive
+  optional: true
+- id: fleet-login-evidence-target
+  selector: '[data-testid="fleet-login-evidence-target"]'
+  kind: interactive
+  optional: true
+- id: fleet-login-evidence-account
+  selector: '[data-testid="fleet-login-evidence-account"]'
+  kind: display
+  optional: true
+- id: fleet-login-evidence-count
+  selector: '[data-testid="fleet-login-evidence-count"]'
+  kind: display
+  optional: true
+- id: fleet-login-evidence-list
+  selector: '[data-testid="fleet-login-evidence-list"]'
+  kind: display
+  optional: true
+- id: fleet-login-evidence-next
+  selector: '[data-testid="fleet-login-evidence-next"]'
+  kind: interactive
+  optional: true
+- id: fleet-login-evidence-error
+  selector: '[data-testid="fleet-login-evidence-error"]'
+  kind: display
+  optional: true
+- id: fleet-login-evidence-close
+  selector: '[data-testid="fleet-login-evidence-close"]'
+  kind: interactive
+  optional: true
 - id: fleet-login-active
   selector: '[data-testid="fleet-login-active"]'
   kind: display
@@ -18567,6 +18603,8 @@ R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013
 R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中断回滚、原 WAL 保留和冻结历史。完整归档、三端重启与 Windows 句柄需要相同版本的原生回执。
 
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
+
+R361–R365 的 TC-AGENT-103 覆盖 Linux 签名账户原始派发、跨预算回合去重、无用量、原币账单与美元结算、换代、限流账户核对和过期游标恢复。真实登录、撤权、持久化和原生输入仍待托管取证。
 
 R356–R360 的 TC-AGENT-102 核对本机模型文件下载、固定摘要、单独代理、取消续传、重启提示、离线校验、文件移除和错误恢复。托管网络、真实模型文件和三端原生权限待取证。
 

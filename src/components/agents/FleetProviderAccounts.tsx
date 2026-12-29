@@ -7,6 +7,7 @@ import { useVaultStore } from "../../stores/vaultStore";
 import {
   matches, recheckApplied, rotationApplied, sameIdentity, type Catalog, type Identity, type Provider,
 } from "../../lib/orchestration/providerAccounts";
+import { FleetAccountEvidence } from "./FleetAccountEvidence";
 import { FleetProviderLimit } from "./FleetProviderLimit";
 import { useDeadline } from "./FleetApproval";
 import { usd } from "./budgetPeriod";
@@ -22,6 +23,7 @@ export function FleetProviderAccounts({ disabled }: { disabled: boolean }) {
 
 function AccountSettings({ generation, disabled }: { generation: string; disabled: boolean }) {
   const t = useT();
+  const evidence = useOrchestrationStore((s) => s.capabilities.includes("provider.accountEvidence"));
   const [provider, setProvider] = useState<Provider>("claude-code");
   const [report, setReport] = useState<Catalog>();
   const [selected, setSelected] = useState("");
@@ -42,6 +44,7 @@ function AccountSettings({ generation, disabled }: { generation: string; disable
   const current = report?.items.find((item) => item.active);
   const chosen = report?.items.find((item) => item.slotRef === selected);
   const plan = report?.rotation;
+  const candidate = plan ? report?.items.find((row) => row.slotRef === plan.slotRef) : chosen;
   const expired = useDeadline(chosen?.rotateAtMs);
   const due = useDeadline(plan?.atMs);
   const describe = (item: Identity) => t("orchestration.loginIdentity", {
@@ -226,6 +229,8 @@ function AccountSettings({ generation, disabled }: { generation: string; disable
           </Button>
         </div>}
       </>}
+      {evidence && !busy && !disabled && (current || candidate) && <FleetAccountEvidence
+        key={JSON.stringify([report.review, candidate?.slotRef])} catalog={report} current={current} candidate={candidate} />}
     </>}
     {busy === "select" && <p role="status">{t("orchestration.loginSaving")}</p>}
     {status && <p data-testid="fleet-login-result" role={status === "failed" || status === "unknown" ? "alert" : "status"}>

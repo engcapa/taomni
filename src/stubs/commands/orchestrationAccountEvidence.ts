@@ -1,0 +1,49 @@
+import type { AccountPage, AccountTurn } from "../../lib/orchestration/providerAccountEvidence";
+import type { Provider } from "../../lib/orchestration/providerAccounts";
+
+type Slot = { slotRef: string; accountAlias: string; instanceAlias: string; credentialGeneration: string };
+type Sample = { generation: string; review: string; items: Slot[] };
+
+function row(target: Slot, index: number): AccountTurn {
+  const credentialGeneration = index === 1 ? "2" : "3";
+  const charged = index === 1 || index === 9;
+  const cleared = index >= 3;
+  const cancelled = index === 8;
+  const foreign = index === 1 || index === 9;
+  return {
+    turnRef: index.toString(16).repeat(64), instanceAlias: target.instanceAlias,
+    credentialGeneration,
+    sameCredential: credentialGeneration === target.credentialGeneration, bound: index !== 2,
+    records: index === 3 ? 2 : index > 3 && index < 8 ? 1 : 0,
+    unassignedOnDispatch: index === 4, scopes: 2, heldScopes: cleared ? 0 : 2,
+    status: cancelled ? "released" : cleared ? "settled" : charged ? "unknown" : "reserved",
+    maxHoldNano: cleared ? null : charged ? "125000000" : "500000000",
+    settledNano: cancelled || !cleared ? null : index === 9 ? "125000000" : "8000000",
+    invoice: !charged && index !== 3 ? null : {
+      revision: index === 9 ? "6" : "2", meteredAtMs: Date.UTC(2025, 0, index), currency: foreign ? "EUR" : "USD",
+      totalNano: foreign ? "100000000" : "8000000", budgetNano: foreign ? "125000000" : "8000000",
+    },
+  };
+}
+
+// Explicit, read-only examples. Do not turn a preview of a held amount into
+// an account selection, a credential replacement or a successful recheck.
+export function accountEvidenceFixture(request: Record<string, unknown>, sample: Sample): AccountPage {
+  const query = new URLSearchParams(window.location.search);
+  const mode = query.get("accountEvidence");
+  const evidence = request.evidence as { slotRef?: string; review?: string; cursor?: AccountPage["next"] };
+  const selected = sample.items.find((item) => item.slotRef === evidence?.slotRef);
+  if (!selected || (mode !== "1" && mode !== "stale") || evidence.review !== sample.review
+    || Object.keys(request).length !== 3 || Object.keys(evidence).length !== 3) throw new Error();
+  const total = selected.accountAlias === "a".repeat(16) ? 9 : 0;
+  const checkpoint = "e".repeat(64);
+  const offset = evidence.cursor?.offset ?? 0;
+  if (evidence.cursor !== null && (mode === "stale" || !total || offset !== 8
+    || evidence.cursor?.checkpoint !== checkpoint)) throw new Error();
+  return {
+    generation: sample.generation, provider: request.provider as Provider, slotRef: selected.slotRef,
+    review: sample.review, accountAlias: selected.accountAlias, total, offset,
+    items: Array.from({ length: Math.min(8, total - offset) }, (_, i) => row(selected, offset + i + 1)),
+    next: offset || !total ? null : { offset: 8, checkpoint },
+  };
+}

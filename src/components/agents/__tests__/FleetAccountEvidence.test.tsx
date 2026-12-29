@@ -1,0 +1,220 @@
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { AppDialogProvider } from "../../../lib/appDialogs";
+import { getLocale, setLocale } from "../../../lib/i18n";
+import type { AccountPage } from "../../../lib/orchestration/providerAccountEvidence";
+import { useOrchestrationStore as fleet } from "../../../stores/orchestrationStore";
+import { useVaultStore as vault } from "../../../stores/vaultStore";
+import { invokeOrchestration, resetOrchestrationStub } from "../../../stubs/commands/orchestration";
+import { AgentsPlatformView } from "../AgentsPlatformView";
+
+const invoke = vi.hoisted(() => vi.fn());
+vi.mock("@tauri-apps/api/core", () => ({ invoke }));
+vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => {}) }));
+const url = window.location.href;
+const original = getLocale();
+const key = "orchestration_provider_accounts";
+const id = (name: string) => "fleet-login-" + name;
+const item = (name: string) => screen.getByTestId(id(name));
+const ready = (name: string) => screen.findByTestId(id(name));
+const absent = (name: string) => screen.queryByTestId(id(name));
+const click = (name: string) => fireEvent.click(item(name));
+const choose = (value = "b".repeat(64)) => fireEvent.change(item("choice"), { target: { value } });
+const queries = () => invoke.mock.calls.flatMap(([command, args]) => command === key ? [args.request] : []);
+
+beforeEach(() => {
+  setLocale("en");
+  fleet.setState(fleet.getInitialState(), true);
+  vault.setState(vault.getInitialState(), true);
+  invoke.mockReset().mockImplementation(invokeOrchestration);
+});
+
+afterEach(() => {
+  cleanup();
+  vault.setState(vault.getInitialState(), true);
+  setLocale(original);
+  window.history.replaceState({}, "", url);
+});
+
+async function open(mode = "account-review", feature = "1") {
+  window.history.replaceState({}, "", "/?fleetFixture=" + mode + "&accountEvidence=" + feature);
+  resetOrchestrationStub();
+  render(<AppDialogProvider><AgentsPlatformView /></AppDialogProvider>);
+  await screen.findByTestId("fleet-task-item-T-141");
+  fireEvent.click(screen.getByTestId("fleet-settings-btn"));
+  fireEvent.click(await ready("read"));
+  await ready("active");
+}
+
+it("displays one original turn across its scopes, separate invoiced and held amounts, and a stable cursor", async () => {
+  await open();
+  expect(queries()).toHaveLength(1);
+  expect(absent("evidence-list")).toBeNull();
+  expect(absent("evidence-target")).toBeNull();
+  click("evidence-active");
+  const list = await ready("evidence-list");
+  expect(item("evidence-count")).toHaveTextContent("1–8 of 9");
+  expect(list.children).toHaveLength(8);
+  const first = list.children[0];
+  expect(first).toHaveTextContent("Credential v2");
+  expect(first).toHaveTextContent("another credential for this account");
+  expect(first).toHaveTextContent("Final cost unresolved · Budget scopes 2 · Held 2");
+  expect(first).toHaveTextContent("Largest hold on one budget · USD 0.125");
+  expect(first).toHaveTextContent("No local usage record linked");
+  expect(first).toHaveTextContent("EUR 0.1 · Signed settlement USD 0.125");
+  expect(first).not.toHaveTextContent("Recorded budget cost");
+  expect(list.children[1]).toHaveTextContent("no verified provider session yet");
+  expect(list.children[1]).toHaveTextContent("No signed invoice");
+  expect(list.children[2]).toHaveTextContent("Linked local usage records · 2");
+  expect(list.children[3]).toHaveTextContent("could not be assigned");
+  expect(list.children[7]).toHaveTextContent("Released");
+  click("evidence-next");
+  expect(await ready("evidence-count")).toHaveTextContent("9–9 of 9");
+  expect(item("evidence-list").children).toHaveLength(1);
+  expect(item("evidence-list")).toHaveTextContent("Signed invoice v6");
+  expect(item("evidence-list")).toHaveTextContent("Recorded budget cost · USD 0.125");
+  expect(absent("evidence-next")).toBeNull();
+  expect(queries()[1].evidence).toEqual({ slotRef: "a".repeat(64), review: "c".repeat(64), cursor: null });
+  expect(queries()[2].evidence.cursor).toEqual({ offset: 8, checkpoint: "e".repeat(64) });
+  expect(item("select")).toBeDisabled();
+  expect(queries().every((r) => !r.activate && !r.rotate && !r.recheck)).toBe(true);
+});
+
+it("checks a different account without carrying the prior list, selecting it or arming a request", async () => {
+  await open("account-limits");
+  expect(screen.getByTestId("fleet-limit-current")).toHaveTextContent("credit or spending limit");
+  click("evidence-active");
+  await ready("evidence-list");
+  choose();
+  expect(absent("evidence-list")).toBeNull();
+  expect(screen.getByTestId("fleet-limit-choice")).toHaveTextContent("rate limit");
+  click("evidence-target");
+  expect(await ready("evidence-count")).toHaveTextContent("No locally verified reservations");
+  expect(item("evidence-account")).toHaveTextContent("b".repeat(16));
+  expect(item("active")).toHaveTextContent("a".repeat(16));
+  expect(screen.getByTestId("fleet-limit-arm")).toBeEnabled();
+  expect(queries().at(-1).evidence.slotRef).toBe("b".repeat(64));
+  expect(queries().every((r) => !r.activate && !r.rotate && !r.recheck)).toBe(true);
+  expect(absent("evidence-list")).toBeNull();
+  expect(screen.queryByTestId("confirm-dialog-message")).toBeNull();
+  act(() => setLocale("zh-CN"));
+  expect(item("evidence-count")).toHaveTextContent("此账户暂无可由本机核实的预留");
+  click("evidence-close");
+  expect(absent("evidence-account")).toBeNull();
+});
+
+it("keeps the historic credential version when the selected slot is a same-account successor", async () => {
+  await open("account-rotation");
+  choose();
+  expect(item("schedule")).toBeEnabled();
+  click("evidence-target");
+  const list = await ready("evidence-list");
+  expect(item("evidence-account")).toHaveTextContent("a".repeat(16));
+  expect(list.children[2]).toHaveTextContent("Credential v3");
+  expect(list.children[2]).toHaveTextContent("another credential for this account");
+  expect(item("schedule")).toBeEnabled();
+  expect(absent("rotation")).toBeNull();
+  expect(queries().at(-1).evidence.slotRef).toBe("b".repeat(64));
+  fireEvent.change(item("provider"), { target: { value: "codex" } });
+  expect(absent("evidence")).toBeNull();
+  click("read");
+  await ready("rotation");
+  click("evidence-target");
+  await ready("evidence-list");
+  expect(item("evidence-account")).toHaveTextContent("codex");
+  expect(item("unschedule")).toBeEnabled();
+  expect(queries().every((r) => !r.activate && !r.rotate && !r.recheck)).toBe(true);
+});
+
+it("withdraws details on Escape outside IME and restores focus without closing settings", async () => {
+  await open();
+  click("evidence-active");
+  await ready("evidence-list");
+  const close = item("evidence-close");
+  close.focus();
+  fireEvent.keyDown(close, { key: "Escape", isComposing: true });
+  fireEvent.keyDown(close, { key: "Escape", keyCode: 229 });
+  expect(item("evidence-list")).toBeVisible();
+  fireEvent.keyDown(close, { key: "Escape" });
+  expect(absent("evidence-list")).toBeNull();
+  expect(item("evidence-active")).toHaveFocus();
+  expect(item("read")).toBeEnabled();
+  expect(queries()).toHaveLength(2);
+});
+
+it("discards a late projection after withdrawal, switching target, capability loss or a Vault transition", async () => {
+  await open();
+  for (const action of ["dismiss", "select", "capability", "vault"]) {
+    let complete!: () => void;
+    invoke.mockImplementationOnce(async (cmd, args) => {
+      const response = await invokeOrchestration(cmd, args);
+      return new Promise((resolve) => { complete = () => resolve(response); });
+    });
+    await act(async () => { click("evidence-active"); });
+    expect(item("evidence-active")).toBeDisabled();
+    const caps = fleet.getState().capabilities;
+    if (action === "dismiss") click("evidence-close");
+    if (action === "select") choose();
+    if (action === "capability") act(() => fleet.setState({ capabilities: caps.filter((v) => v !== "provider.accountEvidence") }));
+    if (action === "vault") act(() => vault.setState({ securityEpoch: 11, transitionPending: true }));
+    await act(async () => complete());
+    expect(absent("evidence-list")).toBeNull();
+    expect(absent("evidence-account")).toBeNull();
+    if (action === "capability") {
+      expect(absent("evidence")).toBeNull();
+      act(() => fleet.setState({ capabilities: caps }));
+    }
+  }
+  expect(absent("read")).toBeNull();
+});
+
+it("refuses a stale next page, clears old data and permits a new read from the first turn", async () => {
+  await open("account-review", "stale");
+  click("evidence-active");
+  await ready("evidence-next");
+  click("evidence-next");
+  expect(await ready("evidence-error")).toHaveTextContent("Refresh signed accounts");
+  expect(absent("evidence-list")).toBeNull();
+  expect(absent("evidence-next")).toBeNull();
+  click("read");
+  await ready("evidence-active");
+  click("evidence-active");
+  expect(await ready("evidence-count")).toHaveTextContent("1–8 of 9");
+  expect(queries().at(-1).evidence.cursor).toBeNull();
+});
+
+it("will not show a wrong login, invalid fixed point, duplicate turn, hidden credential or inconsistent settlement", async () => {
+  await open();
+  const corrupt: Array<(page: AccountPage) => void> = [
+    (p) => { p.generation = "old"; }, (p) => { p.provider = "codex"; },
+    (p) => { p.review = "8".repeat(64); }, (p) => { p.slotRef = "b".repeat(64); },
+    (p) => { p.accountAlias = "b".repeat(16); }, (p) => { p.items[1].turnRef = p.items[0].turnRef; },
+    (p) => { p.items[0].maxHoldNano = "-1"; }, (p) => { p.items[2].settledNano = "1"; },
+    (p) => { p.items[1].records = 1; }, (p) => { p.items[0].heldScopes = 3; },
+    (p) => { p.items[0].sameCredential = true; }, (p) => { p.items[2].invoice!.currency = "ZZZ"; },
+    (p) => { p.items[0].invoice!.revision = "0"; }, (p) => { p.next!.offset = 9; },
+    (p) => { p.items[0].invoice!.totalNano = "01"; }, (p) => { p.items[0].invoice!.budgetNano = "-1"; },
+    (p) => { Object.assign(p.items[1], { identity: "credential" }); }, (p) => { p.items.pop(); },
+  ];
+  for (const mutate of corrupt) {
+    invoke.mockImplementationOnce(async (cmd, args) => {
+      const page = await invokeOrchestration<AccountPage>(cmd, args);
+      mutate(page);
+      return page;
+    });
+    click("evidence-active");
+    await ready("evidence-error");
+    expect(absent("evidence-list")).toBeNull();
+  }
+  click("evidence-active");
+  await waitFor(() => expect(item("evidence-list").children).toHaveLength(8));
+  expect(queries().every((r) => !r.activate && !r.rotate && !r.recheck)).toBe(true);
+});
+
+it("preserves the original settings surface if the capability is absent", async () => {
+  await open("account-review", "0");
+  choose();
+  expect(item("select")).toBeEnabled();
+  expect(absent("evidence")).toBeNull();
+  expect(queries()).toHaveLength(1);
+});
