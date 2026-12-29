@@ -9,7 +9,10 @@ use super::{
 use crate::orchestration::{
     billing_admission::{Login, proof_key},
     billing_identity::reservation_witness,
-    billing_receipts::{Statement, amount, entitlement::Balance},
+    billing_receipts::{
+        Statement, amount,
+        entitlement::{Balance, ledger::Latest},
+    },
 };
 use rusqlite::params;
 use serde_json::{Value, json};
@@ -17,6 +20,9 @@ use std::{collections::BTreeMap, path::Path};
 
 #[cfg(target_os = "linux")]
 use crate::orchestration::provider_accounts::lineage;
+
+#[path = "shared_cycles.rs"]
+mod shared_cycles;
 
 const MAX_LOGINS: usize = 8;
 
@@ -37,6 +43,7 @@ struct Member {
 pub(in super::super) struct Book {
     logins: BTreeMap<i64, Member>,
     cycles: BTreeMap<String, i64>,
+    history: Option<shared_cycles::History>,
     latest: Option<i64>,
 }
 
@@ -102,6 +109,17 @@ fn dispatch(id: &str) -> [u8; 32] {
 }
 
 impl Book {
+    pub(in super::super) fn new(shared: bool) -> Self {
+        Self {
+            history: shared.then(shared_cycles::History::default),
+            ..Self::default()
+        }
+    }
+
+    pub(in super::super) fn shared_cycles(&self) -> bool {
+        self.history.is_some()
+    }
+
     pub(in super::super) fn add(
         &mut self,
         s: &OrchestrationStore,
@@ -111,14 +129,19 @@ impl Book {
         let generation = bill.identity.generation;
         if generation <= 0
             || self.logins.len() >= MAX_LOGINS && !self.logins.contains_key(&generation)
-            || self
-                .cycles
-                .insert(Balance::statement_cycle(bill)?, generation)
-                .is_some_and(|old| old != generation)
         {
             return Err(changed());
         }
         let paid = capture(s, bill, claim)?;
+        if let Some(history) = &mut self.history {
+            history.add(bill)?;
+        } else if self
+            .cycles
+            .insert(Balance::statement_cycle(bill)?, generation)
+            .is_some_and(|old| old != generation)
+        {
+            return Err(changed());
+        }
         let item = self.logins.entry(generation).or_insert_with(|| Member {
             login: paid.login.clone(),
             first: paid.created,
@@ -159,17 +182,36 @@ impl Book {
 
     pub(in super::super) fn report(
         &mut self,
+        owner: &OrchestrationService,
+        lease: &Lease,
+        report: &Latest,
+    ) -> Result<[u8; 32]> {
+        if self.shared_cycles() {
+            return self.shared_report(owner, lease, report);
+        }
+        let b = &report.balance;
+        if self
+            .cycles
+            .remove(&b.cycle())
+            .is_some_and(|n| n != b.identity.generation)
+        {
+            return Err(changed());
+        }
+        let s = owner.store_guard()?;
+        lease.check(owner)?;
+        self.attest(&s, b, true)
+    }
+
+    fn attest(
+        &mut self,
         s: &OrchestrationStore,
         b: &Balance,
+        count_period: bool,
     ) -> Result<[u8; 32]> {
         let generation = b.identity.generation;
         let item = self.logins.get_mut(&generation).ok_or_else(changed)?;
         if item.login.identity != b.identity
             || self.latest.is_some_and(|prior| prior > generation)
-            || self
-                .cycles
-                .remove(&b.cycle())
-                .is_some_and(|n| n != generation)
             || item
                 .dispatches
                 .get(&dispatch(&b.dispatch_id))
@@ -184,7 +226,7 @@ impl Book {
             return Err(changed());
         }
         item.last = item.last.max(b.issued_at_ms);
-        item.reports += 1;
+        item.reports += usize::from(count_period);
         self.latest = Some(generation);
         Ok(fingerprint(&witness))
     }
@@ -228,8 +270,14 @@ impl Book {
                 "dispatches":m.dispatches.len(),"turns":m.turns,"reports":m.reports,
                 "netNano":m.net.to_string(),"coveredNano":m.covered.to_string()})
         }).collect::<Vec<_>>();
+        let periods = self
+            .history
+            .as_ref()
+            .map(shared_cycles::History::complete)
+            .transpose()?;
         let proof = fingerprint(&json!([chain.digest, guard.proof(), rows]));
         Ok(Review {
+            periods,
             proof,
             rows,
             gate: Gate { guard },
@@ -250,11 +298,15 @@ impl Book {
 pub(in super::super) struct Review {
     proof: [u8; 32],
     rows: Vec<Value>,
+    periods: Option<shared_cycles::Periods>,
     gate: Gate,
 }
 
 impl Review {
     pub(super) fn extend(&self, prior: &str) -> String {
+        if let Some(periods) = &self.periods {
+            return periods.extend(prior, &self.proof);
+        }
         hex::encode(fingerprint(&json!([
             "taomni.subscription.account-project-rotations.v1",
             prior,
@@ -285,6 +337,9 @@ impl Review {
         choice["rotationConsents"] = json!(consents);
         response["boundary"]["receipt"]["logins"] = json!(self.rows.len());
         response["boundary"]["logins"] = json!(self.rows);
+        if let Some(periods) = self.periods {
+            periods.bind(review, choice, response, audit);
+        }
         audit["loginReviews"] = json!(digests);
         audit["receipt"] = response["boundary"]["receipt"].clone();
         self.gate

@@ -1,5 +1,5 @@
 import type { LocalTerms } from "../../lib/orchestration/periodRollover";
-import { confirmLocal, localExample, localMode, localWindows } from "./orchestrationLocalPeriod";
+import { confirmLocal, localExample, localMode, localScopes, localWindows } from "./orchestrationLocalPeriod";
 import { projectBudgetHistory } from "./orchestrationBudgetHistory";
 
 // Explicit browser-only Run Tools fixture. The normal preview denies budget
@@ -94,6 +94,7 @@ type Scan = {
   allRuns?: true;
   allProjects?: true;
   allRotations?: true;
+  includeSharedCycles?: true;
   ticket: string;
   checked: number;
   turns: number;
@@ -208,15 +209,7 @@ function sourceExample(current: Scan) {
 
 export function periodExample(operation: Record<string, unknown>) {
   if (!budgetRenewalFixtureActive() || !bulk()) throw new Error();
-  const multiple = !!accountPeriod()?.startsWith("runs-projects");
-  const changed = !!accountPeriod()?.startsWith("runs-projects-rotations");
-  const rotations = changed && operation.type === "beginAccountProjectRotations"
-    && operation.allRotations === true && operation.allProjects === true;
-  if (!rotations && "allRotations" in operation) throw new Error();
-  const projects = rotations || (multiple && operation.type === "beginAccountProjects" && operation.allProjects === true);
-  if (!projects && "allProjects" in operation) throw new Error();
-  const shared = projects || (!!accountPeriod()?.startsWith("runs") && operation.type === "beginAccountRuns");
-  const account = shared || (!!accountPeriod() && operation.type === "beginAccount");
+  const { multiple, changed, together, split, rotations, projects, shared, account } = localScopes(operation, accountPeriod());
   if (account || operation.type === "begin" || (sources() && operation.type === "beginSources")
     || (sources() && localMode() && operation.type === "beginLocal")) {
     const key = String(operation.scopeKey);
@@ -238,6 +231,7 @@ export function periodExample(operation: Record<string, unknown>) {
       const count = accountPeriod()?.endsWith("bulk") ? 130 : shared || terms.carryReview ? 3 : 1;
       scan = { ...header, ...(account ? { accountScope: true as const } : {}), ...(shared ? { allRuns: true as const } : {}),
         ...(projects ? { allProjects: true as const } : {}), ...(rotations ? { allRotations: true as const } : {}),
+        ...(split ? { includeSharedCycles: true as const } : {}),
         turns: account ? count : key === scopeKey ? 3 : 133, localPeriod: true,
         ticket: crypto.randomUUID(), checked: 0, expiresAtMs: Date.now() + 300000 };
       return { ...scan, status: "scanning", limit: 1024 };
@@ -266,6 +260,12 @@ export function periodExample(operation: Record<string, unknown>) {
   scan.checked = Math.min(scan.turns, scan.checked + 16);
   if (scan.checked < scan.turns) return { ...scan, status: "scanning", limit: 1024 };
   if (scan.localPeriod && localTerms) {
+    if (together && scan.allRotations && !scan.includeSharedCycles) {
+      const { scopeKey, target, renewalReview, turns } = scan;
+      scan = undefined;
+      return { scopeKey, target, renewalReview, turns, localPeriod: true, allRuns: true,
+        accountScope: true, allProjects: true, allRotations: true, status: "absent", limit: 1024 };
+    }
     if (changed && scan.allProjects && !scan.allRotations) {
       const { scopeKey, target, renewalReview, turns } = scan;
       scan = undefined;
@@ -281,7 +281,8 @@ export function periodExample(operation: Record<string, unknown>) {
     const boundary = localExample(scan, localTerms);
     if (localMode() === "stale" && !localStale) {
       localStale = true;
-      if (boundary.logins) boundary.logins[1].activatedAtMs = boundary.logins[0].expiresAtMs - 1;
+      if (boundary.cycleReviews) boundary.cycleReviews[0].portions[1].firstRevision = "5";
+      else if (boundary.logins) boundary.logins[1].activatedAtMs = boundary.logins[0].expiresAtMs - 1;
       else boundary.accounts[0].reports[1].startMs++;
     }
     return { ...scan, status: "ready", limit: 1024, boundary };

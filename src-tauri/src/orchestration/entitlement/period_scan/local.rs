@@ -145,11 +145,9 @@ impl Reports {
                 let s = owner.store_guard()?;
                 lease.check(owner)?;
                 let report = issued.check(&s)?;
-                if let Some(rotations) = runs.as_deref_mut().and_then(super::Ledger::rotations_mut)
+                if runs.as_deref().and_then(super::Ledger::rotations).is_none()
+                    && let Some(expected) = runs.as_deref().and_then(super::Ledger::login)
                 {
-                    self.signatures
-                        .update(rotations.report(&s, &report.balance)?);
-                } else if let Some(expected) = runs.as_deref().and_then(super::Ledger::login) {
                     let balance = &report.balance;
                     if crate::orchestration::billing_admission::proof_key(&balance.identity)?
                         != expected
@@ -168,6 +166,10 @@ impl Reports {
                 }
                 report
             };
+            if let Some(rotations) = runs.as_deref_mut().and_then(super::Ledger::rotations_mut) {
+                self.signatures
+                    .update(rotations.report(owner, lease, &report)?);
+            }
             let b = report.balance;
             if b.series() != origin.series
                 || b.currency != origin.currency

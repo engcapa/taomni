@@ -1,9 +1,25 @@
 import type { LocalOffer, LocalTerms } from "../../lib/orchestration/periodRollover";
 import type { BillingWindow, WindowComparison } from "../../lib/orchestration/periodWindows";
 
-type Scan = { accountScope?: true; allRuns?: true; allProjects?: true; allRotations?: true; turns: number; ticket: string; scopeKey: string; target: Record<string, unknown> };
+type Scan = { accountScope?: true; allRuns?: true; allProjects?: true; allRotations?: true; includeSharedCycles?: true; turns: number; ticket: string; scopeKey: string; target: Record<string, unknown> };
 
 export const localMode = () => new URLSearchParams(window.location.search).get("localPeriod");
+
+export function localScopes(operation: Record<string, unknown>, mode: string | null) {
+  const multiple = !!mode?.startsWith("runs-projects");
+  const changed = !!mode?.startsWith("runs-projects-rotations");
+  const together = !!mode?.startsWith("runs-projects-rotations-cycles");
+  const split = together && operation.type === "beginAccountSharedCycles" && operation.includeSharedCycles === true;
+  if (!split && "includeSharedCycles" in operation) throw new Error();
+  const rotations = changed && (split || operation.type === "beginAccountProjectRotations")
+    && operation.allRotations === true && operation.allProjects === true;
+  if (!rotations && "allRotations" in operation) throw new Error();
+  const projects = rotations || (multiple && operation.type === "beginAccountProjects" && operation.allProjects === true);
+  if (!projects && "allProjects" in operation) throw new Error();
+  const shared = projects || (!!mode?.startsWith("runs") && operation.type === "beginAccountRuns");
+  const account = shared || (!!mode && operation.type === "beginAccount");
+  return { multiple, changed, together, split, rotations, projects, shared, account };
+}
 
 // Browser-only examples. Dates and balances are deliberately independent.
 export function localWindows(scan: Scan): WindowComparison {
@@ -28,6 +44,9 @@ export function localWindows(scan: Scan): WindowComparison {
     throughReportNano: "500000001", usedNano: "500000001", remainingNano: "500000000", grantedNano: "1000000001",
     comparison: "equal", differenceNano: "0",
   };
+  if (scan.includeSharedCycles) {
+    return { accounts: 1, occurrences: null, windows: [{ ...second, turns: scan.turns, startMs: Date.UTC(2019, 11, 1) }] };
+  }
   if (scan.allRotations) {
     const transition = Date.UTC(2019, 11, 15);
     return { accounts: 1, occurrences: null, windows: [
@@ -61,17 +80,35 @@ export function localExample(scan: Scan, terms: LocalTerms): LocalOffer {
       ],
     };
   });
+  const retired = Date.UTC(2019, 11, 14);
   const logins = scan.allRotations ? [
     { credentialGeneration: "3", active: false, scheduledAtMs: null, activatedAtMs: null,
       expiresAtMs: Date.UTC(2019, 11, 15), firstUseMs: Date.UTC(2019, 11, 3),
-      lastEvidenceMs: accounts[0].reports[0].issuedAtMs, turns: scan.turns - 1, dispatches: 1, reports: 1,
+      lastEvidenceMs: scan.includeSharedCycles ? retired + 1000 : accounts[0].reports[0].issuedAtMs, turns: scan.turns - 1, dispatches: 1, reports: 1,
       netNano: "1000000000", coveredNano: "400000001", review: key + "5".repeat(32) },
     { credentialGeneration: "4", active: true, scheduledAtMs: Date.UTC(2019, 11, 12),
       activatedAtMs: Date.UTC(2019, 11, 15) + 1000, expiresAtMs: Date.UTC(2099, 1, 1),
-      firstUseMs: Date.UTC(2019, 11, 20), lastEvidenceMs: accounts[1].reports[1].issuedAtMs,
+      firstUseMs: Date.UTC(2019, 11, 20), lastEvidenceMs: accounts[scan.includeSharedCycles ? 0 : 1].reports[1].issuedAtMs,
       turns: 1, dispatches: 1, reports: 2, netNano: "249999999", coveredNano: "100000000", review: key + "6".repeat(32) },
   ] : undefined;
-  if (logins) {
+  let cycleReviews: LocalOffer["cycleReviews"];
+  if (logins && scan.includeSharedCycles) {
+    const [period, next] = accounts[0].reports;
+    next.usedNano = "0";
+    next.remainingNano = next.grantedNano;
+    cycleReviews = [
+      { startMs: period.startMs, endMs: period.endMs, review: key + "a".repeat(32), portions: [
+        { credentialGeneration: "3", firstRevision: "1", revision: "3", observedAtMs: retired, issuedAtMs: retired + 1000,
+          turns: scan.turns - 1, netNano: "1000000000", coveredNano: "400000001", usedNano: "400000001", remainingNano: "600000000" },
+        { credentialGeneration: "4", firstRevision: "4", revision: period.revision, observedAtMs: period.observedAtMs, issuedAtMs: period.issuedAtMs,
+          turns: 1, netNano: "249999999", coveredNano: "100000000", usedNano: period.usedNano, remainingNano: period.remainingNano },
+      ] },
+      { startMs: next.startMs, endMs: next.endMs, review: key + "b".repeat(32), portions: [
+        { credentialGeneration: "4", firstRevision: "1", revision: next.revision, observedAtMs: next.observedAtMs, issuedAtMs: next.issuedAtMs,
+          turns: 0, netNano: "0", coveredNano: "0", usedNano: "0", remainingNano: next.remainingNano },
+      ] },
+    ];
+  } else if (logins) {
     const successor = accounts.pop()!;
     successor.reports[1].endMs = Date.UTC(2099, 0, 1);
     accounts[0].reports.splice(1, 1, ...successor.reports);
@@ -90,14 +127,14 @@ export function localExample(scan: Scan, terms: LocalTerms): LocalOffer {
     { ...(projects ? { projectAlias: second, leadAgent: "codex" as const } : {}), runId: "run-billing-2", state: "settled" as const, turns: 1, netNano: "249999999",
       coveredNano: "100000000", review: key + "8".repeat(32) },
   ] : undefined;
-  const receipt = { ...(logins ? { logins: logins.length } : {}), ...(projects ? { projects: projects.length } : {}), ...(runs ? { runs: runs.length } : {}), ...(scan.accountScope ? { accountScope: true as const } : {}),
+  const receipt = { ...(cycleReviews ? { sharedCycles: 1, revisions: 9 } : {}), ...(logins ? { logins: logins.length } : {}), ...(projects ? { projects: projects.length } : {}), ...(runs ? { runs: runs.length } : {}), ...(scan.accountScope ? { accountScope: true as const } : {}),
     review, turns: scan.turns, accounts: accounts.length, reports: accounts.reduce((sum, row) => sum + row.reports.length, 0), held: terms.carryReview ? 2 : 0,
     resetAtMs: terms.resetAtMs, limitNano: terms.limitNano };
-  return { review, terms: { ...terms }, comparison, accounts, receipt, ...(logins ? { logins } : {}), ...(projects ? { projects } : {}), ...(runs ? { runs } : {}) };
+  return { review, terms: { ...terms }, comparison, accounts, receipt, ...(cycleReviews ? { cycleReviews } : {}), ...(logins ? { logins } : {}), ...(projects ? { projects } : {}), ...(runs ? { runs } : {}) };
 }
 
 export function confirmLocal(scan: Scan, signed: Record<string, unknown>, terms: LocalTerms) {
-  const { review, comparison, accounts, runs, projects, logins } = localExample(scan, terms);
+  const { review, comparison, accounts, runs, projects, logins, cycleReviews } = localExample(scan, terms);
   const target = scan.target;
   const expected = {
     ...target, ...(target.trigger ? { coverage: { occurrences: comparison.occurrences, turns: scan.turns } } : {}),
@@ -111,6 +148,9 @@ export function confirmLocal(scan: Scan, signed: Record<string, unknown>, terms:
     })) } : {}),
     ...(logins ? { allRotations: true, rotationConsents: logins.map((row) => ({
       credentialGeneration: row.credentialGeneration, review: row.review, confirmed: true,
+    })) } : {}),
+    ...(cycleReviews ? { includeSharedCycles: true, cycleConsents: cycleReviews.map(({ startMs, endMs, review }) => ({
+      startMs, endMs, review, confirmed: true,
     })) } : {}),
     review, confirmed: true, batch: { ticket: scan.ticket, turns: scan.turns }, localPeriod: terms,
     accountConsents: accounts.map(({ accountAlias, review: digest }) => ({ accountAlias, review: digest, confirmed: true })),

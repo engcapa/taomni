@@ -118,3 +118,115 @@ fn r556_rotation_history_preserves_the_original_anchor_and_cancellation_scope() 
     assert!(op(&d, other).is_err());
     fx::preserved(&d);
 }
+
+fn shared_request(d: &Data) -> Value {
+    let mut action = requested(d);
+    action["type"] = json!("beginAccountSharedCycles");
+    action["includeSharedCycles"] = json!(true);
+    action
+}
+
+#[test]
+fn r586_shared_period_review_is_an_independent_scope_without_client_supplied_evidence() {
+    let (d, _) = fx::data(1, OTHER, "Codex");
+    let start = shared_request(&d);
+    let decode = |operation: Value| {
+        serde_json::from_value::<Request>(
+            json!({"generation":"generation-a","action":{"type":"periodScan","operation":operation}}),
+        )
+    };
+    assert!(decode(start.clone()).is_ok());
+    for key in ["allProjects", "allRotations", "includeSharedCycles"] {
+        let mut changed = start.clone();
+        changed.as_object_mut().unwrap().remove(key);
+        assert!(decode(changed.clone()).is_err());
+        changed[key] = json!(false);
+        assert!(op(&d, changed).is_err());
+    }
+    for key in [
+        "cycleConsents",
+        "cycleReviews",
+        "reports",
+        "logins",
+        "issuer",
+        "account",
+        "credentialGeneration",
+        "contributions",
+        "slot",
+    ] {
+        let mut injected = start.clone();
+        injected[key] = json!("forged");
+        assert!(decode(injected).is_err(), "{key}");
+    }
+    for old in [
+        "beginAccountProjectRotations",
+        "beginAccountProjects",
+        "beginAccountRuns",
+        "beginAccount",
+        "beginLocal",
+    ] {
+        let mut mixed = start.clone();
+        mixed["type"] = json!(old);
+        assert!(decode(mixed).is_err(), "{old}");
+    }
+    let prior = fx::preview(&d);
+    assert!(prior.get("includeSharedCycles").is_none());
+    let mut invalid = fx::approved(&d, &prior);
+    invalid["subscriptionBoundary"]["includeSharedCycles"] = json!(true);
+    invalid["subscriptionBoundary"]["cycleConsents"] = json!([]);
+    assert!(!d.send("main", "budget.set", invalid).ok);
+    fx::denied(&d, start);
+    assert!(d.send("main", "budget.set", fx::decision(&d)).ok);
+}
+
+#[test]
+fn r586_one_alias_and_two_signed_charges_cannot_replace_each_original_login_checkpoint() {
+    let (d, _) = fx::seed_anchor(1);
+    let mut identity = d.f.identity();
+    identity["generation"] = json!(4);
+    identity["proofId"] = json!("replacement-proof");
+    fx::contribute(&d, OTHER, "Codex", &identity);
+    update(&d, 14);
+    fx::denied(&d, shared_request(&d));
+    fx::denied(&d, requested(&d));
+    fx::preserved(&d);
+}
+
+#[test]
+fn r586_shared_cycle_pages_are_private_cancellable_and_rejected_after_an_issuer_change() {
+    let (d, _) = fx::data(18, OTHER, "Codex");
+    #[cfg(not(target_os = "linux"))]
+    assert!(op(&d, shared_request(&d)).is_err());
+    #[cfg(target_os = "linux")]
+    {
+        let open = || {
+            let progress = op(&d, shared_request(&d)).unwrap();
+            let page = step(&d, &progress).unwrap();
+            assert_eq!(page["checked"], 16);
+            for key in [
+                "allProjects",
+                "allRotations",
+                "allRuns",
+                "includeSharedCycles",
+            ] {
+                assert_eq!(page[key], true);
+            }
+            for key in ["boundary", "review", "cycleReviews", "logins", "projects"] {
+                assert!(page.get(key).is_none());
+            }
+            page
+        };
+        let page = open();
+        assert_eq!(
+            op(&d, json!({"type":"cancel","ticket":page["ticket"]})).unwrap()["status"],
+            "cancelled"
+        );
+        assert!(step(&d, &page).is_err());
+        let page = open();
+        d.f.pin(true);
+        assert!(step(&d, &page).is_err());
+        d.f.pin(false);
+        assert!(step(&d, &page).is_err());
+    }
+    fx::preserved(&d);
+}

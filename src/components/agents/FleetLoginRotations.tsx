@@ -1,9 +1,11 @@
 import { useT } from "../../lib/i18n";
 import type { FundedLogin } from "../../lib/orchestration/accountRotationCoverage";
+import type { CycleReview } from "../../lib/orchestration/sharedCycleCoverage";
 import { usd } from "./budgetPeriod";
 
 type Props = {
   logins: FundedLogin[];
+  cycles?: CycleReview[];
   currency: string;
   reports: { startMs: number; endMs: number }[];
   approved: string[];
@@ -13,10 +15,17 @@ type Props = {
 
 const utc = (time: number) => new Date(time).toISOString();
 
-export function FleetLoginRotations({ logins, currency, reports, approved, allRotations, onChange }: Props) {
+export function FleetLoginRotations({ logins, cycles, currency, reports, approved, allRotations, onChange }: Props) {
   const t = useT();
   const amount = (nano: string) => currency + " " + usd(nano);
   const periods = (index: number) => {
+    if (cycles) {
+      const login = logins[index].credentialGeneration;
+      const funded = cycles.filter((row) => row.portions.some((point) => point.credentialGeneration === login));
+      return t("orchestration.fundedLoginPeriods", {
+        start: utc(funded[0].startMs), end: utc(funded[funded.length - 1].endMs),
+      });
+    }
     const from = logins.slice(0, index).reduce((total, row) => total + row.reports, 0);
     const last = from + logins[index].reports - 1;
     return t("orchestration.fundedLoginPeriods", {
@@ -46,7 +55,7 @@ export function FleetLoginRotations({ logins, currency, reports, approved, allRo
         </span>
         <span className="block">{periods(index)}</span>
         <span className="block">
-          {t("orchestration.fundedLoginAmounts", {
+          {t(cycles ? "orchestration.sharedCycleLoginAmounts" : "orchestration.fundedLoginAmounts", {
             dispatches: record.dispatches, turns: record.turns, reports: record.reports,
             net: amount(record.netNano), covered: amount(record.coveredNano),
           })}
@@ -56,7 +65,7 @@ export function FleetLoginRotations({ logins, currency, reports, approved, allRo
     <label className="flex min-h-6 items-start gap-2">
       <input type="checkbox" className="taomni-checkbox" checked={allRotations} data-testid="fleet-account-logins-consent"
         onChange={(event) => onChange(approved, event.target.checked)} />
-      {t("orchestration.fundedLoginConsent")}
+      {t(cycles ? "orchestration.sharedCycleLoginConsent" : "orchestration.fundedLoginConsent")}
     </label>
   </fieldset>;
 }

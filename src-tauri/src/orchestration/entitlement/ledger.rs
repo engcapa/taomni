@@ -144,6 +144,25 @@ pub(super) fn capture(s: &OrchestrationStore, cycle: &str) -> Result<Option<Capt
     Ok(current.map(Captured))
 }
 
+// A shared subscription keeps one signed revision stream per issuer cycle.
+// Use its unique (cycle_ref, revision) index, never a similarly named account.
+pub(super) fn capture_revision(
+    s: &OrchestrationStore,
+    cycle: &str,
+    revision: i64,
+) -> Result<Captured> {
+    s.conn
+        .query_row(
+            &format!("{SELECT} AND b.cycle_ref=?2 AND b.revision=?3"),
+            params![s.generation(), cycle, revision],
+            Fact::from,
+        )
+        .optional()
+        .map_err(|_| invalid())?
+        .map(Captured)
+        .ok_or_else(changed)
+}
+
 pub(super) struct Change {
     pub summary: Value,
     pub digest: [u8; 32],

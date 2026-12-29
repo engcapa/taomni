@@ -321,6 +321,8 @@ impl OrchestrationStore {
                 "billing.accountProjectsRollover".into(),
                 #[cfg(target_os = "linux")]
                 "billing.accountProjectRotations".into(),
+                #[cfg(target_os = "linux")]
+                "billing.accountSharedCycles".into(),
                 "p3.controls".into(),
                 "run.tools".into(),
                 #[cfg(unix)]

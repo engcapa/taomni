@@ -185,9 +185,10 @@ fn decide(d: &Data, reset: i64) -> Value {
     approval
 }
 
-#[test]
-#[ignore = "Hosted Linux with private signed credential documents and a real scheduler transition"]
-fn native_agent_cross_project_login_rotation_rechecks_the_original_private_documents() {
+#[path = "subscription_shared_hosted.rs"]
+mod shared;
+
+fn rotation_fixture(shared: bool) -> (Data, i64, PathBuf, PathBuf) {
     assert_eq!(std::env::var("GITHUB_ACTIONS").as_deref(), Ok("true"));
     let folder = tempfile::tempdir().unwrap();
     let profile = folder.path().canonicalize().unwrap().join("profile");
@@ -218,7 +219,14 @@ fn native_agent_cross_project_login_rotation_rechecks_the_original_private_docum
             Ok(())
         })
         .unwrap();
-    let (run, previous) = contribute(&owner, &f, &old, "first", start, deadline);
+    let (run, previous) = contribute(
+        &owner,
+        &f,
+        &old,
+        "first",
+        start,
+        if shared { end } else { deadline },
+    );
     let initial = choose(&owner, json!({}));
     assert_eq!(initial["items"][1]["rotateAtMs"], deadline);
     let scheduled = choose(
@@ -228,7 +236,20 @@ fn native_agent_cross_project_login_rotation_rechecks_the_original_private_docum
     );
     assert_eq!(scheduled["rotationReceipt"]["atMs"], deadline);
     after(deadline);
-    let (_, next) = contribute(&owner, &f, &next, "second", deadline, end);
+    let (_, mut next) = contribute(
+        &owner,
+        &f,
+        &next,
+        "second",
+        if shared { start } else { deadline },
+        end,
+    );
+    if shared {
+        next["reportId"] = previous["reportId"].clone();
+        next["revision"] = json!(2);
+        next["usedNano"] = json!("14");
+        next["remainingNano"] = json!("86");
+    }
     assert_eq!(
         choose(&owner, json!({}))["items"][0]["credentialGeneration"],
         "4"
@@ -245,6 +266,14 @@ fn native_agent_cross_project_login_rotation_rechecks_the_original_private_docum
     d.pair();
     after(reset);
     assert_eq!(status(&d)["settledNano"], "20");
+    (d, reset, original, live)
+}
+
+#[test]
+#[ignore = "Hosted Linux with private signed credential documents and a real scheduler transition"]
+fn native_agent_cross_project_login_rotation_rechecks_the_original_private_documents() {
+    let (d, reset, original, live) = rotation_fixture(false);
+    let profile = d.owner.data_dir().unwrap();
     // The retired secret may be gone. The independently signed proof is
     // still required and replacing even identical bytes revokes this ticket.
     std::fs::remove_file(original.join("credential.json")).unwrap();

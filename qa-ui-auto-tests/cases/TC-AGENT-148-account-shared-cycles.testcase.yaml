@@ -1,0 +1,772 @@
+id: TC-AGENT-148
+title: Review one signed allowance across approved login changes within a billing period
+description: In the main Run Tools window, review a shared local account budget after two login generations funded one issuer
+  period. Verify the separate contribution and cumulative balance, an unused following period, correction rejection and explicit
+  renewal. This browser fixture never changes a login or makes an external payment.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 210
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=budget-renewal&signedCycle=sources-mismatch&accountPeriod=runs-projects-rotations-cycles&localPeriod=1
+- vault_first_run: qa-agent-148
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-run-tools"]'
+- wait_for: '[data-testid="fleet-budget-target"]'
+- assert_focus_on: '[data-testid="fleet-limit"]'
+- select_option:
+    selector: '[data-testid="fleet-budget-target"]'
+    value: composite
+- wait_for: '[data-testid="fleet-composite-policy"]'
+- select_option:
+    selector: '[data-testid="fleet-composite-policy"]'
+    value: acct:demo|src:codex|env:local|run:*|reset:1546300800000
+- assert_text:
+    selector: '[data-testid="fleet-composite-selected"]'
+    contains: acct:demo|src:codex|env:local|run:*|reset:1546300800000
+- click: '[data-testid="fleet-budget-read"]'
+- assert_text:
+    selector: '[data-testid="fleet-account-projects-scope"]'
+    contains: same original login and issuer
+- assert_disabled: '[data-testid="fleet-shared-cycle-check"]'
+- fill:
+    selector: '[data-testid="fleet-limit"]'
+    value: '4'
+- assert_disabled: '[data-testid="fleet-shared-cycle-check"]'
+- fill:
+    selector: '[data-testid="fleet-budget-reset-date"]'
+    value: 2098-01-01T12:00
+- assert_text:
+    selector: '[data-testid="fleet-account-login-scope"]'
+    contains: 2 to 8 funded login generations
+- assert_text:
+    selector: '[data-testid="fleet-account-login-scope"]'
+    contains: Every change must have been scheduled and applied
+- assert_text:
+    selector: '[data-testid="fleet-account-cycle-scope"]'
+    contains: 32 periods and 64 revisions
+- press:
+    selector: '[data-testid="fleet-login-period-check"]'
+    key: Space
+- assert_text:
+    selector: '[data-testid="fleet-local-period-error"]'
+    contains: Could not verify this login history
+- assert_not_visible: '[data-testid="fleet-account-cycles"]'
+- assert_disabled: '[data-testid="fleet-budget-renew-confirm"]'
+- press:
+    selector: '[data-testid="fleet-shared-cycle-check"]'
+    key: Space
+- assert_text:
+    selector: '[data-testid="fleet-local-period-offer"]'
+    contains: Accounts 1 · Reports 2 · Turns 3 · Pending settlement 0
+- assert_text:
+    selector: '[data-testid="fleet-account-cycles"]'
+    contains: Periods 2 · with multiple logins 1 · signed revisions 9
+- assert_text:
+    selector: '[data-testid="fleet-account-cycles"]'
+    contains: Generation 3 · revisions 1–3 · turns 2 · net EUR 1 · credit for this login EUR 0.400000001
+- assert_text:
+    selector: '[data-testid="fleet-account-cycles"]'
+    contains: used this period EUR 0.400000001 · remaining EUR 0.6
+- assert_text:
+    selector: '[data-testid="fleet-account-cycles"]'
+    contains: Generation 4 · revisions 4–7 · turns 1 · net EUR 0.249999999 · credit for this login EUR 0.1
+- assert_text:
+    selector: '[data-testid="fleet-account-cycles"]'
+    contains: used this period EUR 0.500000001 · remaining EUR 0.5
+- assert_text:
+    selector: '[data-testid="fleet-account-cycles"]'
+    contains: Generation 4 · revisions 1–2 · turns 0 · net EUR 0 · credit for this login EUR 0
+- assert_text:
+    selector: '[data-testid="fleet-account-logins"]'
+    contains: Confirm earlier login · generation 3
+- assert_text:
+    selector: '[data-testid="fleet-account-logins"]'
+    contains: Confirm current login · generation 4
+- assert_focus_on: '[data-testid="fleet-local-period-account-1"]'
+- click: '[data-testid="fleet-local-period-account-1"]'
+- click: '[data-testid="fleet-account-run-1"]'
+- click: '[data-testid="fleet-account-run-2"]'
+- click: '[data-testid="fleet-account-projects-consent"]'
+- click: '[data-testid="fleet-account-runs-consent"]'
+- click: '[data-testid="fleet-account-project-2"]'
+- click: '[data-testid="fleet-account-project-1"]'
+- assert_disabled: '[data-testid="fleet-budget-renew-confirm"]'
+- click: '[data-testid="fleet-account-login-2"]'
+- assert_disabled: '[data-testid="fleet-budget-renew-confirm"]'
+- press:
+    selector: '[data-testid="fleet-account-login-1"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-budget-renew-confirm"]'
+- click: '[data-testid="fleet-account-logins-consent"]'
+- assert_disabled: '[data-testid="fleet-budget-renew-confirm"]'
+- press:
+    selector: '[data-testid="fleet-account-cycle-1"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-budget-renew-confirm"]'
+- click: '[data-testid="fleet-account-cycle-2"]'
+- assert_disabled: '[data-testid="fleet-budget-renew-confirm"]'
+- click: '[data-testid="fleet-account-cycles-consent"]'
+- click: '[data-testid="fleet-budget-renew-confirm"]'
+- assert_enabled: '[data-testid="fleet-budget-renew"]'
+- click: '[data-testid="fleet-account-cycle-1"]'
+- assert_disabled: '[data-testid="fleet-budget-renew"]'
+- click: '[data-testid="fleet-account-cycle-1"]'
+- click: '[data-testid="fleet-budget-renew-confirm"]'
+- click: '[data-testid="fleet-account-cycles-consent"]'
+- assert_disabled: '[data-testid="fleet-budget-renew"]'
+- click: '[data-testid="fleet-account-cycles-consent"]'
+- click: '[data-testid="fleet-budget-renew-confirm"]'
+- click: '[data-testid="fleet-budget-renew"]'
+- assert_text:
+    selector: '[data-testid="fleet-tools-result"]'
+    contains: New period saved
+- assert_text:
+    selector: '[data-testid="fleet-budget-history"]'
+    contains: $2.5
+- assert_not_visible: '[data-testid="fleet-budget-renew"]'
+- press:
+    selector: '[data-testid="fleet-tools-close"]'
+    key: Escape
+- assert_focus_on: '[data-testid="fleet-run-tools"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=budget-renewal&signedCycle=sources-mismatch&accountPeriod=runs-projects-rotations-cycles&localPeriod=stale&pendingTurns=1
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-run-tools"]'
+- wait_for: '[data-testid="fleet-budget-target"]'
+- select_option:
+    selector: '[data-testid="fleet-budget-target"]'
+    value: composite
+- wait_for: '[data-testid="fleet-composite-policy"]'
+- select_option:
+    selector: '[data-testid="fleet-composite-policy"]'
+    value: acct:demo|src:codex|env:local|run:*|reset:1546300800000
+- assert_text:
+    selector: '[data-testid="fleet-composite-selected"]'
+    contains: acct:demo|src:codex|env:local|run:*|reset:1546300800000
+- click: '[data-testid="fleet-budget-read"]'
+- fill:
+    selector: '[data-testid="fleet-limit"]'
+    value: '4'
+- fill:
+    selector: '[data-testid="fleet-budget-reset-date"]'
+    value: 2098-01-01T12:00
+- click: '[data-testid="fleet-shared-cycle-check"]'
+- assert_text:
+    selector: '[data-testid="fleet-local-period-error"]'
+    contains: Could not match every signed revision
+- assert_not_visible: '[data-testid="fleet-account-cycles"]'
+- assert_not_visible: '[data-testid="fleet-account-logins"]'
+- assert_disabled: '[data-testid="fleet-budget-renew-confirm"]'
+- click: '[data-testid="fleet-shared-cycle-check"]'
+- assert_text:
+    selector: '[data-testid="fleet-local-period-offer"]'
+    contains: Pending settlement 2
+- click: '[data-testid="fleet-local-period-account-1"]'
+- click: '[data-testid="fleet-account-run-1"]'
+- click: '[data-testid="fleet-account-run-2"]'
+- click: '[data-testid="fleet-account-projects-consent"]'
+- click: '[data-testid="fleet-account-runs-consent"]'
+- click: '[data-testid="fleet-account-project-2"]'
+- click: '[data-testid="fleet-account-project-1"]'
+- assert_disabled: '[data-testid="fleet-budget-renew-confirm"]'
+- click: '[data-testid="fleet-account-login-2"]'
+- assert_disabled: '[data-testid="fleet-budget-renew-confirm"]'
+- press:
+    selector: '[data-testid="fleet-account-login-1"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-budget-renew-confirm"]'
+- click: '[data-testid="fleet-account-logins-consent"]'
+- assert_disabled: '[data-testid="fleet-budget-renew-confirm"]'
+- press:
+    selector: '[data-testid="fleet-account-cycle-1"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-budget-renew-confirm"]'
+- click: '[data-testid="fleet-account-cycle-2"]'
+- assert_disabled: '[data-testid="fleet-budget-renew-confirm"]'
+- click: '[data-testid="fleet-account-cycles-consent"]'
+- assert_disabled: '[data-testid="fleet-budget-renew-confirm"]'
+- click: '[data-testid="fleet-local-period-carry"]'
+- click: '[data-testid="fleet-budget-renew-confirm"]'
+- assert_enabled: '[data-testid="fleet-budget-renew"]'
+- fill:
+    selector: '[data-testid="fleet-limit"]'
+    value: '6'
+- assert_text:
+    selector: '[data-testid="fleet-local-period-stale"]'
+    contains: Your terms changed
+- assert_not_visible: '[data-testid="fleet-account-cycles"]'
+- assert_disabled: '[data-testid="fleet-budget-renew"]'
+- press:
+    selector: '[data-testid="fleet-shared-cycle-check"]'
+    key: Space
+- assert_text:
+    selector: '[data-testid="fleet-local-period-offer"]'
+    contains: USD 6
+- click: '[data-testid="fleet-local-period-account-1"]'
+- click: '[data-testid="fleet-account-run-1"]'
+- click: '[data-testid="fleet-account-run-2"]'
+- click: '[data-testid="fleet-account-projects-consent"]'
+- click: '[data-testid="fleet-account-runs-consent"]'
+- click: '[data-testid="fleet-account-project-2"]'
+- click: '[data-testid="fleet-account-project-1"]'
+- assert_disabled: '[data-testid="fleet-budget-renew-confirm"]'
+- click: '[data-testid="fleet-account-login-2"]'
+- assert_disabled: '[data-testid="fleet-budget-renew-confirm"]'
+- press:
+    selector: '[data-testid="fleet-account-login-1"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-budget-renew-confirm"]'
+- click: '[data-testid="fleet-account-logins-consent"]'
+- assert_disabled: '[data-testid="fleet-budget-renew-confirm"]'
+- press:
+    selector: '[data-testid="fleet-account-cycle-1"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-budget-renew-confirm"]'
+- click: '[data-testid="fleet-account-cycle-2"]'
+- assert_disabled: '[data-testid="fleet-budget-renew-confirm"]'
+- click: '[data-testid="fleet-account-cycles-consent"]'
+- assert_disabled: '[data-testid="fleet-budget-renew-confirm"]'
+- click: '[data-testid="fleet-local-period-carry"]'
+- click: '[data-testid="fleet-budget-renew-confirm"]'
+- click: '[data-testid="fleet-budget-renew"]'
+- assert_text:
+    selector: '[data-testid="fleet-tools-result"]'
+    contains: Dispatch and resume remain blocked
+- press:
+    selector: '[data-testid="fleet-tools-close"]'
+    key: Escape
+- assert_focus_on: '[data-testid="fleet-run-tools"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=budget-renewal&signedCycle=sources-mismatch&accountPeriod=runs-projects-rotations-cycles-bulk&localPeriod=1
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-run-tools"]'
+- wait_for: '[data-testid="fleet-budget-target"]'
+- select_option:
+    selector: '[data-testid="fleet-budget-target"]'
+    value: composite
+- wait_for: '[data-testid="fleet-composite-policy"]'
+- select_option:
+    selector: '[data-testid="fleet-composite-policy"]'
+    value: acct:demo|src:codex|env:local|run:*|reset:1546300800000
+- assert_text:
+    selector: '[data-testid="fleet-composite-selected"]'
+    contains: acct:demo|src:codex|env:local|run:*|reset:1546300800000
+- click: '[data-testid="fleet-budget-read"]'
+- fill:
+    selector: '[data-testid="fleet-limit"]'
+    value: '4'
+- fill:
+    selector: '[data-testid="fleet-budget-reset-date"]'
+    value: 2098-01-01T12:00
+- press:
+    selector: '[data-testid="fleet-shared-cycle-check"]'
+    key: Space
+- wait_for: '[data-testid="fleet-local-period-continue"]'
+- assert_text:
+    selector: '[data-testid="fleet-local-period-progress"]'
+    contains: '130'
+- assert_not_visible: '[data-testid="fleet-account-cycles"]'
+- assert_not_visible: '[data-testid="fleet-account-logins"]'
+- click: '[data-testid="fleet-local-period-dismiss"]'
+- assert_focus_on: '[data-testid="fleet-shared-cycle-check"]'
+- click: '[data-testid="fleet-shared-cycle-check"]'
+- wait_for: '[data-testid="fleet-local-period-continue"]'
+- click: '[data-testid="fleet-local-period-continue"]'
+- assert_text:
+    selector: '[data-testid="fleet-local-period-offer"]'
+    contains: Turns 130
+- assert_text:
+    selector: '[data-testid="fleet-account-cycles"]'
+    contains: Generation 3 · revisions 1–3 · turns 129
+- press:
+    selector: '[data-testid="fleet-account-cycle-1"]'
+    key: Escape
+- assert_focus_on: '[data-testid="fleet-shared-cycle-check"]'
+- assert_not_visible: '[data-testid="fleet-account-cycles"]'
+- assert_disabled: '[data-testid="fleet-budget-renew"]'
+- press:
+    selector: '[data-testid="fleet-tools-close"]'
+    key: Escape
+- assert_focus_on: '[data-testid="fleet-run-tools"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Keep an ordinary login review separate and confirm the exact contribution and cumulative amount for each
+      login.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-SEL-01
+    - UI-INP-01
+    - UI-INP-02
+    - UI-KEY-01
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-I18N-01
+    - UI-PAT-06
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 7
+    - 10
+    - 12
+    - 14
+    - 17
+    - 19
+    - 23
+    - 27
+    - 38
+    - 39
+    - 40
+    - 41
+    - 42
+    - 43
+    - 44
+    - 46
+    - 48
+    - 50
+    - 52
+    - 54
+    - 56
+    - 57
+    - 59
+    - 61
+    - 62
+    - 63
+    - 65
+    - 66
+    - 67
+    - 71
+    checkpoints:
+    - step: 3
+      expectation: Use the isolated workspace.
+    - step: 5
+      expectation: Enter the active funded run.
+    - step: 8
+      expectation: Run Tools opens in the original main window.
+    - step: 9
+      expectation: Keyboard entry starts on the limit.
+    - step: 11
+      expectation: The owner can choose an existing composite policy.
+    - step: 13
+      expectation: Preserve the exact account, provider, local environment, original wildcard and reset.
+    - step: 15
+      expectation: Clearly scope the additional project review.
+    - step: 16
+      expectation: Both next-period terms are required.
+    - step: 18
+      expectation: The limit alone does not authorize a scan.
+    - step: 20
+      expectation: Explain the separate Linux-only scope and historical evidence.
+    - step: 21
+      expectation: Manual switches are ineligible.
+    - step: 22
+      expectation: Disclose the scope and upper bounds before checking.
+    - step: 24
+      expectation: The original review cannot include a shared billing period.
+    - step: 25
+      expectation: An older scope receives no additional observations.
+    - step: 26
+      expectation: The failed check grants no decision.
+    - step: 28
+      expectation: There is only one report per unique period.
+    - step: 29
+      expectation: Show both periods and every checked revision.
+    - step: 30
+      expectation: Attribute two original turns to the first login.
+    - step: 31
+      expectation: Display the earlier checkpoint.
+    - step: 32
+      expectation: The successor receives only its own increment.
+    - step: 33
+      expectation: The cumulative figure counts the earlier generation once.
+    - step: 34
+      expectation: The bridge carries no additional credit.
+    - step: 35
+      expectation: Show the original login under its own approval.
+    - step: 36
+      expectation: Show the current selection without changing it.
+    - step: 37
+      expectation: Take focus only after all pages are checked.
+    - step: 45
+      expectation: The project and run votes alone cannot approve a login transition.
+    - step: 47
+      expectation: The current generation does not authorize the retired login.
+    - step: 49
+      expectation: The owner must still attest the handoff.
+    - step: 51
+      expectation: The existing login votes cannot approve a shared period.
+    - step: 53
+      expectation: The unused following period also requires approval.
+    - step: 55
+      expectation: The owner must agree to count each allowance once.
+    - step: 58
+      expectation: Manual renewal can now proceed.
+    - step: 60
+      expectation: Withdrawing one original period withdraws the overall approval.
+    - step: 64
+      expectation: Withdrawing the shared scope revokes final consent.
+    - step: 68
+      expectation: A matching final period and revision count acknowledges one decision.
+    - step: 69
+      expectation: Keep the original settlement visible.
+    - step: 70
+      expectation: No duplicate renewal action remains.
+    - step: 72
+      expectation: Return to the action that opened the review.
+    - step: 73
+      expectation: The original window stays stable throughout the review.
+    results:
+    - 3
+    - 5
+    - 8
+    - 9
+    - 11
+    - 13
+    - 15
+    - 16
+    - 18
+    - 20
+    - 21
+    - 22
+    - 24
+    - 25
+    - 26
+    - 28
+    - 29
+    - 30
+    - 31
+    - 32
+    - 33
+    - 34
+    - 35
+    - 36
+    - 37
+    - 45
+    - 47
+    - 49
+    - 51
+    - 53
+    - 55
+    - 58
+    - 60
+    - 64
+    - 68
+    - 69
+    - 70
+    - 72
+    - 73
+  - id: R2
+    requirement: Reject a gap in the signed stream and keep every unresolved charge held while the owner edits the terms.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-SEL-01
+    - UI-INP-01
+    - UI-INP-02
+    - UI-KEY-01
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-I18N-01
+    - UI-PAT-06
+    actions:
+    - 74
+    - 76
+    - 78
+    - 79
+    - 81
+    - 83
+    - 85
+    - 86
+    - 87
+    - 88
+    - 93
+    - 95
+    - 96
+    - 97
+    - 98
+    - 99
+    - 100
+    - 101
+    - 103
+    - 105
+    - 107
+    - 109
+    - 111
+    - 113
+    - 115
+    - 116
+    - 118
+    - 122
+    - 124
+    - 125
+    - 126
+    - 127
+    - 128
+    - 129
+    - 130
+    - 132
+    - 134
+    - 136
+    - 138
+    - 140
+    - 142
+    - 144
+    - 145
+    - 146
+    - 148
+    checkpoints:
+    - step: 75
+      expectation: Use the isolated workspace.
+    - step: 77
+      expectation: Enter the active funded run.
+    - step: 80
+      expectation: Run Tools opens in the original main window.
+    - step: 82
+      expectation: The owner can choose an existing composite policy.
+    - step: 84
+      expectation: Preserve the exact account, provider, local environment, original wildcard and reset.
+    - step: 89
+      expectation: Missing revisions invalidate the whole view.
+    - step: 90
+      expectation: No partial credits may be approved.
+    - step: 91
+      expectation: No partial login history may be approved.
+    - step: 92
+      expectation: A rejected stream grants no decision.
+    - step: 94
+      expectation: Keep the pending turns separate.
+    - step: 102
+      expectation: The project and run votes alone cannot approve a login transition.
+    - step: 104
+      expectation: The current generation does not authorize the retired login.
+    - step: 106
+      expectation: The owner must still attest the handoff.
+    - step: 108
+      expectation: The existing login votes cannot approve a shared period.
+    - step: 110
+      expectation: The unused following period also requires approval.
+    - step: 112
+      expectation: The owner must agree to count each allowance once.
+    - step: 114
+      expectation: An outstanding hold needs a separate decision.
+    - step: 117
+      expectation: All original approvals and the hold are now present.
+    - step: 119
+      expectation: Invalidate the ticket and all decisions on an edit.
+    - step: 120
+      expectation: The previous split is no longer available.
+    - step: 121
+      expectation: No old consent can save new terms.
+    - step: 123
+      expectation: Read back the new user-selected limit.
+    - step: 131
+      expectation: The project and run votes alone cannot approve a login transition.
+    - step: 133
+      expectation: The current generation does not authorize the retired login.
+    - step: 135
+      expectation: The owner must still attest the handoff.
+    - step: 137
+      expectation: The existing login votes cannot approve a shared period.
+    - step: 139
+      expectation: The unused following period also requires approval.
+    - step: 141
+      expectation: The owner must agree to count each allowance once.
+    - step: 143
+      expectation: The pending charges still need approval.
+    - step: 147
+      expectation: The local renewal did not release held charges.
+    - step: 149
+      expectation: Return to the action that opened the review.
+    - step: 150
+      expectation: The original window stays stable throughout the review.
+    results:
+    - 75
+    - 77
+    - 80
+    - 82
+    - 84
+    - 89
+    - 90
+    - 91
+    - 92
+    - 94
+    - 102
+    - 104
+    - 106
+    - 108
+    - 110
+    - 112
+    - 114
+    - 117
+    - 119
+    - 120
+    - 121
+    - 123
+    - 131
+    - 133
+    - 135
+    - 137
+    - 139
+    - 141
+    - 143
+    - 147
+    - 149
+    - 150
+  - id: R3
+    requirement: Pause and cancel the complete review without disclosing or reusing partial results.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-SEL-01
+    - UI-INP-01
+    - UI-INP-02
+    - UI-KEY-01
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-I18N-01
+    - UI-PAT-06
+    actions:
+    - 151
+    - 153
+    - 155
+    - 156
+    - 158
+    - 160
+    - 162
+    - 163
+    - 164
+    - 165
+    - 170
+    - 172
+    - 174
+    - 177
+    - 181
+    checkpoints:
+    - step: 152
+      expectation: Use the isolated workspace.
+    - step: 154
+      expectation: Enter the active funded run.
+    - step: 157
+      expectation: Run Tools opens in the original main window.
+    - step: 159
+      expectation: The owner can choose an existing composite policy.
+    - step: 161
+      expectation: Preserve the exact account, provider, local environment, original wildcard and reset.
+    - step: 166
+      expectation: Large reviews pause before checking the first page.
+    - step: 167
+      expectation: Report the original turn count.
+    - step: 168
+      expectation: Do not publish a partial period.
+    - step: 169
+      expectation: Do not publish a partial login.
+    - step: 171
+      expectation: Return focus to the original review action.
+    - step: 173
+      expectation: A new scan has a fresh pause.
+    - step: 175
+      expectation: The complete view covers all turns.
+    - step: 176
+      expectation: The first login receives its original contribution.
+    - step: 178
+      expectation: Escape returns focus to the original review action.
+    - step: 179
+      expectation: Withdraw all outstanding period votes.
+    - step: 180
+      expectation: No approval survives cancellation.
+    - step: 182
+      expectation: Return to the action that opened the review.
+    - step: 183
+      expectation: The original window stays stable throughout the review.
+    results:
+    - 152
+    - 154
+    - 157
+    - 159
+    - 161
+    - 166
+    - 167
+    - 168
+    - 169
+    - 171
+    - 173
+    - 175
+    - 176
+    - 178
+    - 179
+    - 180
+    - 182
+    - 183
+  visual:
+  - check: Inspect the original main window at both font-size endpoints in each theme
+    method: manual
+    reason: Check English and Chinese, long amounts, UTC dates, a narrow layout, checkbox labels and keyboard order. Confirm
+      visible focus after cancellation, IME composition, no repeated submission and preserved edit focus. Check macOS menu
+      ownership and confirm the Linux-only action stays hidden on other native platforms.
+  native:
+  - check: Use the matching Linux binary and a disposable private profile
+    method: external
+    reason: Run native_agent_shared_cycle_checks_each_login_and_rolls_over_one_signed_allowance_once. Capture runner and source
+      identities, real admitted claims, original schedule and activation, two private files, three signed revisions and the
+      single settlement receipt. Replace the earlier proof with identical data, change the current credential, withdraw the
+      ticket, remove a required vote, replay and inspect the redacted audit. Retain only hashes of sensitive evidence. This
+      isolated test uses fixture identities, signing keys and process exit observations.
+  - check: Collect independent issuer, dispatch and held-charge evidence on an authorized isolated environment
+    method: external
+    reason: Exercise a real signed revision stream and private account. Compare every original receipt, login and time against
+      the cumulative usage. Verify conflicts, missing versions, decreases, held corrections, expiry, cancellation, revoked
+      authorizations, restart, a simultaneous write and Vault lock. Confirm one local renewal, unchanged provider selection,
+      no allowance transfer and a continued hold. An unsigned browser example cannot provide these receipts.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-BTN-01
+- UI-BTN-03
+- UI-BTN-04
+- UI-CHK-01
+- UI-CHK-03
+- UI-DLG-04
+- UI-DLG-06
+- UI-I18N-01
+- UI-INP-01
+- UI-INP-02
+- UI-KEY-01
+- UI-PAT-06
+- UI-SEL-01

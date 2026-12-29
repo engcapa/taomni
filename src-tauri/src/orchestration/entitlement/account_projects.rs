@@ -123,11 +123,16 @@ pub(super) struct Book {
 }
 
 impl Book {
-    pub(super) fn new(anchor: &str, generation: &str, projects: bool, rotations: bool) -> Self {
+    pub(super) fn new(
+        anchor: &str,
+        generation: &str,
+        projects: bool,
+        rotations: Option<rotation::Book>,
+    ) -> Self {
         Self {
             accounts: account_runs::Roster::new(anchor),
             projects: projects.then(|| Projects {
-                rotations: rotations.then(rotation::Book::default),
+                rotations,
                 ..Projects::default()
             }),
             generation: generation.into(),

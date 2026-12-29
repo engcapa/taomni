@@ -7,13 +7,14 @@ import {
 import { useOrchestrationStore as fleet } from "../../stores/orchestrationStore";
 import { useVaultStore as vault } from "../../stores/vaultStore";
 import { Button } from "../ui/Button";
+import { FleetSharedCycles } from "./FleetSharedCycles";
 import { FleetLoginRotations } from "./FleetLoginRotations";
 import { useDeadline } from "./FleetApproval";
 import { usd, type Budget } from "./budgetPeriod";
 
 type Ready = {
   phase: "ready"; progress: PeriodProgress; offer: LocalOffer; approved: string[];
-  carry: boolean; allRuns: boolean; allProjects: boolean; allRotations: boolean;
+  carry: boolean; allRuns: boolean; allProjects: boolean; allRotations: boolean; includeSharedCycles: boolean;
 };
 type State = Ready
   | { phase: "checking" | "paused"; progress?: PeriodProgress }
@@ -109,7 +110,10 @@ function LocalReview({ state, target, first, onChange }: {
         </label>
       </fieldset>;
     })}
-    {offer.logins && <FleetLoginRotations logins={offer.logins} currency={offer.accounts[0].currency}
+    {offer.cycleReviews && <FleetSharedCycles periods={offer.cycleReviews} currency={offer.accounts[0].currency} receipt={receipt}
+      approved={approved} includeSharedCycles={state.includeSharedCycles}
+      onChange={(selected, includeSharedCycles) => onChange({ ...state, approved: selected, includeSharedCycles })} />}
+    {offer.logins && <FleetLoginRotations cycles={offer.cycleReviews} logins={offer.logins} currency={offer.accounts[0].currency}
       reports={offer.accounts[0].reports}
       approved={approved} allRotations={state.allRotations}
       onChange={(selected, allRotations) => onChange({ ...state, approved: selected, allRotations })} />}
@@ -184,20 +188,24 @@ export function usePeriodRollover({
   const projects = vault((s) => s.state === "unlocked") && access;
   const support = fleet((s) => s.capabilities.includes("billing.accountProjectRotations"));
   const rotations = !!projects && support;
-  const profile = permitted ? JSON.stringify([target, generation, epoch, projects, rotations]) : "";
+  const cycleSupport = fleet((s) => s.capabilities.includes("billing.accountSharedCycles"));
+  const cycles = rotations && cycleSupport;
+  const profile = permitted ? JSON.stringify([target, generation, epoch, projects, rotations, cycles]) : "";
   const terms: LocalTerms = { expectedResetAtMs: budget?.resetAtMs ?? 0, resetAtMs, limitNano,
     ...(budget?.carryReview ? { carryReview: budget.carryReview } : {}) };
   const termKey = JSON.stringify(terms);
   const [state, setState] = useState<State>();
-  const [scope, setScope] = useState<"runs" | "projects" | "rotations">("runs");
+  const [scope, setScope] = useState<"runs" | "projects" | "rotations" | "cycles">("runs");
   const broad = scope !== "runs";
-  const rotated = scope === "rotations";
+  const split = scope === "cycles";
+  const rotated = split || scope === "rotations";
   const sequence = useRef(0);
   const loading = useRef(false);
   const ticket = useRef<string | null>(null);
   const read = useRef<HTMLButtonElement>(null);
   const readProjects = useRef<HTMLButtonElement>(null);
   const readRotations = useRef<HTMLButtonElement>(null);
+  const readCycles = useRef<HTMLButtonElement>(null);
   const cancel = useRef<HTMLButtonElement>(null);
   const first = useRef<HTMLInputElement>(null);
   const restore = useRef(false);
@@ -236,7 +244,7 @@ export function usePeriodRollover({
       release();
       resetConsent();
     }
-    const opener = rotated && readRotations.current ? readRotations.current
+    const opener = split && readCycles.current ? readCycles.current : rotated && readRotations.current ? readRotations.current
       : broad && readProjects.current ? readProjects.current : read.current;
     if (!active && restore.current) {
       restore.current = false;
@@ -254,7 +262,7 @@ export function usePeriodRollover({
         reviewFocus.current = null;
       }
     }
-  }, [active, busy, expired, ready, broad, rotated]);
+  }, [active, busy, expired, ready, broad, rotated, split]);
 
   function dismiss() {
     release();
@@ -265,9 +273,10 @@ export function usePeriodRollover({
 
   async function check(previous?: PeriodProgress, mode: typeof scope = "runs") {
     const acrossProjects = mode !== "runs";
-    const changes = mode === "rotations";
+    const sharedPeriods = mode === "cycles";
+    const changes = sharedPeriods || mode === "rotations";
     if (!target || !permitted || disabled || loading.current || !validLocalTerms(terms)) return;
-    if ((acrossProjects && !projects) || (changes && !rotations)) return;
+    if ((acrossProjects && !projects) || (changes && !rotations) || (sharedPeriods && !cycles)) return;
     if (previous && (scope !== mode || state?.phase !== "paused" || expired || ticket.current !== previous.ticket)) return;
     if (!previous) {
       release();
@@ -277,7 +286,8 @@ export function usePeriodRollover({
     const live = () => {
       const secure = vault.getState();
       const owner = fleet.getState();
-      return key === sequence.current && (!changes || owner.capabilities.includes("billing.accountProjectRotations"))
+      return key === sequence.current && (!sharedPeriods || owner.capabilities.includes("billing.accountSharedCycles"))
+        && (!changes || owner.capabilities.includes("billing.accountProjectRotations"))
         && (!acrossProjects
         || (secure.state === "unlocked" && projects === projectAccess(owner, anchor))) && secure.securityEpoch === epoch && !secure.requiresUnlock
         && !secure.transitionPending && secure.state !== "locked" && enabled(owner, generation, trigger, !!(provider || shared), !!shared);
@@ -285,13 +295,13 @@ export function usePeriodRollover({
     if (!live()) return;
     loading.current = true;
     setScope(mode);
-    reviewFocus.current = (changes ? readRotations : acrossProjects ? readProjects : read).current?.ownerDocument.activeElement ?? null;
+    reviewFocus.current = (sharedPeriods ? readCycles : changes ? readRotations : acrossProjects ? readProjects : read).current?.ownerDocument.activeElement ?? null;
     onChange();
     let cursor = previous;
     setState({ phase: "checking", progress: previous });
     try {
       for (;;) {
-        const reply = await inspectRollover(generation, target, terms, cursor, !!shared, acrossProjects, changes);
+        const reply = await inspectRollover(generation, target, terms, cursor, !!shared, acrossProjects, changes, sharedPeriods);
         if (!live()) {
           if (!cursor && reply.status === "scanning") void cancelPeriod(generation, reply.progress.ticket).catch(() => {});
           return;
@@ -303,7 +313,7 @@ export function usePeriodRollover({
         }
         ticket.current = reply.progress.ticket;
         if (reply.status === "ready") {
-          setState({ phase: "ready", progress: reply.progress, offer: reply.offer, approved: [], carry: false, allRuns: false, allProjects: false, allRotations: false });
+          setState({ phase: "ready", progress: reply.progress, offer: reply.offer, approved: [], carry: false, allRuns: false, allProjects: false, allRotations: false, includeSharedCycles: false });
           return;
         }
         if (!cursor && reply.progress.turns > 128) {
@@ -324,9 +334,10 @@ export function usePeriodRollover({
   }
 
   const decision = permitted && target && ready && !disabled && (!broad || projects) && broad === !!ready.offer.projects
+    && (!split || cycles) && split === !!ready.offer.cycleReviews
     && (!rotated || rotations) && rotated === !!ready.offer.logins
     ? localDecision(ready.offer, target, ready.progress, ready.approved, ready.carry,
-      ready.allRuns, ready.allProjects, ready.allRotations) : undefined;
+      ready.allRuns, ready.allProjects, ready.allRotations, ready.includeSharedCycles) : undefined;
 
   const control = permitted && target ? <div className="space-y-2 break-words" onKeyDown={(event) => {
     if (!active || event.key !== "Escape" || event.repeat || event.nativeEvent.isComposing || event.keyCode === 229) return;
@@ -347,6 +358,9 @@ export function usePeriodRollover({
     {rotations && <p className="text-[var(--taomni-text-muted)]" data-testid="fleet-account-login-scope">
       {t("orchestration.fundedLoginHint")}
     </p>}
+    {cycles && <p className="text-[var(--taomni-text-muted)]" data-testid="fleet-account-cycle-scope">
+      {t("orchestration.sharedCyclesHint")}
+    </p>}
     <div className="flex flex-wrap gap-2">
       <Button data-testid="fleet-local-period-check" ref={read} disabled={disabled || busy || !validLocalTerms(terms)}
         busy={!broad && busy && state?.phase === "checking"} onClick={() => void check()}>
@@ -356,8 +370,11 @@ export function usePeriodRollover({
         disabled={disabled || busy || !validLocalTerms(terms)} busy={broad && !rotated && busy && state?.phase === "checking"}
         onClick={() => void check(undefined, "projects")}>{t("orchestration.accountProjectsCheck")}</Button>}
       {rotations && <Button data-testid="fleet-login-period-check" ref={readRotations}
-        disabled={disabled || busy || !validLocalTerms(terms)} busy={rotated && busy && state?.phase === "checking"}
+        disabled={disabled || busy || !validLocalTerms(terms)} busy={rotated && !split && busy && state?.phase === "checking"}
         onClick={() => void check(undefined, "rotations")}>{t("orchestration.fundedLoginCheck")}</Button>}
+      {cycles && <Button data-testid="fleet-shared-cycle-check" ref={readCycles}
+        disabled={disabled || busy || !validLocalTerms(terms)} busy={split && busy && state?.phase === "checking"}
+        onClick={() => void check(undefined, "cycles")}>{t("orchestration.sharedCyclesCheck")}</Button>}
       {active && <Button data-testid="fleet-local-period-dismiss" ref={cancel} onClick={dismiss}>
         {t(busy ? "orchestration.periodScanStop" : "orchestration.localPeriodDismiss")}
       </Button>}
@@ -366,12 +383,12 @@ export function usePeriodRollover({
       </Button>}
     </div>
     {busy && progress && <p role="progressbar" aria-live="polite" data-testid="fleet-local-period-progress"
-      aria-label={rotated ? t("orchestration.fundedLoginCheck") : broad ? t("orchestration.accountProjectsCheck") : checkLabel} aria-valuenow={progress.checked} aria-valuemin={0} aria-valuemax={progress.turns}>
+      aria-label={split ? t("orchestration.sharedCyclesCheck") : rotated ? t("orchestration.fundedLoginCheck") : broad ? t("orchestration.accountProjectsCheck") : checkLabel} aria-valuenow={progress.checked} aria-valuemin={0} aria-valuemax={progress.turns}>
       {t("orchestration.periodScanProgress", { checked: progress.checked.toLocaleString(getLocale()),
         turns: progress.turns.toLocaleString(getLocale()), limit: PERIOD_LIMIT.toLocaleString(getLocale()) })}
     </p>}
     {(expired || state?.phase === "failed" || state?.phase === "absent") && <p role="alert" data-testid="fleet-local-period-error">
-      {t(rotated ? "orchestration.fundedLoginError" : broad ? "orchestration.accountProjectsError" : shared ? "orchestration.accountRunsError" : provider ? "orchestration.accountPeriodError" : "orchestration.localPeriodError")}
+      {t(split ? "orchestration.sharedCyclesError" : rotated ? "orchestration.fundedLoginError" : broad ? "orchestration.accountProjectsError" : shared ? "orchestration.accountRunsError" : provider ? "orchestration.accountPeriodError" : "orchestration.localPeriodError")}
     </p>}
     {state?.phase === "limit" && <p role="alert">{t("orchestration.windowsLimit", { turns: state.turns, limit: PERIOD_LIMIT })}</p>}
     {state?.phase === "stale" && <p role="status" data-testid="fleet-local-period-stale">{t("orchestration.localPeriodChanged")}</p>}
@@ -387,7 +404,8 @@ export function usePeriodRollover({
     if (!decision?.allProjects) return true;
     const owner = fleet.getState();
     const secure = vault.getState();
-    return (!decision.allRotations || (rotated && owner.capabilities.includes("billing.accountProjectRotations")))
+    return (!decision.includeSharedCycles || (split && owner.capabilities.includes("billing.accountSharedCycles")))
+      && (!decision.allRotations || (rotated && owner.capabilities.includes("billing.accountProjectRotations")))
       && !!projects && projects === projectAccess(owner, anchor)
       && enabled(owner, generation, false, true, true) && secure.securityEpoch === epoch
       && !secure.requiresUnlock && !secure.transitionPending && secure.state === "unlocked";

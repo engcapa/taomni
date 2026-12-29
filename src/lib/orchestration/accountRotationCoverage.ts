@@ -3,6 +3,7 @@
 import { validNano } from "./nanoUsd";
 import { fields } from "./workerOperation";
 import type { BillingWindow } from "./periodWindows";
+import type { CycleReview } from "./sharedCycleCoverage";
 
 export type FundedLogin = {
   credentialGeneration: string;
@@ -35,8 +36,12 @@ function transition(row: FundedLogin, previous: FundedLogin | undefined) {
 }
 
 export function completeRotationCoverage(logins: FundedLogin[] | undefined, reports: Report[], windows: BillingWindow[],
-  reset: number, until: number, used: Set<string>): boolean {
+  reset: number, until: number, used: Set<string>, cycles?: CycleReview[]): boolean {
   if (!Array.isArray(logins) || logins.length < 2 || logins.length > 8) return false;
+  // sharedCoverage has already reconciled each portion against one window.
+  // Reconcile the very same portions, in order, against each login as well.
+  const portions = cycles?.flatMap((period) => period.portions);
+  const count = portions?.length ?? reports.length;
   let offset = 0;
   let billed = 0;
   let previous: FundedLogin | undefined;
@@ -49,10 +54,14 @@ export function completeRotationCoverage(logins: FundedLogin[] | undefined, repo
       || !time(row.expiresAtMs) || row.lastEvidenceMs >= row.expiresAtMs
       || row.active !== (row === logins.at(-1)) || (row.active ? row.expiresAtMs < until : row.expiresAtMs > Date.now())
       || !transition(row, previous) || !within(row.turns, 1024) || !within(row.dispatches, row.turns)
-      || !within(row.reports, reports.length - offset) || !validNano(row.netNano) || !validNano(row.coveredNano)) return false;
-    const periods = reports.slice(offset, offset + row.reports);
+      || !within(row.reports, count - offset) || !validNano(row.netNano) || !validNano(row.coveredNano)) return false;
+    const owned = portions?.slice(offset, offset + row.reports);
+    if (owned?.some((p) => p.credentialGeneration !== row.credentialGeneration)) return false;
+    const periods = owned ?? reports.slice(offset, offset + row.reports);
     if (periods.some((p) => p.observedAtMs < row.firstUseMs || p.issuedAtMs > row.lastEvidenceMs)) return false;
-    const charges = windows.filter((window) => periods.some((p) => p.startMs === window.startMs));
+    const charges = owned
+      ? owned.map((p) => ({ turns: p.turns, netNano: p.netNano, throughReportNano: p.coveredNano }))
+      : windows.filter((window) => reports.slice(offset, offset + row.reports).some((p) => p.startMs === window.startMs));
     if (charges.reduce((n, w) => n + w.turns, 0) !== row.turns
       || charges.reduce((n, w) => n + BigInt(w.netNano), 0n) !== BigInt(row.netNano)
       || charges.reduce((n, w) => n + BigInt(w.throughReportNano), 0n) !== BigInt(row.coveredNano)) return false;
@@ -61,5 +70,5 @@ export function completeRotationCoverage(logins: FundedLogin[] | undefined, repo
     billed += charges.length;
     previous = row;
   }
-  return offset === reports.length && billed === windows.length;
+  return offset === count && billed === (portions?.length ?? windows.length);
 }

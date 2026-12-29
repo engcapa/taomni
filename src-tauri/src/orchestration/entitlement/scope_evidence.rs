@@ -209,16 +209,14 @@ impl Accumulator {
         s: &OrchestrationStore,
         anchor: &str,
         projects: bool,
-        rotations: bool,
+        rotations: Option<super::period_scan::rotation::Book>,
     ) -> Result<Self> {
         let mut source = Self::start(s, Target::Run(anchor), &format!("run:{anchor}"))?;
-        source.roster = Some(account_projects::Book::new(
-            anchor,
-            s.generation(),
-            projects,
-            rotations,
-        ));
-        if rotations {
+        if rotations.as_ref().is_some_and(|book| book.shared_cycles()) {
+            source
+                .digest
+                .update(b"taomni.subscription.account-shared-cycles.v1");
+        } else if rotations.is_some() {
             source
                 .digest
                 .update(b"taomni.subscription.account-project-rotations.v1");
@@ -229,6 +227,12 @@ impl Accumulator {
         } else {
             source.digest.update(b"taomni.subscription.account-runs.v1");
         }
+        source.roster = Some(account_projects::Book::new(
+            anchor,
+            s.generation(),
+            projects,
+            rotations,
+        ));
         Ok(source)
     }
 

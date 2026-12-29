@@ -1,4 +1,15 @@
 export const subscriptionEN = {
+  sharedCyclesCheck: "Review login changes within a billing period",
+  sharedCyclesHint: "Use this review if multiple approved logins funded the same period. Keep all signed revisions from the first one. You can review up to 32 periods and 64 revisions together.",
+  sharedCyclesCount: "Periods {reports} · with multiple logins {shared} · signed revisions {versions}",
+  sharedCyclesAmounts: "Each login shows its own net charge and credit. The issuer reports cumulative usage and the balance left for the whole period. Check each period once, including any period with no charges.",
+  sharedCycleApproval: "Confirm this period from {start} to {end}",
+  sharedCyclePortion: "Generation {generation} · revisions {first}–{last} · turns {turns} · net {net} · credit for this login {covered}",
+  sharedCycleCumulative: "Observed {observed} · issued {issued} · used this period {used} · remaining {remaining}",
+  sharedCycleLoginAmounts: "Dispatches {dispatches} · turns {turns} · periods {reports} · net {net} · credit {covered}",
+  sharedCycleLoginConsent: "I verified each approved switch, the current authorization and the charges for each login.",
+  sharedCyclesConsent: "I checked all periods. Each allowance counts once. Only the shared local USD budget will renew. My login and provider plan stay unchanged.",
+  sharedCyclesError: "Could not match every signed revision. Check the original proofs, invoices, revision sequence and credit for each login. Keep unrelated usage and manual switches separate. Refresh and review again.",
   fundedLoginCheck: "Review projects across approved login changes",
   fundedLoginHint: "On Linux, review 2 to 8 funded login generations on the same account and instance. Keep the original signed proof for each generation. Every change must have been scheduled and applied. Enter a date within the active login and subscription.",
   fundedLoginSeparate: "Check each signed period, login, project and run. Only the shared local USD budget can renew. This action cannot change your login or move credit between periods.",
@@ -185,6 +196,17 @@ export const subscriptionEN = {
 };
 
 export const subscriptionZHCN: typeof subscriptionEN = {
+  sharedCyclesCheck: "核对同一账期内的登录轮换",
+  sharedCyclesHint: "同一账期有多代获批登录共同出资时，请保留从首版开始的全部签名修订。一次最多核对 32 个账期、64 个修订。",
+  sharedCyclesCount: "账期 {reports} 个 · 多代共同出资 {shared} 期 · 签名修订 {versions} 份",
+  sharedCyclesAmounts: "净额和抵扣按登录代次列出。签发方的累计用量和余额属于整个账期。请逐期核对一次，包括无扣费的衔接账期。",
+  sharedCycleApproval: "确认账期 {start} 至 {end}",
+  sharedCyclePortion: "第 {generation} 代 · 修订 {first}–{last} · 回合 {turns} 个 · 净额 {net} · 本代抵扣 {covered}",
+  sharedCycleCumulative: "观察 {observed} · 签发 {issued} · 本期累计已用 {used} · 剩余 {remaining}",
+  sharedCycleLoginAmounts: "派发 {dispatches} 次 · 回合 {turns} 个 · 账期 {reports} 个 · 净额 {net} · 抵扣 {covered}",
+  sharedCycleLoginConsent: "我已核对每次获批的轮换、当前授权和每一代登录的费用。",
+  sharedCyclesConsent: "我已核对全部账期，每期权益只计一次。本次仅续订本机共享美元预算，登录和提供商套餐保持不变。",
+  sharedCyclesError: "无法逐版核实签名。请检查原登录证明、发票、连续修订和各代抵扣额。其他来源的用量或手动切换需单独处理。刷新后重新核对。",
   fundedLoginCheck: "核对跨登录轮换的项目",
   fundedLoginHint: "在 Linux 上，可核对同账号、同实例的 2 至 8 代出资登录。请保留每一代的原签名证明，每次轮换均须已预批并实际生效。截止日期须在当前登录和订阅的有效期内。",
   fundedLoginSeparate: "请逐项核对签名账期、登录、项目和运行。本次仅可续订本机共享美元预算。登录保持不变，抵扣额不会跨账期划转。",

@@ -50,6 +50,15 @@ pub(in crate::orchestration::billing_receipts::entitlement) enum Operation {
         scope_key: String,
         renewal_review: String,
     },
+    BeginAccountSharedCycles {
+        target: Subject,
+        scope_key: String,
+        renewal_review: String,
+        terms: Terms,
+        all_projects: bool,
+        all_rotations: bool,
+        include_shared_cycles: bool,
+    },
     BeginAccountProjectRotations {
         target: Subject,
         scope_key: String,
@@ -369,20 +378,26 @@ pub(in crate::orchestration::billing_receipts::entitlement) fn execute(
             });
             (lease, step)
         }
-        Operation::BeginAccountProjectRotations {
+        Operation::BeginAccountSharedCycles {
             target,
             scope_key,
             renewal_review,
             terms,
-            all_projects: true,
-            all_rotations: true,
+            ..
+        }
+        | Operation::BeginAccountProjectRotations {
+            target,
+            scope_key,
+            renewal_review,
+            terms,
+            ..
         }
         | Operation::BeginAccountProjects {
             target,
             scope_key,
             renewal_review,
             terms,
-            all_projects: true,
+            ..
         }
         | Operation::BeginAccountRuns {
             target,
@@ -402,27 +417,7 @@ pub(in crate::orchestration::billing_receipts::entitlement) fn execute(
             renewal_review,
             terms,
         } => {
-            let intent = Intent {
-                account_mode: match operation {
-                    Operation::BeginAccount { .. } => AccountMode::SingleRun,
-                    Operation::BeginAccountRuns { .. } => AccountMode::AllRuns,
-                    Operation::BeginAccountProjectRotations { .. } => {
-                        if !cfg!(target_os = "linux") {
-                            return Err(invalid());
-                        }
-                        AccountMode::ProjectRotations
-                    }
-                    Operation::BeginAccountProjects { .. } => AccountMode::AllProjects,
-                    _ => AccountMode::Unbound,
-                },
-                separate: false,
-                subject: target.clone(),
-                scope: scope_key.clone(),
-                renewal: renewal_review.clone(),
-            };
-            if intent.account() {
-                intent.account_policy()?;
-            }
+            let intent = Intent::local(operation, target, scope_key, renewal_review)?;
             let lease = {
                 let _guard = owner.authority_guard(COMMAND, epoch)?;
                 manager.periods.begin(epoch)?
@@ -430,11 +425,6 @@ pub(in crate::orchestration::billing_receipts::entitlement) fn execute(
             let start = Scan::start(owner, &lease, intent, terms.clone());
             (lease, start)
         }
-        Operation::BeginAccountProjectRotations { .. }
-        | Operation::BeginAccountProjects {
-            all_projects: false,
-            ..
-        } => return Err(invalid()),
         Operation::Advance { ticket, checked } => {
             let (lease, job) = manager.resume(ticket, epoch, *checked)?;
             let next = advance(owner, &lease, job);

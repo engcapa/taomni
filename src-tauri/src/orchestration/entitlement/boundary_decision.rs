@@ -139,7 +139,11 @@ impl Accepted {
                 && local["projects"].is_u64()
                 && local["logins"].is_u64()
             {
-                "billing.subscription.account-project-rotations.v1"
+                if local["sharedCycles"].is_u64() && local["revisions"].is_u64() {
+                    "billing.subscription.account-shared-cycles.v1"
+                } else {
+                    "billing.subscription.account-project-rotations.v1"
+                }
             } else if local["accountScope"] == true
                 && local["runs"].is_u64()
                 && local["projects"].is_u64()
