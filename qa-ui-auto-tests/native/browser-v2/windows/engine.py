@@ -4,7 +4,6 @@ from __future__ import annotations
 import _winapi
 import ctypes as c
 from ctypes import wintypes as w
-import json
 import os
 from pathlib import Path
 import re
@@ -15,6 +14,8 @@ from PIL import ImageGrab
 import psutil
 
 from candidate import CLIENT, EXE, HOST, VERSION, require
+from engine_receipt import copy_logs, engine_receipt
+from package_qa import guarded_cleanup
 from job_timeline import (
     LIMIT, JobTimeline, SERVICE, error_kind, failure_roles, open_member, process_status, reviewed_switches,
 )
@@ -271,7 +272,7 @@ def exercise(job: Job, pipe: LocalPipe, runtime: Path, output: Path, mode: str,
     topology = Topology(job, runtime, record, mode.startswith("host-"))
     action = mode.removeprefix("host-")
     hwnd = 0
-    phase = "starting"
+    phase = record["phase"] = "starting"
     ping_sent = None
     ping_at = 0.0
 
@@ -347,7 +348,7 @@ def exercise(job: Job, pipe: LocalPipe, runtime: Path, output: Path, mode: str,
                 job.terminate()
                 mark("denied-before-fixture")
                 return
-            phase = "checking"
+            phase = record["phase"] = "checking"
         if phase in {"checking", "loading"}:
             now = time.monotonic()
             if ping_sent is not None and now - ping_sent >= 3:
@@ -363,7 +364,7 @@ def exercise(job: Job, pipe: LocalPipe, runtime: Path, output: Path, mode: str,
             check_history(record, record["release"])
             pipe.command(b"F")
             mark("released")
-            phase = "loading"
+            phase = record["phase"] = "loading"
         if phase == "loading" and ping_sent is None and {"loaded", "script-ready"} <= seen:
             window_receipt(hwnd, topology.browser_pid)
             if frame(hwnd, output / "window.png"):
@@ -385,82 +386,101 @@ def exercise(job: Job, pipe: LocalPipe, runtime: Path, output: Path, mode: str,
                     mark("forced-exit")
                     return
                 pipe.command(b"Q")
-                phase = "closing"
+                phase = record["phase"] = "closing"
             else:
                 time.sleep(0.04)
         time.sleep(0.005)
     raise TimeoutError("CEF control timeout during " + phase)
 
 
-def run_engine(package, runtime: Path, output: Path, mode: str, *, sources: SourceEvidence) -> None:
-    require(mode in MODES, "unsupported engine mode")
-    output.mkdir()
-    install = mode == INSTALL_WINDOW
-    if install:
-        permissions = authorize_installation_copy(package, runtime)
-        expected_sid = network_sid(runtime / EXE)
-    else:
-        expected_sid = authorize_runtime(runtime)
-    verify_for_launch(package, runtime)
-    cwd = package.directory.parents[3] / ("run-" + secrets.token_hex(8))
-    cwd.mkdir()
-    seed_profile(cwd)
-    record = {**sources.pins(), "mode": mode, "expectedNetworkSid": expected_sid,
-              "archiveSha256": package.digest,
-              "events": [], "passed": False}
-    try:
-        if install:
-            record["installationAccess"] = permissions
-        else:
-            record["networkCodeAccess"] = observed_access(runtime, expected_sid)
-            require(all(all(item.values()) for item in record["networkCodeAccess"].values()),
-                    "missing inherited RX on network service files")
-        with LocalPipe() as pipe, Job() as job, network_profile(
-                runtime, record, precreate=install or mode == "registered-deny"):
-            try:
-                environment = private_environment(cwd, pipe.nonce)
-                sources.recheck()
-                started = time.monotonic()
-                with JobTimeline(job, runtime, started, record):
-                    job.launch(runtime / (HOST if mode.startswith("host-") else EXE), cwd, environment)
-                    record["pid"] = job.pid
+def run_control(runtime: Path, output: Path, cwd: Path, record: dict, sources: SourceEvidence) -> None:
+    mode = record["mode"]
+    record["phase"] = "prepare-job"
+    with LocalPipe() as pipe, Job() as job, network_profile(
+            runtime, record, precreate=mode in {INSTALL_WINDOW, "registered-deny"}):
+
+        def stop():
+            record["remainingBeforeCleanup"] = sorted(job.members())
+            if job.members():
+                job.terminate()
+
+        def confirm_empty():
+            # A setup or launch error can also leave a fresh profile.
+            # Its cleanup requires an independently observed empty Job.
+            if job.members():
+                job.terminate()
+            record["remainingAfterCleanup"] = sorted(job.members())
+
+        with guarded_cleanup("engine and final Job cleanup failed", confirm_empty):
+            environment = private_environment(cwd, pipe.nonce)
+            record["phase"] = "verify-controller"
+            sources.recheck()
+            record["phase"] = "observe-job"
+            started = time.monotonic()
+            with JobTimeline(job, runtime, started, record):
+                record["phase"] = "launch"
+                job.launch(runtime / (HOST if mode.startswith("host-") else EXE), cwd, environment)
+                record["pid"] = job.pid
+                with guarded_cleanup("engine and Job stop failed", stop):
                     try:
                         exercise(job, pipe, runtime, output, mode, record, started)
-                    except Exception:
-                        capture_failure(job, runtime, record, started)
+                    except Exception as primary:
+                        try:
+                            capture_failure(job, runtime, record, started)
+                        except Exception as secondary:
+                            raise ExceptionGroup("engine and failure snapshot failed",
+                                                 [primary, secondary]) from None
                         raise
-                    finally:
-                        record["remainingBeforeCleanup"] = sorted(job.members())
-                        if job.members():
-                            job.terminate()
-            finally:
-                # A setup or launch error can also leave a fresh profile.
-                # Its cleanup requires an independently observed empty Job.
-                if job.members():
-                    job.terminate()
-                record["remainingAfterCleanup"] = sorted(job.members())
-        require(not record["remainingBeforeCleanup"] and not record["remainingAfterCleanup"],
-                "owned processes required unexpected cleanup")
-        check_history(record)
-        profile = record["networkProfile"] = profile_observation(cwd, runtime)
-        require(profile.get("requested") and not profile.get("failedLaunchVersion"),
-                "network sandbox was disabled or failed during the run")
-        require(profile["defaultCreated"] and not profile["stateBesideExecutable"],
-                "CEF did not use its independent profile")
-        check_tree(runtime, inventory(package))
+                    record["phase"] = "cleanup"
+
+
+def run_engine(package, runtime: Path, output: Path, mode: str, *, sources: SourceEvidence) -> None:
+    require(mode in MODES, "unsupported engine mode")
+    with engine_receipt(output, mode, package.digest, sources) as record:
+        install = mode == INSTALL_WINDOW
         if install:
-            check_permissions(runtime, public_files(package), applied=True)
-        record["codeIntact"] = True
+            record["installationAccess"] = authorize_installation_copy(package, runtime)
+            expected_sid = network_sid(runtime / EXE)
+        else:
+            expected_sid = authorize_runtime(runtime)
+        record["expectedNetworkSid"] = expected_sid
+        record["phase"] = "verify-runtime"
+        verify_for_launch(package, runtime)
+        record["phase"] = "seed-profile"
+        cwd = package.directory.parents[3] / ("run-" + secrets.token_hex(8))
+        cwd.mkdir()
+
+        def observe():
+            if "networkProfile" not in record:
+                record["networkProfile"] = profile_observation(cwd, runtime)
+
+        def collect():
+            copy_logs(cwd, runtime, output, package.root)
+
+        with guarded_cleanup("engine and log collection failed", collect), \
+                guarded_cleanup("engine and profile observation failed", observe):
+            seed_profile(cwd)
+            if not install:
+                record["phase"] = "verify-access"
+                record["networkCodeAccess"] = observed_access(runtime, expected_sid)
+                require(all(all(item.values()) for item in record["networkCodeAccess"].values()),
+                        "missing inherited RX on network service files")
+            run_control(runtime, output, cwd, record, sources)
+            record["phase"] = "verify-job"
+            require(not record["remainingBeforeCleanup"] and not record["remainingAfterCleanup"],
+                    "owned processes required unexpected cleanup")
+            check_history(record)
+            record["phase"] = "verify-profile"
+            profile = record["networkProfile"] = profile_observation(cwd, runtime)
+            require(profile.get("requested") and not profile.get("failedLaunchVersion"),
+                    "network sandbox was disabled or failed during the run")
+            require(profile["defaultCreated"] and not profile["stateBesideExecutable"],
+                    "CEF did not use its independent profile")
+            record["phase"] = "verify-code"
+            check_tree(runtime, inventory(package))
+            if install:
+                check_permissions(runtime, public_files(package), applied=True)
+            record["codeIntact"] = True
+            record["phase"] = "collect-logs"
+        record["phase"] = "completed"
         record["passed"] = True
-    except Exception as error:
-        record["error"] = str(error)
-        print("Observation failed", error, flush=True)
-        raise
-    finally:
-        record["networkProfile"] = profile_observation(cwd, runtime)
-        for log in [cwd / "cef.log", runtime / "debug.log", runtime / "cef.log"]:
-            if log.is_file() and log.resolve() == log and log.stat().st_size < 1024**2:
-                text = log.read_text("utf-8", errors="replace")
-                name = "misplaced-cef.log" if log == runtime / "cef.log" else log.name
-                (output / name).write_text(text.replace(str(package.root), "<qa>"), "utf-8")
-        (output / "engine.json").write_text(json.dumps(record, indent=2), "utf-8")
