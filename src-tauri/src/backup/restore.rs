@@ -4,6 +4,7 @@ mod archive;
 mod journal;
 mod paths;
 mod rdp_pins;
+mod resume;
 pub(in crate::backup) mod review;
 
 use super::manifest::BackupManifest;
@@ -28,6 +29,8 @@ pub struct StageRestoreResult {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct RestoreIntent {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    resumed_staging: Option<String>,
     staged_at: i64,
     manifest: BackupManifest,
 }
@@ -88,13 +91,16 @@ fn stage_verified<G>(
     let agent_stage = agent::prepare_staging(app_data, temp.path(), &manifest)?;
     for entry in &manifest.files {
         let output = temp.path().join(&entry.path);
-        std::fs::create_dir_all(output.parent().unwrap()).map_err(|e| e.to_string())?;
-        let mut out = if entry.path == agent::ARCHIVE {
-            agent_stage
-                .as_ref()
-                .ok_or("Missing private agent staging directory")?
-                .create_file(&output)?
+        let mut out = if let Some(agent_folder) = agent_stage.as_ref() {
+            if entry.path == agent::ARCHIVE {
+                agent_folder.create_file(&output)?
+            } else {
+                // Keep every member private so the recovered tree can
+                // be verified without depending on the process umask.
+                resume::create_private(temp.path(), &output)?
+            }
         } else {
+            std::fs::create_dir_all(output.parent().unwrap()).map_err(|e| e.to_string())?;
             File::create(&output).map_err(|e| e.to_string())?
         };
         std::io::copy(
@@ -130,6 +136,7 @@ fn stage_verified<G>(
     }
     drop(agent_stage);
     let intent = RestoreIntent {
+        resumed_staging: None,
         staged_at: super::model::now_ms(),
         manifest: manifest.clone(),
     };

@@ -177,6 +177,7 @@ pub fn apply_pending_restore(app_data: &Path) -> Result<(), String> {
     let intent: RestoreIntent =
         serde_json::from_slice(&std::fs::read(&intent_path).map_err(|e| e.to_string())?)
             .map_err(|_| "Invalid restore intent")?;
+    super::resume::verify_on_restart(app_data, &intent)?;
     let plugin_entries = plugins::contracts::validate_manifest(&intent.manifest)?;
     if intent.manifest.app_name != "Taomni" {
         return Err("Unsupported restore intent".into());

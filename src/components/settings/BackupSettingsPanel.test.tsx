@@ -319,3 +319,117 @@ it("R391 requires an authorized window and retains existing restore material wit
   expect(screen.queryByTestId("backup-restore-name")).toBeNull();
   expect(stageCalls()).toHaveLength(0);
 });
+
+const recovered = { id: "c".repeat(32), bytes: "4096", files: 1 };
+const resumePreview = () => ({ ...reviewed(), agentStagingRecovery: recovered });
+const resumeReceipt = () => {
+  const manifest = { ...reviewed() };
+  Reflect.deleteProperty(manifest, "agentRestoreReview");
+  return { manifest, restartRequired: true, message: "staged" };
+};
+
+function fillRestoreApproval() {
+  fireEvent.change(screen.getByTestId("backup-restore-name"), { target: { value: "legacy.taobak" } });
+  fireEvent.change(screen.getByTestId("backup-restore-vault-password"), { target: { value: "current" } });
+  return screen.getByTestId("backup-restore-confirm");
+}
+
+it.each([
+  ["empty inspection", null],
+  ["no Agent member", { ...resumePreview(), files: [], agentRestoreReview: undefined }],
+  ["one shared ticket", { ...resumePreview(), agentStagingRecovery: { ...recovered, id: token } }],
+  ["changed count", { ...resumePreview(), agentStagingRecovery: { ...recovered, files: 2 } }],
+  ["incorrect byte count", { ...resumePreview(), agentStagingRecovery: { ...recovered, bytes: "04096" } }],
+  ["missing content digest", { ...resumePreview(), files: [{ ...archiveMember, sha256: "" }] }],
+  ["hidden target", { ...resumePreview(), agentStagingRecovery: { ...recovered, path: "/other" } }],
+  ["aliases", { ...resumePreview(), files: [archiveMember, { ...archiveMember, path: archiveMember.path.toUpperCase() }],
+    agentStagingRecovery: { ...recovered, files: 2, bytes: "8192" } }],
+] as const)("R396 rejects a recovery offer with %s", async (_case, preview) => {
+  reviewFixture(() => preview);
+  expect(await screen.findByTestId("backup-restore-error")).toHaveTextContent("Cancel and open the archive again");
+  expect(screen.queryByTestId("backup-agent-resume")).toBeNull();
+  expect(screen.queryByTestId("backup-restore-confirm")).toBeNull();
+  expect(stageCalls()).toHaveLength(0);
+});
+
+it("R396 binds explicit recovery and password approval to one unchanged inspection", async () => {
+  const trigger = reviewFixture(resumePreview, resumeReceipt);
+  const hint = await screen.findByTestId("backup-agent-resume");
+  expect(hint).toHaveTextContent("File count is 1, totaling 4096 bytes");
+  expect(hint).not.toHaveTextContent(recovered.id);
+  const button = fillRestoreApproval();
+  expect(button).toBeDisabled();
+  const checkbox = screen.getByTestId("backup-agent-resume-consent");
+  expect(checkbox).not.toBeChecked();
+  fireEvent.click(checkbox);
+  expect(button).toBeEnabled();
+  act(() => setLocale("zh-CN"));
+  expect(hint).toHaveTextContent("共 4096 字节");
+  expect(checkbox).toHaveAccessibleName(/同意使用上述暂存文件/);
+  fireEvent.keyDown(checkbox, { key: "Escape" });
+  expect(trigger).toHaveFocus();
+  expect(withdrawCalls()).toHaveLength(1);
+  expect(stageCalls()).toHaveLength(0);
+  fireEvent.click(trigger);
+  const renewed = await screen.findByTestId("backup-agent-resume-consent");
+  expect(renewed).not.toBeChecked();
+  expect(screen.getByTestId("backup-restore-name")).toHaveValue("");
+  expect(screen.getByTestId("backup-restore-vault-password")).toHaveValue("");
+  const submit = fillRestoreApproval();
+  fireEvent.click(renewed);
+  vi.useFakeTimers();
+  await act(async () => { fireEvent.click(submit); });
+  expect(stageCalls()).toEqual([["backup_stage_restore", {
+    path: "/backups/legacy.taobak", password: null, vaultPassword: "current",
+    agentRestoreReview: token, agentStagingRecovery: recovered.id,
+  }]]);
+  expect(renewed).toBeDisabled();
+  expect(screen.getByTestId("backup-restore-vault-password")).toHaveValue("");
+  expect(screen.getByTestId("backup-restore-staged")).toBeVisible();
+  await act(async () => { await vi.advanceTimersByTimeAsync(1500); });
+  expect(mocks.relaunch).toHaveBeenCalledOnce();
+});
+
+it.each([
+  ["extra ticket", (): unknown => ({ ...resumeReceipt(), manifest: resumePreview() })],
+  ["another file", (): unknown => ({ ...resumeReceipt(), manifest: { ...resumeReceipt().manifest, files: [{ ...archiveMember, sha256: "a".repeat(64) }] } })],
+  ["missing restart", (): unknown => ({ ...resumeReceipt(), restartRequired: false })],
+  ["unreviewed provenance", (): unknown => ({ ...resumeReceipt(), manifest: { ...resumeReceipt().manifest, provenance: { deviceName: "other" } } })],
+  ["missing data", (): unknown => null],
+] as const)("R396 stops an automatic restart after a staging result with %s", async (_label, result) => {
+  reviewFixture(resumePreview, result);
+  fireEvent.click(await screen.findByTestId("backup-agent-resume-consent"));
+  fireEvent.click(fillRestoreApproval());
+  expect(await screen.findByTestId("backup-restore-error")).toHaveTextContent("Staging may have finished");
+  expect(screen.getByTestId("backup-restore-cancel")).toHaveFocus();
+  expect(screen.queryByTestId("backup-restore-confirm")).toBeNull();
+  expect(screen.queryByTestId("backup-restore-staged")).toBeNull();
+  expect(stageCalls()).toHaveLength(1);
+  expect(mocks.relaunch).not.toHaveBeenCalled();
+});
+
+it.each(["during staging", "after staging"] as const)("R396 stops automatic restart if Vault changes %s", async (when) => {
+  const oldEpoch = useVaultStore.getState().securityEpoch;
+  const result = deferred<unknown>();
+  try {
+    reviewFixture(resumePreview, () => result.promise);
+    fireEvent.click(await screen.findByTestId("backup-agent-resume-consent"));
+    const submit = fillRestoreApproval();
+    vi.useFakeTimers();
+    fireEvent.click(submit);
+    expect(screen.getByTestId("backup-agent-resume-consent")).toBeDisabled();
+    if (when === "after staging") {
+      await act(async () => result.resolve(resumeReceipt()));
+      expect(screen.getByTestId("backup-restore-staged")).toBeVisible();
+    }
+    act(() => useVaultStore.setState({ securityEpoch: oldEpoch + 1 }));
+    if (when === "during staging") await act(async () => result.resolve(resumeReceipt()));
+    await act(async () => { await vi.advanceTimersByTimeAsync(1500); });
+    expect(screen.getByTestId("backup-restore-error")).toHaveTextContent("Automatic restart was stopped");
+    expect(screen.getByTestId("backup-restore-cancel")).toBeEnabled();
+    expect(screen.queryByTestId("backup-agent-resume")).toBeNull();
+    expect(mocks.relaunch).not.toHaveBeenCalled();
+  } finally {
+    act(() => useVaultStore.setState({ securityEpoch: oldEpoch }));
+  }
+});

@@ -39,5 +39,5 @@ export interface BackupSettingsViewProps {
   restartAfterRestore: () => Promise<void>;
   restoreStaged: boolean;
   restoring: boolean;
-  handleConfirmRestore: (confirmation: string) => Promise<void>;
+  handleConfirmRestore: (confirmation: string, recoveryId?: string) => Promise<void>;
 }

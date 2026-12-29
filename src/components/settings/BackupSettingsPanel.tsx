@@ -1,7 +1,7 @@
 import { confirmAppDialog } from "../../lib/appDialogs";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { agentRestoreError, changedReview, validRestorePreview, withdrawAgentReview } from "../../lib/backupAgentReview";
+import { agentRestoreError, changedReview, matchesAgentReceipt, validRestorePreview, withdrawAgentReview } from "../../lib/backupAgentReview";
 import { basename } from "../../lib/filePaths";
 import type { BackupManifest } from "../../lib/backup";
 import { useT } from "../../lib/i18n";
@@ -13,6 +13,11 @@ import type { DestinationResult, ManualDestination } from "../../lib/backupSetti
 import { useBackupStore } from "../../stores/backupStore";
 import { useVaultStore } from "../../stores/vaultStore";
 import { BackupSettingsView } from "./backup/BackupSettingsView";
+
+function vaultAvailable(epoch: number) {
+  const state = useVaultStore.getState();
+  return epoch === state.securityEpoch && state.state !== "locked" && !state.transitionPending && !state.requiresUnlock;
+}
 
 export function BackupSettingsPanel() {
   const t = useT();
@@ -48,6 +53,7 @@ export function BackupSettingsPanel() {
   const [restoreModalOpen, setRestoreModalOpen] = useState(false);
   const restoreRequest = useRef(0);
   const staging = useRef(false);
+  const pendingRestart = useRef<{ request: number; epoch: number; timer: number } | null>(null);
   const review = useRef<{ path: string; token: string; epoch: number } | null>(null);
   const [selectedRestorePath, setSelectedRestorePath] = useState<string | null>(null);
   const [inspecting, setInspecting] = useState(false);
@@ -167,20 +173,34 @@ export function BackupSettingsPanel() {
     setInspectError(key);
   }, [clearError, discardReview]);
 
+  const stopRestart = useCallback(() => {
+    if (pendingRestart.current) window.clearTimeout(pendingRestart.current.timer);
+    pendingRestart.current = null;
+    staging.current = false;
+    setRestoreStaged(false);
+    setRelaunchError(null);
+    withdrawPreview("orchestration.agentRestoreUnconfirmed");
+  }, [withdrawPreview]);
+
   useEffect(() => () => {
+    if (pendingRestart.current) window.clearTimeout(pendingRestart.current.timer);
+    pendingRestart.current = null;
     ++restoreRequest.current;
     if (!staging.current) discardReview();
   }, [discardReview]);
 
   useEffect(() => {
-    if (!staging.current && review.current && (review.current.epoch !== vaultEpoch || vaultBlocked)) {
+    if (pendingRestart.current && (pendingRestart.current.epoch !== vaultEpoch || vaultBlocked)) {
+      stopRestart();
+    } else if (!staging.current && review.current && (review.current.epoch !== vaultEpoch || vaultBlocked)) {
       withdrawPreview(changedReview);
     }
-  }, [vaultBlocked, vaultEpoch, withdrawPreview]);
+  }, [vaultBlocked, vaultEpoch, withdrawPreview, stopRestart]);
 
   const dismissRestore = () => {
     if (staging.current || (restoreStaged && relaunchError === null)) return;
     ++restoreRequest.current;
+    pendingRestart.current = null;
     discardReview();
     setManifest(null);
     setRestoreModalOpen(false);
@@ -196,13 +216,11 @@ export function BackupSettingsPanel() {
     try {
       const meta = await inspectArchive(filePath, archivePassword);
       if (request !== restoreRequest.current) {
-        withdrawAgentReview(filePath, meta.agentRestoreReview);
+        withdrawAgentReview(filePath, meta?.agentRestoreReview);
         return;
       }
-      const active = useVaultStore.getState();
-      if (!validRestorePreview(meta) || (meta.agentRestoreReview && (vaultEpoch !== active.securityEpoch
-        || active.transitionPending || active.requiresUnlock || active.state === "locked"))) {
-        withdrawAgentReview(filePath, meta.agentRestoreReview);
+      if (!validRestorePreview(meta) || (meta.agentRestoreReview && !vaultAvailable(vaultEpoch))) {
+        withdrawAgentReview(filePath, meta?.agentRestoreReview);
         withdrawPreview(changedReview);
         return;
       }
@@ -222,6 +240,7 @@ export function BackupSettingsPanel() {
   };
 
   const openRestoreModal = async (filePath: string) => {
+    if (staging.current || pendingRestart.current) return;
     discardReview();
     setSelectedRestorePath(filePath);
     setRestoreModalOpen(true);
@@ -238,24 +257,31 @@ export function BackupSettingsPanel() {
   };
 
   const restartAfterRestore = async () => {
+    const pending = pendingRestart.current;
+    if (pending && (pending.request !== restoreRequest.current || !vaultAvailable(pending.epoch))) {
+      stopRestart();
+      return;
+    }
     staging.current = true;
     setRelaunchError(null);
     try {
       await relaunchApp();
     } catch (error) {
+      if (pending && pendingRestart.current !== pending) return;
       staging.current = false;
       setRelaunchError(error instanceof Error ? error.message : String(error));
     }
   };
 
   // Execute restore and relaunch
-  const handleConfirmRestore = async (confirmation: string) => {
+  const handleConfirmRestore = async (confirmation: string, recoveryId?: string) => {
     if (!manifest || !selectedRestorePath || confirmation !== basename(selectedRestorePath) ||
         staging.current || restoreStaged) return;
     setInspectError(null);
 
+    if (manifest.agentStagingRecovery?.id !== recoveryId) return;
     if (manifest.agentRestoreReview && (!review.current || review.current.token !== manifest.agentRestoreReview
-      || review.current.path !== selectedRestorePath || review.current.epoch !== vaultEpoch || vaultBlocked)) {
+      || review.current.path !== selectedRestorePath || review.current.epoch !== vaultEpoch || !vaultAvailable(vaultEpoch))) {
       withdrawPreview(changedReview);
       return;
     }
@@ -266,18 +292,36 @@ export function BackupSettingsPanel() {
     }
 
     staging.current = true;
+    const request = restoreRequest.current;
     try {
-      await performStageRestore(
+      const result = await performStageRestore(
         selectedRestorePath,
         restorePassword.trim() ? restorePassword.trim() : undefined,
         vaultState !== "empty" ? restoreVaultPassword.trim() : undefined,
         manifest.agentRestoreReview,
+        recoveryId,
       );
       review.current = null;
+      if (request !== restoreRequest.current) return;
+      if (manifest.agentRestoreReview && (!vaultAvailable(vaultEpoch) || !matchesAgentReceipt(manifest, result))) {
+        stopRestart();
+        return;
+      }
+      setRestorePassword("");
+      setRestoreVaultPassword("");
       setRestoreStaged(true);
-      setTimeout(() => void restartAfterRestore(), 1500);
+      const timer = window.setTimeout(() => void restartAfterRestore(), 1500);
+      if (manifest.agentRestoreReview) pendingRestart.current = { request, epoch: vaultEpoch, timer };
     } catch (e) {
       staging.current = false;
+      if (request !== restoreRequest.current) {
+        discardReview();
+        return;
+      }
+      if (manifest.agentRestoreReview && !vaultAvailable(vaultEpoch)) {
+        stopRestart();
+        return;
+      }
       const msg = e instanceof Error ? e.message : String(e);
       const refusal = agentRestoreError(msg);
       if (refusal) {

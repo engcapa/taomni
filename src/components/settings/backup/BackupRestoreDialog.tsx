@@ -15,7 +15,11 @@ export function BackupRestoreDialog({
   setRestoreVaultPassword, inspectError, setInspectError, restorePassword, setRestorePassword,
   handleRetryInspectWithPassword, restoreStaged, relaunchError, restartAfterRestore, restoring, handleConfirmRestore,
 }: RestoreProps) {
-  const [confirmation, setConfirmation] = useState("");
+  const [typed, setTyped] = useState<{ value: string; review?: string }>();
+  const confirmation = typed && typed.review === manifest?.agentRestoreReview ? typed.value : "";
+  const [accepted, setAccepted] = useState<string>();
+  const resume = manifest?.agentStagingRecovery;
+  const acceptedId = resume && accepted === resume.id ? accepted : undefined;
   const cancel = useRef<HTMLButtonElement>(null);
   const restricted = !!inspectError?.startsWith("orchestration.");
   const password = useRef<HTMLInputElement>(null);
@@ -35,8 +39,8 @@ export function BackupRestoreDialog({
       <Button ref={cancel} data-testid="backup-restore-cancel" disabled={locked && relaunchError === null} onClick={dismissRestore}>{t("common.cancel")}</Button>
       {relaunchError !== null && <Button onClick={() => void restartAfterRestore()}>{t("update.restartNow")}</Button>}
       {manifest && <Button variant="danger" data-testid="backup-restore-confirm" busy={restoring}
-        disabled={restoreStaged || !archiveName || confirmation !== archiveName}
-        aria-describedby={hintId} onClick={() => void handleConfirmRestore(confirmation)}>
+        disabled={locked || !archiveName || confirmation !== archiveName || (!!resume && !acceptedId)}
+        aria-describedby={hintId} onClick={() => void handleConfirmRestore(confirmation, acceptedId)}>
         {t(restoring ? "backupSettings.restoring" : "backupSettings.confirmRestoreAndRestart")}
       </Button>}
     </>}>
@@ -71,10 +75,19 @@ export function BackupRestoreDialog({
             <span className="break-all">{file.path}</span><span className="shrink-0">{(file.sizeBytes / 1024).toFixed(1)} KB</span>
           </li>)}
         </ul>
+        {resume && <section className="space-y-2 rounded border border-ui-warning-border bg-ui-warning-surface p-2"
+          data-testid="backup-agent-resume">
+          <p>{t("orchestration.agentStagingFound", { files: resume.files, bytes: resume.bytes })}</p>
+          <label className="flex min-h-6 items-start gap-2">
+            <input type="checkbox" data-testid="backup-agent-resume-consent" className="taomni-checkbox"
+              checked={!!acceptedId} disabled={locked} onChange={(e) => setAccepted(e.target.checked ? resume.id : undefined)} />
+            {t("orchestration.agentStagingApprove")}
+          </label>
+        </section>}
         <label className="block"><span id={hintId}>{t("backupSettings.typeArchiveName", { name: archiveName })}</span>
           <input className="taomni-input mt-1 w-full" value={confirmation} disabled={locked}
             data-testid="backup-restore-name" autoComplete="off" spellCheck={false}
-            onChange={(event) => setConfirmation(event.target.value)} />
+            onChange={(event) => setTyped({ review: manifest.agentRestoreReview, value: event.target.value })} />
         </label>
         {vaultState !== "empty" ? <>
           <label className="block">{t("backupSettings.restoreVaultPasswordLabel")}

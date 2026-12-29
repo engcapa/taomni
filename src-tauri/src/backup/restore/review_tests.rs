@@ -506,3 +506,6 @@ fn r391_legacy_archive_preserves_an_unpaired_staging_tree_instead_of_deleting_it
     assert!(!root.join(RESTORE_INTENT_FILE).exists());
     assert!(!root.join(JOURNAL_FILE).exists());
 }
+
+#[path = "resume_review_tests.rs"]
+mod resume_tests;

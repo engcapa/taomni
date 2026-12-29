@@ -62,6 +62,7 @@ struct Ticket {
     path: PathBuf,
     manifest: [u8; 32],
     expires: Instant,
+    recovery: Option<super::resume::Recovery>,
 }
 
 // The original wire manifest remains flat for existing clients. The
@@ -73,6 +74,8 @@ pub struct Inspection {
     manifest: BackupManifest,
     #[serde(skip_serializing_if = "Option::is_none")]
     agent_restore_review: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    agent_staging_recovery: Option<super::resume::Offer>,
 }
 
 fn fingerprint(manifest: &BackupManifest) -> Result<[u8; 32]> {
@@ -133,13 +136,12 @@ impl Reviews {
             return Ok(Inspection {
                 manifest,
                 agent_restore_review: None,
+                agent_staging_recovery: None,
             });
         }
         owner.require(fresh)?;
-        if [super::PENDING_RESTORE_DIR,super::RESTORE_INTENT_FILE,super::JOURNAL_FILE]
-            .iter().any(|name|!matches!(profile.join(name).symlink_metadata(),Err(e) if e.kind()==std::io::ErrorKind::NotFound)){
-            return Err("AGENT_RESTORE_ALREADY_PENDING".into());
-        }
+        let recovery = super::resume::discover(profile, &manifest)?;
+        let offer = recovery.as_ref().map(|r| r.offer.clone());
         agent::check_safety_copy(profile)?;
         let token = uuid::Uuid::new_v4().simple().to_string();
         let ticket = Ticket {
@@ -149,11 +151,13 @@ impl Reviews {
             owner: owner.clone(),
             manifest: fingerprint(&manifest)?,
             expires: Instant::now() + TTL,
+            recovery,
         };
         *self.0.lock().map_err(|_| EXPIRED)? = Some(ticket);
         Ok(Inspection {
             manifest,
             agent_restore_review: Some(token),
+            agent_staging_recovery: offer,
         })
     }
 
@@ -204,6 +208,46 @@ impl Reviews {
         Ok(Some(ticket))
     }
 
+    // A legacy stage call is unable to adopt any unpaired directory.
+    // An explicit recovery decision binds the separate runtime-only ID.
+    pub(in crate::backup) fn resume<G>(
+        &self,
+        profile: &Path,
+        path: &Path,
+        password: Option<&str>,
+        confirmation: (&str, &str),
+        owner: &Origin,
+        current: impl Fn() -> Origin,
+        permit: impl Fn() -> Result<G>,
+    ) -> Result<StageRestoreResult> {
+        let (token, consent) = confirmation;
+        let fresh = current();
+        if owner.require(&fresh).is_err() {
+            // Only the superseded owner may discard this particular
+            // recovery decision. A different review remains untouched.
+            self.withdraw(owner, path, token)?;
+            return Err(EXPIRED.into());
+        }
+        let ticket = self
+            .take(profile, path, owner, &fresh, Some(token))?
+            .ok_or(EXPIRED)?;
+        let recovery = ticket.recovery.as_ref().ok_or(EXPIRED)?;
+        if consent != recovery.offer.id {
+            return Err(EXPIRED.into());
+        }
+        let (manifest, archive) = super::verified_archive(path, password).map_err(|_| EXPIRED)?;
+        validate_manifest(Some(&ticket), &manifest)?;
+        drop(archive);
+        recovery.publish(profile, manifest, consent, || {
+            owner.require(&current())?;
+            let gate = permit()?;
+            if Instant::now() >= ticket.expires {
+                return Err(EXPIRED.into());
+            }
+            Ok(gate)
+        })
+    }
+
     // The stage command verifies the current Vault master password before
     // entering this method. It never queues a CLI or changes permissions.
     pub(in crate::backup) fn stage<G>(
@@ -217,6 +261,9 @@ impl Reviews {
         permit: impl Fn() -> Result<G>,
     ) -> Result<StageRestoreResult> {
         let ticket = self.take(profile, path, owner, &current(), review)?;
+        if ticket.as_ref().is_some_and(|t| t.recovery.is_some()) {
+            return Err(EXPIRED.into());
+        }
         let (manifest, archive) = super::verified_archive(path, password).map_err(|e| {
             if ticket.is_some() {
                 EXPIRED.to_owned()

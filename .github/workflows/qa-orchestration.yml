@@ -390,7 +390,10 @@ jobs:
           cargo test --locked --lib native_agent_sqlite_replacement_and_reopen -- --ignored --test-threads=1 2>&1 | tee ../evidence/linux-agent-snapshot.log
           grep -F 'native_agent_sqlite_replacement_and_reopen ... ok' ../evidence/linux-agent-snapshot.log
           grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/linux-agent-snapshot.log
-          cargo test --locked --lib -- orchestration r291_ r306_ r391_ --test-threads=1 --show-output \
+          cargo test --locked --lib native_agent_restore_completes_the_reviewed_tree_after_losing_only_the_intent -- --ignored --test-threads=1 2>&1 | tee ../evidence/agent-resume-restore.log
+          grep -F 'native_agent_restore_completes_the_reviewed_tree_after_losing_only_the_intent ... ok' ../evidence/agent-resume-restore.log
+          grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/agent-resume-restore.log
+          cargo test --locked --lib -- orchestration r291_ r306_ r391_ r396_ --test-threads=1 --show-output \
             2>&1 | tee ../evidence/unit-regressions.log
           python tests/fixtures/test_orchestration_receipts.py
           python tests/fixtures/orchestration_receipts.py ../evidence/unit-regressions.log

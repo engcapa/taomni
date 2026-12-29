@@ -1,3 +1,6 @@
+backup::restore::resume::tests::r396_complete_inventory_binds_nested_objects_and_empty_directories_are_not_invisible
+backup::restore::resume::tests::r396_inventory_rejects_duplicate_names_oversized_members_and_non_relative_paths
+backup::restore::resume::tests::r396_legacy_intents_keep_their_wire_shape_and_new_stamp_must_match_at_startup
 backup::restore::review::tests::r391_agent_review_is_bound_to_the_main_window_current_origin_and_one_inspection
 backup::restore::review::tests::r391_cancel_releases_only_the_original_review_and_cannot_revoke_a_new_selection
 backup::restore::review::tests::r391_commit_guard_rechecks_vault_and_preserves_pending_or_journal_material
@@ -7,6 +10,11 @@ backup::restore::review::tests::r391_legacy_archive_without_agent_keeps_its_orig
 backup::restore::review::tests::r391_preflight_preserves_writable_or_linked_legacy_directories
 backup::restore::review::tests::r391_safety_preflight_rejects_orphaned_and_linked_files_before_a_new_intent
 backup::restore::review::tests::r391_writer_guard_rejects_the_original_epoch_even_after_unlock
+backup::restore::review::tests::resume_tests::r396_foreign_symlink_hard_link_and_writable_staging_are_rejected
+backup::restore::review::tests::resume_tests::r396_missing_member_altered_database_or_unrelated_archive_never_completes_a_previous_attempt
+backup::restore::review::tests::resume_tests::r396_recover_only_the_missing_intent_after_an_independent_archive_and_staging_review
+backup::restore::review::tests::resume_tests::r396_replaced_same_contents_unrelated_files_and_startup_changes_block_adoption
+backup::restore::review::tests::resume_tests::r396_wrong_approval_epoch_replayed_pair_and_concurrent_journal_preserve_all_material
 mobile::orchestration_git::scope_tests::clone_origin_matches_exact_https_authority_and_path_boundary
 mobile::orchestration_git::scope_tests::lookup_does_not_create_workspace_roots
 orchestration::acp_activity::interrupt_log::tests::r240_interruption_is_owner_only_and_a_durable_attempt_prevents_replay

@@ -45,6 +45,7 @@ export interface BackupFileEntry {
 export interface BackupManifest {
   /** Transient desktop inspection only. Never saved in an archive. */
   agentRestoreReview?: string;
+  agentStagingRecovery?: { id: string; files: number; bytes: string };
   provenance?: { snapshotId: string; deviceId: string; deviceName: string; sourceKind: string; sourceSchemaVersion: number };
   formatVersion: number;
   appName: string;
@@ -111,12 +112,14 @@ export async function stageRestore(
   password?: string,
   vaultPassword?: string,
   agentRestoreReview?: string,
+  agentStagingRecovery?: string,
 ): Promise<StageRestoreResult> {
   return invoke<StageRestoreResult>("backup_stage_restore", {
     path,
     password: password ?? null,
     vaultPassword: vaultPassword ?? null,
     ...(agentRestoreReview !== undefined ? { agentRestoreReview } : {}),
+    ...(agentStagingRecovery !== undefined ? { agentStagingRecovery } : {}),
   });
 }
 

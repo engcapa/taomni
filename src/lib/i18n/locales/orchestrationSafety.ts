@@ -1,4 +1,8 @@
 export const safetyEN = {
+  agentStagingFound: "The staged files from an interrupted restore match this archive. File count is {files}, totaling {bytes} bytes. No restart instruction was saved. Confirm to finish staging these files without extracting another copy.",
+  agentStagingApprove: "I reviewed the archive and want to finish the interrupted restore using these staged files.",
+  agentStagingMismatch: "The existing restore files could not be matched to this archive. They were left in place. Open the original archive and review its contents and file permissions.",
+  agentRestoreUnconfirmed: "Staging may have finished, but the receipt could not be verified. Automatic restart was stopped. Keep the files and check the pending restore before trying again.",
   windowsSafetyCopyReview: "Windows could not verify the previous Agent safety copy. Keep the archive and any pending restore. Close all Taomni instances, make a secure backup and use the matching CLI to preview permissions.",
   windowsSafetyCopyScope: "Use --agent-safety-copy separately. Check changeBackupsDirectory, changeSafetyDirectory, changeFiles and stagedIntent. The two folders are backups and its pre_restore_safety_copy folder. Changing their permissions also restricts future inheritance. Only the listed Agent files can change.",
   windowsSafetyCopyConfirm: "Confirm only the changes you reviewed with --confirm-review <review> before --json. Preview again before restarting. Leave restore journals in place. If others could write to the files, recover from a trusted backup.",
@@ -11,6 +15,10 @@ export const safetyEN = {
 };
 
 export const safetyZHCN: typeof safetyEN = {
+  agentStagingFound: "上次还原中断，有 {files} 个暂存文件（共 {bytes} 字节）与本次归档一致，但没有写入重启还原指令。确认后将补写指令，不会再次解压。",
+  agentStagingApprove: "我已核对归档，同意使用上述暂存文件继续上次还原。",
+  agentStagingMismatch: "现有暂存文件与本次归档无法核对，原文件已保留。请打开原始归档并核对文件内容和权限。",
+  agentRestoreUnconfirmed: "暂存操作可能已经完成，但无法确认回执。已停止自动重启。请保留文件并先检查待还原状态。",
   windowsSafetyCopyReview: "Windows 无法核验上一次 Agent 安全副本。请保留归档和待恢复资料，关闭全部 Taomni 实例，妥善备份后用配套 CLI 预览权限。",
   windowsSafetyCopyScope: "请单独使用 --agent-safety-copy，核对 changeBackupsDirectory、changeSafetyDirectory、changeFiles 和 stagedIntent。两个目录是 backups 和其中的 pre_restore_safety_copy。收紧目录权限也会限制后续新建文件的继承权限。文件只涉及列出的 Agent 数据。",
   windowsSafetyCopyConfirm: "确认已核对的变更时，在 --json 前加 --confirm-review <review>。重启前再预览一次。请保留恢复日志。如果其他用户曾能写入这些文件，请从可信备份恢复。",

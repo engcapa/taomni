@@ -1,0 +1,328 @@
+id: TC-AGENT-110
+title: Approve reuse of matching staged Agent files only after an independent archive inspection
+description: Renderer-only preview of a missing restart instruction and a later mismatch. No filesystem or restart actions are
+  performed by this case.
+modes:
+- browser
+covers:
+- F-WS-6
+- F-BACKUP-1
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- backup
+- regression
+timeout_sec: 150
+steps:
+- open: ${cfg.app.base_url}/?agentRestoreFixture=staged
+- vault_first_run: qa-agent-110
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="ribbon-settings"]'
+- fill:
+    selector: '[data-testid="settings-search-input"]'
+    value: backup
+- wait_for: '[data-testid="backup-local-select"]'
+- set_check:
+    selector: '[data-testid="backup-local-select"]'
+    checked: true
+- click: '[data-testid="backup-selected-start"]'
+- wait_for:
+    selector: :nth-child(1 of [data-testid="backup-cloud-job"][data-operation="local"][data-phase="completed"]) [data-testid="backup-local-restore"]
+    timeout_sec: 90
+- &id001
+  press:
+    selector: :nth-child(1 of [data-testid="backup-cloud-job"][data-operation="local"][data-phase="completed"]) [data-testid="backup-local-restore"]
+    key: Enter
+- wait_for: '[data-testid="backup-agent-resume"]'
+- assert_text:
+    selector: '[data-testid="backup-agent-review-scope"]'
+    contains: five minutes
+- assert_text:
+    selector: '[data-testid="backup-agent-resume"]'
+    contains: 4096 bytes
+- assert_text:
+    selector: '[data-testid="backup-agent-resume"]'
+    contains: No restart instruction was saved
+- assert_text:
+    selector: '[data-testid="backup-agent-resume"]'
+    contains: without extracting another copy
+- assert_text:
+    selector: '[data-testid="backup-restore-files"]'
+    contains: databases/orchestration.db
+- assert_focus_on: '[data-testid="backup-restore-cancel"]'
+- assert_enabled: '[data-testid="backup-agent-resume-consent"]'
+- fill:
+    selector: '[data-testid="backup-restore-name"]'
+    value: manual.taobak
+- assert_disabled: '[data-testid="backup-restore-confirm"]'
+- set_check:
+    selector: '[data-testid="backup-agent-resume-consent"]'
+    checked: true
+- assert_enabled: '[data-testid="backup-restore-confirm"]'
+- set_check:
+    selector: '[data-testid="backup-agent-resume-consent"]'
+    checked: false
+- assert_disabled: '[data-testid="backup-restore-confirm"]'
+- set_check:
+    selector: '[data-testid="backup-agent-resume-consent"]'
+    checked: true
+- press: Escape
+- assert_not_visible: '[data-testid="backup-restore-dialog"]'
+- assert_focus_on: :nth-child(1 of [data-testid="backup-cloud-job"][data-operation="local"][data-phase="completed"]) [data-testid="backup-local-restore"]
+- *id001
+- wait_for: '[data-testid="backup-agent-resume-consent"]'
+- set_check:
+    selector: '[data-testid="backup-agent-resume-consent"]'
+    checked: true
+- assert_disabled: '[data-testid="backup-restore-confirm"]'
+- fill:
+    selector: '[data-testid="backup-restore-name"]'
+    value: wrong.taobak
+- assert_disabled: '[data-testid="backup-restore-confirm"]'
+- set_check:
+    selector: '[data-testid="backup-agent-resume-consent"]'
+    checked: false
+- fill:
+    selector: '[data-testid="backup-restore-name"]'
+    value: manual.taobak
+- assert_disabled: '[data-testid="backup-restore-confirm"]'
+- set_check:
+    selector: '[data-testid="backup-agent-resume-consent"]'
+    checked: true
+- click: '[data-testid="backup-restore-confirm"]'
+- assert_text:
+    selector: '[data-testid="backup-restore-error"]'
+    contains: Vault master password is required
+- assert_focus_on: '[data-testid="backup-restore-vault-password"]'
+- fill:
+    selector: '[data-testid="backup-restore-vault-password"]'
+    value: wrong-password
+- click: '[data-testid="backup-restore-confirm"]'
+- assert_text:
+    selector: '[data-testid="backup-restore-error"]'
+    contains: Incorrect vault master password
+- assert_not_visible: '[data-testid="backup-restore-staged"]'
+- fill:
+    selector: '[data-testid="backup-restore-vault-password"]'
+    value: qa-agent-110
+- click: '[data-testid="backup-restore-confirm"]'
+- assert_text:
+    selector: '[data-testid="backup-restore-error"]'
+    contains: could not be matched to this archive
+- assert_text:
+    selector: '[data-testid="backup-restore-error"]'
+    contains: left in place
+- assert_not_visible: '[data-testid="backup-agent-resume"]'
+- assert_not_visible: '[data-testid="backup-restore-confirm"]'
+- assert_not_visible: '[data-testid="backup-restore-vault-password"]'
+- assert_not_visible: '[data-testid="backup-restore-files"]'
+- assert_not_visible: '[data-testid="backup-restore-staged"]'
+- assert_focus_on: '[data-testid="backup-restore-cancel"]'
+- press: Enter
+- assert_not_visible: '[data-testid="backup-restore-dialog"]'
+- assert_focus_on: :nth-child(1 of [data-testid="backup-cloud-job"][data-operation="local"][data-phase="completed"]) [data-testid="backup-local-restore"]
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Review the selected archive and staged totals. Neither matching names nor previous consent allow silent recovery.
+    ui_standard:
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-I18N-04
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-INP-01
+    - UI-DST-01
+    - UI-A11Y-03
+    actions:
+    - 1
+    - 2
+    - 4
+    - 5
+    - 7
+    - 8
+    - 10
+    - 19
+    - 21
+    - 23
+    - 25
+    - 26
+    checkpoints:
+    - step: 3
+      expectation: The isolated desktop is ready.
+    - step: 6
+      expectation: A local backup can be selected.
+    - step: 9
+      expectation: A completed local archive offers a restore decision.
+    - step: 11
+      expectation: Only a matched staging directory offers separate recovery.
+    - step: 12
+      expectation: The main-window review expires.
+    - step: 13
+      expectation: The total covers the staged files.
+    - step: 14
+      expectation: A previous attempt did not schedule a restart.
+    - step: 15
+      expectation: This decision cannot overwrite existing files.
+    - step: 16
+      expectation: The Agent member is in the same archive.
+    - step: 17
+      expectation: Cancel starts focused.
+    - step: 18
+      expectation: The owner may review and opt in.
+    - step: 20
+      expectation: The correct name alone cannot adopt an existing tree.
+    - step: 22
+      expectation: An explicit decision is required.
+    - step: 24
+      expectation: Withdrawing that decision prevents staging.
+    - step: 27
+      expectation: The reviewed decision was dismissed.
+    - step: 28
+      expectation: Focus returns to the original backup action.
+    results:
+    - 3
+    - 6
+    - 9
+    - 11
+    - 12
+    - 13
+    - 14
+    - 15
+    - 16
+    - 17
+    - 18
+    - 20
+    - 22
+    - 24
+    - 27
+    - 28
+  - id: R2
+    requirement: Recheck the password and protect all material when the staging proof changes before publication.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-DLG-06
+    - UI-DST-02
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-A11Y-02
+    - UI-A11Y-03
+    - UI-PAT-06
+    - UI-CHK-03
+    - UI-KEY-01
+    - UI-I18N-01
+    actions:
+    - 29
+    - 31
+    - 33
+    - 35
+    - 36
+    - 38
+    - 39
+    - 42
+    - 43
+    - 46
+    - 47
+    - 56
+    checkpoints:
+    - step: 30
+      expectation: A new inspection is available.
+    - step: 32
+      expectation: No archive name is carried over.
+    - step: 34
+      expectation: An unrelated name cannot approve this operation.
+    - step: 37
+      expectation: A fresh approval is still required.
+    - step: 40
+      expectation: Recovery still verifies the current protected desktop.
+    - step: 41
+      expectation: Focus identifies the missing password.
+    - step: 44
+      expectation: A rejected password cannot complete recovery.
+    - step: 45
+      expectation: There is no premature restart.
+    - step: 48
+      expectation: A changed staging tree invalidates the original decision.
+    - step: 49
+      expectation: Unverified files must remain untouched.
+    - step: 50
+      expectation: Do not retain archive decisions, credentials or a success indication.
+    - step: 51
+      expectation: Do not retain archive decisions, credentials or a success indication.
+    - step: 52
+      expectation: Do not retain archive decisions, credentials or a success indication.
+    - step: 53
+      expectation: Do not retain archive decisions, credentials or a success indication.
+    - step: 54
+      expectation: Do not retain archive decisions, credentials or a success indication.
+    - step: 55
+      expectation: The only remaining choice is dismissal.
+    - step: 57
+      expectation: The reviewed decision was dismissed.
+    - step: 58
+      expectation: Focus returns to the original backup action.
+    - step: 59
+      expectation: No runtime errors.
+    results:
+    - 30
+    - 32
+    - 34
+    - 37
+    - 40
+    - 41
+    - 44
+    - 45
+    - 48
+    - 49
+    - 50
+    - 51
+    - 52
+    - 53
+    - 54
+    - 55
+    - 57
+    - 58
+    - 59
+  visual:
+  - check: Consent, name entry, password and mismatch
+    method: manual
+    reason: Verify scrolling, visible instructions, selection and focus in both languages, themes and font endpoints. Cover IME
+      composition and Escape in the owning window.
+  native:
+  - check: Publish only a missing instruction for an unchanged staging directory
+    method: external
+    reason: On each platform use disposable QA profiles and a real verified backup. Stop between complete extraction and publication,
+      inspect the original archive again, cancel once and verify identities and bytes. Approve again, require a new intent, restart
+      and check frozen runs, fresh authority and retained safety copy. Reject an extra entry, file replacement, existing journal,
+      expired review, Vault lock, second instance and stale return. Preserve all unverified material and restart only after matching
+      receipts.
+ui_standard:
+- UI-A11Y-02
+- UI-A11Y-03
+- UI-BTN-01
+- UI-BTN-03
+- UI-BTN-04
+- UI-CHK-01
+- UI-CHK-03
+- UI-DLG-04
+- UI-DLG-06
+- UI-DLG-07
+- UI-DST-01
+- UI-DST-02
+- UI-I18N-01
+- UI-I18N-04
+- UI-INP-01
+- UI-INP-02
+- UI-INP-06
+- UI-KEY-01
+- UI-PAT-06

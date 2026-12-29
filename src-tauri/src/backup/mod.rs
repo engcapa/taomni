@@ -123,6 +123,7 @@ pub async fn backup_stage_restore(
     password: Option<String>,
     vault_password: Option<String>,
     agent_restore_review: Option<String>,
+    agent_staging_recovery: Option<String>,
 ) -> Result<StageRestoreResult, String> {
     let owner = restore::review::Origin::capture(&app, &window);
     let vault_password = vault_password.map(zeroize::Zeroizing::new);
@@ -137,18 +138,35 @@ pub async fn backup_stage_restore(
         )?;
         let p = PathBuf::from(path);
         let service = state.core.orchestration.service();
+        let get_current = || restore::review::Origin::capture(&app, &window);
+        let permit = || {
+            service
+                .agent_restore_guard(owner.vault_epoch)
+                .map_err(|_| "AGENT_RESTORE_REVIEW_CHANGED".to_string())
+        };
+        let data = crate::resolved_app_data_dir(&app)?;
+        if let Some(confirmation) = agent_staging_recovery {
+            let original = agent_restore_review
+                .as_deref()
+                .ok_or("AGENT_RESTORE_REVIEW_CHANGED")?;
+            return coordinator.agent_reviews.resume(
+                &data,
+                &p,
+                password.as_deref(),
+                (original, &confirmation),
+                &owner,
+                get_current,
+                permit,
+            );
+        }
         coordinator.agent_reviews.stage(
-            &crate::resolved_app_data_dir(&app)?,
+            &data,
             &p,
             password.as_deref(),
             agent_restore_review.as_deref(),
             &owner,
-            || restore::review::Origin::capture(&app, &window),
-            || {
-                service
-                    .agent_restore_guard(owner.vault_epoch)
-                    .map_err(|_| "AGENT_RESTORE_REVIEW_CHANGED".to_string())
-            },
+            get_current,
+            permit,
         )
     })
     .await
