@@ -2,7 +2,7 @@ import { peerDescription, workspacePeer } from "../../lib/orchestration/acpPeer"
 import { canPlanLocal, chat, documentOutline, followChapter, isNote, localTitles, localActions, type LocalAction } from "../../lib/orchestration/localPlan";
 import {
   canPlanDatabase, databaseAction, databaseActions, databaseOptions, pgIndexesAction, mysqlIndexesAction, mysqlAction, objectAction, objectListAction, redisAction, remoteAction,
-  redisKeysAction, redisFlagAction, type DatabaseAction,
+  redisKeysAction, redisFlagAction, redisCountersAction, type DatabaseAction,
 } from "../../lib/orchestration/databaseSession";
 import { useDelegateDraft } from "./FleetDelegatePlan";
 import { canDelegate } from "../../lib/orchestration/delegatePlan";
@@ -141,6 +141,7 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
           ? { indexAction: dbDraft.action } : {}),
         ...(database && dbDraft?.action === mysqlAction ? { requestMysql: true } : {}),
         ...(database && dbDraft?.action === redisKeysAction ? { redisProjection: "keys" as const } : {}),
+        ...(database && dbDraft?.action === redisCountersAction ? { redisProjection: "counters" as const } : {}),
         ...(database && dbDraft?.action === redisFlagAction ? { redisProjection: "boolean" as const } : {}),
         ...(selectedModel ? { requestModel: true } : {}),
         ...(delegation.budget ? { delegateBudget: delegation.budget } : {}),

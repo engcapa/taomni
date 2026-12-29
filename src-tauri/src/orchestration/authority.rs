@@ -350,7 +350,7 @@ pub(super) fn mint_dispatch_grant(
                   AND EXISTS(SELECT 1 FROM json_each(t.requested_scope_json) WHERE value='worktree:read')
                   THEN '["local:workspace","session:mysql"]'
                 WHEN json_array_length(t.requested_scope_json)=2
-                  AND EXISTS(SELECT 1 FROM json_each(t.requested_scope_json) WHERE value IN ('redis.get','redis.list_keys'))
+                  AND EXISTS(SELECT 1 FROM json_each(t.requested_scope_json) WHERE value IN ('redis.get','redis.list_keys','redis.get_counters'))
                   AND EXISTS(SELECT 1 FROM json_each(t.requested_scope_json) WHERE value='worktree:read')
                   THEN '["local:workspace","session:redis"]'
                 WHEN json_array_length(t.requested_scope_json)=2

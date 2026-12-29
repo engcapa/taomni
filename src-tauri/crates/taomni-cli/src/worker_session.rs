@@ -4,6 +4,7 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 mod chat;
+mod counters;
 mod routing;
 pub(crate) mod web;
 mod workspace;
@@ -28,6 +29,7 @@ const TEST: &str = "workspace.test";
 const PROJECT_TEST: &str = "workspace.test_project";
 const PROJECT_BUILD: &str = "workspace.build_project";
 const FLAG: &str = "redis.get";
+const COUNTERS: &str = "redis.get_counters";
 const MYSQL: &str = "db.mysql.describe";
 const MYSQL_INDEXES: &str = "db.mysql.indexes";
 const PG_INDEXES: &str = "db.postgres.indexes";
@@ -96,6 +98,7 @@ pub(super) fn parse(
         ("object-verify", Some(id)) => json!({"action":OBJECT_VERIFY,"operationId":id}),
         ("sftp-verify", Some(id)) => json!({"action":VERIFY,"operationId":id}),
         ("redis-list-keys", Some(id)) => json!({"action":KEYS,"operationId":id}),
+        ("redis-counters", Some(id)) => json!({"action":COUNTERS,"operationId":id}),
         ("redis-flag", Some(id)) => json!({"action":FLAG,"operationId":id}),
         ("mysql-describe", Some(id)) => json!({"action":MYSQL,"operationId":id}),
         ("mysql-indexes", Some(id)) => json!({"action":MYSQL_INDEXES,"operationId":id}),
@@ -118,6 +121,7 @@ pub(super) fn expected(params: &Value) -> Option<Value> {
                 | MYSQL
                 | KEYS
                 | FLAG
+                | COUNTERS
                 | BUILD
                 | TEST
                 | PROJECT_BUILD
@@ -167,6 +171,7 @@ fn status(item: &Value) -> bool {
                     | MYSQL
                     | KEYS
                     | FLAG
+                    | COUNTERS
                     | BUILD
                     | TEST
                     | PROJECT_BUILD
@@ -244,6 +249,7 @@ pub(super) fn valid(expected: &Value, response: &Value, request_id: &str) -> boo
                     list.len() <= 16 && list.iter().all(|k| key(k) && unique.insert(k.as_str()))
                 })
         }
+        Some(COUNTERS) => counters::valid(expected, body),
         Some(FLAG) => {
             size(body, 4)
                 && body["action"] == FLAG
@@ -316,6 +322,7 @@ mod tests {
             ("mysql-indexes", MYSQL_INDEXES),
             ("mysql-describe", MYSQL),
             ("redis-flag", FLAG),
+            ("redis-counters", COUNTERS),
             ("build-result", BUILD),
             ("project-build-result", PROJECT_BUILD),
             ("project-test-result", PROJECT_TEST),
@@ -437,7 +444,7 @@ mod tests {
     #[test]
     fn r136_redis_cli_never_accepts_a_key_selector_or_arbitrary_result() {
         let key = "qa_flags:review";
-        for name in ["redis-flag", "redis-list-keys"] {
+        for name in ["redis-flag", "redis-list-keys", "redis-counters"] {
             assert!(
                 command(&format!(
                     "{name} --lease-stdin --operation-id {ID} --key {key}"

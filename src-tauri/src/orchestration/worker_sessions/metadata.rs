@@ -33,6 +33,7 @@ pub(super) enum Projection {
     Indexes(Vec<super::indexes::Index>),
     Keys(Vec<usize>),
     Flag(bool),
+    Counters(super::redis::Counters),
     RevisionMatch(bool),
     FileMatch(bool),
     ObjectSize(u64),
@@ -84,6 +85,7 @@ impl Projection {
             (Self::FileMatch(same), Scope::SftpVerify) => {
                 Ok(json!({"operationId":id,"action":action,"matches":same}))
             }
+            (Self::Counters(values), Scope::RedisCounters) => values.response(t, id),
             (Self::Flag(value), Scope::RedisFlag) => {
                 let [key] = t.redis.as_ref().ok_or_else(denied)?.keys.as_slice() else {
                     return Err(denied());

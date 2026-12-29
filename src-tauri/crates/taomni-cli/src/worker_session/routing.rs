@@ -20,6 +20,7 @@ pub(crate) fn supports(command: &str) -> bool {
             | "object-list"
             | "redis-list-keys"
             | "redis-flag"
+            | "redis-counters"
             | "build-result"
             | "test-result"
             | "project-build-result"

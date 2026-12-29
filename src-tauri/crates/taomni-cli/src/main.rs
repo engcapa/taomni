@@ -47,6 +47,7 @@ Commands:
 - `taomni-cli orchestration build-result --operation-id <uuid> --lease-stdin --json` consumes a desktop-reviewed single-file build exit code once. It cannot launch a program.
 - `taomni-cli orchestration test-result --operation-id <uuid> --lease-stdin --json` consumes one sandbox test process exit code. Check the recipe and code before reporting. A zero exit does not establish which tests ran.
 - `taomni-cli orchestration redis-list-keys --operation-id <uuid> --lease-stdin --json` returns the existing keys from a reviewed list of up to 16 keys once. It never scans the database.
+- `taomni-cli orchestration redis-counters --operation-id <uuid> --lease-stdin --json` consumes a reviewed group of 1 to 16 exact signed 64-bit Redis integers as decimal strings. An absent or invalid value withholds the group. Reads are sequential.
 - `taomni-cli orchestration redis-flag --operation-id <uuid> --lease-stdin --json` returns one reviewed Redis flag as a boolean. The desktop selects the exact key. No arbitrary values or commands are supported.
 - `taomni-cli orchestration ssh-revision --operation-id <uuid> --lease-stdin --json` consumes the approved remote Git revision comparison and verified exit code once.
 - `taomni-cli orchestration notes-search --operation-id <uuid> --lease-stdin --json` consumes up to eight approved public note titles. Only the desktop selects the query.

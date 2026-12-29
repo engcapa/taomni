@@ -8,6 +8,7 @@ export const mysqlIndexesAction = "db.mysql.indexes";
 export const mysqlAction = "db.mysql.describe";
 export const redisKeysAction = "redis.list_keys";
 export const redisFlagAction = "redis.get";
+export const redisCountersAction = "redis.get_counters";
 export const sshRevisionAction = "terminal.run";
 export const sftpVerifyAction = "sftp.verify_file";
 export const objectListAction = "storage.list_prefix";
@@ -54,6 +55,10 @@ export const databaseOptions = {
     setting: "redisKeys", capability: "redis.keys", id: "redis-keys",
     plan: "orchestration.redisKeysPlan", approve: "orchestration.redisKeysApprove", title: "orchestration.redisKeysTitle",
   },
+  [redisCountersAction]: {
+    setting: "redisCounters", capability: "redis.counters", id: "redis-counters",
+    plan: "orchestration.redisCountersPlan", approve: "orchestration.redisCountersApprove", title: "orchestration.redisCountersTitle",
+  },
   [redisFlagAction]: {
     setting: "redisFlag", capability: "redis.flag", id: "redis-flag",
     plan: "orchestration.redisFlagPlan", approve: "orchestration.redisFlagApprove", title: "orchestration.redisFlagTitle",
@@ -63,7 +68,7 @@ export type DatabaseAction = keyof typeof databaseOptions;
 export const databaseActions = Object.keys(databaseOptions) as DatabaseAction[];
 export const objectAction = (v: DatabaseAction | undefined) => v === objectListAction || v === objectSizeAction || v === objectVerifyAction;
 export const remoteAction = (v: DatabaseAction | undefined) => v === sshRevisionAction || v === sftpVerifyAction;
-export const redisAction = (v: DatabaseAction | undefined) => v === redisKeysAction || v === redisFlagAction;
+export const redisAction = (v: DatabaseAction | undefined) => v === redisKeysAction || v === redisFlagAction || v === redisCountersAction;
 
 export function selectedDatabase(scope?: string[]): DatabaseAction | undefined {
   return scope?.find((s): s is DatabaseAction => Object.hasOwn(databaseOptions, s));
@@ -81,6 +86,7 @@ export function databaseCapabilities(capabilities: string[], window: string | un
   mysqlIndexes?: boolean;
   redisKeys?: boolean;
   redisFlag?: boolean;
+  redisCounters?: boolean;
 }) {
   const options = Object.values(databaseOptions);
   return [
@@ -121,7 +127,7 @@ interface RedisTarget extends DatabaseEndpoint {
   redis: {
     runId: string;
     serverVersion: string;
-    projection: "boolean" | "keys";
+    projection: "boolean" | "keys" | "counters";
     databaseIndex: 0;
     keys: string[];
     rootSha256?: string;
@@ -238,13 +244,16 @@ function redisValid(t: RedisTarget) {
     && r.serverVersion.startsWith(String(t.serverMajor) + ".")
     && (r.rootSha256 === undefined || (typeof r.rootSha256 === "string" && /^[a-f0-9]{64}$/.test(r.rootSha256)))
     && Array.isArray(r.keys) && r.keys.length > 0 && r.keys.length <= 16
-    && (r.projection === "keys" || (r.projection === "boolean" && r.keys.length === 1))
+    && (r.projection === "keys" || r.projection === "counters" || (r.projection === "boolean" && r.keys.length === 1))
     && new Set(r.keys).size === r.keys.length
     && r.keys.every((key) => typeof key === "string" && key.length <= 128 && key.split(":").every(identifier));
 }
 
 function actionOf(t: DatabaseTarget) {
-  if (t.engine === "redis") return t.redis.projection === "keys" ? redisKeysAction : redisFlagAction;
+  if (t.engine === "redis") {
+    if (t.redis.projection === "counters") return redisCountersAction;
+    return t.redis.projection === "keys" ? redisKeysAction : redisFlagAction;
+  }
   if (t.engine === "mysql") return t.mysqlIndexes ? mysqlIndexesAction : mysqlAction;
   return t.indexes ? pgIndexesAction : databaseAction;
 }

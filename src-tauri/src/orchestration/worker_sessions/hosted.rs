@@ -334,3 +334,76 @@ async fn orchestration_native_mysql_indexes_check_visibility_ordinal_width_and_o
             .ok
     );
 }
+
+#[tokio::test(flavor = "current_thread")]
+#[ignore = "Hosted Linux loopback TLS Redis counters with disposable credentials"]
+async fn orchestration_native_redis_counter_group_requires_all_exact_values_and_exclusive_authority()
+ {
+    assert_eq!(std::env::var("GITHUB_ACTIONS").as_deref(), Ok("true"));
+    let case = std::env::var("TAOMNI_QA_COUNTER_CASE").unwrap();
+    let (last, outcome) = match case.as_str() {
+        "valid" => ("total", "ready"),
+        "denied" => ("other", "permissions"),
+        "missing" => ("missing", "failed"),
+        "prefix" | "negative_zero" | "overflow" | "empty" => ("total", "failed"),
+        _ => panic!("unknown Redis integer case"),
+    };
+    let targets = catalog::configured().unwrap();
+    assert_eq!(targets.len(), 1);
+    let actual = serde_json::to_value(&targets[0]).unwrap();
+    let port = std::env::var("TAOMNI_QA_REDIS_PORT")
+        .unwrap()
+        .parse::<u16>()
+        .unwrap();
+    assert!(port > 1024);
+    let mut target = redis::entry(false);
+    target["port"] = json!(port);
+    target["principal"] = json!("counter_reader");
+    target["id"] = json!("counters");
+    target["redis"]["projection"] = json!("counters");
+    target["redis"]["keys"] = json!(["qa_counts:debt", format!("qa_counts:{last}")]);
+    assert!(actual["redis"]["rootSha256"].is_string());
+    for field in ["runId", "serverVersion", "rootSha256"] {
+        target["redis"][field] = actual["redis"][field].clone();
+    }
+    assert_eq!(target, actual);
+    let secret = zeroize::Zeroizing::new(std::env::var("TAOMNI_QA_REDIS_PASSWORD").unwrap());
+    assert!(secret.len() >= 32);
+    let f = Fixture::setup(target, &secret);
+    let id = start(&f).await;
+    wait(&f, &id, outcome).await;
+    let read = json!({"action":REDIS_COUNTERS,"operationId":id});
+    let history = f.history().to_string();
+    for field in [
+        "qa_counts:",
+        "counter_reader",
+        "922337203685477580",
+        secret.as_str(),
+    ] {
+        assert!(!history.contains(field));
+    }
+    for other in [REDIS_GET, REDIS_KEYS] {
+        assert!(!f.invoke(json!({"action":other,"operationId":id})).ok);
+    }
+    if outcome != "ready" {
+        assert!(!f.invoke(read).ok);
+        assert_eq!(f.history()[0]["state"], outcome);
+        return;
+    }
+    let result = f.invoke(read.clone()).result.unwrap();
+    assert_eq!(
+        result,
+        json!({"operationId":id,"action":REDIS_COUNTERS,"counters":[
+        {"key":"qa_counts:debt","value":"-9223372036854775808"},
+        {"key":"qa_counts:total","value":"9223372036854775807"}]})
+    );
+    assert!(!f.invoke(read).ok);
+    wait(&f, &id, "consumed").await;
+    let second = start(&f).await;
+    wait(&f, &second, "ready").await;
+    f.owner.on_vault_locked(now_ms()).unwrap();
+    assert!(
+        !f.invoke(json!({"action":REDIS_COUNTERS,"operationId":second}))
+            .ok
+    );
+}

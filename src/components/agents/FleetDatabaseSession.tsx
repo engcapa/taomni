@@ -200,6 +200,7 @@ export function FleetDatabaseSession({ generation, task, epoch, readOnly }: Prop
             ...common, indexes: indexes.join(", "), columns: target.columns.join(", "),
           })
           : t(target.redis ? (target.redis.projection === "keys" ? "orchestration.redisKeyConsent"
+            : target.redis.projection === "counters" ? "orchestration.redisCountersConsent"
             : "orchestration.redisFlagConsent") : "orchestration.dbConsent", {
             ...common, columns: (target.redis ? target.redis.keys : target.columns).join(", "),
           });

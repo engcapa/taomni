@@ -574,6 +574,9 @@ mod mysql_flows;
 #[path = "redis_flows.rs"]
 mod redis_flows;
 
+#[path = "redis_counter_flows.rs"]
+mod redis_counter_flows;
+
 #[tokio::test]
 async fn r139_only_terminal_failures_can_carry_a_fixed_reason_and_recovery_preserves_it() {
     let f = Fixture::new();

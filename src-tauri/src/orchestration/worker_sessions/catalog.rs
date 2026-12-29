@@ -99,6 +99,7 @@ impl MysqlPin {
 pub(super) enum RedisProjection {
     Keys,
     Boolean,
+    Counters,
 }
 
 #[derive(Serialize, Deserialize, PartialEq, Eq, Clone)]
@@ -128,7 +129,7 @@ impl RedisPin {
                 .as_deref()
                 .is_none_or(|value| lower_hex(value, 64))
             && (1..=16).contains(&self.keys.len())
-            && (self.projection == RedisProjection::Keys || self.keys.len() == 1)
+            && (self.projection != RedisProjection::Boolean || self.keys.len() == 1)
             && self.keys.iter().collect::<BTreeSet<_>>().len() == self.keys.len()
             && self
                 .keys
@@ -178,15 +179,11 @@ impl Target {
             Engine::Postgresql => Scope::PostgresColumns,
             Engine::Mysql if !self.mysql_indexes.is_empty() => Scope::MysqlIndexes,
             Engine::Mysql => Scope::MysqlColumns,
-            Engine::Redis
-                if self
-                    .redis
-                    .as_ref()
-                    .is_some_and(|pin| pin.projection == RedisProjection::Keys) =>
-            {
-                Scope::RedisKeys
-            }
-            Engine::Redis => Scope::RedisFlag,
+            Engine::Redis => match self.redis.as_ref().map(|pin| pin.projection) {
+                Some(RedisProjection::Counters) => Scope::RedisCounters,
+                Some(RedisProjection::Keys) => Scope::RedisKeys,
+                Some(RedisProjection::Boolean) | None => Scope::RedisFlag,
+            },
             Engine::Ssh => Scope::SshRevision,
             Engine::Sftp => Scope::SftpVerify,
             Engine::S3 | Engine::Azure => self

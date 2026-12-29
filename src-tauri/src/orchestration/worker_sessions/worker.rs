@@ -19,6 +19,7 @@ pub(in crate::orchestration) fn matches_request(request: &OrchestrationRequest) 
                     | MYSQL_INDEXES
                     | REDIS_KEYS
                     | REDIS_GET
+                    | REDIS_COUNTERS
                     | REVISION
                     | SFTP_VERIFY
                     | OBJECT_SIZE
@@ -104,6 +105,9 @@ impl OrchestrationService {
                     return Ok((s.watermark_seq().map_err(|_|denied())?,body));
                 }
                 let output=data.as_ref().ok_or_else(denied)?;
+                if let Projection::Counters(values)=output && !values.belongs_to(approval) {
+                    return Err(denied());
+                }
                 let seq=op.transition(s,"consumed")?;
                 let answer=approval.resource.response(&op.id,output)?;
                 data.take();

@@ -1,6 +1,6 @@
 import { canPlanLocal, chat, documentOutline, followChapter, canPlanNotes, type NoteAction } from "./localPlan";
 import { canPlanJob, type WorkspaceAction } from "./workspaceJob";
-import { canPlanDatabase, objectAction, sshRevisionAction, sftpVerifyAction, databaseAction, pgIndexesAction, mysqlAction, mysqlIndexesAction, redisKeysAction, redisFlagAction } from "./databaseSession";
+import { canPlanDatabase, objectAction, sshRevisionAction, sftpVerifyAction, databaseAction, pgIndexesAction, mysqlAction, mysqlIndexesAction, redisKeysAction, redisFlagAction, redisCountersAction } from "./databaseSession";
 import { canDelegate, validDelegateBudget, type DelegateBudget } from "./delegatePlan";
 import { canPlanPeer, type AcpPeer } from "./acpPeer";
 import { canReviewModel } from "./modelReview";
@@ -22,7 +22,7 @@ export interface RunPlan {
   requestPostgres?: boolean;
   indexAction?: typeof pgIndexesAction | typeof mysqlIndexesAction;
   requestMysql?: boolean;
-  redisProjection?: "keys" | "boolean";
+  redisProjection?: "keys" | "boolean" | "counters";
   requestRedisVersion?: boolean;
   requestSqliteDescription?: boolean;
   requestDocxRead?: boolean;
@@ -94,9 +94,9 @@ export function planScope(input: RunPlan, context: Context): string[] | null {
   }
   if (database) {
     if (input.indexAction !== undefined && input.indexAction !== pgIndexesAction && input.indexAction !== mysqlIndexesAction) return null;
-    if (input.redisProjection !== undefined && !["keys", "boolean"].includes(input.redisProjection)) return null;
+    if (input.redisProjection !== undefined && !["keys", "boolean", "counters"].includes(input.redisProjection)) return null;
     const action = input.redisProjection === "keys" ? redisKeysAction : input.redisProjection === "boolean"
-      ? redisFlagAction : input.indexAction ?? (input.requestMysql ? mysqlAction : databaseAction);
+      ? redisFlagAction : input.redisProjection === "counters" ? redisCountersAction : input.indexAction ?? (input.requestMysql ? mysqlAction : databaseAction);
     if ([input.requestMysql, input.requestPostgres, input.redisProjection, input.indexAction].filter(Boolean).length !== 1) return null;
     if (!main || input.continuationOf || ptyPeerRef !== undefined || input.delegateBudget || allowWrite
       || requestModel || optional.length || !canPlanDatabase(leadAgent, capabilities, action)) return null;

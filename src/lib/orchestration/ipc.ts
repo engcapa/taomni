@@ -174,6 +174,7 @@ export interface OrchestrationSubscriptionSnapshot {
     mysqlIndexes?: boolean;
     redisKeys?: boolean;
     redisFlag?: boolean;
+    redisCounters?: boolean;
     ptyPresets?: import("./ptyReview").PtyPreset[];
     acpV2Peer?: import("./acpPeer").AcpPeer | null;
     maxConcurrentSlots: number;

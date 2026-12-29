@@ -72,6 +72,7 @@ pub(super) const SFTP_VERIFY: &str = "sftp.verify_file";
 pub(crate) const COMMAND: &str = "orchestration_database_session";
 pub(super) const REDIS_KEYS: &str = "redis.list_keys";
 pub(super) const REDIS_GET: &str = "redis.get";
+pub(super) const REDIS_COUNTERS: &str = "redis.get_counters";
 pub(super) fn restricted_action(name: &str) -> bool {
     Scope::from_action(name).is_some()
 }
@@ -344,6 +345,9 @@ impl Operation {
                 }
                 #[cfg(target_os="linux")]
                 if let Projection::Web(snapshot)=&projection && snapshot.review!=review.token {return Err(denied());}
+                if let Projection::Counters(values)=&projection && !values.belongs_to(review) {
+                    return Err(denied());
+                }
                 if matches!(review.access.scope.command(),COMMAND|STORAGE|NOTES|LOCAL_CHAT|WEB){
                     review.resource.response(&self.id,&projection)?;
                 }

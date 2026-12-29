@@ -21,6 +21,7 @@ def run_fixture(root, env):
         listener.bind(("127.0.0.1", 0))
         port = str(listener.getsockname()[1])
     reader = secrets.token_hex(32)
+    counter_reader = secrets.token_hex(32)
     setup = secrets.token_hex(32)
     config = root / "test.conf"
     config.write_text(f"""
@@ -37,12 +38,15 @@ daemonize no
 save ""
 appendonly no
 user default off resetkeys -@all
-user fixture on >{setup} resetkeys ~qa_flags:* -@all +set +info +ping +get
+user fixture on >{setup} resetkeys ~qa_flags:* ~qa_counts:* -@all +set +info +ping +get
+user counter_reader on >{counter_reader} resetkeys %R~qa_counts:debt %R~qa_counts:total %R~qa_counts:missing -@all +acl|whoami +acl|dryrun +info +getrange
 user flag_reader on >{reader} resetkeys %R~qa_flags:review %R~qa_flags:unused -@all +acl|whoami +acl|dryrun +info +exists +getrange
 """)
 
-    def cli(*args, private=False):
+    def cli(*args, private=False, counters=False):
         name, value = ("flag_reader", reader) if private else ("fixture", setup)
+        if counters:
+            name, value = "counter_reader", counter_reader
         result = subprocess.run(
             ["redis-cli", "-h", "127.0.0.1", "-p", port, "--tls", "--cacert", root / "ca.crt",
              "--user", name, "--raw", *args],
@@ -85,6 +89,33 @@ user flag_reader on >{reader} resetkeys %R~qa_flags:review %R~qa_flags:unused -@
                             "TAOMNI_ORCH_REDIS_CA_PEM": ca.decode("ascii"),
                             "TAOMNI_ORCH_DATABASE_CATALOG": json.dumps(targets),
                         }, check=True, timeout=240)
+        if cli("SET", "qa_counts:debt", "-9223372036854775808") != "OK":
+            raise RuntimeError("cannot prepare the reviewed counter")
+        for denied in [("GETRANGE", "qa_counts:other", "0", "20"), ("GET", "qa_counts:debt"),
+                       ("GETRANGE", "qa_counts:debt:extra", "0", "20")]:
+            if "NOPERM" not in cli(*denied, counters=True):
+                raise RuntimeError("unexpected Redis counter access")
+        cases = {
+            "valid": "9223372036854775807", "denied": "1", "missing": "2",
+            "prefix": "-9223372036854775808x", "negative_zero": "-0",
+            "overflow": "9223372036854775808", "empty": "",
+        }
+        for case, value in cases.items():
+            print(f"Redis counter case {case}", flush=True)
+            if cli("SET", "qa_counts:total", value) != "OK":
+                raise RuntimeError("cannot prepare the final counter")
+            last = {"missing": "missing", "denied": "other"}.get(case, "total")
+            counters = dict(base, id="counters", principal="counter_reader",
+                            redis=dict(pin, projection="counters", keys=["qa_counts:debt", f"qa_counts:{last}"]))
+            subprocess.run(["cargo", "test", "--locked", "--lib",
+                            "orchestration_native_redis_counter_group_requires_all_exact_values_and_exclusive_authority",
+                            "--", "--ignored", "--test-threads=1"], env={
+                                **env, "TAOMNI_QA_REDIS_PASSWORD": counter_reader, "TAOMNI_QA_REDIS_PORT": port,
+                                "TAOMNI_QA_COUNTER_CASE": case, "TAOMNI_ORCH_REDIS_CA_PEM": ca.decode("ascii"),
+                                "TAOMNI_ORCH_DATABASE_CATALOG": json.dumps([counters]),
+                            }, check=True, timeout=240)
+            if cli("GET", "qa_counts:debt") != "-9223372036854775808" or cli("GET", "qa_counts:total") != value:
+                raise RuntimeError("a counter changed during the reviewed read")
         if cli("GET", "qa_flags:review") != "false":
             raise RuntimeError("the Redis fixture changed during read-only operations")
     finally:

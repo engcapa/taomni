@@ -4398,8 +4398,10 @@
 - `[data-testid="fleet-db-route-direct"]` — interactive [optional] — F-WS-6.fleet-db-route-direct
 - `[data-testid="fleet-db-review"]` — interactive [optional] — F-WS-6.fleet-db-review
 - `[data-testid="fleet-request-redis-keys"]` — interactive [optional] — F-WS-6.fleet-request-redis-keys
+- `[data-testid="fleet-request-redis-counters"]` — interactive [optional] — F-WS-6.fleet-request-redis-counters
 - `[data-testid="fleet-request-redis-flag"]` — interactive [optional] — F-WS-6.fleet-request-redis-flag
 - `[data-testid="fleet-approve-redis-keys"]` — interactive [optional] — F-WS-6.fleet-approve-redis-keys
+- `[data-testid="fleet-approve-redis-counters"]` — interactive [optional] — F-WS-6.fleet-approve-redis-counters
 - `[data-testid="fleet-approve-redis-flag"]` — interactive [optional] — F-WS-6.fleet-approve-redis-flag
 - `[data-testid="fleet-notes"]` — display [optional] — F-WS-6.fleet-notes
 - `[data-testid="fleet-notes-content"]` — display [optional] — F-WS-6.fleet-notes-content

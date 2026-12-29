@@ -12,6 +12,10 @@ use tokio::io::{AsyncWriteExt, BufReader};
 use tokio_native_tls::TlsStream;
 use tokio_util::sync::CancellationToken;
 
+mod counters;
+pub(super) use counters::Counters;
+#[cfg(all(test, target_os = "linux"))]
+pub(super) use counters::sample;
 mod permissions;
 mod wire;
 use wire::{Scalar, exchange};
@@ -107,6 +111,7 @@ async fn inspect(review: &Review) -> Result<Projection> {
             }
             Projection::Keys(present)
         }
+        RedisProjection::Counters => counters::read(&mut socket, review).await?,
         RedisProjection::Boolean => {
             let [key] = pin.keys.as_slice() else {
                 return Err(Failed);

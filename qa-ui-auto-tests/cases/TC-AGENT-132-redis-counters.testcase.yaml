@@ -1,0 +1,432 @@
+id: TC-AGENT-132
+title: Authorize an exact Redis counter group independently from flags and key names
+description: Only the desktop plan and personal review are exercised by the browser. The stub never connects or provides values.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 185
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=redis-counters
+- vault_first_run: qa-agent-132
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- assert_text:
+    selector: '[data-testid="fleet-db-session"]'
+    contains: Redis counters
+- assert_text:
+    selector: '[data-testid="fleet-db-history"]'
+    contains: Account permissions do not match this read
+- assert_text:
+    selector: '[data-testid="fleet-db-history"]'
+    contains: No alternate route was used
+- assert_enabled: '[data-testid="fleet-db-list"]'
+- click: '[data-testid="fleet-db-list"]'
+- wait_for: '[data-testid="fleet-db-target"]'
+- assert_not_visible: '[data-testid="fleet-db-selection"]'
+- assert_not_visible: '[data-testid="fleet-db-review"]'
+- select_option:
+    selector: '[data-testid="fleet-db-target"]'
+    value: '8888888888888888888888888888888888888888888888888888888888888888'
+- assert_text:
+    selector: '[data-testid="fleet-db-selection"]'
+    contains: counter_reader@metrics.invalid:6379/0
+- assert_text:
+    selector: '[data-testid="fleet-db-selection"]'
+    contains: Redis 7.0.15
+- assert_text:
+    selector: '[data-testid="fleet-db-selection"]'
+    contains: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+- assert_text:
+    selector: '[data-testid="fleet-db-selection"]'
+    contains: CA SHA-256 dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+- assert_text:
+    selector: '[data-testid="fleet-db-selection"]'
+    contains: qa_counts:debt, qa_counts:total
+- click: '[data-testid="fleet-db-route-manual"]'
+- fill:
+    selector: '[data-testid="fleet-db-route-manual-url"]'
+    value: http://127.0.0.1:17900/invalid
+- assert_disabled: '[data-testid="fleet-db-review"]'
+- fill:
+    selector: '[data-testid="fleet-db-route-manual-url"]'
+    value: socks5h://localhost:1080
+- assert_enabled: '[data-testid="fleet-db-review"]'
+- click: '[data-testid="fleet-db-review"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: counter_reader@metrics.invalid:6379/0
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Redis 7.0.15
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: CA SHA-256 dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: qa_counts:debt, qa_counts:total
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: socks5h://localhost:1080
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: T-141
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Reads are sequential
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: the worker receives nothing
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: 90 seconds
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- press:
+    selector: '[data-testid="confirm-dialog-cancel"]'
+    key: Escape
+- assert_text:
+    selector: '[data-testid="fleet-db-notice"]'
+    contains: Review dismissed
+- assert_focus_on: '[data-testid="fleet-db-review"]'
+- click: '[data-testid="fleet-db-route-direct"]'
+- click: '[data-testid="fleet-db-review"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: counter_reader@metrics.invalid:6379/0
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: qa_counts:debt, qa_counts:total
+- click: '[data-testid="confirm-dialog-confirm"]'
+- assert_text:
+    selector: '[data-testid="fleet-db-notice"]'
+    contains: Could not verify
+- assert_not_visible: '[data-testid="fleet-db-selection"]'
+- assert_disabled: '[data-testid="fleet-db-list"]'
+- click: '[data-testid="fleet-db-refresh"]'
+- assert_enabled: '[data-testid="fleet-db-list"]'
+- click: '[data-testid="fleet-task-item-T-142"]'
+- assert_text:
+    selector: '[data-testid="fleet-db-history"]'
+    contains: Checking the Redis target
+- click: '[data-testid="fleet-db-cancel"]'
+- assert_text:
+    selector: '[data-testid="fleet-db-history"]'
+    contains: did not confirm
+- assert_not_visible: '[data-testid="fleet-db-cancel"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- assert_not_visible: '[data-testid="fleet-db-selection"]'
+- click: '[data-testid="fleet-task-item-T-142"]'
+- assert_text:
+    selector: '[data-testid="fleet-db-history"]'
+    contains: did not confirm
+- click: '[data-testid="agents-dispatch-open"]'
+- wait_for: '[data-testid="fleet-new-run-modal"]'
+- fill:
+    selector: '[data-testid="fleet-new-run-project"]'
+    value: repo
+- fill:
+    selector: '[data-testid="fleet-new-run-objective"]'
+    value: Review two approved counters
+- click: '[data-testid="fleet-request-redis-keys"]'
+- assert_disabled: '[data-testid="fleet-request-redis-counters"]'
+- click: '[data-testid="fleet-request-redis-keys"]'
+- click: '[data-testid="fleet-request-redis-counters"]'
+- assert_disabled: '[data-testid="fleet-request-redis-keys"]'
+- assert_disabled: '[data-testid="fleet-request-redis-flag"]'
+- assert_disabled: '[data-testid="fleet-request-redis-version"]'
+- assert_disabled: '[data-testid="fleet-new-run-scope"]'
+- assert_text:
+    selector: '[data-testid="fleet-new-run-modal"]'
+    contains: Read a group of Redis counters
+- assert_text:
+    selector: '[data-testid="fleet-plan-scope"]'
+    contains: redis.get_counters
+- click: '[data-testid="fleet-new-run-submit"]'
+- wait_for: '[data-testid="fleet-approve-redis-counters"]'
+- assert_not_visible: '[data-testid="fleet-approve-redis-flag"]'
+- assert_not_visible: '[data-testid="fleet-approve-redis-keys"]'
+- assert_disabled: '[data-testid="fleet-plan-approve"]'
+- click: '[data-testid="fleet-approve-redis-counters"]'
+- assert_enabled: '[data-testid="fleet-plan-approve"]'
+- click: '[data-testid="fleet-approve-redis-counters"]'
+- assert_disabled: '[data-testid="fleet-plan-approve"]'
+- click: '[data-testid="fleet-plan-cancel"]'
+- assert_not_visible: '[data-testid="fleet-approve-redis-counters"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Review the exact counter set and server, preserve order and require explicit route confirmation.
+    ui_standard:
+    - UI-SEL-01
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-DLG-06
+    - UI-INP-01
+    - UI-INP-02
+    - UI-I18N-01
+    - UI-KEY-01
+    - UI-PAT-06
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 11
+    - 15
+    - 21
+    - 22
+    - 24
+    - 26
+    - 38
+    checkpoints:
+    - step: 3
+      expectation: The isolated profile is ready.
+    - step: 5
+      expectation: The assigned task is visible.
+    - step: 7
+      expectation: A dedicated counter plan owns this read.
+    - step: 8
+      expectation: A permissions failure is distinct from unavailable data.
+    - step: 9
+      expectation: The failed proxy has no direct fallback.
+    - step: 10
+      expectation: A new list is available to the original task.
+    - step: 12
+      expectation: Approved test entries are available.
+    - step: 13
+      expectation: There is no default selection.
+    - step: 14
+      expectation: No read can start without selecting a target.
+    - step: 16
+      expectation: The account and database are fixed.
+    - step: 17
+      expectation: The server version matches the test catalog.
+    - step: 18
+      expectation: The current Redis run id is visible.
+    - step: 19
+      expectation: The pinned certificate is visible.
+    - step: 20
+      expectation: Every key appears in the approved order.
+    - step: 23
+      expectation: Proxy paths are not allowed.
+    - step: 25
+      expectation: A valid dedicated route may be reviewed.
+    - step: 27
+      expectation: The account and database are fixed.
+    - step: 28
+      expectation: The server version matches the test catalog.
+    - step: 29
+      expectation: The current Redis run id is visible.
+    - step: 30
+      expectation: The pinned certificate is visible.
+    - step: 31
+      expectation: Every key appears in the approved order.
+    - step: 32
+      expectation: The route matches the selected proxy.
+    - step: 33
+      expectation: Only the original task can consume this operation.
+    - step: 34
+      expectation: No atomic snapshot is implied.
+    - step: 35
+      expectation: Partial disclosure is prohibited.
+    - step: 36
+      expectation: The single claim deadline is clear.
+    - step: 37
+      expectation: Focus starts on the safe choice.
+    - step: 39
+      expectation: Escape cancels the current approval.
+    - step: 40
+      expectation: Focus returns to the original read action.
+    results:
+    - 3
+    - 5
+    - 7
+    - 8
+    - 9
+    - 10
+    - 12
+    - 13
+    - 14
+    - 16
+    - 17
+    - 18
+    - 19
+    - 20
+    - 23
+    - 25
+    - 27
+    - 28
+    - 29
+    - 30
+    - 31
+    - 32
+    - 33
+    - 34
+    - 35
+    - 36
+    - 37
+    - 39
+    - 40
+  - id: R2
+    requirement: Retire stale consent on failures and keep ambiguous cancellation separate from success.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-I18N-01
+    - UI-PAT-06
+    actions:
+    - 41
+    - 42
+    - 45
+    - 49
+    - 51
+    - 53
+    - 56
+    - 58
+    checkpoints:
+    - step: 43
+      expectation: Changing routes keeps the requested identity.
+    - step: 44
+      expectation: The same counters are still required.
+    - step: 46
+      expectation: The browser cannot return a real Redis result.
+    - step: 47
+      expectation: Failed approval clears the private key list.
+    - step: 48
+      expectation: No read is retried before checking history.
+    - step: 50
+      expectation: A new selection requires a fresh review.
+    - step: 52
+      expectation: The second read has its own pending operation.
+    - step: 54
+      expectation: Missing remote cancellation evidence remains unresolved.
+    - step: 55
+      expectation: The stop cannot be submitted twice.
+    - step: 57
+      expectation: Changing tasks never adopts the previous selection.
+    - step: 59
+      expectation: Uncertain status survives navigation.
+    results:
+    - 43
+    - 44
+    - 46
+    - 47
+    - 48
+    - 50
+    - 52
+    - 54
+    - 55
+    - 57
+    - 59
+  - id: R3
+    requirement: Require the precise read-only task approval before any independent counter access.
+    ui_standard:
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-CHK-04
+    - UI-INP-01
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-I18N-01
+    - UI-PAT-06
+    actions:
+    - 60
+    - 62
+    - 63
+    - 64
+    - 66
+    - 67
+    - 74
+    - 79
+    - 81
+    - 83
+    checkpoints:
+    - step: 61
+      expectation: Only the personal main window can approve a new plan.
+    - step: 65
+      expectation: Existence checks have no access to counter values.
+    - step: 68
+      expectation: The dedicated counter scope cannot absorb another permission.
+    - step: 69
+      expectation: The dedicated counter scope cannot absorb another permission.
+    - step: 70
+      expectation: The dedicated counter scope cannot absorb another permission.
+    - step: 71
+      expectation: The dedicated counter scope cannot absorb another permission.
+    - step: 72
+      expectation: The operation is visible before review.
+    - step: 73
+      expectation: The plan names the dedicated counter action.
+    - step: 75
+      expectation: The user can make a separate approval decision.
+    - step: 76
+      expectation: A flag grant cannot replace a counter grant.
+    - step: 77
+      expectation: A key list cannot replace a counter grant.
+    - step: 78
+      expectation: There is no implicit consent.
+    - step: 80
+      expectation: The explicit decision offers the planned action.
+    - step: 82
+      expectation: Consent can be withdrawn.
+    - step: 84
+      expectation: Cancelling closes the new plan.
+    - step: 85
+      expectation: No renderer error occurred.
+    results:
+    - 61
+    - 65
+    - 68
+    - 69
+    - 70
+    - 71
+    - 72
+    - 73
+    - 75
+    - 76
+    - 77
+    - 78
+    - 80
+    - 82
+    - 84
+    - 85
+  visual:
+  - check: Dialog ownership and disclosure of the exact ordered keys
+    method: manual
+    reason: Verify both locales, both themes, long key wrapping, font endpoints, Escape, focus return, IME and AppKit ownership.
+  native:
+  - check: Brokered TLS counter group
+    method: external
+    reason: Use the matching isolated Linux Core and CLI with disposable Redis 7 and 8 and account-specific ACLs. Verify all keys,
+      exact signed boundaries, wholly withheld partial replies, cancellation, lock, restart, expiration, revoked grants, proxy
+      errors and unchanged original values. Retain only redacted receipts.
+ui_standard:
+- UI-BTN-01
+- UI-BTN-03
+- UI-BTN-04
+- UI-CHK-01
+- UI-CHK-03
+- UI-CHK-04
+- UI-DLG-06
+- UI-I18N-01
+- UI-INP-01
+- UI-INP-02
+- UI-KEY-01
+- UI-PAT-06
+- UI-SEL-01

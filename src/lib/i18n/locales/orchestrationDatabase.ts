@@ -1,5 +1,9 @@
 export const databaseEN = {
   redisKeysPlan: "Check which approved Redis keys exist",
+  redisCountersPlan: "Read a group of Redis counters",
+  redisCountersApprove: "Share up to 16 approved Redis counters as exact signed 64-bit integers. Keys are read in sequence. A missing or invalid value prevents delivery of the entire group.",
+  redisCountersTitle: "Redis counters",
+  redisCountersConsent: "Use the saved Vault credential to connect to {server} via {route}? Share the signed integer values of {columns} with {agent} for task {task}. Reads are sequential. If any counter is missing or invalid, the worker receives nothing. Otherwise the worker has up to 90 seconds to collect the group once.",
   redisFlagPlan: "Read one Redis boolean flag",
   redisKeysApprove: "Allow existence checks for up to 16 reviewed Redis keys per read. This permission cannot return values.",
   redisFlagApprove: "Allow a single reviewed Redis flag per read. Only the exact text true or false can be shared as a boolean.",
@@ -71,6 +75,10 @@ export const databaseEN = {
 
 export const databaseZHCN: Record<keyof typeof databaseEN, string> = {
   redisKeysPlan: "核对指定的 Redis 键是否存在",
+  redisCountersPlan: "读取一组 Redis 计数器",
+  redisCountersApprove: "允许逐个读取最多 16 个指定的 Redis 计数器，按 64 位有符号整数精确交付。任何一项缺失或无效，整组都不交付。",
+  redisCountersTitle: "Redis 计数器",
+  redisCountersConsent: "使用保险库中保存的凭据，经{route}连接 {server}，向任务 {task} 的 {agent} 共享 {columns} 的有符号整数值？将按顺序逐项读取。任一计数器缺失或无效，整组都不交付。全部有效时，执行者最多有 90 秒领取一次结果。",
   redisFlagPlan: "读取一个 Redis 布尔开关",
   redisKeysApprove: "允许每次核对最多 16 个指定的 Redis 键是否存在。此权限不能返回键值。",
   redisFlagApprove: "允许每次读取一个指定的 Redis 布尔开关。只有完整的 true 或 false 文本可以作为布尔值共享。",

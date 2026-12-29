@@ -18097,12 +18097,20 @@ controls:
   selector: '[data-testid="fleet-request-redis-keys"]'
   kind: interactive
   optional: true
+- id: fleet-request-redis-counters
+  selector: '[data-testid="fleet-request-redis-counters"]'
+  kind: interactive
+  optional: true
 - id: fleet-request-redis-flag
   selector: '[data-testid="fleet-request-redis-flag"]'
   kind: interactive
   optional: true
 - id: fleet-approve-redis-keys
   selector: '[data-testid="fleet-approve-redis-keys"]'
+  kind: interactive
+  optional: true
+- id: fleet-approve-redis-counters
+  selector: '[data-testid="fleet-approve-redis-counters"]'
   kind: interactive
   optional: true
 - id: fleet-approve-redis-flag
@@ -19233,6 +19241,8 @@ R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013
 R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中断回滚、原 WAL 保留和冻结历史。完整归档、三端重启与 Windows 句柄需要相同版本的原生回执。
 
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
+
+R506–R510 的 TC-AGENT-132 单独批准和逐项核对最多 16 个 Redis 整数计数器。未知取消不重发。实际 TLS、服务端角色、七组完整性场景和独立领取需托管实测。
 
 R501–R505 的 TC-AGENT-131 区分 ACP v1 原驻留进程待批、决定已保存、已写入、监督补写、未确认和受阻，在切换任务后核对原计数及不重发提示。真实进程、原生管道、Vault、租约和撤回须另取托管及获准提供商证据。
 

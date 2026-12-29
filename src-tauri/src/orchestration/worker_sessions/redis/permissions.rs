@@ -80,11 +80,22 @@ pub(super) async fn check(channel: &mut Connection, review: &Review) -> Result<(
         uuid::Uuid::new_v4().simple()
     );
     for key in &pin.keys {
+        review.check().map_err(|_| Revoked)?;
         let permission = match pin.projection {
             RedisProjection::Keys => vec!["EXISTS", key.as_str()],
+            RedisProjection::Counters => super::counters::command(key).to_vec(),
             RedisProjection::Boolean => vec!["GETRANGE", key.as_str(), "0", "5"],
         };
         decision(channel, target, &permission, true).await?;
+        if pin.projection == RedisProjection::Counters {
+            // Reject broader read or mutation rights on any selected key.
+            // Only ACL decisions are requested here. Never change a counter.
+            for action in ["INCR", "DECR", "GETDEL", "MGET"] {
+                decision(channel, target, &[action, key], false).await?;
+            }
+            let child = format!("{key}:taomni-deny-{}", uuid::Uuid::new_v4().simple());
+            decision(channel, target, &super::counters::command(&child), false).await?;
+        }
         for rule in [
             vec!["SET", key, "denied"],
             vec!["DEL", key],

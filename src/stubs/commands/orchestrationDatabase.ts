@@ -27,6 +27,13 @@ export const redisFixtureTarget = (flag: boolean) => ({
     serverVersion: "7.0.15", keys: flag ? ["qa_flags:review"] : ["qa_flags:review", "qa_flags:unused"] },
 });
 
+export const redisCountersFixture = {
+  id: "counters", targetRef: "8".repeat(64), engine: "redis", environment: "test",
+  host: "metrics.invalid", port: 6379, serverMajor: 7, principal: "counter_reader",
+  redis: { projection: "counters", databaseIndex: 0, runId: "a".repeat(40), serverVersion: "7.0.15",
+    rootSha256: "d".repeat(64), keys: ["qa_counts:debt", "qa_counts:total"] },
+};
+
 export function databaseFixture(args: Record<string, unknown>, generation: string,
   lifecycle: { dbCancelRequested?: boolean } = {}) {
   const request = args.request as { taskId: string; dispatchId: string; generation: string;
@@ -34,11 +41,12 @@ export function databaseFixture(args: Record<string, unknown>, generation: strin
   const { taskId, dispatchId, command } = request;
   const fixture = new URLSearchParams(window.location.search).get("fleetFixture");
   const redis = fixture === "redis-session";
+  const counters = fixture === "redis-counters";
   const pgIndexes = fixture === "postgres-indexes";
   const mysqlIndexes = fixture === "mysql-indexes";
-  if ((!redis && !pgIndexes && !mysqlIndexes && fixture !== "postgres-session" && fixture !== "mysql-session")
+  if ((!redis && !counters && !pgIndexes && !mysqlIndexes && fixture !== "postgres-session" && fixture !== "mysql-session")
     || generation !== request.generation) throw new Error();
-  const target = redis ? redisFixtureTarget(taskId === "T-142")
+  const target = counters ? redisCountersFixture : redis ? redisFixtureTarget(taskId === "T-142")
     : mysqlIndexes ? mysqlIndexesFixtureTarget : fixture === "mysql-session" ? mysqlFixtureTarget
     : pgIndexes ? pgIndexesFixtureTarget : databaseFixtureTarget;
   const binding = { generation, taskId, dispatchId };

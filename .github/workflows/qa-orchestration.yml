@@ -250,6 +250,8 @@ jobs:
           cargo test --locked -p taomni-profile-locks --lib r391_ -- --test-threads=1 2>&1 | tee ../evidence/agent-safety-rules.log
           grep -F 'test result: ok. 3 passed; 0 failed; 0 ignored' ../evidence/agent-safety-rules.log
           grep -F 'r491_staged_scope_is_exclusive_and_does_not_accept_member_names ... ok' ../evidence/cli-linux.log
+          grep -F 'r506_accepts_exact_signed_counters_only_for_the_original_operation_and_request ... ok' ../evidence/cli-linux.log
+          grep -F 'r506_refuses_noncanonical_numbers_extra_fields_empty_duplicate_or_excess_keys ... ok' ../evidence/cli-linux.log
           grep -F 'r491_staging_authorization_is_not_a_safety_copy_or_worker_review ... ok' ../evidence/cli-linux.log
           cargo test --locked -p taomni-profile-locks --lib r491_ -- --test-threads=1 2>&1 | tee ../evidence/agent-staging-rules.log
           grep -F 'test result: ok. 3 passed; 0 failed; 0 ignored' ../evidence/agent-staging-rules.log
@@ -365,6 +367,10 @@ jobs:
           done
           python tests/fixtures/redis-session.py 2>&1 | tee ../evidence/redis-session.log
           grep -F 'orchestration_native_redis_acl_exact_keys_and_typed_flag ... ok' ../evidence/redis-session.log
+          test "$(grep -Fc 'orchestration_native_redis_counter_group_requires_all_exact_values_and_exclusive_authority ... ok' ../evidence/redis-session.log)" -eq 7
+          for scenario in valid denied missing prefix negative_zero overflow empty; do
+            grep -Fx "Redis counter case $scenario" ../evidence/redis-session.log
+          done
           grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/redis-session.log
           timeout 10m cargo test --locked --lib orchestration_native_delegate_stdio_rotation_replay_and_cancel -- --ignored --test-threads=1 2>&1 | tee ../evidence/delegate-stdio.log
           grep -F 'orchestration_native_delegate_stdio_rotation_replay_and_cancel ... ok' ../evidence/delegate-stdio.log
