@@ -27,6 +27,7 @@ export function rememberBackupPreview(path: string, range: BackupRange, encrypte
 // An explicit browser-only sequence to check refusal and re-inspection.
 // No real filesystem permissions or restore result are simulated.
 let warned = false;
+let sharedStage: string | undefined;
 let pending: { path: string; token: string; recovery?: string } | null = null;
 
 export function backupRestoreStub(command: string, args: Record<string, unknown>): unknown {
@@ -36,12 +37,20 @@ export function backupRestoreStub(command: string, args: Record<string, unknown>
     return null;
   }
   const fixture = new URLSearchParams(window.location.search).get("agentRestoreFixture");
-  const recover = fixture === "staged";
+  const permissions = fixture === "staged-privacy";
+  const recover = fixture === "staged" || permissions;
   const review = recover || fixture === "windows";
   const archive = archives()[path];
   if (!archive) throw new Error("Preview archive is unavailable; create a local backup first");
   if (archive.encrypted) throw new Error("Encrypted archive verification requires native testing");
   if (command === "backup_inspect" && review) {
+    // Independent examples for the initial refusal and later ACL drift.
+    // The fixture never invokes a CLI or applies the restore.
+    if (permissions && sharedStage !== path) {
+      sharedStage = path;
+      pending = null;
+      throw new Error("AGENT_STAGING_PRIVACY_REVIEW_REQUIRED");
+    }
     if (!warned && !recover) {
       warned = true;
       throw new Error("AGENT_SAFETY_COPY_REVIEW_REQUIRED");
@@ -67,7 +76,9 @@ export function backupRestoreStub(command: string, args: Record<string, unknown>
     }
     const prior = pending;
     pending = null;
-    if (prior.recovery && args.agentStagingRecovery === prior.recovery) throw new Error("AGENT_STAGING_UNVERIFIED");
+    if (prior.recovery && args.agentStagingRecovery === prior.recovery) {
+      throw new Error(permissions ? "AGENT_STAGING_PRIVACY_REVIEW_REQUIRED" : "AGENT_STAGING_UNVERIFIED");
+    }
     throw new Error("AGENT_RESTORE_REVIEW_CHANGED");
   }
   localStorage.setItem(stagedKey, JSON.stringify({ path, manifest: archive.manifest }));

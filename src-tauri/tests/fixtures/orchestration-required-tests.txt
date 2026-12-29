@@ -1,6 +1,8 @@
 backup::restore::resume::tests::r396_complete_inventory_binds_nested_objects_and_empty_directories_are_not_invisible
 backup::restore::resume::tests::r396_inventory_rejects_duplicate_names_oversized_members_and_non_relative_paths
 backup::restore::resume::tests::r396_legacy_intents_keep_their_wire_shape_and_new_stamp_must_match_at_startup
+backup::restore::resume::tests::r491_only_a_complete_fixed_archive_member_can_request_windows_acl_guidance
+backup::restore::resume::tests::r491_permissions_cannot_replace_the_archive_review_or_receipt
 backup::restore::review::tests::r391_agent_review_is_bound_to_the_main_window_current_origin_and_one_inspection
 backup::restore::review::tests::r391_cancel_releases_only_the_original_review_and_cannot_revoke_a_new_selection
 backup::restore::review::tests::r391_commit_guard_rechecks_vault_and_preserves_pending_or_journal_material

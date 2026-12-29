@@ -1,4 +1,8 @@
 export const safetyEN = {
+  windowsStagingReview: "Windows found read sharing on the staged Agent data. Keep the original archive and staged files. Close every Taomni instance, make a secure backup and preview permissions with the matching CLI.",
+  windowsStagingScope: "Check changeStagingDirectory, changeDatabasesDirectory, changeFiles and stagedIntent. This scope covers only .pending_restore, its databases folder and orchestration.db. Changes to the folders restrict future inheritance. Other files must pass their own checks.",
+  windowsStagingConsent: "Confirm only the changes you reviewed by adding --confirm-review <review> before --json. Preview again after any interruption. Keep the original instruction and any journal. Use a trusted backup if other accounts could write to these files.",
+  windowsStagingNext: "A permission change cannot approve a restore. If stagedIntent is false, reopen the original archive and verify all files before approving. With an existing instruction, restart normally.",
   agentStagingFound: "The staged files from an interrupted restore match this archive. File count is {files}, totaling {bytes} bytes. No restart instruction was saved. Confirm to finish staging these files without extracting another copy.",
   agentStagingApprove: "I reviewed the archive and want to finish the interrupted restore using these staged files.",
   agentStagingMismatch: "The existing restore files could not be matched to this archive. They were left in place. Open the original archive and review its contents and file permissions.",
@@ -15,6 +19,10 @@ export const safetyEN = {
 };
 
 export const safetyZHCN: typeof safetyEN = {
+  windowsStagingReview: "Windows 检测到 Agent 暂存资料仍允许其他账户读取。请保留原归档和暂存文件，关闭所有 Taomni 实例，妥善备份后用配套 CLI 预览权限。",
+  windowsStagingScope: "请核对 changeStagingDirectory、changeDatabasesDirectory、changeFiles 和 stagedIntent。只涉及 .pending_restore、其中的 databases 目录和 orchestration.db。收紧目录权限也会限制后续继承。其他文件仍须独立核验。",
+  windowsStagingConsent: "仅确认核对过的变更，在 --json 前添加 --confirm-review <review>。中断后请重新预览。请保留原还原指令和日志。若其他账户曾可写入这些资料，请从可信备份恢复。",
+  windowsStagingNext: "权限变更不能批准还原。若 stagedIntent 为 false，请重新打开原归档，逐项核实后再确认。已有指令时请正常重启。",
   agentStagingFound: "上次还原中断，有 {files} 个暂存文件（共 {bytes} 字节）与本次归档一致，但没有写入重启还原指令。确认后将补写指令，不会再次解压。",
   agentStagingApprove: "我已核对归档，同意使用上述暂存文件继续上次还原。",
   agentStagingMismatch: "现有暂存文件与本次归档无法核对，原文件已保留。请打开原始归档并核对文件内容和权限。",

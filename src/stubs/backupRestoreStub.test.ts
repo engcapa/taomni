@@ -28,3 +28,24 @@ it("keeps archive metadata fixed to the backup range and does not invent native 
   rememberBackupPreview("/preview/encrypted.taobak", { scope: "core", customOptions: null }, true);
   expect(() => backupRestoreStub("backup_inspect", { path: "/preview/encrypted.taobak", password: "anything" })).toThrow("requires native");
 });
+
+it("R491 shows isolated staging refusals and never claims that permission changes ran", () => {
+  const prior = location.href;
+  try {
+    const path = "/preview/shared-stage.taobak";
+    window.history.replaceState(null, "", "/?agentRestoreFixture=staged-privacy");
+    saveStubVault({ state: "unlocked", masterPassword: "current", entries: [] });
+    rememberBackupPreview(path, { scope: "core", customOptions: null }, false);
+    const inspect = () => backupRestoreStub("backup_inspect", { path });
+    expect(inspect).toThrow("AGENT_STAGING_PRIVACY_REVIEW_REQUIRED");
+    const restored = inspect() as { agentRestoreReview: string; agentStagingRecovery: { id: string } };
+    expect(restored.agentRestoreReview).not.toBe(restored.agentStagingRecovery.id);
+    const confirm = () => backupRestoreStub("backup_stage_restore", { path, vaultPassword: "current",
+      agentRestoreReview: restored.agentRestoreReview, agentStagingRecovery: restored.agentStagingRecovery.id });
+    expect(confirm).toThrow("AGENT_STAGING_PRIVACY_REVIEW_REQUIRED");
+    expect(confirm).toThrow("AGENT_RESTORE_MAIN_REQUIRED");
+    expect(localStorage.getItem("taomni.stub.backup.staged.v1")).toBeNull();
+  } finally {
+    window.history.replaceState(null, "", prior);
+  }
+});

@@ -6,6 +6,7 @@ export const changedReview = "orchestration.agentRestoreReviewChanged";
 
 export function agentRestoreError(message: string) {
   switch (message) {
+    case "AGENT_STAGING_PRIVACY_REVIEW_REQUIRED": return "orchestration.windowsStagingReview";
     case "AGENT_STAGING_UNVERIFIED": return "orchestration.agentStagingMismatch";
     case "AGENT_RESTORE_REVIEW_CHANGED": return changedReview;
     case "AGENT_RESTORE_MAIN_REQUIRED": return "orchestration.agentRestoreMainRequired";

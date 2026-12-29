@@ -1,0 +1,496 @@
+id: TC-AGENT-129
+title: Review the Windows staging permission scope before continuing an interrupted Agent restore
+description: Renderer examples cover an initial read-sharing warning, a separate reviewed archive and a later permission refusal.
+  No ACL or file is changed, no CLI is launched and no restart is attempted by this browser case.
+modes:
+- browser
+covers:
+- F-WS-6
+- F-BACKUP-1
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- backup
+- regression
+timeout_sec: 150
+steps:
+- open: ${cfg.app.base_url}/?agentRestoreFixture=staged-privacy
+- vault_first_run: qa-agent-129
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="ribbon-settings"]'
+- fill:
+    selector: '[data-testid="settings-search-input"]'
+    value: backup
+- wait_for: '[data-testid="backup-local-select"]'
+- set_check:
+    selector: '[data-testid="backup-local-select"]'
+    checked: true
+- click: '[data-testid="backup-selected-start"]'
+- wait_for:
+    selector: :nth-child(1 of [data-testid="backup-cloud-job"][data-operation="local"][data-phase="completed"]) [data-testid="backup-local-restore"]
+    timeout_sec: 90
+- press:
+    selector: :nth-child(1 of [data-testid="backup-cloud-job"][data-operation="local"][data-phase="completed"]) [data-testid="backup-local-restore"]
+    key: Enter
+- wait_for: '[data-testid="backup-agent-staging-help"]'
+- assert_text:
+    selector: '[data-testid="backup-restore-error"]'
+    contains: read sharing on the staged Agent data
+- assert_text:
+    selector: '[data-testid="backup-restore-error"]'
+    contains: Close every Taomni instance
+- assert_text:
+    selector: '[data-testid="backup-agent-staging-help"]'
+    contains: profile-privacy --agent-staging --profile-dir
+- assert_text:
+    selector: '[data-testid="backup-agent-staging-help"]'
+    contains: changeStagingDirectory, changeDatabasesDirectory, changeFiles and stagedIntent
+- assert_text:
+    selector: '[data-testid="backup-agent-staging-help"]'
+    contains: only .pending_restore, its databases folder and orchestration.db
+- assert_text:
+    selector: '[data-testid="backup-agent-staging-help"]'
+    contains: restrict future inheritance
+- assert_text:
+    selector: '[data-testid="backup-agent-staging-help"]'
+    contains: Preview again after any interruption
+- assert_text:
+    selector: '[data-testid="backup-agent-staging-help"]'
+    contains: Keep the original instruction and any journal
+- assert_text:
+    selector: '[data-testid="backup-agent-staging-help"]'
+    contains: trusted backup
+- assert_text:
+    selector: '[data-testid="backup-agent-staging-help"]'
+    contains: A permission change cannot approve a restore
+- assert_text:
+    selector: '[data-testid="backup-agent-staging-help"]'
+    contains: reopen the original archive
+- assert_text:
+    selector: '[data-testid="backup-agent-staging-help"]'
+    contains: With an existing instruction, restart normally
+- assert_not_visible: '[data-testid="backup-agent-safety-help"]'
+- assert_not_visible: '[data-testid="backup-restore-confirm"]'
+- assert_not_visible: '[data-testid="backup-restore-password"]'
+- assert_not_visible: '[data-testid="backup-restore-vault-password"]'
+- assert_not_visible: '[data-testid="backup-agent-resume-consent"]'
+- assert_focus_on: '[data-testid="backup-restore-cancel"]'
+- press: Escape
+- assert_not_visible: '[data-testid="backup-restore-dialog"]'
+- assert_focus_on: :nth-child(1 of [data-testid="backup-cloud-job"][data-operation="local"][data-phase="completed"]) [data-testid="backup-local-restore"]
+- press:
+    selector: :nth-child(1 of [data-testid="backup-cloud-job"][data-operation="local"][data-phase="completed"]) [data-testid="backup-local-restore"]
+    key: Enter
+- wait_for: '[data-testid="backup-agent-resume"]'
+- assert_text:
+    selector: '[data-testid="backup-agent-review-scope"]'
+    contains: five minutes
+- assert_text:
+    selector: '[data-testid="backup-agent-resume"]'
+    contains: No restart instruction was saved
+- assert_text:
+    selector: '[data-testid="backup-restore-files"]'
+    contains: databases/orchestration.db
+- assert_not_visible: '[data-testid="backup-agent-staging-help"]'
+- assert_focus_on: '[data-testid="backup-restore-cancel"]'
+- fill:
+    selector: '[data-testid="backup-restore-name"]'
+    value: manual.taobak
+- assert_disabled: '[data-testid="backup-restore-confirm"]'
+- set_check:
+    selector: '[data-testid="backup-agent-resume-consent"]'
+    checked: true
+- assert_enabled: '[data-testid="backup-restore-confirm"]'
+- set_check:
+    selector: '[data-testid="backup-agent-resume-consent"]'
+    checked: false
+- assert_disabled: '[data-testid="backup-restore-confirm"]'
+- set_check:
+    selector: '[data-testid="backup-agent-resume-consent"]'
+    checked: true
+- press: Escape
+- assert_not_visible: '[data-testid="backup-restore-dialog"]'
+- assert_focus_on: :nth-child(1 of [data-testid="backup-cloud-job"][data-operation="local"][data-phase="completed"]) [data-testid="backup-local-restore"]
+- press:
+    selector: :nth-child(1 of [data-testid="backup-cloud-job"][data-operation="local"][data-phase="completed"]) [data-testid="backup-local-restore"]
+    key: Enter
+- wait_for: '[data-testid="backup-agent-resume-consent"]'
+- set_check:
+    selector: '[data-testid="backup-agent-resume-consent"]'
+    checked: true
+- assert_disabled: '[data-testid="backup-restore-confirm"]'
+- fill:
+    selector: '[data-testid="backup-restore-name"]'
+    value: wrong.taobak
+- assert_disabled: '[data-testid="backup-restore-confirm"]'
+- fill:
+    selector: '[data-testid="backup-restore-name"]'
+    value: manual.taobak
+- click: '[data-testid="backup-restore-confirm"]'
+- assert_text:
+    selector: '[data-testid="backup-restore-error"]'
+    contains: Vault master password is required
+- assert_focus_on: '[data-testid="backup-restore-vault-password"]'
+- fill:
+    selector: '[data-testid="backup-restore-vault-password"]'
+    value: qa-agent-129
+- click: '[data-testid="backup-restore-confirm"]'
+- wait_for: '[data-testid="backup-agent-staging-help"]'
+- assert_text:
+    selector: '[data-testid="backup-restore-error"]'
+    contains: read sharing on the staged Agent data
+- assert_not_visible: '[data-testid="backup-agent-safety-help"]'
+- assert_not_visible: '[data-testid="backup-restore-vault-password"]'
+- assert_not_visible: '[data-testid="backup-agent-resume-consent"]'
+- assert_not_visible: '[data-testid="backup-restore-name"]'
+- assert_not_visible: '[data-testid="backup-restore-confirm"]'
+- assert_not_visible: '[data-testid="backup-restore-staged"]'
+- assert_focus_on: '[data-testid="backup-restore-cancel"]'
+- click: '[data-testid="backup-restore-cancel"]'
+- assert_focus_on: :nth-child(1 of [data-testid="backup-cloud-job"][data-operation="local"][data-phase="completed"]) [data-testid="backup-local-restore"]
+- press:
+    selector: :nth-child(1 of [data-testid="backup-cloud-job"][data-operation="local"][data-phase="completed"]) [data-testid="backup-local-restore"]
+    key: Enter
+- wait_for: '[data-testid="backup-agent-resume-consent"]'
+- fill:
+    selector: '[data-testid="backup-restore-name"]'
+    value: manual.taobak
+- assert_disabled: '[data-testid="backup-restore-confirm"]'
+- set_check:
+    selector: '[data-testid="backup-agent-resume-consent"]'
+    checked: true
+- click: '[data-testid="backup-restore-confirm"]'
+- assert_text:
+    selector: '[data-testid="backup-restore-error"]'
+    contains: Vault master password is required
+- assert_focus_on: '[data-testid="backup-restore-vault-password"]'
+- press: Escape
+- assert_focus_on: :nth-child(1 of [data-testid="backup-cloud-job"][data-operation="local"][data-phase="completed"]) [data-testid="backup-local-restore"]
+- assert_not_visible: '[data-testid="backup-restore-staged"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Show guidance for the fixed staged Agent database and preserve the original archive.
+    ui_standard:
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-I18N-04
+    - UI-A11Y-03
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-INP-01
+    actions:
+    - 1
+    - 2
+    - 4
+    - 5
+    - 7
+    - 8
+    - 10
+    - 30
+    checkpoints:
+    - step: 3
+      expectation: The isolated desktop is ready.
+    - step: 6
+      expectation: The local archive target is selectable.
+    - step: 9
+      expectation: A completed local backup offers a restore review.
+    - step: 11
+      expectation: The staging permission warning gives an offline preview.
+    - step: 12
+      expectation: The warning distinguishes the staging tree from the live database.
+    - step: 13
+      expectation: The preview is an offline operation.
+    - step: 14
+      expectation: The exact preview command has a dedicated scope.
+    - step: 15
+      expectation: Review all changes and the existing instruction status.
+    - step: 16
+      expectation: Exclude unrelated files.
+    - step: 17
+      expectation: The two directory changes are explicit.
+    - step: 18
+      expectation: Partial changes require a fresh preview.
+    - step: 19
+      expectation: Never discard recovery state.
+    - step: 20
+      expectation: Previously writable history requires separate recovery.
+    - step: 21
+      expectation: An ACL change does not substitute for a new decision.
+    - step: 22
+      expectation: Reopen the original source if the intent is missing.
+    - step: 23
+      expectation: Preserve the original pending instruction.
+    - step: 24
+      expectation: Do not suggest migration of the unrelated safety copy.
+    - step: 25
+      expectation: No restore approval is possible.
+    - step: 26
+      expectation: Do not ask for an archive password to address the permission issue.
+    - step: 27
+      expectation: The permission hint cannot collect a Vault password.
+    - step: 28
+      expectation: No staging reuse decision without a successful check.
+    - step: 29
+      expectation: Cancellation owns focus.
+    - step: 31
+      expectation: Escape dismisses the original modal.
+    - step: 32
+      expectation: The exact originating archive owns focus again.
+    results:
+    - 3
+    - 6
+    - 9
+    - 11
+    - 12
+    - 13
+    - 14
+    - 15
+    - 16
+    - 17
+    - 18
+    - 19
+    - 20
+    - 21
+    - 22
+    - 23
+    - 24
+    - 25
+    - 26
+    - 27
+    - 28
+    - 29
+    - 31
+    - 32
+  - id: R2
+    requirement: Require a separate complete inspection and a fresh choice for a matching archive example.
+    ui_standard:
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-I18N-04
+    - UI-A11Y-03
+    - UI-DST-01
+    - UI-DST-02
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-INP-01
+    - UI-INP-06
+    - UI-BTN-01
+    - UI-BTN-04
+    actions:
+    - 33
+    - 40
+    - 42
+    - 44
+    - 46
+    - 47
+    checkpoints:
+    - step: 34
+      expectation: The separate matching example identifies the original staged files.
+    - step: 35
+      expectation: A fresh archive decision has its own deadline.
+    - step: 36
+      expectation: State explicitly why a second decision is required.
+    - step: 37
+      expectation: The approved member is displayed.
+    - step: 38
+      expectation: The earlier warning is no longer active.
+    - step: 39
+      expectation: Review defaults to cancellation.
+    - step: 41
+      expectation: The exact archive name alone is insufficient.
+    - step: 43
+      expectation: Name and fresh consent permit a Vault challenge.
+    - step: 45
+      expectation: Withdrawing consent disables confirmation.
+    - step: 48
+      expectation: Cancellation clears both decisions.
+    - step: 49
+      expectation: The exact originating archive owns focus again.
+    results:
+    - 34
+    - 35
+    - 36
+    - 37
+    - 38
+    - 39
+    - 41
+    - 43
+    - 45
+    - 48
+    - 49
+  - id: R3
+    requirement: Revoke the staged decision and remove credentials if permissions change at confirmation.
+    ui_standard:
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-I18N-04
+    - UI-A11Y-03
+    - UI-DST-01
+    - UI-DST-02
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-INP-01
+    - UI-INP-06
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-INP-02
+    - UI-A11Y-02
+    actions:
+    - 50
+    - 52
+    - 54
+    - 56
+    - 57
+    - 60
+    - 61
+    - 71
+    checkpoints:
+    - step: 51
+      expectation: A new staging inspection is required.
+    - step: 53
+      expectation: The earlier typed name was cleared.
+    - step: 55
+      expectation: A different filename cannot confirm the target.
+    - step: 58
+      expectation: Existing Vault protections still apply.
+    - step: 59
+      expectation: The mandatory current Vault challenge receives focus.
+    - step: 62
+      expectation: Rechecked permissions refused the previously approved target.
+    - step: 63
+      expectation: A new offline permission review is required.
+    - step: 64
+      expectation: The safety-copy scope remains separate.
+    - step: 65
+      expectation: Clear the old password after failure.
+    - step: 66
+      expectation: Previous staging consent cannot be reused.
+    - step: 67
+      expectation: The prior archive name is no longer active.
+    - step: 68
+      expectation: No retry using the old confirmation.
+    - step: 69
+      expectation: No success or restart is represented.
+    - step: 70
+      expectation: Return focus to the safe action.
+    - step: 72
+      expectation: The exact originating archive owns focus again.
+    results:
+    - 51
+    - 53
+    - 55
+    - 58
+    - 59
+    - 62
+    - 63
+    - 64
+    - 65
+    - 66
+    - 67
+    - 68
+    - 69
+    - 70
+    - 72
+  - id: R4
+    requirement: Return to a clean manual review without inheriting the prior consent or Vault credential.
+    ui_standard:
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-I18N-04
+    - UI-A11Y-03
+    - UI-DST-01
+    - UI-DST-02
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-INP-01
+    - UI-INP-06
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-INP-02
+    - UI-A11Y-02
+    actions:
+    - 73
+    - 75
+    - 77
+    - 78
+    - 81
+    checkpoints:
+    - step: 74
+      expectation: The same archive can be selected again.
+    - step: 76
+      expectation: No previous consent is inherited.
+    - step: 79
+      expectation: The old password was cleared.
+    - step: 80
+      expectation: A fresh Vault credential would be required.
+    - step: 82
+      expectation: The exact originating archive owns focus again.
+    - step: 83
+      expectation: The rejected preview did not restart the app.
+    - step: 84
+      expectation: No renderer errors from warning, cancellation, failure or reopening.
+    results:
+    - 74
+    - 76
+    - 79
+    - 80
+    - 82
+    - 83
+    - 84
+  visual:
+  - check: Verify the permission guidance and separate staging approval in the existing Settings modal
+    method: manual
+    reason: Review both languages and themes, narrow width and both font-size endpoints. Make sure the preview command is
+      selectable, wraps safely and contains no confirmation token. Check keyboard focus, Tab, Escape, Vault lock, IME in the
+      archive name, password clearing, close control and focus return. Verify OS delivery and AppKit menu routing separately
+      from WebView input.
+  native:
+  - check: Verify files and authority on a disposable Windows NTFS profile
+    method: external
+    reason: Use native_staged_archive_refuses_unsafe_parents_and_protects_one_agent_copy and windows_cli_protects_only_the_reviewed_agent_staging_branch
+      on the matching Windows source and CLI. Record SID, session and logon isolation, protected directory inheritance, ancestors,
+      file identities, private intent, hard links, writer ownership, live handles and journal sidecars. Verify failure before
+      each write, fresh consent after a partial change and unrelated files untouched. Redact ACL details and personal paths.
+  - check: Recheck a real staged Agent archive after offline protection
+    method: external
+    reason: Run native_agent_staging_requires_private_reapproval_before_resuming_an_archive on the isolated Windows QA build.
+      Verify the original manifest, all staged files, independent current Vault and archive prompts, later ACL drift, preserved
+      intent, restart verification and private database reopen. Also exercise a real desktop restart and the existing legacy
+      archive, rolling copy, journal and WAL recovery suites. Retain the exact source, CLI and binary identity, Windows build
+      and matching receipts.
+ui_standard:
+- UI-A11Y-02
+- UI-A11Y-03
+- UI-BTN-01
+- UI-BTN-03
+- UI-BTN-04
+- UI-CHK-01
+- UI-CHK-03
+- UI-DLG-04
+- UI-DLG-06
+- UI-DLG-07
+- UI-DST-01
+- UI-DST-02
+- UI-I18N-01
+- UI-I18N-04
+- UI-INP-01
+- UI-INP-02
+- UI-INP-06
+- UI-KEY-01

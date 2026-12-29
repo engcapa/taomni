@@ -82,3 +82,70 @@ fn r396_legacy_intents_keep_their_wire_shape_and_new_stamp_must_match_at_startup
     legacy.resumed_staging = Some("0".repeat(64));
     assert!(verify_on_restart(&profile, &legacy).is_err());
 }
+
+#[test]
+fn r491_only_a_complete_fixed_archive_member_can_request_windows_acl_guidance() {
+    let (_tmp, _profile, manifest) = inventory_fixture();
+    let code = inventory::denial(&manifest, |n| n == 13);
+    assert_eq!(code, "AGENT_STAGING_PRIVACY_REVIEW_REQUIRED");
+    assert_eq!(inventory::denial(&manifest, |n| n == 12), FAILED);
+    assert_eq!(inventory::denial(&manifest, |_| false), FAILED);
+    for name in [
+        "databases/ORCHESTRATION.db",
+        "databases/orchestration.db-wal",
+        "databases/orchestration.db-shm",
+        "databases/orchestration.db-JOURNAL",
+        "databases",
+        "../elsewhere",
+        "/x",
+        "x:y",
+        "databases/./extra.db",
+    ] {
+        let mut invalid = manifest.clone();
+        invalid.add_file(name.into(), bytes_sha256(b"change"), 6);
+        assert_eq!(
+            inventory::denial(&invalid, |_| panic!(
+                "unexpected permission hint for {name}"
+            )),
+            FAILED
+        );
+    }
+}
+
+#[test]
+fn r491_permissions_cannot_replace_the_archive_review_or_receipt() {
+    let (_tmp, profile, manifest) = inventory_fixture();
+    for size in [0, u64::MAX] {
+        let mut invalid = manifest.clone();
+        invalid.files[0].size_bytes = size;
+        assert_eq!(
+            inventory::denial(&invalid, |_| panic!("unknown size")),
+            FAILED
+        );
+    }
+    let mut invalid = manifest.clone();
+    invalid.files[0].sha256 = "bad".into();
+    assert_eq!(
+        inventory::denial(&invalid, |_| panic!("damaged manifest")),
+        FAILED
+    );
+    invalid.files.remove(0);
+    assert_eq!(
+        inventory::denial(&invalid, |_| panic!("no Agent member")),
+        FAILED
+    );
+    let copy = profile.join(PENDING_RESTORE_DIR).join(agent::ARCHIVE);
+    let original = fs::read(&copy).unwrap();
+    fs::write(&copy, b"fake database").unwrap();
+    assert!(discover(&profile, &manifest).is_err());
+    assert_eq!(fs::read(&copy).unwrap(), b"fake database");
+    assert!(!profile.join(RESTORE_INTENT_FILE).exists());
+    fs::write(&copy, original).unwrap();
+    let staged = discover(&profile, &manifest).unwrap().unwrap();
+    assert!(
+        staged
+            .publish(&profile, manifest, "no-consent", || Ok(()))
+            .is_err()
+    );
+    assert!(!profile.join(RESTORE_INTENT_FILE).exists());
+}

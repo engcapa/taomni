@@ -59,11 +59,52 @@ fn unpaired(root: &Path) -> Result<()> {
     Ok(())
 }
 
+// The normal, restarted and resumed paths check the same original
+// archive target. Never change a descriptor from a running desktop.
+// A precise read-sharing diagnostic is still not a restore permission.
+#[cfg(windows)]
+pub(super) fn check_staging_permissions(
+    profile: &Path,
+    manifest: &BackupManifest,
+    staged_intent: bool,
+) -> Result<()> {
+    use taomni_profile_locks::windows_private_files::staged_archive_needs_review;
+    let pending = profile.join(PENDING_RESTORE_DIR);
+    let owner = Directory::open(profile).map_err(|_| FAILED)?;
+    if !absent(&profile.join(JOURNAL_FILE))
+        || owner
+            .member(&profile.join(RESTORE_INTENT_FILE))
+            .map_err(|_| FAILED)?
+            != staged_intent
+    {
+        return Err(FAILED.into());
+    }
+    let member = manifest
+        .files
+        .iter()
+        .find(|entry| entry.path == agent::ARCHIVE)
+        .ok_or(FAILED)?;
+    // Recheck the chain up to the volume root even for an already
+    // private target. A parent can become replaceable after maintenance.
+    let shared = staged_archive_needs_review(profile, member.size_bytes, staged_intent)
+        .map_err(|_| FAILED)?;
+    if shared {
+        return Err(inventory::denial(manifest, |bytes| bytes == member.size_bytes).into());
+    }
+    let root = Directory::open(&pending).map_err(|_| FAILED)?;
+    let db = agent::inspect_archive_file(&pending.join(agent::ARCHIVE)).map_err(|_| FAILED)?;
+    db.verify().map_err(|_| FAILED)?;
+    root.verify().map_err(|_| FAILED)?;
+    owner.verify().map_err(|_| FAILED.into())
+}
+
 pub(super) fn discover(profile: &Path, manifest: &BackupManifest) -> Result<Option<Recovery>> {
     unpaired(profile)?;
     if absent(&profile.join(PENDING_RESTORE_DIR)) {
         return Ok(None);
     }
+    #[cfg(windows)]
+    check_staging_permissions(profile, manifest, false)?;
     let (identity, bytes) = inventory::inspect(profile, manifest)?;
     unpaired(profile)?;
     Ok(Some(Recovery {
@@ -146,6 +187,8 @@ impl Recovery {
         }
         drop(guard()?);
         unpaired(profile)?;
+        #[cfg(windows)]
+        check_staging_permissions(profile, &manifest, false)?;
         let original = Directory::open(profile).map_err(|_| FAILED)?;
         let staging = Directory::open(&profile.join(PENDING_RESTORE_DIR)).map_err(|_| FAILED)?;
         super::super::plugins::check_restore_dependencies(profile, &manifest)?;
@@ -168,6 +211,8 @@ impl Recovery {
             return Err(FAILED.into());
         }
         agent::check_safety_copy(profile)?;
+        #[cfg(windows)]
+        check_staging_permissions(profile, &manifest, false)?;
         let _permit = guard()?;
         original.verify().map_err(|_| FAILED)?;
         staging.verify().map_err(|_| FAILED)?;

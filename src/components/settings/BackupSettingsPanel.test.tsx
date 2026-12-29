@@ -433,3 +433,50 @@ it.each(["during staging", "after staging"] as const)("R396 stops automatic rest
     act(() => useVaultStore.setState({ securityEpoch: oldEpoch }));
   }
 });
+
+it("R491 keeps staged Agent permissions separate from the rolling copy and any restore approval", async () => {
+  const trigger = reviewFixture(() => { throw new Error("AGENT_STAGING_PRIVACY_REVIEW_REQUIRED"); });
+  const help = await screen.findByTestId("backup-agent-staging-help");
+  expect(screen.getByTestId("backup-restore-error")).toHaveTextContent("read sharing on the staged Agent data");
+  expect(help.querySelector("code")).toHaveTextContent("profile-privacy --agent-staging --profile-dir");
+  expect(help.querySelector("code")).not.toHaveTextContent("--confirm-review");
+  expect(help).toHaveTextContent("changeStagingDirectory, changeDatabasesDirectory, changeFiles and stagedIntent");
+  expect(help).toHaveTextContent("only .pending_restore, its databases folder and orchestration.db");
+  expect(help).toHaveTextContent("A permission change cannot approve a restore");
+  expect(help).toHaveTextContent("reopen the original archive");
+  expect(screen.queryByTestId("backup-agent-safety-help")).toBeNull();
+  expect(screen.queryByTestId("backup-agent-resume")).toBeNull();
+  expect(screen.queryByTestId("backup-restore-password")).toBeNull();
+  expect(screen.queryByTestId("backup-restore-confirm")).toBeNull();
+  expect(screen.getByTestId("backup-restore-cancel")).toHaveFocus();
+  act(() => setLocale("zh-CN"));
+  expect(help).toHaveTextContent("请保留原还原指令和日志");
+  expect(help).toHaveTextContent("权限变更不能批准还原");
+  fireEvent.keyDown(screen.getByTestId("backup-restore-cancel"), { key: "Escape" });
+  expect(trigger).toHaveFocus();
+  expect(stageCalls()).toHaveLength(0);
+  expect(mocks.relaunch).not.toHaveBeenCalled();
+  expect(mocks.invoke.mock.calls.some(([cmd]) => String(cmd).includes("cli"))).toBe(false);
+});
+
+it("R491 withdraws both approvals after a staged permission change during confirmation", async () => {
+  const trigger = reviewFixture(resumePreview, () => { throw new Error("AGENT_STAGING_PRIVACY_REVIEW_REQUIRED"); });
+  fireEvent.click(await screen.findByTestId("backup-agent-resume-consent"));
+  fireEvent.click(fillRestoreApproval());
+  expect(await screen.findByTestId("backup-agent-staging-help")).toHaveTextContent("trusted backup");
+  expect(screen.getByTestId("backup-restore-cancel")).toHaveFocus();
+  expect(screen.queryByTestId("backup-restore-vault-password")).toBeNull();
+  expect(screen.queryByTestId("backup-agent-resume-consent")).toBeNull();
+  expect(screen.queryByTestId("backup-restore-staged")).toBeNull();
+  expect(stageCalls()).toHaveLength(1);
+  expect(withdrawCalls()).toEqual([["backup_inspect", {
+    path: "/backups/legacy.taobak", password: null, withdrawAgentReview: token,
+  }]]);
+  fireEvent.click(screen.getByTestId("backup-restore-cancel"));
+  fireEvent.click(trigger);
+  expect(await screen.findByTestId("backup-agent-resume-consent")).not.toBeChecked();
+  expect(screen.getByTestId("backup-restore-name")).toHaveValue("");
+  expect(screen.getByTestId("backup-restore-vault-password")).toHaveValue("");
+  expect(screen.getByTestId("backup-restore-confirm")).toBeDisabled();
+  expect(mocks.relaunch).not.toHaveBeenCalled();
+});

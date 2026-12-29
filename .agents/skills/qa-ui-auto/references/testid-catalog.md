@@ -6050,6 +6050,7 @@
 - `[data-testid="backup-restore-name"]` — interactive — F-BACKUP-1.restore-name
 - `[data-testid="backup-restore-vault-password"]` — interactive — F-BACKUP-1.restore-vault-password
 - `[data-testid="backup-restore-confirm"]` — interactive — F-BACKUP-1.restore-confirm
+- `[data-testid="backup-agent-staging-help"]` — display [optional] — F-BACKUP-1.backup-agent-staging-help
 - `[data-testid="backup-agent-safety-help"]` — display [optional] — F-BACKUP-1.backup-agent-safety-help
 - `[data-testid="backup-agent-review-scope"]` — display [optional] — F-BACKUP-1.backup-agent-review-scope
 - `[data-testid="backup-agent-resume"]` — display [optional] — F-BACKUP-1.backup-agent-resume

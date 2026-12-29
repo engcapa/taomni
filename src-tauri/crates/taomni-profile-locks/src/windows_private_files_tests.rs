@@ -458,3 +458,6 @@ mod batch_tests;
 
 #[path = "windows_safety_copy_tests.rs"]
 mod safety_copy_tests;
+
+#[path = "windows_staged_archive_tests.rs"]
+mod staged_archive_tests;

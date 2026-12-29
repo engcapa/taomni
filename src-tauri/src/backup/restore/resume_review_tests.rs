@@ -251,3 +251,7 @@ fn native_agent_restore_completes_the_reviewed_tree_after_losing_only_the_intent
     let reopened = OrchestrationStore::open(&f.root.join(DATABASE), "after").unwrap();
     assert_eq!(reopened.max_concurrent_slots, 7);
 }
+
+#[cfg(windows)]
+#[path = "windows_staged_review.rs"]
+mod windows_staging;

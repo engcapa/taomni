@@ -292,7 +292,10 @@ pub use worker_leases::{remove_worker_lease_if, write_worker_lease};
 #[path = "windows_safety_copy.rs"]
 mod safety_copy;
 pub use crate::safety_copy::SafetyCopyReview;
-pub use safety_copy::review_safety_copy_acl;
+pub use crate::staged_archive::StagedArchiveReview;
+pub use safety_copy::{
+    review_safety_copy_acl, review_staged_archive_acl, staged_archive_needs_review,
+};
 
 #[path = "windows_directory_review.rs"]
 mod directory_review;

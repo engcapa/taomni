@@ -8,9 +8,10 @@
 mod sqlite;
 pub use sqlite::{
     LeaseBatch, LeaseReview, PrivateSqlite, PrivateSqliteDirectory, PrivateWriter,
-    SafetyCopyReview, create_sqlite_directory, remove_worker_lease_if,
+    SafetyCopyReview, StagedArchiveReview, create_sqlite_directory, remove_worker_lease_if,
     review_next_worker_lease_batch, review_orchestration_acl, review_profile_acl,
-    review_safety_copy_acl, review_worker_lease_acl, write_worker_lease,
+    review_safety_copy_acl, review_staged_archive_acl, review_worker_lease_acl,
+    staged_archive_needs_review, write_worker_lease,
 };
 
 use crate::windows_identity::LogonIdentity;

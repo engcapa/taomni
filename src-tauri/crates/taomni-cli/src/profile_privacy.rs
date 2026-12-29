@@ -3,6 +3,9 @@
 use super::{emit_json_and_exit, json};
 use std::process::ExitCode;
 
+#[path = "profile_staging.rs"]
+mod staging;
+
 fn parse(args: &[String]) -> Option<(&str, Option<&str>)> {
     let (path, review) = match args {
         [flag, path, json] if flag == "--profile-dir" && json == "--json" => (path, None),
@@ -30,6 +33,9 @@ fn failure(code: &str, status: u8) -> ExitCode {
 }
 
 pub(super) fn run(args: &[String]) -> ExitCode {
+    if args.first().is_some_and(|scope| scope == "--agent-staging") {
+        return staging::run(args);
+    }
     if let Some((path, review)) = safety_option(args) {
         #[cfg(windows)]
         return windows_safety(path, review);

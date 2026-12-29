@@ -52,6 +52,13 @@ export function BackupRestoreDialog({
         <p id={errorId} role="alert" data-testid="backup-restore-error" className="rounded border border-ui-danger-border bg-ui-danger-surface p-2 text-ui-danger">
           {restricted || inspectError.startsWith("backupSettings.") ? t(inspectError) : inspectError}
         </p>}
+      {inspectError === "orchestration.windowsStagingReview" &&
+        <div className="space-y-2 text-ui-small" data-testid="backup-agent-staging-help">
+          <code className="select-text break-all">{'taomni-cli orchestration profile-privacy --agent-staging --profile-dir "<data-directory>" --json'}</code>
+          <p>{t("orchestration.windowsStagingScope")}</p>
+          <p>{t("orchestration.windowsStagingConsent")}</p>
+          <p>{t("orchestration.windowsStagingNext")}</p>
+        </div>}
       {inspectError === "orchestration.windowsSafetyCopyReview" &&
         <div className="space-y-2 text-ui-small" data-testid="backup-agent-safety-help">
           <code className="select-text break-all">{'taomni-cli orchestration profile-privacy --agent-safety-copy --profile-dir "<data-directory>" --json'}</code>

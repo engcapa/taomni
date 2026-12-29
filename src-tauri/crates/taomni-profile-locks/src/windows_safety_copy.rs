@@ -5,6 +5,10 @@ use super::*;
 use crate::safety_copy::{Inventory, MEMBERS, State};
 use std::collections::BTreeMap;
 
+#[path = "windows_staged_archive.rs"]
+mod staged_archive;
+pub use staged_archive::{review_staged_archive_acl, staged_archive_needs_review};
+
 const BACKUPS: &str = "backups";
 const ROLLING: &str = "pre_restore_safety_copy";
 const STAGED: &str = ".pending_restore";
@@ -116,9 +120,13 @@ fn present(path: &Path) -> io::Result<bool> {
 
 impl Folder {
     fn open(path: &Path, role: Role) -> io::Result<Self> {
+        Self::pin(path, role, true)
+    }
+
+    fn pin(path: &Path, role: Role, allow_dacl: bool) -> io::Result<Self> {
         let pin = Root::pin(path, false)?;
         let proof = Evidence::read(&pin.dir.identity, &pin.dir.handle, true, role)?;
-        let write = if proof.change {
+        let write = if allow_dacl && proof.change {
             let file = OpenOptions::new()
                 .access_mode(READ | WRITE_DAC | 0x20)
                 .share_mode(SHARE_READ | SHARE_WRITE)

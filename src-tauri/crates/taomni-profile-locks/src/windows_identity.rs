@@ -8,6 +8,9 @@ use std::{
     ptr::null_mut,
 };
 
+#[path = "windows_staging_identity.rs"]
+mod staging_identity;
+
 const TOKEN_QUERY: u32 = 8;
 const TOKEN_USER: i32 = 1;
 const TOKEN_STATISTICS: i32 = 10;

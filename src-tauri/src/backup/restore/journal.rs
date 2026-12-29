@@ -177,6 +177,12 @@ pub fn apply_pending_restore(app_data: &Path) -> Result<(), String> {
     let intent: RestoreIntent =
         serde_json::from_slice(&std::fs::read(&intent_path).map_err(|e| e.to_string())?)
             .map_err(|_| "Invalid restore intent")?;
+    #[cfg(windows)]
+    if agent::included(&intent.manifest) {
+        // Preserve an existing intent and avoid starting a journal or
+        // allocating recovery copies for a read-shared staging directory.
+        super::resume::check_staging_permissions(app_data, &intent.manifest, true)?;
+    }
     super::resume::verify_on_restart(app_data, &intent)?;
     let plugin_entries = plugins::contracts::validate_manifest(&intent.manifest)?;
     if intent.manifest.app_name != "Taomni" {
@@ -331,6 +337,10 @@ pub fn apply_pending_restore(app_data: &Path) -> Result<(), String> {
             saved,
             existed,
         });
+    }
+    #[cfg(windows)]
+    if agent_root.is_some() {
+        super::resume::check_staging_permissions(app_data, &intent.manifest, true)?;
     }
     journal.profile_generation = Some(crate::runtime::generation::begin_restore(app_data)?);
     super::super::control::write_json(&journal_path, &journal)?;

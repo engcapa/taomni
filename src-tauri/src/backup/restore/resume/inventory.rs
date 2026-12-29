@@ -282,3 +282,35 @@ pub(super) fn inspect(profile: &Path, manifest: &BackupManifest) -> Result<(Stri
     }
     Ok((identity, total))
 }
+
+// The Windows hint only describes the fixed Agent branch. An unverified
+// manifest or a sidecar can never nominate a new file to change.
+#[cfg(any(windows, test))]
+pub(super) fn denial(
+    archive: &BackupManifest,
+    needs_review: impl FnOnce(u64) -> bool,
+) -> &'static str {
+    let Ok((paths, _)) = plan(archive) else {
+        return FAILED;
+    };
+    let Some(Entry::File { bytes, .. }) = paths.get(Path::new(agent::ARCHIVE)) else {
+        return FAILED;
+    };
+    if *bytes == 0
+        || paths.keys().any(|path| {
+            let name = path
+                .to_string_lossy()
+                .replace('\\', "/")
+                .to_ascii_lowercase();
+            name.strip_prefix(agent::ARCHIVE)
+                .is_some_and(|suffix| matches!(suffix, "-wal" | "-shm" | "-journal"))
+        })
+    {
+        return FAILED;
+    }
+    if needs_review(*bytes) {
+        "AGENT_STAGING_PRIVACY_REVIEW_REQUIRED"
+    } else {
+        FAILED
+    }
+}

@@ -13896,6 +13896,10 @@ controls:
 - id: restore-confirm
   selector: '[data-testid="backup-restore-confirm"]'
   kind: interactive
+- id: backup-agent-staging-help
+  selector: '[data-testid="backup-agent-staging-help"]'
+  kind: display
+  optional: true
 - id: backup-agent-safety-help
   selector: '[data-testid="backup-agent-safety-help"]'
   kind: display
@@ -19209,6 +19213,8 @@ R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013
 R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中断回滚、原 WAL 保留和冻结历史。完整归档、三端重启与 Windows 句柄需要相同版本的原生回执。
 
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
+
+R491–R495 的 TC-AGENT-129 覆盖设置内 Windows 暂存权限诊断、独立预览指引、重新复核、拒绝陈旧同意与撤回。原生登录、离线三项权限、既有指令、CLI、真实主窗口和重启仍需托管取证。
 
 R486–R490 的 TC-AGENT-128 仅核对同一 Run 精确复合策略的账户和原始签名发票。通配计划保持旧入口。覆盖逐页核验、同意撤回、金额变更和冻结审批。实际签发、原派发、重启与结算另取证。
 
