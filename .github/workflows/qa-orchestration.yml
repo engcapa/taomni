@@ -315,6 +315,13 @@ jobs:
           cargo test --locked --lib orchestration -- --test-threads=1 --show-output \
             2>&1 | tee ../evidence/unit-regressions.log
           grep -F 'temp_index_checkpoint_restores_managed_worktree_and_enforces_r3_03_in_place_guards ... ok' ../evidence/unit-regressions.log
+          grep -F 'r226_signed_quota_is_separate_from_held_turns_and_never_changes_the_budget ... ok' ../evidence/unit-regressions.log
+          grep -F 'r226_invalid_signer_purpose_account_currency_interval_or_full_width_math_has_no_effect ... ok' ../evidence/unit-regressions.log
+          grep -F 'r226_revisions_are_monotonic_nonoverlapping_and_immutable_even_for_replace ... ok' ../evidence/unit-regressions.log
+          grep -F 'r226_revocation_locks_supersession_and_unacknowledged_previews_cannot_commit ... ok' ../evidence/unit-regressions.log
+          grep -F 'r226_equal_amount_correction_or_altered_envelope_requires_a_fresh_review ... ok' ../evidence/unit-regressions.log
+          grep -F 'r226_pages_revalidate_issuer_after_restart_and_never_merge_a_changed_watermark ... ok' ../evidence/unit-regressions.log
+          grep -F 'r226_v28_migration_keeps_existing_bills_and_creates_no_inferred_subscription ... ok' ../evidence/unit-regressions.log
           grep -F 'r221_document_picker_requires_main_current_vault_and_original_single_plan ... ok' ../evidence/unit-regressions.log
           grep -F 'r221_document_accepts_only_bounded_public_utf8_under_the_recorded_root ... ok' ../evidence/unit-regressions.log
           grep -F 'r221_review_changes_expiry_and_approval_rollback_leave_no_document_authority ... ok' ../evidence/unit-regressions.log

@@ -1,0 +1,284 @@
+id: TC-AGENT-075
+title: Review a subscription balance without settling a turn
+description: Browser-only example with an inert all-zero signature. No live issuer or actual accounting is simulated as evidence.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 145
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=subscription-balance
+- vault_first_run: qa-agent-075
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="agents-platform-view"]'
+- click: '[data-testid="fleet-tab-usage"]'
+- wait_for: '[data-testid="fleet-usage-view"]'
+- assert_not_visible: '[data-testid="usage-balance-input"]'
+- click: '[data-testid="usage-balance-open"]'
+- wait_for: '[data-testid="usage-balance-history"]'
+- assert_text:
+    selector: '[data-testid="usage-balance-history"]'
+    contains: Hidden reports that could not be verified · 1
+- assert_text:
+    selector: '[data-testid="usage-balance-history"]'
+    contains: Remaining at that time EUR 8
+- click: '[data-testid="usage-balance-compare"]'
+- assert_text:
+    selector: '[data-testid="usage-balance-comparison"]'
+    contains: 2 turns · EUR 3
+- assert_text:
+    selector: '[data-testid="usage-balance-comparison"]'
+    contains: still on hold · 1
+- assert_text:
+    selector: '[data-testid="usage-balance-comparison"]'
+    contains: exceeds
+- select_option:
+    selector: '[data-testid="usage-balance-period"]'
+    value: '1'
+- assert_not_visible: '[data-testid="usage-balance-comparison"]'
+- click: '[data-testid="usage-balance-compare"]'
+- assert_text:
+    selector: '[data-testid="usage-balance-comparison"]'
+    contains: coverage is unavailable
+- click: '[data-testid="usage-balance-next"]'
+- assert_not_visible: '[data-testid="usage-balance-next"]'
+- assert_text:
+    selector: '[data-testid="usage-balance-history"]'
+    contains: previous-example
+- click: '[data-testid="usage-balance-refresh"]'
+- assert_text:
+    selector: '[data-testid="usage-balance-history"]'
+    contains: Remaining at that time EUR 8
+- fill:
+    selector: '[data-testid="usage-balance-input"]'
+    value: invalid
+- assert_disabled: '[data-testid="usage-balance-review"]'
+- fill:
+    selector: '[data-testid="usage-balance-input"]'
+    value: '{"payload":"{\"identity\":{\"account\":\"demo-account\",\"issuer\":\"demo\",\"keyId\":\"demo-key\",\"proofId\":\"demo-proof\",\"provider\":\"codex\",\"instance\":\"demo-instance\",\"generation\":3},\"profileGeneration\":\"browser-stub-gen-1\",\"dispatchId\":\"demo-dispatch\",\"reportId\":\"example-report\",\"planId\":\"example-plan\",\"revision\":2,\"currency\":\"EUR\",\"cycleStartMs\":1796083200000,\"cycleEndMs\":1798761600000,\"observedAtMs\":1797984000000,\"issuedAtMs\":1797984060000,\"grantedNano\":\"10000000000\",\"usedNano\":\"2500000001\",\"remainingNano\":\"7499999999\"}","signatureHex":"00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"}'
+- click: '[data-testid="usage-balance-review"]'
+- assert_text:
+    selector: '[data-testid="usage-balance-summary"]'
+    contains: Previous report
+- assert_text:
+    selector: '[data-testid="usage-balance-summary"]'
+    contains: Remaining at that time EUR 7.499999999
+- assert_not_visible: '[data-testid="usage-balance-input"]'
+- assert_disabled: '[data-testid="usage-balance-apply"]'
+- click: '[data-testid="usage-balance-confirm"]'
+- assert_enabled: '[data-testid="usage-balance-apply"]'
+- click: '[data-testid="usage-balance-dismiss"]'
+- assert_text:
+    selector: '[data-testid="usage-balance-status"]'
+    contains: No report was recorded
+- assert_disabled: '[data-testid="usage-balance-review"]'
+- fill:
+    selector: '[data-testid="usage-balance-input"]'
+    value: '{"payload":"{\"identity\":{\"account\":\"demo-account\",\"issuer\":\"demo\",\"keyId\":\"demo-key\",\"proofId\":\"demo-proof\",\"provider\":\"codex\",\"instance\":\"demo-instance\",\"generation\":3},\"profileGeneration\":\"browser-stub-gen-1\",\"dispatchId\":\"demo-dispatch\",\"reportId\":\"example-report\",\"planId\":\"example-plan\",\"revision\":2,\"currency\":\"EUR\",\"cycleStartMs\":1796083200000,\"cycleEndMs\":1798761600000,\"observedAtMs\":1797984000000,\"issuedAtMs\":1797984060000,\"grantedNano\":\"10000000000\",\"usedNano\":\"2500000001\",\"remainingNano\":\"7499999999\"}","signatureHex":"00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"}'
+- click: '[data-testid="usage-balance-review"]'
+- assert_disabled: '[data-testid="usage-balance-apply"]'
+- press:
+    selector: '[data-testid="usage-balance-confirm"]'
+    key: Space
+- assert_enabled: '[data-testid="usage-balance-apply"]'
+- click: '[data-testid="usage-balance-apply"]'
+- assert_text:
+    selector: '[data-testid="usage-balance-status"]'
+    contains: Budget holds are unchanged
+- assert_not_visible: '[data-testid="usage-balance-apply"]'
+- click: '[data-testid="usage-balance-refresh"]'
+- assert_text:
+    selector: '[data-testid="usage-balance-history"]'
+    contains: Remaining at that time EUR 7.499999999
+- click: '[data-testid="usage-balance-open"]'
+- assert_not_visible: '[data-testid="usage-balance-input"]'
+- assert_focus_on: '[data-testid="usage-balance-open"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Compare a selected point-in-time balance, handle gaps and paginate back to prior cycles.
+    ui_standard:
+    - UI-SEL-01
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-INP-01
+    - UI-I18N-01
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 9
+    - 13
+    - 17
+    - 19
+    - 21
+    - 24
+    checkpoints:
+    - step: 3
+      expectation: The disposable profile is ready.
+    - step: 5
+      expectation: The Agents view is ready.
+    - step: 7
+      expectation: The usage page is active.
+    - step: 8
+      expectation: The signed input is closed by default.
+    - step: 10
+      expectation: The primary window reads the subscription history.
+    - step: 11
+      expectation: The missing evidence is explicit.
+    - step: 12
+      expectation: This is a historical provider balance.
+    - step: 14
+      expectation: Local credits have a separate source.
+    - step: 15
+      expectation: One turn is held.
+    - step: 16
+      expectation: The comparison identifies the discrepancy.
+    - step: 18
+      expectation: No comparison result follows a changed selection.
+    - step: 20
+      expectation: The second cycle has unverifiable local evidence.
+    - step: 22
+      expectation: The final page has no continuation.
+    - step: 23
+      expectation: Only the second page remains.
+    - step: 25
+      expectation: Refresh returns to the latest revision.
+    results:
+    - 3
+    - 5
+    - 7
+    - 8
+    - 10
+    - 11
+    - 12
+    - 14
+    - 15
+    - 16
+    - 18
+    - 20
+    - 22
+    - 23
+    - 25
+  - id: R2
+    requirement: An explicit review shows prior and proposed values. Cancelling clears both input and consent.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-BTN-06
+    - UI-CHK-01
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-FOC-02
+    - UI-I18N-01
+    actions:
+    - 26
+    - 28
+    - 29
+    - 34
+    - 36
+    checkpoints:
+    - step: 27
+      expectation: A malformed input cannot be verified.
+    - step: 30
+      expectation: The previous balance is visible during review.
+    - step: 31
+      expectation: The corrected amount keeps every decimal.
+    - step: 32
+      expectation: The raw report is not shown in the decision.
+    - step: 33
+      expectation: Viewing a report does not confirm it.
+    - step: 35
+      expectation: Explicit acknowledgement is required.
+    - step: 37
+      expectation: Cancellation leaves the store unchanged.
+    - step: 38
+      expectation: The report is cleared on dismissal.
+    results:
+    - 27
+    - 30
+    - 31
+    - 32
+    - 33
+    - 35
+    - 37
+    - 38
+  - id: R3
+    requirement: Require a fresh confirmation, update the browser sample exactly once, and return focus.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-CHK-01
+    - UI-KEY-01
+    - UI-FOC-02
+    - UI-I18N-01
+    actions:
+    - 39
+    - 40
+    - 42
+    - 44
+    - 47
+    - 49
+    checkpoints:
+    - step: 41
+      expectation: The last decision cannot authorize this new review.
+    - step: 43
+      expectation: Keyboard consent enables exactly one submission.
+    - step: 45
+      expectation: The example result separates a report from settlement.
+    - step: 46
+      expectation: The same confirmation cannot be replayed.
+    - step: 48
+      expectation: The changed sample survives refresh.
+    - step: 50
+      expectation: Closing removes the input.
+    - step: 51
+      expectation: Closing returns focus to the trigger.
+    - step: 52
+      expectation: No runtime errors occurred during the two decisions.
+    results:
+    - 41
+    - 43
+    - 45
+    - 46
+    - 48
+    - 50
+    - 51
+    - 52
+  visual:
+  - check: Read all nine decimal places and UTC dates
+    method: manual
+    reason: Check both languages and themes, both font endpoints and narrow widths. Verify IME Escape, Tab, Space, native selection,
+      focus return and macOS menu delivery with and without composition.
+  native:
+  - check: Subscription ledger and immutable corrections
+    method: external
+    reason: Use an authorized issuer in a disposable profile on each supported system. Record signer and account proof, capture
+      report balances and the ledger before and after approval. Check first import, correction, invalid or revoked signer, changed
+      account, interrupted commit, duplicate receipt, Vault lock, secondary window, restart and v28 upgrade. Confirm no change
+      to outstanding holds or signed turn invoice amounts. Keep reports and identities out of public artifacts.
+ui_standard:
+- UI-BTN-01
+- UI-BTN-03
+- UI-BTN-04
+- UI-BTN-06
+- UI-CHK-01
+- UI-FOC-02
+- UI-I18N-01
+- UI-INP-01
+- UI-INP-02
+- UI-INP-06
+- UI-KEY-01
+- UI-SEL-01

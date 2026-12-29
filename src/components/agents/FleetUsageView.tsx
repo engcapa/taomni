@@ -2,6 +2,7 @@ import { FleetCostReport } from "./FleetCostReport";
 import { FleetUsageRange } from "./FleetUsageRange";
 import { ledgerWeek } from "../../lib/orchestration/usageCalendar";
 import { useEffect, useState } from "react";
+import { FleetSubscriptionBalance } from "./FleetSubscriptionBalance";
 import { FleetBillingImport } from "./FleetBillingImport";
 import { observedWeek, usageTokens } from "./usageTokens";
 import { AlertTriangle, Coins, Cpu, RefreshCw } from "lucide-react";
@@ -149,6 +150,8 @@ export function FleetUsageView({ tasks }: FleetUsageViewProps) {
       </div>
 
       {hasLedgerCapability && main && connected && !locked && <FleetBillingImport generation={generation} key={JSON.stringify([generation, epoch])} />}
+      {hasLedgerCapability && capabilities.includes("billing.subscription") && main && connected && !locked && generation
+        && <FleetSubscriptionBalance generation={generation} epoch={epoch} key={JSON.stringify(["subscription", generation, epoch])} />}
       {hasLedgerCapability && main && connected && !locked && <FleetCostReport generation={generation} epoch={epoch} key={JSON.stringify(["cost", generation, epoch])} />}
       {(usageSummary?.pricingStale || usageSummary?.pricingUnverified) && (
         <div

@@ -1,3 +1,4 @@
+import { subscriptionEN, subscriptionZHCN } from "./orchestrationSubscription";
 import { costsEN, costsZHCN } from "./orchestrationCosts";
 import { billingBatchEN, billingBatchZHCN } from "./orchestrationBillingBatch";
 import { historySearchEN, historySearchZHCN } from "./orchestrationHistorySearch";
@@ -27,6 +28,7 @@ export const automationEN = {
   ...remoteEN,
   ...historySearchEN,
   ...billingBatchEN,
+  ...subscriptionEN,
   ...costsEN,
   ...artifactEN,
   ...ptyEN,
@@ -274,6 +276,7 @@ export const automationZHCN = {
   ...remoteZHCN,
   ...historySearchZHCN,
   ...billingBatchZHCN,
+  ...subscriptionZHCN,
   ...costsZHCN,
   ...artifactZHCN,
   ...ptyZHCN,

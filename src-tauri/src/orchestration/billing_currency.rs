@@ -46,6 +46,32 @@ fn convert(value: u128, numerator: u128, denominator: u128) -> Result<u128, Orch
         .ok_or_else(invalid)
 }
 
+/// The same fixed-point base units apply to statements and entitlements.
+pub(super) fn supported(currency: &str) -> bool {
+    currency == "USD"
+        || matches!(
+            currency,
+            "EUR"
+                | "GBP"
+                | "CNY"
+                | "JPY"
+                | "AUD"
+                | "CAD"
+                | "CHF"
+                | "HKD"
+                | "INR"
+                | "KRW"
+                | "SGD"
+                | "TWD"
+                | "BRL"
+                | "MXN"
+                | "NZD"
+                | "SEK"
+                | "NOK"
+                | "DKK"
+        )
+}
+
 impl Statement {
     pub(super) fn same_terms(&self, old: &Self) -> bool {
         self.currency == old.currency
@@ -73,29 +99,7 @@ impl Statement {
         if self.currency == "USD" && self.usd_settlement.is_none() {
             return Ok((gross, total));
         }
-        // Only enable known currencies for which this connector contract
-        // supports a single final charge in billionths of the base unit.
-        if !matches!(
-            self.currency.as_str(),
-            "EUR"
-                | "GBP"
-                | "CNY"
-                | "JPY"
-                | "AUD"
-                | "CAD"
-                | "CHF"
-                | "HKD"
-                | "INR"
-                | "KRW"
-                | "SGD"
-                | "TWD"
-                | "BRL"
-                | "MXN"
-                | "NZD"
-                | "SEK"
-                | "NOK"
-                | "DKK"
-        ) {
+        if !supported(&self.currency) || self.currency == "USD" {
             return Err(invalid());
         }
         let settlement = self.usd_settlement.as_ref().ok_or_else(invalid)?;

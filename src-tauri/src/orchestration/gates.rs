@@ -286,6 +286,7 @@ impl OrchestrationStore {
                 "usage.import.progress".into(),
                 "usage.import.source".into(),
                 "usage.calendar".into(),
+                "billing.subscription".into(),
                 "p3.controls".into(),
                 "run.tools".into(),
                 #[cfg(unix)]

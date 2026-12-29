@@ -39,6 +39,7 @@ pub struct OrchestrationService {
     pub(super) sqlite_object_read: Mutex<()>,
     pub(super) acp_documents: Arc<super::acp_document::Reviews>,
     pub(super) cost_reports: super::cost_report::Reports,
+    pub(super) subscription_review: Mutex<Option<super::billing_receipts::entitlement::Ticket>>,
     pub(super) billing_review: Mutex<Option<super::billing_receipts::batch::Review>>,
     pub(crate) live_reads: Option<super::live_reads::LiveReads>,
     pub(crate) leases: super::ipc::ProxyLeaseRegistry,
@@ -87,6 +88,7 @@ impl OrchestrationService {
             worker_sessions: Default::default(),
             session_grants: Mutex::default(),
             sqlite_object_read: Mutex::default(),
+            subscription_review: Default::default(),
             billing_review: Mutex::default(),
             acp_documents: Default::default(),
             cost_reports: Default::default(),
@@ -136,6 +138,7 @@ impl OrchestrationService {
             worker_sessions: Default::default(),
             session_grants: Mutex::default(),
             sqlite_object_read: Mutex::default(),
+            subscription_review: Default::default(),
             billing_review: Mutex::default(),
             acp_documents: Default::default(),
             cost_reports: Default::default(),
@@ -182,6 +185,7 @@ impl OrchestrationService {
             worker_sessions: Default::default(),
             session_grants: Mutex::default(),
             sqlite_object_read: Mutex::default(),
+            subscription_review: Default::default(),
             billing_review: Mutex::default(),
             acp_documents: Default::default(),
             cost_reports: Default::default(),
@@ -396,6 +400,9 @@ impl OrchestrationService {
         self.worker_sessions.revoke();
         self.acp_documents.revoke();
         self.cost_reports.revoke();
+        if let Ok(mut review) = self.subscription_review.lock() {
+            *review = None;
+        }
         if let Ok(mut review) = self.billing_review.lock() {
             *review = None;
         }
@@ -531,6 +538,9 @@ impl OrchestrationService {
         self.worker_sessions.revoke();
         self.acp_documents.revoke();
         self.cost_reports.revoke();
+        if let Ok(mut review) = self.subscription_review.lock() {
+            *review = None;
+        }
         if let Ok(mut review) = self.billing_review.lock() {
             *review = None;
         }

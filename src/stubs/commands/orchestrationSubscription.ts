@@ -79,6 +79,7 @@ export function subscriptionFixture(
       ...(fixture === "account-limits" ? ["provider.accounts"] : []), ...(responsesReview ? ["model.responses"] : [])] } : {}),
     ...(fixture === "account-review" || fixture === "account-rotation" ? { windowLabel: "main", capabilities: ["provider.accounts"] } : {}),
     ...(usagePricingFixture() ? { capabilities: ["usage-ledger"] } : {}),
+    ...(fixture === "subscription-balance" ? { windowLabel: "main", capabilities: ["usage-ledger", "billing.subscription"] } : {}),
     ...(budgetRenewalFixtureActive() ? { windowLabel: "main", capabilities: ["run.tools"] } : {}),
     generation: state.generation,
     watermarkSeq: String(state.seq),

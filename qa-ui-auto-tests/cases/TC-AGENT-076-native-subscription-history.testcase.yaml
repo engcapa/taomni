@@ -1,0 +1,168 @@
+id: TC-AGENT-076
+title: Check an empty native subscription ledger and discard invalid input
+description: Requires the matching isolated QA build on a clean profile. Never supply a credential or contact a billing service.
+modes:
+- native
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 145
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-agent-076
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="nav-mode-home"]'
+- press: Mod+b
+- wait_for: '[data-testid="home-nav-agents"]'
+- click: '[data-testid="home-nav-agents"]'
+- wait_for: '[data-testid="agents-platform-view"]'
+- click: '[data-testid="fleet-tab-usage"]'
+- wait_for: '[data-testid="fleet-usage-view"]'
+- assert_not_visible: '[data-testid="usage-balance-input"]'
+- click: '[data-testid="usage-balance-open"]'
+- wait_for: '[data-testid="usage-balance-history"]'
+- assert_text:
+    selector: '[data-testid="usage-balance-history"]'
+    contains: no verified subscription reports
+- assert_not_visible: '[data-testid="usage-balance-period"]'
+- assert_disabled: '[data-testid="usage-balance-review"]'
+- fill:
+    selector: '[data-testid="usage-balance-input"]'
+    value: an invalid report
+- assert_disabled: '[data-testid="usage-balance-review"]'
+- press:
+    selector: '[data-testid="usage-balance-input"]'
+    key: Escape
+- assert_disabled: '[data-testid="usage-balance-review"]'
+- assert_not_visible: '[data-testid="usage-balance-apply"]'
+- click: '[data-testid="usage-balance-refresh"]'
+- assert_text:
+    selector: '[data-testid="usage-balance-history"]'
+    contains: no verified subscription reports
+- click: '[data-testid="usage-balance-open"]'
+- assert_not_visible: '[data-testid="usage-balance-history"]'
+- assert_focus_on: '[data-testid="usage-balance-open"]'
+- click: '[data-testid="usage-balance-open"]'
+- assert_text:
+    selector: '[data-testid="usage-balance-history"]'
+    contains: no verified subscription reports
+- assert_not_visible: '[data-testid="usage-balance-apply"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Open subscription history in a native primary window and reject incomplete input without an issuer.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-KEY-01
+    - UI-I18N-01
+    actions:
+    - 1
+    - 2
+    - 4
+    - 5
+    - 7
+    - 9
+    - 12
+    - 17
+    - 19
+    checkpoints:
+    - step: 3
+      expectation: The disposable profile is ready.
+    - step: 6
+      expectation: The home sidebar is visible.
+    - step: 8
+      expectation: The Agents view is ready.
+    - step: 10
+      expectation: The usage page is active.
+    - step: 11
+      expectation: The signed input is closed by default.
+    - step: 13
+      expectation: The primary window reads the subscription history.
+    - step: 14
+      expectation: The isolated profile has no imported subscription.
+    - step: 15
+      expectation: No account or plan is fabricated.
+    - step: 16
+      expectation: An empty input cannot start a review.
+    - step: 18
+      expectation: A malformed input is refused before applying.
+    - step: 20
+      expectation: Clearing cannot create a signed report.
+    - step: 21
+      expectation: No confirmation is available.
+    results:
+    - 3
+    - 6
+    - 8
+    - 10
+    - 11
+    - 13
+    - 14
+    - 15
+    - 16
+    - 18
+    - 20
+    - 21
+  - id: R2
+    requirement: Refresh, close and reopen without restoring invalid inputs or synthesizing balances.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-FOC-02
+    - UI-I18N-01
+    actions:
+    - 22
+    - 24
+    - 27
+    checkpoints:
+    - step: 23
+      expectation: Native refresh returns the same empty state.
+    - step: 25
+      expectation: Closing removes the private history.
+    - step: 26
+      expectation: The original trigger has focus.
+    - step: 28
+      expectation: Reopening does not infer an entitlement from provider costs.
+    - step: 29
+      expectation: The earlier invalid text cannot be submitted.
+    - step: 30
+      expectation: No runtime error occurred during native refresh and reopen.
+    results:
+    - 23
+    - 25
+    - 26
+    - 28
+    - 29
+    - 30
+  visual:
+  - check: Read all nine decimal places and UTC dates
+    method: manual
+    reason: Check both languages and themes, both font endpoints and narrow widths. Verify IME Escape, Tab, Space, native selection,
+      focus return and macOS menu delivery with and without composition.
+  native:
+  - check: Subscription ledger and immutable corrections
+    method: external
+    reason: Use an authorized issuer in a disposable profile on each supported system. Record signer and account proof, capture
+      report balances and the ledger before and after approval. Check first import, correction, invalid or revoked signer, changed
+      account, interrupted commit, duplicate receipt, Vault lock, secondary window, restart and v28 upgrade. Confirm no change
+      to outstanding holds or signed turn invoice amounts. Keep reports and identities out of public artifacts.
+ui_standard:
+- UI-BTN-01
+- UI-BTN-04
+- UI-FOC-02
+- UI-I18N-01
+- UI-INP-01
+- UI-INP-02
+- UI-INP-06
+- UI-KEY-01

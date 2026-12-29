@@ -690,6 +690,9 @@ pub(super) fn migrate_recent(conn: &Connection, version: i32) -> Result<(), Stri
     if version < 28 {
         crate::orchestration::history_index::migrate(conn)?;
     }
+    if version < 29 {
+        crate::orchestration::billing_receipts::entitlement::migrate(conn)?;
+    }
     Ok(())
 }
 

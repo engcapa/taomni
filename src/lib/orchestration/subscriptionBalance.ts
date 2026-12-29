@@ -1,0 +1,188 @@
+import { invoke } from "@tauri-apps/api/core";
+import { billingCurrency, billingIdentifier } from "./billingTerms";
+import { validNano } from "./nanoUsd";
+import { fields, uuid } from "./workerOperation";
+
+export type Balance = {
+  cycleRef: string;
+  provider: "claude-code" | "codex";
+  accountAlias: string;
+  planId: string;
+  revision: string;
+  currency: string;
+  cycleStartMs: number;
+  cycleEndMs: number;
+  observedAtMs: number;
+  issuedAtMs: number;
+  grantedNano: string;
+  usedNano: string;
+  remainingNano: string;
+};
+
+export type Detail = {
+  status: "verified";
+  turns: number;
+  newer: number;
+  held: number;
+  coveredNano: string;
+  aboveReported: boolean;
+} | { status: "unverified" | "tooMany" };
+
+export type Summary = {
+  balance: Balance;
+  previous: Balance | null;
+  replay: boolean;
+  detail: Detail;
+};
+export type Review = { status: "review"; review: string; expiresAtMs: number; summary: Summary };
+type Cursor = { before: string; watermark: string };
+export type Page = { status: "history"; items: Balance[]; unverified: number; cursor: Cursor | null };
+export type SubscriptionInput = {
+  generation: string;
+  statement: string;
+  issuer: string;
+  account: string;
+  expected: Omit<Balance, "cycleRef" | "accountAlias">;
+};
+
+const endpoint = "orchestration_subscription_balance";
+const positive = (v: unknown): v is string => validNano(v) && v !== "0" && BigInt(v) <= 9223372036854775807n;
+const millis = (v: number) => Number.isSafeInteger(v) && v >= 0 && v <= 8.64e15;
+const count = (v: number, max: number) => Number.isInteger(v) && v >= 0 && v <= max;
+
+function amounts(b: SubscriptionInput["expected"]) {
+  return ["claude-code", "codex"].includes(b.provider) && billingCurrency(b.currency) && positive(b.revision)
+    && billingIdentifier(b.planId) && [b.cycleStartMs, b.cycleEndMs, b.observedAtMs, b.issuedAtMs].every(millis)
+    && b.cycleStartMs < b.cycleEndMs && b.cycleStartMs <= b.observedAtMs && b.observedAtMs <= b.cycleEndMs
+    && b.observedAtMs <= b.issuedAtMs && [b.grantedNano, b.usedNano, b.remainingNano].every(validNano)
+    && BigInt(b.grantedNano) - BigInt(b.usedNano) === BigInt(b.remainingNano);
+}
+
+export function parseSubscription(generation: string, statement: string): SubscriptionInput | undefined {
+  if (!generation || !statement || new TextEncoder().encode(statement).length > 16384) return;
+  try {
+    const envelope = JSON.parse(statement);
+    if (!fields(envelope, 2) || typeof envelope.payload !== "string" || typeof envelope.signatureHex !== "string"
+      || !/^[a-fA-F0-9]{128}$/.test(envelope.signatureHex)) return;
+    const raw = JSON.parse(envelope.payload);
+    if (!fields(raw, 14) || !fields(raw.identity, 7) || raw.profileGeneration !== generation
+      || ![raw.reportId, raw.dispatchId, raw.identity.account, raw.identity.instance, raw.identity.proofId,
+        raw.identity.keyId, raw.identity.issuer].every(billingIdentifier)
+      || !Number.isSafeInteger(raw.identity.generation) || raw.identity.generation <= 0 || !Number.isSafeInteger(raw.revision)) return;
+    const { provider, issuer, account } = raw.identity;
+    const expected = {
+      provider, planId: raw.planId, revision: String(raw.revision), currency: raw.currency,
+      cycleStartMs: raw.cycleStartMs, cycleEndMs: raw.cycleEndMs, observedAtMs: raw.observedAtMs,
+      issuedAtMs: raw.issuedAtMs, grantedNano: raw.grantedNano, usedNano: raw.usedNano, remainingNano: raw.remainingNano,
+    };
+    if (amounts(expected)) return { generation, statement, issuer, account, expected };
+  } catch {
+    return undefined;
+  }
+}
+
+async function digest(parts: unknown[]) {
+  const bytes = new TextEncoder().encode(JSON.stringify(parts));
+  const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+  return Array.from(hash, (value) => value.toString(16).padStart(2, "0")).join("");
+}
+
+// These checks correlate the receipt with the owner input. Only the primary
+// writer verifies the issuer signature, session identity and stored revisions.
+async function expectedBalance(input: SubscriptionInput): Promise<Balance> {
+  const { generation, issuer, account, expected } = input;
+  const binding = [generation, issuer, expected.provider, account];
+  const accountAlias = (await digest(binding)).slice(0, 16);
+  const series = await digest([...binding, expected.planId]);
+  return { ...expected, accountAlias, cycleRef: await digest([series, expected.cycleStartMs]) };
+}
+
+function valid(b: Balance) {
+  return fields(b, 13) && amounts(b) && typeof b.accountAlias === "string" && /^[0-9a-f]{16}$/.test(b.accountAlias)
+    && typeof b.cycleRef === "string" && /^[0-9a-f]{64}$/.test(b.cycleRef);
+}
+
+function same(a: Balance, b: Balance) {
+  return valid(a) && valid(b) && (Object.keys(a) as (keyof Balance)[]).every((key) => a[key] === b[key]);
+}
+
+function local(entry: Balance, detail: Detail) {
+  if (detail?.status === "tooMany" || detail?.status === "unverified") return fields(detail, 1);
+  return detail?.status === "verified" && fields(detail, 6) && validNano(detail.coveredNano)
+    && count(detail.turns, 256) && count(detail.newer, detail.turns) && count(detail.held, detail.turns)
+    && (detail.turns > 0 || detail.coveredNano === "0")
+    && detail.aboveReported === (BigInt(detail.coveredNano) > BigInt(entry.usedNano));
+}
+
+function verified(summary: Summary, expected: Balance) {
+  if (!fields(summary, 4) || !same(summary.balance, expected) || typeof summary.replay !== "boolean"
+    || !local(expected, summary.detail)) return false;
+  const old = summary.previous;
+  if (old === null) return !summary.replay;
+  if (summary.replay) return same(old, expected);
+  return valid(old) && old.cycleRef === expected.cycleRef && old.provider === expected.provider
+    && old.accountAlias === expected.accountAlias && old.planId === expected.planId && old.currency === expected.currency
+    && old.cycleStartMs === expected.cycleStartMs && old.cycleEndMs === expected.cycleEndMs
+    && old.observedAtMs <= expected.observedAtMs && old.issuedAtMs <= expected.issuedAtMs
+    && BigInt(old.revision) < BigInt(expected.revision);
+}
+
+async function request<T>(generation: string, action: Record<string, unknown>) {
+  const reply = await invoke<{ generation: string; result: T }>(endpoint, { request: { generation, action } });
+  if (!fields(reply, 2) || reply.generation !== generation) throw new Error();
+  return reply.result;
+}
+
+export async function balanceHistory(generation: string, cursor: Cursor | null = null) {
+  const page = await request<Page>(generation, { type: "history", cursor });
+  if (!fields(page, 4) || page.status !== "history" || !Array.isArray(page.items) || !page.items.every(valid)
+    || !count(page.unverified, 12 - page.items.length) || new Set(page.items.map((b) => b.cycleRef)).size !== page.items.length) {
+    throw new Error();
+  }
+  const next = page.cursor;
+  if (next !== null && (!fields(next, 2) || !positive(next.watermark) || !positive(next.before)
+    || BigInt(next.before) > BigInt(next.watermark) || page.items.length + page.unverified !== 12
+    || (cursor && (cursor.watermark !== next.watermark || BigInt(next.before) >= BigInt(cursor.before))))) throw new Error();
+  return page;
+}
+
+export async function compareBalance(generation: string, balance: Balance) {
+  const result = await request<{ status: string; balance: Balance; detail: Detail }>(generation, {
+    type: "compare", cycleRef: balance.cycleRef, revision: balance.revision,
+  });
+  if (!fields(result, 3) || result.status !== "compared" || !same(result.balance, balance)
+    || !local(balance, result.detail)) throw new Error();
+  return result.detail;
+}
+
+export async function reviewBalance(input: SubscriptionInput) {
+  const [expected, result] = await Promise.all([
+    expectedBalance(input),
+    request<Review>(input.generation, { type: "review", statement: input.statement }),
+  ]);
+  const now = Date.now();
+  if (!fields(result, 4) || result.status !== "review" || !uuid(result.review) || !millis(result.expiresAtMs)
+    || result.expiresAtMs <= now || result.expiresAtMs > now + 120000 || !verified(result.summary, expected)) throw new Error();
+  return result;
+}
+
+export async function dismissBalance(generation: string, review: string) {
+  const result = await request<{ status: string; review: string }>(generation, { type: "dismiss", review });
+  if (!fields(result, 2) || result.status !== "dismissed" || result.review !== review) throw new Error();
+}
+
+export async function applyBalance(input: SubscriptionInput, ticket: Review) {
+  if (Date.now() >= ticket.expiresAtMs) throw new Error();
+  const result = await request<{ status: string; review: string; summary: Summary }>(input.generation, {
+    type: "apply", review: ticket.review, confirmed: true, statement: input.statement,
+  });
+  if (!fields(result, 3) || result.status !== "applied" || result.review !== ticket.review
+    || !verified(result.summary, ticket.summary.balance)) throw new Error();
+  const { previous, detail } = result.summary;
+  const prior = ticket.summary.previous;
+  if (result.summary.replay !== ticket.summary.replay
+    || (previous && prior ? !same(previous, prior) : previous !== prior)
+    || detail.status !== ticket.summary.detail.status
+    || Object.entries(detail).some(([key, value]) => Reflect.get(ticket.summary.detail, key) !== value)) throw new Error();
+  return result.summary;
+}

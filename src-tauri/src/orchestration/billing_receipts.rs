@@ -17,6 +17,9 @@ pub(crate) mod batch;
 #[path = "billing_currency.rs"]
 mod currency;
 
+#[path = "entitlement/mod.rs"]
+pub(crate) mod entitlement;
+
 #[path = "billing_history.rs"]
 pub(crate) mod history;
 

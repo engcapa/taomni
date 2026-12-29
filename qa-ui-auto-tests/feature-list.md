@@ -17416,6 +17416,62 @@ controls:
   selector: '[data-testid="usage-batch-hint"]'
   kind: display
   optional: true
+- id: usage-balance-open
+  selector: '[data-testid="usage-balance-open"]'
+  kind: interactive
+  optional: true
+- id: usage-balance-refresh
+  selector: '[data-testid="usage-balance-refresh"]'
+  kind: interactive
+  optional: true
+- id: usage-balance-next
+  selector: '[data-testid="usage-balance-next"]'
+  kind: interactive
+  optional: true
+- id: usage-balance-history
+  selector: '[data-testid="usage-balance-history"]'
+  kind: display
+  optional: true
+- id: usage-balance-period
+  selector: '[data-testid="usage-balance-period"]'
+  kind: interactive
+  optional: true
+- id: usage-balance-compare
+  selector: '[data-testid="usage-balance-compare"]'
+  kind: interactive
+  optional: true
+- id: usage-balance-comparison
+  selector: '[data-testid="usage-balance-comparison"]'
+  kind: display
+  optional: true
+- id: usage-balance-input
+  selector: '[data-testid="usage-balance-input"]'
+  kind: interactive
+  optional: true
+- id: usage-balance-review
+  selector: '[data-testid="usage-balance-review"]'
+  kind: interactive
+  optional: true
+- id: usage-balance-status
+  selector: '[data-testid="usage-balance-status"]'
+  kind: display
+  optional: true
+- id: usage-balance-summary
+  selector: '[data-testid="usage-balance-summary"]'
+  kind: display
+  optional: true
+- id: usage-balance-confirm
+  selector: '[data-testid="usage-balance-confirm"]'
+  kind: interactive
+  optional: true
+- id: usage-balance-dismiss
+  selector: '[data-testid="usage-balance-dismiss"]'
+  kind: interactive
+  optional: true
+- id: usage-balance-apply
+  selector: '[data-testid="usage-balance-apply"]'
+  kind: interactive
+  optional: true
 - id: usage-cost-open
   selector: '[data-testid="usage-cost-open"]'
   kind: interactive
@@ -17856,6 +17912,10 @@ R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013
 R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中断回滚、原 WAL 保留和冻结历史。完整归档、三端重启与 Windows 句柄需要相同版本的原生回执。
 
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
+
+R226–R230 `TC-AGENT-076` 要求原生主窗口验证空账本、无效输入、刷新重开与键盘焦点，不使用真实签名或凭据。
+
+R226–R230 `TC-AGENT-075` 使用浏览器样例检查订阅权益的时点、抵扣差异、历史翻页与撤回复核。
 
 R221–R225 `TC-AGENT-074` 检查离线 ACP 公开文本的复核、无效回执、独立确认和移除。TC-AGENT-065、066 保留默认纯任务模式。Windows 与 macOS 系统选择器、权限及程序实收文字另需托管证据。
 

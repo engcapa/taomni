@@ -1,3 +1,4 @@
+import { billingCurrency, billingIdentifier as identifier } from "./billingTerms";
 import { invoke } from "@tauri-apps/api/core";
 import { validBilledCeiling, type BilledCeiling } from "./chargeCeiling";
 import { validNano } from "./nanoUsd";
@@ -41,8 +42,6 @@ export type Review = { status: "review"; generation: string; review: string; exp
 type Applied = { status: "applied"; generation: string; review: string; summary: BatchSummary };
 
 const endpoint = "orchestration_billing_batch";
-const identifier = (s: unknown): s is string => typeof s === "string" && /^[a-zA-Z0-9._:-]{1,128}$/.test(s);
-const currency = /^(USD|EUR|GBP|CNY|JPY|AUD|CAD|CHF|HKD|INR|KRW|SGD|TWD|BRL|MXN|NZD|SEK|NOK|DKK)$/;
 
 function equalGroup(a: Group, b: Group) {
   return a.provider === b.provider && a.currency === b.currency && a.planId === b.planId
@@ -80,7 +79,7 @@ export function parseBillingBatch(generation: string, input: string): BatchInput
       if (!["claude-code", "codex"].includes(provider) || data.profileGeneration !== generation
         || ![receiptId, dispatchId, reservationTurnId, account, issuer, keyId].every(identifier)
         || (data.subscription != null && !identifier(planId))
-        || typeof data.currency !== "string" || !currency.test(data.currency)
+        || !billingCurrency(data.currency)
         || ![cycleStartMs, cycleEndMs, meteredAtMs, revision].every(Number.isSafeInteger)
         || revision < 1 || cycleStartMs < 0 || cycleStartMs > meteredAtMs || meteredAtMs >= cycleEndMs
         || cycleEndMs > 8640000000000000 || !validNano(totalNano)

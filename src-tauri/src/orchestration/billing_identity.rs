@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 use std::path::Path;
 
 pub(super) const MAX_ENVELOPE: usize = 16 * 1024;
+pub(super) const SUBSCRIPTION_DOMAIN: &[u8] = b"taomni.billing.subscription.v1\0";
 pub(super) const INVOICE_DOMAIN: &[u8] = b"taomni.billing.final.v1\0";
 pub(super) const IDENTITY_DOMAIN: &[u8] = b"taomni.billing.credential.v1\0";
 
