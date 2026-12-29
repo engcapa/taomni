@@ -1985,6 +1985,7 @@
 - `[data-testid="explorer-preview-metadata"]` — display — F-EXPLORER-1.explorer-preview-metadata
 - `[data-testid="explorer-cmd-open"]` — interactive — F-EXPLORER-1.explorer-cmd-open
 - `[data-testid="explorer-preview-open"]` — interactive — F-EXPLORER-1.explorer-preview-open
+- `[data-testid="explorer-preview-open-with"]` — interactive — F-EXPLORER-1.explorer-preview-open-with
 - `[data-testid="explorer-preview-right"]` — interactive — F-EXPLORER-1.explorer-preview-right
 - `[data-testid="explorer-preview-sanitized"]` — display — F-EXPLORER-1.explorer-preview-sanitized
 - `[data-testid="explorer-preview-settings"]` — interactive — F-EXPLORER-1.explorer-preview-settings

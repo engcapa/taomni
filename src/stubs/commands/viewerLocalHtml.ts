@@ -141,14 +141,14 @@ function waiting(entry: Entry, reason: string | null): LocalHtmlReference | unde
   }
 }
 
-function existing(entry: Entry, reason: string | null) {
+function existing(entry: Entry, reason: string | null, creating = true) {
   for (const { preview, identity } of documents.values()) {
     if (entry.path !== preview.path || entry.source !== preview.source) continue;
     if (identity !== entry.identity) reject("source-changed", "SOURCE_CHANGED");
     if (preview.readOnlyReason !== reason) reject("conflicting-read-only-grant");
     return { kind: "reused", preview: { ...preview } };
   }
-  if (!waiting(entry, reason) && documents.size + references.size >= 256) reject("too-many-previews", "TOO_LARGE");
+  if (creating && !waiting(entry, reason) && documents.size + references.size >= 256) reject("too-many-previews", "TOO_LARGE");
 }
 
 async function render(
@@ -203,6 +203,7 @@ const fields: Record<string, readonly string[]> = {
   attach: ["op"],
   grant: ["op", "instance", "path", "source", "requestId", "readOnlyReason"],
   open: ["op", "instance", "grantId", "requestId"],
+  reuse: ["op", "instance", "grantId", "requestId"],
   snapshot: ["op", "instance"],
   pending: ["op", "instance"],
   reopen: ["op", "instance", "id", "generation", "requestId"],
@@ -248,6 +249,7 @@ export async function invokeOfflineViewer(input: unknown, authority: Authority):
         return { ...grant };
       });
     }
+    case "reuse":
     case "open": {
       if (typeof grantId !== "string" || typeof requestId !== "string") reject("invalid-operation");
       const pending = grants.get(grantId);
@@ -263,7 +265,11 @@ export async function invokeOfflineViewer(input: unknown, authority: Authority):
         if (entry.identity !== grant.identityKey) reject("source-changed", "SOURCE_CHANGED");
         if (expired(pending)) reject("grant-expired", "STALE_OWNER");
         const reason = grant.readOnlyReason ?? null;
-        return existing(entry, reason) ?? render(authority, original, entry, reason, { initial: pending, check });
+        if (op === "reuse" && grant.source !== "local") reject("local-selection-required");
+        const live = existing(entry, reason, op === "open");
+        if (live) return live;
+        if (op === "reuse" && !waiting(entry, reason)) return { kind: "unowned" };
+        return render(authority, original, entry, reason, { initial: pending, check });
       });
     }
     case "snapshot":

@@ -1,4 +1,4 @@
-import { localHtmlTransport } from "../ipc/localHtml";
+import { localHtmlTransport, type UnownedLocalHtml } from "../ipc/localHtml";
 import { LocalHtmlOwner } from "./localHtmlOwner";
 import type { OpenLocalHtmlRequest, PreviewOpenOutcome } from "./localHtml";
 
@@ -6,9 +6,18 @@ import type { OpenLocalHtmlRequest, PreviewOpenOutcome } from "./localHtml";
 export const offlineHtml = new LocalHtmlOwner(localHtmlTransport);
 
 export async function openOfflineHtml(request: OpenLocalHtmlRequest): Promise<PreviewOpenOutcome> {
-  const { useAppStore } = await import("../../stores/appStore");
-  const receipt = await offlineHtml.open(request);
+  return activate(request, await offlineHtml.open(request));
+}
+
+/** A missing owner is an explicit native result, never an IPC error. */
+export async function reuseOfflineHtml(request: OpenLocalHtmlRequest): Promise<PreviewOpenOutcome | UnownedLocalHtml> {
+  const receipt = await offlineHtml.open(request, "existing");
+  return receipt.kind === "unowned" ? receipt : activate(request, receipt);
+}
+
+async function activate(request: OpenLocalHtmlRequest, receipt: PreviewOpenOutcome): Promise<PreviewOpenOutcome> {
   if (receipt.kind !== "opened" && receipt.kind !== "reused") return receipt;
+  const { useAppStore } = await import("../../stores/appStore");
   if (request.signal?.aborted) return { kind: "cancelled" };
   if (request.stillCurrent?.() === false) return { kind: "stale" };
   if (!receipt.elsewhere) {

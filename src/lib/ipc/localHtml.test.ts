@@ -16,6 +16,7 @@ describe("offline preview IPC", () => {
     await transport.grant(lease, selection);
     await transport.grant(lease, { ...selection, readOnlyReason: "read-only" });
     await transport.open(lease, "grant", "r1");
+    await transport.open(lease, "selection", "r3", "existing");
     await transport.focus(lease, "grant", "r1");
     await transport.cancelFocus(lease, "grant", "r1");
     await transport.acceptFocus(lease, "nonce");
@@ -35,6 +36,7 @@ describe("offline preview IPC", () => {
       ["viewer_local_html", { request: grant }],
       ["viewer_local_html", { request: { ...grant, readOnlyReason: "read-only" } }],
       ["viewer_local_html", { request: { op: "open", instance: "one", grantId: "grant", requestId: "r1" } }],
+      ["viewer_local_html", { request: { op: "reuse", instance: "one", grantId: "selection", requestId: "r3" } }],
       ["viewer_local_html", { request: { op: "focus", instance: "one", grantId: "grant", requestId: "r1" } }],
       ["viewer_local_html", { request: { op: "cancelFocus", instance: "one", grantId: "grant", requestId: "r1" } }],
       ["viewer_local_html", { request: { op: "acceptFocus", instance: "one", notice: "nonce" } }],

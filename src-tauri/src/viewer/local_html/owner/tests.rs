@@ -1,10 +1,13 @@
-use super::*;
+use super::{open::OpenIntent, *};
 use crate::viewer::local_html::{PreviewAccessKind, protocol::serve_async};
+use crate::viewer::temporary::retain_temp_viewer;
 use std::fs;
+use std::time::Duration;
 use tauri::http::{Request, StatusCode};
 
 mod exit;
 mod focus;
+mod reuse;
 mod temporary;
 mod transfer;
 mod vault;
@@ -230,7 +233,10 @@ fn retiring_a_document_revokes_in_flight_and_cross_window_opens_only_for_that_se
         .close(&f.main, &original.id, original.generation)
         .unwrap();
     assert_eq!(
-        f.owner.publish(&f.main, consumed).unwrap_err().detail,
+        f.owner
+            .publish(&f.main, consumed, OpenIntent::Open)
+            .unwrap_err()
+            .detail,
         "grant-revoked"
     );
     assert_eq!(
@@ -346,6 +352,6 @@ fn a_validated_file_cannot_be_published_to_a_recreated_window() {
         .unwrap();
     f.owner.detach(&f.main);
     let new = f.owner.attach("main").unwrap();
-    assert!(f.owner.publish(&f.main, grant).is_err());
+    assert!(f.owner.publish(&f.main, grant, OpenIntent::Open).is_err());
     assert!(f.owner.snapshot(&new).unwrap().is_empty());
 }

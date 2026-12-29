@@ -6,23 +6,21 @@
 //! the lifecycle lock, followed by a check of the original lease and document.
 use super::{
     LocalSource, PreviewAccessError,
-    access::{GrantRequest, VerifiedGrant, new_token, stale, validate_owner_window},
+    access::{VerifiedGrant, new_token, stale, validate_owner_window},
     live::Document,
-    pending::{GRANT_TTL_MS, LocalGrantSummary},
     policy,
     service::{Registry, Scope},
-    source_changed,
 };
-use crate::viewer::temporary::{TempViewer, retain_temp_viewer};
+use crate::viewer::temporary::TempViewer;
 use serde::Serialize;
 use std::{
     collections::HashMap,
     sync::{Arc, LazyLock, Mutex, MutexGuard},
-    time::{Duration, Instant},
 };
 
 pub(crate) mod exit;
 mod focus;
+mod open;
 pub(crate) use focus::Version;
 mod transfer;
 pub(crate) use transfer::{DetachedGroup, PendingDocument};
@@ -141,10 +139,20 @@ impl From<&Offline> for Preview {
     rename_all_fields = "camelCase"
 )]
 pub(crate) enum Opened {
-    Opened { preview: Preview },
-    Reused { preview: Preview },
+    /// A checked local selection has no owner in this profile. Only a
+    /// reuse request can produce this answer. A failed check never can.
+    Unowned,
+    Opened {
+        preview: Preview,
+    },
+    Reused {
+        preview: Preview,
+    },
     // The requesting window must never receive another instance's bearer.
-    Elsewhere { document_id: String, owner: String },
+    Elsewhere {
+        document_id: String,
+        owner: String,
+    },
 }
 
 impl Owner {
@@ -247,142 +255,6 @@ impl Owner {
             drop(state);
             drop(retired);
         }
-    }
-
-    pub(crate) fn grant(
-        &self,
-        lease: &Lease,
-        selection: Selection<'_>,
-    ) -> Result<LocalGrantSummary> {
-        self.lifecycle().verify(lease)?;
-        let Selection {
-            path,
-            source,
-            read_only_reason,
-            request_id,
-            expected_file,
-        } = selection;
-        if source == LocalSource::MailAttachment && expected_file.is_none() {
-            return Err(policy("attachment-handoff-only"));
-        }
-        if request_id.is_empty()
-            || request_id.len() > 128
-            || request_id.chars().any(char::is_control)
-        {
-            return Err(policy("invalid-request"));
-        }
-        let receipt = self.scope.authorize(
-            GrantRequest {
-                path,
-                source: source.as_str(),
-                read_only_reason: read_only_reason
-                    .or_else(|| source.is_temp().then(|| source.as_str())),
-                owner_window: &lease.label,
-                profile_generation: &self.generation,
-                request_id: Some(request_id),
-                expected_file,
-            },
-            Duration::from_millis(GRANT_TTL_MS),
-        )?;
-        let state = self.lifecycle();
-        if let Err(error) = state.verify(lease) {
-            self.scope
-                .active()?
-                .grants
-                .cancel_pending(&receipt.grant_id, &lease.label);
-            return Err(error);
-        }
-        Ok(receipt)
-    }
-
-    pub(crate) fn open(&self, lease: &Lease, id: &str, request_id: &str) -> Result<Opened> {
-        {
-            let state = self.lifecycle();
-            state.verify(lease)?;
-            let grant = self.scope.peek_grant(id, &lease.label)?;
-            if grant.request_id.as_deref() != Some(request_id) {
-                return Err(stale("grant-request"));
-            }
-        }
-        let grant = self.scope.consume_grant::<()>(id, &lease.label)?;
-        self.publish(lease, grant.revalidate(&lease.label)?)
-    }
-
-    fn publish(&self, lease: &Lease, grant: VerifiedGrant<()>) -> Result<Opened> {
-        let record = &grant.0.record;
-        // Acquire before taking lifecycle or profile locks. An abandoned
-        // selection leaves its original registration with the creator.
-        let retained = if record.source.is_temp() {
-            Some(retain_temp_viewer(&record.canonical_path).map_err(|_| policy("temp-not-owned"))?)
-        } else {
-            if crate::viewer::is_owned_temp(&record.canonical_path) {
-                return Err(policy("temp-source-required"));
-            }
-            None
-        };
-        let mut state = self.lifecycle();
-        state.verify(lease)?;
-        let mut profile = self.scope.active()?;
-        if let Some(reference) = state.vault.matching(record) {
-            return state.resume_document(lease, &mut profile, reference, grant);
-        }
-        let existing = profile
-            .sessions
-            .values()
-            .find(|doc| doc.source == record.source && doc.entry_path == record.canonical_path)
-            .cloned();
-        if let Some(existing) = existing {
-            if existing.needs_open
-                && existing.owner_window == lease.label
-                && !record.source.is_temp()
-            {
-                if existing.read_only_reason != record.read_only_reason {
-                    return Err(policy("conflicting-read-only-grant"));
-                }
-                // A saved draft may have replaced the file while the receiver
-                // was starting. Only a newly validated selection by that
-                // receiver may bind the same reference to the new disk bytes.
-                let id = &existing.document_id;
-                let doc = Arc::new(profile.open_document(id, grant, None, state.scripts)?);
-                profile.grants.revoke_document(doc.source, &doc.entry_path);
-                state.activations.forget_document(id);
-                profile.install(id, doc.clone());
-                return Ok(Opened::Reused {
-                    preview: doc.as_ref().into(),
-                });
-            }
-            let record = profile.grants.finish_open(grant.0.record, Instant::now())?;
-            if existing.entry_identity != record.identity {
-                return Err(source_changed());
-            }
-            if existing.read_only_reason != record.read_only_reason {
-                return Err(policy("conflicting-read-only-grant"));
-            }
-            return Ok(if existing.owner_window == lease.label {
-                Opened::Reused {
-                    preview: Self::activate_checked(&mut state, &mut profile, &existing),
-                }
-            } else {
-                state.offer_focus(lease, &existing, record)?;
-                Opened::Elsewhere {
-                    document_id: existing.document_id.clone(),
-                    owner: existing.owner_window.clone(),
-                }
-            });
-        }
-        if profile.sessions.len() + state.vault.documents.len() >= super::live::MAX_LOCAL_PREVIEWS {
-            return Err(super::too_large("too-many-previews"));
-        }
-        let id = new_token();
-        let doc = Arc::new(profile.open_document(&id, grant, None, state.scripts)?);
-        profile.install(&id, doc.clone());
-        if let Some(mut copy) = retained {
-            copy.adopt();
-            state.temporary.insert(id, copy);
-        }
-        Ok(Opened::Opened {
-            preview: doc.as_ref().into(),
-        })
     }
 
     pub(crate) fn snapshot(&self, lease: &Lease) -> Result<Vec<Preview>> {

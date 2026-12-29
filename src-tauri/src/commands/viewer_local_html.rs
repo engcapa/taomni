@@ -61,6 +61,11 @@ enum Request {
         grant_id: String,
         request_id: String,
     },
+    Reuse {
+        instance: String,
+        grant_id: String,
+        request_id: String,
+    },
     Focus {
         instance: String,
         grant_id: String,
@@ -242,6 +247,11 @@ fn operation(owner: &Owner, label: &str, request: Request) -> Result<Reply, Fail
             grant_id,
             request_id,
         } => Reply::Open(owner.open(&lease(instance), &grant_id, &request_id)?),
+        Request::Reuse {
+            instance,
+            grant_id,
+            request_id,
+        } => Reply::Open(owner.reuse(&lease(instance), &grant_id, &request_id)?),
         Request::Snapshot { instance } => Reply::Snapshot(owner.snapshot(&lease(instance))?),
         Request::Reload {
             instance,

@@ -70,6 +70,25 @@ afterEach(() => {
 });
 
 describe("offline VFS authority and resource lifetime", () => {
+  it("consumes an existing-only request once, reuses the exact local owner and rejects a changed file", async () => {
+    const lookup = (grantId: string, extra = {}) => send("reuse", { grantId, requestId: "r", ...extra });
+    const select = async () => (await grant({ source: "local" })).grantId;
+    const first = await select();
+    await expect(lookup(first, { requestId: "wrong" })).rejects.toMatchObject({ detailId: "grant-request" });
+    await expect(lookup(first)).resolves.toEqual({ kind: "unowned" });
+    await expect(consume(first)).rejects.toMatchObject({ detailId: "grant-unknown" });
+    expect(blobs).toHaveLength(0);
+    expect(await snapshot()).toEqual([]);
+    const { preview } = await open({ source: "local" });
+    await expect(lookup(await select())).resolves.toEqual({ kind: "reused", preview });
+    expect(blobs).toHaveLength(1);
+    const pending = await select();
+    put(path, "changed since selection");
+    await expect(lookup(pending)).rejects.toMatchObject({ code: "SOURCE_CHANGED" });
+    await expect(lookup(await select())).rejects.toMatchObject({ code: "SOURCE_CHANGED" });
+    expect(await snapshot()).toEqual([preview]);
+  });
+
   it("rejects extra authority, direct Mail access, invalid paths and stale window labels", async () => {
     for (const extra of [{ allowScripts: true }, { project: "/preview" }, { owner: "main" }, { allowNetwork: true }]) {
       await expect(grant(extra)).rejects.toMatchObject({ code: "POLICY_DENIED", detailId: "invalid-operation" });

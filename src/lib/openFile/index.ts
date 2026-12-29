@@ -23,7 +23,8 @@ import { documentProvider } from "./documentProvider";
 import { isProjectXml } from "./projectXml";
 import { workspaceEditorInstanceId } from "../workspaceRuntimeIdentity";
 import { openLocalHtml } from "../browser/openLocalHtml";
-import { openOfflineHtml } from "./offlineHtml";
+import type { OpenLocalHtmlRequest } from "./localHtml";
+import { openOfflineHtml, reuseOfflineHtml } from "./offlineHtml";
 import {
   hasWorkspaceDocumentOpener,
   openWorkspaceDocument,
@@ -311,17 +312,14 @@ export function openFile(target: OpenFileTarget | string, request: OpenFileOptio
         source: input.source ?? "local",
       }, basename(path));
     }
-    // The file service, terminal links, exports and workspace opens all
-    // address the same offline document. Explorer's legacy local tabs and
-    // the signed Mail approval still need their own migration.
+    // All local entries must reactivate an existing offline document before
+    // starting a distinct viewer. Mail retains its separate signed review.
     const openHtmlPreview = async (): Promise<string | void> => {
       if (options.context === "restore") return;
       const workspaceId = options.workspaceId;
-      const offline = input.source !== "mail-attachment" && (!fromExplorer || input.source === "remote-temp");
       const current = () => (!workspaceId || !!useWorkspacePlatformStore.getState().getWorkspace(workspaceId))
         && options.stillCurrent?.() !== false;
-      const open = offline ? openOfflineHtml : openLocalHtml;
-      const outcome = await open({
+      const selection: OpenLocalHtmlRequest = {
         documentKey: key,
         path,
         originalPath: input.path,
@@ -329,7 +327,16 @@ export function openFile(target: OpenFileTarget | string, request: OpenFileOptio
         readOnlyReason,
         workspaceId,
         stillCurrent: current,
-      });
+      };
+      // Explorer's explicit Open with choice uses Core even on the first
+      // open. Its older default and toolbar routes still own fresh legacy
+      // tabs, but must never duplicate a live or detached Core document.
+      const openWith = request.context === "explorer" && request.mode === "taomni";
+      const initial = selection.source === "mail-attachment" ? await openLocalHtml(selection)
+        : fromExplorer && selection.source === "local" && !openWith ? await reuseOfflineHtml(selection)
+        : await openOfflineHtml(selection);
+      if (!current()) return;
+      const outcome = initial.kind === "unowned" ? await openLocalHtml(selection) : initial;
       if (outcome.kind === "failed") throw new Error(outcome.detail);
       if (outcome.kind !== "opened" && outcome.kind !== "reused") return undefined;
       if (!readOnlyReason && input.source !== "remote-temp" && input.source !== "mail-attachment") {

@@ -52,10 +52,14 @@ export type LocalHtmlReceipt =
   | { kind: "opened" | "reused"; preview: LocalHtmlPreview }
   | { kind: "elsewhere"; documentId: string; owner: string };
 
+/** Only a checked reuse operation can report that the file has no owner. */
+export type UnownedLocalHtml = { kind: "unowned" };
+
 export interface LocalHtmlTransport {
   attach(): Promise<LocalHtmlLease>;
   grant(lease: LocalHtmlLease, file: LocalHtmlSelection): Promise<LocalHtmlGrant>;
-  open(lease: LocalHtmlLease, grantId: string, requestId: string): Promise<LocalHtmlReceipt>;
+  open(lease: LocalHtmlLease, grantId: string, requestId: string, target?: "existing"):
+    Promise<LocalHtmlReceipt | UnownedLocalHtml>;
   focus(lease: LocalHtmlLease, grantId: string, requestId: string): Promise<LocalHtmlVersion>;
   cancelFocus(lease: LocalHtmlLease, grantId: string, requestId: string): Promise<void>;
   acceptFocus(lease: LocalHtmlLease, notice: string): Promise<LocalHtmlPreview>;
@@ -87,8 +91,8 @@ export const localHtmlTransport: LocalHtmlTransport = {
       },
     });
   },
-  open: ({ instance }, grantId, requestId) =>
-    invoke("viewer_local_html", { request: { op: "open", instance, grantId, requestId } }),
+  open: ({ instance }, grantId, requestId, target) =>
+    invoke("viewer_local_html", { request: { op: target === "existing" ? "reuse" : "open", instance, grantId, requestId } }),
   focus: ({ instance }, grantId, requestId) =>
     invoke("viewer_local_html", { request: { op: "focus", instance, grantId, requestId } }),
   cancelFocus: ({ instance }, grantId, requestId) =>

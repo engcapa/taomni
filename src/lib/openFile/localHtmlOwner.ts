@@ -1,5 +1,5 @@
 import type {
-  LocalHtmlGrant, LocalHtmlLease, LocalHtmlPreview, LocalHtmlReference, LocalHtmlTransport, LocalHtmlVersion,
+  LocalHtmlGrant, LocalHtmlLease, LocalHtmlPreview, LocalHtmlReference, LocalHtmlTransport, LocalHtmlVersion, UnownedLocalHtml,
 } from "../ipc/localHtml";
 import { returnUnusedGrant, type LocalHtmlFailure, type OpenLocalHtmlRequest, type PreviewOpenOutcome } from "./localHtml";
 import { localPreviewHref, validatePreviewSession } from "./localHtmlBridge";
@@ -319,7 +319,9 @@ export class LocalHtmlOwner {
     });
   }
 
-  async open(request: OpenLocalHtmlRequest): Promise<PreviewOpenOutcome> {
+  open(request: OpenLocalHtmlRequest): Promise<PreviewOpenOutcome>;
+  open(request: OpenLocalHtmlRequest, target: "existing"): Promise<PreviewOpenOutcome | UnownedLocalHtml>;
+  async open(request: OpenLocalHtmlRequest, target?: "existing"): Promise<PreviewOpenOutcome | UnownedLocalHtml> {
     const epoch = this.epoch;
     const obsolete = () => {
       if (request.signal?.aborted) return { kind: "cancelled" } as const;
@@ -331,7 +333,7 @@ export class LocalHtmlOwner {
     if (documentPathKey(request.path) !== request.documentKey) return { kind: "stale" };
 
     try {
-      return await this.serialize<PreviewOpenOutcome>(async () => {
+      return await this.serialize<PreviewOpenOutcome | UnownedLocalHtml>(async () => {
         let unused: string | undefined;
         const before = obsolete();
         if (before) return before;
@@ -348,9 +350,18 @@ export class LocalHtmlOwner {
           if (afterGrant) return afterGrant;
           if (!unused || grant.ownerWindow !== lease.label || grant.source !== request.source ||
             (request.readOnlyReason && grant.readOnlyReason !== request.readOnlyReason)) stale("grant-owner");
-          const receipt = await this.transport.open(lease, unused, requestId);
+          if (target === "existing" && (grant.source !== "local" || documentPathKey(grant.path) !== request.documentKey)) {
+            stale("grant-owner");
+          }
+          const receipt = target === "existing"
+            ? await this.transport.open(lease, unused, requestId, target)
+            : await this.transport.open(lease, unused, requestId);
           unused = undefined;
           const afterOpen = obsolete();
+          if (receipt.kind === "unowned") {
+            if (target !== "existing") stale("preview-owner");
+            return afterOpen ?? receipt;
+          }
           if (receipt.kind === "elsewhere") {
             // A native ticket, bound to the consumed grant, targets the
             // original window. Never take a destination label from the UI.
@@ -386,6 +397,7 @@ export class LocalHtmlOwner {
           let accepted = false;
           try {
             if (afterOpen) return afterOpen;
+            if (target === "existing" && receipt.kind !== "reused") stale("preview-owner");
             validateDocument(doc);
             const old = this.state.documents.find(current => current.id === doc.id);
             if (!sameFile(doc, grant) || (old && (receipt.kind !== "reused" || !validSuccessor(doc, old)))) {

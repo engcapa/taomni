@@ -3,14 +3,14 @@ title: A saved File session and the project tree reuse one offline report and th
 description: >-
   TASK-01C. Save a File session pointing to a case-owned HTML file, open
   it directly and make an edit. Reopen the file through the project tree
-  and again from the session tree. Only the original owner may hold the
+  and again from the session tree. Exercise Explorer actions on the same file. Only the original owner may hold the
   draft. Discard it and verify the session, recent file and disk identity.
 modes: [browser, native]
 native_platforms: [Windows, Linux]
 covers: [F-BROWSER-1, F-FILEOPEN-1, F-EXPLORER-1, F6.2, F6.3, F-WS-6, F-Confirm-1]
 fixtures: [reset_db, file_open_files]
 tags: [p0, regression, local, workspace, lifecycle]
-ui_standard: [UI-TAB-03, UI-SRF-01, UI-WIN-02, UI-DST-02, UI-TAB-01, UI-DLG-04, UI-DLG-10, UI-TAB-05]
+ui_standard: [UI-TAB-03, UI-SRF-01, UI-WIN-02, UI-DST-02, UI-TAB-01, UI-BTN-09, UI-DLG-04, UI-DLG-10, UI-TAB-05, UI-MNU-10]
 timeout_sec: 240
 steps:
 - open: ${cfg.app.base_url}
@@ -63,6 +63,59 @@ steps:
 - assert_text: {selector: '[data-testid="html-source"]', contains: BV2_FILE_UNSAVED}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/report.html', sha256: '${fixture.file_open_html_sha}'}
 - screenshot: offline-file-session.png
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-platform-view"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
+- press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- wait_for: '[data-testid="explorer-file-row"][data-name="report.html"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="report.html"]'
+- wait_for: {selector: '[data-testid="side-tab-html-preview"][aria-pressed="true"]', timeout_sec: 10}
+- wait_for: '[data-testid="html-preview"][data-loaded="true"]'
+- assert_browser_tabs: {count: 1, same_ids_as: saved-file, same_active_as: saved-file, phases: [ready]}
+- assert_count: {selector: '[data-testid="browser-tab"][data-kind="local"], [data-testid="browser-surface-slot"]', equal: 0}
+- assert_text: {selector: '[data-testid="html-source"]', contains: BV2_FILE_UNSAVED}
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-file-row"][data-name="report.html"]'
+- click: '[data-testid="explorer-file-row"][data-name="report.html"]'
+- wait_for: '[data-testid="explorer-file-row"][data-name="report.html"][aria-selected="true"]'
+- click: '[data-testid="explorer-cmd-open"]'
+- wait_for: {selector: '[data-testid="side-tab-html-preview"][aria-pressed="true"]', timeout_sec: 10}
+- wait_for: '[data-testid="html-preview"][data-loaded="true"]'
+- assert_browser_tabs: {count: 1, same_ids_as: saved-file, same_active_as: saved-file, phases: [ready]}
+- assert_count: {selector: '[data-testid="browser-tab"][data-kind="local"], [data-testid="browser-surface-slot"]', equal: 0}
+- assert_text: {selector: '[data-testid="html-source"]', contains: BV2_FILE_UNSAVED}
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-file-row"][data-name="report.html"]'
+- click: '[data-testid="explorer-file-row"][data-name="report.html"]'
+- wait_for: '[data-testid="explorer-file-row"][data-name="report.html"][aria-selected="true"]'
+- wait_for: '[data-testid="explorer-preview-open"]'
+- click: '[data-testid="explorer-preview-open"]'
+- wait_for: {selector: '[data-testid="side-tab-html-preview"][aria-pressed="true"]', timeout_sec: 10}
+- wait_for: '[data-testid="html-preview"][data-loaded="true"]'
+- assert_browser_tabs: {count: 1, same_ids_as: saved-file, same_active_as: saved-file, phases: [ready]}
+- assert_count: {selector: '[data-testid="browser-tab"][data-kind="local"], [data-testid="browser-surface-slot"]', equal: 0}
+- assert_text: {selector: '[data-testid="html-source"]', contains: BV2_FILE_UNSAVED}
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-file-row"][data-name="report.html"]'
+- click: '[data-testid="explorer-file-row"][data-name="report.html"]'
+- wait_for: '[data-testid="explorer-file-row"][data-name="report.html"][aria-selected="true"]'
+- click: '[data-testid="explorer-preview-open-with"]'
+- click: '[data-testid="file-open-with-taomni"]'
+- wait_for: {selector: '[data-testid="side-tab-html-preview"][aria-pressed="true"]', timeout_sec: 10}
+- wait_for: '[data-testid="html-preview"][data-loaded="true"]'
+- assert_browser_tabs: {count: 1, same_ids_as: saved-file, same_active_as: saved-file, phases: [ready]}
+- assert_count: {selector: '[data-testid="browser-tab"][data-kind="local"], [data-testid="browser-surface-slot"]', equal: 0}
+- assert_text: {selector: '[data-testid="html-source"]', contains: BV2_FILE_UNSAVED}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/report.html', sha256: '${fixture.file_open_html_sha}'}
+- screenshot: explorer-reused-draft.png
+- click: '[data-testid="side-tab-sessions"]'
+- wait_for: '[data-testid="session-tree-item"][data-session-name="BV2 local report"]'
+- dblclick: '[data-testid="session-tree-item"][data-session-name="BV2 local report"]'
+- wait_for: '[data-testid="html-preview"][data-loaded="true"]'
+- assert_browser_tabs: {count: 1, same_ids_as: saved-file, same_active_as: saved-file, phases: [ready]}
+- assert_text: {selector: '[data-testid="html-source"]', contains: BV2_FILE_UNSAVED}
 - click: '[data-testid="html-document-close"]'
 - wait_for: '[data-testid="browser-close-dialog"]'
 - assert_text: {selector: '[data-testid="browser-close-path"]', contains: report.html}
@@ -74,6 +127,26 @@ steps:
 - eval_readonly: {expression: 'JSON.parse(localStorage.getItem("taomni.notepad.recentFiles.v1") || "[]").length === 1 && JSON.parse(localStorage.getItem("taomni.notepad.recentFiles.v1") || "[]")[0].name === "report.html"', expect_truthy: true}
 - eval_readonly: {expression: '!(localStorage.getItem("taomni.viewer.drafts.v1") || "").includes("BV2_FILE_UNSAVED")', expect_truthy: true}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/report.html', sha256: '${fixture.file_open_html_sha}'}
+- assert_no_runtime_errors: null
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-file-row"][data-name="batch.html"]'
+- right_click: '[data-testid="explorer-file-row"][data-name="batch.html"]'
+- click: '[data-testid="explorer-context-open-with"]'
+- click: '[data-testid="file-open-with-taomni"]'
+- wait_for: '[data-testid="side-tab-html-preview"][aria-pressed="true"]'
+- wait_for: '[data-testid="html-preview"][data-loaded="true"]'
+- assert_browser_tabs: {count: 1, kinds: [local], phases: [ready], active_title_contains: batch.html, surface_detached: false}
+- assert_count: {selector: '[data-testid="browser-tab"], [data-testid="browser-surface-slot"], [data-testid="browser-address"]', equal: 0}
+- assert_attribute: {selector: '[data-testid="html-frame"]', name: sandbox, equals: allow-scripts}
+- assert_text: {selector: '[data-testid="html-network-banner"]', contains: Page scripts are disabled}
+- click: '[data-testid="html-mode-split"]'
+- wait_for: '[data-testid="html-source"] .cm-content'
+- assert_text: {selector: '[data-testid="html-source"]', contains: Batch local HTML}
+- click: '[data-testid="html-document-close"]'
+- wait_for: '[data-testid="explorer-file-row"][data-name="batch.html"]'
+- assert_attribute: {selector: '[data-testid="side-tab-explorer"]', name: aria-pressed, equals: 'true'}
+- assert_count: {selector: '[data-testid="html-frame"], [data-testid="html-document-tab"], [data-testid="side-tab-html-preview"]', equal: 0}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/batch.html', sha256: '${fixture.file_open_batch_sha}'}
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -103,20 +176,56 @@ verification:
     - {step: 48, expectation: 'Both routes preserve split editing.'}
     - {step: 49, expectation: 'Neither route silently saved the edit.'}
     results: [31, 41, 42, 47, 48, 49]
+  - id: V-02-EXPLORER
+    requirement: Explorer opens an existing report in its original offline owner, keeping the draft, selected tab and disk bytes.
+    ui_standard: [UI-TAB-03, UI-DST-02, UI-TAB-01, UI-BTN-09]
+    actions: [51, 54, 55, 56, 58, 64, 66, 68, 74, 76, 79, 85, 87, 89, 90, 98, 100]
+    checkpoints:
+    - {step: 61, expectation: 'Double-click reactivates the original File session document.'}
+    - {step: 62, expectation: 'Double-click does not create a second owner in Browser.'}
+    - {step: 63, expectation: 'Double-click preserves the unsaved draft in split view.'}
+    - {step: 71, expectation: 'The command bar reactivates the original File session document.'}
+    - {step: 72, expectation: 'The command bar does not create a second owner in Browser.'}
+    - {step: 73, expectation: 'The command bar preserves the unsaved draft in split view.'}
+    - {step: 82, expectation: 'The preview pane reactivates the original File session document.'}
+    - {step: 83, expectation: 'The preview pane does not create a second owner in Browser.'}
+    - {step: 84, expectation: 'The preview pane preserves the unsaved draft in split view.'}
+    - {step: 93, expectation: 'Open with reactivates the original File session document.'}
+    - {step: 94, expectation: 'Open with does not create a second owner in Browser.'}
+    - {step: 95, expectation: 'Open with preserves the unsaved draft in split view.'}
+    - {step: 96, expectation: 'All four Explorer routes left the original bytes intact.'}
+    - {step: 102, expectation: 'Returning from the session tree still targets the original document.'}
+    - {step: 103, expectation: 'All Explorer actions preserved the editor contents for the original session.'}
+    results: [61, 62, 63, 71, 72, 73, 82, 83, 84, 93, 94, 95, 96, 102, 103]
   - id: V-02-DISCARD
     requirement: The original session survives discarding the local draft and no additional recent entry or document is left behind.
     ui_standard: [UI-DLG-04, UI-DLG-10, UI-TAB-05]
-    actions: [51, 55]
+    actions: [104, 108]
     checkpoints:
-    - {step: 53, expectation: 'Close review targets the file, not a session configuration.'}
-    - {step: 54, expectation: 'The safe choice receives initial focus.'}
-    - {step: 57, expectation: 'The saved session still exists exactly once.'}
-    - {step: 58, expectation: 'The last close removed the local surface and its rail entry.'}
-    - {step: 59, expectation: 'Three explicit opens produce one recent report.'}
-    - {step: 60, expectation: 'Discard removes the reviewed draft only.'}
-    - {step: 61, expectation: 'The file on disk is unchanged.'}
-    - {step: 62, expectation: 'The three opens and final close produced no app errors.'}
-    results: [53, 54, 57, 58, 59, 60, 61, 62]
+    - {step: 106, expectation: 'Close review targets the file, not a session configuration.'}
+    - {step: 107, expectation: 'The safe choice receives initial focus.'}
+    - {step: 110, expectation: 'The saved session still exists exactly once.'}
+    - {step: 111, expectation: 'The last close removed the local surface and its rail entry.'}
+    - {step: 112, expectation: 'All eight opens produce one recent report.'}
+    - {step: 113, expectation: 'Discard removes the reviewed draft only.'}
+    - {step: 114, expectation: 'The file on disk is unchanged.'}
+    - {step: 115, expectation: 'The eight opens and final close produced no app errors.'}
+    results: [106, 107, 110, 111, 112, 113, 114, 115]
+  - id: V-02-OPEN-WITH
+    requirement: An explicit HTML viewer choice in Explorer starts an independent offline document for a previously unopened file.
+    ui_standard: [UI-TAB-03, UI-MNU-10, UI-TAB-05, UI-BTN-09]
+    actions: [116, 118, 119, 120, 127, 130]
+    checkpoints:
+    - {step: 123, expectation: 'The newly selected file has its own offline document.'}
+    - {step: 124, expectation: 'Explorer did not create a legacy Browser tab for this first open.'}
+    - {step: 125, expectation: 'The new document uses the opaque preview frame.'}
+    - {step: 126, expectation: 'No author scripts are allowed in the offline page.'}
+    - {step: 129, expectation: 'The displayed source belongs to the newly selected file.'}
+    - {step: 132, expectation: 'Closing the document returns to the originating Explorer.'}
+    - {step: 133, expectation: 'Closing the only document retires its offline preview.'}
+    - {step: 134, expectation: 'Opening and closing this file did not write it.'}
+    - {step: 135, expectation: 'The explicit editor choice and close produced no runtime errors.'}
+    results: [123, 124, 125, 126, 129, 132, 133, 134, 135]
   native:
   - {check: Shared file ownership, method: automated, reason: Exercise the native File session and its project entry before checking unchanged disk bytes.}
   visual:

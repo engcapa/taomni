@@ -47,6 +47,52 @@ function setup() {
 }
 
 describe("Core offline local HTML transactions", () => {
+  it("only reports absence for an explicit checked selection and never publishes it", async () => {
+    const { service, transport, notify } = setup();
+    transport.open.mockResolvedValue({ kind: "unowned" });
+    const result = await service.open({ ...request, requestId: "exact" }, "existing");
+    expect(result).toEqual({ kind: "unowned" });
+    expect(transport.open).toHaveBeenCalledWith(lease, "grant", "exact", "existing");
+    await expect(service.open(request)).resolves.toMatchObject({ kind: "failed", code: "STALE_OWNER" });
+    transport.open.mockRejectedValueOnce({ code: "NOT_FOUND", detailId: "missing" });
+    await expect(service.open(request, "existing")).resolves.toMatchObject({ kind: "failed", code: "NOT_FOUND" });
+    expect(transport.revoke).toHaveBeenCalledExactlyOnceWith("grant");
+    expect(notify).not.toHaveBeenCalled();
+    expect(service.getSnapshot()).toEqual({ documents: [], activeId: null });
+  });
+
+  it("never forwards a late unowned result after the request is cancelled or the window is replaced", async () => {
+    for (const cancel of [true, false]) {
+      const { service, transport } = setup();
+      const controller = new AbortController();
+      transport.open.mockImplementationOnce(async () => {
+        if (cancel) controller.abort();
+        else service.invalidate();
+        return { kind: "unowned" };
+      });
+      expect(await service.open({ ...request, signal: controller.signal }, "existing"))
+        .toEqual({ kind: cancel ? "cancelled" : "stale" });
+      expect(transport.close).not.toHaveBeenCalled();
+    }
+  });
+
+  it("rejects a redirected reuse selection or a new tab and accepts a matching remote acknowledgement", async () => {
+    const { service, transport, notify } = setup();
+    transport.grant.mockResolvedValueOnce({ ...grant, path: "/other/main.html" });
+    await expect(service.open(request, "existing")).resolves.toMatchObject({ kind: "failed", detailId: "grant-owner" });
+    expect(transport.open).not.toHaveBeenCalled();
+    expect(transport.revoke).toHaveBeenCalledExactlyOnceWith("grant");
+    await expect(service.open(request, "existing")).resolves.toMatchObject({ kind: "failed", detailId: "preview-owner" });
+    expect(transport.close).toHaveBeenCalledExactlyOnceWith(lease, preview());
+    transport.open.mockResolvedValueOnce({ kind: "elsewhere", documentId: "original", owner: "html-preview-child" });
+    transport.focus.mockResolvedValueOnce({ id: "original", generation: 7 });
+    await expect(service.open({ ...request, requestId: "focus" }, "existing")).resolves.toMatchObject({
+      kind: "reused", ownerId: "original", elsewhere: true, previewRef: "preview:original",
+    });
+    expect(transport.focus).toHaveBeenCalledExactlyOnceWith(lease, "grant", "focus");
+    expect(notify).not.toHaveBeenCalled();
+  });
+
   it("covers a locked editor without retaining a public reference and resumes in the original order", async () => {
     const { service, transport } = setup();
     const docs = [preview(), preview("b", 2, "b.htm")];

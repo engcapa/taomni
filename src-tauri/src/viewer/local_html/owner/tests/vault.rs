@@ -68,7 +68,11 @@ async fn lock_drops_file_handles_and_cancels_every_old_grant_and_exit_decision()
     assert!(f.owner.open(&fresh, &grant, "request").is_err());
     assert!(
         f.owner
-            .publish(&f.owner.attach(&f.second.label).unwrap(), consumed)
+            .publish(
+                &f.owner.attach(&f.second.label).unwrap(),
+                consumed,
+                OpenIntent::Open
+            )
             .is_err()
     );
     assert!(f.owner.snapshot(&fresh).unwrap().is_empty());

@@ -58,7 +58,7 @@
 | [00B](#task-00b) | 保留行为与旧断言台账 | 00A | V-01 | R-18 | IN_PROGRESS（`feat/browser-v2`，已核对保留版本逐步映射，最终替代与审查待 00A） |
 | [01A](#task-01a) | Core 授权、退出和锁定 | 00A | V-03 | R-01 | IN_PROGRESS（`feat/browser-v2`，用户允许独立可实施工作；前置未验收） |
 | [01B](#task-01b) | 应用代理与其他消费者解耦 | 01A | V-03、V-14 | R-04 | IN_PROGRESS（`feat/browser-v2`，Core 代理写事务及共享 staged Book 所有权已抽取；前置、最终授权与验收未完成） |
-| [01C](#task-01c) | 独立本地预览与授权 | 00B | V-01、V-02 | R-03 | IN_PROGRESS（`feat/browser-v2`，恢复与文件选择、工作区、File 会话、ZIP、SFTP 双窗共享与 Mail 附件源码已实测，Explorer 常规打开和签名 Mail 审批仍待切换） |
+| [01C](#task-01c) | 独立本地预览与授权 | 00B | V-01、V-02 | R-03 | IN_PROGRESS（`feat/browser-v2`，恢复与文件选择、工作区、File 会话、ZIP、SFTP 双窗共享与 Mail 附件源码已实测，Explorer 已有文档与显式打开方式已接入，默认首次打开和签名 Mail 审批仍待切换） |
 | [01D](#task-01d) | 本地策略与备份兼容 | 01C | V-02、V-10 | R-02、R-03 | IN_PROGRESS（`feat/browser-v2`，独立策略行、普通身份目录窄解析、旧档兼容原语；生产迁移尚未接入、前置未验收） |
 | [01E](#task-01e) | 链接、Browser 会话与旧远控入口 | 01A、01C、01D | V-02、V-03、V-16 | R-02、R-15 | IN_PROGRESS（`feat/browser-v2`，书签分派、最近连接及 JSON/CSV 往返已接入；默认询问与旧在线入口切换待完成） |
 | [01F](#task-01f) | Core Settings 与预览 UI | 01B、01C、01D、01E | V-01、V-02、V-13 | R-03 | IN_PROGRESS（`feat/browser-v2`，已修正分离窗预览、键盘与字号，Settings 目录和深链已准备；最终组及强制离线待前置） |
@@ -179,6 +179,8 @@
 - **真实 SFTP 传输**　TC-BV2-OFFLINE-SFTP-001 在 Windows 隔离 QA 版从本机回环 SFTP 下载只读 HTML。切换文件关联后，记事本和离线预览复用同一路径。两种跨窗关闭顺序均已验证，最后一窗关闭时临时目录移除。Windows Browser 相邻回归 6/6、Native 10/10 通过，见[记录](development-checkpoints.md#cp-01c--sftp-source-and-detached-preview-sharing-2026-12-29)。独立 POSIX shell 路径和签名 Mail 审批仍需另验。
 
 - **Mail 附件交付**　HTML 附件的预留、写入和就绪状态仅在原生端保存。签名模块申请预览前须匹配真实下载的文件身份，SFTP 队列不能复用其路径。TC-BV2-OFFLINE-MAIL-001 在本机 IMAP 验证只读源码、同路径复用和两次关闭清理。Windows Browser 相邻回归 6/6、Native 10/10 通过，见[记录](development-checkpoints.md#cp-01c--native-mail-attachment-delivery-2026-12-29)。独立 Core 审批、签名 Mail 的真实授权及撤销仍待验证。
+
+- **Explorer 复用**　四个入口均可找回已有 Core 预览及分离窗草稿。显式「打开方式」支持新文件，双击和两处工具栏对尚无 Core 归属的普通文件仍沿用旧流程。TC-BV2-OFFLINE-FILE-001 扩至 135 步，新增 TC-BV2-OFFLINE-EXPLORER-001 和 PASTE-001。Windows 扩大回归 B 14/14、N 首轮 23/25，004 和 EXPLORER-013 复测通过，详见[证据与间歇性失败](development-checkpoints.md#cp-01c--explorer-activation-of-offline-documents-2026-12-29)。
 
 <a id="task-01d"></a>
 ### TASK-01D　本地策略与备份兼容

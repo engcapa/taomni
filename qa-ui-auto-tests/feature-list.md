@@ -17370,6 +17370,9 @@ controls:
   - id: explorer-preview-open
     selector: '[data-testid="explorer-preview-open"]'
     kind: interactive
+  - id: explorer-preview-open-with
+    selector: '[data-testid="explorer-preview-open-with"]'
+    kind: interactive
   - id: explorer-preview-right
     selector: '[data-testid="explorer-preview-right"]'
     kind: interactive
@@ -23371,7 +23374,11 @@ TC-BV2-OFFLINE-TEMP-001 opens a ZIP member from Explorer in the offline HTML own
 
 TC-BV2-OFFLINE-TEMP-002 moves a read-only ZIP member to a native child, compares both windows' observed paths and source hashes, and requires cleanup after closing both a rendered and an unopened reference. A Vault lock retires a third copy while its pending child remains covered. The archive stays unchanged and no temporary path may be recovered.
 
-TC-BV2-OFFLINE-FILE-001 saves a local File session without opening it, then checks that an explicit open, project tree selection and reactivation share a single offline report, one recent file and the original dirty source. Closing discards the approved draft without changing the saved session or source bytes.
+TC-BV2-OFFLINE-EXPLORER-001 moves two explicit Explorer HTML selections to one detached offline window. From main, use double-click, the command bar and the preview pane to select each original document. Verify the pending and ready states, the original child draft after switching back, cancelled and confirmed closing and both file digests.
+
+TC-BV2-OFFLINE-FILE-001 saves a local File session without opening it, then checks that an explicit open, project tree selection and reactivation share a single offline report, one recent file and the original dirty source. All four Explorer entry points must reuse that document. Closing discards the approved draft without changing the saved session or source bytes. An explicit Open with choice starts a separate offline preview for a second file and returns to Explorer on close.
+
+TC-BV2-OFFLINE-PASTE-001 uses the ordinary Explorer text editor and the independent HTML source editor with the same clipboard method. Assert complete Unicode text, trailing line break, the unmodified HTML file before saving and the exact bytes and source after save and reopen. Windows uses OS input on the isolated QA application.
 
 TC-BV2-OFFLINE-PICK-001 (Browser) and TC-BV2-OFFLINE-PICK-002 (Native) check cancellation, a rejected text file and an explicit HTML selection on the recovery home. A keyboard close must leave the unrelated recovery reference intact. Both file digests must remain unchanged.
 
