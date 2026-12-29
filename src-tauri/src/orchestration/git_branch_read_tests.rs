@@ -82,7 +82,7 @@ impl Fixture {
             tree,
         }
     }
-    fn fake_metadata() -> Self {
+    fn metadata() -> (tempfile::TempDir, PathBuf, PathBuf) {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().canonicalize().unwrap();
         let repo = root.join("repo");
@@ -101,6 +101,10 @@ impl Fixture {
         fs::write(local.join("commondir"), "../..\n").unwrap();
         fs::write(local.join("HEAD"), format!("ref: refs/heads/{BRANCH}\n")).unwrap();
         fs::write(common.join("refs/heads").join(BRANCH), format!("{BASE}\n")).unwrap();
+        (dir, repo, tree)
+    }
+    fn fake_metadata() -> Self {
+        let (dir, repo, tree) = Self::metadata();
         let fixture = Self::claim(dir, repo, tree);
         fixture.register(BRANCH, BASE);
         fixture
@@ -344,3 +348,6 @@ fn git_branch_real_linked_worktree() {
     assert_eq!(actual.result.unwrap()["headOid"], head);
     assert_ne!(head, base);
 }
+
+#[path = "git_branch_list_tests.rs"]
+mod list_tests;

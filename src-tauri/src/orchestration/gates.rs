@@ -308,6 +308,8 @@ impl OrchestrationStore {
                 #[cfg(unix)]
                 "fs.list".into(),
                 #[cfg(unix)]
+                "git.list_branches".into(),
+                #[cfg(unix)]
                 "document.proposals".into(),
                 #[cfg(unix)]
                 "document.expiry".into(),

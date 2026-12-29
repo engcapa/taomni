@@ -27,6 +27,7 @@ export interface RunPlan {
   requestDocxRead?: boolean;
   requestFileStat?: boolean;
   requestDirectory?: boolean;
+  requestBranches?: boolean;
   requestDocumentEdit?: boolean;
   requestModel?: boolean;
 }
@@ -50,9 +51,13 @@ export function planScope(input: RunPlan, context: Context): string[] | null {
     input.requestDocumentEdit && "document.edit",
     input.requestFileStat && "fs.stat",
     input.requestDirectory && "fs.list",
+    input.requestBranches && "git.list_branches",
   ].filter((s): s is string => typeof s === "string");
   const requested = ["worktree:read"];
   const main = atomic && windowLabel === "main";
+  if (input.requestBranches && (!main || !capabilities.includes("git.list_branches") || optional.length !== 1
+    || allowWrite || input.continuationOf || !input.projectId.trim().startsWith("/")
+    || (leadAgent !== "Claude Code" && leadAgent !== "Codex"))) return null;
   if (acpPeerRef && acpV2Peer?.isolation) {
     if (!main || leadAgent !== "acp-v2" || allowWrite || optional.length || ptyPeerRef !== undefined
       || requestModel || input.workspaceAction !== undefined || input.remoteCheck !== undefined || input.noteAction !== undefined

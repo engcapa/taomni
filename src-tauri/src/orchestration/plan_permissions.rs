@@ -6,7 +6,7 @@ pub(crate) fn is_optional_plan_scope(scope: &str) -> bool {
     matches!(
         scope,
         "redis.info_readonly" | "db.describe_table" | "viewer.read_docx" | "fs.stat"
-    ) || (cfg!(unix) && matches!(scope, "document.edit" | "fs.list"))
+    ) || (cfg!(unix) && matches!(scope, "document.edit" | "fs.list" | "git.list_branches"))
         || (cfg!(target_os = "linux")
             && matches!(
                 scope,
@@ -41,9 +41,24 @@ impl OrchestrationStore {
         approved_scope: Option<&[String]>,
         now: i64,
     ) -> Result<()> {
+        #[cfg(unix)]
+        crate::orchestration::git_branch_read::listing::enforce_scope(
+            self,
+            run_id,
+            approved_scope,
+        )?;
         if let Some(scope) = approved_scope {
             self.narrow_plan_scope(run_id, scope)?;
             self.remember_model_plan(run_id, planned_ids, scope, now)?;
+            #[cfg(unix)]
+            if scope.iter().any(|action| action == "git.list_branches") {
+                crate::orchestration::git_branch_read::listing::remember(
+                    self,
+                    run_id,
+                    planned_ids,
+                    now,
+                )?;
+            }
             #[cfg(unix)]
             if scope.iter().any(|action| action == "fs.list") {
                 for task in planned_ids {
@@ -70,7 +85,7 @@ impl OrchestrationStore {
                     "SELECT EXISTS(SELECT 1 FROM tasks t, json_each(t.requested_scope_json) a
                  WHERE t.run_id=?1 AND json_extract(t.spec_json,'$.planOnly')=1
                    AND a.value IN ('redis.info_readonly','db.describe_table','viewer.read_docx',
-                     'fs.stat','fs.list','document.edit','model.request','pty.review','delegate.task','db.postgres.describe','db.mysql.describe','redis.get','redis.list_keys','terminal.run','sftp.verify_file','storage.object_size','storage.verify_object','storage.list_prefix','llm.chat','notes.search','notes.read','workspace.build','workspace.test','lsp.definition','lsp.references','lsp.rename'))",
+                     'fs.stat','fs.list','git.list_branches','document.edit','model.request','pty.review','delegate.task','db.postgres.describe','db.mysql.describe','redis.get','redis.list_keys','terminal.run','sftp.verify_file','storage.object_size','storage.verify_object','storage.list_prefix','llm.chat','notes.search','notes.read','workspace.build','workspace.test','lsp.definition','lsp.references','lsp.rename'))",
                     [run_id],
                     |r| r.get(0),
                 )
@@ -103,6 +118,7 @@ impl OrchestrationStore {
             matches!(
                 s.as_str(),
                 "model.request"
+                    | "git.list_branches"
                     | "pty.review"
                     | "delegate.task"
                     | "db.postgres.describe"

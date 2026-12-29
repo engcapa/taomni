@@ -43,6 +43,7 @@ export function subscriptionFixture(
   const textPeer = (mac ? "e" : "d").repeat(64);
   const ptyReview = fixture === "pty-review" || fixture === "pty-follow";
   const multiLine = fixture === "pty-follow" && ptyViewportFixture() ? { ...ptyMultiple, viewport: true as const } : ptyMultiple;
+  const branches = fixture === "run-tools" && ["1", "changed"].includes(new URLSearchParams(window.location.search).get("branches") ?? "");
   const directory = fixture === "run-tools" && new URLSearchParams(window.location.search).get("directory") === "1";
   const recovery = fixture === "acp-recovery";
   const resident = recovery && new URLSearchParams(location.search).get("resident") === "1";
@@ -85,7 +86,7 @@ export function subscriptionFixture(
     // Explicit browser-only renderer fixture. It does not simulate actual
     // provider dispatch or mobile authority.
     ...((recovery || job || databaseReview || fixture === "history-index" || fixture === "checkpoint-quota" || fixture === "run-tools" || fixture === "frozen-run" || fixture === "acp-peer" || textOnly || ptyReview)
-      ? { windowLabel: "main", capabilities: ["run.tools", "run.plan", "document.proposals", ...(directory ? ["fs.list"] : [])] } : {}),
+      ? { windowLabel: "main", capabilities: ["run.tools", "run.plan", "document.proposals", ...(directory ? ["fs.list"] : []), ...(branches ? ["git.list_branches"] : [])] } : {}),
     ...(fixture === "archived-run" && new URLSearchParams(window.location.search).get("artifacts") === "1"
       ? { windowLabel: "main", capabilities: ["artifact.retirement",
         ...(new URLSearchParams(location.search).get("cleanup") === "1" ? ["worktree.recovery"] : [])] } : {}),
@@ -121,6 +122,7 @@ export function subscriptionFixture(
     watermarkSeq: String(state.seq),
     runs: state.runs.map((run) => fixture === "frozen-run" && run.id === "run-billing-1"
       ? { ...run, state: "frozen" as const }
+      : branches && run.id === "run-billing-1" ? { ...run, projectId: "/qa/projects/branches", baseRef: "main" }
       : responsesReview && run.id === "run-billing-1" ? { ...run, leadAgent: "Codex" } : run),
     tasks: state.tasks.map((task) => ({
       ...task,
@@ -139,7 +141,9 @@ export function subscriptionFixture(
       ...(modelReview && task.id === "T-141"
         ? { agentId: responsesReview ? "Codex" : "Claude Code",
             dispatchState: "active" as const, requestedScope: ["worktree:read", "model.request"] } : {}),
-      ...(fixture === "run-tools" && task.id === "T-141"
+      ...(branches && task.id === "T-141" ? { dispatchState: "active" as const,
+        requestedScope: ["worktree:read", "git.list_branches"] } : {}),
+      ...(!branches && fixture === "run-tools" && task.id === "T-141"
         ? { dispatchState: "active" as const, requestedScope: [...(task.requestedScope ?? []), "redis.info_readonly", "viewer.read_docx", "fs.stat", "document.edit", ...(directory ? ["fs.list"] : [])] } : {}),
       ...(fixture === "frozen-run" && task.id === "T-141"
         ? { state: "failed" as const, dispatchState: "fenced" as const, failureReason: "EXIT_UNVERIFIED" } : {}),

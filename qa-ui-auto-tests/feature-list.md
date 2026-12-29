@@ -16214,6 +16214,34 @@ controls:
 - id: fleet-run-tools
   selector: '[data-testid="fleet-run-tools"]'
   kind: interactive
+- id: fleet-branches
+  selector: '[data-testid="fleet-branches"]'
+  kind: display
+  optional: true
+- id: fleet-branches-read
+  selector: '[data-testid="fleet-branches-read"]'
+  kind: interactive
+  optional: true
+- id: fleet-branches-next
+  selector: '[data-testid="fleet-branches-next"]'
+  kind: interactive
+  optional: true
+- id: fleet-branches-clear
+  selector: '[data-testid="fleet-branches-clear"]'
+  kind: interactive
+  optional: true
+- id: fleet-branches-count
+  selector: '[data-testid="fleet-branches-count"]'
+  kind: display
+  optional: true
+- id: fleet-branches-error
+  selector: '[data-testid="fleet-branches-error"]'
+  kind: display
+  optional: true
+- id: fleet-branches-list
+  selector: '[data-testid="fleet-branches-list"]'
+  kind: display
+  optional: true
 - id: fleet-branch-read
   selector: '[data-testid="fleet-branch-read"]'
   kind: interactive
@@ -16235,6 +16263,10 @@ controls:
 - id: fleet-docx-result
   selector: '[data-testid="fleet-docx-result"]'
   kind: display
+- id: fleet-request-branches
+  selector: '[data-testid="fleet-request-branches"]'
+  kind: interactive
+  optional: true
 - id: fleet-request-directory
   selector: '[data-testid="fleet-request-directory"]'
   kind: interactive
@@ -16242,6 +16274,10 @@ controls:
 - id: fleet-request-file-stat
   selector: '[data-testid="fleet-request-file-stat"]'
   kind: interactive
+- id: fleet-approve-branches
+  selector: '[data-testid="fleet-approve-branches"]'
+  kind: interactive
+  optional: true
 - id: fleet-approve-directory
   selector: '[data-testid="fleet-approve-directory"]'
   kind: interactive
@@ -18659,6 +18695,8 @@ R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013
 R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中断回滚、原 WAL 保留和冻结历史。完整归档、三端重启与 Windows 句柄需要相同版本的原生回执。
 
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
+
+R371–R375 的 TC-AGENT-105 覆盖 Unix 独立的本地分支只读计划、主窗口单独确认、分页、撤回、替换拒绝与恢复。正式 Git 目录布局、实际授权链和原生输入仍待托管取证。
 
 R366–R370 的 TC-AGENT-104 复核独立只读计划、固定模型选择、公开问题、交付确认、撤回及摘要错配。真实 CPU 推理、模型文件、隔离与单次 CLI 领取仍需托管实证。
 

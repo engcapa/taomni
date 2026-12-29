@@ -386,6 +386,19 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
     const database = decision === "approve" && selectedDatabase(approvedScope);
     const planned = state.tasks.filter((task) => task.runId === runId && task.planOnly);
     const job = decision === "approve" && localAction(approvedScope);
+    const branchEpoch = useVaultStore.getState().securityEpoch;
+    const branches = decision === "approve" && planned.some((task) => task.requestedScope?.includes("git.list_branches"));
+    if (branches || (decision === "approve" && approvedScope?.includes("git.list_branches"))) {
+      const vault = useVaultStore.getState();
+      const run = state.runs.find((item) => item.id === runId);
+      if (!branches || state.windowLabel !== "main" || state.loading || !state.capabilities.includes("git.list_branches")
+        || state.error === "orch.error.branchListReceiptMissing" || planned.length !== 1 || vault.state === "locked"
+        || vault.transitionPending || vault.requiresUnlock || !run || run.state !== "active"
+        || run.projectId !== expectedProjectId || run.baseRef !== expectedBaseRef || !run.projectId.startsWith("/")
+        || planned[0].requestedScope?.length !== 2 || !planned[0].requestedScope.includes("worktree:read")
+        || approvedScope?.length !== 2 || !approvedScope.includes("git.list_branches")
+        || !approvedScope.includes("worktree:read") || delegateReview || attachment) return false;
+    }
     const directory = decision === "approve" && approvedScope?.includes("fs.list");
     if (directory) {
       const vault = useVaultStore.getState();
@@ -435,6 +448,14 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
     if (expectedBaseRef) params.expectedBaseRef = expectedBaseRef;
     const resp = await orchestrationRequest("run.approve", params);
     if (generation !== get().generation) return false;
+    if (branches && resp.ok && (resp.result?.runId !== runId || resp.result?.decision !== decision
+      || get().windowLabel !== "main" || !get().capabilities.includes("git.list_branches")
+      || useVaultStore.getState().securityEpoch !== branchEpoch || useVaultStore.getState().transitionPending
+      || useVaultStore.getState().requiresUnlock || useVaultStore.getState().state === "locked"
+      || resp.result?.affectedTasks !== 1 || resp.result?.branchListApproved !== true)) {
+      set({ error: "orch.error.branchListReceiptMissing" });
+      return false;
+    }
     if (directory && resp.ok && (resp.result?.runId !== runId || resp.result?.decision !== decision
       || resp.result?.affectedTasks !== planned.length || resp.result?.directoryApproved !== true)) {
       set({ error: "orch.error.directoryReceiptMissing" });

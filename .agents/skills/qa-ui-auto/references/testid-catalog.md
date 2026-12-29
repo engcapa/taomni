@@ -3906,6 +3906,13 @@
 - `[data-testid="fleet-approve-sqlite-description"]` — interactive — F-WS-6.fleet-approve-sqlite-description
 - `[data-testid="fleet-plan-grant"]` — interactive — F-WS-6.fleet-plan-grant
 - `[data-testid="fleet-run-tools"]` — interactive — F-WS-6.fleet-run-tools
+- `[data-testid="fleet-branches"]` — display [optional] — F-WS-6.fleet-branches
+- `[data-testid="fleet-branches-read"]` — interactive [optional] — F-WS-6.fleet-branches-read
+- `[data-testid="fleet-branches-next"]` — interactive [optional] — F-WS-6.fleet-branches-next
+- `[data-testid="fleet-branches-clear"]` — interactive [optional] — F-WS-6.fleet-branches-clear
+- `[data-testid="fleet-branches-count"]` — display [optional] — F-WS-6.fleet-branches-count
+- `[data-testid="fleet-branches-error"]` — display [optional] — F-WS-6.fleet-branches-error
+- `[data-testid="fleet-branches-list"]` — display [optional] — F-WS-6.fleet-branches-list
 - `[data-testid="fleet-branch-read"]` — interactive — F-WS-6.fleet-branch-read
 - `[data-testid="fleet-request-docx-read"]` — interactive — F-WS-6.fleet-request-docx-read
 - `[data-testid="fleet-approve-docx-read"]` — interactive — F-WS-6.fleet-approve-docx-read
@@ -3913,8 +3920,10 @@
 - `[data-testid="fleet-docx-read"]` — interactive — F-WS-6.fleet-docx-read
 - `[data-testid="fleet-docx-error"]` — display — F-WS-6.fleet-docx-error
 - `[data-testid="fleet-docx-result"]` — display — F-WS-6.fleet-docx-result
+- `[data-testid="fleet-request-branches"]` — interactive [optional] — F-WS-6.fleet-request-branches
 - `[data-testid="fleet-request-directory"]` — interactive [optional] — F-WS-6.fleet-request-directory
 - `[data-testid="fleet-request-file-stat"]` — interactive — F-WS-6.fleet-request-file-stat
+- `[data-testid="fleet-approve-branches"]` — interactive [optional] — F-WS-6.fleet-approve-branches
 - `[data-testid="fleet-approve-directory"]` — interactive [optional] — F-WS-6.fleet-approve-directory
 - `[data-testid="fleet-approve-file-stat"]` — interactive — F-WS-6.fleet-approve-file-stat
 - `[data-testid="fleet-directory-path"]` — interactive [optional] — F-WS-6.fleet-directory-path

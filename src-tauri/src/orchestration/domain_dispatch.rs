@@ -107,6 +107,14 @@ pub(super) fn execute_domain_command(
         "fs.stat" | "fs.list" => {
             super::file_stat::read(store, principal, &req.params, host.vault_epoch, now)
         }
+        #[cfg(unix)]
+        "git.list_branches" => super::git_branch_read::listing::read(
+            store,
+            principal,
+            &req.params,
+            host.vault_epoch,
+            now,
+        ),
         "git.branch" => super::git_branch_read::read_branch(
             store,
             principal,

@@ -132,7 +132,8 @@ impl OrchestrationStore {
         let pty = super::pty_catalog::plan(&input.lead_agent, &input.objective, optional_scope)?;
         let delegation = super::delegate_plan::selected(&input.lead_agent, optional_scope)?;
         let database = super::worker_sessions::single_plan(&input.lead_agent, optional_scope)?;
-        let single = text || model_review || pty.is_some() || delegation || database;
+        let branch_list = cfg!(unix) && optional_scope.iter().any(|v| v == "git.list_branches");
+        let single = text || model_review || pty.is_some() || delegation || database || branch_list;
         let resolved_repo = resolve_git_repo_and_commit(&input.project_id, &input.base_ref)?;
         let (run_id, mut seq) = self.create_run(subject, input, now)?;
         if let Some((ref repo_root, ref base_commit)) = resolved_repo {

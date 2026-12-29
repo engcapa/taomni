@@ -5,6 +5,7 @@ import { canApproveLocal, localAction, localApprovals } from "../../lib/orchestr
 import { FleetLocalAction } from "./FleetLocalAction";
 import { databaseTask, databaseOptions, selectedDatabase, objectAction, remoteAction } from "../../lib/orchestration/databaseSession";
 import { FleetDatabaseSession } from "./FleetDatabaseSession";
+import { useBranchApproval } from "./FleetBranchPlan";
 import { useDelegateReview } from "./FleetDelegatePlan";
 import { canReviewModel } from "../../lib/orchestration/modelReview";
 import { useEffect, useState, type KeyboardEvent } from "react";
@@ -105,6 +106,7 @@ export function FleetTaskDetail({
   const markReviewViewed = useOrchestrationStore((s) => s.markReviewViewed);
   const approvePlan = useOrchestrationStore((s) => s.approvePlan);
   const run = useOrchestrationStore((s) => s.runs.find((row) => row.id === task?.runId));
+  const branches = useBranchApproval(task, run, !!busyAction);
   const frozen = run?.state === "frozen";
   const archived = run?.state === "archived";
   const retirement = useOrchestrationStore((s) => s.capabilities.includes("artifact.retirement"));
@@ -439,6 +441,7 @@ export function FleetTaskDetail({
             {t("orchestration.modelPlanApprove")}
             {task.agentId === "Codex" && t("orchestration.modelResponses")}
           </label>}
+          {branches.control}
           {directoryPlan && <label className="flex min-h-6 items-center gap-2">
             <input className="taomni-checkbox" type="checkbox" data-testid="fleet-approve-directory"
               checked={directoryTarget === directoryPlan} disabled={Boolean(busyAction)}
@@ -457,9 +460,9 @@ export function FleetTaskDetail({
                 variant="primary"
                 data-testid="fleet-plan-approve"
                 busy={busyAction === "plan-approve"}
-                disabled={!connected || directoryUnverified || textPending || attachment.missing || delegation.missing || dbPending || jobPending || needsPtyReview || Boolean(busyAction) || (!!modelPlan && modelTarget !== modelPlan)}
+                disabled={!connected || branches.pending || directoryUnverified || textPending || attachment.missing || delegation.missing || dbPending || jobPending || needsPtyReview || Boolean(busyAction) || (!!modelPlan && modelTarget !== modelPlan)}
                 onClick={() => {
-                  if (!canMutateCurrentRun() || directoryUnverified || textPending || attachment.missing || delegation.missing || dbPending || jobPending || needsPtyReview || (modelPlan && modelTarget !== modelPlan)) return;
+                  if (!canMutateCurrentRun() || branches.pending || directoryUnverified || textPending || attachment.missing || delegation.missing || dbPending || jobPending || needsPtyReview || (modelPlan && modelTarget !== modelPlan)) return;
                   setBusyAction("plan-approve");
                   const scope = ["worktree:read"];
                   if (editTask === task.id && task.requestedScope?.includes("worktree:write")) scope.push("worktree:write");
@@ -474,6 +477,7 @@ export function FleetTaskDetail({
                   if (modelPlan && modelTarget === modelPlan) scope.push("model.request");
                   if (fileStatPlan && fileStatTarget === fileStatPlan) scope.push("fs.stat");
                   if (directoryPlan && directoryTarget === directoryPlan) scope.push("fs.list");
+                  if (branches.approved) scope.push("git.list_branches");
                   void approvePlan(run.id, "approve", run.projectId, run.baseRef, scope, delegation.review, attachment.decision)
                     .then((ok) => { if (!ok && attachment.decision) attachment.failed(); })
                     .finally(() => setBusyAction(null));

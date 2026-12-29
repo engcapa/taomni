@@ -151,6 +151,23 @@ pub(super) fn dispatch_command(
                     "orch.error.invalidApprovedScope",
                 ));
             }
+            let branch_list = decision == "approve"
+                && approved_scope
+                    .as_ref()
+                    .is_some_and(|scope| scope.iter().any(|v| v == "git.list_branches"));
+            if branch_list
+                && (host.vault_locked
+                    || principal.audience != "taomni.orchestration.desktop"
+                    || principal.device_id.as_deref() != Some("local-desktop")
+                    || expected_project.is_none()
+                    || expected_base.is_none())
+            {
+                return Err(OrchestrationError::new(
+                    ErrorCode::ScopeDenied,
+                    false,
+                    "orch.error.invalidApprovedScope",
+                ));
+            }
             super::acp_document::approve(store, principal, req, host, now)?;
             if decision == "approve" {
                 super::delegate_plan::approve(
@@ -192,6 +209,9 @@ pub(super) fn dispatch_command(
                     .is_some_and(|scope| scope.iter().any(|s| s == super::file_stat::LIST))
             {
                 receipt["directoryApproved"] = json!(true);
+            }
+            if branch_list {
+                receipt["branchListApproved"] = json!(true);
             }
             if req.params.get("acpDocumentReview").is_some() {
                 receipt["acpDocumentReviewed"] = json!(true);

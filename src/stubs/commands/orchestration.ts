@@ -25,6 +25,7 @@ import { undoExpiryFixture } from "./orchestrationExpiry";
 import { workerFixture } from "./orchestrationWorker";
 import { acpControlFixture, accountCommand, isolationFixture, streamFixture, ptyFixture } from "./orchestrationAccounts";
 import { wslFixture } from "./orchestrationWsl";
+import { branchesFixture } from "./orchestrationBranches";
 import { directoryFixture, subscriptionFixture, SAMPLE_DIFF_LINES } from "./orchestrationSubscription";
 import { cliFixture, localReceiptFixture, resetCliFixture } from "./orchestrationCli";
 import { retentionFixture, resetRetentionFixture } from "./orchestrationRetention";
@@ -369,6 +370,7 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
         requestId,
         seq: String(state.seq),
         result: { runId, decision, affectedTasks: planned.length,
+          ...(decision === "approve" && Array.isArray(params.approvedScope) && params.approvedScope.includes("git.list_branches") ? { branchListApproved: true } : {}),
           ...(decision === "approve" && Array.isArray(params.approvedScope) && params.approvedScope.includes("fs.list") ? { directoryApproved: true } : {}),
           ...(params.acpDocumentReview ? { acpDocumentReviewed: true } : {}) },
       } as unknown as T;
@@ -756,6 +758,7 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
       return checkpointFixture(params, requestId) as T;
     }
     if (command === "domain.execute" && params.action === "wsl.list") return wslFixture(state, params, requestId) as T;
+    if (command === "domain.execute" && params.action === "git.list_branches") return branchesFixture(params, requestId) as T;
     if (command === "domain.execute" && params.action === "fs.list") return directoryFixture(params, requestId) as T;
     if (command === "run.retention") return retentionFixture(params, requestId, state.generation) as T;
     const budgetFixture = handleBudgetRenewalFixture(command, params, requestId);

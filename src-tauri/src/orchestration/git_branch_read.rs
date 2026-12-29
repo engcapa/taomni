@@ -10,6 +10,10 @@ use rusqlite::params;
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 
+#[cfg(unix)]
+#[path = "git_branch_list/mod.rs"]
+pub(super) mod listing;
+
 fn denied() -> OrchestrationError {
     OrchestrationError::new(ErrorCode::ScopeDenied, false, "orch.error.worktreeNotBound")
 }
@@ -327,58 +331,85 @@ fn exact_ref(repo: &File, name: &str) -> io::Result<String> {
 }
 
 #[cfg(unix)]
-pub(super) fn read_head(target: &Target) -> Result<String, OrchestrationError> {
-    fn snapshot(target: &Target) -> io::Result<(String, (u64, u64), (u64, u64), (u64, u64))> {
-        let worktree = root(&target.worktree)?;
-        let repo = root(&target.repo)?;
-        let common = open_path(&repo, Path::new(".git"), true)?;
-        // Reftable repositories may leave stale loose/packed references. Do
-        // not mistake those old files for the active backend's HEAD.
-        match open_path(&common, Path::new("reftable"), false) {
-            Err(err) if err.kind() == io::ErrorKind::NotFound => {}
-            _ => return Err(io::Error::other("unsupported ref storage")),
-        }
-        let raw = read(&worktree, Path::new(".git"), SMALL)?;
-        let pointer = one_line(&raw)
-            .and_then(|s| s.strip_prefix("gitdir: "))
-            .ok_or_else(|| io::Error::other("missing linked worktree entry"))?;
-        let registered = target.repo.join(".git/worktrees");
-        let relative = Path::new(pointer)
-            .strip_prefix(&registered)
-            .map_err(io::Error::other)?;
-        if !matches!(
-            (relative.components().next(), relative.components().count()),
-            (Some(Component::Normal(_)), 1)
-        ) {
-            return Err(io::Error::other("foreign worktree pointer"));
-        }
-        let local = open_path(&common, &Path::new("worktrees").join(relative), true)?;
-        let reverse = read(&local, Path::new("gitdir"), SMALL)?;
-        let common_link = read(&local, Path::new("commondir"), SMALL)?;
-        if one_line(&reverse).map(Path::new) != Some(target.worktree.join(".git").as_path())
-            || one_line(&common_link) != Some("../..")
-        {
-            return Err(io::Error::other("worktree linkage changed"));
-        }
-        let expected = format!("refs/heads/{}", target.branch);
-        if one_line(&read(&local, Path::new("HEAD"), SMALL)?)
-            != Some(format!("ref: {expected}").as_str())
-        {
-            return Err(io::Error::other("HEAD is not the owned branch"));
-        }
-        let head = exact_ref(&common, &expected)?;
-        Ok((
-            head,
-            identity(&worktree)?,
-            identity(&common)?,
-            identity(&local)?,
-        ))
+#[derive(PartialEq, Eq, serde::Serialize)]
+struct HeadSnapshot {
+    head: String,
+    worktree: (u64, u64),
+    common: (u64, u64),
+    local: (u64, u64),
+    links: [(u64, u64, i64, i64); 4],
+}
+
+#[cfg(unix)]
+fn link_identity(parent: &File, name: &str) -> io::Result<(u64, u64, i64, i64)> {
+    let meta = open_path(parent, Path::new(name), false)?.metadata()?;
+    if !meta.is_file() || meta.nlink() != 1 {
+        return Err(io::Error::other("invalid Git link"));
     }
+    Ok((meta.dev(), meta.ino(), meta.ctime(), meta.ctime_nsec()))
+}
+
+#[cfg(unix)]
+fn snapshot(target: &Target) -> io::Result<HeadSnapshot> {
+    let worktree = root(&target.worktree)?;
+    let repo = root(&target.repo)?;
+    let common = open_path(&repo, Path::new(".git"), true)?;
+    // Reftable repositories may leave stale loose/packed references. Do
+    // not mistake those old files for the active backend's HEAD.
+    match open_path(&common, Path::new("reftable"), false) {
+        Err(err) if err.kind() == io::ErrorKind::NotFound => {}
+        _ => return Err(io::Error::other("unsupported ref storage")),
+    }
+    let raw = read(&worktree, Path::new(".git"), SMALL)?;
+    let pointer = one_line(&raw)
+        .and_then(|s| s.strip_prefix("gitdir: "))
+        .ok_or_else(|| io::Error::other("missing linked worktree entry"))?;
+    let registered = target.repo.join(".git/worktrees");
+    let relative = Path::new(pointer)
+        .strip_prefix(&registered)
+        .map_err(io::Error::other)?;
+    if !matches!(
+        (relative.components().next(), relative.components().count()),
+        (Some(Component::Normal(_)), 1)
+    ) {
+        return Err(io::Error::other("foreign worktree pointer"));
+    }
+    let local = open_path(&common, &Path::new("worktrees").join(relative), true)?;
+    let reverse = read(&local, Path::new("gitdir"), SMALL)?;
+    let common_link = read(&local, Path::new("commondir"), SMALL)?;
+    if one_line(&reverse).map(Path::new) != Some(target.worktree.join(".git").as_path())
+        || one_line(&common_link) != Some("../..")
+    {
+        return Err(io::Error::other("worktree linkage changed"));
+    }
+    let expected = format!("refs/heads/{}", target.branch);
+    if one_line(&read(&local, Path::new("HEAD"), SMALL)?)
+        != Some(format!("ref: {expected}").as_str())
+    {
+        return Err(io::Error::other("HEAD is not the owned branch"));
+    }
+    let head = exact_ref(&common, &expected)?;
+    Ok(HeadSnapshot {
+        head,
+        worktree: identity(&worktree)?,
+        common: identity(&common)?,
+        local: identity(&local)?,
+        links: [
+            link_identity(&worktree, ".git")?,
+            link_identity(&local, "gitdir")?,
+            link_identity(&local, "commondir")?,
+            link_identity(&local, "HEAD")?,
+        ],
+    })
+}
+
+#[cfg(unix)]
+pub(super) fn read_head(target: &Target) -> Result<String, OrchestrationError> {
     let first = snapshot(target).map_err(|_| inconsistent())?;
     if snapshot(target).map_err(|_| inconsistent())? != first {
         return Err(inconsistent());
     }
-    Ok(first.0)
+    Ok(first.head)
 }
 
 #[cfg(all(test, unix))]

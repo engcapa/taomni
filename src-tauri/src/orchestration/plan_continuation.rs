@@ -148,6 +148,17 @@ pub(super) fn create(
         .filter(|s| super::plans::is_optional_plan_scope(s))
         .cloned()
         .collect();
+    if optional_scope.iter().any(|v| v == "git.list_branches")
+        && (origin.is_some()
+            || principal.audience != "taomni.orchestration.desktop"
+            || principal.device_id.as_deref() != Some("local-desktop"))
+    {
+        return Err(OrchestrationError::new(
+            ErrorCode::ScopeDenied,
+            false,
+            "orch.error.invalidApprovedScope",
+        ));
+    }
     if origin.is_some()
         && optional_scope
             .iter()
@@ -172,6 +183,17 @@ pub(super) fn create(
         store.create_scoped_plan(&principal.subject, &input, &optional_scope, now)?;
     if let Some(scope) = ceiling {
         store.narrow_plan_scope(&run_id, &scope)?;
+    }
+    #[cfg(unix)]
+    if optional_scope.iter().any(|s| s == "git.list_branches") {
+        super::git_branch_read::listing::pin_plan(
+            store,
+            &principal.subject,
+            &input,
+            &optional_scope,
+            &run_id,
+            &task_id,
+        )?;
     }
     if let Some(budget) = delegation {
         budget.stage(store, &run_id, &task_id, now)?;

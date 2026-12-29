@@ -152,6 +152,22 @@ pub(super) fn verify_live_release(
     if req.command != "domain.execute" {
         return Ok(());
     }
+    #[cfg(unix)]
+    if req.params["action"] == super::git_branch_read::listing::ACTION {
+        if service.is_vault_locked() || service.vault_epoch() != vault_epoch {
+            return Err(unauthorized());
+        }
+        let store = service.store_guard()?;
+        super::git_branch_read::listing::verify_release(
+            &store,
+            principal,
+            &req.params,
+            result,
+            vault_epoch,
+            super::store::now_ms(),
+        )?;
+        return verify_epoch();
+    }
     let docx = req.params["action"] == super::docx_read::ACTION;
     let file_metadata = matches!(
         req.params["action"].as_str(),
