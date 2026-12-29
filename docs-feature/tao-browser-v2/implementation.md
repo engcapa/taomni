@@ -154,6 +154,8 @@
 
 - **应用代理独立授权**　`cf0d15bff` 将应用代理编辑绑定到主窗口和配置代次，清除窗口、Vault 锁定或退出时的旧草稿，并保留所有活动身份的离开复核。`46853daed` 拒绝无法读取的配置或凭据，防止使用无代理或匿名连接继续。`6a8ba45b0` 同步接入 01E 的链接偏好存储。合并后的 Rust 79 项、Windows Browser 6/6、Native 8/8 通过，包括 006、020、046 及 Markdown 038，见[集成回执](windows-core-checkpoints.md)。最终页面解耦、原生语音及 Core-only 验收仍待继续。
 
+- **Linux 代理专项**　[两项隔离的原生模块传输实测](linux-core-checkpoints.md#linux-separate-display)通过，应用代理凭据和失败路径、自定义与直连分别观测，设置 UI 与重启仍独立计数。
+
 <a id="task-01c"></a>
 ### TASK-01C　独立本地预览与授权
 
@@ -262,6 +264,8 @@
 - **01G 相邻工作流**　TC-BROWSER-008 已迁入应用代理配置和保存回执对照。TC-BV2-OFFLINE-CLOSE-001 和 RETURN-001 分别验证三文档批量关闭、分离窗归还与逐份重开。两个用例保留 002、004、011、017 的本地编辑器所有权和文件断言，在线混合路径仍需签名插件。
 - **Linux 复核**　TC-BV2-009 保留原全部断言，补 Linux 独立 QA 版的 ELF 依赖、资源、实时映射、WebKitGTK 子进程和 XDG 保留数据核查。26 条 Core 适用 V2 Browser 已分批回放，保留一次超时和原限时复跑。01A～C 及拒绝 Agent 的 12 条 Native 已补 Linux 目标与进程证据要求。见[本地结果和缺口](linux-core-checkpoints.md)。
 - **合回条件**　本卡通过后 Phase 0 才算完整。已按设计 §3.0 准备[中英文发行说明草稿](core-removal-notes.md)，合回 `main` 前按 DEC-14 取得用户确认。
+
+- **Linux 显示通路**　[三种 WebKitGTK 客户端对照](linux-core-checkpoints.md#linux-separate-display)均验证实际连接与离线画面。仅作 Native 运行条件记录，Tauri QA Release 与 CEF 分别验收。
 
 <a id="task-01h"></a>
 ### TASK-01H　抽取出口转发适配库

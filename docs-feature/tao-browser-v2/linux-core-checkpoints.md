@@ -97,3 +97,33 @@ Linux X11 的 UPGRADE-001 与 UPGRADE-002 仍需显式提供独立的 `TAOMNI_QA
 本地证据在 `qa-ui-auto-report/_local/` 下的 `linux-release-inventory1.log`、`linux-release-13-1.log`、`linux-release-14-4.log` 以及 `bv2-history-linux/v0.6.13/window1/proofs/`、`bv2-history-linux/v0.6.14/window4/proofs/`。这里只验证既有发行物和首次运行。尚未用系统包管理器安装、更新或卸载，未启动 AppImage 或 RPM，不能替代带数据的隔离 QA 升级、同名残留及匹配提交的托管回执。
 
 附记：第二批定向 Vitest 29 个文件的 268 项检查全部通过。另核对了 v0.6.7 的 Linux Mail 0.1.61 兼容包与分离签名的两个固定摘要。此历史输入只适用于 TC-BROWSER-012，未用它代替同源码的 TC-BV2-LINK-MAIL-001 签名产物。
+
+<a id="linux-separate-display"></a>
+## 01B、01C 与 01G · Linux 专项对照
+
+- 在 `83adb1898` 回填 `linux-contracts-07.log`。相对 `f3d78fa0e` 的开发契约、目录审计与带两个旧检出的 Linux 选例计划均退出 0。计划包含两个模式共 5 个 Browser、15 个 Native 目标，缺口 0。选例成功不计运行通过。
+- 在隔离检出中使用与当前 Core 相同的产品输入，另带仅测试的 CEF 安装入口。Rust 库测试 ELF 的 SHA-256 为 `f21859c7126f262004793811cb67d924b44aa7764e262a78f045f09abf7260af`。先修复检出时漏带的编译期夹具。首次运行 354 通过、1 失败、6 忽略，缺运行期 Office 夹具。按原提交恢复并逐字节比对 DOCX、PPTX 后，同一二进制在临时 HOME 重跑 355 通过、0 失败、6 忽略（`linux-bridge-scope1.log`、`linux-bridge-scope2.log`）。覆盖预览与临时授权、关闭和锁定、代理、历史备份、退出、恢复、插件验签及 Agent 拒绝。忽略项含 5 个 Vault / MFA 模块 host 专项，未据此判通过。
+- 其中 1 个原生代理专项和另 1 个三态选择专项已单独复测，2/2 通过（`linux-linuxproxy-2.log`）。[脚本](../../qa-ui-auto-tests/native/browser-v2/lifecycle/linux-proxy.sh)在只含 lo 的私有命名空间验证测试二进制摘要、两个准确名称和忽略标记。临时 Vault、代理与直连服务全部为合成数据。重读应用代理并核验凭据、拒绝不可用代理、凭据不落配置、自定义与直连忽略损坏的应用配置。环境代理固定指向无服务的本地端口。只验证真实模块网络库，完整设置交互仍依赖 TC-BV2-004 等用例。
+
+### WebKitGTK 显示通路
+
+在 Linux x86-64 一次性环境，从仓库根运行以下专项。使用已安装的 GTK 3、WebKitGTK 4.1、Wayland client 和 X11 开发库，另需 gcc、pkg-config、bubblewrap、D-Bus、Xvfb、Weston 14、Xwayland、xdpyinfo、xauth 和 wayland-info。若采用发行版解包的只读 /usr 叠层，设置 `BV2_QA_USR` 和配套 pkg-config 路径。字体过滤配置通过可选 `BV2_QA_FONT_CONFIG` 只读挂入，不修改主机。代理专项使用同源 `cargo test --locked --lib --no-run` 构建的本地测试程序及预先核对的 SHA-256。
+
+```bash
+tools=qa-ui-auto-tests/native/browser-v2/lifecycle
+bash "$tools/linux-proxy.sh" "$LIB_TEST" "$LIB_TEST_SHA256"
+bash "$tools/linux-display/run.sh" x11
+bash "$tools/linux-display/run.sh" xwayland
+bash "$tools/linux-display/run.sh" wayland
+```
+
+- 首次缺少 WebKit 子沙箱依赖的 /sys 挂载点，三组均在 D-Bus 代理初始化失败。只创建空的五个目录后，三组均可运行。第二轮 headless Weston 缺少 seat，改用独立 Xvfb 承载 Weston 的 X11 后端。将字体配置放到 WebKit 子沙箱可读的 /etc/fonts 叠层。未挂入用户目录、工作树、真实桌面套接字或主机 /sys。WebKit 沙箱保持开启，临时上下文关闭自动化与 JS，只载入带 CSP 的内联本地页。
+- `_local/linux-displays-4.log` 三组通过。每组先用错误 PID 反证，再校验实际 GTK 类型、连接对端 UID 和 PID、标题与 URI、WebKit 2.52.6 快照的 800 × 500 尺寸、两块 RGB 采样值 `dc923a` 与 `2672b2`、窗口映射及后续绘制。程序 SHA-256 `6c9af4361460f9984da597b605192a94a8e07d7ce7d0d521a5f07c40e3b7505e`。
+
+| 客户端 | 实际对端与独立 PID | 附加约束 | 本地目录（_local/ 下） |
+|---|---|---|---|
+| X11 | Xvfb 15 | GdkX11Display、IsViewable、尺寸相符 | display-x11-zetOOQeU |
+| XWayland | Xwayland 24.1.6，34 | GdkX11Display，父端 Weston 14.0.2，IsViewable、尺寸相符 | display-xwayland-qOK7SVJO |
+| 原生 Wayland | Weston 14.0.2，22 | 无 DISPLAY，GdkWaylandDisplay、wl_seat 和 wl_surface.frame 回调 | display-wayland-7fkuvD0a |
+
+这些是独立的 WebKit 与软件合成环境对照。采样来自 WebKit 快照，无法据此判断屏幕最终像素、物理输入、硬件加速、Tauri 产品流程或 CEF 画面。未新增 YAML 身份，不抵扣 V-04。
