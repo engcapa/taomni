@@ -134,6 +134,35 @@ pub(in crate::orchestration) fn project(store: &OrchestrationStore, tasks: &mut 
     };
     for row in rows {
         if row["agentId"] == "acp-v2"
+            && row["state"] == "running"
+            && row["dispatchState"] == "active"
+            && row["slotHeld"] == false
+            && row["attemptCount"] == 1
+            && row["planOnly"] == false
+            && let (Some(task), Some(dispatch)) =
+                (row["id"].as_str(), row["activeDispatchId"].as_str())
+        {
+            // Only a hint. The live reader must re-check the complete
+            // approval, lease and exact operating system session.
+            let original: Option<String> = store
+                .conn
+                .query_row(
+                    "SELECT json_extract(t.spec_json,'$.acpPeerRef')
+                 FROM tasks t JOIN dispatches d ON d.id=t.active_dispatch_id AND d.task_id=t.id
+                 JOIN settings p ON p.key='acp.text.plan.v1.'||t.id
+                 JOIN sessions a ON a.dispatch_id=d.id AND a.context_generation=d.epoch
+                 WHERE t.id=?1 AND d.id=?2 AND d.epoch=1 AND d.slot_held=0 AND d.state='active'
+                   AND d.agent_id='acp-v2' AND t.state='running' AND t.agent_id=d.agent_id
+                   AND a.foreground_state='idle' AND a.liveness='live' AND a.provider='acp'",
+                    params![task, dispatch],
+                    |r| r.get(0),
+                )
+                .ok();
+            if let Some(reference) = original.filter(|s| super::digest(s)) {
+                row["acpOutputPeerRef"] = json!(reference);
+            }
+        }
+        if row["agentId"] == "acp-v2"
             && row["planOnly"] == true
             && let Some(id) = row["id"].as_str()
         {

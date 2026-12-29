@@ -188,7 +188,7 @@ impl OrchestrationClient {
         Ok(())
     }
 
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", windows, target_os = "macos"))]
     pub(super) fn active_supervisor(
         &self,
     ) -> Option<Arc<super::supervisor::OrchestrationSupervisor>> {

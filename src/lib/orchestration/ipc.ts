@@ -55,6 +55,7 @@ export interface OrchestrationTask {
   activeDispatchId?: string | null;
   delegatePlan?: import("./delegatePlan").DelegatePlan;
   acpTextPeerRef?: string | null;
+  acpOutputPeerRef?: string;
   ptyInterruptedExit?: import("./ptyInterruptedExit").PtyInterruptedExit;
   acpResident?: import("./acpResident").ResidentDelivery;
   codexResident?: import("./acpResident").ResidentDelivery;

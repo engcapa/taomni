@@ -24,7 +24,7 @@ type Result<T> = std::result::Result<T, OrchestrationError>;
 
 pub(in crate::orchestration::acp_actor) struct Text {
     pub session: Session,
-    binding: Binding,
+    pub(in crate::orchestration::acp_actor) binding: Binding,
 }
 
 pub(super) async fn open(plan: &AcpLaunchPlan, pin: &Pin) -> Result<Transport> {

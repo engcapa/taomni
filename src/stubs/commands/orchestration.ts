@@ -13,6 +13,7 @@ import { documentExampleReceipt, publicTextFixture } from "./orchestrationAcpDoc
 import { balanceFixture } from "./orchestrationBalance";
 import { costFixture } from "./orchestrationCosts";
 import { billingBatchFixture } from "./orchestrationBatch";
+import { offlineOutputFixture } from "./orchestrationAcpOutput";
 import { modelFilesFixture, resetModelFiles } from "./orchestrationModelFiles";
 import { ocrFixture } from "./orchestrationOcr";
 import { personalFixture } from "./orchestrationPersonal";
@@ -51,7 +52,9 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
   if (cmd === "orchestration_subscribe") {
     return subscriptionFixture(state, SAMPLE_DIFF_LINES) as T;
   }
-  if (cmd === "orchestration_acp_background") return acpControlFixture(args, state.generation) as T;
+  if (cmd === "orchestration_acp_background") {
+    return (offlineOutputFixture(args, state) ?? acpControlFixture(args, state.generation)) as T;
+  }
   if (cmd === "orchestration_model_artifacts") return modelFilesFixture(args, state.generation) as T;
   if (cmd === "orchestration_local_ocr") return ocrFixture(args, state) as T;
   if (cmd === "orchestration_personal_mail") return personalFixture(args, state) as T;

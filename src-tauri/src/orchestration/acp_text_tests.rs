@@ -412,3 +412,6 @@ fn r186_wasi_rechecks_the_exact_lease_file_prior_to_release() {
     write_private_file(&b.lease, b"different\n").unwrap();
     assert!(valid().is_err());
 }
+
+#[path = "acp_output_owner_tests.rs"]
+mod output;

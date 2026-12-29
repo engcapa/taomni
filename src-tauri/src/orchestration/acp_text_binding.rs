@@ -112,7 +112,7 @@ impl Binding {
             && owner.data_dir() == Some(self.profile.as_path())
     }
 
-    pub(super) fn verify(
+    pub(super) fn issuance(
         &self,
         owner: &OrchestrationService,
         epoch: u64,
@@ -168,6 +168,18 @@ impl Binding {
         {
             return Err(unavailable());
         }
+        Ok(())
+    }
+
+    pub(super) fn verify(
+        &self,
+        owner: &OrchestrationService,
+        epoch: u64,
+        expected: Option<&str>,
+        read: impl Fn(&Path, usize) -> std::io::Result<Vec<u8>>,
+    ) -> Result<()> {
+        self.issuance(owner, epoch, expected, read)?;
+        let now = now_ms();
         let store = owner.store_guard()?;
         let epoch = i64::try_from(epoch).map_err(|_| unavailable())?;
         let current:bool=store.conn.query_row(

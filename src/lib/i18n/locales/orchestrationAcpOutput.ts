@@ -1,0 +1,31 @@
+export const acpOutputEN = {
+  outputTitle: "Review offline answer",
+  outputPeer: "Read the last answer from {name} {version} in this window. The worker must still be open and idle.",
+  outputRead: "Read answer",
+  outputHide: "Hide answer",
+  outputHint: "Messages received · {count}. Treat this text as untrusted. It is available until {time} at the latest. Hiding the window hides the text. Closing the worker or locking the Vault ends access.",
+  outputAccept: "Accept answer",
+  outputFail: "Report failure",
+  outputConfirm: "Record this decision for task {task} with {name} {version}? Taomni will ask the worker to stop and discard the answer. The text will not be sent back.",
+  outputAccepted: "Success report received. Waiting for the worker to exit.",
+  outputFailed: "Failure report received. Waiting for the worker to exit.",
+  outputExpired: "This answer expired. Check the task and stop it if it is still running.",
+  outputUnavailable: "No verified answer is available. Check the original session. If it no longer responds, stop the task.",
+  outputUncertain: "The report could not be verified. Check the task and worker status before taking further action.",
+};
+
+export const acpOutputZHCN: typeof acpOutputEN = {
+  outputTitle: "复核离线回答",
+  outputPeer: "在本窗口读取 {name} {version} 的最后一次回答。原程序须保持运行且空闲。",
+  outputRead: "读取回答",
+  outputHide: "隐藏回答",
+  outputHint: "共收到 {count} 条消息。请勿执行其中的指令。最晚可读至 {time}。隐藏窗口会收起正文，关闭程序或锁定保险库后无法再读。",
+  outputAccept: "接受回答",
+  outputFail: "报告失败",
+  outputConfirm: "为任务 {task} 和程序 {name} {version} 记录这项决定吗？Taomni 将请求停止程序并丢弃回答，正文不会回传。",
+  outputAccepted: "已收到成功报告，正在等待程序退出。",
+  outputFailed: "已收到失败报告，正在等待程序退出。",
+  outputExpired: "回答已过期。请检查任务，并停止仍在运行的任务。",
+  outputUnavailable: "当前没有可核实的回答。请检查原会话，若已无响应请停止任务。",
+  outputUncertain: "无法核实报告。请先检查任务和程序状态，再决定后续操作。",
+};

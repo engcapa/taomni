@@ -6,6 +6,9 @@ use super::*;
 mod background;
 #[path = "acp_entities.rs"]
 mod entities;
+#[cfg(any(windows, target_os = "macos", test))]
+#[path = "acp_output.rs"]
+pub(super) mod output;
 #[cfg(target_os = "linux")]
 #[path = "acp_active_replay.rs"]
 mod recovery;
@@ -20,6 +23,8 @@ pub(super) use interrupt::Interruption;
 
 #[derive(Default)]
 pub(super) struct State {
+    #[cfg(any(windows, target_os = "macos", test))]
+    output: Option<output::Capture>,
     pub(super) stdio: bool,
     opening: Option<Opening>,
     #[cfg(target_os = "linux")]
@@ -143,6 +148,8 @@ impl State {
                 if bound.is_none() || bound != nonempty(&params["sessionId"]) {
                     return Err(invalid());
                 }
+                #[cfg(any(windows, target_os = "macos", test))]
+                self.clear_text();
                 self.closing = Some(id);
             }
             "session/prompt" => {
@@ -153,6 +160,10 @@ impl State {
                     || self.turn.is_some()
                 {
                     return Err(invalid());
+                }
+                #[cfg(any(windows, target_os = "macos", test))]
+                if let Some(output) = &mut self.output {
+                    output.begin(id);
                 }
                 self.turn = Some(Turn::default());
             }
@@ -267,6 +278,18 @@ impl State {
         if self.closed {
             return Err(invalid());
         }
+        #[cfg(any(windows, target_os = "macos", test))]
+        if let Some(output) = &mut self.output {
+            let running = self
+                .turn
+                .as_ref()
+                .is_some_and(|t| t.started && t.ended.is_none())
+                && self.foreground == Foreground::Running
+                && self.background.quiet();
+            if self.opening.is_none() && bound == Some(session) {
+                output.observe(update, running);
+            }
+        }
         match kind {
             "user_message" | "user_message_chunk" => {
                 if let Some(turn) = &mut self.turn {
@@ -289,6 +312,13 @@ impl State {
                 };
                 let was_pending = !self.background.quiet();
                 self.background.replace(update, session)?;
+                #[cfg(any(windows, target_os = "macos", test))]
+                if !self.background.quiet()
+                    || !matches!(state, Foreground::Running | Foreground::Idle)
+                    || (self.opening.is_none() && self.turn.is_none() && state != Foreground::Idle)
+                {
+                    self.clear_text();
+                }
                 let changed = self.foreground != state;
                 self.foreground = state;
                 if let Some(turn) = &mut self.turn {
@@ -379,6 +409,8 @@ impl State {
     }
 
     pub(super) fn disconnect(&mut self) {
+        #[cfg(any(windows, target_os = "macos", test))]
+        self.clear_text();
         self.failed = true;
     }
 
@@ -435,6 +467,14 @@ impl State {
                 #[cfg(target_os = "linux")]
                 self.history
                     .complete(turn.inserted.as_deref(), turn.interrupt.attempted());
+                #[cfg(any(windows, target_os = "macos", test))]
+                if let Some(output) = &mut self.output {
+                    if let Some(message) = turn.inserted.as_deref() {
+                        output.complete(message, &stop_reason);
+                    } else {
+                        output.hide();
+                    }
+                }
                 events.push(AdapterEvent::ForegroundEnded { stop_reason });
                 self.turn = None;
             }

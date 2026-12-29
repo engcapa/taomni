@@ -153,6 +153,21 @@ fn main() {
     );
     send(r#"{"jsonrpc":"2.0","id":3,"result":{"messageId":"one"}}"#);
     send(
+        r#"{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"root","update":{"sessionUpdate":"agent_message_chunk","messageId":"a","content":{"type":"text","text":"removed content"}}}}"#,
+    );
+    send(
+        r#"{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"root","update":{"sessionUpdate":"agent_thought_chunk","messageId":"a","content":{"type":"text","text":"hidden thought"}}}}"#,
+    );
+    send(
+        r#"{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"root","update":{"sessionUpdate":"agent_message","messageId":"a","content":[{"type":"text","text":"offline reviewed"}]}}}"#,
+    );
+    send(
+        r#"{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"root","update":{"sessionUpdate":"agent_message_chunk","messageId":"b","content":{"type":"text","text":"second line"}}}}"#,
+    );
+    send(
+        r#"{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"root","update":{"sessionUpdate":"agent_message_chunk","messageId":"a","content":{"type":"text","text":" answer"}}}}"#,
+    );
+    send(
         r#"{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"root","update":{"sessionUpdate":"state_update","state":"idle","stopReason":"end_turn","background":[]}}}"#,
     );
     receive("session/close", 4);

@@ -590,7 +590,9 @@ pub(crate) async fn orchestration_pty_review(
 
 #[cfg(target_os = "linux")]
 type AcpDecision = crate::orchestration::acp_actor::control::Request;
-#[cfg(not(target_os = "linux"))]
+#[cfg(any(windows, target_os = "macos"))]
+type AcpDecision = crate::orchestration::acp_actor::output_review::Request;
+#[cfg(not(any(target_os = "linux", windows, target_os = "macos")))]
 type AcpDecision = serde_json::Value;
 
 #[tauri::command]
@@ -599,10 +601,20 @@ pub(crate) async fn orchestration_acp_background(
     state: State<'_, AppState>,
     request: AcpDecision,
 ) -> Result<serde_json::Value, String> {
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(not(any(target_os = "linux", windows, target_os = "macos")))]
     {
         let _ = (window, state, request);
         Err("orch.error.scopeDenied".into())
+    }
+    #[cfg(any(windows, target_os = "macos"))]
+    {
+        use crate::orchestration::acp_actor::output_review;
+        let owner = state.core.orchestration.clone();
+        tauri::async_runtime::spawn_blocking(move || {
+            output_review::execute(&owner, window.label(), request).map_err(|e| e.message_key)
+        })
+        .await
+        .map_err(|_| "orch.error.acpUnsynchronized".to_owned())?
     }
     #[cfg(target_os = "linux")]
     {

@@ -57,7 +57,8 @@ jobs:
           python tests/fixtures/windows-acp-text.py 2>&1 | tee ../evidence/windows-acp-text.log
           grep -F 'orchestration_native_windows_text_lpac_release_and_cleanup ... ok' ../evidence/windows-acp-text.log
           grep -F 'orchestration_native_windows_workspace_lpac_review_and_teardown ... ok' ../evidence/windows-acp-text.log
-          test "$(grep -Fc 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/windows-acp-text.log)" = 2
+          grep -F 'orchestration_native_offline_acp_review_binds_ack_idle_and_physical_stop ... ok' ../evidence/windows-acp-text.log
+          test "$(grep -Fc 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/windows-acp-text.log)" = 3
           grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/windows-acp-text.log
           cargo test --locked -p taomni-profile-locks exact_logon_policy_distinguishes_user_session_and_authentication_id 2>&1 | tee ../evidence/windows-logon-policy.log
           grep -F 'exact_logon_policy_distinguishes_user_session_and_authentication_id ... ok' ../evidence/windows-logon-policy.log
@@ -234,7 +235,8 @@ jobs:
           grep -F 'orchestration_native_macos_signed_wasi_text_release_and_cleanup ... ok' ../evidence/macos-acp.log
           grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/macos-acp.log
           grep -F 'orchestration_native_macos_signed_wasi_workspace_review_and_teardown ... ok' ../evidence/macos-acp.log
-          test "$(grep -Fc 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/macos-acp.log)" = 2
+          grep -F 'orchestration_native_offline_acp_review_binds_ack_idle_and_physical_stop ... ok' ../evidence/macos-acp.log
+          test "$(grep -Fc 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/macos-acp.log)" = 3
       - uses: actions/upload-artifact@v4
         if: always()
         with:

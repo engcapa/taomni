@@ -8,6 +8,12 @@
 //! - v2: separate capability negotiation rejecting v1 masquerading; idle is driven by real-time
 //!   `state_update` notifications rather than v1 prompt return.
 
+#[cfg(any(windows, target_os = "macos", test))]
+#[path = "acp_output_review.rs"]
+pub(crate) mod output_review;
+#[cfg(any(windows, target_os = "macos", test))]
+#[path = "acp_output_wire.rs"]
+mod output_wire;
 #[path = "acp_reader.rs"]
 mod reader;
 #[cfg(target_os = "linux")]
@@ -160,6 +166,14 @@ impl AcpActor {
             pending_permissions: HashMap::new(),
             source_seq: 0,
         }));
+        #[cfg(any(windows, target_os = "macos", test))]
+        if text_only {
+            shared
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .v2
+                .capture_text();
+        }
         #[cfg(target_os = "linux")]
         if let Some(pin) = peer_pin.as_ref().filter(|pin| pin.background_resume()) {
             let mut state = shared.lock().unwrap_or_else(|e| e.into_inner());

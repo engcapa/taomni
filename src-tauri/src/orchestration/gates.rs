@@ -37,6 +37,7 @@ pub(crate) fn is_main_only_event(event: &OrchestrationEvent) -> bool {
             | "model.dispatched"
             | "model.receipt"
             | "model.gemini_reviewed"
+            | "dispatch.acp_text_reviewed"
     ) || (event.event_type.starts_with("approval.") && event.projection["desktopOnly"] == true)
 }
 
@@ -345,6 +346,8 @@ impl OrchestrationStore {
                 "model.artifacts".into(),
                 #[cfg(any(all(windows, target_arch = "x86_64"), target_os = "macos"))]
                 "acp.document".into(),
+                #[cfg(any(all(windows, target_arch = "x86_64"), target_os = "macos"))]
+                "acp.textOutput".into(),
                 #[cfg(any(all(windows, target_arch = "x86_64"), target_os = "macos"))]
                 "acp.workspaceSnapshot".into(),
                 #[cfg(target_os = "linux")]

@@ -1,0 +1,236 @@
+import { invoke } from "@tauri-apps/api/core";
+import { useEffect, useRef, useState } from "react";
+import { confirmAppDialog } from "../../lib/appDialogs";
+import { useT } from "../../lib/i18n";
+import {
+  outputReceipt, outputTarget, sameOutput, validOutput, type OfflineAnswer, type OutputTarget,
+} from "../../lib/orchestration/acpOutput";
+import type { OrchestrationTask } from "../../lib/orchestration/ipc";
+import { useOrchestrationStore } from "../../stores/orchestrationStore";
+import { useVaultStore } from "../../stores/vaultStore";
+import { Button } from "../ui/Button";
+import { useDeadline } from "./FleetApproval";
+
+const command = "orchestration_acp_background";
+const messages = {
+  unavailable: "orchestration.outputUnavailable",
+  expired: "orchestration.outputExpired",
+  accepted: "orchestration.outputAccepted",
+  failed: "orchestration.outputFailed",
+  uncertain: "orchestration.outputUncertain",
+} as const;
+
+type Owner = { generation: string; task: OrchestrationTask; epoch: number };
+
+export function FleetAcpOutput({ generation, task, epoch }: Owner) {
+  const peer = useOrchestrationStore((s) => s.acpV2Peer);
+  const allowed = useOrchestrationStore((s) => s.connected && s.windowLabel === "main"
+    && s.generation === generation && s.capabilities.includes("acp.textOutput")
+    && s.runs.some((run) => run.id === task.runId && run.state === "active"));
+  const unlocked = useVaultStore((s) => s.securityEpoch === epoch
+    && !s.requiresUnlock && s.state !== "locked" && !s.transitionPending);
+  const target = outputTarget(generation, task, peer);
+  return allowed && unlocked && target && peer
+    ? <OutputReview key={JSON.stringify([target, epoch, peer])} target={target} epoch={epoch}
+        name={peer.name} version={peer.version} />
+    : null;
+}
+
+type ReviewProps = { target: OutputTarget; epoch: number; name: string; version: string };
+
+function OutputReview({ target, epoch, name, version }: ReviewProps) {
+  const t = useT();
+  const [answer, setAnswer] = useState<OfflineAnswer>();
+  const [status, setStatus] = useState<keyof typeof messages>();
+  const [busy, setBusy] = useState(false);
+  const expired = useDeadline(answer?.expiresAtMs);
+  const dialog = useRef<AbortController | null>(null);
+  const read = useRef<HTMLButtonElement>(null);
+  const active = useRef(false);
+  const sequence = useRef(0);
+  const pending = useRef<"reading" | "reporting" | null>(null);
+  const reported = status === "accepted" || status === "failed" || status === "uncertain";
+
+  function current(id: number) {
+    const vault = useVaultStore.getState();
+    const fleet = useOrchestrationStore.getState();
+    const selected = fleet.tasks.find((task) => task.id === target.taskId && task.id === fleet.selectedTaskId);
+    const actual = outputTarget(fleet.generation, selected, fleet.acpV2Peer);
+    return active.current && id === sequence.current && !vault.requiresUnlock && !vault.transitionPending
+      && vault.state !== "locked" && vault.securityEpoch === epoch && fleet.connected && fleet.windowLabel === "main"
+      && fleet.capabilities.includes("acp.textOutput") && fleet.acpV2Peer?.name === name
+      && fleet.acpV2Peer.version === version && JSON.stringify(actual) === JSON.stringify(target)
+      && fleet.runs.some((run) => run.id === target.runId && run.state === "active");
+  }
+
+  function discard(reason?: "expired" | "unavailable") {
+    if (pending.current === "reporting") return;
+    sequence.current++;
+    dialog.current?.abort();
+    dialog.current = null;
+    pending.current = null;
+    setAnswer(undefined);
+    setBusy(false);
+    setStatus(reason);
+  }
+
+  useEffect(() => {
+    active.current = true;
+    const hide = () => {
+      if (document.hidden && !reported) discard();
+    };
+    document.addEventListener("visibilitychange", hide);
+    return () => {
+      active.current = false;
+      sequence.current++;
+      dialog.current?.abort();
+      document.removeEventListener("visibilitychange", hide);
+    };
+  }, [reported]);
+
+  useEffect(() => {
+    if (status && document.activeElement === document.body) read.current?.focus({ preventScroll: true });
+  }, [status]);
+
+  useEffect(() => {
+    if (!busy) return;
+    const id = sequence.current;
+    const timer = window.setTimeout(() => {
+      if (!current(id)) return;
+      if (pending.current !== "reporting") {
+        discard("unavailable");
+        return;
+      }
+      // A timed out write may already have committed. Never send it again.
+      sequence.current++;
+      pending.current = null;
+      setBusy(false);
+      setStatus("uncertain");
+    }, 15_000);
+    return () => window.clearTimeout(timer);
+  }, [busy]);
+
+  const request = () => invoke(command, { request: { ...target, action: { type: "readText" } } });
+
+  useEffect(() => {
+    if (!answer) return;
+    if (expired) {
+      discard("expired");
+      return;
+    }
+    const id = sequence.current;
+    let closed = false;
+    let timeout: number | undefined;
+    const check = async () => {
+      if (closed || !current(id)) return;
+      timeout = window.setTimeout(() => {
+        if (!closed && current(id)) discard("unavailable");
+      }, 3000);
+      try {
+        const next = await request();
+        if (closed || !current(id)) return;
+        if (sameOutput(next, answer)) {
+          timer = window.setTimeout(check, 2000);
+          return;
+        }
+      } catch {
+        // A poll without a verified answer also withdraws an open decision.
+      } finally {
+        window.clearTimeout(timeout);
+      }
+      if (!closed && current(id)) discard(Date.now() >= answer.expiresAtMs ? "expired" : "unavailable");
+    };
+    let timer = window.setTimeout(check, 2000);
+    return () => {
+      closed = true;
+      window.clearTimeout(timeout);
+      window.clearTimeout(timer);
+    };
+  }, [answer, expired]);
+
+  async function show() {
+    if (answer || reported || document.hidden || pending.current || !current(sequence.current)) return;
+    const id = ++sequence.current;
+    pending.current = "reading";
+    setStatus(undefined);
+    setBusy(true);
+    try {
+      const reply = await request();
+      if (!current(id)) return;
+      if (validOutput(reply, target)) setAnswer(reply);
+      else setStatus("unavailable");
+    } catch {
+      if (current(id)) setStatus("unavailable");
+    } finally {
+      if (current(id)) {
+        pending.current = null;
+        setBusy(false);
+      }
+    }
+  }
+
+  async function decide(accepted: boolean) {
+    const id = sequence.current;
+    if (!answer || expired || document.hidden || pending.current || dialog.current || !current(id)) return;
+    const controller = new AbortController();
+    dialog.current = controller;
+    const title = t(accepted ? "orchestration.outputAccept" : "orchestration.outputFail");
+    try {
+      const confirmed = await confirmAppDialog({
+        signal: controller.signal, title, confirmLabel: title, danger: true,
+        message: t("orchestration.outputConfirm", { name, version, task: target.taskId }),
+      });
+      if (!confirmed || controller.signal.aborted || !current(id) || document.hidden) return;
+      if (Date.now() >= answer.expiresAtMs) { discard("expired"); return; }
+      pending.current = "reporting";
+      setBusy(true);
+      setAnswer(undefined);
+      const action = { type: "reportText", review: answer.review, confirmed: true, accepted };
+      const reply = await invoke(command, { request: { ...target, action } });
+      if (current(id)) setStatus(outputReceipt(reply, answer, accepted) ? (accepted ? "accepted" : "failed") : "uncertain");
+    } catch {
+      if (current(id)) {
+        setAnswer(undefined);
+        setStatus(pending.current === "reporting" ? "uncertain" : "unavailable");
+      }
+    } finally {
+      if (dialog.current === controller) dialog.current = null;
+      if (current(id)) {
+        pending.current = null;
+        setBusy(false);
+      }
+    }
+  }
+
+  return <fieldset data-testid="fleet-output" disabled={busy} aria-busy={busy}
+    className="min-w-0 space-y-2 rounded border border-[var(--taomni-card-border)] p-3 text-xs">
+    <legend className="font-medium">{t("orchestration.outputTitle")}</legend>
+    <p className="break-words">{t("orchestration.outputPeer", { name, version })}</p>
+    {!reported && <Button ref={read} busy={busy} data-testid="fleet-output-read"
+      onClick={() => {
+        if (answer) discard();
+        else void show();
+      }}>
+      {t(answer ? "orchestration.outputHide" : "orchestration.outputRead")}
+    </Button>}
+    {status && <p role={status === "accepted" || status === "failed" ? "status" : "alert"}
+      data-testid="fleet-output-status">{t(messages[status])}</p>}
+    {answer && !expired && <>
+      <p>{t("orchestration.outputHint", { count: answer.messages.length,
+        time: new Date(answer.expiresAtMs).toLocaleTimeString() })}</p>
+      <ol data-testid="fleet-output-text" className="max-h-64 space-y-2 overflow-auto rounded bg-[var(--taomni-bg)] p-2"
+        tabIndex={0} aria-label={t("orchestration.outputTitle")}>
+        {answer.messages.map((text, i) =>
+          <li key={i}><pre dir="auto" className="whitespace-pre-wrap break-all">{text}</pre></li>)}
+      </ol>
+      <div className="flex flex-wrap gap-2">
+        <Button variant="danger" data-testid="fleet-output-fail" onClick={() => void decide(false)}>
+          {t("orchestration.outputFail")}
+        </Button>
+        <Button data-testid="fleet-output-accept" onClick={() => void decide(true)}>
+          {t("orchestration.outputAccept")}
+        </Button>
+      </div>
+    </>}
+  </fieldset>;
+}

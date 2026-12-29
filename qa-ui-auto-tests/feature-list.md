@@ -18313,6 +18313,30 @@ controls:
   selector: '[data-testid="fleet-acp-file-confirm"]'
   kind: interactive
   optional: true
+- id: fleet-output
+  selector: '[data-testid="fleet-output"]'
+  kind: display
+  optional: true
+- id: fleet-output-read
+  selector: '[data-testid="fleet-output-read"]'
+  kind: interactive
+  optional: true
+- id: fleet-output-text
+  selector: '[data-testid="fleet-output-text"]'
+  kind: display
+  optional: true
+- id: fleet-output-accept
+  selector: '[data-testid="fleet-output-accept"]'
+  kind: interactive
+  optional: true
+- id: fleet-output-fail
+  selector: '[data-testid="fleet-output-fail"]'
+  kind: interactive
+  optional: true
+- id: fleet-output-status
+  selector: '[data-testid="fleet-output-status"]'
+  kind: display
+  optional: true
 - id: fleet-acp-text-approval
   selector: '[data-testid="fleet-acp-text-approval"]'
   kind: display
@@ -20177,6 +20201,8 @@ R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013
 R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中断回滚、原 WAL 保留和冻结历史。完整归档、三端重启与 Windows 句柄需要相同版本的原生回执。
 
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
+
+R611–R615 的 TC-AGENT-153 复核 Windows 和 macOS 离线程序的回答。覆盖主动读取、隐藏、切换任务、键盘取消和缺失报告回执。原生会话、撤权、真实退出与日志另取证。
 
 R606–R610 的 TC-AGENT-152 覆盖归档本人以原留存凭据核对登记缺失但原件仍在的工作树，逐项同意本机比对和保全，拒绝文件变化、别名和冲突，始终保持隔离。Git、Vault、实际记录、卷和原生窗口另取托管证据。
 

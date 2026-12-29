@@ -61,6 +61,19 @@ async fn hosted(name: &str) {
 }
 
 async fn exercise(name: &str, with_document: bool, revoke: bool) {
+    scenario(name, with_document, revoke, None).await
+}
+
+#[tokio::test]
+#[ignore = "requires the original paired offline worker, physical isolation and supervisor"]
+async fn orchestration_native_offline_acp_review_binds_ack_idle_and_physical_stop() {
+    let pin = Pin::configured().unwrap();
+    assert!(pin.workspace_snapshot());
+    scenario(&pin.name, false, false, Some(false)).await;
+    scenario(&pin.name, true, false, Some(true)).await;
+}
+
+async fn scenario(name: &str, with_document: bool, revoke: bool, report: Option<bool>) {
     if revoke {
         assert!(with_document && Pin::configured().unwrap().workspace_snapshot());
     }
@@ -226,7 +239,21 @@ async fn exercise(name: &str, with_document: bool, revoke: bool) {
     let mut accepted = false;
     tokio::time::timeout(Duration::from_secs(15), async {
         loop {
-            match events.recv().await.unwrap().event {
+            let envelope = events.recv().await.unwrap();
+            if report.is_some() {
+                let (_, proof) = runtime
+                    .handle_actor_event(
+                        &dispatch.dispatch_id,
+                        "acp-v2",
+                        &WorkerActor::Acp(actor.clone()),
+                        envelope.clone(),
+                        "main",
+                    )
+                    .await
+                    .unwrap();
+                assert!(proof.is_none());
+            }
+            match envelope.event {
                 AdapterEvent::PromptAccepted { .. } => accepted = true,
                 AdapterEvent::ForegroundEnded { stop_reason } => {
                     assert_eq!(stop_reason, "end_turn");
@@ -321,12 +348,85 @@ async fn exercise(name: &str, with_document: bool, revoke: bool) {
         listener.stop();
         return;
     }
+    if let Some(accepted) = report {
+        let revision: String = owner
+            .store_guard()
+            .unwrap()
+            .conn
+            .query_row(
+                "SELECT CAST(revision AS TEXT) FROM tasks WHERE id=?1",
+                [&dispatch.task_id],
+                |r| r.get(0),
+            )
+            .unwrap();
+        let review = |window: &str, action: Value| {
+            output_review::live::execute_live(
+                &owner,
+                &runtime,
+                window,
+                serde_json::from_value(
+                    json!({"generation":owner.generation(),"runId":dispatch.run_id,
+                    "taskId":dispatch.task_id,"dispatchId":dispatch.dispatch_id,
+                    "revision":revision,"peerRef":peer.binding(),"action":action}),
+                )
+                .unwrap(),
+            )
+        };
+        assert!(review("detached", json!({"type":"readText"})).is_err());
+        let result = review("main", json!({"type":"readText"})).unwrap();
+        assert_eq!(
+            result["messages"],
+            json!(["offline reviewed answer", "second line"])
+        );
+        assert!(!result.to_string().contains("removed content"));
+        assert!(!result.to_string().contains("hidden thought"));
+        let decision = json!({"type":"reportText","review":result["review"],"accepted":accepted,"confirmed":true});
+        assert!(review("detached", decision.clone()).is_err());
+        let receipt = review("main", decision.clone()).unwrap();
+        assert_eq!(receipt["status"], "reportAccepted");
+        assert_eq!(
+            receipt["outcome"],
+            if accepted { "succeeded" } else { "failed" }
+        );
+        assert_eq!(receipt["review"], result["review"]);
+        assert!(!receipt.to_string().contains("offline reviewed answer"));
+        assert!(review("main", decision).is_err());
+        assert_eq!(
+            owner
+                .store_guard()
+                .unwrap()
+                .conn
+                .query_row(
+                    "SELECT state FROM dispatches WHERE id=?1",
+                    [&dispatch.dispatch_id],
+                    |r| r.get::<_, String>(0)
+                )
+                .unwrap(),
+            "stopping"
+        );
+    }
     let proof = runtime
         .stop_and_settle(&dispatch.dispatch_id)
         .await
         .unwrap();
     assert_eq!(proof.exit_code, Some(0));
     assert!(proof.confirmed_exited && proof.pid.is_some());
+    if let Some(accepted) = report {
+        let store = owner.store_guard().unwrap();
+        let (state, outcome): (String, String) = store
+            .conn
+            .query_row(
+                "SELECT state,outcome FROM dispatches WHERE id=?1",
+                [&dispatch.dispatch_id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!(state, "settled");
+        assert_eq!(outcome, if accepted { "succeeded" } else { "failed" });
+        assert_eq!(store.conn.query_row(
+            "SELECT count(*) FROM events WHERE instr(projection_json,'offline reviewed answer')>0
+              OR instr(projection_json,'hidden thought')>0",[],|r|r.get::<_,u32>(0)).unwrap(),0);
+    }
     assert!(!lease.exists());
     #[cfg(windows)]
     assert!(!stage.exists());

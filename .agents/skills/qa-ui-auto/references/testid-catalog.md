@@ -4412,6 +4412,12 @@
 - `[data-testid="fleet-acp-workspace-memory"]` — display [optional] — F-WS-6.fleet-acp-workspace-memory
 - `[data-testid="fleet-acp-workspace-confirm"]` — interactive [optional] — F-WS-6.fleet-acp-workspace-confirm
 - `[data-testid="fleet-acp-file-confirm"]` — interactive [optional] — F-WS-6.fleet-acp-file-confirm
+- `[data-testid="fleet-output"]` — display [optional] — F-WS-6.fleet-output
+- `[data-testid="fleet-output-read"]` — interactive [optional] — F-WS-6.fleet-output-read
+- `[data-testid="fleet-output-text"]` — display [optional] — F-WS-6.fleet-output-text
+- `[data-testid="fleet-output-accept"]` — interactive [optional] — F-WS-6.fleet-output-accept
+- `[data-testid="fleet-output-fail"]` — interactive [optional] — F-WS-6.fleet-output-fail
+- `[data-testid="fleet-output-status"]` — display [optional] — F-WS-6.fleet-output-status
 - `[data-testid="fleet-acp-text-approval"]` — display [optional] — F-WS-6.fleet-acp-text-approval
 - `[data-testid="fleet-acp-peer"]` — display [optional] — F-WS-6.fleet-acp-peer
 - `[data-testid="fleet-pty-interrupted-exit"]` — display [optional] — F-WS-6.fleet-pty-interrupted-exit

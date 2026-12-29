@@ -1,0 +1,697 @@
+id: TC-AGENT-153
+title: Read and report an offline ACP answer on its original task
+description: The main window shows inert text on request, withdraws it on navigation, and collects a separate decision. Browser
+  previews have no live actor and must never return a successful report.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 160
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=acp-text&output=1
+- vault_first_run: qa-agent-153
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- press:
+    selector: '[data-testid="fleet-task-item-T-141"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-output-read"]'
+- assert_text:
+    selector: '[data-testid="fleet-output"]'
+    contains: offline-example 1.0
+- assert_not_visible: '[data-testid="fleet-output-text"]'
+- assert_not_visible: '[data-testid="fleet-output-accept"]'
+- assert_not_visible: '[data-testid="fleet-output-fail"]'
+- press:
+    selector: '[data-testid="fleet-output-read"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-output-text"]'
+- assert_text:
+    selector: '[data-testid="fleet-output-text"]'
+    contains: Offline example <b>plain text</b>
+- assert_text:
+    selector: '[data-testid="fleet-output-text"]'
+    contains: Two public entries matched.
+- assert_text:
+    selector: '[data-testid="fleet-output"]'
+    contains: Treat this text as untrusted
+- assert_text:
+    selector: '[data-testid="fleet-output-read"]'
+    contains: Hide answer
+- assert_enabled: '[data-testid="fleet-output-accept"]'
+- assert_enabled: '[data-testid="fleet-output-fail"]'
+- press:
+    selector: '[data-testid="fleet-output-read"]'
+    key: Space
+- assert_not_visible: '[data-testid="fleet-output-text"]'
+- assert_not_visible: '[data-testid="fleet-output-accept"]'
+- press:
+    selector: '[data-testid="fleet-output-read"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-output-text"]'
+- assert_text:
+    selector: '[data-testid="fleet-output-text"]'
+    contains: Offline example <b>plain text</b>
+- assert_text:
+    selector: '[data-testid="fleet-output-text"]'
+    contains: Two public entries matched.
+- assert_text:
+    selector: '[data-testid="fleet-output"]'
+    contains: Treat this text as untrusted
+- assert_text:
+    selector: '[data-testid="fleet-output-read"]'
+    contains: Hide answer
+- assert_enabled: '[data-testid="fleet-output-accept"]'
+- assert_enabled: '[data-testid="fleet-output-fail"]'
+- press:
+    selector: '[data-testid="fleet-output-fail"]'
+    key: Enter
+- wait_for: '[data-testid="confirm-dialog-cancel"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: T-141
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: offline-example 1.0
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: discard the answer
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- press:
+    selector: '[data-testid="confirm-dialog-cancel"]'
+    key: Escape
+- assert_not_visible: '[data-testid="confirm-dialog-confirm"]'
+- assert_focus_on: '[data-testid="fleet-output-fail"]'
+- assert_text:
+    selector: '[data-testid="fleet-output-text"]'
+    contains: Two public entries matched.
+- press:
+    selector: '[data-testid="fleet-task-item-T-142"]'
+    key: Enter
+- assert_not_visible: '[data-testid="fleet-output"]'
+- press:
+    selector: '[data-testid="fleet-task-item-T-141"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-output-read"]'
+- assert_not_visible: '[data-testid="fleet-output-text"]'
+- press:
+    selector: '[data-testid="fleet-output-read"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-output-text"]'
+- assert_text:
+    selector: '[data-testid="fleet-output-text"]'
+    contains: Offline example <b>plain text</b>
+- assert_text:
+    selector: '[data-testid="fleet-output-text"]'
+    contains: Two public entries matched.
+- assert_text:
+    selector: '[data-testid="fleet-output"]'
+    contains: Treat this text as untrusted
+- assert_text:
+    selector: '[data-testid="fleet-output-read"]'
+    contains: Hide answer
+- assert_enabled: '[data-testid="fleet-output-accept"]'
+- assert_enabled: '[data-testid="fleet-output-fail"]'
+- press:
+    selector: '[data-testid="fleet-output-accept"]'
+    key: Enter
+- wait_for: '[data-testid="confirm-dialog-cancel"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: T-141
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: offline-example 1.0
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: discard the answer
+- click: '[data-testid="confirm-dialog-confirm"]'
+- wait_for: '[data-testid="fleet-output-status"]'
+- assert_text:
+    selector: '[data-testid="fleet-output-status"]'
+    contains: could not be verified
+- assert_not_visible: '[data-testid="fleet-output-text"]'
+- assert_not_visible: '[data-testid="fleet-output-accept"]'
+- assert_not_visible: '[data-testid="fleet-output-fail"]'
+- assert_not_visible: '[data-testid="fleet-output-read"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=acp-macos&workspace=1&output=1
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- press:
+    selector: '[data-testid="fleet-task-item-T-141"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-output-read"]'
+- assert_text:
+    selector: '[data-testid="fleet-output"]'
+    contains: wasi-example 1.0
+- assert_not_visible: '[data-testid="fleet-output-text"]'
+- assert_not_visible: '[data-testid="fleet-output-accept"]'
+- assert_not_visible: '[data-testid="fleet-output-fail"]'
+- press:
+    selector: '[data-testid="fleet-output-read"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-output-text"]'
+- assert_text:
+    selector: '[data-testid="fleet-output-text"]'
+    contains: Offline example <b>plain text</b>
+- assert_text:
+    selector: '[data-testid="fleet-output-text"]'
+    contains: Two public entries matched.
+- assert_text:
+    selector: '[data-testid="fleet-output"]'
+    contains: Treat this text as untrusted
+- assert_text:
+    selector: '[data-testid="fleet-output-read"]'
+    contains: Hide answer
+- assert_enabled: '[data-testid="fleet-output-accept"]'
+- assert_enabled: '[data-testid="fleet-output-fail"]'
+- press:
+    selector: '[data-testid="fleet-output-read"]'
+    key: Space
+- assert_not_visible: '[data-testid="fleet-output-text"]'
+- assert_not_visible: '[data-testid="fleet-output-accept"]'
+- press:
+    selector: '[data-testid="fleet-output-read"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-output-text"]'
+- assert_text:
+    selector: '[data-testid="fleet-output-text"]'
+    contains: Offline example <b>plain text</b>
+- assert_text:
+    selector: '[data-testid="fleet-output-text"]'
+    contains: Two public entries matched.
+- assert_text:
+    selector: '[data-testid="fleet-output"]'
+    contains: Treat this text as untrusted
+- assert_text:
+    selector: '[data-testid="fleet-output-read"]'
+    contains: Hide answer
+- assert_enabled: '[data-testid="fleet-output-accept"]'
+- assert_enabled: '[data-testid="fleet-output-fail"]'
+- press:
+    selector: '[data-testid="fleet-output-accept"]'
+    key: Enter
+- wait_for: '[data-testid="confirm-dialog-cancel"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: T-141
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: wasi-example 1.0
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: discard the answer
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- press:
+    selector: '[data-testid="confirm-dialog-cancel"]'
+    key: Escape
+- assert_not_visible: '[data-testid="confirm-dialog-confirm"]'
+- assert_focus_on: '[data-testid="fleet-output-accept"]'
+- assert_text:
+    selector: '[data-testid="fleet-output-text"]'
+    contains: Two public entries matched.
+- press:
+    selector: '[data-testid="fleet-task-item-T-142"]'
+    key: Enter
+- assert_not_visible: '[data-testid="fleet-output"]'
+- press:
+    selector: '[data-testid="fleet-task-item-T-141"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-output-read"]'
+- assert_not_visible: '[data-testid="fleet-output-text"]'
+- press:
+    selector: '[data-testid="fleet-output-read"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-output-text"]'
+- assert_text:
+    selector: '[data-testid="fleet-output-text"]'
+    contains: Offline example <b>plain text</b>
+- assert_text:
+    selector: '[data-testid="fleet-output-text"]'
+    contains: Two public entries matched.
+- assert_text:
+    selector: '[data-testid="fleet-output"]'
+    contains: Treat this text as untrusted
+- assert_text:
+    selector: '[data-testid="fleet-output-read"]'
+    contains: Hide answer
+- assert_enabled: '[data-testid="fleet-output-accept"]'
+- assert_enabled: '[data-testid="fleet-output-fail"]'
+- press:
+    selector: '[data-testid="fleet-output-fail"]'
+    key: Enter
+- wait_for: '[data-testid="confirm-dialog-cancel"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: T-141
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: wasi-example 1.0
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: discard the answer
+- click: '[data-testid="confirm-dialog-confirm"]'
+- wait_for: '[data-testid="fleet-output-status"]'
+- assert_text:
+    selector: '[data-testid="fleet-output-status"]'
+    contains: could not be verified
+- assert_not_visible: '[data-testid="fleet-output-text"]'
+- assert_not_visible: '[data-testid="fleet-output-accept"]'
+- assert_not_visible: '[data-testid="fleet-output-fail"]'
+- assert_not_visible: '[data-testid="fleet-output-read"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Check offline-example text visibility, keyboard controls and cancellation on the original task.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    - UI-DLG-06
+    - UI-BTN-04
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 12
+    - 20
+    - 23
+    - 31
+    - 37
+    checkpoints:
+    - step: 3
+      expectation: The isolated test desktop is ready.
+    - step: 5
+      expectation: The original task is listed.
+    - step: 7
+      expectation: The original idle task offers a private read.
+    - step: 8
+      expectation: The selected offline program and version are visible.
+    - step: 9
+      expectation: Text is hidden until the user asks to read it.
+    - step: 10
+      expectation: No result can be accepted yet.
+    - step: 11
+      expectation: Reporting failure requires reading the answer too.
+    - step: 13
+      expectation: Only the requested messages appear.
+    - step: 14
+      expectation: Markup stays literal.
+    - step: 15
+      expectation: The second message is separately retained.
+    - step: 16
+      expectation: The user sees the trust boundary and expiry notice.
+    - step: 17
+      expectation: The same control can hide the answer.
+    - step: 18
+      expectation: Acceptance becomes available.
+    - step: 19
+      expectation: Reporting failure is a separate action.
+    - step: 21
+      expectation: The text can be hidden without making a decision.
+    - step: 22
+      expectation: Both decision controls close with the answer.
+    - step: 24
+      expectation: Only the requested messages appear.
+    - step: 25
+      expectation: Markup stays literal.
+    - step: 26
+      expectation: The second message is separately retained.
+    - step: 27
+      expectation: The user sees the trust boundary and expiry notice.
+    - step: 28
+      expectation: The same control can hide the answer.
+    - step: 29
+      expectation: Acceptance becomes available.
+    - step: 30
+      expectation: Reporting failure is a separate action.
+    - step: 32
+      expectation: Report submission needs a separate decision.
+    - step: 33
+      expectation: The modal keeps the original task.
+    - step: 34
+      expectation: The modal keeps the exact offline program.
+    - step: 35
+      expectation: The irreversible effect on the local text is explained.
+    - step: 36
+      expectation: The safe choice receives initial focus.
+    - step: 38
+      expectation: The original confirmation closes.
+    - step: 39
+      expectation: Focus returns to the initiating control.
+    - step: 40
+      expectation: Cancelling keeps the verified original answer.
+    results:
+    - 3
+    - 5
+    - 7
+    - 8
+    - 9
+    - 10
+    - 11
+    - 13
+    - 14
+    - 15
+    - 16
+    - 17
+    - 18
+    - 19
+    - 21
+    - 22
+    - 24
+    - 25
+    - 26
+    - 27
+    - 28
+    - 29
+    - 30
+    - 32
+    - 33
+    - 34
+    - 35
+    - 36
+    - 38
+    - 39
+    - 40
+  - id: R2
+    requirement: Withhold the old text across task changes and reject an unverifiable output-accept receipt.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    - UI-DLG-06
+    - UI-BTN-04
+    actions:
+    - 41
+    - 43
+    - 46
+    - 54
+    - 59
+    checkpoints:
+    - step: 42
+      expectation: The private controls disappear on the other task.
+    - step: 44
+      expectation: Returning to the original task offers a new read.
+    - step: 45
+      expectation: No earlier text is restored automatically.
+    - step: 47
+      expectation: Only the requested messages appear.
+    - step: 48
+      expectation: Markup stays literal.
+    - step: 49
+      expectation: The second message is separately retained.
+    - step: 50
+      expectation: The user sees the trust boundary and expiry notice.
+    - step: 51
+      expectation: The same control can hide the answer.
+    - step: 52
+      expectation: Acceptance becomes available.
+    - step: 53
+      expectation: Reporting failure is a separate action.
+    - step: 55
+      expectation: Report submission needs a separate decision.
+    - step: 56
+      expectation: The modal keeps the original task.
+    - step: 57
+      expectation: The modal keeps the exact offline program.
+    - step: 58
+      expectation: The irreversible effect on the local text is explained.
+    - step: 60
+      expectation: No native report receipt exists in a browser.
+    - step: 61
+      expectation: Do not imply a successful report or worker exit.
+    - step: 62
+      expectation: The reviewed answer is no longer visible.
+    - step: 63
+      expectation: No repeated acceptance is offered.
+    - step: 64
+      expectation: No alternate decision can be sent on this receipt.
+    - step: 65
+      expectation: The ambiguous report cannot trigger a retry.
+    - step: 66
+      expectation: The complete renderer flow stays usable.
+    results:
+    - 42
+    - 44
+    - 45
+    - 47
+    - 48
+    - 49
+    - 50
+    - 51
+    - 52
+    - 53
+    - 55
+    - 56
+    - 57
+    - 58
+    - 60
+    - 61
+    - 62
+    - 63
+    - 64
+    - 65
+    - 66
+  - id: R3
+    requirement: Check wasi-example text visibility, keyboard controls and cancellation on the original task.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    - UI-DLG-06
+    - UI-BTN-04
+    actions:
+    - 67
+    - 69
+    - 71
+    - 77
+    - 85
+    - 88
+    - 96
+    - 102
+    checkpoints:
+    - step: 68
+      expectation: The isolated test desktop is ready.
+    - step: 70
+      expectation: The original task is listed.
+    - step: 72
+      expectation: The original idle task offers a private read.
+    - step: 73
+      expectation: The selected offline program and version are visible.
+    - step: 74
+      expectation: Text is hidden until the user asks to read it.
+    - step: 75
+      expectation: No result can be accepted yet.
+    - step: 76
+      expectation: Reporting failure requires reading the answer too.
+    - step: 78
+      expectation: Only the requested messages appear.
+    - step: 79
+      expectation: Markup stays literal.
+    - step: 80
+      expectation: The second message is separately retained.
+    - step: 81
+      expectation: The user sees the trust boundary and expiry notice.
+    - step: 82
+      expectation: The same control can hide the answer.
+    - step: 83
+      expectation: Acceptance becomes available.
+    - step: 84
+      expectation: Reporting failure is a separate action.
+    - step: 86
+      expectation: The text can be hidden without making a decision.
+    - step: 87
+      expectation: Both decision controls close with the answer.
+    - step: 89
+      expectation: Only the requested messages appear.
+    - step: 90
+      expectation: Markup stays literal.
+    - step: 91
+      expectation: The second message is separately retained.
+    - step: 92
+      expectation: The user sees the trust boundary and expiry notice.
+    - step: 93
+      expectation: The same control can hide the answer.
+    - step: 94
+      expectation: Acceptance becomes available.
+    - step: 95
+      expectation: Reporting failure is a separate action.
+    - step: 97
+      expectation: Report submission needs a separate decision.
+    - step: 98
+      expectation: The modal keeps the original task.
+    - step: 99
+      expectation: The modal keeps the exact offline program.
+    - step: 100
+      expectation: The irreversible effect on the local text is explained.
+    - step: 101
+      expectation: The safe choice receives initial focus.
+    - step: 103
+      expectation: The original confirmation closes.
+    - step: 104
+      expectation: Focus returns to the initiating control.
+    - step: 105
+      expectation: Cancelling keeps the verified original answer.
+    results:
+    - 68
+    - 70
+    - 72
+    - 73
+    - 74
+    - 75
+    - 76
+    - 78
+    - 79
+    - 80
+    - 81
+    - 82
+    - 83
+    - 84
+    - 86
+    - 87
+    - 89
+    - 90
+    - 91
+    - 92
+    - 93
+    - 94
+    - 95
+    - 97
+    - 98
+    - 99
+    - 100
+    - 101
+    - 103
+    - 104
+    - 105
+  - id: R4
+    requirement: Withhold the old text across task changes and reject an unverifiable output-fail receipt.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    - UI-DLG-06
+    - UI-BTN-04
+    actions:
+    - 106
+    - 108
+    - 111
+    - 119
+    - 124
+    checkpoints:
+    - step: 107
+      expectation: The private controls disappear on the other task.
+    - step: 109
+      expectation: Returning to the original task offers a new read.
+    - step: 110
+      expectation: No earlier text is restored automatically.
+    - step: 112
+      expectation: Only the requested messages appear.
+    - step: 113
+      expectation: Markup stays literal.
+    - step: 114
+      expectation: The second message is separately retained.
+    - step: 115
+      expectation: The user sees the trust boundary and expiry notice.
+    - step: 116
+      expectation: The same control can hide the answer.
+    - step: 117
+      expectation: Acceptance becomes available.
+    - step: 118
+      expectation: Reporting failure is a separate action.
+    - step: 120
+      expectation: Report submission needs a separate decision.
+    - step: 121
+      expectation: The modal keeps the original task.
+    - step: 122
+      expectation: The modal keeps the exact offline program.
+    - step: 123
+      expectation: The irreversible effect on the local text is explained.
+    - step: 125
+      expectation: No native report receipt exists in a browser.
+    - step: 126
+      expectation: Do not imply a successful report or worker exit.
+    - step: 127
+      expectation: The reviewed answer is no longer visible.
+    - step: 128
+      expectation: No repeated acceptance is offered.
+    - step: 129
+      expectation: No alternate decision can be sent on this receipt.
+    - step: 130
+      expectation: The ambiguous report cannot trigger a retry.
+    - step: 131
+      expectation: The complete renderer flow stays usable.
+    results:
+    - 107
+    - 109
+    - 110
+    - 112
+    - 113
+    - 114
+    - 115
+    - 116
+    - 117
+    - 118
+    - 120
+    - 121
+    - 122
+    - 123
+    - 125
+    - 126
+    - 127
+    - 128
+    - 129
+    - 130
+    - 131
+  visual:
+  - check: Review independent message blocks, expiry, switching and focus return in both languages
+    method: manual
+    reason: Exercise long Unicode text, minimum and maximum font sizes, light and dark themes, keyboard navigation and a cancelled
+      modal. Confirm that hiding the window, changing task or locking the Vault hides the text without disturbing editable fields
+      or IME elsewhere.
+  native:
+  - check: Validate the real offline worker on Windows x64 LPAC
+    method: external
+    reason: Require orchestration_native_offline_acp_review_binds_ack_idle_and_physical_stop with matching binaries. Confirm only
+      the last replacement, the original approval, native identity and turn, no outbound content, original process exit, private
+      cleanup and redacted audit. Separately verify both decisions, revoked authority, duplicate frames, expired answer and loss
+      of the exit receipt in the actual main window.
+  - check: Validate the real offline worker on macOS App Sandbox and WASI on each supported architecture
+    method: external
+    reason: Require orchestration_native_offline_acp_review_binds_ack_idle_and_physical_stop with matching binaries. Confirm only
+      the last replacement, the original approval, native identity and turn, no outbound content, original process exit, private
+      cleanup and redacted audit. Separately verify both decisions, revoked authority, duplicate frames, expired answer and loss
+      of the exit receipt in the actual main window.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-BTN-01
+- UI-BTN-04
+- UI-DLG-06
+- UI-I18N-01
+- UI-KEY-01
+- UI-PAT-06

@@ -1,0 +1,219 @@
+//! Review an offline result on its original live connection. The command
+//! never starts a worker or emits a protocol message. A personal report
+//! requests a stop; the supervisor still needs the original exit proof.
+use super::v2::output::Complete;
+use crate::orchestration::{
+    acp_peer::Pin,
+    actor_event_cursor::ActorEventCursor,
+    contract::{ErrorCode, OrchestrationError, WorkerDoneParams, WorkerOutcome},
+    grant_lineage,
+    scheduler::{ClaimedDispatch, store_msg_err},
+    service::OrchestrationService,
+    store::{OrchestrationStore, now_ms},
+};
+use rusqlite::params;
+use serde::Deserialize;
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+
+const COMMAND: &str = "orchestration_acp_background";
+type Result<T> = std::result::Result<T, OrchestrationError>;
+
+fn denied() -> OrchestrationError {
+    OrchestrationError::new(
+        ErrorCode::ScopeDenied,
+        false,
+        "orch.error.acpUnsynchronized",
+    )
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub(crate) struct Request {
+    generation: String,
+    run_id: String,
+    task_id: String,
+    dispatch_id: String,
+    peer_ref: String,
+    revision: String,
+    action: Action,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, tag = "type", rename_all = "camelCase")]
+enum Action {
+    ReadText {},
+    ReportText {
+        review: String,
+        accepted: bool,
+        confirmed: bool,
+    },
+}
+
+pub(super) struct Source<'a> {
+    pub claim: &'a ClaimedDispatch,
+    pub pin: &'a Pin,
+    pub session: &'a str,
+    pub cursor: &'a ActorEventCursor,
+    pub vault: u64,
+}
+
+impl Source<'_> {
+    fn ticket(
+        &self,
+        s: &OrchestrationStore,
+        owner: &OrchestrationService,
+        window: &str,
+        request: &Request,
+        answer: &Complete<'_>,
+    ) -> Result<String> {
+        let c = self.claim;
+        let turn = format!("acp-{}", answer.prompt);
+        if window != "main"
+            || owner.generation() != request.generation
+            || s.generation() != owner.generation()
+            || !owner.is_primary_writer()
+            || owner.is_vault_locked()
+            || owner.vault_epoch() != self.vault
+            || c.run_id != request.run_id
+            || c.task_id != request.task_id
+            || c.dispatch_id != request.dispatch_id
+            || c.epoch != 1
+            || c.attempt_seq != 1
+            || !self.pin.text_only()
+            || self.pin.binding() != request.peer_ref
+            || !self.cursor.ended(1, self.session, &turn)
+            || now_ms() >= answer.expires
+        {
+            return Err(denied());
+        }
+        self.pin.verify_text_plan(s, &c.task_id, "acp-v2")?;
+        let grant = grant_lineage::dispatch_binding(s, &c.run_id, &c.dispatch_id, now_ms())?;
+        let valid:bool=s.conn.query_row(
+            "SELECT EXISTS(
+               SELECT 1 FROM dispatches d JOIN tasks t ON t.id=d.task_id
+                JOIN runs r ON r.id=t.run_id JOIN sessions a ON a.dispatch_id=d.id AND a.id='sess-'||d.id
+                JOIN reservation_turn_links l ON l.dispatch_id=d.id AND l.reservation_turn_id='turn-1'
+               WHERE d.id=?1 AND t.id=?2 AND r.id=?3 AND t.active_dispatch_id=d.id
+                 AND t.state='running' AND CAST(t.revision AS TEXT)=?4 AND d.state='active'
+                 AND d.agent_id='acp-v2' AND d.attempt_seq=1 AND d.epoch=1 AND d.fenced_at IS NULL
+                 AND d.slot_held=0 AND d.environment_id='local' AND d.submission='accepted'
+                 AND r.coordinator_principal='desktop-human' AND r.state='active'
+                 AND a.provider='acp' AND a.version=?5 AND a.native_session_ref=?6 AND l.native_turn_id=?7
+                 AND a.submission='accepted' AND a.liveness='live' AND a.foreground_state='idle'
+                 AND a.context_generation=d.epoch
+                 AND NOT EXISTS(SELECT 1 FROM sessions x WHERE x.dispatch_id=d.id AND x.id!=a.id)
+                 AND NOT EXISTS(SELECT 1 FROM resume_queue q WHERE q.dispatch_id=d.id)
+                 AND NOT EXISTS(SELECT 1 FROM questions q WHERE q.dispatch_id=d.id AND q.status='open')
+                 AND NOT EXISTS(SELECT 1 FROM approvals p WHERE p.dispatch_id=d.id AND p.state='open'))",
+            params![c.dispatch_id,c.task_id,c.run_id,request.revision,self.pin.version,self.session,turn],
+            |r|r.get(0)
+        ).map_err(|_|denied())?;
+        if !valid {
+            return Err(denied());
+        }
+        // No digest of answer text is written to events or audit records.
+        // The private nonce belongs to just one sealed immutable capture.
+        Ok(hex::encode(Sha256::digest(
+            json!([
+                "taomni.acp.offline.answer.v1",
+                owner.instance_id(),
+                request.generation,
+                self.vault,
+                c.run_id,
+                c.task_id,
+                c.dispatch_id,
+                request.peer_ref,
+                request.revision,
+                self.session,
+                grant,
+                turn,
+                answer.message,
+                answer.nonce,
+                answer.expires
+            ])
+            .to_string(),
+        )))
+    }
+
+    pub(super) fn read(
+        &self,
+        s: &OrchestrationStore,
+        owner: &OrchestrationService,
+        window: &str,
+        request: &Request,
+        answer: Complete<'_>,
+    ) -> Result<Value> {
+        let review = self.ticket(s, owner, window, request, &answer)?;
+        if !matches!(request.action, Action::ReadText {}) || answer.parts.is_empty() {
+            return Err(denied());
+        }
+        let _guard = owner.authority_guard(COMMAND, self.vault)?;
+        Ok(
+            json!({"generation":request.generation,"runId":request.run_id,
+            "taskId":request.task_id,"dispatchId":request.dispatch_id,"revision":request.revision,
+            "peerRef":request.peer_ref,"status":"textReady","messages":answer.parts,"review":review,
+            "expiresAtMs":answer.expires}),
+        )
+    }
+
+    pub(super) fn finish(
+        &self,
+        s: &mut OrchestrationStore,
+        owner: &OrchestrationService,
+        window: &str,
+        request: &Request,
+        answer: Complete<'_>,
+    ) -> Result<Value> {
+        let Action::ReportText {
+            review,
+            accepted,
+            confirmed: true,
+        } = &request.action
+        else {
+            return Err(denied());
+        };
+        if s.conn.is_autocommit() || &self.ticket(s, owner, window, request, &answer)? != review {
+            return Err(denied());
+        }
+        let now = now_ms();
+        if now >= answer.expires {
+            return Err(denied());
+        }
+        let (mut receipt, _) = s.worker_done(
+            &WorkerDoneParams {
+                task_id: request.task_id.clone(),
+                dispatch_id: request.dispatch_id.clone(),
+                revision: request.revision.clone(),
+                outcome: if *accepted {
+                    WorkerOutcome::Succeeded
+                } else {
+                    WorkerOutcome::Failed
+                },
+                evidence_refs: vec![format!("acp-output:{}", uuid::Uuid::new_v4())],
+            },
+            now,
+        )?;
+        s.append_event(
+            Some(&request.run_id),
+            &request.dispatch_id,
+            self.claim.epoch,
+            "dispatch.acp_text_reviewed",
+            &json!({"accepted":accepted,"messageCount":answer.parts.len()}),
+            now,
+        )
+        .map_err(|e| store_msg_err(&e))?;
+        receipt["generation"] = json!(request.generation);
+        receipt["runId"] = json!(request.run_id);
+        receipt["revision"] = json!(request.revision);
+        receipt["peerRef"] = json!(request.peer_ref);
+        receipt["review"] = json!(review);
+        Ok(receipt)
+    }
+}
+
+#[cfg(any(windows, target_os = "macos"))]
+#[path = "acp_output_live.rs"]
+pub(super) mod live;
+#[cfg(any(windows, target_os = "macos"))]
+pub(crate) use live::execute;

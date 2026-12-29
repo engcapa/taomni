@@ -28,6 +28,10 @@ pub(super) fn start(
                 Ok(LineRead::Truncated) | Err(_) => break,
                 Ok(LineRead::Line) => {
                     let val = if v2 {
+                        #[cfg(any(windows, target_os = "macos", test))]
+                        if text_only && !output_wire::unique(&buf) {
+                            break;
+                        }
                         // Do not resume after a protocol or framing error.
                         let Ok(value) = serde_json::from_slice::<Value>(&buf) else {
                             break;

@@ -166,6 +166,11 @@ pub extern "C" fn _start() {
         r#"{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"root","update":{"sessionUpdate":"user_message","messageId":"one"}}}
 {"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"root","update":{"sessionUpdate":"state_update","state":"running","background":[]}}}
 {"jsonrpc":"2.0","id":3,"result":{"messageId":"one"}}
+{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"root","update":{"sessionUpdate":"agent_message_chunk","messageId":"a","content":{"type":"text","text":"removed content"}}}}
+{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"root","update":{"sessionUpdate":"agent_thought_chunk","messageId":"a","content":{"type":"text","text":"hidden thought"}}}}
+{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"root","update":{"sessionUpdate":"agent_message","messageId":"a","content":[{"type":"text","text":"offline reviewed"}]}}}
+{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"root","update":{"sessionUpdate":"agent_message_chunk","messageId":"b","content":{"type":"text","text":"second line"}}}}
+{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"root","update":{"sessionUpdate":"agent_message_chunk","messageId":"a","content":{"type":"text","text":" answer"}}}}
 {"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"root","update":{"sessionUpdate":"state_update","state":"idle","stopReason":"end_turn","background":[]}}}
 "#,
     );

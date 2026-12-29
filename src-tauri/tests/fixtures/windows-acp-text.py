@@ -50,6 +50,10 @@ def main():
                             "orchestration_native_windows_workspace_lpac_review_and_teardown",
                             "--", "--ignored", "--test-threads=1", "--show-output"],
                            check=True, env=env, timeout=300)
+            subprocess.run(["cargo", "test", "--locked", "--lib",
+                            "orchestration_native_offline_acp_review_binds_ack_idle_and_physical_stop",
+                            "--", "--ignored", "--test-threads=1", "--show-output"],
+                           check=True, env=env, timeout=300)
         finally:
             if os.path.samestat(original, sibling.stat(follow_symlinks=False)):
                 sibling.unlink()

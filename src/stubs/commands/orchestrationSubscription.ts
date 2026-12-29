@@ -43,6 +43,7 @@ export function subscriptionFixture(
   const approvalDelivery = claudeResident || codexResident || fixture === "acp-resident";
   const mac = fixture === "acp-macos";
   const textOnly = fixture === "acp-text" || mac;
+  const output = textOnly && new URLSearchParams(location.search).get("output") === "1";
   const workspace = textOnly && new URLSearchParams(location.search).get("workspace") === "1";
   const textPeer = (workspace ? (mac ? "8" : "9") : mac ? "e" : "d").repeat(64);
   const ptyReview = fixture === "pty-review" || fixture === "pty-follow";
@@ -99,6 +100,7 @@ export function subscriptionFixture(
   }
   if (fixture === "approval-queue") addDocumentReview(state.approvals);
   const activeSlots = state.tasks.filter((t) => !(ptyExit && ["T-141", "T-142", "T-143"].includes(t.id))
+    && !(output && t.id === "T-141")
     && (t.state === "running" || (approvalDelivery && t.id === "T-142"))).length;
   const snapshot: OrchestrationSubscriptionSnapshot = {
     subscriptionId: `sub-browser-${Date.now()}`,
@@ -107,6 +109,7 @@ export function subscriptionFixture(
     // provider dispatch or mobile authority.
     ...((recovery || job || databaseReview || fixture === "history-index" || fixture === "checkpoint-quota" || fixture === "run-tools" || fixture === "frozen-run" || fixture === "acp-peer" || textOnly || ptyReview)
       ? { windowLabel: "main", capabilities: ["run.tools", "run.plan", "document.proposals", ...(directory ? ["fs.list"] : []), ...(branches ? ["git.list_branches"] : []),
+        ...(output ? ["acp.textOutput"] : []),
         ...(prChecks ? ["pr.checks"] : []),
         ...(prChecks && new URLSearchParams(location.search).get("prRefresh") === "1"
           ? ["pr.refresh", ...(new URLSearchParams(location.search).get("feedback") === "1" ? ["pr.feedback"] : []),
@@ -198,6 +201,10 @@ export function subscriptionFixture(
       ...(fixture === "frozen-run" && task.id === "T-141"
         ? { state: "failed" as const, dispatchState: "fenced" as const, failureReason: "EXIT_UNVERIFIED" } : {}),
       slotHeld: task.state === "running" && !(fixture === "gemini-result" && task.id === "T-141"),
+      ...(output && task.id === "T-141" ? {
+        agentId: "acp-v2", requestedScope: ["worktree:read"], acpOutputPeerRef: textPeer,
+        planOnly: false, revision: "4", dispatchState: "active" as const, slotHeld: false,
+      } : {}),
       ...(approvalDelivery && ["T-141", "T-142", "T-143"].includes(task.id) ? {
         agentId: claudeResident ? "Claude Code" : codexResident ? "Codex" : "ACP · Gemini", state: "running" as const, uiKind: "work" as const,
         dispatchState: "active" as const, slotHeld: true, attemptCount: 1,

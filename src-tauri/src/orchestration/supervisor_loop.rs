@@ -17,7 +17,7 @@ use tokio::sync::Notify;
 use tokio_util::sync::CancellationToken;
 
 pub struct RuntimeSupervisorHandle {
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", windows, target_os = "macos"))]
     runtime: std::sync::Weak<OrchestrationSupervisor>,
     stop: Arc<AtomicBool>,
     wake: Arc<Notify>,
@@ -43,7 +43,7 @@ impl RuntimeSupervisorHandle {
                 .with_provider_binaries(codex_binary, acp_binary),
         );
 
-        #[cfg(target_os = "linux")]
+        #[cfg(any(target_os = "linux", windows, target_os = "macos"))]
         let runtime = Arc::downgrade(&supervisor);
         let handle = std::thread::Builder::new()
             .name("fleet-supervisor".into())
@@ -66,7 +66,7 @@ impl RuntimeSupervisorHandle {
             .map_err(|e| format!("failed to spawn fleet supervisor thread: {e}"))?;
 
         Ok(Self {
-            #[cfg(target_os = "linux")]
+            #[cfg(any(target_os = "linux", windows, target_os = "macos"))]
             runtime,
             stop,
             wake,
@@ -75,7 +75,7 @@ impl RuntimeSupervisorHandle {
         })
     }
 
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", windows, target_os = "macos"))]
     pub(super) fn current(&self) -> Option<Arc<OrchestrationSupervisor>> {
         if self.stop.load(Ordering::Acquire) || self.cancel.is_cancelled() {
             return None;
