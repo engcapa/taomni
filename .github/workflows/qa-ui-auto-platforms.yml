@@ -264,7 +264,7 @@ jobs:
         run: python -m unittest test_language_startup_observer test_sdk_startup_probe test_workspace_slow_sdk test_sdk_editor_input test_sdk_action_trace test_file_open_probe test_workspace_stage_trace test_project_tree_reveal test_browser_tracing test_workspace_tab_reveal test_native_contenteditable test_native_paced_input test_rdp_deferred_clipboard
       - name: Signed input, duration and build cache contracts
         if: ${{ !cancelled() && steps.tool-deps.outcome == 'success' }}
-        run: python -m unittest test_qa_wait_artifact test_ci_live_monitor test_ci_collect_archives test_ci_lanes test_ci_linux_overlap test_ci_macos_packages test_macos_serial_host test_native_wayland_button test_refresh_qa_durations test_ci_vendor_cache test_native_build_check test_frontend_cache
+        run: python -m unittest test_qa_wait_artifact test_ci_live_monitor test_background_job test_ci_collect_archives test_ci_lanes test_ci_linux_overlap test_ci_macos_packages test_macos_serial_host test_native_wayland_button test_refresh_qa_durations test_ci_vendor_cache test_native_build_check test_frontend_cache
       - name: Linux package setup contracts
         if: ${{ !cancelled() && steps.tool-deps.outcome == 'success' }}
         run: python -m unittest test_ci_linux_setup test_ci_setup_protoc test_ci_cargo_artifact
