@@ -205,7 +205,7 @@ impl Snapshot {
 /// A committed Core row short-circuits both disk acquisition and the renderer
 /// evidence callback. Neither an identity partition nor a renderer-selected
 /// root may be used as the application's preference store.
-pub(crate) fn initialize_from_profile(
+pub(super) fn initialize_from_profile(
     db: &mut Connection,
     paths: &ProfilePaths,
     frontend: impl FnOnce() -> (Evidence<Marker>, Evidence<bool>),

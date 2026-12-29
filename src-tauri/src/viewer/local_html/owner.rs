@@ -341,9 +341,15 @@ impl Owner {
         Ok(next_generation)
     }
 
+    /// Production D-09 currently admits only the revision. A persisted choice
+    /// cannot authorize an author script in an offline preview.
+    pub(crate) fn apply_offline_revision(&self, revision: u64) -> Result<usize> {
+        self.apply_policy(revision, false)
+    }
+
     /// Applies only a committed policy revision. Disabling scripts revokes the
     /// old bearer immediately. Enabling them requires a subsequent user reload.
-    pub(crate) fn apply_policy(&self, revision: u64, scripts: bool) -> Result<usize> {
+    fn apply_policy(&self, revision: u64, scripts: bool) -> Result<usize> {
         let mut state = self.lifecycle();
         if state
             .revision

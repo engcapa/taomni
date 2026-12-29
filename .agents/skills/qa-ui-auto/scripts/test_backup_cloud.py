@@ -67,7 +67,7 @@ class BackupCloudFixtureTest(TestCase):
                 with zipfile.ZipFile(path) as reader:
                     member = browser_portable.MEMBER
                     other = browser_portable.OTHER
-                    self.assertCountEqual(reader.namelist(), ["manifest.json", member, other])
+                    self.assertCountEqual(reader.namelist(), ["manifest.json", member, other, browser_portable.SESSION])
                     manifest = json.loads(reader.read("manifest.json"))
                     self.assertFalse(manifest["encrypted"])
                     if kind == "mixed":
@@ -81,6 +81,14 @@ class BackupCloudFixtureTest(TestCase):
                     profile = json.loads(reader.read(member))
                     self.assertEqual(profile["historyIncluded"], kind == "history")
                     self.assertEqual("history" in profile["identities"][0], kind == "history")
+                    with closing(sqlite3.connect(":memory:")) as session:
+                        session.deserialize(reader.read(browser_portable.SESSION))
+                        self.assertEqual(session.execute("SELECT * FROM core_document_preferences").fetchall(),
+                                         [(1, 1, 19, 1, "plugin", "migrated", 0)])
+                        self.assertEqual(session.execute("SELECT id FROM browser_bookmarks").fetchall(),
+                                         [("archive-only",)])
+                        self.assertEqual(session.execute("SELECT value FROM qa_restore_marker").fetchall(),
+                                         [("mixed-restore-data",)])
             backup_cloud.teardown(ctx)
 
     def test_native_authorization_polls_until_cancelled_without_issuing_tokens(self):

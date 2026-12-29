@@ -1,12 +1,15 @@
 //! Core-owned document policies, independent of legacy Browser runtime.
-//! The caller supplies validated read-only profile observations. No migration
-//! is invoked on startup until the independent preview and link owners exist.
+//! Startup binds an existing revision only. Legacy reads require exclusive
+//! ownership after the legacy writers have stopped.
 pub(crate) mod legacy_catalog;
 pub(crate) mod legacy_source;
+pub(crate) mod maintenance;
 #[cfg(test)]
 mod profile_tests;
+mod runtime;
 mod scalar;
 mod storage;
+pub(crate) use runtime::offline_owner;
 pub(crate) use scalar::read_legacy_row;
 pub(crate) use storage::{
     InitializeError, WriteOutcome, init_schema, initialize_once, read, write,

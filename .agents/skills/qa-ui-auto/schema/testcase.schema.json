@@ -3550,6 +3550,10 @@
           },
           "description": "Verify installed signed business module version hashes, host and desktop process lineage, writer ownership, and retained module data across updates, rollback, handshake recovery, and uninstall."
         },
+        "assert_document_policy_restore": {
+          "enum": ["before", "cancelled", "restored", "previewed"],
+          "description": "Read only the fixed isolated Core profile after cancellation, automatic mixed restore and offline preview."
+        },
         "assert_signed_mfa_backup": {
           "enum": [
             "initial",

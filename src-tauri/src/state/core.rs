@@ -43,8 +43,9 @@ impl CoreState {
         let lsp = Arc::new(crate::lsp::LspManager::with_sdk(sdk.clone()));
         let dap = Arc::new(crate::dap::DapManager::with_lsp(lsp.clone()));
         let proxy_editor = crate::proxy::editor::BookOwner::default();
-        let local_html = Arc::new(crate::viewer::local_html::owner::Owner::for_profile(
+        let local_html = Arc::new(crate::viewer::local_html_policy::offline_owner(
             profile.generation.as_str(),
+            &db,
         ));
         // The first explicit lock event can arrive long after a locked startup.
         if !vault

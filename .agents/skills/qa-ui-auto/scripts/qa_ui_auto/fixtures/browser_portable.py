@@ -2,12 +2,15 @@
 from __future__ import annotations
 import hashlib
 import json
+import sqlite3
 import zipfile
+from contextlib import closing
 from pathlib import Path
 
 
 MEMBER = "browser/portable-v1.json"
 OTHER = "configs/tunnels.json"
+SESSION = "databases/taomni.db"
 
 
 def _profile() -> dict:
@@ -48,8 +51,27 @@ def seed(root: Path) -> Path:
     return _write(root, "portable-browser.taobak", {MEMBER: json.dumps(_profile()).encode()})
 
 
+def _session_bytes() -> bytes:
+    with closing(sqlite3.connect(":memory:")) as db:
+        db.executescript("""
+            CREATE TABLE core_document_preferences(
+                id INTEGER PRIMARY KEY CHECK(id=1), schema_version INTEGER NOT NULL CHECK(schema_version=1),
+                revision INTEGER NOT NULL CHECK(revision>=1), scripts INTEGER NOT NULL CHECK(scripts IN (0,1)),
+                link_target TEXT NOT NULL CHECK(link_target IN ('ask','system','plugin')),
+                migration TEXT NOT NULL CHECK(migration IN ('migrated','no-source','conflict','invalid','unreadable')),
+                link_warning INTEGER NOT NULL CHECK(link_warning IN (0,1)));
+            INSERT INTO core_document_preferences VALUES(1,1,19,1,'plugin','migrated',0);
+            CREATE TABLE browser_bookmarks(
+                id TEXT PRIMARY KEY, title TEXT NOT NULL, url TEXT NOT NULL, created_at INTEGER NOT NULL);
+            INSERT INTO browser_bookmarks VALUES('archive-only','Historical profile bookmark','https://old.example/',1);
+            CREATE TABLE qa_restore_marker(value TEXT NOT NULL);
+            INSERT INTO qa_restore_marker VALUES('mixed-restore-data');
+        """)
+        return db.serialize()
+
+
 def mixed_preview() -> dict:
-    return _manifest({MEMBER: json.dumps(_profile()).encode(), OTHER: b"[\n]\n"})
+    return _manifest({MEMBER: json.dumps(_profile()).encode(), OTHER: b"[\n]\n", SESSION: _session_bytes()})
 
 
 def seed_mixed(root: Path) -> dict:
@@ -76,7 +98,8 @@ def seed_mixed(root: Path) -> dict:
             data["historyIncluded"] = True
             data["identities"][0]["history"] = []
         archive = _write(root, f"browser-{kind}.taobak",
-                         {MEMBER: json.dumps(data).encode(), OTHER: restored}, bad_digest=kind == "damaged")
+                         {MEMBER: json.dumps(data).encode(), OTHER: restored, SESSION: _session_bytes()},
+                         bad_digest=kind == "damaged")
         values[kind + "_path"] = str(archive)
         values[kind + "_sha"] = hashlib.sha256(archive.read_bytes()).hexdigest()
     return values

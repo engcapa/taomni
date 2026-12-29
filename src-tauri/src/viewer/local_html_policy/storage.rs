@@ -71,6 +71,31 @@ pub(crate) fn read(conn: &Connection) -> Result<Option<Policy>> {
     }))
 }
 
+/// This singleton has never owned triggers. A restored schema must not be
+/// able to suppress the migration marker or redirect a write to other rows.
+/// A pre-existing valid row stays readable while a failed write is retried.
+fn require_direct_write(conn: &Connection) -> Result<()> {
+    let triggered: bool = conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM main.sqlite_schema
+                         WHERE type='trigger' AND tbl_name='core_document_preferences' COLLATE NOCASE)
+             OR EXISTS(SELECT 1 FROM temp.sqlite_schema
+                         WHERE type='trigger' AND tbl_name='core_document_preferences' COLLATE NOCASE)",
+        [],
+        |r| r.get(0),
+    )?;
+    if triggered {
+        return Err(rusqlite::Error::InvalidQuery);
+    }
+    Ok(())
+}
+
+fn commit_exact(tx: rusqlite::Transaction<'_>, changed: usize, expected: &Policy) -> Result<()> {
+    if changed != 1 || read(&tx)?.as_ref() != Some(expected) {
+        return Err(rusqlite::Error::InvalidQuery);
+    }
+    tx.commit()
+}
+
 #[derive(Debug)]
 pub(crate) enum InitializeError {
     Database(rusqlite::Error),
@@ -110,11 +135,12 @@ pub(crate) fn initialize_once(
         tx.commit()?;
         return Ok(existing);
     }
+    require_direct_write(&tx)?;
     let policy = resolve_legacy(&snapshot(&tx)?);
     if policy.migration == Status::Unreadable {
         return Err(InitializeError::LegacyUnreadable);
     }
-    tx.execute(
+    let changed = tx.execute(
         "INSERT INTO main.core_document_preferences
          (id, schema_version, revision, scripts, link_target, migration, link_warning)
          VALUES (1,1,1,?1,?2,?3,?4)",
@@ -125,7 +151,7 @@ pub(crate) fn initialize_once(
             policy.link_warning
         ],
     )?;
-    tx.commit()?;
+    commit_exact(tx, changed, &policy)?;
     Ok(policy)
 }
 #[derive(Debug, PartialEq, Eq)]
@@ -147,6 +173,7 @@ pub(crate) fn write(
         tx.commit()?;
         return Ok(WriteOutcome::Conflict(current));
     }
+    require_direct_write(&tx)?;
     let revision = current
         .revision
         .checked_add(1)
@@ -163,12 +190,9 @@ pub(crate) fn write(
             expected_revision as i64
         ],
     )?;
-    if changed != 1 {
-        return Err(rusqlite::Error::InvalidQuery);
-    }
     current.revision = revision;
     current.scripts = scripts;
     current.link = link;
-    tx.commit()?;
+    commit_exact(tx, changed, &current)?;
     Ok(WriteOutcome::Accepted(current))
 }

@@ -80,6 +80,65 @@ fn temporary_names_never_redirect_persistent_reads_or_writes() {
 }
 
 #[test]
+fn a_suppressed_or_redirected_initial_insert_never_claims_a_committed_policy() {
+    for trigger in [
+        "CREATE TRIGGER ignore_insert BEFORE INSERT ON core_document_preferences
+            BEGIN SELECT RAISE(IGNORE); END;",
+        "CREATE TRIGGER alter_insert AFTER INSERT ON core_document_preferences
+            BEGIN UPDATE core_document_preferences SET scripts=1; END;",
+        "CREATE TEMP TRIGGER temp_insert AFTER INSERT ON main.core_document_preferences
+            BEGIN DELETE FROM other; END;",
+    ] {
+        let mut db = Connection::open_in_memory().unwrap();
+        init_schema(&db).unwrap();
+        db.execute_batch("CREATE TABLE other(id INTEGER); INSERT INTO other VALUES(7);")
+            .unwrap();
+        db.execute_batch(trigger).unwrap();
+        assert!(initialize_once(&mut db, |_| Ok(sample())).is_err());
+        assert_eq!(read(&db).unwrap(), None);
+        assert_eq!(
+            db.query_row("SELECT id FROM other", [], |r| r.get::<_, i64>(0))
+                .unwrap(),
+            7
+        );
+        db.execute_batch(
+            "DROP TRIGGER IF EXISTS ignore_insert;
+                          DROP TRIGGER IF EXISTS alter_insert;
+                          DROP TRIGGER IF EXISTS temp_insert;",
+        )
+        .unwrap();
+        let current = initialize_once(&mut db, |_| Ok(sample())).unwrap();
+        assert_eq!(
+            (current.revision, current.scripts, current.link),
+            (1, false, Link::System)
+        );
+    }
+}
+
+#[test]
+fn a_redirected_revision_update_cannot_commit_or_reenable_scripts() {
+    let mut db = Connection::open_in_memory().unwrap();
+    init_schema(&db).unwrap();
+    let first = initialize_once(&mut db, |_| Ok(sample())).unwrap();
+    db.execute_batch(
+        "CREATE TRIGGER rewrite AFTER UPDATE ON core_document_preferences
+        BEGIN UPDATE core_document_preferences SET scripts=1,revision=99; END;",
+    )
+    .unwrap();
+    assert!(write(&mut db, first.revision, false, Link::Ask).is_err());
+    assert_eq!(read(&db).unwrap(), Some(first.clone()));
+    db.execute_batch("DROP TRIGGER rewrite;").unwrap();
+    let WriteOutcome::Accepted(next) = write(&mut db, first.revision, false, Link::Ask).unwrap()
+    else {
+        panic!("the same revision must remain retryable")
+    };
+    assert_eq!(
+        (next.revision, next.scripts, next.link),
+        (2, false, Link::Ask)
+    );
+}
+
+#[test]
 fn malformed_committed_tables_do_not_trigger_legacy_import_or_return_script_authority() {
     for sql in [
         "CREATE VIEW core_document_preferences AS SELECT 1 AS id, 1 AS schema_version, 1 AS revision, 1 AS scripts, 'system' AS link_target, 'migrated' AS migration, 0 AS link_warning;",
