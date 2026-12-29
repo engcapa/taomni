@@ -495,6 +495,11 @@ def setup(ctx: Any) -> None:
     }, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
+MAIL_REPORT_CASE = "TC-BV2-OFFLINE-MAIL-001"
+MAIL_REPORT = (b'<!doctype html>\r\n<meta charset="utf-8">\r\n'
+               b'<h1>Read-only IMAP report</h1>\r\n<p>Attachment source only.</p>\r\n')
+
+
 def setup_mail(ctx: Any) -> None:
     mail_server.setup(ctx)
     native = (ctx.cfg.get("app") or {}).get("mode") == "native"
@@ -520,8 +525,13 @@ def setup_mail(ctx: Any) -> None:
                "MIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=file-open\r\n\r\n"
                "--file-open\r\nContent-Type: text/plain\r\n\r\nRead-only attachment fixture\r\n"
                "--file-open\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Disposition: attachment; filename=policy.txt\r\n"
-               "Content-Transfer-Encoding: base64\r\n\r\n").encode() + base64.b64encode(MAIL_TEXT.encode()) + b"\r\n--file-open--\r\n"
-        server.state.append_raw("Archive" if signed_mail else "INBOX", raw, [])
+               "Content-Transfer-Encoding: base64\r\n\r\n").encode() + base64.b64encode(MAIL_TEXT.encode())
+        if ctx.case_id == MAIL_REPORT_CASE:
+            ctx.values["file_open_mail_report_sha"] = hashlib.sha256(MAIL_REPORT).hexdigest()
+            raw += (b"\r\n--file-open\r\nContent-Type: text/html; charset=utf-8\r\n"
+                    b"Content-Disposition: attachment; filename=report.htm\r\n"
+                    b"Content-Transfer-Encoding: base64\r\n\r\n" + base64.b64encode(MAIL_REPORT))
+        server.state.append_raw("Archive" if signed_mail else "INBOX", raw + b"\r\n--file-open--\r\n", [])
 
 
 def teardown(ctx: Any) -> None:

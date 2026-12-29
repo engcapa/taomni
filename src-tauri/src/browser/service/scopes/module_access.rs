@@ -138,6 +138,9 @@ impl BrowserRuntime {
             .name
             .clone();
         let object = grant::validate_entry(path, LocalSource::MailAttachment)?;
+        if !crate::viewer::delivered_attachment(&object.canonical_path, &object.identity) {
+            return Err(denied("attachment-delivery-required"));
+        }
         // This memory-only fingerprint never contains attachment contents and
         // never appears in the authority ledger, UI or diagnostic output.
         let resource = object.module_fingerprint();
@@ -300,6 +303,22 @@ mod tests {
     use super::*;
     use crate::browser::tests::harness::Harness;
     #[test]
+    fn a_generic_owned_html_file_is_not_a_mail_delivery() {
+        let h = Harness::new();
+        let rt = BrowserRuntime::new(h.paths.clone(), h.generation.clone());
+        rt.open_window(None, &h.db, &h.vault, "main", "mount", None, None, None)
+            .unwrap();
+        let actor = MailActor {
+            version: "1".into(),
+        };
+        let temp = crate::viewer::create_temp("remote.htm", b"<h1>Other provider</h1>").unwrap();
+        let result = rt.begin_mail("main", &actor, &temp.path, "unrelated");
+        crate::viewer::release_temp(&temp.path).unwrap();
+        assert!(result.is_err());
+        assert!(rt.module_grants("main", None).unwrap().is_empty());
+    }
+
+    #[test]
     fn actual_registered_attachment_entry_denies_data_until_approval_and_revokes_issued_tokens() {
         let h = Harness::new();
         let rt = BrowserRuntime::new(h.paths.clone(), h.generation.clone());
@@ -308,7 +327,12 @@ mod tests {
         let actor = MailActor {
             version: "1".into(),
         };
-        let file = crate::viewer::create_temp("attachment.html", b"<p>controlled</p>").unwrap();
+        let file = crate::viewer::MailDelivery::reserve("attachment.html").unwrap();
+        let path = std::path::Path::new(&file.path);
+        let delivery = crate::viewer::MailDelivery::begin(path).unwrap().unwrap();
+        let bytes = b"<p>controlled</p>";
+        std::fs::write(path, bytes).unwrap();
+        delivery.finish(path, bytes.len()).unwrap();
         let q = rt
             .begin_mail("plugin-mail", &actor, &file.path, "first")
             .unwrap();

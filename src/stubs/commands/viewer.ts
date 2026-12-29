@@ -5,7 +5,7 @@ import { decodeStubBytes, encodeStubText, sha256Bytes } from "./workspace/encodi
 import { VIEWER_IMAGE_LIMIT, VIEWER_TEXT_EDIT_LIMIT, VIEWER_TEXT_HARD_LIMIT } from "../../lib/viewer";
 import type { ViewerEol } from "../../lib/viewer";
 
-const temporaryFiles = new Map<string, string>();
+const temporaryFiles = new Map<string, { directory: string; mail: boolean }>();
 const writes = new Map<string, Promise<unknown>>();
 function mime(path: string): string {
   const types: Record<string, string> = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", svg: "image/svg+xml", avif: "image/avif", bmp: "image/bmp", ico: "image/x-icon", html: "text/html", htm: "text/html", css: "text/css", js: "application/javascript", json: "application/json" };
@@ -61,6 +61,7 @@ export async function invokeViewer(command: string, args: Record<string, unknown
       return invokeOfflineViewer(args.request, {
         locked: () => loadStubVault().state === "locked",
         ownsTemp: target => temporaryFiles.has(target),
+        isMail: target => temporaryFiles.get(target)?.mail === true,
       });
     case "viewer_archive_list":
     case "viewer_archive_extract":
@@ -129,14 +130,19 @@ export async function invokeViewer(command: string, args: Record<string, unknown
     }
     case "viewer_create_temp": {
       const name = String(args.fileName); validateName(name);
+      const mail = args.purpose === "mail-attachment";
+      if (args.purpose != null && (!mail || !/\.html?$/i.test(name) || !Array.isArray(args.bytes) || args.bytes.length)) {
+        throw new Error("permission: Invalid temporary file reservation");
+      }
       const token = crypto.randomUUID(); const directory = `${VFS_ROOT}/.viewer-temp/${token}`;
       await ensureDirectory(directory); const target = `${directory}/${name}`;
-      await vfsWriteBytes(target, new Uint8Array(args.bytes as number[]).buffer); temporaryFiles.set(target, directory);
+      await vfsWriteBytes(target, new Uint8Array(args.bytes as number[]).buffer);
+      temporaryFiles.set(target, { directory, mail });
       return { path: target, token };
     }
     case "viewer_release_temp": {
-      const directory = temporaryFiles.get(path); if (!directory) return;
-      await vfsRemove(directory, true); temporaryFiles.delete(path); return;
+      const file = temporaryFiles.get(path); if (!file) return;
+      await vfsRemove(file.directory, true); temporaryFiles.delete(path); return;
     }
     default: throw new Error(`Unsupported viewer command: ${command}`);
   }

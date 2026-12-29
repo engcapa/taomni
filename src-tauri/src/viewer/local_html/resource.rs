@@ -79,6 +79,11 @@ pub(crate) fn verify_entry<P>(
         }
     };
     let identity = FileIdentity::from_open(&file)?;
+    if let PreviewResourceRoot::SingleFile { path, .. } = root
+        && !crate::viewer::temporary::mail::permits_preview(path, &identity, None)
+    {
+        return Err(source_changed());
+    }
     if identity.len > LOCAL_HTML_LIMIT {
         return Err(too_large("html-too-large"));
     }

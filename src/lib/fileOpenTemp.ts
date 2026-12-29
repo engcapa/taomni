@@ -21,34 +21,42 @@ const partialPaths = new Map<string, string>();
 
 /** Download ownership is independent of a view; identical sources reuse their copy. */
 export async function openTemporaryFile(request: TemporaryFileRequest, options: OpenOptions): Promise<string | void> {
-  let download = downloads.get(request.key);
+  // Transfer identifiers are local to a provider. A Mail selection must never
+  // borrow a completed download or a retry destination from another provider.
+  const key = JSON.stringify([request.source, request.key]);
+  const resumable = request.source === "remote-temp" && request.retainPartialOnFailure;
+  let download = downloads.get(key);
   if (download) {
     const path = await download;
     try {
       // Closing the last host releases the temp. Never reuse a missing copy.
       await sftpStat("", path, "local");
     } catch {
-      if (downloads.get(request.key) === download) downloads.delete(request.key);
-      download = downloads.get(request.key);
+      if (downloads.get(key) === download) downloads.delete(key);
+      download = downloads.get(key);
     }
   }
   if (!download) {
     const task = (async () => {
-      const path = request.retryPath ?? partialPaths.get(request.key) ?? (await viewerCreateTemp(request.fileName, [])).path;
-      if (request.retainPartialOnFailure) partialPaths.set(request.key, path);
+      const retry = request.source === "remote-temp" ? request.retryPath ?? partialPaths.get(key) : undefined;
+      const mailHtml = request.source === "mail-attachment" && /\.html?$/i.test(request.fileName);
+      const path = retry ?? (await (mailHtml
+        ? viewerCreateTemp(request.fileName, [], "mail-attachment")
+        : viewerCreateTemp(request.fileName, []))).path;
+      if (resumable) partialPaths.set(key, path);
       try {
         await request.download(path);
-        partialPaths.delete(request.key);
+        partialPaths.delete(key);
         return path;
       } catch (error) {
-        if (!request.retainPartialOnFailure) await viewerReleaseTemp(path).catch(() => {});
+        if (!resumable) await viewerReleaseTemp(path).catch(() => {});
         throw error;
       }
     })();
-    downloads.set(request.key, task);
+    downloads.set(key, task);
     download = task;
     void task.catch(() => {
-      if (downloads.get(request.key) === task) downloads.delete(request.key);
+      if (downloads.get(key) === task) downloads.delete(key);
     });
   }
   const path = await download;

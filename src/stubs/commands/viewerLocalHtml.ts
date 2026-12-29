@@ -20,6 +20,7 @@ interface Live {
 interface Authority {
   locked(): boolean;
   ownsTemp(path: string): boolean;
+  isMail?(path: string): boolean;
 }
 
 type Selection = Pick<LocalHtmlPreview, "path" | "source">;
@@ -108,6 +109,7 @@ async function readEntry(path: string, source: LocalHtmlOpenSource, authority: A
     path.slice(1).split("/").some(part => !part || part === "." || part === "..")) reject("invalid-path");
   if (!/\.html?$/i.test(path)) reject("not-html", "UNSUPPORTED");
   const temporary = source === "remote-temp" || source === "mail-attachment";
+  if (authority.isMail?.(path)) reject("attachment-handoff-only");
   if (authority.ownsTemp(path) !== temporary) reject(temporary ? "temp-not-owned" : "temp-source-required");
   const stat = await vfsStat(path).catch(() => reject("missing", "NOT_FOUND"));
   if (stat.path !== path || stat.fileType !== "file") reject("not-regular");

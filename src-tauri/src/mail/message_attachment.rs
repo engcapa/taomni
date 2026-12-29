@@ -15,6 +15,36 @@ pub async fn mail_download_attachment(
     section: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<MailDownloadAttachmentResult, String> {
+    // All cache, IMAP and POP3 paths converge here. Only an already
+    // registered viewer destination participates in the preview handoff.
+    let delivery = crate::viewer::MailDelivery::begin(Path::new(target_path.trim()))?;
+    let result = save_attachment(
+        config,
+        folder,
+        uid,
+        attachment_index,
+        target_path,
+        section,
+        state,
+    )
+    .await?;
+    if let Some(delivery) = delivery {
+        let path = result.path.clone();
+        let size = result.size;
+        decode_mail_original(move || delivery.finish(Path::new(&path), size)).await?;
+    }
+    Ok(result)
+}
+
+async fn save_attachment(
+    config: MailAccountConfig,
+    folder: String,
+    uid: u32,
+    attachment_index: usize,
+    target_path: String,
+    section: Option<String>,
+    state: State<'_, AppState>,
+) -> Result<MailDownloadAttachmentResult, String> {
     if pop3::is_pop3(&config) {
         return local_cmds::download_attachment(
             &state,

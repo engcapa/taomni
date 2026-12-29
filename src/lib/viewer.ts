@@ -87,7 +87,11 @@ export function viewerWriteText(options: { path: string; content: string; encodi
 export function viewerSavePastedImage(options: { docPath: string; dir: string; fileName: string; bytes: number[] }): Promise<{ path: string; relativePath: string }> {
   return invoke("viewer_save_pasted_image", options);
 }
-export function viewerCreateTemp(fileName: string, bytes: number[] | Uint8Array): Promise<ViewerTemp> {
+export function viewerCreateTemp(fileName: string, bytes: number[] | Uint8Array, purpose?: "mail-attachment"): Promise<ViewerTemp> {
+  if (purpose) {
+    if (bytes.length || !/\.html?$/i.test(fileName)) return Promise.reject(new Error("Invalid attachment destination"));
+    return invoke("viewer_create_temp", { fileName, bytes: [], purpose });
+  }
   if (bytes instanceof Uint8Array && isTauriRuntime()) {
     return invoke("viewer_document_temp_binary", bytes, { headers: { "x-document-name": encodeURIComponent(fileName) } });
   }

@@ -7,6 +7,51 @@ vi.mock("./viewer", () => ({ viewerCreateTemp: vi.fn(async (name: string) => ({ 
 beforeEach(() => { vi.resetModules(); vi.clearAllMocks(); });
 
 describe("controlled temporary file opening", () => {
+  it("never reuses an SFTP download or its retry state as a Mail attachment with the same key", async () => {
+    const { openTemporaryFile } = await import("./fileOpenTemp");
+    const { viewerCreateTemp } = await import("./viewer");
+    const { openFile } = await import("./openFile");
+    const remote = { key: "identical-key", fileName: "report.htm", source: "remote-temp" as const,
+      readOnlyReason: "SFTP", download: vi.fn().mockResolvedValue(undefined) };
+    const mail = { ...remote, source: "mail-attachment" as const, readOnlyReason: "Mail",
+      download: vi.fn().mockResolvedValue(undefined) };
+    try {
+      vi.mocked(viewerCreateTemp)
+        .mockResolvedValueOnce({ path: "/sftp/report.htm", token: "sftp" })
+        .mockResolvedValueOnce({ path: "/mail/report.htm", token: "mail" });
+      await Promise.all([
+        openTemporaryFile(remote, { context: "sftp-remote" }),
+        openTemporaryFile(mail, { context: "mail-attachment" }),
+      ]);
+      await openTemporaryFile(mail, { context: "mail-attachment" });
+      expect(vi.mocked(viewerCreateTemp).mock.calls).toEqual([
+        ["report.htm", []], ["report.htm", [], "mail-attachment"],
+      ]);
+    } finally {
+      vi.mocked(viewerCreateTemp).mockReset();
+    }
+    expect(remote.download).toHaveBeenCalledExactlyOnceWith("/sftp/report.htm");
+    expect(mail.download).toHaveBeenCalledExactlyOnceWith("/mail/report.htm");
+    expect(vi.mocked(openFile).mock.calls.map(([target]) => target)).toEqual([
+      { path: "/sftp/report.htm", source: "remote-temp", readOnlyReason: "SFTP" },
+      { path: "/mail/report.htm", source: "mail-attachment", readOnlyReason: "Mail" },
+      { path: "/mail/report.htm", source: "mail-attachment", readOnlyReason: "Mail" },
+    ]);
+  });
+
+  it("keeps an incomplete SFTP retry isolated from a Mail selection of the same key", async () => {
+    const { openTemporaryFile } = await import("./fileOpenTemp");
+    const remote = { key: "retry", fileName: "remote.htm", source: "remote-temp" as const, readOnlyReason: "SFTP",
+      retainPartialOnFailure: true, download: vi.fn().mockRejectedValueOnce(new Error("stopped")).mockResolvedValue(undefined) };
+    await expect(openTemporaryFile(remote, { context: "sftp-remote" })).rejects.toThrow("stopped");
+    const download = vi.fn().mockResolvedValue(undefined);
+    await openTemporaryFile({ key: "retry", fileName: "mail.html", source: "mail-attachment",
+      readOnlyReason: "Mail", download }, { context: "mail-attachment" });
+    expect(download).toHaveBeenCalledExactlyOnceWith("/controlled/mail.html");
+    await openTemporaryFile(remote, { context: "sftp-remote" });
+    expect(remote.download.mock.calls).toEqual([["/controlled/remote.htm"], ["/controlled/remote.htm"]]);
+  });
+
   it("deduplicates overlapping downloads, keeps context and marks every open read-only", async () => {
     const { openTemporaryFile } = await import("./fileOpenTemp");
     const { openFile } = await import("./openFile");

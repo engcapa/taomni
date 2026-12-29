@@ -281,6 +281,9 @@ pub(crate) fn validate_entry(
         if !is_owned_temp(&canonical) {
             return Err(policy("temp-not-owned"));
         }
+        if !super::temporary::mail::permits_preview(&canonical, &identity, Some(source)) {
+            return Err(policy("attachment-handoff-only"));
+        }
         GrantRoot::SingleFile
     } else {
         // A temporary copy can never authorize its containing directory,

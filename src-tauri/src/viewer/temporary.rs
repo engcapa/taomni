@@ -7,6 +7,8 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock, Mutex, OnceLock};
 
+pub(super) mod mail;
+
 /// Cleanup hooks run before owned temp dirs are removed. Feature owners such
 /// as the local HTML browser register here so their resource sessions and
 /// in-flight transports stop before their backing copies disappear.
@@ -31,10 +33,20 @@ pub(super) struct OwnedTemp {
     canonical: PathBuf,
 }
 
+impl OwnedTemp {
+    fn registered_path(&self, path: &Path) -> bool {
+        self.path == path
+            || self.canonical == path
+            || display(&self.path) == path.to_string_lossy()
+            || display(&self.canonical) == path.to_string_lossy()
+    }
+}
+
 struct Registration {
     artifact: Arc<OwnedTemp>,
     viewers: usize,
     release_requested: bool,
+    mail: Option<mail::DeliveryState>,
 }
 
 fn registry() -> &'static Mutex<HashMap<String, Registration>> {
@@ -81,14 +93,14 @@ pub(crate) fn retain_temp_viewer(path: &Path) -> Result<TempViewer, String> {
     let mut entries = registry().lock().unwrap_or_else(|error| error.into_inner());
     let (token, entry) = entries
         .iter_mut()
-        .find(|(_, entry)| {
-            let file = &entry.artifact;
-            file.path == path
-                || file.canonical == path
-                || display(&file.path) == path.to_string_lossy()
-                || display(&file.canonical) == path.to_string_lossy()
-        })
+        .find(|(_, entry)| entry.artifact.registered_path(path))
         .ok_or("permission: Path is not an owned viewer temp copy")?;
+    if matches!(
+        entry.mail,
+        Some(mail::DeliveryState::Reserved | mail::DeliveryState::Writing)
+    ) {
+        return Err("permission: Attachment download in progress".into());
+    }
     entry.viewers = entry
         .viewers
         .checked_add(1)
@@ -107,6 +119,15 @@ pub(crate) fn create_temp_with_limit(
     file_name_input: &str,
     bytes: &[u8],
     limit: u64,
+) -> Result<TempFile, String> {
+    register(file_name_input, bytes, limit, None)
+}
+
+fn register(
+    file_name_input: &str,
+    bytes: &[u8],
+    limit: u64,
+    mail: Option<mail::DeliveryState>,
 ) -> Result<TempFile, String> {
     let file_name = file_name(file_name_input)?;
     if bytes.len() as u64 > limit {
@@ -146,6 +167,7 @@ pub(crate) fn create_temp_with_limit(
                 }),
                 viewers: 0,
                 release_requested: false,
+                mail,
             },
         );
     Ok(result)

@@ -101,12 +101,16 @@ def run(ctx: Any, args: Any, *, mode: str) -> str:
         is_owned_temp = target.parent.name.startswith("taomni-viewer-") and target.is_relative_to(Path(tempfile.gettempdir()).resolve())
         if archive_copy and (not is_owned_temp or target.name != "static.htm"):
             raise StepError("assert_file_open_bytes: expected the observed HTML archive copy")
-        sftp_report = ctx.case_dir.name == "TC-BV2-OFFLINE-SFTP-001"
-        if sftp_report:
-            if not is_owned_temp or target.name != "offline-review.htm":
-                raise StepError("assert_file_open_bytes: expected the controlled SFTP report")
+        report = {
+            "TC-BV2-OFFLINE-SFTP-001": ("SFTP", "offline-review.htm"),
+            "TC-BV2-OFFLINE-MAIL-001": ("Mail", "report.htm"),
+        }.get(ctx.case_dir.name)
+        if report:
+            origin, name = report
+            if not is_owned_temp or target.name != name:
+                raise StepError(f"assert_file_open_bytes: expected the controlled {origin} report")
             if observed_temp and {item.name for item in target.parent.iterdir()} != {target.name}:
-                raise StepError("assert_file_open_bytes: unexpected SFTP siblings")
+                raise StepError(f"assert_file_open_bytes: unexpected {origin} siblings")
         retained = path in ctx._file_open_paths.values()
         if not target.is_relative_to(fixture_root) and not (is_owned_temp and (observed_temp or retained)):
             raise StepError("assert_file_open_bytes: path outside fixture or observed controlled temp")
@@ -117,7 +121,7 @@ def run(ctx: Any, args: Any, *, mode: str) -> str:
                 data = target.read_bytes()
                 return {"exists": True, "size": len(data), "sha256": hashlib.sha256(data).hexdigest()}
             except FileNotFoundError:
-                if sftp_report:
+                if report:
                     return {"exists": False, "directoryExists": target.parent.exists()}
                 return {"exists": False}
     else:

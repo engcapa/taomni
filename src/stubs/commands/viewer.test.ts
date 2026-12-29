@@ -13,6 +13,21 @@ vi.mock("../localVfs", () => ({
 beforeEach(() => { files.clear(); files.set("/preview", new Uint8Array()); vi.clearAllMocks(); });
 afterEach(() => vi.restoreAllMocks());
 describe("browser viewer command contract", () => {
+  it("does not turn a Mail reservation into a regular file or a remote preview", async () => {
+    const request = { fileName: "report.HTM", bytes: [], purpose: "mail-attachment" };
+    await expect(invokeViewer("viewer_create_temp", { ...request, bytes: [1] })).rejects.toThrow("Invalid temporary file");
+    await expect(invokeViewer("viewer_create_temp", { ...request, fileName: "note.txt" })).rejects.toThrow("Invalid temporary file");
+    const { path } = await invokeViewer("viewer_create_temp", request) as { path: string };
+    const { instance } = await invokeViewer("viewer_local_html", { request: { op: "attach" } }) as { instance: string };
+    for (const source of ["local", "workspace", "remote-temp", "mail-attachment"]) {
+      await expect(invokeViewer("viewer_local_html", { request: {
+        op: "grant", path, instance, source, requestId: "one",
+      } })).rejects.toMatchObject({ detailId: "attachment-handoff-only" });
+    }
+    await invokeViewer("viewer_release_temp", { path });
+    expect(files.has(path)).toBe(false);
+  });
+
   it("checks full hash and preserves encoding/BOM/EOL on saving", async () => {
     files.set("/preview/file.txt", new TextEncoder().encode("old\r\n"));
     const initial = await invokeViewer("viewer_read_text", { path: "/preview/file.txt" }) as { hash: string; eol: string };

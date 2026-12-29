@@ -699,3 +699,20 @@ In both successful Native runs, the Notepad and detached HTML views retained the
 | Native `sf5-n/run-20261229-114655-780249600` | 10 passed in 255.6 s | `b0743626909982788898f7113d5590ee5868be2bac8caa21e5dda7f1a8927a09` | `80ce5c25acd81ae94b6aedb7f58f36758f80cef185e4a711c9b8b44ef6f700f2` |
 
 Matched `_local/bv2-sf5-plan.json`, source and QA Release from `4d6161688`, runner `ae4297409ff3e723f953243e720dc66f44245422ec36d204aad89aa3da4f822e` and all 357 artifacts. Ten Native sessions cleaned up. No gaps, failures or skips in this selection. Browser covered the adjacent local viewers and archive. Only Native exercised SFTP. Local servers logged socket resets at disconnection. All 63 focused Python tests, the catalog audit and refactor checks passed.
+
+## CP-01C · Native Mail attachment delivery (2026-12-29)
+
+A completed or interrupted SFTP transfer could share the same cache key as a Mail request. The old module review also accepted any registered HTML temporary file. Two Vitest regressions and one Rust regression reproduced these paths before the changes.
+
+The download cache now includes the source, and only SFTP can supply a partial destination. Mail reserves an empty HTML file. The native download transaction checks the registered destination, file type, identity and reported length on completion across the IMAP, local archive, cache and POP3 branches. Cancellation and failed completion retire that reservation. The signed-module review requires a completed delivery of the exact file. It still checks its own caller, version, identity, approval and lifetime. The ordinary Core grant cannot open a Mail attachment. A completed attachment cannot be presented as a remote preview or replaced on reload.
+
+TC-BV2-OFFLINE-MAIL-001 uses the real Windows Mail entry with a disposable loopback IMAP endpoint. Its 62 steps select Notepad for both HTML extensions before opening the second attachment. The original text attachment is unchanged. Six disk observations check the 105 bytes including CRLF, SHA-256 `ba87798211323ad36cf1e94c6993a2980857edda54efe9554c7db47a84af296c`, single-file contents of each directory, same-path reuse and two final removals. The first directory stays absent while the second copy is visible. Screenshots show literal markup in the read-only editor and an empty workspace after close. Recovery, recents and drafts exclude the file. This is evidence for source viewing and native delivery. It does not prove signed Mail HTML preview permission or replace the trusted OS review.
+
+| Windows run | Result | Summary SHA-256 | Receipt SHA-256 |
+|---|---|---|---|
+| Browser `mail-b3/run-20261229-121508-248295100` | 6 passed in 46.8 s | `1249500b301953fe288d6072edb9123dad2efab2afbfbb4e67b101d9be449169` | `ebb62f455cc891f97703fe692ab692878beedd428f5658bf9a80f06d37a652b2` |
+| Native `mail-n3/run-20261229-121709-637403200` | 10 passed in 244.9 s | `f515811cbcbb5be86f124c86793362ee540e5822f24e7a7f28004168922a2b06` | `1d91f4a2cf0b3e6f52d180279cc754427e68a9b3e14eadfb527da4fc7f54e67e` |
+
+Windows selection `_local/bv2-mail3-plan.json` matched source `5637088390bdf748b2cba1ae77fd9b541edb357e3e4c7e20bc35420bc7adcf4c`, runner `c3fd92f6cfd5b6d65fcc1c13af81b2bb07764088c3d818173375237935c9331d`, isolated Release `eae38c94495de3d2fc3db0b79ba5ad08c62c6827ec2d69831afd5477ef921a9f`, case digests and all 317 artifacts. All ten Native sessions cleaned up. No gaps, skipped or failed cases in this selection. The loopback IMAP handler reported WinError 10054 on its next command read at disconnect, also seen in earlier runs including `sf5-n`. Both Mail consoles were empty and both runtime and teardown checks passed. Retain `mail-b2` separately because its plan predates the Python fixture tests and therefore carries an older runner digest.
+
+Focused checks passed 224 Rust, 448 Vitest, 15 Python fixture and 110 Windows CEF controller tests. Changed Rust formatting, TypeScript, production build, refactor contracts, catalog audit and the frozen 70-case comparison passed. The CEF tests use controls only. No trusted CEF run, OS attachment approval or system file dialog was exercised.

@@ -262,6 +262,9 @@ impl Owner {
             request_id,
             expected_file,
         } = selection;
+        if source == LocalSource::MailAttachment && expected_file.is_none() {
+            return Err(policy("attachment-handoff-only"));
+        }
         if request_id.is_empty()
             || request_id.len() > 128
             || request_id.chars().any(char::is_control)

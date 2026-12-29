@@ -23363,6 +23363,8 @@ TC-BV2-OFFLINE-LOCK-001 and TC-BV2-OFFLINE-LOCK-002 lock the Vault while a repor
 
 TC-BV2-OFFLINE-RESTART-001 exercises full Windows shutdown after an explicit discard in main and in the detached report owner. It requires an unchanged recovery entry at the final application prompt, normal application and WebView2 exits, a clean reopen and the original source digest.
 
+TC-BV2-OFFLINE-MAIL-001 opens a real loopback IMAP HTML attachment through its Notepad file association. Check the read-only source, MIME digest and same-path reuse. The last close removes the directory. Reopening must use a fresh copy without adding it to recovery, drafts or recent files. This case leaves HTML preview approval untouched.
+
 TC-BV2-OFFLINE-SFTP-001 opens a loopback SFTP report from the real attached file browser. Compare the Notepad and offline viewer paths, transfer the preview to a native child, and verify both close orders. Each source and preview pair must share one download until the final close. Require matching bytes and an empty temporary directory after cleanup.
 
 TC-BV2-OFFLINE-TEMP-001 opens a ZIP member from Explorer in the offline HTML owner. Check the read-only editor, disabled save and Code actions, refresh, switching to the archive and back, two distinct temporary copies and absence of each file after its final close. Preserve the original ZIP digest and exclude the copy from recents, drafts and recovery.

@@ -535,8 +535,17 @@ async fn viewer_document_temp_binary(request: tauri::ipc::Request<'_>) -> Result
 }
 
 #[tauri::command]
-async fn viewer_create_temp(file_name: String, bytes: Vec<u8>) -> Result<TempFile, String> {
-    on_worker(move || viewer::create_temp(&file_name, &bytes)).await
+async fn viewer_create_temp(
+    file_name: String,
+    bytes: Vec<u8>,
+    purpose: Option<String>,
+) -> Result<TempFile, String> {
+    on_worker(move || match purpose.as_deref() {
+        None => viewer::create_temp(&file_name, &bytes),
+        Some("mail-attachment") if bytes.is_empty() => viewer::MailDelivery::reserve(&file_name),
+        _ => Err("permission: Invalid temporary file reservation".into()),
+    })
+    .await
 }
 
 #[tauri::command]
