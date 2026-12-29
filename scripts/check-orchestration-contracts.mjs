@@ -5,6 +5,7 @@
  * `taomni-cli/src/main.rs`, and `src/lib/orchestration/ipc.ts` stay strictly synchronized.
  */
 import { cliContractErrors } from "./orchestration-cli-contract.mjs";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -88,6 +89,13 @@ const currencySources = [
 const lists = currencySources.map((source) => [...(source ?? "").matchAll(/"([A-Z]{3})"/g)].map((m) => m[1]).sort());
 if (lists.some((list) => !list.includes("USD") || list.length !== new Set(list).size) || lists[0].join() !== lists[1].join()) {
   errors.push("Supported billing currencies differ between the Rust ledger and desktop renderer");
+}
+
+// Pin the reviewed list independently of both production copies. Matching
+// mistakes in the two projections must not silently authorize a new code.
+const billingCatalog = createHash("sha256").update(lists[0].join(" ")).digest("hex");
+if (billingCatalog !== "0b9d5f081d87f7714b2e30857b4cba0b350b5ffa26ffc0696f1d4abf8c33a8d3") {
+  errors.push("Billing currency catalog differs from the reviewed SIX 2026-09-17 selection");
 }
 
 if (errors.length > 0) {

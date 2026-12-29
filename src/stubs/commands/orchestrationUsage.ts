@@ -43,20 +43,27 @@ export function usageSummaryFixture(params: Record<string, unknown>): UsageSumma
 }
 
 const mismatchSeen = new WeakSet<object>();
+const invalidRateSeen = new WeakSet<object>();
 
 export function billingHistoryFixture(args: Record<string, unknown>, generation: string, owner: object) {
   if (!usagePricingFixture() || args.generation !== generation) {
     throw new Error("Billing history unavailable in preview");
   }
+  if (args.review !== undefined && args.review !== "settlementV1") throw new Error("Unknown review");
+  const reviewed = args.review === "settlementV1";
+  const header = reviewed ? { generation, review: "settlementV1" } : { generation };
   const cursor = args.cursor as { watermark: string; offset: number } | null;
   if (cursor !== null) {
     if (cursor?.offset !== 12 || cursor.watermark !== "13") throw new Error("Invalid cursor");
-    return { generation, next: null, unavailable: 1, items: [] };
+    return { ...header, next: null, unavailable: 1, items: [] };
   }
   const mismatch = new URLSearchParams(location.search).get("currencyMismatch") === "1" && !mismatchSeen.has(owner);
   if (mismatch) mismatchSeen.add(owner);
+  const invalid = reviewed && new URLSearchParams(location.search).get("settlement") === "invalid"
+    && !invalidRateSeen.has(owner);
+  if (invalid) invalidRateSeen.add(owner);
   return {
-    generation, next: { watermark: "13", offset: 12 }, unavailable: 11,
+    ...header, next: { watermark: "13", offset: 12 }, unavailable: 11,
     items: [{
       provider: "claude-code", accountAlias: "1234567890abcdef", receiptId: "qa-preview-eur", revision: "2",
       cycleStartMs: 1796083200000, cycleEndMs: 1798761600000, meteredAtMs: 1796169600000,
@@ -64,6 +71,13 @@ export function billingHistoryFixture(args: Record<string, unknown>, generation:
       coveredNano: "750000000", planId: "preview-plan", totalNano: "1250000000",
       budgetNano: "1375000000", held: true,
       ceiling: { totalNanoUsd: "1200000000", breached: true },
+      ...(reviewed ? {
+        receiptId: "qa-preview-kwd", currency: "KWD", grossNano: "2500000001", discountNano: "500000001",
+        budgetNano: "4062500000", settlement: {
+          effectiveAtMs: 1796083200000, usdNumerator: invalid ? "12" : "13", sourceDenominator: "4",
+          grossNanoUsd: "8125000004", grossRoundedUp: true, netRoundedUp: false,
+        },
+      } : {}),
     }],
   };
 }

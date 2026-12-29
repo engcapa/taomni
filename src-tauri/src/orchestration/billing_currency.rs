@@ -46,33 +46,193 @@ fn convert(value: u128, numerator: u128, denominator: u128) -> Result<u128, Orch
         .ok_or_else(invalid)
 }
 
-/// The same fixed-point base units apply to statements and entitlements.
+/// Statement and entitlement currencies from the reviewed 2026-09-17
+/// SIX List One snapshot. Exclude funds and entries with no numerical
+/// minor unit. Every amount still uses nano-units of its stated currency.
 pub(super) fn supported(currency: &str) -> bool {
-    currency == "USD"
-        || matches!(
-            currency,
-            "EUR"
-                | "GBP"
-                | "CNY"
-                | "JPY"
-                | "AUD"
-                | "CAD"
-                | "CHF"
-                | "HKD"
-                | "INR"
-                | "KRW"
-                | "SGD"
-                | "TWD"
-                | "BRL"
-                | "MXN"
-                | "NZD"
-                | "SEK"
-                | "NOK"
-                | "DKK"
-        )
+    matches!(
+        currency,
+        "AED"
+            | "AFN"
+            | "ALL"
+            | "AMD"
+            | "AOA"
+            | "ARS"
+            | "AUD"
+            | "AWG"
+            | "AZN"
+            | "BAM"
+            | "BBD"
+            | "BDT"
+            | "BHD"
+            | "BIF"
+            | "BMD"
+            | "BND"
+            | "BOB"
+            | "BRL"
+            | "BSD"
+            | "BTN"
+            | "BWP"
+            | "BYN"
+            | "BZD"
+            | "CAD"
+            | "CDF"
+            | "CHF"
+            | "CLP"
+            | "CNY"
+            | "COP"
+            | "CRC"
+            | "CUP"
+            | "CVE"
+            | "CZK"
+            | "DJF"
+            | "DKK"
+            | "DOP"
+            | "DZD"
+            | "EGP"
+            | "ERN"
+            | "ETB"
+            | "EUR"
+            | "FJD"
+            | "FKP"
+            | "GBP"
+            | "GEL"
+            | "GHS"
+            | "GIP"
+            | "GMD"
+            | "GNF"
+            | "GTQ"
+            | "GYD"
+            | "HKD"
+            | "HNL"
+            | "HTG"
+            | "HUF"
+            | "IDR"
+            | "ILS"
+            | "INR"
+            | "IQD"
+            | "IRR"
+            | "ISK"
+            | "JMD"
+            | "JOD"
+            | "JPY"
+            | "KES"
+            | "KGS"
+            | "KHR"
+            | "KMF"
+            | "KPW"
+            | "KRW"
+            | "KWD"
+            | "KYD"
+            | "KZT"
+            | "LAK"
+            | "LBP"
+            | "LKR"
+            | "LRD"
+            | "LSL"
+            | "LYD"
+            | "MAD"
+            | "MDL"
+            | "MGA"
+            | "MKD"
+            | "MMK"
+            | "MNT"
+            | "MOP"
+            | "MRU"
+            | "MUR"
+            | "MVR"
+            | "MWK"
+            | "MXN"
+            | "MYR"
+            | "MZN"
+            | "NAD"
+            | "NGN"
+            | "NIO"
+            | "NOK"
+            | "NPR"
+            | "NZD"
+            | "OMR"
+            | "PAB"
+            | "PEN"
+            | "PGK"
+            | "PHP"
+            | "PKR"
+            | "PLN"
+            | "PYG"
+            | "QAR"
+            | "RON"
+            | "RSD"
+            | "RUB"
+            | "RWF"
+            | "SAR"
+            | "SBD"
+            | "SCR"
+            | "SDG"
+            | "SEK"
+            | "SGD"
+            | "SHP"
+            | "SLE"
+            | "SOS"
+            | "SRD"
+            | "SSP"
+            | "STN"
+            | "SVC"
+            | "SYP"
+            | "SZL"
+            | "THB"
+            | "TJS"
+            | "TMT"
+            | "TND"
+            | "TOP"
+            | "TRY"
+            | "TTD"
+            | "TWD"
+            | "TZS"
+            | "UAH"
+            | "UGX"
+            | "USD"
+            | "UYU"
+            | "UZS"
+            | "VED"
+            | "VES"
+            | "VND"
+            | "VUV"
+            | "WST"
+            | "XAF"
+            | "XCD"
+            | "XCG"
+            | "XOF"
+            | "XPF"
+            | "YER"
+            | "ZAR"
+            | "ZMW"
+            | "ZWG"
+    )
 }
 
 impl Statement {
+    /// Only after authenticating and validating the whole invoice. No
+    /// issuer quote id, session id or raw signed document crosses IPC.
+    pub(super) fn settlement_terms(&self) -> Result<serde_json::Value, OrchestrationError> {
+        let Some(settlement) = &self.usd_settlement else {
+            return Ok(serde_json::Value::Null);
+        };
+        let quote = &settlement.quote;
+        let numerator = rate(&quote.usd_numerator)?;
+        let denominator = rate(&quote.source_denominator)?;
+        // The remainder and numerator fit u64 even for a u128 charge.
+        let rounded_up =
+            |value: u128| !((value % denominator) * numerator).is_multiple_of(denominator);
+        Ok(serde_json::json!({
+            "effectiveAtMs": quote.effective_at_ms,
+            "usdNumerator": quote.usd_numerator,
+            "sourceDenominator": quote.source_denominator,
+            "grossNanoUsd": settlement.gross_nano,
+            "grossRoundedUp": rounded_up(amount(&self.gross_nano)?),
+            "netRoundedUp": rounded_up(amount(&self.total_nano)?),
+        }))
+    }
+
     pub(super) fn same_terms(&self, old: &Self) -> bool {
         self.currency == old.currency
             && self.usd_settlement.as_ref().map(|v| &v.quote)

@@ -468,6 +468,7 @@ pub(crate) async fn orchestration_billing_history(
     state: State<'_, AppState>,
     generation: String,
     cursor: Option<crate::orchestration::billing_receipts::history::Cursor>,
+    review: Option<crate::orchestration::billing_receipts::history::Review>,
 ) -> Result<serde_json::Value, String> {
     use crate::orchestration::billing_receipts::history::{COMMAND, read};
     let label = window.label().to_owned();
@@ -479,7 +480,7 @@ pub(crate) async fn orchestration_billing_history(
         .capture_request_epoch(COMMAND)
         .map_err(|e| e.message_key)?;
     tauri::async_runtime::spawn_blocking(move || {
-        read(&service, &label, epoch, &generation, cursor).map_err(|e| e.message_key)
+        read(&service, &label, epoch, &generation, cursor, review).map_err(|e| e.message_key)
     })
     .await
     .map_err(|_| "orch.error.billingHistoryUnavailable".to_owned())?

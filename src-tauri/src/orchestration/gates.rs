@@ -297,6 +297,7 @@ impl OrchestrationStore {
                 "billing.comparisonScan".into(),
                 "billing.subscriptionInbox".into(),
                 "billing.inbox".into(),
+                "billing.settlement".into(),
                 "billing.boundary".into(),
                 "billing.turnBoundary".into(),
                 "billing.sourceBoundary".into(),

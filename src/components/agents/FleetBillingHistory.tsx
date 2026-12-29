@@ -1,3 +1,4 @@
+import { verifiesSettlement, type Settlement } from "../../lib/orchestration/billingSettlement";
 import { billingCurrency, billingIdentifier } from "../../lib/orchestration/billingTerms";
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useRef, useState } from "react";
@@ -24,15 +25,16 @@ type Charge = {
   budgetNano: string;
   held: boolean;
   ceiling?: BilledCeiling | null;
+  settlement?: Settlement | null;
 };
-type Page = { generation: string; items: Charge[]; unavailable: number; next: Cursor | null };
+type Page = { review?: "settlementV1"; generation: string; items: Charge[]; unavailable: number; next: Cursor | null };
 
 const chargeKeys = new Set([
   "provider", "accountAlias", "receiptId", "revision", "cycleStartMs", "cycleEndMs", "meteredAtMs", "currency",
-  "grossNano", "discountNano", "planId", "coveredNano", "totalNano", "budgetNano", "held", "ceiling",
+  "grossNano", "discountNano", "planId", "coveredNano", "totalNano", "budgetNano", "held", "ceiling", "settlement",
 ]);
 
-function readable(item: Charge) {
+function readable(item: Charge, settlement: boolean) {
   return item && Object.keys(item).every((key) => chargeKeys.has(key)) && ["claude-code", "codex"].includes(item.provider)
     && typeof item.accountAlias === "string" && /^[a-f0-9]{16}$/.test(item.accountAlias)
     && billingIdentifier(item.receiptId) && validNano(item.revision) && item.revision !== "0"
@@ -44,16 +46,19 @@ function readable(item: Charge) {
     && [item.grossNano, item.discountNano, item.totalNano, item.budgetNano].every(validNano)
     && (item.planId === null ? item.coveredNano === null : billingIdentifier(item.planId) && validNano(item.coveredNano))
     && BigInt(item.grossNano) - BigInt(item.discountNano) - BigInt(item.coveredNano ?? "0") === BigInt(item.totalNano)
+    && verifiesSettlement(item, settlement)
     && validBilledCeiling(item.ceiling, item.budgetNano)
     && (item.currency !== "USD" || item.budgetNano === item.totalNano) && typeof item.held === "boolean";
 }
 
-function matches(page: Page, generation: string, cursor: Cursor | null) {
-  if (page?.generation !== generation || Object.keys(page).length !== 4 || !Array.isArray(page.items)
+function matches(page: Page, generation: string, cursor: Cursor | null, settlement: boolean) {
+  if (page?.generation !== generation || Object.keys(page).length !== (settlement ? 5 : 4)
+    || (settlement ? page.review !== "settlementV1" : Object.hasOwn(page, "review"))
+    || !Array.isArray(page.items)
     || !Number.isInteger(page.unavailable) || page.unavailable < 0) return false;
   const count = page.items.length + page.unavailable;
   const next = page.next;
-  return count <= 12 && page.items.every(readable) && (next === null
+  return count <= 12 && page.items.every((item) => readable(item, settlement)) && (next === null
     || (count === 12 && next && Object.keys(next).length === 2 && validNano(next.watermark) && next.watermark !== "0"
       && BigInt(next.watermark) <= 9223372036854775807n && next.offset <= 4294967295
       && (!cursor || cursor.watermark === next.watermark) && next.offset === (cursor?.offset ?? 0) + 12));
@@ -78,13 +83,20 @@ function BillingRow({ item }: { item: Charge }) {
       <strong>{t("orchestration.billBudget")} USD {usd(item.budgetNano)}</strong>
       {item.ceiling && <span>{t("orchestration.billCeiling", { amount: usd(item.ceiling.totalNanoUsd) })}</span>}
     </div>
+    {item.settlement && <div data-testid="usage-billing-conversion" className="space-y-1 tabular-nums">
+      <div>{t("orchestration.billOriginalRate")} · {item.settlement.sourceDenominator} {item.currency}
+        {" = "}{item.settlement.usdNumerator} USD · {new Date(item.settlement.effectiveAtMs).toISOString()}</div>
+      <div>{t("orchestration.billGross")} USD {usd(item.settlement.grossNanoUsd)}
+        {" · "}{t(item.settlement.grossRoundedUp ? "orchestration.billGrossRounded" : "orchestration.billGrossExact")}
+        {" · "}{t(item.settlement.netRoundedUp ? "orchestration.billNetRounded" : "orchestration.billNetExact")}</div>
+    </div>}
     {item.ceiling?.breached && <p role="alert">{t("orchestration.billBreach")}</p>}
   </li>;
 }
 
 // Mounted only for the current main window, profile and Vault epoch. Import
 // unmounts the reader so a pending page cannot restore a superseded revision.
-export function FleetBillingHistory({ generation }: { generation: string }) {
+export function FleetBillingHistory({ generation, settlement }: { generation: string; settlement: boolean }) {
   const t = useT();
   const [page, setPage] = useState<Page>();
   const [state, setState] = useState<"idle" | "busy" | "loaded" | "failed">("idle");
@@ -112,9 +124,11 @@ export function FleetBillingHistory({ generation }: { generation: string }) {
     setPage(undefined);
     setState("busy");
     try {
-      const result = await invoke<Page>("orchestration_billing_history", { generation, cursor });
+      const result = await invoke<Page>("orchestration_billing_history", {
+        generation, cursor, ...(settlement ? { review: "settlementV1" } : {}),
+      });
       if (!active.current) return;
-      if (!matches(result, generation, cursor)) {
+      if (!matches(result, generation, cursor, settlement)) {
         setState("failed");
         return;
       }

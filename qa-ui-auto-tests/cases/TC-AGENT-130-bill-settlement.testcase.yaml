@@ -1,0 +1,340 @@
+id: TC-AGENT-130
+title: Verify each signed exchange ratio and both rounding decisions in billing history
+description: The QA renderer uses a deliberately invalid paste and a mismatched first page. No service or authority is contacted.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 140
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=usage-pricing&settlement=invalid
+- vault_first_run: qa-agent-130
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="agents-platform-view"]'
+- click: '[data-testid="fleet-tab-usage"]'
+- wait_for: '[data-testid="fleet-usage-view"]'
+- fill:
+    selector: '[data-testid="usage-billing-statement"]'
+    value: '{"payload": "{\"receiptId\": \"approval\", \"dispatchId\": \"sample\", \"currency\": \"XAD\", \"revision\": 1, \"totalNano\":
+      \"1\", \"usdSettlement\": {\"totalNano\": \"4\"}}", "signatureHex": "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"}'
+- assert_text:
+    selector: '[data-testid="usage-billing-status"]'
+    contains: Unsupported billing currency
+- assert_disabled: '[data-testid="usage-billing-import"]'
+- fill:
+    selector: '[data-testid="usage-billing-statement"]'
+    value: '{"payload": "{\"receiptId\": \"approval\", \"dispatchId\": \"sample\", \"currency\": \"XAU\", \"revision\": 1, \"totalNano\":
+      \"1\", \"usdSettlement\": {\"totalNano\": \"4\"}}", "signatureHex": "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"}'
+- assert_text:
+    selector: '[data-testid="usage-billing-status"]'
+    contains: Unsupported billing currency
+- assert_disabled: '[data-testid="usage-billing-import"]'
+- fill:
+    selector: '[data-testid="usage-billing-statement"]'
+    value: '{"payload": "{\"receiptId\": \"approval\", \"dispatchId\": \"sample\", \"currency\": \"XXX\", \"revision\": 1, \"totalNano\":
+      \"1\", \"usdSettlement\": {\"totalNano\": \"4\"}}", "signatureHex": "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"}'
+- assert_text:
+    selector: '[data-testid="usage-billing-status"]'
+    contains: Unsupported billing currency
+- assert_disabled: '[data-testid="usage-billing-import"]'
+- press:
+    selector: '[data-testid="usage-billing-statement"]'
+    key: Enter
+- assert_disabled: '[data-testid="usage-billing-import"]'
+- press:
+    selector: '[data-testid="usage-billing-statement"]'
+    key: Escape
+- assert_enabled: '[data-testid="usage-batch-open"]'
+- fill:
+    selector: '[data-testid="usage-billing-statement"]'
+    value: '{"payload": "{\"receiptId\": \"approval\", \"dispatchId\": \"sample\", \"currency\": \"VND\", \"revision\": 1, \"totalNano\":
+      \"1\", \"usdSettlement\": {\"totalNano\": \"4\"}}", "signatureHex": "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"}'
+- assert_enabled: '[data-testid="usage-billing-import"]'
+- fill:
+    selector: '[data-testid="usage-billing-statement"]'
+    value: '{"payload": "{\"receiptId\": \"approval\", \"dispatchId\": \"sample\", \"currency\": \"XCG\", \"revision\": 1, \"totalNano\":
+      \"1\", \"usdSettlement\": {\"totalNano\": \"4\"}}", "signatureHex": "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"}'
+- assert_enabled: '[data-testid="usage-billing-import"]'
+- fill:
+    selector: '[data-testid="usage-billing-statement"]'
+    value: '{"payload": "{\"receiptId\": \"approval\", \"dispatchId\": \"sample\", \"currency\": \"KWD\", \"revision\": 1, \"totalNano\":
+      \"1\", \"usdSettlement\": {\"totalNano\": \"4\"}}", "signatureHex": "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"}'
+- assert_enabled: '[data-testid="usage-billing-import"]'
+- click: '[data-testid="usage-billing-import"]'
+- assert_text:
+    selector: '[data-testid="usage-billing-status"]'
+    contains: Statement not confirmed
+- assert_disabled: '[data-testid="usage-batch-open"]'
+- press:
+    selector: '[data-testid="usage-billing-statement"]'
+    key: Escape
+- assert_disabled: '[data-testid="usage-billing-import"]'
+- click: '[data-testid="usage-billing-history"]'
+- assert_text:
+    selector: '[data-testid="usage-billing-history-status"]'
+    contains: History unavailable
+- assert_not_visible: '[data-testid="usage-billing-page"]'
+- assert_not_visible: '[data-testid="usage-billing-next"]'
+- assert_not_visible: '[data-testid="usage-billing-conversion"]'
+- assert_enabled: '[data-testid="usage-billing-history"]'
+- click: '[data-testid="usage-billing-history"]'
+- assert_text:
+    selector: '[data-testid="usage-billing-page"]'
+    contains: Gross KWD 2.500000001
+- assert_text:
+    selector: '[data-testid="usage-billing-page"]'
+    contains: Subscription credit (preview-plan) KWD 0.75
+- assert_text:
+    selector: '[data-testid="usage-billing-page"]'
+    contains: Net KWD 1.25
+- assert_text:
+    selector: '[data-testid="usage-billing-page"]'
+    contains: Budget amount USD 4.0625
+- assert_text:
+    selector: '[data-testid="usage-billing-page"]'
+    contains: On hold
+- assert_text:
+    selector: '[data-testid="usage-billing-page"]'
+    contains: exceeded its signed maximum
+- assert_text:
+    selector: '[data-testid="usage-billing-conversion"]'
+    contains: 4 KWD = 13 USD
+- assert_text:
+    selector: '[data-testid="usage-billing-conversion"]'
+    contains: '2026-12-01T00:00:00.000Z'
+- assert_text:
+    selector: '[data-testid="usage-billing-conversion"]'
+    contains: Gross USD 8.125000004
+- assert_text:
+    selector: '[data-testid="usage-billing-conversion"]'
+    contains: Gross rounded up
+- assert_text:
+    selector: '[data-testid="usage-billing-conversion"]'
+    contains: Net exact
+- click: '[data-testid="usage-billing-next"]'
+- assert_text:
+    selector: '[data-testid="usage-billing-page"]'
+    contains: Could not reverify on this page
+- assert_not_visible: '[data-testid="usage-billing-conversion"]'
+- assert_not_visible: '[data-testid="usage-billing-next"]'
+- click: '[data-testid="usage-billing-history"]'
+- assert_text:
+    selector: '[data-testid="usage-billing-conversion"]'
+    contains: 4 KWD = 13 USD
+- click: '[data-testid="usage-billing-hide"]'
+- assert_not_visible: '[data-testid="usage-billing-page"]'
+- assert_not_visible: '[data-testid="usage-billing-conversion"]'
+- assert_focus_on: '[data-testid="usage-billing-history"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Distinguish accepted payment codes from funds and non-payment entries. Keep signature verification independent
+      of the currency check.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    - UI-INP-01
+    - UI-INP-02
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 8
+    - 11
+    - 14
+    - 17
+    - 19
+    - 21
+    - 23
+    - 25
+    - 27
+    - 30
+    checkpoints:
+    - step: 3
+      expectation: The main QA profile is ready.
+    - step: 5
+      expectation: The Fleet view opens.
+    - step: 7
+      expectation: Usage opens for the original window.
+    - step: 9
+      expectation: Reject XAD locally.
+    - step: 10
+      expectation: A rejected code cannot reach the importer.
+    - step: 12
+      expectation: Reject XAU locally.
+    - step: 13
+      expectation: A rejected code cannot reach the importer.
+    - step: 15
+      expectation: Reject XXX locally.
+    - step: 16
+      expectation: A rejected code cannot reach the importer.
+    - step: 18
+      expectation: Keyboard dispatch cannot bypass the currency list.
+    - step: 20
+      expectation: Escape dismisses the untrusted statement.
+    - step: 22
+      expectation: VND can be sent to Core for verification.
+    - step: 24
+      expectation: XCG can be sent to Core for verification.
+    - step: 26
+      expectation: KWD can be sent to Core for verification.
+    - step: 28
+      expectation: The invalid signature grants no success or budget credit.
+    - step: 29
+      expectation: The original statement stays in the import field.
+    - step: 31
+      expectation: The rejected paste can be dismissed.
+    results:
+    - 3
+    - 5
+    - 7
+    - 9
+    - 10
+    - 12
+    - 13
+    - 15
+    - 16
+    - 18
+    - 20
+    - 22
+    - 24
+    - 26
+    - 28
+    - 29
+    - 31
+  - id: R2
+    requirement: Reject inconsistent or partly explained settlements and verify each amount and the UTC instant after a successful
+      refresh.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    actions:
+    - 32
+    - 38
+    checkpoints:
+    - step: 33
+      expectation: The first response has a substituted numerator.
+    - step: 34
+      expectation: No financial information or continuation from a rejected page.
+    - step: 35
+      expectation: No financial information or continuation from a rejected page.
+    - step: 36
+      expectation: No financial information or continuation from a rejected page.
+    - step: 37
+      expectation: Refresh remains available for the reviewed window.
+    - step: 39
+      expectation: Keep all nine source decimals.
+    - step: 40
+      expectation: Credit remains in the source unit.
+    - step: 41
+      expectation: Subtract the original discount and credit.
+    - step: 42
+      expectation: Recompute net USD once.
+    - step: 43
+      expectation: The quote cannot release an unconfirmed reservation.
+    - step: 44
+      expectation: A ceiling breach remains visible.
+    - step: 45
+      expectation: Preserve the signed denominator and numerator rather than calculating a floating rate.
+    - step: 46
+      expectation: Identify the effective UTC instant.
+    - step: 47
+      expectation: Round only the final fractional nano-unit.
+    - step: 48
+      expectation: The gross amount required an increment.
+    - step: 49
+      expectation: No increment is applied to the exact net amount.
+    results:
+    - 33
+    - 34
+    - 35
+    - 36
+    - 37
+    - 39
+    - 40
+    - 41
+    - 42
+    - 43
+    - 44
+    - 45
+    - 46
+    - 47
+    - 48
+    - 49
+  - id: R3
+    requirement: Withdraw prior rates across page changes, refresh and dismissal and restore focus to history.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    actions:
+    - 50
+    - 54
+    - 56
+    checkpoints:
+    - step: 51
+      expectation: The next page has one unverified statement.
+    - step: 52
+      expectation: The previous quote is gone.
+    - step: 53
+      expectation: The last page has no cursor.
+    - step: 55
+      expectation: A new read starts from the latest page.
+    - step: 57
+      expectation: Hide clears the entire reviewed projection.
+    - step: 58
+      expectation: No previous amounts remain mounted.
+    - step: 59
+      expectation: Keyboard focus returns to the original action.
+    - step: 60
+      expectation: No renderer error was emitted.
+    results:
+    - 51
+    - 52
+    - 53
+    - 55
+    - 57
+    - 58
+    - 59
+    - 60
+  visual:
+  - check: Review exact amounts and focus in both languages
+    method: manual
+    reason: Check expanded dates, long numbers, screen reader output, both themes, font endpoints, IME, Enter, Escape and native
+      menu routing in the main window.
+  native:
+  - check: Real signed invoices and USD settlements
+    method: external
+    reason: Use the same trusted QA installer and disposable primary profile. Retain redacted records of original ratio, UTC time,
+      source net and gross, actual USD result, separate rounding, Vault lock, held exit, revoked signature, correction, restart
+      and a concurrent import invalidating the page. Never attach the raw invoice, quote id or credentials.
+ui_standard:
+- UI-A11Y-02
+- UI-BTN-01
+- UI-BTN-04
+- UI-I18N-01
+- UI-INP-01
+- UI-INP-02
+- UI-KEY-01
+- UI-PAT-06

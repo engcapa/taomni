@@ -1,0 +1,197 @@
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { getLocale, setLocale } from "../../../lib/i18n";
+import { useOrchestrationStore as fleet } from "../../../stores/orchestrationStore";
+import { useVaultStore as vault } from "../../../stores/vaultStore";
+import { invokeOrchestration, resetOrchestrationStub } from "../../../stubs/commands/orchestration";
+import { FleetUsageView } from "../FleetUsageView";
+
+const invoke = vi.hoisted(() => vi.fn());
+vi.mock("@tauri-apps/api/core", () => ({ invoke }));
+vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => {}) }));
+
+const original = window.location.href;
+const locale = getLocale();
+const generation = "browser-stub-gen-1";
+const history = "orchestration_billing_history";
+const open = () => fireEvent.click(screen.getByTestId("usage-billing-history"));
+const field = () => screen.getByTestId("usage-billing-statement");
+
+beforeEach(() => {
+  window.history.replaceState({}, "", "/?fleetFixture=usage-pricing&settlement=valid");
+  setLocale("en");
+  resetOrchestrationStub();
+  fleet.setState(fleet.getInitialState(), true);
+  fleet.setState({ capabilities: reviewed, connected: true, windowLabel: "main", generation });
+  invoke.mockReset().mockImplementation(invokeOrchestration);
+});
+
+afterEach(() => {
+  cleanup();
+  vault.setState(vault.getInitialState(), true);
+  window.history.replaceState({}, "", original);
+  setLocale(locale);
+});
+
+const reviewed = ["usage-ledger", "billing.settlement"];
+const query = { generation, cursor: null, review: "settlementV1" };
+const output = "usage-billing-conversion";
+const reviewedPage = () => invokeOrchestration<{
+  generation: string;
+  items: Array<Record<string, unknown> & { settlement: Record<string, unknown> }>;
+}>(history, query);
+
+it("requires an explicit conversion review from a capable Core before publishing a foreign bill", async () => {
+  const legacy = await invokeOrchestration(history, { generation, cursor: null });
+  render(<FleetUsageView tasks={[]} />);
+  invoke.mockResolvedValueOnce(legacy);
+  open();
+  expect(invoke).toHaveBeenCalledWith(history, query);
+  await screen.findByText(/History unavailable/);
+  expect(screen.queryByTestId("usage-billing-page")).toBeNull();
+  expect(screen.queryByTestId("usage-billing-next")).toBeNull();
+});
+
+it("recognizes reviewed new three-letter currencies while rejecting funds, precious metals and unknown codes", () => {
+  render(<FleetUsageView tasks={[]} />);
+  const change = (currency: string) => fireEvent.change(field(), { target: { value: JSON.stringify({
+    payload: JSON.stringify({ receiptId: "review", dispatchId: "dispatch", revision: 1, totalNano: "1",
+      currency, usdSettlement: { totalNano: "3" } }),
+    signatureHex: "a".repeat(128),
+  }) } });
+  for (const code of ["AED", "KWD", "BHD", "PLN", "VND", "XAF", "XCG", "XPF", "ZWG"]) {
+    change(code);
+    expect(screen.getByTestId("usage-billing-import")).toBeEnabled();
+  }
+  for (const code of ["ZZZ", "XXX", "XAU", "XDR", "BOV", "USN", "UYI", "XTS", "XAD", "UYW", "KWD\n", "kwd"]) {
+    change(code);
+    expect(screen.getByTestId("usage-billing-import")).toBeDisabled();
+  }
+});
+
+it("shows the exact ratio, UTC origin and separate gross and net rounding without changing holds", async () => {
+  render(<FleetUsageView tasks={[]} />);
+  open();
+  const detail = await screen.findByTestId(output);
+  expect(detail).toHaveTextContent("4 KWD = 13 USD");
+  expect(detail).toHaveTextContent("2026-12-01T00:00:00.000Z");
+  expect(detail).toHaveTextContent("Gross USD 8.125000004");
+  expect(detail).toHaveTextContent("Gross rounded up");
+  expect(detail).toHaveTextContent("Net exact");
+  expect(screen.getByTestId("usage-billing-page")).toHaveTextContent("Budget amount USD 4.0625");
+  expect(screen.getByTestId("usage-billing-page")).toHaveTextContent("On hold");
+  expect(screen.getByTestId("usage-billing-page")).toHaveTextContent("exceeded its signed maximum");
+  act(() => setLocale("zh-CN"));
+  expect(detail).toHaveTextContent("毛额向上取整");
+  expect(detail).toHaveTextContent("净额无需取整");
+  expect(detail).toHaveTextContent("原始汇率");
+  fireEvent.click(screen.getByTestId("usage-billing-hide"));
+  expect(screen.queryByTestId(output)).toBeNull();
+  expect(screen.getByTestId("usage-billing-history")).toHaveFocus();
+});
+
+it("rejects the entire reviewed page for any inconsistent term or an unrequested private field", async () => {
+  render(<FleetUsageView tasks={[]} />);
+  const page = await reviewedPage();
+  const item = page.items[0];
+  for (const bad of [
+    { usdNumerator: "12" }, { usdNumerator: 13 }, { sourceDenominator: "0" },
+    { sourceDenominator: "04" }, { usdNumerator: "18446744073709551616" },
+    { grossNanoUsd: "8125000003" }, { grossNanoUsd: "8125000004.0" },
+    { netRoundedUp: true }, { grossRoundedUp: false }, { grossRoundedUp: 1 },
+    { quoteId: "private" }, { effectiveAtMs: 1796083199999 }, { effectiveAtMs: 1796169600001 },
+    { effectiveAtMs: "1796083200000" },
+  ]) {
+    invoke.mockResolvedValueOnce({ ...page, items: [{ ...item, settlement: { ...item.settlement, ...bad } }] });
+    open();
+    await screen.findByText(/History unavailable/);
+    expect(screen.queryByTestId(output)).toBeNull();
+    expect(screen.queryByText(/preview-plan/)).toBeNull();
+  }
+  for (const bad of [
+    { settlement: undefined }, { settlement: null }, { settlement: [] }, { budgetNano: "4062500001" },
+    { currency: "USD", budgetNano: item.totalNano },
+  ]) {
+    invoke.mockResolvedValueOnce({ ...page, items: [{ ...item, ...bad }] });
+    open();
+    await screen.findByText(/History unavailable/);
+    expect(screen.queryByTestId("usage-billing-page")).toBeNull();
+  }
+  open();
+  await screen.findByTestId(output);
+});
+
+it("checks exact and rounded-up nano amounts at the full u64 rate limit and the u128 charge limit", async () => {
+  render(<FleetUsageView tasks={[]} />);
+  const page = await reviewedPage();
+  const item = page.items[0];
+  const rate = ((1n << 64n) - 1n).toString();
+  const charge = ((1n << 128n) - 1n).toString();
+  const equal = { effectiveAtMs: item.meteredAtMs, usdNumerator: rate, sourceDenominator: rate,
+    grossNanoUsd: charge, grossRoundedUp: false, netRoundedUp: false };
+  const gross = { ...item, grossNano: charge, discountNano: charge, coveredNano: "0", totalNano: "0",
+    budgetNano: "0", ceiling: null, settlement: equal };
+  invoke.mockResolvedValueOnce({ ...page, items: [gross] });
+  open();
+  expect(await screen.findByTestId(output)).toHaveTextContent("Gross exact");
+  const one = { ...gross, grossNano: "1", discountNano: "0", totalNano: "1", budgetNano: "1",
+    settlement: { ...equal, grossNanoUsd: "1", usdNumerator: "1", grossRoundedUp: true, netRoundedUp: true } };
+  invoke.mockResolvedValueOnce({ ...page, items: [one] });
+  open();
+  expect(await screen.findByTestId(output)).toHaveTextContent("Net rounded up");
+  expect(screen.getByTestId("usage-billing-page")).toHaveTextContent("Budget amount USD 0.000000001");
+});
+
+it("requires a null conversion for USD and keeps the review version across page changes", async () => {
+  render(<FleetUsageView tasks={[]} />);
+  const page = await reviewedPage();
+  const item = page.items[0];
+  invoke.mockResolvedValueOnce({ ...page, items: [{ ...item, currency: "USD", budgetNano: item.totalNano, settlement: null }] });
+  open();
+  expect(await screen.findByTestId("usage-billing-page")).toHaveTextContent("Net USD 1.25");
+  expect(screen.queryByTestId(output)).toBeNull();
+  fireEvent.click(screen.getByTestId("usage-billing-next"));
+  expect(await screen.findByTestId("usage-billing-page")).toHaveTextContent("Could not reverify");
+  expect(invoke).toHaveBeenCalledWith(history, { ...query, cursor: { watermark: "13", offset: 12 } });
+  expect(screen.queryByTestId(output)).toBeNull();
+  invoke.mockResolvedValueOnce({ ...page, review: "settlementV2" });
+  open();
+  await screen.findByText(/History unavailable/);
+});
+
+it("withdraws an inflight settlement when the capability changes or the Vault is locked", async () => {
+  render(<FleetUsageView tasks={[]} />);
+  const page = await reviewedPage();
+  let finish!: (v: unknown) => void;
+  invoke.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+  open();
+  act(() => fleet.setState({ capabilities: ["usage-ledger"] }));
+  act(() => fleet.setState({ capabilities: reviewed }));
+  await act(async () => finish(page));
+  expect(screen.queryByTestId("usage-billing-page")).toBeNull();
+  open();
+  await screen.findByTestId(output);
+  act(() => vault.setState({ transitionPending: true }));
+  expect(screen.queryByTestId(output)).toBeNull();
+  act(() => vault.setState({ transitionPending: false, state: "unlocked", securityEpoch: 11 }));
+  expect(screen.queryByTestId("usage-billing-page")).toBeNull();
+});
+
+it("rejects a bad rate then refreshes, preserving the separated legacy page when support disappears", async () => {
+  window.history.replaceState({}, "", "/?fleetFixture=usage-pricing&settlement=invalid");
+  render(<FleetUsageView tasks={[]} />);
+  open();
+  await screen.findByText(/History unavailable/);
+  expect(screen.queryByTestId("usage-billing-next")).toBeNull();
+  open();
+  await screen.findByTestId(output);
+  act(() => fleet.setState({ capabilities: ["usage-ledger"] }));
+  expect(screen.queryByTestId("usage-billing-page")).toBeNull();
+  const unexpected = await reviewedPage();
+  invoke.mockResolvedValueOnce(unexpected);
+  open();
+  await screen.findByText(/History unavailable/);
+  open();
+  expect(await screen.findByTestId("usage-billing-page")).toHaveTextContent("Net EUR 1.25");
+  expect(screen.queryByTestId(output)).toBeNull();
+});

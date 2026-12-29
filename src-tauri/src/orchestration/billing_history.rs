@@ -18,6 +18,14 @@ pub(crate) struct Cursor {
     offset: u32,
 }
 
+/// Requested explicitly so pre-existing history consumers retain their
+/// exact page and row shape. Unknown versions are rejected by serde.
+#[derive(Clone, Copy, Deserialize)]
+pub(crate) enum Review {
+    #[serde(rename = "settlementV1")]
+    Settlement,
+}
+
 struct Fact {
     dispatch: String,
     turn: String,
@@ -26,7 +34,11 @@ struct Fact {
     received: i64,
 }
 
-fn project(store: &OrchestrationStore, fact: &Fact) -> Result<Value, OrchestrationError> {
+fn project(
+    store: &OrchestrationStore,
+    fact: &Fact,
+    review: Option<Review>,
+) -> Result<Value, OrchestrationError> {
     let bill: Statement = authenticate(&fact.raw)?;
     let (_, net) = bill.validate(store, fact.received)?;
     if bill.profile_generation != store.generation()
@@ -44,7 +56,7 @@ fn project(store: &OrchestrationStore, fact: &Fact) -> Result<Value, Orchestrati
          FROM budget_reservations WHERE dispatch_id=?1 AND turn_id=?2",
         params![fact.dispatch,fact.turn,net.to_string()], |r|r.get(0)
     ).map_err(|_|invalid())?;
-    Ok(json!({
+    let mut row = json!({
         "provider":bill.identity.provider, "accountAlias":bill.identity.account_alias(store.generation()),
         "receiptId":bill.receipt_id, "revision":bill.revision.to_string(),
         "cycleStartMs":bill.cycle_start_ms, "cycleEndMs":bill.cycle_end_ms, "meteredAtMs":bill.metered_at_ms,
@@ -53,10 +65,18 @@ fn project(store: &OrchestrationStore, fact: &Fact) -> Result<Value, Orchestrati
         "coveredNano":bill.subscription.as_ref().map(|v|&v.covered_nano),
         "planId":bill.subscription.as_ref().map(|v|&v.plan_id),
         "totalNano":bill.total_nano, "budgetNano":net.to_string(),"held":!settled,
-    }))
+    });
+    if let Some(Review::Settlement) = review {
+        row["settlement"] = bill.settlement_terms()?;
+    }
+    Ok(row)
 }
 
-fn page(store: &OrchestrationStore, cursor: Option<Cursor>) -> Result<Value, OrchestrationError> {
+fn page(
+    store: &OrchestrationStore,
+    cursor: Option<Cursor>,
+    review: Option<Review>,
+) -> Result<Value, OrchestrationError> {
     // Statements are append-only. Reject pagination across an import so that
     // replacing an older revision cannot shift an unseen charge off a page.
     let watermark = store
@@ -113,12 +133,16 @@ fn page(store: &OrchestrationStore, cursor: Option<Cursor>) -> Result<Value, Orc
     let mut items = Vec::new();
     let mut unavailable = 0;
     for fact in facts.iter().take(PAGE_SIZE) {
-        match project(store, fact) {
+        match project(store, fact, review) {
             Ok(value) => items.push(value),
             Err(_) => unavailable += 1,
         }
     }
-    Ok(json!({"generation":store.generation(),"items":items,"unavailable":unavailable,"next":next}))
+    let mut result = json!({"generation":store.generation(),"items":items,"unavailable":unavailable,"next":next});
+    if let Some(Review::Settlement) = review {
+        result["review"] = json!("settlementV1");
+    }
+    Ok(result)
 }
 
 pub(crate) fn read(
@@ -127,6 +151,7 @@ pub(crate) fn read(
     epoch: u64,
     generation: &str,
     cursor: Option<Cursor>,
+    review: Option<Review>,
 ) -> Result<Value, OrchestrationError> {
     if window != "main" || generation != service.generation() || !service.is_primary_writer() {
         return Err(invalid());
@@ -135,7 +160,7 @@ pub(crate) fn read(
     if generation != store.generation() || service.is_vault_locked() {
         return Err(invalid());
     }
-    let value = page(&store, cursor)?;
+    let value = page(&store, cursor, review)?;
     drop(store);
     let _guard = service.authority_guard(COMMAND, epoch)?;
     Ok(value)

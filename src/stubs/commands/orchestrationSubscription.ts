@@ -123,7 +123,8 @@ export function subscriptionFixture(
     ...(modelReview ? { windowLabel: "main", capabilities: ["run.plan", "run.tools", "model.review", "document.proposals",
       ...(fixture === "account-limits" ? ["provider.accounts", ...evidence] : []), ...(responsesReview ? ["model.responses"] : [])] } : {}),
     ...(fixture === "account-review" || fixture === "account-rotation" ? { windowLabel: "main", capabilities: ["provider.accounts", ...evidence] } : {}),
-    ...(usagePricingFixture() ? { capabilities: ["usage-ledger"] } : {}),
+    ...(usagePricingFixture() ? { capabilities: ["usage-ledger",
+      ...(new URLSearchParams(window.location.search).get("settlement") ? ["billing.settlement"] : [])] } : {}),
     ...(usagePricingFixture() && new URLSearchParams(window.location.search).get("inbox") === "1"
       ? { windowLabel: "main", capabilities: ["usage-ledger", "billing.inbox"] } : {}),
     ...(fixture === "subscription-balance" ? { windowLabel: "main", capabilities: ["usage-ledger", "billing.subscription",

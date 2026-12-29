@@ -123,6 +123,7 @@ fn r84_history_revalidates_latest_charge_across_restart_and_hides_private_inputs
             svc.capture_request_epoch(history::COMMAND).unwrap(),
             "generation-a",
             None,
+            None,
         )
         .unwrap()
     };
@@ -152,16 +153,16 @@ fn r84_history_revalidates_latest_charge_across_restart_and_hides_private_inputs
         assert!(!report.to_string().contains(field));
     }
     let epoch = current.capture_request_epoch(history::COMMAND).unwrap();
-    assert!(history::read(&current, "other", epoch, "generation-a", None).is_err());
-    assert!(history::read(&current, "main", epoch, "wrong", None).is_err());
+    assert!(history::read(&current, "other", epoch, "generation-a", None, None).is_err());
+    assert!(history::read(&current, "main", epoch, "wrong", None, None).is_err());
     f.pin(true);
     let revoked = read(&current);
     assert_eq!(revoked["unavailable"], 1);
     assert_eq!(revoked["items"], json!([]));
     current.on_vault_locked(now_ms()).unwrap();
-    assert!(history::read(&current, "main", epoch, "generation-a", None).is_err());
+    assert!(history::read(&current, "main", epoch, "generation-a", None, None).is_err());
     current.on_vault_unlocked();
-    assert!(history::read(&current, "main", epoch, "generation-a", None).is_err());
+    assert!(history::read(&current, "main", epoch, "generation-a", None, None).is_err());
 }
 
 #[test]
@@ -187,6 +188,7 @@ fn r84_cursor_rejects_intervening_import_and_never_projects_unverified_data() {
             svc.capture_request_epoch(history::COMMAND).unwrap(),
             "generation-a",
             cursor,
+            None,
         )
     };
     let first = read(None).unwrap();
@@ -295,3 +297,6 @@ fn r194_signed_subscription_changes_remain_separate_across_three_budget_closes()
     assert_eq!(rows[1]["closingCreditNano"], "5");
     assert_eq!(rows[2]["closingSettledNano"], "11");
 }
+
+#[path = "billing_settlement_tests.rs"]
+mod settlement_tests;
