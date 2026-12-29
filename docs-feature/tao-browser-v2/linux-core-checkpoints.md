@@ -127,3 +127,19 @@ bash "$tools/linux-display/run.sh" wayland
 | 原生 Wayland | Weston 14.0.2，22 | 无 DISPLAY，GdkWaylandDisplay、wl_seat 和 wl_surface.frame 回调 | display-wayland-7fkuvD0a |
 
 这些是独立的 WebKit 与软件合成环境对照。采样来自 WebKit 快照，无法据此判断屏幕最终像素、物理输入、硬件加速、Tauri 产品流程或 CEF 画面。未新增 YAML 身份，不抵扣 V-04。
+
+<a id="linux-dpkg"></a>
+## 00A · Debian 13 包管理器安装、升级与移除
+
+在 `00b8d606d` 的产品基线上新增[独立安装检查](../../qa-ui-auto-tests/native/browser-v2/lifecycle/linux_deb.py)，重用[两版发行清单](#linux-signed-history)。两版完整的目录签名、平台 URL、updater 签名及载荷校验均重新执行。随后只把与已审核摘要相同的 Deb 复制到私有目录。拒绝根用户、已有安装、重定向或未匹配的输入。此项是历史兼容性对照，不产生新的发行物。
+
+- 使用无既有 Taomni 的一次性 Linux x86-64 测试机。需要上节的发行物核对工具、dpkg、支持临时叠层的 bubblewrap、D-Bus、GTK、WebKitGTK、nftables、Xvfb、xfwm4、wmctrl、xprop、procps 与 ImageMagick。运行 `python qa-ui-auto-tests/native/browser-v2/lifecycle/linux_deb.py <含两版发行物的目录>`。本机指定 `--trixie-cache`，只从通过 Debian 署名索引验证的本地缓存取 [12 份固定依赖](../../qa-ui-auto-tests/native/browser-v2/lifecycle/linux-deb/trixie.json)，逐个核对长度与摘要。已装齐时省略。可选的字体过滤文件沿用显示专项。检查器不下载依赖。
+- 宿主机的包数据库只读。将清单复制到临时 /var，排除运行时锁。在 /usr 上建立私有可写的临时叠层。只有 dpkg 子命名空间映射临时 UID 0，宿主为普通用户，不持有宿主权限。每次桌面运行都以普通用户使用独立进程与显示空间，/usr 只读，HOME 只在这两次启动间保留。只有回环网卡。无工作树、原用户目录或真实桌面。
+- 第一轮依次发现复制了受限的宿主锁、归档目录结尾无斜杠导致图标父目录未覆盖、在 UID 0 空间里嵌套普通用户映射被内核拒绝。改用独立锁、按已校验成员逐层建立空的父目录、从非特权父进程分别派生包管理器与桌面。第四次临时运行成功。仓库脚本首轮取得完整窗口，但 v0.6.14 截图还在读取。现要求连续两帧原始 RGB 摘要相同，并验证非空画面、窗口与主进程归属、WebKit 网络与页面子进程、进程映射、真实 WM 关闭及退出码。
+- 最终 `_local/linux-dpkg-repo-2.log` 退出 0。两个版本均为 `install ok installed`，`dpkg --verify taomni` 干净，安装主程序 SHA-256 与清单相符。实测 `0.6.14` 覆盖 `0.6.13`，随后 `dpkg --remove taomni` 成功，程序和桌面入口消失。首次退出后在应用数据目录写入的独立哨兵，在升级后、第二次退出和移除后均保持 `68ee7885e5183f8bce405f207d933f7f031b1b9f77120b97c16bf36729b70d7d`。两次宿主安装检查均无 Taomni。
+- `_local/linux-deb-kqgssdf8/` 保留两个版本的包文件列表、窗口日志、WebKit PID 和截图。已核对主界面、版本号与离线状态。8 项清单及隔离脚本单测通过。该证据只涉及正式 Deb 的两次启动、一次升级与移除，不能替代 V2 候选的旧数据、无请求、同名残留、AppImage / RPM 执行或托管回执。
+
+| 版本 | 主 PID | 1280 × 800 稳定帧 | PNG SHA-256 |
+|---|---:|---|---|
+| 0.6.13 | 204 | 第 5、6 帧，2386 色 | `b7d962a36917736aceff483c08319ee09788fea86dcf1e5986ae8ac85e9e1f3d` |
+| 0.6.14 | 53 | 第 2、3 帧，2386 色 | `9b4875d2acf79c3c18ab3b3e3f3c6a2e74ea390dfbb57ea98fa2d48e84d4e78e` |
