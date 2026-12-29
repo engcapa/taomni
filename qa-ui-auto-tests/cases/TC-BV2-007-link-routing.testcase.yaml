@@ -126,6 +126,7 @@ steps:
 - assert_not_visible: '[data-testid="web-link-dialog"]'
 - assert_system_open: {url: 'https://example.test/saved-document', log: '${fixture.browser_site_system_log}', count: 1, timeout_sec: 5}
 - assert_not_visible: '[data-testid="browser-workspace"]'
+- wait_for: '[data-testid="qc-recent"][data-session-type="Browser"]'
 - assert_count: {selector: '[data-testid="qc-recent"]', equal: 1}
 - assert_text_equals: {selector: '[data-testid="qc-recent"]', equals: 'BV2 saved document'}
 - click: '[data-testid="ribbon-settings"]'
@@ -241,59 +242,59 @@ verification:
     - {step: 101, expectation: 'An explicit retry shows the original saved URL.'}
     - {step: 103, expectation: 'Explicit confirmation dismisses the prompt.'}
     - {step: 104, expectation: 'The first confirmed open reaches the receiver exactly once.'}
-    - {step: 106, expectation: 'Only the confirmed session is recent.'}
-    - {step: 107, expectation: 'The receipt belongs to the saved bookmark.'}
-    results: [74, 75, 90, 93, 94, 96, 97, 98, 101, 103, 104, 106, 107]
+    - {step: 107, expectation: 'Only the confirmed session is recent.'}
+    - {step: 108, expectation: 'The receipt belongs to the saved bookmark.'}
+    results: [74, 75, 90, 93, 94, 96, 97, 98, 101, 103, 104, 107, 108]
   - id: LINK-SAVED-SESSION
     ui_standard: [UI-FRM-04, UI-FRM-05]
     requirement: Saving only records the bookmark. A confirmed double-click and a subsequent Quick Connect each dispatch once.
-    actions: [76, 77, 79, 80, 81, 82, 83, 99, 102, 108, 110, 112, 117, 118]
+    actions: [76, 77, 79, 80, 81, 82, 83, 99, 102, 109, 111, 113, 118, 119]
     checkpoints:
-    - {step: 113, expectation: 'The system link preference is selected.'}
-    - {step: 114, expectation: 'The modified indicator is visible after saving.'}
-    - {step: 115, expectation: 'The original bookmark stays visible while changing the preference.'}
+    - {step: 114, expectation: 'The system link preference is selected.'}
+    - {step: 115, expectation: 'The modified indicator is visible after saving.'}
+    - {step: 116, expectation: 'The original bookmark stays visible while changing the preference.'}
     - {step: 84, expectation: 'The saved bookmark is present in the Sessions tree.'}
     - {step: 85, expectation: 'Saving a session does not dispatch its URL.'}
     - {step: 104, expectation: 'Double-click dispatches the exact saved destination once.'}
     - {step: 105, expectation: 'The internal browser is not focused.'}
-    - {step: 119, expectation: 'Quick Connect dispatches the second destination once.'}
-    - {step: 121, expectation: 'The transient destination has no duplicate dispatch.'}
-    - {step: 122, expectation: 'The saved destination has no duplicate dispatch.'}
-    - {step: 123, expectation: 'The earlier local preview handoffs are not replayed.'}
-    - {step: 124, expectation: 'The session pane remains in the foreground.'}
-    - {step: 125, expectation: 'The bookmark name is unchanged.'}
-    - {step: 126, expectation: 'No session dispatch runtime errors occurred.'}
-    results: [113, 114, 115, 84, 85, 104, 105, 119, 121, 122, 123, 124, 125, 126]
+    - {step: 120, expectation: 'Quick Connect dispatches the second destination once.'}
+    - {step: 122, expectation: 'The transient destination has no duplicate dispatch.'}
+    - {step: 123, expectation: 'The saved destination has no duplicate dispatch.'}
+    - {step: 124, expectation: 'The earlier local preview handoffs are not replayed.'}
+    - {step: 125, expectation: 'The session pane remains in the foreground.'}
+    - {step: 126, expectation: 'The bookmark name is unchanged.'}
+    - {step: 127, expectation: 'No session dispatch runtime errors occurred.'}
+    results: [114, 115, 116, 84, 85, 104, 105, 120, 122, 123, 124, 125, 126, 127]
   - id: LINK-RECENT
     requirement: Only a saved bookmark appears in recents. Explicitly opening it again sends the original URL once.
-    actions: [99, 118, 129]
+    actions: [99, 119, 130]
     checkpoints:
-    - {step: 127, expectation: 'Exactly one recent session is visible after both handoffs.'}
-    - {step: 128, expectation: 'The saved bookmark is the recent entry.'}
-    - {step: 130, expectation: 'The recent entry adds one request for the original bookmark URL.'}
-    - {step: 132, expectation: 'The second saved handoff is not replayed.'}
-    - {step: 133, expectation: 'The transient Quick Connect destination is not reopened.'}
-    - {step: 134, expectation: 'The same session occupies one recent entry.'}
-    - {step: 135, expectation: 'Opening from recents raises no runtime errors.'}
-    results: [127, 128, 130, 132, 133, 134, 135]
+    - {step: 128, expectation: 'Exactly one recent session is visible after both handoffs.'}
+    - {step: 129, expectation: 'The saved bookmark is the recent entry.'}
+    - {step: 131, expectation: 'The recent entry adds one request for the original bookmark URL.'}
+    - {step: 133, expectation: 'The second saved handoff is not replayed.'}
+    - {step: 134, expectation: 'The transient Quick Connect destination is not reopened.'}
+    - {step: 135, expectation: 'The same session occupies one recent entry.'}
+    - {step: 136, expectation: 'Opening from recents raises no runtime errors.'}
+    results: [128, 129, 131, 133, 134, 135, 136]
   - id: LINK-WORKSPACE
     requirement: Global search opens the matching workspace pane without dispatch. Its explicit action opens the saved URL once.
     ui_standard: [UI-DLG-04]
-    actions: [136, 139, 141, 145]
+    actions: [137, 140, 142, 146]
     checkpoints:
-    - {step: 137, expectation: 'The global search modal is in the foreground.'}
-    - {step: 138, expectation: 'The search field has keyboard focus.'}
-    - {step: 140, expectation: 'One saved session matches the query.'}
-    - {step: 142, expectation: 'Enter closes search after selecting the bookmark.'}
-    - {step: 143, expectation: 'The workspace contains an explicit open button.'}
-    - {step: 144, expectation: 'Mounting the pane added no system handoff.'}
-    - {step: 146, expectation: 'Enter on the button dispatches the saved URL a third time.'}
-    - {step: 148, expectation: 'The workspace action was not repeated.'}
-    - {step: 149, expectation: 'The transient URL was not substituted.'}
-    - {step: 150, expectation: 'The workspace bookmark pane remains available.'}
-    - {step: 151, expectation: 'The internal browser did not take focus.'}
-    - {step: 152, expectation: 'No errors occurred during command or workspace routing.'}
-    results: [137, 138, 140, 142, 143, 144, 146, 148, 149, 150, 151, 152]
+    - {step: 138, expectation: 'The global search modal is in the foreground.'}
+    - {step: 139, expectation: 'The search field has keyboard focus.'}
+    - {step: 141, expectation: 'One saved session matches the query.'}
+    - {step: 143, expectation: 'Enter closes search after selecting the bookmark.'}
+    - {step: 144, expectation: 'The workspace contains an explicit open button.'}
+    - {step: 145, expectation: 'Mounting the pane added no system handoff.'}
+    - {step: 147, expectation: 'Enter on the button dispatches the saved URL a third time.'}
+    - {step: 149, expectation: 'The workspace action was not repeated.'}
+    - {step: 150, expectation: 'The transient URL was not substituted.'}
+    - {step: 151, expectation: 'The workspace bookmark pane remains available.'}
+    - {step: 152, expectation: 'The internal browser did not take focus.'}
+    - {step: 153, expectation: 'No errors occurred during command or workspace routing.'}
+    results: [138, 139, 141, 143, 144, 145, 147, 149, 150, 151, 152, 153]
   native:
   - {check: Native explicit system dispatch receiver, method: automated, reason: The native isolated receiver records the real dispatch without launching an outside browser.}
   - {check: System browser launch and Core-only default policy, method: external, reason: Require independent evidence after gated migration.}

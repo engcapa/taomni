@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { BROWSER_PREFERENCES_CHANGED_EVENT, LEGACY_LINK_SOURCE_READY } from "../../lib/settingsNavigation";
 import {
   listenWebLinkPreference,
   readWebLinkPreference,
@@ -61,11 +62,19 @@ export function useWebLinkPreference() {
       if (active) off = stop;
       else stop();
     }).catch(() => { /* Refresh again on window focus if events are unavailable. */ });
+    const legacyReady = () => {
+      const revision = current.current.saved?.revision;
+      if (!revision || revision.startsWith("empty:") || revision.startsWith("legacy:")) reload();
+    };
+    window.addEventListener(LEGACY_LINK_SOURCE_READY, legacyReady);
+    window.addEventListener(BROWSER_PREFERENCES_CHANGED_EVENT, legacyReady);
     window.addEventListener("focus", reload);
     void read();
     return () => {
       active = false;
       off?.();
+      window.removeEventListener(LEGACY_LINK_SOURCE_READY, legacyReady);
+      window.removeEventListener(BROWSER_PREFERENCES_CHANGED_EVENT, legacyReady);
       window.removeEventListener("focus", reload);
       sequence.current += 1;
       deferredRead.current = false;

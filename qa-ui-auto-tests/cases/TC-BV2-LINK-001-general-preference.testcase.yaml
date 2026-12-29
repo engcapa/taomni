@@ -64,6 +64,7 @@ steps:
 - assert_not_visible: '[data-testid="web-links-modified"]'
 - assert_not_visible: '[data-testid="browser-workspace"]'
 - assert_no_runtime_errors: null
+- assert_count: {selector: '[data-testid="browser-settings-panel"]', equal: 0}
 verification:
   review: reviewed
   requirements:
@@ -107,7 +108,8 @@ verification:
     - {step: 50, expectation: No obsolete modified count reappears.}
     - {step: 51, expectation: Loading preferences never opens the browser workspace.}
     - {step: 52, expectation: Reload raised no runtime errors.}
-    results: [26, 27, 29, 31, 32, 33, 34, 38, 39, 40, 41, 42, 43, 49, 50, 51, 52]
+    - {step: 53, expectation: The collapsed legacy preferences owner stayed unmounted during General search.}
+    results: [26, 27, 29, 31, 32, 33, 34, 38, 39, 40, 41, 42, 43, 49, 50, 51, 52, 53]
   native:
   - {check: Application profile persistence, method: automated, reason: The real shell reloads its preference from Core after edit and reset.}
   visual:

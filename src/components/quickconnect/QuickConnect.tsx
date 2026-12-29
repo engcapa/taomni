@@ -77,7 +77,12 @@ export function QuickConnect({ onConnectInput, onConnectSession, onHome }: Quick
         value={value}
         onChange={(event) => setValue(event.target.value)}
         onKeyDown={(event) => {
-          if (event.key === "Enter") submit();
+          if (event.key !== "Enter" || event.defaultPrevented || event.nativeEvent.isComposing ||
+              event.nativeEvent.keyCode === 229) return;
+          // A prompt can take focus before Chromium completes this key's
+          // default activation. Do not send the same Enter to its first button.
+          event.preventDefault();
+          if (!event.repeat) submit();
         }}
       />
       <button data-testid="qc-submit" className="taomni-btn" onClick={submit} type="button">{t("quickConnect.go")}</button>

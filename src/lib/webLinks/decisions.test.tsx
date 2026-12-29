@@ -9,6 +9,9 @@ import { openWebLink, resetWebLinkState, type OpenWebLinkResult } from "../brows
 import { clearPendingSettingsSection, consumePendingSettingsSection } from "../settingsNavigation";
 import { decideWebLink, prepareWebLink, readWebLinkPreference, saveWebLinkPreference } from "./client";
 import { registerLinkWindow } from "./window";
+import { QuickConnect } from "../../components/quickconnect/QuickConnect";
+import { parseQuickConnectInput } from "../quickConnect";
+import { openBrowserBookmark } from "./savedSession";
 
 const core = vi.hoisted(() => vi.fn());
 vi.mock("@tauri-apps/api/core", async (original) => ({
@@ -119,6 +122,36 @@ describe("Core web link decisions", () => {
     expect(receiver).toEqual([href]);
     expect(core).toHaveBeenCalledTimes(2);
     expect(core.mock.calls[1][1].request).toEqual({ op: "decide", action: "system", token: expect.any(String) });
+  });
+
+  it("consumes one completed Quick Connect Enter before the modal takes focus", async () => {
+    const href = "https://example.test/copy?part=1#two";
+    localStorage.setItem(KEY, JSON.stringify({ target: "ask", revision: 6 }));
+    const markConnected = vi.fn();
+    const submit = vi.fn((text: string) => {
+      const { config, transient } = parseQuickConnectInput(text);
+      void openBrowserBookmark(config, {
+        source: "legacy-browser-session", openWebLink, transient, markConnected,
+        lookup: () => undefined, setStatusMessage: vi.fn(),
+      });
+    });
+    render(<AppDialogProvider><QuickConnect onConnectInput={submit} onConnectSession={vi.fn()} /></AppDialogProvider>);
+    const field = screen.getByTestId("qc-input");
+    field.focus();
+    fireEvent.change(field, { target: { value: href } });
+    fireEvent.keyDown(field, { key: "Enter", isComposing: true });
+    fireEvent.keyDown(field, { key: "Enter", keyCode: 229 });
+    fireEvent.keyDown(field, { key: "Enter", repeat: true });
+    expect(submit).not.toHaveBeenCalled();
+    expect(field).toHaveValue(href);
+    expect(fireEvent.keyDown(field, { key: "Enter" })).toBe(false);
+    expect(submit).toHaveBeenCalledExactlyOnceWith(href);
+    expect(await screen.findByTestId("web-link-dialog-url")).toHaveTextContent(href);
+    expect(screen.getByTestId("web-link-dialog-cancel")).toHaveFocus();
+    fireEvent.click(screen.getByTestId("web-link-dialog-copy"));
+    await waitFor(() => expect(copy).toHaveBeenCalledExactlyOnceWith(href));
+    expect(markConnected).not.toHaveBeenCalled();
+    expect(receiver).toEqual([]);
   });
 
   it("copies only the frozen URL, without an open or preference change", async () => {

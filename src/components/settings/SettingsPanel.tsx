@@ -76,6 +76,7 @@ export function SettingsPanel() {
   const anchorRefs = useRef<Map<string, HTMLElement>>(new Map());
   const searchInputRef = useRef<HTMLInputElement>(null);
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>(defaultExpandedGroups);
+  const browserExpansion = useRef<number | undefined>(undefined);
   const sectionReveal = useRef<(() => void) | undefined>(undefined);
   const stopSectionReveal = useCallback(() => {
     sectionReveal.current?.();
@@ -131,16 +132,26 @@ export function SettingsPanel() {
     setActiveIndex(0);
     if (matchIds.length === 0) { stopSectionReveal(); return; }
     const groups = matchingGroupIds(matchIds);
+    // Mounting the old Browser settings can create a legacy identity. Do
+    // not do that for transient, secondary hits such as "w" in "web links".
+    // A direct match, a deep link or navigation to a hit stays immediate.
+    const deferBrowser = groups.includes("browser") && groups[0] !== "browser";
     setExpandedGroups((prev) => {
       const next = { ...prev };
       for (const g of SETTINGS_GROUPS) {
         // While searching, open groups with hits so matches are reachable;
         // leave other groups as the user left them (usually collapsed after browse).
-        if (groups.includes(g.id)) next[g.id] = true;
+        if (groups.includes(g.id) && !(deferBrowser && g.id === "browser")) next[g.id] = true;
       }
       return next;
     });
     scrollToId(matchIds[0]);
+    if (deferBrowser) {
+      browserExpansion.current = window.setTimeout(() => {
+        setExpandedGroups(previous => previous.browser ? previous : { ...previous, browser: true });
+      }, 350);
+      return () => window.clearTimeout(browserExpansion.current);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [matchKey, query]);
 
@@ -181,6 +192,7 @@ export function SettingsPanel() {
   const matchedGroupIds = useMemo(() => matchingGroupIds(matchIds), [matchKey]);
 
   const toggleGroup = useCallback((groupId: string) => {
+    if (groupId === "browser") window.clearTimeout(browserExpansion.current);
     setExpandedGroups((prev) => ({ ...prev, [groupId]: !prev[groupId] }));
   }, []);
 

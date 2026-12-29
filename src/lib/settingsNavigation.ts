@@ -8,6 +8,10 @@ export const OPEN_SETTINGS_SECTION_EVENT = "taomni:open-settings-section";
  */
 export const BROWSER_PREFERENCES_CHANGED_EVENT = "taomni:browser-preferences";
 
+/** Transitional only. A legacy settings read can provision the original
+ * default identity without issuing a preference edit. Carry no identity data. */
+export const LEGACY_LINK_SOURCE_READY = "taomni:legacy-link-source-ready";
+
 export interface OpenSettingsSectionDetail {
   id: string;
   /** When opening language-servers, scroll to this LSP preset row (e.g. "csharp"). */

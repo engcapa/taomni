@@ -11,6 +11,7 @@ import {resetBrowserPreferences,changedSections} from "./defaults";
 import { create } from "zustand";
 import { useBrowserStore } from "../../../stores/browserStore";
 import type { BrowserBinding } from "../../../lib/ipc/browserIdentity";
+import { LEGACY_LINK_SOURCE_READY } from "../../../lib/settingsNavigation";
 import {
   browserPreferencesRead,
   browserPreferencesWrite,
@@ -173,6 +174,7 @@ export const useBrowserPreferencesStore = create<BrowserPreferencesStoreState>((
     loadPromise = browserPreferencesRead().then((preferences) => {
       if (owner !== get().ownerVersion) return;
       set({ confirmed: preferences, loading: false, error: null, errorKind: null });
+      window.dispatchEvent(new Event(LEGACY_LINK_SOURCE_READY));
     }).catch((reason: unknown) => {
       if (owner !== get().ownerVersion) return;
       set({ loading: false, error: errorText(reason), errorKind: "load" });

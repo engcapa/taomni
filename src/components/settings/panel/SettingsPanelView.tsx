@@ -587,7 +587,9 @@ export function SettingsPanelView(inputs: SettingsPanelViewProps) {
             matchCount={matchCountByGroup.browser ?? 0}
             searching={searching}
           >
-            <BrowserSettingsPanel />
+            {/* Reading the legacy settings can create an identity and change
+                the source of a first Core link decision. Expand before mounting. */}
+            {expandedGroups.browser && <BrowserSettingsPanel />}
           </SettingsGroup>
 
           {/* —— AI —— */}

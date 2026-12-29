@@ -5,7 +5,7 @@ import { setAppThemeMode } from "../../lib/appTheme";
 import { useAppStore } from "../../stores/appStore";
 import { SettingsPanel } from "./SettingsPanel";
 import { resetSystemFontCacheForTests } from "../../lib/systemFonts";
-import { clearPendingSettingsSection, openSettingsSection } from "../../lib/settingsNavigation";
+import { clearPendingSettingsSection, LEGACY_LINK_SOURCE_READY, openSettingsSection } from "../../lib/settingsNavigation";
 
 const ipcMocks = vi.hoisted(() => ({
   listSystemFonts: vi.fn(),
@@ -275,6 +275,7 @@ describe("SettingsPanel", () => {
 
     const search = screen.getByTestId("settings-search-input");
     await user.type(search, "proxy");
+    await screen.findByTestId("browser-search-engine");
 
     const proxy = container.querySelector('[data-search-id="app-proxy"]');
     const mobile = container.querySelector('[data-search-id="mobile-service"]');
@@ -319,6 +320,7 @@ describe("SettingsPanel", () => {
     expect(screen.getByTestId("settings-group-ai")).toHaveAttribute("data-expanded", "false");
 
     await user.type(screen.getByTestId("settings-search-input"), "proxy");
+    await screen.findByTestId("browser-search-engine");
 
     expect(screen.getByTestId("settings-group-network")).toHaveAttribute("data-expanded", "true");
     expect(screen.getByTestId("settings-group-browser")).toHaveAttribute("data-expanded", "true");
@@ -357,6 +359,25 @@ describe("SettingsPanel", () => {
     expect(container.querySelector('[data-search-id="web-links"]')).toBeTruthy();
     expect(container.querySelector('[data-search-id="browser-links"]')).toBeNull();
     expect(screen.queryByTestId("browser-link-target")).toBeNull();
+    expect(browserIpcMocks.browserPreferencesRead).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("browser-settings-panel")).toBeNull();
+    expect(browserIpcMocks.browserPreferencesWrite).not.toHaveBeenCalled();
+  });
+
+  it("keeps the legacy owner cold on a first General search and loads it on deliberate expansion", async () => {
+    const user = userEvent.setup();
+    render(<SettingsPanel />);
+    await user.type(screen.getByTestId("settings-search-input"), "web links");
+    expect(await screen.findByTestId("web-links-settings")).toBeVisible();
+    expect(browserIpcMocks.browserPreferencesRead).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("browser-settings-panel")).toBeNull();
+    expect(screen.getByTestId("settings-group-browser")).toHaveAttribute("data-expanded", "false");
+    const ready = vi.fn();
+    window.addEventListener(LEGACY_LINK_SOURCE_READY, ready, { once: true });
+    fireEvent.click(screen.getByTestId("settings-group-toggle-browser"));
+    expect(await screen.findByTestId("browser-search-engine")).toBeVisible();
+    expect(browserIpcMocks.browserPreferencesRead).toHaveBeenCalledOnce();
+    expect(ready).toHaveBeenCalledOnce();
     expect(browserIpcMocks.browserPreferencesWrite).not.toHaveBeenCalled();
   });
 
