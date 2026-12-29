@@ -1,4 +1,5 @@
 export const subscriptionEN = {
+  periodTurnProof: "Use the closing period only if every turn has a verified invoice for the same account, plan and cycle. The next budget stays independent of the subscription.",
   periodLookup: "Check signed cycle dates",
   periodAbsent: "No unique consecutive pair of signed reports matches this account and plan. You may enter a date manually.",
   periodFailed: "The signed dates could not be verified. Refresh the budget and check again.",
@@ -46,6 +47,7 @@ export const subscriptionEN = {
 };
 
 export const subscriptionZHCN: typeof subscriptionEN = {
+  periodTurnProof: "只有本期每个回合的已核验账单都属于同一账户、套餐和账期时，才采用签名日期。下一期预算仍单独设置。",
   periodLookup: "核对签名账期",
   periodAbsent: "未找到唯一匹配该账户和套餐的连续签名报告，可手动输入日期。",
   periodFailed: "无法核实签名日期。请刷新预算后重新核对。",

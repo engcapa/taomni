@@ -293,6 +293,7 @@ impl OrchestrationStore {
                 "billing.subscription".into(),
                 "billing.inbox".into(),
                 "billing.boundary".into(),
+                "billing.turnBoundary".into(),
                 "p3.controls".into(),
                 "run.tools".into(),
                 #[cfg(unix)]

@@ -12,6 +12,9 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
+#[path = "scope_evidence.rs"]
+mod scope_evidence;
+
 struct Context<'a> {
     instance: &'a str,
     epoch: u64,
@@ -105,7 +108,15 @@ fn pair(
 
 impl Context<'_> {
     fn select(&self, s: &OrchestrationStore) -> Result<Option<Selection>> {
-        let (account, provider) = account(self.scope, self.run)?;
+        let selected = if self.scope.starts_with("acct:") {
+            Some(account(self.scope, self.run)?)
+        } else if self.scope == format!("run:{}", self.run)
+            || self.scope == format!("trigger:cron-{}", self.run)
+        {
+            None
+        } else {
+            return Err(invalid());
+        };
         let active:bool=s.conn.query_row(
             "SELECT EXISTS(SELECT 1 FROM runs WHERE id=?1 AND state='active' AND coordinator_principal='desktop-human')",
             [self.run],|r|r.get(0)).map_err(|_|invalid())?;
@@ -120,8 +131,17 @@ impl Context<'_> {
         if self.renewal != run_budget::renewal_review(s, &budget)? {
             return Err(changed());
         }
-        let Some((previous, next)) = pair(s, account, provider, reset, self.now)? else {
-            return Ok(None);
+        let (previous, next, attribution) = if let Some((account, provider)) = selected {
+            let Some((previous, next)) = pair(s, account, provider, reset, self.now)? else {
+                return Ok(None);
+            };
+            (previous, next, None)
+        } else {
+            let Some(evidence) = scope_evidence::signed(s, self.run, self.scope, reset, self.now)?
+            else {
+                return Ok(None);
+            };
+            (evidence.previous, evidence.current, Some(evidence.digest))
         };
         let start = s
             .conn
@@ -146,13 +166,14 @@ impl Context<'_> {
                OR json_extract(i.identity_json,'$.issuer') IS NOT ?6
                OR NOT EXISTS(SELECT 1 FROM sessions v WHERE v.dispatch_id=r.dispatch_id
                   AND v.provider=?5 AND v.native_session_ref=i.native_session_ref)))",
-            params![self.scope,reset,s.generation(),account,provider,next.identity.issuer],|r|r.get(0)
+            params![self.scope,reset,s.generation(),next.identity.account,next.identity.provider,next.identity.issuer],|r|r.get(0)
         ).map_err(|_|invalid())?;
         if mismatch {
             return Ok(None);
         }
         let digest = hex::encode(fingerprint(&json!([
-            "taomni.subscription.boundary.v1",
+            "taomni.subscription.boundary.v2",
+            attribution,
             self.instance,
             self.epoch,
             s.generation(),
@@ -230,7 +251,8 @@ pub(in crate::orchestration) fn check(
     if !choice.confirmed
         || host.vault_locked
         || host.data_dir.is_none()
-        || params["inheritComposite"] != true
+        || (scope.starts_with("acct:") && params["inheritComposite"] != true)
+        || (!scope.starts_with("acct:") && params.get("inheritComposite").is_some())
         || s.conn.is_autocommit()
     {
         return Err(outdated());

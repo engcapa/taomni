@@ -145,3 +145,124 @@ it("does not accept an otherwise current renewal if the signed boundary acknowle
   expect(writes()).toHaveLength(1);
   expect(screen.queryByText(/New period saved/)).toBeNull();
 });
+
+async function plain(openAutomation: boolean, cycle = "1") {
+  window.history.replaceState({}, "", "/?fleetFixture=budget-renewal&signedCycle=" + cycle);
+  resetOrchestrationStub();
+  render(<AgentsPlatformView />);
+  fireEvent.click(await screen.findByTestId(openAutomation ? "fleet-automation-open" : "fleet-run-tools"));
+  if (openAutomation) {
+    await screen.findByTestId("fleet-automation-select");
+    change("automation-select", "cron-run-billing-1");
+    click("automation-budget-read");
+  } else click("budget-read");
+  await screen.findByTestId("fleet-period-turns");
+}
+
+it.each(["run", "trigger"])("offers dates from individually billed turns for a %s and omits composite inheritance", async (mode) => {
+  await plain(false);
+  expect(el("period-turns")).toHaveTextContent("every turn has a verified invoice");
+  if (mode === "trigger") {
+    await choose();
+    change("budget-target", "trigger");
+    expect(screen.queryByTestId("fleet-period-select")).toBeNull();
+    click("budget-read");
+    await screen.findByTestId("fleet-period-lookup");
+  }
+  await choose();
+  expect(el("budget-reset-date")).toBeDisabled();
+  expect(el("limit")).toHaveValue("");
+  change("limit", "4");
+  click("budget-renew-confirm");
+  expect(el("budget-renew")).toBeEnabled();
+  click("budget-renew");
+  await waitFor(() => expect(el("budget-history")).toHaveTextContent("$2.5"));
+  expect(writes()).toEqual([{
+    scopeKey: mode === "run" ? "run:run-billing-1" : "trigger:cron-run-billing-1",
+    limitNano: "4000000000", renewalReview: (mode === "run" ? "1" : "3").repeat(64),
+    renewExpectedResetAtMs: Date.UTC(2020, 0, 1), resetAtMs: Date.UTC(2099, 0, 1) + 987,
+    subscriptionBoundary: { runId: "run-billing-1", review: "f".repeat(64), confirmed: true },
+  }]);
+  expect(screen.queryByTestId("fleet-period-turns")).toBeNull();
+});
+
+it("preserves the trigger, per-turn holds and independent consent when renewing from automation", async () => {
+  await plain(true, "1&pendingTurns=1");
+  const date = screen.getByLabelText(/Budget period end/);
+  fireEvent.change(date, { target: { value: "2098-03-02T11:10" } });
+  change("automation-limit", "4");
+  click("automation-renew-confirm");
+  expect(el("automation-renew")).toBeEnabled();
+  await choose();
+  expect(date).toBeDisabled();
+  expect(el("automation-renew-confirm")).not.toBeChecked();
+  expect(el("automation-renew")).toBeDisabled();
+  click("period-select");
+  expect(date).toHaveValue("2098-03-02T11:10");
+  click("period-select");
+  click("automation-renew-confirm");
+  click("automation-renew");
+  await screen.findByText(/Dispatch and resume remain blocked/);
+  expect(writes()).toEqual([{
+    scopeKey: "trigger:cron-run-billing-1", limitNano: "4000000000", renewalReview: "3".repeat(64),
+    renewExpectedResetAtMs: Date.UTC(2020, 0, 1), resetAtMs: Date.UTC(2099, 0, 1) + 987,
+    carryReview: "b".repeat(64), subscriptionBoundary: { runId: "run-billing-1", review: "f".repeat(64), confirmed: true },
+  }]);
+  expect(el("automation-toggle")).toHaveTextContent("Disable schedule");
+  expect(screen.queryByTestId("fleet-period-select")).toBeNull();
+  expect(invoke.mock.calls.some(([, args]) => args?.request?.command === "trigger.register")).toBe(false);
+});
+
+it("a missing signed acknowledgement in the automation view cannot reopen a pending decision", async () => {
+  await plain(true);
+  await choose();
+  change("automation-limit", "9");
+  click("automation-renew-confirm");
+  invoke.mockImplementationOnce(async (cmd, args) => {
+    const value = await invokeOrchestration<{ result: { subscriptionBoundaryReview?: string } }>(cmd, args);
+    delete value.result.subscriptionBoundaryReview;
+    return value;
+  });
+  click("automation-renew");
+  await screen.findByText(/Could not confirm the closing amounts/);
+  expect(screen.queryByTestId("fleet-period-select")).toBeNull();
+  expect(screen.queryByTestId("fleet-automation-renew")).toBeNull();
+  expect(writes()).toHaveLength(1);
+});
+
+it("does not infer a signed date or inherit an earlier decision when the selected schedule changes", async () => {
+  await plain(true, "absent");
+  click("period-lookup");
+  expect(await screen.findByTestId("fleet-period-none")).toHaveTextContent("enter a date manually");
+  expect(screen.getByLabelText(/Budget period end/)).toBeEnabled();
+  change("automation-select", "cron-archived-history");
+  expect(screen.queryByTestId("fleet-period-none")).toBeNull();
+  expect(screen.queryByTestId("fleet-period-lookup")).toBeNull();
+  expect(writes()).toEqual([]);
+});
+
+it("never keeps an invoice-derived selection after capability withdrawal", async () => {
+  await plain(false);
+  await choose();
+  act(() => fleet.setState({ capabilities: ["billing.boundary", "run.tools"] }));
+  expect(screen.queryByTestId("fleet-period-lookup")).toBeNull();
+  expect(el("budget-reset-date")).toBeEnabled();
+  expect(writes()).toEqual([]);
+});
+
+it.each([false, true])("requires fresh consent for the restored manual date after withdrawal (automation=%s)", async (automation) => {
+  await plain(automation);
+  const date = automation ? screen.getByLabelText(/Budget period end/) : el("budget-reset-date");
+  fireEvent.change(date, { target: { value: "2098-03-02T11:10" } });
+  await choose();
+  change(automation ? "automation-limit" : "limit", "4");
+  const renewal = automation ? "automation-renew" : "budget-renew";
+  click(renewal + "-confirm");
+  expect(el(renewal)).toBeEnabled();
+  act(() => fleet.setState({ capabilities: fleet.getState().capabilities.filter((c) => c !== "billing.turnBoundary") }));
+  expect(date).toHaveValue("2098-03-02T11:10");
+  expect(date).toBeEnabled();
+  expect(el(renewal + "-confirm")).not.toBeChecked();
+  expect(el(renewal)).toBeDisabled();
+  expect(writes()).toEqual([]);
+});

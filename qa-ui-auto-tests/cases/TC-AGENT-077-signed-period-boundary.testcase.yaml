@@ -101,7 +101,7 @@ verification:
     - step: 8
       expectation: The main-window budget controls appear.
     - step: 9
-      expectation: The run-wide policy has no issuer-based choice.
+      expectation: A Run without a fresh ledger has no issuer-based choice.
     - step: 11
       expectation: The selected run offers its existing composite policies.
     - step: 13

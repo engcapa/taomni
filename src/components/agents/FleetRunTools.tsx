@@ -87,7 +87,7 @@ export function FleetRunTools({ run, task, onClose }: Props) {
   const renewalKnown = !!observedBudget && completeBudgetPeriod(observedBudget, scopeKey);
   const boundary = useSubscriptionBoundary({
     runId, generation, epoch, onChange: () => setRenewConfirmed(false),
-    budget: composite && canEditPeriod && connected && renewalKnown && expiredBudget ? observedBudget : undefined,
+    budget: canEditPeriod && run.state === "active" && connected && renewalKnown && expiredBudget ? observedBudget : undefined,
   });
   const nextReset = boundary.end ?? (budgetReset ? Date.parse(budgetReset) : NaN);
   const validNextReset = Number.isSafeInteger(nextReset) && nextReset > Date.now()

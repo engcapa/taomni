@@ -16343,6 +16343,18 @@ controls:
 - id: fleet-budget-read
   selector: '[data-testid="fleet-budget-read"]'
   kind: interactive
+- id: fleet-period-turns
+  selector: '[data-testid="fleet-period-turns"]'
+  kind: display
+  optional: true
+- id: fleet-automation-renew-confirm
+  selector: '[data-testid="fleet-automation-renew-confirm"]'
+  kind: interactive
+  optional: true
+- id: fleet-automation-renew
+  selector: '[data-testid="fleet-automation-renew"]'
+  kind: interactive
+  optional: true
 - id: fleet-period-lookup
   selector: '[data-testid="fleet-period-lookup"]'
   kind: interactive
@@ -18008,6 +18020,8 @@ R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013
 R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中断回滚、原 WAL 保留和冻结历史。完整归档、三端重启与 Windows 句柄需要相同版本的原生回执。
 
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
+
+R250–R253 由 `TC-AGENT-081` 核对运行与独立定时预算的账单归属、日期选择隔离、在途确认以及定时任务状态不变。实际账单、原生派发和签发记录仍待取证。
 
 R245–R249 由 `TC-AGENT-080` 核对签名账单本机收件箱、连续页序、账目试算、逐次授权、缺页与重开进度。实际签发人与三端文件身份另验。
 

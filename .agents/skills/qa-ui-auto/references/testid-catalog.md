@@ -3947,6 +3947,9 @@
 - `[data-testid="fleet-composite-selected"]` — display [optional] — F-WS-6.fleet-composite-selected
 - `[data-testid="fleet-budget-set"]` — interactive — F-WS-6.fleet-budget-set
 - `[data-testid="fleet-budget-read"]` — interactive — F-WS-6.fleet-budget-read
+- `[data-testid="fleet-period-turns"]` — display [optional] — F-WS-6.fleet-period-turns
+- `[data-testid="fleet-automation-renew-confirm"]` — interactive [optional] — F-WS-6.fleet-automation-renew-confirm
+- `[data-testid="fleet-automation-renew"]` — interactive [optional] — F-WS-6.fleet-automation-renew
 - `[data-testid="fleet-period-lookup"]` — interactive [optional] — F-WS-6.fleet-period-lookup
 - `[data-testid="fleet-period-offer"]` — display [optional] — F-WS-6.fleet-period-offer
 - `[data-testid="fleet-period-none"]` — display [optional] — F-WS-6.fleet-period-none

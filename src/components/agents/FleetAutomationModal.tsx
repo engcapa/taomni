@@ -1,3 +1,4 @@
+import { useSubscriptionBoundary } from "./FleetSubscriptionBoundary";
 import { FleetBudgetHistory } from "./FleetBudgetHistory";
 import { useEffect, useRef, useState } from "react";
 import { useT } from "../../lib/i18n";
@@ -21,17 +22,24 @@ function IndependentBudget({ trigger, generation }: { trigger: AutomationTrigger
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const active = useRef(false);
+  const epoch = useVaultStore((s) => s.securityEpoch);
+  const origin = trigger.kind === "cron" && trigger.id.startsWith("cron-") ? trigger.id.slice(5) : "";
+  const owned = useOrchestrationStore((s) => s.runs.some((r) => r.id === origin && r.projectId === trigger.projectId && r.state === "active"));
   useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
   const current = () => active.current && useOrchestrationStore.getState().generation === generation && useOrchestrationStore.getState().connected;
   const limitNano = nanoUsd(limit);
-  const resetAtMs = date ? Date.parse(date) : NaN;
-  const validDate = Number.isSafeInteger(resetAtMs) && resetAtMs > Date.now() && resetAtMs <= 8_640_000_000_000_000;
   const old = budget?.resetAtMs;
   const expired = typeof old === "number" && old <= Date.now();
   const fixed = typeof old === "number" && !expired;
   const reviewed = !!scopeKey && !!budget && completeBudgetPeriod(budget, scopeKey);
+  const boundary = useSubscriptionBoundary({
+    runId: origin, generation, epoch, onChange: () => setConsent(false),
+    budget: editable && owned && reviewed && expired ? budget : undefined,
+  });
+  const resetAtMs = boundary.end ?? (date ? Date.parse(date) : NaN);
+  const validDate = Number.isSafeInteger(resetAtMs) && resetAtMs > Date.now() && resetAtMs <= 8_640_000_000_000_000;
   const carry = reviewed && expired && !!budget.carryReview;
-  const canRenew = reviewed && !budget.previousPeriodUnresolved && (carry ||
+  const canRenew = reviewed && !boundary.busy && !boundary.expired && !budget.previousPeriodUnresolved && (carry ||
     (!budget.actorRecoveryRequired && budget.reservedNano === "0" && budget.unknownNano === "0"))
     && validDate && typeof old === "number" && resetAtMs > old && !!limitNano;
   async function request<T>(command: string, params: Record<string, unknown>, apply: (value: T) => void) {
@@ -65,10 +73,12 @@ function IndependentBudget({ trigger, generation }: { trigger: AutomationTrigger
     if (!scopeKey || !editable || !limitNano || (renew && (!canRenew || !consent))) return;
     setBudget(undefined);
     const params = { scopeKey, limitNano, ...(renew ? { renewExpectedResetAtMs: old, resetAtMs, renewalReview: budget?.renewalReview,
+      ...(boundary.decision ? { subscriptionBoundary: boundary.decision } : {}),
       ...(carry ? { carryReview: budget.carryReview } : {}) } : !fixed && validDate ? { resetAtMs } : {}) };
     void request<Budget>("budget.set", params, (value) => {
       if (renew) {
-        if (!budget || !matchingRenewal(value, scopeKey, budget, resetAtMs, limitNano)) {
+        if (!budget || !matchingRenewal(value, scopeKey, budget, resetAtMs, limitNano)
+          || value.subscriptionBoundaryReview !== boundary.decision?.review) {
           throw new Error(t("orchestration.budgetRenewalUnconfirmed"));
         }
         setBudget(value); setDate(""); setMessage(t(carry ? "orchestration.budgetCarried" : "orchestration.budgetRenewed"));
@@ -94,20 +104,23 @@ function IndependentBudget({ trigger, generation }: { trigger: AutomationTrigger
     </>}
     {editable ? <fieldset className="space-y-2" disabled={busy}>
       <label className="block">{t("orchestration.limitUsd")}<input data-testid="fleet-automation-limit" className="taomni-input w-full" inputMode="decimal" value={limit} onChange={(e) => { setLimit(e.target.value); setConsent(false); }} /></label>
-      <label className="block">{t("orchestration.budgetPeriodEnd")}<input className="taomni-input w-full" type="datetime-local" disabled={fixed} value={date} onChange={(e) => { setDate(e.target.value); setConsent(false); }} /></label>
+      {boundary.control}
+      {boundary.selected && !boundary.expired && <p>{t("orchestration.periodFixed")}</p>}
+      <label className="block">{t("orchestration.budgetPeriodEnd")}<input className="taomni-input w-full" type="datetime-local" disabled={fixed || boundary.selected} value={boundary.selected ? "" : date} onChange={(e) => { setDate(e.target.value); setConsent(false); }} /></label>
       {fixed && <p>{t("orchestration.budgetBoundaryFixed")}</p>}
       {expired ? <>
         {carry && <p role="status">{t("orchestration.budgetCarryHint", {
           reserved: usd(budget.reservedNano), unknown: usd(budget.unknownNano),
         })}</p>}
         <p>{t(canRenew ? "orchestration.budgetConsentRequired"
+          : boundary.busy ? "orchestration.periodChecking" : boundary.expired ? "orchestration.periodFailed"
           : !reviewed ? "orchestration.budgetStatusRequired"
           : !carry && budget.actorRecoveryRequired ? "orchestration.budgetActorRecoveryRequired"
           : !carry && (budget.previousPeriodUnresolved || budget.unknownNano !== "0" || budget.reservedNano !== "0")
             ? "orchestration.budgetPreviousPeriodUnresolved"
             : !validDate ? "orchestration.budgetRenewalDateRequired" : "orchestration.budgetRenewalLimitRequired")}</p>
-        <label className="flex min-h-6 items-start gap-2"><input type="checkbox" className="taomni-checkbox" checked={consent} disabled={!canRenew} onChange={(e) => setConsent(e.target.checked)} />{t(carry ? "orchestration.budgetCarryConsent" : "orchestration.budgetPeriodConsent")}</label>
-        <Button disabled={!canRenew || !consent} onClick={() => save(true)}>{t(carry ? "orchestration.budgetCarryOpen" : "orchestration.budgetRenew")}</Button>
+        <label className="flex min-h-6 items-start gap-2"><input type="checkbox" data-testid="fleet-automation-renew-confirm" className="taomni-checkbox" checked={consent} disabled={!canRenew} onChange={(e) => setConsent(e.target.checked)} />{t(carry ? "orchestration.budgetCarryConsent" : "orchestration.budgetPeriodConsent")}</label>
+        <Button data-testid="fleet-automation-renew" disabled={!canRenew || !consent} onClick={() => save(true)}>{t(carry ? "orchestration.budgetCarryOpen" : "orchestration.budgetRenew")}</Button>
       </> : <Button data-testid="fleet-automation-budget-save" disabled={!limitNano || (!!date && !validDate)} onClick={() => save(false)}>{t("orchestration.saveLimit")}</Button>}
     </fieldset> : <p>{t("orchestration.automationRunBudget")}</p>}
     {message && <p role="status">{message}</p>}{error && <p role="alert">{error}</p>}

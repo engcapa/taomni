@@ -56,10 +56,12 @@ const sampleEnd = Date.UTC(2099, 0, 1) + 987;
 const sampleReview = "f".repeat(64);
 const signedCycle = () => new URLSearchParams(window.location.search).get("signedCycle");
 export function cycleExample(action: Record<string, unknown>) {
-  if (!budgetRenewalFixtureActive() || !signedCycle() || action.runId !== "run-billing-1"
-    || action.scopeKey !== compositeKey || action.renewalReview !== "2".repeat(64)) throw new Error();
+  const index = action.scopeKey === scopeKey ? "1" : action.scopeKey === compositeKey ? "2"
+    : action.scopeKey === triggerScopeKey ? "3" : undefined;
+  if (!budgetRenewalFixtureActive() || !signedCycle() || action.runId !== "run-billing-1" || !index
+    || action.renewalReview !== index.repeat(64)) throw new Error();
   return {
-    status: "boundary", runId: action.runId, scopeKey: compositeKey, renewalReview: action.renewalReview,
+    status: "boundary", runId: action.runId, scopeKey: action.scopeKey, renewalReview: action.renewalReview,
     boundary: signedCycle() === "absent" ? null : {
       provider: "codex", accountAlias: "1234567890abcdef", planId: "example-plan",
       previousStartMs: Date.UTC(2019, 0, 1), startMs: expiredAt, endMs: sampleEnd,
@@ -124,7 +126,7 @@ export function handleBudgetRenewalFixture(command: string, params: Record<strin
   const carry = !!budget.carryReview;
   if (params.carryReview !== budget.carryReview) return rejected("orch.error.budgetClosingChanged");
   const signed = params.subscriptionBoundary as { runId: string; review: string; confirmed: boolean } | undefined;
-  if (signed && (!composite || signedCycle() !== "1" || signed.runId !== "run-billing-1"
+  if (signed && ((!composite && params.scopeKey !== scopeKey && params.scopeKey !== triggerScopeKey) || signedCycle() !== "1" || signed.runId !== "run-billing-1"
     || signed.review !== sampleReview || signed.confirmed !== true || resetAtMs !== sampleEnd)) {
     return rejected("orch.error.budgetClosingChanged");
   }

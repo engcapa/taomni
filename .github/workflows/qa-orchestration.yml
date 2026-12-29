@@ -328,6 +328,11 @@ jobs:
           cargo test --locked --lib orchestration -- --test-threads=1 --show-output \
             2>&1 | tee ../evidence/unit-regressions.log
           grep -F 'temp_index_checkpoint_restores_managed_worktree_and_enforces_r3_03_in_place_guards ... ok' ../evidence/unit-regressions.log
+          grep -F 'r250_run_and_cron_require_real_signed_turns_without_implicit_composite_inheritance ... ok' ../evidence/unit-regressions.log
+          grep -F 'r250_run_dates_reject_unsigned_other_plans_sessions_and_unrelated_turns ... ok' ../evidence/unit-regressions.log
+          grep -F 'r250_changed_trigger_owner_occurrence_or_configuration_cannot_reuse_renewal ... ok' ../evidence/unit-regressions.log
+          grep -F 'r250_equal_net_invoice_correction_requires_new_signed_dates_and_manual_confirmation ... ok' ../evidence/unit-regressions.log
+          grep -F 'r250_signed_dates_do_not_restrict_manual_renewal_or_grant_access_to_another_owner ... ok' ../evidence/unit-regressions.log
           grep -F 'r245_inbox_only_advances_an_authenticated_contiguous_page_on_confirmation ... ok' ../evidence/unit-regressions.log
           grep -F 'r245_manifest_rejects_forged_order_identity_time_sequence_and_modified_lines ... ok' ../evidence/unit-regressions.log
           grep -F 'r245_page_rechecks_the_file_cursor_and_budget_and_never_allows_manual_downgrade ... ok' ../evidence/unit-regressions.log

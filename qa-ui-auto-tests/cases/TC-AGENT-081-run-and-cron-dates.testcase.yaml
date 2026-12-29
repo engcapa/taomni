@@ -1,0 +1,250 @@
+id: TC-AGENT-081
+title: Bind Run and schedule renewal dates to all signed turns without transferring consent
+description: Renderer-only invoice and carry example. Real signature, session and period evidence must be checked on the primary
+  writer.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 135
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=budget-renewal&signedCycle=1&pendingTurns=1
+- vault_first_run: qa-agent-081
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-run-tools"]'
+- wait_for: '[data-testid="fleet-budget-target"]'
+- assert_not_visible: '[data-testid="fleet-period-lookup"]'
+- click: '[data-testid="fleet-budget-read"]'
+- assert_text:
+    selector: '[data-testid="fleet-period-turns"]'
+    contains: every turn has a verified invoice
+- click: '[data-testid="fleet-period-lookup"]'
+- assert_text:
+    selector: '[data-testid="fleet-period-offer"]'
+    contains: '2099-01-01T00:00:00.987Z'
+- click: '[data-testid="fleet-period-select"]'
+- assert_disabled: '[data-testid="fleet-budget-reset-date"]'
+- fill:
+    selector: '[data-testid="fleet-limit"]'
+    value: '4'
+- click: '[data-testid="fleet-budget-renew-confirm"]'
+- assert_enabled: '[data-testid="fleet-budget-renew"]'
+- select_option:
+    selector: '[data-testid="fleet-budget-target"]'
+    value: trigger
+- assert_not_visible: '[data-testid="fleet-period-select"]'
+- assert_not_visible: '[data-testid="fleet-budget-renew"]'
+- click: '[data-testid="fleet-budget-read"]'
+- assert_text:
+    selector: '[data-testid="fleet-period-turns"]'
+    contains: same account, plan and cycle
+- click: '[data-testid="fleet-tools-close"]'
+- assert_not_visible: '[data-testid="fleet-tools-modal"]'
+- click: '[data-testid="fleet-automation-open"]'
+- wait_for: '[data-testid="fleet-automation-select"]'
+- select_option:
+    selector: '[data-testid="fleet-automation-select"]'
+    value: cron-run-billing-1
+- click: '[data-testid="fleet-automation-budget-read"]'
+- assert_text:
+    selector: '[data-testid="fleet-automation-budget"]'
+    contains: Carry $1.25 reserved
+- click: '[data-testid="fleet-period-lookup"]'
+- assert_text:
+    selector: '[data-testid="fleet-period-offer"]'
+    contains: example-plan
+- click: '[data-testid="fleet-period-select"]'
+- assert_disabled: '[data-testid="fleet-automation-renew-confirm"]'
+- fill:
+    selector: '[data-testid="fleet-automation-limit"]'
+    value: '4'
+- assert_disabled: '[data-testid="fleet-automation-renew"]'
+- press:
+    selector: '[data-testid="fleet-automation-renew-confirm"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-automation-renew"]'
+- click: '[data-testid="fleet-period-select"]'
+- assert_disabled: '[data-testid="fleet-automation-renew"]'
+- click: '[data-testid="fleet-period-select"]'
+- assert_disabled: '[data-testid="fleet-automation-renew"]'
+- click: '[data-testid="fleet-automation-renew-confirm"]'
+- click: '[data-testid="fleet-automation-renew"]'
+- assert_text:
+    selector: '[data-testid="fleet-automation-budget"]'
+    contains: Dispatch and resume remain blocked
+- assert_text:
+    selector: '[data-testid="fleet-automation-toggle"]'
+    contains: Disable schedule
+- assert_not_visible: '[data-testid="fleet-automation-renew"]'
+- assert_not_visible: '[data-testid="fleet-period-offer"]'
+- click: '[data-testid="fleet-automation-close"]'
+- assert_not_visible: '[data-testid="fleet-automation-modal"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Review Run dates only after reading a current ledger and reject reuse across Run and schedule scopes.
+    ui_standard:
+    - UI-SEL-01
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-CHK-01
+    - UI-INP-01
+    - UI-INP-02
+    - UI-DLG-04
+    - UI-I18N-01
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 7
+    - 10
+    - 12
+    - 14
+    - 16
+    - 17
+    - 19
+    - 22
+    - 24
+    checkpoints:
+    - step: 3
+      expectation: A clean browser profile is ready.
+    - step: 5
+      expectation: The active Run is available.
+    - step: 8
+      expectation: Select the current Run budget.
+    - step: 9
+      expectation: A fresh closing ledger must be read first.
+    - step: 11
+      expectation: A Run has no fixed account selector.
+    - step: 13
+      expectation: Keep the exact signed end time.
+    - step: 15
+      expectation: The approved UTC timestamp replaces local entry only while selected.
+    - step: 18
+      expectation: The USD limit and holds are separately acknowledged.
+    - step: 20
+      expectation: Switching scopes discards the Run decision.
+    - step: 21
+      expectation: No schedule review was inherited.
+    - step: 23
+      expectation: The schedule requires its own proof.
+    - step: 25
+      expectation: Closing the original window dismisses the proposed change.
+    results:
+    - 3
+    - 5
+    - 8
+    - 9
+    - 11
+    - 13
+    - 15
+    - 18
+    - 20
+    - 21
+    - 23
+    - 25
+  - id: R2
+    requirement: Renew the schedule with independently reviewed dates, limit and holds. Preserve the schedule state and previous
+      charges.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-SEL-01
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-KEY-01
+    - UI-INP-01
+    - UI-DLG-04
+    - UI-I18N-01
+    actions:
+    - 26
+    - 28
+    - 29
+    - 31
+    - 33
+    - 35
+    - 37
+    - 39
+    - 41
+    - 43
+    - 44
+    - 49
+    checkpoints:
+    - step: 27
+      expectation: The automation manager is available.
+    - step: 30
+      expectation: The actual held amounts are shown separately.
+    - step: 32
+      expectation: A matching subscription plan is required.
+    - step: 34
+      expectation: A signed date does not set the USD limit.
+    - step: 36
+      expectation: The checkbox starts clear.
+    - step: 38
+      expectation: The schedule decision is specific to the current page.
+    - step: 40
+      expectation: Clearing the signed date resets the budget decision.
+    - step: 42
+      expectation: Reselecting the signed source cannot restore the previous consent.
+    - step: 45
+      expectation: The renewal preserves the closing holds.
+    - step: 46
+      expectation: The trigger remains enabled.
+    - step: 47
+      expectation: The prior review cannot be repeated.
+    - step: 48
+      expectation: Remove the prior source proof.
+    - step: 50
+      expectation: The schedule manager closes safely.
+    - step: 51
+      expectation: No runtime error after changing the source or budget target.
+    results:
+    - 27
+    - 30
+    - 32
+    - 34
+    - 36
+    - 38
+    - 40
+    - 42
+    - 45
+    - 46
+    - 47
+    - 48
+    - 50
+    - 51
+  visual:
+  - check: Review UTC dates, totals and the separate budget choice
+    method: manual
+    reason: Inspect both languages, light and dark themes, both font sizes, focus return, keyboard controls and input method composition.
+  native:
+  - check: Signed closing period per turn
+    method: external
+    reason: Use a matching QA writer, two consecutive subscription reports, approved Run and cron occurrence records and independent
+      invoices for every reserved turn. Reject other schedules, unrelated accounts, unsigned invoices, changed schedule attribution,
+      a corrected invoice with the same net total and a stale Vault epoch. Compare the unchanged schedule, reviewed budget, UTC
+      milliseconds, retained holds and immutable closed period against the original receipts.
+      Withdraw the signed-date capability with an earlier manual date present. Verify that restoring the manual date clears consent in both views.
+ui_standard:
+- UI-BTN-01
+- UI-BTN-04
+- UI-CHK-01
+- UI-CHK-03
+- UI-DLG-04
+- UI-I18N-01
+- UI-INP-01
+- UI-INP-02
+- UI-KEY-01
+- UI-SEL-01

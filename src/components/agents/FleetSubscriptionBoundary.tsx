@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useT } from "../../lib/i18n";
 import { billingIdentifier } from "../../lib/orchestration/billingTerms";
@@ -31,7 +31,8 @@ const revision = (raw: unknown) => validNano(raw) && raw !== "0" && BigInt(raw) 
 
 function valid(value: Boundary, budget: Budget, provider: string) {
   const last = budget.closedPeriods?.[0];
-  return fields(value, 9) && value.provider === provider && billingIdentifier(value.planId)
+  return fields(value, 9) && (value.provider === "claude-code" || value.provider === "codex")
+    && (provider === "invoices" || value.provider === provider) && billingIdentifier(value.planId)
     && typeof value.accountAlias === "string" && /^[a-f0-9]{16}$/.test(value.accountAlias)
     && typeof value.review === "string" && /^[a-f0-9]{64}$/.test(value.review)
     && revision(value.previousRevision) && revision(value.revision)
@@ -57,12 +58,14 @@ async function read(generation: string, target: Target, budget: Budget, provider
 export function useSubscriptionBoundary({ runId, generation, epoch, budget, onChange }: Props) {
   const t = useT();
   const enabled = fleet((s) => s.capabilities.includes("billing.boundary"));
+  const invoices = fleet((s) => s.capabilities.includes("billing.turnBoundary"));
   const [choice, setChoice] = useState<Choice>();
   const current = useRef(0);
   const scopeKey = budget?.scopeKey;
   const renewalReview = budget?.renewalReview;
   const scope = scopeKey?.match(/^acct:([a-zA-Z0-9._:-]{1,128})\|src:(claude-code|codex)\|env:local\|run:([^|]+)\|reset:[^|]+$/);
-  const provider = scope && (scope[3] === runId || scope[3] === "*") ? scope[2] : undefined;
+  const byTurn = invoices && billingIdentifier(runId) && (scopeKey === "run:" + runId || scopeKey === "trigger:cron-" + runId);
+  const provider = byTurn ? "invoices" : scope && (scope[3] === runId || scope[3] === "*") ? scope[2] : undefined;
   const key = enabled && generation && scopeKey && renewalReview && provider
     ? JSON.stringify([generation, epoch, runId, scopeKey, renewalReview, budget?.resetAtMs]) : "";
   const item = key && choice?.key === key ? choice : undefined;
@@ -70,9 +73,12 @@ export function useSubscriptionBoundary({ runId, generation, epoch, budget, onCh
   const selected = item?.state === "ready" && item.selected;
   const expired = useDeadline(offer?.endMs);
   const busy = item?.state === "busy";
+  const clearConsent = useEffectEvent(onChange);
 
   useLayoutEffect(() => {
     current.current++;
+    // Losing the offer can reveal a different, previously entered date.
+    clearConsent();
     setChoice(undefined);
     return () => { current.current++; };
   }, [key, budget]);
@@ -82,8 +88,14 @@ export function useSubscriptionBoundary({ runId, generation, epoch, budget, onCh
     const ticket = ++current.current;
     onChange();
     setChoice({ key, state: "busy" });
-    const live = () => ticket === current.current && epoch === vault.getState().securityEpoch
-      && generation === fleet.getState().generation && fleet.getState().windowLabel === "main";
+    const live = () => {
+      const secret = vault.getState();
+      const owner = fleet.getState();
+      return ticket === current.current && epoch === secret.securityEpoch && !secret.requiresUnlock
+        && !secret.transitionPending && secret.state !== "locked" && owner.connected && generation === owner.generation
+        && owner.windowLabel === "main" && owner.capabilities.includes("billing.boundary")
+        && (!byTurn || owner.capabilities.includes("billing.turnBoundary"));
+    };
     try {
       const boundary = await read(generation, { runId, scopeKey, renewalReview }, budget, provider);
       if (!live()) return;
@@ -94,6 +106,9 @@ export function useSubscriptionBoundary({ runId, generation, epoch, budget, onCh
   }
 
   const control = key ? <div className="space-y-2">
+    {byTurn && <p data-testid="fleet-period-turns" className="text-[var(--taomni-text-muted)]">
+      {t("orchestration.periodTurnProof")}
+    </p>}
     <Button data-testid="fleet-period-lookup" busy={busy} onClick={() => void check()}>
       {t("orchestration.periodLookup")}
     </Button>

@@ -1,4 +1,7 @@
 use super::*;
+
+#[path = "subscription_scope_tests.rs"]
+mod scope_tests;
 use crate::orchestration::{budget_store::build_budget_scope_key, contract::OrchestrationResponse};
 
 struct Data {
