@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { outputReceipt, outputTarget, sameOutput, validOutput, type OfflineAnswer } from "./acpOutput";
+import { queuedFollowUp, validFollowUp, outputReceipt, outputTarget, sameOutput, validOutput, type OfflineAnswer } from "./acpOutput";
 import type { OrchestrationTask } from "./ipc";
 
 const peerRef = "2".repeat(64);
@@ -65,4 +65,42 @@ it("checks the whole message group, strict byte ceiling, credentials and live ex
   }
   for (const expiresAtMs of ["2", 1, 1.1, 300_002, NaN]) expect(accepts({ expiresAtMs })).toBe(false);
   for (const hash of [null, 3, "3".repeat(63), "F".repeat(64), "x".repeat(64)]) expect(accepts({ review: hash })).toBe(false);
+});
+
+it("rejects ambiguous follow-up instructions and never changes the decision after an owner poll", () => {
+  const current = { ...answer(), conversation: { turn: 2, canFollow: true } };
+  expect(validOutput(current, target)).toBe(true);
+  expect(sameOutput({ ...current, conversation: { canFollow: true, turn: 2 } }, current)).toBe(true);
+  expect(sameOutput({ ...current, conversation: { turn: 2, canFollow: false } }, current)).toBe(false);
+  expect(sameOutput({ ...current, conversation: { turn: 3, canFollow: true } }, current)).toBe(false);
+  for (const bad of [null, [], {}, "2", 2, { turn: 1, canFollow: true, file: true }, { turn: 2 },
+    { turn: "2", canFollow: true }, { turn: 1, canFollow: 1 }, { turn: 8, canFollow: true },
+    { turn: 9, canFollow: false }, { turn: -1, canFollow: true }, { turn: 0, canFollow: true }]) {
+    expect(validOutput({ ...current, conversation: bad }, target)).toBe(false);
+  }
+});
+
+it("requires the exact next turn, review and a bounded future queue deadline", () => {
+  const current = { ...answer(), conversation: { turn: 2, canFollow: true } };
+  const now = Date.now();
+  const next = { ...target, review, status: "followQueued", turn: 3, expiresAtMs: now + 120_000 };
+  expect(queuedFollowUp(next, current, now)).toBe(true);
+  expect(queuedFollowUp(next, answer(), now)).toBe(false);
+  expect(queuedFollowUp(next, { ...current, expiresAtMs: now + 1 }, now)).toBe(false);
+  expect(queuedFollowUp(next, { ...current, conversation: { turn: 2, canFollow: false } }, now)).toBe(false);
+  for (const key of [...Object.keys(next), "answer", "attachment", "confirmed", "extra"]) {
+    expect(queuedFollowUp({ ...next, [key]: "x" }, current, now)).toBe(false);
+  }
+  for (const mutation of [{ expiresAtMs: now }, { expiresAtMs: now + 120_001 }, { turn: 2 }, { turn: 4 }]) {
+    expect(queuedFollowUp({ ...next, ...mutation }, current, now)).toBe(false);
+  }
+});
+
+it("restricts the new prompt independently of the answer and counts UTF-8 bytes", () => {
+  expect(validFollowUp("Explain one public item")).toBe(true);
+  expect(validFollowUp("字".repeat(682) + "OK")).toBe(true);
+  for (const value of ["", "a ", " a", "a\nb", "a\tb", "a\u2028b", "\ud800", "a\u200fb", "a\u202db", "字".repeat(683),
+    "token=example", "vault:example", "https://user:private@example.org", "bearer PRIVATE", "https://example.org?sig=abcd"]) {
+    expect(validFollowUp(value)).toBe(false);
+  }
 });

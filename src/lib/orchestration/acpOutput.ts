@@ -13,6 +13,7 @@ export type OutputTarget = {
 
 export type OfflineAnswer = OutputTarget & {
   status: "textReady";
+  conversation?: { turn: number; canFollow: boolean };
   messages: string[];
   expiresAtMs: number;
   review: string;
@@ -39,8 +40,34 @@ function matches(value: unknown, target: OutputTarget, extra: string[]): value i
     && extra.every((key) => Object.hasOwn(value, key));
 }
 
+function conversation(value: unknown): boolean {
+  if (!value || typeof value !== "object" || Array.isArray(value) || Object.keys(value).length !== 2
+    || !Object.hasOwn(value, "turn") || !Object.hasOwn(value, "canFollow")) return false;
+  const { turn, canFollow } = value as NonNullable<OfflineAnswer["conversation"]>;
+  return Number.isInteger(turn) && turn > 0 && turn <= 8 && typeof canFollow === "boolean" && (!canFollow || turn < 8);
+}
+
+export function validFollowUp(value: string) {
+  return safeModelText(value, 2048) && value === value.trim() && !/[\t\r\n\u2028\u2029\ud800-\udfff]/u.test(value)
+    && !/(?:password|passwd|secret|token|api[_-]?key|access[_-]?key|authorization|cookie)["']?\s*[:=]\s*\S/i.test(value)
+    && !/\b(?:basic|bearer)\s+\S+|vault:|:\/\/[^/\s@]+:[^/\s@]+@|(?:gh[pousr]_|sk-|xox[baprs]-|AKIA|ASIA)[\w-]{8,}/i.test(value)
+    && !/\beyJ[\w-]{6,}\.[\w-]{8,}\.[\w-]{8,}|[?&](?:sig|x-amz-signature|x-goog-signature|access_token)=/i.test(value);
+}
+
+export function queuedFollowUp(value: unknown, answer: OfflineAnswer, now = Date.now()) {
+  return answer.conversation?.canFollow === true && matches(value, answer, ["status", "review", "turn", "expiresAtMs"])
+    && value.status === "followQueued" && value.review === answer.review && value.turn === answer.conversation.turn + 1
+    && typeof value.expiresAtMs === "number" && Number.isSafeInteger(value.expiresAtMs) && value.expiresAtMs > now
+    && value.expiresAtMs <= Math.min(answer.expiresAtMs, now + 120_000);
+}
+
 export function validOutput(value: unknown, target: OutputTarget, now = Date.now()): value is OfflineAnswer {
-  if (!matches(value, target, ["status", "messages", "review", "expiresAtMs"]) || value.status !== "textReady"
+  const extra = ["status", "messages", "review", "expiresAtMs"];
+  if (value && typeof value === "object" && Object.hasOwn(value, "conversation")) {
+    if (!conversation((value as OfflineAnswer).conversation)) return false;
+    extra.push("conversation");
+  }
+  if (!matches(value, target, extra) || value.status !== "textReady"
     || typeof value.review !== "string" || !/^[a-f0-9]{64}$/.test(value.review)
     || typeof value.expiresAtMs !== "number" || !Number.isSafeInteger(value.expiresAtMs)
     || value.expiresAtMs <= now || value.expiresAtMs > now + 300_000
@@ -55,6 +82,7 @@ export function validOutput(value: unknown, target: OutputTarget, now = Date.now
 
 export function sameOutput(value: unknown, answer: OfflineAnswer): boolean {
   return validOutput(value, answer) && value.review === answer.review && value.expiresAtMs === answer.expiresAtMs
+    && value.conversation?.turn === answer.conversation?.turn && value.conversation?.canFollow === answer.conversation?.canFollow
     && value.messages.length === answer.messages.length && value.messages.every((text, i) => text === answer.messages[i]);
 }
 

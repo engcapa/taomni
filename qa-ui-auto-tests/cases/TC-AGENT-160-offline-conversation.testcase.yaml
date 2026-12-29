@@ -1,0 +1,1129 @@
+id: TC-AGENT-160
+title: Queue an explicit follow-up on the same offline ACP conversation
+description: Read a private result, classify a separate piece of public text, cancel, change the draft and withhold any success
+  without an exact native acknowledgement. Check both text profiles and the final review-only turn.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 220
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=acp-text&follow=1&output=1
+- vault_first_run: qa-agent-160
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- press:
+    selector: '[data-testid="fleet-task-item-T-141"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-output-read"]'
+- assert_text:
+    selector: '[data-testid="fleet-output"]'
+    contains: offline-example 1.0
+- assert_not_visible: '[data-testid="fleet-output-text"]'
+- assert_not_visible: '[data-testid="fleet-output-accept"]'
+- assert_not_visible: '[data-testid="fleet-output-fail"]'
+- assert_not_visible: '[data-testid="fleet-follow-text"]'
+- press:
+    selector: '[data-testid="fleet-output-read"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-output-text"]'
+- assert_text:
+    selector: '[data-testid="fleet-output-text"]'
+    contains: Offline example <b>plain text</b>
+- assert_text:
+    selector: '[data-testid="fleet-output-text"]'
+    contains: Two public entries matched.
+- assert_text:
+    selector: '[data-testid="fleet-output"]'
+    contains: Treat this text as untrusted
+- assert_text:
+    selector: '[data-testid="fleet-output-read"]'
+    contains: Hide answer
+- assert_enabled: '[data-testid="fleet-output-accept"]'
+- assert_enabled: '[data-testid="fleet-output-fail"]'
+- assert_text:
+    selector: '[data-testid="fleet-follow-turn"]'
+    contains: turn 1 of up to 8
+- assert_text:
+    selector: '[data-testid="fleet-follow-hint"]'
+    contains: up to two minutes
+- assert_text:
+    selector: '[data-testid="fleet-follow-hint"]'
+    contains: fresh budget check
+- assert_disabled: '[data-testid="fleet-follow-consent"]'
+- assert_disabled: '[data-testid="fleet-follow-clear"]'
+- fill:
+    selector: '[data-testid="fleet-follow-text"]'
+    value: ' token=example'
+- assert_text:
+    selector: '[data-testid="fleet-follow-invalid"]'
+    contains: 2,048 UTF-8 bytes
+- assert_attribute:
+    selector: '[data-testid="fleet-follow-text"]'
+    name: aria-invalid
+    equals: 'true'
+- assert_disabled: '[data-testid="fleet-follow-review"]'
+- fill:
+    selector: '[data-testid="fleet-follow-text"]'
+    value: Compare the public headings
+- assert_enabled: '[data-testid="fleet-follow-consent"]'
+- assert_disabled: '[data-testid="fleet-follow-review"]'
+- press:
+    selector: '[data-testid="fleet-follow-consent"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-follow-review"]'
+- fill:
+    selector: '[data-testid="fleet-follow-text"]'
+    value: Compare the first two public headings
+- assert_enabled: '[data-testid="fleet-follow-consent"]'
+- assert_disabled: '[data-testid="fleet-follow-review"]'
+- press:
+    selector: '[data-testid="fleet-follow-consent"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-follow-review"]'
+- press:
+    selector: '[data-testid="fleet-follow-review"]'
+    key: Enter
+- wait_for: '[data-testid="confirm-dialog-cancel"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Queue turn 2
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: offline-example 1.0
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: T-141
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Compare the first two public headings
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: previous answer will close
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- press:
+    selector: '[data-testid="confirm-dialog-cancel"]'
+    key: Escape
+- assert_not_visible: '[data-testid="confirm-dialog-confirm"]'
+- assert_focus_on: '[data-testid="fleet-follow-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-output-text"]'
+    contains: Two public entries matched.
+- press:
+    selector: '[data-testid="fleet-follow-clear"]'
+    key: Enter
+- assert_focus_on: '[data-testid="fleet-follow-text"]'
+- assert_disabled: '[data-testid="fleet-follow-consent"]'
+- assert_disabled: '[data-testid="fleet-follow-review"]'
+- fill:
+    selector: '[data-testid="fleet-follow-text"]'
+    value: Keep this text local
+- assert_enabled: '[data-testid="fleet-follow-consent"]'
+- assert_disabled: '[data-testid="fleet-follow-review"]'
+- press:
+    selector: '[data-testid="fleet-follow-consent"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-follow-review"]'
+- press:
+    selector: '[data-testid="fleet-output-read"]'
+    key: Space
+- assert_not_visible: '[data-testid="fleet-follow-review"]'
+- assert_not_visible: '[data-testid="fleet-follow-text"]'
+- press:
+    selector: '[data-testid="fleet-output-read"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-output-text"]'
+- assert_text:
+    selector: '[data-testid="fleet-output-text"]'
+    contains: Offline example <b>plain text</b>
+- assert_text:
+    selector: '[data-testid="fleet-output-text"]'
+    contains: Two public entries matched.
+- assert_text:
+    selector: '[data-testid="fleet-output"]'
+    contains: Treat this text as untrusted
+- assert_text:
+    selector: '[data-testid="fleet-output-read"]'
+    contains: Hide answer
+- assert_enabled: '[data-testid="fleet-output-accept"]'
+- assert_enabled: '[data-testid="fleet-output-fail"]'
+- assert_disabled: '[data-testid="fleet-follow-consent"]'
+- fill:
+    selector: '[data-testid="fleet-follow-text"]'
+    value: Summarize the public differences
+- assert_enabled: '[data-testid="fleet-follow-consent"]'
+- assert_disabled: '[data-testid="fleet-follow-review"]'
+- press:
+    selector: '[data-testid="fleet-follow-consent"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-follow-review"]'
+- press:
+    selector: '[data-testid="fleet-follow-review"]'
+    key: Enter
+- wait_for: '[data-testid="confirm-dialog-cancel"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Queue turn 2
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: offline-example 1.0
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: T-141
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Summarize the public differences
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: previous answer will close
+- click: '[data-testid="confirm-dialog-confirm"]'
+- wait_for: '[data-testid="fleet-output-status"]'
+- assert_text:
+    selector: '[data-testid="fleet-output-status"]'
+    contains: Delivery is uncertain
+- assert_text:
+    selector: '[data-testid="fleet-output-status"]'
+    contains: Do not send the same text again
+- assert_not_visible: '[data-testid="fleet-output-text"]'
+- assert_not_visible: '[data-testid="fleet-follow-review"]'
+- assert_not_visible: '[data-testid="fleet-output-accept"]'
+- assert_enabled: '[data-testid="fleet-follow-refresh"]'
+- press:
+    selector: '[data-testid="fleet-follow-refresh"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-output-status"]'
+    contains: Delivery is uncertain
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=acp-macos&follow=1&output=1
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- press:
+    selector: '[data-testid="fleet-task-item-T-141"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-output-read"]'
+- assert_text:
+    selector: '[data-testid="fleet-output"]'
+    contains: wasi-example 1.0
+- assert_not_visible: '[data-testid="fleet-output-text"]'
+- assert_not_visible: '[data-testid="fleet-output-accept"]'
+- assert_not_visible: '[data-testid="fleet-output-fail"]'
+- assert_not_visible: '[data-testid="fleet-follow-text"]'
+- press:
+    selector: '[data-testid="fleet-output-read"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-output-text"]'
+- assert_text:
+    selector: '[data-testid="fleet-output-text"]'
+    contains: Offline example <b>plain text</b>
+- assert_text:
+    selector: '[data-testid="fleet-output-text"]'
+    contains: Two public entries matched.
+- assert_text:
+    selector: '[data-testid="fleet-output"]'
+    contains: Treat this text as untrusted
+- assert_text:
+    selector: '[data-testid="fleet-output-read"]'
+    contains: Hide answer
+- assert_enabled: '[data-testid="fleet-output-accept"]'
+- assert_enabled: '[data-testid="fleet-output-fail"]'
+- assert_text:
+    selector: '[data-testid="fleet-follow-turn"]'
+    contains: turn 1 of up to 8
+- assert_text:
+    selector: '[data-testid="fleet-follow-hint"]'
+    contains: up to two minutes
+- assert_text:
+    selector: '[data-testid="fleet-follow-hint"]'
+    contains: fresh budget check
+- assert_disabled: '[data-testid="fleet-follow-consent"]'
+- assert_disabled: '[data-testid="fleet-follow-clear"]'
+- fill:
+    selector: '[data-testid="fleet-follow-text"]'
+    value: ' token=example'
+- assert_text:
+    selector: '[data-testid="fleet-follow-invalid"]'
+    contains: 2,048 UTF-8 bytes
+- assert_attribute:
+    selector: '[data-testid="fleet-follow-text"]'
+    name: aria-invalid
+    equals: 'true'
+- assert_disabled: '[data-testid="fleet-follow-review"]'
+- fill:
+    selector: '[data-testid="fleet-follow-text"]'
+    value: Compare the public headings
+- assert_enabled: '[data-testid="fleet-follow-consent"]'
+- assert_disabled: '[data-testid="fleet-follow-review"]'
+- press:
+    selector: '[data-testid="fleet-follow-consent"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-follow-review"]'
+- fill:
+    selector: '[data-testid="fleet-follow-text"]'
+    value: Compare the first two public headings
+- assert_enabled: '[data-testid="fleet-follow-consent"]'
+- assert_disabled: '[data-testid="fleet-follow-review"]'
+- press:
+    selector: '[data-testid="fleet-follow-consent"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-follow-review"]'
+- press:
+    selector: '[data-testid="fleet-follow-review"]'
+    key: Enter
+- wait_for: '[data-testid="confirm-dialog-cancel"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Queue turn 2
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: wasi-example 1.0
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: T-141
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Compare the first two public headings
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: previous answer will close
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- press:
+    selector: '[data-testid="confirm-dialog-cancel"]'
+    key: Escape
+- assert_not_visible: '[data-testid="confirm-dialog-confirm"]'
+- assert_focus_on: '[data-testid="fleet-follow-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-output-text"]'
+    contains: Two public entries matched.
+- press:
+    selector: '[data-testid="fleet-follow-clear"]'
+    key: Enter
+- assert_focus_on: '[data-testid="fleet-follow-text"]'
+- assert_disabled: '[data-testid="fleet-follow-consent"]'
+- assert_disabled: '[data-testid="fleet-follow-review"]'
+- fill:
+    selector: '[data-testid="fleet-follow-text"]'
+    value: Keep this text local
+- assert_enabled: '[data-testid="fleet-follow-consent"]'
+- assert_disabled: '[data-testid="fleet-follow-review"]'
+- press:
+    selector: '[data-testid="fleet-follow-consent"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-follow-review"]'
+- press:
+    selector: '[data-testid="fleet-output-read"]'
+    key: Space
+- assert_not_visible: '[data-testid="fleet-follow-review"]'
+- assert_not_visible: '[data-testid="fleet-follow-text"]'
+- press:
+    selector: '[data-testid="fleet-output-read"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-output-text"]'
+- assert_text:
+    selector: '[data-testid="fleet-output-text"]'
+    contains: Offline example <b>plain text</b>
+- assert_text:
+    selector: '[data-testid="fleet-output-text"]'
+    contains: Two public entries matched.
+- assert_text:
+    selector: '[data-testid="fleet-output"]'
+    contains: Treat this text as untrusted
+- assert_text:
+    selector: '[data-testid="fleet-output-read"]'
+    contains: Hide answer
+- assert_enabled: '[data-testid="fleet-output-accept"]'
+- assert_enabled: '[data-testid="fleet-output-fail"]'
+- assert_disabled: '[data-testid="fleet-follow-consent"]'
+- fill:
+    selector: '[data-testid="fleet-follow-text"]'
+    value: Summarize the public differences
+- assert_enabled: '[data-testid="fleet-follow-consent"]'
+- assert_disabled: '[data-testid="fleet-follow-review"]'
+- press:
+    selector: '[data-testid="fleet-follow-consent"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-follow-review"]'
+- press:
+    selector: '[data-testid="fleet-follow-review"]'
+    key: Enter
+- wait_for: '[data-testid="confirm-dialog-cancel"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Queue turn 2
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: wasi-example 1.0
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: T-141
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Summarize the public differences
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: previous answer will close
+- click: '[data-testid="confirm-dialog-confirm"]'
+- wait_for: '[data-testid="fleet-output-status"]'
+- assert_text:
+    selector: '[data-testid="fleet-output-status"]'
+    contains: Delivery is uncertain
+- assert_text:
+    selector: '[data-testid="fleet-output-status"]'
+    contains: Do not send the same text again
+- assert_not_visible: '[data-testid="fleet-output-text"]'
+- assert_not_visible: '[data-testid="fleet-follow-review"]'
+- assert_not_visible: '[data-testid="fleet-output-accept"]'
+- assert_enabled: '[data-testid="fleet-follow-refresh"]'
+- press:
+    selector: '[data-testid="fleet-follow-refresh"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-output-status"]'
+    contains: Delivery is uncertain
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=acp-macos&follow=last&output=1
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- press:
+    selector: '[data-testid="fleet-task-item-T-141"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-output-read"]'
+- assert_text:
+    selector: '[data-testid="fleet-output"]'
+    contains: wasi-example 1.0
+- assert_not_visible: '[data-testid="fleet-output-text"]'
+- assert_not_visible: '[data-testid="fleet-output-accept"]'
+- assert_not_visible: '[data-testid="fleet-output-fail"]'
+- press:
+    selector: '[data-testid="fleet-output-read"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-output-text"]'
+- assert_text:
+    selector: '[data-testid="fleet-output-text"]'
+    contains: Offline example <b>plain text</b>
+- assert_text:
+    selector: '[data-testid="fleet-output-text"]'
+    contains: Two public entries matched.
+- assert_text:
+    selector: '[data-testid="fleet-output"]'
+    contains: Treat this text as untrusted
+- assert_text:
+    selector: '[data-testid="fleet-output-read"]'
+    contains: Hide answer
+- assert_enabled: '[data-testid="fleet-output-accept"]'
+- assert_enabled: '[data-testid="fleet-output-fail"]'
+- assert_text:
+    selector: '[data-testid="fleet-follow-turn"]'
+    contains: turn 8 of up to 8
+- assert_text:
+    selector: '[data-testid="fleet-follow-limit"]'
+    contains: No more follow-ups
+- assert_not_visible: '[data-testid="fleet-follow-text"]'
+- assert_enabled: '[data-testid="fleet-output-accept"]'
+- assert_enabled: '[data-testid="fleet-output-fail"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Verify the original offline-example conversation and approve a single public message.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    - UI-BTN-04
+    - UI-FOC-02
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-INP-07
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 13
+    - 26
+    - 30
+    - 33
+    - 35
+    - 38
+    - 40
+    - 48
+    - 52
+    checkpoints:
+    - step: 3
+      expectation: The isolated test desktop is ready.
+    - step: 5
+      expectation: The original task is listed.
+    - step: 7
+      expectation: The original idle task offers a private read.
+    - step: 8
+      expectation: The selected offline program and version are visible.
+    - step: 9
+      expectation: Text is hidden until the user asks to read it.
+    - step: 10
+      expectation: No result can be accepted yet.
+    - step: 11
+      expectation: Reporting failure requires reading the answer too.
+    - step: 12
+      expectation: Opening a task does not request additional text.
+    - step: 14
+      expectation: Only the requested messages appear.
+    - step: 15
+      expectation: Markup stays literal.
+    - step: 16
+      expectation: The second message is separately retained.
+    - step: 17
+      expectation: The user sees the trust boundary and expiry notice.
+    - step: 18
+      expectation: The same control can hide the answer.
+    - step: 19
+      expectation: Acceptance becomes available.
+    - step: 20
+      expectation: Reporting failure is a separate action.
+    - step: 21
+      expectation: Show the actual conversation position.
+    - step: 22
+      expectation: The scheduling deadline is explicit.
+    - step: 23
+      expectation: A follow-up needs fresh admission.
+    - step: 24
+      expectation: An empty draft is unusable.
+    - step: 25
+      expectation: There is no old draft.
+    - step: 27
+      expectation: Unsafe text cannot open a modal.
+    - step: 28
+      expectation: Assistive technologies receive invalid state.
+    - step: 29
+      expectation: No unsafe content can be approved.
+    - step: 31
+      expectation: The user can authorize this public text.
+    - step: 32
+      expectation: Editing cannot confer permission.
+    - step: 34
+      expectation: A separate owner decision is now available.
+    - step: 36
+      expectation: The user can authorize this public text.
+    - step: 37
+      expectation: Editing cannot confer permission.
+    - step: 39
+      expectation: A separate owner decision is now available.
+    - step: 41
+      expectation: A separate modal requires a decision.
+    - step: 42
+      expectation: The target is the next turn.
+    - step: 43
+      expectation: The original program is identified by name and version.
+    - step: 44
+      expectation: The task remains unchanged.
+    - step: 45
+      expectation: Only the independently entered prompt is being sent.
+    - step: 46
+      expectation: The previous display will be withdrawn.
+    - step: 47
+      expectation: The safe choice receives initial focus.
+    - step: 49
+      expectation: The original confirmation closes.
+    - step: 50
+      expectation: Focus returns to the initiating control.
+    - step: 51
+      expectation: Cancelling leaves the original result untouched.
+    - step: 53
+      expectation: Clearing returns focus to the text editor.
+    - step: 54
+      expectation: The earlier consent is discarded.
+    - step: 55
+      expectation: The earlier decision cannot be reused.
+    results:
+    - 3
+    - 5
+    - 7
+    - 8
+    - 9
+    - 10
+    - 11
+    - 12
+    - 14
+    - 15
+    - 16
+    - 17
+    - 18
+    - 19
+    - 20
+    - 21
+    - 22
+    - 23
+    - 24
+    - 25
+    - 27
+    - 28
+    - 29
+    - 31
+    - 32
+    - 34
+    - 36
+    - 37
+    - 39
+    - 41
+    - 42
+    - 43
+    - 44
+    - 45
+    - 46
+    - 47
+    - 49
+    - 50
+    - 51
+    - 53
+    - 54
+    - 55
+  - id: R2
+    requirement: Discard the offline-example draft on hide and distinguish a missing receipt from successful delivery.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    - UI-BTN-04
+    - UI-FOC-02
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-INP-07
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    actions:
+    - 56
+    - 59
+    - 61
+    - 64
+    - 73
+    - 76
+    - 78
+    - 85
+    - 93
+    checkpoints:
+    - step: 57
+      expectation: The user can authorize this public text.
+    - step: 58
+      expectation: Editing cannot confer permission.
+    - step: 60
+      expectation: A separate owner decision is now available.
+    - step: 62
+      expectation: The pending text leaves the UI with the private answer.
+    - step: 63
+      expectation: Drafts are not restored from task storage.
+    - step: 65
+      expectation: Only the requested messages appear.
+    - step: 66
+      expectation: Markup stays literal.
+    - step: 67
+      expectation: The second message is separately retained.
+    - step: 68
+      expectation: The user sees the trust boundary and expiry notice.
+    - step: 69
+      expectation: The same control can hide the answer.
+    - step: 70
+      expectation: Acceptance becomes available.
+    - step: 71
+      expectation: Reporting failure is a separate action.
+    - step: 72
+      expectation: The new read has no previous draft.
+    - step: 74
+      expectation: The user can authorize this public text.
+    - step: 75
+      expectation: Editing cannot confer permission.
+    - step: 77
+      expectation: A separate owner decision is now available.
+    - step: 79
+      expectation: A separate modal requires a decision.
+    - step: 80
+      expectation: The target is the next turn.
+    - step: 81
+      expectation: The original program is identified by name and version.
+    - step: 82
+      expectation: The task remains unchanged.
+    - step: 83
+      expectation: Only the independently entered prompt is being sent.
+    - step: 84
+      expectation: The previous display will be withdrawn.
+    - step: 86
+      expectation: The fixture cannot claim delivery to a real process.
+    - step: 87
+      expectation: Missing acknowledgement never implies queue or worker success.
+    - step: 88
+      expectation: The message discourages duplicate delivery.
+    - step: 89
+      expectation: The previous reply disappears after the decision.
+    - step: 90
+      expectation: The uncertain message cannot be retried.
+    - step: 91
+      expectation: An old answer cannot be accepted after an uncertain send.
+    - step: 92
+      expectation: The user can check task state independently.
+    - step: 94
+      expectation: Reading status does not authorize another queue request.
+    - step: 95
+      expectation: The main view is still usable.
+    results:
+    - 57
+    - 58
+    - 60
+    - 62
+    - 63
+    - 65
+    - 66
+    - 67
+    - 68
+    - 69
+    - 70
+    - 71
+    - 72
+    - 74
+    - 75
+    - 77
+    - 79
+    - 80
+    - 81
+    - 82
+    - 83
+    - 84
+    - 86
+    - 87
+    - 88
+    - 89
+    - 90
+    - 91
+    - 92
+    - 94
+    - 95
+  - id: R3
+    requirement: Verify the original wasi-example conversation and approve a single public message.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    - UI-BTN-04
+    - UI-FOC-02
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-INP-07
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    actions:
+    - 96
+    - 98
+    - 100
+    - 107
+    - 120
+    - 124
+    - 127
+    - 129
+    - 132
+    - 134
+    - 142
+    - 146
+    checkpoints:
+    - step: 97
+      expectation: The isolated test desktop is ready.
+    - step: 99
+      expectation: The original task is listed.
+    - step: 101
+      expectation: The original idle task offers a private read.
+    - step: 102
+      expectation: The selected offline program and version are visible.
+    - step: 103
+      expectation: Text is hidden until the user asks to read it.
+    - step: 104
+      expectation: No result can be accepted yet.
+    - step: 105
+      expectation: Reporting failure requires reading the answer too.
+    - step: 106
+      expectation: Opening a task does not request additional text.
+    - step: 108
+      expectation: Only the requested messages appear.
+    - step: 109
+      expectation: Markup stays literal.
+    - step: 110
+      expectation: The second message is separately retained.
+    - step: 111
+      expectation: The user sees the trust boundary and expiry notice.
+    - step: 112
+      expectation: The same control can hide the answer.
+    - step: 113
+      expectation: Acceptance becomes available.
+    - step: 114
+      expectation: Reporting failure is a separate action.
+    - step: 115
+      expectation: Show the actual conversation position.
+    - step: 116
+      expectation: The scheduling deadline is explicit.
+    - step: 117
+      expectation: A follow-up needs fresh admission.
+    - step: 118
+      expectation: An empty draft is unusable.
+    - step: 119
+      expectation: There is no old draft.
+    - step: 121
+      expectation: Unsafe text cannot open a modal.
+    - step: 122
+      expectation: Assistive technologies receive invalid state.
+    - step: 123
+      expectation: No unsafe content can be approved.
+    - step: 125
+      expectation: The user can authorize this public text.
+    - step: 126
+      expectation: Editing cannot confer permission.
+    - step: 128
+      expectation: A separate owner decision is now available.
+    - step: 130
+      expectation: The user can authorize this public text.
+    - step: 131
+      expectation: Editing cannot confer permission.
+    - step: 133
+      expectation: A separate owner decision is now available.
+    - step: 135
+      expectation: A separate modal requires a decision.
+    - step: 136
+      expectation: The target is the next turn.
+    - step: 137
+      expectation: The original program is identified by name and version.
+    - step: 138
+      expectation: The task remains unchanged.
+    - step: 139
+      expectation: Only the independently entered prompt is being sent.
+    - step: 140
+      expectation: The previous display will be withdrawn.
+    - step: 141
+      expectation: The safe choice receives initial focus.
+    - step: 143
+      expectation: The original confirmation closes.
+    - step: 144
+      expectation: Focus returns to the initiating control.
+    - step: 145
+      expectation: Cancelling leaves the original result untouched.
+    - step: 147
+      expectation: Clearing returns focus to the text editor.
+    - step: 148
+      expectation: The earlier consent is discarded.
+    - step: 149
+      expectation: The earlier decision cannot be reused.
+    results:
+    - 97
+    - 99
+    - 101
+    - 102
+    - 103
+    - 104
+    - 105
+    - 106
+    - 108
+    - 109
+    - 110
+    - 111
+    - 112
+    - 113
+    - 114
+    - 115
+    - 116
+    - 117
+    - 118
+    - 119
+    - 121
+    - 122
+    - 123
+    - 125
+    - 126
+    - 128
+    - 130
+    - 131
+    - 133
+    - 135
+    - 136
+    - 137
+    - 138
+    - 139
+    - 140
+    - 141
+    - 143
+    - 144
+    - 145
+    - 147
+    - 148
+    - 149
+  - id: R4
+    requirement: Discard the wasi-example draft on hide and distinguish a missing receipt from successful delivery.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    - UI-BTN-04
+    - UI-FOC-02
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-INP-07
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    actions:
+    - 150
+    - 153
+    - 155
+    - 158
+    - 167
+    - 170
+    - 172
+    - 179
+    - 187
+    checkpoints:
+    - step: 151
+      expectation: The user can authorize this public text.
+    - step: 152
+      expectation: Editing cannot confer permission.
+    - step: 154
+      expectation: A separate owner decision is now available.
+    - step: 156
+      expectation: The pending text leaves the UI with the private answer.
+    - step: 157
+      expectation: Drafts are not restored from task storage.
+    - step: 159
+      expectation: Only the requested messages appear.
+    - step: 160
+      expectation: Markup stays literal.
+    - step: 161
+      expectation: The second message is separately retained.
+    - step: 162
+      expectation: The user sees the trust boundary and expiry notice.
+    - step: 163
+      expectation: The same control can hide the answer.
+    - step: 164
+      expectation: Acceptance becomes available.
+    - step: 165
+      expectation: Reporting failure is a separate action.
+    - step: 166
+      expectation: The new read has no previous draft.
+    - step: 168
+      expectation: The user can authorize this public text.
+    - step: 169
+      expectation: Editing cannot confer permission.
+    - step: 171
+      expectation: A separate owner decision is now available.
+    - step: 173
+      expectation: A separate modal requires a decision.
+    - step: 174
+      expectation: The target is the next turn.
+    - step: 175
+      expectation: The original program is identified by name and version.
+    - step: 176
+      expectation: The task remains unchanged.
+    - step: 177
+      expectation: Only the independently entered prompt is being sent.
+    - step: 178
+      expectation: The previous display will be withdrawn.
+    - step: 180
+      expectation: The fixture cannot claim delivery to a real process.
+    - step: 181
+      expectation: Missing acknowledgement never implies queue or worker success.
+    - step: 182
+      expectation: The message discourages duplicate delivery.
+    - step: 183
+      expectation: The previous reply disappears after the decision.
+    - step: 184
+      expectation: The uncertain message cannot be retried.
+    - step: 185
+      expectation: An old answer cannot be accepted after an uncertain send.
+    - step: 186
+      expectation: The user can check task state independently.
+    - step: 188
+      expectation: Reading status does not authorize another queue request.
+    - step: 189
+      expectation: The main view is still usable.
+    results:
+    - 151
+    - 152
+    - 154
+    - 156
+    - 157
+    - 159
+    - 160
+    - 161
+    - 162
+    - 163
+    - 164
+    - 165
+    - 166
+    - 168
+    - 169
+    - 171
+    - 173
+    - 174
+    - 175
+    - 176
+    - 177
+    - 178
+    - 180
+    - 181
+    - 182
+    - 183
+    - 184
+    - 185
+    - 186
+    - 188
+    - 189
+  - id: R5
+    requirement: A final answer can still be reviewed but cannot start another turn.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    - UI-BTN-04
+    - UI-FOC-02
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-INP-07
+    - UI-CHK-01
+    - UI-CHK-03
+    actions:
+    - 190
+    - 192
+    - 194
+    - 200
+    checkpoints:
+    - step: 191
+      expectation: The isolated test desktop is ready.
+    - step: 193
+      expectation: The original task is listed.
+    - step: 195
+      expectation: The original idle task offers a private read.
+    - step: 196
+      expectation: The selected offline program and version are visible.
+    - step: 197
+      expectation: Text is hidden until the user asks to read it.
+    - step: 198
+      expectation: No result can be accepted yet.
+    - step: 199
+      expectation: Reporting failure requires reading the answer too.
+    - step: 201
+      expectation: Only the requested messages appear.
+    - step: 202
+      expectation: Markup stays literal.
+    - step: 203
+      expectation: The second message is separately retained.
+    - step: 204
+      expectation: The user sees the trust boundary and expiry notice.
+    - step: 205
+      expectation: The same control can hide the answer.
+    - step: 206
+      expectation: Acceptance becomes available.
+    - step: 207
+      expectation: Reporting failure is a separate action.
+    - step: 208
+      expectation: Show the final turn.
+    - step: 209
+      expectation: The limit is actionable.
+    - step: 210
+      expectation: No ninth turn can be entered.
+    - step: 211
+      expectation: Reporting success stays available.
+    - step: 212
+      expectation: Reporting failure stays available.
+    - step: 213
+      expectation: The original report flow remains operational.
+    results:
+    - 191
+    - 193
+    - 195
+    - 196
+    - 197
+    - 198
+    - 199
+    - 201
+    - 202
+    - 203
+    - 204
+    - 205
+    - 206
+    - 207
+    - 208
+    - 209
+    - 210
+    - 211
+    - 212
+    - 213
+  visual:
+  - check: Review private text and public follow-up entry in both languages
+    method: manual
+    reason: Check keyboard navigation, focus return on cancel, IME, narrow windows, long Unicode messages, minimum and maximum
+      font sizes and both themes. Check modal ownership, hiding, expiry and unrelated shortcuts.
+  native:
+  - check: Verify a real isolated continuation on Windows x64 LPAC
+    method: external
+    reason: Require orchestration_native_offline_follow_up_uses_the_same_process_and_fresh_turn on matching source. Check the original
+      process and lease rotation, original and new turn references, no file or previous text, live acknowledgement, stop and exit.
+      Independently verify waiting behind a slot, budget denial, lock, cancellation, restart, interrupted writes, native window
+      ownership and no outgoing network connections.
+  - check: Verify a real isolated continuation on macOS App Sandbox and WASI on each supported architecture
+    method: external
+    reason: Require orchestration_native_offline_follow_up_uses_the_same_process_and_fresh_turn on matching source. Check the original
+      process and lease rotation, original and new turn references, no file or previous text, live acknowledgement, stop and exit.
+      Independently verify waiting behind a slot, budget denial, lock, cancellation, restart, interrupted writes, native window
+      ownership and no outgoing network connections.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-BTN-01
+- UI-BTN-04
+- UI-CHK-01
+- UI-CHK-03
+- UI-DLG-04
+- UI-DLG-06
+- UI-DLG-07
+- UI-FOC-02
+- UI-I18N-01
+- UI-INP-01
+- UI-INP-02
+- UI-INP-06
+- UI-INP-07
+- UI-KEY-01
+- UI-PAT-06

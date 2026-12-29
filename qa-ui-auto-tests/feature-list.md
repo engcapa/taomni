@@ -18444,6 +18444,42 @@ controls:
   selector: '[data-testid="fleet-sub-reload"]'
   kind: interactive
   optional: true
+- id: fleet-follow-turn
+  selector: '[data-testid="fleet-follow-turn"]'
+  kind: display
+  optional: true
+- id: fleet-follow-text
+  selector: '[data-testid="fleet-follow-text"]'
+  kind: interactive
+  optional: true
+- id: fleet-follow-hint
+  selector: '[data-testid="fleet-follow-hint"]'
+  kind: display
+  optional: true
+- id: fleet-follow-invalid
+  selector: '[data-testid="fleet-follow-invalid"]'
+  kind: display
+  optional: true
+- id: fleet-follow-consent
+  selector: '[data-testid="fleet-follow-consent"]'
+  kind: interactive
+  optional: true
+- id: fleet-follow-review
+  selector: '[data-testid="fleet-follow-review"]'
+  kind: interactive
+  optional: true
+- id: fleet-follow-clear
+  selector: '[data-testid="fleet-follow-clear"]'
+  kind: interactive
+  optional: true
+- id: fleet-follow-limit
+  selector: '[data-testid="fleet-follow-limit"]'
+  kind: display
+  optional: true
+- id: fleet-follow-refresh
+  selector: '[data-testid="fleet-follow-refresh"]'
+  kind: interactive
+  optional: true
 - id: fleet-output-read
   selector: '[data-testid="fleet-output-read"]'
   kind: interactive
@@ -20512,6 +20548,8 @@ R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013
 R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中断回滚、原 WAL 保留和冻结历史。完整归档、三端重启与 Windows 句柄需要相同版本的原生回执。
 
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
+
+R646–R650 的 TC-AGENT-160 逐次确认 Windows 和 macOS 的离线追问，核对草稿、撤回、原程序和任务、回执丢失与轮次上限。需要在真实专用进程中核对预算、执行槽、原物理会话、撤权和实际交付。
 
 R641–R645 的 TC-AGENT-159 覆盖主窗口申请独立 SFTP 公开版本信息、核实原文件和只读根、撤回分享、变更代理和主机指纹复核，不以预览代替真实远端读取。单独的 Linux 受限 OpenSSH 传输及原 Worker 领取仍需托管取证。
 

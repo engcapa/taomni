@@ -262,3 +262,18 @@ async fn r611_cancel_close_deadline_and_second_prompt_destroy_prior_authority() 
         assert!(result(&s).is_none());
     }
 }
+
+impl State {
+    pub(in crate::orchestration::acp_actor) fn simulate_complete_turn(&mut self, rpc: u64) {
+        self.begin(rpc, "session/prompt", &json!({"sessionId":"s"}), Some("s"))
+            .unwrap();
+        let id = format!("question-{rpc}");
+        self.observe(&message("user_message", &id, "question"), Some("s"))
+            .unwrap();
+        self.accept(&json!({"messageId":id})).unwrap();
+        self.observe(&state("running"), Some("s")).unwrap();
+        self.drain();
+        part(self, &format!("answer-{rpc}"), &format!("Response {rpc}"));
+        finish(self, "end_turn");
+    }
+}

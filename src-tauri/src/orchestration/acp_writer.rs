@@ -3,7 +3,9 @@
 use super::*;
 use crate::orchestration::acp_document::WorkspacePrelude;
 
+pub(super) type DeliveryCheck = Box<dyn Fn() -> bool + Send + Sync>;
 pub(super) struct AcpWrite {
+    pub check: Option<DeliveryCheck>,
     pub payload: String,
     #[cfg(target_os = "macos")]
     prelude: Option<WorkspacePrelude>,
@@ -13,6 +15,7 @@ pub(super) struct AcpWrite {
 impl From<String> for AcpWrite {
     fn from(payload: String) -> Self {
         Self {
+            check: None,
             payload,
             #[cfg(target_os = "macos")]
             prelude: None,
@@ -44,7 +47,12 @@ pub(super) fn start(
             let prelude = frame.prelude.as_ref();
             #[cfg(not(target_os = "macos"))]
             let prelude = None;
-            let ok = write_packet(&mut stdin, payload.as_bytes(), prelude, &w_stopped).await;
+            let ok = if let Some(check) = frame.check {
+                prelude.is_none()
+                    && write_reviewed(&mut stdin, payload.as_bytes(), &w_stopped, &*check).await
+            } else {
+                write_packet(&mut stdin, payload.as_bytes(), prelude, &w_stopped).await
+            };
             if let Some(flushed) = frame.flushed {
                 let _ = flushed.send(ok);
             }
@@ -54,6 +62,36 @@ pub(super) fn start(
         }
         let _ = stdin.shutdown().await;
     })
+}
+
+// A delayed write must not publish a complete frame on the strength
+// of an earlier permission check. Validate on every poll, including the
+// final JSON delimiter. Once any prefix is out, failure closes the pipe.
+async fn write_reviewed<W: tokio::io::AsyncWrite + Unpin>(
+    stream: &mut W,
+    payload: &[u8],
+    stopped: &AtomicBool,
+    check: &(dyn Fn() -> bool + Send + Sync),
+) -> bool {
+    if payload.last() != Some(&b'}') || payload.contains(&b'\n') || payload.contains(&b'\r') {
+        return false;
+    }
+    for mut bytes in [&payload[..payload.len() - 1], b"}\n".as_slice()] {
+        while !bytes.is_empty() {
+            let written = std::future::poll_fn(|cx| {
+                if stopped.load(Ordering::Acquire) || !check() {
+                    return std::task::Poll::Ready(Err(std::io::ErrorKind::Interrupted.into()));
+                }
+                std::pin::Pin::new(&mut *stream).poll_write(cx, bytes)
+            })
+            .await;
+            match written {
+                Ok(n) if n > 0 && n <= bytes.len() => bytes = &bytes[n..],
+                _ => return false,
+            }
+        }
+    }
+    stream.flush().await.is_ok()
 }
 
 // A private prelude occupies the same queue slot as the first prompt.
@@ -87,6 +125,9 @@ async fn write_packet<W: tokio::io::AsyncWrite + Unpin>(
 }
 
 #[cfg(test)]
+#[path = "acp_output_writer_tests.rs"]
+mod review_tests;
+#[cfg(test)]
 #[path = "acp_workspace_writer_tests.rs"]
 mod workspace_tests;
 
@@ -97,6 +138,18 @@ impl AcpActor {
         params: Value,
         admitted: Option<Box<dyn FnOnce() -> bool + Send>>,
         prelude: Option<WorkspacePrelude>,
+    ) -> Result<(u64, oneshot::Receiver<Result<Value, String>>), OrchestrationError> {
+        self.begin_checked(method, params, admitted, prelude, None)
+            .await
+    }
+
+    pub(super) async fn begin_checked(
+        &self,
+        method: &str,
+        params: Value,
+        admitted: Option<Box<dyn FnOnce() -> bool + Send>>,
+        prelude: Option<WorkspacePrelude>,
+        check: Option<DeliveryCheck>,
     ) -> Result<(u64, oneshot::Receiver<Result<Value, String>>), OrchestrationError> {
         let id = self.next_id.fetch_add(1, Ordering::AcqRel);
         if let Some(prelude) = &prelude {
@@ -143,7 +196,7 @@ impl AcpActor {
         }
         let payload = json!({"jsonrpc":"2.0","id":id,"method":method,"params":params}).to_string();
         if let Err(err) = self
-            .write_admitted(method, payload, admitted, prelude)
+            .send_packet(method, payload, admitted, prelude, check)
             .await
         {
             self.shared
@@ -171,12 +224,25 @@ impl AcpActor {
         admitted: Option<Box<dyn FnOnce() -> bool + Send>>,
         prelude: Option<WorkspacePrelude>,
     ) -> Result<(), OrchestrationError> {
+        self.send_packet(method, payload, admitted, prelude, None)
+            .await
+    }
+
+    async fn send_packet(
+        &self,
+        method: &str,
+        payload: String,
+        admitted: Option<Box<dyn FnOnce() -> bool + Send>>,
+        prelude: Option<WorkspacePrelude>,
+        check: Option<DeliveryCheck>,
+    ) -> Result<(), OrchestrationError> {
         #[cfg(not(target_os = "macos"))]
         debug_assert!(prelude.is_none());
         let (tx, rx) = oneshot::channel();
         crate::orchestration::launch_admission::enqueue(method, || {
             self.writer_tx
                 .send(AcpWrite {
+                    check,
                     payload,
                     #[cfg(target_os = "macos")]
                     prelude,

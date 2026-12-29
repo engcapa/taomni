@@ -16,6 +16,9 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
+#[path = "acp_output_follow.rs"]
+pub(super) mod follow;
+
 const COMMAND: &str = "orchestration_acp_background";
 type Result<T> = std::result::Result<T, OrchestrationError>;
 
@@ -43,6 +46,11 @@ pub(crate) struct Request {
 #[serde(deny_unknown_fields, tag = "type", rename_all = "camelCase")]
 enum Action {
     ReadText {},
+    FollowText {
+        review: String,
+        text: String,
+        confirmed: bool,
+    },
     ReportText {
         review: String,
         accepted: bool,
@@ -78,35 +86,36 @@ impl Source<'_> {
             || c.run_id != request.run_id
             || c.task_id != request.task_id
             || c.dispatch_id != request.dispatch_id
-            || c.epoch != 1
+            || !(1..=follow::MAX_TURNS).contains(&c.epoch)
             || c.attempt_seq != 1
             || !self.pin.text_only()
             || self.pin.binding() != request.peer_ref
-            || !self.cursor.ended(1, self.session, &turn)
             || now_ms() >= answer.expires
         {
             return Err(denied());
         }
+        self.verify_turn(s, owner, answer, &turn)?;
         self.pin.verify_text_plan(s, &c.task_id, "acp-v2")?;
         let grant = grant_lineage::dispatch_binding(s, &c.run_id, &c.dispatch_id, now_ms())?;
         let valid:bool=s.conn.query_row(
             "SELECT EXISTS(
                SELECT 1 FROM dispatches d JOIN tasks t ON t.id=d.task_id
                 JOIN runs r ON r.id=t.run_id JOIN sessions a ON a.dispatch_id=d.id AND a.id='sess-'||d.id
-                JOIN reservation_turn_links l ON l.dispatch_id=d.id AND l.reservation_turn_id='turn-1'
+                JOIN reservation_turn_links l ON l.dispatch_id=d.id AND l.reservation_turn_id=?8
                WHERE d.id=?1 AND t.id=?2 AND r.id=?3 AND t.active_dispatch_id=d.id
                  AND t.state='running' AND CAST(t.revision AS TEXT)=?4 AND d.state='active'
-                 AND d.agent_id='acp-v2' AND d.attempt_seq=1 AND d.epoch=1 AND d.fenced_at IS NULL
+                 AND d.agent_id='acp-v2' AND d.attempt_seq=1 AND d.epoch=?9 AND d.fenced_at IS NULL
                  AND d.slot_held=0 AND d.environment_id='local' AND d.submission='accepted'
                  AND r.coordinator_principal='desktop-human' AND r.state='active'
                  AND a.provider='acp' AND a.version=?5 AND a.native_session_ref=?6 AND l.native_turn_id=?7
                  AND a.submission='accepted' AND a.liveness='live' AND a.foreground_state='idle'
                  AND a.context_generation=d.epoch
+                 AND (SELECT COUNT(*) FROM reservation_turn_links x WHERE x.dispatch_id=d.id)=d.epoch
                  AND NOT EXISTS(SELECT 1 FROM sessions x WHERE x.dispatch_id=d.id AND x.id!=a.id)
                  AND NOT EXISTS(SELECT 1 FROM resume_queue q WHERE q.dispatch_id=d.id)
                  AND NOT EXISTS(SELECT 1 FROM questions q WHERE q.dispatch_id=d.id AND q.status='open')
                  AND NOT EXISTS(SELECT 1 FROM approvals p WHERE p.dispatch_id=d.id AND p.state='open'))",
-            params![c.dispatch_id,c.task_id,c.run_id,request.revision,self.pin.version,self.session,turn],
+            params![c.dispatch_id,c.task_id,c.run_id,request.revision,self.pin.version,self.session,turn,follow::reservation(c.epoch),c.epoch],
             |r|r.get(0)
         ).map_err(|_|denied())?;
         if !valid {
@@ -130,6 +139,7 @@ impl Source<'_> {
                 turn,
                 answer.message,
                 answer.nonce,
+                c.epoch,
                 answer.expires
             ])
             .to_string(),
@@ -148,13 +158,16 @@ impl Source<'_> {
         if !matches!(request.action, Action::ReadText {}) || answer.parts.is_empty() {
             return Err(denied());
         }
+        let available = self.may_continue(s)?;
         let _guard = owner.authority_guard(COMMAND, self.vault)?;
-        Ok(
-            json!({"generation":request.generation,"runId":request.run_id,
+        let mut view = json!({"generation":request.generation,"runId":request.run_id,
             "taskId":request.task_id,"dispatchId":request.dispatch_id,"revision":request.revision,
             "peerRef":request.peer_ref,"status":"textReady","messages":answer.parts,"review":review,
-            "expiresAtMs":answer.expires}),
-        )
+            "expiresAtMs":answer.expires});
+        if available || self.claim.epoch > 1 {
+            view["conversation"] = json!({"turn":self.claim.epoch,"canFollow":available});
+        }
+        Ok(view)
     }
 
     pub(super) fn finish(

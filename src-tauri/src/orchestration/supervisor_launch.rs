@@ -17,6 +17,8 @@ use serde_json::Value;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
+#[path = "supervisor_followup.rs"]
+mod followup;
 #[path = "supervisor_resident.rs"]
 mod resident;
 
@@ -26,24 +28,6 @@ fn is_scope_read_only(requested_scope_raw: &str) -> bool {
 }
 
 impl OrchestrationSupervisor {
-    /// Transition wake rows `delivering` -> `delivered` (confirmed) OR `delivery_unknown` (R3-07).
-    pub(super) fn finalize_wake_delivery(&self, wake_ids: &[String], final_status: &str) {
-        if wake_ids.is_empty() {
-            return;
-        }
-        let _ = self.service.commit(|s| {
-            for wid in wake_ids {
-                s.conn
-                    .execute(
-                        "UPDATE question_wakes SET status = ?2 WHERE id = ?1 AND status = 'delivering'",
-                        params![wid, final_status],
-                    )
-                    .map_err(|e| super::scheduler::store_err("finalize wake delivery", e))?;
-            }
-            Ok(())
-        });
-    }
-
     pub(super) async fn launch_resumed_dispatch(
         &self,
         claim: ClaimedDispatch,
@@ -135,6 +119,12 @@ impl OrchestrationSupervisor {
         let strict = serde_json::from_str::<Value>(&spec_raw)
             .ok()
             .is_some_and(|spec| spec["turnMode"] == "strict");
+        #[cfg(any(windows, target_os = "macos"))]
+        if self.managed && agent_id == "acp-v2" && (!had_resident || strict) {
+            self.finalize_wake_delivery(&wake_ids, "delivery_unknown");
+            self.fence_failed_resume(&claim, None).await?;
+            return Err(super::provider_private::unavailable());
+        }
         // A stdio peer is bound to one issuance. Reopen a resumable
         // coordinator only after a verified stop and a new lease. V1
         // resident-only peers may lack session/load and cannot be replaced.
@@ -241,7 +231,10 @@ impl OrchestrationSupervisor {
             }
         };
         if let Some((actor, pre_rx)) = resident {
-            match actor.submit_followup(&answer_prompt).await {
+            match actor
+                .submit_followup(self, &claim, &lease_file, &answer_prompt)
+                .await
+            {
                 Ok(()) => {
                     if let Some(rx) = pre_rx {
                         let mut workers = self.workers.lock().await;

@@ -59,6 +59,27 @@ impl ActorEventCursor {
             && self.ended_turns.contains(turn)
     }
 
+    #[cfg(any(windows, target_os = "macos", test))]
+    pub(super) fn ended_conversation(
+        &self,
+        session: &str,
+        previous: impl Iterator<Item = String>,
+        turn: &str,
+    ) -> bool {
+        let mut expected = HashSet::new();
+        for earlier in previous {
+            if !expected.insert(earlier) {
+                return false;
+            }
+        }
+        self.launch_epoch == 1
+            && self.generation == 1
+            && self.turn.is_none()
+            && self.session.as_deref() == Some(session)
+            && expected.insert(turn.to_owned())
+            && self.ended_turns == expected
+    }
+
     pub(super) fn accepts(&mut self, env: &AdapterEventEnvelope) -> bool {
         if env.attempt_epoch != self.launch_epoch
             || env.context_generation != self.generation

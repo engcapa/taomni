@@ -43,6 +43,10 @@ def main():
                             "orchestration_native_windows_text_lpac_release_and_cleanup",
                             "--", "--ignored", "--test-threads=1", "--show-output"],
                            check=True, env=env, timeout=300)
+            subprocess.run(["cargo", "test", "--locked", "--lib",
+                            "orchestration_native_offline_follow_up_uses_the_same_process_and_fresh_turn",
+                            "--", "--ignored", "--test-threads=1", "--show-output"],
+                           check=True, env=env, timeout=300)
             pin["isolation"] = "windows-lpac-workspace-v1"
             env["TAOMNI_ORCH_ACP_V2_PIN"] = json.dumps(pin)
             print("Hosted Windows ACP snapshot fixture", json.dumps(pin), flush=True)

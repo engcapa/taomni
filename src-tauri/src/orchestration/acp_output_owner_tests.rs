@@ -14,6 +14,8 @@ const ANSWER: &str = "Only this window can read the offline answer";
 fn answer() -> Complete<'static> {
     Complete {
         prompt: 3,
+        ids: vec!["first"],
+        prior: None,
         message: "native-1",
         nonce: "private-nonce",
         expires: i64::MAX,
@@ -337,3 +339,6 @@ fn r611_projection_only_hints_at_completed_offline_turns_and_never_contains_the_
         .unwrap();
     assert!(project(&row).is_none());
 }
+
+#[path = "acp_output_follow_tests.rs"]
+mod follow_tests;

@@ -1,6 +1,7 @@
 //! Private ACP v2 text in one physical, offline session. A whole update
 //! replaces a message in place. Chunks append to that message only. A
 //! thought, tool or foreign session is never part of the review.
+use super::super::output_review::follow::{History, Sending, Staged};
 use crate::orchestration::{
     executor::EphemeralSecretFilter, search_projection::restricted, store::now_ms,
 };
@@ -155,6 +156,8 @@ impl Pending {
 
 #[derive(Default)]
 pub(super) struct Capture {
+    prior: Option<Arc<History>>,
+    follow: Option<Staged>,
     prompt: Option<u64>,
     accepted: Option<String>,
     pending: Option<Pending>,
@@ -162,6 +165,8 @@ pub(super) struct Capture {
 }
 
 pub(in crate::orchestration::acp_actor) struct Complete<'a> {
+    pub prior: Option<&'a History>,
+    pub ids: Vec<&'a str>,
     pub prompt: u64,
     pub message: &'a str,
     pub nonce: &'a str,
@@ -179,6 +184,7 @@ impl Capture {
 
     pub(super) fn hide(&mut self) {
         self.invalid = true;
+        self.follow = None;
         self.pending = None;
         self.accepted = None;
     }
@@ -229,6 +235,8 @@ impl Capture {
             .filter(|s| !s.is_empty())
             .collect();
         Some(read(Complete {
+            prior: self.prior.as_deref(),
+            ids: body.messages.iter().map(|(id, _)| id.as_str()).collect(),
             prompt: self.prompt?,
             message: self.accepted.as_deref()?,
             nonce: &item.nonce,
@@ -250,7 +258,11 @@ impl super::State {
         if !self.awaiting_text_review() {
             return None;
         }
-        self.output.as_ref()?.reviewed(read)
+        let output = self.output.as_ref()?;
+        if output.follow.is_some() {
+            return None;
+        }
+        output.reviewed(read)
     }
 
     fn awaiting_text_review(&self) -> bool {
@@ -261,6 +273,28 @@ impl super::State {
             && self.turn.is_none()
             && self.foreground == super::Foreground::Idle
             && self.background.quiet()
+    }
+
+    // Installing a wake requires a live answer. The old answer is no longer
+    // readable once queued. Any late amendment invalidates the wake too.
+    pub(in crate::orchestration::acp_actor) fn queue_text(&mut self, pending: Staged) {
+        if let Some(output) = self.output.as_mut() {
+            output.follow = Some(pending);
+        }
+    }
+
+    pub(in crate::orchestration::acp_actor) fn take_follow_up(&mut self) -> Option<Sending> {
+        if !self.awaiting_text_review() {
+            return None;
+        }
+        let output = self.output.as_mut()?;
+        let staged = output.follow.take()?;
+        let sending = output.reviewed(|answer| staged.take(answer.nonce))?.ok()?;
+        *output = Capture {
+            prior: Some(sending.history.clone()),
+            ..Default::default()
+        };
+        Some(sending)
     }
 
     pub(in crate::orchestration::acp_actor) fn clear_text(&mut self) {

@@ -73,16 +73,6 @@ impl WorkerActor {
         }
     }
 
-    pub(crate) async fn submit_followup(&self, text: &str) -> Result<(), OrchestrationError> {
-        match self {
-            Self::Claude(a) => a.submit_prompt(text).await.map(|_| ()),
-            Self::Codex(a) => a.start_turn(text).await.map(|_| ()),
-            Self::Acp(a) => a.submit_supervised_prompt(text).await,
-            #[cfg(target_os = "linux")]
-            Self::Pty(_) => Err(super::pty_catalog::denied()),
-        }
-    }
-
     pub(crate) async fn answer_permission(
         &self,
         key: &PermissionKey,

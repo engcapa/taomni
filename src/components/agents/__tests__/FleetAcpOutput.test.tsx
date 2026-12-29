@@ -212,3 +212,142 @@ it("times out a read without keeping the late reply, and never repeats an uncert
   absent(accept);
   expect(submit()).toHaveLength(1);
 });
+
+const followText = "fleet-follow-text";
+const followSend = "fleet-follow-review";
+const followCheck = "fleet-follow-consent";
+const nextPrompt = "Compare the two headings";
+const edit = (value: string) => fireEvent.change(el(followText), { target: { value } });
+const follows = () => calls().filter(([, args]) => args.request.action.type === "followText");
+
+async function prepareFollow(mode = "acp-text&follow=1") {
+  await view(mode);
+  edit(nextPrompt);
+  click(followCheck);
+  el(followSend).focus();
+  click(followSend);
+  await screen.findByTestId(confirm);
+}
+
+it("shows approval only with an eligible conversation and deliberately keeps the old report path", async () => {
+  await view();
+  absent(followText);
+  absent("fleet-follow-turn");
+  expect(el(accept)).toBeEnabled();
+  expect(el(fail)).toBeEnabled();
+});
+
+it.each(["acp-text", "acp-macos"])("rechecks each edit and drops a hidden draft without an IPC write on %s", async (mode) => {
+  await view(mode + "&follow=1");
+  expect(el("fleet-follow-turn")).toHaveTextContent("turn 1 of up to 8");
+  expect(el(followCheck)).toBeDisabled();
+  edit("secret=test-data");
+  expect(el("fleet-follow-invalid")).toHaveTextContent("2,048 UTF-8 bytes");
+  expect(el(followSend)).toBeDisabled();
+  edit(nextPrompt);
+  click(followCheck);
+  expect(el(followSend)).toBeEnabled();
+  edit(nextPrompt + " again");
+  expect(el(followCheck)).not.toBeChecked();
+  expect(el(followSend)).toBeDisabled();
+  click("fleet-follow-clear");
+  expect(el(followText)).toHaveFocus();
+  expect(el(followText)).toHaveValue("");
+  edit(nextPrompt);
+  click(followCheck);
+  act(() => setLocale("zh-CN"));
+  expect(el(followSend)).toHaveTextContent("复核追问");
+  expect(el("fleet-follow-hint")).toHaveTextContent("两分钟");
+  expect(JSON.stringify(fleet.getState())).not.toContain(nextPrompt);
+  click(read);
+  absent(followText);
+  refresh();
+  expect(await screen.findByTestId(followText)).toHaveValue("");
+  expect(el(followCheck)).not.toBeChecked();
+  expect(follows()).toHaveLength(0);
+});
+
+it("asks about the new public text separately and submits it once without transmitting an old reply", async () => {
+  await prepareFollow();
+  const dialogText = el("confirm-dialog-message");
+  expect(dialogText).toHaveTextContent("turn 2");
+  expect(dialogText).toHaveTextContent("T-141");
+  expect(dialogText).toHaveTextContent(nextPrompt);
+  expect(dialogText).not.toHaveTextContent(message);
+  await act(async () => { click("confirm-dialog-cancel"); });
+  await waitFor(() => expect(el(followSend)).toHaveFocus());
+  expect(follows()).toHaveLength(0);
+  click(followSend);
+  await screen.findByTestId(confirm);
+  const grant = { ...target, status: "followQueued", review, turn: 2, expiresAtMs: Date.now() + 118_000 };
+  invoke.mockResolvedValueOnce(grant);
+  const send = el(confirm);
+  await act(async () => { fireEvent.click(send); fireEvent.click(send); });
+  expect(follows()).toHaveLength(1);
+  expect(follows()[0][1]).toEqual({ request: { ...target, action: {
+    type: "followText", review, confirmed: true, text: nextPrompt,
+  } } });
+  expect(el(status)).toHaveTextContent("queued");
+  absent(followText);
+  absent(read);
+  absent(body);
+  absent(accept);
+  expect(submit()).toHaveLength(0);
+  expect(el("fleet-follow-refresh")).toBeEnabled();
+  await act(async () => { click("fleet-follow-refresh"); });
+  expect(follows()).toHaveLength(1);
+});
+
+it.each(["acp-text&follow=1&workspace=1", "acp-macos&follow=1&workspace=1", "acp-macos&follow=last"])(
+  "leaves reporting available without permitting more text for %s", async (mode) => {
+    await view(mode);
+    absent(followText);
+    if (mode.endsWith("last")) {
+      expect(el("fleet-follow-turn")).toHaveTextContent("turn 8");
+      expect(el("fleet-follow-limit")).toHaveTextContent("No more follow-ups");
+    } else absent("fleet-follow-turn");
+    expect(el(fail)).toBeEnabled();
+    expect(el(accept)).toBeEnabled();
+  });
+
+it.each(["lost authority", "new task", "vault", "grant changed", "revoked poll"])(
+  "disarms a pending question on %s", async (reason) => {
+    await prepareFollow();
+    const old = el(confirm);
+    if (reason === "revoked poll") {
+      // A real read poll can withdraw the answer while a modal is open.
+      invoke.mockResolvedValueOnce(reply({ conversation: { turn: 1, canFollow: false } }));
+      await waitFor(() => absent(followText), { timeout: 5500 });
+    } else {
+      await act(async () => {
+        if (reason === "vault") vault.setState({ transitionPending: true });
+        else if (reason === "new task") fleet.setState({ selectedTaskId: "T-142" });
+        else if (reason === "lost authority") fleet.setState({ capabilities: ["acp.textOutput"] });
+        else fleet.setState({ generation: "changed" });
+      });
+    }
+    expect(screen.queryByTestId(confirm)).toBeNull();
+    fireEvent.click(old);
+    expect(follows()).toHaveLength(0);
+    expect(screen.queryByDisplayValue(nextPrompt)).toBeNull();
+  }, 10_000);
+
+it.each(["later", "unconfirmed", "rejected"])("marks delivery unknown for a %s response and cannot retry", async (mode) => {
+  await prepareFollow();
+  vi.useFakeTimers();
+  let resolve!: (r: unknown) => void;
+  if (mode !== "rejected") invoke.mockReturnValueOnce(new Promise((done) => { resolve = done; }));
+  await act(async () => { click(confirm); });
+  if (mode !== "rejected") {
+    absent(followText);
+    absent(body);
+    if (mode === "later") await act(async () => { await vi.advanceTimersByTimeAsync(15_010); });
+    await act(async () => { resolve({ ...target, turn: mode === "later" ? 2 : 3,
+      review, status: "followQueued", expiresAtMs: Date.now() + 60_000 }); });
+  }
+  expect(el(status)).toHaveTextContent("uncertain");
+  expect(follows()).toHaveLength(1);
+  absent(followSend);
+  absent(accept);
+  absent(read);
+});

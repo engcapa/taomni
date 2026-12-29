@@ -125,7 +125,10 @@ fn main() {
         .split('"')
         .next()
         .unwrap();
-    let port: u16 = if workspace {
+    let follow = argument.ends_with(" public-follow");
+    let port: u16 = if follow {
+        argument.strip_suffix(" public-follow").unwrap()
+    } else if workspace {
         argument.strip_suffix(" attach-workspace").unwrap()
     } else if attached {
         argument.strip_suffix(" attach-sample").unwrap()
@@ -170,6 +173,36 @@ fn main() {
     send(
         r#"{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"root","update":{"sessionUpdate":"state_update","state":"idle","stopReason":"end_turn","background":[]}}}"#,
     );
+    if follow {
+        let next = receive("session/prompt", 4);
+        assert!(next.contains(r#""id":4"#));
+        assert!(next.contains(r#""sessionId":"root""#));
+        assert!(next.contains(r#""text":"Now compare the headings""#));
+        assert!(
+            !next.contains("RESUME:")
+                && !next.contains("ANSWER:")
+                && !next.contains("offline reviewed")
+        );
+        assert!(
+            !next.contains("untrustedPublicText") && !next.contains("untrustedReadOnlyWorkspace")
+        );
+        send(
+            r#"{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"root","update":{"sessionUpdate":"user_message","messageId":"two"}}}"#,
+        );
+        send(
+            r#"{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"root","update":{"sessionUpdate":"state_update","state":"running","background":[]}}}"#,
+        );
+        send(r#"{"jsonrpc":"2.0","id":4,"result":{"messageId":"two"}}"#);
+        send(
+            r#"{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"root","update":{"sessionUpdate":"agent_message","messageId":"c","content":[{"type":"text","text":"Only the new answer"}]}}}"#,
+        );
+        send(
+            r#"{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"root","update":{"sessionUpdate":"state_update","state":"idle","stopReason":"end_turn","background":[]}}}"#,
+        );
+        receive("session/close", 5);
+        send(r#"{"jsonrpc":"2.0","id":5,"result":{}}"#);
+        return;
+    }
     receive("session/close", 4);
     send(r#"{"jsonrpc":"2.0","id":4,"result":{}}"#);
 }

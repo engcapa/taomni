@@ -149,7 +149,10 @@ pub extern "C" fn _start() {
     if attached {
         assert!(prompt.contains(r#"{\"untrustedPublicText\":\"public QA text 文字\"}"#));
     }
-    assert!(prompt.contains(if reviewed {
+    let follow = prompt.contains(" public-follow\"");
+    assert!(prompt.contains(if follow {
+        r#""text":"approved example public-follow""#
+    } else if reviewed {
         r#""text":"approved example attach-workspace""#
     } else if attached {
         r#""text":"approved example attach-sample""#
@@ -174,6 +177,46 @@ pub extern "C" fn _start() {
 {"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"root","update":{"sessionUpdate":"state_update","state":"idle","stopReason":"end_turn","background":[]}}}
 "#,
     );
+    if follow {
+        let next = receive("session/prompt");
+        assert!(next.contains(r#""id":4"#));
+        assert!(next.contains(r#""sessionId":"root""#));
+        assert!(next.contains(r#""text":"Now compare the headings""#));
+        assert!(
+            !next.contains("RESUME:")
+                && !next.contains("ANSWER:")
+                && !next.contains("offline reviewed")
+        );
+        assert!(
+            !next.contains("untrustedPublicText") && !next.contains("untrustedReadOnlyWorkspace")
+        );
+        send(
+            r#"{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"root","update":{"sessionUpdate":"user_message","messageId":"two"}}}
+"#,
+        );
+        send(
+            r#"{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"root","update":{"sessionUpdate":"state_update","state":"running","background":[]}}}
+"#,
+        );
+        send(
+            r#"{"jsonrpc":"2.0","id":4,"result":{"messageId":"two"}}
+"#,
+        );
+        send(
+            r#"{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"root","update":{"sessionUpdate":"agent_message","messageId":"c","content":[{"type":"text","text":"Only the new answer"}]}}}
+"#,
+        );
+        send(
+            r#"{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"root","update":{"sessionUpdate":"state_update","state":"idle","stopReason":"end_turn","background":[]}}}
+"#,
+        );
+        receive("session/close");
+        send(
+            r#"{"jsonrpc":"2.0","id":5,"result":{}}
+"#,
+        );
+        return;
+    }
     receive("session/close");
     send(
         r#"{"jsonrpc":"2.0","id":4,"result":{}}

@@ -73,6 +73,14 @@ async fn orchestration_native_offline_acp_review_binds_ack_idle_and_physical_sto
     scenario(&pin.name, true, false, Some(true)).await;
 }
 
+#[tokio::test]
+#[ignore = "requires the original paired offline worker, scheduler and real rotated lease"]
+async fn orchestration_native_offline_follow_up_uses_the_same_process_and_fresh_turn() {
+    let pin = Pin::configured().unwrap();
+    assert!(!pin.workspace_snapshot());
+    scenario(&pin.name, false, false, Some(true)).await;
+}
+
 async fn scenario(name: &str, with_document: bool, revoke: bool, report: Option<bool>) {
     if revoke {
         assert!(with_document && Pin::configured().unwrap().workspace_snapshot());
@@ -99,6 +107,12 @@ async fn scenario(name: &str, with_document: bool, revoke: bool, report: Option<
     };
     #[cfg(target_os = "macos")]
     let objective = "approved example".to_owned();
+    let follow = report.is_some() && !peer.workspace_snapshot();
+    let objective = if follow {
+        format!("{objective} public-follow")
+    } else {
+        objective
+    };
     let agent = std::env::var("TAOMNI_ORCH_ACP_BIN").unwrap();
     let cli = crate::orchestration::cli_install::resolve_managed_cli_binary(
         &std::env::current_exe().unwrap(),
@@ -349,16 +363,18 @@ async fn scenario(name: &str, with_document: bool, revoke: bool, report: Option<
         return;
     }
     if let Some(accepted) = report {
-        let revision: String = owner
-            .store_guard()
-            .unwrap()
-            .conn
-            .query_row(
-                "SELECT CAST(revision AS TEXT) FROM tasks WHERE id=?1",
-                [&dispatch.task_id],
-                |r| r.get(0),
-            )
-            .unwrap();
+        let revision = || -> String {
+            owner
+                .store_guard()
+                .unwrap()
+                .conn
+                .query_row(
+                    "SELECT CAST(revision AS TEXT) FROM tasks WHERE id=?1",
+                    [&dispatch.task_id],
+                    |r| r.get(0),
+                )
+                .unwrap()
+        };
         let review = |window: &str, action: Value| {
             output_review::live::execute_live(
                 &owner,
@@ -367,7 +383,7 @@ async fn scenario(name: &str, with_document: bool, revoke: bool, report: Option<
                 serde_json::from_value(
                     json!({"generation":owner.generation(),"runId":dispatch.run_id,
                     "taskId":dispatch.task_id,"dispatchId":dispatch.dispatch_id,
-                    "revision":revision,"peerRef":peer.binding(),"action":action}),
+                    "revision":revision(),"peerRef":peer.binding(),"action":action}),
                 )
                 .unwrap(),
             )
@@ -380,6 +396,84 @@ async fn scenario(name: &str, with_document: bool, revoke: bool, report: Option<
         );
         assert!(!result.to_string().contains("removed content"));
         assert!(!result.to_string().contains("hidden thought"));
+        let result = if follow {
+            let action = json!({"type":"followText","review":result["review"],"text":"Now compare the headings","confirmed":true});
+            assert!(review("detached", action.clone()).is_err());
+            let queued = review("main", action.clone()).unwrap();
+            assert_eq!(queued["status"], "followQueued");
+            assert_eq!(queued["turn"], 2);
+            assert!(!queued.to_string().contains("Now compare"));
+            assert!(review("main", action.clone()).is_err());
+            assert!(review("main", json!({"type":"readText"})).is_err());
+            let next = runtime.tick_claim_and_launch().await.unwrap().unwrap();
+            assert_eq!(next.dispatch_id, dispatch.dispatch_id);
+            assert_eq!(next.epoch, 2);
+            assert!(next.resumed);
+            {
+                let workers = runtime.workers.lock().await;
+                let w = workers.get(&dispatch.dispatch_id).unwrap();
+                assert!(w.actor.same_actor(&WorkerActor::Acp(actor.clone())));
+                assert_eq!(w.claim, next);
+                assert_eq!(w.lease_file.as_deref(), Some(lease.as_path()));
+            }
+            let mut acknowledged = false;
+            tokio::time::timeout(Duration::from_secs(15), async {
+                loop {
+                    let envelope = events.recv().await.unwrap();
+                    let (_, proof) = runtime
+                        .handle_actor_event(
+                            &dispatch.dispatch_id,
+                            "acp-v2",
+                            &WorkerActor::Acp(actor.clone()),
+                            envelope.clone(),
+                            "main",
+                        )
+                        .await
+                        .unwrap();
+                    assert!(proof.is_none());
+                    match envelope.event {
+                        AdapterEvent::PromptAccepted { turn_id } => {
+                            assert_eq!(turn_id, "acp-4");
+                            acknowledged = true;
+                        }
+                        AdapterEvent::ForegroundEnded { stop_reason } => {
+                            assert!(acknowledged);
+                            assert_eq!(stop_reason, "end_turn");
+                            break;
+                        }
+                        AdapterEvent::RequiresAction { .. } | AdapterEvent::Disconnected { .. } => {
+                            panic!("offline follow-up failed")
+                        }
+                        _ => {}
+                    }
+                }
+            })
+            .await
+            .unwrap();
+            assert_eq!(owner.store_guard().unwrap().active_slot_count().unwrap(), 0);
+            let view = review("main", json!({"type":"readText"})).unwrap();
+            assert_eq!(view["conversation"], json!({"turn":2,"canFollow":true}));
+            assert_eq!(view["messages"], json!(["Only the new answer"]));
+            assert_ne!(view["review"], result["review"]);
+            assert!(review("main", action).is_err());
+            assert_eq!(
+                owner
+                    .store_guard()
+                    .unwrap()
+                    .conn
+                    .query_row(
+                        "SELECT COUNT(*) FROM audit_log WHERE policy='acp.text.follow.v1'
+                AND instr(result,'Now compare')=0 AND instr(result,'Only the new answer')=0",
+                        [],
+                        |r| r.get::<_, u32>(0)
+                    )
+                    .unwrap(),
+                1
+            );
+            view
+        } else {
+            result
+        };
         let decision = json!({"type":"reportText","review":result["review"],"accepted":accepted,"confirmed":true});
         assert!(review("detached", decision.clone()).is_err());
         let receipt = review("main", decision.clone()).unwrap();
@@ -425,7 +519,7 @@ async fn scenario(name: &str, with_document: bool, revoke: bool, report: Option<
         assert_eq!(outcome, if accepted { "succeeded" } else { "failed" });
         assert_eq!(store.conn.query_row(
             "SELECT count(*) FROM events WHERE instr(projection_json,'offline reviewed answer')>0
-              OR instr(projection_json,'hidden thought')>0",[],|r|r.get::<_,u32>(0)).unwrap(),0);
+              OR instr(projection_json,'hidden thought')>0 OR instr(projection_json,'Now compare')>0 OR instr(projection_json,'Only the new answer')>0",[],|r|r.get::<_,u32>(0)).unwrap(),0);
     }
     assert!(!lease.exists());
     #[cfg(windows)]

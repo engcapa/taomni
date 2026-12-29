@@ -350,6 +350,8 @@ impl OrchestrationStore {
                 #[cfg(any(all(windows, target_arch = "x86_64"), target_os = "macos"))]
                 "acp.textOutput".into(),
                 #[cfg(any(all(windows, target_arch = "x86_64"), target_os = "macos"))]
+                "acp.textFollowup".into(),
+                #[cfg(any(all(windows, target_arch = "x86_64"), target_os = "macos"))]
                 "acp.workspaceSnapshot".into(),
                 #[cfg(target_os = "linux")]
                 "local.inspect".into(),

@@ -19,5 +19,7 @@ export function offlineOutputFixture(args: Record<string, unknown>, state: StubS
   const expiresAtMs = expiry.get(state) ?? Date.now() + 295_000;
   expiry.set(state, expiresAtMs);
   return { ...target, expiresAtMs, status: "textReady", review: "b".repeat(64),
+    ...(query.has("follow") && !workspace ? { conversation: query.get("follow") === "last"
+      ? { turn: 8, canFollow: false } : { turn: 1, canFollow: true } } : {}),
     messages: ["Offline example <b>plain text</b>", "Two public entries matched."] };
 }

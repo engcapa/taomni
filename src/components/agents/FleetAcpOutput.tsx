@@ -3,12 +3,13 @@ import { useEffect, useRef, useState } from "react";
 import { confirmAppDialog } from "../../lib/appDialogs";
 import { useT } from "../../lib/i18n";
 import {
-  outputReceipt, outputTarget, sameOutput, validOutput, type OfflineAnswer, type OutputTarget,
+  outputReceipt, outputTarget, queuedFollowUp, sameOutput, validFollowUp, validOutput, type OfflineAnswer, type OutputTarget,
 } from "../../lib/orchestration/acpOutput";
 import type { OrchestrationTask } from "../../lib/orchestration/ipc";
 import { useOrchestrationStore } from "../../stores/orchestrationStore";
 import { useVaultStore } from "../../stores/vaultStore";
 import { Button } from "../ui/Button";
+import { FleetAcpFollowUp, type FollowDraft } from "./FleetAcpFollowUp";
 import { useDeadline } from "./FleetApproval";
 
 const command = "orchestration_acp_background";
@@ -18,12 +19,16 @@ const messages = {
   accepted: "orchestration.outputAccepted",
   failed: "orchestration.outputFailed",
   uncertain: "orchestration.outputUncertain",
+  queued: "orchestration.followQueued",
+  unknown: "orchestration.followUnknown",
 } as const;
 
 type Owner = { generation: string; task: OrchestrationTask; epoch: number };
 
 export function FleetAcpOutput({ generation, task, epoch }: Owner) {
   const peer = useOrchestrationStore((s) => s.acpV2Peer);
+  const follow = useOrchestrationStore((s) => s.capabilities.includes("acp.textFollowup")
+    && (s.acpV2Peer?.isolation === "windows-lpac-text-v1" || s.acpV2Peer?.isolation === "macos-wasi-text-v1"));
   const allowed = useOrchestrationStore((s) => s.connected && s.windowLabel === "main"
     && s.generation === generation && s.capabilities.includes("acp.textOutput")
     && s.runs.some((run) => run.id === task.runId && run.state === "active"));
@@ -31,14 +36,14 @@ export function FleetAcpOutput({ generation, task, epoch }: Owner) {
     && !s.requiresUnlock && s.state !== "locked" && !s.transitionPending);
   const target = outputTarget(generation, task, peer);
   return allowed && unlocked && target && peer
-    ? <OutputReview key={JSON.stringify([target, epoch, peer])} target={target} epoch={epoch}
+    ? <OutputReview key={JSON.stringify([target, epoch, peer, follow])} follow={follow} target={target} epoch={epoch}
         name={peer.name} version={peer.version} />
     : null;
 }
 
-type ReviewProps = { target: OutputTarget; epoch: number; name: string; version: string };
+type ReviewProps = { follow: boolean; target: OutputTarget; epoch: number; name: string; version: string };
 
-function OutputReview({ target, epoch, name, version }: ReviewProps) {
+function OutputReview({ target, epoch, name, version, follow }: ReviewProps) {
   const t = useT();
   const [answer, setAnswer] = useState<OfflineAnswer>();
   const [status, setStatus] = useState<keyof typeof messages>();
@@ -48,8 +53,11 @@ function OutputReview({ target, epoch, name, version }: ReviewProps) {
   const read = useRef<HTMLButtonElement>(null);
   const active = useRef(false);
   const sequence = useRef(0);
-  const pending = useRef<"reading" | "reporting" | null>(null);
-  const reported = status === "accepted" || status === "failed" || status === "uncertain";
+  const pending = useRef<"reading" | "reporting" | "following" | null>(null);
+  const refresh = useOrchestrationStore((s) => s.refresh);
+  const loading = useOrchestrationStore((s) => s.loading);
+  const followResult = status === "unknown" || status === "queued";
+  const reported = followResult || status === "accepted" || status === "failed" || status === "uncertain";
 
   function current(id: number) {
     const vault = useVaultStore.getState();
@@ -64,7 +72,7 @@ function OutputReview({ target, epoch, name, version }: ReviewProps) {
   }
 
   function discard(reason?: "expired" | "unavailable") {
-    if (pending.current === "reporting") return;
+    if (pending.current === "reporting" || pending.current === "following") return;
     sequence.current++;
     dialog.current?.abort();
     dialog.current = null;
@@ -97,15 +105,16 @@ function OutputReview({ target, epoch, name, version }: ReviewProps) {
     const id = sequence.current;
     const timer = window.setTimeout(() => {
       if (!current(id)) return;
-      if (pending.current !== "reporting") {
+      if (pending.current === "reading") {
         discard("unavailable");
         return;
       }
       // A timed out write may already have committed. Never send it again.
       sequence.current++;
+      const outcome = pending.current === "following" ? "unknown" : "uncertain";
       pending.current = null;
       setBusy(false);
-      setStatus("uncertain");
+      setStatus(outcome);
     }, 15_000);
     return () => window.clearTimeout(timer);
   }, [busy]);
@@ -157,7 +166,7 @@ function OutputReview({ target, epoch, name, version }: ReviewProps) {
     try {
       const reply = await request();
       if (!current(id)) return;
-      if (validOutput(reply, target)) setAnswer(reply);
+      if (validOutput(reply, target) && (!reply.conversation || follow)) setAnswer(reply);
       else setStatus("unavailable");
     } catch {
       if (current(id)) setStatus("unavailable");
@@ -169,29 +178,48 @@ function OutputReview({ target, epoch, name, version }: ReviewProps) {
     }
   }
 
-  async function decide(accepted: boolean) {
-    const id = sequence.current;
+  function canFollow(draft: FollowDraft) {
+    const fleet = useOrchestrationStore.getState();
+    const isolation = fleet.acpV2Peer?.isolation;
+    return follow && answer?.conversation?.canFollow && draft.current() && validFollowUp(draft.text)
+      && fleet.capabilities.includes("acp.textFollowup")
+      && (isolation === "windows-lpac-text-v1" || isolation === "macos-wasi-text-v1");
+  }
+
+  async function decide(accepted: boolean | FollowDraft) {
+    let id = sequence.current;
     if (!answer || expired || document.hidden || pending.current || dialog.current || !current(id)) return;
     const controller = new AbortController();
     dialog.current = controller;
-    const title = t(accepted ? "orchestration.outputAccept" : "orchestration.outputFail");
+    const draft = typeof accepted === "boolean" ? null : accepted;
+    if (draft && !canFollow(draft)) { dialog.current = null; return; }
+    const title = t(draft ? "orchestration.followSubmit" : accepted ? "orchestration.outputAccept" : "orchestration.outputFail");
     try {
       const confirmed = await confirmAppDialog({
         signal: controller.signal, title, confirmLabel: title, danger: true,
-        message: t("orchestration.outputConfirm", { name, version, task: target.taskId }),
+        message: draft ? t("orchestration.followQuestion", {
+          name, version, task: target.taskId, turn: answer.conversation!.turn + 1,
+        }) + "\n\n" + draft.text : t("orchestration.outputConfirm", { name, version, task: target.taskId }),
       });
       if (!confirmed || controller.signal.aborted || !current(id) || document.hidden) return;
       if (Date.now() >= answer.expiresAtMs) { discard("expired"); return; }
-      pending.current = "reporting";
+      if (draft && !canFollow(draft)) return;
+      // Invalidate a pending read poll before consuming this decision.
+      id = ++sequence.current;
+      pending.current = draft ? "following" : "reporting";
       setBusy(true);
       setAnswer(undefined);
-      const action = { type: "reportText", review: answer.review, confirmed: true, accepted };
+      const action = draft
+        ? { type: "followText", review: answer.review, text: draft.text, confirmed: true }
+        : { type: "reportText", review: answer.review, confirmed: true, accepted };
       const reply = await invoke(command, { request: { ...target, action } });
-      if (current(id)) setStatus(outputReceipt(reply, answer, accepted) ? (accepted ? "accepted" : "failed") : "uncertain");
+      if (!current(id)) return;
+      if (typeof accepted !== "boolean") setStatus(queuedFollowUp(reply, answer) ? "queued" : "unknown");
+      else setStatus(outputReceipt(reply, answer, accepted) ? (accepted ? "accepted" : "failed") : "uncertain");
     } catch {
       if (current(id)) {
         setAnswer(undefined);
-        setStatus(pending.current === "reporting" ? "uncertain" : "unavailable");
+        setStatus(pending.current === "following" ? "unknown" : pending.current === "reporting" ? "uncertain" : "unavailable");
       }
     } finally {
       if (dialog.current === controller) dialog.current = null;
@@ -213,11 +241,17 @@ function OutputReview({ target, epoch, name, version }: ReviewProps) {
       }}>
       {t(answer ? "orchestration.outputHide" : "orchestration.outputRead")}
     </Button>}
-    {status && <p role={status === "accepted" || status === "failed" ? "status" : "alert"}
+    {status && <p role={status === "accepted" || status === "failed" || status === "queued" ? "status" : "alert"}
       data-testid="fleet-output-status">{t(messages[status])}</p>}
+    {followResult && <Button data-testid="fleet-follow-refresh" disabled={loading} onClick={() => void refresh()}>
+      {t("orchestration.followRefresh")}
+    </Button>}
     {answer && !expired && <>
       <p>{t("orchestration.outputHint", { count: answer.messages.length,
         time: new Date(answer.expiresAtMs).toLocaleTimeString() })}</p>
+      {answer.conversation && <p data-testid="fleet-follow-turn">
+        {t("orchestration.followTurn", { turn: answer.conversation.turn })}
+      </p>}
       <ol data-testid="fleet-output-text" className="max-h-64 space-y-2 overflow-auto rounded bg-[var(--taomni-bg)] p-2"
         tabIndex={0} aria-label={t("orchestration.outputTitle")}>
         {answer.messages.map((text, i) =>
@@ -231,6 +265,9 @@ function OutputReview({ target, epoch, name, version }: ReviewProps) {
           {t("orchestration.outputAccept")}
         </Button>
       </div>
+      {follow && answer.conversation && (answer.conversation.canFollow
+        ? <FleetAcpFollowUp key={answer.review} decide={decide} />
+        : <p data-testid="fleet-follow-limit">{t("orchestration.followLimit")}</p>)}
     </>}
   </fieldset>;
 }

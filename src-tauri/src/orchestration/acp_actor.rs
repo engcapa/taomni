@@ -9,6 +9,9 @@
 //!   `state_update` notifications rather than v1 prompt return.
 
 #[cfg(any(windows, target_os = "macos", test))]
+#[path = "acp_output_delivery.rs"]
+mod output_delivery;
+#[cfg(any(windows, target_os = "macos", test))]
 #[path = "acp_output_review.rs"]
 pub(crate) mod output_review;
 #[cfg(any(windows, target_os = "macos", test))]
@@ -334,6 +337,11 @@ impl AcpActor {
         attachment: Option<super::acp_document::Attachment>,
     ) -> Result<(), OrchestrationError> {
         let (id, rx) = self.begin_prompt(text, attachment).await?;
+        self.finish_supervised(id, rx);
+        Ok(())
+    }
+
+    fn finish_supervised(self: &Arc<Self>, id: u64, rx: oneshot::Receiver<Result<Value, String>>) {
         let actor = self.clone();
         tokio::spawn(async move {
             if actor.finish_prompt(id, rx).await.is_err() {
@@ -348,7 +356,6 @@ impl AcpActor {
                 );
             }
         });
-        Ok(())
     }
 
     pub async fn prompt(&self, text: &str) -> Result<String, OrchestrationError> {

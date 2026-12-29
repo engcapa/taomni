@@ -26,7 +26,7 @@ pub(crate) fn execute(
     execute_live(owner, &runtime, window, request)
 }
 
-fn current(
+pub(in crate::orchestration::acp_actor) fn current(
     actor: &AcpActor,
     owner: &OrchestrationService,
     claim: &ClaimedDispatch,
@@ -44,7 +44,8 @@ fn current(
     if text.binding.pin != *actor.peer_pin.as_ref().ok_or_else(denied)? {
         return Err(denied());
     }
-    text.binding.issuance(owner, 1, None, read_private)
+    text.binding
+        .issuance(owner, claim.epoch as u64, None, read_private)
 }
 
 pub(in crate::orchestration::acp_actor) fn execute_live(
@@ -72,9 +73,9 @@ pub(in crate::orchestration::acp_actor) fn execute_live(
     if claim.dispatch_id != request.dispatch_id
         || claim.run_id != request.run_id
         || claim.task_id != request.task_id
-        || claim.epoch != 1
+        || !(1..=super::follow::MAX_TURNS).contains(&claim.epoch)
         || claim.attempt_seq != 1
-        || claim.resumed
+        || claim.resumed != (claim.epoch > 1)
         || worker.pending_resume.is_some()
         || worker.worktree.is_some()
         || worker.agent_id != "acp-v2"
@@ -116,6 +117,19 @@ pub(in crate::orchestration::acp_actor) fn execute_live(
                 .ok_or_else(denied)??;
             check()?;
             view
+        }
+        Action::FollowText { .. } => {
+            let (receipt, pending) = owner.commit_admitted(COMMAND, vault, |store| {
+                check()?;
+                let approved = state
+                    .v2
+                    .read_text(|answer| source.queue(store, owner, window, &request, answer))
+                    .ok_or_else(denied)??;
+                check()?;
+                Ok(approved)
+            })?;
+            state.v2.queue_text(pending);
+            receipt
         }
         Action::ReportText { .. } => {
             let receipt = owner.commit_admitted(COMMAND, vault, |store| {

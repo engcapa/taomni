@@ -151,7 +151,11 @@ pub(in crate::orchestration) fn project(store: &OrchestrationStore, tasks: &mut 
                  FROM tasks t JOIN dispatches d ON d.id=t.active_dispatch_id AND d.task_id=t.id
                  JOIN settings p ON p.key='acp.text.plan.v1.'||t.id
                  JOIN sessions a ON a.dispatch_id=d.id AND a.context_generation=d.epoch
-                 WHERE t.id=?1 AND d.id=?2 AND d.epoch=1 AND d.slot_held=0 AND d.state='active'
+                 WHERE t.id=?1 AND d.id=?2 AND d.epoch BETWEEN 1 AND 8 AND d.slot_held=0 AND d.state='active'
+                   AND NOT EXISTS (SELECT 1 FROM resume_queue q WHERE q.dispatch_id=d.id)
+                   AND (d.epoch=1 OR EXISTS(SELECT 1 FROM audit_log a
+                        WHERE a.operation_id='acp.text.follow.v1.'||d.id||'.'||d.epoch
+                        AND a.actor='desktop:main' AND a.policy='acp.text.follow.v1' AND a.decision='approved'))
                    AND d.agent_id='acp-v2' AND t.state='running' AND t.agent_id=d.agent_id
                    AND a.foreground_state='idle' AND a.liveness='live' AND a.provider='acp'",
                     params![task, dispatch],
