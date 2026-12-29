@@ -388,6 +388,25 @@ pub(crate) async fn orchestration_document_recover(
 }
 
 #[tauri::command]
+pub(crate) async fn orchestration_billing_batch(
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    request: crate::orchestration::billing_receipts::batch::Request,
+) -> Result<serde_json::Value, String> {
+    use crate::orchestration::billing_receipts::batch::{COMMAND, execute};
+    let label = window.label().to_owned();
+    let service = state.core.orchestration.service().clone();
+    let epoch = service
+        .capture_request_epoch(COMMAND)
+        .map_err(|e| e.message_key)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        execute(&service, &label, epoch, request).map_err(|e| e.message_key)
+    })
+    .await
+    .map_err(|_| "orch.error.billingBatchUnavailable".to_owned())?
+}
+
+#[tauri::command]
 pub(crate) async fn orchestration_billing_history(
     window: WebviewWindow,
     state: State<'_, AppState>,
@@ -617,6 +636,7 @@ pub(super) fn handles(command: &str) -> bool {
             | "orchestration_usage_import_status"
             | "orchestration_usage_import_directory"
             | "orchestration_billing_history"
+            | "orchestration_billing_batch"
             | "orchestration_cli_receipt"
             | "orchestration_request"
             | "orchestration_subscribe"
@@ -643,6 +663,7 @@ pub(super) fn handle(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
         crate::commands::orchestration::orchestration_usage_import_status,
         crate::commands::orchestration::orchestration_usage_import_directory,
         crate::commands::orchestration::orchestration_billing_history,
+        crate::commands::orchestration::orchestration_billing_batch,
         crate::commands::orchestration::orchestration_cli_receipt,
         crate::commands::orchestration::orchestration_request,
         crate::commands::orchestration::orchestration_subscribe,

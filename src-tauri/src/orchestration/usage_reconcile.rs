@@ -313,6 +313,9 @@ impl OrchestrationStore {
         &mut self,
         now: i64,
     ) -> Result<(), OrchestrationError> {
+        if self.conn.is_autocommit() {
+            return self.atomic(|s| s.reconcile_all_settled_dispatch_budgets(now));
+        }
         self.attribute_pending(None, None, now)?;
         let settled_dispatches: Vec<String> = self
             .conn
@@ -327,9 +330,7 @@ impl OrchestrationStore {
                     .collect::<rusqlite::Result<Vec<_>>>()
             })
             .map_err(|e| store_err("read settled usage", e))?;
-        for did in settled_dispatches {
-            self.reconcile_dispatch_budgets_from_ledger(&did, now)?;
-        }
+        self.reconcile_dispatch_batch(settled_dispatches.iter().map(String::as_str), now)?;
         Ok(())
     }
 }

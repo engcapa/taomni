@@ -41,7 +41,7 @@ function readable(item: Charge) {
     && [item.grossNano, item.discountNano, item.totalNano, item.budgetNano].every(validNano)
     && (item.planId === null ? item.coveredNano === null : identifier(item.planId) && validNano(item.coveredNano))
     && BigInt(item.grossNano) - BigInt(item.discountNano) - BigInt(item.coveredNano ?? "0") === BigInt(item.totalNano)
-    && validBilledCeiling(item.ceiling, item.budgetNano) && (!item.ceiling || item.provider === "claude-code")
+    && validBilledCeiling(item.ceiling, item.budgetNano)
     && (item.currency !== "USD" || item.budgetNano === item.totalNano) && typeof item.held === "boolean";
 }
 

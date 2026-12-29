@@ -133,3 +133,14 @@ it("keeps a prior ceiling breach visible after a lower signed correction", async
   fireEvent.change(field(), { target: { value: "other" } });
   expect(warning).not.toBeInTheDocument();
 });
+
+it("accepts a verified Codex ceiling and keeps an earlier breach visible", async () => {
+  render(<FleetUsageView tasks={[]} />);
+  const page = await invokeOrchestration<{ items: Record<string, unknown>[] }>(history, { generation, cursor: null });
+  invoke.mockResolvedValueOnce({ ...page, items: [{ ...page.items[0], provider: "codex" }], next: null });
+  open();
+  const rows = await screen.findByTestId("usage-billing-page");
+  expect(rows).toHaveTextContent("codex");
+  expect(rows).toHaveTextContent("Signed maximum USD 1.2");
+  expect(rows).toHaveTextContent("This turn exceeded its signed maximum");
+});

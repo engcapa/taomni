@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { FleetBillingBatch } from "./FleetBillingBatch";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useT } from "../../lib/i18n";
 import { orchestrationRequest } from "../../lib/orchestration/ipc";
 import { validBilledCeiling, type BilledCeiling } from "../../lib/orchestration/chargeCeiling";
@@ -30,6 +31,15 @@ function expectedReceipt(input: string): Omit<Receipt, "held"> | undefined {
 
 export function FleetBillingImport({ generation }: { generation: string }) {
   const t = useT();
+  const [batch, setBatch] = useState(false);
+  const startBatch = useRef<HTMLButtonElement>(null);
+  const returning = useRef(false);
+  useLayoutEffect(() => {
+    if (!batch && returning.current) {
+      returning.current = false;
+      startBatch.current?.focus();
+    }
+  }, [batch]);
   const [statement, setStatement] = useState("");
   const [state, setState] = useState<"idle" | "pending" | "failed" | "held" | "settled">("idle");
   const [breach, setBreach] = useState(false);
@@ -67,6 +77,8 @@ export function FleetBillingImport({ generation }: { generation: string }) {
       pending.current = false;
     }
   }
+  if (batch) return <FleetBillingBatch generation={generation}
+    onClose={() => { returning.current = true; setBatch(false); }} />;
   return <div className="space-y-1 text-xs">
     <div className="flex flex-wrap items-end gap-2">
       <label className="min-w-0 flex-1">{t("orchestration.billingStatement")}
@@ -89,6 +101,11 @@ export function FleetBillingImport({ generation }: { generation: string }) {
         : state === "settled" ? "orchestration.billingSettled" : "orchestration.billingHint")}
     </p>
     {breach && <p role="alert">{t("orchestration.billBreach")}</p>}
+    <Button ref={startBatch} data-testid="usage-batch-open" disabled={busy || !!statement}
+      onClick={() => { setState("idle"); setBreach(false); setBatch(true); }}>
+      {t("orchestration.batchOpen")}
+    </Button>
+    {!!statement && <p>{t("orchestration.batchClear")}</p>}
     {!busy && <FleetBillingHistory generation={generation} />}
   </div>;
 }

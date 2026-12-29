@@ -294,6 +294,12 @@ jobs:
           cargo test --locked --lib orchestration -- --test-threads=1 --show-output \
             2>&1 | tee ../evidence/unit-regressions.log
           grep -F 'temp_index_checkpoint_restores_managed_worktree_and_enforces_r3_03_in_place_guards ... ok' ../evidence/unit-regressions.log
+          grep -F 'r207_signed_batch_dry_run_and_offsetting_corrections_never_trigger_an_intermediate_alarm ... ok' ../evidence/unit-regressions.log
+          grep -F 'r207_signed_batch_rejects_duplicate_turns_partial_proofs_and_wrong_groups_without_writes ... ok' ../evidence/unit-regressions.log
+          grep -F 'r207_signed_batch_requires_the_original_main_window_review_and_vault_epoch ... ok' ../evidence/unit-regressions.log
+          grep -F 'r207_signed_batch_rechecks_previous_revisions_and_denies_stale_budget_reviews ... ok' ../evidence/unit-regressions.log
+          grep -F 'r207_batch_retains_foreign_subscription_holds_before_confirmed_exit ... ok' ../evidence/unit-regressions.log
+          grep -F 'r207_corrections_across_two_dispatches_share_one_threshold_and_do_not_restore_approval ... ok' ../evidence/unit-regressions.log
           grep -F 'r202_index_is_owner_bound_source_specific_and_returns_only_verified_references ... ok' ../evidence/unit-regressions.log
           grep -F 'r202_partial_pages_resume_across_reopen_reject_duplicate_cursors_and_scrub_backups ... ok' ../evidence/unit-regressions.log
           grep -F 'r202_new_generation_and_concurrent_source_changes_revoke_earlier_reviews ... ok' ../evidence/unit-regressions.log

@@ -17352,6 +17352,46 @@ controls:
 - id: usage-source-filter
   selector: '[data-testid="usage-source-filter"]'
   kind: interactive
+- id: usage-batch-open
+  selector: '[data-testid="usage-batch-open"]'
+  kind: interactive
+  optional: true
+- id: usage-batch-input
+  selector: '[data-testid="usage-batch-input"]'
+  kind: interactive
+  optional: true
+- id: usage-batch-review
+  selector: '[data-testid="usage-batch-review"]'
+  kind: interactive
+  optional: true
+- id: usage-batch-consent
+  selector: '[data-testid="usage-batch-consent"]'
+  kind: interactive
+  optional: true
+- id: usage-batch-cancel
+  selector: '[data-testid="usage-batch-cancel"]'
+  kind: interactive
+  optional: true
+- id: usage-batch-apply
+  selector: '[data-testid="usage-batch-apply"]'
+  kind: interactive
+  optional: true
+- id: usage-batch-close
+  selector: '[data-testid="usage-batch-close"]'
+  kind: interactive
+  optional: true
+- id: usage-batch-summary
+  selector: '[data-testid="usage-batch-summary"]'
+  kind: display
+  optional: true
+- id: usage-batch-status
+  selector: '[data-testid="usage-batch-status"]'
+  kind: display
+  optional: true
+- id: usage-batch-hint
+  selector: '[data-testid="usage-batch-hint"]'
+  kind: display
+  optional: true
 - id: usage-billing-history
   selector: '[data-testid="usage-billing-history"]'
   kind: interactive
@@ -17702,6 +17742,8 @@ R78 由 `TC-AGENT-005` R3 核对同一派发的多张审批单、边界按钮和
 R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013` 要求完整目录、旧确认、分批保护和实际 CLI 的原生回执。
 
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
+
+R207–R211 `TC-AGENT-071` 覆盖批量签名账单的来源及逐行校验、双向更正、取消、错序回执拒绝与重新确认。仅托管原生场景可核对到账、Vault 权限与写事务。
 
 R202–R206 `TC-AGENT-070` 通过运行工具逐来源确认建立、暂停、续建、按选择检索、处理失效与删除。磁盘升级、备份清理、权限与原生输入需单独取证。
 

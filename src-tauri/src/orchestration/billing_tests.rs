@@ -53,6 +53,16 @@ impl Drop for Fixture {
 
 const SCOPE: &str = "source:claude-code";
 fn seeded(s: &mut OrchestrationStore, f: &Fixture, bound: bool) -> (String, i64) {
+    seed_session(s, f, bound, "session", false)
+}
+
+fn seed_session(
+    s: &mut OrchestrationStore,
+    f: &Fixture,
+    bound: bool,
+    session: &str,
+    two_turns: bool,
+) -> (String, i64) {
     let (run, _) = s
         .create_run(
             "human",
@@ -86,15 +96,15 @@ fn seeded(s: &mut OrchestrationStore, f: &Fixture, bound: bool) -> (String, i64)
     s.mark_dispatch_active(&id, 104).unwrap();
     let identity: Identity = serde_json::from_value(f.identity()).unwrap();
     if bound {
-        s.bind_billing_identity(&id, "claude-code", "session", Some(&identity), 104)
+        s.bind_billing_identity(&id, "claude-code", session, Some(&identity), 104)
             .unwrap();
     }
     s.conn.execute(
         "INSERT INTO sessions(id,dispatch_id,provider,version,profile_ref,native_session_ref,workspace_identity,updated_at)
-         VALUES('sess',?1,'claude-code','fixture','verified-a','session','worktree',104)",[&id]).unwrap();
+         VALUES('sess-'||?1,?1,'claude-code','fixture','verified-a',?2,'worktree',104)",params![id,session]).unwrap();
     if !bound {
         assert!(
-            s.bind_billing_identity(&id, "claude-code", "session", Some(&identity), 105)
+            s.bind_billing_identity(&id, "claude-code", session, Some(&identity), 105)
                 .is_err()
         );
     }
@@ -107,6 +117,19 @@ fn seeded(s: &mut OrchestrationStore, f: &Fixture, bound: bool) -> (String, i64)
         104,
     )
     .unwrap();
+    if two_turns {
+        s.reserve_budget_turn(SCOPE, &id, "turn-2", Some(20), true, 104)
+            .unwrap();
+        s.record_reservation_request_link(
+            &id,
+            "turn-2",
+            Some("turn-2"),
+            Some("native-two"),
+            Some("request-two"),
+            104,
+        )
+        .unwrap();
+    }
     s.fence_stopped_actor(&id, Some(claim.epoch), &exit(false), 105)
         .unwrap();
     (id, claim.epoch)
@@ -554,3 +577,6 @@ mod provider_account_tests;
 
 #[path = "billing_ceiling_tests.rs"]
 mod billing_ceiling_tests;
+
+#[path = "billing_batch_tests.rs"]
+mod billing_batch_tests;

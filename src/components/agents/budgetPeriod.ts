@@ -1,3 +1,6 @@
+import { validNano } from "../../lib/orchestration/nanoUsd";
+export { validNano };
+
 export type CurrentPeriodAmounts = {
   settledNano: string;
   increaseNano: string;
@@ -44,10 +47,6 @@ export type Budget = HistoryPage & {
   previousPeriodUnresolved?: boolean;
   actorRecoveryRequired?: boolean;
 };
-
-export function validNano(value: unknown): value is string {
-  return typeof value === "string" && /^(0|[1-9]\d{0,38})$/.test(value) && BigInt(value) < (1n << 128n);
-}
 
 function validReset(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value > 0 && value <= 8_640_000_000_000_000;

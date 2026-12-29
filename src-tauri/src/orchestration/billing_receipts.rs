@@ -11,6 +11,9 @@ use rusqlite::{OptionalExtension, params};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+#[path = "billing_batch.rs"]
+pub(crate) mod batch;
+
 #[path = "billing_currency.rs"]
 mod currency;
 
@@ -105,6 +108,13 @@ impl Statement {
     }
 }
 
+struct Staged {
+    bill: Statement,
+    total: u128,
+    prior: Option<Value>,
+    replay: bool,
+}
+
 impl OrchestrationStore {
     pub(super) fn import_statement(
         &mut self,
@@ -128,8 +138,17 @@ impl OrchestrationStore {
             .get("statement")
             .and_then(Value::as_str)
             .ok_or_else(invalid)?;
-        let bill: Statement = authenticate(raw)?;
         let now = self.authorization_now(now);
+        let staged = self.stage_statement(raw, now)?;
+        self.reconcile_dispatch_budgets_from_ledger(&staged.bill.dispatch_id, now)?;
+        self.release_statement(staged, now)
+    }
+
+    fn stage_statement(&mut self, raw: &str, now: i64) -> Result<Staged, OrchestrationError> {
+        if self.conn.is_autocommit() {
+            return Err(invalid());
+        }
+        let bill: Statement = authenticate(raw)?;
         let (_, total) = bill.validate(self, now)?;
         if self.generation() != bill.profile_generation {
             return Err(invalid());
@@ -144,10 +163,19 @@ impl OrchestrationStore {
             )
             .optional()
             .map_err(|e| store_err("lookup bill revision", e))?;
+        let mut previous_amount = None;
         if let Some((revision, prior, received)) = &previous {
             let old: Statement = authenticate(prior)?;
-            old.validate(self, *received)?;
-            if bill.revision < *revision
+            let (_, prior_budget) = old.validate(self, *received)?;
+            if old.revision != *revision
+                || old.profile_generation != bill.profile_generation
+                || old.dispatch_id != bill.dispatch_id
+                || old.reservation_turn_id != bill.reservation_turn_id
+                || old.native_turn != bill.native_turn
+                || old.native_session != bill.native_session
+                || old.receipt_id != bill.receipt_id
+                || old.identity != bill.identity
+                || bill.revision < *revision
                 || (bill.revision == *revision && prior != raw)
                 || !bill.same_terms(&old)
                 || bill.cycle_start_ms != old.cycle_start_ms
@@ -157,6 +185,11 @@ impl OrchestrationStore {
             {
                 return Err(invalid());
             }
+            previous_amount = Some(
+                json!({"revision":revision.to_string(), "totalNano":old.total_nano,
+                "budgetNano":prior_budget.to_string(),"grossNano":old.gross_nano,"discountNano":old.discount_nano,
+                "coveredNano":old.subscription.as_ref().map(|v|&v.covered_nano)}),
+            );
         }
         let replay = previous.is_some_and(|(rev, _, _)| rev == bill.revision);
         if !replay {
@@ -165,7 +198,7 @@ impl OrchestrationStore {
                  VALUES(?1,?2,?3,?4,?5)",params![bill.dispatch_id,bill.reservation_turn_id,bill.revision,raw,now]
             ).map_err(|e|store_err("store bill revision",e))?;
         }
-        self.record_verified_fenced_turn_cost(&bill.proof(total), now)?;
+        self.bind_verified_fenced_turn_cost(&bill.proof(total), now)?;
         self.reconcile_model_ceiling(
             &bill.dispatch_id,
             &bill.reservation_turn_id,
@@ -173,6 +206,25 @@ impl OrchestrationStore {
             total,
             now,
         )?;
+        Ok(Staged {
+            bill,
+            total,
+            prior: previous_amount,
+            replay,
+        })
+    }
+
+    fn release_statement(
+        &self,
+        staged: Staged,
+        now: i64,
+    ) -> Result<(u64, Value, Option<&'static str>, String), OrchestrationError> {
+        let Staged {
+            bill,
+            total,
+            replay,
+            ..
+        } = staged;
         let held:bool=self.conn.query_row(
             "SELECT EXISTS(SELECT 1 FROM budget_reservations WHERE dispatch_id=?1 AND turn_id=?2 AND state!='settled')",
             params![bill.dispatch_id,bill.reservation_turn_id],|r|r.get(0)

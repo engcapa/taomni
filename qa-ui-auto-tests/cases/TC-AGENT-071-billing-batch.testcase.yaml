@@ -1,0 +1,291 @@
+id: TC-AGENT-071
+title: Verify a billing correction batch, inspect both directions and reject swapped receipts
+description: Browser-only, inert statement envelopes. Renderer validation cannot establish that Core trusted an issuer, settled
+  a reservation or contacted a provider.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 125
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=usage-pricing&changedBatch=1
+- vault_first_run: qa-agent-071
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="agents-platform-view"]'
+- click: '[data-testid="fleet-tab-usage"]'
+- wait_for: '[data-testid="fleet-usage-view"]'
+- fill:
+    selector: '[data-testid="usage-billing-statement"]'
+    value: draft
+- assert_disabled: '[data-testid="usage-batch-open"]'
+- press:
+    selector: '[data-testid="usage-billing-statement"]'
+    key: Escape
+- click: '[data-testid="usage-batch-open"]'
+- assert_focus_on: '[data-testid="usage-batch-input"]'
+- assert_not_visible: '[data-testid="usage-billing-history"]'
+- fill:
+    selector: '[data-testid="usage-batch-input"]'
+    value: '{"payload": "{\"identity\":{\"provider\":\"codex\",\"account\":\"demo\",\"issuer\":\"fixture\",\"keyId\":\"key\"},\"profileGeneration\":\"browser-stub-gen-1\",\"dispatchId\":\"dispatch-a\",\"receiptId\":\"row-a\",\"revision\":2,\"reservationTurnId\":\"turn\",\"cycleStartMs\":1796083200000,\"cycleEndMs\":1798761600000,\"meteredAtMs\":1796169600000,\"currency\":\"EUR\",\"grossNano\":\"3000000000\",\"discountNano\":\"500000000\",\"subscription\":{\"planId\":\"monthly\",\"coveredNano\":\"500000000\"},\"totalNano\":\"2000000000\",\"usdSettlement\":{\"totalNano\":\"2200000000\"}}",
+      "signatureHex": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"}
+
+      {"payload": "{\"identity\":{\"provider\":\"codex\",\"account\":\"demo\",\"issuer\":\"fixture\",\"keyId\":\"key\"},\"profileGeneration\":\"browser-stub-gen-1\",\"dispatchId\":\"dispatch-a\",\"receiptId\":\"row-a\",\"revision\":2,\"reservationTurnId\":\"turn\",\"cycleStartMs\":1796083200000,\"cycleEndMs\":1798761600000,\"meteredAtMs\":1796169600000,\"currency\":\"EUR\",\"grossNano\":\"3000000000\",\"discountNano\":\"500000000\",\"subscription\":{\"planId\":\"monthly\",\"coveredNano\":\"500000000\"},\"totalNano\":\"2000000000\",\"usdSettlement\":{\"totalNano\":\"2200000000\"}}",
+      "signatureHex": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"}'
+- assert_disabled: '[data-testid="usage-batch-review"]'
+- assert_text:
+    selector: '[data-testid="usage-batch-hint"]'
+    contains: duplicate turns
+- press:
+    selector: '[data-testid="usage-batch-input"]'
+    key: Escape
+- assert_disabled: '[data-testid="usage-batch-review"]'
+- fill:
+    selector: '[data-testid="usage-batch-input"]'
+    value: '{"payload": "{\"identity\":{\"provider\":\"codex\",\"account\":\"demo\",\"issuer\":\"fixture\",\"keyId\":\"key\"},\"profileGeneration\":\"browser-stub-gen-1\",\"dispatchId\":\"dispatch-a\",\"receiptId\":\"row-a\",\"revision\":2,\"reservationTurnId\":\"turn\",\"cycleStartMs\":1796083200000,\"cycleEndMs\":1798761600000,\"meteredAtMs\":1796169600000,\"currency\":\"EUR\",\"grossNano\":\"3000000000\",\"discountNano\":\"500000000\",\"subscription\":{\"planId\":\"monthly\",\"coveredNano\":\"500000000\"},\"totalNano\":\"2000000000\",\"usdSettlement\":{\"totalNano\":\"2200000000\"}}",
+      "signatureHex": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"}
+
+      {"payload": "{\"identity\":{\"provider\":\"codex\",\"account\":\"demo\",\"issuer\":\"fixture\",\"keyId\":\"key\"},\"profileGeneration\":\"browser-stub-gen-1\",\"dispatchId\":\"dispatch-b\",\"receiptId\":\"row-b\",\"revision\":2,\"reservationTurnId\":\"turn\",\"cycleStartMs\":1796083200000,\"cycleEndMs\":1798761600000,\"meteredAtMs\":1796169600000,\"currency\":\"EUR\",\"grossNano\":\"3000000000\",\"discountNano\":\"500000000\",\"subscription\":{\"planId\":\"monthly\",\"coveredNano\":\"1500000000\"},\"totalNano\":\"1000000000\",\"usdSettlement\":{\"totalNano\":\"1100000000\"}}",
+      "signatureHex": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"}'
+- press: Mod+Enter
+- assert_text:
+    selector: '[data-testid="usage-batch-summary"]'
+    contains: Verified preview · 2 statements
+- assert_text:
+    selector: '[data-testid="usage-batch-summary"]'
+    contains: Budget amount USD 3.3
+- assert_text:
+    selector: '[data-testid="usage-batch-summary"]'
+    contains: Subscription credit EUR 1.5
+- assert_text:
+    selector: '[data-testid="usage-batch-summary"]'
+    contains: Upward revisions USD 1.1
+- assert_text:
+    selector: '[data-testid="usage-batch-summary"]'
+    contains: Downward revisions USD 1.1
+- assert_text:
+    selector: '[data-testid="usage-batch-summary"]'
+    contains: On hold · 1
+- assert_text:
+    selector: '[data-testid="usage-batch-summary"]'
+    contains: Signed maximum exceeded · 1
+- assert_focus_on: '[data-testid="usage-batch-cancel"]'
+- assert_disabled: '[data-testid="usage-batch-apply"]'
+- click: '[data-testid="usage-batch-cancel"]'
+- assert_text:
+    selector: '[data-testid="usage-batch-status"]'
+    contains: Review discarded
+- assert_focus_on: '[data-testid="usage-batch-input"]'
+- assert_enabled: '[data-testid="usage-batch-review"]'
+- click: '[data-testid="usage-batch-review"]'
+- click: '[data-testid="usage-batch-consent"]'
+- assert_enabled: '[data-testid="usage-batch-apply"]'
+- click: '[data-testid="usage-batch-apply"]'
+- assert_text:
+    selector: '[data-testid="usage-batch-status"]'
+    contains: Check billing history
+- assert_not_visible: '[data-testid="usage-batch-summary"]'
+- click: '[data-testid="usage-batch-review"]'
+- assert_disabled: '[data-testid="usage-batch-apply"]'
+- press:
+    selector: '[data-testid="usage-batch-consent"]'
+    key: Space
+- press:
+    selector: '[data-testid="usage-batch-apply"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="usage-batch-summary"]'
+    contains: Reconciled 2 statements
+- assert_text:
+    selector: '[data-testid="usage-batch-summary"]'
+    contains: This turn exceeded its signed maximum
+- assert_disabled: '[data-testid="usage-batch-review"]'
+- click: '[data-testid="usage-batch-close"]'
+- assert_focus_on: '[data-testid="usage-batch-open"]'
+- assert_enabled: '[data-testid="usage-billing-history"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Protect a pending single statement and reject duplicate input before requesting a preview.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-INP-07
+    - UI-FOC-02
+    - UI-I18N-01
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 8
+    - 10
+    - 11
+    - 14
+    - 17
+    checkpoints:
+    - step: 3
+      expectation: The disposable profile is ready.
+    - step: 5
+      expectation: The workspace opens.
+    - step: 7
+      expectation: The ledger is available.
+    - step: 9
+      expectation: Opening a batch cannot silently discard a single statement.
+    - step: 12
+      expectation: Opening the batch focuses the multiline input.
+    - step: 13
+      expectation: An older history page cannot be reused during import.
+    - step: 15
+      expectation: Duplicate receipts cannot reach review.
+    - step: 16
+      expectation: The correction hint is visible to keyboard users.
+    - step: 18
+      expectation: Clearing the field removes the invalid batch.
+    results:
+    - 3
+    - 5
+    - 7
+    - 9
+    - 12
+    - 13
+    - 15
+    - 16
+    - 18
+  - id: R2
+    requirement: Review a Codex correction and a reduction in the same cycle, then discard the review.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-INP-06
+    - UI-INP-07
+    - UI-FOC-02
+    - UI-I18N-01
+    actions:
+    - 19
+    - 20
+    - 30
+    checkpoints:
+    - step: 21
+      expectation: The keyboard shortcut requests a preview only.
+    - step: 22
+      expectation: The budget projection is in USD.
+    - step: 23
+      expectation: Original subscription credits remain visible.
+    - step: 24
+      expectation: The added amount is explicit.
+    - step: 25
+      expectation: An offsetting decrease is still visible.
+    - step: 26
+      expectation: One row still has an unconfirmed exit.
+    - step: 27
+      expectation: A verified ceiling violation is prominent.
+    - step: 28
+      expectation: Review begins with the safe action.
+    - step: 29
+      expectation: Consent is never preselected.
+    - step: 31
+      expectation: Dismissing the review changes no invoice.
+    - step: 32
+      expectation: Focus returns to the retained statements.
+    - step: 33
+      expectation: The owner can initiate a new review.
+    results:
+    - 21
+    - 22
+    - 23
+    - 24
+    - 25
+    - 26
+    - 27
+    - 28
+    - 29
+    - 31
+    - 32
+    - 33
+  - id: R3
+    requirement: Reject swapped receipts, require new consent and display the confirmed result without leaving raw statements.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-FOC-02
+    - UI-I18N-01
+    actions:
+    - 34
+    - 35
+    - 37
+    - 40
+    - 42
+    - 43
+    - 47
+    checkpoints:
+    - step: 36
+      expectation: The exact two-item batch is acknowledged.
+    - step: 38
+      expectation: The fixture returns reversed rows. No success is inferred from equal totals.
+    - step: 39
+      expectation: A mismatched acknowledgment clears the review.
+    - step: 41
+      expectation: The previous consent cannot be reused.
+    - step: 44
+      expectation: The complete original order and amounts have a matching receipt.
+    - step: 45
+      expectation: The earlier ceiling violation stays visible.
+    - step: 46
+      expectation: The submitted text has been cleared.
+    - step: 48
+      expectation: The entry point regains focus.
+    - step: 49
+      expectation: The owner can request a fresh history page.
+    - step: 50
+      expectation: The complete correction and retry flow produces no runtime errors.
+    results:
+    - 36
+    - 38
+    - 39
+    - 41
+    - 44
+    - 45
+    - 46
+    - 48
+    - 49
+    - 50
+  visual:
+  - check: Batch amounts, shortcuts and focus
+    method: manual
+    reason: Check both themes, font endpoints, both locales and long exact amounts. In the multiline field verify Return inserts
+      a newline and Command+Return on macOS or Control+Enter elsewhere requests only one review. Confirm no application menu accelerator
+      dispatch, IME does not submit or clear while composing, and focus returns after discard and close.
+  native:
+  - check: Primary writer, permissions, signed revisions and rollback
+    method: external
+    reason: Use disposable signed, same-account invoices from two real isolated dispatches. Check subscriptions, external currency
+      rounding, prior revisions, outstanding exits, revoked keys and offsetting amounts. Relock between preview and apply, replace
+      one revision and restart mid-review. Verify atomic rollback on audit failure, one warning on a final crossing and no duplicate
+      ledger charges after replay. Match the provider settlement, raw SQLite evidence and current history, with private fields
+      removed from the published receipt.
+ui_standard:
+- UI-BTN-01
+- UI-BTN-03
+- UI-BTN-04
+- UI-CHK-01
+- UI-CHK-03
+- UI-FOC-02
+- UI-I18N-01
+- UI-INP-01
+- UI-INP-02
+- UI-INP-06
+- UI-INP-07

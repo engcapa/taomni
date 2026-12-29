@@ -1,3 +1,4 @@
+import { billingBatchEN, billingBatchZHCN } from "./orchestrationBillingBatch";
 import { historySearchEN, historySearchZHCN } from "./orchestrationHistorySearch";
 import { remoteEN, remoteZHCN } from "./orchestrationRemote";
 import { limitEN, limitZHCN } from "./orchestrationLimit";
@@ -24,6 +25,7 @@ export const automationEN = {
   ...acpEN,
   ...remoteEN,
   ...historySearchEN,
+  ...billingBatchEN,
   ...artifactEN,
   ...ptyEN,
   macHelperComplete: "macOS helper checks passed",
@@ -269,6 +271,7 @@ export const automationZHCN = {
   ...acpZHCN,
   ...remoteZHCN,
   ...historySearchZHCN,
+  ...billingBatchZHCN,
   ...artifactZHCN,
   ...ptyZHCN,
   macHelperComplete: "macOS 辅助程序检查通过",

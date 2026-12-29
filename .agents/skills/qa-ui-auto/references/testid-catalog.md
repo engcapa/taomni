@@ -4216,6 +4216,16 @@
 - `[data-testid="usage-range-all"]` — interactive [optional] — F-WS-6.usage-range-all
 - `[data-testid="usage-range-30d"]` — interactive — F-WS-6.usage-range-30d
 - `[data-testid="usage-source-filter"]` — interactive — F-WS-6.usage-source-filter
+- `[data-testid="usage-batch-open"]` — interactive [optional] — F-WS-6.usage-batch-open
+- `[data-testid="usage-batch-input"]` — interactive [optional] — F-WS-6.usage-batch-input
+- `[data-testid="usage-batch-review"]` — interactive [optional] — F-WS-6.usage-batch-review
+- `[data-testid="usage-batch-consent"]` — interactive [optional] — F-WS-6.usage-batch-consent
+- `[data-testid="usage-batch-cancel"]` — interactive [optional] — F-WS-6.usage-batch-cancel
+- `[data-testid="usage-batch-apply"]` — interactive [optional] — F-WS-6.usage-batch-apply
+- `[data-testid="usage-batch-close"]` — interactive [optional] — F-WS-6.usage-batch-close
+- `[data-testid="usage-batch-summary"]` — display [optional] — F-WS-6.usage-batch-summary
+- `[data-testid="usage-batch-status"]` — display [optional] — F-WS-6.usage-batch-status
+- `[data-testid="usage-batch-hint"]` — display [optional] — F-WS-6.usage-batch-hint
 - `[data-testid="usage-billing-history"]` — interactive [optional] — F-WS-6.usage-billing-history
 - `[data-testid="usage-billing-history-status"]` — display [optional] — F-WS-6.usage-billing-history-status
 - `[data-testid="usage-billing-page"]` — display [optional] — F-WS-6.usage-billing-page

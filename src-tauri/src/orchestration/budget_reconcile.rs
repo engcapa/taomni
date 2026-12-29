@@ -116,9 +116,8 @@ fn final_receipt_conflict() -> OrchestrationError {
 }
 
 impl OrchestrationStore {
-    /// Internal receipt boundary for a provider's verified final turn total.
-    /// Exit and cost evidence are independent and may arrive in either order.
-    /// Same-ID corrections are monotonic and remain durable across restart.
+    #[cfg(test)]
+    /// Exercise the legacy direct evidence path with a single atomic invoice.
     pub(super) fn record_verified_fenced_turn_cost(
         &mut self,
         proof: &VerifiedFencedTurnCost<'_>,
@@ -127,7 +126,21 @@ impl OrchestrationStore {
         if self.conn.is_autocommit() {
             return self.atomic(|s| s.record_verified_fenced_turn_cost(proof, now));
         }
-        if proof.revision <= 0
+        self.bind_verified_fenced_turn_cost(proof, now)?;
+        self.reconcile_dispatch_budgets_from_ledger(proof.dispatch, now)
+    }
+
+    /// Internal receipt boundary for a provider's verified final turn total.
+    /// Exit and cost evidence are independent and may arrive in either order.
+    /// Require a containing transaction. Its owner reconciles all affected
+    /// dispatches once, after the complete set of signed revisions is bound.
+    pub(super) fn bind_verified_fenced_turn_cost(
+        &mut self,
+        proof: &VerifiedFencedTurnCost<'_>,
+        now: i64,
+    ) -> Result<(), OrchestrationError> {
+        if self.conn.is_autocommit()
+            || proof.revision <= 0
             || now < 0
             || [
                 proof.dispatch,
@@ -191,7 +204,7 @@ impl OrchestrationStore {
                 return Err(final_receipt_conflict());
             }
             if revision == proof.revision {
-                return self.reconcile_dispatch_budgets_from_ledger(proof.dispatch, now);
+                return Ok(());
             }
         }
         self.conn.execute(
@@ -203,7 +216,7 @@ impl OrchestrationStore {
             params![proof.dispatch,proof.reservation_turn,proof.provider,proof.native_session,proof.native_turn,
                 proof.receipt_id,proof.revision,proof.amount_nano.to_string(),now],
         ).map_err(|e|store_err("persist final turn cost",e))?;
-        self.reconcile_dispatch_budgets_from_ledger(proof.dispatch, now)
+        Ok(())
     }
 
     fn confirmed_turn_cost(
@@ -662,7 +675,34 @@ impl OrchestrationStore {
         if self.conn.is_autocommit() {
             return self.atomic(|s| s.reconcile_dispatch_budgets_from_ledger(dispatch_id, now));
         }
+        self.reconcile_dispatch_batch([dispatch_id], now)
+            .map(|_| ())
+    }
+
+    pub(super) fn reconcile_dispatch_batch<'a>(
+        &mut self,
+        dispatches: impl IntoIterator<Item = &'a str>,
+        now: i64,
+    ) -> Result<BTreeSet<String>, OrchestrationError> {
+        if self.conn.is_autocommit() {
+            return Err(invalid_ledger());
+        }
         let mut touched = BTreeSet::new();
+        for dispatch in dispatches {
+            self.reconcile_budget_rows(dispatch, now, &mut touched)?;
+        }
+        for scope in &touched {
+            self.check_budget_warning(scope, now)?;
+        }
+        Ok(touched)
+    }
+
+    fn reconcile_budget_rows(
+        &mut self,
+        dispatch_id: &str,
+        now: i64,
+        touched: &mut BTreeSet<String>,
+    ) -> Result<(), OrchestrationError> {
         let state: Option<String> = self
             .conn
             .query_row(
@@ -736,9 +776,6 @@ impl OrchestrationStore {
                     .map_err(|e| store_err("wake reconciled budget", e))?;
             }
             touched.insert(scope);
-        }
-        for scope in touched {
-            self.check_budget_warning(&scope, now)?;
         }
         Ok(())
     }

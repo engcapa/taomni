@@ -11,6 +11,7 @@ import type {
   OrchestrationTask,
 } from "../../lib/orchestration/ipc";
 import { directoryExample, importExample, resumeFixture, usageImportStatus } from "./orchestrationImport";
+import { billingBatchFixture } from "./orchestrationBatch";
 import { indexFixture } from "./orchestrationIndex";
 import { checkpointFixture } from "./orchestrationCheckpoint";
 import { artifactFixture } from "./orchestrationArtifacts";
@@ -247,6 +248,7 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
   if (cmd === "orchestration_provider_accounts") return accountFixture(args, state.generation) as T;
   if (cmd === "orchestration_document_recover") throw new Error("Native recovery required");
   if (cmd === "orchestration_document_history") return documentHistoryFixture(args, state.generation) as T;
+  if (cmd === "orchestration_billing_batch") return billingBatchFixture(args, state) as T;
   if (cmd === "orchestration_billing_history") return billingHistoryFixture(args, state.generation) as T;
   if (cmd === "orchestration_cli_receipt") return localReceiptFixture(args) as T;
   if (cmd === "orchestration_cli") return cliFixture(args) as T;
