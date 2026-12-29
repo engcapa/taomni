@@ -11,7 +11,9 @@ pub(crate) fn init_schema(conn: &Connection) -> Result<()> {
       link_target TEXT NOT NULL CHECK(link_target IN ('ask','system','plugin')),
       migration TEXT NOT NULL CHECK(migration IN ('migrated','no-source','conflict','invalid','unreadable')),
       link_warning INTEGER NOT NULL CHECK(link_warning IN(0,1)));")?;
-    super::link_choice::init_schema(conn)
+    super::link_choice::init_schema(conn)?;
+    super::script_choice::init_schema(conn)?;
+    super::transition::init_schema(conn)
 }
 
 /// Only the physical singleton in the main database is authoritative. An
@@ -146,6 +148,8 @@ pub(crate) fn initialize_once(
         return Err(InitializeError::LegacyUnreadable);
     }
     super::link_choice::adopt_pending(&tx, &mut policy)?;
+    super::script_choice::adopt_pending(&tx, &mut policy)?;
+    super::transition::consume(&tx)?;
     let changed = tx.execute(
         "INSERT INTO main.core_document_preferences
          (id, schema_version, revision, scripts, link_target, migration, link_warning)

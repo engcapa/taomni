@@ -594,6 +594,7 @@ pub(super) fn handles(command: &str) -> bool {
         command,
         "viewer_stat"
             | "core_web_link"
+            | "core_document_policy"
             | "viewer_local_html_cancel_grant"
             | "viewer_tiff_preview"
             | "viewer_archive_list"
@@ -635,6 +636,7 @@ pub(super) fn handle(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
     let handler: fn(tauri::ipc::Invoke<tauri::Wry>) -> bool = tauri::generate_handler![
         crate::commands::viewer::viewer_stat,
         crate::links::ipc::core_web_link,
+        crate::viewer::local_html_policy::ipc::core_document_policy,
         crate::commands::viewer::viewer_local_html_cancel_grant,
         crate::commands::viewer::viewer_tiff_preview,
         crate::commands::viewer::viewer_archive_list,

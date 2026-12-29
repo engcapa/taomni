@@ -62,6 +62,9 @@ pub(crate) fn omit_legacy_snapshot_rows(snapshot: &Connection) -> Result<(), Str
         "browser_preferences",
         "browser_bookmarks",
         "browser_download_display",
+        // The queued renderer observation belongs only to the originating
+        // profile generation. Explicit Core script/link choices are separate.
+        "core_document_upgrade_input",
     ] {
         let kind: Option<String> = tx
             .query_row(

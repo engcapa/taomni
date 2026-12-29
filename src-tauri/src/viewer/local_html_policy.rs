@@ -1,6 +1,7 @@
 //! Core-owned document policies, independent of legacy Browser runtime.
 //! Startup binds an existing revision only. Legacy reads require exclusive
 //! ownership after the legacy writers have stopped.
+pub(crate) mod ipc;
 pub(crate) mod legacy_catalog;
 pub(crate) mod legacy_source;
 pub(crate) mod link_choice;
@@ -9,7 +10,9 @@ pub(crate) mod maintenance;
 mod profile_tests;
 mod runtime;
 mod scalar;
+mod script_choice;
 mod storage;
+pub(crate) mod transition;
 pub(crate) use runtime::offline_owner;
 pub(crate) use scalar::read_legacy_row;
 pub(crate) use storage::{

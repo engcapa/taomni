@@ -1,7 +1,9 @@
 //! First migration runs outside the shared desktop runtime. The trusted
 //! coordinator supplies scalar renderer evidence, never a database name or
 //! arbitrary identity path. Normal startup binds existing rows separately.
-use super::{Evidence, InitializeError, Marker, Policy, init_schema, legacy_source};
+#[cfg(test)]
+use super::{Evidence, Marker, Policy, legacy_source};
+use super::{InitializeError, init_schema};
 use crate::{
     backup::restore::{JOURNAL_FILE, RESTORE_INTENT_FILE},
     runtime::paths::ProfilePaths,
@@ -23,6 +25,12 @@ pub(crate) enum MaintenanceError {
     Initialize(#[from] InitializeError),
 }
 
+impl From<rusqlite::Error> for MaintenanceError {
+    fn from(error: rusqlite::Error) -> Self {
+        Self::Initialize(InitializeError::Database(error))
+    }
+}
+
 fn pending(data: &Path) -> Result<bool, MaintenanceError> {
     // An unreadable or dangling marker is never equivalent to absence.
     for name in [RESTORE_INTENT_FILE, JOURNAL_FILE] {
@@ -42,10 +50,22 @@ fn pending(data: &Path) -> Result<bool, MaintenanceError> {
 /// Acquiring both locks is required even for a single-process caller. Old
 /// binaries know only the mode lock. The shared runtime must never drop its
 /// own leases to force this operation through.
+#[cfg(test)]
 pub(crate) fn initialize_quiescent_profile(
     paths: &ProfilePaths,
     frontend: impl FnOnce() -> (Evidence<Marker>, Evidence<bool>),
 ) -> Result<Policy, MaintenanceError> {
+    quiescent(paths, |db, locked| {
+        Ok(legacy_source::initialize_from_profile(
+            db, locked, frontend,
+        )?)
+    })
+}
+
+pub(super) fn quiescent<T>(
+    paths: &ProfilePaths,
+    under_locks: impl FnOnce(&mut Connection, &ProfilePaths) -> Result<T, MaintenanceError>,
+) -> Result<T, MaintenanceError> {
     let unavailable = |_| MaintenanceError::Unavailable;
     if paths.browser_partition.is_some() {
         return Err(MaintenanceError::Unavailable);
@@ -77,11 +97,7 @@ pub(crate) fn initialize_quiescent_profile(
         .map_err(|_| MaintenanceError::Unavailable)?;
     init_schema(&db).map_err(InitializeError::from)?;
     let locked_paths = ProfilePaths::isolated(data);
-    Ok(legacy_source::initialize_from_profile(
-        &mut db,
-        &locked_paths,
-        frontend,
-    )?)
+    under_locks(&mut db, &locked_paths)
 }
 
 fn lease_error(error: taomni_profile_locks::LeaseError) -> MaintenanceError {

@@ -30,6 +30,10 @@ pub struct CoreState {
 }
 
 impl CoreState {
+    // 01G removes the legacy Browser runtime and its preference writers
+    // together. Until then neither application mode may run first migration.
+    pub(crate) const LEGACY_DOCUMENT_WRITERS_ACTIVE: bool = true;
+
     pub(crate) fn new(
         paths: ProfilePaths,
         db: rusqlite::Connection,
