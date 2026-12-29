@@ -12,6 +12,7 @@ mod parent;
 pub use parent::{
     inspect_restore_parents, list_restore_parents_offline, review_committed_agent_member,
     review_published_agent_member, review_restore_parent_acl, review_rotating_agent_member,
+    review_uncommitted_agent_member,
 };
 
 // FILE_BASIC_INFO also records metadata-only changes. Returning to the

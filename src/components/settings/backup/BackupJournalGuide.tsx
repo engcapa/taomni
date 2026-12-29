@@ -1,10 +1,11 @@
-// A committed journal can prevent the desktop from starting. Explain the
+// A restore journal can prevent the desktop from starting. Explain the
 // standalone offline path without collecting a pathname, token or receipt.
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { useT } from "../../../lib/i18n";
 import { Button } from "../../ui/Button";
 import { BackupPublishedGuide } from "./BackupPublishedGuide";
 import { BackupRotationGuide } from "./BackupRotationGuide";
+import { BackupUncommittedGuide } from "./BackupUncommittedGuide";
 
 export function BackupJournalGuide() {
   const t = useT();
@@ -51,13 +52,16 @@ export function BackupJournalGuide() {
               <option value="before">{t("orchestration.rotationBefore")}</option>
               <option value="partial">{t("orchestration.rotationPartial")}</option>
               <option value="published">{t("orchestration.publicationFinished")}</option>
+              <option value="uncommitted">{t("orchestration.uncommittedPhase")}</option>
             </select>
           </label>
-          <p>{t(phase === "published" ? "orchestration.publicationScope"
+          <p>{t(phase === "uncommitted" ? "orchestration.uncommittedScope"
+            : phase === "published" ? "orchestration.publicationScope"
             : phase === "partial" ? "orchestration.rotationScope" : "orchestration.journalScope")}</p>
           <p className="text-ui-warning" data-testid="backup-journal-trust">{t("orchestration.journalTrust")}</p>
           <p>{t("orchestration.journalPreview")}</p>
-          {phase === "published" ? <BackupPublishedGuide /> : phase === "partial" ? <BackupRotationGuide /> : (
+          {phase === "uncommitted" ? <BackupUncommittedGuide />
+            : phase === "published" ? <BackupPublishedGuide /> : phase === "partial" ? <BackupRotationGuide /> : (
             <>
               <code className="block select-text break-all" data-testid="backup-journal-command">
                 {'taomni-cli orchestration profile-privacy --agent-journal-members --profile-dir "<data-directory>" --json'}

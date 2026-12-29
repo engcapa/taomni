@@ -15,6 +15,8 @@ mod restore_parent;
 mod rotating_member;
 #[path = "profile_staging.rs"]
 mod staging;
+#[path = "profile_uncommitted_member.rs"]
+mod uncommitted_member;
 
 fn parse(args: &[String]) -> Option<(&str, Option<&str>)> {
     let (path, review) = match args {
@@ -43,6 +45,14 @@ fn failure(code: &str, status: u8) -> ExitCode {
 }
 
 pub(super) fn run(args: &[String]) -> ExitCode {
+    if args.first().is_some_and(|v| {
+        matches!(
+            v.as_str(),
+            "--agent-uncommitted-members" | "--agent-uncommitted-member"
+        )
+    }) {
+        return uncommitted_member::run(args);
+    }
     if args.first().is_some_and(|v| {
         matches!(
             v.as_str(),

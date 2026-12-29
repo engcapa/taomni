@@ -217,6 +217,28 @@ fn staged(intent: Intent) -> Option<BTreeMap<&'static str, (String, u64)>> {
 }
 
 pub(crate) fn parse(profile: &Path, state: &[u8], intent: &[u8], journal: &[u8]) -> Option<Plan> {
+    parse_phase(profile, state, intent, journal, true)
+}
+
+// An uncommitted document is never admitted by any rotation entry point.
+// The offline owner must also prove every current preimage, not merely
+// the journal bit, before a single numbered member can be selected.
+pub(crate) fn parse_uncommitted(
+    profile: &Path,
+    state: &[u8],
+    intent: &[u8],
+    journal: &[u8],
+) -> Option<Plan> {
+    parse_phase(profile, state, intent, journal, false)
+}
+
+fn parse_phase(
+    profile: &Path,
+    state: &[u8],
+    intent: &[u8],
+    journal: &[u8],
+    committed: bool,
+) -> Option<Plan> {
     if state.len() > STATE_LIMIT || intent.len() > CONTROL_LIMIT || journal.len() > CONTROL_LIMIT {
         return None;
     }
@@ -225,7 +247,7 @@ pub(crate) fn parse(profile: &Path, state: &[u8], intent: &[u8], journal: &[u8])
     let stage = staged(serde_json::from_slice(intent).ok()?)?;
     let rotation = journal.agent_copies;
     let id = rotation.directory.strip_prefix("restore-")?;
-    if !journal.committed
+    if journal.committed != committed
         || !journal.plugin_owners.is_empty()
         || !valid_id(id)
         || state.format_version != 1
@@ -265,7 +287,10 @@ pub(crate) fn parse(profile: &Path, state: &[u8], intent: &[u8], journal: &[u8])
             numbered.insert(ordinal as u32, Saved { name, sha256 });
         }
     }
-    if !present.contains(MEMBERS[0])
+    // The uncommitted mode admits only families with a saved primary.
+    // Complete absence cannot attest which version a restore would replace.
+    if (!committed && stage.keys().any(|name| !present.contains(name)))
+        || !present.contains(MEMBERS[0])
         || [SESSION, NOTES].into_iter().any(|family| {
             !present.contains(family[0]) && family[1..].iter().any(|name| present.contains(name))
         })
@@ -278,6 +303,43 @@ pub(crate) fn parse(profile: &Path, state: &[u8], intent: &[u8], journal: &[u8])
         previous: rotation.previous,
         numbered,
     })
+}
+
+impl Plan {
+    /// Validate the complete original role set against independently
+    /// pinned current files. Missing ordinals include every absent sidecar.
+    /// The active names come from fixed SQLite families, never JSON paths.
+    pub(crate) fn matching_active(
+        &self,
+        mut matches: impl FnMut(&'static str, Option<&str>) -> bool,
+    ) -> Option<(usize, usize)> {
+        let mut originals = self
+            .numbered
+            .values()
+            .map(|v| (v.name, v.sha256.as_str()))
+            .collect::<BTreeMap<_, _>>();
+        if originals.len() != self.numbered.len() || !self.stage.contains_key(MEMBERS[0]) {
+            return None;
+        }
+        let mut absent = 0;
+        for family in [MEMBERS, SESSION, NOTES] {
+            if !self.stage.contains_key(family[0]) {
+                continue;
+            }
+            if !originals.contains_key(family[0]) {
+                return None;
+            }
+            for name in family {
+                let expected = originals.remove(name);
+                if !matches(name, expected) {
+                    return None;
+                }
+                absent += usize::from(expected.is_none());
+            }
+        }
+        let files = self.numbered.len();
+        (originals.is_empty() && files + absent == self.stage.len() * 4).then_some((files, absent))
+    }
 }
 
 #[path = "rotation_progress.rs"]

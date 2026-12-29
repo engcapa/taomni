@@ -62,15 +62,11 @@ fn run(mismatched_generation: bool, partial: bool) {
     run_until(mismatched_generation, partial, None)
 }
 
-// An explicit publication stop tests the real producer first before,
-// then after, its additional desktop compatibility copies.
-fn run_until(mismatched_generation: bool, has_prior: bool, after_compatibility: Option<bool>) {
-    let published = after_compatibility.is_some();
-    let (temp, profile) = root();
-    let owner = ProfileRoot::prepare(&profile).unwrap();
-    let mode = LegacyDesktopLease::try_acquire(&owner).unwrap();
-    let exclusive = ProfileRestoreLease::try_acquire(&owner).unwrap();
-    let epoch = generation::current(&profile).unwrap();
+fn staged_fixture(
+    temp: &tempfile::TempDir,
+    profile: &Path,
+    has_prior: bool,
+) -> (PathBuf, PathBuf, Option<String>) {
     let path = profile.join(DATABASE);
     let mut current = OrchestrationStore::open(&path, "live").unwrap();
     current.save_max_concurrent_slots(4).unwrap();
@@ -120,7 +116,20 @@ fn run_until(mismatched_generation: bool, has_prior: bool, after_compatibility: 
         old.backup_to_path(&first).unwrap();
         file_sha256(&first).unwrap()
     });
-    stage_restore_to_dir(&profile, &archive, None).unwrap();
+    stage_restore_to_dir(profile, &archive, None).unwrap();
+    (path, desktop, prior)
+}
+
+// An explicit publication stop tests the real producer first before,
+// then after, its additional desktop compatibility copies.
+fn run_until(mismatched_generation: bool, has_prior: bool, after_compatibility: Option<bool>) {
+    let published = after_compatibility.is_some();
+    let (temp, profile) = root();
+    let owner = ProfileRoot::prepare(&profile).unwrap();
+    let mode = LegacyDesktopLease::try_acquire(&owner).unwrap();
+    let exclusive = ProfileRestoreLease::try_acquire(&owner).unwrap();
+    let epoch = generation::current(&profile).unwrap();
+    let (path, desktop, prior) = staged_fixture(&temp, &profile, has_prior);
 
     if let Some(after) = after_compatibility {
         if after {
@@ -406,3 +415,6 @@ fn run_until(mismatched_generation: bool, has_prior: bool, after_compatibility: 
     assert!(review_rotating_agent_member(&profile, None, |_, _, _| panic!("no journal")).is_err());
     assert!(review_committed_agent_member(&profile, None, |_, _| panic!("no journal")).is_err());
 }
+
+#[path = "uncommitted_member_tests.rs"]
+mod uncommitted;

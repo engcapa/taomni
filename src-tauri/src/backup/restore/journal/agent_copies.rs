@@ -95,7 +95,7 @@ fn ordered<'a>(
     Ok([primary?, wal?, shm?, journal?])
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, test))]
 const BLOCKED: &str = concat!(
     "Cannot verify a numbered Agent recovery file. Keep the original journal, intent, backups and staging. ",
     "Close all Taomni instances. To check for eligible read sharing offline, run ",
@@ -106,21 +106,46 @@ const BLOCKED: &str = concat!(
     "Never approve unknown or writable history."
 );
 
-// A blocked shared file must be detected before recover_restore can
-// replace missing or mismatched generation evidence in the original
-// journal. The actual rotation still verifies each digest before use.
+#[cfg(any(windows, test))]
+const ROLLBACK_BLOCKED: &str = concat!(
+    "Cannot verify a numbered Agent rollback file. The original journal is uncommitted. ",
+    "Keep the original instruction, journal, staging and every backup. Close all Taomni instances. ",
+    "For a complete match with the original active files only, check ",
+    "taomni-cli orchestration profile-privacy --agent-uncommitted-members --profile-dir \"<absolute-path>\" --json. ",
+    "Stop if active files changed or any ownership or access history is uncertain."
+);
+
+// Newer journals use canonical numbered copies for rollback and rotation.
+// Check readability before recover_restore can replace the original generation.
+// The ordinary rollback must still allow a partially replaced active family.
+// Only the separate offline ACL approval requires every current preimage.
 #[cfg(windows)]
-pub(super) fn check_committed_permissions(root: &Path, journal: &RestoreJournal) -> Result<()> {
-    let Some(plan) = journal.agent_copies.as_ref().filter(|_| journal.committed) else {
+pub(super) fn check_numbered_permissions(root: &Path, journal: &RestoreJournal) -> Result<()> {
+    let Some(plan) = journal.agent_copies.as_ref() else {
         return Ok(());
     };
     let safety = plan.safety(root)?;
     let _parent = Directory::open(safety.parent().ok_or(ERROR)?)?;
     let saved = Directory::open(&safety)?;
-    for entry in ordered(root, &safety, &journal.entries)? {
-        match saved.member(&entry.saved) {
+    preflight(root, &safety, &journal.entries, journal.committed, |path| {
+        saved.member(path)
+    })
+}
+
+#[cfg(any(windows, test))]
+fn preflight(
+    root: &Path,
+    safety: &Path,
+    rows: &[RollbackEntry],
+    committed: bool,
+    mut present: impl FnMut(&Path) -> Result<bool>,
+) -> Result<()> {
+    for entry in ordered(root, safety, rows)? {
+        match present(&entry.saved) {
             Ok(found) if found == entry.existed => {}
-            Err(_) if entry.existed => return Err(BLOCKED.into()),
+            Err(_) if entry.existed => {
+                return Err(if committed { BLOCKED } else { ROLLBACK_BLOCKED }.into());
+            }
             _ => return Err(ERROR.into()),
         }
     }
@@ -155,6 +180,8 @@ pub(super) fn desktop_copies<'a>(
 // production boundary. No hook is present in shipping builds.
 #[cfg(all(windows, test))]
 std::thread_local! {
+    pub(super) static INTERRUPT_UNCOMMITTED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    pub(super) static INTERRUPT_FIRST_FILE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     pub(super) static INTERRUPT_ONCE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     pub(super) static INTERRUPT_AFTER_MOVE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     pub(super) static INTERRUPT_AFTER_PUBLISH: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
@@ -254,6 +281,46 @@ mod tests {
             existed: exists,
             saved_sha256: exists.then(|| "0".repeat(64)),
         }
+    }
+
+    #[test]
+    fn r651_preflight_keeps_rollback_and_rotation_guidance_exclusive_and_resolves_every_role_first()
+    {
+        let root = Path::new("owner");
+        let safety = Path::new("copy");
+        let mut rows = [
+            row("notes.db", 0, true),
+            row("notes.db-journal", 1, false),
+            row("notes.db-shm", 2, false),
+            row("notes.db-wal", 3, false),
+            row(MEMBERS[0], 4, true),
+            row(MEMBERS[3], 5, false),
+            row(MEMBERS[2], 6, false),
+            row(MEMBERS[1], 7, true),
+        ];
+        for committed in [false, true] {
+            let mut checked = Vec::new();
+            preflight(root, safety, &rows, committed, |path| {
+                checked.push(path.to_owned());
+                Ok(path == safety.join("4") || path == safety.join("7"))
+            })
+            .unwrap();
+            assert_eq!(checked, [4, 7, 6, 5].map(|n| safety.join(n.to_string())));
+            let error =
+                preflight(root, safety, &rows, committed, |_| Err("untrusted".into())).unwrap_err();
+            assert_eq!(error.contains("--agent-uncommitted-members"), !committed);
+            assert_eq!(error.contains("--agent-journal-members"), committed);
+            assert!(!error.contains("untrusted"));
+            assert!(preflight(root, safety, &rows, committed, |_| Ok(false)).is_err());
+            assert!(preflight(root, safety, &rows, committed, |_| Ok(true)).is_err());
+        }
+        rows[5].saved = safety.join("05");
+        assert!(
+            preflight(root, safety, &rows, false, |_| panic!(
+                "invalid absent role"
+            ))
+            .is_err()
+        );
     }
 
     #[test]

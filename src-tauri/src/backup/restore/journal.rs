@@ -151,10 +151,10 @@ pub fn apply_pending_restore(app_data: &Path) -> Result<(), String> {
             app_data,
             journal.entries.iter().map(|entry| entry.path.clone()),
         )?;
-        // Never rebind a blocked Windows rotation to a newer generation
+        // Never rebind a blocked Windows rollback or rotation to a new generation
         // before independent offline verification of its original journal.
         #[cfg(windows)]
-        agent_copies::check_committed_permissions(app_data, &journal)?;
+        agent_copies::check_numbered_permissions(app_data, &journal)?;
         journal.profile_generation = Some(crate::runtime::generation::recover_restore(
             app_data,
             journal.profile_generation.as_ref(),
@@ -348,6 +348,12 @@ pub fn apply_pending_restore(app_data: &Path) -> Result<(), String> {
     }
     journal.profile_generation = Some(crate::runtime::generation::begin_restore(app_data)?);
     super::super::control::write_json(&journal_path, &journal)?;
+    #[cfg(all(windows, test))]
+    if agent_copies::INTERRUPT_UNCOMMITTED.with(|stop| stop.replace(false)) {
+        return Err("Hosted interruption before file replacement".into());
+    }
+    #[cfg(all(windows, test))]
+    let mut interrupted = false;
     let apply = (|| -> Result<(), String> {
         for path in &old_plugin_files {
             no_symlink_ancestors(path)?;
@@ -359,6 +365,11 @@ pub fn apply_pending_restore(app_data: &Path) -> Result<(), String> {
                 agent::apply(src, dst, &intent.manifest)?;
             } else {
                 replace_file(src, dst)?;
+            }
+            #[cfg(all(windows, test))]
+            if agent_copies::INTERRUPT_FIRST_FILE.with(|stop| stop.replace(false)) {
+                interrupted = true;
+                return Ok(());
             }
             if dst.parent() == Some(app_data.join("mail-cache").as_path())
                 && dst.extension().is_some_and(|ext| ext == "db")
@@ -404,6 +415,10 @@ pub fn apply_pending_restore(app_data: &Path) -> Result<(), String> {
         }
         Ok(())
     })();
+    #[cfg(all(windows, test))]
+    if interrupted {
+        return Err("Hosted interruption after the first file replacement".into());
+    }
     if let Err(error) = apply {
         rollback(app_data, &journal).map_err(|e| {
             format!("Restore failed ({error}); rollback also failed ({e}); recovery files retained")

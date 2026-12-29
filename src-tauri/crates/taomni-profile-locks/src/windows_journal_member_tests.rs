@@ -302,3 +302,6 @@ mod rotating;
 
 #[path = "windows_published_member_tests.rs"]
 mod published;
+
+#[path = "windows_uncommitted_member_tests.rs"]
+mod uncommitted;

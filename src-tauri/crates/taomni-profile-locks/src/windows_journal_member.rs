@@ -1,5 +1,5 @@
-//! Narrow a single numbered Agent file that prevents finishing a committed
-//! rotation. Never restore, publish, move, clean up or repair the journal.
+//! Narrow a single numbered Agent file during a verified rotation or
+//! matching rollback. Never restore, move, publish or repair the journal.
 //! An ordinary previous-copy or restore-parent review cannot enter here.
 use super::*;
 use crate::committed_journal::{
@@ -42,6 +42,7 @@ fn permitted(name: &str) -> Role {
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Stage {
+    Uncommitted,
     Original,
     Partial,
     Published,
@@ -63,7 +64,7 @@ struct Journal {
 
 impl Journal {
     fn open(path: &Path, phase: Stage) -> io::Result<Self> {
-        let (base, plan) = PinnedProfile::open(path)?;
+        let (base, plan) = PinnedProfile::open(path, phase == Stage::Uncommitted)?;
         let volume = base.volume;
         let staged = Region::open(path.join(STAGED), [], volume)?;
         let databases = Region::open(
@@ -87,13 +88,19 @@ impl Journal {
         // a shared saved member. An empty name never proves origin. Only
         // the private committed journal and complete inputs authorize it.
         let folder = saved.path.join(PREVIOUS);
-        let previous = present(&folder)?
+        // previous-agent is created by finish() only after commit. Even an
+        // empty directory cannot belong to this pre-commit state.
+        let has_previous = present(&folder)?;
+        if phase == Stage::Uncommitted && has_previous {
+            return Err(unsafe_object());
+        }
+        let previous = has_previous
             .then(|| {
                 let names = MEMBERS.into_iter().filter(|_| phase != Stage::Original);
                 Region::open(folder, names, volume)
             })
             .transpose()?;
-        let progress = if phase != Stage::Original {
+        let progress = if matches!(phase, Stage::Partial | Stage::Published) {
             // Both post-move scopes require the original private folder,
             // even when the previous family was empty.
             let archive = previous.as_ref().ok_or_else(unsafe_object)?;
@@ -102,7 +109,7 @@ impl Journal {
             let current = match phase {
                 Stage::Partial => plan.partial_rotation(moved, visible),
                 Stage::Published => plan.published_rotation(moved, visible),
-                Stage::Original => None,
+                Stage::Uncommitted | Stage::Original => None,
             };
             Some(current.ok_or_else(unsafe_object)?)
         } else {
@@ -144,6 +151,7 @@ impl Journal {
 
     fn verify_bytes(&self) -> io::Result<()> {
         let mut left = LIMIT;
+        self.base.verify_active(&self.plan, &mut left)?;
         for (name, (expected, bytes)) in &self.plan.stage {
             let file = item(&self.databases.entries, name)?;
             if size(file)? != *bytes {
@@ -355,7 +363,7 @@ impl Journal {
         }
         let fixed = self.snapshot(Some(n))?;
         // Keep every other handle and directory pinned. Acquire WRITE_DAC
-        // only on this ordinal after both independent declarations, then
+        // only on this ordinal after all independent declarations, then
         // recheck the object ID, previous ACL, ChangeTime and exact bytes.
         let prior = self.entries.remove(&n).ok_or_else(unsafe_object)?;
         drop(prior.file);
@@ -385,6 +393,10 @@ impl Journal {
         Ok(expected)
     }
 }
+
+#[path = "windows_uncommitted_member.rs"]
+mod uncommitted;
+pub use uncommitted::review_uncommitted_agent_member;
 
 /// Only the caller's explicit selection can authorize one DACL change.
 /// The raw evidence includes private ACLs and identities. Hash it locally

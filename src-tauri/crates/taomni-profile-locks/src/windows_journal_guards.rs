@@ -1,8 +1,8 @@
 //! An active journal stays forbidden to all ordinary ACL migration modes.
-//! The separate committed-journal mode pins the original private control
+//! The separate journal review pins the original private control
 //! files and stable state lock without joining or creating a profile.
 use super::*;
-use crate::committed_journal::{CONTROL_LIMIT, STATE_LIMIT, parse};
+use crate::committed_journal::{CONTROL_LIMIT, STATE_LIMIT, parse, parse_uncommitted};
 use std::io::{Read, Seek};
 use zeroize::Zeroizing;
 
@@ -164,11 +164,12 @@ pub(super) struct Profile {
     locks: Region,
     migration: Option<Region>,
     controls: Entries,
+    uncommitted: bool,
     documents: [[u8; 32]; 3],
 }
 
 impl Profile {
-    pub(super) fn open(path: &Path) -> io::Result<(Self, Plan)> {
+    pub(super) fn open(path: &Path, uncommitted: bool) -> io::Result<(Self, Plan)> {
         let owner = Owner::open(path)?;
         let root = &owner.profile.pin;
         let volume = identified(&root.dir.handle, true)?.volume_serial_number;
@@ -229,7 +230,12 @@ impl Profile {
         let state = document(item(&controls, PROFILE_STATE)?, STATE_LIMIT)?;
         let intent = document(item(&controls, INTENT)?, CONTROL_LIMIT)?;
         let journal = document(item(&controls, JOURNAL)?, CONTROL_LIMIT)?;
-        let plan = parse(path, &state, &intent, &journal).ok_or_else(unsafe_object)?;
+        let plan = if uncommitted {
+            parse_uncommitted(path, &state, &intent, &journal)
+        } else {
+            parse(path, &state, &intent, &journal)
+        }
+        .ok_or_else(unsafe_object)?;
         let mut fresh = Vec::new();
         records(root, &controls, volume, &mut fresh)?;
         if fresh != initial {
@@ -243,15 +249,37 @@ impl Profile {
             locks,
             migration,
             controls,
+            uncommitted,
             documents,
         };
         result.check()?;
         Ok((result, plan))
     }
 
+    /// The controls include exclusive handles to the local SQLite families.
+    /// Re-read them inside the same byte budget as the other copies.
+    pub(super) fn verify_active(&self, plan: &Plan, left: &mut u64) -> io::Result<()> {
+        if !self.uncommitted {
+            return Ok(());
+        }
+        plan.matching_active(|name, expected| match (self.controls.get(name), expected) {
+            (Some(None), None) => true,
+            (Some(Some(entry)), Some(sha)) => {
+                verify_hash(&entry.file, sha, left, name.ends_with(".db")).is_ok()
+            }
+            _ => false,
+        })
+        .ok_or_else(unsafe_object)?;
+        Ok(())
+    }
+
     pub(super) fn check(&self) -> io::Result<Vec<u8>> {
         self.owner.check()?;
-        let mut out = b"taomni.agent.committed-journal.v1\0".to_vec();
+        let mut out = if self.uncommitted {
+            b"taomni.agent.uncommitted-matching-journal.v1\0".to_vec()
+        } else {
+            b"taomni.agent.committed-journal.v1\0".to_vec()
+        };
         append_entry(&mut out, ".", Some(&self.owner.profile.proof));
         stamp(&mut out, &self.owner.profile.pin.dir.handle)?;
         out.extend_from_slice(&(self.owner.ancestors.len() as u64).to_le_bytes());

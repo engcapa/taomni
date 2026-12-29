@@ -13944,6 +13944,42 @@ controls:
   selector: '[data-testid="backup-journal-phase"]'
   kind: interactive
   optional: true
+- id: backup-uncommitted-guide
+  selector: '[data-testid="backup-uncommitted-guide"]'
+  kind: display
+  optional: true
+- id: backup-uncommitted-command
+  selector: '[data-testid="backup-uncommitted-command"]'
+  kind: display
+  optional: true
+- id: backup-uncommitted-result
+  selector: '[data-testid="backup-uncommitted-result"]'
+  kind: interactive
+  optional: true
+- id: backup-uncommitted-families
+  selector: '[data-testid="backup-uncommitted-families"]'
+  kind: interactive
+  optional: true
+- id: backup-uncommitted-matched
+  selector: '[data-testid="backup-uncommitted-matched"]'
+  kind: interactive
+  optional: true
+- id: backup-uncommitted-absent
+  selector: '[data-testid="backup-uncommitted-absent"]'
+  kind: interactive
+  optional: true
+- id: backup-uncommitted-mismatch
+  selector: '[data-testid="backup-uncommitted-mismatch"]'
+  kind: display
+  optional: true
+- id: backup-uncommitted-confirm
+  selector: '[data-testid="backup-uncommitted-confirm"]'
+  kind: interactive
+  optional: true
+- id: backup-uncommitted-next
+  selector: '[data-testid="backup-uncommitted-next"]'
+  kind: display
+  optional: true
 - id: backup-published-guide
   selector: '[data-testid="backup-published-guide"]'
   kind: display
@@ -20548,6 +20584,8 @@ R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013
 R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中断回滚、原 WAL 保留和冻结历史。完整归档、三端重启与 Windows 句柄需要相同版本的原生回执。
 
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
+
+R651–R655 的 TC-AGENT-161 核对 Windows 原未提交日志、现用原件完全匹配时的单个 Agent 编号文件保护，覆盖各库存在和缺失数、独立核实、拒绝、重读与正常启动回滚。真实 NTFS、CLI、账号历史与两次重启另须匹配的托管证据。
 
 R646–R650 的 TC-AGENT-160 逐次确认 Windows 和 macOS 的离线追问，核对草稿、撤回、原程序和任务、回执丢失与轮次上限。需要在真实专用进程中核对预算、执行槽、原物理会话、撤权和实际交付。
 
