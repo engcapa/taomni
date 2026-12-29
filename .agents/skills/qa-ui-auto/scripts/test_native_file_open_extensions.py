@@ -357,7 +357,7 @@ class MarkdownNativeArtifactsTests(unittest.TestCase):
             session=SimpleNamespace(application='/tmp/taomni.exe', execute=lambda _script: True),
         )
         ctx.case_dir.mkdir(parents=True, exist_ok=True)
-        fake_completed = SimpleNamespace(returncode=0, stdout='{"pid":42,"window":99,"transport":"Windows OS Ctrl+V"}', stderr='')
+        fake_completed = SimpleNamespace(returncode=0, stdout='{"pid":42,"window":99,"transport":"Windows OS Ctrl+V","osInputsAccepted":4}', stderr='')
         with patch('qa_ui_auto.native_paste.platform.system', return_value='Windows'), \
              patch('qa_ui_auto.native_paste.subprocess.run', return_value=fake_completed) as run_mock:
             result = native_paste.run(ctx, {'selector': '[data-testid="markdown-editor"] .cm-content'})
@@ -365,7 +365,7 @@ class MarkdownNativeArtifactsTests(unittest.TestCase):
         run_mock.assert_called_once()
         self.assertEqual(run_mock.call_args.kwargs['env']['QA_EDIT_KEY'], 'v')
         records = [json.loads(line) for line in (ctx.case_dir / 'native-paste.jsonl').read_text().splitlines()]
-        self.assertEqual(records, [{'selector': '[data-testid="markdown-editor"] .cm-content', 'syntheticClipboardEvent': False, 'passed': True, 'pid': 42, 'window': 99, 'transport': 'Windows OS Ctrl+V'}])
+        self.assertEqual(records, [{'selector': '[data-testid="markdown-editor"] .cm-content', 'syntheticClipboardEvent': False, 'passed': True, 'pid': 42, 'window': 99, 'transport': 'Windows OS Ctrl+V', 'osInputsAccepted': 4}])
 
 
 if __name__=='__main__':unittest.main()

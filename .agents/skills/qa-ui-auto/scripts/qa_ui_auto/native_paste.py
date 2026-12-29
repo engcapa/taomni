@@ -90,6 +90,78 @@ public static class QaPaste {
   }
   return false;
  }
+ // KEYBDINPUT and MOUSEINPUT share the Win32 INPUT union. Retain native
+ // pointer alignment so cbSize is correct for a 32- or 64-bit helper.
+ [StructLayout(LayoutKind.Sequential)]
+ struct Mouse { public int x,y; public uint data,flags,time; public UIntPtr extra; }
+ [StructLayout(LayoutKind.Sequential)]
+ struct Keyboard { public ushort vk,scan; public uint flags,time; public UIntPtr extra; }
+ [StructLayout(LayoutKind.Explicit)]
+ struct Payload {
+  [FieldOffset(0)] public Mouse mouse;
+  [FieldOffset(0)] public Keyboard keyboard;
+ }
+ [StructLayout(LayoutKind.Sequential)]
+ struct Input { public uint type; public Payload data; }
+ [StructLayout(LayoutKind.Sequential)]
+ struct GuiInfo {
+  public uint size,flags;
+  public IntPtr active,focus,capture,menu,move,caret;
+  public int left,top,right,bottom;
+ }
+ [DllImport("user32.dll")] static extern bool GetGUIThreadInfo(uint thread,ref GuiInfo info);
+ [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr hwnd,uint flags);
+ [DllImport("user32.dll")] static extern uint MapVirtualKey(uint code,uint map);
+ [DllImport("user32.dll",SetLastError=true)] static extern uint SendInput(uint count, Input[] data, int size);
+ static Input KeyDown(byte vk) {
+  var press=new Input();
+  press.type=1;
+  press.data.keyboard.vk=vk;
+  press.data.keyboard.scan=(ushort)MapVirtualKey(vk,0);
+  return press;
+ }
+ static Input KeyUp(byte vk) {
+  var release=KeyDown(vk);
+  release.data.keyboard.flags=2;
+  return release;
+ }
+ static IntPtr FocusedChild(IntPtr hwnd,int pid) {
+  uint actual;
+  if(GetForegroundWindow()!=hwnd || IsIconic(hwnd) ||
+     GetWindowThreadProcessId(hwnd,out actual)==0 || actual!=(uint)pid) return IntPtr.Zero;
+  var gui=new GuiInfo();
+  gui.size=(uint)Marshal.SizeOf(typeof(GuiInfo));
+  if(!GetGUIThreadInfo(0,ref gui) || gui.active!=hwnd || gui.focus==IntPtr.Zero ||
+     GetAncestor(gui.focus,2)!=hwnd) return IntPtr.Zero;
+  return gui.focus;
+ }
+ public static uint Accepted {get; private set;}
+ static void Edit(IntPtr hwnd,int pid,byte key) {
+  var chord=new Input[]{KeyDown(0x11),KeyDown(key),KeyUp(key),KeyUp(0x11)};
+  int size=Marshal.SizeOf(typeof(Input));
+  var before=FocusedChild(hwnd,pid);
+  // Foreground activation can return before the WebView has keyboard focus.
+  // Wait only for stable ownership, with no edit during this interval.
+  for(int check=0;check<20;check++) {
+   System.Threading.Thread.Sleep(25);
+   var current=FocusedChild(hwnd,pid);
+   if(current!=IntPtr.Zero && current==before) {
+    uint accepted=SendInput(4, chord, size);
+    if(accepted!=4) {
+     // Never retry the command. Release only presses Windows already took.
+     if(accepted>0 && FocusedChild(hwnd,pid)==current) {
+      var up=accepted==2 ? new Input[]{KeyUp(key),KeyUp(0x11)} : new Input[]{KeyUp(0x11)};
+      SendInput((uint)up.Length,up,size);
+     }
+     throw new Exception("Windows accepted "+accepted+" of 4 QA keyboard inputs");
+    }
+    Accepted=accepted;
+    return;
+   }
+   before=current;
+  }
+  throw new Exception("QA editor window lost keyboard focus");
+ }
  public static long Run(int pid, byte key) {
   using(var process=Process.GetProcessById(pid)) {
    var hwnd=FindTargetWindow(process);
@@ -100,9 +172,7 @@ public static class QaPaste {
     if(fg!=IntPtr.Zero) GetWindowThreadProcessId(fg,out fgPid);
     throw new Exception("QA window not foreground (target=" + hwnd.ToInt64() + ", fg=" + fg.ToInt64() + ", fgPid=" + fgPid + ")");
    }
-   keybd_event(0x11,0,0,UIntPtr.Zero);
-   try { keybd_event(key,0,0,UIntPtr.Zero); keybd_event(key,0,2,UIntPtr.Zero); }
-   finally { keybd_event(0x11,0,2,UIntPtr.Zero); }
+   Edit(hwnd,pid,key);
    return hwnd.ToInt64();
   }
  }
@@ -113,7 +183,7 @@ $owners=@(Get-Process | Where-Object { try { $_.Path -eq $application } catch { 
 if($owners.Count -ne 1){throw 'No unique QA executable process'};
 $key=$env:QA_EDIT_KEY.ToUpperInvariant();
 $window=[QaPaste]::Run($owners[0].Id,[byte][char]$key);
-@{pid=$owners[0].Id;window=$window;transport="Windows OS Ctrl+$key"} | ConvertTo-Json -Compress
+@{pid=$owners[0].Id;window=$window;transport="Windows OS Ctrl+$key";osInputsAccepted=[QaPaste]::Accepted} | ConvertTo-Json -Compress
 '''
 
 
@@ -165,10 +235,20 @@ def _editing_key(ctx, args, action, key):
                 argv = ["powershell.exe", "-NoProfile", "-NonInteractive", "-STA", "-Command", WIN]
             else:
                 raise StepError(f"{action}: unsupported OS")
-            result = subprocess.run(argv, env=env, text=True, capture_output=True, timeout=20)
+            options = {"creationflags": 0x08000000} if system == "Windows" else {}
+            result = subprocess.run(argv, env=env, text=True, capture_output=True, timeout=20, **options)
             if result.returncode:
                 raise StepError(f"{action}: " + (result.stderr or result.stdout).strip())
-            observation.update(json.loads(result.stdout))
+            receipt = json.loads(result.stdout)
+            if system == "Windows":
+                if (not isinstance(receipt, dict)
+                        or set(receipt) != {"pid", "window", "transport", "osInputsAccepted"}
+                        or receipt["transport"] != f"Windows OS Ctrl+{key.upper()}"
+                        or any(type(receipt[k]) is not int or receipt[k] <= 0
+                               for k in ("pid", "window", "osInputsAccepted"))
+                        or receipt["osInputsAccepted"] != 4):
+                    raise StepError(f"{action}: incomplete Windows input receipt")
+            observation.update(receipt)
         observation["passed"] = True
         return f"Delivered {observation['transport']} to the focused QA window"
     except Exception as error:
