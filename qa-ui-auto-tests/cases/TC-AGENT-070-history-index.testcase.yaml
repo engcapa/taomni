@@ -1,0 +1,532 @@
+id: TC-AGENT-070
+title: Build, pause, search and delete a run history index with source-specific consent
+description: A browser-only fixture supplies scoped metadata and a delayed page. SQLite, disk, Vault and native window evidence
+  are separate.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 160
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=history-index&historyDelay=1
+- vault_first_run: qa-agent-070
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-run-tools"]'
+- assert_not_visible: '[data-testid="fleet-index-source"]'
+- click: '[data-testid="fleet-index-open"]'
+- assert_text:
+    selector: '[data-testid="fleet-index-status"]'
+    contains: No index yet
+- press:
+    selector: '[data-testid="fleet-index-build"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Run objective
+- click: '[data-testid="confirm-dialog-cancel"]'
+- assert_text:
+    selector: '[data-testid="fleet-index-status"]'
+    contains: No index yet
+- assert_not_visible: '[data-testid="fleet-index-select-objective"]'
+- click: '[data-testid="fleet-index-build"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: run-billing-1
+- click: '[data-testid="confirm-dialog-confirm"]'
+- assert_text:
+    selector: '[data-testid="fleet-index-status"]'
+    contains: Ready · 1 indexed
+- select_option:
+    selector: '[data-testid="fleet-index-source"]'
+    value: tasks
+- click: '[data-testid="fleet-index-build"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: run-billing-1
+- click: '[data-testid="confirm-dialog-confirm"]'
+- assert_text:
+    selector: '[data-testid="fleet-index-status"]'
+    contains: Ready · 3 indexed
+- fill:
+    selector: '[data-testid="fleet-index-query"]'
+    value: payment
+- assert_disabled: '[data-testid="fleet-index-submit"]'
+- click: '[data-testid="fleet-index-select-tasks"]'
+- press:
+    selector: '[data-testid="fleet-index-query"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-index-results"]'
+    contains: T-141
+- click: '[data-testid="fleet-index-select-objective"]'
+- assert_not_visible: '[data-testid="fleet-index-results"]'
+- click: '[data-testid="fleet-index-submit"]'
+- assert_text:
+    selector: '[data-testid="fleet-index-results"]'
+    contains: run-billing-1
+- assert_text:
+    selector: '[data-testid="fleet-index-results"]'
+    contains: T-141
+- fill:
+    selector: '[data-testid="fleet-index-query"]'
+    value: absent
+- click: '[data-testid="fleet-index-submit"]'
+- assert_text:
+    selector: '[data-testid="fleet-index-results"]'
+    contains: No matching records
+- press:
+    selector: '[data-testid="fleet-index-query"]'
+    key: Escape
+- assert_not_visible: '[data-testid="fleet-index-results"]'
+- assert_disabled: '[data-testid="fleet-index-submit"]'
+- assert_visible: '[data-testid="fleet-tools-modal"]'
+- select_option:
+    selector: '[data-testid="fleet-index-source"]'
+    value: events
+- click: '[data-testid="fleet-index-build"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: run-billing-1
+- click: '[data-testid="confirm-dialog-confirm"]'
+- wait_for: '[data-testid="fleet-index-pause"]'
+- click: '[data-testid="fleet-index-pause"]'
+- assert_disabled: '[data-testid="fleet-index-source"]'
+- assert_text:
+    selector: '[data-testid="fleet-index-status"]'
+    contains: Paused · 64 indexed
+- assert_not_visible: '[data-testid="fleet-index-select-events"]'
+- click: '[data-testid="fleet-tools-close"]'
+- click: '[data-testid="fleet-run-tools"]'
+- click: '[data-testid="fleet-index-open"]'
+- select_option:
+    selector: '[data-testid="fleet-index-source"]'
+    value: events
+- assert_text:
+    selector: '[data-testid="fleet-index-status"]'
+    contains: Paused · 64 indexed
+- press:
+    selector: '[data-testid="fleet-index-resume"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-index-status"]'
+    contains: Ready · 65 indexed
+- click: '[data-testid="fleet-index-select-events"]'
+- fill:
+    selector: '[data-testid="fleet-index-query"]'
+    value: task
+- click: '[data-testid="fleet-index-submit"]'
+- assert_text:
+    selector: '[data-testid="fleet-index-results"]'
+    contains: Showing the first 20
+- assert_text:
+    selector: '[data-testid="fleet-index-results"]'
+    contains: '164'
+- click: '[data-testid="fleet-index-forget"]'
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- click: '[data-testid="confirm-dialog-cancel"]'
+- assert_text:
+    selector: '[data-testid="fleet-index-status"]'
+    contains: Ready · 65 indexed
+- click: '[data-testid="fleet-index-forget"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Event types
+- click: '[data-testid="confirm-dialog-confirm"]'
+- assert_text:
+    selector: '[data-testid="fleet-index-status"]'
+    contains: No index yet
+- assert_not_visible: '[data-testid="fleet-index-select-events"]'
+- select_option:
+    selector: '[data-testid="fleet-index-source"]'
+    value: sessions
+- click: '[data-testid="fleet-index-build"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: run-billing-1
+- click: '[data-testid="confirm-dialog-confirm"]'
+- assert_text:
+    selector: '[data-testid="fleet-index-status"]'
+    contains: Ready · 1 indexed
+- click: '[data-testid="fleet-index-select-sessions"]'
+- fill:
+    selector: '[data-testid="fleet-index-query"]'
+    value: Claude
+- press:
+    selector: '[data-testid="fleet-index-query"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-index-results"]'
+    contains: session-141
+- assert_enabled: '[data-testid="fleet-index-select-tasks"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=history-index&historyChanges=1
+- vault_first_run: qa-agent-070
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-run-tools"]'
+- assert_not_visible: '[data-testid="fleet-index-source"]'
+- click: '[data-testid="fleet-index-open"]'
+- assert_text:
+    selector: '[data-testid="fleet-index-status"]'
+    contains: No index yet
+- click: '[data-testid="fleet-index-build"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: run-billing-1
+- click: '[data-testid="confirm-dialog-confirm"]'
+- click: '[data-testid="fleet-index-select-objective"]'
+- fill:
+    selector: '[data-testid="fleet-index-query"]'
+    value: payment
+- click: '[data-testid="fleet-index-submit"]'
+- assert_text:
+    selector: '[data-testid="fleet-index-error"]'
+    contains: source or index changed
+- assert_not_visible: '[data-testid="fleet-index-results"]'
+- click: '[data-testid="fleet-index-open"]'
+- assert_text:
+    selector: '[data-testid="fleet-index-status"]'
+    contains: Rebuild to search again
+- click: '[data-testid="fleet-index-build"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: run-billing-1
+- click: '[data-testid="confirm-dialog-confirm"]'
+- assert_text:
+    selector: '[data-testid="fleet-index-status"]'
+    contains: Ready · 1 indexed
+- fill:
+    selector: '[data-testid="fleet-index-query"]'
+    value: payment
+- assert_disabled: '[data-testid="fleet-index-submit"]'
+- click: '[data-testid="fleet-index-select-objective"]'
+- press:
+    selector: '[data-testid="fleet-index-query"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-index-results"]'
+    contains: run-billing-1
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Open only after the owner asks and keep consent scoped to one source.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-SEL-01
+    - UI-DLG-06
+    - UI-I18N-01
+    - UI-FOC-02
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 7
+    - 9
+    - 11
+    - 13
+    - 16
+    - 18
+    - 20
+    - 21
+    - 23
+    checkpoints:
+    - step: 3
+      expectation: The disposable desktop is ready.
+    - step: 5
+      expectation: The sample owner can open the run.
+    - step: 8
+      expectation: The management form stays closed until requested.
+    - step: 10
+      expectation: No source was enrolled automatically.
+    - step: 12
+      expectation: Consent identifies the source.
+    - step: 14
+      expectation: Cancel leaves the source unindexed.
+    - step: 15
+      expectation: No selection is possible after cancellation.
+    - step: 17
+      expectation: The decision names the selected run.
+    - step: 19
+      expectation: One objective is indexed.
+    - step: 22
+      expectation: The decision names the selected run.
+    - step: 24
+      expectation: Task records have a separate index.
+    results:
+    - 3
+    - 5
+    - 8
+    - 10
+    - 12
+    - 14
+    - 15
+    - 17
+    - 19
+    - 22
+    - 24
+  - id: R2
+    requirement: Search by explicit selection, inspect grouped references and clear the field with Escape.
+    ui_standard:
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-INP-01
+    - UI-INP-03
+    - UI-INP-06
+    - UI-INP-07
+    - UI-BTN-04
+    - UI-I18N-01
+    actions:
+    - 25
+    - 27
+    - 28
+    - 30
+    - 32
+    - 35
+    - 36
+    - 38
+    checkpoints:
+    - step: 26
+      expectation: Neither new source is preselected.
+    - step: 29
+      expectation: A keyboard search returns a matching task reference.
+    - step: 31
+      expectation: A changed selection invalidates the earlier matches.
+    - step: 33
+      expectation: The objective is included only after selection.
+    - step: 34
+      expectation: Both selected sources participate in the same query.
+    - step: 37
+      expectation: An empty result is explicit.
+    - step: 39
+      expectation: Escape clears the previous search.
+    - step: 40
+      expectation: An empty search cannot be submitted.
+    - step: 41
+      expectation: The first Escape did not close Run Tools.
+    results:
+    - 26
+    - 29
+    - 31
+    - 33
+    - 34
+    - 37
+    - 39
+    - 40
+    - 41
+  - id: R3
+    requirement: Pause after the in-flight page and explicitly resume the same source on reopen.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-SEL-01
+    - UI-CHK-01
+    - UI-INP-03
+    - UI-INP-07
+    - UI-FOC-02
+    - UI-I18N-01
+    actions:
+    - 42
+    - 43
+    - 45
+    - 47
+    - 51
+    - 52
+    - 53
+    - 54
+    - 56
+    - 58
+    - 59
+    - 60
+    checkpoints:
+    - step: 44
+      expectation: The decision names the selected run.
+    - step: 46
+      expectation: The event build is processing a batch.
+    - step: 48
+      expectation: A pause request keeps ownership until the current page completes.
+    - step: 49
+      expectation: The accepted page persists at a known boundary.
+    - step: 50
+      expectation: Partial indexes are excluded from search.
+    - step: 55
+      expectation: Reopening does not resume a partial job automatically.
+    - step: 57
+      expectation: The final page resumes from the original cursor.
+    - step: 61
+      expectation: The cap is called out.
+    - step: 62
+      expectation: The latest event is in the results.
+    results:
+    - 44
+    - 46
+    - 48
+    - 49
+    - 50
+    - 55
+    - 57
+    - 61
+    - 62
+  - id: R4
+    requirement: Review the destructive action and verify that other sources remain usable.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-DLG-06
+    - UI-FOC-02
+    - UI-SEL-01
+    - UI-CHK-01
+    - UI-I18N-01
+    actions:
+    - 63
+    - 65
+    - 67
+    - 69
+    - 72
+    - 73
+    - 75
+    - 77
+    - 78
+    - 79
+    checkpoints:
+    - step: 64
+      expectation: The destructive confirmation starts on Cancel.
+    - step: 66
+      expectation: Cancellation retains the index.
+    - step: 68
+      expectation: The deletion names the event source.
+    - step: 70
+      expectation: Only the event index was removed.
+    - step: 71
+      expectation: The removed source cannot be searched.
+    - step: 74
+      expectation: The decision names the selected run.
+    - step: 76
+      expectation: The fourth source indexes only the session label.
+    - step: 80
+      expectation: Only the session reference is returned.
+    - step: 81
+      expectation: The unrelated task source remains intact.
+    - step: 82
+      expectation: Build, cancellation, resume and deletion cause no runtime errors.
+    results:
+    - 64
+    - 66
+    - 68
+    - 70
+    - 71
+    - 74
+    - 76
+    - 80
+    - 81
+    - 82
+  - id: R5
+    requirement: Reject stale results, require a new review and recover with an explicit rebuild.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-DLG-06
+    - UI-CHK-01
+    - UI-INP-01
+    - UI-INP-03
+    - UI-I18N-01
+    actions:
+    - 83
+    - 84
+    - 86
+    - 88
+    - 89
+    - 91
+    - 93
+    - 95
+    - 96
+    - 97
+    - 98
+    - 101
+    - 103
+    - 105
+    - 107
+    - 109
+    - 110
+    checkpoints:
+    - step: 85
+      expectation: The disposable desktop is ready.
+    - step: 87
+      expectation: The sample owner can open the run.
+    - step: 90
+      expectation: The management form stays closed until requested.
+    - step: 92
+      expectation: No source was enrolled automatically.
+    - step: 94
+      expectation: The decision names the selected run.
+    - step: 99
+      expectation: A stale source returns a local, actionable error.
+    - step: 100
+      expectation: No old result survives the error.
+    - step: 102
+      expectation: A fresh status explains how to recover.
+    - step: 104
+      expectation: The decision names the selected run.
+    - step: 106
+      expectation: The rebuilt source has a new identity.
+    - step: 108
+      expectation: The replacement requires a new selection.
+    - step: 111
+      expectation: The new selection can now be queried.
+    - step: 112
+      expectation: The stale-source path is handled without a runtime exception.
+    results:
+    - 85
+    - 87
+    - 90
+    - 92
+    - 94
+    - 99
+    - 100
+    - 102
+    - 104
+    - 106
+    - 108
+    - 111
+    - 112
+  visual:
+  - check: Search and progress in the primary modal
+    method: manual
+    reason: Use both themes, both languages, smallest and largest fonts, long identifiers and the keyboard. Check focus on cancellation
+      and pause, contrast, native search clear, Escape twice and IME composition. Verify no duplicate Enter action or menu interception
+      on macOS.
+  native:
+  - check: Scoped SQLite upgrade, revocation and cleanup
+    method: external
+    reason: Start from a disposable v27 profile with two runs, labels with synthetic secrets, sessions, events and task contents.
+      Verify no auto-index. Interrupt while building and reopen. Check stale binding after a source change, generation replacement,
+      Vault relock during confirmation and pagination, denial from a detached window and an observer, source-specific deletion
+      and backup exclusion. Check linked and replaced documents, Git subjects and byte caps in domain search. Require real WebView
+      IPC, disk and native key evidence.
+ui_standard:
+- UI-BTN-01
+- UI-BTN-04
+- UI-CHK-01
+- UI-CHK-03
+- UI-DLG-06
+- UI-FOC-02
+- UI-I18N-01
+- UI-INP-01
+- UI-INP-03
+- UI-INP-06
+- UI-INP-07
+- UI-SEL-01

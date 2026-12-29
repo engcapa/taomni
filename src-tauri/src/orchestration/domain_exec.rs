@@ -260,31 +260,10 @@ pub fn execute_utility_domain_action(
     )?;
     match action {
         "search.local" => {
-            let q = params["query"].as_str().unwrap_or("").to_ascii_lowercase();
-            let mut hits = Vec::new();
-            for (doc_id, text) in search_corpus {
-                if text.to_ascii_lowercase().contains(&q) {
-                    let clean = filter.redact(text);
-                    let offset = clean.to_ascii_lowercase().find(&q).unwrap_or_default();
-                    let begin = clean[..offset]
-                        .char_indices()
-                        .rev()
-                        .nth(79)
-                        .map(|(i, _)| i)
-                        .unwrap_or(0);
-                    hits.push(json!({
-                        "docId": doc_id,
-                        "snippet": clean[begin..].chars().take(240).collect::<String>()
-                    }));
-                }
-            }
-            let payload = serde_json::to_string(&hits).unwrap_or_default();
+            let mut result = super::search_projection::matches(params, search_corpus, filter)?;
             let cursor = cursors.open(&ctx.dispatch_id, "search:local", 1, 2048, 300_000, now_ms);
-            Ok(json!({
-                "hits": hits,
-                "cursorId": cursor.cursor_id,
-                "totalBytes": payload.len()
-            }))
+            result["cursorId"] = json!(cursor.cursor_id);
+            Ok(result)
         }
         "notification.send" => {
             let count = limiter.allow(&ctx.dispatch_id, now_ms)?;

@@ -687,6 +687,9 @@ pub(super) fn migrate_recent(conn: &Connection, version: i32) -> Result<(), Stri
         ).map_err(|e| format!("schema v27: {e}"))?;
         tx.commit().map_err(|e| e.to_string())?;
     }
+    if version < 28 {
+        crate::orchestration::history_index::migrate(conn)?;
+    }
     Ok(())
 }
 

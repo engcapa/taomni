@@ -97,6 +97,7 @@ impl OrchestrationStore {
                 store.reconcile_generation_authorizations(now)?;
                 store.recover_unsettled_effects(now)?;
                 super::worker_sessions::recover(&store.conn, now)?;
+                super::history_index::recover(store)?;
                 // R5-04: Any SSH execution left `starting` or `running` across restart has unknown
                 // remote liveness and MUST become `unverifiable` before serving!
                 store.recover_orphaned_ssh_executions_on_startup(now)?;

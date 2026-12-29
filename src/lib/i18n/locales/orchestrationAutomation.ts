@@ -1,3 +1,4 @@
+import { historySearchEN, historySearchZHCN } from "./orchestrationHistorySearch";
 import { remoteEN, remoteZHCN } from "./orchestrationRemote";
 import { limitEN, limitZHCN } from "./orchestrationLimit";
 import { calendarEN, calendarZHCN } from "./orchestrationCalendar";
@@ -22,6 +23,7 @@ export const automationEN = {
   ...delegateEN,
   ...acpEN,
   ...remoteEN,
+  ...historySearchEN,
   ...artifactEN,
   ...ptyEN,
   macHelperComplete: "macOS helper checks passed",
@@ -266,6 +268,7 @@ export const automationZHCN = {
   ...delegateZHCN,
   ...acpZHCN,
   ...remoteZHCN,
+  ...historySearchZHCN,
   ...artifactZHCN,
   ...ptyZHCN,
   macHelperComplete: "macOS 辅助程序检查通过",

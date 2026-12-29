@@ -1,0 +1,229 @@
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { AppDialogProvider } from "../../../lib/appDialogs";
+import { getLocale, setLocale } from "../../../lib/i18n";
+import {
+  allowedQuery, historyBinding, validHistoryReply,
+  type HistoryCommand, type HistoryIndex, type HistorySnapshot,
+} from "../../../lib/orchestration/historySearch";
+import { useOrchestrationStore as fleet } from "../../../stores/orchestrationStore";
+import { useVaultStore as vault } from "../../../stores/vaultStore";
+import { invokeOrchestration, resetOrchestrationStub } from "../../../stubs/commands/orchestration";
+import { AgentsPlatformView } from "../AgentsPlatformView";
+
+const invoke = vi.hoisted(() => vi.fn());
+vi.mock("@tauri-apps/api/core", () => ({ invoke }));
+vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => {}) }));
+const url = window.location.href;
+const locale = getLocale();
+const endpoint = "orchestration_history_search";
+const id = (name: string) => screen.getByTestId("fleet-index-" + name);
+const click = (name: string) => fireEvent.click(id(name));
+const change = (name: string, value: string) => fireEvent.change(id(name), { target: { value } });
+const commands = (): HistoryCommand[] => invoke.mock.calls.filter(([cmd]) => cmd === endpoint).map(([, arg]) => arg.request.command);
+const confirm = async () => fireEvent.click(await screen.findByTestId("confirm-dialog-confirm"));
+const cancel = async () => fireEvent.click(await screen.findByTestId("confirm-dialog-cancel"));
+const ready = async () => waitFor(() => expect(id("open")).toBeEnabled());
+
+beforeEach(() => {
+  window.history.replaceState({}, "", "/?fleetFixture=history-index");
+  setLocale("en");
+  fleet.setState(fleet.getInitialState(), true);
+  vault.setState(vault.getInitialState(), true);
+  resetOrchestrationStub();
+  invoke.mockReset().mockImplementation(invokeOrchestration);
+});
+
+afterEach(() => {
+  cleanup();
+  vault.setState(vault.getInitialState(), true);
+  setLocale(locale);
+  window.history.replaceState({}, "", url);
+});
+
+async function open() {
+  render(<AppDialogProvider><AgentsPlatformView /></AppDialogProvider>);
+  fireEvent.click(await screen.findByTestId("fleet-task-item-T-141"));
+  fireEvent.click(await screen.findByTestId("fleet-run-tools"));
+  expect(commands()).toEqual([]);
+  click("open");
+  await screen.findByTestId("fleet-index-source");
+}
+
+async function build(source: string) {
+  change("source", source);
+  click("build");
+  await confirm();
+  await waitFor(() => expect(id("status")).toHaveTextContent("Ready"));
+}
+
+it("requires source-specific consent and searches only selected bindings on deliberate keyboard submission", async () => {
+  await open();
+  id("build").focus();
+  click("build");
+  expect(await screen.findByTestId("confirm-dialog-message")).toHaveTextContent("run-billing-1");
+  await cancel();
+  await ready();
+  expect(commands()).toEqual([{ type: "status" }]);
+  expect(id("build")).toHaveFocus();
+  await build("objective");
+  await build("tasks");
+  expect(id("select-tasks")).not.toBeChecked();
+  change("query", "payment");
+  expect(id("submit")).toBeDisabled();
+  click("select-tasks");
+  id("query").focus();
+  fireEvent.keyDown(id("query"), { key: "Enter", keyCode: 229 });
+  fireEvent.keyDown(id("query"), { key: "Escape", isComposing: true });
+  fireEvent.compositionStart(id("query"));
+  fireEvent.keyDown(id("query"), { key: "Enter" });
+  fireEvent.compositionEnd(id("query"));
+  expect(id("query")).toHaveValue("payment");
+  expect(commands()).toHaveLength(3);
+  fireEvent.keyDown(id("query"), { key: "Enter" });
+  expect(await screen.findByTestId("fleet-index-results")).toHaveTextContent("T-141");
+  expect(id("results")).not.toHaveTextContent("run-billing-1");
+  expect(id("results")).not.toHaveTextContent("ledger write");
+  expect(commands().at(-1)).toMatchObject({ type: "query", query: "payment", indexes: [{ source: "tasks", revision: 2 }] });
+  click("select-objective");
+  expect(screen.queryByTestId("fleet-index-results")).toBeNull();
+  click("submit");
+  expect(await screen.findByTestId("fleet-index-results")).toHaveTextContent("run-billing-1");
+  expect(id("results")).toHaveTextContent("T-141");
+  change("query", "other");
+  click("submit");
+  expect(await screen.findByTestId("fleet-index-results")).toHaveTextContent("No matching records");
+  fireEvent.keyDown(id("query"), { key: "Escape" });
+  expect(id("query")).toHaveValue("");
+  expect(screen.queryByTestId("fleet-index-results")).toBeNull();
+  fireEvent.keyDown(id("query"), { key: "Escape" });
+  expect(screen.queryByTestId("fleet-tools-modal")).toBeNull();
+});
+
+function holdNextPage() {
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  invoke.mockImplementation(async (cmd, args) => {
+    if (cmd === endpoint && args.request.command.type === "continue") await gate;
+    return invokeOrchestration(cmd, args);
+  });
+  return release;
+}
+
+it("pauses after the claimed page, resumes after reopening and forgets only the reviewed source", async () => {
+  await open();
+  await build("tasks");
+  const release = holdNextPage();
+  change("source", "events");
+  click("build");
+  await confirm();
+  await waitFor(() => expect(id("status")).toHaveTextContent("32 indexed"));
+  expect(id("build")).toHaveAttribute("aria-busy", "true");
+  expect(id("source")).toBeDisabled();
+  click("pause");
+  expect(id("pause")).toBeDisabled();
+  await act(async () => release());
+  await ready();
+  expect(id("status")).toHaveTextContent("Paused · 64 indexed");
+  expect(screen.queryByTestId("fleet-index-select-events")).toBeNull();
+  expect(commands().filter(({ type }) => type === "continue")).toHaveLength(1);
+  fireEvent.click(screen.getByTestId("fleet-tools-close"));
+  fireEvent.click(screen.getByTestId("fleet-run-tools"));
+  click("open");
+  await screen.findByTestId("fleet-index-source");
+  change("source", "events");
+  click("resume");
+  await ready();
+  expect(id("status")).toHaveTextContent("65 indexed");
+  expect(commands().at(-1)).toMatchObject({ type: "continue", current: { source: "events", revision: 3 } });
+  click("select-events");
+  change("query", "task");
+  click("submit");
+  expect(await screen.findByTestId("fleet-index-results")).toHaveTextContent("Showing the first 20");
+  expect(id("results").querySelectorAll("li")).toHaveLength(20);
+  click("forget");
+  await cancel();
+  await ready();
+  expect(id("select-events")).toBeChecked();
+  click("forget");
+  await confirm();
+  await ready();
+  expect(id("status")).toHaveTextContent("No index yet");
+  expect(screen.queryByTestId("fleet-index-select-events")).toBeNull();
+  expect(id("select-tasks")).toBeEnabled();
+  expect(commands().at(-1)).toMatchObject({ type: "forget", current: { source: "events", revision: 4 }, confirmed: true });
+});
+
+it("discards a late page after Vault relock and does not schedule another", async () => {
+  await open();
+  const release = holdNextPage();
+  change("source", "events");
+  click("build");
+  await confirm();
+  await waitFor(() => expect(id("status")).toHaveTextContent("32 indexed"));
+  act(() => vault.setState({ state: "locked", securityEpoch: 12 }));
+  expect(screen.queryByTestId("fleet-index-open")).toBeNull();
+  act(() => vault.setState({ state: "unlocked", securityEpoch: 13 }));
+  await act(async () => release());
+  expect(screen.queryByTestId("fleet-index-status")).toBeNull();
+  expect(commands().filter(({ type }) => type === "continue")).toHaveLength(1);
+});
+
+it("withdraws the original approval when the generation changes, also in Chinese", async () => {
+  setLocale("zh-CN");
+  await open();
+  expect(id("status")).toHaveTextContent("尚未建立索引");
+  change("source", "sessions");
+  click("build");
+  expect(await screen.findByTestId("confirm-dialog-message")).toHaveTextContent("会话的服务商和版本");
+  act(() => fleet.setState({ generation: "replacement" }));
+  await waitFor(() => expect(screen.queryByTestId("confirm-dialog-confirm")).toBeNull());
+  expect(commands()).toEqual([{ type: "status" }]);
+});
+
+it("requires fresh status and a new opt-in when the underlying source changes", async () => {
+  window.history.replaceState({}, "", "/?fleetFixture=history-index&historyChanges=1");
+  await open();
+  await build("objective");
+  click("select-objective");
+  change("query", "payment");
+  click("submit");
+  expect(await screen.findByTestId("fleet-index-error")).toHaveTextContent("source or index changed");
+  expect(screen.queryByTestId("fleet-index-select-objective")).toBeNull();
+  click("open");
+  expect(await screen.findByTestId("fleet-index-status")).toHaveTextContent("Rebuild");
+  await build("objective");
+  expect(commands().at(-1)).toMatchObject({ type: "start", previous: { source: "objective", revision: 3 } });
+  expect(id("select-objective")).not.toBeChecked();
+  expect(id("query")).toHaveValue("");
+});
+
+it("rejects wrong owners, mixed sets, regressing counters, duplicate results and unexpected data", () => {
+  const context = { generation: "current", runId: "run" };
+  const index: HistoryIndex = {
+    indexRef: "abbcccdd-e123-4234-83cd-123456789abc", source: "tasks", revision: 3,
+    state: "ready", indexed: 40, excluded: 3,
+  };
+  const binding = historyBinding(index);
+  const row = { ...binding, entities: ["id"], more: false };
+  const snapshot: HistorySnapshot = { ...context, indexes: [index], results: [row] };
+  const command: HistoryCommand = { type: "query", indexes: [binding], query: "name" };
+  const valid = (patch: Partial<HistorySnapshot>) => validHistoryReply({ ...snapshot, ...patch }, context, command);
+  expect(valid({})).toBe(true);
+  for (const patch of [
+    { generation: "other" }, { runId: "other" }, { indexes: [index, index] }, { results: null }, { results: [] },
+    { indexes: [{ ...index, indexed: 80 }] }, { results: [{ ...row, entities: ["id", "id"] }] },
+    { results: [{ ...row, more: true }] }, { results: [{ ...row, snippet: "must not leak" }] },
+    { results: [{ ...row, entities: ["../name"] }] }, { results: [{ ...row, revision: 5 }] },
+    { results: [{ ...row, indexRef: "different" }] }, { indexes: [{ ...index, revision: 2 }] },
+  ]) expect(valid(patch)).toBe(false);
+  const before: HistoryIndex = { ...index, state: "partial", revision: 2, indexed: 28, excluded: 4 };
+  const next: HistoryCommand = { type: "continue", current: historyBinding(before) };
+  const receipt = { ...snapshot, results: null };
+  expect(validHistoryReply(receipt, context, next, before)).toBe(false);
+  expect(validHistoryReply({ ...receipt, indexes: [{ ...index, excluded: 4 }] }, context, next, before)).toBe(true);
+  expect(validHistoryReply(receipt, context, { type: "forget", confirmed: true, current: binding }, index)).toBe(false);
+  expect(validHistoryReply(receipt, context, { type: "start", confirmed: true, source: "tasks", previous: binding }, index)).toBe(false);
+  for (const bad of ["\t", "a\n", "...", "a ".repeat(9), "中".repeat(86)]) expect(allowedQuery(bad)).toBe(false);
+  expect(allowedQuery("主机 状态")).toBe(true);
+});

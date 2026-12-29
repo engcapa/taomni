@@ -16383,6 +16383,66 @@ controls:
   selector: '[data-testid="fleet-budget-history-latest"]'
   kind: interactive
   optional: true
+- id: fleet-index-open
+  selector: '[data-testid="fleet-index-open"]'
+  kind: interactive
+  optional: true
+- id: fleet-index-source
+  selector: '[data-testid="fleet-index-source"]'
+  kind: interactive
+  optional: true
+- id: fleet-index-build
+  selector: '[data-testid="fleet-index-build"]'
+  kind: interactive
+  optional: true
+- id: fleet-index-resume
+  selector: '[data-testid="fleet-index-resume"]'
+  kind: interactive
+  optional: true
+- id: fleet-index-pause
+  selector: '[data-testid="fleet-index-pause"]'
+  kind: interactive
+  optional: true
+- id: fleet-index-forget
+  selector: '[data-testid="fleet-index-forget"]'
+  kind: interactive
+  optional: true
+- id: fleet-index-select-objective
+  selector: '[data-testid="fleet-index-select-objective"]'
+  kind: interactive
+  optional: true
+- id: fleet-index-select-tasks
+  selector: '[data-testid="fleet-index-select-tasks"]'
+  kind: interactive
+  optional: true
+- id: fleet-index-select-events
+  selector: '[data-testid="fleet-index-select-events"]'
+  kind: interactive
+  optional: true
+- id: fleet-index-select-sessions
+  selector: '[data-testid="fleet-index-select-sessions"]'
+  kind: interactive
+  optional: true
+- id: fleet-index-query
+  selector: '[data-testid="fleet-index-query"]'
+  kind: interactive
+  optional: true
+- id: fleet-index-submit
+  selector: '[data-testid="fleet-index-submit"]'
+  kind: interactive
+  optional: true
+- id: fleet-index-status
+  selector: '[data-testid="fleet-index-status"]'
+  kind: display
+  optional: true
+- id: fleet-index-results
+  selector: '[data-testid="fleet-index-results"]'
+  kind: display
+  optional: true
+- id: fleet-index-error
+  selector: '[data-testid="fleet-index-error"]'
+  kind: display
+  optional: true
 - id: fleet-budget-closed-toggle
   selector: '[data-testid="fleet-budget-closed-toggle"]'
   kind: interactive
@@ -17642,6 +17702,8 @@ R78 由 `TC-AGENT-005` R3 核对同一派发的多张审批单、边界按钮和
 R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013` 要求完整目录、旧确认、分批保护和实际 CLI 的原生回执。
 
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
+
+R202–R206 `TC-AGENT-070` 通过运行工具逐来源确认建立、暂停、续建、按选择检索、处理失效与删除。磁盘升级、备份清理、权限与原生输入需单独取证。
 
 R198–R201 由 `TC-AGENT-069` 核对Azure Blob 的指定大小、摘要、本人授权与失败恢复。真实 TLS、内容和取消另验。
 

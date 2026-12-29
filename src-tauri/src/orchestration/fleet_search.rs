@@ -174,7 +174,9 @@ fn search_metadata(
         for (entity, body) in records.into_iter().take(PER_SOURCE) {
             // Do not use the search endpoint as a secret-detection oracle for
             // known key markers, and never return the indexed body itself.
-            if filter.contains_secret(&body) || filter.contains_secret(&entity) {
+            if super::search_projection::restricted(&body, &filter)
+                || super::search_projection::restricted(&entity, &filter)
+            {
                 excluded += 1;
                 continue;
             }

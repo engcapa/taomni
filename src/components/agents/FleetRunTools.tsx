@@ -1,3 +1,4 @@
+import { FleetHistorySearch } from "./FleetHistorySearch";
 import { captureError } from "../../lib/orchestration/checkpoint";
 import { useVaultStore } from "../../stores/vaultStore";
 import { FleetCheckpoint } from "./FleetCheckpoint";
@@ -475,6 +476,8 @@ export function FleetRunTools({ run, task, onClose }: Props) {
             (r) => receipt(r.triggerId))}>{t("orchestration.cronPause")}</Button>
         </div>}
       </fieldset>
+      {windowLabel === "main" && connected && !locked && <FleetHistorySearch
+        key={JSON.stringify([generation, runId, epoch])} runId={runId} generation={generation} epoch={epoch} />}
       {message && (!messageScope || messageScope === branchKey || messageScope === budgetKey) && <p role="status" data-testid="fleet-tools-result">{message}</p>}
       {error && <p role="alert" data-testid="fleet-tools-error">{error}</p>}
     </div>

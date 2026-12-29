@@ -223,6 +223,7 @@ impl OrchestrationStore {
                 "orch.error.runNotFound",
             ));
         }
+        super::history_index::forget_run(self, run_id)?;
         self.append_event(
             Some(run_id),
             run_id,

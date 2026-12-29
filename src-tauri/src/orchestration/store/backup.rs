@@ -185,6 +185,7 @@ fn scrub_snapshot(target: &mut Connection, now: i64) -> Result<(), String> {
         params![now],
     )
     .map_err(|e| format!("revoke backed up runtime grants: {e}"))?;
+    super::super::history_index::scrub(&tx).map_err(|e| format!("redact search indexes: {e}"))?;
     super::super::worker_sessions::recover(&tx, now)
         .map_err(|_| "retire backed up session receipts".to_owned())?;
     suspend_automation(&tx).map_err(|e| format!("suspend backed up automation: {e}"))?;

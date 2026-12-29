@@ -11,6 +11,7 @@ import type {
   OrchestrationTask,
 } from "../../lib/orchestration/ipc";
 import { directoryExample, importExample, resumeFixture, usageImportStatus } from "./orchestrationImport";
+import { indexFixture } from "./orchestrationIndex";
 import { checkpointFixture } from "./orchestrationCheckpoint";
 import { artifactFixture } from "./orchestrationArtifacts";
 import { undoExpiryFixture } from "./orchestrationExpiry";
@@ -232,6 +233,7 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
     return subscriptionFixture(state, SAMPLE_DIFF_LINES) as T;
   }
   if (cmd === "orchestration_acp_background") return acpFixture(args, state.generation) as T;
+  if (cmd === "orchestration_history_search") return indexFixture(args, state) as T;
   if (cmd === "orchestration_usage_import_directory") return directoryExample(args, state.generation) as T;
   if (cmd === "orchestration_usage_import_status") return usageImportStatus(args, state.generation, state) as T;
   if (cmd === "orchestration_artifact_retirement") return artifactFixture(args, state.generation) as T;
