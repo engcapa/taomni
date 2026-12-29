@@ -6,23 +6,27 @@ export interface AcpPeer {
   version: string;
   peerRef: string;
   activeResume?: true;
+  residentResume?: true;
   isolation?: "windows-lpac-text-v1" | "macos-wasi-text-v1";
 }
 
 export function readAcpPeer(value: unknown): AcpPeer | null {
   if (!value || typeof value !== "object") return null;
-  const { name, version, peerRef, isolation, activeResume } = value as Partial<AcpPeer>;
+  const { name, version, peerRef, isolation, activeResume, residentResume } = value as Partial<AcpPeer>;
   const valid = (label: unknown): label is string => typeof label === "string"
     && /^[a-zA-Z0-9][a-zA-Z0-9_.+-]{0,95}$/.test(label);
   const offline = isolation === "windows-lpac-text-v1" || isolation === "macos-wasi-text-v1";
-  if ((activeResume !== undefined && (activeResume !== true || offline)) || (!offline && isolation !== undefined)
-    || Object.keys(value).length !== (offline || activeResume ? 4 : 3) || !valid(name) || !valid(version)
+  if ((residentResume !== undefined && (residentResume !== true || activeResume !== true))
+    || (activeResume !== undefined && (activeResume !== true || offline)) || (!offline && isolation !== undefined)
+    || Object.keys(value).length !== (residentResume ? 5 : offline || activeResume ? 4 : 3) || !valid(name) || !valid(version)
     || typeof peerRef !== "string" || !/^[a-f0-9]{64}$/.test(peerRef)) return null;
+  if (residentResume && activeResume) return { name, version, peerRef, activeResume, residentResume };
   if (activeResume) return { name, version, peerRef, activeResume };
   return offline ? { name, version, peerRef, isolation } : { name, version, peerRef };
 }
 
 export function peerDescription(peer: AcpPeer) {
+  if (peer.residentResume) return "orchestration.acpResidentPeer";
   if (peer.activeResume) return "orchestration.acpRecoveryPeer";
   if (peer.isolation === "macos-wasi-text-v1") return "orchestration.acpMacPeer";
   return peer.isolation ? "orchestration.acpTextPeer" : "orchestration.acpPeer";

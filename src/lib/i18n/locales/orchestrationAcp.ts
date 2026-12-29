@@ -1,4 +1,5 @@
 export const acpEN = {
+  acpResidentPeer: "Configured ACP v2 peer · {name} · {version}. Allow one reconnection per read-only dispatch, including follow-up answers. The full sequence of accepted messages must match. No prompt will be resent.",
   acpRecoveryPeer: "Configured ACP v2 peer · {name} · {version}. After a disconnect, a verified first turn with read-only workspace access alone can reconnect once. The prompt is never resent.",
   acpReconnecting: "Checking the original ACP turn. The slot and budget remain reserved. Worker commands are paused.",
   acpReconnected: "Reconnected to the original ACP turn without resending the prompt. Check the separate task status for completion.",
@@ -45,6 +46,7 @@ export const acpEN = {
 };
 
 export const acpZHCN: typeof acpEN = {
+  acpResidentPeer: "已配置的 ACP v2 程序 · {name} · {version}。每次只读派发允许一次断线重连，包括后续答复回合。须逐条核对已接受消息的顺序，不会重发提示词。",
   acpRecoveryPeer: "已配置的 ACP v2 程序 · {name} · {version}。断线后，仅有工作树只读权限且已核实的首个回合可重连一次，不重发提示词。",
   acpReconnecting: "正在核对原 ACP 回合，继续保留执行槽和预算，执行者命令已暂停。",
   acpReconnected: "已重连原 ACP 回合，未重发提示词。是否完成请查看任务状态。",

@@ -1,4 +1,4 @@
-//! Reconnect the same read-only first turn at most once, without calling
+//! Reconnect the same read-only foreground turn at most once, without calling
 //! session/new or session/prompt. A local process exit alone never counts
 //! as completion of a provider session.
 use super::*;
@@ -34,6 +34,7 @@ struct Binding {
     claim: ClaimedDispatch,
     session: String,
     pin: Pin,
+    prompt: u64,
 }
 
 struct Ticket {
@@ -43,6 +44,7 @@ struct Ticket {
     reviewed: (i64, String),
     prompt: u64,
     message: String,
+    prior: Vec<[u8; 32]>,
     worktree: Option<ProvisionedWorktree>,
 }
 
@@ -64,7 +66,9 @@ impl Ticket {
             || worker.pending_resume.is_some()
             || !worker.approval_keys.is_empty()
             || !worker.event_cursor.reconnecting(env)
-            || worker.claim.epoch != 1
+            || !(1..=128).contains(&worker.claim.epoch)
+            || worker.claim.resumed != (worker.claim.epoch > 1)
+            || (worker.claim.resumed && !pin.resident_resume())
             || env.attempt_epoch != 1
             || env.context_generation != 1
             || actor.attempt_epoch != 1
@@ -73,7 +77,7 @@ impl Ticket {
         {
             return Err(stale());
         }
-        let (prompt, message) = {
+        let (prompt, message, prior) = {
             let state = actor.shared.lock().map_err(|_| stale())?;
             let prompt = state.active_prompt.ok_or_else(stale)?;
             if state.session_id.as_ref() != Some(&env.session_ref)
@@ -84,12 +88,15 @@ impl Ticket {
             {
                 return Err(stale());
             }
-            (prompt, state.v2.lost_message().ok_or_else(stale)?)
+            let message = state.v2.lost_message().ok_or_else(stale)?;
+            let prior = state.v2.prior_messages(worker.claim.epoch, &message)?;
+            (prompt, message, prior)
         };
         let bound = Binding {
             claim: worker.claim.clone(),
             session: env.session_ref.clone(),
             pin,
+            prompt,
         };
         let lease = worker.lease_file.clone().ok_or_else(stale)?;
         let host = &runtime.service;
@@ -107,6 +114,7 @@ impl Ticket {
             reviewed,
             prompt,
             message,
+            prior,
             worktree: worker.worktree.clone(),
         })
     }
@@ -156,7 +164,7 @@ impl Ticket {
             args: vec!["--acp".into()],
             worktree_cwd: cwd,
             requested_version: AcpProtocolVersion::V2,
-            attempt_epoch: 1,
+            attempt_epoch: u64::try_from(c.epoch).map_err(|_| stale())?,
             context_generation: 2,
             proxy_url: runtime.config.proxy_url.clone(),
             extra_env: env,
@@ -184,7 +192,7 @@ impl Ticket {
             {
                 return Err(stale());
             }
-            state.v2.expect_message(&self.message)?;
+            state.v2.expect_ordered(&self.message, &self.prior)?;
             state.active_prompt = Some(self.prompt);
             // A later resident turn cannot reuse the old local prompt ID.
             peer.next_id.fetch_max(
@@ -237,7 +245,11 @@ impl Ticket {
             self.bound.transition(s, false, now)
         })?;
         worker.actor = WorkerActor::Acp(peer.clone());
-        worker.event_cursor = ActorEventCursor::new(1, 2, Some(self.bound.session.clone()));
+        worker.event_cursor = ActorEventCursor::new(
+            peer.attempt_epoch,
+            peer.context_generation,
+            Some(self.bound.session.clone()),
+        );
         Ok(())
     }
 

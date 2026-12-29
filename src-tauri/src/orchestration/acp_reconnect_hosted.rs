@@ -2,7 +2,9 @@
 //! approval. Only the hosted job supplies this disposable program and CLI.
 use super::*;
 use crate::orchestration::{
-    contract::CreateRunParams, listener::Listener, supervisor::SupervisorConfig,
+    contract::{AnswerQuestionParams, AskQuestionParams, CreateRunParams},
+    listener::Listener,
+    supervisor::SupervisorConfig,
     supervisor_loop::spawn_worker_pump,
 };
 use std::{fs, process::Command};
@@ -23,7 +25,8 @@ async fn until(mut check: impl FnMut() -> bool) {
 async fn orchestration_native_acp_reconnects_without_repeating_the_inserted_message() {
     assert_eq!(std::env::var("GITHUB_ACTIONS").as_deref(), Ok("true"));
     assert!(acp_peer::Pin::configured().unwrap().active_resume());
-    for bad_replay in [false, true] {
+    assert!(acp_peer::Pin::configured().unwrap().resident_resume());
+    for (followup, bad_replay) in [(false, false), (false, true), (true, false), (true, true)] {
         let temp =
             crate::orchestration::store::snapshot::temporary(&std::env::temp_dir(), "acp-replay-")
                 .unwrap();
@@ -83,7 +86,11 @@ async fn orchestration_native_acp_reconnects_without_repeating_the_inserted_mess
                         project_id: project.into(),
                         lead_agent: "acp-v2".into(),
                         base_ref: "main".into(),
-                        objective: if bad_replay {
+                        objective: if followup && bad_replay {
+                            "RESIDENT_FAIL_REPLAY"
+                        } else if followup {
+                            "RESIDENT_SECOND"
+                        } else if bad_replay {
                             "FAIL_REPLAY"
                         } else {
                             "reconnect"
@@ -133,8 +140,48 @@ async fn orchestration_native_acp_reconnects_without_repeating_the_inserted_mess
             json!({"generation":"g","taskId":id,"dispatchId":c.dispatch_id,"foreground":true,"answer":answer})
         ).unwrap())
         };
-        let prior = review(Value::Null).await.unwrap();
         let home = data.join("provider-homes").join(&c.dispatch_id);
+        if followup {
+            let id = service
+                .commit(|s| {
+                    s.ask_question(
+                        &AskQuestionParams {
+                            dispatch_id: c.dispatch_id.clone(),
+                            question_id: None,
+                            body: "continue?".into(),
+                            allowed_responders: vec!["human".into()],
+                            deadline_ms: None,
+                        },
+                        now_ms(),
+                    )
+                    .map(|v| v.0)
+                })
+                .unwrap();
+            fs::write(home.join("finish-first"), "").unwrap();
+            until(|| service.store_guard().unwrap().active_slot_count().unwrap() == 0).await;
+            service
+                .commit(|s| {
+                    s.answer_question(
+                        "human",
+                        &AnswerQuestionParams {
+                            dispatch_id: c.dispatch_id.clone(),
+                            question_id: id.clone(),
+                            revision: "1".into(),
+                            body: "RESIDENT_ANSWER".into(),
+                        },
+                        now_ms(),
+                    )
+                    .map(|_| ())
+                })
+                .unwrap();
+            let next = runtime.tick_claim_and_launch().await.unwrap().unwrap();
+            assert!(next.resumed);
+            assert_eq!(next.epoch, 2);
+            assert_eq!(next.dispatch_id, c.dispatch_id);
+            until(|| snapshot()["acpInterruption"] == "available").await;
+            assert!(home.join("second").exists());
+        }
+        let prior = review(Value::Null).await.unwrap();
         fs::write(home.join("disconnect"), "").unwrap();
         until(|| home.join("reattaching").exists()).await;
         assert_eq!(snapshot()["acpRecovery"], "reconnecting");
@@ -189,6 +236,12 @@ async fn orchestration_native_acp_reconnects_without_repeating_the_inserted_mess
                 )
                 .unwrap()
         };
+        assert_eq!(count("dispatch.resumed"), i64::from(followup));
+        if followup {
+            assert_eq!(service.store_guard().unwrap().conn.query_row(
+                "SELECT count(*) FROM question_wakes WHERE dispatch_id=?1 AND wake_generation=1 AND status='delivered'",
+                [&c.dispatch_id],|r|r.get::<_,i64>(0)).unwrap(),1);
+        }
         assert_eq!(count("dispatch.acp_reconnecting"), 1);
         assert_eq!(count("dispatch.acp_reconnected"), i64::from(!bad_replay));
         assert_eq!(

@@ -1,0 +1,165 @@
+id: TC-AGENT-094
+title: Review the ACP v2 follow-up recovery policy with the selected program
+description: Browser policy and plan review. Process lifetime, reply delivery and billing require separate evidence.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 120
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=acp-recovery&resident=1
+- vault_first_run: qa-agent-094
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="agents-dispatch-open"]'
+- wait_for: '[data-testid="fleet-new-run-modal"]'
+- fill:
+    selector: '[data-testid="fleet-new-run-project"]'
+    value: example
+- fill:
+    selector: '[data-testid="fleet-new-run-objective"]'
+    value: Inspect a fixture
+- select_option:
+    selector: '[data-testid="fleet-new-run-agent"]'
+    value: acp-v2
+- assert_text:
+    selector: '[data-testid="fleet-acp-peer"]'
+    contains: review-example
+- assert_text:
+    selector: '[data-testid="fleet-acp-peer"]'
+    contains: one reconnection per read-only dispatch
+- assert_text:
+    selector: '[data-testid="fleet-acp-peer"]'
+    contains: including follow-up answers
+- assert_text:
+    selector: '[data-testid="fleet-acp-peer"]'
+    contains: full sequence of accepted messages must match
+- assert_text:
+    selector: '[data-testid="fleet-acp-peer"]'
+    contains: No prompt will be resent
+- select_option:
+    selector: '[data-testid="fleet-new-run-agent"]'
+    value: Codex
+- assert_not_visible: '[data-testid="fleet-acp-peer"]'
+- select_option:
+    selector: '[data-testid="fleet-new-run-agent"]'
+    value: acp-v2
+- assert_text:
+    selector: '[data-testid="fleet-acp-peer"]'
+    contains: including follow-up answers
+- select_option:
+    selector: '[data-testid="fleet-new-run-scope"]'
+    value: read
+- assert_enabled: '[data-testid="fleet-new-run-submit"]'
+- click: '[data-testid="fleet-new-run-submit"]'
+- wait_for: '[data-testid="fleet-plan-approve"]'
+- click: '[data-testid="fleet-plan-cancel"]'
+- assert_not_visible: '[data-testid="fleet-plan-approve"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Before planning, disclose the additional recovery scope of the configured ACP v2 pair.
+    ui_standard:
+    - UI-BTN-01
+    - UI-SEL-01
+    - UI-INP-01
+    - UI-INP-02
+    - UI-KEY-01
+    - UI-I18N-01
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 8
+    - 9
+    - 10
+    checkpoints:
+    - step: 3
+      expectation: The desktop is ready.
+    - step: 5
+      expectation: Fleet has loaded the current host configuration.
+    - step: 7
+      expectation: Review a new plan before dispatching work.
+    - step: 11
+      expectation: Identify the pinned program.
+    - step: 12
+      expectation: Retain one attempt across the entire dispatch.
+    - step: 13
+      expectation: Make the extended scope visible.
+    - step: 14
+      expectation: Require all accepted messages, in order.
+    - step: 15
+      expectation: Disclose the no-resubmission guarantee.
+    results:
+    - 3
+    - 5
+    - 7
+    - 11
+    - 12
+    - 13
+    - 14
+    - 15
+  - id: R2
+    requirement: Check the selected peer again and cancel the read-only plan before starting any worker.
+    ui_standard:
+    - UI-BTN-01
+    - UI-SEL-01
+    - UI-DLG-04
+    - UI-KEY-01
+    - UI-I18N-01
+    actions:
+    - 16
+    - 18
+    - 20
+    - 22
+    - 24
+    checkpoints:
+    - step: 17
+      expectation: The prior policy does not accompany a different program.
+    - step: 19
+      expectation: Restore the bound scope when the pair is selected again.
+    - step: 21
+      expectation: The read-only request can proceed to the review.
+    - step: 23
+      expectation: This is still a plan pending a decision.
+    - step: 25
+      expectation: The person can cancel before dispatch.
+    - step: 26
+      expectation: No runtime errors after switching peers or cancelling the plan.
+    results:
+    - 17
+    - 19
+    - 21
+    - 23
+    - 25
+    - 26
+  visual:
+  - check: Review the policy next to the host selector in both languages
+    method: manual
+    reason: Check keyboard selection, IME composition, focus after cancellation, line wrapping at both font endpoints, both themes,
+      and Vault relock during review.
+  native:
+  - check: Reattach the second of two inserted turns once on the same dispatch
+    method: external
+    reason: Use the isolated Linux CLI and pinned offline peer. Confirm one delivered answer, one wake, no duplicate prompt or
+      budget charge, verified exit, original slot and lease, complete ordered identity replay and a live snapshot. A changed prior
+      ID must keep worker commands closed even with the correct current ID. Recheck stale interrupt rejection and release after
+      verified close. Record a second run with an approved real peer and provider.
+ui_standard:
+- UI-BTN-01
+- UI-DLG-04
+- UI-I18N-01
+- UI-INP-01
+- UI-INP-02
+- UI-KEY-01
+- UI-SEL-01

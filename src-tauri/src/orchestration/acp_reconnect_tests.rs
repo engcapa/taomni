@@ -36,6 +36,7 @@ fn seed(s: &mut OrchestrationStore, pin: Pin, now: i64) -> Result<Binding> {
     s.mark_dispatch_active(&claim.dispatch_id, now)?;
     Ok(Binding {
         claim,
+        prompt: 3,
         session: "private-session".into(),
         pin,
     })
@@ -247,3 +248,6 @@ fn r259_replacement_turn_never_accepts_an_event_from_the_lost_physical_transport
     assert!(replacement.accepts(&e));
     assert!(!cursor.accepts(&e));
 }
+
+#[path = "acp_resident_reconnect_tests.rs"]
+mod resident;

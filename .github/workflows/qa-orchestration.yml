@@ -322,7 +322,7 @@ jobs:
             grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/acp-background.log
             install -m 700 tests/fixtures/acp-reconnect.py "$TAOMNI_ORCH_ACP_BIN"
             peer_sha="$(sha256sum "$TAOMNI_ORCH_ACP_BIN" | cut -d' ' -f1)"
-            export TAOMNI_ORCH_ACP_V2_PIN="$(printf '{"name":"reconnect.qa","version":"1.0","workerSha256":"%s","cliSha256":"%s","activeResume":true}' "$peer_sha" "$cli_sha")"
+            export TAOMNI_ORCH_ACP_V2_PIN="$(printf '{"name":"reconnect.qa","version":"1.0","workerSha256":"%s","cliSha256":"%s","activeResume":true,"residentResume":true}' "$peer_sha" "$cli_sha")"
             timeout 5m cargo test --locked --lib orchestration_native_acp_reconnects_without_repeating_the_inserted_message -- --ignored --test-threads=1 2>&1 | tee ../evidence/acp-reconnect.log
             grep -F 'orchestration_native_acp_reconnects_without_repeating_the_inserted_message ... ok' ../evidence/acp-reconnect.log
             grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/acp-reconnect.log

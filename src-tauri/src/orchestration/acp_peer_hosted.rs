@@ -53,6 +53,7 @@ async fn orchestration_native_pinned_worker_verifies_actual_acp_mount() {
     fs::set_permissions(&program, fs::Permissions::from_mode(0o700)).unwrap();
     let pin = Pin {
         active_resume: None,
+        resident_resume: None,
         isolation: None,
         name: "fixture".into(),
         version: "2".into(),

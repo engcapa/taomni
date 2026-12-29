@@ -2,6 +2,68 @@
 //! snapshot is not a receipt for the ending that the old connection missed.
 use super::{Foreground, OrchestrationError, State, Turn, Value, invalid, nonempty};
 
+use sha2::{Digest, Sha256};
+
+const MAX_PRIOR: usize = 127;
+type Mark = [u8; 32];
+
+#[derive(Default)]
+pub(super) struct History {
+    messages: Vec<Mark>,
+    incomplete: bool,
+}
+
+fn mark(id: &str) -> Mark {
+    Sha256::digest(id.as_bytes()).into()
+}
+
+impl History {
+    pub(super) fn complete(&mut self, prior: Option<&str>, interrupted: bool) {
+        if self.incomplete {
+            return;
+        }
+        let Some(id) = prior.filter(|v| identity(v)) else {
+            self.incomplete = true;
+            return;
+        };
+        let current = mark(id);
+        if interrupted || self.messages.len() >= MAX_PRIOR || self.messages.contains(&current) {
+            self.incomplete = true;
+            return;
+        }
+        self.messages.push(current);
+    }
+}
+
+#[derive(Default)]
+pub(super) struct Chain {
+    expected: Vec<Mark>,
+    pos: usize,
+}
+
+impl Chain {
+    // A resumed turn must replay the preceding acknowledged user messages,
+    // in order, exactly once. A chunk can repeat only the current identity.
+    fn observe(&mut self, id: &str, chunk: bool) -> Result<()> {
+        if self.expected.is_empty() {
+            return Ok(());
+        }
+        let current = mark(id);
+        if chunk && self.pos > 0 && self.expected[self.pos - 1] == current {
+            return Ok(());
+        }
+        if self.expected.get(self.pos) != Some(&current) {
+            return Err(invalid());
+        }
+        self.pos += 1;
+        Ok(())
+    }
+
+    fn complete(&self) -> bool {
+        self.pos == self.expected.len()
+    }
+}
+
 type Result<T> = std::result::Result<T, OrchestrationError>;
 
 #[derive(Default)]
@@ -11,6 +73,7 @@ pub(super) enum Replay {
     Disconnected(String),
     Waiting {
         message: String,
+        chain: Chain,
         seen: bool,
         snapshot: bool,
     },
@@ -55,9 +118,56 @@ impl State {
         }
         self.recovery = Replay::Waiting {
             message: id.into(),
+            chain: Chain::default(),
             seen: false,
             snapshot: false,
         };
+        Ok(())
+    }
+
+    pub(in crate::orchestration::acp_actor) fn prior_messages(
+        &self,
+        epoch: i64,
+        current: &str,
+    ) -> Result<Vec<Mark>> {
+        let Replay::Disconnected(message) = &self.recovery else {
+            return Err(invalid());
+        };
+        let h = &self.history;
+        if !self.failed
+            || !identity(current)
+            || message != current
+            || h.incomplete
+            || epoch != h.messages.len() as i64 + 1
+            || h.messages.contains(&mark(current))
+        {
+            return Err(invalid());
+        }
+        Ok(h.messages.clone())
+    }
+
+    pub(in crate::orchestration::acp_actor) fn expect_ordered(
+        &mut self,
+        id: &str,
+        prior: &[Mark],
+    ) -> Result<()> {
+        if prior.len() > MAX_PRIOR
+            || prior.contains(&mark(id))
+            || prior
+                .iter()
+                .enumerate()
+                .any(|(i, v)| prior[..i].contains(v))
+        {
+            return Err(invalid());
+        }
+        self.expect_message(id)?;
+        if !prior.is_empty() {
+            let Replay::Waiting { chain, .. } = &mut self.recovery else {
+                return Err(invalid());
+            };
+            chain.expected.extend_from_slice(prior);
+            chain.expected.push(mark(id));
+        }
         Ok(())
     }
 
@@ -84,11 +194,13 @@ impl State {
             message,
             seen,
             snapshot,
+            chain,
         } = &self.recovery
         else {
             return Ok(());
         };
         if !seen
+            || !chain.complete()
             || !snapshot
             || self.foreground != Foreground::Running
             || !self.background.quiet()
@@ -114,6 +226,7 @@ impl Replay {
             message,
             seen,
             snapshot,
+            chain,
         } = self
         else {
             return Ok(());
@@ -128,9 +241,10 @@ impl Replay {
                 if !history || (*seen && id != message.as_str()) {
                     return Err(invalid());
                 }
+                chain.observe(id, kind == "user_message_chunk")?;
                 *seen = id == message.as_str();
             }
-            "replay_complete" if !history || !*seen => return Err(invalid()),
+            "replay_complete" if !history || !*seen || !chain.complete() => return Err(invalid()),
             "state_update" => {
                 if history
                     || !*seen

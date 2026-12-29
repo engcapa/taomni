@@ -22,6 +22,8 @@ pub(super) struct State {
     opening: Option<Opening>,
     #[cfg(target_os = "linux")]
     recovery: recovery::Replay,
+    #[cfg(target_os = "linux")]
+    history: recovery::History,
     foreground: Foreground,
     turn: Option<Turn>,
     failed: bool,
@@ -404,6 +406,9 @@ impl State {
                 return events;
             }
             if let Some(stop_reason) = turn.ended.take() {
+                #[cfg(target_os = "linux")]
+                self.history
+                    .complete(turn.inserted.as_deref(), turn.interrupt.attempted());
                 events.push(AdapterEvent::ForegroundEnded { stop_reason });
                 self.turn = None;
             }

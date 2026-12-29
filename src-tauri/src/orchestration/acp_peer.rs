@@ -16,6 +16,8 @@ pub(super) struct Pin {
     isolation: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     active_resume: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    resident_resume: Option<bool>,
 }
 
 #[path = "acp_text_plan.rs"]
@@ -91,6 +93,10 @@ impl Pin {
         cfg!(target_os = "linux") && self.active_resume == Some(true) && self.isolation.is_none()
     }
 
+    pub(super) fn resident_resume(&self) -> bool {
+        self.active_resume() && self.resident_resume == Some(true)
+    }
+
     pub(super) fn text_only(&self) -> bool {
         self.mac_text() || self.isolation.as_deref() == Some(WINDOWS_TEXT)
     }
@@ -104,6 +110,9 @@ impl Pin {
             serde_json::json!({"name":self.name,"version":self.version,"peerRef":self.binding()});
         if self.active_resume() {
             result["activeResume"] = serde_json::json!(true);
+            if self.resident_resume() {
+                result["residentResume"] = serde_json::json!(true);
+            }
         }
         if self.text_only() {
             result["isolation"] = serde_json::json!(self.isolation);
@@ -192,6 +201,8 @@ impl Pin {
             || value.isolation.is_some() && !value.text_only()
             || value.active_resume.is_some()
                 && (value.active_resume != Some(true) || value.isolation.is_some())
+            || value.resident_resume.is_some()
+                && (value.resident_resume != Some(true) || value.active_resume != Some(true))
             || value.worker_sha256.bytes().all(|b| b == b'0')
             || value.cli_sha256.bytes().all(|b| b == b'0')
         {
@@ -296,6 +307,34 @@ mod tests {
     use serde_json::json;
     fn pin() -> Value {
         json!({"name":"demo.agent","version":"1.0.2-beta+3","workerSha256":"a".repeat(64),"cliSha256":"b".repeat(64)})
+    }
+
+    #[test]
+    fn r316_resident_recovery_requires_explicit_new_consent_and_the_same_pinned_pair() {
+        let mut data = pin();
+        data["residentResume"] = json!(true);
+        assert!(Pin::parse(&data.to_string()).is_err());
+        data["activeResume"] = json!(true);
+        let peer = Pin::parse(&data.to_string()).unwrap();
+        assert_eq!(peer.resident_resume(), cfg!(target_os = "linux"));
+        assert_eq!(
+            peer.preview()["residentResume"] == true,
+            cfg!(target_os = "linux")
+        );
+        let mut old = data.clone();
+        old.as_object_mut().unwrap().remove("residentResume");
+        let prior = Pin::parse(&old.to_string()).unwrap();
+        assert_ne!(prior.binding(), peer.binding());
+        assert!(!prior.resident_resume());
+        for wrong in [json!(false), json!(1), json!("true")] {
+            data["residentResume"] = wrong;
+            assert!(Pin::parse(&data.to_string()).is_err());
+        }
+        for offline in [WINDOWS_TEXT, MAC_TEXT] {
+            data["residentResume"] = json!(true);
+            data["isolation"] = json!(offline);
+            assert!(Pin::parse(&data.to_string()).is_err());
+        }
     }
 
     #[test]

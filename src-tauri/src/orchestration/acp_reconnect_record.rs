@@ -48,14 +48,99 @@ impl Binding {
                 self.session,state,s.generation(),RESUMED,FAILED,ATTEMPT,i64::from(pending)],
             |r|r.get(0)
         ).map_err(|_|stale())?;
-        if c.epoch != 1
+        if !(1..=128).contains(&c.epoch)
+            || c.resumed != (c.epoch > 1)
+            || (c.resumed && !self.pin.resident_resume())
             || !self.pin.active_resume()
             || (!pending && !s.interrupt_permitted(&c.task_id, &c.dispatch_id, c.epoch, None)?)
         {
             return Err(stale());
         }
-        let budget = worker_authority::budget(s, &c.dispatch_id, "turn-1", now, None)?;
-        Ok((row, budget))
+        let evidence = if c.resumed {
+            self.resident_proof(s, now)?
+        } else {
+            worker_authority::budget(s, &c.dispatch_id, "turn-1", now, None)?
+        };
+        Ok((row, evidence))
+    }
+
+    // A physical stream can serve many dispatch epochs. Only a fully
+    // delivered answer, charged against that exact epoch where applicable,
+    // may recover. Replay cannot settle a wake or claim the next one.
+    fn resident_proof(&self, s: &OrchestrationStore, now: i64) -> Result<String> {
+        use sha2::{Digest, Sha256};
+        let c = &self.claim;
+        let key = format!("resume-{}", c.epoch);
+        let local = format!("acp-{}", self.prompt);
+        let (proof, funded):(Option<String>,bool)=s.conn.query_row(
+            "SELECT (SELECT json_array(x.id,x.revision,x.seq,l.created_at_ms,i.created_at_ms)
+              FROM (SELECT entity_id AS id, revision, seq FROM events WHERE generation=?1 AND run_id=?2
+                 AND entity_id=?3 AND revision=?4 AND event_type='dispatch.resumed') x
+              JOIN reservation_turn_links l ON l.dispatch_id=?3 AND l.reservation_turn_id=?5
+              JOIN reservation_request_links i ON i.dispatch_id=?3 AND i.reservation_turn_id=?5
+              WHERE l.native_turn_id=?6 AND i.local_turn_id=?6 AND i.native_turn_id=?6 AND i.provider_request_id=''
+                AND NOT EXISTS(SELECT 1 FROM reservation_request_links z WHERE z.dispatch_id=?3 AND
+                  ((z.reservation_turn_id=?5 AND (z.local_turn_id NOT IN ('',?6) OR z.native_turn_id NOT IN ('',?6)))
+                    OR (z.reservation_turn_id<>?5 AND (z.local_turn_id=?6 OR z.native_turn_id=?6))))
+                AND (SELECT count(*) FROM events WHERE generation=?1 AND run_id=?2 AND entity_id=?3
+                   AND revision=?4 AND event_type='dispatch.resumed')=1
+                AND NOT EXISTS(SELECT 1 FROM events WHERE generation=?1 AND run_id=?2 AND entity_id=?3
+                  AND revision<>?4 AND event_type IN ('dispatch.acp_reconnecting','dispatch.acp_reconnected',
+                                                     'dispatch.acp_reconnect_failed','dispatch.acp_interrupt'))
+                AND NOT EXISTS(SELECT 1 FROM resume_queue WHERE dispatch_id=?3)),
+              EXISTS(SELECT 1 FROM budget_reservations WHERE dispatch_id=?3)",
+            params![s.generation(),c.run_id,c.dispatch_id,c.epoch,key,local],
+            |r|Ok((r.get(0)?,r.get(1)?))
+        ).map_err(|_|stale())?;
+        let proof = proof.ok_or_else(stale)?;
+        let budget = worker_authority::budget(s, &c.dispatch_id, &key, now, funded.then_some(1))?;
+        let mut digest = Sha256::new();
+        digest.update(json!(["acp.resident.v1", proof, budget, key, local]).to_string());
+        let mut query=s.conn.prepare(
+            "SELECT w.wake_generation,w.id,w.question_id,w.status,q.status,q.revision,q.answer_message_id,q.answer_body
+             FROM question_wakes w LEFT JOIN questions q ON q.id=w.question_id AND q.dispatch_id=w.dispatch_id
+             WHERE w.dispatch_id=?1 ORDER BY w.wake_generation,w.id LIMIT 257"
+        ).map_err(|_|stale())?;
+        let mut rows = query.query([&c.dispatch_id]).map_err(|_| stale())?;
+        let mut generation = 0;
+        let mut count = 0;
+        while let Some(r) = rows.next().map_err(|_| stale())? {
+            count += 1;
+            let next = r.get::<_, i64>(0).map_err(|_| stale())?;
+            let text = |j: usize| {
+                r.get_ref(j)
+                    .map_err(|_| stale())?
+                    .as_str()
+                    .map_err(|_| stale())
+            };
+            if count > 256
+                || next < 1
+                || next < generation
+                || next > generation + 1
+                || next >= c.epoch
+                || text(3)? != "delivered"
+                || text(4)? != "answered"
+                || text(6)?.is_empty()
+            {
+                return Err(stale());
+            }
+            generation = next;
+            digest.update(
+                json!([
+                    next,
+                    text(1)?,
+                    text(2)?,
+                    r.get::<_, i64>(5).map_err(|_| stale())?,
+                    text(6)?
+                ])
+                .to_string(),
+            );
+            digest.update(Sha256::digest(text(7)?.as_bytes()));
+        }
+        if generation != c.epoch - 1 {
+            return Err(stale());
+        }
+        Ok(hex::encode(digest.finalize()))
     }
 
     pub(super) fn transition(&self, s: &OrchestrationStore, pending: bool, now: i64) -> Result<()> {

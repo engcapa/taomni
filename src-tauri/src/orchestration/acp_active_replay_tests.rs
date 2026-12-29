@@ -198,3 +198,112 @@ fn r259_only_an_inserted_echoed_running_root_without_interrupt_can_transfer_once
     s.disconnect();
     assert!(s.lost_message().is_none());
 }
+
+fn live(state: &mut State, prompt: u64, id: &str, done: bool) {
+    state
+        .begin(
+            prompt,
+            "session/prompt",
+            &json!({"sessionId":"root"}),
+            Some("root"),
+        )
+        .unwrap();
+    notify(state, user(id), true).unwrap();
+    notify(state, active(), true).unwrap();
+    state.accept(&json!({"messageId":id})).unwrap();
+    assert!(matches!(
+        state.drain().as_slice(),
+        [AdapterEvent::ForegroundRunning]
+    ));
+    if done {
+        notify(state,json!({"sessionUpdate":"state_update","state":"idle","stopReason":"end_turn","background":[]}),true).unwrap();
+        assert!(matches!(
+            state.drain().as_slice(),
+            [AdapterEvent::ForegroundEnded { .. }]
+        ));
+    }
+}
+
+#[test]
+fn r316_each_resident_answer_requires_all_previous_message_identities_in_order() {
+    let mut original = State::default();
+    live(&mut original, 3, "one", true);
+    live(&mut original, 4, "two", true);
+    live(&mut original, 5, "three", false);
+    original.retain_running();
+    original.disconnect();
+    let prior = original.prior_messages(3, "three").unwrap();
+    assert_eq!(prior.len(), 2);
+    assert!(original.prior_messages(2, "three").is_err());
+    assert!(original.prior_messages(4, "three").is_err());
+    assert!(original.prior_messages(3, "different").is_err());
+    for (ids, ok) in [
+        (vec!["one", "two", "three"], true),
+        (vec!["two", "one", "three"], false),
+        (vec!["one", "three"], false),
+        (vec!["one", "one", "two", "three"], false),
+        (vec!["one", "two", "three", "three"], false),
+        (vec!["three"], false),
+        (vec!["extra", "one", "two", "three"], false),
+        (vec!["one", "two", "three", "next"], false),
+    ] {
+        let mut state = State::default();
+        state.expect_ordered("three", &prior).unwrap();
+        state
+            .begin(
+                10,
+                "session/resume",
+                &json!({"sessionId":"root","replayFrom":{"type":"start"},"mcpServers":[]}),
+                None,
+            )
+            .unwrap();
+        let accepted = ids.iter().all(|id| {
+            notify(&mut state, user(id), false).is_ok()
+                && notify(
+                    &mut state,
+                    json!({"sessionUpdate":"user_message_chunk","messageId":id}),
+                    false,
+                )
+                .is_ok()
+        }) && notify(&mut state, marker(), false).is_ok()
+            && notify(&mut state, active(), false).is_ok()
+            && state.complete_open(10, &json!({})).is_ok();
+        assert_eq!(accepted, ok, "{ids:?}");
+        assert_eq!(state.attached(), ok);
+        if ok {
+            assert!(matches!(
+                state.drain().as_slice(),
+                [AdapterEvent::ForegroundRunning]
+            ));
+            state.retain_running();
+            state.disconnect();
+            assert!(state.lost_message().is_none());
+        }
+    }
+}
+
+#[test]
+fn r316_duplicate_reused_or_overlong_resident_history_is_never_truncated_into_an_approval() {
+    for ids in [vec!["old", "old", "last"], vec!["old", "next", "old"]] {
+        let mut state = State::default();
+        live(&mut state, 3, ids[0], true);
+        live(&mut state, 4, ids[1], true);
+        live(&mut state, 5, ids[2], false);
+        state.retain_running();
+        state.disconnect();
+        assert!(state.prior_messages(3, ids[2]).is_err());
+    }
+    for turns in [127usize, 128] {
+        let mut state = State::default();
+        for i in 0..turns {
+            live(&mut state, i as u64 + 3, &format!("old-{i}"), true);
+        }
+        live(&mut state, 140, "last", false);
+        state.retain_running();
+        state.disconnect();
+        assert_eq!(
+            state.prior_messages(turns as i64 + 1, "last").is_ok(),
+            turns == 127
+        );
+    }
+}

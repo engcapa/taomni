@@ -43,6 +43,7 @@ export function subscriptionFixture(
   const multiLine = fixture === "pty-follow" && ptyViewportFixture() ? { ...ptyMultiple, viewport: true as const } : ptyMultiple;
   const directory = fixture === "run-tools" && new URLSearchParams(window.location.search).get("directory") === "1";
   const recovery = fixture === "acp-recovery";
+  const resident = recovery && new URLSearchParams(location.search).get("resident") === "1";
   const notes = fixture === "note-session";
   const language = fixture === "language-job";
   const job = fixture === "workspace-job" || notes || language;
@@ -171,7 +172,8 @@ export function subscriptionFixture(
         name: mac ? "wasi-example" : "offline-example", version: "1.0", peerRef: textPeer,
         isolation: mac ? "macos-wasi-text-v1" : "windows-lpac-text-v1",
       } } : {}),
-      ...(recovery ? { acpV2Peer: { name: "review-example", version: "2.1.0", peerRef: "f".repeat(64), activeResume: true } } : {}),
+      ...(recovery ? { acpV2Peer: { name: "review-example", version: "2.1.0", peerRef: (resident ? "e" : "f").repeat(64),
+        activeResume: true, ...(resident ? { residentResume: true as const } : {}) } } : {}),
       ...(fixture === "acp-peer" || fixture === "acp-background" || fixture === "acp-interrupt" ? { acpV2Peer: { name: "review-example", version: "2.1.0", peerRef: "c".repeat(64) } } : {}),
       maxConcurrentSlots: state.maxConcurrentSlots,
       activeSlots,

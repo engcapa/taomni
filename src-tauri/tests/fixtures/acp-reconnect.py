@@ -47,11 +47,24 @@ if not first.exists():
     send(id=request["id"], result=dict(sessionId="session-qa"))
     prompt = receive("session/prompt")
     content = prompt["params"]["prompt"]
+    followup = "RESIDENT_" in json.dumps(content)
+    bad = "FAIL_REPLAY" in json.dumps(content)
     with first.open("x", encoding="utf-8") as file:
-        file.write("other" if "FAIL_REPLAY" in json.dumps(content) else "message-qa")
+        file.write("other" if bad else "message-qa")
     update("user_message", messageId="message-qa", content=content)
     update("state_update", state="running", background=[])
     send(id=prompt["id"], result=dict(messageId="message-qa"))
+    if followup:
+        wait_for(home / "finish-first")
+        update("state_update", state="idle", stopReason="end_turn", background=[])
+        answer = receive("session/prompt")
+        assert answer["id"] != prompt["id"] and answer["params"]["sessionId"] == "session-qa"
+        reply = answer["params"]["prompt"]
+        assert "RESIDENT_ANSWER" in json.dumps(reply)
+        (home / "second").touch(exist_ok=False)
+        update("user_message", messageId="answer-qa", content=reply)
+        update("state_update", state="running", background=[])
+        send(id=answer["id"], result=dict(messageId="answer-qa"))
     wait_for(home / "disconnect")
     raise SystemExit(0)
 
@@ -64,6 +77,9 @@ assert resume["params"] == {
 wait_for(home / "replay")
 identity = first.read_text(encoding="utf-8")
 update("user_message", messageId=identity, content=[{"type": "text", "text": "retained"}])
+if (home / "second").exists():
+    # Keep the current identity correct even for a corrupt prior message.
+    update("user_message", messageId="answer-qa", content=[{"type": "text", "text": "retained answer"}])
 update("replay_complete")
 if identity == "other":
     raise SystemExit(0)

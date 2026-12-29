@@ -263,3 +263,32 @@ it("binds one eligible Linux replay option to the exact host peer without accept
     requestedScope: ["worktree:read"], acpPeerRef: "f".repeat(64),
   }]);
 });
+
+it("keeps the resident opt-in distinct from first-turn recovery and binds the reviewed peer", async () => {
+  const configured = { ...peer, activeResume: true as const, residentResume: true as const };
+  expect(readAcpPeer(configured)).toEqual(configured);
+  expect(readAcpPeer({ ...peer, residentResume: true })).toBeNull();
+  for (const mode of ["windows-lpac-text-v1", "macos-wasi-text-v1"]) {
+    expect(readAcpPeer({ ...configured, isolation: mode })).toBeNull();
+  }
+  for (const invalid of [false, null, 1, "true"]) {
+    expect(readAcpPeer({ ...configured, residentResume: invalid })).toBeNull();
+  }
+  window.history.replaceState({}, "", "/?fleetFixture=acp-recovery&resident=1");
+  await open();
+  change("acp-v2");
+  const notice = screen.getByTestId("fleet-acp-peer");
+  expect(notice).toHaveTextContent("including follow-up answers");
+  expect(notice).toHaveTextContent("one reconnection per read-only dispatch");
+  change("Codex");
+  expect(screen.queryByTestId("fleet-acp-peer")).toBeNull();
+  change("acp-v2");
+  act(() => setLocale("zh-CN"));
+  expect(screen.getByTestId("fleet-acp-peer")).toHaveTextContent("须逐条核对已接受消息的顺序");
+  fireEvent.click(el("submit"));
+  await screen.findByTestId("fleet-plan-approve");
+  expect(requests()).toEqual([{
+    projectId: "example", objective: "Inspect a fixture", baseRef: "main", leadAgent: "acp-v2",
+    requestedScope: ["worktree:read"], acpPeerRef: "e".repeat(64),
+  }]);
+});
