@@ -168,3 +168,27 @@ python -m notices.check_bom "$QA_CACHE" "$SCHEMA_WHEEL" "$QA_OUTPUT/linux.cdx.js
 ```
 
 The verifier rebuilt the document from disk, matched every byte and validated the schema. A separate comparison found 234 matching runtime hashes and the same per-image import lists as the reviewed ELF tables. All 75 local Linux prototype tests passed, including ten new controls for component identity, import ownership, missing or substituted inputs, schema and report validation. G-CEF-01 check 8 remains open.
+
+<a id="linux-matrix-default"></a>
+## Linux signed matrix with the vendor defaults · 2026-12-29
+
+**BLOCKED.** All six combinations withheld the fixture. Four showed independent blank window pixels. The two native Wayland runs failed during shutdown. Neither the blank event nor a successful containment test counts as fixture execution.
+
+The local root record is `qa-ui-auto-report/_local/cef-lifecycle3/receipt.json`, SHA-256 `8d50acd2430a410d082ac0fcb28127537c240d539ea0adf8b91fdb9cf17ce9e9`. Use the [v2 replay procedure](#linux-control-matrix) with source `2f95ed678`. Reconciliation verified all 33 files and all 188 tracked input digests. The Rust test executable SHA-256 was `d4122aba825b26470a236204390780d4a14568931fffbd92459209e51e9d0dab`. The original inventory and both package hashes match the [first signed run](#linux-signed-x11).
+
+An empty profile accepted the verified package. All 11 materialization faults were refused. The real installer also rejected the missing, changed and linked host during the signed upgrade. Rollback, proof reopening, removal of versions and runtime, data retention and removal of the disposable profile all passed. The installer tests took 159.29, 158.81 and 42.33 seconds. The probe exited 1 for the blocked control even though receipt replay succeeded.
+
+| Display | Entry | Control ms | Pongs | Blank pixels | Close receipt | Exit |
+| --- | --- | ---: | ---: | --- | --- | ---: |
+| Xvfb | host | 5,118.88 | 3 | verified | stopped | 0 |
+| Xvfb | direct | 5,600.83 | 3 | verified | stopped | 0 |
+| XWayland | host | 5,494.84 | 3 | verified | stopped | 0 |
+| XWayland | direct | 4,420.77 | 3 | verified | stopped | 0 |
+| Wayland | host | 12,201.63 | 3 | unverified | bad-packet after close-sent | 120 |
+| Wayland | direct | 13,420.40 | 3 | unverified | bad-packet after close-sent | 119 |
+
+Control time includes startup, verification and the shutdown attempt. It cannot establish time to first interactive content. The four PNGs are `host-blank.png`, `direct-blank.png` and the corresponding `xwayland-` files. Native Wayland exposed no X11 socket. In all six runs, no owned descendants remained after cleanup.
+
+Each run sampled three times. All 18 network service observations showed policy `none`, no new PID, user or network namespace relative to the launcher, and no additional seccomp filter. The same namespace and filter deficits occurred in all 18 GPU samples. A Chromium zygote with the unsafe `--no-zygote-sandbox` option was observed. The QA launcher did not request it. The other zygote rows had separate namespaces but no extra filter. All 54 renderer and 18 storage rows had separate namespaces and one more filter. This is sampled evidence only. Unknown startup roles and the early exit on the Wayland host remain in the receipts.
+
+Ten host and eight direct supervision scenarios passed. These include loss during authenticated startup, loss after the blank event, startup and heartbeat stalls, and two ordinary closes per topology. The observed startup expiries were 25,028.26 and 25,026.36 ms. Heartbeat expiries were 3,003.35 and 3,004.38 ms. The limits remain 25 s and 3 s. Each case kept its unrelated process alive and left no residue. No case sent a fixture. These controls cover the isolated supervisor and executable. A production Core process, embedded surface and release signing still require their own evidence.
