@@ -215,7 +215,7 @@ pub(crate) fn restore_targets(
         );
         let old = retained_data::discover(&plugins, name, schema).map_err(|e| e.to_string())?;
         let data = PluginDataRoot::open(&plugins, name).map_err(|e| e.to_string())?;
-        for file in old.files {
+        for file in super::contracts::portable(name, old.files)? {
             targets.push(data.resolve_file(&file.path).map_err(|e| e.to_string())?);
         }
     }
@@ -300,8 +300,21 @@ pub(crate) fn stage_locators(
     }
     let plugins = profile.join("plugins");
     let mut mappings = Vec::new();
-    for locator in locators {
+    for mut locator in locators {
         retained_data::load(&plugins, &locator.slug).map_err(|e| e.to_string())?;
+        // The incoming archive cannot name this directory. Retain local
+        // ownership visibility from a new, independently checked scan.
+        if locator.slug == taomni_mail_api::SLUG {
+            let prior =
+                retained_data::discover(&plugins, &locator.slug, locator.data_schema_version)
+                    .map_err(|e| e.to_string())?;
+            locator.files.extend(
+                prior
+                    .files
+                    .into_iter()
+                    .filter(|item| taomni_mail_api::local_calendar::reserved(&item.path)),
+            );
+        }
         locator.validate(&locator.slug).map_err(|e| e.to_string())?;
         let core_staging = staging.join(".core-locators");
         fs::create_dir_all(&core_staging).map_err(|e| e.to_string())?;

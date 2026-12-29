@@ -255,6 +255,7 @@ export function subscriptionFixture(
     questions: recovery || approvalDelivery || job || databaseReview || ptyReview || ptyExit || fixture === "acp-interrupt" ? [] : structuredClone(state.questions),
     settings: {
       personalMail: fixture === "personal-mail",
+      personalCalendar: fixture === "personal-mail" && new URLSearchParams(location.search).get("deviceCalendar") === "1",
       personalDraft: fixture === "personal-mail" && new URLSearchParams(location.search).get("drafts") !== "off",
       personalOcr: fixture === "personal-ocr",
       wslInventory: fixture === "wsl-list",

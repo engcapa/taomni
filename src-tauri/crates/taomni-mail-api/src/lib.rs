@@ -24,6 +24,7 @@ pub mod imap_flag_cache;
 pub mod imap_index;
 pub mod imap_mutation;
 pub mod imap_sync;
+pub mod local_calendar;
 pub mod message;
 pub mod pop3_exchange;
 pub mod pop3_store;

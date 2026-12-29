@@ -39,7 +39,9 @@ pub(crate) fn stage(
         .unwrap_or(1);
     // A locator can be older than the data. Always rescan the bounded data
     // subtree so unknown/new files are not silently dropped from a backup.
-    let inventory = retained_data::discover(&plugins, slug, schema).map_err(|e| e.to_string())?;
+    let mut inventory =
+        retained_data::discover(&plugins, slug, schema).map_err(|e| e.to_string())?;
+    inventory.files = super::contracts::portable(slug, inventory.files)?;
     let actual: BTreeMap<_, _> = inventory
         .files
         .iter()

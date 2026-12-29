@@ -1,7 +1,7 @@
 import type { DraftOffer } from "../../lib/orchestration/personalDraft";
 import type { MailCommand } from "../../lib/orchestration/personalMail";
 
-type Session = { context: string; accountRef: string; expiresAtMs: number; spent?: boolean; draft?: DraftOffer };
+type Session = { version?: string; context: string; accountRef: string; expiresAtMs: number; spent?: boolean; draft?: DraftOffer };
 const pending = new WeakMap<object, number>();
 const dropped = new WeakSet<object>();
 
@@ -16,7 +16,7 @@ export function draftFixture(owner: object, session: Session, cmd: MailCommand) 
     if ((cmd.draft.mode === "inspect") !== !!startedAtMs) throw new Error("Wrong draft operation");
     const draft = cmd.draft.mode === "save" ? structuredClone(cmd.draft) : { mode: "inspect" as const, startedAtMs: startedAtMs! };
     session.draft = {
-      context, accountRef, draft, action: "mail.draft", version: "0.1.61", review: crypto.randomUUID(),
+      context, accountRef, draft, action: "mail.draft", version: session.version ?? "0.1.61", review: crypto.randomUUID(),
       name: "Local sample", expiresAtMs: Math.min(Date.now() + 60000, session.expiresAtMs),
     };
     return structuredClone(session.draft);

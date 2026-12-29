@@ -1,0 +1,698 @@
+id: TC-AGENT-146
+title: Create, find and delete a device-only appointment through the signed personal Mail context
+description: Use a disposable browser session without a configured CalDAV account. Exercise the persistent host workflow through
+  an isolated renderer fixture. Real module identity, private storage, revocation and network isolation require independent
+  hosted evidence.
+modes:
+- browser
+covers:
+- F-WS-6
+- F-BACKUP-1
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- backup
+- regression
+timeout_sec: 220
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=personal-mail&deviceCalendar=1&deviceLoss=create
+- vault_first_run: qa-agent-146
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- click: '[data-testid="fleet-personal-open"]'
+- wait_for: '[data-testid="fleet-personal-account"]'
+- assert_not_visible: '[data-testid="fleet-personal-device"]'
+- select_option:
+    selector: '[data-testid="fleet-personal-account"]'
+    label: Local sample
+- click: '[data-testid="fleet-personal-device"]'
+- wait_for: '[data-testid="fleet-device-modal"]'
+- assert_text:
+    selector: '[data-testid="fleet-device-account"]'
+    contains: Local sample
+- assert_text:
+    selector: '[data-testid="fleet-device-account"]'
+    contains: 0.1.62
+- assert_text:
+    selector: '[data-testid="fleet-device-scope"]'
+    contains: No CalDAV sync, attendees, invitations, reminders or notifications
+- assert_text:
+    selector: '[data-testid="fleet-device-backup"]'
+    contains: excludes this calendar from backups and restores
+- assert_text:
+    selector: '[data-testid="fleet-device-backup"]'
+    contains: outside synced folders
+- assert_focus_on: '[data-testid="fleet-device-list"]'
+- click: '[data-testid="fleet-device-new"]'
+- assert_focus_on: '[data-testid="fleet-device-title"]'
+- click: '[data-testid="fleet-device-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-device-invalid"]'
+    contains: required title
+- assert_focus_on: '[data-testid="fleet-device-title"]'
+- fill:
+    selector: '[data-testid="fleet-device-title"]'
+    value: Team time
+- fill:
+    selector: '[data-testid="fleet-device-offset"]'
+    value: -00:00
+- click: '[data-testid="fleet-device-review"]'
+- assert_focus_on: '[data-testid="fleet-device-offset"]'
+- fill:
+    selector: '[data-testid="fleet-device-offset"]'
+    value: '-12:00'
+- select_option:
+    selector: '[data-testid="fleet-device-duration"]'
+    value: '45'
+- press:
+    selector: '[data-testid="fleet-device-start"]'
+    key: Escape
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: unsaved title and time
+- click: '[data-testid="confirm-dialog-cancel"]'
+- assert_focus_on: '[data-testid="fleet-device-title"]'
+- press:
+    selector: '[data-testid="fleet-device-title"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Team time
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: UTC-12:00
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: excludes this calendar from backups and restores
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: No CalDAV sync
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- click: '[data-testid="confirm-dialog-cancel"]'
+- assert_text:
+    selector: '[data-testid="fleet-device-declined"]'
+    contains: No change was submitted
+- assert_focus_on: '[data-testid="fleet-device-review"]'
+- click: '[data-testid="fleet-device-review"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Team time
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- click: '[data-testid="confirm-dialog-confirm"]'
+- assert_text:
+    selector: '[data-testid="fleet-device-result"]'
+    contains: could not be verified
+- assert_not_visible: '[data-testid="fleet-device-title"]'
+- assert_focus_on: '[data-testid="fleet-device-again"]'
+- assert_no_runtime_errors: null
+- click: '[data-testid="fleet-device-again"]'
+- wait_for: '[data-testid="fleet-personal-account"]'
+- assert_not_visible: '[data-testid="fleet-personal-device"]'
+- select_option:
+    selector: '[data-testid="fleet-personal-account"]'
+    label: Local sample
+- click: '[data-testid="fleet-personal-device"]'
+- wait_for: '[data-testid="fleet-device-modal"]'
+- assert_text:
+    selector: '[data-testid="fleet-device-pending"]'
+    contains: previous creation
+- assert_not_visible: '[data-testid="fleet-device-new"]'
+- assert_not_visible: '[data-testid="fleet-device-list"]'
+- assert_focus_on: '[data-testid="fleet-device-recover"]'
+- click: '[data-testid="fleet-device-recover"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Read the original appointment twice
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: never be retried automatically
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- click: '[data-testid="confirm-dialog-confirm"]'
+- assert_text:
+    selector: '[data-testid="fleet-device-result"]'
+    contains: matches the reviewed details
+- click: '[data-testid="fleet-device-again"]'
+- wait_for: '[data-testid="fleet-personal-account"]'
+- assert_not_visible: '[data-testid="fleet-personal-device"]'
+- select_option:
+    selector: '[data-testid="fleet-personal-account"]'
+    label: Local sample
+- click: '[data-testid="fleet-personal-device"]'
+- wait_for: '[data-testid="fleet-device-modal"]'
+- click: '[data-testid="fleet-device-list"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: including past entries
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- click: '[data-testid="confirm-dialog-confirm"]'
+- wait_for: '[data-testid="fleet-device-book"]'
+- assert_not_visible: '[data-testid="fleet-device-remove"]'
+- assert_focus_on: '[data-testid="fleet-device-choice"]'
+- select_option:
+    selector: '[data-testid="fleet-device-choice"]'
+    label: 1 · Team time
+- assert_text:
+    selector: '[data-testid="fleet-device-detail"]'
+    contains: Team time
+- assert_text:
+    selector: '[data-testid="fleet-device-detail"]'
+    contains: UTC-12:00
+- click: '[data-testid="fleet-device-remove"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Team time
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: cannot be recovered from a Taomni backup
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- click: '[data-testid="confirm-dialog-cancel"]'
+- assert_text:
+    selector: '[data-testid="fleet-device-declined"]'
+    contains: No change was submitted
+- assert_focus_on: '[data-testid="fleet-device-remove"]'
+- assert_text:
+    selector: '[data-testid="fleet-device-detail"]'
+    contains: Team time
+- click: '[data-testid="fleet-device-remove"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Delete this exact appointment permanently
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- click: '[data-testid="confirm-dialog-confirm"]'
+- assert_text:
+    selector: '[data-testid="fleet-device-result"]'
+    contains: verified its absence
+- assert_not_visible: '[data-testid="fleet-device-detail"]'
+- click: '[data-testid="fleet-device-again"]'
+- wait_for: '[data-testid="fleet-personal-account"]'
+- assert_not_visible: '[data-testid="fleet-personal-device"]'
+- select_option:
+    selector: '[data-testid="fleet-personal-account"]'
+    label: Local sample
+- click: '[data-testid="fleet-personal-device"]'
+- wait_for: '[data-testid="fleet-device-modal"]'
+- click: '[data-testid="fleet-device-list"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: including past entries
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- click: '[data-testid="confirm-dialog-confirm"]'
+- wait_for: '[data-testid="fleet-device-book"]'
+- assert_text:
+    selector: '[data-testid="fleet-device-book"]'
+    contains: No local appointments
+- assert_not_visible: '[data-testid="fleet-device-remove"]'
+- click: '[data-testid="fleet-device-close"]'
+- assert_not_visible: '[data-testid="fleet-device-modal"]'
+- assert_focus_on: '[data-testid="fleet-personal-open"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=personal-mail&deviceCalendar=1&devicePage=1
+- vault_first_run: qa-agent-146
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- click: '[data-testid="fleet-personal-open"]'
+- wait_for: '[data-testid="fleet-personal-account"]'
+- assert_not_visible: '[data-testid="fleet-personal-device"]'
+- select_option:
+    selector: '[data-testid="fleet-personal-account"]'
+    label: Local sample
+- click: '[data-testid="fleet-personal-device"]'
+- wait_for: '[data-testid="fleet-device-modal"]'
+- click: '[data-testid="fleet-device-list"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: including past entries
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- click: '[data-testid="confirm-dialog-confirm"]'
+- wait_for: '[data-testid="fleet-device-book"]'
+- assert_text:
+    selector: '[data-testid="fleet-device-page"]'
+    contains: 1–8 of 9
+- assert_disabled: '[data-testid="fleet-device-back"]'
+- select_option:
+    selector: '[data-testid="fleet-device-choice"]'
+    label: 1 · Sample 1
+- assert_text:
+    selector: '[data-testid="fleet-device-detail"]'
+    contains: Sample 1
+- click: '[data-testid="fleet-device-next"]'
+- assert_focus_on: '[data-testid="fleet-device-choice"]'
+- assert_text:
+    selector: '[data-testid="fleet-device-page"]'
+    contains: 9–9 of 9
+- assert_disabled: '[data-testid="fleet-device-next"]'
+- assert_not_visible: '[data-testid="fleet-device-remove"]'
+- assert_not_visible: '[data-testid="fleet-device-detail"]'
+- select_option:
+    selector: '[data-testid="fleet-device-choice"]'
+    label: 9 · Sample 9
+- assert_text:
+    selector: '[data-testid="fleet-device-detail"]'
+    contains: UTC+05:45
+- click: '[data-testid="fleet-device-back"]'
+- assert_not_visible: '[data-testid="fleet-device-remove"]'
+- assert_not_visible: '[data-testid="fleet-device-detail"]'
+- click: '[data-testid="fleet-device-close"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Choose the original account and verify a single explicit local-only creation with a fixed time zone and no
+      hidden delivery.
+    ui_standard:
+    - UI-DLG-01
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-KEY-01
+    - UI-SEL-01
+    - UI-FND-07
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-A11Y-03
+    - UI-DLG-05
+    - UI-DLG-09
+    - UI-DLG-10
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-INP-07
+    actions:
+    - 1
+    - 2
+    - 4
+    - 5
+    - 8
+    - 9
+    - 17
+    - 19
+    - 22
+    - 23
+    - 24
+    - 26
+    - 27
+    - 28
+    - 30
+    - 32
+    - 38
+    - 41
+    - 44
+    checkpoints:
+    - step: 3
+      expectation: A disposable unlocked desktop is ready.
+    - step: 6
+      expectation: Choose the original account in a new context.
+    - step: 7
+      expectation: No appointment action without account selection.
+    - step: 10
+      expectation: The device calendar belongs to this main window.
+    - step: 11
+      expectation: Only the selected account is visible.
+    - step: 12
+      expectation: Identify the local Mail version.
+    - step: 13
+      expectation: The device scope has no external delivery.
+    - step: 14
+      expectation: Explain the portable backup limitation before approval.
+    - step: 15
+      expectation: Do not treat an externally synced profile as device-only.
+    - step: 16
+      expectation: The first available operation is an explicit list review.
+    - step: 18
+      expectation: Focus the required appointment title.
+    - step: 20
+      expectation: Blank input does not submit a decision.
+    - step: 21
+      expectation: The invalid field receives focus.
+    - step: 25
+      expectation: An ambiguous negative zero offset is rejected.
+    - step: 29
+      expectation: Closing an edited appointment needs a discard decision.
+    - step: 31
+      expectation: Cancelling discard preserves the editor.
+    - step: 33
+      expectation: The proposed title is unmodified.
+    - step: 34
+      expectation: The fixed offset is part of the decision.
+    - step: 35
+      expectation: The decision includes the backup limitation.
+    - step: 36
+      expectation: The decision disallows synchronization.
+    - step: 37
+      expectation: The initial keyboard decision cancels.
+    - step: 39
+      expectation: Cancellation leaves the edit available.
+    - step: 40
+      expectation: The original review control regains focus.
+    - step: 42
+      expectation: A new review is required for the unchanged editor.
+    - step: 43
+      expectation: The initial keyboard decision cancels.
+    - step: 45
+      expectation: An interrupted creation leaves an uncertain receipt.
+    - step: 46
+      expectation: No title remains in the uncertain result.
+    - step: 47
+      expectation: Focus the fresh account selection.
+    - step: 48
+      expectation: The personal session remained free of renderer failures.
+    results:
+    - 3
+    - 6
+    - 7
+    - 10
+    - 11
+    - 12
+    - 13
+    - 14
+    - 15
+    - 16
+    - 18
+    - 20
+    - 21
+    - 25
+    - 29
+    - 31
+    - 33
+    - 34
+    - 35
+    - 36
+    - 37
+    - 39
+    - 40
+    - 42
+    - 43
+    - 45
+    - 46
+    - 47
+    - 48
+  - id: R2
+    requirement: Resolve an interrupted change with an explicit read of the original entry. Use a separate review for the
+      list and another for permanent deletion.
+    ui_standard:
+    - UI-DLG-01
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-KEY-01
+    - UI-SEL-01
+    - UI-FND-07
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-A11Y-03
+    actions:
+    - 49
+    - 52
+    - 53
+    - 59
+    - 63
+    - 65
+    - 68
+    - 69
+    - 71
+    - 74
+    - 78
+    - 81
+    - 85
+    - 89
+    - 92
+    - 95
+    - 98
+    - 99
+    - 101
+    - 104
+    - 108
+    checkpoints:
+    - step: 50
+      expectation: Choose the original account in a new context.
+    - step: 51
+      expectation: No appointment action without account selection.
+    - step: 54
+      expectation: The device calendar belongs to this main window.
+    - step: 55
+      expectation: Identify the unresolved creation.
+    - step: 56
+      expectation: An unresolved creation cannot be repeated.
+    - step: 57
+      expectation: Resolve its identity first.
+    - step: 58
+      expectation: Focus the sole recovery action.
+    - step: 60
+      expectation: Require read-only reconciliation.
+    - step: 61
+      expectation: No request to write can be silently replayed.
+    - step: 62
+      expectation: The initial keyboard decision cancels.
+    - step: 64
+      expectation: The original entry was observed in two consistent reads.
+    - step: 66
+      expectation: Choose the original account in a new context.
+    - step: 67
+      expectation: No appointment action without account selection.
+    - step: 70
+      expectation: The device calendar belongs to this main window.
+    - step: 72
+      expectation: List all local appointments independently of any remote account.
+    - step: 73
+      expectation: The initial keyboard decision cancels.
+    - step: 75
+      expectation: Only a verified response yields a list.
+    - step: 76
+      expectation: No default selection may be deleted.
+    - step: 77
+      expectation: The fresh list receives keyboard focus.
+    - step: 79
+      expectation: Review the exact selected title.
+    - step: 80
+      expectation: The saved fixed time zone remains visible.
+    - step: 82
+      expectation: The deletion targets the original row.
+    - step: 83
+      expectation: The deletion is permanent.
+    - step: 84
+      expectation: The initial keyboard decision cancels.
+    - step: 86
+      expectation: A declined deletion cannot remove data.
+    - step: 87
+      expectation: The original delete review action regains focus.
+    - step: 88
+      expectation: Cancellation preserves the selected local appointment.
+    - step: 90
+      expectation: The next decision is independent.
+    - step: 91
+      expectation: The initial keyboard decision cancels.
+    - step: 93
+      expectation: Deletion must include an independent readback.
+    - step: 94
+      expectation: The stale selected row cannot be reused.
+    - step: 96
+      expectation: Choose the original account in a new context.
+    - step: 97
+      expectation: No appointment action without account selection.
+    - step: 100
+      expectation: The device calendar belongs to this main window.
+    - step: 102
+      expectation: List all local appointments independently of any remote account.
+    - step: 103
+      expectation: The initial keyboard decision cancels.
+    - step: 105
+      expectation: Only a verified response yields a list.
+    - step: 106
+      expectation: A new review confirms an empty account.
+    - step: 107
+      expectation: No delete action on an empty list.
+    - step: 109
+      expectation: Closing removes all private details.
+    - step: 110
+      expectation: Focus returns to the original personal entry.
+    - step: 111
+      expectation: The personal session remained free of renderer failures.
+    results:
+    - 50
+    - 51
+    - 54
+    - 55
+    - 56
+    - 57
+    - 58
+    - 60
+    - 61
+    - 62
+    - 64
+    - 66
+    - 67
+    - 70
+    - 72
+    - 73
+    - 75
+    - 76
+    - 77
+    - 79
+    - 80
+    - 82
+    - 83
+    - 84
+    - 86
+    - 87
+    - 88
+    - 90
+    - 91
+    - 93
+    - 94
+    - 96
+    - 97
+    - 100
+    - 102
+    - 103
+    - 105
+    - 106
+    - 107
+    - 109
+    - 110
+    - 111
+  - id: R3
+    requirement: Handle a bounded listing of past and future appointments without carrying an earlier selection to another
+      page.
+    ui_standard:
+    - UI-DLG-01
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-KEY-01
+    - UI-SEL-01
+    - UI-FND-07
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-A11Y-03
+    - UI-FOC-02
+    actions:
+    - 112
+    - 113
+    - 115
+    - 116
+    - 119
+    - 120
+    - 122
+    - 125
+    - 129
+    - 131
+    - 137
+    - 139
+    - 142
+    checkpoints:
+    - step: 114
+      expectation: A disposable unlocked desktop is ready.
+    - step: 117
+      expectation: Choose the original account in a new context.
+    - step: 118
+      expectation: No appointment action without account selection.
+    - step: 121
+      expectation: The device calendar belongs to this main window.
+    - step: 123
+      expectation: List all local appointments independently of any remote account.
+    - step: 124
+      expectation: The initial keyboard decision cancels.
+    - step: 126
+      expectation: Only a verified response yields a list.
+    - step: 127
+      expectation: At most eight appointments per page.
+    - step: 128
+      expectation: No previous page at the first entry.
+    - step: 130
+      expectation: The first-page appointment is visible.
+    - step: 132
+      expectation: Focus returns to the current select control.
+    - step: 133
+      expectation: The last page has only one item.
+    - step: 134
+      expectation: No later page is available.
+    - step: 135
+      expectation: Changing pages discards the old target.
+    - step: 136
+      expectation: Private details of the previous page are cleared.
+    - step: 138
+      expectation: Quarter-hour offsets are preserved.
+    - step: 140
+      expectation: Returning to an earlier page does not reactivate a previous token.
+    - step: 141
+      expectation: No stale title or time is displayed.
+    - step: 143
+      expectation: The personal session remained free of renderer failures.
+    results:
+    - 114
+    - 117
+    - 118
+    - 121
+    - 123
+    - 124
+    - 126
+    - 127
+    - 128
+    - 130
+    - 132
+    - 133
+    - 134
+    - 135
+    - 136
+    - 138
+    - 140
+    - 141
+    - 143
+  visual:
+  - check: Review account identity, appointment details, calendar navigation and deletion in the owning window
+    method: manual
+    reason: Verify both languages, both themes, each font-size endpoint and narrow window sizes. Check title wrapping, title
+      byte counts, date and fixed UTC offset, busy states, Escape while editing, IME composition, keyboard Tab and Shift+Tab,
+      nested confirmation focus and return focus. Single-line Enter offers one review. The default dangerous decision cancels.
+      No menu accelerator or terminal signal should fire. Check native OS delivery and WebView behavior separately.
+  native:
+  - check: Check the exact installed signed Mail host, account and one-use stream with a disposable private profile
+    method: external
+    reason: Require the same source and signed Mail 0.1.62 package for signed_mail_upgrade_starts_the_installed_host_with_retained_migrated_data.
+      Verify the real main-window handler, a migrated IMAP account with no CalDAV, creation, cancellation, fresh listing,
+      explicit deletion and replay refusal. Verify the old 0.1.61 package still supports earlier reads and drafts without
+      the new write. Require Vault lock and login changes, epoch, module replacement, detached windows, no Worker or plugin_invoke
+      access, no credentials, invitations, calendar network calls, alarms or messages. Retain sanitized source, signing and
+      process evidence.
+  - check: Check disk, interrupted effects, backup and restore boundaries on every supported platform
+    method: external
+    reason: Run native_local_calendar_reopens_without_touching_the_mailbox_or_offering_a_snapshot, native_device_calendar_is_retained_but_never_exported_or_replaced_by_mail_restore
+      and native_mail_reactivation_keeps_local_calendar_private_and_rejects_other_formats. Verify local filesystems and private
+      Windows ACLs, changes in ownership and volume, occupied files, directory replacement and a fresh read after loss of
+      a create or delete receipt. Verify a repeated read is required with no retry, and stale records never delete a changed
+      appointment. Verify Mail disable, data retention and explicit permanent removal. Confirm online and offline backups
+      exclude the calendar and no restore overwrites it. Include real app lifecycle and native crash and UI evidence.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-A11Y-03
+- UI-BTN-01
+- UI-BTN-04
+- UI-DLG-01
+- UI-DLG-04
+- UI-DLG-05
+- UI-DLG-06
+- UI-DLG-07
+- UI-DLG-09
+- UI-DLG-10
+- UI-FND-07
+- UI-FOC-02
+- UI-I18N-01
+- UI-INP-01
+- UI-INP-02
+- UI-INP-06
+- UI-INP-07
+- UI-KEY-01
+- UI-SEL-01

@@ -8,7 +8,7 @@ use crate::{
     plugin::{PluginRegistry, agent_mail::Reader},
 };
 use std::{
-    sync::{Arc, Mutex, Weak},
+    sync::{Arc, Mutex, OnceLock, Weak},
     time::{Duration, Instant},
 };
 use tokio_util::sync::CancellationToken;
@@ -18,6 +18,7 @@ pub(super) enum Intent {
     Search(Search),
     Calendar(super::calendar::Window),
     Draft(super::draft::Plan),
+    Device(super::device::Decision),
 }
 impl Intent {
     pub fn action(&self) -> super::Action {
@@ -25,6 +26,7 @@ impl Intent {
             Self::Search(search) => search.action,
             Self::Calendar(_) => super::Action::Calendar,
             Self::Draft(_) => super::Action::Draft,
+            Self::Device(decision) => decision.action(),
         }
     }
 }
@@ -58,6 +60,7 @@ pub(super) enum Phase {
     Reviewing,
     Review(Arc<Catalog>, Arc<Plan>),
     Running,
+    Device(Arc<Catalog>, Arc<super::device::Book>),
     Shown(
         Arc<Catalog>,
         Arc<Reader>,
@@ -71,6 +74,8 @@ pub(super) struct Session {
     pub request_id: String,
     pub stop: CancellationToken,
     pub expires_at: i64,
+    pub mail_version: OnceLock<String>,
+    pub device_host: OnceLock<Arc<Reader>>,
     deadline: Instant,
     registry: Weak<PluginRegistry>,
     phase: Mutex<Phase>,
@@ -88,7 +93,7 @@ impl Session {
     pub(super) fn expire_review(&self, id: &str) {
         let mut phase = self.phase.lock().unwrap_or_else(|e| e.into_inner());
         if let Phase::Review(catalog, plan) = &*phase {
-            if matches!(plan.intent, Intent::Draft(_)) && plan.review == id {
+            if matches!(plan.intent, Intent::Draft(_) | Intent::Device(_)) && plan.review == id {
                 *phase = Phase::Accounts(catalog.clone());
             }
         }
@@ -138,6 +143,8 @@ impl Manager {
             request_id: Uuid::new_v4().to_string(),
             stop: CancellationToken::new(),
             expires_at: now_ms() + 180_000,
+            mail_version: OnceLock::new(),
+            device_host: OnceLock::new(),
             deadline: Instant::now() + Duration::from_secs(180),
             phase: Mutex::new(Phase::Opening),
         });

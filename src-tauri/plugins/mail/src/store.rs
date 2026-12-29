@@ -174,6 +174,9 @@ impl Store {
     }
 
     pub(super) fn snapshot_source(&self, relative: &str) -> Result<PathBuf, RpcError> {
+        if taomni_mail_api::local_calendar::reserved(relative) {
+            return Err(unavailable());
+        }
         let path = SafeRelativePath::parse(relative)
             .map_err(|_| RpcError::from_code(ErrorCode::InvalidParams))?;
         let root = self.data_root(false)?.ok_or_else(unavailable)?;
@@ -183,6 +186,9 @@ impl Store {
     pub(super) fn open_owned_file(&self, path: &Path) -> Result<File, RpcError> {
         let root = self.data_root(false)?.ok_or_else(unavailable)?;
         let relative = path.strip_prefix(&root).map_err(|_| unavailable())?;
+        if taomni_mail_api::local_calendar::reserved(relative.to_str().ok_or_else(unavailable)?) {
+            return Err(unavailable());
+        }
         let source = checked_data_file(root, relative)?;
         open_snapshot_file(&source)
     }

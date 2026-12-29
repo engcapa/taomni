@@ -1,7 +1,9 @@
+import { deviceEN, deviceZHCN } from "./orchestrationDeviceCalendar";
 import { localDraftEN, localDraftZHCN } from "./orchestrationLocalDraft";
 
 export const personalEN = {
   ...localDraftEN,
+  ...deviceEN,
   personalTitle: "Local mail and calendar",
   personalAgenda: "Upcoming calendar events",
   personalRange: "Time range",
@@ -47,7 +49,7 @@ export const personalEN = {
   personalNoMatches: "No matches in this selection.",
   personalDismissed: "Search cancelled. The selection was cleared.",
   personalExpired: "This search expired. Choose the account again.",
-  personalFailed: "Could not verify this search. Check that the Vault is unlocked and Mail 0.1.61 is enabled. If the account changed, start again.",
+  personalFailed: "Could not verify this search. Check that the Vault is unlocked and Mail 0.1.61 or 0.1.62 is enabled. If the account changed, start again.",
   personalLimited: "Some entries were omitted or fall outside the search limit.",
   personalAgain: "New search",
   personalTemporary: "Results are temporary. Closing this window clears them.",
@@ -55,6 +57,7 @@ export const personalEN = {
 };
 export const personalZHCN = {
   ...localDraftZHCN,
+  ...deviceZHCN,
   personalTitle: "本地邮件与日历",
   personalAgenda: "即将开始的日程",
   personalRange: "时间范围",
@@ -100,7 +103,7 @@ export const personalZHCN = {
   personalNoMatches: "在所选范围中没有找到匹配项。",
   personalDismissed: "已取消查询并清除选择。",
   personalExpired: "本次查询已过期，请重新选择账户。",
-  personalFailed: "无法核实本次查询。请检查保险库是否已解锁并启用 Mail 0.1.61。若账户有变更，请重新查询。",
+  personalFailed: "无法核实本次查询。请检查保险库是否已解锁并启用 Mail 0.1.61 或 0.1.62。若账户有变更，请重新查询。",
   personalLimited: "部分条目已过滤或超出本次查询范围。",
   personalAgain: "重新查询",
   personalTemporary: "结果仅临时显示，关闭此窗口后即清除。",

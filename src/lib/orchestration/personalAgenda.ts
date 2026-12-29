@@ -1,6 +1,6 @@
 import { fields, time, uuid } from "./workerOperation";
 import {
-  localVersion, personalDeadline, safePersonalLine, sendPersonal,
+  supportsMail, personalDeadline, safePersonalLine, sendPersonal,
   type AccountList, type MailBinding,
 } from "./personalMail";
 
@@ -51,7 +51,7 @@ export async function reviewAgenda(binding: MailBinding, accounts: AccountList, 
     || !personalDeadline(accounts.expiresAtMs, 180000) || !agendaDays.includes(days)) throw invalid();
   const plan = await sendPersonal<AgendaReview>(binding, { type: "reviewAgenda", accountRef, days }, 8);
   if (plan.action !== "calendar.list" || !uuid(plan.review) || plan.name !== account.name
-    || plan.version !== localVersion || plan.version !== accounts.version || plan.accountRef !== accountRef
+    || !supportsMail(plan.version) || plan.version !== accounts.version || plan.accountRef !== accountRef
     || !personalDeadline(plan.expiresAtMs, 60000) || plan.expiresAtMs > accounts.expiresAtMs
     || !bounded(plan.range, days)) throw invalid();
   return plan;
@@ -73,7 +73,7 @@ export function matchesAgenda(page: AgendaPage, range: Range) {
 }
 
 export async function runAgenda(binding: MailBinding, plan: AgendaReview) {
-  if (plan.context !== binding.context || !uuid(plan.review) || plan.version !== localVersion
+  if (plan.context !== binding.context || !uuid(plan.review) || !supportsMail(plan.version)
     || plan.action !== "calendar.list" || !personalDeadline(plan.expiresAtMs, 60000)
     || !bounded(plan.range, plan.range.days)) throw invalid();
   const result = await sendPersonal<Receipt>(binding, { type: "run", review: plan.review, confirmed: true }, 5);

@@ -221,6 +221,7 @@ async fn owner_lookup(registry: Arc<PluginRegistry>, profile: &Path) {
     assert!(!page.to_string().contains("private room"));
     assert!(call(run()).await.is_err());
     local_draft(owner.clone(), context.clone()).await;
+    local_device::exercise(&owner, profile).await;
 }
 
 // The signed migration fixture has already adopted local drafts. Use a
@@ -299,3 +300,7 @@ async fn local_draft(owner: Arc<OrchestrationService>, context: String) {
     assert_eq!(prior["remoteDraftUid"], 9);
     assert_eq!(prior["replyContext"]["outbox"]["sendAt"], 4102444800_i64);
 }
+
+#[cfg(unix)]
+#[path = "hosted_device.rs"]
+mod local_device;

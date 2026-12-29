@@ -164,6 +164,7 @@ export interface OrchestrationSubscriptionSnapshot {
     publicNotes?: boolean;
     personalMail?: boolean;
     personalDraft?: boolean;
+    personalCalendar?: boolean;
     personalOcr?: boolean;
     wslInventory?: boolean;
     sshRevision?: boolean;

@@ -16,6 +16,7 @@ use tokio_util::sync::CancellationToken;
 
 mod agenda;
 mod drafts;
+mod local_calendar;
 pub(crate) use agenda::Request as Agenda;
 pub(crate) use drafts::Draft;
 
@@ -216,7 +217,10 @@ pub(crate) fn supports(manifest: &ModuleManifest) -> bool {
     crate::plugin::migration_mail::validate_manifest(manifest).is_ok()
         && manifest.slug == SLUG
         && manifest.id == "taomni-plugin-mail"
-        && manifest.version == "0.1.61"
+        && matches!(
+            manifest.version.as_str(),
+            "0.1.61" | taomni_mail_api::local_calendar::VERSION
+        )
         && manifest.core_api_version == "1"
         && manifest.entry.host.as_deref() == Some("taomni-plugin-mail")
         && manifest.entry.protocol == 1

@@ -88,10 +88,13 @@ pub(super) fn stage(
     Ok((snapshot, live))
 }
 
-fn inventory(plugins: &Path, slug: &str, schema: u32) -> Result<Vec<RetainedDataFile>, String> {
-    let mut files = retained_data::discover(plugins, slug, schema)
-        .map_err(|e| e.to_string())?
-        .files;
+pub(super) fn inventory(
+    plugins: &Path,
+    slug: &str,
+    schema: u32,
+) -> Result<Vec<RetainedDataFile>, String> {
+    let local = retained_data::discover(plugins, slug, schema).map_err(|e| e.to_string())?;
+    let mut files = super::contracts::portable(slug, local.files)?;
     let sidecars: BTreeSet<_> = files
         .iter()
         .filter(|file| file.kind == DataFileKind::Sqlite)

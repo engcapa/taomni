@@ -1,9 +1,12 @@
+import { deviceFixture } from "./orchestrationDevice";
 import { draftFixture } from "./orchestrationDraft";
 import type { DraftOffer } from "../../lib/orchestration/personalDraft";
 import type { AgendaDays, AgendaReview } from "../../lib/orchestration/personalAgenda";
 import type { MailBinding, MailCommand, MailReview } from "../../lib/orchestration/personalMail";
 
 interface Fixture {
+  version: string;
+  device?: boolean;
   context: string;
   accountRef: string;
   expiresAtMs: number;
@@ -22,7 +25,8 @@ export function personalFixture(args: Record<string, unknown>, owner: { generati
     throw new Error("Unavailable");
   }
   const name = "Local sample";
-  const version = "0.1.61";
+  const local = new URLSearchParams(location.search).get("deviceCalendar") === "1";
+  const version = local ? "0.1.62" : "0.1.61";
   const current = sessions.get(owner);
   if (command.type === "clear") {
     if (current?.context === context) sessions.delete(owner);
@@ -31,15 +35,21 @@ export function personalFixture(args: Record<string, unknown>, owner: { generati
   if (command.type === "accounts") {
     const accountRef = crypto.randomUUID();
     const expiresAtMs = Date.now() + 180000;
-    sessions.set(owner, { context, accountRef, expiresAtMs });
-    return { context, version, accounts: [{ name, accountRef, calendar: true }], expiresAtMs };
+    sessions.set(owner, { context, accountRef, expiresAtMs, version });
+    return { context, version, accounts: [{ name, accountRef, calendar: !local }], expiresAtMs };
   }
   if (!current || context !== current.context || current.expiresAtMs <= Date.now()) throw new Error("Expired");
   if (command.type === "check") return { context, current: true };
+  if (command.type === "deviceCalendar" && local && current.version === version
+    && !current.draft && !current.review && !current.agenda && !current.spent) {
+    current.device = true;
+    return deviceFixture(owner, current, command.request);
+  }
+  if (current.device) throw new Error("Unavailable");
   if ((current.draft || command.type === "draftStatus" || command.type === "reviewDraft") && !current.review && !current.agenda) {
     return draftFixture(owner, current, command);
   }
-  if (command.type === "reviewAgenda" && !current.review && !current.agenda && command.accountRef === current.accountRef) {
+  if (command.type === "reviewAgenda" && !local && !current.review && !current.agenda && command.accountRef === current.accountRef) {
     if (![1, 3, 7].includes(command.days)) throw new Error("Unavailable");
     const fromMs = Math.floor(Date.now() / 1000) * 1000;
     current.expiresAtMs = Math.min(current.expiresAtMs, Date.now() + 60000);

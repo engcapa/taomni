@@ -28,6 +28,7 @@ mod imap_idle;
 mod imap_initialization;
 mod incoming;
 mod index_cache;
+mod local_calendar;
 mod local_drafts;
 mod mailbox;
 mod mbox_export;
@@ -74,6 +75,7 @@ fn host_config() -> HostConfig {
                 taomni_mail_api::LOCAL_DRAFTS,
                 taomni_mail_api::ADDRESS_BOOK,
                 taomni_mail_api::CALDAV_AGENDA,
+                taomni_mail_api::local_calendar::METHOD,
                 taomni_mail_api::FILTER_RULES,
                 taomni_mail_api::filter_cache::IMAP_FILTER_CACHE,
                 taomni_mail_api::ATTACHMENT_CACHE,
@@ -218,6 +220,16 @@ impl PluginHandler for Handler {
                 let endpoint = serde_json::from_value(params.unwrap_or_default())
                     .map_err(|_| RpcError::from_code(ErrorCode::InvalidParams))?;
                 serde_json::to_value(pop3_attachment::serve(
+                    &self.io,
+                    &self.store,
+                    operation,
+                    endpoint,
+                )?)
+            }
+            taomni_mail_api::local_calendar::METHOD => {
+                let endpoint = serde_json::from_value(params.unwrap_or_default())
+                    .map_err(|_| RpcError::from_code(ErrorCode::InvalidParams))?;
+                serde_json::to_value(local_calendar::serve(
                     &self.io,
                     &self.store,
                     operation,

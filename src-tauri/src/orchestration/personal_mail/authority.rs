@@ -18,7 +18,9 @@ use serde_json::json;
 use taomni_mail_api::{IMAP_MAILBOX_OWNER, SLUG};
 
 pub(super) fn validate(record: &PluginRecord, action: Action) -> Result<()> {
-    if !agent_mail::supports(&record.manifest) {
+    if !agent_mail::supports(&record.manifest)
+        || action.device() && record.manifest.version != taomni_mail_api::local_calendar::VERSION
+    {
         return Err(unavailable());
     }
     let mut map = CorePluginCommandRegistry::default();
@@ -29,7 +31,11 @@ pub(super) fn validate(record: &PluginRecord, action: Action) -> Result<()> {
         }
         map.register(PluginCommandMapping {
             plugin_slug: SLUG.into(),
-            min_plugin_version: "0.1.61".into(),
+            min_plugin_version: if action.device() {
+                taomni_mail_api::local_calendar::VERSION.into()
+            } else {
+                "0.1.61".into()
+            },
             command: method.into(),
             required_permission: "fs.dataDir".into(),
             requires_native_host: true,
@@ -101,7 +107,9 @@ impl Permission {
                     None,
                     "mail",
                     1,
-                    if self.action == Action::Draft {
+                    if self.action.device() {
+                        "domain.personal.calendar"
+                    } else if self.action == Action::Draft {
                         "domain.personal.draft"
                     } else {
                         "domain.personal.read"

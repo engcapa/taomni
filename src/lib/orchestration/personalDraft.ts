@@ -1,5 +1,5 @@
 import {
-  localVersion, personalDeadline, safeBody, safePersonalLine, sendPersonal,
+  supportsMail, personalDeadline, privatePersonalMarker, safeBody, safePersonalLine, sendPersonal,
   type AccountList, type DraftInput, type MailBinding,
 } from "./personalMail";
 import { fields, time, uuid } from "./workerOperation";
@@ -20,33 +20,24 @@ type Receipt = Pick<DraftOffer, "context" | "review" | "action" | "accountRef" |
 const refused = () => new Error("orch.error.personalMailUnavailable");
 const bytes = new TextEncoder();
 
-function privateMarker(value: string) {
-  return /-----BEGIN [A-Z0-9 ]*(PRIVATE KEY|CERTIFICATE|PGP MESSAGE)-----/i.test(value)
-    || /(?:^|[^a-z0-9])(?:gh[pousr]_|github_pat_|sk-(?:proj-|ant-)?|xox[baprs]-|AKIA|ASIA)[a-z0-9_-]{8,}/i.test(value)
-    || /\b(?:bearer|basic)\s+[a-z0-9+/_.~=-]{6,}/i.test(value)
-    || /(?:password|passwd|secret|token|api[_-]?key|access[_-]?key|authorization|cookie)["']?\s*[:=]\s*\S/i.test(value)
-    || /(?:vault:|[?&](?:sig|x-amz-signature|x-goog-signature|access_token)=)/i.test(value)
-    || /\beyJ[a-zA-Z0-9_-]{6,}\.[a-zA-Z0-9_-]{8,}\.[a-zA-Z0-9_-]{8,}/.test(value);
-}
-
 export function draftSubject(value: string) {
-  return safePersonalLine(value, 256) && !privateMarker(value);
+  return safePersonalLine(value, 256) && !privatePersonalMarker(value);
 }
 
 export function draftAddress(value: string) {
-  if (!safePersonalLine(value, 254) || privateMarker(value) || !/^[a-z0-9_.+-]{1,64}@[a-z0-9.-]+$/i.test(value)) return false;
+  if (!safePersonalLine(value, 254) || privatePersonalMarker(value) || !/^[a-z0-9_.+-]{1,64}@[a-z0-9.-]+$/i.test(value)) return false;
   const [user, host] = value.split("@");
   return !user.startsWith(".") && !user.endsWith(".") && !user.includes("..") && host.includes(".")
     && host.split(".").every((label) => label.length > 0 && label.length <= 63 && !label.startsWith("-") && !label.endsWith("-"));
 }
 
 export function draftText(value: string) {
-  return safeBody(value) && !privateMarker(value) && !value.includes("\r") && bytes.encode(value).length <= 8192;
+  return safeBody(value) && !privatePersonalMarker(value) && !value.includes("\r") && bytes.encode(value).length <= 8192;
 }
 
 function selected(binding: MailBinding, accounts: AccountList, accountRef: string) {
   const account = accounts.accounts.find((row) => row.accountRef === accountRef);
-  if (!account || !uuid(accountRef) || accounts.version !== localVersion || accounts.context !== binding.context
+  if (!account || !uuid(accountRef) || !supportsMail(accounts.version) || accounts.context !== binding.context
     || !personalDeadline(accounts.expiresAtMs, 180000)) throw refused();
   return account;
 }
@@ -93,7 +84,7 @@ export async function dismissDraft(binding: MailBinding, plan: DraftOffer) {
 export async function applyDraft(binding: MailBinding, plan: DraftOffer) {
   const save = plan.draft.mode === "save";
   if (binding.context !== plan.context || !uuid(plan.review) || plan.action !== "mail.draft"
-    || plan.version !== localVersion || !uuid(plan.accountRef) || !personalDeadline(plan.expiresAtMs, 60000)
+    || !supportsMail(plan.version) || !uuid(plan.accountRef) || !personalDeadline(plan.expiresAtMs, 60000)
     || (save ? !valid(plan.draft) : plan.draft.mode !== "inspect")) throw refused();
   const reply = await sendPersonal<Receipt>(binding, {
     type: save ? "saveDraft" : "inspectDraft", review: plan.review, confirmed: true,

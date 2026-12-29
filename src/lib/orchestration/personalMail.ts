@@ -52,7 +52,22 @@ export interface MailResults {
 }
 
 export type DraftInput = { mode: "save"; to: string; subject: string; text: string } | { mode: "inspect" };
+export interface DeviceEvent {
+  title: string;
+  startMs: number;
+  endMs: number;
+  offsetMinutes: number;
+}
+export type DeviceInput = ({ mode: "create" } & DeviceEvent) | { mode: "recover" } | { mode: "list" };
+export type DeviceMode = DeviceInput["mode"] | "remove";
+export type DeviceRequest =
+  | { type: "status"; accountRef: string }
+  | { type: "review"; accountRef: string; input: DeviceInput }
+  | { type: "reviewRemoval"; sourceReview: string; eventRef: string }
+  | { type: "dismiss"; review: string }
+  | { type: "confirm"; review: string; confirmed: true; mode: DeviceMode };
 export type MailCommand =
+  | { type: "deviceCalendar"; request: DeviceRequest }
   | { type: "draftStatus"; accountRef: string }
   | { type: "reviewDraft"; accountRef: string; draft: DraftInput }
   | { type: "dismissDraft"; review: string }
@@ -65,6 +80,8 @@ export type MailCommand =
 
 const issue = () => new Error("orch.error.personalMailUnavailable");
 export const localVersion = "0.1.61";
+export const deviceVersion = "0.1.62";
+export const supportsMail = (version: string) => version === localVersion || version === deviceVersion;
 const encoder = new TextEncoder();
 export function safePersonalLine(value: unknown, bytes: number): value is string {
   return typeof value === "string" && value.length > 0 && value.length <= bytes
@@ -72,6 +89,15 @@ export function safePersonalLine(value: unknown, bytes: number): value is string
     && !/[\p{Cc}\p{Cs}<>\u061c\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/u.test(value)
     && !value.includes("://")
     && !/\b(?:password|secret|token|api[_-]?key|authorization|cookie)\s*[:=]\s*\S/i.test(value);
+}
+
+export function privatePersonalMarker(value: string) {
+  return /-----BEGIN [A-Z0-9 ]*(PRIVATE KEY|CERTIFICATE|PGP MESSAGE)-----/i.test(value)
+    || /(?:^|[^a-z0-9])(?:gh[pousr]_|github_pat_|sk-(?:proj-|ant-)?|xox[baprs]-|AKIA|ASIA)[a-z0-9_-]{8,}/i.test(value)
+    || /\b(?:bearer|basic)\s+[a-z0-9+/_.~=-]{6,}/i.test(value)
+    || /(?:password|passwd|secret|token|api[_-]?key|access[_-]?key|authorization|cookie)["']?\s*[:=]\s*\S/i.test(value)
+    || /(?:vault:|[?&](?:sig|x-amz-signature|x-goog-signature|access_token)=)/i.test(value)
+    || /\beyJ[a-zA-Z0-9_-]{6,}\.[a-zA-Z0-9_-]{8,}\.[a-zA-Z0-9_-]{8,}/.test(value);
 }
 
 export function validLookup({ accountRef, action, query, folder, prepareBody }: LocalLookup) {
@@ -96,7 +122,7 @@ export function personalDeadline(value: number, duration: number) {
 
 export async function localAccounts(binding: MailBinding) {
   const reply = await sendPersonal<AccountList>(binding, { type: "accounts" }, 4);
-  if (!personalDeadline(reply.expiresAtMs, 180000) || reply.version !== localVersion
+  if (!personalDeadline(reply.expiresAtMs, 180000) || !supportsMail(reply.version)
     || !Array.isArray(reply.accounts) || reply.accounts.length > 64
     || reply.accounts.some((a) => !fields(a, 3) || typeof a.calendar !== "boolean" || !uuid(a.accountRef) || !safePersonalLine(a.name, 192))
     || new Set(reply.accounts.map((a) => a.accountRef)).size !== reply.accounts.length
@@ -111,7 +137,7 @@ export async function reviewLocal(binding: MailBinding, accounts: AccountList, l
   const reply = await sendPersonal<MailReview>(binding, { type: "review", ...lookup }, 10);
   if (!uuid(reply.review) || reply.name !== selected.name || reply.accountRef !== selected.accountRef
     || !personalDeadline(reply.expiresAtMs, 60000) || reply.expiresAtMs > accounts.expiresAtMs
-    || reply.version !== accounts.version || reply.version !== localVersion || reply.action !== lookup.action
+    || reply.version !== accounts.version || !supportsMail(reply.version) || reply.action !== lookup.action
     || reply.prepareBody !== lookup.prepareBody || reply.query !== lookup.query || reply.folder !== lookup.folder) throw issue();
   return reply;
 }
@@ -148,7 +174,7 @@ export function matchesResults(reply: MailResults, plan: MailReview) {
 
 export async function runLocal(binding: MailBinding, plan: MailReview) {
   if (binding.context !== plan.context || !uuid(plan.review) || !personalDeadline(plan.expiresAtMs, 60000)
-    || !validLookup(plan) || plan.version !== localVersion) throw issue();
+    || !validLookup(plan) || !supportsMail(plan.version)) throw issue();
   const reply = await sendPersonal<MailResults>(binding, { type: "run", review: plan.review, confirmed: true }, 5);
   if (!matchesResults(reply, plan)) throw issue();
   return reply;
@@ -189,7 +215,7 @@ export function safeBody(text: string) {
 
 export async function readLocalMessage(binding: MailBinding, review: MailReview, results: MailResults, messageRef: string) {
   if (binding.context !== review.context || review.action !== "mail.search" || !review.prepareBody
-    || !validLookup(review) || !matchesResults(results, review) || review.version !== localVersion) throw issue();
+    || !validLookup(review) || !matchesResults(results, review) || !supportsMail(review.version)) throw issue();
   const message = availableMessages(results).find((row) => row.messageRef === messageRef);
   if (!message) throw issue();
   const body = await sendPersonal<LocalBody>(binding, {

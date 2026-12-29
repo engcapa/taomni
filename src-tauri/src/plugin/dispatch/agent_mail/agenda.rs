@@ -80,7 +80,7 @@ pub(super) fn run(
     )
 }
 
-// Both typed adapters require the host to have completed adoption before
+// All typed adapters require the host to have completed adoption before
 // access. This transfer never supplies an import, including an empty one.
 pub(super) fn local_stream(
     method: &'static str,
@@ -91,7 +91,9 @@ pub(super) fn local_stream(
 ) -> Result<Value, PluginError> {
     if !matches!(
         method,
-        taomni_mail_api::CALDAV_AGENDA | taomni_mail_api::LOCAL_DRAFTS
+        taomni_mail_api::CALDAV_AGENDA
+            | taomni_mail_api::LOCAL_DRAFTS
+            | taomni_mail_api::local_calendar::METHOD
     ) {
         return Err(unavailable());
     }

@@ -38,9 +38,21 @@ pub(super) enum Action {
     Calendar,
     #[serde(skip)]
     Draft,
+    #[serde(skip)]
+    DeviceList,
+    #[serde(skip)]
+    DeviceCreate,
+    #[serde(skip)]
+    DeviceRemove,
 }
 
 impl Action {
+    pub(super) fn device(self) -> bool {
+        matches!(
+            self,
+            Self::DeviceCreate | Self::DeviceList | Self::DeviceRemove
+        )
+    }
     pub(super) fn name(self) -> &'static str {
         match self {
             Self::Contacts => "contacts.search",
@@ -48,6 +60,9 @@ impl Action {
             Self::Message => "mail.read",
             Self::Calendar => "calendar.list",
             Self::Draft => "mail.draft",
+            Self::DeviceList => "calendar.list",
+            Self::DeviceCreate => "calendar.create",
+            Self::DeviceRemove => "calendar.local.remove",
         }
     }
     pub(super) fn methods(self) -> &'static [&'static str] {
@@ -57,6 +72,9 @@ impl Action {
             Self::Candidates => &["mail_list_cached_messages", "mail_list_cached_folders"],
             Self::Calendar => &[taomni_mail_api::CALDAV_AGENDA],
             Self::Draft => &[taomni_mail_api::LOCAL_DRAFTS],
+            Self::DeviceCreate | Self::DeviceList | Self::DeviceRemove => {
+                &[taomni_mail_api::local_calendar::METHOD]
+            }
             Self::Message => &[
                 "mail_list_cached_messages",
                 "mail_list_cached_folders",

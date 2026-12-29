@@ -1,4 +1,4 @@
-//! One approved personal lookup or a local-only Mail draft for the main
+//! One personal lookup, local calendar decision or local draft for the main
 //! window. This path never shares a worker grant, model context or history.
 use super::{
     command_authority::verify_live_mutation,
@@ -24,6 +24,7 @@ use uuid::Uuid;
 mod account;
 mod authority;
 mod calendar;
+mod device;
 mod draft;
 mod draft_journal;
 #[cfg(test)]
@@ -67,6 +68,9 @@ pub(crate) struct Request {
 )]
 enum Command {
     Accounts {},
+    DeviceCalendar {
+        request: device::Command,
+    },
     DraftStatus {
         account_ref: String,
     },
@@ -190,6 +194,10 @@ impl<'a> Access<'a> {
             if !matches!(phase, Phase::Opening) {
                 return Err(denied());
             }
+            self.session
+                .mail_version
+                .set(record.manifest.version.clone())
+                .map_err(|_| denied())?;
             *phase = Phase::Accounts(catalog.clone());
             Ok(value)
         })
@@ -215,9 +223,15 @@ impl<'a> Access<'a> {
     fn review_intent(&self, account_ref: String, intent: Intent) -> Result<Value> {
         let epoch = self.session.epoch;
         let action = intent.action();
+        let origin = match &intent {
+            Intent::Device(intent) => intent.source(),
+            _ => None,
+        };
         let catalog = self.session.access(|phase| {
-            let Phase::Accounts(catalog) = phase else {
-                return Err(denied());
+            let catalog = match (&*phase, origin) {
+                (Phase::Accounts(c), None) => c,
+                (Phase::Device(c, book), Some(prior)) if Arc::ptr_eq(book, prior) => c,
+                _ => return Err(denied()),
             };
             let catalog = catalog.clone();
             *phase = Phase::Reviewing;
@@ -229,8 +243,23 @@ impl<'a> Access<'a> {
             return Err(denied());
         }
         let record = authority::installed(&self.registry, action)?;
-        let reader = Arc::new(Reader::bind(&self.registry, &record).map_err(|_| unavailable())?);
-        let expires = (now_ms() + 60_000).min(self.session.expires_at);
+        let reader = if action.device() {
+            let reader = self.session.device_host.get().ok_or_else(denied)?.clone();
+            reader.verify(&self.registry).map_err(|_| denied())?;
+            reader
+        } else {
+            Arc::new(Reader::bind(&self.registry, &record).map_err(|_| unavailable())?)
+        };
+        let mut expires = (now_ms() + 60_000).min(self.session.expires_at);
+        let mut deadline = Instant::now() + Duration::from_secs(60);
+        if let Some(book) = origin {
+            book.plan.check_time()?;
+            if !Arc::ptr_eq(&book.plan.reader, &reader) || book.plan.account_ref != account_ref {
+                return Err(denied());
+            }
+            expires = expires.min(book.plan.permission.grant.expires_at_ms);
+            deadline = deadline.min(book.plan.deadline);
+        }
         let permission = Permission::new(action, epoch, expires);
         permission.authorize(&*self.owner.store_guard()?, epoch, now_ms())?;
         let review = Uuid::new_v4().to_string();
@@ -246,6 +275,7 @@ impl<'a> Access<'a> {
             }
             Intent::Calendar(range) => value["range"] = range.view(),
             Intent::Draft(draft) => value["draft"] = draft.preview(),
+            Intent::Device(decision) => value["calendar"] = decision.preview(),
         }
         let plan = Arc::new(Plan {
             account_ref,
@@ -253,7 +283,7 @@ impl<'a> Access<'a> {
             permission,
             intent,
             review,
-            deadline: Instant::now() + Duration::from_secs(60),
+            deadline,
         });
         self.release(&catalog, Some(&reader), |phase| {
             if !matches!(phase, Phase::Reviewing) {
@@ -265,7 +295,7 @@ impl<'a> Access<'a> {
     }
     fn run(&self, review: String, confirmed: bool) -> Result<Value> {
         let (catalog, plan) = self.session.consume(&review, confirmed)?;
-        if matches!(plan.intent, Intent::Draft(_)) {
+        if matches!(plan.intent, Intent::Draft(_) | Intent::Device(_)) {
             return Err(denied());
         }
         let admitted = self.protect(&catalog, &plan, &plan.permission)?;
@@ -284,7 +314,13 @@ impl<'a> Access<'a> {
     }
     fn check(&self) -> Result<Value> {
         let (catalog, reader) = self.session.access(|phase| match phase {
-            Phase::Accounts(catalog) => Ok((catalog.clone(), None)),
+            Phase::Accounts(catalog) => {
+                Ok((catalog.clone(), self.session.device_host.get().cloned()))
+            }
+            Phase::Device(catalog, book) => {
+                book.plan.check_time()?;
+                Ok((catalog.clone(), Some(book.plan.reader.clone())))
+            }
             Phase::Review(catalog, plan) => {
                 plan.check_time()?;
                 Ok((catalog.clone(), Some(plan.reader.clone())))
@@ -307,7 +343,9 @@ fn apply(
     session: &Session,
     command: Command,
 ) -> Result<(Value, CoreOperationPermit)> {
-    let kind = if matches!(command, Command::SaveDraft { .. }) {
+    let kind = if matches!(command, Command::SaveDraft { .. })
+        || matches!(&command,Command::DeviceCalendar{request} if request.writes())
+    {
         OperationKind::WriteData
     } else {
         OperationKind::ReadData
@@ -315,6 +353,7 @@ fn apply(
     let access = Access::open(owner, session, kind)?;
     let mut value = match command {
         Command::Accounts {} => access.accounts(),
+        Command::DeviceCalendar { request } => access.device_calendar(request),
         Command::DraftStatus { account_ref } => access.draft_status(&account_ref),
         Command::ReviewDraft { account_ref, draft } => access.review_draft(account_ref, draft),
         Command::DismissDraft { review } => access.dismiss_draft(&review),
@@ -352,6 +391,12 @@ pub(super) fn advertised(owner: &OrchestrationService) -> bool {
         && owner
             .live_plugin_registry()
             .is_some_and(|registry| authority::installed(&registry, Action::Contacts).is_ok())
+}
+
+pub(super) fn device_available(owner: &OrchestrationService) -> bool {
+    owner
+        .live_plugin_registry()
+        .is_some_and(|registry| authority::installed(&registry, Action::DeviceList).is_ok())
 }
 
 pub(super) fn draft_available(owner: &OrchestrationService) -> bool {
@@ -413,7 +458,8 @@ pub(crate) async fn execute(
     } else {
         owner.personal_mail.get(&context, epoch)?
     };
-    let draft_review = matches!(command, Command::ReviewDraft { .. });
+    let scoped_review = matches!(command, Command::ReviewDraft { .. })
+        || matches!(&command,Command::DeviceCalendar{request} if request.reviewing());
     let reviewing = matches!(
         command,
         Command::Review { .. } | Command::ReviewAgenda { .. }
@@ -431,13 +477,13 @@ pub(crate) async fn execute(
             return Err(error);
         }
     };
-    if reviewing || draft_review {
+    if reviewing || scoped_review {
         let remaining = value["expiresAtMs"]
             .as_i64()
             .ok_or_else(denied)?
             .saturating_sub(now_ms())
             .clamp(0, 60_000);
-        let id = draft_review.then(|| value["review"].as_str().unwrap_or_default().to_owned());
+        let id = scoped_review.then(|| value["review"].as_str().unwrap_or_default().to_owned());
         retire_after(
             &owner,
             &session,

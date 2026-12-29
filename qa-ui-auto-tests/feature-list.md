@@ -18237,6 +18237,110 @@ controls:
   selector: '[data-testid="fleet-wsl-names"]'
   kind: display
   optional: true
+- id: fleet-device-account
+  selector: '[data-testid="fleet-device-account"]'
+  kind: display
+  optional: true
+- id: fleet-device-again
+  selector: '[data-testid="fleet-device-again"]'
+  kind: interactive
+  optional: true
+- id: fleet-device-back
+  selector: '[data-testid="fleet-device-back"]'
+  kind: interactive
+  optional: true
+- id: fleet-device-backup
+  selector: '[data-testid="fleet-device-backup"]'
+  kind: display
+  optional: true
+- id: fleet-device-book
+  selector: '[data-testid="fleet-device-book"]'
+  kind: display
+  optional: true
+- id: fleet-device-choice
+  selector: '[data-testid="fleet-device-choice"]'
+  kind: interactive
+  optional: true
+- id: fleet-device-close
+  selector: '[data-testid="fleet-device-close"]'
+  kind: interactive
+  optional: true
+- id: fleet-device-declined
+  selector: '[data-testid="fleet-device-declined"]'
+  kind: display
+  optional: true
+- id: fleet-device-detail
+  selector: '[data-testid="fleet-device-detail"]'
+  kind: display
+  optional: true
+- id: fleet-device-duration
+  selector: '[data-testid="fleet-device-duration"]'
+  kind: interactive
+  optional: true
+- id: fleet-device-invalid
+  selector: '[data-testid="fleet-device-invalid"]'
+  kind: display
+  optional: true
+- id: fleet-device-list
+  selector: '[data-testid="fleet-device-list"]'
+  kind: interactive
+  optional: true
+- id: fleet-device-modal
+  selector: '[data-testid="fleet-device-modal"]'
+  kind: display
+  optional: true
+- id: fleet-device-new
+  selector: '[data-testid="fleet-device-new"]'
+  kind: interactive
+  optional: true
+- id: fleet-device-next
+  selector: '[data-testid="fleet-device-next"]'
+  kind: interactive
+  optional: true
+- id: fleet-device-offset
+  selector: '[data-testid="fleet-device-offset"]'
+  kind: interactive
+  optional: true
+- id: fleet-device-page
+  selector: '[data-testid="fleet-device-page"]'
+  kind: display
+  optional: true
+- id: fleet-device-pending
+  selector: '[data-testid="fleet-device-pending"]'
+  kind: display
+  optional: true
+- id: fleet-device-recover
+  selector: '[data-testid="fleet-device-recover"]'
+  kind: interactive
+  optional: true
+- id: fleet-device-remove
+  selector: '[data-testid="fleet-device-remove"]'
+  kind: interactive
+  optional: true
+- id: fleet-device-result
+  selector: '[data-testid="fleet-device-result"]'
+  kind: display
+  optional: true
+- id: fleet-device-review
+  selector: '[data-testid="fleet-device-review"]'
+  kind: interactive
+  optional: true
+- id: fleet-device-scope
+  selector: '[data-testid="fleet-device-scope"]'
+  kind: display
+  optional: true
+- id: fleet-device-start
+  selector: '[data-testid="fleet-device-start"]'
+  kind: interactive
+  optional: true
+- id: fleet-device-title
+  selector: '[data-testid="fleet-device-title"]'
+  kind: interactive
+  optional: true
+- id: fleet-personal-device
+  selector: '[data-testid="fleet-personal-device"]'
+  kind: interactive
+  optional: true
 - id: fleet-personal-draft
   selector: '[data-testid="fleet-personal-draft"]'
   kind: interactive
@@ -19785,6 +19889,8 @@ R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013
 R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中断回滚、原 WAL 保留和冻结历史。完整归档、三端重启与 Windows 句柄需要相同版本的原生回执。
 
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
+
+R576–R580 的 TC-AGENT-146 覆盖本机日历的独立本人创建、固定时区、分页检索、危险确认、删除和未决核对。签名 Mail、真实 SQLite、Vault、备份排除与无外发须另取同源证据。
 
 R571–R575 的 TC-AGENT-145 复核终端已退出、报告中断和重开后的原槽位。Linux 命名空间、派发、主窗口、执行槽、账单及 37 个 PTY 程序的实际行为仍需独立托管证据。
 

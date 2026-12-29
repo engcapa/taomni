@@ -96,6 +96,8 @@ jobs:
         run: |
           set -o pipefail
           cargo test --manifest-path src-tauri/Cargo.toml -p taomni-mail-api --lib --locked 2>&1 | tee modular-protocol-evidence/mail-api-unit.log
+          grep -F 'r576_fixed_offset_event_has_a_strict_window_and_no_transport_fields ... ok' modular-protocol-evidence/mail-api-unit.log
+          grep -F 'r576_calendar_names_and_ids_are_local_only_and_opaque ... ok' modular-protocol-evidence/mail-api-unit.log
           cargo test --manifest-path src-tauri/Cargo.toml -p taomni-mail-storage --lib --locked 2>&1 | tee modular-protocol-evidence/mail-storage-core-unit.log
           cargo test --manifest-path src-tauri/Cargo.toml -p taomni-mail-storage --lib --all-features --locked 2>&1 | tee modular-protocol-evidence/mail-storage-unit.log
           cargo test --manifest-path src-tauri/Cargo.toml -p taomni-mail-engine --lib --locked 2>&1 | tee modular-protocol-evidence/mail-engine-unit.log
@@ -206,6 +208,12 @@ jobs:
           cargo tree --manifest-path src-tauri/Cargo.toml -p taomni-plugin-mail --edges normal,build --prefix none --locked > modular-protocol-evidence/mail-host-tree.txt
           node scripts/modular-boundaries.mjs --mail-host-tree modular-protocol-evidence/mail-host-tree.txt
           cargo test --manifest-path src-tauri/Cargo.toml -p taomni-plugin-mail --lib --locked 2>&1 | tee modular-protocol-evidence/mail-host-unit.log
+          grep -F 'r576_isolated_calendar_never_upserts_or_deletes_another_accounts_record ... ok' modular-protocol-evidence/mail-host-unit.log
+          grep -F 'r576_full_calendar_is_fully_visible_until_the_person_removes_a_selected_event ... ok' modular-protocol-evidence/mail-host-unit.log
+          grep -F 'r576_revocation_at_transaction_commit_rolls_back_and_unknown_schema_never_receives_an_entry ... ok' modular-protocol-evidence/mail-host-unit.log
+          cargo test --manifest-path src-tauri/Cargo.toml -p taomni-plugin-mail --lib --locked native_local_calendar_reopens_without_touching_the_mailbox_or_offering_a_snapshot -- --ignored --test-threads=1 2>&1 | tee modular-protocol-evidence/mail-calendar.log
+          grep -F 'native_local_calendar_reopens_without_touching_the_mailbox_or_offering_a_snapshot ... ok' modular-protocol-evidence/mail-calendar.log
+          grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' modular-protocol-evidence/mail-calendar.log
           cargo test --manifest-path src-tauri/Cargo.toml -p taomni-plugin-mail --test profile_host --locked -- --ignored 2>&1 | tee modular-protocol-evidence/mail-host-native.log
           python - <<'PY'
           import hashlib, json, os

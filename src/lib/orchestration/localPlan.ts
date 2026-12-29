@@ -54,12 +54,14 @@ export function localCapabilities(
   raw: string[], label: string | undefined, settings: OrchestrationSubscriptionSnapshot["settings"],
 ) {
   const list = jobCapabilities(raw.filter((item) => !isNote(item) && item !== "personal.mail"
-    && item !== followChapter && item !== documentOutline && item !== chat && item !== "personal.draft" && item !== "wsl.list" && item !== "ocr.recognize"), label, settings.workspaceActions);
+    && item !== followChapter && item !== documentOutline && item !== chat && item !== "personal.draft"
+    && item !== "personal.calendar" && item !== "wsl.list" && item !== "ocr.recognize"), label, settings.workspaceActions);
   if (label === "main" && settings.personalOcr === true) list.push("ocr.recognize");
   if (label === "main" && settings.wslInventory === true) list.push("wsl.list");
   if (label === "main" && settings.personalMail === true) {
     list.push("personal.mail");
     if (settings.personalDraft === true) list.push("personal.draft");
+    if (settings.personalCalendar === true) list.push("personal.calendar");
   }
   if (label === "main" && settings.publicLinks === true) list.push(followChapter);
   if (label === "main" && settings.publicDocuments === true) list.push(documentOutline);

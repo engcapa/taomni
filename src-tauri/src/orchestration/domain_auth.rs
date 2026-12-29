@@ -318,6 +318,13 @@ pub(super) fn dispatch_has_public_code_egress(
             )
         })
         || grant.actions.iter().any(|action| {
+            // Device-only removal is never an ordinary dispatch grant.
+            if action == "calendar.local.remove" {
+                return !is_desktop_human(principal)
+                    || principal.channel != "desktop:main"
+                    || principal.run_id.is_some()
+                    || grant.actions.len() != 1;
+            }
             !matches!(
                 action.as_str(),
                 "mail.search"

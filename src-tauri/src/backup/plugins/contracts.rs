@@ -11,6 +11,34 @@ use crate::plugin::data_contract::validate_relative;
 pub const MODULAR_FORMAT_VERSION: u32 = 2;
 pub const MAX_DATASETS: usize = 128;
 
+// The device calendar is deliberately retained and visible to lifecycle
+// management. It never enters portable backup, restore or rollback sets.
+pub(super) fn portable(
+    slug: &str,
+    mut files: Vec<crate::plugin::retained_data::RetainedDataFile>,
+) -> Result<Vec<crate::plugin::retained_data::RetainedDataFile>, String> {
+    use taomni_mail_api::local_calendar::{DIRECTORY, reserved};
+    if slug == taomni_mail_api::SLUG {
+        for file in files.iter().filter(|file| reserved(&file.path)) {
+            if !matches!(
+                file.path.split_once('/'),
+                Some((
+                    DIRECTORY,
+                    "calendar.db" | "calendar.db-journal" | "calendar.db-shm" | "calendar.db-wal"
+                ))
+            ) {
+                return Err("Unexpected file inside a device-only Mail calendar".into());
+            }
+        }
+        files.retain(|file| !reserved(&file.path));
+    }
+    Ok(files)
+}
+
+#[cfg(test)]
+#[path = "device_calendar_tests.rs"]
+mod calendar_tests;
+
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "kebab-case")]
 pub enum PluginDataFileKind {
@@ -93,6 +121,11 @@ impl PluginDataSet {
         let mut spellings = BTreeMap::new();
         for file in &self.files {
             validate_relative(&file.path).map_err(|e| e.to_string())?;
+            if self.slug == taomni_mail_api::SLUG
+                && taomni_mail_api::local_calendar::reserved(&file.path)
+            {
+                return Err("Device-only calendars cannot enter a Mail backup or restore".into());
+            }
             let mut prefix = String::new();
             for part in file.path.split('/') {
                 if !prefix.is_empty() {

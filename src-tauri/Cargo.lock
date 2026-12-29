@@ -11800,7 +11800,7 @@ dependencies = [
 
 [[package]]
 name = "taomni-plugin-mail"
-version = "0.1.61"
+version = "0.1.62"
 dependencies = [
  "libc",
  "rusqlite",
@@ -11811,6 +11811,7 @@ dependencies = [
  "taomni-plugin-api",
  "taomni-plugin-sdk",
  "taomni-plugin-stream",
+ "taomni-profile-locks",
  "taomni-sqlite-snapshot",
  "tempfile",
  "tokio",

@@ -2,7 +2,7 @@
 
 use std::{
     fs::{self, OpenOptions},
-    io::{ErrorKind, Read, Write},
+    io::{ErrorKind, Read, Seek, Write},
     path::{Path, PathBuf},
 };
 
@@ -91,8 +91,18 @@ pub(super) fn publish(
         let source = root
             .resolve_file(&entry.path)
             .map_err(|error| error.to_string())?;
+        let local = taomni_mail_api::local_calendar::reserved(&entry.path);
+        // This on-device reactivation predates the local-only store. Never
+        // republish its bytes with ordinary directory/file permissions or
+        // copy an incomplete SQLite transaction into a fresh data root.
+        if local
+            && (entry.path != "tmcalv01/calendar.db"
+                || entry.kind != retained_data::DataFileKind::Sqlite)
+        {
+            return Err("The device calendar requires independent local recovery".into());
+        }
         let destination = staged.join(entry.path);
-        copy_retained_file(&source, &destination, control)?;
+        copy_retained_file(&source, &destination, control, local)?;
     }
     for account in restored_pop3 {
         control.check().map_err(|error| error.to_string())?;
@@ -119,11 +129,73 @@ fn copy_retained_file(
     source: &Path,
     destination: &Path,
     control: &SnapshotControl,
+    local: bool,
 ) -> Result<(), String> {
-    fs::create_dir_all(destination.parent().ok_or("Invalid retained Mail path")?)
-        .map_err(|error| error.to_string())?;
+    let parent = destination.parent().ok_or("Invalid retained Mail path")?;
+    let mut open = OpenOptions::new();
+    #[cfg(windows)]
+    let _pin = if local {
+        Some(
+            taomni_profile_locks::windows_private_files::PrivateSqlite::open(source, false)
+                .map_err(|_| "Unverified device calendar source")?,
+        )
+    } else {
+        None
+    };
+    if local {
+        #[cfg(windows)]
+        taomni_profile_locks::windows_private_files::create_sqlite_directory(parent)
+            .map_err(|_| "Cannot protect the device calendar")?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt};
+            let original = source
+                .symlink_metadata()
+                .map_err(|_| "Missing device calendar")?;
+            let container = source
+                .parent()
+                .ok_or("Missing device calendar parent")?
+                .symlink_metadata()
+                .map_err(|_| "Missing device calendar parent")?;
+            // SAFETY: geteuid has no arguments or memory preconditions.
+            let uid = unsafe { libc::geteuid() };
+            if !container.is_dir()
+                || !original.is_file()
+                || original.nlink() != 1
+                || [original, container]
+                    .iter()
+                    .any(|v| v.uid() != uid || v.mode() & 0o077 != 0)
+            {
+                return Err("Unverified device calendar location".into());
+            }
+            fs::DirBuilder::new()
+                .mode(0o700)
+                .create(parent)
+                .map_err(|_| "Cannot protect the device calendar")?;
+            open.mode(0o600);
+        }
+        #[cfg(not(any(windows, unix)))]
+        return Err("Unsupported device calendar location".into());
+    } else {
+        fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+    }
     let mut source = paths::open_file(source)?;
-    let mut target = OpenOptions::new()
+    if local {
+        let mut header = [0; 72];
+        source
+            .read_exact(&mut header)
+            .map_err(|_| "Incomplete device calendar header")?;
+        if &header[0..16] != b"SQLite format 3\0"
+            || header[60..64] != 1i32.to_be_bytes()
+            || header[68..72] != taomni_mail_api::local_calendar::APPLICATION_ID.to_be_bytes()
+        {
+            return Err("Unknown device calendar format".into());
+        }
+        source
+            .rewind()
+            .map_err(|_| "Cannot reopen device calendar")?;
+    }
+    let mut target = open
         .create_new(true)
         .write(true)
         .open(destination)
@@ -133,7 +205,7 @@ fn copy_retained_file(
                 destination.display()
             )
         })?;
-    let mut buffer = [0u8; 64 * 1024];
+    let mut buffer = zeroize::Zeroizing::new(vec![0u8; 64 * 1024]);
     loop {
         control.check().map_err(|error| error.to_string())?;
         let length = source
@@ -171,4 +243,58 @@ pub(super) fn remove_preserved_data(module: &Path, transaction: &str) -> Result<
         paths::sync_directory(module)?;
     }
     Ok(())
+}
+
+#[test]
+#[ignore = "Hosted real private Mail data and on-device legacy reactivation"]
+fn native_mail_reactivation_keeps_local_calendar_private_and_rejects_other_formats() {
+    use taomni_mail_api::local_calendar::{APPLICATION_ID, DATABASE, DIRECTORY};
+    assert_eq!(std::env::var("GITHUB_ACTIONS").as_deref(), Ok("true"));
+    let fixture = tempfile::tempdir().unwrap();
+    let root = fixture.path().canonicalize().unwrap();
+    let source = root.join(DIRECTORY);
+    #[cfg(windows)]
+    taomni_profile_locks::windows_private_files::create_sqlite_directory(&source).unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::DirBuilderExt;
+        fs::DirBuilder::new().mode(0o700).create(&source).unwrap();
+    }
+    let file = source.join(DATABASE);
+    let db = rusqlite::Connection::open(&file).unwrap();
+    db.pragma_update(None, "application_id", APPLICATION_ID)
+        .unwrap();
+    db.pragma_update(None, "user_version", 1).unwrap();
+    drop(db);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&file, fs::Permissions::from_mode(0o600)).unwrap();
+    }
+    let control = SnapshotControl::with_timeout(std::time::Duration::from_secs(15));
+    let stage = root.join("staging");
+    fs::create_dir(&stage).unwrap();
+    let dest = stage.join(DIRECTORY).join(DATABASE);
+    copy_retained_file(&file, &dest, &control, true).unwrap();
+    assert_eq!(fs::read(&file).unwrap(), fs::read(&dest).unwrap());
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        assert_eq!(dest.metadata().unwrap().mode() & 0o077, 0);
+        assert_eq!(dest.parent().unwrap().metadata().unwrap().mode() & 0o077, 0);
+    }
+    #[cfg(windows)]
+    taomni_profile_locks::windows_private_files::PrivateSqlite::open(&dest, false)
+        .unwrap()
+        .verify()
+        .unwrap();
+    rusqlite::Connection::open(&file)
+        .unwrap()
+        .pragma_update(None, "application_id", 0)
+        .unwrap();
+    let other = root.join("other");
+    fs::create_dir(&other).unwrap();
+    let foreign = other.join(DIRECTORY).join(DATABASE);
+    assert!(copy_retained_file(&file, &foreign, &control, true).is_err());
+    assert!(!foreign.exists());
 }

@@ -6,7 +6,7 @@ import { useLocale, useT } from "../../lib/i18n";
 import { reviewAgenda, runAgenda, type AgendaDays, type AgendaPage } from "../../lib/orchestration/personalAgenda";
 import { AgendaRange, AgendaResults, agendaTime } from "./FleetPersonalAgenda";
 import {
-  checkPersonal, clearPersonal, localAccounts, readLocalMessage, reviewLocal, runLocal, validLookup,
+  checkPersonal, clearPersonal, deviceVersion, localAccounts, readLocalMessage, reviewLocal, runLocal, validLookup,
   type LocalAccount, type LocalBody, type MailAction, type MailBinding, type MailResults, type MailReview, type MessageChoice,
 } from "../../lib/orchestration/personalMail";
 import { useOrchestrationStore as fleet } from "../../stores/orchestrationStore";
@@ -15,6 +15,7 @@ import { ThemedSelect } from "../ThemedSelect";
 import { Button } from "../ui/Button";
 import { IconButton } from "../ui/IconButton";
 import { Modal } from "../ui/Modal";
+import { FleetDeviceCalendar } from "./FleetDeviceCalendar";
 import { FleetPersonalDraft } from "./FleetPersonalDraft";
 import { FleetPersonalMessage } from "./FleetPersonalMessage";
 
@@ -111,6 +112,9 @@ function Lookup({ target, again, close, opener }: {
   const [action, setAction] = useState<MailAction | "calendar.list">("mail.search");
   const draftsAllowed = fleet((s) => s.capabilities.includes("personal.draft"));
   const [draft, setDraft] = useState(false);
+  const [device, setDevice] = useState(false);
+  const hasCalendar = fleet((s) => s.capabilities.includes("personal.calendar"));
+  const deviceAllowed = hasCalendar && accounts?.version === deviceVersion;
   const [days, setDays] = useState<AgendaDays>(1);
   const [agenda, setAgenda] = useState<AgendaPage>();
   const [query, setQuery] = useState("");
@@ -136,8 +140,8 @@ function Lookup({ target, again, close, opener }: {
   const ready = !!accounts && !notice && !results && !agenda;
 
   useLayoutEffect(() => {
-    if (draft && !draftsAllowed) end("personalFailed");
-  }, [draft, draftsAllowed]);
+    if ((draft && !draftsAllowed) || (device && !deviceAllowed)) end("personalFailed");
+  }, [draft, draftsAllowed, device, deviceAllowed]);
 
   function release() {
     active.current = false;
@@ -301,6 +305,11 @@ function Lookup({ target, again, close, opener }: {
   }
 
   const selected = accounts?.accounts.find((row) => row.accountRef === accountRef);
+  if (device && ready && selected && deviceAllowed) {
+    return <FleetDeviceCalendar binding={binding} accounts={accounts} account={selected}
+      current={() => current() && fleet.getState().capabilities.includes("personal.calendar")}
+      close={close} again={again} opener={opener} />;
+  }
   if (draft && ready && selected && draftsAllowed) {
     return <FleetPersonalDraft binding={binding} accounts={accounts} account={selected}
       current={() => current() && fleet.getState().capabilities.includes("personal.draft")}
@@ -310,6 +319,12 @@ function Lookup({ target, again, close, opener }: {
     initialFocus='[data-testid="fleet-personal-close"]' onCancel={close} returnFocus={opener}
     closeLabel={t("orchestration.personalClose")} footer={<>
       <Button data-testid="fleet-personal-close" onClick={close}>{t("orchestration.personalClose")}</Button>
+      {ready && selected && deviceAllowed && <Button data-testid="fleet-personal-device" disabled={!!working} onClick={() => {
+        setQuery("");
+        setFolder("");
+        setPrepareBody(false);
+        setDevice(true);
+      }}>{t("orchestration.deviceTitle")}</Button>}
       {ready && selected && draftsAllowed && <Button data-testid="fleet-personal-draft" disabled={!!working} onClick={() => {
         setQuery("");
         setFolder("");
