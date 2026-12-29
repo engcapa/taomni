@@ -1,6 +1,8 @@
-//! Core admission for explicit ordinary HTTP(S) links. This validates only
-//! the URL; it grants no navigation, external-open, local-network or plugin
-//! authority. The legacy Browser and remote entry keep their own gates.
+//! Core admission for ordinary HTTP(S) links. URL validation alone grants no
+//! navigation, external-open or plugin authority. The native command binds
+//! a one-time decision to the exact verified WebView and source.
+pub(crate) mod ipc;
+mod reviews;
 use taomni_egress_forwarder::is_reserved_address;
 use url::Url;
 pub const MAX_URL_LENGTH: usize = 16_384;
