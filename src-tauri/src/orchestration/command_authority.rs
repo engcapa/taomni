@@ -2,6 +2,25 @@
 use super::contract::{ErrorCode, OrchestrationError};
 use super::service::OrchestrationService;
 
+impl super::contract::OrchestrationRequest {
+    pub(super) fn requests_budget_history(&self) -> bool {
+        self.command == "budget.status"
+            && (self.params.get("historyBeforeMs").is_some()
+                || self.params.get("historyReview").is_some())
+    }
+
+    /// Internal admission only. Keep the wire command and its read-only
+    /// dispatch unchanged, including normal status during emergency stops.
+    /// Paging a private ledger needs the original unlocked primary writer.
+    pub(crate) fn authority_key(&self) -> &str {
+        if self.requests_budget_history() {
+            "budget.review_history"
+        } else {
+            &self.command
+        }
+    }
+}
+
 pub(super) fn is_read_only_command(cmd: &str) -> bool {
     matches!(
         cmd,

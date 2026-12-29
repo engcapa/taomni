@@ -27,7 +27,7 @@ struct Totals {
 pub(super) struct PeriodAmounts {
     settled_nano: String,
     increase_nano: String,
-    credit_nano: String,
+    pub(super) credit_nano: String,
     reserved_nano: String,
     unknown_nano: String,
 }
@@ -65,9 +65,29 @@ pub(super) struct ReviewedRows {
 }
 
 impl ReviewedRows {
+    pub(super) fn before(&self, end: i64) -> Result<PeriodAmounts> {
+        let mut sum = Totals::default();
+        for period in self.by_period.range(..end).map(|(_, totals)| totals) {
+            sum.settled = add(sum.settled, period.settled)?;
+            sum.increase = add(sum.increase, period.increase)?;
+            sum.credit = add(sum.credit, period.credit)?;
+            sum.reserved = add(sum.reserved, period.reserved)?;
+            sum.unknown = add(sum.unknown, period.unknown)?;
+        }
+        Ok(sum.project())
+    }
+
     pub(super) fn amounts(&self, end: i64) -> PeriodAmounts {
-        let empty = Totals::default();
-        let totals = self.by_period.get(&end).unwrap_or(&empty);
+        self.by_period
+            .get(&end)
+            .unwrap_or(&Totals::default())
+            .project()
+    }
+}
+
+impl Totals {
+    fn project(&self) -> PeriodAmounts {
+        let totals = self;
         PeriodAmounts {
             settled_nano: totals.settled.to_string(),
             increase_nano: totals.increase.to_string(),

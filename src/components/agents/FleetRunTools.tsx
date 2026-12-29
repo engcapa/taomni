@@ -12,7 +12,7 @@ import { Modal } from "../ui/Modal";
 import { FleetCompositeBudget } from "./FleetCompositeBudget";
 import { FleetDocxRead } from "./FleetDocxRead";
 import { FleetFileStat } from "./FleetFileStat";
-import { completeBudgetPeriod, matchingRenewal, readableBudget, usd, type Budget } from "./budgetPeriod";
+import { type EarlierHistory, completeBudgetPeriod, matchingRenewal, readableBudget, usd, type Budget } from "./budgetPeriod";
 
 type Props = { run: OrchestrationRun; task: OrchestrationTask; onClose: () => void };
 type Delivery = { id: string; preview: { title: string; step: string; head: string; tree: string;
@@ -74,7 +74,7 @@ export function FleetRunTools({ run, task, onClose }: Props) {
   const scopeKey = composite ? selected : budgetTarget === "trigger" ? triggerScope : "run:" + runId;
   const limitNano = nanoUsd(amount);
   const turnNano = nanoUsd(turn);
-  const budgetKey = JSON.stringify([generation, runId, run.state, scopeKey, windowLabel, connected]);
+  const budgetKey = JSON.stringify([generation, runId, run.state, scopeKey, windowLabel, connected, epoch, locked]);
   const currentBudgetKey = useRef(budgetKey);
   currentBudgetKey.current = budgetKey;
   const observedBudget = budgetSnapshot?.key === budgetKey ? budgetSnapshot.budget : undefined;
@@ -84,7 +84,7 @@ export function FleetRunTools({ run, task, onClose }: Props) {
   const nextReset = budgetReset ? Date.parse(budgetReset) : NaN;
   const validNextReset = Number.isSafeInteger(nextReset) && nextReset > Date.now()
     && nextReset <= 8_640_000_000_000_000;
-  const canEditPeriod = windowLabel === "main" && (budgetTarget === "trigger" || run.state === "active");
+  const canEditPeriod = !locked && windowLabel === "main" && (budgetTarget === "trigger" || run.state === "active");
   const renewalKnown = !!observedBudget && completeBudgetPeriod(observedBudget, scopeKey);
   const carry = renewalKnown && expiredBudget && !!observedBudget.carryReview;
   const renewalBlocked = !renewalKnown ? "orchestration.budgetStatusRequired"
@@ -160,6 +160,11 @@ export function FleetRunTools({ run, task, onClose }: Props) {
       if (!mounted.current || generation !== useOrchestrationStore.getState().generation || !stillCurrent()) return;
       if (!response.ok || !response.result) {
         const key = response.error?.messageKey;
+        if (params.historyBeforeMs !== undefined) {
+          invalidateBudget();
+          setError(t("orchestration.historyChanged"));
+          return;
+        }
         setError(command === "checkpoint.capture" || command === "checkpoint.restore" ? t(captureError(key))
           : key === "orch.error.deliveryChanged" ? t("orchestration.deliveryChanged")
           : key === "orch.error.deliveryUnconfirmed" ? t("orchestration.deliveryUnknown")
@@ -178,6 +183,11 @@ export function FleetRunTools({ run, task, onClose }: Props) {
       if (command.startsWith("race.") || command === "handover.decide") await refresh();
     } catch {
       if (mounted.current && stillCurrent()) {
+        if (params.historyBeforeMs !== undefined) {
+          invalidateBudget();
+          setError(t("orchestration.historyChanged"));
+          return;
+        }
         setError(t(command === "checkpoint.capture" ? "orchestration.checkpointUnknown" : command === "budget.set" && params.renewExpectedResetAtMs !== undefined
           ? "orchestration.budgetRenewalUnconfirmed" : "orchestration.readFailure"));
       }
@@ -195,7 +205,7 @@ export function FleetRunTools({ run, task, onClose }: Props) {
     setBudgetReset("");
     invalidateBudget();
   };
-  const currentBudget = () => currentBudgetKey.current === budgetKey;
+  const currentBudget = () => currentBudgetKey.current === budgetKey && useVaultStore.getState().securityEpoch === epoch;
   const readBudget = () => {
     if (!scopeKey || pending.current) return;
     invalidateBudget();
@@ -307,7 +317,13 @@ export function FleetRunTools({ run, task, onClose }: Props) {
           {renewalKnown && <>
             <p data-testid="fleet-budget-history">{t("orchestration.budgetHistoricalSettled", { amount: usd(observedBudget.historicalSettledNano!) })}</p>
             <p data-testid="fleet-budget-late-carry">{t("orchestration.budgetLateCarry", { amount: usd(observedBudget.lateSettledCarryNano!) })}</p>
-            <FleetBudgetHistory periods={observedBudget.closedPeriods} adjustments={observedBudget.periodAdjustments} />
+            <FleetBudgetHistory key={observedBudget.renewalReview} budget={observedBudget} load={(params, accept) => {
+              setRenewConfirmed(false);
+              return submit<EarlierHistory>("budget.status", params, (value) => {
+                accept(value);
+                return "";
+              }, currentBudget);
+            }} />
           </>}
           {expiredBudget && <>
             <p>{t("orchestration.budgetRenewalOnly")}</p>

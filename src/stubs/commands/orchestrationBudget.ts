@@ -1,3 +1,5 @@
+import { projectBudgetHistory } from "./orchestrationBudgetHistory";
+
 // Explicit browser-only Run Tools fixture. The normal preview denies budget
 // commands; this in-memory path cannot debit, dispatch or contact a provider.
 const scopeKey = "run:run-billing-1";
@@ -82,7 +84,8 @@ export function handleBudgetRenewalFixture(command: string, params: Record<strin
   const budget = budgets.get(params.scopeKey);
   if (!budget) return rejected("orch.error.previewOnly");
   if (command === "budget.status") {
-    const result = structuredClone(budget);
+    const result = projectBudgetHistory(structuredClone(budget), params);
+    if (!result) return rejected("orch.error.budgetClosingChanged");
     if (params.scopeKey === scopeKey && budget.renewalReview === "1".repeat(64)
       && new URLSearchParams(window.location.search).get("closingCorrection") === "1") {
       budgets.set(scopeKey, { ...budget, historicalSettledNano: "1750000000", lateSettledCarryNano: "750000000",
@@ -127,5 +130,5 @@ export function handleBudgetRenewalFixture(command: string, params: Record<strin
         reservedNano: budget.reservedNano, unknownNano: budget.unknownNano },
     } };
   budgets.set(params.scopeKey, renewed);
-  return { ok: true, requestId, result: structuredClone(renewed) };
+  return { ok: true, requestId, result: projectBudgetHistory(structuredClone(renewed)) };
 }

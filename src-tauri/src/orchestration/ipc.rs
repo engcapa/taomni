@@ -481,7 +481,7 @@ pub fn handle_ipc_envelope(
             );
         }
     };
-    let captured_epoch = match service.capture_request_epoch(&req.command) {
+    let captured_epoch = match service.capture_request_epoch(req.authority_key()) {
         Ok(epoch) => epoch,
         Err(err) => return OrchestrationResponse::failure(req_id, err, None),
     };

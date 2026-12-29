@@ -5,7 +5,6 @@ use super::contract::{AuthenticatedPrincipal, ErrorCode, OrchestrationError};
 use super::scheduler::store_err;
 use super::store::OrchestrationStore;
 use rusqlite::{OptionalExtension, params};
-use serde::Serialize;
 use serde_json::json;
 use std::collections::BTreeSet;
 
@@ -22,20 +21,6 @@ pub(super) fn history_unresolved() -> OrchestrationError {
         false,
         "orch.error.budgetPreviousPeriodUnresolved",
     )
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub(super) struct ClosedPeriod {
-    pub(super) previous_reset_at_ms: i64,
-    next_reset_at_ms: i64,
-    previous_limit_nano: String,
-    previous_warned_80: bool,
-    closing_settled_nano: String,
-    closing_late_carry_nano: String,
-    closing_reserved_nano: String,
-    closing_unknown_nano: String,
-    renewed_at_ms: i64,
 }
 
 impl OrchestrationStore {
@@ -131,34 +116,6 @@ impl OrchestrationStore {
             return Err(invalid_ledger());
         }
         Ok(closed)
-    }
-
-    /// Bounded history display shows the immutable amounts at close, separate
-    /// from historical actual settlements that can receive later corrections.
-    pub(super) fn budget_cycle_history(
-        &self,
-        scope: &str,
-    ) -> Result<Vec<ClosedPeriod>, OrchestrationError> {
-        if !self.budget_cycle_schema_available()? {
-            return Ok(Vec::new());
-        }
-        let mut history = self.conn.prepare(
-            "SELECT previous_reset_at_ms,next_reset_at_ms,previous_limit_nano,previous_warned_80,
-                closing_settled_nano,closing_late_carry_nano,renewed_at_ms
-             FROM budget_cycle_rollovers WHERE scope_key=?1 ORDER BY previous_reset_at_ms DESC LIMIT 20",
-        ).and_then(|mut stmt| {
-            stmt.query_map([scope], |r| Ok(ClosedPeriod {
-                previous_reset_at_ms:r.get(0)?,next_reset_at_ms:r.get(1)?,
-                previous_limit_nano:r.get(2)?,previous_warned_80:r.get::<_,i64>(3)?!=0,
-                closing_settled_nano:r.get(4)?,closing_late_carry_nano:r.get(5)?,renewed_at_ms:r.get(6)?,
-                closing_reserved_nano: String::new(), closing_unknown_nano: String::new(),
-            }))?.collect::<rusqlite::Result<Vec<_>>>()
-        }).map_err(|e| store_err("read budget cycle history",e))?;
-        for period in &mut history {
-            (period.closing_reserved_nano, period.closing_unknown_nano) =
-                self.closing_holds(scope, period.next_reset_at_ms)?;
-        }
-        Ok(history)
     }
 
     /// No automatic refund or cross-account substitution. A human can open
@@ -304,8 +261,15 @@ impl OrchestrationStore {
                     return Err(invalid_ledger());
                 }
             }
-            self.conn.execute("INSERT INTO budget_cycle_rollovers(scope_key,previous_reset_at_ms,next_reset_at_ms,previous_limit_nano,previous_warned_80,closing_settled_nano,closing_late_carry_nano,renewed_at_ms,renewed_by) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)",
-                params![scope,expected,next,old.limit_nano,i64::from(old.warned_80),old.settled_nano,old.late_settled_carry_nano,now,principal.subject])
+            let credit = self
+                .review_budget_rows(scope)?
+                .before(expected)?
+                .credit_nano;
+            self.conn.execute("INSERT INTO budget_cycle_rollovers(scope_key,previous_reset_at_ms,next_reset_at_ms,
+                previous_limit_nano,previous_warned_80,closing_settled_nano,closing_late_carry_nano,
+                renewed_at_ms,renewed_by,closing_credit_nano) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)",
+                params![scope,expected,next,old.limit_nano,i64::from(old.warned_80),old.settled_nano,
+                    old.late_settled_carry_nano,now,principal.subject,credit])
                 .map_err(|e|store_err("archive closed budget cycle",e))?;
             if let Some(plan) = &plan {
                 plan.record(self, scope, next)?;
@@ -327,7 +291,7 @@ impl OrchestrationStore {
             self.conn
                 .execute("DELETE FROM budget_blocks WHERE scope_key=?1", [scope])
                 .map_err(|e| store_err("wake renewed budget", e))?;
-            self.append_event(None,scope,1,"budget.renewed",&json!({"scopeKey":scope,"inheritedComposite":scope.starts_with("acct:"),"previousResetAtMs":expected,"resetAtMs":next,"previousLimitNano":old.limit_nano,"closingSettledNano":old.settled_nano,"closingLateCarryNano":old.late_settled_carry_nano,"closingReservedNano":old.reserved_nano,"closingUnknownNano":old.unknown_nano,"limitNano":limit.to_string()}),now)
+            self.append_event(None,scope,1,"budget.renewed",&json!({"scopeKey":scope,"inheritedComposite":scope.starts_with("acct:"),"previousResetAtMs":expected,"resetAtMs":next,"previousLimitNano":old.limit_nano,"closingSettledNano":old.settled_nano,"closingLateCarryNano":old.late_settled_carry_nano,"closingCreditNano":credit,"closingReservedNano":old.reserved_nano,"closingUnknownNano":old.unknown_nano,"limitNano":limit.to_string()}),now)
                 .map_err(|e|super::scheduler::store_msg_err(&e))?;
             if plan.is_some() {
                 self.check_budget_warning(scope, now)?;

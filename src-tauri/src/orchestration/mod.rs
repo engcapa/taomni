@@ -28,6 +28,7 @@ mod budget_commands;
 #[cfg(test)]
 mod budget_cycle_tests;
 mod budget_cycles;
+mod budget_history;
 mod budget_reconcile;
 mod budget_scope;
 pub mod budget_store;

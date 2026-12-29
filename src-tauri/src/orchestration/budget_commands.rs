@@ -249,6 +249,23 @@ pub(super) fn dispatch(
             ))
         }
         "budget.status" => {
+            if req.requests_budget_history() {
+                let scope = req_str(&req.params, "scopeKey")?;
+                let page = store.earlier_budget_history(
+                    principal,
+                    &scope,
+                    &req.params,
+                    host.vault_locked,
+                )?;
+                return Ok((
+                    store
+                        .watermark_seq()
+                        .map_err(|e| super::scheduler::store_msg_err(&e))?,
+                    page,
+                    None,
+                    scope,
+                ));
+            }
             if req.params.get("compositeForRun").is_some() {
                 return composite_page(store, principal, &req.params);
             }

@@ -16371,6 +16371,18 @@ controls:
   selector: '[data-testid="fleet-budget-warning"]'
   kind: display
   optional: true # current period reached 80 percent
+- id: fleet-budget-history-remainder
+  selector: '[data-testid="fleet-budget-history-remainder"]'
+  kind: display
+  optional: true
+- id: fleet-budget-history-older
+  selector: '[data-testid="fleet-budget-history-older"]'
+  kind: interactive
+  optional: true
+- id: fleet-budget-history-latest
+  selector: '[data-testid="fleet-budget-history-latest"]'
+  kind: interactive
+  optional: true
 - id: fleet-budget-closed-toggle
   selector: '[data-testid="fleet-budget-closed-toggle"]'
   kind: interactive
@@ -17610,6 +17622,8 @@ R78 由 `TC-AGENT-005` R3 核对同一派发的多张审批单、边界按钮和
 R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013` 要求完整目录、旧确认、分批保护和实际 CLI 的原生回执。
 
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
+
+R194–R197 `TC-AGENT-067` 在运行工具中逐页核对旧账、分别检查追加与下调、翻页取消同意和续订回执。自动化、旧库迁移和真实签名修订需独立原生核验。
 
 R186–R189 macOS 离线文字会话由 `TC-AGENT-066` 检查受限 WebAssembly 程序身份与两次审核。实际签名、进程组及拒绝证据需另取两种架构的原生回执。
 

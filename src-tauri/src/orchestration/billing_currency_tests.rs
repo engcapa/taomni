@@ -239,3 +239,59 @@ fn r85_unconfirmed_exit_holds_the_higher_signed_usd_amount_until_reconciliation(
     assert!(!settled.blocked);
     assert!(settled.warned_80);
 }
+
+#[test]
+fn r194_signed_subscription_changes_remain_separate_across_three_budget_closes() {
+    let f = Fixture::new();
+    let mut s = OrchestrationStore::open_in_memory("generation-a").unwrap();
+    let (id, epoch) = seeded(&mut s, &f, true);
+    s.fence_stopped_actor(&id, Some(epoch), &exit(true), 106)
+        .unwrap();
+    let actor = AuthenticatedPrincipal::desktop_human("main", 109);
+    let mut bill = foreign(&f, &id);
+    submit(&mut s, &f, &bill).unwrap();
+    s.renew_budget_policy(&actor, SCOPE, 200, 300, 100, 201)
+        .unwrap();
+
+    // The original EUR quote survives both later subscription changes.
+    // Ten EUR nano-units originally cost eleven USD nano-units.
+    for (rev, when, covered, net, usd, credit, carry) in [
+        (2, 215, "12", "5", "6", "5", "0"),
+        (3, 315, "5", "12", "14", "0", "8"),
+    ] {
+        bill["revision"] = json!(rev);
+        bill["issuedAtMs"] = json!(when);
+        bill["subscription"]["coveredNano"] = json!(covered);
+        bill["totalNano"] = json!(net);
+        bill["usdSettlement"]["totalNano"] = json!(usd);
+        let envelope = json!({"statement":f.sign(trust::INVOICE_DOMAIN,&bill)});
+        let (_, receipt, _, _) = s
+            .import_statement(&actor, &envelope, false, when + 1)
+            .unwrap();
+        assert_eq!(receipt["budgetNano"], usd);
+        assert_eq!(receipt["held"], false);
+        let before = crate::orchestration::run_budget::status(&s, SCOPE).unwrap();
+        assert_eq!(before["periodAdjustments"]["200"]["creditNano"], credit);
+        assert_eq!(before["lateSettledCarryNano"], carry);
+        assert_eq!(before["totalCommittedNano"], carry);
+        let end = when + 85;
+        s.renew_budget_policy(&actor, SCOPE, end, end + 100, 100, end + 1)
+            .unwrap();
+        let after = crate::orchestration::run_budget::status(&s, SCOPE).unwrap();
+        assert_eq!(after["closedPeriods"][0]["closingCreditNano"], credit);
+        assert_eq!(after["closedPeriods"][0]["closingLateCarryNano"], carry);
+        assert_eq!(after["totalCommittedNano"], "0");
+        assert_eq!(after["historicalSettledNano"], usd);
+        s.import_statement(&actor, &envelope, false, end + 2)
+            .unwrap();
+        assert_eq!(
+            crate::orchestration::run_budget::status(&s, SCOPE).unwrap(),
+            after
+        );
+    }
+    let history = s.budget_cycle_history(SCOPE).unwrap();
+    let rows = json!(history);
+    assert_eq!(rows[0]["closingLateCarryNano"], "8");
+    assert_eq!(rows[1]["closingCreditNano"], "5");
+    assert_eq!(rows[2]["closingSettledNano"], "11");
+}

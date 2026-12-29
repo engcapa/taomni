@@ -162,10 +162,10 @@ fn v12_only_revokes_legacy_pending_handovers() {
     );
 }
 
-/// The v13 additions may already be present in a compatible database whose
+/// Additive columns may already be present in a compatible database whose
 /// earlier schema marker was restored. Never drop data or invent a digest,
 /// and reject an existing column with a different type or constraint.
-fn ensure_v13_column(
+fn ensure_column(
     conn: &Connection,
     table: &str,
     column: &str,
@@ -181,7 +181,7 @@ fn ensure_v13_column(
             |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
         )
         .optional()
-        .map_err(|e| format!("inspect schema v13 {table}.{column}: {e}"))?;
+        .map_err(|e| format!("inspect schema {table}.{column}: {e}"))?;
     match existing {
         Some((actual, required, initial))
             if actual.eq_ignore_ascii_case(kind)
@@ -190,10 +190,10 @@ fn ensure_v13_column(
         {
             Ok(())
         }
-        Some(_) => Err(format!("incompatible schema v13 column {table}.{column}")),
+        Some(_) => Err(format!("incompatible schema column {table}.{column}")),
         None => conn
             .execute_batch(sql)
-            .map_err(|e| format!("add schema v13 {table}.{column}: {e}")),
+            .map_err(|e| format!("add schema {table}.{column}: {e}")),
     }
 }
 
@@ -233,7 +233,7 @@ pub(super) fn migrate_v13(conn: &Connection) -> Result<(), String> {
             "ALTER TABLE automation_triggers ADD COLUMN blocked_reason TEXT;",
         ),
     ] {
-        ensure_v13_column(&tx, table, column, kind, not_null, default, sql)?;
+        ensure_column(&tx, table, column, kind, not_null, default, sql)?;
     }
     tx.execute_batch(
         "CREATE INDEX IF NOT EXISTS idx_webhook_trigger_received ON webhook_deliveries(trigger_id,received_at_ms);
@@ -372,7 +372,7 @@ pub(super) fn migrate_v16(conn: &Connection) -> Result<(), String> {
          CREATE TRIGGER IF NOT EXISTS usage_pricing_window_no_delete BEFORE DELETE ON usage_pricing_windows
             BEGIN SELECT RAISE(ABORT,'immutable pricing window'); END;",
     ).map_err(|e| format!("schema v16: {e}"))?;
-    ensure_v13_column(
+    ensure_column(
         &tx,
         "usage_records",
         "pricing_window_id",
@@ -660,6 +660,31 @@ pub(super) fn migrate_recent(conn: &Connection, version: i32) -> Result<(), Stri
              BEGIN SELECT RAISE(ABORT,'invalid workspace exit'); END;
             PRAGMA user_version=26;"
         ).map_err(|e|format!("schema v26: {e}"))?;
+        tx.commit().map_err(|e| e.to_string())?;
+    }
+    if version < 27 {
+        let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+        // A pre-v27 rollover retained the positive carry but cannot prove
+        // the amount of downward corrections acknowledged at that close.
+        ensure_column(
+            &tx,
+            "budget_cycle_rollovers",
+            "closing_credit_nano",
+            "TEXT",
+            false,
+            None,
+            "ALTER TABLE budget_cycle_rollovers ADD COLUMN closing_credit_nano TEXT
+               CHECK(closing_credit_nano IS NULL OR
+                 (length(closing_credit_nano) BETWEEN 1 AND 39
+                  AND closing_credit_nano NOT GLOB '*[^0-9]*'));",
+        )?;
+        tx.execute_batch(
+            "CREATE TRIGGER IF NOT EXISTS budget_cycle_no_replace BEFORE INSERT ON budget_cycle_rollovers
+             WHEN EXISTS(SELECT 1 FROM budget_cycle_rollovers WHERE scope_key=NEW.scope_key
+               AND (previous_reset_at_ms=NEW.previous_reset_at_ms OR next_reset_at_ms=NEW.next_reset_at_ms))
+             BEGIN SELECT RAISE(ABORT,'immutable budget period'); END;
+             PRAGMA user_version=27;"
+        ).map_err(|e| format!("schema v27: {e}"))?;
         tx.commit().map_err(|e| e.to_string())?;
     }
     Ok(())

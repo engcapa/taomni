@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { useT } from "../../lib/i18n";
 import { orchestrationRequest, type AutomationTrigger } from "../../lib/orchestration/ipc";
 import { useOrchestrationStore } from "../../stores/orchestrationStore";
+import { useVaultStore } from "../../stores/vaultStore";
 import { Button } from "../ui/Button";
 import { Modal } from "../ui/Modal";
 import { nanoUsd } from "./FleetRunTools";
@@ -44,7 +45,12 @@ function IndependentBudget({ trigger, generation }: { trigger: AutomationTrigger
           ? t("orchestration.budgetClosingChanged") : response.error?.messageKey ?? t("orchestration.readFailure"));
       }
       apply(response.result);
-    } catch (e) { if (current()) setError(e instanceof Error ? e.message : t("orchestration.readFailure")); }
+    } catch (e) {
+      if (current() && params.historyBeforeMs !== undefined) {
+        setBudget(undefined);
+        setError(t("orchestration.historyChanged"));
+      } else if (current()) setError(e instanceof Error ? e.message : t("orchestration.readFailure"));
+    }
     finally { if (current()) setBusy(false); }
   }
   const read = () => {
@@ -82,7 +88,8 @@ function IndependentBudget({ trigger, generation }: { trigger: AutomationTrigger
       {scopeKey && completeBudgetPeriod(budget, scopeKey) && <>
         <p>{t("orchestration.budgetHistoricalSettled", { amount: usd(budget.historicalSettledNano!) })}</p>
         <p>{t("orchestration.budgetLateCarry", { amount: usd(budget.lateSettledCarryNano!) })}</p>
-        <FleetBudgetHistory periods={budget.closedPeriods} adjustments={budget.periodAdjustments} />
+        <FleetBudgetHistory key={budget.renewalReview} budget={budget}
+          load={(params, accept) => request("budget.status", params, accept)} />
       </>}
     </>}
     {editable ? <fieldset className="space-y-2" disabled={busy}>
@@ -115,6 +122,8 @@ export function FleetAutomationModal({ onClose }: { onClose: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const serial = useRef(0);
+  const epoch = useVaultStore((s) => s.securityEpoch);
+  const locked = useVaultStore((s) => s.requiresUnlock || s.transitionPending || s.state === "locked");
   const eligible = connected && windowLabel === "main";
   const current = (request: number) => request === serial.current && useOrchestrationStore.getState().generation === generation && useOrchestrationStore.getState().connected;
   const refresh = async () => {
@@ -173,7 +182,7 @@ export function FleetAutomationModal({ onClose }: { onClose: () => void }) {
           <Button data-testid="fleet-automation-confirm-no-credential" disabled={busy || !eligible} onClick={() => void confirmLegacy()}>{t("orchestration.automationConfirmNoCredential")}</Button></>}
         {!selected.credentialReviewRequired && selected.credentialRequirementPending && <p>{t("orchestration.automationCredentialPending")}</p>}
         <Button data-testid="fleet-automation-toggle" disabled={busy || !eligible || (!selected.enabled && selected.credentialRequirementPending)} onClick={() => void toggle()}>{t(selected.enabled ? "orchestration.cronPause" : "orchestration.automationResume")}</Button>
-        {eligible && <IndependentBudget key={JSON.stringify([generation, selected.id, selected.budgetScopeKey])} generation={generation} trigger={selected} />}
+        {eligible && !locked && <IndependentBudget key={JSON.stringify([generation, epoch, selected.id, selected.budgetScopeKey])} generation={generation} trigger={selected} />}
       </>}
       {error && <p role="alert">{error}</p>}
     </div>

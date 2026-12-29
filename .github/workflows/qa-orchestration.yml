@@ -287,6 +287,12 @@ jobs:
           cargo test --locked --lib orchestration -- --test-threads=1 --show-output \
             2>&1 | tee ../evidence/unit-regressions.log
           grep -F 'temp_index_checkpoint_restores_managed_worktree_and_enforces_r3_03_in_place_guards ... ok' ../evidence/unit-regressions.log
+          grep -F 'r194_signed_subscription_changes_remain_separate_across_three_budget_closes ... ok' ../evidence/unit-regressions.log
+          grep -F 'r194_exact_earlier_pages_reconcile_late_deltas_beyond_the_last_twenty_closes ... ok' ../evidence/unit-regressions.log
+          grep -F 'r194_history_cursor_cannot_mix_authorities_scopes_or_offsetting_revisions ... ok' ../evidence/unit-regressions.log
+          grep -F 'r194_rollover_records_both_directions_without_netted_refunds_or_later_rewrites ... ok' ../evidence/unit-regressions.log
+          grep -F 'r194_v26_rollovers_stay_unclassified_through_read_only_access_and_upgrade ... ok' ../evidence/unit-regressions.log
+          grep -F 'r194_paging_requires_the_original_unlocked_epoch_but_normal_status_stays_readable ... ok' ../evidence/unit-regressions.log
           grep -F 'r190_extends_only_the_same_live_worker_within_the_last_minute ... ok' ../evidence/unit-regressions.log
           grep -F 'r190_grant_caps_every_extension_and_expired_attempts_cannot_revive ... ok' ../evidence/unit-regressions.log
           grep -F 'r190_cli_and_delegate_renew_together_or_neither ... ok' ../evidence/unit-regressions.log

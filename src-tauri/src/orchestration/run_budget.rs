@@ -70,7 +70,7 @@ pub(super) fn renewal_review(
     Ok(review_digest(store, budget, &rows))
 }
 
-fn review_digest(
+pub(super) fn review_digest(
     store: &OrchestrationStore,
     budget: &super::budget_store::BudgetScopeStatus,
     rows: &super::budget_adjustments::ReviewedRows,
@@ -110,16 +110,7 @@ pub(super) fn status(store: &OrchestrationStore, scope: &str) -> Result<Value, O
             result["carryReview"] = json!(plan.review);
         }
     }
-    let history = store.budget_cycle_history(scope)?;
-    let adjustments = history
-        .iter()
-        .map(|period| {
-            let end = period.previous_reset_at_ms;
-            (end.to_string(), json!(rows.amounts(end)))
-        })
-        .collect::<serde_json::Map<_, _>>();
-    result["closedPeriods"] = json!(history);
-    result["periodAdjustments"] = Value::Object(adjustments);
+    store.budget_history_page(scope, &rows, None, &mut result)?;
     let blocked: Option<String> = store
         .conn
         .query_row(

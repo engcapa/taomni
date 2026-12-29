@@ -19,7 +19,7 @@ pub async fn orchestration_request(
     // captured alongside the actual resolved proxy (including saved sessions).
     let service = state.core.orchestration.service().clone();
     // Capture before the blocking pool or device lock can queue the request.
-    let request_epoch = match service.capture_request_epoch(&request.command) {
+    let request_epoch = match service.capture_request_epoch(request.authority_key()) {
         Ok(epoch) => epoch,
         Err(error) => {
             return Ok(OrchestrationResponse::failure(

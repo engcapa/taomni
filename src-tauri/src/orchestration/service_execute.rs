@@ -27,7 +27,7 @@ impl OrchestrationService {
         request: OrchestrationRequest,
         resolved_settings_proxy: Result<Option<String>, String>,
     ) -> OrchestrationResponse {
-        let epoch = match self.capture_request_epoch(&request.command) {
+        let epoch = match self.capture_request_epoch(request.authority_key()) {
             Ok(epoch) => epoch,
             Err(error) => return OrchestrationResponse::failure(request.request_id, error, None),
         };
@@ -81,7 +81,8 @@ impl OrchestrationService {
                 None,
             );
         }
-        if self.read_only && !is_read_only_command(&request.command) {
+        let authority = request.authority_key();
+        if self.read_only && !is_read_only_command(authority) {
             return OrchestrationResponse::failure(
                 request.request_id,
                 OrchestrationError::new(
@@ -115,7 +116,7 @@ impl OrchestrationService {
                 Err(err) => OrchestrationResponse::failure(request.request_id, err, None),
             };
         }
-        if let Err(error) = verify_live_mutation(self, &request.command, request_epoch) {
+        if let Err(error) = verify_live_mutation(self, authority, request_epoch) {
             return OrchestrationResponse::failure(request.request_id, error, None);
         }
         // Reject self-asserted authority fields in params (§3.2).
@@ -304,16 +305,16 @@ impl OrchestrationService {
         };
         let verify_domain_epoch = || {
             if request.command == "domain.execute" {
-                verify_live_mutation(self, &request.command, request_epoch)?;
+                verify_live_mutation(self, authority, request_epoch)?;
             }
             Ok(())
         };
-        let result = self.commit_for_request(&request.command, request_epoch, |store| {
+        let result = self.commit_for_request(authority, request_epoch, |store| {
             // The snapshot above may have been taken before waiting for the
             // writer. Recheck the live epoch under the writer.
-            verify_live_mutation(self, &request.command, request_epoch)?;
+            verify_live_mutation(self, authority, request_epoch)?;
             orch::admission::authorize(store, principal, &request)?;
-            verify_live_mutation(self, &request.command, request_epoch)?;
+            verify_live_mutation(self, authority, request_epoch)?;
             host_ctx.vault_locked = self.is_vault_locked();
             let outcome = store.live_authorization(|store| {
                 dispatch_command(store, principal, &request, now_ms(), pin, &host_ctx)

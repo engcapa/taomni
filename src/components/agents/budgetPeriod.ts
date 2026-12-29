@@ -13,12 +13,21 @@ export type ClosedBudgetPeriod = {
   previousWarned80?: boolean;
   closingSettledNano: string;
   closingLateCarryNano: string;
+  closingCreditNano?: string;
   closingReservedNano?: string;
   closingUnknownNano?: string;
 };
 
-export type Budget = {
+type HistoryPage = {
   periodAdjustments?: Record<string, CurrentPeriodAmounts>;
+  closedPeriods?: ClosedBudgetPeriod[];
+  historyRemainder?: { periodCount: number; amounts: CurrentPeriodAmounts };
+};
+
+export type HistoryRequest = { scopeKey: string; historyBeforeMs: number; historyReview: string };
+export type EarlierHistory = HistoryPage & HistoryRequest;
+
+export type Budget = HistoryPage & {
   scopeKey?: string;
   blockReason?: string;
   blocked?: boolean;
@@ -34,7 +43,6 @@ export type Budget = {
   lateSettledCarryNano?: string;
   previousPeriodUnresolved?: boolean;
   actorRecoveryRequired?: boolean;
-  closedPeriods?: ClosedBudgetPeriod[];
 };
 
 export function validNano(value: unknown): value is string {
@@ -63,46 +71,81 @@ export function completeBudgetPeriod(budget: Budget, scopeKey: string): boolean 
       && /^[a-f0-9]{64}$/.test(budget.carryReview) && budget.blocked === true
       && !budget.previousPeriodUnresolved && (budget.reservedNano !== "0" || budget.unknownNano !== "0")))
     && (budget.warned80 === undefined || typeof budget.warned80 === "boolean")
-    && Array.isArray(budget.closedPeriods)
-    && budget.closedPeriods.length <= 20
-    && budget.closedPeriods.every((period) => period && typeof period === "object" && validReset(period.previousResetAtMs)
+    && validPeriods(budget.closedPeriods, budget.resetAtMs)
+    && consistentAdjustments(budget);
+}
+
+function validPeriods(periods: HistoryPage["closedPeriods"], end?: number | null): periods is ClosedBudgetPeriod[] {
+  return Array.isArray(periods) && periods.length <= 20
+    && periods.every((period) => period && typeof period === "object" && validReset(period.previousResetAtMs)
       && (period.previousWarned80 === undefined || typeof period.previousWarned80 === "boolean")
       && validReset(period.nextResetAtMs) && period.nextResetAtMs > period.previousResetAtMs
       && ((period.closingReservedNano === undefined && period.closingUnknownNano === undefined)
         || (validNano(period.closingReservedNano) && validNano(period.closingUnknownNano)))
+      && (period.closingCreditNano === undefined || validNano(period.closingCreditNano))
       && validNano(period.previousLimitNano) && validNano(period.closingSettledNano) && validNano(period.closingLateCarryNano))
-    && continuousHistory(budget.closedPeriods, budget.resetAtMs)
-    && consistentAdjustments(budget, budget.closedPeriods);
+    && continuousHistory(periods, end);
 }
 
-// Legacy pages have no live breakdown. A partial set must never be
-// presented as the definitive allocation of the reviewed total.
-function consistentAdjustments(budget: Budget, periods: ClosedBudgetPeriod[]) {
-  const adjusted = budget.periodAdjustments;
-  if (adjusted === undefined) return true;
-  if (!adjusted || Array.isArray(adjusted) || typeof adjusted !== "object"
-    || Object.keys(adjusted).length !== periods.length) return false;
-  let settled = 0n;
-  let carried = 0n;
-  let reserved = 0n;
-  let unknown = 0n;
-  for (const { previousResetAtMs } of periods) {
-    const current = adjusted[previousResetAtMs];
-    if (!current || ![current.settledNano, current.increaseNano, current.creditNano, current.reservedNano,
-      current.unknownNano].every(validNano) || BigInt(current.increaseNano) > BigInt(current.settledNano)) return false;
-    settled += BigInt(current.settledNano);
-    carried += BigInt(current.increaseNano);
-    reserved += BigInt(current.reservedNano);
-    unknown += BigInt(current.unknownNano);
+const keys = ["settledNano", "increaseNano", "creditNano", "reservedNano", "unknownNano"] as const;
+
+function validAmounts(row: CurrentPeriodAmounts) {
+  return !!row && typeof row === "object" && !Array.isArray(row) && keys.every((k) => validNano(row[k]))
+    && BigInt(row.increaseNano) <= BigInt(row.settledNano);
+}
+
+// Amounts in a response must account for every period behind this cursor,
+// including a tail that may be many pages older than the visible window.
+export function pageAmounts(page: HistoryPage) {
+  const { periodAdjustments: adjusted, closedPeriods: periods, historyRemainder: tail } = page;
+  if (!periods || !adjusted || Array.isArray(adjusted) || typeof adjusted !== "object"
+    || Object.keys(adjusted).length !== periods.length) return;
+  if (tail !== undefined && (!tail || !Number.isSafeInteger(tail.periodCount)
+    || tail.periodCount < 0 || !validAmounts(tail.amounts)
+    || (tail.periodCount > 0 && periods.length !== 20)
+    || (tail.periodCount === 0 && keys.some((key) => tail.amounts[key] !== "0")))) return;
+  const total = { settledNano: 0n, increaseNano: 0n, creditNano: 0n, reservedNano: 0n, unknownNano: 0n };
+  if (tail) for (const key of keys) total[key] = BigInt(tail.amounts[key]);
+  for (const period of periods) {
+    const current = adjusted[period.previousResetAtMs];
+    if (!validAmounts(current)) return;
+    for (const key of keys) total[key] += BigInt(current[key]);
   }
-  const total = BigInt(budget.historicalSettledNano!);
-  const late = BigInt(budget.lateSettledCarryNano!);
-  return (periods.length === 20 ? settled <= total && carried <= late : settled === total && carried === late)
-    && reserved <= BigInt(budget.reservedNano) && unknown <= BigInt(budget.unknownNano)
-    && (reserved + unknown === 0n || budget.previousPeriodUnresolved === true);
+  if (keys.some((key) => total[key] >= (1n << 128n))) return;
+  return total;
 }
 
-// Core returns the latest 20 records. Only the oldest prefix may be omitted.
+function consistentAdjustments(budget: Budget) {
+  // Legacy pages did not distinguish exactly 20 periods from truncated
+  // evidence. Do not approve a rollover over an unaccounted prefix.
+  if (budget.closedPeriods!.length === 20 && budget.historyRemainder === undefined) return false;
+  if (budget.periodAdjustments === undefined) return budget.historyRemainder === undefined;
+  const total = pageAmounts(budget);
+  return !!total && total.settledNano === BigInt(budget.historicalSettledNano!)
+    && total.increaseNano === BigInt(budget.lateSettledCarryNano!)
+    && total.reservedNano <= BigInt(budget.reservedNano) && total.unknownNano <= BigInt(budget.unknownNano)
+    && (total.reservedNano + total.unknownNano === 0n || budget.previousPeriodUnresolved === true);
+}
+
+export function earlierRequest(budget: Budget, page: HistoryPage): HistoryRequest | undefined {
+  if (!budget.scopeKey || !budget.renewalReview || !page.historyRemainder?.periodCount || !page.closedPeriods?.length) return;
+  const historyBeforeMs = Math.min(...page.closedPeriods.map((period) => period.previousResetAtMs));
+  return { scopeKey: budget.scopeKey, historyBeforeMs, historyReview: budget.renewalReview };
+}
+
+export function validEarlierPage(budget: Budget, page: HistoryPage, next: EarlierHistory) {
+  const expected = earlierRequest(budget, page);
+  const previous = page.historyRemainder;
+  if (!expected || !previous || !next || !next.historyRemainder
+    || expected.scopeKey !== next.scopeKey || expected.historyBeforeMs !== next.historyBeforeMs
+    || expected.historyReview !== next.historyReview || !validPeriods(next.closedPeriods, expected.historyBeforeMs)
+    || next.closedPeriods.length !== Math.min(20, previous.periodCount)
+    || previous.periodCount - next.closedPeriods.length !== next.historyRemainder.periodCount) return false;
+  const total = pageAmounts(next);
+  return !!total && keys.every((key) => total[key] === BigInt(previous.amounts[key]));
+}
+
+// Each cursor points to one contiguous page ending at the preceding boundary.
 function continuousHistory(periods: ClosedBudgetPeriod[], active?: number | null) {
   const ordered = [...periods].sort((a, b) => b.previousResetAtMs - a.previousResetAtMs);
   return ordered.every((period, i) => period.nextResetAtMs === (i === 0 ? active : ordered[i - 1].previousResetAtMs));
@@ -120,6 +163,21 @@ export function matchingRenewal(budget: Budget, scopeKey: string, previous: Budg
     || budget.previousPeriodUnresolved || budget.warned80 === true) return false;
 
   const current = budget.periodAdjustments?.[String(previous.resetAtMs)];
+  if (previous.historyRemainder) {
+    const after = budget.historyRemainder;
+    const expectedCount = previous.closedPeriods!.length + previous.historyRemainder.periodCount + 1;
+    const closed = budget.closedPeriods!.find((item) => item.previousResetAtMs === previous.resetAtMs);
+    if (!after || budget.closedPeriods!.length + after.periodCount !== expectedCount
+      || closed?.closingCreditNano !== pageAmounts(previous)?.creditNano.toString()
+      || after.amounts.creditNano !== "0" || after.amounts.increaseNano !== "0") return false;
+    // All earlier visible immutable closes except the oldest (if paged)
+    // survive. A same-total substitution must not pass as the new receipt.
+    const retained = [...previous.closedPeriods!].sort((a, b) => b.previousResetAtMs - a.previousResetAtMs).slice(0, 19);
+    for (const before of retained) {
+      const row = budget.closedPeriods!.find((item) => item.previousResetAtMs === before.previousResetAtMs);
+      if (!row || (Object.keys(before) as (keyof ClosedBudgetPeriod)[]).some((key) => before[key] !== row[key])) return false;
+    }
+  }
   return budget.resetAtMs === nextReset && budget.limitNano === limitNano
     && previous.renewalReview !== budget.renewalReview && budget.carryReview === undefined
     && !budget.actorRecoveryRequired && budget.settledNano === "0" && budget.lateSettledCarryNano === "0"
