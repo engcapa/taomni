@@ -454,6 +454,7 @@ export interface BuildWebLinkMenuItemsArgs {
   requestId?: string;
   /** Optional extra check performed when an item is activated. */
   isValid?: () => boolean;
+  signal?: AbortSignal;
   onOpen?: (result: OpenWebLinkSuccess) => void;
   onError?: (failure: OpenWebLinkFailure) => void;
   onCopied?: () => void;
@@ -499,14 +500,16 @@ export function buildWebLinkMenuItems(args: BuildWebLinkMenuItemsArgs): MenuItem
   const requestId = typeof args.requestId === "string" && args.requestId.trim()
     ? args.requestId.trim()
     : nextWebLinkRequestId();
-  const sourceValid = () => (args.isValid ? args.isValid() : true);
+  const sourceValid = () => !args.signal?.aborted && args.isValid?.() !== false;
 
   const dispatch = (target: "internal" | "system") => {
     if (!sourceValid()) {
       args.onError?.(sourceChangedFailure(target, requestId, translateFn));
       return;
     }
-    void openWebLink({ href: args.href, source: args.source, target, requestId, isValid: args.isValid }).then((result) => {
+    void openWebLink({
+      href: args.href, source: args.source, target, requestId, isValid: args.isValid, signal: args.signal,
+    }).then((result) => {
       if (result.deduplicated || "handled" in result) return;
       if (result.ok) args.onOpen?.(result);
       else args.onError?.(result);

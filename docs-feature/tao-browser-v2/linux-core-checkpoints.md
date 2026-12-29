@@ -184,3 +184,10 @@ bash "$tools/linux-display/run.sh" wayland
 - CPU profile 显示无语言服务器时，`fallbackWordHighlights` 对每个匹配的首尾都重新切分从开头到该位置的全部文本。改为按源顺序前移行首偏移，保留 Unicode 边界、UTF-16 位置和全部匹配。对照 5,200 组位置与输入结果相同，两版各 19/19 Vitest。704 行样本的七次单函数 CPU 中位数 52.995 → 1.303 ms，按换行切分的次数 1,409 → 1，累计输入 33,210,496 → 47,168 个代码单元。详见 `_local/linux-ws-words-{pre,next}.log` 与 `_local/linux-perf-compare.log`。
 - 新增 TC-BV2-WORKSPACE-001，显式关联文本和 HTML 到工作区，检查首尾与全部 704 项标记、切到 HTML 源码无旧标记、返回文本完整恢复，且无多余 SDK 探测、预览或在线页面。Linux Browser 1/1，`linux-usage-b1/run-20261229-182554-054051488`，源码摘要前缀 `24dd3b12e41a`，运行器 `70585d89d2a5`，9 项产物复核，三张截图可区分两份源文件及返回后的标记（UI-SRF-01、UI-TAB-01）。Browser 有两条 `git_probe_path` 桩警告。生产构建通过。
 - 另跑原 TC-WS-070，修后第 17 步仍有 279.9 ms 的帧，出现在延迟的标记计算前。单函数改善不能归功于冷开时间，新用例不能替代原帧断言。保留失败、原阈值和独立 Native / 托管要求。
+
+<a id="linux-terminal-destination"></a>
+## 01E · 终端链接的目标与归属
+
+- Linux QA Release 基线 `linux-base-n2/run-20261229-201119-799967320`。TC-UIC-DLG-terminal-links、TC-BV2-003 和原 TC-BV2-OFFLINE-RESTART-001 均通过，0 跳过。已核对本地回执、YAML 与 66 个产物。原终端案例只覆盖对话框和焦点，未区分已经移除的“内置浏览器”和缺失模块时的实际选项。
+- 改前 `_local/linux-term-red1.log` 有 7 项失败。使用相同的翻译及菜单控件 ID，沿用 Core 目标解析。注册、销毁和重新注册均隔开旧终端的点击、悬停与错误。链接决定持有原终端元素与取消信号，无权把已失效的选择交给新终端。增加中文输入法组合键和真实迟到选择取消的回归。定向 Vitest 118/118，`pnpm build`、菜单控件目录与用例干跑通过。
+- TC-BV2-LINK-TERMINAL-001 使用真实本地 PTY 输出保留域 URL，在原行用 Shift+F10、Escape 和菜单按钮，要求焦点返回、模块选项提示与显式系统打开两个目标可区分。取消时系统接收器计数须为零，第二次有意选择系统后计数须保持一。保留菜单与原窗口确认画面，按 UI-MNU-01/02/04/08/09/10、UI-DLG-04/06/07 和 UI-I18N-01 检查。仍须区分真实系统按键、输入法与 WebDriver 事件。

@@ -530,7 +530,7 @@
 - `[data-testid="browser-zoom-reset"]` — interactive — F-BROWSER-1.browser-zoom-reset
 - `[data-testid="context-menu-item-web-copy-link"]` — display — F-BROWSER-1.context-menu-item-web-copy-link
 - `[data-testid="context-menu-item-web-open-internal"]` — interactive — F-BROWSER-1.context-menu-item-web-open-internal
-- `[data-testid="context-menu-item-web-open-system"]` — display — F-BROWSER-1.context-menu-item-web-open-system
+- `[data-testid="context-menu-item-web-open-system"]` — interactive — F-BROWSER-1.context-menu-item-web-open-system
 - `[data-testid="settings-group-toggle-browser"]` — interactive — F-BROWSER-1.settings-group-toggle-browser
 - `[data-testid="html-action-error"]` — display [optional] — F-BROWSER-1.html-action-error
 - `[data-testid="html-action-retry"]` — interactive [optional] — F-BROWSER-1.html-action-retry

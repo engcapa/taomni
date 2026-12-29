@@ -60,7 +60,7 @@
 | [01B](#task-01b) | 应用代理与其他消费者解耦 | 01A | V-03、V-14 | R-04 | IN_PROGRESS（`feat/browser-v2`，Core 独立授权应用代理，已移除旧页面复核，Windows 应用与模块代理联测通过，前置及完整验收未完成） |
 | [01C](#task-01c) | 独立本地预览与授权 | 00B | V-01、V-02 | R-03 | IN_PROGRESS（`feat/browser-v2`，恢复与文件选择、工作区、File 会话、ZIP、SFTP 双窗共享与 Mail 附件源码已实测，Explorer 首次打开、分离窗交还与 Mail 分配置审批已接入，签名包真实审批及最终 Core-only 待验证） |
 | [01D](#task-01d) | 本地策略与备份兼容 | 01C | V-02、V-10 | R-02、R-03 | IN_PROGRESS（`feat/browser-v2`，旧写入者已停用。Windows 两版真实升级、一次性提交、热备过滤、独立校验和混合恢复通过，完整验收待完成） |
-| [01E](#task-01e) | 链接、Browser 会话与旧远控入口 | 01A、01C、01D | V-02、V-03、V-16 | R-02、R-15 | IN_PROGRESS（`feat/browser-v2`，书签分派、最近连接及 JSON/CSV 往返已接入，移动端和 IM 旧入口已关闭，默认询问、系统目标与书签入口已接入，签名模块交付和最终 Core-only 待验证） |
+| [01E](#task-01e) | 链接、Browser 会话与旧远控入口 | 01A、01C、01D | V-02、V-03、V-16 | R-02、R-15 | IN_PROGRESS（`feat/browser-v2`，书签分派、最近连接及 JSON/CSV 往返已接入，移动端和 IM 旧入口已关闭，默认询问、系统目标、书签与终端菜单已接入，签名模块交付和最终 Core-only 待验证） |
 | [01F](#task-01f) | Core Settings 与预览 UI | 01B、01C、01D、01E | V-01、V-02、V-13 | R-03 | IN_PROGRESS（`feat/browser-v2`，本地 HTML 与网页链接设置已迁至常规，离线设置及分离窗实测通过，009、010 文件边界及旧在线设置退役后本地复验通过，完整验收待完成） |
 | [01G](#task-01g) | 删除在线运行链并验证 Core-only | 01A～01F、01H | V-00、V-01、V-02、V-03、V-13 | R-01、R-04 | IN_PROGRESS（`feat/browser-v2`，旧在线链已摘除。Windows 已验证旧档 UI、跨版本升级、离线整组移交与链接。Linux 26 条 Core 适用 V2 Browser 用例已取得本地通过回执，Native 已扩展，跨平台及托管待验收） |
 | [01H](#task-01h) | 抽取出口转发适配库 | 00A | V-03、V-09 | R-08 | IN_REVIEW（`feat/browser-v2`，Windows 实测通过；前置及托管未验收） |
@@ -242,6 +242,8 @@
 - **远控退出**　`b9d0395fd` 移除旧浏览窗口、IM 打开命令和手机网址表单。配对前返回 401，配对后固定返回 410，屏幕开关前后均无站点请求，独立屏幕及原窗输入通过。Windows Browser 10/10、Native 10/10，另保留切换 Explorer 前的 Browser 3/3、Native 6/6 [回执](windows-core-checkpoints.md)。
 
 - **Markdown 与书签**　已移除的在线侧栏使历史 009 无法从头执行，保留原 145 步及加强后的 226 步供签名阶段复验。TC-BV2-LINK-MARKDOWN-001 单独完成 221 步和 124 个检查点，在 Windows Browser 和 Native 分别核对 9 次明确交付、同 URL 的书签最近连接归属、离线文档确认及原始字节。可执行范围见[台账](legacy-qa-retention.md#01g-独立执行与在线阶段保留)。
+
+- **终端链接**　[终端快照的链接目标和归属](linux-core-checkpoints.md#linux-terminal-destination)修正旧内置浏览器提示，给原终端的菜单、点击和异步结果绑定同一生命周期。增加 TC-BV2-LINK-TERMINAL-001，检查键盘和鼠标入口、取消时零次交付与显式系统目标的一次交付。更改后真实 PTY 结果另记。
 
 <a id="task-01f"></a>
 ### TASK-01F　重整 Core Settings 与预览 UI

@@ -5,6 +5,7 @@
  * link menu for right-click / Shift+F10 actions.
  */
 import type { Terminal } from "@xterm/xterm";
+import { captureTerminalLinkOwner, registerTerminalLinkOwner } from "./terminalLinkOwner";
 import { WebLinksAddon } from "@xterm/addon-web-links";
 import {
   buildWebLinkMenuItems,
@@ -55,23 +56,28 @@ export function installTerminalWebLinks(
   term: Terminal,
   options: { onOpenError: (message: string) => void },
 ): { dispose: () => void } {
+  const lifetime = registerTerminalLinkOwner(term);
+  hovered.delete(term);
   const addon = new WebLinksAddon(
     (event, uri) => {
       if (event && typeof event.button === "number" && event.button !== 0) return;
-      if (!isWebLinkHref(uri)) return;
-      void openWebLink({ href: uri, source: "terminal" }).then((result) => {
-        if (!result.ok) options.onOpenError(result.error);
+      if (lifetime.signal.aborted || !isWebLinkHref(uri)) return;
+      const owner = captureTerminalLinkOwner(term);
+      if (!owner.isValid()) return;
+      void openWebLink({ href: uri, source: "terminal", ...owner }).then((result) => {
+        if (!result.ok && owner.isValid()) options.onOpenError(result.error);
       });
     },
     {
-      hover: (_event, text) => { hovered.set(term, text); },
-      leave: () => { hovered.delete(term); },
+      hover: (_event, text) => { if (!lifetime.signal.aborted) hovered.set(term, text); },
+      leave: () => { if (!lifetime.signal.aborted) hovered.delete(term); },
     },
   );
   term.loadAddon(addon);
   return {
     dispose: () => {
-      hovered.delete(term);
+      if (!lifetime.signal.aborted) hovered.delete(term);
+      lifetime.abort();
       const disposable = addon as { dispose?: () => void };
       if (typeof disposable.dispose === "function") disposable.dispose();
     },
@@ -93,18 +99,15 @@ export function terminalWebLinkMenu(
   if (!resolved || !term) return [];
   primeWebLinkTarget();
   const frozenHref = resolved.href;
-  const isValid = () => {
-    const element = term.element;
-    return !element || element.isConnected;
-  };
+  const owner = captureTerminalLinkOwner(term);
   return buildWebLinkMenuItems({
     href: frozenHref,
     source: "terminal",
     defaultTarget: getDefaultLinkTarget(),
     translate,
-    isValid,
+    ...owner,
     onError: (failure) => {
-      if (failure.code !== "source-changed") report(failure.error);
+      if (owner.isValid() && failure.code !== "source-changed") report(failure.error);
     },
   });
 }

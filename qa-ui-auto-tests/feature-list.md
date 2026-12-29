@@ -2190,6 +2190,8 @@ controls: []   # backend-only — PTY runtime has no UI surface; the terminal pa
 
 ### 2.2 终端面板 `TerminalPanel` ✅
 
+TC-BV2-LINK-TERMINAL-001 (F2.2, F-BROWSER-1) checks the same URL in a real terminal snapshot through Shift+F10 and the row menu. The missing Browser module offers management and an explicit alternative. Cancellation sends nothing. A later system choice records one isolated delivery. A disposed terminal cannot complete a pending choice for its replacement.
+
 终端自动全文观察仅在开发服务器/QA构建开启，普通production不维护
 `data-terminal-text`；ready、完整scrollback及按需复制/导出/Registry不受影响。
 保留行为用例：TC-TERM-TEXT-001至006、TC-005/006/022/119/143/144；
@@ -22734,7 +22736,7 @@ controls:
     kind: interactive
   - id: context-menu-item-web-open-system
     selector: '[data-testid="context-menu-item-web-open-system"]'
-    kind: display
+    kind: interactive
   - id: settings-group-toggle-browser
     selector: '[data-testid="settings-group-toggle-browser"]'
     kind: interactive

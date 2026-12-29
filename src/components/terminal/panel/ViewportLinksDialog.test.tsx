@@ -1,6 +1,7 @@
 import type { Terminal } from "@xterm/xterm";
 import { afterEach, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { getLocale, setLocale } from "../../../lib/i18n";
 import { ViewportLinksDialog } from "./ViewportLinksDialog";
 import { parseViewportTargets } from "./viewportTargetParser";
 
@@ -29,7 +30,7 @@ function show(id = "a", reveal?: () => Promise<void>) {
   const close = vi.fn();
   const links = parseViewportTargets(["./src/a.ts:1:8", "./src/b.ts", "https://example.org/(q)"],
     { cwd: "/work", remote: !!reveal, platform: "linux" });
-  const snapshot = { id, links, cwd: "/work", terminal: {} as Terminal, workspaceId: "original", reveal };
+  const snapshot = { id, links, cwd: "/work", terminal: { element: document.body } as Terminal, workspaceId: "original", reveal };
   const view = render(<ViewportLinksDialog key={id} snapshot={snapshot} close={close} />);
   return { ...view, close, search: screen.getByTestId("terminal-links-search") };
 }
@@ -129,12 +130,14 @@ it("routes through link preferences and keeps a rejected URL open for retry", as
   fireEvent.change(search, { target: { value: "example" } });
   fireEvent.keyDown(search, { key: "Enter" });
   await screen.findByRole("alert");
-  expect(mocks.web).toHaveBeenCalledWith({ href: "https://example.org/(q)", source: "terminal", target: "default" });
+  expect(mocks.web).toHaveBeenCalledWith({ href: "https://example.org/(q)", source: "terminal", target: "default",
+    signal: expect.any(AbortSignal), isValid: expect.any(Function),
+  });
   expect(close).not.toHaveBeenCalled();
 });
 
 it.each([
-  ["Open in built-in browser", "internal"],
+  ["Browser module options…", "internal"],
   ["Open in system browser", "system"],
 ])("keeps the explicit %s target across failure and retry", async (name, target) => {
   const { search, close } = show();
@@ -146,7 +149,10 @@ it.each([
   expect(close).not.toHaveBeenCalled();
   fireEvent.click(screen.getByTestId("terminal-links-retry"));
   await waitFor(() => expect(close).toHaveBeenCalledOnce());
-  const request = { source: "terminal", href: "https://example.org/(q)", target };
+  const request = {
+    source: "terminal", href: "https://example.org/(q)", target,
+    signal: expect.any(AbortSignal), isValid: expect.any(Function),
+  };
   expect(mocks.web.mock.calls).toEqual([[request], [request]]);
   expect(mocks.stat).not.toHaveBeenCalled();
 });
@@ -180,4 +186,43 @@ it("does not dispatch a local stat or open for an unmapped Linux path", async ()
   expect(mocks.stat).not.toHaveBeenCalled();
   expect(mocks.file).not.toHaveBeenCalled();
   expect(close).not.toHaveBeenCalled();
+});
+
+it("ties the module choice to the visible snapshot and cancels its pending intent on unmount", async () => {
+  const { search, unmount, close } = show();
+  let finish!: (value: { ok: boolean }) => void;
+  mocks.web.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+  fireEvent.change(search, { target: { value: "example" } });
+  fireEvent.click(screen.getByTestId("terminal-links-more"));
+  const choice = await screen.findByTestId("context-menu-item-web-open-internal");
+  expect(choice).toHaveTextContent("Browser module options…");
+  expect(screen.getByTestId("context-menu-item-web-open-system")).toHaveTextContent("Open in system browser");
+  expect(screen.queryByText("Open in built-in browser")).not.toBeInTheDocument();
+  fireEvent.click(choice);
+  await waitFor(() => expect(mocks.web).toHaveBeenCalledOnce());
+  const operation = mocks.web.mock.calls[0][0];
+  expect(operation.isValid()).toBe(true);
+  expect(operation.signal.aborted).toBe(false);
+  unmount();
+  expect(operation.signal.aborted).toBe(true);
+  await act(async () => { finish({ ok: true }); });
+  expect(close).not.toHaveBeenCalled();
+});
+
+it("keeps module and system choices distinct in Chinese without dispatching on IME Return", async () => {
+  const prior = getLocale();
+  setLocale("zh-CN");
+  const { search, unmount } = show();
+  try {
+    fireEvent.change(search, { target: { value: "example" } });
+    fireEvent.keyDown(search, { key: "Enter", isComposing: true });
+    expect(mocks.web).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId("terminal-links-more"));
+    expect(await screen.findByTestId("context-menu-item-web-open-internal")).toHaveTextContent("浏览器模块选项…");
+    expect(screen.getByTestId("context-menu-item-web-open-system")).toHaveTextContent("使用系统浏览器打开");
+    expect(screen.queryByText("在内置浏览器打开")).not.toBeInTheDocument();
+  } finally {
+    unmount();
+    setLocale(prior);
+  }
 });
