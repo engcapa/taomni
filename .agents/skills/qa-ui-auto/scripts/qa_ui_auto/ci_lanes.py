@@ -7,7 +7,7 @@ import os
 from pathlib import Path
 import re
 
-from .ci_macos_browser import pair_browser
+from .ci_macos_browser import pair_browser, pair_native_browser
 from .ci_macos_host import MATRIX_FIELDS
 
 # capability -> (artifact/directory suffix, module slug, reusable workflow caller)
@@ -141,6 +141,22 @@ def lanes(plan, platform, key, pinned_mail=False):
     }
 
 
+def attach_browsers(plan, sha, groups):
+    """Only co-locate when the two native matrices cover all four original rows."""
+    if len(groups["early"]) != 2 or len(groups["extra"]) != 2:
+        return False
+    pairs = pair_native_browser(plan, sha)
+    if not pairs:
+        return False
+    original = {row["id"]: row for row in groups["early"] + groups["extra"]}
+    if {r["id"]: {k: r[k] for k in MATRIX_FIELDS} for r in pairs} != original:
+        return False
+    by_id = {row["id"]: row for row in pairs}
+    for name in ("early", "extra"):
+        groups[name] = [by_id[row["id"]] for row in groups[name]]
+    return True
+
+
 def main():
     plan = json.loads(Path("qa-ui-auto-report/selection.json").read_text(encoding="utf-8"))
     batch = macos_batch(plan, os.environ["QA_ARTIFACT_KEY"], os.environ.get("GITHUB_SHA", ""))
@@ -155,6 +171,10 @@ def main():
         for platform in PLATFORMS:
             groups = lanes(plan, platform, os.environ["QA_ARTIFACT_KEY"],
                            os.environ["QA_PINNED_MAIL"] == "true")
+            if platform == "macos":
+                attached = bool(batch) and attach_browsers(plan, os.environ["GITHUB_SHA"], groups)
+                print(f"macos_native_browser={str(attached).lower()}", file=out)
+                print(f"macos native allocations with browser followups: {4 if attached else 0}")
             for name, rows in groups.items():
                 if platform == "macos" and name in {"shared", "independent"}:
                     for row in rows:

@@ -144,10 +144,17 @@ def blocked_entries(entries: dict[str, dict], jobs: list[dict]) -> set[str]:
             if entry["platform_key"] == "macos":
                 other.add(f"{group}-peer / {identifier}")
             execution.extend(job for job in jobs if job["name"] in other)
-        if group == "execute-macos-browser":
-            execution.extend(job for job in jobs if job["name"].startswith(group + " / ")
-                             and identifier in job["name"].removeprefix(group + " / ").split(" + ")
-                             and " + " in job["name"])
+        if entry["platform_key"] == "macos":
+            # A successful host can hand off browser work to native jobs.
+            # Ignore a skipped fallback until the actual paired job exists.
+            if group == "execute-macos-browser" and any(
+                    j["name"].startswith("macos-hosts / ") for j in jobs):
+                execution = [j for j in execution if j.get("conclusion") != "skipped"]
+            for job in jobs:
+                lane, _, pair = job["name"].partition(" / ")
+                if (lane in {"execute-macos-browser", "execute-macos-native", "execute-macos-native-extra"}
+                        and " + " in pair and identifier in pair.split(" + ")):
+                    execution.append(job)
         if not execution and group == "execute-macos-browser":
             # Older runs published individual macOS shards in the shared group.
             execution = [job for job in jobs if job["name"] == "execute-browser / " + identifier]

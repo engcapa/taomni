@@ -14,6 +14,8 @@ def main():
         required.add("execute-linux-native-overlap")
     if outputs.get("linux_after_browser"):
         required.add("execute-linux-native-after-browser")
+    if outputs.get("macos_native_browser") == "true":
+        required.update({"execute-macos-native", "execute-macos-native-extra"})
     if outputs.get("macos_peer_matrix"):
         required.add("execute-macos-native-peer")
     for platform in ("linux", "windows", "macos"):

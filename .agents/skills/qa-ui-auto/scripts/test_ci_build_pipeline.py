@@ -394,7 +394,11 @@ class NightlyAndCachePipelineTests(unittest.TestCase):
         self.assertEqual(independent['needs'], ['plan', 'macos-hosts', 'packages-macos-shared'])
         self.assertIn('!cancelled()', independent['if'])
         self.assertNotIn('needs.packages-macos-shared.result', independent['if'])
-        self.assertEqual(jobs['execute-macos-native-extra']['with']['max_parallel'], 1)
+        self.assertIn('macos-hosts', macos['needs'])
+        self.assertIn("needs.plan.outputs.macos_native_browser != 'true' || needs.macos-hosts.outputs.runtime_ready != 'true'", macos["if"])
+        self.assertEqual(jobs['plan']['outputs']['macos_native_browser'], '${{ steps.lanes.outputs.macos_native_browser }}')
+        self.assertEqual(jobs['execute-macos-native-extra']['with']['max_parallel'],
+                         "${{ needs.plan.outputs.macos_native_browser == 'true' && 2 || 1 }}")
 
     def test_craft_browser_shards_use_the_prebuilt_wasm_frontends(self):
         jobs = self.platforms['jobs']

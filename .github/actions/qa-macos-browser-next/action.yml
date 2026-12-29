@@ -32,6 +32,27 @@ runs:
         test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
         test "$RUNNER_OS" = macOS && test "$RUNNER_ARCH" = ARM64
         python -m qa_ui_auto.ci_macos_browser
+    - name: Keep first-shard screenshots out of the second archive
+      shell: bash
+      working-directory: qa-ui-auto-report/second-checkout
+      run: |
+        if [[ -d "$RUNNER_TEMP/taomni-qa-artifacts" ]]; then
+          mv "$RUNNER_TEMP/taomni-qa-artifacts" "$RUNNER_TEMP/taomni-qa-first-shard"
+        fi
+    - name: Provision Chromium after native execution
+      if: fromJSON(inputs.pair).mode == 'native'
+      uses: ./.github/actions/qa-runtime
+      with:
+        mode: browser
+        install_node_deps: 'false'
+    - name: Provide pnpm on native runners without a frontend install
+      if: >-
+        fromJSON(inputs.pair).mode == 'native' &&
+        !contains(fromJSON(inputs.pair).capabilities, 'mobile') &&
+        !contains(fromJSON(inputs.pair).capabilities, 'updater')
+      uses: pnpm/action-setup@v4
+      with:
+        version: 10
     - name: Install the frozen dependencies in the new checkout
       shell: bash
       working-directory: qa-ui-auto-report/second-checkout
@@ -57,6 +78,7 @@ runs:
       working-directory: qa-ui-auto-report/second-checkout
       env:
         QA_ENTRY: ${{ fromJSON(inputs.pair).followup.id }}
+        QA_NATIVE_ARTIFACT: ''
       run: >-
         python .agents/skills/qa-ui-auto/scripts/ci_execute.py
         --selection qa-ui-auto-report/selection.json --entry "$QA_ENTRY"

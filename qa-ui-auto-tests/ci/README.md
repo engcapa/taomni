@@ -312,14 +312,14 @@ and never compile the app. Local build-cache verification remains unchanged.
 
 Each platform releases its consumers as soon as its own producer completes.
 Each native shard checks its own signed packages in one batch with a shared
-three-hour deadline. The batched ARM64 plan admits two early native jobs
-and three shared package calls. After both signing waves it admits two
-browser jobs and one additional native job alongside the early jobs.
-On the four-shard ARM64 browser plan each browser job runs two original
-entries in succession. The second starts from its own checkout, gets the
-selection and previews again and installs its own selected services. Each
-entry gets its own supervisor, report directory, receipt and archive. A
-serial SSH/VNC entry always comes last and retains its single worker.
+three-hour deadline. The batched ARM64 plan admits two early native jobs and
+three shared package calls. With four eligible browser and four native shards,
+each native VM runs one browser shard after uploading its native report. The
+two signed native jobs can then run concurrently after both signing waves.
+A browser with SSH/VNC fixtures follows a native shard without shared services.
+Each browser gets a separate checkout, original selection, Chromium, previews,
+services, supervisor, receipt and archive. If the core export is unavailable,
+the four browser shards still run in two browser-only allocations.
 Other signed runs keep their separate builders and bounded admission.
 
 On full four-desktop Linux runs with two long unsigned shards and two

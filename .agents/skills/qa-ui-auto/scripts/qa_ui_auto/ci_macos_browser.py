@@ -1,4 +1,4 @@
-"""Pair complete macOS browser shards for the duration of one hosted allocation."""
+"""Use a separate checkout for every browser shard sharing a hosted macOS allocation."""
 from __future__ import annotations
 
 import json
@@ -53,8 +53,54 @@ def pair_browser(plan, workflow_sha):
     return paired
 
 
+def pair_native_browser(plan, workflow_sha):
+    """Assign one independent browser follow-up per native VM in the full ARM64 layout."""
+    browser = pair_browser(plan, workflow_sha)
+    if not browser or plan.get("native_release") is not True:
+        return []
+    builds = [b for b in plan["builds"] if b["platform_key"] == "macos"]
+    if (len(builds) != 1 or builds[0]["id"] != "native-build-macos-arm64-release"
+            or builds[0]["profile"] != "release" or builds[0]["arch"] != "ARM64"
+            or builds[0]["runner"] != plan["macos_runner"]):
+        return []
+    native = [e for e in plan["entries"] if e["mode"] == "native" and e["platform_key"] == "macos"]
+    if len(native) != 4:
+        return []
+    signed = []
+    for index, row in enumerate(native):
+        if (row["id"] != f"macos-native-shard-{index + 1}" or row["group_id"] != "macos-native"
+                or row["shard_count"] != 4 or row["shard_index"] != index or row["workers"] != 1
+                or row["arch"] != "ARM64" or row["runner"] != plan["macos_runner"]
+                or row["build_id"] != builds[0]["id"] or "release" not in row["capabilities"]
+                or not row["selected_ids"] or not 0 < row["estimated_seconds"] <= _MAX_PAIR_SECONDS):
+            return []
+        if any(cap.startswith("signed-") for cap in row["capabilities"]):
+            signed.append(row)
+    if len(signed) != 2:
+        return []
+    # Keep the serial SSH/VNC browser fixture off hosts that already used
+    # those services. The other browsers need only their preview frontends.
+    isolated = next((e for e in signed if not set(e["capabilities"]) &
+                     (_SERIAL | {"ssh_features", "ard"})), None)
+    if not isolated:
+        return []
+    second = [e for e in plan["entries"] if e["platform_key"] == "macos" and e["mode"] == "browser"]
+    second.sort(key=lambda e: (e["workers"], -e["estimated_seconds"], e["id"]))
+    order = [isolated] + sorted((e for e in native if e is not isolated),
+                               key=lambda e: (e["estimated_seconds"], e["id"]))
+    result = []
+    for first, followup in zip(order, second, strict=True):
+        if first["estimated_seconds"] + followup["estimated_seconds"] > _MAX_PAIR_SECONDS:
+            return []
+        row = {k: first[k] for k in MATRIX_FIELDS}
+        row["followup"] = {k: followup[k] for k in MATRIX_FIELDS}
+        result.append(row)
+    return result
+
+
 def verify_pair(plan, pair, sha, run, attempt):
-    if (plan["run_id"], plan["attempt"]) != (run, attempt) or pair not in pair_browser(plan, sha):
+    expected = pair_native_browser(plan, sha) if pair.get("mode") == "native" else pair_browser(plan, sha)
+    if (plan["run_id"], plan["attempt"]) != (run, attempt) or pair not in expected:
         raise ValueError("macOS browser pair differs from the original selection or workflow invocation")
 
 
