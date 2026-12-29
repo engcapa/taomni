@@ -11,6 +11,9 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest.mock import Mock, patch
+
+import background_job
 
 SCRIPTS_DIR = Path(__file__).resolve().parent
 BACKGROUND_JOB = SCRIPTS_DIR / "background_job.py"
@@ -78,6 +81,42 @@ def wait_for_pid_line(log: Path, timeout: float = 15) -> int:
                 pass
         time.sleep(0.2)
     raise AssertionError(f"no pid line appeared in {log}")
+
+
+class PosixLaunchTests(unittest.TestCase):
+    @unittest.skipUnless(sys.platform == "linux", "Linux process states")
+    def test_only_exited_shells_stop_counting_as_live(self):
+        with patch.object(Path, "read_bytes") as stat, patch.object(os, "kill") as probe:
+            for state in (b"Z", b"X"):
+                stat.return_value = b"150 (a) b) " + state + b" 1"
+                self.assertFalse(background_job._pid_alive(150))
+            probe.assert_not_called()
+            for state in (b"S", b"R", b"D", b"T"):
+                stat.return_value = b"150 (a) b) " + state + b" 1"
+                self.assertTrue(background_job._pid_alive(150))
+            stat.side_effect = PermissionError
+            self.assertTrue(background_job._pid_alive(150))
+            probe.side_effect = ProcessLookupError
+            self.assertFalse(background_job._pid_alive(150))
+
+
+    def test_waits_for_a_complete_line_in_the_new_pid_file(self):
+        file = Mock()
+        file.read_text.side_effect = [FileNotFoundError(), "", "21", "2183\n"]
+        with patch.object(background_job.time, "sleep") as pause:
+            self.assertEqual(background_job._await_posix_pid(file), 2183)
+            self.assertEqual(pause.call_count, 3)
+
+    def test_rejects_malformed_or_unsafe_process_ids(self):
+        for value in ["0", "1", "-2", "12\n13", "11 12", "oops"]:
+            with self.subTest(value=value), self.assertRaisesRegex(SystemExit, "invalid"):
+                background_job._await_posix_pid(Mock(read_text=Mock(return_value=value + "\n")))
+
+    def test_launch_timeout_stays_bounded(self):
+        file = Mock(read_text=Mock(return_value=""))
+        with patch.object(background_job.time, "monotonic", side_effect=[1, 2, 7]), \
+                patch.object(background_job.time, "sleep"), self.assertRaisesRegex(SystemExit, "did not report"):
+            background_job._await_posix_pid(file)
 
 
 class BackgroundJobTest(unittest.TestCase):
@@ -189,6 +228,20 @@ def _alive(pid: int) -> bool:
                 and code.value == 259
         finally:
             kernel32.CloseHandle(handle)
+    if sys.platform == "linux" and hasattr(os, "pidfd_open"):
+        # Independently wait on the kernel process object. A detached child
+        # can have exited even if PID 1 has not reaped its zombie yet.
+        import select
+        try:
+            handle = os.pidfd_open(pid)
+        except ProcessLookupError:
+            return False
+        try:
+            poller = select.poll()
+            poller.register(handle, select.POLLIN)
+            return not poller.poll(0)
+        finally:
+            os.close(handle)
     try:
         os.kill(pid, 0)
         return True
