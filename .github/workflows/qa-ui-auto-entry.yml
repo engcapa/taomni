@@ -34,7 +34,7 @@ defaults:
     shell: bash
 jobs:
   entry:
-    name: ${{ matrix.id }}
+    name: ${{ matrix.followup.id && format('{0} + {1}', matrix.id, matrix.followup.id) || matrix.id }}
     strategy:
       fail-fast: false
       max-parallel: ${{ inputs.max_parallel }}
@@ -647,19 +647,23 @@ jobs:
             --selection qa-ui-auto-report/selection.json --build "$QA_BUILD_ID" \
             --archive qa-build-output/runtime.tar.gz \
             --reusable-archive qa-build-output/reusable-runtime/reusable.tar.gz 2>&1 | tee qa-build-output/build.log
-      - name: Restore runtime guard tooling on older checkouts
-        if: env.QA_DO_BUILD == 'true' && runner.os != 'Linux' && inputs.head != github.workflow_sha
+      - name: Restore entry tooling on older checkouts
+        if: inputs.head != github.workflow_sha && (matrix.mode == 'browser' || (env.QA_DO_BUILD == 'true' && runner.os != 'Linux'))
         uses: actions/checkout@v4
         with:
           ref: ${{ github.workflow_sha }}
           persist-credentials: false
           path: qa-entry-tooling
-          sparse-checkout: .github/actions/qa-runtime-guards
-      - name: Use the workflow's runtime guards for the selected candidate
-        if: env.QA_DO_BUILD == 'true' && runner.os != 'Linux' && inputs.head != github.workflow_sha
+          sparse-checkout: |
+            .github/actions/qa-runtime-guards
+            .github/actions/qa-browser-previews
+      - name: Use the workflow's entry actions for the selected candidate
+        if: inputs.head != github.workflow_sha && (matrix.mode == 'browser' || (env.QA_DO_BUILD == 'true' && runner.os != 'Linux'))
         run: |
-          mkdir -p .github/actions/qa-runtime-guards
-          cp qa-entry-tooling/.github/actions/qa-runtime-guards/action.yml .github/actions/qa-runtime-guards/
+          for action in qa-runtime-guards qa-browser-previews; do
+            mkdir -p ".github/actions/$action"
+            cp "qa-entry-tooling/.github/actions/$action/action.yml" ".github/actions/$action/"
+          done
       - name: Verify native helpers before publishing the runtime
         if: env.QA_DO_BUILD == 'true' && runner.os != 'Linux'
         uses: ./.github/actions/qa-runtime-guards
@@ -889,48 +893,12 @@ jobs:
         with:
           name: runtime-${{ matrix.build_id }}-${{ inputs.artifact_key }}
           path: qa-ui-auto-report/native-runtime
-      - name: Download the selected TaOffice PDF frontend for browser preview
-        if: inputs.operation == 'run' && matrix.mode == 'browser' && contains(matrix.capabilities, 'taoffice-pdf')
-        uses: ./.github/actions/qa-download-artifact
+      - name: Prepare the selected browser previews
+        if: inputs.operation == 'run' && matrix.mode == 'browser'
+        uses: ./.github/actions/qa-browser-previews
         with:
-          name: taoffice-pdf-browser-${{ inputs.artifact_key }}
-          path: src-tauri/plugins/taoffice-pdf/dist/frontend
-      - name: Download the selected TaOffice Excel frontend for browser preview
-        if: inputs.operation == 'run' && matrix.mode == 'browser' && contains(matrix.capabilities, 'taoffice-excel')
-        uses: ./.github/actions/qa-download-artifact
-        with:
-          name: taoffice-excel-browser-${{ inputs.artifact_key }}
-          path: src-tauri/plugins/taoffice-excel/dist/frontend
-      - name: Download the selected TaOffice Word frontend for browser preview
-        if: inputs.operation == 'run' && matrix.mode == 'browser' && contains(matrix.capabilities, 'taoffice-word')
-        uses: ./.github/actions/qa-download-artifact
-        with:
-          name: taoffice-word-browser-${{ inputs.artifact_key }}
-          path: src-tauri/plugins/taoffice-word/dist/frontend
-      - name: Build the TaOffice Project module for browser preview
-        if: inputs.operation == 'run' && matrix.mode == 'browser' && contains(matrix.capabilities, 'taoffice-project')
-        run: pnpm exec vite build --config src-tauri/plugins/taoffice-project/vite.config.ts
-      - name: Download the selected TaOffice PowerPoint frontend for browser preview
-        if: inputs.operation == 'run' && matrix.mode == 'browser' && contains(matrix.capabilities, 'taoffice-ppt')
-        uses: ./.github/actions/qa-download-artifact
-        with:
-          name: taoffice-ppt-browser-${{ inputs.artifact_key }}
-          path: src-tauri/plugins/taoffice-ppt/dist/frontend
-      - name: Download the selected TaOffice Visio frontend for browser preview
-        if: inputs.operation == 'run' && matrix.mode == 'browser' && contains(matrix.capabilities, 'taoffice-visio')
-        uses: ./.github/actions/qa-download-artifact
-        with:
-          name: taoffice-visio-browser-${{ inputs.artifact_key }}
-          path: src-tauri/plugins/taoffice-visio/dist/frontend
-      - name: Download the selected TaOffice Image frontend for browser preview
-        if: inputs.operation == 'run' && matrix.mode == 'browser' && contains(matrix.capabilities, 'taoffice-image')
-        uses: ./.github/actions/qa-download-artifact
-        with:
-          name: taoffice-image-browser-${{ inputs.artifact_key }}
-          path: src-tauri/plugins/taoffice-image/dist/frontend
-      - name: Build the TaOffice Media module for browser preview
-        if: inputs.operation == 'run' && matrix.mode == 'browser' && contains(matrix.capabilities, 'taoffice-video')
-        run: pnpm exec vite build --config src-tauri/plugins/taoffice-video/vite.config.ts
+          capabilities: ${{ toJSON(matrix.capabilities) }}
+          artifact_key: ${{ inputs.artifact_key }}
       - name: Run selected cases (Linux Xvfb desktop)
         if: (runner.os == 'Linux' && matrix.mode == 'native' && matrix.linux_wrapper == 'xvfb') && inputs.operation == 'run'
         env:
@@ -1012,3 +980,10 @@ jobs:
             !qa-ui-auto-report/${{ matrix.id }}/**/TC-UPDATE-MACOS-*/Disposable.app/**
           if-no-files-found: warn
           retention-days: 14
+      - name: Run the next independent macOS browser shard
+        if: ${{ !cancelled() && runner.os == 'macOS' && matrix.mode == 'browser' && matrix.followup.id != '' && inputs.operation == 'run' }}
+        uses: ./.github/actions/qa-macos-browser-next
+        with:
+          head: ${{ inputs.head }}
+          artifact_key: ${{ inputs.artifact_key }}
+          pair: ${{ toJSON(matrix) }}

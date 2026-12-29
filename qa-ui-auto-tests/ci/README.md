@@ -315,6 +315,11 @@ Each native shard checks its own signed packages in one batch with a shared
 three-hour deadline. The batched ARM64 plan admits two early native jobs
 and three shared package calls. After both signing waves it admits two
 browser jobs and one additional native job alongside the early jobs.
+On the four-shard ARM64 browser plan each browser job runs two original
+entries in succession. The second starts from its own checkout, gets the
+selection and previews again and installs its own selected services. Each
+entry gets its own supervisor, report directory, receipt and archive. A
+serial SSH/VNC entry always comes last and retains its single worker.
 Other signed runs keep their separate builders and bounded admission.
 
 On full four-desktop Linux runs with two long unsigned shards and two

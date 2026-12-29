@@ -367,7 +367,8 @@ class NightlyAndCachePipelineTests(unittest.TestCase):
         self.assertIn('inputs.nightly_policy', plan['env']['QA_NIGHTLY_POLICY'])
         self.assertEqual(plan['env']['QA_NIGHT_LABEL'], '${{ inputs.night_label }}')
         outputs = plan_job['outputs']
-        self.assertEqual(outputs['macos_browser_matrix'], '${{ steps.plan.outputs.macos_browser_matrix }}')
+        self.assertEqual(outputs['macos_browser_matrix'],
+                         '${{ steps.lanes.outputs.macos_browser_pairs || steps.plan.outputs.macos_browser_matrix }}')
         self.assertEqual(outputs['has_macos_browser'], '${{ steps.plan.outputs.has_macos_browser }}')
 
     def test_macos_browser_shards_are_scheduled_separately_with_a_smaller_cap(self):
@@ -397,7 +398,11 @@ class NightlyAndCachePipelineTests(unittest.TestCase):
 
     def test_craft_browser_shards_use_the_prebuilt_wasm_frontends(self):
         jobs = self.platforms['jobs']
-        steps = self.entry['jobs']['entry']['steps']
+        action = './.github/actions/qa-browser-previews'
+        preview = next(s for s in self.entry['jobs']['entry']['steps'] if s.get('uses') == action)
+        self.assertEqual(preview['if'], "inputs.operation == 'run' && matrix.mode == 'browser'")
+        self.assertEqual(preview['with']['capabilities'], '${{ toJSON(matrix.capabilities) }}')
+        steps = yaml.safe_load((ROOT / action / 'action.yml').read_text())['runs']['steps']
         for module in ('taoffice-pdf', 'taoffice-excel', 'taoffice-word', 'taoffice-ppt'):
             with self.subTest(module=module):
                 producer_id = f'{module}-browser-frontend'
@@ -412,8 +417,8 @@ class NightlyAndCachePipelineTests(unittest.TestCase):
                 download = next(step for step in steps
                                 if step.get('with', {}).get('name') == module + '-browser-${{ inputs.artifact_key }}')
                 self.assertEqual(download['uses'], './.github/actions/qa-download-artifact')
-                self.assertIn(f"contains(matrix.capabilities, '{module}')", download['if'])
-                self.assertEqual(download['with']['path'], f'src-tauri/plugins/{module}/dist/frontend')
+            self.assertIn(f"contains(fromJSON(inputs.capabilities), '{module}')", download['if'])
+            self.assertEqual(download['with']['path'], '${{ inputs.root }}/' + f'src-tauri/plugins/{module}/dist/frontend')
 
     def test_trusted_default_branch_cargo_lookup_precedes_a_cold_build(self):
         steps = self.entry['jobs']['entry']['steps']

@@ -141,6 +141,10 @@ def blocked_entries(entries: dict[str, dict], jobs: list[dict]) -> set[str]:
             if entry["platform_key"] == "linux":
                 other.add(f"{group}-overlap / {identifier}")
             execution.extend(job for job in jobs if job["name"] in other)
+        if group == "execute-macos-browser":
+            execution.extend(job for job in jobs if job["name"].startswith(group + " / ")
+                             and identifier in job["name"].removeprefix(group + " / ").split(" + ")
+                             and " + " in job["name"])
         if not execution and group == "execute-macos-browser":
             # Older runs published individual macOS shards in the shared group.
             execution = [job for job in jobs if job["name"] == "execute-browser / " + identifier]

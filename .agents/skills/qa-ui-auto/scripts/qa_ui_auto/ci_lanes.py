@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import re
 
+from .ci_macos_browser import pair_browser
 from .ci_macos_host import MATRIX_FIELDS
 
 # capability -> (artifact/directory suffix, module slug, reusable workflow caller)
@@ -138,6 +139,10 @@ def main():
         payload = json.dumps(batch, separators=(",", ":")) if batch else ""
         print(f"macos_batch={payload}", file=out)
         print(f"macos shared compilation: {len(batch)} hosts")
+        pairs = pair_browser(plan, os.environ["GITHUB_SHA"]) if batch else []
+        paired = json.dumps({"include": pairs}, separators=(",", ":")) if pairs else ""
+        print(f"macos_browser_pairs={paired}", file=out)
+        print(f"macos paired browser allocations: {len(pairs)}")
         for platform in PLATFORMS:
             groups = lanes(plan, platform, os.environ["QA_ARTIFACT_KEY"],
                            os.environ["QA_PINNED_MAIL"] == "true")
