@@ -1,0 +1,37 @@
+name: Check for a retained ARM64 runtime
+description: Look up both eligible Release recipes for QA_MACOS_RUNNER before selecting the shard count
+outputs:
+  retained:
+    description: Branch runtime recipes available for planning, subject to verification by the producer
+    value: ${{ format('{0},{1}', steps.probe.outputs.run-id != '' && 'rdp' || '', steps.plain.outputs.run-id != '' && 'plain' || '') }}
+runs:
+  using: composite
+  steps:
+    - name: Compute the Release key with the RDP probe
+      id: probe-key
+      env:
+        QA_PLATFORM_KEY: macos
+        QA_ARCH: ARM64
+        QA_RUNNER: ${{ env.QA_MACOS_RUNNER }}
+        QA_PROFILE: release
+        QA_BUILD_CAPABILITIES: '["display","release","rdp"]'
+      shell: bash
+      run: python -m qa_ui_auto.ci_runtime_key
+    - id: probe
+      uses: ./.github/actions/qa-branch-artifact
+      with:
+        name: qa-branch-${{ steps.probe-key.outputs.key }}
+    - name: Compute the Release key without the RDP probe
+      id: plain-key
+      env:
+        QA_PLATFORM_KEY: macos
+        QA_ARCH: ARM64
+        QA_RUNNER: ${{ env.QA_MACOS_RUNNER }}
+        QA_PROFILE: release
+        QA_BUILD_CAPABILITIES: '["display","release"]'
+      shell: bash
+      run: python -m qa_ui_auto.ci_runtime_key
+    - id: plain
+      uses: ./.github/actions/qa-branch-artifact
+      with:
+        name: qa-branch-${{ steps.plain-key.outputs.key }}

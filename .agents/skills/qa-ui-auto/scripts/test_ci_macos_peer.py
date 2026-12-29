@@ -22,16 +22,25 @@ ROOT = Path(__file__).resolve().parents[4]
 SHA = "a" * 40
 
 
-def make_plan(seconds=33, *, scope="selected", compact=True, shards="auto", linux=True):
+def make_plan(seconds=33, *, scope="selected", compact=True, shards="auto", linux=True,
+              retained=(), rdp=True, signed=False):
     ids = [f"TC-{n:03}" for n in range(50)]
     mac = dict(entry(ids, platform="macos"), arch="ARM64", runner="macos-26",
-               case_digests={cid: "f" * 64 for cid in ids}, capabilities=["display", "release", "rdp"])
+               case_digests={cid: "f" * 64 for cid in ids}, capabilities=["display", "release"])
+    fixtures = {}
+    if rdp:
+        mac["capabilities"].append("rdp")
+        fixtures[ids[-1]] = ["rdp_audio_required"]
+    if signed:
+        mac["capabilities"].append("signed-mail")
+        fixtures[ids[0]] = ["module_signed_mail_archive"]
     jobs = [mac]
     if linux:
         jobs.append(entry(ids, platform="linux"))
     weights = {row["id"]: dict.fromkeys(ids, seconds) for row in jobs}
-    e, groups, builds = schedule(jobs, cases(ids, {ids[-1]: ["rdp_audio_required"]}), {ids[3]: [ids[2]]},
-                                 costs=weights, shards=shards, scope=scope, compact_macos=compact)
+    e, groups, builds = schedule(jobs, cases(ids, fixtures), {ids[3]: [ids[2]]},
+                                 costs=weights, shards=shards, scope=scope, compact_macos=compact,
+                                 macos_reuse=retained)
     validate_partition(groups, e)
     return dict(scope=scope, entries=e, groups=groups, builds=builds, head=SHA, native_release=True,
                 macos_runner="macos-26", run_id="23", attempt="1")
@@ -64,6 +73,35 @@ class MacOSPeerTests(unittest.TestCase):
         self.assertIsNone(shared_jobs(make_plan(), True, "c" * 40))
         self.assertIsNone(shared_jobs(make_plan(39), True, SHA))
         self.assertIsNone(shared_jobs(make_plan(scope="all"), True, SHA))
+
+    def test_retained_recipe_avoids_the_second_allocation_without_changing_cases(self):
+        for rdp, recipe, other in [(True, "rdp", "plain"), (False, "plain", "rdp")]:
+            with self.subTest(recipe=recipe):
+                cold = make_plan(rdp=rdp)
+                for miss in ((other,), ("unknown",), ()):
+                    self.assertEqual(make_plan(rdp=rdp, retained=miss), cold)
+                for hit in ((recipe,), (other, recipe)):
+                    warm = make_plan(rdp=rdp, retained=hit)
+                    self.assertEqual(warm["groups"], cold["groups"])
+                    self.assertIsNone(shared_jobs(warm, True, SHA))
+                    producer = ci_macos_host.serial_matrix(warm, True, SHA)
+                    self.assertEqual(producer["id"], "macos-native")
+                    self.assertEqual(producer["workers"], 1)
+                    self.assertEqual("rdp" in producer["capabilities"], rdp)
+                    for key in ("entries", "builds"):
+                        def non_mac(p):
+                            return [e for e in p[key] if e["platform_key"] != "macos"]
+                        self.assertEqual(non_mac(warm), non_mac(cold))
+                    expected = {cid: digest for e in cold["entries"] if e["platform_key"] == "macos"
+                                for cid, digest in e["case_digests"].items()}
+                    self.assertEqual(warm["entries"][0]["case_digests"], expected)
+                    self.assertEqual(warm["entries"][0]["selected_ids"], cold["groups"][0]["selected_ids"])
+
+    def test_reuse_does_not_override_explicit_shards_suites_capabilities_or_budgets(self):
+        for options in [dict(shards="2"), dict(scope="all"), dict(signed=True), dict(compact=False),
+                        dict(seconds=37), dict(seconds=20), dict(linux=False)]:
+            with self.subTest(options=options):
+                self.assertEqual(make_plan(**options, retained=("plain", "rdp")), make_plan(**options))
 
     def test_invalid_or_unreviewed_pairs_cannot_share_a_runtime(self):
         for index, change in [(0, dict(arch="X64")), (1, dict(build_id="different")),
@@ -103,6 +141,34 @@ class MacOSPeerTests(unittest.TestCase):
         client.listing.side_effect = [[], [producer]]
         with self.assertRaises(TimeoutError):
             wait_runtime(client, other, make_plan(), "key", sleep=pause, timeout=1, clock=iter([0,0,2]).__next__)
+
+    def test_branch_recipe_hint_is_scoped_to_the_pinned_plan_and_never_restores_an_archive(self):
+        jobs = yaml.safe_load((ROOT / ".github/workflows/qa-ui-auto-platforms.yml").read_text())["jobs"]
+        plan = jobs["plan"]
+        hint = next(s for s in plan["steps"] if s.get("id") == "arm64-hint")
+        select = next(s for s in plan["steps"] if s.get("id") == "plan")
+        self.assertLess(plan["steps"].index(hint), plan["steps"].index(select))
+        self.assertEqual(plan["env"]["QA_MACOS_RUNNER"], "${{ inputs.macos_runner }}")
+        self.assertEqual(select["env"]["QA_ARM64_REUSE"], "${{ steps.arm64-hint.outputs.retained }}")
+        for guard in ("env.QA_SERIAL_REQUESTED == 'true'", "inputs.shards == 'auto'",
+                      "inputs.head == github.workflow_sha", "contains(inputs.platforms, 'macos')",
+                      "contains(inputs.platforms, 'linux')", "contains(inputs.modes, 'native')"):
+            self.assertIn(guard, hint["if"])
+        action = yaml.safe_load((ROOT / hint["uses"] / "action.yml").read_text())
+        output = action["outputs"]["retained"]["value"]
+        steps = {s["id"]: s for s in action["runs"]["steps"]}
+        self.assertEqual(set(steps), {"probe", "plain", "probe-key", "plain-key"})
+        for name, variant, extras in (("probe", "rdp", ["rdp"]), ("plain", "plain", [])):
+            self.assertIn(f"steps.{name}.outputs.run-id != '' && '{variant}'", output)
+            key = steps[name + "-key"]
+            self.assertEqual(key["run"], "python -m qa_ui_auto.ci_runtime_key")
+            self.assertEqual(json.loads(key["env"]["QA_BUILD_CAPABILITIES"]), ["display", "release", *extras])
+            self.assertEqual(key["env"]["QA_RUNNER"], "${{ env.QA_MACOS_RUNNER }}")
+            self.assertEqual(key["env"]["QA_ARCH"], "ARM64")
+            self.assertEqual(key["env"]["QA_PROFILE"], "release")
+            self.assertEqual(key["env"]["QA_PLATFORM_KEY"], "macos")
+            self.assertEqual(steps[name]["uses"], "./.github/actions/qa-branch-artifact")
+            self.assertEqual(steps[name]["with"], {"name": "qa-branch-${{ steps." + name + "-key.outputs.key }}"})
 
     def test_cache_key_uses_the_peer_only_rdp_probe(self):
         plan = make_plan()

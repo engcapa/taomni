@@ -369,12 +369,13 @@ the mandatory suites or establish a bound for arbitrary sets of 50 cases.
 
 For an exact manual Release selection pinned to the workflow commit, auto
 sharding keeps eligible ARM64 groups up to 20 estimated minutes on the build
-VM. Between 20 and 30 minutes, a selection with Linux native can use two
-Macs. The second starts after the Linux build ends and waits for the first
-Mac's export from the same run and attempt. Without Linux or a second
-independent group, the first Mac handles up to 30 minutes. Every consumer
-has a separate ID, clean checkout, original selection, verified runtime,
-serial execution and independent report. Explicit single-shard requests,
+VM. For 20–30 minutes, a matching dispatch-branch runtime for the selected
+image, source and build recipe keeps the group on one Mac. This lookup only
+informs scheduling. The producer still verifies the archive or rebuilds it.
+On a miss with Linux native and two independent groups, a second Mac starts
+after the Linux build ends and waits for this run and attempt's export.
+Each consumer has a separate ID, clean checkout, original selection, verified
+runtime, serial execution and independent report. Explicit shard counts,
 unsupported capabilities and larger groups retain their existing schedules.
 
 When a dispatch branch has no retained artifact, build and contract producers

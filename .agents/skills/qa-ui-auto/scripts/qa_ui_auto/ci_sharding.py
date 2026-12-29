@@ -50,6 +50,17 @@ def use_arm64_peer(entries, seconds):
             and any(e["platform_key"] == "linux" and e["mode"] == "native" for e in entries))
 
 
+def retained_arm64_runtime(entry, recipes):
+    """A branch hit affects admission only. The producer still verifies or rebuilds the archive."""
+    if not recipes:
+        return False
+    from native_build import module_build_options
+    options = module_build_options(entry["capabilities"])
+    if options["signed_mail"] or options["modular_release"]:
+        return False
+    return ("rdp" if options["rdp_probe"] else "plain") in recipes
+
+
 def execution_workers(entry):
     """Keep shared fixture users serial in both the supervisor and verifier."""
     serial = set(entry["capabilities"]) & (SHARED | {"ssh_features", "clickhouse"})
@@ -105,7 +116,7 @@ def split_signed_mail(entry, by_id, dependencies, capabilities):
 
 
 def schedule(entries, by_id, dependencies, *, scope, shards='auto', browser_workers=2, costs=None,
-             modular_release=False, compact_macos=False):
+             modular_release=False, compact_macos=False, macos_reuse=()):
     from .ci import capabilities
     if shards != 'auto' and (not str(shards).isdigit() or not 1 <= int(shards) <= 8):
         raise ValueError('shards must be auto or an integer from 1 to 8')
@@ -158,9 +169,11 @@ def schedule(entries, by_id, dependencies, *, scope, shards='auto', browser_work
             if entry['mode'] == 'native':
                 cap = AUTO_NATIVE_CAPS.get((platform, bucket_scope), 4)
                 if (compact_macos and scope == 'selected' and not modular_release
-                        and fits_arm64(entry, total) and not use_arm64_peer(selected_entries, total)
+                        and fits_arm64(entry, total)
                         and sum(e['platform_key'] == 'macos' and e['mode'] == 'native'
-                                for e in selected_entries) == 1):
+                                for e in selected_entries) == 1
+                        and (not use_arm64_peer(selected_entries, total)
+                             or retained_arm64_runtime(entry, macos_reuse))):
                     cap = 1
                 desired = min(cap, len(units),
                               max(1, math.ceil(total / (180 if scope == 'selected' else 900))))

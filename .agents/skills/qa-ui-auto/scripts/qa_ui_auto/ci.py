@@ -528,7 +528,8 @@ def make_plan(args, *, cases=None, features=None) -> dict:
     from .ci_sharding import schedule
     entries, groups, builds = schedule(entries, by_id, dependencies, scope=scope,
         shards=getattr(args, "shards", "auto"), browser_workers=getattr(args, "browser_workers", 2),
-        modular_release=bool(installation), compact_macos=compact_request(args))
+        modular_release=bool(installation), compact_macos=compact_request(args),
+        macos_reuse=csv(os.environ.get("QA_ARM64_REUSE", "")))
     if installation_profile == "full":
         for entry in entries:
             if entry["mode"] == "native":
