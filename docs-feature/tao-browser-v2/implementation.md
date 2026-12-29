@@ -317,6 +317,8 @@
 
 - **Linux 声明核对**　[02A 离线核验](cef-linux-observations.md#linux-notice-inventory)确认候选保留 SDK 三份原文，共 5,523,247 字节。488 项第三方文本按序留存摘要，同名不合并。两轮输出一致。需按实际构建审查编解码器、再分发条件、更新责任人与时限，G-CEF-01 第 8 项仍开放。
 
+- **Linux 原型 SBOM**　[离线 CycloneDX 1.6 清单](cef-linux-observations.md#linux-runtime-bom)区分 234 个运行时文件和 33 项系统 ABI 需求，复核 5 个 ELF 的 50 条直接依赖。重建字节和本地规范校验通过。静态链接、可选加载与接收系统的完整依赖关系仍待查。
+
 <a id="task-02b"></a>
 ### TASK-02B　控制端、主循环与沙箱对照
 

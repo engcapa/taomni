@@ -144,3 +144,27 @@ Both trees matched byte for byte (5,523,247 bytes). Only after that comparison d
 - A case-insensitive literal scan found 33 blocks mentioning GNU General Public License, 13 mentioning GNU Lesser General Public License, 24 mentioning Mozilla Public License and 252 mentioning patent license. Counts overlap. Mixed licenses, examples and exceptions require source-level review. A mention proves neither linkage nor the applicable terms.
 - Inspect the actual build configuration, upstream sources and modifications for FFmpeg (entry 107, LGPL 2.1+ and conditional terms), OpenH264 (292), AOM (9) and dav1d (80). Determine enabled codecs, source and relinking obligations, attribution and patent coverage before redistribution. Include ANGLE (16), SwiftShader (386), Chromium (411), V8 (438) and the Vulkan loader (442) in the dependency review. A credits page alone cannot establish an enabled feature list.
 - Release authorization, the update owner, response deadlines and a signed security-upgrade path remain open. This review applies only to this Linux archive. It grants no platform or release approval.
+
+<a id="linux-runtime-bom"></a>
+## Linux QA file SBOM · 2026-12-29
+
+[Generate](../../qa-ui-auto-tests/native/browser-v2/linux/notices/bom.py) a CycloneDX 1.6 document with the same source checkout, private SDK cache and user as the notice review. The tool rechecks the SDK, candidate and all license files. It joins every copied file to the exact SDK source path and hash. The two local entries carry their translation unit names. The assembly records the pinned archive, API, CEF and Chromium revisions, source and tool hashes, and ordered credits digest. No private signing key or absolute checkout path enters the document.
+
+| Observation on this candidate | Result |
+|---|---|
+| Runtime partition | 232 SDK files and 2 locally compiled executables, 1,607,021,633 bytes |
+| ELF import graph | 5 images, 50 direct imports, 34 distinct names |
+| Bundled import | Only the client imports `libcef.so`. The small host imports libc, libgcc_s and libstdc++ |
+| External ABI requirements | 33 distinct names, separate from the 234 shipped files. No inferred OS package version or hash |
+| CycloneDX | 267 components, 6 dependency rows, 100,692 bytes, SHA-256 `092409330c490fbfc5b27547eb1ea6d4e94c714943d26a10e49ad1ad28f5c09b` |
+
+The assembly is explicitly marked incomplete. This file-level inventory cannot identify static or optional linkage inside libcef, describe the dependency closure of the recipient system, or classify enabled codecs and their licensing. Credit names are never treated as proof of inclusion. No release artifact, production package metadata or trusted signing input changed.
+
+For a separate [offline check](../../qa-ui-auto-tests/native/browser-v2/linux/notices/check_bom.py), provide the uninstalled `cyclonedx_python_lib-9.1.0-py3-none-any.whl` with SHA-256 `55693fca8edaecc3363b24af14e82cc6e659eb1e8353e58b587c42652ce0fb52` and the normal QA Python dependencies. The reader verifies the wheel before reading only the pinned 1.6 JSON schema member (SHA-256 `cb88c8121ae6be6ec0d2f01909b4458e12852f260b372f18d20e3dc2ef90ea15`). The schema validator uses an empty offline registry. Run from the Linux prototype directory.
+
+```sh
+python -m notices.bom "$QA_CACHE" > "$QA_OUTPUT/linux.cdx.json"
+python -m notices.check_bom "$QA_CACHE" "$SCHEMA_WHEEL" "$QA_OUTPUT/linux.cdx.json"
+```
+
+The verifier rebuilt the document from disk, matched every byte and validated the schema. A separate comparison found 234 matching runtime hashes and the same per-image import lists as the reviewed ELF tables. All 75 local Linux prototype tests passed, including ten new controls for component identity, import ownership, missing or substituted inputs, schema and report validation. G-CEF-01 check 8 remains open.
