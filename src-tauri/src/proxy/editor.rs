@@ -168,7 +168,7 @@ impl View {
     }
 }
 /// Do not echo malformed/credential-bearing legacy hosts in display metadata.
-fn safe_host(raw: &str) -> Option<String> {
+pub(super) fn safe_host(raw: &str) -> Option<String> {
     let h = raw.trim();
     if h.is_empty() {
         return Some(String::new());
