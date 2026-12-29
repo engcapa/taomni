@@ -57,3 +57,20 @@ it("keeps Codex delivery bound to the original task attempt and refuses combined
     { codexResident: { ...data, turn: "never display" } }, { codexResident: { ...data, generation: "other" } },
   ]) expect(residentDelivery({ ...codex, ...change }, "profile")).toBeNull();
 });
+
+it("requires a Claude Code attempt with a single current adapter and no raw fields", () => {
+  const claude = { ...task, acpResident: undefined, agentId: "Claude Code", claudeResident: data };
+  for (const agentId of ["Claude Code", "claude-code", "Claude", "claude-sonnet-4", "claude:approved"]) {
+    expect(residentDelivery({ ...claude, agentId }, "profile")).toEqual(data);
+  }
+  for (const change of [
+    { agentId: "ACP · Gemini" }, { agentId: "Codex" }, { agentId: "pty:claude" }, { agentId: "claudeX" },
+    { codexResident: data }, { acpResident: data }, { acpResident: data, codexResident: data },
+    { acpInterruption: "available" }, { acpRecovery: "reconnected" }, { slotHeld: false }, { state: "failed" },
+    { activeDispatchId: "restored" }, { attemptCount: 3 }, { planOnly: true },
+    { claudeResident: { ...data, generation: "old" } }, { claudeResident: { ...data, recovered: 3 } },
+    { claudeResident: { ...data, updatedInput: {} } }, { claudeResident: { ...data, toolUseId: "private" } },
+  ]) expect(residentDelivery({ ...claude, ...change }, "profile")).toBeNull();
+  expect(residentDelivery({ ...task, claudeResident: data }, "profile")).toBeNull();
+  expect(residentDelivery({ ...claude, agentId: "Codex", codexResident: data }, "profile")).toBeNull();
+});

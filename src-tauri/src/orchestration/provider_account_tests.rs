@@ -275,18 +275,27 @@ mod evidence_tests;
 
 #[tokio::test(flavor = "current_thread")]
 async fn r551_signed_codex_responder_requires_the_bound_dispatch_turn_and_unchanged_login() {
+    signed_responder("codex", "Codex", ".codex/auth.json").await;
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn r561_signed_claude_responder_requires_the_original_issuer_login_and_session() {
+    signed_responder("claude-code", "Claude Code", ".claude/.credentials.json").await;
+}
+
+async fn signed_responder(provider: &str, agent: &str, credentials: &str) {
     let temp = tempfile::tempdir().unwrap();
     let profile = temp.path().canonicalize().unwrap();
     let f = Fixture::new();
     trust::TEST_ISSUERS.with(|config| {
         let mut values: Value = serde_json::from_str(config.borrow().as_ref().unwrap()).unwrap();
-        values[0]["provider"] = json!("codex");
+        values[0]["provider"] = json!(provider);
         *config.borrow_mut() = Some(values.to_string());
     });
     let mut identity = f.identity();
-    identity["provider"] = json!("codex");
+    identity["provider"] = json!(provider);
     let mut dir = profile.clone();
-    for part in ["provider-login", "codex"] {
+    for part in ["provider-login", provider] {
         dir.push(part);
         ensure_private_directory(&dir).unwrap();
     }
@@ -309,7 +318,7 @@ async fn r551_signed_codex_responder_requires_the_bound_dispatch_turn_and_unchan
                     project_id: "p".into(),
                     base_ref: "main".into(),
                     objective: "test".into(),
-                    lead_agent: "Codex".into(),
+                    lead_agent: agent.into(),
                     policy_ref: None,
                 },
                 now,
@@ -318,7 +327,7 @@ async fn r551_signed_codex_responder_requires_the_bound_dispatch_turn_and_unchan
                 &CreateTaskParams {
                     run_id: run,
                     title: "read".into(),
-                    agent_id: "Codex".into(),
+                    agent_id: agent.into(),
                     parent_task_id: None,
                     depends_on: vec![],
                     branch: None,
@@ -339,7 +348,7 @@ async fn r551_signed_codex_responder_requires_the_bound_dispatch_turn_and_unchan
             profile: &profile,
             dispatch: id,
             generation: "g",
-            provider: "codex",
+            provider,
             program: &program,
             worktree: &profile,
             read_only: true,
@@ -349,11 +358,12 @@ async fn r551_signed_codex_responder_requires_the_bound_dispatch_turn_and_unchan
         .unwrap()
     })
     .await;
-    let active = current_billing_identity(&profile, id, "codex", "g", now)
+    let active = current_billing_identity(&profile, id, provider, "g", now)
         .unwrap()
         .unwrap();
     let verify = || {
-        host.store_guard().unwrap().verify_codex_resident_login(
+        host.store_guard().unwrap().verify_resident_login(
+            provider,
             id,
             claim.epoch,
             Some(&pin),
@@ -362,11 +372,11 @@ async fn r551_signed_codex_responder_requires_the_bound_dispatch_turn_and_unchan
     };
     assert!(verify().is_err());
     host.commit(|s|{
-        s.bind_billing_identity(id,"codex","original",Some(&active),now)?;
+        s.bind_billing_identity(id,provider,"original",Some(&active),now)?;
         s.conn.execute("INSERT INTO sessions(id,dispatch_id,provider,version,profile_ref,native_session_ref,
             workspace_identity,context_generation,submission,foreground_state,liveness,updated_at)
-           VALUES('sess-'||?1,?1,'codex','live','default','original','worktree',?2,'accepted','running','live',?3)",
-            rusqlite::params![id,claim.epoch,now]).unwrap();
+           VALUES('sess-'||?1,?1,?4,'live','default','original','worktree',?2,'accepted','running','live',?3)",
+            rusqlite::params![id,claim.epoch,now,provider]).unwrap();
         Ok(())
     }).unwrap();
     verify().unwrap();
@@ -374,12 +384,12 @@ async fn r551_signed_codex_responder_requires_the_bound_dispatch_turn_and_unchan
         let store = host.store_guard().unwrap();
         assert!(
             store
-                .verify_codex_resident_login(id, claim.epoch, None, now)
+                .verify_resident_login(provider, id, claim.epoch, None, now)
                 .is_err()
         );
         assert!(
             store
-                .verify_codex_resident_login(id, claim.epoch + 1, Some(&pin), now)
+                .verify_resident_login(provider, id, claim.epoch + 1, Some(&pin), now)
                 .is_err()
         );
         store
@@ -388,7 +398,7 @@ async fn r551_signed_codex_responder_requires_the_bound_dispatch_turn_and_unchan
             .unwrap();
         assert!(
             store
-                .verify_codex_resident_login(id, claim.epoch, Some(&pin), now)
+                .verify_resident_login(provider, id, claim.epoch, Some(&pin), now)
                 .is_err()
         );
         store
@@ -397,10 +407,15 @@ async fn r551_signed_codex_responder_requires_the_bound_dispatch_turn_and_unchan
             .unwrap();
     }
     verify().unwrap();
-    std::fs::write(home.join(".codex/auth.json"), b"a later login").unwrap();
+    std::fs::write(home.join(credentials), b"a later login").unwrap();
     assert!(verify().is_err());
-    std::fs::write(home.join(".codex/auth.json"), bytes).unwrap();
+    std::fs::write(home.join(credentials), bytes).unwrap();
     verify().unwrap();
-    f.pin(true);
+    trust::TEST_ISSUERS.with(|config| {
+        let mut values: Value = serde_json::from_str(config.borrow().as_ref().unwrap()).unwrap();
+        assert_eq!(values[0]["provider"], provider);
+        values[0]["revoked"] = json!(true);
+        *config.borrow_mut() = Some(values.to_string());
+    });
     assert!(verify().is_err());
 }

@@ -178,6 +178,8 @@ impl OrchestrationSupervisor {
             _ => None,
         }
         .unwrap_or("live");
+        #[cfg(target_os = "linux")]
+        let claude_cleared = matches!(&env.event, AdapterEvent::ClaudeRequestCleared { .. });
         match env.event {
             AdapterEvent::Initialized { version, .. } => {
                 self.persist_session_ref_and_backfill(
@@ -244,10 +246,19 @@ impl OrchestrationSupervisor {
                 Ok((false, None))
             }
             #[cfg(target_os = "linux")]
-            AdapterEvent::CodexRequestCleared {
+            AdapterEvent::ClaudeRequestCleared {
                 request_id,
                 item_id,
-            } if self.managed && matches!(actor, WorkerActor::Codex(_)) => {
+            }
+            | AdapterEvent::CodexRequestCleared {
+                request_id,
+                item_id,
+            } if self.managed
+                && matches!(
+                    (actor, claude_cleared),
+                    (WorkerActor::Codex(_), false) | (WorkerActor::Claude(_), true)
+                ) =>
+            {
                 let Some(turn) = env.turn_ref.as_deref() else {
                     return Err(stale_actor_event());
                 };
@@ -273,7 +284,13 @@ impl OrchestrationSupervisor {
                 if let Some(id) = entry {
                     let cleared = self.service().commit(|s| {
                         ensure_current_event(s, dispatch_id, event_epoch)?;
-                        super::supervisor::resident::withdraw_codex(s, &worker.claim, &id, now_ms())
+                        super::supervisor::resident::withdraw(
+                            s,
+                            &worker.claim,
+                            &id,
+                            now_ms(),
+                            claude_cleared,
+                        )
                     })?;
                     if cleared {
                         worker.approval_keys.remove(&id);

@@ -1,4 +1,6 @@
 export const acpEN = {
+  claudeResidentTitle: "Claude Code · Approval delivery",
+  claudeResidentNote: "Replies go only to the original process and accepted turn. Check task output for tool results. A withdrawn request cannot be reopened.",
   codexResidentTitle: "Codex · Approval delivery",
   codexResidentNote: "Only the original process and turn can receive a reply. Check task output for tool results. No decision is replayed after a disconnect.",
   acpResidentTitle: "ACP v1 · Resident session",
@@ -89,6 +91,8 @@ export const acpEN = {
 };
 
 export const acpZHCN: typeof acpEN = {
+  claudeResidentTitle: "Claude Code · 审批交付",
+  claudeResidentNote: "只有原始进程已接收的当前回合可收到回复。工具执行结果请查看任务输出。已撤回的请求不能重新开启。",
   codexResidentTitle: "Codex · 审批交付",
   codexResidentNote: "只有原始进程的当前回合可接收回复。工具执行结果请查看任务输出。断开后不会重放审批决定。",
   acpResidentTitle: "ACP v1 · 驻留会话",

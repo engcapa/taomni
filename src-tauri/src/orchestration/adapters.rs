@@ -61,6 +61,10 @@ pub enum AdapterEvent {
         tool_name: String,
         offered_options: Vec<String>,
     },
+    ClaudeRequestCleared {
+        request_id: String,
+        item_id: String,
+    },
     CodexRequestCleared {
         request_id: String,
         item_id: String,

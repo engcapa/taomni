@@ -447,6 +447,9 @@ jobs:
           timeout 5m cargo test --locked --lib orchestration_native_codex_delivers_once_to_the_first_accepted_thread_and_turn -- --ignored --test-threads=1 2>&1 | tee ../evidence/codex-resident-durable.log
           grep -F 'orchestration_native_codex_delivers_once_to_the_first_accepted_thread_and_turn ... ok' ../evidence/codex-resident-durable.log
           grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/codex-resident-durable.log
+          timeout 5m cargo test --locked --lib orchestration_native_claude_recovers_the_original_request_and_honors_cancellation -- --ignored --test-threads=1 2>&1 | tee ../evidence/claude-resident-durable.log
+          grep -F 'orchestration_native_claude_recovers_the_original_request_and_honors_cancellation ... ok' ../evidence/claude-resident-durable.log
+          grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/claude-resident-durable.log
           (
             peer_dir="$(mktemp -d "$RUNNER_TEMP/taomni-acp.XXXXXXXX")"
             trap 'rm -f "$peer_dir/peer" && rmdir "$peer_dir"' EXIT

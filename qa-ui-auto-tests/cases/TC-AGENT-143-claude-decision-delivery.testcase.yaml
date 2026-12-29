@@ -1,0 +1,251 @@
+id: TC-AGENT-143
+title: Review delivery of saved Claude Code decisions to the original live resident process
+description: Display counts for one Claude Code process, task attempt and accepted user turn. The browser fixture exercises presentation
+  only.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 120
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=claude-resident
+- vault_first_run: qa-agent-143
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- press:
+    selector: '[data-testid="fleet-task-item-T-141"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-claude-resident"]'
+- assert_text:
+    selector: '[data-testid="fleet-claude-resident"]'
+    contains: Claude Code · Approval delivery
+- assert_text:
+    selector: '[data-testid="fleet-claude-resident"]'
+    contains: Waiting for approval 1 · Decided, awaiting delivery 1
+- assert_text:
+    selector: '[data-testid="fleet-claude-resident"]'
+    contains: Written to the original process 0
+- assert_text:
+    selector: '[data-testid="fleet-claude-resident"]'
+    contains: Replies go only to the original process and accepted turn
+- assert_text:
+    selector: '[data-testid="fleet-claude-resident"]'
+    contains: A withdrawn request cannot be reopened
+- assert_not_visible: '[data-testid="fleet-claude-resident-recovered"]'
+- assert_not_visible: '[data-testid="fleet-acp-recovery"]'
+- assert_not_visible: '[data-testid="fleet-acp-interrupt"]'
+- press:
+    selector: '[data-testid="fleet-task-item-T-142"]'
+    key: Space
+- wait_for: '[data-testid="fleet-claude-resident-recovered"]'
+- assert_text:
+    selector: '[data-testid="fleet-claude-resident"]'
+    contains: Written to the original process 2
+- assert_text:
+    selector: '[data-testid="fleet-claude-resident-recovered"]'
+    contains: Of these, the supervisor recovered 1 from saved decisions
+- assert_text:
+    selector: '[data-testid="fleet-claude-resident"]'
+    contains: Check task output for tool results
+- assert_not_visible: '[data-testid="fleet-claude-resident-unknown"]'
+- assert_not_visible: '[data-testid="fleet-claude-resident-blocked"]'
+- assert_not_visible: '[data-testid="fleet-acp-inspect"]'
+- assert_enabled: '[data-testid="fleet-task-stop"]'
+- press:
+    selector: '[data-testid="fleet-task-item-T-143"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-claude-resident-unknown"]'
+- assert_text:
+    selector: '[data-testid="fleet-claude-resident-unknown"]'
+    contains: Unconfirmed writes 1
+- assert_text:
+    selector: '[data-testid="fleet-claude-resident-unknown"]'
+    contains: These replies will not be sent again
+- assert_text:
+    selector: '[data-testid="fleet-claude-resident-blocked"]'
+    contains: Blocked replies 1
+- assert_text:
+    selector: '[data-testid="fleet-claude-resident-blocked"]'
+    contains: Check the original request, process and permissions
+- assert_text:
+    selector: '[data-testid="fleet-claude-resident"]'
+    contains: Written to the original process 0
+- assert_not_visible: '[data-testid="fleet-claude-resident-recovered"]'
+- press:
+    selector: '[data-testid="fleet-task-item-T-141"]'
+    key: Space
+- assert_text:
+    selector: '[data-testid="fleet-claude-resident"]'
+    contains: Decided, awaiting delivery 1
+- assert_not_visible: '[data-testid="fleet-claude-resident-unknown"]'
+- assert_not_visible: '[data-testid="fleet-claude-resident-blocked"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: A saved decision remains visibly separate from an actual write on a live Claude Code turn.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    checkpoints:
+    - step: 3
+      expectation: The isolated profile is ready for task review.
+    - step: 5
+      expectation: The first resident task can be selected.
+    - step: 7
+      expectation: A live task has a resident approval summary.
+    - step: 8
+      expectation: The original protocol is explicitly identified.
+    - step: 9
+      expectation: An open request and a recorded decision are distinguished.
+    - step: 10
+      expectation: No write receipt was supplied for this task.
+    - step: 11
+      expectation: The session boundary is visible.
+    - step: 12
+      expectation: The owner can see that withdrawn requests cannot be reopened.
+    - step: 13
+      expectation: A saved decision alone cannot create a recovered receipt.
+    - step: 14
+      expectation: This task has no v2 replacement result.
+    - step: 15
+      expectation: An ACP v2 interrupt is unavailable on a live Claude Code turn.
+    results:
+    - 3
+    - 5
+    - 7
+    - 8
+    - 9
+    - 10
+    - 11
+    - 12
+    - 13
+    - 14
+    - 15
+  - id: R2
+    requirement: Count recovered writes within the original process receipts while preserving task controls.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    actions:
+    - 16
+    checkpoints:
+    - step: 17
+      expectation: The second task displays a supervisor recovery count.
+    - step: 18
+      expectation: Two replies have flushed to the original process.
+    - step: 19
+      expectation: One recovered write belongs to the total of two.
+    - step: 20
+      expectation: A pipe receipt makes no claim about actual tool execution.
+    - step: 21
+      expectation: There is no uncertainty on this task.
+    - step: 22
+      expectation: No block belongs to this task.
+    - step: 23
+      expectation: The peer has no v2 control capability.
+    - step: 24
+      expectation: The original task stop action remains available.
+    results:
+    - 17
+    - 18
+    - 19
+    - 20
+    - 21
+    - 22
+    - 23
+    - 24
+  - id: R3
+    requirement: Keep ambiguous delivery and blocked replies visible, with no retry or stale cross-task receipt.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    actions:
+    - 25
+    - 33
+    checkpoints:
+    - step: 26
+      expectation: This task has a missing or uncertain receipt.
+    - step: 27
+      expectation: One reply requires manual reconciliation.
+    - step: 28
+      expectation: No retry is available for an uncertain write.
+    - step: 29
+      expectation: A separate reply could not be admitted.
+    - step: 30
+      expectation: The owner sees a concrete way to investigate.
+    - step: 31
+      expectation: No pending or blocked answer counts as a confirmed write.
+    - step: 32
+      expectation: The previous task recovery count disappears.
+    - step: 34
+      expectation: The original task retains its recorded decision.
+    - step: 35
+      expectation: Uncertainty belongs only to the previous task.
+    - step: 36
+      expectation: The original task has no block.
+    - step: 37
+      expectation: Task changes and repeated updates leave the renderer usable.
+    results:
+    - 26
+    - 27
+    - 28
+    - 29
+    - 30
+    - 31
+    - 32
+    - 34
+    - 35
+    - 36
+    - 37
+  visual:
+  - check: Review translated status, focus and narrow layouts in the main task detail
+    method: manual
+    reason: Use English and Chinese, both themes and the minimum and maximum font-size settings. Check keyboard navigation, focus
+      retention during each status update, one polite announcement, existing task stop and approval controls, scrolling and IME
+      in editable fields. Change Vault and window ownership while checking that the private status is removed.
+  native:
+  - check: Exercise the hosted original-pipe Linux contract with matching QA source and CLI
+    method: external
+    reason: Run orchestration_native_claude_recovers_the_original_request_and_honors_cancellation on an isolated Linux QA worker.
+      Retain the paired CLI, single process, original user replay, dropped and unpublished decisions, unchanged allowed input,
+      one denial without tool input, and one withdrawn request without consumption. Verify that revocation blocks writing to the
+      stream.
+  - check: Compare with the approved Claude Code version and an isolated test account
+    method: external
+    reason: Record actual stream-json replay, tool use identifier, input and control frames with sensitive data redacted. Verify
+      both normal and missed delivery, two accepted turns, withdrawal before and during admission, changed owner, stale lease and
+      changed signed account. Confirm no new process, no duplicate prompt, no replay after EOF and no project or session permission
+      changes. Check tool results and cleanup separately.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-BTN-01
+- UI-I18N-01
+- UI-KEY-01
+- UI-PAT-06

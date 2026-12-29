@@ -69,12 +69,13 @@ impl OrchestrationStore {
              WHERE a.command GLOB 'provider.*' AND (t.active_dispatch_id IS NULL OR t.active_dispatch_id=d.id)
                AND CASE WHEN json_valid(a.action_binding_json)
                  THEN json_extract(a.action_binding_json,'$.acpResident.generation')=?2
+                   OR json_extract(a.action_binding_json,'$.claudeResident.generation')=?2
                    OR json_extract(a.action_binding_json,'$.codexResident.generation')=?2 ELSE 0 END"
         ).map_err(|_|stale())?;
         let mut rows = statement
             .query(params![now_ms(), self.generation()])
             .map_err(|_| stale())?;
-        let mut groups: HashMap<String, (bool, Summary)> = HashMap::new();
+        let mut groups: HashMap<String, (&'static str, Summary)> = HashMap::new();
         while let Some(row) = rows.next().map_err(|_| stale())? {
             let raw: String = row.get(6).map_err(|_| stale())?;
             let Ok(binding) = serde_json::from_str::<Envelope>(&raw) else {
@@ -83,13 +84,15 @@ impl OrchestrationStore {
             let provider = crate::orchestration::usage_ledger::canonical_provider_instance(
                 &row.get::<_, String>(8).map_err(|_| stale())?,
             );
-            let (codex, link) = match (
+            let (field, link) = match (
                 provider.as_str(),
                 binding.acp_resident,
                 binding.codex_resident,
+                binding.claude_resident,
             ) {
-                ("acp", Some(link), None) => (false, link),
-                ("codex", None, Some(link)) => (true, link),
+                ("acp", Some(link), None, None) => ("acpResident", link),
+                ("codex", None, Some(link), None) => ("codexResident", link),
+                ("claude-code", None, None, Some(link)) => ("claudeResident", link),
                 _ => continue,
             };
             let id: String = row.get(0).map_err(|_| stale())?;
@@ -98,7 +101,7 @@ impl OrchestrationStore {
             let run_id: String = row.get(7).map_err(|_| stale())?;
             let (_, data) = groups.entry(id.clone()).or_insert_with(|| {
                 (
-                    codex,
+                    field,
                     Summary {
                         generation: self.generation().into(),
                         task_id: id,
@@ -117,12 +120,8 @@ impl OrchestrationStore {
             )?;
         }
         for task in tasks {
-            if let Some((codex, data)) = task["id"].as_str().and_then(|id| groups.remove(id)) {
-                task[if codex {
-                    "codexResident"
-                } else {
-                    "acpResident"
-                }] = json!(data);
+            if let Some((field, data)) = task["id"].as_str().and_then(|id| groups.remove(id)) {
+                task[field] = json!(data);
             }
         }
         Ok(())

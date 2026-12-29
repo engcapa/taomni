@@ -1,5 +1,5 @@
 //! Recover a missed provider decision only for the exact responder on
-//! the same live ACP v1 or Codex transport. No hibernation or process restart.
+//! the same live ACP v1, Codex or Claude Code transport. No hibernation or process restart.
 use super::*;
 use crate::orchestration::{
     launch_admission::COMMAND, store::OrchestrationStore, supervisor_lease::PublishedLease,
@@ -18,11 +18,12 @@ mod tests;
 #[path = "resident_watch.rs"]
 pub(in crate::orchestration) mod watch;
 
-pub(in crate::orchestration) fn withdraw_codex(
+pub(in crate::orchestration) fn withdraw(
     s: &mut OrchestrationStore,
     claim: &ClaimedDispatch,
     id: &str,
     now: i64,
+    claude: bool,
 ) -> Result<bool> {
     // A notification can be a reply receipt or a cancellation. Never
     // turn it into successful delivery or overwrite an in-flight receipt.
@@ -33,12 +34,17 @@ pub(in crate::orchestration) fn withdraw_codex(
         "UPDATE approvals SET state='expired',version=version+1,canonical_args_json=NULL
            WHERE id=?1 AND dispatch_id=?2 AND task_id=?3 AND run_id=?4
            AND request_binding=CAST(?5 AS TEXT) AND consumed_at IS NULL
-           AND state IN ('open','allowed','denied') AND command IN
+           AND state IN ('open','allowed','denied') AND command GLOB 'provider.*'
+           AND json_extract(action_binding_json,'$.acpResident') IS NULL
+           AND ((?7=0 AND command IN
              ('provider.item/commandExecution/requestApproval','provider.item/fileChange/requestApproval')
-           AND json_extract(action_binding_json,'$.codexResident.phase')='waiting'
-           AND json_extract(action_binding_json,'$.codexResident.generation')=?6
-           AND json_extract(action_binding_json,'$.acpResident') IS NULL",
-        params![id,claim.dispatch_id,claim.task_id,claim.run_id,claim.epoch,s.generation()]
+             AND json_extract(action_binding_json,'$.codexResident.phase')='waiting'
+             AND json_extract(action_binding_json,'$.codexResident.generation')=?6
+             AND json_extract(action_binding_json,'$.claudeResident') IS NULL)
+             OR (?7=1 AND json_extract(action_binding_json,'$.claudeResident.phase')='waiting'
+             AND json_extract(action_binding_json,'$.claudeResident.generation')=?6
+             AND json_extract(action_binding_json,'$.codexResident') IS NULL))",
+        params![id,claim.dispatch_id,claim.task_id,claim.run_id,claim.epoch,s.generation(),claude]
     ).map_err(|_|stale())?;
     if n == 1 {
         record::block(s, claim, id, now)?;
@@ -66,7 +72,7 @@ pub(super) fn supported(runtime: &OrchestrationSupervisor, worker: &ActiveWorker
     runtime.managed
         && match &worker.actor {
             WorkerActor::Acp(actor) => actor.resident_only(),
-            WorkerActor::Codex(_) => true,
+            WorkerActor::Codex(_) | WorkerActor::Claude(_) => true,
             _ => false,
         }
 }
@@ -77,10 +83,14 @@ fn context(
     worker: &ActiveWorker,
     request: &PendingPermission,
 ) -> Result<(record::Origin, i64)> {
-    let (physical, codex_turn) = match &worker.actor {
+    let (physical, accepted_turn) = match &worker.actor {
         WorkerActor::Acp(actor) if actor.resident_only() => {
             (actor.resident_identity(request)?, None)
         }
+        WorkerActor::Claude(actor) => (
+            actor.resident_identity(request)?,
+            Some(request.key.turn_ref.clone().ok_or_else(stale)?),
+        ),
         WorkerActor::Codex(actor) => (
             actor.resident_identity(request)?,
             Some(request.key.turn_ref.clone().ok_or_else(stale)?),
@@ -99,7 +109,7 @@ fn context(
             claim: worker.claim.clone(),
             agent: worker.agent_id.clone(),
             physical,
-            codex_turn,
+            accepted_turn,
             instance: host.instance_id().into(),
             session: request.key.session_ref.clone(),
             vault: owner.resident_vault(),
@@ -254,6 +264,11 @@ impl Delivery {
                     .answer_resident(request, connection, allow, move || check.admitted().is_ok())
                     .await
             }
+            WorkerActor::Claude(actor) => {
+                actor
+                    .answer_resident(request, connection, allow, move || check.admitted().is_ok())
+                    .await
+            }
             WorkerActor::Codex(actor) => {
                 actor
                     .answer_resident(request, connection, allow, move || check.admitted().is_ok())
@@ -290,6 +305,7 @@ pub(in crate::orchestration) async fn deliver(
     let _answer = match actor {
         WorkerActor::Acp(a) => a.resident_answers.lock().await,
         WorkerActor::Codex(a) => a.resident_answers.lock().await,
+        WorkerActor::Claude(a) => a.resident_answers.lock().await,
         _ => return Err(stale()),
     };
     let checked = candidate.verify(runtime);
@@ -320,6 +336,7 @@ pub(in crate::orchestration) async fn deliver(
             || !match actor {
                 WorkerActor::Acp(a) => a.transport_live(),
                 WorkerActor::Codex(a) => a.transport_live(),
+                WorkerActor::Claude(a) => a.transport_live(),
                 _ => false,
             }
             || matches!(&result,Err(e) if e.code==ErrorCode::EffectUnknown));

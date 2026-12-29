@@ -46,6 +46,7 @@ for raw in sys.stdin:
     msg = json.loads(raw)
     if msg.get("type") == "user":
         emit({"type":"system","subtype":"init","session_id":sid,"tools":["Write"]})
+        emit({**msg, "session_id":sid, "isReplay":True})
         emit({
             "type":"control_request",
             "request_id":"req-1",

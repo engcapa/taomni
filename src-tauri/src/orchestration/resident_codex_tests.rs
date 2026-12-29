@@ -3,48 +3,17 @@ use super::*;
 const COMMAND: &str = "item/commandExecution/requestApproval";
 
 fn seed(s: &mut OrchestrationStore, epoch: i64) -> Fixture {
-    let mut f = Fixture::seed_for(s, "Codex");
-    f.origin.codex_turn = Some("native-turn".into());
-    f.origin.claim.epoch = epoch;
-    f.origin.claim.resumed = epoch > 1;
-    let dispatch = &f.origin.claim.dispatch_id;
-    s.conn
-        .execute(
-            "UPDATE dispatches SET epoch=?1 WHERE id=?2",
-            params![epoch, dispatch],
-        )
-        .unwrap();
-    s.conn.execute("INSERT INTO sessions(id,dispatch_id,provider,version,profile_ref,native_session_ref,
-       workspace_identity,context_generation,submission,foreground_state,liveness,updated_at)
-       VALUES('sess-'||?1,?1,'codex','live','default',?2,'worktree',?3,'accepted','running','live',?4)",
-       params![dispatch,f.origin.session,epoch,f.now]).unwrap();
-    let label = if epoch == 1 {
-        "turn-1".to_owned()
-    } else {
-        format!("resume-{epoch}")
-    };
-    s.record_reservation_turn_link(dispatch, &label, Some("native-turn"), None, f.now)
-        .unwrap();
-    s.record_reservation_request_link(
-        dispatch,
-        &label,
-        Some("native-turn"),
-        Some("native-turn"),
-        None,
-        f.now,
-    )
-    .unwrap();
-    f
+    accepted_fixture(s, epoch, "Codex", "codex")
 }
 
 fn open_request(s: &mut OrchestrationStore, f: &Fixture) -> Result<Pending> {
     f.open_request(s,PendingPermission{
         key:PermissionKey{
-            actor_generation:1,session_ref:f.origin.session.clone(),turn_ref:f.origin.codex_turn.clone(),
+            actor_generation:1,session_ref:f.origin.session.clone(),turn_ref:f.origin.accepted_turn.clone(),
             tool_call_id:Some("private-item".into()),provider_request_id:"11".into()
         },
         raw_request_id:json!(11),tool_name:COMMAND.into(),
-        tool_input:json!({"threadId":f.origin.session,"turnId":f.origin.codex_turn,"itemId":"private-item",
+        tool_input:json!({"threadId":f.origin.session,"turnId":f.origin.accepted_turn,"itemId":"private-item",
                          "command":"never-project"}),
     })
 }
@@ -93,7 +62,7 @@ fn r551_reconcile_and_live_delivery_compete_for_a_single_codex_receipt_in_each_e
             .unwrap();
         assert_eq!(view(&s)["uncertain"], 1);
         assert!(
-            !s.atomic(|s| withdraw_codex(s, &f.origin.claim, &item.id, f.now + 2200))
+            !s.atomic(|s| withdraw(s, &f.origin.claim, &item.id, f.now + 2200, false))
                 .unwrap()
         );
         s.atomic(|s| sending.finish(s, &f.origin, &item.id, true, f.now + 2400))
@@ -133,11 +102,11 @@ fn r551_native_resolution_expires_unconsumed_open_and_signed_choices_without_syn
         let item = open_request(&mut s, &f).unwrap();
         let decision = choice.map(|v| f.decide(&mut s, &item, v));
         assert!(
-            s.atomic(|s| withdraw_codex(s, &f.origin.claim, &item.id, f.now + 200))
+            s.atomic(|s| withdraw(s, &f.origin.claim, &item.id, f.now + 200, false))
                 .unwrap()
         );
         assert!(
-            !s.atomic(|s| withdraw_codex(s, &f.origin.claim, &item.id, f.now + 201))
+            !s.atomic(|s| withdraw(s, &f.origin.claim, &item.id, f.now + 201, false))
                 .unwrap()
         );
         assert!(cursor.next(&s).unwrap().is_empty());
@@ -158,7 +127,7 @@ fn r551_native_resolution_expires_unconsumed_open_and_signed_choices_without_syn
     }
     let (mut s, f, p, _) = source();
     assert!(
-        !s.atomic(|s| withdraw_codex(s, &f.origin.claim, &p.id, f.now + 200))
+        !s.atomic(|s| withdraw(s, &f.origin.claim, &p.id, f.now + 200, false))
             .unwrap()
     );
     assert_eq!(f.projection(&s)["recorded"], 1);
@@ -230,7 +199,7 @@ fn r551_request_type_method_and_physical_origin_must_survive_reconciliation() {
             "turn" => p.request.key.turn_ref = Some("retry".into()),
             "item" => p.request.key.tool_call_id = None,
             "pipe" => f.origin.physical = "a new connection".into(),
-            "provider" => f.origin.codex_turn = None,
+            "provider" => f.origin.accepted_turn = None,
             "agent" => f.origin.agent = "ACP · Gemini".into(),
             _ => p.request.tool_input["command"] = json!("different"),
         }

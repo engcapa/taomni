@@ -39,7 +39,8 @@ export function subscriptionFixture(
     ? ["provider.accountEvidence"] : [];
   const fixture = new URLSearchParams(window.location.search).get("fleetFixture");
   const codexResident = fixture === "codex-resident";
-  const approvalDelivery = codexResident || fixture === "acp-resident";
+  const claudeResident = fixture === "claude-resident";
+  const approvalDelivery = claudeResident || codexResident || fixture === "acp-resident";
   const mac = fixture === "acp-macos";
   const textOnly = fixture === "acp-text" || mac;
   const workspace = textOnly && new URLSearchParams(location.search).get("workspace") === "1";
@@ -189,9 +190,9 @@ export function subscriptionFixture(
         ? { state: "failed" as const, dispatchState: "fenced" as const, failureReason: "EXIT_UNVERIFIED" } : {}),
       slotHeld: task.state === "running",
       ...(approvalDelivery && ["T-141", "T-142", "T-143"].includes(task.id) ? {
-        agentId: codexResident ? "Codex" : "ACP · Gemini", state: "running" as const, uiKind: "work" as const,
+        agentId: claudeResident ? "Claude Code" : codexResident ? "Codex" : "ACP · Gemini", state: "running" as const, uiKind: "work" as const,
         dispatchState: "active" as const, slotHeld: true, attemptCount: 1,
-        [codexResident ? "codexResident" : "acpResident"]: {
+        [claudeResident ? "claudeResident" : codexResident ? "codexResident" : "acpResident"]: {
           generation: state.generation, taskId: task.id, runId: task.runId, dispatchId: task.activeDispatchId!, attempt: 1,
           waiting: Number(task.id === "T-141"), recorded: Number(task.id === "T-141"),
           written: task.id === "T-142" ? 2 : 0, recovered: Number(task.id === "T-142"),

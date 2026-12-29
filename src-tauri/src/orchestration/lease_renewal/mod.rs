@@ -263,8 +263,10 @@ impl Owner {
         {
             return Err(unavailable());
         }
-        if crate::orchestration::usage_ledger::canonical_provider_instance(agent) == "codex" {
-            s.verify_codex_resident_login(
+        let provider = crate::orchestration::usage_ledger::canonical_provider_instance(agent);
+        if matches!(provider.as_str(), "codex" | "claude-code") {
+            s.verify_resident_login(
+                &provider,
                 &claim.dispatch_id,
                 claim.epoch,
                 self.billing.as_ref(),

@@ -68,6 +68,10 @@ impl CcLaunchPlan {
 
 /// Windowless single-writer Claude Code actor.
 pub struct CcActor {
+    #[cfg(target_os = "linux")]
+    pub(super) resident_answers: Mutex<()>,
+    #[cfg(target_os = "linux")]
+    connection: String,
     attempt_epoch: u64,
     context_generation: u64,
     expected_resume_id: Option<String>,
@@ -156,20 +160,7 @@ impl CcActor {
                     }
                     break;
                 }
-                let res = async {
-                    stdin
-                        .write_all(frame.payload.as_bytes())
-                        .await
-                        .map_err(|e| e.to_string())?;
-                    stdin.write_all(b"\n").await.map_err(|e| e.to_string())?;
-                    stdin.flush().await.map_err(|e| e.to_string())
-                }
-                .await;
-                let failed = res.is_err();
-                if let Some(ack) = frame.ack {
-                    let _ = ack.send(res);
-                }
-                if failed {
+                if !frame.write(&mut stdin).await {
                     break;
                 }
             }
@@ -279,6 +270,10 @@ impl CcActor {
         });
 
         Ok(Self {
+            #[cfg(target_os = "linux")]
+            connection: uuid::Uuid::new_v4().to_string(),
+            #[cfg(target_os = "linux")]
+            resident_answers: Mutex::new(()),
             attempt_epoch,
             context_generation,
             expected_resume_id,
@@ -369,8 +364,7 @@ impl CcActor {
                     "orch.error.resumeContextMissing",
                 ));
             }
-            st.active_turn_id = Some(turn_id.clone());
-            st.emitted_assistant_usage_in_turn = false;
+            st.start_prompt(turn_id.clone(), content);
         }
 
         let payload = json!({
@@ -382,6 +376,7 @@ impl CcActor {
         super::launch_admission::enqueue("user", || {
             self.prompt_tx
                 .send(WriterFrame {
+                    guard: None,
                     payload,
                     ack: Some(ack_tx),
                 })
@@ -460,6 +455,7 @@ impl CcActor {
         let (ack_tx, ack_rx) = tokio::sync::oneshot::channel();
         self.control_tx
             .send(WriterFrame {
+                guard: None,
                 payload: frame,
                 ack: Some(ack_tx),
             })
@@ -492,6 +488,7 @@ impl CcActor {
         .to_string();
         let (ack_tx, ack_rx) = tokio::sync::oneshot::channel();
         let _ = self.control_tx.send(WriterFrame {
+            guard: None,
             payload: frame,
             ack: Some(ack_tx),
         });
@@ -520,6 +517,7 @@ impl CcActor {
             st.active_turn_id = None;
         }
         let _ = self.control_tx.send(WriterFrame {
+            guard: None,
             payload: String::new(),
             ack: None,
         });
@@ -566,3 +564,7 @@ mod tests;
 #[cfg(all(test, target_os = "linux"))]
 #[path = "cc_d4_tests.rs"]
 mod d4_tests;
+
+#[cfg(target_os = "linux")]
+#[path = "cc_resident.rs"]
+mod resident;

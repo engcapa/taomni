@@ -1,10 +1,11 @@
 //! Require both the accepted native thread and the turn recorded when
-//! Codex acknowledged turn/start. Calls cannot migrate between wakes.
+//! the provider accepted. Calls cannot migrate between wakes.
 use super::*;
 
 pub(super) fn accepted(
     store: &OrchestrationStore,
     c: &ClaimedDispatch,
+    provider: &str,
     thread: &str,
     turn: &str,
 ) -> Result<String> {
@@ -33,7 +34,7 @@ pub(super) fn accepted(
          JOIN reservation_request_links q ON q.dispatch_id=a.dispatch_id
            AND q.reservation_turn_id=?4 AND q.native_turn_id=?5
            AND q.local_turn_id=?5 AND q.provider_request_id=''
-         WHERE a.id='sess-'||?1 AND a.dispatch_id=?1 AND a.provider='codex'
+         WHERE a.id='sess-'||?1 AND a.dispatch_id=?1 AND a.provider=?6
            AND a.native_session_ref=?3 AND a.context_generation=?2 AND a.submission='accepted'
            AND a.foreground_state='running' AND a.liveness='live'
            AND NOT EXISTS(SELECT 1 FROM reservation_request_links x
@@ -42,6 +43,6 @@ pub(super) fn accepted(
                    OR (x.reservation_turn_id!=?4 AND x.native_turn_id=?5)))
            AND NOT EXISTS(SELECT 1 FROM reservation_turn_links x
                WHERE x.dispatch_id=?1 AND x.native_turn_id=?5 AND x.reservation_turn_id!=?4)",
-        params![c.dispatch_id,c.epoch,thread,local,turn],|row|row.get(0)
+        params![c.dispatch_id,c.epoch,thread,local,turn,provider],|row|row.get(0)
     ).map_err(|_|stale())
 }

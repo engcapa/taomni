@@ -57,7 +57,7 @@ impl Fixture {
                 agent: agent.into(),
                 session: "private-session".into(),
                 physical: "original-process".into(),
-                codex_turn: None,
+                accepted_turn: None,
                 instance: "writer".into(),
                 vault: 4,
                 cli: [1; 32],
@@ -146,6 +146,50 @@ impl Fixture {
         s.project_resident_permissions(&mut rows).unwrap();
         rows[0]["acpResident"].clone()
     }
+}
+
+fn accepted_fixture(
+    s: &mut OrchestrationStore,
+    epoch: i64,
+    agent: &str,
+    provider: &str,
+) -> Fixture {
+    let mut f = Fixture::seed_for(s, agent);
+    f.origin.accepted_turn = Some("native-turn".into());
+    f.origin.claim.epoch = epoch;
+    f.origin.claim.resumed = epoch > 1;
+    let dispatch = &f.origin.claim.dispatch_id;
+    s.conn
+        .execute(
+            "UPDATE dispatches SET epoch=?1 WHERE id=?2",
+            params![epoch, dispatch],
+        )
+        .unwrap();
+    s.conn
+        .execute(
+            "INSERT INTO sessions(id,dispatch_id,provider,version,profile_ref,native_session_ref,
+       workspace_identity,context_generation,submission,foreground_state,liveness,updated_at)
+       VALUES('sess-'||?1,?1,?5,'live','default',?2,'worktree',?3,'accepted','running','live',?4)",
+            params![dispatch, f.origin.session, epoch, f.now, provider],
+        )
+        .unwrap();
+    let label = if epoch == 1 {
+        "turn-1".to_owned()
+    } else {
+        format!("resume-{epoch}")
+    };
+    s.record_reservation_turn_link(dispatch, &label, Some("native-turn"), None, f.now)
+        .unwrap();
+    s.record_reservation_request_link(
+        dispatch,
+        &label,
+        Some("native-turn"),
+        Some("native-turn"),
+        None,
+        f.now,
+    )
+    .unwrap();
+    f
 }
 
 fn source() -> (OrchestrationStore, Fixture, Pending, i64) {
@@ -481,5 +525,7 @@ fn r501_resident_follow_up_stays_on_the_original_committed_session_and_epoch() {
 #[path = "resident_watch_tests.rs"]
 mod watch_tests;
 
+#[path = "resident_claude_tests.rs"]
+mod claude;
 #[path = "resident_codex_tests.rs"]
 mod codex;

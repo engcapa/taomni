@@ -8,8 +8,34 @@ use std::sync::{Arc, Mutex as StdMutex};
 use tokio::sync::{broadcast, mpsc};
 
 pub(super) struct WriterFrame {
+    pub(super) guard: Option<Box<dyn Fn() -> bool + Send + Sync>>,
     pub(super) payload: String,
     pub(super) ack: Option<tokio::sync::oneshot::Sender<Result<(), String>>>,
+}
+
+impl WriterFrame {
+    pub(super) async fn write(self, pipe: &mut (impl tokio::io::AsyncWrite + Unpin)) -> bool {
+        use tokio::io::AsyncWriteExt;
+        let send = async {
+            if let Some(guard) = self.guard.as_deref() {
+                return super::actor_io::write_guarded_decision(pipe, &self.payload, guard).await;
+            }
+            pipe.write_all(self.payload.as_bytes()).await?;
+            pipe.write_all(b"\n").await?;
+            pipe.flush().await
+        };
+        if let Some(mut ack) = self.ack {
+            let result = tokio::select! {
+                biased;
+                _=ack.closed()=>return false,
+                result=send=>result,
+            };
+            let success = result.is_ok();
+            ack.send(result.map_err(|e| e.to_string())).is_ok() && success
+        } else {
+            send.await.is_ok()
+        }
+    }
 }
 
 pub(super) struct SharedState {
@@ -17,6 +43,10 @@ pub(super) struct SharedState {
     pub(super) active_turn_id: Option<String>,
     pub(super) pending_permissions: HashMap<PermissionKey, PendingPermission>,
     seen_permission_ids: HashSet<String>,
+    // Keep only an in-memory witness for the outgoing user prompt.
+    // A tool result or a replay for another turn must not accept this one.
+    expected_prompt: Option<[u8; 32]>,
+    pub(super) replayed_turn: Option<String>,
     pub(super) liveness: LivenessState,
     pub(super) exit_code: Option<i32>,
     pub(super) resume_mismatch: Option<ResumeOutcome>,
@@ -31,6 +61,8 @@ impl SharedState {
             active_turn_id: None,
             pending_permissions: HashMap::new(),
             seen_permission_ids: HashSet::new(),
+            expected_prompt: None,
+            replayed_turn: None,
             liveness: LivenessState::Live,
             exit_code: None,
             resume_mismatch: None,
@@ -39,10 +71,52 @@ impl SharedState {
         }
     }
 
+    pub(super) fn start_prompt(&mut self, turn: String, content: &str) {
+        self.expected_prompt = Some(prompt_digest(content));
+        self.replayed_turn = None;
+        self.active_turn_id = Some(turn);
+        self.emitted_assistant_usage_in_turn = false;
+    }
+
+    fn accept_replay(&mut self, frame: &Value) -> Option<String> {
+        let turn = self.active_turn_id.as_ref()?;
+        let msg = &frame["message"];
+        if self.session_id.is_none()
+            || self.resume_mismatch.is_some()
+            || msg["role"] != "user"
+            || !frame["parent_tool_use_id"].is_null()
+            || frame
+                .get("session_id")
+                .is_some_and(|s| s.as_str() != self.session_id.as_deref())
+            || frame.get("isSynthetic").is_some_and(|s| s != false)
+            || frame.get("isReplay").is_some_and(|s| s != true)
+        {
+            return None;
+        }
+        let text = match &msg["content"] {
+            Value::String(s) => s.as_str(),
+            Value::Array(parts) if parts.len() == 1 && parts[0]["type"] == "text" => {
+                parts[0]["text"].as_str()?
+            }
+            _ => return None,
+        };
+        if self.expected_prompt? != prompt_digest(text) {
+            return None;
+        }
+        self.expected_prompt = None;
+        self.replayed_turn = Some(turn.clone());
+        Some(turn.clone())
+    }
+
     fn next_seq(&mut self) -> u64 {
         self.source_seq += 1;
         self.source_seq
     }
+}
+
+fn prompt_digest(content: &str) -> [u8; 32] {
+    use sha2::{Digest, Sha256};
+    Sha256::digest(content.as_bytes()).into()
 }
 
 pub(super) fn emit_envelope(
@@ -145,8 +219,7 @@ pub(super) fn handle_stdout_frame(
         "user" => {
             let turn_id = {
                 let mut st = shared.lock().unwrap_or_else(|e| e.into_inner());
-                st.emitted_assistant_usage_in_turn = false;
-                let Some(turn) = st.active_turn_id.clone() else {
+                let Some(turn) = st.accept_replay(val) else {
                     return;
                 };
                 turn
@@ -165,6 +238,53 @@ pub(super) fn handle_stdout_frame(
                 context_generation,
                 AdapterEvent::ForegroundRunning,
             );
+        }
+        "control_cancel_request" => {
+            let Some(id) = val["request_id"].as_str().filter(|id| !id.is_empty()) else {
+                return;
+            };
+            let mut st = shared.lock().unwrap_or_else(|e| e.into_inner());
+            let Some(key) = st
+                .pending_permissions
+                .keys()
+                .find(|key| {
+                    key.actor_generation == context_generation
+                        && key.provider_request_id == id
+                        && st.session_id.as_ref() == Some(&key.session_ref)
+                        && st.active_turn_id.is_some()
+                        && key.turn_ref == st.active_turn_id
+                })
+                .cloned()
+            else {
+                return;
+            };
+            if val
+                .get("session_id")
+                .is_some_and(|sid| sid.as_str() != Some(key.session_ref.as_str()))
+                || val
+                    .get("turn_id")
+                    .is_some_and(|turn| turn.as_str() != key.turn_ref.as_deref())
+                || val
+                    .get("tool_use_id")
+                    .is_some_and(|tool| tool.as_str() != key.tool_call_id.as_deref())
+            {
+                return;
+            }
+            st.pending_permissions.remove(&key);
+            let Some(item_id) = key.tool_call_id else {
+                return;
+            };
+            let _ = events_tx.send(AdapterEventEnvelope {
+                attempt_epoch,
+                context_generation,
+                session_ref: key.session_ref,
+                turn_ref: key.turn_ref,
+                source_seq: st.next_seq(),
+                event: AdapterEvent::ClaudeRequestCleared {
+                    request_id: key.provider_request_id,
+                    item_id,
+                },
+            });
         }
         "control_request" => {
             let raw_id = val.get("request_id").cloned().unwrap_or(Value::Null);
@@ -185,13 +305,20 @@ pub(super) fn handle_stdout_frame(
                     .get("tool_use_id")
                     .and_then(Value::as_str)
                     .map(ToOwned::to_owned);
-                let tool_input = req.get("input").cloned().unwrap_or(json!({}));
+                let tool_input = req["input"].clone();
                 let accepted = {
                     let mut st = shared.lock().unwrap_or_else(|e| e.into_inner());
                     if raw_id.as_str().is_none_or(str::is_empty)
                         || st.session_id.is_none()
                         || st.active_turn_id.is_none()
+                        || st.replayed_turn != st.active_turn_id
+                        || !tool_input.is_object()
+                        || val
+                            .get("session_id")
+                            .is_some_and(|id| id.as_str() != st.session_id.as_deref())
                         || tool_call_id.as_deref().is_none_or(str::is_empty)
+                        || st.pending_permissions.len() >= 64
+                        || st.seen_permission_ids.len() >= 4096
                         || !st.seen_permission_ids.insert(id_str.clone())
                     {
                         // Never replace an outstanding native request, even
@@ -220,6 +347,7 @@ pub(super) fn handle_stdout_frame(
                 };
                 if !accepted {
                     let _ = control_tx.send(WriterFrame {
+                        guard: None,
                         payload: json!({
                             "type": "control_response",
                             "response": {
@@ -264,6 +392,7 @@ pub(super) fn handle_stdout_frame(
                 })
                 .to_string();
                 let _ = control_tx.send(WriterFrame {
+                    guard: None,
                     payload: err_resp,
                     ack: None,
                 });
@@ -401,6 +530,8 @@ pub(super) fn handle_stdout_frame(
             };
             let mut st = shared.lock().unwrap_or_else(|e| e.into_inner());
             let turn = st.active_turn_id.take();
+            st.expected_prompt = None;
+            st.replayed_turn = None;
             st.pending_permissions.clear();
             let env = AdapterEventEnvelope {
                 attempt_epoch,
@@ -477,7 +608,11 @@ mod permission_tests {
         {
             let mut st = shared.lock().unwrap();
             st.session_id = Some("s1".into());
-            st.active_turn_id = Some("turn-1".into());
+            st.start_prompt("turn-1".into(), "first");
+            assert!(
+                st.accept_replay(&json!({"message":{"role":"user","content":"first"}}))
+                    .is_some()
+            );
         }
         let (events, mut received) = broadcast::channel(8);
         let (controls, mut replies) = mpsc::unbounded_channel();
@@ -504,7 +639,14 @@ mod permission_tests {
         let response: Value = serde_json::from_str(&replies.try_recv().unwrap().payload).unwrap();
         assert_eq!(response["response"]["subtype"], "error");
         // The same request ID cannot be resurrected on a later turn.
-        shared.lock().unwrap().active_turn_id = Some("turn-2".into());
+        {
+            let mut st = shared.lock().unwrap();
+            st.start_prompt("turn-2".into(), "second");
+            assert!(
+                st.accept_replay(&json!({"message":{"role":"user","content":"second"}}))
+                    .is_some()
+            );
+        }
         handle_stdout_frame(&first, 1, 2, None, &shared, &events, &controls);
         assert!(shared.lock().unwrap().pending_permissions.is_empty());
         assert!(matches!(

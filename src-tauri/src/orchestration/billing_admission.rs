@@ -11,7 +11,7 @@ use sha2::{Digest, Sha256};
 use std::cell::RefCell;
 
 #[cfg(target_os = "linux")]
-#[path = "resident_codex_login.rs"]
+#[path = "resident_turn_login.rs"]
 mod resident;
 
 type Result<T> = std::result::Result<T, OrchestrationError>;

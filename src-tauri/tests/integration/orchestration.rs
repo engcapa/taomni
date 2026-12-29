@@ -379,6 +379,7 @@ for raw in sys.stdin:
     text = msg["message"]["content"]
     if "Task A" in text:
         emit({"type":"system","subtype":"init","session_id":sid,"tools":["Write"]})
+        emit({**msg, "session_id":sid, "isReplay":True})
         emit({
             "type":"control_request",
             "request_id":"req-write-a",

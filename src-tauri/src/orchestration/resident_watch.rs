@@ -53,8 +53,14 @@ impl Cursor {
                AND CASE WHEN json_valid(a.action_binding_json) THEN
                  (json_extract(a.action_binding_json,'$.acpResident.phase')='waiting'
                    AND json_extract(a.action_binding_json,'$.acpResident.generation')=?3
+                   AND json_extract(a.action_binding_json,'$.claudeResident') IS NULL
+                   AND json_extract(a.action_binding_json,'$.codexResident') IS NULL)
+                 OR (json_extract(a.action_binding_json,'$.claudeResident.phase')='waiting'
+                   AND json_extract(a.action_binding_json,'$.claudeResident.generation')=?3
+                   AND json_extract(a.action_binding_json,'$.acpResident') IS NULL
                    AND json_extract(a.action_binding_json,'$.codexResident') IS NULL)
                  OR (json_extract(a.action_binding_json,'$.codexResident.phase')='waiting'
+                   AND json_extract(a.action_binding_json,'$.claudeResident') IS NULL
                    AND json_extract(a.action_binding_json,'$.codexResident.generation')=?3
                    AND json_extract(a.action_binding_json,'$.acpResident') IS NULL)
                  ELSE 0 END

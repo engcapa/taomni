@@ -57,6 +57,7 @@ export interface OrchestrationTask {
   acpTextPeerRef?: string | null;
   acpResident?: import("./acpResident").ResidentDelivery;
   codexResident?: import("./acpResident").ResidentDelivery;
+  claudeResident?: import("./acpResident").ResidentDelivery;
   acpRecovery?: "reconnecting" | "reconnected" | "unverified";
   acpInterruption?: "available" | "requested" | "sent" | "stopped" | "idle" | "unconfirmed";
   acpRecoveredTree?: import("./acpControl").AcpTreeSummary;

@@ -2,8 +2,8 @@
 //! prompt acknowledgement, native request payload or plaintext session
 //! identifier is inferred or stored by this bridge.
 use super::*;
-#[path = "resident_codex_origin.rs"]
-mod codex;
+#[path = "resident_turn_origin.rs"]
+mod turn_origin;
 use crate::orchestration::approval::compute_preview_hash;
 use rusqlite::OptionalExtension;
 use serde::{Deserialize, Serialize};
@@ -40,6 +40,8 @@ pub(super) struct Envelope {
     pub acp_resident: Option<Link>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub codex_resident: Option<Link>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub claude_resident: Option<Link>,
 }
 
 fn hash(bytes: &[u8]) -> String {
@@ -51,14 +53,22 @@ impl Envelope {
         serde_json::from_str(raw).map_err(|_| stale())
     }
     fn link(&self) -> Result<&Link> {
-        match (&self.acp_resident, &self.codex_resident) {
-            (Some(v), None) | (None, Some(v)) => Ok(v),
+        match (
+            &self.acp_resident,
+            &self.codex_resident,
+            &self.claude_resident,
+        ) {
+            (Some(v), None, None) | (None, Some(v), None) | (None, None, Some(v)) => Ok(v),
             _ => Err(stale()),
         }
     }
     fn link_mut(&mut self) -> Result<&mut Link> {
-        match (&mut self.acp_resident, &mut self.codex_resident) {
-            (Some(v), None) | (None, Some(v)) => Ok(v),
+        match (
+            &mut self.acp_resident,
+            &mut self.codex_resident,
+            &mut self.claude_resident,
+        ) {
+            (Some(v), None, None) | (None, Some(v), None) | (None, None, Some(v)) => Ok(v),
             _ => Err(stale()),
         }
     }
@@ -79,7 +89,7 @@ pub(super) struct Origin {
     pub agent: String,
     pub session: String,
     pub physical: String,
-    pub codex_turn: Option<String>,
+    pub accepted_turn: Option<String>,
     pub instance: String,
     pub vault: u64,
     pub cli: [u8; 32],
@@ -87,6 +97,15 @@ pub(super) struct Origin {
 }
 
 impl Origin {
+    fn provider(&self) -> Result<&'static str> {
+        let provider = crate::orchestration::usage_ledger::canonical_provider_instance(&self.agent);
+        match (provider.as_str(), self.accepted_turn.is_some()) {
+            ("acp", false) => Ok("acp"),
+            ("codex", true) => Ok("codex"),
+            ("claude-code", true) => Ok("claude-code"),
+            _ => Err(stale()),
+        }
+    }
     fn fingerprint(
         &self,
         s: &OrchestrationStore,
@@ -96,15 +115,7 @@ impl Origin {
         expiry: i64,
     ) -> Result<String> {
         let c = &self.claim;
-        let provider = if self.codex_turn.is_some() {
-            "codex"
-        } else {
-            "acp"
-        };
-        if crate::orchestration::usage_ledger::canonical_provider_instance(&self.agent) != provider
-        {
-            return Err(stale());
-        }
+        let provider = self.provider()?;
         // On the first v1 prompt there is no PromptAccepted until the
         // final response. The live request proves a waiting responder,
         // not an accepted prompt. Resident follow-ups also require the
@@ -144,11 +155,15 @@ impl Origin {
         {
             return Err(stale());
         }
-        let domain = if let Some(turn) = &self.codex_turn {
+        let domain = if let Some(turn) = &self.accepted_turn {
             json!([
-                "taomni.codex.resident.permission.v1",
+                if provider == "claude-code" {
+                    "taomni.claude.resident.permission.v1"
+                } else {
+                    "taomni.codex.resident.permission.v1"
+                },
                 turn,
-                codex::accepted(s, c, &self.session, turn)?
+                turn_origin::accepted(s, c, provider, &self.session, turn)?
             ])
         } else {
             json!("taomni.acp.resident.permission.v1")
@@ -195,7 +210,9 @@ fn write(
     if updated != 1 {
         return Err(stale());
     }
-    let event = if binding.codex_resident.is_some() {
+    let event = if binding.claude_resident.is_some() {
+        "dispatch.claude_resident_permission"
+    } else if binding.codex_resident.is_some() {
         "dispatch.codex_resident_permission"
     } else {
         "dispatch.acp_resident_permission"
@@ -221,10 +238,27 @@ pub(super) fn attach(
     let expiry = plan.expires_at_ms.ok_or_else(stale)?;
     let mut binding = Envelope::parse(&raw)?;
     binding.validate(&plan.target_id, &plan.canonical_args)?;
-    if now >= expiry || binding.acp_resident.is_some() || binding.codex_resident.is_some() {
+    if now >= expiry
+        || binding.acp_resident.is_some()
+        || binding.codex_resident.is_some()
+        || binding.claude_resident.is_some()
+    {
         return Err(stale());
     }
-    let slot = if let Some(turn) = &origin.codex_turn {
+    let slot = if origin.provider()? == "claude-code" {
+        let args = &plan.canonical_args;
+        if args["turn"].as_str() != origin.accepted_turn.as_deref()
+            || args["session"] != origin.session
+            || args["requestId"].as_str().is_none_or(str::is_empty)
+            || args["toolCallId"].as_str().is_none_or(str::is_empty)
+            || !args["input"].is_object()
+            || plan.target_id == "unknown"
+            || plan.target_id.is_empty()
+        {
+            return Err(stale());
+        }
+        &mut binding.claude_resident
+    } else if let Some(turn) = &origin.accepted_turn {
         if !matches!(
             plan.target_id.as_str(),
             "item/fileChange/requestApproval" | "item/commandExecution/requestApproval"
@@ -356,9 +390,10 @@ impl Decision {
         let binding = Envelope::parse(&self.raw)?;
         binding.validate(&p.tool_name, &args)?;
         let marker = binding.link()?;
-        if binding.codex_resident.is_some() != origin.codex_turn.is_some()
+        if binding.codex_resident.is_some() != (origin.provider()? == "codex")
+            || binding.claude_resident.is_some() != (origin.provider()? == "claude-code")
             || origin
-                .codex_turn
+                .accepted_turn
                 .as_ref()
                 .is_some_and(|turn| Some(turn) != p.key.turn_ref.as_ref())
         {
