@@ -61,7 +61,8 @@ raise SystemExit(int(os.environ.get('QA_APT_EXIT_CODE', '0')))
     def test_hosted_ubuntu_profiles_use_official_https_mirrors(self):
         archive = self.apt / "apt-mirrors.txt"
         security = self.apt / "apt-mirrors-security.txt"
-        for profile in ("ubuntu-22.04-x11", "ubuntu-22.04-vnc", "ubuntu-24.04-xvfb", "ubuntu-26.04-wayland"):
+        for profile in ("ubuntu-22.04-x11", "ubuntu-22.04-vnc", "ubuntu-24.04", "ubuntu-24.04-xvfb",
+                        "ubuntu-26.04-wayland"):
             with self.subTest(profile=profile):
                 archive.write_text("http://azure.archive.ubuntu.com/ubuntu/\n")
                 security.write_text("http://azure.archive.ubuntu.com/ubuntu/\n")
@@ -69,6 +70,57 @@ raise SystemExit(int(os.environ.get('QA_APT_EXIT_CODE', '0')))
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(archive.read_text(), "https://archive.ubuntu.com/ubuntu/\n")
                 self.assertEqual(security.read_text(), "https://security.ubuntu.com/ubuntu/\n")
+
+    def browser_steps(self):
+        import yaml
+        action = SCRIPT.parents[4] / ".github/actions/qa-runtime/action.yml"
+        return yaml.safe_load(action.read_text())["runs"]["steps"]
+
+    def test_browser_install_prepares_hosted_ubuntu_mirrors_before_both_cache_paths(self):
+        steps = self.browser_steps()
+        prepare = next(s for s in steps if s.get("name") == "Prepare Ubuntu browser package mirrors")
+        install = next(s for s in steps if s.get("name") == "Install Playwright Chromium")
+        self.assertLess(steps.index(prepare), steps.index(install))
+        self.assertEqual(prepare["if"], "inputs.mode == 'browser' && runner.os == 'Linux' && "
+                         "runner.environment == 'github-hosted'")
+        self.assertIn("source /etc/os-release", prepare["run"])
+        self.assertIn("source .agents/skills/qa-ui-auto/scripts/ci_linux_apt.sh", prepare["run"])
+        self.assertIn('prepare_apt_mirrors "$ID-${VERSION_ID:-}"', prepare["run"])
+        self.assertNotIn("continue-on-error", prepare)
+        self.assertNotIn("continue-on-error", install)
+
+    def browser_install(self, system, hit, failures):
+        install = next(s for s in self.browser_steps() if s.get("name") == "Install Playwright Chromium")
+        script = install["run"].replace("${{ steps.playwright-cache.outputs.cache-hit }}", hit)
+        # Run only the shell control flow. The interpreter and delay are fakes.
+        stub = r"""
+attempts=0
+python() {
+  echo "$*" >> "$QA_APT_COMMAND_LOG"
+  attempts=$((attempts+1))
+  if (( attempts <= FAILURES )); then return 42; fi
+}
+sleep() { :; }
+"""
+        self.log.write_text("")
+        env = dict(self.env, RUNNER_OS=system, FAILURES=str(failures))
+        result = subprocess.run(["bash", "-euc", stub + script], env=env, text=True, capture_output=True)
+        return result.returncode, self.log.read_text().splitlines()
+
+    def test_cached_browser_still_installs_linux_packages_and_retries_without_skipping(self):
+        command = "-m playwright install-deps chromium"
+        self.assertEqual(self.browser_install("Linux", "true", 0), (0, [command]))
+        self.assertEqual(self.browser_install("Linux", "true", 1), (0, [command] * 2))
+        self.assertEqual(self.browser_install("Linux", "true", 3), (42, [command] * 3))
+        for system in ("Windows", "macOS"):
+            self.assertEqual(self.browser_install(system, "true", 0), (0, []))
+
+    def test_browser_miss_preserves_chromium_and_dependencies_and_final_error(self):
+        command = "-m playwright install --with-deps chromium"
+        for system in ("Linux", "Windows", "macOS"):
+            self.assertEqual(self.browser_install(system, "false", 0), (0, [command]))
+            self.assertEqual(self.browser_install(system, "", 2), (0, [command] * 3))
+            self.assertEqual(self.browser_install(system, "false", 3), (42, [command] * 3))
 
     def test_other_profiles_and_local_machines_keep_their_mirrors(self):
         archive = self.apt / "apt-mirrors.txt"
