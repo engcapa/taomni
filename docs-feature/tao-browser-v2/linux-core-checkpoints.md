@@ -255,3 +255,9 @@ TC-BV2-OFFLINE-PASTE-001 第 12 步在普通文本对照上拒绝派发。Xfwm4 
 - `linux-x11-adj-3/run-20261229-213543-041852279`，4 / 1 / 0，79 份产物。TC-FILE-OPEN-023 与 038 在专用 X11 桌面通过真实保存对话框，核对导出文件、离线打开、Markdown 图片代理和内嵌内容。TC-UIC-041-core-proxy-editing、TC-WS-002 通过。TC-UIC-DLG-core-quick-link 第 8 步未出现审批，快照同样显示链接已失效，一并留给新构建。
 - `python scripts/browser-v2/check_legacy_qa.py --full` 通过。旧索引 70 个 ID 的映射仍完整，当前 154 项需求、3,851 步、1,724 个检查点。
 - `linux-x11-adj-4/run-20261229-214027-688497599`，2 / 1 / 0，81 份产物。TC-FILE-OPEN-009 用时 182.7 秒，全部 155 步通过，覆盖 next、back、forward、custom、none、invalid、越界引用、慢请求和重开。TC-MODULES-019 通过。TC-MODULES-006 第 9 步首次空表单提交超时，不能据此断定签名验证结果。独立重跑 `linux-x11-modules-2/run-20261229-214635-797144435`，0 / 1 / 0，16 份产物，第 12 步用尽 60 秒。保留两次超时，安排低负载复核。
+
+## 01B · Linux 应用代理凭据输入
+
+- 改前 QA Release（源码 `47e463c2e749`）实测 `linux-x11-proxy-1/run-20261229-211222-516751982`。两条 Native 用例，35 份产物。TC-BV2-APP-PROXY-003 通过（81.5 s），TC-BV2-APP-PROXY-002 第 41 步失败。独立表单将首个字符立即提交，Core 的脱敏回执只返回 `hasUsername`，下一次输入会丢失前缀并提前改变凭据绑定。
+- 沿用整份配置的保存路径和版本检查。UI-INP-02、UI-FRM-04、UI-KEY-04 下，独立输入框只在完成编辑时写一次，编辑取消、IME、迟到回执和旧端点均有定向覆盖。嵌入业务的表单仍按自己的保存时机处理。新增组件的首轮 7 个检查中 5 个失败，修复后 10 个通过。12 份相关测试 103 项通过（`linux-draft-units3.log`）。上一轮 101/102，测试现等待框架交还焦点，保留原断言。
+- Linux Browser 运行 `linux-draft-b1/run-20261229-212716-840291463`，源码 `e1bf0e8c1063`，运行器 `841b26bf5c48`。4 通过、0 跳过，34 份产物。TC-BV2-004 53.6 s、TC-BV2-008 104.16 s、TC-BV2-APP-PROXY-001 12.5 s、TC-UIC-041-core-proxy-editing 25.9 s。独立工作树 pnpm build、用例目录审计与 Native 步骤解析通过。新增 002 的 91 步仍需匹配新应用做原生实测。

@@ -17,6 +17,8 @@
 - `proxy/application_change.rs` 在发布前重查旧配置和编辑提案。保存时使用同目录临时文件与原子替换，成功后保留新 Vault 项。写入失败回滚本次新建的凭据。与锁定、解锁共用 Vault 生命周期锁。主窗口销毁、应用配置变更、Vault 锁定和退出使旧编辑失效，解锁不恢复旧令牌。
 - `ApplicationProxySettings.tsx` 只装载当前应用配置的有效编辑。进入锁定流程时卸载原表单，丢弃未提交密码和未完成的审批。读取失败提供本地化反馈、复制与键盘重试。写回必须收到有效的应用代理回执。嵌入其他业务的 `AppProxyPanel` 继续由调用方管理草稿和提交时机。
 
+- 独立应用代理的用户名只在当前输入框保存新文本。Enter 或完成输入后移焦提交一次，Escape 丢弃，未改动的空框不删除已有值。用户改动后主动清空并完成输入才请求删除。合成输入过程中不提交，端点、编辑回执或锁定状态变化时废弃草稿。保存成功仍只显示是否已配置。嵌入业务表单沿用自己的草稿，不提前写入应用设置。
+
 ## 01G 摘除结果
 
 全局编辑从读取到发布都由应用配置和主窗绑定。回执不包含旧页面审批参数。预览只持有一份限时编辑状态，原始密码、已保存会话编号和凭据引用不会出现在返回的编辑视图中。另一次写入、会话删除、锁定和编辑过期均有拒绝检查。TC-BV2-002、004、009 和 TC-UIC-041-core-proxy-editing 的 Windows 首轮证据见[实测记录](windows-core-checkpoints.md#2026-12-29--01g-core-only-integration-and-real-windows)。
@@ -34,9 +36,9 @@
 
 | 用例 | 范围 | 核对内容 |
 | --- | --- | --- |
-| [TC-BV2-APP-PROXY-001](../../qa-ui-auto-tests/cases/TC-BV2-APP-PROXY-001-settings-recovery.testcase.yaml) | Browser | 损坏配置、键盘重试和焦点、拒绝真实探测、过期草稿与最新值保留。 |
-| [TC-BV2-APP-PROXY-002](../../qa-ui-auto-tests/cases/TC-BV2-APP-PROXY-002-native-restart-vault.testcase.yaml) | Windows Native | 同配置正常重启、保存凭据、锁定、错误密码、重新解锁、清空并重选代理会话。 |
-| [TC-BV2-APP-PROXY-003](../../qa-ui-auto-tests/cases/TC-BV2-APP-PROXY-003-voice-settings.testcase.yaml) | Windows Native | 从主设置进入语音识别，三种模型下载代理模式各自持久化，切换后自定义端点不变。无录音或模型下载。 |
+| [TC-BV2-APP-PROXY-001](../../qa-ui-auto-tests/cases/TC-BV2-APP-PROXY-001-settings-recovery.testcase.yaml) | Browser | 损坏配置、键盘重试和焦点、拒绝真实探测、过期草稿与最新值保留。另核对用户名按键取消、整段提交和脱敏状态。 |
+| [TC-BV2-APP-PROXY-002](../../qa-ui-auto-tests/cases/TC-BV2-APP-PROXY-002-native-restart-vault.testcase.yaml) | Windows、Linux Native | 完整用户名提交、同配置正常重启、保存凭据、锁定、错误密码、重新解锁、清空并重选代理会话。 |
+| [TC-BV2-APP-PROXY-003](../../qa-ui-auto-tests/cases/TC-BV2-APP-PROXY-003-voice-settings.testcase.yaml) | Windows、Linux Native | 从主设置进入语音识别，三种模型下载代理模式各自持久化，切换后自定义端点不变。无录音或模型下载。 |
 | TC-BV2-004、TC-MODULES-019 | Browser 与 Windows Native | 模块独立配置和应用代理的关系。 |
 | TC-BROWSER-019、TC-VOICE-003 | Browser | 旧代理设置和语音预览行为。 |
 | TC-BROWSER-046、TC-FILE-OPEN-038 | Windows Native | 前台直连时后台身份的离开复核、取消后保留原页面，以及 Markdown 路由。 |

@@ -2,6 +2,7 @@ import { CopyErrorDetails } from "../ui/Toast";
 import { useAppProxyWriteReceipt } from "./useAppProxyWriteReceipt";
 import { AppProxyHostField } from "./AppProxyHostField";
 import { reasonFor, messageKeys, type ProxyFeedback } from "./appProxyFeedback";
+import { AppProxyUsernameField } from "./AppProxyUsernameField";
 import { AppProxyPortField } from "./AppProxyPortField";
 import {proxyChoices,stageProxyPassword,discardProxyPassword,testOwnedProxy,saveOwnedProxySession} from "../../lib/ipc/proxyEditor";
 import { useEffect, useId, useRef, useState } from "react";
@@ -630,14 +631,11 @@ export function AppProxyPanel({ value, onDraft, onSave, testHost = "www.google.c
                   port={cfg.port} testId={testIdPrefix ? `${testIdPrefix}-port` : undefined}
                   persist={(port) => persist({ port })} />
               </div>
-              <input
-                type="text"
-                data-testid={testIdPrefix ? `${testIdPrefix}-username` : undefined}
-                className="taomni-input h-7 w-full text-ui-body"
-                aria-label={t("settings.appProxyUsername")}
-                placeholder={cfg.hasUsername?(zh?"已配置 · 在此输入以替换":"Configured · type to replace"):t("settings.appProxyUsername")} value={cfg.username}
-                onChange={(e) => persist({ username: e.target.value })}
-              />
+              <AppProxyUsernameField
+                key={`username:${embedded}:${value?.editId ?? ""}:${endpointEpoch}`}
+                testId={testIdPrefix ? `${testIdPrefix}-username` : undefined}
+                embedded={embedded} username={cfg.username} configured={Boolean(cfg.hasUsername)}
+                persist={username => currentOwner() ? persist({ username }) : Promise.resolve(false)} />
               {cfg.projectionVersion===1&&(cfg.hasPassword||cfg.hasUsername)&&<p data-testid="proxy-credential-status" data-has-password={Boolean(cfg.hasPassword)} data-has-username={Boolean(cfg.hasUsername)} className="text-ui-small text-[var(--taomni-text-muted)]">{zh?"已配置凭据，不显示原值。更改地址、端口、类型或用户名不会把旧密码发送到新目标。":"Credentials are configured and hidden. Changing the endpoint or username will not send the previous password to the new destination."}</p>}
               {/* Password (vault-backed). Only a vault ref is persisted. */}
               <div className="flex gap-2">

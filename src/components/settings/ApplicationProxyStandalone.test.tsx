@@ -52,7 +52,7 @@ describe("standalone Core application proxy editor", () => {
     retry.focus();
     fireEvent.click(retry);
     const toggle = await screen.findByTestId("app-proxy-enabled");
-    expect(toggle).toHaveFocus();
+    await waitFor(() => expect(toggle).toHaveFocus());
     fireEvent.click(toggle);
     await waitFor(() => expect(screen.getByTestId("app-proxy-write-status")).toHaveAttribute("data-saved-port", "41731"));
     const enabled = { ...original, enabled: true };
@@ -191,7 +191,26 @@ describe("standalone Core application proxy editor", () => {
     fireEvent.click(retry);
     expect(await screen.findByTestId("app-proxy-enabled")).toHaveAttribute("aria-checked", "false");
     expect(screen.queryByRole("alert")).toBeNull();
-    expect(screen.getByTestId("app-proxy-enabled")).toHaveFocus();
+    await waitFor(() => expect(screen.getByTestId("app-proxy-enabled")).toHaveFocus());
+    expect(names()).not.toContain("save_app_proxy_config");
+  });
+
+  it("leaves focus with another setting selected while a retry is pending", async () => {
+    let resolve!: (value: ReturnType<typeof projection>) => void;
+    commands.mockRejectedValueOnce(new Error("read failed"))
+      .mockReturnValueOnce(new Promise(accept => { resolve = accept; })).mockResolvedValue([]);
+    const { getByText } = render(<>
+      <ApplicationProxySettings testIdPrefix="standalone" />
+      <button type="button">Another setting</button>
+    </>);
+    const retry = await screen.findByTestId("app-proxy-retry");
+    retry.focus();
+    fireEvent.click(retry);
+    const other = getByText("Another setting");
+    other.focus();
+    await act(async () => { resolve(projection("fresh", false)); });
+    expect(screen.getByTestId("app-proxy-enabled")).toHaveAttribute("aria-checked", "false");
+    expect(other).toHaveFocus();
     expect(names()).not.toContain("save_app_proxy_config");
   });
 

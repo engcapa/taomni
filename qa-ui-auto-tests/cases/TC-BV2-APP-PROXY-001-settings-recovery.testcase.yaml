@@ -5,12 +5,14 @@ description: >-
   a valid endpoint and finally a newer independent edit. Settings must require
   a deliberate retry, preserve the latest stored value and recover keyboard
   focus without opening the Browser workspace or disclosing the invalid host.
+  A username draft must not reach preview storage until the keyboard edit is
+  committed. Cancel leaves the previous record untouched.
 modes: [browser]
 covers: [F-BROWSER-1]
 fixtures: [reset_db]
 tags: [p0, regression, proxy, lifecycle, keyboard]
 timeout_sec: 150
-ui_standard: [UI-FBK-03, UI-FBK-04, UI-FOC-03, UI-PAT-15, UI-I18N-01, UI-FRM-04]
+ui_standard: [UI-FBK-03, UI-FBK-04, UI-FOC-03, UI-PAT-15, UI-I18N-01, UI-FRM-04, UI-KEY-01, UI-KEY-04]
 steps:
 - open: ${cfg.app.base_url}
 - vault_first_run: qa-bv2-app-proxy
@@ -48,6 +50,31 @@ steps:
 - press: {selector: '[data-testid="app-proxy-enabled"]', key: Space}
 - wait_for: '[data-testid="app-proxy-write-status"][role="status"][data-state="saved"]'
 - assert_localstorage: {key: taomni.preview.application-proxy.v1, equals: '{"enabled":false,"mode":"manual","kind":"http","host":"127.0.0.1","port":41738,"username":"","password_ref":"","session_id":""}'}
+- assert_not_visible: '[data-testid="browser-workspace"]'
+- assert_no_runtime_errors: null
+- press: {selector: '[data-testid="app-proxy-enabled"]', key: Space}
+- wait_for: '[data-testid="app-proxy-write-status"][role="status"][data-state="saved"][data-saved-port="41738"]'
+- wait_for: '[data-testid="app-proxy-username"]'
+- fill: {selector: '[data-testid="app-proxy-username"]', value: qa-abandon}
+- assert_attribute: {selector: '[data-testid="app-proxy-username"]', name: value, equals: qa-abandon}
+- assert_count: {selector: '[data-testid="app-proxy-write-status"]', equal: 0}
+- assert_localstorage: {key: taomni.preview.application-proxy.v1, equals: '{"enabled":true,"mode":"manual","kind":"http","host":"127.0.0.1","port":41738,"username":"","password_ref":"","session_id":""}'}
+- press: {selector: '[data-testid="app-proxy-username"]', key: Escape}
+- assert_focus_on: '[data-testid="app-proxy-username"]'
+- assert_attribute: {selector: '[data-testid="app-proxy-username"]', name: value, equals: ''}
+- assert_localstorage: {key: taomni.preview.application-proxy.v1, equals: '{"enabled":true,"mode":"manual","kind":"http","host":"127.0.0.1","port":41738,"username":"","password_ref":"","session_id":""}'}
+- fill: {selector: '[data-testid="app-proxy-username"]', value: qa-keep}
+- press: {selector: '[data-testid="app-proxy-username"]', key: End}
+- press: {selector: '[data-testid="app-proxy-username"]', key: x}
+- assert_attribute: {selector: '[data-testid="app-proxy-username"]', name: value, equals: qa-keepx}
+- assert_count: {selector: '[data-testid="proxy-credential-status"]', equal: 0}
+- assert_localstorage: {key: taomni.preview.application-proxy.v1, equals: '{"enabled":true,"mode":"manual","kind":"http","host":"127.0.0.1","port":41738,"username":"","password_ref":"","session_id":""}'}
+- press: {selector: '[data-testid="app-proxy-username"]', key: Enter}
+- wait_for: '[data-testid="proxy-credential-status"][data-has-username="true"][data-has-password="false"]'
+- wait_for: '[data-testid="app-proxy-write-status"][role="status"][data-state="saved"]'
+- assert_attribute: {selector: '[data-testid="app-proxy-username"]', name: value, equals: ''}
+- assert_focus_on: '[data-testid="app-proxy-username"]'
+- assert_localstorage: {key: taomni.preview.application-proxy.v1, equals: '{"enabled":true,"mode":"manual","kind":"http","host":"127.0.0.1","port":41738,"username":"preview-configured-user","password_ref":"","session_id":""}'}
 - assert_not_visible: '[data-testid="browser-workspace"]'
 - assert_no_runtime_errors: null
 verification:
@@ -89,6 +116,30 @@ verification:
     - {step: 37, expectation: 'The Browser workspace remains absent.'}
     - {step: 38, expectation: 'The stale rejection and retry completed without runtime errors.'}
     results: [28, 29, 30, 31, 32, 35, 36, 37, 38]
+  - id: V-14-PROXY-USERNAME-DRAFT
+    requirement: Edit a replacement with keyboard focus retained, cancel locally and explicitly commit a complete value without storing raw input in browser preview.
+    ui_standard: [UI-FRM-04, UI-FBK-04, UI-FOC-03, UI-KEY-01, UI-KEY-04, UI-PAT-15]
+    actions: [39, 42, 46, 50, 51, 52, 56]
+    checkpoints:
+    - {step: 40, expectation: 'The same manual endpoint is active after re-enabling.'}
+    - {step: 41, expectation: 'The manual username control is available.'}
+    - {step: 43, expectation: 'The field still contains the new text.'}
+    - {step: 44, expectation: 'The previous save receipt is hidden while drafting.'}
+    - {step: 45, expectation: 'The first draft has not reached storage.'}
+    - {step: 47, expectation: 'Escape remains local to the input.'}
+    - {step: 48, expectation: 'Cancelling clears the replacement.'}
+    - {step: 49, expectation: 'Cancelling does not update the endpoint.'}
+    - {step: 53, expectation: 'Typing a second segment keeps the full draft.'}
+    - {step: 54, expectation: 'No prefix is reported as a configured credential.'}
+    - {step: 55, expectation: 'Storage remains unchanged until Enter.'}
+    - {step: 57, expectation: 'The projection reports only a configured username.'}
+    - {step: 58, expectation: 'The new save completes.'}
+    - {step: 59, expectation: 'Committed text is hidden.'}
+    - {step: 60, expectation: 'Enter keeps keyboard focus in the same editor.'}
+    - {step: 61, expectation: 'Only the preview sentinel was saved alongside the original endpoint.'}
+    - {step: 62, expectation: 'The retired workspace was never started.'}
+    - {step: 63, expectation: 'No runtime error occurred.'}
+    results: [40, 41, 43, 44, 45, 47, 48, 49, 53, 54, 55, 57, 58, 59, 60, 61, 62, 63]
   native:
   - {check: Real file and Vault transaction, method: external, reason: TC-BV2-APP-PROXY-002 covers the native restart and lock path. Rust tests cover replacement failure and rollback.}
   visual:
