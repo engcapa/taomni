@@ -20,13 +20,13 @@ async fn until(mut check: impl FnMut() -> bool) {
     .expect("resident transition");
 }
 
-fn open(host: &OrchestrationService) -> Option<(String, String)> {
+fn open(host: &OrchestrationService, command: &str) -> Option<(String, String)> {
     host.store_guard()
         .unwrap()
         .conn
         .query_row(
-            "SELECT id,preview_hash FROM approvals WHERE state='open' AND command='provider.Read'",
-            [],
+            "SELECT id,preview_hash FROM approvals WHERE state='open' AND command=?1",
+            [command],
             |r| Ok((r.get(0)?, r.get(1)?)),
         )
         .ok()
@@ -60,6 +60,26 @@ fn decide(host: &OrchestrationService, item: &(String, String), allow: bool, fil
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "Hosted Linux namespaces, local ACP v1 and the matching CLI"]
 async fn orchestration_native_acp_resident_recovers_missed_decisions_on_the_original_pipe() {
+    exercise(false).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "Hosted Linux namespaces, isolated Codex JSON-RPC peer and the matching CLI"]
+async fn orchestration_native_codex_delivers_once_to_the_first_accepted_thread_and_turn() {
+    exercise(true).await;
+}
+
+async fn exercise(codex: bool) {
+    let first_method = if codex {
+        "provider.item/commandExecution/requestApproval"
+    } else {
+        "provider.Read"
+    };
+    let second_method = if codex {
+        "provider.item/fileChange/requestApproval"
+    } else {
+        "provider.Read"
+    };
     assert_eq!(std::env::var("GITHUB_ACTIONS").as_deref(), Ok("true"));
     for revoke in [false, true] {
         let temp = crate::orchestration::store::snapshot::temporary(
@@ -97,7 +117,11 @@ async fn orchestration_native_acp_resident_recovers_missed_decisions_on_the_orig
         let program = root.join("resident.py");
         fs::write(
             &program,
-            include_bytes!("../../tests/fixtures/acp-resident-permission.py"),
+            if codex {
+                include_bytes!("../../tests/fixtures/codex-resident-permission.py").as_slice()
+            } else {
+                include_bytes!("../../tests/fixtures/acp-resident-permission.py").as_slice()
+            },
         )
         .unwrap();
         fs::set_permissions(&program, fs::Permissions::from_mode(0o700)).unwrap();
@@ -119,7 +143,10 @@ async fn orchestration_native_acp_resident_recovers_missed_decisions_on_the_orig
                     proxy_url: None,
                 },
             )
-            .with_provider_binaries(None, Some(program.to_str().unwrap().into())),
+            .with_provider_binaries(
+                codex.then(|| program.to_str().unwrap().into()),
+                (!codex).then(|| program.to_str().unwrap().into()),
+            ),
         );
         let task = host
             .commit(|s| {
@@ -128,7 +155,11 @@ async fn orchestration_native_acp_resident_recovers_missed_decisions_on_the_orig
                     "desktop-human",
                     &CreateRunParams {
                         project_id: project.into(),
-                        lead_agent: "ACP · Gemini".into(),
+                        lead_agent: if codex {
+                            "Codex".into()
+                        } else {
+                            "ACP · Gemini".into()
+                        },
                         base_ref: "main".into(),
                         objective: "Inspect native request handoff".into(),
                         policy_ref: None,
@@ -163,10 +194,16 @@ async fn orchestration_native_acp_resident_recovers_missed_decisions_on_the_orig
                 .unwrap();
             assert!(!view.tasks.to_string().contains("private-resident-session"));
             assert!(!view.tasks.to_string().contains("private-call"));
-            view.tasks[0]["acpResident"].clone()
+            assert!(!view.tasks.to_string().contains("private-turn"));
+            view.tasks[0][if codex {
+                "codexResident"
+            } else {
+                "acpResident"
+            }]
+            .clone()
         };
-        until(|| open(&host).is_some()).await;
-        let first = open(&host).unwrap();
+        until(|| open(&host, first_method).is_some()).await;
+        let first = open(&host, first_method).unwrap();
         let original = runtime
             .workers
             .lock()
@@ -216,8 +253,8 @@ async fn orchestration_native_acp_resident_recovers_missed_decisions_on_the_orig
                 0
             );
         } else {
-            until(|| open(&host).is_some()).await;
-            let second = open(&host).unwrap();
+            until(|| open(&host, second_method).is_some()).await;
+            let second = open(&host, second_method).unwrap();
             assert_ne!(first.0, second.0);
             assert!(runtime.owns_actor(&c.dispatch_id, &original).await);
             assert_eq!(status()["recovered"], 1);
@@ -248,7 +285,7 @@ async fn orchestration_native_acp_resident_recovers_missed_decisions_on_the_orig
                         |r| r.get::<_, i64>(0)
                     )
                     .unwrap(),
-                0
+                i64::from(codex)
             );
             assert!(runtime.owns_actor(&c.dispatch_id, &original).await);
             assert!(

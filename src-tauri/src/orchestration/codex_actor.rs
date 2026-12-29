@@ -39,7 +39,11 @@ pub struct CodexLaunchPlan {
     pub extra_env: Vec<(String, String)>,
 }
 
+#[path = "codex_resident.rs"]
+mod resident;
+
 struct OutboundFrame {
+    guard: Option<resident::Guard>,
     payload: String,
     written: Option<oneshot::Sender<()>>,
 }
@@ -49,11 +53,15 @@ impl OutboundFrame {
         Self {
             payload,
             written: None,
+            guard: None,
         }
     }
 
     async fn write(self, pipe: &mut (impl tokio::io::AsyncWrite + Unpin)) -> std::io::Result<()> {
         let send = async {
+            if let Some(check) = self.guard.as_deref() {
+                return super::actor_io::write_guarded_decision(pipe, &self.payload, check).await;
+            }
             pipe.write_all(self.payload.as_bytes()).await?;
             pipe.write_all(b"\n").await?;
             pipe.flush().await
@@ -78,23 +86,11 @@ async fn write_decision(
     tx: &mpsc::UnboundedSender<OutboundFrame>,
     payload: String,
 ) -> Result<(), OrchestrationError> {
-    let closed = || {
-        OrchestrationError::new(
-            ErrorCode::RuntimeUnavailable,
-            false,
-            "orch.error.codexWriterClosed",
-        )
-    };
-    let (written, receipt) = oneshot::channel();
-    tx.send(OutboundFrame {
-        payload,
-        written: Some(written),
-    })
-    .map_err(|_| closed())?;
-    receipt.await.map_err(|_| closed())
+    resident::send(tx, payload, None).await
 }
 
 struct SharedCodex {
+    connection: resident::Connection,
     thread_id: Option<String>,
     active_turn_id: Option<String>,
     pending_rpc: HashMap<u64, (String, oneshot::Sender<Result<Value, String>>)>,
@@ -117,6 +113,8 @@ pub struct CodexActor {
     model: Option<String>,
     child: Arc<Mutex<ActorProcess>>,
     control_tx: mpsc::UnboundedSender<OutboundFrame>,
+    #[cfg(target_os = "linux")]
+    pub(super) resident_answers: Mutex<()>,
     request_tx: mpsc::UnboundedSender<OutboundFrame>,
     events_tx: broadcast::Sender<AdapterEventEnvelope>,
     shared: Arc<StdMutex<SharedCodex>>,
@@ -190,6 +188,7 @@ impl CodexActor {
         let (request_tx, mut request_rx) = mpsc::unbounded_channel::<OutboundFrame>();
         let (events_tx, _) = broadcast::channel::<AdapterEventEnvelope>(256);
         let shared = Arc::new(StdMutex::new(SharedCodex {
+            connection: resident::Connection::new(),
             thread_id: None,
             active_turn_id: None,
             pending_rpc: HashMap::new(),
@@ -322,50 +321,16 @@ impl CodexActor {
                                     "item/commandExecution/requestApproval"
                                         | "item/fileChange/requestApproval"
                                 ) {
-                                    let id_str = id
-                                        .as_str()
-                                        .map(ToOwned::to_owned)
-                                        .unwrap_or_else(|| id.to_string());
-                                    let tool_call_id = params
-                                        .get("itemId")
-                                        .or_else(|| params.get("callId"))
-                                        .and_then(Value::as_str)
-                                        .map(ToOwned::to_owned);
-                                    {
-                                        let mut st =
+                                    let accepted = {
+                                        let mut state =
                                             r_shared.lock().unwrap_or_else(|e| e.into_inner());
-                                        // Native approvals are valid only for this thread and
-                                        // active turn, and only the two known response contracts.
-                                        if st.thread_id.as_deref().is_none_or(|thread| {
-                                            params["threadId"].as_str() != Some(thread)
-                                        }) || st.active_turn_id.as_deref().is_none_or(|turn| {
-                                            params["turnId"].as_str() != Some(turn)
-                                        }) || tool_call_id.as_deref().is_none_or(str::is_empty)
-                                            || st
-                                                .pending_permissions
-                                                .values()
-                                                .any(|pending| pending.raw_request_id == id)
-                                        {
-                                            let payload = json!({"jsonrpc":"2.0","id":id,"error":{"code":-32602,"message":"unbound or duplicate approval request"}}).to_string();
-                                            let _ = r_ctrl.send(OutboundFrame::new(payload));
-                                            continue;
-                                        }
-                                        let key = PermissionKey {
-                                            actor_generation: gen_id,
-                                            provider_request_id: id_str,
-                                            session_ref: st.thread_id.clone().unwrap_or_default(),
-                                            turn_ref: st.active_turn_id.clone(),
-                                            tool_call_id,
-                                        };
-                                        st.pending_permissions.insert(
-                                            key.clone(),
-                                            PendingPermission {
-                                                key,
-                                                raw_request_id: id.clone(),
-                                                tool_name: method.clone(),
-                                                tool_input: params,
-                                            },
-                                        );
+                                        resident::register(&mut state, gen_id, &id, &method, params)
+                                            .is_some()
+                                    };
+                                    if !accepted {
+                                        let payload = json!({"jsonrpc":"2.0","id":id,"error":{"code":-32602,"message":"unbound or duplicate approval request"}}).to_string();
+                                        let _ = r_ctrl.send(OutboundFrame::new(payload));
+                                        continue;
                                     }
                                     emit_codex(
                                         &r_shared,
@@ -443,6 +408,8 @@ impl CodexActor {
             model: plan.model.clone(),
             child: Arc::new(Mutex::new(child)),
             control_tx,
+            #[cfg(target_os = "linux")]
+            resident_answers: Mutex::new(()),
             request_tx,
             events_tx,
             shared,
@@ -518,6 +485,7 @@ impl CodexActor {
             .await?;
         let _ = self.control_tx.send(OutboundFrame {
             written: None,
+            guard: None,
             payload: json!({ "jsonrpc": "2.0", "method": "initialized", "params": {} }).to_string(),
         });
         let ver = res
@@ -664,6 +632,7 @@ impl CodexActor {
         }
         let _ = self.control_tx.send(OutboundFrame {
             written: None,
+            guard: None,
             payload: String::new(),
         });
         if let Some(mut h) = self.writer_task.lock().await.take() {

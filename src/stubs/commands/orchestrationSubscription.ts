@@ -38,6 +38,8 @@ export function subscriptionFixture(
   const evidence = ["1", "stale"].includes(new URLSearchParams(window.location.search).get("accountEvidence") ?? "")
     ? ["provider.accountEvidence"] : [];
   const fixture = new URLSearchParams(window.location.search).get("fleetFixture");
+  const codexResident = fixture === "codex-resident";
+  const approvalDelivery = codexResident || fixture === "acp-resident";
   const mac = fixture === "acp-macos";
   const textOnly = fixture === "acp-text" || mac;
   const workspace = textOnly && new URLSearchParams(location.search).get("workspace") === "1";
@@ -92,7 +94,7 @@ export function subscriptionFixture(
       : task);
   }
   if (fixture === "approval-queue") addDocumentReview(state.approvals);
-  const activeSlots = state.tasks.filter((t) => t.state === "running" || (fixture === "acp-resident" && t.id === "T-142")).length;
+  const activeSlots = state.tasks.filter((t) => t.state === "running" || (approvalDelivery && t.id === "T-142")).length;
   const snapshot: OrchestrationSubscriptionSnapshot = {
     subscriptionId: `sub-browser-${Date.now()}`,
     ...(fixture === "personal-mail" || fixture === "personal-ocr" || fixture === "wsl-list" ? { windowLabel: "main" } : {}),
@@ -122,7 +124,7 @@ export function subscriptionFixture(
     ...(recovery ? { windowLabel: "main", capabilities: ["run.plan", "run.tools", "acp.interrupt",
       ...(mixed || tree ? ["acp.cancel"] : [])] } : {}),
     ...(fixture === "acp-interrupt" ? { windowLabel: "main", capabilities: ["acp.interrupt"] } : {}),
-    ...(fixture === "acp-resident" ? { windowLabel: "main" } : {}),
+    ...(approvalDelivery ? { windowLabel: "main" } : {}),
     ...(fixture === "acp-background" ? { windowLabel: "main", capabilities: ["acp.cancel"] } : {}),
     ...(modelReview ? { windowLabel: "main", capabilities: ["run.plan", "run.tools", "model.review", "document.proposals",
       ...(fixture === "account-limits" ? ["provider.accounts", ...evidence] : []), ...(responsesReview ? ["model.responses"] : [])] } : {}),
@@ -184,10 +186,10 @@ export function subscriptionFixture(
       ...(fixture === "frozen-run" && task.id === "T-141"
         ? { state: "failed" as const, dispatchState: "fenced" as const, failureReason: "EXIT_UNVERIFIED" } : {}),
       slotHeld: task.state === "running",
-      ...(fixture === "acp-resident" && ["T-141", "T-142", "T-143"].includes(task.id) ? {
-        agentId: "ACP · Gemini", state: "running" as const, uiKind: "work" as const,
+      ...(approvalDelivery && ["T-141", "T-142", "T-143"].includes(task.id) ? {
+        agentId: codexResident ? "Codex" : "ACP · Gemini", state: "running" as const, uiKind: "work" as const,
         dispatchState: "active" as const, slotHeld: true, attemptCount: 1,
-        acpResident: {
+        [codexResident ? "codexResident" : "acpResident"]: {
           generation: state.generation, taskId: task.id, runId: task.runId, dispatchId: task.activeDispatchId!, attempt: 1,
           waiting: Number(task.id === "T-141"), recorded: Number(task.id === "T-141"),
           written: task.id === "T-142" ? 2 : 0, recovered: Number(task.id === "T-142"),
@@ -232,8 +234,8 @@ export function subscriptionFixture(
         lines,
       },
     })),
-    approvals: recovery || fixture === "acp-resident" || job || databaseReview || ptyReview || fixture === "acp-interrupt" ? [] : structuredClone(state.approvals),
-    questions: recovery || fixture === "acp-resident" || job || databaseReview || ptyReview || fixture === "acp-interrupt" ? [] : structuredClone(state.questions),
+    approvals: recovery || approvalDelivery || job || databaseReview || ptyReview || fixture === "acp-interrupt" ? [] : structuredClone(state.approvals),
+    questions: recovery || approvalDelivery || job || databaseReview || ptyReview || fixture === "acp-interrupt" ? [] : structuredClone(state.questions),
     settings: {
       personalMail: fixture === "personal-mail",
       personalDraft: fixture === "personal-mail" && new URLSearchParams(location.search).get("drafts") !== "off",

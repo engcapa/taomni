@@ -4550,6 +4550,10 @@
 - `[data-testid="fleet-acp-notice"]` — display [optional] — F-WS-6.fleet-acp-notice
 - `[data-testid="fleet-pty-plan"]` — display [optional] — F-WS-6.fleet-pty-plan
 - `[data-testid="fleet-approve-pty"]` — interactive [optional] — F-WS-6.fleet-approve-pty
+- `[data-testid="fleet-codex-resident"]` — display [optional] — F-WS-6.fleet-codex-resident
+- `[data-testid="fleet-codex-resident-recovered"]` — display [optional] — F-WS-6.fleet-codex-resident-recovered
+- `[data-testid="fleet-codex-resident-unknown"]` — display [optional] — F-WS-6.fleet-codex-resident-unknown
+- `[data-testid="fleet-codex-resident-blocked"]` — display [optional] — F-WS-6.fleet-codex-resident-blocked
 - `[data-testid="fleet-acp-resident"]` — display [optional] — F-WS-6.fleet-acp-resident
 - `[data-testid="fleet-acp-resident-recovered"]` — display [optional] — F-WS-6.fleet-acp-resident-recovered
 - `[data-testid="fleet-acp-resident-unknown"]` — display [optional] — F-WS-6.fleet-acp-resident-unknown

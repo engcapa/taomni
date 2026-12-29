@@ -1,4 +1,6 @@
 export const acpEN = {
+  codexResidentTitle: "Codex · Approval delivery",
+  codexResidentNote: "Only the original process and turn can receive a reply. Check task output for tool results. No decision is replayed after a disconnect.",
   acpResidentTitle: "ACP v1 · Resident session",
   acpResidentStatus: "Waiting for approval {waiting} · Decided, awaiting delivery {recorded} · Written to the original process {written}",
   acpResidentRecovery: "Of these, the supervisor recovered {count} from saved decisions.",
@@ -87,6 +89,8 @@ export const acpEN = {
 };
 
 export const acpZHCN: typeof acpEN = {
+  codexResidentTitle: "Codex · 审批交付",
+  codexResidentNote: "只有原始进程的当前回合可接收回复。工具执行结果请查看任务输出。断开后不会重放审批决定。",
   acpResidentTitle: "ACP v1 · 驻留会话",
   acpResidentStatus: "待审批 {waiting} · 已决定待送达 {recorded} · 已写入原进程 {written}",
   acpResidentRecovery: "监督程序已根据保存的决定向原进程补写了 {count} 条回复。",

@@ -24,6 +24,7 @@ interface Task {
   slotHeld?: boolean | null;
   planOnly?: boolean;
   acpResident?: ResidentDelivery;
+  codexResident?: ResidentDelivery;
   acpRecovery?: string;
   acpInterruption?: string;
 }
@@ -37,10 +38,14 @@ function residentAgent(id: string) {
 // Count recovery only after a pipe receipt. A new task attempt cannot
 // inherit the prior process's pending decisions or completion receipts.
 export function residentDelivery(task: Task, generation: string): ResidentDelivery | null {
-  const data = task.acpResident;
+  const codex = task.codexResident !== undefined;
+  if (codex && task.acpResident !== undefined) return null;
+  const data = codex ? task.codexResident : task.acpResident;
   if (!data || typeof data !== "object" || Array.isArray(data) || Object.keys(data).length !== 11
     || task.planOnly || task.acpRecovery !== undefined || task.acpInterruption !== undefined
-    || typeof task.agentId !== "string" || !residentAgent(task.agentId)
+    || typeof task.agentId !== "string" || !(codex
+      ? /^(?:codex|openai codex|codex[:-].+|gpt-5.*|o[34].*)$/i.test(task.agentId.trim())
+      : residentAgent(task.agentId))
     || !generation || generation !== data.generation || !data.runId || data.runId !== task.runId
     || !data.taskId || data.taskId !== task.id || typeof data.dispatchId !== "string" || !data.dispatchId.trim()
     || !Number.isSafeInteger(data.attempt) || data.attempt !== task.attemptCount || data.attempt < 1) return null;

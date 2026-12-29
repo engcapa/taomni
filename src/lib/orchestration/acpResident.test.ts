@@ -43,3 +43,17 @@ it("keeps final receipts visible without implying that a session can reopen", ()
   expect(residentDelivery({ ...terminal, attemptCount: 3 }, "profile")).toBeNull();
   expect(residentDelivery({ ...terminal, activeDispatchId: "other" }, "profile")).toBeNull();
 });
+
+it("keeps Codex delivery bound to the original task attempt and refuses combined adapter summaries", () => {
+  const codex = { ...task, acpResident: undefined, agentId: "Codex", codexResident: data };
+  for (const agentId of ["Codex", "codex:example", "openai codex", "gpt-5-codex", "o3"]) {
+    expect(residentDelivery({ ...codex, agentId }, "profile")).toEqual(data);
+  }
+  for (const change of [
+    { agentId: "Claude Code" }, { agentId: "ACP · Gemini" }, { agentId: "acp-v2" }, { agentId: "pty:codex" },
+    { acpResident: data }, { acpInterruption: "available" }, { acpRecovery: "reconnected" },
+    { slotHeld: false }, { state: "failed" }, { activeDispatchId: "new" }, { attemptCount: 3 },
+    { codexResident: { ...data, recovered: 3 } }, { codexResident: { ...data, requestId: 7 } },
+    { codexResident: { ...data, turn: "never display" } }, { codexResident: { ...data, generation: "other" } },
+  ]) expect(residentDelivery({ ...codex, ...change }, "profile")).toBeNull();
+});

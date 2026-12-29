@@ -18,8 +18,10 @@ struct Pending {
 
 impl Fixture {
     fn seed(s: &mut OrchestrationStore) -> Self {
+        Self::seed_for(s, "ACP · Gemini")
+    }
+    fn seed_for(s: &mut OrchestrationStore, agent: &str) -> Self {
         let now = now_ms();
-        let agent = "ACP · Gemini";
         let (run, _) = s
             .create_run(
                 "desktop-human",
@@ -55,6 +57,7 @@ impl Fixture {
                 agent: agent.into(),
                 session: "private-session".into(),
                 physical: "original-process".into(),
+                codex_turn: None,
                 instance: "writer".into(),
                 vault: 4,
                 cli: [1; 32],
@@ -64,7 +67,6 @@ impl Fixture {
         }
     }
     fn open(&self, s: &mut OrchestrationStore, request_no: i64) -> Result<Pending> {
-        let c = &self.origin.claim;
         let request = PendingPermission {
             key: PermissionKey {
                 actor_generation: 1,
@@ -78,16 +80,24 @@ impl Fixture {
             tool_input: json!({"private":"never-project","sessionId":self.origin.session,
                 "toolCall":{"toolCallId":format!("call-{request_no}")}}),
         };
+        self.open_request(s, request)
+    }
+    fn open_request(
+        &self,
+        s: &mut OrchestrationStore,
+        request: PendingPermission,
+    ) -> Result<Pending> {
+        let c = &self.origin.claim;
         let plan = OperationPlan {
             run_id: c.run_id.clone(),
             task_id: c.task_id.clone(),
             dispatch_id: c.dispatch_id.clone(),
-            target_id: "Read".into(),
-            command: "provider.Read".into(),
+            target_id: request.tool_name.clone(),
+            command: format!("provider.{}", request.tool_name),
             canonical_args: provider_permission_args(&request),
             person_only: false,
             owner_label: "main".into(),
-            preview: json!({"summary":"Read","branch":"main"}),
+            preview: json!({"summary":request.tool_name,"branch":"main"}),
             expires_at_ms: Some(self.now + 60_000),
         };
         let (id, hash, _) = s.create_approval(&plan, self.now)?;
@@ -470,3 +480,6 @@ fn r501_resident_follow_up_stays_on_the_original_committed_session_and_epoch() {
 
 #[path = "resident_watch_tests.rs"]
 mod watch_tests;
+
+#[path = "resident_codex_tests.rs"]
+mod codex;

@@ -76,10 +76,15 @@ describe("Fleet command and draft ownership", () => {
     invoke.mockResolvedValueOnce(denied);
     click("fleet-question-submit");
     expect(await screen.findByRole("alert")).toHaveTextContent("Revision conflict");
+    // The store publishes the conflict before the editor's finally block
+    // releases its busy state. Retry only after the control is operable.
+    await waitFor(() => expect(byId("fleet-question-submit")).toBeEnabled());
     expect(byId("fleet-question-input")).toHaveValue("  Keep 24h  ");
-    click("fleet-question-submit");
-    expect(await screen.findByTestId("fleet-question-answered")).toHaveTextContent("Keep 24h");
     const target = { questionId: "q-142", dispatchId: "disp-142", revision: "1", body: "Keep 24h" };
+    expect(requests("question.answer")).toEqual([target]);
+    click("fleet-question-submit");
+    expect(requests("question.answer")).toEqual([target, target]);
+    expect(await screen.findByTestId("fleet-question-answered")).toHaveTextContent("Keep 24h");
     expect(requests("question.answer")).toEqual([target, target]);
     expect(screen.queryByRole("alert")).toBeNull();
   });

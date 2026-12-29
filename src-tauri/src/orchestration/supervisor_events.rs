@@ -243,6 +243,44 @@ impl OrchestrationSupervisor {
                 })?;
                 Ok((false, None))
             }
+            #[cfg(target_os = "linux")]
+            AdapterEvent::CodexRequestCleared {
+                request_id,
+                item_id,
+            } if self.managed && matches!(actor, WorkerActor::Codex(_)) => {
+                let Some(turn) = env.turn_ref.as_deref() else {
+                    return Err(stale_actor_event());
+                };
+                let mut workers = self.workers.lock().await;
+                let Some(worker) = workers.get_mut(dispatch_id).filter(|w| {
+                    w.actor.same_actor(actor)
+                        && w.claim.epoch == event_epoch
+                        && w.pending_resume.is_none()
+                }) else {
+                    return Ok((false, None));
+                };
+                let entry = worker
+                    .approval_keys
+                    .iter()
+                    .find(|(_, key)| {
+                        key.actor_generation == env.context_generation
+                            && key.session_ref == env.session_ref
+                            && key.turn_ref.as_deref() == Some(turn)
+                            && key.provider_request_id == request_id
+                            && key.tool_call_id.as_deref() == Some(item_id.as_str())
+                    })
+                    .map(|(id, _)| id.clone());
+                if let Some(id) = entry {
+                    let cleared = self.service().commit(|s| {
+                        ensure_current_event(s, dispatch_id, event_epoch)?;
+                        super::supervisor::resident::withdraw_codex(s, &worker.claim, &id, now_ms())
+                    })?;
+                    if cleared {
+                        worker.approval_keys.remove(&id);
+                    }
+                }
+                Ok((false, None))
+            }
             AdapterEvent::RequiresAction { .. } => {
                 self.sync_pending_permissions(dispatch_id, owner_label)
                     .await?;

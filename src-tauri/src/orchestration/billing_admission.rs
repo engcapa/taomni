@@ -10,6 +10,10 @@ use rusqlite::{OptionalExtension, params};
 use sha2::{Digest, Sha256};
 use std::cell::RefCell;
 
+#[cfg(target_os = "linux")]
+#[path = "resident_codex_login.rs"]
+mod resident;
+
 type Result<T> = std::result::Result<T, OrchestrationError>;
 
 /// Only the PTY review path can construct an ApprovedInput. A turn label

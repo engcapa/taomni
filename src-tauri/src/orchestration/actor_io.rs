@@ -14,6 +14,44 @@ pub const MAX_STDERR_BYTES: usize = 16 * 1024;
 pub const MAX_STDOUT_LINE_BYTES: usize = 4 * 1024 * 1024;
 pub const DEFAULT_STOP_GRACE_MS: u64 = 1_500;
 
+/// The receiving process may parse an unterminated last line at EOF.
+/// Keep the outer brace until the live request is still admissible on
+/// the *writable* poll. A failed writer must be closed, never reused.
+pub(super) async fn write_guarded_decision(
+    pipe: &mut (impl tokio::io::AsyncWrite + Unpin),
+    payload: &str,
+    current: &(dyn Fn() -> bool + Send + Sync),
+) -> std::io::Result<()> {
+    use std::io::ErrorKind;
+    use std::pin::Pin;
+    use std::task::Poll;
+    use tokio::io::AsyncWriteExt;
+
+    let head = payload
+        .strip_suffix('}')
+        .filter(|text| text.starts_with('{') && !text.contains(['\r', '\n']))
+        .ok_or(ErrorKind::InvalidData)?;
+    if !current() {
+        return Err(ErrorKind::PermissionDenied.into());
+    }
+    pipe.write_all(head.as_bytes()).await?;
+    let mut remaining = b"}\n".as_slice();
+    while !remaining.is_empty() {
+        let written = std::future::poll_fn(|cx| {
+            if !current() {
+                return Poll::Ready(Err(ErrorKind::PermissionDenied.into()));
+            }
+            tokio::io::AsyncWrite::poll_write(Pin::new(&mut *pipe), cx, remaining)
+        })
+        .await?;
+        if written == 0 {
+            return Err(ErrorKind::WriteZero.into());
+        }
+        remaining = &remaining[written..];
+    }
+    pipe.flush().await
+}
+
 /// Exact binding key for a provider-native permission request (§5.1).
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

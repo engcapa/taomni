@@ -25,6 +25,7 @@ pub(crate) fn is_main_only_event(event: &OrchestrationEvent) -> bool {
             | "dispatch.acp_interrupt"
             | "dispatch.acp_foreground"
             | "dispatch.acp_resident_permission"
+            | "dispatch.codex_resident_permission"
             | "domain.personal.read"
             | "domain.personal.draft"
             | "domain.personal.ocr"

@@ -26,6 +26,26 @@ pub(super) fn handle_codex_notification(
         }
     }
     match method {
+        "serverRequest/resolved" => {
+            let mut st = shared.lock().unwrap_or_else(|e| e.into_inner());
+            let Some(key) = resident::resolved(&mut st, params) else {
+                return;
+            };
+            let Some(item_id) = key.tool_call_id else {
+                return;
+            };
+            let _ = events_tx.send(AdapterEventEnvelope {
+                attempt_epoch: epoch,
+                context_generation: gen_id,
+                session_ref: key.session_ref,
+                turn_ref: key.turn_ref,
+                source_seq: st.next_seq(),
+                event: AdapterEvent::CodexRequestCleared {
+                    request_id: key.provider_request_id,
+                    item_id,
+                },
+            });
+        }
         "turn/completed" => {
             let status = params
                 .pointer("/turn/status")

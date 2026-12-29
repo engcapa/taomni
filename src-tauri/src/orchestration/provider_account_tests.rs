@@ -272,3 +272,135 @@ mod rotation;
 
 #[path = "provider_account_evidence_tests.rs"]
 mod evidence_tests;
+
+#[tokio::test(flavor = "current_thread")]
+async fn r551_signed_codex_responder_requires_the_bound_dispatch_turn_and_unchanged_login() {
+    let temp = tempfile::tempdir().unwrap();
+    let profile = temp.path().canonicalize().unwrap();
+    let f = Fixture::new();
+    trust::TEST_ISSUERS.with(|config| {
+        let mut values: Value = serde_json::from_str(config.borrow().as_ref().unwrap()).unwrap();
+        values[0]["provider"] = json!("codex");
+        *config.borrow_mut() = Some(values.to_string());
+    });
+    let mut identity = f.identity();
+    identity["provider"] = json!("codex");
+    let mut dir = profile.clone();
+    for part in ["provider-login", "codex"] {
+        dir.push(part);
+        ensure_private_directory(&dir).unwrap();
+    }
+    let bytes = b"dedicated-only-test-data";
+    let cert = json!({"identity":identity,"credentialSha256":hex::encode(Sha256::digest(bytes)),
+        "validFromMs":0,"validUntilMs":i64::MAX});
+    write_private_file(&dir.join("credential.json"), bytes).unwrap();
+    write_private_file(
+        &dir.join("credential.proof.json"),
+        f.sign(trust::IDENTITY_DOMAIN, &cert).as_bytes(),
+    )
+    .unwrap();
+    let host = OrchestrationService::open_persistent(&profile, "g").unwrap();
+    let now = now_ms();
+    let (claim, pin) = host
+        .commit(|s| {
+            let (run, _) = s.create_run(
+                "desktop-human",
+                &CreateRunParams {
+                    project_id: "p".into(),
+                    base_ref: "main".into(),
+                    objective: "test".into(),
+                    lead_agent: "Codex".into(),
+                    policy_ref: None,
+                },
+                now,
+            )?;
+            s.create_task(
+                &CreateTaskParams {
+                    run_id: run,
+                    title: "read".into(),
+                    agent_id: "Codex".into(),
+                    parent_task_id: None,
+                    depends_on: vec![],
+                    branch: None,
+                    requested_scope: vec!["worktree:read".into()],
+                    spec: json!({"planOnly":false,"approvedBy":"desktop-human","approvedAtMs":now}),
+                },
+                now,
+            )?;
+            let (claim, pin) = gate::claim(s, true, now)?.unwrap();
+            s.mark_dispatch_active(&claim.dispatch_id, now)?;
+            Ok((claim, pin.unwrap()))
+        })
+        .unwrap();
+    let id = &claim.dispatch_id;
+    let program = std::env::current_exe().unwrap();
+    let home = gate::launch(Some(pin.clone()), async {
+        prepare(&HomeContext {
+            profile: &profile,
+            dispatch: id,
+            generation: "g",
+            provider: "codex",
+            program: &program,
+            worktree: &profile,
+            read_only: true,
+            network: false,
+            resume: false,
+        })
+        .unwrap()
+    })
+    .await;
+    let active = current_billing_identity(&profile, id, "codex", "g", now)
+        .unwrap()
+        .unwrap();
+    let verify = || {
+        host.store_guard().unwrap().verify_codex_resident_login(
+            id,
+            claim.epoch,
+            Some(&pin),
+            now_ms(),
+        )
+    };
+    assert!(verify().is_err());
+    host.commit(|s|{
+        s.bind_billing_identity(id,"codex","original",Some(&active),now)?;
+        s.conn.execute("INSERT INTO sessions(id,dispatch_id,provider,version,profile_ref,native_session_ref,
+            workspace_identity,context_generation,submission,foreground_state,liveness,updated_at)
+           VALUES('sess-'||?1,?1,'codex','live','default','original','worktree',?2,'accepted','running','live',?3)",
+            rusqlite::params![id,claim.epoch,now]).unwrap();
+        Ok(())
+    }).unwrap();
+    verify().unwrap();
+    {
+        let store = host.store_guard().unwrap();
+        assert!(
+            store
+                .verify_codex_resident_login(id, claim.epoch, None, now)
+                .is_err()
+        );
+        assert!(
+            store
+                .verify_codex_resident_login(id, claim.epoch + 1, Some(&pin), now)
+                .is_err()
+        );
+        store
+            .conn
+            .execute("UPDATE sessions SET native_session_ref='replacement'", [])
+            .unwrap();
+        assert!(
+            store
+                .verify_codex_resident_login(id, claim.epoch, Some(&pin), now)
+                .is_err()
+        );
+        store
+            .conn
+            .execute("UPDATE sessions SET native_session_ref='original'", [])
+            .unwrap();
+    }
+    verify().unwrap();
+    std::fs::write(home.join(".codex/auth.json"), b"a later login").unwrap();
+    assert!(verify().is_err());
+    std::fs::write(home.join(".codex/auth.json"), bytes).unwrap();
+    verify().unwrap();
+    f.pin(true);
+    assert!(verify().is_err());
+}

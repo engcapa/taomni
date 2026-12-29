@@ -2,6 +2,8 @@
 //! prompt acknowledgement, native request payload or plaintext session
 //! identifier is inferred or stored by this bridge.
 use super::*;
+#[path = "resident_codex_origin.rs"]
+mod codex;
 use crate::orchestration::approval::compute_preview_hash;
 use rusqlite::OptionalExtension;
 use serde::{Deserialize, Serialize};
@@ -36,6 +38,8 @@ pub(super) struct Envelope {
     args_hash: String,
     #[serde(default)]
     pub acp_resident: Option<Link>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub codex_resident: Option<Link>,
 }
 
 fn hash(bytes: &[u8]) -> String {
@@ -45,6 +49,18 @@ fn hash(bytes: &[u8]) -> String {
 impl Envelope {
     fn parse(raw: &str) -> Result<Self> {
         serde_json::from_str(raw).map_err(|_| stale())
+    }
+    fn link(&self) -> Result<&Link> {
+        match (&self.acp_resident, &self.codex_resident) {
+            (Some(v), None) | (None, Some(v)) => Ok(v),
+            _ => Err(stale()),
+        }
+    }
+    fn link_mut(&mut self) -> Result<&mut Link> {
+        match (&mut self.acp_resident, &mut self.codex_resident) {
+            (Some(v), None) | (None, Some(v)) => Ok(v),
+            _ => Err(stale()),
+        }
     }
     fn validate(&self, target: &str, args: &Value) -> Result<()> {
         if self.command != format!("provider.{target}")
@@ -63,6 +79,7 @@ pub(super) struct Origin {
     pub agent: String,
     pub session: String,
     pub physical: String,
+    pub codex_turn: Option<String>,
     pub instance: String,
     pub vault: u64,
     pub cli: [u8; 32],
@@ -79,6 +96,15 @@ impl Origin {
         expiry: i64,
     ) -> Result<String> {
         let c = &self.claim;
+        let provider = if self.codex_turn.is_some() {
+            "codex"
+        } else {
+            "acp"
+        };
+        if crate::orchestration::usage_ledger::canonical_provider_instance(&self.agent) != provider
+        {
+            return Err(stale());
+        }
         // On the first v1 prompt there is no PromptAccepted until the
         // final response. The live request proves a waiting responder,
         // not an accepted prompt. Resident follow-ups also require the
@@ -100,12 +126,12 @@ impl Origin {
                AND (w.id IS NULL OR (w.quarantined=0 AND w.task_id=t.id AND w.run_id=r.id))
                AND (SELECT COUNT(*) FROM worktrees WHERE owner_dispatch_id=d.id)<=1
                AND NOT EXISTS(SELECT 1 FROM sessions a WHERE a.dispatch_id=d.id AND
-                 (a.id!='sess-'||d.id OR a.provider!='acp' OR a.native_session_ref IS NOT ?7
+                 (a.id!='sess-'||d.id OR a.provider!=?8 OR a.native_session_ref IS NOT ?7
                   OR a.liveness!='live' OR a.context_generation<1 OR a.context_generation NOT IN (?4,?4-1)
                   OR a.foreground_state NOT IN ('running','idle')))
                AND (?4=1 OR EXISTS(SELECT 1 FROM sessions a WHERE a.dispatch_id=d.id
                  AND a.native_session_ref=?7 AND a.submission='accepted'))",
-            params![c.dispatch_id,c.task_id,c.run_id,c.epoch,c.attempt_seq,self.agent,self.session],
+            params![c.dispatch_id,c.task_id,c.run_id,c.epoch,c.attempt_seq,self.agent,self.session,provider],
             |row|row.get(0),
         ).map_err(|_|stale())?;
         if self.instance.is_empty()
@@ -118,8 +144,17 @@ impl Origin {
         {
             return Err(stale());
         }
+        let domain = if let Some(turn) = &self.codex_turn {
+            json!([
+                "taomni.codex.resident.permission.v1",
+                turn,
+                codex::accepted(s, c, &self.session, turn)?
+            ])
+        } else {
+            json!("taomni.acp.resident.permission.v1")
+        };
         let data = json!([
-            "taomni.acp.resident.permission.v1",
+            domain,
             s.generation(),
             self.instance,
             self.vault,
@@ -150,7 +185,7 @@ fn write(
     prior: &str,
     binding: &Envelope,
 ) -> Result<String> {
-    let link = binding.acp_resident.as_ref().ok_or_else(stale)?;
+    let link = binding.link()?;
     let raw = serde_json::to_string(binding).map_err(|_| stale())?;
     let updated=s.conn.execute(
         "UPDATE approvals SET action_binding_json=?1 WHERE id=?2 AND dispatch_id=?3 AND task_id=?4
@@ -160,7 +195,12 @@ fn write(
     if updated != 1 {
         return Err(stale());
     }
-    s.append_event(Some(&c.run_id),&c.dispatch_id,c.epoch,"dispatch.acp_resident_permission",
+    let event = if binding.codex_resident.is_some() {
+        "dispatch.codex_resident_permission"
+    } else {
+        "dispatch.acp_resident_permission"
+    };
+    s.append_event(Some(&c.run_id),&c.dispatch_id,c.epoch,event,
         &json!({"taskId":c.task_id,"dispatchId":c.dispatch_id,"phase":link.phase,"recovered":link.recovered}),link.at)
         .map_err(|_|stale())?;
     Ok(raw)
@@ -181,10 +221,24 @@ pub(super) fn attach(
     let expiry = plan.expires_at_ms.ok_or_else(stale)?;
     let mut binding = Envelope::parse(&raw)?;
     binding.validate(&plan.target_id, &plan.canonical_args)?;
-    if now >= expiry || binding.acp_resident.is_some() {
+    if now >= expiry || binding.acp_resident.is_some() || binding.codex_resident.is_some() {
         return Err(stale());
     }
-    binding.acp_resident = Some(Link {
+    let slot = if let Some(turn) = &origin.codex_turn {
+        if !matches!(
+            plan.target_id.as_str(),
+            "item/fileChange/requestApproval" | "item/commandExecution/requestApproval"
+        ) || plan.canonical_args["turn"].as_str() != Some(turn.as_str())
+            || plan.canonical_args["input"]["turnId"].as_str() != Some(turn.as_str())
+            || plan.canonical_args["input"]["threadId"] != origin.session
+        {
+            return Err(stale());
+        }
+        &mut binding.codex_resident
+    } else {
+        &mut binding.acp_resident
+    };
+    *slot = Some(Link {
         generation: s.generation().into(),
         origin: origin.fingerprint(s, id, &compute_preview_hash(plan), created, expiry)?,
         phase: Phase::Waiting,
@@ -301,7 +355,15 @@ impl Decision {
         let args = provider_permission_args(p);
         let binding = Envelope::parse(&self.raw)?;
         binding.validate(&p.tool_name, &args)?;
-        let marker = binding.acp_resident.as_ref().ok_or_else(stale)?;
+        let marker = binding.link()?;
+        if binding.codex_resident.is_some() != origin.codex_turn.is_some()
+            || origin
+                .codex_turn
+                .as_ref()
+                .is_some_and(|turn| Some(turn) != p.key.turn_ref.as_ref())
+        {
+            return Err(stale());
+        }
         let preview: Value = serde_json::from_str(&self.preview).map_err(|_| stale())?;
         let plan = OperationPlan {
             run_id: origin.claim.run_id.clone(),
@@ -354,7 +416,8 @@ pub(super) fn begin(
     }
     let row = Decision::get(s, origin, id, p)?;
     let (mut binding, seq, allow) = row.verify(s, origin, id, p, now)?;
-    let marker = binding.acp_resident.as_mut().ok_or_else(stale)?;
+    let command = binding.command.clone();
+    let marker = binding.link_mut()?;
     let recovered = match source {
         Source::Live(value) if value == allow => false,
         Source::Ledger(expected)
@@ -377,7 +440,7 @@ pub(super) fn begin(
     if allow {
         s.consume_approval_bound(
             id,
-            &binding.command,
+            &command,
             &p.tool_name,
             &provider_permission_args(p),
             Some(&origin.claim.dispatch_id),
@@ -456,7 +519,7 @@ impl Sending {
         now: i64,
     ) -> Result<()> {
         let mut binding = Envelope::parse(&self.raw)?;
-        let marker = binding.acp_resident.as_mut().ok_or_else(stale)?;
+        let marker = binding.link_mut()?;
         if marker.phase != Phase::Writing || marker.decision != Some(self.seq) {
             return Err(stale());
         }
@@ -483,7 +546,7 @@ pub(super) fn block(
         .map_err(|_| stale())?;
     let Some(raw) = raw else { return Ok(()) };
     let mut binding = Envelope::parse(&raw)?;
-    let marker = binding.acp_resident.as_mut().ok_or_else(stale)?;
+    let marker = binding.link_mut()?;
     if marker.phase != Phase::Waiting || marker.generation != s.generation() {
         return Err(stale());
     }

@@ -1,9 +1,8 @@
 //! Recover a missed provider decision only for the exact responder on
-//! the same resident ACP v1 transport. No hibernation or process restart.
+//! the same live ACP v1 or Codex transport. No hibernation or process restart.
 use super::*;
 use crate::orchestration::{
-    acp_actor::AcpActor, launch_admission::COMMAND, store::OrchestrationStore,
-    supervisor_lease::PublishedLease,
+    launch_admission::COMMAND, store::OrchestrationStore, supervisor_lease::PublishedLease,
 };
 use serde_json::Value;
 #[cfg(test)]
@@ -18,6 +17,34 @@ mod record;
 mod tests;
 #[path = "resident_watch.rs"]
 pub(in crate::orchestration) mod watch;
+
+pub(in crate::orchestration) fn withdraw_codex(
+    s: &mut OrchestrationStore,
+    claim: &ClaimedDispatch,
+    id: &str,
+    now: i64,
+) -> Result<bool> {
+    // A notification can be a reply receipt or a cancellation. Never
+    // turn it into successful delivery or overwrite an in-flight receipt.
+    if s.conn.is_autocommit() {
+        return Err(stale());
+    }
+    let n=s.conn.execute(
+        "UPDATE approvals SET state='expired',version=version+1,canonical_args_json=NULL
+           WHERE id=?1 AND dispatch_id=?2 AND task_id=?3 AND run_id=?4
+           AND request_binding=CAST(?5 AS TEXT) AND consumed_at IS NULL
+           AND state IN ('open','allowed','denied') AND command IN
+             ('provider.item/commandExecution/requestApproval','provider.item/fileChange/requestApproval')
+           AND json_extract(action_binding_json,'$.codexResident.phase')='waiting'
+           AND json_extract(action_binding_json,'$.codexResident.generation')=?6
+           AND json_extract(action_binding_json,'$.acpResident') IS NULL",
+        params![id,claim.dispatch_id,claim.task_id,claim.run_id,claim.epoch,s.generation()]
+    ).map_err(|_|stale())?;
+    if n == 1 {
+        record::block(s, claim, id, now)?;
+    }
+    Ok(n == 1)
+}
 
 type Result<T> = std::result::Result<T, OrchestrationError>;
 
@@ -36,7 +63,12 @@ fn stale() -> OrchestrationError {
 }
 
 pub(super) fn supported(runtime: &OrchestrationSupervisor, worker: &ActiveWorker) -> bool {
-    runtime.managed && matches!(&worker.actor,WorkerActor::Acp(actor) if actor.resident_only())
+    runtime.managed
+        && match &worker.actor {
+            WorkerActor::Acp(actor) => actor.resident_only(),
+            WorkerActor::Codex(_) => true,
+            _ => false,
+        }
 }
 
 fn context(
@@ -45,10 +77,17 @@ fn context(
     worker: &ActiveWorker,
     request: &PendingPermission,
 ) -> Result<(record::Origin, i64)> {
-    let WorkerActor::Acp(actor) = &worker.actor else {
-        return Err(stale());
+    let (physical, codex_turn) = match &worker.actor {
+        WorkerActor::Acp(actor) if actor.resident_only() => {
+            (actor.resident_identity(request)?, None)
+        }
+        WorkerActor::Codex(actor) => (
+            actor.resident_identity(request)?,
+            Some(request.key.turn_ref.clone().ok_or_else(stale)?),
+        ),
+        _ => return Err(stale()),
     };
-    if worker.pending_resume.is_some() || !actor.resident_only() {
+    if worker.pending_resume.is_some() {
         return Err(stale());
     }
     let file = worker.lease_file.as_ref().ok_or_else(stale)?;
@@ -59,7 +98,8 @@ fn context(
         record::Origin {
             claim: worker.claim.clone(),
             agent: worker.agent_id.clone(),
-            physical: actor.resident_identity(request)?,
+            physical,
+            codex_turn,
             instance: host.instance_id().into(),
             session: request.key.session_ref.clone(),
             vault: owner.resident_vault(),
@@ -187,7 +227,7 @@ impl Delivery {
         })
     }
 
-    // Executed by the actual ACP writer after any queue delay. Do not
+    // Executed by the actual native writer after any queue delay. Do not
     // retain a database or Vault lock over a potentially blocked pipe.
     fn admitted(&self) -> Result<()> {
         let host = &self.host;
@@ -203,16 +243,24 @@ impl Delivery {
         self.sending.validate(&s, o, &self.id, &self.request, now)
     }
 
-    async fn send(self: Arc<Self>, actor: &Arc<AcpActor>) -> Result<()> {
+    async fn send(self: Arc<Self>, actor: &WorkerActor) -> Result<()> {
         let check = self.clone();
-        let result = actor
-            .answer_resident(
-                self.request.clone(),
-                self.origin.physical.clone(),
-                self.sending.allow,
-                move || check.admitted().is_ok(),
-            )
-            .await;
+        let request = self.request.clone();
+        let connection = self.origin.physical.clone();
+        let allow = self.sending.allow;
+        let result = match actor {
+            WorkerActor::Acp(actor) => {
+                actor
+                    .answer_resident(request, connection, allow, move || check.admitted().is_ok())
+                    .await
+            }
+            WorkerActor::Codex(actor) => {
+                actor
+                    .answer_resident(request, connection, allow, move || check.admitted().is_ok())
+                    .await
+            }
+            _ => Err(stale()),
+        };
         // A lost receipt leaves Writing visible as uncertain. Consumption
         // already committed, so neither a lag nor a restart can resend it.
         self.host.commit(|s| {
@@ -235,13 +283,15 @@ pub(in crate::orchestration) async fn deliver(
         let worker = workers.get(dispatch).ok_or_else(stale)?;
         Candidate::capture(runtime, worker, id, expected)?
     };
-    let WorkerActor::Acp(actor) = &candidate.actor else {
-        return Err(stale());
-    };
+    let actor = &candidate.actor;
     // A delayed writer must not pin the global worker table. Serialize the
     // live and ledger paths on this physical actor and recheck after the
     // wait. Keep the original key registered until the outcome is known.
-    let _answer = actor.resident_answers.lock().await;
+    let _answer = match actor {
+        WorkerActor::Acp(a) => a.resident_answers.lock().await,
+        WorkerActor::Codex(a) => a.resident_answers.lock().await,
+        _ => return Err(stale()),
+    };
     let checked = candidate.verify(runtime);
     let reserved = {
         let workers = runtime.workers.lock().await;
@@ -267,7 +317,11 @@ pub(in crate::orchestration) async fn deliver(
             .pending_permissions()
             .iter()
             .any(|p| p.key == candidate.key)
-            || !actor.transport_live()
+            || !match actor {
+                WorkerActor::Acp(a) => a.transport_live(),
+                WorkerActor::Codex(a) => a.transport_live(),
+                _ => false,
+            }
             || matches!(&result,Err(e) if e.code==ErrorCode::EffectUnknown));
     // Preserve the key until the failing worker has actually been
     // fenced. A queued event must not reopen the same native RPC.

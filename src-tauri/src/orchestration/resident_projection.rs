@@ -62,37 +62,52 @@ impl OrchestrationStore {
             "SELECT a.task_id,a.dispatch_id,d.attempt_seq,a.state,a.consumed_at IS NOT NULL,
                 (t.active_dispatch_id=d.id AND a.request_binding=CAST(d.epoch AS TEXT)
                     AND d.state='active' AND d.fenced_at IS NULL AND d.slot_held=1
-                    AND r.state='active' AND a.expires_at>?1),a.action_binding_json,a.run_id
+                    AND r.state='active' AND a.expires_at>?1),a.action_binding_json,a.run_id,d.agent_id
              FROM approvals a JOIN dispatches d ON d.id=a.dispatch_id AND d.task_id=a.task_id
              JOIN tasks t ON t.id=d.task_id AND t.attempt_count=d.attempt_seq AND t.agent_id=d.agent_id
              JOIN runs r ON r.id=t.run_id AND r.id=a.run_id
              WHERE a.command GLOB 'provider.*' AND (t.active_dispatch_id IS NULL OR t.active_dispatch_id=d.id)
                AND CASE WHEN json_valid(a.action_binding_json)
-                 THEN json_extract(a.action_binding_json,'$.acpResident.generation')=?2 ELSE 0 END"
+                 THEN json_extract(a.action_binding_json,'$.acpResident.generation')=?2
+                   OR json_extract(a.action_binding_json,'$.codexResident.generation')=?2 ELSE 0 END"
         ).map_err(|_|stale())?;
         let mut rows = statement
             .query(params![now_ms(), self.generation()])
             .map_err(|_| stale())?;
-        let mut groups: HashMap<String, Summary> = HashMap::new();
+        let mut groups: HashMap<String, (bool, Summary)> = HashMap::new();
         while let Some(row) = rows.next().map_err(|_| stale())? {
             let raw: String = row.get(6).map_err(|_| stale())?;
-            let Some(link) = serde_json::from_str::<Envelope>(&raw)
-                .ok()
-                .and_then(|v| v.acp_resident)
-            else {
+            let Ok(binding) = serde_json::from_str::<Envelope>(&raw) else {
                 continue;
+            };
+            let provider = crate::orchestration::usage_ledger::canonical_provider_instance(
+                &row.get::<_, String>(8).map_err(|_| stale())?,
+            );
+            let (codex, link) = match (
+                provider.as_str(),
+                binding.acp_resident,
+                binding.codex_resident,
+            ) {
+                ("acp", Some(link), None) => (false, link),
+                ("codex", None, Some(link)) => (true, link),
+                _ => continue,
             };
             let id: String = row.get(0).map_err(|_| stale())?;
             let dispatch_id: String = row.get(1).map_err(|_| stale())?;
             let attempt: i64 = row.get(2).map_err(|_| stale())?;
             let run_id: String = row.get(7).map_err(|_| stale())?;
-            let data = groups.entry(id.clone()).or_insert_with(|| Summary {
-                generation: self.generation().into(),
-                task_id: id,
-                run_id,
-                dispatch_id,
-                attempt,
-                ..Default::default()
+            let (_, data) = groups.entry(id.clone()).or_insert_with(|| {
+                (
+                    codex,
+                    Summary {
+                        generation: self.generation().into(),
+                        task_id: id,
+                        run_id,
+                        dispatch_id,
+                        attempt,
+                        ..Default::default()
+                    },
+                )
             });
             data.observe(
                 link,
@@ -102,8 +117,12 @@ impl OrchestrationStore {
             )?;
         }
         for task in tasks {
-            if let Some(data) = task["id"].as_str().and_then(|id| groups.remove(id)) {
-                task["acpResident"] = json!(data);
+            if let Some((codex, data)) = task["id"].as_str().and_then(|id| groups.remove(id)) {
+                task[if codex {
+                    "codexResident"
+                } else {
+                    "acpResident"
+                }] = json!(data);
             }
         }
         Ok(())

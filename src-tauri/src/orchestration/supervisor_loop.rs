@@ -310,7 +310,13 @@ pub(super) async fn spawn_worker_pump(
     #[cfg(target_os = "linux")]
     let mut actor = actor;
     Some(tokio::spawn(async move {
-        if !actor.pending_permissions().is_empty() {
+        // The Codex receiver is installed before turn/start. Its queued
+        // PromptAccepted must establish the native thread and turn link
+        // before a fast permission can enter the supervisor's store.
+        let ordered = cfg!(target_os = "linux")
+            && supervisor.managed
+            && matches!(&actor, super::supervisor_actors::WorkerActor::Codex(_));
+        if !ordered && !actor.pending_permissions().is_empty() {
             if let Err(err) = supervisor
                 .sync_pending_permissions(&dispatch_id, "main")
                 .await

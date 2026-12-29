@@ -263,19 +263,28 @@ impl Owner {
         {
             return Err(unavailable());
         }
-        // ACP has no common credential-file contract. A resident
-        // receiver cannot adopt a login or a billing slot mid-turn.
-        s.check_billing_pin(&claim.dispatch_id, None)?;
-        let has_slot: bool = s
-            .conn
-            .query_row(
-                "SELECT EXISTS(SELECT 1 FROM settings WHERE key='provider.slot.v1.'||?1)",
-                [&claim.dispatch_id],
-                |r| r.get(0),
-            )
-            .map_err(|_| unavailable())?;
-        if self.billing.is_some() || has_slot {
-            return Err(unavailable());
+        if crate::orchestration::usage_ledger::canonical_provider_instance(agent) == "codex" {
+            s.verify_codex_resident_login(
+                &claim.dispatch_id,
+                claim.epoch,
+                self.billing.as_ref(),
+                now,
+            )?;
+        } else {
+            // ACP has no common credential-file contract. A resident
+            // receiver cannot adopt a login or a billing slot mid-turn.
+            s.check_billing_pin(&claim.dispatch_id, None)?;
+            let has_slot: bool = s
+                .conn
+                .query_row(
+                    "SELECT EXISTS(SELECT 1 FROM settings WHERE key='provider.slot.v1.'||?1)",
+                    [&claim.dispatch_id],
+                    |r| r.get(0),
+                )
+                .map_err(|_| unavailable())?;
+            if self.billing.is_some() || has_slot {
+                return Err(unavailable());
+            }
         }
         let original = file.original(&claim.dispatch_id)?;
         let issued = Issuance {
