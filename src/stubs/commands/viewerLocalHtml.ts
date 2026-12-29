@@ -38,6 +38,7 @@ const mailSample = "taomni.preview.mail-html-permission.v1";
 function mailPermission() {
   const value = localStorage.getItem(mailSample);
   const scope = value === '"persistent"' ? "persistent" : value === '"session"' ? "session" : null;
+  if (value !== null && !scope) reject("mail-permission-storage");
   mailRevision ??= token();
   return { scope, pending: false, active: false, revision: mailRevision + "." + (scope ?? "none") };
 }

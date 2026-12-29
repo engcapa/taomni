@@ -4,11 +4,12 @@ import { confirmAppDialog } from "../../lib/appDialogs";
 import { useT } from "../../lib/i18n";
 import { localHtmlMailIpc, type MailHtmlReview } from "../../lib/ipc/localHtmlMail";
 import { isTauriRuntime } from "../../lib/runtime";
+import { mailHtmlFailureLabel } from "../../lib/openFile/localHtmlMailError";
 import { Button } from "../ui/Button";
 import { CopyErrorDetails } from "../ui/Toast";
 
 type Operation = "read" | "revoke";
-type Failure = "html.mailReadFailed" | "html.mailRevokeFailed" | "html.mailChanged";
+type Failure = "html.mailReadFailed" | "html.mailRevokeFailed" | ReturnType<typeof mailHtmlFailureLabel>;
 
 /** Short inspections should not flash a spinner. Once visible, keep it in
  * place until the user has had a chance to perceive the operation. */
@@ -62,10 +63,10 @@ export function MailHtmlPermission() {
         setReview(next);
         setRefreshed(manual);
       }
-    } catch {
+    } catch (cause) {
       if (current()) {
         setReview(undefined);
-        setFailure("html.mailReadFailed");
+        setFailure(mailHtmlFailureLabel(cause) ?? "html.mailReadFailed");
       }
     } finally {
       if (current()) {
@@ -128,8 +129,7 @@ export function MailHtmlPermission() {
       refresh = true;
       await withProgress(() => localHtmlMailIpc.revoke(review), () => { if (current()) setSpinner("revoke"); });
     } catch (cause) {
-      error = (cause as { detailId?: string } | null)?.detailId === "mail-permission-changed"
-        ? "html.mailChanged" : "html.mailRevokeFailed";
+      error = mailHtmlFailureLabel(cause) ?? "html.mailRevokeFailed";
       refresh = true;
     } finally {
       deciding.current = false;

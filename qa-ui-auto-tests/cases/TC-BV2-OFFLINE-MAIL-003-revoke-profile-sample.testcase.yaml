@@ -9,7 +9,7 @@ modes: [browser]
 covers: [F-FILEOPEN-1, F-MAIL-5, F-BROWSER-1]
 fixtures: [reset_db, browser_module_grant]
 tags: [p0, regression, mail, permissions, keyboard]
-ui_standard: [UI-BTN-04, UI-PAT-14, UI-PAT-15, UI-FOC-03, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DST-02]
+ui_standard: [UI-BTN-04, UI-PAT-14, UI-PAT-15, UI-FOC-03, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DST-02, UI-FBK-03]
 timeout_sec: 120
 steps:
 - open: ${cfg.app.base_url}
@@ -30,6 +30,13 @@ steps:
 - assert_attribute: {selector: '[data-testid="mail-html-state"]', name: data-state, equals: none}
 - assert_text: {selector: '[data-testid="mail-html-native"]', contains: Approval is available only in the desktop app.}
 - assert_disabled: '[data-testid="mail-html-revoke"]'
+- seed_storage: {key: taomni.preview.mail-html-permission.v1, value: '{"invalid":true}'}
+- click: '[data-testid="mail-html-refresh"]'
+- wait_for: '[data-testid="mail-html-permission"] [role="alert"]'
+- assert_text: {selector: '[data-testid="mail-html-permission"] [role="alert"]', contains: Mail permission storage is unavailable.}
+- assert_disabled: '[data-testid="mail-html-revoke"]'
+- assert_enabled: '[data-testid="mail-html-refresh"]'
+- assert_enabled: '[data-testid="mail-html-permission"] [role="alert"] [aria-label="Copy error details"]'
 - seed_storage: {key: taomni.preview.mail-html-permission.v1, value: '"persistent"'}
 - click: '[data-testid="mail-html-refresh"]'
 - assert_text: {selector: '[data-testid="mail-html-state"]', contains: Allowed until revoked.}
@@ -83,35 +90,47 @@ verification:
     - {step: 17, expectation: The browser preview explains why it cannot approve an attachment.}
     - {step: 18, expectation: No Core permission can be revoked.}
     results: [8, 9, 16, 17, 18]
+  - id: V-01C-READ-ERROR
+    requirement: An unreadable sample blocks withdrawal and exposes a recoverable error. Refresh reads the repaired sample.
+    ui_standard: [UI-FBK-03, UI-BTN-04]
+    actions: [19, 20, 26, 27]
+    checkpoints:
+    - {step: 22, expectation: The error identifies permission storage without displaying its raw contents.}
+    - {step: 23, expectation: A failed read cannot leave a destructive action enabled.}
+    - {step: 24, expectation: Another read remains available.}
+    - {step: 25, expectation: A labeled copy-details control is available next to the error.}
+    - {step: 28, expectation: Refresh displays the corrected sample.}
+    - {step: 29, expectation: Revocation is available after a successful inspection.}
+    results: [22, 23, 24, 25, 28, 29]
   - id: V-01C-CANCEL
     requirement: The destructive confirmation names all affected previews. Keyboard cancellation preserves access and restores focus.
     ui_standard: [UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DST-02, UI-PAT-15, UI-FOC-03]
-    actions: [19, 20, 23, 27, 29, 31]
+    actions: [26, 27, 30, 34, 36, 38]
     checkpoints:
-    - {step: 21, expectation: Refresh recognizes the browser-only persistent sample.}
-    - {step: 22, expectation: The user can withdraw this sample.}
-    - {step: 25, expectation: The confirmation explains that all Mail previews close.}
-    - {step: 26, expectation: Initial focus defaults to cancellation.}
-    - {step: 28, expectation: Backward tab navigation stays inside the dialog.}
-    - {step: 30, expectation: Forward tab navigation returns to Cancel.}
-    - {step: 33, expectation: Escape restores the original revoke button.}
-    - {step: 34, expectation: The visible permission remains unchanged.}
-    - {step: 35, expectation: The original sample remains stored.}
-    results: [21, 22, 25, 26, 28, 30, 33, 34, 35]
+    - {step: 28, expectation: Refresh recognizes the browser-only persistent sample.}
+    - {step: 29, expectation: The user can withdraw this sample.}
+    - {step: 32, expectation: The confirmation explains that all Mail previews close.}
+    - {step: 33, expectation: Initial focus defaults to cancellation.}
+    - {step: 35, expectation: Backward tab navigation stays inside the dialog.}
+    - {step: 37, expectation: Forward tab navigation returns to Cancel.}
+    - {step: 40, expectation: Escape restores the original revoke button.}
+    - {step: 41, expectation: The visible permission remains unchanged.}
+    - {step: 42, expectation: The original sample remains stored.}
+    results: [28, 29, 32, 33, 35, 37, 40, 41, 42]
   - id: V-01C-WITHDRAW
     requirement: Confirming by keyboard removes just the inspected app-profile sample and leaves the Browser grant intact.
     ui_standard: [UI-DLG-06, UI-DLG-07, UI-DST-02, UI-PAT-15, UI-BTN-04, UI-FOC-03]
-    actions: [36, 39, 41, 47, 49, 50, 52, 56]
+    actions: [43, 46, 48, 54, 56, 57, 59, 63]
     checkpoints:
-    - {step: 38, expectation: Reopening focuses Cancel again.}
-    - {step: 40, expectation: The user deliberately selected the destructive action.}
-    - {step: 44, expectation: Further revocation is disabled.}
-    - {step: 45, expectation: Focus returns to the remaining enabled permission control.}
-    - {step: 46, expectation: The withdrawn sample is absent.}
-    - {step: 54, expectation: The unrelated Browser ledger still has one entry.}
-    - {step: 55, expectation: The Browser entry still belongs to Mail.}
-    - {step: 57, expectation: The complete interaction produced no runtime error.}
-    results: [38, 40, 44, 45, 46, 54, 55, 57]
+    - {step: 45, expectation: Reopening focuses Cancel again.}
+    - {step: 47, expectation: The user deliberately selected the destructive action.}
+    - {step: 51, expectation: Further revocation is disabled.}
+    - {step: 52, expectation: Focus returns to the remaining enabled permission control.}
+    - {step: 53, expectation: The withdrawn sample is absent.}
+    - {step: 61, expectation: The unrelated Browser ledger still has one entry.}
+    - {step: 62, expectation: The Browser entry still belongs to Mail.}
+    - {step: 64, expectation: The complete interaction produced no runtime error.}
+    results: [45, 47, 51, 52, 53, 61, 62, 64]
   native:
   - {check: Signed Mail approvals and real file lifetime, method: manual, reason: Follow the Windows checks in docs-feature/tao-browser-v2/mail-html-permission.md with approval for system prompts.}
   visual:

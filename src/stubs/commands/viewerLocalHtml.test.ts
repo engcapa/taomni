@@ -89,6 +89,16 @@ describe("offline VFS authority and resource lifetime", () => {
     expect(await snapshot()).toEqual([preview]);
   });
 
+  it("fails closed on a malformed Settings sample and permits a fresh inspection after repair", async () => {
+    const key = "taomni.preview.mail-html-permission.v1";
+    localStorage.setItem(key, JSON.stringify({ invalid: true }));
+    await expect(send("mailPermission")).rejects.toMatchObject({ detailId: "mail-permission-storage" });
+    await expect(send("revokeMail", { revision: "stale" })).rejects.toMatchObject({ detailId: "mail-permission-storage" });
+    expect(localStorage.getItem(key)).toBe('{"invalid":true}');
+    localStorage.setItem(key, JSON.stringify("session"));
+    expect(await send("mailPermission")).toMatchObject({ scope: "session" });
+  });
+
   it("can withdraw a browser sample without authorizing any real or virtual file or modifying legacy grants", async () => {
     const key = "taomni.preview.mail-html-permission.v1";
     const legacy = "taomni.browser.preview.module-grants.v1";

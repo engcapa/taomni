@@ -107,6 +107,22 @@ describe("Mail HTML access in File opening settings", () => {
     expect(withdraw()).toBeEnabled();
   });
 
+  it.each([
+    ["mail-permission-storage", "Mail permission storage is unavailable."],
+    ["preview-locked", "Unlock the Vault"],
+  ])("gives a specific recovery action for %s without exposing internal details", async (detailId, label) => {
+    read.mockRejectedValueOnce({ detailId, message: "/private/path.htm" });
+    show();
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(label);
+    expect(alert).not.toHaveTextContent("/private");
+    expect(withdraw()).toBeDisabled();
+    expect(refresh()).toBeEnabled();
+    fireEvent.click(refresh());
+    await waitFor(() => expect(withdraw()).toBeEnabled());
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("recovers from a private read error and rechecks after a successful single revoke", async () => {
     read.mockRejectedValueOnce(new Error("/private/Mail/secret.htm"));
     show();

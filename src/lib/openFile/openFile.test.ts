@@ -415,6 +415,29 @@ describe("HTML browser local routing", () => {
     expect(useRecentFilesStore.getState().recentFiles).toEqual([]);
   });
 
+  it.each([
+    ["mail-registration", "签名"],
+    ["mail-review-expired", "审批已过期"],
+    ["attachment-delivery-required", "重新下载"],
+    ["mail-approval-pending", "待处理"],
+    ["mail-permission-storage", "当前应用配置"],
+  ])("explains a native %s in the current language without exposing a path", async (detailId, message) => {
+    const { getLocale, setLocale } = await import("../i18n");
+    const previous = getLocale();
+    setLocale("zh-CN");
+    try {
+      htmlMock.openOfflineHtml.mockResolvedValueOnce({
+        kind: "failed", code: "POLICY_DENIED", detailId, detail: "/private/mail.htm",
+      });
+      await expect(openFile({ path: "/tmp/mail.htm", source: "mail-attachment" },
+        { context: "mail-attachment", mode: "taomni" })).rejects.toThrow(message);
+      expect(htmlMock.openLocalHtml).not.toHaveBeenCalled();
+      expect(sftpOpenPath).not.toHaveBeenCalled();
+    } finally {
+      setLocale(previous);
+    }
+  });
+
   it("a refused Mail preview cannot fall through to a previous browser decision or system handler", async () => {
     const selection = { path: "/tmp/mail.htm", source: "mail-attachment" as const, readOnlyReason: "Read-only copy" };
     htmlMock.openOfflineHtml.mockResolvedValueOnce({ kind: "failed", code: "POLICY_DENIED", detail: "Denied by Core" });

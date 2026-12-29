@@ -25,6 +25,7 @@ import { workspaceEditorInstanceId } from "../workspaceRuntimeIdentity";
 import { openLocalHtml } from "../browser/openLocalHtml";
 import type { OpenLocalHtmlRequest } from "./localHtml";
 import { openOfflineHtml, reuseOfflineHtml } from "./offlineHtml";
+import { mailHtmlFailureLabel } from "./localHtmlMailError";
 import {
   hasWorkspaceDocumentOpener,
   openWorkspaceDocument,
@@ -334,11 +335,13 @@ export function openFile(target: OpenFileTarget | string, request: OpenFileOptio
       const openWith = request.context === "explorer" && request.mode === "taomni";
       const legacyCandidate = fromExplorer && selection.source === "local" && !openWith;
       const initial = legacyCandidate ? await reuseOfflineHtml(selection) : await openOfflineHtml(selection);
-      if (selection.source === "mail-attachment" &&
-        (!current() || initial.kind === "cancelled" || initial.kind === "stale" || initial.kind === "unowned" ||
-          (initial.kind === "failed" && initial.detailId === "mail-approval-denied"))) {
-        const { t } = await import("../i18n");
-        throw new Error(t("html.mailNotOpened"));
+      if (selection.source === "mail-attachment") {
+        const label = !current() || initial.kind === "cancelled" || initial.kind === "stale" || initial.kind === "unowned"
+          ? "html.mailNotOpened" : initial.kind === "failed" && mailHtmlFailureLabel(initial);
+        if (label) {
+          const { t } = await import("../i18n");
+          throw new Error(t(label));
+        }
       }
       if (!current()) return;
       const outcome = legacyCandidate && initial.kind === "unowned" ? await openLocalHtml(selection) : initial;
