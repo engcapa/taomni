@@ -2,7 +2,7 @@
 
 use rusqlite::Connection;
 
-pub const ORCHESTRATION_SCHEMA_VERSION: i32 = 31;
+pub const ORCHESTRATION_SCHEMA_VERSION: i32 = 32;
 
 const SCHEMA_V1: &str = r#"
 CREATE TABLE IF NOT EXISTS runs (

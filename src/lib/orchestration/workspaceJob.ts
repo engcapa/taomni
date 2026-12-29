@@ -3,10 +3,14 @@ import type { OrchestrationTask } from "./ipc";
 
 import { isLanguage, languageActions, languageRecipes, sameQuery, validQuery, type LanguageAction, type LanguageQuery } from "./languageJob";
 
+import {
+  isProject, matchesProject, projectRecipes, projectRecipeNames, validMembers, type Project, type ProjectAction,
+} from "./workspaceProject";
+
 export const build = "workspace.build";
 export const test = "workspace.test";
-export type WorkspaceAction = typeof build | typeof test | LanguageAction;
-const isJob = (s: unknown): s is WorkspaceAction => s === build || s === test || isLanguage(s);
+export type WorkspaceAction = typeof build | typeof test | ProjectAction | LanguageAction;
+const isJob = (s: unknown): s is WorkspaceAction => s === build || s === test || isProject(s) || isLanguage(s);
 
 export function jobAction(scope?: string[]) {
   return scope?.find(isJob);
@@ -14,7 +18,7 @@ export function jobAction(scope?: string[]) {
 
 export function jobCapabilities(previous: string[], windowLabel: string | undefined, raw: unknown) {
   const capabilities = previous.filter((s) => !isJob(s));
-  if (windowLabel === "main" && Array.isArray(raw) && raw.length <= 2 + languageActions.length && new Set(raw).size === raw.length
+  if (windowLabel === "main" && Array.isArray(raw) && raw.length <= 4 + languageActions.length && new Set(raw).size === raw.length
     && raw.every(isJob)) capabilities.push(...raw);
   return capabilities;
 }
@@ -40,6 +44,7 @@ export interface Recipe {
 
 const recipes: Recipe[] = [
   ...languageRecipes,
+  ...projectRecipes,
   { action: build, recipe: "python-bytecode", program: "/usr/bin/python3", input: "/review/source.py",
     args: ["-I", "-S", "-X", "pycache_prefix=/tmp/cache", "-m", "py_compile", "/review/source.py"] },
   { action: build, recipe: "c-object", program: "/usr/bin/gcc", input: "/review/source.c",
@@ -55,6 +60,7 @@ const recipes: Recipe[] = [
 ];
 
 export const recipeNames: Record<string, string> = {
+  ...projectRecipeNames,
   "cpp-definition": "orchestration.languageDefinition",
   "cpp-references": "orchestration.languageReferences",
   "cpp-rename-preview": "orchestration.languageRename",
@@ -92,6 +98,7 @@ export interface JobRecord {
 }
 
 interface Preview extends Recipe {
+  project?: Project;
   query?: LanguageQuery;
   relativePath: string;
   head: string;
@@ -122,19 +129,23 @@ export async function readRecipes(binding: OperationBinding, action: WorkspaceAc
   return reply.recipes;
 }
 
-export async function inspectJob(binding: OperationBinding, recipe: Recipe, relativePath: string, query?: LanguageQuery) {
+export async function inspectJob(binding: OperationBinding, recipe: Recipe, relativePath: string, query?: LanguageQuery,
+  projectFiles?: string[]) {
+  if (isProject(recipe.action) ? !validMembers(recipe.recipe, relativePath, projectFiles) : projectFiles !== undefined) throw new Error();
   if (isLanguage(recipe.action) ? !validQuery(recipe.action, query) : query !== undefined) throw new Error();
   if (!recipes.some((v) => match(v, recipe)) || !validJobPath(relativePath, recipe)) throw new Error();
   const reply = await api.request<{ status: string; review: string; expiresAtMs: number; target: Preview }>(
-    binding, { type: "inspect", recipe: recipe.recipe, relativePath, ...(query ? { query } : {}) }, 4);
+    binding, { type: "inspect", recipe: recipe.recipe, relativePath, ...(query ? { query } : {}), ...(projectFiles ? { projectFiles } : {}) }, 4);
   const { target, review, expiresAtMs } = reply;
   if (reply.status !== "review" || !uuid(review) || !time(expiresAtMs) || expiresAtMs <= Date.now()
-    || expiresAtMs > Date.now() + 60000 || !fields(target, query ? 12 : 11) || !match(recipe, target)
+    || expiresAtMs > Date.now() + 60000 || !fields(target, query || projectFiles ? 12 : 11) || !match(recipe, target)
     || (query && (!isLanguage(recipe.action) || !sameQuery(recipe.action, query, target.query)))
     || target.relativePath !== relativePath || !oid(target.head) || !oid(target.base)
     || typeof target.sha256 !== "string" || !/^[0-9a-f]{64}$/.test(target.sha256)
     || !Number.isInteger(target.bytes) || target.bytes < 1 || target.bytes > (query ? 131072 : 524288)
-    || target.timeoutMs !== 30000) throw new Error();
+    || target.timeoutMs !== 30000 || (query === undefined && target.query !== undefined)
+    || (projectFiles ? !await matchesProject(target, projectFiles) : target.project !== undefined)
+    || expiresAtMs <= Date.now()) throw new Error();
   return { target, review, expiresAtMs };
 }
 

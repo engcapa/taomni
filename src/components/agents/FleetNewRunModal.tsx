@@ -13,6 +13,7 @@ import { useVaultStore } from "../../stores/vaultStore";
 import { canReviewModel } from "../../lib/orchestration/modelReview";
 import { useEffect, useState } from "react";
 import { useOrchestrationStore } from "../../stores/orchestrationStore";
+import { isProject } from "../../lib/orchestration/workspaceProject";
 import { isLanguage } from "../../lib/orchestration/languageJob";
 import { useT } from "../../lib/i18n";
 import { Button } from "../ui/Button";
@@ -278,6 +279,7 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
           : job === followChapter ? "orchestration.webLinkPlan"
           : job === documentOutline ? "orchestration.webPlanHint"
           : isNote(job) ? "orchestration.notesPlanHint"
+          : isProject(job) ? "orchestration.projectPlanHint"
           : isLanguage(job) ? "orchestration.languagePlanHint" : "orchestration.jobPlanHint" : "orchestration.jobChanged")}</p>}
         {databaseActions.map((action) => (canRequestDatabase(action) || dbDraft?.action === action)
           && <label key={action} className="flex min-h-6 items-center gap-2">

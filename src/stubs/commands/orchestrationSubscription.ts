@@ -53,6 +53,7 @@ export function subscriptionFixture(
   const localChat = fixture === "local-chat";
   const notes = fixture === "note-session";
   const language = fixture === "language-job";
+  const projectJob = fixture === "workspace-job" && !!new URLSearchParams(location.search).get("projectInputs");
   const job = fixture === "workspace-job" || notes || localChat || document || language;
   const mysql = fixture === "mysql-session";
   const redis = fixture === "redis-session";
@@ -139,6 +140,7 @@ export function subscriptionFixture(
           : document ? "browser.snapshot"
           : localChat ? "llm.chat"
           : notes ? (task.id === "T-141" ? "notes.search" : "notes.read")
+          : projectJob ? (task.id === "T-141" ? "workspace.build_project" : "workspace.test_project")
           : task.id === "T-141" ? "workspace.build" : "workspace.test"],
       } : {}),
       ...(databaseReview && ["T-141", "T-142"].includes(task.id) ? {
@@ -193,7 +195,8 @@ export function subscriptionFixture(
       wslInventory: fixture === "wsl-list",
       ...(language ? { workspaceActions: ["lsp.definition", "lsp.references", "lsp.rename"] }
         : document ? { publicDocuments: true, publicLinks: link }
-        : localChat ? { localChat: true } : notes ? { publicNotes: true } : job ? { workspaceActions: ["workspace.build", "workspace.test"] } : {}),
+        : localChat ? { localChat: true } : notes ? { publicNotes: true } : job ? { workspaceActions: projectJob
+          ? ["workspace.build_project", "workspace.test_project"] : ["workspace.build", "workspace.test"] } : {}),
       ...(databaseReview ? { objectList: storage, objectSize: storage, objectVerify: storage, sshRevision: remote, sftpVerify: remote, postgresMetadata: !redis && !remote && !storage, mysqlMetadata: mysql, redisKeys: redis, redisFlag: redis } : {}),
       ...(ptyReview ? { ptyPresets: [fixture === "pty-follow" ? multiLine : ptyPreset] } : {}),
       ...(textOnly ? { acpV2Peer: {

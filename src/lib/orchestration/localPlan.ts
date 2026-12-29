@@ -2,13 +2,15 @@ import type { OrchestrationSubscriptionSnapshot, OrchestrationTask } from "./ipc
 import { definition, languageActions, references, rename } from "./languageJob";
 import { build, canApproveJob, canPlanJob, jobCapabilities, test } from "./workspaceJob";
 
+import { projectBuild, projectTest } from "./workspaceProject";
+
 export const followChapter = "browser.click";
 export const documentOutline = "browser.snapshot";
 export const chat = "llm.chat";
 export const noteRead = "notes.read";
 export const noteSearch = "notes.search";
 export type NoteAction = typeof noteRead | typeof noteSearch;
-export const localActions = [build, test, ...languageActions, noteSearch, noteRead, chat, documentOutline, followChapter] as const;
+export const localActions = [build, test, projectBuild, projectTest, ...languageActions, noteSearch, noteRead, chat, documentOutline, followChapter] as const;
 export type LocalAction = typeof localActions[number];
 
 export const localTitles = {
@@ -18,6 +20,8 @@ export const localTitles = {
   [definition]: "orchestration.languageDefinition",
   [references]: "orchestration.languageReferences",
   [rename]: "orchestration.languageRename",
+  [projectBuild]: "orchestration.projectBuild",
+  [projectTest]: "orchestration.projectTest",
   [build]: "orchestration.jobBuild",
   [test]: "orchestration.jobTest",
   [noteRead]: "orchestration.notesRead",
@@ -30,6 +34,8 @@ export const localApprovals = {
   [definition]: "orchestration.languageApproveDefinition",
   [references]: "orchestration.languageApproveReferences",
   [rename]: "orchestration.languageApproveRename",
+  [projectBuild]: "orchestration.projectApproveBuild",
+  [projectTest]: "orchestration.projectApproveTest",
   [build]: "orchestration.jobApproveBuild",
   [test]: "orchestration.jobApproveTest",
   [noteRead]: "orchestration.notesApproveRead",

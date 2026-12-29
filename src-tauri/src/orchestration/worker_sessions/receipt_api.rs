@@ -42,6 +42,7 @@ enum Command {
     Inspect {
         recipe: workspace::Recipe,
         relative_path: String,
+        project_files: Option<Vec<String>>,
         query: Option<workspace::Query>,
     },
     Review {
@@ -56,6 +57,7 @@ enum Command {
         acknowledge_public_chat: Option<bool>,
         acknowledge_public_document: Option<bool>,
         acknowledge_public_link: Option<bool>,
+        project_digest: Option<String>,
     },
     Cancel {
         operation_id: String,
@@ -238,13 +240,15 @@ impl Request {
             Command::Inspect {
                 recipe,
                 relative_path,
+                project_files,
                 query,
             } => {
                 if endpoint != workspace::COMMAND {
                     return Err(denied());
                 }
                 let access = access()?;
-                let input = Resource::inspect(&access, recipe, relative_path, query)?;
+                let input =
+                    Resource::inspect(&access, recipe, relative_path, query, project_files)?;
                 approve(access, input)?
             }
             Command::Dismiss { review } => {
@@ -259,10 +263,12 @@ impl Request {
                 acknowledge_public_chat,
                 acknowledge_public_document,
                 acknowledge_public_link,
+                project_digest,
             } => {
                 let approved = take(&review)?;
                 let needs_ack = approved.resource.trust().is_some_and(ssh::Trust::blocked);
-                if acknowledge_host_change != needs_ack.then_some(true)
+                if project_digest.as_deref() != approved.resource.project_digest()
+                    || acknowledge_host_change != needs_ack.then_some(true)
                     || acknowledge_public_chat != (endpoint == LOCAL_CHAT).then_some(true)
                     || acknowledge_public_document
                         != (approved.access.scope == Scope::Web).then_some(true)
@@ -274,7 +280,10 @@ impl Request {
                 }
                 let op = Operation::new(approved)?;
                 op.start(owner)?;
-                let view = json!({"status":"started","operationId":op.id,"review":review,"expiresAtMs":op.expires});
+                let mut view = json!({"status":"started","operationId":op.id,"review":review,"expiresAtMs":op.expires});
+                if let Some(digest) = project_digest {
+                    view["projectDigest"] = json!(digest);
+                }
                 tokio::spawn(op.run());
                 view
             }

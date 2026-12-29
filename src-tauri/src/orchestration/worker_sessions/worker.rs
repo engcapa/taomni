@@ -28,6 +28,8 @@ pub(in crate::orchestration) fn matches_request(request: &OrchestrationRequest) 
                     | NOTE_READ
                     | NOTE_SEARCH
                     | workspace::BUILD
+                    | workspace::PROJECT_BUILD
+                    | workspace::PROJECT_TEST
                     | workspace::TEST
                     | workspace::DEFINITION
                     | workspace::REFERENCES

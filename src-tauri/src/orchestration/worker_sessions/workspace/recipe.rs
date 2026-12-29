@@ -1,5 +1,5 @@
 //! Only these literal programs, isolated input names and argument lists
-//! are eligible. No shell evaluation, environment overrides or extra files.
+//! are eligible. Additional project files are reviewed individually.
 use super::{Result, Scope, denied};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -12,6 +12,12 @@ pub(in crate::orchestration::worker_sessions) enum Recipe {
     CObject,
     CppObject,
     RustMetadata,
+    PythonModules,
+    PythonSuite,
+    NodeSuite,
+    RustModules,
+    CHeaders,
+    CppHeaders,
     PythonTests,
     NodeTests,
     CppDefinition,
@@ -27,6 +33,12 @@ impl Recipe {
             CObject => "c-object",
             CppObject => "cpp-object",
             RustMetadata => "rust-metadata",
+            PythonModules => "python-modules",
+            PythonSuite => "python-suite",
+            NodeSuite => "node-suite",
+            RustModules => "rust-modules",
+            CHeaders => "c-headers",
+            CppHeaders => "cpp-headers",
             PythonTests => "python-tests",
             NodeTests => "node-tests",
             CppDefinition => "cpp-definition",
@@ -38,31 +50,43 @@ impl Recipe {
         match self {
             PythonBytecode | CObject | CppObject | RustMetadata => Scope::Build,
             PythonTests | NodeTests => Scope::Test,
+            PythonModules | RustModules | CHeaders | CppHeaders => Scope::ProjectBuild,
+            PythonSuite | NodeSuite => Scope::ProjectTest,
             CppDefinition => Scope::Definition,
             CppReferences => Scope::References,
             CppRenamePreview => Scope::Rename,
         }
     }
 
+    pub(super) fn project(self) -> bool {
+        matches!(
+            self,
+            PythonModules | PythonSuite | NodeSuite | RustModules | CHeaders | CppHeaders
+        )
+    }
+
     pub(super) fn program(self) -> &'static str {
         match self {
-            PythonBytecode | PythonTests => "/usr/bin/python3",
-            NodeTests => "/usr/bin/node",
-            CObject => "/usr/bin/gcc",
-            CppObject => "/usr/bin/g++",
-            RustMetadata => "/usr/bin/rustc",
+            PythonBytecode | PythonTests | PythonModules | PythonSuite => "/usr/bin/python3",
+            NodeTests | NodeSuite => "/usr/bin/node",
+            CObject | CHeaders => "/usr/bin/gcc",
+            CppObject | CppHeaders => "/usr/bin/g++",
+            RustMetadata | RustModules => "/usr/bin/rustc",
             CppDefinition | CppReferences | CppRenamePreview => super::language::PROGRAM,
         }
     }
 
     pub(super) fn input(self) -> &'static str {
         match self {
-            PythonBytecode => "/review/source.py",
-            PythonTests => "/review/test_case.py",
-            NodeTests => "/review/case.test.mjs",
-            CObject => "/review/source.c",
-            CppObject | CppDefinition | CppReferences | CppRenamePreview => "/review/source.cpp",
+            PythonBytecode | PythonModules => "/review/source.py",
+            PythonTests | PythonSuite => "/review/test_case.py",
+            NodeTests | NodeSuite => "/review/case.test.mjs",
+            CObject | CHeaders => "/review/source.c",
+            CppObject | CppHeaders | CppDefinition | CppReferences | CppRenamePreview => {
+                "/review/source.cpp"
+            }
             RustMetadata => "/review/source.rs",
+            RustModules => "/review/lib.rs",
         }
     }
 
@@ -77,7 +101,20 @@ impl Recipe {
                 "py_compile",
                 self.input(),
             ],
-            PythonTests => vec![
+            PythonModules => vec![
+                "-I",
+                "-S",
+                "-X",
+                "pycache_prefix=/tmp/cache",
+                "-m",
+                "compileall",
+                "-q",
+                "-f",
+                "-r",
+                "8",
+                "/review",
+            ],
+            PythonTests | PythonSuite => vec![
                 "-I",
                 "-B",
                 "-S",
@@ -89,8 +126,8 @@ impl Recipe {
                 "-p",
                 "test_case.py",
             ],
-            NodeTests => vec!["--test", "--test-concurrency=1", self.input()],
-            RustMetadata => vec![
+            NodeTests | NodeSuite => vec!["--test", "--test-concurrency=1", self.input()],
+            RustMetadata | RustModules => vec![
                 "--edition=2021",
                 "--crate-type=lib",
                 "--emit=metadata",
@@ -109,8 +146,8 @@ impl Recipe {
                 "--log=error",
                 "-j=1",
             ],
-            CObject | CppObject => vec![
-                if self == CObject {
+            CObject | CppObject | CHeaders | CppHeaders => vec![
+                if matches!(self, CObject | CHeaders) {
                     "-std=c17"
                 } else {
                     "-std=c++17"
@@ -173,6 +210,12 @@ pub(in crate::orchestration::worker_sessions) fn recipes(scope: Scope) -> Vec<Va
         CObject,
         CppObject,
         RustMetadata,
+        PythonModules,
+        PythonSuite,
+        NodeSuite,
+        RustModules,
+        CHeaders,
+        CppHeaders,
         PythonTests,
         NodeTests,
         CppDefinition,

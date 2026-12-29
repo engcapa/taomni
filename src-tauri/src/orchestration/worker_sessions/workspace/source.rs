@@ -1,4 +1,4 @@
-//! Read a single, named regular file from the current linked attempt. The
+//! Read only explicitly named regular files from the current linked attempt. The
 //! bytes are never sent through IPC, stored in receipts or read by a shell.
 use super::{Access, Recipe, Result, denied};
 use crate::orchestration::{
@@ -16,6 +16,8 @@ use std::{
     path::{Path, PathBuf},
 };
 use zeroize::Zeroizing;
+
+mod project;
 
 const MAX_INPUT: u64 = 512 * 1024;
 #[derive(Clone, PartialEq, Eq)]
@@ -100,6 +102,7 @@ pub(in crate::orchestration::worker_sessions) struct Input {
     file: Stamp,
     pub(super) sha: String,
     pub(super) query: Option<super::Query>,
+    project: Option<project::Project>,
 }
 
 fn read_file(root: &Path, relative: &str, epoch: u64) -> Result<(Stamp, Zeroizing<Vec<u8>>)> {
@@ -144,6 +147,7 @@ impl Input {
         recipe: Recipe,
         relative: String,
         query: Option<super::Query>,
+        project: Option<Vec<String>>,
     ) -> Result<Self> {
         recipe.require(access.scope, &relative)?;
         let target = access.worktree.clone().ok_or_else(denied)?;
@@ -155,7 +159,20 @@ impl Input {
         if let Some(check) = &query {
             check.verify(recipe, std::str::from_utf8(&bytes).map_err(|_| denied())?)?;
         }
+        let sha = hex::encode(Sha256::digest(&bytes));
+        let project = match (recipe.project(), project) {
+            (true, Some(files)) => Some(project::Project::capture(
+                &target.worktree,
+                access.vault,
+                recipe,
+                (&relative, &sha, file.size),
+                files,
+            )?),
+            (false, None) => None,
+            _ => return Err(denied()),
+        };
         let input = Self {
+            project,
             query,
             tool: system_program(recipe.program())?,
             sandbox: system_program(BWRAP)?,
@@ -164,13 +181,16 @@ impl Input {
             relative,
             head,
             file,
-            sha: hex::encode(Sha256::digest(&bytes)),
+            sha,
         };
         input.check()?;
         Ok(input)
     }
 
     pub(in crate::orchestration::worker_sessions) fn check(&self) -> Result<()> {
+        if let Some(project) = &self.project {
+            project.check(&self.target.worktree)?;
+        }
         let path = self.target.worktree.join(&self.relative);
         if read_head(&self.target)? != self.head
             || system_program(self.recipe.program())? != self.tool
@@ -181,6 +201,17 @@ impl Input {
             return Err(denied());
         }
         Ok(())
+    }
+
+    pub(in crate::orchestration::worker_sessions) fn project_digest(&self) -> Option<&str> {
+        self.project.as_ref().map(|p| p.digest.as_str())
+    }
+
+    pub(super) fn additional(&self, epoch: u64) -> Result<Vec<(String, Zeroizing<Vec<u8>>)>> {
+        match &self.project {
+            Some(project) => project.read(&self.target.worktree, epoch),
+            None => Ok(Vec::new()),
+        }
     }
 
     pub(super) fn bytes(&self, epoch: u64) -> Result<Zeroizing<Vec<u8>>> {
@@ -200,6 +231,9 @@ impl Input {
         data["bytes"] = json!(self.file.size);
         data["sha256"] = json!(self.sha);
         data["timeoutMs"] = json!(super::TIMEOUT_MS);
+        if let Some(project) = &self.project {
+            data["project"] = project.preview();
+        }
         if let Some(query) = &self.query {
             data["query"] = json!(query);
         }
@@ -207,6 +241,20 @@ impl Input {
     }
 
     pub(in crate::orchestration::worker_sessions) fn digest(&self) -> String {
+        if let Some(project) = &self.project {
+            return hex::encode(Sha256::digest(
+                json!([
+                    "workspace.project.v1",
+                    self.preview(),
+                    self.file.binding(),
+                    project.identities(),
+                    self.tool.stamp.binding(),
+                    self.sandbox.stamp.binding(),
+                    self.target.branch
+                ])
+                .to_string(),
+            ));
+        }
         hex::encode(Sha256::digest(
             json!([
                 "workspace.single.v1",

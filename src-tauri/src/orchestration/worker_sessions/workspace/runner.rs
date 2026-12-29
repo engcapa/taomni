@@ -1,4 +1,4 @@
-//! The child sees one sealed input and a private scratch tmpfs. bwrap's
+//! The child sees a sealed copy per approved file and a private scratch tmpfs. bwrap's
 //! separate status descriptor, never program output, supplies exit evidence.
 use super::{Input, TIMEOUT_MS};
 use crate::orchestration::{
@@ -80,62 +80,90 @@ pub(in crate::orchestration::worker_sessions) fn status(
     Ok(exit)
 }
 
-fn command(input: &Input, source_fd: i32, status_fd: i32) -> Command {
+type Sources = Vec<(String, File)>;
+
+fn inputs(cmd: &mut Command, sources: &Sources) -> Vec<i32> {
+    let mut dirs = std::collections::BTreeSet::new();
+    dirs.insert(std::path::PathBuf::from("/review"));
+    for (name, _) in sources {
+        for dir in std::path::Path::new(name)
+            .ancestors()
+            .skip(1)
+            .take_while(|d| d.starts_with("/review"))
+        {
+            dirs.insert(dir.to_owned());
+        }
+    }
+    for dir in dirs {
+        cmd.arg("--dir").arg(dir);
+    }
+    let mut fds = Vec::with_capacity(sources.len());
+    for (name, file) in sources {
+        let fd = file.as_raw_fd();
+        cmd.args(["--perms", "0400", "--ro-bind-data"])
+            .arg(fd.to_string())
+            .arg(name);
+        fds.push(fd);
+    }
+    fds
+}
+
+fn command(input: &Input, sources: &Sources, status_fd: i32) -> Command {
     let mut cmd = Command::new(&input.sandbox.path);
     cmd.env_clear()
         .current_dir("/")
         .process_group(0)
         .kill_on_drop(true)
-        .args(linux_sandbox::limited_args(64 * 1024 * 1024))
-        .args(["--dir", "/review", "--perms", "0400", "--ro-bind-data"])
-        .arg(source_fd.to_string())
-        .args([
-            input.recipe.input(),
-            "--remount-ro",
-            "/",
-            "--remount-ro",
-            "/dev",
-            "--chdir",
-            "/review",
-            "--clearenv",
-            "--setenv",
-            "HOME",
-            "/tmp",
-            "--setenv",
-            "PATH",
-            "/usr/bin:/bin",
-            "--setenv",
-            "LANG",
-            "C",
-            "--setenv",
-            "TZ",
-            "UTC",
-            "--setenv",
-            "CI",
-            "1",
-            "--json-status-fd",
-        ])
-        .arg(status_fd.to_string())
-        .arg("--")
-        .arg(&input.tool.path)
-        .args(input.recipe.arguments())
-        .stdin(if input.query.is_some() {
-            Stdio::piped()
-        } else {
-            Stdio::null()
-        })
-        .stdout(if input.query.is_some() {
-            Stdio::piped()
-        } else {
-            Stdio::null()
-        })
-        .stderr(Stdio::null());
+        .args(linux_sandbox::limited_args(64 * 1024 * 1024));
+    let descriptors = inputs(&mut cmd, sources);
+    cmd.args([
+        "--remount-ro",
+        "/",
+        "--remount-ro",
+        "/dev",
+        "--chdir",
+        "/review",
+        "--clearenv",
+        "--setenv",
+        "HOME",
+        "/tmp",
+        "--setenv",
+        "PATH",
+        "/usr/bin:/bin",
+        "--setenv",
+        "LANG",
+        "C",
+        "--setenv",
+        "TZ",
+        "UTC",
+        "--setenv",
+        "CI",
+        "1",
+        "--json-status-fd",
+    ])
+    .arg(status_fd.to_string())
+    .arg("--")
+    .arg(&input.tool.path)
+    .args(input.recipe.arguments())
+    .stdin(if input.query.is_some() {
+        Stdio::piped()
+    } else {
+        Stdio::null()
+    })
+    .stdout(if input.query.is_some() {
+        Stdio::piped()
+    } else {
+        Stdio::null()
+    })
+    .stderr(Stdio::null());
     // SAFETY: all allocation and path construction occurred before fork.
     // Only async-signal-safe descriptor and resource-limit calls are made.
     unsafe {
         cmd.pre_exec(move || {
             if libc::fcntl(status_fd, libc::F_SETFD, 0) < 0
-                || libc::fcntl(source_fd, libc::F_SETFD, 0) < 0
+                || descriptors
+                    .iter()
+                    .any(|fd| libc::fcntl(*fd, libc::F_SETFD, 0) < 0)
             {
                 return Err(io::Error::last_os_error());
             }
@@ -163,7 +191,7 @@ fn command(input: &Input, source_fd: i32, status_fd: i32) -> Command {
 async fn prepare(
     review: Arc<Review>,
     stop: CancellationToken,
-) -> Result<(File, Option<Zeroizing<Vec<u8>>>)> {
+) -> Result<(Sources, Option<Zeroizing<Vec<u8>>>)> {
     tokio::task::spawn_blocking(move || {
         let live = || !stop.is_cancelled() && review.check().is_ok();
         if !live() {
@@ -179,11 +207,22 @@ async fn prepare(
             .input()?
             .bytes(review.access.vault)
             .map_err(|_| Revoked)?;
-        let file = sealed(&code).map_err(|_| Failed)?;
+        let input = review.input()?;
+        let mut sources = vec![(
+            input.recipe.input().to_owned(),
+            sealed(&code).map_err(|_| Failed)?,
+        )];
+        let additional = input.additional(review.access.vault).map_err(|_| Revoked)?;
+        for (name, data) in additional {
+            if stop.is_cancelled() {
+                return Err(Revoked);
+            }
+            sources.push((name, sealed(&data).map_err(|_| Failed)?));
+        }
         if !live() {
             return Err(Revoked);
         }
-        Ok((file, review.input()?.query.is_some().then_some(code)))
+        Ok((sources, input.query.is_some().then_some(code)))
     })
     .await
     .map_err(|_| Failed)?
@@ -195,10 +234,14 @@ pub(super) async fn execute(review: Arc<Review>, stop: CancellationToken) -> Res
     let (reader, writer) = UnixStream::pair().map_err(|_| Failed)?;
     reader.set_nonblocking(true).map_err(|_| Failed)?;
     let reader = tokio::net::UnixStream::from_std(reader).map_err(|_| Failed)?;
-    if source.as_raw_fd() <= 2 || writer.as_raw_fd() <= 2 {
+    if source.is_empty()
+        || source.len() > 16
+        || source.iter().any(|(_, f)| f.as_raw_fd() <= 2)
+        || writer.as_raw_fd() <= 2
+    {
         return Err(Failed);
     }
-    let mut cmd = command(input, source.as_raw_fd(), writer.as_raw_fd());
+    let mut cmd = command(input, &source, writer.as_raw_fd());
     review.check().map_err(|_| Revoked)?;
     let owner = review.owner.upgrade().ok_or(Revoked)?;
     let mut child = {
@@ -209,7 +252,7 @@ pub(super) async fn execute(review: Arc<Review>, stop: CancellationToken) -> Res
         let _gate = owner
             .authority_guard(super::COMMAND, review.access.vault)
             .map_err(|_| Revoked)?;
-        if stop.is_cancelled() {
+        if stop.is_cancelled() || input.check().is_err() {
             return Err(Revoked);
         }
         cmd.spawn().map_err(|_| Failed)?

@@ -52,16 +52,25 @@ impl Resource {
         recipe: workspace::Recipe,
         path: String,
         query: Option<workspace::Query>,
+        project: Option<Vec<String>>,
     ) -> Result<Self> {
         #[cfg(target_os = "linux")]
         return Ok(Self::Workspace(Box::new(workspace::Input::capture(
-            access, recipe, path, query,
+            access, recipe, path, query, project,
         )?)));
         #[cfg(not(target_os = "linux"))]
         {
-            let _ = (access, recipe, path, query);
+            let _ = (access, recipe, path, query, project);
             Err(denied())
         }
+    }
+
+    pub(super) fn project_digest(&self) -> Option<&str> {
+        #[cfg(target_os = "linux")]
+        if let Self::Workspace(input) = self {
+            return input.project_digest();
+        }
+        None
     }
 
     pub(super) fn digest(&self) -> String {

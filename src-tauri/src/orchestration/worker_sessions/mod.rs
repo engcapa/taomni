@@ -96,6 +96,8 @@ pub(super) fn single_plan(agent: &str, optional: &[String]) -> Result<bool> {
 pub(super) fn workspace_actions() -> Vec<&'static str> {
     [
         Scope::Build,
+        Scope::ProjectBuild,
+        Scope::ProjectTest,
         Scope::Test,
         Scope::Definition,
         Scope::References,

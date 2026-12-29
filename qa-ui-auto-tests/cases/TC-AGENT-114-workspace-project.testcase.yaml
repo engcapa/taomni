@@ -1,0 +1,460 @@
+id: TC-AGENT-114
+title: Inspect and approve a separate multi-file project build or test
+description: Browser projection checks the review, withdrawal and unverified outcome. It never starts a native process or returns
+  fabricated success.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 150
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=workspace-job&projectInputs=1
+- vault_first_run: qa-agent-114
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- assert_text:
+    selector: '[data-testid="fleet-job"]'
+    contains: Build selected project files
+- assert_enabled: '[data-testid="fleet-job-tools"]'
+- click: '[data-testid="fleet-job-tools"]'
+- wait_for: '[data-testid="fleet-job-recipe"]'
+- select_option:
+    selector: '[data-testid="fleet-job-recipe"]'
+    value: python-modules
+- fill:
+    selector: '[data-testid="fleet-job-path"]'
+    value: src/example.py
+- assert_disabled: '[data-testid="fleet-job-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-project-help"]'
+    contains: relative to the entry file
+- assert_text:
+    selector: '[data-testid="fleet-job-command"]'
+    contains: -m compileall -q -f -r 8 /review
+- fill:
+    selector: '[data-testid="fleet-project-members"]'
+    value: ../hidden.py
+- assert_text:
+    selector: '[data-testid="fleet-project-invalid"]'
+    contains: Remove duplicate names
+- assert_disabled: '[data-testid="fleet-job-review"]'
+- fill:
+    selector: '[data-testid="fleet-project-members"]'
+    value: example.py
+- assert_text:
+    selector: '[data-testid="fleet-project-invalid"]'
+    contains: Remove duplicate names
+- assert_disabled: '[data-testid="fleet-job-review"]'
+- fill:
+    selector: '[data-testid="fleet-project-members"]'
+    value: 'tools.py
+
+      TOOLS.py'
+- assert_text:
+    selector: '[data-testid="fleet-project-invalid"]'
+    contains: Remove duplicate names
+- assert_disabled: '[data-testid="fleet-job-review"]'
+- fill:
+    selector: '[data-testid="fleet-project-members"]'
+    value: app.sh
+- assert_text:
+    selector: '[data-testid="fleet-project-invalid"]'
+    contains: Remove duplicate names
+- assert_disabled: '[data-testid="fleet-job-review"]'
+- fill:
+    selector: '[data-testid="fleet-project-members"]'
+    value: 'pkg/__init__.py
+
+      pkg/math.py'
+- assert_enabled: '[data-testid="fleet-job-review"]'
+- press:
+    selector: '[data-testid="fleet-project-members"]'
+    key: Escape
+- assert_disabled: '[data-testid="fleet-job-review"]'
+- fill:
+    selector: '[data-testid="fleet-project-members"]'
+    value: 'pkg/__init__.py
+
+      pkg/math.py'
+- click: '[data-testid="fleet-job-review"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: 3 files · 342 bytes
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: src/example.py → /review/source.py
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: src/pkg/math.py → /review/pkg/math.py
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: ffda88090a4d69fcbdc5b8f2bfd7a8bc52d0489410f18b6e832c3507180abff2
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: program can read all selected files
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: process exit code once
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- press:
+    selector: '[data-testid="confirm-dialog-cancel"]'
+    key: Escape
+- assert_not_visible: '[data-testid="confirm-dialog-message"]'
+- assert_text:
+    selector: '[data-testid="fleet-job-notice"]'
+    contains: dismissed
+- click: '[data-testid="fleet-task-item-T-142"]'
+- assert_text:
+    selector: '[data-testid="fleet-job"]'
+    contains: Test selected project files
+- assert_enabled: '[data-testid="fleet-job-tools"]'
+- click: '[data-testid="fleet-job-tools"]'
+- wait_for: '[data-testid="fleet-job-recipe"]'
+- select_option:
+    selector: '[data-testid="fleet-job-recipe"]'
+    value: python-suite
+- fill:
+    selector: '[data-testid="fleet-job-path"]'
+    value: src/example.py
+- assert_disabled: '[data-testid="fleet-job-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-job-command"]'
+    contains: -m unittest discover
+- fill:
+    selector: '[data-testid="fleet-project-members"]'
+    value: 'pkg/__init__.py
+
+      pkg/math.py'
+- click: '[data-testid="fleet-job-review"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: /review/test_case.py
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: 310c06d095da984eddf7cb3c0ea390739179382f2859afdec3c14b251a311e93
+- click: '[data-testid="confirm-dialog-confirm"]'
+- assert_text:
+    selector: '[data-testid="fleet-job-notice"]'
+    contains: Could not verify
+- assert_not_visible: '[data-testid="fleet-project-members"]'
+- assert_disabled: '[data-testid="fleet-job-tools"]'
+- click: '[data-testid="fleet-job-refresh"]'
+- assert_enabled: '[data-testid="fleet-job-tools"]'
+- assert_text:
+    selector: '[data-testid="fleet-job-history"]'
+    contains: Process exit code 1
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=workspace-job&projectInputs=invalid
+- vault_first_run: qa-agent-114
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- assert_text:
+    selector: '[data-testid="fleet-job"]'
+    contains: Build selected project files
+- assert_enabled: '[data-testid="fleet-job-tools"]'
+- click: '[data-testid="fleet-job-tools"]'
+- wait_for: '[data-testid="fleet-job-recipe"]'
+- select_option:
+    selector: '[data-testid="fleet-job-recipe"]'
+    value: python-modules
+- fill:
+    selector: '[data-testid="fleet-job-path"]'
+    value: src/example.py
+- assert_disabled: '[data-testid="fleet-job-review"]'
+- fill:
+    selector: '[data-testid="fleet-project-members"]'
+    value: 'pkg/__init__.py
+
+      pkg/math.py'
+- click: '[data-testid="fleet-job-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-job-notice"]'
+    contains: Could not verify
+- assert_not_visible: '[data-testid="confirm-dialog-message"]'
+- assert_not_visible: '[data-testid="fleet-project-members"]'
+- assert_enabled: '[data-testid="fleet-job-refresh"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Reject invalid project input and review the exact command, every selected file and the ordered digest before launch.
+    ui_standard:
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-INP-07
+    - UI-INP-08
+    - UI-INP-09
+    - UI-SEL-01
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-A11Y-02
+    - UI-I18N-01
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 9
+    - 11
+    - 12
+    - 16
+    - 19
+    - 22
+    - 25
+    - 28
+    - 30
+    - 32
+    - 33
+    - 42
+    checkpoints:
+    - step: 3
+      expectation: The isolated profile is open.
+    - step: 5
+      expectation: The selected plan has a live root worker.
+    - step: 7
+      expectation: Verify the action belongs to the selected task.
+    - step: 8
+      expectation: The supported tools can be inspected.
+    - step: 10
+      expectation: The original task’s tools are available.
+    - step: 13
+      expectation: The project cannot be approved with only one file.
+    - step: 14
+      expectation: The file list uses a scoped directory.
+    - step: 15
+      expectation: Only the fixed offline compiler is available.
+    - step: 17
+      expectation: Reject unsafe or ambiguous names.
+    - step: 18
+      expectation: An invalid list cannot be submitted.
+    - step: 20
+      expectation: Reject unsafe or ambiguous names.
+    - step: 21
+      expectation: An invalid list cannot be submitted.
+    - step: 23
+      expectation: Reject unsafe or ambiguous names.
+    - step: 24
+      expectation: An invalid list cannot be submitted.
+    - step: 26
+      expectation: Reject unsafe or ambiguous names.
+    - step: 27
+      expectation: An invalid list cannot be submitted.
+    - step: 29
+      expectation: Two reviewed modules may accompany the entry.
+    - step: 31
+      expectation: Escape clears only the current edit.
+    - step: 34
+      expectation: The entry and additional files contribute to one byte budget.
+    - step: 35
+      expectation: The isolated entry is named explicitly.
+    - step: 36
+      expectation: Each dependency has an exact destination.
+    - step: 37
+      expectation: The content digest is visible for review.
+    - step: 38
+      expectation: The ordered manifest is independently verified.
+    - step: 39
+      expectation: The user can see the disclosure boundary.
+    - step: 40
+      expectation: Program output cannot be collected.
+    - step: 41
+      expectation: A project approval starts on cancel.
+    - step: 43
+      expectation: No prompt remains after cancelling.
+    - step: 44
+      expectation: No program was started.
+    results:
+    - 3
+    - 5
+    - 7
+    - 8
+    - 10
+    - 13
+    - 14
+    - 15
+    - 17
+    - 18
+    - 20
+    - 21
+    - 23
+    - 24
+    - 26
+    - 27
+    - 29
+    - 31
+    - 34
+    - 35
+    - 36
+    - 37
+    - 38
+    - 39
+    - 40
+    - 41
+    - 43
+    - 44
+  - id: R2
+    requirement: Keep the independent project test action separate. A missing receipt requires a history check without any automatic
+      retry.
+    ui_standard:
+    - UI-SEL-01
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-PAT-06
+    - UI-A11Y-02
+    - UI-I18N-01
+    actions:
+    - 45
+    - 48
+    - 50
+    - 51
+    - 54
+    - 55
+    - 58
+    - 62
+    checkpoints:
+    - step: 46
+      expectation: Verify the action belongs to the selected task.
+    - step: 47
+      expectation: The supported tools can be inspected.
+    - step: 49
+      expectation: The original task’s tools are available.
+    - step: 52
+      expectation: The project cannot be approved with only one file.
+    - step: 53
+      expectation: The build action cannot stand in for a test.
+    - step: 56
+      expectation: A test uses its own reviewed entry.
+    - step: 57
+      expectation: The manifest differs from the earlier build.
+    - step: 59
+      expectation: A missing start receipt is not treated as a success.
+    - step: 60
+      expectation: Forget approval material after uncertainty.
+    - step: 61
+      expectation: No blind retry is possible.
+    - step: 63
+      expectation: The owner can refresh and start a new inspection.
+    - step: 64
+      expectation: Keep the historical nonzero exit visible.
+    - step: 65
+      expectation: No runtime errors.
+    results:
+    - 46
+    - 47
+    - 49
+    - 52
+    - 53
+    - 56
+    - 57
+    - 59
+    - 60
+    - 61
+    - 63
+    - 64
+    - 65
+  - id: R3
+    requirement: Recompute the ordered manifest against all returned paths and digests. A mismatch provides no launch capability.
+    ui_standard:
+    - UI-SEL-01
+    - UI-INP-01
+    - UI-BTN-01
+    - UI-A11Y-03
+    - UI-I18N-01
+    - UI-I18N-04
+    actions:
+    - 66
+    - 67
+    - 69
+    - 71
+    - 74
+    - 76
+    - 77
+    - 79
+    - 80
+    checkpoints:
+    - step: 68
+      expectation: The isolated profile is open.
+    - step: 70
+      expectation: The selected plan has a live root worker.
+    - step: 72
+      expectation: Verify the action belongs to the selected task.
+    - step: 73
+      expectation: The supported tools can be inspected.
+    - step: 75
+      expectation: The original task’s tools are available.
+    - step: 78
+      expectation: The project cannot be approved with only one file.
+    - step: 81
+      expectation: A mismatching manifest invalidates the preview.
+    - step: 82
+      expectation: Do not offer confirmation on a different manifest.
+    - step: 83
+      expectation: No stale decision remains.
+    - step: 84
+      expectation: Refreshing remains possible.
+    - step: 85
+      expectation: No runtime errors.
+    results:
+    - 68
+    - 70
+    - 72
+    - 73
+    - 75
+    - 78
+    - 81
+    - 82
+    - 83
+    - 84
+    - 85
+  visual:
+  - check: Ordered file names, digest readability and keyboard completion
+    method: manual
+    reason: Check long names and wrapped hashes in both themes and locales, at each font endpoint. Enter in the multiline input
+      adds a line. Ctrl+Enter on Linux and Command+Enter on macOS request a review in the owning window only. Suppress IME and
+      repeated keys. Verify Escape, focus return and the absence of an AppKit menu double dispatch. UI-INP-08 uses EXC-FLEET-PROJECT-PATH.
+  native:
+  - check: Separate file authorization and per-project sandbox
+    method: external
+    reason: On isolated Linux use orchestration_native_workspace_project_isolation_and_exit and a matching desktop and CLI. Run
+      all six fixed recipes over disposable sources. Check a failed module or test, denied writes, unchanged originals, hidden
+      neighbors, no network, process exit, single collection, cancellation, expiry and Vault lock. Preserve failure evidence. A
+      zero exit alone is insufficient to prove tests ran.
+ui_standard:
+- UI-A11Y-02
+- UI-A11Y-03
+- UI-BTN-01
+- UI-BTN-03
+- UI-BTN-04
+- UI-DLG-04
+- UI-DLG-06
+- UI-I18N-01
+- UI-I18N-04
+- UI-INP-01
+- UI-INP-02
+- UI-INP-06
+- UI-INP-07
+- UI-INP-08
+- UI-INP-09
+- UI-KEY-01
+- UI-PAT-06
+- UI-SEL-01

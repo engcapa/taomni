@@ -701,6 +701,9 @@ pub(super) fn migrate_recent(conn: &Connection, version: i32) -> Result<(), Stri
     if version < 31 {
         model_usage::migrate(conn)?;
     }
+    if version < 32 {
+        crate::orchestration::worker_sessions::workspace::migrate_projects(conn)?;
+    }
     Ok(())
 }
 

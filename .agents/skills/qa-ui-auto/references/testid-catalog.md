@@ -4375,6 +4375,9 @@
 - `[data-testid="fleet-language-identifier"]` — interactive [optional] — F-WS-6.fleet-language-identifier
 - `[data-testid="fleet-language-replacement"]` — interactive [optional] — F-WS-6.fleet-language-replacement
 - `[data-testid="fleet-language-hint"]` — display [optional] — F-WS-6.fleet-language-hint
+- `[data-testid="fleet-project-members"]` — interactive [optional] — F-WS-6.fleet-project-members
+- `[data-testid="fleet-project-help"]` — display [optional] — F-WS-6.fleet-project-help
+- `[data-testid="fleet-project-invalid"]` — display [optional] — F-WS-6.fleet-project-invalid
 - `[data-testid="fleet-job-path"]` — interactive [optional] — F-WS-6.fleet-job-path
 - `[data-testid="fleet-job-review"]` — interactive [optional] — F-WS-6.fleet-job-review
 - `[data-testid="fleet-job"]` — display [optional] — F-WS-6.fleet-job

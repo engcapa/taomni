@@ -1,11 +1,13 @@
-//! Host-owned, single-file, offline builds and tests. These launch only
+//! Host-owned, explicitly reviewed offline builds and tests. These launch only
 //! after a specific approval. No source directory or output is exported.
 use super::{Access, Failure, Projection, Result, Review, Scope, denied};
 use std::sync::Arc;
 use tokio_util::sync::CancellationToken;
 
+mod project_upgrade;
 mod recipe;
 mod upgrade;
+pub(in crate::orchestration) use project_upgrade::migrate_projects;
 pub(in crate::orchestration) use upgrade::migrate;
 mod language;
 #[cfg(target_os = "linux")]
@@ -24,6 +26,8 @@ mod runner;
 pub(super) use runner::status as child_status;
 
 pub(in crate::orchestration) const BUILD: &str = "workspace.build";
+pub(in crate::orchestration) const PROJECT_BUILD: &str = "workspace.build_project";
+pub(in crate::orchestration) const PROJECT_TEST: &str = "workspace.test_project";
 pub(in crate::orchestration) const TEST: &str = "workspace.test";
 pub(in crate::orchestration) const DEFINITION: &str = "lsp.definition";
 pub(in crate::orchestration) const REFERENCES: &str = "lsp.references";

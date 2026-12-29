@@ -382,7 +382,7 @@ pub(super) fn mint_dispatch_grant(
                   AND EXISTS(SELECT 1 FROM json_each(t.requested_scope_json) WHERE value='worktree:read')
                   THEN '["local:workspace","local:language"]'
                 WHEN json_array_length(t.requested_scope_json)=2
-                  AND EXISTS(SELECT 1 FROM json_each(t.requested_scope_json) WHERE value IN ('workspace.build','workspace.test'))
+                  AND EXISTS(SELECT 1 FROM json_each(t.requested_scope_json) WHERE value IN ('workspace.build','workspace.test','workspace.build_project','workspace.test_project'))
                   AND EXISTS(SELECT 1 FROM json_each(t.requested_scope_json) WHERE value='worktree:read')
                   THEN '["local:workspace","local:execution"]'
                 WHEN EXISTS(SELECT 1 FROM json_each(t.requested_scope_json) WHERE value='pty.review')

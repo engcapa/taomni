@@ -18011,6 +18011,18 @@ controls:
   selector: '[data-testid="fleet-language-hint"]'
   kind: display
   optional: true
+- id: fleet-project-members
+  selector: '[data-testid="fleet-project-members"]'
+  kind: interactive
+  optional: true
+- id: fleet-project-help
+  selector: '[data-testid="fleet-project-help"]'
+  kind: display
+  optional: true
+- id: fleet-project-invalid
+  selector: '[data-testid="fleet-project-invalid"]'
+  kind: display
+  optional: true
 - id: fleet-job-path
   selector: '[data-testid="fleet-job-path"]'
   kind: interactive
@@ -18843,6 +18855,8 @@ R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013
 R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中断回滚、原 WAL 保留和冻结历史。完整归档、三端重启与 Windows 句柄需要相同版本的原生回执。
 
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
+
+R416–R420 的 TC-AGENT-114 检查多文件离线构建或测试的独立计划、附加文件限制、顺序与摘要、拒绝和重新核对。原 TC-AGENT-054 仍只允许单个文件。真实命令、隔离与退出回执另需 Linux 托管取证。
 
 R411–R415 的 TC-AGENT-113 覆盖同一本机预算下不同签发方、账户和 UTC 账期的原币核对，区分观察后收费、抵扣差额和在途未决。保留日期审批，核对大批量定时账期取消、错配重试、缺失和超限。真实授权、签名原件、原生撤权及持续交付仍待取证。
 

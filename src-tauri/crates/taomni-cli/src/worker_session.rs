@@ -4,8 +4,11 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 mod chat;
+mod routing;
 pub(crate) mod web;
+mod workspace;
 use chat::CHAT;
+pub(super) use routing::supports;
 use web::{FOLLOW, SNAPSHOT};
 mod language;
 mod listing;
@@ -21,6 +24,8 @@ const VERIFY: &str = "sftp.verify_file";
 const KEYS: &str = "redis.list_keys";
 const BUILD: &str = "workspace.build";
 const TEST: &str = "workspace.test";
+const PROJECT_TEST: &str = "workspace.test_project";
+const PROJECT_BUILD: &str = "workspace.build_project";
 const FLAG: &str = "redis.get";
 const MYSQL: &str = "db.mysql.describe";
 const DESCRIBE: &str = "db.postgres.describe";
@@ -73,6 +78,8 @@ pub(super) fn parse(
         ("local-chat-result", Some(id)) => json!({"action":CHAT,"operationId":id}),
         ("session-list", None) => json!({"action":"session.list"}),
         ("session-get", Some(id)) => json!({"action":"session.get","operationId":id}),
+        ("project-build-result", Some(id)) => json!({"action":PROJECT_BUILD,"operationId":id}),
+        ("project-test-result", Some(id)) => json!({"action":PROJECT_TEST,"operationId":id}),
         ("build-result", Some(id)) => json!({"action":BUILD,"operationId":id}),
         ("definition-result", Some(id)) => json!({"action":DEFINITION,"operationId":id}),
         ("references-result", Some(id)) => json!({"action":REFERENCES,"operationId":id}),
@@ -106,6 +113,8 @@ pub(super) fn expected(params: &Value) -> Option<Value> {
                 | FLAG
                 | BUILD
                 | TEST
+                | PROJECT_BUILD
+                | PROJECT_TEST
                 | DEFINITION
                 | REFERENCES
                 | RENAME
@@ -151,6 +160,8 @@ fn status(item: &Value) -> bool {
                     | FLAG
                     | BUILD
                     | TEST
+                    | PROJECT_BUILD
+                    | PROJECT_TEST
                     | DEFINITION
                     | REFERENCES
                     | RENAME
@@ -214,19 +225,7 @@ pub(super) fn valid(expected: &Value, response: &Value, request_id: &str) -> boo
                 && body["matches"].is_boolean()
                 && (!exec || body["exitCode"].as_u64() == Some(0))
         }
-        Some(BUILD | TEST) => {
-            size(body, 4)
-                && body["action"] == expected["action"]
-                && body["operationId"] == expected["operationId"]
-                && body["exitCode"].as_u64().is_some_and(|code| code <= 255)
-                && matches!(
-                    (body["action"].as_str(), body["recipe"].as_str()),
-                    (
-                        Some(BUILD),
-                        Some("python-bytecode" | "rust-metadata" | "c-object" | "cpp-object")
-                    ) | (Some(TEST), Some("python-tests" | "node-tests"))
-                )
-        }
+        Some(BUILD | TEST | PROJECT_BUILD | PROJECT_TEST) => workspace::valid(expected, body),
         Some(KEYS) => {
             let mut unique = std::collections::HashSet::new();
             size(body, 3)
@@ -306,6 +305,8 @@ mod tests {
             ("mysql-describe", MYSQL),
             ("redis-flag", FLAG),
             ("build-result", BUILD),
+            ("project-build-result", PROJECT_BUILD),
+            ("project-test-result", PROJECT_TEST),
             ("test-result", TEST),
             ("definition-result", DEFINITION),
             ("references-result", REFERENCES),
@@ -419,39 +420,6 @@ mod tests {
                 assert!(!valid(&params, &altered, "req"));
             }
         }
-    }
-
-    #[test]
-    fn r141_workspace_cli_cannot_launch_code_or_replace_a_build_with_a_test_report() {
-        assert!(
-            command(&format!(
-                "test-result --operation-id {ID} --lease-stdin --command test"
-            ))
-            .is_err()
-        );
-        assert!(
-            command(&format!(
-                "build-result --operation-id {ID} --lease-stdin --path x"
-            ))
-            .is_err()
-        );
-        let test = json!({"action":TEST,"operationId":ID});
-        let mut result = json!({"ok":true,"seq":"8","requestId":"r","result":{
-            "action":TEST,"operationId":ID,"recipe":"python-tests","exitCode":0}});
-        assert!(valid(&test, &result, "r"));
-        for bad in [json!(-1), json!(256), json!("0"), json!(true)] {
-            result["result"]["exitCode"] = bad;
-            assert!(!valid(&test, &result, "r"));
-        }
-        result["result"]["exitCode"] = json!(1);
-        result["result"]["recipe"] = json!("c-object");
-        assert!(!valid(&test, &result, "r"));
-        result["result"]["action"] = json!(BUILD);
-        assert!(!valid(&test, &result, "r"));
-        let build = json!({"action":BUILD,"operationId":ID});
-        assert!(valid(&build, &result, "r"));
-        result["result"]["stdout"] = json!("untrusted");
-        assert!(!valid(&build, &result, "r"));
     }
 
     #[test]

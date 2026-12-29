@@ -211,7 +211,7 @@ jobs:
         run: |
           bash .agents/skills/qa-ui-auto/scripts/ci_linux_setup.sh
           python .agents/skills/qa-ui-auto/scripts/ci_setup_protoc.py
-          sudo apt-get install -y bubblewrap clangd-18 postgresql-16 postgresql-client-16 mysql-server-core-8.0 mysql-client-core-8.0 redis-server redis-tools openssl
+          sudo apt-get install -y bubblewrap g++ nodejs rustc clangd-18 postgresql-16 postgresql-client-16 mysql-server-core-8.0 mysql-client-core-8.0 redis-server redis-tools openssl
       - name: Verify runner isolation prerequisites
         run: |
           { rustc -Vv; cargo -V; git --version; protoc --version; /usr/bin/bwrap --version; } | tee evidence/tools.txt
@@ -256,6 +256,7 @@ jobs:
           grep -F 'r125_delegate_client_never_falls_back_to_the_general_cli_file ... ok' ../evidence/cli-linux.log
           grep -F 'r59_stdio_binds_parent_and_only_initialized_unique_calls_reach_core ... ok' ../evidence/cli-linux.log
           grep -F 'r141_workspace_cli_cannot_launch_code_or_replace_a_build_with_a_test_report ... ok' ../evidence/cli-linux.log
+          grep -F 'r416_projects_cannot_choose_a_file_or_return_program_output_via_a_worker ... ok' ../evidence/cli-linux.log
           grep -F 'r136_redis_cli_never_accepts_a_key_selector_or_arbitrary_result ... ok' ../evidence/cli-linux.log
           grep -F 'r133_mysql_cli_binds_the_protocol_before_displaying_results ... ok' ../evidence/cli-linux.log
           grep -F 'r274_cli_binds_query_ranges_and_preview_without_server_edits_or_source ... ok' ../evidence/cli-linux.log
@@ -299,6 +300,9 @@ jobs:
           timeout 5m cargo test --locked --lib orchestration_native_workspace_single_file_isolation_and_exit -- --ignored --test-threads=1 2>&1 | tee ../evidence/workspace-single.log
           grep -F 'orchestration_native_workspace_single_file_isolation_and_exit ... ok' ../evidence/workspace-single.log
           grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/workspace-single.log
+          timeout 6m cargo test --locked --lib orchestration_native_workspace_project_isolation_and_exit -- --ignored --test-threads=1 2>&1 | tee ../evidence/workspace-project.log
+          grep -F 'orchestration_native_workspace_project_isolation_and_exit ... ok' ../evidence/workspace-project.log
+          grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/workspace-project.log
           python tests/fixtures/storage-session.py 2>&1 | tee ../evidence/storage-session.log
           test "$(grep -Fc 'orchestration_native_storage_object_size_verification_and_denial ... ok' ../evidence/storage-session.log)" -eq 8
           test "$(grep -Fc 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/storage-session.log)" -eq 8

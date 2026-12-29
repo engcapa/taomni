@@ -242,6 +242,9 @@ async fn r141_workspace_uses_immutable_exit_receipts_and_never_treats_cli_as_a_l
     );
 }
 
+#[path = "project_flows.rs"]
+mod project;
+
 #[path = "hosted.rs"]
 mod hosted;
 

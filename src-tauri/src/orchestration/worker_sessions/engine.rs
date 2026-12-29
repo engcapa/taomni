@@ -55,6 +55,8 @@ pub(super) enum Scope {
     ObjectList,
     Build,
     Test,
+    ProjectBuild,
+    ProjectTest,
     Definition,
     References,
     Rename,
@@ -68,7 +70,11 @@ impl Scope {
         matches!(self, Self::Definition | Self::References | Self::Rename)
     }
     pub(super) fn workspace(self) -> bool {
-        self.language() || matches!(self, Self::Build | Self::Test)
+        self.language()
+            || matches!(
+                self,
+                Self::Build | Self::Test | Self::ProjectBuild | Self::ProjectTest
+            )
     }
     pub(super) fn command(self) -> &'static str {
         if matches!(self, Self::Web | Self::Link) {
@@ -98,6 +104,8 @@ impl Scope {
             super::NOTE_READ => Some(Self::NoteRead),
             super::NOTE_SEARCH => Some(Self::NoteSearch),
             super::workspace::BUILD => Some(Self::Build),
+            super::workspace::PROJECT_BUILD => Some(Self::ProjectBuild),
+            super::workspace::PROJECT_TEST => Some(Self::ProjectTest),
             super::workspace::TEST => Some(Self::Test),
             super::workspace::DEFINITION => Some(Self::Definition),
             super::workspace::REFERENCES => Some(Self::References),
@@ -126,6 +134,8 @@ impl Scope {
             Self::NoteRead => super::NOTE_READ,
             Self::NoteSearch => super::NOTE_SEARCH,
             Self::Build => super::workspace::BUILD,
+            Self::ProjectBuild => super::workspace::PROJECT_BUILD,
+            Self::ProjectTest => super::workspace::PROJECT_TEST,
             Self::Test => super::workspace::TEST,
             Self::Definition => super::workspace::DEFINITION,
             Self::References => super::workspace::REFERENCES,
@@ -144,7 +154,7 @@ impl Scope {
             Self::Chat => "local:model",
             Self::Web | Self::Link => "browser:sandbox",
             Self::NoteRead | Self::NoteSearch => "local:notes",
-            Self::Build | Self::Test => "local:execution",
+            Self::Build | Self::Test | Self::ProjectBuild | Self::ProjectTest => "local:execution",
             Self::Definition | Self::References | Self::Rename => "local:language",
             Self::PostgresColumns => "session:postgresql",
             Self::MysqlColumns => "session:mysql",
@@ -166,6 +176,8 @@ impl Scope {
             Self::NoteSearch => "worker.notes.search.v1",
             Self::Build => "worker.workspace.build.v1",
             Self::Test => "worker.workspace.test.v1",
+            Self::ProjectBuild => "worker.workspace.project.build.v1",
+            Self::ProjectTest => "worker.workspace.project.test.v1",
             Self::Definition => "worker.language.definition.v1",
             Self::References => "worker.language.references.v1",
             Self::Rename => "worker.language.rename.v1",
@@ -202,9 +214,13 @@ pub(super) async fn read(
         Scope::ObjectSize | Scope::ObjectVerify | Scope::ObjectList => Err(Failure::Revoked),
         Scope::SshRevision | Scope::SftpVerify => super::ssh::read(review, stop).await,
         Scope::NoteRead | Scope::NoteSearch => super::notes::read(review, stop).await,
-        Scope::Build | Scope::Test | Scope::Definition | Scope::References | Scope::Rename => {
-            super::workspace::run(review, stop).await
-        }
+        Scope::Build
+        | Scope::Test
+        | Scope::ProjectBuild
+        | Scope::ProjectTest
+        | Scope::Definition
+        | Scope::References
+        | Scope::Rename => super::workspace::run(review, stop).await,
         Scope::PostgresColumns => super::postgres::read(review, stop).await,
         #[cfg(target_os = "linux")]
         Scope::MysqlColumns => super::mysql::read(review, stop).await,
