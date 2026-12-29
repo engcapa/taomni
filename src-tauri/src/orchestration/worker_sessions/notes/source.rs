@@ -67,6 +67,27 @@ fn title(value: &str, filter: &EphemeralSecretFilter) -> bool {
         && safe(value, filter)
 }
 
+// Owner creation can never broaden what may be disclosed by R254.
+// Further restrict drafts to plain text. Reject controls, formatting,
+// link syntax and hidden bidirectional markers before any durable write.
+#[cfg(target_os = "linux")]
+pub(super) fn writable(name: &str, text: &str, epoch: u64) -> bool {
+    let filter = EphemeralSecretFilter::new(epoch, vec![]);
+    let plain = |line: &str| {
+        !line.contains(['`','[',']','*','~','|','!','@'])
+        && !line.to_ascii_lowercase().contains("www.")
+        && !line.lines().any(|s| s.trim_start().starts_with(['#','>']))
+        && !line.chars().any(|c| (c.is_control() && c != '\n')
+            || matches!(c, '\u{061c}'|'\u{200e}'..='\u{200f}'|'\u{2028}'..='\u{202e}'|'\u{2060}'..='\u{206f}'))
+    };
+    title(name, &filter)
+        && plain(name)
+        && !text.trim().is_empty()
+        && text.len() <= MAX_BODY
+        && safe(text, &filter)
+        && plain(text)
+}
+
 #[derive(PartialEq, Eq)]
 pub(super) struct Selected {
     ids: Vec<Uuid>,

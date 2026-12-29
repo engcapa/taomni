@@ -2,7 +2,34 @@
 use super::*;
 use crate::orchestration::{local_ocr, personal_mail, wsl_inventory};
 
+#[cfg(target_os = "linux")]
+fn notes_subscription_lost() -> OrchestrationError {
+    OrchestrationError::new(
+        ErrorCode::ScopeDenied,
+        false,
+        "orch.error.noteSessionUnavailable",
+    )
+}
+
 impl OrchestrationService {
+    #[cfg(target_os = "linux")]
+    pub(in crate::orchestration) fn with_main_notes_subscription<T>(
+        &self,
+        id: &str,
+        action: impl FnOnce() -> Result<T, OrchestrationError>,
+    ) -> Result<T, OrchestrationError> {
+        let subscriptions = self
+            .subscriptions
+            .lock()
+            .map_err(|_| notes_subscription_lost())?;
+        if !subscriptions.get(id).is_some_and(|s| {
+            s.subscription_id == id && s.window_label == "main" && s.generation == self.generation
+        }) {
+            return Err(notes_subscription_lost());
+        }
+        action()
+    }
+
     pub fn subscribe(
         &self,
         window_label: impl Into<String>,
@@ -51,6 +78,11 @@ impl OrchestrationService {
             &label,
             !self.read_only && !self.is_vault_locked(),
         )?;
+        #[cfg(target_os = "linux")]
+        if label == "main" && self.is_primary_writer() && !self.read_only && !self.is_vault_locked()
+        {
+            snapshot.capabilities.push("notes.ownerWrite".into());
+        }
         snapshot.settings["personalMail"] = json!(personal_mail && !self.is_vault_locked());
         snapshot.settings["personalDraft"] = json!(personal_draft && !self.is_vault_locked());
         snapshot.settings["personalCalendar"] = json!(personal_calendar && !self.is_vault_locked());

@@ -1,5 +1,6 @@
 import { FleetStartupIssue } from "./FleetStartupIssue";
 import { FleetAutomationModal } from "./FleetAutomationModal";
+import { FleetNoteOwner } from "./FleetNoteOwner";
 import { FleetPersonalMail } from "./FleetPersonalMail";
 import { FleetTransfers } from "./FleetTransfers";
 import { useEffect, useState } from "react";
@@ -197,6 +198,7 @@ export function AgentsPlatformView({ docked = false }: { docked?: boolean } = {}
           {store.windowLabel === "main" && <Button data-testid="fleet-automation-open" disabled={!store.connected} onClick={() => setAutomationOpen(true)}>{t("orchestration.automationTitle")}</Button>}
 
           <FleetPersonalMail />
+          <FleetNoteOwner />
           <IconButton
             label={t("orchestration.refresh")}
             data-testid="fleet-refresh-btn"

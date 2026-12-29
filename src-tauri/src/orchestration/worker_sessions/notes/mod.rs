@@ -13,6 +13,8 @@ use uuid::Uuid;
 use zeroize::Zeroizing;
 
 mod source;
+#[cfg(target_os = "linux")]
+pub(crate) mod write;
 
 pub(super) struct Input {
     profile: source::Profile,

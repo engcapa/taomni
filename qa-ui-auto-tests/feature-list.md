@@ -18677,6 +18677,90 @@ controls:
   selector: '[data-testid="fleet-draft-result"]'
   kind: display
   optional: true
+- id: fleet-note-owner-open
+  selector: '[data-testid="fleet-note-owner-open"]'
+  kind: interactive
+  optional: true
+- id: fleet-note-owner-modal
+  selector: '[data-testid="fleet-note-owner-modal"]'
+  kind: display
+  optional: true
+- id: fleet-note-owner-title
+  selector: '[data-testid="fleet-note-owner-title"]'
+  kind: interactive
+  optional: true
+- id: fleet-note-owner-cancel
+  selector: '[data-testid="fleet-note-owner-cancel"]'
+  kind: interactive
+  optional: true
+- id: fleet-note-owner-back
+  selector: '[data-testid="fleet-note-owner-back"]'
+  kind: interactive
+  optional: true
+- id: fleet-note-owner-confirm
+  selector: '[data-testid="fleet-note-owner-confirm"]'
+  kind: interactive
+  optional: true
+- id: fleet-note-owner-history
+  selector: '[data-testid="fleet-note-owner-history"]'
+  kind: interactive
+  optional: true
+- id: fleet-note-owner-review
+  selector: '[data-testid="fleet-note-owner-review"]'
+  kind: interactive
+  optional: true
+- id: fleet-note-owner-new
+  selector: '[data-testid="fleet-note-owner-new"]'
+  kind: interactive
+  optional: true
+- id: fleet-note-owner-next
+  selector: '[data-testid="fleet-note-owner-next"]'
+  kind: interactive
+  optional: true
+- id: fleet-note-owner-read
+  selector: '[data-testid="fleet-note-owner-read"]'
+  kind: interactive
+  optional: true
+- id: fleet-note-owner-scope
+  selector: '[data-testid="fleet-note-owner-scope"]'
+  kind: display
+  optional: true
+- id: fleet-note-owner-error
+  selector: '[data-testid="fleet-note-owner-error"]'
+  kind: display
+  optional: true
+- id: fleet-note-owner-uncertain
+  selector: '[data-testid="fleet-note-owner-uncertain"]'
+  kind: display
+  optional: true
+- id: fleet-note-owner-body
+  selector: '[data-testid="fleet-note-owner-body"]'
+  kind: interactive
+  optional: true
+- id: fleet-note-owner-empty
+  selector: '[data-testid="fleet-note-owner-empty"]'
+  kind: display
+  optional: true
+- id: fleet-note-owner-rows
+  selector: '[data-testid="fleet-note-owner-rows"]'
+  kind: display
+  optional: true
+- id: fleet-note-owner-choice
+  selector: '[data-testid="fleet-note-owner-choice"]'
+  kind: interactive
+  optional: true
+- id: fleet-note-owner-preview
+  selector: '[data-testid="fleet-note-owner-preview"]'
+  kind: display
+  optional: true
+- id: fleet-note-owner-consent
+  selector: '[data-testid="fleet-note-owner-consent"]'
+  kind: interactive
+  optional: true
+- id: fleet-note-owner-receipt
+  selector: '[data-testid="fleet-note-owner-receipt"]'
+  kind: display
+  optional: true
 - id: fleet-personal-open
   selector: '[data-testid="fleet-personal-open"]'
   kind: interactive
@@ -20201,6 +20285,8 @@ R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013
 R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中断回滚、原 WAL 保留和冻结历史。完整归档、三端重启与 Windows 句柄需要相同版本的原生回执。
 
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
+
+R616–R620 的 TC-AGENT-154 在本人主窗口分开核对及新建公开本机笔记，按原版本复核并归档撤销，从 Notes Workspace 再核实结果。浏览器夹具不代表真实 SQLite、权限、Vault、并发窗口和恢复证据。
 
 R611–R615 的 TC-AGENT-153 复核 Windows 和 macOS 离线程序的回答。覆盖主动读取、隐藏、切换任务、键盘取消和缺失报告回执。原生会话、撤权、真实退出与日志另取证。
 

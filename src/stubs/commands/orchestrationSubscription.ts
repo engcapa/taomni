@@ -126,6 +126,7 @@ export function subscriptionFixture(
       ...(["1", "bad"].includes(new URLSearchParams(location.search).get("attribution") ?? "")
         ? ["usage.dispatchAttribution"] : [])] } : {}),
     ...(fixture === "model-files" ? { windowLabel: "main", capabilities: ["model.artifacts"] } : {}),
+    ...(fixture === "note-owner" ? { windowLabel: "main", capabilities: ["notes.ownerWrite"] } : {}),
     ...(fixture === "usage-import" ? { windowLabel: "main", capabilities: ["usage.import.progress", "usage.import.source", "usage-ledger"] } : {}),
     ...(fixture === "delegate-plan" ? { windowLabel: "main", capabilities: ["delegate.plan", "delegate.status", "run.plan", "run.tools", "model.review"] } : {}),
     ...(textOnly && new URLSearchParams(window.location.search).get("document") === "1"

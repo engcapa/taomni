@@ -27,6 +27,8 @@ mod metadata;
 #[cfg(target_os = "linux")]
 mod mysql;
 mod notes;
+#[cfg(target_os = "linux")]
+pub(crate) use notes::write as note_owner;
 mod objects;
 mod postgres;
 mod receipt_api;
@@ -154,6 +156,8 @@ fn unavailable() -> OrchestrationError {
 
 #[derive(Default)]
 pub(super) struct Manager {
+    #[cfg(target_os = "linux")]
+    note_owner: note_owner::Slot,
     reviews: Mutex<HashMap<String, Arc<Review>>>,
     active: Mutex<HashMap<String, Arc<Operation>>>,
     #[cfg(all(test, target_os = "linux"))]
@@ -194,6 +198,8 @@ struct Operation {
 
 impl Manager {
     pub(super) fn revoke(&self) {
+        #[cfg(target_os = "linux")]
+        self.note_owner.clear();
         if let Ok(mut reviews) = self.reviews.lock() {
             reviews.clear();
         }

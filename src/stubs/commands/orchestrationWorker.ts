@@ -1,4 +1,5 @@
 // Renderer examples only. The simulated worker cannot read the Notes store.
+import { noteOwnerFixture } from "./orchestrationNoteOwner";
 import { documentExample } from "./orchestrationDocument";
 import { chatExample } from "./orchestrationLocalChat";
 import { workspaceJobFixture } from "./orchestrationWorkspaceJob";
@@ -16,7 +17,8 @@ export function workerFixture(cmd: string, args: Record<string, unknown>, state:
     case "orchestration_storage_session": return storageFixture(args, state.generation);
     case "orchestration_remote_session": return remoteFixture(args, state.generation);
     case "orchestration_database_session": return databaseFixture(args, state.generation, state);
-    case "orchestration_note_session": return noteFixture(args, state);
+    case "orchestration_note_session": return (args.request as { owner?: unknown })?.owner
+      ? noteOwnerFixture(args, state) : noteFixture(args, state);
   }
 }
 

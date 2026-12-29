@@ -1,3 +1,6 @@
+#[path = "agent_receipt.rs"]
+mod agent_receipt;
+
 use rusqlite::Connection;
 use rusqlite::Result as SqlResult;
 
@@ -87,5 +90,5 @@ pub fn init_db(conn: &Connection) -> SqlResult<()> {
         CREATE UNIQUE INDEX IF NOT EXISTS idx_note_alert_events_note_kind
             ON note_alert_events(note_id, kind);",
     )?;
-    Ok(())
+    agent_receipt::init(conn)
 }

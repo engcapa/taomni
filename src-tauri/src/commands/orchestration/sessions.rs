@@ -37,16 +37,52 @@ pub(crate) async fn orchestration_remote_session(
         .map_err(|_| "orch.error.sessionReadUnavailable".into())
 }
 
+// The two requests have disjoint, closed envelopes. Only this desktop
+// endpoint admits the owner mode. Worker wire requests remain unchanged.
+#[derive(serde::Deserialize)]
+#[serde(untagged)]
+pub(crate) enum NoteEndpoint {
+    #[cfg(target_os = "linux")]
+    Owner(crate::orchestration::worker_sessions::note_owner::Request),
+    Session(crate::orchestration::worker_sessions::Request),
+}
+
 #[tauri::command]
 pub(crate) async fn orchestration_note_session(
     window: WebviewWindow,
     state: State<'_, AppState>,
-    request: crate::orchestration::worker_sessions::Request,
+    request: NoteEndpoint,
 ) -> Result<serde_json::Value, String> {
+    use crate::orchestration::worker_sessions as sessions;
     let owner = state.core.orchestration.service().clone();
-    crate::orchestration::worker_sessions::execute_notes(owner, window.label(), request)
-        .await
-        .map_err(|_| "orch.error.noteSessionUnavailable".into())
+    match request {
+        NoteEndpoint::Session(request) => sessions::execute_notes(owner, window.label(), request)
+            .await
+            .map_err(|_| "orch.error.noteSessionUnavailable".into()),
+        #[cfg(target_os = "linux")]
+        NoteEndpoint::Owner(request) => {
+            use tauri::Manager;
+            let fail = || "orch.error.noteSessionUnavailable".to_owned();
+            let epoch =
+                sessions::note_owner::capture(&owner, window.label()).map_err(|_| fail())?;
+            let core = state.core.clone();
+            tokio::task::spawn_blocking(move || {
+                // Do not wait behind editor saves or a Notes backup. The
+                // owner flow writes through a separate bounded connection.
+                let editor = core.notes_db.try_lock().map_err(|_| fail())?;
+                request
+                    .apply(&owner, epoch, &editor, || {
+                        !window
+                            .webview_windows()
+                            .keys()
+                            .any(|label| label.starts_with("notes-"))
+                    })
+                    .map_err(|_| fail())
+            })
+            .await
+            .map_err(|_| fail())?
+        }
+    }
 }
 
 #[tauri::command]

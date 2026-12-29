@@ -47,3 +47,29 @@ export function persistNoteDrafts(documents: Record<string, NoteDocument>): stri
     return null;
   } catch (error) { return String(error); }
 }
+
+/** Never erase or reload a draft to make an archive eligible. Includes
+ * recovery data left by a closed floating editor. Unknown means protected. */
+export function hasProtectedNoteDraft(id: string | null, loaded?: Record<string, NoteDocument>): boolean {
+  try {
+    for (const key of [RECOVERY_KEY, RECOVERY_KEY + ".floating"]) {
+      const raw = localStorage.getItem(key);
+      if (raw === null) continue;
+      const saved: unknown = JSON.parse(raw);
+      if (!saved || typeof saved !== "object" || Array.isArray(saved)) return true;
+      for (const [keyId, value] of Object.entries(saved)) {
+        const copy = value as Partial<NoteDocument> | null;
+        if (id === keyId || !copy || typeof copy.title !== "string" || typeof copy.body !== "string"
+          || typeof copy.saved?.title !== "string" || typeof copy.saved.body !== "string") return true;
+        if (key === RECOVERY_KEY && loaded) {
+          const live = loaded[keyId];
+          if (!live?.dirty || live.title !== copy.title || live.body !== copy.body
+            || !sameNoteContent(live.saved, copy.saved)) return true;
+        }
+      }
+    }
+    return false;
+  } catch {
+    return true;
+  }
+}

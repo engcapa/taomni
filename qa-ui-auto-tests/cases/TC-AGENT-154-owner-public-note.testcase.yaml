@@ -1,0 +1,786 @@
+id: TC-AGENT-154
+title: Create and archive an independent public note with personal approval
+description: Open the original owner mode, validate plain text, cancel a draft, check a newly created note, reject the duplicate
+  and undo via archive after two independent decisions. Check Archived from the ordinary Notes Workspace, then exercise the protected
+  history page.
+modes:
+- browser
+covers:
+- F-WS-6
+- F-TAO-1
+- F-WS-1
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- notes
+- regression
+timeout_sec: 210
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=note-owner
+- vault_first_run: qa-agent-154
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-note-owner-open"]'
+- click: '[data-testid="fleet-note-owner-open"]'
+- wait_for: '[data-testid="fleet-note-owner-modal"]'
+- assert_focus_on: '[data-testid="fleet-note-owner-title"]'
+- assert_not_visible: '[data-testid="fleet-note-owner-confirm"]'
+- assert_text:
+    selector: '[data-testid="fleet-note-owner-scope"]'
+    contains: existing agent-public tag
+- assert_text:
+    selector: '[data-testid="fleet-note-owner-scope"]'
+    contains: back up Notes
+- assert_text:
+    selector: '[data-testid="fleet-note-owner-scope"]'
+    contains: worker access needs its own approval
+- click: '[data-testid="fleet-note-owner-history"]'
+- wait_for: '[data-testid="fleet-note-owner-empty"]'
+- assert_disabled: '[data-testid="fleet-note-owner-read"]'
+- click: '[data-testid="fleet-note-owner-new"]'
+- assert_focus_on: '[data-testid="fleet-note-owner-title"]'
+- click: '[data-testid="fleet-note-owner-review"]'
+- wait_for: '[data-testid="fleet-note-owner-error"]'
+- assert_focus_on: '[data-testid="fleet-note-owner-title"]'
+- fill:
+    selector: '[data-testid="fleet-note-owner-title"]'
+    value: QA Atlas summary
+- fill:
+    selector: '[data-testid="fleet-note-owner-body"]'
+    value: https://example.invalid
+- click: '[data-testid="fleet-note-owner-review"]'
+- assert_focus_on: '[data-testid="fleet-note-owner-body"]'
+- assert_not_visible: '[data-testid="fleet-note-owner-preview"]'
+- fill:
+    selector: '[data-testid="fleet-note-owner-body"]'
+    value: 'First public paragraph
+
+      Second public line'
+- press:
+    selector: '[data-testid="fleet-note-owner-body"]'
+    key: Control+Enter
+    macos_key: Meta+Enter
+- wait_for: '[data-testid="fleet-note-owner-preview"]'
+- assert_text:
+    selector: '[data-testid="fleet-note-owner-preview"]'
+    contains: QA Atlas summary
+- assert_text:
+    selector: '[data-testid="fleet-note-owner-preview"]'
+    contains: Second public line
+- assert_disabled: '[data-testid="fleet-note-owner-confirm"]'
+- assert_focus_on: '[data-testid="fleet-note-owner-cancel"]'
+- assert_text:
+    selector: '[data-testid="fleet-note-owner-preview"]'
+    contains: Create one new note
+- press:
+    selector: '[data-testid="fleet-note-owner-consent"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-note-owner-confirm"]'
+- click: '[data-testid="fleet-note-owner-back"]'
+- assert_focus_on: '[data-testid="fleet-note-owner-title"]'
+- press:
+    selector: '[data-testid="fleet-note-owner-title"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-note-owner-preview"]'
+- assert_text:
+    selector: '[data-testid="fleet-note-owner-preview"]'
+    contains: QA Atlas summary
+- assert_text:
+    selector: '[data-testid="fleet-note-owner-preview"]'
+    contains: Second public line
+- assert_disabled: '[data-testid="fleet-note-owner-confirm"]'
+- assert_focus_on: '[data-testid="fleet-note-owner-cancel"]'
+- press:
+    selector: '[data-testid="fleet-note-owner-cancel"]'
+    key: Escape
+- assert_not_visible: '[data-testid="fleet-note-owner-modal"]'
+- assert_focus_on: '[data-testid="fleet-note-owner-open"]'
+- click: '[data-testid="fleet-note-owner-open"]'
+- wait_for: '[data-testid="fleet-note-owner-modal"]'
+- assert_focus_on: '[data-testid="fleet-note-owner-title"]'
+- assert_not_visible: '[data-testid="fleet-note-owner-confirm"]'
+- click: '[data-testid="fleet-note-owner-history"]'
+- wait_for: '[data-testid="fleet-note-owner-empty"]'
+- click: '[data-testid="fleet-note-owner-new"]'
+- assert_focus_on: '[data-testid="fleet-note-owner-title"]'
+- assert_not_visible: '[data-testid="fleet-note-owner-consent"]'
+- fill:
+    selector: '[data-testid="fleet-note-owner-title"]'
+    value: QA Atlas summary
+- fill:
+    selector: '[data-testid="fleet-note-owner-body"]'
+    value: 'First public paragraph
+
+      Second public line'
+- click: '[data-testid="fleet-note-owner-review"]'
+- wait_for: '[data-testid="fleet-note-owner-preview"]'
+- assert_text:
+    selector: '[data-testid="fleet-note-owner-preview"]'
+    contains: QA Atlas summary
+- assert_text:
+    selector: '[data-testid="fleet-note-owner-preview"]'
+    contains: Second public line
+- assert_disabled: '[data-testid="fleet-note-owner-confirm"]'
+- assert_focus_on: '[data-testid="fleet-note-owner-cancel"]'
+- press:
+    selector: '[data-testid="fleet-note-owner-consent"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-note-owner-confirm"]'
+- click: '[data-testid="fleet-note-owner-confirm"]'
+- assert_text:
+    selector: '[data-testid="fleet-note-owner-receipt"]'
+    contains: Created in Notes
+- assert_not_visible: '[data-testid="fleet-note-owner-uncertain"]'
+- assert_text:
+    selector: '[data-testid="fleet-note-owner-receipt"]'
+    contains: 62bdf5cb-511d-439e-8135-8c31bb1c01f2
+- assert_not_visible: '[data-testid="fleet-note-owner-body"]'
+- click: '[data-testid="fleet-note-owner-new"]'
+- fill:
+    selector: '[data-testid="fleet-note-owner-title"]'
+    value: QA Atlas summary
+- fill:
+    selector: '[data-testid="fleet-note-owner-body"]'
+    value: A replacement is forbidden
+- click: '[data-testid="fleet-note-owner-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-note-owner-error"]'
+    contains: Review unavailable
+- assert_not_visible: '[data-testid="fleet-note-owner-confirm"]'
+- click: '[data-testid="fleet-note-owner-cancel"]'
+- assert_focus_on: '[data-testid="fleet-note-owner-open"]'
+- click: '[data-testid="fleet-note-owner-open"]'
+- wait_for: '[data-testid="fleet-note-owner-modal"]'
+- assert_focus_on: '[data-testid="fleet-note-owner-title"]'
+- assert_not_visible: '[data-testid="fleet-note-owner-confirm"]'
+- click: '[data-testid="fleet-note-owner-history"]'
+- assert_text:
+    selector: '[data-testid="fleet-note-owner-rows"]'
+    contains: Created and unchanged
+- assert_focus_on: '[data-testid="fleet-note-owner-choice"]'
+- assert_disabled: '[data-testid="fleet-note-owner-read"]'
+- select_option:
+    selector: '[data-testid="fleet-note-owner-choice"]'
+    value: 62bdf5cb-511d-439e-8135-8c31bb1c01f2
+- assert_disabled: '[data-testid="fleet-note-owner-read"]'
+- press:
+    selector: '[data-testid="fleet-note-owner-consent"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-note-owner-read"]'
+- click: '[data-testid="fleet-note-owner-read"]'
+- wait_for: '[data-testid="fleet-note-owner-preview"]'
+- assert_text:
+    selector: '[data-testid="fleet-note-owner-preview"]'
+    contains: QA Atlas summary
+- assert_text:
+    selector: '[data-testid="fleet-note-owner-preview"]'
+    contains: Second public line
+- assert_disabled: '[data-testid="fleet-note-owner-confirm"]'
+- assert_focus_on: '[data-testid="fleet-note-owner-cancel"]'
+- assert_text:
+    selector: '[data-testid="fleet-note-owner-preview"]'
+    contains: Archive this exact note
+- assert_text:
+    selector: '[data-testid="fleet-note-owner-preview"]'
+    contains: 62bdf5cb-511d-439e-8135-8c31bb1c01f2
+- click: '[data-testid="fleet-note-owner-back"]'
+- assert_focus_on: '[data-testid="fleet-note-owner-choice"]'
+- assert_disabled: '[data-testid="fleet-note-owner-read"]'
+- press:
+    selector: '[data-testid="fleet-note-owner-consent"]'
+    key: Space
+- click: '[data-testid="fleet-note-owner-read"]'
+- wait_for: '[data-testid="fleet-note-owner-preview"]'
+- assert_text:
+    selector: '[data-testid="fleet-note-owner-preview"]'
+    contains: QA Atlas summary
+- assert_text:
+    selector: '[data-testid="fleet-note-owner-preview"]'
+    contains: Second public line
+- assert_disabled: '[data-testid="fleet-note-owner-confirm"]'
+- assert_focus_on: '[data-testid="fleet-note-owner-cancel"]'
+- press:
+    selector: '[data-testid="fleet-note-owner-consent"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-note-owner-confirm"]'
+- click: '[data-testid="fleet-note-owner-confirm"]'
+- assert_text:
+    selector: '[data-testid="fleet-note-owner-receipt"]'
+    contains: Archived in Notes
+- assert_text:
+    selector: '[data-testid="fleet-note-owner-receipt"]'
+    contains: text is still available
+- click: '[data-testid="fleet-note-owner-history"]'
+- assert_text:
+    selector: '[data-testid="fleet-note-owner-rows"]'
+    contains: Archived once
+- assert_text:
+    selector: '[data-testid="fleet-note-owner-rows"]'
+    contains: Original creation
+- assert_disabled: '[data-testid="fleet-note-owner-read"]'
+- assert_not_visible: '[data-testid="fleet-note-owner-confirm"]'
+- click: '[data-testid="fleet-note-owner-cancel"]'
+- assert_focus_on: '[data-testid="fleet-note-owner-open"]'
+- assert_no_runtime_errors: null
+- click: '[data-testid="rail-chat-button"]'
+- wait_for: '[data-testid="ai-chat-drawer"]'
+- click: '[data-testid="tao-hub-tab-notes"]'
+- wait_for: '[data-testid="notes-panel"]'
+- click: '[data-testid="notes-open-workspace"]'
+- wait_for: '[data-testid="notes-workspace-filter-menu"]'
+- fill:
+    selector: '[data-testid="notes-workspace-search"]'
+    value: QA Atlas summary
+- wait_for:
+    selector: '[data-testid="notes-workspace-results"][data-count="0"][aria-busy="false"]'
+    timeout_sec: 10
+- click: '[data-testid="notes-workspace-filter-menu"]'
+- click: '[data-testid="notes-workspace-filter-archived"]'
+- press:
+    selector: '[data-testid="notes-workspace-filter-menu"]'
+    key: Escape
+- wait_for:
+    selector: '[data-testid="notes-workspace-results"][data-count="1"][aria-busy="false"]'
+    timeout_sec: 10
+- assert_text:
+    selector: '[data-testid="notes-workspace-note"]'
+    contains: QA Atlas summary
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=note-owner&history=1
+- vault_first_run: qa-agent-154
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-note-owner-open"]'
+- click: '[data-testid="fleet-note-owner-open"]'
+- wait_for: '[data-testid="fleet-note-owner-modal"]'
+- assert_focus_on: '[data-testid="fleet-note-owner-title"]'
+- assert_not_visible: '[data-testid="fleet-note-owner-confirm"]'
+- click: '[data-testid="fleet-note-owner-history"]'
+- assert_text:
+    selector: '[data-testid="fleet-note-owner-rows"]'
+    contains: Approval only
+- assert_text:
+    selector: '[data-testid="fleet-note-owner-rows"]'
+    contains: Changed since creation
+- assert_disabled: '[data-testid="fleet-note-owner-read"]'
+- click: '[data-testid="fleet-note-owner-next"]'
+- assert_not_visible: '[data-testid="fleet-note-owner-next"]'
+- assert_text:
+    selector: '[data-testid="fleet-note-owner-rows"]'
+    contains: Changed since creation
+- assert_disabled: '[data-testid="fleet-note-owner-read"]'
+- click: '[data-testid="fleet-note-owner-cancel"]'
+- assert_focus_on: '[data-testid="fleet-note-owner-open"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Use a disposable profile, check owner scope, retain focus and validate public plain text before review.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-FOC-02
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-INP-07
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 13
+    - 16
+    - 18
+    - 21
+    - 22
+    - 23
+    - 26
+    - 27
+    checkpoints:
+    - step: 3
+      expectation: Wait for the disposable main window.
+    - step: 5
+      expectation: The owner capability is available independently of a Worker task.
+    - step: 7
+      expectation: Open a new temporary draft in the main window.
+    - step: 8
+      expectation: Keyboard input starts at the title.
+    - step: 9
+      expectation: No approval exists at entry.
+    - step: 10
+      expectation: Require the original public tag.
+    - step: 11
+      expectation: Explain local backup handling.
+    - step: 12
+      expectation: No implicit transfer.
+    - step: 14
+      expectation: Before authorization there are no owner decisions.
+    - step: 15
+      expectation: An empty page offers no review target.
+    - step: 17
+      expectation: Focus returns to editing.
+    - step: 19
+      expectation: Reject the empty title and body.
+    - step: 20
+      expectation: Focus the first invalid control.
+    - step: 24
+      expectation: Reject links at the editable field.
+    - step: 25
+      expectation: Nothing can be submitted yet.
+    - step: 28
+      expectation: A separate preview must appear.
+    - step: 29
+      expectation: Check the exact original title.
+    - step: 30
+      expectation: Check the full second paragraph.
+    - step: 31
+      expectation: Require new consent.
+    - step: 32
+      expectation: Initial approval focus is on the safe action.
+    - step: 33
+      expectation: Show the exact effect before approval.
+    results:
+    - 3
+    - 5
+    - 7
+    - 8
+    - 9
+    - 10
+    - 11
+    - 12
+    - 14
+    - 15
+    - 17
+    - 19
+    - 20
+    - 24
+    - 25
+    - 28
+    - 29
+    - 30
+    - 31
+    - 32
+    - 33
+  - id: R2
+    requirement: Discard each review separately, preserve the editable draft, and close without persisting it.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-FOC-02
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-CHK-01
+    - UI-CHK-03
+    actions:
+    - 34
+    - 36
+    - 38
+    - 44
+    - 47
+    - 51
+    - 53
+    checkpoints:
+    - step: 35
+      expectation: Approval is an explicit decision.
+    - step: 37
+      expectation: Return to the draft, preserving its content.
+    - step: 39
+      expectation: A separate preview must appear.
+    - step: 40
+      expectation: Check the exact original title.
+    - step: 41
+      expectation: Check the full second paragraph.
+    - step: 42
+      expectation: Require new consent.
+    - step: 43
+      expectation: Initial approval focus is on the safe action.
+    - step: 45
+      expectation: Escape discards the pending review.
+    - step: 46
+      expectation: Return keyboard ownership to the opener.
+    - step: 48
+      expectation: Open a new temporary draft in the main window.
+    - step: 49
+      expectation: Keyboard input starts at the title.
+    - step: 50
+      expectation: No approval exists at entry.
+    - step: 52
+      expectation: Cancelled approvals have no durable history.
+    - step: 54
+      expectation: Starting a new draft from history returns keyboard focus to the title.
+    - step: 55
+      expectation: The new draft cannot reuse the previous consent.
+    results:
+    - 35
+    - 37
+    - 39
+    - 40
+    - 41
+    - 42
+    - 43
+    - 45
+    - 46
+    - 48
+    - 49
+    - 50
+    - 52
+    - 54
+    - 55
+  - id: R3
+    requirement: Create one new note with a verified receipt, then reject a duplicate without authorizing a rewrite.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-FOC-02
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-INP-07
+    - UI-CHK-01
+    - UI-CHK-03
+    actions:
+    - 56
+    - 57
+    - 58
+    - 64
+    - 66
+    - 71
+    - 72
+    - 73
+    - 74
+    - 77
+    checkpoints:
+    - step: 59
+      expectation: A separate preview must appear.
+    - step: 60
+      expectation: Check the exact original title.
+    - step: 61
+      expectation: Check the full second paragraph.
+    - step: 62
+      expectation: Require new consent.
+    - step: 63
+      expectation: Initial approval focus is on the safe action.
+    - step: 65
+      expectation: Consent applies only to the current version.
+    - step: 67
+      expectation: Show the exact local effect.
+    - step: 68
+      expectation: Do not report an uncertain result after verified readback.
+    - step: 69
+      expectation: Bind the reply to this operation.
+    - step: 70
+      expectation: Clear the submitted body.
+    - step: 75
+      expectation: Even a different body cannot reuse a title.
+    - step: 76
+      expectation: A duplicate never becomes an edit.
+    - step: 78
+      expectation: Return to the original window after rejection.
+    results:
+    - 59
+    - 60
+    - 61
+    - 62
+    - 63
+    - 65
+    - 67
+    - 68
+    - 69
+    - 70
+    - 75
+    - 76
+    - 78
+  - id: R4
+    requirement: Require an individual owner read and another approval for an exact archive. Reject replay.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-FOC-02
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-SEL-01
+    actions:
+    - 79
+    - 83
+    - 87
+    - 89
+    - 91
+    - 99
+    - 102
+    - 103
+    - 109
+    - 111
+    - 114
+    - 119
+    checkpoints:
+    - step: 80
+      expectation: Open a new temporary draft in the main window.
+    - step: 81
+      expectation: Keyboard input starts at the title.
+    - step: 82
+      expectation: No approval exists at entry.
+    - step: 84
+      expectation: The original creation can be selected.
+    - step: 85
+      expectation: Focus the operation selector.
+    - step: 86
+      expectation: No implicit first choice.
+    - step: 88
+      expectation: Selecting an entry does not read the original text.
+    - step: 90
+      expectation: One local read can now be requested.
+    - step: 92
+      expectation: A separate preview must appear.
+    - step: 93
+      expectation: Check the exact original title.
+    - step: 94
+      expectation: Check the full second paragraph.
+    - step: 95
+      expectation: Require new consent.
+    - step: 96
+      expectation: Initial approval focus is on the safe action.
+    - step: 97
+      expectation: The action changes only its archived state.
+    - step: 98
+      expectation: The original operation and version are visible.
+    - step: 100
+      expectation: Return to the original list.
+    - step: 101
+      expectation: Revoke authorization to read again.
+    - step: 104
+      expectation: A separate preview must appear.
+    - step: 105
+      expectation: Check the exact original title.
+    - step: 106
+      expectation: Check the full second paragraph.
+    - step: 107
+      expectation: Require new consent.
+    - step: 108
+      expectation: Initial approval focus is on the safe action.
+    - step: 110
+      expectation: Consent applies only to the current version.
+    - step: 112
+      expectation: Archive the reviewed note.
+    - step: 113
+      expectation: Offer native recovery without deleting content.
+    - step: 115
+      expectation: Preserve the archive decision.
+    - step: 116
+      expectation: The separate owner receipt remains associated.
+    - step: 117
+      expectation: Never offer replay.
+    - step: 118
+      expectation: No old confirmation remains.
+    - step: 120
+      expectation: Release the review modal.
+    - step: 121
+      expectation: No renderer errors during confirmation.
+    results:
+    - 80
+    - 81
+    - 82
+    - 84
+    - 85
+    - 86
+    - 88
+    - 90
+    - 92
+    - 93
+    - 94
+    - 95
+    - 96
+    - 97
+    - 98
+    - 100
+    - 101
+    - 104
+    - 105
+    - 106
+    - 107
+    - 108
+    - 110
+    - 112
+    - 113
+    - 115
+    - 116
+    - 117
+    - 118
+    - 120
+    - 121
+  - id: R5
+    requirement: Check the public note remains available from the original Archived filter in Notes Workspace.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-FOC-02
+    - UI-A11Y-01
+    - UI-A11Y-02
+    actions:
+    - 122
+    - 124
+    - 126
+    - 128
+    - 130
+    - 131
+    - 132
+    checkpoints:
+    - step: 123
+      expectation: Use the original Tao Hub.
+    - step: 125
+      expectation: Reach Notes outside the Agent interface.
+    - step: 127
+      expectation: Use the shared Notes Workspace.
+    - step: 129
+      expectation: The archived result is absent from the active filter.
+    - step: 133
+      expectation: The Archived filter finds precisely one original item.
+    - step: 134
+      expectation: Check the preserved original title.
+    - step: 135
+      expectation: No errors while opening the normal editor.
+    results:
+    - 123
+    - 125
+    - 127
+    - 129
+    - 133
+    - 134
+    - 135
+  - id: R6
+    requirement: Keep changed and unverified decisions protected across history pages.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-FOC-02
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-SEL-01
+    actions:
+    - 136
+    - 137
+    - 139
+    - 141
+    - 145
+    - 149
+    - 153
+    checkpoints:
+    - step: 138
+      expectation: Reopen an isolated browser example with synthetic prior authorizations.
+    - step: 140
+      expectation: Offer the owner action.
+    - step: 142
+      expectation: Open a new temporary draft in the main window.
+    - step: 143
+      expectation: Keyboard input starts at the title.
+    - step: 144
+      expectation: No approval exists at entry.
+    - step: 146
+      expectation: An authorization alone cannot prove a write.
+    - step: 147
+      expectation: Edited notes remain protected.
+    - step: 148
+      expectation: No protected entry may be selected for approval.
+    - step: 150
+      expectation: The bounded final page has no next cursor.
+    - step: 151
+      expectation: The older change is retained.
+    - step: 152
+      expectation: The older result cannot be archived.
+    - step: 154
+      expectation: Focus safely returns.
+    - step: 155
+      expectation: No errors during pagination or closing.
+    results:
+    - 138
+    - 140
+    - 142
+    - 143
+    - 144
+    - 146
+    - 147
+    - 148
+    - 150
+    - 151
+    - 152
+    - 154
+    - 155
+  visual:
+  - check: Review owner consent and focus across the main window and Notes in both languages
+    method: manual
+    reason: Check light and dark theme, font-size endpoints, 40 percent text expansion, long public text, IME composition and Escape.
+      Confirm separate consent for review and archive and that an existing draft survives in its own editor. Check AppKit menu
+      accelerators and OS key delivery separately where applicable.
+  native:
+  - check: Check actual Notes writes on hosted Linux with a disposable local profile
+    method: external
+    reason: Run orchestration_native_notes_owner_preserves_independent_edits_and_archives_only_the_original_receipt. Retain matching
+      runner, source, build, WAL, independent edit and public reader results, restart, loss of reply and verified archive. The
+      example does not itself prove real WebView authority or process failure.
+  - check: Check native owner, rejection paths, backup, recovery, and keyboard handling
+    method: external
+    reason: On isolated Linux create the agent-public tag and a separate test note. Approve another in Agents. Verify only the
+      new version can be archived. Race two windows and the ordinary editor, preserve unsaved changes, replace the profile, lock
+      Vault, revoke subscription, interrupt before and after each database commit, reload, and restore a backup. Check redacted
+      audits and one-time permissions. Confirm no Worker response or outbound write. With the draft title focused press Enter,
+      or Control+Enter in the body, without any global accelerator. Only preview opens. Composition must not submit. Check Windows
+      and macOS do not advertise the owner mode.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-BTN-01
+- UI-BTN-04
+- UI-CHK-01
+- UI-CHK-03
+- UI-DLG-04
+- UI-DLG-06
+- UI-DLG-07
+- UI-FOC-02
+- UI-I18N-01
+- UI-INP-01
+- UI-INP-02
+- UI-INP-06
+- UI-INP-07
+- UI-KEY-01
+- UI-SEL-01
