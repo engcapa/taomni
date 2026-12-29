@@ -132,7 +132,7 @@ impl Drop for Fixture {
 
 fn install_test_authority() {
     let signer = SigningKey::from_bytes(&[31; 32]);
-    let pins=[PROVIDER,"codex"].map(|id|json!({
+    let pins=[PROVIDER,"codex","google-gemini"].map(|id|json!({
         "provider":id,"issuer":"fixture","keyId":"test","publicKeyHex":hex::encode(signer.verifying_key().as_bytes()),
         "minimumGeneration":1,"revoked":false,"revokedInstances":[],"canGuaranteeRequestCharge":true
     }));
@@ -175,7 +175,9 @@ async fn fixture_for(
 ) -> (Fixture, Option<Plan>) {
     let root = tempfile::tempdir().unwrap();
     let profile = root.path();
-    let provider = if document["protocol"] == "taomni.responses.v1" {
+    let provider = if document["protocol"] == "taomni.gemini.generate.v1" {
+        "google-gemini"
+    } else if document["protocol"] == "taomni.responses.v1" {
         "codex"
     } else {
         PROVIDER
@@ -197,7 +199,11 @@ async fn fixture_for(
     if bounded {
         assert_eq!(
             list["items"][0]["ceiling"],
-            json!({"requestNanoUsd":"10","requests":2,"totalNanoUsd":"20"})
+            if manifest.gemini() {
+                json!({"requestNanoUsd":"20","requests":1,"totalNanoUsd":"20"})
+            } else {
+                json!({"requestNanoUsd":"10","requests":2,"totalNanoUsd":"20"})
+            }
         );
     } else {
         assert!(list["items"][0]["ceiling"].is_null());
@@ -213,6 +219,12 @@ async fn fixture_for(
         let (run,task,_)=s.create_scoped_plan("desktop-human",&input,&scope[1..],now)?;
         assert!(s.narrow_plan_scope(&run,&["worktree:read".into(),"model.request".into(),"worktree:write".into()]).is_err());
         s.narrow_plan_scope(&run,&scope)?;
+        if manifest.gemini(){
+            assert!(s.narrow_plan_scope(&run,&["worktree:read".into()]).is_err());
+            for key in ["source:google-gemini","source:acp","source:codex"]{
+                s.set_budget_policy(key,100,None,now)?;
+            }
+        }
         assert!(s.approve_or_cancel_plan(&run,"desktop-human","approve",None,None,None,now).is_err());
         let (tasks,_)=s.approve_or_cancel_plan(&run,"desktop-human","approve",Some("fixture"),Some("main"),Some(&scope),now)?;
         assert_eq!(tasks,1);
@@ -508,3 +520,6 @@ mod limit_tests;
 
 #[path = "delivery_tests.rs"]
 mod delivery_tests;
+
+#[path = "gemini/tests.rs"]
+mod gemini;

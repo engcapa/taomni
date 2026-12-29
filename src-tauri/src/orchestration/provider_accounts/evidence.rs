@@ -110,7 +110,7 @@ impl Page {
              SELECT r.dispatch_id,r.turn_id,
                json_array(r.dispatch_id,r.turn_id,r.scope_key,r.state,r.reserved_nano,r.settled_nano,
                  r.reset_at_ms,r.updated_at_ms,d.created_at,
-                 (SELECT max(m.seq) FROM model_response_usage m WHERE m.dispatch_id=r.dispatch_id),
+                 (SELECT max(m.seq) FROM all_model_response_usage m WHERE m.dispatch_id=r.dispatch_id),
                  (SELECT max(b.rowid) FROM billing_turn_statements b
                    WHERE b.dispatch_id=r.dispatch_id AND b.reservation_turn_id=r.turn_id))
              FROM owned o JOIN dispatches d ON d.id=o.dispatch_id AND d.environment_id='local'

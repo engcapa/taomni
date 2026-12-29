@@ -10,6 +10,7 @@ import type { RunPlan } from "../../lib/orchestration/runPlan";
 import { ThemedSelect } from "../ThemedSelect";
 import { validPrompt } from "../../lib/orchestration/ptyReview";
 import { useVaultStore } from "../../stores/vaultStore";
+import { geminiAgent, safeGeminiText } from "../../lib/orchestration/geminiReview";
 import { canReviewModel } from "../../lib/orchestration/modelReview";
 import { useEffect, useState } from "react";
 import { useOrchestrationStore } from "../../stores/orchestrationStore";
@@ -78,8 +79,11 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
     ? JSON.stringify([generation, vaultEpoch, leadAgent, projectId.trim(), baseRef.trim()]) : undefined;
   const branches = !!branchPlan && branchSelection === branchPlan;
   useEffect(() => { if (!branches) setBranchSelection(undefined); }, [branches, branchPlan]);
-  const canRequestModel = canRequestRedis && canReviewModel(leadAgent, capabilities);
+  const canRequestModel = canRequestRedis && canReviewModel(leadAgent, capabilities)
+    && (leadAgent !== geminiAgent || restoredObjective === undefined);
   const selectedModel = canRequestModel && modelReview;
+  const gemini = selectedModel && leadAgent === geminiAgent;
+  const invalidText = gemini && !safeGeminiText(objective.trim(), 16384);
   const dbBinding = JSON.stringify([generation, vaultEpoch, leadAgent, binding]);
   const canRequestDatabase = (action: DatabaseAction) => canRequestRedis && connected && !locked && !stale
     && restoredObjective === undefined && canPlanDatabase(leadAgent, capabilities, action);
@@ -94,7 +98,7 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
   const canPropose = canRequestRedis && capabilities.includes("document.proposals");
   const canInspect = capabilities.includes("local.inspect");
   const trimmedProject = projectId.trim();
-  const valid = connected && !locked && (!dbDraft || database) && (!jobDraft || !!job) && delegation.valid && !stale && (!terminal || validPrompt(objective)) && !!objective.trim() && !!trimmedProject && !!baseRef.trim() &&
+  const valid = connected && !locked && !invalidText && (!modelReview || selectedModel) && (!dbDraft || database) && (!jobDraft || !!job) && delegation.valid && !stale && (!terminal || validPrompt(objective)) && !!objective.trim() && !!trimmedProject && !!baseRef.trim() &&
     (!builtIn || (canInspect && trimmedProject.startsWith("/")));
   const [submitting, setSubmitting] = useState(false);
 
@@ -265,6 +269,8 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
           {t("orchestration.modelPlan")}
         </label>}
         {selectedModel && <p>{t("orchestration.modelPlanDetail")}</p>}
+        {gemini && <p data-testid="fleet-gemini-plan">{t("orchestration.geminiPlan")}</p>}
+        {invalidText && <p role="alert">{t("orchestration.geminiTextInvalid")}</p>}
         {selectedModel && leadAgent === "Codex" && <p>{t("orchestration.modelResponses")}</p>}
         {(jobOptions.length > 0 || jobDraft) && <label className="block">
           {t(jobOptions.some(isNote) || jobOptions.includes(chat) || jobOptions.includes(documentOutline) || jobOptions.includes(followChapter) ? "orchestration.localPlan" : "orchestration.jobPlan")}

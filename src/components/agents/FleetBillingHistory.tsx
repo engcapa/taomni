@@ -1,3 +1,4 @@
+import { billingProvider, type BillingProvider } from "../../lib/orchestration/billingProvider";
 import { verifiesSettlement, type Settlement } from "../../lib/orchestration/billingSettlement";
 import { billingCurrency, billingIdentifier } from "../../lib/orchestration/billingTerms";
 import { invoke } from "@tauri-apps/api/core";
@@ -9,7 +10,7 @@ import { usd, validNano } from "./budgetPeriod";
 
 type Cursor = { watermark: string; offset: number };
 type Charge = {
-  provider: "claude-code" | "codex";
+  provider: BillingProvider;
   accountAlias: string;
   receiptId: string;
   revision: string;
@@ -35,7 +36,7 @@ const chargeKeys = new Set([
 ]);
 
 function readable(item: Charge, settlement: boolean) {
-  return item && Object.keys(item).every((key) => chargeKeys.has(key)) && ["claude-code", "codex"].includes(item.provider)
+  return item && Object.keys(item).every((key) => chargeKeys.has(key)) && billingProvider(item.provider)
     && typeof item.accountAlias === "string" && /^[a-f0-9]{16}$/.test(item.accountAlias)
     && billingIdentifier(item.receiptId) && validNano(item.revision) && item.revision !== "0"
     && BigInt(item.revision) <= 9223372036854775807n

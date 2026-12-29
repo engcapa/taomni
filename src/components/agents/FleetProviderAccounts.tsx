@@ -18,11 +18,13 @@ export function FleetProviderAccounts({ disabled }: { disabled: boolean }) {
   const epoch = useVaultStore((state) => state.securityEpoch);
   const locked = useVaultStore((s) => s.state === "locked" || s.requiresUnlock || s.transitionPending);
   if (locked || !connected || windowLabel !== "main" || !generation || !capabilities.includes("provider.accounts")) return null;
-  return <AccountSettings key={JSON.stringify([generation, epoch])} generation={generation} disabled={disabled} />;
+  return <AccountSettings key={JSON.stringify([generation, epoch, capabilities.includes("model.gemini")])}
+    generation={generation} disabled={disabled} />;
 }
 
 function AccountSettings({ generation, disabled }: { generation: string; disabled: boolean }) {
   const t = useT();
+  const gemini = useOrchestrationStore((s) => s.capabilities.includes("model.gemini"));
   const evidence = useOrchestrationStore((s) => s.capabilities.includes("provider.accountEvidence"));
   const [provider, setProvider] = useState<Provider>("claude-code");
   const [report, setReport] = useState<Catalog>();
@@ -78,14 +80,17 @@ function AccountSettings({ generation, disabled }: { generation: string; disable
   async function change() {
     if (pending.current || disabled || !report || !chosen || chosen.active || plan) return;
     pending.current = true;
+    const controller = new AbortController();
+    decision.current = controller;
     try {
       const confirmed = await confirmAppDialog({
+        signal: provider === "google-gemini" ? controller.signal : undefined,
         title: t("orchestration.loginChange"),
         message: t("orchestration.loginDecision", { provider, target: describe(chosen) }),
         confirmLabel: t("orchestration.loginChange"),
         danger: true,
       });
-      if (!confirmed || !active.current) return;
+      if (!confirmed || controller.signal.aborted || !active.current) return;
       setBusy("select");
       reset();
       const reply = await invoke<Catalog>("orchestration_provider_accounts", {
@@ -103,6 +108,7 @@ function AccountSettings({ generation, disabled }: { generation: string; disable
       if (active.current) setStatus("unknown");
     } finally {
       pending.current = false;
+      decision.current = null;
       if (active.current) setBusy(undefined);
     }
   }
@@ -147,14 +153,17 @@ function AccountSettings({ generation, disabled }: { generation: string; disable
     if (!at) return;
     const title = t(next ? "orchestration.loginSchedule" : "orchestration.loginUnschedule");
     pending.current = true;
+    const controller = new AbortController();
+    decision.current = controller;
     try {
       const time = new Date(at).toLocaleString();
       const confirmed = await confirmAppDialog({
+        signal: provider === "google-gemini" ? controller.signal : undefined,
         title, confirmLabel: title, danger: true,
         message: next ? t("orchestration.loginScheduleDecision", { target: describe(next), provider, time })
           : t("orchestration.loginCancelDecision", { provider, time, alias: plan!.accountAlias, version: plan!.credentialGeneration }),
       });
-      if (!confirmed || !active.current) return;
+      if (!confirmed || controller.signal.aborted || !active.current) return;
       setBusy("select");
       reset();
       if (next && at <= Date.now()) { setStatus("failed"); return; }
@@ -170,6 +179,7 @@ function AccountSettings({ generation, disabled }: { generation: string; disable
       if (active.current) setStatus("unknown");
     } finally {
       pending.current = false;
+      decision.current = null;
       if (active.current) setBusy(undefined);
     }
   }
@@ -180,11 +190,18 @@ function AccountSettings({ generation, disabled }: { generation: string; disable
     <p>{t("orchestration.loginHelp")}</p>
     <label className="block">{t("orchestration.loginProvider")}
       <select className="taomni-input w-full" data-testid="fleet-login-provider" value={provider}
-        onChange={(e) => { if (pending.current) return; reset(); setProvider(e.target.value === "codex" ? "codex" : "claude-code"); }}>
+        onChange={(e) => {
+          const value = e.target.value;
+          if (pending.current || !(value === "claude-code" || value === "codex" || (value === "google-gemini" && gemini))) return;
+          reset();
+          setProvider(value);
+        }}>
         <option value="claude-code">Claude Code</option>
         <option value="codex">Codex</option>
+        {gemini && <option value="google-gemini">Gemini API</option>}
       </select>
     </label>
+    {provider === "google-gemini" && <p data-testid="fleet-gemini-account">{t("orchestration.geminiAccount")}</p>}
     <Button ref={read} data-testid="fleet-login-read" busy={busy === "list"} onClick={() => void refresh()}>
       {t("orchestration.loginRead")}
     </Button>

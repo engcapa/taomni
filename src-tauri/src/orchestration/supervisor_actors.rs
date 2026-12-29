@@ -499,6 +499,23 @@ pub(crate) async fn spawn_and_submit_actor(
                 // preset, never from a provider fallback or caller path.
                 return Ok((resolved, None));
             }
+            #[cfg(target_os = "linux")]
+            if let Some(paired) = super::model_gateway::gemini::launch(
+                agent_id,
+                &claim.dispatch_id,
+                config,
+                read_only,
+                resume_session_id.is_some() || delegate.is_some() || explicit_model.is_some(),
+                &extra_env,
+            )? {
+                return Ok((
+                    ResolvedProviderModel {
+                        provider_instance: "google-gemini",
+                        ..resolved
+                    },
+                    Some(paired),
+                ));
+            }
             let binary = resolved.adapter.binary(config, codex_binary, acp_binary)?;
             Ok((resolved, Some(binary.to_owned())))
         })
@@ -629,6 +646,10 @@ pub(crate) async fn spawn_and_submit_actor(
                     false,
                     fresh.as_ref(),
                 ));
+            }
+            #[cfg(target_os = "linux")]
+            if resolved.provider_instance == "google-gemini" {
+                a.publish_gemini_session();
             }
             if let Err(err) = a.submit_initial_prompt(claim, prompt).await {
                 return Err(ActorLaunchFailure::stopped(

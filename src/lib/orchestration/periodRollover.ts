@@ -1,3 +1,4 @@
+import { billingProvider } from "./billingProvider";
 import { invoke } from "@tauri-apps/api/core";
 import { validNano } from "./nanoUsd";
 import { checkedProgress, PERIOD_LIMIT, samePeriodTarget, type PeriodProgress, type PeriodRequest } from "./periodScan";
@@ -71,9 +72,9 @@ const date = (n: number) => Number.isSafeInteger(n) && n >= 0 && n <= 8.64e15;
 // A principal, provider, local environment and exact run must all be
 // present before offering a review of this specific composite policy.
 export function accountProvider(scope: string, runId: string, reset: number): BillingWindow["provider"] | undefined {
-  const match = /^acct:[a-zA-Z0-9._:-]{1,128}\|src:(claude-code|codex)\|env:local\|run:([a-zA-Z0-9._:-]{1,128})\|reset:([1-9]\d{0,15})$/.exec(scope);
+  const match = /^acct:[a-zA-Z0-9._:-]{1,128}\|src:(claude-code|codex|google-gemini)\|env:local\|run:([a-zA-Z0-9._:-]{1,128})\|reset:([1-9]\d{0,15})$/.exec(scope);
   if (!match || match[2] !== runId || !date(reset) || Number(match[3]) > reset) return undefined;
-  return match[1] === "codex" ? "codex" : "claude-code";
+  return billingProvider(match[1]) ? match[1] : undefined;
 }
 
 export function allRunsProvider(scope: string, runId: string, reset: number) {

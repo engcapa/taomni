@@ -23,6 +23,7 @@ use std::sync::Arc;
 #[derive(PartialEq, Eq, Clone)]
 pub(super) struct Access {
     pub epoch: i64,
+    pub gemini_input: Option<super::gemini::Input>,
     pub account: String,
     pub limits: super::limits::Scope,
     pub ceiling: Option<crate::orchestration::billing_ceiling::Ceiling>,
@@ -153,6 +154,11 @@ impl Bound {
         };
         let reservation = budget(store, &self.dispatch, &turn, now, required)?;
         Ok(Access {
+            gemini_input: if self.manifest.gemini() {
+                Some(super::gemini::objective(self, store, epoch)?)
+            } else {
+                None
+            },
             epoch,
             grant,
             limits: super::limits::Scope::new(&login)?,
@@ -171,6 +177,10 @@ impl Bound {
 }
 
 pub(super) fn check_count(store: &OrchestrationStore, state: &Bound) -> Result<()> {
+    if state.manifest.gemini() && !super::gemini::in_foreground(store, state)? {
+        return Err(denied());
+    }
+
     let (total, unresolved): (u32, u32) = store
         .conn
         .query_row(

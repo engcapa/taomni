@@ -1,3 +1,4 @@
+import { billingProvider } from "../../lib/orchestration/billingProvider";
 import { useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { getLocale, useT } from "../../lib/i18n";
@@ -93,7 +94,7 @@ function valid(value: Boundary, budget: Budget, provider: string, shared: boolea
   if ("sources" in value) {
     if (!separate || !shared || total === undefined || !validSources(value, independent, total)) return false;
   } else {
-    if (separate || (value.provider !== "claude-code" && value.provider !== "codex")
+    if (separate || !billingProvider(value.provider)
       || (provider !== "invoices" && value.provider !== provider)) return false;
     const sources = "accounts" in value
       ? shared && fields(value, independent ? 7 : 6) && validAccounts(value.accounts, total)
@@ -142,7 +143,7 @@ export function useSubscriptionBoundary({ runId, trigger, generation, epoch, bud
   const select = useRef<HTMLInputElement>(null);
   const scopeKey = budget?.scopeKey;
   const renewalReview = budget?.renewalReview;
-  const scope = scopeKey?.match(/^acct:([a-zA-Z0-9._:-]{1,128})\|src:(claude-code|codex)\|env:local\|run:([^|]+)\|reset:[^|]+$/);
+  const scope = scopeKey?.match(/^acct:([a-zA-Z0-9._:-]{1,128})\|src:(claude-code|codex|google-gemini)\|env:local\|run:([^|]+)\|reset:[^|]+$/);
   const byTurn = invoices && (direct ? validTrigger(direct, scopeKey)
     : billingIdentifier(runId) && (scopeKey === "run:" + runId || scopeKey === "trigger:cron-" + runId));
   const shared = byTurn && groups;

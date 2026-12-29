@@ -298,6 +298,18 @@ impl OrchestrationStore {
     }
 
     #[cfg(target_os = "linux")]
+    fn gemini_login(&self, existing: Option<&str>, now: i64) -> Result<Option<Login>> {
+        let profile = self
+            .conn
+            .path()
+            .map(std::path::Path::new)
+            .filter(|p| p.file_name() == Some("orchestration.db".as_ref()))
+            .and_then(|p| p.parent())
+            .ok_or_else(invalid)?;
+        super::provider_accounts::login_for(self, profile, "google-gemini", existing, now)
+    }
+
+    #[cfg(target_os = "linux")]
     fn verified_login(
         &self,
         agent: &str,
@@ -465,6 +477,20 @@ impl OrchestrationStore {
                 super::model_gateway::limits::BLOCKED,
             ));
         }
+        #[cfg(target_os = "linux")]
+        let login = if agent == "ACP · Gemini" && needs_broker {
+            let run_id: String = self
+                .conn
+                .query_row("SELECT run_id FROM tasks WHERE id=?1", [task], |r| r.get(0))
+                .map_err(|_| invalid())?;
+            if resumed || !automation.is_empty() || !self.reviewed_gemini(Some(&run_id), None)? {
+                return Err(invalid());
+            }
+            self.gemini_login(None, now)?
+        } else {
+            self.verified_login(agent, resumed.then_some(dispatch), now)?
+        };
+        #[cfg(not(target_os = "linux"))]
         let login = self.verified_login(agent, resumed.then_some(dispatch), now)?;
         #[cfg(target_os = "linux")]
         if needs_broker

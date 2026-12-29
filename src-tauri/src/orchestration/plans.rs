@@ -117,18 +117,7 @@ impl OrchestrationStore {
         }
         let peer = super::acp_peer::Pin::for_plan(&input.lead_agent, optional_scope)?;
         let text = peer.as_ref().is_some_and(super::acp_peer::Pin::text_only);
-        let model_review = optional_scope.iter().any(|s| s == "model.request");
-        if model_review
-            && (!cfg!(target_os = "linux")
-                || optional_scope.len() != 1
-                || !matches!(input.lead_agent.as_str(), "Claude Code" | "Codex"))
-        {
-            return Err(OrchestrationError::new(
-                ErrorCode::ScopeDenied,
-                false,
-                "orch.error.invalidApprovedScope",
-            ));
-        }
+        let model_review = permissions::model_selection(input, optional_scope)?;
         let pty = super::pty_catalog::plan(&input.lead_agent, &input.objective, optional_scope)?;
         let delegation = super::delegate_plan::selected(&input.lead_agent, optional_scope)?;
         let database = super::worker_sessions::single_plan(&input.lead_agent, optional_scope)?;

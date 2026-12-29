@@ -128,12 +128,20 @@ pub(super) fn attest(
     {
         return Err(changed());
     }
-    let lead = resolve_provider_model(&entry.lead, None).map_err(|_| changed())?;
-    // Report only the canonical, supported lead family. An arbitrary model
-    // suffix or adapter label is not authority for a wider project review.
-    if !matches!(lead.provider_instance, "claude-code" | "codex") || lead.model.is_some() {
-        return Err(changed());
-    }
+    let lead = if entry.lead == "ACP · Gemini"
+        && statement.identity.provider == "google-gemini"
+        && s.reviewed_gemini(Some(run), Some(dispatch))?
+    {
+        "google-gemini"
+    } else {
+        let lead = resolve_provider_model(&entry.lead, None).map_err(|_| changed())?;
+        // Report only the canonical, supported lead family. An arbitrary model
+        // suffix or adapter label is not authority for a wider project review.
+        if !matches!(lead.provider_instance, "claude-code" | "codex") || lead.model.is_some() {
+            return Err(changed());
+        }
+        lead.provider_instance
+    };
     let original = created(s, run, run, entry.start, "run.created")?;
     let task = created(s, run, &entry.task, entry.assigned, "task")?;
     let claim = created(s, run, dispatch, entry.dispatched, "dispatch.claimed")?;
@@ -192,7 +200,7 @@ pub(super) fn attest(
                 s.generation(),
                 entry.project
             ])),
-            lead: lead.provider_instance,
+            lead,
             state: entry.state,
             binding,
         },

@@ -67,6 +67,14 @@ impl OrchestrationSupervisor {
         let provider = canonical_provider_instance(agent_id);
         self.service().commit(|s| {
             ensure_current_event(s, dispatch_id, epoch)?;
+            let provider=if agent_id=="ACP · Gemini" && s.conn.query_row(
+                "SELECT EXISTS(SELECT 1 FROM dispatches d JOIN tasks t ON t.id=d.task_id
+                JOIN json_each(t.requested_scope_json) a
+                WHERE d.id=?1 AND d.epoch=?2 AND t.agent_id=?3 AND a.value='model.request')",
+                params![dispatch_id,epoch,agent_id],|r|r.get::<_,bool>(0)
+            ).map_err(|_| stale_actor_event())? {
+                String::from("google-gemini")
+            }else{provider};
             // A queued session event may have waited behind a credential
             // rotation. Resolve its billing identity only after the writer
             // has established that this epoch is still live.

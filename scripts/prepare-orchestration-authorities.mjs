@@ -66,7 +66,7 @@ export function prepare(raw, env) {
       extras.push("canRequestDelivery");
     }
     authority(pin, "minimumGeneration", extras);
-    requireValid(["codex", "claude-code"].includes(pin.provider));
+    requireValid(["codex", "claude-code", "google-gemini"].includes(pin.provider));
     const instances = pin.revokedInstances;
     requireValid(Array.isArray(instances) && instances.every(token) &&
       new Set(instances).size === instances.length);

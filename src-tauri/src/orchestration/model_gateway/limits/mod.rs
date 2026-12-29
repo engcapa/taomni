@@ -152,6 +152,7 @@ impl Scope {
         let source = match i.provider.as_str() {
             "claude-code" => "messages",
             "codex" => "responses",
+            "google-gemini" => "generateContent",
             _ => return Err(denied()),
         };
         Ok(Self {

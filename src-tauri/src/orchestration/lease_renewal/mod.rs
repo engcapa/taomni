@@ -263,8 +263,14 @@ impl Owner {
         {
             return Err(unavailable());
         }
-        let provider = crate::orchestration::usage_ledger::canonical_provider_instance(agent);
-        if matches!(provider.as_str(), "codex" | "claude-code") {
+        let provider = if agent == "ACP · Gemini"
+            && s.reviewed_gemini(Some(&claim.run_id), Some(&claim.dispatch_id))?
+        {
+            "google-gemini".to_owned()
+        } else {
+            crate::orchestration::usage_ledger::canonical_provider_instance(agent)
+        };
+        if matches!(provider.as_str(), "codex" | "claude-code" | "google-gemini") {
             s.verify_resident_login(
                 &provider,
                 &claim.dispatch_id,

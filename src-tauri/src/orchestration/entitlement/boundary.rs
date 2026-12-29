@@ -161,7 +161,7 @@ fn account<'a>(scope: &'a str, run: &str) -> Result<(&'a str, &'a str)> {
         .ok_or_else(invalid)?;
     let provider = src
         .strip_prefix("src:")
-        .filter(|s| matches!(*s, "claude-code" | "codex"))
+        .filter(|s| matches!(*s, "claude-code" | "codex" | "google-gemini"))
         .ok_or_else(invalid)?;
     let run_id = target.strip_prefix("run:").ok_or_else(invalid)?;
     if !token(run) || !matches!(run_id, "*") && run_id != run || !reset.starts_with("reset:") {

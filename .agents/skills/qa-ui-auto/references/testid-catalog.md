@@ -4238,6 +4238,10 @@
 - `[data-testid="fleet-model-availability"]` — display [optional] — F-WS-6.fleet-model-availability
 - `[data-testid="fleet-model-progress"]` — display [optional] — F-WS-6.fleet-model-progress
 - `[data-testid="fleet-model-stale"]` — display [optional] — F-WS-6.fleet-model-stale
+- `[data-testid="fleet-gemini-help"]` — display [optional] — F-WS-6.fleet-gemini-help
+- `[data-testid="fleet-gemini-answer"]` — display [optional] — F-WS-6.fleet-gemini-answer
+- `[data-testid="fleet-gemini-accept"]` — interactive [optional] — F-WS-6.fleet-gemini-accept
+- `[data-testid="fleet-gemini-fail"]` — interactive [optional] — F-WS-6.fleet-gemini-fail
 - `[data-testid="fleet-model-read"]` — interactive [optional] — F-WS-6.fleet-model-read
 - `[data-testid="fleet-model-key"]` — interactive [optional] — F-WS-6.fleet-model-key
 - `[data-testid="fleet-model-allow"]` — interactive [optional] — F-WS-6.fleet-model-allow
@@ -4246,6 +4250,7 @@
 - `[data-testid="fleet-model-route-direct"]` — interactive [optional] — F-WS-6.fleet-model-route-direct
 - `[data-testid="fleet-model-route-manual"]` — interactive [optional] — F-WS-6.fleet-model-route-manual
 - `[data-testid="fleet-model-route-manual-url"]` — interactive [optional] — F-WS-6.fleet-model-route-manual-url
+- `[data-testid="fleet-gemini-plan"]` — display [optional] — F-WS-6.fleet-gemini-plan
 - `[data-testid="fleet-request-model"]` — interactive [optional] — F-WS-6.fleet-request-model
 - `[data-testid="fleet-approve-model"]` — interactive [optional] — F-WS-6.fleet-approve-model
 - `[data-testid="fleet-login"]` — display [optional] — F-WS-6.fleet-login
@@ -4254,6 +4259,7 @@
 - `[data-testid="fleet-limit-current"]` — display [optional] — F-WS-6.fleet-limit-current
 - `[data-testid="fleet-limit-choice"]` — display [optional] — F-WS-6.fleet-limit-choice
 - `[data-testid="fleet-login-read"]` — interactive [optional] — F-WS-6.fleet-login-read
+- `[data-testid="fleet-gemini-account"]` — display [optional] — F-WS-6.fleet-gemini-account
 - `[data-testid="fleet-login-provider"]` — interactive [optional] — F-WS-6.fleet-login-provider
 - `[data-testid="fleet-login-choice"]` — interactive [optional] — F-WS-6.fleet-login-choice
 - `[data-testid="fleet-login-select"]` — interactive [optional] — F-WS-6.fleet-login-select

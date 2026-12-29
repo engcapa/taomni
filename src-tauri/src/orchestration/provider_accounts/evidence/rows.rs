@@ -11,23 +11,33 @@ fn original(
     selected: &Identity,
     issued: i64,
 ) -> Result<(Identity, bool)> {
-    let (raw, agent): (String, String) = s
+    let (raw, agent, epoch): (String, String, i64) = s
         .conn
         .query_row(
-            "SELECT p.identity_json,d.agent_id FROM dispatch_billing_pins p
+            "SELECT p.identity_json,d.agent_id,p.epoch FROM dispatch_billing_pins p
          JOIN dispatches d ON d.id=p.dispatch_id AND d.environment_id='local'
          WHERE p.dispatch_id=?1 AND p.profile_generation=?2 ORDER BY p.epoch LIMIT 1",
             params![key.dispatch, s.generation()],
-            |r| Ok((r.get(0)?, r.get(1)?)),
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
         )
         .map_err(|_| invalid())?;
     let identity: Identity = serde_json::from_str(&raw).map_err(|_| invalid())?;
+    // An ordinary ACP task can share this display name. Only the original
+    // approved API plan can attribute its single turn to a Google login.
+    let matches_provider = if identity.provider == "google-gemini" {
+        agent == "ACP · Gemini"
+            && epoch == 1
+            && key.turn == "turn-1"
+            && s.reviewed_gemini(None, Some(&key.dispatch))?
+    } else {
+        supervisor_actors::resolve_provider_model(&agent, None)
+            .is_ok_and(|m| m.provider_instance == identity.provider)
+    };
     if identity.provider != selected.provider
         || identity.issuer != selected.issuer
         || identity.account != selected.account
         || !identity.trusted()
-        || !supervisor_actors::resolve_provider_model(&agent, None)
-            .is_ok_and(|m| m.provider_instance == identity.provider)
+        || !matches_provider
         || billing_identity::reservation_witness(
             s,
             &key.dispatch,

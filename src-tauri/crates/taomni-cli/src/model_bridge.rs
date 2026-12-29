@@ -17,6 +17,9 @@ use std::{
     time::Duration,
 };
 
+#[path = "model_gemini.rs"]
+mod gemini;
+
 const SOCKET: &str = "/run/taomni/model.sock";
 const EXECUTABLE: &str = "/run/taomni/provider";
 const MAX_CONNECTIONS: usize = 4;
@@ -234,6 +237,9 @@ pub(super) fn run(args: &[String]) -> ExitCode {
     };
     if !mounted() || !verified_worker(expected) {
         return fail;
+    }
+    if provider == "google-gemini" {
+        return gemini::run(model, limit, args);
     }
     let Ok(listener) = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)) else {
         return fail;

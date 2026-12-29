@@ -87,8 +87,10 @@ impl Identity {
     }
 
     pub(super) fn can_guarantee_charge(&self) -> Result<bool, OrchestrationError> {
-        Ok(matches!(self.provider.as_str(), "claude-code" | "codex")
-            && self.authority()?.can_guarantee_request_charge)
+        Ok(matches!(
+            self.provider.as_str(),
+            "claude-code" | "codex" | "google-gemini"
+        ) && self.authority()?.can_guarantee_request_charge)
     }
 
     pub(super) fn can_request_delivery(&self) -> Result<bool, OrchestrationError> {
@@ -100,16 +102,18 @@ impl Identity {
     }
 
     fn authority(&self) -> Result<Issuer, OrchestrationError> {
-        if !matches!(self.provider.as_str(), "codex" | "claude-code")
-            || ![
-                &self.issuer,
-                &self.key_id,
-                &self.account,
-                &self.instance,
-                &self.proof_id,
-            ]
-            .into_iter()
-            .all(|id| token(id))
+        if !matches!(
+            self.provider.as_str(),
+            "codex" | "claude-code" | "google-gemini"
+        ) || ![
+            &self.issuer,
+            &self.key_id,
+            &self.account,
+            &self.instance,
+            &self.proof_id,
+        ]
+        .into_iter()
+        .all(|id| token(id))
         {
             return Err(invalid());
         }

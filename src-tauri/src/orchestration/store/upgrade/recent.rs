@@ -1,0 +1,26 @@
+//! Each upgrade keeps its original transaction, so a failed later step
+//! cannot advertise a schema newer than the last successful commit.
+use super::model_usage;
+use rusqlite::Connection;
+
+pub(super) fn migrate(conn: &Connection, version: i32) -> Result<(), String> {
+    if version < 28 {
+        crate::orchestration::history_index::migrate(conn)?;
+    }
+    if version < 29 {
+        crate::orchestration::billing_receipts::entitlement::migrate(conn)?;
+    }
+    if version < 30 {
+        crate::orchestration::worker_sessions::workspace::migrate(conn)?;
+    }
+    if version < 31 {
+        model_usage::migrate(conn)?;
+    }
+    if version < 32 {
+        crate::orchestration::worker_sessions::workspace::migrate_projects(conn)?;
+    }
+    if version < 33 {
+        super::model_usage::gemini(conn)?;
+    }
+    Ok(())
+}

@@ -139,7 +139,16 @@ pub(super) fn upstream(
     let mut builder = client
         .post(manifest.endpoint())
         .header("content-type", "application/json");
-    if manifest.responses() {
+    if manifest.gemini() {
+        if projection.stream || projection.beta.is_some() || projection.local_session.is_none() {
+            return Err(denied());
+        }
+        let mut key = HeaderValue::from_str(secret).map_err(|_| denied())?;
+        key.set_sensitive(true);
+        builder = builder
+            .header("x-goog-api-key", key)
+            .header("accept", "application/json");
+    } else if manifest.responses() {
         if projection.beta.is_some() || !projection.stream {
             return Err(denied());
         }
@@ -179,6 +188,12 @@ pub(super) async fn record_limit(
     receipt.classify(&revision, reason)
 }
 
+pub(super) fn gemini_limit(receipt: &mut Receipt, headers: &axum::http::HeaderMap) -> Result<()> {
+    let signal = super::limits::signal::Signal::read(headers, false, now_ms());
+    let revision = receipt.limited(&signal)?;
+    receipt.classify(&revision, super::limits::signal::Kind::Unknown)
+}
+
 async fn forward(registration: Registration, permit: Arc<Permit>) -> Result<Response<Body>> {
     let challenge = &registration.challenge;
     let manifest = &challenge.state.manifest;
@@ -200,7 +215,13 @@ async fn forward(registration: Registration, permit: Arc<Permit>) -> Result<Resp
         .await
         .map_err(|_| denied())?;
     if response.status() == StatusCode::TOO_MANY_REQUESTS {
-        record_limit(&mut receipt, &mut response, manifest.responses()).await?;
+        if manifest.gemini() {
+            // Respect Retry-After seconds but do not parse a Google error
+            // as a Messages or Responses classification or retry a turn.
+            gemini_limit(&mut receipt, response.headers())?;
+        } else {
+            record_limit(&mut receipt, &mut response, manifest.responses()).await?;
+        }
         return Err(denied());
     }
     if !response.status().is_success() {
@@ -234,7 +255,7 @@ async fn forward(registration: Registration, permit: Arc<Permit>) -> Result<Resp
             super::streamed::outgoing(registration, permit, receipt, response.bytes_stream())?;
         return Ok(output(body, mime));
     }
-    let mut body = Vec::new();
+    let mut body = zeroize::Zeroizing::new(Vec::new());
     while let Some(chunk) = response.chunk().await.map_err(|_| denied())? {
         if body.len().saturating_add(chunk.len()) > MAX_RESPONSE as usize {
             return Err(denied());
@@ -243,6 +264,15 @@ async fn forward(registration: Registration, permit: Arc<Permit>) -> Result<Resp
     }
     if manifest.responses() {
         return Err(denied());
+    }
+    if manifest.gemini() {
+        let (answer, reading) = super::gemini::response(&body, manifest, &permit.key)?;
+        current(challenge, Some(&permit))?;
+        receipt.attach(reading)?;
+        receipt.finalize("confirmed")?;
+        current(challenge, Some(&permit))?;
+        super::review::save_gemini(challenge, answer)?;
+        return Ok(output(Body::from(r#"{"received":true}"#), mime));
     }
     let checked = super::streamed::Messages::from_request(&challenge.request.body)?.single(
         &body,

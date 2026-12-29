@@ -234,7 +234,7 @@ fn metered_end(output: u32) -> Bytes {
     )
 }
 
-fn account_page(f: &Fixture, window: &str) -> Result<Value> {
+pub(super) fn account_page(f: &Fixture, window: &str) -> Result<Value> {
     let call = |value: Value| {
         accounts::execute(
             &f.owner,

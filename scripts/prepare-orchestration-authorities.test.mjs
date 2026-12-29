@@ -84,6 +84,15 @@ test("inclusive request charge authority requires an explicit supported billing 
   }
 });
 
+test("Gemini API uses a distinct billing authority without granting general ACP access", () => {
+  const pin = { ...issuer, provider: "google-gemini", canGuaranteeRequestCharge: true };
+  const plan = prepare(format({ pricing: null, billing: [pin] }), {});
+  assert.deepEqual(plan.lines, ["TAOMNI_BILLING_AUTHORITIES_JSON=" + JSON.stringify([pin])]);
+  for (const provider of ["gemini", "acp", "acp-v2", "ACP · Gemini"]) {
+    assert.throws(() => prepare(format({ pricing: null, billing: [{ ...pin, provider }] }), {}));
+  }
+});
+
 test("automatic challenge release requires a separate typed issuer permission", () => {
   const pin = (extra) => format({ pricing: null, billing: [{ ...issuer, ...extra }] });
   const request = prepare(pin({ canRequestDelivery: true }), {});

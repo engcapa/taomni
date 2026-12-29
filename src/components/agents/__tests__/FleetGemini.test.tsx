@@ -1,0 +1,268 @@
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { AppDialogProvider } from "../../../lib/appDialogs";
+import { getLocale, setLocale } from "../../../lib/i18n";
+import { useOrchestrationStore as fleet } from "../../../stores/orchestrationStore";
+import { useVaultStore as vault } from "../../../stores/vaultStore";
+import { invokeOrchestration, resetOrchestrationStub } from "../../../stubs/commands/orchestration";
+import { streamFixture } from "../../../stubs/commands/orchestrationAccounts";
+import { AgentsPlatformView } from "../AgentsPlatformView";
+
+const invoke = vi.hoisted(() => vi.fn());
+vi.mock("@tauri-apps/api/core", () => ({ invoke }));
+vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => {}) }));
+const url = window.location.href;
+const locale = getLocale();
+const command = "orchestration_model_review";
+const request = { generation: "browser-stub-gen-1", dispatchId: "disp-141" };
+const el = (id: string) => screen.getByTestId(id);
+const click = (id: string) => fireEvent.click(el(id));
+const absent = (id: string) => expect(screen.queryByTestId(id)).toBeNull();
+const refresh = () => click("fleet-model-read");
+const calls = () => invoke.mock.calls.filter(([name]) => name === command);
+const submit = () => calls().filter(([, args]) => !!args.request.report);
+const answer = "Disposable Gemini answer. <b>Plain text</b>";
+const fixture = () => streamFixture({ request }, request.generation, {});
+const confirm = "confirm-dialog-confirm";
+
+beforeEach(() => {
+  setLocale("en");
+  fleet.setState(fleet.getInitialState(), true);
+  resetOrchestrationStub();
+  invoke.mockReset().mockImplementation(invokeOrchestration);
+});
+
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  vault.setState(vault.getInitialState(), true);
+  setLocale(locale);
+  window.history.replaceState({}, "", url);
+});
+
+async function open(mode = "gemini-result") {
+  window.history.replaceState({}, "", "/?fleetFixture=" + mode);
+  resetOrchestrationStub();
+  render(<AppDialogProvider><AgentsPlatformView /></AppDialogProvider>);
+  fireEvent.click(await screen.findByTestId("fleet-task-item-T-141"));
+  await screen.findByTestId("fleet-model-read");
+}
+
+async function result() {
+  await open();
+  refresh();
+  await screen.findByTestId("fleet-gemini-answer");
+}
+
+it("shows the exact Google destination, one text part and a separate charge ceiling without browser credentials", async () => {
+  await open("gemini-review");
+  refresh();
+  await screen.findByTestId("fleet-model-body");
+  expect(el("fleet-model-target")).toHaveTextContent("https://generativelanguage.googleapis.com/v1beta/models/gemini-test-model:generateContent");
+  expect(el("fleet-model-target")).toHaveTextContent("USD 0.02");
+  expect(JSON.parse(el("fleet-model-body").textContent!)).toEqual({
+    contents: [{ role: "user", parts: [{ text: "Disposable Gemini objective" }] }],
+    generationConfig: { candidateCount: 1, responseMimeType: "text/plain", maxOutputTokens: 256 },
+  });
+  absent("fleet-model-key");
+  absent("fleet-model-allow");
+  absent("fleet-gemini-answer");
+  click("fleet-model-cancel");
+  expect(await screen.findByTestId("fleet-model-status")).toHaveTextContent("No verified receipt");
+  expect(calls()[1][1].request.answer).toEqual({
+    review: "a".repeat(64), operationId: "10000000-0000-4000-8000-000000000000", allow: false,
+  });
+});
+
+it("renders inert bilingual text only after acknowledgement and clears it on a change of owner", async () => {
+  await open();
+  invoke.mockResolvedValueOnce({ ...request, status: "awaitingGeminiIdle", operationId: fixture().operationId });
+  refresh();
+  expect(await screen.findByTestId("fleet-model-status")).toHaveTextContent("Waiting for the original session");
+  absent("fleet-gemini-answer");
+  refresh();
+  const view = await screen.findByTestId("fleet-gemini-answer");
+  expect(view.textContent).toBe(answer);
+  expect(view.querySelector("b")).toBeNull();
+  expect(view.tabIndex).toBe(0);
+  expect(JSON.stringify(fleet.getState())).not.toContain(answer);
+  expect(JSON.stringify(vault.getState())).not.toContain(answer);
+  act(() => setLocale("zh-CN"));
+  expect(el("fleet-gemini-fail")).toHaveTextContent("报告任务失败");
+  expect(el("fleet-gemini-accept")).toHaveTextContent("接受回答");
+  act(() => fleet.setState({ windowLabel: "detached" }));
+  absent("fleet-gemini-answer");
+  absent("fleet-model-read");
+});
+
+it.each([true, false])("delivers only the bound decision after a separate confirmation, accepted = %s", async (accepted) => {
+  await result();
+  const id = accepted ? "fleet-gemini-accept" : "fleet-gemini-fail";
+  el(id).focus();
+  click(id);
+  await screen.findByTestId(confirm);
+  expect(el("confirm-dialog-message")).not.toHaveTextContent(answer);
+  expect(el("confirm-dialog-message")).toHaveTextContent("T-141");
+  await act(async () => { click("confirm-dialog-cancel"); });
+  await waitFor(() => expect(el(id)).toHaveFocus());
+  expect(submit()).toHaveLength(0);
+  expect(el("fleet-gemini-answer")).toHaveTextContent(answer);
+  click(id);
+  await screen.findByTestId(confirm);
+  const target = { taskId: "T-141", operationId: fixture().operationId, review: "f".repeat(64) };
+  invoke.mockResolvedValueOnce({ ...request, ...target, status: "reportAccepted", outcome: accepted ? "succeeded" : "failed" });
+  click(confirm);
+  await waitFor(() => expect(el("fleet-model-status")).toHaveTextContent(accepted ? "Success report" : "Failure report"));
+  expect(submit()).toHaveLength(1);
+  expect(submit()[0][1]).toEqual({ request: { ...request, report: { ...target, revision: "4", confirmed: true, accepted } } });
+  absent("fleet-gemini-answer");
+  absent(id);
+  expect(JSON.stringify(calls())).not.toContain(answer);
+});
+
+it("does not infer a task report from either an API status or a response with the wrong outcome", async () => {
+  await result();
+  click("fleet-gemini-fail");
+  await screen.findByTestId(confirm);
+  invoke.mockResolvedValueOnce({ ...request, taskId: "T-141", operationId: fixture().operationId,
+    status: "reportAccepted", outcome: "succeeded", review: "f".repeat(64) });
+  click(confirm);
+  await waitFor(() => expect(el("fleet-model-status")).toHaveTextContent("could not be verified"));
+  absent("fleet-gemini-answer");
+  invoke.mockResolvedValueOnce({ ...request, operationId: fixture().operationId, status: "confirmed" });
+  refresh();
+  await waitFor(() => expect(el("fleet-model-status")).toHaveTextContent("no longer available"));
+  absent("fleet-gemini-accept");
+  expect(submit()).toHaveLength(1);
+});
+
+it.each(["vault", "task", "scope", "capability"])("withdraws a pending decision on %s changes", async (reason) => {
+  await result();
+  click("fleet-gemini-accept");
+  await screen.findByTestId(confirm);
+  act(() => {
+    if (reason === "vault") vault.setState({ securityEpoch: vault.getState().securityEpoch + 1 });
+    else if (reason === "capability") fleet.setState({ capabilities: ["model.review"] });
+    else fleet.setState({ tasks: fleet.getState().tasks.map((task) => reason === "scope"
+      ? { ...task, requestedScope: ["worktree:read"] } : { ...task, revision: "9" }) });
+  });
+  await waitFor(() => absent(confirm));
+  absent("fleet-gemini-answer");
+  expect(submit()).toHaveLength(0);
+});
+
+it("closes review if a later read no longer confirms the same answer", async () => {
+  await result();
+  vi.useFakeTimers();
+  // Reopen once so the next authority check belongs to this clock.
+  await act(async () => { refresh(); });
+  expect(el("fleet-gemini-answer")).toHaveTextContent(answer);
+  act(() => { click("fleet-gemini-accept"); });
+  invoke.mockResolvedValueOnce({ ...fixture(), text: "replacement" });
+  await act(async () => { await vi.advanceTimersByTimeAsync(2100); });
+  absent(confirm);
+  absent("fleet-gemini-answer");
+  expect(el("fleet-model-status")).toHaveTextContent("No verified receipt");
+  expect(submit()).toHaveLength(0);
+});
+
+it("removes expired answers and does not revive an earlier task revision", async () => {
+  await open();
+  vi.useFakeTimers();
+  invoke.mockResolvedValueOnce({ ...fixture(), expiresAtMs: Date.now() + 200 });
+  await act(async () => { refresh(); });
+  expect(el("fleet-gemini-answer")).toHaveTextContent(answer);
+  act(() => { click("fleet-gemini-fail"); });
+  await act(async () => { await vi.advanceTimersByTimeAsync(300); });
+  absent(confirm);
+  absent("fleet-gemini-answer");
+  expect(el("fleet-model-status")).toHaveTextContent("answer has expired");
+  invoke.mockResolvedValueOnce({ ...fixture(), revision: "2" });
+  await act(async () => { refresh(); });
+  absent("fleet-gemini-answer");
+  expect(submit()).toHaveLength(0);
+});
+
+it("offers exactly one explicit broker account and discards its receipt when capability is lost", async () => {
+  await open();
+  click("fleet-settings-btn");
+  const select = await screen.findByTestId("fleet-login-provider");
+  fireEvent.change(select, { target: { value: "google-gemini" } });
+  expect(el("fleet-gemini-account")).toHaveTextContent("signed Gemini API account");
+  click("fleet-login-read");
+  const list = await screen.findByTestId("fleet-login-choice");
+  expect(list).toHaveTextContent("bbbbbbbbbbbbbbbb");
+  expect(list).toHaveTextContent("USD 0.02");
+  expect(list.querySelectorAll("option")).toHaveLength(2);
+  expect(el("fleet-login-select")).toBeDisabled();
+  fireEvent.change(list, { target: { value: "c".repeat(64) } });
+  expect(el("fleet-login-select")).toBeEnabled();
+  click("fleet-login-select");
+  await screen.findByTestId(confirm);
+  expect(el("confirm-dialog-message")).toHaveTextContent("google-gemini");
+  await act(async () => { click("confirm-dialog-cancel"); });
+  expect(invoke.mock.calls.filter(([name]) => name === "orchestration_provider_accounts")).toHaveLength(1);
+  click("fleet-login-select");
+  await screen.findByTestId(confirm);
+  act(() => fleet.setState({ capabilities: ["provider.accounts", "model.review"] }));
+  await waitFor(() => absent(confirm));
+  expect(invoke.mock.calls.filter(([name]) => name === "orchestration_provider_accounts")).toHaveLength(1);
+  absent("fleet-gemini-account");
+  absent("fleet-login-choice");
+  expect(el("fleet-login-provider")).toHaveValue("claude-code");
+});
+
+it("keeps the one-request scope disabled after the original owner or capability changes", async () => {
+  await open("gemini-review");
+  click("agents-dispatch-open");
+  const agent = await screen.findByTestId("fleet-new-run-agent");
+  fireEvent.change(el("fleet-new-run-project"), { target: { value: "project" } });
+  fireEvent.change(agent, { target: { value: "ACP · Gemini" } });
+  fireEvent.change(el("fleet-new-run-objective"), { target: { value: "secret\u202e" } });
+  click("fleet-request-model");
+  expect(el("fleet-gemini-plan")).toHaveTextContent("Only the task objective");
+  expect(el("fleet-new-run-submit")).toBeDisabled();
+  expect(el("fleet-new-run-scope")).toBeDisabled();
+  expect(el("fleet-request-document-edit")).toBeDisabled();
+  fireEvent.change(el("fleet-new-run-objective"), { target: { value: "Compare two public facts" } });
+  expect(el("fleet-plan-scope")).toHaveTextContent("model.request");
+  expect(el("fleet-new-run-submit")).toBeEnabled();
+  click("fleet-new-run-submit");
+  const approval = await screen.findByTestId("fleet-approve-model");
+  expect(approval).not.toBeChecked();
+  expect(el("fleet-plan-approve")).toBeDisabled();
+  fireEvent.click(approval);
+  expect(el("fleet-plan-approve")).toBeEnabled();
+  act(() => vault.setState({ securityEpoch: vault.getState().securityEpoch + 1 }));
+  expect(el("fleet-approve-model")).not.toBeChecked();
+  expect(el("fleet-plan-approve")).toBeDisabled();
+  click("fleet-approve-model");
+  act(() => fleet.setState({ capabilities: ["model.review", "run.plan", "run.tools"] }));
+  absent("fleet-approve-model");
+  expect(el("fleet-plan-approve")).toBeDisabled();
+  expect(el("fleet-plan-cancel")).toBeEnabled();
+});
+
+it("confirms only the reviewed Google request and clears the field before the response arrives", async () => {
+  await open("gemini-review");
+  const ticket = { ...fixture(), previewOnly: false };
+  invoke.mockResolvedValueOnce(ticket);
+  refresh();
+  const input = await screen.findByTestId("fleet-model-key");
+  fireEvent.change(input, { target: { value: "disposable-example-credential" } });
+  click("fleet-model-allow");
+  await screen.findByTestId(confirm);
+  expect(el("confirm-dialog-message")).toHaveTextContent("generativelanguage.googleapis.com");
+  expect(el("confirm-dialog-message")).not.toHaveTextContent("disposable-example-credential");
+  let reply!: (value: unknown) => void;
+  invoke.mockImplementationOnce(() => new Promise((resolve) => { reply = resolve; }));
+  await act(async () => { click(confirm); });
+  absent("fleet-model-key");
+  expect(input).toHaveValue("");
+  expect(calls()[1][1]).toEqual({ request: { ...request, answer: { allow: true,
+    operationId: ticket.operationId, review: ticket.review, route: { mode: "settings" }, key: "disposable-example-credential" } } });
+  await act(async () => reply({ ...request, operationId: ticket.operationId, status: "accepted" }));
+  expect(el("fleet-model-status")).toHaveTextContent("Waiting for delivery");
+  expect(JSON.stringify(fleet.getState())).not.toContain("disposable-example-credential");
+  absent("fleet-gemini-answer");
+});

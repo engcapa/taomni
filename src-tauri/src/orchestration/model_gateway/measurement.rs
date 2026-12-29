@@ -76,6 +76,14 @@ impl Reading {
         })
     }
 
+    pub(super) fn gemini(id: &str, counts: Counts) -> Result<Self> {
+        Ok(Self {
+            provider: "google-gemini",
+            response: response("google-gemini", id)?,
+            counts: Some(counts),
+        })
+    }
+
     fn responses(msg: Message) -> Result<Self> {
         let counts = msg.usage.map(Report::responses).transpose()?;
         Ok(Self {
@@ -240,12 +248,14 @@ impl Binding {
     pub(super) fn new(challenge: &Challenge) -> Result<Self> {
         let manifest = &challenge.state.manifest;
         let request: Value = serde_json::from_str(&challenge.request.body).map_err(|_| denied())?;
-        let field = if manifest.responses() {
-            "max_output_tokens"
+        let raw_limit = if manifest.gemini() {
+            &request["generationConfig"]["maxOutputTokens"]
+        } else if manifest.responses() {
+            &request["max_output_tokens"]
         } else {
-            "max_tokens"
+            &request["max_tokens"]
         };
-        let max_output = request[field]
+        let max_output = raw_limit
             .as_u64()
             .filter(|n| *n > 0 && *n <= manifest.max_output_tokens)
             .ok_or_else(denied)?;
@@ -277,10 +287,15 @@ impl Binding {
             return Ok(());
         };
         let counts = value.counts.as_ref();
+        let table = if self.provider == "google-gemini" {
+            "gemini_response_usage"
+        } else {
+            "model_response_usage"
+        };
         let changed=store.conn.execute(
-            "INSERT INTO model_response_usage(operation_id,dispatch_id,epoch,profile_generation,provider,response_ref,
+            &format!("INSERT INTO {table}(operation_id,dispatch_id,epoch,profile_generation,provider,response_ref,
                 input_tokens,output_tokens,cache_read,cache_write,reasoning)
-             VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)",
+             VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)"),
             params![operation,self.dispatch,self.epoch,store.generation(),self.provider,value.response,
               counts.map(|v|v.input),counts.map(|v|v.output),counts.and_then(|v|v.cache_read),
               counts.and_then(|v|v.cache_write),counts.and_then(|v|v.reasoning)]

@@ -1,3 +1,4 @@
+import { geminiAgent, safeGeminiText } from "./geminiReview";
 import { canPlanLocal, chat, documentOutline, followChapter, canPlanNotes, type NoteAction } from "./localPlan";
 import { canPlanJob, type WorkspaceAction } from "./workspaceJob";
 import { canPlanDatabase, objectAction, sshRevisionAction, sftpVerifyAction, databaseAction, pgIndexesAction, mysqlAction, mysqlIndexesAction, redisKeysAction, redisFlagAction, redisCountersAction, hbaseAction } from "./databaseSession";
@@ -117,6 +118,7 @@ export function planScope(input: RunPlan, context: Context): string[] | null {
     return [...requested, "pty.review"];
   }
   if (requestModel) {
+    if (leadAgent === geminiAgent && (input.continuationOf || !safeGeminiText(input.objective.trim(), 16384))) return null;
     if (!main || !canReviewModel(leadAgent, capabilities) || allowWrite || optional.length) return null;
     return [...requested, "model.request"];
   }

@@ -11,6 +11,13 @@ export function accountCommand(args: Record<string, unknown>, generation: string
 export function accountFixture(args: Record<string, unknown>, generation: string) {
   const request = args.request as Record<string, unknown> | undefined;
   const mode = new URLSearchParams(window.location.search).get("fleetFixture");
+  if ((mode === "gemini-review" || mode === "gemini-result") && request?.generation === generation
+    && request.provider === "google-gemini" && Object.keys(request).length === 2) {
+    return { generation, provider: request.provider, unavailable: 0, requiresSelection: false, review: "a".repeat(64),
+      items: [{ slotRef: "c".repeat(64), accountAlias: "b".repeat(16), instanceAlias: "a".repeat(16),
+        credentialGeneration: "1", active: false, modelBroker: true,
+        ceiling: { requestNanoUsd: "20000000", requests: 1, totalNanoUsd: "20000000" } }] };
+  }
   if ((mode !== "account-review" && mode !== "account-rotation" && mode !== "account-limits")
     || request?.generation !== generation || request.activate !== undefined || request.rotate !== undefined || request.recheck !== undefined
     || !["claude-code", "codex"].includes(String(request.provider))) {
@@ -208,9 +215,31 @@ export function acpFixture(args: Record<string, unknown>, generation: string) {
 }
 
 
-export function streamFixture(args: Record<string, unknown>, generation: string, state: { streamRead?: number }) {
+export function streamFixture(args: Record<string, unknown>, generation: string, state: {
+  streamRead?: number; geminiExpires?: number;
+}) {
   const request = args.request as Record<string, unknown> | undefined;
   const mode = new URLSearchParams(window.location.search).get("fleetFixture");
+  if (mode === "gemini-review" || mode === "gemini-result") {
+    // No account, credentials, approval receipt or network operation in a browser.
+    if (request?.generation !== generation || request.dispatchId !== "disp-141" || Object.keys(request).length !== 2) {
+      throw new Error("Native owner review required");
+    }
+    const ticket = { generation, dispatchId: "disp-141", taskId: "T-141", provider: "google-gemini",
+      operationId: "10000000-0000-4000-8000-000000000000", model: "gemini-test-model", accountAlias: "b".repeat(16) };
+    if (mode === "gemini-result") {
+      state.geminiExpires ??= Date.now() + 300_000;
+      return { ...ticket, status: "geminiResult", review: "f".repeat(64), revision: "4",
+        expiresAtMs: state.geminiExpires, text: "Disposable Gemini answer. <b>Plain text</b>" };
+    }
+    return { ...ticket, previewOnly: true, status: "pending", review: "a".repeat(64),
+      responseStream: false, verifiedBytes: 0, availabilityCheck: false,
+      ceiling: { requestNanoUsd: "20000000", requests: 1, totalNanoUsd: "20000000" },
+      endpoint: "https://generativelanguage.googleapis.com/v1beta/models/gemini-test-model:generateContent",
+      expiresAtMs: Date.now() + 120000, route: { mode: "settings" }, beta: null,
+      body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: "Disposable Gemini objective" }] }],
+        generationConfig: { candidateCount: 1, responseMimeType: "text/plain", maxOutputTokens: 256 } }) };
+  }
   if (mode === "model-stream" && request?.generation === generation
     && request.dispatchId === "disp-141" && request.answer === undefined) {
     state.streamRead = (state.streamRead ?? 0) + 1;

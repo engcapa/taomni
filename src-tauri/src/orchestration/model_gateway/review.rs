@@ -19,6 +19,10 @@ use tokio::sync::oneshot;
 use tokio_util::sync::CancellationToken;
 use zeroize::Zeroizing;
 
+#[path = "gemini/owner.rs"]
+mod owner;
+pub(super) use owner::save_gemini;
+
 pub(super) const TTL_MS: i64 = 120_000;
 
 #[derive(Deserialize)]
@@ -27,6 +31,7 @@ pub(crate) struct Decision {
     generation: String,
     dispatch_id: String,
     answer: Option<Answer>,
+    report: Option<owner::Report>,
 }
 
 #[derive(Deserialize)]
@@ -72,6 +77,7 @@ struct Entry {
 #[derive(Default)]
 struct Pending {
     by_dispatch: HashMap<String, Entry>,
+    replies: HashMap<String, Arc<owner::Reply>>,
     parent: CancellationToken,
 }
 #[derive(Default)]
@@ -127,6 +133,9 @@ pub(super) fn request(
         let stamp = access.limits.review(&store, &owner, now)?;
         (access, Choice::saved(&store)?, stamp)
     };
+    if !super::gemini::matches_request(&state.manifest, &request, access.gemini_input.as_ref()) {
+        return Err(denied());
+    }
     let review = digest(
         json!([
             "taomni.model.onetime.v1",
@@ -143,6 +152,7 @@ pub(super) fn request(
             stamp,
             state.manifest.provider(),
             state.manifest.endpoint(),
+            request.local_session,
             request.beta,
             request.body,
             default_route,
@@ -170,6 +180,7 @@ pub(super) fn request(
         let _authority = owner.authority_guard(COMMAND, binding.epoch)?;
         let mut p = owner.model_reviews.0.lock().map_err(|_| denied())?;
         if p.by_dispatch.contains_key(&binding.dispatch)
+            || p.replies.contains_key(&binding.dispatch)
             || p.by_dispatch.len() >= 16
             || challenge.abort.is_cancelled()
         {
@@ -244,6 +255,12 @@ pub(crate) fn execute(
             .get(&dispatch)
             .map(|e| (e.challenge.clone(), e.send.is_some()))
     };
+    if let Some(report) = decision.report {
+        if decision.answer.is_some() || live.is_some() {
+            return Err(denied());
+        }
+        return owner::finish(owner, &dispatch, epoch, report);
+    }
     let mut result = if let Some(answer) = decision.answer {
         let (challenge, waiting) = live.ok_or_else(denied)?;
         if answer.operation_id != challenge.operation || answer.review != challenge.review {
@@ -253,6 +270,20 @@ pub(crate) fn execute(
         if !answer.allow {
             if answer.key.is_some() || answer.route.is_some() {
                 return Err(denied());
+            }
+            if challenge.state.manifest.gemini() {
+                let p = owner.model_reviews.0.lock().map_err(|_| denied())?;
+                if p.replies.contains_key(&dispatch) {
+                    return Err(denied());
+                }
+                if !p
+                    .by_dispatch
+                    .get(&dispatch)
+                    .is_some_and(|e| Arc::ptr_eq(&e.challenge, &challenge))
+                {
+                    return Err(denied());
+                }
+                challenge.abort.cancel();
             }
             challenge.abort.cancel();
             json!({"operationId":challenge.operation,"status":"cancelRequested"})
@@ -325,6 +356,8 @@ pub(crate) fn execute(
             view["route"] = json!(challenge.default_route);
         }
         view
+    } else if let Some(reply) = owner::read(owner, &dispatch, epoch)? {
+        reply
     } else {
         status(owner, &dispatch)?
     };

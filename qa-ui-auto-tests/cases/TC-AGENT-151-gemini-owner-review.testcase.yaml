@@ -1,0 +1,515 @@
+id: TC-AGENT-151
+title: Review a single Gemini request and the original owner’s text result
+description: Use the Fleet entry, read-only planning, account chooser and independent response decision. Browser evidence is restricted
+  to the renderer and refusals. Native dispatch, encryption, provider charges and isolation need separate execution.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 160
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=gemini-review
+- vault_first_run: qa-agent-151
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- press:
+    selector: '[data-testid="fleet-task-item-T-141"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-model-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-gemini-help"]'
+    contains: Only the task objective
+- assert_text:
+    selector: '[data-testid="fleet-gemini-help"]'
+    contains: within five minutes
+- press:
+    selector: '[data-testid="fleet-model-read"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-model-target"]'
+    contains: https://generativelanguage.googleapis.com/v1beta/models/gemini-test-model:generateContent
+- assert_text:
+    selector: '[data-testid="fleet-model-target"]'
+    contains: bbbbbbbbbbbbbbbb
+- assert_text:
+    selector: '[data-testid="fleet-model-target"]'
+    contains: USD 0.02
+- assert_text:
+    selector: '[data-testid="fleet-model-body"]'
+    contains: Disposable Gemini objective
+- assert_text:
+    selector: '[data-testid="fleet-model-body"]'
+    contains: '"candidateCount":1'
+- assert_text:
+    selector: '[data-testid="fleet-model-body"]'
+    contains: '"maxOutputTokens":256'
+- assert_text:
+    selector: '[data-testid="fleet-model-body"]'
+    contains: '"responseMimeType":"text/plain"'
+- assert_not_visible: '[data-testid="fleet-model-key"]'
+- assert_not_visible: '[data-testid="fleet-model-allow"]'
+- assert_not_visible: '[data-testid="fleet-gemini-answer"]'
+- click: '[data-testid="fleet-model-cancel"]'
+- assert_text:
+    selector: '[data-testid="fleet-model-status"]'
+    contains: No verified receipt
+- assert_not_visible: '[data-testid="fleet-model-body"]'
+- click: '[data-testid="fleet-model-read"]'
+- assert_text:
+    selector: '[data-testid="fleet-model-body"]'
+    contains: Disposable Gemini objective
+- click: '[data-testid="fleet-settings-btn"]'
+- wait_for: '[data-testid="fleet-login-provider"]'
+- select_option:
+    selector: '[data-testid="fleet-login-provider"]'
+    value: google-gemini
+- assert_text:
+    selector: '[data-testid="fleet-gemini-account"]'
+    contains: signed Gemini API account
+- click: '[data-testid="fleet-login-read"]'
+- wait_for: '[data-testid="fleet-login-choice"]'
+- assert_disabled: '[data-testid="fleet-login-select"]'
+- select_option:
+    selector: '[data-testid="fleet-login-choice"]'
+    value: cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
+- assert_enabled: '[data-testid="fleet-login-select"]'
+- click: '[data-testid="fleet-login-select"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: google-gemini
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: bbbbbbbbbbbbbbbb
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- press:
+    selector: '[data-testid="confirm-dialog-cancel"]'
+    key: Escape
+- assert_not_visible: '[data-testid="confirm-dialog-confirm"]'
+- assert_focus_on: '[data-testid="fleet-login-select"]'
+- assert_enabled: '[data-testid="fleet-login-select"]'
+- click: '[data-testid="fleet-login-select"]'
+- click: '[data-testid="confirm-dialog-confirm"]'
+- assert_text:
+    selector: '[data-testid="fleet-login-result"]'
+    contains: Change not confirmed
+- assert_not_visible: '[data-testid="fleet-login-choice"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=gemini-result
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- press:
+    selector: '[data-testid="fleet-task-item-T-141"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-model-review"]'
+- click: '[data-testid="fleet-model-read"]'
+- assert_text:
+    selector: '[data-testid="fleet-model-status"]'
+    contains: Read the answer
+- assert_text:
+    selector: '[data-testid="fleet-gemini-answer"]'
+    contains: Disposable Gemini answer. <b>Plain text</b>
+- assert_text:
+    selector: '[data-testid="fleet-model-review"]'
+    contains: held in memory
+- assert_not_visible: '[data-testid="fleet-model-key"]'
+- assert_not_visible: '[data-testid="fleet-model-allow"]'
+- click: '[data-testid="fleet-gemini-accept"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: T-141
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: gemini-test-model
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: bbbbbbbbbbbbbbbb
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- press:
+    selector: '[data-testid="confirm-dialog-cancel"]'
+    key: Escape
+- assert_not_visible: '[data-testid="confirm-dialog-confirm"]'
+- assert_focus_on: '[data-testid="fleet-gemini-accept"]'
+- assert_text:
+    selector: '[data-testid="fleet-gemini-answer"]'
+    contains: Disposable Gemini answer
+- press:
+    selector: '[data-testid="fleet-gemini-fail"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: cannot reverse a request
+- click: '[data-testid="confirm-dialog-confirm"]'
+- assert_text:
+    selector: '[data-testid="fleet-model-status"]'
+    contains: could not be verified
+- assert_not_visible: '[data-testid="fleet-gemini-answer"]'
+- assert_not_visible: '[data-testid="fleet-gemini-fail"]'
+- click: '[data-testid="fleet-model-read"]'
+- assert_text:
+    selector: '[data-testid="fleet-gemini-answer"]'
+    contains: Disposable Gemini answer
+- click: '[data-testid="agents-dispatch-open"]'
+- wait_for: '[data-testid="fleet-new-run-modal"]'
+- fill:
+    selector: '[data-testid="fleet-new-run-project"]'
+    value: sample
+- select_option:
+    selector: '[data-testid="fleet-new-run-agent"]'
+    value: ACP · Gemini
+- fill:
+    selector: '[data-testid="fleet-new-run-objective"]'
+    value: AIza-synthetic-rejected
+- press:
+    selector: '[data-testid="fleet-request-model"]'
+    key: Space
+- assert_text:
+    selector: '[data-testid="fleet-gemini-plan"]'
+    contains: The paired Taomni CLI
+- assert_disabled: '[data-testid="fleet-new-run-submit"]'
+- fill:
+    selector: '[data-testid="fleet-new-run-objective"]'
+    value: Compare two public facts
+- assert_text:
+    selector: '[data-testid="fleet-plan-scope"]'
+    contains: model.request
+- assert_disabled: '[data-testid="fleet-new-run-scope"]'
+- assert_disabled: '[data-testid="fleet-request-document-edit"]'
+- assert_enabled: '[data-testid="fleet-new-run-submit"]'
+- click: '[data-testid="fleet-new-run-submit"]'
+- wait_for: '[data-testid="fleet-approve-model"]:not(:checked)'
+- assert_disabled: '[data-testid="fleet-plan-approve"]'
+- click: '[data-testid="fleet-approve-model"]'
+- assert_enabled: '[data-testid="fleet-plan-approve"]'
+- click: '[data-testid="fleet-approve-model"]'
+- assert_disabled: '[data-testid="fleet-plan-approve"]'
+- click: '[data-testid="fleet-plan-cancel"]'
+- assert_not_visible: '[data-testid="fleet-approve-model"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Verify the signed one-request boundary and confirm the model and service before any exposure.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    - UI-BTN-04
+    - UI-INP-04
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 10
+    - 21
+    - 24
+    checkpoints:
+    - step: 3
+      expectation: The original desktop is ready.
+    - step: 5
+      expectation: The intended task is listed.
+    - step: 7
+      expectation: The original task offers personal review.
+    - step: 8
+      expectation: The dedicated path discloses its exact outbound scope.
+    - step: 9
+      expectation: The answer is time limited.
+    - step: 11
+      expectation: Show the fixed endpoint and approved model.
+    - step: 12
+      expectation: Show the original account alias.
+    - step: 13
+      expectation: Display the issuer’s request cap.
+    - step: 14
+      expectation: The entire literal objective can be read.
+    - step: 15
+      expectation: One candidate is requested.
+    - step: 16
+      expectation: The maximum output count is explicit.
+    - step: 17
+      expectation: Only text is requested.
+    - step: 18
+      expectation: A browser preview never asks for a real key.
+    - step: 19
+      expectation: The external send action is unavailable in preview.
+    - step: 20
+      expectation: Pending approval is independent of any answer.
+    - step: 22
+      expectation: A missing native denial receipt is not fabricated.
+    - step: 23
+      expectation: Discard the reviewed body.
+    - step: 25
+      expectation: A new read is still possible.
+    results:
+    - 3
+    - 5
+    - 7
+    - 8
+    - 9
+    - 11
+    - 12
+    - 13
+    - 14
+    - 15
+    - 16
+    - 17
+    - 18
+    - 19
+    - 20
+    - 22
+    - 23
+    - 25
+  - id: R2
+    requirement: Choose a separate Gemini account. Cancellation must preserve the selected target without applying an account change.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    - UI-SEL-01
+    - UI-DLG-06
+    - UI-BTN-04
+    actions:
+    - 26
+    - 28
+    - 30
+    - 33
+    - 35
+    - 39
+    - 43
+    - 44
+    checkpoints:
+    - step: 27
+      expectation: The account controls are available in this main window.
+    - step: 29
+      expectation: General ACP sessions are excluded.
+    - step: 31
+      expectation: One explicit candidate can be selected.
+    - step: 32
+      expectation: An account choice is mandatory.
+    - step: 34
+      expectation: A candidate can be reviewed.
+    - step: 36
+      expectation: Confirm the dedicated billing provider.
+    - step: 37
+      expectation: The same alias appears before the decision.
+    - step: 38
+      expectation: The safe choice receives initial focus.
+    - step: 40
+      expectation: The original confirmation closes.
+    - step: 41
+      expectation: Focus returns to the initiating control.
+    - step: 42
+      expectation: The choice survives cancellation.
+    - step: 45
+      expectation: The browser does not confirm an account mutation.
+    - step: 46
+      expectation: The uncertain decision cannot be reused.
+    - step: 47
+      expectation: Request and account review produced no runtime errors.
+    results:
+    - 27
+    - 29
+    - 31
+    - 32
+    - 34
+    - 36
+    - 37
+    - 38
+    - 40
+    - 41
+    - 42
+    - 45
+    - 46
+    - 47
+  - id: R3
+    requirement: A completed answer is plain text in the original main window. No unsupported success or failure is inferred.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    - UI-DLG-06
+    - UI-BTN-04
+    actions:
+    - 48
+    - 50
+    - 52
+    - 54
+    - 60
+    - 65
+    - 69
+    - 71
+    - 75
+    checkpoints:
+    - step: 49
+      expectation: The original desktop is ready.
+    - step: 51
+      expectation: The intended task is listed.
+    - step: 53
+      expectation: The original task offers personal review.
+    - step: 55
+      expectation: Task status has not been asserted yet.
+    - step: 56
+      expectation: The answer is inert text, including markup.
+    - step: 57
+      expectation: A local deadline is explained.
+    - step: 58
+      expectation: This stage has no API key field.
+    - step: 59
+      expectation: Reviewing an answer cannot submit another request.
+    - step: 61
+      expectation: Verify the original task.
+    - step: 62
+      expectation: Verify the same model.
+    - step: 63
+      expectation: Verify the exact signed account alias.
+    - step: 64
+      expectation: The safe choice receives initial focus.
+    - step: 66
+      expectation: The original confirmation closes.
+    - step: 67
+      expectation: Focus returns to the initiating control.
+    - step: 68
+      expectation: The original decision remains available after cancellation.
+    - step: 70
+      expectation: Failure does not reverse charges.
+    - step: 72
+      expectation: An unavailable native report retains an unknown result.
+    - step: 73
+      expectation: Clear unverified text.
+    - step: 74
+      expectation: Never resubmit on a lost confirmation.
+    - step: 76
+      expectation: The user can request a new view of the still-live sample.
+    results:
+    - 49
+    - 51
+    - 53
+    - 55
+    - 56
+    - 57
+    - 58
+    - 59
+    - 61
+    - 62
+    - 63
+    - 64
+    - 66
+    - 67
+    - 68
+    - 70
+    - 72
+    - 73
+    - 74
+    - 76
+  - id: R4
+    requirement: Exercise new-plan consent, busy and invalid states, read-only exclusions and reversible scope review.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    - UI-INP-01
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-SEL-01
+    actions:
+    - 77
+    - 79
+    - 80
+    - 81
+    - 82
+    - 85
+    - 90
+    - 93
+    - 95
+    - 97
+    checkpoints:
+    - step: 78
+      expectation: The owner can create a fresh plan.
+    - step: 83
+      expectation: The plan is clearly distinguished from ordinary ACP.
+    - step: 84
+      expectation: Credential-like task content is refused.
+    - step: 86
+      expectation: One external action requires consent.
+    - step: 87
+      expectation: Workspace writes are unavailable.
+    - step: 88
+      expectation: Document editing is excluded.
+    - step: 89
+      expectation: A plain text objective qualifies.
+    - step: 91
+      expectation: The model decision starts unchecked.
+    - step: 92
+      expectation: A model review cannot fall back to general ACP.
+    - step: 94
+      expectation: Explicit consent is reversible.
+    - step: 96
+      expectation: Withdrawing the decision disables approval.
+    - step: 98
+      expectation: The cancelled plan cannot submit a model request.
+    - step: 99
+      expectation: The complete renderer flow has no runtime errors.
+    results:
+    - 78
+    - 83
+    - 84
+    - 86
+    - 87
+    - 88
+    - 89
+    - 91
+    - 92
+    - 94
+    - 96
+    - 98
+    - 99
+  visual:
+  - check: Review endpoint, multi-line text, waiting and final decisions in both languages
+    method: manual
+    reason: At minimum and maximum font sizes in both themes, inspect keyboard reachability, literal markup, long text, IME input,
+      modal ownership and focus return after Escape. Check a Vault lock while each modal is open.
+  native:
+  - check: Verify the paired Linux CLI, isolated request, denial and teardown
+    method: external
+    reason: Require orchestration_native_reviewed_gemini_denial on a matching QA build. Verify the signed login, real worker socket,
+      one exact request, lease withdrawal, unlock, expiry, state after process exit, and zero network attempts on denial.
+  - check: Verify a provisioned model and its original invoice separately
+    method: external
+    reason: With explicit authorization, use disposable provider credentials and a signed issuer. Verify HTTPS, route selection,
+      rejection without direct fallback, response identity, final counts, throttling, unknown charges, withdrawal, no key or answer
+      persistence, actual worker exit and independent invoice settlement.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-BTN-01
+- UI-BTN-04
+- UI-CHK-01
+- UI-CHK-03
+- UI-DLG-06
+- UI-I18N-01
+- UI-INP-01
+- UI-INP-04
+- UI-KEY-01
+- UI-PAT-06
+- UI-SEL-01

@@ -288,7 +288,10 @@ pub(crate) fn execute(
     if window != "main"
         || !service.is_primary_writer()
         || service.generation() != req.generation
-        || !matches!(req.provider.as_str(), "claude-code" | "codex")
+        || !matches!(
+            req.provider.as_str(),
+            "claude-code" | "codex" | "google-gemini"
+        )
     {
         return Err(invalid());
     }

@@ -15,6 +15,13 @@ impl OrchestrationStore {
         let agent = match provider {
             "codex" => "Codex",
             "claude-code" => "Claude Code",
+            "google-gemini"
+                if epoch == 1
+                    && expected.is_some()
+                    && self.reviewed_gemini(None, Some(dispatch))? =>
+            {
+                "ACP · Gemini"
+            }
             _ => return Err(invalid()),
         };
         let (slot, identities, pins): (Option<String>, i64, i64) = self
@@ -58,9 +65,12 @@ impl OrchestrationStore {
         if !exact {
             return Err(invalid());
         }
-        let active = self
-            .verified_login(agent, Some(dispatch), now)?
-            .ok_or_else(invalid)?;
+        let active = if provider == "google-gemini" {
+            self.gemini_login(Some(dispatch), now)?
+        } else {
+            self.verified_login(agent, Some(dispatch), now)?
+        }
+        .ok_or_else(invalid)?;
         if active.identity != pin.identity
             || active.witness != pin.witness
             || active.slot != pin.slot

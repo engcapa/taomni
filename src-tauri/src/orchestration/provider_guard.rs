@@ -356,6 +356,15 @@ fn sandbox(
         &root,
         read_only,
     )?;
+    if provider == "google-gemini"
+        && (broker.is_none()
+            || acp.is_some()
+            || resident.is_some()
+            || get("TAOMNI_AGENT_ID")? != "ACP · Gemini"
+            || cli.as_ref() != Some(&program))
+    {
+        return Err(denied());
+    }
     let guard = if resident.is_none() {
         broker
             .as_ref()

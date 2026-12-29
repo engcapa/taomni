@@ -126,6 +126,7 @@ pub(super) fn project(manifest: &Manifest, bytes: &[u8]) -> Result<Projection> {
         body,
         beta: None,
         stream: true,
+        local_session: None,
     })
 }
 

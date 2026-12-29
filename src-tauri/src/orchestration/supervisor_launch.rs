@@ -681,7 +681,10 @@ impl OrchestrationSupervisor {
         if self.managed {
             extra_env.push(("TAOMNI_MANAGED_PROVIDER".into(), "1".into()));
         }
-        let brief = if offline_text {
+        let direct_gemini = agent_id == "ACP · Gemini"
+            && serde_json::from_str::<Vec<String>>(&scope_raw)
+                .is_ok_and(|v| v.iter().any(|s| s == "model.request"));
+        let brief = if offline_text || direct_gemini {
             objective.clone()
         } else {
             self.service

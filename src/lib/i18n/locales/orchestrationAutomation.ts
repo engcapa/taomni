@@ -1,3 +1,4 @@
+import { geminiEN, geminiZHCN } from "./orchestrationGemini";
 import { webEN, webZHCN } from "./orchestrationDocument";
 import { offlineEN, offlineZHCN } from "./orchestrationLocalChat";
 import { modelFilesEN, modelFilesZHCN } from "./orchestrationModelFiles";
@@ -28,6 +29,7 @@ import { ptyEN, ptyZHCN } from "./orchestrationPty";
 
 export const automationEN = {
   ...limitEN,
+  ...geminiEN,
   ...calendarEN,
   ...safetyEN,
   ...importEN,
@@ -293,6 +295,7 @@ export const automationEN = {
 
 export const automationZHCN = {
   ...limitZHCN,
+  ...geminiZHCN,
   ...calendarZHCN,
   ...safetyZHCN,
   ...importZHCN,

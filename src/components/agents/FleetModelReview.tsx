@@ -6,6 +6,9 @@ import {
   accepted, canReviewModel, streamUpdate, validModelRoute, validReport,
   type ModelReport, type ModelRoute, type ModelTarget,
 } from "../../lib/orchestration/modelReview";
+import {
+  geminiAgent, geminiDecision, geminiReceipt, sameGeminiResult,
+} from "../../lib/orchestration/geminiReview";
 import { useOrchestrationStore } from "../../stores/orchestrationStore";
 import { useVaultStore } from "../../stores/vaultStore";
 import { AcpProxyFields } from "../settings/AcpProxyFields";
@@ -16,6 +19,12 @@ import { useDeadline } from "./FleetApproval";
 const command = "orchestration_model_review";
 const exerciseText = "review-qa-sample";
 const states = {
+  awaitingGeminiIdle: "orchestration.geminiWaiting",
+  geminiResult: "orchestration.geminiReady",
+  accepted: "orchestration.geminiAccepted",
+  rejected: "orchestration.geminiRejected",
+  expired: "orchestration.geminiExpired",
+  uncertain: "orchestration.geminiUncertain",
   idle: "orchestration.modelIdle",
   confirmed: "orchestration.modelComplete",
   dispatched: "orchestration.modelIssued",
@@ -31,15 +40,20 @@ export function FleetModelReview(target: ModelTarget) {
   const locked = useVaultStore((s) => s.state === "locked" || s.requiresUnlock || s.transitionPending);
   const enabled = useOrchestrationStore((s) => s.connected && s.windowLabel === "main"
     && s.generation === target.generation && canReviewModel(target.agentId, s.capabilities));
+  const revision = useOrchestrationStore((s) => target.agentId !== geminiAgent ? undefined
+    : s.tasks.find((task) => task.id === target.taskId && task.agentId === target.agentId
+      && task.activeDispatchId === target.dispatchId && task.dispatchState === "active"
+      && task.requestedScope?.includes("model.request"))?.revision);
+  if (target.agentId === geminiAgent && !revision) return null;
   if (locked || !enabled) return null;
-  return <Review key={JSON.stringify([target.generation, target.taskId, target.dispatchId, target.agentId, epoch])}
-    {...target} epoch={epoch} />;
+  return <Review key={JSON.stringify([target.generation, target.taskId, target.dispatchId, target.agentId, epoch, revision])}
+    {...target} epoch={epoch} revision={revision} />;
 }
 
-function Review({ epoch, ...target }: ModelTarget & { epoch: number }) {
+function Review({ epoch, revision, ...target }: ModelTarget & { epoch: number; revision?: string }) {
   const t = useT();
   const [report, setReport] = useState<ModelReport>();
-  const [result, setResult] = useState<"invalid" | "cancelled">();
+  const [result, setResult] = useState<"invalid" | "cancelled" | "accepted" | "rejected" | "expired" | "uncertain">();
   const [route, setRoute] = useState<ModelRoute>({ mode: "settings" });
   const [hasKey, setHasKey] = useState(false);
   const [staleStream, setStaleStream] = useState(false);
@@ -48,6 +62,7 @@ function Review({ epoch, ...target }: ModelTarget & { epoch: number }) {
   const read = useRef<HTMLButtonElement>(null);
   const pending = useRef(false);
   const mounted = useRef(false);
+  const dialog = useRef<AbortController | null>(null);
   const request = { generation: target.generation, dispatchId: target.dispatchId };
   const ticket = report?.status === "pending" || report?.status === "sending" ? report : undefined;
   const cap = ticket?.ceiling;
@@ -55,7 +70,8 @@ function Review({ epoch, ...target }: ModelTarget & { epoch: number }) {
     total: usd(cap.totalNanoUsd) }) : t("orchestration.chargeUnbounded");
   const preview = ticket?.status === "pending" ? ticket : undefined;
   const exercise = preview?.previewOnly && preview.exercise;
-  const expired = useDeadline(preview?.expiresAtMs);
+  const answer = report?.status === "geminiResult" ? report : undefined;
+  const expired = useDeadline(preview?.expiresAtMs ?? answer?.expiresAtMs);
   const status = result ?? (report && report.status !== "pending" ? report.status : undefined);
   const live = () => {
     const vault = useVaultStore.getState();
@@ -65,16 +81,47 @@ function Review({ epoch, ...target }: ModelTarget & { epoch: number }) {
       && fleet.windowLabel === "main" && canReviewModel(target.agentId, fleet.capabilities)
       && fleet.tasks.some((task) => task.id === target.taskId && task.agentId === target.agentId
         && task.activeDispatchId === target.dispatchId
+        && (target.agentId !== geminiAgent || task.revision === revision)
         && task.dispatchState === "active" && task.requestedScope?.includes("model.request"));
   };
 
   useEffect(() => {
     mounted.current = true;
-    return () => { mounted.current = false; };
+    return () => { mounted.current = false; dialog.current?.abort(); };
   }, []);
   useEffect(() => {
     if ((status || expired) && document.activeElement === document.body) read.current?.focus({ preventScroll: true });
   }, [status, expired]);
+
+  useEffect(() => {
+    if (!answer || result) return;
+    if (expired) {
+      dialog.current?.abort();
+      setReport(undefined);
+      setResult("expired");
+      return;
+    }
+    let closed = false;
+    const check = async () => {
+      try {
+        const next = await invoke<ModelReport>(command, { request });
+        if (validReport(next, target) && next.status === "geminiResult" && sameGeminiResult(answer, next)) {
+          if (!closed) timer = window.setTimeout(check, 2000);
+          return;
+        }
+      } catch {
+        // A lost owner or a changed login must also close an open decision.
+      }
+      if (!closed && live() && !busy) {
+        dialog.current?.abort();
+        setReport(undefined);
+        setResult("invalid");
+      }
+    };
+    if (busy) return;
+    let timer = window.setTimeout(check, 2000);
+    return () => { closed = true; window.clearTimeout(timer); };
+  }, [answer, busy, expired, result]);
 
   useEffect(() => {
     if (report?.status !== "sending" || !report.responseStream || result || busy || staleStream) return;
@@ -109,7 +156,7 @@ function Review({ epoch, ...target }: ModelTarget & { epoch: number }) {
     try {
       const reply = await invoke<ModelReport>(command, { request });
       if (!live()) return;
-      if (!validReport(reply, target)) throw new Error();
+      if (!validReport(reply, target) || (reply.status === "geminiResult" && reply.revision !== revision)) throw new Error();
       setReport(reply);
       if (reply.status === "pending") setRoute(reply.route);
     } catch {
@@ -128,8 +175,11 @@ function Review({ epoch, ...target }: ModelTarget & { epoch: number }) {
       if (allow && preview) {
         const via = route.mode === "custom" ? route.url
           : t(route.mode === "settings" ? "orchestration.usageProxySettings" : "orchestration.usageProxyDirect");
+        const controller = new AbortController();
+        dialog.current = controller;
         const confirmed = await confirmAppDialog({
           title: t("orchestration.modelSend"),
+          signal: target.agentId === geminiAgent ? controller.signal : undefined,
           message: (ticket.responseStream ? t("orchestration.streamReview") + "\n" : "")
             + (ticket.availabilityCheck ? t("orchestration.limitTrial") + "\n" : "") + t("orchestration.modelConsent", {
             model: ticket.model, endpoint: ticket.endpoint, account: ticket.accountAlias, via,
@@ -138,7 +188,7 @@ function Review({ epoch, ...target }: ModelTarget & { epoch: number }) {
           confirmLabel: t("orchestration.modelSend"),
           danger: true,
         });
-        if (!confirmed || !live()) return;
+        if (!confirmed || controller.signal.aborted || !live()) return;
         if (!secret.current?.value || Date.now() >= ticket.expiresAtMs) return;
         if (exercise && secret.current.value !== exerciseText) return;
       }
@@ -168,17 +218,59 @@ function Review({ epoch, ...target }: ModelTarget & { epoch: number }) {
     }
   }
 
+  async function finish(accept: boolean) {
+    if (!answer || expired || pending.current || !live()) return;
+    pending.current = true;
+    const controller = new AbortController();
+    dialog.current = controller;
+    const title = t(accept ? "orchestration.geminiAccept" : "orchestration.geminiReject");
+    try {
+      const confirmed = await confirmAppDialog({
+        title, confirmLabel: title, danger: true, signal: controller.signal,
+        message: t("orchestration.geminiConfirm", { model: answer.model, task: answer.taskId, account: answer.accountAlias }),
+      });
+      if (!confirmed || controller.signal.aborted || !live() || Date.now() >= answer.expiresAtMs) return;
+      setBusy(true);
+      setReport(undefined);
+      const reply = await invoke(command, { request: { ...request, report: geminiDecision(answer, accept) } });
+      if (live()) setResult(geminiReceipt(reply, answer, accept) ? (accept ? "accepted" : "rejected") : "uncertain");
+    } catch {
+      if (!controller.signal.aborted && live()) { setReport(undefined); setResult("uncertain"); }
+    } finally {
+      pending.current = false;
+      if (mounted.current) setBusy(false);
+    }
+  }
+
   return <fieldset data-testid="fleet-model-review" disabled={busy}
     className="min-w-0 space-y-2 rounded border border-[var(--taomni-card-border)] p-3 text-xs">
     <legend className="font-medium">{t("orchestration.modelTitle")}</legend>
     <p>{t("orchestration.modelHelp")}</p>
+    {target.agentId === geminiAgent && <p data-testid="fleet-gemini-help">{t("orchestration.geminiPlan")}</p>}
     {target.agentId === "Codex" && <p>{t("orchestration.modelResponses")}</p>}
     <Button ref={read} data-testid="fleet-model-read" busy={busy} onClick={() => void refresh()}>
       {t("orchestration.modelRefresh")}
     </Button>
-    {status && <p role={status === "invalid" || status === "unknown" ? "alert" : "status"}
-      data-testid="fleet-model-status">{t(states[status])}</p>}
-    {expired && <p role="alert">{t("orchestration.modelExpired")}</p>}
+    {status && <p role={["invalid", "unknown", "uncertain", "expired"].includes(status) ? "alert" : "status"}
+      data-testid="fleet-model-status">{t(status === "confirmed" && target.agentId === geminiAgent
+        ? "orchestration.geminiUnavailable" : states[status])}</p>}
+    {expired && !answer && <p role="alert">{t("orchestration.modelExpired")}</p>}
+    {answer && !expired && <>
+      <p className="break-all">{answer.model} · {answer.accountAlias}</p>
+      <p>{t("orchestration.geminiResultHint", { time: new Date(answer.expiresAtMs).toLocaleTimeString() })}</p>
+      <pre data-testid="fleet-gemini-answer" tabIndex={0} dir="auto" aria-label={t("orchestration.geminiAnswer")}
+        className="max-h-60 overflow-auto whitespace-pre-wrap break-all rounded bg-[var(--taomni-bg)] p-2">
+        {answer.text}
+      </pre>
+      <div className="flex flex-wrap gap-2">
+        <Button data-testid="fleet-gemini-fail" variant="danger" onClick={() => void finish(false)}>
+          {t("orchestration.geminiReject")}
+        </Button>
+        <Button data-testid="fleet-gemini-accept" onClick={() => void finish(true)}>
+          {t("orchestration.geminiAccept")}
+        </Button>
+      </div>
+    </>}
     {ticket && !expired && <>
       <p className="break-all" data-testid="fleet-model-target">
         {ticket.model} · {ticket.accountAlias} · {ticket.endpoint} · {pricing}

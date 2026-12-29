@@ -148,7 +148,9 @@ pub(super) fn create(
         .filter(|s| super::plans::is_optional_plan_scope(s))
         .cloned()
         .collect();
-    if optional_scope.iter().any(|v| v == "git.list_branches")
+    let gemini =
+        input.lead_agent == "ACP · Gemini" && optional_scope.iter().any(|v| v == "model.request");
+    if (gemini || optional_scope.iter().any(|v| v == "git.list_branches"))
         && (origin.is_some()
             || principal.audience != "taomni.orchestration.desktop"
             || principal.device_id.as_deref() != Some("local-desktop"))

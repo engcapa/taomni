@@ -155,7 +155,12 @@ pub(super) fn dispatch_command(
                 && approved_scope
                     .as_ref()
                     .is_some_and(|scope| scope.iter().any(|v| v == "git.list_branches"));
-            if branch_list
+            let gemini = decision == "approve"
+                && approved_scope
+                    .as_ref()
+                    .is_some_and(|scope| scope.iter().any(|s| s == "model.request"))
+                && store.pending_gemini(&run_id)?;
+            if (branch_list || gemini)
                 && (host.vault_locked
                     || principal.audience != "taomni.orchestration.desktop"
                     || principal.device_id.as_deref() != Some("local-desktop")

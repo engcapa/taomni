@@ -1,3 +1,4 @@
+import { billingProvider, type BillingProvider } from "./billingProvider";
 import { billingCurrency, billingIdentifier as identifier } from "./billingTerms";
 import { invoke } from "@tauri-apps/api/core";
 import { validBilledCeiling, type BilledCeiling } from "./chargeCeiling";
@@ -15,7 +16,7 @@ type Amount = {
 type Expected = Amount & { receiptId: string; dispatchId: string };
 type Item = Expected & { held: boolean; ceiling: BilledCeiling | null; prior: Amount | null; replay: boolean };
 type Group = {
-  provider: "claude-code" | "codex";
+  provider: BillingProvider;
   currency: string;
   cycleStartMs: number;
   cycleEndMs: number;
@@ -76,7 +77,7 @@ export function parseBillingBatch(generation: string, input: string): BatchInput
       const current: Group = { provider, currency: data.currency, cycleStartMs, cycleEndMs, planId };
       const key = JSON.stringify([account, issuer, keyId]);
       const turn = JSON.stringify([dispatchId, reservationTurnId]);
-      if (!["claude-code", "codex"].includes(provider) || data.profileGeneration !== generation
+      if (!billingProvider(provider) || data.profileGeneration !== generation
         || ![receiptId, dispatchId, reservationTurnId, account, issuer, keyId].every(identifier)
         || (data.subscription != null && !identifier(planId))
         || !billingCurrency(data.currency)
@@ -163,7 +164,7 @@ function unchanged(before: BatchSummary, current: BatchSummary) {
 // File-backed imports have no raw invoice text in the renderer. Validate
 // every field before using the reviewed values as the receipt expectation.
 export function validPageSummary(summary: BatchSummary, prior?: BatchSummary) {
-  if (!fields(summary, 8) || !["claude-code", "codex"].includes(summary.provider)
+  if (!fields(summary, 8) || !billingProvider(summary.provider)
     || !billingCurrency(summary.currency) || (summary.planId !== null && !identifier(summary.planId))
     || !Number.isSafeInteger(summary.cycleStartMs) || !Number.isSafeInteger(summary.cycleEndMs)
     || summary.cycleStartMs < 0 || summary.cycleEndMs <= summary.cycleStartMs || summary.cycleEndMs > 8640000000000000

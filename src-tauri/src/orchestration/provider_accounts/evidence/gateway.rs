@@ -43,7 +43,7 @@ pub(super) fn read(
                AND e.state='confirmed' AND e.kind='model.request' AND e.dispatch_id=m.dispatch_id
                AND d.task_id=e.task_id AND d.environment_id='local' AND p.verified_at_ms BETWEEN 0 AND e.created_at
                AND length(m.response_ref)=64 AND m.response_ref NOT GLOB '*[^0-9a-f]*',0)
-         FROM model_response_usage m LEFT JOIN effects e ON e.operation_id=m.operation_id
+         FROM all_model_response_usage m LEFT JOIN effects e ON e.operation_id=m.operation_id
          LEFT JOIN dispatch_billing_pins p ON p.dispatch_id=m.dispatch_id AND p.epoch=m.epoch
          LEFT JOIN dispatches d ON d.id=m.dispatch_id
          WHERE m.dispatch_id=?1 AND m.epoch=?2 ORDER BY m.seq LIMIT 17"
@@ -76,7 +76,8 @@ pub(super) fn read(
                 > u64::from(i.unwrap_or_default())
             || o.is_some_and(|v| v > 65536)
             || reason > o
-            || (identity.provider != "codex" && reason.is_some())
+            || (!matches!(identity.provider.as_str(), "codex" | "google-gemini")
+                && reason.is_some())
             || (identity.provider != "claude-code" && write.is_some())
         {
             return Err(invalid());

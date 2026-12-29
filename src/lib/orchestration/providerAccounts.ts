@@ -1,8 +1,9 @@
+import { type BillingProvider } from "./billingProvider";
 import { validLimit, type ProviderLimit, type RecheckReceipt } from "./providerLimit";
 import { fields } from "./workerOperation";
 import { validCeiling, type ChargeCeiling } from "./chargeCeiling";
 
-export type Provider = "claude-code" | "codex";
+export type Provider = BillingProvider;
 export type Identity = {
   slotRef: string;
   accountAlias: string;
@@ -62,6 +63,7 @@ export function matches(report: Catalog, generation: string, provider: Provider)
   const known = new Set<string>();
   let active = 0;
   for (const item of report.items) {
+    if (provider === "google-gemini" && (!item?.modelBroker || (item.ceiling && item.ceiling.requests !== 1))) return false;
     if (!item || !validLimit(item.limit, provider, item.modelBroker) || !validCeiling(item.ceiling) || (item.ceiling && !item.modelBroker)
       || (item.modelBroker !== undefined && typeof item.modelBroker !== "boolean") || !digest(item.slotRef) || known.has(item.slotRef) || typeof item.active !== "boolean"
       || ![item.accountAlias, item.instanceAlias].every((v) => typeof v === "string" && /^[a-f0-9]{16}$/.test(v))

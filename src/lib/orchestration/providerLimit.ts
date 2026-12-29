@@ -4,7 +4,7 @@ export interface ProviderLimit {
   revision: string;
   phase: "waiting" | "review" | "armed" | "checking";
   cause: "unknown" | "quota" | "rate";
-  source: "messages" | "responses";
+  source: "messages" | "responses" | "generateContent";
   observedAtMs: number;
   retryAtMs: number | null;
   expiresAtMs: number | null;
@@ -13,7 +13,8 @@ export interface ProviderLimit {
 export function validLimit(value: ProviderLimit | null | undefined, provider: string, broker?: boolean) {
   if (value === undefined || value === null) return true;
   if (!broker || !fields(value, 7) || !uuid(value.revision)
-    || value.source !== (provider === "codex" ? "responses" : "messages")
+    || value.source !== (provider === "codex" ? "responses" : provider === "google-gemini" ? "generateContent" : "messages")
+    || (provider === "google-gemini" && value.cause !== "unknown")
     || !["waiting", "review", "armed", "checking"].includes(value.phase)
     || !["unknown", "quota", "rate"].includes(value.cause)
     || !time(value.observedAtMs)

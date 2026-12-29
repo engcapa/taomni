@@ -187,3 +187,162 @@ async fn run(codex: bool) {
         .unwrap();
     assert_eq!(count, 0);
 }
+
+#[test]
+#[ignore = "hosted Linux only, requires the paired CLI and unprivileged namespaces"]
+fn orchestration_native_reviewed_gemini_denial() {
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .on_thread_start(install_test_authority)
+        .build()
+        .unwrap()
+        .block_on(async {
+            tokio::time::timeout(Duration::from_secs(60), deny_gemini())
+                .await
+                .unwrap()
+        });
+}
+
+async fn deny_gemini() {
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+    let cli = PathBuf::from(std::env::var_os("TAOMNI_QA_CLI").unwrap())
+        .canonicalize()
+        .unwrap();
+    let mut spec = super::gemini::config();
+    let hash = contract::fingerprint(&cli).unwrap();
+    spec["cliSha256"] = json!(hash);
+    spec["workerSha256"] = json!(hash);
+    let (f, plan) = fixture_for(&cli, Some(&cli), spec).await;
+    let state = &f.state;
+    let guard = launch_admission::scope(f.owner.clone(), state.epoch, async {
+        plan.as_ref()
+            .unwrap()
+            .start(&state.dispatch, &state.run, &state.task, &state.lease)
+    })
+    .await
+    .unwrap();
+    let dir = guard.dir.path().to_owned();
+    let mut cmd = Command::new(linux_sandbox::BWRAP);
+    cmd.env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .args(linux_sandbox::base_args())
+        .arg("--ro-bind")
+        .arg(&cli)
+        .arg(&cli)
+        .args([
+            "--dir",
+            "/home/worker",
+            "--setenv",
+            "HOME",
+            "/home/worker",
+            "--setenv",
+            "TAOMNI_WORKTREE_READ_ONLY",
+            "1",
+            "--setenv",
+            "TAOMNI_AGENT_ID",
+            "ACP · Gemini",
+            "--chdir",
+            "/home/worker",
+        ]);
+    plan.unwrap().attach(&mut cmd, &guard);
+    let mut child = cmd
+        .arg("--acp")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .kill_on_drop(true)
+        .spawn()
+        .unwrap();
+    let mut input = child.stdin.take().unwrap();
+    let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
+    let frame = |id: u64, name: &str, params: Value| {
+        format!(
+            "{}\n",
+            json!({"jsonrpc":"2.0","id":id,"method":name,"params":params})
+        )
+    };
+    input
+        .write_all(
+            frame(
+                1,
+                "initialize",
+                json!({"clientCapabilities":{},"protocolVersion":1,
+        "clientInfo":{"name":"taomni-orch","version":env!("CARGO_PKG_VERSION")}}),
+            )
+            .as_bytes(),
+        )
+        .await
+        .unwrap();
+    let init: Value = serde_json::from_str(&lines.next_line().await.unwrap().unwrap()).unwrap();
+    assert_eq!(init["id"], 1);
+    assert_eq!(init["result"]["agentInfo"]["name"], "taomni-gemini");
+    input
+        .write_all(
+            frame(
+                2,
+                "session/new",
+                json!({"cwd":"/home/worker","mcpServers":[]}),
+            )
+            .as_bytes(),
+        )
+        .await
+        .unwrap();
+    let new: Value = serde_json::from_str(&lines.next_line().await.unwrap().unwrap()).unwrap();
+    assert_eq!(new["id"], 2);
+    let sid = new["result"]["sessionId"].as_str().unwrap();
+    super::gemini::connect(&f, sid);
+    input
+        .write_all(
+            frame(
+                3,
+                "session/prompt",
+                json!({"sessionId":sid,"prompt":[{"type":"text","text":"review"}]}),
+            )
+            .as_bytes(),
+        )
+        .await
+        .unwrap();
+    let view = loop {
+        assert!(child.try_wait().unwrap().is_none());
+        let v = f.call("main", Value::Null).unwrap();
+        if v["status"] == "pending" {
+            break v;
+        }
+        assert_eq!(v["status"], "idle");
+        tokio::time::sleep(Duration::from_millis(40)).await;
+    };
+    assert_eq!(view["provider"], "google-gemini");
+    assert_eq!(view["endpoint"], state.manifest.endpoint());
+    assert!(!view.to_string().contains(sid));
+    let body: Value = serde_json::from_str(view["body"].as_str().unwrap()).unwrap();
+    assert_eq!(
+        body,
+        json!({"contents":[{"role":"user","parts":[{"text":"review"}]}],
+        "generationConfig":{"candidateCount":1,"maxOutputTokens":256,"responseMimeType":"text/plain"}})
+    );
+    let deny = json!({"operationId":view["operationId"],"review":view["review"],"allow":false});
+    assert!(f.call("detached", deny.clone()).is_err());
+    assert_eq!(f.call("main", deny).unwrap()["status"], "cancelRequested");
+    let result: Value = serde_json::from_str(&lines.next_line().await.unwrap().unwrap()).unwrap();
+    assert_eq!(
+        result,
+        json!({"jsonrpc":"2.0","id":3,"result":{"stopReason":"error"}})
+    );
+    assert!(lines.next_line().await.unwrap().is_none());
+    let exit = child.wait_with_output().await.unwrap();
+    assert_eq!(exit.status.code(), Some(5));
+    assert!(exit.stderr.is_empty());
+    drop(guard);
+    assert!(!dir.exists());
+    assert_eq!(f.call("main", Value::Null).unwrap()["status"], "idle");
+    let s = f.owner.store_guard().unwrap();
+    for table in ["effects", "gemini_response_usage"] {
+        assert_eq!(
+            s.conn
+                .query_row(&format!("SELECT count(*) FROM {table}"), [], |r| r
+                    .get::<_, u32>(0))
+                .unwrap(),
+            0
+        );
+    }
+}

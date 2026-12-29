@@ -25,7 +25,8 @@ export function FleetProviderLimit({ limit, busy, onDecision }: Props) {
     <div role="status" data-testid={onDecision ? "fleet-limit-current" : "fleet-limit-choice"}>
       <p className="font-medium">{t("orchestration.limitTitle")}</p>
       <p>{reason} {t("orchestration.limitSource", {
-        source: limit.source === "messages" ? "Claude Messages" : "OpenAI Responses",
+        source: limit.source === "messages" ? "Claude Messages"
+          : limit.source === "generateContent" ? "Gemini generateContent" : "OpenAI Responses",
         time: new Date(limit.observedAtMs).toLocaleString(),
       })}</p>
       <p>{info}</p>

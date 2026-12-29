@@ -1,3 +1,4 @@
+import { billingProvider, type BillingProvider } from "./billingProvider";
 import { invoke } from "@tauri-apps/api/core";
 import { billingCurrency, billingIdentifier } from "./billingTerms";
 import { validNano } from "./nanoUsd";
@@ -6,7 +7,7 @@ import { fields, uuid } from "./workerOperation";
 
 export type Balance = {
   cycleRef: string;
-  provider: "claude-code" | "codex";
+  provider: BillingProvider;
   accountAlias: string;
   planId: string;
   revision: string;
@@ -52,7 +53,7 @@ const millis = (v: number) => Number.isSafeInteger(v) && v >= 0 && v <= 8.64e15;
 const count = (v: number, max: number) => Number.isInteger(v) && v >= 0 && v <= max;
 
 function amounts(b: SubscriptionInput["expected"]) {
-  return ["claude-code", "codex"].includes(b.provider) && billingCurrency(b.currency) && positive(b.revision)
+  return billingProvider(b.provider) && billingCurrency(b.currency) && positive(b.revision)
     && billingIdentifier(b.planId) && [b.cycleStartMs, b.cycleEndMs, b.observedAtMs, b.issuedAtMs].every(millis)
     && b.cycleStartMs < b.cycleEndMs && b.cycleStartMs <= b.observedAtMs && b.observedAtMs <= b.cycleEndMs
     && b.observedAtMs <= b.issuedAtMs && [b.grantedNano, b.usedNano, b.remainingNano].every(validNano)
@@ -196,7 +197,7 @@ export type ReportSource = Pick<Balance, "provider" | "accountAlias"> & { source
 export type ReportReview = Review & { source: ReportSource };
 
 function validSource(source: ReportSource) {
-  return fields(source, 3) && (source.provider === "codex" || source.provider === "claude-code")
+  return fields(source, 3) && billingProvider(source.provider)
     && typeof source.accountAlias === "string" && /^[0-9a-f]{16}$/.test(source.accountAlias)
     && typeof source.sourceRef === "string" && /^[0-9a-f]{64}$/.test(source.sourceRef);
 }

@@ -72,6 +72,23 @@ impl AcpActor {
         Ok(caps)
     }
 
+    // The paired CLI completed session/new. Publish its actual session
+    // before reviewing egress. No v1 turn is acknowledged until a valid
+    // prompt response arrives on this connection.
+    #[cfg(target_os = "linux")]
+    pub(in crate::orchestration) fn publish_gemini_session(&self) {
+        emit_acp(
+            &self.shared,
+            &self.events_tx,
+            self.attempt_epoch,
+            self.context_generation,
+            AdapterEvent::Initialized {
+                provider: "google-gemini".into(),
+                version: env!("CARGO_PKG_VERSION").into(),
+            },
+        );
+    }
+
     /// Create a new session OR explicitly resume via `session/load` (v1) when supported.
     /// NEVER silently falls back to `session/new` when resume is requested without `loadSession`!
     pub async fn ensure_session(

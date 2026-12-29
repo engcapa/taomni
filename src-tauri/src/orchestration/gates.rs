@@ -36,6 +36,7 @@ pub(crate) fn is_main_only_event(event: &OrchestrationEvent) -> bool {
             | "model.requested"
             | "model.dispatched"
             | "model.receipt"
+            | "model.gemini_reviewed"
     ) || (event.event_type.starts_with("approval.") && event.projection["desktopOnly"] == true)
 }
 
@@ -354,6 +355,8 @@ impl OrchestrationStore {
                 "model.review".into(),
                 #[cfg(target_os = "linux")]
                 "model.responses".into(),
+                #[cfg(target_os = "linux")]
+                "model.gemini".into(),
                 #[cfg(target_os = "linux")]
                 "acp.cancel".into(),
                 #[cfg(target_os = "linux")]

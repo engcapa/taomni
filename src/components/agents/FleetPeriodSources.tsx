@@ -1,3 +1,4 @@
+import { billingProvider } from "../../lib/orchestration/billingProvider";
 import type { Ref } from "react";
 import { useT } from "../../lib/i18n";
 import { billingCurrency, billingIdentifier } from "../../lib/orchestration/billingTerms";
@@ -36,7 +37,7 @@ export function validSources(offer: SourceBoundary, independent: boolean, expect
   let previous = "";
   let total = 0;
   for (const row of offer.sources) {
-    if (!fields(row, 13) || (row.provider !== "claude-code" && row.provider !== "codex")
+    if (!fields(row, 13) || !billingProvider(row.provider)
       || !alias(row.accountAlias) || row.accountAlias <= previous || !alias(row.issuerAlias)
       || !billingIdentifier(row.planId) || !billingCurrency(row.currency)
       || !revision(row.previousRevision) || !revision(row.revision)

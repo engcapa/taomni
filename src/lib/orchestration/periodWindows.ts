@@ -1,3 +1,4 @@
+import { billingProvider, type BillingProvider } from "./billingProvider";
 import { invoke } from "@tauri-apps/api/core";
 import { billingCurrency, billingIdentifier } from "./billingTerms";
 import { validNano } from "./nanoUsd";
@@ -5,7 +6,7 @@ import { checkedProgress, PERIOD_LIMIT, samePeriodTarget, type PeriodProgress, t
 import { fields, uuid } from "./workerOperation";
 
 export type BillingWindow = {
-  provider: "claude-code" | "codex";
+  provider: BillingProvider;
   issuerAlias: string;
   accountAlias: string;
   planId: string;
@@ -53,7 +54,7 @@ const date = (value: number) => count(value, 8_640_000_000_000_000);
 
 function consistent(row: BillingWindow, reset: number) {
   if (!fields(row, 24) || !alias(row.accountAlias) || !alias(row.issuerAlias)
-    || (row.provider !== "claude-code" && row.provider !== "codex")
+    || !billingProvider(row.provider)
     || !billingIdentifier(row.planId) || !billingCurrency(row.currency)
     || !validNano(row.revision) || row.revision === "0" || BigInt(row.revision) > 9223372036854775807n
     || !date(row.startMs) || !date(row.endMs) || !date(row.observedAtMs) || row.startMs >= row.endMs

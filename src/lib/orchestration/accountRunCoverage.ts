@@ -1,3 +1,4 @@
+import { billingProvider, type BillingProvider } from "./billingProvider";
 import { billingIdentifier } from "./billingTerms";
 import { validNano } from "./nanoUsd";
 import type { BillingWindow } from "./periodWindows";
@@ -14,7 +15,7 @@ export type ProjectCoverage = {
 
 export type FundedRun = {
   projectAlias?: string;
-  leadAgent?: "codex" | "claude-code";
+  leadAgent?: BillingProvider;
   runId: string;
   state: "active" | "settled";
   turns: number;
@@ -59,7 +60,7 @@ export function completeRunCoverage(rows: FundedRun[] | undefined, anchor: strin
   let covered = 0n;
   for (const row of rows) {
     if (!fields(row, projects ? 8 : 6)
-      || (projects ? !alias(row.projectAlias) || !(row.leadAgent === "codex" || row.leadAgent === "claude-code")
+      || (projects ? !alias(row.projectAlias) || !billingProvider(row.leadAgent)
         : "projectAlias" in row || "leadAgent" in row)
       || !billingIdentifier(row.runId) || row.runId <= previous
       || !(row.state === "active" || row.state === "settled")

@@ -75,8 +75,9 @@ export function subscriptionFixture(
   const prefixList = storage && new URLSearchParams(window.location.search).get("prefixList") === "1";
   const remote = fixture === "ssh-session";
   const databaseReview = hbase || fixture === "postgres-session" || pgIndexes || mysqlIndexes || mysql || redis || counters || remote || storage;
+  const gemini = fixture === "gemini-review" || fixture === "gemini-result";
   const responsesReview = fixture === "responses-review";
-  const modelReview = responsesReview || fixture === "model-stream" || fixture === "account-limits" || fixture === "model-review" || fixture === "model-exercise";
+  const modelReview = gemini || responsesReview || fixture === "model-stream" || fixture === "account-limits" || fixture === "model-review" || fixture === "model-exercise";
   if (fixture === "profile-review" || fixture === "writer-busy") {
     throw new Error(JSON.stringify({
       code: "RUNTIME_UNAVAILABLE",
@@ -131,6 +132,7 @@ export function subscriptionFixture(
     ...(approvalDelivery || ptyExit ? { windowLabel: "main" } : {}),
     ...(fixture === "acp-background" ? { windowLabel: "main", capabilities: ["acp.cancel"] } : {}),
     ...(modelReview ? { windowLabel: "main", capabilities: ["run.plan", "run.tools", "model.review", "document.proposals",
+      ...(gemini ? ["model.gemini", "provider.accounts"] : []),
       ...(fixture === "account-limits" ? ["provider.accounts", ...evidence] : []), ...(responsesReview ? ["model.responses"] : [])] } : {}),
     ...(fixture === "account-review" || fixture === "account-rotation" ? { windowLabel: "main", capabilities: ["provider.accounts", ...evidence] } : {}),
     ...(usagePricingFixture() ? { capabilities: ["usage-ledger",
@@ -185,7 +187,8 @@ export function subscriptionFixture(
             : mysql ? "db.mysql.describe" : pgIndexes ? "db.postgres.indexes" : "db.postgres.describe"],
       } : {}),
       ...(modelReview && task.id === "T-141"
-        ? { agentId: responsesReview ? "Codex" : "Claude Code",
+        ? { agentId: gemini ? "ACP · Gemini" : responsesReview ? "Codex" : "Claude Code",
+            ...(gemini ? { revision: "4" } : {}),
             dispatchState: "active" as const, requestedScope: ["worktree:read", "model.request"] } : {}),
       ...(branches && task.id === "T-141" ? { dispatchState: "active" as const,
         requestedScope: ["worktree:read", "git.list_branches"] } : {}),
@@ -193,7 +196,7 @@ export function subscriptionFixture(
         ? { dispatchState: "active" as const, requestedScope: [...(task.requestedScope ?? []), "redis.info_readonly", "viewer.read_docx", "fs.stat", "document.edit", ...(directory ? ["fs.list"] : [])] } : {}),
       ...(fixture === "frozen-run" && task.id === "T-141"
         ? { state: "failed" as const, dispatchState: "fenced" as const, failureReason: "EXIT_UNVERIFIED" } : {}),
-      slotHeld: task.state === "running",
+      slotHeld: task.state === "running" && !(fixture === "gemini-result" && task.id === "T-141"),
       ...(approvalDelivery && ["T-141", "T-142", "T-143"].includes(task.id) ? {
         agentId: claudeResident ? "Claude Code" : codexResident ? "Codex" : "ACP · Gemini", state: "running" as const, uiKind: "work" as const,
         dispatchState: "active" as const, slotHeld: true, attemptCount: 1,

@@ -1,3 +1,5 @@
+import { geminiAgent, geminiBody, geminiProvider, geminiTicket, validGeminiResult, type GeminiResult } from "./geminiReview";
+import type { BillingProvider } from "./billingProvider";
 import { validCeiling, type ChargeCeiling } from "./chargeCeiling";
 
 export type ModelTarget = { agentId: string; generation: string; taskId: string; dispatchId: string };
@@ -9,7 +11,7 @@ export type ModelTicket = Identified & {
   review: string;
   ceiling?: ChargeCeiling | null;
   taskId: string;
-  provider?: "codex" | "claude-code";
+  provider?: BillingProvider;
   model: string;
   endpoint: string;
   accountAlias: string;
@@ -26,7 +28,8 @@ export type ModelPreview = ModelTicket & {
   beta: string | null;
   route: ModelRoute;
 };
-export type ModelReport = ModelPreview | (ModelTicket & { status: "sending" })
+export type ModelReport = ModelPreview | GeminiResult | (Identified & { status: "awaitingGeminiIdle" })
+  | (ModelTicket & { status: "sending" })
   | (Identified & { status: "confirmed" | "failed" | "unknown" | "dispatched" })
   | (Base & { status: "idle" });
 
@@ -48,11 +51,13 @@ export function validModelRoute(route: ModelRoute): boolean {
 
 export function canReviewModel(agent: string | undefined, capabilities: readonly string[]): boolean {
   return capabilities.includes("model.review")
-    && (agent === "Claude Code" || (agent === "Codex" && capabilities.includes("model.responses")));
+    && (agent === "Claude Code" || (agent === "Codex" && capabilities.includes("model.responses"))
+      || (agent === geminiAgent && capabilities.includes("model.gemini")));
 }
 
 function matchesProvider(report: ModelTicket, target: ModelTarget) {
   if (typeof report.model !== "string") return false;
+  if (target.agentId === geminiAgent) return geminiTicket(report);
   if (target.agentId === "Codex") {
     return report.provider === "codex" && report.endpoint === "https://api.openai.com/v1/responses"
       && /^gpt-[a-z0-9.-]{1,92}$/.test(report.model);
@@ -89,6 +94,8 @@ export function validReport(report: ModelReport, target: ModelTarget): boolean {
   if (!report || report.generation !== target.generation || report.dispatchId !== target.dispatchId) return false;
   if (report.status === "idle") return true;
   if (typeof report.operationId !== "string" || !uuid.test(report.operationId)) return false;
+  if (report.status === "geminiResult") return validGeminiResult(report, target);
+  if (report.status === "awaitingGeminiIdle") return target.agentId === geminiAgent && Object.keys(report).length === 4;
   if (report.status !== "pending" && report.status !== "sending") {
     return ["dispatched", "confirmed", "failed", "unknown"].includes(report.status);
   }
@@ -111,6 +118,9 @@ export function validReport(report: ModelReport, target: ModelTarget): boolean {
     || (report.beta !== null && (typeof report.beta !== "string" || !/^[a-zA-Z0-9,. -]{1,1024}$/.test(report.beta)))) return false;
   try {
     const body = JSON.parse(report.body);
+    if (target.agentId === geminiAgent) {
+      return report.beta === null && !("key" in report) && !("text" in report) && geminiBody(report.body, body);
+    }
     if (body?.model !== report.model || (report.responseStream !== undefined && report.responseStream !== (body.stream === true))) return false;
     if (target.agentId === "Codex") return report.beta === null && responsesBody(body);
     return Array.isArray(body.messages) && body.messages.length > 0
@@ -123,6 +133,7 @@ export function validReport(report: ModelReport, target: ModelTarget): boolean {
 export function accepted(reply: unknown, ticket: ModelTicket, allow: boolean) {
   if (!reply || typeof reply !== "object") return false;
   const value = reply as Record<string, unknown>;
+  if (ticket.provider === geminiProvider && Object.keys(value).length !== 4) return false;
   return value.dispatchId === ticket.dispatchId && value.operationId === ticket.operationId
     && value.generation === ticket.generation && value.status === (allow ? "accepted" : "cancelRequested");
 }

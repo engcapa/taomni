@@ -1,10 +1,11 @@
+import { billingProvider, type BillingProvider } from "./billingProvider";
 import { invoke } from "@tauri-apps/api/core";
 import { validPageSummary, type BatchSummary, type Review } from "./billingBatch";
 import { fields, uuid } from "./workerOperation";
 
 export type Source = {
   sourceRef: string;
-  provider: "claude-code" | "codex";
+  provider: BillingProvider;
   accountAlias: string;
   headSha256: string;
   sequence: string;
@@ -17,7 +18,7 @@ type Applied = Omit<PageReview, "status" | "expiresAtMs"> & { status: "applied" 
 const digest = (value: unknown) => typeof value === "string" && /^[0-9a-f]{64}$/.test(value);
 function valid(source: Source) {
   if (!fields(source, 6) || !digest(source.sourceRef) || !digest(source.headSha256)
-    || (source.provider !== "claude-code" && source.provider !== "codex")
+    || !billingProvider(source.provider)
     || typeof source.accountAlias !== "string" || !/^[0-9a-f]{16}$/.test(source.accountAlias)
     || typeof source.sequence !== "string" || !/^(0|[1-9][0-9]{0,15})$/.test(source.sequence)
     || !Number.isSafeInteger(Number(source.sequence)) || !Number.isSafeInteger(source.issuedAtMs)

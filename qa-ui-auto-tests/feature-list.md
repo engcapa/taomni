@@ -17624,6 +17624,22 @@ controls:
   selector: '[data-testid="fleet-model-stale"]'
   kind: display
   optional: true
+- id: fleet-gemini-help
+  selector: '[data-testid="fleet-gemini-help"]'
+  kind: display
+  optional: true
+- id: fleet-gemini-answer
+  selector: '[data-testid="fleet-gemini-answer"]'
+  kind: display
+  optional: true
+- id: fleet-gemini-accept
+  selector: '[data-testid="fleet-gemini-accept"]'
+  kind: interactive
+  optional: true
+- id: fleet-gemini-fail
+  selector: '[data-testid="fleet-gemini-fail"]'
+  kind: interactive
+  optional: true
 - id: fleet-model-read
   selector: '[data-testid="fleet-model-read"]'
   kind: interactive
@@ -17656,6 +17672,10 @@ controls:
   selector: '[data-testid="fleet-model-route-manual-url"]'
   kind: interactive
   optional: true
+- id: fleet-gemini-plan
+  selector: '[data-testid="fleet-gemini-plan"]'
+  kind: display
+  optional: true
 - id: fleet-request-model
   selector: '[data-testid="fleet-request-model"]'
   kind: interactive
@@ -17687,6 +17707,10 @@ controls:
 - id: fleet-login-read
   selector: '[data-testid="fleet-login-read"]'
   kind: interactive
+  optional: true
+- id: fleet-gemini-account
+  selector: '[data-testid="fleet-gemini-account"]'
+  kind: display
   optional: true
 - id: fleet-login-provider
   selector: '[data-testid="fleet-login-provider"]'
@@ -20085,6 +20109,8 @@ R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013
 R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中断回滚、原 WAL 保留和冻结历史。完整归档、三端重启与 Windows 句柄需要相同版本的原生回执。
 
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
+
+R601–R605 的 TC-AGENT-151 复核配套 CLI 的 Gemini API 账户、单次只读请求与本人限时回答。浏览器只演练计划、展示和不确定回执。签名、进程、凭据、网络、限流和账单另行取证。
 
 R596–R600 的 TC-AGENT-150 独立核对 Windows 已提交还原中断时两组副本的准确动作顺序、进度和编号成员，保留原审批边界、未决结果与重启证据。真实 NTFS、账户、CLI 和重启须另行托管验证。
 

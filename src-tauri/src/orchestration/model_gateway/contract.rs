@@ -19,6 +19,8 @@ enum Protocol {
     Messages,
     #[serde(rename = "taomni.responses.v1")]
     Responses,
+    #[serde(rename = "taomni.gemini.generate.v1")]
+    Gemini,
 }
 const MAX_TOOL_COUNT: usize = 128;
 
@@ -93,8 +95,19 @@ impl Manifest {
         let prefix = match value.protocol {
             Protocol::Messages => "claude-",
             Protocol::Responses => "gpt-",
+            Protocol::Gemini => "gemini-",
         };
         if provider != value.provider()
+            || (value.gemini()
+                && (value.max_requests != 1
+                    || value.max_output_tokens > 8192
+                    || value.cli_sha256 != value.worker_sha256
+                    || value.model.contains("..")
+                    || !value
+                        .model
+                        .as_bytes()
+                        .last()
+                        .is_some_and(u8::is_ascii_alphanumeric)))
             || !value.model.starts_with(prefix)
             || !(prefix.len() + 1..=96).contains(&value.model.len())
             || !value
@@ -112,6 +125,10 @@ impl Manifest {
         Ok(value)
     }
 
+    pub(super) fn gemini(&self) -> bool {
+        self.protocol == Protocol::Gemini
+    }
+
     pub(super) fn responses(&self) -> bool {
         self.protocol == Protocol::Responses
     }
@@ -120,6 +137,7 @@ impl Manifest {
         match self.protocol {
             Protocol::Messages => "claude-code",
             Protocol::Responses => "codex",
+            Protocol::Gemini => "google-gemini",
         }
     }
 
@@ -127,13 +145,18 @@ impl Manifest {
         match self.protocol {
             Protocol::Messages => "Claude Code",
             Protocol::Responses => "Codex",
+            Protocol::Gemini => "ACP · Gemini",
         }
     }
 
-    pub(super) fn endpoint(&self) -> &'static str {
+    pub(super) fn endpoint(&self) -> String {
         match self.protocol {
-            Protocol::Messages => "https://api.anthropic.com/v1/messages",
-            Protocol::Responses => "https://api.openai.com/v1/responses",
+            Protocol::Messages => "https://api.anthropic.com/v1/messages".into(),
+            Protocol::Responses => "https://api.openai.com/v1/responses".into(),
+            Protocol::Gemini => format!(
+                "https://generativelanguage.googleapis.com/v1beta/models/{}:generateContent",
+                self.model
+            ),
         }
     }
 
@@ -141,6 +164,7 @@ impl Manifest {
         match self.protocol {
             Protocol::Messages => "model:anthropic",
             Protocol::Responses => "model:openai",
+            Protocol::Gemini => "model:google-gemini",
         }
     }
 
@@ -183,7 +207,10 @@ impl Manifest {
     }
 
     pub(super) fn matches_executables(&self, cli: &Path, worker: &Path) -> Result<()> {
-        if fingerprint(cli)? != self.cli_sha256 || fingerprint(worker)? != self.worker_sha256 {
+        if (self.gemini() && cli != worker)
+            || fingerprint(cli)? != self.cli_sha256
+            || fingerprint(worker)? != self.worker_sha256
+        {
             return Err(denied());
         }
         Ok(())
@@ -200,6 +227,7 @@ pub(super) struct Projection {
     pub body: String,
     pub beta: Option<String>,
     pub stream: bool,
+    pub local_session: Option<String>,
 }
 
 // Deliberately narrow. Hosted tools such as web search, file references,
@@ -274,6 +302,20 @@ pub(super) fn project(
         || bytes.len() > MAX_INPUT
     {
         return Err(denied());
+    }
+    if manifest.gemini() {
+        if uri.path_and_query().map(|p| p.as_str()) != Some("/v1/taomni/gemini")
+            || headers.keys().any(|k| {
+                !matches!(
+                    k.as_str(),
+                    "host" | "connection" | "content-type" | "content-length"
+                )
+            })
+            || headers.get("host").and_then(|v| v.to_str().ok()) != Some("localhost")
+        {
+            return Err(denied());
+        }
+        return super::gemini::project(manifest, bytes);
     }
     if manifest.responses() {
         if uri.path() != "/v1/responses"
@@ -367,5 +409,10 @@ pub(super) fn project(
     if body.len() > MAX_INPUT {
         return Err(denied());
     }
-    Ok(Projection { body, beta, stream })
+    Ok(Projection {
+        body,
+        beta,
+        stream,
+        local_session: None,
+    })
 }

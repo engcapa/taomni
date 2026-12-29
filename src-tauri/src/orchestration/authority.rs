@@ -340,6 +340,7 @@ pub(super) fn mint_dispatch_grant(
                 THEN CASE t.agent_id
                     WHEN 'Claude Code' THEN '["local:workspace","model:anthropic"]'
                     WHEN 'Codex' THEN '["local:workspace","model:openai"]'
+                    WHEN 'ACP · Gemini' THEN '["local:workspace","model:google-gemini"]'
                     ELSE '[]' END
                 WHEN json_array_length(t.requested_scope_json)=2
                   AND EXISTS(SELECT 1 FROM json_each(t.requested_scope_json) WHERE value IN ('db.postgres.describe','db.postgres.indexes'))

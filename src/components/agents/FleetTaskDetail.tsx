@@ -159,8 +159,9 @@ export function FleetTaskDetail({
     ? JSON.stringify([generation, epoch, task.runId, task.id, task.revision, ptyPreset.peerRef]) : null;
   const needsPtyReview = terminal && (!ptyPlan || ptyTarget !== ptyPlan);
   const hasBroker = useOrchestrationStore((s) => canReviewModel(task?.agentId, s.capabilities));
-  const modelPlan = hasBroker && label === "main" && task?.requestedScope?.includes("model.request")
-    ? JSON.stringify([generation, task.runId, task.id, task.revision, task.agentId]) : null;
+  const requestsModel = task?.requestedScope?.includes("model.request");
+  const modelPlan = connected && !locked && hasBroker && label === "main" && task && requestsModel
+    ? JSON.stringify([generation, epoch, task.runId, task.id, task.revision, task.agentId]) : null;
   const directoryUnverified = useOrchestrationStore((s) => s.error === "orch.error.directoryReceiptMissing");
   const canList = useOrchestrationStore((s) => s.capabilities.includes("fs.list"));
   const directoryPlan = !directoryUnverified && !locked && connected && canList && label === "main" && task?.requestedScope?.includes("fs.list")
@@ -446,6 +447,7 @@ export function FleetTaskDetail({
               onChange={(event) => setModelTarget(event.target.checked ? modelPlan : null)} />
             {t("orchestration.modelPlanApprove")}
             {task.agentId === "Codex" && t("orchestration.modelResponses")}
+            {task.agentId === "ACP · Gemini" && t("orchestration.geminiPlan")}
           </label>}
           {branches.control}
           {directoryPlan && <label className="flex min-h-6 items-center gap-2">
@@ -466,9 +468,9 @@ export function FleetTaskDetail({
                 variant="primary"
                 data-testid="fleet-plan-approve"
                 busy={busyAction === "plan-approve"}
-                disabled={!connected || branches.pending || directoryUnverified || textPending || attachment.missing || delegation.missing || dbPending || jobPending || needsPtyReview || Boolean(busyAction) || (!!modelPlan && modelTarget !== modelPlan)}
+                disabled={!connected || branches.pending || directoryUnverified || textPending || attachment.missing || delegation.missing || dbPending || jobPending || needsPtyReview || Boolean(busyAction) || (requestsModel && (!modelPlan || modelTarget !== modelPlan))}
                 onClick={() => {
-                  if (!canMutateCurrentRun() || branches.pending || directoryUnverified || textPending || attachment.missing || delegation.missing || dbPending || jobPending || needsPtyReview || (modelPlan && modelTarget !== modelPlan)) return;
+                  if (!canMutateCurrentRun() || branches.pending || directoryUnverified || textPending || attachment.missing || delegation.missing || dbPending || jobPending || needsPtyReview || (requestsModel && (!modelPlan || modelTarget !== modelPlan))) return;
                   setBusyAction("plan-approve");
                   const scope = ["worktree:read"];
                   if (editTask === task.id && task.requestedScope?.includes("worktree:write")) scope.push("worktree:write");

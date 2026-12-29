@@ -20,7 +20,10 @@ pub(super) fn requires_account_attestation(scope: &str) -> bool {
 /// An unknown provider may match a provider policy; the actual launch adapter
 /// has a separate mandatory admission check. Source aliases are canonicalized
 /// consistently with the usage ledger.
-pub(super) fn source_matches(agent: &str, source: &str) -> bool {
+fn source_matches(agent: &str, source: &str, gemini: bool) -> bool {
+    if gemini {
+        return source == "*" || canonical_provider_instance(source) == "google-gemini";
+    }
     source == "*"
         || super::supervisor_actors::resolve_provider_model(agent, None)
             .map(|r| r.provider_instance == canonical_provider_instance(source))
@@ -32,6 +35,7 @@ fn full_scope_matches(
     run: Option<&str>,
     agent: &str,
     environment: &str,
+    gemini: bool,
 ) -> Result<bool, OrchestrationError> {
     let parts: Vec<_> = scope.split('|').collect();
     let [account, source, env, run_id, reset] = parts.as_slice() else {
@@ -61,7 +65,7 @@ fn full_scope_matches(
     if !matches!(reset, "none" | "*") && reset.parse::<i64>().is_err() {
         return Err(invalid_ledger());
     }
-    Ok(source_matches(agent, source)
+    Ok(source_matches(agent, source, gemini)
         && (env == "*" || env == environment)
         && (scoped_run == "*" || run == Some(scoped_run)))
 }
@@ -74,7 +78,7 @@ pub(super) fn policy_reset(
         return Ok(supplied);
     }
     // Validate the composite structure independently of the selector value.
-    let _ = full_scope_matches(scope, None, "unknown", LOCAL_ENV)?;
+    let _ = full_scope_matches(scope, None, "unknown", LOCAL_ENV, false)?;
     let declared = scope
         .rsplit('|')
         .next()
@@ -100,6 +104,7 @@ impl OrchestrationStore {
         environment: &str,
         explicit: Option<&str>,
     ) -> Result<Vec<String>, OrchestrationError> {
+        let gemini = agent == "ACP · Gemini" && self.reviewed_gemini(run, None)?;
         let policies: Vec<String> = self
             .conn
             .prepare(
@@ -115,7 +120,7 @@ impl OrchestrationStore {
             let applies = if Some(key.as_str()) == explicit {
                 true
             } else if key.starts_with("acct:") {
-                full_scope_matches(&key, run, agent, environment)?
+                full_scope_matches(&key, run, agent, environment, gemini)?
             } else if key.starts_with("account:") {
                 // Include every possible account until the managed claim binds its proof.
                 true
@@ -124,7 +129,7 @@ impl OrchestrationStore {
                 .or_else(|| key.strip_prefix("provider:"))
                 .or_else(|| key.strip_prefix("src:"))
             {
-                source_matches(agent, source)
+                source_matches(agent, source, gemini)
             } else if let Some(env) = key
                 .strip_prefix("env:")
                 .or_else(|| key.strip_prefix("environment:"))

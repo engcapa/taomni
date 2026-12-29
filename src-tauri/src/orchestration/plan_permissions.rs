@@ -173,6 +173,11 @@ impl OrchestrationStore {
         {
             return Err(invalid());
         }
+        if !scope.iter().any(|item| item == "model.request") && self.pending_gemini(run)? {
+            // Dropping the gateway would switch the executable to an
+            // ordinary ACP worker, which needs a separate plan.
+            return Err(invalid());
+        }
         let raw = serde_json::to_string(scope).map_err(|_| invalid())?;
         let widened: bool = self.conn.query_row(
             "SELECT EXISTS(SELECT 1 FROM tasks t WHERE t.run_id=?1 AND json_extract(spec_json,'$.planOnly')=1
@@ -188,6 +193,46 @@ impl OrchestrationStore {
 }
 
 impl OrchestrationStore {
+    pub(in crate::orchestration) fn pending_gemini(&self, run: &str) -> Result<bool> {
+        self.conn
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM tasks t JOIN json_each(t.requested_scope_json) a
+             WHERE t.run_id=?1 AND t.agent_id='ACP · Gemini' AND a.value='model.request'
+               AND json_extract(t.spec_json,'$.planOnly')=1)",
+                [run],
+                |r| r.get(0),
+            )
+            .map_err(|e| store_err("check original Gemini plan", e))
+    }
+
+    pub(in crate::orchestration) fn reviewed_gemini(
+        &self,
+        run: Option<&str>,
+        dispatch: Option<&str>,
+    ) -> Result<bool> {
+        if run.is_none() && dispatch.is_none() {
+            return Ok(false);
+        }
+        use rusqlite::OptionalExtension;
+        let task:Option<String>=self.conn.query_row(
+            "SELECT t.id FROM tasks t JOIN runs r ON r.id=t.run_id
+                WHERE (?1 IS NULL OR r.id=?1) AND (?2 IS NULL OR EXISTS(
+                    SELECT 1 FROM dispatches d WHERE d.id=?2 AND d.task_id=t.id AND d.agent_id=t.agent_id
+                      AND d.epoch=1 AND d.attempt_seq=1 AND d.environment_id='local'))
+                  AND r.lead_agent='ACP · Gemini' AND t.agent_id=r.lead_agent AND t.parent_task_id IS NULL
+                  AND r.coordinator_principal='desktop-human' AND t.role='worker'
+                  AND json_array_length(t.requested_scope_json)=2
+                  AND EXISTS (SELECT 1 FROM json_each(t.requested_scope_json) WHERE value='model.request')
+                  AND EXISTS (SELECT 1 FROM json_each(t.requested_scope_json) WHERE value='worktree:read')
+                  AND NOT EXISTS(SELECT 1 FROM tasks x WHERE x.run_id=r.id AND x.id!=t.id)",
+            params![run,dispatch],|r|r.get(0)
+        ).optional().map_err(|e|store_err("verify personal Gemini selection",e))?;
+        match task {
+            Some(task) => self.approved_model_plan(&task),
+            None => Ok(false),
+        }
+    }
+
     /// A caller-written task scope or spec cannot opt a worker into egress.
     /// Persist a receipt only at the personal plan decision in this writer.
     pub(in crate::orchestration) fn remember_model_plan(
@@ -209,7 +254,7 @@ impl OrchestrationStore {
         let changed=self.conn.execute(
             "INSERT INTO settings(key,value_json,updated_at)
              SELECT 'model.plan.v1.'||t.id,json_object('generation',?3,'run',?2,'agent',t.agent_id),?4
-             FROM tasks t WHERE t.id=?1 AND t.run_id=?2 AND t.agent_id IN ('Claude Code','Codex') AND t.parent_task_id IS NULL
+             FROM tasks t WHERE t.id=?1 AND t.run_id=?2 AND t.agent_id IN ('Claude Code','Codex','ACP · Gemini') AND t.parent_task_id IS NULL
                 AND t.active_dispatch_id IS NULL AND json_extract(t.spec_json,'$.planOnly')=1",
              params![task,run,self.generation(),now]
         ).map_err(|e|store_err("approve personal model plan",e))?;
@@ -221,7 +266,7 @@ impl OrchestrationStore {
     pub(in crate::orchestration) fn approved_model_plan(&self, task: &str) -> Result<bool> {
         self.conn.query_row(
             "SELECT EXISTS(SELECT 1 FROM tasks t JOIN settings s ON s.key='model.plan.v1.'||t.id
-               WHERE t.id=?1 AND t.agent_id IN ('Claude Code','Codex') AND t.parent_task_id IS NULL
+               WHERE t.id=?1 AND t.agent_id IN ('Claude Code','Codex','ACP · Gemini') AND t.parent_task_id IS NULL
                  AND (json_extract(s.value_json,'$.agent')=t.agent_id
                    OR (t.agent_id='Claude Code' AND json_type(s.value_json,'$.agent') IS NULL))
                  AND json_extract(t.spec_json,'$.planOnly')=0
@@ -229,4 +274,31 @@ impl OrchestrationStore {
             params![task,self.generation()],|r|r.get(0),
         ).map_err(|e|store_err("verify approved model plan",e))
     }
+}
+
+/// Every approved model has a read-only task and a distinct destination.
+/// Gemini also signs off on the literal objective as its sole prompt.
+pub(super) fn model_selection(
+    input: &super::CreateRunParams,
+    optional_scope: &[String],
+) -> Result<bool> {
+    let model_review = optional_scope.iter().any(|s| s == "model.request");
+    if model_review
+        && (!cfg!(target_os = "linux")
+            || (input.lead_agent == "ACP · Gemini"
+                && (input.objective != input.objective.trim() || input.objective.is_empty()))
+            || optional_scope.len() != 1
+            || !matches!(
+                input.lead_agent.as_str(),
+                "Claude Code" | "Codex" | "ACP · Gemini"
+            ))
+    {
+        return Err(OrchestrationError::new(
+            ErrorCode::ScopeDenied,
+            false,
+            "orch.error.invalidApprovedScope",
+        ));
+    }
+
+    Ok(model_review)
 }

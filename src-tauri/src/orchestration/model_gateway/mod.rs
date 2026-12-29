@@ -19,6 +19,7 @@ use tokio_util::sync::CancellationToken;
 
 mod access;
 mod contract;
+pub(in crate::orchestration) mod gemini;
 pub(super) mod limits;
 mod measurement;
 mod relay;

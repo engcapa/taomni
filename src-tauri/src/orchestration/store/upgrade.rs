@@ -1,4 +1,5 @@
 mod model_usage;
+mod recent;
 
 use rusqlite::{Connection, OptionalExtension, params};
 
@@ -689,21 +690,7 @@ pub(super) fn migrate_recent(conn: &Connection, version: i32) -> Result<(), Stri
         ).map_err(|e| format!("schema v27: {e}"))?;
         tx.commit().map_err(|e| e.to_string())?;
     }
-    if version < 28 {
-        crate::orchestration::history_index::migrate(conn)?;
-    }
-    if version < 29 {
-        crate::orchestration::billing_receipts::entitlement::migrate(conn)?;
-    }
-    if version < 30 {
-        crate::orchestration::worker_sessions::workspace::migrate(conn)?;
-    }
-    if version < 31 {
-        model_usage::migrate(conn)?;
-    }
-    if version < 32 {
-        crate::orchestration::worker_sessions::workspace::migrate_projects(conn)?;
-    }
+    recent::migrate(conn, version)?;
     Ok(())
 }
 
