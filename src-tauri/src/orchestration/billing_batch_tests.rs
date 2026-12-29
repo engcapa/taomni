@@ -3,6 +3,8 @@ use super::*;
 #[cfg(unix)]
 #[path = "billing_inbox/tests.rs"]
 mod inbox_tests;
+#[path = "billing_inbox/receive_tests.rs"]
+mod receive_tests;
 use crate::orchestration::billing_receipts::batch::{COMMAND, Request, execute};
 
 fn service(f: &Fixture, confirmed: bool) -> (tempfile::TempDir, OrchestrationService, String) {

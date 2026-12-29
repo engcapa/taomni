@@ -1,0 +1,642 @@
+id: TC-AGENT-135
+title: Receive one issuer-signed page over the paired CLI and confirm only after review
+description: Renderer-only example. An isolated fixture models a delayed delivery and an inconsistent receipt. No actual issuer
+  or CLI runs in the browser.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 180
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=usage-pricing&inbox=1&waitDelivery=1
+- vault_first_run: qa-agent-135
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="agents-platform-view"]'
+- click: '[data-testid="fleet-tab-usage"]'
+- wait_for: '[data-testid="fleet-usage-view"]'
+- click: '[data-testid="usage-inbox-open"]'
+- wait_for: '[data-testid="usage-inbox-source"]'
+- assert_not_visible: '[data-testid="usage-inbox-delivery"]'
+- select_option:
+    selector: '[data-testid="usage-inbox-source"]'
+    value: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+- assert_text:
+    selector: '[data-testid="usage-inbox-head"]'
+    contains: Last applied page · 1
+- click: '[data-testid="usage-inbox-delivery"]'
+- wait_for: '[data-testid="usage-delivery"]'
+- assert_focus_on: '[data-testid="usage-delivery-stop"]'
+- assert_text:
+    selector: '[data-testid="usage-delivery-account"]'
+    contains: codex · 1234567890abcdef · Expected page 2
+- assert_disabled: '[data-testid="usage-delivery-start"]'
+- assert_not_visible: '[data-testid="usage-inbox-review"]'
+- click: '[data-testid="usage-delivery-enable"]'
+- assert_enabled: '[data-testid="usage-delivery-start"]'
+- click: '[data-testid="usage-delivery-start"]'
+- wait_for: '[data-testid="usage-delivery-challenge"]'
+- assert_text:
+    selector: '[data-testid="usage-delivery-status"]'
+    contains: Waiting for the signed page
+- click: '[data-testid="usage-delivery-check"]'
+- assert_enabled: '[data-testid="usage-delivery-check"]'
+- assert_not_visible: '[data-testid="usage-delivery-consent"]'
+- press:
+    selector: '[data-testid="usage-delivery-stop"]'
+    key: Escape
+- assert_text:
+    selector: '[data-testid="usage-inbox-notice"]'
+    contains: Receiving stopped
+- assert_focus_on: '[data-testid="usage-inbox-delivery"]'
+- assert_text:
+    selector: '[data-testid="usage-inbox-head"]'
+    contains: Last applied page · 1
+- click: '[data-testid="usage-inbox-close"]'
+- assert_focus_on: '[data-testid="usage-inbox-open"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=usage-pricing&inbox=1
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="agents-platform-view"]'
+- click: '[data-testid="fleet-tab-usage"]'
+- wait_for: '[data-testid="fleet-usage-view"]'
+- click: '[data-testid="usage-inbox-open"]'
+- wait_for: '[data-testid="usage-inbox-source"]'
+- assert_not_visible: '[data-testid="usage-inbox-delivery"]'
+- select_option:
+    selector: '[data-testid="usage-inbox-source"]'
+    value: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+- assert_text:
+    selector: '[data-testid="usage-inbox-head"]'
+    contains: Last applied page · 1
+- click: '[data-testid="usage-inbox-delivery"]'
+- wait_for: '[data-testid="usage-delivery"]'
+- assert_focus_on: '[data-testid="usage-delivery-stop"]'
+- assert_text:
+    selector: '[data-testid="usage-delivery-account"]'
+    contains: codex · 1234567890abcdef · Expected page 2
+- assert_disabled: '[data-testid="usage-delivery-start"]'
+- assert_not_visible: '[data-testid="usage-inbox-review"]'
+- click: '[data-testid="usage-delivery-enable"]'
+- assert_enabled: '[data-testid="usage-delivery-start"]'
+- click: '[data-testid="usage-delivery-start"]'
+- wait_for: '[data-testid="usage-delivery-review"]'
+- assert_text:
+    selector: '[data-testid="usage-delivery-status"]'
+    contains: ledger is unchanged
+- assert_not_visible: '[data-testid="usage-delivery-challenge"]'
+- assert_not_visible: '[data-testid="usage-batch-summary"]'
+- click: '[data-testid="usage-delivery-review"]'
+- assert_text:
+    selector: '[data-testid="usage-delivery-head"]'
+    contains: cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
+- assert_text:
+    selector: '[data-testid="usage-batch-summary"]'
+    contains: row-a
+- assert_text:
+    selector: '[data-testid="usage-batch-summary"]'
+    contains: On hold · 1
+- assert_text:
+    selector: '[data-testid="usage-batch-summary"]'
+    contains: Upward revisions USD 1.1
+- assert_disabled: '[data-testid="usage-delivery-apply"]'
+- click: '[data-testid="usage-delivery-consent"]'
+- assert_enabled: '[data-testid="usage-delivery-apply"]'
+- press:
+    selector: '[data-testid="usage-delivery-consent"]'
+    key: Escape
+- assert_text:
+    selector: '[data-testid="usage-inbox-notice"]'
+    contains: No charges changed
+- assert_not_visible: '[data-testid="usage-batch-summary"]'
+- assert_focus_on: '[data-testid="usage-inbox-delivery"]'
+- click: '[data-testid="usage-inbox-delivery"]'
+- wait_for: '[data-testid="usage-delivery"]'
+- assert_focus_on: '[data-testid="usage-delivery-stop"]'
+- assert_text:
+    selector: '[data-testid="usage-delivery-account"]'
+    contains: codex · 1234567890abcdef · Expected page 2
+- assert_disabled: '[data-testid="usage-delivery-start"]'
+- assert_not_visible: '[data-testid="usage-inbox-review"]'
+- click: '[data-testid="usage-delivery-enable"]'
+- assert_enabled: '[data-testid="usage-delivery-start"]'
+- click: '[data-testid="usage-delivery-start"]'
+- wait_for: '[data-testid="usage-delivery-review"]'
+- assert_text:
+    selector: '[data-testid="usage-delivery-status"]'
+    contains: ledger is unchanged
+- assert_not_visible: '[data-testid="usage-delivery-challenge"]'
+- assert_not_visible: '[data-testid="usage-batch-summary"]'
+- click: '[data-testid="usage-delivery-review"]'
+- assert_text:
+    selector: '[data-testid="usage-delivery-head"]'
+    contains: cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
+- assert_text:
+    selector: '[data-testid="usage-batch-summary"]'
+    contains: row-a
+- assert_text:
+    selector: '[data-testid="usage-batch-summary"]'
+    contains: On hold · 1
+- assert_text:
+    selector: '[data-testid="usage-batch-summary"]'
+    contains: Upward revisions USD 1.1
+- assert_disabled: '[data-testid="usage-delivery-apply"]'
+- click: '[data-testid="usage-delivery-consent"]'
+- click: '[data-testid="usage-delivery-consent"]'
+- assert_disabled: '[data-testid="usage-delivery-apply"]'
+- click: '[data-testid="usage-delivery-consent"]'
+- click: '[data-testid="usage-delivery-apply"]'
+- assert_text:
+    selector: '[data-testid="usage-inbox-saved"]'
+    contains: Applied page 2
+- assert_text:
+    selector: '[data-testid="usage-inbox-head"]'
+    contains: 0000000000000003.jsonl
+- assert_not_visible: '[data-testid="usage-delivery-apply"]'
+- click: '[data-testid="usage-inbox-close"]'
+- assert_focus_on: '[data-testid="usage-inbox-open"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=usage-pricing&inbox=1&changedDelivery=1
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="agents-platform-view"]'
+- click: '[data-testid="fleet-tab-usage"]'
+- wait_for: '[data-testid="fleet-usage-view"]'
+- click: '[data-testid="usage-inbox-open"]'
+- wait_for: '[data-testid="usage-inbox-source"]'
+- assert_not_visible: '[data-testid="usage-inbox-delivery"]'
+- select_option:
+    selector: '[data-testid="usage-inbox-source"]'
+    value: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+- assert_text:
+    selector: '[data-testid="usage-inbox-head"]'
+    contains: Last applied page · 1
+- click: '[data-testid="usage-inbox-delivery"]'
+- wait_for: '[data-testid="usage-delivery"]'
+- assert_focus_on: '[data-testid="usage-delivery-stop"]'
+- assert_text:
+    selector: '[data-testid="usage-delivery-account"]'
+    contains: codex · 1234567890abcdef · Expected page 2
+- assert_disabled: '[data-testid="usage-delivery-start"]'
+- assert_not_visible: '[data-testid="usage-inbox-review"]'
+- click: '[data-testid="usage-delivery-enable"]'
+- assert_enabled: '[data-testid="usage-delivery-start"]'
+- click: '[data-testid="usage-delivery-start"]'
+- wait_for: '[data-testid="usage-delivery-review"]'
+- assert_text:
+    selector: '[data-testid="usage-delivery-status"]'
+    contains: ledger is unchanged
+- assert_not_visible: '[data-testid="usage-delivery-challenge"]'
+- assert_not_visible: '[data-testid="usage-batch-summary"]'
+- click: '[data-testid="usage-delivery-review"]'
+- assert_text:
+    selector: '[data-testid="usage-delivery-head"]'
+    contains: cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
+- assert_text:
+    selector: '[data-testid="usage-batch-summary"]'
+    contains: row-a
+- assert_text:
+    selector: '[data-testid="usage-batch-summary"]'
+    contains: On hold · 1
+- assert_text:
+    selector: '[data-testid="usage-batch-summary"]'
+    contains: Upward revisions USD 1.1
+- assert_disabled: '[data-testid="usage-delivery-apply"]'
+- click: '[data-testid="usage-delivery-consent"]'
+- click: '[data-testid="usage-delivery-apply"]'
+- assert_text:
+    selector: '[data-testid="usage-inbox-notice"]'
+    contains: Refresh account progress
+- assert_not_visible: '[data-testid="usage-inbox-saved"]'
+- assert_not_visible: '[data-testid="usage-inbox-source"]'
+- assert_not_visible: '[data-testid="usage-delivery-apply"]'
+- click: '[data-testid="usage-inbox-refresh"]'
+- wait_for: '[data-testid="usage-inbox-source"]'
+- select_option:
+    selector: '[data-testid="usage-inbox-source"]'
+    value: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+- assert_text:
+    selector: '[data-testid="usage-inbox-head"]'
+    contains: Last applied page · 2
+- click: '[data-testid="usage-inbox-close"]'
+- assert_focus_on: '[data-testid="usage-inbox-open"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Require opt-in to receive one signed page and allow cancellation before receipt.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-FOC-02
+    - UI-KEY-01
+    - UI-SEL-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-I18N-01
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 8
+    - 11
+    - 13
+    - 19
+    - 21
+    - 24
+    - 27
+    - 31
+    checkpoints:
+    - step: 3
+      expectation: Open a clean desktop.
+    - step: 5
+      expectation: The fleet is connected.
+    - step: 7
+      expectation: Open usage for the active subscription.
+    - step: 9
+      expectation: Verified sources are listed.
+    - step: 10
+      expectation: A source is required before receiving.
+    - step: 12
+      expectation: Only one page was previously applied.
+    - step: 14
+      expectation: Open the one-page permission.
+    - step: 15
+      expectation: Return safely without opening a lease.
+    - step: 16
+      expectation: The account and next page stay fixed.
+    - step: 17
+      expectation: Opening a lease requires explicit permission.
+    - step: 18
+      expectation: The file path is a separate operation.
+    - step: 20
+      expectation: Permission applies only to this page.
+    - step: 22
+      expectation: The public challenge can be selected.
+    - step: 23
+      expectation: An empty slot grants no billing authority.
+    - step: 25
+      expectation: Checking can be repeated while waiting.
+    - step: 26
+      expectation: A missing page cannot be approved.
+    - step: 28
+      expectation: The original slot was withdrawn.
+    - step: 29
+      expectation: Return to the initiating control.
+    - step: 30
+      expectation: A cancellation keeps the original checkpoint.
+    - step: 32
+      expectation: Restore focus to the original usage view.
+    - step: 33
+      expectation: No runtime error or lost renderer.
+    results:
+    - 3
+    - 5
+    - 7
+    - 9
+    - 10
+    - 12
+    - 14
+    - 15
+    - 16
+    - 17
+    - 18
+    - 20
+    - 22
+    - 23
+    - 25
+    - 26
+    - 28
+    - 29
+    - 30
+    - 32
+    - 33
+  - id: R2
+    requirement: Separate receipt, review and approval and verify the account checkpoint after confirmation.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-FOC-02
+    - UI-KEY-01
+    - UI-SEL-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-I18N-01
+    actions:
+    - 34
+    - 36
+    - 38
+    - 40
+    - 43
+    - 45
+    - 51
+    - 53
+    - 58
+    - 64
+    - 66
+    - 70
+    - 76
+    - 78
+    - 83
+    - 89
+    - 90
+    - 92
+    - 93
+    - 97
+    checkpoints:
+    - step: 35
+      expectation: Open a clean desktop.
+    - step: 37
+      expectation: The fleet is connected.
+    - step: 39
+      expectation: Open usage for the active subscription.
+    - step: 41
+      expectation: Verified sources are listed.
+    - step: 42
+      expectation: A source is required before receiving.
+    - step: 44
+      expectation: Only one page was previously applied.
+    - step: 46
+      expectation: Open the one-page permission.
+    - step: 47
+      expectation: Return safely without opening a lease.
+    - step: 48
+      expectation: The account and next page stay fixed.
+    - step: 49
+      expectation: Opening a lease requires explicit permission.
+    - step: 50
+      expectation: The file path is a separate operation.
+    - step: 52
+      expectation: Permission applies only to this page.
+    - step: 54
+      expectation: Polling detects a delivery.
+    - step: 55
+      expectation: Receiving alone cannot post a charge.
+    - step: 56
+      expectation: The single-use code disappears.
+    - step: 57
+      expectation: Amounts require a personal review.
+    - step: 59
+      expectation: The next signed header is identified.
+    - step: 60
+      expectation: Individual receipts can be reviewed.
+    - step: 61
+      expectation: The held amount is explicit.
+    - step: 62
+      expectation: The budget effect can be checked.
+    - step: 63
+      expectation: The initial permission cannot finalize the page.
+    - step: 65
+      expectation: Approval enables a single submission.
+    - step: 67
+      expectation: Stopping after review discards all decisions.
+    - step: 68
+      expectation: Withdraw private amounts.
+    - step: 69
+      expectation: Return to the same active account.
+    - step: 71
+      expectation: Open the one-page permission.
+    - step: 72
+      expectation: Return safely without opening a lease.
+    - step: 73
+      expectation: The account and next page stay fixed.
+    - step: 74
+      expectation: Opening a lease requires explicit permission.
+    - step: 75
+      expectation: The file path is a separate operation.
+    - step: 77
+      expectation: Permission applies only to this page.
+    - step: 79
+      expectation: Polling detects a delivery.
+    - step: 80
+      expectation: Receiving alone cannot post a charge.
+    - step: 81
+      expectation: The single-use code disappears.
+    - step: 82
+      expectation: Amounts require a personal review.
+    - step: 84
+      expectation: The next signed header is identified.
+    - step: 85
+      expectation: Individual receipts can be reviewed.
+    - step: 86
+      expectation: The held amount is explicit.
+    - step: 87
+      expectation: The budget effect can be checked.
+    - step: 88
+      expectation: The initial permission cannot finalize the page.
+    - step: 91
+      expectation: A withdrawn choice cannot be used for settlement.
+    - step: 94
+      expectation: Only a matching receipt advances the account.
+    - step: 95
+      expectation: File delivery shares the same checkpoint.
+    - step: 96
+      expectation: A previous submission cannot be repeated.
+    - step: 98
+      expectation: Restore focus to the original usage view.
+    - step: 99
+      expectation: No runtime error or lost renderer.
+    results:
+    - 35
+    - 37
+    - 39
+    - 41
+    - 42
+    - 44
+    - 46
+    - 47
+    - 48
+    - 49
+    - 50
+    - 52
+    - 54
+    - 55
+    - 56
+    - 57
+    - 59
+    - 60
+    - 61
+    - 62
+    - 63
+    - 65
+    - 67
+    - 68
+    - 69
+    - 71
+    - 72
+    - 73
+    - 74
+    - 75
+    - 77
+    - 79
+    - 80
+    - 81
+    - 82
+    - 84
+    - 85
+    - 86
+    - 87
+    - 88
+    - 91
+    - 94
+    - 95
+    - 96
+    - 98
+    - 99
+  - id: R3
+    requirement: Require reconciliation after an unconfirmed receipt and protect against duplicate charges.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-FOC-02
+    - UI-KEY-01
+    - UI-SEL-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-I18N-01
+    actions:
+    - 100
+    - 102
+    - 104
+    - 106
+    - 109
+    - 111
+    - 117
+    - 119
+    - 124
+    - 130
+    - 131
+    - 136
+    - 138
+    - 140
+    checkpoints:
+    - step: 101
+      expectation: Open a clean desktop.
+    - step: 103
+      expectation: The fleet is connected.
+    - step: 105
+      expectation: Open usage for the active subscription.
+    - step: 107
+      expectation: Verified sources are listed.
+    - step: 108
+      expectation: A source is required before receiving.
+    - step: 110
+      expectation: Only one page was previously applied.
+    - step: 112
+      expectation: Open the one-page permission.
+    - step: 113
+      expectation: Return safely without opening a lease.
+    - step: 114
+      expectation: The account and next page stay fixed.
+    - step: 115
+      expectation: Opening a lease requires explicit permission.
+    - step: 116
+      expectation: The file path is a separate operation.
+    - step: 118
+      expectation: Permission applies only to this page.
+    - step: 120
+      expectation: Polling detects a delivery.
+    - step: 121
+      expectation: Receiving alone cannot post a charge.
+    - step: 122
+      expectation: The single-use code disappears.
+    - step: 123
+      expectation: Amounts require a personal review.
+    - step: 125
+      expectation: The next signed header is identified.
+    - step: 126
+      expectation: Individual receipts can be reviewed.
+    - step: 127
+      expectation: The held amount is explicit.
+    - step: 128
+      expectation: The budget effect can be checked.
+    - step: 129
+      expectation: The initial permission cannot finalize the page.
+    - step: 132
+      expectation: A reordered result is uncertain despite equal totals.
+    - step: 133
+      expectation: Do not replay a possibly committed operation.
+    - step: 134
+      expectation: Do not replay a possibly committed operation.
+    - step: 135
+      expectation: Do not replay a possibly committed operation.
+    - step: 137
+      expectation: Read durable account progress again.
+    - step: 139
+      expectation: Observe the completed operation without repeating it.
+    - step: 141
+      expectation: Restore focus to the original usage view.
+    - step: 142
+      expectation: No runtime error or lost renderer.
+    results:
+    - 101
+    - 103
+    - 105
+    - 107
+    - 108
+    - 110
+    - 112
+    - 113
+    - 114
+    - 115
+    - 116
+    - 118
+    - 120
+    - 121
+    - 122
+    - 123
+    - 125
+    - 126
+    - 127
+    - 128
+    - 129
+    - 132
+    - 133
+    - 134
+    - 135
+    - 137
+    - 139
+    - 141
+    - 142
+  visual:
+  - check: Approval and dismissal
+    method: manual
+    reason: Check both themes, minimum and maximum text sizes, code wrapping, keyboard access, native Escape delivery, IME composition,
+      AppKit menus and focus restoration in both languages.
+  native:
+  - check: Private delivery and audit
+    method: external
+    reason: Require matching native builds, isolated profiles and the local CLI on Linux, Windows and both Mac architectures. Verify
+      the actual socket or pipe peer and negative cases for forged signatures, wrong accounts, a reused challenge, a conflicting
+      file ticket, a locked Vault, a failed audit write, cancellation, restart and a missed reply. Preserve only redacted results.
+      A real issuer must separately confirm signing and accounting.
+ui_standard:
+- UI-BTN-01
+- UI-BTN-03
+- UI-BTN-04
+- UI-CHK-01
+- UI-CHK-03
+- UI-FOC-02
+- UI-KEY-01
+- UI-SEL-01
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-I18N-01

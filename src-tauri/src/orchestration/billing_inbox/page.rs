@@ -6,7 +6,7 @@ use std::path::Path;
 use trust::{Identity, Signed};
 use zeroize::Zeroizing;
 
-const MAX_BYTES: usize = MAX_INPUT + trust::MAX_ENVELOPE + 2 * (MAX_ROWS + 1);
+pub(super) const MAX_BYTES: usize = MAX_INPUT + trust::MAX_ENVELOPE + 2 * (MAX_ROWS + 1);
 pub(super) const START: &str = "0000000000000000000000000000000000000000000000000000000000000000";
 pub(super) const LIMIT: u64 = 9_007_199_254_740_991;
 

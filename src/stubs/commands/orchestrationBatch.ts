@@ -34,7 +34,8 @@ function example(): BatchSummary {
 }
 
 const advanced = new WeakSet<object>();
-type InboxAction = { type: string; sourceRef?: string; after?: string; review?: string; confirmed?: boolean };
+const delivery = new WeakMap<object, { challenge: string; head: string; issuedAtMs: number; received: boolean }>();
+type InboxAction = { type: string; operation?: InboxAction; challenge?: string; sourceRef?: string; after?: string; review?: string; confirmed?: boolean };
 
 function inbox(action: InboxAction, state: object) {
   if (new URLSearchParams(window.location.search).get("inbox") !== "1") throw new Error();
@@ -44,6 +45,45 @@ function inbox(action: InboxAction, state: object) {
   const current = advanced.has(state) ? next : before;
   if (action.type === "sources") return { generation, status: "sources", items: [current], blocked: 0 };
   if (action.sourceRef !== current.sourceRef || action.after !== current.headSha256) throw new Error();
+  if (action.type === "receive" && action.operation) {
+    const op = action.operation;
+    const slot = delivery.get(state);
+    const settings = new URLSearchParams(window.location.search);
+    if (op.type === "open" && op.confirmed && !slot && !advanced.has(state)) {
+      const challenge = "22345678-0000-4000-8000-" + String(++count).padStart(12, "0");
+      const issuedAtMs = Date.now();
+      delivery.set(state, { challenge, issuedAtMs, head: current.headSha256, received: false });
+      return { generation, status: "listening", challenge, issuedAtMs, expiresAtMs: issuedAtMs + 300000, before: current };
+    }
+    if (!slot || slot.challenge !== op.challenge || slot.head !== current.headSha256) throw new Error();
+    const { challenge, issuedAtMs } = slot;
+    if (op.type === "stop") {
+      delivery.delete(state);
+      if (pending.get(state)?.text === challenge) pending.delete(state);
+      return { generation, status: "stopped", challenge };
+    }
+    if (op.type === "status") {
+      slot.received = !settings.has("waitDelivery");
+      return { generation, status: slot.received ? "received" : "listening", challenge,
+        issuedAtMs, expiresAtMs: issuedAtMs + 300000, before: current };
+    }
+    if (!slot.received) throw new Error();
+    if (op.type === "review") {
+      const review = "12345678-0000-4000-8000-" + String(++count).padStart(12, "0");
+      const expiresAtMs = Math.min(Date.now() + 120000, issuedAtMs + 300000);
+      pending.set(state, { review, text: challenge, expiresAtMs });
+      return { status: "review", generation, challenge, review, expiresAtMs, summary: example(), before, next };
+    }
+    const ticket = pending.get(state);
+    if (!ticket || op.type !== "apply" || !op.confirmed || ticket.review !== op.review
+      || ticket.text !== challenge || Date.now() >= ticket.expiresAtMs) throw new Error();
+    pending.delete(state);
+    delivery.delete(state);
+    advanced.add(state);
+    const summary = example();
+    if (settings.has("changedDelivery")) summary.items.reverse();
+    return { status: "applied", generation, challenge, review: op.review, summary, before, next };
+  }
   if (action.type === "review") {
     if (advanced.has(state)) return { generation, status: "waiting", before: current };
     const review = "12345678-0000-4000-8000-" + String(++count).padStart(12, "0");

@@ -48,6 +48,7 @@ pub struct OrchestrationService {
     pub(super) wsl_inventory: super::wsl_inventory::Manager,
     pub(super) subscription_review: Mutex<Option<super::billing_receipts::entitlement::Ticket>>,
     pub(super) period_scans: super::billing_receipts::entitlement::boundary::period_scan::Manager,
+    pub(super) billing_receiver: super::billing_receipts::batch::inbox::receive::Receiver,
     pub(super) billing_review: Mutex<Option<super::billing_receipts::batch::Review>>,
     pub(crate) live_reads: Option<super::live_reads::LiveReads>,
     pub(crate) leases: super::ipc::ProxyLeaseRegistry,
@@ -98,6 +99,7 @@ impl OrchestrationService {
             sqlite_object_read: Mutex::default(),
             subscription_review: Default::default(),
             period_scans: Default::default(),
+            billing_receiver: Default::default(),
             billing_review: Mutex::default(),
             acp_documents: Default::default(),
             pr_reports: Default::default(),
@@ -154,6 +156,7 @@ impl OrchestrationService {
             sqlite_object_read: Mutex::default(),
             subscription_review: Default::default(),
             period_scans: Default::default(),
+            billing_receiver: Default::default(),
             billing_review: Mutex::default(),
             acp_documents: Default::default(),
             pr_reports: Default::default(),
@@ -207,6 +210,7 @@ impl OrchestrationService {
             sqlite_object_read: Mutex::default(),
             subscription_review: Default::default(),
             period_scans: Default::default(),
+            billing_receiver: Default::default(),
             billing_review: Mutex::default(),
             acp_documents: Default::default(),
             pr_reports: Default::default(),
@@ -451,6 +455,7 @@ impl OrchestrationService {
         self.pr_reports.revoke();
         self.cost_reports.revoke();
         self.period_scans.revoke();
+        self.billing_receiver.revoke();
         self.personal_mail.revoke();
         self.model_artifacts.revoke();
         self.wsl_inventory.revoke();
@@ -595,6 +600,7 @@ impl OrchestrationService {
         self.pr_reports.revoke();
         self.cost_reports.revoke();
         self.period_scans.revoke();
+        self.billing_receiver.revoke();
         self.personal_mail.revoke();
         self.model_artifacts.revoke();
         self.wsl_inventory.revoke();

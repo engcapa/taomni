@@ -9,6 +9,7 @@ use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+mod billing_delivery;
 #[cfg(target_os = "linux")]
 mod delegate_stdio;
 mod document_undo;
@@ -84,6 +85,9 @@ Commands:
 - `taomni-cli orchestration worker-abandon --dispatch-id <id> --lease-stdin --json`
 - `taomni-cli orchestration gate-resolve --gate-id <id> --revision <r> --decision allow|deny --lease-stdin --json`
 - `taomni-cli skills get orchestration`
+
+Issuer delivery:
+- `taomni-cli orchestration billing-deliver --profile-dir <absolute-path> --delivery-stdin --json` accepts an issuer-signed one-time lease line and its exact signed JSONL page via private stdin. Use the challenge shown by the main window. A received page still needs personal review. Check the desktop before retrying a lost response.
 
 Local maintenance (no lease or connection):
 - Windows: close Taomni and back up the profile. `taomni-cli orchestration profile-privacy --profile-dir <absolute-path> --json` previews removal of read sharing on the Agent database, journals and writer lock in a private directory. Repeat with `--confirm-review <review>` before --json to apply. On interruption preview again. For a read-shared desktop data directory, insert `--include-profile-root` immediately after `profile-privacy` on both calls. Review `changesProfileRoot` before confirming. This also restricts the directory and future child inheritance. Existing non-Agent files are not rewritten. The three desktop databases must be present and offline. Never use this on untrusted data or a directory shared by other applications.
@@ -566,6 +570,9 @@ fn run_cli(args: &[String]) -> ExitCode {
         );
     }
     let subcmd = args[1].as_str();
+    if subcmd == "billing-deliver" {
+        return billing_delivery::run(&args[2..]);
+    }
     if subcmd == "isolation-check" {
         return isolation_check::run(&args[2..]);
     }

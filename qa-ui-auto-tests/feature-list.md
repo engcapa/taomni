@@ -18721,6 +18721,58 @@ controls:
   selector: '[data-testid="usage-inbox-source"]'
   kind: interactive
   optional: true
+- id: usage-inbox-delivery
+  selector: '[data-testid="usage-inbox-delivery"]'
+  kind: interactive
+  optional: true
+- id: usage-delivery
+  selector: '[data-testid="usage-delivery"]'
+  kind: display
+  optional: true
+- id: usage-delivery-account
+  selector: '[data-testid="usage-delivery-account"]'
+  kind: display
+  optional: true
+- id: usage-delivery-enable
+  selector: '[data-testid="usage-delivery-enable"]'
+  kind: interactive
+  optional: true
+- id: usage-delivery-status
+  selector: '[data-testid="usage-delivery-status"]'
+  kind: display
+  optional: true
+- id: usage-delivery-challenge
+  selector: '[data-testid="usage-delivery-challenge"]'
+  kind: display
+  optional: true
+- id: usage-delivery-head
+  selector: '[data-testid="usage-delivery-head"]'
+  kind: display
+  optional: true
+- id: usage-delivery-consent
+  selector: '[data-testid="usage-delivery-consent"]'
+  kind: interactive
+  optional: true
+- id: usage-delivery-stop
+  selector: '[data-testid="usage-delivery-stop"]'
+  kind: interactive
+  optional: true
+- id: usage-delivery-start
+  selector: '[data-testid="usage-delivery-start"]'
+  kind: interactive
+  optional: true
+- id: usage-delivery-check
+  selector: '[data-testid="usage-delivery-check"]'
+  kind: interactive
+  optional: true
+- id: usage-delivery-review
+  selector: '[data-testid="usage-delivery-review"]'
+  kind: interactive
+  optional: true
+- id: usage-delivery-apply
+  selector: '[data-testid="usage-delivery-apply"]'
+  kind: interactive
+  optional: true
 - id: usage-inbox-review
   selector: '[data-testid="usage-inbox-review"]'
   kind: interactive
@@ -19369,6 +19421,8 @@ R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013
 R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中断回滚、原 WAL 保留和冻结历史。完整归档、三端重启与 Windows 句柄需要相同版本的原生回执。
 
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
+
+R521–R525 的 TC-AGENT-135 逐项核对限时单页接收、本人复核、撤销、正常入账与回执不确定时的进度重读。浏览器仅提供签发方到达示例。真实签发、私有传输、跨进程、系统身份及账本另验。
 
 R516–R520 的 TC-AGENT-134 核对历史 previous-agent 目录的当前权限、明确单份预览、清除、切页与失败保护。真实历史来源、Windows SID/LUID、主窗口锁定、离线 ACL 收紧、同源 CLI 与三次轮换仍需另取证据。
 

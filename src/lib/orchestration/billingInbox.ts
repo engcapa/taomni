@@ -30,23 +30,23 @@ function same(a: Source, b: Source) {
   return valid(a) && valid(b) && a.provider === b.provider && a.accountAlias === b.accountAlias && a.sourceRef === b.sourceRef;
 }
 
-function exact(a: Source, b: Source) {
+export function exact(a: Source, b: Source) {
   return same(a, b) && a.headSha256 === b.headSha256 && a.sequence === b.sequence && a.issuedAtMs === b.issuedAtMs;
 }
 
-function validPage(page: PageReview | Applied, source: Source, prior?: BatchSummary) {
+export function validPage(page: PageReview | Applied, source: Source, prior?: BatchSummary) {
   return exact(page.before, source) && same(page.next, source)
     && page.next.headSha256 !== source.headSha256 && BigInt(page.next.sequence) === BigInt(source.sequence) + 1n
     && page.next.issuedAtMs >= source.issuedAtMs && validPageSummary(page.summary, prior)
     && page.summary.provider === source.provider && page.summary.accountAlias === source.accountAlias;
 }
 
-function request<T>(generation: string, action: Record<string, unknown>): Promise<T> {
+export function inboxRequest<T>(generation: string, action: Record<string, unknown>): Promise<T> {
   return invoke<T>("orchestration_billing_batch", { request: { type: "inbox", generation, action } });
 }
 
 export async function billingSources(generation: string) {
-  const value = await request<Catalog>(generation, { type: "sources" });
+  const value = await inboxRequest<Catalog>(generation, { type: "sources" });
   if (!fields(value, 4) || value.generation !== generation || value.status !== "sources" || !Array.isArray(value.items)
     || !Number.isSafeInteger(value.blocked) || value.blocked < 0 || value.blocked + value.items.length > 64
     || !value.items.every(valid) || new Set(value.items.map((s) => s.sourceRef)).size !== value.items.length
@@ -56,7 +56,7 @@ export async function billingSources(generation: string) {
 
 export async function reviewPage(generation: string, source: Source) {
   if (!valid(source)) throw new Error();
-  const page = await request<PageReview | { status: "waiting"; before: Source; generation: string }>(
+  const page = await inboxRequest<PageReview | { status: "waiting"; before: Source; generation: string }>(
     generation, { type: "review", sourceRef: source.sourceRef, after: source.headSha256 });
   if (!page || page.generation !== generation) throw new Error();
   if (page.status === "waiting") {
@@ -71,7 +71,7 @@ export async function reviewPage(generation: string, source: Source) {
 export async function applyPage(generation: string, source: Source, view: PageReview) {
   if (!fields(view, 7) || !uuid(view.review) || view.generation !== generation || view.status !== "review"
     || !Number.isSafeInteger(view.expiresAtMs) || view.expiresAtMs <= Date.now() || !validPage(view, source)) throw new Error();
-  const reply = await request<Applied>(generation, { type: "apply", sourceRef: source.sourceRef, after: source.headSha256,
+  const reply = await inboxRequest<Applied>(generation, { type: "apply", sourceRef: source.sourceRef, after: source.headSha256,
     review: view.review, confirmed: true });
   if (!fields(reply, 6) || reply.status !== "applied" || reply.generation !== generation || reply.review !== view.review
     || !validPage(reply, source, view.summary) || !exact(reply.next, view.next)) throw new Error();

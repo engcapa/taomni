@@ -77,6 +77,12 @@ jobs:
           cargo test --locked --lib native_agent_billing_inbox_private_delivery_reopen_and_link_denial -- --ignored --test-threads=1 2>&1 | tee ../evidence/windows-billing-inbox.log
           grep -F 'native_agent_billing_inbox_private_delivery_reopen_and_link_denial ... ok' ../evidence/windows-billing-inbox.log
           grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/windows-billing-inbox.log
+          cargo build --locked -p taomni-cli --bin taomni-cli
+          export TAOMNI_QA_CLI="$(cargo metadata --format-version 1 --locked --no-deps | python -c 'import json,sys;print(json.load(sys.stdin)["target_directory"])')/debug/taomni-cli.exe"
+          python -c 'import hashlib,os; print(hashlib.sha256(open(os.environ["TAOMNI_QA_CLI"], "rb").read()).hexdigest())' > ../evidence/windows-delivery-cli.sha256
+          cargo test --locked --lib native_agent_signed_delivery_cli_rejects_replay_and_confirms_only_in_the_main_window -- --ignored --test-threads=1 2>&1 | tee ../evidence/windows-issuer-delivery.log
+          grep -F 'native_agent_signed_delivery_cli_rejects_replay_and_confirms_only_in_the_main_window ... ok' ../evidence/windows-issuer-delivery.log
+          grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/windows-issuer-delivery.log
           cargo test --locked --lib native_agent_subscription_inbox_private_delivery_reopen_and_link_denial -- --ignored --test-threads=1 2>&1 | tee ../evidence/windows-subscription-inbox.log
           grep -F 'native_agent_subscription_inbox_private_delivery_reopen_and_link_denial ... ok' ../evidence/windows-subscription-inbox.log
           grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/windows-subscription-inbox.log
@@ -176,6 +182,12 @@ jobs:
           cargo test --locked --lib native_agent_billing_inbox_private_delivery_reopen_and_link_denial -- --ignored --test-threads=1 2>&1 | tee ../evidence/macos-billing-inbox.log
           grep -F 'native_agent_billing_inbox_private_delivery_reopen_and_link_denial ... ok' ../evidence/macos-billing-inbox.log
           grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/macos-billing-inbox.log
+          cargo build --locked -p taomni-cli --bin taomni-cli
+          export TAOMNI_QA_CLI="$(cargo metadata --format-version 1 --locked --no-deps | python -c 'import json,sys;print(json.load(sys.stdin)["target_directory"])')/debug/taomni-cli"
+          python -c 'import hashlib,os; print(hashlib.sha256(open(os.environ["TAOMNI_QA_CLI"], "rb").read()).hexdigest())' > ../evidence/macos-delivery-cli.sha256
+          cargo test --locked --lib native_agent_signed_delivery_cli_rejects_replay_and_confirms_only_in_the_main_window -- --ignored --test-threads=1 2>&1 | tee ../evidence/macos-issuer-delivery.log
+          grep -F 'native_agent_signed_delivery_cli_rejects_replay_and_confirms_only_in_the_main_window ... ok' ../evidence/macos-issuer-delivery.log
+          grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/macos-issuer-delivery.log
           cargo test --locked --lib native_agent_subscription_inbox_private_delivery_reopen_and_link_denial -- --ignored --test-threads=1 2>&1 | tee ../evidence/macos-subscription-inbox.log
           grep -F 'native_agent_subscription_inbox_private_delivery_reopen_and_link_denial ... ok' ../evidence/macos-subscription-inbox.log
           grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/macos-subscription-inbox.log
@@ -263,6 +275,9 @@ jobs:
           grep -F 'test result: ok. 3 passed; 0 failed; 0 ignored' ../evidence/agent-staging-rules.log
           grep -F 'r516_previous_inventory_and_confirmation_are_separate ... ok' ../evidence/cli-linux.log
           grep -F 'r516_previous_uuid_cannot_name_a_folder_or_another_receipt ... ok' ../evidence/cli-linux.log
+          grep -F 'r521_delivery_rejects_argv_secrets_implicit_profiles_and_proxy_leases ... ok' ../evidence/cli-linux.log
+          grep -F 'r521_delivery_frames_preserve_line_endings_and_refuse_different_generation_or_digest ... ok' ../evidence/cli-linux.log
+          grep -F 'r521_delivery_receipt_requires_the_exact_page_and_request_without_extras ... ok' ../evidence/cli-linux.log
           cargo test --locked -p taomni-profile-locks --lib r516_ -- --test-threads=1 2>&1 | tee ../evidence/agent-previous-rules.log
           grep -F 'test result: ok. 4 passed; 0 failed; 0 ignored' ../evidence/agent-previous-rules.log
           cargo test --locked -p taomni-profile-locks --lib r145_ 2>&1 | tee ../evidence/worker-batches.log
@@ -458,6 +473,11 @@ jobs:
           cargo test --locked --lib native_agent_billing_inbox_private_delivery_reopen_and_link_denial -- --ignored --test-threads=1 2>&1 | tee ../evidence/linux-billing-inbox.log
           grep -F 'native_agent_billing_inbox_private_delivery_reopen_and_link_denial ... ok' ../evidence/linux-billing-inbox.log
           grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/linux-billing-inbox.log
+          export TAOMNI_QA_CLI="$CARGO_TARGET_DIR/debug/taomni-cli"
+          python -c 'import hashlib,os; print(hashlib.sha256(open(os.environ["TAOMNI_QA_CLI"], "rb").read()).hexdigest())' > ../evidence/linux-delivery-cli.sha256
+          cargo test --locked --lib native_agent_signed_delivery_cli_rejects_replay_and_confirms_only_in_the_main_window -- --ignored --test-threads=1 2>&1 | tee ../evidence/linux-issuer-delivery.log
+          grep -F 'native_agent_signed_delivery_cli_rejects_replay_and_confirms_only_in_the_main_window ... ok' ../evidence/linux-issuer-delivery.log
+          grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/linux-issuer-delivery.log
           cargo test --locked --lib native_agent_subscription_inbox_private_delivery_reopen_and_link_denial -- --ignored --test-threads=1 2>&1 | tee ../evidence/linux-subscription-inbox.log
           grep -F 'native_agent_subscription_inbox_private_delivery_reopen_and_link_denial ... ok' ../evidence/linux-subscription-inbox.log
           grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/linux-subscription-inbox.log

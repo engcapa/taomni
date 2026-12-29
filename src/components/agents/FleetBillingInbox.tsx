@@ -6,10 +6,12 @@ import { useOrchestrationStore } from "../../stores/orchestrationStore";
 import { useVaultStore } from "../../stores/vaultStore";
 import { ThemedSelect } from "../ThemedSelect";
 import { Button } from "../ui/Button";
+import { FleetBillingDelivery } from "./FleetBillingDelivery";
 import { BatchDetails } from "./FleetBillingBatch";
 
 type Job = "sources" | "review" | "apply" | "dismiss";
-type Feedback = "inboxWaiting" | "batchCancelled" | "batchExpired" | "inboxFailed" | "inboxUncertain" | "batchDiscardFailed";
+type Feedback = "inboxWaiting" | "batchCancelled" | "batchExpired" | "inboxFailed" | "inboxUncertain" | "batchDiscardFailed"
+  | "deliveryStopped" | "deliveryFailed" | "deliveryExpired";
 
 interface Props {
   generation: string;
@@ -51,6 +53,10 @@ function Checkpoint({ source }: { source: Source }) {
 export function FleetBillingInbox({ generation, onClose }: Props) {
   const t = useT();
   const epoch = useVaultStore((s) => s.securityEpoch);
+  const delivery = useOrchestrationStore((s) => s.capabilities.includes("billing.delivery"));
+  const [receiving, setReceiving] = useState(false);
+  const deliveryButton = useRef<HTMLButtonElement>(null);
+  const restoreDelivery = useRef(false);
   const [sources, setSources] = useState<Source[]>();
   const [blocked, setBlocked] = useState(0);
   const [selected, setSelected] = useState("");
@@ -89,10 +95,20 @@ export function FleetBillingInbox({ generation, onClose }: Props) {
     };
   }, []);
   useLayoutEffect(() => {
-    if (busy) return;
+    if (receiving && !delivery) {
+      setReceiving(false);
+      setNotice("deliveryFailed");
+      return;
+    }
+    if (busy || receiving) return;
+    if (restoreDelivery.current) {
+      restoreDelivery.current = false;
+      (deliveryButton.current ?? close.current)?.focus({ preventScroll: true });
+      return;
+    }
     const node = view ? cancel.current : review.current ?? close.current;
     if (node?.isConnected && node.ownerDocument.activeElement === node.ownerDocument.body) node.focus({ preventScroll: true });
-  }, [busy, view, notice]);
+  }, [busy, view, notice, receiving, delivery]);
 
   useEffect(() => {
     if (!view) return;
@@ -173,13 +189,27 @@ export function FleetBillingInbox({ generation, onClose }: Props) {
     }
   }
 
+  if (receiving && delivery && target) return <FleetBillingDelivery generation={generation} source={target} onExit={(result) => {
+    restoreDelivery.current = true;
+    setReceiving(false);
+    if (typeof result !== "string") {
+      setSaved(result.summary);
+      setSources((rows) => rows?.map((row) => row.sourceRef === target.sourceRef ? result.next : row));
+    } else if (result === "uncertain") {
+      clearSources();
+      setNotice("inboxUncertain");
+    } else if (result !== "back") {
+      setNotice(result === "expired" ? "deliveryExpired" : result === "stopped" ? "deliveryStopped" : "deliveryFailed");
+    }
+  }} />;
+
   return <section data-testid="usage-inbox" className="space-y-2 break-words text-xs">
     <p>{t("orchestration.inboxHint")}</p>
     {!!blocked && <p role="alert">{t("orchestration.inboxBlocked", { count: blocked })}</p>}
     {sources && !sources.length && !blocked && <p role="status">{t("orchestration.inboxEmpty")}</p>}
     {!!sources?.length && <Accounts sources={sources} selected={selected} choose={select} disabled={!!busy || !!view} />}
     {target && <Checkpoint source={target} />}
-    {notice && <p data-testid="usage-inbox-notice" role={["inboxWaiting", "batchCancelled"].includes(notice) ? "status" : "alert"}>
+    {notice && <p data-testid="usage-inbox-notice" role={["inboxWaiting", "batchCancelled", "deliveryStopped"].includes(notice) ? "status" : "alert"}>
       {t(`orchestration.${notice}` as const)}
     </p>}
     {saved && target && <>
@@ -209,6 +239,11 @@ export function FleetBillingInbox({ generation, onClose }: Props) {
         <Button key="close" ref={close} data-testid="usage-inbox-close" disabled={!!busy} onClick={onClose}>{t("orchestration.batchClose")}</Button>
         <Button key="refresh" data-testid="usage-inbox-refresh" disabled={!!busy} busy={busy === "sources"}
           onClick={() => void perform("sources")}>{t("orchestration.inboxRefresh")}</Button>
+        {target && delivery && <Button key="delivery" ref={deliveryButton} data-testid="usage-inbox-delivery"
+          disabled={!!busy || Number(target.sequence) === Number.MAX_SAFE_INTEGER}
+          onClick={() => { setNotice(undefined); setSaved(undefined); setReceiving(true); }}>
+          {t("orchestration.issuerDeliveryTitle")}
+        </Button>}
         {target && <Button key="review" ref={review} variant="primary" data-testid="usage-inbox-review" disabled={!!busy} busy={busy === "review"}
           onClick={() => void perform("review")}>{t("orchestration.inboxReview")}</Button>}
       </>}

@@ -6,6 +6,7 @@ use source::Source;
 
 pub(in crate::orchestration::billing_receipts) mod delivery;
 mod page;
+pub(in crate::orchestration) mod receive;
 mod source;
 
 #[derive(Deserialize)]
@@ -17,6 +18,11 @@ mod source;
 )]
 pub(crate) enum Action {
     Sources {},
+    Receive {
+        source_ref: String,
+        after: String,
+        operation: receive::Operation,
+    },
     Review {
         source_ref: String,
         after: String,
@@ -29,9 +35,19 @@ pub(crate) enum Action {
     },
 }
 
-fn fingerprint(prior: &Source, next: &Source, projection: &Projection) -> [u8; 32] {
+fn fingerprint(
+    prior: &Source,
+    next: &Source,
+    projection: &Projection,
+    delivery: Option<&str>,
+) -> [u8; 32] {
     let mut hash = Sha256::new();
-    hash.update(b"taomni.billing.inbox.review.v1\0");
+    if let Some(challenge) = delivery {
+        hash.update(b"taomni.billing.inbox.deposit.v1\0");
+        hash.update(challenge.as_bytes());
+    } else {
+        hash.update(b"taomni.billing.inbox.review.v1\0");
+    }
     hash.update(prior.view().to_string());
     hash.update(next.view().to_string());
     hash.update(projection.fingerprint);
@@ -68,7 +84,7 @@ impl Permit {
                 ticket.check(epoch, now_ms())?;
                 Ok(Self::Applying(ticket))
             }
-            Action::Sources {} => Err(invalid()),
+            Action::Sources {} | Action::Receive { .. } => Err(invalid()),
         }
     }
 
@@ -94,6 +110,7 @@ impl Permit {
         store: &mut OrchestrationStore,
         prior: &Source,
         page: &Page,
+        delivery: Option<&str>,
     ) -> Result<Value> {
         let now = now_ms();
         let next = page.next(prior);
@@ -102,7 +119,7 @@ impl Permit {
             Self::Applying(_) => install(store, &page.statements, now, 1)?,
             Self::Reviewing(_) => preview(store, &page.statements, now, 1)?,
         };
-        let digest = fingerprint(prior, &next, &projection);
+        let digest = fingerprint(prior, &next, &projection, delivery);
         self.check(owner, epoch)?;
         let mut result = json!({"generation":generation,"before":prior.view(),"next":next.view(),"summary":projection.value});
         match self {
@@ -125,8 +142,8 @@ impl Permit {
                 let receipt = json!({"sequence":next.sequence.to_string(),"headSha256":next.head});
                 store.conn.execute(
                     "INSERT INTO audit_log(operation_id,actor,policy,decision,result,created_at)
-                     VALUES(?1,'desktop:main','billing.inbox.v1','confirmed',?2,?3)",
-                    params![ticket.id,receipt.to_string(),now]).map_err(|_|invalid())?;
+                     VALUES(?1,'desktop:main',?4,'confirmed',?2,?3)",
+                    params![ticket.id,receipt.to_string(),now,if delivery.is_some() {"billing.delivery.v1"} else {"billing.inbox.v1"}]).map_err(|_|invalid())?;
                 ticket.check(epoch, now_ms())?;
                 result["status"] = json!("applied");
                 result["review"] = json!(ticket.id);
@@ -142,6 +159,14 @@ pub(super) fn execute(
     generation: &str,
     action: &Action,
 ) -> Result<Value> {
+    if let Action::Receive {
+        source_ref,
+        after,
+        operation,
+    } = action
+    {
+        return receive::execute(owner, epoch, generation, source_ref, after, operation);
+    }
     let (source, permit) = {
         let store = owner.store_guard()?;
         let _access = owner.authority_guard(COMMAND, epoch)?;
@@ -149,6 +174,7 @@ pub(super) fn execute(
             return Err(stale());
         }
         let (reference, after) = match action {
+            Action::Receive { .. } => return Err(invalid()),
             Action::Sources {} => return source::catalog(&store, now_ms()),
             Action::Review { source_ref, after }
             | Action::Apply {
@@ -171,7 +197,7 @@ pub(super) fn execute(
         }
         permit.check(owner, epoch)?;
         match page {
-            Some(page) => permit.finish(owner, epoch, s, &source, &page),
+            Some(page) => permit.finish(owner, epoch, s, &source, &page, None),
             None if matches!(permit, Permit::Reviewing(_)) => {
                 owner.billing_review.lock().map_err(|_| stale())?.take();
                 Ok(json!({"status":"waiting","generation":generation,"before":source.view()}))

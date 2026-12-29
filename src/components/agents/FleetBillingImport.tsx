@@ -46,6 +46,7 @@ function expectedReceipt(input: string): Omit<Receipt, "held"> | "unsupported" |
 export function FleetBillingImport({ generation }: { generation: string }) {
   const t = useT();
   const settlement = useOrchestrationStore((s) => s.capabilities.includes("billing.settlement"));
+  const subscription = useOrchestrationStore((s) => s.subscriptionId);
   const inboxEnabled = useOrchestrationStore((s) => s.capabilities.includes("billing.inbox"));
   const [panel, setPanel] = useState<"batch" | "inbox">();
   const startBatch = useRef<HTMLButtonElement>(null);
@@ -104,7 +105,7 @@ export function FleetBillingImport({ generation }: { generation: string }) {
     }
   }
   if (panel === "batch") return <FleetBillingBatch generation={generation} onClose={close} />;
-  if (panel === "inbox" && inboxEnabled) return <FleetBillingInbox generation={generation} onClose={close} />;
+  if (panel === "inbox" && inboxEnabled) return <FleetBillingInbox key={JSON.stringify(subscription)} generation={generation} onClose={close} />;
   return <div className="space-y-1 text-xs">
     <div className="flex flex-wrap items-end gap-2">
       <label className="min-w-0 flex-1">{t("orchestration.billingStatement")}

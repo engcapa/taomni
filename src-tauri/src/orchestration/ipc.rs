@@ -1,5 +1,6 @@
 //! Local IPC transport, proxy leases, discovery files, and peer credential checks (§3.3 / TASK-06).
 
+use super::billing_receipts::batch::inbox::receive;
 use super::contract::{
     AuthenticatedPrincipal, ErrorCode, HandshakeRequest, OrchestrationError, OrchestrationRequest,
     OrchestrationResponse, PrincipalRole,
@@ -376,6 +377,10 @@ pub fn verify_unix_peer_uid(
 
 pub(super) fn valid_cli_frame(frame: &Value) -> bool {
     use sha2::{Digest, Sha256};
+    if frame.get("statementDelivery").is_some() {
+        return frame.as_object().is_some_and(|fields| fields.len() == 2)
+            && frame["handshake"]["capabilities"] == json!([cli_pairing(), receive::AUDIENCE]);
+    }
     if frame.get("receiptQuery").is_some() {
         return frame.get("request").is_none()
             && frame.get("proof").is_none()
@@ -398,6 +403,13 @@ pub fn handle_ipc_envelope(
     envelope: &Value,
     expected_audience: &str,
 ) -> OrchestrationResponse {
+    if envelope.get("statementDelivery").is_some()
+        || envelope["handshake"]["capabilities"]
+            .as_array()
+            .is_some_and(|items| items.iter().any(|value| value == receive::AUDIENCE))
+    {
+        return receive::deposit(service, envelope, expected_audience);
+    }
     let req_id = envelope
         .pointer("/request/requestId")
         .and_then(Value::as_str)
