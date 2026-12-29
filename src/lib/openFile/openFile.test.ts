@@ -237,15 +237,41 @@ describe("HTML browser local routing", () => {
     expect(useRecentFilesStore.getState().recentFiles.map((entry) => entry.path)).toEqual(["/docs/page.html"]);
   });
 
-  it("routes main-area, recent, Markdown export and terminal-link HTML opens through the same service", async () => {
-    await openFile("/docs/main.html", { context: "global" });
-    await openFile("/docs/export.htm", { context: "markdown-export", mode: "taomni" });
-    await openFile("/docs/terminal.html", { context: "terminal-link" });
-    expect(htmlMock.openLocalHtml).toHaveBeenCalledTimes(3);
-    expect(htmlMock.openLocalHtml.mock.calls.map(([request]) => request.path)).toEqual([
-      "/docs/main.html", "/docs/export.htm", "/docs/terminal.html",
-    ]);
+  it("routes ordinary, recent, File session, Markdown export and terminal HTML to one Core receipt", async () => {
+    const path = "/docs/report.htm";
+    for (const [i, context] of ["global", "recent", "file-session", "markdown-export", "terminal-link"].entries()) {
+      htmlMock.openOfflineHtml.mockResolvedValueOnce({
+        kind: i ? "reused" : "opened", ownerId: "doc", previewRef: "preview:doc", path, source: "local",
+      });
+      expect(await openFile(path, { context, mode: "taomni" })).toBe("preview:doc");
+    }
+    expect(htmlMock.openOfflineHtml).toHaveBeenCalledTimes(5);
+    expect(htmlMock.openOfflineHtml.mock.calls.every(([r]) =>
+      r.source === "local" && r.documentKey === path && r.originalPath === path)).toBe(true);
+    expect(htmlMock.openLocalHtml).not.toHaveBeenCalled();
+    expect(useRecentFilesStore.getState().recentFiles.map(item => item.path)).toEqual([path]);
     expect(useAppStore.getState().tabs).toHaveLength(0);
+  });
+
+  it("never reopens a restored page or falls back from a failed exported document", async () => {
+    const path = "/out/report.html";
+    await expect(openFile(path, { context: "restore" })).resolves.toBeUndefined();
+    expect(htmlMock.openOfflineHtml).not.toHaveBeenCalled();
+    htmlMock.openOfflineHtml.mockResolvedValueOnce({ kind: "failed", detail: "entry changed" });
+    await expect(openFile(path, { context: "markdown-export", mode: "taomni" })).rejects.toThrow("entry changed");
+    expect(htmlMock.openLocalHtml).not.toHaveBeenCalled();
+    expect(useRecentFilesStore.getState().recentFiles).toHaveLength(0);
+    expect(sftpOpenPath).not.toHaveBeenCalled();
+  });
+
+  it("honors source and explicit system intent on a File session without creating a preview", async () => {
+    setFileOpenPreferences({ associations: { html: "notepad", htm: "system" } });
+    await openFile("/project/report.html", { context: "file-session" });
+    await openFile("/project/report.htm", { context: "file-session" });
+    expect(htmlMock.openOfflineHtml).not.toHaveBeenCalled();
+    expect(htmlMock.openLocalHtml).not.toHaveBeenCalled();
+    expect(sftpOpenPath).toHaveBeenCalledExactlyOnceWith("/project/report.htm");
+    expect(useAppStore.getState().activeSideTab).toBe("notepad");
   });
 
   it("keeps source, Notepad and system intents on their original chains", async () => {

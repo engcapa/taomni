@@ -1,0 +1,123 @@
+id: TC-BV2-OFFLINE-FILE-001
+title: A saved File session and the project tree reuse one offline report and the same unsaved source
+description: >-
+  TASK-01C. Save a File session pointing to a case-owned HTML file, open
+  it directly and make an edit. Reopen the file through the project tree
+  and again from the session tree. Only the original owner may hold the
+  draft. Discard it and verify the session, recent file and disk identity.
+modes: [browser, native]
+native_platforms: [Windows, Linux]
+covers: [F-BROWSER-1, F-FILEOPEN-1, F-EXPLORER-1, F6.2, F6.3, F-WS-6, F-Confirm-1]
+fixtures: [reset_db, file_open_files]
+tags: [p0, regression, local, workspace, lifecycle]
+ui_standard: [UI-TAB-03, UI-SRF-01, UI-WIN-02, UI-DST-02, UI-TAB-01, UI-DLG-04, UI-DLG-10, UI-TAB-05]
+timeout_sec: 240
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: bv2-file-session
+- seed_storage: {key: taomni.platformWorkspaces.v1, value: '${fixture.file_open_workspace}'}
+- reload_window: null
+- click: '[data-testid="side-tab-sessions"]'
+- click: '[data-testid="session-new"]'
+- wait_for: '[data-testid="session-editor"]'
+- click: '[data-testid="session-proto-file"]'
+- wait_for: '[data-testid="session-file-target"]'
+- fill: {selector: '[data-testid="session-file-target"]', value: '${fixture.file_open_root}/report.html'}
+- click: '[data-testid="session-section-bookmark"]'
+- fill: {selector: '[data-testid="session-name"]', value: 'BV2 local report'}
+- click: '[data-testid="session-save"]'
+- wait_for: '[data-testid="session-tree-item"][data-session-name="BV2 local report"]'
+- assert_count: {selector: '[data-testid="html-document-tab"], [data-testid="html-frame"], [data-testid="browser-tab"]', equal: 0}
+- dblclick: '[data-testid="session-tree-item"][data-session-name="BV2 local report"]'
+- wait_for: '[data-testid="html-preview"][data-loaded="true"]'
+- assert_attribute: {selector: '[data-testid="side-tab-html-preview"]', name: aria-pressed, equals: 'true'}
+- assert_count: {selector: '[data-testid="browser-tab"], [data-testid="browser-surface-slot"]', equal: 0}
+- assert_attribute: {selector: '[data-testid="html-frame"]', name: sandbox, equals: allow-scripts}
+- assert_text: {selector: '[data-testid="html-network-banner"]', contains: Page scripts are disabled}
+- record_browser_tabs: {label: saved-file}
+- assert_browser_tabs: {count: 1, active_kind: local, active_title_contains: report.html, unique_ids: true, surface_detached: false}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/report.html', sha256: '${fixture.file_open_html_sha}'}
+- click: '[data-testid="html-mode-split"]'
+- wait_for: '[data-testid="html-source"] .cm-content'
+- click: '[data-testid="html-source"] .cm-content'
+- press: {selector: '[data-testid="html-source"] .cm-content', key: Control+End, macos_key: Meta+End}
+- type: '<!-- BV2_FILE_UNSAVED -->'
+- wait_for: '[data-testid="html-dirty-banner"]'
+- assert_localstorage: {key: taomni.viewer.drafts.v1, contains: BV2_FILE_UNSAVED}
+- click: '[data-testid="side-tab-sessions"]'
+- click: '[data-testid="nav-mode-workspaces"]'
+- wait_for: '[data-testid="code-workspace-tree"]'
+- click: '[data-testid="code-workspace-tree-view-selector"]'
+- click: '[data-testid="code-workspace-tree-view-project"]'
+- wait_for: '[data-testid="code-workspace-tree-file"][data-path="report.html"]'
+- right_click: '[data-testid="code-workspace-tree-file"][data-path="report.html"]'
+- click: '[data-testid="code-workspace-tree-open-taomni"]'
+- wait_for: '[data-testid="html-preview"][data-loaded="true"]'
+- assert_browser_tabs: {count: 1, same_ids_as: saved-file, same_active_as: saved-file, phases: [ready]}
+- assert_text: {selector: '[data-testid="html-source"]', contains: BV2_FILE_UNSAVED}
+- click: '[data-testid="side-tab-sessions"]'
+- wait_for: '[data-testid="session-tree-item"][data-session-name="BV2 local report"]'
+- dblclick: '[data-testid="session-tree-item"][data-session-name="BV2 local report"]'
+- wait_for: '[data-testid="html-preview"][data-loaded="true"]'
+- assert_browser_tabs: {count: 1, same_ids_as: saved-file, same_active_as: saved-file, phases: [ready]}
+- assert_text: {selector: '[data-testid="html-source"]', contains: BV2_FILE_UNSAVED}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/report.html', sha256: '${fixture.file_open_html_sha}'}
+- screenshot: offline-file-session.png
+- click: '[data-testid="html-document-close"]'
+- wait_for: '[data-testid="browser-close-dialog"]'
+- assert_text: {selector: '[data-testid="browser-close-path"]', contains: report.html}
+- assert_focus_on: '[data-testid="browser-close-cancel"]'
+- click: '[data-testid="browser-close-discard"]'
+- wait_for: '[data-testid="session-tree-item"][data-session-name="BV2 local report"]'
+- assert_count: {selector: '[data-testid="session-tree-item"][data-session-name="BV2 local report"]', equal: 1}
+- assert_count: {selector: '[data-testid="html-frame"], [data-testid="html-document-tab"], [data-testid="side-tab-html-preview"]', equal: 0}
+- eval_readonly: {expression: 'JSON.parse(localStorage.getItem("taomni.notepad.recentFiles.v1") || "[]").length === 1 && JSON.parse(localStorage.getItem("taomni.notepad.recentFiles.v1") || "[]")[0].name === "report.html"', expect_truthy: true}
+- eval_readonly: {expression: '!(localStorage.getItem("taomni.viewer.drafts.v1") || "").includes("BV2_FILE_UNSAVED")', expect_truthy: true}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/report.html', sha256: '${fixture.file_open_html_sha}'}
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: V-01-FILE
+    requirement: Creating a File session saves only the selected path. An explicit open creates one offline owner without mounting online content.
+    ui_standard: [UI-TAB-03, UI-SRF-01, UI-WIN-02]
+    actions: [1, 2, 3, 4, 5, 6, 8, 10, 11, 12, 13, 16]
+    checkpoints:
+    - {step: 15, expectation: 'Saving the File session did not open any content.'}
+    - {step: 18, expectation: 'Only the offline rail entry becomes active.'}
+    - {step: 19, expectation: 'No online workspace was mounted.'}
+    - {step: 20, expectation: 'The local frame cannot share the shell origin.'}
+    - {step: 21, expectation: 'Local opening keeps the safe script policy.'}
+    - {step: 23, expectation: 'The saved report is the only local owner.'}
+    - {step: 24, expectation: 'Explicit open did not write the report.'}
+    results: [15, 18, 19, 20, 21, 23, 24]
+  - id: V-02-REUSE
+    requirement: Reopening the same canonical file through either entry restores the same local tab, split mode and unsaved source.
+    ui_standard: [UI-TAB-03, UI-DST-02, UI-TAB-01]
+    actions: [25, 27, 28, 29, 32, 33, 35, 36, 38, 39, 43, 45]
+    checkpoints:
+    - {step: 31, expectation: 'The unsaved draft belongs to the local file.'}
+    - {step: 41, expectation: 'Workspace activation reused the exact File session owner.'}
+    - {step: 42, expectation: 'The workspace did not replace the original draft.'}
+    - {step: 47, expectation: 'Opening the saved session again also reused the same document.'}
+    - {step: 48, expectation: 'Both routes preserve split editing.'}
+    - {step: 49, expectation: 'Neither route silently saved the edit.'}
+    results: [31, 41, 42, 47, 48, 49]
+  - id: V-02-DISCARD
+    requirement: The original session survives discarding the local draft and no additional recent entry or document is left behind.
+    ui_standard: [UI-DLG-04, UI-DLG-10, UI-TAB-05]
+    actions: [51, 55]
+    checkpoints:
+    - {step: 53, expectation: 'Close review targets the file, not a session configuration.'}
+    - {step: 54, expectation: 'The safe choice receives initial focus.'}
+    - {step: 57, expectation: 'The saved session still exists exactly once.'}
+    - {step: 58, expectation: 'The last close removed the local surface and its rail entry.'}
+    - {step: 59, expectation: 'Three explicit opens produce one recent report.'}
+    - {step: 60, expectation: 'Discard removes the reviewed draft only.'}
+    - {step: 61, expectation: 'The file on disk is unchanged.'}
+    - {step: 62, expectation: 'The three opens and final close produced no app errors.'}
+    results: [53, 54, 57, 58, 59, 60, 61, 62]
+  native:
+  - {check: Shared file ownership, method: automated, reason: Exercise the native File session and its project entry before checking unchanged disk bytes.}
+  visual:
+  - {check: Local source and preview, method: manual, reason: Inspect the single local document strip and draft marker.}

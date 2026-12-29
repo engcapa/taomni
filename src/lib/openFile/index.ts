@@ -311,13 +311,13 @@ export function openFile(target: OpenFileTarget | string, request: OpenFileOptio
         source: input.source ?? "local",
       }, basename(path));
     }
-    // A workspace can open before its editor mounts. Use the same offline
-    // owner then as in the registered workspace. Registered temporary
-    // copies are single-file previews. Mail requires its signed handoff.
+    // The file service, terminal links, exports and workspace opens all
+    // address the same offline document. Explorer's legacy local tabs and
+    // the signed Mail approval still need their own migration.
     const openHtmlPreview = async (): Promise<string | void> => {
+      if (options.context === "restore") return;
       const workspaceId = options.workspaceId;
-      const offline = input.source === "remote-temp" || (workspaceId && input.source !== "mail-attachment");
-      if (offline && options.context === "restore") return;
+      const offline = input.source !== "mail-attachment" && (!fromExplorer || input.source === "remote-temp");
       const current = () => (!workspaceId || !!useWorkspacePlatformStore.getState().getWorkspace(workspaceId))
         && options.stillCurrent?.() !== false;
       const open = offline ? openOfflineHtml : openLocalHtml;

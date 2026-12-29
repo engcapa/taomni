@@ -23348,6 +23348,8 @@ TC-BV2-OFFLINE-RESTART-001 exercises full Windows shutdown after an explicit dis
 
 TC-BV2-OFFLINE-TEMP-001 opens a ZIP member from Explorer in the offline HTML owner. Check the read-only editor, disabled save and Code actions, refresh, switching to the archive and back, two distinct temporary copies and absence of each file after its final close. Preserve the original ZIP digest and exclude the copy from recents, drafts and recovery.
 
+TC-BV2-OFFLINE-FILE-001 saves a local File session without opening it, then checks that an explicit open, project tree selection and reactivation share a single offline report, one recent file and the original dirty source. Closing discards the approved draft without changing the saved session or source bytes.
+
 TC-BV2-OFFLINE-NAV-001 checks the temporary `side-tab-html-preview` entry and the separate `html-preview-surface`. Recovery requires an explicit open. Switching to the online group preserves the draft. The main Close Active Tab command must target the foreground report, preserve it on Escape and return to the original browser tab after discard.
 
 TC-BV2-OFFLINE-MAIN-001 and TC-BV2-OFFLINE-EXIT-001 open a report in the main and detached offline viewer, respectively. The original editor must review application exit. Cancelling the later application prompt after a provisional discard must preserve its tab ID, draft and source file. A new edit and another exit must prompt again.
